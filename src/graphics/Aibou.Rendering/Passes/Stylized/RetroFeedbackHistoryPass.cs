@@ -6,6 +6,8 @@ namespace Aibou.Rendering.Passes;
 /// <summary>Stores the bounded HDR feedback result for the next frame when recursive trails are enabled.</summary>
 internal sealed class RetroFeedbackHistoryPass(RenderScene scene) : IRenderPass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _glow;
     private RenderGraphResourceId _current;
 

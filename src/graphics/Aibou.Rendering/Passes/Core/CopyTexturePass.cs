@@ -7,6 +7,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 public sealed class CopyTexturePass : IRenderPass
 {
+    RenderPassScope IRenderPass.Scope => RenderPassScope.PerView;
+
     private readonly string _sourceName;
     private readonly string _destinationName;
 

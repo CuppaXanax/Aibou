@@ -150,11 +150,16 @@ internal sealed class GeometryPassDispatcher
         var objectBuf = _frameUploader.CurrentObjectBuffer;
         var instances = ctx.Scene.GetInstancesSpan();
 
-        uint cullMask = view.CullMask == 0 ? uint.MaxValue : view.CullMask;
+        uint cullMask = (view.CullMask == 0 ? uint.MaxValue : view.CullMask) & ctx.CullMask;
         FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
         bool noMotion = (view.Flags & RenderViewFlags.NoMotionVectors) != 0;
         int localLightTotal = shadowOnly ? 0 : _renderer.LightingBuilder.LocalLightCount;
         bool useClustered = !shadowOnly && ShouldUseClusteredForView(ctx, in view);
+        int constantCategory = hairShadowOnly ? 4 : shadowOnly ? 1 : depthPrePass ? 2 : 0;
+        int stableViewSlot = ctx.ViewIndex >= 0
+            ? FrameObjectUploader.GetViewConstantSlot(
+                ctx.ViewIndex, constantCategory, BitOperations.TrailingZeroCount(viewBit))
+            : -1;
         ulong viewCbOffset = _frameUploader.UploadViewConstants(_frameUploader.BuildViewConstants(
             Matrix4x4.Transpose(view.ViewProj),
             Matrix4x4.Transpose(view.PrevViewProj),
@@ -162,7 +167,9 @@ internal sealed class GeometryPassDispatcher
             view.Position,
             in ctx.Scene.SunLight,
             new Vector4(localLightTotal, noMotion ? 1f : 0f, (float)ctx.TotalTimeSeconds, useClustered ? 1f : 0f),
-            view.Viewport));
+            view.Viewport,
+            ctx.RenderWidth,
+            ctx.RenderHeight), stableViewSlot);
 
         RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
         bool graphicsRootBound = false;
@@ -172,7 +179,7 @@ internal sealed class GeometryPassDispatcher
             activePipeline = shadowOnly ? shadowOverridePipeline : (useStencil ? mainOverrideStencilPipeline : mainOverridePipeline);
             cmd.SetPipeline(activePipeline);
             cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
-            cmd.SetConstantBuffer(RootSlots.LightingCb, lightingCb);
+            cmd.SetConstantBuffer(RootSlots.LightingCb, lightingCb, _frameUploader.LightingConstantBufferOffset);
             cmd.SetShaderResourceBuffer(RootSlots.ObjectData, objectBuf);
             graphicsRootBound = true;
         }
@@ -450,7 +457,7 @@ internal sealed class GeometryPassDispatcher
                     if (!graphicsRootBound)
                     {
                         cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
-                        cmd.SetConstantBuffer(RootSlots.LightingCb, lightingCb);
+                        cmd.SetConstantBuffer(RootSlots.LightingCb, lightingCb, _frameUploader.LightingConstantBufferOffset);
                         cmd.SetShaderResourceBuffer(RootSlots.ObjectData, objectBuf);
                         graphicsRootBound = true;
                     }
@@ -558,7 +565,10 @@ internal sealed class GeometryPassDispatcher
                 new Vector4(0f,
                     (view.Flags & RenderViewFlags.NoMotionVectors) != 0 ? 1f : 0f,
                     (float)ctx.TotalTimeSeconds, 0f),
-                view.Viewport));
+                view.Viewport,
+                ctx.RenderWidth,
+                ctx.RenderHeight),
+                ctx.ViewIndex >= 0 ? FrameObjectUploader.GetViewConstantSlot(ctx.ViewIndex, 5, v) : -1);
             cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
             uint viewBit = 1u << v;
             uint cullMask = view.CullMask == 0 ? uint.MaxValue : view.CullMask;
@@ -579,7 +589,7 @@ internal sealed class GeometryPassDispatcher
             {
                 int i = _frameUploader.GetStagedInstanceIndex(s);
                 ref readonly RenderInstance inst = ref instances[i];
-                if (!inst.Active || (inst.ViewMask & viewBit & cullMask) == 0)
+                if (!inst.Active || (inst.ViewMask & viewBit & cullMask & ctx.CullMask) == 0)
                 {
                     continue;
                 }
@@ -808,7 +818,7 @@ internal sealed class GeometryPassDispatcher
         }
 
         var instances = ctx.Scene.GetInstancesSpan();
-        uint cullMask = view.CullMask == 0 ? uint.MaxValue : view.CullMask;
+        uint cullMask = (view.CullMask == 0 ? uint.MaxValue : view.CullMask) & ctx.CullMask;
         FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
         int sortCount = 0;
 
@@ -868,7 +878,13 @@ internal sealed class GeometryPassDispatcher
             view.Position,
             in ctx.Scene.SunLight,
             new Vector4(_renderer.LightingBuilder.LocalLightCount, 1f, (float)ctx.TotalTimeSeconds, useClustered ? 1f : 0f),
-            view.Viewport));
+            view.Viewport,
+            ctx.RenderWidth,
+            ctx.RenderHeight),
+            ctx.ViewIndex >= 0
+                ? FrameObjectUploader.GetViewConstantSlot(
+                    ctx.ViewIndex, 6, BitOperations.TrailingZeroCount(viewBit))
+                : -1);
         cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
         cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _frameUploader.CurrentObjectBuffer);
         RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
@@ -1066,7 +1082,7 @@ internal sealed class GeometryPassDispatcher
             if (!graphicsRootBound)
             {
                 cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
-                cmd.SetConstantBuffer(RootSlots.LightingCb, lightingCb);
+                cmd.SetConstantBuffer(RootSlots.LightingCb, lightingCb, _frameUploader.LightingConstantBufferOffset);
                 cmd.SetShaderResourceBuffer(RootSlots.ObjectData, objectBuf);
                 graphicsRootBound = true;
             }

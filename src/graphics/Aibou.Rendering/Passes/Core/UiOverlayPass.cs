@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Drawing;
 using Aibou.Core.Math;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
@@ -23,19 +24,23 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     private readonly QuadBatcher _batcher;
     private readonly IShaderSourceProvider? _sources;
     private readonly UiVertex[] _vertices = new UiVertex[MaxQuads * 4];
-    private readonly SpriteBatchSegment[] _batches = new SpriteBatchSegment[MaxQuads];
+    private readonly UiBatch[] _batches = new UiBatch[MaxQuads];
 
     private RenderGraphResourceId _backBuffer;
     private int _quadCount;
     private int _batchCount;
     private bool _shaderInitialized;
     private bool _disposed;
+    private RectangleF? _clipRect;
 
     /// <inheritdoc />
     public string Name => "UiOverlayPass";
 
     /// <inheritdoc />
     public RenderPassStage Stage => RenderPassStage.Overlay;
+
+    /// <inheritdoc />
+    public RenderPassScope Scope => RenderPassScope.AfterViews;
 
     /// <summary>
     /// Gets or sets the logical-to-physical DPI scaling factor applied to all queued 2D coordinates and sizes.
@@ -56,6 +61,23 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     /// Gets the number of quads dropped due to exceeding <see cref="MaxQuads"/> during the current frame.
     /// </summary>
     public int DroppedQuadsLastFrame { get; private set; }
+
+    /// <summary>Sets the back-buffer pixel scissor applied to subsequently queued quads.</summary>
+    public void SetClipRect(RectangleF? pixelRect)
+    {
+        if (pixelRect is { } rect &&
+            (!float.IsFinite(rect.X) || !float.IsFinite(rect.Y) ||
+             !float.IsFinite(rect.Width) || !float.IsFinite(rect.Height) ||
+             rect.Width <= 0f || rect.Height <= 0f))
+        {
+            throw new ArgumentOutOfRangeException(nameof(pixelRect), pixelRect, "A UI clip rectangle must be finite and non-empty.");
+        }
+
+        _clipRect = pixelRect;
+    }
+
+    /// <summary>Clears the clip applied to subsequently queued quads.</summary>
+    public void ClearClipRect() => _clipRect = null;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="UiOverlayPass"/> class.
@@ -151,6 +173,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         _quadCount = 0;
         _batchCount = 0;
         DroppedQuadsLastFrame = 0;
+        _clipRect = null;
     }
 
     /// <inheritdoc />
@@ -188,6 +211,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         int quadCount = _quadCount;
         int batchCount = _batchCount;
         QuadsDrawnLastFrame = quadCount;
+        _clipRect = null;
 
         if (quadCount == 0)
         {
@@ -195,12 +219,13 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         }
 
         RhiTextureHandle backBuffer = context.GetTexture(_backBuffer);
-        uint width = context.Renderer.Options.Width;
-        uint height = context.Renderer.Options.Height;
+        uint width = context.Width;
+        uint height = context.Height;
         if (!backBuffer.IsValid || width == 0 || height == 0)
         {
             _quadCount = 0;
             _batchCount = 0;
+            DroppedQuadsLastFrame = 0;
             return;
         }
 
@@ -211,10 +236,27 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         uint invWidthBits = BitConverter.SingleToUInt32Bits(1.0f / width);
         uint invHeightBits = BitConverter.SingleToUInt32Bits(1.0f / height);
 
+        bool clipped = false;
         for (int b = 0; b < batchCount; b++)
         {
-            ref readonly SpriteBatchSegment batch = ref _batches[b];
+            ref readonly UiBatch batch = ref _batches[b];
+            if (batch.ClipRect is { } clipRect)
+            {
+                RhiScissorRect scissor = ToScissor(clipRect, width, height);
+                cmd.SetScissor(in scissor);
+                clipped = true;
+            }
+            else if (clipped)
+            {
+                cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
+            }
+
             _batcher.DrawSegment(cmd, batch.Texture, invWidthBits, invHeightBits, 0u, batch.StartQuad, batch.QuadCount);
+        }
+
+        if (clipped)
+        {
+            cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
         }
 
         _quadCount = 0;
@@ -260,20 +302,39 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         _vertices[vBase + 2] = new UiVertex(new Vector2(x1, y1), new Vector2(uvMax.X, uvMax.Y), color);
         _vertices[vBase + 3] = new UiVertex(new Vector2(x0, y1), new Vector2(uvMin.X, uvMax.Y), color);
 
-        if (_batchCount > 0 && _batches[_batchCount - 1].Texture == texture)
+        if (_batchCount > 0 && _batches[_batchCount - 1].Texture == texture &&
+            _batches[_batchCount - 1].ClipRect == _clipRect)
         {
             _batches[_batchCount - 1].QuadCount++;
         }
         else
         {
-            _batches[_batchCount++] = new SpriteBatchSegment
+            _batches[_batchCount++] = new UiBatch
             {
                 Texture = texture,
                 StartQuad = _quadCount,
-                QuadCount = 1
+                QuadCount = 1,
+                ClipRect = _clipRect
             };
         }
 
         _quadCount++;
+    }
+
+    private static RhiScissorRect ToScissor(RectangleF rect, uint width, uint height)
+    {
+        int left = (int)Math.Clamp(MathF.Floor(rect.Left), 0f, width);
+        int top = (int)Math.Clamp(MathF.Floor(rect.Top), 0f, height);
+        int right = (int)Math.Clamp(MathF.Ceiling(rect.Right), 0f, width);
+        int bottom = (int)Math.Clamp(MathF.Ceiling(rect.Bottom), 0f, height);
+        return new RhiScissorRect(left, top, right, bottom);
+    }
+
+    private struct UiBatch
+    {
+        public RhiTextureHandle Texture;
+        public int StartQuad;
+        public int QuadCount;
+        public RectangleF? ClipRect;
     }
 }

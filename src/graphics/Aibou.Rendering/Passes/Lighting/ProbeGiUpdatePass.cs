@@ -20,6 +20,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.BeforeViews;
+
     private RenderGraphResourceId _rsmAlbedo;
     private RenderGraphResourceId _rsmNormal;
     private RenderGraphResourceId _rsmPosition;
@@ -149,7 +151,7 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
         cmd.SetViewport(new RhiViewport(0, 0, atlasW, atlasH));
         cmd.SetScissor(new RhiScissorRect(0, 0, (int)atlasW, (int)atlasH));
         cmd.SetPipeline(_giUpdatePipeline);
-        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer, ctx.Renderer.LightingConstantBufferOffset);
         cmd.SetTexture(0, rsmAlbedo);
         cmd.SetTexture(1, rsmNormal);
         cmd.SetTexture(2, rsmPosition);

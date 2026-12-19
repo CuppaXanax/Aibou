@@ -12,6 +12,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 public sealed class SpriteBatchPass : IRenderPass, IDisposable
 {
+    RenderPassScope IRenderPass.Scope => RenderPassScope.PerView;
+
     private readonly IRhiDevice _device;
     private readonly QuadBatcher _batcher;
     private readonly SpriteBatch _spriteBatch;
@@ -124,8 +126,8 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
         }
 
         RhiTextureHandle target = context.GetTexture(_target);
-        uint width = _targetWidth > 0 ? _targetWidth : (context.Renderer?.Options.Width ?? 0);
-        uint height = _targetHeight > 0 ? _targetHeight : (context.Renderer?.Options.Height ?? 0);
+        uint width = _targetWidth > 0 ? _targetWidth : context.Width;
+        uint height = _targetHeight > 0 ? _targetHeight : context.Height;
         if (!target.IsValid || width == 0 || height == 0)
         {
             _spriteBatch.Clear();

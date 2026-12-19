@@ -6,6 +6,8 @@ namespace Aibou.Rendering.Passes;
 /// <summary>Draws opt-in inverted hull silhouettes after opaque geometry.</summary>
 internal sealed class OutlinePass : IRenderPass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _motionVectors;
     private RenderGraphResourceId _indirectColor;

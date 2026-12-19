@@ -18,8 +18,10 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Applies a half-resolution depth-aware 5x5 bilateral filter to the raw ambient occlusion buffer.
 /// </summary>
-internal sealed class AoBlurPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
+internal sealed class AoBlurPass : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _aoRaw;
     private RenderGraphResourceId _aoFinal;
 
@@ -29,8 +31,8 @@ internal sealed class AoBlurPass(RendererOptions options) : IRenderPass, IManage
 
     public void Setup(RenderGraphBuilder builder)
     {
-        uint halfW = System.Math.Max(1u, options.RenderWidth / 2u);
-        uint halfH = System.Math.Max(1u, options.RenderHeight / 2u);
+        uint halfW = System.Math.Max(1u, builder.RenderWidth / 2u);
+        uint halfH = System.Math.Max(1u, builder.RenderHeight / 2u);
         _aoRaw = builder.FindTexture("AoRaw");
         _aoFinal = builder.DeclareTransientTexture("AoFinal", new RhiTextureDesc(
             halfW, halfH, RhiFormat.R16G16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "AoFinal"));
@@ -95,8 +97,8 @@ internal sealed class AoBlurPass(RendererOptions options) : IRenderPass, IManage
 
     internal void ExecuteAoBlur(RenderGraphContext ctx, RhiTextureHandle aoRaw, RhiTextureHandle aoFinal)
     {
-        uint halfW = System.Math.Max(1u, ctx.Renderer.Options.RenderWidth / 2u);
-        uint halfH = System.Math.Max(1u, ctx.Renderer.Options.RenderHeight / 2u);
+        uint halfW = System.Math.Max(1u, ctx.RenderWidth / 2u);
+        uint halfH = System.Math.Max(1u, ctx.RenderHeight / 2u);
 
         var cmd = ctx.CommandList;
         _mrtScratch[0] = aoFinal;
@@ -104,7 +106,7 @@ internal sealed class AoBlurPass(RendererOptions options) : IRenderPass, IManage
         cmd.SetViewport(new RhiViewport(0, 0, halfW, halfH));
         cmd.SetScissor(new RhiScissorRect(0, 0, (int)halfW, (int)halfH));
         cmd.SetPipeline(_aoBlurPipeline);
-        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer, ctx.Renderer.LightingConstantBufferOffset);
         cmd.SetTexture(0, aoRaw);
 
         var rc = new AoBlurRootConstants

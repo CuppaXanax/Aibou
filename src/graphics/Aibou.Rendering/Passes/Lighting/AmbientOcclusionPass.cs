@@ -18,8 +18,10 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Evaluates half-resolution horizon-based Ground Truth Ambient Occlusion from the world-normal and linear-depth buffer.
 /// </summary>
-internal sealed class AmbientOcclusionPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
+internal sealed class AmbientOcclusionPass : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _aoRaw;
 
@@ -29,8 +31,8 @@ internal sealed class AmbientOcclusionPass(RendererOptions options) : IRenderPas
 
     public void Setup(RenderGraphBuilder builder)
     {
-        uint halfW = System.Math.Max(1u, options.RenderWidth / 2u);
-        uint halfH = System.Math.Max(1u, options.RenderHeight / 2u);
+        uint halfW = System.Math.Max(1u, builder.RenderWidth / 2u);
+        uint halfH = System.Math.Max(1u, builder.RenderHeight / 2u);
         _normalDepth = builder.FindTexture("NormalDepth");
         _aoRaw = builder.DeclareTransientTexture("AoRaw", new RhiTextureDesc(
             halfW, halfH, RhiFormat.R16G16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "AoRaw"));
@@ -95,8 +97,8 @@ internal sealed class AmbientOcclusionPass(RendererOptions options) : IRenderPas
 
     internal void ExecuteGtao(RenderGraphContext ctx, RhiTextureHandle normalDepth, RhiTextureHandle aoRaw)
     {
-        uint halfW = System.Math.Max(1u, ctx.Renderer.Options.RenderWidth / 2u);
-        uint halfH = System.Math.Max(1u, ctx.Renderer.Options.RenderHeight / 2u);
+        uint halfW = System.Math.Max(1u, ctx.RenderWidth / 2u);
+        uint halfH = System.Math.Max(1u, ctx.RenderHeight / 2u);
 
         var cmd = ctx.CommandList;
         _mrtScratch[0] = aoRaw;
@@ -104,7 +106,7 @@ internal sealed class AmbientOcclusionPass(RendererOptions options) : IRenderPas
         cmd.SetViewport(new RhiViewport(0, 0, halfW, halfH));
         cmd.SetScissor(new RhiScissorRect(0, 0, (int)halfW, (int)halfH));
         cmd.SetPipeline(_gtaoPipeline);
-        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer, ctx.Renderer.LightingConstantBufferOffset);
         cmd.SetTexture(0, normalDepth);
 
         ref readonly var cam = ref ctx.Scene.Camera;

@@ -20,6 +20,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUav = false) : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _motionVectors;
     private RenderGraphResourceId _indirectColor;
@@ -43,8 +45,8 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
 
     public void Setup(RenderGraphBuilder builder)
     {
-        uint width = options.RenderWidth;
-        uint height = options.RenderHeight;
+        uint width = builder.RenderWidth;
+        uint height = builder.RenderHeight;
         RhiTextureUsage hdrUsage = RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc;
         if (enableHdrUav)
         {
@@ -121,8 +123,8 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             ? (ctx.Renderer.GiParity == 0 ? ctx.GetTexture(_giProbesA) : ctx.GetTexture(_giProbesB))
             : RhiTextureHandle.Invalid;
 
-        uint w = ctx.Renderer.Options.RenderWidth;
-        uint h = ctx.Renderer.Options.RenderHeight;
+        uint w = ctx.RenderWidth;
+        uint h = ctx.RenderHeight;
 
         ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
             ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow);
@@ -246,7 +248,7 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         _mrtScratch[0] = hdrColor;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1), depth);
         cmd.SetPipeline(_skyPipeline);
-        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer, ctx.Renderer.LightingConstantBufferOffset);
 
         // Reconstruct unjittered view-projection for crisp sky rays
         Matrix4x4 vp = view.ViewProj;

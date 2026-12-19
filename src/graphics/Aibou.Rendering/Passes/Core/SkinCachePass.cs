@@ -10,6 +10,7 @@ internal sealed class SkinCachePass : IRenderPass
 {
     public string Name => "SkinCachePass";
     public RenderPassStage Stage => RenderPassStage.Shadow;
+    public RenderPassScope Scope => RenderPassScope.BeforeViews;
 
     public void Setup(RenderGraphBuilder builder)
     {

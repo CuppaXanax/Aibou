@@ -5,7 +5,7 @@ using Aibou.Rhi;
 namespace Aibou.Rendering.Passes;
 
 /// <summary>
-/// Clears the swap-chain back buffer at the beginning of a frame when default 3D passes are disabled.
+/// Clears the active renderer back-buffer target when default 3D passes are disabled.
 /// </summary>
 public sealed class BackBufferClearPass : IRenderPass
 {
@@ -26,6 +26,9 @@ public sealed class BackBufferClearPass : IRenderPass
 
     /// <inheritdoc />
     public RenderPassStage Stage => RenderPassStage.Shadow;
+
+    /// <inheritdoc />
+    public RenderPassScope Scope => RenderPassScope.PerView;
 
     /// <inheritdoc />
     public void Setup(RenderGraphBuilder builder)

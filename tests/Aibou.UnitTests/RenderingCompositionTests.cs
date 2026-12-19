@@ -186,7 +186,7 @@ public sealed class RenderingCompositionTests
         {
             MaxSceneInstances = 4,
             EnableSky = false,
-            EnableProbeGi = false,
+            EnableProbeGi = true,
             EnableSsao = false,
             MaxShadowedSpotLights = 0
         }.ConfigureDefault3DRecipe(recipe =>
@@ -200,6 +200,11 @@ public sealed class RenderingCompositionTests
         {
             Assert.DoesNotContain(composition.Recipe.Passes, pass => pass.Name == "MainGeometryPass");
             Assert.Contains(composition.Recipe.Passes, pass => pass.Name == "CustomMain");
+            Assert.All(composition.Recipe.Passes, pass => Assert.True(Enum.IsDefined(pass.Scope), $"{pass.Name} has an undefined render scope."));
+            Assert.Contains(composition.Recipe.Passes,
+                pass => pass.Name == "ReflectiveShadowMapPass" && pass.Scope == RenderPassScope.BeforeViews);
+            Assert.Contains(composition.Recipe.Passes,
+                pass => pass.Name == "ProbeGiUpdatePass" && pass.Scope == RenderPassScope.BeforeViews);
         }
     }
 

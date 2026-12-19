@@ -5,8 +5,10 @@ using Aibou.Rhi;
 namespace Aibou.Rendering.Passes;
 
 /// <summary>Populates a linear depth texture and scene depth buffer ahead of the opaque pass.</summary>
-internal sealed class DepthPrePass(RendererOptions options) : IRenderPass
+internal sealed class DepthPrePass : IRenderPass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _depth;
     private RenderGraphResourceId _copy;
     private RenderGraphResourceId _depthNoHair;
@@ -23,16 +25,16 @@ internal sealed class DepthPrePass(RendererOptions options) : IRenderPass
     public void Setup(RenderGraphBuilder builder)
     {
         _depth = builder.DeclareTransientTexture("SceneDepth", new RhiTextureDesc(
-            options.RenderWidth, options.RenderHeight, RhiFormat.D24_UNorm_S8_UInt,
+            builder.RenderWidth, builder.RenderHeight, RhiFormat.D24_UNorm_S8_UInt,
             RhiTextureUsage.DepthStencil, DebugName: "SceneDepth"));
         _copy = builder.DeclareTransientTexture("SceneDepthCopy", new RhiTextureDesc(
-            options.RenderWidth, options.RenderHeight, RhiFormat.R32_Float,
+            builder.RenderWidth, builder.RenderHeight, RhiFormat.R32_Float,
             RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "SceneDepthCopy"));
         _depthNoHair = builder.DeclareTransientTexture("SceneDepthNoHairStencil", new RhiTextureDesc(
-            options.RenderWidth, options.RenderHeight, RhiFormat.D24_UNorm_S8_UInt,
+            builder.RenderWidth, builder.RenderHeight, RhiFormat.D24_UNorm_S8_UInt,
             RhiTextureUsage.DepthStencil, DebugName: "SceneDepthNoHairStencil"));
         _copyNoHair = builder.DeclareTransientTexture("SceneDepthNoHair", new RhiTextureDesc(
-            options.RenderWidth, options.RenderHeight, RhiFormat.R32_Float,
+            builder.RenderWidth, builder.RenderHeight, RhiFormat.R32_Float,
             RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "SceneDepthNoHair"));
         builder.UseTexture(_depth, RhiResourceState.DepthWrite);
         builder.UseTexture(_copy, RhiResourceState.RenderTarget);
@@ -83,11 +85,11 @@ internal sealed class DepthPrePass(RendererOptions options) : IRenderPass
         DrawViews(ctx, excludeHair: false, hairOnly: hasEyeOverlay);
     }
 
-    private void DrawViews(RenderGraphContext ctx, bool excludeHair, bool hairOnly = false)
+    private static void DrawViews(RenderGraphContext ctx, bool excludeHair, bool hairOnly = false)
     {
         var cmd = ctx.CommandList;
-        uint w = options.RenderWidth;
-        uint h = options.RenderHeight;
+        uint w = ctx.RenderWidth;
+        uint h = ctx.RenderHeight;
         if (ctx.Scene.ViewCount <= 0)
         {
             var view = RenderView.FromCamera(in ctx.Scene.Camera);

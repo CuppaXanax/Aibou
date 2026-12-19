@@ -16,8 +16,10 @@ using Aibou.Rhi;
 namespace Aibou.Rendering.Passes;
 
 /// <summary>Adds bright HDR history glow before tone mapping and display-space quantization.</summary>
-internal sealed class RetroPostPass(RendererOptions options, RenderScene scene) : IRenderPass, IManagedPipelinePass
+internal sealed class RetroPostPass(RenderScene scene) : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _source;
     private RenderGraphResourceId _current;
     private RenderGraphResourceId _previous;
@@ -35,10 +37,10 @@ internal sealed class RetroPostPass(RendererOptions options, RenderScene scene) 
     {
         _source = PostProcessPass.FindHdrColor(builder, includeRetro: false);
         (_current, _previous) = builder.DeclareHistoryTexture("RetroColor",
-            new RhiTextureDesc(options.RenderWidth, options.RenderHeight, RhiFormat.R16G16B16A16_Float,
+            new RhiTextureDesc(builder.RenderWidth, builder.RenderHeight, RhiFormat.R16G16B16A16_Float,
                 RhiTextureUsage.CopyDst | RhiTextureUsage.ShaderResource, DebugName: "RetroColor"));
         _glow = builder.DeclareTransientTexture("RetroGlow",
-            new RhiTextureDesc(options.RenderWidth, options.RenderHeight, RhiFormat.R16G16B16A16_Float,
+            new RhiTextureDesc(builder.RenderWidth, builder.RenderHeight, RhiFormat.R16G16B16A16_Float,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "RetroGlow"));
         if (!scene.RetroFeedbackRecursive)
         {
@@ -56,8 +58,8 @@ internal sealed class RetroPostPass(RendererOptions options, RenderScene scene) 
             ctx.GetTexture(_glow));
     private IRhiDevice? _pipelineDevice;
     private RhiPipelineHandle _retroPostPipeline;
-    private bool _retroHistoryValid;
-    internal void ResetHistory() => _retroHistoryValid = false;
+    private readonly bool[] _retroHistoryValid = new bool[ScreenViewCollection.MaxViews + 1];
+    internal void ResetHistory() => Array.Clear(_retroHistoryValid);
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
@@ -108,11 +110,12 @@ internal sealed class RetroPostPass(RendererOptions options, RenderScene scene) 
     internal void ExecuteRetroPost(RenderGraphContext ctx, RhiTextureHandle source, RhiTextureHandle previous,
         RhiTextureHandle target)
     {
+        int historySlot = ctx.ViewIndex + 1;
         var cmd = ctx.CommandList;
         _mrtScratch[0] = target;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, ctx.Renderer.Options.RenderWidth, ctx.Renderer.Options.RenderHeight));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.Renderer.Options.RenderWidth, (int)ctx.Renderer.Options.RenderHeight));
+        cmd.SetViewport(new RhiViewport(0, 0, ctx.RenderWidth, ctx.RenderHeight));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.RenderWidth, (int)ctx.RenderHeight));
         cmd.SetPipeline(_retroPostPipeline);
         cmd.SetTexture(0, source);
         cmd.SetTexture(1, previous);
@@ -121,7 +124,7 @@ internal sealed class RetroPostPass(RendererOptions options, RenderScene scene) 
             SceneTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(source).Index,
             HistoryTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(previous).Index,
             DitherLevels = ctx.Scene.RetroFeedbackThreshold,
-            FeedbackStrength = _retroHistoryValid ? Math.Clamp(ctx.Scene.RetroFeedbackStrength, 0f,
+            FeedbackStrength = _retroHistoryValid[historySlot] ? Math.Clamp(ctx.Scene.RetroFeedbackStrength, 0f,
                 ctx.Scene.RetroFeedbackRecursive ? 0.90f : 0.95f) : 0f,
             FrameIndex = (uint)ctx.FrameIndex
         };
@@ -130,7 +133,7 @@ internal sealed class RetroPostPass(RendererOptions options, RenderScene scene) 
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));
         cmd.DrawInstanced(3);
         ctx.Renderer.IncrementDrawCalls();
-        _retroHistoryValid = true;
+        _retroHistoryValid[historySlot] = true;
     }
 
 }

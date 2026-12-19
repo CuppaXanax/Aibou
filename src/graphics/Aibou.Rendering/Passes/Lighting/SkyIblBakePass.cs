@@ -29,6 +29,7 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
 
     public string Name => "SkyIblBakePass";
     public RenderPassStage Stage => RenderPassStage.Shadow;
+    public RenderPassScope Scope => RenderPassScope.BeforeViews;
     public int Order => -10;
 
     public void Setup(RenderGraphBuilder builder)
@@ -108,7 +109,7 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
         _mrtScratch[0] = iblAtlas;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
         cmd.SetPipeline(_iblBakePipeline);
-        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer, ctx.Renderer.LightingConstantBufferOffset);
 
         const uint tileSize = SkyIblBakePass.TileSize;
         for (uint level = 0; level < SkyIblBakePass.LevelCount; level++)

@@ -62,12 +62,12 @@ internal static class DefaultRenderPassComposer
             }
             if (plan.Contains(RendererPassFlags.HairShadow))
             {
-                recipe.Add(new HairShadowPass(options));
+                recipe.Add(new HairShadowPass());
             }
 
             if (plan.Contains(RendererPassFlags.DepthPrePass))
             {
-                recipe.Add(new DepthPrePass(options));
+                recipe.Add(new DepthPrePass());
             }
 
             bool rayTracingEnabled =
@@ -83,8 +83,8 @@ internal static class DefaultRenderPassComposer
             }
             if (plan.Contains(RendererPassFlags.Ssao))
             {
-                recipe.Add(new AmbientOcclusionPass(options));
-                recipe.Add(new AoBlurPass(options));
+                recipe.Add(new AmbientOcclusionPass());
+                recipe.Add(new AoBlurPass());
             }
             if (plan.Contains(RendererPassFlags.IndirectComposite))
             {
@@ -113,32 +113,32 @@ internal static class DefaultRenderPassComposer
             }
             if (plan.Contains(RendererPassFlags.Ssr))
             {
-                recipe.Add(new SsrPass(options));
+                recipe.Add(new SsrPass());
             }
 
             if (plan.Contains(RendererPassFlags.Taa))
             {
-                recipe.Add(new TaaPass(options));
+                recipe.Add(new TaaPass());
             }
 
             if (plan.Contains(RendererPassFlags.DepthOfField))
             {
-                recipe.Add(new DepthOfFieldPass(options));
+                recipe.Add(new DepthOfFieldPass());
             }
 
             if (plan.Contains(RendererPassFlags.MotionBlur))
             {
-                recipe.Add(new MotionBlurPass(options));
+                recipe.Add(new MotionBlurPass());
             }
 
             if (plan.Contains(RendererPassFlags.Bloom))
             {
-                recipe.Add(new BloomPass(options));
+                recipe.Add(new BloomPass());
             }
 
             if (plan.Contains(RendererPassFlags.RetroPost))
             {
-                recipe.Add(new RetroPostPass(options, renderer.Scene));
+                recipe.Add(new RetroPostPass(renderer.Scene));
                 recipe.Add(new RetroFeedbackHistoryPass(renderer.Scene));
             }
             if (plan.Contains(RendererPassFlags.CustomPostProcessing))

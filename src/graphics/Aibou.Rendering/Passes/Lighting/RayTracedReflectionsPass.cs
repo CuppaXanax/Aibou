@@ -12,6 +12,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private const uint GroupSize = 8u;
 
     private RenderGraphResourceId _normalDepth;
@@ -95,8 +97,8 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
 
         RhiTextureHandle normalDepth = ctx.GetTexture(_normalDepth);
         RhiTextureHandle hdrColor = ctx.GetTexture(_hdrColor);
-        uint width = options.RenderWidth;
-        uint height = options.RenderHeight;
+        uint width = ctx.RenderWidth;
+        uint height = ctx.RenderHeight;
 
         var rc = new RayTracedReflectionsRootConstants
         {

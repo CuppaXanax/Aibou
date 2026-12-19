@@ -1254,3 +1254,50 @@ Aibou.Rendering.RenderGraph.RenderPassPhaseOptions.Aliases.get -> System.Collect
 Aibou.Rendering.RenderGraph.RenderPassPhaseOptions.RenderPassPhaseOptions() -> void
 Aibou.Rendering.RendererOptions.ConfigureDefault3DRecipe(System.Action<Aibou.Rendering.RenderGraph.RenderPassRecipe!>! configure) -> Aibou.Rendering.RendererOptions!
 Aibou.Rendering.RendererOptions.Validate() -> void
+Aibou.Rendering.RendererSubsystem.ScreenViews.get -> Aibou.Rendering.ScreenViewCollection!
+Aibou.Rendering.ScreenView
+Aibou.Rendering.ScreenView.Camera.get -> Aibou.Rendering.CameraState
+Aibou.Rendering.ScreenView.Camera.set -> void
+Aibou.Rendering.ScreenView.CullMask.get -> uint
+Aibou.Rendering.ScreenView.CullMask.set -> void
+Aibou.Rendering.ScreenView.Enabled.get -> bool
+Aibou.Rendering.ScreenView.Enabled.set -> void
+Aibou.Rendering.ScreenView.GetPixelRect(uint backBufferWidth, uint backBufferHeight) -> System.Drawing.Rectangle
+Aibou.Rendering.ScreenView.ToViewNormalized(System.Numerics.Vector2 backBufferPixel, uint backBufferWidth, uint backBufferHeight) -> System.Numerics.Vector2
+Aibou.Rendering.ScreenView.Viewport.get -> System.Drawing.RectangleF
+Aibou.Rendering.ScreenView.Viewport.set -> void
+Aibou.Rendering.ScreenViewCollection
+const Aibou.Rendering.ScreenViewCollection.MaxViews = 4 -> int
+Aibou.Rendering.ScreenViewCollection.ScreenViewCollection() -> void
+Aibou.Rendering.ScreenViewCollection.Add(Aibou.Rendering.CameraState camera, System.Drawing.RectangleF viewport) -> Aibou.Rendering.ScreenView!
+Aibou.Rendering.ScreenViewCollection.ApplyLayout(Aibou.Rendering.SplitScreenLayout layout) -> void
+Aibou.Rendering.ScreenViewCollection.Clear() -> void
+Aibou.Rendering.ScreenViewCollection.Count.get -> int
+Aibou.Rendering.ScreenViewCollection.GetEnumerator() -> System.Collections.Generic.IEnumerator<Aibou.Rendering.ScreenView!>!
+Aibou.Rendering.ScreenViewCollection.HitTest(System.Numerics.Vector2 backBufferPixel, uint backBufferWidth, uint backBufferHeight) -> Aibou.Rendering.ScreenView?
+Aibou.Rendering.ScreenViewCollection.Remove(Aibou.Rendering.ScreenView! view) -> bool
+Aibou.Rendering.ScreenViewCollection.this[int index].get -> Aibou.Rendering.ScreenView!
+Aibou.Rendering.SplitScreenLayout
+Aibou.Rendering.SplitScreenLayout.Four = 4 -> Aibou.Rendering.SplitScreenLayout
+Aibou.Rendering.SplitScreenLayout.Single = 0 -> Aibou.Rendering.SplitScreenLayout
+Aibou.Rendering.SplitScreenLayout.ThreeTopWide = 3 -> Aibou.Rendering.SplitScreenLayout
+Aibou.Rendering.SplitScreenLayout.TwoHorizontal = 1 -> Aibou.Rendering.SplitScreenLayout
+Aibou.Rendering.SplitScreenLayout.TwoVertical = 2 -> Aibou.Rendering.SplitScreenLayout
+Aibou.Rendering.SplitScreenLayouts
+static Aibou.Rendering.SplitScreenLayouts.ForPlayerCount(int count, bool preferVertical = false) -> Aibou.Rendering.SplitScreenLayout
+static Aibou.Rendering.SplitScreenLayouts.GetViewCount(Aibou.Rendering.SplitScreenLayout layout) -> int
+static Aibou.Rendering.SplitScreenLayouts.GetViewport(Aibou.Rendering.SplitScreenLayout layout, int index) -> System.Drawing.RectangleF
+Aibou.Rendering.RenderGraph.RenderPassScope
+Aibou.Rendering.RenderGraph.RenderPassScope.AfterViews = 2 -> Aibou.Rendering.RenderGraph.RenderPassScope
+Aibou.Rendering.RenderGraph.RenderPassScope.BeforeViews = 1 -> Aibou.Rendering.RenderGraph.RenderPassScope
+Aibou.Rendering.RenderGraph.RenderPassScope.PerView = 0 -> Aibou.Rendering.RenderGraph.RenderPassScope
+Aibou.Rendering.RenderGraph.IRenderPass.Scope.get -> Aibou.Rendering.RenderGraph.RenderPassScope
+Aibou.Rendering.RenderGraph.RenderGraphContext.ViewIndex.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphContext.RenderWidth.get -> uint
+Aibou.Rendering.RenderGraph.RenderGraphContext.RenderHeight.get -> uint
+Aibou.Rendering.RenderGraph.RenderGraphContext.PostWidth.get -> uint
+Aibou.Rendering.RenderGraph.RenderGraphContext.PostHeight.get -> uint
+Aibou.Rendering.Passes.UiOverlayPass.ClearClipRect() -> void
+Aibou.Rendering.Passes.UiOverlayPass.SetClipRect(System.Drawing.RectangleF? pixelRect) -> void
+Aibou.Rendering.Passes.UiOverlayPass.Scope.get -> Aibou.Rendering.RenderGraph.RenderPassScope
+Aibou.Rendering.Passes.BackBufferClearPass.Scope.get -> Aibou.Rendering.RenderGraph.RenderPassScope

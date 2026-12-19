@@ -9,8 +9,10 @@ namespace Aibou.Rendering.Passes;
 /// Resolves temporal anti-aliasing and optional temporal upscaling in HDR using ping-pong history textures,
 /// 3x3 closest-depth velocity dilation, Catmull-Rom reprojection, and YCoCg variance clipping.
 /// </summary>
-internal sealed class TaaPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
+internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _source;
     private RenderGraphResourceId _motionVectors;
     private RenderGraphResourceId _normalDepth;
@@ -19,9 +21,9 @@ internal sealed class TaaPass(RendererOptions options) : IRenderPass, IManagedPi
 
     private IRhiDevice? _pipelineDevice;
     private RhiPipelineHandle _taaPipeline;
-    private bool _historyValid;
-    private uint _lastWidth;
-    private uint _lastHeight;
+    private readonly bool[] _historyValid = new bool[ScreenViewCollection.MaxViews + 1];
+    private readonly uint[] _lastWidths = new uint[ScreenViewCollection.MaxViews + 1];
+    private readonly uint[] _lastHeights = new uint[ScreenViewCollection.MaxViews + 1];
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[1];
     private readonly uint[] _rootConstScratch = new uint[16];
 
@@ -35,7 +37,7 @@ internal sealed class TaaPass(RendererOptions options) : IRenderPass, IManagedPi
     public int Order => -50;
 
     /// <summary>Invalidates temporal history after a resize or camera cut.</summary>
-    internal void ResetHistory() => _historyValid = false;
+    internal void ResetHistory() => Array.Clear(_historyValid);
 
     /// <summary>Declares the HDR input, motion/depth inputs, and ping-pong TAA history targets.</summary>
     public void Setup(RenderGraphBuilder builder)
@@ -54,8 +56,8 @@ internal sealed class TaaPass(RendererOptions options) : IRenderPass, IManagedPi
         _motionVectors = builder.FindTexture("MotionVectors");
         _normalDepth = builder.FindTexture("NormalDepth");
 
-        uint outW = options.PostWidth;
-        uint outH = options.PostHeight;
+        uint outW = builder.PostWidth;
+        uint outH = builder.PostHeight;
         (_currentHistory, _previousHistory) = builder.DeclareHistoryTexture("TaaHistory",
             new RhiTextureDesc(outW, outH, RhiFormat.R16G16B16A16_Float,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
@@ -107,7 +109,7 @@ internal sealed class TaaPass(RendererOptions options) : IRenderPass, IManagedPi
             device.DestroyPipeline(oldPipeline);
         }
 
-        _historyValid = false;
+        Array.Clear(_historyValid);
     }
 
     /// <inheritdoc />
@@ -134,15 +136,16 @@ internal sealed class TaaPass(RendererOptions options) : IRenderPass, IManagedPi
         RhiTextureHandle normalDepth,
         RhiTextureHandle target)
     {
-        uint inW = ctx.Renderer.Options.RenderWidth;
-        uint inH = ctx.Renderer.Options.RenderHeight;
-        uint outW = ctx.Renderer.Options.PostWidth;
-        uint outH = ctx.Renderer.Options.PostHeight;
-        if (_lastWidth != outW || _lastHeight != outH)
+        uint inW = ctx.RenderWidth;
+        uint inH = ctx.RenderHeight;
+        uint outW = ctx.PostWidth;
+        uint outH = ctx.PostHeight;
+        int historySlot = ctx.ViewIndex + 1;
+        if (_lastWidths[historySlot] != outW || _lastHeights[historySlot] != outH)
         {
-            _historyValid = false;
-            _lastWidth = outW;
-            _lastHeight = outH;
+            _historyValid[historySlot] = false;
+            _lastWidths[historySlot] = outW;
+            _lastHeights[historySlot] = outH;
         }
 
         var cmd = ctx.CommandList;
@@ -151,7 +154,7 @@ internal sealed class TaaPass(RendererOptions options) : IRenderPass, IManagedPi
         cmd.SetViewport(new RhiViewport(0, 0, outW, outH));
         cmd.SetScissor(new RhiScissorRect(0, 0, (int)outW, (int)outH));
         cmd.SetPipeline(_taaPipeline);
-        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer, ctx.Renderer.LightingConstantBufferOffset);
         cmd.SetTexture(0, source);
         cmd.SetTexture(1, previousHistory);
         cmd.SetTexture(2, motionVectors);
@@ -172,13 +175,13 @@ internal sealed class TaaPass(RendererOptions options) : IRenderPass, IManagedPi
             InvColorHeight = 1.0f / System.Math.Max(1u, inH),
             InvOutputWidth = 1.0f / System.Math.Max(1u, outW),
             InvOutputHeight = 1.0f / System.Math.Max(1u, outH),
-            HistoryValid = _historyValid ? 1.0f : 0.0f
+            HistoryValid = _historyValid[historySlot] ? 1.0f : 0.0f
         };
         MemoryMarshal.Cast<TaaRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1))
             .CopyTo(_rootConstScratch);
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 16));
         cmd.DrawInstanced(3);
         ctx.Renderer.IncrementDrawCalls();
-        _historyValid = true;
+        _historyValid[historySlot] = true;
     }
 }

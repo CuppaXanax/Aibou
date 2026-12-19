@@ -7,16 +7,29 @@ public sealed class RenderGraphBuilder
 {
     private readonly RenderGraph _graph;
     private int _currentPassIndex;
+    private int _viewIndex = -1;
 
     internal RenderGraphBuilder(RenderGraph graph) => _graph = graph;
     internal void SetCurrentPass(int passIndex) => _currentPassIndex = passIndex;
+    internal void SetViewIndex(int viewIndex) => _viewIndex = viewIndex;
 
     /// <summary>Finds the texture entry associated with the supplied handle.</summary>
     public RenderGraphResourceId FindTexture(string name) => _graph.FindTexture(name);
+    /// <summary>Finds a texture declared in a particular screen-view scope.</summary>
+    internal RenderGraphResourceId FindTexture(string name, int viewIndex) => _graph.FindTexture(name, viewIndex);
 
     /// <summary>Declares a transient texture resource for use by the render graph.</summary>
     public RenderGraphResourceId DeclareTransientTexture(string name, in RhiTextureDesc desc) =>
         _graph.DeclareTransientTexture(name, desc);
+
+    /// <summary>Gets the render dimensions active for this setup callback.</summary>
+    internal uint RenderWidth => _graph.GetRenderWidth(_viewIndex);
+    /// <summary>Gets the render dimensions active for this setup callback.</summary>
+    internal uint RenderHeight => _graph.GetRenderHeight(_viewIndex);
+    /// <summary>Gets the post-process dimensions active for this setup callback.</summary>
+    internal uint PostWidth => _graph.GetPostWidth(_viewIndex);
+    /// <summary>Gets the post-process dimensions active for this setup callback.</summary>
+    internal uint PostHeight => _graph.GetPostHeight(_viewIndex);
 
     /// <summary>
     /// Declares a ping-pong history texture pair that swaps cleanly every frame and recreates automatically on descriptor changes.

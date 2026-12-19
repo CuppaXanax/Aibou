@@ -34,6 +34,7 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
 
     public string Name => _name;
     public RenderPassStage Stage => RenderPassStage.PostProcess;
+    public RenderPassScope Scope => RenderPassScope.PerView;
     public int Order => stage switch
     {
         PostProcessStage.BeforeTemporal => -55,
@@ -76,7 +77,7 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
                 ? RhiFormat.R8G8B8A8_UNorm
                 : outputFormat;
             _target = options.UseFxaaPass || options.UseInternalResolution && !options.UseTemporalUpscaling
-                ? builder.DeclareTransientTexture("CustomPostAfterTonemapping", CreateTargetDesc("CustomPostAfterTonemapping"))
+                ? builder.DeclareTransientTexture("CustomPostAfterTonemapping", CreateTargetDesc("CustomPostAfterTonemapping", builder.PostWidth, builder.PostHeight))
                 : builder.FindTexture("BackBuffer");
         }
 
@@ -88,10 +89,10 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
         };
         if (stage != PostProcessStage.AfterTonemapping)
         {
-            _target = builder.DeclareTransientTexture(targetName, CreateTargetDesc(targetName));
+            _target = builder.DeclareTransientTexture(targetName, CreateTargetDesc(targetName, builder.PostWidth, builder.PostHeight));
         }
 
-        _scratch = builder.DeclareTransientTexture(_scratchName, CreateTargetDesc(_scratchName));
+        _scratch = builder.DeclareTransientTexture(_scratchName, CreateTargetDesc(_scratchName, builder.PostWidth, builder.PostHeight));
         builder.UseTexture(_source, RhiResourceState.ShaderResource);
         if (_depthSource.IsValid)
         {
@@ -177,8 +178,8 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
         _device = null;
     }
 
-    private RhiTextureDesc CreateTargetDesc(string debugName) =>
-        new(options.PostWidth, options.PostHeight, _format,
+    private RhiTextureDesc CreateTargetDesc(string debugName, uint width, uint height) =>
+        new(width, height, _format,
             RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: debugName);
 
     private RhiPipelineHandle GetPipeline(RendererSubsystem renderer, ushort shaderId, ShaderGraph graph,
@@ -251,8 +252,8 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
 
         _targetScratch[0] = target;
         commandList.SetRenderTargets(_targetScratch);
-        commandList.SetViewport(new RhiViewport(0, 0, options.PostWidth, options.PostHeight));
-        commandList.SetScissor(new RhiScissorRect(0, 0, (int)options.PostWidth, (int)options.PostHeight));
+        commandList.SetViewport(new RhiViewport(0, 0, ctx.PostWidth, ctx.PostHeight));
+        commandList.SetScissor(new RhiScissorRect(0, 0, (int)ctx.PostWidth, (int)ctx.PostHeight));
         commandList.SetPipeline(pipeline);
         commandList.SetTexture(0, source);
         RhiTextureHandle depthSource = _depthSource.IsValid ? ctx.GetTexture(_depthSource) : source;

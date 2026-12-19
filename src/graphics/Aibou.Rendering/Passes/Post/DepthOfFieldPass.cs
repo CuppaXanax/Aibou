@@ -8,8 +8,10 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Evaluates thin-lens Circle-of-Confusion and a 16-tap golden-angle Vogel-disk bokeh gather in HDR before bloom and tone mapping.
 /// </summary>
-internal sealed class DepthOfFieldPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
+internal sealed class DepthOfFieldPass : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _source;
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _target;
@@ -49,7 +51,7 @@ internal sealed class DepthOfFieldPass(RendererOptions options) : IRenderPass, I
 
         _normalDepth = builder.FindTexture("NormalDepth");
         _target = builder.DeclareTransientTexture("DofColor",
-            new RhiTextureDesc(options.PostWidth, options.PostHeight, RhiFormat.R16G16B16A16_Float,
+            new RhiTextureDesc(builder.PostWidth, builder.PostHeight, RhiFormat.R16G16B16A16_Float,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
                 DebugName: "DofColor"));
 
@@ -111,8 +113,8 @@ internal sealed class DepthOfFieldPass(RendererOptions options) : IRenderPass, I
 
     internal void ExecuteDepthOfField(RenderGraphContext ctx, RhiTextureHandle source, RhiTextureHandle normalDepth, RhiTextureHandle target)
     {
-        uint w = ctx.Renderer.Options.PostWidth;
-        uint h = ctx.Renderer.Options.PostHeight;
+        uint w = ctx.PostWidth;
+        uint h = ctx.PostHeight;
         var cmd = ctx.CommandList;
         _mrtScratch[0] = target;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));

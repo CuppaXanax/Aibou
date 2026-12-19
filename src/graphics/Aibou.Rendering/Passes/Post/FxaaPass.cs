@@ -19,6 +19,8 @@ namespace Aibou.Rendering.Passes;
 /// <summary>Filters the display-encoded LDR target after HDR effects are applied once.</summary>
 internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _source;
     private RenderGraphResourceId _target;
 
@@ -40,8 +42,8 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
 
         bool usePostTarget = options.UseInternalResolution && !options.UseTemporalUpscaling;
         _target = usePostTarget
-            ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(options.PostWidth,
-                options.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+            ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(builder.PostWidth,
+                builder.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
                 DebugName: "PostTarget"))
             : builder.FindTexture("BackBuffer");
         builder.UseTexture(_source, RhiResourceState.ShaderResource);
@@ -105,8 +107,8 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
         var cmd = ctx.CommandList;
         _mrtScratch[0] = output;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, ctx.Renderer.Options.PostWidth, ctx.Renderer.Options.PostHeight));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.Renderer.Options.PostWidth, (int)ctx.Renderer.Options.PostHeight));
+        cmd.SetViewport(new RhiViewport(0, 0, ctx.PostWidth, ctx.PostHeight));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.PostWidth, (int)ctx.PostHeight));
         cmd.SetPipeline(_fxaaPipeline);
         cmd.SetTexture(0, ldr);
         var constants = new FxaaRootConstants

@@ -67,7 +67,7 @@ internal sealed class ShadowPassDispatcher
             cmd.SetPipeline(activePipeline);
         }
 
-        cmd.SetConstantBuffer(RootSlots.LightingCb, _frameUploader.LightingConstantBuffer);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _frameUploader.LightingConstantBuffer, _frameUploader.LightingConstantBufferOffset);
         var frameCb = _frameUploader.CurrentFrameCb;
         var instances = ctx.Scene.GetInstancesSpan();
         cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _frameUploader.CurrentObjectBuffer);
@@ -83,7 +83,9 @@ internal sealed class ShadowPassDispatcher
             FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in spotVp);
             Matrix4x4 transposedVp = Matrix4x4.Transpose(spotVp);
             ulong viewCbOffset = _frameUploader.UploadViewConstants(_frameUploader.BuildViewConstants(
-                default, default, transposedVp, Vector3.Zero, in ctx.Scene.SunLight, Vector4.Zero, default));
+                default, default, transposedVp, Vector3.Zero, in ctx.Scene.SunLight, Vector4.Zero, default,
+                ctx.RenderWidth, ctx.RenderHeight),
+                ctx.ViewIndex >= 0 ? FrameObjectUploader.GetViewConstantSlot(ctx.ViewIndex, 1, (int)s) : -1);
             cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
 
             ExecuteShadowFrustumDraws(ctx, cmd, instances, in frustum, -1, useCustomMainOverride, ref activePipeline);
@@ -113,7 +115,7 @@ internal sealed class ShadowPassDispatcher
             cmd.SetPipeline(activePipeline);
         }
 
-        cmd.SetConstantBuffer(RootSlots.LightingCb, _frameUploader.LightingConstantBuffer);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _frameUploader.LightingConstantBuffer, _frameUploader.LightingConstantBufferOffset);
         var frameCb = _frameUploader.CurrentFrameCb;
         var instances = ctx.Scene.GetInstancesSpan();
         cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _frameUploader.CurrentObjectBuffer);
@@ -136,7 +138,9 @@ internal sealed class ShadowPassDispatcher
             FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in cascadeVp);
             Matrix4x4 transposedVp = Matrix4x4.Transpose(cascadeVp);
             ulong viewCbOffset = _frameUploader.UploadViewConstants(_frameUploader.BuildViewConstants(
-                default, default, transposedVp, Vector3.Zero, in ctx.Scene.SunLight, Vector4.Zero, default));
+                default, default, transposedVp, Vector3.Zero, in ctx.Scene.SunLight, Vector4.Zero, default,
+                ctx.RenderWidth, ctx.RenderHeight),
+                ctx.ViewIndex >= 0 ? FrameObjectUploader.GetViewConstantSlot(ctx.ViewIndex, 1, c + 4) : -1);
             cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
 
             ExecuteShadowFrustumDraws(ctx, cmd, instances, in frustum, c, useCustomMainOverride, ref activePipeline);
@@ -181,14 +185,16 @@ internal sealed class ShadowPassDispatcher
             cmd.SetPipeline(activePipeline);
         }
 
-        cmd.SetConstantBuffer(RootSlots.LightingCb, _frameUploader.LightingConstantBuffer);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _frameUploader.LightingConstantBuffer, _frameUploader.LightingConstantBufferOffset);
         var frameCb = _frameUploader.CurrentFrameCb;
         var instances = ctx.Scene.GetInstancesSpan();
         Matrix4x4 rsmVp = LightingBuilder.RsmViewProj;
         FrustumPlanes rsmFrustum = FrustumPlanes.FromViewProjection(in rsmVp);
         Matrix4x4 rsmVpT = Matrix4x4.Transpose(rsmVp);
         ulong viewCbOffset = _frameUploader.UploadViewConstants(_frameUploader.BuildViewConstants(
-            default, default, rsmVpT, Vector3.Zero, in ctx.Scene.SunLight, Vector4.Zero, default));
+            default, default, rsmVpT, Vector3.Zero, in ctx.Scene.SunLight, Vector4.Zero, default,
+            ctx.RenderWidth, ctx.RenderHeight),
+            ctx.ViewIndex >= 0 ? FrameObjectUploader.GetViewConstantSlot(ctx.ViewIndex, 7, 0) : -1);
         cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
         cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _frameUploader.CurrentObjectBuffer);
 
@@ -489,7 +495,7 @@ internal sealed class ShadowPassDispatcher
         {
             int i = _frameUploader.GetStagedInstanceIndex(s);
             ref var inst = ref instances[i];
-            if (!inst.Active)
+            if (!inst.Active || (ctx.ViewIndex >= 0 && (inst.ViewMask & ctx.CullMask) == 0))
             {
                 continue;
             }

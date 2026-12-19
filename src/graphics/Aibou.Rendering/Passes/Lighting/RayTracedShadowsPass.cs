@@ -12,6 +12,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private const uint GroupSize = 8u;
     private const float ShadowAttenuationFactor = 0.25f;
 
@@ -101,8 +103,8 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
 
         RhiTextureHandle normalDepth = ctx.GetTexture(_normalDepth);
         RhiTextureHandle hdrColor = ctx.GetTexture(_hdrColor);
-        uint width = options.RenderWidth;
-        uint height = options.RenderHeight;
+        uint width = ctx.RenderWidth;
+        uint height = ctx.RenderHeight;
 
         var rc = new RayTracedShadowsRootConstants
         {

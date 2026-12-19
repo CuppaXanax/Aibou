@@ -9,9 +9,9 @@ namespace Aibou.Rendering.RenderGraph;
 /// </summary>
 public sealed class RenderGraph : IDisposable
 {
-    private const int MaxResources = 64;
-    private const int MaxUsages = 256;
-    private const int MaxCopies = 32;
+    private const int MaxResources = 256;
+    private const int MaxUsages = 1024;
+    private const int MaxCopies = 128;
     private const int MaxProfiledPasses = 64;
 
     private readonly IRhiDevice _device;
@@ -21,9 +21,9 @@ public sealed class RenderGraph : IDisposable
     private readonly ResourceUsageEntry[] _usages = new ResourceUsageEntry[MaxUsages];
     private readonly GraphCopyEntry[] _copies = new GraphCopyEntry[MaxCopies];
     private readonly RhiResourceBarrier[] _barrierScratch = new RhiResourceBarrier[32];
-    private readonly Dictionary<string, PooledTexture> _transientPool = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, HistoryTexturePair> _historyPool = new(StringComparer.Ordinal);
-    private readonly List<string> _historyKeys = [];
+    private readonly Dictionary<RenderGraphTextureKey, PooledTexture> _transientPool = [];
+    private readonly Dictionary<RenderGraphTextureKey, HistoryTexturePair> _historyPool = [];
+    private readonly List<RenderGraphTextureKey> _historyKeys = [];
     private readonly RenderGraphBuilder _builder;
     private readonly RenderGraphContext _context = new();
     private readonly RenderPassProfileEntry[] _lastPassProfiles = new RenderPassProfileEntry[MaxProfiledPasses];
@@ -35,6 +35,7 @@ public sealed class RenderGraph : IDisposable
     private int _copyCount;
     private int _nextPassIndex;
     private bool _passesSorted;
+    private int _activeViewIndex = -1;
 
     /// <summary>Gets the pass count.</summary>
     public int PassCount => _passes.Count;
@@ -95,6 +96,7 @@ public sealed class RenderGraph : IDisposable
     /// <summary>Resets per-frame graph state, advances history-texture slots, and sorts passes when needed; it does not wait for GPU work.</summary>
     public void BeginFrame()
     {
+        _activeViewIndex = -1;
         _frameStartTimestamp = Stopwatch.GetTimestamp();
         _lastPassProfileCount = 0;
         _resourceCount = 0;
@@ -130,7 +132,10 @@ public sealed class RenderGraph : IDisposable
     }
 
     /// <summary>Imports an external texture resource and returns its backend handle.</summary>
-    public RenderGraphResourceId ImportExternalTexture(string name, RhiTextureHandle handle, RhiResourceState initialState)
+    public RenderGraphResourceId ImportExternalTexture(string name, RhiTextureHandle handle, RhiResourceState initialState) =>
+        ImportExternalTexture(name, handle, initialState, -1);
+
+    internal RenderGraphResourceId ImportExternalTexture(string name, RhiTextureHandle handle, RhiResourceState initialState, int viewIndex)
     {
         int idx = _resourceCount++;
         _resources[idx] = new GraphTextureNode
@@ -138,21 +143,36 @@ public sealed class RenderGraph : IDisposable
             Name = name,
             Handle = handle,
             CurrentState = initialState,
-            IsExternal = true
+            IsExternal = true,
+            ViewIndex = viewIndex
         };
         return new RenderGraphResourceId(idx);
     }
 
     internal RenderGraphResourceId FindTexture(string name)
+        => FindTexture(name, _activeViewIndex);
+
+    internal RenderGraphResourceId FindTexture(string name, int viewIndex)
     {
+        RenderGraphResourceId shared = RenderGraphResourceId.Invalid;
         for (int i = 0; i < _resourceCount; i++)
         {
-            if (string.Equals(_resources[i].Name, name, StringComparison.Ordinal))
+            if (!string.Equals(_resources[i].Name, name, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (_resources[i].ViewIndex == viewIndex)
             {
                 return new RenderGraphResourceId(i);
             }
+
+            if (viewIndex >= 0 && _resources[i].ViewIndex == -1)
+            {
+                shared = new RenderGraphResourceId(i);
+            }
         }
-        return RenderGraphResourceId.Invalid;
+        return shared;
     }
 
     internal RenderGraphResourceId DeclareTransientTexture(string name, in RhiTextureDesc desc)
@@ -165,7 +185,8 @@ public sealed class RenderGraph : IDisposable
 
         RhiTextureHandle handle;
         RhiResourceState initialState;
-        if (_transientPool.TryGetValue(name, out var pooled)
+        var key = new RenderGraphTextureKey(name, _activeViewIndex);
+        if (_transientPool.TryGetValue(key, out var pooled)
             && pooled.Desc.Width == desc.Width
             && pooled.Desc.Height == desc.Height
             && pooled.Desc.Format == desc.Format
@@ -187,7 +208,7 @@ public sealed class RenderGraph : IDisposable
                 : (desc.Usage & RhiTextureUsage.RenderTarget) != 0
                     ? RhiResourceState.RenderTarget
                     : RhiResourceState.Common;
-            _transientPool[name] = new PooledTexture { Handle = handle, LastState = initialState, Desc = desc };
+            _transientPool[key] = new PooledTexture { Handle = handle, LastState = initialState, Desc = desc };
         }
 
         int idx = _resourceCount++;
@@ -197,14 +218,16 @@ public sealed class RenderGraph : IDisposable
             Handle = handle,
             Desc = desc,
             CurrentState = initialState,
-            IsExternal = false
+            IsExternal = false,
+            ViewIndex = _activeViewIndex
         };
         return new RenderGraphResourceId(idx);
     }
 
     internal (RenderGraphResourceId Current, RenderGraphResourceId Previous) DeclareHistoryTexture(string name, in RhiTextureDesc desc)
     {
-        ref var pair = ref CollectionsMarshal.GetValueRefOrNullRef(_historyPool, name);
+        var key = new RenderGraphTextureKey(name, _activeViewIndex);
+        ref var pair = ref CollectionsMarshal.GetValueRefOrNullRef(_historyPool, key);
         bool exists = !System.Runtime.CompilerServices.Unsafe.IsNullRef(ref pair);
         if (exists)
         {
@@ -238,7 +261,7 @@ public sealed class RenderGraph : IDisposable
             }
             else
             {
-                _historyKeys.Add(name);
+                _historyKeys.Add(key);
             }
 
             RhiResourceState initialState = (desc.Usage & RhiTextureUsage.DepthStencil) != 0
@@ -258,8 +281,8 @@ public sealed class RenderGraph : IDisposable
                 CurrentSlot = 0,
                 PreviousName = name + "#Previous"
             };
-            _historyPool[name] = newPair;
-            pair = ref CollectionsMarshal.GetValueRefOrNullRef(_historyPool, name);
+            _historyPool[key] = newPair;
+            pair = ref CollectionsMarshal.GetValueRefOrNullRef(_historyPool, key);
         }
 
         int currentSlot = pair.CurrentSlot;
@@ -275,7 +298,8 @@ public sealed class RenderGraph : IDisposable
             Desc = desc,
             CurrentState = currentTex.LastState,
             IsExternal = false,
-            HistoryKey = name,
+            ViewIndex = _activeViewIndex,
+            HistoryKey = key,
             HistorySlot = currentSlot
         };
 
@@ -287,7 +311,8 @@ public sealed class RenderGraph : IDisposable
             Desc = desc,
             CurrentState = prevTex.LastState,
             IsExternal = false,
-            HistoryKey = name,
+            ViewIndex = _activeViewIndex,
+            HistoryKey = key,
             HistorySlot = prevSlot
         };
 
@@ -305,7 +330,8 @@ public sealed class RenderGraph : IDisposable
         {
             PassIndex = passIndex,
             SrcIndex = srcIndex,
-            DstIndex = dstIndex
+            DstIndex = dstIndex,
+            ViewIndex = _activeViewIndex
         };
     }
 
@@ -320,24 +346,79 @@ public sealed class RenderGraph : IDisposable
         {
             PassIndex = passIndex,
             ResourceIndex = resourceIndex,
-            DesiredState = state
+            DesiredState = state,
+            ViewIndex = _activeViewIndex
         };
     }
 
     internal RhiTextureHandle GetTextureHandle(RenderGraphResourceId id) =>
         id.IsValid && id.Index < _resourceCount ? _resources[id.Index].Handle : RhiTextureHandle.Invalid;
 
+    internal uint GetRenderWidth(int viewIndex) => viewIndex >= 0 ? _context.RenderWidth : _context.Renderer.Options.RenderWidth;
+    internal uint GetRenderHeight(int viewIndex) => viewIndex >= 0 ? _context.RenderHeight : _context.Renderer.Options.RenderHeight;
+    internal uint GetPostWidth(int viewIndex) => viewIndex >= 0 ? _context.PostWidth : _context.Renderer.Options.PostWidth;
+    internal uint GetPostHeight(int viewIndex) => viewIndex >= 0 ? _context.PostHeight : _context.Renderer.Options.PostHeight;
+
     /// <summary>Runs pass setup and execution callbacks while recording copies, barriers, and commands into <paramref name="cmd"/>; the caller remains responsible for submitting that command list.</summary>
     public void CompileAndExecute(IRhiCommandList cmd, RenderScene scene, RendererSubsystem renderer, ulong frameIndex, double totalTime)
     {
-        // Phase 1: Setup declarations
-        for (int p = 0; p < _passes.Count; p++)
+        CompileAndExecuteCore(cmd, scene, renderer, frameIndex, totalTime, null, -1,
+            renderer.Options.RenderWidth, renderer.Options.RenderHeight, renderer.Options.PostWidth, renderer.Options.PostHeight,
+            renderer.Options.Width, renderer.Options.Height, uint.MaxValue);
+    }
+
+    /// <summary>Sets up and executes passes in one split-screen scope.</summary>
+    internal void CompileAndExecuteScoped(
+        IRhiCommandList cmd,
+        RenderScene scene,
+        RendererSubsystem renderer,
+        ulong frameIndex,
+        double totalTime,
+        RenderPassScope scope,
+        int viewIndex,
+        uint renderWidth,
+        uint renderHeight,
+        uint postWidth,
+        uint postHeight,
+        uint outputWidth,
+        uint outputHeight,
+        uint cullMask)
+    {
+        if (scope == RenderPassScope.PerView && viewIndex < 0 ||
+            scope != RenderPassScope.PerView && viewIndex != -1)
         {
-            _builder.SetCurrentPass(p);
-            _passes[p].Pass.Setup(_builder);
+            throw new ArgumentOutOfRangeException(nameof(viewIndex), "Per-view passes require a non-negative view index; shared scopes require -1.");
         }
 
-        // Phase 2: Execute passes with automatic barrier synthesis
+        CompileAndExecuteCore(cmd, scene, renderer, frameIndex, totalTime, scope, viewIndex,
+            renderWidth, renderHeight, postWidth, postHeight, outputWidth, outputHeight, cullMask);
+    }
+
+    private void CompileAndExecuteCore(
+        IRhiCommandList cmd,
+        RenderScene scene,
+        RendererSubsystem renderer,
+        ulong frameIndex,
+        double totalTime,
+        RenderPassScope? scope,
+        int viewIndex,
+        uint renderWidth,
+        uint renderHeight,
+        uint postWidth,
+        uint postHeight,
+        uint outputWidth,
+        uint outputHeight,
+        uint cullMask)
+    {
+        _activeViewIndex = viewIndex;
+        _context.ViewIndex = viewIndex;
+        _context.RenderWidth = renderWidth;
+        _context.RenderHeight = renderHeight;
+        _context.PostWidth = postWidth;
+        _context.PostHeight = postHeight;
+        _context.Width = outputWidth;
+        _context.Height = outputHeight;
+        _context.CullMask = cullMask;
         _context.Device = _device;
         _context.CommandList = cmd;
         _context.Scene = scene;
@@ -345,12 +426,31 @@ public sealed class RenderGraph : IDisposable
         _context.FrameIndex = frameIndex;
         _context.TotalTimeSeconds = totalTime;
 
+        // Phase 1: Setup declarations
         for (int p = 0; p < _passes.Count; p++)
         {
+            if (scope.HasValue && _passes[p].Pass.Scope != scope.Value)
+            {
+                continue;
+            }
+
+            _builder.SetCurrentPass(p);
+            _builder.SetViewIndex(viewIndex);
+            _passes[p].Pass.Setup(_builder);
+        }
+
+        // Phase 2: Execute passes with automatic barrier synthesis
+        for (int p = 0; p < _passes.Count; p++)
+        {
+            if (scope.HasValue && _passes[p].Pass.Scope != scope.Value)
+            {
+                continue;
+            }
+
             // First execute any scheduled texture copies for this pass with automatic CopySrc/CopyDst barriers.
             for (int c = 0; c < _copyCount; c++)
             {
-                if (_copies[c].PassIndex != p)
+                if (_copies[c].PassIndex != p || _copies[c].ViewIndex != viewIndex)
                 {
                     continue;
                 }
@@ -384,7 +484,7 @@ public sealed class RenderGraph : IDisposable
             int barrierCount = 0;
             for (int u = 0; u < _usageCount; u++)
             {
-                if (_usages[u].PassIndex != p)
+                if (_usages[u].PassIndex != p || _usages[u].ViewIndex != viewIndex)
                 {
                     continue;
                 }
@@ -447,7 +547,17 @@ public sealed class RenderGraph : IDisposable
         {
             if (_resources[r].IsExternal)
             {
-                if (_resources[r].Name == "BackBuffer" && _resources[r].CurrentState != RhiResourceState.Present)
+                if (_resources[r].Name == "BackBuffer" && _resources[r].ViewIndex >= 0 &&
+                    _resources[r].CurrentState != RhiResourceState.RenderTarget)
+                {
+                    _barrierScratch[0] = RhiResourceBarrier.Transition(
+                        _resources[r].Handle, _resources[r].CurrentState, RhiResourceState.RenderTarget);
+                    cmd.ResourceBarrier(_barrierScratch.AsSpan(0, 1));
+                    _resources[r].CurrentState = RhiResourceState.RenderTarget;
+                    LastFrameBarrierCount++;
+                }
+                else if (_resources[r].Name == "BackBuffer" && _resources[r].ViewIndex == -1 &&
+                    _resources[r].CurrentState != RhiResourceState.Present)
                 {
                     _barrierScratch[0] = RhiResourceBarrier.Transition(_resources[r].Handle, _resources[r].CurrentState, RhiResourceState.Present);
                     cmd.ResourceBarrier(_barrierScratch.AsSpan(0, 1));
@@ -473,7 +583,8 @@ public sealed class RenderGraph : IDisposable
             }
             else
             {
-                ref var pooled = ref CollectionsMarshal.GetValueRefOrNullRef(_transientPool, _resources[r].Name);
+                var key = new RenderGraphTextureKey(_resources[r].Name, _resources[r].ViewIndex);
+                ref var pooled = ref CollectionsMarshal.GetValueRefOrNullRef(_transientPool, key);
                 if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref pooled))
                 {
                     pooled.LastState = _resources[r].CurrentState;

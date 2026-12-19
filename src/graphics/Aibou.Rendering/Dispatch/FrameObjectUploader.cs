@@ -19,6 +19,9 @@ internal sealed class FrameObjectUploader : IDisposable
 {
     private const ulong FrameCbStride = 512;
     internal const int MaxViewsPerFrame = RenderScene.MaxViews;
+    private const int ViewConstantCategoryCount = 8;
+    private const int ViewConstantSlotsPerCategory = RenderScene.MaxViews * 2;
+    private const int FrameCbCapacity = ViewConstantSlotsPerCategory * ViewConstantCategoryCount * (ScreenViewCollection.MaxViews + 1);
     private const ulong LightingCbStride = 1024;
     private const uint LocalLightsExplicitSrvSlot = 13;
     private const uint LightGridExplicitSrvSlot = 14;
@@ -61,6 +64,7 @@ internal sealed class FrameObjectUploader : IDisposable
 
     private int _frameViewCursor;
     private int _currentFrameSlot;
+    private int _currentViewIndex = -1;
 
     internal bool ClusteredLightingReady { get; set; }
     internal int CurrentFrameSlot => _currentFrameSlot;
@@ -72,6 +76,9 @@ internal sealed class FrameObjectUploader : IDisposable
     internal bool HasStagedEyesOverlay => (_sceneStageFlagsMask & StageFlagEyesOverlay) != 0;
     internal RhiBufferHandle CurrentFrameCb => _frameCbSlots[_currentFrameSlot];
     internal RhiBufferHandle LightingConstantBuffer => _lightingCbSlots[_currentFrameSlot];
+    internal ulong LightingConstantBufferOffset => _currentViewIndex >= 0
+        ? (ulong)(_currentViewIndex + 1) * LightingCbStride
+        : 0;
     internal RhiBufferHandle CurrentObjectBuffer => _objectBuffers[_currentFrameSlot];
     internal RhiBufferHandle CurrentLocalLightsBuffer => _localLightBuffers[_currentFrameSlot];
     internal RhiBufferHandle ClusterAabbsBuffer => _clusterAabbsBuffer;
@@ -119,10 +126,10 @@ internal sealed class FrameObjectUploader : IDisposable
         for (int i = 0; i < 3; i++)
         {
             _frameCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
-                FrameCbStride * MaxViewsPerFrame,
+                FrameCbStride * FrameCbCapacity,
                 RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"FrameCB_{i}"));
             _lightingCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
-                LightingCbStride, RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"LightingCB_{i}"));
+                LightingCbStride * (ScreenViewCollection.MaxViews + 1), RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"LightingCB_{i}"));
             _objectBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
                 objectBufferBytes, RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
                 StructureStrideBytes: (uint)objectStride, DebugName: $"ObjectData_{i}"));
@@ -160,6 +167,7 @@ internal sealed class FrameObjectUploader : IDisposable
     internal void BeginFrame(int slot)
     {
         _currentFrameSlot = slot;
+        _currentViewIndex = -1;
         _frameViewCursor = 0;
         _stagedInstanceCount = 0;
         _opaqueStagedCount = 0;
@@ -167,7 +175,12 @@ internal sealed class FrameObjectUploader : IDisposable
         ClusteredLightingReady = false;
     }
 
+    internal void SetViewIndex(int viewIndex) => _currentViewIndex = viewIndex;
+
     internal int GetStagedInstanceIndex(int stageSlot) => _stageSortScratch[stageSlot].InstanceIndex;
+    internal static int GetViewConstantSlot(int screenViewIndex, int category, int localViewIndex) =>
+        (screenViewIndex + 1) * ViewConstantSlotsPerCategory * ViewConstantCategoryCount +
+        category * ViewConstantSlotsPerCategory + localViewIndex;
     internal byte GetStagedStaticGroup(int stageSlot) => _stageSortScratch[stageSlot].StaticGroup;
     internal byte GetStagedLod(int stageSlot) => _stageSortScratch[stageSlot].LodIdx;
     internal ref readonly ResolvedStageData GetStagedResolved(int instanceIndex) => ref _resolvedStageScratch[instanceIndex];
@@ -207,7 +220,7 @@ internal sealed class FrameObjectUploader : IDisposable
         var cb = LightingConstantBuffer;
         if (cb.IsValid)
         {
-            _device.UploadBufferData(cb, MemoryMarshal.CreateReadOnlySpan(ref LightingBlock, 1));
+            _device.UploadBufferData(cb, MemoryMarshal.CreateReadOnlySpan(ref LightingBlock, 1), LightingConstantBufferOffset);
         }
     }
 
@@ -437,7 +450,8 @@ internal sealed class FrameObjectUploader : IDisposable
 
     internal FrameConstantBlock BuildViewConstants(
         in Matrix4x4 viewProj, in Matrix4x4 prevViewProj, in Matrix4x4 lightViewProj,
-        Vector3 cameraPos, in DirectionalLight sun, Vector4 localLightCounts, RhiViewport viewport)
+        Vector3 cameraPos, in DirectionalLight sun, Vector4 localLightCounts, RhiViewport viewport,
+        uint renderWidth, uint renderHeight)
     {
         return new FrameConstantBlock
         {
@@ -448,21 +462,24 @@ internal sealed class FrameObjectUploader : IDisposable
             LightDir = new Vector4(sun.Direction, 0f),
             LightColor = new Vector4(sun.Color, sun.Intensity),
             LocalLightCounts = localLightCounts,
-            ScreenParams = new Vector4(1f / _options.RenderWidth, 1f / _options.RenderHeight,
-                _options.RenderWidth, _options.RenderHeight),
+            ScreenParams = new Vector4(1f / renderWidth, 1f / renderHeight, renderWidth, renderHeight),
             VertexSnapResolution = new Vector4(_scene.VertexSnapResolution, 0f, 0f),
             ViewportRect = viewport.Width > 0f && viewport.Height > 0f
                 ? new Vector4(viewport.X, viewport.Y, viewport.Width, viewport.Height)
-                : new Vector4(0f, 0f, _options.RenderWidth, _options.RenderHeight),
+                : new Vector4(0f, 0f, renderWidth, renderHeight),
             FogParams = new Vector4(_scene.FogStart, _scene.FogEnd, 0f, 0f),
             FogColor = new Vector4(_scene.FogColor, 0f)
         };
     }
 
-    internal ulong UploadViewConstants(in FrameConstantBlock fcb)
+    internal ulong UploadViewConstants(in FrameConstantBlock fcb, int stableViewSlot = -1)
     {
         int viewSlot;
-        if (_frameViewCursor < MaxViewsPerFrame)
+        if (stableViewSlot >= 0 && stableViewSlot < FrameCbCapacity)
+        {
+            viewSlot = stableViewSlot;
+        }
+        else if (_frameViewCursor < MaxViewsPerFrame)
         {
             viewSlot = _frameViewCursor++;
         }
@@ -500,7 +517,7 @@ internal sealed class FrameObjectUploader : IDisposable
         RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default,
         RhiTextureHandle sceneDepthNoHair = default, RhiTextureHandle localShadowAtlas = default)
     {
-        cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot]);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot], LightingConstantBufferOffset);
         if (shadow.IsValid)
         {
             cmd.SetTexture(1, shadow);

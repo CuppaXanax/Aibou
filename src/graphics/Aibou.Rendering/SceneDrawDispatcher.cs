@@ -35,6 +35,7 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     }
 
     internal RhiBufferHandle LightingConstantBuffer => _frameUploader.LightingConstantBuffer;
+    internal ulong LightingConstantBufferOffset => _frameUploader.LightingConstantBufferOffset;
     internal RhiBufferHandle CurrentLocalLightsBuffer => _frameUploader.CurrentLocalLightsBuffer;
     internal RhiBufferHandle ClusterAabbsBuffer => _frameUploader.ClusterAabbsBuffer;
     internal RhiBufferHandle LightGridBuffer => _frameUploader.LightGridBuffer;
@@ -87,6 +88,8 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         _frameUploader.BeginFrame(slot);
         _encoder.BeginFrame();
     }
+
+    internal void SetViewIndex(int viewIndex) => _frameUploader.SetViewIndex(viewIndex);
 
     internal void UploadClusterLightingBuffers() => _frameUploader.UploadClusterLightingBuffers();
     internal void UploadLightingConstants() => _frameUploader.UploadLightingConstants();

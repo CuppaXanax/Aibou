@@ -9,8 +9,10 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Raymarches screen-space reflections against linear view depth and blends them into HDR color before TAA, DoF, and Bloom.
 /// </summary>
-internal sealed class SsrPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
+internal sealed class SsrPass : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _source;
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _target;
@@ -35,7 +37,7 @@ internal sealed class SsrPass(RendererOptions options) : IRenderPass, IManagedPi
         _source = builder.FindTexture("HdrColor");
         _normalDepth = builder.FindTexture("NormalDepth");
         _target = builder.DeclareTransientTexture("SsrColor",
-            new RhiTextureDesc(options.RenderWidth, options.RenderHeight, RhiFormat.R16G16B16A16_Float,
+            new RhiTextureDesc(builder.RenderWidth, builder.RenderHeight, RhiFormat.R16G16B16A16_Float,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
                 DebugName: "SsrColor"));
 
@@ -97,8 +99,8 @@ internal sealed class SsrPass(RendererOptions options) : IRenderPass, IManagedPi
 
     internal void ExecuteSsr(RenderGraphContext ctx, RhiTextureHandle source, RhiTextureHandle normalDepth, RhiTextureHandle target)
     {
-        uint w = ctx.Renderer.Options.RenderWidth;
-        uint h = ctx.Renderer.Options.RenderHeight;
+        uint w = ctx.RenderWidth;
+        uint h = ctx.RenderHeight;
         var cmd = ctx.CommandList;
         _mrtScratch[0] = target;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));

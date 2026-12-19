@@ -21,6 +21,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 internal sealed class IndirectCompositePass(RendererOptions options) : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _indirectColor;
     private RenderGraphResourceId _normalDepth;
@@ -141,8 +143,8 @@ internal sealed class IndirectCompositePass(RendererOptions options) : IRenderPa
         RhiTextureHandle normalDepth,
         RhiTextureHandle aoFinal)
     {
-        uint w = ctx.Renderer.Options.RenderWidth;
-        uint h = ctx.Renderer.Options.RenderHeight;
+        uint w = ctx.RenderWidth;
+        uint h = ctx.RenderHeight;
         uint halfW = System.Math.Max(1u, w / 2u);
         uint halfH = System.Math.Max(1u, h / 2u);
 
@@ -154,7 +156,7 @@ internal sealed class IndirectCompositePass(RendererOptions options) : IRenderPa
 
         bool isDebug = ctx.Renderer.Options.DebugView != LightingDebugView.None;
         cmd.SetPipeline(isDebug ? _compositeDebugPipeline : _compositeAddPipeline);
-        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer, ctx.Renderer.LightingConstantBufferOffset);
         cmd.SetTexture(0, indirectColor);
         if (aoFinal.IsValid)
         {

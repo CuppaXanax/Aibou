@@ -12,6 +12,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private const uint ThreadGroupSize = 64u;
     private const uint DispatchGroups = (ClusterMath.TotalClusters + ThreadGroupSize - 1u) / ThreadGroupSize;
     private const uint ComputeSrv0 = 2u;

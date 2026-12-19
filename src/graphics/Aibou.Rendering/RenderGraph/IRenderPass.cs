@@ -11,6 +11,8 @@ public interface IRenderPass
     RenderPassStage Stage { get; }
     /// <summary>Gets the order.</summary>
     int Order => 0;
+    /// <summary>Gets the execution scope used for frames with screen views.</summary>
+    RenderPassScope Scope => RenderPassScope.PerView;
     /// <summary>Creates per-frame resources and configures the pass before execution.</summary>
     void Setup(RenderGraphBuilder builder);
     /// <summary>Runs this system for its scheduled world phase.</summary>

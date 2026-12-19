@@ -12,6 +12,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 public sealed class IntegerUpscalePass : IRenderPass, IDisposable
 {
+    RenderPassScope IRenderPass.Scope => RenderPassScope.PerView;
+
     private readonly IRhiDevice _device;
     private readonly IShaderCompiler _compiler;
     private readonly string _sourceTextureName;
@@ -118,8 +120,8 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
 
         RhiTextureHandle srcHandle = context.GetTexture(_source);
         RhiTextureHandle dstHandle = context.GetTexture(_target);
-        uint targetW = _targetWidth > 0 ? _targetWidth : (context.Renderer?.Options.Width ?? 0);
-        uint targetH = _targetHeight > 0 ? _targetHeight : (context.Renderer?.Options.Height ?? 0);
+        uint targetW = context.ViewIndex >= 0 || _targetWidth == 0 ? context.Width : _targetWidth;
+        uint targetH = context.ViewIndex >= 0 || _targetHeight == 0 ? context.Height : _targetHeight;
         if (!srcHandle.IsValid || !dstHandle.IsValid || targetW == 0 || targetH == 0)
         {
             return;
@@ -127,11 +129,13 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
 
         EnsurePipeline();
 
-        uint scaleX = targetW / _sourceWidth;
-        uint scaleY = targetH / _sourceHeight;
+        uint sourceW = context.ViewIndex >= 0 ? context.RenderWidth : _sourceWidth;
+        uint sourceH = context.ViewIndex >= 0 ? context.RenderHeight : _sourceHeight;
+        uint scaleX = targetW / sourceW;
+        uint scaleY = targetH / sourceH;
         uint scale = System.Math.Max(1u, System.Math.Min(scaleX, scaleY));
-        uint scaledW = _sourceWidth * scale;
-        uint scaledH = _sourceHeight * scale;
+        uint scaledW = sourceW * scale;
+        uint scaledH = sourceH * scale;
         uint offsetX = targetW > scaledW ? (targetW - scaledW) / 2u : 0u;
         uint offsetY = targetH > scaledH ? (targetH - scaledH) / 2u : 0u;
 
@@ -146,8 +150,8 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
         var rc = new IntegerUpscaleRootConstants
         {
             SourceTextureIndex = _device.GetBindlessIndex(srcHandle).Index,
-            SourceWidth = _sourceWidth,
-            SourceHeight = _sourceHeight,
+            SourceWidth = sourceW,
+            SourceHeight = sourceH,
             Scale = scale,
             OffsetX = offsetX,
             OffsetY = offsetY,

@@ -36,6 +36,12 @@ public sealed class RendererSubsystem : IEngineSubsystem
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
         Justification = "Shutdown owns ordered teardown and attempts every graph release.")]
     private readonly RenderGraph.RenderGraph _renderGraph;
+    private readonly RhiTextureHandle[] _screenViewTargets = new RhiTextureHandle[ScreenViewCollection.MaxViews];
+    private readonly RhiTextureDesc[] _screenViewTargetDescs = new RhiTextureDesc[ScreenViewCollection.MaxViews];
+    private BackBufferClearPass? _backBufferClearPass;
+    private ScreenViewTargetClearPass? _screenViewTargetClearPass;
+    private ScreenViewOutputClearPass? _screenViewOutputClearPass;
+    private ScreenViewCompositePass? _screenViewCompositePass;
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
         Justification = "Shutdown owns ordered teardown and attempts every resource-set release.")]
     private readonly RendererResourceSet _resources;
@@ -47,6 +53,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         ?? throw new InvalidOperationException("Lighting is unavailable for a bare render graph.");
     internal ref LightingConstantBlock LightingBlock => ref _lightingBlock;
     internal RhiBufferHandle LightingConstantBuffer => _resources.Draws?.LightingConstantBuffer ?? RhiBufferHandle.Invalid;
+    internal ulong LightingConstantBufferOffset => _resources.Draws?.LightingConstantBufferOffset ?? 0;
+    internal void SetScreenViewIndex(int viewIndex) => _resources.Draws?.SetViewIndex(viewIndex);
     internal void IncrementDrawCalls() => DrawCallsLastFrame++;
     internal int GiFrameCount => _giFrameCount;
     private readonly LightingFrameBuilder? _lightingBuilder;
@@ -84,6 +92,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public int ExecutionOrder => 100;
     /// <summary>Gets the scene.</summary>
     public RenderScene Scene { get; }
+    /// <summary>Gets the ordered screen views rendered by this renderer.</summary>
+    public ScreenViewCollection ScreenViews { get; } = new();
     /// <summary>Gets the renderer configuration used to create frame resources and select rendering paths.</summary>
     public RendererOptions Options => _options;
     /// <summary>Gets the current output and render-space presentation.</summary>
@@ -240,7 +250,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
         else if (_options.ClearColor.HasValue)
         {
-            _renderGraph.AddPass(new BackBufferClearPass(_options.ClearColor.Value));
+            _backBufferClearPass = new BackBufferClearPass(_options.ClearColor.Value);
+            _renderGraph.AddPass(_backBufferClearPass);
         }
 
         // Discover externally registered custom passes (2D, voxel, or custom 3D passes)
@@ -284,6 +295,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         Scene.Camera.ViewportWidth = _options.RenderWidth;
         Scene.Camera.ViewportHeight = _options.RenderHeight;
         _renderGraph.ClearTransientPool();
+        ReleaseScreenViewTargets();
         foreach (var pass in _renderGraph.Passes)
         {
             if (pass is RetroPostPass retro)
@@ -374,6 +386,96 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
     }
 
+    private void EnsureScreenViewCompositePass(bool enabled)
+    {
+        if (enabled && _screenViewCompositePass is null)
+        {
+            Color4 clearColor = _options.ClearColor ?? Color4.Black;
+            if (_backBufferClearPass is null)
+            {
+                _screenViewTargetClearPass = new ScreenViewTargetClearPass(clearColor);
+                _renderGraph.AddPass(_screenViewTargetClearPass);
+            }
+            _screenViewOutputClearPass = new ScreenViewOutputClearPass(clearColor);
+            _screenViewCompositePass = new ScreenViewCompositePass(this);
+            _renderGraph.AddPass(_screenViewOutputClearPass);
+            _renderGraph.AddPass(_screenViewCompositePass);
+        }
+        else if (!enabled && _screenViewCompositePass is { } composite)
+        {
+            _renderGraph.RemovePass(composite);
+            _renderGraph.RemovePass(_screenViewOutputClearPass!);
+            if (_screenViewTargetClearPass is { } targetClear)
+            {
+                _renderGraph.RemovePass(targetClear);
+            }
+            _screenViewCompositePass = null;
+            _screenViewOutputClearPass = null;
+            _screenViewTargetClearPass = null;
+        }
+    }
+
+    private RhiTextureHandle GetScreenViewTarget(int viewIndex, uint width, uint height)
+    {
+        var desc = new RhiTextureDesc(
+            width,
+            height,
+            _device.BackBufferFormat,
+            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc,
+            DebugName: $"ScreenView_{viewIndex}");
+        if (_screenViewTargets[viewIndex].IsValid &&
+            _screenViewTargetDescs[viewIndex].Width == desc.Width &&
+            _screenViewTargetDescs[viewIndex].Height == desc.Height &&
+            _screenViewTargetDescs[viewIndex].Format == desc.Format &&
+            _screenViewTargetDescs[viewIndex].Usage == desc.Usage)
+        {
+            return _screenViewTargets[viewIndex];
+        }
+
+        if (_screenViewTargets[viewIndex].IsValid)
+        {
+            _device.DestroyTexture(_screenViewTargets[viewIndex]);
+        }
+
+        _screenViewTargets[viewIndex] = _device.CreateTexture(desc);
+        _screenViewTargetDescs[viewIndex] = desc;
+        return _screenViewTargets[viewIndex];
+    }
+
+    private void ReleaseScreenViewTargets()
+    {
+        for (int i = 0; i < _screenViewTargets.Length; i++)
+        {
+            if (_screenViewTargets[i].IsValid)
+            {
+                _device.DestroyTexture(_screenViewTargets[i]);
+                _screenViewTargets[i] = RhiTextureHandle.Invalid;
+                _screenViewTargetDescs[i] = default;
+            }
+        }
+    }
+
+    private void GetViewDimensions(
+        ScreenView view,
+        out System.Drawing.Rectangle pixelRect,
+        out uint outputWidth,
+        out uint outputHeight,
+        out uint renderWidth,
+        out uint renderHeight)
+    {
+        pixelRect = view.GetPixelRect(_options.Width, _options.Height);
+        outputWidth = (uint)Math.Max(0, pixelRect.Width);
+        outputHeight = (uint)Math.Max(0, pixelRect.Height);
+        double scaleX = _options.UseInternalResolution
+            ? (double)_options.InternalWidth / _options.Width
+            : 1.0;
+        double scaleY = _options.UseInternalResolution
+            ? (double)_options.InternalHeight / _options.Height
+            : 1.0;
+        renderWidth = (uint)Math.Max(1, (int)Math.Round(outputWidth * scaleX, MidpointRounding.AwayFromZero));
+        renderHeight = (uint)Math.Max(1, (int)Math.Round(outputHeight * scaleY, MidpointRounding.AwayFromZero));
+    }
+
     /// <summary>
     /// Asynchronously reloads modular shader variants without blocking the calling thread.
     /// </summary>
@@ -406,6 +508,26 @@ public sealed class RendererSubsystem : IEngineSubsystem
         {
             Scene.ValidateFrameCapacities();
         }
+
+        int enabledViewCount = 0;
+        int firstEnabledView = -1;
+        for (int i = 0; i < ScreenViews.Count; i++)
+        {
+            if (!ScreenViews[i].Enabled)
+            {
+                continue;
+            }
+
+            firstEnabledView = firstEnabledView < 0 ? i : firstEnabledView;
+            enabledViewCount++;
+        }
+
+        if (enabledViewCount > 1 && Scene.ViewCount > 0)
+        {
+            throw new InvalidOperationException("Portals in split-screen are not supported yet; clear RenderScene.Views or use one enabled screen view.");
+        }
+
+        EnsureScreenViewCompositePass(enabledViewCount > 0);
 
         DrawCallsLastFrame = 0;
         ShadowDrawsLastFrame = 0;
@@ -453,7 +575,22 @@ public sealed class RendererSubsystem : IEngineSubsystem
             }
         }
 
-        Scene.Camera.UpdateMatrices(context.FrameIndex, _options.EnableTemporalJitter || _options.EnableTaa);
+        CameraState sceneCameraBeforeViews = Scene.Camera;
+        ScreenView? preparedFirstView = null;
+        if (enabledViewCount == 0)
+        {
+            Scene.Camera.UpdateMatrices(context.FrameIndex, _options.EnableTemporalJitter || _options.EnableTaa);
+        }
+        else
+        {
+            preparedFirstView = ScreenViews[firstEnabledView];
+            Scene.Camera = preparedFirstView.Camera;
+            GetViewDimensions(preparedFirstView, out _, out _, out _, out uint firstRenderWidth, out uint firstRenderHeight);
+            Scene.Camera.ViewportWidth = firstRenderWidth;
+            Scene.Camera.ViewportHeight = firstRenderHeight;
+            Scene.Camera.UpdateMatrices(context.FrameIndex, _options.EnableTemporalJitter || _options.EnableTaa);
+            preparedFirstView.Camera = Scene.Camera;
+        }
 
         if (_options.UseDefault3DPasses)
         {
@@ -470,6 +607,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (_options.UseDefault3DPasses)
         {
+            _resources.Draws!.SetViewIndex(-1);
             _resources.Draws!.UploadClusterLightingBuffers();
             _resources.Draws.UploadLightingConstants();
             _resources.Draws.PrepareFrameObjects(Scene);
@@ -493,7 +631,80 @@ public sealed class RendererSubsystem : IEngineSubsystem
             backBuffer,
             _device.HasSwapChain ? RhiResourceState.Present : RhiResourceState.RenderTarget);
 
-        _renderGraph.CompileAndExecute(cmd, Scene, this, context.FrameIndex, context.TotalTimeSeconds);
+        if (enabledViewCount == 0)
+        {
+            _renderGraph.CompileAndExecute(cmd, Scene, this, context.FrameIndex, context.TotalTimeSeconds);
+        }
+        else
+        {
+            try
+            {
+                Scene.Camera = preparedFirstView!.Camera;
+                _renderGraph.CompileAndExecuteScoped(
+                    cmd, Scene, this, context.FrameIndex, context.TotalTimeSeconds,
+                    RenderPassScope.BeforeViews, -1,
+                    _options.RenderWidth, _options.RenderHeight, _options.PostWidth, _options.PostHeight,
+                    _options.Width, _options.Height, uint.MaxValue);
+
+                for (int i = 0; i < ScreenViews.Count; i++)
+                {
+                    ScreenView view = ScreenViews[i];
+                    if (!view.Enabled)
+                    {
+                        continue;
+                    }
+
+                    GetViewDimensions(view, out System.Drawing.Rectangle pixelRect,
+                        out uint outputWidth, out uint outputHeight,
+                        out uint renderWidth, out uint renderHeight);
+                    if (outputWidth == 0 || outputHeight == 0)
+                    {
+                        continue;
+                    }
+
+                    if (!ReferenceEquals(view, preparedFirstView))
+                    {
+                        Scene.Camera = view.Camera;
+                        Scene.Camera.ViewportWidth = renderWidth;
+                        Scene.Camera.ViewportHeight = renderHeight;
+                        Scene.Camera.UpdateMatrices(context.FrameIndex, _options.EnableTemporalJitter || _options.EnableTaa);
+                        view.Camera = Scene.Camera;
+                        if (_options.UseDefault3DPasses)
+                        {
+                            _lightingBuilder!.Build(Scene, _options, ref _lightingBlock);
+                        }
+                    }
+
+                    SetScreenViewIndex(i);
+                    if (_options.UseDefault3DPasses)
+                    {
+                        _resources.Draws!.UploadLightingConstants();
+                    }
+
+                    uint postWidth = _options.UseTemporalUpscaling ? outputWidth : renderWidth;
+                    uint postHeight = _options.UseTemporalUpscaling ? outputHeight : renderHeight;
+                    RhiTextureHandle viewTarget = GetScreenViewTarget(i, outputWidth, outputHeight);
+                    _renderGraph.ImportExternalTexture("BackBuffer", viewTarget, RhiResourceState.RenderTarget, i);
+                    _renderGraph.CompileAndExecuteScoped(
+                        cmd, Scene, this, context.FrameIndex, context.TotalTimeSeconds,
+                        RenderPassScope.PerView, i, renderWidth, renderHeight, postWidth, postHeight,
+                        outputWidth, outputHeight, view.CullMask);
+                }
+
+                Scene.Camera = sceneCameraBeforeViews;
+                SetScreenViewIndex(-1);
+                _renderGraph.CompileAndExecuteScoped(
+                    cmd, Scene, this, context.FrameIndex, context.TotalTimeSeconds,
+                    RenderPassScope.AfterViews, -1,
+                    _options.RenderWidth, _options.RenderHeight, _options.PostWidth, _options.PostHeight,
+                    _options.Width, _options.Height, uint.MaxValue);
+            }
+            finally
+            {
+                Scene.Camera = sceneCameraBeforeViews;
+                SetScreenViewIndex(-1);
+            }
+        }
 
         _device.Submit(cmd);
         _device.EndFrame();
@@ -615,6 +826,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         Exception? firstFailure = null;
         Cleanup(_device.WaitIdle);
         Cleanup(_renderGraph.Dispose);
+        Cleanup(ReleaseScreenViewTargets);
         if (RayTracingScene is not null)
         {
             Cleanup(RayTracingScene.Dispose);

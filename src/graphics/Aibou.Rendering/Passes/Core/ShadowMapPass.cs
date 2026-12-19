@@ -11,6 +11,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 internal sealed class ShadowMapPass(uint cascadeSize) : IRenderPass, IDisposable
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _shadowDepth;
 
     public string Name => "ShadowMapPass";

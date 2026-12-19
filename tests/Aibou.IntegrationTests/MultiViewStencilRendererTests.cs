@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Numerics;
 using Aibou.Abstractions;
 using Aibou.Content;
@@ -5,8 +6,10 @@ using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering;
+using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Sprites;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.UnitTests;
@@ -18,6 +21,34 @@ namespace Aibou.IntegrationTests;
 [Collection("AllocationGate")]
 public sealed class MultiViewStencilRendererTests
 {
+    private sealed class ScreenViewColorPass : IRenderPass
+    {
+        private RenderGraphResourceId _backBuffer;
+
+        public string Name => "ScreenViewColorPass";
+        public RenderPassStage Stage => RenderPassStage.Overlay;
+        public int Order => -200;
+        public RenderPassScope Scope => RenderPassScope.PerView;
+
+        public void Setup(RenderGraphBuilder builder)
+        {
+            _backBuffer = builder.FindTexture("BackBuffer");
+            builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
+        }
+
+        public void Execute(RenderGraphContext context)
+        {
+            Color4 color = context.ViewIndex switch
+            {
+                -1 or 0 => new Color4(1f, 0f, 0f, 1f),
+                1 => new Color4(0f, 1f, 0f, 1f),
+                2 => new Color4(0f, 0f, 1f, 1f),
+                _ => new Color4(1f, 1f, 0f, 1f)
+            };
+            context.CommandList.ClearRenderTarget(context.GetTexture(_backBuffer), color);
+        }
+    }
+
     private static AibouMesh CreateQuadMesh(float halfSize, float z, bool skinned = false)
     {
         var weights = skinned ? new Vector4(1f, 0f, 0f, 0f) : Vector4.Zero;
@@ -470,5 +501,278 @@ public sealed class MultiViewStencilRendererTests
             $"PointLight should significantly brighten red channel: dark={darkRgba[leftIdx]}, lit={litRgba[leftIdx]}");
         Assert.True(litRgba[rightIdx + 1] > darkRgba[rightIdx + 1] + 40,
             $"SpotLight should significantly brighten green channel: dark={darkRgba[rightIdx + 1]}, lit={litRgba[rightIdx + 1]}");
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void ScreenViews_CompositeExpectedColoursAtRegionsAndSharedEdges(int viewCount)
+    {
+        const uint width = 1279;
+        const uint height = 719;
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+                o.UseDefault3DPasses = false;
+                o.ClearColor = new Color4(0f, 0f, 0f, 1f);
+            })
+            .AddRenderPass(_ => new ScreenViewColorPass())
+            .Build();
+
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        host.RunFrames(1);
+        byte[] emptyFrame = ReadBackbuffer(rhi, width, height);
+
+        renderer.ScreenViews.Add(CreateScreenCamera(width, height), new RectangleF(0f, 0f, 1f, 1f));
+        host.RunFrames(1);
+        byte[] singleViewFrame = ReadBackbuffer(rhi, width, height);
+        AssertPixel(singleViewFrame, width, width / 2, height / 2, 255, 0, 0);
+        Assert.Equal(emptyFrame, singleViewFrame);
+
+        renderer.ScreenViews.Clear();
+        SplitScreenLayout layout = SplitScreenLayouts.ForPlayerCount(viewCount);
+        for (int i = 0; i < viewCount; i++)
+        {
+            renderer.ScreenViews.Add(CreateScreenCamera(width, height), SplitScreenLayouts.GetViewport(layout, i));
+        }
+
+        host.RunFrames(1);
+        byte[] splitFrame = ReadBackbuffer(rhi, width, height);
+        if (viewCount == 2)
+        {
+            AssertPixel(splitFrame, width, 100, 100, 255, 0, 0);
+            AssertPixel(splitFrame, width, 1000, 100, 0, 255, 0);
+            AssertPixel(splitFrame, width, 638, 100, 255, 0, 0);
+            AssertPixel(splitFrame, width, 639, 100, 0, 255, 0);
+        }
+        else
+        {
+            AssertPixel(splitFrame, width, 100, 100, 255, 0, 0);
+            AssertPixel(splitFrame, width, 1000, 100, 0, 255, 0);
+            AssertPixel(splitFrame, width, 100, 600, 0, 0, 255);
+            AssertPixel(splitFrame, width, 1000, 600, 255, 255, 0);
+            AssertPixel(splitFrame, width, 638, 100, 255, 0, 0);
+            AssertPixel(splitFrame, width, 639, 100, 0, 255, 0);
+            AssertPixel(splitFrame, width, 100, 358, 255, 0, 0);
+            AssertPixel(splitFrame, width, 100, 359, 0, 0, 255);
+        }
+
+        renderer.ScreenViews.Clear();
+        host.RunFrames(1);
+        Assert.Equal(emptyFrame, ReadBackbuffer(rhi, width, height));
+    }
+
+    [Fact]
+    public void ScreenViews_ClearTargetsEachFrameAndClearUncoveredOutput()
+    {
+        const uint width = 128;
+        const uint height = 64;
+        var clearColor = new Color4(0f, 0f, 0.25f, 1f);
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+                o.UseDefault3DPasses = false;
+                o.ClearColor = clearColor;
+            })
+            .AddSpriteBatch()
+            .Build();
+
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var sprites = host.Services.GetRequiredService<SpriteBatch>();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        renderer.ScreenViews.Add(
+            CreateScreenCamera(width / 2, height),
+            SplitScreenLayouts.GetViewport(SplitScreenLayout.TwoHorizontal, 0));
+        renderer.ScreenViews.Add(
+            CreateScreenCamera(width / 2, height),
+            SplitScreenLayouts.GetViewport(SplitScreenLayout.TwoHorizontal, 1));
+
+        sprites.Begin();
+        sprites.DrawRect(Vector2.Zero, new Vector2(32f, 32f), new Color4(1f, 0f, 0f, 1f));
+        sprites.End();
+        host.RunFrames(1);
+        byte[] drawn = ReadBackbuffer(rhi, width, height);
+        AssertPixel(drawn, width, 16, 16, 255, 0, 0);
+
+        host.RunFrames(1);
+        byte[] cleared = ReadBackbuffer(rhi, width, height);
+        AssertPixel(cleared, width, 16, 16, 0, 0, 64);
+        AssertPixel(cleared, width, 48, 48, 0, 0, 64);
+        AssertPixel(cleared, width, 96, 32, 0, 0, 64);
+
+        renderer.ScreenViews.Clear();
+        renderer.ScreenViews.Add(
+            CreateScreenCamera(width, height),
+            new RectangleF(0f, 0f, 0.4f, 1f));
+        renderer.ScreenViews.Add(
+            CreateScreenCamera(width, height),
+            new RectangleF(0.6f, 0f, 0.4f, 1f));
+        host.RunFrames(1);
+        byte[] gapped = ReadBackbuffer(rhi, width, height);
+        AssertPixel(gapped, width, 64, 32, 0, 0, 64);
+    }
+
+    [Fact]
+    public void ScreenViews_TaaHistoryDoesNotBleedBetweenViews()
+    {
+        const uint width = 128;
+        const uint height = 64;
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+                o.EnableTaa = true;
+                o.EnableTemporalJitter = true;
+                o.EnableSky = false;
+                o.EnableSsao = false;
+                o.EnableProbeGi = false;
+            })
+            .Build();
+
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        renderer.Scene.Camera = CreateScreenCamera(width, height);
+
+        var quad = content.RegisterMesh(CreateQuadMesh(1.2f, 0f));
+        var red = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "TaaHistoryRed",
+            ShadingModel = MaterialShadingModel.Unlit,
+            Vectors = new(StringComparer.OrdinalIgnoreCase)
+            {
+                [MaterialParameterNames.BaseColor] = new Vector4(1f, 0f, 0f, 1f),
+                [MaterialParameterNames.Emissive] = new Vector4(1f, 0f, 0f, 0f)
+            }
+        });
+        var blue = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "TaaHistoryBlue",
+            ShadingModel = MaterialShadingModel.Unlit,
+            Vectors = new(StringComparer.OrdinalIgnoreCase)
+            {
+                [MaterialParameterNames.BaseColor] = new Vector4(0f, 0f, 1f, 1f),
+                [MaterialParameterNames.Emissive] = new Vector4(0f, 0f, 1f, 0f)
+            }
+        });
+        renderer.Scene.AddInstance(quad, red, Matrix4x4.CreateTranslation(-1.2f, 0f, 0f));
+        renderer.Scene.AddInstance(quad, blue, Matrix4x4.CreateTranslation(1.2f, 0f, 0f));
+        renderer.ScreenViews.Add(
+            CreateScreenCamera(width / 2, height, -1.2f),
+            SplitScreenLayouts.GetViewport(SplitScreenLayout.TwoHorizontal, 0));
+        renderer.ScreenViews.Add(
+            CreateScreenCamera(width / 2, height, 1.2f),
+            SplitScreenLayouts.GetViewport(SplitScreenLayout.TwoHorizontal, 1));
+
+        host.RunFrames(6);
+        byte[] rgba = ReadBackbuffer(rhi, width, height);
+        AssertPixel(rgba, width, 32, 32, 255, 0, 0, tolerance: 32);
+        AssertPixel(rgba, width, 96, 32, 0, 0, 255, tolerance: 32);
+    }
+
+    [Fact]
+    public void UiOverlay_ClipRectRestrictsQueuedQuadToPixelRegion()
+    {
+        const uint width = 64;
+        const uint height = 64;
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = width;
+                o.InitialHeight = height;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            })
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = width;
+                o.Height = height;
+                o.UseDefault3DPasses = false;
+                o.ClearColor = new Color4(0f, 0f, 0f, 1f);
+            })
+            .AddUiOverlay()
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var ui = host.Services.GetRequiredService<UiOverlayPass>();
+        ui.SetClipRect(new RectangleF(24f, 24f, 16f, 16f));
+        ui.DrawRect(Vector2.Zero, new Vector2(width, height), new Color4(1f, 0f, 0f, 1f));
+        host.RunFrames(1);
+        byte[] rgba = ReadBackbuffer(rhi, width, height);
+
+        AssertPixel(rgba, width, 32, 32, 255, 0, 0);
+        AssertPixel(rgba, width, 8, 8, 0, 0, 0);
+        AssertPixel(rgba, width, 24, 32, 255, 0, 0);
+        AssertPixel(rgba, width, 40, 32, 0, 0, 0);
+    }
+
+    private static CameraState CreateScreenCamera(uint width, uint height, float targetX = 0f)
+    {
+        var camera = new CameraState
+        {
+            Position = new Vector3(targetX, 0f, 4f),
+            Target = new Vector3(targetX, 0f, 0f),
+            Up = Vector3.UnitY,
+            FovYRadians = MathF.PI / 3f,
+            NearPlane = 0.1f,
+            FarPlane = 50f,
+            ViewportWidth = width,
+            ViewportHeight = height
+        };
+        camera.UpdateMatrices(0, enableJitter: false);
+        return camera;
+    }
+
+    private static byte[] ReadBackbuffer(IRhiDevice rhi, uint width, uint height)
+    {
+        byte[] rgba = new byte[width * height * 4];
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out uint actualWidth, out uint actualHeight));
+        Assert.Equal(width, actualWidth);
+        Assert.Equal(height, actualHeight);
+        return rgba;
+    }
+
+    private static void AssertPixel(
+        byte[] rgba,
+        uint width,
+        uint x,
+        uint y,
+        byte red,
+        byte green,
+        byte blue,
+        int tolerance = 8)
+    {
+        int index = checked((int)((y * width + x) * 4));
+        Assert.InRange(Math.Abs(rgba[index] - red), 0, tolerance);
+        Assert.InRange(Math.Abs(rgba[index + 1] - green), 0, tolerance);
+        Assert.InRange(Math.Abs(rgba[index + 2] - blue), 0, tolerance);
     }
 }

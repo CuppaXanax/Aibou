@@ -5,8 +5,10 @@ using Aibou.Rhi;
 namespace Aibou.Rendering.Passes;
 
 /// <summary>Renders hair casters into a view-space linear-depth mask before opaque shading.</summary>
-internal sealed class HairShadowPass(RendererOptions options) : IRenderPass
+internal sealed class HairShadowPass : IRenderPass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _mask;
     private RenderGraphResourceId _depth;
 
@@ -21,10 +23,10 @@ internal sealed class HairShadowPass(RendererOptions options) : IRenderPass
     public void Setup(RenderGraphBuilder builder)
     {
         _mask = builder.DeclareTransientTexture("HairShadowMask", new RhiTextureDesc(
-            options.RenderWidth, options.RenderHeight, RhiFormat.R32_Float,
+            builder.RenderWidth, builder.RenderHeight, RhiFormat.R32_Float,
             RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "HairShadowMask"));
         _depth = builder.DeclareTransientTexture("HairShadowDepth", new RhiTextureDesc(
-            options.RenderWidth, options.RenderHeight, RhiFormat.D24_UNorm_S8_UInt,
+            builder.RenderWidth, builder.RenderHeight, RhiFormat.D24_UNorm_S8_UInt,
             RhiTextureUsage.DepthStencil, DebugName: "HairShadowDepth"));
         builder.UseTexture(_mask, RhiResourceState.RenderTarget);
         builder.UseTexture(_depth, RhiResourceState.DepthWrite);
@@ -46,8 +48,8 @@ internal sealed class HairShadowPass(RendererOptions options) : IRenderPass
             return;
         }
 
-        uint w = options.RenderWidth;
-        uint h = options.RenderHeight;
+        uint w = ctx.RenderWidth;
+        uint h = ctx.RenderHeight;
         if (ctx.Scene.ViewCount <= 0)
         {
             var view = RenderView.FromCamera(in ctx.Scene.Camera);

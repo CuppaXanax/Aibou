@@ -19,9 +19,28 @@ public sealed class RenderGraphContext
     public ulong FrameIndex { get; internal set; }
     /// <summary>Gets or sets the total time seconds.</summary>
     public double TotalTimeSeconds { get; internal set; }
+    /// <summary>Gets the active screen-view index, or -1 outside split-screen rendering.</summary>
+    public int ViewIndex { get; internal set; } = -1;
+    /// <summary>Gets the active view's render-target width.</summary>
+    public uint RenderWidth { get; internal set; }
+    /// <summary>Gets the active view's render-target height.</summary>
+    public uint RenderHeight { get; internal set; }
+    /// <summary>Gets the active view's post-process width.</summary>
+    public uint PostWidth { get; internal set; }
+    /// <summary>Gets the active view's post-process height.</summary>
+    public uint PostHeight { get; internal set; }
+    /// <summary>Gets the current rendering target's width in output pixels.</summary>
+    internal uint Width { get; set; }
+    /// <summary>Gets the current rendering target's height in output pixels.</summary>
+    internal uint Height { get; set; }
+    /// <summary>Gets the object-culling mask of the active screen view.</summary>
+    internal uint CullMask { get; set; } = uint.MaxValue;
 
     private RenderGraph _graph = null!;
     internal void BindGraph(RenderGraph graph) => _graph = graph;
     /// <summary>Gets the device texture handle for a graph resource declared or imported into this graph.</summary>
     public RhiTextureHandle GetTexture(RenderGraphResourceId id) => _graph.GetTextureHandle(id);
+    /// <summary>Gets a named graph texture from a specific screen-view scope.</summary>
+    internal RhiTextureHandle GetTexture(string name, int viewIndex) =>
+        _graph.GetTextureHandle(_graph.FindTexture(name, viewIndex));
 }

@@ -16,8 +16,10 @@ using Aibou.Rhi;
 namespace Aibou.Rendering.Passes;
 
 /// <summary>Builds an opt-in five-level HDR bloom pyramid before tone mapping.</summary>
-internal sealed class BloomPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
+internal sealed class BloomPass : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private const int Levels = 5;
     private static readonly string[] LevelNames = ["BloomTexture", "BloomMip1", "BloomMip2", "BloomMip3", "BloomMip4"];
     private readonly RenderGraphResourceId[] _levels = new RenderGraphResourceId[Levels];
@@ -39,8 +41,8 @@ internal sealed class BloomPass(RendererOptions options) : IRenderPass, IManaged
         builder.UseTexture(_source, RhiResourceState.ShaderResource);
         for (int i = 0; i < Levels; i++)
         {
-            _widths[i] = System.Math.Max(1u, options.PostWidth >> (i + 1));
-            _heights[i] = System.Math.Max(1u, options.PostHeight >> (i + 1));
+            _widths[i] = System.Math.Max(1u, builder.PostWidth >> (i + 1));
+            _heights[i] = System.Math.Max(1u, builder.PostHeight >> (i + 1));
             _levels[i] = builder.DeclareTransientTexture(LevelNames[i],
                 new RhiTextureDesc(_widths[i], _heights[i], RhiFormat.R16G16B16A16_Float,
                     RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,

@@ -23,7 +23,51 @@ copy belongs in the engine, so the template stays thin.
 
 ### 1. Screen views
 
-TBD (rendering workstream).
+The renderer exposes an ordered `ScreenViews` collection of up to four
+`ScreenView` values. Each view owns a copied `CameraState`, a normalized
+top-left-origin `System.Drawing.RectangleF` viewport, an object culling mask,
+and an enabled flag. The renderer floors each viewport edge in output pixels;
+overlap is permitted and later views composite over earlier ones. The built-in
+layouts are `Single`, `TwoHorizontal`, `TwoVertical`, `ThreeTopWide`, and
+`Four`. Picking uses the topmost enabled view and can convert a back-buffer
+pixel to that view's normalized coordinates.
+
+An active frame uploads shared scene data once, executes shared passes once,
+then executes the per-view pass pipeline and temporal history in each view's
+own render-graph scope. Each view renders into its own output-sized texture;
+the renderer copies those targets into their floored back-buffer rectangles,
+then executes the UI overlay once against the real back buffer. Scene camera
+state is restored after rendering. A portal/stencil view may be used with one
+screen view; portals combined with multiple screen views fail with an
+actionable exception.
+
+Pass scopes:
+
+| Scope | Passes |
+|---|---|
+| BeforeViews | `SkinCachePass`, `SkyIblBakePass`, `LocalShadowPass`, `ReflectiveShadowMapPass`, `ProbeGiUpdatePass` |
+| PerView | `BackBufferClearPass`, `ScreenViewTargetClearPass`, `ShadowMapPass`, `ClusterLightCullPass`, `HairShadowPass`, `DepthPrePass`, `MainGeometryPass`, `OutlinePass`, `AmbientOcclusionPass`, `AoBlurPass`, `IndirectCompositePass`, `RayTracedShadowsPass`, `RayTracedReflectionsPass`, `EdgeOutlinePass`, `TransparentForwardPass`, `SsrPass`, `TaaPass`, `DepthOfFieldPass`, `MotionBlurPass`, `BloomPass`, `RetroPostPass`, `RetroFeedbackHistoryPass`, `CustomPostProcessPass`, `PostProcessPass`, `FxaaPass`, `IntegerUpscalePass`, `CopyTexturePass`, `SpriteBatchPass`, and application passes using the default scope |
+| AfterViews | `ScreenViewOutputClearPass`, `ScreenViewCompositePass`, `UiOverlayPass` |
+
+`SkinCachePass` only consumes the already-prepared deformation and mesh data.
+`SkyIblBakePass` reads sky/IBL parameters, not camera projection; the first
+view supplies the shared lighting buffer. `LocalShadowPass` fits each atlas
+tile to its light, not to the camera. `ReflectiveShadowMapPass` uses the
+light-direction view and GI-volume projection, not the screen camera;
+`ProbeGiUpdatePass` consumes that shared RSM and GI grid. Both execute once
+before views, so frame-indexed GI hysteresis and parity advance once per frame.
+Other camera-dependent built-in passes remain per-view. The active-view clear
+passes clear each view target and the real back buffer before compositing, so
+uncovered output pixels retain the configured clear color. The zero-view path
+still executes `BackBufferClearPass` against the real back buffer as before.
+
+The zero-screen-view path continues to execute the original pass sequence with
+the original graph resource names and back buffer. With N enabled views, the
+camera-dependent pass cost is approximately N times the single-view cost.
+Each view adds an output target and independent transient/history textures;
+history is recreated only when that view's dimensions change. Per-view
+resolution scale and post-process settings are deferred. Portals in
+split-screen are deferred.
 
 ### 2. Input users
 

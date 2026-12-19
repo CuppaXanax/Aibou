@@ -22,6 +22,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputFormat, RenderScene scene) : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _backBuffer;
     private RenderGraphResourceId _bloomColor;
@@ -90,16 +92,16 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         bool hasAfterTonemappingMaterials = HasActiveMaterials(scene.PostProcessMaterials,
             PostProcessStage.AfterTonemapping);
         _backBuffer = options.UseFxaaPass
-            ? builder.DeclareTransientTexture("LdrTarget", new RhiTextureDesc(options.PostWidth,
-                options.PostHeight, RhiFormat.R8G8B8A8_UNorm,
+            ? builder.DeclareTransientTexture("LdrTarget", new RhiTextureDesc(builder.PostWidth,
+                builder.PostHeight, RhiFormat.R8G8B8A8_UNorm,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "LdrTarget"))
             : usePostTarget
-            ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(options.PostWidth,
-                options.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+            ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(builder.PostWidth,
+                builder.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
                 DebugName: "PostTarget"))
             : hasAfterTonemappingMaterials
-            ? builder.DeclareTransientTexture("PostToneMapped", new RhiTextureDesc(options.PostWidth,
-                options.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+            ? builder.DeclareTransientTexture("PostToneMapped", new RhiTextureDesc(builder.PostWidth,
+                builder.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
                 DebugName: "PostToneMapped"))
             : builder.FindTexture("BackBuffer");
         _bloomColor = builder.FindTexture("BloomTexture");
@@ -187,8 +189,8 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         var cmd = ctx.CommandList;
         _mrtScratch[0] = backBuffer;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, ctx.Renderer.Options.PostWidth, ctx.Renderer.Options.PostHeight));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.Renderer.Options.PostWidth, (int)ctx.Renderer.Options.PostHeight));
+        cmd.SetViewport(new RhiViewport(0, 0, ctx.PostWidth, ctx.PostHeight));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.PostWidth, (int)ctx.PostHeight));
         cmd.SetPipeline(_postPipeline);
         cmd.SetTexture(0, hdrTarget);
         if (bloomTexture.IsValid)

@@ -8,8 +8,10 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Applies per-object directional velocity-gather motion blur in HDR using motion vectors and linear scene depth.
 /// </summary>
-internal sealed class MotionBlurPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
+internal sealed class MotionBlurPass : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _source;
     private RenderGraphResourceId _motionVectors;
     private RenderGraphResourceId _normalDepth;
@@ -56,7 +58,7 @@ internal sealed class MotionBlurPass(RendererOptions options) : IRenderPass, IMa
         _motionVectors = builder.FindTexture("MotionVectors");
         _normalDepth = builder.FindTexture("NormalDepth");
         _target = builder.DeclareTransientTexture("MotionBlurColor",
-            new RhiTextureDesc(options.PostWidth, options.PostHeight, RhiFormat.R16G16B16A16_Float,
+            new RhiTextureDesc(builder.PostWidth, builder.PostHeight, RhiFormat.R16G16B16A16_Float,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
                 DebugName: "MotionBlurColor"));
 
@@ -128,8 +130,8 @@ internal sealed class MotionBlurPass(RendererOptions options) : IRenderPass, IMa
         RhiTextureHandle normalDepth,
         RhiTextureHandle target)
     {
-        uint w = ctx.Renderer.Options.PostWidth;
-        uint h = ctx.Renderer.Options.PostHeight;
+        uint w = ctx.PostWidth;
+        uint h = ctx.PostHeight;
         var cmd = ctx.CommandList;
         _mrtScratch[0] = target;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));

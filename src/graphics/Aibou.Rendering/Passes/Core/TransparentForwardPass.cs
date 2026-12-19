@@ -8,6 +8,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 internal sealed class TransparentForwardPass(RendererOptions options) : IRenderPass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _sceneDepth;
     private RenderGraphResourceId _sceneDepthNoHair;
@@ -88,8 +90,8 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
             ? (ctx.Renderer.GiParity == 0 ? ctx.GetTexture(_giProbesA) : ctx.GetTexture(_giProbesB))
             : RhiTextureHandle.Invalid;
 
-        uint w = ctx.Renderer.Options.RenderWidth;
-        uint h = ctx.Renderer.Options.RenderHeight;
+        uint w = ctx.RenderWidth;
+        uint h = ctx.RenderHeight;
 
         ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
             sceneDepthNoHair: ctx.GetTexture(_sceneDepthNoHair), localShadowAtlas: localShadow);

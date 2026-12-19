@@ -19,4 +19,7 @@ internal struct GraphCopyEntry
     /// Gets or sets the destination resource index in the graph.
     /// </summary>
     public int DstIndex;
+
+    /// <summary>Gets or sets the screen-view scope that recorded the copy.</summary>
+    public int ViewIndex;
 }

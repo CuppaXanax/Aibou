@@ -18,6 +18,8 @@ namespace Aibou.Rendering.Passes;
 /// <summary>Composites opt-in screen-space normal-depth outlines after indirect lighting.</summary>
 internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
 {
+    public RenderPassScope Scope => RenderPassScope.PerView;
+
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _normalDepth;
 
@@ -115,10 +117,10 @@ internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
         var cmd = ctx.CommandList;
         _mrtScratch[0] = hdr;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, ctx.Renderer.Options.RenderWidth, ctx.Renderer.Options.RenderHeight));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.Renderer.Options.RenderWidth, (int)ctx.Renderer.Options.RenderHeight));
+        cmd.SetViewport(new RhiViewport(0, 0, ctx.RenderWidth, ctx.RenderHeight));
+        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.RenderWidth, (int)ctx.RenderHeight));
         cmd.SetPipeline(_edgeOutlinePipeline);
-        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer);
+        cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer, ctx.Renderer.LightingConstantBufferOffset);
         cmd.SetTexture(0, normalDepth);
         float strength = ctx.Scene.ScreenSpaceOutlineStrength > 0.0f
             ? ctx.Scene.ScreenSpaceOutlineStrength : 1.0f;
@@ -126,7 +128,7 @@ internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
         {
             InkAndStrength = new Vector4(ctx.Scene.ScreenSpaceOutlineColor, strength),
             Parameters = new Vector4(ctx.Renderer.Options.ScreenSpaceNormalThreshold,
-                ctx.Renderer.Options.ScreenSpaceDepthThreshold, 1.0f / ctx.Renderer.Options.RenderWidth, 1.0f / ctx.Renderer.Options.RenderHeight),
+                ctx.Renderer.Options.ScreenSpaceDepthThreshold, 1.0f / ctx.RenderWidth, 1.0f / ctx.RenderHeight),
             TextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
             FogParams = new Vector4(ctx.Scene.FogStart, ctx.Scene.FogEnd, 0f, 0f),
             FogColor = new Vector4(ctx.Scene.FogColor, 0f)

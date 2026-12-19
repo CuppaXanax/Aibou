@@ -11,6 +11,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass, IDisposable
 {
+    public RenderPassScope Scope => RenderPassScope.BeforeViews;
+
     private RenderGraphResourceId _rsmAlbedo;
     private RenderGraphResourceId _rsmNormal;
     private RenderGraphResourceId _rsmPosition;

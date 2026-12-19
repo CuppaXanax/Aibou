@@ -18,6 +18,9 @@ internal sealed class LocalShadowPass(RendererOptions options) : IRenderPass
     public RenderPassStage Stage => RenderPassStage.Shadow;
 
     /// <inheritdoc />
+    public RenderPassScope Scope => RenderPassScope.BeforeViews;
+
+    /// <inheritdoc />
     public int Order => 5;
 
     /// <inheritdoc />
