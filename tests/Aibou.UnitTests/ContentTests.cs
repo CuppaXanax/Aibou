@@ -618,38 +618,20 @@ public sealed class ContentTests
             BitConverter.GetBytes((ushort)1).CopyTo(bin, jointsOffset + i * 2);
         }
 
-        byte[] json = Encoding.UTF8.GetBytes(root.ToJsonString());
-        int paddedLength = (json.Length + 3) & ~3;
-        using var buffer = new MemoryStream();
-        using (var writer = new BinaryWriter(buffer, Encoding.UTF8, leaveOpen: true))
-        {
-            writer.Write(0x46546C67u);
-            writer.Write(2u);
-            writer.Write((uint)(12 + 8 + paddedLength + 8 + bin.Length));
-            writer.Write((uint)paddedLength);
-            writer.Write(0x4E4F534Au);
-            writer.Write(json);
-            for (int i = json.Length; i < paddedLength; i++)
-            {
-                writer.Write((byte)' ');
-            }
-
-            writer.Write((uint)bin.Length);
-            writer.Write(0x004E4942u);
-            writer.Write(bin);
-        }
-        buffer.Position = 0;
+        using var buffer = VrmBuffer(root, bin);
         var pkg = await new VrmAssetImporter().ImportModelAsync("late-parent.vrm", buffer);
         Assert.NotNull(pkg.Skeleton);
         int head = pkg.Skeleton.HeadBoneIndex;
-        Assert.Equal("Spine", pkg.Skeleton.Joints[0].Name);
-        Assert.Equal(unweightedNeck ? 2 : 1, head);
+        // The unweighted humanoid hips are also part of the resolved avatar skeleton.
+        Assert.Equal("hips", pkg.Skeleton.Joints[0].HumanoidBoneName);
+        Assert.Equal("Spine", pkg.Skeleton.Joints[1].Name);
+        Assert.Equal(unweightedNeck ? 3 : 2, head);
         Assert.Equal(head - 1, pkg.Skeleton.Joints[head].ParentIndex);
         if (unweightedNeck)
         {
-            var neck = pkg.Skeleton.Joints[1];
+            var neck = pkg.Skeleton.Joints[2];
             Assert.Equal("Neck", neck.Name);
-            Assert.Equal(0, neck.ParentIndex);
+            Assert.Equal(1, neck.ParentIndex);
             Assert.Equal(.2f, neck.RestLocalTransform.Position.Y);
         }
         for (int i = 0; i < pkg.Skeleton.Joints.Length; i++)
@@ -704,8 +686,159 @@ public sealed class ContentTests
         Assert.Equal(new Vector4(0, 0, 0, 1), vrmPkg.Materials[0].GetVector(MaterialParameterNames.OutlineColor));
         Assert.NotNull(vrmPkg.Skeleton);
         Assert.Equal(4, vrmPkg.Skeleton!.Joints.Length);
-        Assert.True(vrmPkg.ExpressionMorphMap.ContainsKey("happy"));
+        Assert.Contains(vrmPkg.Avatar.Expressions, e => e.Name == "happy" && e.IsPreset);
         Assert.Single(vrmPkg.Animations);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AvatarBindings_ResolvePrimitivesAndUnweightedNodesAndSurviveCooking(bool legacy)
+    {
+        byte[] source = SampleAssetGenerator.GenerateVrm1HumanoidAvatar();
+        int jsonLength = BitConverter.ToInt32(source, 12);
+        var root = JsonNode.Parse(source.AsSpan(20, jsonLength))!;
+        var nodes = root["nodes"]!.AsArray();
+        var extensions = root["extensions"]!.AsObject();
+        var meshes = root["meshes"]!.AsArray();
+        meshes.Add(meshes[0]!.DeepClone());
+        var primitives = meshes[1]!["primitives"]!.AsArray();
+        primitives.Add(primitives[0]!.DeepClone());
+        nodes.Add(JsonNode.Parse("""{"mesh":1,"skin":0}"""));
+        nodes.Add(JsonNode.Parse("""{"name":"Fringe","translation":[0,0.1,0]}"""));
+        nodes[2]!["children"] = JsonNode.Parse("[6]");
+        if (legacy)
+        {
+            extensions.Remove("VRMC_vrm");
+            root["materials"]![0]!.AsObject().Remove("extensions");
+            extensions["VRM"] = JsonNode.Parse("""
+                {
+                  "meta":{"title":"Demo","author":"A","allowedUserName":"OnlyAuthor"},
+                  "materialProperties":[{"name":"Face","shader":"VRM/MToon","vectorProperties":{"_ShadeColor":[1,0,0,1]}}],
+                  "blendShapeMaster":{"blendShapeGroups":[{"presetName":"joy","isBinary":true,
+                    "binds":[{"mesh":1,"index":2,"weight":25},{"mesh":0,"index":0,"weight":50}],
+                    "materialValues":[{"materialName":"Face","propertyName":"_Color","targetValue":[0,1,0,1]}]}]},
+                  "firstPerson":{"firstPersonBone":2,"lookAtTypeName":"BlendShape","lookAtVerticalUp":{"xRange":60,"yRange":0.8},
+                    "meshAnnotations":[{"mesh":1,"firstPersonFlag":"ThirdPersonOnly"}]},
+                  "secondaryAnimation":{"colliderGroups":[{"node":2,"colliders":[{"offset":{"x":1},"radius":0.1}]}],
+                    "boneGroups":[{"bones":[6],"center":2,"stiffiness":0.4,"colliderGroups":[0]}]}
+                }
+                """);
+        }
+        else
+        {
+            var vrm = extensions["VRMC_vrm"]!;
+            vrm["meta"] = JsonNode.Parse("""{"name":"Demo","authors":["A"],"allowRedistribution":false}""");
+            vrm["expressions"]!["custom"] = JsonNode.Parse("""
+                {"Happy":{},"Grin":{"isBinary":true,"overrideBlink":"block","overrideMouth":"blend",
+                  "morphTargetBinds":[{"node":5,"index":2,"weight":0.25},{"node":4,"index":0,"weight":0.5}],
+                  "materialColorBinds":[{"material":0,"type":"color","targetValue":[0,1,0,1]}],
+                  "textureTransformBinds":[{"material":0,"offset":[0,0.5]}]}}
+                """);
+            vrm["firstPerson"] = JsonNode.Parse("""{"meshAnnotations":[{"node":5,"type":"thirdPersonOnly"}]}""");
+            vrm["lookAt"] = JsonNode.Parse("""{"type":"expression","rangeMapVerticalUp":{"inputMaxValue":60,"outputScale":0.8}}""");
+            extensions["VRMC_springBone"] = JsonNode.Parse("""
+                {"colliders":[{"node":2,"shape":{"capsule":{"offset":[1,0,0],"tail":[0,1,0],"radius":0.1}}}],
+                 "colliderGroups":[{"colliders":[0]}],
+                 "springs":[{"center":2,"joints":[{"node":2,"stiffness":0.4},{"node":6}],"colliderGroups":[0]}]}
+                """);
+            nodes[3]!["extensions"] = JsonNode.Parse("""
+                {"VRMC_node_constraint":{"constraint":{"aim":{"source":6,"aimAxis":"NegativeZ","weight":0.7}}}}
+                """);
+        }
+        using var input = VrmBuffer(root, source[(28 + jsonLength)..]);
+        var package = await new VrmAssetImporter().ImportModelAsync("demo.vrm", input);
+        using var cooked = new MemoryStream();
+        AibouBinaryCodec.WriteModelPackage(cooked, package);
+        cooked.Position = 0;
+        var model = AibouBinaryCodec.ReadModelPackage(cooked);
+        var avatar = model.Avatar;
+        Assert.Equal("Demo", avatar.Metadata.Name);
+        Assert.Equal("A", Assert.Single(avatar.Metadata.Authors));
+        var expression = Assert.Single(avatar.Expressions, e => e.Name == (legacy ? "happy" : "Grin"));
+        Assert.Equal(legacy, expression.IsPreset);
+        Assert.True(expression.IsBinary);
+        Assert.Equal(new AvatarMorphBind[] { new(1, 2, 0.25f), new(2, 2, 0.25f), new(0, 0, 0.5f) }, expression.MorphBinds);
+        Assert.Equal(new AvatarMaterialBind(0, MaterialParameterNames.BaseColor, new(0, 1, 0, 1)), Assert.Single(expression.MaterialBinds));
+        Assert.Equal(2, avatar.FirstPerson!.Annotations.Length);
+        Assert.Equal(new AvatarMeshAnnotation(2, AvatarVisibility.ThirdPersonOnly), avatar.FirstPerson.Annotations[1]);
+        Assert.True(avatar.LookAt!.UseExpressions);
+        Assert.Equal(new AvatarRangeMap(60, 0.8f), avatar.LookAt.VerticalUp);
+        var spring = Assert.Single(avatar.Springs);
+        Assert.Equal(0.4f, spring.Joints[0].Stiffness);
+        Assert.Equal(2, spring.CenterJointIndex);
+        Assert.Equal(0, Assert.Single(spring.ColliderIndices));
+        Assert.Equal("Fringe", model.Skeleton!.Joints[spring.Joints[legacy ? 0 : 1].JointIndex].Name);
+        var collider = Assert.Single(avatar.Colliders);
+        if (legacy)
+        {
+            Assert.Equal("OnlyAuthor", avatar.Metadata.Permissions["allowedUserName"]);
+            Assert.Equal(-Vector3.UnitX, collider.Offset);
+            Assert.Equal(collider.Offset, collider.Tail);
+            Assert.Equal(MaterialShadingModel.MToon, model.Materials[0].ShadingModel);
+            Assert.Equal(new Vector4(1, 0, 0, 1), model.Materials[0].GetVector(MaterialParameterNames.ShadeColor));
+        }
+        else
+        {
+            Assert.Equal("false", avatar.Metadata.Permissions["allowRedistribution"]);
+            Assert.Contains(avatar.Expressions, e => e.IsPreset && e.Name == "happy");
+            Assert.Contains(avatar.Expressions, e => !e.IsPreset && e.Name == "Happy#2");
+            Assert.Equal(AvatarOverride.Block, expression.OverrideBlink);
+            Assert.Equal(AvatarOverride.Blend, expression.OverrideMouth);
+            Assert.Equal(new AvatarTextureBind(0, Vector2.One, new(0, 0.5f)), Assert.Single(expression.TextureBinds));
+            Assert.Equal(Vector3.UnitY, collider.Tail);
+            Assert.Equal(new AvatarConstraint(3, 4, AvatarConstraintKind.Aim, -Vector3.UnitZ, 0.7f), Assert.Single(avatar.Constraints));
+        }
+    }
+
+    private static MemoryStream VrmBuffer(JsonNode root, byte[] bin)
+    {
+        byte[] json = Encoding.UTF8.GetBytes(root.ToJsonString());
+        int paddedLength = (json.Length + 3) & ~3;
+        var buffer = new MemoryStream();
+        using var writer = new BinaryWriter(buffer, Encoding.UTF8, leaveOpen: true);
+        writer.Write(0x46546C67u);
+        writer.Write(2u);
+        writer.Write((uint)(12 + 8 + paddedLength + 8 + bin.Length));
+        writer.Write((uint)paddedLength);
+        writer.Write(0x4E4F534Au);
+        writer.Write(json);
+        for (int i = json.Length; i < paddedLength; i++)
+        {
+            writer.Write((byte)' ');
+        }
+        writer.Write((uint)bin.Length);
+        writer.Write(0x004E4942u);
+        writer.Write(bin);
+        buffer.Position = 0;
+        return buffer;
+    }
+
+    [Fact]
+    public async Task CookedAvatarReload_CommitsSkeletonAndClipsWithAvatar()
+    {
+        const string uri = "mem://actor.aiboubin";
+        using var initial = new MemoryStream();
+        using var source = new MemoryStream(SampleAssetGenerator.GeneratePbrGltf2Glb());
+        AibouBinaryCodec.WriteModelPackage(initial, await new GltfAssetImporter().ImportModelAsync("actor.glb", source));
+        using var content = new ContentManager(new ContentSystemOptions(), new Aibou.Core.Memory.MemoryBudgetTracker());
+        content.RegisterProvider(new MemoryTestProvider(initial.ToArray()));
+        var handle = await content.LoadModelAsync(uri);
+        Assert.True(content.TryGetModel(handle, out var original));
+        Assert.Empty(original!.Avatar.Expressions);
+        Assert.False(original.Skeleton.IsValid);
+
+        using var replacement = new MemoryStream();
+        using var vrm = new MemoryStream(SampleAssetGenerator.GenerateVrm1HumanoidAvatar());
+        AibouBinaryCodec.WriteModelPackage(replacement, await new VrmAssetImporter().ImportModelAsync("actor.vrm", vrm));
+        Assert.True(await content.ReloadFromBytesAsync(uri, replacement.ToArray()));
+        Assert.Equal(1, content.CommitReloads());
+        Assert.True(content.TryGetModel(handle, out var reloaded));
+        Assert.Equal("VRM1", reloaded!.Avatar.Metadata.Format);
+        Assert.True(content.TryGetSkeleton(reloaded.Skeleton, out var skeleton));
+        Assert.Equal("head", skeleton!.Joints[skeleton.HeadBoneIndex].HumanoidBoneName);
+        Assert.True(content.TryGetAnimationClip(Assert.Single(reloaded.Animations), out var clip));
+        Assert.Equal("WaveAndSmile", clip!.Name);
     }
 
     [Theory]
@@ -841,28 +974,9 @@ public sealed class ContentTests
             "{\"bufferView\":16,\"componentType\":5126,\"count\":5,\"type\":\"MAT4\"}"));
         secondSkin["inverseBindMatrices"] = 16;
         root["buffers"]![0]!["byteLength"] = bin.Length;
-        byte[] json = Encoding.UTF8.GetBytes(root.ToJsonString());
-        int paddedLength = (json.Length + 3) & ~3;
-        using var buffer = new MemoryStream();
-        using (var writer = new BinaryWriter(buffer, Encoding.UTF8, leaveOpen: true))
-        {
-            writer.Write(0x46546C67u);
-            writer.Write(2u);
-            writer.Write((uint)(12 + 8 + paddedLength + 8 + bin.Length));
-            writer.Write((uint)paddedLength);
-            writer.Write(0x4E4F534Au);
-            writer.Write(json);
-            for (int i = json.Length; i < paddedLength; i++)
-            {
-                writer.Write((byte)' ');
-            }
-
-            writer.Write((uint)bin.Length);
-            writer.Write(0x004E4942u);
-            writer.Write(bin);
-        }
-        buffer.Position = 0;
+        using var buffer = VrmBuffer(root, bin);
         var pkg = await new VrmAssetImporter().ImportModelAsync("two-skins.vrm", buffer);
+
         Assert.NotNull(pkg.Skeleton);
         Assert.Equal(2, pkg.Skeleton.HeadBoneIndex);
         Assert.Equal(6, pkg.Skeleton.Joints.Length);

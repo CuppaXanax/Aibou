@@ -24,6 +24,8 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         public MaterialFallbackParameters MaterialFallback { get; init; }
         public AibouMesh? Mesh { get; init; }
         public AibouModel? Model { get; init; }
+        public AibouSkeleton? ModelSkeleton { get; init; }
+        public AibouAnimationClip[] ModelClips { get; init; } = [];
         public (uint MeshId, AibouMesh Mesh)[]? ModelMeshUpdates { get; init; }
         public (uint MaterialId, AibouMaterial Material, MaterialFallbackParameters Fallback)[]? ModelMaterialUpdates { get; init; }
         public uint[]? ModelTextureIds { get; init; }
@@ -662,7 +664,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             Bounds = pkg.ComputeBounds(),
             Skeleton = skelHandle,
             Animations = animHandles,
-            ExpressionMorphMap = new Dictionary<string, int>(pkg.ExpressionMorphMap, StringComparer.OrdinalIgnoreCase)
+            Avatar = pkg.Avatar
         };
 
         AssetHandle<AibouModel> handle = new(modelId);
@@ -895,6 +897,15 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 primitives[i] = new ModelPrimitiveBinding(meshHandles[i], matHandles[matIdx]);
             }
 
+            // Avatar joint bindings and animation channels are resolved against this exact skeleton.
+            var skeleton = pkg.Skeleton is null ? AssetHandle<AibouSkeleton>.Invalid
+                : existingModel.Skeleton.IsValid ? existingModel.Skeleton : new AssetHandle<AibouSkeleton>(_assetStore.NextId());
+            var clips = new AssetHandle<AibouAnimationClip>[pkg.Animations.Count];
+            for (int i = 0; i < clips.Length; i++)
+            {
+                clips[i] = i < existingModel.Animations.Length
+                    ? existingModel.Animations[i] : new AssetHandle<AibouAnimationClip>(_assetStore.NextId());
+            }
             var newModel = new AibouModel
             {
                 Name = pkg.Name,
@@ -904,9 +915,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 Primitives = primitives,
                 Nodes = pkg.Nodes.ToArray(),
                 Bounds = pkg.ComputeBounds(),
-                Skeleton = existingModel.Skeleton,
-                Animations = existingModel.Animations,
-                ExpressionMorphMap = new Dictionary<string, int>(pkg.ExpressionMorphMap, StringComparer.OrdinalIgnoreCase)
+                Skeleton = skeleton,
+                Animations = clips,
+                Avatar = pkg.Avatar
             };
 
             QueueReload(new PendingReload
@@ -916,6 +927,8 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 Sequence = sequence,
                 Uri = normalizedUri,
                 Model = newModel,
+                ModelSkeleton = pkg.Skeleton,
+                ModelClips = pkg.Animations.ToArray(),
                 ModelMeshUpdates = meshUpdates.Count > 0 ? meshUpdates.ToArray() : null,
                 ModelMaterialUpdates = matUpdates.Count > 0 ? matUpdates.ToArray() : null,
                 ModelTextureIds = texIds,
@@ -979,6 +992,22 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 }
 
                 delta = ContentAssetEstimator.Estimate(pending.Model) - ContentAssetEstimator.Estimate(model.Asset);
+                if (pending.ModelSkeleton is not null)
+                {
+                    delta += ContentAssetEstimator.Estimate(pending.ModelSkeleton);
+                    if (_skeletons.TryGetValue(pending.Model.Skeleton.Id, out var oldSkeleton))
+                    {
+                        delta -= ContentAssetEstimator.Estimate(oldSkeleton.Asset);
+                    }
+                }
+                for (int i = 0; i < pending.ModelClips.Length; i++)
+                {
+                    delta += ContentAssetEstimator.Estimate(pending.ModelClips[i]);
+                    if (_clips.TryGetValue(pending.Model.Animations[i].Id, out var oldClip))
+                    {
+                        delta -= ContentAssetEstimator.Estimate(oldClip.Asset);
+                    }
+                }
                 if (pending.ModelNewTextures is not null)
                 {
                     foreach (var (_, asset) in pending.ModelNewTextures)
@@ -1203,6 +1232,21 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                         }
 
                         modelSlot.LastReloadSequence = pending.Sequence;
+
+                        if (pending.ModelSkeleton is not null)
+                        {
+                            uint id = pending.Model.Skeleton.Id;
+                            uint version = _skeletons.TryGetValue(id, out var previous) ? previous.Version + 1 : 1;
+                            _skeletons[id] = new AssetSlot<AibouSkeleton>(pending.ModelSkeleton, version: version);
+                            _residency.Touch(id, _currentFrame);
+                        }
+                        for (int i = 0; i < pending.ModelClips.Length; i++)
+                        {
+                            uint id = pending.Model.Animations[i].Id;
+                            uint version = _clips.TryGetValue(id, out var previous) ? previous.Version + 1 : 1;
+                            _clips[id] = new AssetSlot<AibouAnimationClip>(pending.ModelClips[i], version: version);
+                            _residency.Touch(id, _currentFrame);
+                        }
 
                         if (pending.ModelNewTextures is not null)
                         {

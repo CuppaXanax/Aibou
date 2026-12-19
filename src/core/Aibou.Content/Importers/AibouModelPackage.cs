@@ -66,6 +66,6 @@ public sealed class AibouModelPackage
     public AibouSkeleton? Skeleton { get; set; }
     /// <summary>Gets the animations.</summary>
     public List<AibouAnimationClip> Animations { get; } = [];
-    /// <summary>Gets the expression morph map.</summary>
-    public Dictionary<string, int> ExpressionMorphMap { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Resolved avatar data, empty for ordinary models.</summary>
+    public AvatarDefinition Avatar { get; set; } = new();
 }
