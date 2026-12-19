@@ -25,6 +25,6 @@ public sealed class AibouModel
     public AssetHandle<AibouSkeleton> Skeleton { get; init; }
     /// <summary>Gets or sets the animations.</summary>
     public AssetHandle<AibouAnimationClip>[] Animations { get; init; } = [];
-    /// <summary>Gets or sets the expression morph map.</summary>
-    public Dictionary<string, int> ExpressionMorphMap { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Resolved avatar data, empty for ordinary models.</summary>
+    public AvatarDefinition Avatar { get; init; } = new();
 }

@@ -9,7 +9,7 @@ namespace Aibou.Content.Importers;
 /// <summary>
 /// Imports binary PMX 2.0 and 2.1 (<c>.pmx</c>) models into runtime <see cref="AibouModelPackage"/> data,
 /// including coordinate-system conversion, multi-material mesh splitting, MToon parameters, external textures,
-/// hierarchy-sorted skeletons, and vertex morph targets.
+/// hierarchy-sorted skeletons, and vertex, bone, material and group expressions.
 /// </summary>
 public sealed class PmxAssetImporter : IAssetImporter
 {
@@ -138,8 +138,8 @@ public sealed class PmxAssetImporter : IAssetImporter
 
         string modelNameLocal = ReadPmxString(reader, globals.Encoding);
         string modelNameEnglish = ReadPmxString(reader, globals.Encoding);
-        _ = ReadPmxString(reader, globals.Encoding); // comment local
-        _ = ReadPmxString(reader, globals.Encoding); // comment English
+        string comment = ReadPmxString(reader, globals.Encoding);
+        string commentEnglish = ReadPmxString(reader, globals.Encoding);
 
         string packageName = !string.IsNullOrWhiteSpace(modelNameEnglish)
             ? modelNameEnglish
@@ -163,10 +163,11 @@ public sealed class PmxAssetImporter : IAssetImporter
         PmxMaterialData[] pmxMaterials = ReadMaterials(reader, globals);
 
         // 6. Bones (Skeleton)
-        int[]? oldToNewBone = null;
+        int[] oldToNewBone = [];
+        PmxBoneData[] pmxBones = [];
         if (ms.Position + 4 <= ms.Length)
         {
-            PmxBoneData[] pmxBones = ReadBones(reader, globals);
+            pmxBones = ReadBones(reader, globals);
             if (pmxBones.Length > 0)
             {
                 pkg.Skeleton = BuildSkeleton(pmxBones, out oldToNewBone);
@@ -175,14 +176,35 @@ public sealed class PmxAssetImporter : IAssetImporter
         }
 
         // 7. Morphs
-        List<PmxVertexMorph> vertexMorphs = [];
+        List<PmxMorph> morphs = [];
         if (ms.Position + 4 <= ms.Length)
         {
-            vertexMorphs = ReadMorphs(reader, globals);
+            morphs = ReadMorphs(reader, globals, oldToNewBone);
         }
 
         // 8. Build Materials & Per-Material Meshes (with compacted vertices, tangents, morphs, LODs, and meshlets)
-        BuildMaterialsAndMeshes(pkg, globalVertices, globalIndices, pmxMaterials, pmxTexToPkgTex, vertexMorphs);
+        BuildMaterialsAndMeshes(pkg, globalVertices, globalIndices, pmxMaterials, pmxTexToPkgTex, morphs);
+        var constraints = new List<AvatarConstraint>();
+        for (int i = 0; i < pmxBones.Length; i++)
+        {
+            var bone = pmxBones[i];
+            if ((uint)bone.RotationSource < (uint)oldToNewBone.Length)
+            {
+                constraints.Add(new(oldToNewBone[i], oldToNewBone[bone.RotationSource],
+                    AvatarConstraintKind.Rotation, Vector3.Zero, bone.Influence));
+            }
+        }
+        pkg.Avatar = new AvatarDefinition
+        {
+            Metadata = new AvatarMetadata
+            {
+                Format = "PMX", Name = packageName,
+                Version = version.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
+                References = new[] { comment, commentEnglish }.Where(s => s.Length > 0).ToArray()
+            },
+            Expressions = ResolveExpressions(morphs, pkg.Materials),
+            Constraints = constraints.ToArray()
+        };
 
         return pkg;
     }
@@ -612,10 +634,12 @@ public sealed class PmxAssetImporter : IAssetImporter
             }
 
             // Inherit rotation (0x0100) or inherit translation (0x0200)
+            int source = -1;
+            float influence = 0;
             if ((flags & (0x0100 | 0x0200)) != 0)
             {
-                _ = ReadSignedIndex(reader, globals.BoneIndexSize);
-                _ = reader.ReadSingle();
+                source = ReadSignedIndex(reader, globals.BoneIndexSize);
+                influence = reader.ReadSingle();
             }
 
             // Fixed axis (0x0400)
@@ -656,7 +680,8 @@ public sealed class PmxAssetImporter : IAssetImporter
                 }
             }
 
-            bones[i] = new PmxBoneData(nameLocal, nameEnglish, worldPos, parentIndex);
+            bones[i] = new PmxBoneData(nameLocal, nameEnglish, worldPos, parentIndex,
+                (flags & 0x0100) != 0 ? source : -1, influence);
         }
 
         return bones;
@@ -718,12 +743,8 @@ public sealed class PmxAssetImporter : IAssetImporter
                 ? bone.WorldPosition - pmxBones[oldParent].WorldPosition
                 : bone.WorldPosition;
 
-            bool isHead =
-                string.Equals(bone.NameLocal, "頭", StringComparison.Ordinal) ||
-                string.Equals(bone.NameEnglish, "head", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(bone.NameLocal, "head", StringComparison.OrdinalIgnoreCase);
-
-            if (isHead && headBoneIndex < 0)
+            string? role = HumanoidRole(bone.NameLocal) ?? HumanoidRole(bone.NameEnglish);
+            if (role == "head" && headBoneIndex < 0)
             {
                 headBoneIndex = newIdx;
             }
@@ -740,7 +761,7 @@ public sealed class PmxAssetImporter : IAssetImporter
                 ParentIndex = newParent,
                 InverseBindMatrix = Matrix4x4.CreateTranslation(-bone.WorldPosition),
                 RestLocalTransform = new Transform(localPos, Quaternion.Identity, Vector3.One),
-                HumanoidBoneName = isHead ? "head" : null
+                HumanoidBoneName = role
             };
         }
 
@@ -750,6 +771,46 @@ public sealed class PmxAssetImporter : IAssetImporter
             Joints = joints,
             HeadBoneIndex = headBoneIndex
         };
+    }
+
+    private static string? HumanoidRole(string name)
+    {
+        string key = name.Normalize(NormalizationForm.FormKC).Replace(" ", "").Replace("_", "").ToLowerInvariant();
+        string side = key.StartsWith('左') || key.StartsWith("left", StringComparison.Ordinal) ? "left"
+            : key.StartsWith('右') || key.StartsWith("right", StringComparison.Ordinal) ? "right" : "";
+        if (side.Length == 0)
+        {
+            return key switch
+            {
+                "下半身" or "hips" or "pelvis" => "hips", "上半身" or "spine" => "spine",
+                "上半身2" or "chest" => "chest", "上半身3" or "upperchest" => "upperChest",
+                "首" or "neck" => "neck", "頭" or "head" => "head", "あご" or "jaw" => "jaw",
+                _ => null
+            };
+        }
+        string part = key[(key[0] is '左' or '右' ? 1 : side.Length)..];
+        string? role = part switch
+        {
+            "目" or "eye" => "Eye", "肩" or "shoulder" => "Shoulder",
+            "腕" or "arm" or "upperarm" => "UpperArm", "ひじ" or "肘" or "elbow" or "lowerarm" => "LowerArm",
+            "手首" or "wrist" or "hand" => "Hand", "足" or "leg" or "upperleg" => "UpperLeg",
+            "ひざ" or "膝" or "knee" or "lowerleg" => "LowerLeg", "足首" or "ankle" or "foot" => "Foot",
+            "つま先" or "toes" => "Toes", "親指0" => "ThumbMetacarpal", "親指1" => "ThumbProximal", "親指2" => "ThumbDistal",
+            _ => null
+        };
+        if (role is null && part.Length > 1)
+        {
+            string? finger = part[..^1] switch
+            {
+                "人指" or "人差指" => "Index", "中指" => "Middle", "薬指" => "Ring", "小指" => "Little", _ => null
+            };
+            string? segment = part[^1] switch { '1' => "Proximal", '2' => "Intermediate", '3' => "Distal", _ => null };
+            if (finger != null && segment != null)
+            {
+                role = finger + segment;
+            }
+        }
+        return role == null ? null : side + role;
     }
 
     private static void RemapVertexBones(AibouVertex[] vertices, int[] oldToNew)
@@ -765,7 +826,7 @@ public sealed class PmxAssetImporter : IAssetImporter
         }
     }
 
-    private static List<PmxVertexMorph> ReadMorphs(BinaryReader reader, PmxGlobals globals)
+    private static List<PmxMorph> ReadMorphs(BinaryReader reader, PmxGlobals globals, int[] boneMap)
     {
         int morphCount = reader.ReadInt32();
         if (morphCount < 0)
@@ -773,7 +834,7 @@ public sealed class PmxAssetImporter : IAssetImporter
             throw new InvalidDataException($"Invalid PMX morph count {morphCount}.");
         }
 
-        var vertexMorphs = new List<PmxVertexMorph>();
+        var morphs = new List<PmxMorph>();
         for (int m = 0; m < morphCount; m++)
         {
             string nameLocal = ReadPmxString(reader, globals.Encoding);
@@ -786,6 +847,9 @@ public sealed class PmxAssetImporter : IAssetImporter
                 throw new InvalidDataException($"Invalid PMX morph offset count {offsetCount}.");
             }
 
+            var morph = new PmxMorph(!string.IsNullOrWhiteSpace(nameEnglish) ? nameEnglish
+                : !string.IsNullOrWhiteSpace(nameLocal) ? nameLocal : $"Morph_{m}", Preset(nameLocal) ?? Preset(nameEnglish));
+            morphs.Add(morph);
             switch (morphType)
             {
                 case 0: // Group
@@ -793,8 +857,7 @@ public sealed class PmxAssetImporter : IAssetImporter
                     {
                         for (int o = 0; o < offsetCount; o++)
                         {
-                            _ = ReadSignedIndex(reader, globals.MorphIndexSize);
-                            _ = reader.ReadSingle();
+                            morph.Children.Add((ReadSignedIndex(reader, globals.MorphIndexSize), reader.ReadSingle()));
                         }
                         break;
                     }
@@ -807,21 +870,20 @@ public sealed class PmxAssetImporter : IAssetImporter
                             Vector3 delta = ConvertPmxPosition(ReadVector3(reader));
                             offsets[o] = new PmxVertexMorphOffset(vertexIndex, delta);
                         }
-                        string morphName = !string.IsNullOrWhiteSpace(nameEnglish)
-                            ? nameEnglish
-                            : !string.IsNullOrWhiteSpace(nameLocal)
-                                ? nameLocal
-                                : $"Morph_{m}";
-                        vertexMorphs.Add(new PmxVertexMorph(morphName, offsets));
+                        morph.Offsets = offsets;
                         break;
                     }
                 case 2: // Bone
                     {
                         for (int o = 0; o < offsetCount; o++)
                         {
-                            _ = ReadSignedIndex(reader, globals.BoneIndexSize);
-                            _ = ReadVector3(reader); // translation
-                            _ = ReadVector4(reader); // rotation quaternion
+                            int bone = ReadSignedIndex(reader, globals.BoneIndexSize);
+                            Vector3 translation = ConvertPmxPosition(ReadVector3(reader));
+                            Vector4 q = ReadVector4(reader);
+                            if ((uint)bone < (uint)boneMap.Length)
+                            {
+                                morph.Bones.Add(new(boneMap[bone], translation, new Quaternion(-q.X, -q.Y, q.Z, q.W)));
+                            }
                         }
                         break;
                     }
@@ -842,17 +904,18 @@ public sealed class PmxAssetImporter : IAssetImporter
                     {
                         for (int o = 0; o < offsetCount; o++)
                         {
-                            _ = ReadSignedIndex(reader, globals.MaterialIndexSize);
-                            _ = reader.ReadByte(); // op (0=mul, 1=add)
-                            _ = ReadVector4(reader); // diffuse
-                            _ = ReadVector3(reader); // specular
+                            int material = ReadSignedIndex(reader, globals.MaterialIndexSize);
+                            bool multiply = reader.ReadByte() == 0;
+                            Vector4 diffuse = ReadVector4(reader);
+                            Vector3 specular = ReadVector3(reader);
                             _ = reader.ReadSingle(); // specularPower
-                            _ = ReadVector3(reader); // ambient
-                            _ = ReadVector4(reader); // edgeColor
+                            Vector3 ambient = ReadVector3(reader);
+                            Vector4 edge = ReadVector4(reader);
                             _ = reader.ReadSingle(); // edgeSize
-                            _ = ReadVector4(reader); // texture tint
+                            Vector4 tint = ReadVector4(reader);
                             _ = ReadVector4(reader); // environment tint
                             _ = ReadVector4(reader); // toon tint
+                            morph.Materials.Add(new(material, multiply, diffuse, specular, ambient, edge, tint));
                         }
                         break;
                     }
@@ -872,7 +935,95 @@ public sealed class PmxAssetImporter : IAssetImporter
             }
         }
 
-        return vertexMorphs;
+        return morphs;
+    }
+
+    private static string? Preset(string name) => name.Normalize(NormalizationForm.FormKC).ToLowerInvariant() switch
+    {
+        "あ" or "a" or "aa" => "aa", "い" or "i" or "ih" => "ih", "う" or "u" or "ou" => "ou",
+        "え" or "e" or "ee" => "ee", "お" or "o" or "oh" => "oh",
+        "まばたき" or "瞬き" or "blink" => "blink", "ウィンク" or "blinkleft" => "blinkLeft",
+        "ウィンク右" or "blinkright" => "blinkRight", "笑い" or "笑顔" or "happy" => "happy",
+        "怒り" or "angry" => "angry", "悲しみ" or "sad" => "sad", "びっくり" or "surprised" => "surprised",
+        _ => null
+    };
+
+    private static AvatarExpression[] ResolveExpressions(List<PmxMorph> morphs, List<AibouMaterial> materials)
+    {
+        var result = new List<AvatarExpression>();
+        var names = new HashSet<string>(morphs.Select(m => m.Name), StringComparer.OrdinalIgnoreCase);
+        foreach (var morph in morphs)
+        {
+            var vertices = new List<AvatarMorphBind>();
+            var bones = new List<AvatarBoneBind>();
+            var colors = new List<AvatarMaterialBind>();
+            var active = new HashSet<PmxMorph>();
+            void Expand(PmxMorph current, float weight)
+            {
+                if (active.Count >= 64 || !active.Add(current))
+                {
+                    throw new InvalidDataException("Cyclic or excessively deep PMX group morph.");
+                }
+                foreach (var child in current.Children)
+                {
+                    if ((uint)child.Index < (uint)morphs.Count)
+                    {
+                        Expand(morphs[child.Index], weight * child.Weight);
+                    }
+                }
+                foreach (var bind in current.Binds)
+                {
+                    vertices.Add(bind with { Weight = weight });
+                }
+                foreach (var bind in current.Bones)
+                {
+                    bones.Add(new(bind.JointIndex, bind.Translation * weight, Quaternion.Slerp(Quaternion.Identity, bind.Rotation, weight)));
+                }
+                foreach (var offset in current.Materials)
+                {
+                    for (int i = 0; i < materials.Count; i++)
+                    {
+                        if (offset.Index != -1 && offset.Index != i)
+                        {
+                            continue;
+                        }
+                        void Add(string parameter, Vector4 value)
+                        {
+                            var original = materials[i].GetVector(parameter);
+                            var target = offset.Multiply ? original * value : original + value;
+                            colors.Add(new(i, parameter, Vector4.Lerp(original, target, weight)));
+                        }
+                        float alpha = offset.Multiply ? 1 : 0;
+                        Add(MaterialParameterNames.BaseColor, offset.Multiply ? offset.Diffuse * offset.Tint : offset.Diffuse + offset.Tint);
+                        Add(MaterialParameterNames.RimColor, new(offset.Specular, alpha));
+                        Add(MaterialParameterNames.ShadeColor, new(offset.Ambient, alpha));
+                        Add(MaterialParameterNames.OutlineColor, offset.Edge);
+                    }
+                }
+                active.Remove(current);
+            }
+
+            Expand(morph, 1);
+            if (vertices.Count + bones.Count + colors.Count != 0)
+            {
+                bool canonical = string.Equals(morph.Name, morph.Preset, StringComparison.OrdinalIgnoreCase);
+                var expression = new AvatarExpression
+                {
+                    Name = canonical ? morph.Preset! : morph.Name, IsPreset = canonical,
+                    MorphBinds = vertices.ToArray(), BoneBinds = bones.ToArray(), MaterialBinds = colors.ToArray()
+                };
+                result.Add(expression);
+                if (morph.Preset is { } preset && names.Add(preset))
+                {
+                    result.Add(new AvatarExpression
+                    {
+                        Name = preset, IsPreset = true, MorphBinds = expression.MorphBinds,
+                        BoneBinds = expression.BoneBinds, MaterialBinds = expression.MaterialBinds
+                    });
+                }
+            }
+        }
+        return AvatarDefinition.ResolveNames(result);
     }
 
     private static void BuildMaterialsAndMeshes(
@@ -881,7 +1032,7 @@ public sealed class PmxAssetImporter : IAssetImporter
         uint[] globalIndices,
         PmxMaterialData[] pmxMaterials,
         Dictionary<int, int> pmxTexToPkgTex,
-        List<PmxVertexMorph> vertexMorphs)
+        List<PmxMorph> morphs)
     {
         int indexCursor = 0;
         int headBoneIndex = pkg.Skeleton?.HeadBoneIndex ?? -1;
@@ -961,8 +1112,8 @@ public sealed class PmxAssetImporter : IAssetImporter
                     globalIndices,
                     indexCursor,
                     triCount,
-                    vertexMorphs,
-                    pkg.ExpressionMorphMap);
+                    morphs,
+                    pkg.Meshes.Count);
                 mesh.HeadBoneIndex = headBoneIndex;
                 pkg.Meshes.Add(mesh);
                 pkg.MeshMaterialIndices.Add(m);
@@ -988,8 +1139,8 @@ public sealed class PmxAssetImporter : IAssetImporter
         uint[] globalIndices,
         int indexStart,
         int triCount,
-        List<PmxVertexMorph> vertexMorphs,
-        Dictionary<string, int> expressionMorphMap)
+        List<PmxMorph> morphs,
+        int primitiveIndex)
     {
         var globalToLocal = new Dictionary<uint, uint>(triCount * 2);
         var localVertices = new List<AibouVertex>(triCount * 2);
@@ -1017,9 +1168,8 @@ public sealed class PmxAssetImporter : IAssetImporter
         ComputeTangents(verts, localIndices);
 
         var meshMorphs = new List<AibouMorphTarget>();
-        for (int m = 0; m < vertexMorphs.Count; m++)
+        foreach (var morph in morphs)
         {
-            PmxVertexMorph morph = vertexMorphs[m];
             Vector3[]? posDeltas = null;
             for (int o = 0; o < morph.Offsets.Length; o++)
             {
@@ -1034,7 +1184,7 @@ public sealed class PmxAssetImporter : IAssetImporter
             if (posDeltas is not null)
             {
                 int localMorphIndex = meshMorphs.Count;
-                expressionMorphMap.TryAdd(morph.Name, localMorphIndex);
+                morph.Binds.Add(new(primitiveIndex, localMorphIndex, 1));
                 meshMorphs.Add(new AibouMorphTarget
                 {
                     Name = morph.Name,
@@ -1158,13 +1308,25 @@ public sealed class PmxAssetImporter : IAssetImporter
         string NameLocal,
         string NameEnglish,
         Vector3 WorldPosition,
-        int ParentIndex);
+        int ParentIndex,
+        int RotationSource,
+        float Influence);
 
     private readonly record struct PmxVertexMorphOffset(
         uint VertexIndex,
         Vector3 PositionDelta);
 
-    private readonly record struct PmxVertexMorph(
-        string Name,
-        PmxVertexMorphOffset[] Offsets);
+    private readonly record struct PmxMaterialOffset(int Index, bool Multiply, Vector4 Diffuse, Vector3 Specular,
+        Vector3 Ambient, Vector4 Edge, Vector4 Tint);
+
+    private sealed class PmxMorph(string name, string? preset)
+    {
+        internal string Name { get; } = name;
+        internal string? Preset { get; } = preset;
+        internal PmxVertexMorphOffset[] Offsets { get; set; } = [];
+        internal List<AvatarMorphBind> Binds { get; } = [];
+        internal List<AvatarBoneBind> Bones { get; } = [];
+        internal List<PmxMaterialOffset> Materials { get; } = [];
+        internal List<(int Index, float Weight)> Children { get; } = [];
+    }
 }

@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
 using Aibou.Content.Assets;
-using Aibou.Content.Materials;
 
 namespace Aibou.Content.Importers;
 
@@ -37,8 +36,14 @@ public sealed class VrmAssetImporter : IAssetImporter
     public Task<AibouModelPackage> ImportModelAsync(string uri, Stream stream, CancellationToken cancellationToken = default) =>
         _gltfImporter.ImportModelAsync(uri, stream, cancellationToken);
 
-    private sealed class VrmGltfExtensionHandler : IGltfExtensionHandler
+    private sealed class VrmGltfExtensionHandler : IGltfExtensionHandler, IGltfBindingHandler
     {
+        public IEnumerable<int> GetAdditionalJoints(JsonElement root) => VrmBindings.JointNodes(root);
+
+        public void ResolveBindings(JsonElement root, AibouModelPackage package,
+            IReadOnlyDictionary<int, int> joints, IReadOnlyDictionary<int, int> textures) =>
+            new VrmBindings(root, package, joints).Resolve(textures);
+
         public bool ShouldRotateRoot180Y(JsonElement root) =>
             root.TryGetProperty("extensions", out JsonElement extensions) &&
             extensions.TryGetProperty("VRM", out _) &&
@@ -52,6 +57,11 @@ public sealed class VrmAssetImporter : IAssetImporter
                 return material;
             }
 
+            material.SetVector(MaterialParameterNames.ShadeColor, Vector4.One);
+            material.SetScalar(MaterialParameterNames.ShadeShift, 0);
+            material.SetScalar(MaterialParameterNames.Toony, 0.9f);
+            material.SetVector(MaterialParameterNames.RimColor, Vector4.Zero);
+            material.SetScalar(MaterialParameterNames.RimPower, 5);
             if (mtoon.TryGetProperty("shadeColorFactor", out JsonElement scf) && scf.GetArrayLength() >= 3)
             {
                 material.Vectors[MaterialParameterNames.ShadeColor] = new Vector4(
@@ -133,23 +143,9 @@ public sealed class VrmAssetImporter : IAssetImporter
                 {
                     foreach (JsonProperty prop in bonesEl.EnumerateObject())
                     {
-                        if (prop.Value.TryGetProperty("node", out JsonElement nodeIdxEl))
+                        if (prop.Value.TryGetProperty("node", out JsonElement nodeIdxEl) && nodeIdxEl.GetInt32() >= 0)
                         {
                             humanoidBoneMap[nodeIdxEl.GetInt32()] = prop.Name;
-                        }
-                    }
-                }
-
-                if (vrmEl.TryGetProperty("expressions", out JsonElement exprEl) &&
-                    exprEl.TryGetProperty("preset", out JsonElement presetEl))
-                {
-                    foreach (JsonProperty prop in presetEl.EnumerateObject())
-                    {
-                        if (prop.Value.TryGetProperty("morphTargetBinds", out JsonElement bindsEl) &&
-                            bindsEl.GetArrayLength() > 0 &&
-                            bindsEl[0].TryGetProperty("index", out JsonElement morphIdxEl))
-                        {
-                            package.ExpressionMorphMap[prop.Name] = morphIdxEl.GetInt32();
                         }
                     }
                 }
@@ -163,10 +159,17 @@ public sealed class VrmAssetImporter : IAssetImporter
             {
                 foreach (JsonElement bone in vrm0Bones.EnumerateArray())
                 {
-                    if (bone.TryGetProperty("node", out JsonElement node) &&
+                    if (bone.TryGetProperty("node", out JsonElement node) && node.GetInt32() >= 0 &&
                         bone.TryGetProperty("bone", out JsonElement name))
                     {
-                        humanoidBoneMap[node.GetInt32()] = name.GetString() ?? string.Empty;
+                        humanoidBoneMap[node.GetInt32()] = name.GetString() switch
+                        {
+                            "leftThumbProximal" => "leftThumbMetacarpal",
+                            "leftThumbIntermediate" => "leftThumbProximal",
+                            "rightThumbProximal" => "rightThumbMetacarpal",
+                            "rightThumbIntermediate" => "rightThumbProximal",
+                            var other => other ?? string.Empty
+                        };
                     }
                 }
             }

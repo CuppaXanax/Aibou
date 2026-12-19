@@ -181,8 +181,8 @@ Aibou.Content.Assets.AibouModel.Animations.get -> Aibou.Content.AssetHandle<Aibo
 Aibou.Content.Assets.AibouModel.Animations.init -> void
 Aibou.Content.Assets.AibouModel.Bounds.get -> Aibou.Core.Math.BoundingBox
 Aibou.Content.Assets.AibouModel.Bounds.init -> void
-Aibou.Content.Assets.AibouModel.ExpressionMorphMap.get -> System.Collections.Generic.Dictionary<string!, int>!
-Aibou.Content.Assets.AibouModel.ExpressionMorphMap.init -> void
+Aibou.Content.Assets.AibouModel.Avatar.get -> Aibou.Content.Assets.AvatarDefinition!
+Aibou.Content.Assets.AibouModel.Avatar.init -> void
 Aibou.Content.Assets.AibouModel.Materials.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>[]!
 Aibou.Content.Assets.AibouModel.Materials.init -> void
 Aibou.Content.Assets.AibouModel.Meshes.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!>[]!
@@ -245,6 +245,200 @@ Aibou.Content.Assets.AibouVertex.Position -> System.Numerics.Vector3
 Aibou.Content.Assets.AibouVertex.Tangent -> System.Numerics.Vector4
 Aibou.Content.Assets.AibouVertex.TexCoord -> System.Numerics.Vector2
 Aibou.Content.Assets.AibouVertex.TexCoord1 -> System.Numerics.Vector2
+Aibou.Content.Assets.AvatarBoneBind
+Aibou.Content.Assets.AvatarBoneBind.AvatarBoneBind() -> void
+Aibou.Content.Assets.AvatarBoneBind.AvatarBoneBind(int JointIndex, System.Numerics.Vector3 Translation, System.Numerics.Quaternion Rotation) -> void
+Aibou.Content.Assets.AvatarBoneBind.JointIndex.get -> int
+Aibou.Content.Assets.AvatarBoneBind.JointIndex.init -> void
+Aibou.Content.Assets.AvatarBoneBind.Rotation.get -> System.Numerics.Quaternion
+Aibou.Content.Assets.AvatarBoneBind.Rotation.init -> void
+Aibou.Content.Assets.AvatarBoneBind.Translation.get -> System.Numerics.Vector3
+Aibou.Content.Assets.AvatarBoneBind.Translation.init -> void
+Aibou.Content.Assets.AvatarCollider
+Aibou.Content.Assets.AvatarCollider.AvatarCollider() -> void
+Aibou.Content.Assets.AvatarCollider.AvatarCollider(int JointIndex, System.Numerics.Vector3 Offset, System.Numerics.Vector3 Tail, float Radius) -> void
+Aibou.Content.Assets.AvatarCollider.JointIndex.get -> int
+Aibou.Content.Assets.AvatarCollider.JointIndex.init -> void
+Aibou.Content.Assets.AvatarCollider.Offset.get -> System.Numerics.Vector3
+Aibou.Content.Assets.AvatarCollider.Offset.init -> void
+Aibou.Content.Assets.AvatarCollider.Radius.get -> float
+Aibou.Content.Assets.AvatarCollider.Radius.init -> void
+Aibou.Content.Assets.AvatarCollider.Tail.get -> System.Numerics.Vector3
+Aibou.Content.Assets.AvatarCollider.Tail.init -> void
+Aibou.Content.Assets.AvatarConstraint
+Aibou.Content.Assets.AvatarConstraint.AvatarConstraint() -> void
+Aibou.Content.Assets.AvatarConstraint.AvatarConstraint(int JointIndex, int SourceJointIndex, Aibou.Content.Assets.AvatarConstraintKind Kind, System.Numerics.Vector3 Axis, float Weight) -> void
+Aibou.Content.Assets.AvatarConstraint.Axis.get -> System.Numerics.Vector3
+Aibou.Content.Assets.AvatarConstraint.Axis.init -> void
+Aibou.Content.Assets.AvatarConstraint.JointIndex.get -> int
+Aibou.Content.Assets.AvatarConstraint.JointIndex.init -> void
+Aibou.Content.Assets.AvatarConstraint.Kind.get -> Aibou.Content.Assets.AvatarConstraintKind
+Aibou.Content.Assets.AvatarConstraint.Kind.init -> void
+Aibou.Content.Assets.AvatarConstraint.SourceJointIndex.get -> int
+Aibou.Content.Assets.AvatarConstraint.SourceJointIndex.init -> void
+Aibou.Content.Assets.AvatarConstraint.Weight.get -> float
+Aibou.Content.Assets.AvatarConstraint.Weight.init -> void
+Aibou.Content.Assets.AvatarConstraintKind
+Aibou.Content.Assets.AvatarConstraintKind.Aim = 2 -> Aibou.Content.Assets.AvatarConstraintKind
+Aibou.Content.Assets.AvatarConstraintKind.Roll = 1 -> Aibou.Content.Assets.AvatarConstraintKind
+Aibou.Content.Assets.AvatarConstraintKind.Rotation = 0 -> Aibou.Content.Assets.AvatarConstraintKind
+Aibou.Content.Assets.AvatarDefinition
+Aibou.Content.Assets.AvatarDefinition.AvatarDefinition() -> void
+Aibou.Content.Assets.AvatarDefinition.Colliders.get -> Aibou.Content.Assets.AvatarCollider[]!
+Aibou.Content.Assets.AvatarDefinition.Colliders.init -> void
+Aibou.Content.Assets.AvatarDefinition.Constraints.get -> Aibou.Content.Assets.AvatarConstraint[]!
+Aibou.Content.Assets.AvatarDefinition.Constraints.init -> void
+Aibou.Content.Assets.AvatarDefinition.Expressions.get -> Aibou.Content.Assets.AvatarExpression![]!
+Aibou.Content.Assets.AvatarDefinition.Expressions.init -> void
+Aibou.Content.Assets.AvatarDefinition.FirstPerson.get -> Aibou.Content.Assets.AvatarFirstPerson?
+Aibou.Content.Assets.AvatarDefinition.FirstPerson.init -> void
+Aibou.Content.Assets.AvatarDefinition.LookAt.get -> Aibou.Content.Assets.AvatarLookAt?
+Aibou.Content.Assets.AvatarDefinition.LookAt.init -> void
+Aibou.Content.Assets.AvatarDefinition.Metadata.get -> Aibou.Content.Assets.AvatarMetadata!
+Aibou.Content.Assets.AvatarDefinition.Metadata.init -> void
+Aibou.Content.Assets.AvatarDefinition.Springs.get -> Aibou.Content.Assets.AvatarSpring![]!
+Aibou.Content.Assets.AvatarDefinition.Springs.init -> void
+Aibou.Content.Assets.AvatarExpression
+Aibou.Content.Assets.AvatarExpression.AvatarExpression() -> void
+Aibou.Content.Assets.AvatarExpression.BoneBinds.get -> Aibou.Content.Assets.AvatarBoneBind[]!
+Aibou.Content.Assets.AvatarExpression.BoneBinds.init -> void
+Aibou.Content.Assets.AvatarExpression.IsBinary.get -> bool
+Aibou.Content.Assets.AvatarExpression.IsBinary.init -> void
+Aibou.Content.Assets.AvatarExpression.IsPreset.get -> bool
+Aibou.Content.Assets.AvatarExpression.IsPreset.init -> void
+Aibou.Content.Assets.AvatarExpression.MaterialBinds.get -> Aibou.Content.Assets.AvatarMaterialBind[]!
+Aibou.Content.Assets.AvatarExpression.MaterialBinds.init -> void
+Aibou.Content.Assets.AvatarExpression.MorphBinds.get -> Aibou.Content.Assets.AvatarMorphBind[]!
+Aibou.Content.Assets.AvatarExpression.MorphBinds.init -> void
+Aibou.Content.Assets.AvatarExpression.Name.get -> string!
+Aibou.Content.Assets.AvatarExpression.Name.init -> void
+Aibou.Content.Assets.AvatarExpression.OverrideBlink.get -> Aibou.Content.Assets.AvatarOverride
+Aibou.Content.Assets.AvatarExpression.OverrideBlink.init -> void
+Aibou.Content.Assets.AvatarExpression.OverrideLookAt.get -> Aibou.Content.Assets.AvatarOverride
+Aibou.Content.Assets.AvatarExpression.OverrideLookAt.init -> void
+Aibou.Content.Assets.AvatarExpression.OverrideMouth.get -> Aibou.Content.Assets.AvatarOverride
+Aibou.Content.Assets.AvatarExpression.OverrideMouth.init -> void
+Aibou.Content.Assets.AvatarExpression.TextureBinds.get -> Aibou.Content.Assets.AvatarTextureBind[]!
+Aibou.Content.Assets.AvatarExpression.TextureBinds.init -> void
+Aibou.Content.Assets.AvatarFirstPerson
+Aibou.Content.Assets.AvatarFirstPerson.Annotations.get -> Aibou.Content.Assets.AvatarMeshAnnotation[]!
+Aibou.Content.Assets.AvatarFirstPerson.Annotations.init -> void
+Aibou.Content.Assets.AvatarFirstPerson.AvatarFirstPerson() -> void
+Aibou.Content.Assets.AvatarFirstPerson.JointIndex.get -> int
+Aibou.Content.Assets.AvatarFirstPerson.JointIndex.init -> void
+Aibou.Content.Assets.AvatarFirstPerson.Offset.get -> System.Numerics.Vector3
+Aibou.Content.Assets.AvatarFirstPerson.Offset.init -> void
+Aibou.Content.Assets.AvatarLookAt
+Aibou.Content.Assets.AvatarLookAt.AvatarLookAt() -> void
+Aibou.Content.Assets.AvatarLookAt.HorizontalInner.get -> Aibou.Content.Assets.AvatarRangeMap
+Aibou.Content.Assets.AvatarLookAt.HorizontalInner.init -> void
+Aibou.Content.Assets.AvatarLookAt.HorizontalOuter.get -> Aibou.Content.Assets.AvatarRangeMap
+Aibou.Content.Assets.AvatarLookAt.HorizontalOuter.init -> void
+Aibou.Content.Assets.AvatarLookAt.OffsetFromHead.get -> System.Numerics.Vector3
+Aibou.Content.Assets.AvatarLookAt.OffsetFromHead.init -> void
+Aibou.Content.Assets.AvatarLookAt.UseExpressions.get -> bool
+Aibou.Content.Assets.AvatarLookAt.UseExpressions.init -> void
+Aibou.Content.Assets.AvatarLookAt.VerticalDown.get -> Aibou.Content.Assets.AvatarRangeMap
+Aibou.Content.Assets.AvatarLookAt.VerticalDown.init -> void
+Aibou.Content.Assets.AvatarLookAt.VerticalUp.get -> Aibou.Content.Assets.AvatarRangeMap
+Aibou.Content.Assets.AvatarLookAt.VerticalUp.init -> void
+Aibou.Content.Assets.AvatarMaterialBind
+Aibou.Content.Assets.AvatarMaterialBind.AvatarMaterialBind() -> void
+Aibou.Content.Assets.AvatarMaterialBind.AvatarMaterialBind(int MaterialIndex, string! Parameter, System.Numerics.Vector4 Target) -> void
+Aibou.Content.Assets.AvatarMaterialBind.MaterialIndex.get -> int
+Aibou.Content.Assets.AvatarMaterialBind.MaterialIndex.init -> void
+Aibou.Content.Assets.AvatarMaterialBind.Parameter.get -> string!
+Aibou.Content.Assets.AvatarMaterialBind.Parameter.init -> void
+Aibou.Content.Assets.AvatarMaterialBind.Target.get -> System.Numerics.Vector4
+Aibou.Content.Assets.AvatarMaterialBind.Target.init -> void
+Aibou.Content.Assets.AvatarMeshAnnotation
+Aibou.Content.Assets.AvatarMeshAnnotation.AvatarMeshAnnotation() -> void
+Aibou.Content.Assets.AvatarMeshAnnotation.AvatarMeshAnnotation(int PrimitiveIndex, Aibou.Content.Assets.AvatarVisibility Visibility) -> void
+Aibou.Content.Assets.AvatarMeshAnnotation.PrimitiveIndex.get -> int
+Aibou.Content.Assets.AvatarMeshAnnotation.PrimitiveIndex.init -> void
+Aibou.Content.Assets.AvatarMeshAnnotation.Visibility.get -> Aibou.Content.Assets.AvatarVisibility
+Aibou.Content.Assets.AvatarMeshAnnotation.Visibility.init -> void
+Aibou.Content.Assets.AvatarMetadata
+Aibou.Content.Assets.AvatarMetadata.Authors.get -> string![]!
+Aibou.Content.Assets.AvatarMetadata.Authors.init -> void
+Aibou.Content.Assets.AvatarMetadata.AvatarMetadata() -> void
+Aibou.Content.Assets.AvatarMetadata.ContactInformation.get -> string!
+Aibou.Content.Assets.AvatarMetadata.ContactInformation.init -> void
+Aibou.Content.Assets.AvatarMetadata.CopyrightInformation.get -> string!
+Aibou.Content.Assets.AvatarMetadata.CopyrightInformation.init -> void
+Aibou.Content.Assets.AvatarMetadata.Format.get -> string!
+Aibou.Content.Assets.AvatarMetadata.Format.init -> void
+Aibou.Content.Assets.AvatarMetadata.LicenseUrl.get -> string!
+Aibou.Content.Assets.AvatarMetadata.LicenseUrl.init -> void
+Aibou.Content.Assets.AvatarMetadata.Name.get -> string!
+Aibou.Content.Assets.AvatarMetadata.Name.init -> void
+Aibou.Content.Assets.AvatarMetadata.Permissions.get -> System.Collections.Generic.Dictionary<string!, string!>!
+Aibou.Content.Assets.AvatarMetadata.Permissions.init -> void
+Aibou.Content.Assets.AvatarMetadata.References.get -> string![]!
+Aibou.Content.Assets.AvatarMetadata.References.init -> void
+Aibou.Content.Assets.AvatarMetadata.ThirdPartyLicenses.get -> string!
+Aibou.Content.Assets.AvatarMetadata.ThirdPartyLicenses.init -> void
+Aibou.Content.Assets.AvatarMetadata.Version.get -> string!
+Aibou.Content.Assets.AvatarMetadata.Version.init -> void
+Aibou.Content.Assets.AvatarMorphBind
+Aibou.Content.Assets.AvatarMorphBind.AvatarMorphBind() -> void
+Aibou.Content.Assets.AvatarMorphBind.AvatarMorphBind(int PrimitiveIndex, int MorphIndex, float Weight) -> void
+Aibou.Content.Assets.AvatarMorphBind.MorphIndex.get -> int
+Aibou.Content.Assets.AvatarMorphBind.MorphIndex.init -> void
+Aibou.Content.Assets.AvatarMorphBind.PrimitiveIndex.get -> int
+Aibou.Content.Assets.AvatarMorphBind.PrimitiveIndex.init -> void
+Aibou.Content.Assets.AvatarMorphBind.Weight.get -> float
+Aibou.Content.Assets.AvatarMorphBind.Weight.init -> void
+Aibou.Content.Assets.AvatarOverride
+Aibou.Content.Assets.AvatarOverride.Blend = 2 -> Aibou.Content.Assets.AvatarOverride
+Aibou.Content.Assets.AvatarOverride.Block = 1 -> Aibou.Content.Assets.AvatarOverride
+Aibou.Content.Assets.AvatarOverride.None = 0 -> Aibou.Content.Assets.AvatarOverride
+Aibou.Content.Assets.AvatarRangeMap
+Aibou.Content.Assets.AvatarRangeMap.AvatarRangeMap() -> void
+Aibou.Content.Assets.AvatarRangeMap.AvatarRangeMap(float InputMaxDegrees, float OutputScale) -> void
+Aibou.Content.Assets.AvatarRangeMap.InputMaxDegrees.get -> float
+Aibou.Content.Assets.AvatarRangeMap.InputMaxDegrees.init -> void
+Aibou.Content.Assets.AvatarRangeMap.OutputScale.get -> float
+Aibou.Content.Assets.AvatarRangeMap.OutputScale.init -> void
+Aibou.Content.Assets.AvatarSpring
+Aibou.Content.Assets.AvatarSpring.AvatarSpring() -> void
+Aibou.Content.Assets.AvatarSpring.CenterJointIndex.get -> int
+Aibou.Content.Assets.AvatarSpring.CenterJointIndex.init -> void
+Aibou.Content.Assets.AvatarSpring.ColliderIndices.get -> int[]!
+Aibou.Content.Assets.AvatarSpring.ColliderIndices.init -> void
+Aibou.Content.Assets.AvatarSpring.Joints.get -> Aibou.Content.Assets.AvatarSpringJoint[]!
+Aibou.Content.Assets.AvatarSpring.Joints.init -> void
+Aibou.Content.Assets.AvatarSpring.Name.get -> string!
+Aibou.Content.Assets.AvatarSpring.Name.init -> void
+Aibou.Content.Assets.AvatarSpringJoint
+Aibou.Content.Assets.AvatarSpringJoint.AvatarSpringJoint() -> void
+Aibou.Content.Assets.AvatarSpringJoint.AvatarSpringJoint(int JointIndex, float HitRadius, float Stiffness, float GravityPower, System.Numerics.Vector3 GravityDirection, float DragForce) -> void
+Aibou.Content.Assets.AvatarSpringJoint.DragForce.get -> float
+Aibou.Content.Assets.AvatarSpringJoint.DragForce.init -> void
+Aibou.Content.Assets.AvatarSpringJoint.GravityDirection.get -> System.Numerics.Vector3
+Aibou.Content.Assets.AvatarSpringJoint.GravityDirection.init -> void
+Aibou.Content.Assets.AvatarSpringJoint.GravityPower.get -> float
+Aibou.Content.Assets.AvatarSpringJoint.GravityPower.init -> void
+Aibou.Content.Assets.AvatarSpringJoint.HitRadius.get -> float
+Aibou.Content.Assets.AvatarSpringJoint.HitRadius.init -> void
+Aibou.Content.Assets.AvatarSpringJoint.JointIndex.get -> int
+Aibou.Content.Assets.AvatarSpringJoint.JointIndex.init -> void
+Aibou.Content.Assets.AvatarSpringJoint.Stiffness.get -> float
+Aibou.Content.Assets.AvatarSpringJoint.Stiffness.init -> void
+Aibou.Content.Assets.AvatarTextureBind
+Aibou.Content.Assets.AvatarTextureBind.AvatarTextureBind() -> void
+Aibou.Content.Assets.AvatarTextureBind.AvatarTextureBind(int MaterialIndex, System.Numerics.Vector2 Scale, System.Numerics.Vector2 Offset) -> void
+Aibou.Content.Assets.AvatarTextureBind.MaterialIndex.get -> int
+Aibou.Content.Assets.AvatarTextureBind.MaterialIndex.init -> void
+Aibou.Content.Assets.AvatarTextureBind.Offset.get -> System.Numerics.Vector2
+Aibou.Content.Assets.AvatarTextureBind.Offset.init -> void
+Aibou.Content.Assets.AvatarTextureBind.Scale.get -> System.Numerics.Vector2
+Aibou.Content.Assets.AvatarTextureBind.Scale.init -> void
+Aibou.Content.Assets.AvatarVisibility
+Aibou.Content.Assets.AvatarVisibility.Auto = 0 -> Aibou.Content.Assets.AvatarVisibility
+Aibou.Content.Assets.AvatarVisibility.Both = 1 -> Aibou.Content.Assets.AvatarVisibility
+Aibou.Content.Assets.AvatarVisibility.FirstPersonOnly = 2 -> Aibou.Content.Assets.AvatarVisibility
+Aibou.Content.Assets.AvatarVisibility.ThirdPersonOnly = 3 -> Aibou.Content.Assets.AvatarVisibility
 Aibou.Content.Assets.JointAnimationChannel
 Aibou.Content.Assets.JointAnimationChannel.JointAnimationChannel() -> void
 Aibou.Content.Assets.JointAnimationChannel.JointIndex.get -> int
@@ -526,7 +720,8 @@ Aibou.Content.ILevelContentSource.ReleaseLevel(string! levelUri) -> void
 Aibou.Content.Importers.AibouModelPackage
 Aibou.Content.Importers.AibouModelPackage.AibouModelPackage() -> void
 Aibou.Content.Importers.AibouModelPackage.Animations.get -> System.Collections.Generic.List<Aibou.Content.Assets.AibouAnimationClip!>!
-Aibou.Content.Importers.AibouModelPackage.ExpressionMorphMap.get -> System.Collections.Generic.Dictionary<string!, int>!
+Aibou.Content.Importers.AibouModelPackage.Avatar.get -> Aibou.Content.Assets.AvatarDefinition!
+Aibou.Content.Importers.AibouModelPackage.Avatar.set -> void
 Aibou.Content.Importers.AibouModelPackage.Materials.get -> System.Collections.Generic.List<Aibou.Content.Assets.AibouMaterial!>!
 Aibou.Content.Importers.AibouModelPackage.MaterialTextureIndices.get -> System.Collections.Generic.List<System.Collections.Generic.Dictionary<string!, int>!>!
 Aibou.Content.Importers.AibouModelPackage.Meshes.get -> System.Collections.Generic.List<Aibou.Content.Assets.AibouMesh!>!

@@ -211,9 +211,12 @@ public sealed class GltfAssetImporter : IAssetImporter
         // 4. Parse Skeleton / Skins
         Dictionary<int, int>? nodeToJoint = null;
         Dictionary<(int Skin, int Node), int>? skinJointBindings = null;
-        if (root.TryGetProperty("skins", out var skinsEl) && skinsEl.GetArrayLength() > 0)
+        var bindings = _extensionHandlers.OfType<IGltfBindingHandler>().ToArray();
+        var additionalJoints = bindings.SelectMany(handler => handler.GetAdditionalJoints(root))
+            .Concat(humanoidMap.Keys).Distinct().ToArray();
+        if ((root.TryGetProperty("skins", out var skinsEl) && skinsEl.GetArrayLength() > 0) || additionalJoints.Length != 0)
         {
-            pkg.Skeleton = ParseSkeleton(root, skinsEl, binBytes.Span, humanoidMap, rotateRoot180Y,
+            pkg.Skeleton = ParseSkeleton(root, skinsEl, binBytes.Span, humanoidMap, rotateRoot180Y, additionalJoints,
                 out nodeToJoint, out skinJointBindings);
             if (root.TryGetProperty("nodes", out var nodes))
             {
@@ -241,7 +244,7 @@ public sealed class GltfAssetImporter : IAssetImporter
                     int skinIndex = skinProp.GetInt32();
                     if (!root.TryGetProperty("meshes", out var meshDefs) ||
                         (uint)meshIndex >= (uint)meshDefs.GetArrayLength() ||
-                        (uint)skinIndex >= (uint)skinsEl.GetArrayLength())
+                        skinsEl.ValueKind != JsonValueKind.Array || (uint)skinIndex >= (uint)skinsEl.GetArrayLength())
                     {
                         continue;
                     }
@@ -288,6 +291,11 @@ public sealed class GltfAssetImporter : IAssetImporter
                     }
                 }
             }
+        }
+
+        foreach (var handler in bindings)
+        {
+            handler.ResolveBindings(root, pkg, nodeToJoint ?? new Dictionary<int, int>(), textureIndexToPkgIndex);
         }
 
         if (pkg.Skeleton is null && !rotateRoot180Y && pkg.Meshes.Count != 0)
@@ -633,7 +641,7 @@ public sealed class GltfAssetImporter : IAssetImporter
             : throw new InvalidDataException($"Skin joint index {localIndex} exceeds the skin's joint count.");
 
     private static AibouSkeleton ParseSkeleton(JsonElement root, JsonElement skinsEl, ReadOnlySpan<byte> bin,
-        Dictionary<int, string> humanoidMap, bool normalizeVrm0, out Dictionary<int, int> nodeToJointIndex,
+        Dictionary<int, string> humanoidMap, bool normalizeVrm0, int[] additionalJoints, out Dictionary<int, int> nodeToJointIndex,
         out Dictionary<(int Skin, int Node), int> skinJointBindings)
     {
         var jointNodeIndices = new List<int>();
@@ -642,7 +650,8 @@ public sealed class GltfAssetImporter : IAssetImporter
         skinJointBindings = new Dictionary<(int Skin, int Node), int>();
         nodeToJointIndex = new Dictionary<int, int>();
         int skinIndex = 0;
-        foreach (var skinEl in skinsEl.EnumerateArray())
+        IEnumerable<JsonElement> skins = skinsEl.ValueKind == JsonValueKind.Array ? skinsEl.EnumerateArray() : [];
+        foreach (var skinEl in skins)
         {
             var jointsEl = skinEl.GetProperty("joints");
             Matrix4x4[] skinBind = skinEl.TryGetProperty("inverseBindMatrices", out var ibmAcc)
@@ -685,6 +694,18 @@ public sealed class GltfAssetImporter : IAssetImporter
         }
 
         var nodesEl = root.GetProperty("nodes");
+        foreach (int index in additionalJoints)
+        {
+            if ((uint)index >= (uint)nodesEl.GetArrayLength())
+            {
+                throw new InvalidDataException($"Avatar joint references missing node {index}.");
+            }
+            if (nodeToJointIndex.TryAdd(index, jointNodeIndices.Count))
+            {
+                jointNodeIndices.Add(index);
+                inverseBindMatrices.Add(Matrix4x4.Identity);
+            }
+        }
         var parentOfNode = new Dictionary<int, int>();
         int nodeIdxCounter = 0;
         foreach (var node in nodesEl.EnumerateArray())

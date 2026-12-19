@@ -11,7 +11,7 @@ namespace Aibou.Content.Serialization;
 /// <summary>
 /// Reads and writes versioned binary runtime mesh assets (<c>.aiboubin</c>) for offline asset cooking and fast runtime loading.
 /// </summary>
-public static class AibouBinaryCodec
+public static partial class AibouBinaryCodec
 {
     private const uint Magic = 0x55424941; // "AIBU"
     private const byte GeneratedComponentAssetType = 127;
@@ -554,15 +554,7 @@ public static class AibouBinaryCodec
             }
         }
 
-        KeyValuePair<string, int>[] expressions = package.ExpressionMorphMap
-            .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
-            .ToArray();
-        writer.Write(expressions.Length);
-        foreach ((string name, int target) in expressions)
-        {
-            writer.Write(name);
-            writer.Write(target);
-        }
+        WriteAvatar(writer, package.Avatar);
     }
 
     /// <summary>Reads a cooked model package without invoking a source-format importer.</summary>
@@ -719,11 +711,7 @@ public static class AibouBinaryCodec
             });
         }
 
-        int expressionCount = ReadParameterCount(reader);
-        for (int i = 0; i < expressionCount; i++)
-        {
-            package.ExpressionMorphMap.Add(reader.ReadString(), reader.ReadInt32());
-        }
+        package.Avatar = ReadAvatar(reader);
 
         if (stream.CanSeek && stream.Position != stream.Length)
         {

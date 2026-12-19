@@ -177,7 +177,18 @@ public sealed class PmxImporterTests
         Assert.Equal(pkg.Meshes[0].Vertices.Length, smile.PositionDeltas.Length);
         // PMX delta (1, 2, 3) -> Aibou (0.08, 0.16, -0.24)
         Assert.True(Vector3.Distance(new Vector3(0.08f, 0.16f, -0.24f), smile.PositionDeltas[0]) < 1e-5f);
-        Assert.True(pkg.ExpressionMorphMap.ContainsKey("Smile"));
+        AvatarExpression Expression(string name) => Assert.Single(pkg.Avatar.Expressions, e => e.Name == name);
+        Assert.Equal(new AvatarMorphBind[] { new(0, 0, 1), new(1, 1, 1) }, Expression("Smile").MorphBinds);
+        Assert.True(Expression("happy").IsPreset);
+        Assert.Equal(Expression("Smile").MorphBinds, Expression("happy").MorphBinds);
+        Assert.Equal(Expression("Smile").MorphBinds, Expression("Group").MorphBinds);
+        Assert.Equal(0.5f, Expression("FlipMorph").MorphBinds[1].Weight);
+        Assert.Equal(headIdx, Assert.Single(Expression("BoneMorph").BoneBinds).JointIndex);
+        Assert.Equal("spine", pkg.Skeleton.Joints[spineIdx].HumanoidBoneName);
+        Assert.Equal(new AvatarConstraint(spineIdx, rootIdx, AvatarConstraintKind.Rotation, Vector3.Zero, 0.5f),
+            Assert.Single(pkg.Avatar.Constraints));
+        Assert.Contains(Expression("MatMorph").MaterialBinds, b => b.Parameter == MaterialParameterNames.BaseColor &&
+            b.Target == pkg.Materials[0].GetVector(MaterialParameterNames.BaseColor));
     }
 
     [Fact]
@@ -208,6 +219,7 @@ public sealed class PmxImporterTests
             Assert.NotNull(model);
             Assert.Equal(2, model.Meshes.Length);
             Assert.Equal(2, model.Materials.Length);
+            Assert.Contains(model.Avatar.Expressions, e => e.Name == "Smile" && e.MorphBinds.Length == 2);
             Assert.True(model.Skeleton.IsValid);
 
             Assert.True(content.TryGetMaterial(model.Materials[0], out AibouMaterial? bodyMat));
@@ -445,8 +457,8 @@ public sealed class PmxImporterTests
         WriteVec3(bw, new Vector3(-0.5f, 0, 0));
         WriteVec3(bw, new Vector3(0.5f, 0, 0));
 
-        // Morphs (7 morphs covering Group=0, Bone=2, UV=3, Material=8, Flip=9, Impulse=10, and Vertex=1 last to prove stream alignment!)
-        bw.Write(7);
+        // An extra hair-only target puts the shared Smile at different local indices.
+        bw.Write(8);
 
         // 0: Group morph
         WritePmxString(bw, "グループ", encoding);
@@ -454,7 +466,7 @@ public sealed class PmxImporterTests
         bw.Write((byte)4);
         bw.Write((byte)0);
         bw.Write(1);
-        bw.Write((sbyte)6);
+        bw.Write((sbyte)7);
         bw.Write(1.0f);
 
         // 1: Bone morph
@@ -500,7 +512,7 @@ public sealed class PmxImporterTests
         bw.Write((byte)4);
         bw.Write((byte)9);
         bw.Write(1);
-        bw.Write((sbyte)6);
+        bw.Write((sbyte)7);
         bw.Write(0.5f);
 
         // 5: Impulse morph (PMX 2.1)
@@ -514,14 +526,25 @@ public sealed class PmxImporterTests
         WriteVec3(bw, Vector3.UnitX);
         WriteVec3(bw, Vector3.UnitZ);
 
-        // 6: Vertex morph ("Smile") — placed LAST to prove every preceding morph type stayed 100% aligned!
+        // 6: Hair only.
+        WritePmxString(bw, "Hair", encoding);
+        WritePmxString(bw, "Hair", encoding);
+        bw.Write((byte)4);
+        bw.Write((byte)1);
+        bw.Write(1);
+        bw.Write((ushort)3);
+        WriteVec3(bw, Vector3.UnitX);
+
+        // 7: Shared by Body and Hair.
         WritePmxString(bw, "笑い", encoding);
         WritePmxString(bw, "Smile", encoding);
         bw.Write((byte)3);
         bw.Write((byte)1);
-        bw.Write(1);
+        bw.Write(2);
         bw.Write((ushort)0); // vertex 0 in Body mesh
         WriteVec3(bw, new Vector3(1, 2, 3)); // delta
+        bw.Write((ushort)4);
+        WriteVec3(bw, Vector3.UnitY);
 
         return ms.ToArray();
     }

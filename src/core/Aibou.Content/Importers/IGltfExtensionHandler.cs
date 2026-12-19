@@ -3,6 +3,13 @@ using Aibou.Content.Assets;
 
 namespace Aibou.Content.Importers;
 
+internal interface IGltfBindingHandler
+{
+    IEnumerable<int> GetAdditionalJoints(JsonElement root);
+    void ResolveBindings(JsonElement root, AibouModelPackage package,
+        IReadOnlyDictionary<int, int> joints, IReadOnlyDictionary<int, int> textures);
+}
+
 /// <summary>
 /// Extension hook allowing format-specific importers (such as <see cref="VrmAssetImporter"/>) to compose
 /// <see cref="GltfAssetImporter"/> and interpret custom glTF 2.0 JSON extensions without coupling them into the core glTF parser.
