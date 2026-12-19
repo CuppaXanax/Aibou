@@ -160,9 +160,8 @@ Performance:
 - Fix the local `-c Release` build of `samples/Aibou.Samples.WebDemo`. The
   WebAssembly SDK generates a malformed `pinvoke-table.h`. CI only compiles
   that project, so CI does not catch it.
-- Merge the Linux job into the framework workflow as a second job once the
-  `linux-*` stages have run on `build.ps1` for a while, so there is one
-  workflow and one required check.
+- Merge the Linux job into the CI workflow with one required check. Designed
+  in [ADR-0032 (CI/CD pipeline)](ADR-0032-ci-cd-pipeline.md).
 
 ## Consequences
 
