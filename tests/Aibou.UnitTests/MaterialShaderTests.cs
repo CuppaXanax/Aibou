@@ -888,4 +888,198 @@ public sealed class MaterialShaderTests
         }
         return count;
     }
+
+    [Fact]
+    public void ToonLighting_UsesDrawFlagBits12To13_AndDefaultsToLit()
+    {
+        var registry = new MaterialRegistry(new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler(),
+            graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter()));
+        MaterialInstance inst = registry.Resolve(new AssetHandle<AibouMaterial>(1),
+            new AibouMaterial { Name = "Toon", ShadingModel = MaterialShadingModel.MToon });
+
+        Assert.Equal(MaterialToonLighting.Lit, inst.ToonLighting);
+        Assert.Equal(0u, inst.DrawFlags & (uint)MaterialDrawFlags.ToonLightingMask);
+        inst.IlmChannelLayout = IlmChannelLayout.GuiltyGear;
+        inst.ToonLighting = MaterialToonLighting.SubsurfaceProfile;
+        Assert.Equal(3u << 12, inst.DrawFlags & (uint)MaterialDrawFlags.ToonLightingMask);
+        Assert.Equal(IlmChannelLayout.GuiltyGear, inst.IlmChannelLayout);
+        Assert.Throws<ArgumentOutOfRangeException>(() => inst.ToonLighting = (MaterialToonLighting)4);
+    }
+
+    [Fact]
+    public void ToonSubsurfaceParameters_ApplyToInstance_WithoutConsumingCustomScalarSlots()
+    {
+        var registry = new MaterialRegistry(new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler(),
+            graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter()));
+        var material = new AibouMaterial { Name = "Fur", ShadingModel = MaterialShadingModel.MToon, ShaderTemplate = "Aibou/MToon" };
+        material.SetScalar(MaterialParameterNames.ToonLighting, 3f);
+        material.SetScalar(MaterialParameterNames.SubsurfaceProfile, (float)ToonDiffusionProfile.Fur);
+        material.SetScalar(MaterialParameterNames.SubsurfaceStrength, 1.25f);
+        material.SetScalar(MaterialParameterNames.ToonUnlitExposure, 2f);
+        material.SetVector(MaterialParameterNames.SubsurfaceColor, new Vector4(0.5f, 0.6f, 0.9f, 1f));
+
+        MaterialInstance inst = registry.Resolve(new AssetHandle<AibouMaterial>(9), material);
+
+        Assert.Equal(MaterialToonLighting.SubsurfaceProfile, inst.ToonLighting);
+        ToonSubsurfaceSettings fur = ToonSubsurfaceSettings.FromProfile(ToonDiffusionProfile.Fur);
+        Assert.Equal(fur.RadiusMillimeters, inst.Subsurface.RadiusMillimeters);
+        Assert.Equal(1.25f, inst.Subsurface.Strength);
+        Assert.Equal(new Vector3(0.5f, 0.6f, 0.9f), inst.Subsurface.ScatterColor);
+        Assert.Equal(2f, inst.ToonUnlitExposure);
+        Assert.False(inst.Template.TryGetParameterId(MaterialParameterNames.SubsurfaceStrength, out _));
+
+        material.SetScalar(MaterialParameterNames.ToonLighting, 5f);
+        Assert.Throws<InvalidDataException>(() => registry.Resolve(new AssetHandle<AibouMaterial>(10), material));
+    }
+
+    [Fact]
+    public void MaterialJson_RejectsInvalidToonLightingModes()
+    {
+        static MaterialAssetDto Parse(string json) => JsonSerializer.Deserialize(json, MaterialJsonContext.Default.MaterialAssetDto)!;
+
+        MaterialAssetValidator.Validate(Parse("""{ "version": 1, "template": "Aibou/MToon", "scalars": { "toonLighting": 2, "subsurfaceProfile": 3 } }"""));
+        Assert.Throws<InvalidDataException>(() => MaterialAssetValidator.Validate(
+            Parse("""{ "version": 1, "template": "Aibou/MToon", "scalars": { "toonLighting": 1.5 } }""")));
+        Assert.Throws<InvalidDataException>(() => MaterialAssetValidator.Validate(
+            Parse("""{ "version": 1, "template": "Aibou/MToon", "scalars": { "subsurfaceProfile": 4 } }""")));
+        Assert.Throws<InvalidDataException>(() => MaterialAssetValidator.Validate(
+            Parse("""{ "version": 1, "template": "Aibou/Standard", "scalars": { "toonLighting": 1 } }""")));
+    }
+
+    [Theory]
+    [InlineData(MaterialRenderProfile.MToonUnlit, ShadingModelId.MToon, MaterialToonLighting.Unlit)]
+    [InlineData(MaterialRenderProfile.MToonLit, ShadingModelId.MToon, MaterialToonLighting.Lit)]
+    [InlineData(MaterialRenderProfile.ToonSubsurface, ShadingModelId.MToon, MaterialToonLighting.Subsurface)]
+    [InlineData(MaterialRenderProfile.ToonSubsurfaceProfile, ShadingModelId.MToon, MaterialToonLighting.SubsurfaceProfile)]
+    [InlineData(MaterialRenderProfile.Pbr, ShadingModelId.Pbr, MaterialToonLighting.Lit)]
+    [InlineData(MaterialRenderProfile.Custom, ShadingModelId.Unlit, MaterialToonLighting.Lit)]
+    public void ProfileOverrides_ApplyEachProfile_KeepAuthoredStateAndIsolateSharedHandles(
+        MaterialRenderProfile profile, ShadingModelId expectedModel, MaterialToonLighting expectedLighting)
+    {
+        using var harness = new ProfileHarness();
+        AibouMaterial source = harness.SourceMaterial;
+        MaterialInstance shared = harness.Registry.Resolve(harness.Source, source);
+        uint sharedVersion = shared.Version;
+
+        MaterialInstance derived = harness.Overrides.Apply(harness.AvatarA, profile, customTemplate: "Custom/ToonProbe");
+
+        Assert.Equal(expectedModel, derived.Template.ShadingModel);
+        Assert.Equal(expectedLighting, derived.ToonLighting);
+        Assert.NotSame(shared, derived);
+        Assert.Equal(sharedVersion, shared.Version);
+        Assert.Equal(MaterialToonLighting.Lit, shared.ToonLighting);
+        Assert.True(harness.Scene.TryGetInstance(harness.AvatarA, out RenderInstance a));
+        Assert.True(harness.Scene.TryGetInstance(harness.AvatarB, out RenderInstance b));
+        Assert.NotEqual(harness.Source.Id, a.Material.Id);
+        Assert.Equal(harness.Source.Id, b.Material.Id);
+        Assert.True(harness.Content.TryGetMaterial(a.Material, out AibouMaterial? copy));
+        Assert.Equal(source.BlendMode, copy!.BlendMode);
+        Assert.Equal(source.CullMode, copy.CullMode);
+        Assert.Equal(source.DoubleSided, copy.DoubleSided);
+        Assert.Equal(source.AlphaCutoff, copy.AlphaCutoff);
+        Assert.Equal(source.GetTexture(MaterialParameterNames.BaseColor).Id, copy.GetTexture(MaterialParameterNames.BaseColor).Id);
+        Assert.Equal(source.GetVector(MaterialParameterNames.BaseColor), copy.GetVector(MaterialParameterNames.BaseColor));
+        Assert.Equal(RhiCullMode.None, derived.RenderState.CullMode);
+        Assert.True((derived.Features & ShaderFeatureFlags.AlphaTest) != 0);
+
+        Assert.True(harness.Overrides.Clear(harness.AvatarA));
+        Assert.True(harness.Scene.TryGetInstance(harness.AvatarA, out a));
+        Assert.Equal(harness.Source, a.Material);
+        Assert.Equal(0, harness.Overrides.ActiveCount);
+    }
+
+    [Fact]
+    public void ProfileOverrides_SwitchMixedSlots_ReuseToonCopy_AndReleaseOnClear()
+    {
+        using var harness = new ProfileHarness();
+        int cachedBefore = harness.Registry.InstanceCount;
+
+        MaterialInstance unlit = harness.Overrides.Apply(harness.AvatarA, MaterialRenderProfile.MToonUnlit);
+        harness.Overrides.Apply(harness.AvatarB, MaterialRenderProfile.Pbr);
+        Assert.True(harness.Scene.TryGetInstance(harness.AvatarA, out RenderInstance toonInstance));
+
+        var fur = ToonSubsurfaceSettings.FromProfile(ToonDiffusionProfile.Fur);
+        MaterialInstance profiled = harness.Overrides.Apply(harness.AvatarA, MaterialRenderProfile.ToonSubsurfaceProfile, fur);
+        Assert.Same(unlit, profiled);
+        Assert.True(harness.Scene.TryGetInstance(harness.AvatarA, out RenderInstance stillToon));
+        Assert.Equal(toonInstance.Material, stillToon.Material);
+        Assert.Equal(fur.RadiusMillimeters, profiled.Subsurface.RadiusMillimeters);
+        Assert.Equal(MaterialToonLighting.SubsurfaceProfile, profiled.ToonLighting);
+        Assert.True(harness.Overrides.TryGetProfile(harness.AvatarB, out MaterialRenderProfile other));
+        Assert.Equal(MaterialRenderProfile.Pbr, other);
+
+        MaterialInstance pbr = harness.Overrides.Apply(harness.AvatarA, MaterialRenderProfile.Pbr);
+        Assert.Equal(ShadingModelId.Pbr, pbr.Template.ShadingModel);
+        Assert.False(harness.Registry.TryGetInstance(toonInstance.Material, out _));
+        Assert.False(harness.Content.Release(toonInstance.Material));
+
+        Assert.True(harness.Scene.TryGetInstance(harness.AvatarA, out RenderInstance pbrInstance));
+        harness.Overrides.ClearAll();
+        Assert.True(harness.Scene.TryGetInstance(harness.AvatarA, out RenderInstance a));
+        Assert.True(harness.Scene.TryGetInstance(harness.AvatarB, out RenderInstance b));
+        Assert.Equal(harness.Source, a.Material);
+        Assert.Equal(harness.Source, b.Material);
+        Assert.False(harness.Registry.TryGetInstance(pbrInstance.Material, out _));
+        Assert.Equal(cachedBefore, harness.Registry.InstanceCount);
+        Assert.False(harness.Overrides.Clear(harness.AvatarA));
+    }
+
+    [Fact]
+    public void ProfileOverrides_CustomWithoutRegisteredTemplate_ThrowsWithoutChangingTheInstance()
+    {
+        using var harness = new ProfileHarness();
+
+        var missing = Assert.Throws<InvalidOperationException>(() =>
+            harness.Overrides.Apply(harness.AvatarA, MaterialRenderProfile.Custom, customTemplate: "Custom/Missing"));
+        Assert.Contains("Custom/Missing", missing.Message, StringComparison.Ordinal);
+        Assert.Contains("RegisterTemplate", missing.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => harness.Overrides.Apply(harness.AvatarA, MaterialRenderProfile.Custom));
+        Assert.True(harness.Scene.TryGetInstance(harness.AvatarA, out RenderInstance a));
+        Assert.Equal(harness.Source, a.Material);
+        Assert.Equal(0, harness.Overrides.ActiveCount);
+    }
+
+    private sealed class ProfileHarness : IDisposable
+    {
+        public ProfileHarness()
+        {
+            Content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+            var library = new ShaderLibrary(new CountingFakeRhiDevice(), new FakeShaderCompiler(),
+                graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
+            Registry = new MaterialRegistry(library, Content);
+            Registry.RegisterTemplate(new MaterialTemplate("Custom/ToonProbe", library.FindByName("Aibou/Unlit")!, ShadingModelId.Unlit));
+            SourceMaterial = new AibouMaterial
+            {
+                Name = "SharedSkin",
+                ShadingModel = MaterialShadingModel.MToon,
+                ShaderTemplate = "Aibou/MToon",
+                BlendMode = MaterialBlendMode.Opaque,
+                CullMode = MaterialCullMode.None,
+                DoubleSided = true,
+                AlphaCutoff = 0.4f
+            };
+            SourceMaterial.SetVector(MaterialParameterNames.BaseColor, new Vector4(0.9f, 0.85f, 0.8f, 1f));
+            SourceMaterial.SetTexture(MaterialParameterNames.BaseColor, new AssetHandle<AibouTexture>(4242));
+            Source = Content.RegisterMaterial(SourceMaterial);
+            Scene = new RenderScene(16);
+            AvatarA = Scene.AddInstance(new AssetHandle<AibouMesh>(1), Source, Matrix4x4.Identity);
+            AvatarB = Scene.AddInstance(new AssetHandle<AibouMesh>(1), Source, Matrix4x4.Identity);
+            Overrides = new MaterialProfileOverrides(Scene, Registry, Content);
+        }
+
+        public ContentManager Content { get; }
+        public MaterialRegistry Registry { get; }
+        public AibouMaterial SourceMaterial { get; }
+        public AssetHandle<AibouMaterial> Source { get; }
+        public RenderScene Scene { get; }
+        public uint AvatarA { get; }
+        public uint AvatarB { get; }
+        public MaterialProfileOverrides Overrides { get; }
+
+        public void Dispose()
+        {
+            Overrides.Dispose();
+            Content.Dispose();
+        }
+    }
 }

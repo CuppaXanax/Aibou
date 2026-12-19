@@ -245,12 +245,14 @@ public sealed class MaterialRegistry
             SdfFaceTex = prevSdfFaceTex,
             CustomTex0 = prevCustomTex0
         };
+        ApplyToonLighting(instance, material);
 
         foreach (var kv in material.Scalars)
         {
             if (!template.TryGetParameterId(kv.Key, out var paramId))
             {
-                if (string.Equals(kv.Key, MaterialParameterNames.EmissiveStrength, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(kv.Key, MaterialParameterNames.EmissiveStrength, StringComparison.OrdinalIgnoreCase) ||
+                    ToonParameterNames.Contains(kv.Key))
                 {
                     continue;
                 }
@@ -305,6 +307,96 @@ public sealed class MaterialRegistry
                     instance.SetAssetTexture(slot, kv.Value);
                 }
             }
+        }
+    }
+
+    private static readonly HashSet<string> ToonParameterNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        MaterialParameterNames.ToonLighting,
+        MaterialParameterNames.ToonUnlitExposure,
+        MaterialParameterNames.ToonUnlitShade,
+        MaterialParameterNames.SubsurfaceProfile,
+        MaterialParameterNames.SubsurfaceStrength,
+        MaterialParameterNames.SubsurfaceThickness,
+        MaterialParameterNames.SubsurfaceWrap,
+        MaterialParameterNames.SubsurfaceTransmission,
+        MaterialParameterNames.SubsurfaceFocus,
+        MaterialParameterNames.SubsurfaceDistortion,
+        MaterialParameterNames.SubsurfaceDepth
+    };
+
+    // Applies only the toon controls a material names, so runtime edits to unnamed controls survive a hot reload.
+    private static void ApplyToonLighting(MaterialInstance instance, AibouMaterial material)
+    {
+        if (material.Scalars.TryGetValue(MaterialParameterNames.ToonLighting, out float mode))
+        {
+            if (mode < 0f || mode > (float)MaterialToonLighting.SubsurfaceProfile || mode != MathF.Floor(mode))
+            {
+                throw new InvalidDataException(
+                    $"Material '{material.Name}' has invalid {MaterialParameterNames.ToonLighting} {mode}; expected 0 (lit), 1 (unlit), 2 (subsurface) or 3 (subsurface profile).");
+            }
+
+            instance.ToonLighting = (MaterialToonLighting)(uint)mode;
+        }
+
+        if (material.Scalars.TryGetValue(MaterialParameterNames.ToonUnlitExposure, out float exposure))
+        {
+            instance.ToonUnlitExposure = exposure;
+        }
+
+        if (material.Scalars.TryGetValue(MaterialParameterNames.ToonUnlitShade, out float shade))
+        {
+            instance.ToonUnlitShade = shade;
+        }
+
+        bool any = false;
+        ToonSubsurfaceSettings sss = instance.Subsurface;
+        if (material.Scalars.TryGetValue(MaterialParameterNames.SubsurfaceProfile, out float preset))
+        {
+            if (preset < 0f || preset > (float)ToonDiffusionProfile.Fur || preset != MathF.Floor(preset))
+            {
+                throw new InvalidDataException(
+                    $"Material '{material.Name}' has invalid {MaterialParameterNames.SubsurfaceProfile} {preset}; expected 0 (skin), 1 (wax), 2 (jade) or 3 (fur).");
+            }
+
+            sss = ToonSubsurfaceSettings.FromProfile((ToonDiffusionProfile)(int)preset);
+            any = true;
+        }
+
+        any |= TryScalar(material, MaterialParameterNames.SubsurfaceStrength, ref sss.Strength);
+        any |= TryScalar(material, MaterialParameterNames.SubsurfaceThickness, ref sss.Thickness);
+        any |= TryScalar(material, MaterialParameterNames.SubsurfaceWrap, ref sss.Wrap);
+        any |= TryScalar(material, MaterialParameterNames.SubsurfaceTransmission, ref sss.Transmission);
+        any |= TryScalar(material, MaterialParameterNames.SubsurfaceFocus, ref sss.TransmissionFocus);
+        any |= TryScalar(material, MaterialParameterNames.SubsurfaceDistortion, ref sss.TransmissionDistortion);
+        any |= TryScalar(material, MaterialParameterNames.SubsurfaceDepth, ref sss.EntryDepth);
+        if (material.Vectors.TryGetValue(MaterialParameterNames.SubsurfaceColor, out Vector4 color))
+        {
+            sss.ScatterColor = new Vector3(color.X, color.Y, color.Z);
+            any = true;
+        }
+
+        if (material.Vectors.TryGetValue(MaterialParameterNames.SubsurfaceRadius, out Vector4 radius))
+        {
+            sss.RadiusMillimeters = new Vector3(radius.X, radius.Y, radius.Z);
+            sss.Falloff = radius.W;
+            any = true;
+        }
+
+        if (any)
+        {
+            instance.Subsurface = sss;
+        }
+
+        static bool TryScalar(AibouMaterial material, string name, ref float field)
+        {
+            if (!material.Scalars.TryGetValue(name, out float value))
+            {
+                return false;
+            }
+
+            field = value;
+            return true;
         }
     }
 
@@ -363,4 +455,24 @@ public sealed class MaterialRegistry
     /// Clears all cached material instances (for example when resetting a scene).
     /// </summary>
     public void ClearInstances() => _instances.Clear();
+
+    /// <summary>
+    /// Removes the cached <see cref="MaterialInstance"/> of a content material handle, for example after releasing a
+    /// runtime-derived material.
+    /// </summary>
+    /// <param name="handle">The content material handle.</param>
+    /// <returns><see langword="true"/> if an instance was cached; otherwise <see langword="false"/>.</returns>
+    public bool RemoveInstance(AssetHandle<AibouMaterial> handle) => _instances.Remove(handle.Id);
+
+    /// <summary>
+    /// Determines whether a template name resolves to a registered template or a shader library entry, rather than
+    /// silently falling back to <c>Aibou/Standard</c>.
+    /// </summary>
+    /// <param name="name">The template name.</param>
+    /// <returns><see langword="true"/> if <see cref="Resolve(AssetHandle{AibouMaterial}, AibouMaterial)"/> would use the template.</returns>
+    public bool CanResolveTemplate(string name) =>
+        !string.IsNullOrWhiteSpace(name) && (_templates.ContainsKey(name) || _shaderLibrary.FindByName(name) is not null);
+
+    /// <summary>Gets the number of cached material instances.</summary>
+    public int InstanceCount => _instances.Count;
 }

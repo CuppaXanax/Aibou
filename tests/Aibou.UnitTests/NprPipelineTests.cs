@@ -4,6 +4,8 @@ using Aibou.Content.Assets;
 using Aibou.Rendering;
 using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Materials;
+using Aibou.Rendering.Shaders.Modules.Lighting;
+using Aibou.Shaders;
 using Aibou.Shaders.Generated;
 using Xunit;
 
@@ -148,4 +150,90 @@ public sealed class NprPipelineTests
         Assert.Contains("DepthRimParams.y", mtoon, StringComparison.Ordinal);
         Assert.Contains("ViewportRect", bindings, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ToonScatterBand_IsZeroOnLitSideAndInDeepShadow_AndLivesPastTheTerminator()
+    {
+        const float shift = 0f, toony = 0.9f;
+        Assert.Equal(0f, ToonSubsurfaceModule.ToonScatterBand(1f, shift, toony, 0.5f), 5);
+        Assert.Equal(0f, ToonSubsurfaceModule.ToonScatterBand(-1f, shift, toony, 0.5f), 5);
+        Assert.Equal(0f, ToonSubsurfaceModule.ToonScatterBand(-0.15f, shift, toony, 0f), 5);
+        float band = ToonSubsurfaceModule.ToonScatterBand(-0.15f, shift, toony, 0.5f);
+        Assert.True(band > 0.5f, $"band {band}");
+        Assert.True(ToonSubsurfaceModule.ToonStep(-0.15f, shift, toony) < 0.01f);
+    }
+
+    [Fact]
+    public void ProfileScatterBand_WidensChannelsByDiffusionRadius()
+    {
+        ToonSubsurfaceSettings skin = ToonSubsurfaceSettings.FromProfile(ToonDiffusionProfile.Skin);
+        ToonSubsurfaceSettings fur = ToonSubsurfaceSettings.FromProfile(ToonDiffusionProfile.Fur);
+        const float curvature = 12f, nDotL = -0.12f;
+        Float3 skinWidths = ToonSubsurfaceModule.ProfileWidths(ToFloat3(skin.RadiusMillimeters), curvature);
+        Float3 skinBand = ToonSubsurfaceModule.ProfileScatterBand(nDotL, 0f, 0.9f, skinWidths, 1f);
+        Float3 furBand = ToonSubsurfaceModule.ProfileScatterBand(nDotL, 0f, 0.9f,
+            ToonSubsurfaceModule.ProfileWidths(ToFloat3(fur.RadiusMillimeters), curvature), 1f);
+        Assert.True(skinBand.x > skinBand.y && skinBand.y > skinBand.z, $"skin {skinBand.x} {skinBand.y} {skinBand.z}");
+        Assert.True(furBand.z > furBand.x, $"fur {furBand.x} {furBand.z}");
+        Float3 flat = ToonSubsurfaceModule.ProfileScatterBand(nDotL, 0f, 0.9f,
+            ToonSubsurfaceModule.ProfileWidths(ToFloat3(skin.RadiusMillimeters), 0f), 1f);
+        Assert.Equal(0f, flat.x + flat.y + flat.z, 5);
+        Float3 sharp = ToonSubsurfaceModule.ProfileScatterBand(nDotL, 0f, 0.9f, skinWidths, 4f);
+        Assert.True(sharp.y < skinBand.y);
+    }
+
+    [Fact]
+    public void Transmission_OnlyReachesViewerLookingThroughTowardTheLight_AndAttenuatesPerChannel()
+    {
+        Float3 n = new Float3(0f, 0f, 1f);
+        Float3 l = new Float3(0f, 0f, -1f);
+        Assert.Equal(1f, ToonSubsurfaceModule.TransmissionLobe(n, n, l, 0f, 4f), 4);
+        Assert.Equal(0f, ToonSubsurfaceModule.TransmissionLobe(n, n, n, 0f, 4f), 4);
+        Assert.True(ToonSubsurfaceModule.ToonBand(0.9f, 0.9f) > 0.99f);
+        Assert.True(ToonSubsurfaceModule.ToonBand(0.1f, 0.9f) < 0.01f);
+
+        Float3 t = ToonSubsurfaceModule.ProfileTransmittance(new Float3(36f, 14f, 7f), 0.01f);
+        Assert.Equal(MathF.Exp(-10f / 36f), t.x, 4);
+        Assert.True(t.x > t.y && t.y > t.z);
+        Assert.Equal(1f, ToonSubsurfaceModule.ProfileTransmittance(new Float3(36f, 14f, 7f), 0f).z, 5);
+        Assert.Equal(0f, ToonSubsurfaceModule.EstimateCurvature(n, new Float3(0f)));
+    }
+
+    [Fact]
+    public void ToonSubsurfaceSettings_SanitizeAndUploadThroughObjectData()
+    {
+        var wild = new ToonSubsurfaceSettings
+        {
+            ScatterColor = new Vector3(-1f, 2f, float.NaN),
+            Strength = 99f,
+            Thickness = float.PositiveInfinity,
+            RadiusMillimeters = new Vector3(0f, 5f, 5000f),
+            Falloff = 0f,
+            TransmissionFocus = 0f
+        }.Sanitized();
+        Assert.Equal(new Vector3(0f, 2f, 0f), wild.ScatterColor);
+        Assert.Equal(4f, wild.Strength);
+        Assert.Equal(1f, wild.Thickness);
+        Assert.Equal(new Vector3(0.01f, 5f, 1000f), wild.RadiusMillimeters);
+        Assert.Equal(0.25f, wild.Falloff);
+        Assert.Equal(1f, wild.TransmissionFocus);
+
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Aibou/Lighting/ToonSubsurface.hlsli", out string hlsl));
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Wgsl/Aibou/Lighting/ToonSubsurface.wgsli", out string wgsl));
+        foreach (string fn in new[] { "ToonScatterBand", "ProfileScatterBand", "TransmissionLobe", "ProfileTransmittance", "EstimateCurvature" })
+        {
+            Assert.Contains(fn, hlsl, StringComparison.Ordinal);
+            Assert.Contains(fn, wgsl, StringComparison.Ordinal);
+        }
+
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Aibou/Lighting/MToon.hlsli", out string mtoon));
+        Assert.Contains("ShadeMToonUnlitSurface", mtoon, StringComparison.Ordinal);
+        Assert.Contains("ToonSubsurfaceProfile", mtoon, StringComparison.Ordinal);
+        Assert.Contains("SampleShadowCascade", mtoon, StringComparison.Ordinal);
+        string main = ShaderGraphTestEmitters.WgslSources.MainSceneWgsl;
+        Assert.Contains("ShadeMToonUnlitSurface", main, StringComparison.Ordinal);
+        Assert.Contains("ToonShadingParams", main, StringComparison.Ordinal);
+    }
+
+    private static Float3 ToFloat3(Vector3 v) => new Float3(v.X, v.Y, v.Z);
 }

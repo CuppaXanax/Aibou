@@ -469,6 +469,19 @@ internal sealed class FrameObjectUploader : IDisposable
                 ? new Vector4(matInst.MaxHairShadowDistance > 0f ? matInst.MaxHairShadowDistance : 0.15f,
                     matInst.ThroughHairAlpha, matInst.EyeOcclusionBias, 0f)
                 : new Vector4(0.15f, 0.5f, 0.015f, 0f);
+            if (matInst is not null)
+            {
+                ToonSubsurfaceSettings sss = matInst.Subsurface.Sanitized();
+                obj.ToonSubsurfaceColor = new Vector4(sss.ScatterColor, sss.Strength);
+                obj.ToonSubsurfaceParams = new Vector4(sss.Thickness, sss.Wrap, sss.Transmission, sss.TransmissionFocus);
+                obj.ToonSubsurfaceProfile = new Vector4(sss.RadiusMillimeters, sss.Falloff);
+                obj.ToonShadingParams = new Vector4(matInst.ToonUnlitExposure, matInst.ToonUnlitShade,
+                    sss.EntryDepth, sss.TransmissionDistortion);
+            }
+            else
+            {
+                obj.ToonShadingParams = new Vector4(1f, 0f, 0f, 0f);
+            }
 
             Vector3 forward = inst.HeadForward == Vector3.Zero
                 ? Vector3.TransformNormal(Vector3.UnitZ, inst.WorldMatrix) : inst.HeadForward;

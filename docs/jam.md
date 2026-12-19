@@ -313,6 +313,21 @@ with a `Shader coverage failed` diagnostic listing the requested identity and
 the configuration fix. Publish neither captures shaders nor stages DXC into
 the payload.
 
+Runtime material profile switching (`MaterialProfileOverrides`, see
+[toon-profiles.md](toon-profiles.md)) follows the same declared-set rule:
+
+- The `MToonUnlit`, `MToonLit`, `ToonSubsurface` and `ToonSubsurfaceProfile`
+  profiles are draw flags on an already-cooked `Aibou/MToon` permutation. They
+  need nothing extra.
+- A switch to `Pbr` or a `Custom` template must be declared. One way is a
+  companion `.aiboumat` with that template and the same blend mode, alpha
+  cutoff, cull mode and features as the source material. Another is an
+  `extraPipelineVariants`/`extraShaderVariants` entry naming it. A custom
+  template without an `.aiboumat` needs `extraRequests` with its HLSL and WGSL
+  sources.
+
+Projects that never switch profiles cook an identical archive.
+
 ## Deploy explicitly
 
 ```text

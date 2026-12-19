@@ -281,6 +281,23 @@ public sealed class RenderScene
         return true;
     }
 
+    /// <summary>
+    /// Replaces the material of one instance without touching any other instance that shares the previous handle.
+    /// </summary>
+    /// <param name="instanceId">The instance identifier.</param>
+    /// <param name="material">The new material handle.</param>
+    /// <returns><see langword="true"/> if the instance exists; otherwise <see langword="false"/>.</returns>
+    public bool SetMaterial(uint instanceId, AssetHandle<AibouMaterial> material)
+    {
+        if (!TryResolveSlot(instanceId, out int slot))
+        {
+            return false;
+        }
+
+        _instances[slot].Material = material;
+        return true;
+    }
+
     /// <summary>Attempts to get instance.</summary>
     public bool TryGetInstance(uint instanceId, out RenderInstance instance)
     {

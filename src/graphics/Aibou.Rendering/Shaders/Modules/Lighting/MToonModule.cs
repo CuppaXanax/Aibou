@@ -1,7 +1,9 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.CsmModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.LocalLightsModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.PbrModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.ToonSubsurfaceModule;
 using static Aibou.Rendering.Shaders.Modules.SurfaceModule;
 using static Aibou.Shaders.ShaderMath;
 
@@ -26,6 +28,35 @@ internal static partial class MToonModule
     private const uint ReceiveHairShadowFlag = 1u << 10;
     private const uint GuiltyGearLayout = 1u << 8;
     private const uint IlmLayoutMask = 3u << 8;
+    private const uint ToonLightingMask = 3u << 12;
+    private const uint ToonSubsurfaceMode = 2u;
+    private const uint ToonSubsurfaceProfileMode = 3u;
+
+    /// <summary>
+    /// Returns the <c>MaterialToonLighting</c> mode stored in the draw flags.
+    /// </summary>
+    /// <returns>0 lit, 1 unlit, 2 subsurface, or 3 subsurface profile.</returns>
+    internal static uint ToonLightingMode()
+    {
+        return (drawConst.DrawFlags & ToonLightingMask) >> 12;
+    }
+
+    /// <summary>
+    /// Shades a surface with the toon colors keyed to the view direction, ignoring every scene light, shadow, and ambient term.
+    /// </summary>
+    /// <param name="s">The surface output.</param>
+    /// <param name="si">The interpolated material and geometry inputs.</param>
+    /// <param name="v">The unit direction toward the viewer.</param>
+    /// <param name="directColor">When this method returns, contains the exposed toon color and emission.</param>
+    /// <param name="indirectColor">When this method returns, contains zero.</param>
+    internal static void ShadeMToonUnlitSurface(SurfaceOutput s, SurfaceInput si, Float3 v, out Float3 directColor, out Float3 indirectColor)
+    {
+        ObjectData obj = objectData[si.ObjectIndex];
+        float key = ToonStep(Dot(Normalize(s.Normal), v) * 2.0f - 1.0f, drawConst.Npr.x, Clamp(drawConst.Npr.y, 0.01f, 0.99f));
+        Float3 banded = Lerp(s.ShadeColor, s.BaseColor, key);
+        directColor = Lerp(s.BaseColor, banded, Saturate(obj.ToonShadingParams.y)) * Max(obj.ToonShadingParams.x, 0.0f) + s.Emissive;
+        indirectColor = new Float3(0.0f);
+    }
 
     /// <summary>
     /// Shades a surface with the toon model, splitting the result into direct and indirect radiance.
@@ -122,6 +153,30 @@ internal static partial class MToonModule
             (drawConst.DrawFlags & IlmLayoutMask) == GuiltyGearLayout
                 ? s.BaseColor * ilm.w : s.BaseColor;
         Float3 direct = toonAlbedo * radiance / 3.14159265f;
+        uint toonMode = ToonLightingMode();
+        if (toonMode >= ToonSubsurfaceMode)
+        {
+            float curvature = toonMode == ToonSubsurfaceProfileMode ? EstimateCurvature(si.WorldNormal, si.WorldPos) : 0.0f;
+            float entryDepth = obj.ToonShadingParams.z;
+            float sssViewDepth = Max(Dot(si.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.001f);
+            // The shaded point is self-shadowed when it faces away from the light, so visibility is sampled where light
+            // enters, entryDepth toward the light; external occluders such as hair or another limb still block it.
+            float entryShadow = SampleShadowCascade(si.WorldPos + l * entryDepth, l, sssViewDepth) * hairShadow;
+            float lobe = TransmissionLobe(n, v, l, obj.ToonShadingParams.w, obj.ToonSubsurfaceParams.w);
+            float backside = 1.0f - ToonStep(nDotL, shift, toony);
+            Float3 scattered = new Float3(ToonScatterBand(nDotL, shift, toony, obj.ToonSubsurfaceParams.y));
+            Float3 transmitted = new Float3(ToonBand(lobe, toony) * (1.0f - Saturate(obj.ToonSubsurfaceParams.x)));
+            if (toonMode == ToonSubsurfaceProfileMode)
+            {
+                Float3 widths = ProfileWidths(obj.ToonSubsurfaceProfile.xyz, curvature);
+                scattered = ProfileScatterBand(nDotL, shift, toony, widths, obj.ToonSubsurfaceProfile.w);
+                transmitted = ProfileTransmittance(obj.ToonSubsurfaceProfile.xyz,
+                    Saturate(obj.ToonSubsurfaceParams.x) * entryDepth) * lobe;
+            }
+            Float3 scatterAlbedo = localAlbedo * obj.ToonSubsurfaceColor.xyz;
+            direct += scatterAlbedo * radiance / 3.14159265f * entryShadow *
+                (scattered * obj.ToonSubsurfaceColor.w + transmitted * (obj.ToonSubsurfaceParams.z * backside));
+        }
 
         if (drawConst.RampTex == InvalidTextureIndex && drawConst.IlmTex == InvalidTextureIndex &&
             drawConst.SdfFaceTex == InvalidTextureIndex && (drawConst.DrawFlags & ToonLocalLightsFlag) == 0u)

@@ -108,6 +108,10 @@ not continuous spring simulation. One synchronous RGBA8 readback transfers
 518,400 payload bytes per pose, excluding row padding and driver staging.
 No window or screen capture is involved. This is not a browser rendering test.
 
+For material lookdev, per-slot profile A/B stills of any VRM or PMX (no blink
+needed) and the `--targets`/`--profile` movie options, see
+[toon-profiles.md](toon-profiles.md#production-sample-lookdev).
+
 ## Editable two-shot production sample
 
 On Windows with `ffmpeg` and `ffprobe` on PATH, use separate output directories

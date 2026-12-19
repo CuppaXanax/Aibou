@@ -102,6 +102,32 @@ public static class MaterialAssetValidator
                 }
             }
         }
+
+        if (dto.Scalars is not null)
+        {
+            ValidateModeScalar(dto.Scalars, MaterialParameterNames.ToonLighting, 3,
+                "0 (lit), 1 (unlit), 2 (subsurface) or 3 (subsurface profile)");
+            ValidateModeScalar(dto.Scalars, MaterialParameterNames.SubsurfaceProfile, 3,
+                "0 (skin), 1 (wax), 2 (jade) or 3 (fur)");
+            if (dto.Scalars.Keys.Any(key => string.Equals(key, MaterialParameterNames.ToonLighting, StringComparison.OrdinalIgnoreCase)) &&
+                !string.Equals(dto.Template, "Aibou/MToon", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException(
+                    $"Material field 'scalars.{MaterialParameterNames.ToonLighting}' requires template 'Aibou/MToon', but the template is '{dto.Template}'.");
+            }
+        }
+    }
+
+    private static void ValidateModeScalar(Dictionary<string, float> scalars, string name, int max, string allowed)
+    {
+        foreach (var (key, value) in scalars)
+        {
+            if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase) &&
+                (value < 0f || value > max || value != MathF.Floor(value)))
+            {
+                throw new InvalidDataException($"Material field 'scalars.{name}' must be {allowed}, but was {value}.");
+            }
+        }
     }
 
     /// <summary>

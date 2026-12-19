@@ -51,5 +51,8 @@ public enum MaterialDrawFlags : uint
     EyesThroughHairOverlay = 1u << 11,
 
     /// <summary>Bits storing the selected <see cref="IlmChannelLayout"/>.</summary>
-    IlmLayoutMask = 3u << 8
+    IlmLayoutMask = 3u << 8,
+
+    /// <summary>Bits storing the selected <see cref="MaterialToonLighting"/> mode of MToon materials.</summary>
+    ToonLightingMask = 3u << 12
 }

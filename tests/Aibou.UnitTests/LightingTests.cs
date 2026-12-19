@@ -44,7 +44,7 @@ public sealed class LightingTests
         Assert.Equal(96, Unsafe.SizeOf<LocalShadowGpuData>());
         Assert.Equal(336, Unsafe.SizeOf<FrameConstantBlock>());
         Assert.Equal(256, (int)Marshal.OffsetOf<FrameConstantBlock>(nameof(FrameConstantBlock.ScreenParams)));
-        Assert.Equal(416, Unsafe.SizeOf<ObjectDataBlock>());
+        Assert.Equal(480, Unsafe.SizeOf<ObjectDataBlock>());
         Assert.True(Unsafe.SizeOf<FrameConstantBlock>() <= 512,
             $"Expected per-view FrameConstantBlock <= 512 bytes, got {Unsafe.SizeOf<FrameConstantBlock>()}.");
 
@@ -121,6 +121,7 @@ public sealed class LightingTests
             "MorphIndices0", "MorphIndices1",
             "HeadForward", "HeadRight", "HairSpecColor", "OutlineColor",
             "FaceLightDirection", "DepthRimParams", "HairOverlayParams",
+            "ToonSubsurfaceColor", "ToonSubsurfaceParams", "ToonSubsurfaceProfile", "ToonShadingParams",
             "ActiveMorphCount", "BoneBaseIndex", "BoneCount", "MorphPageBase"
         ]);
     }
@@ -132,7 +133,7 @@ public sealed class LightingTests
         Assert.Equal(1u, options.RsmUpdateInterval);
         Assert.Equal(768, Unsafe.SizeOf<LightingConstantBlock>());
         Assert.True(Unsafe.SizeOf<FrameConstantBlock>() <= 512);
-        Assert.Equal(416, Unsafe.SizeOf<ObjectDataBlock>());
+        Assert.Equal(480, Unsafe.SizeOf<ObjectDataBlock>());
     }
 
     private static void AssertStructFields(string wgsl, string structName, string[] expectedFields)

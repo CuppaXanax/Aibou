@@ -59,6 +59,18 @@ internal struct ObjectDataBlock
     /// <summary>Maximum hair-shadow depth, eye-overlay opacity, and eye occlusion bias in XYZ.</summary>
     public Vector4 HairOverlayParams;
 
+    /// <summary>Toon subsurface scatter color in XYZ and band strength in W.</summary>
+    public Vector4 ToonSubsurfaceColor;
+
+    /// <summary>Toon subsurface thickness, wrap, transmission strength, and transmission focus.</summary>
+    public Vector4 ToonSubsurfaceParams;
+
+    /// <summary>Toon diffusion radii in millimetres in XYZ and profile falloff in W.</summary>
+    public Vector4 ToonSubsurfaceProfile;
+
+    /// <summary>Toon unlit exposure and shade amount in XY, transmission entry depth and distortion in ZW.</summary>
+    public Vector4 ToonShadingParams;
+
     /// <summary>Number of active morph targets selected for this object.</summary>
     public uint ActiveMorphCount;
 

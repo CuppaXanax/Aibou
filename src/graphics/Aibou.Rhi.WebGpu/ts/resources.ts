@@ -241,7 +241,7 @@ export async function initWebGpu(canvas: HTMLCanvasElement) {
         usage: GPUBufferUsage.STORAGE,
     });
     state.defaultObjectDataBuffer = state.gpuDevice.createBuffer({
-        size: 416,
+        size: 480,
         usage: GPUBufferUsage.STORAGE,
     });
     state.defaultClusterStorageBuffer = state.gpuDevice.createBuffer({
