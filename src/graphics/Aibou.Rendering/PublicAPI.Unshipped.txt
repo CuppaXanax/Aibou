@@ -1301,3 +1301,57 @@ Aibou.Rendering.Passes.UiOverlayPass.ClearClipRect() -> void
 Aibou.Rendering.Passes.UiOverlayPass.SetClipRect(System.Drawing.RectangleF? pixelRect) -> void
 Aibou.Rendering.Passes.UiOverlayPass.Scope.get -> Aibou.Rendering.RenderGraph.RenderPassScope
 Aibou.Rendering.Passes.BackBufferClearPass.Scope.get -> Aibou.Rendering.RenderGraph.RenderPassScope
+Aibou.Rendering.Materials.MaterialDrawFlags.ToonLightingMask = 12288 -> Aibou.Rendering.Materials.MaterialDrawFlags
+Aibou.Rendering.Materials.MaterialToonLighting
+Aibou.Rendering.Materials.MaterialToonLighting.Lit = 0 -> Aibou.Rendering.Materials.MaterialToonLighting
+Aibou.Rendering.Materials.MaterialToonLighting.Unlit = 1 -> Aibou.Rendering.Materials.MaterialToonLighting
+Aibou.Rendering.Materials.MaterialToonLighting.Subsurface = 2 -> Aibou.Rendering.Materials.MaterialToonLighting
+Aibou.Rendering.Materials.MaterialToonLighting.SubsurfaceProfile = 3 -> Aibou.Rendering.Materials.MaterialToonLighting
+Aibou.Rendering.Materials.ToonDiffusionProfile
+Aibou.Rendering.Materials.ToonDiffusionProfile.Skin = 0 -> Aibou.Rendering.Materials.ToonDiffusionProfile
+Aibou.Rendering.Materials.ToonDiffusionProfile.Wax = 1 -> Aibou.Rendering.Materials.ToonDiffusionProfile
+Aibou.Rendering.Materials.ToonDiffusionProfile.Jade = 2 -> Aibou.Rendering.Materials.ToonDiffusionProfile
+Aibou.Rendering.Materials.ToonDiffusionProfile.Fur = 3 -> Aibou.Rendering.Materials.ToonDiffusionProfile
+Aibou.Rendering.Materials.MaterialRenderProfile
+Aibou.Rendering.Materials.MaterialRenderProfile.MToonUnlit = 0 -> Aibou.Rendering.Materials.MaterialRenderProfile
+Aibou.Rendering.Materials.MaterialRenderProfile.MToonLit = 1 -> Aibou.Rendering.Materials.MaterialRenderProfile
+Aibou.Rendering.Materials.MaterialRenderProfile.ToonSubsurface = 2 -> Aibou.Rendering.Materials.MaterialRenderProfile
+Aibou.Rendering.Materials.MaterialRenderProfile.ToonSubsurfaceProfile = 3 -> Aibou.Rendering.Materials.MaterialRenderProfile
+Aibou.Rendering.Materials.MaterialRenderProfile.Pbr = 4 -> Aibou.Rendering.Materials.MaterialRenderProfile
+Aibou.Rendering.Materials.MaterialRenderProfile.Custom = 5 -> Aibou.Rendering.Materials.MaterialRenderProfile
+Aibou.Rendering.Materials.ToonSubsurfaceSettings
+Aibou.Rendering.Materials.ToonSubsurfaceSettings.ToonSubsurfaceSettings() -> void
+Aibou.Rendering.Materials.ToonSubsurfaceSettings.ScatterColor -> System.Numerics.Vector3
+Aibou.Rendering.Materials.ToonSubsurfaceSettings.Strength -> float
+Aibou.Rendering.Materials.ToonSubsurfaceSettings.Thickness -> float
+Aibou.Rendering.Materials.ToonSubsurfaceSettings.Wrap -> float
+Aibou.Rendering.Materials.ToonSubsurfaceSettings.Transmission -> float
+Aibou.Rendering.Materials.ToonSubsurfaceSettings.TransmissionFocus -> float
+Aibou.Rendering.Materials.ToonSubsurfaceSettings.TransmissionDistortion -> float
+Aibou.Rendering.Materials.ToonSubsurfaceSettings.EntryDepth -> float
+Aibou.Rendering.Materials.ToonSubsurfaceSettings.RadiusMillimeters -> System.Numerics.Vector3
+Aibou.Rendering.Materials.ToonSubsurfaceSettings.Falloff -> float
+static Aibou.Rendering.Materials.ToonSubsurfaceSettings.Default.get -> Aibou.Rendering.Materials.ToonSubsurfaceSettings
+static Aibou.Rendering.Materials.ToonSubsurfaceSettings.FromProfile(Aibou.Rendering.Materials.ToonDiffusionProfile profile) -> Aibou.Rendering.Materials.ToonSubsurfaceSettings
+Aibou.Rendering.Materials.MaterialInstance.ToonLighting.get -> Aibou.Rendering.Materials.MaterialToonLighting
+Aibou.Rendering.Materials.MaterialInstance.ToonLighting.set -> void
+Aibou.Rendering.Materials.MaterialInstance.Subsurface.get -> Aibou.Rendering.Materials.ToonSubsurfaceSettings
+Aibou.Rendering.Materials.MaterialInstance.Subsurface.set -> void
+Aibou.Rendering.Materials.MaterialInstance.ToonUnlitExposure.get -> float
+Aibou.Rendering.Materials.MaterialInstance.ToonUnlitExposure.set -> void
+Aibou.Rendering.Materials.MaterialInstance.ToonUnlitShade.get -> float
+Aibou.Rendering.Materials.MaterialInstance.ToonUnlitShade.set -> void
+Aibou.Rendering.Materials.MaterialRegistry.RemoveInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle) -> bool
+Aibou.Rendering.Materials.MaterialRegistry.CanResolveTemplate(string! name) -> bool
+Aibou.Rendering.Materials.MaterialRegistry.InstanceCount.get -> int
+Aibou.Rendering.Materials.MaterialProfileOverrides
+Aibou.Rendering.Materials.MaterialProfileOverrides.MaterialProfileOverrides(Aibou.Rendering.RenderScene! scene, Aibou.Rendering.Materials.MaterialRegistry! registry, Aibou.Content.IContentManager! content) -> void
+Aibou.Rendering.Materials.MaterialProfileOverrides.ActiveCount.get -> int
+Aibou.Rendering.Materials.MaterialProfileOverrides.Apply(uint instanceId, Aibou.Rendering.Materials.MaterialRenderProfile profile, Aibou.Rendering.Materials.ToonSubsurfaceSettings? subsurface = null, string? customTemplate = null) -> Aibou.Rendering.Materials.MaterialInstance!
+Aibou.Rendering.Materials.MaterialProfileOverrides.Clear(uint instanceId) -> bool
+Aibou.Rendering.Materials.MaterialProfileOverrides.ClearAll() -> void
+Aibou.Rendering.Materials.MaterialProfileOverrides.Dispose() -> void
+Aibou.Rendering.Materials.MaterialProfileOverrides.TryGetProfile(uint instanceId, out Aibou.Rendering.Materials.MaterialRenderProfile profile) -> bool
+Aibou.Rendering.Materials.MaterialProfileOverrides.TryGetSourceMaterial(uint instanceId, out Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> source) -> bool
+Aibou.Rendering.Materials.MaterialProfileOverrides.TryGetMaterialInstance(uint instanceId, out Aibou.Rendering.Materials.MaterialInstance? instance) -> bool
+Aibou.Rendering.RenderScene.SetMaterial(uint instanceId, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material) -> bool

@@ -79,7 +79,14 @@ internal static class ForwardShadingModule
         }
         else if (ShaderDefines.IsDefined("AIBOU_SHADING_MTOON"))
         {
-            ShadeMToonSurface(s, si, v, l, shadowFactor, out directColor, out indirectColor);
+            if (ToonLightingMode() == 1u)
+            {
+                ShadeMToonUnlitSurface(s, si, v, out directColor, out indirectColor);
+            }
+            else
+            {
+                ShadeMToonSurface(s, si, v, l, shadowFactor, out directColor, out indirectColor);
+            }
         }
         else if (ShaderDefines.IsDefined("AIBOU_SHADING_CUSTOM"))
         {

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using Aibou.Animation.MotionCapture;
 using Aibou.Cinematics.Movie;
 using Aibou.GameTest.Rendering;
@@ -8,6 +9,9 @@ using Aibou.Samples.Production;
 int flags = Array.FindIndex(args, arg => arg.StartsWith("--", StringComparison.Ordinal));
 int? crf = null, bitrate = null;
 string? preset = null;
+string? profile = null, targets = null, diffusion = null, customTemplate = null;
+LookdevFraming framing = LookdevFraming.Portrait;
+bool ab = false;
 bool highQuality = args.ElementAtOrDefault(2) == "1080p-hq";
 int scale = highQuality ? 2 : 1;
 int spatial = highQuality ? 2 : 1;
@@ -23,10 +27,31 @@ if (flags >= 0)
     for (int i = flags; i < args.Length; i += 2)
     {
         string value = args[i + 1];
-        if (args[i] == "--preset")
+        switch (args[i])
         {
-            preset = value;
-            continue;
+            case "--preset":
+                preset = value;
+                continue;
+            case "--profile":
+                profile = value;
+                continue;
+            case "--targets":
+                targets = value;
+                continue;
+            case "--diffusion":
+                diffusion = value;
+                continue;
+            case "--custom-template":
+                customTemplate = value;
+                continue;
+            case "--framing":
+                framing = value switch
+                {
+                    "portrait" => LookdevFraming.Portrait,
+                    "full" => LookdevFraming.Full,
+                    _ => throw new ArgumentException($"Expected portrait or full for --framing, not {value}.")
+                };
+                continue;
         }
 
         if (!int.TryParse(value, out int number))
@@ -54,6 +79,9 @@ if (flags >= 0)
             case "--bitrate":
                 bitrate = number;
                 break;
+            case "--ab" when number is 0 or 1:
+                ab = number == 1;
+                break;
             default:
                 throw new ArgumentException($"Invalid or conflicting option {args[i]} {value}.");
         }
@@ -62,10 +90,19 @@ if (flags >= 0)
     args = args[..flags];
 }
 
-if (args.Length is < 2 or > 6 || (args.Length >= 3 && args[2] is not ("preview" or "1080p" or "1080p-hq" or "4k" or "portrait")))
+bool lookdev = args.ElementAtOrDefault(2) == "lookdev";
+if (args.Length is < 2 or > 6 || (lookdev && args.Length != 3) ||
+    (args.Length >= 3 && args[2] is not ("preview" or "1080p" or "1080p-hq" or "4k" or "portrait" or "lookdev")))
 {
-    Console.Error.WriteLine("Usage: Aibou.Samples.Production <avatar.vrm> <output-directory> [preview|1080p|1080p-hq|4k|portrait] [sequence.json] [performance.aiboutake] [actor] [--frame N] [--scale N] [--spatial N] [--temporal N] [--crf N|--bitrate bps] [--preset speed]");
+    Console.Error.WriteLine("Usage: Aibou.Samples.Production <avatar.vrm|.pmx> <output-directory> [preview|1080p|1080p-hq|4k|portrait|lookdev] [sequence.json] [performance.aiboutake] [actor] [--frame N] [--scale N] [--spatial N] [--temporal N] [--crf N|--bitrate bps] [--preset speed]");
+    Console.Error.WriteLine("       [--targets slot|name|*[=Profile],...] [--profile MToonUnlit|MToonLit|ToonSubsurface|ToonSubsurfaceProfile|Pbr|Custom] [--diffusion skin|wax|jade|fur] [--custom-template name] [--framing portrait|full] [--ab 0|1]");
     return 2;
+}
+
+LookdevPlan plan = LookdevPlan.Parse(profile, targets, diffusion, customTemplate);
+if (plan.IsEmpty && ab)
+{
+    throw new ArgumentException("--ab 1 compares the authored look against --targets; pass --targets.");
 }
 
 if (!OperatingSystem.IsWindowsVersionAtLeast(10))
@@ -78,6 +115,7 @@ if (!OperatingSystem.IsWindowsVersionAtLeast(10))
     "1080p" or "1080p-hq" => (1920, 1080),
     "4k" => (3840, 2160),
     "portrait" => (1080, 1920),
+    "lookdev" => (540, 960),
     _ => (480, 270)
 };
 if (highQuality)
@@ -94,7 +132,18 @@ int renderWidth = checked(width * scale);
 int renderHeight = checked(height * scale);
 _ = checked(renderWidth * renderHeight * 4);
 Directory.CreateDirectory(args[1]);
+if (lookdev)
+{
+    return Lookdev.Run(args[0], args[1], width, height, scale, plan, framing, ab);
+}
+
 using var stage = new AvatarStage(args[0], (uint)renderWidth, (uint)renderHeight, cinematic: args.Length >= 3);
+if (!plan.IsEmpty)
+{
+    plan.Validate(stage.Slots);
+    Console.WriteLine($"{stage.ApplyProfiles(plan)} primitive(s) use {plan.Fingerprint()}");
+}
+
 if (args.Length >= 3)
 {
     using var avatar = File.OpenRead(args[0]);
@@ -123,8 +172,10 @@ if (args.Length >= 3)
     var options = new MovieExportOptions
     {
         OutputDirectory = Path.Combine(args[1], "frames"),
+        // Authored renders keep the v8 fingerprint so existing baselines resume; profiled renders never collide with them.
         SequenceFingerprint = "portrait-v8-" + Convert.ToHexString(SHA256.HashData(avatar)) +
-            Convert.ToHexString(SHA256.HashData(json)) + Convert.ToHexString(SHA256.HashData(art)) + performance,
+            Convert.ToHexString(SHA256.HashData(json)) + Convert.ToHexString(SHA256.HashData(art)) + performance +
+            (plan.IsEmpty ? "" : "-look:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(plan.Fingerprint())))),
         AudioFingerprint = "chime-330-495-v1" + performance,
         Width = width,
         Height = height,

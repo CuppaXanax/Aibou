@@ -10,6 +10,7 @@ using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Core.Time;
 using Aibou.Rendering;
+using Aibou.Rendering.Materials;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 
@@ -33,12 +34,17 @@ internal sealed class AvatarStage : IDisposable
     private readonly uint _width;
     private readonly uint _height;
     private readonly uint? _thread;
+    private readonly bool _hasBlink;
+    private readonly MaterialProfileOverrides _overrides;
+    private readonly MaterialSlot[] _slots;
+    private readonly BoundingBox _bounds;
+    private readonly Vector3? _headWorld;
 
     public RenderScene Scene { get; }
     public Vector3 Background { get; }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
-    public AvatarStage(string path, uint width, uint height, bool cinematic = false)
+    public AvatarStage(string path, uint width, uint height, bool cinematic = false, bool requireExpressions = true)
     {
         _width = width;
         _height = height;
@@ -96,12 +102,14 @@ internal sealed class AvatarStage : IDisposable
             bool HasBlink(string name) => model.Avatar.Expressions.Any(e =>
                 e.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && e.MorphBinds.Length != 0);
             _independentBlinks = HasBlink("blinkLeft") && HasBlink("blinkRight");
-            if (_head < 0 || (!_independentBlinks && !HasBlink("blink")))
+            _hasBlink = _independentBlinks || HasBlink("blink");
+            if (requireExpressions && (_head < 0 || !_hasBlink))
             {
                 throw new NotSupportedException("This shot requires a head and either a combined blink or both eye blink morphs.");
             }
 
-            _rest = skeleton.Joints[_head].RestLocalTransform;
+            _rest = _head >= 0 ? skeleton.Joints[_head].RestLocalTransform : default;
+            _bounds = model.Bounds;
             _pose = new SkeletonPose(skeleton);
             _avatar = new AvatarRuntime(model, skeleton, content);
             _avatar.Attach(Animation);
@@ -121,11 +129,21 @@ internal sealed class AvatarStage : IDisposable
                 }
             }
 
+            _headWorld = _head >= 0 ? restWorld[_head].Translation : null;
+            _slots = new MaterialSlot[model.Primitives.Length];
             for (int i = 0; i < model.Primitives.Length; i++)
             {
                 var primitive = model.Primitives[i];
-                Scene.AddInstance(primitive.Mesh, primitive.Material, Matrix4x4.Identity, deformation: _avatar.GetDeformation(i));
+                uint instance = Scene.AddInstance(primitive.Mesh, primitive.Material, Matrix4x4.Identity, deformation: _avatar.GetDeformation(i));
+                // Primitives skip empty materials, so the authored slot is the material's index in the model, not i.
+                int slot = Array.IndexOf(model.Materials, primitive.Material);
+                string name = content.TryGetMaterial(primitive.Material, out var material) && material is not null ? material.Name : "";
+                _slots[i] = new MaterialSlot(instance, slot, name);
             }
+
+            var renderer = _host.Services.GetRequiredService<RendererSubsystem>();
+            _overrides = new MaterialProfileOverrides(Scene, renderer.Materials ??
+                throw new InvalidOperationException("The renderer has no material registry."), content);
 
             if (cinematic)
             {
@@ -240,14 +258,18 @@ internal sealed class AvatarStage : IDisposable
             }
         }
 
-        head.Rotation *= Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
-        _pose.LocalRotations[_head] = head.Rotation;
+        if (_head >= 0)
+        {
+            head.Rotation *= Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
+            _pose.LocalRotations[_head] = head.Rotation;
+        }
+
         if (_independentBlinks)
         {
             _avatar.SetExpression("blinkLeft", left);
             _avatar.SetExpression("blinkRight", right);
         }
-        else
+        else if (_hasBlink)
         {
             _avatar.SetExpression("blink", Math.Max(left, right));
         }
@@ -274,8 +296,59 @@ internal sealed class AvatarStage : IDisposable
         }
     }
 
+    /// <summary>Gets every drawable primitive with its authored material slot index and name.</summary>
+    public IReadOnlyList<MaterialSlot> Slots => _slots;
+
+    /// <summary>Applies a lookdev plan to the exact slots it names; untargeted slots keep their authored material.</summary>
+    public int ApplyProfiles(LookdevPlan plan)
+    {
+        _overrides.ClearAll();
+        int applied = 0;
+        foreach (var slot in _slots)
+        {
+            if (plan.TryGetProfile(slot, out MaterialRenderProfile profile))
+            {
+                _overrides.Apply(slot.Instance, profile, plan.Subsurface, plan.CustomTemplate);
+                applied++;
+            }
+        }
+
+        return applied;
+    }
+
+    /// <summary>Restores every slot to its exact source material.</summary>
+    public void ClearProfiles() => _overrides.ClearAll();
+
+    /// <summary>Points the camera at the head (portrait) or the whole model bounds (full).</summary>
+    public void Frame(LookdevFraming framing, float aspect)
+    {
+        Vector3 size = _bounds.Max - _bounds.Min;
+        if (framing == LookdevFraming.Full || _headWorld is null || size.Y <= 0)
+        {
+            Vector3 center = _bounds.Center;
+            float halfHeight = MathF.Max(size.Y, size.X / MathF.Max(aspect, .01f)) * .5f * 1.08f;
+            float distance = halfHeight / MathF.Tan(Scene.Camera.FovYRadians * .5f) + size.Z * .5f;
+            Scene.Camera.Target = center;
+            Scene.Camera.Position = center + new Vector3(0, size.Y * .04f, distance);
+            return;
+        }
+
+        float scale = Math.Clamp(size.Y / 1.6f, .25f, 4f);
+        Vector3 head = _headWorld.Value;
+        Scene.Camera.Target = head;
+        Scene.Camera.Position = head + new Vector3(0, .11f, .65f) * scale;
+    }
+
+    /// <summary>Sets the direction the key light travels.</summary>
+    public void SetSun(Vector3 direction, float intensity)
+    {
+        Scene.SunLight.Direction = Vector3.Normalize(direction);
+        Scene.SunLight.Intensity = intensity;
+    }
+
     public void Dispose()
     {
+        _overrides.Dispose();
         _avatar.Detach();
         _host.Dispose();
     }

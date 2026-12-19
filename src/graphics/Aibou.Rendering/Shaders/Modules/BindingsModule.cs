@@ -490,6 +490,18 @@ internal static partial class BindingsModule
         /// <summary>Maximum hair-shadow depth, eye-overlay opacity, and eye occlusion bias in XYZ.</summary>
         public Float4 HairOverlayParams;
 
+        /// <summary>Toon subsurface scatter color (rgb) and band strength (w).</summary>
+        public Float4 ToonSubsurfaceColor;
+
+        /// <summary>Toon subsurface thickness, wrap, transmission strength, and transmission focus.</summary>
+        public Float4 ToonSubsurfaceParams;
+
+        /// <summary>Toon diffusion radii in millimetres (rgb) and profile falloff (w).</summary>
+        public Float4 ToonSubsurfaceProfile;
+
+        /// <summary>Toon unlit exposure and shade amount in XY, transmission entry depth and distortion in ZW.</summary>
+        public Float4 ToonShadingParams;
+
         /// <summary>Number of active morph targets selected for this object.</summary>
         public uint ActiveMorphCount;
 

@@ -63,6 +63,9 @@ public sealed class MaterialInstance
     private uint _drawFlags;
     private float _depthRimWidth = 0.025f;
     private float _depthRimThreshold = 0.03f;
+    private ToonSubsurfaceSettings _subsurface = ToonSubsurfaceSettings.Default;
+    private float _toonUnlitExposure = 1f;
+    private float _toonUnlitShade;
 
     /// <summary>
     /// Backing GPU parameter block uploaded into per-draw root constants.
@@ -153,6 +156,59 @@ public sealed class MaterialInstance
             }
 
             _drawFlags = next;
+            Version++;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets how an <c>Aibou/MToon</c> material responds to light; other templates ignore the mode.
+    /// </summary>
+    public MaterialToonLighting ToonLighting
+    {
+        get => (MaterialToonLighting)((_drawFlags & (uint)MaterialDrawFlags.ToonLightingMask) >> 12);
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)value, (uint)MaterialToonLighting.SubsurfaceProfile);
+            uint next = (_drawFlags & ~(uint)MaterialDrawFlags.ToonLightingMask) | ((uint)value << 12);
+            if (next == _drawFlags)
+            {
+                return;
+            }
+
+            _drawFlags = next;
+            Version++;
+        }
+    }
+
+    /// <summary>Gets or sets the subsurface controls used by the toon subsurface modes.</summary>
+    public ToonSubsurfaceSettings Subsurface
+    {
+        get => _subsurface;
+        set
+        {
+            _subsurface = value;
+            Version++;
+        }
+    }
+
+    /// <summary>Gets or sets the exposure of <see cref="MaterialToonLighting.Unlit"/>; 1 outputs the authored colors.</summary>
+    public float ToonUnlitExposure
+    {
+        get => _toonUnlitExposure;
+        set
+        {
+            _toonUnlitExposure = float.IsFinite(value) ? Math.Clamp(value, 0f, 16f) : 1f;
+            Version++;
+        }
+    }
+
+    /// <summary>Gets or sets how much view-keyed shade banding <see cref="MaterialToonLighting.Unlit"/> applies, in [0, 1].</summary>
+    public float ToonUnlitShade
+    {
+        get => _toonUnlitShade;
+        set
+        {
+            _toonUnlitShade = float.IsFinite(value) ? Math.Clamp(value, 0f, 1f) : 0f;
             Version++;
         }
     }

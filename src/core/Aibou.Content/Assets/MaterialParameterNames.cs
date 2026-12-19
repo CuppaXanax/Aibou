@@ -93,4 +93,56 @@ public static class MaterialParameterNames
     /// Second custom scalar slot.
     /// </summary>
     public const string Custom1 = "custom1";
+    /// <summary>
+    /// MToon lighting mode scalar: 0 lit (default), 1 unlit, 2 wrap/transmission subsurface, 3 diffusion-profile subsurface.
+    /// </summary>
+    public const string ToonLighting = "toonLighting";
+    /// <summary>
+    /// Exposure multiplier of the scene-light-independent MToon unlit mode.
+    /// </summary>
+    public const string ToonUnlitExposure = "toonUnlitExposure";
+    /// <summary>
+    /// Amount of view-keyed shade banding in the MToon unlit mode, from 0 (flat) to 1.
+    /// </summary>
+    public const string ToonUnlitShade = "toonUnlitShade";
+    /// <summary>
+    /// Toon diffusion profile preset scalar: 0 skin, 1 wax, 2 jade, 3 fur. Explicit subsurface values override the preset.
+    /// </summary>
+    public const string SubsurfaceProfile = "subsurfaceProfile";
+    /// <summary>
+    /// Subsurface scatter color (RGB) vector.
+    /// </summary>
+    public const string SubsurfaceColor = "subsurfaceColor";
+    /// <summary>
+    /// Strength of the scattered terminator band.
+    /// </summary>
+    public const string SubsurfaceStrength = "subsurfaceStrength";
+    /// <summary>
+    /// Normalized material thickness in [0, 1]; thicker surfaces transmit less light.
+    /// </summary>
+    public const string SubsurfaceThickness = "subsurfaceThickness";
+    /// <summary>
+    /// Terminator wrap width of the wrap subsurface mode, in [0, 1].
+    /// </summary>
+    public const string SubsurfaceWrap = "subsurfaceWrap";
+    /// <summary>
+    /// Strength of back-lit transmission.
+    /// </summary>
+    public const string SubsurfaceTransmission = "subsurfaceTransmission";
+    /// <summary>
+    /// Exponent focusing the back-lit transmission lobe around the light direction.
+    /// </summary>
+    public const string SubsurfaceFocus = "subsurfaceFocus";
+    /// <summary>
+    /// Normal distortion of the transmission direction, in [0, 1].
+    /// </summary>
+    public const string SubsurfaceDistortion = "subsurfaceDistortion";
+    /// <summary>
+    /// World-space depth in metres toward the light where transmitted light enters and its shadow is sampled.
+    /// </summary>
+    public const string SubsurfaceDepth = "subsurfaceDepth";
+    /// <summary>
+    /// Per-channel diffusion radii in millimetres (RGB) and the profile falloff exponent (W).
+    /// </summary>
+    public const string SubsurfaceRadius = "subsurfaceRadius";
 }

@@ -1078,3 +1078,16 @@ Aibou.Content.Cooking.AssetCookingPipeline.CookReferencesAsync(System.ReadOnlyMe
 static Aibou.Content.Serialization.AibouBinaryCodec.ReadComponent<T>(System.IO.Stream! stream, Aibou.ComponentModel.IComponentCodec<T>! codec) -> T
 static Aibou.Content.Serialization.AibouBinaryCodec.ReadModelPackage(System.IO.Stream! stream) -> Aibou.Content.Importers.AibouModelPackage!
 static Aibou.Content.Serialization.AibouBinaryCodec.WriteComponent<T>(System.IO.Stream! stream, Aibou.ComponentModel.IComponentCodec<T>! codec, in T value) -> void
+const Aibou.Content.Assets.MaterialParameterNames.SubsurfaceColor = "subsurfaceColor" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SubsurfaceDepth = "subsurfaceDepth" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SubsurfaceDistortion = "subsurfaceDistortion" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SubsurfaceFocus = "subsurfaceFocus" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SubsurfaceProfile = "subsurfaceProfile" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SubsurfaceRadius = "subsurfaceRadius" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SubsurfaceStrength = "subsurfaceStrength" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SubsurfaceThickness = "subsurfaceThickness" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SubsurfaceTransmission = "subsurfaceTransmission" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SubsurfaceWrap = "subsurfaceWrap" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.ToonLighting = "toonLighting" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.ToonUnlitExposure = "toonUnlitExposure" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.ToonUnlitShade = "toonUnlitShade" -> string!
