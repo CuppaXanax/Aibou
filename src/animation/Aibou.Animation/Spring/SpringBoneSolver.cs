@@ -56,6 +56,28 @@ public sealed class SpringBoneSolver
     public void Reset()
     {
         Array.Clear(_initialized);
+        Array.Clear(_localBoneAxes);
+    }
+
+    // Avatar chains can choose a specific child on a branch and animate the spring's target rotation.
+    internal void SetAnimatedSegment(int index, Vector3 axis, Quaternion rotation, float length, float radius)
+    {
+        _localBoneAxes[index] = axis.NormalizeSafe(-Vector3.UnitY);
+        _restLocalRotations[index] = SkeletonPose.NormalizeOrIdentity(rotation);
+        _configs[index].BoneLength = length;
+        _configs[index].HitRadius = radius;
+    }
+
+    internal void MoveCenter(Matrix4x4 delta)
+    {
+        for (int i = 0; i < _configs.Length; i++)
+        {
+            if (_initialized[i])
+            {
+                _currentTails[i] = Vector3.Transform(_currentTails[i], delta);
+                _prevTails[i] = Vector3.Transform(_prevTails[i], delta);
+            }
+        }
     }
 
     /// <summary>Gets the current world-space tail position for simulated spring entry <paramref name="springIndex"/>.</summary>
@@ -124,8 +146,11 @@ public sealed class SpringBoneSolver
 
                 if (!_initialized[i])
                 {
-                    _localBoneAxes[i] = ResolveLocalBoneAxis(skeleton, jointIdx);
-                    _restLocalRotations[i] = SkeletonPose.NormalizeOrIdentity(skeleton.Joints[jointIdx].RestLocalTransform.Rotation);
+                    if (_localBoneAxes[i] == Vector3.Zero)
+                    {
+                        _localBoneAxes[i] = ResolveLocalBoneAxis(skeleton, jointIdx);
+                        _restLocalRotations[i] = SkeletonPose.NormalizeOrIdentity(skeleton.Joints[jointIdx].RestLocalTransform.Rotation);
+                    }
                     Vector3 initDir = Vector3.Transform(_localBoneAxes[i], parentWorldRot * _restLocalRotations[i]).NormalizeSafe(-Vector3.UnitY);
                     Vector3 initTail = headWorldPos + (initDir * boneLength);
                     _currentTails[i] = initTail;

@@ -38,6 +38,37 @@ Aibou.Animation.IAnimationSystem.DestroyInstance(Aibou.Abstractions.DeformationH
 Aibou.Animation.IAnimationSystem.PlayClip(Aibou.Abstractions.DeformationHandle handle, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!> clipHandle, bool loop = true, float blendDurationSeconds = 0) -> void
 Aibou.Animation.IAnimationSystem.SetJointLocalOverride(Aibou.Abstractions.DeformationHandle handle, int jointIndex, Aibou.Core.Math.Transform local) -> void
 Aibou.Animation.IAnimationSystem.SetMorphWeightOverride(Aibou.Abstractions.DeformationHandle handle, int morphIndex, float weight) -> void
+Aibou.Animation.Avatars.AvatarRuntime
+Aibou.Animation.Avatars.AvatarRuntime.Attach(Aibou.Animation.IAnimationSystem! animation) -> void
+Aibou.Animation.Avatars.AvatarRuntime.AvatarRuntime(Aibou.Content.Assets.AibouModel! model, Aibou.Animation.Humanoid.SkeletonRoleProfile! profile, Aibou.Content.IContentManager? content = null) -> void
+Aibou.Animation.Avatars.AvatarRuntime.AvatarRuntime(Aibou.Content.Assets.AibouModel! model, Aibou.Content.Assets.AibouSkeleton! skeleton, Aibou.Content.IContentManager? content = null) -> void
+Aibou.Animation.Avatars.AvatarRuntime.ClearExpressions() -> void
+Aibou.Animation.Avatars.AvatarRuntime.Detach() -> void
+Aibou.Animation.Avatars.AvatarRuntime.Evaluate(Aibou.Animation.Blending.SkeletonPose! pose, float deltaSeconds) -> void
+Aibou.Animation.Avatars.AvatarRuntime.GazeTarget.get -> System.Numerics.Vector3?
+Aibou.Animation.Avatars.AvatarRuntime.GazeTarget.set -> void
+Aibou.Animation.Avatars.AvatarRuntime.GetDeformation(int primitiveIndex) -> Aibou.Abstractions.DeformationHandle
+Aibou.Animation.Avatars.AvatarRuntime.GetExpression(string! name) -> float
+Aibou.Animation.Avatars.AvatarRuntime.GetMorphWeights(int primitiveIndex) -> System.ReadOnlySpan<float>
+Aibou.Animation.Avatars.AvatarRuntime.Pose.get -> Aibou.Animation.Blending.SkeletonPose!
+Aibou.Animation.Avatars.AvatarRuntime.Procedural.get -> System.Action<Aibou.Animation.Blending.SkeletonPose!, float>?
+Aibou.Animation.Avatars.AvatarRuntime.Procedural.set -> void
+Aibou.Animation.Avatars.AvatarRuntime.Profile.get -> Aibou.Animation.Humanoid.SkeletonRoleProfile!
+Aibou.Animation.Avatars.AvatarRuntime.RemoveAttachment(string! name) -> bool
+Aibou.Animation.Avatars.AvatarRuntime.ReplaceAvatar(Aibou.Content.Assets.AibouModel! model, Aibou.Animation.Humanoid.SkeletonRoleProfile! profile) -> void
+Aibou.Animation.Avatars.AvatarRuntime.ReplaceAvatar(Aibou.Content.Assets.AibouModel! model, Aibou.Content.Assets.AibouSkeleton! skeleton) -> void
+Aibou.Animation.Avatars.AvatarRuntime.Reset() -> void
+Aibou.Animation.Avatars.AvatarRuntime.RootWorldTransform.get -> System.Numerics.Matrix4x4
+Aibou.Animation.Avatars.AvatarRuntime.RootWorldTransform.set -> void
+Aibou.Animation.Avatars.AvatarRuntime.Seek(Aibou.Animation.Blending.SkeletonPose! pose) -> void
+Aibou.Animation.Avatars.AvatarRuntime.SetAttachment(string! name, string! role, System.Numerics.Matrix4x4 local) -> void
+Aibou.Animation.Avatars.AvatarRuntime.SetExpression(string! name, float weight) -> void
+Aibou.Animation.Avatars.AvatarRuntime.SetRotationOffset(string! role, System.Numerics.Quaternion rotation) -> void
+Aibou.Animation.Avatars.AvatarRuntime.TryGetAttachment(string! name, out System.Numerics.Matrix4x4 world) -> bool
+Aibou.Animation.Avatars.AvatarRuntime.TryGetMaterialVector(int materialIndex, string! parameter, out System.Numerics.Vector4 value) -> bool
+Aibou.Animation.Avatars.AvatarRuntime.TryGetTextureTransform(int materialIndex, out System.Numerics.Vector4 scaleOffset) -> bool
+Aibou.Animation.Avatars.AvatarRuntime.Wind.get -> System.Numerics.Vector3
+Aibou.Animation.Avatars.AvatarRuntime.Wind.set -> void
 static Aibou.Animation.AnimationHostExtensions.AddAnimationSystem(this Aibou.Core.Hosting.AibouHostBuilder! builder) -> Aibou.Core.Hosting.AibouHostBuilder!
 static Aibou.Animation.AnimationHostExtensions.AddAnimationSystem(this Aibou.Core.Hosting.AibouHostBuilder! builder, int maxInstances) -> Aibou.Core.Hosting.AibouHostBuilder!
 Aibou.Animation.Blending.AnimationState
