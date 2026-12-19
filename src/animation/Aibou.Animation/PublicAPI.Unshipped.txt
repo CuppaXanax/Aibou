@@ -317,6 +317,13 @@ Aibou.Animation.Humanoid.HumanoidBone.RightUpperArm = 11 -> Aibou.Animation.Huma
 Aibou.Animation.Humanoid.HumanoidBone.RightUpperLeg = 18 -> Aibou.Animation.Humanoid.HumanoidBone
 Aibou.Animation.Humanoid.HumanoidBone.Spine = 1 -> Aibou.Animation.Humanoid.HumanoidBone
 Aibou.Animation.Humanoid.HumanoidBone.UpperChest = 3 -> Aibou.Animation.Humanoid.HumanoidBone
+Aibou.Animation.Humanoid.VrmaPlayer
+Aibou.Animation.Humanoid.VrmaPlayer.Expressions.get -> System.Collections.Generic.IReadOnlyDictionary<string!, float>!
+Aibou.Animation.Humanoid.VrmaPlayer.LookAtOffsetFromHeadBone.get -> System.Numerics.Vector3
+Aibou.Animation.Humanoid.VrmaPlayer.LookAtRotation.get -> System.Numerics.Quaternion?
+Aibou.Animation.Humanoid.VrmaPlayer.Sample(float timeSeconds, Aibou.Animation.Blending.SkeletonPose! targetPose, bool loop = false) -> void
+Aibou.Animation.Humanoid.VrmaPlayer.SourcePose.get -> Aibou.Animation.Blending.SkeletonPose!
+Aibou.Animation.Humanoid.VrmaPlayer.VrmaPlayer(Aibou.Content.Assets.AibouSkeleton! source, Aibou.Content.Assets.AibouAnimationClip! clip, Aibou.Animation.Humanoid.HumanoidAvatarMap! targetMap) -> void
 Aibou.Animation.Humanoid.VrmaRetargeter
 Aibou.Animation.Humanoid.VrmaRetargeter.HipsScaleRatio.get -> float
 Aibou.Animation.Humanoid.VrmaRetargeter.Retarget(Aibou.Animation.Blending.SkeletonPose! sourcePose, Aibou.Animation.Blending.SkeletonPose! targetPose) -> void

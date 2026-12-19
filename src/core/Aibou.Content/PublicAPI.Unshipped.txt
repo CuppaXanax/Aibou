@@ -564,6 +564,13 @@ Aibou.Content.Importers.VrmAssetImporter.GenerateLods.init -> void
 Aibou.Content.Importers.VrmAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
 Aibou.Content.Importers.VrmAssetImporter.Name.get -> string!
 Aibou.Content.Importers.VrmAssetImporter.VrmAssetImporter() -> void
+Aibou.Content.Importers.VrmaAssetImporter
+Aibou.Content.Importers.VrmaAssetImporter.CanImport(string! uri) -> bool
+Aibou.Content.Importers.VrmaAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
+Aibou.Content.Importers.VrmaAssetImporter.Name.get -> string!
+Aibou.Content.Importers.VrmaAssetImporter.VrmaAssetImporter() -> void
+const Aibou.Content.Importers.VrmaAssetImporter.ExpressionPrefix = "vrma:expression:" -> string!
+const Aibou.Content.Importers.VrmaAssetImporter.LookAtJoint = "vrma:lookAt" -> string!
 Aibou.Content.Importers.SampleAssetGenerator
 Aibou.Content.Materials.MaterialAssetDto
 Aibou.Content.Materials.MaterialAssetDto.AlphaCutoff.get -> float

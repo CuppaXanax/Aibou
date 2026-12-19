@@ -38,7 +38,7 @@ public sealed class AssetTypeRegistry
             .Register(new AssetTypeDescriptor(
                 "model",
                 AssetKind.Model,
-                [".glb", ".gltf", ".vrm", ".pmx", ".aiboubin"],
+                [".glb", ".gltf", ".vrm", ".vrma", ".pmx", ".aiboubin"],
                 cookedExtension: ".aiboubin"))
             .Register(new AssetTypeDescriptor(
                 "audio",

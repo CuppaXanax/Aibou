@@ -196,6 +196,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         _uriResolver.Register(new FileSystemContentProvider(options.ContentRoot));
         _uriResolver.Register(new GltfAssetImporter());
         _uriResolver.Register(new VrmAssetImporter());
+        _uriResolver.Register(new VrmaAssetImporter());
         _uriResolver.Register(new PmxAssetImporter());
     }
 

@@ -380,7 +380,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         inst.PoseVersion++;
     }
 
-    private static void SampleClip(
+    internal static void SampleClip(
         AibouAnimationClip clip,
         float time,
         Span<Transform> targetLocal,

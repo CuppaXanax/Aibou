@@ -12,6 +12,7 @@ internal sealed class ModelCooker : IAssetCooker
     [
         new GltfAssetImporter(),
         new VrmAssetImporter(),
+        new VrmaAssetImporter(),
         new PmxAssetImporter()
     ];
 
@@ -20,7 +21,7 @@ internal sealed class ModelCooker : IAssetCooker
     public int Version => 1;
 
     public bool CanCook(string sourcePath) =>
-        Path.GetExtension(sourcePath).ToLowerInvariant() is ".glb" or ".vrm" or ".pmx";
+        Path.GetExtension(sourcePath).ToLowerInvariant() is ".glb" or ".vrm" or ".vrma" or ".pmx";
 
     public string GetCookedRelativePath(string sourceRelativePath) =>
         Path.ChangeExtension(sourceRelativePath, ".aiboubin").Replace('\\', '/');
@@ -49,7 +50,7 @@ internal sealed class ModelCooker : IAssetCooker
         byte[] sourceBytes = await File.ReadAllBytesAsync(context.SourcePath, cancellationToken).ConfigureAwait(false);
         IAssetImporter importer = Importers.FirstOrDefault(candidate => candidate.CanImport(context.SourceRelativePath))
             ?? throw new InvalidDataException(
-                $"Model '{context.SourceRelativePath}' has no registered source importer. Use a binary .glb, .vrm, or .pmx asset.");
+                $"Model '{context.SourceRelativePath}' has no registered source importer. Use a binary .glb, .vrm, .vrma, or .pmx asset.");
 
         AibouModelPackage package;
         using (var source = new MemoryStream(sourceBytes, writable: false))

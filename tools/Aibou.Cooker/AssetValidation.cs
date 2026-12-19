@@ -13,7 +13,7 @@ namespace Aibou.Cooker;
 
 internal static class AssetValidation
 {
-    private static readonly IAssetImporter[] Importers = [new GltfAssetImporter(), new VrmAssetImporter(), new PmxAssetImporter()];
+    private static readonly IAssetImporter[] Importers = [new GltfAssetImporter(), new VrmAssetImporter(), new VrmaAssetImporter(), new PmxAssetImporter()];
 
     public static async Task ValidateAsync(string path, byte[] bytes)
     {

@@ -1,5 +1,16 @@
 # Motion capture
 
+For offline VRM Animation 1.0, load a binary `.vrma` (or its cooked `.aiboubin`)
+with `IContentManager.LoadModelAsync`. Resolve the meshless model's skeleton and
+animation clip handles and construct `Aibou.Animation.Humanoid.VrmaPlayer`
+with that skeleton, clip and the destination `HumanoidAvatarMap`. Call
+`Sample(timeSeconds, targetPose, loop: true)` on a destination bind pose. The
+player uses `VrmaRetargeter` for mapped joints and hips scaling. Read
+`Expressions` by name and `LookAtRotation` (+Z forward) for the avatar's
+facial controls. `SourcePose` also retains joints outside the retargeter's
+bone set. The importer accepts dense embedded float LINEAR and STEP tracks;
+sparse accessors and CUBICSPLINE are not supported.
+
 `Aibou.Animation.MotionCapture.Core` is the portable data and transport boundary
 and references only `Aibou.Core`; `Aibou.Animation.MotionCapture` prepares
 replay against `Aibou.Animation` poses. No capture provider,

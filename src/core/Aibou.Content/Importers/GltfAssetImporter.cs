@@ -42,8 +42,14 @@ public sealed class GltfAssetImporter : IAssetImporter
         uri.EndsWith(".glb", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Loads and imports a model asynchronously, returning the imported asset when complete.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "StbImageSharp throws System.Exception on malformed embedded glTF images; skip gracefully.")]
     public async Task<AibouModelPackage> ImportModelAsync(string uri, Stream stream, CancellationToken cancellationToken = default)
+    {
+        var (jsonBytes, binBytes) = await ReadGlbAsync(uri, stream, cancellationToken).ConfigureAwait(false);
+        return ImportModel(uri, jsonBytes, binBytes);
+    }
+
+    internal static async Task<(ReadOnlyMemory<byte> Json, ReadOnlyMemory<byte> Bin)> ReadGlbAsync(
+        string uri, Stream stream, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ReadOnlyMemory<byte> bytes;
@@ -96,6 +102,12 @@ public sealed class GltfAssetImporter : IAssetImporter
             pos += (int)chunkLen;
         }
 
+        return (jsonBytes, binBytes);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "StbImageSharp throws System.Exception on malformed embedded glTF images; skip gracefully.")]
+    private AibouModelPackage ImportModel(string uri, ReadOnlyMemory<byte> jsonBytes, ReadOnlyMemory<byte> binBytes)
+    {
         using JsonDocument doc = JsonDocument.Parse(jsonBytes);
         JsonElement root = doc.RootElement;
         var pkg = new AibouModelPackage { Name = Path.GetFileNameWithoutExtension(uri) };
@@ -379,7 +391,7 @@ public sealed class GltfAssetImporter : IAssetImporter
         }
     }
 
-    private static Transform ReadLocalTransform(JsonElement node, string name)
+    internal static Transform ReadLocalTransform(JsonElement node, string name)
     {
         Vector3 t = Vector3.Zero;
         Quaternion r = Quaternion.Identity;
@@ -987,7 +999,7 @@ public sealed class GltfAssetImporter : IAssetImporter
         return bin.Slice(bvOffset + accOffset, bvLength - accOffset);
     }
 
-    private static float[] ReadFloatArray(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)
+    internal static float[] ReadFloatArray(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)
     {
         var slice = GetAccessorSlice(root, accIdx, bin, out int count, out _, out int stride);
         if (stride == 0 || stride == 4)
@@ -1021,7 +1033,7 @@ public sealed class GltfAssetImporter : IAssetImporter
         return res;
     }
 
-    private static Vector3[] ReadVec3Array(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)
+    internal static Vector3[] ReadVec3Array(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)
     {
         var slice = GetAccessorSlice(root, accIdx, bin, out int count, out _, out int stride);
         Vector3[] res;
@@ -1079,7 +1091,7 @@ public sealed class GltfAssetImporter : IAssetImporter
         return res;
     }
 
-    private static Vector4[] ReadVec4Array(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)
+    internal static Vector4[] ReadVec4Array(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)
     {
         var slice = GetAccessorSlice(root, accIdx, bin, out int count, out _, out int stride);
         if (stride == 0 || stride == 16)
