@@ -92,6 +92,87 @@ Content load/cache/upload instruments and activities are published through
 `ContentDiagnostics` (`Aibou.Content` meter/activity source), with EventSource events
 under `Aibou-Content`.
 
+### Typed manifests, actions and material contracts
+
+Reference the generator **as an analyzer** in a game project (adjust the relative path).
+Reference the engine libraries used by your game normally. No generator assembly or
+JSON reader is needed at runtime.
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="..\..\tools\Aibou.Content.Generator\Aibou.Content.Generator.csproj"
+                    OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  <AdditionalFiles Include="*.aibou-content.json;*.aibou-input.json" />
+</ItemGroup>
+```
+
+`Game.aibou-content.json` uses C# identifiers for names. `dependsOn` accepts
+unique names or qualified names such as `Textures.Brick`. Missing, ambiguous
+or cyclic dependencies fail the build with `AIBOUCFG001`.
+
+```json
+{"namespace":"Game","className":"Assets","assets":[
+  {"name":"SeedSan","kind":"Model","uri":"models/seed.glb","dependsOn":["Brick"]},
+  {"name":"Brick","kind":"Texture","uri":"textures/brick.png"}
+]}
+```
+
+`Game.aibou-input.json` supports `Digital`, `Axis1D` and `Axis2D`. Bindings
+are optional: use a `KeyCode` name or an object with `InputBindingRecord`'s
+camel-case fields and named enum values. Duplicate actions produce `AIBOUCFG002`.
+
+```json
+{"namespace":"Game","className":"GameActions","actions":[
+  {"name":"Jump","kind":"Digital","bindings":["Space"]},
+  {"name":"Move","kind":"Axis2D","bindings":[{"kind":"GamepadLeftStick"}]}
+]}
+```
+
+```csharp
+using Aibou.Rendering.Materials;
+using Aibou.Rhi;
+using System.Numerics;
+
+namespace Game;
+
+[AibouMaterialContract("Game/Ocean")]
+public readonly partial struct Ocean
+{
+    [MaterialScalar("Tide")] public float Tide { get; }
+    [MaterialVector("Pearl")] public Vector4 Pearl { get; }
+    [MaterialTexture("BaseColor")] public RhiTextureHandle BaseColor { get; }
+}
+```
+
+```csharp
+var loaded = await Assets.LoadAllAsync(content);
+GameActions.RegisterAll(input);
+var ocean = Ocean.Bind(instance);
+
+// After input.Update, in the frame loop:
+if (input.WasPressed(GameActions.Jump) && loaded.TryGet(Assets.Models.SeedSan, out var model))
+{
+    ocean.SetTide(1f);
+    ocean.SetPearl(Vector4.One);
+    ocean.SetBaseColor(texture, bindlessIndex);
+}
+```
+
+`Assets.All` and `Assets.GetDependencies(Assets.Models.SeedSan)` are read-only
+spans in declaration order. Loading follows dependency order. The returned value
+does not pin assets: pass `reuse: loaded` to revalidate without allocating on a
+warm hit. Cold loads and actual async suspensions can allocate. `IContentManager`
+loads `Model`, `Material` and `Texture` by URI. If a manifest also declares `Mesh`,
+`Audio` or `Shader`, supply an `Assets.IExternalLoader` as the second argument
+to resolve mesh handles, sound handles or shader assets. The loader owns those
+resources; omit `reuse` when replacing them.
+
+`RegisterAll` creates and activates the map. Its static IDs belong to the most
+recently registered manager. `Bind` checks the template, numeric parameter kinds
+and graph texture slots once. Cache the returned value per instance, whether
+the contract is a partial class or readonly partial struct. Member names determine
+setter names; attribute strings name the parameters on the template.
+
 ### Offline cooking and pak delivery
 
 `Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web>

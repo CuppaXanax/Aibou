@@ -1,0 +1,12 @@
+{
+  "namespace": "Aibou.UnitTests.Generated",
+  "className": "Assets",
+  "assets": [
+    { "name": "SeedSan", "kind": "Model", "uri": "mem://seed.glb", "dependsOn": ["Paint", "Audio.Waltz"] },
+    { "name": "Paint", "kind": "Material", "uri": "mem://paint.mat.json", "dependsOn": ["Brick", "Ocean"] },
+    { "name": "Brick", "kind": "Texture", "uri": "mem://brick.png" },
+    { "name": "Ocean", "kind": "Shader", "uri": "Game/Ocean" },
+    { "name": "Waltz", "kind": "Audio", "uri": "mem://waltz.opus" },
+    { "name": "Body", "kind": "Mesh", "uri": "mem://seed.glb#0", "dependsOn": ["Models.SeedSan"] }
+  ]
+}
