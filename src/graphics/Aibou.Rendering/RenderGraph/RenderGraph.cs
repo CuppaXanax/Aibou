@@ -362,9 +362,10 @@ public sealed class RenderGraph : IDisposable
     /// <summary>Runs pass setup and execution callbacks while recording copies, barriers, and commands into <paramref name="cmd"/>; the caller remains responsible for submitting that command list.</summary>
     public void CompileAndExecute(IRhiCommandList cmd, RenderScene scene, RendererSubsystem renderer, ulong frameIndex, double totalTime)
     {
-        CompileAndExecuteCore(cmd, scene, renderer, frameIndex, totalTime, null, -1,
-            renderer.Options.RenderWidth, renderer.Options.RenderHeight, renderer.Options.PostWidth, renderer.Options.PostHeight,
-            renderer.Options.Width, renderer.Options.Height, uint.MaxValue);
+        RendererOptions? options = renderer?.Options;
+        CompileAndExecuteCore(cmd, scene, renderer!, frameIndex, totalTime, null, -1,
+            options?.RenderWidth ?? 0, options?.RenderHeight ?? 0, options?.PostWidth ?? 0, options?.PostHeight ?? 0,
+            options?.Width ?? 0, options?.Height ?? 0, uint.MaxValue);
     }
 
     /// <summary>Sets up and executes passes in one split-screen scope.</summary>

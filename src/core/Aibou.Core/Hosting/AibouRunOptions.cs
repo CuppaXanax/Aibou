@@ -16,6 +16,28 @@ public sealed class AibouRunOptions
     /// <summary>Gets the optional path for the machine-readable verify result.</summary>
     public string? ResultPath { get; init; }
 
+    /// <summary>Returns <paramref name="args"/> without reserved <c>--aibou-*</c> options and their values.</summary>
+    public static string[] RemoveReservedArguments(ReadOnlySpan<string> args)
+    {
+        var remaining = new List<string>(args.Length);
+        for (int index = 0; index < args.Length; index++)
+        {
+            string argument = args[index];
+            if (argument is null || !argument.StartsWith("--aibou-", StringComparison.Ordinal))
+            {
+                remaining.Add(argument!);
+                continue;
+            }
+
+            if (argument is "--aibou-run" or "--aibou-frames" or "--aibou-expect-pixel" or "--aibou-result")
+            {
+                index++;
+            }
+        }
+
+        return [.. remaining];
+    }
+
     /// <summary>Parses and validates reserved Aibou process arguments.</summary>
     /// <exception cref="AibouRunArgumentException">A reserved argument is invalid or used outside verify mode.</exception>
     public static AibouRunOptions Parse(ReadOnlySpan<string> args)

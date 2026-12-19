@@ -26,8 +26,7 @@ public sealed class GameApplicationBuilder
             RunOptions = new AibouRunOptions();
         }
 
-        Args = args.Where(static argument =>
-            argument is null || !argument.StartsWith("--aibou-", StringComparison.Ordinal)).ToArray();
+        Args = AibouRunOptions.RemoveReservedArguments(args);
         HostBuilder.AddSingleton(RunOptions);
     }
 

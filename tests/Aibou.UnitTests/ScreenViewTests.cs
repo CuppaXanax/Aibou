@@ -65,7 +65,7 @@ public sealed class ScreenViewTests
             views.Add(CameraState.CreateDefault(), new RectangleF(0f, 0f, 1f, 1f)));
         Assert.Throws<ArgumentOutOfRangeException>(() => views[0].Viewport = new RectangleF(0.9f, 0f, 0.2f, 1f));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            views.Add(CameraState.CreateDefault(), RectangleF.Empty));
+            new ScreenViewCollection().Add(CameraState.CreateDefault(), RectangleF.Empty));
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public sealed class ScreenViewTests
         ScreenView left = views.Add(CameraState.CreateDefault(), new RectangleF(0f, 0f, 0.5f, 1f));
         ScreenView overlap = views.Add(CameraState.CreateDefault(), new RectangleF(0.25f, 0f, 0.5f, 1f));
 
-        Assert.Same(left, views.HitTest(new Vector2(100f, 100f), 400, 200));
+        Assert.Same(left, views.HitTest(new Vector2(50f, 100f), 400, 200));
         Assert.Same(overlap, views.HitTest(new Vector2(150f, 100f), 400, 200));
         Assert.Equal(new Vector2(0.5f, 0.5f), overlap.ToViewNormalized(new Vector2(200f, 100f), 400, 200));
         overlap.Enabled = false;

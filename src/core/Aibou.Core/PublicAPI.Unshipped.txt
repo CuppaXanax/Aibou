@@ -632,3 +632,4 @@ Aibou.Core.Hosting.FrameRecording.this[int index].get -> double
 Aibou.Core.Hosting.FrameRecordingMiddleware
 Aibou.Core.Hosting.FrameRecordingMiddleware.FrameRecordingMiddleware(Aibou.Core.Hosting.FrameRecording! recording) -> void
 Aibou.Core.Hosting.FrameRecordingMiddleware.Invoke(Aibou.Core.Hosting.FrameContext! context, Aibou.Core.Hosting.FrameDelegate! next) -> void
+static Aibou.Core.Hosting.AibouRunOptions.RemoveReservedArguments(System.ReadOnlySpan<string!> args) -> string![]!
