@@ -598,7 +598,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 ? null
                 : _uriResolver.ResolveImporter(normalizedUri);
             await using Stream stream = await AssetReader.OpenAsync(provider, normalizedUri, _options.MaxAssetBytes, token).ConfigureAwait(false);
-            return await ContentAssetDecoder.ImportModelAsync(importer, normalizedUri, stream, token).ConfigureAwait(false);
+            string source = importer is PmxAssetImporter && provider is FileSystemContentProvider files
+                ? files.ResolvePath(normalizedUri) : normalizedUri;
+            return await ContentAssetDecoder.ImportModelAsync(importer, source, stream, token).ConfigureAwait(false);
         }, linked.Token).ConfigureAwait(false);
         linked.Token.ThrowIfCancellationRequested();
 
@@ -825,7 +827,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 : _uriResolver.FindImporter(normalizedUri);
 
             using MemoryStream ms = ContentAssetDecoder.CreateReadOnlyMemoryStream(data);
-            AibouModelPackage pkg = await ContentAssetDecoder.ImportModelAsync(importer, normalizedUri, ms, cancellationToken).ConfigureAwait(false);
+            string source = importer is PmxAssetImporter && _uriResolver.FindProvider(normalizedUri) is FileSystemContentProvider files
+                ? files.ResolvePath(normalizedUri) : normalizedUri;
+            AibouModelPackage pkg = await ContentAssetDecoder.ImportModelAsync(importer, source, ms, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             AibouModel existingModel = existingModelSlot.Asset;
 

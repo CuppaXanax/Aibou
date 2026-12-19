@@ -18,8 +18,7 @@ public sealed class FileSystemContentProvider : IContentProvider
         !uri.Contains("://", StringComparison.Ordinal) ||
         uri.StartsWith("file://", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Opens the requested content URI for asynchronous reading.</summary>
-    public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
+    internal string ResolvePath(string uri)
     {
         string path = uri.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
             ? uri["file://".Length..]
@@ -30,7 +29,13 @@ public sealed class FileSystemContentProvider : IContentProvider
             path = Path.Combine(_rootDirectory, path);
         }
 
-        Stream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true);
+        return path;
+    }
+
+    /// <summary>Opens the requested content URI for asynchronous reading.</summary>
+    public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
+    {
+        Stream fs = new FileStream(ResolvePath(uri), FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: true);
         return Task.FromResult(fs);
     }
 }

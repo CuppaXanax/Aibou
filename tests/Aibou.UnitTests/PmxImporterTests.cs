@@ -191,8 +191,10 @@ public sealed class PmxImporterTests
             b.Target == pkg.Materials[0].GetVector(MaterialParameterNames.BaseColor));
     }
 
-    [Fact]
-    public async Task ContentManager_LoadsPmxWithSiblingTexturesByDefault()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ContentManager_LoadsPmxWithSiblingTexturesByDefault(bool relative)
     {
         string tempDir = Path.Combine(AppContext.BaseDirectory, "pmx-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);
@@ -213,7 +215,7 @@ public sealed class PmxImporterTests
             host.Start();
 
             var content = host.Services.GetRequiredService<ContentManager>();
-            AssetHandle<AibouModel> modelHandle = await content.LoadModelAsync(pmxPath);
+            AssetHandle<AibouModel> modelHandle = await content.LoadModelAsync(relative ? "model.pmx" : pmxPath);
 
             Assert.True(content.TryGetModel(modelHandle, out AibouModel? model));
             Assert.NotNull(model);
