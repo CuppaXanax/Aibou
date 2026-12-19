@@ -68,6 +68,6 @@ internal struct ObjectDataBlock
     /// <summary>Number of active bones for this object's skeleton (0 when unskinned).</summary>
     public uint BoneCount;
 
-    /// <summary>Structured-buffer alignment padding.</summary>
-    public uint Pad2;
+    /// <summary>First continuation record after the eight inline morphs in the same object buffer.</summary>
+    public uint MorphPageBase;
 }

@@ -2,6 +2,7 @@ using System.Numerics;
 using Aibou.Abstractions;
 using Aibou.Animation;
 using Aibou.Content;
+using Aibou.Content.Assets;
 using Aibou.Content.Importers;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
@@ -34,7 +35,7 @@ public sealed class SkinningAndInstancingE2ETests
             })
             .AddContentSystem()
             .AddContentProvider(_ => new SyntheticVrmProvider())
-            .AddAnimationSystem()
+            .AddAnimationSystem(maxInstances: 32)
             .AddStandard3DRenderer(o =>
             {
                 o.Width = 128;
@@ -90,6 +91,59 @@ public sealed class SkinningAndInstancingE2ETests
             host.RunFrames(10);
             long after = GC.GetAllocatedBytesForCurrentThread();
             Assert.Equal(0L, after - before);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PrimitiveStreams_ApplyAllThirtyTwoTargetsWithOneBonePalette(bool cache)
+    {
+        var (host, renderer, _, animation) = CreateTestHost(cache);
+        using (host)
+        {
+            var content = host.Services.GetRequiredService<ContentManager>();
+            var device = host.Services.GetRequiredService<IRhiDevice>();
+            var pose = animation.CreateInstance(content.RegisterSkeleton(new AibouSkeleton { Joints = [new()] }));
+            var box = LightingTestMeshes.CreateBox(0.5f, 0.5f, 0.5f);
+            var displacement = new Vector3[box.Vertices.Length];
+            Array.Fill(displacement, Vector3.UnitX / 16f);
+            foreach (ref var vertex in box.Vertices.AsSpan())
+            {
+                vertex.BoneWeights = Vector4.UnitX;
+            }
+
+            var targets = new AibouMorphTarget[32];
+            Array.Fill(targets, new AibouMorphTarget { PositionDeltas = displacement });
+            var mesh = content.RegisterMesh(new AibouMesh
+            {
+                Vertices = box.Vertices, Indices = box.Indices, Bounds = box.Bounds, MorphTargets = targets
+            });
+            var material = content.RegisterMaterial(new AibouMaterial
+            {
+                ShadingModel = MaterialShadingModel.Unlit,
+                Vectors = { [MaterialParameterNames.BaseColor] = Vector4.One }
+            });
+            var moving = animation.CreateMorphStream(pose, targets.Length);
+            var still = animation.CreateMorphStream(pose, targets.Length);
+            renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(-2f, 0f, 0f), deformation: moving);
+            renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(2f, 0f, 0f), deformation: still);
+            renderer.Scene.Camera.Position = new Vector3(0f, 0f, 6f);
+            renderer.Scene.Camera.Target = Vector3.Zero;
+            byte[] pixels = new byte[128 * 128 * 4];
+            const int center = (64 * 128 + 64) * 4;
+            host.RunFrames(3);
+            Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), pixels, out _, out _));
+            byte background = pixels[center];
+            for (int i = 0; i < targets.Length; i++)
+            {
+                animation.SetMorphWeightOverride(moving, i, 1f);
+            }
+            host.RunFrames(3);
+            Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), pixels, out _, out _));
+            Assert.True(pixels[center] > background + 32);
+            Assert.Equal(1, renderer.UniqueSkinnedPalettesLastFrame);
+            Assert.Equal(cache ? 2 : 0, renderer.SkinCacheMeshesLastFrame);
         }
     }
 

@@ -14,6 +14,53 @@ namespace Aibou.UnitTests;
 public sealed class AnimationTests
 {
     [Fact]
+    public void MorphStreams_SharePoseHistoryButNotClipOrPrimitiveWeights()
+    {
+        using var host = AibouHostBuilder.Create().AddContentSystem().AddAnimationSystem(maxInstances: 4).Build();
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var animation = host.Services.GetRequiredService<IAnimationSystem>();
+        var skeleton = content.RegisterSkeleton(new AibouSkeleton { Joints = [new SkeletonJoint()] });
+        var pose = animation.CreateInstance(skeleton, 71);
+        var clip = content.RegisterAnimationClip(new AibouAnimationClip
+        {
+            DurationSeconds = 1f,
+            MorphChannels = [new() { MorphTargetIndex = 70, Times = [0f], Weights = [0.25f] }]
+        });
+        animation.PlayClip(pose, clip);
+        var face = animation.CreateMorphStream(pose, 71);
+        var teeth = animation.CreateMorphStream(pose, 72);
+        animation.SetMorphWeightOverride(face, 70, 0.75f);
+        animation.SetJointLocalOverride(pose, 0, new Transform(Vector3.UnitX, Quaternion.Identity, Vector3.One));
+        host.RunFrames(1);
+        animation.ClearMorphOverrides(face);
+        animation.SetMorphWeightOverride(teeth, 70, 0.5f);
+        animation.ClearJointLocalOverrides(pose);
+        host.RunFrames(1);
+
+        Assert.True(animation.TryGetDeformation(pose, out var body));
+        Assert.True(animation.TryGetDeformation(face, out var a));
+        Assert.True(animation.TryGetDeformation(teeth, out var b));
+        Assert.Equal(0.25f, body.CurrentMorphWeights[70]);
+        Assert.Equal(0f, a.CurrentMorphWeights[70]);
+        Assert.Equal(0.75f, a.PreviousMorphWeights[70]);
+        Assert.Equal(0.5f, b.CurrentMorphWeights[70]);
+        Assert.Equal(0f, b.PreviousMorphWeights[70]);
+        Assert.Equal(pose, a.SharedPose);
+        Assert.Equal(1f, a.PreviousBoneMatrices[0].M41);
+        Assert.Equal(0f, b.CurrentBoneMatrices[0].M41);
+
+        animation.DestroyInstance(face);
+        var reused = animation.CreateMorphStream(pose, 2);
+        Assert.True(animation.TryGetDeformation(reused, out var smaller));
+        Assert.Equal(2, smaller.CurrentMorphWeights.Length);
+        animation.DestroyInstance(pose);
+        Assert.False(animation.TryGetDeformation(teeth, out _));
+        Assert.False(animation.TryGetDeformation(reused, out _));
+        Assert.Equal(0, animation.ActiveInstanceCount);
+    }
+
+    [Fact]
     public void DuplicateJoint_FollowsPrimaryRuntimePoseAndSurvivesBinaryRoundTrip()
     {
         var skeleton = new AibouSkeleton

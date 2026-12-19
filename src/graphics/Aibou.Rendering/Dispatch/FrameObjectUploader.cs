@@ -47,7 +47,8 @@ internal sealed class FrameObjectUploader : IDisposable
     private readonly ObjectStageSortKey[] _stageSortScratch;
     private readonly ResolvedStageData[] _resolvedStageScratch;
     private readonly byte[] _lodScratch;
-    private readonly ObjectDataBlock[] _objectDataStaging;
+    private ObjectDataBlock[] _objectDataStaging;
+    private readonly int[] _objectCapacities = new int[3];
     private readonly uint[] _instanceObjectIndices;
     private int _stagedInstanceCount;
     private int _opaqueStagedCount;
@@ -116,8 +117,6 @@ internal sealed class FrameObjectUploader : IDisposable
 
     internal void Initialize()
     {
-        ulong objectStride = (ulong)Unsafe.SizeOf<ObjectDataBlock>();
-        ulong objectBufferBytes = objectStride * (ulong)_objectDataStaging.Length;
         uint localLightStride = (uint)Unsafe.SizeOf<LocalLightGpuData>();
         ulong localLightBytes = (ulong)localLightStride * RenderScene.MaxLocalLights;
         uint localShadowStride = (uint)Unsafe.SizeOf<LocalShadowGpuData>();
@@ -130,9 +129,7 @@ internal sealed class FrameObjectUploader : IDisposable
                 RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"FrameCB_{i}"));
             _lightingCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
                 LightingCbStride * (ScreenViewCollection.MaxViews + 1), RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"LightingCB_{i}"));
-            _objectBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
-                objectBufferBytes, RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
-                StructureStrideBytes: (uint)objectStride, DebugName: $"ObjectData_{i}"));
+            EnsureObjectBuffer(i, _objectDataStaging.Length);
             _localLightBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
                 localLightBytes, RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
                 StructureStrideBytes: localLightStride, DebugName: $"LocalLights_{i}"));
@@ -187,6 +184,72 @@ internal sealed class FrameObjectUploader : IDisposable
     internal byte GetInstanceLod(int instanceIndex) => _lodScratch[instanceIndex];
     internal uint GetObjectIndex(int instanceIndex) => _instanceObjectIndices[instanceIndex];
     internal uint GetActiveMorphCount(uint objectIndex) => _objectDataStaging[objectIndex].ActiveMorphCount;
+    internal ref readonly ObjectDataBlock GetStagedObject(int stageSlot) => ref _objectDataStaging[stageSlot];
+
+    private void EnsureObjectBuffer(int slot, int required)
+    {
+        if (_objectCapacities[slot] >= required)
+        {
+            return;
+        }
+
+        uint stride = (uint)Unsafe.SizeOf<ObjectDataBlock>();
+        var buffer = _device.CreateBuffer(new RhiBufferDesc(
+            (ulong)_objectDataStaging.Length * stride, RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
+            StructureStrideBytes: stride, DebugName: $"ObjectData_{slot}"));
+        if (_objectBuffers[slot].IsValid)
+        {
+            _device.DestroyBuffer(_objectBuffers[slot]);
+        }
+        _objectBuffers[slot] = buffer;
+        _objectCapacities[slot] = _objectDataStaging.Length;
+    }
+
+    // Keep object indices contiguous for instanced draws. Continuation pages follow the sorted
+    // objects, reusing t4 and the existing record layout on backends with no spare SRV slots.
+    internal static void StageMorphs(ref ObjectDataBlock[] records, int objectIndex, ref int recordCount,
+        ReadOnlySpan<float> current, ReadOnlySpan<float> previous, int targetCount)
+    {
+        int pageIndex = objectIndex;
+        int count = 0;
+        int limit = System.Math.Min(targetCount, System.Math.Max(current.Length, previous.Length));
+        for (int target = 0; target < limit; target++)
+        {
+            float weight = target < current.Length ? current[target] : 0f;
+            float oldWeight = target < previous.Length ? previous[target] : weight;
+            if (weight == 0f && oldWeight == 0f)
+            {
+                continue;
+            }
+
+            int lane = count & 7;
+            if (lane == 0 && count != 0)
+            {
+                if (recordCount == records.Length)
+                {
+                    int maxRecords = (128 * 1024 * 1024) / Unsafe.SizeOf<ObjectDataBlock>();
+                    if (recordCount >= maxRecords)
+                    {
+                        throw new InvalidOperationException("Object and morph data exceed the portable 128 MiB storage buffer binding limit.");
+                    }
+                    Array.Resize(ref records, System.Math.Min(maxRecords, records.Length * 2));
+                }
+                if (count == 8)
+                {
+                    records[objectIndex].MorphPageBase = (uint)recordCount;
+                }
+                pageIndex = recordCount++;
+                records[pageIndex] = default;
+            }
+
+            ref ObjectDataBlock page = ref records[pageIndex];
+            Unsafe.Add(ref page.MorphIndices0.X, lane) = (uint)target;
+            Unsafe.Add(ref page.MorphWeightsCurr0.X, lane) = weight;
+            Unsafe.Add(ref page.MorphWeightsPrev0.X, lane) = oldWeight;
+            count++;
+        }
+        records[objectIndex].ActiveMorphCount = (uint)count;
+    }
 
     internal void UploadClusterLightingBuffers()
     {
@@ -241,7 +304,7 @@ internal sealed class FrameObjectUploader : IDisposable
 
         var instances = scene.GetInstancesSpan();
         int stageCount = 0;
-        int limit = System.Math.Min(instances.Length, _objectDataStaging.Length);
+        int limit = System.Math.Min(instances.Length, _stageSortScratch.Length);
 
         byte sceneMask = 0;
         uint lastMeshId = 0;
@@ -352,6 +415,7 @@ internal sealed class FrameObjectUploader : IDisposable
         }
         _opaqueStagedCount = opaqueEnd;
 
+        int recordCount = stageCount;
         for (int s = 0; s < stageCount; s++)
         {
             int i = _stageSortScratch[s].InstanceIndex;
@@ -361,24 +425,17 @@ internal sealed class FrameObjectUploader : IDisposable
             MaterialInstance? matInst = resolved.Material;
             inst.LastSelectedLod = _lodScratch[i];
 
-            float morph0 = 0f;
-            ReadOnlySpan<float> morphCurr = default;
-            ReadOnlySpan<float> morphPrev = default;
             DeformationFrameData defData = default;
             bool hasDeform = inst.Deformation.IsValid && _deformationProvider is not null &&
                 _deformationProvider.TryGetDeformation(inst.Deformation, out defData);
-            if (hasDeform)
+            _objectDataStaging[s] = default;
+            if (hasDeform && mesh.MorphTargets.Length > 0)
             {
-                morphCurr = defData.CurrentMorphWeights;
-                morphPrev = defData.PreviousMorphWeights;
-                if (!morphCurr.IsEmpty)
-                {
-                    morph0 = morphCurr[0];
-                }
+                StageMorphs(ref _objectDataStaging, s, ref recordCount, defData.CurrentMorphWeights,
+                    defData.PreviousMorphWeights, mesh.MorphTargets.Length);
             }
 
             ref ObjectDataBlock obj = ref _objectDataStaging[s];
-            obj = default;
             obj.World = Matrix4x4.Transpose(inst.WorldMatrix);
             obj.PrevWorld = Matrix4x4.Transpose(inst.PreviousWorldMatrix);
             if (hasDeform && defData.CurrentBoneMatrices.Length > 0)
@@ -390,16 +447,15 @@ internal sealed class FrameObjectUploader : IDisposable
                     obj.BoneBaseIndex = (uint)(boneByteOffset / 64UL);
                     obj.BoneCount = boneCount;
                 }
+                else
+                {
+                    // Don't let the cache turn palette exhaustion into a morph-only draw.
+                    obj.BoneBaseIndex = uint.MaxValue;
+                }
             }
             if (matInst is not null)
             {
                 obj.MaterialCustom = matInst.CustomData;
-            }
-
-            uint morphTargetCount = (uint)mesh.MorphTargets.Length;
-            if (morphTargetCount > 0)
-            {
-                RendererSubsystem.SetMorphWeights(ref obj, morphCurr, morphPrev, morph0, morphTargetCount);
             }
 
             Vector3 faceLight = inst.FaceLightDirectionOverride;
@@ -442,7 +498,8 @@ internal sealed class FrameObjectUploader : IDisposable
 
         if (stageCount > 0)
         {
-            _device.UploadBufferData<ObjectDataBlock>(objectBuf, _objectDataStaging.AsSpan(0, stageCount));
+            EnsureObjectBuffer(_currentFrameSlot, recordCount);
+            _device.UploadBufferData<ObjectDataBlock>(CurrentObjectBuffer, _objectDataStaging.AsSpan(0, recordCount));
         }
 
         _bones.FlushUploads();

@@ -1,4 +1,6 @@
 using Aibou.Shaders;
+using static Aibou.Rendering.Shaders.Modules.BindingsModule;
+using static Aibou.Rendering.Shaders.Modules.VertexFactoryModule;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders.Passes;
@@ -6,7 +8,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// <summary>
 /// Pure-C# GPU compute shader that evaluates morph targets and 4-bone linear blend skinning once per frame
 /// per unique deformed mesh, writing standard 104-byte <c>AibouVertex</c> records into the shared GPU skin cache
-/// so all downstream shadow, depth, main, outline, and RSM passes read pre-skinned vertices with zero vertex-shader skinning ALU.
+/// so downstream shadow, depth, main, and RSM passes read pre-skinned vertices with zero vertex-shader skinning ALU.
 /// </summary>
 [AibouShader("AibouSkinCache", LogicalPath = "SkinCache", Targets = ShaderTargets.All)]
 internal static partial class SkinCacheComputeShader
@@ -55,8 +57,8 @@ internal static partial class SkinCacheComputeShader
     [ShaderBinding(0, 2, Register = 1)]
     private static GpuStructuredBuffer<Float4x4> BoneMatrices;
 
-    [ShaderBinding(0, 3, Register = 2)]
-    private static GpuStructuredBuffer<Float4> MorphDeltas;
+    [ShaderBinding(0, 3, Register = 3)]
+    private static GpuStructuredBuffer<Float4x4> PreviousBoneMatrices;
 
     [ShaderBinding(0, 4, Register = 0)]
     private static GpuRwStructuredBuffer<SkinVertex> DstVertices;
@@ -78,33 +80,27 @@ internal static partial class SkinCacheComputeShader
         Float3 nrm = new Float3(v.NormX, v.NormY, v.NormZ);
         Float3 tan = new Float3(v.TanX, v.TanY, v.TanZ);
 
-        // 1. Apply up to 8 active morph targets
-        if (Constants.ActiveMorphCount > 0u && vid < Constants.MorphVertexCount)
-        {
-            uint count = Min(Constants.ActiveMorphCount, 8u);
-            for (uint t = 0u; t < count; t++)
-            {
-                UInt4 indices = t < 4u ? Constants.MorphIndices0 : Constants.MorphIndices1;
-                uint morphIndex = indices[(int)(t & 3u)];
-                Float4 weights = t < 4u ? Constants.MorphWeights0 : Constants.MorphWeights1;
-                float weight = weights[(int)(t & 3u)];
-                uint offset = (morphIndex * Constants.MorphVertexCount + vid) * 2u;
-                pos = pos + MorphDeltas[offset].xyz * weight;
-                nrm = nrm + MorphDeltas[offset + 1u].xyz * weight;
-            }
-        }
+        ObjectData obj = objectData[Constants.ObjectIndex];
+        MorphDelta delta = EvaluateMorphs(obj, vid, Constants.MorphVertexCount);
+        Float3 prevPos = pos + delta.PreviousPosition;
+        pos += delta.Position;
+        nrm += delta.Normal;
 
-        // 2. Apply 4-bone linear blend skinning
-        if (Constants.BoneCount > 0u)
+        if (obj.BoneCount > 0u)
         {
-            uint last = Constants.BoneCount - 1u;
-            uint baseIdx = Constants.BoneBaseIndex;
+            uint last = obj.BoneCount - 1u;
+            uint baseIdx = obj.BoneBaseIndex;
             Float4x4 skin = BoneMatrices[baseIdx + Min(v.BoneIndex0, last)] * v.Weight0
                 + BoneMatrices[baseIdx + Min(v.BoneIndex1, last)] * v.Weight1
                 + BoneMatrices[baseIdx + Min(v.BoneIndex2, last)] * v.Weight2
                 + BoneMatrices[baseIdx + Min(v.BoneIndex3, last)] * v.Weight3;
+            Float4x4 prevSkin = PreviousBoneMatrices[baseIdx + Min(v.BoneIndex0, last)] * v.Weight0
+                + PreviousBoneMatrices[baseIdx + Min(v.BoneIndex1, last)] * v.Weight1
+                + PreviousBoneMatrices[baseIdx + Min(v.BoneIndex2, last)] * v.Weight2
+                + PreviousBoneMatrices[baseIdx + Min(v.BoneIndex3, last)] * v.Weight3;
 
             pos = Mul(skin, new Float4(pos, 1.0f)).xyz;
+            prevPos = Mul(prevSkin, new Float4(prevPos, 1.0f)).xyz;
             nrm = Normalize(Mul(skin, new Float4(Normalize(nrm), 0.0f)).xyz);
             tan = Normalize(Mul(skin, new Float4(tan, 0.0f)).xyz);
         }
@@ -122,6 +118,10 @@ internal static partial class SkinCacheComputeShader
         v.TanX = tan.x;
         v.TanY = tan.y;
         v.TanZ = tan.z;
+        // Cached draws no longer need blend weights. Carry history without changing the vertex ABI.
+        v.Weight0 = prevPos.x;
+        v.Weight1 = prevPos.y;
+        v.Weight2 = prevPos.z;
 
         DstVertices[Constants.DstVertexOffset + vid] = v;
     }

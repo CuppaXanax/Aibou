@@ -72,8 +72,8 @@ public sealed class RendererOptions
 
     /// <summary>
     /// Gets or sets whether the GPU compute skin cache runs once per frame before raster passes,
-    /// skinning and morphing each animated mesh in compute so downstream shadow, depth, main, outline, and RSM passes
-    /// read pre-deformed vertices with zero vertex-shader skinning ALU.
+    /// skinning and morphing each animated mesh in compute so downstream shadow, depth, main, and RSM passes
+    /// read pre-deformed vertices. Outlines evaluate their own smoothed hull normals from the source mesh.
     /// </summary>
     public bool EnableComputeSkinCache { get; set; }
 

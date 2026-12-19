@@ -16,6 +16,7 @@ Aibou.Animation.AnimationSubsystem.LastDeltaTime.get -> float
 Aibou.Animation.AnimationSubsystem.ClearJointLocalOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
 Aibou.Animation.AnimationSubsystem.ClearMorphOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
 Aibou.Animation.AnimationSubsystem.CreateInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1) -> Aibou.Abstractions.DeformationHandle
+Aibou.Animation.AnimationSubsystem.CreateMorphStream(Aibou.Abstractions.DeformationHandle pose, int morphTargetCount) -> Aibou.Abstractions.DeformationHandle
 Aibou.Animation.AnimationSubsystem.DestroyInstance(Aibou.Abstractions.DeformationHandle handle) -> void
 Aibou.Animation.AnimationSubsystem.Dispose() -> void
 Aibou.Animation.AnimationSubsystem.ExecutionOrder.get -> int
@@ -34,6 +35,7 @@ Aibou.Animation.IAnimationSystem.UpdatePolicy.set -> void
 Aibou.Animation.IAnimationSystem.ClearJointLocalOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
 Aibou.Animation.IAnimationSystem.ClearMorphOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
 Aibou.Animation.IAnimationSystem.CreateInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1) -> Aibou.Abstractions.DeformationHandle
+Aibou.Animation.IAnimationSystem.CreateMorphStream(Aibou.Abstractions.DeformationHandle pose, int morphTargetCount) -> Aibou.Abstractions.DeformationHandle
 Aibou.Animation.IAnimationSystem.DestroyInstance(Aibou.Abstractions.DeformationHandle handle) -> void
 Aibou.Animation.IAnimationSystem.PlayClip(Aibou.Abstractions.DeformationHandle handle, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!> clipHandle, bool loop = true, float blendDurationSeconds = 0) -> void
 Aibou.Animation.IAnimationSystem.SetJointLocalOverride(Aibou.Abstractions.DeformationHandle handle, int jointIndex, Aibou.Core.Math.Transform local) -> void

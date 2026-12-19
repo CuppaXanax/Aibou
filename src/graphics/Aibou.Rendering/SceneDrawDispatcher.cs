@@ -35,6 +35,7 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     }
 
     internal RhiBufferHandle LightingConstantBuffer => _frameUploader.LightingConstantBuffer;
+    internal FrameObjectUploader FrameUploader => _frameUploader;
     internal ulong LightingConstantBufferOffset => _frameUploader.LightingConstantBufferOffset;
     internal RhiBufferHandle CurrentLocalLightsBuffer => _frameUploader.CurrentLocalLightsBuffer;
     internal RhiBufferHandle ClusterAabbsBuffer => _frameUploader.ClusterAabbsBuffer;

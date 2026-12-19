@@ -483,7 +483,8 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         rootParams[10] = new D3D12_ROOT_PARAMETER
         {
             ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV,
-            ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX,
+            // t3 carries smoothed normals in graphics and previous bones in the compute skin cache.
+            ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
             Descriptor = new D3D12_ROOT_DESCRIPTOR { ShaderRegister = 3, RegisterSpace = 0 }
         };
         D3D12_DESCRIPTOR_RANGE indexedRange = bindlessRanges[0];

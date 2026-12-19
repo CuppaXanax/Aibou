@@ -377,7 +377,8 @@ internal sealed class ShadowPassDispatcher
                         BoneCount = boneCount,
                         Morph0 = morph0,
                         DrawFlags = matInst.DrawFlags,
-                        Reserved = activeMorphCount,
+                        Reserved = preSkinned ? 0u : activeMorphCount,
+                        Padding1 = preSkinned ? 1u : 0u,
                         MorphTargetCount = preSkinned ? 0u : gpuMesh.MorphTargetCount,
                         MorphVertexCount = preSkinned ? 0u : gpuMesh.MorphVertexCount,
                         ObjectIndex = objIdx
@@ -673,6 +674,7 @@ internal sealed class ShadowPassDispatcher
                         BoneCount = boneCount,
                         Morph0 = morph0,
                         Reserved = activeMorphCount,
+                        Padding1 = preSkinned ? 1u : 0u,
                         MorphTargetCount = effectiveMorphTargetCount,
                         MorphVertexCount = effectiveMorphVertexCount,
                         ObjectIndex = objIdx

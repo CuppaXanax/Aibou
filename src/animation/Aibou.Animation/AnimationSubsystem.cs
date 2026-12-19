@@ -73,13 +73,30 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
             throw new InvalidOperationException($"Skeleton handle {skeletonHandle} not found.");
         }
 
+        return AllocateInstance(skeleton, morphTargetCount, baseBoundRadius, default);
+    }
+
+    /// <inheritdoc />
+    public DeformationHandle CreateMorphStream(DeformationHandle pose, int morphTargetCount)
+    {
+        if (!pose.IsValid || pose.Value >= _instances.Length || !_instances[pose.Value].Active ||
+            _instances[pose.Value].SharedPose.IsValid)
+        {
+            throw new ArgumentException("A morph stream requires a live pose instance.", nameof(pose));
+        }
+
+        var parent = _instances[pose.Value];
+        return AllocateInstance(parent.Skeleton, morphTargetCount, parent.BaseBoundRadius, pose);
+    }
+
+    private DeformationHandle AllocateInstance(AibouSkeleton skeleton, int morphTargetCount, float baseBoundRadius, DeformationHandle pose)
+    {
         for (int i = 1; i < _instances.Length; i++)
         {
             if (!_instances[i].Active)
             {
-                _instances[i].InitializeIdentity(skeleton, morphTargetCount, baseBoundRadius);
+                _instances[i].InitializeIdentity(skeleton, morphTargetCount, baseBoundRadius, pose);
                 EvaluateSkinning(_instances[i], copyToPrevious: true);
-                _instances[i].SkeletonDirty = false;
                 _activeCount++;
                 return new DeformationHandle((uint)i);
             }
@@ -99,6 +116,17 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         {
             _instances[handle.Value].Active = false;
             _activeCount--;
+            if (!_instances[handle.Value].SharedPose.IsValid)
+            {
+                foreach (var stream in _instances)
+                {
+                    if (stream.Active && stream.SharedPose == handle)
+                    {
+                        stream.Active = false;
+                        _activeCount--;
+                    }
+                }
+            }
         }
     }
 
@@ -111,7 +139,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         }
 
         var inst = _instances[handle.Value];
-        if (!inst.Active)
+        if (!inst.Active || inst.SharedPose.IsValid)
         {
             return;
         }
@@ -157,7 +185,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         }
 
         var inst = _instances[handle.Value];
-        if (!inst.Active || morphIndex < 0 || morphIndex >= AnimationInstanceState.MaxMorphs)
+        if (!inst.Active || morphIndex < 0 || morphIndex >= inst.MorphCount)
         {
             return;
         }
@@ -213,7 +241,7 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         }
 
         var inst = _instances[handle.Value];
-        if (inst.Active)
+        if (inst.Active && !inst.SharedPose.IsValid)
         {
             Array.Clear(inst.HasJointOverride);
             inst.SkeletonDirty = true;
@@ -502,13 +530,14 @@ public sealed class AnimationSubsystem : IAnimationSystem, IEngineSubsystem
         }
 
         var inst = _instances[handle.Value];
+        var pose = inst.SharedPose.IsValid ? _instances[inst.SharedPose.Value] : inst;
         data = new DeformationFrameData(
-            inst.CurrentSkinMatrices.AsSpan(0, inst.BoneCount),
-            inst.PreviousSkinMatrices.AsSpan(0, inst.BoneCount),
+            pose.CurrentSkinMatrices.AsSpan(0, pose.BoneCount),
+            pose.PreviousSkinMatrices.AsSpan(0, pose.BoneCount),
             inst.CurrentMorphWeights.AsSpan(0, inst.MorphCount),
             inst.PreviousMorphWeights.AsSpan(0, inst.MorphCount),
             new BoundingSphere(Vector3.Zero, inst.BaseBoundRadius * 1.25f),
-            inst.PoseVersion);
+            inst.PoseVersion, inst.SharedPose);
         return true;
     }
 

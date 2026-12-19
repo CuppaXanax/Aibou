@@ -394,7 +394,7 @@ internal static partial class BindingsModule
         /// <summary>Index into the per-frame <c>objectData</c> structured buffer.</summary>
         public uint ObjectIndex;
 
-        /// <summary>Padding for constant buffer alignment.</summary>
+        /// <summary>One for pre-deformed vertices carrying their previous position in Weights.xyz.</summary>
         public uint Padding1;
     }
 
@@ -499,8 +499,8 @@ internal static partial class BindingsModule
         /// <summary>Number of active bones for this object's skeleton (0 when unskinned).</summary>
         public uint BoneCount;
 
-        /// <summary>Structured-buffer alignment padding.</summary>
-        public uint Pad2;
+        /// <summary>First continuation record after the eight inline morphs in the same object buffer.</summary>
+        public uint MorphPageBase;
     }
 
     /// <summary>Cascaded shadow, sky, IBL, and probe GI constants.</summary>

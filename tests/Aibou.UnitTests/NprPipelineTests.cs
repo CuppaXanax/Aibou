@@ -2,6 +2,7 @@ using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Rendering;
+using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Materials;
 using Aibou.Shaders.Generated;
 using Xunit;
@@ -67,29 +68,38 @@ public sealed class NprPipelineTests
     }
 
     [Fact]
-    public void MorphSelection_PicksStrongestCurrentOrPreviousTargetsBeyondEight()
+    public void MorphPages_PreserveEveryActiveTargetAndDoNotOverwriteAdjacentInstances()
     {
-        var current = new float[12];
-        var previous = new float[12];
-        for (int i = 1; i < 10; i++)
+        var current = new float[32];
+        var previous = new float[32];
+        for (int i = 1; i <= 17; i++)
         {
             current[i] = i * 0.01f;
         }
 
-        current[10] = 0.8f;
-        previous[11] = -0.9f;
-        var block = new ObjectDataBlock();
+        previous[29] = -0.9f;
+        current[31] = 1f;
+        var records = new ObjectDataBlock[2];
+        int count = records.Length;
+        FrameObjectUploader.StageMorphs(ref records, 0, ref count, current, previous, 30);
+        FrameObjectUploader.StageMorphs(ref records, 1, ref count, previous, current, 32);
 
-        RendererSubsystem.SetMorphWeights(ref block, current, previous, 0f, 12);
-
-        Assert.Equal(8u, block.ActiveMorphCount);
-        Assert.Equal(11u, block.MorphIndices0.X);
-        Assert.Equal(10u, block.MorphIndices0.Y);
-        Assert.Equal(9u, block.MorphIndices0.Z);
-        Assert.Equal(4u, block.MorphIndices1.W);
-        Assert.Equal(-0.9f, block.MorphWeightsPrev0.X);
-        Assert.Equal(0.8f, block.MorphWeightsCurr0.Y);
-        Assert.Equal(0f, block.MorphWeightsCurr0.X);
+        Assert.Equal(18u, records[0].ActiveMorphCount);
+        Assert.Equal(19u, records[1].ActiveMorphCount);
+        Assert.Equal(1u, records[0].MorphIndices0.X);
+        Assert.Equal(8u, records[0].MorphIndices1.W);
+        ref var firstPage = ref records[records[0].MorphPageBase];
+        Assert.Equal(9u, firstPage.MorphIndices0.X);
+        Assert.Equal(16u, firstPage.MorphIndices1.W);
+        ref var lastPage = ref records[records[0].MorphPageBase + 1];
+        Assert.Equal(current[17], lastPage.MorphWeightsCurr0.X);
+        Assert.Equal(29u, lastPage.MorphIndices0.Y);
+        Assert.Equal(-0.9f, lastPage.MorphWeightsPrev0.Y);
+        Assert.Equal(0f, lastPage.MorphWeightsCurr0.Y);
+        ref var secondInstance = ref records[records[1].MorphPageBase + 1];
+        Assert.Equal(-0.9f, secondInstance.MorphWeightsCurr0.Y);
+        Assert.Equal(31u, secondInstance.MorphIndices0.Z);
+        Assert.Equal(1f, secondInstance.MorphWeightsPrev0.Z);
     }
 
     [Fact]
@@ -98,7 +108,8 @@ public sealed class NprPipelineTests
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/Outline.hlsl", out string outline));
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Aibou/VertexFactory.hlsli", out string vertex));
         Assert.Contains("smoothedNormals[vertexId]", outline, StringComparison.Ordinal);
-        Assert.Contains("morphDeltas[offset]", outline, StringComparison.Ordinal);
+        Assert.Contains("EvaluateMorphs(", outline, StringComparison.Ordinal);
+        Assert.Contains("morphDeltas[offset]", vertex, StringComparison.Ordinal);
         Assert.Contains("output.IndirectColor", outline, StringComparison.Ordinal);
         Assert.Contains("o.Color = input.Color", vertex, StringComparison.Ordinal);
         Assert.DoesNotContain("input.Color.x == 0.0", vertex, StringComparison.Ordinal);

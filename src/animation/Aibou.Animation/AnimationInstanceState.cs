@@ -11,7 +11,7 @@ namespace Aibou.Animation;
 internal sealed class AnimationInstanceState
 {
     public const int MaxBones = 512;
-    public const int MaxMorphs = 16;
+    public DeformationHandle SharedPose;
 
     public bool Active;
     public AibouSkeleton Skeleton = null!;
@@ -36,24 +36,36 @@ internal sealed class AnimationInstanceState
     public readonly Matrix4x4[] CurrentSkinMatrices = new Matrix4x4[MaxBones];
     public readonly Matrix4x4[] PreviousSkinMatrices = new Matrix4x4[MaxBones];
 
-    public readonly float[] CurrentMorphWeights = new float[MaxMorphs];
-    public readonly float[] PreviousMorphWeights = new float[MaxMorphs];
-    public readonly float[] MorphOverrides = new float[MaxMorphs];
-    public readonly bool[] HasMorphOverride = new bool[MaxMorphs];
+    public float[] CurrentMorphWeights = [];
+    public float[] PreviousMorphWeights = [];
+    public float[] MorphOverrides = [];
+    public bool[] HasMorphOverride = [];
     public int MorphCount;
     public int BoneCount;
 
-    public void InitializeIdentity(AibouSkeleton skeleton, int morphCount, float boundRadius)
+    public void InitializeIdentity(AibouSkeleton skeleton, int morphCount, float boundRadius, DeformationHandle sharedPose = default)
     {
-        Active = true;
-        Skeleton = skeleton;
+        ArgumentOutOfRangeException.ThrowIfNegative(morphCount);
         if (skeleton.Joints.Length > MaxBones)
         {
             throw new ArgumentException($"A skeleton cannot exceed {MaxBones} joints.", nameof(skeleton));
         }
 
-        BoneCount = skeleton.Joints.Length;
-        MorphCount = System.Math.Min(morphCount, MaxMorphs);
+        if (morphCount > CurrentMorphWeights.Length)
+        {
+            CurrentMorphWeights = new float[morphCount];
+            PreviousMorphWeights = new float[morphCount];
+            MorphOverrides = new float[morphCount];
+            HasMorphOverride = new bool[morphCount];
+        }
+        Active = true;
+        Skeleton = skeleton;
+        SharedPose = sharedPose;
+        BoneCount = sharedPose.IsValid ? 0 : skeleton.Joints.Length;
+        MorphCount = morphCount;
+        SkeletonDirty = false;
+        PreviousPoseNeedsSync = false;
+        MorphDirty = false;
         BaseBoundRadius = boundRadius;
         CurrentClip = null;
         BlendFromClip = null;

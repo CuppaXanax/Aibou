@@ -2,6 +2,7 @@
 Aibou.Abstractions.DeformationFrameData
 Aibou.Abstractions.DeformationFrameData.DeformationFrameData() -> void
 Aibou.Abstractions.DeformationFrameData.DeformationFrameData(System.ReadOnlySpan<System.Numerics.Matrix4x4> currentBones, System.ReadOnlySpan<System.Numerics.Matrix4x4> previousBones, System.ReadOnlySpan<float> currentMorphs, System.ReadOnlySpan<float> previousMorphs, Aibou.Core.Math.BoundingSphere localBounds, ulong poseVersion) -> void
+Aibou.Abstractions.DeformationFrameData.DeformationFrameData(System.ReadOnlySpan<System.Numerics.Matrix4x4> currentBones, System.ReadOnlySpan<System.Numerics.Matrix4x4> previousBones, System.ReadOnlySpan<float> currentMorphs, System.ReadOnlySpan<float> previousMorphs, Aibou.Core.Math.BoundingSphere localBounds, ulong poseVersion, Aibou.Abstractions.DeformationHandle sharedPose) -> void
 Aibou.Abstractions.DeformationHandle
 Aibou.Abstractions.DeformationHandle.DeformationHandle() -> void
 Aibou.Abstractions.DeformationHandle.DeformationHandle(uint Value) -> void
@@ -48,6 +49,7 @@ readonly Aibou.Abstractions.DeformationFrameData.LocalBounds -> Aibou.Core.Math.
 readonly Aibou.Abstractions.DeformationFrameData.PoseVersion -> ulong
 readonly Aibou.Abstractions.DeformationFrameData.PreviousBoneMatrices -> System.ReadOnlySpan<System.Numerics.Matrix4x4>
 readonly Aibou.Abstractions.DeformationFrameData.PreviousMorphWeights -> System.ReadOnlySpan<float>
+readonly Aibou.Abstractions.DeformationFrameData.SharedPose -> Aibou.Abstractions.DeformationHandle
 readonly Aibou.Core.Math.BoundingSphere.Center -> System.Numerics.Vector3
 readonly Aibou.Core.Math.BoundingSphere.Radius -> float
 readonly Aibou.Core.Math.Color4.A -> float
