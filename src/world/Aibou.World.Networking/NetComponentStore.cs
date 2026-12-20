@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Networking;
@@ -31,6 +32,7 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
 
     // Client-side per-field ordering table.
     private readonly FieldOrderKey[] _clientFieldKeys;
+    private readonly byte[] _mergeScratch;
 
     public NetComponentStore(int componentIndex, INetComponentSerializer<T> serializer)
     {
@@ -50,6 +52,7 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
         _connSentRefs = [];
         _evictionFallbacks = [];
         _clientFieldKeys = [];
+        _mergeScratch = [];
     }
 
     private NetComponentStore(
@@ -87,6 +90,7 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
         }
 
         _clientFieldKeys = new FieldOrderKey[maxNetEntities * serializer.FieldCount];
+        _mergeScratch = new byte[PacketBufferPool.SafePayloadBudget];
     }
 
     public int ComponentIndex { get; }
@@ -121,7 +125,8 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
                 (_lastRawValues.LongLength * tSize) +
                 _hasLastRaw.LongLength +
                 (_evictionFallbacks.LongLength * sizeof(long)) +
-                (_clientFieldKeys.LongLength * Unsafe.SizeOf<FieldOrderKey>());
+                (_clientFieldKeys.LongLength * Unsafe.SizeOf<FieldOrderKey>()) +
+                _mergeScratch.LongLength;
 
             for (int c = 0; c < _connBaselines.Length; c++)
             {
@@ -507,11 +512,11 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
 
                 if (canRemove)
                 {
+                    world.Table<T>().Remove(entityId);
                     for (int f = 0; f < fieldCount; f++)
                     {
                         _clientFieldKeys[keyBase + f] = new FieldOrderKey(packetTick, packetSequence);
                     }
-                    world.Table<T>().Remove(entityId);
                 }
             }
             return true;
@@ -535,7 +540,7 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
         }
 
         T baseline = (!isCreate && hasExisting) ? existing : default;
-        if (!_serializer.TryReadDelta(ref reader, in baseline, out T decoded))
+        if (!_serializer.TryReadDelta(ref reader, in baseline, out T decoded) || reader.HasError)
         {
             return false;
         }
@@ -554,10 +559,9 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
                 continue;
             }
 
-            ref FieldOrderKey key = ref _clientFieldKeys[keyBase + f];
+            ref readonly FieldOrderKey key = ref _clientFieldKeys[keyBase + f];
             if (!key.HasValue || IsNewer(packetTick, packetSequence, key.Tick, key.Sequence))
             {
-                key = new FieldOrderKey(packetTick, packetSequence);
                 applyMask |= bit;
             }
         }
@@ -567,24 +571,30 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
             return true;
         }
 
-        if (!hasExisting || applyMask == incomingFieldMask)
+        if (hasExisting && applyMask != incomingFieldMask)
         {
-            world.Table<T>().Set(entityId, in decoded);
-            return true;
+            // Re-encode only newer fields. A failed merge must leave the packet retryable.
+            var writer = new NetBitWriter(_mergeScratch);
+            _serializer.WriteDelta(ref writer, in decoded, in existing, applyMask);
+            int length = writer.Flush();
+            if (writer.Overflowed)
+            {
+                return false;
+            }
+
+            var mergeReader = new NetBitReader(_mergeScratch.AsSpan(0, length));
+            if (!_serializer.TryReadDelta(ref mergeReader, in existing, out decoded) || mergeReader.HasError)
+            {
+                return false;
+            }
         }
 
-        // Partial reorder: merge ONLY the newer fields in applyMask onto existing.
-        Span<byte> scratch = stackalloc byte[512];
-        var w = new NetBitWriter(scratch);
-        _serializer.WriteDelta(ref w, in decoded, in existing, applyMask);
-        if (!w.Overflowed)
+        world.Table<T>().Set(entityId, in decoded);
+        while (applyMask != 0)
         {
-            int len = w.Flush();
-            var r = new NetBitReader(scratch.Slice(0, len));
-            if (_serializer.TryReadDelta(ref r, in existing, out T merged))
-            {
-                world.Table<T>().Set(entityId, in merged);
-            }
+            int field = BitOperations.TrailingZeroCount(applyMask);
+            _clientFieldKeys[keyBase + field] = new FieldOrderKey(packetTick, packetSequence);
+            applyMask &= applyMask - 1;
         }
 
         return true;

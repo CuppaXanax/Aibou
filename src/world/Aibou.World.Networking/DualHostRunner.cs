@@ -89,7 +89,7 @@ public sealed class DualHostRunner : IDisposable
         NetConditionerOptions? clientToServerConditioner = null,
         int tickRateHz = 60,
         int maxNetEntities = 2048,
-        int maxPacketsPerTick = 16,
+        int maxPacketsPerTick = ReplicationManager.DefaultMaxPacketsPerTick,
         JobScheduler? sharedJobs = null,
         bool ownsSharedJobs = false)
     {

@@ -41,7 +41,7 @@ public sealed class NetServerOptions
     /// <summary>
     /// Gets or sets the maximum number of MTU packets sent per connection per fixed tick. Defaults to 16.
     /// </summary>
-    public int MaxPacketsPerTick { get; set; } = 16;
+    public int MaxPacketsPerTick { get; set; } = ReplicationManager.DefaultMaxPacketsPerTick;
 
     /// <summary>
     /// Gets or sets the maximum number of catch-up fixed ticks executed per frame after a hitch. Defaults to 64.

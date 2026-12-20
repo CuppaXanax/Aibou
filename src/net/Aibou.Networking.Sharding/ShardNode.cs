@@ -9,7 +9,7 @@ public sealed class ShardNode
     private readonly Dictionary<ShardId, PeerLink> _peers = [];
     private readonly List<NetEntityId> _iterationScratch = [];
     private readonly byte[] _wireScratch = new byte[ShardAuthorityTransfer.MaxWireBytes];
-    private readonly ShardId[] _neighborScratch = new ShardId[16];
+    private ShardId[] _neighborScratch = [];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ShardNode"/> class.
@@ -126,19 +126,23 @@ public sealed class ShardNode
         return false;
     }
 
+    /// <summary>Gets the number of states required by <see cref="CopyTrackedStates"/>.</summary>
+    public int TrackedStateCount => _entities.Count;
+
     /// <summary>
     /// Copies all tracked entity states (authoritative and border proxies) on this shard into <paramref name="destination"/>.
     /// </summary>
+    /// <exception cref="ArgumentException">The destination is shorter than <see cref="TrackedStateCount"/>.</exception>
     public int CopyTrackedStates(Span<ShardEntityState> destination)
     {
+        if (destination.Length < TrackedStateCount)
+        {
+            throw new ArgumentException("Insufficient space for all tracked states.", nameof(destination));
+        }
+
         int count = 0;
         foreach (EntityRecord rec in _entities.Values)
         {
-            if (count >= destination.Length)
-            {
-                break;
-            }
-
             destination[count++] = ToState(rec);
         }
 
@@ -362,7 +366,7 @@ public sealed class ShardNode
 
     private void ReplicateBorderProxies(EntityRecord rec, NetTick tick)
     {
-        int neighborCount = Directory.FindBorderNeighborShards(rec.X, rec.Z, ShardId, _neighborScratch);
+        int neighborCount = Directory.FindBorderNeighborShards(rec.X, rec.Z, ShardId, ref _neighborScratch);
         for (int i = 0; i < neighborCount; i++)
         {
             ShardId neighbor = _neighborScratch[i];

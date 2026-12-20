@@ -423,9 +423,7 @@ public sealed partial class ReplicationManager
             return;
         }
 
-        int maxPackets = deferSend
-            ? System.Math.Min(MaxPacketsPerTick, conn.PreparedBuffers.Length)
-            : MaxPacketsPerTick;
+        int maxPackets = MaxPacketsPerTick;
 
         int packetsWritten = 0;
         int scannedTotal = 0;

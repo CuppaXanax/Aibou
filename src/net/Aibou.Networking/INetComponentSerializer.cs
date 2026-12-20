@@ -34,6 +34,8 @@ public interface INetComponentSerializer<T> where T : unmanaged
     /// <summary>
     /// Writes a delta-encoded component payload for the fields specified in <paramref name="changeMask"/>.
     /// </summary>
+    /// <remarks>Each field subset must fit within <see cref="PacketBufferPool.SafePayloadBudget"/> bytes.
+    /// Receivers may re-encode a subset when merging reordered packets; overflow rejects the update.</remarks>
     /// <param name="writer">The destination bit writer.</param>
     /// <param name="current">The latest quantized component state.</param>
     /// <param name="baseline">The baseline quantized component state.</param>

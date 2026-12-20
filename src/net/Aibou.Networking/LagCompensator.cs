@@ -38,7 +38,7 @@ public sealed class LagCompensator
         _frameTicks = new NetTick[historyCapacity];
         _frameCounts = new int[historyCapacity];
         _frameValid = new bool[historyCapacity];
-        _hitboxes = new HitboxSnapshot[historyCapacity * maxEntitiesPerTick];
+        _hitboxes = new HitboxSnapshot[checked(historyCapacity * maxEntitiesPerTick)];
     }
 
     /// <summary>Gets the number of historical tick slots in the ring.</summary>
@@ -86,13 +86,18 @@ public sealed class LagCompensator
     /// <summary>
     /// Records a full span of hitboxes for <paramref name="tick"/>.
     /// </summary>
+    /// <exception cref="ArgumentException">The frame exceeds <see cref="MaxEntitiesPerTick"/>. History is unchanged.</exception>
     public void RecordTick(NetTick tick, ReadOnlySpan<HitboxSnapshot> hitboxes)
     {
+        if (hitboxes.Length > MaxEntitiesPerTick)
+        {
+            throw new ArgumentException($"Frame exceeds {nameof(MaxEntitiesPerTick)} ({MaxEntitiesPerTick}).", nameof(hitboxes));
+        }
+
         BeginTick(tick);
         int slot = (int)(tick.Value & (uint)_mask);
-        int count = System.Math.Min(hitboxes.Length, MaxEntitiesPerTick);
-        hitboxes.Slice(0, count).CopyTo(_hitboxes.AsSpan(slot * MaxEntitiesPerTick, count));
-        _frameCounts[slot] = count;
+        hitboxes.CopyTo(_hitboxes.AsSpan(slot * MaxEntitiesPerTick, hitboxes.Length));
+        _frameCounts[slot] = hitboxes.Length;
     }
 
     /// <summary>

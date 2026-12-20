@@ -10,6 +10,9 @@ namespace Aibou.World.Networking;
 /// </summary>
 public sealed partial class ReplicationManager
 {
+    /// <summary>Default packet budget per connection per fixed tick, for both immediate and deferred sends.</summary>
+    public const int DefaultMaxPacketsPerTick = 16;
+
     private const byte FlagHasReplicationData = 1 << 0;
     private const byte FlagAckOnly = 1 << 1;
 
@@ -29,6 +32,7 @@ public sealed partial class ReplicationManager
     private readonly INetComponentStore[] _stores;
     private readonly int _maxNetEntities;
     private readonly int _maxConnections;
+    private int _maxPacketsPerTick;
     private readonly int _sentPacketRingSize;
     private readonly int _sentPacketRingMask;
     private readonly int _sentRecordRingCapacity;
@@ -114,7 +118,7 @@ public sealed partial class ReplicationManager
         int maxNetEntities = 2048,
         int maxLocalEntities = 131072,
         int maxConnections = 8,
-        int maxPacketsPerTick = 16)
+        int maxPacketsPerTick = DefaultMaxPacketsPerTick)
         : this(
             role,
             registry,
@@ -164,7 +168,7 @@ public sealed partial class ReplicationManager
         Registry = registry;
         _maxNetEntities = maxNetEntities;
         _maxConnections = maxConnections;
-        MaxPacketsPerTick = maxPacketsPerTick;
+        _maxPacketsPerTick = maxPacketsPerTick;
         BaselineRingDepth = baselineRingDepth;
         MaxInScopePerConnection = maxInScopePerConnection;
 
@@ -213,7 +217,6 @@ public sealed partial class ReplicationManager
         _freeNetCount = maxNetEntities;
 
         int compCount = System.Math.Max(1, _stores.Length);
-        int maxPreparedPackets = System.Math.Clamp(maxPacketsPerTick, 1, 16);
         _connections = new ConnectionState[maxConnections];
         for (int i = 0; i < maxConnections; i++)
         {
@@ -223,7 +226,7 @@ public sealed partial class ReplicationManager
                 compCount,
                 _sentPacketRingSize,
                 _sentRecordRingCapacity,
-                maxPreparedPackets);
+                maxPacketsPerTick);
         }
 
         _activeConnectionSlots = new int[maxConnections];
@@ -260,7 +263,7 @@ public sealed partial class ReplicationManager
     public int SentRecordRingCapacity => _sentRecordRingCapacity;
 
     /// <summary>Gets the estimated preallocated managed memory footprint in bytes for this <see cref="ReplicationManager"/> and its internal tables.</summary>
-    public long EstimatedPreallocatedMemoryBytes { get; }
+    public long EstimatedPreallocatedMemoryBytes { get; private set; }
 
     /// <summary>Gets or sets the tick threshold after which a dirty object skipped due to bit budget increments <see cref="ReplicationQualityMetrics.StarvedObjectEvents"/>. Defaults to 10.</summary>
     public int StarvationThresholdTicks
@@ -319,7 +322,25 @@ public sealed partial class ReplicationManager
     }
 
     /// <summary>Gets or sets the maximum number of MTU-sized packets sent per connection during a single fixed tick.</summary>
-    public int MaxPacketsPerTick { get; set; }
+    /// <remarks>Configure between ticks. Raising the high-water mark reserves reusable deferred-send buffers for every connection.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The budget is not positive.</exception>
+    public int MaxPacketsPerTick
+    {
+        get => _maxPacketsPerTick;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+            if (value > _connections[0].PreparedBuffers.Length)
+            {
+                foreach (ConnectionState connection in _connections)
+                {
+                    connection.ReservePreparedPackets(value);
+                }
+                EstimatedPreallocatedMemoryBytes = ComputeEstimatedPreallocatedMemoryBytes();
+            }
+            _maxPacketsPerTick = value;
+        }
+    }
 
     /// <summary>Gets or sets the lazily allocated capacity of the optional commit-boundary transport event queue.</summary>
     /// <remarks>Configure before the first <see cref="QueueTransportEventsForCommit"/> call.</remarks>
@@ -954,8 +975,8 @@ public sealed partial class ReplicationManager
         public readonly int[] ScratchRelevant;
         public readonly int[] ScratchDirty;
         public readonly int[] ScratchSelected;
-        public readonly byte[][] PreparedBuffers;
-        public readonly int[] PreparedPacketLengths;
+        public byte[][] PreparedBuffers = [];
+        public int[] PreparedPacketLengths = [];
 
         public long EstimatedMemoryBytes
         {
@@ -996,9 +1017,15 @@ public sealed partial class ReplicationManager
             ScratchRelevant = new int[maxInScope * 2];
             ScratchDirty = new int[maxInScope];
             ScratchSelected = new int[maxInScope];
-            PreparedBuffers = new byte[maxPreparedPackets][];
-            PreparedPacketLengths = new int[maxPreparedPackets];
-            for (int i = 0; i < maxPreparedPackets; i++)
+            ReservePreparedPackets(maxPreparedPackets);
+        }
+
+        public void ReservePreparedPackets(int capacity)
+        {
+            int previous = PreparedBuffers.Length;
+            Array.Resize(ref PreparedBuffers, capacity);
+            PreparedPacketLengths = new int[capacity];
+            for (int i = previous; i < capacity; i++)
             {
                 PreparedBuffers[i] = new byte[PacketBufferPool.SafePayloadBudget];
             }

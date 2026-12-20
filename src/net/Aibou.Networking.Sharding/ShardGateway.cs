@@ -7,8 +7,8 @@ public sealed class ShardGateway
 {
     private readonly Dictionary<ShardId, ShardNode> _shards = [];
     private readonly Dictionary<ulong, ClientBinding> _clients = [];
-    private readonly ShardEntityState[] _shardScratch = new ShardEntityState[4096];
-    private readonly ShardId[] _neighborScratch = new ShardId[16];
+    private ShardEntityState[] _shardScratch = [];
+    private ShardId[] _neighborScratch = [];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ShardGateway"/> class.
@@ -141,6 +141,7 @@ public sealed class ShardGateway
     /// <summary>
     /// Builds a deduplicated, hysteresis-stabilized merged view of entities visible to <paramref name="sessionToken"/> across its primary shard and neighboring border shards.
     /// </summary>
+    /// <exception cref="ArgumentException">The results span cannot hold the full view. Culling grace is not advanced.</exception>
     public int BuildMergedView(ulong sessionToken, Span<ShardEntityState> results)
     {
         if (!IsOnline || !_clients.TryGetValue(sessionToken, out ClientBinding? binding))
@@ -173,7 +174,7 @@ public sealed class ShardGateway
         binding.MergedScratch.Clear();
         CollectFromShard(primaryShard, viewX, viewZ, radiusSq, binding.MergedScratch);
 
-        int neighborCount = Directory.FindBorderNeighborShards(viewX, viewZ, primaryShard.ShardId, _neighborScratch);
+        int neighborCount = Directory.FindBorderNeighborShards(viewX, viewZ, primaryShard.ShardId, ref _neighborScratch);
         for (int i = 0; i < neighborCount; i++)
         {
             if (_shards.TryGetValue(_neighborScratch[i], out ShardNode? neighbor))
@@ -195,6 +196,12 @@ public sealed class ShardGateway
             }
         }
 
+        int required = binding.MergedScratch.Count + binding.GraceScratch.Count;
+        if (results.Length < required)
+        {
+            throw new ArgumentException($"The merged view requires {required} states.", nameof(results));
+        }
+
         binding.Visible.Clear();
         foreach (KeyValuePair<NetEntityId, ShardEntityState> kvp in binding.MergedScratch)
         {
@@ -210,11 +217,6 @@ public sealed class ShardGateway
         int count = 0;
         foreach (VisibleEntry entry in binding.Visible.Values)
         {
-            if (count >= results.Length)
-            {
-                break;
-            }
-
             results[count++] = entry.State;
         }
 
@@ -228,6 +230,10 @@ public sealed class ShardGateway
         float radiusSq,
         Dictionary<NetEntityId, ShardEntityState> merged)
     {
+        if (_shardScratch.Length < shard.TrackedStateCount)
+        {
+            _shardScratch = new ShardEntityState[System.Math.Max(shard.TrackedStateCount, _shardScratch.Length * 2)];
+        }
         int tracked = shard.CopyTrackedStates(_shardScratch);
         for (int i = 0; i < tracked; i++)
         {

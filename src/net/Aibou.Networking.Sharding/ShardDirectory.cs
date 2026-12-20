@@ -71,18 +71,40 @@ public sealed class ShardDirectory
     /// <summary>
     /// Finds all neighboring shards (excluding <paramref name="primaryShard"/>) whose extended border band covers (<paramref name="x"/>, <paramref name="z"/>).
     /// </summary>
+    /// <exception cref="ArgumentException">The results span cannot hold all matching neighbors.</exception>
     public int FindBorderNeighborShards(float x, float z, ShardId primaryShard, Span<ShardId> results)
     {
-        int count = 0;
         lock (_gate)
         {
-            for (int i = 0; i < _bounds.Count && count < results.Length; i++)
+            return CollectBorderNeighbors(x, z, primaryShard, results);
+        }
+    }
+
+    internal int FindBorderNeighborShards(float x, float z, ShardId primaryShard, ref ShardId[] scratch)
+    {
+        lock (_gate)
+        {
+            // Size and enumerate under one lock so registration cannot invalidate the upper bound.
+            if (scratch.Length < _bounds.Count)
             {
-                ShardBounds b = _bounds[i];
-                if (b.ShardId != primaryShard && b.IntersectsExtended(x, z))
+                scratch = new ShardId[_bounds.Count];
+            }
+            return CollectBorderNeighbors(x, z, primaryShard, scratch);
+        }
+    }
+
+    private int CollectBorderNeighbors(float x, float z, ShardId primaryShard, Span<ShardId> results)
+    {
+        int count = 0;
+        foreach (ShardBounds b in _bounds)
+        {
+            if (b.ShardId != primaryShard && b.IntersectsExtended(x, z))
+            {
+                if (count == results.Length)
                 {
-                    results[count++] = b.ShardId;
+                    throw new ArgumentException("Insufficient space for all border neighbors.", nameof(results));
                 }
+                results[count++] = b.ShardId;
             }
         }
 
