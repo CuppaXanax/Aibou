@@ -112,7 +112,7 @@ public sealed partial class UdpNetTransport : INetTransport
         _events = new SpscRing<NetTransportEvent>(2048);
         _recvBuffer = new byte[_pool.BufferSize + AeadDataHeaderSize + AeadTagSize + 32];
         _sendBuffer = new byte[_pool.BufferSize + AeadDataHeaderSize + AeadTagSize + 32];
-        _recvAddress = new SocketAddress(AddressFamily.InterNetwork);
+        _recvAddress = new SocketAddress(AddressFamily.InterNetworkV6);
         _connectToken = connectToken;
         _heartbeatIntervalTicks = (long)(heartbeatIntervalSeconds * Stopwatch.Frequency);
         _timeoutTicks = (long)(timeoutSeconds * Stopwatch.Frequency);
@@ -155,7 +155,7 @@ public sealed partial class UdpNetTransport : INetTransport
             {
                 Active = false,
                 ConnectionId = new NetConnectionId((uint)i),
-                Address = new SocketAddress(AddressFamily.InterNetwork)
+                Address = new SocketAddress(AddressFamily.InterNetworkV6)
             };
         }
 
@@ -219,9 +219,9 @@ public sealed partial class UdpNetTransport : INetTransport
     }
 
     /// <summary>
-    /// Creates a non-blocking UDP server transport bound to <paramref name="bindAddress"/> and <paramref name="port"/>.
+    /// Legacy server factory retained for source compatibility. It throws because this overload cannot supply the key required for secure UDP.
     /// </summary>
-    /// <param name="bindAddress">The local IPv4 address to bind (e.g., <see cref="IPAddress.Loopback"/> or <see cref="IPAddress.Any"/>).</param>
+    /// <param name="bindAddress">The local IPv4 or IPv6 address to bind. IPv4 addresses use the dual-stack IPv6 socket.</param>
     /// <param name="port">The local UDP port, or <c>0</c> for an OS-assigned ephemeral port.</param>
     /// <param name="maxConnections">The maximum number of simultaneous client peers. Defaults to 64.</param>
     /// <param name="connectToken">The shared 32-bit connect token verified during handshake.</param>
@@ -245,21 +245,13 @@ public sealed partial class UdpNetTransport : INetTransport
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(timeoutSeconds);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(heartbeatIntervalSeconds);
 
-        Socket socket = CreateUdpSocket(bindAddress, port);
-        return new UdpNetTransport(
-            isServer: true,
-            socket: socket,
-            maxConnections: maxConnections,
-            connectToken: connectToken,
-            heartbeatIntervalSeconds: heartbeatIntervalSeconds,
-            timeoutSeconds: timeoutSeconds,
-            bufferPool: bufferPool,
-            remoteServerAddress: null,
-            encryptionKey: ReadOnlySpan<byte>.Empty);
+        throw new InvalidOperationException(
+            "UDP encryption is required. Use the UdpNetTransportOptions overload with a 32-byte EncryptionKey; " +
+            "local tests may explicitly set AllowInsecureForLocalTesting on loopback.");
     }
 
     /// <summary>
-    /// Creates a non-blocking UDP server transport configured with <paramref name="options"/>, including optional 32-byte ChaCha20-Poly1305 AEAD encryption.
+    /// Creates a non-blocking dual-stack UDP server transport configured with <paramref name="options"/>.
     /// </summary>
     public static UdpNetTransport CreateServer(
         IPAddress bindAddress,
@@ -275,11 +267,7 @@ public sealed partial class UdpNetTransport : INetTransport
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.TimeoutSeconds);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.HeartbeatIntervalSeconds);
 
-        ReadOnlySpan<byte> key = options.EncryptionKey is null ? ReadOnlySpan<byte>.Empty : options.EncryptionKey;
-        if (!key.IsEmpty && key.Length != EncryptionKeySize)
-        {
-            throw new ArgumentException($"EncryptionKey must be exactly {EncryptionKeySize} bytes.", nameof(options));
-        }
+        ReadOnlySpan<byte> key = ValidateEncryptionKey(options, bindAddress);
 
         Socket socket = CreateUdpSocket(bindAddress, port);
         try
@@ -303,7 +291,7 @@ public sealed partial class UdpNetTransport : INetTransport
     }
 
     /// <summary>
-    /// Creates a non-blocking UDP client transport targeting <paramref name="serverAddress"/>:<paramref name="serverPort"/> and initiates the connect-token handshake.
+    /// Legacy client factory retained for source compatibility. It throws because this overload cannot supply the key required for secure UDP.
     /// </summary>
     public static UdpNetTransport CreateClient(
         IPAddress serverAddress,
@@ -320,22 +308,13 @@ public sealed partial class UdpNetTransport : INetTransport
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(timeoutSeconds);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(heartbeatIntervalSeconds);
 
-        Socket socket = CreateUdpSocket(IPAddress.Any, 0);
-        SocketAddress remoteAddr = new IPEndPoint(serverAddress, serverPort).Serialize();
-        return new UdpNetTransport(
-            isServer: false,
-            socket: socket,
-            maxConnections: 1,
-            connectToken: connectToken,
-            heartbeatIntervalSeconds: heartbeatIntervalSeconds,
-            timeoutSeconds: timeoutSeconds,
-            bufferPool: bufferPool,
-            remoteServerAddress: remoteAddr,
-            encryptionKey: ReadOnlySpan<byte>.Empty);
+        throw new InvalidOperationException(
+            "UDP encryption is required. Use the UdpNetTransportOptions overload with a 32-byte EncryptionKey; " +
+            "local tests may explicitly set AllowInsecureForLocalTesting on loopback.");
     }
 
     /// <summary>
-    /// Creates a non-blocking UDP client transport configured with <paramref name="options"/>, including optional 32-byte ChaCha20-Poly1305 AEAD encryption.
+    /// Creates a non-blocking UDP client transport configured with <paramref name="options"/>.
     /// </summary>
     public static UdpNetTransport CreateClient(
         IPAddress serverAddress,
@@ -350,14 +329,10 @@ public sealed partial class UdpNetTransport : INetTransport
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.TimeoutSeconds);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.HeartbeatIntervalSeconds);
 
-        ReadOnlySpan<byte> key = options.EncryptionKey is null ? ReadOnlySpan<byte>.Empty : options.EncryptionKey;
-        if (!key.IsEmpty && key.Length != EncryptionKeySize)
-        {
-            throw new ArgumentException($"EncryptionKey must be exactly {EncryptionKeySize} bytes.", nameof(options));
-        }
+        ReadOnlySpan<byte> key = ValidateEncryptionKey(options, serverAddress);
 
-        Socket socket = CreateUdpSocket(IPAddress.Any, 0);
-        SocketAddress remoteAddr = new IPEndPoint(serverAddress, serverPort).Serialize();
+        Socket socket = CreateUdpSocket(IPAddress.IPv6Any, 0);
+        SocketAddress remoteAddr = new IPEndPoint(ToDualStackAddress(serverAddress), serverPort).Serialize();
         try
         {
             return new UdpNetTransport(
@@ -376,6 +351,50 @@ public sealed partial class UdpNetTransport : INetTransport
             socket.Dispose();
             throw;
         }
+    }
+
+    private static ReadOnlySpan<byte> ValidateEncryptionKey(UdpNetTransportOptions options, IPAddress localOrRemoteAddress)
+    {
+        byte[]? key = options.EncryptionKey;
+        if (key is { Length: > 0 })
+        {
+            if (key.Length != EncryptionKeySize)
+            {
+                throw new ArgumentException($"EncryptionKey must be exactly {EncryptionKeySize} bytes.", nameof(options));
+            }
+
+            return key;
+        }
+
+        if (!options.AllowInsecureForLocalTesting)
+        {
+            throw new ArgumentException(
+                $"EncryptionKey is required for UDP. Set {nameof(UdpNetTransportOptions.AllowInsecureForLocalTesting)} " +
+                "only for loopback tests.",
+                nameof(options));
+        }
+
+        if (!IsLoopbackAddress(localOrRemoteAddress))
+        {
+            throw new ArgumentException(
+                $"{nameof(UdpNetTransportOptions.AllowInsecureForLocalTesting)} is permitted only for loopback endpoints.",
+                nameof(options));
+        }
+
+        return ReadOnlySpan<byte>.Empty;
+    }
+
+    private static bool IsLoopbackAddress(IPAddress address) =>
+        IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
+
+    private static IPAddress ToDualStackAddress(IPAddress address)
+    {
+        if (address.Equals(IPAddress.Any))
+        {
+            return IPAddress.IPv6Any;
+        }
+
+        return address.AddressFamily == AddressFamily.InterNetwork ? address.MapToIPv6() : address;
     }
 
     /// <inheritdoc />

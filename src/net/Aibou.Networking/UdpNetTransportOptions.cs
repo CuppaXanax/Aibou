@@ -1,7 +1,7 @@
 namespace Aibou.Networking;
 
 /// <summary>
-/// Configures a <see cref="UdpNetTransport"/> server or client endpoint, including optional 32-byte ChaCha20-Poly1305 AEAD packet encryption.
+/// Configures a <see cref="UdpNetTransport"/> server or client endpoint, including required 32-byte ChaCha20-Poly1305 AEAD packet encryption.
 /// </summary>
 public sealed class UdpNetTransportOptions
 {
@@ -31,7 +31,13 @@ public sealed class UdpNetTransportOptions
     public PacketBufferPool? BufferPool { get; set; }
 
     /// <summary>
-    /// Gets or sets an optional 32-byte symmetric key enabling ChaCha20-Poly1305 AEAD authentication and encryption on all Data, Heartbeat, and Disconnect packets.
+    /// Gets or sets the required 32-byte symmetric key enabling ChaCha20-Poly1305 AEAD authentication and encryption on all Data, Heartbeat, and Disconnect packets.
     /// </summary>
     public byte[]? EncryptionKey { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether to explicitly allow unencrypted UDP for local tests. This is accepted only when the server binds to
+    /// a loopback address or the client targets a loopback address. Defaults to <see langword="false"/>.
+    /// </summary>
+    public bool AllowInsecureForLocalTesting { get; set; }
 }

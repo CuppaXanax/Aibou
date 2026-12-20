@@ -49,9 +49,17 @@ public sealed partial class UdpNetTransport
     }
     private static bool SocketAddressesEqual(SocketAddress a, SocketAddress b)
     {
-        if (a.Size != b.Size)
+        if (a.Family != b.Family || a.Size != b.Size)
         {
             return false;
+        }
+
+        if (a.Family == AddressFamily.InterNetworkV6 && a.Size >= 8)
+        {
+            ReadOnlySpan<byte> left = a.Buffer.Span.Slice(0, a.Size);
+            ReadOnlySpan<byte> right = b.Buffer.Span.Slice(0, b.Size);
+            return left.Slice(0, 4).SequenceEqual(right.Slice(0, 4)) &&
+                left.Slice(8).SequenceEqual(right.Slice(8));
         }
 
         return a.Buffer.Span.Slice(0, a.Size).SequenceEqual(b.Buffer.Span.Slice(0, b.Size));
@@ -63,9 +71,10 @@ public sealed partial class UdpNetTransport
     }
     private static Socket CreateUdpSocket(IPAddress bindAddress, int port)
     {
-        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        var socket = new Socket(AddressFamily.InterNetworkV6, SocketType.Dgram, ProtocolType.Udp);
         try
         {
+            socket.DualMode = true;
             // B3: Disable ICMP port-unreachable connection-reset errors on desktop sockets where supported.
             const int udpConnResetIoctl = -1744830452;
             try
@@ -82,7 +91,7 @@ public sealed partial class UdpNetTransport
             }
 
             socket.Blocking = false;
-            socket.Bind(new IPEndPoint(bindAddress, port));
+            socket.Bind(new IPEndPoint(ToDualStackAddress(bindAddress), port));
             return socket;
         }
         catch

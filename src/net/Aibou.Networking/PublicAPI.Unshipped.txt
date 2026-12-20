@@ -432,6 +432,8 @@ Aibou.Networking.UdpNetTransport.RejectedPacketCount.get -> long
 static Aibou.Networking.UdpNetTransport.CreateClient(System.Net.IPAddress! serverAddress, int serverPort, Aibou.Networking.UdpNetTransportOptions! options) -> Aibou.Networking.UdpNetTransport!
 static Aibou.Networking.UdpNetTransport.CreateServer(System.Net.IPAddress! bindAddress, int port, Aibou.Networking.UdpNetTransportOptions! options) -> Aibou.Networking.UdpNetTransport!
 Aibou.Networking.UdpNetTransportOptions
+Aibou.Networking.UdpNetTransportOptions.AllowInsecureForLocalTesting.get -> bool
+Aibou.Networking.UdpNetTransportOptions.AllowInsecureForLocalTesting.set -> void
 Aibou.Networking.UdpNetTransportOptions.BufferPool.get -> Aibou.Networking.PacketBufferPool?
 Aibou.Networking.UdpNetTransportOptions.BufferPool.set -> void
 Aibou.Networking.UdpNetTransportOptions.ConnectToken.get -> uint
