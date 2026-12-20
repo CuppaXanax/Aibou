@@ -119,66 +119,6 @@ public sealed class CoreDiagnosticsTests
     }
 
     [Fact]
-    public void JobScheduler_ReportsCompiledGraphNodeFaultAndCancellationMetrics()
-    {
-        long completedNodes = 0;
-        long faults = 0;
-        long cancellations = 0;
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = (instrument, meterListener) =>
-        {
-            if (instrument.Meter.Name == EngineDiagnostics.MeterName)
-            {
-                meterListener.EnableMeasurementEvents(instrument);
-            }
-        };
-        listener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
-        {
-            switch (instrument.Name)
-            {
-                case "aibou.jobs.graph.nodes":
-                    completedNodes += measurement;
-                    break;
-                case "aibou.jobs.graph.fault.count":
-                    faults += measurement;
-                    break;
-                case "aibou.jobs.graph.cancel.count":
-                    cancellations += measurement;
-                    break;
-            }
-        });
-        listener.Start();
-
-        using var scheduler = new JobScheduler(workerCount: 2);
-        var successfulGraph = new JobGraphBuilder();
-        successfulGraph.Add(static () => { });
-        successfulGraph.Add(static () => { });
-        scheduler.Complete(scheduler.Execute(successfulGraph.Compile()));
-
-        var faultGraph = new JobGraphBuilder();
-        faultGraph.Add(static () => throw new InvalidOperationException("instrumented fault"));
-        Assert.Throws<InvalidOperationException>(() => scheduler.Complete(scheduler.Execute(faultGraph.Compile())));
-
-        using var entered = new ManualResetEventSlim();
-        using var release = new ManualResetEventSlim();
-        var cancelGraph = new JobGraphBuilder();
-        cancelGraph.Add(() =>
-        {
-            entered.Set();
-            release.Wait();
-        });
-        JobHandle cancellationFence = scheduler.Execute(cancelGraph.Compile());
-        Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
-        scheduler.Cancel(cancellationFence);
-        release.Set();
-        Assert.Throws<OperationCanceledException>(() => scheduler.Complete(cancellationFence));
-
-        Assert.True(completedNodes >= 4);
-        Assert.True(faults >= 1);
-        Assert.True(cancellations >= 1);
-    }
-
-    [Fact]
     public void EntityCountGauge_TracksWorldLifetimeAndReset()
     {
         var observedCounts = new Dictionary<long, long>();

@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
+using Aibou.Core.Diagnostics;
 using Aibou.Core.Jobs;
 using Aibou.World;
 using Xunit;
@@ -377,6 +379,116 @@ public sealed class JobSchedulerTests
     }
 
     [Fact]
+    public void JobScheduler_IndependentGraphRunsWhileAnotherWorkerIsBlocked()
+    {
+        using var scheduler = new JobScheduler(workerCount: 2);
+        using var blockerEntered = new ManualResetEventSlim();
+        using var releaseBlocker = new ManualResetEventSlim();
+        using var independentStarted = new ManualResetEventSlim();
+
+        var blockerBuilder = new JobGraphBuilder();
+        blockerBuilder.Add(() =>
+        {
+            blockerEntered.Set();
+            releaseBlocker.Wait();
+        });
+        var independentBuilder = new JobGraphBuilder();
+        independentBuilder.Add(() => independentStarted.Set());
+
+        JobHandle blocker = scheduler.Execute(blockerBuilder.Compile());
+        JobHandle independent = default;
+        try
+        {
+            Assert.True(blockerEntered.Wait(TimeSpan.FromSeconds(5)));
+            independent = scheduler.Execute(independentBuilder.Compile());
+            Assert.True(independentStarted.Wait(TimeSpan.FromSeconds(5)),
+                "A free worker was not woken for an independent graph.");
+            Assert.False(scheduler.IsCompleted(blocker));
+        }
+        finally
+        {
+            releaseBlocker.Set();
+        }
+
+        scheduler.Complete(blocker);
+        scheduler.Complete(independent);
+    }
+
+    [Fact]
+    public async Task JobScheduler_RangeDispatchDoesNotWaitForGraphWorker()
+    {
+        using var scheduler = new JobScheduler(workerCount: 2);
+        using var blockerEntered = new ManualResetEventSlim();
+        using var releaseBlocker = new ManualResetEventSlim();
+        var builder = new JobGraphBuilder();
+        builder.Add(() =>
+        {
+            blockerEntered.Set();
+            releaseBlocker.Wait();
+        });
+        JobHandle blocker = scheduler.Execute(builder.Compile());
+        int processed = 0;
+
+        try
+        {
+            Assert.True(blockerEntered.Wait(TimeSpan.FromSeconds(5)));
+            Task dispatch = Task.Run(() => scheduler.DispatchParallelFor(
+                64,
+                batchSize: 1,
+                (_, _, _) => Interlocked.Increment(ref processed),
+                adaptiveInlineThreshold: 0));
+            Assert.True(await Task.WhenAny(dispatch, Task.Delay(TimeSpan.FromSeconds(5))) == dispatch,
+                "Range dispatch waited for a worker blocked in an unrelated graph callback.");
+            await dispatch;
+            Assert.Equal(64, processed);
+        }
+        finally
+        {
+            releaseBlocker.Set();
+        }
+
+        scheduler.Complete(blocker);
+    }
+
+    [Fact]
+    public void JobScheduler_RepeatedFanOutBeyondWorkerCountKeepsWorkersDraining()
+    {
+        const int workerCount = 3;
+        const int rounds = 6;
+        const int fanOut = workerCount * 2;
+        using var scheduler = new JobScheduler(workerCount);
+        using var barrier = new Barrier(workerCount);
+        int[] executions = new int[rounds * fanOut];
+        int[] workerIds = new int[executions.Length];
+
+        var builder = new JobGraphBuilder();
+        JobNodeHandle previous = builder.Add(static () => { });
+        for (int round = 0; round < rounds; round++)
+        {
+            var leaves = new JobNodeHandle[fanOut];
+            for (int leaf = 0; leaf < fanOut; leaf++)
+            {
+                int index = round * fanOut + leaf;
+                leaves[leaf] = builder.Add(() =>
+                {
+                    Interlocked.Increment(ref executions[index]);
+                    Volatile.Write(ref workerIds[index], Environment.CurrentManagedThreadId);
+                    Assert.True(barrier.SignalAndWait(TimeSpan.FromSeconds(5)),
+                        "A repeated fan-out did not run on all persistent workers.");
+                }, previous);
+            }
+
+            previous = builder.Add(static () => { }, leaves);
+        }
+
+        JobGraph graph = builder.Compile();
+        scheduler.Complete(scheduler.Execute(graph));
+
+        Assert.All(executions, count => Assert.Equal(1, count));
+        Assert.True(workerIds.Distinct().Count() >= workerCount);
+    }
+
+    [Fact]
     public void JobScheduler_CompiledGraphIsReusableAndRejectsStaleFences()
     {
         using var scheduler = new JobScheduler(workerCount: 2);
@@ -393,6 +505,61 @@ public sealed class JobSchedulerTests
         Assert.Throws<InvalidOperationException>(() => scheduler.Complete(first));
         scheduler.Complete(second);
         Assert.Equal(2, runs);
+    }
+
+    [Fact]
+    public void JobScheduler_ReportsCallbackExecutionOnCurrentThread()
+    {
+        using var scheduler = new JobScheduler(workerCount: 2);
+        Assert.False(scheduler.IsExecutingOnCurrentThread);
+
+        bool graphCallbackObserved = false;
+        var builder = new JobGraphBuilder();
+        builder.Add(() => Volatile.Write(ref graphCallbackObserved, scheduler.IsExecutingOnCurrentThread));
+        scheduler.Complete(scheduler.Execute(builder.Compile()));
+        Assert.True(graphCallbackObserved);
+        Assert.False(scheduler.IsExecutingOnCurrentThread);
+
+        bool dispatchCallbackObserved = false;
+        scheduler.DispatchParallelFor(64, 1, (_, _, _) =>
+            Volatile.Write(ref dispatchCallbackObserved, scheduler.IsExecutingOnCurrentThread),
+            adaptiveInlineThreshold: 0);
+        Assert.True(dispatchCallbackObserved);
+        Assert.False(scheduler.IsExecutingOnCurrentThread);
+    }
+
+    [Fact]
+    public async Task JobScheduler_ConcurrentGraphSubmissionsReceiveUniqueGenerations()
+    {
+        using var scheduler = new JobScheduler(workerCount: 4);
+        const int graphCount = 32;
+        var graphs = new JobGraph[graphCount];
+        var submissions = new Task<JobHandle>[graphCount];
+        using var start = new ManualResetEventSlim();
+        for (int i = 0; i < graphCount; i++)
+        {
+            var builder = new JobGraphBuilder();
+            builder.Add(static () => { });
+            graphs[i] = builder.Compile();
+        }
+
+        for (int i = 0; i < graphCount; i++)
+        {
+            int graphIndex = i;
+            submissions[i] = Task.Run(() =>
+            {
+                start.Wait();
+                return scheduler.Execute(graphs[graphIndex]);
+            });
+        }
+
+        start.Set();
+        JobHandle[] handles = await Task.WhenAll(submissions).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(graphCount, handles.Select(handle => handle.Generation).Distinct().Count());
+        foreach (JobHandle handle in handles)
+        {
+            scheduler.Complete(handle);
+        }
     }
 
     [Fact]
@@ -424,6 +591,46 @@ public sealed class JobSchedulerTests
     }
 
     [Fact]
+    public void JobScheduler_FaultMetricDoesNotReportCancellation()
+    {
+        long faults = 0;
+        long cancellations = 0;
+        using var faultMetricObserved = new ManualResetEventSlim();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Meter.Name == EngineDiagnostics.MeterName)
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+        {
+            if (instrument.Name == "aibou.jobs.graph.fault.count")
+            {
+                if (Interlocked.Add(ref faults, measurement) > 0)
+                {
+                    faultMetricObserved.Set();
+                }
+            }
+            else if (instrument.Name == "aibou.jobs.graph.cancel.count")
+            {
+                Interlocked.Add(ref cancellations, measurement);
+            }
+        });
+        listener.Start();
+
+        using var scheduler = new JobScheduler(workerCount: 2);
+        var builder = new JobGraphBuilder();
+        builder.Add(static () => throw new InvalidOperationException("instrumented fault"));
+
+        Assert.Throws<InvalidOperationException>(() => scheduler.Complete(scheduler.Execute(builder.Compile())));
+        Assert.True(faultMetricObserved.Wait(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, Volatile.Read(ref faults));
+        Assert.Equal(0, Volatile.Read(ref cancellations));
+    }
+
+    [Fact]
     public async Task JobScheduler_CancelStopsPendingGraphNodesAndDisposeDrainsRunningNodes()
     {
         var scheduler = new JobScheduler(workerCount: 2);
@@ -449,6 +656,66 @@ public sealed class JobSchedulerTests
         Assert.Throws<OperationCanceledException>(() => scheduler.Complete(fence));
         Assert.Equal(0, dependentRuns);
         Assert.Throws<ObjectDisposedException>(() => scheduler.Execute(new JobGraphBuilder().Compile()));
+    }
+
+    [Fact]
+    public async Task JobScheduler_ConcurrentExecuteCancelAndDisposeDrainsAcceptedSubmission()
+    {
+        for (int iteration = 0; iteration < 8; iteration++)
+        {
+            using var scheduler = new JobScheduler(workerCount: 1);
+            using var start = new ManualResetEventSlim();
+            using var entered = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            var builder = new JobGraphBuilder();
+            builder.Add(() =>
+            {
+                entered.Set();
+                release.Wait();
+            });
+            JobGraph graph = builder.Compile();
+
+            Task<JobHandle?> submission = Task.Run<JobHandle?>(() =>
+            {
+                start.Wait();
+                try
+                {
+                    return scheduler.Execute(graph);
+                }
+                catch (ObjectDisposedException)
+                {
+                    return null;
+                }
+            });
+            Task dispose = Task.Run(async () =>
+            {
+                start.Wait();
+                await scheduler.DisposeAsync();
+            });
+
+            JobHandle? accepted = null;
+            try
+            {
+                start.Set();
+                accepted = await submission.WaitAsync(TimeSpan.FromSeconds(5));
+                if (accepted is JobHandle fence)
+                {
+                    Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+                    scheduler.Cancel(fence);
+                }
+            }
+            finally
+            {
+                start.Set();
+                release.Set();
+            }
+
+            await dispose.WaitAsync(TimeSpan.FromSeconds(5));
+            if (accepted is JobHandle acceptedFence)
+            {
+                Assert.Throws<OperationCanceledException>(() => scheduler.Complete(acceptedFence));
+            }
+        }
     }
 
     [Fact]
