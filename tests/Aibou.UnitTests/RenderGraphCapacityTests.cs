@@ -152,6 +152,36 @@ public sealed class RenderGraphCapacityTests
         Assert.True(graph.LastPassProfiles.IsEmpty);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(256)]
+    public void ExternalBackBufferReturnsToPresentOnFirstFrameAndAfterResourceGrowth(int unrelatedTextures)
+    {
+        using var device = new WebGpuRhiDevice(new());
+        using var graph = new RenderGraph(device);
+        var cmd = new RecordingCommands();
+        RenderGraphResourceId backBuffer = default;
+        var backBufferHandle = new RhiTextureHandle(1000);
+        graph.AddPass(new Pass("back-buffer-state", b =>
+        {
+            backBuffer = b.FindTexture("BackBuffer");
+            b.UseTexture(backBuffer, RhiResourceState.ShaderResource);
+        }));
+
+        graph.BeginFrame();
+        for (int i = 0; i < unrelatedTextures; i++)
+        {
+            graph.ImportExternalTexture($"external-{i}", new((uint)i + 1), RhiResourceState.Common);
+        }
+        graph.ImportExternalTexture("BackBuffer", backBufferHandle, RhiResourceState.RenderTarget);
+        graph.CompileAndExecute(cmd, null!, null!, 0, 0);
+
+        Assert.Contains(cmd.Barriers, barrier =>
+            barrier.Texture == backBufferHandle &&
+            barrier.Before == RhiResourceState.ShaderResource &&
+            barrier.After == RhiResourceState.Present);
+    }
+
     [Fact]
     public void BackendWithoutOutOfPassClearFallsBackForSequentialRenderTargetLifetimes()
     {
@@ -490,23 +520,33 @@ public sealed class RenderGraphCapacityTests
         using var device = new WebGpuRhiDevice(new());
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
+        RenderGraphResourceId history = default;
         RenderGraphResourceId probesA = default;
         RenderGraphResourceId probesB = default;
+        RenderGraphResourceId laterCompatible = default;
         var aHandles = new RhiTextureHandle[2];
         var bHandles = new RhiTextureHandle[2];
+        var laterHandles = new RhiTextureHandle[2];
         var desc = new RhiTextureDesc(6, 4, RhiFormat.R16G16B16A16_Float,
-            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource);
+            RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst);
         graph.AddPass(new Pass("probe-ping-pong", b =>
         {
+            (history, _) = b.DeclareHistoryTexture("probe-history", desc);
             probesA = b.DeclareTransientTexture("GiProbesA", desc);
-            probesB = b.DeclareTransientTexture("GiProbesB", desc);
-            b.UseTexture(probesA, RhiResourceState.ShaderResource);
-            b.UseTexture(probesB, RhiResourceState.RenderTarget);
-        }, c =>
+            b.CopyTexture(history, probesA);
+        }, c => aHandles[c.FrameIndex] = c.GetTexture(probesA)));
+        graph.AddPass(new Pass("probe-ping-pong-next", b =>
         {
-            aHandles[c.FrameIndex] = c.GetTexture(probesA);
-            bHandles[c.FrameIndex] = c.GetTexture(probesB);
-        }, RenderPassScope.BeforeViews));
+            history = b.FindTexture("probe-history");
+            probesB = b.DeclareTransientTexture("GiProbesB", desc);
+            b.CopyTexture(history, probesB);
+        }, c => bHandles[c.FrameIndex] = c.GetTexture(probesB)));
+        graph.AddPass(new Pass("later-compatible-copy", b =>
+        {
+            history = b.FindTexture("probe-history");
+            laterCompatible = b.DeclareTransientTexture("later-compatible", desc);
+            b.CopyTexture(history, laterCompatible);
+        }, c => laterHandles[c.FrameIndex] = c.GetTexture(laterCompatible)));
 
         for (ulong frame = 0; frame < 2; frame++)
         {
@@ -516,7 +556,10 @@ public sealed class RenderGraphCapacityTests
 
         Assert.Equal(aHandles[0], aHandles[1]);
         Assert.Equal(bHandles[0], bHandles[1]);
+        Assert.Equal(laterHandles[0], laterHandles[1]);
         Assert.NotEqual(aHandles[0], bHandles[0]);
+        Assert.NotEqual(aHandles[0], laterHandles[0]);
+        Assert.NotEqual(bHandles[0], laterHandles[0]);
     }
 
     [Fact]

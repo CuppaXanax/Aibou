@@ -184,6 +184,7 @@ public sealed class RenderGraph : IDisposable
     {
         EnsureCapacity(ref _resources, _resourceCount + 1);
         int idx = _resourceCount++;
+        InitializeAliasSlot(idx);
         _resources[idx] = new GraphTextureNode
         {
             Name = name,
@@ -257,6 +258,7 @@ public sealed class RenderGraph : IDisposable
         }
 
         int idx = _resourceCount++;
+        InitializeAliasSlot(idx);
         _resources[idx] = new GraphTextureNode
         {
             Name = name,
@@ -333,6 +335,7 @@ public sealed class RenderGraph : IDisposable
         PooledTexture prevTex = prevSlot == 0 ? pair.Slot0 : pair.Slot1;
 
         int currentIdx = _resourceCount++;
+        InitializeAliasSlot(currentIdx);
         _resources[currentIdx] = new GraphTextureNode
         {
             Name = name,
@@ -346,6 +349,7 @@ public sealed class RenderGraph : IDisposable
         };
 
         int prevIdx = _resourceCount++;
+        InitializeAliasSlot(prevIdx);
         _resources[prevIdx] = new GraphTextureNode
         {
             Name = pair.PreviousName,
@@ -420,6 +424,12 @@ public sealed class RenderGraph : IDisposable
         EnsureCapacity(ref _aliasSlots, required);
     }
 
+    private void InitializeAliasSlot(int resourceIndex)
+    {
+        EnsureCapacity(ref _aliasSlotForResource, resourceIndex + 1);
+        _aliasSlotForResource[resourceIndex] = -1;
+    }
+
     private static RhiResourceState InitialState(in RhiTextureDesc desc) =>
         (desc.Usage & RhiTextureUsage.DepthStencil) != 0
             ? RhiResourceState.DepthWrite
@@ -458,7 +468,8 @@ public sealed class RenderGraph : IDisposable
     {
         clearState = default;
         ref GraphTextureNode node = ref _resources[index];
-        if (node.IsExternal || node.HistoryKey.HasValue || node.ViewIndex != viewIndex ||
+        if (node.IsExternal || node.HistoryKey.HasValue ||
+            node.Name is "GiProbesA" or "GiProbesB" || node.ViewIndex != viewIndex ||
             _firstUsePass[index] < 0 || !node.Handle.IsValid ||
             node.Desc.Width == 0 || node.Desc.Height == 0 || node.Desc.MipLevels != 1 || node.Desc.ArraySize != 1 ||
             node.Desc.Format is <= RhiFormat.Unknown or > RhiFormat.ASTC_4x4_UNorm ||
