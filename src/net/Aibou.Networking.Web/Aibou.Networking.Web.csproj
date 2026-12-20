@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk;Microsoft.NET.Sdk.StaticWebAssets">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Networking.Web</AssemblyName>
+    <RootNamespace>Aibou.Networking.Web</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Aibou.Networking\Aibou.Networking.csproj" />
+  </ItemGroup>
+</Project>

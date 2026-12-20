@@ -11,4 +11,20 @@ public readonly record struct SignalingMessage(
     SignalingMessageKind Kind,
     string SenderPeerId,
     string TargetPeerId,
-    string Payload);
+    string Payload)
+{
+    /// <summary>Initializes a signaling message with optional protocol metadata such as an ICE SDP media ID.</summary>
+    public SignalingMessage(
+        SignalingMessageKind kind,
+        string senderPeerId,
+        string targetPeerId,
+        string payload,
+        string? metadata)
+        : this(kind, senderPeerId, targetPeerId, payload)
+    {
+        Metadata = metadata;
+    }
+
+    /// <summary>Gets optional protocol metadata accompanying the payload.</summary>
+    public string? Metadata { get; init; }
+}
