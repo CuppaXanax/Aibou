@@ -7,7 +7,6 @@
     <PackageReference Include="R3" Version="1.3.0" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
     <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
     <ProjectReference Include="..\..\platforms\Aibou.Platform\Aibou.Platform.csproj" />
     <ProjectReference Include="..\..\platforms\Aibou.Input\Aibou.Input.csproj" />

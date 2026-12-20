@@ -1,6 +1,6 @@
 using System.Numerics;
 using System.Text;
-using Aibou.Abstractions;
+using Aibou.Core.Deformation;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Hosting;

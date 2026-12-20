@@ -1,7 +1,4 @@
-using System.Numerics;
-using Aibou.Core.Math;
-
-namespace Aibou.Abstractions;
+namespace Aibou.Core.Deformation;
 
 /// <summary>
 /// Identifies an active skeletal or morph-target deformation instance across animation and rendering subsystems.

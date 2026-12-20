@@ -4,7 +4,6 @@
     <RootNamespace>Aibou.Physics</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
     <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
     <ProjectReference Include="..\Aibou.World\Aibou.World.csproj" />
   </ItemGroup>

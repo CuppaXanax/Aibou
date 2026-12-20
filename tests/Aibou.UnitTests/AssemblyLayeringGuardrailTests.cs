@@ -36,35 +36,34 @@ public sealed class AssemblyLayeringGuardrailTests
 
     private static readonly Dictionary<string, string[]> AllowedDependencies = new(StringComparer.Ordinal)
     {
-        ["Aibou.Abstractions"] = [],
-        ["Aibou.Core"] = ["Aibou.Abstractions"],
+        ["Aibou.Core"] = [],
         ["Aibou.ComponentModel"] = [],
         ["Aibou.GameApplication"] = ["Aibou.Core"],
         ["Aibou.Extensions.Hosting"] = ["Aibou.GameApplication", "Microsoft.AspNetCore.App"],
         ["Aibou.Content"] = ["Aibou.ComponentModel", "Aibou.Core", "StbImageSharp"],
         ["Aibou.Content.Compression"] = ["Aibou.Content", "NativeCompressions"],
-        ["Aibou.Runtime"] = ["Aibou.Abstractions", "Aibou.Core"],
+        ["Aibou.Runtime"] = ["Aibou.Core"],
         ["Aibou.Rhi"] = ["Aibou.Core"],
         ["Aibou.Rhi.D3D12"] = ["Aibou.Core", "Aibou.Rhi", "TerraFX.Interop.Windows"],
         ["Aibou.Rhi.Vulkan"] = ["Aibou.Core", "Aibou.Rhi"],
         ["Aibou.Rhi.WebGpu"] = ["Aibou.Core", "Aibou.Rhi"],
         ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Platform", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
-        ["Aibou.Drawing"] = ["Aibou.Abstractions", "Aibou.Core"],
-        ["Aibou.Drawing.Gpu"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Drawing", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
-        ["Aibou.Drawing.Software"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Drawing", "Aibou.Surfaces"],
+        ["Aibou.Drawing"] = ["Aibou.Core"],
+        ["Aibou.Drawing.Gpu"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
+        ["Aibou.Drawing.Software"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.Surfaces"],
         ["Aibou.Shaders"] = [],
-        ["Aibou.Vfx"] = ["Aibou.Abstractions", "Aibou.Animation", "Aibou.Core", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator"],
+        ["Aibou.Vfx"] = ["Aibou.Animation", "Aibou.Core", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator"],
         ["Aibou.Animation"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.Animation.Vector"] = ["Aibou.Animation", "Aibou.Drawing"],
         ["Aibou.Animation.Vector.Preview"] = ["Aibou.Animation.Vector", "Aibou.Cinematics.Movie", "Aibou.Drawing.Software"],
         ["Aibou.Animation.MotionCapture.Core"] = ["Aibou.Core"],
         ["Aibou.Animation.MotionCapture"] = ["Aibou.Animation.MotionCapture.Core", "Aibou.Animation"],
-        ["Aibou.Animation.Rigging"] = ["Aibou.Abstractions", "Aibou.Animation", "Aibou.Content", "Aibou.Core"],
-        ["Aibou.World"] = ["Aibou.Abstractions", "Aibou.Core"],
-        ["Aibou.World.Networking"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Networking", "Aibou.World"],
-        ["Aibou.World.Rendering"] = ["Aibou.Abstractions", "Aibou.Animation", "Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.World"],
-        ["Aibou.Physics"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.World"],
-        ["Aibou.Navigation"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.World"],
+        ["Aibou.Animation.Rigging"] = ["Aibou.Animation", "Aibou.Content", "Aibou.Core"],
+        ["Aibou.World"] = ["Aibou.Core"],
+        ["Aibou.World.Networking"] = ["Aibou.Core", "Aibou.Networking", "Aibou.World"],
+        ["Aibou.World.Rendering"] = ["Aibou.Animation", "Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.World"],
+        ["Aibou.Physics"] = ["Aibou.Core", "Aibou.World"],
+        ["Aibou.Navigation"] = ["Aibou.Core", "Aibou.World"],
         ["Aibou.Levels"] = ["Aibou.Content", "Aibou.Core", "Aibou.World", "MemoryPack"],
         ["Aibou.Levels.Physics"] = ["Aibou.Content", "Aibou.Core", "Aibou.Levels", "Aibou.Physics", "Aibou.World"],
         ["Aibou.Levels.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Levels", "Aibou.World", "Aibou.World.Rendering"],
@@ -79,27 +78,27 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Audio.Web"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Audio.Windows"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Audio.Linux"] = ["Aibou.Audio", "Aibou.Core"],
-        ["Aibou.Networking"] = ["Aibou.Abstractions", "Aibou.Core"],
+        ["Aibou.Networking"] = ["Aibou.Core"],
         ["Aibou.Networking.Web"] = ["Aibou.Networking"],
         ["Aibou.Networking.Lockstep"] = ["Aibou.Core", "Aibou.Networking"],
         ["Aibou.Networking.Physics"] = ["Aibou.Core", "Aibou.Networking", "Aibou.Physics", "Aibou.World", "Aibou.World.Networking"],
-        ["Aibou.Networking.Sharding"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Networking"],
-        ["Aibou.Input"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Platform"],
+        ["Aibou.Networking.Sharding"] = ["Aibou.Core", "Aibou.Networking"],
+        ["Aibou.Input"] = ["Aibou.Core", "Aibou.Platform"],
         ["Aibou.Platform"] = ["Aibou.Core"],
         ["Aibou.Platform.Web"] = ["Aibou.Core", "Aibou.Platform"],
         ["Aibou.Platform.Windows"] = ["Aibou.Core", "Aibou.Platform"],
         ["Aibou.Platform.Linux"] = ["Aibou.Core", "Aibou.Platform"],
-        ["Aibou.Plugin.Avalonia"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Surfaces", "Avalonia", "Avalonia.Headless", "Avalonia.Skia", "Avalonia.Themes.Fluent", "R3"],
+        ["Aibou.Plugin.Avalonia"] = ["Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Surfaces", "Avalonia", "Avalonia.Headless", "Avalonia.Skia", "Avalonia.Themes.Fluent", "R3"],
         ["Aibou.Plugin.Box2D"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "Box2D.NET"],
         ["Aibou.Plugin.DotRecast"] = ["Aibou.Core", "Aibou.Navigation", "DotRecast.Detour", "DotRecast.Detour.Crowd", "DotRecast.Recast"],
         ["Aibou.Plugin.Jolt"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "JoltPhysicsSharp"],
         ["Aibou.Plugin.LibDataChannel"] = ["Aibou.Networking"],
-        ["Aibou.Surfaces"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Drawing", "Aibou.Input", "Aibou.Platform"],
-        ["Aibou.UI"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Surfaces", "R3"],
+        ["Aibou.Surfaces"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.Input", "Aibou.Platform"],
+        ["Aibou.UI"] = ["Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Surfaces", "R3"],
         ["Aibou.Development"] = ["Aibou.Content", "Aibou.Core"],
-        ["Aibou.GameTest"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.Input", "Aibou.Platform"],
-        ["Aibou.GameTest.Rendering"] = ["Aibou.Abstractions", "Aibou.Core", "Aibou.GameTest", "Aibou.Rendering", "Aibou.Rhi"],
-        ["Aibou.GameTest.World"] = ["Aibou.Abstractions", "Aibou.Content", "Aibou.Core", "Aibou.GameTest", "Aibou.Input", "Aibou.Levels", "Aibou.Networking", "Aibou.Platform", "Aibou.World", "Aibou.World.Networking"],
+        ["Aibou.GameTest"] = ["Aibou.Core", "Aibou.Input", "Aibou.Platform"],
+        ["Aibou.GameTest.Rendering"] = ["Aibou.Core", "Aibou.GameTest", "Aibou.Rendering", "Aibou.Rhi"],
+        ["Aibou.GameTest.World"] = ["Aibou.Content", "Aibou.Core", "Aibou.GameTest", "Aibou.Input", "Aibou.Levels", "Aibou.Networking", "Aibou.Platform", "Aibou.World", "Aibou.World.Networking"],
     };
 
     [Fact]
@@ -134,11 +133,11 @@ public sealed class AssemblyLayeringGuardrailTests
         (Dictionary<string, HashSet<string>> graph, Dictionary<string, string> categories) = ParseSrcGraph(repoRoot);
 
         HashSet<string> worldClosure = ComputeClosure(graph, "Aibou.World");
-        Assert.Subset(new HashSet<string>(["Aibou.Abstractions", "Aibou.Core"], StringComparer.Ordinal), worldClosure);
+        Assert.Subset(new HashSet<string>(["Aibou.Core"], StringComparer.Ordinal), worldClosure);
         Assert.DoesNotContain("Aibou.Networking", worldClosure);
 
         HashSet<string> runtimeClosure = ComputeClosure(graph, "Aibou.Runtime");
-        Assert.Subset(new HashSet<string>(["Aibou.Abstractions", "Aibou.Core"], StringComparer.Ordinal), runtimeClosure);
+        Assert.Subset(new HashSet<string>(["Aibou.Core"], StringComparer.Ordinal), runtimeClosure);
         Assert.DoesNotContain("Aibou.Networking", runtimeClosure);
 
         HashSet<string> networkingClosure = ComputeClosure(graph, "Aibou.Networking");

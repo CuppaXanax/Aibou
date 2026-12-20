@@ -1,7 +1,7 @@
 using System.Numerics;
 using Aibou.Core.Math;
 
-namespace Aibou.Abstractions;
+namespace Aibou.Core.Deformation;
 
 /// <summary>
 /// Zero-allocation read-only snapshot of evaluated deformation state for a single frame.

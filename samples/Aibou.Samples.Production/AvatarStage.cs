@@ -1,5 +1,4 @@
 using System.Numerics;
-using Aibou.Abstractions;
 using Aibou.Animation;
 using Aibou.Animation.Avatars;
 using Aibou.Animation.Blending;

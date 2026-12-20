@@ -35,8 +35,8 @@ Aibou.World.Actor.WorldMatrix2D.get -> System.Numerics.Matrix3x2
 Aibou.World.ComponentRemovedHandler<T>
 Aibou.World.Components.AnimatorData
 Aibou.World.Components.AnimatorData.AnimatorData() -> void
-Aibou.World.Components.AnimatorData.AnimatorData(Aibou.Abstractions.DeformationHandle handle) -> void
-Aibou.World.Components.AnimatorData.Handle -> Aibou.Abstractions.DeformationHandle
+Aibou.World.Components.AnimatorData.AnimatorData(Aibou.Core.Deformation.DeformationHandle handle) -> void
+Aibou.World.Components.AnimatorData.Handle -> Aibou.Core.Deformation.DeformationHandle
 Aibou.World.Components.Camera2D
 Aibou.World.Components.Camera2D.BuildViewMatrix(System.Numerics.Vector2 cameraWorldPosition, float cameraRotationRadians, float viewportWidth, float viewportHeight) -> System.Numerics.Matrix3x2
 Aibou.World.Components.Camera2D.Camera2D() -> void

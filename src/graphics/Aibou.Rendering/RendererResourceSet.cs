@@ -1,4 +1,4 @@
-using Aibou.Abstractions;
+using Aibou.Core.Deformation;
 using Aibou.Content;
 using Aibou.Core;
 using Aibou.Rendering.Skinning;

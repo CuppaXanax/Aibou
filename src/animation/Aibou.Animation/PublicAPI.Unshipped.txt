@@ -13,33 +13,33 @@ Aibou.Animation.AnimationSubsystem.MaxInstanceCapacity.get -> int
 Aibou.Animation.AnimationSubsystem.UpdatePolicy.get -> Aibou.Animation.AnimationUpdatePolicy
 Aibou.Animation.AnimationSubsystem.UpdatePolicy.set -> void
 Aibou.Animation.AnimationSubsystem.LastDeltaTime.get -> float
-Aibou.Animation.AnimationSubsystem.ClearJointLocalOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
-Aibou.Animation.AnimationSubsystem.ClearMorphOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
-Aibou.Animation.AnimationSubsystem.CreateInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1) -> Aibou.Abstractions.DeformationHandle
-Aibou.Animation.AnimationSubsystem.CreateMorphStream(Aibou.Abstractions.DeformationHandle pose, int morphTargetCount) -> Aibou.Abstractions.DeformationHandle
-Aibou.Animation.AnimationSubsystem.DestroyInstance(Aibou.Abstractions.DeformationHandle handle) -> void
+Aibou.Animation.AnimationSubsystem.ClearJointLocalOverrides(Aibou.Core.Deformation.DeformationHandle handle) -> void
+Aibou.Animation.AnimationSubsystem.ClearMorphOverrides(Aibou.Core.Deformation.DeformationHandle handle) -> void
+Aibou.Animation.AnimationSubsystem.CreateInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1) -> Aibou.Core.Deformation.DeformationHandle
+Aibou.Animation.AnimationSubsystem.CreateMorphStream(Aibou.Core.Deformation.DeformationHandle pose, int morphTargetCount) -> Aibou.Core.Deformation.DeformationHandle
+Aibou.Animation.AnimationSubsystem.DestroyInstance(Aibou.Core.Deformation.DeformationHandle handle) -> void
 Aibou.Animation.AnimationSubsystem.Dispose() -> void
 Aibou.Animation.AnimationSubsystem.ExecutionOrder.get -> int
 Aibou.Animation.AnimationSubsystem.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
 Aibou.Animation.AnimationSubsystem.Name.get -> string!
-Aibou.Animation.AnimationSubsystem.PlayClip(Aibou.Abstractions.DeformationHandle handle, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!> clipHandle, bool loop = true, float blendDurationSeconds = 0) -> void
-Aibou.Animation.AnimationSubsystem.SetJointLocalOverride(Aibou.Abstractions.DeformationHandle handle, int jointIndex, Aibou.Core.Math.Transform local) -> void
-Aibou.Animation.AnimationSubsystem.SetMorphWeightOverride(Aibou.Abstractions.DeformationHandle handle, int morphIndex, float weight) -> void
+Aibou.Animation.AnimationSubsystem.PlayClip(Aibou.Core.Deformation.DeformationHandle handle, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!> clipHandle, bool loop = true, float blendDurationSeconds = 0) -> void
+Aibou.Animation.AnimationSubsystem.SetJointLocalOverride(Aibou.Core.Deformation.DeformationHandle handle, int jointIndex, Aibou.Core.Math.Transform local) -> void
+Aibou.Animation.AnimationSubsystem.SetMorphWeightOverride(Aibou.Core.Deformation.DeformationHandle handle, int morphIndex, float weight) -> void
 Aibou.Animation.AnimationSubsystem.Shutdown() -> void
 Aibou.Animation.AnimationSubsystem.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
-Aibou.Animation.AnimationSubsystem.TryGetDeformation(Aibou.Abstractions.DeformationHandle handle, out Aibou.Abstractions.DeformationFrameData data) -> bool
+Aibou.Animation.AnimationSubsystem.TryGetDeformation(Aibou.Core.Deformation.DeformationHandle handle, out Aibou.Core.Deformation.DeformationFrameData data) -> bool
 Aibou.Animation.IAnimationSystem
 Aibou.Animation.IAnimationSystem.ActiveInstanceCount.get -> int
 Aibou.Animation.IAnimationSystem.UpdatePolicy.get -> Aibou.Animation.AnimationUpdatePolicy
 Aibou.Animation.IAnimationSystem.UpdatePolicy.set -> void
-Aibou.Animation.IAnimationSystem.ClearJointLocalOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
-Aibou.Animation.IAnimationSystem.ClearMorphOverrides(Aibou.Abstractions.DeformationHandle handle) -> void
-Aibou.Animation.IAnimationSystem.CreateInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1) -> Aibou.Abstractions.DeformationHandle
-Aibou.Animation.IAnimationSystem.CreateMorphStream(Aibou.Abstractions.DeformationHandle pose, int morphTargetCount) -> Aibou.Abstractions.DeformationHandle
-Aibou.Animation.IAnimationSystem.DestroyInstance(Aibou.Abstractions.DeformationHandle handle) -> void
-Aibou.Animation.IAnimationSystem.PlayClip(Aibou.Abstractions.DeformationHandle handle, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!> clipHandle, bool loop = true, float blendDurationSeconds = 0) -> void
-Aibou.Animation.IAnimationSystem.SetJointLocalOverride(Aibou.Abstractions.DeformationHandle handle, int jointIndex, Aibou.Core.Math.Transform local) -> void
-Aibou.Animation.IAnimationSystem.SetMorphWeightOverride(Aibou.Abstractions.DeformationHandle handle, int morphIndex, float weight) -> void
+Aibou.Animation.IAnimationSystem.ClearJointLocalOverrides(Aibou.Core.Deformation.DeformationHandle handle) -> void
+Aibou.Animation.IAnimationSystem.ClearMorphOverrides(Aibou.Core.Deformation.DeformationHandle handle) -> void
+Aibou.Animation.IAnimationSystem.CreateInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouSkeleton!> skeletonHandle, int morphTargetCount = 0, float baseBoundRadius = 1) -> Aibou.Core.Deformation.DeformationHandle
+Aibou.Animation.IAnimationSystem.CreateMorphStream(Aibou.Core.Deformation.DeformationHandle pose, int morphTargetCount) -> Aibou.Core.Deformation.DeformationHandle
+Aibou.Animation.IAnimationSystem.DestroyInstance(Aibou.Core.Deformation.DeformationHandle handle) -> void
+Aibou.Animation.IAnimationSystem.PlayClip(Aibou.Core.Deformation.DeformationHandle handle, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouAnimationClip!> clipHandle, bool loop = true, float blendDurationSeconds = 0) -> void
+Aibou.Animation.IAnimationSystem.SetJointLocalOverride(Aibou.Core.Deformation.DeformationHandle handle, int jointIndex, Aibou.Core.Math.Transform local) -> void
+Aibou.Animation.IAnimationSystem.SetMorphWeightOverride(Aibou.Core.Deformation.DeformationHandle handle, int morphIndex, float weight) -> void
 Aibou.Animation.Avatars.AvatarRuntime
 Aibou.Animation.Avatars.AvatarRuntime.Attach(Aibou.Animation.IAnimationSystem! animation) -> void
 Aibou.Animation.Avatars.AvatarRuntime.AvatarRuntime(Aibou.Content.Assets.AibouModel! model, Aibou.Animation.Humanoid.SkeletonRoleProfile! profile, Aibou.Content.IContentManager? content = null) -> void
@@ -49,7 +49,7 @@ Aibou.Animation.Avatars.AvatarRuntime.Detach() -> void
 Aibou.Animation.Avatars.AvatarRuntime.Evaluate(Aibou.Animation.Blending.SkeletonPose! pose, float deltaSeconds) -> void
 Aibou.Animation.Avatars.AvatarRuntime.GazeTarget.get -> System.Numerics.Vector3?
 Aibou.Animation.Avatars.AvatarRuntime.GazeTarget.set -> void
-Aibou.Animation.Avatars.AvatarRuntime.GetDeformation(int primitiveIndex) -> Aibou.Abstractions.DeformationHandle
+Aibou.Animation.Avatars.AvatarRuntime.GetDeformation(int primitiveIndex) -> Aibou.Core.Deformation.DeformationHandle
 Aibou.Animation.Avatars.AvatarRuntime.GetExpression(string! name) -> float
 Aibou.Animation.Avatars.AvatarRuntime.GetMorphWeights(int primitiveIndex) -> System.ReadOnlySpan<float>
 Aibou.Animation.Avatars.AvatarRuntime.Pose.get -> Aibou.Animation.Blending.SkeletonPose!

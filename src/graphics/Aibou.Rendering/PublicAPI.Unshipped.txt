@@ -495,7 +495,7 @@ Aibou.Rendering.RendererSubsystem.Options.get -> Aibou.Rendering.RendererOptions
 Aibou.Rendering.RendererSubsystem.Presentation.get -> Aibou.Rendering.RenderPresentation
 Aibou.Rendering.RendererSubsystem.ReloadShaders(string? customMainHlslSource = null, string? customPostHlslSource = null) -> void
 Aibou.Rendering.RendererSubsystem.ReloadShadersAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
-Aibou.Rendering.RendererSubsystem.RendererSubsystem(Aibou.Rendering.RendererOptions! options, Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler? compiler = null, Aibou.Content.IContentManager? content = null, Aibou.Abstractions.IDeformationProvider? deformationProvider = null, Aibou.Rendering.Shaders.IShaderSourceProvider? shaderSourceOverride = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> void
+Aibou.Rendering.RendererSubsystem.RendererSubsystem(Aibou.Rendering.RendererOptions! options, Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler? compiler = null, Aibou.Content.IContentManager? content = null, Aibou.Core.Deformation.IDeformationProvider? deformationProvider = null, Aibou.Rendering.Shaders.IShaderSourceProvider? shaderSourceOverride = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> void
 Aibou.Rendering.RendererSubsystem.RenderGraphBarriersLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.RenderGraphPasses.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.RenderGraph.IRenderPass!>!
 Aibou.Rendering.RendererSubsystem.RenderGraphPassesCount.get -> int
@@ -609,7 +609,7 @@ Aibou.Rendering.RenderGraph.RenderPassStage.PostProcess = 300 -> Aibou.Rendering
 Aibou.Rendering.RenderGraph.RenderPassStage.Shadow = 0 -> Aibou.Rendering.RenderGraph.RenderPassStage
 Aibou.Rendering.RenderInstance
 Aibou.Rendering.RenderInstance.Active -> bool
-Aibou.Rendering.RenderInstance.Deformation -> Aibou.Abstractions.DeformationHandle
+Aibou.Rendering.RenderInstance.Deformation -> Aibou.Core.Deformation.DeformationHandle
 Aibou.Rendering.RenderInstance.FaceLightDirectionOverride.get -> System.Numerics.Vector3
 Aibou.Rendering.RenderInstance.FaceLightDirectionOverride.set -> void
 Aibou.Rendering.RenderInstance.HeadForward -> System.Numerics.Vector3
@@ -625,7 +625,7 @@ Aibou.Rendering.RenderInstance.ViewMask -> uint
 Aibou.Rendering.RenderInstance.WorldMatrix -> System.Numerics.Matrix4x4
 Aibou.Rendering.RenderScene
 Aibou.Rendering.RenderScene.ActiveInstanceCount.get -> int
-Aibou.Rendering.RenderScene.AddInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, in System.Numerics.Matrix4x4 worldMatrix, Aibou.Abstractions.DeformationHandle deformation = default(Aibou.Abstractions.DeformationHandle), float lodBias = 1, uint viewMask = 4294967295) -> uint
+Aibou.Rendering.RenderScene.AddInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, in System.Numerics.Matrix4x4 worldMatrix, Aibou.Core.Deformation.DeformationHandle deformation = default(Aibou.Core.Deformation.DeformationHandle), float lodBias = 1, uint viewMask = 4294967295) -> uint
 Aibou.Rendering.RenderScene.BloomIntensity -> float
 Aibou.Rendering.RenderScene.BloomSoftKnee -> float
 Aibou.Rendering.RenderScene.BloomThreshold -> float

@@ -1,5 +1,4 @@
 using System.Numerics;
-using Aibou.Abstractions;
 using Aibou.Rendering;
 using Aibou.Rendering.Sprites;
 using Aibou.World.Components;

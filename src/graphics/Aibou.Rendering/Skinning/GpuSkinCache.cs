@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Aibou.Abstractions;
+using Aibou.Core.Deformation;
 using Aibou.Content.Assets;
 using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Shaders;

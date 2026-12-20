@@ -12,7 +12,7 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Windows\Aibou.Platform.Windows.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.GameApplication\Aibou.GameApplication.csproj" />
-    <ProjectReference Include="..\..\src\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\core\Aibou.Core\Aibou.Core.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Content.Compression\Aibou.Content.Compression.csproj" />
   </ItemGroup>
 </Project>

@@ -4,7 +4,7 @@
 Accepted
 
 ## Context
-Aibou's core subsystems (`Aibou.Abstractions`, `Aibou.Core`, `Aibou.Rhi`, `Aibou.Rendering`, `Aibou.Content`, `Aibou.Animation`) intentionally avoid mandating a gameplay object model. However, building real games directly against raw `RenderScene` integer handles (`uint instanceId`) does not scale ergonomically.
+Aibou's core subsystems (`Aibou.Core`, `Aibou.Rhi`, `Aibou.Rendering`, `Aibou.Content`, `Aibou.Animation`) intentionally avoid mandating a gameplay object model. However, building real games directly against raw `RenderScene` integer handles (`uint instanceId`) does not scale ergonomically.
 
 ## Decision
 Provide an **optional, first-party Dual-Gear NT-Executive World Model** (`Aibou.World`) layered cleanly on top of the core engine:

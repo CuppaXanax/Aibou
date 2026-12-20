@@ -1,5 +1,5 @@
 using System.Numerics;
-using Aibou.Abstractions;
+using Aibou.Core.Deformation;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering;

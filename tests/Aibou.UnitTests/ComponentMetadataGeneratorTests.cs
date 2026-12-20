@@ -416,7 +416,7 @@ public sealed class ComponentMetadataGeneratorTests
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
             .Select(static path => MetadataReference.CreateFromFile(path))
-            .Append(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "Aibou.Abstractions.dll")))
+            .Append(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "Aibou.Core.dll")))
             .ToArray();
         CSharpCompilation compilation = CSharpCompilation.Create(
             "ComponentGeneratorTestAssembly",

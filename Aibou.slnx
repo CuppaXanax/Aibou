@@ -2,7 +2,6 @@
   <Folder Name="/src/core/">
     <Project Path="src/core/Aibou.ComponentModel/Aibou.ComponentModel.csproj" />
     <Project Path="src/core/Aibou.GameApplication/Aibou.GameApplication.csproj" />
-    <Project Path="src/core/Aibou.Abstractions/Aibou.Abstractions.csproj" />
     <Project Path="src/core/Aibou.Core/Aibou.Core.csproj" />
     <Project Path="src/core/Aibou.Content/Aibou.Content.csproj" />
     <Project Path="src/core/Aibou.Content.Compression/Aibou.Content.Compression.csproj" />

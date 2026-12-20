@@ -15,7 +15,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
     <ProjectReference Include="..\Aibou.Benchmarks.GameplayGc\Aibou.Benchmarks.GameplayGc.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Core\Aibou.Core.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.GameApplication\Aibou.GameApplication.csproj" />

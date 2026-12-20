@@ -57,8 +57,7 @@ and the [refactor checklist](M1.REFACTOR.PLAN.MD).
 
 | Project | Role |
 |---|---|
-| `src/core/Aibou.Abstractions` | Lean, zero-dependency cross-subsystem contracts and spatial primitives (`IDeformationProvider`, `DeformationHandle`, `DeformationFrameData`, `Color4`, `BoundingBox`, `BoundingSphere`, `Transform`). |
-| `src/core/Aibou.Core` | Hosting/DI (`AibouHostBuilder`), static memory provisioning (`LinearArena`, `UnmanagedPool<T>`, `FixedRingQueue<T>`, `MemoryBudgetTracker`), and zero-alloc `FrameProfiler`. |
+| `src/core/Aibou.Core` | Spatial primitives (`Aibou.Core.Math`), shared deformation contracts (`Aibou.Core.Deformation`), hosting/DI (`AibouHostBuilder`), static memory provisioning (`LinearArena`, `UnmanagedPool<T>`, `FixedRingQueue<T>`, `MemoryBudgetTracker`), and zero-alloc `FrameProfiler`. |
 | `src/graphics/Aibou.Rhi` | Backend-independent Rendering Hardware Interface contracts (explicit barriers, Graphics/Compute/Transfer queues, bindless descriptor indices, indirect execution, RT/MeshShader capability tiers). |
 | `src/graphics/Aibou.Rhi.D3D12` | Direct3D 12 backend (`TerraFX.Interop.Windows` + `DxcShaderCompiler`) with hardware adapter selection, software fallback, GPU timestamp queries, and bindless SRV heap. |
 | `src/graphics/Aibou.Rendering` | Extensible zero-alloc `RenderGraph` with automatic barrier synthesis, PBR + VRM 1.0 MToon shading, shadows, motion vectors, ACES HDR post-processing, and conventional LOD selection. |

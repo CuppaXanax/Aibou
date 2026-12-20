@@ -1,4 +1,4 @@
-using Aibou.Abstractions;
+using Aibou.Core.Deformation;
 
 namespace Aibou.World.Components;
 

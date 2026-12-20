@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Aibou.Abstractions;
+using Aibou.Core.Deformation;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Rendering.Lighting;

@@ -3,7 +3,4 @@
     <AssemblyName>Aibou.Core</AssemblyName>
     <RootNamespace>Aibou.Core</RootNamespace>
   </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\Aibou.Abstractions\Aibou.Abstractions.csproj" />
-  </ItemGroup>
 </Project>

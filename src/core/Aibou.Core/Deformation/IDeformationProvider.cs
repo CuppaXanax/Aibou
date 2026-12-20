@@ -1,7 +1,4 @@
-using System.Numerics;
-using Aibou.Core.Math;
-
-namespace Aibou.Abstractions;
+namespace Aibou.Core.Deformation;
 
 /// <summary>
 /// Supplies evaluated current-frame and previous-frame skinning matrices, morph weights, and local bounds for active deformation handles.

@@ -52,7 +52,7 @@ tools/
 Changes to `AssemblyLayeringGuardrailTests` (the exact allow-list will fail until these are added):
 
 ```csharp
-["Aibou.Networking"]           = ["Aibou.Abstractions", "Aibou.Core", "Aibou.World", "Aibou.Networking.Generator"],
+["Aibou.Networking"]           = ["Aibou.Core", "Aibou.World", "Aibou.Networking.Generator"],
 ["Aibou.Networking.Udp"]       = ["Aibou.Core", "Aibou.Networking"],
 ["Aibou.Networking.WebSocket"] = ["Aibou.Core", "Aibou.Networking"],
 ["Aibou.Networking.Web"]       = ["Aibou.Core", "Aibou.Networking"],

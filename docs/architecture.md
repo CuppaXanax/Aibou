@@ -44,15 +44,9 @@ Aibou is a general-purpose, managed-first game engine written in modern C# and .
             |      Aibou.Core       |
             | (Hosting/DI, Arenas,  |
             |  Pools, Fixed Queues, |
-            |  Budgets, Telemetry)  |
-            +-----------+-----------+
-                        |
-                        v
-            +-----------------------+
-            |  Aibou.Abstractions   |
-            | (Cross-subsystem      |
-            |  contracts & spatial  |
-            |  primitives)          |
+            |  Budgets, Telemetry,  |
+            |  Spatial Math,        |
+            | Deformation Contracts)|
             +-----------------------+
 
 Native Consumption Path (Same Engine Implementation):
@@ -82,7 +76,7 @@ Native Consumption Path (Same Engine Implementation):
 4. **Source-to-runtime separation.** `Aibou.Content` isolates importers (`glTF 2.0`, `VRM 1.0`) from runtime representations (`AibouMesh`, `AibouMaterial`, `AibouSkeleton`, `AibouAnimationClip`). Runtime formats are binary-serializable (`.aiboubin`) and support offline cooking.
 
 Material assets carry render state separately from case-insensitive `Scalars`, `Vectors` (`Vector4`), and `Textures` (`AssetHandle<AibouTexture>`) bags. Use `MaterialParameterNames` for built-in parameter names and `SetScalar`, `SetVector`, or `SetTexture` for custom names. Version-one `.aiboumat.json` files accept named `scalars` and four-component `vectors`, plus named URI entries in `textures`; existing `params` and `custom` fields remain supported. At material-instance creation, parameters are packed into GPU constants and texture handles are cached for rendering without per-frame asset-bag lookups. Binary materials use the version-one `.aiboubin` schema.
-5. **Unopinionated core, composable gameplay layers.** The core engine imposes no mandatory ECS, scene graph, node hierarchy, or editor; composable gameplay systems layer cleanly on top of `Aibou.Abstractions` and `Aibou.Core` in subsequent milestones.
+5. **Unopinionated core, composable gameplay layers.** The core engine imposes no mandatory ECS, scene graph, node hierarchy, or editor; composable gameplay systems layer cleanly on top of `Aibou.Core`. Shared deformation contracts let rendering consume evaluated poses without depending on the animation runtime.
 6. **Single engine implementation.** `Aibou.Interop.Native` compiles the exact same managed engine assemblies with Native AOT into a shared library exposing COM-inspired vtables.
 
 Shader compilers are registered by their backend host extensions: `UseD3D12Rhi` supplies `DxcShaderCompiler`, and `UseWebGpuRhi` supplies `PrecompiledWgslShaderCompiler`. The rendering layer selects and passes the appropriate source in `ShaderCompileRequest.Source`; the WebGPU compiler only validates and UTF-8-encodes WGSL and does not resolve rendering assets. Shader graphs allocate texture parameters from a single eight-slot metadata table and walk a typed DAG before emitting HLSL and WGSL separately.

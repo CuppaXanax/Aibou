@@ -1,6 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using Aibou.Abstractions;
+using Aibou.Core.Deformation;
 using Aibou.Animation;
 using Aibou.Content;
 using Aibou.Content.Assets;

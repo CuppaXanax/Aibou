@@ -1,5 +1,4 @@
 using System.Numerics;
-using Aibou.Abstractions;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Math;
