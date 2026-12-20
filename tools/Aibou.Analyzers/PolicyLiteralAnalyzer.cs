@@ -166,11 +166,26 @@ public sealed class PolicyLiteralAnalyzer : DiagnosticAnalyzer
     {
         SyntaxNode context = node.AncestorsAndSelf().FirstOrDefault(candidate =>
             candidate is StatementSyntax or ArrowExpressionClauseSyntax or MemberDeclarationSyntax) ?? node;
-        string fingerprintInput = context.RawKind.ToString(CultureInfo.InvariantCulture) + "\n" + context;
+        var fingerprintInput = new StringBuilder(context.Kind().ToString());
+        foreach (SyntaxToken token in context.DescendantTokens(descendIntoTrivia: false))
+        {
+            string text = token.Text.Replace("\r\n", "\n").Replace('\r', '\n');
+            string kind = token.Kind().ToString();
+            fingerprintInput
+                .Append('|')
+                .Append(kind.Length.ToString(CultureInfo.InvariantCulture))
+                .Append(':')
+                .Append(kind)
+                .Append(':')
+                .Append(text.Length.ToString(CultureInfo.InvariantCulture))
+                .Append(':')
+                .Append(text);
+        }
+
         byte[] fingerprintBytes;
         using (SHA256 sha256 = SHA256.Create())
         {
-            fingerprintBytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(fingerprintInput));
+            fingerprintBytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(fingerprintInput.ToString()));
         }
 
         string fingerprint = BitConverter.ToString(fingerprintBytes).Replace("-", string.Empty).ToLowerInvariant();
