@@ -20,6 +20,20 @@ public static partial class ProductionProbe
             await Task.Delay(10, deadline.Token);
         }
 
+        var peer = new NetConnectionId(1);
+        offerer.Disconnect(peer);
+        offerer.Disconnect(peer);
+        if (!offerer.TryPollEvent(out var closed) || closed.Kind != NetTransportEventKind.Disconnected ||
+            offerer.TryPollEvent(out _) || offerer.TrySend(peer, NetChannelKind.Control, [1]))
+        {
+            throw new InvalidOperationException("Local disconnect must end delivery and notify exactly once.");
+        }
+
+        while (!answerer.TryPollEvent(out var item) || item.Kind != NetTransportEventKind.Disconnected)
+        {
+            await Task.Delay(10, deadline.Token);
+        }
+
         void Pump(BrowserWebRtcNetTransport local, BrowserWebRtcNetTransport remote, byte sender, byte expected)
         {
             while (local.TryDequeueLocalSignal(out var kind, out var payload, out var metadata))

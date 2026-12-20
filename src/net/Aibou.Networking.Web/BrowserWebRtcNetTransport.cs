@@ -155,8 +155,10 @@ public sealed partial class BrowserWebRtcNetTransport : INetTransport
     /// <inheritdoc />
     public void Disconnect(NetConnectionId connectionId)
     {
-        if (connectionId.Value == 1 && !_disposed)
+        if (connectionId.Value == 1 && !_disposed && !_terminal)
         {
+            MarkDisconnected();
+            Active.TryRemove(_handle, out _);
             JsClose(_handle);
         }
     }
@@ -198,20 +200,20 @@ public sealed partial class BrowserWebRtcNetTransport : INetTransport
         {
             _peerConnected = false;
         }
-        else if (state == 2)
+        else if (state == 2 && !_terminal)
         {
-            if (_terminal)
-            {
-                return;
-            }
-
-            _terminal = true;
+            MarkDisconnected();
             _cleanupPending = true;
-            if (_connected)
-            {
-                _connected = false;
-                _events.Enqueue(new NetTransportEvent(NetTransportEventKind.Disconnected, new NetConnectionId(1)));
-            }
+        }
+    }
+
+    private void MarkDisconnected()
+    {
+        _terminal = true;
+        if (_connected)
+        {
+            _connected = false;
+            _events.Enqueue(new NetTransportEvent(NetTransportEventKind.Disconnected, new NetConnectionId(1)));
         }
     }
 

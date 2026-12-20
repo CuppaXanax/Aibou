@@ -51,6 +51,7 @@ function attachChannel(handle, state, channel) {
     state.channels.set(index, channel);
     channel.binaryType = 'arraybuffer';
     channel.onopen = async () => (await exports()).OnChannelOpen(handle, index);
+    channel.onclose = async () => (await exports()).OnPeerState(handle, 2);
     channel.onmessage = async event => {
         if (!(event.data instanceof ArrayBuffer))
             return;

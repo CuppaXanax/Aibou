@@ -43,7 +43,11 @@ Local test gates:
 ```powershell
 dotnet test tests\Aibou.UnitTests\Aibou.UnitTests.csproj --filter "FullyQualifiedName~WebSocketSignalingClientTests|FullyQualifiedName~HostMigrationCoordinatorTests"
 dotnet build src\net\Aibou.Networking.Web\Aibou.Networking.Web.csproj
-dotnet build src\net\Aibou.Plugin.LibDataChannel\Aibou.Plugin.LibDataChannel.csproj
+dotnet build src\plugins\Aibou.Plugin.LibDataChannel\Aibou.Plugin.LibDataChannel.csproj
+dotnet publish tests\Aibou.Production.Browser -c Release -o artifacts\rtc-browser
+python -m http.server 18765 --bind 127.0.0.1 --directory artifacts\rtc-browser\wwwroot
 ```
 
-The unit integration harness exercises the WebSocket join/TURN/signaling exchange and multi-fragment snapshot transfer, election, restore, and reconnect path. A real relay-only browser-to-Linux-server run still requires a deployed signaling endpoint, live short-lived TURN credentials, a browser runtime, and the platform-matched libdatachannel binary. Those external services and credentials were unavailable in this environment, so relay candidate selection, cross-runtime data exchange, and the three-second networked failover have not been independently exercised here.
+Open `http://127.0.0.1:18765/?webrtc` in Edge or Chrome. The probe connects two browser peers, sends on all three channels in both directions as soon as each peer reports connected, and checks disconnect handling. The page clears `Loading` on success and displays an error on failure.
+
+The unit harness exercises signaling, multi-fragment transfer, election, restore, and reconnect callbacks. Neither local check substitutes for the [open relay and live failover tests](roadmap.md#wave-g-open-multiplayer-verification). The relay test requires a signaling endpoint, short-lived TURN credentials, and a Linux server with a matching libdatachannel binary.
