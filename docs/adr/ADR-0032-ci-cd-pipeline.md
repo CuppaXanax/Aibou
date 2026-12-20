@@ -79,8 +79,9 @@ Linux). `-List` shows which stages apply to the current host.
   (`actions/attest-build-provenance`).
 - Creates a GitHub Release with the packages, the template and the sample game
   builds.
-- Publishes to nuget.org only after the license decision in ADR-0030. Until
-  then, releases go to GitHub Packages.
+- The license prerequisite for publishing to nuget.org is satisfied
+  (`Apache-2.0`, ADR-0030). Releases go to GitHub Packages until nuget.org
+  publishing is enabled.
 
 ### Versioning
 

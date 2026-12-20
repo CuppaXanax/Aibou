@@ -27,14 +27,16 @@ Unit tests act as architectural guardrails for layering, raw shaders and
 hardcoded paths. CI verifies packages, AOT consumers, generated games and
 browser builds.
 
-The gaps are in the system around the code. There is no license and no
-contributor policy. Contributor instructions are scattered. `tools/` is held
+The gaps are in the system around the code. There is no contributor policy.
+Contributor instructions are scattered. `tools/` is held
 to a lower bar than `src/`. Dependencies are not centrally managed. Nothing
 checks prose. Nothing stops a pull request from weakening the guardrails
 themselves.
 
 ## Done
 
+- **License.** Aibou uses the [Apache License, Version 2.0](../../LICENSE).
+  NuGet packages declare `Apache-2.0` and include the license text.
 - **DXC is not redistributed.** Aibou.Sdk references Microsoft's
   `Microsoft.Direct3D.DXC` package as a private dependency instead of copying
   its binaries. That package's `LICENSE-MS.txt` limits redistribution to a
@@ -53,18 +55,12 @@ themselves.
 These are not engineering choices, and nothing below should be implemented
 before they are made. This list is not legal advice.
 
-1. **License.** Common choices for engines and libraries are MIT,
-   Apache-2.0, or the dual license `MIT OR Apache-2.0` used by the Rust
-   ecosystem and Bevy. Apache-2.0 adds an explicit patent grant and a
-   patent-retaliation clause. Until a license is chosen, remove
-   `PackageLicenseExpression` from `Directory.Build.props`: it currently
-   tells NuGet the packages are MIT.
-2. **Contribution terms.** A Developer Certificate of Origin (DCO; a
+1. **Contribution terms.** A Developer Certificate of Origin (DCO; a
    `Signed-off-by` line per commit, checked by a bot) or a Contributor
    License Agreement (CLA). A DCO has less friction. A CLA keeps relicensing
    possible. Decide before merging the first outside pull request, because
    it cannot be applied retroactively.
-3. **AI-assisted contributions.** Whether they are accepted, and what the
+2. **AI-assisted contributions.** Whether they are accepted, and what the
    contributor attests to. This belongs in `CONTRIBUTING.md`.
 
 ## Backlog
@@ -73,7 +69,7 @@ before they are made. This list is not legal advice.
 
 Repository and governance:
 
-- Add `LICENSE`, `CONTRIBUTING.md` (build, test loops, how to pick work, the
+- Add `CONTRIBUTING.md` (build, test loops, how to pick work, the
   AI policy, DCO/CLA), `SECURITY.md` (private vulnerability reporting),
   `CODE_OF_CONDUCT.md`, and issue and pull request templates. The pull
   request template should ask which loop was run and which ADR applies.

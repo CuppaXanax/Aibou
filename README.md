@@ -2,6 +2,8 @@
 
 Aibou is a general-purpose, managed-first game engine written in modern C# and .NET 11 with full Native AOT compatibility (`<IsAotCompatible>true</IsAotCompatible>`).
 
+Aibou is licensed under the [Apache License, Version 2.0](LICENSE). You can use it in commercial and closed-source games. Third-party components retain their [own licenses](THIRD-PARTY-NOTICES.md).
+
 ## Start a jam game
 
 Install the template, generate a project anywhere, restore its local .NET tools
