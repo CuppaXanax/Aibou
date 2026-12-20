@@ -1,0 +1,6 @@
+DNMG by twobrains GmbH, MIT license (see LICENSE).
+https://github.com/twobrainsgmbh/dnmg/tree/698460be9fad8a0efea2f4330349e0c5ad8490c4/src/DNMG
+
+PocketDesk uses the managed CPU, timer, input, PPU and audio sources.
+Local adaptations include frame-based mono audio output, cartridge handling,
+and Game Boy Color banking, palettes, rendering, DMA and speed switching.

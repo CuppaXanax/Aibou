@@ -1,0 +1,22 @@
+<Project>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <Import Project="..\..\tools\_build\Aibou.Source.props" />
+  <ItemGroup>
+    <Compile Remove="Games\**\*.cs" />
+    <None Update="Content\Cartridges\*.gb;Content\Cartridges\*.gbc"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Emulation\DNMG\LICENSE;Emulation\DNMG\NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\..\src\audio\Aibou.Audio.Windows\Aibou.Audio.Windows.csproj" />
+    <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
+    <ProjectReference Include="..\..\src\dev\Aibou.GameTest.Rendering\Aibou.GameTest.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.Vulkan\Aibou.Rhi.Vulkan.csproj" />
+    <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Windows\Aibou.Platform.Windows.csproj" />
+    <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Jolt\Aibou.Plugin.Jolt.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\tools\_build\Aibou.Source.targets" />
+</Project>
