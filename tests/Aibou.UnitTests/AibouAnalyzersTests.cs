@@ -127,6 +127,30 @@ public sealed class AibouAnalyzersTests
             sourcePath,
             configOptionsProvider: configOptions));
         string fingerprint = Assert.IsType<string>(existingDiagnostic.Properties["PolicyFingerprint"]);
+        string crlfSource = existingSource.Replace("\r\n", "\n").Replace("\n", "\r\n");
+        const string reformattedSource = """
+            class Config {
+                // Trivia and line wrapping do not alter the identity.
+                byte[] baseline = new byte [ 8 ];
+            }
+            """;
+        Diagnostic crlfDiagnostic = Assert.Single(await RunAnalyzerAsync(
+            new PolicyLiteralAnalyzer(),
+            "Aibou.Core",
+            crlfSource,
+            sourcePath,
+            configOptionsProvider: configOptions));
+        Diagnostic reformattedDiagnostic = Assert.Single(await RunAnalyzerAsync(
+            new PolicyLiteralAnalyzer(),
+            "Aibou.Core",
+            reformattedSource,
+            sourcePath,
+            configOptionsProvider: configOptions));
+
+        Assert.Equal(existingDiagnostic.Id, crlfDiagnostic.Id);
+        Assert.Equal(existingDiagnostic.Id, reformattedDiagnostic.Id);
+        Assert.Equal(fingerprint, crlfDiagnostic.Properties["PolicyFingerprint"]);
+        Assert.Equal(fingerprint, reformattedDiagnostic.Properties["PolicyFingerprint"]);
         var baseline = ImmutableArray.Create<AdditionalText>(new InMemoryAdditionalText(
             "policy-literal-baseline.txt",
             $"src/Test.cs|AIBOU073|{fingerprint}|1\n"));
@@ -135,6 +159,21 @@ public sealed class AibouAnalyzersTests
             new PolicyLiteralAnalyzer(),
             "Aibou.Core",
             existingSource,
+            sourcePath,
+            baseline,
+            configOptions));
+
+        Assert.Empty(await RunAnalyzerAsync(
+            new PolicyLiteralAnalyzer(),
+            "Aibou.Core",
+            crlfSource,
+            sourcePath,
+            baseline,
+            configOptions));
+        Assert.Empty(await RunAnalyzerAsync(
+            new PolicyLiteralAnalyzer(),
+            "Aibou.Core",
+            reformattedSource,
             sourcePath,
             baseline,
             configOptions));
