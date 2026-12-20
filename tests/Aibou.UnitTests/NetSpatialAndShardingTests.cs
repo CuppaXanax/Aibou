@@ -13,6 +13,74 @@ namespace Aibou.UnitTests;
 [Collection("AllocationGate")]
 public sealed class NetSpatialAndShardingTests
 {
+    [Fact]
+    public void Capacity_Gateway_FiltersAllStatesBeyond4096()
+    {
+        var directory = new ShardDirectory();
+        var shard = new ShardNode(new ShardBounds(new ShardId(1), 0, 100, 0, 100, 5), directory);
+        var gateway = new ShardGateway("gw", directory);
+        gateway.RegisterShard(shard);
+        var player = new NetEntityId(1, 1);
+        shard.SpawnAuthoritativeEntity(player, 5, 0, 5);
+        Assert.True(gateway.ConnectClient(new NetConnectionId(1), 1, player, 5));
+        var view = new ShardEntityState[2];
+        Assert.Equal(1, gateway.BuildMergedView(1, view));
+        for (int i = 2; i <= 4096; i++)
+        {
+            shard.SpawnAuthoritativeEntity(new NetEntityId(i, 1), 50, 0, 50);
+        }
+        var last = new NetEntityId(4097, 1);
+        shard.SpawnAuthoritativeEntity(last, 6, 0, 5);
+        Assert.Equal(2, gateway.BuildMergedView(1, view));
+        Assert.Contains(view, state => state.NetId == last);
+        Assert.Throws<ArgumentException>(() => gateway.BuildMergedView(1, view.AsSpan(0, 1)));
+        Assert.Throws<ArgumentException>(() => shard.CopyTrackedStates(view));
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int count = gateway.BuildMergedView(1, view);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(2, count);
+        Assert.Equal(0L, allocated);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Capacity_SeventeenthNeighbor_ReachesGatewayAndBorderProxy(bool gatewayView)
+    {
+        var directory = new ShardDirectory();
+        var primary = new ShardNode(new ShardBounds(new ShardId(1), 0, 10, 0, 10, 30), directory);
+        var player = new NetEntityId(1, 1);
+        primary.SpawnAuthoritativeEntity(player, 9, 0, 5);
+        for (ushort i = 2; i <= 17; i++)
+        {
+            directory.RegisterShardBounds(new ShardBounds(new ShardId(i), i + 8, i + 9, 0, 10, 30));
+        }
+        var last = new ShardNode(new ShardBounds(new ShardId(18), 26, 27, 0, 10, 30), directory);
+        if (gatewayView)
+        {
+            var npc = new NetEntityId(2, 1);
+            last.SpawnAuthoritativeEntity(npc, 26, 0, 5);
+            var gateway = new ShardGateway("gw", directory);
+            gateway.RegisterShard(primary);
+            gateway.RegisterShard(last);
+            Assert.True(gateway.ConnectClient(new NetConnectionId(1), 1, player, 30));
+            var view = new ShardEntityState[2];
+            Assert.Equal(2, gateway.BuildMergedView(1, view));
+            Assert.Contains(view, state => state.NetId == npc);
+            Assert.Throws<ArgumentException>(() => directory.FindBorderNeighborShards(9, 5, primary.ShardId, new ShardId[16]));
+            return;
+        }
+
+        var (sender, receiver) = InProcessNetTransport.CreatePair(poolCapacity: 8);
+        using var sendLink = sender;
+        using var receiveLink = receiver;
+        primary.AddPeerLink(last.ShardId, sender, new NetConnectionId(1));
+        last.AddPeerLink(primary.ShardId, receiver, new NetConnectionId(1));
+        primary.StepTick(new NetTick(1));
+        last.StepTick(new NetTick(1));
+        Assert.Equal(ShardEntityRole.BorderProxy, last.GetEntityRole(player));
+    }
+
     private static NetComponentRegistry CreateTransformRegistry()
     {
         var registry = new NetComponentRegistry();

@@ -385,6 +385,18 @@ public sealed class NetPredictionAndPhysicsTests
     }
 
     [Fact]
+    public void Capacity_LagCompensation_RejectsOversizedFrameBeforeEvictingHistory()
+    {
+        var lag = new LagCompensator(historyCapacity: 8, maxEntitiesPerTick: 1);
+        var target = new HitboxSnapshot(new NetEntityId(1, 1), new Vector3(0, 0, 5), 1, 0, Vector3.UnitY);
+        var tick = new NetTick(1);
+        lag.RecordTick(tick, [target]);
+        Assert.Throws<ArgumentException>(() => lag.RecordTick(new NetTick(9), [target, target]));
+        Assert.True(lag.RaycastRewound(tick, new NetTick(9), Vector3.Zero, Vector3.UnitZ, 10, out LagCompHit hit));
+        Assert.Equal(target.NetId, hit.NetId);
+    }
+
+    [Fact]
     public void LagCompensation_120msRttStrafingTarget_HitsRewoundAndRejectsTooOld()
     {
         var lagComp = new LagCompensator(historyCapacity: 64, maxEntitiesPerTick: 16, maxUnlagTicks: 15);

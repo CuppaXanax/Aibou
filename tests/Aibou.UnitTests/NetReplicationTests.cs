@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Aibou.Core.Hosting;
+using Aibou.Core.Jobs;
 using Aibou.Core.Memory;
 using Aibou.Core.Time;
 using Aibou.Networking;
@@ -63,10 +64,10 @@ public sealed class NetReplicationTests
                 packet.WithLength(payload.Length)));
         }
 
-        public void EnqueueConnected() =>
+        public void EnqueueConnected(uint id = 1) =>
             _events.Enqueue(new NetTransportEvent(
                 NetTransportEventKind.Connected,
-                new NetConnectionId(1),
+                new NetConnectionId(id),
                 NetChannelKind.Control));
 
         public bool TryPollEvent(out NetTransportEvent transportEvent)
@@ -100,6 +101,132 @@ public sealed class NetReplicationTests
             }
             BufferPool.Dispose();
         }
+    }
+
+    private readonly record struct WideComponent(uint A, uint B);
+
+    private sealed class WideSerializer : INetComponentSerializer<WideComponent>
+    {
+        public string TypeName => nameof(WideComponent);
+        public int FieldCount => 2;
+        public bool RejectMerge { get; set; }
+        public bool OverflowMerge { get; set; }
+        public void Quantize(in WideComponent source, out WideComponent quantized) => quantized = source;
+        public ulong ComputeChangeMask(in WideComponent current, in WideComponent baseline) =>
+            (current.A != baseline.A ? 1UL : 0UL) | (current.B != baseline.B ? 2UL : 0UL);
+
+        public void WriteDelta(ref NetBitWriter writer, in WideComponent current, in WideComponent baseline, ulong changeMask)
+        {
+            writer.WriteBits(changeMask, FieldCount);
+            if ((changeMask & 1) != 0)
+            {
+                writer.WriteUInt32(current.A);
+            }
+            if ((changeMask & 2) != 0)
+            {
+                // Model a 640-byte field; only the local partial merge writes B alone.
+                int words = changeMask == 2 && OverflowMerge ? 512 : 160;
+                for (int i = 0; i < words; i++)
+                {
+                    writer.WriteUInt32(current.B);
+                }
+            }
+        }
+
+        public bool TryReadDelta(ref NetBitReader reader, in WideComponent baseline, out WideComponent result)
+        {
+            result = baseline;
+            if (!reader.TryReadBits(FieldCount, out ulong mask) || (mask == 2 && RejectMerge))
+            {
+                return false;
+            }
+            uint a = (mask & 1) != 0 ? reader.ReadUInt32() : baseline.A;
+            uint b = baseline.B;
+            if ((mask & 2) != 0)
+            {
+                for (int i = 0; i < 160; i++)
+                {
+                    b = reader.ReadUInt32();
+                }
+            }
+            result = new WideComponent(a, b);
+            return !reader.HasError;
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Capacity_ReorderedWideDelta_CommitsFieldKeysOnlyAfterMerge(bool rejectMerge, bool overflowMerge)
+    {
+        var serializer = new WideSerializer();
+        var registry = new NetComponentRegistry();
+        registry.Register(serializer);
+        var client = new ReplicationManager(ReplicationRole.Client, registry, 8, 16, 1);
+        using var world = new EntityWorld(maxEntities: 16);
+        var netId = new NetEntityId(1, 1);
+
+        byte[] Packet(ushort tick, ulong mask)
+        {
+            byte[] bytes = new byte[PacketBufferPool.SafePayloadBudget];
+            var writer = new NetBitWriter(bytes);
+            new NetPacketHeader(registry.ProtocolHash, tick, 0, 0, tick, 1).Write(ref writer);
+            writer.WriteBits(tick == 1 ? 1UL : 2UL, 2);
+            writer.WriteUInt32(netId.RawValue);
+            writer.WriteBits(1, 1);
+            writer.WriteBool(true);
+            writer.WriteBits(mask, serializer.FieldCount);
+            serializer.WriteDelta(ref writer, new WideComponent(tick, tick), default, mask);
+            writer.WriteBits(0, 2);
+            return bytes.AsSpan(0, writer.Flush()).ToArray();
+        }
+
+        Assert.True(client.DecodePacket(Packet(1, 3), world));
+        Assert.True(client.DecodePacket(Packet(3, 1), world));
+        Assert.True(client.EntityMap.TryGetEntity(netId, out EntityId entity));
+        byte[] reordered = Packet(2, 3);
+        if (rejectMerge || overflowMerge)
+        {
+            serializer.RejectMerge = rejectMerge;
+            serializer.OverflowMerge = overflowMerge;
+            Assert.False(client.DecodePacket(reordered, world));
+            Assert.Equal(new WideComponent(3, 1), world.Table<WideComponent>().GetRef(entity));
+            serializer.RejectMerge = serializer.OverflowMerge = false;
+        }
+        Assert.True(client.DecodePacket(reordered, world));
+        Assert.Equal(new WideComponent(3, 2), world.Table<WideComponent>().GetRef(entity));
+    }
+
+    [Theory]
+    [InlineData(17, 17)]
+    [InlineData(16, 17)]
+    [InlineData(17, 16)]
+    public void Capacity_DeferredWrites_HonorConfiguredPacketBudget(int initial, int configured)
+    {
+        var registry = new NetComponentRegistry();
+        registry.Register(new WideSerializer());
+        using var scheduler = new JobScheduler(workerCount: 2);
+        using var world = new EntityWorld(maxEntities: 32);
+        using var transport = new FaultableTransport();
+        var server = new ReplicationManager(ReplicationRole.Server, registry, 32, 32, 2, initial)
+        {
+            JobScheduler = scheduler,
+            MaxPacketsPerTick = configured,
+        };
+        transport.EnqueueConnected(1);
+        transport.EnqueueConnected(2);
+        server.ProcessTransportEvents(transport, world);
+        for (int i = 0; i < 18; i++)
+        {
+            Entity entity = world.Spawn();
+            world.Table<WideComponent>().Set(entity.Id, new WideComponent(1, 1));
+            server.Replicate(entity.Id);
+        }
+        server.FlushTick(world, transport, new NetTick(1));
+        Assert.Equal(2L * configured, server.PacketsSent);
+        Assert.Throws<ArgumentOutOfRangeException>(() => server.MaxPacketsPerTick = 0);
+        Assert.Equal(configured, server.MaxPacketsPerTick);
     }
 
     private static byte[] CreateExplodingUpdatePacket(uint protocolHash)
