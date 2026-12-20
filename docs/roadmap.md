@@ -91,6 +91,13 @@ Status reflects repository and session-history evidence at the time of writing. 
 | NuGet packages and release workflow | 📋 Planned | Engine projects are separated into domain assemblies, but a polished multi-package publishing and versioning workflow is not evidenced as complete. | Define package boundaries, compatibility policy, symbols/docs, and automated release validation. |
 | Documentation and contributor onboarding | 🟡 Partial | Architecture docs, ADRs, capability matrix, evaluation, and a single local CI entry point exist. | Keep this roadmap current and add concise setup, extension, sample, and contribution guides. |
 
+## Wave G: open multiplayer verification
+
+These [ADR-0010 exit tests](adr/ADR-0010-iris-inspired-networking.md#wave-3-browser-co-op-and-lockstep) remain open. Browser loopback and simulated migration do not satisfy them.
+
+- [ ] **Forced TURN:** Play a browser client against a Linux dedicated server with relay-only ICE. Record the selected candidate pair and confirm gameplay packets travel through TURN in both directions.
+- [ ] **Live host failover:** Kill the active listen-server process during play. Verify the backup resumes play within 3 seconds of termination and loses at most one migration snapshot interval of state. Record the elapsed time, snapshot interval, and last restored game tick.
+
 ## Milestone Phases
 
 - **Alpha (Complete the Runtime Foundations):** `Aibou.Navigation`, `Aibou.Vfx` (CPU + GPU particles), `Aibou.Audio` (spatial/buses/streaming/rhythm sync), Level Streaming & Prefabs, `Aibou.Drawing`, and `Aibou.Animation.Vector`.
