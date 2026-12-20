@@ -225,7 +225,9 @@ public sealed class ContentTests
         {
             foreach (Vector3 position in new[] { Vector3.Zero, Vector3.UnitX, Vector3.UnitY })
             {
-                writer.Write(position.X); writer.Write(position.Y); writer.Write(position.Z);
+                writer.Write(position.X);
+                writer.Write(position.Y);
+                writer.Write(position.Z);
             }
             writer.Write(new byte[] { 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3 });
             WriteWeights(writer, [.125f, .125f, .125f, .125f, .25f, .25f, .25f, .25f, .2f, .2f, .2f, .2f]);
@@ -241,7 +243,9 @@ public sealed class ContentTests
             ["buffers"] = new JsonArray(new JsonObject { ["byteLength"] = bin.Length }),
             ["bufferViews"] = new JsonArray(Enumerable.Range(0, 5).Select(i => (JsonNode)new JsonObject
             {
-                ["buffer"] = 0, ["byteOffset"] = offsets[i], ["byteLength"] = lengths[i]
+                ["buffer"] = 0,
+                ["byteOffset"] = offsets[i],
+                ["byteLength"] = lengths[i]
             }).ToArray()),
             ["accessors"] = new JsonArray(
                 new JsonObject { ["bufferView"] = 0, ["componentType"] = 5126, ["count"] = 3, ["type"] = "VEC3" },
@@ -256,8 +260,11 @@ public sealed class ContentTests
                 {
                     ["attributes"] = new JsonObject
                     {
-                        ["POSITION"] = 0, ["JOINTS_0"] = 1, ["WEIGHTS_0"] = 2,
-                        ["JOINTS_1"] = 3, ["WEIGHTS_1"] = 4
+                        ["POSITION"] = 0,
+                        ["JOINTS_0"] = 1,
+                        ["WEIGHTS_0"] = 2,
+                        ["JOINTS_1"] = 3,
+                        ["WEIGHTS_1"] = 4
                     }
                 })
             })
