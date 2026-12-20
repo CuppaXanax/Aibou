@@ -195,7 +195,7 @@ authored frames. Runs without targets keep the existing fingerprint.
 | Area | `authored` (default) | `production` |
 | --- | --- | --- |
 | Anti-aliasing | none; `--scale` only enlarges the PNG | renders at `--scale` (default 3) and applies `--spatial` (default 4) Halton-jittered samples, averaged in linear light down to 540×960 |
-| Display | ACES, exposure 1.15, vignette 0.35 | no tonemap curve, exposure 1, no vignette; a fully lit texel shows its albedo |
+| Display | ACES, exposure 1.15, vignette 0.35 | no tonemap curve, exposure 1, no vignette; cool shadow grade preserving black ink and highlights |
 | Lights | sun 2.8/3.2 plus a cool point fill in `full` | one π-intensity sun per still and no fill, so cel bands come from one direction |
 | Shadows | 256 map, 50 m | 2048 map fitted to 6 m |
 | Outlines | authored width, may break up below 1 px | authored width with a pixel floor (`outlineMinPixelWidth`): 1.25 px, 0.6 px on face/skin, none on eyes/mouth |

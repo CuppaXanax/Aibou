@@ -1,6 +1,7 @@
 using System.Numerics;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
+using Aibou.Rhi;
 
 namespace Aibou.Samples.Production;
 
@@ -78,6 +79,28 @@ internal static class ProductionLook
         scene.PointLightCount = 0;
         scene.SunLight.Color = Vector3.One;
         scene.Camera.FovYRadians = FieldOfViewRadians;
+    }
+
+    // Lift dark fabric toward indigo without raising black ink or tinting lit skin and fur.
+    public static RhiTextureHandle CreateShadowGrade(IRhiDevice device)
+    {
+        byte[] strip = new byte[256 * 16 * 4];
+        for (int i = 0; i < strip.Length / 4; i++)
+        {
+            var color = new Vector3(i % 16, i / 256, i / 16 % 16) / 15f;
+            float value = MathF.Max(color.X, MathF.Max(color.Y, color.Z));
+            float lift = MathF.Min(value * 8f, 1f) * MathF.Max(0f, 1f - value * 2f);
+            color += new Vector3(.075f, .09f, .16f) * lift;
+            strip[i * 4] = (byte)MathF.Round(color.X * 255f);
+            strip[i * 4 + 1] = (byte)MathF.Round(color.Y * 255f);
+            strip[i * 4 + 2] = (byte)MathF.Round(color.Z * 255f);
+            strip[i * 4 + 3] = 255;
+        }
+
+        var lut = device.CreateTexture(new RhiTextureDesc(
+            256, 16, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+        device.UploadTexture2D(lut, strip, 256, 16);
+        return lut;
     }
 
     /// <summary>Art-directs one material instance.</summary>

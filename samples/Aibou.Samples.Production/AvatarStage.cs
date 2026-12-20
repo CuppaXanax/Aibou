@@ -147,15 +147,29 @@ internal sealed class AvatarStage : IDisposable
                     float drop = 1.3f;
                     if (!requireExpressions)
                     {
-                        int elbow = Array.FindIndex(skeleton.Joints, j => j.ParentIndex == i &&
-                            j.HumanoidBoneName is "leftLowerArm" or "rightLowerArm");
+                        string lowerArm = joint.HumanoidBoneName == "rightUpperArm" ? "rightLowerArm" : "leftLowerArm";
+                        int elbow = Array.FindIndex(skeleton.Joints, j => j.HumanoidBoneName == lowerArm);
                         if (elbow < 0)
                         {
                             continue;
                         }
 
-                        Vector3 arm = Vector3.TransformNormal(skeleton.Joints[elbow].RestLocalTransform.Position, restWorld[i]);
-                        drop = 1.04f + MathF.Atan2(arm.Y, MathF.Abs(arm.X));
+                        // PMX rigs often insert twist bones between the shoulder and elbow.
+                        Vector3 offset = skeleton.Joints[elbow].RestLocalTransform.Position;
+                        int ancestor = skeleton.Joints[elbow].ParentIndex;
+                        while (production && ancestor >= 0 && ancestor != i)
+                        {
+                            offset = Vector3.Transform(offset, skeleton.Joints[ancestor].RestLocalTransform.ToMatrix());
+                            ancestor = skeleton.Joints[ancestor].ParentIndex;
+                        }
+
+                        if (ancestor != i)
+                        {
+                            continue;
+                        }
+
+                        Vector3 arm = Vector3.TransformNormal(offset, restWorld[i]);
+                        drop = (production ? 1.32f : 1.04f) + MathF.Atan2(arm.Y, MathF.Abs(arm.X));
                     }
                     float angle = -MathF.Sign(restWorld[i].Translation.X) * drop;
                     local.Rotation = Quaternion.CreateFromAxisAngle(axis, angle) * local.Rotation;
@@ -204,6 +218,7 @@ internal sealed class AvatarStage : IDisposable
             if (production)
             {
                 ProductionLook.ApplyScene(Scene);
+                Scene.ColorGradingLut = ProductionLook.CreateShadowGrade(Device);
             }
 
             _host.RunFrames(6);
@@ -452,7 +467,7 @@ internal sealed class AvatarStage : IDisposable
         float scale = Math.Clamp(size.Y / 1.6f, .25f, 4f);
         // The head joint sits at the skull base; aim between the eyes and show down to the collarbones.
         Vector3 target = _headWorld.Value + new Vector3(0, .05f, 0) * scale;
-        float portraitHalfHeight = .2f * scale;
+        float portraitHalfHeight = .28f * scale;
         Scene.Camera.Target = target;
         Scene.Camera.Position = target + view * (portraitHalfHeight / tanHalf);
     }
@@ -486,6 +501,11 @@ internal sealed class AvatarStage : IDisposable
 
     public void Dispose()
     {
+        if (_production && Scene.ColorGradingLut.IsValid)
+        {
+            Device.DestroyTexture(Scene.ColorGradingLut);
+            Scene.ColorGradingLut = RhiTextureHandle.Invalid;
+        }
         _overrides.Dispose();
         _avatar.Detach();
         _host.Dispose();
