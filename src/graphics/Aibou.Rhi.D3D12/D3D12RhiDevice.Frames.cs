@@ -264,73 +264,73 @@ public sealed unsafe partial class D3D12RhiDevice
         bool mappedSuccessfully = false;
         try
         {
-        ID3D12Resource* srcRes = entry.Resource;
-        DXGI_FORMAT srcFmt = ToDxgiFormat(entry.Format);
-        D3D12_RESOURCE_STATES readbackState = (entry.Usage & RhiTextureUsage.RenderTarget) != 0
-            ? D3D12_RESOURCE_STATE_RENDER_TARGET
-            : entry.CurrentState;
-        uint w = width;
-        uint h = height;
-        ExecuteImmediateUpload(cmd =>
-        {
-            var toCopy = new D3D12_RESOURCE_BARRIER
+            ID3D12Resource* srcRes = entry.Resource;
+            DXGI_FORMAT srcFmt = ToDxgiFormat(entry.Format);
+            D3D12_RESOURCE_STATES readbackState = (entry.Usage & RhiTextureUsage.RenderTarget) != 0
+                ? D3D12_RESOURCE_STATE_RENDER_TARGET
+                : entry.CurrentState;
+            uint w = width;
+            uint h = height;
+            ExecuteImmediateUpload(cmd =>
             {
-                Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
-                Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                var toCopy = new D3D12_RESOURCE_BARRIER
+                {
+                    Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                    Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                    {
+                        pResource = srcRes,
+                        Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                        StateBefore = readbackState,
+                        StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE
+                    }
+                };
+                cmd->ResourceBarrier(1, &toCopy);
+
+                var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
                 {
                     pResource = srcRes,
-                    Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-                    StateBefore = readbackState,
-                    StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE
-                }
-            };
-            cmd->ResourceBarrier(1, &toCopy);
-
-            var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
-            {
-                pResource = srcRes,
-                Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                SubresourceIndex = 0
-            };
-            var dstLoc = new D3D12_TEXTURE_COPY_LOCATION
-            {
-                pResource = readback,
-                Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-                PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
+                    Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                    SubresourceIndex = 0
+                };
+                var dstLoc = new D3D12_TEXTURE_COPY_LOCATION
                 {
-                    Offset = 0,
-                    Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
+                    pResource = readback,
+                    Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                    PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
                     {
-                        Format = srcFmt,
-                        Width = w,
-                        Height = h,
-                        Depth = 1,
-                        RowPitch = rowPitch
+                        Offset = 0,
+                        Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
+                        {
+                            Format = srcFmt,
+                            Width = w,
+                            Height = h,
+                            Depth = 1,
+                            RowPitch = rowPitch
+                        }
                     }
-                }
-            };
-            cmd->CopyTextureRegion(&dstLoc, 0, 0, 0, &srcLoc, null);
+                };
+                cmd->CopyTextureRegion(&dstLoc, 0, 0, 0, &srcLoc, null);
 
-            var backToRt = toCopy;
-            backToRt.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE;
-            backToRt.Transition.StateAfter = readbackState;
-            cmd->ResourceBarrier(1, &backToRt);
-        });
+                var backToRt = toCopy;
+                backToRt.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE;
+                backToRt.Transition.StateAfter = readbackState;
+                cmd->ResourceBarrier(1, &backToRt);
+            });
 
-        void* mapped = null;
-        Marshal.ThrowExceptionForHR(readback->Map(0, null, &mapped));
-        mappedSuccessfully = true;
-        fixed (byte* dst = destinationRgba)
-        {
-            for (uint y = 0; y < height; y++)
+            void* mapped = null;
+            Marshal.ThrowExceptionForHR(readback->Map(0, null, &mapped));
+            mappedSuccessfully = true;
+            fixed (byte* dst = destinationRgba)
             {
-                Buffer.MemoryCopy((byte*)mapped + y * rowPitch, dst + y * rowBytes, rowBytes, rowBytes);
+                for (uint y = 0; y < height; y++)
+                {
+                    Buffer.MemoryCopy((byte*)mapped + y * rowPitch, dst + y * rowBytes, rowBytes, rowBytes);
+                }
             }
-        }
-        var empty = new D3D12_RANGE { Begin = 0, End = 0 };
-        readback->Unmap(0, &empty);
-        mappedSuccessfully = false;
-        return true;
+            var empty = new D3D12_RANGE { Begin = 0, End = 0 };
+            readback->Unmap(0, &empty);
+            mappedSuccessfully = false;
+            return true;
         }
         finally
         {

@@ -549,86 +549,86 @@ public sealed unsafe partial class D3D12RhiDevice
         bool mappedSuccessfully = false;
         try
         {
-        var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
-        Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
-        mappedSuccessfully = true;
-        fixed (byte* src = rgbaPixels)
-        {
-            for (uint row = 0; row < height; row++)
+            var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
+            Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
+            mappedSuccessfully = true;
+            fixed (byte* src = rgbaPixels)
             {
-                Buffer.MemoryCopy(
-                    src + ((nuint)row * srcStride),
-                    (byte*)mapped + ((nuint)row * rowPitch),
-                    rowPitch,
-                    dstRowBytes);
+                for (uint row = 0; row < height; row++)
+                {
+                    Buffer.MemoryCopy(
+                        src + ((nuint)row * srcStride),
+                        (byte*)mapped + ((nuint)row * rowPitch),
+                        rowPitch,
+                        dstRowBytes);
+                }
             }
-        }
-        staging->Unmap(0, null);
-        mappedSuccessfully = false;
+            staging->Unmap(0, null);
+            mappedSuccessfully = false;
 
-        ID3D12Resource* texRes = entry.Resource;
-        DXGI_FORMAT texFmt = ToDxgiFormat(entry.Format);
-        D3D12_RESOURCE_STATES stateBefore = entry.CurrentState;
-        const D3D12_RESOURCE_STATES srvState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+            ID3D12Resource* texRes = entry.Resource;
+            DXGI_FORMAT texFmt = ToDxgiFormat(entry.Format);
+            D3D12_RESOURCE_STATES stateBefore = entry.CurrentState;
+            const D3D12_RESOURCE_STATES srvState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
-        ExecuteImmediateUpload(cmd =>
-        {
-            if (stateBefore != D3D12_RESOURCE_STATE_COPY_DEST)
+            ExecuteImmediateUpload(cmd =>
             {
-                var toCopy = new D3D12_RESOURCE_BARRIER
+                if (stateBefore != D3D12_RESOURCE_STATE_COPY_DEST)
+                {
+                    var toCopy = new D3D12_RESOURCE_BARRIER
+                    {
+                        Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                        Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                        {
+                            pResource = texRes,
+                            Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                            StateBefore = stateBefore,
+                            StateAfter = D3D12_RESOURCE_STATE_COPY_DEST
+                        }
+                    };
+                    cmd->ResourceBarrier(1, &toCopy);
+                }
+
+                var dstLoc = new D3D12_TEXTURE_COPY_LOCATION
+                {
+                    pResource = texRes,
+                    Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                    SubresourceIndex = 0
+                };
+                var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
+                {
+                    pResource = staging,
+                    Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                    PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
+                    {
+                        Offset = 0,
+                        Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
+                        {
+                            Format = texFmt,
+                            Width = width,
+                            Height = height,
+                            Depth = 1,
+                            RowPitch = rowPitch
+                        }
+                    }
+                };
+                cmd->CopyTextureRegion(&dstLoc, x, y, 0, &srcLoc, null);
+
+                var toSrv = new D3D12_RESOURCE_BARRIER
                 {
                     Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
                     Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
                     {
                         pResource = texRes,
                         Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-                        StateBefore = stateBefore,
-                        StateAfter = D3D12_RESOURCE_STATE_COPY_DEST
+                        StateBefore = D3D12_RESOURCE_STATE_COPY_DEST,
+                        StateAfter = srvState
                     }
                 };
-                cmd->ResourceBarrier(1, &toCopy);
-            }
+                cmd->ResourceBarrier(1, &toSrv);
+            });
 
-            var dstLoc = new D3D12_TEXTURE_COPY_LOCATION
-            {
-                pResource = texRes,
-                Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                SubresourceIndex = 0
-            };
-            var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
-            {
-                pResource = staging,
-                Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-                PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
-                {
-                    Offset = 0,
-                    Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
-                    {
-                        Format = texFmt,
-                        Width = width,
-                        Height = height,
-                        Depth = 1,
-                        RowPitch = rowPitch
-                    }
-                }
-            };
-            cmd->CopyTextureRegion(&dstLoc, x, y, 0, &srcLoc, null);
-
-            var toSrv = new D3D12_RESOURCE_BARRIER
-            {
-                Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
-                Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
-                {
-                    pResource = texRes,
-                    Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-                    StateBefore = D3D12_RESOURCE_STATE_COPY_DEST,
-                    StateAfter = srvState
-                }
-            };
-            cmd->ResourceBarrier(1, &toSrv);
-        });
-
-        entry.CurrentState = srvState;
+            entry.CurrentState = srvState;
         }
         finally
         {
@@ -655,70 +655,70 @@ public sealed unsafe partial class D3D12RhiDevice
         bool mappedSuccessfully = false;
         try
         {
-        var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
-        Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
-        mappedSuccessfully = true;
-        fixed (byte* src = rgbaPixels)
-        {
-            for (uint y = 0; y < height; y++)
+            var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
+            Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
+            mappedSuccessfully = true;
+            fixed (byte* src = rgbaPixels)
             {
-                Buffer.MemoryCopy(src + y * srcRowBytes, (byte*)mapped + y * rowPitch, rowPitch, srcRowBytes);
+                for (uint y = 0; y < height; y++)
+                {
+                    Buffer.MemoryCopy(src + y * srcRowBytes, (byte*)mapped + y * rowPitch, rowPitch, srcRowBytes);
+                }
             }
-        }
-        staging->Unmap(0, null);
-        mappedSuccessfully = false;
+            staging->Unmap(0, null);
+            mappedSuccessfully = false;
 
-        ID3D12Resource* texRes = entry.Resource;
-        DXGI_FORMAT texFmt = ToDxgiFormat(entry.Format);
-        D3D12_RESOURCE_STATES stateBefore = entry.CurrentState;
-        const D3D12_RESOURCE_STATES srvState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
-        ExecuteImmediateUpload(cmd =>
-        {
-            var toCopy = new D3D12_RESOURCE_BARRIER
+            ID3D12Resource* texRes = entry.Resource;
+            DXGI_FORMAT texFmt = ToDxgiFormat(entry.Format);
+            D3D12_RESOURCE_STATES stateBefore = entry.CurrentState;
+            const D3D12_RESOURCE_STATES srvState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+            ExecuteImmediateUpload(cmd =>
             {
-                Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
-                Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                var toCopy = new D3D12_RESOURCE_BARRIER
+                {
+                    Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                    Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                    {
+                        pResource = texRes,
+                        Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                        StateBefore = stateBefore,
+                        StateAfter = D3D12_RESOURCE_STATE_COPY_DEST
+                    }
+                };
+                cmd->ResourceBarrier(1, &toCopy);
+
+                var dstLoc = new D3D12_TEXTURE_COPY_LOCATION
                 {
                     pResource = texRes,
-                    Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-                    StateBefore = stateBefore,
-                    StateAfter = D3D12_RESOURCE_STATE_COPY_DEST
-                }
-            };
-            cmd->ResourceBarrier(1, &toCopy);
-
-            var dstLoc = new D3D12_TEXTURE_COPY_LOCATION
-            {
-                pResource = texRes,
-                Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                SubresourceIndex = mipLevel
-            };
-            var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
-            {
-                pResource = staging,
-                Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-                PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
+                    Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                    SubresourceIndex = mipLevel
+                };
+                var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
                 {
-                    Offset = 0,
-                    Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
+                    pResource = staging,
+                    Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                    PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
                     {
-                        Format = texFmt,
-                        Width = width,
-                        Height = height,
-                        Depth = 1,
-                        RowPitch = rowPitch
+                        Offset = 0,
+                        Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
+                        {
+                            Format = texFmt,
+                            Width = width,
+                            Height = height,
+                            Depth = 1,
+                            RowPitch = rowPitch
+                        }
                     }
-                }
-            };
-            cmd->CopyTextureRegion(&dstLoc, 0, 0, 0, &srcLoc, null);
+                };
+                cmd->CopyTextureRegion(&dstLoc, 0, 0, 0, &srcLoc, null);
 
-            var toSrv = toCopy;
-            toSrv.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
-            toSrv.Transition.StateAfter = srvState;
-            cmd->ResourceBarrier(1, &toSrv);
-        });
+                var toSrv = toCopy;
+                toSrv.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+                toSrv.Transition.StateAfter = srvState;
+                cmd->ResourceBarrier(1, &toSrv);
+            });
 
-        entry.CurrentState = srvState;
+            entry.CurrentState = srvState;
         }
         finally
         {
