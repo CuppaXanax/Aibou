@@ -69,6 +69,34 @@ public sealed class ParallelWorldDagTests
     }
 
     [Fact]
+    public void ParallelSystemCannotRegisterAnotherSystemDuringATick()
+    {
+        using var host = AibouHostBuilder.Create().AddJobScheduler(workerCount: 2).AddWorld(maxEntities: 16).Build();
+        host.Start();
+        var world = host.Services.GetRequiredService<EntityWorld>();
+        int calls = 0;
+        var pending = new DisjointWriteSystem<Stamina>(() => calls++);
+        bool register = true;
+        world.AddSystem(new DisjointWriteSystem<Health>(() =>
+        {
+            if (register)
+            {
+                world.AddSystem(pending);
+            }
+        }));
+        world.AddSystem(new DisjointWriteSystem<Mana>(() => { }));
+
+        Assert.Throws<InvalidOperationException>(() => world.BeginFrame(0));
+        register = false;
+        pending.Access.Read<Health>();
+        world.BeginFrame(0);
+        Assert.Equal(0, calls);
+        world.AddSystem(pending);
+        world.BeginFrame(0);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public void WorldInsideSchedulerCallbackDoesNotQueueAnUnjoinableGraph()
     {
         using var host = AibouHostBuilder.Create().AddJobScheduler(workerCount: 1).AddWorld(maxEntities: 16).Build();

@@ -431,9 +431,15 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     }
 
     /// <summary>Registers a system in its declared phase and rebuilds execution plans before the next tick.</summary>
+    /// <exception cref="InvalidOperationException">A world tick is in progress.</exception>
     public void AddSystem(IWorldSystem system)
     {
         ArgumentNullException.ThrowIfNull(system);
+        if (_inTick)
+        {
+            throw new InvalidOperationException("Register world systems between ticks, not during system execution.");
+        }
+
         SystemAccessDescriptor? access = system.Access;
         access?.Freeze();
         if (_systemAccess.TryGetValue(system, out SystemAccessDescriptor? registeredAccess)
