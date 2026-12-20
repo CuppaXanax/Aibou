@@ -544,6 +544,52 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public void ContentCache_EvictsToHardLimitAndReportsTheEffectiveRejectingLimit()
+    {
+        var budgets = new Aibou.Core.Memory.MemoryBudgetTracker();
+        using (var evicted = new ContentManager(
+            new ContentSystemOptions
+            {
+                CacheBudgetBytes = 4096,
+                CacheHardLimitBytes = 512,
+                CacheBudgetPolicy = ContentCacheBudgetPolicy.Evict
+            },
+            budgets))
+        {
+            AssetHandle<AibouMesh>[] handles = Enumerable.Range(0, 4)
+                .Select(_ => evicted.RegisterMesh(new AibouMesh
+                {
+                    Vertices = [new(), new(), new()],
+                    Indices = [0, 1, 2]
+                }))
+                .ToArray();
+
+            Assert.False(evicted.TryGetMesh(handles[0], out _));
+            Assert.True(evicted.TryGetMesh(handles[^1], out _));
+            Assert.True(evicted.EvictedAssetCount >= 1);
+            Assert.InRange(evicted.CpuResidentBytes, 0, 512);
+        }
+
+        using var rejected = new ContentManager(
+            new ContentSystemOptions
+            {
+                CacheBudgetBytes = 4096,
+                CacheHardLimitBytes = 512,
+                CacheBudgetPolicy = ContentCacheBudgetPolicy.Reject
+            },
+            new Aibou.Core.Memory.MemoryBudgetTracker());
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            rejected.RegisterMesh(new AibouMesh
+            {
+                Vertices = Enumerable.Repeat(new AibouVertex(), 32).ToArray(),
+                Indices = []
+            }));
+
+        Assert.Contains("budget 512 bytes", error.Message);
+        Assert.Equal(0, rejected.CpuResidentBytes);
+    }
+
+    [Fact]
     public void ContentCache_RejectPolicyEnforcesAdvisoryEvenWhenHardLimitIsHigher()
     {
         using var content = new ContentManager(

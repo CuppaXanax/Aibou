@@ -503,7 +503,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
         CacheReservation reservation = new(_budgets, bytes);
         var stats = _budgets.GetStats(MemoryDomain.AssetCache);
-        long limit = stats.AdvisoryBudgetBytes > 0 ? stats.AdvisoryBudgetBytes : stats.HardLimitBytes;
+        long limit = EffectiveCacheLimit(stats);
         bool overBudget = ExceedsBudget(stats.CurrentBytes, bytes, limit);
         if (_options.CacheBudgetPolicy == ContentCacheBudgetPolicy.Evict && overBudget && limit > 0)
         {
@@ -537,7 +537,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                 return reservation;
             }
 
-            RejectCacheBudget(stats.CurrentBytes, stats.BudgetBytes, bytes);
+            RejectCacheBudget(stats.CurrentBytes, limit, bytes);
         }
 
         switch (_options.CacheBudgetPolicy)
@@ -564,7 +564,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
                     return reservation;
                 }
 
-                RejectCacheBudget(stats.CurrentBytes, stats.BudgetBytes, bytes);
+                RejectCacheBudget(stats.CurrentBytes, EffectiveCacheLimit(stats), bytes);
                 return reservation;
             default:
                 throw new InvalidOperationException("CacheBudgetPolicy is invalid.");
@@ -592,6 +592,21 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
     private static bool ExceedsBudget(long current, long requested, long budget) =>
         budget > 0 && (current > budget || requested > budget - current);
+
+    private static long EffectiveCacheLimit(MemoryDomainStats stats)
+    {
+        if (stats.AdvisoryBudgetBytes == 0)
+        {
+            return stats.HardLimitBytes;
+        }
+
+        if (stats.HardLimitBytes == 0)
+        {
+            return stats.AdvisoryBudgetBytes;
+        }
+
+        return Math.Min(stats.AdvisoryBudgetBytes, stats.HardLimitBytes);
+    }
 
     private static long RequiredBytes(long current, long requested, long budget)
     {

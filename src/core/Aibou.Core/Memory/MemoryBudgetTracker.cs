@@ -33,6 +33,7 @@ public sealed class MemoryBudgetTracker
     {
         ValidateDomain(domain);
         ArgumentNullException.ThrowIfNull(policy);
+        ValidatePolicySupport(domain, policy);
         lock (_policyGates[(int)domain])
         {
             Volatile.Write(ref _policies[(int)domain], policy);
@@ -45,6 +46,7 @@ public sealed class MemoryBudgetTracker
     {
         ValidateDomain(domain);
         ArgumentNullException.ThrowIfNull(policy);
+        ValidatePolicySupport(domain, policy);
         lock (_policyGates[(int)domain])
         {
             if (Volatile.Read(ref _explicitPolicies[(int)domain]) != 0)
@@ -129,37 +131,21 @@ public sealed class MemoryBudgetTracker
             domain,
             bytes,
             next,
-            policy.AdvisoryBytes > 0 ? policy.AdvisoryBytes : policy.HardLimitBytes);
+            EffectiveBudget(policy));
         return true;
     }
 
-    /// <summary>Adds the allocation size to the selected memory-domain budget.</summary>
+    /// <summary>Accounts an allocation, throwing if it would exceed the selected domain's hard limit.</summary>
     public void RecordAllocation(MemoryDomain domain, long bytes)
     {
         ValidateDomain(domain);
         ArgumentOutOfRangeException.ThrowIfNegative(bytes);
-        if (bytes == 0)
+        if (!TryReserveHard(domain, bytes))
         {
-            return;
+            long hardLimit = GetPolicy(domain).HardLimitBytes;
+            throw new InvalidOperationException(
+                $"Memory domain '{domain}' hard limit of {hardLimit} bytes would be exceeded by a {bytes}-byte allocation.");
         }
-
-        int idx = (int)domain;
-        long current;
-        long next;
-        do
-        {
-            current = Volatile.Read(ref _current[idx]);
-            next = checked(current + bytes);
-        }
-        while (Interlocked.CompareExchange(ref _current[idx], next, current) != current);
-
-        UpdatePeak(idx, next);
-        MemoryBudgetPolicy policy = GetPolicy(domain);
-        EngineDiagnostics.RecordMemoryChange(
-            domain,
-            bytes,
-            next,
-            policy.AdvisoryBytes > 0 ? policy.AdvisoryBytes : policy.HardLimitBytes);
     }
 
     /// <summary>Subtracts the released size from the selected memory-domain budget.</summary>
@@ -185,7 +171,7 @@ public sealed class MemoryBudgetTracker
             domain,
             next - current,
             next,
-            policy.AdvisoryBytes > 0 ? policy.AdvisoryBytes : policy.HardLimitBytes);
+            EffectiveBudget(policy));
     }
 
     /// <summary>Gets the stats.</summary>
@@ -198,7 +184,7 @@ public sealed class MemoryBudgetTracker
             domain,
             Volatile.Read(ref _current[idx]),
             Volatile.Read(ref _peak[idx]),
-            policy.AdvisoryBytes > 0 ? policy.AdvisoryBytes : policy.HardLimitBytes)
+            EffectiveBudget(policy))
         {
             AdvisoryBudgetBytes = policy.AdvisoryBytes,
             HardLimitBytes = policy.HardLimitBytes
@@ -208,14 +194,47 @@ public sealed class MemoryBudgetTracker
     /// <summary>Applies a named set of budgets.</summary>
     public void ApplyProfile(MemoryProfile profile)
     {
+        if (!Enum.IsDefined(profile))
+        {
+            throw new ArgumentOutOfRangeException(nameof(profile));
+        }
+
         for (int i = 0; i < (int)MemoryDomain.Count; i++)
         {
             lock (_policyGates[i])
             {
-                Volatile.Write(ref _policies[i], new MemoryBudgetPolicy(profile.GetBudget((MemoryDomain)i)));
-                Volatile.Write(ref _explicitPolicies[i], 0);
+                if (Volatile.Read(ref _explicitPolicies[i]) != 0)
+                {
+                    continue;
+                }
+
+                MemoryBudgetPolicy? current = Volatile.Read(ref _policies[i]);
+                Volatile.Write(
+                    ref _policies[i],
+                    new MemoryBudgetPolicy(profile.GetBudget((MemoryDomain)i), current?.HardLimitBytes ?? 0));
             }
         }
+    }
+
+    private static void ValidatePolicySupport(MemoryDomain domain, MemoryBudgetPolicy policy)
+    {
+        if (policy.HardLimitBytes > 0 && domain is MemoryDomain.GpuResident or MemoryDomain.GpuUpload)
+        {
+            throw new NotSupportedException(
+                $"Hard limits for memory domain '{domain}' are unsupported until the RHI can reserve and roll back allocations.");
+        }
+    }
+
+    private static long EffectiveBudget(MemoryBudgetPolicy policy)
+    {
+        if (policy.AdvisoryBytes == 0)
+        {
+            return policy.HardLimitBytes;
+        }
+
+        return policy.HardLimitBytes == 0
+            ? policy.AdvisoryBytes
+            : System.Math.Min(policy.AdvisoryBytes, policy.HardLimitBytes);
     }
 
     private static void ValidateDomain(MemoryDomain domain)

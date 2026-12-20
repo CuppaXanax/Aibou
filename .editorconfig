@@ -125,10 +125,6 @@ dotnet_diagnostic.AIBOU020.severity = error
 dotnet_diagnostic.AIBOU072.severity = error
 dotnet_diagnostic.AIBOU073.severity = error
 
-[src/world/Aibou.World/**/*.cs]
-dotnet_diagnostic.AIBOU072.severity = none
-dotnet_diagnostic.AIBOU073.severity = none
-
 [tests/**/*.cs]
 dotnet_diagnostic.AIBOU006.severity = none
 dotnet_diagnostic.AIBOU007.severity = none

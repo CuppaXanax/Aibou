@@ -200,6 +200,49 @@ public sealed class CoreTests
     }
 
     [Fact]
+    public void MemoryBudgetTracker_RecordAllocationCannotExceedHardLimit()
+    {
+        var tracker = new MemoryBudgetTracker();
+        tracker.SetPolicy(MemoryDomain.AssetCache, new MemoryBudgetPolicy(advisoryBytes: 4096, hardLimitBytes: 512));
+
+        tracker.RecordAllocation(MemoryDomain.AssetCache, 400);
+        Assert.Throws<InvalidOperationException>(() => tracker.RecordAllocation(MemoryDomain.AssetCache, 113));
+
+        MemoryDomainStats stats = tracker.GetStats(MemoryDomain.AssetCache);
+        Assert.Equal(400, stats.CurrentBytes);
+        Assert.Equal(512, stats.BudgetBytes);
+    }
+
+    [Fact]
+    public void MemoryBudgetTracker_RejectsUnsupportedGpuHardLimits()
+    {
+        var tracker = new MemoryBudgetTracker();
+
+        Assert.Throws<NotSupportedException>(() =>
+            tracker.SetPolicy(MemoryDomain.GpuResident, new MemoryBudgetPolicy(4096, 512)));
+        Assert.Throws<NotSupportedException>(() =>
+            tracker.SetPolicy(MemoryDomain.GpuUpload, new MemoryBudgetPolicy(4096, 512)));
+        Assert.Throws<NotSupportedException>(() =>
+            AibouHostBuilder.Create()
+                .ConfigureMemoryBudget(MemoryDomain.GpuResident, new MemoryBudgetPolicy(4096, 512))
+                .Build());
+    }
+
+    [Fact]
+    public void MemoryBudgetTracker_ApplyProfilePreservesExplicitPoliciesAndHardLimits()
+    {
+        var tracker = new MemoryBudgetTracker();
+        var explicitPolicy = new MemoryBudgetPolicy(advisoryBytes: 4096, hardLimitBytes: 512);
+        tracker.SetPolicy(MemoryDomain.AssetCache, explicitPolicy);
+        tracker.SetBudget(MemoryDomain.UnmanagedArena, 1234);
+
+        tracker.ApplyProfile(MemoryProfile.LowMemory);
+
+        Assert.Equal(explicitPolicy, tracker.GetPolicy(MemoryDomain.AssetCache));
+        Assert.Equal(1234, tracker.GetPolicy(MemoryDomain.UnmanagedArena).AdvisoryBytes);
+    }
+
+    [Fact]
     public void TrackedAllocators_RejectHardBudgetAndRollBackFailedReservation()
     {
         var tracker = new MemoryBudgetTracker();

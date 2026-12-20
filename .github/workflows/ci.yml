@@ -32,6 +32,10 @@ jobs:
         with:
           dotnet-version: 11.0.x
 
+      - name: Verify analyzer baseline against all source findings
+        shell: pwsh
+        run: ./scripts/verify-analyzer-policy.ps1
+
       - name: Run Linux CI stages
         shell: pwsh
         run: ./build.ps1 linux-build linux-test linux-rehearse linux-publish
