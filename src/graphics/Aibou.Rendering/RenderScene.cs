@@ -18,6 +18,8 @@ public sealed class RenderScene
 {
     /// <summary>The constant default max instances value.</summary>
     public const int DefaultMaxInstances = 8192;
+    private const int SlotBits = sizeof(ushort) * 8;
+    private const int SlotMask = ushort.MaxValue;
     /// <summary>The constant max instances value.</summary>
     public const int MaxInstances = DefaultMaxInstances;
     /// <summary>The constant max views value.</summary>
@@ -189,13 +191,21 @@ public sealed class RenderScene
         }
     }
 
-    /// <summary>Initializes a new instance of <see cref="RenderScene"/>.</summary>
+    internal static void ValidateCapacity(int capacity, string parameterName)
+    {
+        if (capacity is <= 0 or > SlotMask)
+        {
+            throw new ArgumentOutOfRangeException(parameterName, capacity, $"Scene capacity must be between 1 and {SlotMask} instances.");
+        }
+    }
+
+    /// <summary>Initializes a scene with capacity for 1 to 65,535 instances.</summary>
     public RenderScene(int maxInstances = DefaultMaxInstances)
     {
-        int capacity = System.Math.Clamp(maxInstances, 1, 65535);
-        _instances = new RenderInstance[capacity];
-        _generations = new ushort[capacity];
-        _freeSlots = new int[capacity];
+        ValidateCapacity(maxInstances, nameof(maxInstances));
+        _instances = new RenderInstance[maxInstances];
+        _generations = new ushort[maxInstances];
+        _freeSlots = new int[maxInstances];
         Array.Fill(_generations, (ushort)1);
     }
 
@@ -219,11 +229,11 @@ public sealed class RenderScene
         }
         else
         {
-            throw new InvalidOperationException("RenderScene instance capacity exhausted.");
+            throw new InvalidOperationException($"RenderScene instance capacity ({Capacity}) exhausted.");
         }
 
         ushort gen = _generations[slot];
-        uint id = ((uint)gen << 16) | (uint)slot;
+        uint id = ((uint)gen << SlotBits) | (uint)slot;
         _instances[slot] = new RenderInstance
         {
             Id = id,
@@ -381,7 +391,7 @@ public sealed class RenderScene
 
     private bool TryResolveSlot(uint instanceId, out int slot)
     {
-        slot = (int)(instanceId & 0xFFFFu);
+        slot = (int)(instanceId & SlotMask);
         if ((uint)slot >= (uint)_highWater)
         {
             return false;

@@ -293,7 +293,7 @@ public sealed class RendererOptions
     /// <summary>
     /// Gets or sets the maximum number of scene instances statically provisioned in <see cref="RenderScene"/>.
     /// </summary>
-    public int MaxSceneInstances { get; set; } = 8192;
+    public int MaxSceneInstances { get; set; } = RenderScene.DefaultMaxInstances;
 
     /// <summary>Registers a mutation applied to the default 3D pass recipe during renderer initialization.</summary>
     public RendererOptions ConfigureDefault3DRecipe(Action<RenderPassRecipe> configure)
@@ -373,15 +373,7 @@ public sealed class RendererOptions
             throw new ArgumentOutOfRangeException(nameof(MaxDrawsPerFrame));
         }
 
-        if (MaxSceneInstances <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(MaxSceneInstances));
-        }
-
-        if (MaxSceneInstances > 65_535)
-        {
-            throw new ArgumentOutOfRangeException(nameof(MaxSceneInstances), "Scene capacity exceeds the supported handle range.");
-        }
+        RenderScene.ValidateCapacity(MaxSceneInstances, nameof(MaxSceneInstances));
 
         int paletteLimit = MaxBoneMatricesPerFrame == 0
             ? BonePaletteAllocator.MaxMatrixCapacity / BonePaletteAllocator.DefaultMatricesPerPalette

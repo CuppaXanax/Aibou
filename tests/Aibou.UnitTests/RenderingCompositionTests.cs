@@ -45,6 +45,19 @@ public sealed class RenderingCompositionTests
     }
 
     [Fact]
+    public void SceneCapacityMatchesThePackedHandleRange()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RenderScene(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RenderScene(ushort.MaxValue + 1));
+        Assert.Equal(ushort.MaxValue, new RenderScene(ushort.MaxValue).Capacity);
+        var scene = new RenderScene(1);
+        uint id = scene.AddInstance(default, default, Matrix4x4.Identity);
+        Assert.Throws<InvalidOperationException>(() => scene.AddInstance(default, default, Matrix4x4.Identity));
+        scene.RemoveInstance(id);
+        Assert.NotEqual(id, scene.AddInstance(default, default, Matrix4x4.Identity));
+    }
+
+    [Fact]
     public void RendererOptions_ValidateRejectsInvalidDimensionsAndUploadCapacity()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new RendererOptions { Width = 0 }.Validate());

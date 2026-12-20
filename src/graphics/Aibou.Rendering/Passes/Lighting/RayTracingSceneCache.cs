@@ -27,9 +27,9 @@ internal sealed class RayTracingSceneCache : IDisposable
     public RayTracingSceneCache(IRhiRayTracingCapability rt, int maxInstances)
     {
         _rt = rt;
-        int capacity = Math.Clamp(maxInstances, 64, 65535);
-        _instanceScratch = new RhiRayTracingInstance[capacity];
-        _tlas = _rt.CreateTopLevelAS((uint)capacity);
+        RenderScene.ValidateCapacity(maxInstances, nameof(maxInstances));
+        _instanceScratch = new RhiRayTracingInstance[maxInstances];
+        _tlas = _rt.CreateTopLevelAS((uint)maxInstances);
     }
 
     /// <summary>Gets whether the top-level acceleration structure is valid and contains at least one instance for the current frame.</summary>
@@ -55,13 +55,17 @@ internal sealed class RayTracingSceneCache : IDisposable
             return _lastInstanceCount > 0;
         }
 
-        _lastUpdatedFrame = frameIndex;
+        if (ctx.Scene.ActiveInstanceCount > _instanceScratch.Length)
+        {
+            throw new InvalidOperationException($"Scene has {ctx.Scene.ActiveInstanceCount} active instances, exceeding TLAS capacity {_instanceScratch.Length}.");
+        }
+
         var meshCache = ctx.Renderer.Uploader.MeshCache;
         Span<RenderInstance> sceneInstances = ctx.Scene.GetInstancesSpan();
         uint vertexStride = (uint)Unsafe.SizeOf<AibouVertex>();
 
         int count = 0;
-        for (int i = 0; i < sceneInstances.Length && count < _instanceScratch.Length; i++)
+        for (int i = 0; i < sceneInstances.Length; i++)
         {
             ref readonly RenderInstance inst = ref sceneInstances[i];
             if (!inst.Active || !inst.Mesh.IsValid)
@@ -90,14 +94,14 @@ internal sealed class RayTracingSceneCache : IDisposable
             };
         }
 
-        _lastInstanceCount = count;
-        if (count == 0)
+        if (count > 0)
         {
-            return false;
+            _rt.UpdateTopLevelAS(ctx.CommandList, _tlas, _instanceScratch.AsSpan(0, count));
         }
 
-        _rt.UpdateTopLevelAS(ctx.CommandList, _tlas, _instanceScratch.AsSpan(0, count));
-        return true;
+        _lastInstanceCount = count;
+        _lastUpdatedFrame = frameIndex;
+        return count > 0;
     }
 
     private RhiAccelerationStructureHandle GetOrBuildBlas(uint meshId, in GpuMeshRecord mesh, uint vertexStride)
