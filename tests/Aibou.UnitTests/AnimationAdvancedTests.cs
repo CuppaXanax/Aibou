@@ -180,6 +180,29 @@ public sealed class AnimationAdvancedTests
     }
 
     [Fact]
+    public void TwoBoneIKSolver_DeepChainIncludesDistantRootOffset()
+    {
+        var joints = new SkeletonJoint[131];
+        for (int i = 0; i < joints.Length; i++)
+        {
+            Vector3 offset = i == 0 ? new Vector3(10, 2, 0) : i >= 129 ? -Vector3.UnitY : Vector3.Zero;
+            joints[i] = new SkeletonJoint
+            {
+                Name = $"Joint{i}",
+                ParentIndex = i - 1,
+                RestLocalTransform = new Transform(offset, Quaternion.Identity, Vector3.One),
+            };
+        }
+        var skeleton = new AibouSkeleton { Joints = joints };
+        var pose = new SkeletonPose(skeleton);
+        Vector3 target = new(10f, 0.6f, -0.4f);
+        TwoBoneIKSolver.SolveInPose(pose, skeleton, 128, 129, 130, target, new Vector3(10f, 1.3f, -2f));
+        var positions = new Vector3[joints.Length];
+        pose.ComputeGlobalPose(skeleton, positions, new Quaternion[joints.Length]);
+        Assert.True(Vector3.Distance(positions[130], target) < 1e-3f);
+    }
+
+    [Fact]
     public void TwoBoneIKSolver_ReachesTargetAlignsPolePlaneAndHandlesUnreachableStretchWithoutNaN()
     {
         // Build a 3-joint leg: 0=Hip(0,2,0) -> 1=Knee(0,1,0) -> 2=Ankle(0,0,0), each segment length = 1.0

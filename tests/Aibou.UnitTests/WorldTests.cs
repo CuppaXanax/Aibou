@@ -8,6 +8,117 @@ namespace Aibou.UnitTests;
 
 public sealed class WorldTests
 {
+    [Fact]
+    public void Hierarchy_DeepChainsIncludeRootAndRejectCyclesWithoutMutation()
+    {
+        using var world = new EntityWorld(257, WorldSpace.Space2D | WorldSpace.Space3D);
+        var root = world.Spawn();
+        root.Position = Vector3.UnitX;
+        root.Position2D = Vector2.UnitX;
+        var leaf = root;
+        for (int i = 1; i < 257; i++)
+        {
+            var child = world.Spawn();
+            child.SetParent(leaf);
+            child.Position = Vector3.UnitX;
+            child.Position2D = Vector2.UnitX;
+            leaf = child;
+        }
+
+        world.Transforms.Propagate();
+        world.Transforms2D.Propagate();
+        Assert.Equal(257f, leaf.WorldMatrix.Translation.X);
+        Assert.Equal(257f, world.Transforms2D.WorldMatrices[leaf.Id.SlotIndex].Translation.X);
+        Assert.Throws<InvalidOperationException>(() => root.SetParent(leaf));
+        Assert.Throws<InvalidOperationException>(() => leaf.SetParent(leaf));
+        Assert.Equal(257f, leaf.WorldMatrix2D.Translation.X);
+        Assert.Equal(257f, leaf.WorldMatrix.Translation.X);
+    }
+
+    [Fact]
+    public void Hierarchy_ReparentAndFreeDetachOnlyDirectChildrenInBothStores()
+    {
+        using var world = new EntityWorld(6, WorldSpace.Space2D | WorldSpace.Space3D);
+        var root = world.Spawn();
+        var first = world.Spawn();
+        var moved = world.Spawn();
+        var last = world.Spawn();
+        var grandchild = world.Spawn();
+        var other = world.Spawn();
+        root.Position = Vector3.UnitY;
+        first.SetParent(root);
+        moved.SetParent(root);
+        last.SetParent(root);
+        grandchild.SetParent(first);
+        moved.SetParent(other);
+        world.Transforms.Propagate();
+        root.Destroy();
+        world.RetireCommands();
+        var recycled = world.Spawn();
+        recycled.Position = Vector3.UnitX;
+        Assert.Equal(Vector3.Zero, first.WorldMatrix.Translation);
+        foreach (var child in new[] { first, last, recycled })
+        {
+            Assert.True(world.Transforms.IsRoot(child.Id));
+            Assert.True(world.Transforms2D.IsRoot(child.Id));
+        }
+        Assert.False(world.Transforms.IsRoot(moved.Id));
+        Assert.False(world.Transforms2D.IsRoot(grandchild.Id));
+        world.Reset();
+        var a = world.Spawn();
+        var b = world.Spawn();
+        world.Transforms2D.SetParent(a.Id, b.Id);
+        Assert.Throws<InvalidOperationException>(() => b.SetParent(a));
+        Assert.True(world.Transforms.IsRoot(b.Id));
+        Assert.Throws<InvalidOperationException>(() => world.Transforms2D.SetParent(b.Id, a.Id));
+    }
+
+    [Fact]
+    public void Entity_RejectsStaleWritesAndForeignParentsEvenWhenSlotsMatch()
+    {
+        using var world = new EntityWorld(2, WorldSpace.Space2D | WorldSpace.Space3D);
+        using var other = new EntityWorld(1);
+        var root = world.Spawn();
+        var child = world.Spawn();
+        var foreign = other.Spawn();
+        Assert.Equal(root.Id, foreign.Id);
+        Assert.Throws<InvalidOperationException>(() => child.SetParent(foreign));
+        var table = world.Table<int>();
+        root.Destroy();
+        world.RetireCommands();
+        var replacement = world.Spawn();
+        Assert.Throws<InvalidOperationException>(() => table.Set(root.Id, 3));
+        replacement.Set(42);
+        child.SetParent(replacement);
+        Assert.Throws<InvalidOperationException>(() => root.Set(7));
+        Assert.Throws<InvalidOperationException>(() => root.Position = Vector3.One);
+        Assert.Throws<InvalidOperationException>(() => root.Depth2D = 1f);
+        Assert.Throws<InvalidOperationException>(() => child.SetParent(root));
+        Assert.False(world.Transforms.IsRoot(child.Id));
+        Assert.Equal(Vector3.Zero, replacement.Position);
+        Assert.Equal(0f, replacement.Depth2D);
+        Assert.Equal(42, replacement.GetRef<int>());
+    }
+
+    [Fact]
+    public void ComponentTable_DistantSlotsUseSparseMemoryAndPreserveGenerationOnSwap()
+    {
+        const int capacity = 1 << 24;
+        var first = new EntityId(0, 1);
+        var last = new EntityId(capacity - 1, 2);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var table = new ComponentTable<int>(capacity, 16);
+        table.Set(first, 1);
+        table.Set(last, 2);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(bytes < 2_000_000, $"Two entries allocated {bytes} bytes.");
+        Assert.False(table.Has(new EntityId(capacity / 2, 1)));
+        Assert.True(table.Remove(first));
+        Assert.Throws<InvalidOperationException>(() => table.Set(new EntityId(last.SlotIndex, 1), 3));
+        Assert.Equal(2, table.GetRef(last));
+        Assert.Equal(last, table.Entities[0]);
+    }
+
     private struct VelocityData
     {
         public Vector3 Linear;
