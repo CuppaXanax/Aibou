@@ -319,6 +319,8 @@ Aibou.Rhi.RhiDeviceCapabilities.AdapterName.init -> void
 Aibou.Rhi.RhiDeviceCapabilities.BindlessTier.get -> int
 Aibou.Rhi.RhiDeviceCapabilities.BindlessTier.init -> void
 Aibou.Rhi.RhiDeviceCapabilities.DedicatedVideoMemoryBytes.get -> ulong
+Aibou.Rhi.RhiDeviceCapabilities.MaxColorAttachments.get -> int
+Aibou.Rhi.RhiDeviceCapabilities.MaxColorAttachments.init -> void
 Aibou.Rhi.RhiDeviceCapabilities.DedicatedVideoMemoryBytes.init -> void
 Aibou.Rhi.RhiDeviceCapabilities.IsSoftwareAdapter.get -> bool
 Aibou.Rhi.RhiDeviceCapabilities.IsSoftwareAdapter.init -> void

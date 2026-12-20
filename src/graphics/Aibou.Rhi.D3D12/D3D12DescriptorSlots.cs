@@ -16,7 +16,11 @@ internal sealed class D3D12DescriptorSlots(int capacity, string name)
     public int Allocate()
     {
         EnsureAvailable(1);
-        return _free.TryPop(out int slot) ? slot : _next++;
+        if (_free.TryPop(out int slot))
+        {
+            return slot;
+        }
+        return _next++;
     }
 
     public void Release(int slot) => _free.Push(slot);

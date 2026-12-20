@@ -5,6 +5,8 @@ namespace Aibou.Tool;
 
 internal static class ToolPaths
 {
+    internal const string SearchPathVariable = "PATH";
+
     private static readonly IReadOnlyDictionary<string, string> MimeTypes =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -47,7 +49,7 @@ internal static class ToolPaths
 
     public static string? FindExecutable(string name)
     {
-        string? path = Environment.GetEnvironmentVariable("PATH");
+        string? path = Environment.GetEnvironmentVariable(SearchPathVariable);
         if (string.IsNullOrWhiteSpace(path))
         {
             return null;

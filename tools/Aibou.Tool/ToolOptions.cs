@@ -4,6 +4,8 @@ namespace Aibou.Tool;
 
 internal static class ToolOptions
 {
+    internal const int DefaultPort = 8080;
+
     public static Option<string?> Project() => new("--project");
 
     public static Option<string> Rid(string defaultValue = "win-x64") =>
@@ -12,7 +14,7 @@ internal static class ToolOptions
             DefaultValueFactory = _ => defaultValue
         };
 
-    public static Option<int> Port(int defaultValue = 8080) =>
+    public static Option<int> Port(int defaultValue = DefaultPort) =>
         new("--port")
         {
             DefaultValueFactory = _ => defaultValue

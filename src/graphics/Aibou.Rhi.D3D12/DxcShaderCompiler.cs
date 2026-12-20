@@ -10,6 +10,10 @@ namespace Aibou.Rhi.D3D12;
 /// </summary>
 public sealed class DxcShaderCompiler : IShaderCompiler
 {
+    private const string CompilerPathVariable = "AIBOU_DXC_PATH";
+    private const string VulkanSdkVariable = "VULKAN_SDK";
+    private const string SearchPathVariable = "PATH";
+
     private readonly string _dxcPath;
     private readonly string _cacheDir;
     private readonly RhiShaderTarget _defaultTarget;
@@ -35,9 +39,9 @@ public sealed class DxcShaderCompiler : IShaderCompiler
         ResolveDxcPath(
             AppContext.BaseDirectory,
             RuntimeInformation.ProcessArchitecture,
-            Environment.GetEnvironmentVariable("AIBOU_DXC_PATH"),
-            Environment.GetEnvironmentVariable("VULKAN_SDK"),
-            (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries),
+            Environment.GetEnvironmentVariable(CompilerPathVariable),
+            Environment.GetEnvironmentVariable(VulkanSdkVariable),
+            (Environment.GetEnvironmentVariable(SearchPathVariable) ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries),
             IsEngineCheckout());
 
     internal static string ResolveDxcPath(

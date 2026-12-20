@@ -14,6 +14,15 @@ internal enum BrowserSmokeMode
 
 internal static class BrowserSmokeCommand
 {
+    private const int FrameTimeoutSeconds = 60;
+    // Same-site, distinct origins keep page-level Fetch interception working with site isolation.
+    private const string HostName = "host.aibou.test";
+    private const string GameName = "game.aibou.test";
+    private const string HostUrl = "https://" + HostName + "/";
+    private const string GameOrigin = "https://" + GameName;
+    private const string UploadPath = "/upload/";
+    private const string GameUrl = GameOrigin + UploadPath;
+
     public static Command Create()
     {
         Command browser = new("browser", "Run browser diagnostics.");
@@ -84,26 +93,31 @@ internal static class BrowserSmokeCommand
             "Fetch.enable",
             new CdpFetchEnableParameters(
             [
-                new CdpFetchPattern("https://host.test/*"),
-                new CdpFetchPattern("https://game.test/*")
+                new CdpFetchPattern(HostUrl + "*"),
+                new CdpFetchPattern(GameOrigin + "/*")
             ]),
             CdpJsonContext.Default.CdpFetchEnableParameters);
         await session.SendAsync(
             "Page.navigate",
-            new CdpNavigateParameters("https://host.test/"),
+            new CdpNavigateParameters(HostUrl),
             CdpJsonContext.Default.CdpNavigateParameters);
 
         CdpFrameTreeResponse frameTree = await WaitForFrameAsync(session, static frame =>
-            frame.Url.StartsWith("https://game.test/upload/", StringComparison.Ordinal));
+            frame.Url.StartsWith(GameUrl, StringComparison.Ordinal));
         CdpFrame gameFrame = FindFrame(frameTree.FrameTree, static frame =>
-            frame.Url.StartsWith("https://game.test/upload/", StringComparison.Ordinal))
+            frame.Url.StartsWith(GameUrl, StringComparison.Ordinal))
             ?? throw new InvalidOperationException("The browser smoke host did not create its game frame.");
         int gameContext = await CreateContextAsync(session, gameFrame.Id, "AibouGame");
         int hostContext = await CreateContextAsync(session, frameTree.FrameTree.Frame.Id, "AibouHost");
         string status = "Loading";
-        for (int attempt = 0; attempt < 240 && status.Contains("Loading", StringComparison.OrdinalIgnoreCase); attempt++)
+        DateTimeOffset startupDeadline = DateTimeOffset.UtcNow.AddSeconds(FrameTimeoutSeconds);
+        while (status.Contains("Loading", StringComparison.OrdinalIgnoreCase))
         {
-            await Task.Delay(250);
+            if (DateTimeOffset.UtcNow >= startupDeadline)
+            {
+                throw new TimeoutException($"Browser starter still loading after {FrameTimeoutSeconds} seconds: {status}");
+            }
+            await Task.Delay(CdpBrowser.SettleMilliseconds);
             JsonElement currentStatus = await EvaluateAsync(
                 session,
                 gameContext,
@@ -229,14 +243,14 @@ internal static class BrowserSmokeCommand
             status = (int)HttpStatusCode.NotFound;
             body = [];
         }
-        else if (uri.Host == "host.test" && uri.AbsolutePath == "/")
+        else if (uri.Host == HostName && uri.AbsolutePath == "/")
         {
             contentType = "text/html; charset=utf-8";
-            body = Encoding.UTF8.GetBytes("<iframe width=\"800\" height=\"450\" src=\"https://game.test/upload/index.html\"></iframe>");
+            body = Encoding.UTF8.GetBytes($"<iframe width=\"800\" height=\"450\" src=\"{GameUrl}index.html\"></iframe>");
         }
-        else if (uri.Host == "game.test" && uri.AbsolutePath.StartsWith("/upload/", StringComparison.Ordinal))
+        else if (uri.Host == GameName && uri.AbsolutePath.StartsWith(UploadPath, StringComparison.Ordinal))
         {
-            string relativePath = uri.AbsolutePath["/upload/".Length..];
+            string relativePath = uri.AbsolutePath[UploadPath.Length..];
             if (!ToolPaths.TryResolveUnderRoot(root, relativePath, out string fullPath) || !File.Exists(fullPath))
             {
                 status = (int)HttpStatusCode.NotFound;
@@ -324,7 +338,7 @@ internal static class BrowserSmokeCommand
 
     private static async Task<CdpFrameTreeResponse> WaitForFrameAsync(CdpSession session, Predicate<CdpFrame> predicate)
     {
-        DateTimeOffset deadline = DateTimeOffset.UtcNow.AddSeconds(60);
+        DateTimeOffset deadline = DateTimeOffset.UtcNow.AddSeconds(FrameTimeoutSeconds);
         while (DateTimeOffset.UtcNow < deadline)
         {
             CdpFrameTreeResponse tree = await GetFrameTreeAsync(session);
@@ -333,7 +347,7 @@ internal static class BrowserSmokeCommand
                 return tree;
             }
 
-            await Task.Delay(100);
+            await Task.Delay(CdpBrowser.PollMilliseconds);
         }
 
         throw new TimeoutException("Browser smoke timed out waiting for the game iframe to load.");

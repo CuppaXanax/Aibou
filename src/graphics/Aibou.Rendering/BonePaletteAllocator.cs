@@ -8,6 +8,8 @@ internal sealed class BonePaletteAllocator : IDisposable
 {
     internal const int DefaultMaxSkinnedPalettesPerFrame = 1024;
     internal const int DefaultMatricesPerPalette = 128;
+    private const int MinimumDirectHandleSlots = 1024;
+    internal const int DirectSlotsPerPalette = 2;
     internal const int MatrixAlignment = 4;
     internal const ulong BoneMatrixSizeBytes = 64UL;
     internal const int MaxMatrixCapacity = int.MaxValue / (int)BoneMatrixSizeBytes;
@@ -17,8 +19,8 @@ internal sealed class BonePaletteAllocator : IDisposable
     private readonly IRhiDevice _device;
     private readonly Matrix4x4[] _currStaging;
     private readonly Matrix4x4[] _prevStaging;
-    private readonly RhiBufferHandle[] _currBoneBuffers = new RhiBufferHandle[3];
-    private readonly RhiBufferHandle[] _prevBoneBuffers = new RhiBufferHandle[3];
+    private readonly RhiBufferHandle[] _currBoneBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RhiBufferHandle[] _prevBoneBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private readonly int[] _handleToSlot;
     private readonly uint[] _handleToFrameTag;
     private readonly DeformationHandle[] _overflowHandles;
@@ -43,13 +45,14 @@ internal sealed class BonePaletteAllocator : IDisposable
         int maxMatricesPerFrame = 0)
     {
         _device = device;
-        _maxPalettesPerFrame = System.Math.Max(1, maxPalettesPerFrame);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPalettesPerFrame);
+        _maxPalettesPerFrame = maxPalettesPerFrame;
         _maxBonesPerFrame = maxMatricesPerFrame == 0
             ? checked(_maxPalettesPerFrame * DefaultMatricesPerPalette)
             : maxMatricesPerFrame;
         _currStaging = new Matrix4x4[_maxBonesPerFrame];
         _prevStaging = new Matrix4x4[_maxBonesPerFrame];
-        int directCapacity = System.Math.Max(1024, _maxPalettesPerFrame * 2);
+        int directCapacity = System.Math.Max(MinimumDirectHandleSlots, checked(_maxPalettesPerFrame * DirectSlotsPerPalette));
         _handleToSlot = new int[directCapacity];
         _handleToFrameTag = new uint[directCapacity];
         _overflowHandles = new DeformationHandle[_maxPalettesPerFrame];
@@ -59,7 +62,7 @@ internal sealed class BonePaletteAllocator : IDisposable
     internal void Initialize()
     {
         ulong bufferBytes = (ulong)_maxBonesPerFrame * BoneMatrixSizeBytes;
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < _currBoneBuffers.Length; i++)
         {
             _currBoneBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
                 bufferBytes, RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
@@ -117,7 +120,7 @@ internal sealed class BonePaletteAllocator : IDisposable
 
     public void Dispose()
     {
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < _currBoneBuffers.Length; i++)
         {
             if (_currBoneBuffers[i].IsValid)
             {

@@ -4,6 +4,21 @@ namespace Aibou.Rhi.Vulkan;
 
 internal sealed unsafe class VulkanNative : IDisposable
 {
+    internal const string SdkEnvironmentVariable = "VULKAN_SDK";
+
+    // VkPhysicalDeviceProperties on the supported 64-bit ABI. Only the consumed fields are projected.
+    [StructLayout(LayoutKind.Explicit, Size = 824)]
+    internal struct PhysicalDeviceProperties
+    {
+        [FieldOffset(0)] internal uint ApiVersion;
+        [FieldOffset(16)] internal uint DeviceType;
+        [FieldOffset(20)] internal fixed byte DeviceName[256];
+        [FieldOffset(332)] internal uint MaxMemoryAllocationCount;
+        [FieldOffset(616)] internal ulong MinUniformBufferOffsetAlignment;
+        [FieldOffset(720)] internal float TimestampPeriod;
+        [FieldOffset(792)] internal ulong NonCoherentAtomSize;
+    }
+
     internal const uint ApiVersion13 = (1u << 22) | (3u << 12);
     internal const uint StructureApplicationInfo = 0;
     internal const uint StructureInstanceCreateInfo = 1;
@@ -287,7 +302,7 @@ internal sealed unsafe class VulkanNative : IDisposable
 
     internal VulkanNative()
     {
-        string? sdk = Environment.GetEnvironmentVariable("VULKAN_SDK");
+        string? sdk = Environment.GetEnvironmentVariable(SdkEnvironmentVariable);
         List<string> candidates = [];
         if (OperatingSystem.IsWindows())
         {

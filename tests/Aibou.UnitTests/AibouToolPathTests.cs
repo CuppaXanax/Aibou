@@ -6,6 +6,16 @@ namespace Aibou.UnitTests;
 
 public sealed class AibouToolPathTests
 {
+    [Fact]
+    public void BrowserLaunch_PreservesBrowserIsolationAndDeviceChecks()
+    {
+        var arguments = CdpBrowser.CreateStartInfo("browser", "profile").ArgumentList;
+        Assert.DoesNotContain("--no-sandbox", arguments);
+        Assert.DoesNotContain("--disable-site-isolation-trials", arguments);
+        Assert.DoesNotContain(arguments, arg => arg.Contains("IsolateOrigins", StringComparison.Ordinal)
+            || arg.StartsWith("--enable-unsafe-", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("game.wasm", "application/wasm")]
     [InlineData("content.pak", "application/octet-stream")]

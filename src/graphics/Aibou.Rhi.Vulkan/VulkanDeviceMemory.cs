@@ -2,6 +2,8 @@ namespace Aibou.Rhi.Vulkan;
 
 internal sealed unsafe class VulkanDeviceMemory : IVulkanMemoryBackend
 {
+    private const int ErrorOutOfHostMemory = -1;
+    private const int ErrorOutOfDeviceMemory = -2;
     private readonly VulkanNative _vk;
     private readonly VulkanNative.VkPhysicalDeviceMemoryProperties _properties;
     private readonly VulkanMemoryAllocator _allocator;
@@ -54,7 +56,7 @@ internal sealed unsafe class VulkanDeviceMemory : IVulkanMemoryBackend
     {
         if (size > _properties.GetHeapSize(type))
         {
-            throw new OutOfMemoryException($"Vulkan memory request ({size} bytes) exceeds the selected heap.");
+            throw new InsufficientMemoryException($"Vulkan memory request ({size} bytes) exceeds the selected heap.");
         }
 
         VulkanNative.VkMemoryDedicatedAllocateInfo dedicated = new()
@@ -72,9 +74,9 @@ internal sealed unsafe class VulkanDeviceMemory : IVulkanMemoryBackend
         };
         ulong memory = 0;
         int result = _vk.AllocateMemory(_vk.Device, &info, null, &memory);
-        if (result is -1 or -2) // VK_ERROR_OUT_OF_HOST_MEMORY / VK_ERROR_OUT_OF_DEVICE_MEMORY
+        if (result is ErrorOutOfHostMemory or ErrorOutOfDeviceMemory)
         {
-            throw new OutOfMemoryException($"vkAllocateMemory({size} bytes) failed with VkResult {result}.");
+            throw new InsufficientMemoryException($"vkAllocateMemory({size} bytes) failed with VkResult {result}.");
         }
 
         VulkanNative.Check(result, "vkAllocateMemory");

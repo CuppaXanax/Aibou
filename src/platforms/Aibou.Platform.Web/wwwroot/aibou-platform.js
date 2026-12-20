@@ -2,8 +2,9 @@
 // CursorMode values: 0 = Normal, 1 = Hidden, 2 = Captured.
 const armedCanvases = new Map();
 const contentCacheName = 'aibou-content-v1';
+const maxBundleHashAttempts = 2;
 let cachedInterop = null;
-export async function fetchCachedBundle(url, expectedSha256, requestId) {
+export async function fetchCachedBundle(url, expectedSha256, requestId, timeoutMilliseconds) {
     try {
         const interop = await resolveInterop();
         if (!interop)
@@ -19,9 +20,9 @@ export async function fetchCachedBundle(url, expectedSha256, requestId) {
             response = undefined;
             bytes = null;
         }
-        const networkAttempts = response ? 0 : hadCachedResponse ? 1 : 2;
+        const networkAttempts = response ? 0 : maxBundleHashAttempts - Number(hadCachedResponse);
         for (let attempt = 0; attempt < networkAttempts; attempt++) {
-            response = await fetch(url);
+            response = await fetch(url, { signal: AbortSignal.timeout(timeoutMilliseconds) });
             if (!response.ok)
                 throw new Error(`${url}: HTTP ${response.status}`);
             responseToCache = response.clone();

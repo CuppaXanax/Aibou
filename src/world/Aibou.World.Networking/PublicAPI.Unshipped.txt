@@ -165,6 +165,7 @@ Aibou.World.Networking.ReplicationRole
 Aibou.World.Networking.ReplicationRole.Client = 1 -> Aibou.World.Networking.ReplicationRole
 Aibou.World.Networking.ReplicationRole.Server = 0 -> Aibou.World.Networking.ReplicationRole
 const Aibou.World.Networking.NetComponentRegistry.MaxComponentTypes = 32 -> int
+const Aibou.World.Networking.ReplicationManager.DefaultMaxPacketsPerTick = 16 -> int
 static Aibou.World.Networking.DualHostRunner.Create(System.Action<Aibou.Core.Hosting.AibouHostBuilder!>? configureShared = null, System.Action<Aibou.Core.Hosting.AibouHostBuilder!>? configureServer = null, System.Action<Aibou.Core.Hosting.AibouHostBuilder!>? configureClient = null, Aibou.World.Networking.NetComponentRegistry? registry = null, Aibou.Networking.NetConditionerOptions? serverToClientConditioner = null, Aibou.Networking.NetConditionerOptions? clientToServerConditioner = null, int tickRateHz = 60, int maxNetEntities = 2048, int maxPacketsPerTick = 16, Aibou.Core.Jobs.JobScheduler? sharedJobs = null, bool ownsSharedJobs = false) -> Aibou.World.Networking.DualHostRunner!
 static Aibou.World.Networking.NetComponentRegistry.CreateDefault(Aibou.Networking.NetTransform3DSerializer? transformSerializer = null) -> Aibou.World.Networking.NetComponentRegistry!
 static Aibou.World.Networking.NetworkingHostExtensions.AddNetClient(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.World.Networking.NetClientOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!

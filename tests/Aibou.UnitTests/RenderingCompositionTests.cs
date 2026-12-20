@@ -56,6 +56,8 @@ public sealed class RenderingCompositionTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new RendererOptions { MaxShadowedSpotLights = 17 }.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RendererOptions { MaxSkinnedPalettesPerFrame = 0 }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
             new RendererOptions { MaxBoneMatricesPerFrame = -1 }.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new RendererOptions { MaxBoneMatricesPerFrame = int.MaxValue }.Validate());
@@ -101,7 +103,7 @@ public sealed class RenderingCompositionTests
         using var renderer = new RendererSubsystem(new RendererOptions { MeshFirstUse = MeshFirstUsePolicy.QueuedOnly }, device, content: content);
         using var uploader = new GpuResourceUploader(device, content);
         uploader.Initialize();
-        using var palettes = new BonePaletteAllocator(device, 0);
+        using var palettes = new BonePaletteAllocator(device, 1);
         var encoder = new DrawBatchEncoder(
             renderer, device, content, null, uploader, palettes, 256, MeshFirstUsePolicy.QueuedOnly);
         int buffersBeforeFirstUse = bridge.BuffersCreated;

@@ -136,6 +136,7 @@ Aibou.Networking.Sharding.ShardNode.GetEntityRole(Aibou.Networking.NetEntityId n
 Aibou.Networking.Sharding.ShardNode.IsEffectiveAuthority(Aibou.Networking.NetEntityId netId) -> bool
 Aibou.Networking.Sharding.ShardNode.MoveEntity(Aibou.Networking.NetEntityId netId, float x, float y, float z, Aibou.Networking.NetTick tick, float vx = 0, float vy = 0, float vz = 0) -> bool
 Aibou.Networking.Sharding.ShardNode.ShardId.get -> Aibou.Networking.Sharding.ShardId
+Aibou.Networking.Sharding.ShardNode.TrackedStateCount.get -> int
 Aibou.Networking.Sharding.ShardNode.ShardNode(Aibou.Networking.Sharding.ShardBounds bounds, Aibou.Networking.Sharding.ShardDirectory! directory, int transferTimeoutTicks = 12) -> void
 Aibou.Networking.Sharding.ShardNode.SpawnAuthoritativeEntity(Aibou.Networking.NetEntityId netId, float x, float y, float z) -> Aibou.Networking.Sharding.ShardEntityState
 Aibou.Networking.Sharding.ShardNode.StepTick(Aibou.Networking.NetTick tick) -> void

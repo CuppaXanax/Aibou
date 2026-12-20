@@ -400,6 +400,9 @@ export function destroyBuffer(handle: number) {
 
 export function copyMemoryViewToScratch(memView: MemoryView, isStream: boolean) {
     const len = memView.byteLength;
+    if (!Number.isSafeInteger(len) || len < 0) {
+        throw new RangeError(`Invalid upload byte length ${len}`);
+    }
     let buf = isStream ? state.streamScratch : state.uploadScratch;
     if (buf.byteLength < len) {
         const next = Math.max(len, Math.min(buf.byteLength * 2, state.gpuDevice?.limits.maxBufferSize ?? len));

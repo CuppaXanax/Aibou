@@ -251,6 +251,23 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public async Task ContentManager_DistinguishesCaseSensitiveUrisInFlightAndInCache()
+    {
+        var provider = new MultiKindGatedProvider();
+        using var host = AibouHostBuilder.Create().AddContentSystem()
+            .AddContentProvider(_ => provider).Build();
+        host.Start();
+        var content = host.Services.GetRequiredService<IContentManager>();
+        var upper = content.LoadTextureAsync("mem://Hero.bmp");
+        var lower = content.LoadTextureAsync("mem://hero.bmp");
+        provider.Release.TrySetResult();
+        Assert.NotEqual(await upper, await lower);
+        Assert.Equal(await upper, await content.LoadTextureAsync("mem://Hero.bmp"));
+        Assert.Equal(await lower, await content.LoadTextureAsync("mem://hero.bmp"));
+        Assert.Equal(2, provider.Reads);
+    }
+
+    [Fact]
     public async Task ContentManager_SingleFlightsConcurrentModelLoads()
     {
         byte[] source = SampleAssetGenerator.GeneratePbrGltf2Glb();

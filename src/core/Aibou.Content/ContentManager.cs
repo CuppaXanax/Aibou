@@ -50,13 +50,15 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     private ConcurrentDictionary<uint, AssetSlot<AibouTexture>> _textures => _assetStore.Textures;
     private ConcurrentDictionary<uint, AssetSlot<AibouSkeleton>> _skeletons => _assetStore.Skeletons;
     private ConcurrentDictionary<uint, AssetSlot<AibouAnimationClip>> _clips => _assetStore.Clips;
-    private readonly ConcurrentDictionary<string, AssetHandle<AibouModel>> _uriCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, AssetHandle<AibouMaterial>> _materialUriCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, AssetHandle<AibouTexture>> _textureUriCache = new(StringComparer.OrdinalIgnoreCase);
+    // Provider paths can be case-sensitive even on Windows. Flights and caches must agree.
+    private static readonly StringComparer UriComparer = StringComparer.Ordinal;
+    private readonly ConcurrentDictionary<string, AssetHandle<AibouModel>> _uriCache = new(UriComparer);
+    private readonly ConcurrentDictionary<string, AssetHandle<AibouMaterial>> _materialUriCache = new(UriComparer);
+    private readonly ConcurrentDictionary<string, AssetHandle<AibouTexture>> _textureUriCache = new(UriComparer);
     private readonly ContentResidency _residency = new();
-    private readonly ConcurrentDictionary<string, Lazy<Task<AssetHandle<AibouModel>>>> _modelFlights = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, Lazy<Task<AssetHandle<AibouMaterial>>>> _materialFlights = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, Lazy<Task<AssetHandle<AibouTexture>>>> _textureFlights = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Lazy<Task<AssetHandle<AibouModel>>>> _modelFlights = new(UriComparer);
+    private readonly ConcurrentDictionary<string, Lazy<Task<AssetHandle<AibouMaterial>>>> _materialFlights = new(UriComparer);
+    private readonly ConcurrentDictionary<string, Lazy<Task<AssetHandle<AibouTexture>>>> _textureFlights = new(UriComparer);
     private readonly ContentLoadScheduler _loadScheduler;
 
     private readonly ContentDependencyTracker _dependencies = new();

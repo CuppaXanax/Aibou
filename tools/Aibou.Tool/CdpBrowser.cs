@@ -11,6 +11,11 @@ namespace Aibou.Tool;
 
 internal sealed class CdpBrowser : IAsyncDisposable
 {
+    private const string BrowserVariable = "AIBOU_BROWSER";
+    private const int DiscoveryTimeoutSeconds = 15;
+    internal const int PollMilliseconds = 100;
+    internal const int SettleMilliseconds = 250;
+
     private readonly Process _process;
     private readonly string _profileDirectory;
     private readonly CdpSession _session;
@@ -25,12 +30,8 @@ internal sealed class CdpBrowser : IAsyncDisposable
 
     public CdpSession Session => _session;
 
-    public static async Task<CdpBrowser> LaunchAsync()
+    internal static ProcessStartInfo CreateStartInfo(string executable, string profile)
     {
-        string executable = ResolveBrowserExecutable();
-        string profile = Path.Combine(Path.GetTempPath(), $"aibou-browser-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(profile);
-
         ProcessStartInfo startInfo = new(executable)
         {
             UseShellExecute = false,
@@ -45,18 +46,15 @@ internal sealed class CdpBrowser : IAsyncDisposable
         startInfo.ArgumentList.Add("--no-default-browser-check");
         startInfo.ArgumentList.Add("--disable-background-networking");
         startInfo.ArgumentList.Add("--disable-extensions");
-        startInfo.ArgumentList.Add("--enable-unsafe-webgpu");
-        startInfo.ArgumentList.Add("--enable-unsafe-swiftshader");
-        // Keep the cross-origin game iframe in the page's process so page-level Fetch interception
-        // serves its subresources. Origin checks still apply; only process isolation is relaxed.
-        startInfo.ArgumentList.Add("--disable-site-isolation-trials");
-        startInfo.ArgumentList.Add("--disable-features=IsolateOrigins,site-per-process");
-        if (!OperatingSystem.IsWindows())
-        {
-            startInfo.ArgumentList.Add("--no-sandbox");
-        }
+        return startInfo;
+    }
 
-        Process process = Process.Start(startInfo)
+    public static async Task<CdpBrowser> LaunchAsync()
+    {
+        string executable = ResolveBrowserExecutable();
+        string profile = Path.Combine(Path.GetTempPath(), $"aibou-browser-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(profile);
+        Process process = Process.Start(CreateStartInfo(executable, profile))
             ?? throw new InvalidOperationException($"Could not start browser executable '{executable}'.");
 
         process.ErrorDataReceived += static (_, _) => { };
@@ -66,7 +64,7 @@ internal sealed class CdpBrowser : IAsyncDisposable
         {
             string activePortFile = Path.Combine(profile, "DevToolsActivePort");
             string? webSocketUrl = null;
-            DateTimeOffset deadline = DateTimeOffset.UtcNow.AddSeconds(15);
+            DateTimeOffset deadline = DateTimeOffset.UtcNow.AddSeconds(DiscoveryTimeoutSeconds);
             while (DateTimeOffset.UtcNow < deadline)
             {
                 if (process.HasExited)
@@ -95,12 +93,12 @@ internal sealed class CdpBrowser : IAsyncDisposable
                         // Chrome writes DevToolsActivePort atomically; retry if the file is mid-write.
                     }
                 }
-                await Task.Delay(100);
+                await Task.Delay(PollMilliseconds);
             }
 
             if (string.IsNullOrWhiteSpace(webSocketUrl))
             {
-                throw new TimeoutException("Browser did not expose a page on the Chrome DevTools Protocol within 15 seconds.");
+                throw new TimeoutException($"Browser did not expose a page on the Chrome DevTools Protocol within {DiscoveryTimeoutSeconds} seconds.");
             }
 
             ClientWebSocket socket = new();
@@ -153,7 +151,7 @@ internal sealed class CdpBrowser : IAsyncDisposable
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                await Task.Delay(250);
+                await Task.Delay(SettleMilliseconds);
             }
         }
 
@@ -163,7 +161,7 @@ internal sealed class CdpBrowser : IAsyncDisposable
 
     private static string ResolveBrowserExecutable()
     {
-        string? configured = Environment.GetEnvironmentVariable("AIBOU_BROWSER");
+        string? configured = Environment.GetEnvironmentVariable(BrowserVariable);
         if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured))
         {
             return Path.GetFullPath(configured);
@@ -209,7 +207,7 @@ internal sealed class CdpBrowser : IAsyncDisposable
 
     private static string? FindOnPath(IEnumerable<string> names)
     {
-        string? path = Environment.GetEnvironmentVariable("PATH");
+        string? path = Environment.GetEnvironmentVariable(ToolPaths.SearchPathVariable);
         if (string.IsNullOrWhiteSpace(path))
         {
             return null;
@@ -384,7 +382,7 @@ internal sealed class CdpSession : IAsyncDisposable
                 {
                     continue;
                 }
-                
+
                 try
                 {
                     await handler(@event);

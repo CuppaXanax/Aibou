@@ -54,7 +54,7 @@ public sealed class RendererOptions
     internal bool UseFxaaPass => EnableFxaa && !EnableTaa;
 
     /// <summary>
-    /// Gets or sets the maximum number of unique skinned bone palettes uploaded per frame (defaults to <c>1024</c>).
+    /// Gets or sets the positive maximum number of unique skinned bone palettes uploaded per frame (defaults to <c>1024</c>).
     /// </summary>
     public int MaxSkinnedPalettesPerFrame { get; set; } = BonePaletteAllocator.DefaultMaxSkinnedPalettesPerFrame;
 
@@ -385,8 +385,8 @@ public sealed class RendererOptions
 
         int paletteLimit = MaxBoneMatricesPerFrame == 0
             ? BonePaletteAllocator.MaxMatrixCapacity / BonePaletteAllocator.DefaultMatricesPerPalette
-            : Array.MaxLength / 2;
-        if (MaxSkinnedPalettesPerFrame < 0 || MaxSkinnedPalettesPerFrame > paletteLimit)
+            : Array.MaxLength / BonePaletteAllocator.DirectSlotsPerPalette;
+        if (MaxSkinnedPalettesPerFrame <= 0 || MaxSkinnedPalettesPerFrame > paletteLimit)
         {
             throw new ArgumentOutOfRangeException(nameof(MaxSkinnedPalettesPerFrame));
         }

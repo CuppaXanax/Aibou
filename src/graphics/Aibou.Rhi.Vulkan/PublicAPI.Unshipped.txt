@@ -113,6 +113,10 @@ Aibou.Rhi.Vulkan.VulkanRhiDevice.SupportsDescriptorIndexing.get -> bool
 Aibou.Rhi.Vulkan.VulkanRhiOptions
 Aibou.Rhi.Vulkan.VulkanRhiOptions.AdapterPreference.get -> Aibou.Rhi.RhiAdapterPreference
 Aibou.Rhi.Vulkan.VulkanRhiOptions.AdapterPreference.set -> void
+Aibou.Rhi.Vulkan.VulkanRhiOptions.MaxMemoryBlocks.get -> uint
+Aibou.Rhi.Vulkan.VulkanRhiOptions.MaxMemoryBlocks.set -> void
+Aibou.Rhi.Vulkan.VulkanRhiOptions.MemoryBlockBytes.get -> ulong
+Aibou.Rhi.Vulkan.VulkanRhiOptions.MemoryBlockBytes.set -> void
 Aibou.Rhi.Vulkan.VulkanRhiOptions.AdditionalInstanceExtensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Aibou.Rhi.Vulkan.VulkanRhiOptions.AdditionalInstanceExtensions.set -> void
 Aibou.Rhi.Vulkan.VulkanRhiOptions.EnableValidation.get -> bool

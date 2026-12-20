@@ -57,8 +57,11 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void UpdateIndex(int slot, int index) =>
-        _pages[slot >> PageShift]![slot & PageMask] = index + 1;
+    private void UpdateIndex(int slot, int index)
+    {
+        var page = _pages[slot >> PageShift] ?? throw new InvalidOperationException($"Missing component page for slot {slot}.");
+        page[slot & PageMask] = index + 1;
+    }
 
     /// <summary>Reports whether this entity has the requested component.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

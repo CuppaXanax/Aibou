@@ -29,8 +29,8 @@ internal sealed class GpuSkinCache : IDisposable
     private readonly IShaderCompiler _compiler;
     private readonly uint _vertexCapacity;
     private readonly MeshFirstUsePolicy _meshFirstUse;
-    private readonly RhiBufferHandle[] _cacheBuffers = new RhiBufferHandle[3];
-    private readonly RhiResourceState[] _bufferStates = new RhiResourceState[3];
+    private readonly RhiBufferHandle[] _cacheBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RhiResourceState[] _bufferStates = new RhiResourceState[RendererResourceSet.FrameSlotCount];
     private readonly Dictionary<(uint DeformationId, uint MeshId), uint> _vertexOffsets;
 
     private RhiPipelineHandle _pipeline;
@@ -85,7 +85,7 @@ internal sealed class GpuSkinCache : IDisposable
 
         uint stride = (uint)Unsafe.SizeOf<AibouVertex>();
         ulong bufferBytes = (ulong)_vertexCapacity * stride;
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < _cacheBuffers.Length; i++)
         {
             _cacheBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
                 bufferBytes,
@@ -247,7 +247,7 @@ internal sealed class GpuSkinCache : IDisposable
             _pipeline = RhiPipelineHandle.Invalid;
         }
 
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < _cacheBuffers.Length; i++)
         {
             if (_cacheBuffers[i].IsValid)
             {

@@ -8,6 +8,8 @@ namespace Aibou.Rendering;
 
 internal sealed class RendererResourceSet : IDisposable
 {
+    internal const int FrameSlotCount = 3;
+
     private readonly IRhiDevice _device;
     private readonly RendererOptions _options;
     private bool _disposed;

@@ -82,12 +82,14 @@ public sealed class VulkanMemoryAllocatorTests
     [Trait(TestCategory.Name, TestCategory.Gpu)]
     public void MappedUploadsRemainIndependentAcrossSiblingDestruction()
     {
-        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        const string requireValidationVariable = "AIBOU_REQUIRE_VULKAN_VALIDATION";
+        bool requireValidation = Environment.GetEnvironmentVariable(requireValidationVariable) == "1";
+        if (!requireValidation && !VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
         {
             return;
         }
 
-        using VulkanRhiDevice device = new(new VulkanRhiOptions { EnableValidation = true });
+        using VulkanRhiDevice device = new(new VulkanRhiOptions { EnableValidation = true, RequireValidation = requireValidation });
         RhiBufferDesc desc = new(256, RhiBufferUsage.CopySrc, RhiHeapType.Upload);
         var a = device.CreateBuffer(desc);
         var b = device.CreateBuffer(desc);

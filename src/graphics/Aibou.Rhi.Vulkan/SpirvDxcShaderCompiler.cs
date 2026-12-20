@@ -117,7 +117,7 @@ public sealed class SpirvDxcShaderCompiler : IShaderCompiler
 
     private static string ResolveDxcPath()
     {
-        string? sdk = Environment.GetEnvironmentVariable("VULKAN_SDK");
+        string? sdk = Environment.GetEnvironmentVariable(VulkanNative.SdkEnvironmentVariable);
         if (!string.IsNullOrWhiteSpace(sdk))
         {
             string executable = OperatingSystem.IsWindows() ? "dxc.exe" : "dxc";

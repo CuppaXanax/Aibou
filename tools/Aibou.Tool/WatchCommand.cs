@@ -19,7 +19,7 @@ internal static class WatchCommand
 
     internal static async Task<int> RunAsync(
         string? projectArgument,
-        int port = 8080,
+        int port = ToolOptions.DefaultPort,
         CancellationToken cancellationToken = default)
     {
         string project = ToolPaths.ResolveProject(projectArgument);

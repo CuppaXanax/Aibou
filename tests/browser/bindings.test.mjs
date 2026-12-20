@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createBuffer, initWebGpu, writeBuffer } from '../../src/graphics/Aibou.Rhi.WebGpu/wwwroot/resources.js';
+import { copyMemoryViewToScratch, createBuffer, initWebGpu, writeBuffer } from '../../src/graphics/Aibou.Rhi.WebGpu/wwwroot/resources.js';
 import { loadSound } from '../../src/audio/Aibou.Audio.Web/wwwroot/aibou-audio.js';
 import { state } from '../../src/graphics/Aibou.Rhi.WebGpu/wwwroot/state.js';
 import { getOrCreateLightingGroup2BindGroup } from '../../src/graphics/Aibou.Rhi.WebGpu/wwwroot/bind-groups.js';
+
+test('scratch copies reject invalid byte counts before touching memory', () => {
+    for (const byteLength of [-1, 1.5, NaN]) {
+        assert.throws(() => copyMemoryViewToScratch({ byteLength, copyTo: assert.fail }, true), RangeError);
+    }
+});
 
 test('buffer alignment does not wrap at the signed integer boundary', () => {
     const prior = state.gpuDevice;

@@ -1,14 +1,5 @@
 namespace Aibou.Rhi.Vulkan;
 
-// Keeping optimal images apart from buffers avoids bufferImageGranularity constraints.
-internal enum VulkanMemoryKind { Buffer, MappedBuffer, Image }
-
-internal interface IVulkanMemoryBackend
-{
-    (ulong Memory, nint Mapped) Allocate(ulong size, uint type, VulkanMemoryKind kind, ulong dedicatedResource);
-    void Free(ulong memory, nint mapped);
-}
-
 internal sealed class VulkanMemoryAllocator
 {
     private readonly IVulkanMemoryBackend _backend;
@@ -51,10 +42,13 @@ internal sealed class VulkanMemoryAllocator
             alignment = Math.Max(alignment, atom);
             foreach (Block candidate in _blocks)
             {
-                if (candidate.Type == type && candidate.Kind == kind &&
-                    candidate.TryReserve(size, alignment) is { } slice)
+                if (candidate.Type != type || candidate.Kind != kind)
                 {
-                    return slice;
+                    continue;
+                }
+                if (candidate.TryReserve(size, alignment) is ulong offset)
+                {
+                    return new Allocation(candidate, offset, size);
                 }
             }
         }
@@ -66,21 +60,19 @@ internal sealed class VulkanMemoryAllocator
 
         ulong capacity = shared ? _blockBytes : size;
         _blocks.EnsureCapacity(_blocks.Count + 1);
-        Block block = new(this, type, kind, capacity);
-        Allocation allocation = block.TryReserve(size, alignment)!;
+        Block block = new(this, type, kind, capacity, size);
         try
         {
             (block.Memory, block.Mapped) = _backend.Allocate(capacity, type, kind, dedicatedResource);
         }
-        catch (OutOfMemoryException) when (capacity > size)
+        catch (InsufficientMemoryException) when (capacity > size)
         {
             // Never require a whole arena's worth of free heap for one small resource.
-            block = new(this, type, kind, size);
-            allocation = block.TryReserve(size, alignment)!;
+            block = new(this, type, kind, size, size);
             (block.Memory, block.Mapped) = _backend.Allocate(size, type, kind, dedicatedResource);
         }
         _blocks.Add(block);
-        return allocation;
+        return new Allocation(block, 0, size);
     }
 
     private static ulong Padding(ulong value, ulong alignment) => unchecked(0UL - value) & (alignment - 1);
@@ -103,16 +95,16 @@ internal sealed class VulkanMemoryAllocator
         }
     }
 
-    internal sealed class Block(VulkanMemoryAllocator owner, uint type, VulkanMemoryKind kind, ulong capacity)
+    internal sealed class Block(VulkanMemoryAllocator owner, uint type, VulkanMemoryKind kind, ulong capacity, ulong firstSize)
     {
-        private readonly List<(ulong Start, ulong End)> _free = [(0, capacity)];
-        private int _live;
+        private readonly List<(ulong Start, ulong End)> _free = firstSize == capacity ? [] : [(firstSize, capacity)];
+        private int _live = 1;
         internal uint Type { get; } = type;
         internal VulkanMemoryKind Kind { get; } = kind;
         internal ulong Memory { get; set; }
         internal nint Mapped { get; set; }
 
-        internal Allocation? TryReserve(ulong size, ulong alignment)
+        internal ulong? TryReserve(ulong size, ulong alignment)
         {
             for (int i = 0; i < _free.Count; i++)
             {
@@ -124,7 +116,6 @@ internal sealed class VulkanMemoryAllocator
                 }
 
                 ulong offset = start + padding;
-                Allocation allocation = new(this, offset, size);
                 // Keep room for all future releases so cleanup cannot require list growth.
                 _free.EnsureCapacity(_live + 2);
                 _free.RemoveAt(i);
@@ -139,7 +130,7 @@ internal sealed class VulkanMemoryAllocator
                 }
 
                 _live++;
-                return allocation;
+                return offset;
             }
 
             return null;

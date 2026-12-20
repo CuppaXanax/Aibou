@@ -27,9 +27,10 @@ interface DotnetGlobal {
 
 const armedCanvases = new Map<string, { mode: number; callbacks: PlatformCallbacks; listeners: AbortController }>();
 const contentCacheName = 'aibou-content-v1';
+const maxBundleHashAttempts = 2;
 let cachedInterop: PlatformInterop | null = null;
 
-export async function fetchCachedBundle(url: string, expectedSha256: string, requestId: number) {
+export async function fetchCachedBundle(url: string, expectedSha256: string, requestId: number, timeoutMilliseconds: number) {
     try {
         const interop = await resolveInterop();
         if (!interop) throw new Error('Aibou Web Platform exports are unavailable.');
@@ -45,9 +46,9 @@ export async function fetchCachedBundle(url: string, expectedSha256: string, req
             bytes = null;
         }
 
-        const networkAttempts = response ? 0 : hadCachedResponse ? 1 : 2;
+        const networkAttempts = response ? 0 : maxBundleHashAttempts - Number(hadCachedResponse);
         for (let attempt = 0; attempt < networkAttempts; attempt++) {
-            response = await fetch(url);
+            response = await fetch(url, { signal: AbortSignal.timeout(timeoutMilliseconds) });
             if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
             responseToCache = response.clone();
             bytes = new Uint8Array(await response.arrayBuffer());

@@ -542,7 +542,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         ShadowDrawsLastFrame = 0;
         DrawsDroppedLastFrame = 0;
         ContentUploadsLastFrame = 0;
-        int frameSlot = (int)(context.FrameIndex % 3UL);
+        int frameSlot = (int)(context.FrameIndex % RendererResourceSet.FrameSlotCount);
         _resources.Bones?.BeginFrame(frameSlot);
         SkinCache?.BeginFrame(frameSlot);
         _resources.Draws?.BeginFrame(frameSlot);

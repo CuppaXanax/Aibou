@@ -190,22 +190,12 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             _vk.GetPhysicalDeviceMemoryProperties(physicalDevice, &memoryProperties);
             _memoryProperties = memoryProperties;
 
-            void* properties = NativeMemory.AllocZeroed(1024);
-            try
-            {
-                _vk.GetPhysicalDeviceProperties(physicalDevice, properties);
-                // VkPhysicalDeviceProperties.limits starts at byte 296 on the 64-bit ABI.
-                uint maxMemoryAllocationCount = *(uint*)((byte*)properties + 332);
-                ulong nonCoherentAtomSize = *(ulong*)((byte*)properties + 792);
-                _deviceMemory = new VulkanDeviceMemory(_vk, _memoryProperties, options.MemoryBlockBytes,
-                    nonCoherentAtomSize, Math.Min(options.MaxMemoryBlocks, maxMemoryAllocationCount));
-                _minimumUniformBufferOffsetAlignment = System.Math.Max(1, *(ulong*)((byte*)properties + 616));
-                _timestampPeriodNanoseconds = *(float*)((byte*)properties + 720);
-            }
-            finally
-            {
-                NativeMemory.Free(properties);
-            }
+            VulkanNative.PhysicalDeviceProperties properties = default;
+            _vk.GetPhysicalDeviceProperties(physicalDevice, &properties);
+            _deviceMemory = new VulkanDeviceMemory(_vk, _memoryProperties, options.MemoryBlockBytes,
+                properties.NonCoherentAtomSize, Math.Min(options.MaxMemoryBlocks, properties.MaxMemoryAllocationCount));
+            _minimumUniformBufferOffsetAlignment = System.Math.Max(1, properties.MinUniformBufferOffsetAlignment);
+            _timestampPeriodNanoseconds = properties.TimestampPeriod;
 
             _bindlessDescriptorCapacity = GetBindlessDescriptorCapacity(physicalDevice);
             uint queueFamilyCount = 0;
@@ -344,13 +334,17 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
             uint id = _nextBufferId++;
             _buffers.Add(id, new BufferResource(buffer, allocation, desc.SizeBytes, desc.Usage, desc.HeapType, memoryFlags));
+            allocation = null;
             return new RhiBufferHandle(id);
         }
         catch
         {
             _vk.DestroyBuffer(_vk.Device, buffer, null);
-            allocation?.Dispose();
             throw;
+        }
+        finally
+        {
+            allocation?.Dispose();
         }
     }
 
@@ -410,13 +404,13 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         uint largestDimension = Math.Max(desc.Width, desc.Height);
         while (largestDimension > 1)
         {
-        largestDimension >>= 1;
-        maxMipLevels++;
+            largestDimension >>= 1;
+            maxMipLevels++;
         }
 
         if (desc.MipLevels > maxMipLevels)
         {
-        throw new ArgumentOutOfRangeException(nameof(desc), "The texture mip count exceeds its dimensions.");
+            throw new ArgumentOutOfRangeException(nameof(desc), "The texture mip count exceeds its dimensions.");
         }
 
         uint format = ToVkFormat(desc.Format);
@@ -510,6 +504,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             VulkanNative.Check(_vk.CreateImageView(_vk.Device, &viewInfo, null, &attachmentView), "vkCreateImageView(attachment)");
             uint id = _nextTextureId++;
             _textures.Add(id, new TextureResource(image, allocation, view, attachmentView, desc.Width, desc.Height, desc.Format, usage, desc.MipLevels, desc.ArraySize));
+            allocation = null;
             return new RhiTextureHandle(id);
         }
         catch
@@ -525,8 +520,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             }
 
             _vk.DestroyImage(_vk.Device, image, null);
-            allocation?.Dispose();
             throw;
+        }
+        finally
+        {
+            allocation?.Dispose();
         }
     }
 
@@ -3104,11 +3102,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             VulkanNative.VkQueueFamilyProperties* families = stackalloc VulkanNative.VkQueueFamilyProperties[64];
             for (uint index = 0; index < count; index++)
             {
-                byte* properties = (byte*)NativeMemory.AllocZeroed(1024);
+                var properties = (VulkanNative.PhysicalDeviceProperties*)NativeMemory.AllocZeroed((nuint)sizeof(VulkanNative.PhysicalDeviceProperties));
                 try
                 {
                     _vk.GetPhysicalDeviceProperties(devices[index], properties);
-                    uint apiVersion = *(uint*)properties;
+                    uint apiVersion = properties->ApiVersion;
                     uint major = apiVersion >> 22;
                     uint minor = (apiVersion >> 12) & 0x3ff;
                     if (major < 1 || major == 1 && minor < 3)
@@ -3121,8 +3119,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                         continue;
                     }
 
-                    uint type = *(uint*)(properties + 16);
-                    string name = Marshal.PtrToStringUTF8((nint)(properties + 20))?.TrimEnd('\0') ?? "Vulkan device";
+                    uint type = properties->DeviceType;
+                    string name = Marshal.PtrToStringUTF8((nint)properties->DeviceName)?.TrimEnd('\0') ?? "Vulkan device";
                     uint familyCount = 0;
                     _vk.GetPhysicalDeviceQueueFamilyProperties(devices[index], &familyCount, null);
                     if (familyCount == 0)

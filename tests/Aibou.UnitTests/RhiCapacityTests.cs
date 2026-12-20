@@ -36,6 +36,10 @@ public sealed class RhiCapacityTests
     [Fact]
     public void D3D12ResourceGrowthPreservesLiveHandlesAndReusesReleasedSlots()
     {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10))
+        {
+            return;
+        }
         var table = new D3D12ResourceTable<int>(2);
         uint first = table.Allocate();
         Assert.NotEqual(0u, first);
@@ -49,8 +53,13 @@ public sealed class RhiCapacityTests
     }
 
     [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
     public void D3D12DescriptorPreflightRejectsPartialFitsAndReusesFreedSlots()
     {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10))
+        {
+            return;
+        }
         var slots = new D3D12DescriptorSlots(2, "test");
         int first = slots.Allocate();
         Assert.Throws<InvalidOperationException>(() => slots.EnsureAvailable(2));

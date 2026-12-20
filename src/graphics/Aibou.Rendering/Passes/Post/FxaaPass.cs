@@ -34,6 +34,12 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
     /// <inheritdoc />
     public void Setup(RenderGraphBuilder builder)
     {
+        // The pass remains in the recipe when FXAA is toggled off between frames.
+        if (!options.UseFxaaPass)
+        {
+            return;
+        }
+
         _source = builder.FindTexture("CustomPostAfterTonemapping");
         if (!_source.IsValid)
         {
@@ -51,8 +57,13 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
     }
 
     /// <inheritdoc />
-    public void Execute(RenderGraphContext ctx) =>
-        ExecuteFxaa(ctx, ctx.GetTexture(_source), ctx.GetTexture(_target));
+    public void Execute(RenderGraphContext ctx)
+    {
+        if (options.UseFxaaPass)
+        {
+            ExecuteFxaa(ctx, ctx.GetTexture(_source), ctx.GetTexture(_target));
+        }
+    }
     private IRhiDevice? _pipelineDevice;
     private RhiPipelineHandle _fxaaPipeline;
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];

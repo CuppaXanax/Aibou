@@ -48,17 +48,17 @@ internal sealed class FrameObjectUploader : IDisposable
     private readonly ResolvedStageData[] _resolvedStageScratch;
     private readonly byte[] _lodScratch;
     private ObjectDataBlock[] _objectDataStaging;
-    private readonly int[] _objectCapacities = new int[3];
+    private readonly int[] _objectCapacities = new int[RendererResourceSet.FrameSlotCount];
     private readonly uint[] _instanceObjectIndices;
     private int _stagedInstanceCount;
     private int _opaqueStagedCount;
     private byte _sceneStageFlagsMask;
 
-    private readonly RhiBufferHandle[] _frameCbSlots = new RhiBufferHandle[3];
-    private readonly RhiBufferHandle[] _lightingCbSlots = new RhiBufferHandle[3];
-    private readonly RhiBufferHandle[] _objectBuffers = new RhiBufferHandle[3];
-    private readonly RhiBufferHandle[] _localLightBuffers = new RhiBufferHandle[3];
-    private readonly RhiBufferHandle[] _localShadowBuffers = new RhiBufferHandle[3];
+    private readonly RhiBufferHandle[] _frameCbSlots = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RhiBufferHandle[] _lightingCbSlots = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RhiBufferHandle[] _objectBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RhiBufferHandle[] _localLightBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RhiBufferHandle[] _localShadowBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private RhiBufferHandle _clusterAabbsBuffer;
     private RhiBufferHandle _lightGridBuffer;
     private RhiBufferHandle _lightIndexListBuffer;
@@ -122,7 +122,7 @@ internal sealed class FrameObjectUploader : IDisposable
         uint localShadowStride = (uint)Unsafe.SizeOf<LocalShadowGpuData>();
         ulong localShadowBytes = (ulong)localShadowStride * ClusterMath.MaxLocalShadowSlots;
 
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < _objectBuffers.Length; i++)
         {
             _frameCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
                 FrameCbStride * FrameCbCapacity,
@@ -634,7 +634,7 @@ internal sealed class FrameObjectUploader : IDisposable
 
     public void Dispose()
     {
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < _objectBuffers.Length; i++)
         {
             if (_frameCbSlots[i].IsValid)
             {

@@ -13,6 +13,7 @@ public static partial class WebPlatformInterop
     private static bool _initialized;
     private static WebCanvasWindow? _activeWindow;
     private static WebInputState? _activeInput;
+    private const int DefaultBundleTimeoutMilliseconds = 60_000;
     private static int _nextBundleRequestId;
     private static readonly ConcurrentDictionary<int, TaskCompletionSource<byte[]>> BundleRequests = new();
 
@@ -66,11 +67,16 @@ public static partial class WebPlatformInterop
         }
     }
 
-    /// <summary>Fetches a content bundle through the browser's persistent Cache Storage cache.</summary>
+    /// <summary>Fetches a cached bundle with a 60-second deadline per network attempt.</summary>
     public static Task<byte[]> FetchCachedBundleAsync(string url, string expectedSha256)
+        => FetchCachedBundleAsync(url, expectedSha256, DefaultBundleTimeoutMilliseconds);
+
+    /// <summary>Fetches a cached bundle with a positive timeout in milliseconds per network attempt.</summary>
+    public static Task<byte[]> FetchCachedBundleAsync(string url, string expectedSha256, int timeoutMilliseconds)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(url);
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedSha256);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(timeoutMilliseconds);
         int requestId = Interlocked.Increment(ref _nextBundleRequestId);
         var completion = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!BundleRequests.TryAdd(requestId, completion))
@@ -78,18 +84,19 @@ public static partial class WebPlatformInterop
             throw new InvalidOperationException("Could not register the web content bundle request.");
         }
 
-        return FetchAndCompleteAsync(url, expectedSha256, requestId, completion);
+        return FetchAndCompleteAsync(url, expectedSha256, requestId, timeoutMilliseconds, completion);
     }
 
     private static async Task<byte[]> FetchAndCompleteAsync(
         string url,
         string expectedSha256,
         int requestId,
+        int timeoutMilliseconds,
         TaskCompletionSource<byte[]> completion)
     {
         try
         {
-            await FetchCachedBundle(url, expectedSha256, requestId);
+            await FetchCachedBundle(url, expectedSha256, requestId, timeoutMilliseconds);
             return await completion.Task;
         }
         finally
@@ -125,7 +132,7 @@ public static partial class WebPlatformInterop
     // JSImport's Task return tracks promise completion but does not marshal its resolved byte[] in an AOT-safe way.
     // Passing a request ID and returning the typed array through this JSExport callback avoids JSObject lifetime management.
     [JSImport("fetchCachedBundle", "aibouPlatform")]
-    private static partial Task FetchCachedBundle(string url, string expectedSha256, int requestId);
+    private static partial Task FetchCachedBundle(string url, string expectedSha256, int requestId, int timeoutMilliseconds);
 
     [JSExport]
     internal static void OnBundleFetched(

@@ -16,7 +16,7 @@ internal sealed class QuadBatcher : IDisposable
     private readonly IRhiDevice _device;
     private readonly IShaderCompiler _compiler;
     private readonly int _capacity;
-    private readonly RhiBufferHandle[] _vertexBuffers = new RhiBufferHandle[3];
+    private readonly RhiBufferHandle[] _vertexBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private readonly Dictionary<(RhiFormat Format, RhiBlendDesc Blend, bool IntegerIndices), RhiPipelineHandle> _pipelines = new();
     private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
     private readonly uint[] _rootConstScratch = new uint[8];
