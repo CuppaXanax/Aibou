@@ -12,7 +12,8 @@ public sealed class Character3DSystem(IPhysicsWorld3D physics) : IWorldSystem
     /// <inheritdoc />
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor()
         .Write<CharacterController3DData>()
-        .Write<RigidBody3DData>();
+        .Write<RigidBody3DData>()
+        .Write<Transform3DAccess>();
 
     /// <summary>Runs this system for its scheduled world phase.</summary>
     public void Execute(EntityWorld world, float deltaTime)

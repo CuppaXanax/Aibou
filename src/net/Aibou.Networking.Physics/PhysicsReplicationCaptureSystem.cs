@@ -82,7 +82,7 @@ public sealed class PhysicsReplicationCaptureSystem : IWorldSystem
                 continue;
             }
 
-            ref readonly RigidBody3DData rb = ref rbTable.GetRef(id);
+            ref readonly RigidBody3DData rb = ref rbTable.GetReadOnlyRef(id);
             if (!rb.Body.IsValid)
             {
                 continue;

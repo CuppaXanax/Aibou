@@ -4,7 +4,7 @@ Aibou exposes diagnostics through .NET `Meter`, `ActivitySource`, and `EventSour
 
 ## Source analyzer checks
 
-The `Aibou.Analyzers` project also reports maintainability and correctness diagnostics at compile time. `AIBOU020` requires a meaningful explanation beside warning pragmas or on `SuppressMessage`; `AIBOU070` flags empty catch blocks without an in-block rationale; `AIBOU071` flags null-forgiven nullable collection elements; and `AIBOU072` flags inline `TimeSpan` literals passed directly to wait operations. Prefer handling or validating the condition, or name/configure the policy value, rather than suppressing these checks.
+The `Aibou.Analyzers` project also reports maintainability and correctness diagnostics at compile time. `AIBOU020` requires a meaningful explanation beside warning pragmas or on `SuppressMessage`; `AIBOU070` flags empty catch blocks without an in-block rationale; `AIBOU071` flags null-forgiven nullable collection elements; `AIBOU072` flags inline `TimeSpan` literals passed directly to wait operations; and `AIBOU081` flags direct component-table reads or writes missing from a simple `IWorldSystem.Access` declaration. The ECS development guard also verifies runtime touches, including indirect calls. Prefer declaring access or handling the condition rather than suppressing these checks.
 
 ## Metrics
 

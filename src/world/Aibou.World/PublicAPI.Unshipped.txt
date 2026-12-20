@@ -76,12 +76,54 @@ Aibou.World.ComponentTable<T>.ComponentTable(int maxEntities, int initialDenseCa
 Aibou.World.ComponentTable<T>.Count.get -> int
 Aibou.World.ComponentTable<T>.Entities.get -> System.ReadOnlySpan<Aibou.World.EntityId>
 Aibou.World.ComponentTable<T>.GetRef(Aibou.World.EntityId id) -> T
+Aibou.World.ComponentTable<T>.GetReadOnlyRef(Aibou.World.EntityId id) -> T
 Aibou.World.ComponentTable<T>.Has(Aibou.World.EntityId id) -> bool
 Aibou.World.ComponentTable<T>.Remove(Aibou.World.EntityId id) -> bool
 Aibou.World.ComponentTable<T>.Removed.get -> Aibou.World.ComponentRemovedHandler<T>?
 Aibou.World.ComponentTable<T>.Removed.set -> void
 Aibou.World.ComponentTable<T>.Set(Aibou.World.EntityId id, in T value) -> void
 Aibou.World.ComponentTable<T>.Values.get -> System.Span<T>
+Aibou.World.ComponentTable<T>.ReadOnlyValues.get -> System.ReadOnlySpan<T>
+Aibou.World.ComponentJoin<T1, T2>
+Aibou.World.ComponentJoin<T1, T2>.ComponentJoin() -> void
+Aibou.World.ComponentJoin<T1, T2>.Enumerator
+Aibou.World.ComponentJoin<T1, T2>.Enumerator.Current.get -> Aibou.World.ComponentJoin<T1, T2>.Row
+Aibou.World.ComponentJoin<T1, T2>.Enumerator.Enumerator() -> void
+Aibou.World.ComponentJoin<T1, T2>.Enumerator.MoveNext() -> bool
+Aibou.World.ComponentJoin<T1, T2>.GetEnumerator() -> Aibou.World.ComponentJoin<T1, T2>.Enumerator
+Aibou.World.ComponentJoin<T1, T2>.Row
+Aibou.World.ComponentJoin<T1, T2>.Row.Row() -> void
+Aibou.World.ComponentJoin<T1, T2>.Row.Entity.get -> Aibou.World.EntityId
+Aibou.World.ComponentJoin<T1, T2>.Row.First.get -> T1
+Aibou.World.ComponentJoin<T1, T2>.Row.GetOptional<TOptional>() -> TOptional
+Aibou.World.ComponentJoin<T1, T2>.Row.GetOptionalReadOnly<TOptional>() -> TOptional
+Aibou.World.ComponentJoin<T1, T2>.Row.HasOptional<TOptional>() -> bool
+Aibou.World.ComponentJoin<T1, T2>.Row.ReadFirst.get -> T1
+Aibou.World.ComponentJoin<T1, T2>.Row.ReadSecond.get -> T2
+Aibou.World.ComponentJoin<T1, T2>.Row.Second.get -> T2
+Aibou.World.ComponentJoin<T1, T2>.WithOptional<TOptional>() -> Aibou.World.ComponentJoin<T1, T2>
+Aibou.World.ComponentJoin<T1, T2>.Without<TExcluded>() -> Aibou.World.ComponentJoin<T1, T2>
+Aibou.World.ComponentJoin<T1, T2, T3>
+Aibou.World.ComponentJoin<T1, T2, T3>.ComponentJoin() -> void
+Aibou.World.ComponentJoin<T1, T2, T3>.Enumerator
+Aibou.World.ComponentJoin<T1, T2, T3>.Enumerator.Current.get -> Aibou.World.ComponentJoin<T1, T2, T3>.Row
+Aibou.World.ComponentJoin<T1, T2, T3>.Enumerator.Enumerator() -> void
+Aibou.World.ComponentJoin<T1, T2, T3>.Enumerator.MoveNext() -> bool
+Aibou.World.ComponentJoin<T1, T2, T3>.GetEnumerator() -> Aibou.World.ComponentJoin<T1, T2, T3>.Enumerator
+Aibou.World.ComponentJoin<T1, T2, T3>.Row
+Aibou.World.ComponentJoin<T1, T2, T3>.Row.Row() -> void
+Aibou.World.ComponentJoin<T1, T2, T3>.Row.Entity.get -> Aibou.World.EntityId
+Aibou.World.ComponentJoin<T1, T2, T3>.Row.First.get -> T1
+Aibou.World.ComponentJoin<T1, T2, T3>.Row.GetOptional<TOptional>() -> TOptional
+Aibou.World.ComponentJoin<T1, T2, T3>.Row.GetOptionalReadOnly<TOptional>() -> TOptional
+Aibou.World.ComponentJoin<T1, T2, T3>.Row.HasOptional<TOptional>() -> bool
+Aibou.World.ComponentJoin<T1, T2, T3>.Row.ReadFirst.get -> T1
+Aibou.World.ComponentJoin<T1, T2, T3>.Row.ReadSecond.get -> T2
+Aibou.World.ComponentJoin<T1, T2, T3>.Row.ReadThird.get -> T3
+Aibou.World.ComponentJoin<T1, T2, T3>.Row.Second.get -> T2
+Aibou.World.ComponentJoin<T1, T2, T3>.Row.Third.get -> T3
+Aibou.World.ComponentJoin<T1, T2, T3>.WithOptional<TOptional>() -> Aibou.World.ComponentJoin<T1, T2, T3>
+Aibou.World.ComponentJoin<T1, T2, T3>.Without<TExcluded>() -> Aibou.World.ComponentJoin<T1, T2, T3>
 Aibou.World.Entity
 Aibou.World.Entity.ClearParent() -> void
 Aibou.World.Entity.Depth2D.get -> float
@@ -153,6 +195,11 @@ Aibou.World.EntityWorld.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! ser
 Aibou.World.EntityWorld.IsAlive(Aibou.World.EntityId id) -> bool
 Aibou.World.EntityWorld.IsPaused.get -> bool
 Aibou.World.EntityWorld.IsPaused.set -> void
+Aibou.World.EntityWorld.Join<T1, T2>(Aibou.World.JoinIterationOrder order) -> Aibou.World.ComponentJoin<T1, T2>
+Aibou.World.EntityWorld.Join<T1, T2, T3>(Aibou.World.JoinIterationOrder order) -> Aibou.World.ComponentJoin<T1, T2, T3>
+Aibou.World.JoinIterationOrder
+Aibou.World.JoinIterationOrder.Dense = 1 -> Aibou.World.JoinIterationOrder
+Aibou.World.JoinIterationOrder.Deterministic = 0 -> Aibou.World.JoinIterationOrder
 Aibou.World.EntityWorld.Name.get -> string!
 Aibou.World.EntityWorld.OnReset -> System.Action?
 Aibou.World.EntityWorld.PropagateSpatial() -> void
@@ -240,23 +287,37 @@ Aibou.World.Transform2DStorage.Depths.get -> System.Span<float>
 Aibou.World.Transform2DStorage.Free(Aibou.World.EntityId id) -> void
 Aibou.World.Transform2DStorage.FreeAll() -> void
 Aibou.World.Transform2DStorage.GetDepthRef(int slotIndex) -> float
+Aibou.World.Transform2DStorage.GetDepth(int slotIndex) -> float
 Aibou.World.Transform2DStorage.GetPositionRef(int slotIndex) -> System.Numerics.Vector2
+Aibou.World.Transform2DStorage.GetPosition(int slotIndex) -> System.Numerics.Vector2
 Aibou.World.Transform2DStorage.GetRotationRef(int slotIndex) -> float
+Aibou.World.Transform2DStorage.GetRotation(int slotIndex) -> float
 Aibou.World.Transform2DStorage.GetScaleRef(int slotIndex) -> System.Numerics.Vector2
+Aibou.World.Transform2DStorage.GetScale(int slotIndex) -> System.Numerics.Vector2
 Aibou.World.Transform2DStorage.GetTransform(int slotIndex) -> Aibou.Core.Math.Transform2D
 Aibou.World.Transform2DStorage.GetWorldMatrix(int slotIndex) -> System.Numerics.Matrix3x2
 Aibou.World.Transform2DStorage.HighWaterSlot.get -> int
 Aibou.World.Transform2DStorage.IsRoot(Aibou.World.EntityId id) -> bool
 Aibou.World.Transform2DStorage.IsValid(Aibou.World.EntityId id) -> bool
+Aibou.World.Transform2DStorage.MarkDirty(int slotIndex) -> void
 Aibou.World.Transform2DStorage.OnAllocated(int slot) -> void
 Aibou.World.Transform2DStorage.OnFreed(int slot) -> void
 Aibou.World.Transform2DStorage.Positions.get -> System.Span<System.Numerics.Vector2>
+Aibou.World.Transform2DStorage.ReadOnlyPositions.get -> System.ReadOnlySpan<System.Numerics.Vector2>
+Aibou.World.Transform2DStorage.ReadOnlyRotations.get -> System.ReadOnlySpan<float>
+Aibou.World.Transform2DStorage.ReadOnlyScales.get -> System.ReadOnlySpan<System.Numerics.Vector2>
+Aibou.World.Transform2DStorage.ReadOnlyDepths.get -> System.ReadOnlySpan<float>
+Aibou.World.Transform2DStorage.ReadOnlyWorldMatrices.get -> System.ReadOnlySpan<System.Numerics.Matrix3x2>
 Aibou.World.Transform2DStorage.Propagate() -> void
 Aibou.World.Transform2DStorage.ShiftOrigin(System.Numerics.Vector2 localShiftDelta) -> void
 Aibou.World.Transform2DStorage.Rotations.get -> System.Span<float>
 Aibou.World.Transform2DStorage.Scales.get -> System.Span<System.Numerics.Vector2>
 Aibou.World.Transform2DStorage.SetParent(Aibou.World.EntityId child, Aibou.World.EntityId parent) -> void
 Aibou.World.Transform2DStorage.SetTransform(int slotIndex, in Aibou.Core.Math.Transform2D value) -> void
+Aibou.World.Transform2DStorage.SetPosition(int slotIndex, System.Numerics.Vector2 value) -> void
+Aibou.World.Transform2DStorage.SetRotation(int slotIndex, float value) -> void
+Aibou.World.Transform2DStorage.SetScale(int slotIndex, System.Numerics.Vector2 value) -> void
+Aibou.World.Transform2DStorage.SetDepth(int slotIndex, float value) -> void
 Aibou.World.Transform2DStorage.Transform2DStorage(int capacity = 4096) -> void
 Aibou.World.Transform2DStorage.WorldMatrices.get -> System.Span<System.Numerics.Matrix3x2>
 Aibou.World.Transform3DAccess
@@ -270,8 +331,11 @@ Aibou.World.TransformStorage.EnsureWorldMatricesAllocated(bool includePreviousMa
 Aibou.World.TransformStorage.Free(Aibou.World.EntityId id) -> void
 Aibou.World.TransformStorage.FreeAll() -> void
 Aibou.World.TransformStorage.GetPositionRef(int slotIndex) -> System.Numerics.Vector3
+Aibou.World.TransformStorage.GetPosition(int slotIndex) -> System.Numerics.Vector3
 Aibou.World.TransformStorage.GetRotationRef(int slotIndex) -> System.Numerics.Quaternion
+Aibou.World.TransformStorage.GetRotation(int slotIndex) -> System.Numerics.Quaternion
 Aibou.World.TransformStorage.GetScaleRef(int slotIndex) -> System.Numerics.Vector3
+Aibou.World.TransformStorage.GetScale(int slotIndex) -> System.Numerics.Vector3
 Aibou.World.TransformStorage.GetWorldMatrix(int slotIndex) -> System.Numerics.Matrix4x4
 Aibou.World.TransformStorage.HighWaterSlot.get -> int
 Aibou.World.TransformStorage.IsRoot(Aibou.World.EntityId id) -> bool
@@ -280,6 +344,9 @@ Aibou.World.TransformStorage.MarkDirty(int slotIndex) -> void
 Aibou.World.TransformStorage.OnAllocated(int slot) -> void
 Aibou.World.TransformStorage.OnFreed(int slot) -> void
 Aibou.World.TransformStorage.Positions.get -> System.Span<System.Numerics.Vector3>
+Aibou.World.TransformStorage.ReadOnlyPositions.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.World.TransformStorage.ReadOnlyRotations.get -> System.ReadOnlySpan<System.Numerics.Quaternion>
+Aibou.World.TransformStorage.ReadOnlyScales.get -> System.ReadOnlySpan<System.Numerics.Vector3>
 Aibou.World.TransformStorage.Propagate() -> void
 Aibou.World.TransformStorage.ShiftOrigin(System.Numerics.Vector3 localShiftDelta) -> void
 Aibou.World.EntityWorld.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void

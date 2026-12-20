@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using Aibou.Core.Math;
 
 namespace Aibou.World;
@@ -11,15 +12,20 @@ namespace Aibou.World;
 public sealed class TransformStorage : ISpatialStorage
 {
     private const byte FlagDirty = 1 << 1;
+    private const byte FlagDescendantsDirty = 1 << 2;
 
     private readonly EntityRegistry _registry;
+    private readonly EntityWorld? _world;
     private readonly bool _ownsRegistry;
     private readonly Vector3[] _positions;
     private readonly Quaternion[] _rotations;
     private readonly Vector3[] _scales;
     private readonly int[] _parentSlots;
     internal TransformHierarchy Hierarchy { get; }
-    private readonly byte[] _flags;
+    private readonly int[] _flags;
+    private readonly int[] _propagationSlots;
+    private readonly byte[] _propagationChanged;
+    private bool _rawTransformSpanAccessed;
 
     // Derived transform columns materialized selectively on demand
     private Matrix4x4[]? _worldMatrices;
@@ -35,27 +41,79 @@ public sealed class TransformStorage : ISpatialStorage
     public Type AccessToken => typeof(Transform3DAccess);
 
     /// <summary>Gets the positions.</summary>
-    public Span<Vector3> Positions => _positions.AsSpan(0, _registry.HighWaterSlot);
+    public Span<Vector3> Positions
+    {
+        get
+        {
+            WorldAccessGuard.CheckWrite(_world, AccessToken);
+            _rawTransformSpanAccessed = true;
+            return _positions.AsSpan(0, _registry.HighWaterSlot);
+        }
+    }
+    /// <summary>Gets the positions as a read-only span.</summary>
+    public ReadOnlySpan<Vector3> ReadOnlyPositions
+    {
+        get
+        {
+            WorldAccessGuard.CheckRead(_world, AccessToken);
+            return _positions.AsSpan(0, _registry.HighWaterSlot);
+        }
+    }
     /// <summary>Gets the rotations.</summary>
-    public Span<Quaternion> Rotations => _rotations.AsSpan(0, _registry.HighWaterSlot);
+    public Span<Quaternion> Rotations
+    {
+        get
+        {
+            WorldAccessGuard.CheckWrite(_world, AccessToken);
+            _rawTransformSpanAccessed = true;
+            return _rotations.AsSpan(0, _registry.HighWaterSlot);
+        }
+    }
+    /// <summary>Gets the rotations as a read-only span.</summary>
+    public ReadOnlySpan<Quaternion> ReadOnlyRotations
+    {
+        get
+        {
+            WorldAccessGuard.CheckRead(_world, AccessToken);
+            return _rotations.AsSpan(0, _registry.HighWaterSlot);
+        }
+    }
     /// <summary>Gets the scales.</summary>
-    public Span<Vector3> Scales => _scales.AsSpan(0, _registry.HighWaterSlot);
+    public Span<Vector3> Scales
+    {
+        get
+        {
+            WorldAccessGuard.CheckWrite(_world, AccessToken);
+            _rawTransformSpanAccessed = true;
+            return _scales.AsSpan(0, _registry.HighWaterSlot);
+        }
+    }
+    /// <summary>Gets the scales as a read-only span.</summary>
+    public ReadOnlySpan<Vector3> ReadOnlyScales
+    {
+        get
+        {
+            WorldAccessGuard.CheckRead(_world, AccessToken);
+            return _scales.AsSpan(0, _registry.HighWaterSlot);
+        }
+    }
 
     /// <summary>Initializes a new instance of <see cref="TransformStorage"/>.</summary>
     public TransformStorage(int capacity = 4096)
-        : this(new EntityRegistry(capacity), ownsRegistry: true)
+        : this(new EntityRegistry(capacity), ownsRegistry: true, world: null)
     {
     }
 
-    internal TransformStorage(EntityRegistry registry)
-        : this(registry, ownsRegistry: false)
+    internal TransformStorage(EntityRegistry registry, EntityWorld world)
+        : this(registry, ownsRegistry: false, world: world)
     {
     }
 
-    private TransformStorage(EntityRegistry registry, bool ownsRegistry)
+    private TransformStorage(EntityRegistry registry, bool ownsRegistry, EntityWorld? world)
     {
         _registry = registry;
         _ownsRegistry = ownsRegistry;
+        _world = world;
         int capacity = registry.Capacity;
 
         _positions = new Vector3[capacity];
@@ -63,7 +121,9 @@ public sealed class TransformStorage : ISpatialStorage
         _scales = new Vector3[capacity];
         Hierarchy = new TransformHierarchy(capacity);
         _parentSlots = Hierarchy.Parents;
-        _flags = new byte[capacity];
+        _flags = new int[capacity];
+        _propagationSlots = new int[capacity];
+        _propagationChanged = new byte[capacity];
 
         for (int i = 0; i < capacity; i++)
         {
@@ -80,7 +140,7 @@ public sealed class TransformStorage : ISpatialStorage
         _positions[slot] = initialLocal.Position;
         _rotations[slot] = initialLocal.Rotation;
         _scales[slot] = initialLocal.Scale;
-        _flags[slot] = FlagDirty;
+        MarkDirty(slot);
         return id;
     }
 
@@ -90,7 +150,7 @@ public sealed class TransformStorage : ISpatialStorage
         _positions[slot] = Vector3.Zero;
         _rotations[slot] = Quaternion.Identity;
         _scales[slot] = Vector3.One;
-        _flags[slot] = FlagDirty;
+        MarkDirty(slot);
     }
 
     /// <summary>Clears per-entity storage when the registry releases a slot.</summary>
@@ -116,33 +176,82 @@ public sealed class TransformStorage : ISpatialStorage
 
     /// <summary>Gets the position ref.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ref Vector3 GetPositionRef(int slotIndex) => ref _positions[slotIndex];
+    public ref Vector3 GetPositionRef(int slotIndex)
+    {
+        WorldAccessGuard.CheckWrite(_world, AccessToken);
+        MarkDirty(slotIndex);
+        return ref _positions[slotIndex];
+    }
+
+    /// <summary>Gets the local position by value.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Vector3 GetPosition(int slotIndex)
+    {
+        WorldAccessGuard.CheckRead(_world, AccessToken);
+        return _positions[slotIndex];
+    }
 
     /// <summary>Gets the rotation ref.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ref Quaternion GetRotationRef(int slotIndex) => ref _rotations[slotIndex];
+    public ref Quaternion GetRotationRef(int slotIndex)
+    {
+        WorldAccessGuard.CheckWrite(_world, AccessToken);
+        MarkDirty(slotIndex);
+        return ref _rotations[slotIndex];
+    }
+
+    /// <summary>Gets the local rotation by value.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Quaternion GetRotation(int slotIndex)
+    {
+        WorldAccessGuard.CheckRead(_world, AccessToken);
+        return _rotations[slotIndex];
+    }
 
     /// <summary>Gets the scale ref.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ref Vector3 GetScaleRef(int slotIndex) => ref _scales[slotIndex];
+    public ref Vector3 GetScaleRef(int slotIndex)
+    {
+        WorldAccessGuard.CheckWrite(_world, AccessToken);
+        MarkDirty(slotIndex);
+        return ref _scales[slotIndex];
+    }
+
+    /// <summary>Gets the local scale by value.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Vector3 GetScale(int slotIndex)
+    {
+        WorldAccessGuard.CheckRead(_world, AccessToken);
+        return _scales[slotIndex];
+    }
 
     /// <summary>Sets the transform.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetTransform(int slotIndex, in Transform value)
     {
+        WorldAccessGuard.CheckWrite(_world, AccessToken);
         _positions[slotIndex] = value.Position;
         _rotations[slotIndex] = value.Rotation;
         _scales[slotIndex] = value.Scale;
-        _flags[slotIndex] |= FlagDirty;
+        MarkDirty(slotIndex);
     }
 
     /// <summary>Marks the transform and its descendants for world-transform recomputation.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void MarkDirty(int slotIndex) => _flags[slotIndex] |= FlagDirty;
+    public void MarkDirty(int slotIndex)
+    {
+        WorldAccessGuard.CheckWrite(_world, AccessToken);
+        Interlocked.Or(ref _flags[slotIndex], FlagDirty);
+        for (int parent = _parentSlots[slotIndex]; parent >= 0; parent = _parentSlots[parent])
+        {
+            Interlocked.Or(ref _flags[parent], FlagDescendantsDirty);
+        }
+    }
 
     /// <summary>Sets a live parent, or detaches with <see cref="EntityId.Invalid"/>. Cycles are rejected.</summary>
     public void SetParent(EntityId child, EntityId parent)
     {
+        WorldAccessGuard.CheckWrite(_world, AccessToken);
         int parentSlot = TransformHierarchy.ResolveParent(_registry, child, parent);
         Hierarchy.Validate(child.SlotIndex, parentSlot);
         Hierarchy.Reparent(child.SlotIndex, parentSlot);
@@ -196,6 +305,7 @@ public sealed class TransformStorage : ISpatialStorage
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Matrix4x4 GetWorldMatrix(int slotIndex)
     {
+        WorldAccessGuard.CheckRead(_world, AccessToken);
         if (_worldMatrices is not null && (_flags[slotIndex] & FlagDirty) == 0 && _parentSlots[slotIndex] < 0)
         {
             return _worldMatrices[slotIndex];
@@ -209,6 +319,7 @@ public sealed class TransformStorage : ISpatialStorage
     /// </summary>
     public void PropagateWorldMatricesRange(int startInclusive, int endExclusive)
     {
+        WorldAccessGuard.CheckWrite(_world, AccessToken);
         var worldMats = _worldMatrices;
         if (worldMats is null)
         {
@@ -226,7 +337,7 @@ public sealed class TransformStorage : ISpatialStorage
                 continue;
             }
 
-            byte f = _flags[i];
+            int f = _flags[i];
 
             if (prevMats is not null)
             {
@@ -239,7 +350,7 @@ public sealed class TransformStorage : ISpatialStorage
                 if ((f & FlagDirty) != 0 || child >= 0)
                 {
                     worldMats[i] = ComposeLocalMatrix(i);
-                    _flags[i] = (byte)(f & ~FlagDirty);
+                    _flags[i] = wholeForest ? 0 : f & ~FlagDirty;
                 }
                 for (; child >= 0; child = Hierarchy.NextDescendant(child))
                 {
@@ -248,13 +359,13 @@ public sealed class TransformStorage : ISpatialStorage
                         prevMats[child] = worldMats[child];
                     }
                     worldMats[child] = ComposeLocalMatrix(child) * worldMats[_parentSlots[child]];
-                    _flags[child] = (byte)(_flags[child] & ~FlagDirty);
+                    _flags[child] = wholeForest ? 0 : _flags[child] & ~FlagDirty;
                 }
             }
             else
             {
                 worldMats[i] = ComputeWorldMatrix(i);
-                _flags[i] = (byte)(f & ~FlagDirty);
+                _flags[i] = f & ~FlagDirty;
             }
         }
     }
@@ -263,7 +374,70 @@ public sealed class TransformStorage : ISpatialStorage
     /// Recomputes derived world matrices for dirty or parented entities when matrix storage has been materialized.
     /// Performs zero managed allocations.
     /// </summary>
-    public void PropagateWorldMatrices() => PropagateWorldMatricesRange(0, _registry.HighWaterSlot);
+    public void PropagateWorldMatrices()
+    {
+        WorldAccessGuard.CheckWrite(_world, AccessToken);
+        var worldMats = _worldMatrices;
+        if (worldMats is null)
+        {
+            return;
+        }
+
+        int highWater = _registry.HighWaterSlot;
+        if (_rawTransformSpanAccessed)
+        {
+            PropagateWorldMatricesRange(0, highWater);
+            _rawTransformSpanAccessed = false;
+            return;
+        }
+
+        int count = 0;
+        for (int i = 0; i < highWater; i++)
+        {
+            if (_registry.IsSlotActive(i) && _parentSlots[i] < 0 && _flags[i] != 0)
+            {
+                _propagationSlots[count++] = i;
+            }
+        }
+
+        var previous = _previousWorldMatrices;
+        int levelStart = 0;
+        while (levelStart < count)
+        {
+            int levelEnd = count;
+            for (int index = levelStart; index < levelEnd; index++)
+            {
+                int slot = _propagationSlots[index];
+                int flags = _flags[slot];
+                bool changed = (flags & FlagDirty) != 0
+                    || (_parentSlots[slot] >= 0 && _propagationChanged[_parentSlots[slot]] != 0);
+
+                if (changed)
+                {
+                    if (previous is not null)
+                    {
+                        previous[slot] = worldMats[slot];
+                    }
+                    worldMats[slot] = ComposeLocalMatrix(slot);
+                    if (_parentSlots[slot] >= 0)
+                    {
+                        worldMats[slot] *= worldMats[_parentSlots[slot]];
+                    }
+                }
+
+                _propagationChanged[slot] = changed ? (byte)1 : (byte)0;
+                _flags[slot] = 0;
+                for (int child = Hierarchy.FirstChild(slot); child >= 0; child = Hierarchy.NextSibling(child))
+                {
+                    if (changed || _flags[child] != 0)
+                    {
+                        _propagationSlots[count++] = child;
+                    }
+                }
+            }
+            levelStart = levelEnd;
+        }
+    }
 
     /// <summary>Propagates local transforms through the hierarchy to compute world transforms.</summary>
     public void Propagate() => PropagateWorldMatrices();
@@ -273,6 +447,7 @@ public sealed class TransformStorage : ISpatialStorage
     /// </summary>
     public void ShiftOrigin(Vector3 localShiftDelta)
     {
+        WorldAccessGuard.CheckWrite(_world, AccessToken);
         if (localShiftDelta == Vector3.Zero)
         {
             return;
@@ -294,7 +469,7 @@ public sealed class TransformStorage : ISpatialStorage
                 _positions[i] += localShiftDelta;
                 if (worldMats is null)
                 {
-                    _flags[i] |= FlagDirty;
+                    MarkDirty(i);
                 }
             }
         }
@@ -315,7 +490,7 @@ public sealed class TransformStorage : ISpatialStorage
                 else
                 {
                     worldMats[i] = ComputeWorldMatrix(i);
-                    _flags[i] = (byte)(_flags[i] & ~FlagDirty);
+                    _flags[i] = 0;
                 }
 
                 if (prevMats is not null)
@@ -323,6 +498,8 @@ public sealed class TransformStorage : ISpatialStorage
                     prevMats[i].Translation += localShiftDelta;
                 }
             }
+
+            Array.Clear(_flags, 0, highWater);
         }
     }
 
