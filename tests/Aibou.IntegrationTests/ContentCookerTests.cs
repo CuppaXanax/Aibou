@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -128,15 +129,15 @@ public sealed class ContentCookerTests : IDisposable
         File.WriteAllBytes(sourcePath, CreateUnsignedShortSkinGlb());
 
         var cooker = new ModelCooker();
-        Assert.Equal(2, cooker.Version);
-        await cooker.CookAsync(new AssetCookContext(
+        Assert.Equal(3, cooker.Version);
+        AssetCookResult result = await cooker.CookAsync(new AssetCookContext(
             sourcePath,
             "weighted.glb",
             outputPath,
             "weighted.aiboubin",
             "windows"));
 
-        Assert.Equal(3, Assert.Single(cooker.SkinningDiagnostics).ReducedVertexCount);
+        Assert.Equal(3, Assert.Single(result.SkinningDiagnostics!).ReducedVertexCount);
         using var cooked = File.OpenRead(outputPath);
         AibouModelPackage package = AibouBinaryCodec.ReadModelPackage(cooked);
         AibouMesh mesh = Assert.Single(package.Meshes);
@@ -145,6 +146,113 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Equal(mesh.Vertices.Length, mesh.SkinInfluenceRanges.Length);
         Assert.Equal(mesh.Vertices.Length, mesh.SmoothedNormals.Length);
         Assert.Contains(mesh.SkinInfluences, influence => influence.BoneIndex == 256);
+        Assert.Equal(256, mesh.HeadBoneIndex);
+    }
+
+    [Fact]
+    public async Task ContentCooker_ReportsSkinningReductionsOnCookAndCacheHit()
+    {
+        File.WriteAllBytes(Path.Combine(Source, "weighted.glb"), CreateUnsignedShortSkinGlb());
+
+        CookBuildResult first = await ContentCooker.BuildWithDiagnosticsAsync(
+            Source,
+            Output,
+            "windows",
+            FormatPipeline());
+        CookSkinningDiagnostic diagnostic = Assert.Single(first.SkinningDiagnostics);
+        Assert.Equal("weighted.glb", diagnostic.SourcePath);
+        Assert.Equal(3, diagnostic.Diagnostic.ReducedVertexCount);
+
+        CookBuildResult cached = await ContentCooker.BuildWithDiagnosticsAsync(
+            Source,
+            Output,
+            "windows",
+            FormatPipeline());
+        Assert.Equal(1, cached.Reused);
+        Assert.Equal(first.SkinningDiagnostics, cached.SkinningDiagnostics);
+    }
+
+    [Fact]
+    public async Task ModelCooker_LodRebuildPreservesSourceHeadBoneIndex()
+    {
+        string sourcePath = Path.Combine(Source, "mock.glb");
+        string outputPath = Path.Combine(Output, "mock.aiboubin");
+        File.WriteAllBytes(sourcePath, []);
+        var sourcePackage = new AibouModelPackage
+        {
+            Name = "head-index",
+            Skeleton = new AibouSkeleton { Joints = Enumerable.Range(0, 6).Select(_ => new SkeletonJoint()).ToArray() }
+        };
+        sourcePackage.Meshes.Add(new AibouMesh
+        {
+            Name = "mesh",
+            HeadBoneIndex = 5,
+            Vertices =
+            [
+                new AibouVertex { Position = Vector3.Zero, Normal = Vector3.UnitZ },
+                new AibouVertex { Position = Vector3.UnitX, Normal = Vector3.UnitZ },
+                new AibouVertex { Position = Vector3.UnitY, Normal = Vector3.UnitZ }
+            ],
+            Indices = [0, 1, 2]
+        });
+        var cooker = new ModelCooker(new PackageImporter(sourcePackage));
+
+        await cooker.CookAsync(new AssetCookContext(
+            sourcePath,
+            "mock.glb",
+            outputPath,
+            "mock.aiboubin",
+            "windows"));
+
+        using var cooked = File.OpenRead(outputPath);
+        AibouMesh rebuilt = Assert.Single(AibouBinaryCodec.ReadModelPackage(cooked).Meshes);
+        Assert.Equal(5, rebuilt.HeadBoneIndex);
+        Assert.NotEmpty(rebuilt.Lods);
+    }
+
+    [Fact]
+    public async Task CookerCli_ReportsSkinInfluenceReductionWarnings()
+    {
+        File.WriteAllBytes(Path.Combine(Source, "weighted.glb"), CreateUnsignedShortSkinGlb());
+        var startInfo = new ProcessStartInfo("dotnet")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        string cookerAssemblyPath = Path.Combine(
+            AppContext.BaseDirectory,
+            $"{typeof(ContentCooker).Assembly.GetName().Name}.dll");
+        startInfo.ArgumentList.Add(cookerAssemblyPath);
+        startInfo.ArgumentList.Add("cook");
+        startInfo.ArgumentList.Add("--source");
+        startInfo.ArgumentList.Add(Source);
+        startInfo.ArgumentList.Add("--output");
+        startInfo.ArgumentList.Add(Output);
+        startInfo.ArgumentList.Add("--target");
+        startInfo.ArgumentList.Add("web");
+
+        using var process = Process.Start(startInfo)!;
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderr = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        Assert.Equal(0, process.ExitCode);
+        string errorOutput = await stderr;
+        Assert.Contains("warning AIBOU2001", errorOutput);
+        Assert.Contains("reduced skin influences on 3 vertices", errorOutput);
+        Assert.Contains("maximum discarded weight", errorOutput);
+        Assert.Contains("reused for web.", await stdout);
+    }
+
+    private sealed class PackageImporter(AibouModelPackage package) : IAssetImporter
+    {
+        public string Name => "TestImporter";
+        public bool CanImport(string uri) => uri.EndsWith(".glb", StringComparison.OrdinalIgnoreCase);
+        public Task<AibouModelPackage> ImportModelAsync(
+            string uri,
+            Stream stream,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(package);
     }
 
     private static byte[] CreateUnsignedShortSkinGlb()
@@ -231,7 +339,7 @@ public sealed class ContentCookerTests : IDisposable
         var skinJoints = new JsonArray();
         for (int i = 0; i < 257; i++)
         {
-            nodes.Add((JsonNode)new JsonObject { ["name"] = $"joint{i}" });
+            nodes.Add((JsonNode)new JsonObject { ["name"] = i == 256 ? "head" : $"joint{i}" });
             sceneNodes.Add((JsonNode)JsonValue.Create(i)!);
             skinJoints.Add((JsonNode)JsonValue.Create(i)!);
         }

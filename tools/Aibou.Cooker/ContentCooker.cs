@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Aibou.Content.Cooking;
 using Aibou.Content.Compression;
+using Aibou.Content.Importers;
 using Aibou.Content.Pak;
 using Aibou.Core.Diagnostics;
 using Aibou.Levels;
@@ -26,8 +27,14 @@ internal sealed record CookAsset(
     int CookerVersion,
     string Target,
     int AlignmentBytes,
-    CookDependency[] Dependencies);
+    CookDependency[] Dependencies,
+    SkinInfluenceReductionDiagnostic[]? SkinningDiagnostics = null);
 internal sealed record CookManifest(int AibouCookVersion, string Target, string Configuration, CookAsset[] Assets);
+internal sealed record CookSkinningDiagnostic(string SourcePath, SkinInfluenceReductionDiagnostic Diagnostic);
+internal sealed record CookBuildResult(
+    int Cooked,
+    int Reused,
+    IReadOnlyList<CookSkinningDiagnostic> SkinningDiagnostics);
 
 [JsonSerializable(typeof(CookManifest))]
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
@@ -94,21 +101,58 @@ public static class ContentCooker
         public byte[] CookedBytes { get; set; } = [];
         public int AlignmentBytes { get; set; } = 16;
         public bool Reused { get; set; }
+        public SkinInfluenceReductionDiagnostic[] SkinningDiagnostics { get; set; } = [];
     }
 
     private sealed record ResolvedDependency(string Path, string ResolvedPath, SourceAsset Asset, int Line, int Column);
 
-    public static Task<(int Cooked, int Reused)> BuildAsync(
+    public static async Task<(int Cooked, int Reused)> BuildAsync(
+        string source,
+        string output,
+        string target,
+        string configuration = "Release",
+        CancellationToken cancellationToken = default,
+        string? dxcPath = null)
+    {
+        CookBuildResult result = await BuildWithDiagnosticsAsync(
+            source,
+            output,
+            target,
+            configuration,
+            cancellationToken,
+            dxcPath).ConfigureAwait(false);
+        return (result.Cooked, result.Reused);
+    }
+
+    /// <summary>Builds content using the supplied cooker registry.</summary>
+    public static async Task<(int Cooked, int Reused)> BuildAsync(
+        string source,
+        string output,
+        string target,
+        AssetCookingPipeline pipeline,
+        string configuration = "Release",
+        CancellationToken cancellationToken = default)
+    {
+        CookBuildResult result = await BuildWithDiagnosticsAsync(
+            source,
+            output,
+            target,
+            pipeline,
+            configuration,
+            cancellationToken).ConfigureAwait(false);
+        return (result.Cooked, result.Reused);
+    }
+
+    internal static Task<CookBuildResult> BuildWithDiagnosticsAsync(
         string source,
         string output,
         string target,
         string configuration = "Release",
         CancellationToken cancellationToken = default,
         string? dxcPath = null) =>
-        BuildAsync(source, output, target, CreatePipeline(dxcPath), configuration, cancellationToken);
+        BuildWithDiagnosticsAsync(source, output, target, CreatePipeline(dxcPath), configuration, cancellationToken);
 
-    /// <summary>Builds content using the supplied cooker registry.</summary>
-    public static async Task<(int Cooked, int Reused)> BuildAsync(
+    internal static async Task<CookBuildResult> BuildWithDiagnosticsAsync(
         string source,
         string output,
         string target,
@@ -148,10 +192,10 @@ public static class ContentCooker
             activity?.SetTag("aibou.cooker.source", Path.GetFullPath(source));
             activity?.SetTag("aibou.cooker.output", Path.GetFullPath(output));
             activity?.SetTag("aibou.cooker.target", target);
-            (int cooked, int reused) = await BuildCoreAsync(source, output, target, configuration, effectivePipeline, cancellationToken).ConfigureAwait(false);
-            activity?.SetTag("aibou.cooker.assets_cooked", cooked);
-            activity?.SetTag("aibou.cooker.assets_reused", reused);
-            return (cooked, reused);
+            CookBuildResult result = await BuildCoreAsync(source, output, target, configuration, effectivePipeline, cancellationToken).ConfigureAwait(false);
+            activity?.SetTag("aibou.cooker.assets_cooked", result.Cooked);
+            activity?.SetTag("aibou.cooker.assets_reused", result.Reused);
+            return result;
         }
         catch (Exception exception)
         {
@@ -165,7 +209,7 @@ public static class ContentCooker
         }
     }
 
-    private static async Task<(int Cooked, int Reused)> BuildCoreAsync(
+    private static async Task<CookBuildResult> BuildCoreAsync(
         string source,
         string output,
         string target,
@@ -284,7 +328,8 @@ public static class ContentCooker
                     asset.Cooker.Version,
                     target,
                     asset.AlignmentBytes,
-                    dependencies));
+                    dependencies,
+                    asset.SkinningDiagnostics));
             }
 
             await WritePackageAsync(output, target, assets, cancellationToken).ConfigureAwait(false);
@@ -300,7 +345,12 @@ public static class ContentCooker
             }
         }
 
-        return (assets.Length - reused, reused);
+        CookSkinningDiagnostic[] skinningDiagnostics = assets
+            .OrderBy(static asset => asset.SourcePath, StringComparer.Ordinal)
+            .SelectMany(static asset => asset.SkinningDiagnostics.Select(diagnostic =>
+                new CookSkinningDiagnostic(asset.SourcePath, diagnostic)))
+            .ToArray();
+        return new CookBuildResult(assets.Length - reused, reused, skinningDiagnostics);
     }
 
     private static AssetCookingPipeline CreatePipeline(string? dxcPath) =>
@@ -837,6 +887,7 @@ public static class ContentCooker
                 asset.CookedBytes = await File.ReadAllBytesAsync(cachedObjectPath, cancellationToken).ConfigureAwait(false);
                 asset.ObjectSha256 = previous.ObjectSha256;
                 asset.AlignmentBytes = previous.AlignmentBytes;
+                asset.SkinningDiagnostics = previous.SkinningDiagnostics ?? [];
                 asset.Reused = true;
                 activity?.SetTag("aibou.cooker.cache_hit", true);
                 activity?.SetTag("aibou.cooker.cooked_bytes", asset.CookedBytes.LongLength);
@@ -862,6 +913,7 @@ public static class ContentCooker
                 cancellationToken: cancellationToken).ConfigureAwait(false);
             ValidateAlignment(asset.SourcePath, result.AlignmentBytes);
             asset.AlignmentBytes = result.AlignmentBytes;
+            asset.SkinningDiagnostics = result.SkinningDiagnostics?.ToArray() ?? [];
             byte[] cookedBytes = await File.ReadAllBytesAsync(stageOutput, cancellationToken).ConfigureAwait(false);
             asset.CookedBytes = cookedBytes;
             asset.ObjectSha256 = HashBytes(cookedBytes);

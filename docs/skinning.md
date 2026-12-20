@@ -10,11 +10,15 @@ one 8-byte range per vertex.
 The importer reads matching `JOINTS_n` / `WEIGHTS_n` sets, removes zero or
 non-finite weights, sorts by descending weight only when reduction is needed,
 and normalizes retained weights. `GltfSkinningOptions.MaximumInfluences` is 4
-or 8 (default 8). `KeepLargestWeights` reports lossy reductions through
-`GltfAssetImporter.SkinningDiagnostics`; each diagnostic includes the affected
-mesh, reduced vertex count, maximum discarded weight, and total discarded
-weight (both measured as normalized portions of each vertex's original total).
-Set `ReductionPolicy` to `Reject` to fail import instead of reducing.
+or 8 (default 8). `KeepLargestWeights` reports lossy reductions in the
+per-import result returned by `ImportModelWithDiagnosticsAsync`; each
+diagnostic includes the affected mesh, reduced vertex count, maximum discarded
+weight, and total discarded weight (both measured as normalized portions of
+each vertex's original total). Diagnostics are isolated per import, including
+concurrent imports. The content cooker prints these reductions as
+`AIBOU2001` warnings and retains them in the incremental manifest so cache hits
+remain visible. Set `ReductionPolicy` to `Reject` to fail import instead of
+reducing.
 
 Cooked mesh and model-package records append a tagged skin-influence extension.
 Readers continue to accept older records without that extension. The CPU

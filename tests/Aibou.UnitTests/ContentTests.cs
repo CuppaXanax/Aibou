@@ -105,10 +105,11 @@ public sealed class ContentTests
     {
         using var source = CreateVariableInfluenceGlb();
         var fullImporter = new GltfAssetImporter();
-        var package = await fullImporter.ImportModelAsync("weighted.glb", source);
+        ModelImportResult fullImport = await fullImporter.ImportModelWithDiagnosticsAsync("weighted.glb", source);
+        AibouModelPackage package = fullImport.Package;
         AibouMesh mesh = Assert.Single(package.Meshes);
         Assert.Equal(104, System.Runtime.InteropServices.Marshal.SizeOf<AibouVertex>());
-        Assert.Empty(fullImporter.SkinningDiagnostics);
+        Assert.Empty(fullImport.SkinningDiagnostics);
         Assert.Equal(new uint[] { 4, 0, 1 }, mesh.SkinInfluenceRanges.Select(range => range.Count));
         Assert.Equal(5, mesh.SkinInfluences.Length);
         AibouSkinInfluenceRange firstRange = mesh.SkinInfluenceRanges[0];
@@ -161,8 +162,9 @@ public sealed class ContentTests
 
         using var reducedSource = CreateVariableInfluenceGlb();
         var reducedImporter = new GltfAssetImporter(null, new GltfSkinningOptions { MaximumInfluences = 4 });
-        AibouMesh reduced = Assert.Single((await reducedImporter.ImportModelAsync("weighted.glb", reducedSource)).Meshes);
-        SkinInfluenceReductionDiagnostic diagnostic = Assert.Single(reducedImporter.SkinningDiagnostics);
+        ModelImportResult reducedImport = await reducedImporter.ImportModelWithDiagnosticsAsync("weighted.glb", reducedSource);
+        AibouMesh reduced = Assert.Single(reducedImport.Package.Meshes);
+        SkinInfluenceReductionDiagnostic diagnostic = Assert.Single(reducedImport.SkinningDiagnostics);
         Assert.Equal(2, diagnostic.ReducedVertexCount);
         Assert.Equal(.2f, diagnostic.MaximumDiscardedWeight);
         Assert.Equal(.7f, diagnostic.TotalDiscardedWeight, 5);
@@ -180,9 +182,50 @@ public sealed class ContentTests
 
         using var vrmSource = CreateVariableInfluenceGlb();
         var vrmImporter = new VrmAssetImporter(new GltfSkinningOptions { MaximumInfluences = 4 });
-        AibouMesh vrmMesh = Assert.Single((await vrmImporter.ImportModelAsync("weighted.vrm", vrmSource)).Meshes);
+        ModelImportResult vrmImport = await vrmImporter.ImportModelWithDiagnosticsAsync("weighted.vrm", vrmSource);
+        AibouMesh vrmMesh = Assert.Single(vrmImport.Package.Meshes);
         Assert.Empty(vrmMesh.SkinInfluences);
-        Assert.Equal(2, Assert.Single(vrmImporter.SkinningDiagnostics).ReducedVertexCount);
+        Assert.Equal(2, Assert.Single(vrmImport.SkinningDiagnostics).ReducedVertexCount);
+    }
+
+    [Fact]
+    public async Task GltfSkinning_ConcurrentImportsKeepReductionDiagnosticsLocal()
+    {
+        using var reducedSource = CreateVariableInfluenceGlb();
+        using var fullSource = CreateVariableInfluenceGlb(includeSecondSet: false);
+        using var barrier = new Barrier(2);
+        var importer = new GltfAssetImporter(
+            [new ImportBarrierHandler(barrier)],
+            new GltfSkinningOptions { MaximumInfluences = 4 });
+
+        Task<ModelImportResult> reducedTask = Task.Factory.StartNew(
+            () => importer.ImportModelWithDiagnosticsAsync("reduced.glb", reducedSource),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default).Unwrap();
+        Task<ModelImportResult> fullTask = Task.Factory.StartNew(
+            () => importer.ImportModelWithDiagnosticsAsync("full.glb", fullSource),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default).Unwrap();
+        ModelImportResult[] results = await Task.WhenAll(reducedTask, fullTask);
+
+        Assert.Equal(2, Assert.Single(results[0].SkinningDiagnostics).ReducedVertexCount);
+        Assert.Empty(results[1].SkinningDiagnostics);
+    }
+
+    private sealed class ImportBarrierHandler(Barrier barrier) : IGltfExtensionHandler
+    {
+        public void OnDocumentParsed(
+            System.Text.Json.JsonElement root,
+            AibouModelPackage package,
+            IDictionary<int, string> humanoidBoneMap)
+        {
+            if (!barrier.SignalAndWait(TimeSpan.FromSeconds(10)))
+            {
+                throw new TimeoutException("Concurrent imports did not reach the synchronization point.");
+            }
+        }
     }
 
     [Fact]
@@ -218,7 +261,7 @@ public sealed class ContentTests
         Assert.True(result > 0f);
     }
 
-    private static MemoryStream CreateVariableInfluenceGlb()
+    private static MemoryStream CreateVariableInfluenceGlb(bool includeSecondSet = true)
     {
         using var binary = new MemoryStream();
         using (var writer = new BinaryWriter(binary, Encoding.UTF8, leaveOpen: true))
@@ -235,6 +278,18 @@ public sealed class ContentTests
         byte[] bin = binary.ToArray();
         int[] offsets = [0, 36, 48, 96, 108];
         int[] lengths = [36, 12, 48, 12, 48];
+        var attributes = new JsonObject
+        {
+            ["POSITION"] = 0,
+            ["JOINTS_0"] = 1,
+            ["WEIGHTS_0"] = 2
+        };
+        if (includeSecondSet)
+        {
+            attributes["JOINTS_1"] = 3;
+            attributes["WEIGHTS_1"] = 4;
+        }
+
         var root = new JsonObject
         {
             ["asset"] = new JsonObject { ["version"] = "2.0" },
@@ -254,11 +309,7 @@ public sealed class ContentTests
                 ["name"] = "Variable",
                 ["primitives"] = new JsonArray(new JsonObject
                 {
-                    ["attributes"] = new JsonObject
-                    {
-                        ["POSITION"] = 0, ["JOINTS_0"] = 1, ["WEIGHTS_0"] = 2,
-                        ["JOINTS_1"] = 3, ["WEIGHTS_1"] = 4
-                    }
+                    ["attributes"] = attributes
                 })
             })
         };

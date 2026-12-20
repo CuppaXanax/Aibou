@@ -169,6 +169,15 @@ public sealed class SkinningAndInstancingE2ETests
             Assert.True(motionBounds.MinX < expectedCurrentMinX,
                 $"Expected previous-palette motion blur to extend left of the current silhouette; " +
                 $"motion minX={motionBounds.MinX}, current minX≈{expectedCurrentMinX}, cache={cache}.");
+
+            byte[] settled = new byte[moved.Length];
+            host.RunFrames(2);
+            Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), settled, out _, out _));
+            (int MinX, int MaxX) settledSilhouette = GetSilhouetteBounds(settled);
+            Assert.Equal(movedBounds, settledSilhouette);
+            (int MinX, int MaxX) settledForeground = GetForegroundBounds(settled);
+            Assert.InRange(settledForeground.MinX, settledSilhouette.MinX - 1, settledSilhouette.MinX);
+            Assert.InRange(settledForeground.MaxX, settledSilhouette.MaxX, settledSilhouette.MaxX + 1);
         }
     }
 
