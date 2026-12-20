@@ -12,8 +12,8 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     private readonly uint[] _rootConstants = new uint[VulkanBindingAbi.RootConstantsSizeBytes / sizeof(uint)];
     private readonly Stack<VulkanRhiDevice.ProfileQuery> _profileScopeQueries = [];
     private readonly List<VulkanRhiDevice.ProfileQuery> _submittedProfileQueries = [];
-    private readonly VulkanRhiDevice.BufferResource?[] _set0Buffers = new VulkanRhiDevice.BufferResource?[11];
-    private readonly ulong[] _set0Offsets = new ulong[11];
+    private readonly VulkanRhiDevice.BufferResource?[] _set0Buffers = new VulkanRhiDevice.BufferResource?[VulkanBindingAbi.ExplicitBufferCount];
+    private readonly ulong[] _set0Offsets = new ulong[VulkanBindingAbi.ExplicitBufferCount];
     private RhiPipelineHandle _boundPipeline;
     private RhiTextureHandle _depthTarget;
     private ulong _descriptorSet;
@@ -375,9 +375,8 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
         ThrowIfDisposed();
         int bindingIndex = rootSlot switch
         {
-            0 => 9,
-            5 => 9,
-            6 => 10,
+            0 or 5 => VulkanBindingAbi.UnorderedAccessStart,
+            6 => VulkanBindingAbi.UnorderedAccessStart + 1,
             _ => throw new ArgumentOutOfRangeException(nameof(rootSlot), "Vulkan ABI v2 maps root UAV slots 5 and 6 to u0 and u1.")
         };
 

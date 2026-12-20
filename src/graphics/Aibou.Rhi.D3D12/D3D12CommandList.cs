@@ -344,7 +344,7 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     public void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
         ulong gpuAddr = _device.GetBufferGpuAddress(buffer) + offsetBytes;
-        uint nativeRootSlot = rootSlot == 17u ? 13u : rootSlot;
+        uint nativeRootSlot = rootSlot == 17u ? D3D12RhiDevice.SkinInfluenceParameter : rootSlot;
         if (_boundKind == RhiPipelineKind.Compute || QueueType == RhiQueueType.Compute)
         {
             Native->SetComputeRootShaderResourceView(nativeRootSlot, gpuAddr);

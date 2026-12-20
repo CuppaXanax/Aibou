@@ -11,6 +11,12 @@ namespace Aibou.Rhi.Vulkan;
 /// </remarks>
 public static class VulkanBindingAbi
 {
+    internal const int ConstantBufferCount = 3;
+    internal const int ShaderResourceCount = 6;
+    internal const int UnorderedAccessCount = 2;
+    internal const int UnorderedAccessStart = ConstantBufferCount + ShaderResourceCount;
+    internal const int ExplicitBufferCount = UnorderedAccessStart + UnorderedAccessCount;
+
     /// <summary>The version included in shader-cache keys and pipeline compatibility checks.</summary>
     public const int Version = 2;
 

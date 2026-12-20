@@ -9,6 +9,9 @@ namespace Aibou.Rendering;
 
 internal sealed class GpuResourceUploader : IDisposable
 {
+    private const int SkinRecordWords = 2;
+    private const int SkinRecordBytes = SkinRecordWords * sizeof(uint);
+    private const int MorphDeltaBytes = 4 * sizeof(float);
     private readonly record struct GpuTextureRecord(RhiTextureHandle Handle, uint Version, long ResidentBytes);
     private readonly record struct RetiredBuffer(RhiBufferHandle Handle, long ResidentBytes);
     private readonly record struct RetiredTexture(RhiTextureHandle Handle, long ResidentBytes);
@@ -47,28 +50,28 @@ internal sealed class GpuResourceUploader : IDisposable
     internal void Initialize()
     {
         _zeroMorphDeltaBuffer = _device.CreateBuffer(new RhiBufferDesc(
-            16, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-            RhiHeapType.Default, StructureStrideBytes: 16, DebugName: "ZeroMorphDelta"));
+            MorphDeltaBytes, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
+            RhiHeapType.Default, StructureStrideBytes: MorphDeltaBytes, DebugName: "ZeroMorphDelta"));
         try
         {
             _device.UploadBufferData(_zeroMorphDeltaBuffer, new Vector4[1]);
             _zeroSkinStreamBuffer = _device.CreateBuffer(new RhiBufferDesc(
-                8, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default, StructureStrideBytes: 8, DebugName: "ZeroSkinInfluence"));
-            _device.UploadBufferData(_zeroSkinStreamBuffer, new uint[2]);
-            AddResident(24, 2);
+                SkinRecordBytes, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
+                RhiHeapType.Default, StructureStrideBytes: SkinRecordBytes, DebugName: "ZeroSkinInfluence"));
+            _device.UploadBufferData(_zeroSkinStreamBuffer, new uint[SkinRecordWords]);
+            AddResident(MorphDeltaBytes + SkinRecordBytes, 2);
         }
         catch (Exception uploadFailure)
         {
             List<Exception>? cleanupFailures = null;
             if (_zeroSkinStreamBuffer.IsValid)
             {
-                AddFailure(ref cleanupFailures, TryReleaseBuffer(_zeroSkinStreamBuffer, 8, alreadyCounted: false));
+                AddFailure(ref cleanupFailures, TryReleaseBuffer(_zeroSkinStreamBuffer, SkinRecordBytes, alreadyCounted: false));
                 _zeroSkinStreamBuffer = RhiBufferHandle.Invalid;
             }
             if (_zeroMorphDeltaBuffer.IsValid)
             {
-                AddFailure(ref cleanupFailures, TryReleaseBuffer(_zeroMorphDeltaBuffer, 16, alreadyCounted: false));
+                AddFailure(ref cleanupFailures, TryReleaseBuffer(_zeroMorphDeltaBuffer, MorphDeltaBytes, alreadyCounted: false));
                 _zeroMorphDeltaBuffer = RhiBufferHandle.Invalid;
             }
             if (cleanupFailures is not null)
@@ -150,7 +153,7 @@ internal sealed class GpuResourceUploader : IDisposable
         long morphBytes = 0;
         long normalBytes = mesh.Vertices.Length > 0 ? (long)mesh.Vertices.Length * 16 : 0;
         long influenceBytes = mesh.SkinInfluenceRanges.Length == 0 ? 0
-            : checked(((long)mesh.Vertices.Length * 2 + mesh.SkinInfluences.LongLength * 2) * sizeof(uint));
+            : checked((mesh.Vertices.LongLength + mesh.SkinInfluences.LongLength) * SkinRecordBytes);
         RhiBufferHandle vb = RhiBufferHandle.Invalid;
         RhiBufferHandle ib = RhiBufferHandle.Invalid;
         RhiBufferHandle morphBuffer = _zeroMorphDeltaBuffer;
@@ -207,14 +210,14 @@ internal sealed class GpuResourceUploader : IDisposable
                 for (int vertexIndex = 0; vertexIndex < mesh.SkinInfluenceRanges.Length; vertexIndex++)
                 {
                     AibouSkinInfluenceRange range = mesh.SkinInfluenceRanges[vertexIndex];
-                    packedSkinData[vertexIndex * 2] = range.Offset;
-                    packedSkinData[vertexIndex * 2 + 1] = range.Count;
+                    packedSkinData[vertexIndex * SkinRecordWords] = range.Offset;
+                    packedSkinData[vertexIndex * SkinRecordWords + 1] = range.Count;
                 }
-                int influenceWordOffset = mesh.Vertices.Length * 2;
+                int influenceWordOffset = mesh.Vertices.Length * SkinRecordWords;
                 for (int influenceIndex = 0; influenceIndex < mesh.SkinInfluences.Length; influenceIndex++)
                 {
                     AibouSkinInfluence influence = mesh.SkinInfluences[influenceIndex];
-                    int wordOffset = influenceWordOffset + influenceIndex * 2;
+                    int wordOffset = influenceWordOffset + influenceIndex * SkinRecordWords;
                     packedSkinData[wordOffset] = influence.BoneIndex;
                     packedSkinData[wordOffset + 1] = BitConverter.SingleToUInt32Bits(influence.Weight);
                 }
@@ -704,13 +707,13 @@ internal sealed class GpuResourceUploader : IDisposable
         {
             RhiBufferHandle zeroBuffer = _zeroMorphDeltaBuffer;
             _zeroMorphDeltaBuffer = RhiBufferHandle.Invalid;
-            AddFailure(ref failures, TryReleaseBuffer(zeroBuffer, 16, alreadyCounted: true));
+            AddFailure(ref failures, TryReleaseBuffer(zeroBuffer, MorphDeltaBytes, alreadyCounted: true));
         }
         if (_zeroSkinStreamBuffer.IsValid)
         {
             RhiBufferHandle zeroBuffer = _zeroSkinStreamBuffer;
             _zeroSkinStreamBuffer = RhiBufferHandle.Invalid;
-            AddFailure(ref failures, TryReleaseBuffer(zeroBuffer, 8, alreadyCounted: true));
+            AddFailure(ref failures, TryReleaseBuffer(zeroBuffer, SkinRecordBytes, alreadyCounted: true));
         }
         if (failures is not null)
         {

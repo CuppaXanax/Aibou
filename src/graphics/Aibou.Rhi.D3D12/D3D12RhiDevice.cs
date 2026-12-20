@@ -51,6 +51,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     internal const int ColorAttachmentLimit = 8;
     private const int MaxPipelines = 4096;
     private const uint MaxBindlessDescriptors = 4096;
+    internal const int SkinInfluenceParameter = 13;
     private const uint MaxRtvDescriptors = 256;
     private const uint MaxDsvDescriptors = 64;
     private const ulong UploadRingCapacityBytes = 16UL * 1024 * 1024; // 16 MiB persistent mapped upload ring
@@ -414,7 +415,8 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
             OffsetInDescriptorsFromTableStart = 0
         };
 
-        D3D12_ROOT_PARAMETER* rootParams = stackalloc D3D12_ROOT_PARAMETER[14];
+        const int rootParameterCount = SkinInfluenceParameter + 1;
+        D3D12_ROOT_PARAMETER* rootParams = stackalloc D3D12_ROOT_PARAMETER[rootParameterCount];
         rootParams[0] = new D3D12_ROOT_PARAMETER
         {
             ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
@@ -496,7 +498,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
             ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
             Descriptor = new D3D12_ROOT_DESCRIPTOR { ShaderRegister = 4, RegisterSpace = 0 }
         };
-        rootParams[13] = new D3D12_ROOT_PARAMETER
+        rootParams[SkinInfluenceParameter] = new D3D12_ROOT_PARAMETER
         {
             ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV,
             ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
@@ -579,7 +581,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
 
         var rootDesc = new D3D12_ROOT_SIGNATURE_DESC
         {
-            NumParameters = 14,
+            NumParameters = rootParameterCount,
             pParameters = rootParams,
             NumStaticSamplers = 6,
             pStaticSamplers = samplers,
