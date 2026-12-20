@@ -117,6 +117,34 @@ public sealed class ParallelWorldDagTests
         Assert.Equal(9, value);
     }
 
+#if DEBUG
+    [Fact]
+    public void GraphWorkersEnforceRegisteredAccessAndRecoverAfterViolations()
+    {
+        using var host = AibouHostBuilder.Create().AddJobScheduler(workerCount: 1).AddWorld(maxEntities: 16).Build();
+        host.Start();
+        var world = host.Services.GetRequiredService<EntityWorld>();
+        var entity = world.Spawn();
+        var health = world.Table<Health>();
+        bool violate = true;
+        world.AddSystem(new ReadHealthSystem(() =>
+        {
+            if (violate)
+            {
+                health.Set(entity.Id, default);
+            }
+        }));
+        world.AddSystem(new DisjointWriteSystem<Health>(() => health.Set(entity.Id, default)));
+
+        var error = Assert.Throws<InvalidOperationException>(() => world.BeginFrame(0));
+        Assert.Contains("undeclared write", error.Message);
+        Assert.Equal(0, health.Count);
+        violate = false;
+        world.BeginFrame(0);
+        Assert.Equal(1, health.Count);
+    }
+#endif
+
     [Fact]
     public void FailedProducerSkipsDependentAndAllowsTheNextFrameToRun()
     {

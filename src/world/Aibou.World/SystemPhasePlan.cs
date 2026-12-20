@@ -27,8 +27,8 @@ internal sealed class SystemPhasePlan
         {
             // Undeclared systems run on the caller, with a full join on each side.
             int end = start + 1;
-            bool declared = _systems[start].Access is not null;
-            while (end < _systems.Length && (_systems[end].Access is not null) == declared)
+            bool declared = world.RegisteredAccess(_systems[start]) is not null;
+            while (end < _systems.Length && (world.RegisteredAccess(_systems[end]) is not null) == declared)
             {
                 end++;
             }
@@ -50,7 +50,7 @@ internal sealed class SystemPhasePlan
         for (int i = start; i < end; i++)
         {
             var system = _systems[i];
-            var access = system.Access ?? throw new InvalidOperationException("System access changed during planning.");
+            var access = _world.RegisteredAccess(system) ?? throw new InvalidOperationException("System access changed during planning.");
             dependencies.Clear();
             foreach (var type in access.Reads)
             {

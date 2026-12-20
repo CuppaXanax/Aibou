@@ -640,14 +640,19 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     private SystemPhasePlan? BuildPlan(List<IWorldSystem> systems) =>
         systems.Count == 0 ? null : new SystemPhasePlan(this, systems, _jobScheduler is { WorkerCount: > 0 });
 
-    internal void ExecuteSystem(IWorldSystem system, float deltaTime)
+    internal SystemAccessDescriptor? RegisteredAccess(IWorldSystem system)
     {
         if (!_systemAccess.TryGetValue(system, out SystemAccessDescriptor? access)
             || !ReferenceEquals(access, system.Access))
         {
             throw new InvalidOperationException("A registered system cannot replace its access descriptor.");
         }
-        using var accessScope = WorldAccessGuard.Enter(this, system, access);
+        return access;
+    }
+
+    internal void ExecuteSystem(IWorldSystem system, float deltaTime)
+    {
+        using var accessScope = WorldAccessGuard.Enter(this, system, RegisteredAccess(system));
         system.Execute(this, deltaTime);
     }
 
