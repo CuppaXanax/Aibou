@@ -6,6 +6,7 @@
     <WasmEnableThreads>false</WasmEnableThreads>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\net\Aibou.Networking.Web\Aibou.Networking.Web.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.Vector\Aibou.Animation.Vector.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.MotionCapture.Core\Aibou.Animation.MotionCapture.Core.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />

@@ -5,6 +5,9 @@ try {
     const runtime = await dotnet.create();
     const { ProductionProbe } = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
     await ProductionProbe.CheckCapabilities();
+    if (new URLSearchParams(location.search).has('webrtc')) {
+        await ProductionProbe.CheckWebRtc();
+    }
     const context = document.querySelector('canvas').getContext('2d');
     const draw = offset => {
         const pixels = Uint8ClampedArray.from(atob(ProductionProbe.Raster(offset)), c => c.charCodeAt(0));
