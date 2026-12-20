@@ -102,15 +102,16 @@ internal static partial class LocalLightsModule
         {
             uint ci = ComputeClusterIndex(worldPos);
             UInt2 grid = lightGrid[ci];
-            uint offset = grid.x;
-            uint count = Min(grid.y, MaxLightsPerCluster);
-            for (uint i = 0u; i < count; i++)
+            if (grid.y <= MaxLightsPerCluster)
             {
-                uint li = lightIndexList[offset + i];
-                accum += EvaluateSingleLocalLightPbr(localLights[li], worldPos, n, v, baseColor, metallic, roughness);
-            }
+                for (uint i = 0u; i < grid.y; i++)
+                {
+                    uint li = lightIndexList[grid.x + i];
+                    accum += EvaluateSingleLocalLightPbr(localLights[li], worldPos, n, v, baseColor, metallic, roughness);
+                }
 
-            return accum;
+                return accum;
+            }
         }
 
         uint localCount = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);
@@ -143,15 +144,16 @@ internal static partial class LocalLightsModule
         {
             uint ci = ComputeClusterIndex(worldPos);
             UInt2 grid = lightGrid[ci];
-            uint offset = grid.x;
-            uint count = Min(grid.y, MaxLightsPerCluster);
-            for (uint i = 0u; i < count; i++)
+            if (grid.y <= MaxLightsPerCluster)
             {
-                uint li = lightIndexList[offset + i];
-                accum += EvaluateSingleLocalLightToon(localLights[li], worldPos, n, baseColor, shift, toony);
-            }
+                for (uint i = 0u; i < grid.y; i++)
+                {
+                    uint li = lightIndexList[grid.x + i];
+                    accum += EvaluateSingleLocalLightToon(localLights[li], worldPos, n, baseColor, shift, toony);
+                }
 
-            return accum;
+                return accum;
+            }
         }
 
         uint countAll = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);

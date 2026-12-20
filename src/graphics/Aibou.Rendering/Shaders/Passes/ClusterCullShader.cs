@@ -69,9 +69,13 @@ internal static partial class ClusterCullShader
             Float3 closest = Clamp(viewPos, aabb.MinPoint.xyz, aabb.MaxPoint.xyz);
             Float3 delta = viewPos - closest;
             float distSq = Dot(delta, delta);
-            if (distSq <= range * range && count < MaxLightsPerCluster)
+            if (distSq <= range * range)
             {
-                LightIndexListUav[baseOffset + count] = li;
+                // Publish the full count so consumers can distinguish overflow from an exact fit.
+                if (count < MaxLightsPerCluster)
+                {
+                    LightIndexListUav[baseOffset + count] = li;
+                }
                 count += 1u;
             }
         }

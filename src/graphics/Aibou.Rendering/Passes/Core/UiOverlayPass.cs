@@ -11,23 +11,24 @@ namespace Aibou.Rendering.Passes;
 
 /// <summary>
 /// Renders an immediate-mode 2D UI overlay directly onto the swap-chain back buffer during <see cref="RenderPassStage.Overlay"/>
-/// using a fixed 4,096-quad ring, an embedded 8x8 bitmap font atlas, alpha blending, DPI scaling, and zero steady-state managed allocations.
+/// using a preallocated quad ring, an embedded 8x8 bitmap font atlas, alpha blending, DPI scaling, and zero steady-state managed allocations.
 /// </summary>
 public sealed class UiOverlayPass : IRenderPass, IDisposable
 {
     private readonly IRhiDevice _device;
     /// <summary>
-    /// Gets the maximum number of 2D quads that can be queued in a single frame.
+    /// Default maximum number of 2D quads queued in a single frame.
     /// </summary>
     public const int MaxQuads = 4096;
 
     private readonly QuadBatcher _batcher;
     private readonly IShaderSourceProvider? _sources;
-    private readonly UiVertex[] _vertices = new UiVertex[MaxQuads * 4];
-    private readonly UiBatch[] _batches = new UiBatch[MaxQuads];
+    private readonly UiVertex[] _vertices;
+    private readonly UiBatch[] _batches;
 
     private RenderGraphResourceId _backBuffer;
     private int _quadCount;
+    private int _droppedQuads;
     private int _batchCount;
     private bool _shaderInitialized;
     private bool _disposed;
@@ -52,13 +53,16 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     /// </summary>
     public int QueuedQuadCount => _quadCount;
 
+    /// <summary>Maximum number of quads this overlay can queue per frame.</summary>
+    public int QuadCapacity => _batcher.Capacity;
+
     /// <summary>
     /// Gets the number of quads rendered during the most recent executed frame.
     /// </summary>
     public int QuadsDrawnLastFrame { get; private set; }
 
     /// <summary>
-    /// Gets the number of quads dropped due to exceeding <see cref="MaxQuads"/> during the current frame.
+    /// Gets the number of quads rejected above <see cref="QuadCapacity"/> in the most recent executed frame.
     /// </summary>
     public int DroppedQuadsLastFrame { get; private set; }
 
@@ -83,13 +87,29 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     /// Initializes a new instance of the <see cref="UiOverlayPass"/> class.
     /// </summary>
     public UiOverlayPass(IRhiDevice device, IShaderCompiler? compiler = null, IShaderSourceProvider? sources = null)
+        : this(device, MaxQuads, compiler, sources)
+    {
+    }
+
+    /// <summary>Creates an overlay with an explicit per-frame quad capacity.</summary>
+    public UiOverlayPass(IRhiDevice device, int quadCapacity, IShaderCompiler? compiler, IShaderSourceProvider? sources = null)
     {
         ArgumentNullException.ThrowIfNull(device);
+        ValidateCapacity(quadCapacity, nameof(quadCapacity));
         _device = device;
         _sources = sources;
         IShaderCompiler resolvedCompiler = compiler
             ?? throw new ArgumentNullException(nameof(compiler), "An IShaderCompiler is required for UiOverlayPass.");
-        _batcher = new QuadBatcher(device, resolvedCompiler, MaxQuads);
+        _vertices = new UiVertex[quadCapacity * 4];
+        _batches = new UiBatch[quadCapacity];
+        _batcher = new QuadBatcher(device, resolvedCompiler, quadCapacity);
+    }
+
+    internal static void ValidateCapacity(int capacity, string parameterName)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity, parameterName);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(capacity,
+            int.MaxValue / (4 * System.Runtime.CompilerServices.Unsafe.SizeOf<UiVertex>()), parameterName);
     }
 
     /// <summary>
@@ -172,7 +192,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     {
         _quadCount = 0;
         _batchCount = 0;
-        DroppedQuadsLastFrame = 0;
+        _droppedQuads = 0;
         _clipRect = null;
     }
 
@@ -210,8 +230,9 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         InitializeShaders(context.Renderer);
         int quadCount = _quadCount;
         int batchCount = _batchCount;
-        QuadsDrawnLastFrame = quadCount;
-        _clipRect = null;
+        QuadsDrawnLastFrame = 0;
+        DroppedQuadsLastFrame = _droppedQuads;
+        Clear();
 
         if (quadCount == 0)
         {
@@ -223,9 +244,6 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         uint height = context.Height;
         if (!backBuffer.IsValid || width == 0 || height == 0)
         {
-            _quadCount = 0;
-            _batchCount = 0;
-            DroppedQuadsLastFrame = 0;
             return;
         }
 
@@ -259,9 +277,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
             cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
         }
 
-        _quadCount = 0;
-        _batchCount = 0;
-        DroppedQuadsLastFrame = 0;
+        QuadsDrawnLastFrame = quadCount;
     }
 
     /// <inheritdoc />
@@ -284,9 +300,9 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         Vector2 uvMin,
         Vector2 uvMax)
     {
-        if (_quadCount >= MaxQuads)
+        if (_quadCount >= QuadCapacity)
         {
-            DroppedQuadsLastFrame++;
+            _droppedQuads++;
             return;
         }
 

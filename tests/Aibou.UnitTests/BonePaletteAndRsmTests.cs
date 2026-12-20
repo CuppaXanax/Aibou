@@ -119,7 +119,7 @@ public sealed class BonePaletteAndRsmTests
 
         allocator.FlushUploads();
         Assert.Equal(2, device.UploadCallCount);
-        Assert.Equal(8 * BonePaletteAllocator.MaxBonesPerPaletteArenaEntry, allocator.MaxBonesPerFrame);
+        Assert.Equal(8 * BonePaletteAllocator.DefaultMatricesPerPalette, allocator.MaxBonesPerFrame);
     }
 
     [Fact]

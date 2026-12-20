@@ -30,7 +30,7 @@ internal sealed class RendererResourceSet : IDisposable
         Uploader = new GpuResourceUploader(device, content);
         if (options.UseDefault3DPasses)
         {
-            Bones = new BonePaletteAllocator(device, options.MaxSkinnedPalettesPerFrame);
+            Bones = new BonePaletteAllocator(device, options.MaxSkinnedPalettesPerFrame, options.MaxBoneMatricesPerFrame);
             Draws = new SceneDrawDispatcher(renderer, device, options, scene, content, deformationProvider,
                 Uploader, Bones, System.Math.Max(256, options.MaxDrawsPerFrame));
         }
@@ -54,7 +54,7 @@ internal sealed class RendererResourceSet : IDisposable
     internal GpuSkinCache? CreateSkinCache(IShaderCompiler compiler)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        SkinCache = new GpuSkinCache(_device, compiler, _options.SkinCacheVertexCapacity, _options.MeshFirstUse);
+        SkinCache = new GpuSkinCache(_device, compiler, _options.SkinCacheVertexCapacity, _options.MeshFirstUse, _options.MaxSceneInstances);
         SkinCache.Initialize();
         return SkinCache;
     }

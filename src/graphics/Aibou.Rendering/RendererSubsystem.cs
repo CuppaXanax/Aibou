@@ -66,10 +66,20 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
     /// <summary>Number of distinct deformation palettes uploaded during the most recent frame.</summary>
     public int UniqueSkinnedPalettesLastFrame => _resources.Bones?.UniqueSkinnedPalettesLastFrame ?? 0;
+    /// <summary>Matrix slots consumed per bone buffer, including alignment padding.</summary>
+    public int BoneMatricesUsedLastFrame => _resources.Bones?.BoneMatrixCountLastFrame ?? 0;
+    /// <summary>Effective matrix slot capacity per bone buffer, including alignment padding.</summary>
+    public int BoneMatrixCapacity => _resources.Bones?.MaxBonesPerFrame ?? 0;
+    /// <summary>Draws skipped because no more distinct palettes could be staged.</summary>
+    public int PaletteLimitDropsLastFrame => _resources.Bones?.PaletteLimitDropsLastFrame ?? 0;
+    /// <summary>Draws skipped because their full aligned palette did not fit the matrix budget.</summary>
+    public int MatrixLimitDropsLastFrame => _resources.Bones?.MatrixLimitDropsLastFrame ?? 0;
     /// <summary>Gets the number of unique deformed meshes pre-skinned in the GPU compute skin cache during the most recent frame.</summary>
     public int SkinCacheMeshesLastFrame => SkinCache?.CachedMeshCountLastFrame ?? 0;
     /// <summary>Gets the total number of pre-skinned vertices written to the GPU compute skin cache during the most recent frame.</summary>
     public uint SkinCacheVerticesLastFrame => SkinCache?.CachedVertexCountLastFrame ?? 0;
+    /// <summary>Staged instances left to vertex skinning because of the cache vertex or dispatch limit.</summary>
+    public int SkinCacheCapacityFallbacksLastFrame => SkinCache?.CapacityFallbacksLastFrame ?? 0;
     internal RendererMetrics Metrics => _metrics;
     internal void CreateSkinCache()
     {
@@ -116,13 +126,13 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public int DrawCallsLastFrame { get; internal set; }
     /// <summary>Gets or sets the shadow draws last frame.</summary>
     public int ShadowDrawsLastFrame { get; internal set; }
-    /// <summary>Gets or sets the draws dropped last frame.</summary>
+    /// <summary>Draws skipped by draw-slot or skinning budgets, including <see cref="SkinnedDrawsDroppedLastFrame"/>.</summary>
     public int DrawsDroppedLastFrame { get; internal set; }
     /// <summary>Gets the number of content GPU upload tickets processed during the most recent frame.</summary>
     public int ContentUploadsLastFrame { get; private set; }
     private bool _warnedDrawOverflow;
 
-    /// <summary>Number of skinned draws skipped because the frame's bone palette capacity was exhausted.</summary>
+    /// <summary>Draws skipped by either the distinct palette or matrix limit, counted per pass.</summary>
     public int SkinnedDrawsDroppedLastFrame => _resources.Bones?.SkinnedDrawsDroppedLastFrame ?? 0;
     /// <summary>Gets the render graph passes count.</summary>
     public int RenderGraphPassesCount => _renderGraph.PassCount;
@@ -721,7 +731,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
         {
             _warnedDrawOverflow = true;
             System.Diagnostics.Trace.TraceWarning(
-                $"[Aibou.Rendering] Frame dropped {DrawsDroppedLastFrame} draw(s) after hitting RendererOptions.MaxDrawsPerFrame ({_options.MaxDrawsPerFrame}). Raise MaxDrawsPerFrame or cull/batch draws to avoid missing geometry.");
+                $"[Aibou.Rendering] Frame dropped {DrawsDroppedLastFrame} draw(s) by budget: " +
+                $"MaxDrawsPerFrame: {DrawsDroppedLastFrame - SkinnedDrawsDroppedLastFrame}, " +
+                $"MaxSkinnedPalettesPerFrame: {PaletteLimitDropsLastFrame}, " +
+                $"MaxBoneMatricesPerFrame: {MatrixLimitDropsLastFrame} (capacity {BoneMatrixCapacity}).");
         }
 
         if (updateGi)

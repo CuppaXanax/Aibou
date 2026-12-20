@@ -6,10 +6,11 @@ namespace Aibou.Rendering;
 
 internal sealed class BonePaletteAllocator : IDisposable
 {
-    internal const int MaxBonesPerUpload = 512;
     internal const int DefaultMaxSkinnedPalettesPerFrame = 1024;
-    internal const int MaxBonesPerPaletteArenaEntry = 128;
+    internal const int DefaultMatricesPerPalette = 128;
+    internal const int MatrixAlignment = 4;
     internal const ulong BoneMatrixSizeBytes = 64UL;
+    internal const int MaxMatrixCapacity = int.MaxValue / (int)BoneMatrixSizeBytes;
 
     private readonly int _maxPalettesPerFrame;
     private readonly int _maxBonesPerFrame;
@@ -32,15 +33,20 @@ internal sealed class BonePaletteAllocator : IDisposable
     internal int UniqueSkinnedPalettesLastFrame => _frameSkinCursor;
     internal int BoneMatrixCountLastFrame => _boneMatrixCursor;
     internal int MaxBonesPerFrame => _maxBonesPerFrame;
-    internal int SkinnedDrawsDroppedLastFrame { get; set; }
+    internal int PaletteLimitDropsLastFrame { get; private set; }
+    internal int MatrixLimitDropsLastFrame { get; private set; }
+    internal int SkinnedDrawsDroppedLastFrame => PaletteLimitDropsLastFrame + MatrixLimitDropsLastFrame;
     internal RhiBufferHandle CurrentBuffer => _currBoneBuffers[_currentFrameSlot];
     internal RhiBufferHandle PreviousBuffer => _prevBoneBuffers[_currentFrameSlot];
 
-    internal BonePaletteAllocator(IRhiDevice device, int maxPalettesPerFrame = DefaultMaxSkinnedPalettesPerFrame)
+    internal BonePaletteAllocator(IRhiDevice device, int maxPalettesPerFrame = DefaultMaxSkinnedPalettesPerFrame,
+        int maxMatricesPerFrame = 0)
     {
         _device = device;
         _maxPalettesPerFrame = System.Math.Max(1, maxPalettesPerFrame);
-        _maxBonesPerFrame = checked(_maxPalettesPerFrame * MaxBonesPerPaletteArenaEntry);
+        _maxBonesPerFrame = maxMatricesPerFrame == 0
+            ? checked(_maxPalettesPerFrame * DefaultMatricesPerPalette)
+            : maxMatricesPerFrame;
         _currStaging = new Matrix4x4[_maxBonesPerFrame];
         _prevStaging = new Matrix4x4[_maxBonesPerFrame];
         int directCapacity = System.Math.Max(1024, _maxPalettesPerFrame * 2);
@@ -70,7 +76,8 @@ internal sealed class BonePaletteAllocator : IDisposable
         _frameSkinCursor = 0;
         _boneMatrixCursor = 0;
         _overflowCount = 0;
-        SkinnedDrawsDroppedLastFrame = 0;
+        PaletteLimitDropsLastFrame = 0;
+        MatrixLimitDropsLastFrame = 0;
         _frameTag++;
         if (_frameTag == 0)
         {
@@ -79,7 +86,18 @@ internal sealed class BonePaletteAllocator : IDisposable
         }
     }
 
-    internal void DropDraw() => SkinnedDrawsDroppedLastFrame++;
+    // Count dispatch failures, not the earlier staging probe for the same palette.
+    internal void DropDraw()
+    {
+        if (_frameSkinCursor >= _maxPalettesPerFrame)
+        {
+            PaletteLimitDropsLastFrame++;
+        }
+        else
+        {
+            MatrixLimitDropsLastFrame++;
+        }
+    }
 
     internal ulong GetBonePaletteOffset(DeformationHandle handle, in DeformationFrameData data) =>
         GetBonePaletteOffsetCore(data.SharedPose.IsValid ? data.SharedPose : handle, in data);
@@ -168,18 +186,19 @@ internal sealed class BonePaletteAllocator : IDisposable
 
     private bool TryStagePalette(in DeformationFrameData data)
     {
-        int count = System.Math.Min(
-            System.Math.Min(data.CurrentBoneMatrices.Length, data.PreviousBoneMatrices.Length),
-            MaxBonesPerUpload);
+        int count = data.CurrentBoneMatrices.Length;
         // Align to 4-matrix (256-byte) boundaries for portable storage-buffer offset alignment.
-        int alignedCount = (count + 3) & ~3;
+        int alignedCount = (count + MatrixAlignment - 1) & ~(MatrixAlignment - 1);
         if (alignedCount > _maxBonesPerFrame - _boneMatrixCursor)
         {
             return false;
         }
 
-        data.CurrentBoneMatrices[..count].CopyTo(_currStaging.AsSpan(_boneMatrixCursor, count));
-        data.PreviousBoneMatrices[..count].CopyTo(_prevStaging.AsSpan(_boneMatrixCursor, count));
+        data.CurrentBoneMatrices.CopyTo(_currStaging.AsSpan(_boneMatrixCursor, count));
+        Span<Matrix4x4> previous = _prevStaging.AsSpan(_boneMatrixCursor, count);
+        int history = System.Math.Min(count, data.PreviousBoneMatrices.Length);
+        data.PreviousBoneMatrices[..history].CopyTo(previous);
+        data.CurrentBoneMatrices[history..].CopyTo(previous[history..]);
         _boneMatrixCursor += alignedCount;
         return true;
     }

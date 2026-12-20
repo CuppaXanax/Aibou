@@ -43,6 +43,7 @@ internal sealed class LightingFrameBuilder
     /// </summary>
     public void Build(RenderScene scene, RendererOptions options, ref LightingConstantBlock block)
     {
+        scene.ValidateFrameCapacities();
         ref readonly var cam = ref scene.Camera;
         Vector3 lightDir = scene.SunLight.Direction.LengthSquared() > 1e-8f
             ? Vector3.Normalize(scene.SunLight.Direction)
@@ -156,8 +157,7 @@ internal sealed class LightingFrameBuilder
 
         // 4. Local point and spot lights (up to 1,024; points packed first, then spots)
         int localLightTotal = 0;
-        int ptCount = System.Math.Min(scene.PointLightCount, RenderScene.MaxLocalLights);
-        for (int p = 0; p < ptCount && localLightTotal < RenderScene.MaxLocalLights; p++)
+        for (int p = 0; p < scene.PointLightCount; p++)
         {
             ref readonly var pl = ref scene.PointLights[p];
             LocalLightStaging[localLightTotal++] = new LocalLightGpuData
@@ -170,9 +170,8 @@ internal sealed class LightingFrameBuilder
         }
 
         int spotBaseOffset = localLightTotal;
-        int spCount = System.Math.Min(scene.SpotLightCount, RenderScene.MaxLocalLights);
-        int packedSpotCount = 0;
-        for (int s = 0; s < spCount && localLightTotal < RenderScene.MaxLocalLights; s++)
+        int packedSpotCount = scene.SpotLightCount;
+        for (int s = 0; s < packedSpotCount; s++)
         {
             ref readonly var sl = ref scene.SpotLights[s];
             LocalLightStaging[localLightTotal++] = new LocalLightGpuData
@@ -182,7 +181,6 @@ internal sealed class LightingFrameBuilder
                 DirectionAndType = new Vector4(sl.Direction, 1f),
                 SpotAngles = new Vector4(sl.InnerCosAngle, sl.OuterCosAngle, -1f, sl.ShadowBias)
             };
-            packedSpotCount++;
         }
         LocalLightCount = localLightTotal;
 

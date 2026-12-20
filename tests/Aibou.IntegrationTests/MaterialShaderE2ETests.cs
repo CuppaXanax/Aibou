@@ -22,23 +22,25 @@ public sealed class MaterialShaderE2ETests
 {
     internal const uint Size = 128;
 
-    private sealed class TwoHundredBoneProvider : IDeformationProvider
+    private sealed class LastJointProvider : IDeformationProvider
     {
-        private readonly Matrix4x4[] _bones = new Matrix4x4[200];
-        private readonly Matrix4x4[] _previous = new Matrix4x4[200];
+        private readonly Matrix4x4[] _bones;
+        private readonly Matrix4x4[] _previous;
         private ulong _version = 1;
 
-        public TwoHundredBoneProvider()
+        public LastJointProvider(int count)
         {
+            _bones = new Matrix4x4[count];
+            _previous = new Matrix4x4[count];
             Array.Fill(_bones, Matrix4x4.Identity);
             Array.Fill(_previous, Matrix4x4.Identity);
-            _bones[199] = Matrix4x4.CreateTranslation(0.9f, 0f, 0f);
+            _bones[^1] = Matrix4x4.CreateTranslation(0.9f, 0f, 0f);
         }
 
         public void Move(float x)
         {
             Array.Copy(_bones, _previous, _bones.Length);
-            _bones[199] = Matrix4x4.CreateTranslation(x, 0f, 0f);
+            _bones[^1] = Matrix4x4.CreateTranslation(x, 0f, 0f);
             _version++;
         }
 
@@ -108,13 +110,15 @@ public sealed class MaterialShaderE2ETests
 
         host.RunFrames(2);
         Assert.True(renderer.SkinnedDrawsDroppedLastFrame >= 4);
+        Assert.Equal(renderer.SkinnedDrawsDroppedLastFrame, renderer.PaletteLimitDropsLastFrame);
+        Assert.Equal(0, renderer.MatrixLimitDropsLastFrame);
         Assert.True(renderer.DrawsDroppedLastFrame >= renderer.SkinnedDrawsDroppedLastFrame);
     }
 
     [Fact]
     public void MultiPrimitiveCharacter_UsesOnePaletteAcrossAllPassesAndPoseChanges()
     {
-        var provider = new TwoHundredBoneProvider();
+        var provider = new LastJointProvider(200);
         provider.Move(0f);
         using IAibouHost host = AibouHostBuilder.Create()
             .UseD3D12Rhi(o =>
@@ -187,8 +191,11 @@ public sealed class MaterialShaderE2ETests
         AllocationGate.AssertZeroAllocation(() => host.RunFrames(1), warmupFrames: 15, measuredFrames: 30);
     }
 
-    [Fact]
-    public void TwoHundredBonePalette_UsesJoint199InsteadOfClampingTo127()
+    [Theory]
+    [InlineData(200, false)]
+    [InlineData(513, false)]
+    [InlineData(513, true)]
+    public void LargeBonePalette_UsesLastJointWithoutClamping(int count, bool cache)
     {
         using IAibouHost host = AibouHostBuilder.Create()
             .UseD3D12Rhi(o =>
@@ -198,9 +205,10 @@ public sealed class MaterialShaderE2ETests
                 o.AdapterPreference = RhiAdapterPreference.Software;
             })
             .AddContentSystem()
-            .AddSingleton<IDeformationProvider>(new TwoHundredBoneProvider())
+            .AddSingleton<IDeformationProvider>(new LastJointProvider(count))
             .AddStandard3DRenderer(o =>
             {
+                o.EnableComputeSkinCache = cache;
                 o.Width = Size;
                 o.Height = Size;
                 o.EnableSky = false;
@@ -216,17 +224,17 @@ public sealed class MaterialShaderE2ETests
         var mesh = CreateVerticalQuad(0.5f, 0.5f, skinned: true);
         for (int i = 0; i < mesh.Vertices.Length; i++)
         {
-            mesh.Vertices[i].BoneIndex0 = 199;
+            mesh.Vertices[i].BoneIndex0 = (uint)(count - 1);
         }
 
         var red = content.RegisterMaterial(new AibouMaterial
-        { Name = "Bone199", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.95f, 0.05f, 0.05f, 1f) } });
+        { Name = "LastJoint", ShadingModel = MaterialShadingModel.Unlit, Vectors = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = new Vector4(0.95f, 0.05f, 0.05f, 1f) } });
         renderer.Scene.AddInstance(content.RegisterMesh(mesh), red, Matrix4x4.Identity,
             deformation: new DeformationHandle(1));
         host.RunFrames(2);
         byte[] pixels = ReadBackbuffer(host, out uint width, out _);
         Assert.True(Pixel(pixels, width, 97, 64).R > Pixel(pixels, width, 64, 64).R + 25,
-            "The 200th joint should shift the skinned quad toward the right side.");
+            "The final joint should shift the skinned quad toward the right side.");
     }
 
     private sealed class InMemoryContentProvider : IContentProvider

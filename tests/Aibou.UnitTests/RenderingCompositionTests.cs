@@ -55,6 +55,16 @@ public sealed class RenderingCompositionTests
             new RendererOptions { MaxShadowedSpotLights = -1 }.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new RendererOptions { MaxShadowedSpotLights = 17 }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RendererOptions { MaxBoneMatricesPerFrame = -1 }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RendererOptions { MaxBoneMatricesPerFrame = int.MaxValue }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RendererOptions { MaxUiQuadsPerFrame = 0 }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RendererOptions { MaxUiQuadsPerFrame = int.MaxValue }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RendererOptions { SkinCacheVertexCapacity = uint.MaxValue }.Validate());
     }
 
     [Fact]

@@ -111,6 +111,7 @@ public static class RendererHostExtensions
     {
         builder.AddSingleton(sp => new Passes.UiOverlayPass(
             sp.GetRequiredService<IRhiDevice>(),
+            sp.GetService<RendererOptions>()?.MaxUiQuadsPerFrame ?? Passes.UiOverlayPass.MaxQuads,
             sp.GetService<IShaderCompiler>(),
             sp.GetService<IShaderSourceProvider>()));
         builder.AddSingleton<IRenderPass>(sp => sp.GetRequiredService<Passes.UiOverlayPass>());

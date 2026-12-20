@@ -56,7 +56,16 @@ public sealed class RendererOptions
     /// <summary>
     /// Gets or sets the maximum number of unique skinned bone palettes uploaded per frame (defaults to <c>1024</c>).
     /// </summary>
-    public int MaxSkinnedPalettesPerFrame { get; set; } = 1024;
+    public int MaxSkinnedPalettesPerFrame { get; set; } = BonePaletteAllocator.DefaultMaxSkinnedPalettesPerFrame;
+
+    /// <summary>
+    /// Matrix slots per current/previous bone buffer, including four-matrix alignment per palette.
+    /// Zero derives 128 slots per palette. A pose that does not fit is skipped in full.
+    /// </summary>
+    public int MaxBoneMatricesPerFrame { get; set; }
+
+    /// <summary>Maximum quads queued in the host UI overlay, including non-space text glyphs.</summary>
+    public int MaxUiQuadsPerFrame { get; set; } = Passes.UiOverlayPass.MaxQuads;
 
     /// <summary>Gets or sets the maximum distance for hull outlines; zero disables distance culling.</summary>
     public float OutlineMaxDistance { get; set; }
@@ -79,6 +88,7 @@ public sealed class RendererOptions
 
     /// <summary>
     /// Gets or sets the maximum number of pre-skinned vertices allocated per frame slot in the GPU compute skin cache.
+    /// The scene capacity bounds the number of cached pairs. Meshes that do not fit use vertex shader skinning.
     /// </summary>
     public uint SkinCacheVertexCapacity { get; set; } = 262_144;
 
@@ -104,6 +114,7 @@ public sealed class RendererOptions
 
     /// <summary>
     /// Gets or sets whether clustered forward local light culling is enabled for the main perspective view.
+    /// A cluster exceeding the index list capacity falls back to evaluating all local lights.
     /// </summary>
     public bool EnableClusteredLighting { get; set; } = true;
 
@@ -372,17 +383,27 @@ public sealed class RendererOptions
             throw new ArgumentOutOfRangeException(nameof(MaxSceneInstances), "Scene capacity exceeds the supported handle range.");
         }
 
-        if (MaxSkinnedPalettesPerFrame < 0)
+        int paletteLimit = MaxBoneMatricesPerFrame == 0
+            ? BonePaletteAllocator.MaxMatrixCapacity / BonePaletteAllocator.DefaultMatricesPerPalette
+            : Array.MaxLength / 2;
+        if (MaxSkinnedPalettesPerFrame < 0 || MaxSkinnedPalettesPerFrame > paletteLimit)
         {
             throw new ArgumentOutOfRangeException(nameof(MaxSkinnedPalettesPerFrame));
         }
+
+        if (MaxBoneMatricesPerFrame < 0 || MaxBoneMatricesPerFrame > BonePaletteAllocator.MaxMatrixCapacity)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxBoneMatricesPerFrame));
+        }
+
+        Passes.UiOverlayPass.ValidateCapacity(MaxUiQuadsPerFrame, nameof(MaxUiQuadsPerFrame));
 
         if (MaxShadowedSpotLights < 0 || MaxShadowedSpotLights > ClusterMath.MaxLocalShadowSlots)
         {
             throw new ArgumentOutOfRangeException(nameof(MaxShadowedSpotLights));
         }
 
-        if (SkinCacheVertexCapacity == 0)
+        if (SkinCacheVertexCapacity == 0 || SkinCacheVertexCapacity > Skinning.GpuSkinCache.MaxVertexCapacity)
         {
             throw new ArgumentOutOfRangeException(nameof(SkinCacheVertexCapacity));
         }

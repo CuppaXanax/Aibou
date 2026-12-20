@@ -328,10 +328,12 @@ Aibou.Rendering.Passes.UiOverlayPass.DroppedQuadsLastFrame.get -> int
 Aibou.Rendering.Passes.UiOverlayPass.Execute(Aibou.Rendering.RenderGraph.RenderGraphContext! context) -> void
 Aibou.Rendering.Passes.UiOverlayPass.Name.get -> string!
 Aibou.Rendering.Passes.UiOverlayPass.QuadsDrawnLastFrame.get -> int
+Aibou.Rendering.Passes.UiOverlayPass.QuadCapacity.get -> int
 Aibou.Rendering.Passes.UiOverlayPass.QueuedQuadCount.get -> int
 Aibou.Rendering.Passes.UiOverlayPass.Setup(Aibou.Rendering.RenderGraph.RenderGraphBuilder! builder) -> void
 Aibou.Rendering.Passes.UiOverlayPass.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
 Aibou.Rendering.Passes.UiOverlayPass.UiOverlayPass(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler? compiler = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sources = null) -> void
+Aibou.Rendering.Passes.UiOverlayPass.UiOverlayPass(Aibou.Rhi.IRhiDevice! device, int quadCapacity, Aibou.Rhi.IShaderCompiler? compiler, Aibou.Rendering.Shaders.IShaderSourceProvider? sources = null) -> void
 Aibou.Rendering.Passes.UiOverlayPass.Warmup(Aibou.Rendering.RendererSubsystem! renderer) -> void
 Aibou.Rendering.PointLight
 Aibou.Rendering.PointLight.Color -> System.Numerics.Vector3
@@ -403,6 +405,10 @@ Aibou.Rendering.RendererOptions.MaxSceneInstances.get -> int
 Aibou.Rendering.RendererOptions.MaxSceneInstances.set -> void
 Aibou.Rendering.RendererOptions.MaxSkinnedPalettesPerFrame.get -> int
 Aibou.Rendering.RendererOptions.MaxSkinnedPalettesPerFrame.set -> void
+Aibou.Rendering.RendererOptions.MaxBoneMatricesPerFrame.get -> int
+Aibou.Rendering.RendererOptions.MaxBoneMatricesPerFrame.set -> void
+Aibou.Rendering.RendererOptions.MaxUiQuadsPerFrame.get -> int
+Aibou.Rendering.RendererOptions.MaxUiQuadsPerFrame.set -> void
 Aibou.Rendering.RendererOptions.MaxShadowedSpotLights.get -> int
 Aibou.Rendering.RendererOptions.MaxShadowedSpotLights.set -> void
 Aibou.Rendering.RendererOptions.RendererOptions() -> void
@@ -499,12 +505,17 @@ Aibou.Rendering.RendererSubsystem.Scene.get -> Aibou.Rendering.RenderScene!
 Aibou.Rendering.RendererSubsystem.ShaderLibrary.get -> Aibou.Rendering.Shaders.ShaderLibrary?
 Aibou.Rendering.RendererSubsystem.ShadowDrawsLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.SkinCacheMeshesLastFrame.get -> int
+Aibou.Rendering.RendererSubsystem.SkinCacheCapacityFallbacksLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.SkinCacheVerticesLastFrame.get -> uint
 Aibou.Rendering.RendererSubsystem.RendererMetrics.get -> Aibou.Rendering.RendererMetrics!
 Aibou.Rendering.RendererSubsystem.Shutdown() -> void
 Aibou.Rendering.RendererSubsystem.SkinnedDrawsDroppedLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
 Aibou.Rendering.RendererSubsystem.UniqueSkinnedPalettesLastFrame.get -> int
+Aibou.Rendering.RendererSubsystem.BoneMatricesUsedLastFrame.get -> int
+Aibou.Rendering.RendererSubsystem.BoneMatrixCapacity.get -> int
+Aibou.Rendering.RendererSubsystem.PaletteLimitDropsLastFrame.get -> int
+Aibou.Rendering.RendererSubsystem.MatrixLimitDropsLastFrame.get -> int
 Aibou.Rendering.RendererMetrics
 Aibou.Rendering.RendererMetrics.CpuFrameMilliseconds.get -> double
 Aibou.Rendering.RendererMetrics.DrawCallsLastFrame.get -> long

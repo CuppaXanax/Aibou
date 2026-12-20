@@ -22,7 +22,7 @@ public sealed class RenderScene
     public const int MaxInstances = DefaultMaxInstances;
     /// <summary>The constant max views value.</summary>
     public const int MaxViews = 8;
-    /// <summary>The constant max local lights value.</summary>
+    /// <summary>Combined point and spot light capacity. Frames exceeding this total are rejected.</summary>
     public const int MaxLocalLights = 1024;
 
     private readonly RenderInstance[] _instances;
@@ -180,6 +180,12 @@ public sealed class RenderScene
         if (SpotLightCount < 0 || SpotLightCount > MaxLocalLights)
         {
             throw new InvalidOperationException($"RenderScene.SpotLightCount must be between 0 and {MaxLocalLights}, but was {SpotLightCount}.");
+        }
+
+        if (PointLightCount + SpotLightCount > MaxLocalLights)
+        {
+            throw new InvalidOperationException(
+                $"RenderScene.PointLightCount ({PointLightCount}) + SpotLightCount ({SpotLightCount}) exceeds MaxLocalLights ({MaxLocalLights}).");
         }
     }
 

@@ -19,7 +19,6 @@ namespace Aibou.Rendering.Dispatch;
 /// </summary>
 internal sealed class DrawBatchEncoder
 {
-    private const int MaxBonesPerUpload = BonePaletteAllocator.MaxBonesPerUpload;
     private const uint NormalTextureBindingSlot = 4;
     private const uint MetalRoughTextureBindingSlot = 5;
     private const uint EmissiveTextureBindingSlot = 6;
@@ -103,7 +102,7 @@ internal sealed class DrawBatchEncoder
             return true;
         }
 
-        boneCount = (uint)System.Math.Min(defData.CurrentBoneMatrices.Length, MaxBonesPerUpload);
+        boneCount = (uint)defData.CurrentBoneMatrices.Length;
         if (boneCount > 0)
         {
             boneByteOffset = _bones.GetBonePaletteOffset(inst.Deformation, in defData);

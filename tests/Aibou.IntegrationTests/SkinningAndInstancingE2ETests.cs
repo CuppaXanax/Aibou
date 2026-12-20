@@ -151,10 +151,18 @@ public sealed class SkinningAndInstancingE2ETests
         }
     }
 
-    [Fact]
-    public void ComputeSkinCache_UsesSceneAndVertexCapacityBeyond2048Pairs()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ComputeSkinCache_UsesSceneAndVertexCapacityBeyond2048Pairs(bool tinyCache)
     {
-        var (host, renderer, _, animation) = CreateTestHost(true);
+        var (host, renderer, _, animation) = CreateTestHost(true, o =>
+        {
+            if (tinyCache)
+            {
+                o.SkinCacheVertexCapacity = 1;
+            }
+        });
         using (host)
         {
             var content = host.Services.GetRequiredService<ContentManager>();
@@ -176,19 +184,16 @@ public sealed class SkinningAndInstancingE2ETests
             }
             renderer.Scene.SunLight.CastsShadows = false;
             host.RunFrames(2);
-            Assert.Equal(2100, renderer.SkinCacheMeshesLastFrame);
+            Assert.Equal(tinyCache ? 0 : 2100, renderer.SkinCacheMeshesLastFrame);
+            Assert.Equal(tinyCache ? 2100 : 0, renderer.SkinCacheCapacityFallbacksLastFrame);
+            Assert.Equal(0, renderer.DrawsDroppedLastFrame);
         }
     }
 
     [Fact]
     public void MatrixBudget_DropsDrawsIndependentlyOfPaletteCountAndResets()
     {
-        var (host, renderer, _, animation) = CreateTestHost(false, o =>
-        {
-            var budget = typeof(RendererOptions).GetProperty("MaxBoneMatricesPerFrame");
-            Assert.NotNull(budget);
-            budget.SetValue(o, 4);
-        });
+        var (host, renderer, _, animation) = CreateTestHost(false, o => o.MaxBoneMatricesPerFrame = 4);
         using (host)
         {
             var content = host.Services.GetRequiredService<ContentManager>();
@@ -199,11 +204,16 @@ public sealed class SkinningAndInstancingE2ETests
             renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity, deformation: animation.CreateInstance(skeleton));
             host.RunFrames(2);
             Assert.Equal(1, renderer.UniqueSkinnedPalettesLastFrame);
+            Assert.Equal(4, renderer.BoneMatrixCapacity);
+            Assert.Equal(4, renderer.BoneMatricesUsedLastFrame);
             Assert.True(renderer.SkinnedDrawsDroppedLastFrame > 0);
+            Assert.Equal(0, renderer.PaletteLimitDropsLastFrame);
+            Assert.Equal(renderer.SkinnedDrawsDroppedLastFrame, renderer.MatrixLimitDropsLastFrame);
             Assert.Equal(renderer.SkinnedDrawsDroppedLastFrame, renderer.DrawsDroppedLastFrame);
             renderer.Scene.GetInstancesSpan()[1].Deformation = renderer.Scene.GetInstancesSpan()[0].Deformation;
             host.RunFrames(1);
             Assert.Equal(0, renderer.SkinnedDrawsDroppedLastFrame);
+            Assert.Equal(0, renderer.MatrixLimitDropsLastFrame);
         }
     }
 

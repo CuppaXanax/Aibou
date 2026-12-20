@@ -16,20 +16,14 @@ namespace Aibou.Rendering.Skinning;
 /// </summary>
 internal sealed class GpuSkinCache : IDisposable
 {
-    private const int MaxEntriesPerFrame = 2048;
+    private const uint VerticesPerGroup = 64u;
+    private const uint MaxVerticesPerDispatch = 65_535u * VerticesPerGroup;
+    internal static uint MaxVertexCapacity => uint.MaxValue / (uint)Unsafe.SizeOf<AibouVertex>();
     private const uint RootSlotSrcVertices = 2u;    // t0, space0
     private const uint RootSlotBoneMatrices = 3u;   // t1, space0
     private const uint RootSlotMorphDeltas = 9u;    // t2, space0
     private const uint RootSlotPreviousBones = 10u; // t3, space0
     private const uint RootSlotDstVertices = 5u;    // u0, space0
-
-    private struct CacheEntry
-    {
-        public uint DeformationId;
-        public uint MeshId;
-        public uint VertexOffset;
-        public uint VertexCount;
-    }
 
     private readonly IRhiDevice _device;
     private readonly IShaderCompiler _compiler;
@@ -37,23 +31,25 @@ internal sealed class GpuSkinCache : IDisposable
     private readonly MeshFirstUsePolicy _meshFirstUse;
     private readonly RhiBufferHandle[] _cacheBuffers = new RhiBufferHandle[3];
     private readonly RhiResourceState[] _bufferStates = new RhiResourceState[3];
-    private readonly CacheEntry[] _entries = new CacheEntry[MaxEntriesPerFrame];
+    private readonly Dictionary<(uint DeformationId, uint MeshId), uint> _vertexOffsets;
 
     private RhiPipelineHandle _pipeline;
     private int _currentSlot;
-    private int _entryCount;
     private uint _vertexCursor;
     private bool _initialized;
 
     internal bool IsEnabled => _initialized && _pipeline.IsValid;
-    internal int CachedMeshCountLastFrame { get; private set; }
+    internal int CachedMeshCountLastFrame => _vertexOffsets.Count;
     internal uint CachedVertexCountLastFrame { get; private set; }
+    internal int CapacityFallbacksLastFrame { get; private set; }
 
-    internal GpuSkinCache(IRhiDevice device, IShaderCompiler compiler, uint vertexCapacity, MeshFirstUsePolicy meshFirstUse)
+    internal GpuSkinCache(IRhiDevice device, IShaderCompiler compiler, uint vertexCapacity, MeshFirstUsePolicy meshFirstUse, int sceneCapacity)
     {
         _device = device;
         _compiler = compiler;
-        _vertexCapacity = System.Math.Max(1024u, vertexCapacity);
+        _vertexCapacity = vertexCapacity;
+        // Each cached pair consumes at least one staged instance and one vertex.
+        _vertexOffsets = new((int)System.Math.Min((uint)sceneCapacity, vertexCapacity));
         _meshFirstUse = meshFirstUse;
     }
 
@@ -106,10 +102,10 @@ internal sealed class GpuSkinCache : IDisposable
     internal void BeginFrame(int frameSlot)
     {
         _currentSlot = frameSlot;
-        _entryCount = 0;
+        _vertexOffsets.Clear();
         _vertexCursor = 0;
-        CachedMeshCountLastFrame = 0;
         CachedVertexCountLastFrame = 0;
+        CapacityFallbacksLastFrame = 0;
     }
 
     internal void DispatchFrame(
@@ -142,12 +138,8 @@ internal sealed class GpuSkinCache : IDisposable
                 continue;
             }
 
-            if (_entryCount >= MaxEntriesPerFrame)
-            {
-                break;
-            }
-
-            if (FindEntry(inst.Deformation.Value, inst.Mesh.Id) >= 0)
+            var key = (inst.Deformation.Value, inst.Mesh.Id);
+            if (_vertexOffsets.ContainsKey(key))
             {
                 continue;
             }
@@ -160,8 +152,14 @@ internal sealed class GpuSkinCache : IDisposable
 
             AibouMesh mesh = frame.GetStagedResolved(i).Mesh;
             uint vertCount = (uint)mesh.Vertices.Length;
-            if (vertCount == 0 || vertCount > _vertexCapacity - _vertexCursor || vertCount > 65535u * 64u)
+            if (vertCount == 0)
             {
+                continue;
+            }
+
+            if (vertCount > _vertexCapacity - _vertexCursor || vertCount > MaxVerticesPerDispatch)
+            {
+                CapacityFallbacksLastFrame++;
                 continue;
             }
 
@@ -197,13 +195,7 @@ internal sealed class GpuSkinCache : IDisposable
 
             uint dstOffset = _vertexCursor;
             _vertexCursor += vertCount;
-            _entries[_entryCount++] = new CacheEntry
-            {
-                DeformationId = inst.Deformation.Value,
-                MeshId = inst.Mesh.Id,
-                VertexOffset = dstOffset,
-                VertexCount = vertCount,
-            };
+            _vertexOffsets.Add(key, dstOffset);
 
             var constants = new SkinCacheConstants
             {
@@ -215,7 +207,7 @@ internal sealed class GpuSkinCache : IDisposable
             cmd.SetRootConstants(0, MemoryMarshal.Cast<SkinCacheConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref constants, 1)));
             cmd.SetShaderResourceBuffer(RootSlotSrcVertices, gpuMesh.VertexBuffer);
             cmd.SetShaderResourceBuffer(RootSlotMorphDeltas, gpuMesh.MorphDeltaBuffer);
-            uint groups = (vertCount + 63u) / 64u;
+            uint groups = (vertCount + VerticesPerGroup - 1u) / VerticesPerGroup;
             cmd.Dispatch(groups, 1u, 1u);
         }
 
@@ -226,7 +218,6 @@ internal sealed class GpuSkinCache : IDisposable
             _bufferStates[_currentSlot] = RhiResourceState.VertexAndConstantBuffer;
         }
 
-        CachedMeshCountLastFrame = _entryCount;
         CachedVertexCountLastFrame = _vertexCursor;
     }
 
@@ -236,15 +227,7 @@ internal sealed class GpuSkinCache : IDisposable
         out RhiBufferHandle vertexBuffer,
         out uint byteOffset)
     {
-        if (!IsEnabled || !deformation.IsValid || _entryCount == 0)
-        {
-            vertexBuffer = RhiBufferHandle.Invalid;
-            byteOffset = 0;
-            return false;
-        }
-
-        int idx = FindEntry(deformation.Value, meshId);
-        if (idx < 0)
+        if (!IsEnabled || !deformation.IsValid || !_vertexOffsets.TryGetValue((deformation.Value, meshId), out uint offset))
         {
             vertexBuffer = RhiBufferHandle.Invalid;
             byteOffset = 0;
@@ -252,21 +235,8 @@ internal sealed class GpuSkinCache : IDisposable
         }
 
         vertexBuffer = _cacheBuffers[_currentSlot];
-        byteOffset = _entries[idx].VertexOffset * (uint)Unsafe.SizeOf<AibouVertex>();
+        byteOffset = offset * (uint)Unsafe.SizeOf<AibouVertex>();
         return true;
-    }
-
-    private int FindEntry(uint deformationId, uint meshId)
-    {
-        for (int i = 0; i < _entryCount; i++)
-        {
-            if (_entries[i].DeformationId == deformationId && _entries[i].MeshId == meshId)
-            {
-                return i;
-            }
-        }
-
-        return -1;
     }
 
     public void Dispose()

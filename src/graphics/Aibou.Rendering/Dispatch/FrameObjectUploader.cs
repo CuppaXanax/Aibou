@@ -440,12 +440,11 @@ internal sealed class FrameObjectUploader : IDisposable
             obj.PrevWorld = Matrix4x4.Transpose(inst.PreviousWorldMatrix);
             if (hasDeform && defData.CurrentBoneMatrices.Length > 0)
             {
-                uint boneCount = (uint)System.Math.Min(defData.CurrentBoneMatrices.Length, BonePaletteAllocator.MaxBonesPerUpload);
                 ulong boneByteOffset = _bones.GetBonePaletteOffset(inst.Deformation, in defData);
                 if (boneByteOffset != ulong.MaxValue)
                 {
-                    obj.BoneBaseIndex = (uint)(boneByteOffset / 64UL);
-                    obj.BoneCount = boneCount;
+                    obj.BoneBaseIndex = (uint)(boneByteOffset / BonePaletteAllocator.BoneMatrixSizeBytes);
+                    obj.BoneCount = (uint)defData.CurrentBoneMatrices.Length;
                 }
                 else
                 {
