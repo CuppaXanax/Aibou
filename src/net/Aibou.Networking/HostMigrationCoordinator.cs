@@ -21,9 +21,11 @@ public sealed class HostMigrationCoordinator
     private readonly int _maxSnapshotBytes;
     private byte[]? _lastSnapshot;
     private DateTimeOffset _lastSnapshotAtUtc;
+    private DateTimeOffset _lastSnapshotReceivedAtUtc;
     private uint _lastSnapshotSequence;
     private uint _snapshotSequence;
     private uint _receivingSequence;
+    private int _receivingTotalLength;
     private int _receivingTotalChunks;
     private int _receivingNextChunk;
     private byte[]? _receivingBuffer;
@@ -111,18 +113,32 @@ public sealed class HostMigrationCoordinator
         int chunkIndex = BinaryPrimitives.ReadUInt16LittleEndian(packet[13..]);
         int chunkCount = BinaryPrimitives.ReadUInt16LittleEndian(packet[15..]);
         int expectedChunks = totalLength > 0 ? (int)(((long)totalLength + ChunkPayloadSize - 1) / ChunkPayloadSize) : 0;
-        DateTimeOffset capturedAtUtc = new(BinaryPrimitives.ReadInt64LittleEndian(packet[17..]), TimeSpan.Zero);
+        long capturedAtTicks = BinaryPrimitives.ReadInt64LittleEndian(packet[17..]);
         if (sequence == 0 || totalLength <= 0 || totalLength > _maxSnapshotBytes || chunkCount != expectedChunks ||
-            chunkIndex >= chunkCount || capturedAtUtc > receivedAtUtc)
+            chunkIndex >= chunkCount ||
+            capturedAtTicks < DateTime.MinValue.Ticks ||
+            capturedAtTicks > DateTime.MaxValue.Ticks ||
+            (chunkIndex == 0 && _lastSnapshot is not null && !IsSequenceNewer(sequence, _lastSnapshotSequence)) ||
+            (chunkIndex != 0 && sequence == _receivingSequence && _receivingTotalLength != totalLength))
         {
-            ResetReceiveState();
+            ResetIfReceivingSequence(sequence);
             return false;
         }
 
+        DateTimeOffset capturedAtUtc = new(capturedAtTicks, TimeSpan.Zero);
+
         if (chunkIndex == 0)
         {
+            if (_receivingBuffer is not null &&
+                sequence != _receivingSequence &&
+                !IsSequenceNewer(sequence, _receivingSequence))
+            {
+                return false;
+            }
+
             _receivingBuffer = new byte[totalLength];
             _receivingSequence = sequence;
+            _receivingTotalLength = totalLength;
             _receivingTotalChunks = chunkCount;
             _receivingNextChunk = 0;
             _receivingCapturedAtUtc = capturedAtUtc;
@@ -131,7 +147,7 @@ public sealed class HostMigrationCoordinator
         if (_receivingBuffer is null || _receivingSequence != sequence || _receivingTotalChunks != chunkCount ||
             _receivingCapturedAtUtc != capturedAtUtc || chunkIndex != _receivingNextChunk)
         {
-            ResetReceiveState();
+            ResetIfReceivingSequence(sequence);
             return false;
         }
 
@@ -153,6 +169,7 @@ public sealed class HostMigrationCoordinator
 
         _lastSnapshot = _receivingBuffer;
         _lastSnapshotAtUtc = _receivingCapturedAtUtc;
+        _lastSnapshotReceivedAtUtc = receivedAtUtc;
         _lastSnapshotSequence = _receivingSequence;
         ResetReceiveState();
         return true;
@@ -161,7 +178,7 @@ public sealed class HostMigrationCoordinator
     /// <summary>Promotes the lexicographically lowest live backup, restores its last snapshot, and invokes the re-signal/reconnect callback under a three-second deadline.</summary>
     public async ValueTask<HostMigrationResult> TryPromoteAsync(
         ReadOnlyMemory<string> activePeerIds,
-        DateTimeOffset nowUtc,
+        DateTimeOffset hostLostAtUtc,
         ISignalingClient signaling,
         Func<string, CancellationToken, ValueTask<bool>> reSignalAndReconnect,
         CancellationToken cancellationToken = default)
@@ -195,20 +212,20 @@ public sealed class HostMigrationCoordinator
             return Failure("This peer was not selected by the deterministic backup election.");
         }
 
-        TimeSpan snapshotAge = nowUtc - _lastSnapshotAtUtc;
+        TimeSpan snapshotAge = hostLostAtUtc - _lastSnapshotReceivedAtUtc;
         if (snapshotAge < TimeSpan.Zero || snapshotAge > SnapshotInterval)
         {
             return new HostMigrationResult(false, null, snapshotAge, "The backup snapshot is older than one configured blob interval.");
         }
 
-        if (!_provider.TryRestoreMigrationSnapshot(_lastSnapshot))
-        {
-            return new HostMigrationResult(false, null, snapshotAge, "The host migration snapshot could not be restored.");
-        }
-
         if (!signaling.IsConnected || !string.Equals(signaling.LocalPeerId, _localPeerId, StringComparison.Ordinal))
         {
             return new HostMigrationResult(false, null, snapshotAge, "The promoted peer cannot re-signal through the active rendezvous session.");
+        }
+
+        if (!_provider.TryRestoreMigrationSnapshot(_lastSnapshot))
+        {
+            return new HostMigrationResult(false, null, snapshotAge, "The host migration snapshot could not be restored.");
         }
 
         string payload = string.Concat(
@@ -222,8 +239,11 @@ public sealed class HostMigrationCoordinator
         try
         {
             await signaling.SendAsync(
-                new SignalingMessage(SignalingMessageKind.HostMigration, _localPeerId, string.Empty, payload),
-                timeout.Token).ConfigureAwait(false);
+                    new SignalingMessage(SignalingMessageKind.HostMigration, _localPeerId, string.Empty, payload),
+                    timeout.Token)
+                .AsTask()
+                .WaitAsync(timeout.Token)
+                .ConfigureAwait(false);
             bool reconnected = await reSignalAndReconnect(_localPeerId, timeout.Token).AsTask().WaitAsync(timeout.Token).ConfigureAwait(false);
             return reconnected
                 ? new HostMigrationResult(true, _localPeerId, snapshotAge, null)
@@ -237,10 +257,22 @@ public sealed class HostMigrationCoordinator
 
     private static HostMigrationResult Failure(string reason) => new(false, null, TimeSpan.Zero, reason);
 
+    private static bool IsSequenceNewer(uint candidate, uint baseline) =>
+        unchecked((int)(candidate - baseline)) > 0;
+
+    private void ResetIfReceivingSequence(uint sequence)
+    {
+        if (_receivingBuffer is not null && sequence == _receivingSequence)
+        {
+            ResetReceiveState();
+        }
+    }
+
     private void ResetReceiveState()
     {
         _receivingBuffer = null;
         _receivingSequence = 0;
+        _receivingTotalLength = 0;
         _receivingTotalChunks = 0;
         _receivingNextChunk = 0;
         _receivingCapturedAtUtc = default;
