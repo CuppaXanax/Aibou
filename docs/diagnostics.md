@@ -4,7 +4,11 @@ Aibou exposes diagnostics through .NET `Meter`, `ActivitySource`, and `EventSour
 
 ## Source analyzer checks
 
-The `Aibou.Analyzers` project also reports maintainability and correctness diagnostics at compile time. `AIBOU020` requires a meaningful explanation beside warning pragmas or on `SuppressMessage`; `AIBOU070` flags empty catch blocks without an in-block rationale; `AIBOU071` flags null-forgiven nullable collection elements; and `AIBOU072` flags inline `TimeSpan` literals passed directly to wait operations. Prefer handling or validating the condition, or name/configure the policy value, rather than suppressing these checks.
+The `Aibou.Analyzers` project also reports maintainability and correctness diagnostics at compile time. `AIBOU020` requires a meaningful explanation beside warning pragmas or on `SuppressMessage`; `AIBOU070` flags empty catch blocks without an in-block rationale; `AIBOU071` flags null-forgiven nullable collection elements; `AIBOU072` flags inline duration literals passed directly to wait operations; and `AIBOU073` flags anonymous capacities and configuration keys. Both `AIBOU072` and `AIBOU073` are build errors in production source outside the ECS project. A per-file/per-rule baseline in `tools/Aibou.Analyzers/policy-literal-baseline.txt` grandfathers the existing findings; any increase for a file or new finding in another file fails compilation. ECS and test fixture source are explicitly excluded. Run `scripts/verify-analyzer-policy.ps1` to validate severity and baseline structure. Prefer named/configured policy values rather than suppressing these checks.
+
+## Memory budgets
+
+Each `MemoryDomain` has an advisory threshold and an optional hard limit through `MemoryBudgetPolicy`. Profiles seed advisory thresholds; hosts can override individual domains with `AibouHostBuilder.ConfigureMemoryBudget`. A hard limit is enforced by atomic reservations. `LinearArena`, `UnmanagedPool<T>`, and content-cache admission reserve before committing native/cache allocations and release reservations on allocation failure or disposal. `MemoryDomainStats.BudgetBytes` remains the effective display limit for compatibility; the separate advisory and hard-limit fields retain their distinct meanings. Content cache policies (`Observe`, `Warn`, `Evict`, `Reject`) continue to control advisory behavior, while a configured hard limit always rejects unadmittable assets.
 
 ## Metrics
 

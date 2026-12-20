@@ -10,6 +10,7 @@ namespace Aibou.Core.Memory;
 /// Guarantees zero GC allocations for transient per-frame engine data.
 /// </summary>
 [MustDispose]
+[SuppressMessage("Usage", "CA2201:Do not raise reserved exception types", Justification = "LinearArena reports native allocation and hard-budget exhaustion as OutOfMemoryException.")]
 public sealed unsafe class LinearArena : IDisposable
 {
     private byte* _basePtr;
@@ -18,19 +19,36 @@ public sealed unsafe class LinearArena : IDisposable
     private nuint _highWaterMark;
     private readonly MemoryBudgetTracker? _tracker;
     private readonly MemoryDomain _domain;
-    private bool _disposed;
+    private int _disposed;
 
     /// <summary>Initializes a new instance of <see cref="LinearArena"/>.</summary>
     public LinearArena(nuint capacityBytes, nuint alignment = 64, MemoryBudgetTracker? tracker = null, MemoryDomain domain = MemoryDomain.UnmanagedArena)
     {
         ArgumentOutOfRangeException.ThrowIfZero(capacityBytes);
         _capacity = capacityBytes;
-        _basePtr = (byte*)NativeMemory.AlignedAlloc(capacityBytes, alignment);
-        _offset = 0;
-        _highWaterMark = 0;
         _tracker = tracker;
         _domain = domain;
-        _tracker?.RecordAllocation(_domain, (long)capacityBytes);
+        if (_tracker is not null && !_tracker.TryReserveHard(domain, checked((long)capacityBytes)))
+        {
+            throw new OutOfMemoryException($"LinearArena allocation exceeds the {domain} hard memory budget.");
+        }
+
+        try
+        {
+            _basePtr = (byte*)NativeMemory.AlignedAlloc(capacityBytes, alignment);
+            if (_basePtr is null)
+            {
+                throw new OutOfMemoryException("Native memory allocation for LinearArena failed.");
+            }
+        }
+        catch
+        {
+            _tracker?.RecordRelease(domain, checked((long)capacityBytes));
+            throw;
+        }
+
+        _offset = 0;
+        _highWaterMark = 0;
     }
 
     /// <summary>Gets the capacity bytes.</summary>
@@ -107,12 +125,11 @@ public sealed unsafe class LinearArena : IDisposable
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _disposed = true;
         if (_basePtr != null)
         {
             NativeMemory.AlignedFree(_basePtr);

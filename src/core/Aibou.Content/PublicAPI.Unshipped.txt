@@ -615,6 +615,8 @@ Aibou.Content.ContentManager.TryGetTexture(Aibou.Content.AssetHandle<Aibou.Conte
 Aibou.Content.ContentSystemOptions
 Aibou.Content.ContentSystemOptions.CacheBudgetBytes.get -> long
 Aibou.Content.ContentSystemOptions.CacheBudgetBytes.set -> void
+Aibou.Content.ContentSystemOptions.CacheHardLimitBytes.get -> long
+Aibou.Content.ContentSystemOptions.CacheHardLimitBytes.set -> void
 Aibou.Content.ContentSystemOptions.CacheBudgetPolicy.get -> Aibou.Content.ContentCacheBudgetPolicy
 Aibou.Content.ContentSystemOptions.CacheBudgetPolicy.set -> void
 Aibou.Content.ContentSystemOptions.MaxConcurrentLoads.get -> int

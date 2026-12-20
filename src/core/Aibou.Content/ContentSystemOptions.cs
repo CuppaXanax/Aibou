@@ -11,8 +11,10 @@ public sealed class ContentSystemOptions
 {
     /// <summary>Color quantization applied to textures registered with the content manager.</summary>
     public RetroTexturePolicy RetroTexturePolicy { get; set; } = RetroTexturePolicy.None;
-    /// <summary>Gets or sets the cache budget bytes.</summary>
+    /// <summary>Gets or sets the advisory cache threshold in bytes.</summary>
     public long CacheBudgetBytes { get; set; } = 256L * 1024 * 1024;
+    /// <summary>Gets or sets the optional enforced hard limit for cached content. Zero is unlimited.</summary>
+    public long CacheHardLimitBytes { get; set; }
     /// <summary>Gets or sets how the content cache responds when its budget is exceeded.</summary>
     public ContentCacheBudgetPolicy CacheBudgetPolicy { get; set; } = ContentCacheBudgetPolicy.Observe;
     /// <summary>Maximum number of concurrent decode operations.</summary>

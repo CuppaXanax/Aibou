@@ -1,4 +1,9 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -33,11 +38,38 @@ public sealed class PolicyLiteralAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(AnalyzeDuration, SyntaxKind.InvocationExpression);
-        context.RegisterSyntaxNodeAction(AnalyzeContract, SyntaxKind.NumericLiteralExpression, SyntaxKind.StringLiteralExpression);
+        context.RegisterCompilationStartAction(startContext =>
+        {
+            Dictionary<string, Dictionary<string, int>> baseline = ReadBaseline(startContext.Options.AdditionalFiles);
+            var diagnostics = new ConcurrentQueue<Diagnostic>();
+            startContext.RegisterSyntaxNodeAction(
+                nodeContext => AnalyzeDuration(nodeContext, diagnostics.Enqueue),
+                SyntaxKind.InvocationExpression);
+            startContext.RegisterSyntaxNodeAction(
+                nodeContext => AnalyzeContract(nodeContext, diagnostics.Enqueue),
+                SyntaxKind.NumericLiteralExpression,
+                SyntaxKind.StringLiteralExpression);
+            startContext.RegisterCompilationEndAction(endContext =>
+            {
+                foreach (var group in diagnostics.GroupBy(
+                    diagnostic => (Path: NormalizePath(diagnostic.Location.SourceTree?.FilePath ?? string.Empty), diagnostic.Id)))
+                {
+                    int allowed = baseline.TryGetValue(group.Key.Path, out var byRule)
+                        && byRule.TryGetValue(group.Key.Id, out int count)
+                            ? count
+                            : 0;
+                    foreach (Diagnostic diagnostic in group
+                        .OrderBy(item => item.Location.SourceSpan.Start)
+                        .Skip(allowed))
+                    {
+                        endContext.ReportDiagnostic(diagnostic);
+                    }
+                }
+            });
+        });
     }
 
-    private static void AnalyzeContract(SyntaxNodeAnalysisContext context)
+    private static void AnalyzeContract(SyntaxNodeAnalysisContext context, Action<Diagnostic> report)
     {
         var literal = (LiteralExpressionSyntax)context.Node;
         bool numeric = literal.IsKind(SyntaxKind.NumericLiteralExpression);
@@ -75,10 +107,10 @@ public sealed class PolicyLiteralAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        context.ReportDiagnostic(Diagnostic.Create(ContractRule, literal.GetLocation(), literal.Token.Text));
+        report(Diagnostic.Create(ContractRule, literal.GetLocation(), literal.Token.Text));
     }
 
-    private static void AnalyzeDuration(SyntaxNodeAnalysisContext context)
+    private static void AnalyzeDuration(SyntaxNodeAnalysisContext context, Action<Diagnostic> report)
     {
         string path = context.Node.SyntaxTree.FilePath;
         if (path.EndsWith(".g.cs", System.StringComparison.OrdinalIgnoreCase)
@@ -100,7 +132,7 @@ public sealed class PolicyLiteralAnalyzer : DiagnosticAnalyzer
             && invocation.ArgumentList.Arguments[0].Expression is LiteralExpressionSyntax literal
             && literal.IsKind(SyntaxKind.NumericLiteralExpression))
         {
-            context.ReportDiagnostic(Diagnostic.Create(
+            report(Diagnostic.Create(
                 Rule,
                 literal.GetLocation(),
                 methodName));
@@ -119,10 +151,58 @@ public sealed class PolicyLiteralAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        context.ReportDiagnostic(Diagnostic.Create(
+        report(Diagnostic.Create(
             Rule,
             invocation.ArgumentList.Arguments[0].Expression.GetLocation(),
             outerMember.Name.Identifier.ValueText));
+    }
+
+    private static Dictionary<string, Dictionary<string, int>> ReadBaseline(ImmutableArray<AdditionalText> additionalFiles)
+    {
+        var baseline = new Dictionary<string, Dictionary<string, int>>(System.StringComparer.OrdinalIgnoreCase);
+        foreach (AdditionalText file in additionalFiles)
+        {
+            if (!file.Path.EndsWith("policy-literal-baseline.txt", System.StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            foreach (string line in file.GetText()?.Lines.Select(static item => item.ToString()) ?? Enumerable.Empty<string>())
+            {
+                if (line.Length == 0 || line[0] == '#')
+                {
+                    continue;
+                }
+
+                string[] fields = line.Split('|');
+                if (fields.Length != 3
+                    || fields[0].Length == 0
+                    || fields[1] is not ("AIBOU072" or "AIBOU073")
+                    || !int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out int count)
+                    || count <= 0)
+                {
+                    continue;
+                }
+
+                string path = fields[0].ToLowerInvariant();
+                if (!baseline.TryGetValue(path, out var byRule))
+                {
+                    byRule = new Dictionary<string, int>(System.StringComparer.Ordinal);
+                    baseline.Add(path, byRule);
+                }
+
+                byRule[fields[1]] = count;
+            }
+        }
+
+        return baseline;
+    }
+
+    private static string NormalizePath(string path)
+    {
+        string normalized = path.Replace('\\', '/');
+        int sourceIndex = normalized.IndexOf("/src/", System.StringComparison.OrdinalIgnoreCase);
+        return (sourceIndex >= 0 ? normalized.Substring(sourceIndex + 1) : normalized).ToLowerInvariant();
     }
 
     private static bool IsWaitPolicy(string methodName)

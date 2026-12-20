@@ -13,6 +13,57 @@ namespace Aibou.Content;
 /// <summary>Loads and caches versioned assets, resolves provider/importer dependencies, queues GPU uploads, and applies reloads at frame boundaries.</summary>
 public sealed class ContentManager : IContentManager, IEngineSubsystem
 {
+    private sealed class CacheReservation : IDisposable
+    {
+        private readonly MemoryBudgetTracker _budgets;
+        private readonly long _bytes;
+        private bool _reserved;
+        private bool _committed;
+
+        public CacheReservation(MemoryBudgetTracker budgets, long bytes)
+        {
+            _budgets = budgets;
+            _bytes = bytes;
+        }
+
+        public void MarkReserved() => _reserved = true;
+
+        public void RollBack()
+        {
+            if (_reserved && !_committed)
+            {
+                _reserved = false;
+                _budgets.RecordRelease(MemoryDomain.AssetCache, _bytes);
+            }
+        }
+
+        public void CommitAllocation(long bytes)
+        {
+            if (bytes > 0 && !_reserved)
+            {
+                _budgets.RecordAllocation(MemoryDomain.AssetCache, bytes);
+            }
+
+            _committed = true;
+        }
+
+        public void CommitDelta(long delta)
+        {
+            if (delta < 0)
+            {
+                _budgets.RecordRelease(MemoryDomain.AssetCache, -delta);
+            }
+            else if (delta > 0 && !_reserved)
+            {
+                _budgets.RecordAllocation(MemoryDomain.AssetCache, delta);
+            }
+
+            _committed = true;
+        }
+
+        public void Dispose() => RollBack();
+    }
+
     private sealed class PendingReload
     {
         public AssetKind Kind { get; init; }
@@ -161,6 +212,8 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
     /// <summary>Initializes a new instance of <see cref="ContentManager"/>.</summary>
     public ContentManager(ContentSystemOptions options, MemoryBudgetTracker budgets)
     {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(budgets);
         _options = options;
         _budgets = budgets;
         _invalidations = new ContentInvalidationService(_dependencies, _assetStore);
@@ -184,6 +237,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             throw new ArgumentOutOfRangeException(nameof(options), "CacheBudgetPolicy is invalid.");
         }
 
+        ArgumentOutOfRangeException.ThrowIfNegative(options.CacheBudgetBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.CacheHardLimitBytes);
+
         if (options.LoadTimeout.TotalMilliseconds is < 1 or > 4294967294)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "LoadTimeout must fit a cancellation timer and be at least one millisecond.");
@@ -196,7 +252,9 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
         _loadScheduler = new ContentLoadScheduler(options.MaxConcurrentLoads, options.MaxQueuedLoads, RecordLoadQueueWait);
         _uploadQueue = new FixedRingQueue<GpuUploadTicket>(options.UploadQueueCapacity);
-        _budgets.SetBudget(MemoryDomain.AssetCache, options.CacheBudgetBytes);
+        _budgets.TrySetPolicy(
+            MemoryDomain.AssetCache,
+            new MemoryBudgetPolicy(options.CacheBudgetBytes, options.CacheHardLimitBytes));
         _uriResolver.Register(new FileSystemContentProvider(options.ContentRoot));
         _uriResolver.Register(new GltfAssetImporter());
         _uriResolver.Register(new VrmAssetImporter());
@@ -320,7 +378,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             ThrowIfDisposed();
             cancellationToken.ThrowIfCancellationRequested();
             long bytes = ContentAssetEstimator.Estimate(material);
-            bool reserved = PrepareCacheAllocation(bytes);
+            using CacheReservation reservation = PrepareCacheAllocation(bytes);
             uint id = _assetStore.NextId();
             var handle = new AssetHandle<AibouMaterial>(id);
             _materialFallbacks[id] = ComputeMaterialFallback(material);
@@ -328,7 +386,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             _residency.Touch(id, _currentFrame);
             RecordMaterialDependencies(id, material);
             _materialUriCache[normalizedUri] = handle;
-            CommitCacheAllocation(bytes, reserved);
+            reservation.CommitAllocation(bytes);
             return handle;
         }
     }
@@ -344,13 +402,13 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             cancellationToken.ThrowIfCancellationRequested();
             ApplyRetroTexturePolicy(texture);
             long bytes = texture.EstimatedBytes;
-            bool reserved = PrepareCacheAllocation(bytes);
+            using CacheReservation reservation = PrepareCacheAllocation(bytes);
             uint id = _assetStore.NextId();
             var handle = new AssetHandle<AibouTexture>(id);
             _textures[id] = new AssetSlot<AibouTexture>(texture, uri: normalizedUri);
             _residency.Touch(id, _currentFrame);
             _textureUriCache[normalizedUri] = handle;
-            CommitCacheAllocation(bytes, reserved);
+            reservation.CommitAllocation(bytes);
             return handle;
         }
     }
@@ -436,81 +494,100 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         activity?.SetTag("cache.hit", true);
     }
 
-    private bool PrepareCacheAllocation(long bytes)
+    private CacheReservation PrepareCacheAllocation(long bytes)
     {
         if (bytes <= 0)
         {
-            return false;
+            return new CacheReservation(_budgets, bytes);
         }
 
+        CacheReservation reservation = new(_budgets, bytes);
         var stats = _budgets.GetStats(MemoryDomain.AssetCache);
-        bool overBudget = ExceedsBudget(stats.CurrentBytes, bytes, stats.BudgetBytes);
+        long limit = stats.AdvisoryBudgetBytes > 0 ? stats.AdvisoryBudgetBytes : stats.HardLimitBytes;
+        bool overBudget = ExceedsBudget(stats.CurrentBytes, bytes, limit);
+        if (_options.CacheBudgetPolicy == ContentCacheBudgetPolicy.Evict && overBudget && limit > 0)
+        {
+            EvictUnusedLocked(RequiredBytes(stats.CurrentBytes, bytes, limit));
+            stats = _budgets.GetStats(MemoryDomain.AssetCache);
+            overBudget = ExceedsBudget(stats.CurrentBytes, bytes, limit);
+        }
+
+        if (stats.HardLimitBytes > 0)
+        {
+            bool reserved = _options.CacheBudgetPolicy == ContentCacheBudgetPolicy.Reject
+                ? _budgets.TryReserve(MemoryDomain.AssetCache, bytes, allowOverBudget: false)
+                : _budgets.TryReserveHard(MemoryDomain.AssetCache, bytes);
+            if (reserved)
+            {
+                reservation.MarkReserved();
+                if (_options.CacheBudgetPolicy == ContentCacheBudgetPolicy.Warn
+                    && ExceedsBudget(stats.CurrentBytes, bytes, stats.AdvisoryBudgetBytes))
+                {
+                    try
+                    {
+                        WarnCacheBudget(stats.CurrentBytes, stats.AdvisoryBudgetBytes, bytes);
+                    }
+                    catch
+                    {
+                        reservation.RollBack();
+                        throw;
+                    }
+                }
+
+                return reservation;
+            }
+
+            RejectCacheBudget(stats.CurrentBytes, stats.BudgetBytes, bytes);
+        }
+
         switch (_options.CacheBudgetPolicy)
         {
             case ContentCacheBudgetPolicy.Observe:
-                return false;
+                return reservation;
             case ContentCacheBudgetPolicy.Warn:
                 if (overBudget)
                 {
                     WarnCacheBudget(stats.CurrentBytes, stats.BudgetBytes, bytes);
                 }
 
-                return false;
+                return reservation;
             case ContentCacheBudgetPolicy.Evict:
-                if (overBudget && stats.BudgetBytes > 0)
+                if (overBudget)
                 {
-                    EvictUnusedLocked(RequiredBytes(stats.CurrentBytes, bytes, stats.BudgetBytes));
-                    var afterEviction = _budgets.GetStats(MemoryDomain.AssetCache);
-                    if (ExceedsBudget(afterEviction.CurrentBytes, bytes, afterEviction.BudgetBytes))
-                    {
-                        WarnCacheBudget(afterEviction.CurrentBytes, afterEviction.BudgetBytes, bytes);
-                    }
+                    WarnCacheBudget(stats.CurrentBytes, limit, bytes);
                 }
-                return false;
+                return reservation;
             case ContentCacheBudgetPolicy.Reject:
                 if (_budgets.TryReserve(MemoryDomain.AssetCache, bytes, allowOverBudget: false))
                 {
-                    return true;
+                    reservation.MarkReserved();
+                    return reservation;
                 }
 
-                Interlocked.Increment(ref _cacheBudgetRejections);
-                ContentDiagnostics.CacheBudgetRejections.Add(1);
-                ContentPipelineEventSource.Log.CacheBudgetRejected(stats.CurrentBytes, stats.BudgetBytes, bytes);
-                throw new InvalidOperationException(
-                    $"Asset cache budget exceeded: current {stats.CurrentBytes} bytes, budget {stats.BudgetBytes} bytes, requested {bytes} bytes.");
+                RejectCacheBudget(stats.CurrentBytes, stats.BudgetBytes, bytes);
+                return reservation;
             default:
                 throw new InvalidOperationException("CacheBudgetPolicy is invalid.");
         }
     }
 
-    private bool PrepareCacheDelta(long delta)
+    private void RejectCacheBudget(long current, long budget, long requested)
+    {
+        Interlocked.Increment(ref _cacheBudgetRejections);
+        ContentDiagnostics.CacheBudgetRejections.Add(1);
+        ContentPipelineEventSource.Log.CacheBudgetRejected(current, budget, requested);
+        throw new InvalidOperationException(
+            $"Asset cache budget exceeded: current {current} bytes, budget {budget} bytes, requested {requested} bytes.");
+    }
+
+    private CacheReservation PrepareCacheDelta(long delta)
     {
         if (delta <= 0)
         {
-            return false;
+            return new CacheReservation(_budgets, delta);
         }
 
         return PrepareCacheAllocation(delta);
-    }
-
-    private void CommitCacheAllocation(long bytes, bool reserved)
-    {
-        if (bytes > 0 && !reserved)
-        {
-            _budgets.RecordAllocation(MemoryDomain.AssetCache, bytes);
-        }
-    }
-
-    private void CommitCacheDelta(long delta, bool reserved)
-    {
-        if (delta < 0)
-        {
-            _budgets.RecordRelease(MemoryDomain.AssetCache, -delta);
-        }
-        else if (delta > 0 && !reserved)
-        {
-            _budgets.RecordAllocation(MemoryDomain.AssetCache, delta);
-        }
     }
 
     private static bool ExceedsBudget(long current, long requested, long budget) =>
@@ -682,7 +759,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         {
             ThrowIfDisposed();
             linked.Token.ThrowIfCancellationRequested();
-            bool reserved = PrepareCacheAllocation(bytes);
+            using CacheReservation reservation = PrepareCacheAllocation(bytes);
             for (int i = 0; i < pkg.Textures.Count; i++)
             {
                 uint id = texHandles[i].Id;
@@ -718,7 +795,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             _residency.Touch(modelId, _currentFrame);
             _uriCache[normalizedUri] = handle;
             RecordModelDependencies(modelId, meshHandles, matHandles, texHandles);
-            CommitCacheAllocation(bytes, reserved);
+            reservation.CommitAllocation(bytes);
         }
 
         return handle;
@@ -1127,10 +1204,10 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             _residency.Retain(id);
         }
 
-        bool budgetReserved;
+        CacheReservation reservation;
         try
         {
-            budgetReserved = PrepareCacheDelta(totalDelta);
+            reservation = PrepareCacheDelta(totalDelta);
         }
         catch
         {
@@ -1149,6 +1226,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             }
         }
 
+        using CacheReservation ownedReservation = reservation;
         int committed = 0;
         HashSet<uint>? notifiedMaterials = null;
         HashSet<uint>? notifiedModels = null;
@@ -1331,11 +1409,7 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
 
         if (committed > 0)
         {
-            CommitCacheDelta(totalDelta, budgetReserved);
-        }
-        else if (budgetReserved)
-        {
-            _budgets.RecordRelease(MemoryDomain.AssetCache, totalDelta);
+            ownedReservation.CommitDelta(totalDelta);
         }
 
         return committed;
@@ -1348,11 +1422,11 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         {
             ThrowIfDisposed();
             long bytes = mesh.EstimatedCpuBytes;
-            bool reserved = PrepareCacheAllocation(bytes);
+            using CacheReservation reservation = PrepareCacheAllocation(bytes);
             uint id = _assetStore.NextId();
             _meshes[id] = new AssetSlot<AibouMesh>(mesh);
             _residency.Touch(id, _currentFrame);
-            CommitCacheAllocation(bytes, reserved);
+            reservation.CommitAllocation(bytes);
             QueueUpload(new GpuUploadTicket(id, AssetKind.Mesh, 1u));
             return new AssetHandle<AibouMesh>(id);
         }
@@ -1365,12 +1439,12 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
         {
             ThrowIfDisposed();
             long bytes = ContentAssetEstimator.Estimate(material);
-            bool reserved = PrepareCacheAllocation(bytes);
+            using CacheReservation reservation = PrepareCacheAllocation(bytes);
             uint id = _assetStore.NextId();
             _materialFallbacks[id] = ComputeMaterialFallback(material);
             _materials[id] = new AssetSlot<AibouMaterial>(material);
             _residency.Touch(id, _currentFrame);
-            CommitCacheAllocation(bytes, reserved);
+            reservation.CommitAllocation(bytes);
             RecordMaterialDependencies(id, material);
             return new AssetHandle<AibouMaterial>(id);
         }
@@ -1384,11 +1458,11 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             ThrowIfDisposed();
             ApplyRetroTexturePolicy(texture);
             long bytes = texture.EstimatedBytes;
-            bool reserved = PrepareCacheAllocation(bytes);
+            using CacheReservation reservation = PrepareCacheAllocation(bytes);
             uint id = _assetStore.NextId();
             _textures[id] = new AssetSlot<AibouTexture>(texture);
             _residency.Touch(id, _currentFrame);
-            CommitCacheAllocation(bytes, reserved);
+            reservation.CommitAllocation(bytes);
             return new AssetHandle<AibouTexture>(id);
         }
     }
@@ -1403,11 +1477,11 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             ThrowIfDisposed();
             ArgumentNullException.ThrowIfNull(skeleton);
             long bytes = ContentAssetEstimator.Estimate(skeleton);
-            bool reserved = PrepareCacheAllocation(bytes);
+            using CacheReservation reservation = PrepareCacheAllocation(bytes);
             uint id = _assetStore.NextId();
             _skeletons[id] = new AssetSlot<AibouSkeleton>(skeleton);
             _residency.Touch(id, _currentFrame);
-            CommitCacheAllocation(bytes, reserved);
+            reservation.CommitAllocation(bytes);
             return new AssetHandle<AibouSkeleton>(id);
         }
     }
@@ -1422,11 +1496,11 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             ThrowIfDisposed();
             ArgumentNullException.ThrowIfNull(clip);
             long bytes = ContentAssetEstimator.Estimate(clip);
-            bool reserved = PrepareCacheAllocation(bytes);
+            using CacheReservation reservation = PrepareCacheAllocation(bytes);
             uint id = _assetStore.NextId();
             _clips[id] = new AssetSlot<AibouAnimationClip>(clip);
             _residency.Touch(id, _currentFrame);
-            CommitCacheAllocation(bytes, reserved);
+            reservation.CommitAllocation(bytes);
             return new AssetHandle<AibouAnimationClip>(id);
         }
     }

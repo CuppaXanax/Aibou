@@ -64,6 +64,7 @@ Aibou.Core.Hosting.FrameContext.NetworkDeltaTimeSeconds.get -> double
 Aibou.Core.Hosting.FrameContext.FixedInterpolationAlpha.get -> float
 Aibou.Core.Hosting.FrameContext.GetDeltaTime(Aibou.Core.Time.TimeDomain domain) -> double
 Aibou.Core.Hosting.AibouHostBuilder.ConfigureMemoryProfile(Aibou.Core.Memory.MemoryProfile profile) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Core.Hosting.AibouHostBuilder.ConfigureMemoryBudget(Aibou.Core.Memory.MemoryDomain domain, Aibou.Core.Memory.MemoryBudgetPolicy! policy) -> Aibou.Core.Hosting.AibouHostBuilder!
 Aibou.Core.Memory.MemoryBudgetTracker.ApplyProfile(Aibou.Core.Memory.MemoryProfile profile) -> void
 Aibou.Core.Diagnostics.AibouEventSource
 Aibou.Core.Diagnostics.AibouEventSource.FrameCompleted(long frameIndex, double durationMs, long managedAllocatedBytes) -> void
@@ -277,12 +278,20 @@ Aibou.Core.Memory.LinearArena.LinearArena(nuint capacityBytes, nuint alignment =
 Aibou.Core.Memory.LinearArena.Reset() -> void
 Aibou.Core.Memory.LinearArena.UsedBytes.get -> nuint
 Aibou.Core.Memory.MemoryBudgetTracker
+Aibou.Core.Memory.MemoryBudgetPolicy
+Aibou.Core.Memory.MemoryBudgetPolicy.AdvisoryBytes.get -> long
+Aibou.Core.Memory.MemoryBudgetPolicy.HardLimitBytes.get -> long
+Aibou.Core.Memory.MemoryBudgetPolicy.MemoryBudgetPolicy(long advisoryBytes, long hardLimitBytes = 0) -> void
 Aibou.Core.Memory.MemoryBudgetTracker.GetStats(Aibou.Core.Memory.MemoryDomain domain) -> Aibou.Core.Memory.MemoryDomainStats
+Aibou.Core.Memory.MemoryBudgetTracker.GetPolicy(Aibou.Core.Memory.MemoryDomain domain) -> Aibou.Core.Memory.MemoryBudgetPolicy!
 Aibou.Core.Memory.MemoryBudgetTracker.MemoryBudgetTracker() -> void
 Aibou.Core.Memory.MemoryBudgetTracker.RecordAllocation(Aibou.Core.Memory.MemoryDomain domain, long bytes) -> void
 Aibou.Core.Memory.MemoryBudgetTracker.RecordRelease(Aibou.Core.Memory.MemoryDomain domain, long bytes) -> void
+Aibou.Core.Memory.MemoryBudgetTracker.SetPolicy(Aibou.Core.Memory.MemoryDomain domain, Aibou.Core.Memory.MemoryBudgetPolicy! policy) -> void
 Aibou.Core.Memory.MemoryBudgetTracker.SetBudget(Aibou.Core.Memory.MemoryDomain domain, long budgetBytes) -> void
 Aibou.Core.Memory.MemoryBudgetTracker.TryReserve(Aibou.Core.Memory.MemoryDomain domain, long bytes, bool allowOverBudget = true) -> bool
+Aibou.Core.Memory.MemoryBudgetTracker.TryReserveHard(Aibou.Core.Memory.MemoryDomain domain, long bytes) -> bool
+Aibou.Core.Memory.MemoryBudgetTracker.TrySetPolicy(Aibou.Core.Memory.MemoryDomain domain, Aibou.Core.Memory.MemoryBudgetPolicy! policy) -> bool
 Aibou.Core.Memory.MemoryDomain
 Aibou.Core.Memory.MemoryDomain.AssetCache = 4 -> Aibou.Core.Memory.MemoryDomain
 Aibou.Core.Memory.MemoryDomain.Count = 5 -> Aibou.Core.Memory.MemoryDomain
@@ -291,6 +300,8 @@ Aibou.Core.Memory.MemoryDomain.GpuUpload = 3 -> Aibou.Core.Memory.MemoryDomain
 Aibou.Core.Memory.MemoryDomain.UnmanagedArena = 0 -> Aibou.Core.Memory.MemoryDomain
 Aibou.Core.Memory.MemoryDomain.UnmanagedPool = 1 -> Aibou.Core.Memory.MemoryDomain
 Aibou.Core.Memory.MemoryDomainStats
+Aibou.Core.Memory.MemoryDomainStats.AdvisoryBudgetBytes.get -> long
+Aibou.Core.Memory.MemoryDomainStats.AdvisoryBudgetBytes.init -> void
 Aibou.Core.Memory.MemoryDomainStats.BudgetBytes.get -> long
 Aibou.Core.Memory.MemoryDomainStats.BudgetBytes.init -> void
 Aibou.Core.Memory.MemoryDomainStats.CurrentBytes.get -> long
@@ -303,6 +314,8 @@ Aibou.Core.Memory.MemoryDomainStats.MemoryDomainStats(Aibou.Core.Memory.MemoryDo
 Aibou.Core.Memory.MemoryDomainStats.PeakBytes.get -> long
 Aibou.Core.Memory.MemoryDomainStats.PeakBytes.init -> void
 Aibou.Core.Memory.MemoryDomainStats.Utilization.get -> double
+Aibou.Core.Memory.MemoryDomainStats.HardLimitBytes.get -> long
+Aibou.Core.Memory.MemoryDomainStats.HardLimitBytes.init -> void
 Aibou.Core.Memory.UnmanagedPool<T>
 Aibou.Core.Memory.UnmanagedPool<T>.ActiveCount.get -> int
 Aibou.Core.Memory.UnmanagedPool<T>.Allocate(in T initialValue = default(T)) -> Aibou.Core.Memory.Handle<T>

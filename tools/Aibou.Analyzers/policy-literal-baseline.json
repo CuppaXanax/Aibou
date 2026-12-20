@@ -1,0 +1,5 @@
+{
+  "baselineFile": "policy-literal-baseline.txt",
+  "scope": "src/**/*.cs excluding src/world/Aibou.World/**/*.cs",
+  "policy": "Per-file diagnostic counts; new findings fail the build."
+}

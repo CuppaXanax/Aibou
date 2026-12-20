@@ -181,6 +181,60 @@ public sealed class CoreTests
     }
 
     [Fact]
+    public async Task MemoryBudgetTracker_ConcurrentReservationsNeverExceedHardLimit()
+    {
+        var tracker = new MemoryBudgetTracker();
+        tracker.SetPolicy(MemoryDomain.AssetCache, new MemoryBudgetPolicy(advisoryBytes: 150, hardLimitBytes: 100));
+        Task<bool>[] reservations = Enumerable.Range(0, 32)
+            .Select(_ => Task.Run(() => tracker.TryReserveHard(MemoryDomain.AssetCache, 10)))
+            .ToArray();
+
+        bool[] accepted = await Task.WhenAll(reservations);
+
+        Assert.Equal(10, accepted.Count(static reserved => reserved));
+        MemoryDomainStats stats = tracker.GetStats(MemoryDomain.AssetCache);
+        Assert.Equal(100, stats.CurrentBytes);
+        Assert.Equal(150, stats.AdvisoryBudgetBytes);
+        Assert.Equal(100, stats.HardLimitBytes);
+        Assert.False(tracker.TryReserve(MemoryDomain.AssetCache, 1));
+    }
+
+    [Fact]
+    public void TrackedAllocators_RejectHardBudgetAndRollBackFailedReservation()
+    {
+        var tracker = new MemoryBudgetTracker();
+        tracker.SetPolicy(MemoryDomain.UnmanagedArena, new MemoryBudgetPolicy(0, 32));
+        tracker.SetPolicy(MemoryDomain.UnmanagedPool, new MemoryBudgetPolicy(0, 32));
+
+        Assert.Throws<OutOfMemoryException>(() => new LinearArena(64, tracker: tracker));
+        Assert.Throws<OutOfMemoryException>(() => new UnmanagedPool<long>(3, tracker));
+        Assert.Equal(0, tracker.GetStats(MemoryDomain.UnmanagedArena).CurrentBytes);
+        Assert.Equal(0, tracker.GetStats(MemoryDomain.UnmanagedPool).CurrentBytes);
+    }
+
+    [Fact]
+    public void HostBuilder_MemoryDomainOverridesProfileWithTypedPolicy()
+    {
+        using IAibouHost host = AibouHostBuilder.Create()
+            .ConfigureMemoryProfile(MemoryProfile.HighThroughput)
+            .ConfigureMemoryBudget(MemoryDomain.AssetCache, new MemoryBudgetPolicy(2048, 1024))
+            .Build();
+
+        MemoryDomainStats stats = host.MemoryBudgets.GetStats(MemoryDomain.AssetCache);
+        Assert.Equal(2048, stats.AdvisoryBudgetBytes);
+        Assert.Equal(1024, stats.HardLimitBytes);
+    }
+
+    [Fact]
+    public void MemoryBudgetConfiguration_RejectsInvalidLimitsAndDomains()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MemoryBudgetPolicy(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MemoryBudgetPolicy(0, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            AibouHostBuilder.Create().ConfigureMemoryBudget((MemoryDomain)99, new MemoryBudgetPolicy(0)));
+    }
+
+    [Fact]
     public void SpatialTypes_TransformAndBoundsOperateCorrectly()
     {
         var box = BoundingBox.Empty;

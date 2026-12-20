@@ -9,6 +9,8 @@ namespace Aibou.Core.Jobs;
 /// </summary>
 public sealed class JobScheduler : IDisposable, IAsyncDisposable
 {
+    private const int BrowserWorkerCountLimit = 2;
+
 #pragma warning disable AIBOU012 // Nested dispatch needs the current worker identity, isolated per thread and restored on exit.
     [ThreadStatic]
     private static JobScheduler? s_executingScheduler;
@@ -52,7 +54,7 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
     public JobScheduler(int? workerCount = null)
     {
         int browserDefaultCount = Environment.ProcessorCount > 1
-            ? System.Math.Clamp(Environment.ProcessorCount - 1, 1, 2)
+            ? System.Math.Clamp(Environment.ProcessorCount - 1, 1, BrowserWorkerCountLimit)
             : 0;
         int defaultCount = OperatingSystem.IsBrowser()
             ? browserDefaultCount
