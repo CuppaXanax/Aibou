@@ -5,12 +5,6 @@ using Aibou.Rhi;
 
 namespace Aibou.Rendering.RenderGraph;
 
-internal static class ProbeAtlasNames
-{
-    internal const string A = "GiProbesA";
-    internal const string B = "GiProbesB";
-}
-
 /// <summary>
 /// Schedules built-in and application-defined render passes each frame, pooling transient GPU textures and inserting explicit resource state barriers without steady-state managed allocations.
 /// </summary>
