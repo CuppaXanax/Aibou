@@ -235,7 +235,21 @@ public sealed class ContentCookerTests : IDisposable
     }
 
     [Fact]
-    public async Task CookerCli_ReportsSkinInfluenceReductionWarnings()
+    public void ImporterRejectsLimitsBelowTheInlineStreamWidth()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new GltfAssetImporter(null, new GltfSkinningOptions { MaximumInfluences = 3 }));
+    }
+
+    [Theory]
+    [InlineData(null, 8)]
+    [InlineData("all", 9)]
+    [InlineData("6", 6)]
+    [InlineData("3", 0)]
+    [InlineData("-1", 0)]
+    [InlineData("abc", 0)]
+    [InlineData("", 0)]
+    public async Task CookerCli_ValidatesLimitsAndReportsSkinInfluenceReductionWarnings(string? limit, int retained)
     {
         File.WriteAllBytes(Path.Combine(Source, "weighted.glb"), CreateUnsignedShortSkinGlb());
         var startInfo = new ProcessStartInfo("dotnet")
@@ -255,17 +269,39 @@ public sealed class ContentCookerTests : IDisposable
         startInfo.ArgumentList.Add(Output);
         startInfo.ArgumentList.Add("--target");
         startInfo.ArgumentList.Add("web");
+        if (limit is not null)
+        {
+            startInfo.ArgumentList.Add("--max-influences");
+            if (limit.Length > 0)
+            {
+                startInfo.ArgumentList.Add(limit);
+            }
+        }
 
         using var process = Process.Start(startInfo)!;
         Task<string> stdout = process.StandardOutput.ReadToEndAsync();
         Task<string> stderr = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
-        Assert.Equal(0, process.ExitCode);
         string errorOutput = await stderr;
+        if (retained == 0)
+        {
+            Assert.Equal(2, process.ExitCode);
+            Assert.Contains("Usage: Aibou.Cooker", errorOutput);
+            return;
+        }
+        Assert.Equal(0, process.ExitCode);
+        Assert.Contains("reused for web.", await stdout);
+        using var stream = new MemoryStream(ReadCookedObjects(Output)["weighted.aiboubin"]);
+        var mesh = Assert.Single(AibouBinaryCodec.ReadModelPackage(stream).Meshes);
+        Assert.All(mesh.SkinInfluenceRanges, range => Assert.Equal((uint)(retained - 4), range.Count));
+        if (retained == 9)
+        {
+            Assert.DoesNotContain("AIBOU2001", errorOutput);
+            return;
+        }
         Assert.Contains("warning AIBOU2001", errorOutput);
         Assert.Contains("reduced skin influences on 3 vertices", errorOutput);
         Assert.Contains("maximum discarded weight", errorOutput);
-        Assert.Contains("reused for web.", await stdout);
     }
 
     private sealed class PackageImporter(AibouModelPackage package) : IAssetImporter
