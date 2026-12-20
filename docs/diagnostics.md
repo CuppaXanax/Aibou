@@ -15,6 +15,9 @@ The `Aibou.Analyzers` project also reports maintainability and correctness diagn
 | `Aibou.Core` | `aibou.frame.managed_allocated` | Managed allocation bytes observed in frames. |
 | `Aibou.Core` | `aibou.jobs.dispatch.count` | Parallel job dispatches. |
 | `Aibou.Core` | `aibou.jobs.wait.duration` | Time spent waiting for parallel jobs in milliseconds. |
+| `Aibou.Core` | `aibou.jobs.graph.nodes` | Nodes completed by compiled graph executions. |
+| `Aibou.Core` | `aibou.jobs.graph.fault.count` | Compiled graph executions that faulted. |
+| `Aibou.Core` | `aibou.jobs.graph.cancel.count` | Compiled graph executions cancelled before all nodes ran. |
 | `Aibou.Core` | `aibou.memory.bytes` | Tracked memory changes, with the memory domain as a tag. |
 | `Aibou.Core` | `aibou.memory.budget_exceeded` | Memory budget exceedance events. |
 | `Aibou.World` | `aibou.world.entity.count` | Active entity count per live world (`world.id` is an opaque process-local identifier). |
@@ -58,4 +61,4 @@ Development file debounce, remote reconnect, and push-server polling constructor
 
 ## Regression checks
 
-`Aibou.UnitTests` verifies frame and job instruments through `MeterListener`, entity gauge values across reset and shutdown, hot-reload metrics and activities, and Perfetto JSON output. Job scheduler allocation tests also exercise dispatches with no diagnostics listener to ensure instrumentation remains allocation-free when disabled.
+`Aibou.UnitTests` verifies frame and job instruments through `MeterListener`, entity gauge values across reset and shutdown, hot-reload metrics and activities, and Perfetto JSON output. Job scheduler allocation tests also exercise dispatches and reusable compiled graphs with no diagnostics listener to ensure instrumentation remains allocation-free when disabled. `JobScheduler.LastGraphAllocatedBytes` reports worker-side managed allocations observed while executing the most recently completed graph.

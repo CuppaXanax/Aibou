@@ -94,6 +94,7 @@ benchmark executable exposes these fixed workload suites:
 | Workload area | Invocation |
 |---|---|
 | Math kernels | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --math` |
+| Persistent job graph vs parallel-for | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --filter "*JobGraphBenchmarks*"` |
 | ECS scale | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --scale` |
 | ECS phase scheduling | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --world-phase` compares serial and scheduled execution of two independent chains with opposing substep costs. Reports p50/p95/p99 and process-wide managed allocation after warmup, and checks every final position and velocity against serial execution. |
 | Physics | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --physics` |

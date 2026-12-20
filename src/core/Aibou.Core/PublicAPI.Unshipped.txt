@@ -204,6 +204,18 @@ Aibou.Core.Hosting.IEngineSubsystem.Shutdown() -> void
 Aibou.Core.Hosting.IEngineSubsystem.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
 Aibou.Core.Hosting.IFrameMiddleware
 Aibou.Core.Hosting.IFrameMiddleware.Invoke(Aibou.Core.Hosting.FrameContext! context, Aibou.Core.Hosting.FrameDelegate! next) -> void
+Aibou.Core.Jobs.JobGraph
+Aibou.Core.Jobs.JobGraph.NodeCount.get -> int
+Aibou.Core.Jobs.JobGraphBuilder
+Aibou.Core.Jobs.JobGraphBuilder.Add(System.Action! callback) -> Aibou.Core.Jobs.JobNodeHandle
+Aibou.Core.Jobs.JobGraphBuilder.Add(System.Action! callback, Aibou.Core.Jobs.JobNodeHandle predecessor) -> Aibou.Core.Jobs.JobNodeHandle
+Aibou.Core.Jobs.JobGraphBuilder.Add(System.Action! callback, Aibou.Core.Jobs.JobNodeHandle firstPredecessor, Aibou.Core.Jobs.JobNodeHandle secondPredecessor) -> Aibou.Core.Jobs.JobNodeHandle
+Aibou.Core.Jobs.JobGraphBuilder.Add(System.Action! callback, System.ReadOnlySpan<Aibou.Core.Jobs.JobNodeHandle> predecessors) -> Aibou.Core.Jobs.JobNodeHandle
+Aibou.Core.Jobs.JobGraphBuilder.Compile() -> Aibou.Core.Jobs.JobGraph!
+Aibou.Core.Jobs.JobGraphBuilder.JobGraphBuilder() -> void
+Aibou.Core.Jobs.JobNodeHandle
+Aibou.Core.Jobs.JobNodeHandle.IsValid.get -> bool
+Aibou.Core.Jobs.JobNodeHandle.JobNodeHandle() -> void
 Aibou.Core.Jobs.JobHandle
 Aibou.Core.Jobs.JobHandle.Generation.get -> ulong
 Aibou.Core.Jobs.JobHandle.Generation.init -> void
@@ -212,13 +224,18 @@ Aibou.Core.Jobs.JobHandle.JobHandle() -> void
 Aibou.Core.Jobs.JobHandle.JobHandle(ulong Generation) -> void
 Aibou.Core.Jobs.JobRangeDelegate
 Aibou.Core.Jobs.JobScheduler
+Aibou.Core.Jobs.JobScheduler.Cancel(Aibou.Core.Jobs.JobHandle handle) -> void
+Aibou.Core.Jobs.JobScheduler.Complete(Aibou.Core.Jobs.JobHandle handle) -> void
 Aibou.Core.Jobs.JobScheduler.DispatchParallelFor(int totalItems, int batchSize, Aibou.Core.Jobs.JobRangeDelegate! body, int adaptiveInlineThreshold = 16384) -> Aibou.Core.Jobs.JobHandle
 Aibou.Core.Jobs.JobScheduler.Dispose() -> void
 Aibou.Core.Jobs.JobScheduler.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Aibou.Core.Jobs.JobScheduler.Execute(Aibou.Core.Jobs.JobGraph! graph) -> Aibou.Core.Jobs.JobHandle
+Aibou.Core.Jobs.JobScheduler.IsCompleted(Aibou.Core.Jobs.JobHandle handle) -> bool
 Aibou.Core.Jobs.JobScheduler.JobScheduler(int? workerCount = null) -> void
 Aibou.Core.Jobs.JobScheduler.LastDispatchAllocatedBytes.get -> long
 Aibou.Core.Jobs.JobScheduler.LastDispatchMainThreadAllocatedBytes.get -> long
 Aibou.Core.Jobs.JobScheduler.LastDispatchWorkerAllocatedBytes.get -> long
+Aibou.Core.Jobs.JobScheduler.LastGraphAllocatedBytes.get -> long
 Aibou.Core.Jobs.JobScheduler.TotalConcurrency.get -> int
 Aibou.Core.Jobs.JobScheduler.WorkerCount.get -> int
 Aibou.Core.Localization.ILocalizationService
