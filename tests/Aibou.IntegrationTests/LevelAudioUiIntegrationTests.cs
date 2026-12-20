@@ -319,6 +319,9 @@ public sealed partial class LevelAudioUiIntegrationTests
             {
                 o.Width = W;
                 o.Height = H;
+                var capacity = typeof(RendererOptions).GetProperty("MaxUiQuadsPerFrame");
+                Assert.NotNull(capacity);
+                capacity.SetValue(o, 12);
             })
             .AddUiOverlay()
             .Build();
@@ -326,6 +329,13 @@ public sealed partial class LevelAudioUiIntegrationTests
         host.Start();
 
         var ui = host.Services.GetRequiredService<UiOverlayPass>();
+        ui.DrawText(Vector2.Zero, "123456789012345", Color4.White);
+        Assert.Equal(12, ui.QueuedQuadCount);
+        host.RunFrames(1);
+        Assert.Equal(12, ui.QuadsDrawnLastFrame);
+        Assert.Equal(3, ui.DroppedQuadsLastFrame);
+        host.RunFrames(1);
+        Assert.Equal(0, ui.DroppedQuadsLastFrame);
         int frameCounter = 0;
 
         AllocationGate.AssertZeroTotalAllocations(() =>

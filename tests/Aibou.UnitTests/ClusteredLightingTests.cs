@@ -95,6 +95,10 @@ public sealed class ClusteredLightingTests
         var builder = new LightingFrameBuilder();
         var options = new RendererOptions();
         LightingConstantBlock block = default;
+        Assert.Throws<InvalidOperationException>(scene.ValidateFrameCapacities);
+        Assert.Throws<InvalidOperationException>(() => builder.Build(scene, options, ref block));
+        scene.SpotLightCount = RenderScene.MaxLocalLights - scene.PointLightCount;
+        scene.ValidateFrameCapacities();
         builder.Build(scene, options, ref block);
 
         Assert.Equal(1024, builder.LocalLightCount);
@@ -105,7 +109,7 @@ public sealed class ClusteredLightingTests
         Assert.Equal(599f, builder.LocalLightStaging[599].PositionAndRange.X);
         Assert.Equal(0f, builder.LocalLightStaging[599].DirectionAndType.W);
 
-        // Next 424 entries are spot lights (DirectionAndType.W == 1), capped at combined 1024
+        // Next 424 entries are spot lights (DirectionAndType.W == 1).
         Assert.Equal(1f, builder.LocalLightStaging[600].DirectionAndType.W);
         Assert.Equal(0f, builder.LocalLightStaging[600].PositionAndRange.Y);
         Assert.Equal(1f, builder.LocalLightStaging[1023].DirectionAndType.W);

@@ -16,6 +16,21 @@ namespace Aibou.UnitTests;
 public sealed class BonePaletteAndRsmTests
 {
     [Fact]
+    public void BonePaletteAllocator_StagesEntireLargePoseOrRejectsWithoutConsumingSpace()
+    {
+        using var device = new UploadCountingRhiDevice();
+        using var allocator = new BonePaletteAllocator(device, 8);
+        var matrices = new Matrix4x4[513];
+        var data = new DeformationFrameData(matrices, matrices, default, default, default, 1);
+        allocator.BeginFrame(0);
+        Assert.Equal(0UL, allocator.GetBonePaletteOffset(new DeformationHandle(1), in data));
+        Assert.Equal(516, allocator.BoneMatrixCountLastFrame);
+        Assert.Equal(ulong.MaxValue, allocator.GetBonePaletteOffset(new DeformationHandle(5000), in data));
+        Assert.Equal(516, allocator.BoneMatrixCountLastFrame);
+        Assert.Equal(1, allocator.UniqueSkinnedPalettesLastFrame);
+    }
+
+    [Fact]
     public void BonePaletteAllocator_DeduplicatesWithinFrame_AndResetsOnBeginFrame()
     {
         using var device = new UploadCountingRhiDevice();

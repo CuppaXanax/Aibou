@@ -157,8 +157,10 @@ public sealed class ClusteredLightingE2ETests
         Assert.True(pWhite.R > 80 && pWhite.G > 80 && pWhite.B > 80, $"White quadrant pixel unexpected: {pWhite}");
     }
 
-    [Fact]
-    public void ClusteredLighting_LightIndex900_IlluminatesPlane()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClusteredLighting_LightIndex900_IlluminatesPlane(bool overflowCluster)
     {
         using IAibouHost host = CreateWarpHost();
         host.Start();
@@ -174,15 +176,15 @@ public sealed class ClusteredLightingE2ETests
         var mat = RegisterMatteWhite(content);
         renderer.Scene.AddInstance(floorMesh, mat, Matrix4x4.Identity);
 
-        // 900 distant dummy lights far away from the origin
+        // With overflow, even the dark lights intersect the receiver's cluster.
         for (int i = 0; i < 900; i++)
         {
             renderer.Scene.PointLights[renderer.Scene.PointLightCount++] = new PointLight
             {
-                Position = new Vector3(500f + i, 50f, 500f),
-                Color = Vector3.UnitX,
+                Position = overflowCluster ? new Vector3(0f, 1.2f, 0f) : new Vector3(500f + i, 50f, 500f),
+                Color = overflowCluster ? Vector3.Zero : Vector3.UnitX,
                 Intensity = 1f,
-                Range = 1f
+                Range = overflowCluster ? 6f : 1f
             };
         }
 

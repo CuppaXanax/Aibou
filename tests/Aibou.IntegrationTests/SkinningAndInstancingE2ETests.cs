@@ -24,7 +24,7 @@ public sealed class SkinningAndInstancingE2ETests
     }
 
     private static (IAibouHost Host, RendererSubsystem Renderer, IContentManager Content, AnimationSubsystem Anim)
-        CreateTestHost(bool enableComputeSkinCache)
+        CreateTestHost(bool enableComputeSkinCache, Action<RendererOptions>? configure = null)
     {
         var host = AibouHostBuilder.Create()
             .UseD3D12Rhi(o =>
@@ -47,6 +47,7 @@ public sealed class SkinningAndInstancingE2ETests
                 o.EnableBloom = false;
                 o.EnableFxaa = false;
                 o.EnableComputeSkinCache = enableComputeSkinCache;
+                configure?.Invoke(o);
             })
             .Build();
 
@@ -147,6 +148,62 @@ public sealed class SkinningAndInstancingE2ETests
             Assert.True(pixels[center] > background + 32);
             Assert.Equal(1, renderer.UniqueSkinnedPalettesLastFrame);
             Assert.Equal(cache ? 2 : 0, renderer.SkinCacheMeshesLastFrame);
+        }
+    }
+
+    [Fact]
+    public void ComputeSkinCache_UsesSceneAndVertexCapacityBeyond2048Pairs()
+    {
+        var (host, renderer, _, animation) = CreateTestHost(true);
+        using (host)
+        {
+            var content = host.Services.GetRequiredService<ContentManager>();
+            var skeleton = content.RegisterSkeleton(new AibouSkeleton { Joints = [new()] });
+            var material = content.RegisterMaterial(new AibouMaterial { ShadingModel = MaterialShadingModel.Unlit });
+            var poses = new DeformationHandle[30];
+            for (int i = 0; i < poses.Length; i++)
+            {
+                poses[i] = animation.CreateInstance(skeleton);
+            }
+
+            for (int i = 0; i < 70; i++)
+            {
+                var mesh = content.RegisterMesh(LightingTestMeshes.CreateBox(0.1f, 0.1f, 0.1f));
+                foreach (var pose in poses)
+                {
+                    renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity, deformation: pose);
+                }
+            }
+            renderer.Scene.SunLight.CastsShadows = false;
+            host.RunFrames(2);
+            Assert.Equal(2100, renderer.SkinCacheMeshesLastFrame);
+        }
+    }
+
+    [Fact]
+    public void MatrixBudget_DropsDrawsIndependentlyOfPaletteCountAndResets()
+    {
+        var (host, renderer, _, animation) = CreateTestHost(false, o =>
+        {
+            var budget = typeof(RendererOptions).GetProperty("MaxBoneMatricesPerFrame");
+            Assert.NotNull(budget);
+            budget.SetValue(o, 4);
+        });
+        using (host)
+        {
+            var content = host.Services.GetRequiredService<ContentManager>();
+            var skeleton = content.RegisterSkeleton(new AibouSkeleton { Joints = [new()] });
+            var mesh = content.RegisterMesh(LightingTestMeshes.CreateBox(0.5f, 0.5f, 0.5f));
+            var material = content.RegisterMaterial(new AibouMaterial { ShadingModel = MaterialShadingModel.Unlit });
+            renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity, deformation: animation.CreateInstance(skeleton));
+            renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity, deformation: animation.CreateInstance(skeleton));
+            host.RunFrames(2);
+            Assert.Equal(1, renderer.UniqueSkinnedPalettesLastFrame);
+            Assert.True(renderer.SkinnedDrawsDroppedLastFrame > 0);
+            Assert.Equal(renderer.SkinnedDrawsDroppedLastFrame, renderer.DrawsDroppedLastFrame);
+            renderer.Scene.GetInstancesSpan()[1].Deformation = renderer.Scene.GetInstancesSpan()[0].Deformation;
+            host.RunFrames(1);
+            Assert.Equal(0, renderer.SkinnedDrawsDroppedLastFrame);
         }
     }
 
