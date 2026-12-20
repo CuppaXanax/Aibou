@@ -67,4 +67,5 @@ AIBOU060 | Aibou.Performance | Info | Advisory for collection operations that ma
 AIBOU070 | Aibou.Correctness | Warning | Empty catch blocks without documented rationale
 AIBOU071 | Aibou.Correctness | Warning | Null-forgiven nullable collection elements
 AIBOU072 | Aibou.Maintainability | Info | Inline duration literals passed directly to wait operations
+AIBOU073 | Aibou.Maintainability | Info | Unnamed capacity or configuration key
 AIBOU080 | Aibou.Maintainability | Info | Executable statements sharing a line

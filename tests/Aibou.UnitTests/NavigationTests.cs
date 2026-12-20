@@ -10,6 +10,49 @@ namespace Aibou.UnitTests;
 
 public sealed class NavigationTests
 {
+    [Fact]
+    public void BakeRejectsInvalidSettingsRatherThanChangingTheRequestedMesh()
+    {
+        using var nav = new DotRecastNavigationWorld();
+        var (vertices, indices) = BuildArenaWithCentralWall();
+        var defaults = NavMeshBakeSettings.Default;
+        foreach (var settings in new[]
+        {
+            defaults with { MaxVertsPerPoly = 7 },
+            defaults with { CellSize = float.NaN },
+            defaults with { CellHeight = -1f },
+            defaults with { AgentMaxSlopeDegrees = 90f },
+            defaults with { AgentRadius = float.PositiveInfinity }
+        })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => nav.BakeNavMesh(settings, vertices, indices));
+        }
+
+        Assert.False(nav.HasActiveNavMesh);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AgentStorageGrowsPastOriginalLimitAndReusesRemovedSlots(bool useRecast)
+    {
+        using INavigationWorld nav = useRecast ? new DotRecastNavigationWorld() : new NullNavigationWorld();
+        var (verts, indices) = BuildArenaWithCentralWall();
+        Assert.True(nav.BakeNavMesh(NavMeshBakeSettings.Default, verts, indices).IsValid);
+        const int originalCapacity = 1024;
+        var position = new Vector3(-6f, 0f, 9f);
+        var first = nav.AddAgent(position, NavAgentParams.Default);
+        Assert.True(first.IsValid);
+        for (int i = 0; i < originalCapacity; i++)
+        {
+            Assert.True(nav.AddAgent(position, NavAgentParams.Default).IsValid);
+        }
+
+        nav.RemoveAgent(first);
+        Assert.Equal(originalCapacity, nav.ActiveAgentCount);
+        Assert.Equal(first, nav.AddAgent(position, NavAgentParams.Default));
+    }
+
     private static (Vector3[] Verts, int[] Indices) BuildArenaWithCentralWall()
     {
         var verts = new List<Vector3>();

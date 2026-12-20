@@ -19,13 +19,63 @@ public sealed class PolicyLiteralAnalyzer : DiagnosticAnalyzer
         DiagnosticSeverity.Info,
         isEnabledByDefault: true);
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
+    private static readonly DiagnosticDescriptor ContractRule = new(
+        "AIBOU073",
+        "Unnamed capacity or configuration key",
+        "Name the contract for {0} or bind it through subsystem options",
+        "Aibou.Maintainability",
+        DiagnosticSeverity.Info,
+        isEnabledByDefault: true);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule, ContractRule);
 
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
         context.RegisterSyntaxNodeAction(AnalyzeDuration, SyntaxKind.InvocationExpression);
+        context.RegisterSyntaxNodeAction(AnalyzeContract, SyntaxKind.NumericLiteralExpression, SyntaxKind.StringLiteralExpression);
+    }
+
+    private static void AnalyzeContract(SyntaxNodeAnalysisContext context)
+    {
+        var literal = (LiteralExpressionSyntax)context.Node;
+        bool numeric = literal.IsKind(SyntaxKind.NumericLiteralExpression);
+        if (numeric && literal.Token.Value is not (int and > 1 or uint and > 1u or long and > 1L or ulong and > 1UL))
+        {
+            return;
+        }
+
+        if (literal.Parent is ArrayRankSpecifierSyntax rank && numeric)
+        {
+            if (rank.Parent?.Parent is not (ArrayCreationExpressionSyntax or StackAllocArrayCreationExpressionSyntax))
+            {
+                return;
+            }
+        }
+        else if (literal.Parent is ArgumentSyntax argument &&
+                 argument.Parent?.Parent is InvocationExpressionSyntax invocation &&
+                 invocation.Expression is MemberAccessExpressionSyntax member)
+        {
+            string name = member.Name.Identifier.ValueText;
+            if (numeric ? name is not ("Min" or "Clamp") : name is not ("GetEnvironmentVariable" or "GetData" or "TryGetSwitch"))
+            {
+                return;
+            }
+
+            var method = context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol as IMethodSymbol;
+            string? owner = method?.ContainingType.ToDisplayString();
+            if (numeric ? owner != "System.Math" : owner is not ("System.Environment" or "System.AppContext"))
+            {
+                return;
+            }
+        }
+        else
+        {
+            return;
+        }
+
+        context.ReportDiagnostic(Diagnostic.Create(ContractRule, literal.GetLocation(), literal.Token.Text));
     }
 
     private static void AnalyzeDuration(SyntaxNodeAnalysisContext context)

@@ -353,8 +353,17 @@ export function configureSurface(_canvasId: string, width: number, height: numbe
     resizeWebGpu(width, height);
 }
 
+const bufferAlignment = 16;
+const minimumBufferBytes = 256;
+const writeAlignment = 4;
+
 export function createBuffer(handle: number, sizeBytes: number, usageFlags: number) {
     if (!state.gpuDevice) return;
+    const alignedSize = Math.max(minimumBufferBytes, Math.ceil(sizeBytes / bufferAlignment) * bufferAlignment);
+    const limit = state.gpuDevice.limits.maxBufferSize;
+    if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0 || alignedSize > limit) {
+        throw new RangeError(`Invalid GPU buffer size ${sizeBytes} (aligned ${alignedSize}, device limit ${limit})`);
+    }
     let gpuUsage = GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
     if ((usageFlags & 1) !== 0) gpuUsage |= GPUBufferUsage.VERTEX;
     if ((usageFlags & 2) !== 0) gpuUsage |= GPUBufferUsage.INDEX;
@@ -362,7 +371,6 @@ export function createBuffer(handle: number, sizeBytes: number, usageFlags: numb
     if ((usageFlags & 8) !== 0 || (usageFlags & 16) !== 0) gpuUsage |= GPUBufferUsage.STORAGE;
     if ((usageFlags & 32) !== 0) gpuUsage |= GPUBufferUsage.INDIRECT;
 
-    const alignedSize = Math.max(256, (sizeBytes + 15) & ~15);
     const buf = state.gpuDevice.createBuffer({ size: alignedSize, usage: gpuUsage });
     state.buffers.set(handle, buf);
     state.bufferSizes.set(handle, alignedSize);
@@ -394,8 +402,7 @@ export function copyMemoryViewToScratch(memView: MemoryView, isStream: boolean) 
     const len = memView.byteLength;
     let buf = isStream ? state.streamScratch : state.uploadScratch;
     if (buf.byteLength < len) {
-        let next = buf.byteLength;
-        while (next < len) next *= 2;
+        const next = Math.max(len, Math.min(buf.byteLength * 2, state.gpuDevice?.limits.maxBufferSize ?? len));
         buf = new Uint8Array(next);
         if (isStream) state.streamScratch = buf;
         else state.uploadScratch = buf;
@@ -408,6 +415,12 @@ export function copyMemoryViewToScratch(memView: MemoryView, isStream: boolean) 
 export function writeBuffer(handle: number, dataView: MemoryView, dstOffset: number) {
     const buf = state.buffers.get(handle);
     if (!buf || !state.gpuDevice || dataView.byteLength === 0) return;
+    const size = state.bufferSizes.get(handle);
+    if (size === undefined || !Number.isSafeInteger(dstOffset) || dstOffset < 0 ||
+        dstOffset % writeAlignment !== 0 || dataView.byteLength % writeAlignment !== 0 ||
+        dstOffset > size - dataView.byteLength) {
+        throw new RangeError(`Invalid GPU buffer write: offset ${dstOffset}, bytes ${dataView.byteLength}, capacity ${size}`);
+    }
     const bytes = copyMemoryViewToScratch(dataView, false);
     state.gpuDevice.queue.writeBuffer(buf, dstOffset, bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }

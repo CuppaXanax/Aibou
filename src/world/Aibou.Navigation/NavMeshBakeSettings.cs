@@ -39,4 +39,41 @@ public readonly record struct NavMeshBakeSettings(
 
     /// <summary>Gets standard humanoid-scale navigation mesh bake settings.</summary>
     public static NavMeshBakeSettings Default => new();
+
+    /// <summary>Validates explicit settings. The zero-initialized struct requests the standard defaults.</summary>
+    public void Validate()
+    {
+        if (this == default)
+        {
+            return;
+        }
+
+        const int minimumPolygonVertices = 3;
+        const int maximumPolygonVertices = 6;
+        const float maximumSlopeDegrees = 89f;
+        Check(CellSize, nameof(CellSize), positive: true);
+        Check(CellHeight, nameof(CellHeight), positive: true);
+        Check(AgentHeight, nameof(AgentHeight), positive: true);
+        Check(AgentRadius, nameof(AgentRadius));
+        Check(AgentMaxClimb, nameof(AgentMaxClimb));
+        Check(AgentMaxSlopeDegrees, nameof(AgentMaxSlopeDegrees));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(AgentMaxSlopeDegrees, maximumSlopeDegrees);
+        ArgumentOutOfRangeException.ThrowIfNegative(RegionMinArea);
+        ArgumentOutOfRangeException.ThrowIfNegative(RegionMergeArea);
+        Check(EdgeMaxLength, nameof(EdgeMaxLength));
+        Check(EdgeMaxError, nameof(EdgeMaxError));
+        ArgumentOutOfRangeException.ThrowIfLessThan(MaxVertsPerPoly, minimumPolygonVertices);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(MaxVertsPerPoly, maximumPolygonVertices);
+        Check(DetailSampleDist, nameof(DetailSampleDist));
+        Check(DetailSampleMaxError, nameof(DetailSampleMaxError));
+
+        static void Check(float value, string name, bool positive = false)
+        {
+            if (!float.IsFinite(value) || value < 0 || (positive && value == 0))
+            {
+                throw new ArgumentOutOfRangeException(name, value, positive
+                    ? "Expected a finite positive value." : "Expected a finite nonnegative value.");
+            }
+        }
+    }
 }

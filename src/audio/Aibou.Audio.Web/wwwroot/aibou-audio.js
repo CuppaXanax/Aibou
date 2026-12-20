@@ -31,12 +31,15 @@ export function initAudio() {
     ensureContext();
 }
 export function loadSound(soundId, sampleRate, channels, interleavedFloat32) {
-    const ctx = ensureContext();
-    if (!ctx || channels < 1 || sampleRate <= 0)
-        return;
     const totalSamples = interleavedFloat32.length;
-    const frameCount = Math.floor(totalSamples / channels);
-    const audioBuffer = ctx.createBuffer(channels, Math.max(1, frameCount), sampleRate);
+    if (!Number.isSafeInteger(channels) || channels <= 0 || totalSamples === 0 || totalSamples % channels !== 0) {
+        throw new RangeError(`Expected complete audio frames: ${totalSamples} samples for ${channels} channels`);
+    }
+    const ctx = ensureContext();
+    if (!ctx || sampleRate <= 0)
+        return;
+    const frameCount = totalSamples / channels;
+    const audioBuffer = ctx.createBuffer(channels, frameCount, sampleRate);
     for (let ch = 0; ch < channels; ch++) {
         const channelData = audioBuffer.getChannelData(ch);
         for (let i = 0; i < frameCount; i++) {

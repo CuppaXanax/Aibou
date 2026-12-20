@@ -9,7 +9,7 @@ namespace Aibou.Navigation;
 /// </summary>
 public sealed class NullNavigationWorld : INavigationWorld
 {
-    private const int MaxAgents = 1024;
+    private const int InitialAgentCapacity = 1024;
     private const int MaxObstacles = 256;
     private const int MaxAsyncRequests = 256;
 
@@ -39,7 +39,7 @@ public sealed class NullNavigationWorld : INavigationWorld
         public Vector3 End;
     }
 
-    private readonly AgentSlot[] _agents = new AgentSlot[MaxAgents];
+    private AgentSlot[] _agents = new AgentSlot[InitialAgentCapacity];
     private readonly ObstacleSlot[] _obstacles = new ObstacleSlot[MaxObstacles];
     private readonly AsyncRequestSlot[] _requests = new AsyncRequestSlot[MaxAsyncRequests];
     private uint _nextMeshId = 1;
@@ -66,6 +66,7 @@ public sealed class NullNavigationWorld : INavigationWorld
             return NavMeshHandle.Invalid;
         }
 
+        settings.Validate();
         _hasMesh = true;
         return new NavMeshHandle(_nextMeshId++);
     }
@@ -196,6 +197,11 @@ public sealed class NullNavigationWorld : INavigationWorld
     /// <inheritdoc />
     public NavAgentHandle AddAgent(Vector3 position, in NavAgentParams parameters)
     {
+        if (ActiveAgentCount == _agents.Length)
+        {
+            Array.Resize(ref _agents, checked(_agents.Length * 2));
+        }
+
         for (int i = 0; i < _agents.Length; i++)
         {
             if (!_agents[i].Active)
@@ -204,8 +210,8 @@ public sealed class NullNavigationWorld : INavigationWorld
                 {
                     Active = true,
                     Position = position,
-                    MaxSpeed = parameters.MaxSpeed > 0f ? parameters.MaxSpeed : 3.5f,
-                    Radius = parameters.Radius > 0f ? parameters.Radius : 0.6f,
+                    MaxSpeed = parameters.MaxSpeed > 0f ? parameters.MaxSpeed : NavAgentParams.Default.MaxSpeed,
+                    Radius = parameters.Radius > 0f ? parameters.Radius : NavAgentParams.Default.Radius,
                 };
                 ActiveAgentCount++;
                 return new NavAgentHandle((uint)(i + 1));

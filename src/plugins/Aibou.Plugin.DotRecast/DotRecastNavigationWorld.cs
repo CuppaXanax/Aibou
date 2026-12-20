@@ -19,7 +19,7 @@ public sealed class DotRecastNavigationWorld : INavigationWorld
 {
     private const int MaxPolys = 256;
     private const int MaxStraightPath = 256;
-    private const int MaxAgents = 1024;
+    private const int InitialAgentCapacity = 1024;
     private const int MaxObstacles = 256;
     private const int MaxAsyncRequests = 256;
     private const int DefaultWalkableFlag = 1;
@@ -40,7 +40,7 @@ public sealed class DotRecastNavigationWorld : INavigationWorld
         public Vector3[] Waypoints;
     }
 
-    private readonly DtCrowdAgent?[] _agentSlots = new DtCrowdAgent?[MaxAgents];
+    private DtCrowdAgent?[] _agentSlots = new DtCrowdAgent?[InitialAgentCapacity];
     private readonly DtCrowdAgent?[] _obstacleSlots = new DtCrowdAgent?[MaxObstacles];
     private readonly AsyncRequestSlot[] _asyncRequests = new AsyncRequestSlot[MaxAsyncRequests];
 
@@ -90,9 +90,8 @@ public sealed class DotRecastNavigationWorld : INavigationWorld
             return NavMeshHandle.Invalid;
         }
 
-        NavMeshBakeSettings resolved = settings.CellSize <= 0f || settings.CellHeight <= 0f
-            ? NavMeshBakeSettings.Default
-            : settings;
+        settings.Validate();
+        NavMeshBakeSettings resolved = settings == default ? NavMeshBakeSettings.Default : settings;
 
         float[] flatVerts = new float[vertices.Length * 3];
         Vector3 min = vertices[0] - _originOffset;
@@ -111,7 +110,7 @@ public sealed class DotRecastNavigationWorld : INavigationWorld
         int[] faces = triangleIndices.ToArray();
         var geom = new RcSampleInputGeomProvider(flatVerts, faces);
 
-        int maxVertsPerPoly = Math.Clamp(resolved.MaxVertsPerPoly, 3, 6);
+        int maxVertsPerPoly = resolved.MaxVertsPerPoly;
         var walkableAreaMod = new RcAreaModification(1);
 
         var cfg = new RcConfig(
@@ -493,17 +492,19 @@ public sealed class DotRecastNavigationWorld : INavigationWorld
 
         if (freeSlot < 0)
         {
-            return NavAgentHandle.Invalid;
+            freeSlot = _agentSlots.Length;
+            Array.Resize(ref _agentSlots, checked(freeSlot * 2));
         }
 
+        var defaults = NavAgentParams.Default;
         var agentParams = new DtCrowdAgentParams
         {
-            radius = parameters.Radius > 0f ? parameters.Radius : 0.6f,
-            height = parameters.Height > 0f ? parameters.Height : 2.0f,
-            maxAcceleration = parameters.MaxAcceleration > 0f ? parameters.MaxAcceleration : 8.0f,
-            maxSpeed = parameters.MaxSpeed > 0f ? parameters.MaxSpeed : 3.5f,
-            collisionQueryRange = parameters.CollisionQueryRange > 0f ? parameters.CollisionQueryRange : 7.2f,
-            pathOptimizationRange = parameters.PathOptimizationRange > 0f ? parameters.PathOptimizationRange : 18.0f,
+            radius = parameters.Radius > 0f ? parameters.Radius : defaults.Radius,
+            height = parameters.Height > 0f ? parameters.Height : defaults.Height,
+            maxAcceleration = parameters.MaxAcceleration > 0f ? parameters.MaxAcceleration : defaults.MaxAcceleration,
+            maxSpeed = parameters.MaxSpeed > 0f ? parameters.MaxSpeed : defaults.MaxSpeed,
+            collisionQueryRange = parameters.CollisionQueryRange > 0f ? parameters.CollisionQueryRange : defaults.CollisionQueryRange,
+            pathOptimizationRange = parameters.PathOptimizationRange > 0f ? parameters.PathOptimizationRange : defaults.PathOptimizationRange,
             separationWeight = parameters.SeparationWeight,
             obstacleAvoidanceType = Math.Clamp((int)parameters.AvoidanceQuality, 0, 3),
             queryFilterType = 0,

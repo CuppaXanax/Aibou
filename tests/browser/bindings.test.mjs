@@ -1,8 +1,40 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initWebGpu } from '../../src/graphics/Aibou.Rhi.WebGpu/wwwroot/resources.js';
+import { createBuffer, initWebGpu, writeBuffer } from '../../src/graphics/Aibou.Rhi.WebGpu/wwwroot/resources.js';
+import { loadSound } from '../../src/audio/Aibou.Audio.Web/wwwroot/aibou-audio.js';
 import { state } from '../../src/graphics/Aibou.Rhi.WebGpu/wwwroot/state.js';
 import { getOrCreateLightingGroup2BindGroup } from '../../src/graphics/Aibou.Rhi.WebGpu/wwwroot/bind-groups.js';
+
+test('buffer alignment does not wrap at the signed integer boundary', () => {
+    const prior = state.gpuDevice;
+    const usage = globalThis.GPUBufferUsage;
+    globalThis.GPUBufferUsage = { COPY_DST: 1, COPY_SRC: 2 };
+    const handle = 42;
+    const limit = 2 ** 31 + 16;
+    let writes = 0;
+    state.gpuDevice = { limits: { maxBufferSize: limit }, createBuffer: desc => desc,
+        queue: { writeBuffer() { writes++; } } };
+    try {
+        createBuffer(handle, limit - 1, 0);
+        assert.equal(state.bufferSizes.get(handle), limit);
+        assert.throws(() => createBuffer(handle, limit + 1, 0), RangeError);
+        const word = { byteLength: 4, copyTo() {} };
+        writeBuffer(handle, word, limit - 4);
+        assert.throws(() => writeBuffer(handle, word, limit), RangeError);
+        assert.throws(() => writeBuffer(handle, word, 1), RangeError);
+        assert.equal(writes, 1);
+    } finally {
+        state.gpuDevice = prior;
+        globalThis.GPUBufferUsage = usage;
+        state.buffers.delete(handle);
+        state.bufferSizes.delete(handle);
+    }
+});
+
+test('audio requires a positive number of complete interleaved frames', () => {
+    assert.throws(() => loadSound(1, 48000, 2, []), RangeError);
+    assert.throws(() => loadSound(1, 48000, 2, [0, 0, 0]), RangeError);
+});
 
 test('sprite mirrors and lighting depth bind the resources emitted by the device', async () => {
     globalThis.GPUTextureUsage = { RENDER_ATTACHMENT: 1, COPY_SRC: 2, COPY_DST: 4, TEXTURE_BINDING: 8 };

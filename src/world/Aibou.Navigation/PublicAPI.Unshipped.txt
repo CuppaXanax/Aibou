@@ -113,6 +113,7 @@ Aibou.Navigation.NavMeshBakeSettings.RegionMergeArea.get -> int
 Aibou.Navigation.NavMeshBakeSettings.RegionMergeArea.init -> void
 Aibou.Navigation.NavMeshBakeSettings.RegionMinArea.get -> int
 Aibou.Navigation.NavMeshBakeSettings.RegionMinArea.init -> void
+Aibou.Navigation.NavMeshBakeSettings.Validate() -> void
 Aibou.Navigation.NavMeshHandle
 Aibou.Navigation.NavMeshHandle.IsValid.get -> bool
 Aibou.Navigation.NavMeshHandle.NavMeshHandle() -> void

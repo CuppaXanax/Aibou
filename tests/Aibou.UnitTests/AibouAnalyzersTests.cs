@@ -42,6 +42,33 @@ public sealed class AibouAnalyzersTests
     }
 
     [Fact]
+    public async Task PolicyLiteralAnalyzer_FlagsAnonymousLimitsAndConfigurationKeysOnly()
+    {
+        const string source = """
+            using System;
+            class Config
+            {
+                const int Size = 256;
+                const string Key = "NAMED_KEY";
+                byte[] storage = new byte[4096];
+                byte[] named = new byte[Size];
+                void Read(int count)
+                {
+                    Span<int> chain = stackalloc int[64];
+                    var key = Environment.GetEnvironmentVariable("INLINE_KEY");
+                    var namedKey = Environment.GetEnvironmentVariable(Key);
+                    int size = Math.Min(count, 128);
+                    int limit = Math.Min(count, Size);
+                    Console.WriteLine("ordinary message");
+                }
+            }
+            """;
+        var diagnostics = await RunAnalyzerAsync(new PolicyLiteralAnalyzer(), "Aibou.Core", source);
+        Assert.Equal(4, diagnostics.Count(d => d.Id == "AIBOU073"));
+        Assert.Empty(await RunAnalyzerAsync(new PolicyLiteralAnalyzer(), "Aibou.Core", source, "Generated.g.cs"));
+    }
+
+    [Fact]
     public async Task VendorLeakAnalyzer_FiresOnVendorCommentInNonVendorAssembly()
     {
         const string source = """
