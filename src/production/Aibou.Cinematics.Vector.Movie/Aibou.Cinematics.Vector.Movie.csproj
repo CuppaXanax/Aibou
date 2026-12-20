@@ -7,7 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\animation\Aibou.Animation.Vector\Aibou.Animation.Vector.csproj" />
     <ProjectReference Include="..\..\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
-    <ProjectReference Include="..\..\production\Aibou.Cinematics.Movie\Aibou.Cinematics.Movie.csproj" />
-    <ProjectReference Include="..\Aibou.Plugin.FFmpeg\Aibou.Plugin.FFmpeg.csproj" />
+    <ProjectReference Include="..\Aibou.Cinematics.Movie\Aibou.Cinematics.Movie.csproj" />
+    <ProjectReference Include="..\..\plugins\Aibou.Plugin.FFmpeg\Aibou.Plugin.FFmpeg.csproj" />
   </ItemGroup>
 </Project>

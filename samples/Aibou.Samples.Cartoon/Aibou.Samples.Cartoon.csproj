@@ -5,7 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.Vector\Aibou.Animation.Vector.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.Vector.Preview\Aibou.Animation.Vector.Preview.csproj" />
-    <ProjectReference Include="..\..\src\plugins\Aibou.Cinematics.Vector.Movie\Aibou.Cinematics.Vector.Movie.csproj" />
+    <ProjectReference Include="..\..\src\production\Aibou.Cinematics.Vector.Movie\Aibou.Cinematics.Vector.Movie.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
     <PackageReference Include="StbImageSharp" Version="2.30.15" />
   </ItemGroup>

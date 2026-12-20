@@ -18,7 +18,7 @@
     <ProjectReference Include="..\..\src\production\Aibou.Media\Aibou.Media.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.Vector\Aibou.Animation.Vector.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.Vector.Preview\Aibou.Animation.Vector.Preview.csproj" />
-    <ProjectReference Include="..\..\src\plugins\Aibou.Cinematics.Vector.Movie\Aibou.Cinematics.Vector.Movie.csproj" />
+    <ProjectReference Include="..\..\src\production\Aibou.Cinematics.Vector.Movie\Aibou.Cinematics.Vector.Movie.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.MotionCapture\Aibou.Animation.MotionCapture.csproj" />
     <Compile Include="..\CapturePlaybackProbe.cs" />
     <ProjectReference Include="..\..\src\production\Aibou.Cinematics.Movie\Aibou.Cinematics.Movie.csproj" />

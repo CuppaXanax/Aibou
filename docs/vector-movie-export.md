@@ -1,6 +1,6 @@
 # Vector movie export
 
-Reference `src/plugins/Aibou.Cinematics.Vector.Movie/Aibou.Cinematics.Vector.Movie.csproj`
+Reference `src/production/Aibou.Cinematics.Vector.Movie/Aibou.Cinematics.Vector.Movie.csproj`
 and call:
 
 ```csharp

@@ -68,7 +68,6 @@
   <Folder Name="/src/plugins/">
     <Project Path="src/plugins/Aibou.Plugin.FFmpeg/Aibou.Plugin.FFmpeg.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.LibDataChannel/Aibou.Plugin.LibDataChannel.csproj" />
-    <Project Path="src/plugins/Aibou.Cinematics.Vector.Movie/Aibou.Cinematics.Vector.Movie.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Avalonia/Aibou.Plugin.Avalonia.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Jolt/Aibou.Plugin.Jolt.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Box2D/Aibou.Plugin.Box2D.csproj" />
@@ -77,6 +76,7 @@
   <Folder Name="/src/production/">
     <Project Path="src/production/Aibou.Cinematics/Aibou.Cinematics.csproj" />
     <Project Path="src/production/Aibou.Cinematics.Movie/Aibou.Cinematics.Movie.csproj" />
+    <Project Path="src/production/Aibou.Cinematics.Vector.Movie/Aibou.Cinematics.Vector.Movie.csproj" />
     <Project Path="src/production/Aibou.Compositing/Aibou.Compositing.csproj" />
     <Project Path="src/production/Aibou.Media/Aibou.Media.csproj" />
   </Folder>
