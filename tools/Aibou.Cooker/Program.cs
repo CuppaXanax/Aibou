@@ -1,3 +1,5 @@
+using System.Globalization;
+using Aibou.Content.Importers;
 using Aibou.Cooker;
 
 const string usage = "Usage: Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>] [--dxc <path>]";
@@ -9,13 +11,26 @@ if (!TryParse(args, out string? source, out string? output, out string? target, 
 
 try
 {
-    (int cooked, int reused) = await ContentCooker.BuildAsync(
+    CookBuildResult result = await ContentCooker.BuildWithDiagnosticsAsync(
         source!,
         output!,
         target!,
         configuration!,
         dxcPath: dxcPath);
-    Console.WriteLine($"{cooked} cooked, {reused} reused for {target}. Runtime package: {Path.GetFullPath(Path.Combine(output!, "package"))}");
+    foreach (CookSkinningDiagnostic item in result.SkinningDiagnostics)
+    {
+        SkinInfluenceReductionDiagnostic diagnostic = item.Diagnostic;
+        Console.Error.WriteLine(string.Format(
+            CultureInfo.InvariantCulture,
+            "{0}: warning AIBOU2001: Mesh '{1}' reduced skin influences on {2} vertices (maximum discarded weight {3:R}; total discarded weight {4:R}).",
+            Path.GetFullPath(Path.Combine(source!, item.SourcePath)),
+            diagnostic.MeshName,
+            diagnostic.ReducedVertexCount,
+            diagnostic.MaximumDiscardedWeight,
+            diagnostic.TotalDiscardedWeight));
+    }
+
+    Console.WriteLine($"{result.Cooked} cooked, {result.Reused} reused for {target}. Runtime package: {Path.GetFullPath(Path.Combine(output!, "package"))}");
     return 0;
 }
 catch (Exception exception)

@@ -1,3 +1,5 @@
+using Aibou.Content.Importers;
+
 namespace Aibou.Content.Cooking;
 
 /// <summary>
@@ -10,6 +12,7 @@ namespace Aibou.Content.Cooking;
 /// <param name="UpToDate">Whether cooker-local work was reused.</param>
 /// <param name="CookerName">Name of the cooker that produced the output.</param>
 /// <param name="AlignmentBytes">Required power-of-two payload alignment, in bytes.</param>
+/// <param name="SkinningDiagnostics">Influence reductions performed while importing this model, if applicable.</param>
 public readonly record struct AssetCookResult(
     string SourceRelativePath,
     string OutputRelativePath,
@@ -17,4 +20,5 @@ public readonly record struct AssetCookResult(
     long CookedBytes,
     bool UpToDate,
     string CookerName,
-    int AlignmentBytes = 16);
+    int AlignmentBytes = 16,
+    IReadOnlyList<SkinInfluenceReductionDiagnostic>? SkinningDiagnostics = null);

@@ -6,21 +6,21 @@ using Aibou.Content.Serialization;
 
 namespace Aibou.Cooker;
 
-public sealed class ModelCooker : IAssetCooker
+internal sealed class ModelCooker : IAssetCooker
 {
-    private readonly IAssetImporter[] _importers =
-    [
-        new GltfAssetImporter(),
-        new VrmAssetImporter(),
-        new VrmaAssetImporter(),
-        new PmxAssetImporter()
-    ];
+    private readonly IAssetImporter[] _importers;
+
+    internal ModelCooker()
+        : this(new GltfAssetImporter(), new VrmAssetImporter(), new VrmaAssetImporter(), new PmxAssetImporter())
+    {
+    }
+
+    internal ModelCooker(params IAssetImporter[] importers) =>
+        _importers = importers ?? throw new ArgumentNullException(nameof(importers));
 
     public string Name => nameof(ModelCooker);
     public string AssetType => "model";
-    public int Version => 2;
-    /// <summary>Diagnostics for influence reductions performed by the most recent model cook.</summary>
-    public IReadOnlyList<SkinInfluenceReductionDiagnostic> SkinningDiagnostics { get; private set; } = [];
+    public int Version => 3;
 
     public bool CanCook(string sourcePath) =>
         Path.GetExtension(sourcePath).ToLowerInvariant() is ".glb" or ".vrm" or ".vrma" or ".pmx";
@@ -49,27 +49,34 @@ public sealed class ModelCooker : IAssetCooker
         AssetCookContext context,
         CancellationToken cancellationToken = default)
     {
-        SkinningDiagnostics = [];
         byte[] sourceBytes = await File.ReadAllBytesAsync(context.SourcePath, cancellationToken).ConfigureAwait(false);
         IAssetImporter importer = _importers.FirstOrDefault(candidate => candidate.CanImport(context.SourceRelativePath))
             ?? throw new InvalidDataException(
                 $"Model '{context.SourceRelativePath}' has no registered source importer. Use a binary .glb, .vrm, .vrma, or .pmx asset.");
 
-        AibouModelPackage package;
+        ModelImportResult importResult;
         using (var source = new MemoryStream(sourceBytes, writable: false))
         {
-            package = await importer.ImportModelAsync(
-                context.SourcePath,
-                source,
-                cancellationToken).ConfigureAwait(false);
+            importResult = importer switch
+            {
+                GltfAssetImporter gltf => await gltf.ImportModelWithDiagnosticsAsync(
+                    context.SourcePath,
+                    source,
+                    cancellationToken).ConfigureAwait(false),
+                VrmAssetImporter vrm => await vrm.ImportModelWithDiagnosticsAsync(
+                    context.SourcePath,
+                    source,
+                    cancellationToken).ConfigureAwait(false),
+                _ => new ModelImportResult(
+                    await importer.ImportModelAsync(
+                        context.SourcePath,
+                        source,
+                        cancellationToken).ConfigureAwait(false),
+                    [])
+            };
         }
 
-        SkinningDiagnostics = importer switch
-        {
-            GltfAssetImporter gltf => gltf.SkinningDiagnostics.ToArray(),
-            VrmAssetImporter vrm => vrm.SkinningDiagnostics.ToArray(),
-            _ => []
-        };
+        AibouModelPackage package = importResult.Package;
 
         for (int i = 0; i < package.Meshes.Count; i++)
         {
@@ -83,7 +90,7 @@ public sealed class ModelCooker : IAssetCooker
                     mesh.MorphTargets);
                 mesh = new AibouMesh
                 {
-                    HeadBoneIndex = mesh.HeadBoneIndex,
+                    HeadBoneIndex = package.Meshes[i].HeadBoneIndex,
                     Name = mesh.Name,
                     Vertices = mesh.Vertices,
                     SkinInfluenceRanges = package.Meshes[i].SkinInfluenceRanges,
@@ -134,7 +141,8 @@ public sealed class ModelCooker : IAssetCooker
             output.Length,
             false,
             Name,
-            AlignmentBytes: 16);
+            AlignmentBytes: 16,
+            SkinningDiagnostics: importResult.SkinningDiagnostics);
     }
 
     private static void CookModelTextures(AibouModelPackage package, string target)

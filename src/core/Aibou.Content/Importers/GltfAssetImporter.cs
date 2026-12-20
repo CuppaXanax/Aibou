@@ -20,10 +20,7 @@ public sealed class GltfAssetImporter : IAssetImporter
 
     private readonly IReadOnlyList<IGltfExtensionHandler> _extensionHandlers;
     private readonly GltfSkinningOptions _skinningOptions;
-    private readonly List<SkinInfluenceReductionDiagnostic> _skinningDiagnostics = [];
     internal bool GenerateLods { get; set; } = true;
-    /// <summary>Diagnostics for influence reductions performed by the most recent import.</summary>
-    public IReadOnlyList<SkinInfluenceReductionDiagnostic> SkinningDiagnostics => _skinningDiagnostics;
 
     /// <summary>Initializes a new <see cref="GltfAssetImporter"/> with no extension handlers.</summary>
     public GltfAssetImporter()
@@ -54,10 +51,19 @@ public sealed class GltfAssetImporter : IAssetImporter
         uri.EndsWith(".glb", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Loads and imports a model asynchronously, returning the imported asset when complete.</summary>
-    public async Task<AibouModelPackage> ImportModelAsync(string uri, Stream stream, CancellationToken cancellationToken = default)
+    public async Task<AibouModelPackage> ImportModelAsync(string uri, Stream stream, CancellationToken cancellationToken = default) =>
+        (await ImportModelWithDiagnosticsAsync(uri, stream, cancellationToken).ConfigureAwait(false)).Package;
+
+    /// <summary>Imports a model and returns influence-reduction diagnostics scoped to that import.</summary>
+    public async Task<ModelImportResult> ImportModelWithDiagnosticsAsync(
+        string uri,
+        Stream stream,
+        CancellationToken cancellationToken = default)
     {
         var (jsonBytes, binBytes) = await ReadGlbAsync(uri, stream, cancellationToken).ConfigureAwait(false);
-        return ImportModel(uri, jsonBytes, binBytes);
+        var skinningDiagnostics = new List<SkinInfluenceReductionDiagnostic>();
+        AibouModelPackage package = ImportModel(uri, jsonBytes, binBytes, skinningDiagnostics);
+        return new ModelImportResult(package, skinningDiagnostics.ToArray());
     }
 
     internal static async Task<(ReadOnlyMemory<byte> Json, ReadOnlyMemory<byte> Bin)> ReadGlbAsync(
@@ -118,9 +124,12 @@ public sealed class GltfAssetImporter : IAssetImporter
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "StbImageSharp throws System.Exception on malformed embedded glTF images; skip gracefully.")]
-    private AibouModelPackage ImportModel(string uri, ReadOnlyMemory<byte> jsonBytes, ReadOnlyMemory<byte> binBytes)
+    private AibouModelPackage ImportModel(
+        string uri,
+        ReadOnlyMemory<byte> jsonBytes,
+        ReadOnlyMemory<byte> binBytes,
+        List<SkinInfluenceReductionDiagnostic> skinningDiagnostics)
     {
-        _skinningDiagnostics.Clear();
         using JsonDocument doc = JsonDocument.Parse(jsonBytes);
         JsonElement root = doc.RootElement;
         var pkg = new AibouModelPackage { Name = Path.GetFileNameWithoutExtension(uri) };
@@ -217,7 +226,13 @@ public sealed class GltfAssetImporter : IAssetImporter
                     foreach (var prim in primsEl.EnumerateArray())
                     {
                         int matIdx = prim.TryGetProperty("material", out var matProp) ? matProp.GetInt32() : 0;
-                        pkg.Meshes.Add(ParsePrimitive($"{meshName}_p{primIdx}", root, prim, binBytes.Span, rotateRoot180Y));
+                        pkg.Meshes.Add(ParsePrimitive(
+                            $"{meshName}_p{primIdx}",
+                            root,
+                            prim,
+                            binBytes.Span,
+                            rotateRoot180Y,
+                            skinningDiagnostics));
                         pkg.MeshMaterialIndices.Add(matIdx);
                         primIdx++;
                     }
@@ -580,7 +595,13 @@ public sealed class GltfAssetImporter : IAssetImporter
         };
     }
 
-    private AibouMesh ParsePrimitive(string meshName, JsonElement root, JsonElement prim, ReadOnlySpan<byte> bin, bool normalizeVrm0)
+    private AibouMesh ParsePrimitive(
+        string meshName,
+        JsonElement root,
+        JsonElement prim,
+        ReadOnlySpan<byte> bin,
+        bool normalizeVrm0,
+        List<SkinInfluenceReductionDiagnostic> skinningDiagnostics)
     {
         var attrs = prim.GetProperty("attributes");
         Vector3[] positions = ReadVec3Array(root, attrs.GetProperty("POSITION").GetInt32(), bin);
@@ -778,7 +799,7 @@ public sealed class GltfAssetImporter : IAssetImporter
         }
         if (reducedVertices > 0)
         {
-            _skinningDiagnostics.Add(new SkinInfluenceReductionDiagnostic(
+            skinningDiagnostics.Add(new SkinInfluenceReductionDiagnostic(
                 meshName, reducedVertices, maxDiscardedWeight, totalDiscardedWeight));
         }
         AibouMesh meshResult = GeometryPreprocessor.BuildLodsAndMeshlets(meshName, vertices, indices, morphs.ToArray(), GenerateLods);

@@ -31,9 +31,6 @@ public sealed class VrmAssetImporter : IAssetImporter
         _gltfImporter = new GltfAssetImporter([new VrmGltfExtensionHandler()], skinningOptions);
     }
 
-    /// <summary>Diagnostics for influence reductions performed by the most recent import.</summary>
-    public IReadOnlyList<SkinInfluenceReductionDiagnostic> SkinningDiagnostics => _gltfImporter.SkinningDiagnostics;
-
     /// <summary>Gets the importer name.</summary>
     public string Name => "VrmImporter";
 
@@ -44,6 +41,13 @@ public sealed class VrmAssetImporter : IAssetImporter
     /// <summary>Imports a VRM 0.x or VRM 1.0 asset stream into an <see cref="AibouModelPackage"/>.</summary>
     public Task<AibouModelPackage> ImportModelAsync(string uri, Stream stream, CancellationToken cancellationToken = default) =>
         _gltfImporter.ImportModelAsync(uri, stream, cancellationToken);
+
+    /// <summary>Imports a VRM model and returns influence-reduction diagnostics scoped to that import.</summary>
+    public Task<ModelImportResult> ImportModelWithDiagnosticsAsync(
+        string uri,
+        Stream stream,
+        CancellationToken cancellationToken = default) =>
+        _gltfImporter.ImportModelWithDiagnosticsAsync(uri, stream, cancellationToken);
 
     private sealed class VrmGltfExtensionHandler : IGltfExtensionHandler, IGltfBindingHandler
     {
