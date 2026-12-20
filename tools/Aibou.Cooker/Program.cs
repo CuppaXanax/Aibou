@@ -126,6 +126,5 @@ static bool TryParse(
 
     return seen.Contains("--source") &&
         seen.Contains("--output") &&
-        seen.Contains("--target") &&
-        seen.IsSubsetOf(["--source", "--output", "--target", "--configuration", "--dxc"]);
+        seen.Contains("--target");
 }
