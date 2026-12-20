@@ -14,6 +14,7 @@ public sealed class TransformStorage : ISpatialStorage
 {
     private const byte FlagDirty = 1 << 1;
     private const byte FlagDescendantsDirty = 1 << 2;
+    private const int FlagAlreadyPropagated = 1 << 3;
     private const int ParallelPropagationThreshold = 32;
     private const int ParallelPropagationBatchSize = 16;
 
@@ -259,6 +260,7 @@ public sealed class TransformStorage : ISpatialStorage
     public void MarkDirty(int slotIndex)
     {
         WorldAccessGuard.CheckWrite(_world, AccessToken);
+        Interlocked.And(ref _flags[slotIndex], ~FlagAlreadyPropagated);
         Interlocked.Or(ref _flags[slotIndex], FlagDirty);
         for (int parent = _parentSlots[slotIndex]; parent >= 0; parent = _parentSlots[parent])
         {
@@ -359,7 +361,7 @@ public sealed class TransformStorage : ISpatialStorage
 
             int f = _flags[i];
 
-            if (prevMats is not null)
+            if (prevMats is not null && (f & FlagAlreadyPropagated) == 0)
             {
                 prevMats[i] = worldMats[i];
             }
@@ -371,11 +373,13 @@ public sealed class TransformStorage : ISpatialStorage
                 {
                     worldMats[i] = ComposeLocalMatrix(i);
                     bool retainDirty = !wholeForest && (f & FlagDirty) != 0 && Hierarchy.FirstChild(i) >= 0;
-                    _flags[i] = wholeForest ? 0 : (f & ~FlagDirty) | (retainDirty ? FlagDirty : 0);
+                    _flags[i] = wholeForest
+                        ? 0
+                        : (f & ~FlagDirty) | (retainDirty ? FlagDirty | FlagAlreadyPropagated : 0);
                 }
                 for (; child >= 0; child = Hierarchy.NextDescendant(child))
                 {
-                    if (prevMats is not null)
+                    if (prevMats is not null && (_flags[child] & FlagAlreadyPropagated) == 0)
                     {
                         prevMats[child] = worldMats[child];
                     }
@@ -387,7 +391,7 @@ public sealed class TransformStorage : ISpatialStorage
             {
                 worldMats[i] = ComputeWorldMatrix(i);
                 bool retainDirty = (f & FlagDirty) != 0 && Hierarchy.FirstChild(i) >= 0;
-                _flags[i] = (f & ~FlagDirty) | (retainDirty ? FlagDirty : 0);
+                _flags[i] = (f & ~FlagDirty) | (retainDirty ? FlagDirty | FlagAlreadyPropagated : 0);
             }
         }
     }
@@ -473,7 +477,7 @@ public sealed class TransformStorage : ISpatialStorage
 
             if (changed)
             {
-                if (previous is not null)
+                if (previous is not null && (flags & FlagAlreadyPropagated) == 0)
                 {
                     previous[slot] = worldMats[slot];
                 }
@@ -505,6 +509,10 @@ public sealed class TransformStorage : ISpatialStorage
 
         int highWater = _registry.HighWaterSlot;
         var worldMats = _worldMatrices;
+        if (worldMats is not null)
+        {
+            PropagateWorldMatrices();
+        }
         var prevMats = _previousWorldMatrices;
 
         for (int i = 0; i < highWater; i++)
@@ -533,15 +541,7 @@ public sealed class TransformStorage : ISpatialStorage
                     continue;
                 }
 
-                if ((_flags[i] & FlagDirty) == 0)
-                {
-                    worldMats[i].Translation += localShiftDelta;
-                }
-                else
-                {
-                    worldMats[i] = ComputeWorldMatrix(i);
-                    _flags[i] = 0;
-                }
+                worldMats[i].Translation += localShiftDelta;
 
                 if (prevMats is not null)
                 {

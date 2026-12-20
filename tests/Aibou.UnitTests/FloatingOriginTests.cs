@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Reflection;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Math;
@@ -121,6 +122,51 @@ public sealed class FloatingOriginTests
     }
 
     [Fact]
+    public void ShiftOriginPropagatesDirtyParentsBeforeTranslatingCachedChildren()
+    {
+        using var world = new EntityWorld(maxEntities: 16, space: WorldSpace.Space3D);
+        Entity root = world.Spawn();
+        Entity child = world.Spawn();
+        child.SetParent(root);
+        world.PropagateSpatial();
+
+        root.Position = new Vector3(5, 0, 0);
+        world.ShiftOrigin(Vector3.UnitX);
+        world.PropagateSpatial();
+
+        Matrix4x4 cachedChild = world.Transforms.ReadOnlyWorldMatrices[child.Id.SlotIndex];
+        Matrix4x4 computedChild = world.Transforms.GetWorldMatrix(child.Id.SlotIndex);
+        Assert.Equal(6f, cachedChild.Translation.X);
+        Assert.Equal(computedChild, cachedChild);
+    }
+
+    [Fact]
+    public void ShiftOriginAfterPartialRangePreservesDirtyGrandchildPropagation()
+    {
+        using var world = new EntityWorld(maxEntities: 16, space: WorldSpace.Space3D);
+        world.Transforms.EnsureWorldMatricesAllocated(includePreviousMatrices: true);
+        Entity root = world.Spawn();
+        Entity child = world.Spawn();
+        Entity grandchild = world.Spawn();
+        child.SetParent(root);
+        grandchild.SetParent(child);
+        child.Position = Vector3.UnitX;
+        grandchild.Position = Vector3.UnitX;
+        world.PropagateSpatial();
+
+        root.Position = new Vector3(5, 0, 0);
+        world.Transforms.PropagateWorldMatricesRange(root.Id.SlotIndex, root.Id.SlotIndex + 1);
+        world.ShiftOrigin(Vector3.UnitX);
+        world.PropagateSpatial();
+
+        Matrix4x4 cachedGrandchild = world.Transforms.ReadOnlyWorldMatrices[grandchild.Id.SlotIndex];
+        Matrix4x4 computedGrandchild = world.Transforms.GetWorldMatrix(grandchild.Id.SlotIndex);
+        Assert.Equal(8f, cachedGrandchild.Translation.X);
+        Assert.Equal(computedGrandchild, cachedGrandchild);
+        Assert.Equal(1f, GetPreviousWorldMatrix(world.Transforms, root.Id.SlotIndex).Translation.X);
+    }
+
+    [Fact]
     public void CameraState_And_RenderScene_ShiftOrigin_PreservesTaaMotionVectorContinuity()
     {
         var scene = new RenderScene(maxInstances: 32);
@@ -237,5 +283,15 @@ public sealed class FloatingOriginTests
     {
         Vector4 clip = Vector4.Transform(new Vector4(worldPos, 1f), viewProj);
         return new Vector2(clip.X / clip.W, clip.Y / clip.W);
+    }
+
+    private static Matrix4x4 GetPreviousWorldMatrix(TransformStorage transforms, int slot)
+    {
+        var field = typeof(TransformStorage).GetField(
+            "_previousWorldMatrices",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        var matrices = (Matrix4x4[]?)field?.GetValue(transforms);
+        Assert.NotNull(matrices);
+        return matrices![slot];
     }
 }
