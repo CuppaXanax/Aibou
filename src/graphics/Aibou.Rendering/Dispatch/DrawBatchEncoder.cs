@@ -131,9 +131,21 @@ internal sealed class DrawBatchEncoder
 
     internal void WriteFallbackConstants(IRhiCommandList cmd, in DrawRootConstants rc)
     {
-        DrawRootConstants copy = rc;
-        MemoryMarshal.Cast<DrawRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref copy, 1)).CopyTo(_rootConstScratch);
-        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 24));
+        PackFallbackConstants(in rc, _rootConstScratch);
+        cmd.SetRootConstants(0, _rootConstScratch);
+    }
+
+    internal static void PackFallbackConstants(in DrawRootConstants constants, Span<uint> destination)
+    {
+        if (destination.Length < 40)
+        {
+            throw new ArgumentException("Fallback root constants require a 40-DWORD destination.", nameof(destination));
+        }
+
+        Span<uint> fullConstants = destination[..40];
+        fullConstants.Clear();
+        DrawRootConstants copy = constants;
+        MemoryMarshal.Cast<DrawRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref copy, 1)).CopyTo(fullConstants);
     }
 
     internal bool TryGetPreSkinnedVertexBuffer(
@@ -166,6 +178,7 @@ internal sealed class DrawBatchEncoder
         cmd.SetShaderResourceBuffer(2, _bones.CurrentBuffer, boneByteOffset);
         cmd.SetShaderResourceBuffer(3, _bones.PreviousBuffer, boneByteOffset);
         cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, gpuMesh.MorphDeltaBuffer);
+        cmd.SetShaderResourceBuffer(RootSlots.SkinInfluences, gpuMesh.SkinInfluenceBuffer);
         if (bindSmoothedNormals)
         {
             cmd.SetShaderResourceBuffer(RootSlots.SmoothedNormals, gpuMesh.SmoothedNormalBuffer);

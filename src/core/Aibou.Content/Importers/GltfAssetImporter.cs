@@ -19,7 +19,11 @@ public sealed class GltfAssetImporter : IAssetImporter
     private const uint ChunkBin = 0x004E4942;  // "BIN\0"
 
     private readonly IReadOnlyList<IGltfExtensionHandler> _extensionHandlers;
+    private readonly GltfSkinningOptions _skinningOptions;
+    private readonly List<SkinInfluenceReductionDiagnostic> _skinningDiagnostics = [];
     internal bool GenerateLods { get; set; } = true;
+    /// <summary>Diagnostics for influence reductions performed by the most recent import.</summary>
+    public IReadOnlyList<SkinInfluenceReductionDiagnostic> SkinningDiagnostics => _skinningDiagnostics;
 
     /// <summary>Initializes a new <see cref="GltfAssetImporter"/> with no extension handlers.</summary>
     public GltfAssetImporter()
@@ -30,8 +34,16 @@ public sealed class GltfAssetImporter : IAssetImporter
     /// <summary>Initializes a new <see cref="GltfAssetImporter"/> with optional glTF extension handlers.</summary>
     /// <param name="extensionHandlers">Optional list of extension handlers invoked during document and material parsing.</param>
     public GltfAssetImporter(IReadOnlyList<IGltfExtensionHandler>? extensionHandlers)
+        : this(extensionHandlers, null)
+    {
+    }
+
+    /// <summary>Initializes an importer with extension handlers and explicit influence quality settings.</summary>
+    public GltfAssetImporter(IReadOnlyList<IGltfExtensionHandler>? extensionHandlers, GltfSkinningOptions? skinningOptions)
     {
         _extensionHandlers = extensionHandlers ?? Array.Empty<IGltfExtensionHandler>();
+        _skinningOptions = skinningOptions ?? new GltfSkinningOptions();
+        _skinningOptions.Validate();
     }
 
     /// <summary>Gets the importer name.</summary>
@@ -108,6 +120,7 @@ public sealed class GltfAssetImporter : IAssetImporter
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "StbImageSharp throws System.Exception on malformed embedded glTF images; skip gracefully.")]
     private AibouModelPackage ImportModel(string uri, ReadOnlyMemory<byte> jsonBytes, ReadOnlyMemory<byte> binBytes)
     {
+        _skinningDiagnostics.Clear();
         using JsonDocument doc = JsonDocument.Parse(jsonBytes);
         JsonElement root = doc.RootElement;
         var pkg = new AibouModelPackage { Name = Path.GetFileNameWithoutExtension(uri) };
@@ -299,6 +312,10 @@ public sealed class GltfAssetImporter : IAssetImporter
                             vertex.BoneIndex1 = RemapJoint(vertex.BoneIndex1, localToUnified);
                             vertex.BoneIndex2 = RemapJoint(vertex.BoneIndex2, localToUnified);
                             vertex.BoneIndex3 = RemapJoint(vertex.BoneIndex3, localToUnified);
+                        }
+                        foreach (ref var influence in mesh.SkinInfluences.AsSpan())
+                        {
+                            influence.BoneIndex = RemapJoint(influence.BoneIndex, localToUnified);
                         }
                     }
                 }
@@ -582,16 +599,104 @@ public sealed class GltfAssetImporter : IAssetImporter
             ? ReadColorArray(root, colorAcc.GetInt32(), bin)
             : null;
 
-        uint[]? joints = attrs.TryGetProperty("JOINTS_0", out var jAcc)
-            ? ReadJointsUInt4(root, jAcc.GetInt32(), bin)
-            : null;
-        Vector4[]? weights = attrs.TryGetProperty("WEIGHTS_0", out var wAcc)
-            ? ReadVec4Array(root, wAcc.GetInt32(), bin)
-            : null;
+        var jointSets = new List<uint[]>();
+        var weightSets = new List<Vector4[]>();
+        for (int set = 0; ; set++)
+        {
+            bool hasJoints = attrs.TryGetProperty($"JOINTS_{set}", out var jointAccessor);
+            bool hasWeights = attrs.TryGetProperty($"WEIGHTS_{set}", out var weightAccessor);
+            if (!hasJoints && !hasWeights)
+            {
+                bool hasLaterSet = attrs.EnumerateObject().Any(p =>
+                    (p.Name.StartsWith("JOINTS_", StringComparison.Ordinal) || p.Name.StartsWith("WEIGHTS_", StringComparison.Ordinal))
+                    && int.TryParse(p.Name.AsSpan(p.Name.IndexOf('_', StringComparison.Ordinal) + 1), out int parsed) && parsed > set);
+                if (hasLaterSet)
+                {
+                    throw new InvalidDataException($"Mesh '{meshName}' has a gap in its JOINTS_n/WEIGHTS_n attribute sets.");
+                }
+                break;
+            }
+            if (!hasJoints || !hasWeights)
+            {
+                throw new InvalidDataException($"Mesh '{meshName}' must provide both JOINTS_{set} and WEIGHTS_{set}.");
+            }
+            uint[] jointValues = ReadJointsUInt4(root, jointAccessor.GetInt32(), bin);
+            Vector4[] weightValues = ReadSkinWeights(root, weightAccessor.GetInt32(), bin);
+            if (jointValues.Length != positions.Length * 4 || weightValues.Length != positions.Length)
+            {
+                throw new InvalidDataException($"Mesh '{meshName}' skin attributes do not match its vertex count.");
+            }
+            jointSets.Add(jointValues);
+            weightSets.Add(weightValues);
+        }
 
         var vertices = new AibouVertex[positions.Length];
+        var allInfluences = new List<AibouSkinInfluence>[positions.Length];
+        int reducedVertices = 0;
+        float maxDiscardedWeight = 0f;
+        float totalDiscardedWeight = 0f;
         for (int i = 0; i < positions.Length; i++)
         {
+            var influences = new List<AibouSkinInfluence>(System.Math.Max(1, jointSets.Count * 4));
+            for (int set = 0; set < jointSets.Count; set++)
+            {
+                Vector4 setWeights = weightSets[set][i];
+                for (int lane = 0; lane < 4; lane++)
+                {
+                    float weight = setWeights[lane];
+                    if (!float.IsFinite(weight) || weight < 0f)
+                    {
+                        throw new InvalidDataException($"Mesh '{meshName}' vertex {i} has a non-finite or negative skin weight.");
+                    }
+                    if (weight > 0f)
+                    {
+                        influences.Add(new AibouSkinInfluence
+                        {
+                            BoneIndex = jointSets[set][i * 4 + lane],
+                            Weight = weight
+                        });
+                    }
+                }
+            }
+            if (influences.Count == 0)
+            {
+                influences.Add(new AibouSkinInfluence { Weight = 1f });
+            }
+            if (influences.Count > _skinningOptions.MaximumInfluences)
+            {
+                if (_skinningOptions.ReductionPolicy == SkinInfluenceReductionPolicy.Reject)
+                {
+                    throw new InvalidDataException($"Mesh '{meshName}' vertex {i} has {influences.Count} skin influences; maximum is {_skinningOptions.MaximumInfluences}.");
+                }
+                influences.Sort(static (a, b) => b.Weight.CompareTo(a.Weight));
+                double originalWeightSum = 0d;
+                foreach (AibouSkinInfluence influence in influences)
+                {
+                    originalWeightSum += influence.Weight;
+                }
+                for (int dropped = _skinningOptions.MaximumInfluences; dropped < influences.Count; dropped++)
+                {
+                    float discarded = (float)(influences[dropped].Weight / originalWeightSum);
+                    maxDiscardedWeight = MathF.Max(maxDiscardedWeight, discarded);
+                    totalDiscardedWeight += discarded;
+                }
+                influences.RemoveRange(_skinningOptions.MaximumInfluences, influences.Count - _skinningOptions.MaximumInfluences);
+                reducedVertices++;
+            }
+            double sum = 0d;
+            foreach (AibouSkinInfluence influence in influences)
+            {
+                sum += influence.Weight;
+            }
+            float inverseSum = sum > 1e-20d ? (float)(1d / sum) : 1f;
+            for (int j = 0; j < influences.Count; j++)
+            {
+                AibouSkinInfluence influence = influences[j];
+                influence.Weight *= inverseSum;
+                influences[j] = influence;
+            }
+            allInfluences[i] = influences;
+
             vertices[i] = new AibouVertex
             {
                 Position = normalizeVrm0 ? RotateYHalfTurn(positions[i]) : positions[i],
@@ -601,11 +706,15 @@ public sealed class GltfAssetImporter : IAssetImporter
                     ? (normalizeVrm0 ? new Vector4(RotateYHalfTurn(new Vector3(tangents[i].X, tangents[i].Y,
                         tangents[i].Z)), tangents[i].W) : tangents[i])
                     : new Vector4(normalizeVrm0 ? -1f : 1f, 0f, 0f, 1f),
-                BoneIndex0 = joints != null ? joints[i * 4 + 0] : 0,
-                BoneIndex1 = joints != null ? joints[i * 4 + 1] : 0,
-                BoneIndex2 = joints != null ? joints[i * 4 + 2] : 0,
-                BoneIndex3 = joints != null ? joints[i * 4 + 3] : 0,
-                BoneWeights = weights != null ? weights[i] : new Vector4(1, 0, 0, 0),
+                BoneIndex0 = influences.Count > 0 ? influences[0].BoneIndex : 0,
+                BoneIndex1 = influences.Count > 1 ? influences[1].BoneIndex : 0,
+                BoneIndex2 = influences.Count > 2 ? influences[2].BoneIndex : 0,
+                BoneIndex3 = influences.Count > 3 ? influences[3].BoneIndex : 0,
+                BoneWeights = new Vector4(
+                    influences.Count > 0 ? influences[0].Weight : 0f,
+                    influences.Count > 1 ? influences[1].Weight : 0f,
+                    influences.Count > 2 ? influences[2].Weight : 0f,
+                    influences.Count > 3 ? influences[3].Weight : 0f),
                 Color = colors != null ? colors[i] : Vector4.One,
                 TexCoord1 = uvs1 != null ? uvs1[i] : Vector2.Zero
             };
@@ -645,7 +754,46 @@ public sealed class GltfAssetImporter : IAssetImporter
             }
         }
 
-        return GeometryPreprocessor.BuildLodsAndMeshlets(meshName, vertices, indices, morphs.ToArray(), GenerateLods);
+        bool hasExtraInfluences = allInfluences.Any(influences => influences.Count > 4);
+        AibouSkinInfluence[] packedInfluences = [];
+        AibouSkinInfluenceRange[] influenceRanges = [];
+        if (hasExtraInfluences)
+        {
+            influenceRanges = new AibouSkinInfluenceRange[vertices.Length];
+            var packed = new List<AibouSkinInfluence>();
+            for (int i = 0; i < allInfluences.Length; i++)
+            {
+                List<AibouSkinInfluence> influences = allInfluences[i];
+                influenceRanges[i] = new AibouSkinInfluenceRange
+                {
+                    Offset = (uint)packed.Count,
+                    Count = (uint)Math.Max(0, influences.Count - 4)
+                };
+                for (int j = 4; j < influences.Count; j++)
+                {
+                    packed.Add(influences[j]);
+                }
+            }
+            packedInfluences = packed.ToArray();
+        }
+        if (reducedVertices > 0)
+        {
+            _skinningDiagnostics.Add(new SkinInfluenceReductionDiagnostic(
+                meshName, reducedVertices, maxDiscardedWeight, totalDiscardedWeight));
+        }
+        AibouMesh meshResult = GeometryPreprocessor.BuildLodsAndMeshlets(meshName, vertices, indices, morphs.ToArray(), GenerateLods);
+        return new AibouMesh
+        {
+            Name = meshResult.Name,
+            Vertices = meshResult.Vertices,
+            Indices = meshResult.Indices,
+            Lods = meshResult.Lods,
+            Bounds = meshResult.Bounds,
+            MorphTargets = meshResult.MorphTargets,
+            SmoothedNormals = meshResult.SmoothedNormals,
+            SkinInfluences = packedInfluences,
+            SkinInfluenceRanges = influenceRanges
+        };
     }
 
     private static uint RemapJoint(uint localIndex, uint[] localToUnified) =>
@@ -1127,6 +1275,50 @@ public sealed class GltfAssetImporter : IAssetImporter
         }
 
         return res;
+    }
+
+    private static Vector4[] ReadSkinWeights(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)
+    {
+        var slice = GetAccessorSlice(root, accIdx, bin, out int count, out int componentType, out int stride);
+        if (componentType == 5126)
+        {
+            return ReadVec4Array(root, accIdx, bin);
+        }
+        JsonElement accessor = root.GetProperty("accessors")[accIdx];
+        if (!accessor.TryGetProperty("normalized", out JsonElement normalized) || !normalized.GetBoolean())
+        {
+            throw new InvalidDataException("Integer glTF skin weights must be normalized.");
+        }
+
+        var result = new Vector4[count];
+        if (componentType == 5121)
+        {
+            int step = stride > 0 ? stride : 4;
+            const float scale = 1f / byte.MaxValue;
+            for (int i = 0; i < count; i++)
+            {
+                int offset = i * step;
+                result[i] = new Vector4(slice[offset] * scale, slice[offset + 1] * scale,
+                    slice[offset + 2] * scale, slice[offset + 3] * scale);
+            }
+            return result;
+        }
+        if (componentType == 5123)
+        {
+            int step = stride > 0 ? stride : 8;
+            const float scale = 1f / ushort.MaxValue;
+            for (int i = 0; i < count; i++)
+            {
+                int offset = i * step;
+                result[i] = new Vector4(
+                    MemoryMarshal.Read<ushort>(slice.Slice(offset, 2)) * scale,
+                    MemoryMarshal.Read<ushort>(slice.Slice(offset + 2, 2)) * scale,
+                    MemoryMarshal.Read<ushort>(slice.Slice(offset + 4, 2)) * scale,
+                    MemoryMarshal.Read<ushort>(slice.Slice(offset + 6, 2)) * scale);
+            }
+            return result;
+        }
+        throw new InvalidDataException($"Unsupported glTF skin weight component type {componentType}.");
     }
 
     private static Vector2[] ReadTexCoordArray(JsonElement root, int accIdx, ReadOnlySpan<byte> bin)

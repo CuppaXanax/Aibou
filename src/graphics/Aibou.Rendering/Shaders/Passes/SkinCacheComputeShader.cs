@@ -6,7 +6,7 @@ using static Aibou.Shaders.ShaderMath;
 namespace Aibou.Rendering.Shaders.Passes;
 
 /// <summary>
-/// Pure-C# GPU compute shader that evaluates morph targets and 4-bone linear blend skinning once per frame
+/// Pure-C# GPU compute shader that evaluates morph targets and variable-count linear blend skinning once per frame
 /// per unique deformed mesh, writing standard 104-byte <c>AibouVertex</c> records into the shared GPU skin cache
 /// so downstream shadow, depth, main, and RSM passes read pre-skinned vertices with zero vertex-shader skinning ALU.
 /// </summary>
@@ -98,6 +98,21 @@ internal static partial class SkinCacheComputeShader
                 + PreviousBoneMatrices[baseIdx + Min(v.BoneIndex1, last)] * v.Weight1
                 + PreviousBoneMatrices[baseIdx + Min(v.BoneIndex2, last)] * v.Weight2
                 + PreviousBoneMatrices[baseIdx + Min(v.BoneIndex3, last)] * v.Weight3;
+            if (obj.FaceLightDirection.w > 0.5f)
+            {
+                uint rangeOffset = vid * 2u;
+                uint influenceOffset = skinInfluenceData[rangeOffset];
+                uint influenceCount = skinInfluenceData[rangeOffset + 1u];
+                uint packedInfluenceBase = Constants.VertexCount * 2u + influenceOffset * 2u;
+                for (uint i = 0u; i < influenceCount; i++)
+                {
+                    uint packedIndex = packedInfluenceBase + i * 2u;
+                    uint bone = baseIdx + Min(skinInfluenceData[packedIndex], last);
+                    float weight = AsFloat(skinInfluenceData[packedIndex + 1u]);
+                    skin += BoneMatrices[bone] * weight;
+                    prevSkin += PreviousBoneMatrices[bone] * weight;
+                }
+            }
 
             pos = Mul(skin, new Float4(pos, 1.0f)).xyz;
             prevPos = Mul(prevSkin, new Float4(prevPos, 1.0f)).xyz;

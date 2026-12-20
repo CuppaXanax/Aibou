@@ -2,8 +2,8 @@ namespace Aibou.Rhi.Vulkan;
 
 /// <summary>Defines the stable translation from Aibou HLSL registers to Vulkan descriptor bindings.</summary>
 /// <remarks>
-/// ABI version 1 compacts HLSL spaces into three descriptor sets. Set 0 contains the explicit space0 resources:
-/// b0..b2 at bindings 0..2, t0..t4 at bindings 16..20, u0..u1 at bindings 32..33, and s0..s5 at bindings 48..53.
+/// ABI version 2 compacts HLSL spaces into three descriptor sets. Set 0 contains the explicit space0 resources:
+/// b0..b2 at bindings 0..2, t0..t5 at bindings 16..21, u0..u1 at bindings 32..33, and s0..s5 at bindings 48..53.
 /// Set 1 contains read-only bindless arrays: space1 t0 at binding 0, space3 t0 at binding 1, and spaces4..7 t0
 /// at binding 2. Set 2 contains the space2 u0 bindless UAV array at binding 0. Bindless arrays are bounded to
 /// <see cref="MaxBindlessDescriptors"/> descriptors and may be partially populated and updated after binding.
@@ -12,7 +12,7 @@ namespace Aibou.Rhi.Vulkan;
 public static class VulkanBindingAbi
 {
     /// <summary>The version included in shader-cache keys and pipeline compatibility checks.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     /// <summary>The descriptor set for explicit HLSL space0 resources.</summary>
     public const uint ExplicitSet = 0;
@@ -64,7 +64,7 @@ public static class VulkanBindingAbi
         0 => ExplicitSet,
         1 or 3 or 4 or 5 or 6 or 7 => BindlessSampledImageSet,
         2 => BindlessUavSet,
-        _ => throw new ArgumentOutOfRangeException(nameof(registerSpace), "Vulkan ABI v1 supports HLSL spaces 0 through 7.")
+        _ => throw new ArgumentOutOfRangeException(nameof(registerSpace), "Vulkan ABI v2 supports HLSL spaces 0 through 7.")
     };
 
     /// <summary>Gets a descriptor binding for an HLSL register class and register index in space0.</summary>

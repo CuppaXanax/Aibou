@@ -20,6 +20,7 @@ internal sealed class GpuResourceUploader : IDisposable
     private readonly List<RetiredBuffer> _retiredBuffers = [];
     private readonly List<RetiredTexture> _retiredTextures = [];
     private RhiBufferHandle _zeroMorphDeltaBuffer;
+    private RhiBufferHandle _zeroSkinStreamBuffer;
     private long _residentBytes;
     private long _residentResources;
 
@@ -51,18 +52,30 @@ internal sealed class GpuResourceUploader : IDisposable
         try
         {
             _device.UploadBufferData(_zeroMorphDeltaBuffer, new Vector4[1]);
-            AddResident(16);
+            _zeroSkinStreamBuffer = _device.CreateBuffer(new RhiBufferDesc(
+                8, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
+                RhiHeapType.Default, StructureStrideBytes: 8, DebugName: "ZeroSkinInfluence"));
+            _device.UploadBufferData(_zeroSkinStreamBuffer, new uint[2]);
+            AddResident(24, 2);
         }
         catch (Exception uploadFailure)
         {
-            RhiBufferHandle failedBuffer = _zeroMorphDeltaBuffer;
-            _zeroMorphDeltaBuffer = RhiBufferHandle.Invalid;
-            Exception? cleanupFailure = TryReleaseBuffer(failedBuffer, 16, alreadyCounted: false);
-            if (cleanupFailure is not null)
+            List<Exception>? cleanupFailures = null;
+            if (_zeroSkinStreamBuffer.IsValid)
             {
-                throw new AggregateException("Zero morph buffer upload and cleanup both failed.", uploadFailure, cleanupFailure);
+                AddFailure(ref cleanupFailures, TryReleaseBuffer(_zeroSkinStreamBuffer, 8, alreadyCounted: false));
+                _zeroSkinStreamBuffer = RhiBufferHandle.Invalid;
             }
-
+            if (_zeroMorphDeltaBuffer.IsValid)
+            {
+                AddFailure(ref cleanupFailures, TryReleaseBuffer(_zeroMorphDeltaBuffer, 16, alreadyCounted: false));
+                _zeroMorphDeltaBuffer = RhiBufferHandle.Invalid;
+            }
+            if (cleanupFailures is not null)
+            {
+                cleanupFailures.Insert(0, uploadFailure);
+                throw new AggregateException("Zero skinning buffers could not be initialized and cleaned up.", cleanupFailures);
+            }
             throw;
         }
     }
@@ -125,6 +138,7 @@ internal sealed class GpuResourceUploader : IDisposable
             return true;
         }
 
+        mesh.ValidateSkinInfluences();
         uint morphTargetCount = (uint)mesh.MorphTargets.Length;
         if (_device.ShaderTarget.IsWgsl && (long)morphTargetCount * mesh.Vertices.Length > (128 * 1024 * 1024) / 32)
         {
@@ -135,10 +149,13 @@ internal sealed class GpuResourceUploader : IDisposable
         long indexBytes = (long)mesh.Indices.Length * sizeof(uint);
         long morphBytes = 0;
         long normalBytes = mesh.Vertices.Length > 0 ? (long)mesh.Vertices.Length * 16 : 0;
+        long influenceBytes = mesh.SkinInfluenceRanges.Length == 0 ? 0
+            : checked(((long)mesh.Vertices.Length * 2 + mesh.SkinInfluences.LongLength * 2) * sizeof(uint));
         RhiBufferHandle vb = RhiBufferHandle.Invalid;
         RhiBufferHandle ib = RhiBufferHandle.Invalid;
         RhiBufferHandle morphBuffer = _zeroMorphDeltaBuffer;
         RhiBufferHandle normalBuffer = _zeroMorphDeltaBuffer;
+        RhiBufferHandle influenceBuffer = _zeroSkinStreamBuffer;
         try
         {
             vb = _device.CreateBuffer(new RhiBufferDesc(
@@ -184,6 +201,30 @@ internal sealed class GpuResourceUploader : IDisposable
                     RhiHeapType.Default, StructureStrideBytes: 16, DebugName: $"OutlineNormals_{mesh.Name}"));
                 _device.UploadBufferData(normalBuffer, packedNormals);
             }
+            if (influenceBytes > 0)
+            {
+                var packedSkinData = new uint[checked((int)(influenceBytes / sizeof(uint)))];
+                for (int vertexIndex = 0; vertexIndex < mesh.SkinInfluenceRanges.Length; vertexIndex++)
+                {
+                    AibouSkinInfluenceRange range = mesh.SkinInfluenceRanges[vertexIndex];
+                    packedSkinData[vertexIndex * 2] = range.Offset;
+                    packedSkinData[vertexIndex * 2 + 1] = range.Count;
+                }
+                int influenceWordOffset = mesh.Vertices.Length * 2;
+                for (int influenceIndex = 0; influenceIndex < mesh.SkinInfluences.Length; influenceIndex++)
+                {
+                    AibouSkinInfluence influence = mesh.SkinInfluences[influenceIndex];
+                    int wordOffset = influenceWordOffset + influenceIndex * 2;
+                    packedSkinData[wordOffset] = influence.BoneIndex;
+                    packedSkinData[wordOffset + 1] = BitConverter.SingleToUInt32Bits(influence.Weight);
+                }
+                influenceBuffer = _device.CreateBuffer(new RhiBufferDesc(
+                    (ulong)influenceBytes,
+                    RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
+                    RhiHeapType.Default, StructureStrideBytes: sizeof(uint),
+                    DebugName: $"SkinInfluenceData_{mesh.Name}"));
+                _device.UploadBufferData<uint>(influenceBuffer, packedSkinData);
+            }
         }
         catch (Exception uploadFailure)
         {
@@ -199,6 +240,10 @@ internal sealed class GpuResourceUploader : IDisposable
             {
                 AddFailure(ref cleanupFailures, TryReleaseBuffer(normalBuffer, normalBytes, alreadyCounted: false));
             }
+            if (influenceBuffer != _zeroSkinStreamBuffer)
+            {
+                AddFailure(ref cleanupFailures, TryReleaseBuffer(influenceBuffer, influenceBytes, alreadyCounted: false));
+            }
 
             if (cleanupFailures is not null)
             {
@@ -208,14 +253,16 @@ internal sealed class GpuResourceUploader : IDisposable
             throw;
         }
 
-        long meshResidentBytes = checked(vertexBytes + indexBytes + morphBytes + normalBytes);
-        long meshResourceCount = 2 + (morphBytes > 0 ? 1 : 0) + (normalBytes > 0 ? 1 : 0);
+        long meshResidentBytes = checked(vertexBytes + indexBytes + morphBytes + normalBytes + influenceBytes);
+        long meshResourceCount = 2 + (morphBytes > 0 ? 1 : 0) + (normalBytes > 0 ? 1 : 0)
+            + (influenceBytes > 0 ? 1 : 0);
         var uploaded = new GpuMeshRecord
         {
             VertexBuffer = vb,
             IndexBuffer = ib,
             MorphDeltaBuffer = morphBuffer,
             SmoothedNormalBuffer = normalBuffer,
+            SkinInfluenceBuffer = influenceBuffer,
             MorphTargetCount = morphTargetCount,
             MorphVertexCount = (uint)mesh.Vertices.Length,
             VertexCount = (uint)mesh.Vertices.Length,
@@ -226,7 +273,8 @@ internal sealed class GpuResourceUploader : IDisposable
             VertexBytes = vertexBytes,
             IndexBytes = indexBytes,
             MorphDeltaBytes = morphBytes,
-            SmoothedNormalBytes = normalBytes
+            SmoothedNormalBytes = normalBytes,
+            SkinInfluenceBytes = influenceBytes
         };
         _meshCache[meshId] = uploaded;
         AddResident(meshResidentBytes, meshResourceCount);
@@ -245,6 +293,10 @@ internal sealed class GpuResourceUploader : IDisposable
             if (existing.SmoothedNormalBuffer != _zeroMorphDeltaBuffer)
             {
                 AddFailure(ref releaseFailures, TryReleaseBuffer(existing.SmoothedNormalBuffer, existing.SmoothedNormalBytes, alreadyCounted: true));
+            }
+            if (existing.SkinInfluenceBuffer != _zeroSkinStreamBuffer)
+            {
+                AddFailure(ref releaseFailures, TryReleaseBuffer(existing.SkinInfluenceBuffer, existing.SkinInfluenceBytes, alreadyCounted: true));
             }
 
             if (releaseFailures is not null)
@@ -636,6 +688,10 @@ internal sealed class GpuResourceUploader : IDisposable
             {
                 AddFailure(ref failures, TryReleaseBuffer(mesh.SmoothedNormalBuffer, mesh.SmoothedNormalBytes, alreadyCounted: true));
             }
+            if (mesh.SkinInfluenceBuffer != _zeroSkinStreamBuffer)
+            {
+                AddFailure(ref failures, TryReleaseBuffer(mesh.SkinInfluenceBuffer, mesh.SkinInfluenceBytes, alreadyCounted: true));
+            }
         }
         _meshCache.Clear();
         foreach (var pair in _textureCache)
@@ -649,6 +705,12 @@ internal sealed class GpuResourceUploader : IDisposable
             RhiBufferHandle zeroBuffer = _zeroMorphDeltaBuffer;
             _zeroMorphDeltaBuffer = RhiBufferHandle.Invalid;
             AddFailure(ref failures, TryReleaseBuffer(zeroBuffer, 16, alreadyCounted: true));
+        }
+        if (_zeroSkinStreamBuffer.IsValid)
+        {
+            RhiBufferHandle zeroBuffer = _zeroSkinStreamBuffer;
+            _zeroSkinStreamBuffer = RhiBufferHandle.Invalid;
+            AddFailure(ref failures, TryReleaseBuffer(zeroBuffer, 8, alreadyCounted: true));
         }
         if (failures is not null)
         {

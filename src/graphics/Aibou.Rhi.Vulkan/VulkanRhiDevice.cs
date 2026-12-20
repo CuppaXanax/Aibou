@@ -3409,7 +3409,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         VulkanNative.VkDescriptorPoolSize* sizes = stackalloc VulkanNative.VkDescriptorPoolSize[4];
         sizes[0] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorUniformBufferDynamic, descriptorCount = MaxDescriptorSetsPerFrameSlot };
         sizes[1] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorUniformBuffer, descriptorCount = 2 * MaxDescriptorSetsPerFrameSlot };
-        sizes[2] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorStorageBuffer, descriptorCount = 7 * MaxDescriptorSetsPerFrameSlot };
+        sizes[2] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorStorageBuffer, descriptorCount = 8 * MaxDescriptorSetsPerFrameSlot };
         sizes[3] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorSampler, descriptorCount = 6 * MaxDescriptorSetsPerFrameSlot };
         foreach (FrameSlot slot in _frameSlots)
         {
@@ -3475,8 +3475,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             uint binding = bindingIndex switch
             {
                 0 or 1 or 2 => (uint)bindingIndex,
-                >= 3 and <= 7 => VulkanBindingAbi.ShaderResourceBindingBase + (uint)(bindingIndex - 3),
-                _ => VulkanBindingAbi.UnorderedAccessBindingBase + (uint)(bindingIndex - 8)
+                >= 3 and <= 8 => VulkanBindingAbi.ShaderResourceBindingBase + (uint)(bindingIndex - 3),
+                _ => VulkanBindingAbi.UnorderedAccessBindingBase + (uint)(bindingIndex - 9)
             };
             ulong range = bindingIndex == 0 && ReferenceEquals(buffer, _rootConstantsResource)
                 ? VulkanBindingAbi.RootConstantsSizeBytes
@@ -3510,7 +3510,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         Justification = "Vulkan initializes descriptor-set layout and pool handles through output pointers.")]
     private (ulong RootLayout, ulong SampledLayout, ulong UavLayout, ulong PipelineLayout, ulong DescriptorPool, ulong SampledSet, ulong UavSet) CreateRootDescriptorState()
     {
-        VulkanNative.VkDescriptorSetLayoutBinding* rootBindings = stackalloc VulkanNative.VkDescriptorSetLayoutBinding[16];
+        VulkanNative.VkDescriptorSetLayoutBinding* rootBindings = stackalloc VulkanNative.VkDescriptorSetLayoutBinding[17];
         ulong* immutableSamplers = stackalloc ulong[_staticSamplers.Length];
         for (int index = 0; index < _staticSamplers.Length; index++)
         {
@@ -3528,7 +3528,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             };
         }
 
-        for (uint index = 0; index < 5; index++)
+        for (uint index = 0; index < 6; index++)
         {
             rootBindings[3 + index] = new VulkanNative.VkDescriptorSetLayoutBinding
             {
@@ -3541,7 +3541,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
         for (uint index = 0; index < 2; index++)
         {
-            rootBindings[8 + index] = new VulkanNative.VkDescriptorSetLayoutBinding
+            rootBindings[9 + index] = new VulkanNative.VkDescriptorSetLayoutBinding
             {
                 binding = VulkanBindingAbi.UnorderedAccessBindingBase + index,
                 descriptorType = VulkanNative.DescriptorStorageBuffer,
@@ -3552,7 +3552,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
         for (uint index = 0; index < 6; index++)
         {
-            rootBindings[10 + index] = new VulkanNative.VkDescriptorSetLayoutBinding
+            rootBindings[11 + index] = new VulkanNative.VkDescriptorSetLayoutBinding
             {
                 binding = VulkanBindingAbi.SamplerBindingBase + index,
                 descriptorType = VulkanNative.DescriptorSampler,
@@ -3565,7 +3565,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         VulkanNative.VkDescriptorSetLayoutCreateInfo setInfo = new()
         {
             sType = VulkanNative.StructureDescriptorSetLayoutCreateInfo,
-            bindingCount = 16,
+            bindingCount = 17,
             pBindings = rootBindings
         };
         ulong setLayout = 0;

@@ -27,7 +27,7 @@ const Aibou.Rhi.Vulkan.VulkanBindingAbi.RootConstantsSizeBytes = 160 -> int
 const Aibou.Rhi.Vulkan.VulkanBindingAbi.SamplerBindingBase = 48 -> uint
 const Aibou.Rhi.Vulkan.VulkanBindingAbi.ShaderResourceBindingBase = 16 -> uint
 const Aibou.Rhi.Vulkan.VulkanBindingAbi.UnorderedAccessBindingBase = 32 -> uint
-const Aibou.Rhi.Vulkan.VulkanBindingAbi.Version = 1 -> int
+const Aibou.Rhi.Vulkan.VulkanBindingAbi.Version = 2 -> int
 Aibou.Rhi.Vulkan.VulkanCommandList
 Aibou.Rhi.Vulkan.VulkanCommandList.BeginProfileScope(string! name) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.ClearDepthStencil(Aibou.Rhi.RhiTextureHandle target, float depth = 1, byte stencil = 0) -> void

@@ -49,11 +49,12 @@ internal static partial class OutlineShader
         Float3 skinnedNormal = Normalize(localNormal);
         uint boneCount = 0u;
         uint boneBase = 0u;
+        bool hasExtras = obj.FaceLightDirection.w > 0.5f;
         if (ShaderDefines.IsDefined("AIBOU_SKINNED"))
         {
             boneCount = obj.BoneCount > 0u ? obj.BoneCount : drawConst.BoneCount;
             boneBase = obj.BoneCount > 0u ? obj.BoneBaseIndex : 0u;
-            Float4x4 skinCurr = ComputeSkinCurr(input.Bones, input.Weights, boneBase, boneCount);
+            Float4x4 skinCurr = ComputeSkinCurrWithExtras(input.Bones, input.Weights, boneBase, boneCount, vertexId, hasExtras);
             skinnedPos = Mul(skinCurr, new Float4(localPos, 1.0f)).xyz;
             skinnedNormal = Mul(skinCurr, new Float4(skinnedNormal, 0.0f)).xyz;
         }
@@ -83,7 +84,7 @@ internal static partial class OutlineShader
             Float3 prevSkinNormal = Normalize(prevLocalNormal);
             if (ShaderDefines.IsDefined("AIBOU_SKINNED"))
             {
-                Float4x4 skinPrev = ComputeSkinPrev(input.Bones, input.Weights, boneBase, boneCount);
+                Float4x4 skinPrev = ComputeSkinPrevWithExtras(input.Bones, input.Weights, boneBase, boneCount, vertexId, hasExtras);
                 prevSkinnedPos = Mul(skinPrev, new Float4(prevLocalPos, 1.0f)).xyz;
                 prevSkinNormal = Mul(skinPrev, new Float4(prevSkinNormal, 0.0f)).xyz;
             }

@@ -19,6 +19,7 @@ internal struct GpuMeshRecord
     public RhiBufferHandle IndexBuffer;
     public RhiBufferHandle MorphDeltaBuffer;
     public RhiBufferHandle SmoothedNormalBuffer;
+    public RhiBufferHandle SkinInfluenceBuffer;
     public uint MorphTargetCount;
     public uint MorphVertexCount;
     public uint VertexCount;
@@ -30,4 +31,5 @@ internal struct GpuMeshRecord
     public long IndexBytes;
     public long MorphDeltaBytes;
     public long SmoothedNormalBytes;
+    public long SkinInfluenceBytes;
 }

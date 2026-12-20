@@ -5,6 +5,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Content.Importers;
 using Aibou.Core.Hosting;
+using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
@@ -93,6 +94,130 @@ public sealed class SkinningAndInstancingE2ETests
             long after = GC.GetAllocatedBytesForCurrentThread();
             Assert.Equal(0L, after - before);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FifthSkinInfluence_ChangesRenderedPixelsInVertexAndComputePaths(bool cache)
+    {
+        var (host, renderer, _, animation) = CreateTestHost(cache, options =>
+        {
+            options.EnableMotionBlur = true;
+            options.MotionBlurIntensity = 1f;
+            options.MotionBlurMaxVelocity = 0.25f;
+        });
+        using (host)
+        {
+            var content = host.Services.GetRequiredService<ContentManager>();
+            var device = host.Services.GetRequiredService<IRhiDevice>();
+            const int fifthJointIndex = 256;
+            SkeletonJoint[] joints = Enumerable.Range(0, fifthJointIndex + 1)
+                .Select(i => new SkeletonJoint { Name = $"joint{i}" }).ToArray();
+            var skeleton = content.RegisterSkeleton(new AibouSkeleton { Joints = joints });
+            DeformationHandle pose = animation.CreateInstance(skeleton);
+            var box = LightingTestMeshes.CreateBox(0.5f, 0.5f, 0.5f);
+            var ranges = new AibouSkinInfluenceRange[box.Vertices.Length];
+            var extras = new AibouSkinInfluence[box.Vertices.Length];
+            for (int i = 0; i < box.Vertices.Length; i++)
+            {
+                box.Vertices[i].BoneIndex0 = 0;
+                box.Vertices[i].BoneIndex1 = 1;
+                box.Vertices[i].BoneIndex2 = 2;
+                box.Vertices[i].BoneIndex3 = 3;
+                box.Vertices[i].BoneWeights = new Vector4(0.2f);
+                ranges[i] = new AibouSkinInfluenceRange { Offset = (uint)i, Count = 1 };
+                extras[i] = new AibouSkinInfluence { BoneIndex = fifthJointIndex, Weight = 0.2f };
+            }
+            var mesh = content.RegisterMesh(new AibouMesh
+            {
+                Vertices = box.Vertices,
+                Indices = box.Indices,
+                Bounds = box.Bounds,
+                SkinInfluenceRanges = ranges,
+                SkinInfluences = extras
+            });
+            var material = content.RegisterMaterial(new AibouMaterial
+            {
+                ShadingModel = MaterialShadingModel.Unlit,
+                Vectors = { [MaterialParameterNames.BaseColor] = Vector4.One }
+            });
+            renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity, deformation: pose);
+            renderer.Scene.SunLight.CastsShadows = false;
+            renderer.Scene.Camera.Position = new Vector3(0f, 0f, 6f);
+            renderer.Scene.Camera.Target = Vector3.Zero;
+
+            byte[] baseline = new byte[128 * 128 * 4];
+            byte[] moved = new byte[baseline.Length];
+            host.RunFrames(3);
+            Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), baseline, out _, out _));
+            animation.SetJointLocalOverride(pose, fifthJointIndex,
+                new Transform(new Vector3(2f, 0f, 0f), Quaternion.Identity, Vector3.One));
+            host.RunFrames(1);
+            Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), moved, out _, out _));
+            (int MinX, int MaxX) baselineBounds = GetSilhouetteBounds(baseline);
+            (int MinX, int MaxX) movedBounds = GetSilhouetteBounds(moved);
+            float baselineCenter = (baselineBounds.MinX + baselineBounds.MaxX) * 0.5f;
+            float movedCenter = (movedBounds.MinX + movedBounds.MaxX) * 0.5f;
+            float actualDisplacement = movedCenter - baselineCenter;
+            float expectedDisplacement = 0.4f * 64f /
+                (6f * MathF.Tan(renderer.Scene.Camera.FovYRadians * 0.5f));
+            Assert.InRange(actualDisplacement, expectedDisplacement - 1.5f, expectedDisplacement + 1.5f);
+
+            (int MinX, int MaxX) motionBounds = GetForegroundBounds(moved);
+            int expectedCurrentMinX = baselineBounds.MinX + (int)MathF.Round(expectedDisplacement);
+            Assert.True(motionBounds.MinX < expectedCurrentMinX,
+                $"Expected previous-palette motion blur to extend left of the current silhouette; " +
+                $"motion minX={motionBounds.MinX}, current minX≈{expectedCurrentMinX}, cache={cache}.");
+        }
+    }
+
+    private static (int MinX, int MaxX) GetSilhouetteBounds(ReadOnlySpan<byte> pixels)
+    {
+        int minX = 128;
+        int maxX = -1;
+        for (int y = 0; y < 128; y++)
+        {
+            for (int x = 0; x < 128; x++)
+            {
+                int offset = (y * 128 + x) * 4;
+                if (pixels[offset] <= 160 || pixels[offset + 1] <= 160 || pixels[offset + 2] <= 160)
+                {
+                    continue;
+                }
+                minX = Math.Min(minX, x);
+                maxX = Math.Max(maxX, x);
+            }
+        }
+        Assert.True(maxX >= minX, "Expected the rendered mesh silhouette to contain pixels.");
+        return (minX, maxX);
+    }
+
+    private static (int MinX, int MaxX) GetForegroundBounds(ReadOnlySpan<byte> pixels)
+    {
+        int minX = 128;
+        int maxX = -1;
+        int backgroundR = pixels[0];
+        int backgroundG = pixels[1];
+        int backgroundB = pixels[2];
+        for (int y = 0; y < 128; y++)
+        {
+            for (int x = 0; x < 128; x++)
+            {
+                int offset = (y * 128 + x) * 4;
+                int colorDelta = Math.Abs(pixels[offset] - backgroundR)
+                    + Math.Abs(pixels[offset + 1] - backgroundG)
+                    + Math.Abs(pixels[offset + 2] - backgroundB);
+                if (colorDelta <= 40)
+                {
+                    continue;
+                }
+                minX = Math.Min(minX, x);
+                maxX = Math.Max(maxX, x);
+            }
+        }
+        Assert.True(maxX >= minX, "Expected the rendered image to contain foreground pixels.");
+        return (minX, maxX);
     }
 
     [Theory]

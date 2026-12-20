@@ -92,6 +92,48 @@ internal static partial class VertexFactoryModule
             + prevBones[boneBaseIndex + Min(b.w, last)] * w.w;
     }
 
+    internal static Float4x4 ComputeSkinCurrWithExtras(UInt4 b, Float4 w, uint boneBaseIndex, uint boneCount, uint vertexId, bool hasExtras)
+    {
+        Float4x4 skin = ComputeSkinCurr(b, w, boneBaseIndex, boneCount);
+        if (boneCount > 0u && hasExtras)
+        {
+            uint last = boneCount - 1u;
+            uint rangeOffset = vertexId * 2u;
+            uint influenceOffset = skinInfluenceData[rangeOffset];
+            uint influenceCount = skinInfluenceData[rangeOffset + 1u];
+            uint packedInfluenceBase = drawConst.MorphVertexCount * 2u + influenceOffset * 2u;
+            for (uint i = 0u; i < influenceCount; i++)
+            {
+                uint packedIndex = packedInfluenceBase + i * 2u;
+                uint boneIndex = skinInfluenceData[packedIndex];
+                float weight = AsFloat(skinInfluenceData[packedIndex + 1u]);
+                skin += currBones[boneBaseIndex + Min(boneIndex, last)] * weight;
+            }
+        }
+        return skin;
+    }
+
+    internal static Float4x4 ComputeSkinPrevWithExtras(UInt4 b, Float4 w, uint boneBaseIndex, uint boneCount, uint vertexId, bool hasExtras)
+    {
+        Float4x4 skin = ComputeSkinPrev(b, w, boneBaseIndex, boneCount);
+        if (boneCount > 0u && hasExtras)
+        {
+            uint last = boneCount - 1u;
+            uint rangeOffset = vertexId * 2u;
+            uint influenceOffset = skinInfluenceData[rangeOffset];
+            uint influenceCount = skinInfluenceData[rangeOffset + 1u];
+            uint packedInfluenceBase = drawConst.MorphVertexCount * 2u + influenceOffset * 2u;
+            for (uint i = 0u; i < influenceCount; i++)
+            {
+                uint packedIndex = packedInfluenceBase + i * 2u;
+                uint boneIndex = skinInfluenceData[packedIndex];
+                float weight = AsFloat(skinInfluenceData[packedIndex + 1u]);
+                skin += prevBones[boneBaseIndex + Min(boneIndex, last)] * weight;
+            }
+        }
+        return skin;
+    }
+
     /// <summary>
     /// Transforms a mesh vertex into world and clip space, applying morph targets (<c>AIBOU_MORPH</c>) and skinning.
     /// </summary>
@@ -123,8 +165,9 @@ internal static partial class VertexFactoryModule
             {
                 uint boneCount = obj.BoneCount > 0u ? obj.BoneCount : drawConst.BoneCount;
                 uint boneBase = obj.BoneCount > 0u ? obj.BoneBaseIndex : 0u;
-                skinCurr = ComputeSkinCurr(input.Bones, input.Weights, boneBase, boneCount);
-                skinPrev = ComputeSkinPrev(input.Bones, input.Weights, boneBase, boneCount);
+                bool hasExtras = obj.FaceLightDirection.w > 0.5f;
+                skinCurr = ComputeSkinCurrWithExtras(input.Bones, input.Weights, boneBase, boneCount, vertexId, hasExtras);
+                skinPrev = ComputeSkinPrevWithExtras(input.Bones, input.Weights, boneBase, boneCount, vertexId, hasExtras);
             }
         }
         Float4 worldPos = Mul(Mul(skinCurr, new Float4(localPos, 1.0f)), obj.World);

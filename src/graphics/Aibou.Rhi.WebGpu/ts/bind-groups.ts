@@ -5,9 +5,9 @@ function requireResource<T>(resource: T | null | undefined): T {
     return resource;
 }
 
-export function getOrCreateMainGroup0BindGroup(cbHandle: number, boneHandle: number, prevBoneHandle: number, lightingCbHandle: number, morphHandle: number, normalHandle: number, objectDataHandle: number) {
+export function getOrCreateMainGroup0BindGroup(cbHandle: number, boneHandle: number, prevBoneHandle: number, lightingCbHandle: number, morphHandle: number, normalHandle: number, objectDataHandle: number, skinInfluenceHandle: number) {
     const lcbKey = lightingCbHandle || 0;
-    const cacheKey = lcbKey + ',' + morphHandle + ',' + normalHandle + ',' + objectDataHandle;
+    const cacheKey = lcbKey + ',' + morphHandle + ',' + normalHandle + ',' + objectDataHandle + ',' + skinInfluenceHandle;
     let m1 = state.mainGroup0BindGroups.get(cbHandle);
     if (!m1) { m1 = new Map(); state.mainGroup0BindGroups.set(cbHandle, m1); }
     let m2 = m1.get(boneHandle);
@@ -25,7 +25,8 @@ export function getOrCreateMainGroup0BindGroup(cbHandle: number, boneHandle: num
     const morphBuf = state.buffers.get(morphHandle) || state.defaultMorphBuffer;
     const normalBuf = state.buffers.get(normalHandle) || state.defaultMorphBuffer;
     const objectDataBuf = state.buffers.get(objectDataHandle) || state.defaultObjectDataBuffer;
-    if (!ringBuf || !cbBuf || !boneBuf || !prevBoneBuf || !lightBuf || !morphBuf || !normalBuf || !objectDataBuf || !state.gpuDevice || !state.mainGroup0Layout) return null;
+    const skinInfluenceBuf = state.buffers.get(skinInfluenceHandle) || state.defaultMorphBuffer;
+    if (!ringBuf || !cbBuf || !boneBuf || !prevBoneBuf || !lightBuf || !morphBuf || !normalBuf || !objectDataBuf || !skinInfluenceBuf || !state.gpuDevice || !state.mainGroup0Layout) return null;
 
     const ringSize = Math.min(state.bufferSizes.get(state.rootConstantRingHandle) || 256, 256);
     const cbSize = Math.min(state.bufferSizes.get(cbHandle) || 512, 512);
@@ -44,6 +45,7 @@ export function getOrCreateMainGroup0BindGroup(cbHandle: number, boneHandle: num
             { binding: 5, resource: { buffer: morphBuf } },
             { binding: 6, resource: { buffer: normalBuf } },
             { binding: 7, resource: { buffer: objectDataBuf } },
+            { binding: 8, resource: { buffer: skinInfluenceBuf } },
         ],
     });
     m3.set(cacheKey, bg);

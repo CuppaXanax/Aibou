@@ -21,9 +21,18 @@ public sealed class VrmAssetImporter : IAssetImporter
 
     /// <summary>Initializes a new <see cref="VrmAssetImporter"/>.</summary>
     public VrmAssetImporter()
+        : this(null)
     {
-        _gltfImporter = new GltfAssetImporter([new VrmGltfExtensionHandler()]);
     }
+
+    /// <summary>Initializes a VRM importer with explicit skin influence quality settings.</summary>
+    public VrmAssetImporter(GltfSkinningOptions? skinningOptions)
+    {
+        _gltfImporter = new GltfAssetImporter([new VrmGltfExtensionHandler()], skinningOptions);
+    }
+
+    /// <summary>Diagnostics for influence reductions performed by the most recent import.</summary>
+    public IReadOnlyList<SkinInfluenceReductionDiagnostic> SkinningDiagnostics => _gltfImporter.SkinningDiagnostics;
 
     /// <summary>Gets the importer name.</summary>
     public string Name => "VrmImporter";
