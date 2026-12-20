@@ -546,8 +546,12 @@ public sealed unsafe partial class D3D12RhiDevice
 
         ID3D12Resource* staging = CreateRawBufferResource(uploadSize, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
         void* mapped = null;
+        bool mappedSuccessfully = false;
+        try
+        {
         var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
         Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
+        mappedSuccessfully = true;
         fixed (byte* src = rgbaPixels)
         {
             for (uint row = 0; row < height; row++)
@@ -560,6 +564,7 @@ public sealed unsafe partial class D3D12RhiDevice
             }
         }
         staging->Unmap(0, null);
+        mappedSuccessfully = false;
 
         ID3D12Resource* texRes = entry.Resource;
         DXGI_FORMAT texFmt = ToDxgiFormat(entry.Format);
@@ -624,7 +629,16 @@ public sealed unsafe partial class D3D12RhiDevice
         });
 
         entry.CurrentState = srvState;
-        ReleaseGpuResource((IUnknown*)staging);
+        }
+        finally
+        {
+            if (mappedSuccessfully)
+            {
+                staging->Unmap(0, null);
+            }
+
+            ReleaseGpuResource((IUnknown*)staging);
+        }
     }
     /// <summary>Uploads pixels to a texture mip level.</summary>
     public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
@@ -638,8 +652,12 @@ public sealed unsafe partial class D3D12RhiDevice
 
         ID3D12Resource* staging = CreateRawBufferResource(uploadSize, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
         void* mapped = null;
+        bool mappedSuccessfully = false;
+        try
+        {
         var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
         Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
+        mappedSuccessfully = true;
         fixed (byte* src = rgbaPixels)
         {
             for (uint y = 0; y < height; y++)
@@ -648,6 +666,7 @@ public sealed unsafe partial class D3D12RhiDevice
             }
         }
         staging->Unmap(0, null);
+        mappedSuccessfully = false;
 
         ID3D12Resource* texRes = entry.Resource;
         DXGI_FORMAT texFmt = ToDxgiFormat(entry.Format);
@@ -700,7 +719,16 @@ public sealed unsafe partial class D3D12RhiDevice
         });
 
         entry.CurrentState = srvState;
-        ReleaseGpuResource((IUnknown*)staging);
+        }
+        finally
+        {
+            if (mappedSuccessfully)
+            {
+                staging->Unmap(0, null);
+            }
+
+            ReleaseGpuResource((IUnknown*)staging);
+        }
     }
 
     /// <summary>Uploads compressed BC blocks to a texture mip level.</summary>
