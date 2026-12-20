@@ -1,0 +1,14 @@
+#nullable enable
+Aibou.Plugin.LibDataChannel.LibDataChannelNetTransport
+Aibou.Plugin.LibDataChannel.LibDataChannelNetTransport.LibDataChannelNetTransport(bool isServer, Aibou.Networking.PacketBufferPool? bufferPool = null) -> void
+Aibou.Plugin.LibDataChannel.LibDataChannelNetTransport.AddIceCandidate(Aibou.Networking.NetConnectionId connectionId, string! candidate, string? sdpMid) -> void
+Aibou.Plugin.LibDataChannel.LibDataChannelNetTransport.BufferPool.get -> Aibou.Networking.PacketBufferPool!
+Aibou.Plugin.LibDataChannel.LibDataChannelNetTransport.CreateOffer(Aibou.Networking.NetConnectionId connectionId) -> void
+Aibou.Plugin.LibDataChannel.LibDataChannelNetTransport.CreatePeerConnection(System.Collections.Generic.IReadOnlyList<Aibou.Networking.IceServerConfig>! iceServers, bool relayOnly = false, bool initiateOffer = false) -> Aibou.Networking.NetConnectionId
+Aibou.Plugin.LibDataChannel.LibDataChannelNetTransport.Disconnect(Aibou.Networking.NetConnectionId connectionId) -> void
+Aibou.Plugin.LibDataChannel.LibDataChannelNetTransport.Dispose() -> void
+Aibou.Plugin.LibDataChannel.LibDataChannelNetTransport.IsServer.get -> bool
+Aibou.Plugin.LibDataChannel.LibDataChannelNetTransport.SetRemoteDescription(Aibou.Networking.NetConnectionId connectionId, string! type, string! sdp) -> void
+Aibou.Plugin.LibDataChannel.LibDataChannelNetTransport.TryDequeueLocalSignal(out Aibou.Networking.NetConnectionId connectionId, out Aibou.Networking.SignalingMessageKind kind, out string! payload, out string! metadata) -> bool
+Aibou.Plugin.LibDataChannel.LibDataChannelNetTransport.TryPollEvent(out Aibou.Networking.NetTransportEvent transportEvent) -> bool
+Aibou.Plugin.LibDataChannel.LibDataChannelNetTransport.TrySend(Aibou.Networking.NetConnectionId connectionId, Aibou.Networking.NetChannelKind channel, System.ReadOnlySpan<byte> payload) -> bool

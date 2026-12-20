@@ -386,6 +386,28 @@ Aibou.Networking.ISignalingClient.LocalPeerId.get -> string!
 Aibou.Networking.ISignalingClient.RequestTurnCredentialAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Aibou.Networking.TurnCredential>
 Aibou.Networking.ISignalingClient.SendAsync(Aibou.Networking.SignalingMessage message, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Aibou.Networking.ISignalingClient.TryDequeueMessage(out Aibou.Networking.SignalingMessage message) -> bool
+Aibou.Networking.HostMigrationCoordinator
+Aibou.Networking.HostMigrationCoordinator.HostMigrationCoordinator(Aibou.Networking.IHostMigrationProvider! provider, string! localPeerId, string! hostPeerId, System.TimeSpan snapshotInterval, int maxSnapshotBytes = 1048576) -> void
+Aibou.Networking.HostMigrationCoordinator.SnapshotInterval.get -> System.TimeSpan
+Aibou.Networking.HostMigrationCoordinator.TryAcceptSnapshot(Aibou.Networking.NetChannelKind channel, string! senderPeerId, System.ReadOnlySpan<byte> packet, System.DateTimeOffset receivedAtUtc) -> bool
+Aibou.Networking.HostMigrationCoordinator.TryPromoteAsync(System.ReadOnlyMemory<string!> activePeerIds, System.DateTimeOffset nowUtc, Aibou.Networking.ISignalingClient! signaling, System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! reSignalAndReconnect, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Aibou.Networking.HostMigrationResult>
+Aibou.Networking.HostMigrationCoordinator.TrySendSnapshot(Aibou.Networking.INetTransport! transport, Aibou.Networking.NetConnectionId backupConnection, System.DateTimeOffset capturedAtUtc) -> bool
+Aibou.Networking.HostMigrationResult
+Aibou.Networking.HostMigrationResult.HostMigrationResult() -> void
+Aibou.Networking.HostMigrationResult.FailureReason.get -> string?
+Aibou.Networking.HostMigrationResult.NewHostPeerId.get -> string?
+Aibou.Networking.HostMigrationResult.SnapshotAge.get -> System.TimeSpan
+Aibou.Networking.HostMigrationResult.Succeeded.get -> bool
+Aibou.Networking.HostMigrationResult.HostMigrationResult(bool succeeded, string? newHostPeerId, System.TimeSpan snapshotAge, string? failureReason) -> void
+Aibou.Networking.WebSocketSignalingClient
+Aibou.Networking.WebSocketSignalingClient.WebSocketSignalingClient() -> void
+Aibou.Networking.WebSocketSignalingClient.ConnectAsync(System.Uri! endpoint, string! sessionId, string! authToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Aibou.Networking.WebSocketSignalingClient.Dispose() -> void
+Aibou.Networking.WebSocketSignalingClient.IsConnected.get -> bool
+Aibou.Networking.WebSocketSignalingClient.LocalPeerId.get -> string!
+Aibou.Networking.WebSocketSignalingClient.RequestTurnCredentialAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Aibou.Networking.TurnCredential>
+Aibou.Networking.WebSocketSignalingClient.SendAsync(Aibou.Networking.SignalingMessage message, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Aibou.Networking.WebSocketSignalingClient.TryDequeueMessage(out Aibou.Networking.SignalingMessage message) -> bool
 Aibou.Networking.IceServerConfig
 Aibou.Networking.IceServerConfig.Credential.get -> string?
 Aibou.Networking.IceServerConfig.Credential.init -> void
@@ -404,6 +426,9 @@ Aibou.Networking.SignalingMessage.SenderPeerId.get -> string!
 Aibou.Networking.SignalingMessage.SenderPeerId.init -> void
 Aibou.Networking.SignalingMessage.SignalingMessage() -> void
 Aibou.Networking.SignalingMessage.SignalingMessage(Aibou.Networking.SignalingMessageKind Kind, string! SenderPeerId, string! TargetPeerId, string! Payload) -> void
+Aibou.Networking.SignalingMessage.SignalingMessage(Aibou.Networking.SignalingMessageKind kind, string! senderPeerId, string! targetPeerId, string! payload, string? metadata) -> void
+Aibou.Networking.SignalingMessage.Metadata.get -> string?
+Aibou.Networking.SignalingMessage.Metadata.init -> void
 Aibou.Networking.SignalingMessage.TargetPeerId.get -> string!
 Aibou.Networking.SignalingMessage.TargetPeerId.init -> void
 Aibou.Networking.SignalingMessageKind

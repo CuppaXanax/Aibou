@@ -1,0 +1,13 @@
+#nullable enable
+Aibou.Networking.Web.BrowserWebRtcNetTransport
+Aibou.Networking.Web.BrowserWebRtcNetTransport.AddIceCandidate(string! candidate, string? sdpMid) -> void
+Aibou.Networking.Web.BrowserWebRtcNetTransport.BufferPool.get -> Aibou.Networking.PacketBufferPool!
+static Aibou.Networking.Web.BrowserWebRtcNetTransport.CreateAsync(System.Collections.Generic.IReadOnlyList<Aibou.Networking.IceServerConfig>! iceServers, bool relayOnly = false, Aibou.Networking.PacketBufferPool? bufferPool = null, string! moduleUrl = "../_content/Aibou.Networking.Web/aibou-webrtc.js") -> System.Threading.Tasks.Task<Aibou.Networking.Web.BrowserWebRtcNetTransport!>!
+Aibou.Networking.Web.BrowserWebRtcNetTransport.CreateOffer() -> void
+Aibou.Networking.Web.BrowserWebRtcNetTransport.Dispose() -> void
+Aibou.Networking.Web.BrowserWebRtcNetTransport.Disconnect(Aibou.Networking.NetConnectionId connectionId) -> void
+Aibou.Networking.Web.BrowserWebRtcNetTransport.IsServer.get -> bool
+Aibou.Networking.Web.BrowserWebRtcNetTransport.SetRemoteDescription(string! type, string! sdp) -> void
+Aibou.Networking.Web.BrowserWebRtcNetTransport.TryDequeueLocalSignal(out Aibou.Networking.SignalingMessageKind kind, out string! payload, out string! metadata) -> bool
+Aibou.Networking.Web.BrowserWebRtcNetTransport.TryPollEvent(out Aibou.Networking.NetTransportEvent transportEvent) -> bool
+Aibou.Networking.Web.BrowserWebRtcNetTransport.TrySend(Aibou.Networking.NetConnectionId connectionId, Aibou.Networking.NetChannelKind channel, System.ReadOnlySpan<byte> payload) -> bool

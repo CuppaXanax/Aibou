@@ -60,12 +60,14 @@
   </Folder>
   <Folder Name="/src/net/">
     <Project Path="src/net/Aibou.Networking/Aibou.Networking.csproj" />
+    <Project Path="src/net/Aibou.Networking.Web/Aibou.Networking.Web.csproj" />
     <Project Path="src/net/Aibou.Networking.Lockstep/Aibou.Networking.Lockstep.csproj" />
     <Project Path="src/net/Aibou.Networking.Physics/Aibou.Networking.Physics.csproj" />
     <Project Path="src/net/Aibou.Networking.Sharding/Aibou.Networking.Sharding.csproj" />
   </Folder>
   <Folder Name="/src/plugins/">
     <Project Path="src/plugins/Aibou.Plugin.FFmpeg/Aibou.Plugin.FFmpeg.csproj" />
+    <Project Path="src/plugins/Aibou.Plugin.LibDataChannel/Aibou.Plugin.LibDataChannel.csproj" />
     <Project Path="src/plugins/Aibou.Cinematics.Vector.Movie/Aibou.Cinematics.Vector.Movie.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Avalonia/Aibou.Plugin.Avalonia.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Jolt/Aibou.Plugin.Jolt.csproj" />

@@ -1,0 +1,47 @@
+# WebRTC DataChannels and listen-server migration
+
+Wave G adds a real browser WebRTC implementation and a native libdatachannel transport. Both implement `INetTransport`; browser code uses the browser's `RTCPeerConnection`, while desktop/Linux uses the native `datachannel` library. Neither path requires UDP sockets in the browser. The native library is loaded dynamically and is intentionally not bundled; deploy the matching trusted libdatachannel binary beside the application (or in the platform library path).
+
+## Signaling and ICE
+
+`WebSocketSignalingClient` speaks a small JSON rendezvous protocol over `wss://`:
+
+- Client sends `{"kind":"join","sessionId":"…","authToken":"…"}` and waits for `{"kind":"joined","peerId":"…"}`.
+- Client sends `{"kind":"turn-credential-request","sessionId":"…"}` and receives a `turn-credential` message with `username`, `password`, `expiresAtUtc` (round-trip ISO-8601), and `relayUrl`.
+- SDP and trickled ICE are `signal` messages with `senderPeerId`, `targetPeerId`, numeric `messageKind`, `payload`, and optional `metadata` (the SDP media ID for ICE candidates).
+- The signaling service must authorize room membership, validate senders/targets, bound message sizes, and issue short-lived TURN credentials. The engine includes the client protocol, not a hosted signaling/TURN service.
+
+Use the credential issuer at runtime; do not check TURN usernames, passwords, session tokens, or service endpoints into source control. `ws://` is accepted only for loopback development.
+
+Offerer-side setup (desktop/server):
+
+```csharp
+using var signaling = new WebSocketSignalingClient();
+await signaling.ConnectAsync(signalingUri, sessionId, authToken, cancellationToken);
+TurnCredential turn = await signaling.RequestTurnCredentialAsync(cancellationToken);
+var ice = new[] { turn.ToIceServerConfig() };
+using var transport = new LibDataChannelNetTransport(isServer: false);
+NetConnectionId peer = transport.CreatePeerConnection(ice, relayOnly: true, initiateOffer: true);
+```
+
+In browser WASM, create `BrowserWebRtcNetTransport` with the same ICE configuration and `relayOnly: true`, then call `CreateOffer()`. Pump `TryDequeueLocalSignal` and send each offer/answer/candidate with the local signaling peer ID and remote peer ID. On incoming SDP call `SetRemoteDescription`; for ICE call `AddIceCandidate` with its metadata as `sdpMid`. Use the same `NetChannelKind` on both sides: unreliable snapshots, reliable ordered events/blobs, and control.
+
+The browser implementation establishes one peer connection per transport instance. The native transport supports multiple peer connections per instance, one per signaling peer. Star topology remains host-authoritative; do not form a full mesh.
+
+## Migration snapshots
+
+Create one `HostMigrationCoordinator` for the host and one for the designated backup. On the host, call `TrySendSnapshot` no less often than the configured `snapshotInterval`; it writes the provider's migration blob as bounded reliable-ordered chunks (up to the configured size cap). On the backup, pass each received reliable DataChannel payload to `TryAcceptSnapshot`, then always release the `PacketBuffer` through the normal transport-event ownership contract.
+
+When the host is lost, the backup calls `TryPromoteAsync` with the live peer IDs, active signaling session, and a callback that starts the promoted listen server, re-signals it through the rendezvous service, and reconnects clients. Promotion is refused without a fresh snapshot, if this peer is not the ordinal-lowest live peer, or when state age exceeds one snapshot interval. The callback and migration announcement share a three-second deadline. As ADR-0010 §8.5 requires, server-only state loss can be up to one snapshot interval; migration is a best-effort hook, not a guarantee of zero loss.
+
+## Verification
+
+Local test gates:
+
+```powershell
+dotnet test tests\Aibou.UnitTests\Aibou.UnitTests.csproj --filter "FullyQualifiedName~WebSocketSignalingClientTests|FullyQualifiedName~HostMigrationCoordinatorTests"
+dotnet build src\net\Aibou.Networking.Web\Aibou.Networking.Web.csproj
+dotnet build src\net\Aibou.Plugin.LibDataChannel\Aibou.Plugin.LibDataChannel.csproj
+```
+
+The unit integration harness exercises the WebSocket join/TURN/signaling exchange and multi-fragment snapshot transfer, election, restore, and reconnect path. A real relay-only browser-to-Linux-server run still requires a deployed signaling endpoint, live short-lived TURN credentials, a browser runtime, and the platform-matched libdatachannel binary. Those external services and credentials were unavailable in this environment, so relay candidate selection, cross-runtime data exchange, and the three-second networked failover have not been independently exercised here.
