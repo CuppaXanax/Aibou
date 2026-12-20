@@ -4,9 +4,9 @@ function requireResource(resource) {
         throw new Error('WebGPU resource requested before initialization.');
     return resource;
 }
-export function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle, morphHandle, normalHandle, objectDataHandle) {
+export function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHandle, lightingCbHandle, morphHandle, normalHandle, objectDataHandle, skinInfluenceHandle) {
     const lcbKey = lightingCbHandle || 0;
-    const cacheKey = lcbKey + ',' + morphHandle + ',' + normalHandle + ',' + objectDataHandle;
+    const cacheKey = lcbKey + ',' + morphHandle + ',' + normalHandle + ',' + objectDataHandle + ',' + skinInfluenceHandle;
     let m1 = state.mainGroup0BindGroups.get(cbHandle);
     if (!m1) {
         m1 = new Map();
@@ -33,7 +33,8 @@ export function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHan
     const morphBuf = state.buffers.get(morphHandle) || state.defaultMorphBuffer;
     const normalBuf = state.buffers.get(normalHandle) || state.defaultMorphBuffer;
     const objectDataBuf = state.buffers.get(objectDataHandle) || state.defaultObjectDataBuffer;
-    if (!ringBuf || !cbBuf || !boneBuf || !prevBoneBuf || !lightBuf || !morphBuf || !normalBuf || !objectDataBuf || !state.gpuDevice || !state.mainGroup0Layout)
+    const skinInfluenceBuf = state.buffers.get(skinInfluenceHandle) || state.defaultMorphBuffer;
+    if (!ringBuf || !cbBuf || !boneBuf || !prevBoneBuf || !lightBuf || !morphBuf || !normalBuf || !objectDataBuf || !skinInfluenceBuf || !state.gpuDevice || !state.mainGroup0Layout)
         return null;
     const ringSize = Math.min(state.bufferSizes.get(state.rootConstantRingHandle) || 256, 256);
     const cbSize = Math.min(state.bufferSizes.get(cbHandle) || 512, 512);
@@ -51,6 +52,7 @@ export function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHan
             { binding: 5, resource: { buffer: morphBuf } },
             { binding: 6, resource: { buffer: normalBuf } },
             { binding: 7, resource: { buffer: objectDataBuf } },
+            { binding: 8, resource: { buffer: skinInfluenceBuf } },
         ],
     });
     m3.set(cacheKey, bg);
