@@ -12,6 +12,9 @@ public sealed class UiSurfaceHost : IDisposable
     private readonly UiLayoutEngine _layoutEngine = new();
     private UiButton? _hoveredButton;
     private UiButton? _pressedButton;
+    private UiSemanticTree? _semanticTree;
+    private IUiAccessibilityBridge? _accessibilityBridge;
+    private ulong _semanticVersion;
 
     /// <summary>
     /// Initializes a new <see cref="UiSurfaceHost"/> owning a <see cref="PixelSurface"/> of the specified dimensions.
@@ -40,6 +43,40 @@ public sealed class UiSurfaceHost : IDisposable
     /// <summary>Gets the <see cref="UiFocusManager"/> governing keyboard and gamepad focus for this surface.</summary>
     public UiFocusManager FocusManager { get; }
 
+    /// <summary>Gets the latest immutable accessibility tree, updating layout and semantics when needed.</summary>
+    public UiSemanticTree Semantics
+    {
+        get
+        {
+            if (_layoutEngine.Layout(Root, Surface.Width, Surface.Height))
+            {
+                Root.MarkSemanticsDirty();
+            }
+
+            UpdateSemantics();
+            return _semanticTree!;
+        }
+    }
+
+    /// <summary>Gets or sets the optional bridge notified when the accessibility tree changes.</summary>
+    public IUiAccessibilityBridge? AccessibilityBridge
+    {
+        get => _accessibilityBridge;
+        set
+        {
+            if (ReferenceEquals(_accessibilityBridge, value))
+            {
+                return;
+            }
+
+            _accessibilityBridge = value;
+            if (value is not null)
+            {
+                value.UpdateTree(Semantics);
+            }
+        }
+    }
+
     /// <summary>Gets or sets the surface clear color applied before rendering dirty frames.</summary>
     public UiColor ClearColor { get; set; } = UiColor.Transparent;
 
@@ -50,6 +87,12 @@ public sealed class UiSurfaceHost : IDisposable
     public bool UpdateAndRender()
     {
         bool layoutChanged = _layoutEngine.Layout(Root, Surface.Width, Surface.Height);
+        if (layoutChanged)
+        {
+            Root.MarkSemanticsDirty();
+        }
+
+        UpdateSemantics();
         if (!layoutChanged && !Root.IsVisualDirty)
         {
             return false;
@@ -61,6 +104,30 @@ public sealed class UiSurfaceHost : IDisposable
         ClearVisualDirtyRecursive(Root);
         Surface.MarkDirty(new SurfaceDirtyRect(0, 0, Surface.Width, Surface.Height));
         return true;
+    }
+
+    /// <summary>
+    /// Performs an action advertised by an element in the current accessibility tree.
+    /// </summary>
+    /// <param name="element">The retained element targeted by the action.</param>
+    /// <param name="action">The single accessibility action to perform.</param>
+    /// <param name="value">The value supplied for <see cref="UiAccessibleAction.SetValue"/>.</param>
+    /// <returns><see langword="true"/> if the action was supported and performed; otherwise <see langword="false"/>.</returns>
+    public bool PerformAccessibilityAction(UiElement element, UiAccessibleAction action, string? value = null)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        if (!IsAvailableDescendant(element) || (element.AccessibleActions & action) != action)
+        {
+            return false;
+        }
+
+        return action switch
+        {
+            UiAccessibleAction.Invoke when element is UiButton button => Invoke(button),
+            UiAccessibleAction.Focus when element.Focusable => Focus(element),
+            UiAccessibleAction.SetValue => SetValue(element, value),
+            _ => false
+        };
     }
 
     /// <summary>
@@ -98,13 +165,13 @@ public sealed class UiSurfaceHost : IDisposable
                 _pressedButton.IsPressed = false;
             }
 
-            _pressedButton = hitButton;
+            _pressedButton = hitButton is { Enabled: true } ? hitButton : null;
             if (_pressedButton is not null)
             {
                 _pressedButton.IsPressed = true;
                 FocusManager.SetFocus(_pressedButton);
             }
-            else if (hit is not null && hit.Focusable)
+            else if (hit is not null && hit.Enabled && hit.Focusable)
             {
                 FocusManager.SetFocus(hit);
             }
@@ -116,7 +183,7 @@ public sealed class UiSurfaceHost : IDisposable
             if (pressed is not null)
             {
                 pressed.IsPressed = false;
-                if (pressed.Visible && pressed.LayoutRect.Contains(e.LocalX, e.LocalY))
+                if (pressed.Visible && pressed.Enabled && pressed.LayoutRect.Contains(e.LocalX, e.LocalY))
                 {
                     pressed.Click();
                 }
@@ -126,7 +193,7 @@ public sealed class UiSurfaceHost : IDisposable
 
     private static UiElement? HitTest(UiElement node, float x, float y)
     {
-        if (!node.Visible || !node.LayoutRect.Contains(x, y))
+        if (!node.Visible || !node.Enabled || !node.LayoutRect.Contains(x, y))
         {
             return null;
         }
@@ -187,11 +254,6 @@ public sealed class UiSurfaceHost : IDisposable
                     FillRect(pixels, width, height, rx, ry, rw, rh, bg);
                 }
 
-                if (button.IsFocused)
-                {
-                    DrawBorder(pixels, width, height, rx, ry, rw, rh, 2, UiColor.Yellow);
-                }
-
                 if (!string.IsNullOrEmpty(button.Label))
                 {
                     float textWidth = UiBitmapFont.MeasureWidth(button.Label, button.FontScale);
@@ -214,6 +276,12 @@ public sealed class UiSurfaceHost : IDisposable
                 break;
         }
 
+        if (node.IsFocused && node.FocusRingWidth > 0f)
+        {
+            int ringWidth = Math.Max(1, (int)MathF.Round(node.FocusRingWidth));
+            DrawBorder(pixels, width, height, rx, ry, rw, rh, ringWidth, node.FocusRingColor);
+        }
+
         List<UiElement> children = node.InternalChildren;
         for (int i = 0; i < children.Count; i++)
         {
@@ -229,6 +297,136 @@ public sealed class UiSurfaceHost : IDisposable
         {
             ClearVisualDirtyRecursive(children[i]);
         }
+    }
+
+    private void UpdateSemantics()
+    {
+        if (!Root.IsSemanticsDirty && _semanticTree is not null)
+        {
+            return;
+        }
+
+        FocusManager.ReconcileFocus(Root);
+        UiSemanticNode? rootNode = Root.Visible ? BuildSemanticNode(Root, inheritedEnabled: true) : null;
+        _semanticTree = new UiSemanticTree(++_semanticVersion, rootNode);
+        ClearSemanticsDirtyRecursive(Root);
+        _accessibilityBridge?.UpdateTree(_semanticTree);
+    }
+
+    private static UiSemanticNode BuildSemanticNode(UiElement element, bool inheritedEnabled)
+    {
+        List<UiElement> elements = element.InternalChildren;
+        List<UiSemanticNode>? childNodes = null;
+        for (int i = 0; i < elements.Count; i++)
+        {
+            UiElement child = elements[i];
+            if (!child.Visible)
+            {
+                continue;
+            }
+
+            childNodes ??= new List<UiSemanticNode>(elements.Count);
+            childNodes.Add(BuildSemanticNode(child, inheritedEnabled && element.Enabled));
+        }
+
+        bool isEnabled = inheritedEnabled && element.Enabled;
+        UiAccessibleState states = element.AccessibleStates;
+        if (!isEnabled)
+        {
+            states |= UiAccessibleState.Disabled;
+        }
+
+        if (element.IsFocused)
+        {
+            states |= UiAccessibleState.Focused;
+        }
+
+        if (element is UiButton { IsHovered: true })
+        {
+            states |= UiAccessibleState.Hovered;
+        }
+
+        if (element is UiButton { IsPressed: true })
+        {
+            states |= UiAccessibleState.Pressed;
+        }
+
+        UiAccessibleAction actions = isEnabled ? element.AccessibleActions : UiAccessibleAction.None;
+        if (!element.Focusable)
+        {
+            actions &= ~UiAccessibleAction.Focus;
+        }
+
+        if (element is not UiButton)
+        {
+            actions &= ~UiAccessibleAction.Invoke;
+        }
+
+        string label = element.AccessibleLabel;
+        if (label.Length == 0)
+        {
+            label = element switch
+            {
+                UiButton button => button.Label,
+                UiText text => text.Text,
+                _ => element.Name
+            };
+        }
+
+        return new UiSemanticNode(
+            element,
+            element.Id,
+            element.AccessibleRole,
+            label,
+            element.AccessibleValue,
+            states,
+            actions,
+            element.LayoutRect,
+            childNodes?.ToArray() ?? Array.Empty<UiSemanticNode>());
+    }
+
+    private static void ClearSemanticsDirtyRecursive(UiElement element)
+    {
+        element.ClearSemanticsDirty();
+        List<UiElement> children = element.InternalChildren;
+        for (int i = 0; i < children.Count; i++)
+        {
+            ClearSemanticsDirtyRecursive(children[i]);
+        }
+    }
+
+    private bool IsAvailableDescendant(UiElement element)
+    {
+        UiElement? current = element;
+        while (current is not null && current.Visible && current.Enabled)
+        {
+            if (ReferenceEquals(current, Root))
+            {
+                return true;
+            }
+
+            current = current.Parent;
+        }
+
+        return false;
+    }
+
+    private static bool Invoke(UiButton button)
+    {
+        button.Click();
+        return true;
+    }
+
+    private bool Focus(UiElement element)
+    {
+        FocusManager.SetFocus(element);
+        return ReferenceEquals(FocusManager.FocusedElement, element);
+    }
+
+    private static bool SetValue(UiElement element, string? value)
+    {
+        element.AccessibleValue = value ?? string.Empty;
+        return true;
     }
 
     private static void ClearBuffer(Span<byte> pixels, UiColor color)

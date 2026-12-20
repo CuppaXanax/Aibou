@@ -25,7 +25,7 @@ public sealed class UiFocusManager : IDisposable
     /// <param name="element">The focusable element to focus, or <see langword="null"/> to clear focus.</param>
     public void SetFocus(UiElement? element)
     {
-        if (element is not null && (!element.Visible || !element.Focusable))
+        if (element is not null && (!element.Focusable || !CanFocus(element)))
         {
             return;
         }
@@ -35,16 +35,16 @@ public sealed class UiFocusManager : IDisposable
             return;
         }
 
-        if (FocusedElement is UiButton previousButton)
+        if (FocusedElement is not null)
         {
-            previousButton.IsFocused = false;
+            FocusedElement.IsFocused = false;
         }
 
         FocusedElement = element;
 
-        if (FocusedElement is UiButton nextButton)
+        if (FocusedElement is not null)
         {
-            nextButton.IsFocused = true;
+            FocusedElement.IsFocused = true;
         }
 
         _focusChanged.OnNext(FocusedElement);
@@ -174,7 +174,7 @@ public sealed class UiFocusManager : IDisposable
     /// <returns><see langword="true"/> if an element was activated; otherwise <see langword="false"/>.</returns>
     public bool ActivateFocused()
     {
-        if (FocusedElement is UiButton button && button.Visible)
+        if (FocusedElement is UiButton button && button.Visible && button.Enabled)
         {
             button.Click();
             return true;
@@ -275,6 +275,20 @@ public sealed class UiFocusManager : IDisposable
     /// </summary>
     public void Dispose() => _focusChanged.Dispose();
 
+    internal void ReconcileFocus(UiElement root)
+    {
+        if (FocusedElement is null)
+        {
+            return;
+        }
+
+        CollectFocusables(root);
+        if (!_focusables.Contains(FocusedElement))
+        {
+            SetFocus(null);
+        }
+    }
+
     private void CollectFocusables(UiElement root)
     {
         _focusables.Clear();
@@ -283,12 +297,12 @@ public sealed class UiFocusManager : IDisposable
 
     private void CollectRecursive(UiElement element)
     {
-        if (!element.Visible)
+        if (!element.Visible || !element.Enabled)
         {
             return;
         }
 
-        if (element.Focusable)
+        if (element.Focusable && element.Enabled)
         {
             _focusables.Add(element);
         }
@@ -298,5 +312,21 @@ public sealed class UiFocusManager : IDisposable
         {
             CollectRecursive(children[i]);
         }
+    }
+
+    private static bool CanFocus(UiElement element)
+    {
+        UiElement? current = element;
+        while (current is not null)
+        {
+            if (!current.Visible || !current.Enabled)
+            {
+                return false;
+            }
+
+            current = current.Parent;
+        }
+
+        return true;
     }
 }

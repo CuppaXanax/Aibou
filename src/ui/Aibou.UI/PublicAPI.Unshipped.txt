@@ -164,3 +164,62 @@ static Aibou.UI.UiColor.White.get -> Aibou.UI.UiColor
 static Aibou.UI.UiColor.Yellow.get -> Aibou.UI.UiColor
 static Aibou.UI.UiRect.Empty.get -> Aibou.UI.UiRect
 static Aibou.UI.UiThickness.Zero.get -> Aibou.UI.UiThickness
+Aibou.UI.IUiAccessibilityBridge
+Aibou.UI.IUiAccessibilityBridge.UpdateTree(Aibou.UI.UiSemanticTree! tree) -> void
+Aibou.UI.UiAccessibleAction
+Aibou.UI.UiAccessibleAction.Focus = 2 -> Aibou.UI.UiAccessibleAction
+Aibou.UI.UiAccessibleAction.Invoke = 1 -> Aibou.UI.UiAccessibleAction
+Aibou.UI.UiAccessibleAction.None = 0 -> Aibou.UI.UiAccessibleAction
+Aibou.UI.UiAccessibleAction.SetValue = 4 -> Aibou.UI.UiAccessibleAction
+Aibou.UI.UiAccessibleState
+Aibou.UI.UiAccessibleState.Busy = 2048 -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiAccessibleState.Checked = 32 -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiAccessibleState.Collapsed = 128 -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiAccessibleState.Disabled = 1 -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiAccessibleState.Expanded = 64 -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiAccessibleState.Focused = 2 -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiAccessibleState.Hovered = 4 -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiAccessibleState.Invalid = 1024 -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiAccessibleState.None = 0 -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiAccessibleState.Pressed = 8 -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiAccessibleState.ReadOnly = 256 -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiAccessibleState.Required = 512 -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiAccessibleState.Selected = 16 -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiElement.AccessibleActions.get -> Aibou.UI.UiAccessibleAction
+Aibou.UI.UiElement.AccessibleActions.set -> void
+Aibou.UI.UiElement.AccessibleStates.get -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiElement.AccessibleStates.set -> void
+Aibou.UI.UiElement.AccessibleValue.get -> string!
+Aibou.UI.UiElement.AccessibleValue.set -> void
+Aibou.UI.UiElement.Enabled.get -> bool
+Aibou.UI.UiElement.Enabled.set -> void
+Aibou.UI.UiElement.FlowDirection.get -> Aibou.UI.UiFlowDirection
+Aibou.UI.UiElement.FlowDirection.set -> void
+Aibou.UI.UiElement.FocusRingColor.get -> Aibou.UI.UiColor
+Aibou.UI.UiElement.FocusRingColor.set -> void
+Aibou.UI.UiElement.FocusRingWidth.get -> float
+Aibou.UI.UiElement.FocusRingWidth.set -> void
+Aibou.UI.UiElement.IsFocused.get -> bool
+Aibou.UI.UiElement.IsSemanticsDirty.get -> bool
+Aibou.UI.UiElement.MarkSemanticsDirty() -> void
+Aibou.UI.UiFlowDirection
+Aibou.UI.UiFlowDirection.Inherit = 0 -> Aibou.UI.UiFlowDirection
+Aibou.UI.UiFlowDirection.LeftToRight = 1 -> Aibou.UI.UiFlowDirection
+Aibou.UI.UiFlowDirection.RightToLeft = 2 -> Aibou.UI.UiFlowDirection
+Aibou.UI.UiSemanticNode
+Aibou.UI.UiSemanticNode.Actions.get -> Aibou.UI.UiAccessibleAction
+Aibou.UI.UiSemanticNode.Bounds.get -> Aibou.UI.UiRect
+Aibou.UI.UiSemanticNode.Children.get -> System.Collections.Generic.IReadOnlyList<Aibou.UI.UiSemanticNode!>!
+Aibou.UI.UiSemanticNode.Element.get -> Aibou.UI.UiElement!
+Aibou.UI.UiSemanticNode.Id.get -> string!
+Aibou.UI.UiSemanticNode.Label.get -> string!
+Aibou.UI.UiSemanticNode.Role.get -> Aibou.UI.UiAccessibleRole
+Aibou.UI.UiSemanticNode.States.get -> Aibou.UI.UiAccessibleState
+Aibou.UI.UiSemanticNode.Value.get -> string!
+Aibou.UI.UiSemanticTree
+Aibou.UI.UiSemanticTree.Root.get -> Aibou.UI.UiSemanticNode?
+Aibou.UI.UiSemanticTree.Version.get -> ulong
+Aibou.UI.UiSurfaceHost.AccessibilityBridge.get -> Aibou.UI.IUiAccessibilityBridge?
+Aibou.UI.UiSurfaceHost.AccessibilityBridge.set -> void
+Aibou.UI.UiSurfaceHost.PerformAccessibilityAction(Aibou.UI.UiElement! element, Aibou.UI.UiAccessibleAction action, string? value = null) -> bool
+Aibou.UI.UiSurfaceHost.Semantics.get -> Aibou.UI.UiSemanticTree!

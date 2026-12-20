@@ -40,6 +40,7 @@ public class UiText : UiElement
             {
                 _text = normalized;
                 MarkLayoutDirty();
+                MarkSemanticsDirty();
             }
         }
     }

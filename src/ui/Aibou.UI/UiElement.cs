@@ -11,14 +11,51 @@ public class UiElement
     private UiThickness _margin;
     private UiThickness _padding;
     private UiFlexDirection _flexDirection = UiFlexDirection.Column;
+    private UiFlowDirection _flowDirection;
     private float _gap;
     private bool _visible = true;
+    private bool _enabled = true;
+    private bool _focusable;
+    private bool _isFocused;
+    private string _id = string.Empty;
+    private string _name = string.Empty;
+    private string _accessibleLabel = string.Empty;
+    private string _accessibleValue = string.Empty;
+    private UiAccessibleRole _accessibleRole;
+    private UiAccessibleState _accessibleStates;
+    private UiAccessibleAction _accessibleActions;
+    private UiColor _focusRingColor = UiColor.Yellow;
+    private float _focusRingWidth = 2f;
 
     /// <summary>Gets or sets an optional application-defined element identifier.</summary>
-    public string Id { get; set; } = string.Empty;
+    public string Id
+    {
+        get => _id;
+        set
+        {
+            string normalized = value ?? string.Empty;
+            if (!string.Equals(_id, normalized, StringComparison.Ordinal))
+            {
+                _id = normalized;
+                MarkSemanticsDirty();
+            }
+        }
+    }
 
     /// <summary>Gets or sets an optional diagnostic name for this element.</summary>
-    public string Name { get; set; } = string.Empty;
+    public string Name
+    {
+        get => _name;
+        set
+        {
+            string normalized = value ?? string.Empty;
+            if (!string.Equals(_name, normalized, StringComparison.Ordinal))
+            {
+                _name = normalized;
+                MarkSemanticsDirty();
+            }
+        }
+    }
 
     /// <summary>Gets or sets the explicit width in pixels, or zero/negative to use automatic sizing.</summary>
     public float Width
@@ -90,6 +127,20 @@ public class UiElement
         }
     }
 
+    /// <summary>Gets or sets the horizontal flow direction, or <see cref="UiFlowDirection.Inherit"/> to use the parent's direction.</summary>
+    public UiFlowDirection FlowDirection
+    {
+        get => _flowDirection;
+        set
+        {
+            if (_flowDirection != value)
+            {
+                _flowDirection = value;
+                MarkLayoutDirty();
+            }
+        }
+    }
+
     /// <summary>Gets or sets the spacing in pixels inserted between adjacent visible children.</summary>
     public float Gap
     {
@@ -114,18 +165,155 @@ public class UiElement
             {
                 _visible = value;
                 MarkLayoutDirty();
+                MarkSemanticsDirty();
+            }
+        }
+    }
+
+    /// <summary>Gets or sets whether this element can be interacted with or receive focus.</summary>
+    public bool Enabled
+    {
+        get => _enabled;
+        set
+        {
+            if (_enabled != value)
+            {
+                _enabled = value;
+                MarkVisualDirty();
+                MarkSemanticsDirty();
             }
         }
     }
 
     /// <summary>Gets or sets a value indicating whether this element can receive keyboard or gamepad focus.</summary>
-    public bool Focusable { get; set; }
+    public bool Focusable
+    {
+        get => _focusable;
+        set
+        {
+            if (_focusable != value)
+            {
+                _focusable = value;
+                MarkSemanticsDirty();
+            }
+        }
+    }
 
     /// <summary>Gets or sets the semantic accessibility role of this element.</summary>
-    public UiAccessibleRole AccessibleRole { get; set; } = UiAccessibleRole.None;
+    public UiAccessibleRole AccessibleRole
+    {
+        get => _accessibleRole;
+        set
+        {
+            if (_accessibleRole != value)
+            {
+                _accessibleRole = value;
+                MarkSemanticsDirty();
+            }
+        }
+    }
 
     /// <summary>Gets or sets the human-readable accessibility label announced for this element.</summary>
-    public string AccessibleLabel { get; set; } = string.Empty;
+    public string AccessibleLabel
+    {
+        get => _accessibleLabel;
+        set
+        {
+            string normalized = value ?? string.Empty;
+            if (!string.Equals(_accessibleLabel, normalized, StringComparison.Ordinal))
+            {
+                _accessibleLabel = normalized;
+                MarkSemanticsDirty();
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the current accessibility value exposed to assistive technology.</summary>
+    public string AccessibleValue
+    {
+        get => _accessibleValue;
+        set
+        {
+            string normalized = value ?? string.Empty;
+            if (!string.Equals(_accessibleValue, normalized, StringComparison.Ordinal))
+            {
+                _accessibleValue = normalized;
+                MarkSemanticsDirty();
+            }
+        }
+    }
+
+    /// <summary>Gets or sets additional accessibility states such as checked, expanded, or selected.</summary>
+    public UiAccessibleState AccessibleStates
+    {
+        get => _accessibleStates;
+        set
+        {
+            if (_accessibleStates != value)
+            {
+                _accessibleStates = value;
+                MarkSemanticsDirty();
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the accessibility actions supported by this element.</summary>
+    public UiAccessibleAction AccessibleActions
+    {
+        get => _accessibleActions;
+        set
+        {
+            if (_accessibleActions != value)
+            {
+                _accessibleActions = value;
+                MarkSemanticsDirty();
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the color used to draw this element's keyboard focus ring.</summary>
+    public UiColor FocusRingColor
+    {
+        get => _focusRingColor;
+        set
+        {
+            if (_focusRingColor != value)
+            {
+                _focusRingColor = value;
+                MarkVisualDirty();
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the keyboard focus ring thickness in pixels; zero disables the ring.</summary>
+    public float FocusRingWidth
+    {
+        get => _focusRingWidth;
+        set
+        {
+            float normalized = MathF.Max(0f, value);
+            if (_focusRingWidth != normalized)
+            {
+                _focusRingWidth = normalized;
+                MarkVisualDirty();
+            }
+        }
+    }
+
+    /// <summary>Gets a value indicating whether this element currently holds keyboard or gamepad focus.</summary>
+    public bool IsFocused
+    {
+        get => _isFocused;
+        internal set
+        {
+            if (_isFocused != value)
+            {
+                _isFocused = value;
+                MarkVisualDirty();
+                MarkSemanticsDirty();
+            }
+        }
+    }
 
     /// <summary>Gets the resolved layout rectangle computed by <see cref="UiLayoutEngine"/>.</summary>
     public UiRect LayoutRect { get; internal set; }
@@ -141,6 +329,9 @@ public class UiElement
 
     /// <summary>Gets a value indicating whether this element or a descendant requires re-rendering.</summary>
     public bool IsVisualDirty { get; private set; } = true;
+
+    /// <summary>Gets a value indicating whether this element or a descendant requires its semantics to be rebuilt.</summary>
+    public bool IsSemanticsDirty { get; private set; } = true;
 
     internal List<UiElement> InternalChildren => _children;
 
@@ -159,6 +350,7 @@ public class UiElement
         child.Parent = this;
         _children.Add(child);
         MarkLayoutDirty();
+        MarkSemanticsDirty();
     }
 
     /// <summary>
@@ -176,6 +368,7 @@ public class UiElement
 
         child.Parent = null;
         MarkLayoutDirty();
+        MarkSemanticsDirty();
         return true;
     }
 
@@ -196,6 +389,7 @@ public class UiElement
 
         _children.Clear();
         MarkLayoutDirty();
+        MarkSemanticsDirty();
     }
 
     /// <summary>
@@ -225,7 +419,20 @@ public class UiElement
         }
     }
 
+    /// <summary>Marks this element and its ancestors as needing an accessibility semantics update.</summary>
+    public void MarkSemanticsDirty()
+    {
+        UiElement? current = this;
+        while (current is not null)
+        {
+            current.IsSemanticsDirty = true;
+            current = current.Parent;
+        }
+    }
+
     internal void ClearLayoutDirty() => IsLayoutDirty = false;
 
     internal void ClearVisualDirty() => IsVisualDirty = false;
+
+    internal void ClearSemanticsDirty() => IsSemanticsDirty = false;
 }

@@ -42,13 +42,16 @@ public sealed class UiLayoutEngine
             : MathF.Max(0f, viewportHeight - root.Margin.Vertical);
 
         UiRect rootRect = new(root.Margin.Left, root.Margin.Top, rootWidth, rootHeight);
-        LayoutNode(root, rootRect);
+        LayoutNode(root, rootRect, UiFlowDirection.LeftToRight);
         return true;
     }
 
-    private static void LayoutNode(UiElement node, UiRect assignedRect)
+    private static void LayoutNode(UiElement node, UiRect assignedRect, UiFlowDirection inheritedFlowDirection)
     {
         node.LayoutRect = assignedRect;
+        UiFlowDirection flowDirection = node.FlowDirection == UiFlowDirection.Inherit
+            ? inheritedFlowDirection
+            : node.FlowDirection;
 
         float contentX = assignedRect.X + node.Padding.Left;
         float contentY = assignedRect.Y + node.Padding.Top;
@@ -82,7 +85,9 @@ public sealed class UiLayoutEngine
             float childY;
             if (isRow)
             {
-                childX = contentX + cursor + child.Margin.Left;
+                childX = flowDirection == UiFlowDirection.RightToLeft
+                    ? contentX + contentWidth - cursor - child.Margin.Right - childWidth
+                    : contentX + cursor + child.Margin.Left;
                 childY = contentY + child.Margin.Top;
                 cursor += child.Margin.Horizontal + childWidth;
             }
@@ -93,7 +98,7 @@ public sealed class UiLayoutEngine
                 cursor += child.Margin.Vertical + childHeight;
             }
 
-            LayoutNode(child, new UiRect(childX, childY, childWidth, childHeight));
+            LayoutNode(child, new UiRect(childX, childY, childWidth, childHeight), flowDirection);
             visibleCount++;
         }
 

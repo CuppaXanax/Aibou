@@ -17,7 +17,6 @@ public sealed class UiButton : UiElement, IDisposable
     private int _fontScale = 1;
     private bool _isHovered;
     private bool _isPressed;
-    private bool _isFocused;
 
     /// <summary>
     /// Initializes a new <see cref="UiButton"/> with focusability enabled and <see cref="UiAccessibleRole.Button"/>.
@@ -26,6 +25,7 @@ public sealed class UiButton : UiElement, IDisposable
     {
         Focusable = true;
         AccessibleRole = UiAccessibleRole.Button;
+        AccessibleActions = UiAccessibleAction.Invoke | UiAccessibleAction.Focus;
     }
 
     /// <summary>
@@ -50,6 +50,7 @@ public sealed class UiButton : UiElement, IDisposable
             {
                 _label = normalized;
                 MarkLayoutDirty();
+                MarkSemanticsDirty();
             }
         }
     }
@@ -149,6 +150,7 @@ public sealed class UiButton : UiElement, IDisposable
             {
                 _isHovered = value;
                 MarkVisualDirty();
+                MarkSemanticsDirty();
             }
         }
     }
@@ -163,23 +165,13 @@ public sealed class UiButton : UiElement, IDisposable
             {
                 _isPressed = value;
                 MarkVisualDirty();
+                MarkSemanticsDirty();
             }
         }
     }
 
     /// <summary>Gets a value indicating whether this button currently holds keyboard or gamepad focus.</summary>
-    public bool IsFocused
-    {
-        get => _isFocused;
-        internal set
-        {
-            if (_isFocused != value)
-            {
-                _isFocused = value;
-                MarkVisualDirty();
-            }
-        }
-    }
+    public new bool IsFocused => base.IsFocused;
 
     /// <summary>Gets the reactive stream emitted whenever this button is activated.</summary>
     public Observable<Unit> Clicked => _clicked;
@@ -187,7 +179,13 @@ public sealed class UiButton : UiElement, IDisposable
     /// <summary>
     /// Programmatically activates this button and emits on <see cref="Clicked"/>.
     /// </summary>
-    public void Click() => _clicked.OnNext(Unit.Default);
+    public void Click()
+    {
+        if (Visible && Enabled)
+        {
+            _clicked.OnNext(Unit.Default);
+        }
+    }
 
     /// <summary>
     /// Disposes the underlying reactive click subject.
