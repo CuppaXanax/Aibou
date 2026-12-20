@@ -130,7 +130,6 @@ internal sealed class GpuResourceUploader : IDisposable
 
     private bool EnsureMeshUploadedCore(uint meshId, AibouMesh mesh)
     {
-        mesh.ValidateSkinInfluences();
         uint currentVersion = GetCurrentMeshVersion(meshId);
 
         bool hasExisting = _meshCache.TryGetValue(meshId, out var existing);
@@ -139,6 +138,7 @@ internal sealed class GpuResourceUploader : IDisposable
             return true;
         }
 
+        mesh.ValidateSkinInfluences();
         uint morphTargetCount = (uint)mesh.MorphTargets.Length;
         if (_device.ShaderTarget.IsWgsl && (long)morphTargetCount * mesh.Vertices.Length > (128 * 1024 * 1024) / 32)
         {

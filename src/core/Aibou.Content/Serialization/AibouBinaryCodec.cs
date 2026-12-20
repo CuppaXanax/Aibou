@@ -17,7 +17,8 @@ public static partial class AibouBinaryCodec
     private const uint SkinInfluenceExtensionMagic = 0x494E464C; // "LFIN"
     private const byte GeneratedComponentAssetType = 127;
     /// <summary>The constant current schema version value.</summary>
-    public const ushort CurrentSchemaVersion = 1;
+    public const ushort CurrentSchemaVersion = 2;
+    private const ushort MinimumSupportedSchemaVersion = 1;
 
     /// <summary>Writes a generated component codec as a framed cooked asset.</summary>
     public static void WriteComponent<T>(Stream stream, IComponentCodec<T> codec, in T value)
@@ -45,7 +46,7 @@ public static partial class AibouBinaryCodec
         }
 
         ushort version = reader.ReadUInt16();
-        if (version != CurrentSchemaVersion)
+        if (version is < MinimumSupportedSchemaVersion or > CurrentSchemaVersion)
         {
             throw new InvalidDataException($"Unsupported .aiboubin schema version {version}.");
         }
@@ -144,7 +145,7 @@ public static partial class AibouBinaryCodec
         }
 
         ushort version = reader.ReadUInt16();
-        if (version != CurrentSchemaVersion)
+        if (version is < MinimumSupportedSchemaVersion or > CurrentSchemaVersion)
         {
             throw new InvalidDataException($"Unsupported .aiboubin schema version {version}.");
         }
@@ -253,7 +254,7 @@ public static partial class AibouBinaryCodec
         }
 
         ushort version = reader.ReadUInt16();
-        if (version != CurrentSchemaVersion)
+        if (version is < MinimumSupportedSchemaVersion or > CurrentSchemaVersion)
         {
             throw new InvalidDataException($"Unsupported .aiboubin schema version {version}.");
         }
@@ -362,7 +363,7 @@ public static partial class AibouBinaryCodec
         }
 
         ushort version = br.ReadUInt16();
-        if (version != CurrentSchemaVersion)
+        if (version is < MinimumSupportedSchemaVersion or > CurrentSchemaVersion)
         {
             throw new InvalidDataException($"Unsupported .aiboubin schema version {version}.");
         }
@@ -466,7 +467,7 @@ public static partial class AibouBinaryCodec
             throw new InvalidDataException("Cooked mesh contains trailing bytes.");
         }
 
-        return new AibouMesh
+        var mesh = new AibouMesh
         {
             HeadBoneIndex = headBoneIndex,
             Name = name,
@@ -479,6 +480,8 @@ public static partial class AibouBinaryCodec
             SmoothedNormals = smoothedNormals,
             Bounds = new BoundingBox(min, max)
         };
+        mesh.ValidateSkinInfluences();
+        return mesh;
     }
 
     /// <summary>Writes an imported model package as one cooked .aiboubin asset.</summary>
@@ -770,8 +773,11 @@ public static partial class AibouBinaryCodec
 
     private static void ReadHeader(BinaryReader reader, byte expectedType)
     {
-        if (reader.ReadUInt32() != Magic || reader.ReadUInt16() != CurrentSchemaVersion ||
-            reader.ReadByte() != expectedType)
+        uint magic = reader.ReadUInt32();
+        ushort version = reader.ReadUInt16();
+        byte type = reader.ReadByte();
+        if (magic != Magic || version is < MinimumSupportedSchemaVersion or > CurrentSchemaVersion ||
+            type != expectedType)
         {
             throw new InvalidDataException("Invalid or unsupported .aiboubin asset header.");
         }

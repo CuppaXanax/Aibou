@@ -129,6 +129,30 @@ public sealed class ContentTests
         Assert.Equal(mesh.SkinInfluenceRanges, decoded.SkinInfluenceRanges);
         Assert.Equal(mesh.SkinInfluences, decoded.SkinInfluences);
         Assert.Equal(evaluated, AibouSkinning.EvaluatePosition(decoded, 0, current, previous, Vector3.Zero));
+        byte[] cookedBytes = cooked.ToArray();
+        int extensionOffset = cookedBytes.AsSpan().IndexOf(BitConverter.GetBytes(0x494E464Cu));
+        Assert.True(extensionOffset >= 0);
+        byte[] previousSchemaBytes = [.. cookedBytes];
+        BitConverter.GetBytes((ushort)1).CopyTo(previousSchemaBytes, 4);
+        using (var previousSchema = new MemoryStream(previousSchemaBytes))
+        {
+            Assert.Equal(mesh.SkinInfluences, AibouBinaryCodec.ReadMesh(previousSchema).SkinInfluences);
+        }
+        byte[] malformedTag = [.. cookedBytes];
+        malformedTag[extensionOffset] ^= 0x80;
+        using (var malformed = new MemoryStream(malformedTag))
+        {
+            Assert.Throws<InvalidDataException>(() => AibouBinaryCodec.ReadMesh(malformed));
+        }
+        byte[] malformedWeight = [.. cookedBytes];
+        int skinWeightOffset = extensionOffset + sizeof(uint) + sizeof(int)
+            + mesh.SkinInfluenceRanges.Length * System.Runtime.InteropServices.Marshal.SizeOf<AibouSkinInfluenceRange>()
+            + sizeof(int) + sizeof(uint);
+        BitConverter.GetBytes(float.NaN).CopyTo(malformedWeight, skinWeightOffset);
+        using (var malformed = new MemoryStream(malformedWeight))
+        {
+            Assert.Throws<InvalidDataException>(() => AibouBinaryCodec.ReadMesh(malformed));
+        }
         using var cookedPackage = new MemoryStream();
         AibouBinaryCodec.WriteModelPackage(cookedPackage, package);
         cookedPackage.Position = 0;
@@ -159,6 +183,39 @@ public sealed class ContentTests
         AibouMesh vrmMesh = Assert.Single((await vrmImporter.ImportModelAsync("weighted.vrm", vrmSource)).Meshes);
         Assert.Empty(vrmMesh.SkinInfluences);
         Assert.Equal(2, Assert.Single(vrmImporter.SkinningDiagnostics).ReducedVertexCount);
+    }
+
+    [Fact]
+    public void AibouSkinning_EvaluatesExtendedInfluencesWithoutAllocations()
+    {
+        var mesh = new AibouMesh
+        {
+            Vertices =
+            [
+                new AibouVertex
+                {
+                    BoneIndex0 = 0,
+                    BoneIndex1 = 1,
+                    BoneIndex2 = 2,
+                    BoneIndex3 = 3,
+                    BoneWeights = new Vector4(0.2f)
+                }
+            ],
+            SkinInfluenceRanges = [new AibouSkinInfluenceRange { Offset = 0, Count = 1 }],
+            SkinInfluences = [new AibouSkinInfluence { BoneIndex = 4, Weight = 0.2f }]
+        };
+        Matrix4x4[] palette = Enumerable.Range(0, 5)
+            .Select(i => Matrix4x4.CreateTranslation(i, 0f, 0f)).ToArray();
+        _ = AibouSkinning.EvaluatePosition(mesh, 0, palette, palette, Vector3.Zero);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        float result = 0f;
+        for (int i = 0; i < 10_000; i++)
+        {
+            result += AibouSkinning.EvaluatePosition(mesh, 0, palette, palette, Vector3.Zero).Current.X;
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, allocated);
+        Assert.True(result > 0f);
     }
 
     private static MemoryStream CreateVariableInfluenceGlb()
@@ -823,12 +880,14 @@ public sealed class ContentTests
         // .aiboubin binary codec round-trip + bad magic rejection
         using var cooked = new MemoryStream();
         AibouBinaryCodec.WriteMesh(cooked, pbrPkg.Meshes[0]);
-        Assert.Equal((ushort)1, BitConverter.ToUInt16(cooked.ToArray(), 4));
+        Assert.Equal((ushort)2, BitConverter.ToUInt16(cooked.ToArray(), 4));
         cooked.Position = 0;
         AibouMesh decoded = AibouBinaryCodec.ReadMesh(cooked);
         Assert.Equal(pbrPkg.Meshes[0].Vertices.Length, decoded.Vertices.Length);
         Assert.Equal(pbrPkg.Meshes[0].Lods.Length, decoded.Lods.Length);
-        using var legacyCooked = new MemoryStream(cooked.ToArray()[..^12]);
+        byte[] legacyBytes = cooked.ToArray()[..^12];
+        BitConverter.GetBytes((ushort)1).CopyTo(legacyBytes, 4);
+        using var legacyCooked = new MemoryStream(legacyBytes);
         AibouMesh legacyDecoded = AibouBinaryCodec.ReadMesh(legacyCooked);
         Assert.Empty(legacyDecoded.SkinInfluenceRanges);
         Assert.Empty(legacyDecoded.SkinInfluences);

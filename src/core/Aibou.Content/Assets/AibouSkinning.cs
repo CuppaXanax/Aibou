@@ -25,6 +25,24 @@ public static class AibouSkinning
         {
             throw new ArgumentOutOfRangeException(nameof(vertexIndex));
         }
+        if (mesh.SkinInfluenceRanges.Length != 0 && mesh.SkinInfluenceRanges.Length != mesh.Vertices.Length)
+        {
+            throw new InvalidDataException("Skin influence ranges must be empty or match the vertex count.");
+        }
+        if (mesh.SkinInfluenceRanges.Length == 0 && mesh.SkinInfluences.Length != 0)
+        {
+            throw new InvalidDataException("Packed skin influences require per-vertex ranges.");
+        }
+        AibouSkinInfluenceRange selectedRange = default;
+        if (mesh.SkinInfluenceRanges.Length != 0)
+        {
+            selectedRange = mesh.SkinInfluenceRanges[vertexIndex];
+            if (selectedRange.Offset > (uint)mesh.SkinInfluences.Length ||
+                selectedRange.Count > (uint)mesh.SkinInfluences.Length - selectedRange.Offset)
+            {
+                throw new InvalidDataException("Skin influence range exceeds the mesh influence array.");
+            }
+        }
         if (previousMatrices.Length < currentMatrices.Length)
         {
             throw new ArgumentException("Previous palette must contain at least as many entries as the current palette.", nameof(previousMatrices));
@@ -37,17 +55,11 @@ public static class AibouSkinning
         Accumulate(ref current, ref previous, vertex.BoneIndex1, vertex.BoneWeights.Y, currentMatrices, previousMatrices);
         Accumulate(ref current, ref previous, vertex.BoneIndex2, vertex.BoneWeights.Z, currentMatrices, previousMatrices);
         Accumulate(ref current, ref previous, vertex.BoneIndex3, vertex.BoneWeights.W, currentMatrices, previousMatrices);
-        if (mesh.SkinInfluenceRanges.Length == mesh.Vertices.Length)
+        if (mesh.SkinInfluenceRanges.Length != 0)
         {
-            AibouSkinInfluenceRange range = mesh.SkinInfluenceRanges[vertexIndex];
-            if (range.Offset > (uint)mesh.SkinInfluences.Length ||
-                range.Count > (uint)mesh.SkinInfluences.Length - range.Offset)
+            for (uint i = 0; i < selectedRange.Count; i++)
             {
-                throw new InvalidDataException("Skin influence range exceeds the mesh influence array.");
-            }
-            for (uint i = 0; i < range.Count; i++)
-            {
-                AibouSkinInfluence influence = mesh.SkinInfluences[range.Offset + i];
+                AibouSkinInfluence influence = mesh.SkinInfluences[selectedRange.Offset + i];
                 Accumulate(ref current, ref previous, influence.BoneIndex, influence.Weight, currentMatrices, previousMatrices);
             }
         }
@@ -65,6 +77,10 @@ public static class AibouSkinning
         ReadOnlySpan<Matrix4x4> currentMatrices,
         ReadOnlySpan<Matrix4x4> previousMatrices)
     {
+        if (!float.IsFinite(weight) || weight < 0f)
+        {
+            throw new InvalidDataException("Skin influence weights must be finite and non-negative.");
+        }
         if (weight == 0f)
         {
             return;

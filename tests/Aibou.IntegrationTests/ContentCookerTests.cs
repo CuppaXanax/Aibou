@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Aibou.Audio;
 using Aibou.Content;
+using Aibou.Content.Assets;
 using Aibou.Content.Compression;
 using Aibou.Content.Cooking;
 using Aibou.Content.Importers;
@@ -116,6 +118,181 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Equal(1, cookedAudio.Channels);
         using var cookedModel = new MemoryStream(archive.ReadBytes("ball.aiboubin"), writable: false);
         Assert.NotEmpty(AibouBinaryCodec.ReadModelPackage(cookedModel).Meshes);
+    }
+
+    [Fact]
+    public async Task ModelCooker_PreservesExtendedSkinningThroughNormalRebuildAndPackageRead()
+    {
+        string sourcePath = Path.Combine(Source, "weighted.glb");
+        string outputPath = Path.Combine(Output, "weighted.aiboubin");
+        File.WriteAllBytes(sourcePath, CreateUnsignedShortSkinGlb());
+
+        var cooker = new ModelCooker();
+        Assert.Equal(2, cooker.Version);
+        await cooker.CookAsync(new AssetCookContext(
+            sourcePath,
+            "weighted.glb",
+            outputPath,
+            "weighted.aiboubin",
+            "windows"));
+
+        Assert.Equal(3, Assert.Single(cooker.SkinningDiagnostics).ReducedVertexCount);
+        using var cooked = File.OpenRead(outputPath);
+        AibouModelPackage package = AibouBinaryCodec.ReadModelPackage(cooked);
+        AibouMesh mesh = Assert.Single(package.Meshes);
+        Assert.NotNull(package.Skeleton);
+        Assert.Equal(257, package.Skeleton!.Joints.Length);
+        Assert.Equal(mesh.Vertices.Length, mesh.SkinInfluenceRanges.Length);
+        Assert.Equal(mesh.Vertices.Length, mesh.SmoothedNormals.Length);
+        Assert.Contains(mesh.SkinInfluences, influence => influence.BoneIndex == 256);
+    }
+
+    private static byte[] CreateUnsignedShortSkinGlb()
+    {
+        using var binary = new MemoryStream();
+        using var writer = new BinaryWriter(binary, System.Text.Encoding.UTF8, leaveOpen: true);
+        var bufferViews = new JsonArray();
+        var accessors = new JsonArray();
+
+        int AddFloatAccessor(float[] values, int count, string type)
+        {
+            int view = AddView(() =>
+            {
+                foreach (float value in values)
+                {
+                    writer.Write(value);
+                }
+            });
+            accessors.Add((JsonNode)new JsonObject
+            {
+                ["bufferView"] = view,
+                ["componentType"] = 5126,
+                ["count"] = count,
+                ["type"] = type
+            });
+            return accessors.Count - 1;
+        }
+
+        int AddUShortAccessor(ushort[] values, int count, string type)
+        {
+            int view = AddView(() =>
+            {
+                foreach (ushort value in values)
+                {
+                    writer.Write(value);
+                }
+            });
+            accessors.Add((JsonNode)new JsonObject
+            {
+                ["bufferView"] = view,
+                ["componentType"] = 5123,
+                ["count"] = count,
+                ["type"] = type
+            });
+            return accessors.Count - 1;
+        }
+
+        int AddView(Action write)
+        {
+            while ((binary.Position & 3) != 0)
+            {
+                writer.Write((byte)0);
+            }
+            int offset = checked((int)binary.Position);
+            write();
+            int length = checked((int)binary.Position - offset);
+            bufferViews.Add((JsonNode)new JsonObject
+            {
+                ["buffer"] = 0,
+                ["byteOffset"] = offset,
+                ["byteLength"] = length
+            });
+            return bufferViews.Count - 1;
+        }
+
+        int positions = AddFloatAccessor([0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f], 3, "VEC3");
+        int joints0 = AddUShortAccessor([0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3], 3, "VEC4");
+        int weights0 = AddFloatAccessor(
+            [.2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f, .2f],
+            3,
+            "VEC4");
+        int joints1 = AddUShortAccessor([256, 4, 5, 6, 256, 4, 5, 6, 256, 4, 5, 6], 3, "VEC4");
+        int weights1 = AddFloatAccessor(
+            [.15f, .04f, .04f, .04f, .15f, .04f, .04f, .04f, .15f, .04f, .04f, .04f],
+            3,
+            "VEC4");
+        int joints2 = AddUShortAccessor([7, 0, 0, 0, 7, 0, 0, 0, 7, 0, 0, 0], 3, "VEC4");
+        int weights2 = AddFloatAccessor([.01f, 0f, 0f, 0f, .01f, 0f, 0f, 0f, .01f, 0f, 0f, 0f], 3, "VEC4");
+        int indices = AddUShortAccessor([0, 1, 2], 3, "SCALAR");
+        writer.Flush();
+
+        var nodes = new JsonArray();
+        var sceneNodes = new JsonArray();
+        var skinJoints = new JsonArray();
+        for (int i = 0; i < 257; i++)
+        {
+            nodes.Add((JsonNode)new JsonObject { ["name"] = $"joint{i}" });
+            sceneNodes.Add((JsonNode)JsonValue.Create(i)!);
+            skinJoints.Add((JsonNode)JsonValue.Create(i)!);
+        }
+        nodes.Add((JsonNode)new JsonObject { ["name"] = "mesh", ["mesh"] = 0, ["skin"] = 0 });
+        sceneNodes.Add((JsonNode)JsonValue.Create(257)!);
+
+        var root = new JsonObject
+        {
+            ["asset"] = new JsonObject { ["version"] = "2.0" },
+            ["buffers"] = new JsonArray(new JsonObject { ["byteLength"] = binary.Length }),
+            ["bufferViews"] = bufferViews,
+            ["accessors"] = accessors,
+            ["meshes"] = new JsonArray(new JsonObject
+            {
+                ["name"] = "Weighted",
+                ["primitives"] = new JsonArray(new JsonObject
+                {
+                    ["attributes"] = new JsonObject
+                    {
+                        ["POSITION"] = positions,
+                        ["JOINTS_0"] = joints0,
+                        ["WEIGHTS_0"] = weights0,
+                        ["JOINTS_1"] = joints1,
+                        ["WEIGHTS_1"] = weights1,
+                        ["JOINTS_2"] = joints2,
+                        ["WEIGHTS_2"] = weights2
+                    },
+                    ["indices"] = indices
+                })
+            }),
+            ["nodes"] = nodes,
+            ["skins"] = new JsonArray(new JsonObject { ["joints"] = skinJoints }),
+            ["scenes"] = new JsonArray(new JsonObject { ["nodes"] = sceneNodes }),
+            ["scene"] = 0
+        };
+        byte[] json = System.Text.Encoding.UTF8.GetBytes(root.ToJsonString());
+        int paddedJsonLength = (json.Length + 3) & ~3;
+        int paddedBinaryLength = (checked((int)binary.Length) + 3) & ~3;
+        using var glb = new MemoryStream();
+        using (var glbWriter = new BinaryWriter(glb, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            glbWriter.Write(0x46546C67u);
+            glbWriter.Write(2u);
+            glbWriter.Write(checked((uint)(12 + 8 + paddedJsonLength + 8 + paddedBinaryLength)));
+            glbWriter.Write((uint)paddedJsonLength);
+            glbWriter.Write(0x4E4F534Au);
+            glbWriter.Write(json);
+            for (int i = json.Length; i < paddedJsonLength; i++)
+            {
+                glbWriter.Write((byte)' ');
+            }
+            glbWriter.Write((uint)paddedBinaryLength);
+            glbWriter.Write(0x004E4942u);
+            binary.Position = 0;
+            binary.CopyTo(glb);
+            for (int i = checked((int)binary.Length); i < paddedBinaryLength; i++)
+            {
+                glbWriter.Write((byte)0);
+            }
+        }
+        return glb.ToArray();
     }
 
     [Fact]

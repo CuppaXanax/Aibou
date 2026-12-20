@@ -6,9 +6,9 @@ using Aibou.Content.Serialization;
 
 namespace Aibou.Cooker;
 
-internal sealed class ModelCooker : IAssetCooker
+public sealed class ModelCooker : IAssetCooker
 {
-    private static readonly IAssetImporter[] Importers =
+    private readonly IAssetImporter[] _importers =
     [
         new GltfAssetImporter(),
         new VrmAssetImporter(),
@@ -18,7 +18,9 @@ internal sealed class ModelCooker : IAssetCooker
 
     public string Name => nameof(ModelCooker);
     public string AssetType => "model";
-    public int Version => 1;
+    public int Version => 2;
+    /// <summary>Diagnostics for influence reductions performed by the most recent model cook.</summary>
+    public IReadOnlyList<SkinInfluenceReductionDiagnostic> SkinningDiagnostics { get; private set; } = [];
 
     public bool CanCook(string sourcePath) =>
         Path.GetExtension(sourcePath).ToLowerInvariant() is ".glb" or ".vrm" or ".vrma" or ".pmx";
@@ -47,8 +49,9 @@ internal sealed class ModelCooker : IAssetCooker
         AssetCookContext context,
         CancellationToken cancellationToken = default)
     {
+        SkinningDiagnostics = [];
         byte[] sourceBytes = await File.ReadAllBytesAsync(context.SourcePath, cancellationToken).ConfigureAwait(false);
-        IAssetImporter importer = Importers.FirstOrDefault(candidate => candidate.CanImport(context.SourceRelativePath))
+        IAssetImporter importer = _importers.FirstOrDefault(candidate => candidate.CanImport(context.SourceRelativePath))
             ?? throw new InvalidDataException(
                 $"Model '{context.SourceRelativePath}' has no registered source importer. Use a binary .glb, .vrm, .vrma, or .pmx asset.");
 
@@ -61,6 +64,13 @@ internal sealed class ModelCooker : IAssetCooker
                 cancellationToken).ConfigureAwait(false);
         }
 
+        SkinningDiagnostics = importer switch
+        {
+            GltfAssetImporter gltf => gltf.SkinningDiagnostics.ToArray(),
+            VrmAssetImporter vrm => vrm.SkinningDiagnostics.ToArray(),
+            _ => []
+        };
+
         for (int i = 0; i < package.Meshes.Count; i++)
         {
             AibouMesh mesh = package.Meshes[i];
@@ -71,6 +81,19 @@ internal sealed class ModelCooker : IAssetCooker
                     mesh.Vertices,
                     mesh.Indices,
                     mesh.MorphTargets);
+                mesh = new AibouMesh
+                {
+                    HeadBoneIndex = mesh.HeadBoneIndex,
+                    Name = mesh.Name,
+                    Vertices = mesh.Vertices,
+                    SkinInfluenceRanges = package.Meshes[i].SkinInfluenceRanges,
+                    SkinInfluences = package.Meshes[i].SkinInfluences,
+                    Indices = mesh.Indices,
+                    Lods = mesh.Lods,
+                    Bounds = mesh.Bounds,
+                    MorphTargets = mesh.MorphTargets,
+                    SmoothedNormals = mesh.SmoothedNormals
+                };
             }
 
             if (mesh.SmoothedNormals.Length != mesh.Vertices.Length)
@@ -80,6 +103,8 @@ internal sealed class ModelCooker : IAssetCooker
                     HeadBoneIndex = mesh.HeadBoneIndex,
                     Name = mesh.Name,
                     Vertices = mesh.Vertices,
+                    SkinInfluenceRanges = mesh.SkinInfluenceRanges,
+                    SkinInfluences = mesh.SkinInfluences,
                     Indices = mesh.Indices,
                     Lods = mesh.Lods,
                     Bounds = mesh.Bounds,

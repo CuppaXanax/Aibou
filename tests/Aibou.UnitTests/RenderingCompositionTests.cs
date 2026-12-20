@@ -58,6 +58,24 @@ public sealed class RenderingCompositionTests
     }
 
     [Fact]
+    public void FallbackDrawConstants_ClearFieldsFromThePreviousMaterialDraw()
+    {
+        uint[] constants = new uint[40];
+        Array.Fill(constants, uint.MaxValue);
+        var fallback = new DrawRootConstants
+        {
+            BaseColor = Vector4.One,
+            MToonParams = new Vector4(0f, 0f, 0f, 1f)
+        };
+        DrawBatchEncoder.PackFallbackConstants(in fallback, constants);
+        foreach (uint value in constants.AsSpan(24))
+        {
+            Assert.Equal(0u, value);
+        }
+        Assert.NotEqual(uint.MaxValue, constants[0]);
+    }
+
+    [Fact]
     public void RendererOptions_ValidateRejectsInvalidDimensionsAndUploadCapacity()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new RendererOptions { Width = 0 }.Validate());

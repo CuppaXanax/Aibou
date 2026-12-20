@@ -120,7 +120,7 @@ public sealed class MaterialShaderTests
         stream.Position = 0;
         var copy = AibouBinaryCodec.ReadMaterial(stream);
 
-        Assert.Equal((ushort)1, AibouBinaryCodec.CurrentSchemaVersion);
+        Assert.Equal((ushort)2, AibouBinaryCodec.CurrentSchemaVersion);
         Assert.Equal(material.Name, copy.Name);
         Assert.Equal(material.ShadingModel, copy.ShadingModel);
         Assert.Equal(material.ShaderTemplate, copy.ShaderTemplate);
