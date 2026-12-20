@@ -11,9 +11,17 @@ internal sealed class ModelCooker : IAssetCooker
     private readonly IAssetImporter[] _importers;
 
     internal ModelCooker()
-        : this(new GltfAssetImporter(), new VrmAssetImporter(), new VrmaAssetImporter(), new PmxAssetImporter())
+        : this(new GltfSkinningOptions())
     {
     }
+
+    internal ModelCooker(GltfSkinningOptions options)
+        : this(new GltfAssetImporter(null, options), new VrmAssetImporter(options), new VrmaAssetImporter(), new PmxAssetImporter())
+    {
+        SkinningOptions = options;
+    }
+
+    internal GltfSkinningOptions? SkinningOptions { get; }
 
     internal ModelCooker(params IAssetImporter[] importers) =>
         _importers = importers ?? throw new ArgumentNullException(nameof(importers));

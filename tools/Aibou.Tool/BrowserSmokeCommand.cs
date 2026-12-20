@@ -336,7 +336,7 @@ internal static class BrowserSmokeCommand
             ?? throw new InvalidDataException("DevTools returned an invalid frame tree.");
     }
 
-    private static async Task<CdpFrameTreeResponse> WaitForFrameAsync(CdpSession session, Predicate<CdpFrame> predicate)
+    internal static async Task<CdpFrameTreeResponse> WaitForFrameAsync(CdpSession session, Predicate<CdpFrame> predicate)
     {
         DateTimeOffset deadline = DateTimeOffset.UtcNow.AddSeconds(FrameTimeoutSeconds);
         while (DateTimeOffset.UtcNow < deadline)
@@ -372,7 +372,7 @@ internal static class BrowserSmokeCommand
         return null;
     }
 
-    private static async Task<int> CreateContextAsync(CdpSession session, string frameId, string name)
+    internal static async Task<int> CreateContextAsync(CdpSession session, string frameId, string name)
     {
         JsonElement result = await session.SendAsync(
             "Page.createIsolatedWorld",
@@ -385,7 +385,7 @@ internal static class BrowserSmokeCommand
         return context.ExecutionContextId;
     }
 
-    private static async Task<JsonElement> EvaluateAsync(CdpSession session, int contextId, string expression)
+    internal static async Task<JsonElement> EvaluateAsync(CdpSession session, int contextId, string expression)
     {
         JsonElement result = await session.SendAsync(
             "Runtime.evaluate",

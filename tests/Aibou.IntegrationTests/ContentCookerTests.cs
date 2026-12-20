@@ -150,6 +150,30 @@ public sealed class ContentCookerTests : IDisposable
     }
 
     [Fact]
+    public async Task SkinningLimitChangesInvalidateCookedModelsAndPreserveNinthWeight()
+    {
+        File.WriteAllBytes(Path.Combine(Source, "weighted.glb"), CreateUnsignedShortSkinGlb());
+        var reduced = await ContentCooker.BuildWithDiagnosticsAsync(Source, Output, "web");
+        Assert.Single(reduced.SkinningDiagnostics);
+        var options = new GltfSkinningOptions { MaximumInfluences = int.MaxValue };
+        var full = await ContentCooker.BuildWithDiagnosticsAsync(Source, Output, "web", skinning: options);
+        Assert.Equal(1, full.Cooked);
+        Assert.Empty(full.SkinningDiagnostics);
+        var cached = await ContentCooker.BuildWithDiagnosticsAsync(Source, Output, "web", skinning: options);
+        Assert.Equal(0, cached.Cooked);
+        using var stream = new MemoryStream(ReadCookedObjects(Output)["weighted.aiboubin"]);
+        var mesh = Assert.Single(AibouBinaryCodec.ReadModelPackage(stream).Meshes);
+        Assert.Equal(3, mesh.SkinInfluenceRanges.Length);
+        foreach (var range in mesh.SkinInfluenceRanges)
+        {
+            Assert.Equal(5u, range.Count);
+            var ninth = mesh.SkinInfluences[range.Offset + 4];
+            Assert.Equal(7u, ninth.BoneIndex);
+            Assert.Equal(0.01f / 1.08f, ninth.Weight, 6);
+        }
+    }
+
+    [Fact]
     public async Task ContentCooker_ReportsSkinningReductionsOnCookAndCacheHit()
     {
         File.WriteAllBytes(Path.Combine(Source, "weighted.glb"), CreateUnsignedShortSkinGlb());

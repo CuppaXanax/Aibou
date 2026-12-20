@@ -2,8 +2,8 @@ using System.Globalization;
 using Aibou.Content.Importers;
 using Aibou.Cooker;
 
-const string usage = "Usage: Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>] [--dxc <path>]";
-if (!TryParse(args, out string? source, out string? output, out string? target, out string? configuration, out string? dxcPath))
+const string usage = "Usage: Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>] [--dxc <path>] [--max-influences <integer >= 4|all>]";
+if (!TryParse(args, out string? source, out string? output, out string? target, out string? configuration, out string? dxcPath, out var skinning))
 {
     Console.Error.WriteLine(usage);
     return 2;
@@ -16,7 +16,8 @@ try
         output!,
         target!,
         configuration!,
-        dxcPath: dxcPath);
+        dxcPath: dxcPath,
+        skinning: skinning);
     foreach (CookSkinningDiagnostic item in result.SkinningDiagnostics)
     {
         SkinInfluenceReductionDiagnostic diagnostic = item.Diagnostic;
@@ -69,8 +70,10 @@ static bool TryParse(
     out string? output,
     out string? target,
     out string? configuration,
-    out string? dxcPath)
+    out string? dxcPath,
+    out GltfSkinningOptions? skinning)
 {
+    skinning = null;
     source = null;
     output = null;
     target = null;
@@ -107,6 +110,14 @@ static bool TryParse(
                 break;
             case "--dxc":
                 dxcPath = value;
+                break;
+            case "--max-influences":
+                int limit = int.MaxValue;
+                if (value != "all" && (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out limit) || limit < 4))
+                {
+                    return false;
+                }
+                skinning = new GltfSkinningOptions { MaximumInfluences = limit };
                 break;
             default:
                 return false;

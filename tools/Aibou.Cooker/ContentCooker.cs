@@ -149,8 +149,9 @@ public static class ContentCooker
         string target,
         string configuration = "Release",
         CancellationToken cancellationToken = default,
-        string? dxcPath = null) =>
-        BuildWithDiagnosticsAsync(source, output, target, CreatePipeline(dxcPath), configuration, cancellationToken);
+        string? dxcPath = null,
+        GltfSkinningOptions? skinning = null) =>
+        BuildWithDiagnosticsAsync(source, output, target, CreatePipeline(dxcPath, skinning), configuration, cancellationToken);
 
     internal static async Task<CookBuildResult> BuildWithDiagnosticsAsync(
         string source,
@@ -353,7 +354,7 @@ public static class ContentCooker
         return new CookBuildResult(assets.Length - reused, reused, skinningDiagnostics);
     }
 
-    private static AssetCookingPipeline CreatePipeline(string? dxcPath) =>
+    private static AssetCookingPipeline CreatePipeline(string? dxcPath, GltfSkinningOptions? skinning) =>
         new AssetCookingPipeline()
             .Register(new LevelCooker())
             .Register(new LevelStreamingManifestCooker())
@@ -368,7 +369,7 @@ public static class ContentCooker
                 ".wgsl",
                 ".wgsli"))
             .Register(new TextureCooker())
-            .Register(new ModelCooker())
+            .Register(new ModelCooker(skinning ?? new GltfSkinningOptions()))
             .Register(new AudioCooker());
 
     private static SourceAsset[] DiscoverAssets(string source, AssetCookingPipeline pipeline)
@@ -965,6 +966,13 @@ public static class ContentCooker
         Append(hash, asset.SourceSha256);
         Append(hash, asset.Cooker.Name);
         Append(hash, asset.Cooker.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (asset.Cooker is ModelCooker { SkinningOptions: { } options } &&
+            (asset.SourcePath.EndsWith(".glb", StringComparison.OrdinalIgnoreCase) ||
+             asset.SourcePath.EndsWith(".vrm", StringComparison.OrdinalIgnoreCase)))
+        {
+            Append(hash, options.MaximumInfluences.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Append(hash, options.ReductionPolicy.ToString());
+        }
         Append(hash, asset.CookedPath);
         Append(hash, target);
         Append(hash, configuration);

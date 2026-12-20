@@ -9,6 +9,7 @@ using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Rhi.Vulkan;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -25,15 +26,28 @@ public sealed class SkinningAndInstancingE2ETests
     }
 
     private static (IAibouHost Host, RendererSubsystem Renderer, IContentManager Content, AnimationSubsystem Anim)
-        CreateTestHost(bool enableComputeSkinCache, Action<RendererOptions>? configure = null)
+        CreateTestHost(bool enableComputeSkinCache, Action<RendererOptions>? configure = null, bool vulkan = false)
     {
-        var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+        var builder = AibouHostBuilder.Create();
+        if (vulkan)
+        {
+            builder.UseVulkanRhi(o =>
+            {
+                o.InitialWidth = 128;
+                o.InitialHeight = 128;
+                o.EnableValidation = true;
+            });
+        }
+        else
+        {
+            builder.UseD3D12Rhi(o =>
             {
                 o.InitialWidth = 128;
                 o.InitialHeight = 128;
                 o.AdapterPreference = RhiAdapterPreference.Software;
-            })
+            });
+        }
+        var host = builder
             .AddContentSystem()
             .AddContentProvider(_ => new SyntheticVrmProvider())
             .AddAnimationSystem(maxInstances: 32)
@@ -97,37 +111,51 @@ public sealed class SkinningAndInstancingE2ETests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void FifthSkinInfluence_ChangesRenderedPixelsInVertexAndComputePaths(bool cache)
+    [InlineData(false, false, 1)]
+    [InlineData(true, false, 1)]
+    [InlineData(false, false, 5)]
+    [InlineData(true, false, 5)]
+    [InlineData(false, true, 5)]
+    [InlineData(true, true, 5)]
+    public void ExtendedSkinInfluence_ChangesRenderedPixelsInVertexAndComputePaths(bool cache, bool vulkan, int extraCount)
     {
+        if (vulkan && !VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
         var (host, renderer, _, animation) = CreateTestHost(cache, options =>
         {
             options.EnableMotionBlur = true;
             options.MotionBlurIntensity = 1f;
             options.MotionBlurMaxVelocity = 0.25f;
-        });
+        }, vulkan);
         using (host)
         {
             var content = host.Services.GetRequiredService<ContentManager>();
             var device = host.Services.GetRequiredService<IRhiDevice>();
-            const int fifthJointIndex = 256;
-            SkeletonJoint[] joints = Enumerable.Range(0, fifthJointIndex + 1)
+            const int movingJointIndex = 256;
+            SkeletonJoint[] joints = Enumerable.Range(0, movingJointIndex + 1)
                 .Select(i => new SkeletonJoint { Name = $"joint{i}" }).ToArray();
             var skeleton = content.RegisterSkeleton(new AibouSkeleton { Joints = joints });
             DeformationHandle pose = animation.CreateInstance(skeleton);
             var box = LightingTestMeshes.CreateBox(0.5f, 0.5f, 0.5f);
             var ranges = new AibouSkinInfluenceRange[box.Vertices.Length];
-            var extras = new AibouSkinInfluence[box.Vertices.Length];
+            var extras = new AibouSkinInfluence[box.Vertices.Length * extraCount];
+            float stationaryWeight = 0.8f / (3 + extraCount);
             for (int i = 0; i < box.Vertices.Length; i++)
             {
                 box.Vertices[i].BoneIndex0 = 0;
                 box.Vertices[i].BoneIndex1 = 1;
                 box.Vertices[i].BoneIndex2 = 2;
                 box.Vertices[i].BoneIndex3 = 3;
-                box.Vertices[i].BoneWeights = new Vector4(0.2f);
-                ranges[i] = new AibouSkinInfluenceRange { Offset = (uint)i, Count = 1 };
-                extras[i] = new AibouSkinInfluence { BoneIndex = fifthJointIndex, Weight = 0.2f };
+                box.Vertices[i].BoneWeights = new Vector4(stationaryWeight);
+                int offset = i * extraCount;
+                ranges[i] = new AibouSkinInfluenceRange { Offset = (uint)offset, Count = (uint)extraCount };
+                for (int j = 0; j < extraCount - 1; j++)
+                {
+                    extras[offset + j] = new AibouSkinInfluence { BoneIndex = (uint)(4 + j), Weight = stationaryWeight };
+                }
+                extras[offset + extraCount - 1] = new AibouSkinInfluence { BoneIndex = movingJointIndex, Weight = 0.2f };
             }
             var mesh = content.RegisterMesh(new AibouMesh
             {
@@ -151,7 +179,8 @@ public sealed class SkinningAndInstancingE2ETests
             byte[] moved = new byte[baseline.Length];
             host.RunFrames(3);
             Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), baseline, out _, out _));
-            animation.SetJointLocalOverride(pose, fifthJointIndex,
+            Assert.Equal(cache ? 1 : 0, renderer.SkinCacheMeshesLastFrame);
+            animation.SetJointLocalOverride(pose, movingJointIndex,
                 new Transform(new Vector3(2f, 0f, 0f), Quaternion.Identity, Vector3.One));
             host.RunFrames(1);
             Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), moved, out _, out _));
