@@ -3,12 +3,17 @@ using System.Runtime.CompilerServices;
 namespace Aibou.World;
 
 /// <summary>
-/// Stores unmanaged component data in a dense, contiguous array indexed by a sparse entity lookup table.
+/// Stores unmanaged component data in a dense, contiguous array indexed by lazily allocated sparse pages.
 /// Supports O(1) insertion, lookup, and swap-and-pop removal, and exposes direct <see cref="Span{T}"/> access for cache-friendly batch processing without managed allocations.
 /// </summary>
 public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
 {
-    private readonly int[] _sparse;
+    private const int PageShift = 10;
+    private const int PageSize = 1 << PageShift;
+    private const int PageMask = PageSize - 1;
+    private readonly int[]?[] _pages;
+    private readonly int _capacity;
+    private readonly EntityRegistry? _registry;
     private EntityId[] _denseEntities;
     private T[] _denseValues;
     private int _count;
@@ -29,24 +34,37 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     /// <summary>Initializes a new instance of <see cref="ComponentTable{T}"/>.</summary>
     public ComponentTable(int maxEntities, int initialDenseCapacity = 1024)
     {
-        _sparse = new int[maxEntities];
-        Array.Fill(_sparse, -1);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxEntities);
+        _capacity = maxEntities;
+        _pages = new int[(int)(((uint)maxEntities + PageMask) >> PageShift)][];
         int cap = System.Math.Min(maxEntities, System.Math.Max(16, initialDenseCapacity));
         _denseEntities = new EntityId[cap];
         _denseValues = new T[cap];
     }
 
+    internal ComponentTable(EntityRegistry registry) : this(registry.Capacity) => _registry = registry;
+
+    // One-based dense indices keep untouched and cleared entries zero.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int Find(int slot)
+    {
+        if ((uint)slot >= (uint)_capacity)
+        {
+            return -1;
+        }
+        var page = _pages[slot >> PageShift];
+        return page is null ? -1 : page[slot & PageMask] - 1;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void UpdateIndex(int slot, int index) =>
+        _pages[slot >> PageShift]![slot & PageMask] = index + 1;
+
     /// <summary>Reports whether this entity has the requested component.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Has(EntityId id)
     {
-        int slot = id.SlotIndex;
-        if ((uint)slot >= (uint)_sparse.Length)
-        {
-            return false;
-        }
-
-        int denseIdx = _sparse[slot];
+        int denseIdx = Find(id.SlotIndex);
         return denseIdx >= 0 && _denseEntities[denseIdx] == id;
     }
 
@@ -54,7 +72,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref T GetRef(EntityId id)
     {
-        int denseIdx = _sparse[id.SlotIndex];
+        int denseIdx = Find(id.SlotIndex);
         if (denseIdx < 0 || _denseEntities[denseIdx] != id)
         {
             throw new InvalidOperationException($"Entity {id} does not have component {typeof(T).Name}.");
@@ -64,26 +82,36 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     }
 
     /// <summary>Sets the component value for this entity.</summary>
+    /// <exception cref="InvalidOperationException">The ID is invalid, stale in the owning world or conflicts with a stored generation.</exception>
     public void Set(EntityId id, in T value)
     {
         int slot = id.SlotIndex;
-        int denseIdx = _sparse[slot];
+        if (!id.IsValid || slot >= _capacity || (_registry is not null && !_registry.IsValid(id)))
+        {
+            throw new InvalidOperationException($"Cannot assign a component to invalid entity {id}.");
+        }
+
+        var page = _pages[slot >> PageShift] ??= new int[PageSize];
+        int denseIdx = page[slot & PageMask] - 1;
         if (denseIdx >= 0)
         {
-            _denseEntities[denseIdx] = id;
+            if (_denseEntities[denseIdx] != id)
+            {
+                throw new InvalidOperationException($"Slot {slot} belongs to another generation.");
+            }
             _denseValues[denseIdx] = value;
             return;
         }
 
         if (_count == _denseValues.Length)
         {
-            int newCap = System.Math.Min(_sparse.Length, _denseValues.Length * 2);
+            int newCap = System.Math.Min(_capacity, _denseValues.Length * 2);
             Array.Resize(ref _denseEntities, newCap);
             Array.Resize(ref _denseValues, newCap);
         }
 
         int idx = _count++;
-        _sparse[slot] = idx;
+        page[slot & PageMask] = idx + 1;
         _denseEntities[idx] = id;
         _denseValues[idx] = value;
     }
@@ -92,12 +120,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     public bool Remove(EntityId id)
     {
         int slot = id.SlotIndex;
-        if ((uint)slot >= (uint)_sparse.Length)
-        {
-            return false;
-        }
-
-        int denseIdx = _sparse[slot];
+        int denseIdx = Find(slot);
         if (denseIdx < 0 || _denseEntities[denseIdx] != id)
         {
             return false;
@@ -109,12 +132,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
 
     void IComponentTable.OnEntityDestroyed(int slotIndex)
     {
-        if ((uint)slotIndex >= (uint)_sparse.Length)
-        {
-            return;
-        }
-
-        int denseIdx = _sparse[slotIndex];
+        int denseIdx = Find(slotIndex);
         if (denseIdx >= 0)
         {
             RemoveAtSlot(slotIndex, denseIdx);
@@ -132,9 +150,9 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
             EntityId movedEntity = _denseEntities[lastIdx];
             _denseEntities[denseIdx] = movedEntity;
             _denseValues[denseIdx] = _denseValues[lastIdx];
-            _sparse[movedEntity.SlotIndex] = denseIdx;
+            UpdateIndex(movedEntity.SlotIndex, denseIdx);
         }
-        _sparse[slot] = -1;
+        UpdateIndex(slot, -1);
 
         Removed?.Invoke(removedEntity, ref removedValue);
     }
@@ -149,7 +167,10 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
                 handler(_denseEntities[i], ref _denseValues[i]);
             }
         }
-        Array.Fill(_sparse, -1);
+        for (int i = 0; i < _count; i++)
+        {
+            UpdateIndex(_denseEntities[i].SlotIndex, -1);
+        }
         _count = 0;
     }
 }

@@ -200,35 +200,34 @@ public static class TwoBoneIKSolver
         SkeletonJoint[] joints = skeleton.Joints;
         int count = System.Math.Min(pose.JointCount, joints.Length);
 
-        Span<int> chain = stackalloc int[64];
-        int depth = 0;
-        int cursor = jointIndex;
-        while (cursor >= 0 && cursor < count && depth < chain.Length)
+        if ((uint)jointIndex >= (uint)count)
         {
-            chain[depth++] = cursor;
-            cursor = joints[cursor].ParentIndex;
+            globalPos = Vector3.Zero;
+            globalRot = parentGlobalRot = Quaternion.Identity;
+            return;
         }
 
-        Vector3 pos = Vector3.Zero;
-        Quaternion rot = Quaternion.Identity;
-        Quaternion parentRot = Quaternion.Identity;
-        Vector3 parentScale = Vector3.One;
-
-        for (int i = depth - 1; i >= 0; i--)
+        // Fold offsets toward the root in constant space. As in ComputeGlobalPose,
+        // each parent's scale applies only to its immediate child's local offset.
+        Vector3 offset = Vector3.Zero;
+        parentGlobalRot = Quaternion.Identity;
+        int child = jointIndex;
+        int parent = joints[child].ParentIndex;
+        int remaining = count;
+        while ((uint)parent < (uint)count)
         {
-            int idx = chain[i];
-            parentRot = rot;
-
-            Vector3 localPos = pose.LocalPositions[idx];
-            Quaternion localRot = SkeletonPose.NormalizeOrIdentity(pose.LocalRotations[idx]);
-
-            pos += Vector3.Transform(localPos * parentScale, rot);
-            rot = SkeletonPose.NormalizeOrIdentity(rot * localRot);
-            parentScale = pose.LocalScales[idx];
+            if (--remaining == 0)
+            {
+                throw new InvalidOperationException("Skeleton contains a parent cycle.");
+            }
+            Quaternion rotation = SkeletonPose.NormalizeOrIdentity(pose.LocalRotations[parent]);
+            offset = Vector3.Transform(pose.LocalPositions[child] * pose.LocalScales[parent] + offset, rotation);
+            parentGlobalRot = SkeletonPose.NormalizeOrIdentity(rotation * parentGlobalRot);
+            child = parent;
+            parent = joints[child].ParentIndex;
         }
 
-        globalPos = pos;
-        globalRot = rot;
-        parentGlobalRot = parentRot;
+        globalPos = pose.LocalPositions[child] + offset;
+        globalRot = SkeletonPose.NormalizeOrIdentity(parentGlobalRot * SkeletonPose.NormalizeOrIdentity(pose.LocalRotations[jointIndex]));
     }
 }

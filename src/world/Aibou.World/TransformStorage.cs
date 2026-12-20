@@ -18,6 +18,7 @@ public sealed class TransformStorage : ISpatialStorage
     private readonly Quaternion[] _rotations;
     private readonly Vector3[] _scales;
     private readonly int[] _parentSlots;
+    internal TransformHierarchy Hierarchy { get; }
     private readonly byte[] _flags;
 
     // Derived transform columns materialized selectively on demand
@@ -60,12 +61,12 @@ public sealed class TransformStorage : ISpatialStorage
         _positions = new Vector3[capacity];
         _rotations = new Quaternion[capacity];
         _scales = new Vector3[capacity];
-        _parentSlots = new int[capacity];
+        Hierarchy = new TransformHierarchy(capacity);
+        _parentSlots = Hierarchy.Parents;
         _flags = new byte[capacity];
 
         for (int i = 0; i < capacity; i++)
         {
-            _parentSlots[i] = -1;
             _rotations[i] = Quaternion.Identity;
             _scales[i] = Vector3.One;
         }
@@ -79,7 +80,6 @@ public sealed class TransformStorage : ISpatialStorage
         _positions[slot] = initialLocal.Position;
         _rotations[slot] = initialLocal.Rotation;
         _scales[slot] = initialLocal.Scale;
-        _parentSlots[slot] = -1;
         _flags[slot] = FlagDirty;
         return id;
     }
@@ -90,24 +90,20 @@ public sealed class TransformStorage : ISpatialStorage
         _positions[slot] = Vector3.Zero;
         _rotations[slot] = Quaternion.Identity;
         _scales[slot] = Vector3.One;
-        _parentSlots[slot] = -1;
         _flags[slot] = FlagDirty;
     }
 
     /// <summary>Clears per-entity storage when the registry releases a slot.</summary>
     public void OnFreed(int slot)
     {
-        int highWater = _registry.HighWaterSlot;
-        for (int i = 0; i < highWater; i++)
+        Hierarchy.Reparent(slot, -1);
+        int child;
+        while ((child = Hierarchy.FirstChild(slot)) >= 0)
         {
-            if (_registry.IsSlotActive(i) && _parentSlots[i] == slot)
-            {
-                _parentSlots[i] = -1;
-                _flags[i] |= FlagDirty;
-            }
+            Hierarchy.Reparent(child, -1);
+            MarkDirty(child);
         }
         _flags[slot] = 0;
-        _parentSlots[slot] = -1;
     }
 
     /// <summary>Determines whether this instance is valid.</summary>
@@ -144,19 +140,13 @@ public sealed class TransformStorage : ISpatialStorage
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void MarkDirty(int slotIndex) => _flags[slotIndex] |= FlagDirty;
 
-    /// <summary>Sets the parent.</summary>
+    /// <summary>Sets a live parent, or detaches with <see cref="EntityId.Invalid"/>. Cycles are rejected.</summary>
     public void SetParent(EntityId child, EntityId parent)
     {
-        if (!_registry.IsValid(child))
-        {
-            return;
-        }
-
-        int parentSlot = parent.IsValid && _registry.IsValid(parent) && parent.SlotIndex != child.SlotIndex
-            ? parent.SlotIndex
-            : -1;
-        _parentSlots[child.SlotIndex] = parentSlot;
-        _flags[child.SlotIndex] |= FlagDirty;
+        int parentSlot = TransformHierarchy.ResolveParent(_registry, child, parent);
+        Hierarchy.Validate(child.SlotIndex, parentSlot);
+        Hierarchy.Reparent(child.SlotIndex, parentSlot);
+        MarkDirty(child.SlotIndex);
     }
 
     /// <summary>Clears the entity's spatial data and detaches its children; frees the registry slot only when this storage owns the registry.</summary>
@@ -180,11 +170,8 @@ public sealed class TransformStorage : ISpatialStorage
     public void FreeAll()
     {
         int highWater = _registry.HighWaterSlot;
-        for (int i = 0; i < highWater; i++)
-        {
-            _flags[i] = 0;
-            _parentSlots[i] = -1;
-        }
+        Array.Clear(_flags, 0, highWater);
+        Hierarchy.Clear(highWater);
         if (_ownsRegistry)
         {
             _registry.FreeAll();
@@ -213,7 +200,7 @@ public sealed class TransformStorage : ISpatialStorage
         {
             return _worldMatrices[slotIndex];
         }
-        return ComputeWorldMatrix(slotIndex, depth: 0);
+        return ComputeWorldMatrix(slotIndex);
     }
 
     /// <summary>
@@ -230,10 +217,11 @@ public sealed class TransformStorage : ISpatialStorage
 
         var prevMats = _previousWorldMatrices;
         int limit = System.Math.Min(endExclusive, _registry.HighWaterSlot);
+        bool wholeForest = startInclusive == 0 && limit == _registry.HighWaterSlot;
 
         for (int i = startInclusive; i < limit; i++)
         {
-            if (!_registry.IsSlotActive(i))
+            if (!_registry.IsSlotActive(i) || (wholeForest && _parentSlots[i] >= 0))
             {
                 continue;
             }
@@ -247,15 +235,25 @@ public sealed class TransformStorage : ISpatialStorage
 
             if (_parentSlots[i] < 0)
             {
-                if ((f & FlagDirty) != 0)
+                int child = wholeForest ? Hierarchy.FirstChild(i) : -1;
+                if ((f & FlagDirty) != 0 || child >= 0)
                 {
                     worldMats[i] = ComposeLocalMatrix(i);
                     _flags[i] = (byte)(f & ~FlagDirty);
                 }
+                for (; child >= 0; child = Hierarchy.NextDescendant(child))
+                {
+                    if (prevMats is not null)
+                    {
+                        prevMats[child] = worldMats[child];
+                    }
+                    worldMats[child] = ComposeLocalMatrix(child) * worldMats[_parentSlots[child]];
+                    _flags[child] = (byte)(_flags[child] & ~FlagDirty);
+                }
             }
             else
             {
-                worldMats[i] = ComputeWorldMatrix(i, depth: 0);
+                worldMats[i] = ComputeWorldMatrix(i);
                 _flags[i] = (byte)(f & ~FlagDirty);
             }
         }
@@ -316,7 +314,7 @@ public sealed class TransformStorage : ISpatialStorage
                 }
                 else
                 {
-                    worldMats[i] = ComputeWorldMatrix(i, depth: 0);
+                    worldMats[i] = ComputeWorldMatrix(i);
                     _flags[i] = (byte)(_flags[i] & ~FlagDirty);
                 }
 
@@ -334,15 +332,13 @@ public sealed class TransformStorage : ISpatialStorage
         Matrix4x4.CreateFromQuaternion(_rotations[slot]) *
         Matrix4x4.CreateTranslation(_positions[slot]);
 
-    private Matrix4x4 ComputeWorldMatrix(int slot, int depth)
+    private Matrix4x4 ComputeWorldMatrix(int slot)
     {
-        Matrix4x4 local = ComposeLocalMatrix(slot);
-        int parent = _parentSlots[slot];
-        if (parent < 0 || depth > 32)
+        Matrix4x4 result = ComposeLocalMatrix(slot);
+        for (int parent = _parentSlots[slot]; parent >= 0; parent = _parentSlots[parent])
         {
-            return local;
+            result *= ComposeLocalMatrix(parent);
         }
-
-        return local * ComputeWorldMatrix(parent, depth + 1);
+        return result;
     }
 }

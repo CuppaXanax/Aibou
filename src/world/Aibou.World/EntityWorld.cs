@@ -13,7 +13,6 @@ namespace Aibou.World;
 /// </summary>
 public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
 {
-    private readonly int _maxEntities;
     private readonly TransformStorage? _transforms3D;
     private readonly Transform2DStorage? _transforms2D;
     private readonly ISpatialStorage[] _spatial;
@@ -160,7 +159,6 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <summary>Initializes a new instance of <see cref="EntityWorld"/>.</summary>
     public EntityWorld(int maxEntities = 131072, WorldSpace space = WorldSpace.Space3D)
     {
-        _maxEntities = maxEntities;
         Space = space;
         Registry = new EntityRegistry(maxEntities);
 
@@ -303,13 +301,17 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
 
     /// <summary>
     /// Sets the parent of <paramref name="child"/> across all active spatial storages.
+    /// Pass <see cref="EntityId.Invalid"/> to detach. Stale IDs and cycles are rejected before any storage changes.
     /// </summary>
     public void SetParent(EntityId child, EntityId parent)
     {
-        for (int i = 0; i < _spatial.Length; i++)
-        {
-            _spatial[i].SetParent(child, parent);
-        }
+        int slot = child.SlotIndex;
+        int parentSlot = TransformHierarchy.ResolveParent(Registry, child, parent);
+        _transforms3D?.Hierarchy.Validate(slot, parentSlot);
+        _transforms2D?.Hierarchy.Validate(slot, parentSlot);
+        _transforms3D?.Hierarchy.Reparent(slot, parentSlot);
+        _transforms3D?.MarkDirty(slot);
+        _transforms2D?.Hierarchy.Reparent(slot, parentSlot);
     }
 
     /// <summary>
@@ -388,7 +390,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
             return (ComponentTable<T>)existing;
         }
 
-        var table = new ComponentTable<T>(_maxEntities);
+        var table = new ComponentTable<T>(Registry);
         _tables[key] = table;
         _tableList.Add(table);
         return table;

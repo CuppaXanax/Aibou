@@ -9,8 +9,6 @@ namespace Aibou.World;
 /// </summary>
 public sealed class Transform2DStorage : ISpatialStorage
 {
-    private const int MaxHierarchyDepth = 32;
-
     private readonly EntityRegistry _registry;
     private readonly bool _ownsRegistry;
     private readonly Vector2[] _positions;
@@ -18,6 +16,7 @@ public sealed class Transform2DStorage : ISpatialStorage
     private readonly Vector2[] _scales;
     private readonly float[] _depths;
     private readonly int[] _parentSlots;
+    internal TransformHierarchy Hierarchy { get; }
     private readonly Matrix3x2[] _worldMatrices;
 
     /// <summary>Gets the capacity.</summary>
@@ -61,13 +60,13 @@ public sealed class Transform2DStorage : ISpatialStorage
         _rotations = new float[capacity];
         _scales = new Vector2[capacity];
         _depths = new float[capacity];
-        _parentSlots = new int[capacity];
+        Hierarchy = new TransformHierarchy(capacity);
+        _parentSlots = Hierarchy.Parents;
         _worldMatrices = new Matrix3x2[capacity];
 
         for (int i = 0; i < capacity; i++)
         {
             _scales[i] = Vector2.One;
-            _parentSlots[i] = -1;
             _worldMatrices[i] = Matrix3x2.Identity;
         }
     }
@@ -81,7 +80,6 @@ public sealed class Transform2DStorage : ISpatialStorage
         _rotations[slot] = initialLocal.Rotation;
         _scales[slot] = initialLocal.Scale;
         _depths[slot] = initialLocal.Depth;
-        _parentSlots[slot] = -1;
         _worldMatrices[slot] = ComposeLocalMatrix(slot);
         return id;
     }
@@ -93,22 +91,18 @@ public sealed class Transform2DStorage : ISpatialStorage
         _rotations[slot] = 0f;
         _scales[slot] = Vector2.One;
         _depths[slot] = 0f;
-        _parentSlots[slot] = -1;
         _worldMatrices[slot] = Matrix3x2.Identity;
     }
 
     /// <summary>Clears per-entity storage when the registry releases a slot.</summary>
     public void OnFreed(int slot)
     {
-        int highWater = _registry.HighWaterSlot;
-        for (int i = 0; i < highWater; i++)
+        Hierarchy.Reparent(slot, -1);
+        int child;
+        while ((child = Hierarchy.FirstChild(slot)) >= 0)
         {
-            if (_registry.IsSlotActive(i) && _parentSlots[i] == slot)
-            {
-                _parentSlots[i] = -1;
-            }
+            Hierarchy.Reparent(child, -1);
         }
-        _parentSlots[slot] = -1;
     }
 
     /// <summary>Determines whether this instance is valid.</summary>
@@ -153,18 +147,12 @@ public sealed class Transform2DStorage : ISpatialStorage
         _depths[slotIndex] = value.Depth;
     }
 
-    /// <summary>Sets the parent.</summary>
+    /// <summary>Sets a live parent, or detaches with <see cref="EntityId.Invalid"/>. Cycles are rejected.</summary>
     public void SetParent(EntityId child, EntityId parent)
     {
-        if (!_registry.IsValid(child))
-        {
-            return;
-        }
-
-        int parentSlot = parent.IsValid && _registry.IsValid(parent) && parent.SlotIndex != child.SlotIndex
-            ? parent.SlotIndex
-            : -1;
-        _parentSlots[child.SlotIndex] = parentSlot;
+        int parentSlot = TransformHierarchy.ResolveParent(_registry, child, parent);
+        Hierarchy.Validate(child.SlotIndex, parentSlot);
+        Hierarchy.Reparent(child.SlotIndex, parentSlot);
     }
 
     /// <summary>Clears the entity's spatial data and detaches its children; frees the registry slot only when this storage owns the registry.</summary>
@@ -186,11 +174,8 @@ public sealed class Transform2DStorage : ISpatialStorage
     public void FreeAll()
     {
         int highWater = _registry.HighWaterSlot;
-        for (int i = 0; i < highWater; i++)
-        {
-            _parentSlots[i] = -1;
-            _worldMatrices[i] = Matrix3x2.Identity;
-        }
+        Hierarchy.Clear(highWater);
+        Array.Fill(_worldMatrices, Matrix3x2.Identity, 0, highWater);
         if (_ownsRegistry)
         {
             _registry.FreeAll();
@@ -204,7 +189,7 @@ public sealed class Transform2DStorage : ISpatialStorage
     public Matrix3x2 GetWorldMatrix(int slotIndex) => ComputeWorldMatrix(slotIndex);
 
     /// <summary>
-    /// Recomputes derived <see cref="Matrix3x2"/> world matrices for all active slots using iterative parent chains.
+    /// Recomputes derived <see cref="Matrix3x2"/> world matrices in parent-first order.
     /// Performs zero managed allocations.
     /// </summary>
     public void Propagate()
@@ -212,12 +197,16 @@ public sealed class Transform2DStorage : ISpatialStorage
         int highWater = _registry.HighWaterSlot;
         for (int i = 0; i < highWater; i++)
         {
-            if (!_registry.IsSlotActive(i))
+            if (!_registry.IsSlotActive(i) || _parentSlots[i] >= 0)
             {
                 continue;
             }
 
-            _worldMatrices[i] = ComputeWorldMatrix(i);
+            _worldMatrices[i] = ComposeLocalMatrix(i);
+            for (int child = Hierarchy.FirstChild(i); child >= 0; child = Hierarchy.NextDescendant(child))
+            {
+                _worldMatrices[child] = ComposeLocalMatrix(child) * _worldMatrices[_parentSlots[child]];
+            }
         }
     }
 
@@ -245,15 +234,7 @@ public sealed class Transform2DStorage : ISpatialStorage
             }
         }
 
-        for (int i = 0; i < highWater; i++)
-        {
-            if (!_registry.IsSlotActive(i))
-            {
-                continue;
-            }
-
-            _worldMatrices[i] = ComputeWorldMatrix(i);
-        }
+        Propagate();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -267,12 +248,10 @@ public sealed class Transform2DStorage : ISpatialStorage
     {
         Matrix3x2 result = ComposeLocalMatrix(slot);
         int parent = _parentSlots[slot];
-        int depth = 0;
-        while (parent >= 0 && depth < MaxHierarchyDepth)
+        while (parent >= 0)
         {
             result *= ComposeLocalMatrix(parent);
             parent = _parentSlots[parent];
-            depth++;
         }
         return result;
     }
