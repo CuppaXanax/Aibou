@@ -33,6 +33,9 @@ jobs:
             Sort-Object FullName -Descending | Select-Object -First 1
           if (!$compiler) { throw 'Windows SDK dxc.exe not found' }
           $compiler.DirectoryName >> $env:GITHUB_PATH
+      - name: Run deterministic loopback UDP adverse-network soak
+        shell: pwsh
+        run: dotnet test tests/Aibou.UnitTests/Aibou.UnitTests.csproj -c Release -m:2 --filter FullyQualifiedName~UdpAdverseNetworkSoak
       - name: Provide desktop media integration tools
         shell: pwsh
         run: |

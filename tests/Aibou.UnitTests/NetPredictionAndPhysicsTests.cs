@@ -486,9 +486,15 @@ public sealed class NetPredictionAndPhysicsTests
     [Trait(TestCategory.Name, TestCategory.Network)]
     public void UdpNetTransport_RealLoopback_ServerAndClientReplicateAndDisconnectCleanly()
     {
-        using var serverTransport = UdpNetTransport.CreateServer(IPAddress.Loopback, port: 0, maxConnections: 8);
+        using var serverTransport = UdpNetTransport.CreateServer(
+            IPAddress.Loopback,
+            port: 0,
+            new UdpNetTransportOptions { MaxConnections = 8, AllowInsecureForLocalTesting = true });
         Assert.True(serverTransport.LocalPort > 0);
-        using var clientTransport = UdpNetTransport.CreateClient(IPAddress.Loopback, serverTransport.LocalPort);
+        using var clientTransport = UdpNetTransport.CreateClient(
+            IPAddress.Loopback,
+            serverTransport.LocalPort,
+            new UdpNetTransportOptions { AllowInsecureForLocalTesting = true });
 
         NetComponentRegistry serverRegistry = NetComponentRegistry.CreateDefault();
         NetComponentRegistry clientRegistry = NetComponentRegistry.CreateDefault();
@@ -860,8 +866,14 @@ public sealed class NetPredictionAndPhysicsTests
     [Trait(TestCategory.Name, TestCategory.Network)]
     public void B3_UdpNetTransport_Oversized2048ByteGarbageDatagram_ServerStaysAliveAndContinuesReplicating()
     {
-        using var serverTransport = UdpNetTransport.CreateServer(IPAddress.Loopback, port: 0, maxConnections: 8);
-        using var clientTransport = UdpNetTransport.CreateClient(IPAddress.Loopback, serverTransport.LocalPort);
+        using var serverTransport = UdpNetTransport.CreateServer(
+            IPAddress.Loopback,
+            port: 0,
+            new UdpNetTransportOptions { MaxConnections = 8, AllowInsecureForLocalTesting = true });
+        using var clientTransport = UdpNetTransport.CreateClient(
+            IPAddress.Loopback,
+            serverTransport.LocalPort,
+            new UdpNetTransportOptions { AllowInsecureForLocalTesting = true });
 
         NetComponentRegistry serverRegistry = NetComponentRegistry.CreateDefault();
         NetComponentRegistry clientRegistry = NetComponentRegistry.CreateDefault();
@@ -942,7 +954,10 @@ public sealed class NetPredictionAndPhysicsTests
         const byte packetConnectRequest = 0x01;
         const byte packetDisconnect = 0x05;
 
-        using var serverTransport = UdpNetTransport.CreateServer(IPAddress.Loopback, port: 0, maxConnections: 64, connectToken: connectToken);
+        using var serverTransport = UdpNetTransport.CreateServer(
+            IPAddress.Loopback,
+            port: 0,
+            new UdpNetTransportOptions { MaxConnections = 64, ConnectToken = connectToken, AllowInsecureForLocalTesting = true });
         var serverEp = new IPEndPoint(IPAddress.Loopback, serverTransport.LocalPort);
 
         // 1. Send 65 spoofed ConnectRequests from 65 different ports WITHOUT echoing the challenge cookie.
@@ -990,7 +1005,10 @@ public sealed class NetPredictionAndPhysicsTests
         }
 
         // 2. Legitimate client must still connect cleanly despite the 65-port flood.
-        using var clientTransport = UdpNetTransport.CreateClient(IPAddress.Loopback, serverTransport.LocalPort, connectToken: connectToken);
+        using var clientTransport = UdpNetTransport.CreateClient(
+            IPAddress.Loopback,
+            serverTransport.LocalPort,
+            new UdpNetTransportOptions { ConnectToken = connectToken, AllowInsecureForLocalTesting = true });
         bool serverAccepted = false;
         DateTime deadline = DateTime.UtcNow.AddSeconds(5);
         while (DateTime.UtcNow < deadline && (!clientTransport.IsConnected || !serverAccepted))
