@@ -18,6 +18,10 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     private EntityId[] _denseEntities;
     private T[] _denseValues;
     private int _count;
+    private long _structuralVersion;
+
+    internal long StructuralVersion => _structuralVersion;
+    long IComponentTable.StructuralVersion => _structuralVersion;
 
     /// <summary>Gets the number of entities that currently have a component in this table.</summary>
     public int Count
@@ -169,6 +173,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
         page[slot & PageMask] = idx + 1;
         _denseEntities[idx] = id;
         _denseValues[idx] = value;
+        _structuralVersion++;
     }
 
     /// <summary>Removes this entity's component of the requested type, if present.</summary>
@@ -201,6 +206,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
         T removedValue = _denseValues[denseIdx];
 
         int lastIdx = --_count;
+        _structuralVersion++;
         if (denseIdx != lastIdx)
         {
             EntityId movedEntity = _denseEntities[lastIdx];
@@ -215,6 +221,10 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
 
     void IComponentTable.Clear()
     {
+        if (_count != 0)
+        {
+            _structuralVersion++;
+        }
         var handler = Removed;
         if (handler is not null)
         {

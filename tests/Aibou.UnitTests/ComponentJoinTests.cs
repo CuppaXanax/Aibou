@@ -159,6 +159,150 @@ public sealed class ComponentJoinTests
         Assert.Equal(0, allocated);
     }
 
+    [Fact]
+    public void DenseThreeComponentJoinFailsFastWhenFirstDriverIsRemoved()
+    {
+        using var world = new EntityWorld(8);
+        Entity a = AddTriple(world, 1);
+        Entity b = AddTriple(world, 2);
+        AddTriple(world, 3);
+        Entity velocityOnlyA = world.Spawn();
+        Entity velocityOnlyB = world.Spawn();
+        velocityOnlyA.Set(new Velocity { Value = 4 });
+        velocityOnlyB.Set(new Velocity { Value = 5 });
+        Entity tagOnly = world.Spawn();
+        tagOnly.Set(new Tag { Value = 6 });
+        var query = world.Join<Position, Velocity, Tag>(JoinIterationOrder.Dense);
+
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            foreach (var row in query)
+            {
+                world.Table<Position>().Remove(row.Entity);
+            }
+        });
+
+        Assert.Equal(2, world.Table<Position>().Count);
+        Assert.False(world.Table<Position>().Has(a.Id));
+        Assert.True(world.Table<Position>().Has(b.Id));
+    }
+
+    [Fact]
+    public void DenseTwoComponentJoinFailsFastWhenDriverReceivesAnInsert()
+    {
+        using var world = new EntityWorld(8);
+        Entity first = world.Spawn();
+        Entity second = world.Spawn();
+        first.Set(new Position { Value = 1 });
+        first.Set(new Velocity { Value = 1 });
+        second.Set(new Velocity { Value = 2 });
+        var query = world.Join<Position, Velocity>(JoinIterationOrder.Dense);
+
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            foreach (var row in query)
+            {
+                world.Table<Position>().Set(second.Id, new Position { Value = 2 });
+            }
+        });
+    }
+
+    [Fact]
+    public void TwoComponentJoinTracksOptionalAndExcludedTableStructure()
+    {
+        using var world = new EntityWorld(8);
+        AddPair(world);
+        AddPair(world);
+
+        var optional = world.Join<Position, Velocity>(JoinIterationOrder.Dense).WithOptional<Tag>();
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            foreach (var row in optional)
+            {
+                world.Table<Tag>().Set(row.Entity, new Tag { Value = 1 });
+            }
+        });
+
+        var excluded = world.Join<Position, Velocity>(JoinIterationOrder.Dense).Without<Hidden>();
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            foreach (var row in excluded)
+            {
+                world.Table<Hidden>().Set(row.Entity, new Hidden { Value = 1 });
+            }
+        });
+    }
+
+    [Fact]
+    public void ThreeComponentJoinTracksOptionalAndExcludedTableStructure()
+    {
+        using var world = new EntityWorld(8);
+        AddTriple(world, 1);
+        AddTriple(world, 2);
+
+        var optional = world.Join<Position, Velocity, Tag>(JoinIterationOrder.Dense).WithOptional<Extra>();
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            foreach (var row in optional)
+            {
+                world.Table<Extra>().Set(row.Entity, new Extra { Value = 1 });
+            }
+        });
+
+        var excluded = world.Join<Position, Velocity, Tag>(JoinIterationOrder.Dense).Without<Hidden>();
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            foreach (var row in excluded)
+            {
+                world.Table<Hidden>().Set(row.Entity, new Hidden { Value = 1 });
+            }
+        });
+    }
+
+    [Fact]
+    public void OrdinaryValueUpdatesDoNotInvalidateEitherJoinArity()
+    {
+        using var world = new EntityWorld(8);
+        Entity first = AddTriple(world, 1);
+        Entity second = AddTriple(world, 2);
+
+        int twoCount = 0;
+        foreach (var row in world.Join<Position, Velocity>(JoinIterationOrder.Dense))
+        {
+            world.Table<Position>().Set(row.Entity, new Position { Value = row.ReadFirst.Value + 10 });
+            twoCount++;
+        }
+
+        int threeCount = 0;
+        foreach (var row in world.Join<Position, Velocity, Tag>(JoinIterationOrder.Dense))
+        {
+            world.Table<Tag>().Set(row.Entity, new Tag { Value = row.ReadThird.Value + 10 });
+            threeCount++;
+        }
+
+        Assert.Equal(2, twoCount);
+        Assert.Equal(2, threeCount);
+        Assert.Equal(11, first.GetRef<Position>().Value);
+        Assert.Equal(12, second.GetRef<Position>().Value);
+    }
+
+    private static Entity AddPair(EntityWorld world)
+    {
+        Entity entity = world.Spawn();
+        entity.Set(new Position { Value = 1 });
+        entity.Set(new Velocity { Value = 1 });
+        return entity;
+    }
+
+    private static Entity AddTriple(EntityWorld world, int value)
+    {
+        Entity entity = AddPair(world);
+        entity.Set(new Position { Value = value });
+        entity.Set(new Velocity { Value = value });
+        entity.Set(new Tag { Value = value });
+        return entity;
+    }
+
     private static int Count(ComponentJoin<Position, Velocity> query)
     {
         int count = 0;

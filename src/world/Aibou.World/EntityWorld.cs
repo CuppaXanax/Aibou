@@ -183,6 +183,8 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         Services = services;
         _jobScheduler = services.GetService<JobScheduler>();
         _plansDirty = true;
+        _transforms3D?.SetJobScheduler(_jobScheduler);
+        _transforms2D?.SetJobScheduler(_jobScheduler);
 
         var sharedClock = services.GetService<SimulationClock>();
         if (sharedClock is not null)

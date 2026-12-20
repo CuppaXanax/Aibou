@@ -87,6 +87,12 @@ public readonly struct ComponentJoin<T1, T2>
         private int _nextSlot;
         private int _denseIndex;
         private Row _current;
+        private readonly long _firstVersion;
+        private readonly long _secondVersion;
+        private readonly long _optionalVersion;
+        private readonly long _optional2Version;
+        private readonly long _excludedVersion;
+        private readonly long _excluded2Version;
 
         internal Enumerator(ComponentJoin<T1, T2> join)
         {
@@ -94,6 +100,12 @@ public readonly struct ComponentJoin<T1, T2>
             _nextSlot = 0;
             _denseIndex = 0;
             _current = default;
+            _firstVersion = join._first.StructuralVersion;
+            _secondVersion = join._second.StructuralVersion;
+            _optionalVersion = join._optional?.StructuralVersion ?? 0;
+            _optional2Version = join._optional2?.StructuralVersion ?? 0;
+            _excludedVersion = join._excluded?.StructuralVersion ?? 0;
+            _excluded2Version = join._excluded2?.StructuralVersion ?? 0;
         }
 
         /// <summary>Gets the current joined entity and typed component references.</summary>
@@ -102,6 +114,11 @@ public readonly struct ComponentJoin<T1, T2>
         /// <summary>Advances to the next joined entity.</summary>
         public bool MoveNext()
         {
+            if (StructureChanged())
+            {
+                throw new InvalidOperationException("A component table changed structurally during join enumeration.");
+            }
+
             if (_join._order == JoinIterationOrder.Deterministic)
             {
                 while (_nextSlot < _join._registry.HighWaterSlot)
@@ -127,6 +144,14 @@ public readonly struct ComponentJoin<T1, T2>
             }
             return false;
         }
+
+        private bool StructureChanged() =>
+            _join._first.StructuralVersion != _firstVersion
+            || _join._second.StructuralVersion != _secondVersion
+            || (_join._optional is not null && _join._optional.StructuralVersion != _optionalVersion)
+            || (_join._optional2 is not null && _join._optional2.StructuralVersion != _optional2Version)
+            || (_join._excluded is not null && _join._excluded.StructuralVersion != _excludedVersion)
+            || (_join._excluded2 is not null && _join._excluded2.StructuralVersion != _excluded2Version);
     }
 
     /// <summary>A joined entity with writable and read-only accessors for both required components.</summary>

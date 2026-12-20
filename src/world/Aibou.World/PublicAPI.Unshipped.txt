@@ -347,6 +347,7 @@ Aibou.World.TransformStorage.Positions.get -> System.Span<System.Numerics.Vector
 Aibou.World.TransformStorage.ReadOnlyPositions.get -> System.ReadOnlySpan<System.Numerics.Vector3>
 Aibou.World.TransformStorage.ReadOnlyRotations.get -> System.ReadOnlySpan<System.Numerics.Quaternion>
 Aibou.World.TransformStorage.ReadOnlyScales.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.World.TransformStorage.ReadOnlyWorldMatrices.get -> System.ReadOnlySpan<System.Numerics.Matrix4x4>
 Aibou.World.TransformStorage.Propagate() -> void
 Aibou.World.TransformStorage.ShiftOrigin(System.Numerics.Vector3 localShiftDelta) -> void
 Aibou.World.EntityWorld.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void

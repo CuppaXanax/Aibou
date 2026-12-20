@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using Aibou.Core.Jobs;
 using Aibou.Core.Math;
 
 namespace Aibou.World;
@@ -13,6 +14,8 @@ public sealed class TransformStorage : ISpatialStorage
 {
     private const byte FlagDirty = 1 << 1;
     private const byte FlagDescendantsDirty = 1 << 2;
+    private const int ParallelPropagationThreshold = 32;
+    private const int ParallelPropagationBatchSize = 16;
 
     private readonly EntityRegistry _registry;
     private readonly EntityWorld? _world;
@@ -25,6 +28,9 @@ public sealed class TransformStorage : ISpatialStorage
     private readonly int[] _flags;
     private readonly int[] _propagationSlots;
     private readonly byte[] _propagationChanged;
+    private readonly JobRangeDelegate _propagationRunner;
+    private JobScheduler? _jobScheduler;
+    private int _propagationLevelStart;
     private bool _rawTransformSpanAccessed;
 
     // Derived transform columns materialized selectively on demand
@@ -97,6 +103,17 @@ public sealed class TransformStorage : ISpatialStorage
             return _scales.AsSpan(0, _registry.HighWaterSlot);
         }
     }
+    /// <summary>Gets the cached world matrices as a read-only span, or an empty span before matrix storage is allocated.</summary>
+    public ReadOnlySpan<Matrix4x4> ReadOnlyWorldMatrices
+    {
+        get
+        {
+            WorldAccessGuard.CheckRead(_world, AccessToken);
+            return _worldMatrices is null
+                ? ReadOnlySpan<Matrix4x4>.Empty
+                : _worldMatrices.AsSpan(0, _registry.HighWaterSlot);
+        }
+    }
 
     /// <summary>Initializes a new instance of <see cref="TransformStorage"/>.</summary>
     public TransformStorage(int capacity = 4096)
@@ -124,6 +141,7 @@ public sealed class TransformStorage : ISpatialStorage
         _flags = new int[capacity];
         _propagationSlots = new int[capacity];
         _propagationChanged = new byte[capacity];
+        _propagationRunner = PropagateRange;
 
         for (int i = 0; i < capacity; i++)
         {
@@ -248,6 +266,8 @@ public sealed class TransformStorage : ISpatialStorage
         }
     }
 
+        internal void SetJobScheduler(JobScheduler? scheduler) => _jobScheduler = scheduler;
+
     /// <summary>Sets a live parent, or detaches with <see cref="EntityId.Invalid"/>. Cycles are rejected.</summary>
     public void SetParent(EntityId child, EntityId parent)
     {
@@ -350,7 +370,8 @@ public sealed class TransformStorage : ISpatialStorage
                 if ((f & FlagDirty) != 0 || child >= 0)
                 {
                     worldMats[i] = ComposeLocalMatrix(i);
-                    _flags[i] = wholeForest ? 0 : f & ~FlagDirty;
+                    bool retainDirty = !wholeForest && (f & FlagDirty) != 0 && Hierarchy.FirstChild(i) >= 0;
+                    _flags[i] = wholeForest ? 0 : (f & ~FlagDirty) | (retainDirty ? FlagDirty : 0);
                 }
                 for (; child >= 0; child = Hierarchy.NextDescendant(child))
                 {
@@ -365,7 +386,8 @@ public sealed class TransformStorage : ISpatialStorage
             else
             {
                 worldMats[i] = ComputeWorldMatrix(i);
-                _flags[i] = f & ~FlagDirty;
+                bool retainDirty = (f & FlagDirty) != 0 && Hierarchy.FirstChild(i) >= 0;
+                _flags[i] = (f & ~FlagDirty) | (retainDirty ? FlagDirty : 0);
             }
         }
     }
@@ -400,33 +422,30 @@ public sealed class TransformStorage : ISpatialStorage
             }
         }
 
-        var previous = _previousWorldMatrices;
         int levelStart = 0;
         while (levelStart < count)
         {
             int levelEnd = count;
+            int levelCount = levelEnd - levelStart;
+            _propagationLevelStart = levelStart;
+            JobScheduler? scheduler = _jobScheduler;
+            if (scheduler is { WorkerCount: > 0 } && levelCount >= ParallelPropagationThreshold)
+            {
+                scheduler.DispatchParallelFor(
+                    levelCount,
+                    ParallelPropagationBatchSize,
+                    _propagationRunner,
+                    adaptiveInlineThreshold: ParallelPropagationThreshold);
+            }
+            else
+            {
+                PropagateRange(0, levelCount, 0);
+            }
+
             for (int index = levelStart; index < levelEnd; index++)
             {
                 int slot = _propagationSlots[index];
-                int flags = _flags[slot];
-                bool changed = (flags & FlagDirty) != 0
-                    || (_parentSlots[slot] >= 0 && _propagationChanged[_parentSlots[slot]] != 0);
-
-                if (changed)
-                {
-                    if (previous is not null)
-                    {
-                        previous[slot] = worldMats[slot];
-                    }
-                    worldMats[slot] = ComposeLocalMatrix(slot);
-                    if (_parentSlots[slot] >= 0)
-                    {
-                        worldMats[slot] *= worldMats[_parentSlots[slot]];
-                    }
-                }
-
-                _propagationChanged[slot] = changed ? (byte)1 : (byte)0;
-                _flags[slot] = 0;
+                bool changed = _propagationChanged[slot] != 0;
                 for (int child = Hierarchy.FirstChild(slot); child >= 0; child = Hierarchy.NextSibling(child))
                 {
                     if (changed || _flags[child] != 0)
@@ -436,6 +455,37 @@ public sealed class TransformStorage : ISpatialStorage
                 }
             }
             levelStart = levelEnd;
+        }
+    }
+
+    private void PropagateRange(int start, int end, int _)
+    {
+        var worldMats = _worldMatrices!;
+        var previous = _previousWorldMatrices;
+        int levelStart = _propagationLevelStart;
+        for (int index = start; index < end; index++)
+        {
+            int slot = _propagationSlots[levelStart + index];
+            int flags = _flags[slot];
+            int parent = _parentSlots[slot];
+            bool changed = (flags & FlagDirty) != 0
+                || (parent >= 0 && _propagationChanged[parent] != 0);
+
+            if (changed)
+            {
+                if (previous is not null)
+                {
+                    previous[slot] = worldMats[slot];
+                }
+                worldMats[slot] = ComposeLocalMatrix(slot);
+                if (parent >= 0)
+                {
+                    worldMats[slot] *= worldMats[parent];
+                }
+            }
+
+            _propagationChanged[slot] = changed ? (byte)1 : (byte)0;
+            _flags[slot] = 0;
         }
     }
 
