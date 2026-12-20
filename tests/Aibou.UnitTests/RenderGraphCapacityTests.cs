@@ -278,6 +278,248 @@ public sealed class RenderGraphCapacityTests
     }
 
     [Fact]
+    public void SplitViewScopesPreserveFinalAliasStateAcrossLaterViewsAndFrames()
+    {
+        using var device = new WebGpuRhiDevice(new());
+        using var graph = new RenderGraph(device);
+        var cmd = new RecordingCommands();
+        RenderGraphResourceId history = default;
+        RenderGraphResourceId first = default;
+        RenderGraphResourceId second = default;
+        var firstHandles = new RhiTextureHandle[2];
+        var secondHandles = new RhiTextureHandle[2];
+        var desc = new RhiTextureDesc(4, 4, RhiFormat.R8G8B8A8_UNorm,
+            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource |
+            RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst);
+        graph.AddPass(new Pass("copy-first", b =>
+        {
+            (history, _) = b.DeclareHistoryTexture("history", desc);
+            first = b.DeclareTransientTexture("GiTransientA", desc);
+            b.CopyTexture(history, first);
+            b.UseTexture(first, RhiResourceState.ShaderResource);
+        }, c => firstHandles[c.ViewIndex] = c.GetTexture(first)));
+        graph.AddPass(new Pass("copy-second", b =>
+        {
+            history = b.FindTexture("history");
+            second = b.DeclareTransientTexture("GiTransientB", desc);
+            b.CopyTexture(history, second);
+            b.UseTexture(second, RhiResourceState.RenderTarget);
+        }, c => secondHandles[c.ViewIndex] = c.GetTexture(second)));
+
+        graph.BeginFrame();
+        for (int view = 0; view < 2; view++)
+        {
+            graph.CompileAndExecuteScoped(cmd, null!, null!, 0, 0, RenderPassScope.PerView, view,
+                4, 4, 4, 4, 4, 4, uint.MaxValue);
+        }
+
+        Assert.Equal(firstHandles[0], secondHandles[0]);
+        Assert.Equal(firstHandles[1], secondHandles[1]);
+        Assert.NotEqual(firstHandles[0], firstHandles[1]);
+
+        cmd.Barriers.Clear();
+        graph.BeginFrame();
+        for (int view = 0; view < 2; view++)
+        {
+            graph.CompileAndExecuteScoped(cmd, null!, null!, 1, 0, RenderPassScope.PerView, view,
+                4, 4, 4, 4, 4, 4, uint.MaxValue);
+        }
+
+        Assert.Contains(cmd.Barriers, barrier =>
+            barrier.Texture == firstHandles[0] &&
+            barrier.Before == RhiResourceState.RenderTarget &&
+            barrier.After == RhiResourceState.CopyDest);
+    }
+
+    [Fact]
+    public void SharedBeforeViewCopyTargetsDoNotAliasBeforeLaterPerViewSampling()
+    {
+        using var device = new WebGpuRhiDevice(new());
+        using var graph = new RenderGraph(device);
+        var cmd = new RecordingCommands();
+        RenderGraphResourceId history = default;
+        RenderGraphResourceId atlas = default;
+        RenderGraphResourceId rsmDepth = default;
+        RhiTextureHandle atlasHandle = default;
+        RhiTextureHandle rsmHandle = default;
+        RhiTextureHandle sampledAtlasHandle = default;
+        var desc = new RhiTextureDesc(8, 8, RhiFormat.R8G8B8A8_UNorm,
+            RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst);
+        graph.AddPass(new Pass("shared-atlas", b =>
+        {
+            (history, _) = b.DeclareHistoryTexture("shared-history", desc);
+            atlas = b.DeclareTransientTexture("LocalShadowAtlas", desc);
+            b.CopyTexture(history, atlas);
+        }, c => atlasHandle = c.GetTexture(atlas), RenderPassScope.BeforeViews));
+        graph.AddPass(new Pass("shared-rsm", b =>
+        {
+            history = b.FindTexture("shared-history");
+            rsmDepth = b.DeclareTransientTexture("RsmDepth", desc);
+            b.CopyTexture(history, rsmDepth);
+        }, c => rsmHandle = c.GetTexture(rsmDepth), RenderPassScope.BeforeViews));
+        graph.AddPass(new Pass("sample-shared-atlas", b =>
+        {
+            atlas = b.FindTexture("LocalShadowAtlas");
+            b.UseTexture(atlas, RhiResourceState.ShaderResource);
+        }, c => sampledAtlasHandle = c.GetTexture(atlas), RenderPassScope.PerView));
+
+        graph.BeginFrame();
+        graph.CompileAndExecuteScoped(cmd, null!, null!, 0, 0, RenderPassScope.BeforeViews, -1,
+            8, 8, 8, 8, 8, 8, uint.MaxValue);
+        graph.CompileAndExecuteScoped(cmd, null!, null!, 0, 0, RenderPassScope.PerView, 0,
+            8, 8, 8, 8, 8, 8, uint.MaxValue);
+
+        Assert.NotEqual(atlasHandle, rsmHandle);
+        Assert.Equal(atlasHandle, sampledAtlasHandle);
+        Assert.All(graph.LastFrameResourceLifetimes.ToArray().Where(resource =>
+                resource.Name is "LocalShadowAtlas" or "RsmDepth"),
+            resource => Assert.False(resource.IsAliased));
+    }
+
+    [Fact]
+    public void PeakMemoryIncludesSharedResourcesThatOverlapPerViewLifetimes()
+    {
+        using var device = new WebGpuRhiDevice(new());
+        using var graph = new RenderGraph(device);
+        var cmd = new RecordingCommands();
+        RenderGraphResourceId history = default;
+        RenderGraphResourceId shared = default;
+        RenderGraphResourceId perView = default;
+        var desc = new RhiTextureDesc(8, 8, RhiFormat.R8G8B8A8_UNorm,
+            RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst);
+        graph.AddPass(new Pass("shared-producer", b =>
+        {
+            (history, _) = b.DeclareHistoryTexture("shared-memory-history", desc);
+            shared = b.DeclareTransientTexture("shared-memory", desc);
+            b.CopyTexture(history, shared);
+        }, scope: RenderPassScope.BeforeViews));
+        graph.AddPass(new Pass("view-consumer", b =>
+        {
+            shared = b.FindTexture("shared-memory");
+            perView = b.DeclareTransientTexture("per-view-memory", desc);
+            b.UseTexture(shared, RhiResourceState.ShaderResource);
+            b.UseTexture(perView, RhiResourceState.ShaderResource);
+        }));
+
+        graph.BeginFrame();
+        graph.CompileAndExecuteScoped(cmd, null!, null!, 0, 0, RenderPassScope.BeforeViews, -1,
+            8, 8, 8, 8, 8, 8, uint.MaxValue);
+        graph.CompileAndExecuteScoped(cmd, null!, null!, 0, 0, RenderPassScope.PerView, 0,
+            8, 8, 8, 8, 8, 8, uint.MaxValue);
+
+        Assert.Equal(8 * 8 * 4 * 2UL, graph.LastFrameTransientMemory.PeakLiveBytes);
+    }
+
+    [Fact]
+    public void PruningAliasedPoolDestroysOrphanAndSharedPhysicalTextureExactlyOnce()
+    {
+        var bridge = new NullWebGpuBridge();
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = bridge });
+        var graph = new RenderGraph(device);
+        var cmd = new RecordingCommands();
+        RenderGraphResourceId history = default;
+        RenderGraphResourceId first = default;
+        RenderGraphResourceId second = default;
+        var desc = new RhiTextureDesc(4, 4, RhiFormat.R8G8B8A8_UNorm,
+            RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst);
+        var firstPass = new Pass("first-copy", b =>
+        {
+            (history, _) = b.DeclareHistoryTexture("history", desc);
+            first = b.DeclareTransientTexture("first", desc);
+            b.CopyTexture(history, first);
+        });
+        var secondPass = new Pass("second-copy", b =>
+        {
+            history = b.FindTexture("history");
+            second = b.DeclareTransientTexture("second", desc);
+            b.CopyTexture(history, second);
+        });
+        graph.AddPass(firstPass);
+        graph.AddPass(secondPass);
+
+        graph.BeginFrame();
+        graph.CompileAndExecute(cmd, null!, null!, 0, 0);
+        Assert.Equal(1, bridge.TexturesDestroyed);
+
+        graph.RemovePass(firstPass);
+        graph.RemovePass(secondPass);
+        graph.BeginFrame();
+        graph.CompileAndExecute(cmd, null!, null!, 1, 0);
+        Assert.Equal(2, bridge.TexturesDestroyed);
+        graph.Dispose();
+    }
+
+    [Fact]
+    public void SharedTransientPruningWaitsUntilAfterViewsScope()
+    {
+        var bridge = new NullWebGpuBridge();
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = bridge });
+        using var graph = new RenderGraph(device);
+        var cmd = new RecordingCommands();
+        var desc = new RhiTextureDesc(4, 4, RhiFormat.R8G8B8A8_UNorm,
+            RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst);
+        var producer = new Pass("shared-resource", b =>
+        {
+            var (history, _) = b.DeclareHistoryTexture("shared-prune-history", desc);
+            var texture = b.DeclareTransientTexture("shared-prune-target", desc);
+            b.CopyTexture(history, texture);
+        }, scope: RenderPassScope.BeforeViews);
+        graph.AddPass(producer);
+
+        graph.BeginFrame();
+        graph.CompileAndExecuteScoped(cmd, null!, null!, 0, 0, RenderPassScope.BeforeViews, -1,
+            4, 4, 4, 4, 4, 4, uint.MaxValue);
+        Assert.Equal(0, bridge.TexturesDestroyed);
+
+        graph.RemovePass(producer);
+        graph.BeginFrame();
+        graph.CompileAndExecuteScoped(cmd, null!, null!, 1, 0, RenderPassScope.BeforeViews, -1,
+            4, 4, 4, 4, 4, 4, uint.MaxValue);
+        Assert.Equal(0, bridge.TexturesDestroyed);
+        graph.CompileAndExecuteScoped(cmd, null!, null!, 1, 0, RenderPassScope.PerView, 0,
+            4, 4, 4, 4, 4, 4, uint.MaxValue);
+        Assert.Equal(0, bridge.TexturesDestroyed);
+        graph.CompileAndExecuteScoped(cmd, null!, null!, 1, 0, RenderPassScope.AfterViews, -1,
+            4, 4, 4, 4, 4, 4, uint.MaxValue);
+        Assert.Equal(1, bridge.TexturesDestroyed);
+    }
+
+    [Fact]
+    public void GiProbePingPongTransientHandlesRemainDistinctAndStableAcrossFrames()
+    {
+        using var device = new WebGpuRhiDevice(new());
+        using var graph = new RenderGraph(device);
+        var cmd = new RecordingCommands();
+        RenderGraphResourceId probesA = default;
+        RenderGraphResourceId probesB = default;
+        var aHandles = new RhiTextureHandle[2];
+        var bHandles = new RhiTextureHandle[2];
+        var desc = new RhiTextureDesc(6, 4, RhiFormat.R16G16B16A16_Float,
+            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource);
+        graph.AddPass(new Pass("probe-ping-pong", b =>
+        {
+            probesA = b.DeclareTransientTexture("GiProbesA", desc);
+            probesB = b.DeclareTransientTexture("GiProbesB", desc);
+            b.UseTexture(probesA, RhiResourceState.ShaderResource);
+            b.UseTexture(probesB, RhiResourceState.RenderTarget);
+        }, c =>
+        {
+            aHandles[c.FrameIndex] = c.GetTexture(probesA);
+            bHandles[c.FrameIndex] = c.GetTexture(probesB);
+        }, RenderPassScope.BeforeViews));
+
+        for (ulong frame = 0; frame < 2; frame++)
+        {
+            graph.BeginFrame();
+            graph.CompileAndExecute(cmd, null!, null!, frame, 0);
+        }
+
+        Assert.Equal(aHandles[0], aHandles[1]);
+        Assert.Equal(bHandles[0], bHandles[1]);
+        Assert.NotEqual(aHandles[0], bHandles[0]);
+    }
+
+    [Fact]
     public void PerViewAndHistoryTexturesRemainDedicatedAndInspectable()
     {
         using var device = new WebGpuRhiDevice(new());
@@ -332,10 +574,12 @@ public sealed class RenderGraphCapacityTests
     private sealed class Pass(
         string name,
         Action<RenderGraphBuilder>? setup = null,
-        Action<RenderGraphContext>? execute = null) : IRenderPass
+        Action<RenderGraphContext>? execute = null,
+        RenderPassScope scope = RenderPassScope.PerView) : IRenderPass
     {
         public string Name => name;
         public RenderPassStage Stage => RenderPassStage.Geometry;
+        public RenderPassScope Scope => scope;
         public void Setup(RenderGraphBuilder builder) => setup?.Invoke(builder);
         public void Execute(RenderGraphContext context) => execute?.Invoke(context);
     }

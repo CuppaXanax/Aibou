@@ -98,6 +98,13 @@ public sealed class RenderGraphE2ETests
         host.RunFrames(30);
 
         Assert.Equal(transientProbe.First, transientProbe.Second);
+        byte[] transientRgba = new byte[128 * 128 * 4];
+        Assert.True(rhi.TryReadbackTexture2D(transientProbe.First, transientRgba, out uint transientWidth, out uint transientHeight));
+        Assert.Equal((128u, 128u), (transientWidth, transientHeight));
+        Assert.InRange(transientRgba[0], (byte)0, (byte)1);
+        Assert.InRange(transientRgba[1], (byte)0, (byte)1);
+        Assert.InRange(transientRgba[2], (byte)0, (byte)1);
+        Assert.InRange(transientRgba[3], (byte)0, (byte)1);
         var summary = profiler.ComputeSummary(warmupFramesToSkip: 0);
         Assert.Equal(0, summary.TotalManagedAllocatedBytes);
 

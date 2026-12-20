@@ -40,6 +40,7 @@ public sealed class RenderGraph : IDisposable
     private int _aliasSlotCount;
     private readonly List<RenderGraphTextureKey> _staleTransientKeys = [];
     private readonly List<RhiTextureHandle> _releasedTextureHandles = [];
+    private readonly List<RhiTextureHandle> _pendingTransientDestroy = [];
     private readonly RhiResourceBarrier[] _barrierScratch = new RhiResourceBarrier[BarrierBatchSize];
     private readonly Dictionary<RenderGraphTextureKey, PooledTexture> _transientPool = [];
     private readonly Dictionary<RenderGraphTextureKey, HistoryTexturePair> _historyPool = [];
@@ -137,6 +138,7 @@ public sealed class RenderGraph : IDisposable
         LastFrameTransientMemory = default;
         LastFrameBarrierCount = 0;
         _aliasSlotCount = 0;
+        DestroyUnreferencedTransientTextures();
 
         for (int i = 0; i < _historyKeys.Count; i++)
         {
@@ -521,7 +523,7 @@ public sealed class RenderGraph : IDisposable
         }
     }
 
-    private void PlanTransientLifetimes(int scopeResourceStart, int viewIndex)
+    private void PlanTransientLifetimes(int scopeResourceStart, int viewIndex, RenderPassScope? scope)
     {
         int resourceCount = _resourceCount;
         EnsurePlannerCapacity(resourceCount);
@@ -547,8 +549,9 @@ public sealed class RenderGraph : IDisposable
         }
 
         _aliasSlotCount = 0;
+        bool allowAliasing = !scope.HasValue || viewIndex >= 0;
         int aliasableCount = 0;
-        for (int index = scopeResourceStart; index < resourceCount; index++)
+        for (int index = scopeResourceStart; allowAliasing && index < resourceCount; index++)
         {
             if (IsResourceAliasable(index, viewIndex, out _))
             {
@@ -681,6 +684,10 @@ public sealed class RenderGraph : IDisposable
 
             var key = new RenderGraphTextureKey(node.Name, node.ViewIndex);
             PooledTexture pooled = _transientPool[key];
+            if (pooled.Handle.IsValid && pooled.Handle != node.Handle)
+            {
+                AddPendingTransientDestroy(pooled.Handle);
+            }
             pooled.Handle = node.Handle;
             pooled.Desc = node.Desc;
             if (_aliasPredecessor[index] < 0)
@@ -690,7 +697,11 @@ public sealed class RenderGraph : IDisposable
             _transientPool[key] = pooled;
         }
 
-        PruneUnusedTransientTextures(viewIndex);
+        if (!scope.HasValue || scope.Value == RenderPassScope.PerView || scope.Value == RenderPassScope.AfterViews)
+        {
+            PruneUnusedTransientTextures(scope.HasValue && scope.Value == RenderPassScope.AfterViews ? -1 : viewIndex);
+        }
+        DestroyUnreferencedTransientTextures();
         UpdateResourceLifetimeEntries();
     }
 
@@ -781,21 +792,50 @@ public sealed class RenderGraph : IDisposable
                 continue;
             }
 
-            bool alreadyDestroyed = false;
-            for (int j = 0; j < i; j++)
+            if (pooled.Handle.IsValid)
             {
-                if (_transientPool.TryGetValue(_staleTransientKeys[j], out PooledTexture prior) &&
-                    prior.Handle == pooled.Handle)
-                {
-                    alreadyDestroyed = true;
-                    break;
-                }
-            }
-            if (!alreadyDestroyed && pooled.Handle.IsValid)
-            {
-                _device.DestroyTexture(pooled.Handle);
+                AddPendingTransientDestroy(pooled.Handle);
             }
             _transientPool.Remove(key);
+        }
+    }
+
+    private void AddPendingTransientDestroy(RhiTextureHandle handle)
+    {
+        if (handle.IsValid && !_pendingTransientDestroy.Contains(handle))
+        {
+            _pendingTransientDestroy.Add(handle);
+        }
+    }
+
+    private bool IsTransientHandlePooled(RhiTextureHandle handle)
+    {
+        foreach (PooledTexture pooled in _transientPool.Values)
+        {
+            if (pooled.Handle == handle)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void DestroyUnreferencedTransientTextures()
+    {
+        _releasedTextureHandles.Clear();
+        for (int i = _pendingTransientDestroy.Count - 1; i >= 0; i--)
+        {
+            RhiTextureHandle handle = _pendingTransientDestroy[i];
+            if (IsTransientHandlePooled(handle) || IsTransientHandleUsedByResource(handle))
+            {
+                continue;
+            }
+            if (!_releasedTextureHandles.Contains(handle))
+            {
+                _releasedTextureHandles.Add(handle);
+                _device.DestroyTexture(handle);
+            }
+            _pendingTransientDestroy.RemoveAt(i);
         }
     }
 
@@ -911,7 +951,7 @@ public sealed class RenderGraph : IDisposable
                 {
                     RenderGraphResourceLifetime lifetime = _resourceLifetimes[resource];
                     if (!_resources[resource].IsExternal && !_resources[resource].HistoryKey.HasValue &&
-                        _resources[resource].ViewIndex == viewIndex &&
+                        (_resources[resource].ViewIndex == viewIndex || _resources[resource].ViewIndex == -1) &&
                         lifetime.FirstPass >= 0 && lifetime.FirstPass <= pass && lifetime.LastPass >= pass)
                     {
                         live += lifetime.EstimatedBytes;
@@ -994,6 +1034,8 @@ public sealed class RenderGraph : IDisposable
 
         // Phase 1: Setup declarations
         int scopeResourceStart = _resourceCount;
+        int scopeUsageStart = _usageCount;
+        int scopeCopyStart = _copyCount;
         for (int p = 0; p < _passes.Count; p++)
         {
             if (scope.HasValue && _passes[p].Pass.Scope != scope.Value)
@@ -1006,7 +1048,7 @@ public sealed class RenderGraph : IDisposable
             _passes[p].Pass.Setup(_builder);
         }
 
-        PlanTransientLifetimes(scopeResourceStart, viewIndex);
+        PlanTransientLifetimes(scopeResourceStart, viewIndex, scope);
 
         // Phase 2: Execute passes with automatic barrier synthesis
         for (int p = 0; p < _passes.Count; p++)
@@ -1155,6 +1197,16 @@ public sealed class RenderGraph : IDisposable
         // and persist final states of pooled transient and history textures for the next frame.
         for (int r = 0; r < _resourceCount; r++)
         {
+            if (r < scopeResourceStart && !IsResourceReferencedInScope(r, scopeUsageStart, scopeCopyStart))
+            {
+                continue;
+            }
+            int slotIndex = _aliasSlotForResource[r];
+            if (slotIndex >= 0)
+            {
+                continue;
+            }
+
             if (_resources[r].IsExternal)
             {
                 if (_resources[r].Name == "BackBuffer" && _resources[r].ViewIndex >= 0 &&
@@ -1228,6 +1280,25 @@ public sealed class RenderGraph : IDisposable
         LastFrameCost = new RenderGraphCost(_lastPassProfileCount, _resourceCount, _usageCount, _copyCount, LastFrameBarrierCount);
     }
 
+    private bool IsResourceReferencedInScope(int resourceIndex, int usageStart, int copyStart)
+    {
+        for (int i = usageStart; i < _usageCount; i++)
+        {
+            if (_usages[i].ResourceIndex == resourceIndex)
+            {
+                return true;
+            }
+        }
+        for (int i = copyStart; i < _copyCount; i++)
+        {
+            if (_copies[i].SrcIndex == resourceIndex || _copies[i].DstIndex == resourceIndex)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>Clears transient pool.</summary>
     public void ClearTransientPool()
     {
@@ -1241,6 +1312,16 @@ public sealed class RenderGraph : IDisposable
             }
         }
         _transientPool.Clear();
+
+        foreach (RhiTextureHandle handle in _pendingTransientDestroy)
+        {
+            if (handle.IsValid && !_releasedTextureHandles.Contains(handle))
+            {
+                _releasedTextureHandles.Add(handle);
+                _device.DestroyTexture(handle);
+            }
+        }
+        _pendingTransientDestroy.Clear();
 
         foreach (var kv in _historyPool)
         {

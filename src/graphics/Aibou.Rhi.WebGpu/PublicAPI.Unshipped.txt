@@ -86,6 +86,7 @@ Aibou.Rhi.WebGpu.NullWebGpuBridge.SubmittedFrames.get -> int
 Aibou.Rhi.WebGpu.NullWebGpuBridge.SurfaceHeight.get -> uint
 Aibou.Rhi.WebGpu.NullWebGpuBridge.SurfaceWidth.get -> uint
 Aibou.Rhi.WebGpu.NullWebGpuBridge.TexturesCreated.get -> int
+Aibou.Rhi.WebGpu.NullWebGpuBridge.TexturesDestroyed.get -> int
 Aibou.Rhi.WebGpu.NullWebGpuBridge.WriteBuffer(uint handle, System.ReadOnlySpan<byte> data, ulong dstOffsetBytes) -> void
 Aibou.Rhi.WebGpu.NullWebGpuBridge.WriteTexture2D(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
 Aibou.Rhi.WebGpu.NullWebGpuBridge.WriteTextureMip(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
