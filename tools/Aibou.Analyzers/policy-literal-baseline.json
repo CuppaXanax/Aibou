@@ -1,0 +1,5 @@
+{
+  "baselineFile": "policy-literal-baseline.txt",
+  "scope": "all src/**/*.cs including src/world/Aibou.World/**/*.cs",
+  "policy": "Relative path, rule, syntax/context fingerprint, and occurrence count; new identities or excess occurrences fail the build."
+}

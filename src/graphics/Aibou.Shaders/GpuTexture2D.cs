@@ -17,6 +17,7 @@ namespace Aibou.Shaders;
 public readonly struct GpuTexture2D<T>
     where T : unmanaged
 {
+    private const int MaxMipLevelShift = 30;
     private readonly T[]? _texels;
     private readonly int _width;
     private readonly int _height;
@@ -99,7 +100,7 @@ public readonly struct GpuTexture2D<T>
             return default;
         }
 
-        int shift = Math.Clamp(mipLevel, 0, 30);
+        int shift = Math.Clamp(mipLevel, 0, MaxMipLevelShift);
         uint w = (uint)Math.Max(1, _width >> shift);
         uint h = (uint)Math.Max(1, _height >> shift);
         return new UInt2(w, h);

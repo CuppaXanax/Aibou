@@ -121,6 +121,10 @@ dotnet_diagnostic.AIBOU018.severity = error
 dotnet_diagnostic.AIBOU019.severity = error
 dotnet_diagnostic.AIBOU020.severity = error
 
+[src/**/*.cs]
+dotnet_diagnostic.AIBOU072.severity = error
+dotnet_diagnostic.AIBOU073.severity = error
+
 [tests/**/*.cs]
 dotnet_diagnostic.AIBOU006.severity = none
 dotnet_diagnostic.AIBOU007.severity = none
@@ -137,6 +141,8 @@ dotnet_diagnostic.AIBOU017.severity = none
 dotnet_diagnostic.AIBOU018.severity = none
 dotnet_diagnostic.AIBOU019.severity = none
 dotnet_diagnostic.AIBOU020.severity = none
+dotnet_diagnostic.AIBOU072.severity = none
+dotnet_diagnostic.AIBOU073.severity = none
 
 # Executable consumers select concrete backends and can group local helper types.
 # Keep portability and raw shader checks active outside engine assemblies.

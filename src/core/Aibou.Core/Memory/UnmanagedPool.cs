@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Core.Diagnostics;
@@ -8,6 +9,7 @@ namespace Aibou.Core.Memory;
 /// Fixed-capacity unmanaged generational pool for zero-GC persistent engine resources.
 /// </summary>
 [MustDispose]
+[SuppressMessage("Usage", "CA2201:Do not raise reserved exception types", Justification = "UnmanagedPool reports native allocation and hard-budget exhaustion as OutOfMemoryException.")]
 public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
 {
     private T* _items;
@@ -18,7 +20,8 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
     private int _activeCount;
     private readonly MemoryBudgetTracker? _tracker;
     private readonly long _allocatedBytes;
-    private bool _disposed;
+    private bool _trackerReserved;
+    private int _disposed;
 
     /// <summary>Initializes a new instance of <see cref="UnmanagedPool{T}"/>.</summary>
     public UnmanagedPool(int capacity, MemoryBudgetTracker? tracker = null)
@@ -30,21 +33,55 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         nuint freeBytes = checked((nuint)capacity * (nuint)sizeof(uint));
         _allocatedBytes = checked((long)(itemsBytes + genBytes + freeBytes));
 
-        _items = (T*)NativeMemory.AlignedAlloc(itemsBytes, 64);
-        _generations = (byte*)NativeMemory.AlignedAlloc(genBytes, 16);
-        _freeList = (uint*)NativeMemory.AlignedAlloc(freeBytes, 16);
-
-        NativeMemory.Clear(_items, itemsBytes);
-        for (int i = 0; i < capacity; i++)
+        _tracker = tracker;
+        if (tracker is not null && !tracker.TryReserveHard(MemoryDomain.UnmanagedPool, _allocatedBytes))
         {
-            _generations[i] = 1; // generation 0 reserved for Invalid handle
-            _freeList[i] = (uint)(capacity - 1 - i);
+            throw new OutOfMemoryException($"UnmanagedPool<{typeof(T).Name}> allocation exceeds the UnmanagedPool hard memory budget.");
         }
 
-        _freeCount = capacity;
-        _activeCount = 0;
-        _tracker = tracker;
-        _tracker?.RecordAllocation(MemoryDomain.UnmanagedPool, _allocatedBytes);
+        _trackerReserved = tracker is not null;
+        try
+        {
+            _items = (T*)NativeMemory.AlignedAlloc(itemsBytes, 64);
+            _generations = (byte*)NativeMemory.AlignedAlloc(genBytes, 16);
+            _freeList = (uint*)NativeMemory.AlignedAlloc(freeBytes, 16);
+            if (_items is null || _generations is null || _freeList is null)
+            {
+                throw new OutOfMemoryException("Native memory allocation for UnmanagedPool failed.");
+            }
+
+            NativeMemory.Clear(_items, itemsBytes);
+            for (int i = 0; i < capacity; i++)
+            {
+                _generations[i] = 1;
+                _freeList[i] = (uint)(capacity - 1 - i);
+            }
+
+            _freeCount = capacity;
+            _activeCount = 0;
+        }
+        catch
+        {
+            if (_items is not null)
+            {
+                NativeMemory.AlignedFree(_items);
+            }
+            if (_generations is not null)
+            {
+                NativeMemory.AlignedFree(_generations);
+            }
+            if (_freeList is not null)
+            {
+                NativeMemory.AlignedFree(_freeList);
+            }
+
+            _items = null;
+            _generations = null;
+            _freeList = null;
+            tracker?.RecordRelease(MemoryDomain.UnmanagedPool, _allocatedBytes);
+            _trackerReserved = false;
+            throw;
+        }
     }
 
     /// <summary>Gets the capacity.</summary>
@@ -116,12 +153,11 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _disposed = true;
         if (_items != null)
         {
             NativeMemory.AlignedFree(_items);
@@ -137,7 +173,11 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
             NativeMemory.AlignedFree(_freeList);
             _freeList = null;
         }
-        _tracker?.RecordRelease(MemoryDomain.UnmanagedPool, _allocatedBytes);
+        if (_trackerReserved)
+        {
+            _tracker!.RecordRelease(MemoryDomain.UnmanagedPool, _allocatedBytes);
+            _trackerReserved = false;
+        }
         GC.SuppressFinalize(this);
     }
 

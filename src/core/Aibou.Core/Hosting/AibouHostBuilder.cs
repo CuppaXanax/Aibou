@@ -16,6 +16,7 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
     private readonly List<IAibouPlugin> _plugins = new();
     private readonly HashSet<string> _pluginNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<object> _borrowedInstances = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<MemoryDomain, MemoryBudgetPolicy> _memoryBudgetOverrides = new();
     private nuint _frameArenaBytes = 8 * 1024 * 1024; // 8 MiB default per-frame transient arena
     private MemoryProfile _memoryProfile = MemoryProfile.Default;
     private bool _buildAttempted;
@@ -37,6 +38,20 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
     {
         EnsureNotBuilt();
         _memoryProfile = profile;
+        return this;
+    }
+
+    /// <summary>Overrides the profile limits for one memory domain in this host.</summary>
+    public AibouHostBuilder ConfigureMemoryBudget(MemoryDomain domain, MemoryBudgetPolicy policy)
+    {
+        EnsureNotBuilt();
+        if ((uint)domain >= (uint)MemoryDomain.Count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(domain));
+        }
+
+        ArgumentNullException.ThrowIfNull(policy);
+        _memoryBudgetOverrides[domain] = policy;
         return this;
     }
 
@@ -245,6 +260,11 @@ public sealed class AibouHostBuilder : IAibouServiceCollection
         EnsureNotBuilt();
         var budgets = new MemoryBudgetTracker();
         budgets.ApplyProfile(_memoryProfile);
+        foreach (var pair in _memoryBudgetOverrides)
+        {
+            budgets.SetPolicy(pair.Key, pair.Value);
+        }
+
         AddSingleton(budgets);
         if (!_factories.ContainsKey(typeof(SimulationClock)))
         {

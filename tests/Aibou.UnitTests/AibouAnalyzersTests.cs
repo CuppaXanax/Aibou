@@ -1,9 +1,11 @@
 using System.Collections.Immutable;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Aibou.Analyzers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -26,7 +28,9 @@ public sealed class AibouAnalyzersTests
         DiagnosticAnalyzer analyzer,
         string assemblyName,
         string source,
-        string filePath = "Test.cs")
+        string filePath = "Test.cs",
+        ImmutableArray<AdditionalText> additionalFiles = default,
+        AnalyzerConfigOptionsProvider? configOptionsProvider = null)
     {
         SyntaxTree tree = CSharpSyntaxTree.ParseText(source, path: filePath);
         CSharpCompilation compilation = CSharpCompilation.Create(
@@ -35,10 +39,46 @@ public sealed class AibouAnalyzersTests
             new[] { CoreLibReference, LinqReference, RuntimeReference },
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
+        ImmutableArray<AdditionalText> effectiveAdditionalFiles =
+            additionalFiles.IsDefault ? ImmutableArray<AdditionalText>.Empty : additionalFiles;
+        var analyzerOptions = configOptionsProvider is null
+            ? new AnalyzerOptions(effectiveAdditionalFiles)
+            : new AnalyzerOptions(effectiveAdditionalFiles, configOptionsProvider);
+        var analyzerRunOptions = new CompilationWithAnalyzersOptions(
+            analyzerOptions,
+            onAnalyzerException: null,
+            concurrentAnalysis: true,
+            logAnalyzerExecutionTime: false,
+            reportSuppressedDiagnostics: false);
         CompilationWithAnalyzers withAnalyzers = compilation.WithAnalyzers(
-            ImmutableArray.Create(analyzer));
+            ImmutableArray.Create(analyzer),
+            analyzerRunOptions);
 
         return await withAnalyzers.GetAnalyzerDiagnosticsAsync();
+    }
+
+    private sealed class InMemoryAdditionalText(string path, string content) : AdditionalText
+    {
+        public override string Path => path;
+        public override SourceText GetText(CancellationToken cancellationToken = default) => SourceText.From(content);
+    }
+
+    private sealed class TestAnalyzerConfigOptionsProvider(string repositoryRoot) : AnalyzerConfigOptionsProvider
+    {
+        private readonly AnalyzerConfigOptions _options = new TestAnalyzerConfigOptions(
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["build_property.RepositoryRoot"] = repositoryRoot
+            });
+
+        public override AnalyzerConfigOptions GlobalOptions => _options;
+        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => _options;
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => _options;
+    }
+
+    private sealed class TestAnalyzerConfigOptions(IReadOnlyDictionary<string, string> values) : AnalyzerConfigOptions
+    {
+        public override bool TryGetValue(string key, out string value) => values.TryGetValue(key, out value!);
     }
 
     [Fact]
@@ -66,6 +106,56 @@ public sealed class AibouAnalyzersTests
         var diagnostics = await RunAnalyzerAsync(new PolicyLiteralAnalyzer(), "Aibou.Core", source);
         Assert.Equal(4, diagnostics.Count(d => d.Id == "AIBOU073"));
         Assert.Empty(await RunAnalyzerAsync(new PolicyLiteralAnalyzer(), "Aibou.Core", source, "Generated.g.cs"));
+    }
+
+    [Fact]
+    public async Task PolicyLiteralAnalyzer_RejectsSubstitutionsForExistingBaselineEntries()
+    {
+        const string existingSource = """
+            class Config
+            {
+                byte[] baseline = new byte[8];
+            }
+            """;
+        const string repositoryRoot = @"C:\src\Aibou";
+        const string sourcePath = @"C:\src\Aibou\src\Test.cs";
+        var configOptions = new TestAnalyzerConfigOptionsProvider(repositoryRoot);
+        Diagnostic existingDiagnostic = Assert.Single(await RunAnalyzerAsync(
+            new PolicyLiteralAnalyzer(),
+            "Aibou.Core",
+            existingSource,
+            sourcePath,
+            configOptionsProvider: configOptions));
+        string fingerprint = Assert.IsType<string>(existingDiagnostic.Properties["PolicyFingerprint"]);
+        var baseline = ImmutableArray.Create<AdditionalText>(new InMemoryAdditionalText(
+            "policy-literal-baseline.txt",
+            $"src/Test.cs|AIBOU073|{fingerprint}|1\n"));
+
+        Assert.Empty(await RunAnalyzerAsync(
+            new PolicyLiteralAnalyzer(),
+            "Aibou.Core",
+            existingSource,
+            sourcePath,
+            baseline,
+            configOptions));
+
+        const string substitutedSource = """
+            class Config
+            {
+                byte[] baseline = new byte[16];
+            }
+            """;
+        Diagnostic substituted = Assert.Single(await RunAnalyzerAsync(
+            new PolicyLiteralAnalyzer(),
+            "Aibou.Core",
+            substitutedSource,
+            sourcePath,
+            baseline,
+            configOptions));
+
+        Assert.Equal("AIBOU073", substituted.Id);
+        Assert.NotEqual(fingerprint, substituted.Properties["PolicyFingerprint"]);
+        Assert.Contains("16", substituted.GetMessage());
     }
 
     [Fact]
