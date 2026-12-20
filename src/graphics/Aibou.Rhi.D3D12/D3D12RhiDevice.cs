@@ -317,7 +317,8 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         {
             ShaderTarget = new RhiShaderTarget(RhiShaderLanguage.Hlsl, $"{smMajor}_{smMinor}"),
             MaxColorAttachments = ColorAttachmentLimit,
-            SupportsTextureCompressionBc = true
+            SupportsTextureCompressionBc = true,
+            SupportsOutOfPassTextureClear = true
         };
     }
 
