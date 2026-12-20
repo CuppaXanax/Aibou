@@ -1,5 +1,6 @@
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
+using Aibou.Core.Jobs;
 using Aibou.World;
 using Xunit;
 
@@ -65,6 +66,55 @@ public sealed class ParallelWorldDagTests
         world.BeginFrame(0);
         Assert.Equal(42, observed);
         Assert.True(overlapped, "Health reader waited for an unrelated mana writer.");
+    }
+
+    [Fact]
+    public void WorldInsideSchedulerCallbackDoesNotQueueAnUnjoinableGraph()
+    {
+        using var host = AibouHostBuilder.Create().AddJobScheduler(workerCount: 1).AddWorld(maxEntities: 16).Build();
+        host.Start();
+        var world = host.Services.GetRequiredService<EntityWorld>();
+        var scheduler = host.Services.GetRequiredService<JobScheduler>();
+        int calls = 0;
+        world.AddSystem(new DisjointWriteSystem<Health>(() => calls++));
+        world.AddSystem(new ReadHealthSystem(() => calls++));
+        var builder = new JobGraphBuilder();
+        builder.Add(() => world.BeginFrame(0));
+        scheduler.Complete(scheduler.Execute(builder.Compile()));
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void WriterJoinsAllReadersSincePreviousWrite()
+    {
+        using var host = AibouHostBuilder.Create().AddJobScheduler(workerCount: 3).AddWorld(maxEntities: 16).Build();
+        host.Start();
+        var world = host.Services.GetRequiredService<EntityWorld>();
+        using var readers = new CountdownEvent(2);
+        int value = 0;
+        int observations = 0;
+        int joined = 0;
+        var timeout = TimeSpan.FromSeconds(5);
+        void Read()
+        {
+            readers.Signal();
+            if (readers.Wait(timeout))
+            {
+                Interlocked.Add(ref observations, value);
+            }
+        }
+
+        world.AddSystem(new DisjointWriteSystem<Health>(() => value = 7));
+        world.AddSystem(new ReadHealthSystem(Read));
+        world.AddSystem(new ReadHealthSystem(Read));
+        world.AddSystem(new DisjointWriteSystem<Health>(() =>
+        {
+            joined = observations;
+            value = 9;
+        }));
+        world.BeginFrame(0);
+        Assert.Equal(14, joined);
+        Assert.Equal(9, value);
     }
 
     [Fact]

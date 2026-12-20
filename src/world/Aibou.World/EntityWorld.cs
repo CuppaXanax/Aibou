@@ -23,15 +23,11 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     private readonly List<IWorldSystem> _postPhysicsSystems = [];
     private readonly List<IWorldSystem> _renderSyncSystems = [];
 
-    private IWorldSystem[][] _prePhysicsWaves = [];
-    private IWorldSystem[][] _fixedPhysicsWaves = [];
-    private IWorldSystem[][] _postPhysicsWaves = [];
-    private IWorldSystem[][] _renderSyncWaves = [];
-    private bool _wavesDirty = true;
-
-    private IWorldSystem[]? _activeWave;
-    private float _activeWaveDt;
-    private readonly JobRangeDelegate _waveRunner;
+    private SystemPhasePlan? _prePhysicsPlan;
+    private SystemPhasePlan? _fixedPhysicsPlan;
+    private SystemPhasePlan? _postPhysicsPlan;
+    private SystemPhasePlan? _renderSyncPlan;
+    private bool _plansDirty = true;
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Borrowed from host IAibouServiceProvider; the host owns JobScheduler lifetime.")]
     private JobScheduler? _jobScheduler;
     private SimulationClock _clock = new();
@@ -175,7 +171,6 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
             stores.Add(_transforms2D);
         }
         _spatial = stores.Count > 0 ? stores.ToArray() : [];
-        _waveRunner = ExecuteWaveRange;
         _diagnosticsWorldId = WorldDiagnostics.Register(this);
     }
 
@@ -184,6 +179,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     {
         Services = services;
         _jobScheduler = services.GetService<JobScheduler>();
+        _plansDirty = true;
 
         var sharedClock = services.GetService<SimulationClock>();
         if (sharedClock is not null)
@@ -396,7 +392,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         return table;
     }
 
-    /// <summary>Registers a system in its declared phase and rebuilds phase execution waves before the next tick.</summary>
+    /// <summary>Registers a system in its declared phase and rebuilds execution plans before the next tick.</summary>
     public void AddSystem(IWorldSystem system)
     {
         switch (system.Phase)
@@ -414,7 +410,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
                 _renderSyncSystems.Add(system);
                 break;
         }
-        _wavesDirty = true;
+        _plansDirty = true;
     }
 
     /// <summary>Schedules a live entity for destruction at the next safe mutation boundary.</summary>
@@ -485,19 +481,19 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     }
 
     /// <summary>
-    /// Begins a simulation frame by rebuilding dirty system waves, pumping gameplay signals, executing <see cref="TickPhase.PrePhysics"/> systems, and invoking <see cref="Actor.OnTick"/>.
+    /// Begins a simulation frame by rebuilding dirty system plans, pumping gameplay signals, executing <see cref="TickPhase.PrePhysics"/> systems, and invoking <see cref="Actor.OnTick"/>.
     /// </summary>
     /// <param name="variableDt">The variable frame delta time in seconds.</param>
     public void BeginFrame(float variableDt)
     {
         CommitCommands();
-        EnsureWavesBuilt();
+        EnsurePlansBuilt();
 
         _inTick = true;
         try
         {
             Signals.Pump(this, variableDt);
-            RunWaves(_prePhysicsWaves, variableDt);
+            _prePhysicsPlan?.Run(_jobScheduler, variableDt);
             for (int i = 0; i < _actors.Count; i++)
             {
                 _actors[i].OnTick(variableDt);
@@ -515,7 +511,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <param name="fixedDt">The fixed simulation step duration in seconds.</param>
     public void StepFixed(float fixedDt)
     {
-        EnsureWavesBuilt();
+        EnsurePlansBuilt();
 
         _inTick = true;
         try
@@ -524,7 +520,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
             {
                 _actors[i].OnFixedTick(fixedDt);
             }
-            RunWaves(_fixedPhysicsWaves, fixedDt);
+            _fixedPhysicsPlan?.Run(_jobScheduler, fixedDt);
         }
         finally
         {
@@ -538,14 +534,14 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <param name="variableDt">The variable frame delta time in seconds.</param>
     public void EndFrame(float variableDt)
     {
-        EnsureWavesBuilt();
+        EnsurePlansBuilt();
 
         _inTick = true;
         try
         {
-            RunWaves(_postPhysicsWaves, variableDt);
+            _postPhysicsPlan?.Run(_jobScheduler, variableDt);
             PropagateSpatial();
-            RunWaves(_renderSyncWaves, variableDt);
+            _renderSyncPlan?.Run(_jobScheduler, variableDt);
             FlushPendingDespawns();
         }
         finally
@@ -580,56 +576,24 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         EndFrame(dt);
     }
 
-    private void EnsureWavesBuilt()
+    private void EnsurePlansBuilt()
     {
-        if (!_wavesDirty)
+        if (!_plansDirty)
         {
             return;
         }
 
-        _prePhysicsWaves = SystemWavePlanner.BuildWaves(_prePhysicsSystems);
-        _fixedPhysicsWaves = SystemWavePlanner.BuildWaves(_fixedPhysicsSystems);
-        _postPhysicsWaves = SystemWavePlanner.BuildWaves(_postPhysicsSystems);
-        _renderSyncWaves = SystemWavePlanner.BuildWaves(_renderSyncSystems);
-        _wavesDirty = false;
+        _prePhysicsPlan = BuildPlan(_prePhysicsSystems);
+        _fixedPhysicsPlan = BuildPlan(_fixedPhysicsSystems);
+        _postPhysicsPlan = BuildPlan(_postPhysicsSystems);
+        _renderSyncPlan = BuildPlan(_renderSyncSystems);
+        _plansDirty = false;
     }
 
-    private void RunWaves(IWorldSystem[][] waves, float dt)
-    {
-        for (int w = 0; w < waves.Length; w++)
-        {
-            var wave = waves[w];
-            if (wave.Length == 1 || _jobScheduler is null)
-            {
-                for (int i = 0; i < wave.Length; i++)
-                {
-                    wave[i].Execute(this, dt);
-                }
-            }
-            else
-            {
-                _activeWave = wave;
-                _activeWaveDt = dt;
-                _jobScheduler.DispatchParallelFor(wave.Length, batchSize: 1, _waveRunner, adaptiveInlineThreshold: 2);
-                _activeWave = null;
-            }
-        }
-    }
+    private SystemPhasePlan? BuildPlan(List<IWorldSystem> systems) =>
+        systems.Count == 0 ? null : new SystemPhasePlan(this, systems, _jobScheduler is { WorkerCount: > 0 });
 
-    private void ExecuteWaveRange(int startInclusive, int endExclusive, int _)
-    {
-        var wave = _activeWave;
-        if (wave is null)
-        {
-            return;
-        }
-
-        float dt = _activeWaveDt;
-        for (int i = startInclusive; i < endExclusive; i++)
-        {
-            wave[i].Execute(this, dt);
-        }
-    }
+    internal void ExecuteSystem(IWorldSystem system, float dt) => system.Execute(this, dt);
 
     private void FlushPendingDespawns()
     {

@@ -149,3 +149,14 @@ dependents from running while independent nodes already in progress are
 allowed to finish. Reusing the same graph concurrently or joining from one of
 its own scheduler callbacks is rejected rather than risking corruption or
 worker starvation.
+
+`EntityWorld` compiles each tick phase when registration changes. A reader
+depends on the component's last writer; a writer depends on the previous
+writer and every intervening reader. Disjoint systems may overlap even when
+another chain advances. Use an explicit access token for shared resources
+outside component storage. An undeclared system (`Access == null`) joins all
+earlier work and runs on the caller before later work starts. The phase joins
+before control returns to the caller. With no workers, or inside a callback on
+the same scheduler, the world runs in registration order without submitting a
+nested graph. `SystemWavePlanner.BuildWaves` remains available for callers
+that explicitly need batches, not as the world's execution strategy.
