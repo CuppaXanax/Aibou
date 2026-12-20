@@ -553,7 +553,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     }
 
     /// <summary>
-    /// Executes exactly one fixed-timestep simulation step (<see cref="Actor.OnFixedTick"/> and <see cref="TickPhase.FixedPhysics"/> waves) without mutating the <see cref="SimulationClock"/> accumulator.
+    /// Executes exactly one fixed-timestep simulation step (<see cref="Actor.OnFixedTick"/> and the <see cref="TickPhase.FixedPhysics"/> plan) without mutating the <see cref="SimulationClock"/> accumulator.
     /// </summary>
     /// <param name="fixedDt">The fixed simulation step duration in seconds.</param>
     public void StepFixed(float fixedDt)
@@ -576,7 +576,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     }
 
     /// <summary>
-    /// Completes a simulation frame by executing <see cref="TickPhase.PostPhysics"/> waves, propagating spatial hierarchies, executing <see cref="TickPhase.RenderSync"/> waves, and flushing deferred entity despawns.
+    /// Runs the <see cref="TickPhase.PostPhysics"/> plan, propagates spatial hierarchies, runs the <see cref="TickPhase.RenderSync"/> plan, and flushes deferred entity despawns.
     /// </summary>
     /// <param name="variableDt">The variable frame delta time in seconds.</param>
     public void EndFrame(float variableDt)
