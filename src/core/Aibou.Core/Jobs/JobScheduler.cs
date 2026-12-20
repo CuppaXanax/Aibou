@@ -20,6 +20,8 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
     private readonly Lock _dispatchLock = new();
     private readonly Thread[] _workers;
     private readonly AutoResetEvent[] _wakeEvents;
+    private readonly int[] _workerExecutionStates;
+    private readonly long[] _workerDispatchGenerations;
     private readonly AutoResetEvent _allDoneEvent = new(false);
     private readonly long[] _workerAllocDeltas;
     private readonly TaskCompletionSource[] _workerStopped;
@@ -41,7 +43,8 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
     private int _activeWorkers;
     private long _dispatchGeneration;
     private int _activeGraphs;
-    private ulong _nextGraphGeneration;
+    private long _nextGraphGeneration;
+    private int _nextWakeWorker = -1;
 
     /// <summary>Gets the worker count.</summary>
     public int WorkerCount => _workers.Length;
@@ -55,6 +58,8 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
     public long LastDispatchWorkerAllocatedBytes { get; private set; }
     /// <summary>Gets the worker-side managed bytes allocated while executing the most recently completed graph.</summary>
     public long LastGraphAllocatedBytes { get; private set; }
+    /// <summary>Gets whether the current thread is executing this scheduler's callback.</summary>
+    public bool IsExecutingOnCurrentThread => ReferenceEquals(s_executingScheduler, this);
 
     /// <summary>Initializes a new instance of <see cref="JobScheduler"/>.</summary>
     public JobScheduler(int? workerCount = null)
@@ -68,6 +73,8 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
         int count = workerCount ?? defaultCount;
         _workers = new Thread[count];
         _wakeEvents = new AutoResetEvent[count];
+        _workerExecutionStates = new int[count];
+        _workerDispatchGenerations = new long[count];
         _workerAllocDeltas = new long[checked(count + 1)];
         _workerStopped = new TaskCompletionSource[count];
         _workerStoppedTasks = new Task[count];
@@ -156,12 +163,30 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
             _totalItems = totalItems;
             _batchSize = System.Math.Max(1, batchSize);
             Volatile.Write(ref _nextIndex, 0);
-            Volatile.Write(ref _activeWorkers, _workers.Length);
-
             gen = unchecked((ulong)Interlocked.Increment(ref _dispatchGeneration));
+            Array.Clear(_workerAllocDeltas, 1, _workerAllocDeltas.Length - 1);
+
+            int dispatchWorkers = 0;
+            for (int i = 0; i < _workers.Length; i++)
+            {
+                if (Interlocked.CompareExchange(ref _workerExecutionStates[i], 2, 0) == 0)
+                {
+                    Volatile.Write(ref _workerDispatchGenerations[i], unchecked((long)gen));
+                    dispatchWorkers++;
+                }
+            }
+
+            Volatile.Write(ref _activeWorkers, dispatchWorkers);
             for (int i = 0; i < _wakeEvents.Length; i++)
             {
-                _wakeEvents[i].Set();
+                if (Volatile.Read(ref _workerDispatchGenerations[i]) == unchecked((long)gen))
+                {
+                    _wakeEvents[i].Set();
+                }
+            }
+            if (dispatchWorkers == 0)
+            {
+                _allDoneEvent.Set();
             }
 
             long mainBefore = GC.GetAllocatedBytesForCurrentThread();
@@ -226,6 +251,7 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(graph);
         int readyCount = 0;
         bool completedImmediately = false;
+        GraphCompletionSnapshot completionSnapshot = default;
         JobHandle handle;
 
         lock (graph.Sync)
@@ -242,56 +268,62 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
                 {
                     _graphsDrained.Reset();
                 }
-            }
 
-            ulong generation = unchecked(++_nextGraphGeneration);
-            if (generation == 0)
-            {
-                generation = unchecked(++_nextGraphGeneration);
-            }
-
-            graph.Owner = this;
-            graph.Generation = generation;
-            graph.IsCancelled = false;
-            graph.Fault = null;
-            graph.AllocatedBytes = 0;
-            graph.IsRunning = true;
-            graph.UnfinishedNodes = graph.NodeCount;
-            graph.CompletedNodes = 0;
-            Array.Copy(graph.InitialPrerequisiteCounts, graph.RemainingPrerequisites, graph.NodeCount);
-            Array.Clear(graph.NodeStates);
-
-            lock (_graphQueueLock)
-            {
-                for (int node = 0; node < graph.NodeCount; node++)
+                long generationValue = Interlocked.Increment(ref _nextGraphGeneration);
+                if (generationValue == 0)
                 {
-                    if (graph.RemainingPrerequisites[node] == 0)
+                    generationValue = Interlocked.Increment(ref _nextGraphGeneration);
+                }
+                ulong generation = unchecked((ulong)generationValue);
+
+                graph.Owner = this;
+                graph.Generation = generation;
+                graph.IsCancelled = false;
+                graph.StopRequested = false;
+                graph.Fault = null;
+                graph.AllocatedBytes = 0;
+                graph.IsRunning = true;
+                graph.UnfinishedNodes = graph.NodeCount;
+                graph.CompletedNodes = 0;
+                Array.Copy(graph.InitialPrerequisiteCounts, graph.RemainingPrerequisites, graph.NodeCount);
+                Array.Clear(graph.NodeStates);
+
+                lock (_graphQueueLock)
+                {
+                    for (int node = 0; node < graph.NodeCount; node++)
                     {
-                        graph.NodeStates[node] = 1;
-                        _graphQueue.Enqueue(new GraphWorkItem(graph, generation, node));
-                        readyCount++;
+                        if (graph.RemainingPrerequisites[node] == 0)
+                        {
+                            graph.NodeStates[node] = 1;
+                            _graphQueue.Enqueue(new GraphWorkItem(graph, generation, node));
+                            readyCount++;
+                        }
                     }
                 }
-            }
 
-            if (graph.NodeCount == 0)
-            {
-                graph.IsRunning = false;
-                completedImmediately = true;
-            }
+                if (graph.NodeCount == 0)
+                {
+                    graph.IsRunning = false;
+                    completedImmediately = true;
+                    completionSnapshot = new GraphCompletionSnapshot(0, Faulted: false, Cancelled: false);
+                }
+                else
+                {
+                    WakeWorkers(readyCount);
+                }
 
-            handle = new JobHandle(generation, graph, this);
+                handle = new JobHandle(generation, graph, this);
+            }
         }
 
         if (completedImmediately)
         {
             LastGraphAllocatedBytes = 0;
-            EngineDiagnostics.RecordJobGraphCompletion(0, faulted: false, cancelled: false);
+            RecordGraphCompletion(completionSnapshot);
             NotifyGraphFinished();
         }
         else
         {
-            WakeWorkers(readyCount);
             if (_workers.Length == 0)
             {
                 while (TryDequeueGraphNode(out GraphWorkItem item))
@@ -333,8 +365,10 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
             while (graph.IsRunning)
             {
                 Monitor.Wait(graph.Sync);
+                ValidateFence(graph, handle);
             }
 
+            ValidateFence(graph, handle);
             fault = graph.Fault;
             cancelled = graph.IsCancelled;
         }
@@ -385,6 +419,7 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
 
         JobGraph graph = handle.Graph;
         bool finished = false;
+        GraphCompletionSnapshot completionSnapshot = default;
         lock (graph.Sync)
         {
             ValidateFence(graph, handle);
@@ -394,6 +429,7 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
             }
 
             graph.IsCancelled = true;
+            graph.StopRequested = true;
             for (int node = 0; node < graph.NodeCount; node++)
             {
                 if (graph.NodeStates[node] is 0 or 1)
@@ -403,12 +439,12 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
                 }
             }
 
-            finished = FinishGraphIfDone(graph);
+            finished = FinishGraphIfDone(graph, out completionSnapshot);
         }
 
         if (finished)
         {
-            RecordGraphCompletion(graph);
+            RecordGraphCompletion(completionSnapshot);
             NotifyGraphFinished();
         }
     }
@@ -442,10 +478,26 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
 
     private void WakeWorkers(int count)
     {
-        int wakeCount = System.Math.Min(count, _wakeEvents.Length);
-        for (int worker = 0; worker < wakeCount; worker++)
+        int workerCount = _wakeEvents.Length;
+        int wakeCount = System.Math.Min(count, workerCount);
+        for (int wake = 0; wake < wakeCount; wake++)
         {
-            _wakeEvents[worker].Set();
+            bool assigned = false;
+            for (int attempt = 0; attempt < workerCount; attempt++)
+            {
+                int worker = (int)((uint)Interlocked.Increment(ref _nextWakeWorker) % (uint)workerCount);
+                if (Interlocked.CompareExchange(ref _workerExecutionStates[worker], 2, 0) == 0)
+                {
+                    _wakeEvents[worker].Set();
+                    assigned = true;
+                    break;
+                }
+            }
+
+            if (!assigned)
+            {
+                break;
+            }
         }
     }
 
@@ -486,6 +538,7 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
 
         int readyCount = 0;
         bool finished;
+        GraphCompletionSnapshot completionSnapshot;
         lock (graph.Sync)
         {
             if (graph.Generation != item.Generation || graph.NodeStates[item.Node] != 2)
@@ -499,10 +552,10 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
             if (fault is not null)
             {
                 graph.Fault ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(fault);
-                graph.IsCancelled = true;
+                graph.StopRequested = true;
             }
 
-            if (graph.IsCancelled)
+            if (graph.StopRequested)
             {
                 for (int node = 0; node < graph.NodeCount; node++)
                 {
@@ -535,27 +588,46 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
             Interlocked.Add(
                 ref graph.AllocatedBytes,
                 GC.GetAllocatedBytesForCurrentThread() - allocatedBefore);
-            finished = FinishGraphIfDone(graph);
+            if (readyCount != 0)
+            {
+                WakeWorkers(readyCount);
+            }
+            finished = FinishGraphIfDone(graph, out completionSnapshot);
         }
-
-        WakeWorkers(readyCount);
 
         if (finished)
         {
-            RecordGraphCompletion(graph);
-            NotifyGraphFinished();
+            var previousCompletionScheduler = s_executingScheduler;
+            int previousCompletionWorkerIndex = s_executingWorkerIndex;
+            s_executingScheduler = this;
+            s_executingWorkerIndex = workerIndex;
+            try
+            {
+                RecordGraphCompletion(completionSnapshot);
+                NotifyGraphFinished();
+            }
+            finally
+            {
+                s_executingScheduler = previousCompletionScheduler;
+                s_executingWorkerIndex = previousCompletionWorkerIndex;
+            }
         }
     }
 
-    private bool FinishGraphIfDone(JobGraph graph)
+    private bool FinishGraphIfDone(JobGraph graph, out GraphCompletionSnapshot snapshot)
     {
         if (graph.UnfinishedNodes != 0)
         {
+            snapshot = default;
             return false;
         }
 
         graph.IsRunning = false;
         LastGraphAllocatedBytes = Volatile.Read(ref graph.AllocatedBytes);
+        snapshot = new GraphCompletionSnapshot(
+            graph.CompletedNodes,
+            Faulted: graph.Fault is not null,
+            Cancelled: graph.IsCancelled && graph.Fault is null);
         Monitor.PulseAll(graph.Sync);
         return true;
     }
@@ -572,13 +644,8 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
         }
     }
 
-    private static void RecordGraphCompletion(JobGraph graph)
-    {
-        EngineDiagnostics.RecordJobGraphCompletion(
-            graph.CompletedNodes,
-            faulted: graph.Fault is not null,
-            cancelled: graph.IsCancelled);
-    }
+    private static void RecordGraphCompletion(GraphCompletionSnapshot snapshot) =>
+        EngineDiagnostics.RecordJobGraphCompletion(snapshot.CompletedNodes, snapshot.Faulted, snapshot.Cancelled);
 
     private void WorkerLoop(int workerSlot)
     {
@@ -595,46 +662,47 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
                 {
                     break;
                 }
+                Volatile.Write(ref _workerExecutionStates[workerSlot], 1);
+
+                long dispatchGeneration = Volatile.Read(ref _workerDispatchGenerations[workerSlot]);
+                if (dispatchGeneration != seenDispatchGeneration)
+                {
+                    seenDispatchGeneration = dispatchGeneration;
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    s_executingScheduler = this;
+                    s_executingWorkerIndex = workerIndex;
+                    try
+                    {
+                        DrainChunks(workerIndex);
+                    }
+#pragma warning disable CA1031 // Capture any worker-job exception to rethrow on the dispatching thread without killing the worker.
+                    catch (Exception ex)
+                    {
+                        Interlocked.CompareExchange(ref _firstException, ex, null);
+                        Volatile.Write(ref _nextIndex, _totalItems);
+                    }
+#pragma warning restore CA1031
+                    finally
+                    {
+                        s_executingScheduler = null;
+                        s_executingWorkerIndex = 0;
+                        Volatile.Write(ref _workerAllocDeltas[workerIndex], GC.GetAllocatedBytesForCurrentThread() - before);
+                        if (Interlocked.Decrement(ref _activeWorkers) == 0)
+                        {
+                            _allDoneEvent.Set();
+                        }
+                    }
+                }
 
                 if (TryDequeueGraphNode(out GraphWorkItem graphItem))
                 {
                     RunGraphNode(graphItem, workerIndex);
-                    if (HasQueuedGraphNodes)
-                    {
-                        WakeWorkers(1);
-                    }
                 }
 
-                long dispatchGeneration = Volatile.Read(ref _dispatchGeneration);
-                if (dispatchGeneration == seenDispatchGeneration)
+                Volatile.Write(ref _workerExecutionStates[workerSlot], 0);
+                if (!_stopWorkers && HasQueuedGraphNodes)
                 {
-                    continue;
-                }
-                seenDispatchGeneration = dispatchGeneration;
-
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                s_executingScheduler = this;
-                s_executingWorkerIndex = workerIndex;
-                try
-                {
-                    DrainChunks(workerIndex);
-                }
-#pragma warning disable CA1031 // Capture any worker-job exception to rethrow on the dispatching thread without killing the worker.
-                catch (Exception ex)
-                {
-                    Interlocked.CompareExchange(ref _firstException, ex, null);
-                    Volatile.Write(ref _nextIndex, _totalItems);
-                }
-#pragma warning restore CA1031
-                finally
-                {
-                    s_executingScheduler = null;
-                    s_executingWorkerIndex = 0;
-                    Volatile.Write(ref _workerAllocDeltas[workerIndex], GC.GetAllocatedBytesForCurrentThread() - before);
-                    if (Interlocked.Decrement(ref _activeWorkers) == 0)
-                    {
-                        _allDoneEvent.Set();
-                    }
+                    WakeWorkers(1);
                 }
             }
         }
@@ -693,7 +761,10 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
                 return _disposeTask;
             }
 
-            _disposing = true;
+            lock (_graphsLock)
+            {
+                _disposing = true;
+            }
             _disposeTask = CompleteDisposeAsync();
             return _disposeTask;
         }
@@ -726,4 +797,5 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
     }
 
     private readonly record struct GraphWorkItem(JobGraph Graph, ulong Generation, int Node);
+    private readonly record struct GraphCompletionSnapshot(int CompletedNodes, bool Faulted, bool Cancelled);
 }

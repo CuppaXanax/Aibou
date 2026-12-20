@@ -231,6 +231,7 @@ Aibou.Core.Jobs.JobScheduler.Dispose() -> void
 Aibou.Core.Jobs.JobScheduler.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Aibou.Core.Jobs.JobScheduler.Execute(Aibou.Core.Jobs.JobGraph! graph) -> Aibou.Core.Jobs.JobHandle
 Aibou.Core.Jobs.JobScheduler.IsCompleted(Aibou.Core.Jobs.JobHandle handle) -> bool
+Aibou.Core.Jobs.JobScheduler.IsExecutingOnCurrentThread.get -> bool
 Aibou.Core.Jobs.JobScheduler.JobScheduler(int? workerCount = null) -> void
 Aibou.Core.Jobs.JobScheduler.LastDispatchAllocatedBytes.get -> long
 Aibou.Core.Jobs.JobScheduler.LastDispatchMainThreadAllocatedBytes.get -> long

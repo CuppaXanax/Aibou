@@ -17,6 +17,7 @@ public sealed class JobGraph
     internal long AllocatedBytes;
     internal bool IsRunning;
     internal bool IsCancelled;
+    internal bool StopRequested;
     internal System.Runtime.ExceptionServices.ExceptionDispatchInfo? Fault;
 
     internal JobGraph(Action[] callbacks, int[] prerequisiteCounts, int[] successorOffsets, int[] successors)

@@ -17,7 +17,7 @@ The `Aibou.Analyzers` project also reports maintainability and correctness diagn
 | `Aibou.Core` | `aibou.jobs.wait.duration` | Time spent waiting for parallel jobs in milliseconds. |
 | `Aibou.Core` | `aibou.jobs.graph.nodes` | Nodes completed by compiled graph executions. |
 | `Aibou.Core` | `aibou.jobs.graph.fault.count` | Compiled graph executions that faulted. |
-| `Aibou.Core` | `aibou.jobs.graph.cancel.count` | Compiled graph executions cancelled before all nodes ran. |
+| `Aibou.Core` | `aibou.jobs.graph.cancel.count` | Compiled graph executions cancelled by `Cancel` before all nodes ran; faults are counted separately. |
 | `Aibou.Core` | `aibou.memory.bytes` | Tracked memory changes, with the memory domain as a tag. |
 | `Aibou.Core` | `aibou.memory.budget_exceeded` | Memory budget exceedance events. |
 | `Aibou.World` | `aibou.world.entity.count` | Active entity count per live world (`world.id` is an opaque process-local identifier). |
@@ -35,6 +35,8 @@ Use the meter name to select engine metrics in a `MeterListener`, OpenTelemetry 
 ## Activities and EventSource
 
 `Aibou.Core` emits frame, application startup and cooker activities. `Aibou.Content` traces loads, cache hits and upload enqueueing. `Aibou.Development` emits hot-reload change, asynchronous reload, and `ActivityKind.Server` remote asset push handshake activities. Handshake spans record HTTP method, URL path, response status, and success/rejection/error outcome. `Aibou-Core` is the EventSource provider, with verbose frame-completion and warning memory-budget events. `PerfettoTraceRecorder` writes bounded CPU spans, GPU spans, and counters as Chrome Trace JSON for loading in Perfetto or `chrome://tracing`.
+
+Compiled-graph node, fault and cancellation metrics are snapshotted under the graph lock and emitted once after the terminal state is published and that lock is released. They are emitted before the scheduler signals that its graph drain is complete; a `Complete` waiter can return before the meter listener callback runs.
 
 ## Runtime collection
 

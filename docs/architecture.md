@@ -143,9 +143,10 @@ scheduler.Complete(fence);
 
 Systems not declared in the DAG are caller-owned barriers: join the current
 fence, invoke each such system on the caller, then submit the next compiled
-segment. Cancellation stops queued and not-yet-ready nodes; already-running
-callbacks finish before the fence settles. A callback fault prevents its
-dependents from running while independent nodes already in progress are
-allowed to finish. Reusing the same graph concurrently or joining from one of
-its own scheduler callbacks is rejected rather than risking corruption or
-worker starvation.
+segment. Check `IsExecutingOnCurrentThread` before submitting work from a
+callback when a synchronous join would be required; `Complete` rejects joins
+that could starve the same worker pool. Cancellation stops queued and
+not-yet-ready nodes; already-running callbacks finish before the fence settles.
+A callback fault prevents its dependents from running while independent nodes
+already in progress are allowed to finish. Reusing the same graph concurrently
+is also rejected.
