@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Aibou.Core.Math;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.RenderGraph;
@@ -14,6 +15,9 @@ public sealed class RenderGraph : IDisposable
     private const int InitialCopyCapacity = 128;
     private const int InitialProfileCapacity = 64;
     private const int BarrierBatchSize = 32;
+    private const RhiTextureUsage SupportedTransientUsages =
+        RhiTextureUsage.ShaderResource | RhiTextureUsage.RenderTarget | RhiTextureUsage.DepthStencil |
+        RhiTextureUsage.UnorderedAccess | RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst;
 
     private readonly IRhiDevice _device;
     private readonly List<PassEntry> _passes = [];
@@ -21,6 +25,22 @@ public sealed class RenderGraph : IDisposable
     private GraphTextureNode[] _resources = new GraphTextureNode[InitialResourceCapacity];
     private ResourceUsageEntry[] _usages = new ResourceUsageEntry[InitialUsageCapacity];
     private GraphCopyEntry[] _copies = new GraphCopyEntry[InitialCopyCapacity];
+    private int[] _firstUsePass = new int[InitialResourceCapacity];
+    private int[] _lastUsePass = new int[InitialResourceCapacity];
+    private int[] _firstUseOrder = new int[InitialResourceCapacity];
+    private byte[] _firstUseKind = new byte[InitialResourceCapacity];
+    private RhiResourceState[] _firstUseState = new RhiResourceState[InitialResourceCapacity];
+    private int[] _aliasPredecessor = new int[InitialResourceCapacity];
+    private int[] _aliasSlotForResource = new int[InitialResourceCapacity];
+    private RhiResourceState[] _aliasClearState = new RhiResourceState[InitialResourceCapacity];
+    private bool[] _resourceWasAliased = new bool[InitialResourceCapacity];
+    private bool[] _aliasProcessed = new bool[InitialResourceCapacity];
+    private RenderGraphResourceLifetime[] _resourceLifetimes = new RenderGraphResourceLifetime[InitialResourceCapacity];
+    private AliasSlot[] _aliasSlots = new AliasSlot[InitialResourceCapacity];
+    private int _aliasSlotCount;
+    private readonly List<RenderGraphTextureKey> _staleTransientKeys = [];
+    private readonly List<RhiTextureHandle> _releasedTextureHandles = [];
+    private readonly List<RhiTextureHandle> _pendingTransientDestroy = [];
     private readonly RhiResourceBarrier[] _barrierScratch = new RhiResourceBarrier[BarrierBatchSize];
     private readonly Dictionary<RenderGraphTextureKey, PooledTexture> _transientPool = [];
     private readonly Dictionary<RenderGraphTextureKey, HistoryTexturePair> _historyPool = [];
@@ -44,6 +64,10 @@ public sealed class RenderGraph : IDisposable
     public IReadOnlyList<IRenderPass> Passes => _passView;
     /// <summary>Gets cumulative work across completed scopes since <see cref="BeginFrame"/>.</summary>
     public RenderGraphCost LastFrameCost { get; private set; }
+    /// <summary>Gets pass-indexed resource lifetimes and their assigned physical texture handles.</summary>
+    public ReadOnlySpan<RenderGraphResourceLifetime> LastFrameResourceLifetimes => _resourceLifetimes.AsSpan(0, _resourceCount);
+    /// <summary>Gets estimated transient allocation and peak-live memory statistics for the completed scopes.</summary>
+    public RenderGraphTransientMemory LastFrameTransientMemory { get; private set; }
     /// <summary>Gets or sets the last frame barrier count.</summary>
     public int LastFrameBarrierCount { get; private set; }
     /// <summary>Gets CPU timings from the latest frame and GPU timings from the last completed GPU frame.</summary>
@@ -97,16 +121,24 @@ public sealed class RenderGraph : IDisposable
     /// <summary>Resets per-frame graph state, advances history-texture slots, and sorts passes when needed; it does not wait for GPU work.</summary>
     public void BeginFrame()
     {
+        EnsurePlannerCapacity(_resourceCount);
         _activeViewIndex = -1;
         _frameStartTimestamp = Stopwatch.GetTimestamp();
         Array.Clear(_lastPassProfiles, 0, _lastPassProfileCount);
         Array.Clear(_resources, 0, _resourceCount);
+        Array.Clear(_resourceLifetimes, 0, _resourceCount);
+        Array.Fill(_aliasPredecessor, -1, 0, _resourceCount);
+        Array.Fill(_aliasSlotForResource, -1, 0, _resourceCount);
+        Array.Clear(_resourceWasAliased, 0, _resourceCount);
         _lastPassProfileCount = 0;
         _resourceCount = 0;
         _usageCount = 0;
         _copyCount = 0;
         LastFrameCost = default;
+        LastFrameTransientMemory = default;
         LastFrameBarrierCount = 0;
+        _aliasSlotCount = 0;
+        DestroyUnreferencedTransientTextures();
 
         for (int i = 0; i < _historyKeys.Count; i++)
         {
@@ -152,6 +184,7 @@ public sealed class RenderGraph : IDisposable
     {
         EnsureCapacity(ref _resources, _resourceCount + 1);
         int idx = _resourceCount++;
+        InitializeAliasSlot(idx);
         _resources[idx] = new GraphTextureNode
         {
             Name = name,
@@ -202,17 +235,15 @@ public sealed class RenderGraph : IDisposable
         RhiResourceState initialState;
         var key = new RenderGraphTextureKey(name, _activeViewIndex);
         if (_transientPool.TryGetValue(key, out var pooled)
-            && pooled.Desc.Width == desc.Width
-            && pooled.Desc.Height == desc.Height
-            && pooled.Desc.Format == desc.Format
-            && pooled.Desc.Usage == desc.Usage)
+            && pooled.Handle.IsValid
+            && CompatibleTextureDescs(pooled.Desc, desc))
         {
             handle = pooled.Handle;
             initialState = pooled.LastState;
         }
         else
         {
-            if (pooled.Handle.IsValid)
+            if (pooled.Handle.IsValid && !IsTransientHandleShared(key, pooled.Handle))
             {
                 _device.DestroyTexture(pooled.Handle);
             }
@@ -227,6 +258,7 @@ public sealed class RenderGraph : IDisposable
         }
 
         int idx = _resourceCount++;
+        InitializeAliasSlot(idx);
         _resources[idx] = new GraphTextureNode
         {
             Name = name,
@@ -255,11 +287,7 @@ public sealed class RenderGraph : IDisposable
         }
 
         EnsureCapacity(ref _resources, _resourceCount + 2);
-        bool matches = exists
-            && pair.Desc.Width == desc.Width
-            && pair.Desc.Height == desc.Height
-            && pair.Desc.Format == desc.Format
-            && pair.Desc.Usage == desc.Usage;
+        bool matches = exists && CompatibleTextureDescs(pair.Desc, desc);
 
         if (!matches)
         {
@@ -307,6 +335,7 @@ public sealed class RenderGraph : IDisposable
         PooledTexture prevTex = prevSlot == 0 ? pair.Slot0 : pair.Slot1;
 
         int currentIdx = _resourceCount++;
+        InitializeAliasSlot(currentIdx);
         _resources[currentIdx] = new GraphTextureNode
         {
             Name = name,
@@ -320,6 +349,7 @@ public sealed class RenderGraph : IDisposable
         };
 
         int prevIdx = _resourceCount++;
+        InitializeAliasSlot(prevIdx);
         _resources[prevIdx] = new GraphTextureNode
         {
             Name = pair.PreviousName,
@@ -377,6 +407,573 @@ public sealed class RenderGraph : IDisposable
     internal uint GetRenderHeight(int viewIndex) => viewIndex >= 0 ? _context.RenderHeight : _context.Renderer.Options.RenderHeight;
     internal uint GetPostWidth(int viewIndex) => viewIndex >= 0 ? _context.PostWidth : _context.Renderer.Options.PostWidth;
     internal uint GetPostHeight(int viewIndex) => viewIndex >= 0 ? _context.PostHeight : _context.Renderer.Options.PostHeight;
+
+    private void EnsurePlannerCapacity(int required)
+    {
+        EnsureCapacity(ref _firstUsePass, required);
+        EnsureCapacity(ref _lastUsePass, required);
+        EnsureCapacity(ref _firstUseOrder, required);
+        EnsureCapacity(ref _firstUseKind, required);
+        EnsureCapacity(ref _firstUseState, required);
+        EnsureCapacity(ref _aliasPredecessor, required);
+        EnsureCapacity(ref _aliasSlotForResource, required);
+        EnsureCapacity(ref _aliasClearState, required);
+        EnsureCapacity(ref _resourceWasAliased, required);
+        EnsureCapacity(ref _aliasProcessed, required);
+        EnsureCapacity(ref _resourceLifetimes, required);
+        EnsureCapacity(ref _aliasSlots, required);
+    }
+
+    private void InitializeAliasSlot(int resourceIndex)
+    {
+        EnsureCapacity(ref _aliasSlotForResource, resourceIndex + 1);
+        _aliasSlotForResource[resourceIndex] = -1;
+    }
+
+    private static RhiResourceState InitialState(in RhiTextureDesc desc) =>
+        (desc.Usage & RhiTextureUsage.DepthStencil) != 0
+            ? RhiResourceState.DepthWrite
+            : (desc.Usage & RhiTextureUsage.RenderTarget) != 0
+                ? RhiResourceState.RenderTarget
+                : RhiResourceState.Common;
+
+    private static bool CompatibleTextureDescs(in RhiTextureDesc left, in RhiTextureDesc right) =>
+        left.Width == right.Width &&
+        left.Height == right.Height &&
+        left.Format == right.Format &&
+        left.Usage == right.Usage &&
+        left.MipLevels == right.MipLevels &&
+        left.ArraySize == right.ArraySize;
+
+    private static bool TextureCopyCompatible(in RhiTextureDesc source, in RhiTextureDesc destination) =>
+        source.Width == destination.Width &&
+        source.Height == destination.Height &&
+        source.Format == destination.Format &&
+        source.MipLevels == destination.MipLevels &&
+        source.ArraySize == destination.ArraySize;
+
+    private bool IsTransientHandleShared(RenderGraphTextureKey key, RhiTextureHandle handle)
+    {
+        foreach (var pair in _transientPool)
+        {
+            if (pair.Key != key && pair.Value.Handle == handle)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool IsResourceAliasable(int index, int viewIndex, out RhiResourceState clearState)
+    {
+        clearState = default;
+        ref GraphTextureNode node = ref _resources[index];
+        if (node.IsExternal || node.HistoryKey.HasValue ||
+            node.Name is "GiProbesA" or "GiProbesB" || node.ViewIndex != viewIndex ||
+            _firstUsePass[index] < 0 || !node.Handle.IsValid ||
+            node.Desc.Width == 0 || node.Desc.Height == 0 || node.Desc.MipLevels != 1 || node.Desc.ArraySize != 1 ||
+            node.Desc.Format is <= RhiFormat.Unknown or > RhiFormat.ASTC_4x4_UNorm ||
+            node.Desc.Usage == RhiTextureUsage.None ||
+            (node.Desc.Usage & ~SupportedTransientUsages) != 0 ||
+            (node.Desc.Usage & RhiTextureUsage.UnorderedAccess) != 0)
+        {
+            return false;
+        }
+
+        if (_firstUseKind[index] == 2 && (node.Desc.Usage & RhiTextureUsage.CopyDst) != 0)
+        {
+            int copyIndex = _firstUseOrder[index] / 2;
+            GraphCopyEntry firstCopy = _copies[copyIndex];
+            GraphTextureNode source = _resources[firstCopy.SrcIndex];
+            return !source.IsExternal && TextureCopyCompatible(source.Desc, node.Desc);
+        }
+
+        if (_firstUseKind[index] != 3)
+        {
+            return false;
+        }
+
+        RhiResourceState firstState = _firstUseState[index];
+        if (firstState == RhiResourceState.RenderTarget &&
+            _device.Capabilities.SupportsOutOfPassTextureClear &&
+            (node.Desc.Usage & RhiTextureUsage.RenderTarget) != 0 &&
+            (node.Desc.Usage & RhiTextureUsage.DepthStencil) == 0)
+        {
+            clearState = RhiResourceState.RenderTarget;
+            return true;
+        }
+
+        if (firstState == RhiResourceState.DepthWrite &&
+            _device.Capabilities.SupportsOutOfPassTextureClear &&
+            (node.Desc.Usage & RhiTextureUsage.DepthStencil) != 0 &&
+            IsDepthFormat(node.Desc.Format))
+        {
+            clearState = RhiResourceState.DepthWrite;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsDepthFormat(RhiFormat format) =>
+        format is RhiFormat.D32_Float or RhiFormat.D24_UNorm_S8_UInt or RhiFormat.D16_UNorm;
+
+    private void TrackLifetime(int resourceIndex, int passIndex, int order, byte kind, RhiResourceState state)
+    {
+        if (_firstUsePass[resourceIndex] < 0 || passIndex < _firstUsePass[resourceIndex] ||
+            (passIndex == _firstUsePass[resourceIndex] && order < _firstUseOrder[resourceIndex]))
+        {
+            _firstUsePass[resourceIndex] = passIndex;
+            _firstUseOrder[resourceIndex] = order;
+            _firstUseKind[resourceIndex] = kind;
+            _firstUseState[resourceIndex] = state;
+        }
+        if (passIndex > _lastUsePass[resourceIndex])
+        {
+            _lastUsePass[resourceIndex] = passIndex;
+        }
+    }
+
+    private void PlanTransientLifetimes(int scopeResourceStart, int viewIndex, RenderPassScope? scope)
+    {
+        int resourceCount = _resourceCount;
+        EnsurePlannerCapacity(resourceCount);
+        Array.Fill(_firstUsePass, -1, 0, resourceCount);
+        Array.Fill(_lastUsePass, -1, 0, resourceCount);
+        Array.Fill(_aliasPredecessor, -1, scopeResourceStart, resourceCount - scopeResourceStart);
+        Array.Fill(_aliasSlotForResource, -1, scopeResourceStart, resourceCount - scopeResourceStart);
+        Array.Clear(_aliasClearState, scopeResourceStart, resourceCount - scopeResourceStart);
+        Array.Clear(_resourceWasAliased, scopeResourceStart, resourceCount - scopeResourceStart);
+        Array.Clear(_aliasProcessed, scopeResourceStart, resourceCount - scopeResourceStart);
+
+        for (int c = 0; c < _copyCount; c++)
+        {
+            GraphCopyEntry copy = _copies[c];
+            TrackLifetime(copy.SrcIndex, copy.PassIndex, c * 2, 1, default);
+            TrackLifetime(copy.DstIndex, copy.PassIndex, c * 2 + 1, 2, RhiResourceState.CopyDest);
+        }
+        int copyOrderOffset = _copyCount * 2;
+        for (int u = 0; u < _usageCount; u++)
+        {
+            ResourceUsageEntry usage = _usages[u];
+            TrackLifetime(usage.ResourceIndex, usage.PassIndex, copyOrderOffset + u, 3, usage.DesiredState);
+        }
+
+        _aliasSlotCount = 0;
+        bool allowAliasing = !scope.HasValue || viewIndex >= 0;
+        int aliasableCount = 0;
+        for (int index = scopeResourceStart; allowAliasing && index < resourceCount; index++)
+        {
+            if (IsResourceAliasable(index, viewIndex, out _))
+            {
+                aliasableCount++;
+            }
+        }
+
+        for (int processed = 0; processed < aliasableCount; processed++)
+        {
+            int index = -1;
+            int earliestPass = int.MaxValue;
+            for (int candidate = scopeResourceStart; candidate < resourceCount; candidate++)
+            {
+                if (_aliasProcessed[candidate] || !IsResourceAliasable(candidate, viewIndex, out _))
+                {
+                    continue;
+                }
+                if (_firstUsePass[candidate] < earliestPass)
+                {
+                    index = candidate;
+                    earliestPass = _firstUsePass[candidate];
+                }
+            }
+
+            if (index < 0)
+            {
+                break;
+            }
+            _aliasProcessed[index] = true;
+            ref GraphTextureNode node = ref _resources[index];
+            int slotIndex = -1;
+            int bestEnd = int.MaxValue;
+            for (int s = 0; s < _aliasSlotCount; s++)
+            {
+                ref AliasSlot slot = ref _aliasSlots[s];
+                if (slot.ViewIndex == viewIndex && slot.LastPass < _firstUsePass[index] &&
+                    CompatibleTextureDescs(slot.Desc, node.Desc) && slot.LastPass < bestEnd)
+                {
+                    slotIndex = s;
+                    bestEnd = slot.LastPass;
+                }
+            }
+
+            if (slotIndex < 0)
+            {
+                var key = new RenderGraphTextureKey(node.Name, node.ViewIndex);
+                RhiTextureHandle handle = node.Handle;
+                RhiResourceState state = node.CurrentState;
+                if (IsHandleAssignedToAliasSlot(handle) ||
+                    HasIncompatibleOrUntrackedPeer(index, handle, viewIndex, scopeResourceStart))
+                {
+                    handle = _device.CreateTexture(node.Desc);
+                    state = InitialState(node.Desc);
+                }
+
+                slotIndex = _aliasSlotCount++;
+                _aliasSlots[slotIndex] = new AliasSlot
+                {
+                    Desc = node.Desc,
+                    ViewIndex = viewIndex,
+                    FirstPass = _firstUsePass[index],
+                    LastPass = _lastUsePass[index],
+                    LastResource = index,
+                    FinalResource = index,
+                    Handle = handle,
+                    InitialState = state,
+                    FirstResource = index
+                };
+            }
+            else
+            {
+                ref AliasSlot slot = ref _aliasSlots[slotIndex];
+                slot.RequiresInitialization = true;
+                _aliasPredecessor[index] = slot.LastResource;
+                if (IsResourceAliasable(index, viewIndex, out RhiResourceState clearState))
+                {
+                    _aliasClearState[index] = clearState;
+                }
+                slot.LastPass = _lastUsePass[index];
+                slot.LastResource = index;
+                slot.FinalResource = index;
+            }
+
+            ref AliasSlot assignedSlot = ref _aliasSlots[slotIndex];
+            _aliasSlotForResource[index] = slotIndex;
+            node.Handle = assignedSlot.Handle;
+            node.CurrentState = assignedSlot.InitialState;
+        }
+
+        for (int s = 0; s < _aliasSlotCount; s++)
+        {
+            AliasSlot slot = _aliasSlots[s];
+            if (slot.RequiresInitialization &&
+                IsResourceAliasable(slot.FirstResource, viewIndex, out RhiResourceState clearState))
+            {
+                _aliasClearState[slot.FirstResource] = clearState;
+            }
+        }
+
+        for (int index = scopeResourceStart; index < resourceCount; index++)
+        {
+            int slotIndex = _aliasSlotForResource[index];
+            _resourceWasAliased[index] = slotIndex >= 0 && _aliasSlots[slotIndex].RequiresInitialization;
+        }
+
+        for (int index = scopeResourceStart; index < resourceCount; index++)
+        {
+            if (_aliasSlotForResource[index] >= 0)
+            {
+                continue;
+            }
+
+            ref GraphTextureNode node = ref _resources[index];
+            if (!HasTransientHandlePeer(index, node.Handle, scopeResourceStart))
+            {
+                continue;
+            }
+
+            node.Handle = _device.CreateTexture(node.Desc);
+            node.CurrentState = InitialState(node.Desc);
+        }
+
+        for (int index = scopeResourceStart; index < resourceCount; index++)
+        {
+            ref GraphTextureNode node = ref _resources[index];
+            if (node.IsExternal || node.HistoryKey.HasValue)
+            {
+                continue;
+            }
+
+            var key = new RenderGraphTextureKey(node.Name, node.ViewIndex);
+            PooledTexture pooled = _transientPool[key];
+            if (pooled.Handle.IsValid && pooled.Handle != node.Handle)
+            {
+                AddPendingTransientDestroy(pooled.Handle);
+            }
+            pooled.Handle = node.Handle;
+            pooled.Desc = node.Desc;
+            if (_aliasPredecessor[index] < 0)
+            {
+                pooled.LastState = node.CurrentState;
+            }
+            _transientPool[key] = pooled;
+        }
+
+        if (!scope.HasValue || scope.Value == RenderPassScope.PerView || scope.Value == RenderPassScope.AfterViews)
+        {
+            PruneUnusedTransientTextures(scope.HasValue && scope.Value == RenderPassScope.AfterViews ? -1 : viewIndex);
+        }
+        DestroyUnreferencedTransientTextures();
+        UpdateResourceLifetimeEntries();
+    }
+
+    private bool IsHandleAssignedToAliasSlot(RhiTextureHandle handle)
+    {
+        for (int i = 0; i < _aliasSlotCount; i++)
+        {
+            if (_aliasSlots[i].Handle == handle)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool HasIncompatibleOrUntrackedPeer(
+        int resourceIndex,
+        RhiTextureHandle handle,
+        int viewIndex,
+        int scopeResourceStart)
+    {
+        for (int i = 0; i < _resourceCount; i++)
+        {
+            if (i == resourceIndex || _resources[i].Handle != handle)
+            {
+                continue;
+            }
+
+            if (_resources[i].IsExternal || _resources[i].HistoryKey.HasValue)
+            {
+                return true;
+            }
+            if (_resources[i].ViewIndex != viewIndex)
+            {
+                continue;
+            }
+
+            if (i < scopeResourceStart || !IsResourceAliasable(i, viewIndex, out _) ||
+                !CompatibleTextureDescs(_resources[i].Desc, _resources[resourceIndex].Desc))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool HasTransientHandlePeer(int resourceIndex, RhiTextureHandle handle, int scopeResourceStart)
+    {
+        for (int i = 0; i < _resourceCount; i++)
+        {
+            if (i != resourceIndex && _resources[i].Handle == handle &&
+                (i >= scopeResourceStart || _resources[i].IsExternal || _resources[i].HistoryKey.HasValue))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool IsTransientHandleUsedByResource(RhiTextureHandle handle)
+    {
+        for (int i = 0; i < _resourceCount; i++)
+        {
+            if (!_resources[i].IsExternal && !_resources[i].HistoryKey.HasValue && _resources[i].Handle == handle)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void PruneUnusedTransientTextures(int viewIndex)
+    {
+        _staleTransientKeys.Clear();
+        foreach (var pair in _transientPool)
+        {
+            if (pair.Key.ViewIndex == viewIndex && !IsTransientHandleUsedByResource(pair.Value.Handle))
+            {
+                _staleTransientKeys.Add(pair.Key);
+            }
+        }
+
+        for (int i = 0; i < _staleTransientKeys.Count; i++)
+        {
+            RenderGraphTextureKey key = _staleTransientKeys[i];
+            if (!_transientPool.TryGetValue(key, out PooledTexture pooled))
+            {
+                continue;
+            }
+
+            if (pooled.Handle.IsValid)
+            {
+                AddPendingTransientDestroy(pooled.Handle);
+            }
+            _transientPool.Remove(key);
+        }
+    }
+
+    private void AddPendingTransientDestroy(RhiTextureHandle handle)
+    {
+        if (handle.IsValid && !_pendingTransientDestroy.Contains(handle))
+        {
+            _pendingTransientDestroy.Add(handle);
+        }
+    }
+
+    private bool IsTransientHandlePooled(RhiTextureHandle handle)
+    {
+        foreach (PooledTexture pooled in _transientPool.Values)
+        {
+            if (pooled.Handle == handle)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void DestroyUnreferencedTransientTextures()
+    {
+        _releasedTextureHandles.Clear();
+        for (int i = _pendingTransientDestroy.Count - 1; i >= 0; i--)
+        {
+            RhiTextureHandle handle = _pendingTransientDestroy[i];
+            if (IsTransientHandlePooled(handle) || IsTransientHandleUsedByResource(handle))
+            {
+                continue;
+            }
+            if (!_releasedTextureHandles.Contains(handle))
+            {
+                _releasedTextureHandles.Add(handle);
+                _device.DestroyTexture(handle);
+            }
+            _pendingTransientDestroy.RemoveAt(i);
+        }
+    }
+
+    private void UpdateResourceLifetimeEntries()
+    {
+        for (int index = 0; index < _resourceCount; index++)
+        {
+            ref GraphTextureNode node = ref _resources[index];
+            ulong bytes = EstimateTextureBytes(node.Desc);
+            int firstPass = _firstUsePass[index];
+            int lastPass = _lastUsePass[index];
+            _resourceLifetimes[index] = new RenderGraphResourceLifetime(
+                node.Name,
+                node.ViewIndex,
+                firstPass,
+                lastPass,
+                node.Handle.IsValid ? node.Handle.Value : 0,
+                bytes,
+                _resourceWasAliased[index],
+                node.IsExternal,
+                node.HistoryKey.HasValue);
+        }
+    }
+
+    private static ulong EstimateTextureBytes(in RhiTextureDesc desc)
+    {
+        ulong total = 0;
+        uint width = desc.Width;
+        uint height = desc.Height;
+        for (uint mip = 0; mip < desc.MipLevels; mip++)
+        {
+            ulong levelBytes = desc.Format switch
+            {
+                RhiFormat.BC4_UNorm => ((width + 3UL) / 4) * ((height + 3UL) / 4) * 8,
+                RhiFormat.BC5_UNorm or RhiFormat.BC7_UNorm or RhiFormat.BC7_UNorm_Srgb or
+                    RhiFormat.ETC2_R8G8B8A8_UNorm or RhiFormat.ASTC_4x4_UNorm =>
+                    ((width + 3UL) / 4) * ((height + 3UL) / 4) * 16,
+                _ => (ulong)width * height * BytesPerPixel(desc.Format)
+            };
+            total += levelBytes * desc.ArraySize;
+            width = System.Math.Max(1, width / 2);
+            height = System.Math.Max(1, height / 2);
+        }
+        return total;
+    }
+
+    private static uint BytesPerPixel(RhiFormat format) => format switch
+    {
+        RhiFormat.R8G8B8A8_UNorm or RhiFormat.R8G8B8A8_UNorm_Srgb or RhiFormat.B8G8R8A8_UNorm or
+            RhiFormat.R16G16_Float or RhiFormat.R32_Float or RhiFormat.D32_Float or RhiFormat.R32_UInt or
+            RhiFormat.D24_UNorm_S8_UInt => 4,
+        RhiFormat.R16G16B16A16_Float => 8,
+        RhiFormat.R32G32B32A32_Float => 16,
+        RhiFormat.R16_UInt or RhiFormat.D16_UNorm => 2,
+        RhiFormat.R8_UNorm or RhiFormat.R8_UInt => 1,
+        _ => 0
+    };
+
+    private RenderGraphTransientMemory CalculateTransientMemory()
+    {
+        ulong logical = 0;
+        ulong physical = 0;
+        ulong peak = 0;
+        int physicalCount = 0;
+        for (int i = 0; i < _resourceCount; i++)
+        {
+            ref GraphTextureNode node = ref _resources[i];
+            if (node.IsExternal || node.HistoryKey.HasValue)
+            {
+                continue;
+            }
+
+            ulong bytes = EstimateTextureBytes(node.Desc);
+            logical += bytes;
+            bool seen = false;
+            for (int previous = 0; previous < i; previous++)
+            {
+                if (!_resources[previous].IsExternal && !_resources[previous].HistoryKey.HasValue &&
+                    _resources[previous].Handle == node.Handle)
+                {
+                    seen = true;
+                    break;
+                }
+            }
+            if (!seen && node.Handle.IsValid)
+            {
+                physical += bytes;
+                physicalCount++;
+            }
+        }
+
+        for (int i = 0; i < _resourceCount; i++)
+        {
+            int viewIndex = _resources[i].ViewIndex;
+            bool viewSeen = false;
+            for (int previous = 0; previous < i; previous++)
+            {
+                if (_resources[previous].ViewIndex == viewIndex)
+                {
+                    viewSeen = true;
+                    break;
+                }
+            }
+            if (viewSeen)
+            {
+                continue;
+            }
+
+            for (int pass = 0; pass < _passes.Count; pass++)
+            {
+                ulong live = 0;
+                for (int resource = 0; resource < _resourceCount; resource++)
+                {
+                    RenderGraphResourceLifetime lifetime = _resourceLifetimes[resource];
+                    if (!_resources[resource].IsExternal && !_resources[resource].HistoryKey.HasValue &&
+                        (_resources[resource].ViewIndex == viewIndex || _resources[resource].ViewIndex == -1) &&
+                        lifetime.FirstPass >= 0 && lifetime.FirstPass <= pass && lifetime.LastPass >= pass)
+                    {
+                        live += lifetime.EstimatedBytes;
+                    }
+                }
+                peak += live > peak ? live - peak : 0;
+            }
+        }
+
+        return new RenderGraphTransientMemory(logical, peak, physical, physicalCount);
+    }
 
     /// <summary>Runs pass setup and execution callbacks while recording copies, barriers, and commands into <paramref name="cmd"/>; the caller remains responsible for submitting that command list.</summary>
     public void CompileAndExecute(IRhiCommandList cmd, RenderScene scene, RendererSubsystem renderer, ulong frameIndex, double totalTime)
@@ -447,6 +1044,9 @@ public sealed class RenderGraph : IDisposable
         _context.TotalTimeSeconds = totalTime;
 
         // Phase 1: Setup declarations
+        int scopeResourceStart = _resourceCount;
+        int scopeUsageStart = _usageCount;
+        int scopeCopyStart = _copyCount;
         for (int p = 0; p < _passes.Count; p++)
         {
             if (scope.HasValue && _passes[p].Pass.Scope != scope.Value)
@@ -459,12 +1059,51 @@ public sealed class RenderGraph : IDisposable
             _passes[p].Pass.Setup(_builder);
         }
 
+        PlanTransientLifetimes(scopeResourceStart, viewIndex, scope);
+
         // Phase 2: Execute passes with automatic barrier synthesis
         for (int p = 0; p < _passes.Count; p++)
         {
             if (scope.HasValue && _passes[p].Pass.Scope != scope.Value)
             {
                 continue;
+            }
+
+            for (int r = scopeResourceStart; r < _resourceCount; r++)
+            {
+                if (_firstUsePass[r] != p ||
+                    (_aliasPredecessor[r] < 0 && _aliasClearState[r] == RhiResourceState.Undefined))
+                {
+                    continue;
+                }
+
+                ref GraphTextureNode node = ref _resources[r];
+                RhiResourceState inheritedState = _aliasPredecessor[r] >= 0
+                    ? _resources[_aliasPredecessor[r]].CurrentState
+                    : node.CurrentState;
+                node.CurrentState = inheritedState;
+                RhiResourceState clearState = _aliasClearState[r];
+                if (clearState == RhiResourceState.Undefined)
+                {
+                    continue;
+                }
+
+                if (inheritedState != clearState)
+                {
+                    _barrierScratch[0] = RhiResourceBarrier.Transition(node.Handle, inheritedState, clearState);
+                    cmd.ResourceBarrier(_barrierScratch.AsSpan(0, 1));
+                    LastFrameBarrierCount++;
+                }
+
+                if (clearState == RhiResourceState.DepthWrite)
+                {
+                    cmd.ClearDepthStencil(node.Handle, 1f, 0);
+                }
+                else
+                {
+                    cmd.ClearRenderTarget(node.Handle, Color4.Transparent);
+                }
+                node.CurrentState = clearState;
             }
 
             // First execute any scheduled texture copies for this pass with automatic CopySrc/CopyDst barriers.
@@ -569,6 +1208,16 @@ public sealed class RenderGraph : IDisposable
         // and persist final states of pooled transient and history textures for the next frame.
         for (int r = 0; r < _resourceCount; r++)
         {
+            if (r < scopeResourceStart && !IsResourceReferencedInScope(r, scopeUsageStart, scopeCopyStart))
+            {
+                continue;
+            }
+            int slotIndex = _aliasSlotForResource[r];
+            if (slotIndex >= 0)
+            {
+                continue;
+            }
+
             if (_resources[r].IsExternal)
             {
                 if (_resources[r].Name == "BackBuffer" && _resources[r].ViewIndex >= 0 &&
@@ -615,27 +1264,87 @@ public sealed class RenderGraph : IDisposable
             }
         }
 
+        for (int s = 0; s < _aliasSlotCount; s++)
+        {
+            AliasSlot slot = _aliasSlots[s];
+            RhiResourceState finalState = _resources[slot.FinalResource].CurrentState;
+            for (int r = scopeResourceStart; r < _resourceCount; r++)
+            {
+                if (_aliasSlotForResource[r] != s)
+                {
+                    continue;
+                }
+
+                var key = new RenderGraphTextureKey(_resources[r].Name, _resources[r].ViewIndex);
+                if (_transientPool.TryGetValue(key, out PooledTexture pooled))
+                {
+                    pooled.Handle = slot.Handle;
+                    pooled.Desc = slot.Desc;
+                    pooled.LastState = finalState;
+                    _transientPool[key] = pooled;
+                }
+            }
+        }
+
+        UpdateResourceLifetimeEntries();
+        LastFrameTransientMemory = CalculateTransientMemory();
         LastFrameCost = new RenderGraphCost(_lastPassProfileCount, _resourceCount, _usageCount, _copyCount, LastFrameBarrierCount);
+    }
+
+    private bool IsResourceReferencedInScope(int resourceIndex, int usageStart, int copyStart)
+    {
+        for (int i = usageStart; i < _usageCount; i++)
+        {
+            if (_usages[i].ResourceIndex == resourceIndex)
+            {
+                return true;
+            }
+        }
+        for (int i = copyStart; i < _copyCount; i++)
+        {
+            if (_copies[i].SrcIndex == resourceIndex || _copies[i].DstIndex == resourceIndex)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>Clears transient pool.</summary>
     public void ClearTransientPool()
     {
+        _releasedTextureHandles.Clear();
         foreach (var kv in _transientPool)
         {
-            _device.DestroyTexture(kv.Value.Handle);
+            if (kv.Value.Handle.IsValid && !_releasedTextureHandles.Contains(kv.Value.Handle))
+            {
+                _releasedTextureHandles.Add(kv.Value.Handle);
+                _device.DestroyTexture(kv.Value.Handle);
+            }
         }
         _transientPool.Clear();
 
+        foreach (RhiTextureHandle handle in _pendingTransientDestroy)
+        {
+            if (handle.IsValid && !_releasedTextureHandles.Contains(handle))
+            {
+                _releasedTextureHandles.Add(handle);
+                _device.DestroyTexture(handle);
+            }
+        }
+        _pendingTransientDestroy.Clear();
+
         foreach (var kv in _historyPool)
         {
-            if (kv.Value.Slot0.Handle.IsValid)
+            if (kv.Value.Slot0.Handle.IsValid && !_releasedTextureHandles.Contains(kv.Value.Slot0.Handle))
             {
+                _releasedTextureHandles.Add(kv.Value.Slot0.Handle);
                 _device.DestroyTexture(kv.Value.Slot0.Handle);
             }
 
-            if (kv.Value.Slot1.Handle.IsValid)
+            if (kv.Value.Slot1.Handle.IsValid && !_releasedTextureHandles.Contains(kv.Value.Slot1.Handle))
             {
+                _releasedTextureHandles.Add(kv.Value.Slot1.Handle);
                 _device.DestroyTexture(kv.Value.Slot1.Handle);
             }
         }
@@ -660,4 +1369,18 @@ public sealed class RenderGraph : IDisposable
     }
 
     private readonly record struct PassEntry(IRenderPass Pass, bool OwnsPass, int Registration);
+
+    private struct AliasSlot
+    {
+        public RhiTextureDesc Desc;
+        public int ViewIndex;
+        public int FirstPass;
+        public int LastPass;
+        public int LastResource;
+        public int FinalResource;
+        public RhiTextureHandle Handle;
+        public RhiResourceState InitialState;
+        public int FirstResource;
+        public bool RequiresInitialization;
+    }
 }

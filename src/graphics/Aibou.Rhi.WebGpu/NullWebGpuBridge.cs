@@ -21,6 +21,8 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
     public int BuffersCreated { get; private set; }
     /// <summary>Gets or sets the textures created.</summary>
     public int TexturesCreated { get; private set; }
+    /// <summary>Gets the texture destroy requests recorded by this headless bridge.</summary>
+    public int TexturesDestroyed { get; private set; }
     /// <summary>Gets or sets the pipelines created.</summary>
     public int PipelinesCreated { get; private set; }
     /// <summary>Gets the number of headless frame-finalization calls recorded; no frame is displayed.</summary>
@@ -77,7 +79,7 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
     /// <summary>Creates texture.</summary>
     public void CreateTexture(uint handle, in RhiTextureDesc desc) => TexturesCreated++;
     /// <summary>Destroys texture.</summary>
-    public void DestroyTexture(uint handle) { }
+    public void DestroyTexture(uint handle) => TexturesDestroyed++;
     /// <summary>No-op: the headless bridge does not store texture pixel data.</summary>
     public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
     /// <summary>No-op: the headless bridge does not store texture pixel data.</summary>

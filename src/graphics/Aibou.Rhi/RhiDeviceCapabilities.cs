@@ -34,6 +34,9 @@ public readonly record struct RhiDeviceCapabilities(
     /// <summary>Gets whether the device can sample BC-compressed texture formats.</summary>
     public bool SupportsTextureCompressionBc { get; init; }
 
+    /// <summary>Gets whether command lists can clear a texture without binding it as an active render target.</summary>
+    public bool SupportsOutOfPassTextureClear { get; init; }
+
     /// <summary>Gets a value indicating whether hardware inline ray-tracing queries and acceleration structures are supported.</summary>
     public bool SupportsRayTracing => RayTracingTier >= 1;
 }

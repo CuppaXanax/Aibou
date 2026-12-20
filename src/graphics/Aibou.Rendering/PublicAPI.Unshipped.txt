@@ -541,6 +541,8 @@ Aibou.Rendering.RenderGraph.RenderGraph.Dispose() -> void
 Aibou.Rendering.RenderGraph.RenderGraph.ImportExternalTexture(string! name, Aibou.Rhi.RhiTextureHandle handle, Aibou.Rhi.RhiResourceState initialState) -> Aibou.Rendering.RenderGraph.RenderGraphResourceId
 Aibou.Rendering.RenderGraph.RenderGraph.LastFrameBarrierCount.get -> int
 Aibou.Rendering.RenderGraph.RenderGraph.LastFrameCost.get -> Aibou.Rendering.RenderGraph.RenderGraphCost
+Aibou.Rendering.RenderGraph.RenderGraph.LastFrameResourceLifetimes.get -> System.ReadOnlySpan<Aibou.Rendering.RenderGraph.RenderGraphResourceLifetime>
+Aibou.Rendering.RenderGraph.RenderGraph.LastFrameTransientMemory.get -> Aibou.Rendering.RenderGraph.RenderGraphTransientMemory
 Aibou.Rendering.RenderGraph.RenderGraph.LastPassProfiles.get -> System.ReadOnlySpan<Aibou.Rendering.RenderGraph.RenderPassProfileEntry>
 Aibou.Rendering.RenderGraph.RenderGraph.PassCount.get -> int
 Aibou.Rendering.RenderGraph.RenderGraph.Passes.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.RenderGraph.IRenderPass!>!
@@ -1240,6 +1242,24 @@ Aibou.Rendering.RenderGraph.RenderGraphCost.Usages.get -> int
 Aibou.Rendering.RenderGraph.RenderGraphCost.Copies.get -> int
 Aibou.Rendering.RenderGraph.RenderGraphCost.Barriers.get -> int
 Aibou.Rendering.RenderGraph.RenderGraphCost.IsBare.get -> bool
+Aibou.Rendering.RenderGraph.RenderGraphResourceLifetime
+Aibou.Rendering.RenderGraph.RenderGraphResourceLifetime.RenderGraphResourceLifetime() -> void
+Aibou.Rendering.RenderGraph.RenderGraphResourceLifetime.EstimatedBytes.get -> ulong
+Aibou.Rendering.RenderGraph.RenderGraphResourceLifetime.FirstPass.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphResourceLifetime.IsAliased.get -> bool
+Aibou.Rendering.RenderGraph.RenderGraphResourceLifetime.IsExternal.get -> bool
+Aibou.Rendering.RenderGraph.RenderGraphResourceLifetime.IsHistory.get -> bool
+Aibou.Rendering.RenderGraph.RenderGraphResourceLifetime.LastPass.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphResourceLifetime.Name.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphResourceLifetime.PhysicalAllocationId.get -> ulong
+Aibou.Rendering.RenderGraph.RenderGraphResourceLifetime.ViewIndex.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphTransientMemory
+Aibou.Rendering.RenderGraph.RenderGraphTransientMemory.RenderGraphTransientMemory() -> void
+Aibou.Rendering.RenderGraph.RenderGraphTransientMemory.LogicalBytes.get -> ulong
+Aibou.Rendering.RenderGraph.RenderGraphTransientMemory.PeakLiveBytes.get -> ulong
+Aibou.Rendering.RenderGraph.RenderGraphTransientMemory.PhysicalBytes.get -> ulong
+Aibou.Rendering.RenderGraph.RenderGraphTransientMemory.PhysicalTextureCount.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphTransientMemory.SavedBytes.get -> ulong
 Aibou.Rendering.RenderGraph.RenderPassRecipe
 Aibou.Rendering.RenderGraph.RenderPassRecipe.RenderPassRecipe() -> void
 Aibou.Rendering.RenderGraph.RenderPassRecipe.RenderPassRecipe(System.Collections.Generic.IEnumerable<Aibou.Rendering.RenderGraph.IRenderPass!>! passes) -> void

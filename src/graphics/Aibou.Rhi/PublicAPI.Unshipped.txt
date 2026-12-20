@@ -343,6 +343,8 @@ Aibou.Rhi.RhiDeviceCapabilities.ShaderTarget.get -> Aibou.Rhi.RhiShaderTarget
 Aibou.Rhi.RhiDeviceCapabilities.ShaderTarget.init -> void
 Aibou.Rhi.RhiDeviceCapabilities.SupportsTextureCompressionBc.get -> bool
 Aibou.Rhi.RhiDeviceCapabilities.SupportsTextureCompressionBc.init -> void
+Aibou.Rhi.RhiDeviceCapabilities.SupportsOutOfPassTextureClear.get -> bool
+Aibou.Rhi.RhiDeviceCapabilities.SupportsOutOfPassTextureClear.init -> void
 Aibou.Rhi.RhiRayTracingInstance
 Aibou.Rhi.RhiRayTracingInstance.BlasHandle -> Aibou.Rhi.RhiAccelerationStructureHandle
 Aibou.Rhi.RhiRayTracingInstance.InstanceId -> uint
