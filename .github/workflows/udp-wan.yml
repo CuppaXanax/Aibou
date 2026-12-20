@@ -1,0 +1,29 @@
+name: Encrypted UDP WAN soak
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  client:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    environment: udp-soak
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Build the client
+        run: dotnet build tests/Aibou.Benchmarks -c Release -m:2
+      - name: Measure encrypted delivery across two sessions
+        shell: pwsh
+        env:
+          AIBOU_UDP_SOAK_KEY: ${{ secrets.AIBOU_UDP_SOAK_KEY }}
+          SOAK_IP: ${{ vars.AIBOU_UDP_SOAK_IP }}
+          SOAK_PORT: ${{ vars.AIBOU_UDP_SOAK_PORT }}
+        run: dotnet run --project tests/Aibou.Benchmarks -c Release --no-build -- --udp-soak client $env:SOAK_IP $env:SOAK_PORT

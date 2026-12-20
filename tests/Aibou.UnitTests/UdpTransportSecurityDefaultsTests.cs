@@ -49,6 +49,11 @@ public sealed class UdpTransportSecurityDefaultsTests
     {
         if (!Socket.OSSupportsIPv6)
         {
+            var options = new UdpNetTransportOptions { EncryptionKey = new byte[32] };
+            Assert.Throws<PlatformNotSupportedException>(() =>
+                UdpNetTransport.CreateClient(IPAddress.IPv6Loopback, 9000, options));
+            Assert.Throws<PlatformNotSupportedException>(() =>
+                UdpNetTransport.CreateServer(IPAddress.IPv6Any, 0, options));
             return;
         }
 

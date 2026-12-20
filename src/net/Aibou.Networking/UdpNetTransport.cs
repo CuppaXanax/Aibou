@@ -112,7 +112,7 @@ public sealed partial class UdpNetTransport : INetTransport
         _events = new SpscRing<NetTransportEvent>(2048);
         _recvBuffer = new byte[_pool.BufferSize + AeadDataHeaderSize + AeadTagSize + 32];
         _sendBuffer = new byte[_pool.BufferSize + AeadDataHeaderSize + AeadTagSize + 32];
-        _recvAddress = new SocketAddress(AddressFamily.InterNetworkV6);
+        _recvAddress = new SocketAddress(socket.AddressFamily);
         _connectToken = connectToken;
         _heartbeatIntervalTicks = (long)(heartbeatIntervalSeconds * Stopwatch.Frequency);
         _timeoutTicks = (long)(timeoutSeconds * Stopwatch.Frequency);
@@ -155,7 +155,7 @@ public sealed partial class UdpNetTransport : INetTransport
             {
                 Active = false,
                 ConnectionId = new NetConnectionId((uint)i),
-                Address = new SocketAddress(AddressFamily.InterNetworkV6)
+                Address = new SocketAddress(socket.AddressFamily)
             };
         }
 
@@ -221,7 +221,7 @@ public sealed partial class UdpNetTransport : INetTransport
     /// <summary>
     /// Legacy server factory retained for source compatibility. It throws because this overload cannot supply the key required for secure UDP.
     /// </summary>
-    /// <param name="bindAddress">The local IPv4 or IPv6 address to bind. IPv4 addresses use the dual-stack IPv6 socket.</param>
+    /// <param name="bindAddress">The local IPv4 or IPv6 address to bind. IPv4 uses dual-stack sockets when available.</param>
     /// <param name="port">The local UDP port, or <c>0</c> for an OS-assigned ephemeral port.</param>
     /// <param name="maxConnections">The maximum number of simultaneous client peers. Defaults to 64.</param>
     /// <param name="connectToken">The shared 32-bit connect token verified during handshake.</param>
@@ -331,10 +331,11 @@ public sealed partial class UdpNetTransport : INetTransport
 
         ReadOnlySpan<byte> key = ValidateEncryptionKey(options, serverAddress);
 
-        Socket socket = CreateUdpSocket(IPAddress.IPv6Any, 0);
-        SocketAddress remoteAddr = new IPEndPoint(ToDualStackAddress(serverAddress), serverPort).Serialize();
+        IPAddress remote = ToSocketAddress(serverAddress);
+        Socket socket = CreateUdpSocket(IPAddress.Any, 0);
         try
         {
+            SocketAddress remoteAddr = new IPEndPoint(remote, serverPort).Serialize();
             return new UdpNetTransport(
                 isServer: false,
                 socket: socket,
@@ -387,8 +388,21 @@ public sealed partial class UdpNetTransport : INetTransport
     private static bool IsLoopbackAddress(IPAddress address) =>
         IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
 
-    private static IPAddress ToDualStackAddress(IPAddress address)
+    private static IPAddress ToSocketAddress(IPAddress address)
     {
+        if (!Socket.OSSupportsIPv6)
+        {
+            if (address.IsIPv4MappedToIPv6)
+            {
+                return address.MapToIPv4();
+            }
+            if (address.AddressFamily != AddressFamily.InterNetwork)
+            {
+                throw new PlatformNotSupportedException("An IPv6 UDP endpoint requires IPv6 support.");
+            }
+            return address;
+        }
+
         if (address.Equals(IPAddress.Any))
         {
             return IPAddress.IPv6Any;

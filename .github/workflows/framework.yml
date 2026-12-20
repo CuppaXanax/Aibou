@@ -36,6 +36,11 @@ jobs:
       - name: Run deterministic loopback UDP adverse-network soak
         shell: pwsh
         run: dotnet test tests/Aibou.UnitTests/Aibou.UnitTests.csproj -c Release -m:2 --filter FullyQualifiedName~UdpAdverseNetworkSoak
+      - name: Verify encrypted UDP on IPv4-only hosts
+        shell: pwsh
+        env:
+          DOTNET_SYSTEM_NET_DISABLEIPV6: '1'
+        run: dotnet test tests/Aibou.UnitTests/Aibou.UnitTests.csproj -c Release --no-build --filter 'FullyQualifiedName~UdpAdverseNetworkSoak|FullyQualifiedName~UdpTransportSecurityDefaults'
       - name: Provide desktop media integration tools
         shell: pwsh
         run: |

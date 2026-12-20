@@ -71,10 +71,14 @@ public sealed partial class UdpNetTransport
     }
     private static Socket CreateUdpSocket(IPAddress bindAddress, int port)
     {
-        var socket = new Socket(AddressFamily.InterNetworkV6, SocketType.Dgram, ProtocolType.Udp);
+        IPAddress local = ToSocketAddress(bindAddress);
+        var socket = new Socket(local.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
         try
         {
-            socket.DualMode = true;
+            if (local.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                socket.DualMode = true;
+            }
             // B3: Disable ICMP port-unreachable connection-reset errors on desktop sockets where supported.
             const int udpConnResetIoctl = -1744830452;
             try
@@ -91,7 +95,7 @@ public sealed partial class UdpNetTransport
             }
 
             socket.Blocking = false;
-            socket.Bind(new IPEndPoint(ToDualStackAddress(bindAddress), port));
+            socket.Bind(new IPEndPoint(local, port));
             return socket;
         }
         catch

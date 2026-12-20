@@ -63,6 +63,11 @@ public static class Program
             MmoArenaBenchmarkRunner.Run(windowed, capture >= 0 ? args[capture + 1] : null, layout);
             return;
         }
+        if (args.FirstOrDefault() == "--udp-soak")
+        {
+            UdpSoakRunner.Run(args);
+            return;
+        }
         if (args.Contains("--netcode-prod"))
         {
             NetcodeProductionBenchmarkRunner.Run();
