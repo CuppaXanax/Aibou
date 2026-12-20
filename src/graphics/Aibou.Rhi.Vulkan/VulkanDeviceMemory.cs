@@ -1,3 +1,5 @@
+using Aibou.Core.Memory;
+
 namespace Aibou.Rhi.Vulkan;
 
 internal sealed unsafe class VulkanDeviceMemory : IVulkanMemoryBackend
@@ -9,11 +11,11 @@ internal sealed unsafe class VulkanDeviceMemory : IVulkanMemoryBackend
     private readonly VulkanMemoryAllocator _allocator;
 
     internal VulkanDeviceMemory(VulkanNative vk, VulkanNative.VkPhysicalDeviceMemoryProperties properties,
-        ulong blockBytes, ulong atomSize, uint maxBlocks)
+        ulong blockBytes, ulong atomSize, uint maxBlocks, MemoryBudgetTracker? budgets = null)
     {
         _vk = vk;
         _properties = properties;
-        _allocator = new VulkanMemoryAllocator(this, blockBytes, atomSize, maxBlocks);
+        _allocator = new VulkanMemoryAllocator(this, blockBytes, atomSize, maxBlocks, budgets);
     }
 
     internal VulkanMemoryAllocator.Allocation AllocateResource(ulong resource, VulkanMemoryKind kind, out uint flags)

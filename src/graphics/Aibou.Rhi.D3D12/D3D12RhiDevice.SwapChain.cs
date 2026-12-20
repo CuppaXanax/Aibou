@@ -45,6 +45,38 @@ namespace Aibou.Rhi.D3D12;
 
 public sealed unsafe partial class D3D12RhiDevice
 {
+    private long GetSwapChainAllocationBytes(uint width, uint height)
+    {
+        if (_budgets is null)
+        {
+            return 0;
+        }
+
+        D3D12_RESOURCE_DESC desc = new()
+        {
+            Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+            Width = width,
+            Height = height,
+            DepthOrArraySize = 1,
+            MipLevels = 1,
+            Format = DXGI_FORMAT_R8G8B8A8_UNORM,
+            SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
+            Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN,
+            Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET
+        };
+        ulong bytesPerBuffer = GetResourceAllocationBytes(in desc);
+        return checked((long)checked(bytesPerBuffer * (ulong)FrameLatency));
+    }
+
+    private void ReleaseSwapChainAllocation()
+    {
+        if (_swapChainAllocationBytes != 0)
+        {
+            _budgets?.RecordRelease(MemoryDomain.GpuResident, _swapChainAllocationBytes);
+            _swapChainAllocationBytes = 0;
+        }
+    }
+
     private void CreateOffscreenBackBuffer(uint width, uint height)
     {
         if (_offscreenBackBuffer.IsValid)
@@ -59,6 +91,7 @@ public sealed unsafe partial class D3D12RhiDevice
             DebugName: "OffscreenBackBuffer"));
     }
     /// <summary>Configures the window swap chain.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "DXGI creation APIs populate native output pointers.")]
     public void ConfigureSwapChain(nint windowHandle, uint width, uint height)
     {
         WaitIdle();
@@ -82,8 +115,11 @@ public sealed unsafe partial class D3D12RhiDevice
 
                 _swapChainTextures[i] = RhiTextureHandle.Invalid;
             }
+
+            FlushDeferredReleases(ulong.MaxValue);
             _swapChain->Release();
             _swapChain = null;
+            ReleaseSwapChainAllocation();
         }
 
         _rtvSlots.EnsureAvailable(FrameLatency);
@@ -102,43 +138,83 @@ public sealed unsafe partial class D3D12RhiDevice
             Flags = swapChainFlags
         };
 
+        long reservedSwapChainBytes = GetSwapChainAllocationBytes(width, height);
+        _budgets?.RecordAllocation(MemoryDomain.GpuResident, reservedSwapChainBytes);
         IDXGISwapChain1* sc1 = null;
-        Marshal.ThrowExceptionForHR(_factory->CreateSwapChainForHwnd(
-            (IUnknown*)_graphicsQueue,
-            (HWND)windowHandle,
-            &scDesc, null, null, &sc1));
-
-        Guid sc3Guid = typeof(IDXGISwapChain3).GUID;
         IDXGISwapChain3* sc3 = null;
-        Marshal.ThrowExceptionForHR(sc1->QueryInterface(&sc3Guid, (void**)&sc3));
-        sc1->Release();
-        _swapChain = sc3;
-
-        Guid resGuid = typeof(ID3D12Resource).GUID;
-        for (uint i = 0; i < FrameLatency; i++)
+        try
         {
-            ID3D12Resource* bb = null;
-            Marshal.ThrowExceptionForHR(_swapChain->GetBuffer(i, &resGuid, (void**)&bb));
-            int rtvIdx = _rtvSlots.Allocate();
-            var rtvHandle = GetRtvCpuHandle(rtvIdx);
-            _device->CreateRenderTargetView(bb, null, rtvHandle);
+            Marshal.ThrowExceptionForHR(_factory->CreateSwapChainForHwnd(
+                (IUnknown*)_graphicsQueue,
+                (HWND)windowHandle,
+                &scDesc, null, null, &sc1));
 
-            uint id = _textures.Allocate();
-            _textures[id] = new TextureEntry
+            Guid sc3Guid = typeof(IDXGISwapChain3).GUID;
+            Marshal.ThrowExceptionForHR(sc1->QueryInterface(&sc3Guid, (void**)&sc3));
+            sc1->Release();
+            sc1 = null;
+            _swapChain = sc3;
+            sc3 = null;
+
+            Guid resGuid = typeof(ID3D12Resource).GUID;
+            for (uint i = 0; i < FrameLatency; i++)
             {
-                Resource = bb,
-                Width = width,
-                Height = height,
-                Format = RhiFormat.R8G8B8A8_UNorm,
-                Usage = RhiTextureUsage.RenderTarget | RhiTextureUsage.CopySrc,
-                RtvIndex = rtvIdx,
-                DsvIndex = -1,
-                BindlessIndex = BindlessDescriptorIndex.Invalid,
-                BindlessUavIndex = BindlessDescriptorIndex.Invalid,
-                IsSwapChainBackBuffer = true,
-                Active = true
-            };
-            _swapChainTextures[i] = new RhiTextureHandle(id);
+                ID3D12Resource* bb = null;
+                Marshal.ThrowExceptionForHR(_swapChain->GetBuffer(i, &resGuid, (void**)&bb));
+                int rtvIdx = _rtvSlots.Allocate();
+                var rtvHandle = GetRtvCpuHandle(rtvIdx);
+                _device->CreateRenderTargetView(bb, null, rtvHandle);
+
+                uint id = _textures.Allocate();
+                _textures[id] = new TextureEntry
+                {
+                    Resource = bb,
+                    Width = width,
+                    Height = height,
+                    Format = RhiFormat.R8G8B8A8_UNorm,
+                    Usage = RhiTextureUsage.RenderTarget | RhiTextureUsage.CopySrc,
+                    RtvIndex = rtvIdx,
+                    DsvIndex = -1,
+                    BindlessIndex = BindlessDescriptorIndex.Invalid,
+                    BindlessUavIndex = BindlessDescriptorIndex.Invalid,
+                    IsSwapChainBackBuffer = true,
+                    Active = true
+                };
+                _swapChainTextures[i] = new RhiTextureHandle(id);
+            }
+
+            _swapChainAllocationBytes = reservedSwapChainBytes;
+        }
+        catch
+        {
+            if (sc1 != null)
+            {
+                sc1->Release();
+            }
+
+            if (sc3 != null)
+            {
+                sc3->Release();
+            }
+
+            if (_swapChain != null)
+            {
+                for (int i = 0; i < FrameLatency; i++)
+                {
+                    if (_swapChainTextures[i].IsValid)
+                    {
+                        DestroyTexture(_swapChainTextures[i]);
+                        _swapChainTextures[i] = RhiTextureHandle.Invalid;
+                    }
+                }
+
+                FlushDeferredReleases(ulong.MaxValue);
+                _swapChain->Release();
+                _swapChain = null;
+            }
+
+            _budgets?.RecordRelease(MemoryDomain.GpuResident, reservedSwapChainBytes);
+            throw;
         }
     }
     /// <summary>Resizes the swap chain or offscreen back buffer.</summary>
@@ -164,6 +240,11 @@ public sealed unsafe partial class D3D12RhiDevice
             CreateOffscreenBackBuffer(width, height);
             return;
         }
+
+        long previousAllocationBytes = _swapChainAllocationBytes;
+        long nextAllocationBytes = GetSwapChainAllocationBytes(width, height);
+        long growthBytes = System.Math.Max(0, nextAllocationBytes - previousAllocationBytes);
+        _budgets?.RecordAllocation(MemoryDomain.GpuResident, growthBytes);
 
         // Release all swapchain backbuffer COM refs before ResizeBuffers
         int missingRtvs = 0;
@@ -191,7 +272,22 @@ public sealed unsafe partial class D3D12RhiDevice
         }
 
         uint resizeFlags = _tearingSupported ? (uint)DXGI_SWAP_CHAIN_FLAG.DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0u;
-        Marshal.ThrowExceptionForHR(_swapChain->ResizeBuffers((uint)FrameLatency, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, resizeFlags));
+        try
+        {
+            Marshal.ThrowExceptionForHR(_swapChain->ResizeBuffers((uint)FrameLatency, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, resizeFlags));
+        }
+        catch
+        {
+            _budgets?.RecordRelease(MemoryDomain.GpuResident, growthBytes);
+            throw;
+        }
+
+        if (previousAllocationBytes > nextAllocationBytes)
+        {
+            _budgets?.RecordRelease(MemoryDomain.GpuResident, previousAllocationBytes - nextAllocationBytes);
+        }
+
+        _swapChainAllocationBytes = nextAllocationBytes;
 
         Guid resGuid = typeof(ID3D12Resource).GUID;
         for (uint i = 0; i < FrameLatency; i++)

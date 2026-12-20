@@ -326,7 +326,7 @@ public sealed unsafe partial class D3D12RhiDevice
         }
         var empty = new D3D12_RANGE { Begin = 0, End = 0 };
         readback->Unmap(0, &empty);
-        readback->Release();
+        ReleaseGpuResource((IUnknown*)readback);
         return true;
     }
     private void ExecuteImmediateUpload(ImmediateRecordCallback record)

@@ -177,7 +177,7 @@ public sealed unsafe partial class D3D12RhiDevice
             }
         });
 
-        scratchBuffer->Release();
+        ReleaseGpuResource((IUnknown*)scratchBuffer);
 
         uint id = _accelStructures.Allocate();
         _accelStructures[id] = new AccelerationStructureEntry
@@ -194,7 +194,6 @@ public sealed unsafe partial class D3D12RhiDevice
             IsTopLevel = false,
             Active = true
         };
-        _budgets?.RecordAllocation(MemoryDomain.GpuResident, (long)resultSize);
         return new RhiAccelerationStructureHandle(id);
     }
     /// <summary>Creates a top-level ray-tracing acceleration structure.</summary>
@@ -292,8 +291,6 @@ public sealed unsafe partial class D3D12RhiDevice
             IsTopLevel = true,
             Active = true
         };
-        _budgets?.RecordAllocation(MemoryDomain.GpuResident, (long)(resultSize + scratchSize));
-        _budgets?.RecordAllocation(MemoryDomain.GpuUpload, (long)instanceSize);
         return new RhiAccelerationStructureHandle(id);
     }
     /// <summary>Updates a top-level acceleration structure.</summary>
@@ -431,7 +428,6 @@ public sealed unsafe partial class D3D12RhiDevice
             }
             EnqueueDeferredRelease((IUnknown*)entry.InstanceBuffer);
             entry.InstanceBuffer = null;
-            _budgets?.RecordRelease(MemoryDomain.GpuUpload, (long)((ulong)entry.MaxInstances * (ulong)FrameLatency * (ulong)sizeof(D3D12_RAYTRACING_INSTANCE_DESC)));
         }
         if (entry.ScratchBuffer != null)
         {
@@ -447,7 +443,6 @@ public sealed unsafe partial class D3D12RhiDevice
             entry.ResultBuffer = null;
         }
 
-        _budgets?.RecordRelease(MemoryDomain.GpuResident, (long)(entry.ResultSizeBytes + entry.ScratchSizeBytes));
         entry.Active = false;
         entry.BindlessIndex = BindlessDescriptorIndex.Invalid;
     }

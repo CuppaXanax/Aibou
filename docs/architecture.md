@@ -108,6 +108,8 @@ Aibou partitions memory into explicit, budgeted domains tracked by `MemoryBudget
 | **GPU Upload Ring** | Mapped D3D12 `UPLOAD` heap | Triple-buffered per frame | Bounded ring buffer with fence retirement; dynamic uploads respect explicit frame transfer budgets. |
 | **GPU Resident** | D3D12 `DEFAULT` heap | Explicit residency & eviction | Budgeted VRAM pools for meshes, textures, acceleration structures, and transient render graph targets. |
 
+GPU hard limits are enforced before backend allocation. D3D12 charges committed allocation-info sizes through fence retirement; Vulkan charges backing `VkDeviceMemory` blocks once, not every resource sharing a block. WebGPU lacks physical allocation queries and therefore reports conservative logical estimates instead of physical VRAM usage.
+
 ## Hosting & Frame Lifecycle
 
 Inspired by ASP.NET Core:

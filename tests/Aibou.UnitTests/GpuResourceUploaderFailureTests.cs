@@ -117,6 +117,49 @@ public sealed class GpuResourceUploaderFailureTests
         Assert.True(metrics.IsShutdown);
     }
 
+    [Fact]
+    public void WebGpuBudget_ReservesBeforeCreateRollsBackFailureAndReleasesOnDestroy()
+    {
+        var budgets = new MemoryBudgetTracker();
+        budgets.SetPolicy(MemoryDomain.GpuResident, new MemoryBudgetPolicy(0, 1024));
+        budgets.SetPolicy(MemoryDomain.GpuUpload, new MemoryBudgetPolicy(0, 2 * 1024 * 1024 + 128));
+        var bridge = new FailingBridge();
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        {
+            InitialWidth = 1,
+            InitialHeight = 1,
+            Bridge = bridge
+        }, budgets);
+
+        MemoryDomainStats before = budgets.GetStats(MemoryDomain.GpuResident);
+        Assert.Equal(16, before.CurrentBytes);
+
+        bridge.BufferCreatesUntilFailure = 1;
+        Assert.Throws<InvalidOperationException>(() =>
+            device.CreateBuffer(new RhiBufferDesc(128, RhiBufferUsage.Vertex)));
+        Assert.Equal(before.CurrentBytes, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
+
+        RhiBufferHandle handle = device.CreateBuffer(new RhiBufferDesc(128, RhiBufferUsage.Vertex));
+        Assert.Equal(before.CurrentBytes + 128, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
+        int attemptsBeforeLimit = bridge.BufferCreateAttempts;
+        Assert.Throws<InvalidOperationException>(() =>
+            device.CreateBuffer(new RhiBufferDesc(1024, RhiBufferUsage.Vertex)));
+        Assert.Equal(attemptsBeforeLimit, bridge.BufferCreateAttempts);
+        device.DestroyBuffer(handle);
+        Assert.Equal(before.CurrentBytes, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
+
+        RhiBufferHandle upload = device.CreateBuffer(new RhiBufferDesc(128, RhiBufferUsage.CopyDst, RhiHeapType.Upload));
+        Assert.Equal(2 * 1024 * 1024 + 128, budgets.GetStats(MemoryDomain.GpuUpload).CurrentBytes);
+        device.DestroyBuffer(upload);
+        Assert.Equal(2 * 1024 * 1024, budgets.GetStats(MemoryDomain.GpuUpload).CurrentBytes);
+
+        RhiTextureHandle texture = device.CreateTexture(new RhiTextureDesc(
+            2, 2, RhiFormat.R8_UNorm, RhiTextureUsage.ShaderResource, MipLevels: 2));
+        Assert.Equal(before.CurrentBytes + 80, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
+        device.DestroyTexture(texture);
+        Assert.Equal(before.CurrentBytes, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
+    }
+
     private static WebGpuRhiDevice CreateDevice(FailingBridge bridge) => new(new WebGpuRhiOptions
     {
         InitialWidth = 32,
@@ -234,6 +277,7 @@ public sealed class GpuResourceUploaderFailureTests
     {
         private readonly NullWebGpuBridge _inner = new();
         internal int BufferCreatesUntilFailure { get; set; }
+        internal int BufferCreateAttempts { get; private set; }
         internal bool FailNextBufferDestroy { get; set; }
         internal HashSet<uint> FailTextureDestroyHandles { get; } = [];
         internal Dictionary<uint, int> BufferDestroyAttempts { get; } = [];
@@ -244,6 +288,7 @@ public sealed class GpuResourceUploaderFailureTests
 
         public void CreateBuffer(uint handle, in RhiBufferDesc desc)
         {
+            BufferCreateAttempts++;
             if (BufferCreatesUntilFailure > 0 && --BufferCreatesUntilFailure == 0)
             {
                 throw new InvalidOperationException("Injected buffer creation failure.");

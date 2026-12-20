@@ -214,18 +214,20 @@ public sealed class CoreTests
     }
 
     [Fact]
-    public void MemoryBudgetTracker_RejectsUnsupportedGpuHardLimits()
+    public void MemoryBudgetTracker_AcceptsGpuHardLimitsForReservationBasedRhis()
     {
         var tracker = new MemoryBudgetTracker();
 
-        Assert.Throws<NotSupportedException>(() =>
-            tracker.SetPolicy(MemoryDomain.GpuResident, new MemoryBudgetPolicy(4096, 512)));
-        Assert.Throws<NotSupportedException>(() =>
-            tracker.SetPolicy(MemoryDomain.GpuUpload, new MemoryBudgetPolicy(4096, 512)));
-        Assert.Throws<NotSupportedException>(() =>
-            AibouHostBuilder.Create()
-                .ConfigureMemoryBudget(MemoryDomain.GpuResident, new MemoryBudgetPolicy(4096, 512))
-                .Build());
+        tracker.SetPolicy(MemoryDomain.GpuResident, new MemoryBudgetPolicy(4096, 512));
+        tracker.SetPolicy(MemoryDomain.GpuUpload, new MemoryBudgetPolicy(2048, 1024));
+
+        using IAibouHost host = AibouHostBuilder.Create()
+            .ConfigureMemoryBudget(MemoryDomain.GpuResident, new MemoryBudgetPolicy(4096, 512))
+            .ConfigureMemoryBudget(MemoryDomain.GpuUpload, new MemoryBudgetPolicy(2048, 1024))
+            .Build();
+
+        Assert.Equal(512, host.MemoryBudgets.GetPolicy(MemoryDomain.GpuResident).HardLimitBytes);
+        Assert.Equal(1024, host.MemoryBudgets.GetPolicy(MemoryDomain.GpuUpload).HardLimitBytes);
     }
 
     [Fact]
