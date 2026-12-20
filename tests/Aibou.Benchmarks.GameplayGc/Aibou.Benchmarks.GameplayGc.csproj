@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="Sdk.props" Sdk="PublishWithSatoriGC" Version="11.0.2-satori.48733477142.1" Condition="'$(GameplaySatori)' == 'true'" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ZLinq" Version="1.6.1" />
+    <InternalsVisibleTo Include="Aibou.Benchmarks" />
+    <InternalsVisibleTo Include="Aibou.UnitTests" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="PublishWithSatoriGC" Version="11.0.2-satori.48733477142.1" Condition="'$(GameplaySatori)' == 'true'" />
+</Project>

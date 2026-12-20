@@ -117,6 +117,7 @@
     <Project Path="tests/Aibou.UnitTests/Aibou.UnitTests.csproj" />
     <Project Path="tests/Aibou.IntegrationTests/Aibou.IntegrationTests.csproj" />
     <Project Path="tests/Aibou.Benchmarks.Core/Aibou.Benchmarks.Core.csproj" />
+    <Project Path="tests/Aibou.Benchmarks.GameplayGc/Aibou.Benchmarks.GameplayGc.csproj" />
     <Project Path="tests/Aibou.Benchmarks/Aibou.Benchmarks.csproj" />
   </Folder>
 </Solution>

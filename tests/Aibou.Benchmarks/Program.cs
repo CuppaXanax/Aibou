@@ -6,6 +6,12 @@ public static class Program
 {
     public static async Task Main(string[] args)
     {
+        if (args is ["--gameplay-gc", ..])
+        {
+            Environment.ExitCode = GameplayGc.GameplayRunner.Run(args[1..], static o => new GameplayRaidScene(o.Actors, o.Hz));
+            return;
+        }
+
         int traceIndex = Array.IndexOf(args, "--trace");
         if (traceIndex >= 0 && (traceIndex + 1 >= args.Length || string.IsNullOrWhiteSpace(args[traceIndex + 1])))
         {

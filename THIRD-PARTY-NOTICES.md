@@ -71,6 +71,7 @@ These are never shipped in Aibou packages or games.
 | coverlet.collector | MIT | Test coverage |
 | BenchmarkDotNet | MIT | Benchmarks |
 | ZLinq | MIT | Benchmark comparisons |
+| PublishWithSatoriGC and its runtime pack | MIT | Opt-in gameplay GC benchmark only |
 | TypeScript | Apache-2.0 | Web bridge compilation |
 | @webgpu/types | BSD-3-Clause | Web bridge type checking |
 

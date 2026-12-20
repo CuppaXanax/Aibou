@@ -7,10 +7,12 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
+    <PackageReference Include="R3" Version="1.3.0" />
     <PackageReference Include="ZLinq" Version="1.6.1" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Aibou.Benchmarks.Core\Aibou.Benchmarks.Core.csproj" />
+    <ProjectReference Include="..\Aibou.Benchmarks.GameplayGc\Aibou.Benchmarks.GameplayGc.csproj" />
     <ProjectReference Include="..\..\src\dev\Aibou.GameTest.Rendering\Aibou.GameTest.Rendering.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Abstractions\Aibou.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Core\Aibou.Core.csproj" />
