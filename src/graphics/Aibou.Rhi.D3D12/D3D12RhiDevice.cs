@@ -163,6 +163,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
 
     /// <summary>Initializes a new instance of <see cref="D3D12RhiDevice"/>.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1508:Avoid dead conditional code", Justification = "D3D12GetDebugInterface populates debug via address-of (&).")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Dispose partially initialized native state on any construction failure.")]
     public D3D12RhiDevice(D3D12RhiOptions options, MemoryBudgetTracker? budgets = null)
     {
         _budgets = budgets;
@@ -195,16 +196,32 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         InitializeQueuesAndSync();
         InitializeDescriptorHeapsAndRootSignature();
         InitializeCommandListsAndIndirectSignatures();
-        InitializeTimestampQueries();
-        InitializeUploadRing();
+        try
+        {
+            InitializeTimestampQueries();
+            InitializeUploadRing();
 
-        if (options.WindowHandle != nint.Zero)
-        {
-            ConfigureSwapChain(options.WindowHandle, options.InitialWidth, options.InitialHeight);
+            if (options.WindowHandle != nint.Zero)
+            {
+                ConfigureSwapChain(options.WindowHandle, options.InitialWidth, options.InitialHeight);
+            }
+            else
+            {
+                CreateOffscreenBackBuffer(options.InitialWidth, options.InitialHeight);
+            }
         }
-        else
+        catch (Exception creationException)
         {
-            CreateOffscreenBackBuffer(options.InitialWidth, options.InitialHeight);
+            try
+            {
+                Dispose(waitForGpu: false);
+            }
+            catch (Exception cleanupException)
+            {
+                throw new AggregateException("D3D12 device construction and cleanup both failed.", creationException, cleanupException);
+            }
+
+            throw;
         }
     }
 
@@ -701,12 +718,23 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Release the committed upload resource for any Map failure before rethrowing.")]
     private void InitializeUploadRing()
     {
-        _uploadRingResource = CreateRawBufferResource(UploadRingCapacityBytes, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
+        ID3D12Resource* resource = CreateRawBufferResource(UploadRingCapacityBytes, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
         void* mapped = null;
         var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
-        Marshal.ThrowExceptionForHR(_uploadRingResource->Map(0, &readRange, &mapped));
+        try
+        {
+            Marshal.ThrowExceptionForHR(resource->Map(0, &readRange, &mapped));
+        }
+        catch
+        {
+            ReleaseGpuResource((IUnknown*)resource);
+            throw;
+        }
+
+        _uploadRingResource = resource;
         _uploadRingMappedPtr = (byte*)mapped;
         _uploadRingOffset = 0;
     }
@@ -793,18 +821,32 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
                 {
                     ID3D12Resource* staging = CreateRawBufferResource(chunk, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
                     void* mapped = null;
-                    var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
-                    Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
-                    Buffer.MemoryCopy(srcBytes + copied, mapped, (long)chunk, (long)chunk);
-                    staging->Unmap(0, null);
-
-                    ulong dstOff = dstOffsetBytes + copied;
-                    ulong len = chunk;
-                    ExecuteImmediateUpload(cmd =>
+                    bool mappedSuccessfully = false;
+                    try
                     {
-                        cmd->CopyBufferRegion(dstRes, dstOff, staging, 0, len);
-                    });
-                    ReleaseGpuResource((IUnknown*)staging);
+                        var readRange = new D3D12_RANGE { Begin = 0, End = 0 };
+                        Marshal.ThrowExceptionForHR(staging->Map(0, &readRange, &mapped));
+                        mappedSuccessfully = true;
+                        Buffer.MemoryCopy(srcBytes + copied, mapped, (long)chunk, (long)chunk);
+                        staging->Unmap(0, null);
+                        mappedSuccessfully = false;
+
+                        ulong dstOff = dstOffsetBytes + copied;
+                        ulong len = chunk;
+                        ExecuteImmediateUpload(cmd =>
+                        {
+                            cmd->CopyBufferRegion(dstRes, dstOff, staging, 0, len);
+                        });
+                    }
+                    finally
+                    {
+                        if (mappedSuccessfully)
+                        {
+                            staging->Unmap(0, null);
+                        }
+
+                        ReleaseGpuResource((IUnknown*)staging);
+                    }
                 }
 
                 copied += chunk;
@@ -1020,13 +1062,22 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "ID3D12Device5 is dynamically obtained via COM QueryInterface.")]
     public void Dispose()
     {
+        Dispose(waitForGpu: true);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "ID3D12Device5 is dynamically obtained via COM QueryInterface.")]
+    private void Dispose(bool waitForGpu)
+    {
         if (_disposed)
         {
             return;
         }
 
         _disposed = true;
-        WaitIdle();
+        if (waitForGpu)
+        {
+            WaitIdle();
+        }
 
         for (uint i = 1; i < _accelStructures.HandleLimit; i++)
         {

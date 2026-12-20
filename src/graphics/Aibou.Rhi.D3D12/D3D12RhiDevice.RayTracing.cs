@@ -112,91 +112,122 @@ public sealed unsafe partial class D3D12RhiDevice
         ulong resultSize = (System.Math.Max(256UL, prebuild.ResultDataMaxSizeInBytes) + 255UL) & ~255UL;
         ulong scratchSize = (System.Math.Max(256UL, prebuild.ScratchDataSizeInBytes) + 255UL) & ~255UL;
 
-        ID3D12Resource* resultBuffer = CreateRawBufferResource(
-            resultSize,
-            D3D12_HEAP_TYPE_DEFAULT,
-            D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE,
-            D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-
-        ID3D12Resource* scratchBuffer = CreateRawBufferResource(
-            scratchSize,
-            D3D12_HEAP_TYPE_DEFAULT,
-            D3D12_RESOURCE_STATE_COMMON,
-            D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-
-        ulong resultGpuVa = resultBuffer->GetGPUVirtualAddress();
-        ulong scratchGpuVa = scratchBuffer->GetGPUVirtualAddress();
-
-        var buildDesc = new D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC
+        ID3D12Resource* resultBuffer = null;
+        ID3D12Resource* scratchBuffer = null;
+        uint id = 0;
+        bool tableSlotAllocated = false;
+        try
         {
-            DestAccelerationStructureData = resultGpuVa,
-            Inputs = inputs,
-            SourceAccelerationStructureData = 0,
-            ScratchAccelerationStructureData = scratchGpuVa
-        };
-        D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC* pBuildDesc = &buildDesc;
+            resultBuffer = CreateRawBufferResource(
+                resultSize,
+                D3D12_HEAP_TYPE_DEFAULT,
+                D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE,
+                D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
 
-        ExecuteImmediateUpload(cmd =>
-        {
-            Guid cl4Guid = typeof(ID3D12GraphicsCommandList4).GUID;
-            ID3D12GraphicsCommandList4* cmd4 = null;
-            Marshal.ThrowExceptionForHR(cmd->QueryInterface(&cl4Guid, (void**)&cmd4));
-            try
+            scratchBuffer = CreateRawBufferResource(
+                scratchSize,
+                D3D12_HEAP_TYPE_DEFAULT,
+                D3D12_RESOURCE_STATE_COMMON,
+                D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+
+            ulong resultGpuVa = resultBuffer->GetGPUVirtualAddress();
+            ulong scratchGpuVa = scratchBuffer->GetGPUVirtualAddress();
+
+            var buildDesc = new D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC
             {
-                var toUav = new D3D12_RESOURCE_BARRIER
-                {
-                    Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
-                    Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
-                    {
-                        pResource = scratchBuffer,
-                        Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-                        StateBefore = D3D12_RESOURCE_STATE_COMMON,
-                        StateAfter = D3D12_RESOURCE_STATE_UNORDERED_ACCESS
-                    }
-                };
-                cmd->ResourceBarrier(1, &toUav);
+                DestAccelerationStructureData = resultGpuVa,
+                Inputs = inputs,
+                SourceAccelerationStructureData = 0,
+                ScratchAccelerationStructureData = scratchGpuVa
+            };
+            D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC* pBuildDesc = &buildDesc;
 
-                cmd4->BuildRaytracingAccelerationStructure(pBuildDesc, 0, null);
-
-                var uavBarrier = new D3D12_RESOURCE_BARRIER
-                {
-                    Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_UAV,
-                    Anonymous = new D3D12_RESOURCE_BARRIER._Anonymous_e__Union
-                    {
-                        UAV = new D3D12_RESOURCE_UAV_BARRIER { pResource = resultBuffer }
-                    }
-                };
-                cmd->ResourceBarrier(1, &uavBarrier);
-            }
-            finally
+            ExecuteImmediateUpload(cmd =>
             {
-                if (cmd4 != null)
+                Guid cl4Guid = typeof(ID3D12GraphicsCommandList4).GUID;
+                ID3D12GraphicsCommandList4* cmd4 = null;
+                Marshal.ThrowExceptionForHR(cmd->QueryInterface(&cl4Guid, (void**)&cmd4));
+                try
                 {
-                    cmd4->Release();
+                    var toUav = new D3D12_RESOURCE_BARRIER
+                    {
+                        Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                        Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                        {
+                            pResource = scratchBuffer,
+                            Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                            StateBefore = D3D12_RESOURCE_STATE_COMMON,
+                            StateAfter = D3D12_RESOURCE_STATE_UNORDERED_ACCESS
+                        }
+                    };
+                    cmd->ResourceBarrier(1, &toUav);
+
+                    cmd4->BuildRaytracingAccelerationStructure(pBuildDesc, 0, null);
+
+                    var uavBarrier = new D3D12_RESOURCE_BARRIER
+                    {
+                        Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_UAV,
+                        Anonymous = new D3D12_RESOURCE_BARRIER._Anonymous_e__Union
+                        {
+                            UAV = new D3D12_RESOURCE_UAV_BARRIER { pResource = resultBuffer }
+                        }
+                    };
+                    cmd->ResourceBarrier(1, &uavBarrier);
                 }
-            }
-        });
+                finally
+                {
+                    if (cmd4 != null)
+                    {
+                        cmd4->Release();
+                    }
+                }
+            });
 
-        ReleaseGpuResource((IUnknown*)scratchBuffer);
+            ReleaseGpuResource((IUnknown*)scratchBuffer);
+            scratchBuffer = null;
 
-        uint id = _accelStructures.Allocate();
-        _accelStructures[id] = new AccelerationStructureEntry
+            id = _accelStructures.Allocate();
+            tableSlotAllocated = true;
+            _accelStructures[id] = new AccelerationStructureEntry
+            {
+                ResultBuffer = resultBuffer,
+                ScratchBuffer = null,
+                InstanceBuffer = null,
+                InstanceMappedPtr = null,
+                ResultGpuAddress = resultGpuVa,
+                ResultSizeBytes = resultSize,
+                ScratchSizeBytes = 0,
+                MaxInstances = 0,
+                BindlessIndex = BindlessDescriptorIndex.Invalid,
+                IsTopLevel = false,
+                Active = true
+            };
+            resultBuffer = null;
+            tableSlotAllocated = false;
+            return new RhiAccelerationStructureHandle(id);
+        }
+        catch
         {
-            ResultBuffer = resultBuffer,
-            ScratchBuffer = null,
-            InstanceBuffer = null,
-            InstanceMappedPtr = null,
-            ResultGpuAddress = resultGpuVa,
-            ResultSizeBytes = resultSize,
-            ScratchSizeBytes = 0,
-            MaxInstances = 0,
-            BindlessIndex = BindlessDescriptorIndex.Invalid,
-            IsTopLevel = false,
-            Active = true
-        };
-        return new RhiAccelerationStructureHandle(id);
+            if (tableSlotAllocated)
+            {
+                _accelStructures.Release(id);
+            }
+
+            if (scratchBuffer != null)
+            {
+                ReleaseGpuResource((IUnknown*)scratchBuffer);
+            }
+
+            if (resultBuffer != null)
+            {
+                ReleaseGpuResource((IUnknown*)resultBuffer);
+            }
+
+            throw;
+        }
     }
     /// <summary>Creates a top-level ray-tracing acceleration structure.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1508:Avoid dead conditional code", Justification = "Native resource outputs are conditionally populated and transferred into the handle table.")]
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "ID3D12Device5 is dynamically obtained via COM QueryInterface after RaytracingTier detection.")]
     public RhiAccelerationStructureHandle CreateTopLevelAS(uint maxInstances)
     {
@@ -223,75 +254,129 @@ public sealed unsafe partial class D3D12RhiDevice
         // Ring-buffer instance descriptors across FrameLatency slots so CPU never overwrites in-flight GPU TLAS builds.
         ulong instanceSize = (ulong)capacity * (ulong)FrameLatency * (ulong)sizeof(D3D12_RAYTRACING_INSTANCE_DESC);
 
-        ID3D12Resource* resultBuffer = CreateRawBufferResource(
-            resultSize,
-            D3D12_HEAP_TYPE_DEFAULT,
-            D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE,
-            D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-
-        ID3D12Resource* scratchBuffer = CreateRawBufferResource(
-            scratchSize,
-            D3D12_HEAP_TYPE_DEFAULT,
-            D3D12_RESOURCE_STATE_COMMON,
-            D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-
-        ID3D12Resource* instanceBuffer = CreateRawBufferResource(
-            instanceSize,
-            D3D12_HEAP_TYPE_UPLOAD,
-            D3D12_RESOURCE_STATE_GENERIC_READ,
-            D3D12_RESOURCE_FLAG_NONE);
-
+        ID3D12Resource* resultBuffer = null;
+        ID3D12Resource* scratchBuffer = null;
+        ID3D12Resource* instanceBuffer = null;
         void* mapped = null;
-        var emptyRange = new D3D12_RANGE { Begin = 0, End = 0 };
-        Marshal.ThrowExceptionForHR(instanceBuffer->Map(0, &emptyRange, &mapped));
-
-        ulong resultGpuVa = resultBuffer->GetGPUVirtualAddress();
-        uint srvSlot = (uint)_bindlessSlots.Allocate();
-        var srvDesc = new D3D12_SHADER_RESOURCE_VIEW_DESC
+        bool mappedSuccessfully = false;
+        bool bindlessSlotAllocated = false;
+        bool tableSlotAllocated = false;
+        uint srvSlot = 0;
+        uint id = 0;
+        try
         {
-            Format = DXGI_FORMAT_UNKNOWN,
-            ViewDimension = D3D12_SRV_DIMENSION_RAYTRACING_ACCELERATION_STRUCTURE,
-            Shader4ComponentMapping = TerraFX.Interop.DirectX.D3D12.D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
-            RaytracingAccelerationStructure = new D3D12_RAYTRACING_ACCELERATION_STRUCTURE_SRV
-            {
-                Location = resultGpuVa
-            }
-        };
-        _device->CreateShaderResourceView(null, &srvDesc, GetSrvCpuHandle(srvSlot));
+            resultBuffer = CreateRawBufferResource(
+                resultSize,
+                D3D12_HEAP_TYPE_DEFAULT,
+                D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE,
+                D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
 
-        // Transition persistent scratch buffer to UAV state once.
-        ExecuteImmediateUpload(cmd =>
-        {
-            var toUav = new D3D12_RESOURCE_BARRIER
+            scratchBuffer = CreateRawBufferResource(
+                scratchSize,
+                D3D12_HEAP_TYPE_DEFAULT,
+                D3D12_RESOURCE_STATE_COMMON,
+                D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+
+            instanceBuffer = CreateRawBufferResource(
+                instanceSize,
+                D3D12_HEAP_TYPE_UPLOAD,
+                D3D12_RESOURCE_STATE_GENERIC_READ,
+                D3D12_RESOURCE_FLAG_NONE);
+
+            var emptyRange = new D3D12_RANGE { Begin = 0, End = 0 };
+            Marshal.ThrowExceptionForHR(instanceBuffer->Map(0, &emptyRange, &mapped));
+            mappedSuccessfully = true;
+
+            ulong resultGpuVa = resultBuffer->GetGPUVirtualAddress();
+            srvSlot = (uint)_bindlessSlots.Allocate();
+            bindlessSlotAllocated = true;
+            var srvDesc = new D3D12_SHADER_RESOURCE_VIEW_DESC
             {
-                Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
-                Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                Format = DXGI_FORMAT_UNKNOWN,
+                ViewDimension = D3D12_SRV_DIMENSION_RAYTRACING_ACCELERATION_STRUCTURE,
+                Shader4ComponentMapping = TerraFX.Interop.DirectX.D3D12.D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+                RaytracingAccelerationStructure = new D3D12_RAYTRACING_ACCELERATION_STRUCTURE_SRV
                 {
-                    pResource = scratchBuffer,
-                    Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-                    StateBefore = D3D12_RESOURCE_STATE_COMMON,
-                    StateAfter = D3D12_RESOURCE_STATE_UNORDERED_ACCESS
+                    Location = resultGpuVa
                 }
             };
-            cmd->ResourceBarrier(1, &toUav);
-        });
+            _device->CreateShaderResourceView(null, &srvDesc, GetSrvCpuHandle(srvSlot));
 
-        uint id = _accelStructures.Allocate();
-        _accelStructures[id] = new AccelerationStructureEntry
+            // Transition persistent scratch buffer to UAV state once.
+            ExecuteImmediateUpload(cmd =>
+            {
+                var toUav = new D3D12_RESOURCE_BARRIER
+                {
+                    Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                    Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                    {
+                        pResource = scratchBuffer,
+                        Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                        StateBefore = D3D12_RESOURCE_STATE_COMMON,
+                        StateAfter = D3D12_RESOURCE_STATE_UNORDERED_ACCESS
+                    }
+                };
+                cmd->ResourceBarrier(1, &toUav);
+            });
+
+            id = _accelStructures.Allocate();
+            tableSlotAllocated = true;
+            _accelStructures[id] = new AccelerationStructureEntry
+            {
+                ResultBuffer = resultBuffer,
+                ScratchBuffer = scratchBuffer,
+                InstanceBuffer = instanceBuffer,
+                InstanceMappedPtr = mapped,
+                ResultGpuAddress = resultGpuVa,
+                ResultSizeBytes = resultSize,
+                ScratchSizeBytes = scratchSize,
+                MaxInstances = capacity,
+                BindlessIndex = new BindlessDescriptorIndex(srvSlot),
+                IsTopLevel = true,
+                Active = true
+            };
+            resultBuffer = null;
+            scratchBuffer = null;
+            instanceBuffer = null;
+            mappedSuccessfully = false;
+            bindlessSlotAllocated = false;
+            tableSlotAllocated = false;
+            return new RhiAccelerationStructureHandle(id);
+        }
+        catch
         {
-            ResultBuffer = resultBuffer,
-            ScratchBuffer = scratchBuffer,
-            InstanceBuffer = instanceBuffer,
-            InstanceMappedPtr = mapped,
-            ResultGpuAddress = resultGpuVa,
-            ResultSizeBytes = resultSize,
-            ScratchSizeBytes = scratchSize,
-            MaxInstances = capacity,
-            BindlessIndex = new BindlessDescriptorIndex(srvSlot),
-            IsTopLevel = true,
-            Active = true
-        };
-        return new RhiAccelerationStructureHandle(id);
+            if (tableSlotAllocated)
+            {
+                _accelStructures.Release(id);
+            }
+
+            if (bindlessSlotAllocated)
+            {
+                _bindlessSlots.Release((int)srvSlot);
+            }
+
+            if (mappedSuccessfully && instanceBuffer != null)
+            {
+                instanceBuffer->Unmap(0, null);
+            }
+
+            if (instanceBuffer != null)
+            {
+                ReleaseGpuResource((IUnknown*)instanceBuffer);
+            }
+
+            if (scratchBuffer != null)
+            {
+                ReleaseGpuResource((IUnknown*)scratchBuffer);
+            }
+
+            if (resultBuffer != null)
+            {
+                ReleaseGpuResource((IUnknown*)resultBuffer);
+            }
+
+            throw;
+        }
     }
     /// <summary>Updates a top-level acceleration structure.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "ID3D12GraphicsCommandList4 is dynamically obtained via COM QueryInterface after RaytracingTier detection.")]

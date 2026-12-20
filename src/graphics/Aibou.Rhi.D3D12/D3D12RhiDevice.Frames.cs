@@ -261,7 +261,9 @@ public sealed unsafe partial class D3D12RhiDevice
 
         WaitIdle();
         ID3D12Resource* readback = CreateRawBufferResource(totalSize, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE);
-
+        bool mappedSuccessfully = false;
+        try
+        {
         ID3D12Resource* srcRes = entry.Resource;
         DXGI_FORMAT srcFmt = ToDxgiFormat(entry.Format);
         D3D12_RESOURCE_STATES readbackState = (entry.Usage & RhiTextureUsage.RenderTarget) != 0
@@ -317,6 +319,7 @@ public sealed unsafe partial class D3D12RhiDevice
 
         void* mapped = null;
         Marshal.ThrowExceptionForHR(readback->Map(0, null, &mapped));
+        mappedSuccessfully = true;
         fixed (byte* dst = destinationRgba)
         {
             for (uint y = 0; y < height; y++)
@@ -326,8 +329,19 @@ public sealed unsafe partial class D3D12RhiDevice
         }
         var empty = new D3D12_RANGE { Begin = 0, End = 0 };
         readback->Unmap(0, &empty);
-        ReleaseGpuResource((IUnknown*)readback);
+        mappedSuccessfully = false;
         return true;
+        }
+        finally
+        {
+            if (mappedSuccessfully)
+            {
+                var empty = new D3D12_RANGE { Begin = 0, End = 0 };
+                readback->Unmap(0, &empty);
+            }
+
+            ReleaseGpuResource((IUnknown*)readback);
+        }
     }
     private void ExecuteImmediateUpload(ImmediateRecordCallback record)
     {
@@ -335,14 +349,27 @@ public sealed unsafe partial class D3D12RhiDevice
         Guid listGuid = typeof(ID3D12GraphicsCommandList).GUID;
         ID3D12CommandAllocator* alloc = null;
         ID3D12GraphicsCommandList* list = null;
-        Marshal.ThrowExceptionForHR(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, &allocGuid, (void**)&alloc));
-        Marshal.ThrowExceptionForHR(_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc, null, &listGuid, (void**)&list));
-        record(list);
-        Marshal.ThrowExceptionForHR(list->Close());
-        ID3D12CommandList* raw = (ID3D12CommandList*)list;
-        _graphicsQueue->ExecuteCommandLists(1, &raw);
-        WaitIdle();
-        list->Release();
-        alloc->Release();
+        try
+        {
+            Marshal.ThrowExceptionForHR(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, &allocGuid, (void**)&alloc));
+            Marshal.ThrowExceptionForHR(_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc, null, &listGuid, (void**)&list));
+            record(list);
+            Marshal.ThrowExceptionForHR(list->Close());
+            ID3D12CommandList* raw = (ID3D12CommandList*)list;
+            _graphicsQueue->ExecuteCommandLists(1, &raw);
+            WaitIdle();
+        }
+        finally
+        {
+            if (list != null)
+            {
+                list->Release();
+            }
+
+            if (alloc != null)
+            {
+                alloc->Release();
+            }
+        }
     }
 }
