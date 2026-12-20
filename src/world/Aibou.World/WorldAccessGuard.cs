@@ -4,6 +4,7 @@ namespace Aibou.World;
 
 internal static class WorldAccessGuard
 {
+#if DEBUG
 #pragma warning disable AIBOU012 // Active system metadata is per-thread and restored by the execution scope, not host-scoped state.
     [ThreadStatic]
     private static EntityWorld? _world;
@@ -14,6 +15,7 @@ internal static class WorldAccessGuard
     [ThreadStatic]
     private static SystemAccessDescriptor? _access;
 #pragma warning restore AIBOU012
+#endif
 
     internal static Scope Enter(EntityWorld world, IWorldSystem system, SystemAccessDescriptor? access)
     {
@@ -60,18 +62,22 @@ internal static class WorldAccessGuard
 
     internal readonly struct Scope : IDisposable
     {
+#if DEBUG
         private readonly EntityWorld? _previousWorld;
         private readonly IWorldSystem? _previousSystem;
         private readonly SystemAccessDescriptor? _previousAccess;
+#endif
 
         internal Scope(
             EntityWorld? previousWorld,
             IWorldSystem? previousSystem,
             SystemAccessDescriptor? previousAccess)
         {
+#if DEBUG
             _previousWorld = previousWorld;
             _previousSystem = previousSystem;
             _previousAccess = previousAccess;
+#endif
         }
 
         public void Dispose()

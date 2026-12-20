@@ -46,7 +46,15 @@ public sealed class WorldAccessDeclarationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (!TryReadDeclaration(system, context.SemanticModel, context.CancellationToken, out HashSet<ITypeSymbol> reads, out HashSet<ITypeSymbol> writes))
+        SyntaxReference? firstDeclaration = GetFirstDeclaration(system, context.Compilation);
+        if (firstDeclaration is null
+            || firstDeclaration.SyntaxTree != declaration.SyntaxTree
+            || firstDeclaration.Span.Start != declaration.SpanStart)
+        {
+            return;
+        }
+
+        if (!TryReadDeclaration(system, context.Compilation, context.CancellationToken, out HashSet<ITypeSymbol> reads, out HashSet<ITypeSymbol> writes))
         {
             return;
         }
@@ -57,10 +65,26 @@ public sealed class WorldAccessDeclarationAnalyzer : DiagnosticAnalyzer
             {
                 if (reference.GetSyntax(context.CancellationToken) is MethodDeclarationSyntax execute)
                 {
-                    AnalyzeExecute(context, context.SemanticModel, execute, system, reads, writes);
+                    SemanticModel executeModel = GetSemanticModel(context.Compilation, execute.SyntaxTree);
+                    AnalyzeExecute(context, executeModel, execute, system, reads, writes);
                 }
             }
         }
+    }
+
+    private static SyntaxReference? GetFirstDeclaration(INamedTypeSymbol system, Compilation compilation)
+    {
+        foreach (SyntaxTree tree in compilation.SyntaxTrees)
+        {
+            foreach (SyntaxReference reference in system.DeclaringSyntaxReferences)
+            {
+                if (reference.SyntaxTree == tree)
+                {
+                    return reference;
+                }
+            }
+        }
+        return null;
     }
 
     private static bool ImplementsWorldSystem(INamedTypeSymbol type)
@@ -77,7 +101,7 @@ public sealed class WorldAccessDeclarationAnalyzer : DiagnosticAnalyzer
 
     private static bool TryReadDeclaration(
         INamedTypeSymbol system,
-        SemanticModel model,
+        Compilation compilation,
         System.Threading.CancellationToken cancellationToken,
         out HashSet<ITypeSymbol> reads,
         out HashSet<ITypeSymbol> writes)
@@ -96,6 +120,7 @@ public sealed class WorldAccessDeclarationAnalyzer : DiagnosticAnalyzer
             {
                 continue;
             }
+            SemanticModel model = GetSemanticModel(compilation, property.SyntaxTree);
 
             ExpressionSyntax? expression = property.Initializer?.Value ?? property.ExpressionBody?.Expression;
             if (expression is null && property.AccessorList?.Accessors.Count == 1)
@@ -119,6 +144,7 @@ public sealed class WorldAccessDeclarationAnalyzer : DiagnosticAnalyzer
                         && variable.Initializer is not null)
                     {
                         expression = variable.Initializer.Value;
+                        model = GetSemanticModel(compilation, variable.SyntaxTree);
                         break;
                     }
                 }
@@ -160,6 +186,13 @@ public sealed class WorldAccessDeclarationAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance",
+        "RS1030:Do not invoke Compilation.GetSemanticModel() method within a diagnostic analyzer",
+        Justification = "Partial system declarations require binding syntax references from their own trees.")]
+    private static SemanticModel GetSemanticModel(Compilation compilation, SyntaxTree tree) =>
+        compilation.GetSemanticModel(tree);
+
     private static void AnalyzeExecute(
         SyntaxNodeAnalysisContext context,
         SemanticModel model,
@@ -181,7 +214,7 @@ public sealed class WorldAccessDeclarationAnalyzer : DiagnosticAnalyzer
             string methodName = operation.TargetMethod.Name;
             bool? write = methodName switch
             {
-                "Set" or "Remove" => true,
+                "Set" or "Remove" or "GetRef" => true,
                 "Has" or "GetReadOnlyRef" => false,
                 _ => null
             };
