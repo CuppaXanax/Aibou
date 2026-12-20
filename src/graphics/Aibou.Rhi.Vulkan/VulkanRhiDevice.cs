@@ -27,6 +27,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     private readonly VulkanNative _vk;
     private readonly bool _wsiEnabled;
     private readonly VulkanNative.VkPhysicalDeviceMemoryProperties _memoryProperties;
+    private readonly VulkanDeviceMemory _deviceMemory;
     private readonly ConcurrentQueue<string> _validationMessages = new();
     private readonly Dictionary<uint, BufferResource> _buffers = [];
     private readonly Dictionary<uint, TextureResource> _textures = [];
@@ -133,6 +134,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     public VulkanRhiDevice(VulkanRhiOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfZero(options.MemoryBlockBytes);
+        ArgumentOutOfRangeException.ThrowIfZero(options.MaxMemoryBlocks);
         if (options.InitialWidth == 0 || options.InitialHeight == 0)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The initial offscreen target dimensions must be non-zero.");
@@ -191,6 +194,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             try
             {
                 _vk.GetPhysicalDeviceProperties(physicalDevice, properties);
+                // VkPhysicalDeviceProperties.limits starts at byte 296 on the 64-bit ABI.
+                uint maxMemoryAllocationCount = *(uint*)((byte*)properties + 332);
+                ulong nonCoherentAtomSize = *(ulong*)((byte*)properties + 792);
+                _deviceMemory = new VulkanDeviceMemory(_vk, _memoryProperties, options.MemoryBlockBytes,
+                    nonCoherentAtomSize, Math.Min(options.MaxMemoryBlocks, maxMemoryAllocationCount));
                 _minimumUniformBufferOffsetAlignment = System.Math.Max(1, *(ulong*)((byte*)properties + 616));
                 _timestampPeriodNanoseconds = *(float*)((byte*)properties + 720);
             }
@@ -327,45 +335,21 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         };
         ulong buffer = 0;
         VulkanNative.Check(_vk.CreateBuffer(_vk.Device, &createInfo, null, &buffer), "vkCreateBuffer");
-        VulkanNative.VkMemoryRequirements requirements = default;
-        _vk.GetBufferMemoryRequirements(_vk.Device, buffer, &requirements);
-        uint requiredMemory = desc.HeapType == RhiHeapType.Default
-            ? VulkanNative.MemoryDeviceLocal
-            : VulkanNative.MemoryHostVisible;
-        uint preferredMemory = desc.HeapType == RhiHeapType.Default
-            ? VulkanNative.MemoryDeviceLocal
-            : VulkanNative.MemoryHostCoherent;
-        int memoryIndex = VulkanNative.FindMemoryType(requirements.memoryTypeBits, requiredMemory, preferredMemory, _memoryProperties);
-        VulkanNative.VkMemoryAllocateInfo allocateInfo = new()
-        {
-            sType = VulkanNative.StructureMemoryAllocateInfo,
-            allocationSize = requirements.size,
-            memoryTypeIndex = (uint)memoryIndex
-        };
-        ulong memory = 0;
+        VulkanMemoryAllocator.Allocation? allocation = null;
         try
         {
-            VulkanNative.Check(_vk.AllocateMemory(_vk.Device, &allocateInfo, null, &memory), "vkAllocateMemory(buffer)");
-            VulkanNative.Check(_vk.BindBufferMemory(_vk.Device, buffer, memory, 0), "vkBindBufferMemory");
-            void* mapped = null;
-            if (desc.HeapType != RhiHeapType.Default)
-            {
-                VulkanNative.Check(_vk.MapMemory(_vk.Device, memory, 0, requirements.size, 0, &mapped), "vkMapMemory(buffer)");
-            }
+            VulkanMemoryKind kind = desc.HeapType == RhiHeapType.Default ? VulkanMemoryKind.Buffer : VulkanMemoryKind.MappedBuffer;
+            allocation = _deviceMemory.AllocateResource(buffer, kind, out uint memoryFlags);
+            VulkanNative.Check(_vk.BindBufferMemory(_vk.Device, buffer, allocation.Memory, allocation.Offset), "vkBindBufferMemory");
 
             uint id = _nextBufferId++;
-            uint memoryFlags = _memoryProperties.GetMemoryTypeFlags(memoryIndex);
-            _buffers.Add(id, new BufferResource(buffer, memory, mapped, desc.SizeBytes, desc.Usage, desc.HeapType, memoryFlags));
+            _buffers.Add(id, new BufferResource(buffer, allocation, desc.SizeBytes, desc.Usage, desc.HeapType, memoryFlags));
             return new RhiBufferHandle(id);
         }
         catch
         {
-            if (memory != 0)
-            {
-                _vk.FreeMemory(_vk.Device, memory, null);
-            }
-
             _vk.DestroyBuffer(_vk.Device, buffer, null);
+            allocation?.Dispose();
             throw;
         }
     }
@@ -492,22 +476,13 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         };
         ulong image = 0;
         VulkanNative.Check(_vk.CreateImage(_vk.Device, &imageInfo, null, &image), "vkCreateImage");
-        ulong memory = 0;
+        VulkanMemoryAllocator.Allocation? allocation = null;
         ulong view = 0;
         ulong attachmentView = 0;
         try
         {
-            VulkanNative.VkMemoryRequirements requirements = default;
-            _vk.GetImageMemoryRequirements(_vk.Device, image, &requirements);
-            int memoryIndex = VulkanNative.FindMemoryType(requirements.memoryTypeBits, VulkanNative.MemoryDeviceLocal, 0, _memoryProperties);
-            VulkanNative.VkMemoryAllocateInfo allocateInfo = new()
-            {
-                sType = VulkanNative.StructureMemoryAllocateInfo,
-                allocationSize = requirements.size,
-                memoryTypeIndex = (uint)memoryIndex
-            };
-            VulkanNative.Check(_vk.AllocateMemory(_vk.Device, &allocateInfo, null, &memory), "vkAllocateMemory(image)");
-            VulkanNative.Check(_vk.BindImageMemory(_vk.Device, image, memory, 0), "vkBindImageMemory");
+            allocation = _deviceMemory.AllocateResource(image, VulkanMemoryKind.Image, out _);
+            VulkanNative.Check(_vk.BindImageMemory(_vk.Device, image, allocation.Memory, allocation.Offset), "vkBindImageMemory");
             VulkanNative.VkImageViewCreateInfo viewInfo = new()
             {
                 sType = VulkanNative.StructureImageViewCreateInfo,
@@ -534,7 +509,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             viewInfo.subresourceRange.layerCount = 1;
             VulkanNative.Check(_vk.CreateImageView(_vk.Device, &viewInfo, null, &attachmentView), "vkCreateImageView(attachment)");
             uint id = _nextTextureId++;
-            _textures.Add(id, new TextureResource(image, memory, view, attachmentView, desc.Width, desc.Height, desc.Format, usage, desc.MipLevels, desc.ArraySize));
+            _textures.Add(id, new TextureResource(image, allocation, view, attachmentView, desc.Width, desc.Height, desc.Format, usage, desc.MipLevels, desc.ArraySize));
             return new RhiTextureHandle(id);
         }
         catch
@@ -549,12 +524,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 _vk.DestroyImageView(_vk.Device, attachmentView, null);
             }
 
-            if (memory != 0)
-            {
-                _vk.FreeMemory(_vk.Device, memory, null);
-            }
-
             _vk.DestroyImage(_vk.Device, image, null);
+            allocation?.Dispose();
             throw;
         }
     }
@@ -2076,7 +2047,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                     uint id = _nextTextureId++;
                     _textures.Add(id, new TextureResource(
                         images[index],
-                        0,
+                        null,
                         view,
                         attachmentView,
                         extent.width,
@@ -2084,8 +2055,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                         ToRhiFormat(selectedFormat.format),
                         imageUsage,
                         1,
-                        1,
-                        ownsImage: false));
+                        1));
                     newTextures.Add(new RhiTextureHandle(id));
                 }
                 catch
@@ -2601,8 +2571,9 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         VulkanNative.VkMappedMemoryRange range = new()
         {
             sType = VulkanNative.StructureMappedMemoryRange,
-            memory = resource.Memory,
-            size = ulong.MaxValue
+            memory = resource.Allocation.Memory,
+            offset = resource.Allocation.Offset,
+            size = resource.Allocation.Size
         };
         VulkanNative.Check(_vk.FlushMappedMemoryRanges(_vk.Device, 1, &range), "vkFlushMappedMemoryRanges");
     }
@@ -2617,8 +2588,9 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         VulkanNative.VkMappedMemoryRange range = new()
         {
             sType = VulkanNative.StructureMappedMemoryRange,
-            memory = resource.Memory,
-            size = ulong.MaxValue
+            memory = resource.Allocation.Memory,
+            offset = resource.Allocation.Offset,
+            size = resource.Allocation.Size
         };
         VulkanNative.Check(_vk.InvalidateMappedMemoryRanges(_vk.Device, 1, &range), "vkInvalidateMappedMemoryRanges");
     }
@@ -2809,13 +2781,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             _freeBindlessIndices.Enqueue(resource.BindlessIndex);
         }
 
-        if (resource.Mapped != null)
-        {
-            _vk.UnmapMemory(_vk.Device, resource.Memory);
-        }
-
         _vk.DestroyBuffer(_vk.Device, resource.Buffer, null);
-        _vk.FreeMemory(_vk.Device, resource.Memory, null);
+        resource.Allocation.Dispose();
     }
 
     private void ReleaseTexture(TextureResource resource)
@@ -2838,10 +2805,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
         _vk.DestroyImageView(_vk.Device, resource.View, null);
         _vk.DestroyImageView(_vk.Device, resource.AttachmentView, null);
-        if (resource.OwnsImage)
+        if (resource.Allocation is { } allocation)
         {
             _vk.DestroyImage(_vk.Device, resource.Image, null);
-            _vk.FreeMemory(_vk.Device, resource.Memory, null);
+            allocation.Dispose();
         }
     }
 
@@ -4196,16 +4163,15 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
     internal sealed class BufferResource(
         ulong buffer,
-        ulong memory,
-        void* mapped,
+        VulkanMemoryAllocator.Allocation allocation,
         ulong size,
         RhiBufferUsage usage,
         RhiHeapType heapType,
         uint memoryFlags)
     {
         internal ulong Buffer { get; } = buffer;
-        internal ulong Memory { get; } = memory;
-        internal void* Mapped { get; } = mapped;
+        internal VulkanMemoryAllocator.Allocation Allocation { get; } = allocation;
+        internal void* Mapped => (void*)Allocation.Mapped;
         internal ulong Size { get; } = size;
         internal RhiBufferUsage Usage { get; } = usage;
         internal RhiHeapType HeapType { get; } = heapType;
@@ -4215,7 +4181,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
     internal sealed class TextureResource(
         ulong image,
-        ulong memory,
+        VulkanMemoryAllocator.Allocation? allocation,
         ulong view,
         ulong attachmentView,
         uint width,
@@ -4223,11 +4189,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         RhiFormat format,
         uint usage,
         uint mipLevels,
-        uint arraySize,
-        bool ownsImage = true)
+        uint arraySize)
     {
         internal ulong Image { get; } = image;
-        internal ulong Memory { get; } = memory;
+        internal VulkanMemoryAllocator.Allocation? Allocation { get; } = allocation;
         internal ulong View { get; } = view;
         internal ulong AttachmentView { get; } = attachmentView;
         internal uint Width { get; } = width;
@@ -4236,7 +4201,6 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         internal uint Usage { get; } = usage;
         internal uint MipLevels { get; } = mipLevels;
         internal uint ArraySize { get; } = arraySize;
-        internal bool OwnsImage { get; } = ownsImage;
         internal uint Layout { get; set; }
         internal uint BindlessIndex { get; set; } = uint.MaxValue;
         internal uint BindlessUavIndex { get; set; } = uint.MaxValue;

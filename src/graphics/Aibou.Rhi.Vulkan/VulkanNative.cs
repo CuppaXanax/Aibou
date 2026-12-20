@@ -29,6 +29,11 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal const uint StructureFenceCreateInfo = 8;
     internal const uint StructureBufferCreateInfo = 12;
     internal const uint StructureMemoryAllocateInfo = 5;
+    internal const uint StructureMemoryDedicatedRequirements = 1000127000;
+    internal const uint StructureMemoryDedicatedAllocateInfo = 1000127001;
+    internal const uint StructureBufferMemoryRequirementsInfo2 = 1000146000;
+    internal const uint StructureImageMemoryRequirementsInfo2 = 1000146001;
+    internal const uint StructureMemoryRequirements2 = 1000146003;
     internal const uint StructureMappedMemoryRange = 6;
     internal const uint StructureImageCreateInfo = 14;
     internal const uint StructureImageViewCreateInfo = 15;
@@ -220,7 +225,7 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal delegate* unmanaged<nint, ulong, ulong, ulong, ulong, uint*, int> AcquireNextImage;
     internal delegate* unmanaged<nint, VkPresentInfo*, int> QueuePresent;
     internal delegate* unmanaged<nint, VkBufferCreateInfo*, void*, ulong*, int> CreateBuffer;
-    internal delegate* unmanaged<nint, ulong, VkMemoryRequirements*, void> GetBufferMemoryRequirements;
+    internal delegate* unmanaged<nint, VkResourceMemoryRequirementsInfo2*, VkMemoryRequirements2*, void> GetBufferMemoryRequirements2;
     internal delegate* unmanaged<nint, VkMemoryAllocateInfo*, void*, ulong*, int> AllocateMemory;
     internal delegate* unmanaged<nint, ulong, ulong, ulong, int> BindBufferMemory;
     internal delegate* unmanaged<nint, ulong, ulong, ulong, uint, void**, int> MapMemory;
@@ -230,7 +235,7 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal delegate* unmanaged<nint, ulong, void*, void> FreeMemory;
     internal delegate* unmanaged<nint, ulong, void*, void> DestroyBuffer;
     internal delegate* unmanaged<nint, VkImageCreateInfo*, void*, ulong*, int> CreateImage;
-    internal delegate* unmanaged<nint, ulong, VkMemoryRequirements*, void> GetImageMemoryRequirements;
+    internal delegate* unmanaged<nint, VkResourceMemoryRequirementsInfo2*, VkMemoryRequirements2*, void> GetImageMemoryRequirements2;
     internal delegate* unmanaged<nint, ulong, ulong, ulong, int> BindImageMemory;
     internal delegate* unmanaged<nint, ulong, void*, void> DestroyImage;
     internal delegate* unmanaged<nint, VkImageViewCreateInfo*, void*, ulong*, int> CreateImageView;
@@ -378,7 +383,7 @@ internal sealed unsafe class VulkanNative : IDisposable
         AcquireNextImage = (delegate* unmanaged<nint, ulong, ulong, ulong, ulong, uint*, int>)GetDevice("vkAcquireNextImageKHR", required: false);
         QueuePresent = (delegate* unmanaged<nint, VkPresentInfo*, int>)GetDevice("vkQueuePresentKHR", required: false);
         CreateBuffer = (delegate* unmanaged<nint, VkBufferCreateInfo*, void*, ulong*, int>)GetDevice("vkCreateBuffer");
-        GetBufferMemoryRequirements = (delegate* unmanaged<nint, ulong, VkMemoryRequirements*, void>)GetDevice("vkGetBufferMemoryRequirements");
+        GetBufferMemoryRequirements2 = (delegate* unmanaged<nint, VkResourceMemoryRequirementsInfo2*, VkMemoryRequirements2*, void>)GetDevice("vkGetBufferMemoryRequirements2");
         AllocateMemory = (delegate* unmanaged<nint, VkMemoryAllocateInfo*, void*, ulong*, int>)GetDevice("vkAllocateMemory");
         BindBufferMemory = (delegate* unmanaged<nint, ulong, ulong, ulong, int>)GetDevice("vkBindBufferMemory");
         MapMemory = (delegate* unmanaged<nint, ulong, ulong, ulong, uint, void**, int>)GetDevice("vkMapMemory");
@@ -388,7 +393,7 @@ internal sealed unsafe class VulkanNative : IDisposable
         FreeMemory = (delegate* unmanaged<nint, ulong, void*, void>)GetDevice("vkFreeMemory");
         DestroyBuffer = (delegate* unmanaged<nint, ulong, void*, void>)GetDevice("vkDestroyBuffer");
         CreateImage = (delegate* unmanaged<nint, VkImageCreateInfo*, void*, ulong*, int>)GetDevice("vkCreateImage");
-        GetImageMemoryRequirements = (delegate* unmanaged<nint, ulong, VkMemoryRequirements*, void>)GetDevice("vkGetImageMemoryRequirements");
+        GetImageMemoryRequirements2 = (delegate* unmanaged<nint, VkResourceMemoryRequirementsInfo2*, VkMemoryRequirements2*, void>)GetDevice("vkGetImageMemoryRequirements2");
         BindImageMemory = (delegate* unmanaged<nint, ulong, ulong, ulong, int>)GetDevice("vkBindImageMemory");
         DestroyImage = (delegate* unmanaged<nint, ulong, void*, void>)GetDevice("vkDestroyImage");
         CreateImageView = (delegate* unmanaged<nint, VkImageViewCreateInfo*, void*, ulong*, int>)GetDevice("vkCreateImageView");
@@ -874,6 +879,51 @@ internal sealed unsafe class VulkanNative : IDisposable
                 return ((VkMemoryType*)pointer)[index].PropertyFlags;
             }
         }
+
+        internal ulong GetHeapSize(uint type)
+        {
+            fixed (byte* types = MemoryTypesData, heaps = MemoryHeapsData)
+            {
+                uint index = ((VkMemoryType*)types)[type].HeapIndex;
+                // VkMemoryHeap is a VkDeviceSize followed by flags and alignment padding.
+                return *(ulong*)(heaps + index * 16);
+            }
+        }
+    }
+
+    // VkBufferMemoryRequirementsInfo2 and VkImageMemoryRequirementsInfo2 share this layout.
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkResourceMemoryRequirementsInfo2
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal ulong resource;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkMemoryRequirements2
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal VkMemoryRequirements memoryRequirements;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkMemoryDedicatedRequirements
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal uint prefersDedicatedAllocation;
+        internal uint requiresDedicatedAllocation;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkMemoryDedicatedAllocateInfo
+    {
+        internal uint sType;
+        internal void* pNext;
+        internal ulong image;
+        internal ulong buffer;
     }
 
     [StructLayout(LayoutKind.Sequential)]

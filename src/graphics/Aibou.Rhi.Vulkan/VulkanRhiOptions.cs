@@ -29,4 +29,10 @@ public sealed class VulkanRhiOptions
 
     /// <summary>Gets or sets the root-constant dynamic uniform buffer ring capacity in bytes.</summary>
     public int RootConstantRingBytes { get; set; } = 1024 * 1024;
+
+    /// <summary>Gets or sets the target size of each shared memory block. Larger resources get their own block.</summary>
+    public ulong MemoryBlockBytes { get; set; } = 16 * 1024 * 1024;
+
+    /// <summary>Gets or sets the maximum live memory blocks, including dedicated allocations, capped by the device limit.</summary>
+    public uint MaxMemoryBlocks { get; set; } = uint.MaxValue;
 }
