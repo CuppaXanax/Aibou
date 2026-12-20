@@ -1,0 +1,62 @@
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Aibou.Rhi.WebGpu;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+public sealed class RhiCapacityTests
+{
+    [Fact]
+    public void WebGpuRejectsExcessAttachmentsBeforeAllocatingPipelineOrRecording()
+    {
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions());
+        Assert.Equal(4, device.Capabilities.MaxColorAttachments);
+        var desc = new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = default,
+            PixelShaderBytecode = default,
+            ColorTargetFormats = new RhiFormat[5]
+        };
+        Assert.Throws<ArgumentOutOfRangeException>(() => device.CreateGraphicsPipeline(desc));
+        var pipeline = device.CreateGraphicsPipeline(desc with
+        {
+            ColorTargetFormats = Enumerable.Repeat(RhiFormat.R8G8B8A8_UNorm, 4).ToArray()
+        });
+        Assert.True(pipeline.IsValid);
+        device.BeginFrame();
+        var commands = device.AcquireCommandList();
+        commands.SetRenderTargets(new RhiTextureHandle[4]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => commands.SetRenderTargets(new RhiTextureHandle[5]));
+        device.Submit(commands);
+        device.EndFrame();
+        device.DestroyPipeline(pipeline);
+    }
+
+    [Fact]
+    public void D3D12ResourceGrowthPreservesLiveHandlesAndReusesReleasedSlots()
+    {
+        var table = new D3D12ResourceTable<int>(2);
+        uint first = table.Allocate();
+        Assert.NotEqual(0u, first);
+        table[first] = 42;
+        uint second = table.Allocate();
+        uint third = table.Allocate();
+        Assert.NotEqual(first, third);
+        Assert.Equal(42, table[first]);
+        table.Release(second);
+        Assert.Equal(second, table.Allocate());
+    }
+
+    [Fact]
+    public void D3D12DescriptorPreflightRejectsPartialFitsAndReusesFreedSlots()
+    {
+        var slots = new D3D12DescriptorSlots(2, "test");
+        int first = slots.Allocate();
+        Assert.Throws<InvalidOperationException>(() => slots.EnsureAvailable(2));
+        Assert.NotEqual(first, slots.Allocate());
+        Assert.Throws<InvalidOperationException>(() => slots.Allocate());
+        slots.Release(first);
+        Assert.Equal(first, slots.Allocate());
+    }
+}

@@ -14,6 +14,36 @@ namespace Aibou.IntegrationTests;
 public sealed class D3D12RhiIntegrationTests
 {
     [Fact]
+    public void D3D12RejectsAttachmentAndTlasCapacityOverflow()
+    {
+        using var device = new D3D12RhiDevice(new D3D12RhiOptions());
+        Assert.Equal(8, device.Capabilities.MaxColorAttachments);
+        Assert.Throws<ArgumentOutOfRangeException>(() => device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = default,
+            PixelShaderBytecode = default,
+            ColorTargetFormats = new RhiFormat[9]
+        }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => device.CreateMeshPipeline(new RhiMeshPipelineDesc
+        {
+            MeshShaderBytecode = default,
+            ColorTargetFormats = new RhiFormat[9]
+        }));
+        device.BeginFrame();
+        var commands = device.AcquireCommandList();
+        Assert.Throws<ArgumentOutOfRangeException>(() => commands.SetRenderTargets(new RhiTextureHandle[9]));
+        if (device.Capabilities.SupportsRayTracing)
+        {
+            var tlas = device.CreateTopLevelAS(1);
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                device.UpdateTopLevelAS(commands, tlas, new RhiRayTracingInstance[2]));
+            device.DestroyAccelerationStructure(tlas);
+        }
+        device.Submit(commands);
+        device.EndFrame();
+    }
+
+    [Fact]
     public void D3D12Rhi_ReportsGpuPassTimestampsAndUploadBytes()
     {
         using IAibouHost host = AibouHostBuilder.Create()

@@ -9,6 +9,28 @@ namespace Aibou.IntegrationTests;
 [Trait(TestCategory.Name, TestCategory.Gpu)]
 public sealed class VulkanRhiWave1Tests
 {
+    [Fact]
+    public void VulkanRejectsAttachmentCapacityOverflow()
+    {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
+        using var device = new VulkanRhiDevice(new VulkanRhiOptions());
+        Assert.Equal(4, device.Capabilities.MaxColorAttachments);
+        Assert.Throws<ArgumentOutOfRangeException>(() => device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = default,
+            PixelShaderBytecode = default,
+            ColorTargetFormats = new RhiFormat[5]
+        }));
+        device.BeginFrame();
+        using var commands = (VulkanCommandList)device.AcquireCommandList();
+        Assert.Throws<ArgumentOutOfRangeException>(() => commands.SetRenderTargets(new RhiTextureHandle[5]));
+        device.Submit(commands);
+        device.EndFrame();
+    }
+
     private const string TriangleShader = """
         cbuffer DrawConstants : register(b0)
         {
