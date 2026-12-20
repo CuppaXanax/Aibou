@@ -9,24 +9,25 @@ namespace Aibou.Rendering.RenderGraph;
 /// </summary>
 public sealed class RenderGraph : IDisposable
 {
-    private const int MaxResources = 256;
-    private const int MaxUsages = 1024;
-    private const int MaxCopies = 128;
-    private const int MaxProfiledPasses = 64;
+    private const int InitialResourceCapacity = 256;
+    private const int InitialUsageCapacity = 1024;
+    private const int InitialCopyCapacity = 128;
+    private const int InitialProfileCapacity = 64;
+    private const int BarrierBatchSize = 32;
 
     private readonly IRhiDevice _device;
     private readonly List<PassEntry> _passes = [];
     private readonly List<IRenderPass> _passView = [];
-    private readonly GraphTextureNode[] _resources = new GraphTextureNode[MaxResources];
-    private readonly ResourceUsageEntry[] _usages = new ResourceUsageEntry[MaxUsages];
-    private readonly GraphCopyEntry[] _copies = new GraphCopyEntry[MaxCopies];
-    private readonly RhiResourceBarrier[] _barrierScratch = new RhiResourceBarrier[32];
+    private GraphTextureNode[] _resources = new GraphTextureNode[InitialResourceCapacity];
+    private ResourceUsageEntry[] _usages = new ResourceUsageEntry[InitialUsageCapacity];
+    private GraphCopyEntry[] _copies = new GraphCopyEntry[InitialCopyCapacity];
+    private readonly RhiResourceBarrier[] _barrierScratch = new RhiResourceBarrier[BarrierBatchSize];
     private readonly Dictionary<RenderGraphTextureKey, PooledTexture> _transientPool = [];
     private readonly Dictionary<RenderGraphTextureKey, HistoryTexturePair> _historyPool = [];
     private readonly List<RenderGraphTextureKey> _historyKeys = [];
     private readonly RenderGraphBuilder _builder;
     private readonly RenderGraphContext _context = new();
-    private readonly RenderPassProfileEntry[] _lastPassProfiles = new RenderPassProfileEntry[MaxProfiledPasses];
+    private RenderPassProfileEntry[] _lastPassProfiles = new RenderPassProfileEntry[InitialProfileCapacity];
     private int _lastPassProfileCount;
     private long _frameStartTimestamp;
 
@@ -41,7 +42,7 @@ public sealed class RenderGraph : IDisposable
     public int PassCount => _passes.Count;
     /// <summary>Gets the passes.</summary>
     public IReadOnlyList<IRenderPass> Passes => _passView;
-    /// <summary>Gets the cost of the latest compiled frame.</summary>
+    /// <summary>Gets cumulative work across completed scopes since <see cref="BeginFrame"/>.</summary>
     public RenderGraphCost LastFrameCost { get; private set; }
     /// <summary>Gets or sets the last frame barrier count.</summary>
     public int LastFrameBarrierCount { get; private set; }
@@ -98,10 +99,13 @@ public sealed class RenderGraph : IDisposable
     {
         _activeViewIndex = -1;
         _frameStartTimestamp = Stopwatch.GetTimestamp();
+        Array.Clear(_lastPassProfiles, 0, _lastPassProfileCount);
+        Array.Clear(_resources, 0, _resourceCount);
         _lastPassProfileCount = 0;
         _resourceCount = 0;
         _usageCount = 0;
         _copyCount = 0;
+        LastFrameCost = default;
         LastFrameBarrierCount = 0;
 
         for (int i = 0; i < _historyKeys.Count; i++)
@@ -131,12 +135,22 @@ public sealed class RenderGraph : IDisposable
         }
     }
 
-    /// <summary>Imports an external texture resource and returns its backend handle.</summary>
+    private static void EnsureCapacity<T>(ref T[] entries, int required)
+    {
+        if (required > entries.Length)
+        {
+            int capacity = (int)System.Math.Min(Array.MaxLength, entries.Length * 2L);
+            Array.Resize(ref entries, System.Math.Max(required, capacity));
+        }
+    }
+
+    /// <summary>Imports an external texture resource and returns its frame-local identifier.</summary>
     public RenderGraphResourceId ImportExternalTexture(string name, RhiTextureHandle handle, RhiResourceState initialState) =>
         ImportExternalTexture(name, handle, initialState, -1);
 
     internal RenderGraphResourceId ImportExternalTexture(string name, RhiTextureHandle handle, RhiResourceState initialState, int viewIndex)
     {
+        EnsureCapacity(ref _resources, _resourceCount + 1);
         int idx = _resourceCount++;
         _resources[idx] = new GraphTextureNode
         {
@@ -183,6 +197,7 @@ public sealed class RenderGraph : IDisposable
             return existing;
         }
 
+        EnsureCapacity(ref _resources, _resourceCount + 1);
         RhiTextureHandle handle;
         RhiResourceState initialState;
         var key = new RenderGraphTextureKey(name, _activeViewIndex);
@@ -239,6 +254,7 @@ public sealed class RenderGraph : IDisposable
             }
         }
 
+        EnsureCapacity(ref _resources, _resourceCount + 2);
         bool matches = exists
             && pair.Desc.Width == desc.Width
             && pair.Desc.Height == desc.Height
@@ -319,13 +335,18 @@ public sealed class RenderGraph : IDisposable
         return (new RenderGraphResourceId(currentIdx), new RenderGraphResourceId(prevIdx));
     }
 
+    private static void ValidateIndex(int index, int count, string name)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index, name);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, count, name);
+    }
+
     internal void RecordCopy(int passIndex, int srcIndex, int dstIndex)
     {
-        if (srcIndex < 0 || srcIndex >= _resourceCount || dstIndex < 0 || dstIndex >= _resourceCount || _copyCount >= MaxCopies)
-        {
-            return;
-        }
-
+        ValidateIndex(passIndex, _passes.Count, nameof(passIndex));
+        ValidateIndex(srcIndex, _resourceCount, nameof(srcIndex));
+        ValidateIndex(dstIndex, _resourceCount, nameof(dstIndex));
+        EnsureCapacity(ref _copies, _copyCount + 1);
         _copies[_copyCount++] = new GraphCopyEntry
         {
             PassIndex = passIndex,
@@ -337,11 +358,9 @@ public sealed class RenderGraph : IDisposable
 
     internal void RecordUsage(int passIndex, int resourceIndex, RhiResourceState state)
     {
-        if (resourceIndex < 0 || resourceIndex >= _resourceCount || _usageCount >= MaxUsages)
-        {
-            return;
-        }
-
+        ValidateIndex(passIndex, _passes.Count, nameof(passIndex));
+        ValidateIndex(resourceIndex, _resourceCount, nameof(resourceIndex));
+        EnsureCapacity(ref _usages, _usageCount + 1);
         _usages[_usageCount++] = new ResourceUsageEntry
         {
             PassIndex = passIndex,
@@ -493,10 +512,16 @@ public sealed class RenderGraph : IDisposable
                 int rIdx = _usages[u].ResourceIndex;
                 RhiResourceState desired = _usages[u].DesiredState;
                 RhiResourceState current = _resources[rIdx].CurrentState;
-                if ((current != desired || desired == RhiResourceState.UnorderedAccess) && barrierCount < _barrierScratch.Length)
+                if (current != desired || desired == RhiResourceState.UnorderedAccess)
                 {
                     _barrierScratch[barrierCount++] = RhiResourceBarrier.Transition(_resources[rIdx].Handle, current, desired);
                     _resources[rIdx].CurrentState = desired;
+                    if (barrierCount == _barrierScratch.Length)
+                    {
+                        cmd.ResourceBarrier(_barrierScratch);
+                        LastFrameBarrierCount += barrierCount;
+                        barrierCount = 0;
+                    }
                 }
             }
 
@@ -518,28 +543,26 @@ public sealed class RenderGraph : IDisposable
                 cmd.EndProfileScope();
             }
             long t1 = Stopwatch.GetTimestamp();
-            if (_lastPassProfileCount < _lastPassProfiles.Length)
+            EnsureCapacity(ref _lastPassProfiles, _lastPassProfileCount + 1);
+            double gpuStart = 0;
+            double gpuDuration = 0;
+            ReadOnlySpan<GpuPassTiming> gpuPasses = _device.GetLastGpuPassTimings();
+            for (int i = 0; i < gpuPasses.Length; i++)
             {
-                double gpuStart = 0;
-                double gpuDuration = 0;
-                ReadOnlySpan<GpuPassTiming> gpuPasses = _device.GetLastGpuPassTimings();
-                for (int i = 0; i < gpuPasses.Length; i++)
+                if (!string.Equals(gpuPasses[i].Name, pass.Name, StringComparison.Ordinal))
                 {
-                    if (!string.Equals(gpuPasses[i].Name, pass.Name, StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    gpuStart = gpuPasses[i].StartMs;
-                    gpuDuration = gpuPasses[i].DurationMs;
-                    break;
+                    continue;
                 }
-                _lastPassProfiles[_lastPassProfileCount++] = new RenderPassProfileEntry(
-                    pass.Name,
-                    (t0 - _frameStartTimestamp) * 1000.0 / Stopwatch.Frequency,
-                    (t1 - t0) * 1000.0 / Stopwatch.Frequency,
-                    gpuStart, gpuDuration);
+
+                gpuStart = gpuPasses[i].StartMs;
+                gpuDuration = gpuPasses[i].DurationMs;
+                break;
             }
+            _lastPassProfiles[_lastPassProfileCount++] = new RenderPassProfileEntry(
+                pass.Name,
+                (t0 - _frameStartTimestamp) * 1000.0 / Stopwatch.Frequency,
+                (t1 - t0) * 1000.0 / Stopwatch.Frequency,
+                gpuStart, gpuDuration);
         }
 
         // Ensure external backbuffer returns to Present or RenderTarget state cleanly,
@@ -565,7 +588,6 @@ public sealed class RenderGraph : IDisposable
                     _resources[r].CurrentState = RhiResourceState.Present;
                     LastFrameBarrierCount++;
                 }
-                LastFrameCost = new RenderGraphCost(_passes.Count, _resourceCount, _usageCount, _copyCount, LastFrameBarrierCount);
             }
             else if (_resources[r].HistoryKey is { } histKey)
             {
@@ -592,6 +614,8 @@ public sealed class RenderGraph : IDisposable
                 }
             }
         }
+
+        LastFrameCost = new RenderGraphCost(_lastPassProfileCount, _resourceCount, _usageCount, _copyCount, LastFrameBarrierCount);
     }
 
     /// <summary>Clears transient pool.</summary>

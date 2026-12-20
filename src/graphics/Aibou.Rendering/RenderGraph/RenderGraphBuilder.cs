@@ -13,7 +13,7 @@ public sealed class RenderGraphBuilder
     internal void SetCurrentPass(int passIndex) => _currentPassIndex = passIndex;
     internal void SetViewIndex(int viewIndex) => _viewIndex = viewIndex;
 
-    /// <summary>Finds the texture entry associated with the supplied handle.</summary>
+    /// <summary>Finds a named texture or returns <see cref="RenderGraphResourceId.Invalid"/>. Check optional dependencies before recording them.</summary>
     public RenderGraphResourceId FindTexture(string name) => _graph.FindTexture(name);
     /// <summary>Finds a texture declared in a particular screen-view scope.</summary>
     internal RenderGraphResourceId FindTexture(string name, int viewIndex) => _graph.FindTexture(name, viewIndex);
@@ -41,6 +41,7 @@ public sealed class RenderGraphBuilder
         _graph.DeclareHistoryTexture(name, desc);
 
     /// <summary>Declares a texture dependency for this render-graph pass.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The resource index is outside this frame's declared textures.</exception>
     public void UseTexture(RenderGraphResourceId resource, RhiResourceState requiredState) =>
         _graph.RecordUsage(_currentPassIndex, resource.Index, requiredState);
 
@@ -49,6 +50,7 @@ public sealed class RenderGraphBuilder
     /// </summary>
     /// <param name="src">Source texture resource identifier.</param>
     /// <param name="dst">Destination texture resource identifier.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Either index is outside this frame's declared textures.</exception>
     public void CopyTexture(RenderGraphResourceId src, RenderGraphResourceId dst) =>
         _graph.RecordCopy(_currentPassIndex, src.Index, dst.Index);
 }

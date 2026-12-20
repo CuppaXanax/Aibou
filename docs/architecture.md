@@ -94,7 +94,8 @@ Aibou partitions memory into explicit, budgeted domains tracked by `MemoryBudget
 | Domain | Backing Store | Lifecycle | Steady-State GC Impact |
 |---|---|---|---|
 | **Managed Transient** | Gameplay/app heap | Standard .NET GC | Engine allocates **0 bytes/frame** in steady state; gameplay is free to write idiomatic C#. |
-| **Unmanaged Frame Arena** | `NativeMemory.AlignedAlloc` (`LinearArena`) | Reset once per frame | Zero GC pressure; used for draw packets, render graph transient tables, bone palettes, and barrier lists. |
+| **Render Graph Frame Tables** | Reusable managed arrays and fixed barrier scratch | Reset once per frame | Tables grow on demand; no allocations at warmed capacity. |
+| **Unmanaged Frame Arena** | `NativeMemory.AlignedAlloc` (`LinearArena`) | Reset once per frame | Zero GC pressure; used for draw packets and bone palettes. |
 | **Unmanaged Persistent Pool** | `UnmanagedPool<T>` (generational handles) | Explicit create/destroy | Fixed-capacity contiguous storage for GPU resource descriptors, mesh headers, and animation instances. |
 | **GPU Upload Ring** | Mapped D3D12 `UPLOAD` heap | Triple-buffered per frame | Bounded ring buffer with fence retirement; dynamic uploads respect explicit frame transfer budgets. |
 | **GPU Resident** | D3D12 `DEFAULT` heap | Explicit residency & eviction | Budgeted VRAM pools for meshes, textures, acceleration structures, and transient render graph targets. |

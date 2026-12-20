@@ -13,7 +13,7 @@ public readonly struct RenderGraphCost
         Barriers = barriers;
     }
 
-    /// <summary>Gets the pass count.</summary>
+    /// <summary>Gets the number of pass executions, counting each screen view separately.</summary>
     public int Passes { get; }
     /// <summary>Gets the resource count.</summary>
     public int Resources { get; }

@@ -11,7 +11,7 @@ Modern AAA renderers compose dozens of passes (shadow maps, visibility/G-buffer,
 ### 1. Extensible Render Graph (`Aibou.Rendering.RenderGraph`)
 - Each frame, registered `IRenderPass` instances declare their resource reads, writes, render targets, and transient allocations via `RenderGraphBuilder`.
 - The graph compiles a deterministic pass execution order, synthesizes minimal `RhiResourceBarrier` transitions, and aliases transient GPU textures whose lifetimes do not overlap.
-- All graph nodes, edges, and barrier arrays are backed by pre-allocated arrays / `LinearArena` storage reset per frame — **0 managed allocations** in steady state.
+- Resource, usage, copy, and pass-profile arrays grow on demand and retain capacity across frames. Barriers flush in declaration order in bounded batches — **0 managed allocations** after warm-up at a stable workload.
 - Third-party and application passes implement the public `IRenderPass` interface and register via `AibouHostBuilder.AddRenderPass<T>()` with explicit ordering anchors (`Before`, `After`, `Stage`).
 
 ### 2. Forward, Deferred, and Hybrid Strategies
