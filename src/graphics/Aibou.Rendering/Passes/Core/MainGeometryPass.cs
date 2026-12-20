@@ -102,8 +102,8 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         _hasGi = options.EnableProbeGi;
         if (_hasGi)
         {
-            _giProbesA = builder.FindTexture("GiProbesA");
-            _giProbesB = builder.FindTexture("GiProbesB");
+            _giProbesA = builder.FindTexture(ProbeAtlasNames.A);
+            _giProbesB = builder.FindTexture(ProbeAtlasNames.B);
             builder.UseTexture(_giProbesA, RhiResourceState.ShaderResource);
             builder.UseTexture(_giProbesB, RhiResourceState.ShaderResource);
         }

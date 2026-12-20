@@ -5,6 +5,12 @@ using Aibou.Rhi;
 
 namespace Aibou.Rendering.RenderGraph;
 
+internal static class ProbeAtlasNames
+{
+    internal const string A = "GiProbesA";
+    internal const string B = "GiProbesB";
+}
+
 /// <summary>
 /// Schedules built-in and application-defined render passes each frame, pooling transient GPU textures and inserting explicit resource state barriers without steady-state managed allocations.
 /// </summary>
@@ -469,7 +475,7 @@ public sealed class RenderGraph : IDisposable
         clearState = default;
         ref GraphTextureNode node = ref _resources[index];
         if (node.IsExternal || node.HistoryKey.HasValue ||
-            node.Name is "GiProbesA" or "GiProbesB" || node.ViewIndex != viewIndex ||
+            node.Name is ProbeAtlasNames.A or ProbeAtlasNames.B || node.ViewIndex != viewIndex ||
             _firstUsePass[index] < 0 || !node.Handle.IsValid ||
             node.Desc.Width == 0 || node.Desc.Height == 0 || node.Desc.MipLevels != 1 || node.Desc.ArraySize != 1 ||
             node.Desc.Format is <= RhiFormat.Unknown or > RhiFormat.ASTC_4x4_UNorm ||

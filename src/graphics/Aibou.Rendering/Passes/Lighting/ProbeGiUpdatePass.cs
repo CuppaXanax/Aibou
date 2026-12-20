@@ -40,11 +40,11 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
 
         uint atlasW = System.Math.Max(6u, renderer.GiAtlasWidth);
         uint atlasH = System.Math.Max(4u, renderer.GiAtlasHeight);
-        var descA = new RhiTextureDesc(atlasW, atlasH, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "GiProbesA");
-        var descB = new RhiTextureDesc(atlasW, atlasH, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "GiProbesB");
+        var descA = new RhiTextureDesc(atlasW, atlasH, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: ProbeAtlasNames.A);
+        var descB = new RhiTextureDesc(atlasW, atlasH, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: ProbeAtlasNames.B);
 
-        _probesA = builder.DeclareTransientTexture("GiProbesA", descA);
-        _probesB = builder.DeclareTransientTexture("GiProbesB", descB);
+        _probesA = builder.DeclareTransientTexture(ProbeAtlasNames.A, descA);
+        _probesB = builder.DeclareTransientTexture(ProbeAtlasNames.B, descB);
 
         if (!renderer.UpdateGiThisFrame)
         {
