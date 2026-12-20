@@ -25,6 +25,9 @@ public readonly record struct RhiDeviceCapabilities(
     bool SupportsIndirectDraw,
     bool SupportsWaveOps)
 {
+    /// <summary>Maximum simultaneous color attachments for pipelines and render-target binding, excluding depth. Zero means unspecified.</summary>
+    public int MaxColorAttachments { get; init; }
+
     /// <summary>Gets the typed shader target selected for this device.</summary>
     public RhiShaderTarget ShaderTarget { get; init; }
 

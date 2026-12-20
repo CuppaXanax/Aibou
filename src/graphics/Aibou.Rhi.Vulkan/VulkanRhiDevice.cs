@@ -8,6 +8,7 @@ namespace Aibou.Rhi.Vulkan;
 /// <summary>Vulkan 1.3 implementation of the Aibou rendering hardware interface.</summary>
 public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 {
+    internal const int ColorAttachmentLimit = 4;
     private const int FrameSlotCount = 3;
     private const int MaxCommandListsPerFrameSlot = 1024;
     private const int MaxFrameCommandBuffers = MaxCommandListsPerFrameSlot + 3;
@@ -264,6 +265,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 SupportsWaveOps: false)
             {
                 ShaderTarget = RhiShaderTarget.Hlsl6_6,
+                MaxColorAttachments = ColorAttachmentLimit,
                 SupportsTextureCompressionBc = supportsBcTextures
             };
             _offscreenTexture = CreateTexture(new RhiTextureDesc(
@@ -737,10 +739,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     {
         ArgumentNullException.ThrowIfNull(desc);
         ThrowIfDisposed();
-        if (desc.ColorTargetFormats.Length > 4)
-        {
-            throw new ArgumentOutOfRangeException(nameof(desc), "Vulkan graphics pipelines support up to four color attachments.");
-        }
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(desc.ColorTargetFormats.Length, ColorAttachmentLimit, nameof(desc));
 
         if (desc.TargetBlends is { } targetBlends && targetBlends.Length != desc.ColorTargetFormats.Length)
         {

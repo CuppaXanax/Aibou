@@ -199,9 +199,10 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(colorTargets.Length, D3D12RhiDevice.ColorAttachmentLimit, nameof(colorTargets));
         _boundKind = RhiPipelineKind.Graphics;
-        D3D12_CPU_DESCRIPTOR_HANDLE* rtvs = stackalloc D3D12_CPU_DESCRIPTOR_HANDLE[8];
-        uint count = (uint)System.Math.Min(colorTargets.Length, 8);
+        D3D12_CPU_DESCRIPTOR_HANDLE* rtvs = stackalloc D3D12_CPU_DESCRIPTOR_HANDLE[D3D12RhiDevice.ColorAttachmentLimit];
+        uint count = (uint)colorTargets.Length;
         for (int i = 0; i < count; i++)
         {
             rtvs[i] = _device.GetRtvHandle(colorTargets[i]);

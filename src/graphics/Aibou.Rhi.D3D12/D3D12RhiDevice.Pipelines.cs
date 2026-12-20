@@ -48,6 +48,9 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Creates a graphics pipeline.</summary>
     public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
     {
+        ArgumentNullException.ThrowIfNull(desc);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(desc.ColorTargetFormats.Length, ColorAttachmentLimit, nameof(desc));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(desc.TargetBlends?.Length ?? 0, ColorAttachmentLimit, nameof(desc));
         uint id = AllocatePipelineSlot();
 
         int elemCount = desc.VertexLayout.Length;
@@ -116,7 +119,7 @@ public sealed unsafe partial class D3D12RhiDevice
                     SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 }
                 };
 
-                for (int i = 0; i < desc.ColorTargetFormats.Length && i < 8; i++)
+                for (int i = 0; i < desc.ColorTargetFormats.Length; i++)
                 {
                     psoDesc.RTVFormats[i] = ToDxgiFormat(desc.ColorTargetFormats[i]);
                 }
@@ -170,6 +173,9 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Creates a mesh-shader pipeline.</summary>
     public RhiPipelineHandle CreateMeshPipeline(RhiMeshPipelineDesc desc)
     {
+        ArgumentNullException.ThrowIfNull(desc);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(desc.ColorTargetFormats.Length, ColorAttachmentLimit, nameof(desc));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(desc.TargetBlends?.Length ?? 0, ColorAttachmentLimit, nameof(desc));
         if (_device2 == null || Capabilities.MeshShaderTier < 1)
         {
             throw new NotSupportedException("D3D12 adapter does not support mesh shader pipelines (MeshShaderTier < 1).");
@@ -226,7 +232,7 @@ public sealed unsafe partial class D3D12RhiDevice
             writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL, in depthStencil, 4);
 
             var rtvFormats = new D3D12_RT_FORMAT_ARRAY { NumRenderTargets = (uint)desc.ColorTargetFormats.Length };
-            for (int i = 0; i < desc.ColorTargetFormats.Length && i < 8; i++)
+            for (int i = 0; i < desc.ColorTargetFormats.Length; i++)
             {
                 rtvFormats.RTFormats[i] = ToDxgiFormat(desc.ColorTargetFormats[i]);
             }

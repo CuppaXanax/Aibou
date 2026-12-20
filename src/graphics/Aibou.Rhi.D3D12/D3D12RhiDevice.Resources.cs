@@ -73,10 +73,10 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Creates a GPU buffer.</summary>
     public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc)
     {
-        uint id = _nextBufferHandle++;
-        if (id >= MaxBuffers)
+        bool needsSrv = (desc.Usage & RhiBufferUsage.ShaderResource) != 0 && desc.StructureStrideBytes > 0;
+        if (needsSrv)
         {
-            throw new InvalidOperationException("D3D12 buffer table exhausted.");
+            _bindlessSlots.EnsureAvailable(1);
         }
 
         ulong alignedSize = (desc.Usage & RhiBufferUsage.Constant) != 0
@@ -112,9 +112,9 @@ public sealed unsafe partial class D3D12RhiDevice
 
         BindlessDescriptorIndex bindless = BindlessDescriptorIndex.Invalid;
 
-        if ((desc.Usage & RhiBufferUsage.ShaderResource) != 0 && desc.StructureStrideBytes > 0)
+        if (needsSrv)
         {
-            uint slot = AllocateBindlessSlot();
+            uint slot = (uint)_bindlessSlots.Allocate();
             var srvDesc = new D3D12_SHADER_RESOURCE_VIEW_DESC
             {
                 Format = DXGI_FORMAT_UNKNOWN,
@@ -131,6 +131,7 @@ public sealed unsafe partial class D3D12RhiDevice
             bindless = new BindlessDescriptorIndex(slot);
         }
 
+        uint id = _buffers.Allocate();
         _buffers[id] = new BufferEntry
         {
             Resource = res,
@@ -152,7 +153,7 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Destroys a buffer after GPU use retires.</summary>
     public void DestroyBuffer(RhiBufferHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= MaxBuffers)
+        if (!handle.IsValid || handle.Value >= _buffers.HandleLimit)
         {
             return;
         }
@@ -172,7 +173,8 @@ public sealed unsafe partial class D3D12RhiDevice
             }
             EnqueueDeferredRelease(
                 (IUnknown*)entry.Resource,
-                bindlessSlotToFree: entry.BindlessIndex.IsValid ? entry.BindlessIndex.Index : uint.MaxValue);
+                bindlessSlotToFree: entry.BindlessIndex.Index,
+                bufferSlotToFree: handle.Value);
             entry.Resource = null;
         }
         entry.GpuVirtualAddress = 0;
@@ -184,31 +186,31 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Creates a GPU texture.</summary>
     public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
     {
-        uint id = _nextTextureHandle++;
-        if (id >= MaxTextures)
-        {
-            throw new InvalidOperationException("D3D12 texture table exhausted.");
-        }
-
         DXGI_FORMAT dxgiFormat = ToDxgiFormat(desc.Format);
         bool depthWithSrv = (desc.Format == RhiFormat.D32_Float || desc.Format == RhiFormat.D16_UNorm) &&
                             (desc.Usage & RhiTextureUsage.DepthStencil) != 0 &&
                             (desc.Usage & RhiTextureUsage.ShaderResource) != 0;
+        bool needsSrv = (desc.Usage & RhiTextureUsage.ShaderResource) != 0 &&
+                        ((desc.Usage & RhiTextureUsage.DepthStencil) == 0 || depthWithSrv);
+        bool needsUav = (desc.Usage & RhiTextureUsage.UnorderedAccess) != 0;
+        _bindlessSlots.EnsureAvailable((needsSrv ? 1 : 0) + (needsUav ? 1 : 0));
         DXGI_FORMAT resourceFormat = depthWithSrv
             ? (desc.Format == RhiFormat.D16_UNorm ? DXGI_FORMAT_R16_TYPELESS : DXGI_FORMAT_R32_TYPELESS)
             : dxgiFormat;
         D3D12_RESOURCE_FLAGS flags = D3D12_RESOURCE_FLAG_NONE;
         if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0)
         {
+            _rtvSlots.EnsureAvailable(1);
             flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
         }
 
         if ((desc.Usage & RhiTextureUsage.DepthStencil) != 0)
         {
+            _dsvSlots.EnsureAvailable(1);
             flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
         }
 
-        if ((desc.Usage & RhiTextureUsage.UnorderedAccess) != 0)
+        if (needsUav)
         {
             flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
         }
@@ -258,14 +260,14 @@ public sealed unsafe partial class D3D12RhiDevice
         int rtvIdx = -1;
         if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0)
         {
-            rtvIdx = _nextRtvIndex++;
+            rtvIdx = _rtvSlots.Allocate();
             _device->CreateRenderTargetView(res, null, GetRtvCpuHandle(rtvIdx));
         }
 
         int dsvIdx = -1;
         if ((desc.Usage & RhiTextureUsage.DepthStencil) != 0)
         {
-            dsvIdx = _nextDsvIndex++;
+            dsvIdx = _dsvSlots.Allocate();
             var dsvDesc = new D3D12_DEPTH_STENCIL_VIEW_DESC
             {
                 Format = dxgiFormat,
@@ -275,9 +277,9 @@ public sealed unsafe partial class D3D12RhiDevice
         }
 
         BindlessDescriptorIndex bindless = BindlessDescriptorIndex.Invalid;
-        if ((desc.Usage & RhiTextureUsage.ShaderResource) != 0 && ((desc.Usage & RhiTextureUsage.DepthStencil) == 0 || depthWithSrv))
+        if (needsSrv)
         {
-            uint slot = AllocateBindlessSlot();
+            uint slot = (uint)_bindlessSlots.Allocate();
             var srvDesc = new D3D12_SHADER_RESOURCE_VIEW_DESC
             {
                 Format = depthWithSrv
@@ -292,9 +294,9 @@ public sealed unsafe partial class D3D12RhiDevice
         }
 
         BindlessDescriptorIndex bindlessUav = BindlessDescriptorIndex.Invalid;
-        if ((desc.Usage & RhiTextureUsage.UnorderedAccess) != 0)
+        if (needsUav)
         {
-            uint slot = AllocateBindlessSlot();
+            uint slot = (uint)_bindlessSlots.Allocate();
             var uavDesc = new D3D12_UNORDERED_ACCESS_VIEW_DESC
             {
                 Format = dxgiFormat,
@@ -304,6 +306,7 @@ public sealed unsafe partial class D3D12RhiDevice
             bindlessUav = new BindlessDescriptorIndex(slot);
         }
 
+        uint id = _textures.Allocate();
         _textures[id] = new TextureEntry
         {
             Resource = res,
@@ -326,7 +329,7 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Destroys a texture after GPU use retires.</summary>
     public void DestroyTexture(RhiTextureHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= MaxTextures)
+        if (!handle.IsValid || handle.Value >= _textures.HandleLimit)
         {
             return;
         }
@@ -341,9 +344,19 @@ public sealed unsafe partial class D3D12RhiDevice
         {
             EnqueueDeferredRelease(
                 (IUnknown*)entry.Resource,
-                bindlessSlotToFree: entry.BindlessIndex.IsValid ? entry.BindlessIndex.Index : uint.MaxValue,
-                bindlessUavSlotToFree: entry.BindlessUavIndex.IsValid ? entry.BindlessUavIndex.Index : uint.MaxValue);
+                bindlessSlotToFree: entry.BindlessIndex.Index,
+                bindlessUavSlotToFree: entry.BindlessUavIndex.Index,
+                textureSlotToFree: handle.Value);
             entry.Resource = null;
+        }
+        // RTV and DSV descriptors are copied during recording, unlike shader-visible descriptors.
+        if (entry.RtvIndex >= 0)
+        {
+            _rtvSlots.Release(entry.RtvIndex);
+        }
+        if (entry.DsvIndex >= 0)
+        {
+            _dsvSlots.Release(entry.DsvIndex);
         }
         _budgets?.RecordRelease(MemoryDomain.GpuResident, (long)entry.Width * entry.Height * 4);
         entry.Active = false;
@@ -366,7 +379,7 @@ public sealed unsafe partial class D3D12RhiDevice
             return;
         }
 
-        if (!handle.IsValid || handle.Value >= MaxTextures)
+        if (!handle.IsValid || handle.Value >= _textures.HandleLimit)
         {
             throw new ArgumentOutOfRangeException(nameof(handle), "Invalid texture handle.");
         }
@@ -572,7 +585,7 @@ public sealed unsafe partial class D3D12RhiDevice
         uint height,
         uint mipLevel)
     {
-        if (!handle.IsValid || handle.Value >= MaxTextures)
+        if (!handle.IsValid || handle.Value >= _textures.HandleLimit)
         {
             throw new ArgumentOutOfRangeException(nameof(handle), "Invalid texture handle.");
         }

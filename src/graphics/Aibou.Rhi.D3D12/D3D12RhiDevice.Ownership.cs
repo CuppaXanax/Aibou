@@ -50,13 +50,17 @@ public sealed unsafe partial class D3D12RhiDevice
         uint pipelineSlotToFree = 0,
         uint bindlessSlotToFree = uint.MaxValue,
         uint bindlessUavSlotToFree = uint.MaxValue,
-        uint accelSlotToFree = uint.MaxValue)
+        uint accelSlotToFree = uint.MaxValue,
+        uint bufferSlotToFree = 0,
+        uint textureSlotToFree = 0)
     {
         if (comPtr == null &&
             pipelineSlotToFree == 0 &&
             bindlessSlotToFree == uint.MaxValue &&
             bindlessUavSlotToFree == uint.MaxValue &&
-            accelSlotToFree == uint.MaxValue)
+            accelSlotToFree == uint.MaxValue &&
+            bufferSlotToFree == 0 &&
+            textureSlotToFree == 0)
         {
             return;
         }
@@ -72,7 +76,9 @@ public sealed unsafe partial class D3D12RhiDevice
             PipelineSlotToFree = pipelineSlotToFree,
             BindlessSlotToFree = bindlessSlotToFree,
             BindlessUavSlotToFree = bindlessUavSlotToFree,
-            AccelSlotToFree = accelSlotToFree
+            AccelSlotToFree = accelSlotToFree,
+            BufferSlotToFree = bufferSlotToFree,
+            TextureSlotToFree = textureSlotToFree
         };
     }
     private void FlushDeferredReleases(ulong completedFenceValue)
@@ -93,15 +99,23 @@ public sealed unsafe partial class D3D12RhiDevice
                 }
                 if (entry.BindlessSlotToFree != uint.MaxValue)
                 {
-                    FreeBindlessSlot(entry.BindlessSlotToFree);
+                    _bindlessSlots.Release((int)entry.BindlessSlotToFree);
                 }
                 if (entry.BindlessUavSlotToFree != uint.MaxValue)
                 {
-                    FreeBindlessSlot(entry.BindlessUavSlotToFree);
+                    _bindlessSlots.Release((int)entry.BindlessUavSlotToFree);
                 }
-                if (entry.AccelSlotToFree != uint.MaxValue && _freeAccelSlotCount < MaxAccelStructures)
+                if (entry.AccelSlotToFree != uint.MaxValue)
                 {
-                    _freeAccelSlots[_freeAccelSlotCount++] = entry.AccelSlotToFree;
+                    _accelStructures.Release(entry.AccelSlotToFree);
+                }
+                if (entry.BufferSlotToFree != 0)
+                {
+                    _buffers.Release(entry.BufferSlotToFree);
+                }
+                if (entry.TextureSlotToFree != 0)
+                {
+                    _textures.Release(entry.TextureSlotToFree);
                 }
             }
             else
@@ -140,36 +154,5 @@ public sealed unsafe partial class D3D12RhiDevice
         }
 
         throw new InvalidOperationException("D3D12 pipeline table exhausted.");
-    }
-    private uint AllocateBindlessSlot()
-    {
-        if (_freeBindlessSlotCount > 0)
-        {
-            return _freeBindlessSlots[--_freeBindlessSlotCount];
-        }
-        if (_nextBindlessIndex >= MaxBindlessDescriptors)
-        {
-            throw new InvalidOperationException("D3D12 bindless descriptor heap exhausted.");
-        }
-        return _nextBindlessIndex++;
-    }
-    private void FreeBindlessSlot(uint slot)
-    {
-        if (slot < MaxBindlessDescriptors && _freeBindlessSlotCount < (int)MaxBindlessDescriptors)
-        {
-            _freeBindlessSlots[_freeBindlessSlotCount++] = slot;
-        }
-    }
-    private uint AllocateAccelSlot()
-    {
-        if (_freeAccelSlotCount > 0)
-        {
-            return _freeAccelSlots[--_freeAccelSlotCount];
-        }
-        if (_nextAccelHandle >= MaxAccelStructures)
-        {
-            throw new InvalidOperationException("D3D12 acceleration structure table exhausted.");
-        }
-        return _nextAccelHandle++;
     }
 }

@@ -82,6 +82,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     /// <summary>Creates graphics pipeline.</summary>
     public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc)
     {
+        WebGpuRhiDevice.ValidateColorAttachments(desc);
         string wgsl = desc.VertexShaderBytecode.Length > 0
             ? Encoding.UTF8.GetString(desc.VertexShaderBytecode.Span)
             : string.Empty;
@@ -120,7 +121,7 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         }
         uint strideBytes = desc.VertexStrideBytes > 0 ? desc.VertexStrideBytes : computedStride;
 
-        int targetCount = System.Math.Min(4, desc.ColorTargetFormats.Length);
+        int targetCount = desc.ColorTargetFormats.Length;
         Span<byte> targetBlends = targetCount > 0 ? new byte[targetCount * 8] : Span<byte>.Empty;
         for (int i = 0; i < targetCount; i++)
         {

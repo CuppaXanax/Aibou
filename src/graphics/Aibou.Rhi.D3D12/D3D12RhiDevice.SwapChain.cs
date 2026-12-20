@@ -86,6 +86,7 @@ public sealed unsafe partial class D3D12RhiDevice
             _swapChain = null;
         }
 
+        _rtvSlots.EnsureAvailable(FrameLatency);
         _tearingSupported = QueryTearingSupport();
         uint swapChainFlags = _tearingSupported ? (uint)DXGI_SWAP_CHAIN_FLAG.DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0u;
 
@@ -118,11 +119,11 @@ public sealed unsafe partial class D3D12RhiDevice
         {
             ID3D12Resource* bb = null;
             Marshal.ThrowExceptionForHR(_swapChain->GetBuffer(i, &resGuid, (void**)&bb));
-            int rtvIdx = _nextRtvIndex++;
+            int rtvIdx = _rtvSlots.Allocate();
             var rtvHandle = GetRtvCpuHandle(rtvIdx);
             _device->CreateRenderTargetView(bb, null, rtvHandle);
 
-            uint id = _nextTextureHandle++;
+            uint id = _textures.Allocate();
             _textures[id] = new TextureEntry
             {
                 Resource = bb,
@@ -133,6 +134,7 @@ public sealed unsafe partial class D3D12RhiDevice
                 RtvIndex = rtvIdx,
                 DsvIndex = -1,
                 BindlessIndex = BindlessDescriptorIndex.Invalid,
+                BindlessUavIndex = BindlessDescriptorIndex.Invalid,
                 IsSwapChainBackBuffer = true,
                 Active = true
             };
@@ -164,6 +166,15 @@ public sealed unsafe partial class D3D12RhiDevice
         }
 
         // Release all swapchain backbuffer COM refs before ResizeBuffers
+        int missingRtvs = 0;
+        for (int i = 0; i < FrameLatency; i++)
+        {
+            if (!_swapChainTextures[i].IsValid)
+            {
+                missingRtvs++;
+            }
+        }
+        _rtvSlots.EnsureAvailable(missingRtvs);
         for (int i = 0; i < FrameLatency; i++)
         {
             var h = _swapChainTextures[i];
@@ -195,7 +206,7 @@ public sealed unsafe partial class D3D12RhiDevice
             }
             else
             {
-                rtvIdx = _nextRtvIndex++;
+                rtvIdx = _rtvSlots.Allocate();
             }
 
             _device->CreateRenderTargetView(bb, null, GetRtvCpuHandle(rtvIdx));
@@ -207,7 +218,7 @@ public sealed unsafe partial class D3D12RhiDevice
             }
             else
             {
-                id = _nextTextureHandle++;
+                id = _textures.Allocate();
             }
 
             _textures[id] = new TextureEntry
@@ -220,6 +231,7 @@ public sealed unsafe partial class D3D12RhiDevice
                 RtvIndex = rtvIdx,
                 DsvIndex = -1,
                 BindlessIndex = BindlessDescriptorIndex.Invalid,
+                BindlessUavIndex = BindlessDescriptorIndex.Invalid,
                 IsSwapChainBackBuffer = true,
                 Active = true
             };

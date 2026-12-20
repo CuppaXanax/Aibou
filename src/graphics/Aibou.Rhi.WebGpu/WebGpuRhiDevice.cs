@@ -110,6 +110,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
             SupportsWaveOps: false)
         {
             ShaderTarget = RhiShaderTarget.Wgsl,
+            MaxColorAttachments = WebGpuCommandList.MaxColorTargets,
             SupportsTextureCompressionBc = _bridge.SupportsTextureCompressionBc
         };
 
@@ -345,9 +346,17 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     /// <summary>Creates graphics pipeline.</summary>
     public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
     {
+        ValidateColorAttachments(desc);
         uint id = _nextPipelineId++;
         _bridge.CreateGraphicsPipeline(id, desc);
         return new RhiPipelineHandle(id);
+    }
+
+    internal static void ValidateColorAttachments(RhiGraphicsPipelineDesc desc)
+    {
+        ArgumentNullException.ThrowIfNull(desc);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(desc.ColorTargetFormats.Length, WebGpuCommandList.MaxColorTargets, nameof(desc));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(desc.TargetBlends?.Length ?? 0, WebGpuCommandList.MaxColorTargets, nameof(desc));
     }
 
     /// <summary>Creates compute pipeline.</summary>

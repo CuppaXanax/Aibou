@@ -11,4 +11,6 @@ internal struct DeferredReleaseEntry
     public uint BindlessSlotToFree;
     public uint BindlessUavSlotToFree;
     public uint AccelSlotToFree;
+    public uint BufferSlotToFree;
+    public uint TextureSlotToFree;
 }

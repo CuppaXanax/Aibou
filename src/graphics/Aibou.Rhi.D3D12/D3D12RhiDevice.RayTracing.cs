@@ -179,7 +179,7 @@ public sealed unsafe partial class D3D12RhiDevice
 
         scratchBuffer->Release();
 
-        uint id = AllocateAccelSlot();
+        uint id = _accelStructures.Allocate();
         _accelStructures[id] = new AccelerationStructureEntry
         {
             ResultBuffer = resultBuffer,
@@ -206,6 +206,7 @@ public sealed unsafe partial class D3D12RhiDevice
             throw new NotSupportedException("D3D12 adapter does not support DXR 1.1 ray tracing.");
         }
 
+        _bindlessSlots.EnsureAvailable(1);
         uint capacity = System.Math.Max(1u, maxInstances);
         var inputs = new D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS
         {
@@ -246,7 +247,7 @@ public sealed unsafe partial class D3D12RhiDevice
         Marshal.ThrowExceptionForHR(instanceBuffer->Map(0, &emptyRange, &mapped));
 
         ulong resultGpuVa = resultBuffer->GetGPUVirtualAddress();
-        uint srvSlot = AllocateBindlessSlot();
+        uint srvSlot = (uint)_bindlessSlots.Allocate();
         var srvDesc = new D3D12_SHADER_RESOURCE_VIEW_DESC
         {
             Format = DXGI_FORMAT_UNKNOWN,
@@ -276,7 +277,7 @@ public sealed unsafe partial class D3D12RhiDevice
             cmd->ResourceBarrier(1, &toUav);
         });
 
-        uint id = AllocateAccelSlot();
+        uint id = _accelStructures.Allocate();
         _accelStructures[id] = new AccelerationStructureEntry
         {
             ResultBuffer = resultBuffer,
@@ -307,7 +308,7 @@ public sealed unsafe partial class D3D12RhiDevice
         {
             throw new NotSupportedException("D3D12 adapter does not support DXR 1.1 ray tracing.");
         }
-        if (!tlas.IsValid || tlas.Value >= MaxAccelStructures)
+        if (!tlas.IsValid || tlas.Value >= _accelStructures.HandleLimit)
         {
             throw new ArgumentException("Invalid TLAS handle.", nameof(tlas));
         }
@@ -318,22 +319,22 @@ public sealed unsafe partial class D3D12RhiDevice
             throw new InvalidOperationException("Handle does not refer to an active TLAS.");
         }
 
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)instances.Length, entry.MaxInstances, nameof(instances));
         var d3dList = (D3D12CommandList)commandList;
         if (d3dList.Native4 == null)
         {
             throw new NotSupportedException("Command list does not support ID3D12GraphicsCommandList4.");
         }
 
-        uint maxWrite = (uint)System.Math.Min(instances.Length, (int)entry.MaxInstances);
         ulong frameSlotElemOffset = (ulong)_frameSlot * (ulong)entry.MaxInstances;
         ulong frameSlotByteOffset = frameSlotElemOffset * (ulong)sizeof(D3D12_RAYTRACING_INSTANCE_DESC);
         var dst = (D3D12_RAYTRACING_INSTANCE_DESC*)entry.InstanceMappedPtr + frameSlotElemOffset;
         uint written = 0;
 
-        for (uint i = 0; i < maxWrite; i++)
+        for (int i = 0; i < instances.Length; i++)
         {
-            ref readonly var src = ref instances[(int)i];
-            if (!src.BlasHandle.IsValid || src.BlasHandle.Value >= MaxAccelStructures)
+            ref readonly var src = ref instances[i];
+            if (!src.BlasHandle.IsValid || src.BlasHandle.Value >= _accelStructures.HandleLimit)
             {
                 continue;
             }
@@ -400,7 +401,7 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Gets the bindless SRV index for an acceleration structure.</summary>
     public uint GetAccelerationStructureSrvIndex(RhiAccelerationStructureHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= MaxAccelStructures)
+        if (!handle.IsValid || handle.Value >= _accelStructures.HandleLimit)
         {
             return BindlessDescriptorIndex.Invalid.Index;
         }
@@ -410,7 +411,7 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Destroys an acceleration structure after GPU use retires.</summary>
     public void DestroyAccelerationStructure(RhiAccelerationStructureHandle handle)
     {
-        if (!handle.IsValid || handle.Value >= MaxAccelStructures)
+        if (!handle.IsValid || handle.Value >= _accelStructures.HandleLimit)
         {
             return;
         }

@@ -10,7 +10,7 @@ namespace Aibou.Rhi.WebGpu;
 internal sealed class WebGpuCommandList : IRhiCommandList
 {
     private const int InitialStreamCapacity = 256 * 1024;
-    private const int MaxColorTargets = 4;
+    internal const int MaxColorTargets = 4;
     private const int RootConstantAlignment = 256;
 
     private readonly WebGpuRhiDevice _device;
@@ -124,9 +124,10 @@ internal sealed class WebGpuCommandList : IRhiCommandList
 
     public void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(colorTargets.Length, MaxColorTargets, nameof(colorTargets));
         CloseRenderPassIfNeeded();
 
-        _colorTargetCount = System.Math.Min(colorTargets.Length, MaxColorTargets);
+        _colorTargetCount = colorTargets.Length;
         for (int i = 0; i < _colorTargetCount; i++)
         {
             _colorTargets[i] = colorTargets[i].Value;

@@ -44,12 +44,12 @@ using static TerraFX.Interop.DirectX.DXGI_SWAP_EFFECT;
 namespace Aibou.Rhi.D3D12;
 
 /// <summary>Direct3D 12 implementation of the rendering hardware interface and ray-tracing capability contracts.</summary>
+/// <remarks>Buffer, texture and acceleration-structure tables grow on demand. Descriptor heaps remain bounded;
+/// resource creation throws <see cref="InvalidOperationException"/> if the required descriptors are unavailable.</remarks>
 public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
 {
-    private const int MaxBuffers = 2048;
-    private const int MaxTextures = 1024;
+    internal const int ColorAttachmentLimit = 8;
     private const int MaxPipelines = 4096;
-    private const int MaxAccelStructures = 512;
     private const uint MaxBindlessDescriptors = 4096;
     private const uint MaxRtvDescriptors = 256;
     private const uint MaxDsvDescriptors = 64;
@@ -87,9 +87,9 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     private uint _rtvDescriptorSize;
     private uint _dsvDescriptorSize;
 
-    private uint _nextBindlessIndex;
-    private int _nextRtvIndex;
-    private int _nextDsvIndex;
+    private readonly D3D12DescriptorSlots _bindlessSlots = new((int)MaxBindlessDescriptors, "bindless");
+    private readonly D3D12DescriptorSlots _rtvSlots = new((int)MaxRtvDescriptors, "RTV");
+    private readonly D3D12DescriptorSlots _dsvSlots = new((int)MaxDsvDescriptors, "DSV");
 
     internal ID3D12CommandSignature* DrawIndexedIndirectSignature;
     internal ID3D12CommandSignature* DrawIndirectSignature;
@@ -115,20 +115,13 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     private uint _backBufferWidth;
     private uint _backBufferHeight;
 
-    private readonly BufferEntry[] _buffers = new BufferEntry[MaxBuffers];
-    private readonly TextureEntry[] _textures = new TextureEntry[MaxTextures];
+    private readonly D3D12ResourceTable<BufferEntry> _buffers = new(2048);
+    private readonly D3D12ResourceTable<TextureEntry> _textures = new(1024);
     private readonly PipelineEntry[] _pipelines = new PipelineEntry[MaxPipelines];
-    private readonly AccelerationStructureEntry[] _accelStructures = new AccelerationStructureEntry[MaxAccelStructures];
+    private readonly D3D12ResourceTable<AccelerationStructureEntry> _accelStructures = new(512);
     private readonly uint[] _freePipelineSlots = new uint[MaxPipelines];
     private int _freePipelineSlotCount;
-    private readonly uint[] _freeAccelSlots = new uint[MaxAccelStructures];
-    private int _freeAccelSlotCount;
-    private readonly uint[] _freeBindlessSlots = new uint[MaxBindlessDescriptors];
-    private int _freeBindlessSlotCount;
-    private uint _nextBufferHandle = 1;
-    private uint _nextTextureHandle = 1;
     private uint _nextPipelineHandle = 1;
-    private uint _nextAccelHandle = 1;
 
     private ulong _currentFrameIndex;
     private int _frameSlot;
@@ -323,6 +316,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
             SupportsWaveOps: opt1.WaveOps != 0)
         {
             ShaderTarget = new RhiShaderTarget(RhiShaderLanguage.Hlsl, $"{smMajor}_{smMinor}"),
+            MaxColorAttachments = ColorAttachmentLimit,
             SupportsTextureCompressionBc = true
         };
     }
@@ -945,8 +939,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
             if (independent)
             {
                 desc.IndependentBlendEnable = BOOL.TRUE;
-                int count = System.Math.Min(8, System.Math.Max(targetCount, targetBlends.Length));
-                for (int i = 0; i < count; i++)
+                for (int i = 0; i < targetCount; i++)
                 {
                     RhiBlendDesc tb = i < targetBlends.Length ? targetBlends[i] : targetBlends[^1];
                     desc.RenderTarget[i] = ToD3D12RenderTargetBlend(in tb);
@@ -1025,27 +1018,27 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         _disposed = true;
         WaitIdle();
 
-        for (int i = 0; i < MaxAccelStructures; i++)
+        for (uint i = 1; i < _accelStructures.HandleLimit; i++)
         {
             if (_accelStructures[i].Active)
             {
-                DestroyAccelerationStructure(new RhiAccelerationStructureHandle((uint)i));
+                DestroyAccelerationStructure(new RhiAccelerationStructureHandle(i));
             }
         }
 
-        for (int i = 0; i < MaxBuffers; i++)
+        for (uint i = 1; i < _buffers.HandleLimit; i++)
         {
             if (_buffers[i].Active)
             {
-                DestroyBuffer(new RhiBufferHandle((uint)i));
+                DestroyBuffer(new RhiBufferHandle(i));
             }
         }
 
-        for (int i = 0; i < MaxTextures; i++)
+        for (uint i = 1; i < _textures.HandleLimit; i++)
         {
             if (_textures[i].Active)
             {
-                DestroyTexture(new RhiTextureHandle((uint)i));
+                DestroyTexture(new RhiTextureHandle(i));
             }
         }
 

@@ -14,6 +14,7 @@ public interface IRhiRayTracingCapability
     RhiAccelerationStructureHandle CreateTopLevelAS(uint maxInstances);
 
     /// <summary>Records a top-level acceleration structure build with the specified instances on <paramref name="commandList"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The supplied instance count exceeds the TLAS capacity.</exception>
     void UpdateTopLevelAS(IRhiCommandList commandList, RhiAccelerationStructureHandle tlas, ReadOnlySpan<RhiRayTracingInstance> instances);
 
     /// <summary>Gets the bindless shader resource descriptor index for a top-level acceleration structure.</summary>

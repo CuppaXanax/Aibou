@@ -106,10 +106,7 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     public void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default)
     {
         ThrowIfDisposed();
-        if (colorTargets.Length > 4)
-        {
-            throw new ArgumentOutOfRangeException(nameof(colorTargets), "Vulkan dynamic rendering supports up to four color targets.");
-        }
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(colorTargets.Length, VulkanRhiDevice.ColorAttachmentLimit, nameof(colorTargets));
 
         if (colorTargets.IsEmpty && !depthTarget.IsValid)
         {
@@ -401,7 +398,7 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
         VulkanRhiDevice.TextureResource resource = _owner.GetTexture(texture);
         bool resumeRendering = _rendering;
         int colorTargetCount = _colorTargets.Count;
-        Span<RhiTextureHandle> colorTargets = stackalloc RhiTextureHandle[4];
+        Span<RhiTextureHandle> colorTargets = stackalloc RhiTextureHandle[VulkanRhiDevice.ColorAttachmentLimit];
         _colorTargets.CopyTo(colorTargets);
         RhiTextureHandle depthTarget = _depthTarget;
         if (resource.Layout != VulkanNative.ImageLayoutShaderReadOnly)

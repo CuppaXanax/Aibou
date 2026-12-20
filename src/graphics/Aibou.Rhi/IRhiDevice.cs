@@ -79,6 +79,7 @@ public interface IRhiDevice : IDisposable
         throw new NotSupportedException($"Backend '{BackendName}' does not support BC texture uploads.");
 
     /// <summary>Creates a graphics pipeline from shader bytecode and fixed-function state in <paramref name="desc"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The color target count exceeds <see cref="RhiDeviceCapabilities.MaxColorAttachments"/>.</exception>
     RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc);
     /// <summary>Creates a compute pipeline from shader bytecode and bindings in <paramref name="desc"/>.</summary>
     RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc);
@@ -88,6 +89,7 @@ public interface IRhiDevice : IDisposable
     /// </summary>
     /// <param name="desc">The mesh pipeline descriptor.</param>
     /// <returns>The created pipeline handle.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The color target count exceeds <see cref="RhiDeviceCapabilities.MaxColorAttachments"/>.</exception>
     RhiPipelineHandle CreateMeshPipeline(RhiMeshPipelineDesc desc) =>
         throw new NotSupportedException($"Backend '{BackendName}' does not support mesh shader pipelines.");
 

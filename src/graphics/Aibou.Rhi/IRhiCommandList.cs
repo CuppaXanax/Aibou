@@ -18,7 +18,7 @@ public interface IRhiCommandList
 
     /// <summary>Records resource state transitions and synchronization barriers.</summary>
     void ResourceBarrier(ReadOnlySpan<RhiResourceBarrier> barriers);
-    /// <summary>Sets the render targets.</summary>
+    /// <summary>Sets up to <see cref="RhiDeviceCapabilities.MaxColorAttachments"/> color targets and an optional depth target.</summary>
     void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default);
     /// <summary>Clears render target.</summary>
     void ClearRenderTarget(RhiTextureHandle target, Color4 color);
