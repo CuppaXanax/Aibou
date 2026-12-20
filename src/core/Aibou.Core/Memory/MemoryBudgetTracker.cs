@@ -33,7 +33,6 @@ public sealed class MemoryBudgetTracker
     {
         ValidateDomain(domain);
         ArgumentNullException.ThrowIfNull(policy);
-        ValidatePolicySupport(domain, policy);
         lock (_policyGates[(int)domain])
         {
             Volatile.Write(ref _policies[(int)domain], policy);
@@ -46,7 +45,6 @@ public sealed class MemoryBudgetTracker
     {
         ValidateDomain(domain);
         ArgumentNullException.ThrowIfNull(policy);
-        ValidatePolicySupport(domain, policy);
         lock (_policyGates[(int)domain])
         {
             if (Volatile.Read(ref _explicitPolicies[(int)domain]) != 0)
@@ -213,15 +211,6 @@ public sealed class MemoryBudgetTracker
                     ref _policies[i],
                     new MemoryBudgetPolicy(profile.GetBudget((MemoryDomain)i), current?.HardLimitBytes ?? 0));
             }
-        }
-    }
-
-    private static void ValidatePolicySupport(MemoryDomain domain, MemoryBudgetPolicy policy)
-    {
-        if (policy.HardLimitBytes > 0 && domain is MemoryDomain.GpuResident or MemoryDomain.GpuUpload)
-        {
-            throw new NotSupportedException(
-                $"Hard limits for memory domain '{domain}' are unsupported until the RHI can reserve and roll back allocations.");
         }
     }
 

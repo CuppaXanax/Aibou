@@ -91,7 +91,7 @@ public sealed unsafe partial class D3D12RhiDevice
             {
                 if (entry.ComObjectPtr != 0)
                 {
-                    ((IUnknown*)entry.ComObjectPtr)->Release();
+                    ReleaseGpuResource((IUnknown*)entry.ComObjectPtr);
                 }
                 if (entry.PipelineSlotToFree != 0 && _freePipelineSlotCount < MaxPipelines)
                 {

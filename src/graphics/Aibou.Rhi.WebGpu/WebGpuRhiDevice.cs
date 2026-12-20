@@ -34,6 +34,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     private long _rootConstantRingOverflows;
 
     private readonly Dictionary<uint, ulong> _bufferSizes = new();
+    private readonly Dictionary<uint, (MemoryDomain Domain, long Bytes)> _bufferBudgetSizes = new();
     private readonly Dictionary<uint, BufferStaging> _bufferStaging = new();
     private uint[] _dirtyBufferIds = new uint[32];
     private int _dirtyBufferCount;
@@ -41,6 +42,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     private readonly Dictionary<uint, BindlessDescriptorIndex> _textureBindless = new();
     private readonly Dictionary<uint, BindlessDescriptorIndex> _textureUavBindless = new();
     private readonly Dictionary<uint, (uint Width, uint Height, RhiFormat Format)> _textureDescs = new();
+    private readonly Dictionary<uint, long> _textureBudgetSizes = new();
 
     private uint _nextBufferId = 1;
     private uint _nextTextureId = 1;
@@ -139,18 +141,58 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     }
 
     /// <summary>Creates buffer.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Bridge creation uses backend-specific failures; rollback then rethrow to preserve the original error.")]
     public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc)
     {
         uint id = _nextBufferId++;
-        _bridge.CreateBuffer(id, in desc);
-        _bufferSizes[id] = desc.SizeBytes;
-        if ((desc.Usage & RhiBufferUsage.ShaderResource) != 0)
+        long bytes = checked((long)desc.SizeBytes);
+        MemoryDomain domain = desc.HeapType == RhiHeapType.Default ? MemoryDomain.GpuResident : MemoryDomain.GpuUpload;
+        _bufferBudgetSizes.EnsureCapacity(_bufferBudgetSizes.Count + 1);
+        _budgets?.RecordAllocation(domain, bytes);
+        bool bridgeCreated = false;
+        try
         {
-            _bufferBindless[id] = new BindlessDescriptorIndex(_nextBindlessSlot++);
-        }
+            _bridge.CreateBuffer(id, in desc);
+            bridgeCreated = true;
+            _bufferSizes[id] = desc.SizeBytes;
+            _bufferBudgetSizes[id] = (domain, bytes);
+            if ((desc.Usage & RhiBufferUsage.ShaderResource) != 0)
+            {
+                _bufferBindless[id] = new BindlessDescriptorIndex(_nextBindlessSlot++);
+            }
 
-        _budgets?.RecordAllocation(MemoryDomain.GpuResident, (long)desc.SizeBytes);
-        return new RhiBufferHandle(id);
+            return new RhiBufferHandle(id);
+        }
+        catch
+        {
+            bool retired = !bridgeCreated;
+            if (bridgeCreated)
+            {
+                try
+                {
+                    _bridge.DestroyBuffer(id);
+                    retired = true;
+                }
+                catch
+                {
+                    // Preserve the create failure and retain the reservation until bridge disposal.
+                }
+            }
+
+            _bufferSizes.Remove(id);
+            _bufferBindless.Remove(id);
+            if (retired)
+            {
+                _bufferBudgetSizes.Remove(id);
+                _budgets?.RecordRelease(domain, bytes);
+            }
+            else
+            {
+                _bufferBudgetSizes[id] = (domain, bytes);
+            }
+
+            throw;
+        }
     }
 
     /// <summary>Destroys buffer.</summary>
@@ -162,7 +204,10 @@ public sealed class WebGpuRhiDevice : IRhiDevice
             _bufferSizes.Remove(handle.Value);
             _bufferStaging.Remove(handle.Value);
             _bufferBindless.Remove(handle.Value);
-            _budgets?.RecordRelease(MemoryDomain.GpuResident, (long)size);
+            if (_bufferBudgetSizes.Remove(handle.Value, out var budgetSize))
+            {
+                _budgets?.RecordRelease(budgetSize.Domain, budgetSize.Bytes);
+            }
         }
     }
 
@@ -225,6 +270,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     }
 
     /// <summary>Creates texture.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Bridge creation uses backend-specific failures; rollback then rethrow to preserve the original error.")]
     public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
     {
         if (IsBcFormat(desc.Format) && !Capabilities.SupportsTextureCompressionBc)
@@ -237,28 +283,73 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         }
 
         uint id = _nextTextureId++;
-        _bridge.CreateTexture(id, in desc);
-        _textureDescs[id] = (desc.Width, desc.Height, desc.Format);
-        if ((desc.Usage & RhiTextureUsage.ShaderResource) != 0)
+        long estimatedBytes = EstimateTextureBytes(desc);
+        _textureBudgetSizes.EnsureCapacity(_textureBudgetSizes.Count + 1);
+        _budgets?.RecordAllocation(MemoryDomain.GpuResident, estimatedBytes);
+        bool bridgeCreated = false;
+        try
         {
-            _textureBindless[id] = new BindlessDescriptorIndex(_nextBindlessSlot++);
-        }
+            _bridge.CreateTexture(id, in desc);
+            bridgeCreated = true;
+            _textureDescs[id] = (desc.Width, desc.Height, desc.Format);
+            _textureBudgetSizes[id] = estimatedBytes;
+            if ((desc.Usage & RhiTextureUsage.ShaderResource) != 0)
+            {
+                _textureBindless[id] = new BindlessDescriptorIndex(_nextBindlessSlot++);
+            }
 
-        if ((desc.Usage & RhiTextureUsage.UnorderedAccess) != 0)
+            if ((desc.Usage & RhiTextureUsage.UnorderedAccess) != 0)
+            {
+                _textureUavBindless[id] = new BindlessDescriptorIndex(_nextBindlessSlot++);
+            }
+
+            return new RhiTextureHandle(id);
+        }
+        catch
         {
-            _textureUavBindless[id] = new BindlessDescriptorIndex(_nextBindlessSlot++);
-        }
+            bool retired = !bridgeCreated;
+            if (bridgeCreated)
+            {
+                try
+                {
+                    _bridge.DestroyTexture(id);
+                    retired = true;
+                }
+                catch
+                {
+                    // Preserve the create failure and retain the reservation until bridge disposal.
+                }
+            }
 
-        return new RhiTextureHandle(id);
+            _textureDescs.Remove(id);
+            _textureBindless.Remove(id);
+            _textureUavBindless.Remove(id);
+            if (retired)
+            {
+                _textureBudgetSizes.Remove(id);
+                _budgets?.RecordRelease(MemoryDomain.GpuResident, estimatedBytes);
+            }
+            else
+            {
+                _textureBudgetSizes[id] = estimatedBytes;
+            }
+
+            throw;
+        }
     }
 
     /// <summary>Destroys texture.</summary>
     public void DestroyTexture(RhiTextureHandle handle)
     {
-        _bridge.DestroyTexture(handle.Value);
-        _textureDescs.Remove(handle.Value);
-        _textureBindless.Remove(handle.Value);
-        _textureUavBindless.Remove(handle.Value);
+        if (_textureBudgetSizes.TryGetValue(handle.Value, out long bytes))
+        {
+            _bridge.DestroyTexture(handle.Value);
+            _textureDescs.Remove(handle.Value);
+            _textureBindless.Remove(handle.Value);
+            _textureUavBindless.Remove(handle.Value);
+            _textureBudgetSizes.Remove(handle.Value);
+            _budgets?.RecordRelease(MemoryDomain.GpuResident, bytes);
+        }
     }
 
     /// <summary>Uploads tightly packed RGBA8 pixels to mip level 0 of a 2D texture.</summary>
@@ -475,7 +566,41 @@ public sealed class WebGpuRhiDevice : IRhiDevice
             return;
         }
 
-        _disposed = true;
         _bridge.Dispose();
+        _disposed = true;
+        foreach (var allocation in _bufferBudgetSizes.Values)
+        {
+            _budgets?.RecordRelease(allocation.Domain, allocation.Bytes);
+        }
+
+        foreach (long bytes in _textureBudgetSizes.Values)
+        {
+            _budgets?.RecordRelease(MemoryDomain.GpuResident, bytes);
+        }
+
+        _bufferBudgetSizes.Clear();
+        _textureBudgetSizes.Clear();
+    }
+
+    private static long EstimateTextureBytes(in RhiTextureDesc desc)
+    {
+        if (desc.Width == 0 || desc.Height == 0 || desc.MipLevels == 0 || desc.ArraySize == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(desc), "WebGPU textures require non-zero dimensions, mip count, and array size.");
+        }
+
+        ulong texels = 0;
+        uint width = desc.Width;
+        uint height = desc.Height;
+        for (uint mip = 0; mip < desc.MipLevels; mip++)
+        {
+            texels = checked(texels + checked((ulong)width * height));
+            width = Math.Max(1, width / 2);
+            height = Math.Max(1, height / 2);
+        }
+
+        // WebGPU does not expose physical heap allocation sizes. Charge 16 bytes
+        // per logical texel, including compressed formats, as a conservative estimate.
+        return checked((long)checked(texels * desc.ArraySize * 16));
     }
 }

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
 using Aibou.Core.Math;
+using Aibou.Core.Memory;
 
 namespace Aibou.Rhi.Vulkan;
 
@@ -131,7 +132,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
     /// <summary>Initializes a Vulkan 1.3 instance, selects a physical device, and creates a graphics device.</summary>
     /// <param name="options">Device configuration.</param>
-    public VulkanRhiDevice(VulkanRhiOptions options)
+    /// <param name="budgets">Optional host memory budget tracker.</param>
+    public VulkanRhiDevice(VulkanRhiOptions options, MemoryBudgetTracker? budgets = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfZero(options.MemoryBlockBytes);
@@ -193,7 +195,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             VulkanNative.PhysicalDeviceProperties properties = default;
             _vk.GetPhysicalDeviceProperties(physicalDevice, &properties);
             _deviceMemory = new VulkanDeviceMemory(_vk, _memoryProperties, options.MemoryBlockBytes,
-                properties.NonCoherentAtomSize, Math.Min(options.MaxMemoryBlocks, properties.MaxMemoryAllocationCount));
+                properties.NonCoherentAtomSize, Math.Min(options.MaxMemoryBlocks, properties.MaxMemoryAllocationCount), budgets);
             _minimumUniformBufferOffsetAlignment = System.Math.Max(1, properties.MinUniformBufferOffsetAlignment);
             _timestampPeriodNanoseconds = properties.TimestampPeriod;
 

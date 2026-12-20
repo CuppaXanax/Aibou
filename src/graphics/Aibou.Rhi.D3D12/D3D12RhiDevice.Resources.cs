@@ -45,6 +45,7 @@ namespace Aibou.Rhi.D3D12;
 
 public sealed unsafe partial class D3D12RhiDevice
 {
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "D3D12 resource creation populates the native output pointer.")]
     private ID3D12Resource* CreateRawBufferResource(ulong sizeBytes, D3D12_HEAP_TYPE heapType, D3D12_RESOURCE_STATES initialState, D3D12_RESOURCE_FLAGS flags)
     {
         var heapProps = new D3D12_HEAP_PROPERTIES
@@ -67,10 +68,83 @@ public sealed unsafe partial class D3D12RhiDevice
         };
         Guid resGuid = typeof(ID3D12Resource).GUID;
         ID3D12Resource* res = null;
-        Marshal.ThrowExceptionForHR(_device->CreateCommittedResource(&heapProps, D3D12_HEAP_FLAG_NONE, &resDesc, initialState, null, &resGuid, (void**)&res));
+        (MemoryDomain Domain, long Bytes)? allocation = ReserveGpuAllocation(in resDesc, heapType);
+        try
+        {
+            Marshal.ThrowExceptionForHR(_device->CreateCommittedResource(&heapProps, D3D12_HEAP_FLAG_NONE, &resDesc, initialState, null, &resGuid, (void**)&res));
+            RegisterGpuAllocation(res, allocation);
+        }
+        catch
+        {
+            if (res != null)
+            {
+                res->Release();
+            }
+
+            RollbackGpuAllocation(allocation);
+            throw;
+        }
+
         return res;
     }
+
+    private (MemoryDomain Domain, long Bytes)? ReserveGpuAllocation(
+        in D3D12_RESOURCE_DESC desc,
+        D3D12_HEAP_TYPE heapType)
+    {
+        if (_budgets is null)
+        {
+            return null;
+        }
+
+        ulong allocationBytes = GetResourceAllocationBytes(in desc);
+        long bytes = checked((long)allocationBytes);
+        MemoryDomain domain = heapType == D3D12_HEAP_TYPE_DEFAULT
+            ? MemoryDomain.GpuResident
+            : MemoryDomain.GpuUpload;
+        _gpuAllocations.EnsureCapacity(_gpuAllocations.Count + 1);
+        _budgets.RecordAllocation(domain, bytes);
+        return (domain, bytes);
+    }
+
+    private ulong GetResourceAllocationBytes(in D3D12_RESOURCE_DESC desc)
+    {
+        D3D12_RESOURCE_DESC resourceDesc = desc;
+        return _device->GetResourceAllocationInfo(0, 1, &resourceDesc).SizeInBytes;
+    }
+
+    private void RegisterGpuAllocation(ID3D12Resource* resource, (MemoryDomain Domain, long Bytes)? allocation)
+    {
+        if (allocation is { } reserved)
+        {
+            _gpuAllocations.Add((nint)resource, reserved);
+        }
+    }
+
+    private void RollbackGpuAllocation((MemoryDomain Domain, long Bytes)? allocation)
+    {
+        if (allocation is { } reserved)
+        {
+            _budgets!.RecordRelease(reserved.Domain, reserved.Bytes);
+        }
+    }
+
+    private void ReleaseGpuResource(IUnknown* resource)
+    {
+        if (resource == null)
+        {
+            return;
+        }
+
+        nint pointer = (nint)resource;
+        resource->Release();
+        if (_gpuAllocations.Remove(pointer, out var allocation))
+        {
+            _budgets!.RecordRelease(allocation.Domain, allocation.Bytes);
+        }
+    }
     /// <summary>Creates a GPU buffer.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "D3D12 Map populates the native output pointer.")]
     public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc)
     {
         bool needsSrv = (desc.Usage & RhiBufferUsage.ShaderResource) != 0 && desc.StructureStrideBytes > 0;
@@ -102,53 +176,66 @@ public sealed unsafe partial class D3D12RhiDevice
             : D3D12_RESOURCE_FLAG_NONE;
 
         ID3D12Resource* res = CreateRawBufferResource(alignedSize, heapType, initialState, flags);
-        ulong gpuVa = res->GetGPUVirtualAddress();
         void* mappedPtr = null;
-        if (desc.HeapType == RhiHeapType.Upload)
-        {
-            var emptyRange = new D3D12_RANGE { Begin = 0, End = 0 };
-            Marshal.ThrowExceptionForHR(res->Map(0, &emptyRange, &mappedPtr));
-        }
-
         BindlessDescriptorIndex bindless = BindlessDescriptorIndex.Invalid;
-
-        if (needsSrv)
+        try
         {
-            uint slot = (uint)_bindlessSlots.Allocate();
-            var srvDesc = new D3D12_SHADER_RESOURCE_VIEW_DESC
+            ulong gpuVa = res->GetGPUVirtualAddress();
+            if (desc.HeapType == RhiHeapType.Upload)
             {
-                Format = DXGI_FORMAT_UNKNOWN,
-                ViewDimension = D3D12_SRV_DIMENSION_BUFFER,
-                Shader4ComponentMapping = TerraFX.Interop.DirectX.D3D12.D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
-                Buffer = new D3D12_BUFFER_SRV
+                var emptyRange = new D3D12_RANGE { Begin = 0, End = 0 };
+                Marshal.ThrowExceptionForHR(res->Map(0, &emptyRange, &mappedPtr));
+            }
+
+            if (needsSrv)
+            {
+                uint slot = (uint)_bindlessSlots.Allocate();
+                var srvDesc = new D3D12_SHADER_RESOURCE_VIEW_DESC
                 {
-                    FirstElement = 0,
-                    NumElements = (uint)(desc.SizeBytes / desc.StructureStrideBytes),
-                    StructureByteStride = desc.StructureStrideBytes
-                }
+                    Format = DXGI_FORMAT_UNKNOWN,
+                    ViewDimension = D3D12_SRV_DIMENSION_BUFFER,
+                    Shader4ComponentMapping = TerraFX.Interop.DirectX.D3D12.D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+                    Buffer = new D3D12_BUFFER_SRV
+                    {
+                        FirstElement = 0,
+                        NumElements = (uint)(desc.SizeBytes / desc.StructureStrideBytes),
+                        StructureByteStride = desc.StructureStrideBytes
+                    }
+                };
+                _device->CreateShaderResourceView(res, &srvDesc, GetSrvCpuHandle(slot));
+                bindless = new BindlessDescriptorIndex(slot);
+            }
+
+            uint id = _buffers.Allocate();
+            _buffers[id] = new BufferEntry
+            {
+                Resource = res,
+                MappedPtr = mappedPtr,
+                GpuVirtualAddress = gpuVa,
+                SizeBytes = alignedSize,
+                HeapType = desc.HeapType,
+                Usage = desc.Usage,
+                BindlessIndex = bindless,
+                Active = true
             };
-            _device->CreateShaderResourceView(res, &srvDesc, GetSrvCpuHandle(slot));
-            bindless = new BindlessDescriptorIndex(slot);
+
+            return new RhiBufferHandle(id);
         }
-
-        uint id = _buffers.Allocate();
-        _buffers[id] = new BufferEntry
+        catch
         {
-            Resource = res,
-            MappedPtr = mappedPtr,
-            GpuVirtualAddress = gpuVa,
-            SizeBytes = alignedSize,
-            HeapType = desc.HeapType,
-            Usage = desc.Usage,
-            BindlessIndex = bindless,
-            Active = true
-        };
+            if (mappedPtr != null)
+            {
+                res->Unmap(0, null);
+            }
 
-        _budgets?.RecordAllocation(
-            desc.HeapType == RhiHeapType.Upload ? MemoryDomain.GpuUpload : MemoryDomain.GpuResident,
-            (long)alignedSize);
+            if (bindless.IsValid)
+            {
+                _bindlessSlots.Release((int)bindless.Index);
+            }
 
-        return new RhiBufferHandle(id);
+            ReleaseGpuResource((IUnknown*)res);
+            throw;
+        }
     }
     /// <summary>Destroys a buffer after GPU use retires.</summary>
     public void DestroyBuffer(RhiBufferHandle handle)
@@ -178,12 +265,10 @@ public sealed unsafe partial class D3D12RhiDevice
             entry.Resource = null;
         }
         entry.GpuVirtualAddress = 0;
-        _budgets?.RecordRelease(
-            entry.HeapType == RhiHeapType.Upload ? MemoryDomain.GpuUpload : MemoryDomain.GpuResident,
-            (long)entry.SizeBytes);
         entry.Active = false;
     }
     /// <summary>Creates a GPU texture.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "D3D12 resource creation populates the native output pointer.")]
     public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
     {
         DXGI_FORMAT dxgiFormat = ToDxgiFormat(desc.Format);
@@ -255,76 +340,118 @@ public sealed unsafe partial class D3D12RhiDevice
 
         Guid resGuid = typeof(ID3D12Resource).GUID;
         ID3D12Resource* res = null;
-        Marshal.ThrowExceptionForHR(_device->CreateCommittedResource(&heapProps, D3D12_HEAP_FLAG_NONE, &resDesc, initialState, pClear, &resGuid, (void**)&res));
+        (MemoryDomain Domain, long Bytes)? allocation = ReserveGpuAllocation(in resDesc, D3D12_HEAP_TYPE_DEFAULT);
+        try
+        {
+            Marshal.ThrowExceptionForHR(_device->CreateCommittedResource(&heapProps, D3D12_HEAP_FLAG_NONE, &resDesc, initialState, pClear, &resGuid, (void**)&res));
+            RegisterGpuAllocation(res, allocation);
+        }
+        catch
+        {
+            if (res != null)
+            {
+                res->Release();
+            }
+
+            RollbackGpuAllocation(allocation);
+            throw;
+        }
 
         int rtvIdx = -1;
-        if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0)
-        {
-            rtvIdx = _rtvSlots.Allocate();
-            _device->CreateRenderTargetView(res, null, GetRtvCpuHandle(rtvIdx));
-        }
-
         int dsvIdx = -1;
-        if ((desc.Usage & RhiTextureUsage.DepthStencil) != 0)
-        {
-            dsvIdx = _dsvSlots.Allocate();
-            var dsvDesc = new D3D12_DEPTH_STENCIL_VIEW_DESC
-            {
-                Format = dxgiFormat,
-                ViewDimension = D3D12_DSV_DIMENSION.D3D12_DSV_DIMENSION_TEXTURE2D
-            };
-            _device->CreateDepthStencilView(res, &dsvDesc, GetDsvCpuHandle(dsvIdx));
-        }
-
         BindlessDescriptorIndex bindless = BindlessDescriptorIndex.Invalid;
-        if (needsSrv)
-        {
-            uint slot = (uint)_bindlessSlots.Allocate();
-            var srvDesc = new D3D12_SHADER_RESOURCE_VIEW_DESC
-            {
-                Format = depthWithSrv
-                    ? (desc.Format == RhiFormat.D16_UNorm ? DXGI_FORMAT_R16_UNORM : DXGI_FORMAT_R32_FLOAT)
-                    : dxgiFormat,
-                ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D,
-                Shader4ComponentMapping = TerraFX.Interop.DirectX.D3D12.D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
-                Texture2D = new D3D12_TEX2D_SRV { MipLevels = desc.MipLevels }
-            };
-            _device->CreateShaderResourceView(res, &srvDesc, GetSrvCpuHandle(slot));
-            bindless = new BindlessDescriptorIndex(slot);
-        }
-
         BindlessDescriptorIndex bindlessUav = BindlessDescriptorIndex.Invalid;
-        if (needsUav)
+        try
         {
-            uint slot = (uint)_bindlessSlots.Allocate();
-            var uavDesc = new D3D12_UNORDERED_ACCESS_VIEW_DESC
+            if ((desc.Usage & RhiTextureUsage.RenderTarget) != 0)
             {
-                Format = dxgiFormat,
-                ViewDimension = D3D12_UAV_DIMENSION.D3D12_UAV_DIMENSION_TEXTURE2D
+                rtvIdx = _rtvSlots.Allocate();
+                _device->CreateRenderTargetView(res, null, GetRtvCpuHandle(rtvIdx));
+            }
+
+            if ((desc.Usage & RhiTextureUsage.DepthStencil) != 0)
+            {
+                dsvIdx = _dsvSlots.Allocate();
+                var dsvDesc = new D3D12_DEPTH_STENCIL_VIEW_DESC
+                {
+                    Format = dxgiFormat,
+                    ViewDimension = D3D12_DSV_DIMENSION.D3D12_DSV_DIMENSION_TEXTURE2D
+                };
+                _device->CreateDepthStencilView(res, &dsvDesc, GetDsvCpuHandle(dsvIdx));
+            }
+
+            if (needsSrv)
+            {
+                uint slot = (uint)_bindlessSlots.Allocate();
+                var srvDesc = new D3D12_SHADER_RESOURCE_VIEW_DESC
+                {
+                    Format = depthWithSrv
+                        ? (desc.Format == RhiFormat.D16_UNorm ? DXGI_FORMAT_R16_UNORM : DXGI_FORMAT_R32_FLOAT)
+                        : dxgiFormat,
+                    ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D,
+                    Shader4ComponentMapping = TerraFX.Interop.DirectX.D3D12.D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+                    Texture2D = new D3D12_TEX2D_SRV { MipLevels = desc.MipLevels }
+                };
+                _device->CreateShaderResourceView(res, &srvDesc, GetSrvCpuHandle(slot));
+                bindless = new BindlessDescriptorIndex(slot);
+            }
+
+            if (needsUav)
+            {
+                uint slot = (uint)_bindlessSlots.Allocate();
+                var uavDesc = new D3D12_UNORDERED_ACCESS_VIEW_DESC
+                {
+                    Format = dxgiFormat,
+                    ViewDimension = D3D12_UAV_DIMENSION.D3D12_UAV_DIMENSION_TEXTURE2D
+                };
+                _device->CreateUnorderedAccessView(res, null, &uavDesc, GetSrvCpuHandle(slot));
+                bindlessUav = new BindlessDescriptorIndex(slot);
+            }
+
+            uint id = _textures.Allocate();
+            _textures[id] = new TextureEntry
+            {
+                Resource = res,
+                Width = desc.Width,
+                Height = desc.Height,
+                MipLevels = desc.MipLevels,
+                Format = desc.Format,
+                Usage = desc.Usage,
+                RtvIndex = rtvIdx,
+                DsvIndex = dsvIdx,
+                BindlessIndex = bindless,
+                BindlessUavIndex = bindlessUav,
+                CurrentState = initialState,
+                Active = true
             };
-            _device->CreateUnorderedAccessView(res, null, &uavDesc, GetSrvCpuHandle(slot));
-            bindlessUav = new BindlessDescriptorIndex(slot);
+
+            return new RhiTextureHandle(id);
         }
-
-        uint id = _textures.Allocate();
-        _textures[id] = new TextureEntry
+        catch
         {
-            Resource = res,
-            Width = desc.Width,
-            Height = desc.Height,
-            MipLevels = desc.MipLevels,
-            Format = desc.Format,
-            Usage = desc.Usage,
-            RtvIndex = rtvIdx,
-            DsvIndex = dsvIdx,
-            BindlessIndex = bindless,
-            BindlessUavIndex = bindlessUav,
-            CurrentState = initialState,
-            Active = true
-        };
+            if (bindless.IsValid)
+            {
+                _bindlessSlots.Release((int)bindless.Index);
+            }
 
-        _budgets?.RecordAllocation(MemoryDomain.GpuResident, (long)desc.Width * desc.Height * 4);
-        return new RhiTextureHandle(id);
+            if (bindlessUav.IsValid)
+            {
+                _bindlessSlots.Release((int)bindlessUav.Index);
+            }
+
+            if (rtvIdx >= 0)
+            {
+                _rtvSlots.Release(rtvIdx);
+            }
+
+            if (dsvIdx >= 0)
+            {
+                _dsvSlots.Release(dsvIdx);
+            }
+
+            ReleaseGpuResource((IUnknown*)res);
+            throw;
+        }
     }
     /// <summary>Destroys a texture after GPU use retires.</summary>
     public void DestroyTexture(RhiTextureHandle handle)
@@ -358,7 +485,6 @@ public sealed unsafe partial class D3D12RhiDevice
         {
             _dsvSlots.Release(entry.DsvIndex);
         }
-        _budgets?.RecordRelease(MemoryDomain.GpuResident, (long)entry.Width * entry.Height * 4);
         entry.Active = false;
     }
     /// <summary>Uploads pixels to mip level zero of a texture.</summary>
@@ -498,7 +624,7 @@ public sealed unsafe partial class D3D12RhiDevice
         });
 
         entry.CurrentState = srvState;
-        staging->Release();
+        ReleaseGpuResource((IUnknown*)staging);
     }
     /// <summary>Uploads pixels to a texture mip level.</summary>
     public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
@@ -574,7 +700,7 @@ public sealed unsafe partial class D3D12RhiDevice
         });
 
         entry.CurrentState = srvState;
-        staging->Release();
+        ReleaseGpuResource((IUnknown*)staging);
     }
 
     /// <summary>Uploads compressed BC blocks to a texture mip level.</summary>
@@ -688,7 +814,7 @@ public sealed unsafe partial class D3D12RhiDevice
         }
         finally
         {
-            staging->Release();
+            ReleaseGpuResource((IUnknown*)staging);
         }
     }
 }

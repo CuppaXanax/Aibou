@@ -1,3 +1,5 @@
+using Aibou.Core.Memory;
+
 namespace Aibou.Rhi.Vulkan;
 
 internal sealed class VulkanMemoryAllocator
@@ -6,9 +8,11 @@ internal sealed class VulkanMemoryAllocator
     private readonly ulong _blockBytes;
     private readonly ulong _atomSize;
     private readonly uint _maxBlocks;
+    private readonly MemoryBudgetTracker? _budgets;
     private readonly List<Block> _blocks = [];
 
-    internal VulkanMemoryAllocator(IVulkanMemoryBackend backend, ulong blockBytes, ulong atomSize, uint maxBlocks)
+    internal VulkanMemoryAllocator(IVulkanMemoryBackend backend, ulong blockBytes, ulong atomSize, uint maxBlocks,
+        MemoryBudgetTracker? budgets = null)
     {
         ArgumentOutOfRangeException.ThrowIfZero(blockBytes);
         ArgumentOutOfRangeException.ThrowIfZero(maxBlocks);
@@ -21,6 +25,7 @@ internal sealed class VulkanMemoryAllocator
         _blockBytes = blockBytes;
         _atomSize = atomSize;
         _maxBlocks = maxBlocks;
+        _budgets = budgets;
     }
 
     internal Allocation Allocate(ulong size, ulong alignment, uint type, VulkanMemoryKind kind, ulong dedicatedResource = 0)
@@ -60,7 +65,24 @@ internal sealed class VulkanMemoryAllocator
 
         ulong capacity = shared ? _blockBytes : size;
         _blocks.EnsureCapacity(_blocks.Count + 1);
-        Block block = new(this, type, kind, capacity, size);
+        MemoryDomain domain = kind == VulkanMemoryKind.MappedBuffer
+            ? MemoryDomain.GpuUpload
+            : MemoryDomain.GpuResident;
+        bool reserved = TryReserveBacking(domain, capacity);
+        if (!reserved && capacity > size)
+        {
+            capacity = size;
+            shared = false;
+            reserved = TryReserveBacking(domain, capacity);
+        }
+
+        if (!reserved)
+        {
+            throw new InvalidOperationException(
+                $"Vulkan memory domain '{domain}' hard limit cannot reserve a {capacity}-byte device-memory block.");
+        }
+
+        Block block = new(this, type, kind, capacity, size, domain);
         try
         {
             (block.Memory, block.Mapped) = _backend.Allocate(capacity, type, kind, dedicatedResource);
@@ -68,11 +90,46 @@ internal sealed class VulkanMemoryAllocator
         catch (InsufficientMemoryException) when (capacity > size)
         {
             // Never require a whole arena's worth of free heap for one small resource.
-            block = new(this, type, kind, size, size);
-            (block.Memory, block.Mapped) = _backend.Allocate(size, type, kind, dedicatedResource);
+            _budgets?.RecordRelease(domain, checked((long)capacity));
+            if (!TryReserveBacking(domain, size))
+            {
+                throw new InvalidOperationException(
+                    $"Vulkan memory domain '{domain}' hard limit cannot reserve a {size}-byte device-memory block.");
+            }
+
+            block = new(this, type, kind, size, size, domain);
+            try
+            {
+                (block.Memory, block.Mapped) = _backend.Allocate(size, type, kind, dedicatedResource);
+            }
+            catch
+            {
+                _budgets?.RecordRelease(domain, checked((long)size));
+                throw;
+            }
         }
-        _blocks.Add(block);
+        catch
+        {
+            _budgets?.RecordRelease(domain, checked((long)capacity));
+            throw;
+        }
+
+        try
+        {
+            _blocks.Add(block);
+        }
+        catch
+        {
+            _backend.Free(block.Memory, block.Mapped);
+            _budgets?.RecordRelease(domain, checked((long)block.Capacity));
+            throw;
+        }
         return new Allocation(block, 0, size);
+    }
+
+    private bool TryReserveBacking(MemoryDomain domain, ulong capacity)
+    {
+        return _budgets is null || _budgets.TryReserveHard(domain, checked((long)capacity));
     }
 
     private static ulong Padding(ulong value, ulong alignment) => unchecked(0UL - value) & (alignment - 1);
@@ -95,12 +152,13 @@ internal sealed class VulkanMemoryAllocator
         }
     }
 
-    internal sealed class Block(VulkanMemoryAllocator owner, uint type, VulkanMemoryKind kind, ulong capacity, ulong firstSize)
+    internal sealed class Block(VulkanMemoryAllocator owner, uint type, VulkanMemoryKind kind, ulong capacity, ulong firstSize, MemoryDomain domain)
     {
         private readonly List<(ulong Start, ulong End)> _free = firstSize == capacity ? [] : [(firstSize, capacity)];
         private int _live = 1;
         internal uint Type { get; } = type;
         internal VulkanMemoryKind Kind { get; } = kind;
+        internal ulong Capacity { get; } = capacity;
         internal ulong Memory { get; set; }
         internal nint Mapped { get; set; }
 
@@ -142,6 +200,7 @@ internal sealed class VulkanMemoryAllocator
             {
                 owner._blocks.Remove(this);
                 owner._backend.Free(Memory, Mapped);
+                owner._budgets?.RecordRelease(domain, checked((long)Capacity));
                 return;
             }
 

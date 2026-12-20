@@ -58,6 +58,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     private const int MaxDeferredReleases = 4096;
 
     private readonly MemoryBudgetTracker? _budgets;
+    private readonly Dictionary<nint, (MemoryDomain Domain, long Bytes)> _gpuAllocations = [];
     private IDXGIFactory4* _factory;
     private bool _tearingSupported;
     private ID3D12Device* _device;
@@ -111,6 +112,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     private ulong _currentFrameUploadBytes;
 
     private IDXGISwapChain3* _swapChain;
+    private long _swapChainAllocationBytes;
     private readonly RhiTextureHandle[] _swapChainTextures = new RhiTextureHandle[3];
     private RhiTextureHandle _offscreenBackBuffer;
     private uint _backBufferWidth;
@@ -707,7 +709,6 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         Marshal.ThrowExceptionForHR(_uploadRingResource->Map(0, &readRange, &mapped));
         _uploadRingMappedPtr = (byte*)mapped;
         _uploadRingOffset = 0;
-        _budgets?.RecordAllocation(MemoryDomain.GpuUpload, (long)UploadRingCapacityBytes);
     }
 
     private bool TryReserveUploadRing(ulong byteCount, ulong alignment, out ulong offset)
@@ -803,7 +804,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
                     {
                         cmd->CopyBufferRegion(dstRes, dstOff, staging, 0, len);
                     });
-                    staging->Release();
+                    ReleaseGpuResource((IUnknown*)staging);
                 }
 
                 copied += chunk;
@@ -1064,14 +1065,13 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         if (_uploadRingResource != null)
         {
             _uploadRingResource->Unmap(0, null);
-            _uploadRingResource->Release();
+            ReleaseGpuResource((IUnknown*)_uploadRingResource);
             _uploadRingResource = null;
-            _budgets?.RecordRelease(MemoryDomain.GpuUpload, (long)UploadRingCapacityBytes);
         }
 
         if (_timestampReadbackBuffer != null)
         {
-            _timestampReadbackBuffer->Release();
+            ReleaseGpuResource((IUnknown*)_timestampReadbackBuffer);
         }
 
         if (_timestampQueryHeap != null)
@@ -1130,6 +1130,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         if (_swapChain != null)
         {
             _swapChain->Release();
+            ReleaseSwapChainAllocation();
         }
 
         if (ShaderVisibleSrvHeap != null)

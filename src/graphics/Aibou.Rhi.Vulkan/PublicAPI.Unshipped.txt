@@ -103,7 +103,7 @@ Aibou.Rhi.Vulkan.VulkanRhiDevice.UploadBufferData<T>(Aibou.Rhi.RhiBufferHandle h
 Aibou.Rhi.Vulkan.VulkanRhiDevice.UploadTexture2D(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.UploadTextureMip(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.UploadTextureRegion2D(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) -> void
-Aibou.Rhi.Vulkan.VulkanRhiDevice.VulkanRhiDevice(Aibou.Rhi.Vulkan.VulkanRhiOptions! options) -> void
+Aibou.Rhi.Vulkan.VulkanRhiDevice.VulkanRhiDevice(Aibou.Rhi.Vulkan.VulkanRhiOptions! options, Aibou.Core.Memory.MemoryBudgetTracker? budgets = null) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.WaitIdle() -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.ValidationErrorCount.get -> int
 Aibou.Rhi.Vulkan.VulkanRhiDevice.ValidationMessages.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
