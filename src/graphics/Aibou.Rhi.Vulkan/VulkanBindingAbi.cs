@@ -14,6 +14,7 @@ public static class VulkanBindingAbi
     internal const int ConstantBufferCount = 3;
     internal const int ShaderResourceCount = 6;
     internal const int UnorderedAccessCount = 2;
+    internal const int SamplerCount = 6;
     internal const int UnorderedAccessStart = ConstantBufferCount + ShaderResourceCount;
     internal const int ExplicitBufferCount = UnorderedAccessStart + UnorderedAccessCount;
 

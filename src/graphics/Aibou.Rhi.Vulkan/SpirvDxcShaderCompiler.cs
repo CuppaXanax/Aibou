@@ -136,22 +136,22 @@ public sealed class SpirvDxcShaderCompiler : IShaderCompiler
 
     private static void AddBindingArguments(ProcessStartInfo startInfo)
     {
-        for (uint index = 0; index < 3; index++)
+        for (uint index = 0; index < VulkanBindingAbi.ConstantBufferCount; index++)
         {
             AddRegisterBinding(startInfo, $"b{index}", 0, VulkanBindingAbi.GetDescriptorBinding('b', index), VulkanBindingAbi.ExplicitSet);
         }
 
-        for (uint index = 0; index < 5; index++)
+        for (uint index = 0; index < VulkanBindingAbi.ShaderResourceCount; index++)
         {
             AddRegisterBinding(startInfo, $"t{index}", 0, VulkanBindingAbi.GetDescriptorBinding('t', index), VulkanBindingAbi.ExplicitSet);
         }
 
-        for (uint index = 0; index < 2; index++)
+        for (uint index = 0; index < VulkanBindingAbi.UnorderedAccessCount; index++)
         {
             AddRegisterBinding(startInfo, $"u{index}", 0, VulkanBindingAbi.GetDescriptorBinding('u', index), VulkanBindingAbi.ExplicitSet);
         }
 
-        for (uint index = 0; index < 6; index++)
+        for (uint index = 0; index < VulkanBindingAbi.SamplerCount; index++)
         {
             AddRegisterBinding(startInfo, $"s{index}", 0, VulkanBindingAbi.GetDescriptorBinding('s', index), VulkanBindingAbi.ExplicitSet);
         }

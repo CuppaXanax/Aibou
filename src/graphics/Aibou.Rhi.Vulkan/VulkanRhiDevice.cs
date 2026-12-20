@@ -37,7 +37,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     private readonly Queue<uint> _freeBindlessIndices = new();
     private readonly List<PendingUpload> _uploadsBeforeFrame = [];
     private GpuPassTiming[] _lastGpuPassTimings = [];
-    private readonly ulong[] _staticSamplers = new ulong[6];
+    private readonly ulong[] _staticSamplers = new ulong[VulkanBindingAbi.SamplerCount];
     private readonly GCHandle _selfHandle;
     private readonly nint _queue;
     private readonly uint _queueFamilyIndex;
@@ -3409,8 +3409,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         VulkanNative.VkDescriptorPoolSize* sizes = stackalloc VulkanNative.VkDescriptorPoolSize[4];
         sizes[0] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorUniformBufferDynamic, descriptorCount = MaxDescriptorSetsPerFrameSlot };
         sizes[1] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorUniformBuffer, descriptorCount = 2 * MaxDescriptorSetsPerFrameSlot };
-        sizes[2] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorStorageBuffer, descriptorCount = 8 * MaxDescriptorSetsPerFrameSlot };
-        sizes[3] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorSampler, descriptorCount = 6 * MaxDescriptorSetsPerFrameSlot };
+        sizes[2] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorStorageBuffer, descriptorCount = (VulkanBindingAbi.ShaderResourceCount + VulkanBindingAbi.UnorderedAccessCount) * MaxDescriptorSetsPerFrameSlot };
+        sizes[3] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorSampler, descriptorCount = VulkanBindingAbi.SamplerCount * MaxDescriptorSetsPerFrameSlot };
         foreach (FrameSlot slot in _frameSlots)
         {
             VulkanNative.VkDescriptorPoolCreateInfo poolInfo = new()
@@ -3429,9 +3429,9 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     internal ulong AllocateCommandDescriptorSet(BufferResource?[] buffers, ulong[] offsets)
     {
         FrameSlot slot = GetCurrentFrameSlot();
-        if (buffers.Length != 10 || offsets.Length != buffers.Length)
+        if (buffers.Length != VulkanBindingAbi.ExplicitBufferCount || offsets.Length != buffers.Length)
         {
-            throw new ArgumentException("The ABI v1 Set 0 binding state has an unexpected size.", nameof(buffers));
+            throw new ArgumentException($"Vulkan set 0 requires {VulkanBindingAbi.ExplicitBufferCount} buffers and matching offsets.", nameof(buffers));
         }
 
         if (slot.DescriptorSetsAllocated >= MaxDescriptorSetsPerFrameSlot)
