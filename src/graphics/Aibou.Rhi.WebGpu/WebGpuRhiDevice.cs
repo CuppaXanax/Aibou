@@ -116,13 +116,25 @@ public sealed class WebGpuRhiDevice : IRhiDevice
             SupportsTextureCompressionBc = _bridge.SupportsTextureCompressionBc
         };
 
-        _bridge.ConfigureSurface(_canvasId, _width, _height);
-        _rootConstantRingGpu = CreateBuffer(new RhiBufferDesc(
-            (ulong)ringCapacity,
-            RhiBufferUsage.Constant | RhiBufferUsage.CopyDst,
-            RhiHeapType.Upload,
-            DebugName: "WebGpuRootConstantRing"));
-        _backBuffer = CreateTexture(new RhiTextureDesc(_width, _height, BackBufferFormat, RhiTextureUsage.RenderTarget, DebugName: "WebGpuSwapChain"));
+        bool initialized = false;
+        try
+        {
+            _rootConstantRingGpu = CreateBuffer(new RhiBufferDesc(
+                (ulong)ringCapacity,
+                RhiBufferUsage.Constant | RhiBufferUsage.CopyDst,
+                RhiHeapType.Upload,
+                DebugName: "WebGpuRootConstantRing"));
+            _backBuffer = CreateTexture(new RhiTextureDesc(_width, _height, BackBufferFormat, RhiTextureUsage.RenderTarget, DebugName: "WebGpuSwapChain"));
+            _bridge.ConfigureSurface(_canvasId, _width, _height);
+            initialized = true;
+        }
+        finally
+        {
+            if (!initialized)
+            {
+                Dispose();
+            }
+        }
     }
 
     internal uint WriteRootConstantsToRing(ReadOnlySpan<byte> payload, int alignment)
@@ -145,7 +157,10 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc)
     {
         uint id = _nextBufferId++;
-        long bytes = checked((long)desc.SizeBytes);
+        // Match the native bridge's createBuffer in resources.js.
+        const long minimumBufferBytes = 256;
+        const long alignment = 16;
+        long bytes = Math.Max(minimumBufferBytes, checked((long)desc.SizeBytes + alignment - 1) & -alignment);
         MemoryDomain domain = desc.HeapType == RhiHeapType.Default ? MemoryDomain.GpuResident : MemoryDomain.GpuUpload;
         _bufferBudgetSizes.EnsureCapacity(_bufferBudgetSizes.Count + 1);
         _budgets?.RecordAllocation(domain, bytes);
@@ -540,9 +555,36 @@ public sealed class WebGpuRhiDevice : IRhiDevice
             return;
         }
 
+        uint id = _backBuffer.Value;
+        long bytes = EstimateTextureBytes(new RhiTextureDesc(width, height, BackBufferFormat, RhiTextureUsage.RenderTarget));
+        long delta = bytes - _textureBudgetSizes[id];
+        if (delta > 0)
+        {
+            _budgets?.RecordAllocation(MemoryDomain.GpuResident, delta);
+        }
+
+        bool resized = false;
+        try
+        {
+            _bridge.ConfigureSurface(_canvasId, width, height);
+            resized = true;
+        }
+        finally
+        {
+            if (!resized && delta > 0)
+            {
+                _budgets?.RecordRelease(MemoryDomain.GpuResident, delta);
+            }
+        }
+
         _width = width;
         _height = height;
-        _bridge.ConfigureSurface(_canvasId, width, height);
+        _textureDescs[id] = (width, height, BackBufferFormat);
+        _textureBudgetSizes[id] = bytes;
+        if (delta < 0)
+        {
+            _budgets?.RecordRelease(MemoryDomain.GpuResident, -delta);
+        }
     }
 
     /// <summary>Gets the back buffer texture.</summary>
@@ -589,18 +631,26 @@ public sealed class WebGpuRhiDevice : IRhiDevice
             throw new ArgumentOutOfRangeException(nameof(desc), "WebGPU textures require non-zero dimensions, mip count, and array size.");
         }
 
-        ulong texels = 0;
+        if (desc.MipLevels > 1 + System.Numerics.BitOperations.Log2(Math.Max(desc.Width, desc.Height)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(desc), "The texture mip count exceeds its dimensions.");
+        }
+
+        ulong bytes = 0;
         uint width = desc.Width;
         uint height = desc.Height;
         for (uint mip = 0; mip < desc.MipLevels; mip++)
         {
-            texels = checked(texels + checked((ulong)width * height));
+            checked
+            {
+                bytes += IsBcFormat(desc.Format)
+                    ? ((width + 3UL) / 4) * ((height + 3UL) / 4) * (desc.Format == RhiFormat.BC4_UNorm ? 8UL : 16UL)
+                    : (ulong)width * height * GetBytesPerPixel(desc.Format);
+            }
             width = Math.Max(1, width / 2);
             height = Math.Max(1, height / 2);
         }
 
-        // WebGPU does not expose physical heap allocation sizes. Charge 16 bytes
-        // per logical texel, including compressed formats, as a conservative estimate.
-        return checked((long)checked(texels * desc.ArraySize * 16));
+        return checked((long)(bytes * desc.ArraySize));
     }
 }

@@ -122,7 +122,7 @@ public sealed class GpuResourceUploaderFailureTests
     {
         var budgets = new MemoryBudgetTracker();
         budgets.SetPolicy(MemoryDomain.GpuResident, new MemoryBudgetPolicy(0, 1024));
-        budgets.SetPolicy(MemoryDomain.GpuUpload, new MemoryBudgetPolicy(0, 2 * 1024 * 1024 + 128));
+        budgets.SetPolicy(MemoryDomain.GpuUpload, new MemoryBudgetPolicy(0, 2 * 1024 * 1024 + 256));
         var bridge = new FailingBridge();
         using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
         {
@@ -132,7 +132,7 @@ public sealed class GpuResourceUploaderFailureTests
         }, budgets);
 
         MemoryDomainStats before = budgets.GetStats(MemoryDomain.GpuResident);
-        Assert.Equal(16, before.CurrentBytes);
+        Assert.Equal(4, before.CurrentBytes);
 
         bridge.BufferCreatesUntilFailure = 1;
         Assert.Throws<InvalidOperationException>(() =>
@@ -140,7 +140,7 @@ public sealed class GpuResourceUploaderFailureTests
         Assert.Equal(before.CurrentBytes, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
 
         RhiBufferHandle handle = device.CreateBuffer(new RhiBufferDesc(128, RhiBufferUsage.Vertex));
-        Assert.Equal(before.CurrentBytes + 128, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
+        Assert.Equal(before.CurrentBytes + 256, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
         int attemptsBeforeLimit = bridge.BufferCreateAttempts;
         Assert.Throws<InvalidOperationException>(() =>
             device.CreateBuffer(new RhiBufferDesc(1024, RhiBufferUsage.Vertex)));
@@ -149,15 +149,35 @@ public sealed class GpuResourceUploaderFailureTests
         Assert.Equal(before.CurrentBytes, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
 
         RhiBufferHandle upload = device.CreateBuffer(new RhiBufferDesc(128, RhiBufferUsage.CopyDst, RhiHeapType.Upload));
-        Assert.Equal(2 * 1024 * 1024 + 128, budgets.GetStats(MemoryDomain.GpuUpload).CurrentBytes);
+        Assert.Equal(2 * 1024 * 1024 + 256, budgets.GetStats(MemoryDomain.GpuUpload).CurrentBytes);
         device.DestroyBuffer(upload);
         Assert.Equal(2 * 1024 * 1024, budgets.GetStats(MemoryDomain.GpuUpload).CurrentBytes);
 
         RhiTextureHandle texture = device.CreateTexture(new RhiTextureDesc(
             2, 2, RhiFormat.R8_UNorm, RhiTextureUsage.ShaderResource, MipLevels: 2));
-        Assert.Equal(before.CurrentBytes + 80, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
+        Assert.Equal(before.CurrentBytes + 5, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
         device.DestroyTexture(texture);
         Assert.Equal(before.CurrentBytes, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
+    }
+
+    [Fact]
+    public void WebGpuBudgetRejectsStartupAndResizeWithoutLeakingReservations()
+    {
+        var budgets = new MemoryBudgetTracker();
+        budgets.SetPolicy(MemoryDomain.GpuResident, new MemoryBudgetPolicy(0, 64));
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            using var rejected = new WebGpuRhiDevice(new WebGpuRhiOptions(), budgets);
+        });
+        Assert.Equal(0, budgets.GetStats(MemoryDomain.GpuUpload).CurrentBytes);
+
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { InitialWidth = 2, InitialHeight = 2 }, budgets);
+        device.ResizeSwapChain(4, 4);
+        Assert.Equal(64, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
+        Assert.Throws<InvalidOperationException>(() => device.ResizeSwapChain(5, 4));
+        Assert.Equal(64, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
+        device.ResizeSwapChain(1, 1);
+        Assert.Equal(4, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
     }
 
     private static WebGpuRhiDevice CreateDevice(FailingBridge bridge) => new(new WebGpuRhiOptions
