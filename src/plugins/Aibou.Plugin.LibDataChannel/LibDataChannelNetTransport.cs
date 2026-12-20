@@ -8,6 +8,7 @@ namespace Aibou.Plugin.LibDataChannel;
 /// <summary>
 /// Native libdatachannel WebRTC transport. Each signaling peer gets a separate connection; create one transport instance per host/client session.
 /// </summary>
+#pragma warning disable AIBOU034 // PeerState is private to this transport and its readonly monitor is a stable per-peer gate.
 public sealed class LibDataChannelNetTransport : INetTransport
 {
     private const int NativeSuccess = 0;
@@ -19,6 +20,7 @@ public sealed class LibDataChannelNetTransport : INetTransport
     private static readonly Native.MessageCallback MessageCallback = OnData;
     private static readonly Native.OpenCallback OpenCallback = OnOpen;
     private readonly ConcurrentDictionary<uint, PeerState> _peers = new();
+    private readonly ConcurrentQueue<PeerState> _pendingCleanup = new();
     private readonly ConcurrentQueue<NetTransportEvent> _events = new();
     private readonly ConcurrentQueue<(NetConnectionId Connection, SignalingMessageKind Kind, string Payload, string Metadata)> _signals = new();
     private readonly PacketBufferPool _pool;
@@ -34,7 +36,11 @@ public sealed class LibDataChannelNetTransport : INetTransport
         public GCHandle Root;
         public readonly int[] Channels = new int[Enum.GetValues<NetChannelKind>().Length];
         public readonly bool[] Open = new bool[Enum.GetValues<NetChannelKind>().Length];
+        public readonly object Sync = new();
+        public int PeerConnected;
         public int Connected;
+        public int Terminal;
+        public int CleanupStarted;
     }
 
     /// <summary>Creates a native DataChannel transport.</summary>
@@ -196,7 +202,11 @@ public sealed class LibDataChannelNetTransport : INetTransport
     }
 
     /// <inheritdoc />
-    public bool TryPollEvent(out NetTransportEvent transportEvent) => _events.TryDequeue(out transportEvent);
+    public bool TryPollEvent(out NetTransportEvent transportEvent)
+    {
+        DrainPendingCleanup();
+        return _events.TryDequeue(out transportEvent);
+    }
 
     /// <inheritdoc />
     public bool TrySend(NetConnectionId connectionId, NetChannelKind channel, ReadOnlySpan<byte> payload)
@@ -204,20 +214,25 @@ public sealed class LibDataChannelNetTransport : INetTransport
         if (Volatile.Read(ref _disposed) != 0 || payload.Length > PacketBufferPool.SafePayloadBudget ||
             !_peers.TryGetValue(connectionId.Value, out PeerState? peer) ||
             (uint)channel >= (uint)peer.Channels.Length ||
-            !peer.Open[(int)channel])
+            Volatile.Read(ref peer.Terminal) != 0)
         {
             return false;
         }
 
-        byte[] bytes = payload.ToArray();
-        GCHandle pinned = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-        try
+        lock (peer.Sync)
         {
-            return Native.SendMessage(peer.Channels[(int)channel], pinned.AddrOfPinnedObject(), bytes.Length) == NativeSuccess;
-        }
-        finally
-        {
-            pinned.Free();
+            if (!peer.Open[(int)channel] || peer.Terminal != 0)
+            {
+                return false;
+            }
+
+            unsafe
+            {
+                fixed (byte* bytes = payload)
+                {
+                    return Native.SendMessage(peer.Channels[(int)channel], (IntPtr)bytes, payload.Length) == NativeSuccess;
+                }
+            }
         }
     }
 
@@ -226,7 +241,9 @@ public sealed class LibDataChannelNetTransport : INetTransport
     {
         if (_peers.TryGetValue(connectionId.Value, out PeerState? peer))
         {
-            CheckNative(Native.ClosePeerConnection(peer.PeerConnection), "close peer connection");
+            ScheduleTerminal(peer);
+            _ = Native.ClosePeerConnection(peer.PeerConnection);
+            DrainPendingCleanup();
         }
     }
 
@@ -280,16 +297,25 @@ public sealed class LibDataChannelNetTransport : INetTransport
     private static void AttachChannel(PeerState peer, int channelId, NetChannelKind kind)
     {
         int index = (int)kind;
-        if (peer.Channels[index] != 0)
+        lock (peer.Sync)
         {
-            return;
+            if (peer.Channels[index] != 0)
+            {
+                return;
+            }
+
+            peer.Channels[index] = channelId;
         }
 
-        peer.Channels[index] = channelId;
         Native.SetUserPointer(channelId, GCHandle.ToIntPtr(peer.Root));
         CheckNative(Native.SetMessageCallback(channelId, MessageCallback), "register DataChannel message callback");
         CheckNative(Native.SetOpenCallback(channelId, OpenCallback), "register DataChannel open callback");
-        peer.Open[index] = Native.IsOpen(channelId);
+        lock (peer.Sync)
+        {
+            peer.Open[index] |= Native.IsOpen(channelId);
+        }
+
+        TryEmitConnected(peer);
     }
 
     private static void OnLocalDescription(int peerConnection, IntPtr sdp, IntPtr type, IntPtr userPointer)
@@ -322,14 +348,25 @@ public sealed class LibDataChannelNetTransport : INetTransport
             return;
         }
 
-        if (state == NativeStateConnected && Interlocked.Exchange(ref peer.Connected, 1) == 0)
+        if (state == NativeStateConnected)
         {
-            peer.Owner._events.Enqueue(new NetTransportEvent(NetTransportEventKind.Connected, peer.ConnectionId));
+            lock (peer.Sync)
+            {
+                peer.PeerConnected = 1;
+            }
+
+            TryEmitConnected(peer);
         }
-        else if (state > NativeStateConnected && Interlocked.Exchange(ref peer.Connected, 0) != 0)
+        else if (state == 3)
         {
-            Array.Clear(peer.Open);
-            peer.Owner._events.Enqueue(new NetTransportEvent(NetTransportEventKind.Disconnected, peer.ConnectionId));
+            lock (peer.Sync)
+            {
+                peer.PeerConnected = 0;
+            }
+        }
+        else if (state is 4 or 5)
+        {
+            ScheduleTerminal(peer);
         }
     }
 
@@ -366,7 +403,8 @@ public sealed class LibDataChannelNetTransport : INetTransport
 
     private static void OnData(int channelId, IntPtr message, int size, IntPtr userPointer)
     {
-        if (size < 0 || !TryGetPeer(userPointer, out PeerState? peer) || Volatile.Read(ref peer.Owner._disposed) != 0 ||
+        if (size < 0 || message == IntPtr.Zero && size != 0 ||
+            !TryGetPeer(userPointer, out PeerState? peer) || Volatile.Read(ref peer.Owner._disposed) != 0 ||
             !peer.Owner._pool.TryRent(out PacketBuffer buffer))
         {
             return;
@@ -379,9 +417,16 @@ public sealed class LibDataChannelNetTransport : INetTransport
             return;
         }
 
-        byte[] copy = new byte[size];
-        Marshal.Copy(message, copy, 0, size);
-        copy.AsSpan().CopyTo(buffer.BufferSpan);
+        if (size > buffer.Capacity)
+        {
+            buffer.Release();
+            return;
+        }
+
+        unsafe
+        {
+            new ReadOnlySpan<byte>((void*)message, size).CopyTo(buffer.BufferSpan);
+        }
         peer.Owner._events.Enqueue(new NetTransportEvent(
             NetTransportEventKind.Data,
             peer.ConnectionId,
@@ -399,14 +444,78 @@ public sealed class LibDataChannelNetTransport : INetTransport
         int channel = Array.IndexOf(peer.Channels, channelId);
         if (channel >= 0)
         {
-            peer.Open[channel] = true;
+            lock (peer.Sync)
+            {
+                peer.Open[channel] = true;
+            }
+
+            TryEmitConnected(peer);
+        }
+    }
+
+    private static void TryEmitConnected(PeerState peer)
+    {
+        lock (peer.Sync)
+        {
+            if (peer.Terminal != 0 || peer.PeerConnected == 0 || peer.Connected != 0 ||
+                Array.Exists(peer.Open, isOpen => !isOpen))
+            {
+                return;
+            }
+
+            peer.Connected = 1;
+        }
+
+        peer.Owner._events.Enqueue(new NetTransportEvent(NetTransportEventKind.Connected, peer.ConnectionId));
+    }
+
+    private static void ScheduleTerminal(PeerState peer)
+    {
+        if (Interlocked.Exchange(ref peer.Terminal, 1) != 0)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref peer.Connected, 0) != 0)
+        {
+            peer.Owner._events.Enqueue(new NetTransportEvent(NetTransportEventKind.Disconnected, peer.ConnectionId));
+        }
+
+        peer.Owner._pendingCleanup.Enqueue(peer);
+    }
+
+    private void DrainPendingCleanup()
+    {
+        while (_pendingCleanup.TryDequeue(out PeerState? peer))
+        {
+            _peers.TryRemove(peer.ConnectionId.Value, out _);
+            CleanupPeer(peer);
+        }
+    }
+
+    private static void CleanupPeer(PeerState peer)
+    {
+        if (Interlocked.Exchange(ref peer.CleanupStarted, 1) != 0)
+        {
+            return;
+        }
+
+        lock (peer.Sync)
+        {
+            _ = Native.DeletePeerConnection(peer.PeerConnection);
+            if (peer.Root.IsAllocated)
+            {
+                peer.Root.Free();
+            }
         }
     }
 
     private static bool TryGetPeer(IntPtr pointer, [NotNullWhen(true)] out PeerState? peer)
     {
         peer = pointer == IntPtr.Zero ? null : GCHandle.FromIntPtr(pointer).Target as PeerState;
-        return peer is not null && Volatile.Read(ref peer.Owner._disposed) == 0;
+        return peer is not null &&
+            Volatile.Read(ref peer.Owner._disposed) == 0 &&
+            Volatile.Read(ref peer.Terminal) == 0;
     }
 
     private static void CheckNative(int result, string operation)
@@ -416,6 +525,8 @@ public sealed class LibDataChannelNetTransport : INetTransport
             throw new InvalidOperationException($"libdatachannel failed to {operation} (error {result}).");
         }
     }
+
+#pragma warning restore AIBOU034
 
     /// <inheritdoc />
     public void Dispose()
@@ -427,8 +538,8 @@ public sealed class LibDataChannelNetTransport : INetTransport
 
         foreach (PeerState peer in _peers.Values)
         {
-            _ = Native.DeletePeerConnection(peer.PeerConnection);
-            peer.Root.Free();
+            _peers.TryRemove(peer.ConnectionId.Value, out _);
+            CleanupPeer(peer);
         }
 
         _peers.Clear();

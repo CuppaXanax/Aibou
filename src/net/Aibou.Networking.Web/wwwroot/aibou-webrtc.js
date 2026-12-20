@@ -27,7 +27,9 @@ export function createPeer(handle, iceServersJson, relayOnly) {
         const api = await exports();
         if (pc.connectionState === 'connected')
             api.OnPeerState(handle, 1);
-        else if (['failed', 'closed', 'disconnected'].includes(pc.connectionState))
+        else if (pc.connectionState === 'disconnected')
+            api.OnPeerState(handle, 3);
+        else if (['failed', 'closed'].includes(pc.connectionState))
             api.OnPeerState(handle, 2);
     };
     pc.onicecandidate = async event => {

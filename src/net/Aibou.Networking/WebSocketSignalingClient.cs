@@ -14,11 +14,14 @@ public sealed class WebSocketSignalingClient : ISignalingClient
     private readonly ConcurrentQueue<SignalingMessage> _messages = new();
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
+    private readonly TaskCompletionSource _connectFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private TaskCompletionSource<string>? _joined;
     private TaskCompletionSource<TurnCredential>? _turnCredential;
     private Task? _receiveLoop;
+    private Task? _disposeTask;
     private string? _sessionId;
     private int _disposed;
+    private int _connectStarted;
 
     /// <summary>Initializes a signaling client backed by a WebSocket connection.</summary>
     public WebSocketSignalingClient()
@@ -43,17 +46,36 @@ public sealed class WebSocketSignalingClient : ISignalingClient
         }
 
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        if (Interlocked.Exchange(ref _connectStarted, 1) != 0)
+        {
+            throw new InvalidOperationException("This signaling client is already connected or has been used.");
+        }
+
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            _connectFinished.TrySetResult();
+            throw new ObjectDisposedException(nameof(WebSocketSignalingClient));
+        }
+
         if (_socket.State != WebSocketState.None)
         {
+            _connectFinished.TrySetResult();
             throw new InvalidOperationException("This signaling client is already connected or has been used.");
         }
 
         _sessionId = sessionId;
         _joined = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        await _socket.ConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);
-        _receiveLoop = ReceiveLoopAsync(_stop.Token);
-        await SendEnvelopeAsync(new SignalingWireEnvelope("join", sessionId, authToken), cancellationToken).ConfigureAwait(false);
-        LocalPeerId = await _joined.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _socket.ConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);
+            _receiveLoop = ReceiveLoopAsync(_stop.Token);
+            await SendEnvelopeAsync(new SignalingWireEnvelope("join", sessionId, authToken), cancellationToken).ConfigureAwait(false);
+            LocalPeerId = await _joined.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _connectFinished.TrySetResult();
+        }
     }
 
     /// <inheritdoc />
@@ -111,10 +133,11 @@ public sealed class WebSocketSignalingClient : ISignalingClient
     private async Task SendEnvelopeAsync(SignalingWireEnvelope envelope, CancellationToken cancellationToken)
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(envelope, SignalingJsonContext.Default.SignalingWireEnvelope);
-        await _sendGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
+        await _sendGate.WaitAsync(linkedCancellation.Token).ConfigureAwait(false);
         try
         {
-            await _socket.SendAsync(bytes, WebSocketMessageType.Text, true, cancellationToken).ConfigureAwait(false);
+            await _socket.SendAsync(bytes, WebSocketMessageType.Text, true, linkedCancellation.Token).ConfigureAwait(false);
         }
         finally
         {
@@ -236,11 +259,30 @@ public sealed class WebSocketSignalingClient : ISignalingClient
         _stop.Cancel();
         _socket.Abort();
         _socket.Dispose();
-        if (_receiveLoop is Task receiveLoop)
+        _disposeTask = DisposeResourcesAsync();
+    }
+
+    private async Task DisposeResourcesAsync()
+    {
+        if (Volatile.Read(ref _connectStarted) != 0)
         {
-            receiveLoop.GetAwaiter().GetResult();
+            await _connectFinished.Task.ConfigureAwait(false);
         }
 
+        if (_receiveLoop is Task receiveLoop)
+        {
+            try
+            {
+                await receiveLoop.ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is WebSocketException or IOException or ObjectDisposedException or OperationCanceledException)
+            {
+                // Closing the socket may fault the receive loop; continue releasing resources.
+            }
+        }
+
+        await _sendGate.WaitAsync().ConfigureAwait(false);
+        _sendGate.Release();
         _sendGate.Dispose();
         _stop.Dispose();
     }

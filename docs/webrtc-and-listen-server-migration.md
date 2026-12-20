@@ -13,18 +13,20 @@ Wave G adds a real browser WebRTC implementation and a native libdatachannel tra
 
 Use the credential issuer at runtime; do not check TURN usernames, passwords, session tokens, or service endpoints into source control. `ws://` is accepted only for loopback development.
 
-Offerer-side setup (desktop/server):
+On the desktop/Linux listen server, create a responder transport and a peer connection when signaling reports a joining client:
 
 ```csharp
 using var signaling = new WebSocketSignalingClient();
 await signaling.ConnectAsync(signalingUri, sessionId, authToken, cancellationToken);
 TurnCredential turn = await signaling.RequestTurnCredentialAsync(cancellationToken);
 var ice = new[] { turn.ToIceServerConfig() };
-using var transport = new LibDataChannelNetTransport(isServer: false);
-NetConnectionId peer = transport.CreatePeerConnection(ice, relayOnly: true, initiateOffer: true);
+using var transport = new LibDataChannelNetTransport(isServer: true);
+NetConnectionId peer = transport.CreatePeerConnection(ice, relayOnly: true, initiateOffer: false);
+// On the remote browser's Offer, apply it; the native peer emits the Answer and trickled ICE.
+transport.SetRemoteDescription(peer, "offer", offerSdp);
 ```
 
-In browser WASM, create `BrowserWebRtcNetTransport` with the same ICE configuration and `relayOnly: true`, then call `CreateOffer()`. Pump `TryDequeueLocalSignal` and send each offer/answer/candidate with the local signaling peer ID and remote peer ID. On incoming SDP call `SetRemoteDescription`; for ICE call `AddIceCandidate` with its metadata as `sdpMid`. Use the same `NetChannelKind` on both sides: unreliable snapshots, reliable ordered events/blobs, and control.
+The browser is the offerer: create `BrowserWebRtcNetTransport` with the same ICE configuration and `relayOnly: true`, then call `CreateOffer()`. Pump `TryDequeueLocalSignal` on both peers and send each offer/answer/candidate with the local signaling peer ID and remote peer ID. Apply incoming SDP with `SetRemoteDescription`; apply incoming ICE with `AddIceCandidate` and its metadata as `sdpMid`. Use the same `NetChannelKind` on both sides: unreliable snapshots, reliable ordered events/blobs, and control. The desktop/server answers; it must not also initiate an offer for that connection.
 
 The browser implementation establishes one peer connection per transport instance. The native transport supports multiple peer connections per instance, one per signaling peer. Star topology remains host-authoritative; do not form a full mesh.
 
@@ -32,7 +34,7 @@ The browser implementation establishes one peer connection per transport instanc
 
 Create one `HostMigrationCoordinator` for the host and one for the designated backup. On the host, call `TrySendSnapshot` no less often than the configured `snapshotInterval`; it writes the provider's migration blob as bounded reliable-ordered chunks (up to the configured size cap). On the backup, pass each received reliable DataChannel payload to `TryAcceptSnapshot`, then always release the `PacketBuffer` through the normal transport-event ownership contract.
 
-When the host is lost, the backup calls `TryPromoteAsync` with the live peer IDs, active signaling session, and a callback that starts the promoted listen server, re-signals it through the rendezvous service, and reconnects clients. Promotion is refused without a fresh snapshot, if this peer is not the ordinal-lowest live peer, or when state age exceeds one snapshot interval. The callback and migration announcement share a three-second deadline. As ADR-0010 §8.5 requires, server-only state loss can be up to one snapshot interval; migration is a best-effort hook, not a guarantee of zero loss.
+When the host is lost, the backup calls `TryPromoteAsync` with the live peer IDs, the locally recorded host-loss time (not the later detection/promotion time), active signaling session, and a callback that starts the promoted listen server, re-signals it through the rendezvous service, and reconnects clients. Snapshot freshness uses the backup's local receipt time, so host/backup clock skew does not affect eligibility. Promotion is refused without a fresh snapshot, if this peer is not the ordinal-lowest live peer, or when receipt-to-host-loss age exceeds one snapshot interval. The callback and migration announcement share a three-second deadline. As ADR-0010 §8.5 requires, server-only state loss can be up to one snapshot interval; migration is a best-effort hook, not a guarantee of zero loss.
 
 ## Verification
 

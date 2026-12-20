@@ -2,6 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Aibou.Plugin.LibDataChannel</AssemblyName>
     <RootNamespace>Aibou.Plugin.LibDataChannel</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\net\Aibou.Networking\Aibou.Networking.csproj" />

@@ -19,6 +19,9 @@ public sealed partial class BrowserWebRtcNetTransport : INetTransport
     private readonly int _handle;
     private bool _disposed;
     private bool _connected;
+    private bool _peerConnected;
+    private bool _terminal;
+    private bool _cleanupPending;
     private readonly PacketBufferPool _pool;
     private readonly bool _ownsPool;
 
@@ -119,6 +122,15 @@ public sealed partial class BrowserWebRtcNetTransport : INetTransport
     /// <inheritdoc />
     public bool TryPollEvent(out NetTransportEvent transportEvent)
     {
+        if (_cleanupPending)
+        {
+            _cleanupPending = false;
+            if (Active.TryRemove(_handle, out _))
+            {
+                JsClose(_handle);
+            }
+        }
+
         if (_events.TryDequeue(out transportEvent))
         {
             return true;
@@ -131,7 +143,7 @@ public sealed partial class BrowserWebRtcNetTransport : INetTransport
     /// <inheritdoc />
     public bool TrySend(NetConnectionId connectionId, NetChannelKind channel, ReadOnlySpan<byte> payload)
     {
-        if (_disposed || connectionId.Value != 1 || (byte)channel > (byte)NetChannelKind.Control ||
+        if (_disposed || _terminal || connectionId.Value != 1 || (byte)channel > (byte)NetChannelKind.Control ||
             payload.Length > PacketBufferPool.SafePayloadBudget || !_openChannels[(int)channel])
         {
             return false;
@@ -158,6 +170,7 @@ public sealed partial class BrowserWebRtcNetTransport : INetTransport
         }
 
         _disposed = true;
+        _terminal = true;
         Active.TryRemove(_handle, out _);
         JsClose(_handle);
         while (_events.TryDequeue(out NetTransportEvent transportEvent))
@@ -176,15 +189,29 @@ public sealed partial class BrowserWebRtcNetTransport : INetTransport
 
     private void OnState(int state)
     {
-        if (state == 1 && !_connected)
+        if (state == 1)
         {
-            _connected = true;
-            _events.Enqueue(new NetTransportEvent(NetTransportEventKind.Connected, new NetConnectionId(1)));
+            _peerConnected = true;
+            TryEmitConnected();
         }
-        else if (state == 2 && _connected)
+        else if (state == 3)
         {
-            _connected = false;
-            _events.Enqueue(new NetTransportEvent(NetTransportEventKind.Disconnected, new NetConnectionId(1)));
+            _peerConnected = false;
+        }
+        else if (state == 2)
+        {
+            if (_terminal)
+            {
+                return;
+            }
+
+            _terminal = true;
+            _cleanupPending = true;
+            if (_connected)
+            {
+                _connected = false;
+                _events.Enqueue(new NetTransportEvent(NetTransportEventKind.Disconnected, new NetConnectionId(1)));
+            }
         }
     }
 
@@ -193,12 +220,22 @@ public sealed partial class BrowserWebRtcNetTransport : INetTransport
         if ((uint)channel < (uint)_openChannels.Length)
         {
             _openChannels[channel] = true;
+            TryEmitConnected();
+        }
+    }
+
+    private void TryEmitConnected()
+    {
+        if (!_terminal && _peerConnected && !_connected && _openChannels.All(isOpen => isOpen))
+        {
+            _connected = true;
+            _events.Enqueue(new NetTransportEvent(NetTransportEventKind.Connected, new NetConnectionId(1)));
         }
     }
 
     private void OnData(int channel, byte[] bytes)
     {
-        if (_disposed || (uint)channel >= (uint)_openChannels.Length || bytes.Length > _pool.BufferSize ||
+        if (_disposed || _terminal || (uint)channel >= (uint)_openChannels.Length || bytes.Length > _pool.BufferSize ||
             !_pool.TryRent(out PacketBuffer buffer))
         {
             return;
