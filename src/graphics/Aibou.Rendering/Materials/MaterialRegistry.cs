@@ -245,6 +245,7 @@ public sealed class MaterialRegistry
             SdfFaceTex = prevSdfFaceTex,
             CustomTex0 = prevCustomTex0
         };
+        instance.OutlineMinPixelWidth = material.GetScalar(MaterialParameterNames.OutlineMinPixelWidth);
         ApplyToonLighting(instance, material);
 
         foreach (var kv in material.Scalars)
@@ -252,6 +253,7 @@ public sealed class MaterialRegistry
             if (!template.TryGetParameterId(kv.Key, out var paramId))
             {
                 if (string.Equals(kv.Key, MaterialParameterNames.EmissiveStrength, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(kv.Key, MaterialParameterNames.OutlineMinPixelWidth, StringComparison.OrdinalIgnoreCase) ||
                     ToonParameterNames.Contains(kv.Key))
                 {
                     continue;

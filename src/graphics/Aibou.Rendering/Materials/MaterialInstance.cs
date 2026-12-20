@@ -66,6 +66,7 @@ public sealed class MaterialInstance
     private ToonSubsurfaceSettings _subsurface = ToonSubsurfaceSettings.Default;
     private float _toonUnlitExposure = 1f;
     private float _toonUnlitShade;
+    private float _outlineMinPixelWidth;
 
     /// <summary>
     /// Backing GPU parameter block uploaded into per-draw root constants.
@@ -249,6 +250,27 @@ public sealed class MaterialInstance
 
     /// <summary>Gets or sets how much scene lighting modulates the outline ink.</summary>
     public float OutlineLightingMix { get; set; }
+
+    /// <summary>
+    /// Gets or sets the minimum on-screen width of the inverted-hull outline in render-target pixels, clamped to [0, 16].
+    /// Zero, the default, keeps the world-space width only. It never adds an outline where
+    /// <see cref="OutlineWidth"/> or the vertex outline scale is zero, so eyes and other edge-free parts stay clean.
+    /// </summary>
+    public float OutlineMinPixelWidth
+    {
+        get => _outlineMinPixelWidth;
+        set
+        {
+            float next = float.IsFinite(value) ? Math.Clamp(value, 0f, 16f) : 0f;
+            if (next == _outlineMinPixelWidth)
+            {
+                return;
+            }
+
+            _outlineMinPixelWidth = next;
+            Version++;
+        }
+    }
 
     /// <summary>
     /// Gets or sets whether screen-space ambient occlusion affects this material.

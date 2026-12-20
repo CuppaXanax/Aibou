@@ -487,7 +487,7 @@ internal static partial class BindingsModule
         /// <summary>Depth-rim normal offset and threshold in XY, hair shadow offset and strength in ZW.</summary>
         public Float4 DepthRimParams;
 
-        /// <summary>Maximum hair-shadow depth, eye-overlay opacity, and eye occlusion bias in XYZ.</summary>
+        /// <summary>Maximum hair-shadow depth, eye-overlay opacity, eye occlusion bias, and minimum outline width in pixels.</summary>
         public Float4 HairOverlayParams;
 
         /// <summary>Toon subsurface scatter color (rgb) and band strength (w).</summary>

@@ -11,10 +11,12 @@ int? crf = null, bitrate = null;
 string? preset = null;
 string? profile = null, targets = null, diffusion = null, customTemplate = null;
 LookdevFraming framing = LookdevFraming.Portrait;
+LookdevLook? look = null;
 bool ab = false;
 bool highQuality = args.ElementAtOrDefault(2) == "1080p-hq";
 int scale = highQuality ? 2 : 1;
 int spatial = highQuality ? 2 : 1;
+bool explicitScale = false, explicitSpatial = false;
 int temporal = 1;
 int? still = null;
 if (flags >= 0)
@@ -52,6 +54,14 @@ if (flags >= 0)
                     _ => throw new ArgumentException($"Expected portrait or full for --framing, not {value}.")
                 };
                 continue;
+            case "--look":
+                look = value switch
+                {
+                    "authored" => LookdevLook.Authored,
+                    "production" => LookdevLook.Production,
+                    _ => throw new ArgumentException($"Expected authored or production for --look, not {value}.")
+                };
+                continue;
         }
 
         if (!int.TryParse(value, out int number))
@@ -63,9 +73,11 @@ if (flags >= 0)
         {
             case "--scale" when number > 0:
                 scale = number;
+                explicitScale = true;
                 break;
             case "--spatial" when number > 0:
                 spatial = number;
+                explicitSpatial = true;
                 break;
             case "--temporal" when number > 0:
                 temporal = number;
@@ -95,8 +107,20 @@ if (args.Length is < 2 or > 6 || (lookdev && args.Length != 3) ||
     (args.Length >= 3 && args[2] is not ("preview" or "1080p" or "1080p-hq" or "4k" or "portrait" or "lookdev")))
 {
     Console.Error.WriteLine("Usage: Aibou.Samples.Production <avatar.vrm|.pmx> <output-directory> [preview|1080p|1080p-hq|4k|portrait|lookdev] [sequence.json] [performance.aiboutake] [actor] [--frame N] [--scale N] [--spatial N] [--temporal N] [--crf N|--bitrate bps] [--preset speed]");
-    Console.Error.WriteLine("       [--targets slot|name|*[=Profile],...] [--profile MToonUnlit|MToonLit|ToonSubsurface|ToonSubsurfaceProfile|Pbr|Custom] [--diffusion skin|wax|jade|fur] [--custom-template name] [--framing portrait|full] [--ab 0|1]");
+    Console.Error.WriteLine("       [--targets slot|name|*[=Profile],...] [--profile MToonUnlit|MToonLit|ToonSubsurface|ToonSubsurfaceProfile|Pbr|Custom] [--diffusion skin|wax|jade|fur] [--custom-template name] [--framing portrait|full] [--ab 0|1] [--look authored|production]");
     return 2;
+}
+
+if (look is not null && !lookdev)
+{
+    throw new ArgumentException("--look applies to lookdev renders only.");
+}
+
+if (look == LookdevLook.Production)
+{
+    // Production stills are resolved from supersampled, jittered renders unless the caller chooses otherwise.
+    scale = explicitScale ? scale : ProductionLook.DefaultScale;
+    spatial = explicitSpatial ? spatial : ProductionLook.DefaultSpatialSamples;
 }
 
 LookdevPlan plan = LookdevPlan.Parse(profile, targets, diffusion, customTemplate);
@@ -134,7 +158,7 @@ _ = checked(renderWidth * renderHeight * 4);
 Directory.CreateDirectory(args[1]);
 if (lookdev)
 {
-    return Lookdev.Run(args[0], args[1], width, height, scale, plan, framing, ab);
+    return Lookdev.Run(args[0], args[1], width, height, scale, spatial, plan, framing, ab, look ?? LookdevLook.Authored);
 }
 
 using var stage = new AvatarStage(args[0], (uint)renderWidth, (uint)renderHeight, cinematic: args.Length >= 3);

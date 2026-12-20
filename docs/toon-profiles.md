@@ -187,6 +187,47 @@ The same `--targets`/`--profile`/`--diffusion` options also apply to the movie p
 `portrait`, ...). The profile plan is hashed into the frame fingerprint, so profiled renders never resume
 authored frames. Runs without targets keep the existing fingerprint.
 
+### Production look
+
+`--look production` is an opt-in lookdev presentation for commissioned-short stills. Without it (or with
+`--look authored`), lookdev renders exactly as before. It applies to `lookdev` only.
+
+| Area | `authored` (default) | `production` |
+| --- | --- | --- |
+| Anti-aliasing | none; `--scale` only enlarges the PNG | renders at `--scale` (default 3) and applies `--spatial` (default 4) Halton-jittered samples, averaged in linear light down to 540×960 |
+| Display | ACES, exposure 1.15, vignette 0.35 | no tonemap curve, exposure 1, no vignette; a fully lit texel shows its albedo |
+| Lights | sun 2.8/3.2 plus a cool point fill in `full` | one π-intensity sun per still and no fill, so cel bands come from one direction |
+| Shadows | 256 map, 50 m | 2048 map fitted to 6 m |
+| Outlines | authored width, may break up below 1 px | authored width with a pixel floor (`outlineMinPixelWidth`): 1.25 px, 0.6 px on face/skin, none on eyes/mouth |
+| Materials | authored | MToon slots get threshold shadows, toon point lights, warm skin and cool cloth shade colours, and a faint rim |
+| Framing | bind-pose bounds, 51° lens | posed silhouette (arms lowered), 3/4 hero angle, 30° lens |
+
+Material groups come from name keywords (`目 眼 瞳 eye iris mouth 口 牙 舌` for eyes, `颜 顔 脸 face skin 肌` for
+face). Everything else uses the default group. Art direction is reapplied after every profile override, so both A/B
+panels share the same presentation and only the profile differs.
+
+With `--ab 1`, production also writes:
+
+- `*-ab.png`: authored, profiled and a difference heat map. Grey means unchanged; changed pixels go blue, then
+  yellow, then red.
+- `*-diff.png`: the heat map on its own.
+- `stats.txt`: RMSE, SSIM, mean and max error and the changed-pixel fraction for each light.
+- A per-slot isolation sweep under the key light. It shows how much each targeted slot changes on its own.
+
+Every look prints a `WARNING` when less than 0.5% of pixels change, because such an A/B is effectively a no-op.
+
+```powershell
+dotnet run -c Release --project $sample -- "D:\lookdev\avatar.pmx" artifacts\look-prod lookdev `
+    --targets "*=MToonLit" --look production --framing full --ab 1
+```
+
+`outlineMinPixelWidth` is an ordinary material scalar. A `.aiboumat` or a `MaterialInstance.OutlineMinPixelWidth`
+edit can opt any material in, in games as well. It widens only hulls that would project narrower than the floor. It
+never adds an outline to a material whose `outlineWidth` is 0.
+
+The goal is a clean cel finish, not the authoring of missing maps. Models without ramp, ilm or SDF face maps still
+shade with a single band. Add those maps to the model for stylised face shadows.
+
 ### Art direction
 
 Example look goals are generic: cool blue-grey shadow bands on white fur or hair (`--diffusion fur` scatters

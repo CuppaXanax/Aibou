@@ -1026,6 +1026,7 @@ const Aibou.Content.Assets.MaterialParameterNames.Occlusion = "occlusion" -> str
 const Aibou.Content.Assets.MaterialParameterNames.OcclusionStrength = "occlusionStrength" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.OutlineColor = "outlineColor" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.OutlineWidth = "outlineWidth" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.OutlineMinPixelWidth = "outlineMinPixelWidth" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.Ramp = "ramp" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.RimColor = "rimColor" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.RimPower = "rimPower" -> string!

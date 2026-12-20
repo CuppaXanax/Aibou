@@ -217,6 +217,8 @@ Aibou.Rendering.Materials.MaterialInstance.OutlineColor.get -> System.Numerics.V
 Aibou.Rendering.Materials.MaterialInstance.OutlineColor.set -> void
 Aibou.Rendering.Materials.MaterialInstance.OutlineLightingMix.get -> float
 Aibou.Rendering.Materials.MaterialInstance.OutlineLightingMix.set -> void
+Aibou.Rendering.Materials.MaterialInstance.OutlineMinPixelWidth.get -> float
+Aibou.Rendering.Materials.MaterialInstance.OutlineMinPixelWidth.set -> void
 Aibou.Rendering.Materials.MaterialInstance.OutlineWidth.get -> float
 Aibou.Rendering.Materials.MaterialInstance.OutlineWidth.set -> void
 Aibou.Rendering.Materials.MaterialInstance.Params -> Aibou.Rendering.Materials.MaterialGpuParams

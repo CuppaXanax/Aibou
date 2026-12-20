@@ -65,6 +65,17 @@ internal static partial class OutlineShader
         Float3 extruded = worldPos.xyz + worldNormal * width;
 
         Float4 currClip = Mul(new Float4(extruded, 1.0f), frameConst.ViewProj);
+        Float2 widen = new Float2(0.0f);
+        float minPixels = obj.HairOverlayParams.w;
+        if (minPixels > 0.0f && width > 0.0f)
+        {
+            Float4 baseClip = Mul(new Float4(worldPos.xyz, 1.0f), frameConst.ViewProj);
+            Float2 clipNormal = Mul(new Float4(worldNormal, 0.0f), frameConst.ViewProj).xy;
+            Float2 viewport = new Float2(Max(frameConst.ViewportRect.z, 1.0f), Max(frameConst.ViewportRect.w, 1.0f));
+            widen = MinimumWidthOffset(baseClip, currClip, clipNormal, viewport, minPixels);
+            currClip = new Float4(currClip.xy + widen * currClip.w, currClip.z, currClip.w);
+        }
+
         Float4 prevClip = currClip;
         if (frameConst.LocalLightCounts.y <= 0.5f)
         {
@@ -79,6 +90,7 @@ internal static partial class OutlineShader
             Float4 prevWorldPos = Mul(new Float4(prevSkinnedPos, 1.0f), obj.PrevWorld);
             Float3 prevWorldNormal = Normalize(Mul(new Float4(prevSkinNormal, 0.0f), obj.PrevWorld).xyz);
             prevClip = Mul(new Float4(prevWorldPos.xyz + prevWorldNormal * width, 1.0f), frameConst.PrevViewProj);
+            prevClip = new Float4(prevClip.xy + widen * prevClip.w, prevClip.z, prevClip.w);
         }
 
         OutlineOutput output = default;
@@ -96,6 +108,35 @@ internal static partial class OutlineShader
                 Max(frameConst.FogParams.y - frameConst.FogParams.x, 0.001f)) : 0.0f;
         output.ObjectIndex = objectIndex;
         return output;
+    }
+
+    /// <summary>
+    /// Returns the normalized-device-coordinate offset that widens a hull vertex to at least
+    /// <paramref name="minPixels"/> on screen along its projected normal, or zero when the world-space hull is already wide
+    /// enough. Sub-pixel hulls otherwise rasterize as a broken stipple.
+    /// </summary>
+    /// <param name="baseClip">The clip position of the unextruded vertex.</param>
+    /// <param name="hullClip">The clip position of the world-space extruded vertex.</param>
+    /// <param name="clipNormal">The clip-space XY of the world normal.</param>
+    /// <param name="viewport">The viewport size in pixels.</param>
+    /// <param name="minPixels">The minimum hull width in pixels; zero or less disables widening.</param>
+    /// <returns>The offset to add to the hull's NDC XY; multiply by clip W to apply it in clip space.</returns>
+    internal static Float2 MinimumWidthOffset(Float4 baseClip, Float4 hullClip, Float2 clipNormal, Float2 viewport, float minPixels)
+    {
+        Float2 offset = new Float2(0.0f);
+        Float2 normalPixels = clipNormal * viewport;
+        float normalLength = Length(normalPixels);
+        if (minPixels > 0.0f && normalLength > 0.0001f && baseClip.w > 0.0001f && hullClip.w > 0.0001f)
+        {
+            Float2 hullPixels = (hullClip.xy / hullClip.w - baseClip.xy / baseClip.w) * viewport * 0.5f;
+            float deficit = minPixels - Length(hullPixels);
+            if (deficit > 0.0f)
+            {
+                offset = normalPixels / normalLength * (deficit * 2.0f) / viewport;
+            }
+        }
+
+        return offset;
     }
 
     /// <summary>

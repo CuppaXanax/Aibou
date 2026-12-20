@@ -107,6 +107,9 @@ Each item gets its own ADR when a real game needs it:
 * GameTest discovery (reflection or source generator) and distributed
   execution.
 * Snapshot and golden-image storage, comparison tolerances and update flow.
+  Engine rendering goldens are covered by
+  [ADR-0033 (golden image tests)](ADR-0033-golden-image-tests.md); game-owned
+  snapshots remain deferred.
 * Stress, soak and benchmark infrastructure and result reporting.
 * Multiplayer and network-condition fixtures. The attributes exist; no game
   exercises them yet.

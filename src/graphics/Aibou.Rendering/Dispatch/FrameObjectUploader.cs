@@ -467,7 +467,7 @@ internal sealed class FrameObjectUploader : IDisposable
                 : Vector4.Zero;
             obj.HairOverlayParams = matInst is not null
                 ? new Vector4(matInst.MaxHairShadowDistance > 0f ? matInst.MaxHairShadowDistance : 0.15f,
-                    matInst.ThroughHairAlpha, matInst.EyeOcclusionBias, 0f)
+                    matInst.ThroughHairAlpha, matInst.EyeOcclusionBias, matInst.OutlineMinPixelWidth)
                 : new Vector4(0.15f, 0.5f, 0.015f, 0f);
             if (matInst is not null)
             {

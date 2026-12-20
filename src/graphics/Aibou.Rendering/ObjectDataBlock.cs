@@ -56,7 +56,7 @@ internal struct ObjectDataBlock
     /// <summary>Art-directed depth-rim normal offset and depth threshold in XY, hair shadow offset and strength in ZW.</summary>
     public Vector4 DepthRimParams;
 
-    /// <summary>Maximum hair-shadow depth, eye-overlay opacity, and eye occlusion bias in XYZ.</summary>
+    /// <summary>Maximum hair-shadow depth, eye-overlay opacity, eye occlusion bias, and minimum outline width in pixels.</summary>
     public Vector4 HairOverlayParams;
 
     /// <summary>Toon subsurface scatter color in XYZ and band strength in W.</summary>

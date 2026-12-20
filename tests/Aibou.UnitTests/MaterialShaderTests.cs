@@ -935,6 +935,29 @@ public sealed class MaterialShaderTests
     }
 
     [Fact]
+    public void OutlineMinPixelWidth_AppliesToInstanceClampedWithoutConsumingCustomScalarSlots()
+    {
+        using var device = new CountingFakeRhiDevice();
+        var registry = new MaterialRegistry(new ShaderLibrary(device, new FakeShaderCompiler(),
+            graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter()));
+        var material = new AibouMaterial { Name = "Hair", ShadingModel = MaterialShadingModel.MToon, ShaderTemplate = "Aibou/MToon" };
+        material.SetScalar(MaterialParameterNames.OutlineWidth, 0.002f);
+        material.SetScalar(MaterialParameterNames.OutlineMinPixelWidth, 1.25f);
+
+        MaterialInstance inst = registry.Resolve(new AssetHandle<AibouMaterial>(11), material);
+
+        Assert.Equal(1.25f, inst.OutlineMinPixelWidth);
+        Assert.False(inst.Template.TryGetParameterId(MaterialParameterNames.OutlineMinPixelWidth, out _));
+        uint version = inst.Version;
+        inst.OutlineMinPixelWidth = 99f;
+        Assert.Equal(16f, inst.OutlineMinPixelWidth);
+        Assert.NotEqual(version, inst.Version);
+        inst.OutlineMinPixelWidth = float.NaN;
+        Assert.Equal(0f, inst.OutlineMinPixelWidth);
+        Assert.Equal(0f, registry.Resolve(new AssetHandle<AibouMaterial>(12), new AibouMaterial { Name = "Eye" }).OutlineMinPixelWidth);
+    }
+
+    [Fact]
     public void MaterialJson_RejectsInvalidToonLightingModes()
     {
         static MaterialAssetDto Parse(string json) => JsonSerializer.Deserialize(json, MaterialJsonContext.Default.MaterialAssetDto)!;

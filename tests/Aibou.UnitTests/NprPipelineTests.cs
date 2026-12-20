@@ -5,6 +5,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders.Modules.Lighting;
+using Aibou.Rendering.Shaders.Passes;
 using Aibou.Shaders;
 using Aibou.Shaders.Generated;
 using Xunit;
@@ -233,6 +234,25 @@ public sealed class NprPipelineTests
         string main = ShaderGraphTestEmitters.WgslSources.MainSceneWgsl;
         Assert.Contains("ShadeMToonUnlitSurface", main, StringComparison.Ordinal);
         Assert.Contains("ToonShadingParams", main, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OutlineMinimumPixelWidth_WidensOnlySubPixelHullsAlongTheProjectedNormal()
+    {
+        var viewport = new Float2(1000f, 1000f);
+        var baseClip = new Float4(0f, 0f, 0.5f, 1f);
+        Float2 widen = OutlineShader.MinimumWidthOffset(baseClip, new Float4(0.001f, 0f, 0.5f, 1f), new Float2(1f, 0f), viewport, 2f);
+        Assert.Equal(0.003f, widen.x, 6);
+        Assert.Equal(0f, widen.y, 6);
+
+        Assert.Equal(0f, OutlineShader.MinimumWidthOffset(baseClip, new Float4(0.01f, 0f, 0.5f, 1f), new Float2(1f, 0f), viewport, 2f).x);
+        Assert.Equal(0f, OutlineShader.MinimumWidthOffset(baseClip, new Float4(0.001f, 0f, 0.5f, 1f), new Float2(1f, 0f), viewport, 0f).x);
+
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/Outline.hlsl", out string hlsl));
+        Assert.True(GeneratedShaderRegistry.TryGetSource("Wgsl/Passes/Outline.wgsl", out string wgsl));
+        Assert.Contains("MinimumWidthOffset", hlsl, StringComparison.Ordinal);
+        Assert.Contains("MinimumWidthOffset", wgsl, StringComparison.Ordinal);
+        Assert.Contains("HairOverlayParams.w", hlsl, StringComparison.Ordinal);
     }
 
     private static Float3 ToFloat3(Vector3 v) => new Float3(v.X, v.Y, v.Z);

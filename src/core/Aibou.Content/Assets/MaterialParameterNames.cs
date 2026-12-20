@@ -58,6 +58,11 @@ public static class MaterialParameterNames
     /// </summary>
     public const string OutlineWidth = "outlineWidth";
     /// <summary>
+    /// Minimum on-screen width, in render-target pixels, of a nonzero inverted-hull outline; zero (the default) keeps the
+    /// world-space width only.
+    /// </summary>
+    public const string OutlineMinPixelWidth = "outlineMinPixelWidth";
+    /// <summary>
     /// Outline ink color.
     /// </summary>
     public const string OutlineColor = "outlineColor";

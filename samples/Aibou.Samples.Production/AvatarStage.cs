@@ -38,14 +38,25 @@ internal sealed class AvatarStage : IDisposable
     private readonly MaterialProfileOverrides _overrides;
     private readonly MaterialSlot[] _slots;
     private readonly BoundingBox _bounds;
+    private readonly BoundingBox _posedBounds;
     private readonly Vector3? _headWorld;
+    private readonly IContentManager _content;
+    private readonly MaterialRegistry _registry;
+    private readonly AssetHandle<AibouMaterial>[] _sourceMaterials;
+    private readonly bool _production;
 
     public RenderScene Scene { get; }
     public Vector3 Background { get; }
 
+    /// <param name="production">
+    /// Uses the <see cref="LookdevLook.Production"/> presentation: a 2048 shadow map fitted to the avatar, a neutral display
+    /// transform and a 30° lens. Materials are art-directed separately by <see cref="ApplyArtDirection"/>.
+    /// </param>
     [System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
-    public AvatarStage(string path, uint width, uint height, bool cinematic = false, bool requireExpressions = true)
+    public AvatarStage(string path, uint width, uint height, bool cinematic = false, bool requireExpressions = true,
+        bool production = false)
     {
+        _production = production;
         _width = width;
         _height = height;
         _host = AibouHostBuilder.Create()
@@ -61,7 +72,13 @@ internal sealed class AvatarStage : IDisposable
             {
                 o.Width = width;
                 o.Height = height;
-                o.ShadowMapSize = 256;
+                o.ShadowMapSize = production ? 2048u : 256u;
+                if (production)
+                {
+                    // Fit the cascade to a person rather than a level so self-shadow edges stay sharp.
+                    o.ShadowDistance = 6f;
+                }
+
                 o.EnableSky = false;
                 o.EnableSsao = false;
                 o.EnableProbeGi = false;
@@ -114,12 +131,15 @@ internal sealed class AvatarStage : IDisposable
             _avatar = new AvatarRuntime(model, skeleton, content);
             _avatar.Attach(Animation);
             var restWorld = new Matrix4x4[skeleton.Joints.Length];
+            var posedWorld = new Matrix4x4[skeleton.Joints.Length];
             for (int i = 0; i < skeleton.Joints.Length; i++)
             {
                 var joint = skeleton.Joints[i];
                 Transform local = joint.RestLocalTransform;
                 var parent = joint.ParentIndex < 0 ? Matrix4x4.Identity : restWorld[joint.ParentIndex];
+                var posedParent = joint.ParentIndex < 0 ? Matrix4x4.Identity : posedWorld[joint.ParentIndex];
                 restWorld[i] = local.ToMatrix() * parent;
+                posedWorld[i] = local.ToMatrix() * posedParent;
                 if (joint.HumanoidBoneName is "leftUpperArm" or "rightUpperArm" || joint.Name == "robo_upper_arm.L")
                 {
                     Vector3 axis = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, Matrix4x4.Transpose(parent)));
@@ -140,14 +160,19 @@ internal sealed class AvatarStage : IDisposable
                     float angle = -MathF.Sign(restWorld[i].Translation.X) * drop;
                     local.Rotation = Quaternion.CreateFromAxisAngle(axis, angle) * local.Rotation;
                     _pose.LocalRotations[i] = local.Rotation;
+                    posedWorld[i] = local.ToMatrix() * posedParent;
                 }
             }
 
             _headWorld = _head >= 0 ? restWorld[_head].Translation : null;
+            _posedBounds = PosedBounds(_bounds, posedWorld);
+            _content = content;
+            _sourceMaterials = new AssetHandle<AibouMaterial>[model.Primitives.Length];
             _slots = new MaterialSlot[model.Primitives.Length];
             for (int i = 0; i < model.Primitives.Length; i++)
             {
                 var primitive = model.Primitives[i];
+                _sourceMaterials[i] = primitive.Material;
                 uint instance = Scene.AddInstance(primitive.Mesh, primitive.Material, Matrix4x4.Identity, deformation: _avatar.GetDeformation(i));
                 // Primitives skip empty materials, so the authored slot is the material's index in the model, not i.
                 int slot = Array.IndexOf(model.Materials, primitive.Material);
@@ -156,8 +181,8 @@ internal sealed class AvatarStage : IDisposable
             }
 
             var renderer = _host.Services.GetRequiredService<RendererSubsystem>();
-            _overrides = new MaterialProfileOverrides(Scene, renderer.Materials ??
-                throw new InvalidOperationException("The renderer has no material registry."), content);
+            _registry = renderer.Materials ?? throw new InvalidOperationException("The renderer has no material registry.");
+            _overrides = new MaterialProfileOverrides(Scene, _registry, content);
 
             if (cinematic)
             {
@@ -176,6 +201,11 @@ internal sealed class AvatarStage : IDisposable
             Scene.Camera.Target = new Vector3(0, 1.34f, 0);
             Scene.SunLight.Direction = Vector3.Normalize(new Vector3(-0.45f, -0.65f, -0.6f));
             Scene.SunLight.Intensity = 2.8f;
+            if (production)
+            {
+                ProductionLook.ApplyScene(Scene);
+            }
+
             _host.RunFrames(6);
         }
         catch
@@ -333,9 +363,52 @@ internal sealed class AvatarStage : IDisposable
     /// <summary>Restores every slot to its exact source material.</summary>
     public void ClearProfiles() => _overrides.ClearAll();
 
+    /// <summary>Applies one profile to the given primitives only, restoring every other slot, to isolate their contribution.</summary>
+    public void ApplySingleProfile(IEnumerable<MaterialSlot> slots, MaterialRenderProfile profile, LookdevPlan plan)
+    {
+        _overrides.ClearAll();
+        foreach (MaterialSlot slot in slots)
+        {
+            _overrides.Apply(slot.Instance, profile, plan.Subsurface, plan.CustomTemplate);
+        }
+    }
+
+    /// <summary>
+    /// Art-directs every slot's current material, source or profile-derived, for <see cref="LookdevLook.Production"/>.
+    /// Call again after <see cref="ApplyProfiles"/>: derived materials are re-resolved from their assets.
+    /// </summary>
+    /// <param name="renderScale">Render pixels per output pixel.</param>
+    public void ApplyArtDirection(int renderScale)
+    {
+        for (int i = 0; i < _slots.Length; i++)
+        {
+            MaterialSlot slot = _slots[i];
+            if (!_overrides.TryGetMaterialInstance(slot.Instance, out MaterialInstance? instance) || instance is null)
+            {
+                if (!_content.TryGetMaterial(_sourceMaterials[i], out var material) || material is null)
+                {
+                    continue;
+                }
+
+                instance = _registry.Resolve(_sourceMaterials[i], material);
+            }
+
+            ProductionLook.Direct(instance, ProductionLook.Classify(slot.Name), renderScale);
+        }
+    }
+
+    /// <summary>Sets an explicit sub-pixel projection offset in render pixels, or restores normal sampling with null.</summary>
+    public void SetJitter(Vector2? pixels) => Scene.Camera.ProjectionJitterPixels = pixels;
+
     /// <summary>Points the camera at the head (portrait) or the whole model bounds (full).</summary>
     public void Frame(LookdevFraming framing, float aspect)
     {
+        if (_production)
+        {
+            FrameHero(framing, aspect);
+            return;
+        }
+
         Vector3 size = _bounds.Max - _bounds.Min;
         if (framing == LookdevFraming.Full || _headWorld is null || size.Y <= 0)
         {
@@ -354,6 +427,54 @@ internal sealed class AvatarStage : IDisposable
         Vector3 head = _headWorld.Value;
         Scene.Camera.Target = head;
         Scene.Camera.Position = head + new Vector3(0, .11f, .65f) * scale;
+    }
+
+    /// <summary>
+    /// Production framing: a 3/4 hero angle on the posed silhouette (arms lowered), so T-pose arm span never shrinks the
+    /// figure, and a head-and-shoulders portrait that keeps the same angle. No fill light is added.
+    /// </summary>
+    private void FrameHero(LookdevFraming framing, float aspect)
+    {
+        Scene.PointLightCount = 0;
+        Vector3 size = _posedBounds.Max - _posedBounds.Min;
+        float tanHalf = MathF.Tan(Scene.Camera.FovYRadians * .5f);
+        // From the model's left (+X), slightly above eye level.
+        Vector3 view = Vector3.Normalize(new Vector3(.42f, .06f, .9f));
+        if (framing == LookdevFraming.Full || _headWorld is null || size.Y <= 0)
+        {
+            Vector3 center = _posedBounds.Center;
+            float halfHeight = MathF.Max(size.Y, size.X / MathF.Max(aspect, .01f)) * .5f * 1.06f;
+            Scene.Camera.Target = center;
+            Scene.Camera.Position = center + view * (halfHeight / tanHalf + size.Z * .5f);
+            return;
+        }
+
+        float scale = Math.Clamp(size.Y / 1.6f, .25f, 4f);
+        // The head joint sits at the skull base; aim between the eyes and show down to the collarbones.
+        Vector3 target = _headWorld.Value + new Vector3(0, .05f, 0) * scale;
+        float portraitHalfHeight = .2f * scale;
+        Scene.Camera.Target = target;
+        Scene.Camera.Position = target + view * (portraitHalfHeight / tanHalf);
+    }
+
+    private static BoundingBox PosedBounds(BoundingBox bind, Matrix4x4[] posedJoints)
+    {
+        if (posedJoints.Length == 0)
+        {
+            return bind;
+        }
+
+        var joints = BoundingBox.Empty;
+        foreach (Matrix4x4 joint in posedJoints)
+        {
+            joints.Encapsulate(joint.Translation);
+        }
+
+        // Joints sit inside the mesh; pad horizontally by a hand's width but never beyond the bind-pose mesh.
+        float pad = (bind.Max.Y - bind.Min.Y) * .08f;
+        return new BoundingBox(
+            new Vector3(MathF.Max(bind.Min.X, joints.Min.X - pad), bind.Min.Y, MathF.Max(bind.Min.Z, joints.Min.Z - pad)),
+            new Vector3(MathF.Min(bind.Max.X, joints.Max.X + pad), bind.Max.Y, MathF.Min(bind.Max.Z, joints.Max.Z + pad)));
     }
 
     /// <summary>Sets the direction the key light travels.</summary>

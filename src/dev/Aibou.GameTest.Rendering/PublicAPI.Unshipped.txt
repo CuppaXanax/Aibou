@@ -22,3 +22,37 @@ static Aibou.GameTest.Rendering.GameTestVisualCapture.AssertVisualChange(Aibou.G
 static Aibou.GameTest.Rendering.GameTestVisualCapture.TryCaptureBackBuffer(Aibou.Rhi.IRhiDevice! device, out Aibou.GameTest.Rendering.GameTestFrameCapture? capture) -> bool
 static Aibou.GameTest.Rendering.GameTestVisualCapture.TryCapturePng(Aibou.Rhi.IRhiDevice! device, string! outputPath, bool forceOpaqueAlpha = true) -> bool
 static Aibou.GameTest.Rendering.GameTestVisualCapture.TryCaptureTexture(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.RhiTextureHandle texture, out Aibou.GameTest.Rendering.GameTestFrameCapture? capture) -> bool
+Aibou.GameTest.Rendering.GameTestGoldenImage
+Aibou.GameTest.Rendering.GameTestImageComparison
+Aibou.GameTest.Rendering.GameTestImageDifference
+Aibou.GameTest.Rendering.GameTestImageDifference.ChangedFraction.get -> double
+Aibou.GameTest.Rendering.GameTestImageDifference.ChangedPixels.get -> int
+Aibou.GameTest.Rendering.GameTestImageDifference.MaxAbsoluteError.get -> int
+Aibou.GameTest.Rendering.GameTestImageDifference.MeanAbsoluteError.get -> double
+Aibou.GameTest.Rendering.GameTestImageDifference.PixelCount.get -> int
+Aibou.GameTest.Rendering.GameTestImageDifference.RootMeanSquareError.get -> double
+Aibou.GameTest.Rendering.GameTestImageDifference.StructuralSimilarity.get -> double
+Aibou.GameTest.Rendering.GameTestSupersampleResolver
+Aibou.GameTest.Rendering.GameTestSupersampleResolver.Add(Aibou.GameTest.Rendering.GameTestFrameCapture! capture) -> void
+Aibou.GameTest.Rendering.GameTestSupersampleResolver.Add(System.ReadOnlySpan<byte> rgbaPixels) -> void
+Aibou.GameTest.Rendering.GameTestSupersampleResolver.Factor.get -> int
+Aibou.GameTest.Rendering.GameTestSupersampleResolver.GameTestSupersampleResolver(uint sourceWidth, uint sourceHeight, int factor) -> void
+Aibou.GameTest.Rendering.GameTestSupersampleResolver.Height.get -> uint
+Aibou.GameTest.Rendering.GameTestSupersampleResolver.Resolve() -> Aibou.GameTest.Rendering.GameTestFrameCapture!
+Aibou.GameTest.Rendering.GameTestSupersampleResolver.SampleCount.get -> int
+Aibou.GameTest.Rendering.GameTestSupersampleResolver.SourceHeight.get -> uint
+Aibou.GameTest.Rendering.GameTestSupersampleResolver.SourceWidth.get -> uint
+Aibou.GameTest.Rendering.GameTestSupersampleResolver.Width.get -> uint
+const Aibou.GameTest.Rendering.GameTestGoldenImage.UpdateEnvironmentVariable = "AIBOU_UPDATE_GOLDENS" -> string!
+override Aibou.GameTest.Rendering.GameTestImageDifference.ToString() -> string!
+static Aibou.GameTest.Rendering.GameTestFrameCapture.LoadPng(string! path) -> Aibou.GameTest.Rendering.GameTestFrameCapture!
+static Aibou.GameTest.Rendering.GameTestFrameCapture.ReadPng(System.IO.Stream! stream) -> Aibou.GameTest.Rendering.GameTestFrameCapture!
+static Aibou.GameTest.Rendering.GameTestGoldenImage.AssertMatches(Aibou.GameTest.Rendering.GameTestFrameCapture! actual, string! goldenPath, string! artifactDirectory, double maxRootMeanSquareError, double minStructuralSimilarity, bool? update = null) -> Aibou.GameTest.Rendering.GameTestImageDifference?
+static Aibou.GameTest.Rendering.GameTestGoldenImage.UpdateRequested.get -> bool
+static Aibou.GameTest.Rendering.GameTestImageComparison.Compare(Aibou.GameTest.Rendering.GameTestFrameCapture! expected, Aibou.GameTest.Rendering.GameTestFrameCapture! actual, int changeThreshold = 2) -> Aibou.GameTest.Rendering.GameTestImageDifference!
+static Aibou.GameTest.Rendering.GameTestImageComparison.CreateDifferenceHeatmap(Aibou.GameTest.Rendering.GameTestFrameCapture! expected, Aibou.GameTest.Rendering.GameTestFrameCapture! actual, float gain = 8) -> Aibou.GameTest.Rendering.GameTestFrameCapture!
+static Aibou.GameTest.Rendering.GameTestImageComparison.CreateSheet(params Aibou.GameTest.Rendering.GameTestFrameCapture![]! panels) -> Aibou.GameTest.Rendering.GameTestFrameCapture!
+static Aibou.GameTest.Rendering.GameTestImageComparison.RootMeanSquareError(Aibou.GameTest.Rendering.GameTestFrameCapture! expected, Aibou.GameTest.Rendering.GameTestFrameCapture! actual) -> double
+static Aibou.GameTest.Rendering.GameTestImageComparison.StructuralSimilarity(Aibou.GameTest.Rendering.GameTestFrameCapture! expected, Aibou.GameTest.Rendering.GameTestFrameCapture! actual) -> double
+static Aibou.GameTest.Rendering.GameTestSupersampleResolver.Downsample(Aibou.GameTest.Rendering.GameTestFrameCapture! capture, int factor) -> Aibou.GameTest.Rendering.GameTestFrameCapture!
+static Aibou.GameTest.Rendering.GameTestSupersampleResolver.GetSampleOffset(int sampleIndex) -> System.Numerics.Vector2
