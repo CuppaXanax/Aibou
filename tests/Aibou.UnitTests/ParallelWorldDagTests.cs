@@ -25,6 +25,98 @@ public sealed class ParallelWorldDagTests
         public void Execute(EntityWorld world, float deltaTime) => onExec();
     }
 
+    private sealed class SerialSystem(Action onExec) : IWorldSystem
+    {
+        public TickPhase Phase => TickPhase.PrePhysics;
+        public void Execute(EntityWorld world, float deltaTime) => onExec();
+    }
+
+    [Fact]
+    public void DependentSystemCanFinishWhileUnrelatedWriterIsStillRunning()
+    {
+        using var host = AibouHostBuilder.Create().AddJobScheduler(workerCount: 3).AddWorld(maxEntities: 16).Build();
+        host.Start();
+        var world = host.Services.GetRequiredService<EntityWorld>();
+        using var readerFinished = new ManualResetEventSlim();
+        using var manaStarted = new ManualResetEventSlim();
+        int health = 0;
+        int observed = 0;
+        bool overlapped = false;
+        var timeout = TimeSpan.FromSeconds(5);
+
+        world.AddSystem(new DisjointWriteSystem<Health>(() =>
+        {
+            if (manaStarted.Wait(timeout))
+            {
+                health = 42;
+            }
+        }));
+        world.AddSystem(new DisjointWriteSystem<Mana>(() =>
+        {
+            manaStarted.Set();
+            overlapped = readerFinished.Wait(timeout);
+        }));
+        world.AddSystem(new ReadHealthSystem(() =>
+        {
+            observed = health;
+            readerFinished.Set();
+        }));
+
+        world.BeginFrame(0);
+        Assert.Equal(42, observed);
+        Assert.True(overlapped, "Health reader waited for an unrelated mana writer.");
+    }
+
+    [Fact]
+    public void FailedProducerSkipsDependentAndAllowsTheNextFrameToRun()
+    {
+        using var host = AibouHostBuilder.Create().AddJobScheduler(workerCount: 2).AddWorld(maxEntities: 16).Build();
+        host.Start();
+        var world = host.Services.GetRequiredService<EntityWorld>();
+        var fault = new InvalidOperationException("producer failed");
+        int attempts = 0;
+        int reads = 0;
+        world.AddSystem(new DisjointWriteSystem<Health>(() =>
+        {
+            if (++attempts == 1)
+            {
+                throw fault;
+            }
+        }));
+        world.AddSystem(new DisjointWriteSystem<Mana>(() => { }));
+        world.AddSystem(new ReadHealthSystem(() => reads++));
+
+        Assert.Same(fault, Assert.Throws<InvalidOperationException>(() => world.BeginFrame(0)));
+        Assert.Equal(0, reads);
+        world.BeginFrame(0);
+        Assert.Equal(1, reads);
+    }
+
+    [Fact]
+    public void UndeclaredSystemFencesBothSidesOnCallerAfterPlanRebuild()
+    {
+        using var host = AibouHostBuilder.Create().AddJobScheduler(workerCount: 2).AddWorld(maxEntities: 16).Build();
+        host.Start();
+        var world = host.Services.GetRequiredService<EntityWorld>();
+        int caller = Environment.CurrentManagedThreadId;
+        int writes = 0;
+        int serialThread = 0;
+        int observed = 0;
+        int after = 0;
+        world.AddSystem(new DisjointWriteSystem<Health>(() => Interlocked.Increment(ref writes)));
+        world.AddSystem(new DisjointWriteSystem<Mana>(() => Interlocked.Increment(ref writes)));
+        world.BeginFrame(0);
+        world.AddSystem(new SerialSystem(() =>
+        {
+            serialThread = Environment.CurrentManagedThreadId;
+            observed = writes;
+        }));
+        world.AddSystem(new DisjointWriteSystem<Stamina>(() => after = observed));
+        world.BeginFrame(0);
+        Assert.Equal(caller, serialThread);
+        Assert.Equal(4, after);
+    }
+
     [Fact]
     public void SystemWavePlanner_PacksDisjointSystemsIntoSingleWaveAndSplitsConflicts()
     {
