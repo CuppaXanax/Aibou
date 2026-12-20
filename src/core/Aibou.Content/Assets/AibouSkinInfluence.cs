@@ -11,4 +11,3 @@ public struct AibouSkinInfluence
     /// <summary>The normalized influence weight.</summary>
     public float Weight;
 }
-
