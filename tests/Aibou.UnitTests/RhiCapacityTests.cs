@@ -8,6 +8,27 @@ namespace Aibou.UnitTests;
 public sealed class RhiCapacityTests
 {
     [Fact]
+    public void WebGpuRejectsUnsupportedBindingsBeforeAndDuringRenderPass()
+    {
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions());
+        device.BeginFrame();
+        var commands = device.AcquireCommandList();
+        commands.SetRenderTargets([device.GetBackBufferTexture()]);
+        for (int draw = 0; draw < 2; draw++)
+        {
+            commands.SetTexture(15, default);
+            commands.SetShaderResourceBuffer(16, default);
+            commands.SetConstantBuffer(8, default);
+            Assert.Throws<ArgumentOutOfRangeException>(() => commands.SetTexture(16, default));
+            Assert.Throws<ArgumentOutOfRangeException>(() => commands.SetShaderResourceBuffer(17, default));
+            Assert.Throws<ArgumentOutOfRangeException>(() => commands.SetConstantBuffer(9, default));
+            commands.DrawInstanced(3);
+        }
+        device.Submit(commands);
+        device.EndFrame();
+    }
+
+    [Fact]
     public void WebGpuRejectsExcessAttachmentsBeforeAllocatingPipelineOrRecording()
     {
         using var device = new WebGpuRhiDevice(new WebGpuRhiOptions());

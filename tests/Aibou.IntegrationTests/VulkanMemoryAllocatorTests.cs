@@ -7,6 +7,31 @@ namespace Aibou.IntegrationTests;
 public sealed class VulkanMemoryAllocatorTests
 {
     [Fact]
+    public static unsafe void DeviceDiscoveryConsidersGraphicsQueuesBeyondFirst64Families()
+    {
+        Assert.Equal((64u, 48u), VulkanRhiDevice.FindGraphicsQueue(0, &EnumerateFamilies));
+    }
+
+    [System.Runtime.InteropServices.UnmanagedCallersOnly]
+    private static unsafe void EnumerateFamilies(nint device, uint* count, VulkanNative.VkQueueFamilyProperties* families)
+    {
+        const uint available = 65;
+        *count = families == null ? available : Math.Min(*count, available);
+        if (families != null)
+        {
+            for (uint i = 0; i < *count; i++)
+            {
+                families[i] = new VulkanNative.VkQueueFamilyProperties
+                {
+                    queueCount = 1,
+                    timestampValidBits = i == available - 1 ? 48u : 0u,
+                    queueFlags = i == available - 1 ? VulkanNative.QueueGraphics | VulkanNative.QueueCompute : 0
+                };
+            }
+        }
+    }
+
+    [Fact]
     public void ReusesAlignmentGapsAndCoalescesWithoutFreeingLiveNeighbors()
     {
         Backend backend = new();

@@ -12,6 +12,17 @@ internal sealed class WebGpuCommandList : IRhiCommandList
     private const int InitialStreamCapacity = 256 * 1024;
     internal const int MaxColorTargets = 4;
     private const int RootConstantAlignment = 256;
+    // Binding indices consumed by command-decoder.ts.
+    private const int ConstantBufferCount = 2;
+    private const uint FrameConstants = 1;
+    private const uint LightingConstants = 8;
+    private const uint Bones = 2;
+    private const uint PreviousBones = 3;
+    private const uint MorphDeltas = 9;
+    private const uint SmoothedNormals = 10;
+    private const uint ObjectData = 12;
+    private const uint LocalShadowData = 16;
+    private const int TextureSlotCount = 16;
 
     private readonly WebGpuRhiDevice _device;
     private byte[] _stream = new byte[InitialStreamCapacity];
@@ -44,15 +55,15 @@ internal sealed class WebGpuCommandList : IRhiCommandList
     private uint _pendingRootConstSlot;
     private uint _pendingRootConstOffset;
     private uint _pendingRootConstLength;
-    private readonly bool[] _hasPendingCb = new bool[2];
-    private readonly uint[] _pendingCbSlot = new uint[2];
-    private readonly uint[] _pendingCbHandle = new uint[2];
-    private readonly ulong[] _pendingCbOffset = new ulong[2];
-    private readonly bool[] _hasPendingSrv = new bool[20];
-    private readonly uint[] _pendingSrvHandle = new uint[20];
-    private readonly ulong[] _pendingSrvOffset = new ulong[20];
-    private readonly bool[] _hasPendingTex = new bool[16];
-    private readonly uint[] _pendingTexHandle = new uint[16];
+    private readonly bool[] _hasPendingCb = new bool[ConstantBufferCount];
+    private readonly uint[] _pendingCbSlot = new uint[ConstantBufferCount];
+    private readonly uint[] _pendingCbHandle = new uint[ConstantBufferCount];
+    private readonly ulong[] _pendingCbOffset = new ulong[ConstantBufferCount];
+    private readonly bool[] _hasPendingSrv = new bool[LocalShadowData + 1];
+    private readonly uint[] _pendingSrvHandle = new uint[LocalShadowData + 1];
+    private readonly ulong[] _pendingSrvOffset = new ulong[LocalShadowData + 1];
+    private readonly bool[] _hasPendingTex = new bool[TextureSlotCount];
+    private readonly uint[] _pendingTexHandle = new uint[TextureSlotCount];
     private bool _hasPendingVb;
     private uint _pendingVbSlot;
     private uint _pendingVbHandle;
@@ -281,13 +292,18 @@ internal sealed class WebGpuCommandList : IRhiCommandList
 
     public void SetConstantBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
+        int idx = rootSlot switch
+        {
+            FrameConstants => 0,
+            LightingConstants => 1,
+            _ => throw new ArgumentOutOfRangeException(nameof(rootSlot), rootSlot, "Unsupported WebGPU constant buffer slot.")
+        };
         if (_renderPassOpen)
         {
             EmitBufferBinding(WebGpuCommandOpcode.SetConstantBuffer, rootSlot, buffer.Value, offsetBytes);
         }
         else
         {
-            int idx = rootSlot == 8 ? 1 : 0;
             _hasPendingCb[idx] = true;
             _pendingCbSlot[idx] = rootSlot;
             _pendingCbHandle[idx] = buffer.Value;
@@ -297,11 +313,16 @@ internal sealed class WebGpuCommandList : IRhiCommandList
 
     public void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
+        if (rootSlot is not (Bones or PreviousBones or MorphDeltas or SmoothedNormals or >= ObjectData and <= LocalShadowData))
+        {
+            throw new ArgumentOutOfRangeException(nameof(rootSlot), rootSlot, "Unsupported WebGPU shader resource slot.");
+        }
+
         if (_renderPassOpen)
         {
             EmitBufferBinding(WebGpuCommandOpcode.SetShaderResourceBuffer, rootSlot, buffer.Value, offsetBytes);
         }
-        else if (rootSlot < (uint)_hasPendingSrv.Length)
+        else
         {
             _hasPendingSrv[rootSlot] = true;
             _pendingSrvHandle[rootSlot] = buffer.Value;
@@ -316,11 +337,12 @@ internal sealed class WebGpuCommandList : IRhiCommandList
 
     public void SetTexture(uint slot, RhiTextureHandle texture)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(slot, (uint)TextureSlotCount);
         if (_renderPassOpen)
         {
             EmitTexture(slot, texture.Value);
         }
-        else if (slot < (uint)_hasPendingTex.Length)
+        else
         {
             _hasPendingTex[slot] = true;
             _pendingTexHandle[slot] = texture.Value;

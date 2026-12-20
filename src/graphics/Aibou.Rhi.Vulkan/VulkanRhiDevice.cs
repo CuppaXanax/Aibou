@@ -182,7 +182,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 CreateDebugMessenger();
             }
 
-            (nint physicalDevice, string adapterName, uint deviceType, uint queueFamilyIndex) =
+            (nint physicalDevice, string adapterName, uint deviceType, uint queueFamilyIndex, uint timestampBits) =
                 SelectPhysicalDevice(options.AdapterPreference);
             _vk.PhysicalDevice = physicalDevice;
             _queueFamilyIndex = queueFamilyIndex;
@@ -198,11 +198,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             _timestampPeriodNanoseconds = properties.TimestampPeriod;
 
             _bindlessDescriptorCapacity = GetBindlessDescriptorCapacity(physicalDevice);
-            uint queueFamilyCount = 0;
-            _vk.GetPhysicalDeviceQueueFamilyProperties(physicalDevice, &queueFamilyCount, null);
-            VulkanNative.VkQueueFamilyProperties* queueFamilies = stackalloc VulkanNative.VkQueueFamilyProperties[(int)Math.Max(1, queueFamilyCount)];
-            _vk.GetPhysicalDeviceQueueFamilyProperties(physicalDevice, &queueFamilyCount, queueFamilies);
-            _timestampValidBits = queueFamilyIndex < queueFamilyCount ? queueFamilies[queueFamilyIndex].timestampValidBits : 0;
+            _timestampValidBits = timestampBits;
             VulkanNative.VkPhysicalDeviceVulkan11Features physicalFeatures11 = default;
             VulkanNative.VkPhysicalDeviceVulkan12Features physicalFeatures12 = default;
             VulkanNative.VkPhysicalDeviceVulkan13Features physicalFeatures13 = default;
@@ -3080,8 +3076,39 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         return 0;
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "Vulkan populates the queue family count through a pointer.")]
+    internal static (uint Index, uint TimestampBits) FindGraphicsQueue(nint device,
+        delegate* unmanaged<nint, uint*, VulkanNative.VkQueueFamilyProperties*, void> enumerate)
+    {
+        uint familyCount = 0;
+        enumerate(device, &familyCount, null);
+        if (familyCount == 0)
+        {
+            return (uint.MaxValue, 0);
+        }
+
+        var families = new VulkanNative.VkQueueFamilyProperties[familyCount];
+        fixed (VulkanNative.VkQueueFamilyProperties* data = families)
+        {
+            enumerate(device, &familyCount, data);
+        }
+        (uint Index, uint TimestampBits) graphicsFamily = (uint.MaxValue, 0);
+        for (uint family = 0; family < familyCount; family++)
+        {
+            if (families[family].queueCount > 0 && (families[family].queueFlags & VulkanNative.QueueGraphics) != 0)
+            {
+                graphicsFamily = (family, families[family].timestampValidBits);
+                if ((families[family].queueFlags & VulkanNative.QueueCompute) != 0)
+                {
+                    break;
+                }
+            }
+        }
+        return graphicsFamily;
+    }
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "The Vulkan API populates the device count through a pointer.")]
-    private (nint Device, string Name, uint Type, uint QueueFamily) SelectPhysicalDevice(RhiAdapterPreference preference)
+    private (nint Device, string Name, uint Type, uint QueueFamily, uint TimestampBits) SelectPhysicalDevice(RhiAdapterPreference preference)
     {
         uint count = 0;
         VulkanNative.Check(_vk.EnumeratePhysicalDevices(_vk.Instance, &count, null), "vkEnumeratePhysicalDevices(count)");
@@ -3097,9 +3124,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             nint selected = 0;
             string selectedName = string.Empty;
             uint selectedType = 0;
-            uint selectedQueue = 0;
+            (uint Index, uint TimestampBits) selectedQueue = default;
             int selectedScore = int.MinValue;
-            VulkanNative.VkQueueFamilyProperties* families = stackalloc VulkanNative.VkQueueFamilyProperties[64];
             for (uint index = 0; index < count; index++)
             {
                 var properties = (VulkanNative.PhysicalDeviceProperties*)NativeMemory.AllocZeroed((nuint)sizeof(VulkanNative.PhysicalDeviceProperties));
@@ -3121,29 +3147,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
                     uint type = properties->DeviceType;
                     string name = Marshal.PtrToStringUTF8((nint)properties->DeviceName)?.TrimEnd('\0') ?? "Vulkan device";
-                    uint familyCount = 0;
-                    _vk.GetPhysicalDeviceQueueFamilyProperties(devices[index], &familyCount, null);
-                    if (familyCount == 0)
-                    {
-                        continue;
-                    }
-
-                    uint storedCount = Math.Min(familyCount, 64);
-                    _vk.GetPhysicalDeviceQueueFamilyProperties(devices[index], &storedCount, families);
-                    uint graphicsFamily = uint.MaxValue;
-                    for (uint family = 0; family < storedCount; family++)
-                    {
-                        if (families[family].queueCount > 0 && (families[family].queueFlags & VulkanNative.QueueGraphics) != 0)
-                        {
-                            graphicsFamily = family;
-                            if ((families[family].queueFlags & VulkanNative.QueueCompute) != 0)
-                            {
-                                break;
-                            }
-                        }
-                    }
-
-                    if (graphicsFamily == uint.MaxValue)
+                    var graphicsFamily = FindGraphicsQueue(devices[index], _vk.GetPhysicalDeviceQueueFamilyProperties);
+                    if (graphicsFamily.Index == uint.MaxValue)
                     {
                         continue;
                     }
@@ -3176,7 +3181,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                     : "No Vulkan 1.3 physical device with a graphics queue was found.");
             }
 
-            return (selected, selectedName, selectedType, selectedQueue);
+            return (selected, selectedName, selectedType, selectedQueue.Index, selectedQueue.TimestampBits);
         }
         finally
         {
