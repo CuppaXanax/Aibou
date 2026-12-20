@@ -94,6 +94,11 @@ public static class Program
             await GpuStressRunner.RunAllAsync();
             return;
         }
+        if (args.Contains("--world-phase"))
+        {
+            WorldPhaseBenchmark.Run();
+            return;
+        }
         if (args.Contains("--scale"))
         {
             EcsScaleRunner.Run();

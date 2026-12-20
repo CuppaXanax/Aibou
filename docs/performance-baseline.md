@@ -95,6 +95,7 @@ benchmark executable exposes these fixed workload suites:
 |---|---|
 | Math kernels | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --math` |
 | ECS scale | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --scale` |
+| ECS phase scheduling | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --world-phase` compares serial and scheduled execution of two independent chains with opposing substep costs. Reports p50/p95/p99 and process-wide managed allocation after warmup, and checks every final position and velocity against serial execution. |
 | Physics | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --physics` |
 | Network replication | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --netcode` |
 | Production networking / UDP | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --netcode-prod` |
