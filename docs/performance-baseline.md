@@ -94,6 +94,7 @@ benchmark executable exposes these fixed workload suites:
 | Workload area | Invocation |
 |---|---|
 | Math kernels | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --math` |
+| Persistent job graph vs parallel-for | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --filter "*JobGraphBenchmarks*"` |
 | ECS scale | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --scale` |
 | Physics | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --physics` |
 | Network replication | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --netcode` |

@@ -118,3 +118,34 @@ var host = AibouHost.CreateBuilder()
 
 - **Cold path (startup):** Service registration, capability negotiation, subsystem initialization, and pipeline compilation.
 - **Hot path (per-frame):** Pre-resolved subsystem arrays and compiled middleware delegates execute with zero dictionary lookups, zero reflection, and zero managed allocations.
+
+## Persistent Jobs and Compiled Dependencies
+
+`JobScheduler` owns persistent workers and supports both synchronous `DispatchParallelFor` and reusable compiled DAGs. Build a `JobGraph` once with callbacks bound to system instances, then `Execute` it repeatedly. `JobNodeHandle` edges express fan-out and fan-in; ready nodes are queued as soon as their own predecessors finish rather than waiting at a per-wave barrier. The returned `JobHandle` is a graph completion fence; `Complete` joins synchronously and propagates faults or cancellation. A graph may have only one execution in flight, and its earlier fence becomes stale when the graph is reused.
+
+```csharp
+var graphBuilder = new JobGraphBuilder();
+JobNodeHandle poll = graphBuilder.Add(pollSystem.Update);
+JobNodeHandle simulate = graphBuilder.Add(simulationSystem.Update, poll);
+JobNodeHandle animate = graphBuilder.Add(animationSystem.Update, poll);
+graphBuilder.Add(postUpdateSystem.Update, simulate, animate);
+JobGraph graph = graphBuilder.Compile();
+
+// Keep `graph` and `scheduler` for the lifetime of the systems; this reuses
+// the compiled nodes, edges, queue storage, and worker pool each frame.
+JobHandle fence = scheduler.Execute(graph);
+if (scheduler.IsCompleted(fence))
+{
+    // Work is finished; this check does not propagate failures.
+}
+scheduler.Complete(fence);
+```
+
+Systems not declared in the DAG are caller-owned barriers: join the current
+fence, invoke each such system on the caller, then submit the next compiled
+segment. Cancellation stops queued and not-yet-ready nodes; already-running
+callbacks finish before the fence settles. A callback fault prevents its
+dependents from running while independent nodes already in progress are
+allowed to finish. Reusing the same graph concurrently or joining from one of
+its own scheduler callbacks is rejected rather than risking corruption or
+worker starvation.

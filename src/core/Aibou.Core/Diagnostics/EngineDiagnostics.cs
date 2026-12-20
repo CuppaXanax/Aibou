@@ -35,6 +35,12 @@ public static class EngineDiagnostics
         Meter.CreateCounter<long>("aibou.jobs.dispatch.count", "{dispatch}", "Parallel job dispatches.");
     internal static Histogram<double> JobWaitDurationMs { get; } =
         Meter.CreateHistogram<double>("aibou.jobs.wait.duration", "ms", "Time spent waiting for parallel jobs.");
+    internal static Counter<long> JobGraphNodes { get; } =
+        Meter.CreateCounter<long>("aibou.jobs.graph.nodes", "{node}", "Nodes completed by scheduled job graphs.");
+    internal static Counter<long> JobGraphFaults { get; } =
+        Meter.CreateCounter<long>("aibou.jobs.graph.fault.count", "{fault}", "Faulted job graph executions.");
+    internal static Counter<long> JobGraphCancellations { get; } =
+        Meter.CreateCounter<long>("aibou.jobs.graph.cancel.count", "{cancellation}", "Cancelled job graph executions.");
 
     internal static void RecordFrame(in FrameSample sample)
     {
@@ -94,6 +100,24 @@ public static class EngineDiagnostics
         if (waitMilliseconds is double elapsedMs)
         {
             JobWaitDurationMs.Record(elapsedMs);
+        }
+    }
+
+    internal static void RecordJobGraphCompletion(int nodeCount, bool faulted, bool cancelled)
+    {
+        if (JobGraphNodes.Enabled)
+        {
+            JobGraphNodes.Add(nodeCount);
+        }
+
+        if (faulted && JobGraphFaults.Enabled)
+        {
+            JobGraphFaults.Add(1);
+        }
+
+        if (cancelled && JobGraphCancellations.Enabled)
+        {
+            JobGraphCancellations.Add(1);
         }
     }
 }

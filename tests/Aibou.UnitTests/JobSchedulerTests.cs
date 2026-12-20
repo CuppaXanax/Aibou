@@ -338,6 +338,144 @@ public sealed class JobSchedulerTests
         }
     }
 
+    [Fact]
+    public async Task JobScheduler_CompiledGraphRunsFanInOutWithoutWaveBarriers()
+    {
+        using var scheduler = new JobScheduler(workerCount: 2);
+        using var independentStarted = new ManualResetEventSlim();
+        using var releaseIndependent = new ManualResetEventSlim();
+        using var joined = new ManualResetEventSlim();
+        int branches = 0;
+
+        var builder = new JobGraphBuilder();
+        JobNodeHandle root = builder.Add(static () => { });
+        JobNodeHandle left = builder.Add(() => Interlocked.Increment(ref branches), root);
+        JobNodeHandle right = builder.Add(() => Interlocked.Increment(ref branches), root);
+        builder.Add(() => joined.Set(), left, right);
+        builder.Add(() =>
+        {
+            independentStarted.Set();
+            releaseIndependent.Wait();
+        });
+        JobGraph graph = builder.Compile();
+
+        try
+        {
+            JobHandle fence = scheduler.Execute(graph);
+            Assert.True(independentStarted.Wait(TimeSpan.FromSeconds(5)));
+            Assert.True(joined.Wait(TimeSpan.FromSeconds(5)),
+                "The dependent chain waited for an unrelated ready node.");
+            Assert.Equal(2, branches);
+            Assert.False(scheduler.IsCompleted(fence));
+            releaseIndependent.Set();
+            scheduler.Complete(fence);
+        }
+        finally
+        {
+            releaseIndependent.Set();
+        }
+    }
+
+    [Fact]
+    public void JobScheduler_CompiledGraphIsReusableAndRejectsStaleFences()
+    {
+        using var scheduler = new JobScheduler(workerCount: 2);
+        int runs = 0;
+        var builder = new JobGraphBuilder();
+        builder.Add(() => Interlocked.Increment(ref runs));
+        JobGraph graph = builder.Compile();
+
+        JobHandle first = scheduler.Execute(graph);
+        scheduler.Complete(first);
+        Assert.Equal(1, runs);
+
+        JobHandle second = scheduler.Execute(graph);
+        Assert.Throws<InvalidOperationException>(() => scheduler.Complete(first));
+        scheduler.Complete(second);
+        Assert.Equal(2, runs);
+    }
+
+    [Fact]
+    public void JobScheduler_CompiledGraphFaultPropagatesAndSkipsDependents()
+    {
+        using var scheduler = new JobScheduler(workerCount: 2);
+        using var independentStarted = new ManualResetEventSlim();
+        int independentRuns = 0;
+        int dependentRuns = 0;
+        var builder = new JobGraphBuilder();
+        JobNodeHandle fault = builder.Add(() =>
+        {
+            Assert.True(independentStarted.Wait(TimeSpan.FromSeconds(5)));
+            throw new InvalidOperationException("graph fault");
+        });
+        builder.Add(() => Interlocked.Increment(ref dependentRuns), fault);
+        builder.Add(() =>
+        {
+            Interlocked.Increment(ref independentRuns);
+            independentStarted.Set();
+        });
+
+        JobHandle fence = scheduler.Execute(builder.Compile());
+
+        var ex = Assert.Throws<InvalidOperationException>(() => scheduler.Complete(fence));
+        Assert.Equal("graph fault", ex.Message);
+        Assert.Equal(0, dependentRuns);
+        Assert.Equal(1, independentRuns);
+    }
+
+    [Fact]
+    public async Task JobScheduler_CancelStopsPendingGraphNodesAndDisposeDrainsRunningNodes()
+    {
+        var scheduler = new JobScheduler(workerCount: 2);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        int dependentRuns = 0;
+        var builder = new JobGraphBuilder();
+        JobNodeHandle root = builder.Add(() =>
+        {
+            entered.Set();
+            release.Wait();
+        });
+        builder.Add(() => Interlocked.Increment(ref dependentRuns), root);
+        JobHandle fence = scheduler.Execute(builder.Compile());
+
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+        scheduler.Cancel(fence);
+        Task dispose = scheduler.DisposeAsync().AsTask();
+        Assert.False(dispose.IsCompleted);
+        release.Set();
+
+        await dispose.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Throws<OperationCanceledException>(() => scheduler.Complete(fence));
+        Assert.Equal(0, dependentRuns);
+        Assert.Throws<ObjectDisposedException>(() => scheduler.Execute(new JobGraphBuilder().Compile()));
+    }
+
+    [Fact]
+    public void JobScheduler_CompiledGraphHasZeroSteadyStateCallbackAllocations()
+    {
+        using var scheduler = new JobScheduler(workerCount: 2);
+        var builder = new JobGraphBuilder();
+        builder.Add(static () => { });
+        builder.Add(static () => { });
+        JobGraph graph = builder.Compile();
+
+        for (int i = 0; i < 5; i++)
+        {
+            scheduler.Complete(scheduler.Execute(graph));
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 32; i++)
+        {
+            scheduler.Complete(scheduler.Execute(graph));
+        }
+
+        long callerBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, callerBytes);
+        Assert.Equal(0, scheduler.LastGraphAllocatedBytes);
+    }
+
     private sealed class NonPumpingSynchronizationContext : SynchronizationContext
     {
         private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _callbacks = new();
