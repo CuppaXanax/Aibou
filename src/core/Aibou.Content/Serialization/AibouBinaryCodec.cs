@@ -14,6 +14,7 @@ namespace Aibou.Content.Serialization;
 public static partial class AibouBinaryCodec
 {
     private const uint Magic = 0x55424941; // "AIBU"
+    private const uint SkinInfluenceExtensionMagic = 0x494E464C; // "LFIN"
     private const byte GeneratedComponentAssetType = 127;
     /// <summary>The constant current schema version value.</summary>
     public const ushort CurrentSchemaVersion = 1;
@@ -302,6 +303,7 @@ public static partial class AibouBinaryCodec
     /// <summary>Encodes a mesh record into the binary content stream.</summary>
     public static void WriteMesh(Stream stream, AibouMesh mesh)
     {
+        mesh.ValidateSkinInfluences();
         using var bw = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
         bw.Write(Magic);
         bw.Write(CurrentSchemaVersion);
@@ -342,6 +344,11 @@ public static partial class AibouBinaryCodec
         }
         bw.Write(mesh.SmoothedNormals.Length);
         bw.Write(MemoryMarshal.AsBytes(mesh.SmoothedNormals.AsSpan()));
+        bw.Write(SkinInfluenceExtensionMagic);
+        bw.Write(mesh.SkinInfluenceRanges.Length);
+        bw.Write(MemoryMarshal.AsBytes(mesh.SkinInfluenceRanges.AsSpan()));
+        bw.Write(mesh.SkinInfluences.Length);
+        bw.Write(MemoryMarshal.AsBytes(mesh.SkinInfluences.AsSpan()));
     }
 
     /// <summary>Decodes a mesh record from the binary content stream.</summary>
@@ -423,6 +430,37 @@ public static partial class AibouBinaryCodec
         int smoothedNormalCount = ReadArrayCount<Vector3>(br, "smoothed normal");
         var smoothedNormals = new Vector3[smoothedNormalCount];
         br.ReadExactly(MemoryMarshal.AsBytes(smoothedNormals.AsSpan()));
+        AibouSkinInfluenceRange[] influenceRanges = [];
+        AibouSkinInfluence[] skinInfluences = [];
+        int firstExtensionByte = stream.ReadByte();
+        if (firstExtensionByte >= 0)
+        {
+            uint extensionMagic = (uint)firstExtensionByte
+                | (uint)br.ReadByte() << 8
+                | (uint)br.ReadByte() << 16
+                | (uint)br.ReadByte() << 24;
+            if (extensionMagic != SkinInfluenceExtensionMagic)
+            {
+                throw new InvalidDataException("Invalid mesh skin influence extension.");
+            }
+            int rangeCount = ReadArrayCount<AibouSkinInfluenceRange>(br, "skin influence range");
+            influenceRanges = new AibouSkinInfluenceRange[rangeCount];
+            br.ReadExactly(MemoryMarshal.AsBytes(influenceRanges.AsSpan()));
+            int influenceCount = ReadArrayCount<AibouSkinInfluence>(br, "skin influence");
+            skinInfluences = new AibouSkinInfluence[influenceCount];
+            br.ReadExactly(MemoryMarshal.AsBytes(skinInfluences.AsSpan()));
+            if (rangeCount != 0 && rangeCount != vCount)
+            {
+                throw new InvalidDataException("Skin influence ranges must be empty or match the vertex count.");
+            }
+            foreach (AibouSkinInfluenceRange range in influenceRanges)
+            {
+                if (range.Offset > (uint)influenceCount || range.Count > (uint)influenceCount - range.Offset)
+                {
+                    throw new InvalidDataException("Skin influence range exceeds the influence array.");
+                }
+            }
+        }
         if (stream.CanSeek && stream.Position != stream.Length)
         {
             throw new InvalidDataException("Cooked mesh contains trailing bytes.");
@@ -433,6 +471,8 @@ public static partial class AibouBinaryCodec
             HeadBoneIndex = headBoneIndex,
             Name = name,
             Vertices = vertices,
+            SkinInfluenceRanges = influenceRanges,
+            SkinInfluences = skinInfluences,
             Indices = indices,
             Lods = lods,
             MorphTargets = morphTargets,

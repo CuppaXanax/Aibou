@@ -1003,6 +1003,7 @@ const Aibou.Rendering.RootSlots.LightingCb = 8 -> uint
 const Aibou.Rendering.RootSlots.MorphDeltas = 9 -> uint
 const Aibou.Rendering.RootSlots.ObjectData = 12 -> uint
 const Aibou.Rendering.RootSlots.SmoothedNormals = 10 -> uint
+const Aibou.Rendering.RootSlots.SkinInfluences = 17 -> uint
 const Aibou.Rendering.Shaders.BuiltInShaders.IntegerUpscaleHlslPath = "Hlsl/Passes/IntegerUpscale.hlsl" -> string!
 const Aibou.Rendering.Shaders.BuiltInShaders.LightingHlslPath = "Hlsl/Passes/Lighting.hlsl" -> string!
 const Aibou.Rendering.Shaders.BuiltInShaders.PostProcessHlslPath = "Hlsl/Passes/PostProcess.hlsl" -> string!

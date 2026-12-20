@@ -146,10 +146,25 @@ Aibou.Content.Assets.AibouMesh.MorphTargets.get -> Aibou.Content.Assets.AibouMor
 Aibou.Content.Assets.AibouMesh.MorphTargets.init -> void
 Aibou.Content.Assets.AibouMesh.SmoothedNormals.get -> System.Numerics.Vector3[]!
 Aibou.Content.Assets.AibouMesh.SmoothedNormals.init -> void
+Aibou.Content.Assets.AibouMesh.SkinInfluences.get -> Aibou.Content.Assets.AibouSkinInfluence[]!
+Aibou.Content.Assets.AibouMesh.SkinInfluences.init -> void
+Aibou.Content.Assets.AibouMesh.SkinInfluenceRanges.get -> Aibou.Content.Assets.AibouSkinInfluenceRange[]!
+Aibou.Content.Assets.AibouMesh.SkinInfluenceRanges.init -> void
 Aibou.Content.Assets.AibouMesh.Name.get -> string!
 Aibou.Content.Assets.AibouMesh.Name.init -> void
 Aibou.Content.Assets.AibouMesh.Vertices.get -> Aibou.Content.Assets.AibouVertex[]!
 Aibou.Content.Assets.AibouMesh.Vertices.init -> void
+Aibou.Content.Assets.AibouMesh.ValidateSkinInfluences() -> void
+Aibou.Content.Assets.AibouSkinInfluence
+Aibou.Content.Assets.AibouSkinInfluence.AibouSkinInfluence() -> void
+Aibou.Content.Assets.AibouSkinInfluence.BoneIndex -> uint
+Aibou.Content.Assets.AibouSkinInfluence.Weight -> float
+Aibou.Content.Assets.AibouSkinInfluenceRange
+Aibou.Content.Assets.AibouSkinInfluenceRange.AibouSkinInfluenceRange() -> void
+Aibou.Content.Assets.AibouSkinInfluenceRange.Offset -> uint
+Aibou.Content.Assets.AibouSkinInfluenceRange.Count -> uint
+Aibou.Content.Assets.AibouSkinning
+static Aibou.Content.Assets.AibouSkinning.EvaluatePosition(Aibou.Content.Assets.AibouMesh! mesh, int vertexIndex, System.ReadOnlySpan<System.Numerics.Matrix4x4> currentMatrices, System.ReadOnlySpan<System.Numerics.Matrix4x4> previousMatrices, System.Numerics.Vector3 position) -> (System.Numerics.Vector3 Current, System.Numerics.Vector3 Previous)
 Aibou.Content.Assets.AibouTexture.Format.get -> Aibou.Content.Assets.AibouTextureFormat
 Aibou.Content.Assets.AibouTexture.Format.init -> void
 Aibou.Content.Assets.AibouTexture.MipLevels.get -> Aibou.Content.Assets.AibouTextureMip![]!
@@ -736,8 +751,30 @@ Aibou.Content.Importers.GltfAssetImporter
 Aibou.Content.Importers.GltfAssetImporter.CanImport(string! uri) -> bool
 Aibou.Content.Importers.GltfAssetImporter.GltfAssetImporter() -> void
 Aibou.Content.Importers.GltfAssetImporter.GltfAssetImporter(System.Collections.Generic.IReadOnlyList<Aibou.Content.Importers.IGltfExtensionHandler!>? extensionHandlers) -> void
+Aibou.Content.Importers.GltfAssetImporter.GltfAssetImporter(System.Collections.Generic.IReadOnlyList<Aibou.Content.Importers.IGltfExtensionHandler!>? extensionHandlers, Aibou.Content.Importers.GltfSkinningOptions? skinningOptions) -> void
 Aibou.Content.Importers.GltfAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
 Aibou.Content.Importers.GltfAssetImporter.Name.get -> string!
+Aibou.Content.Importers.GltfAssetImporter.SkinningDiagnostics.get -> System.Collections.Generic.IReadOnlyList<Aibou.Content.Importers.SkinInfluenceReductionDiagnostic>!
+Aibou.Content.Importers.GltfSkinningOptions
+Aibou.Content.Importers.GltfSkinningOptions.GltfSkinningOptions() -> void
+Aibou.Content.Importers.GltfSkinningOptions.MaximumInfluences.get -> int
+Aibou.Content.Importers.GltfSkinningOptions.MaximumInfluences.init -> void
+Aibou.Content.Importers.GltfSkinningOptions.ReductionPolicy.get -> Aibou.Content.Importers.SkinInfluenceReductionPolicy
+Aibou.Content.Importers.GltfSkinningOptions.ReductionPolicy.init -> void
+Aibou.Content.Importers.SkinInfluenceReductionPolicy
+Aibou.Content.Importers.SkinInfluenceReductionPolicy.KeepLargestWeights = 0 -> Aibou.Content.Importers.SkinInfluenceReductionPolicy
+Aibou.Content.Importers.SkinInfluenceReductionPolicy.Reject = 1 -> Aibou.Content.Importers.SkinInfluenceReductionPolicy
+Aibou.Content.Importers.SkinInfluenceReductionDiagnostic
+Aibou.Content.Importers.SkinInfluenceReductionDiagnostic.SkinInfluenceReductionDiagnostic() -> void
+Aibou.Content.Importers.SkinInfluenceReductionDiagnostic.SkinInfluenceReductionDiagnostic(string! MeshName, int ReducedVertexCount, float MaximumDiscardedWeight, float TotalDiscardedWeight) -> void
+Aibou.Content.Importers.SkinInfluenceReductionDiagnostic.MeshName.get -> string!
+Aibou.Content.Importers.SkinInfluenceReductionDiagnostic.MeshName.init -> void
+Aibou.Content.Importers.SkinInfluenceReductionDiagnostic.ReducedVertexCount.get -> int
+Aibou.Content.Importers.SkinInfluenceReductionDiagnostic.ReducedVertexCount.init -> void
+Aibou.Content.Importers.SkinInfluenceReductionDiagnostic.MaximumDiscardedWeight.get -> float
+Aibou.Content.Importers.SkinInfluenceReductionDiagnostic.MaximumDiscardedWeight.init -> void
+Aibou.Content.Importers.SkinInfluenceReductionDiagnostic.TotalDiscardedWeight.get -> float
+Aibou.Content.Importers.SkinInfluenceReductionDiagnostic.TotalDiscardedWeight.init -> void
 Aibou.Content.Importers.IAssetImporter
 Aibou.Content.Importers.IAssetImporter.CanImport(string! uri) -> bool
 Aibou.Content.Importers.IAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
@@ -758,7 +795,9 @@ Aibou.Content.Importers.VrmAssetImporter.GenerateLods.get -> bool
 Aibou.Content.Importers.VrmAssetImporter.GenerateLods.init -> void
 Aibou.Content.Importers.VrmAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!
 Aibou.Content.Importers.VrmAssetImporter.Name.get -> string!
+Aibou.Content.Importers.VrmAssetImporter.SkinningDiagnostics.get -> System.Collections.Generic.IReadOnlyList<Aibou.Content.Importers.SkinInfluenceReductionDiagnostic>!
 Aibou.Content.Importers.VrmAssetImporter.VrmAssetImporter() -> void
+Aibou.Content.Importers.VrmAssetImporter.VrmAssetImporter(Aibou.Content.Importers.GltfSkinningOptions? skinningOptions) -> void
 Aibou.Content.Importers.VrmaAssetImporter
 Aibou.Content.Importers.VrmaAssetImporter.CanImport(string! uri) -> bool
 Aibou.Content.Importers.VrmaAssetImporter.ImportModelAsync(string! uri, System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Content.Importers.AibouModelPackage!>!

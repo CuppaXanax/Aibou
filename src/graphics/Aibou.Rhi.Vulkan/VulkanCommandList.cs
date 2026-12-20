@@ -12,8 +12,8 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     private readonly uint[] _rootConstants = new uint[VulkanBindingAbi.RootConstantsSizeBytes / sizeof(uint)];
     private readonly Stack<VulkanRhiDevice.ProfileQuery> _profileScopeQueries = [];
     private readonly List<VulkanRhiDevice.ProfileQuery> _submittedProfileQueries = [];
-    private readonly VulkanRhiDevice.BufferResource?[] _set0Buffers = new VulkanRhiDevice.BufferResource?[10];
-    private readonly ulong[] _set0Offsets = new ulong[10];
+    private readonly VulkanRhiDevice.BufferResource?[] _set0Buffers = new VulkanRhiDevice.BufferResource?[11];
+    private readonly ulong[] _set0Offsets = new ulong[11];
     private RhiPipelineHandle _boundPipeline;
     private RhiTextureHandle _depthTarget;
     private ulong _descriptorSet;
@@ -338,7 +338,7 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
         {
             1 => 1,
             8 => 2,
-            _ => throw new ArgumentOutOfRangeException(nameof(rootSlot), "Vulkan ABI v1 maps root CBV slots 1 and 8 to b1 and b2.")
+            _ => throw new ArgumentOutOfRangeException(nameof(rootSlot), "Vulkan ABI v2 maps root CBV slots 1 and 8 to b1 and b2.")
         };
 
         VulkanRhiDevice.BufferResource resource = _owner.GetBuffer(buffer);
@@ -359,7 +359,8 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
             9 => 5,
             10 => 6,
             12 => 7,
-            _ => throw new ArgumentOutOfRangeException(nameof(rootSlot), "Vulkan ABI v1 maps root SRV slots 2, 3, 9, 10, and 12 to t0 through t4.")
+            17 => 8,
+            _ => throw new ArgumentOutOfRangeException(nameof(rootSlot), "Vulkan ABI v2 maps root SRV slots 2, 3, 9, 10, 12, and 17 to t0 through t5.")
         };
 
         VulkanRhiDevice.BufferResource resource = _owner.GetBuffer(buffer);
@@ -374,10 +375,10 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
         ThrowIfDisposed();
         int bindingIndex = rootSlot switch
         {
-            0 => 8,
-            5 => 8,
-            6 => 9,
-            _ => throw new ArgumentOutOfRangeException(nameof(rootSlot), "Vulkan ABI v1 maps root UAV slots 5 and 6 to u0 and u1.")
+            0 => 9,
+            5 => 9,
+            6 => 10,
+            _ => throw new ArgumentOutOfRangeException(nameof(rootSlot), "Vulkan ABI v2 maps root UAV slots 5 and 6 to u0 and u1.")
         };
 
         _set0Buffers[bindingIndex] = _owner.GetBuffer(buffer);

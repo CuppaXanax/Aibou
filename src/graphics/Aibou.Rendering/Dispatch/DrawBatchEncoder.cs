@@ -166,6 +166,7 @@ internal sealed class DrawBatchEncoder
         cmd.SetShaderResourceBuffer(2, _bones.CurrentBuffer, boneByteOffset);
         cmd.SetShaderResourceBuffer(3, _bones.PreviousBuffer, boneByteOffset);
         cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, gpuMesh.MorphDeltaBuffer);
+        cmd.SetShaderResourceBuffer(RootSlots.SkinInfluences, gpuMesh.SkinInfluenceBuffer);
         if (bindSmoothedNormals)
         {
             cmd.SetShaderResourceBuffer(RootSlots.SmoothedNormals, gpuMesh.SmoothedNormalBuffer);

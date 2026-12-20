@@ -11,7 +11,7 @@ using Aibou.Shaders;
 namespace Aibou.Rendering.Skinning;
 
 /// <summary>
-/// Manages a ring-buffered GPU compute skin cache that evaluates morph targets and 4-bone skeletal skinning
+/// Manages a ring-buffered GPU compute skin cache that evaluates morph targets and variable-count skeletal skinning
 /// once per unique deformed <c>(DeformationHandle, MeshId)</c> pair per frame with zero steady-state managed allocations.
 /// </summary>
 internal sealed class GpuSkinCache : IDisposable
@@ -24,6 +24,7 @@ internal sealed class GpuSkinCache : IDisposable
     private const uint RootSlotMorphDeltas = 9u;    // t2, space0
     private const uint RootSlotPreviousBones = 10u; // t3, space0
     private const uint RootSlotDstVertices = 5u;    // u0, space0
+    private const uint RootSlotSkinInfluences = RootSlots.SkinInfluences;
 
     private readonly IRhiDevice _device;
     private readonly IShaderCompiler _compiler;
@@ -207,6 +208,7 @@ internal sealed class GpuSkinCache : IDisposable
             cmd.SetRootConstants(0, MemoryMarshal.Cast<SkinCacheConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref constants, 1)));
             cmd.SetShaderResourceBuffer(RootSlotSrcVertices, gpuMesh.VertexBuffer);
             cmd.SetShaderResourceBuffer(RootSlotMorphDeltas, gpuMesh.MorphDeltaBuffer);
+            cmd.SetShaderResourceBuffer(RootSlotSkinInfluences, gpuMesh.SkinInfluenceBuffer);
             uint groups = (vertCount + VerticesPerGroup - 1u) / VerticesPerGroup;
             cmd.Dispatch(groups, 1u, 1u);
         }

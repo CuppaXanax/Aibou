@@ -50,7 +50,7 @@ internal struct ObjectDataBlock
     /// <summary>Explicit outline RGB and enabled marker.</summary>
     public Vector4 OutlineColor;
 
-    /// <summary>Per-character normalized SDF face light direction; zero uses sunlight.</summary>
+    /// <summary>Per-character normalized SDF face light direction; zero uses sunlight. W marks an auxiliary skin stream.</summary>
     public Vector4 FaceLightDirection;
 
     /// <summary>Art-directed depth-rim normal offset and depth threshold in XY, hair shadow offset and strength in ZW.</summary>

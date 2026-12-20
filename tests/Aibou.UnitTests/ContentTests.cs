@@ -101,6 +101,142 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public async Task GltfSkinning_ImportsVariableEightInfluencesAndReportsExplicitReduction()
+    {
+        using var source = CreateVariableInfluenceGlb();
+        var fullImporter = new GltfAssetImporter();
+        var package = await fullImporter.ImportModelAsync("weighted.glb", source);
+        AibouMesh mesh = Assert.Single(package.Meshes);
+        Assert.Equal(104, System.Runtime.InteropServices.Marshal.SizeOf<AibouVertex>());
+        Assert.Empty(fullImporter.SkinningDiagnostics);
+        Assert.Equal(new uint[] { 4, 0, 1 }, mesh.SkinInfluenceRanges.Select(range => range.Count));
+        Assert.Equal(5, mesh.SkinInfluences.Length);
+        AibouSkinInfluenceRange firstRange = mesh.SkinInfluenceRanges[0];
+        Assert.Equal(1f, mesh.Vertices[0].BoneWeights.X + mesh.Vertices[0].BoneWeights.Y
+            + mesh.Vertices[0].BoneWeights.Z + mesh.Vertices[0].BoneWeights.W
+            + mesh.SkinInfluences.Skip((int)firstRange.Offset).Take((int)firstRange.Count).Sum(influence => influence.Weight));
+
+        Matrix4x4[] current = Enumerable.Range(0, 8).Select(i => Matrix4x4.CreateTranslation(i, 0, 0)).ToArray();
+        Matrix4x4[] previous = Enumerable.Range(0, 8).Select(i => Matrix4x4.CreateTranslation(i + 10, 0, 0)).ToArray();
+        var evaluated = AibouSkinning.EvaluatePosition(mesh, 0, current, previous, Vector3.Zero);
+        Assert.Equal(3.5f, evaluated.Current.X, 5);
+        Assert.Equal(13.5f, evaluated.Previous.X, 5);
+
+        using var cooked = new MemoryStream();
+        AibouBinaryCodec.WriteMesh(cooked, mesh);
+        cooked.Position = 0;
+        AibouMesh decoded = AibouBinaryCodec.ReadMesh(cooked);
+        Assert.Equal(mesh.SkinInfluenceRanges, decoded.SkinInfluenceRanges);
+        Assert.Equal(mesh.SkinInfluences, decoded.SkinInfluences);
+        Assert.Equal(evaluated, AibouSkinning.EvaluatePosition(decoded, 0, current, previous, Vector3.Zero));
+        using var cookedPackage = new MemoryStream();
+        AibouBinaryCodec.WriteModelPackage(cookedPackage, package);
+        cookedPackage.Position = 0;
+        AibouModelPackage decodedPackage = AibouBinaryCodec.ReadModelPackage(cookedPackage);
+        Assert.Equal(mesh.SkinInfluences, Assert.Single(decodedPackage.Meshes).SkinInfluences);
+
+        using var reducedSource = CreateVariableInfluenceGlb();
+        var reducedImporter = new GltfAssetImporter(null, new GltfSkinningOptions { MaximumInfluences = 4 });
+        AibouMesh reduced = Assert.Single((await reducedImporter.ImportModelAsync("weighted.glb", reducedSource)).Meshes);
+        SkinInfluenceReductionDiagnostic diagnostic = Assert.Single(reducedImporter.SkinningDiagnostics);
+        Assert.Equal(2, diagnostic.ReducedVertexCount);
+        Assert.Equal(.2f, diagnostic.MaximumDiscardedWeight);
+        Assert.Equal(.7f, diagnostic.TotalDiscardedWeight, 5);
+        Assert.Empty(reduced.SkinInfluences);
+        Assert.All(reduced.Vertices, vertex => Assert.Equal(1f,
+            vertex.BoneWeights.X + vertex.BoneWeights.Y + vertex.BoneWeights.Z + vertex.BoneWeights.W));
+
+        using var rejectedSource = CreateVariableInfluenceGlb();
+        var rejectImporter = new GltfAssetImporter(null, new GltfSkinningOptions
+        {
+            MaximumInfluences = 4,
+            ReductionPolicy = SkinInfluenceReductionPolicy.Reject
+        });
+        await Assert.ThrowsAsync<InvalidDataException>(() => rejectImporter.ImportModelAsync("weighted.glb", rejectedSource));
+
+        using var vrmSource = CreateVariableInfluenceGlb();
+        var vrmImporter = new VrmAssetImporter(new GltfSkinningOptions { MaximumInfluences = 4 });
+        AibouMesh vrmMesh = Assert.Single((await vrmImporter.ImportModelAsync("weighted.vrm", vrmSource)).Meshes);
+        Assert.Empty(vrmMesh.SkinInfluences);
+        Assert.Equal(2, Assert.Single(vrmImporter.SkinningDiagnostics).ReducedVertexCount);
+    }
+
+    private static MemoryStream CreateVariableInfluenceGlb()
+    {
+        using var binary = new MemoryStream();
+        using (var writer = new BinaryWriter(binary, Encoding.UTF8, leaveOpen: true))
+        {
+            foreach (Vector3 position in new[] { Vector3.Zero, Vector3.UnitX, Vector3.UnitY })
+            {
+                writer.Write(position.X); writer.Write(position.Y); writer.Write(position.Z);
+            }
+            writer.Write(new byte[] { 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3 });
+            WriteWeights(writer, [.125f, .125f, .125f, .125f, .25f, .25f, .25f, .25f, .2f, .2f, .2f, .2f]);
+            writer.Write(new byte[] { 4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7 });
+            WriteWeights(writer, [.125f, .125f, .125f, .125f, 0, 0, 0, 0, .2f, 0, 0, 0]);
+        }
+        byte[] bin = binary.ToArray();
+        int[] offsets = [0, 36, 48, 96, 108];
+        int[] lengths = [36, 12, 48, 12, 48];
+        var root = new JsonObject
+        {
+            ["asset"] = new JsonObject { ["version"] = "2.0" },
+            ["buffers"] = new JsonArray(new JsonObject { ["byteLength"] = bin.Length }),
+            ["bufferViews"] = new JsonArray(Enumerable.Range(0, 5).Select(i => (JsonNode)new JsonObject
+            {
+                ["buffer"] = 0, ["byteOffset"] = offsets[i], ["byteLength"] = lengths[i]
+            }).ToArray()),
+            ["accessors"] = new JsonArray(
+                new JsonObject { ["bufferView"] = 0, ["componentType"] = 5126, ["count"] = 3, ["type"] = "VEC3" },
+                new JsonObject { ["bufferView"] = 1, ["componentType"] = 5121, ["count"] = 3, ["type"] = "VEC4" },
+                new JsonObject { ["bufferView"] = 2, ["componentType"] = 5126, ["count"] = 3, ["type"] = "VEC4" },
+                new JsonObject { ["bufferView"] = 3, ["componentType"] = 5121, ["count"] = 3, ["type"] = "VEC4" },
+                new JsonObject { ["bufferView"] = 4, ["componentType"] = 5126, ["count"] = 3, ["type"] = "VEC4" }),
+            ["meshes"] = new JsonArray(new JsonObject
+            {
+                ["name"] = "Variable",
+                ["primitives"] = new JsonArray(new JsonObject
+                {
+                    ["attributes"] = new JsonObject
+                    {
+                        ["POSITION"] = 0, ["JOINTS_0"] = 1, ["WEIGHTS_0"] = 2,
+                        ["JOINTS_1"] = 3, ["WEIGHTS_1"] = 4
+                    }
+                })
+            })
+        };
+        byte[] json = Encoding.UTF8.GetBytes(root.ToJsonString());
+        int paddedLength = (json.Length + 3) & ~3;
+        var glb = new MemoryStream();
+        using (var writer = new BinaryWriter(glb, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write(0x46546C67u);
+            writer.Write(2u);
+            writer.Write((uint)(12 + 8 + paddedLength + 8 + bin.Length));
+            writer.Write((uint)paddedLength);
+            writer.Write(0x4E4F534Au);
+            writer.Write(json);
+            for (int i = json.Length; i < paddedLength; i++)
+            {
+                writer.Write((byte)' ');
+            }
+            writer.Write((uint)bin.Length);
+            writer.Write(0x004E4942u);
+            writer.Write(bin);
+        }
+        glb.Position = 0;
+        return glb;
+
+        static void WriteWeights(BinaryWriter writer, float[] weights)
+        {
+            foreach (float weight in weights)
+            {
+                writer.Write(weight);
+            }
+        }
+    }
+
+    [Fact]
     public void ReadMesh_RejectsNegativeVertexCount()
     {
         using var malformed = new MemoryStream();
@@ -692,6 +828,10 @@ public sealed class ContentTests
         AibouMesh decoded = AibouBinaryCodec.ReadMesh(cooked);
         Assert.Equal(pbrPkg.Meshes[0].Vertices.Length, decoded.Vertices.Length);
         Assert.Equal(pbrPkg.Meshes[0].Lods.Length, decoded.Lods.Length);
+        using var legacyCooked = new MemoryStream(cooked.ToArray()[..^12]);
+        AibouMesh legacyDecoded = AibouBinaryCodec.ReadMesh(legacyCooked);
+        Assert.Empty(legacyDecoded.SkinInfluenceRanges);
+        Assert.Empty(legacyDecoded.SkinInfluences);
 
         using var badStream = new MemoryStream([0, 1, 2, 3, 4, 5, 6, 7]);
         Assert.Throws<InvalidDataException>(() => AibouBinaryCodec.ReadMesh(badStream));

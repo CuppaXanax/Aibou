@@ -18,6 +18,9 @@ public static class RootSlots
     /// <summary>Smoothed normals for the inverted outline hull (<c>t3, space0</c>).</summary>
     public const uint SmoothedNormals = 10;
 
+    /// <summary>Compact per-vertex range and packed auxiliary skin influence data (<c>t5, space0</c>).</summary>
+    public const uint SkinInfluences = 17;
+
     /// <summary>Structured buffer slot for per-frame object transforms, custom material data, morph weights, and NPR parameters (<c>t4, space0</c>).</summary>
     public const uint ObjectData = 12;
 }

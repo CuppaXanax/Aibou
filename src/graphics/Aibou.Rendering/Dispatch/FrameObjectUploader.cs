@@ -459,7 +459,8 @@ internal sealed class FrameObjectUploader : IDisposable
 
             Vector3 faceLight = inst.FaceLightDirectionOverride;
             obj.FaceLightDirection = faceLight.LengthSquared() > 1e-8f
-                ? new Vector4(Vector3.Normalize(faceLight), 0f) : Vector4.Zero;
+                ? new Vector4(Vector3.Normalize(faceLight), mesh.SkinInfluences.Length > 0 ? 1f : 0f)
+                : new Vector4(0f, 0f, 0f, mesh.SkinInfluences.Length > 0 ? 1f : 0f);
             obj.DepthRimParams = matInst is not null
                 ? new Vector4(matInst.DepthRimWidth, matInst.DepthRimThreshold,
                     matInst.HairShadowOffset, matInst.HairShadowStrength)

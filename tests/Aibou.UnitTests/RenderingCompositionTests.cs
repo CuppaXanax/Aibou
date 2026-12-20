@@ -254,10 +254,10 @@ public sealed class RenderingCompositionTests
         };
         var meshHandle = content.RegisterMesh(mesh);
         Assert.True(uploader.EnsureMeshUploaded(meshHandle.Id, mesh));
-        long expectedBytes = 16L + 3L * Unsafe.SizeOf<AibouVertex>() + 3L * sizeof(uint) + 3L * 16;
+        long expectedBytes = 16L + 8L + 3L * Unsafe.SizeOf<AibouVertex>() + 3L * sizeof(uint) + 3L * 16;
         expectedBytes += 2L * 3 * 2 * 16; // Two targets, three vertices, position and normal float4s.
         Assert.Equal(expectedBytes, uploader.ResidentBytes);
-        Assert.Equal(5, uploader.ResidentResources);
+        Assert.Equal(6, uploader.ResidentResources);
 
         AssetHandle<AibouTexture> texture = content.RegisterTexture(new AibouTexture
         {
@@ -267,11 +267,11 @@ public sealed class RenderingCompositionTests
         });
         Assert.True(uploader.EnsureTextureUploaded(texture, generateMips: false).IsValid);
         Assert.Equal(expectedBytes + 16, uploader.ResidentBytes);
-        Assert.Equal(6, uploader.ResidentResources);
-        // The shared 16-byte zero buffer is renderer storage, not a content asset.
-        Assert.Equal(expectedBytes, content.GpuResidentBytes);
+        Assert.Equal(7, uploader.ResidentResources);
+        // Shared zero morph/influence buffers are renderer storage, not content assets.
+        Assert.Equal(expectedBytes - 8, content.GpuResidentBytes);
         Assert.True(uploader.EnsureTextureUploaded(texture, generateMips: true).IsValid);
-        Assert.Equal(expectedBytes + 20, content.GpuResidentBytes);
+        Assert.Equal(expectedBytes - 8 + 20, content.GpuResidentBytes);
 
         uploader.Dispose();
         Assert.Equal(0, content.GpuResidentBytes);

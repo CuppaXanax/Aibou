@@ -5,6 +5,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Content.Importers;
 using Aibou.Core.Hosting;
+using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
@@ -92,6 +93,72 @@ public sealed class SkinningAndInstancingE2ETests
             host.RunFrames(10);
             long after = GC.GetAllocatedBytesForCurrentThread();
             Assert.Equal(0L, after - before);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FifthSkinInfluence_ChangesRenderedPixelsInVertexAndComputePaths(bool cache)
+    {
+        var (host, renderer, _, animation) = CreateTestHost(cache);
+        using (host)
+        {
+            var content = host.Services.GetRequiredService<ContentManager>();
+            var device = host.Services.GetRequiredService<IRhiDevice>();
+            SkeletonJoint[] joints = Enumerable.Range(0, 5)
+                .Select(i => new SkeletonJoint { Name = $"joint{i}" }).ToArray();
+            var skeleton = content.RegisterSkeleton(new AibouSkeleton { Joints = joints });
+            DeformationHandle pose = animation.CreateInstance(skeleton);
+            var box = LightingTestMeshes.CreateBox(0.5f, 0.5f, 0.5f);
+            var ranges = new AibouSkinInfluenceRange[box.Vertices.Length];
+            var extras = new AibouSkinInfluence[box.Vertices.Length];
+            for (int i = 0; i < box.Vertices.Length; i++)
+            {
+                box.Vertices[i].BoneIndex0 = 0;
+                box.Vertices[i].BoneIndex1 = 1;
+                box.Vertices[i].BoneIndex2 = 2;
+                box.Vertices[i].BoneIndex3 = 3;
+                box.Vertices[i].BoneWeights = new Vector4(0.2f);
+                ranges[i] = new AibouSkinInfluenceRange { Offset = (uint)i, Count = 1 };
+                extras[i] = new AibouSkinInfluence { BoneIndex = 4, Weight = 0.2f };
+            }
+            var mesh = content.RegisterMesh(new AibouMesh
+            {
+                Vertices = box.Vertices,
+                Indices = box.Indices,
+                Bounds = box.Bounds,
+                SkinInfluenceRanges = ranges,
+                SkinInfluences = extras
+            });
+            var material = content.RegisterMaterial(new AibouMaterial
+            {
+                ShadingModel = MaterialShadingModel.Unlit,
+                Vectors = { [MaterialParameterNames.BaseColor] = Vector4.One }
+            });
+            renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity, deformation: pose);
+            renderer.Scene.SunLight.CastsShadows = false;
+            renderer.Scene.Camera.Position = new Vector3(0f, 0f, 6f);
+            renderer.Scene.Camera.Target = Vector3.Zero;
+
+            byte[] baseline = new byte[128 * 128 * 4];
+            byte[] moved = new byte[baseline.Length];
+            host.RunFrames(3);
+            Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), baseline, out _, out _));
+            animation.SetJointLocalOverride(pose, 4,
+                new Transform(new Vector3(2f, 0f, 0f), Quaternion.Identity, Vector3.One));
+            host.RunFrames(3);
+            Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), moved, out _, out _));
+            int changedPixels = 0;
+            for (int i = 0; i < baseline.Length; i += 4)
+            {
+                if (baseline[i] != moved[i] || baseline[i + 1] != moved[i + 1] || baseline[i + 2] != moved[i + 2])
+                {
+                    changedPixels++;
+                }
+            }
+            Assert.True(changedPixels > 20,
+                $"Expected the fifth influence to change rendered pixels; changed {changedPixels}.");
         }
     }
 

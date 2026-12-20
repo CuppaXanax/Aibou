@@ -40,6 +40,9 @@ internal static partial class BindingsModule
     [ShaderBinding(0, 7, Register = 4)]
     internal static GpuStructuredBuffer<ObjectData> objectData;
 
+    [ShaderBinding(0, 8, Register = 5)]
+    internal static GpuStructuredBuffer<uint> skinInfluenceData;
+
     [ConstantBuffer]
     [ShaderBinding(0, 4, Register = 2, DynamicOffset = true)]
     internal static LightingConstants lightingConst;
@@ -481,7 +484,7 @@ internal static partial class BindingsModule
         /// <summary>Outline ink color (rgb) and explicit-color indicator (w).</summary>
         public Float4 OutlineColor;
 
-        /// <summary>Per-character SDF face light direction; zero uses sunlight.</summary>
+        /// <summary>Per-character SDF face light direction; zero uses sunlight. W marks an auxiliary skin stream.</summary>
         public Float4 FaceLightDirection;
 
         /// <summary>Depth-rim normal offset and threshold in XY, hair shadow offset and strength in ZW.</summary>
