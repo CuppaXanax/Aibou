@@ -605,6 +605,7 @@ public static class NetcodeProductionBenchmarkRunner
                 MaxConnections = clientCount,
                 ConnectToken = 0xA1B0_8001u,
                 EncryptionKey = psk,
+                AllowInsecureForLocalTesting = !useAead,
                 BufferPool = serverPool,
                 TimeoutSeconds = 30.0,
                 HeartbeatIntervalSeconds = 2.0,
@@ -638,6 +639,7 @@ public static class NetcodeProductionBenchmarkRunner
                     {
                         ConnectToken = 0xA1B0_8001u,
                         EncryptionKey = psk,
+                        AllowInsecureForLocalTesting = !useAead,
                         BufferPool = clientPools[i],
                         TimeoutSeconds = 30.0,
                         HeartbeatIntervalSeconds = 2.0,
