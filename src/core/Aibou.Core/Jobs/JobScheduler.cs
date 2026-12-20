@@ -244,7 +244,7 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
         return new JobHandle(gen);
     }
 
-    #pragma warning disable AIBOU034 // A graph owns a stable monitor for the lifetime of its mutable execution state.
+#pragma warning disable AIBOU034 // A graph owns a stable monitor for the lifetime of its mutable execution state.
     /// <summary>Schedules a compiled dependency graph and returns its completion fence without blocking.</summary>
     public JobHandle Execute(JobGraph graph)
     {
@@ -631,7 +631,7 @@ public sealed class JobScheduler : IDisposable, IAsyncDisposable
         Monitor.PulseAll(graph.Sync);
         return true;
     }
-    #pragma warning restore AIBOU034
+#pragma warning restore AIBOU034
 
     private void NotifyGraphFinished()
     {

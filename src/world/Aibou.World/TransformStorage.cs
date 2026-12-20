@@ -266,7 +266,7 @@ public sealed class TransformStorage : ISpatialStorage
         }
     }
 
-        internal void SetJobScheduler(JobScheduler? scheduler) => _jobScheduler = scheduler;
+    internal void SetJobScheduler(JobScheduler? scheduler) => _jobScheduler = scheduler;
 
     /// <summary>Sets a live parent, or detaches with <see cref="EntityId.Invalid"/>. Cycles are rejected.</summary>
     public void SetParent(EntityId child, EntityId parent)
