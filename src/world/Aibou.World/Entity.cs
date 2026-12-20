@@ -28,7 +28,7 @@ public readonly struct Entity : IEquatable<Entity>
     /// <summary>The position.</summary>
     public Vector3 Position
     {
-        get => LiveWorld.Transforms.GetPositionRef(Id.SlotIndex);
+        get => LiveWorld.Transforms.GetPosition(Id.SlotIndex);
         set
         {
             var transforms = LiveWorld.Transforms;
@@ -40,7 +40,7 @@ public readonly struct Entity : IEquatable<Entity>
     /// <summary>The rotation.</summary>
     public Quaternion Rotation
     {
-        get => LiveWorld.Transforms.GetRotationRef(Id.SlotIndex);
+        get => LiveWorld.Transforms.GetRotation(Id.SlotIndex);
         set
         {
             var transforms = LiveWorld.Transforms;
@@ -52,7 +52,7 @@ public readonly struct Entity : IEquatable<Entity>
     /// <summary>The scale.</summary>
     public Vector3 Scale
     {
-        get => LiveWorld.Transforms.GetScaleRef(Id.SlotIndex);
+        get => LiveWorld.Transforms.GetScale(Id.SlotIndex);
         set
         {
             var transforms = LiveWorld.Transforms;
@@ -67,29 +67,29 @@ public readonly struct Entity : IEquatable<Entity>
     /// <summary>The position 2D.</summary>
     public Vector2 Position2D
     {
-        get => LiveWorld.Transforms2D.GetPositionRef(Id.SlotIndex);
-        set => LiveWorld.Transforms2D.GetPositionRef(Id.SlotIndex) = value;
+        get => LiveWorld.Transforms2D.GetPosition(Id.SlotIndex);
+        set => LiveWorld.Transforms2D.SetPosition(Id.SlotIndex, value);
     }
 
     /// <summary>The rotation 2D.</summary>
     public float Rotation2D
     {
-        get => LiveWorld.Transforms2D.GetRotationRef(Id.SlotIndex);
-        set => LiveWorld.Transforms2D.GetRotationRef(Id.SlotIndex) = value;
+        get => LiveWorld.Transforms2D.GetRotation(Id.SlotIndex);
+        set => LiveWorld.Transforms2D.SetRotation(Id.SlotIndex, value);
     }
 
     /// <summary>The scale 2D.</summary>
     public Vector2 Scale2D
     {
-        get => LiveWorld.Transforms2D.GetScaleRef(Id.SlotIndex);
-        set => LiveWorld.Transforms2D.GetScaleRef(Id.SlotIndex) = value;
+        get => LiveWorld.Transforms2D.GetScale(Id.SlotIndex);
+        set => LiveWorld.Transforms2D.SetScale(Id.SlotIndex, value);
     }
 
     /// <summary>The depth 2D.</summary>
     public float Depth2D
     {
-        get => LiveWorld.Transforms2D.GetDepthRef(Id.SlotIndex);
-        set => LiveWorld.Transforms2D.GetDepthRef(Id.SlotIndex) = value;
+        get => LiveWorld.Transforms2D.GetDepth(Id.SlotIndex);
+        set => LiveWorld.Transforms2D.SetDepth(Id.SlotIndex, value);
     }
 
     /// <summary>The transform 2D.</summary>

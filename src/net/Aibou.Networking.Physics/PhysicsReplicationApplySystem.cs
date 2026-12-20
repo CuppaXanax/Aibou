@@ -96,13 +96,13 @@ public sealed class PhysicsReplicationApplySystem : IWorldSystem
                 continue;
             }
 
-            ref readonly RigidBody3DData rb = ref rbTable.GetRef(id);
+            ref readonly RigidBody3DData rb = ref rbTable.GetReadOnlyRef(id);
             if (!rb.Body.IsValid)
             {
                 continue;
             }
 
-            ref readonly NetBodyState net = ref netTable.GetRef(id);
+            ref readonly NetBodyState net = ref netTable.GetReadOnlyRef(id);
             if (!IsNewSnapshot(id, in net))
             {
                 continue;
@@ -126,7 +126,7 @@ public sealed class PhysicsReplicationApplySystem : IWorldSystem
             for (int i = 0; i < count; i++)
             {
                 EntityId id = _entities[i];
-                ref readonly NetBodyState net = ref netTable.GetRef(id);
+                ref readonly NetBodyState net = ref netTable.GetReadOnlyRef(id);
                 ref readonly BodyState cur = ref currentSpan[i];
 
                 Vector3 targetPos = net.Position;
@@ -151,7 +151,7 @@ public sealed class PhysicsReplicationApplySystem : IWorldSystem
                 Quaternion existingRotOff = Quaternion.Identity;
                 if (offsetTable.Has(id))
                 {
-                    ref readonly RenderPoseOffset existing = ref offsetTable.GetRef(id);
+                    ref readonly RenderPoseOffset existing = ref offsetTable.GetReadOnlyRef(id);
                     existingPosOff = existing.PositionOffset;
                     existingRotOff = existing.RotationOffset.LengthSquared() > 1e-6f
                         ? Quaternion.Normalize(existing.RotationOffset)

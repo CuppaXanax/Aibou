@@ -87,6 +87,14 @@ Material assets carry render state separately from case-insensitive `Scalars`, `
 
 Shader compilers are registered by their backend host extensions: `UseD3D12Rhi` supplies `DxcShaderCompiler`, and `UseWebGpuRhi` supplies `PrecompiledWgslShaderCompiler`. The rendering layer selects and passes the appropriate source in `ShaderCompileRequest.Source`; the WebGPU compiler only validates and UTF-8-encodes WGSL and does not resolve rendering assets. Shader graphs allocate texture parameters from a single eight-slot metadata table and walk a typed DAG before emitting HLSL and WGSL separately.
 
+## ECS queries and access declarations
+
+`EntityWorld.Join<T1, T2>(JoinIterationOrder)` and its three-component overload return typed, allocation-free iterators. Choose `Deterministic` for ascending entity-slot order, independent of dense-table swap-and-pop history, or `Dense` to drive iteration from the smallest required component table's current dense order. Up to two `WithOptional<T>()` filters make additional components available through `HasOptional<T>()` and `GetOptionalReadOnly<T>()`; optional components do not filter out entities that lack them. Up to two `Without<T>()` filters exclude entities carrying those components. Use the `ReadFirst`/`ReadSecond`/`ReadThird` row properties for read-only access and the corresponding writable properties only when the system declares writes.
+
+Systems should declare all component and transform tokens through `IWorldSystem.Access`. Descriptors are frozen at registration. In Debug/development builds, ECS tables, joins, and transform APIs check accesses on use, including helper methods reached from `Execute`; retrieving a mutable span or reference requires a write declaration because later accesses through that alias cannot be observed. Mutable transform-column spans retain full legacy hierarchy propagation for correctness; prefer slot ref accessors (which mark the branch dirty) or call `MarkDirty(slot)` after writing through a retained alias to use the dirty-subtree path. `AIBOU081` statically checks direct component-table operations when a simple access declaration is visible. Runtime checks remain necessary for indirect access.
+
+Both 2D and 3D transform propagation use preallocated breadth-by-depth work storage and recompute only dirty subtrees. Marking a transform dirty is safe for concurrent calls on disjoint entities (including branches with shared ancestors); run propagation at a synchronization boundary after those writes complete.
+
 ## Memory Domains & Static Provisioning
 
 Aibou partitions memory into explicit, budgeted domains tracked by `MemoryBudgetTracker`:

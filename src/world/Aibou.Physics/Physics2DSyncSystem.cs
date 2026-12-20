@@ -19,7 +19,7 @@ public sealed class Physics2DSyncSystem(IPhysicsWorld2D physics) : IWorldSystem
     public void Execute(EntityWorld world, float deltaTime)
     {
         var table = world.Table<RigidBody2DData>();
-        var bodies = table.Values;
+        var bodies = table.ReadOnlyValues;
         var entities = table.Entities;
 
         if (world.HasTransforms2D)
@@ -55,6 +55,7 @@ public sealed class Physics2DSyncSystem(IPhysicsWorld2D physics) : IWorldSystem
                 int slot = entities[i].SlotIndex;
                 transforms2D.GetPositionRef(slot) = physics.GetPosition(bodies[i].Body);
                 transforms2D.GetRotationRef(slot) = physics.GetAngle(bodies[i].Body);
+                transforms2D.MarkDirty(slot);
             }
             return;
         }

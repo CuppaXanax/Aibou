@@ -40,6 +40,15 @@ public sealed class RenderSyncSystem : IWorldSystem
     public TickPhase Phase => TickPhase.RenderSync;
 
     /// <inheritdoc />
+    public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor()
+        .Read<Transform3DAccess>()
+        .Read<RenderPoseOffset>()
+        .Read<CameraData>()
+        .Read<DirectionalLightData>()
+        .Write<RenderModelData>()
+        .Read<AnimatorData>();
+
+    /// <inheritdoc />
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Implements IWorldSystem.ConfigureAccess.")]
     public void ConfigureAccess(SystemAccessDescriptor access)
     {
@@ -103,7 +112,7 @@ public sealed class RenderSyncSystem : IWorldSystem
 
         // 1. Sync primary camera
         var camTable = world.Table<CameraData>();
-        var camValues = camTable.Values;
+        var camValues = camTable.ReadOnlyValues;
         var camEntities = camTable.Entities;
         for (int i = 0; i < camValues.Length; i++)
         {
@@ -137,7 +146,7 @@ public sealed class RenderSyncSystem : IWorldSystem
 
         // 2. Sync primary directional light
         var lightTable = world.Table<DirectionalLightData>();
-        var lightValues = lightTable.Values;
+        var lightValues = lightTable.ReadOnlyValues;
         if (lightValues.Length > 0)
         {
             ref var sun = ref scene.SunLight;
@@ -213,7 +222,7 @@ public sealed class RenderSyncSystem : IWorldSystem
             return worldMatrix;
         }
 
-        ref readonly RenderPoseOffset offset = ref offsetTable.GetRef(id);
+        ref readonly RenderPoseOffset offset = ref offsetTable.GetReadOnlyRef(id);
         Vector3 translation = worldMatrix.Translation;
         if (offset.RotationOffset.LengthSquared() > 1e-6f && offset.RotationOffset != Quaternion.Identity)
         {
@@ -240,7 +249,7 @@ public sealed class RenderSyncSystem : IWorldSystem
         }
 
         DeformationHandle def = animTable.Has(entityId)
-            ? animTable.GetRef(entityId).Handle
+            ? animTable.GetReadOnlyRef(entityId).Handle
             : DeformationHandle.None;
 
         if (model.Primitives.Length > 0)

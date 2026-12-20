@@ -14,6 +14,7 @@ Aibou.World.Components.SpriteRenderer2D.Texture -> Aibou.Rendering.Sprites.Sprit
 Aibou.World.Components.SpriteRenderer2D.Tint -> Aibou.Core.Math.Color4
 Aibou.World.EntityWorldAnimationExtensions
 Aibou.World.Systems.RenderSyncSystem
+Aibou.World.Systems.RenderSyncSystem.Access.get -> Aibou.World.SystemAccessDescriptor!
 Aibou.World.Systems.RenderSyncSystem.ConfigureAccess(Aibou.World.SystemAccessDescriptor! access) -> void
 Aibou.World.Systems.RenderSyncSystem.Execute(Aibou.World.EntityWorld! world, float deltaTime) -> void
 Aibou.World.Systems.RenderSyncSystem.Phase.get -> Aibou.World.TickPhase

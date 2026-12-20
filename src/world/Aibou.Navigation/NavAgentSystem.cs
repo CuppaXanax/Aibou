@@ -16,7 +16,8 @@ public sealed class NavAgentSystem(INavigationWorld navigation) : IWorldSystem
 
     /// <inheritdoc />
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor()
-        .Write<NavAgentData>();
+        .Write<NavAgentData>()
+        .Write<Transform3DAccess>();
 
     /// <inheritdoc />
     public void Execute(EntityWorld world, float deltaTime)

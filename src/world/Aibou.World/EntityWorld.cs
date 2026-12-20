@@ -22,6 +22,9 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     private readonly List<IWorldSystem> _fixedPhysicsSystems = [];
     private readonly List<IWorldSystem> _postPhysicsSystems = [];
     private readonly List<IWorldSystem> _renderSyncSystems = [];
+    private readonly object _tableLock = new();
+    private readonly Dictionary<IWorldSystem, SystemAccessDescriptor?> _systemAccess =
+        new(ReferenceEqualityComparer.Instance);
 
     private IWorldSystem[][] _prePhysicsWaves = [];
     private IWorldSystem[][] _fixedPhysicsWaves = [];
@@ -165,13 +168,13 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         var stores = new List<ISpatialStorage>(2);
         if ((space & WorldSpace.Space3D) != 0)
         {
-            _transforms3D = new TransformStorage(Registry);
+            _transforms3D = new TransformStorage(Registry, this);
             _transforms3D.EnsureWorldMatricesAllocated();
             stores.Add(_transforms3D);
         }
         if ((space & WorldSpace.Space2D) != 0)
         {
-            _transforms2D = new Transform2DStorage(Registry);
+            _transforms2D = new Transform2DStorage(Registry, this);
             stores.Add(_transforms2D);
         }
         _spatial = stores.Count > 0 ? stores.ToArray() : [];
@@ -305,6 +308,14 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// </summary>
     public void SetParent(EntityId child, EntityId parent)
     {
+        if (_transforms3D is not null)
+        {
+            WorldAccessGuard.CheckWrite(this, typeof(Transform3DAccess));
+        }
+        if (_transforms2D is not null)
+        {
+            WorldAccessGuard.CheckWrite(this, typeof(Transform2DAccess));
+        }
         int slot = child.SlotIndex;
         int parentSlot = TransformHierarchy.ResolveParent(Registry, child, parent);
         _transforms3D?.Hierarchy.Validate(slot, parentSlot);
@@ -312,6 +323,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         _transforms3D?.Hierarchy.Reparent(slot, parentSlot);
         _transforms3D?.MarkDirty(slot);
         _transforms2D?.Hierarchy.Reparent(slot, parentSlot);
+        _transforms2D?.MarkDirty(slot);
     }
 
     /// <summary>
@@ -384,21 +396,56 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <summary>Returns the component table for <typeparamref name="T"/>, creating it on first access.</summary>
     public ComponentTable<T> Table<T>() where T : unmanaged
     {
-        Type key = typeof(T);
-        if (_tables.TryGetValue(key, out var existing))
+        lock (_tableLock)
         {
-            return (ComponentTable<T>)existing;
-        }
+            Type key = typeof(T);
+            if (_tables.TryGetValue(key, out var existing))
+            {
+                return (ComponentTable<T>)existing;
+            }
 
-        var table = new ComponentTable<T>(Registry);
-        _tables[key] = table;
-        _tableList.Add(table);
-        return table;
+            var table = new ComponentTable<T>(Registry, this);
+            _tables[key] = table;
+            _tableList.Add(table);
+            return table;
+        }
+    }
+
+    /// <summary>Creates a typed two-component join; choose deterministic slot order or the fastest dense-table order explicitly.</summary>
+    public ComponentJoin<T1, T2> Join<T1, T2>(JoinIterationOrder order)
+        where T1 : unmanaged
+        where T2 : unmanaged
+    {
+        WorldAccessGuard.CheckRead(this, typeof(T1));
+        WorldAccessGuard.CheckRead(this, typeof(T2));
+        return new ComponentJoin<T1, T2>(this, Registry, Table<T1>(), Table<T2>(), order);
+    }
+
+    /// <summary>Creates a typed three-component join; choose deterministic slot order or the fastest dense-table order explicitly.</summary>
+    public ComponentJoin<T1, T2, T3> Join<T1, T2, T3>(JoinIterationOrder order)
+        where T1 : unmanaged
+        where T2 : unmanaged
+        where T3 : unmanaged
+    {
+        WorldAccessGuard.CheckRead(this, typeof(T1));
+        WorldAccessGuard.CheckRead(this, typeof(T2));
+        WorldAccessGuard.CheckRead(this, typeof(T3));
+        return new ComponentJoin<T1, T2, T3>(
+            this, Registry, Table<T1>(), Table<T2>(), Table<T3>(), order);
     }
 
     /// <summary>Registers a system in its declared phase and rebuilds phase execution waves before the next tick.</summary>
     public void AddSystem(IWorldSystem system)
     {
+        ArgumentNullException.ThrowIfNull(system);
+        SystemAccessDescriptor? access = system.Access;
+        access?.Freeze();
+        if (_systemAccess.TryGetValue(system, out SystemAccessDescriptor? registeredAccess)
+            && !ReferenceEquals(registeredAccess, access))
+        {
+            throw new InvalidOperationException("A registered system cannot replace its access descriptor.");
+        }
+        _systemAccess[system] = access;
         switch (system.Phase)
         {
             case TickPhase.PrePhysics:
@@ -603,7 +650,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
             {
                 for (int i = 0; i < wave.Length; i++)
                 {
-                    wave[i].Execute(this, dt);
+                    ExecuteSystem(wave[i], dt);
                 }
             }
             else
@@ -627,8 +674,19 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         float dt = _activeWaveDt;
         for (int i = startInclusive; i < endExclusive; i++)
         {
-            wave[i].Execute(this, dt);
+            ExecuteSystem(wave[i], dt);
         }
+    }
+
+    internal void ExecuteSystem(IWorldSystem system, float deltaTime)
+    {
+        if (!_systemAccess.TryGetValue(system, out SystemAccessDescriptor? access)
+            || !ReferenceEquals(access, system.Access))
+        {
+            throw new InvalidOperationException("A registered system cannot replace its access descriptor.");
+        }
+        using var accessScope = WorldAccessGuard.Enter(this, system, access);
+        system.Execute(this, deltaTime);
     }
 
     private void FlushPendingDespawns()

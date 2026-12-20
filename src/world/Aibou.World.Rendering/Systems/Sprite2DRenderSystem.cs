@@ -48,7 +48,7 @@ public sealed class Sprite2DRenderSystem : IWorldSystem
 
         var sprites = world.Table<SpriteRenderer2D>();
         ReadOnlySpan<EntityId> entities = sprites.Entities;
-        ReadOnlySpan<SpriteRenderer2D> data = sprites.Values;
+        ReadOnlySpan<SpriteRenderer2D> data = sprites.ReadOnlyValues;
 
         for (int i = 0; i < data.Length; i++)
         {
@@ -66,7 +66,7 @@ public sealed class Sprite2DRenderSystem : IWorldSystem
             float scaleX = MathF.Sqrt(worldMat.M11 * worldMat.M11 + worldMat.M12 * worldMat.M12);
             float scaleY = MathF.Sqrt(worldMat.M21 * worldMat.M21 + worldMat.M22 * worldMat.M22);
             float rotation = MathF.Atan2(worldMat.M12, worldMat.M11);
-            float depth = transforms.GetDepthRef(slot) + sprite.SortLayer;
+            float depth = transforms.GetDepth(slot) + sprite.SortLayer;
 
             if (sprite.Texture.IsValid)
             {
@@ -118,7 +118,7 @@ public sealed class Sprite2DRenderSystem : IWorldSystem
         }
 
         ReadOnlySpan<EntityId> entities = cameras.Entities;
-        ReadOnlySpan<Camera2D> data = cameras.Values;
+        ReadOnlySpan<Camera2D> data = cameras.ReadOnlyValues;
 
         int chosenIndex = -1;
         for (int i = 0; i < data.Length; i++)

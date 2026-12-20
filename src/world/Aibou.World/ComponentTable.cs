@@ -14,16 +14,47 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     private readonly int[]?[] _pages;
     private readonly int _capacity;
     private readonly EntityRegistry? _registry;
+    private readonly EntityWorld? _world;
     private EntityId[] _denseEntities;
     private T[] _denseValues;
     private int _count;
 
     /// <summary>Gets the number of entities that currently have a component in this table.</summary>
-    public int Count => _count;
+    public int Count
+    {
+        get
+        {
+            WorldAccessGuard.CheckRead(_world, typeof(T));
+            return _count;
+        }
+    }
     /// <summary>Gets the live component values in dense storage order; each value corresponds to the entity at the same index in <see cref="Entities"/>.</summary>
-    public Span<T> Values => _denseValues.AsSpan(0, _count);
+    public Span<T> Values
+    {
+        get
+        {
+            WorldAccessGuard.CheckWrite(_world, typeof(T));
+            return _denseValues.AsSpan(0, _count);
+        }
+    }
+    /// <summary>Gets the live component values as a read-only span in dense storage order.</summary>
+    public ReadOnlySpan<T> ReadOnlyValues
+    {
+        get
+        {
+            WorldAccessGuard.CheckRead(_world, typeof(T));
+            return _denseValues.AsSpan(0, _count);
+        }
+    }
     /// <summary>Gets entity identifiers in the same dense order as <see cref="Values"/>.</summary>
-    public ReadOnlySpan<EntityId> Entities => _denseEntities.AsSpan(0, _count);
+    public ReadOnlySpan<EntityId> Entities
+    {
+        get
+        {
+            WorldAccessGuard.CheckRead(_world, typeof(T));
+            return _denseEntities.AsSpan(0, _count);
+        }
+    }
 
     /// <summary>
     /// Gets or sets a callback invoked when a component is removed via <see cref="Remove"/>, entity destruction, or table reset.
@@ -42,7 +73,11 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
         _denseValues = new T[cap];
     }
 
-    internal ComponentTable(EntityRegistry registry) : this(registry.Capacity) => _registry = registry;
+    internal ComponentTable(EntityRegistry registry, EntityWorld world) : this(registry.Capacity)
+    {
+        _registry = registry;
+        _world = world;
+    }
 
     // One-based dense indices keep untouched and cleared entries zero.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -67,6 +102,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Has(EntityId id)
     {
+        WorldAccessGuard.CheckRead(_world, typeof(T));
         int denseIdx = Find(id.SlotIndex);
         return denseIdx >= 0 && _denseEntities[denseIdx] == id;
     }
@@ -75,6 +111,21 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref T GetRef(EntityId id)
     {
+        WorldAccessGuard.CheckWrite(_world, typeof(T));
+        int denseIdx = Find(id.SlotIndex);
+        if (denseIdx < 0 || _denseEntities[denseIdx] != id)
+        {
+            throw new InvalidOperationException($"Entity {id} does not have component {typeof(T).Name}.");
+        }
+
+        return ref _denseValues[denseIdx];
+    }
+
+    /// <summary>Returns a read-only reference to the component value; throws if the entity has no matching component.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref readonly T GetReadOnlyRef(EntityId id)
+    {
+        WorldAccessGuard.CheckRead(_world, typeof(T));
         int denseIdx = Find(id.SlotIndex);
         if (denseIdx < 0 || _denseEntities[denseIdx] != id)
         {
@@ -88,6 +139,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     /// <exception cref="InvalidOperationException">The ID is invalid, stale in the owning world or conflicts with a stored generation.</exception>
     public void Set(EntityId id, in T value)
     {
+        WorldAccessGuard.CheckWrite(_world, typeof(T));
         int slot = id.SlotIndex;
         if (!id.IsValid || slot >= _capacity || (_registry is not null && !_registry.IsValid(id)))
         {
@@ -122,6 +174,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     /// <summary>Removes this entity's component of the requested type, if present.</summary>
     public bool Remove(EntityId id)
     {
+        WorldAccessGuard.CheckWrite(_world, typeof(T));
         int slot = id.SlotIndex;
         int denseIdx = Find(slot);
         if (denseIdx < 0 || _denseEntities[denseIdx] != id)

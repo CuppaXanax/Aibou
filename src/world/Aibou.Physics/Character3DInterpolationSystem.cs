@@ -20,7 +20,7 @@ public sealed class Character3DInterpolationSystem : IWorldSystem
     {
         float alpha = world.Clock.FixedInterpolationAlpha;
         var table = world.Table<CharacterController3DData>();
-        var controllers = table.Values;
+        var controllers = table.ReadOnlyValues;
         var entities = table.Entities;
         var transforms = world.Transforms;
 

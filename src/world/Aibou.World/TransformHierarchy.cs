@@ -86,6 +86,7 @@ internal sealed class TransformHierarchy
     }
 
     internal int FirstChild(int slot) => _links is null ? -1 : _links[slot].FirstChild - 1;
+    internal int NextSibling(int slot) => _links is null ? -1 : _links[slot].Next - 1;
 
     // Depth-first successor within one tree; each edge is traversed at most twice.
     internal int NextDescendant(int slot)
