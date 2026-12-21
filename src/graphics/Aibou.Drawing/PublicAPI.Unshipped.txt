@@ -122,9 +122,14 @@ Aibou.Drawing.DrawingGlyphMetrics.DrawingGlyphMetrics() -> void
 Aibou.Drawing.DrawingGlyphMetrics.DrawingGlyphMetrics(float advance, System.Numerics.Vector2 bearing, Aibou.Drawing.DrawingRect bounds) -> void
 Aibou.Drawing.DrawingGlyphRun
 Aibou.Drawing.DrawingGlyphRun.DrawingGlyphRun(Aibou.Drawing.IDrawingFontFace! fontFace, float fontSize, System.ReadOnlySpan<Aibou.Drawing.DrawingPositionedGlyph> glyphs) -> void
+Aibou.Drawing.DrawingGlyphRun.DrawingGlyphRun(Aibou.Drawing.IDrawingFontFace! fontFace, float fontSize, System.ReadOnlySpan<Aibou.Drawing.DrawingPositionedGlyph> glyphs, System.ReadOnlySpan<Aibou.Drawing.DrawingTextCluster> clusters, System.ReadOnlySpan<Aibou.Drawing.DrawingTextLine> lines) -> void
+Aibou.Drawing.DrawingGlyphRun.CharIndexAt(float x) -> int
+Aibou.Drawing.DrawingGlyphRun.CharIndexAt(System.Numerics.Vector2 point) -> int
 Aibou.Drawing.DrawingGlyphRun.FontFace.get -> Aibou.Drawing.IDrawingFontFace!
 Aibou.Drawing.DrawingGlyphRun.FontSize.get -> float
 Aibou.Drawing.DrawingGlyphRun.Glyphs.get -> System.ReadOnlyMemory<Aibou.Drawing.DrawingPositionedGlyph>
+Aibou.Drawing.DrawingGlyphRun.GetCaretBounds(int characterIndex) -> Aibou.Drawing.DrawingRect
+Aibou.Drawing.DrawingGlyphRun.GetSelectionRects(int characterIndex, int characterLength, System.Span<Aibou.Drawing.DrawingRect> destination) -> int
 Aibou.Drawing.DrawingGradientStop
 Aibou.Drawing.DrawingGradientStop.DrawingGradientStop() -> void
 Aibou.Drawing.DrawingGradientStop.DrawingGradientStop(float offset, Aibou.Drawing.DrawingColor color) -> void
@@ -252,9 +257,15 @@ Aibou.Drawing.DrawingTextAlignment.Justified = 3 -> Aibou.Drawing.DrawingTextAli
 Aibou.Drawing.DrawingTextAlignment.Left = 0 -> Aibou.Drawing.DrawingTextAlignment
 Aibou.Drawing.DrawingTextAlignment.Right = 2 -> Aibou.Drawing.DrawingTextAlignment
 Aibou.Drawing.DrawingTextAlignment.Start = 0 -> Aibou.Drawing.DrawingTextAlignment
+Aibou.Drawing.DrawingTextCluster
+Aibou.Drawing.DrawingTextCluster.DrawingTextCluster() -> void
+Aibou.Drawing.DrawingTextCluster.DrawingTextCluster(int characterIndex, int characterLength, int lineIndex, float leadingX, float trailingX) -> void
 Aibou.Drawing.DrawingTextMetrics
 Aibou.Drawing.DrawingTextMetrics.DrawingTextMetrics() -> void
 Aibou.Drawing.DrawingTextMetrics.DrawingTextMetrics(float width, float height, float baseline, int lineCount) -> void
+Aibou.Drawing.DrawingTextLine
+Aibou.Drawing.DrawingTextLine.DrawingTextLine() -> void
+Aibou.Drawing.DrawingTextLine.DrawingTextLine(int characterIndex, int characterLength, float leadingX, float trailingX, float top, float height) -> void
 Aibou.Drawing.DrawingTextStyle
 Aibou.Drawing.DrawingTextStyle.DrawingTextStyle() -> void
 Aibou.Drawing.DrawingTextStyle.DrawingTextStyle(Aibou.Drawing.IDrawingFontFace! fontFace, float fontSize, Aibou.Drawing.DrawingColor color) -> void
@@ -411,6 +422,17 @@ readonly Aibou.Drawing.DrawingEllipse.RadiusY -> float
 readonly Aibou.Drawing.DrawingGlyphMetrics.Advance -> float
 readonly Aibou.Drawing.DrawingGlyphMetrics.Bearing -> System.Numerics.Vector2
 readonly Aibou.Drawing.DrawingGlyphMetrics.Bounds -> Aibou.Drawing.DrawingRect
+readonly Aibou.Drawing.DrawingTextCluster.CharacterIndex -> int
+readonly Aibou.Drawing.DrawingTextCluster.CharacterLength -> int
+readonly Aibou.Drawing.DrawingTextCluster.LeadingX -> float
+readonly Aibou.Drawing.DrawingTextCluster.LineIndex -> int
+readonly Aibou.Drawing.DrawingTextCluster.TrailingX -> float
+readonly Aibou.Drawing.DrawingTextLine.CharacterIndex -> int
+readonly Aibou.Drawing.DrawingTextLine.CharacterLength -> int
+readonly Aibou.Drawing.DrawingTextLine.Height -> float
+readonly Aibou.Drawing.DrawingTextLine.LeadingX -> float
+readonly Aibou.Drawing.DrawingTextLine.Top -> float
+readonly Aibou.Drawing.DrawingTextLine.TrailingX -> float
 readonly Aibou.Drawing.DrawingGradientStop.Color -> Aibou.Drawing.DrawingColor
 readonly Aibou.Drawing.DrawingGradientStop.Offset -> float
 readonly Aibou.Drawing.DrawingLayerDesc.BlendMode -> Aibou.Drawing.DrawingBlendMode

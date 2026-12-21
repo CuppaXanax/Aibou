@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Numerics;
 using System.Text;
 
@@ -13,34 +14,56 @@ public sealed class BasicDrawingTextShaper : IDrawingTextShaper
         ValidateStyle(style);
         DrawingTextStyle actualStyle = style;
         List<TextGlyph> source = Decode(text, actualStyle.FontFace, actualStyle.FontSize);
-        List<List<TextGlyph>> lines = BreakLines(source, actualStyle, actualStyle.MaxWidth);
+        List<ShapedLine> lines = BreakLines(source, actualStyle, actualStyle.MaxWidth, text.Length);
         float lineAdvance = ResolveLineHeight(actualStyle);
+        float ascent = actualStyle.FontFace.Ascent * actualStyle.FontSize / actualStyle.FontFace.UnitsPerEm;
+        float descent = actualStyle.FontFace.Descent * actualStyle.FontSize / actualStyle.FontFace.UnitsPerEm;
+        float caretHeight = MathF.Max(0, ascent - descent);
         List<DrawingPositionedGlyph> positioned = [];
+        List<DrawingTextCluster> clusters = [];
+        DrawingTextLine[] textLines = new DrawingTextLine[lines.Count];
         for (int lineIndex = 0; lineIndex < lines.Count; lineIndex++)
         {
-            List<TextGlyph> line = lines[lineIndex];
+            ShapedLine shapedLine = lines[lineIndex];
+            List<TextGlyph> line = shapedLine.Glyphs;
             float width = LineWidth(line, actualStyle);
             float x = GetAlignmentOffset(actualStyle.Alignment, actualStyle.MaxWidth, width);
+            float lineStartX = x;
             float baseline = lineIndex * lineAdvance;
-            for (int i = 0; i < line.Count; i++)
+            int i = 0;
+            while (i < line.Count)
             {
-                TextGlyph glyph = line[i];
-                if (glyph.GlyphId == 0)
+                TextGlyph first = line[i];
+                int clusterIndex = first.CharacterIndex;
+                int clusterLength = first.CharacterLength;
+                float leadingX = x;
+                do
                 {
-                    continue;
-                }
+                    TextGlyph glyph = line[i];
+                    if (glyph.GlyphId != 0)
+                    {
+                        DrawingGlyphMetrics metrics = actualStyle.FontFace.GetGlyphMetrics(glyph.GlyphId, actualStyle.FontSize);
+                        positioned.Add(new DrawingPositionedGlyph(glyph.GlyphId, new Vector2(x, baseline), metrics));
+                        x += metrics.Advance + actualStyle.LetterSpacing;
+                        if (i + 1 < line.Count && actualStyle.FontFace is IDrawingKerningFontFace kerning)
+                        {
+                            x += kerning.GetKerning(glyph.GlyphId, line[i + 1].GlyphId, actualStyle.FontSize);
+                        }
+                    }
 
-                DrawingGlyphMetrics metrics = actualStyle.FontFace.GetGlyphMetrics(glyph.GlyphId, actualStyle.FontSize);
-                positioned.Add(new DrawingPositionedGlyph(glyph.GlyphId,
-                    new Vector2(x, baseline), metrics));
-                x += metrics.Advance + actualStyle.LetterSpacing;
-                if (i + 1 < line.Count && actualStyle.FontFace is IDrawingKerningFontFace kerning)
-                {
-                    x += kerning.GetKerning(glyph.GlyphId, line[i + 1].GlyphId, actualStyle.FontSize);
+                    i++;
                 }
+                while (i < line.Count && line[i].CharacterIndex == clusterIndex);
+
+                clusters.Add(new DrawingTextCluster(clusterIndex, clusterLength, lineIndex, leadingX, x));
             }
+
+            float baselineTop = baseline - ascent;
+            textLines[lineIndex] = new DrawingTextLine(shapedLine.CharacterIndex, shapedLine.CharacterLength,
+                lineStartX, x, baselineTop, caretHeight);
         }
-        return new DrawingGlyphRun(style.FontFace, style.FontSize, positioned.ToArray());
+
+        return new DrawingGlyphRun(style.FontFace, style.FontSize, positioned.ToArray(), clusters.ToArray(), textLines);
     }
 
     /// <inheritdoc />
@@ -50,8 +73,8 @@ public sealed class BasicDrawingTextShaper : IDrawingTextShaper
         DrawingTextStyle actualStyle = style;
         List<TextGlyph> source = Decode(text, actualStyle.FontFace, actualStyle.FontSize);
         float wrapWidth = float.IsPositiveInfinity(maxWidth) ? actualStyle.MaxWidth : maxWidth;
-        List<List<TextGlyph>> lines = BreakLines(source, actualStyle, wrapWidth);
-        float width = lines.Count == 0 ? 0 : lines.Max(line => LineWidth(line, actualStyle));
+        List<ShapedLine> lines = BreakLines(source, actualStyle, wrapWidth, text.Length);
+        float width = lines.Count == 0 ? 0 : lines.Max(line => LineWidth(line.Glyphs, actualStyle));
         float ascent = actualStyle.FontFace.Ascent * actualStyle.FontSize / actualStyle.FontFace.UnitsPerEm;
         float height = lines.Count == 0 ? 0 : ascent - actualStyle.FontFace.Descent * actualStyle.FontSize / actualStyle.FontFace.UnitsPerEm +
             (lines.Count - 1) * ResolveLineHeight(actualStyle);
@@ -60,10 +83,19 @@ public sealed class BasicDrawingTextShaper : IDrawingTextShaper
 
     private static List<TextGlyph> Decode(ReadOnlySpan<char> text, IDrawingFontFace face, float fontSize)
     {
+        int[] clusterStarts = StringInfo.ParseCombiningCharacters(text.ToString());
         List<TextGlyph> result = [];
         int index = 0;
+        int clusterIndex = 0;
         while (index < text.Length)
         {
+            while (clusterIndex + 1 < clusterStarts.Length && index >= clusterStarts[clusterIndex + 1])
+            {
+                clusterIndex++;
+            }
+
+            int sourceStart = clusterStarts.Length == 0 ? index : clusterStarts[clusterIndex];
+            int sourceEnd = clusterIndex + 1 < clusterStarts.Length ? clusterStarts[clusterIndex + 1] : text.Length;
             OperationStatus status = Rune.DecodeFromUtf16(text[index..], out Rune rune, out int consumed);
             if (status != OperationStatus.Done)
             {
@@ -78,33 +110,40 @@ public sealed class BasicDrawingTextShaper : IDrawingTextShaper
                     index++;
                 }
 
-                result.Add(new TextGlyph(0, '\n'));
+                result.Add(new TextGlyph(0, '\n', sourceStart, sourceEnd - sourceStart));
                 continue;
             }
             if (rune.Value == '\n')
             {
-                result.Add(new TextGlyph(0, '\n'));
+                result.Add(new TextGlyph(0, '\n', sourceStart, sourceEnd - sourceStart));
                 continue;
             }
             uint id = face.TryGetGlyphId(rune.Value, out uint mapped) ? mapped : 0;
-            result.Add(new TextGlyph(id, rune.Value));
+            result.Add(new TextGlyph(id, rune.Value, sourceStart, sourceEnd - sourceStart));
         }
         return result;
     }
 
-    private static List<List<TextGlyph>> BreakLines(List<TextGlyph> glyphs, in DrawingTextStyle style, float maxWidth)
+    private static List<ShapedLine> BreakLines(List<TextGlyph> glyphs, in DrawingTextStyle style, float maxWidth, int textLength)
     {
-        List<List<TextGlyph>> lines = [];
+        List<ShapedLine> lines = [];
         List<TextGlyph> line = [];
+        int lineStart = 0;
         foreach (TextGlyph glyph in glyphs)
         {
             if (glyph.Character == '\n')
             {
-                lines.Add(line);
+                lines.Add(new ShapedLine(line, lineStart, Math.Max(lineStart, glyph.CharacterIndex)));
                 line = [];
+                lineStart = glyph.CharacterIndex + glyph.CharacterLength;
                 continue;
             }
+
             line.Add(glyph);
+            if (line.Count > 1 && line[^2].CharacterIndex == glyph.CharacterIndex)
+            {
+                continue;
+            }
             if (!float.IsFinite(maxWidth) || maxWidth <= 0 || LineWidth(line, style) <= maxWidth)
             {
                 continue;
@@ -116,10 +155,11 @@ public sealed class BasicDrawingTextShaper : IDrawingTextShaper
                 TrimTrailingWhitespace(line);
                 if (line.Count > 0)
                 {
-                    lines.Add(line);
+                    lines.Add(new ShapedLine(line, lineStart, LineEnd(line, lineStart)));
                 }
 
                 line = [];
+                lineStart = glyph.CharacterIndex + glyph.CharacterLength;
                 continue;
             }
             int breakAt = -1;
@@ -139,27 +179,36 @@ public sealed class BasicDrawingTextShaper : IDrawingTextShaper
                 TrimTrailingWhitespace(line);
                 if (line.Count > 0)
                 {
-                    lines.Add(line);
+                    lines.Add(new ShapedLine(line, lineStart, LineEnd(line, lineStart)));
                 }
 
                 TrimLeadingWhitespace(remainder);
                 line = remainder;
+                lineStart = line.Count > 0 ? line[0].CharacterIndex : glyph.CharacterIndex + glyph.CharacterLength;
             }
-            else if (line.Count > 1)
+            else
             {
-                TextGlyph last = line[^1];
-                line.RemoveAt(line.Count - 1);
-                lines.Add(line);
-                line = [last];
+                int clusterStart = line.FindLastIndex(item => item.CharacterIndex == glyph.CharacterIndex);
+                if (clusterStart > 0)
+                {
+                    List<TextGlyph> remainder = line.GetRange(clusterStart, line.Count - clusterStart);
+                    line.RemoveRange(clusterStart, line.Count - clusterStart);
+                    lines.Add(new ShapedLine(line, lineStart, LineEnd(line, lineStart)));
+                    line = remainder;
+                    lineStart = glyph.CharacterIndex;
+                }
             }
         }
         if (line.Count > 0 || lines.Count == 0 || glyphs.Count > 0 && glyphs[^1].Character == '\n')
         {
-            lines.Add(line);
+            lines.Add(new ShapedLine(line, lineStart, line.Count == 0 ? textLength : LineEnd(line, lineStart)));
         }
 
         return lines;
     }
+
+    private static int LineEnd(List<TextGlyph> line, int fallback) =>
+        line.Count == 0 ? fallback : line[^1].CharacterIndex + line[^1].CharacterLength;
 
     private static void TrimLeadingWhitespace(List<TextGlyph> line)
     {
@@ -242,5 +291,6 @@ public sealed class BasicDrawingTextShaper : IDrawingTextShaper
         }
     }
 
-    private readonly record struct TextGlyph(uint GlyphId, int Character);
+    private readonly record struct TextGlyph(uint GlyphId, int Character, int CharacterIndex, int CharacterLength);
+    private readonly record struct ShapedLine(List<TextGlyph> Glyphs, int CharacterIndex, int CharacterLength);
 }
