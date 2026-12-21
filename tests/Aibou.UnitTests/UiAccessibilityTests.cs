@@ -1,3 +1,4 @@
+using Aibou.Drawing;
 using Aibou.Input;
 using Aibou.Surfaces;
 using Aibou.UI;
@@ -113,7 +114,7 @@ public sealed class UiAccessibilityTests
         Assert.Equal(3, session.SelectionStart);
         Assert.Equal(0, session.SelectionLength);
         Assert.Equal(textBox.SemanticIdentity, session.StableId);
-        Assert.Equal(textBox.LayoutRect.X + 2 + (3 * 6), session.CaretBounds.X);
+        Assert.Equal(textBox.LayoutRect.X + 2 + 6.5f, session.CaretBounds.X);
         Assert.Equal(1, transport.BeginTextInputCount);
         Assert.Equal(0, transport.UpdateTextInputCount);
 
@@ -213,6 +214,177 @@ public sealed class UiAccessibilityTests
         Assert.Equal("changed", textBox.Text);
         host.Dispose();
         Assert.Equal(1, transport.EndTextInputCount);
+    }
+
+    [Fact]
+    public void UiTextInput_RoutesUnicodeEditingSelectionCompositionAndNativeTextSessions()
+    {
+        var textBox = new UiTextInput("A👩‍🚀B") { Width = 180, Height = 24, Padding = new UiThickness(2) };
+        using var host = new UiSurfaceHost(new SurfaceId(520), "editable-text", 200, 48, textBox);
+        host.UpdateAndRender();
+        host.FocusManager.SetFocus(textBox);
+
+        textBox.Select(1, 0);
+        var shiftRight = new SurfaceKeyEvent(KeyCode.Right, true, SurfaceKeyModifiers.Shift);
+        host.Surface.HandleKeyEvent(in shiftRight);
+        Assert.Equal(1, textBox.SelectionStart);
+        Assert.Equal(5, textBox.SelectionLength);
+        Assert.Equal(6, textBox.CaretIndex);
+
+        var committed = new SurfaceTextInputEvent("Z");
+        host.Surface.HandleTextInput(in committed);
+        Assert.Equal("AZB", textBox.Text);
+        Assert.Equal(2, textBox.CaretIndex);
+
+        Assert.True(host.UpdateAndRender());
+        textBox.CompositionText = "IME";
+        textBox.CompositionStart = 1;
+        textBox.CompositionLength = 1;
+        Assert.True(host.UpdateAndRender());
+        AssertPixelColorExists(host.Surface.ReadRgba8Pixels(), host.Surface.Width, host.Surface.Height, UiColor.Yellow);
+
+        textBox.IsReadOnly = true;
+        var readOnlyCommit = new SurfaceTextInputEvent("ignored");
+        host.Surface.HandleTextInput(in readOnlyCommit);
+        Assert.Equal("AZB", textBox.Text);
+
+        textBox.IsReadOnly = false;
+        var transport = new RecordingAccessibilityTransport();
+        host.ConnectAccessibilityTransport(transport);
+        AccessibilityTreeSnapshot tree = transport.Tree!;
+        Assert.True(transport.RequestAction(new AccessibilityActionRequest(
+            tree.Version, textBox.SemanticIdentity, PlatformAccessibilityAction.Focus)));
+        Assert.True(transport.TextInput.HasValue);
+
+        ulong editVersion = transport.Tree!.Version;
+        Assert.True(transport.RequestTextEdit(new AccessibilityTextEditEvent(
+            editVersion, textBox.SemanticIdentity, "Native", 6, 0, string.Empty, 0, 0,
+            AccessibilityTextEditKind.Commit)));
+        var duplicateCommit = new SurfaceTextInputEvent("not-duplicated");
+        var duplicateDelete = new SurfaceKeyEvent(KeyCode.Backspace, true);
+        host.Surface.HandleTextInput(in duplicateCommit);
+        host.Surface.HandleKeyEvent(in duplicateDelete);
+        Assert.Equal("Native", textBox.Text);
+
+        host.FocusManager.SetFocus(null);
+        _ = host.Semantics;
+        host.AccessibilityBridge = null;
+        host.FocusManager.SetFocus(textBox);
+        var afterNativeSession = new SurfaceTextInputEvent("!");
+        host.Surface.HandleTextInput(in afterNativeSession);
+        Assert.Equal("Native!", textBox.Text);
+
+        var rtlInput = new UiTextInput("AB") { Width = 80, Height = 24, FlowDirection = FlowDirection.RightToLeft };
+        using var rtlHost = new UiSurfaceHost(new SurfaceId(521), "rtl-input", 80, 24, rtlInput);
+        rtlHost.UpdateAndRender();
+        rtlHost.FocusManager.SetFocus(rtlInput);
+        rtlInput.Select(1, 0);
+        var rtlRight = new SurfaceKeyEvent(KeyCode.Right, true);
+        rtlHost.Surface.HandleKeyEvent(in rtlRight);
+        Assert.Equal(0, rtlInput.CaretIndex);
+    }
+
+    [Fact]
+    public void UiSurfaceHost_ShapedHitTestingPaintsSelectionAndFindBarNavigatesMatches()
+    {
+        var input = new UiTextInput("IWW") { Width = 100, Height = 24 };
+        using var host = new UiSurfaceHost(new SurfaceId(522), "shaped-text", 100, 40, input);
+        host.UpdateAndRender();
+
+        var down = new SurfacePointerEvent(SurfacePointerEventKind.Down, 8, 8, MouseButton.Left);
+        var up = new SurfacePointerEvent(SurfacePointerEventKind.Up, 8, 8, MouseButton.Left);
+        host.Surface.HandlePointerEvent(in down);
+        host.Surface.HandlePointerEvent(in up);
+        Assert.Equal(2, input.CaretIndex);
+
+        input.Select(1, 1);
+        Assert.Equal(1, input.SelectionLength);
+        Assert.True(host.UpdateAndRender());
+        AssertPixelColorExists(host.Surface.ReadRgba8Pixels(), host.Surface.Width, host.Surface.Height, UiColor.Blue);
+
+        var ctrlF = new SurfaceKeyEvent(KeyCode.F, true, SurfaceKeyModifiers.Control);
+        host.Surface.HandleKeyEvent(in ctrlF);
+        Assert.True(host.IsFindOpen);
+        var query = new SurfaceTextInputEvent("ww");
+        host.Surface.HandleTextInput(in query);
+        Assert.Equal("ww", host.FindQuery);
+        Assert.Equal(1, host.FindMatchStart);
+        Assert.True(host.UpdateAndRender());
+        AssertPixelColorExists(host.Surface.ReadRgba8Pixels(), host.Surface.Width, host.Surface.Height, UiColor.Yellow);
+
+        var enter = new SurfaceKeyEvent(KeyCode.Enter, true);
+        host.Surface.HandleKeyEvent(in enter);
+        Assert.Equal(1, host.FindMatchStart);
+        var escape = new SurfaceKeyEvent(KeyCode.Escape, true);
+        host.Surface.HandleKeyEvent(in escape);
+        Assert.False(host.IsFindOpen);
+        Assert.True(host.UpdateAndRender());
+
+        var selectable = new UiSelectableText("select") { Width = 100, Height = 20 };
+        using var selectionHost = new UiSurfaceHost(new SurfaceId(525), "selectable-drag", 100, 24, selectable);
+        selectionHost.UpdateAndRender();
+        var dragStart = new SurfacePointerEvent(SurfacePointerEventKind.Down, 1, 5, MouseButton.Left);
+        var dragMove = new SurfacePointerEvent(SurfacePointerEventKind.Move, 40, 5);
+        var dragEnd = new SurfacePointerEvent(SurfacePointerEventKind.Up, 40, 5, MouseButton.Left);
+        selectionHost.Surface.HandlePointerEvent(in dragStart);
+        selectionHost.Surface.HandlePointerEvent(in dragMove);
+        selectionHost.Surface.HandlePointerEvent(in dragEnd);
+        Assert.Equal(0, selectable.SelectionStart);
+        Assert.Equal(6, selectable.SelectionLength);
+
+        var fallbackInput = new UiTextInput("IWW") { Width = 100, Height = 24 };
+        using var fallbackHost = new UiSurfaceHost(new SurfaceId(526), "bitmap-fallback", 100, 24, fallbackInput)
+        {
+            TextShaper = new FailingTextShaper()
+        };
+        fallbackHost.UpdateAndRender();
+        fallbackHost.Surface.HandlePointerEvent(in down);
+        Assert.Equal(1, fallbackInput.CaretIndex);
+    }
+
+    [Fact]
+    public void UiSurfaceHost_ClipboardIgnoresStalePasteAndHandlesUnavailableClipboard()
+    {
+        var input = new UiTextInput("A") { Width = 100, Height = 24 };
+        using var host = new UiSurfaceHost(new SurfaceId(523), "clipboard-stale", 100, 40, input)
+        {
+            Clipboard = new DeferredClipboard()
+        };
+        host.UpdateAndRender();
+        host.FocusManager.SetFocus(input);
+        input.Select(1, 0);
+
+        var clipboard = (DeferredClipboard)host.Clipboard!;
+        input.Select(0, 1);
+        var copy = new SurfaceKeyEvent(KeyCode.C, true, SurfaceKeyModifiers.Control);
+        host.Surface.HandleKeyEvent(in copy);
+        Assert.Equal("A", clipboard.LastWrittenText);
+        Assert.True(host.LastClipboardOperationSucceeded);
+
+        input.Select(1, 0);
+        var paste = new SurfaceKeyEvent(KeyCode.V, true, SurfaceKeyModifiers.Control);
+        host.Surface.HandleKeyEvent(in paste);
+        var interveningText = new SurfaceTextInputEvent("B");
+        host.Surface.HandleTextInput(in interveningText);
+        clipboard.CompleteRead("stale");
+        Assert.Equal("AB", input.Text);
+
+        host.Clipboard = new DeferredClipboard { FailRead = true };
+        host.Surface.HandleKeyEvent(in paste);
+        Assert.False(host.LastClipboardOperationSucceeded);
+        Assert.Equal("AB", input.Text);
+    }
+
+    [Fact]
+    public void UiSurfaceHost_CleanTextInputFramesAllocateNothing()
+    {
+        var input = new UiTextInput("Allocation gate text") { Width = 160, Height = 24 };
+        using var host = new UiSurfaceHost(new SurfaceId(524), "text-allocation", 160, 40, input);
+        host.UpdateAndRender();
+        host.FocusManager.SetFocus(input);
+        host.UpdateAndRender();
+
+        AllocationGate.AssertZeroAllocation(() => _ = host.UpdateAndRender(), warmupFrames: 5, measuredFrames: 20);
     }
 
     [Fact]
@@ -729,5 +901,62 @@ public sealed class UiAccessibilityTests
 
         public bool RequestTextEdit(AccessibilityTextEditEvent edit) =>
             _textEditHandler?.Invoke(edit) ?? false;
+    }
+
+    private sealed class DeferredClipboard : IClipboard
+    {
+        private readonly TaskCompletionSource<string?> _read = new();
+
+        public bool FailRead { get; init; }
+        public string? LastWrittenText { get; private set; }
+
+        public ValueTask<string?> ReadTextAsync() => FailRead
+            ? ValueTask.FromException<string?>(new InvalidOperationException("Clipboard unavailable."))
+            : new ValueTask<string?>(_read.Task);
+
+        public ValueTask<bool> WriteTextAsync(string text)
+        {
+            LastWrittenText = text;
+            return ValueTask.FromResult(true);
+        }
+
+        public void CompleteRead(string? text) => _read.SetResult(text);
+    }
+
+    private sealed class FailingTextShaper : IDrawingTextShaper
+    {
+        public DrawingGlyphRun Shape(ReadOnlySpan<char> text, in DrawingTextStyle style) =>
+            throw new InvalidOperationException("The font face is unavailable.");
+
+        public DrawingTextMetrics Measure(ReadOnlySpan<char> text, in DrawingTextStyle style, float maxWidth = float.PositiveInfinity) =>
+            throw new InvalidOperationException("The font face is unavailable.");
+    }
+
+    private static void AssertPixelColorExists(
+        ReadOnlySpan<byte> pixels,
+        int width,
+        int height,
+        UiColor color)
+    {
+        int matchingRgb = 0;
+        for (int py = 0; py < height; py++)
+        {
+            for (int px = 0; px < width; px++)
+            {
+                int offset = ((py * width) + px) * 4;
+                if (pixels[offset] == color.R && pixels[offset + 1] == color.G && pixels[offset + 2] == color.B)
+                {
+                    matchingRgb++;
+                }
+
+                if (pixels[offset] == color.R && pixels[offset + 1] == color.G &&
+                    pixels[offset + 2] == color.B && pixels[offset + 3] == color.A)
+                {
+                    return;
+                }
+            }
+        }
+
+        Assert.Fail($"Expected rendered pixel color {color} in the {width}x{height} surface (matching RGB pixels: {matchingRgb}).");
     }
 }

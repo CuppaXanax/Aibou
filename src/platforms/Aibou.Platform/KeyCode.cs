@@ -21,6 +21,12 @@ public enum KeyCode : ushort
     Alt = 0x12,
     /// <summary>The escape option.</summary>
     Escape = 0x1B,
+    /// <summary>The home key.</summary>
+    Home = 0x24,
+    /// <summary>The end key.</summary>
+    End = 0x23,
+    /// <summary>The delete key.</summary>
+    Delete = 0x2E,
     /// <summary>The space option.</summary>
     Space = 0x20,
     /// <summary>The left option.</summary>

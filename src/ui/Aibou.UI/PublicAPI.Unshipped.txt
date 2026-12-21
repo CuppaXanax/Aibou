@@ -263,3 +263,36 @@ Aibou.UI.UiSurfaceHost.AccessibilityBridge.get -> Aibou.UI.IAccessibilityBridge?
 Aibou.UI.UiSurfaceHost.AccessibilityBridge.set -> void
 Aibou.UI.UiSurfaceHost.PerformAccessibilityAction(Aibou.UI.UiElement! element, Aibou.UI.UiAccessibilityAction action, string? value = null) -> bool
 Aibou.UI.UiSurfaceHost.Semantics.get -> Aibou.UI.UiSemanticTree!
+Aibou.UI.UiSurfaceHost.Clipboard.get -> Aibou.Platform.IClipboard?
+Aibou.UI.UiSurfaceHost.Clipboard.set -> void
+Aibou.UI.UiSurfaceHost.FindMatchStart.get -> int
+Aibou.UI.UiSurfaceHost.FindNext(bool reverse = false) -> bool
+Aibou.UI.UiSurfaceHost.FindQuery.get -> string!
+Aibou.UI.UiSurfaceHost.IsFindOpen.get -> bool
+Aibou.UI.UiSurfaceHost.LastClipboardOperationSucceeded.get -> bool
+Aibou.UI.UiSurfaceHost.OpenFind() -> void
+Aibou.UI.UiSurfaceHost.CloseFind() -> void
+Aibou.UI.UiSurfaceHost.TextShaper.get -> Aibou.Drawing.IDrawingTextShaper!
+Aibou.UI.UiSurfaceHost.TextShaper.set -> void
+Aibou.UI.UiSelectableText
+Aibou.UI.UiSelectableText.SelectionColor.get -> Aibou.UI.UiColor
+Aibou.UI.UiSelectableText.SelectionColor.set -> void
+Aibou.UI.UiSelectableText.SelectionLength.get -> int
+Aibou.UI.UiSelectableText.SelectionStart.get -> int
+Aibou.UI.UiSelectableText.SelectionTextColor.get -> Aibou.UI.UiColor
+Aibou.UI.UiSelectableText.SelectionTextColor.set -> void
+override Aibou.UI.UiSelectableText.Text.get -> string!
+override Aibou.UI.UiSelectableText.Text.set -> void
+Aibou.UI.UiSelectableText.UiSelectableText() -> void
+Aibou.UI.UiSelectableText.UiSelectableText(string! text) -> void
+Aibou.UI.UiText.FontFace.get -> Aibou.Drawing.IDrawingFontFace!
+Aibou.UI.UiText.FontFace.set -> void
+Aibou.UI.UiText.FontSize.get -> float
+Aibou.UI.UiText.FontSize.set -> void
+Aibou.UI.UiTextBox.CaretIndex.get -> int
+Aibou.UI.UiTextBox.IsReadOnly.get -> bool
+Aibou.UI.UiTextBox.IsReadOnly.set -> void
+Aibou.UI.UiTextBox.Select(int start, int length) -> void
+Aibou.UI.UiTextInput
+Aibou.UI.UiTextInput.UiTextInput() -> void
+Aibou.UI.UiTextInput.UiTextInput(string! text) -> void
