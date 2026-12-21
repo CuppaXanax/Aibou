@@ -2,7 +2,7 @@ namespace Aibou.UI;
 
 /// <summary>Describes the current state of an accessible UI element.</summary>
 [Flags]
-public enum UiAccessibleState
+public enum UiAccessibilityState
 {
     /// <summary>No additional state.</summary>
     None = 0,

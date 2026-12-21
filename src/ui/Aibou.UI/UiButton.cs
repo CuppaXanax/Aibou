@@ -25,7 +25,7 @@ public sealed class UiButton : UiElement, IDisposable
     {
         Focusable = true;
         AccessibleRole = UiAccessibleRole.Button;
-        AccessibleActions = UiAccessibleAction.Invoke | UiAccessibleAction.Focus;
+        AccessibleActions = UiAccessibilityAction.Invoke | UiAccessibilityAction.Focus;
     }
 
     /// <summary>

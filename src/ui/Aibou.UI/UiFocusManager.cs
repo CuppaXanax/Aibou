@@ -12,6 +12,7 @@ public sealed class UiFocusManager : IDisposable
 {
     private readonly Subject<UiElement?> _focusChanged = new();
     private readonly List<UiElement> _focusables = [];
+    private UiElement? _root;
 
     /// <summary>Gets the element that currently holds focus, or <see langword="null"/> if no element is focused.</summary>
     public UiElement? FocusedElement { get; private set; }
@@ -25,7 +26,7 @@ public sealed class UiFocusManager : IDisposable
     /// <param name="element">The focusable element to focus, or <see langword="null"/> to clear focus.</param>
     public void SetFocus(UiElement? element)
     {
-        if (element is not null && (!element.Focusable || !CanFocus(element)))
+        if (element is not null && (!element.Focusable || !IsEligible(element)))
         {
             return;
         }
@@ -58,6 +59,7 @@ public sealed class UiFocusManager : IDisposable
     public UiElement? FocusNext(UiElement root)
     {
         ArgumentNullException.ThrowIfNull(root);
+        UseRoot(root);
         CollectFocusables(root);
         if (_focusables.Count == 0)
         {
@@ -79,6 +81,7 @@ public sealed class UiFocusManager : IDisposable
     public UiElement? FocusPrevious(UiElement root)
     {
         ArgumentNullException.ThrowIfNull(root);
+        UseRoot(root);
         CollectFocusables(root);
         if (_focusables.Count == 0)
         {
@@ -102,6 +105,7 @@ public sealed class UiFocusManager : IDisposable
     public UiElement? FocusDirection(UiElement root, float dx, float dy)
     {
         ArgumentNullException.ThrowIfNull(root);
+        UseRoot(root);
         float lenSq = (dx * dx) + (dy * dy);
         if (lenSq < 1e-6f)
         {
@@ -174,7 +178,13 @@ public sealed class UiFocusManager : IDisposable
     /// <returns><see langword="true"/> if an element was activated; otherwise <see langword="false"/>.</returns>
     public bool ActivateFocused()
     {
-        if (FocusedElement is UiButton button && button.Visible && button.Enabled)
+        if (FocusedElement is not null && !IsEligible(FocusedElement))
+        {
+            SetFocus(null);
+            return false;
+        }
+
+        if (FocusedElement is UiButton button)
         {
             button.Click();
             return true;
@@ -192,6 +202,7 @@ public sealed class UiFocusManager : IDisposable
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(input);
+        UseRoot(root);
 
         if (input.WasKeyPressed(KeyCode.Tab))
         {
@@ -246,6 +257,7 @@ public sealed class UiFocusManager : IDisposable
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(inputManager);
+        UseRoot(root);
 
         if (nextAction is { IsValid: true } next && inputManager.WasPressed(next))
         {
@@ -277,6 +289,7 @@ public sealed class UiFocusManager : IDisposable
 
     internal void ReconcileFocus(UiElement root)
     {
+        UseRoot(root);
         if (FocusedElement is null)
         {
             return;
@@ -284,6 +297,25 @@ public sealed class UiFocusManager : IDisposable
 
         CollectFocusables(root);
         if (!_focusables.Contains(FocusedElement))
+        {
+            SetFocus(null);
+        }
+    }
+
+    internal void SetRoot(UiElement root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        UseRoot(root);
+    }
+
+    private void UseRoot(UiElement root)
+    {
+        if (!ReferenceEquals(_root, root))
+        {
+            _root = root;
+        }
+
+        if (FocusedElement is not null && !IsEligible(FocusedElement))
         {
             SetFocus(null);
         }
@@ -314,7 +346,7 @@ public sealed class UiFocusManager : IDisposable
         }
     }
 
-    private static bool CanFocus(UiElement element)
+    private bool IsEligible(UiElement element)
     {
         UiElement? current = element;
         while (current is not null)
@@ -324,9 +356,14 @@ public sealed class UiFocusManager : IDisposable
                 return false;
             }
 
+            if (ReferenceEquals(current, _root))
+            {
+                return true;
+            }
+
             current = current.Parent;
         }
 
-        return true;
+        return _root is null;
     }
 }

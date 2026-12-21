@@ -18,5 +18,17 @@ public enum UiAccessibleRole
     Button = 3,
 
     /// <summary>An adjustable range slider.</summary>
-    Slider = 4
+    Slider = 4,
+
+    /// <summary>A heading that introduces a section.</summary>
+    Heading = 5,
+
+    /// <summary>A navigational link.</summary>
+    Link = 6,
+
+    /// <summary>A live region whose updates may be announced.</summary>
+    LiveRegion = 7,
+
+    /// <summary>An editable text field.</summary>
+    TextBox = 8
 }

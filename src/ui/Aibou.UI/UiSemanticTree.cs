@@ -3,7 +3,7 @@ namespace Aibou.UI;
 /// <summary>An immutable, versioned snapshot of a retained UI semantics tree.</summary>
 public sealed class UiSemanticTree
 {
-    internal UiSemanticTree(ulong version, UiSemanticNode? root)
+    internal UiSemanticTree(ulong version, UiSemanticsNode? root)
     {
         Version = version;
         Root = root;
@@ -13,5 +13,5 @@ public sealed class UiSemanticTree
     public ulong Version { get; }
 
     /// <summary>Gets the visible root node, or <see langword="null"/> when the UI root is hidden.</summary>
-    public UiSemanticNode? Root { get; }
+    public UiSemanticsNode? Root { get; }
 }

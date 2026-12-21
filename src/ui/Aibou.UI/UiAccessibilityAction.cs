@@ -2,7 +2,7 @@ namespace Aibou.UI;
 
 /// <summary>Identifies actions that an accessible UI element can perform.</summary>
 [Flags]
-public enum UiAccessibleAction
+public enum UiAccessibilityAction
 {
     /// <summary>No accessibility action.</summary>
     None = 0,

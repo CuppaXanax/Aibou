@@ -13,7 +13,7 @@ public sealed class UiSurfaceHost : IDisposable
     private UiButton? _hoveredButton;
     private UiButton? _pressedButton;
     private UiSemanticTree? _semanticTree;
-    private IUiAccessibilityBridge? _accessibilityBridge;
+    private IAccessibilityBridge? _accessibilityBridge;
     private ulong _semanticVersion;
 
     /// <summary>
@@ -31,6 +31,7 @@ public sealed class UiSurfaceHost : IDisposable
         Root = root;
         Surface = new PixelSurface(surfaceId, name, width, height);
         FocusManager = new UiFocusManager();
+        FocusManager.SetRoot(root);
         Surface.PointerEventHandler = HandlePointerEvent;
     }
 
@@ -59,7 +60,7 @@ public sealed class UiSurfaceHost : IDisposable
     }
 
     /// <summary>Gets or sets the optional bridge notified when the accessibility tree changes.</summary>
-    public IUiAccessibilityBridge? AccessibilityBridge
+    public IAccessibilityBridge? AccessibilityBridge
     {
         get => _accessibilityBridge;
         set
@@ -69,10 +70,11 @@ public sealed class UiSurfaceHost : IDisposable
                 return;
             }
 
+            UiSemanticTree tree = Semantics;
             _accessibilityBridge = value;
             if (value is not null)
             {
-                value.UpdateTree(Semantics);
+                value.UpdateTree(tree);
             }
         }
     }
@@ -111,21 +113,21 @@ public sealed class UiSurfaceHost : IDisposable
     /// </summary>
     /// <param name="element">The retained element targeted by the action.</param>
     /// <param name="action">The single accessibility action to perform.</param>
-    /// <param name="value">The value supplied for <see cref="UiAccessibleAction.SetValue"/>.</param>
+    /// <param name="value">The value supplied for <see cref="UiAccessibilityAction.SetValue"/>.</param>
     /// <returns><see langword="true"/> if the action was supported and performed; otherwise <see langword="false"/>.</returns>
-    public bool PerformAccessibilityAction(UiElement element, UiAccessibleAction action, string? value = null)
+    public bool PerformAccessibilityAction(UiElement element, UiAccessibilityAction action, string? value = null)
     {
         ArgumentNullException.ThrowIfNull(element);
-        if (!IsAvailableDescendant(element) || (element.AccessibleActions & action) != action)
+        if (!IsAvailableDescendant(element) || (GetSupportedActions(element, isEnabled: true) & action) != action)
         {
             return false;
         }
 
         return action switch
         {
-            UiAccessibleAction.Invoke when element is UiButton button => Invoke(button),
-            UiAccessibleAction.Focus when element.Focusable => Focus(element),
-            UiAccessibleAction.SetValue => SetValue(element, value),
+            UiAccessibilityAction.Invoke when element is UiButton button => Invoke(button),
+            UiAccessibilityAction.Focus when element.Focusable => Focus(element),
+            UiAccessibilityAction.SetValue => SetValue(element, value),
             _ => false
         };
     }
@@ -183,7 +185,7 @@ public sealed class UiSurfaceHost : IDisposable
             if (pressed is not null)
             {
                 pressed.IsPressed = false;
-                if (pressed.Visible && pressed.Enabled && pressed.LayoutRect.Contains(e.LocalX, e.LocalY))
+                if (IsAvailableDescendant(pressed) && pressed.LayoutRect.Contains(e.LocalX, e.LocalY))
                 {
                     pressed.Click();
                 }
@@ -307,16 +309,24 @@ public sealed class UiSurfaceHost : IDisposable
         }
 
         FocusManager.ReconcileFocus(Root);
-        UiSemanticNode? rootNode = Root.Visible ? BuildSemanticNode(Root, inheritedEnabled: true) : null;
+        UiSemanticsNode? rootNode = Root.Visible
+            ? BuildSemanticNode(Root, inheritedEnabled: true, FlowDirection.LeftToRight)
+            : null;
         _semanticTree = new UiSemanticTree(++_semanticVersion, rootNode);
         ClearSemanticsDirtyRecursive(Root);
         _accessibilityBridge?.UpdateTree(_semanticTree);
     }
 
-    private static UiSemanticNode BuildSemanticNode(UiElement element, bool inheritedEnabled)
+    private static UiSemanticsNode BuildSemanticNode(
+        UiElement element,
+        bool inheritedEnabled,
+        FlowDirection inheritedFlowDirection)
     {
+        FlowDirection resolvedFlowDirection = element.FlowDirection == FlowDirection.Inherit
+            ? inheritedFlowDirection
+            : element.FlowDirection;
         List<UiElement> elements = element.InternalChildren;
-        List<UiSemanticNode>? childNodes = null;
+        List<UiSemanticsNode>? childNodes = null;
         for (int i = 0; i < elements.Count; i++)
         {
             UiElement child = elements[i];
@@ -325,42 +335,33 @@ public sealed class UiSurfaceHost : IDisposable
                 continue;
             }
 
-            childNodes ??= new List<UiSemanticNode>(elements.Count);
-            childNodes.Add(BuildSemanticNode(child, inheritedEnabled && element.Enabled));
+            childNodes ??= new List<UiSemanticsNode>(elements.Count);
+            childNodes.Add(BuildSemanticNode(child, inheritedEnabled && element.Enabled, resolvedFlowDirection));
         }
 
         bool isEnabled = inheritedEnabled && element.Enabled;
-        UiAccessibleState states = element.AccessibleStates;
+        UiAccessibilityState states = element.AccessibleStates;
         if (!isEnabled)
         {
-            states |= UiAccessibleState.Disabled;
+            states |= UiAccessibilityState.Disabled;
         }
 
         if (element.IsFocused)
         {
-            states |= UiAccessibleState.Focused;
+            states |= UiAccessibilityState.Focused;
         }
 
         if (element is UiButton { IsHovered: true })
         {
-            states |= UiAccessibleState.Hovered;
+            states |= UiAccessibilityState.Hovered;
         }
 
         if (element is UiButton { IsPressed: true })
         {
-            states |= UiAccessibleState.Pressed;
+            states |= UiAccessibilityState.Pressed;
         }
 
-        UiAccessibleAction actions = isEnabled ? element.AccessibleActions : UiAccessibleAction.None;
-        if (!element.Focusable)
-        {
-            actions &= ~UiAccessibleAction.Focus;
-        }
-
-        if (element is not UiButton)
-        {
-            actions &= ~UiAccessibleAction.Invoke;
-        }
+        UiAccessibilityAction actions = GetSupportedActions(element, isEnabled);
 
         string label = element.AccessibleLabel;
         if (label.Length == 0)
@@ -373,7 +374,7 @@ public sealed class UiSurfaceHost : IDisposable
             };
         }
 
-        return new UiSemanticNode(
+        return new UiSemanticsNode(
             element,
             element.Id,
             element.AccessibleRole,
@@ -382,7 +383,40 @@ public sealed class UiSurfaceHost : IDisposable
             states,
             actions,
             element.LayoutRect,
-            childNodes?.ToArray() ?? Array.Empty<UiSemanticNode>());
+            resolvedFlowDirection,
+            element.HeadingLevel,
+            element.LivePoliteness,
+            childNodes?.ToArray() ?? Array.Empty<UiSemanticsNode>());
+    }
+
+    private static UiAccessibilityAction GetSupportedActions(UiElement element, bool isEnabled)
+    {
+        if (!isEnabled)
+        {
+            return UiAccessibilityAction.None;
+        }
+
+        UiAccessibilityAction actions = element.AccessibleActions;
+        if (element.Focusable)
+        {
+            actions |= UiAccessibilityAction.Focus;
+        }
+        else
+        {
+            actions &= ~UiAccessibilityAction.Focus;
+        }
+
+        if (element is not UiButton)
+        {
+            actions &= ~UiAccessibilityAction.Invoke;
+        }
+
+        if ((element.AccessibleStates & UiAccessibilityState.ReadOnly) != 0)
+        {
+            actions &= ~UiAccessibilityAction.SetValue;
+        }
+
+        return actions;
     }
 
     private static void ClearSemanticsDirtyRecursive(UiElement element)

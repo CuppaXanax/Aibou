@@ -11,7 +11,7 @@ public class UiElement
     private UiThickness _margin;
     private UiThickness _padding;
     private UiFlexDirection _flexDirection = UiFlexDirection.Column;
-    private UiFlowDirection _flowDirection;
+    private FlowDirection _flowDirection;
     private float _gap;
     private bool _visible = true;
     private bool _enabled = true;
@@ -22,10 +22,13 @@ public class UiElement
     private string _accessibleLabel = string.Empty;
     private string _accessibleValue = string.Empty;
     private UiAccessibleRole _accessibleRole;
-    private UiAccessibleState _accessibleStates;
-    private UiAccessibleAction _accessibleActions;
+    private UiAccessibilityState _accessibleStates;
+    private UiAccessibilityAction _accessibleActions;
+    private int _headingLevel;
+    private UiLivePoliteness _livePoliteness;
     private UiColor _focusRingColor = UiColor.Yellow;
     private float _focusRingWidth = 2f;
+    private readonly Guid _semanticIdentity = Guid.NewGuid();
 
     /// <summary>Gets or sets an optional application-defined element identifier.</summary>
     public string Id
@@ -127,8 +130,8 @@ public class UiElement
         }
     }
 
-    /// <summary>Gets or sets the horizontal flow direction, or <see cref="UiFlowDirection.Inherit"/> to use the parent's direction.</summary>
-    public UiFlowDirection FlowDirection
+    /// <summary>Gets or sets the horizontal flow direction, or <see cref="Aibou.UI.FlowDirection.Inherit"/> to use the parent's direction.</summary>
+    public FlowDirection FlowDirection
     {
         get => _flowDirection;
         set
@@ -213,6 +216,39 @@ public class UiElement
         }
     }
 
+    /// <summary>Gets or sets the heading level from 1 through 6, or zero when no level is specified.</summary>
+    public int HeadingLevel
+    {
+        get => _headingLevel;
+        set
+        {
+            if (value is < 0 or > 6)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), "Heading level must be zero or between one and six.");
+            }
+
+            if (_headingLevel != value)
+            {
+                _headingLevel = value;
+                MarkSemanticsDirty();
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the announcement politeness for a live region.</summary>
+    public UiLivePoliteness LivePoliteness
+    {
+        get => _livePoliteness;
+        set
+        {
+            if (_livePoliteness != value)
+            {
+                _livePoliteness = value;
+                MarkSemanticsDirty();
+            }
+        }
+    }
+
     /// <summary>Gets or sets the human-readable accessibility label announced for this element.</summary>
     public string AccessibleLabel
     {
@@ -244,7 +280,7 @@ public class UiElement
     }
 
     /// <summary>Gets or sets additional accessibility states such as checked, expanded, or selected.</summary>
-    public UiAccessibleState AccessibleStates
+    public UiAccessibilityState AccessibleStates
     {
         get => _accessibleStates;
         set
@@ -258,7 +294,7 @@ public class UiElement
     }
 
     /// <summary>Gets or sets the accessibility actions supported by this element.</summary>
-    public UiAccessibleAction AccessibleActions
+    public UiAccessibilityAction AccessibleActions
     {
         get => _accessibleActions;
         set
@@ -314,6 +350,9 @@ public class UiElement
             }
         }
     }
+
+    /// <summary>Gets the stable process-wide identity of this element, independent of <see cref="Id"/>.</summary>
+    public Guid SemanticIdentity => _semanticIdentity;
 
     /// <summary>Gets the resolved layout rectangle computed by <see cref="UiLayoutEngine"/>.</summary>
     public UiRect LayoutRect { get; internal set; }
