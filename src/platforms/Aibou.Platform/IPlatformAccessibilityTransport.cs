@@ -18,7 +18,7 @@ public interface IPlatformAccessibilityTransport
     /// <summary>Publishes an announcement. Returns false when unavailable.</summary>
     bool Announce(AccessibilityAnnouncement announcement);
 
-    /// <summary>Starts an editable-text session.</summary>
+    /// <summary>Starts an editable-text session. A false result must leave no active session.</summary>
     bool BeginTextInput(AccessibilityTextInputSnapshot snapshot);
 
     /// <summary>Updates the active editable-text session.</summary>

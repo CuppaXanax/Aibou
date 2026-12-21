@@ -114,7 +114,13 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
         bool succeeded = _host.PerformAccessibilityAction(element!, action, request.Value);
         if (succeeded)
         {
-            SyncTextInputSession(_host.Semantics);
+            ulong versionBeforeRefresh = _currentTree.Version;
+            UiSemanticTree refreshed = _host.Semantics;
+            if (refreshed.Version == versionBeforeRefresh &&
+                action is UiAccessibilityAction.Focus or UiAccessibilityAction.SetValue)
+            {
+                SyncTextInputSession(refreshed);
+            }
         }
 
         return succeeded;
@@ -122,7 +128,7 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
 
     private bool HandleTextEdit(AccessibilityTextEditEvent edit)
     {
-        if (_disposed || !IsAttached || _activeTextBox is null ||
+        if (_disposed || !IsAttached || !Enum.IsDefined(edit.Kind) || _activeTextBox is null ||
             edit.StableId != _activeTextBox.SemanticIdentity ||
             _currentTree is null || edit.TreeVersion != _currentTree.Version)
         {
@@ -134,12 +140,17 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
             !_elements.TryGetValue(edit.StableId, out UiElement? element) ||
             !ReferenceEquals(element, _activeTextBox) ||
             !ReferenceEquals(_host.FocusManager.FocusedElement, _activeTextBox) ||
-            !_activeTextBox.Enabled || !_activeTextBox.Visible)
+            !_activeTextBox.Enabled || !_activeTextBox.Visible ||
+            (_activeTextBox.AccessibleStates & UiAccessibilityState.ReadOnly) != 0)
         {
             return false;
         }
 
-        _activeTextBox.ApplyNativeEdit(in edit);
+        if (!_activeTextBox.ApplyNativeEdit(in edit))
+        {
+            return false;
+        }
+
         _ = _host.Semantics;
         return true;
     }
@@ -163,15 +174,16 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
         return new AccessibilityNodeSnapshot(
             node.Identity,
             node.Id,
-            (PlatformAccessibilityRole)node.Role,
+            MapRole(node.Role),
             node.Label,
             node.Value,
-            (PlatformAccessibilityState)node.States,
-            (PlatformAccessibilityAction)node.Actions,
+            MapStates(node.States),
+            MapActions(node.Actions),
             new AccessibilityRect(node.Bounds.X, node.Bounds.Y, node.Bounds.Width, node.Bounds.Height),
             node.HeadingLevel,
-            (PlatformAccessibilityPoliteness)node.LivePoliteness,
-            Array.AsReadOnly(children));
+            MapPoliteness(node.LivePoliteness),
+            Array.AsReadOnly(children),
+            MapFlowDirection(node.ResolvedFlowDirection));
     }
 
     private void PublishAnnouncements(UiSemanticTree tree)
@@ -213,7 +225,7 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
         {
             result[node.Identity] = new LiveText(
                 string.IsNullOrEmpty(node.Value) ? node.Label : node.Value,
-                (PlatformAccessibilityPoliteness)node.LivePoliteness);
+                MapPoliteness(node.LivePoliteness));
         }
 
         for (int i = 0; i < node.Children.Count; i++)
@@ -235,13 +247,23 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
 
             if (focused is not null)
             {
-                _activeTextBox = focused;
-                LastOperationSucceeded &= _transport.BeginTextInput(CreateTextInputSnapshot(tree, focused));
+                bool began = _transport.BeginTextInput(CreateTextInputSnapshot(tree, focused));
+                LastOperationSucceeded &= began;
+                if (began)
+                {
+                    _activeTextBox = focused;
+                }
             }
         }
         else if (focused is not null)
         {
-            LastOperationSucceeded &= _transport.UpdateTextInput(CreateTextInputSnapshot(tree, focused));
+            bool updated = _transport.UpdateTextInput(CreateTextInputSnapshot(tree, focused));
+            LastOperationSucceeded &= updated;
+            if (!updated)
+            {
+                _transport.EndTextInput(focused.SemanticIdentity);
+                _activeTextBox = null;
+            }
         }
     }
 
@@ -252,7 +274,9 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
             return null;
         }
 
-        if (node.Element is UiTextBox textBox && (node.States & UiAccessibilityState.Focused) != 0)
+        if (node.Element is UiTextBox textBox &&
+            (node.States & UiAccessibilityState.Focused) != 0 &&
+            (node.States & UiAccessibilityState.ReadOnly) == 0)
         {
             return textBox;
         }
@@ -295,6 +319,120 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
         return mapped != UiAccessibilityAction.None;
     }
 
+    private static PlatformAccessibilityRole MapRole(UiAccessibleRole role) => role switch
+    {
+        UiAccessibleRole.Panel => PlatformAccessibilityRole.Panel,
+        UiAccessibleRole.Text => PlatformAccessibilityRole.Text,
+        UiAccessibleRole.Button => PlatformAccessibilityRole.Button,
+        UiAccessibleRole.Slider => PlatformAccessibilityRole.Slider,
+        UiAccessibleRole.Heading => PlatformAccessibilityRole.Heading,
+        UiAccessibleRole.Link => PlatformAccessibilityRole.Link,
+        UiAccessibleRole.LiveRegion => PlatformAccessibilityRole.LiveRegion,
+        UiAccessibleRole.TextBox => PlatformAccessibilityRole.TextBox,
+        _ => PlatformAccessibilityRole.None
+    };
+
+    private static PlatformAccessibilityAction MapActions(UiAccessibilityAction actions)
+    {
+        PlatformAccessibilityAction mapped = PlatformAccessibilityAction.None;
+        if ((actions & UiAccessibilityAction.Invoke) != 0)
+        {
+            mapped |= PlatformAccessibilityAction.Invoke;
+        }
+
+        if ((actions & UiAccessibilityAction.Focus) != 0)
+        {
+            mapped |= PlatformAccessibilityAction.Focus;
+        }
+
+        if ((actions & UiAccessibilityAction.SetValue) != 0)
+        {
+            mapped |= PlatformAccessibilityAction.SetValue;
+        }
+
+        return mapped;
+    }
+
+    private static PlatformAccessibilityState MapStates(UiAccessibilityState states)
+    {
+        PlatformAccessibilityState mapped = PlatformAccessibilityState.None;
+        if ((states & UiAccessibilityState.Disabled) != 0)
+        {
+            mapped |= PlatformAccessibilityState.Disabled;
+        }
+
+        if ((states & UiAccessibilityState.Focused) != 0)
+        {
+            mapped |= PlatformAccessibilityState.Focused;
+        }
+
+        if ((states & UiAccessibilityState.Hovered) != 0)
+        {
+            mapped |= PlatformAccessibilityState.Hovered;
+        }
+
+        if ((states & UiAccessibilityState.Pressed) != 0)
+        {
+            mapped |= PlatformAccessibilityState.Pressed;
+        }
+
+        if ((states & UiAccessibilityState.Selected) != 0)
+        {
+            mapped |= PlatformAccessibilityState.Selected;
+        }
+
+        if ((states & UiAccessibilityState.Checked) != 0)
+        {
+            mapped |= PlatformAccessibilityState.Checked;
+        }
+
+        if ((states & UiAccessibilityState.Expanded) != 0)
+        {
+            mapped |= PlatformAccessibilityState.Expanded;
+        }
+
+        if ((states & UiAccessibilityState.Collapsed) != 0)
+        {
+            mapped |= PlatformAccessibilityState.Collapsed;
+        }
+
+        if ((states & UiAccessibilityState.ReadOnly) != 0)
+        {
+            mapped |= PlatformAccessibilityState.ReadOnly;
+        }
+
+        if ((states & UiAccessibilityState.Required) != 0)
+        {
+            mapped |= PlatformAccessibilityState.Required;
+        }
+
+        if ((states & UiAccessibilityState.Invalid) != 0)
+        {
+            mapped |= PlatformAccessibilityState.Invalid;
+        }
+
+        if ((states & UiAccessibilityState.Busy) != 0)
+        {
+            mapped |= PlatformAccessibilityState.Busy;
+        }
+
+        return mapped;
+    }
+
+    private static PlatformAccessibilityPoliteness MapPoliteness(UiLivePoliteness politeness) => politeness switch
+    {
+        UiLivePoliteness.Polite => PlatformAccessibilityPoliteness.Polite,
+        UiLivePoliteness.Assertive => PlatformAccessibilityPoliteness.Assertive,
+        _ => PlatformAccessibilityPoliteness.Off
+    };
+
+    private static PlatformAccessibilityFlowDirection MapFlowDirection(FlowDirection direction) => direction switch
+    {
+        FlowDirection.LeftToRight => PlatformAccessibilityFlowDirection.LeftToRight,
+        FlowDirection.RightToLeft => PlatformAccessibilityFlowDirection.RightToLeft,
+        _ => PlatformAccessibilityFlowDirection.Unspecified
+    };
+
     private void DetachTransport()
     {
         if (_activeTextBox is not null)
@@ -308,6 +446,11 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
             _transport.Detach();
             IsAttached = false;
         }
+
+        _currentTree = null;
+        _elements.Clear();
+        _previousLiveText.Clear();
+        _hasPublishedTree = false;
     }
 
     private readonly record struct LiveText(string Text, PlatformAccessibilityPoliteness Politeness);

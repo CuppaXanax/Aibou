@@ -15,7 +15,8 @@ public sealed class AccessibilityNodeSnapshot
         AccessibilityRect bounds,
         int headingLevel,
         PlatformAccessibilityPoliteness politeness,
-        IReadOnlyList<AccessibilityNodeSnapshot>? children = null)
+        IReadOnlyList<AccessibilityNodeSnapshot>? children = null,
+        PlatformAccessibilityFlowDirection flowDirection = PlatformAccessibilityFlowDirection.Unspecified)
     {
         StableId = stableId;
         Id = id ?? string.Empty;
@@ -27,6 +28,7 @@ public sealed class AccessibilityNodeSnapshot
         Bounds = bounds;
         HeadingLevel = headingLevel;
         Politeness = politeness;
+        FlowDirection = flowDirection;
         Children = Array.AsReadOnly(children?.ToArray() ?? Array.Empty<AccessibilityNodeSnapshot>());
     }
 
@@ -50,6 +52,8 @@ public sealed class AccessibilityNodeSnapshot
     public int HeadingLevel { get; }
     /// <summary>Gets the live-region announcement priority.</summary>
     public PlatformAccessibilityPoliteness Politeness { get; }
+    /// <summary>Gets the resolved horizontal flow direction.</summary>
+    public PlatformAccessibilityFlowDirection FlowDirection { get; }
     /// <summary>Gets the ordered retained children.</summary>
     public IReadOnlyList<AccessibilityNodeSnapshot> Children { get; }
 }

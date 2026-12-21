@@ -160,10 +160,11 @@ Aibou.Platform.AccessibilityAnnouncement.Politeness.init -> void
 Aibou.Platform.AccessibilityAnnouncement.Text.get -> string!
 Aibou.Platform.AccessibilityAnnouncement.Text.init -> void
 Aibou.Platform.AccessibilityNodeSnapshot
-Aibou.Platform.AccessibilityNodeSnapshot.AccessibilityNodeSnapshot(System.Guid stableId, string! id, Aibou.Platform.PlatformAccessibilityRole role, string! label, string! value, Aibou.Platform.PlatformAccessibilityState states, Aibou.Platform.PlatformAccessibilityAction actions, Aibou.Platform.AccessibilityRect bounds, int headingLevel, Aibou.Platform.PlatformAccessibilityPoliteness politeness, System.Collections.Generic.IReadOnlyList<Aibou.Platform.AccessibilityNodeSnapshot!>? children = null) -> void
+Aibou.Platform.AccessibilityNodeSnapshot.AccessibilityNodeSnapshot(System.Guid stableId, string! id, Aibou.Platform.PlatformAccessibilityRole role, string! label, string! value, Aibou.Platform.PlatformAccessibilityState states, Aibou.Platform.PlatformAccessibilityAction actions, Aibou.Platform.AccessibilityRect bounds, int headingLevel, Aibou.Platform.PlatformAccessibilityPoliteness politeness, System.Collections.Generic.IReadOnlyList<Aibou.Platform.AccessibilityNodeSnapshot!>? children = null, Aibou.Platform.PlatformAccessibilityFlowDirection flowDirection = Aibou.Platform.PlatformAccessibilityFlowDirection.Unspecified) -> void
 Aibou.Platform.AccessibilityNodeSnapshot.Actions.get -> Aibou.Platform.PlatformAccessibilityAction
 Aibou.Platform.AccessibilityNodeSnapshot.Bounds.get -> Aibou.Platform.AccessibilityRect
 Aibou.Platform.AccessibilityNodeSnapshot.Children.get -> System.Collections.Generic.IReadOnlyList<Aibou.Platform.AccessibilityNodeSnapshot!>!
+Aibou.Platform.AccessibilityNodeSnapshot.FlowDirection.get -> Aibou.Platform.PlatformAccessibilityFlowDirection
 Aibou.Platform.AccessibilityNodeSnapshot.HeadingLevel.get -> int
 Aibou.Platform.AccessibilityNodeSnapshot.Id.get -> string!
 Aibou.Platform.AccessibilityNodeSnapshot.Label.get -> string!
@@ -232,6 +233,7 @@ Aibou.Platform.AccessibilityTreeSnapshot.Version.get -> ulong
 Aibou.Platform.AccessibilityTextEditKind
 Aibou.Platform.AccessibilityTextEditKind.CancelComposition = 2 -> Aibou.Platform.AccessibilityTextEditKind
 Aibou.Platform.AccessibilityTextEditKind.Commit = 1 -> Aibou.Platform.AccessibilityTextEditKind
+Aibou.Platform.AccessibilityTextEditKind.Selection = 3 -> Aibou.Platform.AccessibilityTextEditKind
 Aibou.Platform.AccessibilityTextEditKind.Update = 0 -> Aibou.Platform.AccessibilityTextEditKind
 Aibou.Platform.IPlatformAccessibilityTransport
 Aibou.Platform.IPlatformAccessibilityTransport.Announce(Aibou.Platform.AccessibilityAnnouncement announcement) -> bool
@@ -246,6 +248,10 @@ Aibou.Platform.PlatformAccessibilityAction.Focus = 2 -> Aibou.Platform.PlatformA
 Aibou.Platform.PlatformAccessibilityAction.Invoke = 1 -> Aibou.Platform.PlatformAccessibilityAction
 Aibou.Platform.PlatformAccessibilityAction.None = 0 -> Aibou.Platform.PlatformAccessibilityAction
 Aibou.Platform.PlatformAccessibilityAction.SetValue = 4 -> Aibou.Platform.PlatformAccessibilityAction
+Aibou.Platform.PlatformAccessibilityFlowDirection
+Aibou.Platform.PlatformAccessibilityFlowDirection.LeftToRight = 1 -> Aibou.Platform.PlatformAccessibilityFlowDirection
+Aibou.Platform.PlatformAccessibilityFlowDirection.RightToLeft = 2 -> Aibou.Platform.PlatformAccessibilityFlowDirection
+Aibou.Platform.PlatformAccessibilityFlowDirection.Unspecified = 0 -> Aibou.Platform.PlatformAccessibilityFlowDirection
 Aibou.Platform.PlatformAccessibilityPoliteness
 Aibou.Platform.PlatformAccessibilityPoliteness.Assertive = 2 -> Aibou.Platform.PlatformAccessibilityPoliteness
 Aibou.Platform.PlatformAccessibilityPoliteness.Off = 0 -> Aibou.Platform.PlatformAccessibilityPoliteness

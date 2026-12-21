@@ -1,9 +1,9 @@
 namespace Aibou.Platform;
 
-/// <summary>A native editable-text update. Ranges use UTF-16 code-unit indices.</summary>
+/// <summary>A native editable-text event. Ranges use UTF-16 code-unit indices.</summary>
 /// <param name="TreeVersion">The version of the tree that produced this event.</param>
 /// <param name="StableId">The target editable node's stable identity.</param>
-/// <param name="Text">The complete text after the edit.</param>
+/// <param name="Text">The complete text after an update or commit; ignored for selection and composition cancellation.</param>
 /// <param name="SelectionStart">The selection start in UTF-16 code units.</param>
 /// <param name="SelectionLength">The selection length in UTF-16 code units.</param>
 /// <param name="CompositionText">The active composition text.</param>

@@ -81,24 +81,36 @@ public sealed class UiTextBox : UiText
         set => SetComposition(_compositionStart, value);
     }
 
-    internal void ApplyNativeEdit(in AccessibilityTextEditEvent edit)
+    internal bool ApplyNativeEdit(in AccessibilityTextEditEvent edit)
     {
-        Text = edit.Text;
-        SetSelection(edit.SelectionStart, edit.SelectionLength);
-        if (edit.Kind == AccessibilityTextEditKind.CancelComposition)
+        switch (edit.Kind)
         {
-            CompositionText = string.Empty;
-            SetComposition(0, 0);
-        }
-        else if (edit.Kind == AccessibilityTextEditKind.Commit)
-        {
-            CompositionText = string.Empty;
-            SetComposition(0, 0);
-        }
-        else
-        {
-            CompositionText = edit.CompositionText;
-            SetComposition(edit.CompositionStart, edit.CompositionLength);
+            case AccessibilityTextEditKind.Update:
+                Text = edit.Text;
+                SetSelection(edit.SelectionStart, edit.SelectionLength);
+                CompositionText = edit.CompositionText;
+                SetComposition(edit.CompositionStart, edit.CompositionLength);
+                return true;
+
+            case AccessibilityTextEditKind.Commit:
+                Text = edit.Text;
+                SetSelection(edit.SelectionStart, edit.SelectionLength);
+                CompositionText = string.Empty;
+                SetComposition(0, 0);
+                return true;
+
+            case AccessibilityTextEditKind.Selection:
+                SetSelection(edit.SelectionStart, edit.SelectionLength);
+                return true;
+
+            case AccessibilityTextEditKind.CancelComposition:
+                SetSelection(edit.SelectionStart, edit.SelectionLength);
+                CompositionText = string.Empty;
+                SetComposition(0, 0);
+                return true;
+
+            default:
+                return false;
         }
     }
 
@@ -113,7 +125,13 @@ public sealed class UiTextBox : UiText
     private void SetSelection(int start, int length)
     {
         int normalizedStart = Math.Clamp(start, 0, Text.Length);
-        int normalizedLength = Math.Clamp(length, 0, Text.Length - normalizedStart);
+        long requestedEnd = (long)normalizedStart + Math.Max(0, length);
+        int end = (int)Math.Clamp(requestedEnd, 0L, Text.Length);
+        normalizedStart = NormalizeBoundary(Text, normalizedStart, moveForward: false);
+        int normalizedEnd = end == Math.Clamp(start, 0, Text.Length)
+            ? normalizedStart
+            : NormalizeBoundary(Text, end, moveForward: true);
+        int normalizedLength = Math.Max(0, normalizedEnd - normalizedStart);
         if (_selectionStart != normalizedStart || _selectionLength != normalizedLength)
         {
             _selectionStart = normalizedStart;
@@ -125,7 +143,13 @@ public sealed class UiTextBox : UiText
     private void SetComposition(int start, int length)
     {
         int normalizedStart = Math.Clamp(start, 0, Text.Length);
-        int normalizedLength = Math.Clamp(length, 0, Text.Length - normalizedStart);
+        long requestedEnd = (long)normalizedStart + Math.Max(0, length);
+        int end = (int)Math.Clamp(requestedEnd, 0L, Text.Length);
+        normalizedStart = NormalizeBoundary(Text, normalizedStart, moveForward: false);
+        int normalizedEnd = end == Math.Clamp(start, 0, Text.Length)
+            ? normalizedStart
+            : NormalizeBoundary(Text, end, moveForward: true);
+        int normalizedLength = Math.Max(0, normalizedEnd - normalizedStart);
         if (_compositionStart != normalizedStart || _compositionLength != normalizedLength)
         {
             _compositionStart = normalizedStart;
@@ -138,5 +162,17 @@ public sealed class UiTextBox : UiText
     {
         SetSelection(_selectionStart, _selectionLength);
         SetComposition(_compositionStart, _compositionLength);
+    }
+
+    private static int NormalizeBoundary(string text, int index, bool moveForward)
+    {
+        if (index > 0 && index < text.Length &&
+            char.IsHighSurrogate(text[index - 1]) &&
+            char.IsLowSurrogate(text[index]))
+        {
+            return moveForward ? index + 1 : index - 1;
+        }
+
+        return index;
     }
 }
