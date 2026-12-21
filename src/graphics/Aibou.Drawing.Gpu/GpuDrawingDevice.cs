@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Aibou.Drawing;
 using Aibou.Core.Math;
 using Aibou.Rhi;
 using Aibou.Shaders;
@@ -18,6 +19,9 @@ public sealed class GpuDrawingDevice : IDrawingDevice
     private readonly uint[] _indices = new uint[MaximumIndices];
     private readonly RhiBufferHandle[] _vertexBuffers = new RhiBufferHandle[3];
     private readonly RhiBufferHandle[] _indexBuffers = new RhiBufferHandle[3];
+    internal GpuGlyphAtlas GlyphAtlas { get; }
+    internal int MsdfGeneratorVersion { get; private set; }
+    private Func<IDrawingFontFace, uint, DrawingFontVariations, DrawingGlyphRaster?>? _msdfGenerator;
     private int _nextUploadSlot;
     private bool _disposed;
 
@@ -28,6 +32,7 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         ArgumentNullException.ThrowIfNull(compiler);
         Device = device;
         _compiler = compiler;
+        GlyphAtlas = new GpuGlyphAtlas(device);
         ShaderLanguage language = device.ShaderTarget.Language == RhiShaderLanguage.Wgsl
             ? ShaderLanguage.Wgsl
             : ShaderLanguage.Hlsl;
@@ -77,6 +82,24 @@ public sealed class GpuDrawingDevice : IDrawingDevice
     public DrawingDisplayListCache? DisplayListCache { get; set; }
     /// <summary>Gets the bounded glyph-outline cache used during text drawing.</summary>
     public DrawingGlyphCache GlyphCache { get; } = new();
+
+    /// <summary>Gets or sets the optional canonical 48-pixel-per-em MSDF rasterizer for scalable glyphs.</summary>
+    /// <remarks>The returned RGBA raster is cached independently of run size; its origin and dimensions scale with font size.</remarks>
+    public Func<IDrawingFontFace, uint, DrawingFontVariations, DrawingGlyphRaster?>? MsdfGenerator
+    {
+        get => _msdfGenerator;
+        set
+        {
+            ThrowIfDisposed();
+            if (ReferenceEquals(_msdfGenerator, value))
+            {
+                return;
+            }
+
+            _msdfGenerator = value;
+            MsdfGeneratorVersion = unchecked(MsdfGeneratorVersion + 1);
+        }
+    }
 
     /// <inheritdoc />
     public IDrawingTarget CreateTarget(int width, int height, DrawingPixelFormat format = DrawingPixelFormat.Rgba8Unorm,
@@ -272,6 +295,7 @@ public sealed class GpuDrawingDevice : IDrawingDevice
 
         _disposed = true;
         GlyphCache.Dispose();
+        GlyphAtlas.Dispose();
         foreach (RhiPipelineHandle pipeline in _pipelines.Values)
         {
             Device.DestroyPipeline(pipeline);

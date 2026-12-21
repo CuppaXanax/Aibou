@@ -61,6 +61,8 @@ Aibou.Drawing.Gpu.GpuDrawingDevice.Device.get -> Aibou.Rhi.IRhiDevice!
 Aibou.Drawing.Gpu.GpuDrawingDevice.DisplayListCache.get -> Aibou.Drawing.DrawingDisplayListCache?
 Aibou.Drawing.Gpu.GpuDrawingDevice.DisplayListCache.set -> void
 Aibou.Drawing.Gpu.GpuDrawingDevice.GlyphCache.get -> Aibou.Drawing.DrawingGlyphCache!
+Aibou.Drawing.Gpu.GpuDrawingDevice.MsdfGenerator.get -> System.Func<Aibou.Drawing.IDrawingFontFace!, uint, Aibou.Drawing.DrawingFontVariations!, Aibou.Drawing.DrawingGlyphRaster?>?
+Aibou.Drawing.Gpu.GpuDrawingDevice.MsdfGenerator.set -> void
 Aibou.Drawing.Gpu.GpuDrawingDevice.Dispose() -> void
 Aibou.Drawing.Gpu.GpuDrawingDevice.GpuDrawingDevice(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler) -> void
 Aibou.Drawing.Gpu.GpuDrawingDevice.WrapTexture(Aibou.Rhi.RhiTextureHandle texture, int width, int height, Aibou.Drawing.DrawingPixelFormat format = Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied) -> Aibou.Drawing.Gpu.GpuDrawingTarget!
