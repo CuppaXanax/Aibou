@@ -206,11 +206,11 @@ function accessibilityElement(node) {
         default: return document.createElement('div');
     }
 }
-function setAccessibilityBounds(element, bounds, scaleX, scaleY) {
+function setAccessibilityBounds(element, bounds, parentOrigin, scaleX, scaleY) {
     const style = element.style;
     style.position = 'absolute';
-    style.left = `${bounds.x * scaleX}px`;
-    style.top = `${bounds.y * scaleY}px`;
+    style.left = `${(bounds.x - parentOrigin.x) * scaleX}px`;
+    style.top = `${(bounds.y - parentOrigin.y) * scaleY}px`;
     style.width = `${Math.max(1, bounds.width * scaleX)}px`;
     style.height = `${Math.max(1, bounds.height * scaleY)}px`;
 }
@@ -242,46 +242,70 @@ function setAccessibilityState(element, states) {
         element.required = (states & 512) !== 0;
     }
 }
-function visitAccessibilityNode(state, node, parent, scaleX, scaleY) {
-    const element = accessibilityElement(node);
+function accessibilityTag(node) {
+    switch (node.role) {
+        case 3: return 'button';
+        case 4: return 'input';
+        case 5: return `h${Math.min(6, Math.max(1, node.headingLevel || 1))}`;
+        case 6: return 'a';
+        case 8: return 'textarea';
+        default: return 'div';
+    }
+}
+function updateAccessibilityNode(state, node, element) {
     element.dataset.aibouStableId = node.stableId;
     element.id = `${state.canvas.id}-aibou-${node.stableId}`;
     const roleName = accessibilityRoleNames.get(node.role);
     if (roleName)
         element.setAttribute('role', roleName);
+    else
+        element.removeAttribute('role');
     if (node.role === 5)
         element.setAttribute('aria-level', String(Math.min(6, Math.max(1, node.headingLevel || 1))));
+    else
+        element.removeAttribute('aria-level');
     if (node.role === 7) {
         element.setAttribute('aria-live', node.politeness === 2 ? 'assertive' : node.politeness === 1 ? 'polite' : 'off');
         element.setAttribute('aria-atomic', 'true');
     }
+    else {
+        element.removeAttribute('aria-live');
+        element.removeAttribute('aria-atomic');
+    }
     if (node.label)
         element.setAttribute('aria-label', node.label);
+    else
+        element.removeAttribute('aria-label');
     if (node.flowDirection === 1)
         element.setAttribute('dir', 'ltr');
-    if (node.flowDirection === 2)
+    else if (node.flowDirection === 2)
         element.setAttribute('dir', 'rtl');
+    else
+        element.removeAttribute('dir');
     if (node.id)
         element.dataset.aibouId = node.id;
+    else
+        delete element.dataset.aibouId;
     if (node.role === 3)
         element.type = 'button';
     if (node.role === 6)
         element.href = '#';
     if (node.role === 8) {
-        element.value = node.value;
         element.wrap = 'off';
+        if (state.textInput?.stableId !== node.stableId || (!state.composing && !state.compositionPendingCommit))
+            element.value = node.value;
     }
     else if (node.role === 4) {
+        element.type = 'range';
         element.value = node.value;
         element.setAttribute('aria-valuenow', node.value);
     }
     else {
-        element.textContent = node.value || node.label;
+        element.removeAttribute('aria-valuenow');
+        if ((node.role === 2 || node.role === 7) && node.children.length === 0)
+            element.textContent = node.value || node.label;
     }
     setAccessibilityState(element, node.states);
-    const canFocus = (node.actions & 2) !== 0 || node.role === 8;
-    element.tabIndex = canFocus ? 0 : -1;
-    setAccessibilityBounds(element, node.bounds, scaleX, scaleY);
     element.style.pointerEvents = 'none';
     element.style.opacity = '0.001';
     element.style.color = 'transparent';
@@ -291,8 +315,20 @@ function visitAccessibilityNode(state, node, parent, scaleX, scaleY) {
     element.style.margin = '0';
     element.style.overflow = 'hidden';
     element.style.resize = 'none';
-    if (node.role === 3 || node.role === 6) {
+    const canFocus = (node.actions & 2) !== 0 || node.role === 8;
+    element.tabIndex = canFocus ? 0 : -1;
+}
+function placeAccessibilityNode(parent, element, index) {
+    if (parent.children[index] !== element)
+        parent.insertBefore(element, parent.children[index] ?? null);
+}
+function installAccessibilityNodeListeners(state, stableId, element, signal) {
+    const currentNode = () => state.nodes.get(stableId);
+    if (element instanceof HTMLButtonElement || element instanceof HTMLAnchorElement) {
         element.addEventListener('click', event => {
+            const node = currentNode();
+            if (!node)
+                return;
             if ((node.states & 1) !== 0) {
                 event.preventDefault();
                 return;
@@ -300,35 +336,36 @@ function visitAccessibilityNode(state, node, parent, scaleX, scaleY) {
             if (node.role === 6)
                 event.preventDefault();
             if ((node.actions & 1) !== 0)
-                void dispatchAccessibilityAction(state, node, 1);
-        }, { signal: state.listeners.signal });
+                dispatchAccessibilityAction(state, stableId, state.tree.version, 1);
+        }, { signal });
     }
     element.addEventListener('focus', () => {
-        if (state.suppressFocusAction)
+        const node = currentNode();
+        if (!node || state.suppressFocusAction)
             return;
         if ((node.actions & 2) !== 0)
-            void dispatchAccessibilityAction(state, node, 2);
-    }, { signal: state.listeners.signal });
-    if (node.role === 4) {
+            dispatchAccessibilityAction(state, stableId, state.tree.version, 2);
+    }, { signal });
+    if (element instanceof HTMLInputElement) {
         element.addEventListener('input', () => {
-            if ((node.actions & 4) !== 0)
-                void dispatchAccessibilityAction(state, node, 4, element.value);
-        }, { signal: state.listeners.signal });
+            const node = currentNode();
+            if (node && (node.actions & 4) !== 0)
+                dispatchAccessibilityAction(state, stableId, state.tree.version, 4, element.value);
+        }, { signal });
     }
-    if (node.role === 8)
-        wireNativeTextInput(state, node, element);
-    state.elements.set(node.stableId, element);
-    parent.append(element);
-    for (const child of node.children)
-        visitAccessibilityNode(state, child, element, scaleX, scaleY);
+    if (element instanceof HTMLTextAreaElement)
+        wireNativeTextInput(state, stableId, element, signal);
 }
-function dispatchAccessibilityAction(state, node, action, value) {
+function dispatchAccessibilityAction(state, stableId, treeVersion, action, value) {
     void resolveInterop().then(interop => {
-        if (!interop || accessibilityHosts.get(state.canvas.id) !== state)
+        const node = state.nodes.get(stableId);
+        if (!interop || accessibilityHosts.get(state.canvas.id) !== state ||
+            state.tree.version !== treeVersion || !node || (node.states & 1) !== 0 ||
+            (node.actions & action) === 0)
             return;
         const request = {
-            treeVersion: state.tree.version,
-            stableId: node.stableId,
+            treeVersion,
+            stableId,
             action
         };
         if (value !== undefined)
@@ -339,13 +376,14 @@ function dispatchAccessibilityAction(state, node, action, value) {
         catch { }
     });
 }
-function dispatchTextEdit(state, node, textarea, kind) {
+function dispatchTextEdit(state, stableId, textarea, kind) {
     const input = state.textInput;
-    if (!input || input.stableId !== node.stableId)
+    const treeVersion = state.tree.version;
+    if (!input || input.stableId !== stableId)
         return;
     const payload = {
-        treeVersion: state.tree.version,
-        stableId: node.stableId,
+        treeVersion,
+        stableId,
         text: textarea.value,
         selectionStart: textarea.selectionStart,
         selectionLength: textarea.selectionEnd - textarea.selectionStart,
@@ -355,66 +393,120 @@ function dispatchTextEdit(state, node, textarea, kind) {
         kind
     };
     void resolveInterop().then(interop => {
-        if (!interop || accessibilityHosts.get(state.canvas.id) !== state)
+        if (!interop || accessibilityHosts.get(state.canvas.id) !== state ||
+            state.tree.version !== treeVersion || state.textInput?.stableId !== stableId)
             return;
         try {
-            interop.OnAccessibilityTextEdit(JSON.stringify(payload));
+            const accepted = interop.OnAccessibilityTextEdit(JSON.stringify(payload));
+            if (kind === 1 || kind === 2)
+                settleComposition(state, stableId, accepted);
         }
-        catch { }
+        catch {
+            if (kind === 1 || kind === 2)
+                settleComposition(state, stableId, false);
+        }
     });
 }
-function wireNativeTextInput(state, node, textarea) {
+function settleComposition(state, stableId, accepted) {
+    if (!state.compositionPendingCommit)
+        return;
+    if (accepted)
+        return;
+    state.compositionPendingCommit = false;
+    const textarea = state.elements.get(stableId);
+    if (textarea instanceof HTMLTextAreaElement && state.textInput?.stableId === stableId)
+        applyTextInputSnapshot(state, textarea, state.textInput, false, true);
+}
+function wireNativeTextInput(state, stableId, textarea, signal) {
     textarea.addEventListener('compositionstart', () => {
         const input = state.textInput;
-        if (!input || input.stableId !== node.stableId)
+        if (!input || input.stableId !== stableId)
             return;
+        state.composing = true;
+        state.compositionPendingCommit = false;
         input.compositionStart = textarea.selectionStart;
         input.compositionText = '';
         input.compositionLength = 0;
-    }, { signal: state.listeners.signal });
+    }, { signal });
     textarea.addEventListener('compositionupdate', event => {
         const input = state.textInput;
-        if (!input || input.stableId !== node.stableId)
+        if (!input || input.stableId !== stableId)
             return;
         input.compositionText = event.data;
         input.compositionLength = input.compositionText.length;
-        dispatchTextEdit(state, node, textarea, 0);
-    }, { signal: state.listeners.signal });
-    textarea.addEventListener('input', () => dispatchTextEdit(state, node, textarea, 0), { signal: state.listeners.signal });
+        dispatchTextEdit(state, stableId, textarea, 0);
+    }, { signal });
+    textarea.addEventListener('input', () => dispatchTextEdit(state, stableId, textarea, 0), { signal });
     textarea.addEventListener('compositionend', event => {
         const input = state.textInput;
-        if (!input || input.stableId !== node.stableId)
+        if (!input || input.stableId !== stableId)
             return;
         const kind = event.data ? 1 : 2;
+        state.composing = false;
+        state.compositionPendingCommit = true;
         input.compositionText = '';
         input.compositionLength = 0;
-        dispatchTextEdit(state, node, textarea, kind);
-    }, { signal: state.listeners.signal });
-    const selectionChanged = () => dispatchTextEdit(state, node, textarea, 3);
-    textarea.addEventListener('select', selectionChanged, { signal: state.listeners.signal });
-    textarea.addEventListener('keyup', selectionChanged, { signal: state.listeners.signal });
+        dispatchTextEdit(state, stableId, textarea, kind);
+    }, { signal });
+    const selectionChanged = () => dispatchTextEdit(state, stableId, textarea, 3);
+    textarea.addEventListener('select', selectionChanged, { signal });
+    textarea.addEventListener('keyup', selectionChanged, { signal });
 }
 function renderAccessibilityTree(state, tree) {
-    const focusedId = document.activeElement?.dataset?.aibouStableId;
-    const rect = state.canvas.getBoundingClientRect();
-    const scaleX = state.canvas.width > 0 ? rect.width / state.canvas.width : 1;
-    const scaleY = state.canvas.height > 0 ? rect.height / state.canvas.height : 1;
+    const previousElements = state.elements;
+    const previousListeners = state.nodeListeners;
+    state.elements = new Map();
+    state.nodes = new Map();
+    state.nodeListeners = new Map();
+    state.parentOrigins = new Map();
     state.tree = tree;
-    state.elements.clear();
-    state.treeRoot.replaceChildren();
+    const positionNode = (node, parent, index, parentOrigin) => {
+        const tag = accessibilityTag(node);
+        let element = previousElements.get(node.stableId);
+        let listeners = previousListeners.get(node.stableId);
+        if (!element || element.tagName.toLowerCase() !== tag) {
+            listeners?.abort();
+            element?.remove();
+            element = accessibilityElement(node);
+            listeners = new AbortController();
+            installAccessibilityNodeListeners(state, node.stableId, element, listeners.signal);
+        }
+        state.nodes.set(node.stableId, node);
+        state.elements.set(node.stableId, element);
+        state.nodeListeners.set(node.stableId, listeners);
+        state.parentOrigins.set(node.stableId, parentOrigin);
+        updateAccessibilityNode(state, node, element);
+        const rect = state.canvas.getBoundingClientRect();
+        setAccessibilityBounds(
+            element,
+            node.bounds,
+            parentOrigin,
+            state.canvas.width > 0 ? rect.width / state.canvas.width : 1,
+            state.canvas.height > 0 ? rect.height / state.canvas.height : 1);
+        placeAccessibilityNode(parent, element, index);
+        for (let childIndex = 0; childIndex < node.children.length; childIndex++)
+            positionNode(node.children[childIndex], element, childIndex, { x: node.bounds.x, y: node.bounds.y });
+    };
     if (tree.root)
-        visitAccessibilityNode(state, tree.root, state.treeRoot, scaleX, scaleY);
+        positionNode(tree.root, state.treeRoot, 0, { x: 0, y: 0 });
+    for (const [stableId, oldElement] of previousElements) {
+        if (state.elements.get(stableId) !== oldElement)
+            oldElement.remove();
+    }
+    for (const [stableId, oldListeners] of previousListeners) {
+        if (state.nodeListeners.get(stableId) !== oldListeners)
+            oldListeners.abort();
+    }
     if (state.textInput) {
         const active = state.elements.get(state.textInput.stableId);
-        if (!(active instanceof HTMLTextAreaElement))
-            return false;
-        applyTextInputSnapshot(state, active, state.textInput);
+        if (active instanceof HTMLTextAreaElement)
+            applyTextInputSnapshot(state, active, state.textInput, false, !state.composing && !state.compositionPendingCommit);
     }
-    const targetId = focusedId && state.elements.has(focusedId) ? focusedId : findFocusedAccessibilityNode(tree.root)?.stableId;
-    const replacement = targetId ? state.elements.get(targetId) : undefined;
-    if (replacement) {
+    const focusedNode = findFocusedAccessibilityNode(tree.root);
+    const focusedElement = focusedNode ? state.elements.get(focusedNode.stableId) : undefined;
+    if (focusedElement && focusedElement !== document.activeElement) {
         state.suppressFocusAction = true;
-        replacement.focus();
+        focusedElement.focus();
         state.suppressFocusAction = false;
     }
     return true;
@@ -439,17 +531,29 @@ function positionAccessibilityHost(state) {
     state.host.style.height = `${rect.height}px`;
     state.host.style.display = rect.width > 0 && rect.height > 0 ? 'block' : 'none';
 }
-function applyTextInputSnapshot(state, textarea, input) {
-    textarea.value = input.text;
-    const start = Math.max(0, Math.min(input.selectionStart, textarea.value.length));
-    const end = Math.max(start, Math.min(start + input.selectionLength, textarea.value.length));
-    textarea.setSelectionRange(start, end);
+function positionAccessibilityTree(state) {
     const rect = state.canvas.getBoundingClientRect();
     const scaleX = state.canvas.width > 0 ? rect.width / state.canvas.width : 1;
     const scaleY = state.canvas.height > 0 ? rect.height / state.canvas.height : 1;
-    setAccessibilityBounds(textarea, input.caretBounds, scaleX, scaleY);
-    textarea.style.height = `${Math.max(16, input.caretBounds.height * scaleY)}px`;
-    if (document.activeElement !== textarea) {
+    for (const [stableId, node] of state.nodes) {
+        const element = state.elements.get(stableId);
+        if (!element)
+            continue;
+        const bounds = state.textInput?.stableId === stableId ? state.textInput.caretBounds : node.bounds;
+        setAccessibilityBounds(element, bounds, state.parentOrigins.get(stableId) ?? { x: 0, y: 0 }, scaleX, scaleY);
+        if (state.textInput?.stableId === stableId)
+            element.style.height = `${Math.max(16, bounds.height * scaleY)}px`;
+    }
+}
+function applyTextInputSnapshot(state, textarea, input, focus, writeDom) {
+    if (writeDom && !state.composing && !state.compositionPendingCommit) {
+        textarea.value = input.text;
+        const start = Math.max(0, Math.min(input.selectionStart, textarea.value.length));
+        const end = Math.max(start, Math.min(start + input.selectionLength, textarea.value.length));
+        textarea.setSelectionRange(start, end);
+    }
+    positionAccessibilityTree(state);
+    if (focus && document.activeElement !== textarea) {
         state.suppressFocusAction = true;
         textarea.focus();
         state.suppressFocusAction = false;
@@ -502,11 +606,22 @@ export function attachAccessibility(canvasElementId, treeJson) {
     document.body.append(host);
     const state = {
         canvas, host, treeRoot, liveRegion, listeners: new AbortController(),
-        elements: new Map(), tree, textInput: null, suppressFocusAction: false
+        elements: new Map(),
+        nodes: new Map(),
+        nodeListeners: new Map(),
+        parentOrigins: new Map(),
+        tree,
+        textInput: null,
+        composing: false,
+        compositionPendingCommit: false,
+        suppressFocusAction: false
     };
     accessibilityHosts.set(canvasElementId, state);
     positionAccessibilityHost(state);
-    const updatePosition = () => positionAccessibilityHost(state);
+    const updatePosition = () => {
+        positionAccessibilityHost(state);
+        positionAccessibilityTree(state);
+    };
     window.addEventListener('resize', updatePosition, { signal: state.listeners.signal });
     window.addEventListener('scroll', updatePosition, { signal: state.listeners.signal, capture: true });
     if (typeof ResizeObserver !== 'undefined') {
@@ -594,7 +709,9 @@ export function beginAccessibilityTextInput(canvasElementId, snapshotJson) {
         if (snapshot.treeVersion !== state.tree.version || !(element instanceof HTMLTextAreaElement) || element.disabled || element.readOnly)
             return false;
         state.textInput = snapshot;
-        applyTextInputSnapshot(state, element, snapshot);
+        state.composing = false;
+        state.compositionPendingCommit = false;
+        applyTextInputSnapshot(state, element, snapshot, true, true);
         return true;
     }
     catch {
@@ -613,8 +730,11 @@ export function updateAccessibilityTextInput(canvasElementId, snapshotJson) {
         const element = state.elements.get(snapshot.stableId);
         if (!(element instanceof HTMLTextAreaElement) || element.disabled || element.readOnly)
             return false;
+        const previous = state.textInput;
+        if (state.compositionPendingCommit && snapshot.treeVersion !== previous.treeVersion)
+            state.compositionPendingCommit = false;
         state.textInput = snapshot;
-        applyTextInputSnapshot(state, element, snapshot);
+        applyTextInputSnapshot(state, element, snapshot, false, !state.composing && !state.compositionPendingCommit);
         return true;
     }
     catch {
@@ -627,31 +747,19 @@ export function endAccessibilityTextInput(canvasElementId, stableId) {
         return;
     const element = state.elements.get(stableId);
     state.textInput = null;
+    state.composing = false;
+    state.compositionPendingCommit = false;
     if (element instanceof HTMLTextAreaElement && document.activeElement === element)
         element.blur();
-    const node = findAccessibilityNode(state.tree.root, stableId);
-    if (element && node) {
-        const rect = state.canvas.getBoundingClientRect();
-        setAccessibilityBounds(element, node.bounds, state.canvas.width > 0 ? rect.width / state.canvas.width : 1, state.canvas.height > 0 ? rect.height / state.canvas.height : 1);
-    }
-}
-function findAccessibilityNode(node, stableId) {
-    if (!node)
-        return null;
-    if (node.stableId === stableId)
-        return node;
-    for (const child of node.children) {
-        const found = findAccessibilityNode(child, stableId);
-        if (found)
-            return found;
-    }
-    return null;
+    positionAccessibilityTree(state);
 }
 export function detachAccessibility(canvasElementId) {
     const state = accessibilityHosts.get(canvasElementId);
     if (!state)
         return;
     state.listeners.abort();
+    for (const listeners of state.nodeListeners.values())
+        listeners.abort();
     state.resizeObserver?.disconnect();
     state.host.remove();
     state.elements.clear();

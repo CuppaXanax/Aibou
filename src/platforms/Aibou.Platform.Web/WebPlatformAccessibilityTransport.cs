@@ -188,31 +188,7 @@ internal sealed class WebPlatformAccessibilityTransport : IPlatformAccessibility
             return false;
         }
 
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(json);
-            JsonElement root = document.RootElement;
-            if (!TryReadVersion(root, out ulong version) ||
-                !TryReadGuid(root, "stableId", out Guid stableId) ||
-                !TryReadInt32(root, "action", out int action))
-            {
-                return false;
-            }
-
-            string? value = root.TryGetProperty("value", out JsonElement valueElement) &&
-                valueElement.ValueKind == JsonValueKind.String
-                    ? valueElement.GetString()
-                    : null;
-            return handler(new AccessibilityActionRequest(
-                version,
-                stableId,
-                (PlatformAccessibilityAction)action,
-                value));
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
+        return TryParseActionRequest(json, out AccessibilityActionRequest request) && handler(request);
     }
 
     internal bool HandleTextEdit(string json)
@@ -223,14 +199,70 @@ internal sealed class WebPlatformAccessibilityTransport : IPlatformAccessibility
             return false;
         }
 
+        return TryParseTextEditEvent(json, out AccessibilityTextEditEvent edit) && handler(edit);
+    }
+
+    internal static bool TryParseActionRequest(string json, out AccessibilityActionRequest request)
+    {
+        request = default;
+        if (json is null)
+        {
+            return false;
+        }
+
         try
         {
             using JsonDocument document = JsonDocument.Parse(json);
             JsonElement root = document.RootElement;
-            if (!TryReadVersion(root, out ulong version) ||
+            if (root.ValueKind != JsonValueKind.Object ||
+                !TryReadVersion(root, out ulong version) ||
                 !TryReadGuid(root, "stableId", out Guid stableId) ||
+                !TryReadInt32(root, "action", out int action))
+            {
+                return false;
+            }
+
+            string? value = null;
+            if (root.TryGetProperty("value", out JsonElement valueElement))
+            {
+                if (valueElement.ValueKind == JsonValueKind.String)
+                {
+                    value = valueElement.GetString();
+                }
+                else if (valueElement.ValueKind != JsonValueKind.Null)
+                {
+                    return false;
+                }
+            }
+
+            request = new AccessibilityActionRequest(version, stableId, (PlatformAccessibilityAction)action, value);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryParseTextEditEvent(string json, out AccessibilityTextEditEvent edit)
+    {
+        edit = default;
+        if (json is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            JsonElement root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !TryReadVersion(root, out ulong version) ||
+                !TryReadGuid(root, "stableId", out Guid stableId) ||
+                !TryReadString(root, "text", out string text) ||
                 !TryReadInt32(root, "selectionStart", out int selectionStart) ||
                 !TryReadInt32(root, "selectionLength", out int selectionLength) ||
+                !TryReadString(root, "compositionText", out string compositionText) ||
                 !TryReadInt32(root, "compositionStart", out int compositionStart) ||
                 !TryReadInt32(root, "compositionLength", out int compositionLength) ||
                 !TryReadInt32(root, "kind", out int kind))
@@ -238,9 +270,7 @@ internal sealed class WebPlatformAccessibilityTransport : IPlatformAccessibility
                 return false;
             }
 
-            string text = ReadString(root, "text");
-            string compositionText = ReadString(root, "compositionText");
-            return handler(new AccessibilityTextEditEvent(
+            edit = new AccessibilityTextEditEvent(
                 version,
                 stableId,
                 text,
@@ -249,7 +279,8 @@ internal sealed class WebPlatformAccessibilityTransport : IPlatformAccessibility
                 compositionText,
                 compositionStart,
                 compositionLength,
-                (AccessibilityTextEditKind)kind));
+                (AccessibilityTextEditKind)kind);
+            return true;
         }
         catch (JsonException)
         {
@@ -374,13 +405,22 @@ internal sealed class WebPlatformAccessibilityTransport : IPlatformAccessibility
     {
         value = 0;
         return root.TryGetProperty(name, out JsonElement element) &&
+            element.ValueKind == JsonValueKind.Number &&
             element.TryGetInt32(out value);
     }
 
-    private static string ReadString(JsonElement root, string name) =>
-        root.TryGetProperty(name, out JsonElement element) && element.ValueKind == JsonValueKind.String
-            ? element.GetString() ?? string.Empty
-            : string.Empty;
+    private static bool TryReadString(JsonElement root, string name, out string value)
+    {
+        value = string.Empty;
+        if (!root.TryGetProperty(name, out JsonElement element) ||
+            element.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        value = element.GetString() ?? string.Empty;
+        return true;
+    }
 
     private void ClearCallbacks()
     {

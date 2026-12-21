@@ -52,4 +52,43 @@ public sealed class WebAccessibilityTransportTests
         Assert.False(transport.HandleAction("{}"));
         Assert.False(transport.HandleTextEdit("{}"));
     }
+
+    [Fact]
+    public void BrowserTransport_RejectsMalformedJsonShapesAndNonStringTextValues()
+    {
+        const string stableId = "c1744102-d842-4f94-9cf0-e7415fb0a012";
+        const string validAction =
+            """{"treeVersion":"9007199254740993","stableId":"c1744102-d842-4f94-9cf0-e7415fb0a012","action":1,"value":"open"}""";
+        Assert.True(WebPlatformAccessibilityTransport.TryParseActionRequest(
+            validAction,
+            out AccessibilityActionRequest action));
+        Assert.Equal(9_007_199_254_740_993UL, action.TreeVersion);
+        Assert.Equal(stableId, action.StableId.ToString());
+        Assert.Equal("open", action.Value);
+
+        Assert.False(WebPlatformAccessibilityTransport.TryParseActionRequest("[]", out _));
+        Assert.False(WebPlatformAccessibilityTransport.TryParseActionRequest(null!, out _));
+        Assert.False(WebPlatformAccessibilityTransport.TryParseActionRequest(
+            """{"treeVersion":1,"stableId":"c1744102-d842-4f94-9cf0-e7415fb0a012","action":1}""",
+            out _));
+        Assert.False(WebPlatformAccessibilityTransport.TryParseActionRequest(
+            """{"treeVersion":"1","stableId":"c1744102-d842-4f94-9cf0-e7415fb0a012","action":1,"value":[]}""",
+            out _));
+
+        const string validTextEdit =
+            """{"treeVersion":"7","stableId":"c1744102-d842-4f94-9cf0-e7415fb0a012","text":"A😀B","selectionStart":3,"selectionLength":0,"compositionText":"","compositionStart":0,"compositionLength":0,"kind":0}""";
+        Assert.True(WebPlatformAccessibilityTransport.TryParseTextEditEvent(
+            validTextEdit,
+            out AccessibilityTextEditEvent edit));
+        Assert.Equal("A😀B", edit.Text);
+        Assert.Equal(3, edit.SelectionStart);
+        Assert.False(WebPlatformAccessibilityTransport.TryParseTextEditEvent("null", out _));
+        Assert.False(WebPlatformAccessibilityTransport.TryParseTextEditEvent(null!, out _));
+        Assert.False(WebPlatformAccessibilityTransport.TryParseTextEditEvent(
+            """{"treeVersion":"7","stableId":"c1744102-d842-4f94-9cf0-e7415fb0a012","text":{},"selectionStart":0,"selectionLength":0,"compositionText":"","compositionStart":0,"compositionLength":0,"kind":0}""",
+            out _));
+        Assert.False(WebPlatformAccessibilityTransport.TryParseTextEditEvent(
+            """{"treeVersion":"7","stableId":"c1744102-d842-4f94-9cf0-e7415fb0a012","text":"x","selectionStart":"0","selectionLength":0,"compositionText":"","compositionStart":0,"compositionLength":0,"kind":0}""",
+            out _));
+    }
 }
