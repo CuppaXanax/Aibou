@@ -9,6 +9,7 @@ public static class DrawingMsdfGenerator
     private const float DistanceRange = 4f;
     private const float CurveTolerance = 0.05f;
     private const float EndpointProbeDistance = 0.001f;
+    private const float PseudoDistanceExtensionRatio = 2f;
     private const int Padding = 4;
     private const int MaximumDimension = 4096;
     private const int ChannelCount = 3;
@@ -17,6 +18,12 @@ public static class DrawingMsdfGenerator
     private const int BlueRedPair = 5;
     private const float IntersectionTolerance = 0.00001f;
     private static readonly int[] ChannelPairs = [RedGreenPair, GreenBluePair, BlueRedPair];
+    private const int MaximumPathVerbs = 8192;
+    private const int MaximumOutlineEdges = 4096;
+    private const int MaximumSplitsPerEdge = 256;
+    private const int MaximumBoundaryEdges = 16384;
+    private const long MaximumIntersectionTests = 4_000_000;
+    private const long MaximumRasterEdgeWork = 100_000_000;
 
     /// <summary>Generates a canonical 48-pixel-per-em multichannel distance raster for a glyph.</summary>
     /// <param name="face">The font face that supplies the glyph outline.</param>
@@ -41,7 +48,9 @@ public static class DrawingMsdfGenerator
             ? variableFace.GetGlyphMetrics(glyphId, CanonicalFontSize, variations)
             : face.GetGlyphMetrics(glyphId, CanonicalFontSize);
         DrawingPath path = builder.Build();
-        if (path.FillRule is not (DrawingFillRule.NonZero or DrawingFillRule.EvenOdd))
+        if (path.FillRule is not (DrawingFillRule.NonZero or DrawingFillRule.EvenOdd) ||
+            path.Verbs.Length > MaximumPathVerbs ||
+            !HasRasterizableBounds(path.Bounds))
         {
             return null;
         }
@@ -54,6 +63,11 @@ public static class DrawingMsdfGenerator
         {
             ReadOnlySpan<Vector2> points = contour.Span;
             if (!contour.IsClosed || points.Length < 4 || points[0] != points[^1])
+            {
+                return null;
+            }
+
+            if ((long)outlineEdges.Count + points.Length - 1 > MaximumOutlineEdges)
             {
                 return null;
             }
@@ -81,12 +95,6 @@ public static class DrawingMsdfGenerator
             return null;
         }
 
-        List<DistanceEdge> edges = BuildBoundaryEdges(outlineEdges, contours, path.FillRule);
-        if (edges.Count == 0)
-        {
-            return null;
-        }
-
         float leftValue = MathF.Floor(minX) - Padding;
         float topValue = MathF.Floor(minY) - Padding;
         float rightValue = MathF.Ceiling(maxX) + Padding;
@@ -102,6 +110,19 @@ public static class DrawingMsdfGenerator
         int width = (int)rightValue - left;
         int height = (int)bottomValue - top;
         if (width <= 0 || height <= 0 || width > MaximumDimension || height > MaximumDimension)
+        {
+            return null;
+        }
+
+        if ((long)outlineEdges.Count * outlineEdges.Count > MaximumIntersectionTests ||
+            !TryBuildBoundaryEdges(outlineEdges, contours, path.FillRule, out List<DistanceEdge> edges) ||
+            edges.Count == 0)
+        {
+            return null;
+        }
+
+        long pixelCount = (long)width * height;
+        if (pixelCount * (edges.Count + (long)outlineEdges.Count) > MaximumRasterEdgeWork)
         {
             return null;
         }
@@ -149,12 +170,13 @@ public static class DrawingMsdfGenerator
                     if (edge.StartPseudoAllowed && projection < 0 && projection >= -DistanceRange * 2f)
                     {
                         signedDistance = ApplyEndpointPseudoDistance(
-                            sample, edge.Start, edge.Direction, edge.InteriorLeft, signedDistance);
+                            sample, edge.Start, edge.Direction, edge.InteriorLeft, -projection, signedDistance);
                     }
                     else if (edge.EndPseudoAllowed && projection > edge.Length && projection <= edge.Length + DistanceRange * 2f)
                     {
                         signedDistance = ApplyEndpointPseudoDistance(
-                            sample, edge.End, edge.Direction, edge.InteriorLeft, signedDistance);
+                            sample, edge.End, edge.Direction, edge.InteriorLeft,
+                            projection - edge.Length, signedDistance);
                     }
 
                     if ((edge.Color & 1) != 0)
@@ -193,6 +215,7 @@ public static class DrawingMsdfGenerator
         Span<int> corners = segmentCount <= 256 ? stackalloc int[segmentCount] : new int[segmentCount];
         Span<int> colors = segmentCount <= 256 ? stackalloc int[segmentCount] : new int[segmentCount];
         Span<bool> cornerVertices = segmentCount <= 256 ? stackalloc bool[segmentCount] : new bool[segmentCount];
+        cornerVertices.Clear();
         int cornerCount = 0;
         for (int i = 0; i < segmentCount; i++)
         {
@@ -288,12 +311,18 @@ public static class DrawingMsdfGenerator
         }
     }
 
-    private static List<DistanceEdge> BuildBoundaryEdges(
+    private static bool TryBuildBoundaryEdges(
         List<RawEdge> outlineEdges,
         DrawingContour[] contours,
-        DrawingFillRule fillRule)
+        DrawingFillRule fillRule,
+        out List<DistanceEdge> boundaries)
     {
-        List<DistanceEdge> boundaries = [];
+        boundaries = [];
+        if ((long)outlineEdges.Count * outlineEdges.Count > MaximumIntersectionTests)
+        {
+            return false;
+        }
+
         List<float> splitPoints = [0, 1];
         for (int i = 0; i < outlineEdges.Count; i++)
         {
@@ -316,6 +345,10 @@ public static class DrawingMsdfGenerator
                 }
 
                 AddIntersectionParameters(edge, outlineEdges[j], splitPoints);
+                if (splitPoints.Count > MaximumSplitsPerEdge)
+                {
+                    return false;
+                }
             }
 
             splitPoints.Sort();
@@ -343,6 +376,11 @@ public static class DrawingMsdfGenerator
                     bool rightInside = IsInside(midpoint - normal * epsilon, contours, fillRule);
                     if (leftInside != rightInside)
                     {
+                        if (boundaries.Count == MaximumBoundaryEdges)
+                        {
+                            return false;
+                        }
+
                         Vector2 outsideNormal = leftInside
                             ? new Vector2(segmentDirection.Y, -segmentDirection.X)
                             : new Vector2(-segmentDirection.Y, segmentDirection.X);
@@ -363,7 +401,29 @@ public static class DrawingMsdfGenerator
             }
         }
 
-        return boundaries;
+        return true;
+    }
+
+    private static bool HasRasterizableBounds(DrawingRect bounds)
+    {
+        float right = bounds.X + bounds.Width;
+        float bottom = bounds.Y + bounds.Height;
+        if (!float.IsFinite(bounds.X) || !float.IsFinite(bounds.Y) ||
+            !float.IsFinite(bounds.Width) || !float.IsFinite(bounds.Height) ||
+            bounds.Width < 0 || bounds.Height < 0 ||
+            !float.IsFinite(right) || !float.IsFinite(bottom))
+        {
+            return false;
+        }
+
+        float leftValue = MathF.Floor(bounds.X) - Padding;
+        float topValue = MathF.Floor(bounds.Y) - Padding;
+        float rightValue = MathF.Ceiling(right) + Padding;
+        float bottomValue = MathF.Ceiling(bottom) + Padding;
+        return leftValue >= int.MinValue && topValue >= int.MinValue &&
+            rightValue <= int.MaxValue && bottomValue <= int.MaxValue &&
+            rightValue - leftValue <= MaximumDimension &&
+            bottomValue - topValue <= MaximumDimension;
     }
 
     private static void AddIntersectionParameters(RawEdge first, RawEdge second, List<float> parameters)
@@ -438,11 +498,13 @@ public static class DrawingMsdfGenerator
         Vector2 endpoint,
         Vector2 unitDirection,
         bool interiorLeft,
+        float distancePastEndpoint,
         float signedDistance)
     {
         Vector2 delta = point - endpoint;
         float orientedPseudoDistance = Cross(unitDirection, delta) * (interiorLeft ? 1 : -1);
-        return MathF.Abs(orientedPseudoDistance) < MathF.Abs(signedDistance)
+        return distancePastEndpoint <= MathF.Abs(orientedPseudoDistance) * PseudoDistanceExtensionRatio &&
+            MathF.Abs(orientedPseudoDistance) < MathF.Abs(signedDistance)
             ? orientedPseudoDistance
             : signedDistance;
     }

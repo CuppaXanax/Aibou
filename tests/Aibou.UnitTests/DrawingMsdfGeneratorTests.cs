@@ -36,6 +36,14 @@ public sealed class DrawingMsdfGeneratorTests
         Assert.InRange(SampleMedian(raster, -0.5f, -18), 0.425f, 0.45f);
         Assert.InRange(SampleMedian(raster, 35.5f, -18), 0.55f, 0.575f);
         Assert.InRange(SampleMedian(raster, 36.5f, -18), 0.425f, 0.45f);
+        foreach (float x in new[] { -3f, -2f, 38f, 39f })
+        {
+            foreach (float y in new[] { -36.5f, -35.5f, -0.5f, 0.5f })
+            {
+                float median = SampleMedian(raster, x, y);
+                Assert.True(median < 0.35f, $"A corner pseudo-distance left a ghost at ({x}, {y}): {median}.");
+            }
+        }
 
         bool hasMultipleChannels = false;
         for (int index = 0; index < raster.Pixels.Length / 4; index++)
@@ -121,6 +129,16 @@ public sealed class DrawingMsdfGeneratorTests
     }
 
     [Fact]
+    public void RejectsOversizedAndOverlyComplexOutlinesBeforeRasterWork()
+    {
+        TestFontFace face = new() { Shape = OutlineShape.Oversized };
+        Assert.Null(DrawingMsdfGenerator.Generate(face, 9, DrawingFontVariations.Empty));
+
+        face.Shape = OutlineShape.HighComplexity;
+        Assert.Null(DrawingMsdfGenerator.Generate(face, 10, DrawingFontVariations.Empty));
+    }
+
+    [Fact]
     public void AppliesVariationCoordinatesAndReturnsNullForUnsupportedOutlines()
     {
         TestFontFace face = new();
@@ -189,7 +207,9 @@ public sealed class DrawingMsdfGeneratorTests
         NonZeroReversedHole,
         Concave,
         CurvedHole,
-        OverlappingContours
+        OverlappingContours,
+        Oversized,
+        HighComplexity
     }
 
     private sealed class TestFontFace : IDrawingVariableFontFace
@@ -268,6 +288,15 @@ public sealed class DrawingMsdfGeneratorTests
                     AddRect(builder, 0, -36, 28, 0);
                     AddRect(builder, 16, -24, 44, 12);
                     AddRect(builder, 28, -30, 46, 6);
+                    break;
+                case OutlineShape.Oversized:
+                    AddRect(builder, -1_000_000, -1_000_000, 1_000_000, 1_000_000);
+                    break;
+                case OutlineShape.HighComplexity:
+                    for (int i = 0; i < 600; i++)
+                    {
+                        AddRect(builder, 0, -36, 36, 0);
+                    }
                     break;
                 default:
                     AddRect(builder, 0, -36, right, 0);
