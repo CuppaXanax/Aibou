@@ -12,6 +12,7 @@
   </Folder>
   <Folder Name="/src/graphics/">
     <Project Path="src/graphics/Aibou.Drawing/Aibou.Drawing.csproj" />
+    <Project Path="src/graphics/Aibou.Drawing.Fonts/Aibou.Drawing.Fonts.csproj" />
     <Project Path="src/graphics/Aibou.Drawing.Gpu/Aibou.Drawing.Gpu.csproj" />
     <Project Path="src/graphics/Aibou.Drawing.Software/Aibou.Drawing.Software.csproj" />
     <Project Path="src/graphics/Aibou.Rhi/Aibou.Rhi.csproj" />

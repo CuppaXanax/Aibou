@@ -1,0 +1,15 @@
+#nullable enable
+Aibou.Drawing.Fonts.ContentFontFallbackLoader
+Aibou.Drawing.Fonts.ContentFontFallbackLoader.ContentFontFallbackLoader(Aibou.Content.IContentProvider! contentProvider, System.Collections.Generic.IEnumerable<Aibou.Drawing.Fonts.DrawingFontUnicodeSubset!>! subsets) -> void
+Aibou.Drawing.Fonts.ContentFontFallbackLoader.Dispose() -> void
+Aibou.Drawing.Fonts.ContentFontFallbackLoader.LoadFallbackChainAsync(System.Collections.Generic.IEnumerable<Aibou.Drawing.IDrawingFontFace!>! primaryFaces, System.ReadOnlyMemory<char> text, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Drawing.DrawingFontFallbackChain!>!
+Aibou.Drawing.Fonts.DrawingFontUnicodeSubset
+Aibou.Drawing.Fonts.DrawingFontUnicodeSubset.DrawingFontUnicodeSubset(int startCodePoint, int endCodePoint, string! uri) -> void
+Aibou.Drawing.Fonts.DrawingFontUnicodeSubset.EndCodePoint.get -> int
+Aibou.Drawing.Fonts.DrawingFontUnicodeSubset.StartCodePoint.get -> int
+Aibou.Drawing.Fonts.DrawingFontUnicodeSubset.Uri.get -> string!
+Aibou.Drawing.Fonts.DrawingSystemFont
+Aibou.Drawing.Fonts.DrawingSystemFont.FamilyName.get -> string!
+Aibou.Drawing.Fonts.DrawingSystemFont.OpenFace() -> Aibou.Drawing.TrueTypeFontFace!
+Aibou.Drawing.Fonts.DrawingSystemFontCatalog
+static Aibou.Drawing.Fonts.DrawingSystemFontCatalog.Discover() -> System.Collections.Generic.IReadOnlyList<Aibou.Drawing.Fonts.DrawingSystemFont!>!

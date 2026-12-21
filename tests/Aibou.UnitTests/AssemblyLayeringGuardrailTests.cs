@@ -49,6 +49,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Rhi.WebGpu"] = ["Aibou.Core", "Aibou.Rhi"],
         ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Platform", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
         ["Aibou.Drawing"] = ["Aibou.Core"],
+        ["Aibou.Drawing.Fonts"] = ["Aibou.Content", "Aibou.Drawing"],
         ["Aibou.Drawing.Gpu"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
         ["Aibou.Drawing.Software"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.Surfaces"],
         ["Aibou.Shaders"] = [],
