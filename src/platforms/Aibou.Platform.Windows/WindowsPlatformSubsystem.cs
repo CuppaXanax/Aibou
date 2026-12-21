@@ -11,6 +11,7 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
     private readonly WindowsInputState _input;
     private readonly WindowsAccessibilitySettings _accessibilitySettings;
     private readonly IClipboard _clipboard;
+    private readonly WindowsAccessibilityTransport _accessibilityTransport;
 
     /// <inheritdoc />
     public string Name => "Aibou.Platform.Windows";
@@ -23,6 +24,8 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
     public IInputState Input => _input;
     /// <inheritdoc />
     public IAccessibilitySettings AccessibilitySettings => _accessibilitySettings;
+    /// <summary>Gets the native accessibility transport for UI surfaces.</summary>
+    public IPlatformAccessibilityTransport AccessibilityTransport => _accessibilityTransport;
     /// <inheritdoc />
     public IClipboard Clipboard => _clipboard;
 
@@ -38,6 +41,7 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
         _window = windowless ? new WindowlessWindow(options) : new Win32Window(options, _input);
         _accessibilitySettings = new WindowsAccessibilitySettings(_window);
         _clipboard = new WindowsClipboard(_window.NativeHandle);
+        _accessibilityTransport = new WindowsAccessibilityTransport(_window);
         if (_window is Win32Window win32Window)
         {
             win32Window.SystemSettingsChanged += _accessibilitySettings.Refresh;
@@ -57,9 +61,13 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
     }
 
     /// <summary>Releases subsystem resources after the host stops ticking it.</summary>
-    public void Shutdown() { }
+    public void Shutdown() => _accessibilityTransport.Detach();
     /// <summary>Releases all resources used by this instance.</summary>
-    public void Dispose() => _window.Dispose();
+    public void Dispose()
+    {
+        _accessibilityTransport.Dispose();
+        _window.Dispose();
+    }
 
     private sealed class WindowlessWindow(WindowOptions options) : IWindow
     {

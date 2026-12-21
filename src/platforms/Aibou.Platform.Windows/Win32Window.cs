@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Diagnostics.CodeAnalysis;
+using System.Text;
 
 namespace Aibou.Platform.Windows;
 
@@ -21,6 +23,9 @@ public sealed class Win32Window : IWindow
     private const uint WM_KILLFOCUS = 0x0008;
     private const uint WM_QUIT = 0x0012;
     private const uint WM_SETTINGCHANGE = 0x001A;
+    private const uint WM_GETOBJECT = 0x003D;
+    private const uint WM_IME_ENDCOMPOSITION = 0x010E;
+    private const uint WM_IME_COMPOSITION = 0x010F;
     private const uint WM_SETCURSOR = 0x0020;
     private const uint WM_INPUT = 0x00FF;
     private const uint WM_KEYDOWN = 0x0100;
@@ -35,6 +40,7 @@ public sealed class Win32Window : IWindow
     private const uint WM_MBUTTONDOWN = 0x0207;
     private const uint WM_MBUTTONUP = 0x0208;
     private const uint WM_MOUSEWHEEL = 0x020A;
+    private const uint WM_AIBOU_DISPATCH = 0x8000 + 0x31;
     private const uint WM_DPICHANGED = 0x02E0;
     private const int SW_SHOW = 5;
     private const uint WA_INACTIVE = 0;
@@ -43,10 +49,13 @@ public sealed class Win32Window : IWindow
     private const uint RIM_TYPEMOUSE = 0;
     private const ushort MOUSE_MOVE_ABSOLUTE = 0x0001;
     private const int VK_F4 = 0x73;
+    private const nint GCS_COMPSTR = 0x0008;
+    private const nint GCS_RESULTSTR = 0x0800;
 
     private delegate nint WndProcDelegate(nint hwnd, uint msg, nuint wParam, nint lParam);
     private readonly WndProcDelegate _wndProc;
     private readonly WindowsInputState _input;
+    private readonly uint _uiThreadId;
 
     private bool _resizePending;
     private uint _pendingWidth;
@@ -54,6 +63,7 @@ public sealed class Win32Window : IWindow
     private CursorMode _cursorMode = CursorMode.Normal;
 
     internal event Action? SystemSettingsChanged;
+    internal WindowsAccessibilityTransport? AccessibilityTransport { get; set; }
 
     /// <summary>Gets or sets the native handle.</summary>
     public nint NativeHandle { get; private set; }
@@ -97,6 +107,7 @@ public sealed class Win32Window : IWindow
     public Win32Window(WindowOptions options, WindowsInputState input)
     {
         _input = input;
+        _uiThreadId = GetCurrentThreadId();
         Width = options.Width;
         Height = options.Height;
         _wndProc = WndProc;
@@ -264,10 +275,24 @@ public sealed class Win32Window : IWindow
     {
         switch (msg)
         {
+            case WM_AIBOU_DISPATCH:
+                return RunUiThreadCallback(lParam);
+            case WM_GETOBJECT:
+                nint accessibilityResult = AccessibilityTransport?.HandleGetObject(wParam, lParam) ?? nint.Zero;
+                return accessibilityResult != nint.Zero
+                    ? accessibilityResult
+                    : DefWindowProcW(hwnd, msg, wParam, lParam);
+            case WM_IME_COMPOSITION:
+                HandleImeComposition(hwnd, lParam);
+                return DefWindowProcW(hwnd, msg, wParam, lParam);
+            case WM_IME_ENDCOMPOSITION:
+                AccessibilityTransport?.HandleImeCancelled();
+                return DefWindowProcW(hwnd, msg, wParam, lParam);
             case WM_SETTINGCHANGE:
                 SystemSettingsChanged?.Invoke();
                 return DefWindowProcW(hwnd, msg, wParam, lParam);
             case WM_DESTROY:
+                AccessibilityTransport?.Detach();
                 ReleaseCaptureInternal();
                 IsClosing = true;
                 PostQuitMessage(0);
@@ -310,6 +335,7 @@ public sealed class Win32Window : IWindow
                         ApplyClipCursor();
                     }
                 }
+
                 return DefWindowProcW(hwnd, msg, wParam, lParam);
             case WM_SETFOCUS:
                 HasFocus = true;
@@ -400,9 +426,170 @@ public sealed class Win32Window : IWindow
         }
     }
 
+    internal bool InvokeOnUiThread(Func<bool> callback)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        if (GetCurrentThreadId() == _uiThreadId)
+        {
+            return callback();
+        }
+
+        nint handle = NativeHandle;
+        if (handle == nint.Zero || IsClosing)
+        {
+            return false;
+        }
+
+        GCHandle callbackHandle = GCHandle.Alloc(callback);
+        try
+        {
+            nint result = SendMessageW(handle, WM_AIBOU_DISPATCH, 0, GCHandle.ToIntPtr(callbackHandle));
+            return result != nint.Zero;
+        }
+        finally
+        {
+            if (callbackHandle.IsAllocated)
+            {
+                callbackHandle.Free();
+            }
+        }
+    }
+
+    internal void UpdateImeCaret(AccessibilityRect caretBounds)
+    {
+        if (NativeHandle == nint.Zero)
+        {
+            return;
+        }
+
+        nint context = ImmGetContext(NativeHandle);
+        if (context == nint.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            int scale = Math.Max(1, (int)MathF.Round(DpiScale));
+            int x = (int)MathF.Round(caretBounds.X * scale);
+            int y = (int)MathF.Round((caretBounds.Y + caretBounds.Height) * scale);
+            var composition = new COMPOSITIONFORM
+            {
+                Style = 0x0002,
+                CurrentPosition = new POINT { X = x, Y = y }
+            };
+            var candidate = new CANDIDATEFORM
+            {
+                Style = 0x0040,
+                CurrentPosition = new POINT { X = x, Y = y }
+            };
+            _ = ImmSetCompositionWindow(context, ref composition);
+            _ = ImmSetCandidateWindow(context, ref candidate);
+        }
+        finally
+        {
+            ImmReleaseContext(NativeHandle, context);
+        }
+    }
+
+    internal void EndImeSession()
+    {
+        if (NativeHandle == nint.Zero)
+        {
+            return;
+        }
+
+        nint context = ImmGetContext(NativeHandle);
+        if (context == nint.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = ImmNotifyIME(context, 0x0015, 0x0004, 0);
+        }
+        finally
+        {
+            ImmReleaseContext(NativeHandle, context);
+        }
+    }
+
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Exceptions must not cross the Win32 window procedure.")]
+    private static nint RunUiThreadCallback(nint callbackHandle)
+    {
+        GCHandle handle = GCHandle.FromIntPtr(callbackHandle);
+        try
+        {
+            return ((Func<bool>)handle.Target!)() ? 1 : 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private void HandleImeComposition(nint hwnd, nint flags)
+    {
+        WindowsAccessibilityTransport? transport = AccessibilityTransport;
+        if (transport is null)
+        {
+            return;
+        }
+
+        nint context = ImmGetContext(hwnd);
+        if (context == nint.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            if ((flags & GCS_RESULTSTR) != 0 &&
+                TryReadImeString(context, GCS_RESULTSTR, out string committed))
+            {
+                transport.HandleImeComposition(committed, committed: true);
+            }
+
+            if ((flags & GCS_COMPSTR) != 0 &&
+                TryReadImeString(context, GCS_COMPSTR, out string composition))
+            {
+                transport.HandleImeComposition(composition, committed: false);
+            }
+        }
+        finally
+        {
+            ImmReleaseContext(hwnd, context);
+        }
+    }
+
+    private static bool TryReadImeString(nint context, nint index, out string value)
+    {
+        value = string.Empty;
+        int byteCount = ImmGetCompositionStringW(context, index, nint.Zero, 0);
+        if (byteCount <= 0 || (byteCount & 1) != 0 || byteCount > 1024 * 1024)
+        {
+            return false;
+        }
+
+        byte[] buffer = GC.AllocateUninitializedArray<byte>(byteCount);
+        int bytesRead = ImmGetCompositionStringW(context, index, buffer, (uint)byteCount);
+        if (bytesRead <= 0 || bytesRead > byteCount || (bytesRead & 1) != 0)
+        {
+            return false;
+        }
+
+        value = Encoding.Unicode.GetString(buffer, 0, bytesRead);
+        return true;
+    }
+
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
+        AccessibilityTransport?.Detach();
         ReleaseCaptureInternal();
         if (NativeHandle != nint.Zero)
         {
@@ -433,6 +620,23 @@ public sealed class Win32Window : IWindow
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct COMPOSITIONFORM
+    {
+        public uint Style;
+        public POINT CurrentPosition;
+        public RECT Area;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CANDIDATEFORM
+    {
+        public uint Index;
+        public uint Style;
+        public POINT CurrentPosition;
+        public RECT Area;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MSG { public nint hwnd; public uint message; public nuint wParam; public nint lParam; public uint time; public int ptX; public int ptY; }
@@ -478,6 +682,10 @@ public sealed class Win32Window : IWindow
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint GetModuleHandleW(string? lpModuleName);
 
+    [DllImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint GetCurrentThreadId();
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern ushort RegisterClassExW(ref WNDCLASSEXW lpwcx);
@@ -515,6 +723,38 @@ public sealed class Win32Window : IWindow
     [DllImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint DefWindowProcW(nint hWnd, uint uMsg, nuint wParam, nint lParam);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern nint SendMessageW(nint hWnd, uint msg, nuint wParam, nint lParam);
+
+    [DllImport("imm32.dll", EntryPoint = "ImmGetContext")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern nint ImmGetContext(nint hwnd);
+
+    [DllImport("imm32.dll", EntryPoint = "ImmReleaseContext")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool ImmReleaseContext(nint hwnd, nint context);
+
+    [DllImport("imm32.dll", EntryPoint = "ImmSetCompositionWindow")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool ImmSetCompositionWindow(nint context, ref COMPOSITIONFORM compositionForm);
+
+    [DllImport("imm32.dll", EntryPoint = "ImmSetCandidateWindow")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool ImmSetCandidateWindow(nint context, ref CANDIDATEFORM candidateForm);
+
+    [DllImport("imm32.dll", EntryPoint = "ImmNotifyIME")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool ImmNotifyIME(nint context, uint action, uint index, uint value);
+
+    [DllImport("imm32.dll", EntryPoint = "ImmGetCompositionStringW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int ImmGetCompositionStringW(nint context, nint index, nint buffer, uint bufferLength);
+
+    [DllImport("imm32.dll", EntryPoint = "ImmGetCompositionStringW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int ImmGetCompositionStringW(nint context, nint index, byte[] buffer, uint bufferLength);
 
     [DllImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

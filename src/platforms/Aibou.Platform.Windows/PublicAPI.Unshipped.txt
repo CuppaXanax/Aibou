@@ -28,6 +28,7 @@ Aibou.Platform.Windows.WindowsInputState.WindowsInputState() -> void
 Aibou.Platform.Windows.WindowsPlatformHostExtensions
 Aibou.Platform.Windows.WindowsPlatformSubsystem
 Aibou.Platform.Windows.WindowsPlatformSubsystem.AccessibilitySettings.get -> Aibou.Platform.IAccessibilitySettings!
+Aibou.Platform.Windows.WindowsPlatformSubsystem.AccessibilityTransport.get -> Aibou.Platform.IPlatformAccessibilityTransport!
 Aibou.Platform.Windows.WindowsPlatformSubsystem.Clipboard.get -> Aibou.Platform.IClipboard!
 Aibou.Platform.Windows.WindowsPlatformSubsystem.Dispose() -> void
 Aibou.Platform.Windows.WindowsPlatformSubsystem.ExecutionOrder.get -> int
