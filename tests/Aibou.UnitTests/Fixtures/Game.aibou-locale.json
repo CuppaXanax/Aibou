@@ -1,0 +1,50 @@
+{
+  "namespace": "Aibou.UnitTests.Generated",
+  "className": "Strings",
+  "fallbackCulture": "en",
+  "cultures": {
+    "en": {
+      "Hero": {
+        "Title": "Welcome, {name}!",
+        "Braced": "{{{name}}}",
+        "EnemyCount": {
+          "one": "{count} enemy for {name}",
+          "other": "{count} enemies for {name}"
+        }
+      },
+      "Menu": {
+        "Play": "Play"
+      }
+    },
+    "fr": {
+      "Hero": {
+        "Title": "Bienvenue, {name} !",
+        "Braced": "{{{name}}}",
+        "EnemyCount": {
+          "one": "{count} ennemi pour {name}",
+          "other": "{count} ennemis pour {name}"
+        }
+      },
+      "Menu": {
+        "Play": "Jouer"
+      }
+    },
+    "ar": {
+      "Hero": {
+        "Title": "مرحباً، {name}!",
+        "Braced": "{{{name}}}",
+        "EnemyCount": {
+          "zero": "{count} أعداء لـ{name}",
+          "one": "{count} عدو لـ{name}",
+          "two": "{count} عدوان لـ{name}",
+          "few": "{count} أعداء لـ{name}",
+          "many": "{count} عدواً لـ{name}",
+          "other": "{count} عدو لـ{name}"
+        }
+      },
+      "Menu": {
+        "Play": "العب"
+      }
+    }
+  }
+}
