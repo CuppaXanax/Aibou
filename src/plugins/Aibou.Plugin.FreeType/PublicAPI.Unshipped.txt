@@ -1,0 +1,33 @@
+#nullable enable
+Aibou.Plugin.FreeType.FreeTypeFontFace
+Aibou.Plugin.FreeType.FreeTypeFontFace.CopyFontData() -> byte[]!
+Aibou.Plugin.FreeType.FreeTypeFontFace.Dispose() -> void
+Aibou.Plugin.FreeType.FreeTypeFontFace.FamilyName.get -> string!
+Aibou.Plugin.FreeType.FreeTypeFontFace.FaceIndex.get -> int
+Aibou.Plugin.FreeType.FreeTypeFontFace.FreeTypeFontFace(System.ReadOnlySpan<byte> fontData, int faceIndex = 0) -> void
+Aibou.Plugin.FreeType.FreeTypeFontFace.FreeTypeFontFace(System.IO.Stream! stream, int faceIndex = 0) -> void
+Aibou.Plugin.FreeType.FreeTypeFontFace.IsColorGlyph(uint glyphId) -> bool
+Aibou.Plugin.FreeType.FreeTypeFontFace.GetGlyphMetrics(uint glyphId, float fontSize) -> Aibou.Drawing.DrawingGlyphMetrics
+Aibou.Plugin.FreeType.FreeTypeFontFace.GetGlyphMetrics(uint glyphId, float fontSize, Aibou.Drawing.DrawingFontVariations! variations) -> Aibou.Drawing.DrawingGlyphMetrics
+Aibou.Plugin.FreeType.FreeTypeFontFace.GetKerning(uint leftGlyphId, uint rightGlyphId, float fontSize) -> float
+Aibou.Plugin.FreeType.FreeTypeFontFace.GetKerning(uint leftGlyphId, uint rightGlyphId, float fontSize, Aibou.Drawing.DrawingFontVariations! variations) -> float
+Aibou.Plugin.FreeType.FreeTypeFontFace.LineGap.get -> float
+Aibou.Plugin.FreeType.FreeTypeFontFace.OpenTypeData.get -> System.ReadOnlyMemory<byte>
+Aibou.Plugin.FreeType.FreeTypeFontFace.RasterCapabilities.get -> Aibou.Drawing.DrawingFontRasterCapabilities
+Aibou.Plugin.FreeType.FreeTypeFontFace.ResetVariations() -> void
+Aibou.Plugin.FreeType.FreeTypeFontFace.TryGetGlyphId(int codePoint, out uint glyphId) -> bool
+Aibou.Plugin.FreeType.FreeTypeFontFace.TryGetGlyphOutline(uint glyphId, float fontSize, Aibou.Drawing.DrawingPathBuilder! builder) -> bool
+Aibou.Plugin.FreeType.FreeTypeFontFace.TryGetGlyphOutline(uint glyphId, float fontSize, Aibou.Drawing.DrawingFontVariations! variations, Aibou.Drawing.DrawingPathBuilder! builder) -> bool
+Aibou.Plugin.FreeType.FreeTypeFontFace.TryRasterizeGlyph(uint glyphId, float fontSize, Aibou.Drawing.DrawingGlyphCacheVariant variant, out Aibou.Drawing.DrawingGlyphRaster raster) -> bool
+Aibou.Plugin.FreeType.FreeTypeFontFace.UnitsPerEm.get -> float
+Aibou.Plugin.FreeType.FreeTypeFontFace.VariationAxes.get -> System.ReadOnlyMemory<Aibou.Plugin.FreeType.FreeTypeFontVariationAxis>
+Aibou.Plugin.FreeType.FreeTypeFontFace.Ascent.get -> float
+Aibou.Plugin.FreeType.FreeTypeFontFace.Descent.get -> float
+Aibou.Plugin.FreeType.FreeTypeFontVariationAxis
+Aibou.Plugin.FreeType.FreeTypeFontVariationAxis.Default.get -> float
+Aibou.Plugin.FreeType.FreeTypeFontVariationAxis.FreeTypeFontVariationAxis() -> void
+Aibou.Plugin.FreeType.FreeTypeFontVariationAxis.FreeTypeFontVariationAxis(uint tag, string! name, float minimum, float defaultValue, float maximum) -> void
+Aibou.Plugin.FreeType.FreeTypeFontVariationAxis.Maximum.get -> float
+Aibou.Plugin.FreeType.FreeTypeFontVariationAxis.Minimum.get -> float
+Aibou.Plugin.FreeType.FreeTypeFontVariationAxis.Name.get -> string!
+Aibou.Plugin.FreeType.FreeTypeFontVariationAxis.Tag.get -> uint

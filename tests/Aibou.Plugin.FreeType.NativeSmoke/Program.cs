@@ -1,4 +1,5 @@
-using Aibou.Plugin.FreeType.Native;
+using Aibou.Drawing;
+using Aibou.Plugin.FreeType;
 
 if (args.Length != 1)
 {
@@ -13,18 +14,23 @@ if (!File.Exists(fontPath))
     return 2;
 }
 
-using FreeTypeNativeLibrary library = new();
-using FreeTypeNativeFace face = library.OpenMemoryFace(File.ReadAllBytes(fontPath));
-FreeTypeNativeAbi.FaceInfo info = face.GetInfo();
-uint glyphIndex = face.GetGlyphIndex('A');
-if (info.GlyphCount <= 0 || info.UnitsPerEm == 0 || glyphIndex == 0)
+using FreeTypeFontFace face = new(File.ReadAllBytes(fontPath));
+if (!face.TryGetGlyphId('A', out uint glyphIndex) || face.UnitsPerEm <= 0)
 {
     return 3;
 }
 
-face.SetPixelSize(0, 20);
-FreeTypeNativeAbi.GlyphData glyph = face.LoadGlyph(
-    glyphIndex, FreeTypeNativeAbi.LoadDefault, renderNormal: true);
-return glyph.BitmapWidth > 0 && glyph.BitmapRows > 0 && glyph.BitmapBuffer != IntPtr.Zero
+DrawingPathBuilder outline = new();
+if (!face.TryGetGlyphOutline(glyphIndex, 20, outline) || outline.Build().Verbs.IsEmpty)
+{
+    return 4;
+}
+
+return face.TryRasterizeGlyph(
+    glyphIndex,
+    20,
+    new DrawingGlyphCacheVariant(DrawingFontHintingMode.Normal),
+    out DrawingGlyphRaster raster) &&
+    raster.Info.Width > 0 && raster.Info.Height > 0
     ? 0
-    : 4;
+    : 5;

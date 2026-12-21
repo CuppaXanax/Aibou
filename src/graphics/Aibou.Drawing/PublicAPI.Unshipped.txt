@@ -400,6 +400,8 @@ Aibou.Drawing.DrawingGlyphCache.TryGetOrRasterize(Aibou.Drawing.IDrawingRasterFo
 Aibou.Drawing.IDrawingOpenTypeFontFace
 Aibou.Drawing.IDrawingOpenTypeFontFace.OpenTypeData.get -> System.ReadOnlyMemory<byte>
 Aibou.Drawing.IDrawingOpenTypeFontFace.FaceIndex.get -> int
+Aibou.Drawing.IDrawingColorGlyphFontFace
+Aibou.Drawing.IDrawingColorGlyphFontFace.IsColorGlyph(uint glyphId) -> bool
 Aibou.Drawing.IDrawingFontRasterCapabilities
 Aibou.Drawing.IDrawingFontRasterCapabilities.RasterCapabilities.get -> Aibou.Drawing.DrawingFontRasterCapabilities
 Aibou.Drawing.IDrawingRasterFontFace

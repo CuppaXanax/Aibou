@@ -58,6 +58,15 @@ internal sealed unsafe partial class FreeTypeNativeFace : IDisposable
         }
     }
 
+    internal void SetCharacterSize(nint size26Dot6)
+    {
+        lock (_sync)
+        {
+            int error = FreeTypeNativeApi.SetCharSize(GetHandle(), 0, size26Dot6, 72, 72);
+            FreeTypeNativeError.ThrowIfFailed(error, "character size selection");
+        }
+    }
+
     internal void SelectBitmapStrike(int strikeIndex)
     {
         lock (_sync)
@@ -96,7 +105,7 @@ internal sealed unsafe partial class FreeTypeNativeFace : IDisposable
             FreeTypeNativeError.ThrowIfFailed(error, "glyph load");
 
             FreeTypeNativeAbi.GlyphData glyph = FreeTypeNativeAbi.ReadGlyph(face);
-            if (renderNormal)
+            if (renderNormal && glyph.Format != FreeTypeNativeAbi.GlyphFormatBitmap)
             {
                 IntPtr slot = GetGlyphSlot(face);
                 error = FreeTypeNativeApi.RenderGlyph(slot, FreeTypeNativeAbi.RenderNormal);
@@ -108,12 +117,75 @@ internal sealed unsafe partial class FreeTypeNativeFace : IDisposable
         }
     }
 
-    internal long GetKerning(uint leftGlyph, uint rightGlyph)
+    internal bool TryGetColorGlyphLayer(
+        uint glyphIndex,
+        ref FreeTypeNativeAbi.ColorLayerIterator iterator,
+        out uint layerGlyphIndex,
+        out uint colorIndex)
+    {
+        lock (_sync)
+        {
+            uint layer = 0;
+            uint color = 0;
+            bool found;
+            fixed (FreeTypeNativeAbi.ColorLayerIterator* nativeIterator = &iterator)
+            {
+                found = FreeTypeNativeApi.GetColorGlyphLayer(
+                    GetHandle(), glyphIndex, &layer, &color, nativeIterator) != 0;
+            }
+            layerGlyphIndex = layer;
+            colorIndex = color;
+            return found;
+        }
+    }
+
+    internal IntPtr SelectPalette(ushort paletteIndex)
+    {
+        lock (_sync)
+        {
+            IntPtr palette = IntPtr.Zero;
+            int error = FreeTypeNativeApi.SelectPalette(GetHandle(), paletteIndex, &palette);
+            FreeTypeNativeError.ThrowIfFailed(error, "color palette selection");
+            return palette;
+        }
+    }
+
+    internal FreeTypeNativeAbi.PaletteData GetPaletteData()
+    {
+        lock (_sync)
+        {
+            FreeTypeNativeAbi.PaletteData data = default;
+            int error = FreeTypeNativeApi.GetPaletteData(GetHandle(), &data);
+            FreeTypeNativeError.ThrowIfFailed(error, "color palette metadata lookup");
+            return data;
+        }
+    }
+
+    internal void SetTransformDelta(long x, long y)
+    {
+        lock (_sync)
+        {
+            if (FreeTypeNativeAbi.Uses32BitLong)
+            {
+                int* delta = stackalloc int[FreeTypeNativeAbi.VectorComponentCount] { checked((int)x), checked((int)y) };
+                FreeTypeNativeApi.SetTransform(GetHandle(), null, delta);
+            }
+            else
+            {
+                long* delta = stackalloc long[FreeTypeNativeAbi.VectorComponentCount] { x, y };
+                FreeTypeNativeApi.SetTransform(GetHandle(), null, delta);
+            }
+        }
+    }
+
+    internal long GetKerning(uint leftGlyph, uint rightGlyph, bool unscaled = false)
     {
         lock (_sync)
         {
             byte* vector = stackalloc byte[2 * sizeof(long)];
-            int error = FreeTypeNativeApi.GetKerning(GetHandle(), leftGlyph, rightGlyph, 0, vector);
+            int error = FreeTypeNativeApi.GetKerning(
+                GetHandle(), leftGlyph, rightGlyph,
+                unscaled ? FreeTypeNativeAbi.KerningUnscaled : FreeTypeNativeAbi.LoadDefault, vector);
             FreeTypeNativeError.ThrowIfFailed(error, "kerning lookup");
             return FreeTypeNativeAbi.ReadKerningVector(vector, xComponent: true);
         }
