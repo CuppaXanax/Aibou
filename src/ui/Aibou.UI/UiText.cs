@@ -13,11 +13,13 @@ public class UiText : UiElement
     private int _fontScale = 1;
     private float _fontSize = 10f;
     private IDrawingFontFace _fontFace = DefaultFontFace;
+    private DrawingFontVariations _variations = DrawingFontVariations.Empty;
     private DrawingGlyphRun? _glyphRun;
     private IDrawingTextShaper? _glyphRunShaper;
     private string? _glyphRunText;
     private IDrawingFontFace? _glyphRunFont;
     private float _glyphRunFontSize;
+    private DrawingFontVariations? _glyphRunVariations;
     private bool _glyphRunRightToLeft;
     private bool _glyphRunFailed;
 
@@ -107,6 +109,24 @@ public class UiText : UiElement
         }
     }
 
+    /// <summary>Gets or sets the OpenType variation coordinates used to shape and render this text.</summary>
+    public DrawingFontVariations Variations
+    {
+        get => _variations;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (!_variations.Equals(value))
+            {
+                _variations = value;
+                _glyphRun = null;
+                RetainedGlyphRun = null;
+                _glyphRunFailed = false;
+                MarkLayoutDirty();
+            }
+        }
+    }
+
     /// <summary>Gets or sets the point size used for retained text geometry.</summary>
     public float FontSize
     {
@@ -147,6 +167,7 @@ public class UiText : UiElement
             ReferenceEquals(_glyphRunShaper, shaper) &&
             ReferenceEquals(_glyphRunFont, _fontFace) &&
             _glyphRunFontSize == EffectiveFontSize &&
+            _glyphRunVariations?.Equals(_variations) == true &&
             _glyphRunRightToLeft == rightToLeft &&
             string.Equals(_glyphRunText, Text, StringComparison.Ordinal))
         {
@@ -156,6 +177,7 @@ public class UiText : UiElement
         _glyphRunShaper = shaper;
         _glyphRunFont = _fontFace;
         _glyphRunFontSize = EffectiveFontSize;
+        _glyphRunVariations = _variations;
         _glyphRunText = Text;
         _glyphRunRightToLeft = rightToLeft;
         _glyphRunFailed = false;
@@ -163,7 +185,8 @@ public class UiText : UiElement
         {
             DrawingTextStyle style = new(_fontFace, EffectiveFontSize, DrawingColor.White)
             {
-                Direction = rightToLeft ? DrawingTextDirection.RightToLeft : DrawingTextDirection.Auto
+                Direction = rightToLeft ? DrawingTextDirection.RightToLeft : DrawingTextDirection.Auto,
+                Variations = _variations
             };
             DrawingGlyphRun shaped = shaper.Shape(Text.AsSpan(), style);
             _glyphRun = rightToLeft && shaper is not IDrawingBidiTextShaper

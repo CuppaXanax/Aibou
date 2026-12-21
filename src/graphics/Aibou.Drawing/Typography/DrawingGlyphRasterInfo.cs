@@ -53,7 +53,8 @@ public readonly struct DrawingGlyphRasterInfo
     /// <summary>Gets scaled glyph advance, bearing, and bounds.</summary>
     public DrawingGlyphMetrics Metrics { get; }
 
-    internal int RequiredByteLength =>
+    /// <summary>Gets the minimum number of pixel bytes required, excluding padding after the last row.</summary>
+    public int RequiredByteLength =>
         Height == 0 ? 0 : checked((Height - 1) * RowStrideBytes +
             Width * (PixelFormat == DrawingPixelFormat.A8Unorm ? 1 : 4));
 }

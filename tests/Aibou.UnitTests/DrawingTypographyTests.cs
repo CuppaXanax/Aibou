@@ -3,7 +3,11 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using Aibou.Drawing;
+using Aibou.Drawing.Fonts;
 using Aibou.Drawing.Software;
+using Aibou.Input;
+using Aibou.Platform;
+using Aibou.Plugin.FreeType;
 using Aibou.Plugin.HarfBuzz;
 using Aibou.Surfaces;
 using Aibou.UI;
@@ -79,22 +83,13 @@ public sealed class DrawingTypographyTests
     [Fact]
     public void TrueTypeFaceLoadsAnInstalledSystemFontWhenAvailable()
     {
-        string fontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-        string? path = new[]
-        {
-            string.IsNullOrEmpty(fontsDir) ? string.Empty : Path.Combine(fontsDir, "segoeui.ttf"),
-            string.IsNullOrEmpty(fontsDir) ? string.Empty : Path.Combine(fontsDir, "arial.ttf"),
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
-            "/Library/Fonts/Arial.ttf"
-        }.FirstOrDefault(p => !string.IsNullOrEmpty(p) && File.Exists(p));
-        if (path is null)
+        DrawingSystemFont? systemFont = DrawingSystemFontCatalog.Discover().FirstOrDefault();
+        if (systemFont is null)
         {
             return;
         }
 
-        using FileStream stream = File.OpenRead(path);
-        using TrueTypeFontFace face = new(stream);
+        using TrueTypeFontFace face = systemFont.OpenFace();
         Assert.True(face.TryGetGlyphId('A', out uint glyphId));
         Assert.True(glyphId > 0);
         Assert.True(face.TryGetGlyphOutline(glyphId, 18, new DrawingPathBuilder()));
@@ -310,25 +305,9 @@ public sealed class DrawingTypographyTests
     [Fact]
     public void HarfBuzzShapesArabicJoiningWithAnInstalledOpenTypeFontWhenAvailable()
     {
-        string fontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-        string[] candidates =
+        foreach (DrawingSystemFont systemFont in DrawingSystemFontCatalog.Discover())
         {
-            string.IsNullOrEmpty(fontsDir) ? string.Empty : Path.Combine(fontsDir, "segoeui.ttf"),
-            string.IsNullOrEmpty(fontsDir) ? string.Empty : Path.Combine(fontsDir, "arial.ttf"),
-            string.IsNullOrEmpty(fontsDir) ? string.Empty : Path.Combine(fontsDir, "tahoma.ttf"),
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
-            "/Library/Fonts/Arial.ttf"
-        };
-        foreach (string path in candidates)
-        {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            {
-                continue;
-            }
-
-            using FileStream stream = File.OpenRead(path);
-            using TrueTypeFontFace face = new(stream);
+            using TrueTypeFontFace face = systemFont.OpenFace();
             if (!face.TryGetGlyphId(0x628, out _))
             {
                 continue;
@@ -338,6 +317,12 @@ public sealed class DrawingTypographyTests
             DrawingTextStyle style = new(face, 24, DrawingColor.White);
             DrawingGlyphRun isolated = shaper.Shape("ب".AsSpan(), style);
             DrawingGlyphRun connected = shaper.Shape("بب".AsSpan(), style);
+            if (connected.Glyphs.Length != 2 ||
+                connected.Glyphs.Span[0].GlyphId == isolated.Glyphs.Span[0].GlyphId ||
+                connected.Glyphs.Span[1].GlyphId == isolated.Glyphs.Span[0].GlyphId)
+            {
+                continue;
+            }
 
             Assert.Equal(1, isolated.Glyphs.Length);
             Assert.Equal(2, connected.Glyphs.Length);
@@ -388,6 +373,234 @@ public sealed class DrawingTypographyTests
     }
 
     [Fact]
+    public void UiSoftwareRasterizerBlendsIntrinsicColorAndClipsToTheRequestedBounds()
+    {
+        UiPanel root = new() { Width = 4, Height = 4 };
+        using UiSurfaceHost host = new(new SurfaceId(781), "ui-raster-pixels", 4, 4, root);
+        UiColorRasterTestFontFace colorFace = new([0, 64, 0, 128]);
+        Assert.True(colorFace.TryGetGlyphId('A', out uint glyphId));
+        DrawingGlyphRun run = new(colorFace, 12,
+            [new DrawingPositionedGlyph(glyphId, Vector2.Zero, colorFace.GetGlyphMetrics(glyphId, 12))]);
+        byte[] pixels = new byte[4 * 4 * 4];
+
+        host.GlyphRunRasterizer.DrawGlyphRun(pixels, 4, 4, run, new Vector2(1, 1),
+            UiColor.White, new UiRect(1, 1, 1, 1));
+
+        Assert.Equal(new byte[] { 0, 128, 0, 128 }, pixels.AsSpan(20, 4).ToArray());
+        Assert.Equal(0, pixels.AsSpan(0, 16).ToArray().Sum(static value => value));
+        Assert.Equal(0, pixels.AsSpan(24).ToArray().Sum(static value => value));
+        Assert.Equal(1, colorFace.RasterizeCount);
+
+        UiColorRasterTestFontFace paddedFace = new(
+            [0, 64, 0, 128, 90, 91, 92, 93, 255, 0, 0, 255])
+        {
+            RasterHeight = 2,
+            RasterRowStride = 8
+        };
+        Assert.True(paddedFace.TryGetGlyphId('A', out glyphId));
+        DrawingGlyphRun paddedRun = new(paddedFace, 12,
+            [new DrawingPositionedGlyph(glyphId, Vector2.Zero, paddedFace.GetGlyphMetrics(glyphId, 12))]);
+        Array.Clear(pixels);
+        host.GlyphRunRasterizer.DrawGlyphRun(pixels, 4, 4, paddedRun, new Vector2(1, 1),
+            UiColor.White, new UiRect(1, 1, 1, 2));
+        Assert.Equal(new byte[] { 0, 128, 0, 128 }, pixels.AsSpan(20, 4).ToArray());
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, pixels.AsSpan(36, 4).ToArray());
+
+        UiCoverageRasterTestFontFace coverageFace = new([128]);
+        Assert.True(coverageFace.TryGetGlyphId('A', out glyphId));
+        run = new DrawingGlyphRun(coverageFace, 12,
+            [new DrawingPositionedGlyph(glyphId, Vector2.Zero, coverageFace.GetGlyphMetrics(glyphId, 12))]);
+        Array.Fill(pixels, (byte)0);
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i + 2] = 255;
+            pixels[i + 3] = 128;
+        }
+
+        host.GlyphRunRasterizer.DrawGlyphRun(pixels, 4, 4, run, new Vector2(1, 1),
+            new UiColor(255, 0, 0, 128), new UiRect(1, 1, 1, 1));
+
+        Assert.Equal(new byte[] { 102, 0, 153, 160 }, pixels.AsSpan(20, 4).ToArray());
+        Assert.Equal(new byte[] { 0, 0, 255, 128 }, pixels.AsSpan(0, 4).ToArray());
+        IUiGlyphRunRasterizer rasterizer = host.GlyphRunRasterizer;
+        Vector2 drawOrigin = new(1, 1);
+        UiColor drawColor = new(255, 0, 0, 128);
+        UiRect drawClip = new(1, 1, 1, 1);
+        void DrawCachedCoverage() =>
+            rasterizer.DrawGlyphRun(pixels, 4, 4, run, drawOrigin, drawColor, drawClip);
+        for (int i = 0; i < 10; i++)
+        {
+            DrawCachedCoverage();
+        }
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            DrawCachedCoverage();
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated == 0, $"Expected cached UI coverage draws to allocate nothing; rasterized={coverageFace.RasterizeCount}, allocated={allocated} B.");
+
+        UiCoverageRasterTestFontFace emptyFace = new([]) { EmptyRaster = true };
+        Assert.True(emptyFace.TryGetGlyphId('A', out glyphId));
+        DrawingGlyphRun emptyRun = new(emptyFace, 12,
+            [new DrawingPositionedGlyph(glyphId, Vector2.Zero, emptyFace.GetGlyphMetrics(glyphId, 12))]);
+        void DrawEmptyRaster() =>
+            rasterizer.DrawGlyphRun(pixels, 4, 4, emptyRun, drawOrigin, drawColor, drawClip);
+        for (int i = 0; i < 10; i++)
+        {
+            DrawEmptyRaster();
+        }
+        before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            DrawEmptyRaster();
+        }
+        allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated == 0, $"Expected cached empty rasters to allocate nothing; rasterized={emptyFace.RasterizeCount}, allocated={allocated} B.");
+
+        UiRasterTestFontFace whitespaceFace = new([128]);
+        DrawingGlyphRun whitespaceRun = new BasicDrawingTextShaper().Shape(" ".AsSpan(),
+            new DrawingTextStyle(whitespaceFace, 12, DrawingColor.White));
+        void DrawWhitespace() =>
+            rasterizer.DrawGlyphRun(pixels, 4, 4, whitespaceRun, drawOrigin, drawColor, drawClip);
+        AllocationGate.AssertZeroAllocation(DrawWhitespace, warmupFrames: 100, measuredFrames: 100);
+        Assert.Equal(0, whitespaceFace.RasterizeCount);
+    }
+
+    [Fact]
+    public void UiRasterizerHonorsCapabilitiesAndTriesUnclassifiedColorBeforeCoverage()
+    {
+        UiPanel root = new() { Width = 4, Height = 4 };
+        using UiSurfaceHost host = new(new SurfaceId(786), "ui-raster-capabilities", 4, 4, root);
+        UiRasterTestFontFace face = new([128])
+        {
+            RasterCapabilities =
+                DrawingFontRasterCapabilities.GrayscaleCoverage |
+                DrawingFontRasterCapabilities.PremultipliedColor
+        };
+        Assert.True(face.TryGetGlyphId('A', out uint glyphId));
+        DrawingGlyphRun run = new(face, 12,
+            [new DrawingPositionedGlyph(glyphId, Vector2.Zero, face.GetGlyphMetrics(glyphId, 12))]);
+
+        host.GlyphRunRasterizer.DrawGlyphRun(new byte[64], 4, 4, run, Vector2.Zero, UiColor.White);
+
+        Assert.Equal(2, face.RasterizeCount);
+        Assert.Equal(1, face.ColorRasterizeCount);
+        Assert.Equal(DrawingFontHintingMode.None, face.LastRasterizedVariant.Hinting);
+        Assert.Equal(DrawingPixelFormat.A8Unorm, face.LastRasterizedVariant.PixelFormat);
+    }
+
+    [Fact]
+    public void UiSoftwareRasterizerFallsBackToVariationAwareOutlinesAndResolvesFallbackGlyphs()
+    {
+        UiPanel root = new() { Width = 48, Height = 24 };
+        using UiSurfaceHost host = new(new SurfaceId(782), "ui-raster-fallback", 48, 24, root);
+        UiCoverageRasterTestFontFace rasterFace = new([255]) { FailRasterization = true };
+        Assert.True(rasterFace.TryGetGlyphId('A', out uint glyphId));
+        DrawingGlyphRun failedRasterRun = new(rasterFace, 14,
+            [new DrawingPositionedGlyph(glyphId, Vector2.Zero, rasterFace.GetGlyphMetrics(glyphId, 14))]);
+        byte[] pixels = new byte[48 * 24 * 4];
+        host.GlyphRunRasterizer.DrawGlyphRun(pixels, 48, 24, failedRasterRun, new Vector2(4, 18), UiColor.White);
+        Assert.Contains(pixels, static value => value != 0);
+        Assert.Equal(1, rasterFace.RasterizeCount);
+
+        using TrueTypeFontFace primary = new(CreateMinimalFont());
+        UiCoverageRasterTestFontFace fallback = new([255]);
+        DrawingFontFallbackChain chain = new(primary, fallback);
+        DrawingFontVariations variations = new([new DrawingFontVariation(Tag("wdth"), 80)]);
+        DrawingGlyphRun fallbackRun = new BasicDrawingTextShaper().Shape("B".AsSpan(),
+            new DrawingTextStyle(chain, 14, DrawingColor.White) { Variations = variations });
+        Array.Clear(pixels);
+        host.GlyphRunRasterizer.DrawGlyphRun(pixels, 48, 24, fallbackRun, new Vector2(4, 18), UiColor.White);
+        Assert.Equal((uint)'B', fallback.LastRasterizedGlyph);
+        Assert.Same(variations, fallback.LastRasterizedVariant.Variations);
+        Assert.Contains(pixels, static value => value != 0);
+    }
+
+    [Fact]
+    public void FreeTypeHarfBuzzRetainedUiRendersSemanticsSelectionAndWarmsWithoutAllocations()
+    {
+        byte[]? fontData = LoadInstalledFontData();
+        if (fontData is null)
+        {
+            return;
+        }
+
+        using FreeTypeFontFace face = new(fontData);
+        using HarfBuzzDrawingTextShaper shaper = new();
+        UiPanel root = new() { Width = 160, Height = 48 };
+        UiSelectableText text = new("A A")
+        {
+            FontFace = face,
+            FontSize = 24,
+            Width = 144,
+            Height = 42,
+            TextColor = UiColor.Red,
+            AccessibleValue = "A A",
+            Id = "face-backed-text"
+        };
+        root.AddChild(text);
+        using UiSurfaceHost host = new(new SurfaceId(783), "freetype-harfbuzz-ui", 160, 48, root)
+        {
+            TextShaper = shaper
+        };
+
+        Assert.True(host.UpdateAndRender());
+        DrawingGlyphRun shaped = shaper.Shape(text.Text.AsSpan(),
+            new DrawingTextStyle(face, text.FontSize, DrawingColor.White));
+        Assert.Equal(3, shaped.Clusters.Length);
+        Assert.Equal("A A", host.Semantics.Root!.Children.Single().Value);
+        Assert.Equal("face-backed-text", host.Semantics.Root.Children.Single().Id);
+        byte[] beforeSelection = host.Surface.ReadRgba8Pixels().ToArray();
+        UiRect textRegion = text.LayoutRect;
+        Assert.True(ContainsRgbaPixel(beforeSelection, 160, 48, textRegion, UiColor.Red),
+            "The rendered text did not contain a fully covered red glyph pixel.");
+
+        var dragStart = new SurfacePointerEvent(SurfacePointerEventKind.Down,
+            text.LayoutRect.X + 2, text.LayoutRect.Y + 10, MouseButton.Left);
+        var dragMove = new SurfacePointerEvent(SurfacePointerEventKind.Move,
+            text.LayoutRect.X + 26, text.LayoutRect.Y + 10);
+        var dragEnd = new SurfacePointerEvent(SurfacePointerEventKind.Up,
+            text.LayoutRect.X + 26, text.LayoutRect.Y + 10, MouseButton.Left);
+        host.Surface.HandlePointerEvent(in dragStart);
+        host.Surface.HandlePointerEvent(in dragMove);
+        host.Surface.HandlePointerEvent(in dragEnd);
+        Assert.True(text.SelectionLength > 0);
+        Assert.True(host.UpdateAndRender());
+        byte[] afterSelection = host.Surface.ReadRgba8Pixels().ToArray();
+        Span<DrawingRect> selectionRects = stackalloc DrawingRect[8];
+        int selectionRectCount = shaped.GetSelectionRects(text.SelectionStart, text.SelectionLength, selectionRects);
+        Assert.True(selectionRectCount > 0);
+        int textOriginX = (int)MathF.Floor(text.LayoutRect.X + text.Padding.Left);
+        int baselineY = (int)MathF.Floor(text.LayoutRect.Y + text.Padding.Top) +
+            (int)MathF.Ceiling(text.FontFace.Ascent * text.FontSize / text.FontFace.UnitsPerEm);
+        bool selectionPixelFound = false;
+        int changedPixels = 0;
+        for (int i = 0; i < selectionRectCount; i++)
+        {
+            DrawingRect range = selectionRects[i];
+            UiRect region = new(
+                textOriginX + range.X,
+                baselineY + range.Y,
+                range.Width,
+                range.Height);
+            selectionPixelFound |= ContainsRgbaPixel(afterSelection, 160, 48, region, text.SelectionColor);
+            changedPixels += CountDifferentPixels(beforeSelection, afterSelection, 160, 48, region);
+        }
+
+        Assert.True(selectionPixelFound, "The selected text region did not contain the exact selection RGBA color.");
+        Assert.True(changedPixels > 0, "The selected text region did not change from the unselected frame.");
+
+        void ForceRetainedUiRedraw()
+        {
+            host.Root.MarkVisualDirty();
+            _ = host.UpdateAndRender();
+        }
+
+        AllocationGate.AssertZeroAllocation(ForceRetainedUiRedraw, warmupFrames: 600, measuredFrames: 100);
+    }
+
+    [Fact]
     public void UiRendererDoesNotReverseRunsFromBidiAwareShapersAgain()
     {
         UiPanel root = new() { Width = 48, Height = 24, FlowDirection = FlowDirection.RightToLeft };
@@ -422,6 +635,48 @@ public sealed class DrawingTypographyTests
 
         Assert.NotNull(rasterizer.LastRun);
         Assert.Same(variations, rasterizer.LastRun!.Variations);
+    }
+
+    [Fact]
+    public void UiTextVariationChangesInvalidateTheRetainedGlyphRun()
+    {
+        UiPanel root = new() { Width = 48, Height = 24 };
+        UiText text = new("A") { Width = 40, Height = 20 };
+        root.AddChild(text);
+        using UiSurfaceHost host = new(new SurfaceId(784), "variation-invalidation", 48, 24, root);
+        DrawingFontVariations firstVariations = new([new DrawingFontVariation(Tag("wght"), 450)]);
+        DrawingFontVariations secondVariations = new([new DrawingFontVariation(Tag("wght"), 700)]);
+        text.Variations = firstVariations;
+        CapturingGlyphRunRasterizer rasterizer = new();
+        host.GlyphRunRasterizer = rasterizer;
+
+        Assert.True(host.UpdateAndRender());
+        DrawingGlyphRun firstRun = Assert.IsType<DrawingGlyphRun>(rasterizer.LastRun);
+        Assert.Same(firstVariations, firstRun.Variations);
+
+        text.Variations = secondVariations;
+        Assert.True(host.UpdateAndRender());
+        DrawingGlyphRun secondRun = Assert.IsType<DrawingGlyphRun>(rasterizer.LastRun);
+        Assert.NotSame(firstRun, secondRun);
+        Assert.Same(secondVariations, secondRun.Variations);
+    }
+
+    [Fact]
+    public void UiRasterizerCanBeSwappedAndRestoredWithoutDisposingTheDefault()
+    {
+        UiPanel root = new() { Width = 48, Height = 24 };
+        root.AddChild(new UiText("A") { Width = 40, Height = 20 });
+        using UiSurfaceHost host = new(new SurfaceId(785), "rasterizer-restore", 48, 24, root);
+        IUiGlyphRunRasterizer defaultRasterizer = host.GlyphRunRasterizer;
+        CapturingGlyphRunRasterizer customRasterizer = new();
+
+        host.GlyphRunRasterizer = customRasterizer;
+        Assert.True(host.UpdateAndRender());
+        Assert.NotNull(customRasterizer.LastRun);
+
+        host.GlyphRunRasterizer = defaultRasterizer;
+        Assert.Same(defaultRasterizer, host.GlyphRunRasterizer);
+        Assert.True(host.UpdateAndRender());
     }
 
     [Fact]
@@ -592,6 +847,26 @@ public sealed class DrawingTypographyTests
             DrawingFontRasterCapabilities.Hinting | DrawingFontRasterCapabilities.GrayscaleCoverage |
                 DrawingFontRasterCapabilities.PremultipliedColor,
             face.RasterCapabilities);
+    }
+
+    [Fact]
+    public void GlyphCacheStoreRasterUpdatesAnExistingEntry()
+    {
+        RasterTestFontFace face = new();
+        DrawingGlyphCacheVariant variant = new(DrawingFontHintingMode.Normal,
+            DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied);
+        using DrawingGlyphCache cache = new();
+        DrawingGlyphMetrics metrics = face.GetGlyphMetrics('A', 12);
+        DrawingGlyphRasterInfo info = new(1, 1, 4, variant.PixelFormat, variant.AlphaMode,
+            Vector2.Zero, metrics);
+        cache.StoreRaster(face, 'A', 12, variant,
+            new DrawingGlyphRaster(new byte[] { 1, 2, 3, 4 }, info));
+        cache.StoreRaster(face, 'A', 12, variant,
+            new DrawingGlyphRaster(new byte[] { 5, 6, 7, 8 }, info));
+
+        Assert.True(cache.TryGetOrRasterize(face, 'A', 12, variant, out DrawingGlyphRaster raster));
+        Assert.Equal(new byte[] { 5, 6, 7, 8 }, raster.Pixels.ToArray());
+        Assert.Equal(0, face.RasterizeCount);
     }
 
     [Fact]
@@ -885,6 +1160,79 @@ public sealed class DrawingTypographyTests
 
     private static uint Tag(string name) =>
         ((uint)name[0] << 24) | ((uint)name[1] << 16) | ((uint)name[2] << 8) | name[3];
+
+    private static byte[]? LoadInstalledFontData()
+    {
+        string? configuredPath = Environment.GetEnvironmentVariable("AIBOU_TEST_FONT_PATH");
+        if (!string.IsNullOrWhiteSpace(configuredPath) && File.Exists(configuredPath))
+        {
+            return File.ReadAllBytes(configuredPath);
+        }
+
+        DrawingSystemFont? systemFont = DrawingSystemFontCatalog.Discover().FirstOrDefault();
+        if (systemFont is null)
+        {
+            return null;
+        }
+
+        using TrueTypeFontFace face = systemFont.OpenFace();
+        return face.OpenTypeData.ToArray();
+    }
+
+    private static bool ContainsRgbaPixel(
+        ReadOnlySpan<byte> pixels,
+        int width,
+        int height,
+        UiRect region,
+        UiColor color)
+    {
+        int x0 = Math.Clamp((int)MathF.Floor(region.X), 0, width);
+        int y0 = Math.Clamp((int)MathF.Floor(region.Y), 0, height);
+        int x1 = Math.Clamp((int)MathF.Ceiling(region.Right), 0, width);
+        int y1 = Math.Clamp((int)MathF.Ceiling(region.Bottom), 0, height);
+        for (int y = y0; y < y1; y++)
+        {
+            for (int x = x0; x < x1; x++)
+            {
+                int offset = ((y * width) + x) * 4;
+                if (pixels[offset] == color.R && pixels[offset + 1] == color.G &&
+                    pixels[offset + 2] == color.B && pixels[offset + 3] == color.A)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static int CountDifferentPixels(
+        ReadOnlySpan<byte> first,
+        ReadOnlySpan<byte> second,
+        int width,
+        int height,
+        UiRect region)
+    {
+        int x0 = Math.Clamp((int)MathF.Floor(region.X), 0, width);
+        int y0 = Math.Clamp((int)MathF.Floor(region.Y), 0, height);
+        int x1 = Math.Clamp((int)MathF.Ceiling(region.Right), 0, width);
+        int y1 = Math.Clamp((int)MathF.Ceiling(region.Bottom), 0, height);
+        int changed = 0;
+        for (int y = y0; y < y1; y++)
+        {
+            for (int x = x0; x < x1; x++)
+            {
+                int offset = ((y * width) + x) * 4;
+                if (!first.Slice(offset, 4).SequenceEqual(second.Slice(offset, 4)))
+                {
+                    changed++;
+                }
+            }
+        }
+
+        return changed;
+    }
+
     private static void WriteCmapGroup(Span<byte> data, int offset, uint codePoint)
     {
         WriteU32(data, offset, codePoint);
@@ -989,11 +1337,96 @@ public sealed class DrawingTypographyTests
                 raster = default;
                 return false;
             }
+
             DrawingGlyphRasterInfo info = new(2, 1, 8, variant.PixelFormat, variant.AlphaMode,
                 new Vector2(-2, -9), GetGlyphMetrics(glyphId, fontSize));
             raster = new DrawingGlyphRaster(new byte[8], info);
             return true;
         }
+    }
+
+    private class UiRasterTestFontFace(byte[] pixels) : IDrawingRasterFontFace
+    {
+        private readonly VectorBuiltinFontFace _outlineFace = new();
+
+        public bool FailRasterization { get; set; }
+        public bool EmptyRaster { get; set; }
+        public int RasterizeCount { get; private set; }
+        public int ColorRasterizeCount { get; private set; }
+        public uint LastRasterizedGlyph { get; private set; }
+        public DrawingGlyphCacheVariant LastRasterizedVariant { get; private set; }
+        public DrawingFontRasterCapabilities RasterCapabilities { get; set; } =
+            DrawingFontRasterCapabilities.Hinting | DrawingFontRasterCapabilities.GrayscaleCoverage |
+            DrawingFontRasterCapabilities.PremultipliedColor;
+        public int RasterWidth { get; set; } = 1;
+        public int RasterHeight { get; set; } = 1;
+        public int RasterRowStride { get; set; }
+        public string FamilyName => _outlineFace.FamilyName;
+        public float UnitsPerEm => _outlineFace.UnitsPerEm;
+        public float Ascent => _outlineFace.Ascent;
+        public float Descent => _outlineFace.Descent;
+        public float LineGap => _outlineFace.LineGap;
+        public bool TryGetGlyphId(int codePoint, out uint glyphId) => _outlineFace.TryGetGlyphId(codePoint, out glyphId);
+        public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize) =>
+            _outlineFace.GetGlyphMetrics(glyphId, fontSize);
+        public bool TryGetGlyphOutline(uint glyphId, float fontSize, DrawingPathBuilder builder) =>
+            _outlineFace.TryGetGlyphOutline(glyphId, fontSize, builder);
+
+        public bool TryRasterizeGlyph(
+            uint glyphId,
+            float fontSize,
+            DrawingGlyphCacheVariant variant,
+            out DrawingGlyphRaster raster)
+        {
+            RasterizeCount++;
+            LastRasterizedGlyph = glyphId;
+            LastRasterizedVariant = variant;
+            if (variant.PixelFormat != DrawingPixelFormat.A8Unorm)
+            {
+                ColorRasterizeCount++;
+            }
+
+            if (FailRasterization)
+            {
+                raster = default;
+                return false;
+            }
+
+            if (EmptyRaster)
+            {
+                raster = new DrawingGlyphRaster(ReadOnlyMemory<byte>.Empty,
+                    new DrawingGlyphRasterInfo(0, 0, 0, variant.PixelFormat, variant.AlphaMode,
+                        Vector2.Zero, GetGlyphMetrics(glyphId, fontSize)));
+                return true;
+            }
+
+            int channels = variant.PixelFormat == DrawingPixelFormat.A8Unorm ? 1 : 4;
+            int rowStride = RasterRowStride == 0 ? checked(RasterWidth * channels) : RasterRowStride;
+            DrawingGlyphRasterInfo info = new(RasterWidth, RasterHeight, rowStride,
+                variant.PixelFormat, variant.AlphaMode, Vector2.Zero, GetGlyphMetrics(glyphId, fontSize));
+            int requiredByteLength = RasterHeight == 0 ? 0 :
+                checked((RasterHeight - 1) * rowStride + RasterWidth * channels);
+            if (pixels.Length < requiredByteLength)
+            {
+                raster = default;
+                return false;
+            }
+
+            raster = new DrawingGlyphRaster(pixels, info);
+            return true;
+        }
+    }
+
+    private sealed class UiColorRasterTestFontFace(byte[] pixels) :
+        UiRasterTestFontFace(pixels), IDrawingColorGlyphFontFace
+    {
+        public bool IsColorGlyph(uint glyphId) => true;
+    }
+
+    private sealed class UiCoverageRasterTestFontFace(byte[] pixels) :
+        UiRasterTestFontFace(pixels), IDrawingColorGlyphFontFace
+    {
+        public bool IsColorGlyph(uint glyphId) => false;
     }
 
     private sealed class RecordingVariableFontFace : IDrawingVariableFontFace

@@ -21,7 +21,11 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Vfx\Aibou.Vfx.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing\Aibou.Drawing.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Fonts\Aibou.Drawing.Fonts.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
+    <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.FreeType\Aibou.Plugin.FreeType.csproj" />
+    <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.HarfBuzz\Aibou.Plugin.HarfBuzz.csproj" />
+    <ProjectReference Include="..\..\src\ui\Aibou.UI\Aibou.UI.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Gpu\Aibou.Drawing.Gpu.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation\Aibou.Animation.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.World\Aibou.World.csproj" />

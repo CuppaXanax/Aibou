@@ -110,6 +110,7 @@ benchmark executable exposes these fixed workload suites:
 | Mixed headless end-to-end | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --e2e` |
 | VFX | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --vfx` |
 | Drawing | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --drawing` |
+| UI typography raster | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --typography` uses the installed-font catalog (or `AIBOU_TEST_FONT_PATH`), shapes with FreeType + HarfBuzz, warms the UI glyph cache, then measures cached raster draws for content and spaces. A Windows/.NET 11.0.1 run with Arial measured 23,791 iterations/s and 0 B allocated across 10,000 iterations; throughput is observational, not a threshold. |
 | Scene stress | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --scene-suite` |
 | Virtual geometry | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --vg-bench --ci` |
 | GPU stress | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --gpu` |

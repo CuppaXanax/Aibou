@@ -39,6 +39,11 @@ public static class Program
             DrawingBenchmarkRunner.Run();
             return;
         }
+        if (args.Contains("--typography"))
+        {
+            TypographyBenchmarkRunner.Run();
+            return;
+        }
         if (args.Contains("--math"))
         {
             MathBenchmarkRunner.Run();
