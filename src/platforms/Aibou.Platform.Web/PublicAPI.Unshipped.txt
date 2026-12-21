@@ -39,6 +39,7 @@ Aibou.Platform.Web.WebPlatformHostExtensions
 Aibou.Platform.Web.WebPlatformInterop
 Aibou.Platform.Web.WebPlatformSubsystem
 Aibou.Platform.Web.WebPlatformSubsystem.AccessibilitySettings.get -> Aibou.Platform.IAccessibilitySettings!
+Aibou.Platform.Web.WebPlatformSubsystem.AccessibilityTransport.get -> Aibou.Platform.IPlatformAccessibilityTransport!
 Aibou.Platform.Web.WebPlatformSubsystem.Clipboard.get -> Aibou.Platform.IClipboard!
 Aibou.Platform.Web.WebPlatformSubsystem.CanvasWindow.get -> Aibou.Platform.Web.WebCanvasWindow!
 Aibou.Platform.Web.WebPlatformSubsystem.Dispose() -> void

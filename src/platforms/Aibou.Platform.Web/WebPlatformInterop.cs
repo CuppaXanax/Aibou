@@ -14,11 +14,32 @@ public static partial class WebPlatformInterop
     private static WebCanvasWindow? _activeWindow;
     private static WebInputState? _activeInput;
     private static WebAccessibilitySettings? _activeAccessibilitySettings;
+    private static WebPlatformAccessibilityTransport? _activeAccessibilityTransport;
     private const int DefaultBundleTimeoutMilliseconds = 60_000;
     private static int _nextBundleRequestId;
     private static readonly ConcurrentDictionary<int, TaskCompletionSource<byte[]>> BundleRequests = new();
 
     internal static bool IsActive(WebCanvasWindow window) => _initialized && ReferenceEquals(_activeWindow, window);
+
+    internal static bool TryRegisterAccessibilityTransport(WebPlatformAccessibilityTransport transport)
+    {
+        if (!_initialized || _activeWindow is null ||
+            (_activeAccessibilityTransport is not null && !ReferenceEquals(_activeAccessibilityTransport, transport)))
+        {
+            return false;
+        }
+
+        _activeAccessibilityTransport = transport;
+        return true;
+    }
+
+    internal static void UnregisterAccessibilityTransport(WebPlatformAccessibilityTransport transport)
+    {
+        if (ReferenceEquals(_activeAccessibilityTransport, transport))
+        {
+            _activeAccessibilityTransport = null;
+        }
+    }
 
     /// <summary>
     /// Imports the browser platform JavaScript module, binds active window and input callbacks, and attaches DOM listeners to the specified canvas element.
@@ -123,9 +144,11 @@ public static partial class WebPlatformInterop
             return;
         }
 
+        _activeAccessibilityTransport?.Detach();
         _activeWindow = null;
         _activeInput = null;
         _activeAccessibilitySettings = null;
+        _activeAccessibilityTransport = null;
         if (_initialized)
         {
             Detach(window.CanvasElementId);
@@ -146,6 +169,27 @@ public static partial class WebPlatformInterop
 
     [JSImport("writeClipboardText", "aibouPlatform")]
     internal static partial Task WriteClipboardTextAsync(string text);
+
+    [JSImport("attachAccessibility", "aibouPlatform")]
+    internal static partial bool AttachAccessibility(string canvasElementId, string treeJson);
+
+    [JSImport("updateAccessibilityTree", "aibouPlatform")]
+    internal static partial bool UpdateAccessibilityTree(string canvasElementId, string treeJson);
+
+    [JSImport("announceAccessibility", "aibouPlatform")]
+    internal static partial bool AnnounceAccessibility(string canvasElementId, string announcementJson);
+
+    [JSImport("beginAccessibilityTextInput", "aibouPlatform")]
+    internal static partial bool BeginAccessibilityTextInput(string canvasElementId, string snapshotJson);
+
+    [JSImport("updateAccessibilityTextInput", "aibouPlatform")]
+    internal static partial bool UpdateAccessibilityTextInput(string canvasElementId, string snapshotJson);
+
+    [JSImport("endAccessibilityTextInput", "aibouPlatform")]
+    internal static partial void EndAccessibilityTextInput(string canvasElementId, string stableId);
+
+    [JSImport("detachAccessibility", "aibouPlatform")]
+    internal static partial void DetachAccessibility(string canvasElementId);
 
     // JSImport's Task return tracks promise completion but does not marshal its resolved byte[] in an AOT-safe way.
     // Passing a request ID and returning the typed array through this JSExport callback avoids JSObject lifetime management.
@@ -197,4 +241,12 @@ public static partial class WebPlatformInterop
     [JSExport]
     internal static void OnPointerMove(float x, float y, float movementX, float movementY) =>
         _activeInput?.OnDomPointerMove(x, y, movementX, movementY);
+
+    [JSExport]
+    internal static bool OnAccessibilityAction(string json) =>
+        _activeAccessibilityTransport?.HandleAction(json) ?? false;
+
+    [JSExport]
+    internal static bool OnAccessibilityTextEdit(string json) =>
+        _activeAccessibilityTransport?.HandleTextEdit(json) ?? false;
 }

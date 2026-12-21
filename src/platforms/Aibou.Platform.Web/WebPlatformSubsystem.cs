@@ -10,6 +10,7 @@ public sealed class WebPlatformSubsystem : IPlatformSubsystem
     private readonly WebCanvasWindow _window;
     private readonly WebInputState _input;
     private readonly WebAccessibilitySettings _accessibilitySettings;
+    private readonly IPlatformAccessibilityTransport _accessibilityTransport;
     private readonly IClipboard _clipboard;
 
     /// <inheritdoc />
@@ -23,6 +24,8 @@ public sealed class WebPlatformSubsystem : IPlatformSubsystem
     public IInputState Input => _input;
     /// <inheritdoc />
     public IAccessibilitySettings AccessibilitySettings => _accessibilitySettings;
+    /// <summary>Gets the browser-backed retained accessibility transport.</summary>
+    public IPlatformAccessibilityTransport AccessibilityTransport => _accessibilityTransport;
     /// <inheritdoc />
     public IClipboard Clipboard => _clipboard;
     /// <summary>Gets the canvas window.</summary>
@@ -47,6 +50,7 @@ public sealed class WebPlatformSubsystem : IPlatformSubsystem
         _input = new WebInputState();
         _accessibilitySettings = new WebAccessibilitySettings();
         _clipboard = new WebClipboard();
+        _accessibilityTransport = new WebPlatformAccessibilityTransport(canvasElementId);
         _window = new WebCanvasWindow(options, _input, canvasElementId);
     }
 

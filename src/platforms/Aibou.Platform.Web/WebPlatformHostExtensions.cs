@@ -21,6 +21,8 @@ public static class WebPlatformHostExtensions
         builder.AddSingleton<IWindow>(sp => sp.GetRequiredService<WebPlatformSubsystem>().Window);
         builder.AddSingleton<IInputState>(sp => sp.GetRequiredService<WebPlatformSubsystem>().Input);
         builder.AddSingleton<IAccessibilitySettings>(sp => sp.GetRequiredService<WebPlatformSubsystem>().AccessibilitySettings);
+        builder.AddSingleton<IPlatformAccessibilityTransport>(
+            sp => sp.GetRequiredService<WebPlatformSubsystem>().AccessibilityTransport);
         builder.AddSingleton<IClipboard>(sp => sp.GetRequiredService<WebPlatformSubsystem>().Clipboard);
         return builder;
     }
