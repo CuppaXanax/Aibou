@@ -4,14 +4,14 @@
     <RootNamespace>Aibou.Plugin.FreeType</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="FreeTypeSharp" Version="3.1.0" />
+    <PackageReference Include="FreeTypeSharp" Version="3.1.0" ExcludeAssets="compile;runtime" />
     <ProjectReference Include="..\..\graphics\Aibou.Drawing\Aibou.Drawing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="buildTransitive\Aibou.Plugin.FreeType.targets" Pack="true" PackagePath="buildTransitive\Aibou.Plugin.FreeType.targets" Visible="false" />
-    <None Include="$(IntermediateOutputPath)native\browser-wasm\libfreetype.a"
+    <None Include="$(IntermediateOutputPath)native\browser-wasm\freetype.a"
           Pack="true"
-          PackagePath="runtimes\browser-wasm\native\libfreetype.a"
+          PackagePath="runtimes\browser-wasm\native\freetype.a"
           Visible="false"
           Condition="'$(RuntimeIdentifier)' == 'browser-wasm'" />
     <None Include="$(IntermediateOutputPath)native\browser-wasm\libpng.a"
@@ -41,8 +41,8 @@
           Condition="'$(RuntimeIdentifier)' == 'browser-wasm'" />
   </ItemGroup>
   <Target Name="BuildFreeTypeBrowserWasmArchive"
-          BeforeTargets="PrepareForBuild"
+          BeforeTargets="PrepareForBuild;Build"
           Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(DesignTimeBuild)' != 'true'">
-    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\..\scripts\build-freetype-wasm.ps1&quot; -OutputPath &quot;$(IntermediateOutputPath)native\browser-wasm\libfreetype.a&quot;" />
+    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\..\scripts\build-freetype-wasm.ps1&quot; -OutputPath &quot;$(IntermediateOutputPath)native\browser-wasm\freetype.a&quot;" />
   </Target>
 </Project>

@@ -1,13 +1,13 @@
 <Project>
   <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
-    <NativeFileReference Include="$(MSBuildThisFileDirectory)..\runtimes\browser-wasm\native\libfreetype.a" />
+    <NativeFileReference Include="$(MSBuildThisFileDirectory)..\runtimes\browser-wasm\native\freetype.a" />
     <NativeFileReference Include="$(MSBuildThisFileDirectory)..\runtimes\browser-wasm\native\libpng.a" />
     <NativeFileReference Include="$(MSBuildThisFileDirectory)..\runtimes\browser-wasm\native\libz.a" />
   </ItemGroup>
   <Target Name="VerifyAibouFreeTypeWasmArchive"
           BeforeTargets="_WasmCompileNativeSourceFiles"
           Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
-    <Error Condition="!Exists('$(MSBuildThisFileDirectory)..\runtimes\browser-wasm\native\libfreetype.a')"
+    <Error Condition="!Exists('$(MSBuildThisFileDirectory)..\runtimes\browser-wasm\native\freetype.a')"
            Text="Aibou.Plugin.FreeType requires its browser-WASM FreeType archive. Pack the plugin with -r browser-wasm and the wasm-tools workload." />
     <Error Condition="!Exists('$(MSBuildThisFileDirectory)..\runtimes\browser-wasm\native\libpng.a')"
            Text="Aibou.Plugin.FreeType requires its browser-WASM PNG archive. Pack the plugin with -r browser-wasm and the wasm-tools workload." />

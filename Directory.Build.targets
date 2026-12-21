@@ -1,14 +1,23 @@
 <Project>
   <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
     <_AibouFreeTypeProjectReference Include="@(ProjectReference->WithMetadataValue('Filename', 'Aibou.Plugin.FreeType'))" />
-    <_AibouFreeTypeProjectArchive Include="@(_AibouFreeTypeProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\browser-wasm\native\browser-wasm\libfreetype.a')" />
+    <_AibouFreeTypeProjectArchive Include="@(_AibouFreeTypeProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\browser-wasm\native\browser-wasm\freetype.a')" />
     <_AibouFreeTypeProjectArchive Include="@(_AibouFreeTypeProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\browser-wasm\native\browser-wasm\libpng.a')" />
     <_AibouFreeTypeProjectArchive Include="@(_AibouFreeTypeProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\browser-wasm\native\browser-wasm\libz.a')" />
     <NativeFileReference Include="@(_AibouFreeTypeProjectArchive)" />
   </ItemGroup>
 
+  <Target Name="BuildAibouFreeTypeProjectWasmArchives"
+          BeforeTargets="VerifyAibouFreeTypeProjectWasmArchives;_PrepareForBrowserWasmBuildNative"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '@(_AibouFreeTypeProjectReference)' != ''">
+    <MSBuild Projects="@(_AibouFreeTypeProjectReference)"
+             Targets="BuildFreeTypeBrowserWasmArchive"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework);RuntimeIdentifier=browser-wasm"
+             BuildInParallel="false" />
+  </Target>
+
   <Target Name="VerifyAibouFreeTypeProjectWasmArchives"
-          BeforeTargets="_WasmCompileNativeSourceFiles"
+          BeforeTargets="_PrepareForBrowserWasmBuildNative;_WasmCompileNativeSourceFiles"
           Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '@(_AibouFreeTypeProjectReference)' != ''">
     <Error Condition="!Exists('%(_AibouFreeTypeProjectArchive.Identity)')"
            Text="Aibou.Plugin.FreeType project references require all browser-WASM native archives. Build the FreeType project with -r browser-wasm." />

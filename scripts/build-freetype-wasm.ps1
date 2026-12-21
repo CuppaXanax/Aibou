@@ -161,12 +161,14 @@ $generator = if (Get-Command ninja -CommandType Application -ErrorAction Silentl
 } else {
     "Unix Makefiles"
 }
+$wasmCompileFlags = "-fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0 -msimd128"
 
 New-Item -ItemType Directory -Force -Path $dependencyRoot | Out-Null
 & $emcmake cmake -S $zlibSource -B $zlibBuild -G $generator `
     -DCMAKE_BUILD_TYPE=Release `
     "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" `
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON `
+    "-DCMAKE_C_FLAGS=$wasmCompileFlags" `
     -DBUILD_SHARED_LIBS=OFF `
     -DZLIB_BUILD_SHARED=OFF `
     -DZLIB_BUILD_STATIC=ON `
@@ -191,6 +193,7 @@ if (-not $zlibLibrary) {
     -DCMAKE_BUILD_TYPE=Release `
     "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" `
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON `
+    "-DCMAKE_C_FLAGS=$wasmCompileFlags" `
     -DBUILD_SHARED_LIBS=OFF `
     -DPNG_SHARED=OFF `
     -DPNG_STATIC=ON `
@@ -219,6 +222,7 @@ if (-not $pngLibrary) {
     -DCMAKE_BUILD_TYPE=Release `
     "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" `
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON `
+    "-DCMAKE_C_FLAGS=$wasmCompileFlags" `
     -DBUILD_SHARED_LIBS=OFF `
     "-DCMAKE_PREFIX_PATH=$dependencyRoot" `
     "-DZLIB_INCLUDE_DIR=$dependencyRoot\include" `

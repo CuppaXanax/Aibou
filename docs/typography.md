@@ -45,6 +45,14 @@ PNG-compressed color bitmap strikes can therefore be decoded. BGRA data is
 exposed when FreeType's enabled loaders provide it. This wave adds no public
 raster-face API.
 
+Publish a project-reference consumer with the Mono WebAssembly linker enabled:
+
+```powershell
+dotnet publish tests\Aibou.Plugin.FreeType.NativeSmoke\Aibou.Plugin.FreeType.NativeSmoke.csproj `
+    -r browser-wasm -c Release --self-contained true `
+    -p:PublishAot=false -p:UseMonoRuntime=true -p:WasmBuildNative=true
+```
+
 The plugin applies UAX #9 line reordering to the resolved paragraph levels and
 UAX #9 L1 whitespace resets per wrapped line. It uses UAX #14 mandatory and
 allowed break opportunities rather than character-class heuristics. The plugin
