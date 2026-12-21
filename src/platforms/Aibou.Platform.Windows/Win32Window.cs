@@ -20,6 +20,7 @@ public sealed class Win32Window : IWindow
     private const uint WM_SETFOCUS = 0x0007;
     private const uint WM_KILLFOCUS = 0x0008;
     private const uint WM_QUIT = 0x0012;
+    private const uint WM_SETTINGCHANGE = 0x001A;
     private const uint WM_SETCURSOR = 0x0020;
     private const uint WM_INPUT = 0x00FF;
     private const uint WM_KEYDOWN = 0x0100;
@@ -51,6 +52,8 @@ public sealed class Win32Window : IWindow
     private uint _pendingWidth;
     private uint _pendingHeight;
     private CursorMode _cursorMode = CursorMode.Normal;
+
+    internal event Action? SystemSettingsChanged;
 
     /// <summary>Gets or sets the native handle.</summary>
     public nint NativeHandle { get; private set; }
@@ -261,6 +264,9 @@ public sealed class Win32Window : IWindow
     {
         switch (msg)
         {
+            case WM_SETTINGCHANGE:
+                SystemSettingsChanged?.Invoke();
+                return DefWindowProcW(hwnd, msg, wParam, lParam);
             case WM_DESTROY:
                 ReleaseCaptureInternal();
                 IsClosing = true;

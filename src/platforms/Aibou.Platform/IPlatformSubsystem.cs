@@ -11,4 +11,8 @@ public interface IPlatformSubsystem : IEngineSubsystem
     IWindow Window { get; }
     /// <summary>Provides the current platform input state.</summary>
     IInputState Input { get; }
+    /// <summary>Provides accessibility preferences reported by the platform.</summary>
+    IAccessibilitySettings AccessibilitySettings { get; }
+    /// <summary>Provides asynchronous text clipboard access.</summary>
+    IClipboard Clipboard { get; }
 }

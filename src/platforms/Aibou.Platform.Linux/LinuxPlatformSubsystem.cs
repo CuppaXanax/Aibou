@@ -10,6 +10,8 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
     private readonly bool _initializedVideoSubsystem;
     private readonly LinuxInputState _input;
     private readonly IWindow _window;
+    private readonly LinuxAccessibilitySettings _accessibilitySettings;
+    private readonly IClipboard _clipboard;
     private bool _disposed;
 
     /// <inheritdoc />
@@ -24,6 +26,12 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
     /// <inheritdoc />
     public IInputState Input => _input;
 
+    /// <inheritdoc />
+    public IAccessibilitySettings AccessibilitySettings => _accessibilitySettings;
+
+    /// <inheritdoc />
+    public IClipboard Clipboard => _clipboard;
+
     /// <summary>Initializes a platform subsystem using SDL3's configured Linux video-driver selection.</summary>
     public LinuxPlatformSubsystem(WindowOptions options)
         : this(options, windowless: false)
@@ -35,8 +43,11 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         ArgumentNullException.ThrowIfNull(options);
         if (windowless)
         {
+            _sdl = null;
             _input = new LinuxInputState(null);
             _window = new WindowlessWindow(options);
+            _accessibilitySettings = new LinuxAccessibilitySettings(_window);
+            _clipboard = new LinuxClipboard(null);
             return;
         }
 
@@ -46,6 +57,8 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         try
         {
             _window = new LinuxWindow(options, _input, _sdl);
+            _accessibilitySettings = new LinuxAccessibilitySettings(_window);
+            _clipboard = new LinuxClipboard(_sdl);
         }
         catch
         {
@@ -75,6 +88,7 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         {
             context.ShouldExit = true;
         }
+        _accessibilitySettings.PumpPendingRefresh();
     }
 
     /// <inheritdoc />
@@ -90,6 +104,7 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         _disposed = true;
         _window.Dispose();
         _input.Dispose();
+        _accessibilitySettings.Dispose();
         if (_sdl is not null)
         {
             if (_initializedVideoSubsystem)

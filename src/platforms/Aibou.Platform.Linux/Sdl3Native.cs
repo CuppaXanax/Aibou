@@ -31,6 +31,8 @@ internal sealed unsafe class Sdl3Native : IDisposable
     internal readonly delegate* unmanaged[Cdecl]<nint, int, byte> GetGamepadButton;
     internal readonly delegate* unmanaged[Cdecl]<nint, ushort, ushort, uint, byte> RumbleGamepad;
     internal readonly delegate* unmanaged[Cdecl]<void*, void> Free;
+    internal readonly delegate* unmanaged[Cdecl]<byte*> GetClipboardText;
+    internal readonly delegate* unmanaged[Cdecl]<byte*, byte> SetClipboardText;
     internal readonly delegate* unmanaged[Cdecl]<nint, nint, nint, nint*, byte> VulkanCreateSurface;
     internal readonly delegate* unmanaged[Cdecl]<uint*, byte**> VulkanGetInstanceExtensions;
 
@@ -62,6 +64,12 @@ internal sealed unsafe class Sdl3Native : IDisposable
         GetGamepadButton = (delegate* unmanaged[Cdecl]<nint, int, byte>)NativeLibrary.GetExport(handle, "SDL_GetGamepadButton");
         RumbleGamepad = (delegate* unmanaged[Cdecl]<nint, ushort, ushort, uint, byte>)NativeLibrary.GetExport(handle, "SDL_RumbleGamepad");
         Free = (delegate* unmanaged[Cdecl]<void*, void>)NativeLibrary.GetExport(handle, "SDL_free");
+        GetClipboardText = NativeLibrary.TryGetExport(handle, "SDL_GetClipboardText", out nint getClipboardText)
+            ? (delegate* unmanaged[Cdecl]<byte*>)getClipboardText
+            : null;
+        SetClipboardText = NativeLibrary.TryGetExport(handle, "SDL_SetClipboardText", out nint setClipboardText)
+            ? (delegate* unmanaged[Cdecl]<byte*, byte>)setClipboardText
+            : null;
         VulkanCreateSurface = NativeLibrary.TryGetExport(handle, "SDL_Vulkan_CreateSurface", out nint vulkanCreateSurface)
             ? (delegate* unmanaged[Cdecl]<nint, nint, nint, nint*, byte>)vulkanCreateSurface
             : null;

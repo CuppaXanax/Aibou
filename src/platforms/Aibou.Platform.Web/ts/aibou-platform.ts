@@ -5,12 +5,14 @@ interface PlatformCallbacks {
     onPointerMove?: (x: number, y: number, dx: number, dy: number) => void;
     onPointerLockChanged?: (locked: boolean) => void;
     onFocusChanged?: (focused: boolean) => void;
+    onAccessibilitySettingsChanged?: (dpiScale: number, textScaleFactor: number, prefersReducedMotion: boolean, highContrast: boolean, colorBlindFilterMode: number) => void;
 }
 
 interface PlatformInterop {
     OnPointerMove(x: number, y: number, dx: number, dy: number): void;
     OnPointerLockChanged(locked: boolean): void;
     OnFocusChanged(focused: boolean): void;
+    OnAccessibilitySettingsChanged(dpiScale: number, textScaleFactor: number, prefersReducedMotion: boolean, highContrast: boolean, colorBlindFilterMode: number): void;
     OnBundleFetched(requestId: number, bytes: Uint8Array): void;
     OnBundleFetchFailed(requestId: number, message: string): void;
 }
@@ -120,7 +122,44 @@ export function attachPlatformCanvas(canvas: HTMLCanvasElement, callbacks: Platf
         callbacks: callbacks || {}
     };
     const options = { signal: state.listeners.signal };
+    const accessibilityQueries = [
+        matchMedia('(prefers-reduced-motion: reduce)'),
+        matchMedia('(prefers-contrast: more)'),
+        matchMedia('(forced-colors: active)')
+    ] as const;
+    const reportAccessibilitySettings = () => {
+        const [reducedMotion, preferredContrast, forcedColors] = accessibilityQueries;
+        const dpiScale = Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
+            ? window.devicePixelRatio
+            : 1;
+        const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const textScaleFactor = Number.isFinite(rootFontSize) && rootFontSize > 0
+            ? rootFontSize / 16
+            : 1;
+        const highContrast = preferredContrast.matches || forcedColors.matches;
+        if (state.callbacks.onAccessibilitySettingsChanged) {
+            state.callbacks.onAccessibilitySettingsChanged(
+                dpiScale,
+                textScaleFactor,
+                reducedMotion.matches,
+                highContrast,
+                0);
+        } else if (cachedInterop) {
+            cachedInterop.OnAccessibilitySettingsChanged(
+                dpiScale,
+                textScaleFactor,
+                reducedMotion.matches,
+                highContrast,
+                0);
+        }
+    };
     armedCanvases.set(canvas.id, state);
+    for (const query of accessibilityQueries) {
+        query.addEventListener('change', reportAccessibilitySettings, options);
+    }
+    window.addEventListener('resize', reportAccessibilitySettings, options);
+    reportAccessibilitySettings();
+    resolveInterop().then(reportAccessibilitySettings);
 
     canvas.addEventListener('pointerdown', () => {
         if (state.mode === 2 && document.pointerLockElement !== canvas) {
@@ -182,6 +221,7 @@ export function setCursorMode(canvasElementId: string, cursorMode: number) {
         attachPlatformCanvas(canvas, {});
         state = armedCanvases.get(canvasElementId);
     }
+
     if (state) {
         state.mode = cursorMode;
     }
@@ -200,4 +240,14 @@ export function setCursorMode(canvasElementId: string, cursorMode: number) {
     } else if (cursorMode === 2) {
         canvas.style.cursor = 'none';
     }
+}
+
+export async function readClipboardText() {
+    if (!navigator.clipboard?.readText) throw new Error('Browser clipboard read access is unavailable.');
+    return await navigator.clipboard.readText();
+}
+
+export async function writeClipboardText(text: string) {
+    if (!navigator.clipboard?.writeText) throw new Error('Browser clipboard write access is unavailable.');
+    await navigator.clipboard.writeText(text);
 }
