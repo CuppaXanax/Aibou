@@ -2,11 +2,11 @@ using System.Runtime.CompilerServices;
 
 namespace Aibou.Drawing;
 
-/// <summary>A bounded least-recently-used cache for scaled glyph outlines and coverage data.</summary>
+/// <summary>A bounded least-recently-used cache for scaled glyph outlines and raster data.</summary>
 public sealed class DrawingGlyphCache : IDisposable
 {
     private static readonly ConditionalWeakTable<IDrawingFontFace, FaceIdentity> FaceIdentities = new();
-#pragma warning disable AIBOU012 // The shared weak identity table needs unique face IDs across caches, issued by Interlocked.
+#pragma warning disable AIBOU012 // Shared identities must remain unique across caches.
     private static int _nextFaceId;
 #pragma warning restore AIBOU012
     private readonly Dictionary<GlyphKey, LinkedListNode<CacheEntry>> _entries = [];
@@ -22,6 +22,8 @@ public sealed class DrawingGlyphCache : IDisposable
 
     /// <summary>Gets the maximum number of glyph entries retained.</summary>
     public int MaxEntries { get; }
+    /// <summary>Gets the default outline and grayscale-coverage cache variant.</summary>
+    public static DrawingGlyphCacheVariant DefaultVariant => DrawingGlyphCacheVariant.Default;
     /// <summary>Gets the number of successful cached lookups.</summary>
     public long CacheHits { get; private set; }
     /// <summary>Gets the number of uncached lookups.</summary>
@@ -30,12 +32,21 @@ public sealed class DrawingGlyphCache : IDisposable
     public int Count => _entries.Count;
 
     /// <summary>Gets a cached outline, creating it at the cache's quantized font size on a cache miss.</summary>
-    public DrawingPath? GetOrCreateOutline(IDrawingFontFace fontFace, uint glyphId, float fontSize, Func<float, DrawingPath?> create)
+    public DrawingPath? GetOrCreateOutline(IDrawingFontFace fontFace, uint glyphId, float fontSize, Func<float, DrawingPath?> create) =>
+        GetOrCreateOutline(fontFace, glyphId, fontSize, DefaultVariant, create);
+
+    /// <summary>Gets a cached outline for a specific raster and variation variant.</summary>
+    public DrawingPath? GetOrCreateOutline(
+        IDrawingFontFace fontFace,
+        uint glyphId,
+        float fontSize,
+        DrawingGlyphCacheVariant variant,
+        Func<float, DrawingPath?> create)
     {
         ArgumentNullException.ThrowIfNull(fontFace);
         ArgumentNullException.ThrowIfNull(create);
         ThrowIfDisposed();
-        GlyphKey key = CreateKey(fontFace, glyphId, fontSize);
+        GlyphKey key = CreateKey(fontFace, glyphId, fontSize, variant);
         if (TryGetEntry(key, out CacheEntry? entry))
         {
             if (entry.HasOutline)
@@ -53,12 +64,21 @@ public sealed class DrawingGlyphCache : IDisposable
     }
 
     /// <summary>Gets a cached tessellated fill mesh, creating it on a cache miss.</summary>
-    public DrawingMesh2D? GetOrCreateMesh(IDrawingFontFace fontFace, uint glyphId, float fontSize, Func<DrawingMesh2D?> create)
+    public DrawingMesh2D? GetOrCreateMesh(IDrawingFontFace fontFace, uint glyphId, float fontSize, Func<DrawingMesh2D?> create) =>
+        GetOrCreateMesh(fontFace, glyphId, fontSize, DefaultVariant, create);
+
+    /// <summary>Gets a cached tessellated fill mesh for a specific raster and variation variant.</summary>
+    public DrawingMesh2D? GetOrCreateMesh(
+        IDrawingFontFace fontFace,
+        uint glyphId,
+        float fontSize,
+        DrawingGlyphCacheVariant variant,
+        Func<DrawingMesh2D?> create)
     {
         ArgumentNullException.ThrowIfNull(fontFace);
         ArgumentNullException.ThrowIfNull(create);
         ThrowIfDisposed();
-        GlyphKey key = CreateKey(fontFace, glyphId, fontSize);
+        GlyphKey key = CreateKey(fontFace, glyphId, fontSize, variant);
         if (TryGetEntry(key, out CacheEntry? entry))
         {
             if (entry.HasMesh)
@@ -76,11 +96,20 @@ public sealed class DrawingGlyphCache : IDisposable
     }
 
     /// <summary>Looks up a cached outline without creating it.</summary>
-    public bool TryGetOutline(IDrawingFontFace fontFace, uint glyphId, float fontSize, out DrawingPath? outline)
+    public bool TryGetOutline(IDrawingFontFace fontFace, uint glyphId, float fontSize, out DrawingPath? outline) =>
+        TryGetOutline(fontFace, glyphId, fontSize, DefaultVariant, out outline);
+
+    /// <summary>Looks up an outline for a specific raster and variation variant.</summary>
+    public bool TryGetOutline(
+        IDrawingFontFace fontFace,
+        uint glyphId,
+        float fontSize,
+        DrawingGlyphCacheVariant variant,
+        out DrawingPath? outline)
     {
         ArgumentNullException.ThrowIfNull(fontFace);
         ThrowIfDisposed();
-        if (TryGetEntry(CreateKey(fontFace, glyphId, fontSize), out CacheEntry? entry) &&
+        if (TryGetEntry(CreateKey(fontFace, glyphId, fontSize, variant), out CacheEntry? entry) &&
             entry.HasOutline && entry.Outline is not null)
         {
             outline = entry.Outline;
@@ -91,11 +120,24 @@ public sealed class DrawingGlyphCache : IDisposable
     }
 
     /// <summary>Stores an immutable copy of coverage bytes for a glyph.</summary>
-    public void StoreCoverage(IDrawingFontFace fontFace, uint glyphId, float fontSize, ReadOnlySpan<byte> coverage)
+    public void StoreCoverage(IDrawingFontFace fontFace, uint glyphId, float fontSize, ReadOnlySpan<byte> coverage) =>
+        StoreCoverage(fontFace, glyphId, fontSize, DefaultVariant, coverage);
+
+    /// <summary>Stores an immutable copy of grayscale coverage for a specific variant.</summary>
+    public void StoreCoverage(
+        IDrawingFontFace fontFace,
+        uint glyphId,
+        float fontSize,
+        DrawingGlyphCacheVariant variant,
+        ReadOnlySpan<byte> coverage)
     {
         ArgumentNullException.ThrowIfNull(fontFace);
         ThrowIfDisposed();
-        GlyphKey key = CreateKey(fontFace, glyphId, fontSize);
+        if (variant.PixelFormat != DrawingPixelFormat.A8Unorm)
+        {
+            throw new ArgumentException("Grayscale coverage requires the A8 pixel format.", nameof(variant));
+        }
+        GlyphKey key = CreateKey(fontFace, glyphId, fontSize, variant);
         byte[] copy = coverage.ToArray();
         if (TryGetEntry(key, out CacheEntry? entry))
         {
@@ -106,11 +148,21 @@ public sealed class DrawingGlyphCache : IDisposable
     }
 
     /// <summary>Copies cached coverage data into the caller's span when available.</summary>
-    public bool TryGetCoverage(IDrawingFontFace fontFace, uint glyphId, float fontSize, Span<byte> destination, out int bytesWritten)
+    public bool TryGetCoverage(IDrawingFontFace fontFace, uint glyphId, float fontSize, Span<byte> destination, out int bytesWritten) =>
+        TryGetCoverage(fontFace, glyphId, fontSize, DefaultVariant, destination, out bytesWritten);
+
+    /// <summary>Copies cached grayscale coverage into the caller's span without allocating.</summary>
+    public bool TryGetCoverage(
+        IDrawingFontFace fontFace,
+        uint glyphId,
+        float fontSize,
+        DrawingGlyphCacheVariant variant,
+        Span<byte> destination,
+        out int bytesWritten)
     {
         ArgumentNullException.ThrowIfNull(fontFace);
         ThrowIfDisposed();
-        if (TryGetEntry(CreateKey(fontFace, glyphId, fontSize), out CacheEntry? entry) &&
+        if (TryGetEntry(CreateKey(fontFace, glyphId, fontSize, variant), out CacheEntry? entry) &&
             entry.Coverage is byte[] data && destination.Length >= data.Length)
         {
             data.CopyTo(destination);
@@ -118,6 +170,58 @@ public sealed class DrawingGlyphCache : IDisposable
             return true;
         }
         bytesWritten = 0;
+        return false;
+    }
+
+    /// <summary>Stores an immutable copy of a glyph raster for a specific variant.</summary>
+    public void StoreRaster(
+        IDrawingFontFace fontFace,
+        uint glyphId,
+        float fontSize,
+        DrawingGlyphCacheVariant variant,
+        DrawingGlyphRaster raster)
+    {
+        ArgumentNullException.ThrowIfNull(fontFace);
+        ThrowIfDisposed();
+        if (variant.PixelFormat != raster.Info.PixelFormat || variant.AlphaMode != raster.Info.AlphaMode ||
+            variant.RowStrideBytes != 0 && variant.RowStrideBytes != raster.Info.RowStrideBytes ||
+            variant.Origin != raster.Info.Origin)
+        {
+            throw new ArgumentException("The raster metadata does not match the requested cache variant.", nameof(raster));
+        }
+        GlyphKey key = CreateKey(fontFace, glyphId, fontSize, variant);
+        byte[] copy = raster.Pixels.Span[..raster.Info.RequiredByteLength].ToArray();
+        if (TryGetEntry(key, out CacheEntry? entry))
+        {
+            entry.Raster = new DrawingGlyphRaster(copy, raster.Info);
+            entry.HasRaster = true;
+            return;
+        }
+
+        CacheEntry cacheEntry = new(key, null, null, hasOutline: false, null, hasMesh: false)
+        {
+            Raster = new DrawingGlyphRaster(copy, raster.Info),
+            HasRaster = true
+        };
+        StoreEntry(cacheEntry);
+    }
+
+    /// <summary>Gets a cached raster without copying or allocating.</summary>
+    public bool TryGetRaster(
+        IDrawingFontFace fontFace,
+        uint glyphId,
+        float fontSize,
+        DrawingGlyphCacheVariant variant,
+        out DrawingGlyphRaster raster)
+    {
+        ArgumentNullException.ThrowIfNull(fontFace);
+        ThrowIfDisposed();
+        if (TryGetEntry(CreateKey(fontFace, glyphId, fontSize, variant), out CacheEntry? entry) && entry.HasRaster)
+        {
+            raster = entry.Raster;
+            return true;
+        }
+        raster = default;
         return false;
     }
 
@@ -173,9 +277,13 @@ public sealed class DrawingGlyphCache : IDisposable
             _lru.AddFirst(existing);
             return;
         }
-        CacheEntry entry = new(key, outline, coverage, hasOutline, mesh, hasMesh);
+        StoreEntry(new CacheEntry(key, outline, coverage, hasOutline, mesh, hasMesh));
+    }
+
+    private void StoreEntry(CacheEntry entry)
+    {
         LinkedListNode<CacheEntry> node = _lru.AddFirst(entry);
-        _entries.Add(key, node);
+        _entries.Add(entry.Key, node);
         if (_entries.Count <= MaxEntries)
         {
             return;
@@ -186,22 +294,30 @@ public sealed class DrawingGlyphCache : IDisposable
         _entries.Remove(last.Value.Key);
     }
 
-    private static GlyphKey CreateKey(IDrawingFontFace face, uint glyphId, float fontSize)
+    private static GlyphKey CreateKey(IDrawingFontFace face, uint glyphId, float fontSize, DrawingGlyphCacheVariant variant)
     {
         if (!float.IsFinite(fontSize) || fontSize <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(fontSize));
         }
 
+        if (face is DrawingFontFallbackChain chain)
+        {
+            if (chain.TryResolveGlyph(glyphId, out IDrawingFontFace childFace, out uint childGlyphId))
+            {
+                face = childFace;
+                glyphId = childGlyphId;
+            }
+        }
         int faceId = FaceIdentities.GetValue(face, static _ => new FaceIdentity(Interlocked.Increment(ref _nextFaceId))).Id;
         int quantized = Math.Max(1, checked((int)MathF.Round(fontSize * 64)));
-        return new GlyphKey(faceId, glyphId, quantized);
+        return new GlyphKey(faceId, glyphId, quantized, variant);
     }
 
     private static float QuantizedSize(GlyphKey key) => key.QuantizedFontSize / 64f;
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
-    private readonly record struct GlyphKey(int FaceId, uint GlyphId, int QuantizedFontSize);
+    private readonly record struct GlyphKey(int FaceId, uint GlyphId, int QuantizedFontSize, DrawingGlyphCacheVariant Variant);
     private sealed class CacheEntry(
         GlyphKey key,
         DrawingPath? outline,
@@ -216,6 +332,8 @@ public sealed class DrawingGlyphCache : IDisposable
         public bool HasOutline { get; set; } = hasOutline;
         public DrawingMesh2D? Mesh { get; set; } = mesh;
         public bool HasMesh { get; set; } = hasMesh;
+        public DrawingGlyphRaster Raster { get; set; }
+        public bool HasRaster { get; set; }
     }
     private sealed record FaceIdentity(int Id);
 }

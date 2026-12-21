@@ -202,6 +202,60 @@ public sealed class DrawingTypographyTests
     }
 
     [Fact]
+    public void HarfBuzzAcceptsVendorNeutralOpenTypeSourcesAndCollectionFaceIndices()
+    {
+        byte[] fontCollection = CreateFontCollection(CreateMinimalFont());
+        using OpenTypeTestFace face = new(fontCollection, faceIndex: 1);
+        using HarfBuzzDrawingTextShaper shaper = new();
+        DrawingGlyphRun run = shaper.Shape("AA".AsSpan(),
+            new DrawingTextStyle(face, 20, DrawingColor.White));
+
+        Assert.Equal(2, run.Glyphs.Length);
+        Assert.Equal(11, run.Glyphs.Span[1].Position.X, 3);
+    }
+
+    [Fact]
+    public void HarfBuzzRejectsMalformedOpenTypeSourcesAndInvalidCollectionIndices()
+    {
+        using HarfBuzzDrawingTextShaper shaper = new();
+        using OpenTypeTestFace malformed = new([1, 2, 3], faceIndex: 0);
+        Assert.Throws<InvalidDataException>(() => shaper.Shape("A".AsSpan(),
+            new DrawingTextStyle(malformed, 20, DrawingColor.White)));
+
+        using OpenTypeTestFace invalidStandaloneIndex = new(CreateMinimalFont(), faceIndex: 1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => shaper.Shape("A".AsSpan(),
+            new DrawingTextStyle(invalidStandaloneIndex, 20, DrawingColor.White)));
+        using OpenTypeTestFace invalidCollectionIndex = new(CreateFontCollection(CreateMinimalFont()), faceIndex: 2);
+        Assert.Throws<ArgumentOutOfRangeException>(() => shaper.Shape("A".AsSpan(),
+            new DrawingTextStyle(invalidCollectionIndex, 20, DrawingColor.White)));
+    }
+
+    [Fact]
+    public void VariationCoordinatesAreImmutableAndPartOfHarfBuzzRunIdentity()
+    {
+        using OpenTypeTestFace face = new(CreateMinimalFont(), faceIndex: 0);
+        using HarfBuzzDrawingTextShaper shaper = new();
+        DrawingFontVariation[] coordinates = [new(Tag("wght"), 450)];
+        DrawingFontVariations regular = new(coordinates);
+        coordinates[0] = new DrawingFontVariation(Tag("wght"), 900);
+        DrawingFontVariations sameCoordinates = new([new DrawingFontVariation(Tag("wght"), 450)]);
+        DrawingTextStyle style = new(face, 20, DrawingColor.White) { Variations = regular };
+        DrawingGlyphRun first = shaper.Shape("AA".AsSpan(), style);
+
+        Assert.Same(first, shaper.Shape("AA".AsSpan(),
+            style with { Variations = sameCoordinates }));
+        Assert.NotSame(first, shaper.Shape("AA".AsSpan(), style with
+        {
+            Variations = new DrawingFontVariations([new DrawingFontVariation(Tag("wght"), 900)])
+        }));
+        Assert.Equal(450, regular.Coordinates[0].Value);
+        Assert.Throws<ArgumentException>(() =>
+            new DrawingFontVariations([new DrawingFontVariation(Tag("wght"), 100),
+                new DrawingFontVariation(Tag("wght"), 200)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DrawingFontVariation(Tag("wght"), float.NaN));
+    }
+
+    [Fact]
     public void HarfBuzzUsesUnicodeParagraphAndLineBreakRules()
     {
         using TrueTypeFontFace face = new(CreateMinimalFont());
@@ -414,6 +468,76 @@ public sealed class DrawingTypographyTests
         Assert.Equal(0, cache.CacheMisses);
     }
 
+    [Fact]
+    public void GlyphCacheSeparatesRasterVariantsAndResolvesCompositeGlyphsToTheirChildFace()
+    {
+        using TrueTypeFontFace missingPrimary = new(CreateMinimalFont());
+        VectorBuiltinFontFace child = new();
+        DrawingFontFallbackChain composite = new(missingPrimary, child);
+        Assert.True(composite.TryGetGlyphId('B', out uint compositeGlyph));
+        DrawingGlyphCacheVariant variant = new(DrawingFontHintingMode.Normal,
+            DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied, rowStrideBytes: 8,
+            origin: new Vector2(0.25f, 0), variations: new DrawingFontVariations(
+                [new DrawingFontVariation(Tag("wght"), 600)]));
+        byte[] sourcePixels = [1, 2, 3, 4, 5, 6, 7, 8];
+        DrawingGlyphRasterInfo info = new(2, 1, 8, DrawingPixelFormat.Rgba8Unorm,
+            DrawingAlphaMode.Premultiplied, new Vector2(0.25f, 0),
+            child.GetGlyphMetrics('B', 12));
+        using DrawingGlyphCache cache = new(2);
+        cache.StoreRaster(composite, compositeGlyph, 12, variant,
+            new DrawingGlyphRaster(sourcePixels, info));
+        sourcePixels[0] = 99;
+        Assert.Throws<ArgumentException>(() => cache.StoreRaster(composite, compositeGlyph, 12,
+            variant, new DrawingGlyphRaster(new byte[8],
+                new DrawingGlyphRasterInfo(2, 1, 8, DrawingPixelFormat.Rgba8Unorm,
+                    DrawingAlphaMode.Straight, new Vector2(0.25f, 0), info.Metrics))));
+
+        bool found = false;
+        DrawingGlyphRaster raster = default;
+        AllocationGate.AssertZeroAllocation(() =>
+        {
+            found = cache.TryGetRaster(child, 'B', 12, variant, out raster);
+        }, warmupFrames: 100, measuredFrames: 100);
+
+        Assert.True(found);
+        Assert.Equal((byte)1, raster.Pixels.Span[0]);
+        Assert.Equal(8, raster.Info.RowStrideBytes);
+        Assert.Equal(DrawingAlphaMode.Premultiplied, raster.Info.AlphaMode);
+        Assert.False(cache.TryGetRaster(child, 'B', 12,
+            new DrawingGlyphCacheVariant(DrawingFontHintingMode.Light,
+                DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied, 8,
+                new Vector2(0.25f, 0), variant.Variations), out _));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DrawingGlyphRasterInfo(
+            3, 1, 8, DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied,
+            Vector2.Zero, default));
+        Assert.Throws<ArgumentException>(() => new DrawingGlyphRaster(new byte[3], info));
+    }
+
+    [Fact]
+    public void GlyphCacheEnforcesBoundsIdentityAndDisposedFailures()
+    {
+        VectorBuiltinFontFace firstFace = new();
+        VectorBuiltinFontFace secondFace = new();
+        using DrawingGlyphCache cache = new(1);
+        DrawingPath firstPath = new DrawingPathBuilder().Build();
+        DrawingPath secondPath = new DrawingPathBuilder().Build();
+        Assert.Same(firstPath, cache.GetOrCreateOutline(firstFace, 'A', 12, _ => firstPath));
+        Assert.Same(secondPath, cache.GetOrCreateOutline(secondFace, 'A', 12, _ => secondPath));
+        Assert.False(cache.TryGetOutline(firstFace, 'A', 12, out _));
+        Assert.True(cache.TryGetOutline(secondFace, 'A', 12, out DrawingPath? cached));
+        Assert.Same(secondPath, cached);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            cache.GetOrCreateOutline(firstFace, 'A', float.PositiveInfinity, _ => firstPath));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DrawingGlyphCache(0));
+        Assert.Throws<InvalidOperationException>(() =>
+            cache.GetOrCreateOutline(firstFace, 'A', 12, _ => throw new InvalidOperationException()));
+        Assert.False(cache.TryGetOutline(firstFace, 'A', 12, out _));
+        Assert.Same(firstPath, cache.GetOrCreateOutline(firstFace, 'A', 12, _ => firstPath));
+        cache.Dispose();
+        Assert.Throws<ObjectDisposedException>(() =>
+            cache.TryGetOutline(secondFace, 'A', 12, out _));
+    }
+
     internal static byte[] CreateMinimalFont()
     {
         Dictionary<string, byte[]> tables = new(StringComparer.Ordinal)
@@ -452,6 +576,38 @@ public sealed class DrawingTypographyTests
             offset = Align4(offset + data.Length);
         }
         return font;
+    }
+
+    private static byte[] CreateFontCollection(byte[] font)
+    {
+        int firstOffset = 20;
+        int secondOffset = (firstOffset + font.Length + 3) & ~3;
+        byte[] collection = new byte[secondOffset + font.Length];
+        WriteU32(collection, 0, Tag("ttcf"));
+        WriteU32(collection, 4, 0x00010000);
+        WriteU32(collection, 8, 2);
+        WriteU32(collection, 12, (uint)firstOffset);
+        WriteU32(collection, 16, (uint)secondOffset);
+        font.CopyTo(collection, firstOffset);
+        font.CopyTo(collection, secondOffset);
+        PatchCollectionFaceOffsets(collection, firstOffset, font.Length);
+        PatchCollectionFaceOffsets(collection, secondOffset, font.Length);
+        return collection;
+    }
+
+    private static void PatchCollectionFaceOffsets(Span<byte> collection, int faceOffset, int fontLength)
+    {
+        int tableCount = BinaryPrimitives.ReadUInt16BigEndian(collection.Slice(faceOffset + 4, 2));
+        for (int i = 0; i < tableCount; i++)
+        {
+            int record = faceOffset + 12 + i * 16;
+            uint offset = BinaryPrimitives.ReadUInt32BigEndian(collection.Slice(record + 8, 4));
+            if (offset >= fontLength)
+            {
+                throw new InvalidOperationException("Synthetic font table offset is invalid.");
+            }
+            WriteU32(collection, record + 8, checked((uint)(faceOffset + offset)));
+        }
     }
 
     private static byte[] CreateHead()
@@ -628,6 +784,32 @@ public sealed class DrawingTypographyTests
 
         public DrawingTextMetrics Measure(ReadOnlySpan<char> text, in DrawingTextStyle style, float maxWidth = float.PositiveInfinity) =>
             new BasicDrawingTextShaper().Measure(text, style, maxWidth);
+    }
+
+    private sealed class OpenTypeTestFace : IDrawingOpenTypeFontFace, IDisposable
+    {
+        private readonly TrueTypeFontFace _metricsFace;
+
+        public OpenTypeTestFace(byte[] data, int faceIndex)
+        {
+            OpenTypeData = data;
+            FaceIndex = faceIndex;
+            _metricsFace = new TrueTypeFontFace(CreateMinimalFont());
+        }
+
+        public ReadOnlyMemory<byte> OpenTypeData { get; }
+        public int FaceIndex { get; }
+        public string FamilyName => _metricsFace.FamilyName;
+        public float UnitsPerEm => _metricsFace.UnitsPerEm;
+        public float Ascent => _metricsFace.Ascent;
+        public float Descent => _metricsFace.Descent;
+        public float LineGap => _metricsFace.LineGap;
+        public bool TryGetGlyphId(int codePoint, out uint glyphId) => _metricsFace.TryGetGlyphId(codePoint, out glyphId);
+        public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize) =>
+            _metricsFace.GetGlyphMetrics(glyphId, fontSize);
+        public bool TryGetGlyphOutline(uint glyphId, float fontSize, DrawingPathBuilder builder) =>
+            _metricsFace.TryGetGlyphOutline(glyphId, fontSize, builder);
+        public void Dispose() => _metricsFace.Dispose();
     }
 
     private sealed class CapturingGlyphRunRasterizer : IUiGlyphRunRasterizer

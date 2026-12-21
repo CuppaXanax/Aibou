@@ -72,16 +72,17 @@ public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerning
     /// <inheritdoc />
     public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize)
     {
-        int index = FaceIndex(glyphId);
-        return index < 0 ? default : _faces[index].GetGlyphMetrics(glyphId & 0x00ffffff, fontSize);
+        return TryResolveGlyph(glyphId, out IDrawingFontFace face, out uint childGlyphId)
+            ? face.GetGlyphMetrics(childGlyphId, fontSize)
+            : default;
     }
 
     /// <inheritdoc />
     public bool TryGetGlyphOutline(uint glyphId, float fontSize, DrawingPathBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        int index = FaceIndex(glyphId);
-        return index >= 0 && _faces[index].TryGetGlyphOutline(glyphId & 0x00ffffff, fontSize, builder);
+        return TryResolveGlyph(glyphId, out IDrawingFontFace face, out uint childGlyphId) &&
+            face.TryGetGlyphOutline(childGlyphId, fontSize, builder);
     }
 
     /// <inheritdoc />
@@ -100,5 +101,20 @@ public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerning
     {
         int index = (int)(glyphId >> 24) - 1;
         return (uint)index < (uint)_faces.Length ? index : -1;
+    }
+
+    internal bool TryResolveGlyph(uint glyphId, out IDrawingFontFace face, out uint childGlyphId)
+    {
+        int index = FaceIndex(glyphId);
+        if (index < 0)
+        {
+            face = null!;
+            childGlyphId = 0;
+            return false;
+        }
+
+        face = _faces[index];
+        childGlyphId = glyphId & 0x00ffffff;
+        return true;
     }
 }

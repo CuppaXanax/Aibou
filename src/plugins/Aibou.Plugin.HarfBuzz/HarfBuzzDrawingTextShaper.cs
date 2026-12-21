@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -15,7 +16,8 @@ namespace Aibou.Plugin.HarfBuzz;
 
 /// <summary>OpenType text shaping backed by HarfBuzz with grapheme-safe wrapping and mixed-direction runs.</summary>
 /// <remarks>
-/// Provide a <see cref="TrueTypeFontFace"/> or a <see cref="DrawingFontFallbackChain"/> containing TrueType faces.
+/// Provide an <see cref="IDrawingOpenTypeFontFace"/> or a <see cref="DrawingFontFallbackChain"/> containing
+/// faces that expose the optional OpenType source contract.
 /// The plugin is separate from Aibou.Drawing so applications that use only the portable basic shaper do not load
 /// native dependencies. Its native assets include Windows, Linux, macOS, and WebAssembly builds.
 /// </remarks>
@@ -223,6 +225,7 @@ public sealed class HarfBuzzDrawingTextShaper : IDrawingBidiTextShaper, IDisposa
         left.LineHeight.Equals(right.LineHeight) &&
         left.Alignment == right.Alignment &&
         left.Direction == right.Direction &&
+        left.Variations.Equals(right.Variations) &&
         left.MaxWidth.Equals(right.MaxWidth);
 
     private List<ShapedSegment> ShapeSegments(
@@ -311,6 +314,20 @@ public sealed class HarfBuzzDrawingTextShaper : IDrawingBidiTextShaper, IDisposa
         font.SetFunctionsOpenType();
         int unitsPerEm = Math.Max(1, (int)MathF.Round(face.UnitsPerEm));
         font.SetScale(unitsPerEm, unitsPerEm);
+        if (style.Variations.Count > 0)
+        {
+            HarfBuzzSharp.Variation[] variations = new HarfBuzzSharp.Variation[style.Variations.Count];
+            ReadOnlySpan<DrawingFontVariation> coordinates = style.Variations.Coordinates;
+            for (int i = 0; i < coordinates.Length; i++)
+            {
+                variations[i] = new HarfBuzzSharp.Variation
+                {
+                    Tag = coordinates[i].AxisTag,
+                    Value = coordinates[i].Value
+                };
+            }
+            font.SetVariations(variations);
+        }
         using HbBuffer buffer = new();
         buffer.AddUtf16(text);
         buffer.ClusterLevel = ClusterLevel.MonotoneGraphemes;
@@ -410,7 +427,9 @@ public sealed class HarfBuzzDrawingTextShaper : IDrawingBidiTextShaper, IDisposa
             {
                 SourceStart = segmentSourceStart + clusterStart - segmentElementStart,
                 SourceEnd = segmentSourceStart + clusterEnd - segmentElementStart,
-                Left = MathF.Min(groupStart, groupEnd), Right = MathF.Max(groupStart, groupEnd) };
+                Left = MathF.Min(groupStart, groupEnd),
+                Right = MathF.Max(groupStart, groupEnd)
+            };
             if (groupIndex + 1 < clusterData.Count)
             {
                 cursor += rightToLeft ? -style.LetterSpacing : style.LetterSpacing;
@@ -817,13 +836,51 @@ public sealed class HarfBuzzDrawingTextShaper : IDrawingBidiTextShaper, IDisposa
             {
                 return cached;
             }
-            if (face is not TrueTypeFontFace trueType)
+            if (face is not IDrawingOpenTypeFontFace openType)
             {
                 throw new NotSupportedException($"HarfBuzz shaping requires a TrueType/OpenType font face; '{face.FamilyName}' cannot provide its font tables.");
             }
-            CachedFace created = new(trueType.CopyFontData());
+            ReadOnlyMemory<byte> openTypeData = openType.OpenTypeData;
+            ValidateOpenTypeSource(openTypeData.Span, openType.FaceIndex);
+            CachedFace created = new(openTypeData.ToArray(), openType.FaceIndex);
             _faces.Add(face, created);
             return created;
+        }
+    }
+
+    private static void ValidateOpenTypeSource(ReadOnlySpan<byte> data, int faceIndex)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(faceIndex);
+        if (data.Length < 12)
+        {
+            throw new InvalidDataException("OpenType source data is truncated.");
+        }
+
+        int faceOffset = 0;
+        if (BinaryPrimitives.ReadUInt32BigEndian(data) == 0x74746366)
+        {
+            uint faceCount = BinaryPrimitives.ReadUInt32BigEndian(data[8..]);
+            if (faceCount == 0 || faceCount > (uint)((data.Length - 12) / 4) || (uint)faceIndex >= faceCount)
+            {
+                throw new ArgumentOutOfRangeException(nameof(faceIndex));
+            }
+
+            uint offset = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(12 + faceIndex * 4, 4));
+            if (offset > data.Length - 12)
+            {
+                throw new InvalidDataException("The selected OpenType collection face is outside the font data.");
+            }
+            faceOffset = (int)offset;
+        }
+        else if (faceIndex != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(faceIndex), "A standalone OpenType font has only face index zero.");
+        }
+
+        uint signature = BinaryPrimitives.ReadUInt32BigEndian(data[faceOffset..]);
+        if (signature is not (0x00010000 or 0x4f54544f or 0x74727565 or 0x74797031))
+        {
+            throw new InvalidDataException("The OpenType source has an unsupported sfnt signature.");
         }
     }
 
@@ -886,6 +943,7 @@ public sealed class HarfBuzzDrawingTextShaper : IDrawingBidiTextShaper, IDisposa
     private static void ValidateStyle(in DrawingTextStyle style)
     {
         ArgumentNullException.ThrowIfNull(style.FontFace);
+        ArgumentNullException.ThrowIfNull(style.Variations);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(style.FontSize);
         if (!float.IsFinite(style.FontSize) || style.FontFace.UnitsPerEm <= 0 ||
             !float.IsFinite(style.LetterSpacing) || style.LineHeight < 0 ||
@@ -902,8 +960,9 @@ public sealed class HarfBuzzDrawingTextShaper : IDrawingBidiTextShaper, IDisposa
         private readonly Blob _blob;
         private readonly GCHandle _fontData;
 
-        public CachedFace(byte[] data)
+        public CachedFace(byte[] data, int faceIndex)
         {
+            ArgumentOutOfRangeException.ThrowIfNegative(faceIndex);
             GCHandle fontData = GCHandle.Alloc(data, GCHandleType.Pinned);
             Blob blob;
             try
@@ -918,7 +977,7 @@ public sealed class HarfBuzzDrawingTextShaper : IDrawingBidiTextShaper, IDisposa
 
             try
             {
-                Face = new HbFace(blob, 0);
+                Face = new HbFace(blob, faceIndex);
             }
             catch
             {

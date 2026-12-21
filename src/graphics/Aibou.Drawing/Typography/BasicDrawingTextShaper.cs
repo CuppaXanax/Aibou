@@ -322,6 +322,7 @@ public sealed class BasicDrawingTextShaper : IDrawingTextShaper
     private static void ValidateStyle(in DrawingTextStyle style)
     {
         ArgumentNullException.ThrowIfNull(style.FontFace);
+        ArgumentNullException.ThrowIfNull(style.Variations);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(style.FontSize);
         if (!float.IsFinite(style.FontSize) || style.FontFace.UnitsPerEm <= 0)
         {

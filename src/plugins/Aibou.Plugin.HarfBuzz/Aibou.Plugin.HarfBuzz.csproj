@@ -5,11 +5,11 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="RecursiveAI.OneFont" Version="1.10.0" />
-    <PackageReference Include="HarfBuzzSharp" Version="7.3.0.3" />
-    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="7.3.0.3" />
-    <PackageReference Include="HarfBuzzSharp.NativeAssets.MacOS" Version="7.3.0.3" />
-    <PackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="7.3.0.3" />
-    <PackageReference Include="HarfBuzzSharp.NativeAssets.Win32" Version="7.3.0.3" />
+    <PackageReference Include="HarfBuzzSharp" Version="14.2.1.1" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="14.2.1.1" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.MacOS" Version="14.2.1.1" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="14.2.1.1" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Win32" Version="14.2.1.1" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\graphics\Aibou.Drawing\Aibou.Drawing.csproj" />

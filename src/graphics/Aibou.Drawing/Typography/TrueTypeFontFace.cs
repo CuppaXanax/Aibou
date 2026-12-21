@@ -5,7 +5,7 @@ using System.Text;
 namespace Aibou.Drawing;
 
 /// <summary>A portable managed TrueType outline font face.</summary>
-public sealed class TrueTypeFontFace : IDrawingFontFace, IDrawingKerningFontFace, IDisposable
+public sealed class TrueTypeFontFace : IDrawingOpenTypeFontFace, IDrawingKerningFontFace, IDisposable
 {
     private readonly byte[] _data;
     private readonly Dictionary<uint, Table> _tables = [];
@@ -119,6 +119,17 @@ public sealed class TrueTypeFontFace : IDrawingFontFace, IDrawingKerningFontFace
     public float Descent { get; }
     /// <inheritdoc />
     public float LineGap { get; }
+    /// <inheritdoc />
+    public ReadOnlyMemory<byte> OpenTypeData
+    {
+        get
+        {
+            ThrowIfDisposed();
+            return _data;
+        }
+    }
+    /// <inheritdoc />
+    public int FaceIndex => 0;
 
     /// <summary>Copies the original OpenType font bytes for use by an optional shaping engine.</summary>
     /// <remarks>The returned array is independent of this face and can be retained by the caller.</remarks>

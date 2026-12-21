@@ -328,6 +328,81 @@ Aibou.Drawing.IDrawingFontFace.UnitsPerEm.get -> float
 Aibou.Drawing.IDrawingFontFace.GetGlyphMetrics(uint glyphId, float fontSize) -> Aibou.Drawing.DrawingGlyphMetrics
 Aibou.Drawing.IDrawingFontFace.TryGetGlyphId(int codePoint, out uint glyphId) -> bool
 Aibou.Drawing.IDrawingFontFace.TryGetGlyphOutline(uint glyphId, float fontSize, Aibou.Drawing.DrawingPathBuilder! builder) -> bool
+Aibou.Drawing.DrawingFontVariation
+Aibou.Drawing.DrawingFontVariation.DrawingFontVariation() -> void
+Aibou.Drawing.DrawingFontVariation.DrawingFontVariation(uint axisTag, float value) -> void
+Aibou.Drawing.DrawingFontVariation.AxisTag.get -> uint
+Aibou.Drawing.DrawingFontVariation.Value.get -> float
+Aibou.Drawing.DrawingFontVariation.Equals(Aibou.Drawing.DrawingFontVariation other) -> bool
+override Aibou.Drawing.DrawingFontVariation.Equals(object? obj) -> bool
+override Aibou.Drawing.DrawingFontVariation.GetHashCode() -> int
+static Aibou.Drawing.DrawingFontVariation.operator ==(Aibou.Drawing.DrawingFontVariation left, Aibou.Drawing.DrawingFontVariation right) -> bool
+static Aibou.Drawing.DrawingFontVariation.operator !=(Aibou.Drawing.DrawingFontVariation left, Aibou.Drawing.DrawingFontVariation right) -> bool
+Aibou.Drawing.DrawingFontVariations
+Aibou.Drawing.DrawingFontVariations.DrawingFontVariations(System.ReadOnlySpan<Aibou.Drawing.DrawingFontVariation> coordinates) -> void
+Aibou.Drawing.DrawingFontVariations.Coordinates.get -> System.ReadOnlySpan<Aibou.Drawing.DrawingFontVariation>
+Aibou.Drawing.DrawingFontVariations.Count.get -> int
+Aibou.Drawing.DrawingFontVariations.Equals(Aibou.Drawing.DrawingFontVariations? other) -> bool
+override Aibou.Drawing.DrawingFontVariations.Equals(object? obj) -> bool
+override Aibou.Drawing.DrawingFontVariations.GetHashCode() -> int
+static Aibou.Drawing.DrawingFontVariations.Empty.get -> Aibou.Drawing.DrawingFontVariations!
+Aibou.Drawing.DrawingFontRasterCapabilities
+Aibou.Drawing.DrawingFontRasterCapabilities.GrayscaleCoverage = 2 -> Aibou.Drawing.DrawingFontRasterCapabilities
+Aibou.Drawing.DrawingFontRasterCapabilities.Hinting = 1 -> Aibou.Drawing.DrawingFontRasterCapabilities
+Aibou.Drawing.DrawingFontRasterCapabilities.None = 0 -> Aibou.Drawing.DrawingFontRasterCapabilities
+Aibou.Drawing.DrawingFontRasterCapabilities.PremultipliedColor = 4 -> Aibou.Drawing.DrawingFontRasterCapabilities
+Aibou.Drawing.DrawingFontHintingMode
+Aibou.Drawing.DrawingFontHintingMode.Full = 3 -> Aibou.Drawing.DrawingFontHintingMode
+Aibou.Drawing.DrawingFontHintingMode.Light = 1 -> Aibou.Drawing.DrawingFontHintingMode
+Aibou.Drawing.DrawingFontHintingMode.None = 0 -> Aibou.Drawing.DrawingFontHintingMode
+Aibou.Drawing.DrawingFontHintingMode.Normal = 2 -> Aibou.Drawing.DrawingFontHintingMode
+Aibou.Drawing.DrawingGlyphRasterInfo
+Aibou.Drawing.DrawingGlyphRasterInfo.DrawingGlyphRasterInfo() -> void
+Aibou.Drawing.DrawingGlyphRasterInfo.DrawingGlyphRasterInfo(int width, int height, int rowStrideBytes, Aibou.Drawing.DrawingPixelFormat pixelFormat, Aibou.Drawing.DrawingAlphaMode alphaMode, System.Numerics.Vector2 origin, Aibou.Drawing.DrawingGlyphMetrics metrics) -> void
+Aibou.Drawing.DrawingGlyphRasterInfo.Width.get -> int
+Aibou.Drawing.DrawingGlyphRasterInfo.Height.get -> int
+Aibou.Drawing.DrawingGlyphRasterInfo.RowStrideBytes.get -> int
+Aibou.Drawing.DrawingGlyphRasterInfo.PixelFormat.get -> Aibou.Drawing.DrawingPixelFormat
+Aibou.Drawing.DrawingGlyphRasterInfo.AlphaMode.get -> Aibou.Drawing.DrawingAlphaMode
+Aibou.Drawing.DrawingGlyphRasterInfo.Origin.get -> System.Numerics.Vector2
+Aibou.Drawing.DrawingGlyphRasterInfo.Metrics.get -> Aibou.Drawing.DrawingGlyphMetrics
+Aibou.Drawing.DrawingGlyphRaster
+Aibou.Drawing.DrawingGlyphRaster.DrawingGlyphRaster() -> void
+Aibou.Drawing.DrawingGlyphRaster.DrawingGlyphRaster(System.ReadOnlyMemory<byte> pixels, Aibou.Drawing.DrawingGlyphRasterInfo info) -> void
+Aibou.Drawing.DrawingGlyphRaster.Pixels.get -> System.ReadOnlyMemory<byte>
+Aibou.Drawing.DrawingGlyphRaster.Info.get -> Aibou.Drawing.DrawingGlyphRasterInfo
+Aibou.Drawing.DrawingGlyphCacheVariant
+Aibou.Drawing.DrawingGlyphCacheVariant.DrawingGlyphCacheVariant() -> void
+Aibou.Drawing.DrawingGlyphCacheVariant.DrawingGlyphCacheVariant(Aibou.Drawing.DrawingFontHintingMode hinting = Aibou.Drawing.DrawingFontHintingMode.None, Aibou.Drawing.DrawingPixelFormat pixelFormat = Aibou.Drawing.DrawingPixelFormat.A8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied, int rowStrideBytes = 0, System.Numerics.Vector2 origin = default(System.Numerics.Vector2), Aibou.Drawing.DrawingFontVariations? variations = null) -> void
+Aibou.Drawing.DrawingGlyphCacheVariant.Hinting.get -> Aibou.Drawing.DrawingFontHintingMode
+Aibou.Drawing.DrawingGlyphCacheVariant.PixelFormat.get -> Aibou.Drawing.DrawingPixelFormat
+Aibou.Drawing.DrawingGlyphCacheVariant.AlphaMode.get -> Aibou.Drawing.DrawingAlphaMode
+Aibou.Drawing.DrawingGlyphCacheVariant.RowStrideBytes.get -> int
+Aibou.Drawing.DrawingGlyphCacheVariant.Origin.get -> System.Numerics.Vector2
+Aibou.Drawing.DrawingGlyphCacheVariant.Variations.get -> Aibou.Drawing.DrawingFontVariations!
+Aibou.Drawing.DrawingGlyphCacheVariant.Equals(Aibou.Drawing.DrawingGlyphCacheVariant other) -> bool
+override Aibou.Drawing.DrawingGlyphCacheVariant.Equals(object? obj) -> bool
+override Aibou.Drawing.DrawingGlyphCacheVariant.GetHashCode() -> int
+static Aibou.Drawing.DrawingGlyphCacheVariant.Default.get -> Aibou.Drawing.DrawingGlyphCacheVariant
+static Aibou.Drawing.DrawingGlyphCacheVariant.operator ==(Aibou.Drawing.DrawingGlyphCacheVariant left, Aibou.Drawing.DrawingGlyphCacheVariant right) -> bool
+static Aibou.Drawing.DrawingGlyphCacheVariant.operator !=(Aibou.Drawing.DrawingGlyphCacheVariant left, Aibou.Drawing.DrawingGlyphCacheVariant right) -> bool
+static Aibou.Drawing.DrawingGlyphCache.DefaultVariant.get -> Aibou.Drawing.DrawingGlyphCacheVariant
+Aibou.Drawing.DrawingGlyphCache.GetOrCreateOutline(Aibou.Drawing.IDrawingFontFace! fontFace, uint glyphId, float fontSize, Aibou.Drawing.DrawingGlyphCacheVariant variant, System.Func<float, Aibou.Drawing.DrawingPath?>! create) -> Aibou.Drawing.DrawingPath?
+Aibou.Drawing.DrawingGlyphCache.GetOrCreateMesh(Aibou.Drawing.IDrawingFontFace! fontFace, uint glyphId, float fontSize, Aibou.Drawing.DrawingGlyphCacheVariant variant, System.Func<Aibou.Drawing.DrawingMesh2D?>! create) -> Aibou.Drawing.DrawingMesh2D?
+Aibou.Drawing.DrawingGlyphCache.TryGetOutline(Aibou.Drawing.IDrawingFontFace! fontFace, uint glyphId, float fontSize, Aibou.Drawing.DrawingGlyphCacheVariant variant, out Aibou.Drawing.DrawingPath? outline) -> bool
+Aibou.Drawing.DrawingGlyphCache.StoreCoverage(Aibou.Drawing.IDrawingFontFace! fontFace, uint glyphId, float fontSize, Aibou.Drawing.DrawingGlyphCacheVariant variant, System.ReadOnlySpan<byte> coverage) -> void
+Aibou.Drawing.DrawingGlyphCache.TryGetCoverage(Aibou.Drawing.IDrawingFontFace! fontFace, uint glyphId, float fontSize, Aibou.Drawing.DrawingGlyphCacheVariant variant, System.Span<byte> destination, out int bytesWritten) -> bool
+Aibou.Drawing.DrawingGlyphCache.StoreRaster(Aibou.Drawing.IDrawingFontFace! fontFace, uint glyphId, float fontSize, Aibou.Drawing.DrawingGlyphCacheVariant variant, Aibou.Drawing.DrawingGlyphRaster raster) -> void
+Aibou.Drawing.DrawingGlyphCache.TryGetRaster(Aibou.Drawing.IDrawingFontFace! fontFace, uint glyphId, float fontSize, Aibou.Drawing.DrawingGlyphCacheVariant variant, out Aibou.Drawing.DrawingGlyphRaster raster) -> bool
+Aibou.Drawing.IDrawingOpenTypeFontFace
+Aibou.Drawing.IDrawingOpenTypeFontFace.OpenTypeData.get -> System.ReadOnlyMemory<byte>
+Aibou.Drawing.IDrawingOpenTypeFontFace.FaceIndex.get -> int
+Aibou.Drawing.IDrawingFontRasterCapabilities
+Aibou.Drawing.IDrawingFontRasterCapabilities.RasterCapabilities.get -> Aibou.Drawing.DrawingFontRasterCapabilities
+Aibou.Drawing.DrawingTextStyle.Variations.get -> Aibou.Drawing.DrawingFontVariations!
+Aibou.Drawing.DrawingTextStyle.Variations.init -> void
+Aibou.Drawing.TrueTypeFontFace.OpenTypeData.get -> System.ReadOnlyMemory<byte>
+Aibou.Drawing.TrueTypeFontFace.FaceIndex.get -> int
 Aibou.Drawing.IDrawingImage
 Aibou.Drawing.IDrawingImage.AlphaMode.get -> Aibou.Drawing.DrawingAlphaMode
 Aibou.Drawing.IDrawingImage.Height.get -> int
