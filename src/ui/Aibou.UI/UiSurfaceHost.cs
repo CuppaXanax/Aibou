@@ -1,3 +1,4 @@
+using Aibou.Drawing;
 using Aibou.Platform;
 using Aibou.Surfaces;
 
@@ -9,13 +10,19 @@ namespace Aibou.UI;
 /// </summary>
 public sealed class UiSurfaceHost : IDisposable
 {
+    private const int FindBarHeight = 22;
+    private static readonly IDrawingTextShaper DefaultTextShaper = new BasicDrawingTextShaper();
     private readonly UiLayoutEngine _layoutEngine = new();
-    private UiButton? _hoveredButton;
-    private UiButton? _pressedButton;
+    private readonly UiTextRenderer _textRenderer = new();
+    private readonly UiFindController _findController;
+    private readonly UiTextInputController _textInputController;
     private UiSemanticTree? _semanticTree;
     private IAccessibilityBridge? _accessibilityBridge;
     private PlatformAccessibilityBridge? _ownedPlatformAccessibilityBridge;
+    private IDrawingTextShaper _textShaper = DefaultTextShaper;
+    private IClipboard? _clipboard;
     private ulong _semanticVersion;
+    private bool _disposed;
 
     /// <summary>
     /// Initializes a new <see cref="UiSurfaceHost"/> owning a <see cref="PixelSurface"/> of the specified dimensions.
@@ -30,10 +37,14 @@ public sealed class UiSurfaceHost : IDisposable
         ArgumentNullException.ThrowIfNull(root);
 
         Root = root;
+        _findController = new UiFindController(root);
         Surface = new PixelSurface(surfaceId, name, width, height);
         FocusManager = new UiFocusManager();
+        _textInputController = new UiTextInputController(this);
         FocusManager.SetRoot(root);
-        Surface.PointerEventHandler = HandlePointerEvent;
+        Surface.PointerEventHandler = _textInputController.HandlePointerEvent;
+        Surface.KeyEventHandler = _textInputController.HandleKeyEvent;
+        Surface.TextInputHandler = _textInputController.HandleTextInput;
     }
 
     /// <summary>Gets the owned RGBA8 <see cref="PixelSurface"/>.</summary>
@@ -45,6 +56,81 @@ public sealed class UiSurfaceHost : IDisposable
     /// <summary>Gets the <see cref="UiFocusManager"/> governing keyboard and gamepad focus for this surface.</summary>
     public UiFocusManager FocusManager { get; }
 
+    /// <summary>Gets or sets the asynchronous clipboard used by text copy, cut, and paste commands.</summary>
+    public IClipboard? Clipboard
+    {
+        get => _clipboard;
+        set => _clipboard = value;
+    }
+
+    /// <summary>Gets whether the most recent clipboard request succeeded.</summary>
+    public bool LastClipboardOperationSucceeded { get; internal set; }
+
+    /// <summary>Gets or sets the shaper used to retain proportional text geometry for hit-testing and selection.</summary>
+    public IDrawingTextShaper TextShaper
+    {
+        get => _textShaper;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (!ReferenceEquals(_textShaper, value))
+            {
+                _textShaper = value;
+                Root.MarkVisualDirty();
+                Root.MarkSemanticsDirty();
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the rasterizer used to draw retained shaped glyph runs.</summary>
+    public IUiGlyphRunRasterizer GlyphRunRasterizer
+    {
+        get => _textRenderer.Rasterizer;
+        set
+        {
+            _textRenderer.Rasterizer = value;
+            Root.MarkVisualDirty();
+        }
+    }
+
+    /// <summary>Gets whether the in-surface find bar is open.</summary>
+    public bool IsFindOpen => _findController.IsOpen;
+
+    /// <summary>Gets the current in-surface find query.</summary>
+    public string FindQuery => _findController.Query;
+
+    /// <summary>Gets the start index of the current text match, or -1 when there is no match.</summary>
+    public int FindMatchStart => _findController.MatchStart;
+
+    /// <summary>Opens the in-surface find bar and clears its previous query.</summary>
+    public void OpenFind()
+    {
+        _findController.Open();
+    }
+
+    /// <summary>Closes the in-surface find bar and clears its active highlight.</summary>
+    public void CloseFind()
+    {
+        _findController.Close();
+    }
+
+    /// <summary>Moves the find highlight to the next or previous matching text range.</summary>
+    /// <param name="reverse">Moves to the previous match when <see langword="true"/>.</param>
+    /// <returns><see langword="true"/> when a match was found.</returns>
+    public bool FindNext(bool reverse = false)
+    {
+        return _findController.FindNext(reverse);
+    }
+
+    internal bool IsDisposed => _disposed;
+
+    internal void AppendFindText(string text) => _findController.Append(text);
+
+    internal void RemoveLastFindTextElement() => _findController.RemoveLastTextElement();
+
+    internal static AccessibilityRect GetTextInputCaretBounds(UiTextBox textBox) =>
+        textBox.GetCaretBounds(GetFlowDirection(textBox) == FlowDirection.RightToLeft);
+
     /// <summary>Gets the latest immutable accessibility tree, updating layout and semantics when needed.</summary>
     public UiSemanticTree Semantics
     {
@@ -55,6 +141,7 @@ public sealed class UiSurfaceHost : IDisposable
                 Root.MarkSemanticsDirty();
             }
 
+            UiTextRenderer.Prepare(Root, _textShaper);
             UpdateSemantics();
             return _semanticTree!;
         }
@@ -115,6 +202,7 @@ public sealed class UiSurfaceHost : IDisposable
             Root.MarkSemanticsDirty();
         }
 
+        UiTextRenderer.Prepare(Root, _textShaper);
         UpdateSemantics();
         if (!layoutChanged && !Root.IsVisualDirty)
         {
@@ -124,6 +212,10 @@ public sealed class UiSurfaceHost : IDisposable
         Span<byte> pixels = Surface.WriteRgba8Pixels();
         ClearBuffer(pixels, ClearColor);
         RenderNode(pixels, Surface.Width, Surface.Height, Root);
+        if (_findController.IsOpen)
+        {
+            RenderFindBar(pixels, Surface.Width, Surface.Height);
+        }
         ClearVisualDirtyRecursive(Root);
         Surface.MarkDirty(new SurfaceDirtyRect(0, 0, Surface.Width, Surface.Height));
         return true;
@@ -159,85 +251,17 @@ public sealed class UiSurfaceHost : IDisposable
     public void Dispose()
     {
         Surface.PointerEventHandler = null;
+        Surface.KeyEventHandler = null;
+        Surface.TextInputHandler = null;
+        _disposed = true;
         _ownedPlatformAccessibilityBridge?.Dispose();
         _ownedPlatformAccessibilityBridge = null;
         _accessibilityBridge = null;
+        _textInputController.Dispose();
         FocusManager.Dispose();
     }
 
-    private void HandlePointerEvent(SurfacePointerEvent e)
-    {
-        UiElement? hit = HitTest(Root, e.LocalX, e.LocalY);
-        UiButton? hitButton = hit as UiButton;
-
-        if (!ReferenceEquals(_hoveredButton, hitButton))
-        {
-            if (_hoveredButton is not null)
-            {
-                _hoveredButton.IsHovered = false;
-            }
-
-            _hoveredButton = hitButton;
-            if (_hoveredButton is not null)
-            {
-                _hoveredButton.IsHovered = true;
-            }
-        }
-
-        if (e.Kind == SurfacePointerEventKind.Down && e.Button == MouseButton.Left)
-        {
-            if (_pressedButton is not null)
-            {
-                _pressedButton.IsPressed = false;
-            }
-
-            _pressedButton = hitButton is { Enabled: true } ? hitButton : null;
-            if (_pressedButton is not null)
-            {
-                _pressedButton.IsPressed = true;
-                FocusManager.SetFocus(_pressedButton);
-            }
-            else if (hit is not null && hit.Enabled && hit.Focusable)
-            {
-                FocusManager.SetFocus(hit);
-            }
-        }
-        else if (e.Kind == SurfacePointerEventKind.Up && e.Button == MouseButton.Left)
-        {
-            UiButton? pressed = _pressedButton;
-            _pressedButton = null;
-            if (pressed is not null)
-            {
-                pressed.IsPressed = false;
-                if (IsAvailableDescendant(pressed) && pressed.LayoutRect.Contains(e.LocalX, e.LocalY))
-                {
-                    pressed.Click();
-                }
-            }
-        }
-    }
-
-    private static UiElement? HitTest(UiElement node, float x, float y)
-    {
-        if (!node.Visible || !node.Enabled || !node.LayoutRect.Contains(x, y))
-        {
-            return null;
-        }
-
-        List<UiElement> children = node.InternalChildren;
-        for (int i = children.Count - 1; i >= 0; i--)
-        {
-            UiElement? childHit = HitTest(children[i], x, y);
-            if (childHit is not null)
-            {
-                return childHit;
-            }
-        }
-
-        return node;
-    }
-
-    private static void RenderNode(Span<byte> pixels, int width, int height, UiElement node)
+    private void RenderNode(Span<byte> pixels, int width, int height, UiElement node)
     {
         if (!node.Visible || node.LayoutRect.IsEmpty)
         {
@@ -292,13 +316,7 @@ public sealed class UiSurfaceHost : IDisposable
                 break;
 
             case UiText text:
-                if (!string.IsNullOrEmpty(text.Text))
-                {
-                    int tx = (int)MathF.Floor(rect.X + text.Padding.Left);
-                    int ty = (int)MathF.Floor(rect.Y + text.Padding.Top);
-                    UiBitmapFont.DrawText(pixels, width, height, tx, ty, text.Text, text.TextColor, text.FontScale);
-                }
-
+                RenderText(pixels, width, height, text);
                 break;
         }
 
@@ -313,6 +331,43 @@ public sealed class UiSurfaceHost : IDisposable
         {
             RenderNode(pixels, width, height, children[i]);
         }
+    }
+
+    private void RenderText(Span<byte> pixels, int width, int height, UiText text)
+    {
+        if (_findController.MatchElement is not null &&
+            !_findController.IsCurrentMatchValid(_findController.MatchElement))
+        {
+            _ = FindNext();
+        }
+
+        _textRenderer.Render(pixels, width, height, text, _textShaper,
+            _findController.MatchElement, _findController.MatchStart, _findController.Query.Length);
+    }
+
+    internal static FlowDirection GetFlowDirection(UiElement element)
+    {
+        UiElement? current = element;
+        while (current is not null)
+        {
+            if (current.FlowDirection != FlowDirection.Inherit)
+            {
+                return current.FlowDirection;
+            }
+
+            current = current.Parent;
+        }
+
+        return FlowDirection.LeftToRight;
+    }
+
+    private void RenderFindBar(Span<byte> pixels, int width, int height)
+    {
+        int barHeight = Math.Min(FindBarHeight, height);
+        FillRect(pixels, width, height, 0, height - barHeight, width, barHeight, UiColor.DarkGray);
+        DrawBorder(pixels, width, height, 0, height - barHeight, width, barHeight, 1, UiColor.LightGray);
+        string label = string.Concat("Find: ", _findController.Query, "   Enter/Shift+Enter: Next/Previous   Esc: Close");
+        UiBitmapFont.DrawText(pixels, width, height, 4, height - barHeight + 7, label, UiColor.White, 1);
     }
 
     private static void ClearVisualDirtyRecursive(UiElement node)
@@ -453,7 +508,7 @@ public sealed class UiSurfaceHost : IDisposable
         }
     }
 
-    private bool IsAvailableDescendant(UiElement element)
+    internal bool IsAvailableDescendant(UiElement element)
     {
         UiElement? current = element;
         while (current is not null && current.Visible && current.Enabled)
@@ -504,7 +559,7 @@ public sealed class UiSurfaceHost : IDisposable
         }
     }
 
-    private static void FillRect(
+    internal static void FillRect(
         Span<byte> pixels,
         int surfaceWidth,
         int surfaceHeight,

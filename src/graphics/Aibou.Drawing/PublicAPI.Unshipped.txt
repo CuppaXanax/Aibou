@@ -128,6 +128,8 @@ Aibou.Drawing.DrawingGlyphRun.CharIndexAt(System.Numerics.Vector2 point) -> int
 Aibou.Drawing.DrawingGlyphRun.FontFace.get -> Aibou.Drawing.IDrawingFontFace!
 Aibou.Drawing.DrawingGlyphRun.FontSize.get -> float
 Aibou.Drawing.DrawingGlyphRun.Glyphs.get -> System.ReadOnlyMemory<Aibou.Drawing.DrawingPositionedGlyph>
+Aibou.Drawing.DrawingGlyphRun.Clusters.get -> System.ReadOnlyMemory<Aibou.Drawing.DrawingTextCluster>
+Aibou.Drawing.DrawingGlyphRun.Lines.get -> System.ReadOnlyMemory<Aibou.Drawing.DrawingTextLine>
 Aibou.Drawing.DrawingGlyphRun.GetCaretBounds(int characterIndex) -> Aibou.Drawing.DrawingRect
 Aibou.Drawing.DrawingGlyphRun.GetSelectionRects(int characterIndex, int characterLength, System.Span<Aibou.Drawing.DrawingRect> destination) -> int
 Aibou.Drawing.DrawingGradientStop

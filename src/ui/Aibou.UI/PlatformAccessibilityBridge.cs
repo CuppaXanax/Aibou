@@ -242,6 +242,7 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
             if (_activeTextBox is not null)
             {
                 _transport.EndTextInput(_activeTextBox.SemanticIdentity);
+                _activeTextBox.IsNativeTextInputActive = false;
                 _activeTextBox = null;
             }
 
@@ -252,6 +253,7 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
                 if (began)
                 {
                     _activeTextBox = focused;
+                    focused.IsNativeTextInputActive = true;
                 }
             }
         }
@@ -262,6 +264,7 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
             if (!updated)
             {
                 _transport.EndTextInput(focused.SemanticIdentity);
+                focused.IsNativeTextInputActive = false;
                 _activeTextBox = null;
             }
         }
@@ -304,7 +307,7 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
             textBox.CompositionText,
             textBox.CompositionStart,
             textBox.CompositionLength,
-            textBox.GetCaretBounds());
+            UiSurfaceHost.GetTextInputCaretBounds(textBox));
     }
 
     private static bool TryMapAction(PlatformAccessibilityAction action, out UiAccessibilityAction mapped)
@@ -438,6 +441,7 @@ public sealed class PlatformAccessibilityBridge : IAccessibilityBridge, IDisposa
         if (_activeTextBox is not null)
         {
             _transport.EndTextInput(_activeTextBox.SemanticIdentity);
+            _activeTextBox.IsNativeTextInputActive = false;
             _activeTextBox = null;
         }
 

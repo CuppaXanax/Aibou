@@ -1,15 +1,20 @@
+using System.Globalization;
+using Aibou.Drawing;
 using Aibou.Platform;
 
 namespace Aibou.UI;
 
 /// <summary>A retained editable text field with UTF-16 selection and composition state.</summary>
-public sealed class UiTextBox : UiText
+public class UiTextBox : UiText
 {
     private int _selectionStart;
     private int _selectionLength;
+    private int _caretIndex;
+    private int _anchorIndex;
     private string _compositionText = string.Empty;
     private int _compositionStart;
     private int _compositionLength;
+    private bool _isReadOnly;
 
     /// <summary>Initializes an editable text field.</summary>
     public UiTextBox()
@@ -32,9 +37,31 @@ public sealed class UiTextBox : UiText
         get => base.Text;
         set
         {
+            string previous = base.Text;
             base.Text = value;
             AccessibleValue = base.Text;
             ClampRanges();
+            if (!string.Equals(previous, base.Text, StringComparison.Ordinal))
+            {
+                EditVersion++;
+            }
+        }
+    }
+
+    /// <summary>Gets or sets whether the field accepts user edits.</summary>
+    public bool IsReadOnly
+    {
+        get => _isReadOnly;
+        set
+        {
+            if (_isReadOnly != value)
+            {
+                _isReadOnly = value;
+                AccessibleStates = value
+                    ? AccessibleStates | UiAccessibilityState.ReadOnly
+                    : AccessibleStates & ~UiAccessibilityState.ReadOnly;
+                MarkVisualDirty();
+            }
         }
     }
 
@@ -52,6 +79,14 @@ public sealed class UiTextBox : UiText
         set => SetSelection(_selectionStart, value);
     }
 
+    /// <summary>Gets the UTF-16 insertion index where subsequent edits are applied.</summary>
+    public int CaretIndex => _caretIndex;
+
+    /// <summary>
+    /// Selects a UTF-16 range and positions the caret at its logical end.
+    /// </summary>
+    public void Select(int start, int length) => SetSelection(start, length);
+
     /// <summary>Gets or sets the active IME composition text.</summary>
     public string CompositionText
     {
@@ -63,6 +98,7 @@ public sealed class UiTextBox : UiText
             {
                 _compositionText = normalized;
                 MarkSemanticsDirty();
+                MarkVisualDirty();
             }
         }
     }
@@ -114,13 +150,131 @@ public sealed class UiTextBox : UiText
         }
     }
 
-    internal AccessibilityRect GetCaretBounds()
+    internal AccessibilityRect GetCaretBounds(bool rightToLeft = false)
     {
+        if (RetainedGlyphRun is DrawingGlyphRun glyphRun)
+        {
+            DrawingRect caret = glyphRun.GetCaretBounds(_caretIndex);
+            return new AccessibilityRect(
+                UiTextRenderer.GetTextOriginX(this, glyphRun, rightToLeft) + caret.X,
+                LayoutRect.Y + Padding.Top + UiTextRenderer.GetBaselineOffset(this) + caret.Y,
+                Math.Max(1f, FontScale),
+                Math.Max(1f, caret.Height));
+        }
+
         float charWidth = UiBitmapFont.AdvanceX * Math.Max(1, FontScale);
-        float x = LayoutRect.X + Padding.Left + (_selectionStart * charWidth);
+        float textWidth = UiBitmapFont.MeasureWidth(Text, FontScale);
+        float textX = rightToLeft
+            ? LayoutRect.Right - Padding.Right - textWidth
+            : LayoutRect.X + Padding.Left;
+        float x = rightToLeft
+            ? _caretIndex == Text.Length
+                ? textX
+                : textX + textWidth - (_caretIndex * charWidth)
+            : textX + (_caretIndex * charWidth);
         float y = LayoutRect.Y + Padding.Top;
         return new AccessibilityRect(x, y, Math.Max(1f, FontScale), UiBitmapFont.MeasureHeight(FontScale));
     }
+
+    internal int EditVersion { get; private set; }
+
+    internal bool IsNativeTextInputActive { get; set; }
+
+    internal void MoveCaret(bool moveForward, bool extendSelection)
+    {
+        int next;
+        if (!extendSelection && _selectionLength > 0)
+        {
+            next = moveForward ? _selectionStart + _selectionLength : _selectionStart;
+        }
+        else
+        {
+            int current = Math.Clamp(_caretIndex, 0, Text.Length);
+            int boundary = NormalizeGraphemeBoundary(Text, current, moveForward);
+            next = boundary != current
+                ? boundary
+                : moveForward
+                    ? GetNextTextElementEnd(Text, current)
+                    : GetPreviousTextElementStart(Text, current);
+        }
+
+        int anchor = extendSelection
+            ? (_selectionLength == 0 ? _caretIndex : _anchorIndex)
+            : next;
+        SetSelectionFromAnchor(anchor, next);
+    }
+
+    internal void MoveCaretToBoundary(bool toEnd, bool extendSelection)
+    {
+        int next = toEnd ? Text.Length : 0;
+        int anchor = extendSelection
+            ? (_selectionLength == 0 ? _caretIndex : _anchorIndex)
+            : next;
+        SetSelectionFromAnchor(anchor, next);
+    }
+
+    internal void SelectAll() => SetSelectionFromAnchor(0, Text.Length);
+
+    internal void ReplaceSelection(string value)
+    {
+        if (IsReadOnly || string.IsNullOrEmpty(value))
+        {
+            return;
+        }
+
+        string normalized = value.Replace("\r", string.Empty, StringComparison.Ordinal)
+            .Replace("\n", string.Empty, StringComparison.Ordinal);
+        if (normalized.Length == 0)
+        {
+            return;
+        }
+
+        int start = _selectionStart;
+        Text = string.Concat(Text.AsSpan(0, start), normalized, Text.AsSpan(start + _selectionLength));
+        int caret = start + normalized.Length;
+        SetSelectionFromAnchor(caret, caret);
+        CompositionText = string.Empty;
+        SetComposition(0, 0);
+    }
+
+    internal void Delete(bool backward)
+    {
+        if (IsReadOnly)
+        {
+            return;
+        }
+
+        if (_selectionLength == 0)
+        {
+            int normalizedCaret = NormalizeGraphemeBoundary(Text, _caretIndex, moveForward: !backward);
+            if (normalizedCaret != _caretIndex)
+            {
+                int start = backward ? normalizedCaret : GetPreviousTextElementStart(Text, normalizedCaret);
+                int end = backward ? GetNextTextElementEnd(Text, normalizedCaret) : normalizedCaret;
+                SetSelectionFromAnchor(start, end);
+            }
+            else
+            {
+                int boundary = backward
+                    ? GetPreviousTextElementStart(Text, _caretIndex)
+                    : GetNextTextElementEnd(Text, _caretIndex);
+
+                if (boundary == _caretIndex)
+                {
+                    return;
+                }
+
+                SetSelectionFromAnchor(Math.Min(boundary, _caretIndex), Math.Max(boundary, _caretIndex));
+            }
+        }
+
+        string updated = string.Concat(Text.AsSpan(0, _selectionStart), Text.AsSpan(_selectionStart + _selectionLength));
+        int caret = _selectionStart;
+        Text = updated;
+        SetSelectionFromAnchor(caret, caret);
+    }
+
+    internal void SetPointerSelection(int anchor, int caret) => SetSelectionFromAnchor(anchor, caret);
 
     private void SetSelection(int start, int length)
     {
@@ -136,7 +290,37 @@ public sealed class UiTextBox : UiText
         {
             _selectionStart = normalizedStart;
             _selectionLength = normalizedLength;
+            _anchorIndex = normalizedStart;
+            _caretIndex = normalizedEnd;
+            EditVersion++;
             MarkSemanticsDirty();
+            MarkVisualDirty();
+        }
+        else if (_caretIndex != normalizedEnd || _anchorIndex != normalizedStart)
+        {
+            _anchorIndex = normalizedStart;
+            _caretIndex = normalizedEnd;
+            EditVersion++;
+            MarkVisualDirty();
+        }
+    }
+
+    private void SetSelectionFromAnchor(int anchor, int caret)
+    {
+        int normalizedAnchor = NormalizeBoundary(Text, Math.Clamp(anchor, 0, Text.Length), moveForward: false);
+        int normalizedCaret = NormalizeBoundary(Text, Math.Clamp(caret, 0, Text.Length), moveForward: true);
+        int start = Math.Min(normalizedAnchor, normalizedCaret);
+        int length = Math.Abs(normalizedCaret - normalizedAnchor);
+        if (_selectionStart != start || _selectionLength != length ||
+            _anchorIndex != normalizedAnchor || _caretIndex != normalizedCaret)
+        {
+            _selectionStart = start;
+            _selectionLength = length;
+            _anchorIndex = normalizedAnchor;
+            _caretIndex = normalizedCaret;
+            EditVersion++;
+            MarkSemanticsDirty();
+            MarkVisualDirty();
         }
     }
 
@@ -155,6 +339,7 @@ public sealed class UiTextBox : UiText
             _compositionStart = normalizedStart;
             _compositionLength = normalizedLength;
             MarkSemanticsDirty();
+            MarkVisualDirty();
         }
     }
 
@@ -174,5 +359,48 @@ public sealed class UiTextBox : UiText
         }
 
         return index;
+    }
+
+    private static int GetPreviousTextElementStart(string text, int index)
+    {
+        if (index <= 0)
+        {
+            return 0;
+        }
+
+        int previous = 0;
+        int cursor = 0;
+        while (cursor < index)
+        {
+            previous = cursor;
+            cursor += StringInfo.GetNextTextElementLength(text, cursor);
+        }
+
+        return previous;
+    }
+
+    private static int GetNextTextElementEnd(string text, int index) =>
+        index >= text.Length ? text.Length : index + StringInfo.GetNextTextElementLength(text, index);
+
+    private static int NormalizeGraphemeBoundary(string text, int index, bool moveForward)
+    {
+        int cursor = 0;
+        while (cursor < text.Length)
+        {
+            int next = cursor + StringInfo.GetNextTextElementLength(text, cursor);
+            if (index == cursor || index == next)
+            {
+                return index;
+            }
+
+            if (index < next)
+            {
+                return moveForward ? next : cursor;
+            }
+
+            cursor = next;
+        }
+
+        return text.Length;
     }
 }

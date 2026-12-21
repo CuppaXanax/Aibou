@@ -20,6 +20,21 @@ current text. Selection and composition ranges are clamped to valid UTF-16 scala
 transport must release both callbacks on `Detach`.
 `PlatformAccessibilityBridge.Announce` is also available for explicit messages.
 
+`UiTextInput` builds on `UiTextBox` for keyboard and committed surface-text editing; `UiSelectableText`
+supports read-only selection. `UiSurfaceHost` routes pointer capture, key, and text events to the
+focused control, paints selection, caret, and IME preedit feedback, and ignores local edits while a
+native text-input session is active. Set `UiSurfaceHost.Clipboard` to an `IClipboard` to enable
+asynchronous Ctrl+C/Ctrl+X/Ctrl+V; paste and cut results are discarded if focus or text changed while
+the clipboard request was pending. A custom `TextShaper` and per-element `FontFace`/`FontSize` retain
+glyph-run caret, selection, and hit-test geometry for proportional text. The default software
+`GlyphRunRasterizer` paints the retained glyph outlines and applies selection foreground clips from
+that same run; it also mirrors run geometry for right-to-left flow. Hosts can supply another
+`IUiGlyphRunRasterizer` without adding a UI backend dependency. The scaled bitmap font remains the
+fallback when shaping or glyph outlines are unavailable.
+
+Ctrl+F opens the in-surface find bar. Type a query through surface text input, use Enter/Shift+Enter
+or Down/Up to move between highlighted matches, and Escape to close it.
+
 The transport is an integration boundary, not a platform accessibility implementation: each native
 host remains responsible for mapping snapshots and requests to its screen-reader, accessibility-tree,
 or text-input APIs.

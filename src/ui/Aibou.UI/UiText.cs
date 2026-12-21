@@ -1,3 +1,4 @@
+using Aibou.Drawing;
 using R3;
 
 namespace Aibou.UI;
@@ -10,6 +11,17 @@ public class UiText : UiElement
     private string _text = string.Empty;
     private UiColor _textColor = UiColor.White;
     private int _fontScale = 1;
+    private float _fontSize = 10f;
+    private IDrawingFontFace _fontFace = DefaultFontFace;
+    private DrawingGlyphRun? _glyphRun;
+    private IDrawingTextShaper? _glyphRunShaper;
+    private string? _glyphRunText;
+    private IDrawingFontFace? _glyphRunFont;
+    private float _glyphRunFontSize;
+    private bool _glyphRunRightToLeft;
+    private bool _glyphRunFailed;
+
+    private static readonly IDrawingFontFace DefaultFontFace = new VectorBuiltinFontFace();
 
     /// <summary>
     /// Initializes a new <see cref="UiText"/> with <see cref="UiAccessibleRole.Text"/>.
@@ -39,6 +51,9 @@ public class UiText : UiElement
             if (!string.Equals(_text, normalized, StringComparison.Ordinal))
             {
                 _text = normalized;
+                _glyphRun = null;
+                RetainedGlyphRun = null;
+                _glyphRunFailed = false;
                 MarkLayoutDirty();
                 MarkSemanticsDirty();
             }
@@ -73,6 +88,80 @@ public class UiText : UiElement
             }
         }
     }
+
+    /// <summary>Gets or sets the font face used for retained text geometry.</summary>
+    public IDrawingFontFace FontFace
+    {
+        get => _fontFace;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (!ReferenceEquals(_fontFace, value))
+            {
+                _fontFace = value;
+                _glyphRun = null;
+                RetainedGlyphRun = null;
+                _glyphRunFailed = false;
+                MarkLayoutDirty();
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the point size used for retained text geometry.</summary>
+    public float FontSize
+    {
+        get => _fontSize;
+        set
+        {
+            if (!float.IsFinite(value) || value <= 0f)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), "Font size must be finite and positive.");
+            }
+
+            if (_fontSize != value)
+            {
+                _fontSize = value;
+                _glyphRun = null;
+                RetainedGlyphRun = null;
+                _glyphRunFailed = false;
+                MarkLayoutDirty();
+            }
+        }
+    }
+
+    internal DrawingGlyphRun? GetGlyphRun(IDrawingTextShaper shaper, bool rightToLeft = false)
+    {
+        if ((_glyphRun is not null || _glyphRunFailed) &&
+            ReferenceEquals(_glyphRunShaper, shaper) &&
+            ReferenceEquals(_glyphRunFont, _fontFace) &&
+            _glyphRunFontSize == _fontSize &&
+            _glyphRunRightToLeft == rightToLeft &&
+            string.Equals(_glyphRunText, Text, StringComparison.Ordinal))
+        {
+            return RetainedGlyphRun = _glyphRun;
+        }
+
+        _glyphRunShaper = shaper;
+        _glyphRunFont = _fontFace;
+        _glyphRunFontSize = _fontSize;
+        _glyphRunText = Text;
+        _glyphRunRightToLeft = rightToLeft;
+        _glyphRunFailed = false;
+        try
+        {
+            DrawingGlyphRun shaped = shaper.Shape(Text.AsSpan(), new DrawingTextStyle(_fontFace, _fontSize, DrawingColor.White));
+            _glyphRun = rightToLeft ? UiTextGeometry.ToRightToLeft(shaped) : shaped;
+            return RetainedGlyphRun = _glyphRun;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            _glyphRun = null;
+            _glyphRunFailed = true;
+            return RetainedGlyphRun = null;
+        }
+    }
+
+    internal DrawingGlyphRun? RetainedGlyphRun { get; private set; }
 
     /// <summary>
     /// Subscribes this element's <see cref="Text"/> property to an R3 <see cref="Observable{T}"/> stream.
