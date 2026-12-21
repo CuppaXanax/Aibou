@@ -31,6 +31,7 @@ public sealed unsafe class LinuxWindow : IWindow
     private readonly bool _ownsInput;
     private readonly bool _initializedVideoSubsystem;
     private readonly uint _windowId;
+    private LinuxAccessibilityTransport? _accessibilityTransport;
     private uint _pendingWidth;
     private uint _pendingHeight;
     private bool _resizePending;
@@ -58,6 +59,34 @@ public sealed unsafe class LinuxWindow : IWindow
 
     /// <inheritdoc />
     public bool HasFocus { get; private set; }
+
+    internal void SetAccessibilityTransport(LinuxAccessibilityTransport transport)
+        => _accessibilityTransport = transport;
+
+    internal bool StartTextInput(AccessibilityRect caretBounds)
+    {
+        if (_sdl is null || NativeHandle == nint.Zero || _disposed)
+        {
+            return false;
+        }
+
+        if (_sdl.StartTextInput(NativeHandle) == 0)
+        {
+            return false;
+        }
+        SetTextInputArea(caretBounds);
+        return true;
+    }
+
+    internal void UpdateTextInputArea(AccessibilityRect caretBounds) => SetTextInputArea(caretBounds);
+
+    internal void StopTextInput()
+    {
+        if (_sdl is not null && NativeHandle != nint.Zero && !_disposed)
+        {
+            _sdl.StopTextInput(NativeHandle);
+        }
+    }
 
     /// <summary>Gets or sets whether the window is resizable.</summary>
     public bool Resizable
@@ -234,6 +263,15 @@ public sealed unsafe class LinuxWindow : IWindow
 
         switch (nativeEvent.Type)
         {
+            case 0x303:
+                _accessibilityTransport?.OnTextInput(Marshal.PtrToStringUTF8(nativeEvent.Text) ?? string.Empty);
+                break;
+            case 0x302:
+                _accessibilityTransport?.OnTextEditing(
+                    Marshal.PtrToStringUTF8(nativeEvent.Text) ?? string.Empty,
+                    nativeEvent.TextStart,
+                    nativeEvent.TextLength);
+                break;
             case EventWindowResized:
             case EventWindowPixelSizeChanged:
                 if (nativeEvent.Data1 > 0 && nativeEvent.Data2 > 0)
@@ -280,6 +318,23 @@ public sealed unsafe class LinuxWindow : IWindow
                 _input.OnMouseWheel(nativeEvent.WheelY * direction);
                 break;
         }
+    }
+
+    private void SetTextInputArea(AccessibilityRect caretBounds)
+    {
+        if (_sdl?.SetTextInputArea == null || NativeHandle == nint.Zero || _disposed)
+        {
+            return;
+        }
+
+        var area = new Sdl3Native.Rect
+        {
+            X = (int)MathF.Floor(caretBounds.X),
+            Y = (int)MathF.Floor(caretBounds.Y),
+            Width = Math.Max(1, (int)MathF.Ceiling(caretBounds.Width)),
+            Height = Math.Max(1, (int)MathF.Ceiling(caretBounds.Height))
+        };
+        _sdl.SetTextInputArea(NativeHandle, &area, 0);
     }
 
     private void ApplyCursorMode()

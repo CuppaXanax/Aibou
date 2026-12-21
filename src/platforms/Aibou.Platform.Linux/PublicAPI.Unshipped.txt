@@ -19,6 +19,7 @@ Aibou.Platform.Linux.LinuxInputState.WasMouseButtonReleased(Aibou.Platform.Mouse
 Aibou.Platform.Linux.LinuxPlatformHostExtensions
 Aibou.Platform.Linux.LinuxPlatformSubsystem
 Aibou.Platform.Linux.LinuxPlatformSubsystem.AccessibilitySettings.get -> Aibou.Platform.IAccessibilitySettings!
+Aibou.Platform.Linux.LinuxPlatformSubsystem.AccessibilityTransport.get -> Aibou.Platform.IPlatformAccessibilityTransport!
 Aibou.Platform.Linux.LinuxPlatformSubsystem.Clipboard.get -> Aibou.Platform.IClipboard!
 Aibou.Platform.Linux.LinuxPlatformSubsystem.Dispose() -> void
 Aibou.Platform.Linux.LinuxPlatformSubsystem.ExecutionOrder.get -> int

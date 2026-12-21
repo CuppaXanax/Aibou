@@ -11,6 +11,7 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
     private readonly LinuxInputState _input;
     private readonly IWindow _window;
     private readonly LinuxAccessibilitySettings _accessibilitySettings;
+    private readonly LinuxAccessibilityTransport _accessibilityTransport;
     private readonly IClipboard _clipboard;
     private bool _disposed;
 
@@ -28,6 +29,9 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
 
     /// <inheritdoc />
     public IAccessibilitySettings AccessibilitySettings => _accessibilitySettings;
+
+    /// <summary>Gets the Linux AT-SPI2 accessibility transport.</summary>
+    public IPlatformAccessibilityTransport AccessibilityTransport => _accessibilityTransport;
 
     /// <inheritdoc />
     public IClipboard Clipboard => _clipboard;
@@ -47,6 +51,9 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
             _input = new LinuxInputState(null);
             _window = new WindowlessWindow(options);
             _accessibilitySettings = new LinuxAccessibilitySettings(_window);
+            _accessibilityTransport = new LinuxAccessibilityTransport(
+                enabled: false,
+                new LinuxAtSpiDbusHost());
             _clipboard = new LinuxClipboard(null);
             return;
         }
@@ -58,6 +65,14 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         {
             _window = new LinuxWindow(options, _input, _sdl);
             _accessibilitySettings = new LinuxAccessibilitySettings(_window);
+            var nativeWindow = (LinuxWindow)_window;
+            _accessibilityTransport = new LinuxAccessibilityTransport(
+                enabled: OperatingSystem.IsLinux(),
+                new LinuxAtSpiDbusHost(),
+                nativeWindow.StartTextInput,
+                nativeWindow.UpdateTextInputArea,
+                nativeWindow.StopTextInput);
+            nativeWindow.SetAccessibilityTransport(_accessibilityTransport);
             _clipboard = new LinuxClipboard(_sdl);
         }
         catch
@@ -88,6 +103,7 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         {
             context.ShouldExit = true;
         }
+        _accessibilityTransport.Pump();
         _accessibilitySettings.PumpPendingRefresh();
     }
 
@@ -102,6 +118,7 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
             return;
         }
         _disposed = true;
+        _accessibilityTransport.Dispose();
         _window.Dispose();
         _input.Dispose();
         _accessibilitySettings.Dispose();
