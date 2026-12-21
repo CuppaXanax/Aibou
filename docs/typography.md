@@ -84,12 +84,16 @@ libpng 1.6.58, and zlib 1.3.2, and the package includes their license texts.
 PNG-compressed color bitmap strikes can therefore be decoded. BGRA data is
 exposed when FreeType's enabled loaders provide it.
 
-Publish a project-reference consumer with the Mono WebAssembly linker enabled:
+Publish a project-reference consumer with the Mono WebAssembly linker enabled.
+Run the published bundle in Node with a local font containing an outline for
+`A`. This exercises the linked runtime, not just the generated import table.
 
 ```powershell
 dotnet publish tests\Aibou.Plugin.FreeType.NativeSmoke\Aibou.Plugin.FreeType.NativeSmoke.csproj `
     -r browser-wasm -c Release --self-contained true `
     -p:PublishAot=false -p:UseMonoRuntime=true -p:WasmBuildNative=true
+node tests\Aibou.Plugin.FreeType.NativeSmoke\bin\Release\net11.0\publish\wwwroot\main.mjs `
+    (Join-Path ([Environment]::GetFolderPath('Fonts')) 'segoeui.ttf')
 ```
 
 The HarfBuzz plugin applies UAX #9 line reordering to the resolved paragraph

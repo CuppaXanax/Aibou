@@ -1,10 +1,15 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" Condition="'$(RuntimeIdentifier)' != 'browser-wasm'" />
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk.WebAssembly" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
-    <PublishAot>true</PublishAot>
+    <PublishAot Condition="'$(RuntimeIdentifier)' != 'browser-wasm'">true</PublishAot>
+    <WasmMainJSPath Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">wwwroot\main.mjs</WasmMainJSPath>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.FreeType\Aibou.Plugin.FreeType.csproj" />
   </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" Condition="'$(RuntimeIdentifier)' != 'browser-wasm'" />
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk.WebAssembly" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'" />
 </Project>
