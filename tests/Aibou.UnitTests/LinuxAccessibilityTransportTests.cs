@@ -218,8 +218,7 @@ public sealed class LinuxAccessibilityTransportTests
             using AccessibilityBusClient client = AccessibilityBusClient.Connect();
             Assert.Equal("Main", client.CallString(host.UniqueBusName, RootPath, "GetName"));
             Assert.Equal(39u, client.CallUInt32(host.UniqueBusName, RootPath, "GetRole"));
-            Assert.Equal(
-                client.Address,
+            Assert.Empty(
                 client.CallString(host.UniqueBusName, RootPath, "GetApplicationBusAddress", "org.a11y.atspi.Application"));
             Assert.Equal(1, client.CallInt32(host.UniqueBusName, RootPath, "GetChildCount"));
             var desktopParent = client.CallObjectReference(host.UniqueBusName, RootPath, "GetParent");
@@ -236,6 +235,8 @@ public sealed class LinuxAccessibilityTransportTests
             Assert.Equal("/org/a11y/atspi/accessible/root/" + TextBoxId.ToString("N"), child.Path);
             Assert.Equal("Search", client.CallString(child.BusName, child.Path, "GetName"));
             Assert.Equal(79u, client.CallUInt32(child.BusName, child.Path, "GetRole"));
+            Assert.Equal("focus", client.CallString(child.BusName, child.Path, "GetName", "org.a11y.atspi.Action", 0));
+            Assert.Empty(client.CallString(child.BusName, child.Path, "GetName", "org.a11y.atspi.Action", 1));
 
             var parent = client.CallObjectReference(child.BusName, child.Path, "GetParent");
             Assert.Equal(host.UniqueBusName, parent.BusName);
@@ -286,12 +287,10 @@ public sealed class LinuxAccessibilityTransportTests
         private const byte TypeObjectPath = (byte)'o';
         private const byte TypeStruct = (byte)'r';
         private readonly nint _connection;
-        public string Address { get; }
 
-        private AccessibilityBusClient(nint connection, string address)
+        private AccessibilityBusClient(nint connection)
         {
             _connection = connection;
-            Address = address;
         }
 
         public static AccessibilityBusClient Connect()
@@ -328,7 +327,7 @@ public sealed class LinuxAccessibilityTransportTests
                 Assert.NotEqual(nint.Zero, connection);
                 AtSpiDbusNative.dbus_error_init(&error);
                 Assert.NotEqual(0, AtSpiDbusNative.dbus_bus_register(connection, &error));
-                return new AccessibilityBusClient(connection, address);
+                return new AccessibilityBusClient(connection);
             }
             finally
             {
@@ -342,9 +341,10 @@ public sealed class LinuxAccessibilityTransportTests
             string destination,
             string path,
             string method,
-            string iface = "org.a11y.atspi.Accessible")
+            string iface = "org.a11y.atspi.Accessible",
+            int? index = null)
         {
-            nint reply = Call(destination, path, iface, method);
+            nint reply = Call(destination, path, iface, method, index);
             try
             {
                 return ReadString(reply);
@@ -438,11 +438,17 @@ public sealed class LinuxAccessibilityTransportTests
             AtSpiDbusNative.dbus_connection_unref(_connection);
         }
 
-        private nint Call(string destination, string path, string iface, string method)
+        private nint Call(string destination, string path, string iface, string method, int? index = null)
         {
             nint request = NewCall(destination, path, iface, method);
             try
             {
+                if (index is int value)
+                {
+                    MessageIter iter = default;
+                    AtSpiDbusNative.dbus_message_iter_init_append(request, &iter);
+                    Assert.NotEqual(0, AtSpiDbusNative.dbus_message_iter_append_basic(&iter, TypeInt32, &value));
+                }
                 return Send(request);
             }
             finally

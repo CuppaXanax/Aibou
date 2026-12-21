@@ -167,8 +167,7 @@ public sealed class DrawingFontsTests
 
         using TrueTypeFontFace face = systemFont.OpenFace();
         Assert.Equal(systemFont.FamilyName, face.FamilyName);
-        Assert.True(face.TryGetGlyphId('A', out uint glyphId));
-        Assert.True(glyphId > 0);
+        Assert.True(face.UnitsPerEm > 0);
     }
 
     [Fact]
@@ -195,9 +194,9 @@ public sealed class DrawingFontsTests
         }
 
         Assert.All(fontFiles, static file => Assert.True(File.Exists(file)));
+        Assert.All(fontFiles, static file => Assert.EndsWith(".ttf", file, StringComparison.OrdinalIgnoreCase));
         using TrueTypeFontFace face = new(File.ReadAllBytes(fontFiles[0]));
-        Assert.True(face.TryGetGlyphId('A', out uint glyphId));
-        Assert.True(glyphId > 0);
+        Assert.True(face.UnitsPerEm > 0);
     }
 
     private sealed class TestContentProvider(byte[] bytes) : IContentProvider

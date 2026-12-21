@@ -83,7 +83,7 @@ public sealed class DrawingTypographyTests
     [Fact]
     public void TrueTypeFaceLoadsAnInstalledSystemFontWhenAvailable()
     {
-        DrawingSystemFont? systemFont = DrawingSystemFontCatalog.Discover().FirstOrDefault();
+        DrawingSystemFont? systemFont = FindLatinFont();
         if (systemFont is null)
         {
             return;
@@ -1167,6 +1167,14 @@ public sealed class DrawingTypographyTests
     private static uint Tag(string name) =>
         ((uint)name[0] << 24) | ((uint)name[1] << 16) | ((uint)name[2] << 8) | name[3];
 
+    private static DrawingSystemFont? FindLatinFont()
+        => DrawingSystemFontCatalog.Discover().FirstOrDefault(static font =>
+        {
+            using TrueTypeFontFace face = font.OpenFace();
+            return face.TryGetGlyphId('A', out uint glyph) && glyph != 0 &&
+                face.TryGetGlyphId(' ', out uint space) && space != 0;
+        });
+
     private static byte[]? LoadInstalledFontData()
     {
         string? configuredPath = Environment.GetEnvironmentVariable("AIBOU_TEST_FONT_PATH");
@@ -1175,7 +1183,7 @@ public sealed class DrawingTypographyTests
             return File.ReadAllBytes(configuredPath);
         }
 
-        DrawingSystemFont? systemFont = DrawingSystemFontCatalog.Discover().FirstOrDefault();
+        DrawingSystemFont? systemFont = FindLatinFont();
         if (systemFont is null)
         {
             return null;

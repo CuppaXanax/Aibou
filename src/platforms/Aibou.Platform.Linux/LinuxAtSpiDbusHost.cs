@@ -25,7 +25,6 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
     private const byte TypeDictEntry = (byte)'e';
     private const string RootPath = "/org/a11y/atspi/accessible/root";
     private const string NullPath = "/org/a11y/atspi/null";
-    private const string SessionBusAddressEnvironmentVariable = "DBUS_SESSION_BUS_ADDRESS";
     private const string AccessibleInterface = "org.a11y.atspi.Accessible";
     private const string ApplicationInterface = "org.a11y.atspi.Application";
     private const string ComponentInterface = "org.a11y.atspi.Component";
@@ -45,7 +44,6 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
     private AccessibilityTreeSnapshot? _tree;
     private AccessibilityTextInputSnapshot? _textInput;
     private int _applicationId;
-    private string _applicationBusAddress = string.Empty;
     private bool _disposed;
     private bool _filterRegistered;
 
@@ -217,10 +215,6 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
             _connection = session;
             session = nint.Zero;
         }
-
-        _applicationBusAddress = requiresRegistration && !string.IsNullOrEmpty(address)
-            ? address
-            : Environment.GetEnvironmentVariable(SessionBusAddressEnvironmentVariable) ?? string.Empty;
 
         if (session != nint.Zero)
         {
@@ -477,6 +471,10 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
         {
             string propertyInterface = ReadString(message, 0);
             string property = ReadString(message, 1);
+            if (propertyInterface == ActionInterface && property == "NActions")
+            {
+                return ReplyVariantInt32(message, GetActionCount(node.Snapshot.Actions));
+            }
             if (propertyInterface == AccessibleInterface)
             {
                 if (property == "version")
@@ -541,7 +539,8 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
         }
         if (iface == ApplicationInterface && method == "GetApplicationBusAddress")
         {
-            return ReplyString(message, _applicationBusAddress);
+            // Only a private peer server belongs here. Keep clients on the shared accessibility bus.
+            return ReplyString(message, string.Empty);
         }
 
         if (iface == AccessibleInterface)
@@ -589,6 +588,14 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
             {
                 "GetNActions" => ReplyInt32(message, GetActionCount(node.Snapshot.Actions)),
                 "GetActions" => ReplyActionArray(message, node.Snapshot.Actions),
+                "GetName" or "GetLocalizedName" or "GetDescription" => ReplyString(message,
+                    GetIndexedAction(node.Snapshot.Actions, ReadInt32(message)) switch
+                    {
+                        PlatformAccessibilityAction.Invoke => "activate",
+                        PlatformAccessibilityAction.Focus => "focus",
+                        _ => string.Empty
+                    }),
+                "GetKeyBinding" => ReplyString(message, string.Empty),
                 "DoAction" => ReplyBoolean(message, InvokeIndexedAction(node, ReadInt32(message))),
                 _ => nint.Zero
             };
@@ -776,24 +783,21 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
 
     private bool InvokeIndexedAction(LinuxAccessibleNode node, int index)
     {
-        int current = 0;
-        PlatformAccessibilityAction[] actions =
-        [
-            PlatformAccessibilityAction.Invoke,
-            PlatformAccessibilityAction.Focus
-        ];
-        for (int i = 0; i < actions.Length; i++)
+        PlatformAccessibilityAction action = GetIndexedAction(node.Snapshot.Actions, index);
+        return action != PlatformAccessibilityAction.None && InvokeAction(node, action);
+    }
+
+    private static PlatformAccessibilityAction GetIndexedAction(PlatformAccessibilityAction actions, int index)
+    {
+        if ((actions & PlatformAccessibilityAction.Invoke) != 0)
         {
-            if ((node.Snapshot.Actions & actions[i]) == 0)
+            if (index == 0)
             {
-                continue;
+                return PlatformAccessibilityAction.Invoke;
             }
-            if (current++ == index)
-            {
-                return InvokeAction(node, actions[i]);
-            }
+            index--;
         }
-        return false;
+        return index == 0 ? actions & PlatformAccessibilityAction.Focus : PlatformAccessibilityAction.None;
     }
 
     private static int GetActionCount(PlatformAccessibilityAction actions)
@@ -978,6 +982,11 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
         "<arg type='u' direction='in'/><arg type='b' direction='out'/></method><method name='GetAccessibleAtPoint'><arg type='i' direction='in'/>" +
         "<arg type='i' direction='in'/><arg type='u' direction='in'/><arg type='(so)' direction='out'/></method></interface>" +
         "<interface name='org.a11y.atspi.Action'><property name='version' type='u' access='read'/>" +
+        "<property name='NActions' type='i' access='read'/>" +
+        "<method name='GetName'><arg type='i' direction='in'/><arg type='s' direction='out'/></method>" +
+        "<method name='GetLocalizedName'><arg type='i' direction='in'/><arg type='s' direction='out'/></method>" +
+        "<method name='GetDescription'><arg type='i' direction='in'/><arg type='s' direction='out'/></method>" +
+        "<method name='GetKeyBinding'><arg type='i' direction='in'/><arg type='s' direction='out'/></method>" +
         "<method name='GetNActions'><arg type='i' direction='out'/></method><method name='GetActions'><arg type='a(sss)' direction='out'/></method>" +
         "<method name='DoAction'><arg type='i' direction='in'/><arg type='b' direction='out'/></method></interface>" +
         "<interface name='org.a11y.atspi.Text'><property name='version' type='u' access='read'/>" +
@@ -1770,7 +1779,6 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
         }
         _uniqueName = string.Empty;
         _desktopParent = default;
-        _applicationBusAddress = string.Empty;
     }
 
     private static bool IsNativeFailure(Exception exception)
