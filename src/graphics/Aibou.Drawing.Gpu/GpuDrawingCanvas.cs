@@ -12,7 +12,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
 {
     private const int InitialGlyphPinCapacity = 64;
     private readonly GpuDrawingDevice _device;
-    private readonly IRhiCommandList _commands;
+    private IRhiCommandList _commands;
     private readonly bool _ownsCommandList;
     private readonly DrawingQuadVertex[] _vertices;
     private readonly uint[] _indices;
@@ -51,6 +51,29 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         _commands = commands;
         _ownsCommandList = ownsCommandList;
         (_vertices, _indices, _vertexBuffer, _indexBuffer) = device.AcquireUploadBuffers();
+        BindTarget(target);
+    }
+
+    // Only the device's private replay canvas is reused, never a caller-visible BeginDraw result.
+    internal void RestartReplay(GpuDrawingTarget target)
+    {
+        _target = target;
+        _commands = _device.Device.AcquireCommandList(RhiQueueType.Graphics);
+        (_, _, _vertexBuffer, _indexBuffer) = _device.AcquireUploadBuffers();
+        _uploadedVertexCount = _uploadedIndexCount = 0;
+        _states.Clear();
+        _layerTargets.Clear();
+        _transform = Matrix3x2.Identity;
+        _opacity = 1;
+        _blendMode = DrawingBlendMode.SourceOver;
+        _antialiasMode = DrawingAntialiasMode.PerPrimitive;
+        _samplingMode = DrawingSamplingMode.Linear;
+        _clip = default;
+        _hasClip = false;
+        _brushKind = 0;
+        _boundTexture = default;
+        _activeBrush = null;
+        _disposed = false;
         BindTarget(target);
     }
 
@@ -371,7 +394,8 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         }
 
         DrawingFontVariations variations = glyphRun.Variations;
-        if (!_ownsCommandList)
+        // Atlas shaders use the texture slot for glyph data, not image or gradient paint.
+        if (!_ownsCommandList || brush.Kind != DrawingBrushKind.Solid)
         {
             foreach (DrawingPositionedGlyph glyph in glyphRun.Glyphs.Span)
             {

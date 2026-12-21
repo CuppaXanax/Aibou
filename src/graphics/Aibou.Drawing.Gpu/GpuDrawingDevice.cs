@@ -22,6 +22,7 @@ public sealed class GpuDrawingDevice : IDrawingDevice
     internal GpuGlyphAtlas GlyphAtlas { get; }
     internal int MsdfGeneratorVersion { get; private set; }
     private Func<IDrawingFontFace, uint, DrawingFontVariations, DrawingGlyphRaster?>? _msdfGenerator;
+    private GpuDrawingCanvas? _replayCanvas;
     private int _nextUploadSlot;
     private bool _disposed;
 
@@ -182,6 +183,30 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         return image;
     }
 
+    /// <summary>Replays and submits a retained display list using device-owned, reusable recording storage.</summary>
+    public void DrawDisplayList(IDrawingTarget target, DrawingDisplayList displayList)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(displayList);
+        GpuDrawingTarget destination = RequireTarget(target);
+        GpuDrawingCanvas? canvas = _replayCanvas;
+        _replayCanvas = null;
+        if (canvas is null)
+        {
+            canvas = BeginDraw(destination);
+        }
+        else
+        {
+            canvas.RestartReplay(destination);
+        }
+
+        using (canvas)
+        {
+            canvas.DrawDisplayList(displayList);
+        }
+        _replayCanvas = canvas;
+    }
+
     /// <summary>Begins drawing with a command list owned and submitted by the canvas.</summary>
     public GpuDrawingCanvas BeginDraw(IDrawingTarget target)
     {
@@ -294,6 +319,8 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         }
 
         _disposed = true;
+        _replayCanvas?.Dispose();
+        _replayCanvas = null;
         GlyphCache.Dispose();
         GlyphAtlas.Dispose();
         foreach (RhiPipelineHandle pipeline in _pipelines.Values)

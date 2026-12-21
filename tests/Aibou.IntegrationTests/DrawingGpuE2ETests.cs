@@ -17,6 +17,135 @@ public sealed class DrawingGpuE2ETests
     private const int TargetSize = 64;
 
     [Fact]
+    public void DeviceReplay_SubmitsWarmedGlyphFramesWithoutAllocating()
+    {
+        string cache = CreateShaderCacheDirectory();
+        try
+        {
+            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache))
+            {
+                MsdfGenerator = DrawingMsdfGenerator.Generate
+            };
+            using GpuDrawingTarget first = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
+            using GpuDrawingTarget second = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
+            VariableOutlineGlyphFace face = new();
+            DrawingGlyphRun run = new(face, 12, [new DrawingPositionedGlyph(1, Vector2.Zero, default)]);
+            DrawingGlyphRun text = new BasicDrawingTextShaper().Shape("O O".AsSpan(),
+                new DrawingTextStyle(new VectorBuiltinFontFace(), 28, DrawingColor.White));
+            DrawingDisplayList list = new DrawingDisplayListBuilder()
+                .Clear(DrawingColor.Transparent)
+                .DrawGlyphRun(run, new Vector2(4, 4), DrawingBrush.Solid(DrawingColor.Red))
+                .DrawGlyphRun(text, new Vector2(4, 48), DrawingBrush.Solid(DrawingColor.White))
+                .Build();
+            void Frame(GpuDrawingTarget target)
+            {
+                rhi.BeginFrame();
+                gpu.DrawDisplayList(target, list);
+                rhi.EndFrame();
+            }
+            for (int i = 0; i < 20; i++)
+            {
+                Frame(first);
+            }
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 50; i++)
+            {
+                Frame(i % 2 == 0 ? first : second);
+            }
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            rhi.WaitIdle();
+            Assert.Equal(0, allocated);
+            Assert.Equal(1, face.VariableOutlineAttempts);
+            byte[] pixels = new byte[TargetSize * TargetSize * 4];
+            Assert.True(second.TryReadPixels(pixels, TargetSize * 4));
+            Assert.Equal(255, pixels[(8 * TargetSize + 8) * 4]);
+            Assert.Equal(0, pixels[(20 * TargetSize + 20) * 4 + 3]);
+            Assert.True(pixels[(37 * TargetSize + 8) * 4 + 3] > 220);
+            Assert.Equal(0, pixels[(37 * TargetSize + 13) * 4 + 3]);
+            Assert.Equal(0, pixels[(37 * TargetSize + 26) * 4 + 3]);
+            Assert.True(pixels[(37 * TargetSize + 36) * 4 + 3] > 220);
+        }
+        finally
+        {
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void GlyphAtlas_ReusesRealDistanceFieldAcrossSizesAndRotation()
+    {
+        const int size = 128;
+        string cache = CreateShaderCacheDirectory();
+        try
+        {
+            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache))
+            {
+                MsdfGenerator = DrawingMsdfGenerator.Generate
+            };
+            using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(size, size);
+            VariableOutlineGlyphFace face = new();
+            DrawingFontVariations variations = new([new DrawingFontVariation(0x77676874, 650)]);
+            DrawingGlyphRun Run(float em) => new(face, em,
+                [new DrawingPositionedGlyph(1, Vector2.Zero, face.GetGlyphMetrics(1, em, variations))], variations);
+            DrawingGlyphRun small = Run(12);
+            DrawingGlyphRun large = Run(96);
+            DrawingBrush brush = DrawingBrush.Solid(DrawingColor.Red);
+            rhi.BeginFrame();
+            using (GpuDrawingCanvas canvas = gpu.BeginDraw(target))
+            {
+                canvas.Clear(DrawingColor.Transparent);
+                canvas.DrawGlyphRun(small, new Vector2(4, 4), brush);
+                canvas.SetTransform(new Matrix3x2(0, 1, -1, 0, 120.5f, 16));
+                canvas.DrawGlyphRun(large, Vector2.Zero, brush);
+                Vector2 offscreen = new(200, 200);
+                for (int i = 0; i < 32; i++)
+                {
+                    canvas.DrawGlyphRun(small, offscreen, brush);
+                }
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 100; i++)
+                {
+                    canvas.DrawGlyphRun(large, offscreen, brush);
+                }
+                Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+            rhi.EndFrame();
+            rhi.WaitIdle();
+
+            Assert.Equal(1, face.VariableOutlineAttempts);
+            Assert.Same(variations, face.LastVariations);
+            byte[] pixels = new byte[size * size * 4];
+            Assert.True(target.TryReadPixels(pixels, size * 4));
+            byte Alpha(int x, int y) => pixels[(y * size + x) * 4 + 3];
+            // The 8-bit distance field can round the half-pixel boundary by one alpha step at 12 px.
+            Assert.InRange(Alpha(3, 10), (byte)0, (byte)1);
+            Assert.True(Alpha(4, 10) > 240);
+            Assert.True(Alpha(15, 10) > 240);
+            Assert.InRange(Alpha(16, 10), (byte)0, (byte)1);
+            Assert.Equal(0, Alpha(23, 64));
+            Assert.InRange(Alpha(24, 64), (byte)115, (byte)140);
+            Assert.True(Alpha(25, 64) > 240);
+            Assert.True(Alpha(119, 111) > 220);
+            Assert.Equal(0, Alpha(119, 113));
+            Assert.Equal(0, Alpha(123, 16));
+            Assert.Equal(255, pixels[(64 * size + 72) * 4]);
+            Assert.Equal(0, pixels[(64 * size + 72) * 4 + 1]);
+        }
+        finally
+        {
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void GlyphAtlas_ResolvesMixedFallbackGlyphsAndOnlyTintsCoverage()
     {
         string cache = CreateShaderCacheDirectory();
@@ -287,8 +416,10 @@ public sealed class DrawingGpuE2ETests
         }
     }
 
-    [Fact]
-    public void RadialGradient_IsEvaluatedPerPixelOnGpu()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RadialGradient_IsEvaluatedPerPixelOnGpu(bool glyph)
     {
         string cache = CreateShaderCacheDirectory();
         try
@@ -301,8 +432,18 @@ public sealed class DrawingGpuE2ETests
             using (GpuDrawingCanvas canvas = gpu.BeginDraw(target))
             {
                 canvas.Clear(DrawingColor.Transparent);
-                canvas.FillRect(new DrawingRect(0, 0, TargetSize, TargetSize),
-                    DrawingBrush.RadialGradient(new Vector2(32, 32), 28, stops));
+                DrawingBrush brush = DrawingBrush.RadialGradient(new Vector2(32, 32), 28, stops);
+                if (glyph)
+                {
+                    gpu.MsdfGenerator = DrawingMsdfGenerator.Generate;
+                    DrawingGlyphRun run = new(new VariableOutlineGlyphFace(), TargetSize,
+                        [new DrawingPositionedGlyph(1, Vector2.Zero, default)]);
+                    canvas.DrawGlyphRun(run, Vector2.Zero, brush);
+                }
+                else
+                {
+                    canvas.FillRect(new DrawingRect(0, 0, TargetSize, TargetSize), brush);
+                }
             }
             rhi.EndFrame();
             rhi.WaitIdle();

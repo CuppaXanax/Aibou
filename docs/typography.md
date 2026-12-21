@@ -102,6 +102,30 @@ mandatory and allowed break opportunities rather than character-class
 heuristics. The plugin also requires OpenType font bytes, so bitmap/vector-only
 faces are unsupported by it.
 
+## Retained GPU text
+
+For a fixed-size label, use a raster-capable face and leave `MsdfGenerator`
+unset for hinted coverage. For zoomable solid text, opt into distance fields
+once on the drawing device. Intrinsic color glyphs still take priority.
+
+```csharp
+gpu.MsdfGenerator = DrawingMsdfGenerator.Generate;
+var label = new DrawingDisplayListBuilder()
+    .DrawGlyphRun(run, origin, DrawingBrush.Solid(DrawingColor.White))
+    .Build();
+
+// Inside each frame, between the graphics device's BeginFrame and EndFrame:
+gpu.DrawDisplayList(target, label);
+```
+
+`GpuDrawingDevice.DrawDisplayList` reuses private recording storage and submits
+its own command list. Reuse the shaped run, brush and list rather than rebuilding
+them every frame. Initial glyph uploads, new variations and atlas misses can
+allocate. The warmed WARP regression includes frame acquisition and submission.
+Ordinary `BeginDraw` still creates a canvas. Caller-owned command lists use
+outlines because their submission lifetime is unknown; image and gradient
+paints also use outlines to preserve per-pixel shading.
+
 ## Choosing fonts
 
 Reference `Aibou.Drawing.Fonts` for desktop discovery or content-backed
