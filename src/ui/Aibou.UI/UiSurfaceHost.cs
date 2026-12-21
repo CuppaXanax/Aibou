@@ -337,6 +337,7 @@ public sealed class UiSurfaceHost : IDisposable
         _ownedPlatformAccessibilityBridge = null;
         _accessibilityBridge = null;
         _textInputController.Dispose();
+        _textRenderer.Dispose();
         FocusManager.Dispose();
     }
 

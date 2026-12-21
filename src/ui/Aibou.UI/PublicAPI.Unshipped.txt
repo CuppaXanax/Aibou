@@ -293,6 +293,8 @@ Aibou.UI.UiSelectableText.UiSelectableText() -> void
 Aibou.UI.UiSelectableText.UiSelectableText(string! text) -> void
 Aibou.UI.UiText.FontFace.get -> Aibou.Drawing.IDrawingFontFace!
 Aibou.UI.UiText.FontFace.set -> void
+Aibou.UI.UiText.Variations.get -> Aibou.Drawing.DrawingFontVariations!
+Aibou.UI.UiText.Variations.set -> void
 Aibou.UI.UiText.FontSize.get -> float
 Aibou.UI.UiText.FontSize.set -> void
 Aibou.UI.UiTextBox.CaretIndex.get -> int

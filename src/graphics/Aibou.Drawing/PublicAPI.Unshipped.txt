@@ -369,6 +369,7 @@ Aibou.Drawing.DrawingGlyphRasterInfo.PixelFormat.get -> Aibou.Drawing.DrawingPix
 Aibou.Drawing.DrawingGlyphRasterInfo.AlphaMode.get -> Aibou.Drawing.DrawingAlphaMode
 Aibou.Drawing.DrawingGlyphRasterInfo.Origin.get -> System.Numerics.Vector2
 Aibou.Drawing.DrawingGlyphRasterInfo.Metrics.get -> Aibou.Drawing.DrawingGlyphMetrics
+Aibou.Drawing.DrawingGlyphRasterInfo.RequiredByteLength.get -> int
 Aibou.Drawing.DrawingGlyphRaster
 Aibou.Drawing.DrawingGlyphRaster.DrawingGlyphRaster() -> void
 Aibou.Drawing.DrawingGlyphRaster.DrawingGlyphRaster(System.ReadOnlyMemory<byte> pixels, Aibou.Drawing.DrawingGlyphRasterInfo info) -> void

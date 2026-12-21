@@ -588,7 +588,8 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
                 variations: variations)
             : new DrawingGlyphCacheVariant(hinting, DrawingPixelFormat.A8Unorm, DrawingAlphaMode.Premultiplied,
                 variations: variations);
-        if (!rasterFace.TryRasterizeGlyph(glyphId, sizeBucket / 64f, variant, out DrawingGlyphRaster raster))
+        if (!rasterFace.TryRasterizeGlyph(glyphId, sizeBucket / 64f, variant, out DrawingGlyphRaster raster) ||
+            raster.Info.Width == 0 || raster.Info.Height == 0)
         {
             _device.GlyphAtlas.RememberRasterFailure(rasterFace, glyphId, variations, kind, sizeBucket, hinting);
             entry = null;

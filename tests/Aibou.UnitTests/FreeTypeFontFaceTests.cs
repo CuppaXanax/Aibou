@@ -13,6 +13,18 @@ namespace Aibou.UnitTests;
 public sealed class FreeTypeFontFaceTests
 {
     [Fact]
+    public void BlankOutlineCachesAnEmptyRasterWithItsAdvance()
+    {
+        using FreeTypeFontFace face = new(DrawingTypographyTests.CreateMinimalFont());
+        using DrawingGlyphCache cache = new();
+        DrawingGlyphCacheVariant variant = new(DrawingFontHintingMode.Normal);
+        Assert.True(cache.TryGetOrRasterize(face, 0, 24, variant, out DrawingGlyphRaster blank));
+        Assert.True(blank.Pixels.IsEmpty);
+        Assert.Equal(12, blank.Info.Metrics.Advance);
+        Assert.True(cache.TryGetRaster(face, 0, 24, variant, out _));
+    }
+
+    [Fact]
     public void CopiesFontBytesAndProvidesMetricsOutlinesAndHintedCoverage()
     {
         byte[] source = DrawingTypographyTests.CreateMinimalFont();

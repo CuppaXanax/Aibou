@@ -5,16 +5,30 @@ using Aibou.Platform;
 
 namespace Aibou.UI;
 
-internal sealed class UiTextRenderer
+internal sealed class UiTextRenderer : IDisposable
 {
     private const int SelectionRectStackCapacity = 16;
-    private IUiGlyphRunRasterizer _rasterizer = new SoftwareUiGlyphRunRasterizer();
+    private readonly SoftwareUiGlyphRunRasterizer _ownedRasterizer = new();
+    private IUiGlyphRunRasterizer _rasterizer = null!;
 
     public IUiGlyphRunRasterizer Rasterizer
     {
         get => _rasterizer;
-        set => _rasterizer = value ?? throw new ArgumentNullException(nameof(value));
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (ReferenceEquals(_rasterizer, value))
+            {
+                return;
+            }
+
+            _rasterizer = value;
+        }
     }
+
+    public UiTextRenderer() => _rasterizer = _ownedRasterizer;
+
+    public void Dispose() => _ownedRasterizer.Dispose();
 
     public static void Prepare(UiElement element, IDrawingTextShaper shaper)
     {
@@ -79,6 +93,7 @@ internal sealed class UiTextRenderer
     {
         UiRect rect = text.LayoutRect;
         bool rightToLeft = GetFlowDirection(text) == FlowDirection.RightToLeft;
+        UiRect clip = GetTextClip(text);
         DrawingGlyphRun? glyphRun = text.GetGlyphRun(shaper, rightToLeft);
         int tx = GetTextOriginX(text, glyphRun, rightToLeft);
         int ty = (int)MathF.Floor(rect.Y + text.Padding.Top);
@@ -104,7 +119,7 @@ internal sealed class UiTextRenderer
         if (selectionLength > 0)
         {
             DrawTextRange(pixels, width, height, text, glyphRun, tx, geometryY,
-                selectionStart, selectionLength, selectionColor);
+                selectionStart, selectionLength, selectionColor, clip);
         }
 
         bool hasFindMatch = ReferenceEquals(text, findMatch) &&
@@ -113,23 +128,23 @@ internal sealed class UiTextRenderer
         if (hasFindMatch)
         {
             DrawTextRange(pixels, width, height, text, glyphRun, tx, geometryY,
-                findMatchStart, findMatchLength, UiColor.Yellow);
+                findMatchStart, findMatchLength, UiColor.Yellow, clip);
         }
 
         if (glyphRun is not null)
         {
             _rasterizer.DrawGlyphRun(pixels, width, height, glyphRun, new Vector2(tx, geometryY),
-                highContrast ? UiColor.White : text.TextColor);
+                highContrast ? UiColor.White : text.TextColor, clip);
             if (selectionLength > 0)
             {
                 DrawGlyphRunRange(pixels, width, height, glyphRun, tx, geometryY,
-                    selectionStart, selectionLength, selectedTextColor);
+                    selectionStart, selectionLength, selectedTextColor, clip);
             }
         }
         else if (!string.IsNullOrEmpty(text.Text))
         {
             UiBitmapFont.DrawText(pixels, width, height, tx, ty, text.Text,
-                highContrast ? UiColor.White : text.TextColor, text.EffectiveFontScale, rightToLeft);
+                highContrast ? UiColor.White : text.TextColor, text.EffectiveFontScale, rightToLeft, clip);
             if (selectionLength > 0)
             {
                 string selected = text.Text.Substring(selectionStart, selectionLength);
@@ -138,22 +153,22 @@ internal sealed class UiTextRenderer
                 int selectedX = rightToLeft ? Math.Min(selectionStartX, selectionEndX) : selectionStartX;
                 UiBitmapFont.DrawText(pixels, width, height,
                     selectedX, ty,
-                    selected, selectedTextColor, text.EffectiveFontScale, rightToLeft);
+                    selected, selectedTextColor, text.EffectiveFontScale, rightToLeft, clip);
             }
         }
 
         if (text is UiTextBox input)
         {
-            DrawComposition(pixels, width, height, input, glyphRun, tx, ty, geometryY, rightToLeft, highContrast);
+            DrawComposition(pixels, width, height, input, glyphRun, tx, ty, geometryY, rightToLeft, highContrast, clip);
             if (input.IsFocused && input.SelectionLength == 0)
             {
-                DrawTextCaret(pixels, width, height, input, glyphRun, tx, geometryY, rightToLeft, highContrast);
+                DrawTextCaret(pixels, width, height, input, glyphRun, tx, geometryY, rightToLeft, highContrast, clip);
             }
         }
         else if (text is UiSelectableText selectableText && selectableText.IsFocused &&
             selectableText.SelectionLength == 0)
         {
-            DrawTextCaret(pixels, width, height, selectableText, glyphRun, tx, geometryY, rightToLeft, highContrast);
+            DrawTextCaret(pixels, width, height, selectableText, glyphRun, tx, geometryY, rightToLeft, highContrast, clip);
         }
     }
 
@@ -167,12 +182,13 @@ internal sealed class UiTextRenderer
         int textY,
         int geometryY,
         bool rightToLeft,
-        bool highContrast)
+        bool highContrast,
+        UiRect clip)
     {
         if (textBox.CompositionLength > 0)
         {
             DrawTextUnderline(pixels, width, height, textBox, glyphRun, textX, geometryY, rightToLeft,
-                textBox.CompositionStart, textBox.CompositionLength);
+                textBox.CompositionStart, textBox.CompositionLength, clip);
         }
 
         if (textBox.CompositionText.Length == 0)
@@ -185,13 +201,13 @@ internal sealed class UiTextRenderer
         int compositionWidth = (int)MathF.Ceiling(UiBitmapFont.MeasureWidth(textBox.CompositionText, textBox.EffectiveFontScale));
         int compositionDrawX = rightToLeft ? compositionX - compositionWidth : compositionX;
         UiBitmapFont.DrawText(pixels, width, height, compositionDrawX, textY,
-            textBox.CompositionText, highContrast ? UiColor.White : textBox.TextColor, textBox.EffectiveFontScale, rightToLeft);
+            textBox.CompositionText, highContrast ? UiColor.White : textBox.TextColor, textBox.EffectiveFontScale, rightToLeft, clip);
         if (textBox.CompositionLength == 0)
         {
             int underlineX = rightToLeft ? compositionDrawX : compositionX;
-            UiSurfaceHost.FillRect(pixels, width, height, underlineX,
+            FillClippedRect(pixels, width, height, underlineX,
                 textY + (int)UiBitmapFont.MeasureHeight(textBox.EffectiveFontScale) - 1,
-                Math.Max(1, compositionWidth), 1, UiColor.Yellow);
+                Math.Max(1, compositionWidth), 1, UiColor.Yellow, clip);
         }
     }
 
@@ -205,7 +221,8 @@ internal sealed class UiTextRenderer
         int textY,
         int start,
         int length,
-        UiColor color)
+        UiColor color,
+        UiRect clip)
     {
         if (glyphRun is not null)
         {
@@ -224,12 +241,12 @@ internal sealed class UiTextRenderer
                 for (int i = 0; i < rectCount; i++)
                 {
                     DrawingRect range = rects[i];
-                    UiSurfaceHost.FillRect(pixels, width, height,
+                    FillClippedRect(pixels, width, height,
                         textX + (int)MathF.Floor(range.X),
                         textY + (int)MathF.Floor(range.Y),
                         Math.Max(1, (int)MathF.Ceiling(range.Width)),
                         Math.Max(1, (int)MathF.Ceiling(range.Height)),
-                        color);
+                        color, clip);
                 }
             }
             finally
@@ -249,12 +266,12 @@ internal sealed class UiTextRenderer
         bool rtl = GetFlowDirection(text) == FlowDirection.RightToLeft;
         int firstX = GetFallbackCaretX(text, textX, start, rtl);
         int lastX = GetFallbackCaretX(text, textX, start + length, rtl);
-        UiSurfaceHost.FillRect(pixels, width, height,
+        FillClippedRect(pixels, width, height,
             Math.Min(firstX, lastX),
             textY,
             Math.Max(1, Math.Abs(lastX - firstX)),
             (int)UiBitmapFont.MeasureHeight(text.EffectiveFontScale),
-            color);
+            color, clip);
     }
 
     private void DrawGlyphRunRange(
@@ -266,7 +283,8 @@ internal sealed class UiTextRenderer
         int textY,
         int start,
         int length,
-        UiColor color)
+        UiColor color,
+        UiRect clip)
     {
         Span<DrawingRect> rects = stackalloc DrawingRect[SelectionRectStackCapacity];
         int rectCount = glyphRun.GetSelectionRects(start, length, rects);
@@ -283,14 +301,12 @@ internal sealed class UiTextRenderer
             for (int i = 0; i < rectCount; i++)
             {
                 DrawingRect range = rects[i];
+                UiRect rangeClip = Intersect(clip, new UiRect(
+                    textX + range.X, textY + range.Y, range.Width, range.Height));
                 _rasterizer.DrawGlyphRun(pixels, width, height, glyphRun,
                     new Vector2(textX, textY),
                     color,
-                    new UiRect(
-                        textX + range.X,
-                        textY + range.Y,
-                        range.Width,
-                        range.Height));
+                    rangeClip);
             }
         }
         finally
@@ -312,7 +328,8 @@ internal sealed class UiTextRenderer
         int textY,
         bool rightToLeft,
         int start,
-        int length)
+        int length,
+        UiRect clip)
     {
         if (glyphRun is not null)
         {
@@ -333,8 +350,8 @@ internal sealed class UiTextRenderer
                     DrawingRect range = rects[i];
                     int x = textX + (int)MathF.Floor(range.X);
                     int underlineY = textY + (int)MathF.Ceiling(range.Y + range.Height) - 1;
-                    UiSurfaceHost.FillRect(pixels, width, height, x, underlineY,
-                        Math.Max(1, (int)MathF.Ceiling(range.Width)), 1, UiColor.Yellow);
+                    FillClippedRect(pixels, width, height, x, underlineY,
+                        Math.Max(1, (int)MathF.Ceiling(range.Width)), 1, UiColor.Yellow, clip);
                 }
             }
             finally
@@ -353,9 +370,9 @@ internal sealed class UiTextRenderer
 
         int first = GetFallbackCaretX(text, textX, start, rightToLeft);
         int last = GetFallbackCaretX(text, textX, start + length, rightToLeft);
-        UiSurfaceHost.FillRect(pixels, width, height, Math.Min(first, last),
+        FillClippedRect(pixels, width, height, Math.Min(first, last),
             textY + (int)UiBitmapFont.MeasureHeight(text.EffectiveFontScale) - 1,
-            Math.Max(1, Math.Abs(last - first)), 1, UiColor.Yellow);
+            Math.Max(1, Math.Abs(last - first)), 1, UiColor.Yellow, clip);
     }
 
     private static void DrawTextCaret(
@@ -367,7 +384,8 @@ internal sealed class UiTextRenderer
         int textX,
         int textY,
         bool rightToLeft,
-        bool highContrast)
+        bool highContrast,
+        UiRect clip)
     {
         int caretIndex = text switch
         {
@@ -390,8 +408,44 @@ internal sealed class UiTextRenderer
             caretX = GetFallbackCaretX(text, textX, caretIndex, rightToLeft);
         }
 
-        UiSurfaceHost.FillRect(pixels, width, height, caretX, caretY, 1, caretHeight,
-            highContrast ? UiColor.White : text.TextColor);
+        FillClippedRect(pixels, width, height, caretX, caretY, 1, caretHeight,
+            highContrast ? UiColor.White : text.TextColor, clip);
+    }
+
+    private static UiRect GetTextClip(UiText text) => new(
+        text.LayoutRect.X + text.Padding.Left,
+        text.LayoutRect.Y + text.Padding.Top,
+        Math.Max(0, text.LayoutRect.Width - text.Padding.Horizontal),
+        Math.Max(0, text.LayoutRect.Height - text.Padding.Vertical));
+
+    private static UiRect Intersect(UiRect first, UiRect second)
+    {
+        float left = MathF.Max(first.X, second.X);
+        float top = MathF.Max(first.Y, second.Y);
+        float right = MathF.Min(first.Right, second.Right);
+        float bottom = MathF.Min(first.Bottom, second.Bottom);
+        return new UiRect(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
+    }
+
+    private static void FillClippedRect(
+        Span<byte> pixels,
+        int width,
+        int height,
+        int x,
+        int y,
+        int rectWidth,
+        int rectHeight,
+        UiColor color,
+        UiRect clip)
+    {
+        int left = Math.Max(x, (int)MathF.Floor(clip.X));
+        int top = Math.Max(y, (int)MathF.Floor(clip.Y));
+        int right = Math.Min(x + rectWidth, (int)MathF.Ceiling(clip.Right));
+        int bottom = Math.Min(y + rectHeight, (int)MathF.Ceiling(clip.Bottom));
+        if (right > left && bottom > top)
+        {
+            UiSurfaceHost.FillRect(pixels, width, height, left, top, right - left, bottom - top, color);
+        }
     }
 
     private static int GetCaretX(UiText text, DrawingGlyphRun? glyphRun, int textX, int index, bool rightToLeft) =>

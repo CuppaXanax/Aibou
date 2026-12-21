@@ -406,6 +406,15 @@ public sealed class FreeTypeFontFace :
                         return true;
                     }
 
+                    // A successfully rendered space has an advance but no pixels to copy.
+                    if (glyph.BitmapWidth == 0 && glyph.BitmapRows == 0 && metrics.Bounds.IsEmpty)
+                    {
+                        raster = new DrawingGlyphRaster(ReadOnlyMemory<byte>.Empty,
+                            new DrawingGlyphRasterInfo(0, 0, 0, variant.PixelFormat, variant.AlphaMode,
+                                Vector2.Zero, metrics));
+                        return true;
+                    }
+
                     return false;
                 }
                 finally

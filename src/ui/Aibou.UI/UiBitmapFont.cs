@@ -164,7 +164,8 @@ internal static class UiBitmapFont
         string text,
         UiColor color,
         int scale,
-        bool rightToLeft = false)
+        bool rightToLeft = false,
+        UiRect? clip = null)
     {
         if (string.IsNullOrEmpty(text) || color.A == 0)
         {
@@ -201,7 +202,7 @@ internal static class UiBitmapFont
                             continue;
                         }
 
-                        FillBlock(pixels, surfaceWidth, surfaceHeight, cursorX + (col * s), startY + (row * s), s, s, color);
+                        FillBlock(pixels, surfaceWidth, surfaceHeight, cursorX + (col * s), startY + (row * s), s, s, color, clip);
                     }
                 }
             }
@@ -218,12 +219,25 @@ internal static class UiBitmapFont
         int y,
         int w,
         int h,
-        UiColor color)
+        UiColor color,
+        UiRect? clip)
     {
         int x0 = Math.Max(0, x);
         int y0 = Math.Max(0, y);
         int x1 = Math.Min(surfaceWidth, x + w);
         int y1 = Math.Min(surfaceHeight, y + h);
+        if (clip is UiRect bounds)
+        {
+            x0 = Math.Max(x0, bounds.X <= 0 ? 0 : bounds.X >= surfaceWidth ? surfaceWidth : (int)MathF.Floor(bounds.X));
+            y0 = Math.Max(y0, bounds.Y <= 0 ? 0 : bounds.Y >= surfaceHeight ? surfaceHeight : (int)MathF.Floor(bounds.Y));
+            x1 = Math.Min(x1, bounds.Right <= 0 ? 0 : bounds.Right >= surfaceWidth ? surfaceWidth : (int)MathF.Ceiling(bounds.Right));
+            y1 = Math.Min(y1, bounds.Bottom <= 0 ? 0 : bounds.Bottom >= surfaceHeight ? surfaceHeight : (int)MathF.Ceiling(bounds.Bottom));
+        }
+
+        if (x1 <= x0 || y1 <= y0)
+        {
+            return;
+        }
         int stride = surfaceWidth * 4;
 
         for (int py = y0; py < y1; py++)
