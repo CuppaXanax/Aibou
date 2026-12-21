@@ -10,7 +10,7 @@ namespace Aibou.Platform.Linux;
 internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
 {
     private const int MessageMethodCall = 1;
-    private const int MessageTypeError = 3;
+    private const int MessageMethodReturn = 2;
     private const int HandlerHandled = 0;
     private const int HandlerNotYetHandled = 1;
     private const byte TypeBoolean = (byte)'b';
@@ -25,6 +25,7 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
     private const byte TypeDictEntry = (byte)'e';
     private const string RootPath = "/org/a11y/atspi/accessible/root";
     private const string NullPath = "/org/a11y/atspi/null";
+    private const string SessionBusAddressEnvironmentVariable = "DBUS_SESSION_BUS_ADDRESS";
     private const string AccessibleInterface = "org.a11y.atspi.Accessible";
     private const string ApplicationInterface = "org.a11y.atspi.Application";
     private const string ComponentInterface = "org.a11y.atspi.Component";
@@ -34,11 +35,11 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
     private const string ValueInterface = "org.a11y.atspi.Value";
     private const string EventInterface = "org.a11y.atspi.Event.Object";
     private const string RegistryName = "org.a11y.atspi.Registry";
-    private const string RegistryPath = "/org/a11y/atspi/registry";
     private readonly Dictionary<Guid, LinuxAccessibleNode> _nodes = [];
     private readonly GCHandle _selfHandle;
     private nint _connection;
     private string _uniqueName = string.Empty;
+    private ObjectReference _desktopParent;
     private Func<AccessibilityActionRequest, bool>? _actionHandler;
     private Func<AccessibilityTextEditEvent, bool>? _textEditHandler;
     private AccessibilityTreeSnapshot? _tree;
@@ -47,6 +48,8 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
     private string _applicationBusAddress = string.Empty;
     private bool _disposed;
     private bool _filterRegistered;
+
+    internal string UniqueBusName => _uniqueName;
 
     internal LinuxAtSpiDbusHost()
     {
@@ -161,7 +164,10 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
     {
         if (_connection != nint.Zero && !_disposed)
         {
-            AtSpiDbusNative.dbus_connection_read_write_dispatch(_connection, 0);
+            if (AtSpiDbusNative.dbus_connection_read_write_dispatch(_connection, 0) == 0)
+            {
+                Disconnect();
+            }
         }
     }
 
@@ -193,12 +199,7 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
             return false;
         }
 
-        byte* sessionAddress = AtSpiDbusNative.dbus_connection_get_address(session);
-        _applicationBusAddress = Marshal.PtrToStringUTF8((nint)sessionAddress) ?? string.Empty;
-        if (sessionAddress != null)
-        {
-            AtSpiDbusNative.dbus_free(sessionAddress);
-        }
+        _applicationBusAddress = Environment.GetEnvironmentVariable(SessionBusAddressEnvironmentVariable) ?? string.Empty;
 
         bool requiresRegistration = false;
         string? address = TryGetAccessibilityBusAddress(session);
@@ -243,7 +244,11 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
         AtSpiDbusNative.dbus_error_free(&error);
 
         byte* uniqueName = AtSpiDbusNative.dbus_bus_get_unique_name(_connection);
-        _uniqueName = Marshal.PtrToStringUTF8((nint)uniqueName) ?? busName;
+        _uniqueName = Marshal.PtrToStringUTF8((nint)uniqueName) ?? string.Empty;
+        if (string.IsNullOrEmpty(_uniqueName) || !_uniqueName.StartsWith(':', StringComparison.Ordinal))
+        {
+            return false;
+        }
         if (AtSpiDbusNative.dbus_connection_add_filter(
                 _connection,
                 (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, int>)&FilterMessage,
@@ -310,7 +315,7 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
 
     private bool EmbedApplication()
     {
-        nint call = NewMethodCall(RegistryName, RegistryPath, "org.a11y.atspi.Socket", "Embed");
+        nint call = NewMethodCall(RegistryName, RootPath, "org.a11y.atspi.Socket", "Embed");
         if (call == nint.Zero)
         {
             return false;
@@ -325,7 +330,11 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
             AtSpiDbusNative.Error error = default;
             AtSpiDbusNative.dbus_error_init(&error);
             nint reply = AtSpiDbusNative.dbus_connection_send_with_reply_and_block(_connection, call, 3000, &error);
-            bool succeeded = reply != nint.Zero && AtSpiDbusNative.dbus_message_get_type(reply) != MessageTypeError;
+            bool succeeded = reply != nint.Zero &&
+                AtSpiDbusNative.dbus_message_get_type(reply) == MessageMethodReturn &&
+                TryReadObjectReference(reply, out _desktopParent) &&
+                !string.IsNullOrEmpty(_desktopParent.BusName) &&
+                !string.IsNullOrEmpty(_desktopParent.Path);
             if (reply != nint.Zero)
             {
                 AtSpiDbusNative.dbus_message_unref(reply);
@@ -468,12 +477,16 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
             string property = ReadString(message, 1);
             if (propertyInterface == AccessibleInterface)
             {
+                if (property == "version")
+                {
+                    return ReplyVariantUInt32(message, 1);
+                }
                 return property switch
                 {
                     "Name" => ReplyVariantString(message, node.Snapshot.Label),
                     "Description" => ReplyVariantString(message, string.Empty),
                     "ChildCount" => ReplyVariantInt32(message, node.Snapshot.Children.Count),
-                    "Parent" => ReplyVariantObjectReference(message, GetParent(node)),
+                    "Parent" => ReplyVariantObjectReference(message, GetParentReference(node)),
                     "Locale" => ReplyVariantString(message, GetLocale()),
                     "AccessibleId" => ReplyVariantString(message, node.Snapshot.Id),
                     "HelpText" => ReplyVariantString(message, string.Empty),
@@ -483,6 +496,10 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
             if (propertyInterface == ApplicationInterface &&
                 _tree?.Root?.StableId == node.Snapshot.StableId)
             {
+                if (property == "version")
+                {
+                    return ReplyVariantUInt32(message, 1);
+                }
                 return property switch
                 {
                     "ToolkitName" => ReplyVariantString(message, "Aibou"),
@@ -491,6 +508,19 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
                     "Id" => ReplyVariantInt32(message, _applicationId),
                     _ => nint.Zero
                 };
+            }
+            if (property == "version")
+            {
+                uint? version = propertyInterface switch
+                {
+                    ComponentInterface => 1,
+                    ActionInterface => 1,
+                    TextInterface when node.Snapshot.Role == PlatformAccessibilityRole.TextBox => 1,
+                    EditableTextInterface when node.Snapshot.Role == PlatformAccessibilityRole.TextBox => 1,
+                    ValueInterface when node.Snapshot.Role == PlatformAccessibilityRole.Slider => 1,
+                    _ => null
+                };
+                return version is uint value ? ReplyVariantUInt32(message, value) : nint.Zero;
             }
             if (propertyInterface == TextInterface && node.Snapshot.Role == PlatformAccessibilityRole.TextBox)
             {
@@ -518,14 +548,14 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
             {
                 "GetName" => ReplyString(message, node.Snapshot.Label),
                 "GetDescription" => ReplyString(message, string.Empty),
-                "GetRole" => ReplyUInt32(message, GetRole(node.Snapshot.Role)),
+                "GetRole" => ReplyUInt32(message, LinuxAtSpiProtocol.GetRole(node.Snapshot.Role)),
                 "GetRoleName" => ReplyString(message, GetRoleName(node.Snapshot.Role)),
                 "GetChildCount" => ReplyInt32(message, node.Snapshot.Children.Count),
                 "GetChildAtIndex" => ReplyObjectReference(message, GetChild(node, ReadInt32(message))),
                 "GetChildren" => ReplyChildren(message, node),
                 "GetIndexInParent" => ReplyInt32(message, GetIndexInParent(node)),
-                "GetParent" => ReplyObjectReference(message, GetParent(node)),
-                "GetState" => ReplyState(message, node.Snapshot.States),
+                "GetParent" => ReplyObjectReference(message, GetParentReference(node)),
+                "GetState" => ReplyState(message, node.Snapshot),
                 "GetAttributes" => ReplyEmptyArray(message, "{ss}"),
                 "GetApplication" => ReplyObjectReference(message, RootPath),
                 "GetInterfaces" => ReplyStringArray(message, GetInterfaces(node.Snapshot)),
@@ -830,19 +860,6 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
                 : [AccessibleInterface, ComponentInterface, ActionInterface]);
     }
 
-    private static uint GetRole(PlatformAccessibilityRole role) => role switch
-    {
-        PlatformAccessibilityRole.Panel => 39,
-        PlatformAccessibilityRole.Text => 61,
-        PlatformAccessibilityRole.Button => 43,
-        PlatformAccessibilityRole.Slider => 51,
-        PlatformAccessibilityRole.Heading => 83,
-        PlatformAccessibilityRole.Link => 88,
-        PlatformAccessibilityRole.LiveRegion => 99,
-        PlatformAccessibilityRole.TextBox => 79,
-        _ => 67
-    };
-
     private static string GetRoleName(PlatformAccessibilityRole role)
         => role switch
         {
@@ -937,7 +954,7 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
         "<method name='Get'><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='v' direction='out'/></method>" +
         "<method name='Set'><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='v' direction='in'/></method>" +
         "</interface>" +
-        "<interface name='org.a11y.atspi.Accessible'>" +
+        "<interface name='org.a11y.atspi.Accessible'><property name='version' type='u' access='read'/>" +
         "<method name='GetName'><arg type='s' direction='out'/></method><method name='GetDescription'><arg type='s' direction='out'/></method>" +
         "<method name='GetRole'><arg type='u' direction='out'/></method><method name='GetRoleName'><arg type='s' direction='out'/></method>" +
         "<method name='GetChildCount'><arg type='i' direction='out'/></method><method name='GetChildAtIndex'><arg type='i' direction='in'/><arg type='(so)' direction='out'/></method>" +
@@ -946,19 +963,23 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
         "<method name='GetAttributes'><arg type='a{ss}' direction='out'/></method><method name='GetApplication'><arg type='(so)' direction='out'/></method>" +
         "<method name='GetInterfaces'><arg type='as' direction='out'/></method><method name='GetRelationSet'><arg type='a(ua(so))' direction='out'/></method>" +
         "</interface>" +
-        "<interface name='org.a11y.atspi.Application'><method name='GetLocale'><arg type='i' direction='in'/><arg type='s' direction='out'/></method>" +
+        "<interface name='org.a11y.atspi.Application'><property name='version' type='u' access='read'/>" +
+        "<method name='GetLocale'><arg type='i' direction='in'/><arg type='s' direction='out'/></method>" +
         "<method name='GetApplicationBusAddress'><arg type='s' direction='out'/></method><property name='ToolkitName' type='s' access='read'/>" +
         "<property name='Version' type='s' access='read'/><property name='AtspiVersion' type='s' access='read'/><property name='Id' type='i' access='readwrite'/></interface>" +
-        "<interface name='org.a11y.atspi.Component'><method name='GetExtents'><arg type='i' direction='in'/><arg type='(iiii)' direction='out'/></method>" +
-        "<method name='GetPosition'><arg type='i' direction='in'/><arg type='i' direction='out'/><arg type='i' direction='out'/></method>" +
+        "<interface name='org.a11y.atspi.Component'><property name='version' type='u' access='read'/>" +
+        "<method name='GetExtents'><arg type='u' direction='in'/><arg type='(iiii)' direction='out'/></method>" +
+        "<method name='GetPosition'><arg type='u' direction='in'/><arg type='i' direction='out'/><arg type='i' direction='out'/></method>" +
         "<method name='GetSize'><arg type='i' direction='out'/><arg type='i' direction='out'/></method><method name='GetLayer'><arg type='u' direction='out'/></method>" +
         "<method name='GetMDIZOrder'><arg type='n' direction='out'/></method><method name='GetAlpha'><arg type='d' direction='out'/></method>" +
         "<method name='GrabFocus'><arg type='b' direction='out'/></method><method name='Contains'><arg type='i' direction='in'/><arg type='i' direction='in'/>" +
-        "<arg type='i' direction='in'/><arg type='b' direction='out'/></method><method name='GetAccessibleAtPoint'><arg type='i' direction='in'/>" +
-        "<arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='(so)' direction='out'/></method></interface>" +
-        "<interface name='org.a11y.atspi.Action'><method name='GetNActions'><arg type='i' direction='out'/></method><method name='GetActions'><arg type='a(sss)' direction='out'/></method>" +
+        "<arg type='u' direction='in'/><arg type='b' direction='out'/></method><method name='GetAccessibleAtPoint'><arg type='i' direction='in'/>" +
+        "<arg type='i' direction='in'/><arg type='u' direction='in'/><arg type='(so)' direction='out'/></method></interface>" +
+        "<interface name='org.a11y.atspi.Action'><property name='version' type='u' access='read'/>" +
+        "<method name='GetNActions'><arg type='i' direction='out'/></method><method name='GetActions'><arg type='a(sss)' direction='out'/></method>" +
         "<method name='DoAction'><arg type='i' direction='in'/><arg type='b' direction='out'/></method></interface>" +
-        "<interface name='org.a11y.atspi.Text'><method name='GetText'><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='s' direction='out'/></method>" +
+        "<interface name='org.a11y.atspi.Text'><property name='version' type='u' access='read'/>" +
+        "<method name='GetText'><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='s' direction='out'/></method>" +
         "<method name='GetCharacterCount'><arg type='i' direction='out'/></method><method name='GetCaretOffset'><arg type='i' direction='out'/></method>" +
         "<method name='GetTextAtOffset'><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='s' direction='out'/>" +
         "<arg type='i' direction='out'/><arg type='i' direction='out'/></method><method name='GetStringAtOffset'><arg type='i' direction='in'/>" +
@@ -969,9 +990,13 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
         "<arg type='b' direction='out'/></method><method name='SetSelection'><arg type='i' direction='in'/><arg type='i' direction='in'/>" +
         "<arg type='i' direction='in'/><arg type='b' direction='out'/></method><property name='CharacterCount' type='i' access='read'/>" +
         "<property name='CaretOffset' type='i' access='read'/></interface>" +
-        "<interface name='org.a11y.atspi.EditableText'><method name='SetTextContents'><arg type='s' direction='in'/><arg type='b' direction='out'/></method>" +
+        "<interface name='org.a11y.atspi.EditableText'><property name='version' type='u' access='read'/>" +
+        "<method name='SetTextContents'><arg type='s' direction='in'/><arg type='b' direction='out'/></method>" +
         "<method name='InsertText'><arg type='i' direction='in'/><arg type='s' direction='in'/><arg type='i' direction='in'/><arg type='b' direction='out'/></method>" +
-        "<method name='DeleteText'><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='b' direction='out'/></method></interface></node>";
+        "<method name='DeleteText'><arg type='i' direction='in'/><arg type='i' direction='in'/><arg type='b' direction='out'/></method></interface>" +
+        "<interface name='org.a11y.atspi.Value'><property name='version' type='u' access='read'/>" +
+        "<property name='MinimumValue' type='d' access='read'/><property name='MaximumValue' type='d' access='read'/>" +
+        "<property name='MinimumIncrement' type='d' access='read'/><property name='CurrentValue' type='d' access='readwrite'/></interface></node>";
 
     private bool TryResolveNode(string path, out LinuxAccessibleNode? node)
     {
@@ -1045,6 +1070,17 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
 
     private LinuxAccessibleNode? GetParent(LinuxAccessibleNode node)
         => node.Parent == Guid.Empty || !_nodes.TryGetValue(node.Parent, out LinuxAccessibleNode? parent) ? null : parent;
+
+    private ObjectReference GetParentReference(LinuxAccessibleNode node)
+    {
+        if (node.Parent != Guid.Empty && _nodes.TryGetValue(node.Parent, out LinuxAccessibleNode? parent))
+        {
+            return new ObjectReference(_uniqueName, GetPath(parent.Snapshot.StableId));
+        }
+        return _tree?.Root?.StableId == node.Snapshot.StableId
+            ? _desktopParent
+            : new ObjectReference(string.Empty, NullPath);
+    }
 
     private int GetIndexInParent(LinuxAccessibleNode node)
     {
@@ -1165,46 +1201,12 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
         return reply;
     }
 
-    private static nint ReplyState(nint message, PlatformAccessibilityState states)
+    private static nint ReplyState(nint message, AccessibilityNodeSnapshot node)
     {
-        uint flags = (1u << 24) | (1u << 29);
-        uint highFlags = 0;
-        if ((states & PlatformAccessibilityState.Disabled) == 0)
-        {
-            flags |= (1u << 7) | (1u << 23);
-        }
-        if ((states & PlatformAccessibilityState.Focused) != 0)
-        {
-            flags |= (1u << 10) | (1u << 11);
-        }
-        if ((states & PlatformAccessibilityState.Pressed) != 0)
-        {
-            flags |= 1u << 19;
-        }
-        if ((states & PlatformAccessibilityState.Selected) != 0)
-        {
-            flags |= 1u << 22;
-        }
-        if ((states & PlatformAccessibilityState.Expanded) != 0)
-        {
-            flags |= 1u << 9;
-        }
-        if ((states & PlatformAccessibilityState.Collapsed) != 0)
-        {
-            flags |= 1u << 4;
-        }
-        if ((states & PlatformAccessibilityState.ReadOnly) != 0)
-        {
-            highFlags |= 1u << 10;
-        }
-        if ((states & PlatformAccessibilityState.Required) != 0)
-        {
-            highFlags |= 1u;
-        }
-        if ((states & PlatformAccessibilityState.Invalid) != 0)
-        {
-            highFlags |= 1u << 3;
-        }
+        (uint flags, uint highFlags) = LinuxAtSpiProtocol.GetStateWords(
+            node.States,
+            node.Actions,
+            node.Role);
         nint reply = NewMethodReturn(message);
         if (reply == nint.Zero)
         {
@@ -1260,6 +1262,19 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
     private nint ReplyObjectReference(nint message, LinuxAccessibleNode? node)
         => ReplyObjectReference(message, node is null ? string.Empty : GetPath(node.Snapshot.StableId));
 
+    private static nint ReplyObjectReference(nint message, ObjectReference reference)
+    {
+        nint reply = NewMethodReturn(message);
+        if (reply == nint.Zero)
+        {
+            return reply;
+        }
+        MessageIter iter = default;
+        AtSpiDbusNative.dbus_message_iter_init_append(reply, &iter);
+        AppendObjectReference(&iter, reference.BusName, reference.Path);
+        return reply;
+    }
+
     private nint ReplyObjectReference(nint message, string path)
     {
         nint reply = NewMethodReturn(message);
@@ -1273,7 +1288,7 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
         return reply;
     }
 
-    private nint ReplyVariantObjectReference(nint message, LinuxAccessibleNode? node)
+    private static nint ReplyVariantObjectReference(nint message, ObjectReference reference)
     {
         nint reply = NewMethodReturn(message);
         if (reply == nint.Zero)
@@ -1284,7 +1299,7 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
         AtSpiDbusNative.dbus_message_iter_init_append(reply, &iter);
         if (OpenContainer(&iter, TypeVariant, "(so)", out MessageIter variant))
         {
-            AppendObjectReference(&variant, node is null ? string.Empty : GetPath(node.Snapshot.StableId));
+            AppendObjectReference(&variant, reference.BusName, reference.Path);
             AtSpiDbusNative.dbus_message_iter_close_container(reply, &iter, &variant);
         }
         return reply;
@@ -1489,14 +1504,51 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
     }
 
     private void AppendObjectReference(MessageIter* iter, string path)
+        => AppendObjectReference(
+            iter,
+            path.Length == 0 ? string.Empty : _uniqueName,
+            path.Length == 0 ? NullPath : path);
+
+    private static void AppendObjectReference(MessageIter* iter, string busName, string path)
     {
         if (!OpenContainer(iter, TypeStruct, "so", out MessageIter structure))
         {
             return;
         }
-        AppendString(&structure, path.Length == 0 ? string.Empty : _uniqueName);
-        AppendString(&structure, path.Length == 0 ? NullPath : path, objectName: true);
+        AppendString(&structure, busName);
+        AppendString(&structure, path, objectName: true);
         AtSpiDbusNative.dbus_message_iter_close_container((nint)0, iter, &structure);
+    }
+
+    private static bool TryReadObjectReference(nint message, out ObjectReference reference)
+    {
+        reference = default;
+        MessageIter iter = default;
+        if (AtSpiDbusNative.dbus_message_iter_init(message, &iter) == 0 ||
+            AtSpiDbusNative.dbus_message_iter_get_arg_type(&iter) != TypeStruct)
+        {
+            return false;
+        }
+
+        MessageIter structure = default;
+        AtSpiDbusNative.dbus_message_iter_recurse(&iter, &structure);
+        if (AtSpiDbusNative.dbus_message_iter_get_arg_type(&structure) != TypeString)
+        {
+            return false;
+        }
+        byte* busName = null;
+        AtSpiDbusNative.dbus_message_iter_get_basic(&structure, &busName);
+        if (AtSpiDbusNative.dbus_message_iter_next(&structure) == 0 ||
+            AtSpiDbusNative.dbus_message_iter_get_arg_type(&structure) != TypeObjectPath)
+        {
+            return false;
+        }
+        byte* path = null;
+        AtSpiDbusNative.dbus_message_iter_get_basic(&structure, &path);
+        reference = new ObjectReference(
+            Marshal.PtrToStringUTF8((nint)busName) ?? string.Empty,
+            Marshal.PtrToStringUTF8((nint)path) ?? string.Empty);
+        return true;
     }
 
     private static void AppendEmptyProperties(MessageIter* iter)
@@ -1560,7 +1612,12 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
         AppendBasic(iter, TypeUInt32, &copy);
     }
     private static void AppendBasic(MessageIter* iter, byte type, void* value)
-        => AtSpiDbusNative.dbus_message_iter_append_basic(iter, type, value);
+    {
+        if (AtSpiDbusNative.dbus_message_iter_append_basic(iter, type, value) == 0)
+        {
+            throw new InvalidOperationException("Failed to append an AT-SPI D-Bus value.");
+        }
+    }
 
     private static int ReadInt32(nint message, int index = 0)
     {
@@ -1656,6 +1713,23 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
         return reply;
     }
 
+    private static nint ReplyVariantUInt32(nint message, uint value)
+    {
+        nint reply = NewMethodReturn(message);
+        if (reply == nint.Zero)
+        {
+            return reply;
+        }
+        MessageIter iter = default;
+        AtSpiDbusNative.dbus_message_iter_init_append(reply, &iter);
+        if (OpenContainer(&iter, TypeVariant, "u", out MessageIter variant))
+        {
+            AppendUInt32(&variant, value);
+            AtSpiDbusNative.dbus_message_iter_close_container(reply, &iter, &variant);
+        }
+        return reply;
+    }
+
     private static nint ReplyVariantString(nint message, string value)
     {
         nint reply = NewMethodReturn(message);
@@ -1693,6 +1767,8 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
             _connection = nint.Zero;
         }
         _uniqueName = string.Empty;
+        _desktopParent = default;
+        _applicationBusAddress = string.Empty;
     }
 
     private static bool IsNativeFailure(Exception exception)
@@ -1787,8 +1863,11 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
                 EmitStateChanged(id, "expanded", oldStates, newStates, PlatformAccessibilityState.Expanded);
                 EmitStateChanged(id, "expanded", oldStates, newStates, PlatformAccessibilityState.Collapsed, inverted: true);
                 EmitStateChanged(id, "enabled", oldStates, newStates, PlatformAccessibilityState.Disabled, inverted: true);
+                EmitStateChanged(id, "sensitive", oldStates, newStates, PlatformAccessibilityState.Disabled, inverted: true);
                 EmitStateChanged(id, "required", oldStates, newStates, PlatformAccessibilityState.Required);
                 EmitStateChanged(id, "invalid-entry", oldStates, newStates, PlatformAccessibilityState.Invalid);
+                EmitStateChanged(id, "busy", oldStates, newStates, PlatformAccessibilityState.Busy);
+                EmitStateChanged(id, "read-only", oldStates, newStates, PlatformAccessibilityState.ReadOnly);
     }
 
     private void EmitStateChanged(
@@ -1931,6 +2010,7 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
                 return false;
     }
 
+    private readonly record struct ObjectReference(string BusName, string Path);
     private sealed record LinuxAccessibleNode(AccessibilityNodeSnapshot Snapshot, Guid Parent);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

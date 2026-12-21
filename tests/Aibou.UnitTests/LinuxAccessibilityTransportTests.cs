@@ -1,7 +1,10 @@
 using Aibou.Platform;
 using Aibou.Platform.Linux;
 using Aibou.Core.Hosting;
+using System.Runtime.InteropServices;
+using System.Text;
 using Xunit;
+using MessageIter = Aibou.Platform.Linux.AtSpiDbusNative.MessageIter;
 
 namespace Aibou.UnitTests;
 
@@ -152,6 +155,95 @@ public sealed class LinuxAccessibilityTransportTests
         Assert.Equal(120, host.PumpCount);
     }
 
+    [Fact]
+    public void AtSpiProtocol_MapsRolesAndStateWordsToProtocolValues()
+    {
+        Assert.Equal(39u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.Panel));
+        Assert.Equal(43u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.Button));
+        Assert.Equal(51u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.Slider));
+        Assert.Equal(60u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.Text));
+        Assert.Equal(79u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.TextBox));
+        Assert.Equal(83u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.Heading));
+        Assert.Equal(88u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.Link));
+        Assert.Equal(99u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.LiveRegion));
+
+        var state = LinuxAtSpiProtocol.GetStateWords(
+            PlatformAccessibilityState.Focused |
+            PlatformAccessibilityState.Checked |
+            PlatformAccessibilityState.Expanded |
+            PlatformAccessibilityState.Busy |
+            PlatformAccessibilityState.Required |
+            PlatformAccessibilityState.Invalid |
+            PlatformAccessibilityState.ReadOnly,
+            PlatformAccessibilityAction.Focus,
+            PlatformAccessibilityRole.TextBox);
+        Assert.Equal((1u << 25) | (1u << 30) | (1u << 4) | (1u << 10) |
+            (1u << 11) | (1u << 12) | (1u << 8) | (1u << 24) | (1u << 3), state.Low);
+        Assert.Equal((1u << 1) | (1u << 4) | (1u << 6) | (1u << 11), state.High);
+
+        var disabled = LinuxAtSpiProtocol.GetStateWords(
+            PlatformAccessibilityState.Disabled,
+            PlatformAccessibilityAction.None,
+            PlatformAccessibilityRole.Button);
+        Assert.Equal((1u << 25) | (1u << 30), disabled.Low);
+        Assert.Equal(0u, disabled.High);
+    }
+
+    [Fact]
+    public async Task AtSpiDbusHost_ExportsAndAnswersTreeQueriesOnARealAccessibilityBusWhenOptedIn()
+    {
+        if (!OperatingSystem.IsLinux() ||
+            Environment.GetEnvironmentVariable("AIBOU_ATSPI_SMOKE") != "1")
+        {
+            return;
+        }
+
+        using var host = new LinuxAtSpiDbusHost();
+        AccessibilityTreeSnapshot tree = CreateTree();
+        Assert.True(host.TryAttach(tree, static _ => true, static _ => true));
+
+        using var cancellation = new CancellationTokenSource();
+        Task pump = Task.Run(() =>
+        {
+            while (!cancellation.IsCancellationRequested)
+            {
+                host.Pump();
+                Thread.Yield();
+            }
+        });
+        try
+        {
+            using AccessibilityBusClient client = AccessibilityBusClient.Connect();
+            Assert.Equal("Main", client.CallString(host.UniqueBusName, RootPath, "GetName"));
+            Assert.Equal(39u, client.CallUInt32(host.UniqueBusName, RootPath, "GetRole"));
+            Assert.Equal(1, client.CallInt32(host.UniqueBusName, RootPath, "GetChildCount"));
+            var desktopParent = client.CallObjectReference(host.UniqueBusName, RootPath, "GetParent");
+            Assert.NotEqual(host.UniqueBusName, desktopParent.BusName);
+            Assert.NotEqual("/org/a11y/atspi/null", desktopParent.Path);
+            Assert.NotEqual(66u, client.CallUInt32(desktopParent.BusName, desktopParent.Path, "GetRole"));
+
+            var child = client.CallObjectReference(
+                host.UniqueBusName,
+                RootPath,
+                "GetChildAtIndex",
+                appendIndex: true);
+            Assert.Equal(host.UniqueBusName, child.BusName);
+            Assert.Equal("/org/a11y/atspi/accessible/root/" + TextBoxId.ToString("N"), child.Path);
+            Assert.Equal("Search", client.CallString(child.BusName, child.Path, "GetName"));
+
+            var parent = client.CallObjectReference(child.BusName, child.Path, "GetParent");
+            Assert.Equal(host.UniqueBusName, parent.BusName);
+            Assert.Equal(RootPath, parent.Path);
+        }
+        finally
+        {
+            cancellation.Cancel();
+            await pump.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    private const string RootPath = "/org/a11y/atspi/accessible/root";
+
     private static AccessibilityTreeSnapshot CreateTree(ulong version = 1)
     {
         var textBox = new AccessibilityNodeSnapshot(
@@ -178,6 +270,247 @@ public sealed class LinuxAccessibilityTransportTests
             PlatformAccessibilityPoliteness.Off,
             [textBox]);
         return new AccessibilityTreeSnapshot(version, root);
+    }
+
+    private sealed unsafe class AccessibilityBusClient : IDisposable
+    {
+        private const byte TypeInt32 = (byte)'i';
+        private const byte TypeUInt32 = (byte)'u';
+        private const byte TypeString = (byte)'s';
+        private const byte TypeObjectPath = (byte)'o';
+        private const byte TypeStruct = (byte)'r';
+        private readonly nint _connection;
+
+        private AccessibilityBusClient(nint connection) => _connection = connection;
+
+        public static AccessibilityBusClient Connect()
+        {
+            AtSpiDbusNative.Error error = default;
+            AtSpiDbusNative.dbus_error_init(&error);
+            nint session = AtSpiDbusNative.dbus_bus_get_private(0, &error);
+            Assert.NotEqual(nint.Zero, session);
+            try
+            {
+                nint addressReply = Call(
+                    session,
+                    "org.a11y.Bus",
+                    "/org/a11y/bus",
+                    "org.a11y.Bus",
+                    "GetAddress");
+                string address;
+                try
+                {
+                    address = ReadString(addressReply);
+                }
+                finally
+                {
+                    AtSpiDbusNative.dbus_message_unref(addressReply);
+                }
+
+                byte[] addressBytes = Utf8(address);
+                nint connection;
+                fixed (byte* addressPointer = addressBytes)
+                {
+                    AtSpiDbusNative.dbus_error_init(&error);
+                    connection = AtSpiDbusNative.dbus_connection_open_private(addressPointer, &error);
+                }
+                Assert.NotEqual(nint.Zero, connection);
+                AtSpiDbusNative.dbus_error_init(&error);
+                Assert.NotEqual(0, AtSpiDbusNative.dbus_bus_register(connection, &error));
+                return new AccessibilityBusClient(connection);
+            }
+            finally
+            {
+                AtSpiDbusNative.dbus_connection_close(session);
+                AtSpiDbusNative.dbus_connection_unref(session);
+                AtSpiDbusNative.dbus_error_free(&error);
+            }
+        }
+
+        public string CallString(string destination, string path, string method)
+        {
+            nint reply = Call(destination, path, "org.a11y.atspi.Accessible", method);
+            try
+            {
+                return ReadString(reply);
+            }
+            finally
+            {
+                AtSpiDbusNative.dbus_message_unref(reply);
+            }
+        }
+
+        public int CallInt32(string destination, string path, string method)
+        {
+            nint reply = Call(destination, path, "org.a11y.atspi.Accessible", method);
+            try
+            {
+                MessageIter iter = ReadFirstArgument(reply, TypeInt32);
+                int value = 0;
+                AtSpiDbusNative.dbus_message_iter_get_basic(&iter, &value);
+                return value;
+            }
+            finally
+            {
+                AtSpiDbusNative.dbus_message_unref(reply);
+            }
+        }
+
+        public uint CallUInt32(string destination, string path, string method)
+        {
+            nint reply = Call(destination, path, "org.a11y.atspi.Accessible", method);
+            try
+            {
+                MessageIter iter = ReadFirstArgument(reply, TypeUInt32);
+                uint value = 0;
+                AtSpiDbusNative.dbus_message_iter_get_basic(&iter, &value);
+                return value;
+            }
+            finally
+            {
+                AtSpiDbusNative.dbus_message_unref(reply);
+            }
+        }
+
+        public (string BusName, string Path) CallObjectReference(
+            string destination,
+            string path,
+            string method,
+            bool appendIndex = false)
+        {
+            nint request = NewCall(destination, path, "org.a11y.atspi.Accessible", method);
+            try
+            {
+                if (appendIndex)
+                {
+                    MessageIter requestIter = default;
+                    AtSpiDbusNative.dbus_message_iter_init_append(request, &requestIter);
+                    int index = 0;
+                    Assert.NotEqual(
+                        0,
+                        AtSpiDbusNative.dbus_message_iter_append_basic(&requestIter, TypeInt32, &index));
+                }
+                nint reply = Send(request);
+                try
+                {
+                    MessageIter iter = ReadFirstArgument(reply, TypeStruct);
+                    MessageIter structure = default;
+                    AtSpiDbusNative.dbus_message_iter_recurse(&iter, &structure);
+                    byte* busName = null;
+                    AtSpiDbusNative.dbus_message_iter_get_basic(&structure, &busName);
+                    Assert.NotEqual(0, AtSpiDbusNative.dbus_message_iter_next(&structure));
+                    Assert.Equal(TypeObjectPath, AtSpiDbusNative.dbus_message_iter_get_arg_type(&structure));
+                    byte* objectPath = null;
+                    AtSpiDbusNative.dbus_message_iter_get_basic(&structure, &objectPath);
+                    return (
+                        Marshal.PtrToStringUTF8((nint)busName)!,
+                        Marshal.PtrToStringUTF8((nint)objectPath)!);
+                }
+                finally
+                {
+                    AtSpiDbusNative.dbus_message_unref(reply);
+                }
+            }
+            finally
+            {
+                AtSpiDbusNative.dbus_message_unref(request);
+            }
+        }
+
+        public void Dispose()
+        {
+            AtSpiDbusNative.dbus_connection_close(_connection);
+            AtSpiDbusNative.dbus_connection_unref(_connection);
+        }
+
+        private nint Call(string destination, string path, string iface, string method)
+        {
+            nint request = NewCall(destination, path, iface, method);
+            try
+            {
+                return Send(request);
+            }
+            finally
+            {
+                AtSpiDbusNative.dbus_message_unref(request);
+            }
+        }
+
+        private nint Send(nint request)
+        {
+            AtSpiDbusNative.Error error = default;
+            AtSpiDbusNative.dbus_error_init(&error);
+            nint reply = AtSpiDbusNative.dbus_connection_send_with_reply_and_block(
+                _connection,
+                request,
+                5000,
+                &error);
+            AtSpiDbusNative.dbus_error_free(&error);
+            Assert.NotEqual(nint.Zero, reply);
+            Assert.Equal(2, AtSpiDbusNative.dbus_message_get_type(reply));
+            return reply;
+        }
+
+        private static nint Call(nint connection, string destination, string path, string iface, string method)
+        {
+            nint request = NewCall(destination, path, iface, method);
+            try
+            {
+                AtSpiDbusNative.Error error = default;
+                AtSpiDbusNative.dbus_error_init(&error);
+                nint reply = AtSpiDbusNative.dbus_connection_send_with_reply_and_block(
+                    connection,
+                    request,
+                    5000,
+                    &error);
+                AtSpiDbusNative.dbus_error_free(&error);
+                Assert.NotEqual(nint.Zero, reply);
+                Assert.Equal(2, AtSpiDbusNative.dbus_message_get_type(reply));
+                return reply;
+            }
+            finally
+            {
+                AtSpiDbusNative.dbus_message_unref(request);
+            }
+        }
+
+        private static nint NewCall(string destination, string path, string iface, string method)
+        {
+            byte[] destinationBytes = Utf8(destination);
+            byte[] pathBytes = Utf8(path);
+            byte[] ifaceBytes = Utf8(iface);
+            byte[] methodBytes = Utf8(method);
+            fixed (byte* destinationPointer = destinationBytes)
+            fixed (byte* pathPointer = pathBytes)
+            fixed (byte* ifacePointer = ifaceBytes)
+            fixed (byte* methodPointer = methodBytes)
+            {
+                return AtSpiDbusNative.dbus_message_new_method_call(
+                    destinationPointer,
+                    pathPointer,
+                    ifacePointer,
+                    methodPointer);
+            }
+        }
+
+        private static MessageIter ReadFirstArgument(nint message, byte type)
+        {
+            MessageIter iter = default;
+            Assert.NotEqual(0, AtSpiDbusNative.dbus_message_iter_init(message, &iter));
+            Assert.Equal(type, AtSpiDbusNative.dbus_message_iter_get_arg_type(&iter));
+            return iter;
+        }
+
+        private static string ReadString(nint message)
+        {
+            MessageIter iter = ReadFirstArgument(message, TypeString);
+            byte* value = null;
+            AtSpiDbusNative.dbus_message_iter_get_basic(&iter, &value);
+            return Marshal.PtrToStringUTF8((nint)value)!;
+        }
+
+        private static byte[] Utf8(string value)
+            => Encoding.UTF8.GetBytes(value + '\0');
     }
 
     private sealed class FakeAtSpiHost : ILinuxAtSpiHost
