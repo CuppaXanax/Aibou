@@ -13,6 +13,7 @@ public static partial class WebPlatformInterop
     private static bool _initialized;
     private static WebCanvasWindow? _activeWindow;
     private static WebInputState? _activeInput;
+    private static WebAccessibilitySettings? _activeAccessibilitySettings;
     private const int DefaultBundleTimeoutMilliseconds = 60_000;
     private static int _nextBundleRequestId;
     private static readonly ConcurrentDictionary<int, TaskCompletionSource<byte[]>> BundleRequests = new();
@@ -23,11 +24,19 @@ public static partial class WebPlatformInterop
     /// Imports the browser platform JavaScript module, binds active window and input callbacks, and attaches DOM listeners to the specified canvas element.
     /// </summary>
     /// <remarks>One window owns the exported callbacks per browser runtime. Dispose it before binding another canvas.</remarks>
-    public static async Task InitializeAsync(
+    public static Task InitializeAsync(
         string canvasElementId,
         WebCanvasWindow window,
         WebInputState input,
         string moduleUrl = "../_content/Aibou.Platform.Web/aibou-platform.js")
+        => InitializeAsync(canvasElementId, window, input, accessibilitySettings: null, moduleUrl);
+
+    internal static async Task InitializeAsync(
+        string canvasElementId,
+        WebCanvasWindow window,
+        WebInputState input,
+        WebAccessibilitySettings? accessibilitySettings,
+        string moduleUrl)
     {
         ArgumentNullException.ThrowIfNull(canvasElementId);
         ArgumentNullException.ThrowIfNull(window);
@@ -45,6 +54,7 @@ public static partial class WebPlatformInterop
         }
 
         _activeWindow = window;
+        _activeAccessibilitySettings = accessibilitySettings;
         try
         {
             if (!_initialized)
@@ -61,6 +71,7 @@ public static partial class WebPlatformInterop
             if (ReferenceEquals(window, _activeWindow))
             {
                 _activeWindow = null;
+                _activeAccessibilitySettings = null;
             }
 
             throw;
@@ -114,6 +125,7 @@ public static partial class WebPlatformInterop
 
         _activeWindow = null;
         _activeInput = null;
+        _activeAccessibilitySettings = null;
         if (_initialized)
         {
             Detach(window.CanvasElementId);
@@ -128,6 +140,12 @@ public static partial class WebPlatformInterop
 
     [JSImport("setCursorMode", "aibouPlatform")]
     internal static partial void SetCursorMode(string canvasElementId, int cursorMode);
+
+    [JSImport("readClipboardText", "aibouPlatform")]
+    internal static partial Task<string> ReadClipboardTextAsync();
+
+    [JSImport("writeClipboardText", "aibouPlatform")]
+    internal static partial Task WriteClipboardTextAsync(string text);
 
     // JSImport's Task return tracks promise completion but does not marshal its resolved byte[] in an AOT-safe way.
     // Passing a request ID and returning the typed array through this JSExport callback avoids JSObject lifetime management.
@@ -161,6 +179,20 @@ public static partial class WebPlatformInterop
     [JSExport]
     internal static void OnFocusChanged(bool hasFocus) =>
         _activeWindow?.NotifyFocusChanged(hasFocus);
+
+    [JSExport]
+    internal static void OnAccessibilityPreferencesChanged(
+        bool prefersReducedMotion,
+        bool prefersHighContrast,
+        bool usesForcedColors,
+        bool prefersInvertedColors,
+        bool prefersReducedTransparency) =>
+        _activeAccessibilitySettings?.Update(
+            prefersReducedMotion,
+            prefersHighContrast,
+            usesForcedColors,
+            prefersInvertedColors,
+            prefersReducedTransparency);
 
     [JSExport]
     internal static void OnPointerMove(float x, float y, float movementX, float movementY) =>

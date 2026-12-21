@@ -9,6 +9,8 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
 {
     private readonly IWindow _window;
     private readonly WindowsInputState _input;
+    private readonly WindowsAccessibilitySettings _accessibilitySettings;
+    private readonly IClipboard _clipboard;
 
     /// <inheritdoc />
     public string Name => "Aibou.Platform.Windows";
@@ -19,6 +21,10 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
     public IWindow Window => _window;
     /// <inheritdoc />
     public IInputState Input => _input;
+    /// <inheritdoc />
+    public IAccessibilitySettings AccessibilitySettings => _accessibilitySettings;
+    /// <inheritdoc />
+    public IClipboard Clipboard => _clipboard;
 
     /// <summary>Initializes a new instance of <see cref="WindowsPlatformSubsystem"/>.</summary>
     public WindowsPlatformSubsystem(WindowOptions options)
@@ -29,7 +35,13 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
     internal WindowsPlatformSubsystem(WindowOptions options, bool windowless)
     {
         _input = new WindowsInputState();
+        _accessibilitySettings = new WindowsAccessibilitySettings();
         _window = windowless ? new WindowlessWindow(options) : new Win32Window(options, _input);
+        _clipboard = new WindowsClipboard(_window.NativeHandle);
+        if (_window is Win32Window win32Window)
+        {
+            win32Window.SystemSettingsChanged += _accessibilitySettings.Refresh;
+        }
     }
 
     /// <summary>Initializes this subsystem with the host services before its first tick.</summary>

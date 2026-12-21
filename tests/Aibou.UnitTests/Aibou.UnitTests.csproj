@@ -68,6 +68,7 @@
     <ProjectReference Include="..\..\src\core\Aibou.ComponentModel\Aibou.ComponentModel.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Input\Aibou.Input.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform\Aibou.Platform.csproj" />
+    <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Windows\Aibou.Platform.Windows.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Web\Aibou.Platform.Web.csproj" />
     <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Linux\Aibou.Platform.Linux.csproj" />
     <ProjectReference Include="..\..\src\dev\Aibou.Development\Aibou.Development.csproj" />

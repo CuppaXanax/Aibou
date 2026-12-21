@@ -34,7 +34,23 @@ Aibou.Platform.IInputState.WasKeyPressed(Aibou.Platform.KeyCode key) -> bool
 Aibou.Platform.IInputState.WasKeyReleased(Aibou.Platform.KeyCode key) -> bool
 Aibou.Platform.IInputState.WasMouseButtonPressed(Aibou.Platform.MouseButton button) -> bool
 Aibou.Platform.IInputState.WasMouseButtonReleased(Aibou.Platform.MouseButton button) -> bool
+Aibou.Platform.IAccessibilitySettings
+Aibou.Platform.IAccessibilitySettings.ForcedColorsChanged -> System.Action<bool>?
+Aibou.Platform.IAccessibilitySettings.HighContrastChanged -> System.Action<bool>?
+Aibou.Platform.IAccessibilitySettings.InvertedColorsChanged -> System.Action<bool>?
+Aibou.Platform.IAccessibilitySettings.PrefersHighContrast.get -> bool
+Aibou.Platform.IAccessibilitySettings.PrefersInvertedColors.get -> bool
+Aibou.Platform.IAccessibilitySettings.PrefersReducedMotion.get -> bool
+Aibou.Platform.IAccessibilitySettings.PrefersReducedTransparency.get -> bool
+Aibou.Platform.IAccessibilitySettings.ReducedMotionChanged -> System.Action<bool>?
+Aibou.Platform.IAccessibilitySettings.ReducedTransparencyChanged -> System.Action<bool>?
+Aibou.Platform.IAccessibilitySettings.UsesForcedColors.get -> bool
+Aibou.Platform.IClipboard
+Aibou.Platform.IClipboard.ReadTextAsync() -> System.Threading.Tasks.ValueTask<string?>
+Aibou.Platform.IClipboard.WriteTextAsync(string! text) -> System.Threading.Tasks.ValueTask<bool>
 Aibou.Platform.IPlatformSubsystem
+Aibou.Platform.IPlatformSubsystem.AccessibilitySettings.get -> Aibou.Platform.IAccessibilitySettings!
+Aibou.Platform.IPlatformSubsystem.Clipboard.get -> Aibou.Platform.IClipboard!
 Aibou.Platform.IPlatformSubsystem.Input.get -> Aibou.Platform.IInputState!
 Aibou.Platform.IPlatformSubsystem.Window.get -> Aibou.Platform.IWindow!
 Aibou.Platform.IWindow

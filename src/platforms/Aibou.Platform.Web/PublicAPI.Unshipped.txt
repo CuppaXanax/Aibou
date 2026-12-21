@@ -38,10 +38,13 @@ Aibou.Platform.Web.WebInputState.WebInputState() -> void
 Aibou.Platform.Web.WebPlatformHostExtensions
 Aibou.Platform.Web.WebPlatformInterop
 Aibou.Platform.Web.WebPlatformSubsystem
+Aibou.Platform.Web.WebPlatformSubsystem.AccessibilitySettings.get -> Aibou.Platform.IAccessibilitySettings!
+Aibou.Platform.Web.WebPlatformSubsystem.Clipboard.get -> Aibou.Platform.IClipboard!
 Aibou.Platform.Web.WebPlatformSubsystem.CanvasWindow.get -> Aibou.Platform.Web.WebCanvasWindow!
 Aibou.Platform.Web.WebPlatformSubsystem.Dispose() -> void
 Aibou.Platform.Web.WebPlatformSubsystem.DomInput.get -> Aibou.Platform.Web.WebInputState!
 Aibou.Platform.Web.WebPlatformSubsystem.ExecutionOrder.get -> int
+Aibou.Platform.Web.WebPlatformSubsystem.InitializeBrowserAsync(string! moduleUrl = "../_content/Aibou.Platform.Web/aibou-platform.js") -> System.Threading.Tasks.Task!
 Aibou.Platform.Web.WebPlatformSubsystem.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
 Aibou.Platform.Web.WebPlatformSubsystem.Input.get -> Aibou.Platform.IInputState!
 Aibou.Platform.Web.WebPlatformSubsystem.Name.get -> string!
