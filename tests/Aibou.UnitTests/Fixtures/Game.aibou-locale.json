@@ -1,0 +1,69 @@
+{
+  "namespace": "Aibou.UnitTests.Generated",
+  "className": "Strings",
+  "fallbackCulture": "en",
+  "cultures": {
+    "en": {
+      "Hero": {
+        "Title": "Welcome, {name}!",
+        "Braced": "{{{name}}}",
+        "CountLabel": "Count is {count}",
+        "EnemyCount": {
+          "one": "{count} enemy for {name}",
+          "other": "{count} enemies for {name}"
+        },
+        "ItemCount": {
+          "one": "{count} item for {name}",
+          "other": "{count} items for {name}"
+        }
+      },
+      "Menu": {
+        "Play": "Play"
+      }
+    },
+    "fr": {
+      "Hero": {
+        "Title": "Bienvenue, {name} !",
+        "Braced": "{{{name}}}",
+        "CountLabel": "Le nombre est {count}",
+        "EnemyCount": {
+          "one": "{count} ennemi pour {name}",
+          "other": "{count} ennemis pour {name}"
+        },
+        "ItemCount": {
+          "one": "{count} objet pour {name}",
+          "other": "{count} objets pour {name}"
+        }
+      },
+      "Menu": {
+        "Play": "Jouer"
+      }
+    },
+    "ar": {
+      "Hero": {
+        "Title": "مرحباً، {name}!",
+        "Braced": "{{{name}}}",
+        "CountLabel": "العدد {count}",
+        "EnemyCount": {
+          "zero": "{count} أعداء لـ{name}",
+          "one": "{count} عدو لـ{name}",
+          "two": "{count} عدوان لـ{name}",
+          "few": "{count} أعداء لـ{name}",
+          "many": "{count} عدواً لـ{name}",
+          "other": "{count} عدو لـ{name}"
+        },
+        "ItemCount": {
+          "zero": "{count} عناصر لـ{name}",
+          "one": "{count} عنصر لـ{name}",
+          "two": "{count} عنصران لـ{name}",
+          "few": "{count} عناصر لـ{name}",
+          "many": "{count} عنصراً لـ{name}",
+          "other": "{count} عنصر لـ{name}"
+        }
+      },
+      "Menu": {
+        "Play": "العب"
+      }
+    }
+  }
+}
