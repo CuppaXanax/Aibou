@@ -35,6 +35,22 @@ fallback when shaping or glyph outlines are unavailable.
 Ctrl+F opens the in-surface find bar. Type a query through surface text input, use Enter/Shift+Enter
 or Down/Up to move between highlighted matches, and Escape to close it.
 
-The transport is an integration boundary, not a platform accessibility implementation: each native
-host remains responsible for mapping snapshots and requests to its screen-reader, accessibility-tree,
-or text-input APIs.
+## Native adapters and verification
+
+The Web adapter mirrors the tree into a pointer-transparent DOM overlay on the canvas. Use a
+descriptive `AccessibleLabel` for controls, `HeadingLevel` for headings, and `LivePoliteness` for
+status messages. Keep elements in logical reading order even when layout is right-to-left.
+The Windows adapter exposes UI Automation fragments; the Linux adapter exports AT-SPI2 objects.
+When a native service is unavailable, the managed UI can still render and handle input.
+
+For the live Linux tree-query test, run the following in a Linux desktop session with D-Bus and
+the accessibility registry available:
+
+```sh
+AIBOU_ATSPI_SMOKE=1 dotnet test tests/Aibou.UnitTests/Aibou.UnitTests.csproj -c Release \
+  --filter FullyQualifiedName~AtSpiDbusHost_ExportsAndAnswersTreeQueries
+```
+
+The ordinary headless suite does not exercise this bus. Verify focus order, announcements,
+and composition with the target screen reader and IME as well. See [Typography](typography.md)
+for shaped text and font fallback.

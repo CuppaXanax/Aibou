@@ -26,5 +26,30 @@ UAX #9 L1 whitespace resets per wrapped line. It uses UAX #14 mandatory and
 allowed break opportunities rather than character-class heuristics. The plugin
 also requires font bytes, so bitmap/vector-only faces are unsupported by it;
 `TrueTypeFontFace` currently parses glyf/loca outline fonts rather than CFF
-outlines. Font lookup, subsetting, and font asset discovery remain application
-responsibilities.
+outlines.
+
+## Choosing fonts
+
+Reference `Aibou.Drawing.Fonts` for desktop discovery or content-backed
+fallback. On Windows and Linux, call `DrawingSystemFontCatalog.Discover()`
+at setup time, choose a family, and call `OpenFace()` on the result. Keep the
+face alive while it is used. Discovery can return no fonts on a minimal host,
+so ship a primary face that covers your default language.
+
+For a browser app, map inclusive code-point ranges to **prebuilt** TrueType
+subsets. Given an `IContentProvider` named `content`, a `TrueTypeFontFace`
+named `primary`, and a `UiText` named `label`:
+
+```csharp
+using Aibou.Drawing.Fonts;
+
+using var fonts = new ContentFontFallbackLoader(content,
+    [new DrawingFontUnicodeSubset(0x4E00, 0x9FFF, "fonts/han.ttf")]);
+label.FontFace = await fonts.LoadFallbackChainAsync([primary], label.Text.AsMemory());
+```
+
+Keep `fonts` alive for the lifetime of the resulting chain. Load a new chain
+when the localized content needs different ranges, not on every frame. The
+loader shares reads by URI; it does not download or subset a system font.
+Set `FlowDirection` on the UI container for layout and use a bidi-aware shaper
+for mixed-direction text. Do not reverse the source string.

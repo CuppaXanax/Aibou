@@ -2033,6 +2033,4 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
             return HandlerNotYetHandled;
         }
     }
-
 }
-
