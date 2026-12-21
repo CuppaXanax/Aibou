@@ -64,6 +64,10 @@ public sealed class DrawingGlyphRun
     public float FontSize { get; }
     /// <summary>Gets positioned glyphs.</summary>
     public ReadOnlyMemory<DrawingPositionedGlyph> Glyphs => _glyphs;
+    /// <summary>Gets UTF-16 clusters and their visual caret positions.</summary>
+    public ReadOnlyMemory<DrawingTextCluster> Clusters => _clusters;
+    /// <summary>Gets line ranges and their visual bounds.</summary>
+    public ReadOnlyMemory<DrawingTextLine> Lines => _lines;
 
     /// <summary>Returns the nearest UTF-16 insertion index on the first line.</summary>
     public int CharIndexAt(float x)

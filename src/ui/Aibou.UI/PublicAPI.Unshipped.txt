@@ -126,6 +126,8 @@ Aibou.UI.UiSurfaceHost.ClearColor.get -> Aibou.UI.UiColor
 Aibou.UI.UiSurfaceHost.ClearColor.set -> void
 Aibou.UI.UiSurfaceHost.Dispose() -> void
 Aibou.UI.UiSurfaceHost.FocusManager.get -> Aibou.UI.UiFocusManager!
+Aibou.UI.UiSurfaceHost.GlyphRunRasterizer.get -> Aibou.UI.IUiGlyphRunRasterizer!
+Aibou.UI.UiSurfaceHost.GlyphRunRasterizer.set -> void
 Aibou.UI.UiSurfaceHost.Root.get -> Aibou.UI.UiElement!
 Aibou.UI.UiSurfaceHost.Surface.get -> Aibou.Surfaces.PixelSurface!
 Aibou.UI.UiSurfaceHost.UiSurfaceHost(Aibou.Surfaces.SurfaceId surfaceId, string! name, int width, int height, Aibou.UI.UiElement! root) -> void
@@ -193,6 +195,8 @@ Aibou.UI.UiTextBox.UiTextBox(string! text) -> void
 Aibou.UI.UiSurfaceHost.ConnectAccessibilityTransport(Aibou.Platform.IPlatformAccessibilityTransport! transport) -> Aibou.UI.PlatformAccessibilityBridge!
 Aibou.UI.IAccessibilityBridge
 Aibou.UI.IAccessibilityBridge.UpdateTree(Aibou.UI.UiSemanticTree! tree) -> void
+Aibou.UI.IUiGlyphRunRasterizer
+Aibou.UI.IUiGlyphRunRasterizer.DrawGlyphRun(System.Span<byte> rgba8, int surfaceWidth, int surfaceHeight, Aibou.Drawing.DrawingGlyphRun! glyphRun, System.Numerics.Vector2 origin, Aibou.UI.UiColor color, Aibou.UI.UiRect? clip = null) -> void
 Aibou.UI.UiAccessibilityAction
 Aibou.UI.UiAccessibilityAction.Focus = 2 -> Aibou.UI.UiAccessibilityAction
 Aibou.UI.UiAccessibilityAction.Invoke = 1 -> Aibou.UI.UiAccessibilityAction

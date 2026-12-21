@@ -152,20 +152,26 @@ public class UiTextBox : UiText
 
     internal AccessibilityRect GetCaretBounds(bool rightToLeft = false)
     {
-        if (!rightToLeft && RetainedGlyphRun is DrawingGlyphRun glyphRun)
+        if (RetainedGlyphRun is DrawingGlyphRun glyphRun)
         {
             DrawingRect caret = glyphRun.GetCaretBounds(_caretIndex);
             return new AccessibilityRect(
-                LayoutRect.X + Padding.Left + caret.X,
-                LayoutRect.Y + Padding.Top + FontFace.Ascent * FontSize / FontFace.UnitsPerEm + caret.Y,
+                UiTextRenderer.GetTextOriginX(this, glyphRun, rightToLeft) + caret.X,
+                LayoutRect.Y + Padding.Top + UiTextRenderer.GetBaselineOffset(this) + caret.Y,
                 Math.Max(1f, FontScale),
                 Math.Max(1f, caret.Height));
         }
 
         float charWidth = UiBitmapFont.AdvanceX * Math.Max(1, FontScale);
+        float textWidth = UiBitmapFont.MeasureWidth(Text, FontScale);
+        float textX = rightToLeft
+            ? LayoutRect.Right - Padding.Right - textWidth
+            : LayoutRect.X + Padding.Left;
         float x = rightToLeft
-            ? LayoutRect.X + Padding.Left + UiBitmapFont.MeasureWidth(Text, FontScale) - (_caretIndex * charWidth)
-            : LayoutRect.X + Padding.Left + (_caretIndex * charWidth);
+            ? _caretIndex == Text.Length
+                ? textX
+                : textX + textWidth - (_caretIndex * charWidth)
+            : textX + (_caretIndex * charWidth);
         float y = LayoutRect.Y + Padding.Top;
         return new AccessibilityRect(x, y, Math.Max(1f, FontScale), UiBitmapFont.MeasureHeight(FontScale));
     }

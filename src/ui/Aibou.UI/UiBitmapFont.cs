@@ -163,7 +163,8 @@ internal static class UiBitmapFont
         int startY,
         string text,
         UiColor color,
-        int scale)
+        int scale,
+        bool rightToLeft = false)
     {
         if (string.IsNullOrEmpty(text) || color.A == 0)
         {
@@ -176,7 +177,7 @@ internal static class UiBitmapFont
 
         for (int i = 0; i < text.Length; i++)
         {
-            char c = text[i];
+            char c = text[rightToLeft ? text.Length - i - 1 : i];
             if (c is >= 'a' and <= 'z')
             {
                 c = (char)(c - 32);

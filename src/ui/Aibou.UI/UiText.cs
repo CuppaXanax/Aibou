@@ -18,6 +18,8 @@ public class UiText : UiElement
     private string? _glyphRunText;
     private IDrawingFontFace? _glyphRunFont;
     private float _glyphRunFontSize;
+    private bool _glyphRunRightToLeft;
+    private bool _glyphRunFailed;
 
     private static readonly IDrawingFontFace DefaultFontFace = new VectorBuiltinFontFace();
 
@@ -51,6 +53,7 @@ public class UiText : UiElement
                 _text = normalized;
                 _glyphRun = null;
                 RetainedGlyphRun = null;
+                _glyphRunFailed = false;
                 MarkLayoutDirty();
                 MarkSemanticsDirty();
             }
@@ -98,6 +101,7 @@ public class UiText : UiElement
                 _fontFace = value;
                 _glyphRun = null;
                 RetainedGlyphRun = null;
+                _glyphRunFailed = false;
                 MarkLayoutDirty();
             }
         }
@@ -119,35 +123,40 @@ public class UiText : UiElement
                 _fontSize = value;
                 _glyphRun = null;
                 RetainedGlyphRun = null;
+                _glyphRunFailed = false;
                 MarkLayoutDirty();
             }
         }
     }
 
-    internal DrawingGlyphRun? GetGlyphRun(IDrawingTextShaper shaper)
+    internal DrawingGlyphRun? GetGlyphRun(IDrawingTextShaper shaper, bool rightToLeft = false)
     {
-        if (_glyphRun is not null &&
+        if ((_glyphRun is not null || _glyphRunFailed) &&
             ReferenceEquals(_glyphRunShaper, shaper) &&
             ReferenceEquals(_glyphRunFont, _fontFace) &&
             _glyphRunFontSize == _fontSize &&
+            _glyphRunRightToLeft == rightToLeft &&
             string.Equals(_glyphRunText, Text, StringComparison.Ordinal))
         {
             return RetainedGlyphRun = _glyphRun;
         }
 
+        _glyphRunShaper = shaper;
+        _glyphRunFont = _fontFace;
+        _glyphRunFontSize = _fontSize;
+        _glyphRunText = Text;
+        _glyphRunRightToLeft = rightToLeft;
+        _glyphRunFailed = false;
         try
         {
-            _glyphRun = shaper.Shape(Text.AsSpan(), new DrawingTextStyle(_fontFace, _fontSize, DrawingColor.White));
-            _glyphRunShaper = shaper;
-            _glyphRunFont = _fontFace;
-            _glyphRunFontSize = _fontSize;
-            _glyphRunText = Text;
+            DrawingGlyphRun shaped = shaper.Shape(Text.AsSpan(), new DrawingTextStyle(_fontFace, _fontSize, DrawingColor.White));
+            _glyphRun = rightToLeft ? UiTextGeometry.ToRightToLeft(shaped) : shaped;
             return RetainedGlyphRun = _glyphRun;
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or NotSupportedException)
         {
             _glyphRun = null;
-            _glyphRunText = null;
+            _glyphRunFailed = true;
             return RetainedGlyphRun = null;
         }
     }

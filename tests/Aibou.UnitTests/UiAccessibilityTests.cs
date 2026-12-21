@@ -290,6 +290,8 @@ public sealed class UiAccessibilityTests
         var input = new UiTextInput("IWW") { Width = 100, Height = 24 };
         using var host = new UiSurfaceHost(new SurfaceId(522), "shaped-text", 100, 40, input);
         host.UpdateAndRender();
+        AssertPixelColorAt(host.Surface.ReadRgba8Pixels(), host.Surface.Width, 1, 1, UiColor.White);
+        AssertPixelColorAt(host.Surface.ReadRgba8Pixels(), host.Surface.Width, 0, 1, UiColor.Transparent);
 
         var down = new SurfacePointerEvent(SurfacePointerEventKind.Down, 8, 8, MouseButton.Left);
         var up = new SurfacePointerEvent(SurfacePointerEventKind.Up, 8, 8, MouseButton.Left);
@@ -310,7 +312,7 @@ public sealed class UiAccessibilityTests
         Assert.Equal("ww", host.FindQuery);
         Assert.Equal(1, host.FindMatchStart);
         Assert.True(host.UpdateAndRender());
-        AssertPixelColorExists(host.Surface.ReadRgba8Pixels(), host.Surface.Width, host.Surface.Height, UiColor.Yellow);
+        AssertPixelColorAt(host.Surface.ReadRgba8Pixels(), host.Surface.Width, 3, 1, UiColor.Yellow);
 
         var enter = new SurfaceKeyEvent(KeyCode.Enter, true);
         host.Surface.HandleKeyEvent(in enter);
@@ -385,6 +387,119 @@ public sealed class UiAccessibilityTests
         host.UpdateAndRender();
 
         AllocationGate.AssertZeroAllocation(() => _ = host.UpdateAndRender(), warmupFrames: 5, measuredFrames: 20);
+    }
+
+    [Fact]
+    public void UiSurfaceHost_RtlHitTestingUsesTheRetainedShapedRun()
+    {
+        var input = new UiTextInput("IWW")
+        {
+            Width = 40,
+            Height = 24,
+            FlowDirection = FlowDirection.RightToLeft
+        };
+        using var host = new UiSurfaceHost(new SurfaceId(527), "rtl-shaped-hit", 40, 24, input);
+        host.UpdateAndRender();
+        AssertPixelColorAt(host.Surface.ReadRgba8Pixels(), host.Surface.Width, 37, 1, UiColor.White);
+
+        var down = new SurfacePointerEvent(SurfacePointerEventKind.Down, 39, 8, MouseButton.Left);
+        host.Surface.HandlePointerEvent(in down);
+
+        Assert.Equal(0, input.CaretIndex);
+    }
+
+    [Fact]
+    public void UiSurfaceHost_BitmapFallbackKeepsFontScaleGeometryForCaretAndAccessibility()
+    {
+        var root = new UiPanel { Width = 80, Height = 24 };
+        var textBox = new UiTextBox("  ")
+        {
+            Width = 80,
+            Height = 24,
+            FontScale = 2,
+            TextColor = UiColor.Red
+        };
+        root.AddChild(textBox);
+        using var host = new UiSurfaceHost(new SurfaceId(532), "scaled-bitmap-geometry", 80, 24, root)
+        {
+            TextShaper = new FailingTextShaper()
+        };
+        host.UpdateAndRender();
+
+        var down = new SurfacePointerEvent(SurfacePointerEventKind.Down, 15, 8, MouseButton.Left);
+        host.Surface.HandlePointerEvent(in down);
+        Assert.Equal(1, textBox.CaretIndex);
+        Assert.True(host.UpdateAndRender());
+        AssertPixelColorAt(host.Surface.ReadRgba8Pixels(), host.Surface.Width, 12, 2, UiColor.Red);
+        AssertPixelColorAt(host.Surface.ReadRgba8Pixels(), host.Surface.Width, 8, 2, UiColor.Transparent);
+
+        var transport = new RecordingAccessibilityTransport();
+        host.ConnectAccessibilityTransport(transport);
+        Assert.True(transport.TextInput.HasValue);
+        Assert.Equal(textBox.LayoutRect.X + 12f, transport.TextInput.Value.CaretBounds.X);
+    }
+
+    [Fact]
+    public void UiSurfaceHost_ReverseSearchFindsPreviousMulticharacterMatchAndSkipsHiddenAncestors()
+    {
+        var root = new UiPanel { Width = 160, Height = 48 };
+        var text = new UiText("xxAB xxAB") { Width = 150, Height = 20 };
+        root.AddChild(text);
+        using var host = new UiSurfaceHost(new SurfaceId(528), "reverse-find", 160, 48, root);
+        host.OpenFind();
+        var query = new SurfaceTextInputEvent("AB");
+        host.Surface.HandleTextInput(in query);
+
+        Assert.Equal(2, host.FindMatchStart);
+        Assert.True(host.FindNext(reverse: true));
+        Assert.Equal(7, host.FindMatchStart);
+        Assert.True(host.FindNext(reverse: true));
+        Assert.Equal(2, host.FindMatchStart);
+
+        var hiddenRoot = new UiPanel { Width = 120, Height = 48, Visible = false };
+        hiddenRoot.AddChild(new UiText("hidden AB") { Width = 100, Height = 20 });
+        using var hiddenHost = new UiSurfaceHost(new SurfaceId(529), "hidden-find", 120, 48, hiddenRoot);
+        hiddenHost.OpenFind();
+        hiddenHost.Surface.HandleTextInput(in query);
+
+        Assert.False(hiddenHost.FindNext());
+        Assert.Equal(-1, hiddenHost.FindMatchStart);
+    }
+
+    [Fact]
+    public void UiSurfaceHost_RendersSelectionRectanglesBeyondTheInlineBuffer()
+    {
+        string text = string.Join('\n', Enumerable.Repeat("X", 80));
+        var selectable = new UiSelectableText(text) { Width = 40, Height = 1000 };
+        selectable.SelectionTextColor = UiColor.Blue;
+        using var host = new UiSurfaceHost(new SurfaceId(530), "long-selection", 40, 1000, selectable);
+        host.UpdateAndRender();
+        var dragStart = new SurfacePointerEvent(SurfacePointerEventKind.Down, 0, 1, MouseButton.Left);
+        var dragMove = new SurfacePointerEvent(SurfacePointerEventKind.Move, 30, 12 * 79 + 1);
+        var dragEnd = new SurfacePointerEvent(SurfacePointerEventKind.Up, 30, 12 * 79 + 1, MouseButton.Left);
+        host.Surface.HandlePointerEvent(in dragStart);
+        host.Surface.HandlePointerEvent(in dragMove);
+        host.Surface.HandlePointerEvent(in dragEnd);
+
+        Assert.True(host.UpdateAndRender());
+        Assert.Equal(text.Length, selectable.SelectionLength);
+        AssertPixelColorAt(host.Surface.ReadRgba8Pixels(), host.Surface.Width, 2, 12 * 79 + 1, UiColor.Blue);
+    }
+
+    [Fact]
+    public void UiSurfaceHost_CachesFailedShapingAcrossIdleFramesWithoutAllocations()
+    {
+        var input = new UiTextInput("Fallback") { Width = 100, Height = 24 };
+        var shaper = new FailingTextShaper();
+        using var host = new UiSurfaceHost(new SurfaceId(531), "failed-shaper-allocation", 100, 40, input)
+        {
+            TextShaper = shaper
+        };
+        host.UpdateAndRender();
+
+        Assert.Equal(1, shaper.CallCount);
+        AllocationGate.AssertZeroAllocation(() => _ = host.UpdateAndRender(), warmupFrames: 5, measuredFrames: 20);
+        Assert.Equal(1, shaper.CallCount);
     }
 
     [Fact]
@@ -925,8 +1040,13 @@ public sealed class UiAccessibilityTests
 
     private sealed class FailingTextShaper : IDrawingTextShaper
     {
-        public DrawingGlyphRun Shape(ReadOnlySpan<char> text, in DrawingTextStyle style) =>
+        public int CallCount { get; private set; }
+
+        public DrawingGlyphRun Shape(ReadOnlySpan<char> text, in DrawingTextStyle style)
+        {
+            CallCount++;
             throw new InvalidOperationException("The font face is unavailable.");
+        }
 
         public DrawingTextMetrics Measure(ReadOnlySpan<char> text, in DrawingTextStyle style, float maxWidth = float.PositiveInfinity) =>
             throw new InvalidOperationException("The font face is unavailable.");
@@ -958,5 +1078,19 @@ public sealed class UiAccessibilityTests
         }
 
         Assert.Fail($"Expected rendered pixel color {color} in the {width}x{height} surface (matching RGB pixels: {matchingRgb}).");
+    }
+
+    private static void AssertPixelColorAt(
+        ReadOnlySpan<byte> pixels,
+        int width,
+        int x,
+        int y,
+        UiColor expected)
+    {
+        int offset = ((y * width) + x) * 4;
+        Assert.Equal(expected.R, pixels[offset]);
+        Assert.Equal(expected.G, pixels[offset + 1]);
+        Assert.Equal(expected.B, pixels[offset + 2]);
+        Assert.Equal(expected.A, pixels[offset + 3]);
     }
 }
