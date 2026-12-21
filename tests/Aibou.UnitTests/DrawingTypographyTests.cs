@@ -1,12 +1,17 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Numerics;
 using System.Text;
 using Aibou.Drawing;
 using Aibou.Drawing.Software;
+using Aibou.Plugin.HarfBuzz;
+using Aibou.Surfaces;
+using Aibou.UI;
 using Xunit;
 
 namespace Aibou.UnitTests;
 
+[Collection("AllocationGate")]
 public sealed class DrawingTypographyTests
 {
     [Fact]
@@ -138,6 +143,208 @@ public sealed class DrawingTypographyTests
         Assert.True(measured.Height > 0);
         Assert.True(measured.Baseline > 0);
         Assert.Equal(2, shaper.Shape("A😀".AsSpan(), leftStyle).Glyphs.Length);
+    }
+
+    [Fact]
+    public void HarfBuzzShaperReturnsOpenTypeGlyphPositionsAndUtf16LineGeometry()
+    {
+        using TrueTypeFontFace face = new(CreateMinimalFont());
+        using HarfBuzzDrawingTextShaper shaper = new();
+        DrawingTextStyle style = new(face, 20, DrawingColor.White);
+
+        DrawingGlyphRun run = shaper.Shape("AA".AsSpan(), style);
+        Assert.Equal(2, run.Glyphs.Length);
+        Assert.Equal(0, run.Glyphs.Span[0].Position.X, 3);
+        Assert.Equal(11, run.Glyphs.Span[1].Position.X, 3);
+        Assert.Equal(2, run.Clusters.Length);
+        Assert.Equal((0, 1, 0), (run.Clusters.Span[0].CharacterIndex,
+            run.Clusters.Span[0].CharacterLength, run.Clusters.Span[0].LineIndex));
+        Assert.Equal((1, 1, 0), (run.Clusters.Span[1].CharacterIndex,
+            run.Clusters.Span[1].CharacterLength, run.Clusters.Span[1].LineIndex));
+        Assert.Equal(0, run.Clusters.Span[0].LeadingX, 3);
+        Assert.Equal(run.Clusters.Span[0].TrailingX, run.Clusters.Span[1].LeadingX, 3);
+        Assert.True(run.Clusters.Span[1].TrailingX > run.Clusters.Span[1].LeadingX);
+
+        DrawingTextMetrics wrapped = shaper.Measure("A A A".AsSpan(), style, maxWidth: 13);
+        Assert.Equal(3, wrapped.LineCount);
+        Assert.InRange(wrapped.Width, 12, 23);
+        Assert.Equal(3, shaper.Shape("A A A".AsSpan(), style with { MaxWidth = 13 }).Lines.Length);
+    }
+
+    [Fact]
+    public void HarfBuzzShaperPreservesRtlAndCjkClustersAndRejectsUnsupportedFaces()
+    {
+        using TrueTypeFontFace face = new(CreateMinimalFont());
+        using HarfBuzzDrawingTextShaper shaper = new();
+        DrawingTextStyle style = new(face, 20, DrawingColor.White);
+
+        DrawingGlyphRun hebrew = shaper.Shape("אב".AsSpan(), style);
+        Assert.Equal(2, hebrew.Clusters.Length);
+        Assert.Equal(1, hebrew.Clusters.Span[0].CharacterIndex);
+        Assert.Equal(0, hebrew.Clusters.Span[1].CharacterIndex);
+        Assert.True(hebrew.Clusters.Span[0].LeadingX > hebrew.Clusters.Span[0].TrailingX,
+            $"RTL caret order was {hebrew.Clusters.Span[0].LeadingX} -> {hebrew.Clusters.Span[0].TrailingX}.");
+
+        DrawingGlyphRun arabic = shaper.Shape("با".AsSpan(), style);
+        Assert.Equal(2, arabic.Glyphs.Length);
+        Assert.Equal(1, arabic.Clusters.Span[0].CharacterIndex);
+        Assert.Equal(0, arabic.Clusters.Span[1].CharacterIndex);
+
+        DrawingTextMetrics cjk = shaper.Measure("中文文".AsSpan(), style, maxWidth: 13);
+        Assert.Equal(3, cjk.LineCount);
+        string mixedText = "A אב با 中文";
+        DrawingGlyphRun mixed = shaper.Shape(mixedText.AsSpan(), style);
+        Assert.Equal(StringInfo.ParseCombiningCharacters(mixedText).Length, mixed.Clusters.Length);
+        Assert.All(mixed.Clusters.ToArray(), cluster =>
+            Assert.InRange(cluster.CharacterIndex + cluster.CharacterLength, 1, mixedText.Length));
+        Assert.Throws<NotSupportedException>(() =>
+            shaper.Shape("A".AsSpan(), new DrawingTextStyle(new VectorBuiltinFontFace(), 20, DrawingColor.White)));
+    }
+
+    [Fact]
+    public void HarfBuzzUsesUnicodeParagraphAndLineBreakRules()
+    {
+        using TrueTypeFontFace face = new(CreateMinimalFont());
+        using HarfBuzzDrawingTextShaper shaper = new();
+        DrawingTextStyle style = new(face, 20, DrawingColor.White);
+
+        DrawingGlyphRun crlf = shaper.Shape("A\r\nA".AsSpan(), style);
+        Assert.Equal(2, crlf.Lines.Length);
+        Assert.Equal((0, 1), (crlf.Lines.Span[0].CharacterIndex, crlf.Lines.Span[0].CharacterLength));
+        Assert.Equal((3, 1), (crlf.Lines.Span[1].CharacterIndex, crlf.Lines.Span[1].CharacterLength));
+
+        DrawingGlyphRun numbers = shaper.Shape("אב 12".AsSpan(), style);
+        DrawingTextCluster one = Assert.Single(numbers.Clusters.ToArray(), cluster => cluster.CharacterIndex == 3);
+        DrawingTextCluster two = Assert.Single(numbers.Clusters.ToArray(), cluster => cluster.CharacterIndex == 4);
+        Assert.True(one.LeadingX < two.LeadingX);
+
+        DrawingGlyphRun bracketed = shaper.Shape("A(אב)".AsSpan(), style);
+        DrawingTextCluster open = Assert.Single(bracketed.Clusters.ToArray(), cluster => cluster.CharacterIndex == 1);
+        DrawingTextCluster close = Assert.Single(bracketed.Clusters.ToArray(), cluster => cluster.CharacterIndex == 4);
+        Assert.True(MathF.Min(open.LeadingX, open.TrailingX) < MathF.Min(close.LeadingX, close.TrailingX),
+            $"Bracket cluster x ranges were open [{open.LeadingX}, {open.TrailingX}], close [{close.LeadingX}, {close.TrailingX}].");
+
+        DrawingGlyphRun trailingWhitespace = shaper.Shape("א ".AsSpan(),
+            style with { Direction = DrawingTextDirection.LeftToRight });
+        DrawingTextCluster hebrew = Assert.Single(trailingWhitespace.Clusters.ToArray(),
+            cluster => cluster.CharacterIndex == 0);
+        DrawingTextCluster trailingSpace = Assert.Single(trailingWhitespace.Clusters.ToArray(),
+            cluster => cluster.CharacterIndex == 1);
+        Assert.True(MathF.Min(trailingSpace.LeadingX, trailingSpace.TrailingX) >=
+            MathF.Min(hebrew.LeadingX, hebrew.TrailingX));
+
+        string nestedIsolatesText = "A\u2067אב 12\u2069A";
+        DrawingGlyphRun nestedIsolates = shaper.Shape(nestedIsolatesText.AsSpan(), style);
+        Assert.True(StringInfo.ParseCombiningCharacters(nestedIsolatesText).Length == nestedIsolates.Clusters.Length,
+            $"Expected all source clusters; got {string.Join(", ", nestedIsolates.Clusters.ToArray().Select(cluster => cluster.CharacterIndex))}.");
+        Assert.All(nestedIsolates.Clusters.ToArray(), cluster =>
+            Assert.InRange(cluster.CharacterIndex + cluster.CharacterLength, 1, nestedIsolatesText.Length));
+
+        DrawingTextMetrics noBreakSpace = shaper.Measure("A\u00a0A".AsSpan(), style, maxWidth: 13);
+        Assert.Equal(1, noBreakSpace.LineCount);
+
+        DrawingGlyphRun punctuation = shaper.Shape("中文、文".AsSpan(), style with { MaxWidth = 13 });
+        DrawingTextCluster ideograph = Assert.Single(punctuation.Clusters.ToArray(), cluster => cluster.CharacterIndex == 1);
+        DrawingTextCluster comma = Assert.Single(punctuation.Clusters.ToArray(), cluster => cluster.CharacterIndex == 2);
+        Assert.Equal(ideograph.LineIndex, comma.LineIndex);
+    }
+
+    [Fact]
+    public void HarfBuzzShapesArabicJoiningWithAnInstalledOpenTypeFontWhenAvailable()
+    {
+        string fontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        string[] candidates =
+        {
+            string.IsNullOrEmpty(fontsDir) ? string.Empty : Path.Combine(fontsDir, "segoeui.ttf"),
+            string.IsNullOrEmpty(fontsDir) ? string.Empty : Path.Combine(fontsDir, "arial.ttf"),
+            string.IsNullOrEmpty(fontsDir) ? string.Empty : Path.Combine(fontsDir, "tahoma.ttf"),
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
+            "/Library/Fonts/Arial.ttf"
+        };
+        foreach (string path in candidates)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            {
+                continue;
+            }
+
+            using FileStream stream = File.OpenRead(path);
+            using TrueTypeFontFace face = new(stream);
+            if (!face.TryGetGlyphId(0x628, out _))
+            {
+                continue;
+            }
+
+            using HarfBuzzDrawingTextShaper shaper = new();
+            DrawingTextStyle style = new(face, 24, DrawingColor.White);
+            DrawingGlyphRun isolated = shaper.Shape("ب".AsSpan(), style);
+            DrawingGlyphRun connected = shaper.Shape("بب".AsSpan(), style);
+
+            Assert.Equal(1, isolated.Glyphs.Length);
+            Assert.Equal(2, connected.Glyphs.Length);
+            Assert.All(connected.Glyphs.ToArray(),
+                glyph => Assert.NotEqual(isolated.Glyphs.Span[0].GlyphId, glyph.GlyphId));
+            return;
+        }
+    }
+
+    [Fact]
+    public void HarfBuzzRunCacheUsesFaceIdentityAndFullStyleAndDisposes()
+    {
+        using TrueTypeFontFace firstFace = new(CreateMinimalFont());
+        using TrueTypeFontFace secondFace = new(CreateMinimalFont());
+        using HarfBuzzDrawingTextShaper shaper = new();
+        DrawingTextStyle firstStyle = new(firstFace, 20, DrawingColor.White);
+        DrawingGlyphRun first = shaper.Shape("AA".AsSpan(), firstStyle);
+
+        Assert.Same(first, shaper.Shape("AA".AsSpan(), firstStyle));
+        Assert.Same(first, shaper.Shape(new[] { 'A', 'A' }.AsSpan(), firstStyle));
+        DrawingGlyphRun otherFace = shaper.Shape("AA".AsSpan(),
+            new DrawingTextStyle(secondFace, 20, DrawingColor.White));
+        Assert.NotSame(first, otherFace);
+        Assert.Same(secondFace, otherFace.FontFace);
+        Assert.NotSame(first, shaper.Shape("AA".AsSpan(), firstStyle with { LetterSpacing = 1 }));
+        Assert.NotSame(first, shaper.Shape("AA".AsSpan(), firstStyle with { LineHeight = 30 }));
+        Assert.NotSame(first, shaper.Shape("AA".AsSpan(), firstStyle with { Alignment = DrawingTextAlignment.Center }));
+        Assert.NotSame(first, shaper.Shape("AA".AsSpan(), firstStyle with { Direction = DrawingTextDirection.LeftToRight }));
+        Assert.NotSame(first, shaper.Shape("AA".AsSpan(), firstStyle with { MaxWidth = 40 }));
+        Assert.NotSame(first, shaper.Shape("AA".AsSpan(),
+            new DrawingTextStyle(firstFace, 20, DrawingColor.Black)));
+
+        shaper.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => shaper.Shape("AA".AsSpan(), firstStyle));
+    }
+
+    [Fact]
+    public void HarfBuzzAlternatingShapeAndMeasureWithFallbackChainAllocateNothingAfterWarmup()
+    {
+        using TrueTypeFontFace primary = new(CreateMinimalFont());
+        using TrueTypeFontFace fallback = new(CreateMinimalFont());
+        DrawingFontFallbackChain chain = new(primary, fallback);
+        using HarfBuzzDrawingTextShaper shaper = new();
+        DrawingTextStyle style = new(chain, 20, DrawingColor.White);
+        AlternatingShapingAction alternating = new(shaper, style);
+
+        AllocationGate.AssertZeroAllocation(alternating.Invoke, warmupFrames: 600);
+    }
+
+    [Fact]
+    public void UiRendererDoesNotReverseRunsFromBidiAwareShapersAgain()
+    {
+        UiPanel root = new() { Width = 48, Height = 24, FlowDirection = FlowDirection.RightToLeft };
+        UiText text = new("A") { Width = 24, Height = 20 };
+        root.AddChild(text);
+        using UiSurfaceHost host = new(new SurfaceId(773), "bidi-shaper", 48, 24, root);
+        BidiAwareTestShaper shaper = new();
+        CapturingGlyphRunRasterizer rasterizer = new();
+        host.TextShaper = shaper;
+        host.GlyphRunRasterizer = rasterizer;
+
+        host.UpdateAndRender();
+
+        Assert.NotNull(shaper.LastRun);
+        Assert.Same(shaper.LastRun, rasterizer.LastRun);
     }
 
     [Fact]
@@ -330,7 +537,7 @@ public sealed class DrawingTypographyTests
 
     private static byte[] CreateCmap()
     {
-        byte[] data = new byte[80];
+        byte[] data = new byte[212];
         WriteU16(data, 2, 2);
         WriteU16(data, 4, 3);
         WriteU16(data, 6, 1);
@@ -351,11 +558,22 @@ public sealed class DrawingTypographyTests
         WriteU16(data, 44, unchecked((ushort)-64));
         WriteU16(data, 46, 1);
         WriteU16(data, 52, 12);
-        WriteU32(data, 56, 28);
-        WriteU32(data, 64, 1);
-        WriteU32(data, 68, 0x1f600);
-        WriteU32(data, 72, 0x1f600);
-        WriteU32(data, 76, 1);
+        WriteU32(data, 56, 160);
+        WriteU32(data, 64, 12);
+        WriteCmapGroup(data, 68, 0x28);
+        WriteCmapGroup(data, 80, 0x29);
+        WriteU32(data, 92, '0');
+        WriteU32(data, 96, '9');
+        WriteU32(data, 100, 1);
+        WriteCmapGroup(data, 104, 65);
+        WriteCmapGroup(data, 116, 0x5d0);
+        WriteCmapGroup(data, 128, 0x5d1);
+        WriteCmapGroup(data, 140, 0x627);
+        WriteCmapGroup(data, 152, 0x628);
+        WriteCmapGroup(data, 164, 0x3001);
+        WriteCmapGroup(data, 176, 0x4e2d);
+        WriteCmapGroup(data, 188, 0x6587);
+        WriteCmapGroup(data, 200, 0x1f600);
         return data;
     }
 
@@ -390,8 +608,58 @@ public sealed class DrawingTypographyTests
 
     private static uint Tag(string name) =>
         ((uint)name[0] << 24) | ((uint)name[1] << 16) | ((uint)name[2] << 8) | name[3];
+    private static void WriteCmapGroup(Span<byte> data, int offset, uint codePoint)
+    {
+        WriteU32(data, offset, codePoint);
+        WriteU32(data, offset + 4, codePoint);
+        WriteU32(data, offset + 8, 1);
+    }
     private static int Align4(int value) => (value + 3) & ~3;
     private static void WriteU16(Span<byte> data, int offset, ushort value) => BinaryPrimitives.WriteUInt16BigEndian(data.Slice(offset, 2), value);
     private static void WriteI16(Span<byte> data, int offset, short value) => BinaryPrimitives.WriteInt16BigEndian(data.Slice(offset, 2), value);
     private static void WriteU32(Span<byte> data, int offset, uint value) => BinaryPrimitives.WriteUInt32BigEndian(data.Slice(offset, 4), value);
+
+    private sealed class BidiAwareTestShaper : IDrawingBidiTextShaper
+    {
+        public DrawingGlyphRun? LastRun { get; private set; }
+
+        public DrawingGlyphRun Shape(ReadOnlySpan<char> text, in DrawingTextStyle style) =>
+            LastRun = new BasicDrawingTextShaper().Shape(text, style);
+
+        public DrawingTextMetrics Measure(ReadOnlySpan<char> text, in DrawingTextStyle style, float maxWidth = float.PositiveInfinity) =>
+            new BasicDrawingTextShaper().Measure(text, style, maxWidth);
+    }
+
+    private sealed class CapturingGlyphRunRasterizer : IUiGlyphRunRasterizer
+    {
+        public DrawingGlyphRun? LastRun { get; private set; }
+
+        public void DrawGlyphRun(
+            Span<byte> rgba8,
+            int surfaceWidth,
+            int surfaceHeight,
+            DrawingGlyphRun glyphRun,
+            Vector2 origin,
+            UiColor color,
+            UiRect? clip = null) =>
+            LastRun = glyphRun;
+    }
+
+    private sealed class AlternatingShapingAction(HarfBuzzDrawingTextShaper shaper, DrawingTextStyle style)
+    {
+        private bool _shapeNext = true;
+
+        public void Invoke()
+        {
+            if (_shapeNext)
+            {
+                _ = shaper.Shape("AA".AsSpan(), style);
+            }
+            else
+            {
+                _ = shaper.Measure("AA".AsSpan(), style);
+            }
+            _shapeNext = !_shapeNext;
+        }
+    }
 }

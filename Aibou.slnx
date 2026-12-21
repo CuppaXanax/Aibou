@@ -66,6 +66,7 @@
     <Project Path="src/net/Aibou.Networking.Sharding/Aibou.Networking.Sharding.csproj" />
   </Folder>
   <Folder Name="/src/plugins/">
+    <Project Path="src/plugins/Aibou.Plugin.HarfBuzz/Aibou.Plugin.HarfBuzz.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.FFmpeg/Aibou.Plugin.FFmpeg.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.LibDataChannel/Aibou.Plugin.LibDataChannel.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Avalonia/Aibou.Plugin.Avalonia.csproj" />

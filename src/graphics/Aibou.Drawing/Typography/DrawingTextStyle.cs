@@ -15,6 +15,8 @@ public readonly struct DrawingTextStyle(IDrawingFontFace fontFace, float fontSiz
     public float LineHeight { get; init; }
     /// <summary>Gets the horizontal alignment applied within the available line width.</summary>
     public DrawingTextAlignment Alignment { get; init; }
+    /// <summary>Gets the base paragraph direction used by Unicode-aware shapers.</summary>
+    public DrawingTextDirection Direction { get; init; }
     /// <summary>Gets the maximum line width used for wrapping.</summary>
     public float MaxWidth { get; init; } = float.PositiveInfinity;
 }

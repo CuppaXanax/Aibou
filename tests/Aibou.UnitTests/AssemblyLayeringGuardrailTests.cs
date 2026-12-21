@@ -94,6 +94,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Plugin.DotRecast"] = ["Aibou.Core", "Aibou.Navigation", "DotRecast.Detour", "DotRecast.Detour.Crowd", "DotRecast.Recast"],
         ["Aibou.Plugin.Jolt"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "JoltPhysicsSharp"],
         ["Aibou.Plugin.LibDataChannel"] = ["Aibou.Networking"],
+        ["Aibou.Plugin.HarfBuzz"] = ["Aibou.Drawing", "HarfBuzzSharp", "HarfBuzzSharp.NativeAssets.Linux", "HarfBuzzSharp.NativeAssets.MacOS", "HarfBuzzSharp.NativeAssets.WebAssembly", "HarfBuzzSharp.NativeAssets.Win32", "RecursiveAI.OneFont"],
         ["Aibou.Surfaces"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.Input", "Aibou.Platform"],
         ["Aibou.UI"] = ["Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Surfaces", "R3"],
         ["Aibou.Development"] = ["Aibou.Content", "Aibou.Core"],

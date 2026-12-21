@@ -1,0 +1,6 @@
+#nullable enable
+Aibou.Plugin.HarfBuzz.HarfBuzzDrawingTextShaper
+Aibou.Plugin.HarfBuzz.HarfBuzzDrawingTextShaper.HarfBuzzDrawingTextShaper() -> void
+Aibou.Plugin.HarfBuzz.HarfBuzzDrawingTextShaper.Dispose() -> void
+Aibou.Plugin.HarfBuzz.HarfBuzzDrawingTextShaper.Measure(System.ReadOnlySpan<char> text, in Aibou.Drawing.DrawingTextStyle style, float maxWidth = Infinity) -> Aibou.Drawing.DrawingTextMetrics
+Aibou.Plugin.HarfBuzz.HarfBuzzDrawingTextShaper.Shape(System.ReadOnlySpan<char> text, in Aibou.Drawing.DrawingTextStyle style) -> Aibou.Drawing.DrawingGlyphRun!

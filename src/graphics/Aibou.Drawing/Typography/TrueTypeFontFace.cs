@@ -120,6 +120,14 @@ public sealed class TrueTypeFontFace : IDrawingFontFace, IDrawingKerningFontFace
     /// <inheritdoc />
     public float LineGap { get; }
 
+    /// <summary>Copies the original OpenType font bytes for use by an optional shaping engine.</summary>
+    /// <remarks>The returned array is independent of this face and can be retained by the caller.</remarks>
+    public byte[] CopyFontData()
+    {
+        ThrowIfDisposed();
+        return (byte[])_data.Clone();
+    }
+
     /// <inheritdoc />
     public bool TryGetGlyphId(int codePoint, out uint glyphId)
     {

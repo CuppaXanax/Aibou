@@ -149,8 +149,14 @@ public class UiText : UiElement
         _glyphRunFailed = false;
         try
         {
-            DrawingGlyphRun shaped = shaper.Shape(Text.AsSpan(), new DrawingTextStyle(_fontFace, _fontSize, DrawingColor.White));
-            _glyphRun = rightToLeft ? UiTextGeometry.ToRightToLeft(shaped) : shaped;
+            DrawingTextStyle style = new(_fontFace, _fontSize, DrawingColor.White)
+            {
+                Direction = rightToLeft ? DrawingTextDirection.RightToLeft : DrawingTextDirection.Auto
+            };
+            DrawingGlyphRun shaped = shaper.Shape(Text.AsSpan(), style);
+            _glyphRun = rightToLeft && shaper is not IDrawingBidiTextShaper
+                ? UiTextGeometry.ToRightToLeft(shaped)
+                : shaped;
             return RetainedGlyphRun = _glyphRun;
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or NotSupportedException)

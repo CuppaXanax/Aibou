@@ -42,10 +42,12 @@ ships these binaries carries their notice obligations.
 | StbImageSharp | 2.30.15 | MIT or public domain | Aibou.Content | https://github.com/StbSharp/StbImageSharp |
 | R3 | 1.3.0 | MIT | Aibou.UI, Aibou.Plugin.Avalonia | https://github.com/Cysharp/R3 |
 | TerraFX.Interop.Windows | 10.0.26100.2 | MIT | Aibou.Rhi.D3D12 | https://github.com/terrafx/terrafx.interop.windows |
+| RecursiveAI.OneFont | 1.10.0 | MIT OR Apache-2.0 | Aibou.Plugin.HarfBuzz | https://github.com/recursive-ai-oss/onefont-csharp |
 | Box2D.NET | 3.1.654 | MIT | Aibou.Plugin.Box2D | https://github.com/ikpil/Box2D.NET |
 | DotRecast (Recast, Detour, Detour.Crowd) | 2026.3.1 | Zlib | Aibou.Plugin.DotRecast | https://github.com/ikpil/DotRecast |
 | JoltPhysicsSharp (+ JoltPhysics.Native) | 2.30.0 | MIT | Aibou.Plugin.Jolt | https://github.com/amerkoleci/JoltPhysicsSharp |
 | Avalonia, Avalonia.Skia, Avalonia.Headless, Avalonia.Themes.Fluent (+ SkiaSharp, HarfBuzzSharp) | 11.2.3 | MIT (Skia: BSD-3-Clause; HarfBuzz: MIT-style) | Aibou.Plugin.Avalonia | https://github.com/AvaloniaUI/Avalonia |
+| HarfBuzzSharp (+ Win32, Linux, macOS, WebAssembly native assets) | 7.3.0.3 | MIT | Aibou.Plugin.HarfBuzz | https://github.com/mono/SkiaSharp |
 
 ## Restored at build time, not redistributed
 

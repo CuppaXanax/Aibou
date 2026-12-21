@@ -340,6 +340,15 @@ Aibou.Drawing.IDrawingTarget.TryReadPixels(System.Span<byte> destination, int ro
 Aibou.Drawing.IDrawingTextShaper
 Aibou.Drawing.IDrawingTextShaper.Measure(System.ReadOnlySpan<char> text, in Aibou.Drawing.DrawingTextStyle style, float maxWidth = Infinity) -> Aibou.Drawing.DrawingTextMetrics
 Aibou.Drawing.IDrawingTextShaper.Shape(System.ReadOnlySpan<char> text, in Aibou.Drawing.DrawingTextStyle style) -> Aibou.Drawing.DrawingGlyphRun!
+Aibou.Drawing.DrawingTextDirection
+Aibou.Drawing.DrawingTextDirection.Auto = 0 -> Aibou.Drawing.DrawingTextDirection
+Aibou.Drawing.DrawingTextDirection.LeftToRight = 1 -> Aibou.Drawing.DrawingTextDirection
+Aibou.Drawing.DrawingTextDirection.RightToLeft = 2 -> Aibou.Drawing.DrawingTextDirection
+Aibou.Drawing.IDrawingBidiTextShaper
+Aibou.Drawing.DrawingFontFallbackChain.GetFace(int index) -> Aibou.Drawing.IDrawingFontFace!
+Aibou.Drawing.DrawingTextStyle.Direction.get -> Aibou.Drawing.DrawingTextDirection
+Aibou.Drawing.DrawingTextStyle.Direction.init -> void
+Aibou.Drawing.TrueTypeFontFace.CopyFontData() -> byte[]!
 Aibou.Drawing.BasicDrawingTextShaper
 Aibou.Drawing.BasicDrawingTextShaper.BasicDrawingTextShaper() -> void
 Aibou.Drawing.BasicDrawingTextShaper.Measure(System.ReadOnlySpan<char> text, in Aibou.Drawing.DrawingTextStyle style, float maxWidth = Infinity) -> Aibou.Drawing.DrawingTextMetrics

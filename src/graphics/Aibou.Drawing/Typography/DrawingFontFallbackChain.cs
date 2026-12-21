@@ -39,6 +39,8 @@ public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerning
 
     /// <summary>Gets the number of faces in the chain.</summary>
     public int FaceCount => _faces.Length;
+    /// <summary>Gets the face at the specified primary-to-fallback index.</summary>
+    public IDrawingFontFace GetFace(int index) => _faces[index];
     /// <inheritdoc />
     public string FamilyName => _faces[0].FamilyName;
     /// <inheritdoc />
