@@ -12,6 +12,7 @@ public class UiText : UiElement
     private UiColor _textColor = UiColor.White;
     private int _fontScale = 1;
     private float _fontSize = 10f;
+    private float _platformTextScaleFactor = 1f;
     private IDrawingFontFace _fontFace = DefaultFontFace;
     private DrawingGlyphRun? _glyphRun;
     private IDrawingTextShaper? _glyphRunShaper;
@@ -129,12 +130,32 @@ public class UiText : UiElement
         }
     }
 
+    internal float EffectiveFontSize => _fontSize * _platformTextScaleFactor;
+
+    internal int EffectiveFontScale => Math.Max(1, (int)MathF.Round(_fontScale * _platformTextScaleFactor));
+
+    internal float PlatformTextScaleFactor
+    {
+        get => _platformTextScaleFactor;
+        set
+        {
+            if (_platformTextScaleFactor != value)
+            {
+                _platformTextScaleFactor = value;
+                _glyphRun = null;
+                RetainedGlyphRun = null;
+                _glyphRunFailed = false;
+                MarkLayoutDirty();
+            }
+        }
+    }
+
     internal DrawingGlyphRun? GetGlyphRun(IDrawingTextShaper shaper, bool rightToLeft = false)
     {
         if ((_glyphRun is not null || _glyphRunFailed) &&
             ReferenceEquals(_glyphRunShaper, shaper) &&
             ReferenceEquals(_glyphRunFont, _fontFace) &&
-            _glyphRunFontSize == _fontSize &&
+            _glyphRunFontSize == EffectiveFontSize &&
             _glyphRunRightToLeft == rightToLeft &&
             string.Equals(_glyphRunText, Text, StringComparison.Ordinal))
         {
@@ -143,13 +164,13 @@ public class UiText : UiElement
 
         _glyphRunShaper = shaper;
         _glyphRunFont = _fontFace;
-        _glyphRunFontSize = _fontSize;
+        _glyphRunFontSize = EffectiveFontSize;
         _glyphRunText = Text;
         _glyphRunRightToLeft = rightToLeft;
         _glyphRunFailed = false;
         try
         {
-            DrawingTextStyle style = new(_fontFace, _fontSize, DrawingColor.White)
+            DrawingTextStyle style = new(_fontFace, EffectiveFontSize, DrawingColor.White)
             {
                 Direction = rightToLeft ? DrawingTextDirection.RightToLeft : DrawingTextDirection.Auto
             };

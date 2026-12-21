@@ -158,12 +158,12 @@ public class UiTextBox : UiText
             return new AccessibilityRect(
                 UiTextRenderer.GetTextOriginX(this, glyphRun, rightToLeft) + caret.X,
                 LayoutRect.Y + Padding.Top + UiTextRenderer.GetBaselineOffset(this) + caret.Y,
-                Math.Max(1f, FontScale),
+                Math.Max(1f, EffectiveFontScale),
                 Math.Max(1f, caret.Height));
         }
 
-        float charWidth = UiBitmapFont.AdvanceX * Math.Max(1, FontScale);
-        float textWidth = UiBitmapFont.MeasureWidth(Text, FontScale);
+        float charWidth = UiBitmapFont.AdvanceX * EffectiveFontScale;
+        float textWidth = UiBitmapFont.MeasureWidth(Text, EffectiveFontScale);
         float textX = rightToLeft
             ? LayoutRect.Right - Padding.Right - textWidth
             : LayoutRect.X + Padding.Left;
@@ -173,7 +173,7 @@ public class UiTextBox : UiText
                 : textX + textWidth - (_caretIndex * charWidth)
             : textX + (_caretIndex * charWidth);
         float y = LayoutRect.Y + Padding.Top;
-        return new AccessibilityRect(x, y, Math.Max(1f, FontScale), UiBitmapFont.MeasureHeight(FontScale));
+        return new AccessibilityRect(x, y, Math.Max(1f, EffectiveFontScale), UiBitmapFont.MeasureHeight(EffectiveFontScale));
     }
 
     internal int EditVersion { get; private set; }

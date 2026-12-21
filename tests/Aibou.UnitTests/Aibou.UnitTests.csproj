@@ -83,6 +83,7 @@
   <ItemGroup>
     <None Update="assets\generated-feature.asset" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\VectorLottieSubset.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures\platform-accessibility-tree.json" CopyToOutputDirectory="PreserveNewest" />
     <AdditionalFiles Include="Fixtures\Game.aibou-content.json;Fixtures\Game.aibou-input.json" />
   </ItemGroup>
   <Target Name="CollectLayeringGraph" AfterTargets="Build">

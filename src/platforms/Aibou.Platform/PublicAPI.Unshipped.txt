@@ -51,6 +51,7 @@ Aibou.Platform.IClipboard.WriteTextAsync(string! text) -> System.Threading.Tasks
 Aibou.Platform.IPlatformSubsystem
 Aibou.Platform.IPlatformSubsystem.AccessibilitySettings.get -> Aibou.Platform.IAccessibilitySettings!
 Aibou.Platform.IPlatformSubsystem.Clipboard.get -> Aibou.Platform.IClipboard!
+Aibou.Platform.IPlatformSubsystem.AccessibilityTransport.get -> Aibou.Platform.IPlatformAccessibilityTransport?
 Aibou.Platform.IPlatformSubsystem.Input.get -> Aibou.Platform.IInputState!
 Aibou.Platform.IPlatformSubsystem.Window.get -> Aibou.Platform.IWindow!
 Aibou.Platform.IWindow

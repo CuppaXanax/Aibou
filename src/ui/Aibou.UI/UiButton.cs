@@ -15,6 +15,7 @@ public sealed class UiButton : UiElement, IDisposable
     private UiColor _focusedColor = new(64, 106, 196, 255);
     private UiColor _textColor = UiColor.White;
     private int _fontScale = 1;
+    private float _platformTextScaleFactor = 1f;
     private bool _isHovered;
     private bool _isPressed;
 
@@ -135,6 +136,21 @@ public sealed class UiButton : UiElement, IDisposable
             if (_fontScale != clamped)
             {
                 _fontScale = clamped;
+                MarkLayoutDirty();
+            }
+        }
+    }
+
+    internal int EffectiveFontScale => Math.Max(1, (int)MathF.Round(_fontScale * _platformTextScaleFactor));
+
+    internal float PlatformTextScaleFactor
+    {
+        get => _platformTextScaleFactor;
+        set
+        {
+            if (_platformTextScaleFactor != value)
+            {
+                _platformTextScaleFactor = value;
                 MarkLayoutDirty();
             }
         }

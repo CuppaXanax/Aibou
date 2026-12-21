@@ -1,3 +1,4 @@
+using Aibou.Core.Accessibility;
 using Aibou.Drawing;
 using Aibou.Platform;
 using Aibou.Surfaces;
@@ -21,6 +22,14 @@ public sealed class UiSurfaceHost : IDisposable
     private PlatformAccessibilityBridge? _ownedPlatformAccessibilityBridge;
     private IDrawingTextShaper _textShaper = DefaultTextShaper;
     private IClipboard? _clipboard;
+    private IClipboard? _clipboardBeforePlatformBinding;
+    private IAccessibilitySettings? _platformAccessibilitySettings;
+    private AccessibilitySettings? _coreAccessibilitySettings;
+    private float _platformTextScaleFactor = 1f;
+    private float _lastTextScaleFactor;
+    private bool _lastHighContrast;
+    private bool _platformHighContrast;
+    private bool _hasPlatformAccessibilitySnapshot;
     private ulong _semanticVersion;
     private bool _disposed;
 
@@ -61,6 +70,72 @@ public sealed class UiSurfaceHost : IDisposable
     {
         get => _clipboard;
         set => _clipboard = value;
+    }
+
+    /// <summary>
+    /// Binds this host to platform-provided clipboard, accessibility preferences, and the optional native accessibility transport.
+    /// Binding is opt-in; callers that do not invoke this method retain the host's existing clipboard and accessibility configuration.
+    /// </summary>
+    /// <param name="platform">The platform subsystem supplying live preferences and clipboard access.</param>
+    /// <param name="accessibilitySettings">Optional core settings object updated from platform preferences.</param>
+    /// <param name="accessibilityTransport">An optional transport override; defaults to the transport exposed by <paramref name="platform"/>.</param>
+    public void BindPlatform(
+        IPlatformSubsystem platform,
+        AccessibilitySettings? accessibilitySettings = null,
+        IPlatformAccessibilityTransport? accessibilityTransport = null)
+    {
+        ArgumentNullException.ThrowIfNull(platform);
+        bool replacingPlatformBinding = _platformAccessibilitySettings is not null;
+        if (!replacingPlatformBinding)
+        {
+            _clipboardBeforePlatformBinding = _clipboard;
+        }
+
+        _clipboard = platform.Clipboard;
+        _platformAccessibilitySettings = platform.AccessibilitySettings;
+        _coreAccessibilitySettings = accessibilitySettings;
+        _hasPlatformAccessibilitySnapshot = false;
+        SynchronizePlatformPreferences();
+        IPlatformAccessibilityTransport? transport = accessibilityTransport ?? platform.AccessibilityTransport;
+        if (transport is not null)
+        {
+            ConnectAccessibilityTransport(transport);
+        }
+        else if (replacingPlatformBinding)
+        {
+            PlatformAccessibilityBridge? ownedBridge = _ownedPlatformAccessibilityBridge;
+            ownedBridge?.Dispose();
+            _ownedPlatformAccessibilityBridge = null;
+            if (ReferenceEquals(_accessibilityBridge, ownedBridge))
+            {
+                _accessibilityBridge = null;
+            }
+        }
+    }
+
+    /// <summary>Removes platform-bound clipboard and accessibility preferences from this host.</summary>
+    public void UnbindPlatform()
+    {
+        if (_platformAccessibilitySettings is null)
+        {
+            return;
+        }
+
+        _platformAccessibilitySettings = null;
+        _coreAccessibilitySettings = null;
+        _clipboard = _clipboardBeforePlatformBinding;
+        _clipboardBeforePlatformBinding = null;
+        _platformHighContrast = false;
+        _hasPlatformAccessibilitySnapshot = false;
+        SetPlatformTextScale(1f);
+        Root.MarkVisualDirty();
+        PlatformAccessibilityBridge? ownedBridge = _ownedPlatformAccessibilityBridge;
+        ownedBridge?.Dispose();
+        _ownedPlatformAccessibilityBridge = null;
+        if (ReferenceEquals(_accessibilityBridge, ownedBridge))
+        {
+            _accessibilityBridge = null;
+        }
     }
 
     /// <summary>Gets whether the most recent clipboard request succeeded.</summary>
@@ -136,6 +211,8 @@ public sealed class UiSurfaceHost : IDisposable
     {
         get
         {
+            SynchronizePlatformPreferences();
+            ApplyPlatformTextScale(Root, _platformTextScaleFactor);
             if (_layoutEngine.Layout(Root, Surface.Width, Surface.Height))
             {
                 Root.MarkSemanticsDirty();
@@ -196,6 +273,8 @@ public sealed class UiSurfaceHost : IDisposable
     /// <returns><see langword="true"/> if pixels were re-rendered; <see langword="false"/> if the UI tree was clean.</returns>
     public bool UpdateAndRender()
     {
+        SynchronizePlatformPreferences();
+        ApplyPlatformTextScale(Root, _platformTextScaleFactor);
         bool layoutChanged = _layoutEngine.Layout(Root, Surface.Width, Surface.Height);
         if (layoutChanged)
         {
@@ -210,7 +289,7 @@ public sealed class UiSurfaceHost : IDisposable
         }
 
         Span<byte> pixels = Surface.WriteRgba8Pixels();
-        ClearBuffer(pixels, ClearColor);
+        ClearBuffer(pixels, _platformHighContrast ? UiColor.Black : ClearColor);
         RenderNode(pixels, Surface.Width, Surface.Height, Root);
         if (_findController.IsOpen)
         {
@@ -254,6 +333,8 @@ public sealed class UiSurfaceHost : IDisposable
         Surface.KeyEventHandler = null;
         Surface.TextInputHandler = null;
         _disposed = true;
+        _platformAccessibilitySettings = null;
+        _coreAccessibilitySettings = null;
         _ownedPlatformAccessibilityBridge?.Dispose();
         _ownedPlatformAccessibilityBridge = null;
         _accessibilityBridge = null;
@@ -277,21 +358,25 @@ public sealed class UiSurfaceHost : IDisposable
         switch (node)
         {
             case UiPanel panel:
-                if (panel.BackgroundColor.A > 0)
+                UiColor panelBackground = _platformHighContrast ? UiColor.Black : panel.BackgroundColor;
+                UiColor panelBorder = _platformHighContrast ? UiColor.White : panel.BorderColor;
+                if (panelBackground.A > 0)
                 {
-                    FillRect(pixels, width, height, rx, ry, rw, rh, panel.BackgroundColor);
+                    FillRect(pixels, width, height, rx, ry, rw, rh, panelBackground);
                 }
 
-                int border = (int)MathF.Round(panel.BorderWidth);
-                if (border > 0 && panel.BorderColor.A > 0)
+                int border = Math.Max((int)MathF.Round(panel.BorderWidth), _platformHighContrast ? 2 : 0);
+                if (border > 0 && panelBorder.A > 0)
                 {
-                    DrawBorder(pixels, width, height, rx, ry, rw, rh, border, panel.BorderColor);
+                    DrawBorder(pixels, width, height, rx, ry, rw, rh, border, panelBorder);
                 }
 
                 break;
 
             case UiButton button:
-                UiColor bg = button.IsPressed
+                UiColor bg = _platformHighContrast
+                    ? UiColor.Black
+                    : button.IsPressed
                     ? button.PressedColor
                     : button.IsHovered
                         ? button.HoverColor
@@ -306,11 +391,12 @@ public sealed class UiSurfaceHost : IDisposable
 
                 if (!string.IsNullOrEmpty(button.Label))
                 {
-                    float textWidth = UiBitmapFont.MeasureWidth(button.Label, button.FontScale);
-                    float textHeight = UiBitmapFont.MeasureHeight(button.FontScale);
+                    float textWidth = UiBitmapFont.MeasureWidth(button.Label, button.EffectiveFontScale);
+                    float textHeight = UiBitmapFont.MeasureHeight(button.EffectiveFontScale);
                     int tx = (int)MathF.Floor(rect.X + ((rect.Width - textWidth) * 0.5f));
                     int ty = (int)MathF.Floor(rect.Y + ((rect.Height - textHeight) * 0.5f));
-                    UiBitmapFont.DrawText(pixels, width, height, tx, ty, button.Label, button.TextColor, button.FontScale);
+                    UiBitmapFont.DrawText(pixels, width, height, tx, ty, button.Label,
+                        _platformHighContrast ? UiColor.Yellow : button.TextColor, button.EffectiveFontScale);
                 }
 
                 break;
@@ -323,7 +409,9 @@ public sealed class UiSurfaceHost : IDisposable
         if (node.IsFocused && node.FocusRingWidth > 0f)
         {
             int ringWidth = Math.Max(1, (int)MathF.Round(node.FocusRingWidth));
-            DrawBorder(pixels, width, height, rx, ry, rw, rh, ringWidth, node.FocusRingColor);
+            DrawBorder(pixels, width, height, rx, ry, rw, rh,
+                _platformHighContrast ? Math.Max(3, ringWidth) : ringWidth,
+                _platformHighContrast ? UiColor.Yellow : node.FocusRingColor);
         }
 
         List<UiElement> children = node.InternalChildren;
@@ -342,7 +430,79 @@ public sealed class UiSurfaceHost : IDisposable
         }
 
         _textRenderer.Render(pixels, width, height, text, _textShaper,
-            _findController.MatchElement, _findController.MatchStart, _findController.Query.Length);
+            _findController.MatchElement, _findController.MatchStart, _findController.Query.Length, _platformHighContrast);
+    }
+
+    private void SynchronizePlatformPreferences()
+    {
+        IAccessibilitySettings? settings = _platformAccessibilitySettings;
+        if (settings is null)
+        {
+            return;
+        }
+
+        float textScaleFactor = IsPositiveFinite(settings.TextScaleFactor)
+            ? Math.Clamp(settings.TextScaleFactor, 0.5f, 4f)
+            : 1f;
+        bool reducedMotion = settings.PrefersReducedMotion;
+        bool highContrast = settings.HighContrast;
+        ColorBlindFilterMode colorBlindFilterMode = settings.ColorBlindFilterMode;
+        if (!_hasPlatformAccessibilitySnapshot || _lastTextScaleFactor != textScaleFactor)
+        {
+            _lastTextScaleFactor = textScaleFactor;
+            _platformTextScaleFactor = textScaleFactor;
+            ApplyPlatformTextScale(Root, textScaleFactor);
+        }
+
+        if (!_hasPlatformAccessibilitySnapshot || _lastHighContrast != highContrast)
+        {
+            _lastHighContrast = highContrast;
+            _platformHighContrast = highContrast;
+            Root.MarkVisualDirty();
+        }
+
+        if (_coreAccessibilitySettings is AccessibilitySettings core)
+        {
+            core.ReducedMotion = reducedMotion;
+            core.SubtitleScale = textScaleFactor;
+            core.HighContrast = highContrast;
+            core.ColorBlindMode = colorBlindFilterMode switch
+            {
+                ColorBlindFilterMode.Protanopia => ColorBlindMode.ProtanopiaCorrection,
+                ColorBlindFilterMode.Deuteranopia => ColorBlindMode.DeuteranopiaCorrection,
+                ColorBlindFilterMode.Tritanopia => ColorBlindMode.TritanopiaCorrection,
+                _ => ColorBlindMode.None
+            };
+            core.ColorBlindStrength = colorBlindFilterMode == ColorBlindFilterMode.None ? 0f : 1f;
+        }
+
+        _hasPlatformAccessibilitySnapshot = true;
+    }
+
+    private static bool IsPositiveFinite(float value) => float.IsFinite(value) && value > 0f;
+
+    private static void ApplyPlatformTextScale(UiElement element, float scale)
+    {
+        if (element is UiText text)
+        {
+            text.PlatformTextScaleFactor = scale;
+        }
+        else if (element is UiButton button)
+        {
+            button.PlatformTextScaleFactor = scale;
+        }
+
+        List<UiElement> children = element.InternalChildren;
+        for (int i = 0; i < children.Count; i++)
+        {
+            ApplyPlatformTextScale(children[i], scale);
+        }
+    }
+
+    private void SetPlatformTextScale(float scale)
+    {
+        _platformTextScaleFactor = scale;
+        ApplyPlatformTextScale(Root, scale);
     }
 
     internal static FlowDirection GetFlowDirection(UiElement element)

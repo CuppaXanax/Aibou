@@ -139,15 +139,15 @@ public sealed class UiLayoutEngine
 
     private static float MeasureIntrinsicWidth(UiElement element) => element switch
     {
-        UiText text => UiBitmapFont.MeasureWidth(text.Text, text.FontScale) + text.Padding.Horizontal,
-        UiButton button => UiBitmapFont.MeasureWidth(button.Label, button.FontScale) + button.Padding.Horizontal + 12f,
+        UiText text => UiBitmapFont.MeasureWidth(text.Text, text.EffectiveFontScale) + text.Padding.Horizontal,
+        UiButton button => UiBitmapFont.MeasureWidth(button.Label, button.EffectiveFontScale) + button.Padding.Horizontal + 12f,
         _ => element.Padding.Horizontal
     };
 
     private static float MeasureIntrinsicHeight(UiElement element) => element switch
     {
-        UiText text => UiBitmapFont.MeasureHeight(text.FontScale) + text.Padding.Vertical,
-        UiButton button => UiBitmapFont.MeasureHeight(button.FontScale) + button.Padding.Vertical + 10f,
+        UiText text => UiBitmapFont.MeasureHeight(text.EffectiveFontScale) + text.Padding.Vertical,
+        UiButton button => UiBitmapFont.MeasureHeight(button.EffectiveFontScale) + button.Padding.Vertical + 10f,
         _ => element.Padding.Vertical
     };
 }
