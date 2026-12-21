@@ -43,6 +43,16 @@ parameter. Literal braces are escaped as `{{` and `}}`. Nested groups become
 nested static classes, so the generated accessors read
 `Strings.Hero.Title("Mina")` and `Strings.Hero.Enemies(3)`.
 
+Parameterized accessors also generate allocation-free span formatters, for
+example `Strings.Hero.TryFormatTitle(buffer, name, out written)` and
+`Strings.Hero.TryFormatEnemies(buffer, count, out written)`. These have
+current-culture, explicit-culture, and `ILocalizationService` overloads.
+Insufficient buffers return `false`, set `written` to zero, and remain
+unchanged. String-returning parameterized accessors keep one bounded memoized
+result per generated key; stable repeated calls return that result without
+allocating. A changed pattern, culture, count, or argument replaces the single
+entry. Mutable `CultureInfo` instances bypass memoization.
+
 Accessors without a localization service use `CultureInfo.CurrentCulture`:
 `Strings.Hero.Title(name)`. Overloads accept an explicit `CultureInfo` or an
 `ILocalizationService`; the service overload resolves through its
@@ -50,6 +60,8 @@ Accessors without a localization service use `CultureInfo.CurrentCulture`:
 string-table keys are dotted paths (`Hero.Title`) and plural variants add their
 CLDR category (`Hero.Enemies.few`). When a service has no matching string, the
 generated catalog provides the configured fallback.
+Plural categories follow the language of the actual generated catalog selected
+after fallback, not an unmatched requested culture.
 
 Explicit-culture and current-thread lookups prefer an exact culture, then the
 most-specific configured parent tag (for example `zh-Hant-TW` → `zh-Hant` →
@@ -61,5 +73,7 @@ plural forms, and generated-name collisions (`AIBOUCFG005`/`AIBOUCFG006`).
 
 Formatting scans the selected pattern into one result string and copies
 placeholder spans directly; it does not allocate a `params` array, box plural
-counts, or keep a culture/key cache. A no-placeholder lookup returns its
-existing catalog string. Formatting necessarily allocates the returned string.
+counts, or keep an unbounded culture/key cache. A no-placeholder lookup
+returns its existing catalog string. On a memo miss, formatting allocates the
+returned string; callers needing varying arguments without allocations should
+use the generated `TryFormat` methods.

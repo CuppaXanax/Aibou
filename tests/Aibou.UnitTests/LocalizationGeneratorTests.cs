@@ -21,6 +21,7 @@ public sealed class LocalizationGeneratorTests
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-CA");
             Assert.Equal("Bienvenue, Mina !", Strings.Hero.Title("Mina"));
             Assert.Equal("{Ada}", Strings.Hero.Braced("Ada"));
+            Assert.Equal("Le nombre est variable", Strings.Hero.CountLabel("variable"));
             Assert.Equal("3 ennemis pour Mina", Strings.Hero.EnemyCount(3, "Mina"));
             Assert.Equal("Welcome, Mina!", Strings.Hero.Title(CultureInfo.GetCultureInfo("ja-JP"), "Mina"));
             Assert.Equal("مرحباً، Mina!", Strings.Hero.Title(CultureInfo.GetCultureInfo("ar-EG"), "Mina"));
@@ -30,9 +31,19 @@ public sealed class LocalizationGeneratorTests
             Assert.Equal("1 عدو لـMina", Strings.Hero.EnemyCount(1, "Mina"));
             Assert.Equal("2 عدوان لـMina", Strings.Hero.EnemyCount(2, "Mina"));
             Assert.Equal("3 أعداء لـMina", Strings.Hero.EnemyCount(3, "Mina"));
+            Assert.Equal("3 عناصر لـMina", Strings.Hero.ItemCount(3, "Mina"));
+            Assert.Equal("العدد متغير", Strings.Hero.CountLabel("متغير"));
             Assert.Equal("3 أعداء لـMina", Strings.Hero.EnemyCount(CultureInfo.GetCultureInfo("ar-EG"), 3, "Mina"));
             Assert.Equal("11 عدواً لـMina", Strings.Hero.EnemyCount(11, "Mina"));
             Assert.Equal("100 عدو لـMina", Strings.Hero.EnemyCount(100, "Mina"));
+            Assert.Equal("0 enemies for Mina", Strings.Hero.EnemyCount(CultureInfo.GetCultureInfo("pt-PT"), 0, "Mina"));
+            var fallbackService = new LocalizationService(CultureInfo.GetCultureInfo("pt-PT"));
+            fallbackService.RegisterTable(new StringTable("en", new Dictionary<string, string>
+            {
+                ["Hero.EnemyCount.one"] = "{count} enemy for {name}",
+                ["Hero.EnemyCount.other"] = "{count} enemies for {name}"
+            }));
+            Assert.Equal("0 enemies for Mina", Strings.Hero.EnemyCount(fallbackService, 0, "Mina"));
 
             var service = new LocalizationService(CultureInfo.GetCultureInfo("ar-EG"));
             service.RegisterTable(new StringTable("ar", new Dictionary<string, string>
@@ -43,21 +54,31 @@ public sealed class LocalizationGeneratorTests
                 ["Hero.EnemyCount.two"] = "{count} عدوان لـ{name}",
                 ["Hero.EnemyCount.few"] = "{count} أعداء لـ{name}",
                 ["Hero.EnemyCount.many"] = "{count} عدواً لـ{name}",
-                ["Hero.EnemyCount.other"] = "{count} عدو لـ{name}"
+                ["Hero.EnemyCount.other"] = "{count} عدو لـ{name}",
+                ["Hero.ItemCount.zero"] = "{count} عناصر لـ{name}",
+                ["Hero.ItemCount.one"] = "{count} عنصر لـ{name}",
+                ["Hero.ItemCount.two"] = "{count} عنصران لـ{name}",
+                ["Hero.ItemCount.few"] = "{count} عناصر لـ{name}",
+                ["Hero.ItemCount.many"] = "{count} عنصراً لـ{name}",
+                ["Hero.ItemCount.other"] = "{count} عنصر لـ{name}"
             }));
             Assert.True(service.TryGet("Hero.EnemyCount.few", out _));
             Assert.Equal("أهلاً، Mina!", Strings.Hero.Title(service, "Mina"));
             Assert.Equal("3 أعداء لـMina", Strings.Hero.EnemyCount(service, 3, "Mina"));
+            Assert.Equal("3 عناصر لـMina", Strings.Hero.ItemCount(service, 3, "Mina"));
 
             service.CurrentCulture = CultureInfo.GetCultureInfo("fr-CA");
             service.RegisterTable(new StringTable("fr", new Dictionary<string, string>
             {
                 ["Hero.Title"] = "Salut, {name} !",
                 ["Hero.EnemyCount.one"] = "{count} adversaire pour {name}",
-                ["Hero.EnemyCount.other"] = "{count} adversaires pour {name}"
+                ["Hero.EnemyCount.other"] = "{count} adversaires pour {name}",
+                ["Hero.ItemCount.one"] = "{count} objet pour {name}",
+                ["Hero.ItemCount.other"] = "{count} objets pour {name}"
             }));
             Assert.Equal("Salut, Mina !", Strings.Hero.Title(service, "Mina"));
             Assert.Equal("3 adversaires pour Mina", Strings.Hero.EnemyCount(service, 3, "Mina"));
+            Assert.Equal("3 objets pour Mina", Strings.Hero.ItemCount(service, 3, "Mina"));
             Assert.Equal("Jouer", Strings.Menu.Play(service));
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-CA");
             Assert.Equal("Jouer", Strings.Menu.Play());
@@ -161,6 +182,69 @@ public sealed class LocalizationGeneratorTests
     }
 
     [Fact]
+    public void SpanFormattingAndStableMemoizationPassAllocationGate()
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo english = CultureInfo.GetCultureInfo("en");
+            CultureInfo french = CultureInfo.GetCultureInfo("fr-CA");
+            CultureInfo arabic = CultureInfo.GetCultureInfo("ar");
+            var service = new LocalizationService(french);
+            service.RegisterTable(new StringTable("fr", new Dictionary<string, string>
+            {
+                ["Hero.Title"] = "Service, {name} !",
+                ["Hero.EnemyCount.one"] = "{count} adversaire service pour {name}",
+                ["Hero.EnemyCount.other"] = "{count} adversaires service pour {name}",
+                ["Hero.ItemCount.one"] = "{count} objet service pour {name}",
+                ["Hero.ItemCount.other"] = "{count} objets service pour {name}"
+            }));
+
+            var loop = new SpanFormatterLoop(service, english, arabic);
+            AllocationGate.AssertZeroAllocation(loop.Run, warmupFrames: 10, measuredFrames: 50);
+            Assert.True(loop.Succeeded);
+
+            Span<char> shortBuffer = stackalloc char[4];
+            shortBuffer.Fill('x');
+            Assert.False(Strings.Hero.TryFormatTitle(shortBuffer, "Mina", out int shortWritten));
+            Assert.Equal(0, shortWritten);
+            Assert.Equal('x', shortBuffer[0]);
+            Assert.False(Strings.Hero.TryFormatItemCount(shortBuffer, 17, "Mina", out shortWritten));
+            Assert.Equal(0, shortWritten);
+            Assert.Equal('x', shortBuffer[0]);
+
+            CultureInfo.CurrentCulture = english;
+            string stableTitle = Strings.Hero.Title("Mina");
+            Assert.Same(stableTitle, Strings.Hero.Title("Mina"));
+            AllocationGate.AssertZeroAllocation(() => GC.KeepAlive(Strings.Hero.Title("Mina")), warmupFrames: 5, measuredFrames: 50);
+            string stablePlural = Strings.Hero.EnemyCount(42, "Mina");
+            Assert.Same(stablePlural, Strings.Hero.EnemyCount(42, "Mina"));
+            AllocationGate.AssertZeroAllocation(() => GC.KeepAlive(Strings.Hero.EnemyCount(42, "Mina")), warmupFrames: 5, measuredFrames: 50);
+
+            CultureInfo.CurrentCulture = french;
+            Assert.Equal("Bienvenue, Mina !", Strings.Hero.Title("Mina"));
+            CultureInfo.CurrentCulture = english;
+            Assert.Equal("Welcome, Mina!", Strings.Hero.Title("Mina"));
+
+            Assert.Equal("Service, Mina !", Strings.Hero.Title(service, "Mina"));
+            service.RegisterTable(new StringTable("fr", new Dictionary<string, string>
+            {
+                ["Hero.Title"] = "Updated, {name} !",
+                ["Hero.EnemyCount.one"] = "{count} ennemi mis à jour pour {name}",
+                ["Hero.EnemyCount.other"] = "{count} ennemis mis à jour pour {name}",
+                ["Hero.ItemCount.one"] = "{count} objet mis à jour pour {name}",
+                ["Hero.ItemCount.other"] = "{count} objets mis à jour pour {name}"
+            }));
+            Assert.Equal("Updated, Mina !", Strings.Hero.Title(service, "Mina"));
+            AllocationGate.AssertZeroAllocation(() => GC.KeepAlive(Strings.Hero.Title(service, "Mina")), warmupFrames: 5, measuredFrames: 50);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
     public void MissingGeneratedAccessorFailsTheConsumerCompilation()
     {
         var file = new LocaleFile("game.aibou-locale.json", """
@@ -209,6 +293,10 @@ public sealed class LocalizationGeneratorTests
         {"namespace":"Game","className":"Strings","fallbackCulture":"en",
          "cultures":{"en":{"__LocaleRuntime":{"Title":"Hi"}}}}
         """, "conflicts with a generated type")]
+    [InlineData("""
+        {"namespace":"Game","className":"Strings","fallbackCulture":"en",
+         "cultures":{"en":{"Hero":{"Title":"Hello {pattern}"}}}}
+        """, "conflicts with a generated local")]
     public void LocaleApiCollisionsAreReportedAtCompileTime(string json, string message) =>
         AssertLocaleDiagnostic(json, "AIBOUCFG006", message);
 
@@ -238,5 +326,28 @@ public sealed class LocalizationGeneratorTests
     {
         public override string Path => path;
         public override SourceText GetText(CancellationToken cancellationToken = default) => SourceText.From(json);
+    }
+
+    private sealed class SpanFormatterLoop(ILocalizationService service, CultureInfo english, CultureInfo arabic)
+    {
+        private readonly string[] _names = Enumerable.Range(0, 64)
+            .Select(index => "Hero" + index.ToString(CultureInfo.InvariantCulture)).ToArray();
+        private int _index;
+        internal bool Succeeded { get; private set; } = true;
+
+        internal void Run()
+        {
+            Span<char> destination = stackalloc char[128];
+            string name = _names[_index % _names.Length];
+            int count = _index % 120;
+            CultureInfo culture = (_index & 1) == 0 ? english : arabic;
+            Succeeded &= Strings.Hero.TryFormatTitle(destination, name, out _);
+            Succeeded &= Strings.Hero.TryFormatEnemyCount(destination, count, name, out _);
+            Succeeded &= Strings.Hero.TryFormatItemCount(destination, culture, count, name, out _);
+            Succeeded &= Strings.Hero.TryFormatTitle(destination, service, name, out _);
+            Succeeded &= Strings.Hero.TryFormatEnemyCount(destination, service, count, name, out _);
+            Succeeded &= Strings.Hero.TryFormatItemCount(destination, service, count, name, out _);
+            _index++;
+        }
     }
 }

@@ -18,6 +18,12 @@ public sealed class LocalizationGenerator : IIncrementalGenerator
         "AIBOUCFG006", "Localization API collision", "{0}", "Aibou.Content", DiagnosticSeverity.Error, true);
 
     private static readonly string[] PluralCategories = ["zero", "one", "two", "few", "many", "other"];
+    private static readonly HashSet<string> ReservedPlaceholderNames = new(StringComparer.Ordinal)
+    {
+        "culture", "localization", "pattern", "category", "catalogCulture", "id", "value", "fallbackValue", "result",
+        "countBuffer", "countLength", "length", "destination", "state", "output", "i",
+        "charsWritten", "requiredLength"
+    };
 
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context) =>
@@ -103,6 +109,15 @@ public sealed class LocalizationGenerator : IIncrementalGenerator
                 if (extra is not null)
                 {
                     throw new FormatException($"Culture '{culture.Key}' contains unknown key '{extra}'.");
+                }
+            }
+            foreach (Message message in baseline.Values)
+            {
+                string? reserved = message.Arguments.FirstOrDefault(name => ReservedPlaceholderNames.Contains(name));
+                if (reserved is not null)
+                {
+                    throw new Configuration.Error(LocaleCollision,
+                        $"Placeholder '{reserved}' in '{message.Path}' conflicts with a generated local or parameter.");
                 }
             }
 
@@ -307,7 +322,7 @@ public sealed class LocalizationGenerator : IIncrementalGenerator
                 if (child is null)
                 {
                     if (string.Equals(part, className, StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(part, "__LocaleRuntime", StringComparison.OrdinalIgnoreCase))
+                        || part.StartsWith("__Locale", StringComparison.Ordinal))
                     {
                         throw new Configuration.Error(LocaleCollision, $"Localization group '{part}' conflicts with a generated type.");
                     }
@@ -321,9 +336,10 @@ public sealed class LocalizationGenerator : IIncrementalGenerator
                 current = child;
             }
             string leafName = parts[parts.Length - 1];
-            if (string.Equals(leafName, current.Name, StringComparison.OrdinalIgnoreCase)
+            if (leafName.StartsWith("__Locale", StringComparison.Ordinal)
+                || string.Equals(leafName, current.Name, StringComparison.OrdinalIgnoreCase)
                 || current.Name.Length == 0 && (string.Equals(leafName, className, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(leafName, "__LocaleRuntime", StringComparison.OrdinalIgnoreCase)))
+                    || leafName.StartsWith("__Locale", StringComparison.Ordinal)))
             {
                 throw new Configuration.Error(LocaleCollision, $"Localization key '{message.Path}' conflicts with its containing type.");
             }
@@ -337,31 +353,23 @@ public sealed class LocalizationGenerator : IIncrementalGenerator
     {
         source.AppendLine("    private static class __LocaleRuntime")
             .AppendLine("    {")
-            .AppendLine("        internal static string Resolve(int id, global::System.Globalization.CultureInfo culture, string category = \"\")")
+            .AppendLine("        internal static string CultureName(global::System.Globalization.CultureInfo culture)")
             .AppendLine("        {")
             .AppendLine("            global::System.ArgumentNullException.ThrowIfNull(culture);")
-            .AppendLine("            string name = culture.Name;")
-            .AppendLine("            switch (id)")
-            .AppendLine("            {");
-        for (int i = 0; i < messages.Length; i++)
+            .AppendLine("            string name = culture.Name;");
+        foreach (string cultureName in cultures.Keys)
         {
-            Message message = messages[i];
-            source.AppendLine($"                case {i}:");
-            foreach (string cultureName in cultures.Keys)
-            {
-                source.AppendLine($"                    if (global::System.String.Equals(name, {Configuration.Literal(cultureName)}, global::System.StringComparison.OrdinalIgnoreCase))")
-                    .AppendLine($"                        return Select({i}, {Configuration.Literal(cultureName)}, category);");
-            }
-            foreach (string cultureName in cultures.Keys.OrderByDescending(culture => culture.Length))
-            {
-                source.AppendLine($"                    if (name.AsSpan().StartsWith({Configuration.Literal(cultureName + "-")}, global::System.StringComparison.OrdinalIgnoreCase))")
-                    .AppendLine($"                        return Select({i}, {Configuration.Literal(cultureName)}, category);");
-            }
-            source.AppendLine($"                    return Select({i}, {Configuration.Literal(fallbackName)}, category);");
+            source.AppendLine($"            if (global::System.String.Equals(name, {Configuration.Literal(cultureName)}, global::System.StringComparison.OrdinalIgnoreCase))")
+                .AppendLine($"                return {Configuration.Literal(cultureName)};");
         }
-        source.AppendLine("                default: throw new global::System.ArgumentOutOfRangeException(nameof(id));")
-            .AppendLine("            }")
+        foreach (string cultureName in cultures.Keys.OrderByDescending(culture => culture.Length))
+        {
+            source.AppendLine($"            if (name.AsSpan().StartsWith({Configuration.Literal(cultureName + "-")}, global::System.StringComparison.OrdinalIgnoreCase))")
+                .AppendLine($"                return {Configuration.Literal(cultureName)};");
+        }
+        source.AppendLine($"            return {Configuration.Literal(fallbackName)};")
             .AppendLine("        }")
+            .AppendLine("        internal static string Resolve(int id, string culture, string category = \"\") => Select(id, culture, category);")
             .AppendLine("        private static string Select(int id, string culture, string category)")
             .AppendLine("        {")
             .AppendLine("            switch (id)")
@@ -382,9 +390,9 @@ public sealed class LocalizationGenerator : IIncrementalGenerator
         source.AppendLine("            }")
             .AppendLine("            throw new global::System.InvalidOperationException(\"Invalid localization catalog.\");")
             .AppendLine("        }")
-            .AppendLine("        internal static string PluralCategory(global::System.Globalization.CultureInfo culture, int count)")
+            .AppendLine("        internal static string PluralCategory(string cultureName, int count)")
             .AppendLine("        {")
-            .AppendLine("            global::System.ReadOnlySpan<char> language = culture.Name.AsSpan();")
+            .AppendLine("            global::System.ReadOnlySpan<char> language = cultureName.AsSpan();")
             .AppendLine("            int separator = language.IndexOf('-');")
             .AppendLine("            if (separator >= 0) language = language[..separator];")
             .AppendLine("            long number = global::System.Math.Abs((long)count);")
@@ -476,38 +484,52 @@ public sealed class LocalizationGenerator : IIncrementalGenerator
             + (plural && arguments.Length != 0 ? ", " : "")
             + string.Join(", ", arguments);
         string key = Configuration.Literal(message.Path);
-        string currentPattern = $"__LocaleRuntime.Resolve({id}, culture, {(plural ? "__LocaleRuntime.PluralCategory(culture, count)" : "\"\"")})";
+        string method = message.Path.Split('.').Last();
+        string catalogCulture = "__LocaleRuntime.CultureName(culture)";
+        string category = plural ? $"__LocaleRuntime.PluralCategory({catalogCulture}, count)" : "\"\"";
+        string currentPattern = $"__LocaleRuntime.Resolve({id}, {catalogCulture}, {category})";
+        string formatCall = message.Arguments.Length == 0
+            ? "pattern"
+            : $"__LocaleMemo{id}.Get(pattern, culture{(plural ? ", count" : "")}{(arguments.Length == 0 ? "" : ", " + string.Join(", ", arguments))})";
 
-        source.AppendLine($"        public static string {message.Path.Split('.').Last()}({parameters})")
+        source.AppendLine($"        public static string {method}({parameters})")
             .AppendLine("        {")
             .AppendLine("            global::System.Globalization.CultureInfo culture = global::System.Globalization.CultureInfo.CurrentCulture;")
-            .AppendLine($"            return {FormatCall(message, id, currentPattern, plural ? "culture" : null, callArguments)};")
+            .AppendLine($"            string pattern = {currentPattern};")
+            .AppendLine($"            return {formatCall};")
             .AppendLine("        }")
-            .AppendLine($"        public static string {message.Path.Split('.').Last()}(global::System.Globalization.CultureInfo culture{(parameters.Length == 0 ? "" : ", " + parameters)})")
+            .AppendLine($"        public static string {method}(global::System.Globalization.CultureInfo culture{(parameters.Length == 0 ? "" : ", " + parameters)})")
             .AppendLine("        {")
             .AppendLine("            global::System.ArgumentNullException.ThrowIfNull(culture);")
-            .AppendLine($"            return {FormatCall(message, id, currentPattern, plural ? "culture" : null, callArguments)};")
+            .AppendLine($"            string pattern = {currentPattern};")
+            .AppendLine($"            return {formatCall};")
             .AppendLine("        }")
-            .AppendLine($"        public static string {message.Path.Split('.').Last()}(global::Aibou.Core.Localization.ILocalizationService localization{(parameters.Length == 0 ? "" : ", " + parameters)})")
+            .AppendLine($"        public static string {method}(global::Aibou.Core.Localization.ILocalizationService localization{(parameters.Length == 0 ? "" : ", " + parameters)})")
             .AppendLine("        {")
             .AppendLine("            global::System.ArgumentNullException.ThrowIfNull(localization);")
             .AppendLine("            global::System.Globalization.CultureInfo culture = localization.CurrentCulture;");
         if (plural)
         {
-            source.AppendLine($"            string category = __LocaleRuntime.PluralCategory(culture, count);")
-                .AppendLine($"            string pattern = ResolveServicePattern(localization, category, {id}, culture);")
-                .AppendLine($"            return Format{id}(culture, pattern, {callArguments});");
+            source.AppendLine($"            string catalogCulture = __LocaleRuntime.CultureName(culture);")
+                .AppendLine($"            string category = __LocaleRuntime.PluralCategory(catalogCulture, count);")
+                .AppendLine($"            string pattern = ResolveServicePattern{id}(localization, category, {id}, culture);")
+                .AppendLine($"            return {formatCall};");
         }
         else
         {
-            source.AppendLine($"            string pattern = localization.TryGet({key}, out string value) ? value : __LocaleRuntime.Resolve({id}, culture);")
-                .AppendLine($"            return {FormatCall(message, id, "pattern", null, callArguments)};");
+            source.AppendLine($"            string pattern = localization.TryGet({key}, out string value) ? value : {currentPattern};")
+                .AppendLine($"            return {formatCall};");
         }
         source.AppendLine("        }");
 
+        if (message.Arguments.Length != 0)
+        {
+            EmitTryFormatAccessors(source, method, message, id, arguments, callArguments, plural, key);
+        }
+
         if (plural)
         {
-            source.AppendLine("        private static string ResolveServicePattern(global::Aibou.Core.Localization.ILocalizationService localization, string category, int id, global::System.Globalization.CultureInfo culture)")
+            source.AppendLine($"        private static string ResolveServicePattern{id}(global::Aibou.Core.Localization.ILocalizationService localization, string category, int id, global::System.Globalization.CultureInfo culture)")
                 .AppendLine("        {")
                 .AppendLine("            switch (category)")
                 .AppendLine("            {");
@@ -522,23 +544,136 @@ public sealed class LocalizationGenerator : IIncrementalGenerator
             }
             source.AppendLine("            }")
                 .AppendLine($"            if (localization.TryGet({Configuration.Literal(message.Path + ".other")}, out string fallbackValue)) return fallbackValue;")
-                .AppendLine("            return __LocaleRuntime.Resolve(id, culture, category);")
+                .AppendLine("            return __LocaleRuntime.Resolve(id, __LocaleRuntime.CultureName(culture), category);")
                 .AppendLine("        }");
         }
 
         if (message.Arguments.Length != 0)
         {
             EmitFormatter(source, message, id, plural);
+            EmitMemo(source, message, id, plural);
         }
     }
 
-    private static string FormatCall(Message message, int id, string pattern, string? culture, string arguments)
+    private static void EmitTryFormatAccessors(StringBuilder source, string method, Message message, int id,
+        string[] arguments, string callArguments, bool plural, string key)
     {
-        if (message.Arguments.Length == 0)
+        string pluralParameters = (plural ? "int count" : "")
+            + (plural && arguments.Length != 0 ? ", " : "")
+            + string.Join(", ", arguments.Select(name => $"string {name}"));
+        string tryFormatCall = plural
+            ? $"TryFormat{id}(destination, pattern, culture, {callArguments}, out charsWritten)"
+            : $"TryFormat{id}(destination, pattern, {callArguments}, out charsWritten)";
+
+        source.AppendLine($"        public static bool TryFormat{method}(global::System.Span<char> destination{(pluralParameters.Length == 0 ? "" : ", " + pluralParameters)}, out int charsWritten)")
+            .AppendLine("        {")
+            .AppendLine("            global::System.Globalization.CultureInfo culture = global::System.Globalization.CultureInfo.CurrentCulture;");
+        if (plural)
         {
-            return pattern;
+            source.AppendLine("            string catalogCulture = __LocaleRuntime.CultureName(culture);")
+                .AppendLine("            string category = __LocaleRuntime.PluralCategory(catalogCulture, count);")
+                .AppendLine($"            string pattern = __LocaleRuntime.Resolve({id}, catalogCulture, category);");
         }
-        return $"Format{id}({(culture is null ? "" : culture + ", ")}{pattern}, {arguments})";
+        else
+        {
+            source.AppendLine($"            string pattern = __LocaleRuntime.Resolve({id}, __LocaleRuntime.CultureName(culture));");
+        }
+        source.AppendLine($"            return {tryFormatCall};")
+            .AppendLine("        }")
+            .AppendLine($"        public static bool TryFormat{method}(global::System.Span<char> destination, global::System.Globalization.CultureInfo culture{(pluralParameters.Length == 0 ? "" : ", " + pluralParameters)}, out int charsWritten)")
+            .AppendLine("        {")
+            .AppendLine("            global::System.ArgumentNullException.ThrowIfNull(culture);");
+        if (plural)
+        {
+            source.AppendLine("            string catalogCulture = __LocaleRuntime.CultureName(culture);")
+                .AppendLine("            string category = __LocaleRuntime.PluralCategory(catalogCulture, count);")
+                .AppendLine($"            string pattern = __LocaleRuntime.Resolve({id}, catalogCulture, category);");
+        }
+        else
+        {
+            source.AppendLine($"            string pattern = __LocaleRuntime.Resolve({id}, __LocaleRuntime.CultureName(culture));");
+        }
+        source.AppendLine($"            return {tryFormatCall};")
+            .AppendLine("        }")
+            .AppendLine($"        public static bool TryFormat{method}(global::System.Span<char> destination, global::Aibou.Core.Localization.ILocalizationService localization{(pluralParameters.Length == 0 ? "" : ", " + pluralParameters)}, out int charsWritten)")
+            .AppendLine("        {")
+            .AppendLine("            global::System.ArgumentNullException.ThrowIfNull(localization);")
+            .AppendLine("            global::System.Globalization.CultureInfo culture = localization.CurrentCulture;");
+        if (plural)
+        {
+            source.AppendLine("            string catalogCulture = __LocaleRuntime.CultureName(culture);")
+                .AppendLine("            string category = __LocaleRuntime.PluralCategory(catalogCulture, count);")
+                .AppendLine($"            string pattern = ResolveServicePattern{id}(localization, category, {id}, culture);");
+        }
+        else
+        {
+            source.AppendLine($"            string pattern = localization.TryGet({key}, out string value) ? value : __LocaleRuntime.Resolve({id}, __LocaleRuntime.CultureName(culture));");
+        }
+        source.AppendLine($"            return {tryFormatCall};")
+            .AppendLine("        }");
+    }
+
+    private static void EmitMemo(StringBuilder source, Message message, int id, bool plural)
+    {
+        string[] arguments = message.Arguments.Where(name => !plural || name != "count")
+            .OrderBy(name => name, StringComparer.Ordinal).ToArray();
+        string parameters = (plural ? "int count" : "")
+            + (plural && arguments.Length != 0 ? ", " : "")
+            + string.Join(", ", arguments.Select(name => $"string {name}"));
+        string formatterArgs = (plural ? "culture, pattern, count" : "pattern")
+            + (arguments.Length == 0 ? "" : ", " + string.Join(", ", arguments));
+
+        source.AppendLine($"        private static class __LocaleMemo{id}")
+            .AppendLine("        {")
+            .AppendLine("            private static readonly object s_gate = new();")
+            .AppendLine("            private static global::System.Globalization.CultureInfo? s_culture;")
+            .AppendLine("            private static string? s_pattern;")
+            .AppendLine(plural ? "            private static int s_count;" : "")
+            .AppendLine("            private static string? s_result;");
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            source.AppendLine($"            private static string? s_argument{i};");
+        }
+        source.AppendLine($"            internal static string Get(string pattern, global::System.Globalization.CultureInfo culture{(parameters.Length == 0 ? "" : ", " + parameters)})")
+            .AppendLine("            {")
+            .AppendLine("                if (!culture.IsReadOnly)")
+            .AppendLine($"                    return Format{id}({formatterArgs});");
+        foreach (string argument in arguments)
+        {
+            source.AppendLine($"                global::System.ArgumentNullException.ThrowIfNull({argument});");
+        }
+        source.AppendLine($"                lock (__LocaleMemo{id}.s_gate)")
+            .AppendLine("                {")
+            .AppendLine($"                    if (__LocaleMemo{id}.s_result is not null && global::System.Object.ReferenceEquals(__LocaleMemo{id}.s_culture, culture)")
+            .AppendLine($"                        && global::System.String.Equals(__LocaleMemo{id}.s_pattern, pattern, global::System.StringComparison.Ordinal)");
+        if (plural)
+        {
+            source.AppendLine($"                        && __LocaleMemo{id}.s_count == count");
+        }
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            source.AppendLine($"                        && global::System.String.Equals(__LocaleMemo{id}.s_argument{i}, {arguments[i]}, global::System.StringComparison.Ordinal)");
+        }
+        source.AppendLine("                       )")
+            .AppendLine("                    {")
+            .AppendLine($"                        return __LocaleMemo{id}.s_result!;")
+            .AppendLine("                    }")
+            .AppendLine($"                    string result = Format{id}({formatterArgs});")
+            .AppendLine($"                    __LocaleMemo{id}.s_culture = culture;")
+            .AppendLine($"                    __LocaleMemo{id}.s_pattern = pattern;");
+        if (plural)
+        {
+            source.AppendLine($"                    __LocaleMemo{id}.s_count = count;");
+        }
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            source.AppendLine($"                    __LocaleMemo{id}.s_argument{i} = {arguments[i]};");
+        }
+        source.AppendLine($"                    __LocaleMemo{id}.s_result = result;")
+            .AppendLine("                    return result;")
+            .AppendLine("                }")
+            .AppendLine("            }")
+            .AppendLine("        }");
     }
 
     private static void EmitFormatter(StringBuilder source, Message message, int id, bool plural)
@@ -546,7 +681,7 @@ public sealed class LocalizationGenerator : IIncrementalGenerator
         string[] parameters = (plural ? ["count"] : Array.Empty<string>())
             .Concat(message.Arguments.Where(name => !plural || name != "count")
                 .OrderBy(name => name, StringComparer.Ordinal)).ToArray();
-        string parameterDeclaration = string.Join(", ", parameters.Select(name => name == "count" ? "int count" : $"string {name}"));
+        string parameterDeclaration = string.Join(", ", parameters.Select(name => plural && name == "count" ? "int count" : $"string {name}"));
         string callArgs = string.Join(", ", parameters);
         string signature = plural
             ? $"private static string Format{id}(global::System.Globalization.CultureInfo culture, string pattern, {parameterDeclaration})"
@@ -563,7 +698,7 @@ public sealed class LocalizationGenerator : IIncrementalGenerator
         {
             source.AppendLine("            int length = 0;");
         }
-        foreach (string argument in parameters.Where(name => name != "count"))
+        foreach (string argument in parameters.Where(name => !plural || name != "count"))
         {
             source.AppendLine($"            global::System.ArgumentNullException.ThrowIfNull({argument});");
         }
@@ -590,6 +725,41 @@ public sealed class LocalizationGenerator : IIncrementalGenerator
         source.AppendLine("                    destination[output++] = pattern[i];")
             .AppendLine("                }")
             .AppendLine("            });")
+            .AppendLine("        }");
+
+        string trySignature = plural
+            ? $"private static bool TryFormat{id}(global::System.Span<char> destination, string pattern, global::System.Globalization.CultureInfo culture, {parameterDeclaration}, out int charsWritten)"
+            : $"private static bool TryFormat{id}(global::System.Span<char> destination, string pattern, {parameterDeclaration}, out int charsWritten)";
+        source.AppendLine("        " + trySignature)
+            .AppendLine("        {");
+        foreach (string argument in parameters.Where(name => !plural || name != "count"))
+        {
+            source.AppendLine($"            global::System.ArgumentNullException.ThrowIfNull({argument});");
+        }
+        if (plural)
+        {
+            source.AppendLine("            global::System.Span<char> countBuffer = stackalloc char[32];")
+                .AppendLine("            count.TryFormat(countBuffer, out int countLength, default, culture);");
+        }
+        source.AppendLine("            int length = 0;");
+        EmitFormatLengthLoop(source, parameters, plural);
+        source.AppendLine("            if (destination.Length < length)")
+            .AppendLine("            {")
+            .AppendLine("                charsWritten = 0;")
+            .AppendLine("                return false;")
+            .AppendLine("            }")
+            .AppendLine("            int output = 0;")
+            .AppendLine("            for (int i = 0; i < pattern.Length; i++)")
+            .AppendLine("            {")
+            .AppendLine("                if (pattern[i] == '{' && i + 1 < pattern.Length && pattern[i + 1] == '{')")
+            .AppendLine("                { destination[output++] = '{'; i++; continue; }")
+            .AppendLine("                if (pattern[i] == '}' && i + 1 < pattern.Length && pattern[i + 1] == '}')")
+            .AppendLine("                { destination[output++] = '}'; i++; continue; }");
+        EmitFormatTokenBranches(source, parameters, plural, callback: false, spanWriter: true);
+        source.AppendLine("                destination[output++] = pattern[i];")
+            .AppendLine("            }")
+            .AppendLine("            charsWritten = output;")
+            .AppendLine("            return true;")
             .AppendLine("        }");
     }
 
@@ -622,26 +792,35 @@ public sealed class LocalizationGenerator : IIncrementalGenerator
             .AppendLine("            }");
     }
 
-    private static void EmitFormatTokenBranches(StringBuilder source, string[] parameters, bool plural, bool callback)
+    private static void EmitFormatTokenBranches(StringBuilder source, string[] parameters, bool plural,
+        bool callback, bool spanWriter = false)
     {
         foreach (string name in parameters)
         {
-            string value = name == "count"
+            bool isCount = plural && name == "count";
+            string value = isCount
                 ? "countLength"
                 : (callback ? $"state.Item{Array.IndexOf(parameters, name) + (plural ? 3 : 2)}.Length" : $"{name}.Length");
             // A plural formatter stores (pattern, count, culture, ...strings); ordinary formatters store (pattern, ...strings).
             source.AppendLine($"                if (pattern[i] == '{{' && pattern.AsSpan(i + 1).StartsWith({Configuration.Literal(name + "}")}, global::System.StringComparison.Ordinal))")
                 .AppendLine("                {");
-            if (!callback)
+            if (!callback && !spanWriter)
             {
                 source.AppendLine($"                    length += {value};")
                     .AppendLine($"                    i += {name.Length + 1};")
                     .AppendLine("                    continue;");
             }
-            else if (name == "count")
+            else if (isCount)
             {
                 source.AppendLine("                    countBuffer[..countLength].CopyTo(destination[output..]);")
                     .AppendLine("                    output += countLength;")
+                    .AppendLine($"                    i += {name.Length + 1};")
+                    .AppendLine("                    continue;");
+            }
+            else if (spanWriter)
+            {
+                source.AppendLine($"                    {name}.AsSpan().CopyTo(destination[output..]);")
+                    .AppendLine($"                    output += {name}.Length;")
                     .AppendLine($"                    i += {name.Length + 1};")
                     .AppendLine("                    continue;");
             }
