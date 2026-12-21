@@ -4,17 +4,30 @@ namespace Aibou.Platform.Linux;
 
 internal static class LinuxAtSpiProtocol
 {
+    private enum AtSpiRole : uint
+    {
+        Panel = 39,
+        Button = 43,
+        Slider = 51,
+        Text = 61,
+        Entry = 79,
+        Heading = 83,
+        Link = 88,
+        Grouping = 99,
+        Unknown = 67
+    }
+
     internal static uint GetRole(PlatformAccessibilityRole role) => role switch
     {
-        PlatformAccessibilityRole.Panel => 39,
-        PlatformAccessibilityRole.Text => 60,
-        PlatformAccessibilityRole.Button => 43,
-        PlatformAccessibilityRole.Slider => 51,
-        PlatformAccessibilityRole.Heading => 83,
-        PlatformAccessibilityRole.Link => 88,
-        PlatformAccessibilityRole.LiveRegion => 99,
-        PlatformAccessibilityRole.TextBox => 79,
-        _ => 66
+        PlatformAccessibilityRole.Panel => (uint)AtSpiRole.Panel,
+        PlatformAccessibilityRole.Text => (uint)AtSpiRole.Text,
+        PlatformAccessibilityRole.Button => (uint)AtSpiRole.Button,
+        PlatformAccessibilityRole.Slider => (uint)AtSpiRole.Slider,
+        PlatformAccessibilityRole.Heading => (uint)AtSpiRole.Heading,
+        PlatformAccessibilityRole.Link => (uint)AtSpiRole.Link,
+        PlatformAccessibilityRole.LiveRegion => (uint)AtSpiRole.Grouping,
+        PlatformAccessibilityRole.TextBox => (uint)AtSpiRole.Entry,
+        _ => (uint)AtSpiRole.Unknown
     };
 
     internal static (uint Low, uint High) GetStateWords(

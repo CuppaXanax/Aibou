@@ -161,11 +161,13 @@ public sealed class LinuxAccessibilityTransportTests
         Assert.Equal(39u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.Panel));
         Assert.Equal(43u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.Button));
         Assert.Equal(51u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.Slider));
-        Assert.Equal(60u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.Text));
+        Assert.Equal(61u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.Text));
         Assert.Equal(79u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.TextBox));
         Assert.Equal(83u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.Heading));
         Assert.Equal(88u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.Link));
         Assert.Equal(99u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.LiveRegion));
+        Assert.Equal(67u, LinuxAtSpiProtocol.GetRole(PlatformAccessibilityRole.None));
+        Assert.Equal(67u, LinuxAtSpiProtocol.GetRole((PlatformAccessibilityRole)int.MaxValue));
 
         var state = LinuxAtSpiProtocol.GetStateWords(
             PlatformAccessibilityState.Focused |
@@ -216,11 +218,14 @@ public sealed class LinuxAccessibilityTransportTests
             using AccessibilityBusClient client = AccessibilityBusClient.Connect();
             Assert.Equal("Main", client.CallString(host.UniqueBusName, RootPath, "GetName"));
             Assert.Equal(39u, client.CallUInt32(host.UniqueBusName, RootPath, "GetRole"));
+            Assert.Equal(
+                client.Address,
+                client.CallString(host.UniqueBusName, RootPath, "GetApplicationBusAddress", "org.a11y.atspi.Application"));
             Assert.Equal(1, client.CallInt32(host.UniqueBusName, RootPath, "GetChildCount"));
             var desktopParent = client.CallObjectReference(host.UniqueBusName, RootPath, "GetParent");
             Assert.NotEqual(host.UniqueBusName, desktopParent.BusName);
             Assert.NotEqual("/org/a11y/atspi/null", desktopParent.Path);
-            Assert.NotEqual(66u, client.CallUInt32(desktopParent.BusName, desktopParent.Path, "GetRole"));
+            Assert.NotEqual(67u, client.CallUInt32(desktopParent.BusName, desktopParent.Path, "GetRole"));
 
             var child = client.CallObjectReference(
                 host.UniqueBusName,
@@ -230,6 +235,7 @@ public sealed class LinuxAccessibilityTransportTests
             Assert.Equal(host.UniqueBusName, child.BusName);
             Assert.Equal("/org/a11y/atspi/accessible/root/" + TextBoxId.ToString("N"), child.Path);
             Assert.Equal("Search", client.CallString(child.BusName, child.Path, "GetName"));
+            Assert.Equal(79u, client.CallUInt32(child.BusName, child.Path, "GetRole"));
 
             var parent = client.CallObjectReference(child.BusName, child.Path, "GetParent");
             Assert.Equal(host.UniqueBusName, parent.BusName);
@@ -280,8 +286,13 @@ public sealed class LinuxAccessibilityTransportTests
         private const byte TypeObjectPath = (byte)'o';
         private const byte TypeStruct = (byte)'r';
         private readonly nint _connection;
+        public string Address { get; }
 
-        private AccessibilityBusClient(nint connection) => _connection = connection;
+        private AccessibilityBusClient(nint connection, string address)
+        {
+            _connection = connection;
+            Address = address;
+        }
 
         public static AccessibilityBusClient Connect()
         {
@@ -317,7 +328,7 @@ public sealed class LinuxAccessibilityTransportTests
                 Assert.NotEqual(nint.Zero, connection);
                 AtSpiDbusNative.dbus_error_init(&error);
                 Assert.NotEqual(0, AtSpiDbusNative.dbus_bus_register(connection, &error));
-                return new AccessibilityBusClient(connection);
+                return new AccessibilityBusClient(connection, address);
             }
             finally
             {
@@ -327,9 +338,13 @@ public sealed class LinuxAccessibilityTransportTests
             }
         }
 
-        public string CallString(string destination, string path, string method)
+        public string CallString(
+            string destination,
+            string path,
+            string method,
+            string iface = "org.a11y.atspi.Accessible")
         {
-            nint reply = Call(destination, path, "org.a11y.atspi.Accessible", method);
+            nint reply = Call(destination, path, iface, method);
             try
             {
                 return ReadString(reply);

@@ -199,8 +199,6 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
             return false;
         }
 
-        _applicationBusAddress = Environment.GetEnvironmentVariable(SessionBusAddressEnvironmentVariable) ?? string.Empty;
-
         bool requiresRegistration = false;
         string? address = TryGetAccessibilityBusAddress(session);
         if (!string.IsNullOrEmpty(address))
@@ -219,6 +217,10 @@ internal sealed unsafe class LinuxAtSpiDbusHost : ILinuxAtSpiHost
             _connection = session;
             session = nint.Zero;
         }
+
+        _applicationBusAddress = requiresRegistration && !string.IsNullOrEmpty(address)
+            ? address
+            : Environment.GetEnvironmentVariable(SessionBusAddressEnvironmentVariable) ?? string.Empty;
 
         if (session != nint.Zero)
         {
