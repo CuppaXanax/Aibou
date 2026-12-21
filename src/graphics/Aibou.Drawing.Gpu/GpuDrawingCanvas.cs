@@ -10,6 +10,8 @@ namespace Aibou.Drawing.Gpu;
 [SuppressMessage("Reliability", "CA2213", Justification = "A canvas borrows its target and must not dispose caller-owned targets.")]
 public sealed class GpuDrawingCanvas : IDrawingCanvas
 {
+    private const int InitialGlyphPinCapacity = 64;
+    private const int RasterFailureCacheCapacity = 64;
     private readonly GpuDrawingDevice _device;
     private readonly IRhiCommandList _commands;
     private readonly bool _ownsCommandList;
@@ -22,6 +24,10 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     private readonly Stack<LayerFrame> _layers = new();
     private readonly List<GpuDrawingTarget> _layerTargets = [];
     private readonly DrawingPathBuilder _glyphPathBuilder = new();
+    private readonly RasterFailureKey[] _rasterFailureCache = new RasterFailureKey[RasterFailureCacheCapacity];
+    private GpuGlyphAtlas.Entry[]? _glyphPins;
+    private int _glyphPinCount;
+    private int _nextRasterFailureCacheIndex;
     private GpuDrawingTarget _target;
     private RhiBufferHandle _vertexBuffer;
     private RhiBufferHandle _indexBuffer;
@@ -216,6 +222,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     public void Clear(DrawingColor color)
     {
         ThrowIfDisposed();
+        EndGlyphAtlasBatch();
         Flush();
         DrawingColor premultiplied = color.ToPremultiplied();
         _commands.ClearRenderTarget(_target.TextureHandle, new Color4(premultiplied.R, premultiplied.G, premultiplied.B, premultiplied.A));
@@ -330,6 +337,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         }
 
         RhiTextureHandle texture = GetTexture(image);
+        EndGlyphAtlasBatch();
         Flush();
         TransitionImageToShaderResource(image);
         _brushKind = image.PixelFormat == DrawingPixelFormat.A8Unorm ? 4 : 3;
@@ -357,29 +365,326 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     /// <inheritdoc />
     public void DrawGlyphRun(DrawingGlyphRun glyphRun, Vector2 origin, DrawingBrush brush)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(glyphRun);
         ArgumentNullException.ThrowIfNull(brush);
+        if (!float.IsFinite(glyphRun.FontSize) || glyphRun.FontSize <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(glyphRun), "The font size must be finite and positive.");
+        }
+
+        int sizeBucket = Math.Max(1, checked((int)MathF.Round(glyphRun.FontSize * 64)));
+        IDrawingFontFace face = glyphRun.FontFace;
+        DrawingFontVariations variations = glyphRun.Variations;
+        IDrawingRasterFontFace? rasterFace = face as IDrawingRasterFontFace;
+        DrawingFontRasterCapabilities capabilities = rasterFace?.RasterCapabilities ?? DrawingFontRasterCapabilities.None;
+        bool supportsColor = rasterFace is not null &&
+            (capabilities & DrawingFontRasterCapabilities.PremultipliedColor) != 0;
+        bool supportsCoverage = rasterFace is not null &&
+            (capabilities & (DrawingFontRasterCapabilities.Hinting | DrawingFontRasterCapabilities.GrayscaleCoverage)) ==
+            (DrawingFontRasterCapabilities.Hinting | DrawingFontRasterCapabilities.GrayscaleCoverage);
+        Func<IDrawingFontFace, uint, DrawingFontVariations, DrawingGlyphRaster?>? msdfGenerator =
+            _device.MsdfGenerator;
+        int msdfGeneratorVersion = _device.MsdfGeneratorVersion;
+
         foreach (DrawingPositionedGlyph glyph in glyphRun.Glyphs.Span)
         {
-            DrawingPath? outline = _device.GlyphCache.GetOrCreateOutline(glyphRun.FontFace, glyph.GlyphId, glyphRun.FontSize, quantizedFontSize =>
+            DrawingRect glyphBounds = glyph.Metrics.Bounds;
+            GpuGlyphAtlas.Entry? colorEntry = null;
+            bool gotColor = supportsColor && TryGetAtlasEntry(rasterFace!, glyph.GlyphId, variations,
+                    GpuGlyphAtlasKind.Color, sizeBucket, DrawingFontHintingMode.Normal, out colorEntry);
+            if (gotColor)
+            {
+                QueueAtlasGlyph(colorEntry!, glyph, origin, brush, 1);
+                continue;
+            }
+
+            if (msdfGenerator is not null)
+            {
+                if (_device.GlyphAtlas.TryGet(face, glyph.GlyphId, variations, GpuGlyphAtlasKind.Msdf, 0,
+                        DrawingFontHintingMode.None, out GpuGlyphAtlas.Entry msdfEntry, msdfGeneratorVersion))
+                {
+                    QueueAtlasGlyph(msdfEntry, glyph, origin, brush, glyphRun.FontSize / 48f);
+                    continue;
+                }
+
+                bool msdfFailureCached = IsRasterFailureCached(face, glyph.GlyphId, variations,
+                    GpuGlyphAtlasKind.Msdf, 0, DrawingFontHintingMode.None, msdfGeneratorVersion);
+                if (!msdfFailureCached &&
+                    _device.GlyphAtlas.HasRasterFailure(face, glyph.GlyphId, variations, GpuGlyphAtlasKind.Msdf,
+                        0, DrawingFontHintingMode.None, msdfGeneratorVersion))
+                {
+                    CacheRasterFailure(face, glyph.GlyphId, variations, GpuGlyphAtlasKind.Msdf, 0,
+                        DrawingFontHintingMode.None, msdfGeneratorVersion);
+                    msdfFailureCached = true;
+                }
+
+                if (!msdfFailureCached)
+                {
+                    DrawingGlyphRaster? msdfRaster = msdfGenerator(face, glyph.GlyphId, variations);
+                    if (msdfRaster is DrawingGlyphRaster generated)
+                    {
+                        if (!GpuGlyphAtlas.IsValidRaster(GpuGlyphAtlasKind.Msdf, generated))
+                        {
+                            _device.GlyphAtlas.RememberRasterFailure(face, glyph.GlyphId, variations,
+                                GpuGlyphAtlasKind.Msdf, 0, DrawingFontHintingMode.None, msdfGeneratorVersion);
+                            CacheRasterFailure(face, glyph.GlyphId, variations, GpuGlyphAtlasKind.Msdf, 0,
+                                DrawingFontHintingMode.None, msdfGeneratorVersion);
+                        }
+                        else if (_device.GlyphAtlas.TryStore(face, glyph.GlyphId, variations, GpuGlyphAtlasKind.Msdf, 0,
+                                     DrawingFontHintingMode.None, generated, out msdfEntry, msdfGeneratorVersion))
+                        {
+                            QueueAtlasGlyph(msdfEntry, glyph, origin, brush, glyphRun.FontSize / 48f);
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        _device.GlyphAtlas.RememberRasterFailure(face, glyph.GlyphId, variations,
+                            GpuGlyphAtlasKind.Msdf, 0, DrawingFontHintingMode.None, msdfGeneratorVersion);
+                        CacheRasterFailure(face, glyph.GlyphId, variations, GpuGlyphAtlasKind.Msdf, 0,
+                            DrawingFontHintingMode.None, msdfGeneratorVersion);
+                    }
+                }
+            }
+
+            GpuGlyphAtlas.Entry? coverageEntry = null;
+            bool gotCoverage = supportsCoverage && TryGetAtlasEntry(rasterFace!, glyph.GlyphId, variations,
+                GpuGlyphAtlasKind.Coverage, sizeBucket, DrawingFontHintingMode.Normal,
+                out coverageEntry);
+            if (gotCoverage)
+            {
+                QueueAtlasGlyph(coverageEntry!, glyph, origin, brush, 1);
+                continue;
+            }
+
+            DrawGlyphOutlineFallback(face, glyph, glyphRun.FontSize, variations, origin, brush,
+                glyphBounds);
+        }
+    }
+
+    private void DrawGlyphOutlineFallback(
+        IDrawingFontFace face,
+        DrawingPositionedGlyph glyph,
+        float fontSize,
+        DrawingFontVariations variations,
+        Vector2 origin,
+        DrawingBrush brush,
+        DrawingRect glyphBounds)
+    {
+        EndGlyphAtlasBatch();
+        DrawingGlyphCacheVariant outlineVariant = new(variations: variations);
+        DrawingPath? outline = _device.GlyphCache.GetOrCreateOutline(face, glyph.GlyphId, fontSize,
+            outlineVariant, quantizedFontSize =>
             {
                 _glyphPathBuilder.Reset();
-                return glyphRun.FontFace.TryGetGlyphOutline(glyph.GlyphId, quantizedFontSize, _glyphPathBuilder)
-                    ? _glyphPathBuilder.Build() : null;
+                bool hasOutline = face is IDrawingVariableFontFace variableFace
+                    ? variableFace.TryGetGlyphOutline(glyph.GlyphId, quantizedFontSize, variations, _glyphPathBuilder)
+                    : face.TryGetGlyphOutline(glyph.GlyphId, quantizedFontSize, _glyphPathBuilder);
+                return hasOutline ? _glyphPathBuilder.Build() : null;
             });
-            if (outline is not null)
+        if (outline is not null)
+        {
+            DrawingMesh2D? mesh = _device.GlyphCache.GetOrCreateMesh(face, glyph.GlyphId, fontSize,
+                outlineVariant, () => DrawingPathTessellator.TessellateFill(outline));
+            Matrix3x2 translation = Matrix3x2.CreateTranslation(origin + glyph.Position);
+            FillPath(outline.Transform(translation), brush, mesh?.Transform(translation));
+        }
+        else
+        {
+            FillRect(new DrawingRect(origin.X + glyph.Position.X + glyphBounds.X,
+                origin.Y + glyph.Position.Y + glyphBounds.Y, glyphBounds.Width, glyphBounds.Height), brush);
+        }
+    }
+
+    private bool TryGetAtlasEntry(
+        IDrawingRasterFontFace rasterFace,
+        uint glyphId,
+        DrawingFontVariations variations,
+        GpuGlyphAtlasKind kind,
+        int sizeBucket,
+        DrawingFontHintingMode hinting,
+        out GpuGlyphAtlas.Entry? entry)
+    {
+        if (IsRasterFailureCached(rasterFace, glyphId, variations, kind, sizeBucket, hinting, 0))
+        {
+            entry = null;
+            return false;
+        }
+
+        if (_device.GlyphAtlas.TryGet(rasterFace, glyphId, variations, kind, sizeBucket, hinting, out GpuGlyphAtlas.Entry cached))
+        {
+            entry = cached;
+            return true;
+        }
+        if (_device.GlyphAtlas.HasRasterFailure(rasterFace, glyphId, variations, kind, sizeBucket, hinting))
+        {
+            CacheRasterFailure(rasterFace, glyphId, variations, kind, sizeBucket, hinting, 0);
+            entry = null;
+            return false;
+        }
+
+        DrawingGlyphCacheVariant variant = kind == GpuGlyphAtlasKind.Color
+            ? new DrawingGlyphCacheVariant(hinting, DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied,
+                variations: variations)
+            : new DrawingGlyphCacheVariant(hinting, DrawingPixelFormat.A8Unorm, DrawingAlphaMode.Premultiplied,
+                variations: variations);
+        if (!rasterFace.TryRasterizeGlyph(glyphId, sizeBucket / 64f, variant, out DrawingGlyphRaster raster))
+        {
+            _device.GlyphAtlas.RememberRasterFailure(rasterFace, glyphId, variations, kind, sizeBucket, hinting);
+            CacheRasterFailure(rasterFace, glyphId, variations, kind, sizeBucket, hinting, 0);
+            entry = null;
+            return false;
+        }
+        if (!_device.GlyphAtlas.TryStore(rasterFace, glyphId, variations, kind, sizeBucket, hinting, raster, out cached))
+        {
+            entry = null;
+            return false;
+        }
+
+        entry = cached;
+        return true;
+    }
+
+    private bool IsRasterFailureCached(IDrawingFontFace face, uint glyphId, DrawingFontVariations variations,
+        GpuGlyphAtlasKind kind, int sizeBucket, DrawingFontHintingMode hinting, int generatorVersion)
+    {
+        int atlasVersion = _device.GlyphAtlas.RasterFailureVersion;
+        foreach (RasterFailureKey key in _rasterFailureCache)
+        {
+            if (key.AtlasVersion == atlasVersion && key.Matches(face, glyphId, variations, kind, sizeBucket, hinting,
+                    generatorVersion))
             {
-                DrawingMesh2D? mesh = _device.GlyphCache.GetOrCreateMesh(glyphRun.FontFace, glyph.GlyphId, glyphRun.FontSize,
-                    () => DrawingPathTessellator.TessellateFill(outline));
-                Matrix3x2 translation = Matrix3x2.CreateTranslation(origin + glyph.Position);
-                FillPath(outline.Transform(translation), brush, mesh?.Transform(translation));
+                return true;
             }
-            else
+        }
+
+        return false;
+    }
+
+    private void CacheRasterFailure(IDrawingFontFace face, uint glyphId, DrawingFontVariations variations,
+        GpuGlyphAtlasKind kind, int sizeBucket, DrawingFontHintingMode hinting, int generatorVersion)
+    {
+        _rasterFailureCache[_nextRasterFailureCacheIndex] = new RasterFailureKey(face, glyphId, variations, kind,
+            sizeBucket, hinting, generatorVersion, _device.GlyphAtlas.RasterFailureVersion);
+        _nextRasterFailureCacheIndex = (_nextRasterFailureCacheIndex + 1) % _rasterFailureCache.Length;
+    }
+
+    private readonly struct RasterFailureKey(
+        IDrawingFontFace face,
+        uint glyphId,
+        DrawingFontVariations variations,
+        GpuGlyphAtlasKind kind,
+        int sizeBucket,
+        DrawingFontHintingMode hinting,
+        int generatorVersion,
+        int atlasVersion)
+    {
+        internal int AtlasVersion { get; } = atlasVersion;
+
+        internal bool Matches(IDrawingFontFace otherFace, uint otherGlyphId, DrawingFontVariations otherVariations,
+            GpuGlyphAtlasKind otherKind, int otherSizeBucket, DrawingFontHintingMode otherHinting,
+            int otherGeneratorVersion) =>
+            ReferenceEquals(face, otherFace) && glyphId == otherGlyphId &&
+            variations.Equals(otherVariations) && kind == otherKind && sizeBucket == otherSizeBucket &&
+            hinting == otherHinting && generatorVersion == otherGeneratorVersion;
+    }
+
+    private void QueueAtlasGlyph(GpuGlyphAtlas.Entry entry, DrawingPositionedGlyph glyph, Vector2 origin,
+        DrawingBrush brush, float scale)
+    {
+        if (_glyphPins is null)
+        {
+            _glyphPins = new GpuGlyphAtlas.Entry[InitialGlyphPinCapacity];
+        }
+        bool alreadyPinned = false;
+        for (int i = 0; i < _glyphPinCount; i++)
+        {
+            if (ReferenceEquals(_glyphPins[i], entry))
             {
-                DrawingRect bounds = glyph.Metrics.Bounds;
-                FillRect(new DrawingRect(origin.X + glyph.Position.X + bounds.X, origin.Y + glyph.Position.Y + bounds.Y,
-                    bounds.Width, bounds.Height), brush);
+                alreadyPinned = true;
+                break;
             }
+        }
+        if (!alreadyPinned)
+        {
+            if (_glyphPinCount == _glyphPins.Length)
+            {
+                Array.Resize(ref _glyphPins, Math.Min(GpuGlyphAtlas.MaximumEntries, _glyphPins.Length * 2));
+            }
+            _glyphPins[_glyphPinCount++] = entry;
+            entry.PinCount++;
+        }
+
+        int kind = entry.Kind switch
+        {
+            GpuGlyphAtlasKind.Coverage => 4,
+            GpuGlyphAtlasKind.Color => 3,
+            _ => 5
+        };
+        if (_indexCount > 0 && (_brushKind != kind || _boundTexture != entry.Texture))
+        {
+            Flush();
+        }
+        _brushKind = kind;
+        _boundTexture = entry.Texture;
+        _activeBrush = null;
+
+        float left = origin.X + glyph.Position.X + entry.RasterInfo.Origin.X * scale;
+        float top = origin.Y + glyph.Position.Y + entry.RasterInfo.Origin.Y * scale;
+        float right = left + entry.Width * scale;
+        float bottom = top + entry.Height * scale;
+        float u0 = entry.X / (float)GpuGlyphAtlas.Width;
+        float v0 = entry.Y / (float)GpuGlyphAtlas.Height;
+        float u1 = (entry.X + entry.Width) / (float)GpuGlyphAtlas.Width;
+        float v1 = (entry.Y + entry.Height) / (float)GpuGlyphAtlas.Height;
+        AddGlyphQuad(new Vector2(left, top), new Vector2(right, top), new Vector2(right, bottom),
+            new Vector2(left, bottom), new Vector2(u0, v0), new Vector2(u1, v0),
+            new Vector2(u1, v1), new Vector2(u0, v1), brush, entry.Kind);
+    }
+
+    private void AddGlyphQuad(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3,
+        Vector2 uv0, Vector2 uv1, Vector2 uv2, Vector2 uv3, DrawingBrush brush, GpuGlyphAtlasKind kind)
+    {
+        EnsureCapacity(4, 6);
+        DrawingColor color0;
+        DrawingColor color1;
+        DrawingColor color2;
+        DrawingColor color3;
+        if (kind == GpuGlyphAtlasKind.Color)
+        {
+            float alpha = Math.Clamp(brush.Opacity * _opacity, 0, 1);
+            color0 = color1 = color2 = color3 = new DrawingColor(alpha, alpha, alpha, alpha);
+        }
+        else
+        {
+            color0 = Premultiply(EvaluatePaint(brush, p0));
+            color1 = Premultiply(EvaluatePaint(brush, p1));
+            color2 = Premultiply(EvaluatePaint(brush, p2));
+            color3 = Premultiply(EvaluatePaint(brush, p3));
+        }
+
+        int firstVertex = _vertexCount;
+        _vertices[_vertexCount++] = CreateVertex(p0, uv0, color0);
+        _vertices[_vertexCount++] = CreateVertex(p1, uv1, color1);
+        _vertices[_vertexCount++] = CreateVertex(p2, uv2, color2);
+        _vertices[_vertexCount++] = CreateVertex(p3, uv3, color3);
+        _indices[_indexCount++] = (uint)firstVertex;
+        _indices[_indexCount++] = (uint)(firstVertex + 1);
+        _indices[_indexCount++] = (uint)(firstVertex + 2);
+        _indices[_indexCount++] = (uint)firstVertex;
+        _indices[_indexCount++] = (uint)(firstVertex + 2);
+        _indices[_indexCount++] = (uint)(firstVertex + 3);
+    }
+
+    private void EndGlyphAtlasBatch()
+    {
+        if (_brushKind is 3 or 4 or 5)
+        {
+            Flush();
+            _brushKind = 0;
+            _boundTexture = default;
+            _activeBrush = null;
         }
     }
 
@@ -407,6 +712,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
 
     private void FillMeshWithBrush(DrawingPath path, DrawingBrush brush, DrawingMesh2D? cachedMesh)
     {
+        EndGlyphAtlasBatch();
         IReadOnlyList<Vector2> vertices;
         IReadOnlyList<int> indices;
         if (cachedMesh is not null)
@@ -471,6 +777,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     {
         if (brush.Kind is DrawingBrushKind.LinearGradient or DrawingBrushKind.RadialGradient)
         {
+            EndGlyphAtlasBatch();
             Flush();
             BeginGradient(brush);
             AddGradientTriangle(p0, p1, p2);
@@ -485,6 +792,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
 
     private void DrawGradientMesh(IReadOnlyList<Vector2> vertices, IReadOnlyList<int> indices, DrawingBrush brush)
     {
+        EndGlyphAtlasBatch();
         Flush();
         BeginGradient(brush);
         for (int i = 0; i + 2 < indices.Count; i += 3)
@@ -523,6 +831,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
 
     private void AddTriangle(Vector2 a, Vector2 b, Vector2 c, Vector2 localA, Vector2 localB, Vector2 localC, DrawingBrush brush)
     {
+        EndGlyphAtlasBatch();
         DrawingColor ca = EvaluatePaint(brush, localA);
         DrawingColor cb = EvaluatePaint(brush, localB);
         DrawingColor cc = EvaluatePaint(brush, localC);
@@ -726,7 +1035,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
                 _rootConstants[colorIndex + 3] = BitConverter.SingleToUInt32Bits(premultiplied.A);
             }
         }
-        if (brushKind is 3 or 4 && texture.IsValid)
+        if (brushKind is 3 or 4 or 5 && texture.IsValid)
         {
             _rootConstants[11] = _device.Device.GetBindlessIndex(texture).Index;
         }
@@ -870,6 +1179,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
             return;
         }
 
+        bool submitted = false;
         try
         {
             while (_layers.Count > 0)
@@ -881,10 +1191,17 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
             if (_ownsCommandList)
             {
                 _device.Device.Submit(_commands);
+                submitted = true;
             }
         }
         finally
         {
+            if (submitted && _glyphPins is not null)
+            {
+                GpuGlyphAtlas.ReleasePins(_glyphPins, _glyphPinCount);
+                _glyphPinCount = 0;
+            }
+
             foreach (GpuDrawingTarget layerTarget in _layerTargets)
             {
                 layerTarget.Dispose();
