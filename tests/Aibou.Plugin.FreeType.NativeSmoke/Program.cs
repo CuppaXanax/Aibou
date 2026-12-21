@@ -1,15 +1,15 @@
 using Aibou.Plugin.FreeType.Native;
 
-string[] candidates =
-[
-    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf"),
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"
-];
-string? fontPath = candidates.FirstOrDefault(File.Exists);
-if (fontPath is null)
+if (args.Length != 1)
 {
-    Console.Error.WriteLine("No system TrueType font fixture is installed for the native publish probe.");
+    Console.Error.WriteLine("Usage: Aibou.Plugin.FreeType.NativeSmoke <font-path>");
+    return 2;
+}
+
+string fontPath = Path.GetFullPath(args[0]);
+if (!File.Exists(fontPath))
+{
+    Console.Error.WriteLine($"Font file does not exist: {fontPath}");
     return 2;
 }
 

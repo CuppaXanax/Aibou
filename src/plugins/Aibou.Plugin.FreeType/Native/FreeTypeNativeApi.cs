@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -5,6 +6,35 @@ namespace Aibou.Plugin.FreeType.Native;
 
 internal static unsafe partial class FreeTypeNativeApi
 {
+    static FreeTypeNativeApi()
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            NativeLibrary.SetDllImportResolver(typeof(FreeTypeNativeApi).Assembly, ResolveLinuxLibrary);
+        }
+    }
+
+    private static IntPtr ResolveLinuxLibrary(
+        string libraryName,
+        Assembly assembly,
+        DllImportSearchPath? searchPath)
+    {
+        if (!string.Equals(libraryName, "freetype", StringComparison.Ordinal))
+        {
+            return IntPtr.Zero;
+        }
+
+        string bundledLibrary = Path.Combine(AppContext.BaseDirectory, "libfreetype.so");
+        if (File.Exists(bundledLibrary) && NativeLibrary.TryLoad(bundledLibrary, out IntPtr bundledHandle))
+        {
+            return bundledHandle;
+        }
+
+        return NativeLibrary.TryLoad("libfreetype.so.6", out IntPtr systemHandle)
+            ? systemHandle
+            : IntPtr.Zero;
+    }
+
     [LibraryImport("freetype", EntryPoint = "FT_Init_FreeType")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

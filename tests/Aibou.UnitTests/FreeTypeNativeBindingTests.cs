@@ -18,10 +18,20 @@ public sealed class FreeTypeNativeBindingTests
         Assert.Equal(1, info.FaceCount);
         Assert.Equal(3, info.GlyphCount);
         Assert.Equal(1000, info.UnitsPerEm);
+        Assert.Equal(800, info.Ascender);
+        Assert.Equal(-200, info.Descender);
         Assert.Equal("Test Sans", face.GetFamilyName());
 
         uint glyphIndex = face.GetGlyphIndex('A');
         Assert.Equal(1u, glyphIndex);
+        FreeTypeNativeAbi.GlyphData unscaled = face.LoadGlyph(
+            glyphIndex, FreeTypeNativeAbi.LoadNoScale | FreeTypeNativeAbi.LoadNoBitmap);
+        Assert.Equal(500, unscaled.Metrics.Width);
+        Assert.Equal(700, unscaled.Metrics.Height);
+        Assert.Equal(0, unscaled.Metrics.HorizontalBearingX);
+        Assert.Equal(700, unscaled.Metrics.HorizontalBearingY);
+        Assert.Equal(600, unscaled.Metrics.HorizontalAdvance);
+
         face.SetPixelSize(0, 20);
         FreeTypeNativeAbi.GlyphData outline = face.LoadGlyph(
             glyphIndex, FreeTypeNativeAbi.LoadNoBitmap | FreeTypeNativeAbi.LoadDefault);

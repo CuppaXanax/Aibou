@@ -1,0 +1,16 @@
+<Project>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <_AibouFreeTypeProjectReference Include="@(ProjectReference->WithMetadataValue('Filename', 'Aibou.Plugin.FreeType'))" />
+    <_AibouFreeTypeProjectArchive Include="@(_AibouFreeTypeProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\browser-wasm\native\browser-wasm\libfreetype.a')" />
+    <_AibouFreeTypeProjectArchive Include="@(_AibouFreeTypeProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\browser-wasm\native\browser-wasm\libpng.a')" />
+    <_AibouFreeTypeProjectArchive Include="@(_AibouFreeTypeProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\browser-wasm\native\browser-wasm\libz.a')" />
+    <NativeFileReference Include="@(_AibouFreeTypeProjectArchive)" />
+  </ItemGroup>
+
+  <Target Name="VerifyAibouFreeTypeProjectWasmArchives"
+          BeforeTargets="_WasmCompileNativeSourceFiles"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '@(_AibouFreeTypeProjectReference)' != ''">
+    <Error Condition="!Exists('%(_AibouFreeTypeProjectArchive.Identity)')"
+           Text="Aibou.Plugin.FreeType project references require all browser-WASM native archives. Build the FreeType project with -r browser-wasm." />
+  </Target>
+</Project>

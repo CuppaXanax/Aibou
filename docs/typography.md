@@ -26,12 +26,24 @@ internal binding layer owns memory-face pins, collection indices, native
 library/face/variation lifetimes, glyph metrics, outlines, bitmap strikes,
 hinted grayscale output, and BGRA bitmap data. Windows x64/ARM64 and Linux x64
 are supplied by FreeTypeSharp's redistributable native assets; Linux ARM64 uses
-the system `libfreetype.so` and therefore requires that library to be installed.
-Browser-WASM consumers must package the statically linked FreeType archive with
-the plugin's `buildTransitive` targets; see `scripts/build-freetype-wasm.ps1`.
-That archive disables optional compression and PNG codecs, so it cannot decode
-PNG-compressed color bitmap strikes; BGRA data is exposed when FreeType's
-enabled loaders provide it. This wave adds no public raster-face API.
+the system FreeType shared library. FreeTypeSharp 3.1.0 pins its native source
+to [FreeTypeSharp commit `a628eb1`](https://github.com/ryancheung/FreeTypeSharp/commit/a628eb1028605703254c469d41a6d28c25442912);
+the associated FreeType `csharp-patch` commit `7d3c6bb` changes `FT_Long` and
+`FT_Pos` to `__int64` under `_WIN64`.
+Consequently, this binding uses 64-bit long fields for Windows x64/ARM64 despite
+the standard Windows `long` being 32-bit, and 32-bit fields for 32-bit targets.
+The native regression fixture checks exact 1000-unit em size and unscaled glyph
+metrics. Linux loading prefers the bundled native asset and falls back to the
+system soname `libfreetype.so.6`, including hosts without an unversioned
+development symlink.
+
+Browser-WASM consumers receive statically linked archives through both the
+plugin's project build and its NuGet `buildTransitive` targets; see
+`scripts/build-freetype-wasm.ps1`. The browser archives use FreeType 2.15.0,
+libpng 1.6.58, and zlib 1.3.2, and the package includes their license texts.
+PNG-compressed color bitmap strikes can therefore be decoded. BGRA data is
+exposed when FreeType's enabled loaders provide it. This wave adds no public
+raster-face API.
 
 The plugin applies UAX #9 line reordering to the resolved paragraph levels and
 UAX #9 L1 whitespace resets per wrapped line. It uses UAX #14 mandatory and

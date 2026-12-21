@@ -14,9 +14,34 @@
           PackagePath="runtimes\browser-wasm\native\libfreetype.a"
           Visible="false"
           Condition="'$(RuntimeIdentifier)' == 'browser-wasm'" />
+    <None Include="$(IntermediateOutputPath)native\browser-wasm\libpng.a"
+          Pack="true"
+          PackagePath="runtimes\browser-wasm\native\libpng.a"
+          Visible="false"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm'" />
+    <None Include="$(IntermediateOutputPath)native\browser-wasm\libz.a"
+          Pack="true"
+          PackagePath="runtimes\browser-wasm\native\libz.a"
+          Visible="false"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm'" />
+    <None Include="$(IntermediateOutputPath)native\browser-wasm\licenses\FreeType.txt"
+          Pack="true"
+          PackagePath="licenses\native\FreeType.txt"
+          Visible="false"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm'" />
+    <None Include="$(IntermediateOutputPath)native\browser-wasm\licenses\libpng.txt"
+          Pack="true"
+          PackagePath="licenses\native\libpng.txt"
+          Visible="false"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm'" />
+    <None Include="$(IntermediateOutputPath)native\browser-wasm\licenses\zlib.txt"
+          Pack="true"
+          PackagePath="licenses\native\zlib.txt"
+          Visible="false"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm'" />
   </ItemGroup>
   <Target Name="BuildFreeTypeBrowserWasmArchive"
-          BeforeTargets="BeforeBuild"
+          BeforeTargets="PrepareForBuild"
           Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(DesignTimeBuild)' != 'true'">
     <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\..\scripts\build-freetype-wasm.ps1&quot; -OutputPath &quot;$(IntermediateOutputPath)native\browser-wasm\libfreetype.a&quot;" />
   </Target>

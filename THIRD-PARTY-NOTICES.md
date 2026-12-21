@@ -26,6 +26,9 @@ Aibou directly.
 | StbImageSharp | 2.30.15 | MIT or public domain | Aibou.Sdk (cooker) | https://github.com/StbSharp/StbImageSharp |
 | TerraFX.Interop.Windows | 10.0.26100.2 | MIT | Aibou.Sdk (cooker) | https://github.com/terrafx/terrafx.interop.windows |
 | System.CommandLine | 2.0.16 | MIT | Aibou.Tool | https://github.com/dotnet/command-line-api |
+| FreeType (static browser-WASM archive) | 2.15.0 | FreeType License (FTL) | Aibou.Plugin.FreeType | https://gitlab.freedesktop.org/freetype/freetype |
+| libpng (static browser-WASM archive) | 1.6.58 | libpng License | Aibou.Plugin.FreeType | https://github.com/pnggroup/libpng |
+| zlib (static browser-WASM archive) | 1.3.2 | zlib License | Aibou.Plugin.FreeType | https://github.com/madler/zlib |
 
 ## Runtime dependencies of Aibou libraries
 
