@@ -60,10 +60,20 @@ internal static unsafe partial class FreeTypeNativeApi
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int SetPixelSizes(IntPtr face, uint width, uint height);
 
+    [LibraryImport("freetype", EntryPoint = "FT_Set_Char_Size")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int SetCharSize(IntPtr face, nint width, nint height, uint horizontalResolution, uint verticalResolution);
+
     [LibraryImport("freetype", EntryPoint = "FT_Select_Size")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int SelectSize(IntPtr face, int strikeIndex);
+
+    [LibraryImport("freetype", EntryPoint = "FT_Set_Transform")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial void SetTransform(IntPtr face, void* matrix, void* delta);
 
     [LibraryImport("freetype", EntryPoint = "FT_Get_Char_Index")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -104,4 +114,24 @@ internal static unsafe partial class FreeTypeNativeApi
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int GetVariationCoordinates(IntPtr face, uint count, void* coordinates);
+
+    [LibraryImport("freetype", EntryPoint = "FT_Get_Color_Glyph_Layer")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial byte GetColorGlyphLayer(
+        IntPtr face,
+        uint glyphIndex,
+        uint* layerGlyphIndex,
+        uint* colorIndex,
+        void* iterator);
+
+    [LibraryImport("freetype", EntryPoint = "FT_Palette_Select")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int SelectPalette(IntPtr face, ushort paletteIndex, IntPtr* palette);
+
+    [LibraryImport("freetype", EntryPoint = "FT_Palette_Data_Get")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int GetPaletteData(IntPtr face, void* paletteData);
 }

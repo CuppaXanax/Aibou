@@ -12,8 +12,9 @@ using var textShaper = new HarfBuzzDrawingTextShaper();
 uiHost.TextShaper = textShaper;
 ```
 
-The optional shaper consumes a `TrueTypeFontFace` or a fallback chain of
-TrueType faces, preserves UTF-16 cluster and line geometry, and uses HarfBuzz
+The optional shaper consumes any `IDrawingOpenTypeFontFace`, including
+`TrueTypeFontFace` and the optional `FreeTypeFontFace`, or a fallback chain of
+OpenType faces. It preserves UTF-16 cluster and line geometry and uses HarfBuzz
 for OpenType shaping. Managed Unicode algorithms from OneFont resolve
 paragraph-level UAX #9 embedding levels and UAX #14 line-break opportunities
 (Unicode 17); they have no native dependency and work on browser and AOT
@@ -21,10 +22,12 @@ targets. Its package includes HarfBuzz native assets for Windows, Linux, macOS,
 and WebAssembly. Applications that do not reference the plugin do not load
 either dependency.
 
-`Aibou.Plugin.FreeType` is a separate optional FreeType raster backend. Its
-internal binding layer owns memory-face pins, collection indices, native
-library/face/variation lifetimes, glyph metrics, outlines, bitmap strikes,
-hinted grayscale output, and BGRA bitmap data. Windows x64/ARM64 and Linux x64
+`Aibou.Plugin.FreeType` is a separate optional FreeType backend. Its public
+`FreeTypeFontFace` implements the OpenType, kerning, variation, and raster-face
+contracts from `Aibou.Drawing`; the internal binding owns memory-face pins,
+collection indices, native library/face/variation lifetimes, glyph metrics,
+TrueType and CFF outlines, bitmap strikes, hinted grayscale output, and BGRA
+bitmap data. Windows x64/ARM64 and Linux x64
 are supplied by FreeTypeSharp's redistributable native assets; Linux ARM64 uses
 the system FreeType shared library. FreeTypeSharp 3.1.0 pins its native source
 to [FreeTypeSharp commit `a628eb1`](https://github.com/ryancheung/FreeTypeSharp/commit/a628eb1028605703254c469d41a6d28c25442912);
@@ -37,13 +40,49 @@ metrics. Linux loading prefers the bundled native asset and falls back to the
 system soname `libfreetype.so.6`, including hosts without an unversioned
 development symlink.
 
+Construct a face from font bytes or a readable stream; collection faces use the
+zero-based face index. The face copies and retains its input bytes for both
+FreeType and optional HarfBuzz shaping:
+
+```csharp
+using Aibou.Drawing;
+using Aibou.Plugin.FreeType;
+
+using var face = new FreeTypeFontFace(fontBytes, faceIndex: 0);
+if (face.TryGetGlyphId('A', out uint glyphId))
+{
+    DrawingGlyphMetrics metrics = face.GetGlyphMetrics(glyphId, 20);
+    var variant = new DrawingGlyphCacheVariant(
+        DrawingFontHintingMode.Normal,
+        DrawingPixelFormat.A8Unorm);
+    if (face.TryRasterizeGlyph(glyphId, 20, variant, out DrawingGlyphRaster raster))
+    {
+        Console.WriteLine($"{metrics.Advance}: {raster.Info.Width}");
+    }
+}
+```
+
+`VariationAxes` exposes each four-byte axis tag and its design-space range.
+Supply matching `DrawingFontVariation` tags through `DrawingTextStyle.Variations`
+so HarfBuzz shaping and FreeType metrics, outlines, and rasters use the same
+coordinates. FreeType operations apply the requested coordinates atomically
+and return the native face to its defaults; `ResetVariations()` also explicitly
+restores defaults. Native operations on a face are serialized, and returned
+raster memory is independently owned. Bitmap-only faces select the nearest
+strike and scale its pixels, bearings, and metrics to the requested ppem.
+Grayscale coverage supports A8 and
+four-channel output; color glyphs include FreeType BGRA strikes and COLR v0
+palette layers. `IDrawingColorGlyphFontFace.IsColorGlyph(glyphId)` distinguishes
+intrinsic color glyphs from grayscale glyphs in mixed-color fonts; repeated
+classification is cached. `PremultipliedColor` is advertised only for color
+faces or after a color glyph is confirmed.
+
 Browser-WASM consumers receive statically linked archives through both the
 plugin's project build and its NuGet `buildTransitive` targets; see
 `scripts/build-freetype-wasm.ps1`. The browser archives use FreeType 2.15.0,
 libpng 1.6.58, and zlib 1.3.2, and the package includes their license texts.
 PNG-compressed color bitmap strikes can therefore be decoded. BGRA data is
-exposed when FreeType's enabled loaders provide it. This wave adds no public
-raster-face API.
+exposed when FreeType's enabled loaders provide it.
 
 Publish a project-reference consumer with the Mono WebAssembly linker enabled:
 
@@ -53,12 +92,11 @@ dotnet publish tests\Aibou.Plugin.FreeType.NativeSmoke\Aibou.Plugin.FreeType.Nat
     -p:PublishAot=false -p:UseMonoRuntime=true -p:WasmBuildNative=true
 ```
 
-The plugin applies UAX #9 line reordering to the resolved paragraph levels and
-UAX #9 L1 whitespace resets per wrapped line. It uses UAX #14 mandatory and
-allowed break opportunities rather than character-class heuristics. The plugin
-also requires font bytes, so bitmap/vector-only faces are unsupported by it;
-`TrueTypeFontFace` currently parses glyf/loca outline fonts rather than CFF
-outlines.
+The HarfBuzz plugin applies UAX #9 line reordering to the resolved paragraph
+levels and UAX #9 L1 whitespace resets per wrapped line. It uses UAX #14
+mandatory and allowed break opportunities rather than character-class
+heuristics. The plugin also requires OpenType font bytes, so bitmap/vector-only
+faces are unsupported by it.
 
 ## Choosing fonts
 

@@ -9,10 +9,17 @@ internal static unsafe class FreeTypeNativeAbi
     internal const uint LoadNoHinting = 1u << 1;
     internal const uint LoadNoBitmap = 1u << 3;
     internal const uint LoadForceAutohint = 1u << 5;
+    internal const uint LoadTargetLight = 1u << 16;
     internal const uint LoadColor = 1u << 20;
     internal const int RenderNormal = 0;
+    internal const int GlyphFormatBitmap = 0x62697473;
+    internal const int VectorComponentCount = 2;
+    internal const uint KerningUnscaled = 2;
     internal const byte PixelModeGray = 2;
     internal const byte PixelModeBgra = 7;
+    internal const byte PixelModeMono = 1;
+    internal const byte PixelModeGray2 = 3;
+    internal const byte PixelModeGray4 = 4;
 
     internal static bool Uses32BitLong => IntPtr.Size == sizeof(int);
 
@@ -78,6 +85,7 @@ internal static unsafe class FreeTypeNativeAbi
             FtGlyphMetricsWasm metrics = value->Metrics;
             return new(
                 value->GlyphIndex,
+                value->Format,
                 new(metrics.Width, metrics.Height, metrics.HoriBearingX, metrics.HoriBearingY,
                     metrics.HoriAdvance, metrics.VertBearingX, metrics.VertBearingY, metrics.VertAdvance),
                 value->Advance.X,
@@ -85,6 +93,7 @@ internal static unsafe class FreeTypeNativeAbi
                 value->Bitmap.Width,
                 value->Bitmap.Rows,
                 value->Bitmap.Pitch,
+                value->Bitmap.NumGrays,
                 value->Bitmap.PixelMode,
                 (IntPtr)value->Bitmap.Buffer,
                 (IntPtr)value->Bitmap.Palette,
@@ -101,6 +110,7 @@ internal static unsafe class FreeTypeNativeAbi
         FtGlyphMetricsUnix unixMetrics = unixValue->Metrics;
         return new(
             unixValue->GlyphIndex,
+            unixValue->Format,
             new(unixMetrics.Width, unixMetrics.Height, unixMetrics.HoriBearingX, unixMetrics.HoriBearingY,
                 unixMetrics.HoriAdvance, unixMetrics.VertBearingX, unixMetrics.VertBearingY, unixMetrics.VertAdvance),
             unixValue->Advance.X,
@@ -108,6 +118,7 @@ internal static unsafe class FreeTypeNativeAbi
             unixValue->Bitmap.Width,
             unixValue->Bitmap.Rows,
             unixValue->Bitmap.Pitch,
+            unixValue->Bitmap.NumGrays,
             unixValue->Bitmap.PixelMode,
             (IntPtr)unixValue->Bitmap.Buffer,
             (IntPtr)unixValue->Bitmap.Palette,
@@ -233,12 +244,14 @@ internal static unsafe class FreeTypeNativeAbi
 
     internal readonly record struct GlyphData(
         uint GlyphIndex,
+        int Format,
         GlyphMetrics Metrics,
         long AdvanceX,
         long AdvanceY,
         uint BitmapWidth,
         uint BitmapRows,
         int BitmapPitch,
+        ushort BitmapNumGrays,
         byte PixelMode,
         IntPtr BitmapBuffer,
         IntPtr BitmapPalette,
@@ -251,6 +264,24 @@ internal static unsafe class FreeTypeNativeAbi
         IntPtr OutlineContours);
 
     internal readonly record struct FreeTypePoint(long X, long Y);
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct ColorLayerIterator
+    {
+        internal uint LayerCount;
+        internal uint Layer;
+        internal IntPtr Pointer;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe struct PaletteData
+    {
+        internal ushort PaletteCount;
+        internal ushort* PaletteNameIds;
+        internal ushort* PaletteFlags;
+        internal ushort PaletteEntryCount;
+        internal ushort* PaletteEntryNameIds;
+    }
+
     internal readonly record struct BitmapStrikeInfo(short Height, short Width, long Size, long XPpem, long YPpem);
     internal readonly record struct VariationAxisInfo(IntPtr Name, long Minimum, long Default, long Maximum, uint Tag, uint StringId);
     internal readonly record struct VariationMasterInfo(uint AxisCount, IntPtr Axes);
