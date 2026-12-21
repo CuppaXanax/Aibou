@@ -21,6 +21,18 @@ targets. Its package includes HarfBuzz native assets for Windows, Linux, macOS,
 and WebAssembly. Applications that do not reference the plugin do not load
 either dependency.
 
+`Aibou.Plugin.FreeType` is a separate optional FreeType raster backend. Its
+internal binding layer owns memory-face pins, collection indices, native
+library/face/variation lifetimes, glyph metrics, outlines, bitmap strikes,
+hinted grayscale output, and BGRA bitmap data. Windows x64/ARM64 and Linux x64
+are supplied by FreeTypeSharp's redistributable native assets; Linux ARM64 uses
+the system `libfreetype.so` and therefore requires that library to be installed.
+Browser-WASM consumers must package the statically linked FreeType archive with
+the plugin's `buildTransitive` targets; see `scripts/build-freetype-wasm.ps1`.
+That archive disables optional compression and PNG codecs, so it cannot decode
+PNG-compressed color bitmap strikes; BGRA data is exposed when FreeType's
+enabled loaders provide it. This wave adds no public raster-face API.
+
 The plugin applies UAX #9 line reordering to the resolved paragraph levels and
 UAX #9 L1 whitespace resets per wrapped line. It uses UAX #14 mandatory and
 allowed break opportunities rather than character-class heuristics. The plugin

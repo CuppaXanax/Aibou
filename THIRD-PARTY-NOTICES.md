@@ -48,6 +48,7 @@ ships these binaries carries their notice obligations.
 | JoltPhysicsSharp (+ JoltPhysics.Native) | 2.30.0 | MIT | Aibou.Plugin.Jolt | https://github.com/amerkoleci/JoltPhysicsSharp |
 | Avalonia, Avalonia.Skia, Avalonia.Headless, Avalonia.Themes.Fluent (+ SkiaSharp, HarfBuzzSharp) | 11.2.3 | MIT (Skia: BSD-3-Clause; HarfBuzz: MIT-style) | Aibou.Plugin.Avalonia | https://github.com/AvaloniaUI/Avalonia |
 | HarfBuzzSharp (+ Win32, Linux, macOS, WebAssembly native assets) | 7.3.0.3 | MIT | Aibou.Plugin.HarfBuzz | https://github.com/mono/SkiaSharp |
+| FreeTypeSharp (+ FreeType 2.13.2 native assets) | 3.1.0 | MIT (FreeType: FTL) | Aibou.Plugin.FreeType | https://github.com/ryancheung/FreeTypeSharp |
 
 ## Restored at build time, not redistributed
 

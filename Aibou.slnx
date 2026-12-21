@@ -67,6 +67,7 @@
   </Folder>
   <Folder Name="/src/plugins/">
     <Project Path="src/plugins/Aibou.Plugin.HarfBuzz/Aibou.Plugin.HarfBuzz.csproj" />
+    <Project Path="src/plugins/Aibou.Plugin.FreeType/Aibou.Plugin.FreeType.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.FFmpeg/Aibou.Plugin.FFmpeg.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.LibDataChannel/Aibou.Plugin.LibDataChannel.csproj" />
     <Project Path="src/plugins/Aibou.Plugin.Avalonia/Aibou.Plugin.Avalonia.csproj" />
@@ -114,6 +115,7 @@
     <Project Path="samples/Aibou.Samples.ReferenceApp/Aibou.Samples.ReferenceApp.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Aibou.Plugin.FreeType.NativeSmoke/Aibou.Plugin.FreeType.NativeSmoke.csproj" />
     <Project Path="tests/Aibou.GameApplication.Tests/Aibou.GameApplication.Tests.csproj" />
     <Project Path="tests/Aibou.UnitTests/Aibou.UnitTests.csproj" />
     <Project Path="tests/Aibou.IntegrationTests/Aibou.IntegrationTests.csproj" />

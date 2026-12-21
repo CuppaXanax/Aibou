@@ -1,0 +1,11 @@
+<Project>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <NativeFileReference Include="$(MSBuildThisFileDirectory)..\runtimes\browser-wasm\native\libfreetype.a" />
+  </ItemGroup>
+  <Target Name="VerifyAibouFreeTypeWasmArchive"
+          BeforeTargets="_WasmCompileNativeSourceFiles"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <Error Condition="!Exists('$(MSBuildThisFileDirectory)..\runtimes\browser-wasm\native\libfreetype.a')"
+           Text="Aibou.Plugin.FreeType requires its browser-WASM static archive. Pack the plugin with -r browser-wasm and the wasm-tools workload." />
+  </Target>
+</Project>

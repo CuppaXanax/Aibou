@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\src\production\Aibou.Media\Aibou.Media.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.FFmpeg\Aibou.Plugin.FFmpeg.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.HarfBuzz\Aibou.Plugin.HarfBuzz.csproj" />
+    <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.FreeType\Aibou.Plugin.FreeType.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Content.Compression\Aibou.Content.Compression.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Runtime\Aibou.Runtime.csproj" />
