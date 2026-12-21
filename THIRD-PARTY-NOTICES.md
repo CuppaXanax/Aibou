@@ -26,6 +26,9 @@ Aibou directly.
 | StbImageSharp | 2.30.15 | MIT or public domain | Aibou.Sdk (cooker) | https://github.com/StbSharp/StbImageSharp |
 | TerraFX.Interop.Windows | 10.0.26100.2 | MIT | Aibou.Sdk (cooker) | https://github.com/terrafx/terrafx.interop.windows |
 | System.CommandLine | 2.0.16 | MIT | Aibou.Tool | https://github.com/dotnet/command-line-api |
+| FreeType (static browser-WASM archive) | 2.15.0 | FreeType License (FTL) | Aibou.Plugin.FreeType | https://gitlab.freedesktop.org/freetype/freetype |
+| libpng (static browser-WASM archive) | 1.6.58 | libpng License | Aibou.Plugin.FreeType | https://github.com/pnggroup/libpng |
+| zlib (static browser-WASM archive) | 1.3.2 | zlib License | Aibou.Plugin.FreeType | https://github.com/madler/zlib |
 
 ## Runtime dependencies of Aibou libraries
 
@@ -48,6 +51,7 @@ ships these binaries carries their notice obligations.
 | JoltPhysicsSharp (+ JoltPhysics.Native) | 2.30.0 | MIT | Aibou.Plugin.Jolt | https://github.com/amerkoleci/JoltPhysicsSharp |
 | Avalonia, Avalonia.Skia, Avalonia.Headless, Avalonia.Themes.Fluent (+ SkiaSharp, HarfBuzzSharp) | 11.2.3 | MIT (Skia: BSD-3-Clause; HarfBuzz: MIT-style) | Aibou.Plugin.Avalonia | https://github.com/AvaloniaUI/Avalonia |
 | HarfBuzzSharp (+ Win32, Linux, macOS, WebAssembly native assets) | 14.2.1.1 | MIT | Aibou.Plugin.HarfBuzz | https://github.com/mono/SkiaSharp |
+| FreeTypeSharp (+ FreeType 2.13.2 native assets) | 3.1.0 | MIT (FreeType: FTL) | Aibou.Plugin.FreeType | https://github.com/ryancheung/FreeTypeSharp |
 
 ## Restored at build time, not redistributed
 
