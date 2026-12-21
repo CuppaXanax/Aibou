@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Drawing.Fonts</AssemblyName>
+    <RootNamespace>Aibou.Drawing.Fonts</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Aibou.Drawing\Aibou.Drawing.csproj" />
+    <ProjectReference Include="..\..\core\Aibou.Content\Aibou.Content.csproj" />
+  </ItemGroup>
+</Project>

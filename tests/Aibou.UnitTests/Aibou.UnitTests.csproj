@@ -55,6 +55,7 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Shaders.Cooker\Aibou.Shaders.Cooker.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing\Aibou.Drawing.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Fonts\Aibou.Drawing.Fonts.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Gpu\Aibou.Drawing.Gpu.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
     <ProjectReference Include="..\..\src\production\Aibou.Compositing\Aibou.Compositing.csproj" />

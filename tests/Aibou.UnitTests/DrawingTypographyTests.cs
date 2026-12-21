@@ -207,7 +207,7 @@ public sealed class DrawingTypographyTests
         Assert.Equal(0, cache.CacheMisses);
     }
 
-    private static byte[] CreateMinimalFont()
+    internal static byte[] CreateMinimalFont()
     {
         Dictionary<string, byte[]> tables = new(StringComparer.Ordinal)
         {
