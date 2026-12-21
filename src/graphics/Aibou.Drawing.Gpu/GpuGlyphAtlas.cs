@@ -170,7 +170,17 @@ internal sealed class GpuGlyphAtlas : IDisposable
             pins[i].PinCount--;
         }
 
-        Array.Clear(pins, 0, count);
+        ArrayPool<Entry>.Shared.Return(pins, clearArray: true);
+    }
+
+    internal static Entry[] RentPinBuffer(int minimumLength) => ArrayPool<Entry>.Shared.Rent(minimumLength);
+
+    internal static Entry[] GrowPinBuffer(Entry[] pins, int count, int minimumLength)
+    {
+        Entry[] resized = RentPinBuffer(minimumLength);
+        pins.AsSpan(0, count).CopyTo(resized);
+        ArrayPool<Entry>.Shared.Return(pins, clearArray: true);
+        return resized;
     }
 
     internal static bool IsValidRaster(GpuGlyphAtlasKind kind, DrawingGlyphRaster raster)

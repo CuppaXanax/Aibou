@@ -370,9 +370,20 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
             throw new ArgumentOutOfRangeException(nameof(glyphRun), "The font size must be finite and positive.");
         }
 
-        int sizeBucket = Math.Max(1, checked((int)MathF.Round(glyphRun.FontSize * 64)));
         IDrawingFontFace face = glyphRun.FontFace;
         DrawingFontVariations variations = glyphRun.Variations;
+        if (!_ownsCommandList)
+        {
+            foreach (DrawingPositionedGlyph glyph in glyphRun.Glyphs.Span)
+            {
+                DrawGlyphOutlineFallback(face, glyph, glyphRun.FontSize, variations, origin, brush,
+                    glyph.Metrics.Bounds);
+            }
+
+            return;
+        }
+
+        int sizeBucket = Math.Max(1, checked((int)MathF.Round(glyphRun.FontSize * 64)));
         IDrawingRasterFontFace? rasterFace = face as IDrawingRasterFontFace;
         DrawingFontRasterCapabilities capabilities = rasterFace?.RasterCapabilities ?? DrawingFontRasterCapabilities.None;
         bool supportsColor = rasterFace is not null &&
@@ -566,7 +577,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     {
         if (_glyphPins is null)
         {
-            _glyphPins = new GpuGlyphAtlas.Entry[InitialGlyphPinCapacity];
+            _glyphPins = GpuGlyphAtlas.RentPinBuffer(InitialGlyphPinCapacity);
         }
         bool alreadyPinned = false;
         for (int i = 0; i < _glyphPinCount; i++)
@@ -581,7 +592,8 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         {
             if (_glyphPinCount == _glyphPins.Length)
             {
-                Array.Resize(ref _glyphPins, Math.Min(GpuGlyphAtlas.MaximumEntries, _glyphPins.Length * 2));
+                _glyphPins = GpuGlyphAtlas.GrowPinBuffer(_glyphPins, _glyphPinCount,
+                    Math.Min(GpuGlyphAtlas.MaximumEntries, _glyphPins.Length * 2));
             }
             _glyphPins[_glyphPinCount++] = entry;
             entry.PinCount++;
@@ -1150,7 +1162,6 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
             return;
         }
 
-        bool submitted = false;
         try
         {
             while (_layers.Count > 0)
@@ -1162,14 +1173,14 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
             if (_ownsCommandList)
             {
                 _device.Device.Submit(_commands);
-                submitted = true;
             }
         }
         finally
         {
-            if (submitted && _glyphPins is not null)
+            if (_ownsCommandList && _glyphPins is not null)
             {
                 GpuGlyphAtlas.ReleasePins(_glyphPins, _glyphPinCount);
+                _glyphPins = null;
                 _glyphPinCount = 0;
             }
 

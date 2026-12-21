@@ -677,6 +677,68 @@ public sealed class DrawingGpuE2ETests
         }
     }
 
+    [Fact]
+    public void ExternalGlyphDrawDoesNotPinAtlasEntriesAcrossAtlasPressure()
+    {
+        string cache = CreateShaderCacheDirectory();
+        try
+        {
+            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
+            using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
+            using GpuDrawingTarget externalTarget = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
+            ExternalAtlasPressureFace face = new();
+            DrawingPositionedGlyph[] externalGlyphs =
+            [
+                new DrawingPositionedGlyph(1, Vector2.Zero, default),
+                new DrawingPositionedGlyph(2, Vector2.Zero, default),
+                new DrawingPositionedGlyph(3, Vector2.Zero, default),
+                new DrawingPositionedGlyph(4, Vector2.Zero, default)
+            ];
+            DrawingGlyphRun externalRun = new(face, 8, externalGlyphs);
+            IRhiCommandList externalCommands = rhi.AcquireCommandList(RhiQueueType.Graphics);
+
+            rhi.BeginFrame();
+            using (GpuDrawingCanvas canvas = gpu.BeginDraw(externalTarget, externalCommands))
+            {
+                canvas.DrawGlyphRun(externalRun, Vector2.Zero, DrawingBrush.Solid(DrawingColor.White));
+            }
+            Assert.All(face.Rasterizations, count => Assert.Equal(0, count));
+            rhi.Submit(externalCommands);
+            rhi.EndFrame();
+            rhi.WaitIdle();
+            rhi.BeginFrame();
+
+            for (uint glyphId = 1; glyphId <= 5; glyphId++)
+            {
+                DrawingGlyphRun run = new(face, 8,
+                    [new DrawingPositionedGlyph(glyphId, new Vector2(8, 8), default)]);
+                using GpuDrawingCanvas canvas = gpu.BeginDraw(target);
+                canvas.DrawGlyphRun(run, Vector2.Zero, DrawingBrush.Solid(DrawingColor.White));
+            }
+
+            rhi.EndFrame();
+            rhi.WaitIdle();
+
+            Assert.Equal(0, face.Rasterizations[0]);
+            for (int glyphId = 1; glyphId <= 5; glyphId++)
+            {
+                Assert.Equal(1, face.Rasterizations[glyphId]);
+            }
+            byte[] pixels = new byte[TargetSize * TargetSize * 4];
+            Assert.True(target.TryReadPixels(pixels, TargetSize * 4));
+            int drawnGlyph = (12 * TargetSize + 12) * 4;
+            Assert.True(pixels[drawnGlyph + 3] > 220);
+        }
+        finally
+        {
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
+        }
+    }
+
     private static void DrawOneAtlasGlyph(GpuDrawingDevice device, GpuDrawingTarget target,
         IDrawingFontFace face, DrawingGlyphMetrics metrics, uint glyphId)
     {
@@ -1075,6 +1137,40 @@ public sealed class DrawingGpuE2ETests
         public bool TryGetGlyphId(int codePoint, out uint glyphId) { glyphId = (uint)codePoint; return true; }
         public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize) =>
             new(fontSize, Vector2.Zero, new DrawingRect(0, 0, fontSize, fontSize));
+        public bool TryGetGlyphOutline(uint glyphId, float fontSize, DrawingPathBuilder builder) => false;
+
+        public bool TryRasterizeGlyph(uint glyphId, float fontSize, DrawingGlyphCacheVariant variant,
+            out DrawingGlyphRaster raster)
+        {
+            if (variant.PixelFormat != DrawingPixelFormat.A8Unorm || glyphId >= Rasterizations.Length)
+            {
+                raster = default;
+                return false;
+            }
+
+            Rasterizations[(int)glyphId]++;
+            byte[] coverage = new byte[500 * 500];
+            Array.Fill(coverage, (byte)255);
+            raster = new DrawingGlyphRaster(coverage, new DrawingGlyphRasterInfo(
+                500, 500, 500, DrawingPixelFormat.A8Unorm, DrawingAlphaMode.Premultiplied,
+                Vector2.Zero, GetGlyphMetrics(glyphId, fontSize)));
+            return true;
+        }
+    }
+
+    private sealed class ExternalAtlasPressureFace : IDrawingRasterFontFace
+    {
+        public int[] Rasterizations { get; } = new int[6];
+        public DrawingFontRasterCapabilities RasterCapabilities =>
+            DrawingFontRasterCapabilities.Hinting | DrawingFontRasterCapabilities.GrayscaleCoverage;
+        public string FamilyName => "ExternalAtlasPressureTest";
+        public float UnitsPerEm => 8;
+        public float Ascent => 8;
+        public float Descent => 0;
+        public float LineGap => 0;
+        public bool TryGetGlyphId(int codePoint, out uint glyphId) { glyphId = (uint)codePoint; return true; }
+        public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize) =>
+            new(fontSize, Vector2.Zero, default);
         public bool TryGetGlyphOutline(uint glyphId, float fontSize, DrawingPathBuilder builder) => false;
 
         public bool TryRasterizeGlyph(uint glyphId, float fontSize, DrawingGlyphCacheVariant variant,
