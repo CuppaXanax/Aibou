@@ -2,46 +2,33 @@ namespace Aibou.Platform.Web;
 
 internal sealed class WebAccessibilitySettings : IAccessibilitySettings
 {
+    private float _dpiScale = 1.0f;
+    private float _textScaleFactor = 1.0f;
     private bool _prefersReducedMotion;
-    private bool _prefersHighContrast;
-    private bool _usesForcedColors;
-    private bool _prefersInvertedColors;
-    private bool _prefersReducedTransparency;
+    private bool _highContrast;
+    private ColorBlindFilterMode _colorBlindFilterMode;
 
+    public float DpiScale => _dpiScale;
+    public float TextScaleFactor => _textScaleFactor;
     public bool PrefersReducedMotion => _prefersReducedMotion;
-    public bool PrefersHighContrast => _prefersHighContrast;
-    public bool UsesForcedColors => _usesForcedColors;
-    public bool PrefersInvertedColors => _prefersInvertedColors;
-    public bool PrefersReducedTransparency => _prefersReducedTransparency;
-
-    public event Action<bool>? ReducedMotionChanged;
-    public event Action<bool>? HighContrastChanged;
-    public event Action<bool>? ForcedColorsChanged;
-    public event Action<bool>? InvertedColorsChanged;
-    public event Action<bool>? ReducedTransparencyChanged;
+    public bool HighContrast => _highContrast;
+    public ColorBlindFilterMode ColorBlindFilterMode => _colorBlindFilterMode;
 
     internal void Update(
+        float dpiScale,
+        float textScaleFactor,
         bool prefersReducedMotion,
-        bool prefersHighContrast,
-        bool usesForcedColors,
-        bool prefersInvertedColors,
-        bool prefersReducedTransparency)
+        bool highContrast,
+        int colorBlindFilterMode)
     {
-        Set(ref _prefersReducedMotion, prefersReducedMotion, ReducedMotionChanged);
-        Set(ref _prefersHighContrast, prefersHighContrast, HighContrastChanged);
-        Set(ref _usesForcedColors, usesForcedColors, ForcedColorsChanged);
-        Set(ref _prefersInvertedColors, prefersInvertedColors, InvertedColorsChanged);
-        Set(ref _prefersReducedTransparency, prefersReducedTransparency, ReducedTransparencyChanged);
+        _dpiScale = IsPositiveFinite(dpiScale) ? dpiScale : 1.0f;
+        _textScaleFactor = IsPositiveFinite(textScaleFactor) ? textScaleFactor : 1.0f;
+        _prefersReducedMotion = prefersReducedMotion;
+        _highContrast = highContrast;
+        _colorBlindFilterMode = colorBlindFilterMode is >= 0 and <= 3
+            ? (ColorBlindFilterMode)colorBlindFilterMode
+            : ColorBlindFilterMode.None;
     }
 
-    private static void Set(ref bool current, bool value, Action<bool>? changed)
-    {
-        if (current == value)
-        {
-            return;
-        }
-
-        current = value;
-        changed?.Invoke(value);
-    }
+    private static bool IsPositiveFinite(float value) => float.IsFinite(value) && value > 0;
 }

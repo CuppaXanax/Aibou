@@ -35,8 +35,8 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
     internal WindowsPlatformSubsystem(WindowOptions options, bool windowless)
     {
         _input = new WindowsInputState();
-        _accessibilitySettings = new WindowsAccessibilitySettings();
         _window = windowless ? new WindowlessWindow(options) : new Win32Window(options, _input);
+        _accessibilitySettings = new WindowsAccessibilitySettings(_window);
         _clipboard = new WindowsClipboard(_window.NativeHandle);
         if (_window is Win32Window win32Window)
         {

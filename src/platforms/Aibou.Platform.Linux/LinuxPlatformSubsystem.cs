@@ -44,26 +44,25 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         if (windowless)
         {
             _sdl = null;
-            _accessibilitySettings = new LinuxAccessibilitySettings();
-            _clipboard = new LinuxClipboard(null);
             _input = new LinuxInputState(null);
             _window = new WindowlessWindow(options);
+            _accessibilitySettings = new LinuxAccessibilitySettings(_window);
+            _clipboard = new LinuxClipboard(null);
             return;
         }
 
         _sdl = Sdl3Native.TryLoad();
         _initializedVideoSubsystem = _sdl is not null && InitializeVideo(_sdl);
-        _accessibilitySettings = new LinuxAccessibilitySettings();
-        _clipboard = new LinuxClipboard(_sdl);
         _input = new LinuxInputState(_sdl);
         try
         {
             _window = new LinuxWindow(options, _input, _sdl);
+            _accessibilitySettings = new LinuxAccessibilitySettings(_window);
+            _clipboard = new LinuxClipboard(_sdl);
         }
         catch
         {
             _input.Dispose();
-            _accessibilitySettings.Dispose();
             if (_sdl is not null)
             {
                 if (_initializedVideoSubsystem)
@@ -89,6 +88,7 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         {
             context.ShouldExit = true;
         }
+        _accessibilitySettings.PumpPendingRefresh();
     }
 
     /// <inheritdoc />

@@ -8,25 +8,23 @@ internal sealed class WindowsAccessibilitySettings : IAccessibilitySettings
     private const uint SpiGetHighContrast = 0x0042;
     private const uint SpiGetClientAreaAnimation = 0x1042;
     private const uint HighContrastOn = 0x00000001;
+    private readonly IWindow _window;
+    private float _textScaleFactor = 1.0f;
     private bool _prefersReducedMotion;
-    private bool _prefersHighContrast;
-    private bool _usesForcedColors;
-    private bool _prefersInvertedColors;
-    private bool _prefersReducedTransparency;
+    private bool _highContrast;
+    private ColorBlindFilterMode _colorBlindFilterMode;
 
+    internal WindowsAccessibilitySettings(IWindow window)
+    {
+        _window = window;
+        Refresh();
+    }
+
+    public float DpiScale => _window.DpiScale;
+    public float TextScaleFactor => _textScaleFactor;
     public bool PrefersReducedMotion => _prefersReducedMotion;
-    public bool PrefersHighContrast => _prefersHighContrast;
-    public bool UsesForcedColors => _usesForcedColors;
-    public bool PrefersInvertedColors => _prefersInvertedColors;
-    public bool PrefersReducedTransparency => _prefersReducedTransparency;
-
-    public event Action<bool>? ReducedMotionChanged;
-    public event Action<bool>? HighContrastChanged;
-    public event Action<bool>? ForcedColorsChanged;
-    public event Action<bool>? InvertedColorsChanged;
-    public event Action<bool>? ReducedTransparencyChanged;
-
-    internal WindowsAccessibilitySettings() => Refresh();
+    public bool HighContrast => _highContrast;
+    public ColorBlindFilterMode ColorBlindFilterMode => _colorBlindFilterMode;
 
     internal void Refresh()
     {
@@ -35,57 +33,62 @@ internal sealed class WindowsAccessibilitySettings : IAccessibilitySettings
             return;
         }
 
-        bool reducedMotion = SystemParametersInfo(SpiGetClientAreaAnimation, 0, out int animationsEnabled, 0) &&
+        _prefersReducedMotion =
+            SystemParametersInfo(SpiGetClientAreaAnimation, 0, out int animationsEnabled, 0) &&
             animationsEnabled == 0;
-        bool highContrast = GetHighContrast();
-        bool reducedTransparency = GetReducedTransparency();
-
-        Set(ref _prefersReducedMotion, reducedMotion, ReducedMotionChanged);
-        Set(ref _prefersHighContrast, highContrast, HighContrastChanged);
-        Set(ref _usesForcedColors, highContrast, ForcedColorsChanged);
-        Set(ref _prefersReducedTransparency, reducedTransparency, ReducedTransparencyChanged);
-        Set(ref _prefersInvertedColors, false, InvertedColorsChanged);
+        _highContrast = GetHighContrast();
+        ReadRegistrySettings(out _textScaleFactor, out _colorBlindFilterMode);
     }
+
+    internal static float MapTextScaleFactor(int? percent)
+        => percent is >= 100 and <= 500 ? percent.Value / 100.0f : 1.0f;
+
+    internal static ColorBlindFilterMode MapColorBlindFilter(bool active, int? filterType)
+        => active
+            ? filterType switch
+            {
+                3 => ColorBlindFilterMode.Deuteranopia,
+                4 => ColorBlindFilterMode.Protanopia,
+                5 => ColorBlindFilterMode.Tritanopia,
+                _ => ColorBlindFilterMode.None
+            }
+            : ColorBlindFilterMode.None;
 
     private static bool GetHighContrast()
     {
-        var settings = new HighContrast { Size = (uint)Marshal.SizeOf<HighContrast>() };
+        var settings = new HighContrastState { Size = (uint)Marshal.SizeOf<HighContrastState>() };
         return SystemParametersInfo(SpiGetHighContrast, settings.Size, ref settings, 0) &&
             (settings.Flags & HighContrastOn) != 0;
     }
 
-    private static bool GetReducedTransparency()
+    private static void ReadRegistrySettings(out float textScaleFactor, out ColorBlindFilterMode colorBlindFilterMode)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return false;
-        }
-
+        textScaleFactor = 1.0f;
+        colorBlindFilterMode = ColorBlindFilterMode.None;
         try
         {
-            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            return key?.GetValue("EnableTransparency") is int enabled && enabled == 0;
+            using RegistryKey? accessibility = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Accessibility");
+            if (accessibility?.GetValue("TextScaleFactor") is int percent)
+            {
+                textScaleFactor = MapTextScaleFactor(percent);
+            }
+
+            using RegistryKey? colorFilters = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\ColorFiltering");
+            bool active = colorFilters?.GetValue("Active") is int activeValue && activeValue != 0;
+            int? filterType = colorFilters?.GetValue("FilterType") is int type ? type : null;
+            colorBlindFilterMode = MapColorBlindFilter(active, filterType);
         }
         catch (Exception exception) when (exception is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
-            return false;
+            textScaleFactor = 1.0f;
+            colorBlindFilterMode = ColorBlindFilterMode.None;
         }
-    }
-
-    private static void Set(ref bool current, bool value, Action<bool>? changed)
-    {
-        if (current == value)
-        {
-            return;
-        }
-
-        current = value;
-        changed?.Invoke(value);
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct HighContrast
+    private struct HighContrastState
     {
         internal uint Size;
         internal uint Flags;
@@ -98,5 +101,5 @@ internal sealed class WindowsAccessibilitySettings : IAccessibilitySettings
 
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SystemParametersInfo(uint action, uint parameter, ref HighContrast value, uint flags);
+    private static extern bool SystemParametersInfo(uint action, uint parameter, ref HighContrastState value, uint flags);
 }

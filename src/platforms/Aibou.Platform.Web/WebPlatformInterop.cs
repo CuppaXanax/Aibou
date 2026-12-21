@@ -181,18 +181,18 @@ public static partial class WebPlatformInterop
         _activeWindow?.NotifyFocusChanged(hasFocus);
 
     [JSExport]
-    internal static void OnAccessibilityPreferencesChanged(
+    internal static void OnAccessibilitySettingsChanged(
+        float dpiScale,
+        float textScaleFactor,
         bool prefersReducedMotion,
-        bool prefersHighContrast,
-        bool usesForcedColors,
-        bool prefersInvertedColors,
-        bool prefersReducedTransparency) =>
+        bool highContrast,
+        int colorBlindFilterMode) =>
         _activeAccessibilitySettings?.Update(
+            dpiScale,
+            textScaleFactor,
             prefersReducedMotion,
-            prefersHighContrast,
-            usesForcedColors,
-            prefersInvertedColors,
-            prefersReducedTransparency);
+            highContrast,
+            colorBlindFilterMode);
 
     [JSExport]
     internal static void OnPointerMove(float x, float y, float movementX, float movementY) =>

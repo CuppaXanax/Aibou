@@ -109,25 +109,32 @@ export function attachPlatformCanvas(canvas, callbacks) {
     const accessibilityQueries = [
         matchMedia('(prefers-reduced-motion: reduce)'),
         matchMedia('(prefers-contrast: more)'),
-        matchMedia('(forced-colors: active)'),
-        matchMedia('(inverted-colors: inverted)'),
-        matchMedia('(prefers-reduced-transparency: reduce)')
+        matchMedia('(forced-colors: active)')
     ];
-    const reportAccessibilityPreferences = () => {
-        const [reducedMotion, highContrast, forcedColors, invertedColors, reducedTransparency] = accessibilityQueries;
-        if (state.callbacks.onAccessibilityPreferencesChanged) {
-            state.callbacks.onAccessibilityPreferencesChanged(reducedMotion.matches, highContrast.matches, forcedColors.matches, invertedColors.matches, reducedTransparency.matches);
+    const reportAccessibilitySettings = () => {
+        const [reducedMotion, preferredContrast, forcedColors] = accessibilityQueries;
+        const dpiScale = Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
+            ? window.devicePixelRatio
+            : 1;
+        const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const textScaleFactor = Number.isFinite(rootFontSize) && rootFontSize > 0
+            ? rootFontSize / 16
+            : 1;
+        const highContrast = preferredContrast.matches || forcedColors.matches;
+        if (state.callbacks.onAccessibilitySettingsChanged) {
+            state.callbacks.onAccessibilitySettingsChanged(dpiScale, textScaleFactor, reducedMotion.matches, highContrast, 0);
         }
         else if (cachedInterop) {
-            cachedInterop.OnAccessibilityPreferencesChanged(reducedMotion.matches, highContrast.matches, forcedColors.matches, invertedColors.matches, reducedTransparency.matches);
+            cachedInterop.OnAccessibilitySettingsChanged(dpiScale, textScaleFactor, reducedMotion.matches, highContrast, 0);
         }
     };
     armedCanvases.set(canvas.id, state);
     for (const query of accessibilityQueries) {
-        query.addEventListener('change', reportAccessibilityPreferences, options);
+        query.addEventListener('change', reportAccessibilitySettings, options);
     }
-    reportAccessibilityPreferences();
-    resolveInterop().then(reportAccessibilityPreferences);
+    window.addEventListener('resize', reportAccessibilitySettings, options);
+    reportAccessibilitySettings();
+    resolveInterop().then(reportAccessibilitySettings);
     canvas.addEventListener('pointerdown', () => {
         if (state.mode === 2 && document.pointerLockElement !== canvas) {
             requestLockWithFallback(canvas);

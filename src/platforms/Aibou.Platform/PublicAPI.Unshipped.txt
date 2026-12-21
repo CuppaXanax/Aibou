@@ -3,6 +3,11 @@ Aibou.Platform.CursorMode
 Aibou.Platform.CursorMode.Captured = 2 -> Aibou.Platform.CursorMode
 Aibou.Platform.CursorMode.Hidden = 1 -> Aibou.Platform.CursorMode
 Aibou.Platform.CursorMode.Normal = 0 -> Aibou.Platform.CursorMode
+Aibou.Platform.ColorBlindFilterMode
+Aibou.Platform.ColorBlindFilterMode.Deuteranopia = 2 -> Aibou.Platform.ColorBlindFilterMode
+Aibou.Platform.ColorBlindFilterMode.None = 0 -> Aibou.Platform.ColorBlindFilterMode
+Aibou.Platform.ColorBlindFilterMode.Protanopia = 1 -> Aibou.Platform.ColorBlindFilterMode
+Aibou.Platform.ColorBlindFilterMode.Tritanopia = 3 -> Aibou.Platform.ColorBlindFilterMode
 Aibou.Platform.GamepadButtons
 Aibou.Platform.GamepadButtons.A = 4096 -> Aibou.Platform.GamepadButtons
 Aibou.Platform.GamepadButtons.B = 8192 -> Aibou.Platform.GamepadButtons
@@ -35,16 +40,11 @@ Aibou.Platform.IInputState.WasKeyReleased(Aibou.Platform.KeyCode key) -> bool
 Aibou.Platform.IInputState.WasMouseButtonPressed(Aibou.Platform.MouseButton button) -> bool
 Aibou.Platform.IInputState.WasMouseButtonReleased(Aibou.Platform.MouseButton button) -> bool
 Aibou.Platform.IAccessibilitySettings
-Aibou.Platform.IAccessibilitySettings.ForcedColorsChanged -> System.Action<bool>?
-Aibou.Platform.IAccessibilitySettings.HighContrastChanged -> System.Action<bool>?
-Aibou.Platform.IAccessibilitySettings.InvertedColorsChanged -> System.Action<bool>?
-Aibou.Platform.IAccessibilitySettings.PrefersHighContrast.get -> bool
-Aibou.Platform.IAccessibilitySettings.PrefersInvertedColors.get -> bool
+Aibou.Platform.IAccessibilitySettings.ColorBlindFilterMode.get -> Aibou.Platform.ColorBlindFilterMode
+Aibou.Platform.IAccessibilitySettings.DpiScale.get -> float
+Aibou.Platform.IAccessibilitySettings.HighContrast.get -> bool
 Aibou.Platform.IAccessibilitySettings.PrefersReducedMotion.get -> bool
-Aibou.Platform.IAccessibilitySettings.PrefersReducedTransparency.get -> bool
-Aibou.Platform.IAccessibilitySettings.ReducedMotionChanged -> System.Action<bool>?
-Aibou.Platform.IAccessibilitySettings.ReducedTransparencyChanged -> System.Action<bool>?
-Aibou.Platform.IAccessibilitySettings.UsesForcedColors.get -> bool
+Aibou.Platform.IAccessibilitySettings.TextScaleFactor.get -> float
 Aibou.Platform.IClipboard
 Aibou.Platform.IClipboard.ReadTextAsync() -> System.Threading.Tasks.ValueTask<string?>
 Aibou.Platform.IClipboard.WriteTextAsync(string! text) -> System.Threading.Tasks.ValueTask<bool>
