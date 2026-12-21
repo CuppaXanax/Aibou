@@ -11,6 +11,317 @@ namespace Aibou.UnitTests;
 public sealed class UiAccessibilityTests
 {
     [Fact]
+    public void UiSurfaceHost_PlatformTransportPublishesRetainedTreeRoutesActionsAndDetaches()
+    {
+        var root = new UiPanel { Width = 160, Height = 80, FlowDirection = FlowDirection.RightToLeft };
+        var liveRegion = new UiText("Ready")
+        {
+            AccessibleRole = UiAccessibleRole.LiveRegion,
+            LivePoliteness = UiLivePoliteness.Polite,
+            AccessibleStates = UiAccessibilityState.Selected |
+                UiAccessibilityState.Checked |
+                UiAccessibilityState.Expanded |
+                UiAccessibilityState.Collapsed |
+                UiAccessibilityState.ReadOnly |
+                UiAccessibilityState.Required |
+                UiAccessibilityState.Invalid |
+                UiAccessibilityState.Busy,
+            Height = 20
+        };
+        using var button = new UiButton("Open") { Width = 80, Height = 24 };
+        root.AddChild(liveRegion);
+        root.AddChild(button);
+        using var host = new UiSurfaceHost(new SurfaceId(508), "native-accessibility", 160, 80, root);
+        var transport = new RecordingAccessibilityTransport();
+        PlatformAccessibilityBridge bridge = host.ConnectAccessibilityTransport(transport);
+
+        AccessibilityTreeSnapshot initial = Assert.IsType<AccessibilityTreeSnapshot>(transport.Tree);
+        Assert.True(bridge.IsAttached);
+        Assert.Equal(PlatformAccessibilityRole.Panel, initial.Root!.Role);
+        Assert.Equal(PlatformAccessibilityFlowDirection.RightToLeft, initial.Root.FlowDirection);
+        Assert.Equal(2, initial.Root!.Children.Count);
+        AccessibilityNodeSnapshot buttonNode = initial.Root.Children[1];
+        Assert.Equal(button.SemanticIdentity, buttonNode.StableId);
+        Assert.Equal(PlatformAccessibilityRole.Button, buttonNode.Role);
+        Assert.Equal(PlatformAccessibilityAction.Invoke | PlatformAccessibilityAction.Focus, buttonNode.Actions);
+        Assert.Equal(PlatformAccessibilityFlowDirection.RightToLeft, buttonNode.FlowDirection);
+        Assert.Equal(PlatformAccessibilityPoliteness.Polite, initial.Root.Children[0].Politeness);
+        Assert.Equal(
+            PlatformAccessibilityState.Selected |
+                PlatformAccessibilityState.Checked |
+                PlatformAccessibilityState.Expanded |
+                PlatformAccessibilityState.Collapsed |
+                PlatformAccessibilityState.ReadOnly |
+                PlatformAccessibilityState.Required |
+                PlatformAccessibilityState.Invalid |
+                PlatformAccessibilityState.Busy,
+            initial.Root.Children[0].States);
+
+        int clicks = 0;
+        using var clickSub = button.Clicked.Subscribe(_ => clicks++);
+        Assert.True(transport.RequestAction(new AccessibilityActionRequest(
+            initial.Version, button.SemanticIdentity, PlatformAccessibilityAction.Invoke)));
+        Assert.Equal(1, clicks);
+        Assert.True(transport.RequestAction(new AccessibilityActionRequest(
+            initial.Version, button.SemanticIdentity, PlatformAccessibilityAction.Focus)));
+        Assert.Same(button, host.FocusManager.FocusedElement);
+        Assert.True((transport.Tree!.Root!.Children[1].States & PlatformAccessibilityState.Focused) != 0);
+
+        liveRegion.Text = "Saved";
+        UiSemanticTree updated = host.Semantics;
+        Assert.Equal(updated.Version, transport.Tree!.Version);
+        Assert.Equal(button.SemanticIdentity, transport.Tree.Root!.Children[1].StableId);
+        Assert.Contains(transport.Announcements, announcement => announcement.Text == "Saved");
+        Assert.False(transport.RequestAction(new AccessibilityActionRequest(
+            updated.Version, button.SemanticIdentity, PlatformAccessibilityAction.SetValue, "unsupported")));
+        button.Enabled = false;
+        UiSemanticTree disabledTree = host.Semantics;
+        Assert.True((transport.Tree!.Root!.Children[1].States & PlatformAccessibilityState.Disabled) != 0);
+        Assert.False(transport.RequestAction(new AccessibilityActionRequest(
+            disabledTree.Version, button.SemanticIdentity, PlatformAccessibilityAction.Invoke)));
+        Assert.Equal(1, clicks);
+
+        Assert.False(transport.RequestAction(new AccessibilityActionRequest(
+            initial.Version, button.SemanticIdentity, PlatformAccessibilityAction.Invoke)));
+        Assert.Equal(1, clicks);
+
+        host.Dispose();
+        Assert.Equal(1, transport.DetachCount);
+        Assert.False(bridge.IsAttached);
+        Assert.False(transport.RequestAction(new AccessibilityActionRequest(
+            updated.Version, button.SemanticIdentity, PlatformAccessibilityAction.Invoke)));
+    }
+
+    [Fact]
+    public void UiSurfaceHost_PlatformTextSessionRoundTripsUtf16SelectionCompositionAndCaret()
+    {
+        var root = new UiPanel { Width = 200, Height = 80 };
+        var textBox = new UiTextBox("A😀B") { Width = 160, Height = 24, Padding = new UiThickness(2) };
+        textBox.SelectionStart = 3;
+        root.AddChild(textBox);
+        using var host = new UiSurfaceHost(new SurfaceId(509), "native-text-input", 200, 80, root);
+        var transport = new RecordingAccessibilityTransport();
+        PlatformAccessibilityBridge bridge = host.ConnectAccessibilityTransport(transport);
+        AccessibilityTreeSnapshot tree = transport.Tree!;
+        Assert.Equal(PlatformAccessibilityRole.TextBox, tree.Root!.Children[0].Role);
+
+        Assert.True(transport.RequestAction(new AccessibilityActionRequest(
+            tree.Version, textBox.SemanticIdentity, PlatformAccessibilityAction.Focus)));
+        Assert.True(transport.TextInput.HasValue);
+        AccessibilityTextInputSnapshot session = transport.TextInput.GetValueOrDefault();
+        Assert.Equal("A😀B", session.Text);
+        Assert.Equal(3, session.SelectionStart);
+        Assert.Equal(0, session.SelectionLength);
+        Assert.Equal(textBox.SemanticIdentity, session.StableId);
+        Assert.Equal(textBox.LayoutRect.X + 2 + (3 * 6), session.CaretBounds.X);
+        Assert.Equal(1, transport.BeginTextInputCount);
+        Assert.Equal(0, transport.UpdateTextInputCount);
+
+        ulong editVersion = transport.Tree!.Version;
+        Assert.True(transport.RequestTextEdit(new AccessibilityTextEditEvent(
+            editVersion,
+            textBox.SemanticIdentity,
+            "x😀y",
+            3,
+            1,
+            "Z",
+            2,
+            1)));
+        Assert.Equal("x😀y", textBox.Text);
+        Assert.Equal(3, textBox.SelectionStart);
+        Assert.Equal(1, textBox.SelectionLength);
+        Assert.Equal("Z", textBox.CompositionText);
+        Assert.Equal(1, textBox.CompositionStart);
+        Assert.Equal(2, textBox.CompositionLength);
+        Assert.Equal(textBox.SelectionStart, transport.TextInput!.Value.SelectionStart);
+        Assert.Equal("Z", transport.TextInput.Value.CompositionText);
+        Assert.True(bridge.LastOperationSucceeded);
+
+        ulong selectionVersion = transport.Tree!.Version;
+        Assert.True(transport.RequestTextEdit(new AccessibilityTextEditEvent(
+            selectionVersion,
+            textBox.SemanticIdentity,
+            "must-not-replace",
+            2,
+            0,
+            "ignored",
+            0,
+            0,
+            AccessibilityTextEditKind.Selection)));
+        Assert.Equal("x😀y", textBox.Text);
+        Assert.Equal(1, textBox.SelectionStart);
+        Assert.Equal(0, textBox.SelectionLength);
+        Assert.Equal("Z", textBox.CompositionText);
+
+        ulong cancelVersion = transport.Tree!.Version;
+        Assert.True(transport.RequestTextEdit(new AccessibilityTextEditEvent(
+            cancelVersion,
+            textBox.SemanticIdentity,
+            "must-not-replace",
+            1,
+            1,
+            "ignored",
+            0,
+            0,
+            AccessibilityTextEditKind.CancelComposition)));
+        Assert.Equal("x😀y", textBox.Text);
+        Assert.Equal(1, textBox.SelectionStart);
+        Assert.Equal(2, textBox.SelectionLength);
+        Assert.Equal(string.Empty, textBox.CompositionText);
+
+        ulong invalidVersion = transport.Tree!.Version;
+        Assert.False(transport.RequestTextEdit(new AccessibilityTextEditEvent(
+            invalidVersion,
+            textBox.SemanticIdentity,
+            "invalid-kind",
+            0,
+            0,
+            string.Empty,
+            0,
+            0,
+            (AccessibilityTextEditKind)99)));
+        Assert.Equal("x😀y", textBox.Text);
+
+        ulong commitVersion = transport.Tree!.Version;
+        Assert.True(transport.RequestTextEdit(new AccessibilityTextEditEvent(
+            commitVersion,
+            textBox.SemanticIdentity,
+            "committed",
+            4,
+            0,
+            "ignored",
+            0,
+            0,
+            AccessibilityTextEditKind.Commit)));
+        Assert.Equal("committed", textBox.Text);
+        Assert.Equal(string.Empty, textBox.CompositionText);
+
+        ulong staleVersion = editVersion;
+        Assert.False(transport.RequestTextEdit(new AccessibilityTextEditEvent(
+            staleVersion,
+            textBox.SemanticIdentity,
+            "stale",
+            0,
+            0,
+            string.Empty,
+            0,
+            0)));
+        Assert.Equal("committed", textBox.Text);
+
+        Assert.True(transport.RequestAction(new AccessibilityActionRequest(
+            transport.Tree!.Version, textBox.SemanticIdentity, PlatformAccessibilityAction.SetValue, "changed")));
+        Assert.Equal("changed", textBox.Text);
+        host.Dispose();
+        Assert.Equal(1, transport.EndTextInputCount);
+    }
+
+    [Fact]
+    public void UiSurfaceHost_PlatformTransportFailuresDetachAndCleanFramesAllocateNothing()
+    {
+        var root = new UiPanel { Width = 120, Height = 60 };
+        var textBox = new UiTextBox("Input") { Width = 90, Height = 24 };
+        using var button = new UiButton("OK") { Width = 60, Height = 24 };
+        root.AddChild(textBox);
+        root.AddChild(button);
+        using var host = new UiSurfaceHost(new SurfaceId(510), "native-accessibility-failure", 120, 60, root);
+        var transport = new RecordingAccessibilityTransport();
+        PlatformAccessibilityBridge bridge = host.ConnectAccessibilityTransport(transport);
+        Assert.True(transport.RequestAction(new AccessibilityActionRequest(
+            transport.Tree!.Version, textBox.SemanticIdentity, PlatformAccessibilityAction.Focus)));
+        Assert.True(transport.TextInput.HasValue);
+        host.UpdateAndRender();
+        int updates = transport.UpdateCount;
+
+        AllocationGate.AssertZeroAllocation(() =>
+        {
+            _ = host.Semantics;
+            _ = host.UpdateAndRender();
+        }, warmupFrames: 5, measuredFrames: 20);
+        Assert.Equal(updates, transport.UpdateCount);
+
+        transport.FailUpdates = true;
+        button.Label = "Updated";
+        _ = host.Semantics;
+        Assert.False(bridge.IsAttached);
+        Assert.False(bridge.LastOperationSucceeded);
+        Assert.Equal(1, transport.DetachCount);
+        Assert.Equal(1, transport.EndTextInputCount);
+        Assert.False(transport.TextInput.HasValue);
+        Assert.False(transport.RequestAction(new AccessibilityActionRequest(
+            transport.Tree!.Version, button.SemanticIdentity, PlatformAccessibilityAction.Invoke)));
+    }
+
+    [Fact]
+    public void UiSurfaceHost_ReadOnlyTextBoxesDoNotStartOrAcceptNativeTextSessions()
+    {
+        var root = new UiPanel { Width = 160, Height = 80 };
+        var textBox = new UiTextBox("Read only")
+        {
+            Width = 120,
+            Height = 24,
+            AccessibleStates = UiAccessibilityState.ReadOnly
+        };
+        root.AddChild(textBox);
+        using var host = new UiSurfaceHost(new SurfaceId(511), "readonly-text-input", 160, 80, root);
+        var transport = new RecordingAccessibilityTransport();
+        PlatformAccessibilityBridge bridge = host.ConnectAccessibilityTransport(transport);
+        AccessibilityTreeSnapshot tree = transport.Tree!;
+
+        Assert.True(transport.RequestAction(new AccessibilityActionRequest(
+            tree.Version, textBox.SemanticIdentity, PlatformAccessibilityAction.Focus)));
+        Assert.False(transport.TextInput.HasValue);
+        Assert.Equal(0, transport.BeginTextInputCount);
+        Assert.False(transport.RequestAction(new AccessibilityActionRequest(
+            transport.Tree!.Version, textBox.SemanticIdentity, PlatformAccessibilityAction.SetValue, "changed")));
+        Assert.False(transport.RequestTextEdit(new AccessibilityTextEditEvent(
+            transport.Tree.Version,
+            textBox.SemanticIdentity,
+            "changed",
+            0,
+            0,
+            string.Empty,
+            0,
+            0)));
+        Assert.Equal("Read only", textBox.Text);
+        Assert.True(bridge.IsAttached);
+    }
+
+    [Fact]
+    public void UiSurfaceHost_FailedTextSessionBeginLeavesNoActiveSessionAndCanRetry()
+    {
+        var root = new UiPanel { Width = 160, Height = 80 };
+        var textBox = new UiTextBox("Type") { Width = 120, Height = 24 };
+        root.AddChild(textBox);
+        using var host = new UiSurfaceHost(new SurfaceId(512), "failed-text-session", 160, 80, root);
+        var transport = new RecordingAccessibilityTransport { FailBeginTextInput = true };
+        PlatformAccessibilityBridge bridge = host.ConnectAccessibilityTransport(transport);
+
+        Assert.True(transport.RequestAction(new AccessibilityActionRequest(
+            transport.Tree!.Version, textBox.SemanticIdentity, PlatformAccessibilityAction.Focus)));
+        Assert.False(transport.TextInput.HasValue);
+        Assert.Equal(1, transport.BeginTextInputCount);
+        Assert.Equal(0, transport.UpdateTextInputCount);
+        Assert.False(bridge.LastOperationSucceeded);
+        Assert.False(transport.RequestTextEdit(new AccessibilityTextEditEvent(
+            transport.Tree!.Version,
+            textBox.SemanticIdentity,
+            "not accepted",
+            0,
+            0,
+            string.Empty,
+            0,
+            0)));
+
+        transport.FailBeginTextInput = false;
+        textBox.SelectionStart = 1;
+        _ = host.Semantics;
+        Assert.True(transport.TextInput.HasValue);
+        Assert.Equal(2, transport.BeginTextInputCount);
+        Assert.Equal(0, transport.UpdateTextInputCount);
+        Assert.True(bridge.LastOperationSucceeded);
+    }
+
+    [Fact]
     public void UiSurfaceHost_PublishesAutomaticSemanticsAndRoutesAccessibilityActions()
     {
         var root = new UiPanel { Width = 240, Height = 120, Id = "root" };
@@ -334,5 +645,89 @@ public sealed class UiAccessibilityTests
             UpdateCount++;
             LastTree = tree;
         }
+    }
+
+    private sealed class RecordingAccessibilityTransport : IPlatformAccessibilityTransport
+    {
+        private Func<AccessibilityActionRequest, bool>? _actionHandler;
+        private Func<AccessibilityTextEditEvent, bool>? _textEditHandler;
+
+        public AccessibilityTreeSnapshot? Tree { get; private set; }
+        public AccessibilityTextInputSnapshot? TextInput { get; private set; }
+        public List<AccessibilityAnnouncement> Announcements { get; } = [];
+        public int UpdateCount { get; private set; }
+        public int DetachCount { get; private set; }
+        public int EndTextInputCount { get; private set; }
+        public int BeginTextInputCount { get; private set; }
+        public int UpdateTextInputCount { get; private set; }
+        public bool FailUpdates { get; set; }
+        public bool FailBeginTextInput { get; set; }
+
+        public bool Attach(
+            AccessibilityTreeSnapshot tree,
+            Func<AccessibilityActionRequest, bool> actionHandler,
+            Func<AccessibilityTextEditEvent, bool> textEditHandler)
+        {
+            Tree = tree;
+            _actionHandler = actionHandler;
+            _textEditHandler = textEditHandler;
+            return true;
+        }
+
+        public bool UpdateTree(AccessibilityTreeSnapshot tree)
+        {
+            UpdateCount++;
+            if (FailUpdates)
+            {
+                return false;
+            }
+
+            Tree = tree;
+            return true;
+        }
+
+        public bool Announce(AccessibilityAnnouncement announcement)
+        {
+            Announcements.Add(announcement);
+            return true;
+        }
+
+        public bool BeginTextInput(AccessibilityTextInputSnapshot snapshot)
+        {
+            BeginTextInputCount++;
+            if (FailBeginTextInput)
+            {
+                return false;
+            }
+
+            TextInput = snapshot;
+            return true;
+        }
+
+        public bool UpdateTextInput(AccessibilityTextInputSnapshot snapshot)
+        {
+            UpdateTextInputCount++;
+            TextInput = snapshot;
+            return true;
+        }
+
+        public void EndTextInput(Guid stableId)
+        {
+            EndTextInputCount++;
+            TextInput = null;
+        }
+
+        public void Detach()
+        {
+            DetachCount++;
+            _actionHandler = null;
+            _textEditHandler = null;
+        }
+
+        public bool RequestAction(AccessibilityActionRequest request) =>
+            _actionHandler?.Invoke(request) ?? false;
+
+        public bool RequestTextEdit(AccessibilityTextEditEvent edit) =>
+            _textEditHandler?.Invoke(edit) ?? false;
     }
 }

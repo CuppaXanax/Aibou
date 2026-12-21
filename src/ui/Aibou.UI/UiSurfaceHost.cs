@@ -14,6 +14,7 @@ public sealed class UiSurfaceHost : IDisposable
     private UiButton? _pressedButton;
     private UiSemanticTree? _semanticTree;
     private IAccessibilityBridge? _accessibilityBridge;
+    private PlatformAccessibilityBridge? _ownedPlatformAccessibilityBridge;
     private ulong _semanticVersion;
 
     /// <summary>
@@ -70,6 +71,9 @@ public sealed class UiSurfaceHost : IDisposable
                 return;
             }
 
+            _ownedPlatformAccessibilityBridge?.Dispose();
+            _ownedPlatformAccessibilityBridge = null;
+            _accessibilityBridge = null;
             UiSemanticTree tree = Semantics;
             _accessibilityBridge = value;
             if (value is not null)
@@ -77,6 +81,23 @@ public sealed class UiSurfaceHost : IDisposable
                 value.UpdateTree(tree);
             }
         }
+    }
+
+    /// <summary>Connects an optional platform-native accessibility transport to this host.</summary>
+    /// <param name="transport">The platform-neutral transport capability.</param>
+    /// <returns>The bridge adapting this UI host to the transport.</returns>
+    public PlatformAccessibilityBridge ConnectAccessibilityTransport(IPlatformAccessibilityTransport transport)
+    {
+        ArgumentNullException.ThrowIfNull(transport);
+        _ownedPlatformAccessibilityBridge?.Dispose();
+        _ownedPlatformAccessibilityBridge = null;
+        _accessibilityBridge = null;
+        UiSemanticTree tree = Semantics;
+        var bridge = new PlatformAccessibilityBridge(this, transport);
+        _accessibilityBridge = bridge;
+        _ownedPlatformAccessibilityBridge = bridge;
+        bridge.UpdateTree(tree);
+        return bridge;
     }
 
     /// <summary>Gets or sets the surface clear color applied before rendering dirty frames.</summary>
@@ -138,6 +159,9 @@ public sealed class UiSurfaceHost : IDisposable
     public void Dispose()
     {
         Surface.PointerEventHandler = null;
+        _ownedPlatformAccessibilityBridge?.Dispose();
+        _ownedPlatformAccessibilityBridge = null;
+        _accessibilityBridge = null;
         FocusManager.Dispose();
     }
 
@@ -459,6 +483,12 @@ public sealed class UiSurfaceHost : IDisposable
 
     private static bool SetValue(UiElement element, string? value)
     {
+        if (element is UiTextBox textBox)
+        {
+            textBox.Text = value ?? string.Empty;
+            return true;
+        }
+
         element.AccessibleValue = value ?? string.Empty;
         return true;
     }

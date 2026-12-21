@@ -134,8 +134,8 @@ Aibou.UI.UiText
 Aibou.UI.UiText.BindText(R3.Observable<string!>! source) -> System.IDisposable!
 Aibou.UI.UiText.FontScale.get -> int
 Aibou.UI.UiText.FontScale.set -> void
-Aibou.UI.UiText.Text.get -> string!
-Aibou.UI.UiText.Text.set -> void
+virtual Aibou.UI.UiText.Text.get -> string!
+virtual Aibou.UI.UiText.Text.set -> void
 Aibou.UI.UiText.TextColor.get -> Aibou.UI.UiColor
 Aibou.UI.UiText.TextColor.set -> void
 Aibou.UI.UiText.UiText() -> void
@@ -168,6 +168,29 @@ static Aibou.UI.UiColor.White.get -> Aibou.UI.UiColor
 static Aibou.UI.UiColor.Yellow.get -> Aibou.UI.UiColor
 static Aibou.UI.UiRect.Empty.get -> Aibou.UI.UiRect
 static Aibou.UI.UiThickness.Zero.get -> Aibou.UI.UiThickness
+Aibou.UI.PlatformAccessibilityBridge
+Aibou.UI.PlatformAccessibilityBridge.Announce(string! text, Aibou.Platform.PlatformAccessibilityPoliteness politeness = Aibou.Platform.PlatformAccessibilityPoliteness.Polite) -> bool
+Aibou.UI.PlatformAccessibilityBridge.CurrentTree.get -> Aibou.Platform.AccessibilityTreeSnapshot?
+Aibou.UI.PlatformAccessibilityBridge.Dispose() -> void
+Aibou.UI.PlatformAccessibilityBridge.IsAttached.get -> bool
+Aibou.UI.PlatformAccessibilityBridge.LastOperationSucceeded.get -> bool
+Aibou.UI.PlatformAccessibilityBridge.UpdateTree(Aibou.UI.UiSemanticTree! tree) -> void
+Aibou.UI.UiTextBox
+Aibou.UI.UiTextBox.CompositionLength.get -> int
+Aibou.UI.UiTextBox.CompositionLength.set -> void
+Aibou.UI.UiTextBox.CompositionStart.get -> int
+Aibou.UI.UiTextBox.CompositionStart.set -> void
+Aibou.UI.UiTextBox.CompositionText.get -> string!
+Aibou.UI.UiTextBox.CompositionText.set -> void
+Aibou.UI.UiTextBox.SelectionLength.get -> int
+Aibou.UI.UiTextBox.SelectionLength.set -> void
+Aibou.UI.UiTextBox.SelectionStart.get -> int
+Aibou.UI.UiTextBox.SelectionStart.set -> void
+override Aibou.UI.UiTextBox.Text.get -> string!
+override Aibou.UI.UiTextBox.Text.set -> void
+Aibou.UI.UiTextBox.UiTextBox() -> void
+Aibou.UI.UiTextBox.UiTextBox(string! text) -> void
+Aibou.UI.UiSurfaceHost.ConnectAccessibilityTransport(Aibou.Platform.IPlatformAccessibilityTransport! transport) -> Aibou.UI.PlatformAccessibilityBridge!
 Aibou.UI.IAccessibilityBridge
 Aibou.UI.IAccessibilityBridge.UpdateTree(Aibou.UI.UiSemanticTree! tree) -> void
 Aibou.UI.UiAccessibilityAction

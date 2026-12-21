@@ -30,7 +30,7 @@ public class UiText : UiElement
     }
 
     /// <summary>Gets or sets the displayed text string.</summary>
-    public string Text
+    public virtual string Text
     {
         get => _text;
         set
