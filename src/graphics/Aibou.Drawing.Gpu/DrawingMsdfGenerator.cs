@@ -8,8 +8,15 @@ public static class DrawingMsdfGenerator
     private const float CanonicalFontSize = 48f;
     private const float DistanceRange = 4f;
     private const float CurveTolerance = 0.05f;
+    private const float EndpointProbeDistance = 0.001f;
     private const int Padding = 4;
     private const int MaximumDimension = 4096;
+    private const int ChannelCount = 3;
+    private const int RedGreenPair = 3;
+    private const int GreenBluePair = 6;
+    private const int BlueRedPair = 5;
+    private const float IntersectionTolerance = 0.00001f;
+    private static readonly int[] ChannelPairs = [RedGreenPair, GreenBluePair, BlueRedPair];
 
     /// <summary>Generates a canonical 48-pixel-per-em multichannel distance raster for a glyph.</summary>
     /// <param name="face">The font face that supplies the glyph outline.</param>
@@ -40,7 +47,7 @@ public static class DrawingMsdfGenerator
         }
 
         DrawingContour[] contours = DrawingPathFlattener.Flatten(path, CurveTolerance);
-        List<DistanceEdge> edges = [];
+        List<RawEdge> outlineEdges = [];
         float minX = float.PositiveInfinity, minY = float.PositiveInfinity;
         float maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
         foreach (DrawingContour contour in contours)
@@ -65,11 +72,17 @@ public static class DrawingMsdfGenerator
                 maxY = MathF.Max(maxY, point.Y);
             }
 
-            AddColoredEdges(points, edges);
+            AddColoredEdges(points, outlineEdges);
         }
 
-        if (edges.Count == 0 || !float.IsFinite(minX) || !float.IsFinite(minY) ||
+        if (outlineEdges.Count == 0 || !float.IsFinite(minX) || !float.IsFinite(minY) ||
             !float.IsFinite(maxX) || !float.IsFinite(maxY))
+        {
+            return null;
+        }
+
+        List<DistanceEdge> edges = BuildBoundaryEdges(outlineEdges, contours, path.FillRule);
+        if (edges.Count == 0)
         {
             return null;
         }
@@ -114,39 +127,57 @@ public static class DrawingMsdfGenerator
             {
                 float sampleX = left + x + 0.5f;
                 Vector2 sample = new(sampleX, sampleY);
+                bool pixelInside = IsInside(sample, contours, path.FillRule);
+                float sign = pixelInside ? 1f : -1f;
                 float overallDistanceSquared = float.PositiveInfinity;
-                float redDistanceSquared = float.PositiveInfinity;
-                float greenDistanceSquared = float.PositiveInfinity;
-                float blueDistanceSquared = float.PositiveInfinity;
+                float redDistance = float.PositiveInfinity;
+                float greenDistance = float.PositiveInfinity;
+                float blueDistance = float.PositiveInfinity;
                 foreach (DistanceEdge edge in edgeArray)
                 {
-                    float distanceSquared = DistanceSquared(sample, edge.Start, edge.End);
+                    float projection = Vector2.Dot(sample - edge.Start, edge.Direction);
+                    float clampedProjection = Math.Clamp(projection, 0, edge.Length);
+                    Vector2 nearest = edge.Start + edge.Direction * clampedProjection;
+                    Vector2 delta = sample - nearest;
+                    float distanceSquared = Vector2.Dot(delta, delta);
                     if (distanceSquared < overallDistanceSquared)
                     {
                         overallDistanceSquared = distanceSquared;
                     }
 
-                    if ((edge.Color & 1) != 0 && distanceSquared < redDistanceSquared)
+                    float signedDistance = sign * MathF.Sqrt(distanceSquared);
+                    if (edge.StartPseudoAllowed && projection < 0 && projection >= -DistanceRange * 2f)
                     {
-                        redDistanceSquared = distanceSquared;
+                        signedDistance = ApplyEndpointPseudoDistance(
+                            sample, edge.Start, edge.Direction, edge.InteriorLeft, signedDistance);
+                    }
+                    else if (edge.EndPseudoAllowed && projection > edge.Length && projection <= edge.Length + DistanceRange * 2f)
+                    {
+                        signedDistance = ApplyEndpointPseudoDistance(
+                            sample, edge.End, edge.Direction, edge.InteriorLeft, signedDistance);
                     }
 
-                    if ((edge.Color & 2) != 0 && distanceSquared < greenDistanceSquared)
+                    if ((edge.Color & 1) != 0)
                     {
-                        greenDistanceSquared = distanceSquared;
+                        redDistance = SelectChannelDistance(redDistance, signedDistance, pixelInside);
                     }
 
-                    if ((edge.Color & 4) != 0 && distanceSquared < blueDistanceSquared)
+                    if ((edge.Color & 2) != 0)
                     {
-                        blueDistanceSquared = distanceSquared;
+                        greenDistance = SelectChannelDistance(greenDistance, signedDistance, pixelInside);
+                    }
+
+                    if ((edge.Color & 4) != 0)
+                    {
+                        blueDistance = SelectChannelDistance(blueDistance, signedDistance, pixelInside);
                     }
                 }
 
-                float sign = IsInside(sampleX, sampleY, contours, path.FillRule) ? 1f : -1f;
+                float fallbackDistance = (pixelInside ? 1f : -1f) * MathF.Sqrt(overallDistanceSquared);
                 int pixel = row + x * 4;
-                pixels[pixel] = EncodeDistance(MathF.Sqrt(float.IsFinite(redDistanceSquared) ? redDistanceSquared : overallDistanceSquared), sign);
-                pixels[pixel + 1] = EncodeDistance(MathF.Sqrt(float.IsFinite(greenDistanceSquared) ? greenDistanceSquared : overallDistanceSquared), sign);
-                pixels[pixel + 2] = EncodeDistance(MathF.Sqrt(float.IsFinite(blueDistanceSquared) ? blueDistanceSquared : overallDistanceSquared), sign);
+                pixels[pixel] = EncodeDistance(float.IsFinite(redDistance) ? redDistance : fallbackDistance);
+                pixels[pixel + 1] = EncodeDistance(float.IsFinite(greenDistance) ? greenDistance : fallbackDistance);
+                pixels[pixel + 2] = EncodeDistance(float.IsFinite(blueDistance) ? blueDistance : fallbackDistance);
                 pixels[pixel + 3] = 255;
             }
         }
@@ -156,59 +187,225 @@ public static class DrawingMsdfGenerator
         return new DrawingGlyphRaster(pixels, info);
     }
 
-    private static void AddColoredEdges(ReadOnlySpan<Vector2> points, List<DistanceEdge> edges)
+    private static void AddColoredEdges(ReadOnlySpan<Vector2> points, List<RawEdge> edges)
     {
         int segmentCount = points.Length - 1;
         Span<int> corners = segmentCount <= 256 ? stackalloc int[segmentCount] : new int[segmentCount];
+        Span<int> colors = segmentCount <= 256 ? stackalloc int[segmentCount] : new int[segmentCount];
+        Span<bool> cornerVertices = segmentCount <= 256 ? stackalloc bool[segmentCount] : new bool[segmentCount];
         int cornerCount = 0;
         for (int i = 0; i < segmentCount; i++)
         {
             Vector2 previous = points[(i + segmentCount - 1) % segmentCount];
             Vector2 current = points[i];
             Vector2 next = points[(i + 1) % segmentCount];
-            Vector2 incoming = Vector2.Normalize(current - previous);
-            Vector2 outgoing = Vector2.Normalize(next - current);
-            if (Vector2.Dot(incoming, outgoing) < 0.8f)
+            Vector2 incoming = current - previous;
+            Vector2 outgoing = next - current;
+            float incomingLengthSquared = incoming.LengthSquared();
+            float outgoingLengthSquared = outgoing.LengthSquared();
+            if (incomingLengthSquared <= 1e-12f || outgoingLengthSquared <= 1e-12f)
+            {
+                continue;
+            }
+
+            float dot = Vector2.Dot(incoming, outgoing) / MathF.Sqrt(incomingLengthSquared * outgoingLengthSquared);
+            if (dot < 0.8f)
             {
                 corners[cornerCount++] = i;
+                cornerVertices[i] = true;
             }
         }
 
-        if (cornerCount < 2)
+        if (cornerCount == 0)
         {
             for (int i = 0; i < segmentCount; i++)
             {
-                AppendEdge(points, segmentCount, i, 1 << (i * 3 / segmentCount), edges);
+                colors[i] = ChannelPairs[Math.Min(ChannelPairs.Length - 1, i * ChannelCount / segmentCount)];
             }
-            return;
+        }
+        else if (cornerCount == 1)
+        {
+            int split = (corners[0] + segmentCount / 2) % segmentCount;
+            SetSectionColors(colors, segmentCount, corners[0], split, RedGreenPair);
+            SetSectionColors(colors, segmentCount, split, corners[0], GreenBluePair);
+        }
+        else
+        {
+            for (int corner = 0; corner < cornerCount; corner++)
+            {
+                int start = corners[corner];
+                int end = corners[(corner + 1) % cornerCount];
+                SetSectionColors(colors, segmentCount, start, end, GetSectionColor(corner, cornerCount));
+            }
         }
 
-        for (int corner = 0; corner < cornerCount; corner++)
+        for (int i = 0; i < segmentCount; i++)
         {
-            int start = corners[corner];
-            int end = corners[(corner + 1) % cornerCount];
-            int color = cornerCount == 2 ? (corner == 0 ? 3 : 6) : 1 << (corner % 3);
-            int segment = start;
-            do
-            {
-                AppendEdge(points, segmentCount, segment, color, edges);
-                segment = (segment + 1) % segmentCount;
-            }
-            while (segment != end);
+            int previous = (i + segmentCount - 1) % segmentCount;
+            int next = (i + 1) % segmentCount;
+            bool startPseudoAllowed = cornerVertices[i] || colors[i] != colors[previous];
+            bool endPseudoAllowed = cornerVertices[next] || colors[i] != colors[next];
+            AppendRawEdge(points, segmentCount, i, colors[i], startPseudoAllowed, endPseudoAllowed, edges);
         }
     }
 
-    private static void AppendEdge(ReadOnlySpan<Vector2> points, int segmentCount, int index, int color, List<DistanceEdge> edges)
+    private static int GetSectionColor(int index, int sectionCount)
+    {
+        int colorIndex = index % ChannelPairs.Length;
+        if (sectionCount > 2 && sectionCount % ChannelPairs.Length == 1 && index == sectionCount - 1)
+        {
+            colorIndex = 1;
+        }
+
+        return ChannelPairs[colorIndex];
+    }
+
+    private static void SetSectionColors(Span<int> colors, int segmentCount, int start, int end, int color)
+    {
+        int segment = start;
+        do
+        {
+            colors[segment] = color;
+            segment = (segment + 1) % segmentCount;
+        }
+        while (segment != end);
+    }
+
+    private static void AppendRawEdge(
+        ReadOnlySpan<Vector2> points,
+        int segmentCount,
+        int index,
+        int color,
+        bool startPseudoAllowed,
+        bool endPseudoAllowed,
+        List<RawEdge> edges)
     {
         Vector2 start = points[index];
         Vector2 end = points[(index + 1) % segmentCount];
         if (start != end)
         {
-            edges.Add(new DistanceEdge(start, end, color));
+            edges.Add(new RawEdge(start, end, color, startPseudoAllowed, endPseudoAllowed));
         }
     }
 
-    private static bool IsInside(float x, float y, DrawingContour[] contours, DrawingFillRule fillRule)
+    private static List<DistanceEdge> BuildBoundaryEdges(
+        List<RawEdge> outlineEdges,
+        DrawingContour[] contours,
+        DrawingFillRule fillRule)
+    {
+        List<DistanceEdge> boundaries = [];
+        List<float> splitPoints = [0, 1];
+        for (int i = 0; i < outlineEdges.Count; i++)
+        {
+            RawEdge edge = outlineEdges[i];
+            Vector2 direction = edge.End - edge.Start;
+            float length = direction.Length();
+            if (length <= 1e-6f)
+            {
+                continue;
+            }
+
+            splitPoints.Clear();
+            splitPoints.Add(0);
+            splitPoints.Add(1);
+            for (int j = 0; j < outlineEdges.Count; j++)
+            {
+                if (i == j)
+                {
+                    continue;
+                }
+
+                AddIntersectionParameters(edge, outlineEdges[j], splitPoints);
+            }
+
+            splitPoints.Sort();
+            float previous = splitPoints[0];
+            for (int split = 1; split < splitPoints.Count; split++)
+            {
+                float next = splitPoints[split];
+                if (next - previous <= IntersectionTolerance)
+                {
+                    previous = next;
+                    continue;
+                }
+
+                Vector2 start = Vector2.Lerp(edge.Start, edge.End, previous);
+                Vector2 end = Vector2.Lerp(edge.Start, edge.End, next);
+                Vector2 segment = end - start;
+                float segmentLength = segment.Length();
+                if (segmentLength > 1e-6f)
+                {
+                    Vector2 segmentDirection = segment / segmentLength;
+                    Vector2 normal = new(-segmentDirection.Y, segmentDirection.X);
+                    Vector2 midpoint = (start + end) * 0.5f;
+                    float epsilon = MathF.Min(0.01f, segmentLength * 0.1f);
+                    bool leftInside = IsInside(midpoint + normal * epsilon, contours, fillRule);
+                    bool rightInside = IsInside(midpoint - normal * epsilon, contours, fillRule);
+                    if (leftInside != rightInside)
+                    {
+                        Vector2 outsideNormal = leftInside
+                            ? new Vector2(segmentDirection.Y, -segmentDirection.X)
+                            : new Vector2(-segmentDirection.Y, segmentDirection.X);
+                        bool splitAtStart = previous > IntersectionTolerance;
+                        bool splitAtEnd = next < 1 - IntersectionTolerance;
+                        bool startPseudoAllowed = (splitAtStart || edge.StartPseudoAllowed) && !IsInside(
+                            start - segmentDirection * EndpointProbeDistance + outsideNormal * EndpointProbeDistance,
+                            contours, fillRule);
+                        bool endPseudoAllowed = (splitAtEnd || edge.EndPseudoAllowed) && !IsInside(
+                            end + segmentDirection * EndpointProbeDistance + outsideNormal * EndpointProbeDistance,
+                            contours, fillRule);
+                        boundaries.Add(new DistanceEdge(start, end, segmentDirection, segmentLength,
+                            edge.Color, leftInside, startPseudoAllowed, endPseudoAllowed));
+                    }
+                }
+
+                previous = next;
+            }
+        }
+
+        return boundaries;
+    }
+
+    private static void AddIntersectionParameters(RawEdge first, RawEdge second, List<float> parameters)
+    {
+        Vector2 firstDirection = first.End - first.Start;
+        Vector2 secondDirection = second.End - second.Start;
+        float denominator = Cross(firstDirection, secondDirection);
+        if (MathF.Abs(denominator) <= 1e-6f)
+        {
+            Vector2 collinearOffset = second.Start - first.Start;
+            if (MathF.Abs(Cross(collinearOffset, firstDirection)) > 1e-6f)
+            {
+                return;
+            }
+
+            float firstLengthSquared = Vector2.Dot(firstDirection, firstDirection);
+            float collinearStart = Vector2.Dot(collinearOffset, firstDirection) / firstLengthSquared;
+            float collinearEnd = Vector2.Dot(second.End - first.Start, firstDirection) / firstLengthSquared;
+            AddIfInterior(collinearStart, parameters);
+            AddIfInterior(collinearEnd, parameters);
+            return;
+        }
+
+        Vector2 offset = second.Start - first.Start;
+        float firstParameter = Cross(offset, secondDirection) / denominator;
+        float secondParameter = Cross(offset, firstDirection) / denominator;
+        if (firstParameter >= -IntersectionTolerance && firstParameter <= 1 + IntersectionTolerance &&
+            secondParameter >= -IntersectionTolerance && secondParameter <= 1 + IntersectionTolerance)
+        {
+            AddIfInterior(firstParameter, parameters);
+        }
+    }
+
+    private static void AddIfInterior(float parameter, List<float> parameters)
+    {
+        if (parameter > IntersectionTolerance && parameter < 1 - IntersectionTolerance)
+        {
+            parameters.Add(parameter);
+        }
+    }
+
+    private static bool IsInside(Vector2 point, DrawingContour[] contours, DrawingFillRule fillRule)
     {
         int winding = 0;
         bool odd = false;
@@ -219,13 +416,13 @@ public static class DrawingMsdfGenerator
             {
                 Vector2 start = points[i];
                 Vector2 end = points[i + 1];
-                if ((start.Y > y) == (end.Y > y))
+                if ((start.Y > point.Y) == (end.Y > point.Y))
                 {
                     continue;
                 }
 
-                float crossingX = start.X + (y - start.Y) * (end.X - start.X) / (end.Y - start.Y);
-                if (crossingX > x)
+                float crossingX = start.X + (point.Y - start.Y) * (end.X - start.X) / (end.Y - start.Y);
+                if (crossingX > point.X)
                 {
                     odd = !odd;
                     winding += end.Y > start.Y ? 1 : -1;
@@ -236,22 +433,55 @@ public static class DrawingMsdfGenerator
         return fillRule == DrawingFillRule.EvenOdd ? odd : winding != 0;
     }
 
-    private static float DistanceSquared(Vector2 point, Vector2 start, Vector2 end)
+    private static float ApplyEndpointPseudoDistance(
+        Vector2 point,
+        Vector2 endpoint,
+        Vector2 unitDirection,
+        bool interiorLeft,
+        float signedDistance)
     {
-        Vector2 segment = end - start;
-        float lengthSquared = Vector2.Dot(segment, segment);
-        float t = lengthSquared > 0
-            ? Math.Clamp(Vector2.Dot(point - start, segment) / lengthSquared, 0, 1)
-            : 0;
-        Vector2 delta = point - (start + t * segment);
-        return Vector2.Dot(delta, delta);
+        Vector2 delta = point - endpoint;
+        float orientedPseudoDistance = Cross(unitDirection, delta) * (interiorLeft ? 1 : -1);
+        return MathF.Abs(orientedPseudoDistance) < MathF.Abs(signedDistance)
+            ? orientedPseudoDistance
+            : signedDistance;
     }
 
-    private static byte EncodeDistance(float distance, float sign)
+    private static float SelectChannelDistance(float current, float candidate, bool inside)
     {
-        float encoded = Math.Clamp(0.5f + sign * MathF.Min(distance, DistanceRange) / (DistanceRange * 2f), 0, 1);
+        bool currentMatchesInside = (current >= 0) == inside;
+        bool candidateMatchesInside = (candidate >= 0) == inside;
+        if (candidateMatchesInside != currentMatchesInside)
+        {
+            return candidateMatchesInside ? candidate : current;
+        }
+
+        return MathF.Abs(candidate) < MathF.Abs(current) ? candidate : current;
+    }
+
+    private static float Cross(Vector2 left, Vector2 right) => left.X * right.Y - left.Y * right.X;
+
+    private static byte EncodeDistance(float signedDistance)
+    {
+        float encoded = Math.Clamp(0.5f + Math.Clamp(signedDistance, -DistanceRange, DistanceRange) /
+            (DistanceRange * 2f), 0, 1);
         return (byte)MathF.Round(encoded * 255f);
     }
 
-    private readonly record struct DistanceEdge(Vector2 Start, Vector2 End, int Color);
+    private readonly record struct RawEdge(
+        Vector2 Start,
+        Vector2 End,
+        int Color,
+        bool StartPseudoAllowed,
+        bool EndPseudoAllowed);
+
+    private readonly record struct DistanceEdge(
+        Vector2 Start,
+        Vector2 End,
+        Vector2 Direction,
+        float Length,
+        int Color,
+        bool InteriorLeft,
+        bool StartPseudoAllowed,
+        bool EndPseudoAllowed);
 }
