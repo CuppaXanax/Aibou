@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 
 namespace Aibou.Drawing;
@@ -72,7 +73,7 @@ public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerning
     /// <inheritdoc />
     public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize)
     {
-        return TryResolveGlyph(glyphId, out IDrawingFontFace face, out uint childGlyphId)
+        return TryResolveGlyph(glyphId, out IDrawingFontFace? face, out uint childGlyphId)
             ? face.GetGlyphMetrics(childGlyphId, fontSize)
             : default;
     }
@@ -81,7 +82,7 @@ public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerning
     public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize, DrawingFontVariations variations)
     {
         ArgumentNullException.ThrowIfNull(variations);
-        if (!TryResolveGlyph(glyphId, out IDrawingFontFace face, out uint childGlyphId))
+        if (!TryResolveGlyph(glyphId, out IDrawingFontFace? face, out uint childGlyphId))
         {
             return default;
         }
@@ -95,7 +96,7 @@ public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerning
     public bool TryGetGlyphOutline(uint glyphId, float fontSize, DrawingPathBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        return TryResolveGlyph(glyphId, out IDrawingFontFace face, out uint childGlyphId) &&
+        return TryResolveGlyph(glyphId, out IDrawingFontFace? face, out uint childGlyphId) &&
             face.TryGetGlyphOutline(childGlyphId, fontSize, builder);
     }
 
@@ -108,7 +109,7 @@ public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerning
     {
         ArgumentNullException.ThrowIfNull(variations);
         ArgumentNullException.ThrowIfNull(builder);
-        if (!TryResolveGlyph(glyphId, out IDrawingFontFace face, out uint childGlyphId))
+        if (!TryResolveGlyph(glyphId, out IDrawingFontFace? face, out uint childGlyphId))
         {
             return false;
         }
@@ -136,12 +137,13 @@ public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerning
         return (uint)index < (uint)_faces.Length ? index : -1;
     }
 
-    internal bool TryResolveGlyph(uint glyphId, out IDrawingFontFace face, out uint childGlyphId)
+    /// <summary>Resolves a chain glyph to the underlying face and its local glyph ID for face-specific rendering.</summary>
+    public bool TryResolveGlyph(uint glyphId, [NotNullWhen(true)] out IDrawingFontFace? face, out uint childGlyphId)
     {
         int index = FaceIndex(glyphId);
         if (index < 0)
         {
-            face = null!;
+            face = null;
             childGlyphId = 0;
             return false;
         }

@@ -449,6 +449,7 @@ Aibou.Drawing.DrawingFontFallbackChain.UnitsPerEm.get -> float
 Aibou.Drawing.DrawingFontFallbackChain.GetGlyphMetrics(uint glyphId, float fontSize) -> Aibou.Drawing.DrawingGlyphMetrics
 Aibou.Drawing.DrawingFontFallbackChain.GetKerning(uint leftGlyphId, uint rightGlyphId, float fontSize) -> float
 Aibou.Drawing.DrawingFontFallbackChain.TryGetGlyphId(int codePoint, out uint glyphId) -> bool
+Aibou.Drawing.DrawingFontFallbackChain.TryResolveGlyph(uint glyphId, out Aibou.Drawing.IDrawingFontFace? face, out uint childGlyphId) -> bool
 Aibou.Drawing.DrawingFontFallbackChain.TryGetGlyphOutline(uint glyphId, float fontSize, Aibou.Drawing.DrawingPathBuilder! builder) -> bool
 Aibou.Drawing.DrawingGlyphCache
 Aibou.Drawing.DrawingGlyphCache.DrawingGlyphCache(int maxEntries = 512) -> void

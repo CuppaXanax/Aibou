@@ -498,6 +498,10 @@ public sealed class DrawingTypographyTests
         VectorBuiltinFontFace child = new();
         DrawingFontFallbackChain composite = new(missingPrimary, child);
         Assert.True(composite.TryGetGlyphId('B', out uint compositeGlyph));
+        Assert.True(composite.TryResolveGlyph(compositeGlyph, out IDrawingFontFace? resolved, out uint localId));
+        Assert.Same(child, resolved);
+        Assert.Equal((uint)'B', localId);
+        Assert.False(composite.TryResolveGlyph(0, out _, out _));
         DrawingGlyphCacheVariant variant = new(DrawingFontHintingMode.Normal,
             DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied,
             fractionalOffset: new Vector2(0.25f, 0), variations: new DrawingFontVariations(

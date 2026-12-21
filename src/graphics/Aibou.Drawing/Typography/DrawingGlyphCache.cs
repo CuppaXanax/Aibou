@@ -348,7 +348,7 @@ public sealed class DrawingGlyphCache : IDisposable
 
         if (face is DrawingFontFallbackChain chain)
         {
-            if (chain.TryResolveGlyph(glyphId, out IDrawingFontFace childFace, out uint childGlyphId))
+            if (chain.TryResolveGlyph(glyphId, out IDrawingFontFace? childFace, out uint childGlyphId))
             {
                 face = childFace;
                 glyphId = childGlyphId;
