@@ -12,6 +12,8 @@ internal sealed unsafe class WindowsAccessibilityTransport : IPlatformAccessibil
     private Func<AccessibilityActionRequest, bool>? _actionHandler;
     private Func<AccessibilityTextEditEvent, bool>? _textEditHandler;
     private AccessibilityTextInputSnapshot? _textInput;
+    private WindowsUiaRootProvider? _rootProvider;
+    private long _attachmentGeneration;
     private bool _attached;
     private bool _disposed;
 
@@ -27,6 +29,8 @@ internal sealed unsafe class WindowsAccessibilityTransport : IPlatformAccessibil
     internal nint NativeHandle => _window?.NativeHandle ?? nint.Zero;
     internal float DpiScale => _window?.DpiScale ?? 1;
     internal ulong TreeVersion => Volatile.Read(ref _tree)?.Version ?? 0;
+    internal WindowsUiaRootProvider? RootProvider => Volatile.Read(ref _rootProvider);
+    internal long AttachmentGeneration => Volatile.Read(ref _attachmentGeneration);
     internal bool IsAttached => Volatile.Read(ref _attached);
 
     public bool Attach(
@@ -46,6 +50,8 @@ internal sealed unsafe class WindowsAccessibilityTransport : IPlatformAccessibil
         _tree = tree;
         _actionHandler = actionHandler;
         _textEditHandler = textEditHandler;
+        long generation = Interlocked.Increment(ref _attachmentGeneration);
+        _rootProvider = new WindowsUiaRootProvider(this, tree.Root.StableId, generation);
         Volatile.Write(ref _attached, true);
         return true;
     }
@@ -59,6 +65,14 @@ internal sealed unsafe class WindowsAccessibilityTransport : IPlatformAccessibil
         }
 
         Volatile.Write(ref _tree, tree);
+        WindowsUiaRootProvider? currentRoot = RootProvider;
+        if (currentRoot is null || currentRoot.RootStableId != tree.Root.StableId)
+        {
+            Volatile.Write(
+                ref _rootProvider,
+                new WindowsUiaRootProvider(this, tree.Root.StableId, AttachmentGeneration));
+        }
+
         return true;
     }
 
@@ -78,7 +92,12 @@ internal sealed unsafe class WindowsAccessibilityTransport : IPlatformAccessibil
                 return false;
             }
 
-            var provider = new WindowsUiaNodeProvider(this, tree.Root, tree.Version);
+            WindowsUiaRootProvider? provider = RootProvider;
+            if (provider is null || !provider.IsAvailable)
+            {
+                return false;
+            }
+
             nint rawProvider = (nint)ComInterfaceMarshaller<IRawElementProviderSimple>.ConvertToUnmanaged(provider);
             nint displayString = nint.Zero;
             nint activityId = nint.Zero;
@@ -179,6 +198,7 @@ internal sealed unsafe class WindowsAccessibilityTransport : IPlatformAccessibil
 
         Volatile.Write(ref _attached, false);
         _tree = null;
+        Volatile.Write(ref _rootProvider, null);
         _textInput = null;
         _actionHandler = null;
         _textEditHandler = null;
@@ -193,7 +213,12 @@ internal sealed unsafe class WindowsAccessibilityTransport : IPlatformAccessibil
             return nint.Zero;
         }
 
-        var provider = new WindowsUiaNodeProvider(this, root, tree.Version);
+        WindowsUiaRootProvider? provider = RootProvider;
+        if (provider is null || !provider.IsAvailable)
+        {
+            return nint.Zero;
+        }
+
         nint rawProvider = (nint)ComInterfaceMarshaller<IRawElementProviderSimple>.ConvertToUnmanaged(provider);
         try
         {
@@ -214,35 +239,106 @@ internal sealed unsafe class WindowsAccessibilityTransport : IPlatformAccessibil
         }
     }
 
-    internal bool PerformAction(
-        AccessibilityNodeSnapshot node,
-        ulong treeVersion,
-        PlatformAccessibilityAction action,
-        string? value)
+    internal int PerformAction(Guid stableId, long generation, PlatformAccessibilityAction action, string? value)
     {
-        Func<AccessibilityActionRequest, bool>? handler = _actionHandler;
-        if (!IsAttached || _disposed || handler is null)
+        if (!TryGetNode(stableId, generation, out AccessibilityNodeSnapshot node, out _))
         {
-            return false;
+            return WindowsUiaNative.ErrorNotAvailable;
         }
 
-        ulong version = treeVersion;
-        if (!IsCurrentNode(version, node.StableId))
+        if (!SupportsAction(node, action))
         {
-            return false;
+            return WindowsUiaNative.ErrorAccessDenied;
         }
 
-        return _window!.InvokeOnUiThread(() =>
+        int result = WindowsUiaNative.ErrorFailure;
+        bool dispatched = _window!.InvokeOnUiThread(() =>
         {
-            if (!IsAttached || _disposed || TreeVersion != version ||
-                !IsCurrentNode(version, node.StableId) ||
-                (_actionHandler is not { } currentHandler))
+            if (!TryGetNode(stableId, generation, out AccessibilityNodeSnapshot current, out ulong version))
             {
-                return false;
+                result = WindowsUiaNative.ErrorNotAvailable;
+                return true;
             }
 
-            return currentHandler(new AccessibilityActionRequest(version, node.StableId, action, value));
+            if (!SupportsAction(current, action))
+            {
+                result = WindowsUiaNative.ErrorAccessDenied;
+                return true;
+            }
+
+            if (_actionHandler is not { } currentHandler)
+            {
+                return true;
+            }
+
+            result = currentHandler(new AccessibilityActionRequest(version, stableId, action, value))
+                ? 0
+                : WindowsUiaNative.ErrorFailure;
+            return true;
         });
+        return dispatched ? result : WindowsUiaNative.ErrorFailure;
+    }
+
+    internal bool TryGetRoot(
+        Guid stableId,
+        long generation,
+        out AccessibilityNodeSnapshot root,
+        out ulong version)
+    {
+        AccessibilityTreeSnapshot? tree = Volatile.Read(ref _tree);
+        if (IsCurrentAttachment(generation) && tree?.Root is { } currentRoot &&
+            currentRoot.StableId == stableId)
+        {
+            root = currentRoot;
+            version = tree.Version;
+            return true;
+        }
+
+        root = null!;
+        version = 0;
+        return false;
+    }
+
+    internal bool TryGetNode(
+        Guid stableId,
+        long generation,
+        out AccessibilityNodeSnapshot node,
+        out ulong version)
+    {
+        AccessibilityTreeSnapshot? tree = Volatile.Read(ref _tree);
+        AccessibilityNodeSnapshot? current = IsCurrentAttachment(generation)
+            ? FindNode(tree?.Root, stableId)
+            : null;
+        if (tree is not null && current is not null)
+        {
+            node = current;
+            version = tree.Version;
+            return true;
+        }
+
+        node = null!;
+        version = 0;
+        return false;
+    }
+
+    internal bool TryGetParent(
+        Guid stableId,
+        long generation,
+        out AccessibilityNodeSnapshot parent,
+        out ulong version)
+    {
+        AccessibilityTreeSnapshot? tree = Volatile.Read(ref _tree);
+        if (IsCurrentAttachment(generation) &&
+            tree?.Root is { } root &&
+            TryFindParent(root, stableId, out parent))
+        {
+            version = tree.Version;
+            return true;
+        }
+
+        parent = null!;
+        version = 0;
+        return false;
     }
 
     internal void FocusWindow()
@@ -383,12 +479,6 @@ internal sealed unsafe class WindowsAccessibilityTransport : IPlatformAccessibil
         }
     }
 
-    private bool IsCurrentNode(ulong version, Guid identity)
-    {
-        AccessibilityTreeSnapshot? tree = Volatile.Read(ref _tree);
-        return tree is not null && tree.Version == version && Contains(tree.Root, identity);
-    }
-
     private bool IsCurrentEditableNode(ulong version, Guid identity)
     {
         AccessibilityTreeSnapshot? tree = Volatile.Read(ref _tree);
@@ -398,6 +488,9 @@ internal sealed unsafe class WindowsAccessibilityTransport : IPlatformAccessibil
         return node is { Role: PlatformAccessibilityRole.TextBox } &&
             (node.States & (PlatformAccessibilityState.Disabled | PlatformAccessibilityState.ReadOnly)) == 0;
     }
+
+    private bool IsCurrentAttachment(long generation)
+        => IsAttached && !_disposed && generation != 0 && generation == AttachmentGeneration;
 
     private static AccessibilityNodeSnapshot? FindNode(AccessibilityNodeSnapshot? node, Guid identity)
     {
@@ -423,6 +516,42 @@ internal sealed unsafe class WindowsAccessibilityTransport : IPlatformAccessibil
         return null;
     }
 
+    private static bool TryFindParent(
+        AccessibilityNodeSnapshot node,
+        Guid identity,
+        out AccessibilityNodeSnapshot parent)
+    {
+        for (int i = 0; i < node.Children.Count; i++)
+        {
+            AccessibilityNodeSnapshot child = node.Children[i];
+            if (child.StableId == identity)
+            {
+                parent = node;
+                return true;
+            }
+
+            if (TryFindParent(child, identity, out parent))
+            {
+                return true;
+            }
+        }
+
+        parent = null!;
+        return false;
+    }
+
+    private static bool SupportsAction(AccessibilityNodeSnapshot node, PlatformAccessibilityAction action)
+    {
+        if ((node.States & PlatformAccessibilityState.Disabled) != 0 ||
+            (node.Actions & action) == 0)
+        {
+            return false;
+        }
+
+        return action != PlatformAccessibilityAction.SetValue ||
+            (node.States & PlatformAccessibilityState.ReadOnly) == 0;
+    }
+
     private void UpdateNativeImeCaret(AccessibilityRect caretBounds)
     {
         _window?.InvokeOnUiThread(() =>
@@ -443,26 +572,4 @@ internal sealed unsafe class WindowsAccessibilityTransport : IPlatformAccessibil
         }
     }
 
-    private static bool Contains(AccessibilityNodeSnapshot? node, Guid identity)
-    {
-        if (node is null)
-        {
-            return false;
-        }
-
-        if (node.StableId == identity)
-        {
-            return true;
-        }
-
-        for (int i = 0; i < node.Children.Count; i++)
-        {
-            if (Contains(node.Children[i], identity))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 }

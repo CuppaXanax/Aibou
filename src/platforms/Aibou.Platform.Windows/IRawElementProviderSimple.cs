@@ -9,6 +9,6 @@ internal partial interface IRawElementProviderSimple
 {
     [PreserveSig] int get_ProviderOptions(out int options);
     [PreserveSig] int GetPatternProvider(int patternId, out nint provider);
-    [PreserveSig] int GetPropertyValue(int propertyId, out UiaVariant value);
+    [PreserveSig] int GetPropertyValue(int propertyId, nint value);
     [PreserveSig] int get_HostRawElementProvider(out nint provider);
 }

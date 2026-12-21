@@ -23,6 +23,11 @@ internal static unsafe partial class WindowsUiaNative
     internal const int ChildIdSelf = 0;
     internal const int NotificationKindOther = 0;
     internal const int NotificationProcessingImportantMostRecent = 2;
+    internal const int ErrorPointer = unchecked((int)0x80004003);
+    internal const int ErrorNotAvailable = unchecked((int)0x80040201);
+    internal const int ErrorAccessDenied = unchecked((int)0x80070005);
+    internal const int ErrorFailure = unchecked((int)0x80004005);
+    internal const int ErrorOutOfMemory = unchecked((int)0x8007000E);
 
     [LibraryImport("uiautomationcore.dll", EntryPoint = "UiaReturnRawElementProvider")]
     internal static partial nint ReturnRawElementProvider(nint hwnd, nuint wParam, nint lParam, nint provider);

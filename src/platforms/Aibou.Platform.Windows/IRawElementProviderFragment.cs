@@ -5,7 +5,7 @@ namespace Aibou.Platform.Windows;
 
 [GeneratedComInterface]
 [Guid("f7063da8-8359-439c-9297-bbc5299a7d87")]
-internal partial interface IRawElementProviderFragment : IRawElementProviderSimple
+internal partial interface IRawElementProviderFragment
 {
     [PreserveSig] int Navigate(int direction, out IRawElementProviderFragment? provider);
     [PreserveSig] int GetRuntimeId(out nint runtimeId);

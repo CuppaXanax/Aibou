@@ -6,29 +6,29 @@ namespace Aibou.Platform.Windows;
 
 [GeneratedComClass]
 internal sealed unsafe partial class WindowsUiaNodeProvider :
-    IRawElementProviderFragmentRoot,
+    IRawElementProviderSimple,
+    IRawElementProviderFragment,
     IInvokeProvider,
     IValueProvider
 {
     private readonly WindowsAccessibilityTransport _transport;
-    private readonly AccessibilityNodeSnapshot _node;
-    private readonly ulong _treeVersion;
-    private readonly WindowsUiaNodeProvider? _parent;
-    private readonly WindowsUiaNodeProvider? _fragmentRoot;
+    private readonly Guid _stableId;
+    private readonly long _attachmentGeneration;
+    private readonly bool _isWindowRootNode;
 
     internal WindowsUiaNodeProvider(
         WindowsAccessibilityTransport transport,
-        AccessibilityNodeSnapshot node,
-        ulong treeVersion,
-        WindowsUiaNodeProvider? parent = null,
-        WindowsUiaNodeProvider? fragmentRoot = null)
+        Guid stableId,
+        long attachmentGeneration,
+        bool isWindowRootNode = false)
     {
         _transport = transport;
-        _node = node;
-        _treeVersion = treeVersion;
-        _parent = parent;
-        _fragmentRoot = fragmentRoot ?? this;
+        _stableId = stableId;
+        _attachmentGeneration = attachmentGeneration;
+        _isWindowRootNode = isWindowRootNode;
     }
+
+    internal bool IsAvailable => TryGetNode(out _, out _);
 
     [PreserveSig]
     public int get_ProviderOptions(out int options)
@@ -41,14 +41,19 @@ internal sealed unsafe partial class WindowsUiaNodeProvider :
     public int GetPatternProvider(int patternId, out nint provider)
     {
         provider = nint.Zero;
+        if (!TryGetNode(out AccessibilityNodeSnapshot node, out _))
+        {
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
+
         if (patternId == WindowsUiaNative.InvokePatternId &&
-            (_node.Actions & PlatformAccessibilityAction.Invoke) != 0)
+            (node.Actions & PlatformAccessibilityAction.Invoke) != 0)
         {
             provider = (nint)ComInterfaceMarshaller<IInvokeProvider>.ConvertToUnmanaged(this);
         }
         else if (patternId == WindowsUiaNative.ValuePatternId &&
-            (_node.Role == PlatformAccessibilityRole.TextBox ||
-             (_node.Actions & PlatformAccessibilityAction.SetValue) != 0))
+            (node.Role == PlatformAccessibilityRole.TextBox ||
+             (node.Actions & PlatformAccessibilityAction.SetValue) != 0))
         {
             provider = (nint)ComInterfaceMarshaller<IValueProvider>.ConvertToUnmanaged(this);
         }
@@ -57,66 +62,110 @@ internal sealed unsafe partial class WindowsUiaNodeProvider :
     }
 
     [PreserveSig]
-    public int GetPropertyValue(int propertyId, out UiaVariant value)
+    public int GetPropertyValue(int propertyId, nint value)
     {
-        value = propertyId switch
+        if (value == nint.Zero)
         {
-            WindowsUiaNative.ControlTypePropertyId => UiaVariant.FromInt(ControlType),
-            WindowsUiaNative.NamePropertyId => UiaVariant.FromString(
-                string.IsNullOrEmpty(_node.Label) ? _node.Value : _node.Label),
-            WindowsUiaNative.AutomationIdPropertyId => UiaVariant.FromString(_node.Id),
-            WindowsUiaNative.HasKeyboardFocusPropertyId => UiaVariant.FromBool(
-                (_node.States & PlatformAccessibilityState.Focused) != 0),
-            WindowsUiaNative.IsKeyboardFocusablePropertyId => UiaVariant.FromBool(
-                (_node.Actions & PlatformAccessibilityAction.Focus) != 0),
-            WindowsUiaNative.IsEnabledPropertyId => UiaVariant.FromBool(
-                (_node.States & PlatformAccessibilityState.Disabled) == 0),
-            WindowsUiaNative.IsControlElementPropertyId => UiaVariant.FromBool(true),
-            WindowsUiaNative.IsContentElementPropertyId => UiaVariant.FromBool(
-                _node.Role is not PlatformAccessibilityRole.Panel),
-            WindowsUiaNative.LiveSettingPropertyId => UiaVariant.FromInt((int)_node.Politeness),
-            _ => default
-        };
+            return WindowsUiaNative.ErrorPointer;
+        }
+
+        if (!TryGetNode(out AccessibilityNodeSnapshot node, out _))
+        {
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
+
+        switch (propertyId)
+        {
+            case WindowsUiaNative.ControlTypePropertyId:
+                WindowsVariant.WriteInt32(value, ControlType(node.Role));
+                break;
+            case WindowsUiaNative.NamePropertyId:
+                WindowsVariant.WriteString(value, string.IsNullOrEmpty(node.Label) ? node.Value : node.Label);
+                break;
+            case WindowsUiaNative.AutomationIdPropertyId:
+                WindowsVariant.WriteString(value, node.Id);
+                break;
+            case WindowsUiaNative.HasKeyboardFocusPropertyId:
+                WindowsVariant.WriteBoolean(value, (node.States & PlatformAccessibilityState.Focused) != 0);
+                break;
+            case WindowsUiaNative.IsKeyboardFocusablePropertyId:
+                WindowsVariant.WriteBoolean(value, (node.Actions & PlatformAccessibilityAction.Focus) != 0);
+                break;
+            case WindowsUiaNative.IsEnabledPropertyId:
+                WindowsVariant.WriteBoolean(value, (node.States & PlatformAccessibilityState.Disabled) == 0);
+                break;
+            case WindowsUiaNative.IsControlElementPropertyId:
+                WindowsVariant.WriteBoolean(value, true);
+                break;
+            case WindowsUiaNative.IsContentElementPropertyId:
+                WindowsVariant.WriteBoolean(value, node.Role is not PlatformAccessibilityRole.Panel);
+                break;
+            case WindowsUiaNative.LiveSettingPropertyId:
+                WindowsVariant.WriteInt32(value, (int)node.Politeness);
+                break;
+            default:
+                WindowsVariant.WriteEmpty(value);
+                break;
+        }
+
         return 0;
     }
 
     [PreserveSig]
     public int get_HostRawElementProvider(out nint provider)
-        => WindowsUiaNative.HostProviderFromHwnd(_transport.NativeHandle, out provider);
+    {
+        if (!TryGetNode(out _, out _))
+        {
+            provider = nint.Zero;
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
+
+        return WindowsUiaNative.HostProviderFromHwnd(_transport.NativeHandle, out provider);
+    }
 
     [PreserveSig]
     public int Navigate(int direction, out IRawElementProviderFragment? provider)
     {
         provider = null;
+        if (!TryGetNode(out AccessibilityNodeSnapshot node, out _))
+        {
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
+
         switch (direction)
         {
             case 0:
-                provider = _parent;
+                if (_transport.TryGetParent(node.StableId, _attachmentGeneration, out AccessibilityNodeSnapshot parent, out _))
+                {
+                    provider = CreateProvider(parent);
+                }
                 break;
             case 3:
-                if (_node.Children.Count > 0)
+                if (node.Children.Count > 0)
                 {
-                    provider = CreateChild(0);
+                    provider = CreateProvider(node.Children[0]);
                 }
                 break;
             case 4:
-                if (_node.Children.Count > 0)
+                if (node.Children.Count > 0)
                 {
-                    provider = CreateChild(_node.Children.Count - 1);
+                    provider = CreateProvider(node.Children[node.Children.Count - 1]);
                 }
                 break;
             case 1:
             case 2:
-                if (_parent is not null)
+                if (_transport.TryGetParent(node.StableId, _attachmentGeneration, out parent, out _))
                 {
-                    int index = FindSiblingIndex(_parent._node.Children, _node.StableId);
+                    int index = FindChildIndex(parent.Children, node.StableId);
                     int siblingIndex = direction == 1 ? index + 1 : index - 1;
-                    if ((uint)siblingIndex < (uint)_parent._node.Children.Count)
+                    if ((uint)siblingIndex < (uint)parent.Children.Count)
                     {
-                        provider = _parent.CreateChild(siblingIndex);
+                        provider = CreateProvider(parent.Children[siblingIndex]);
                     }
                 }
                 break;
+            default:
+                return WindowsUiaNative.ErrorFailure;
         }
 
         return 0;
@@ -125,33 +174,40 @@ internal sealed unsafe partial class WindowsUiaNodeProvider :
     [PreserveSig]
     public unsafe int GetRuntimeId(out nint runtimeId)
     {
+        runtimeId = nint.Zero;
+        if (!TryGetNode(out AccessibilityNodeSnapshot node, out _))
+        {
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
+
         const int runtimeIdLength = 6;
         const int stableIdByteLength = 16;
         runtimeId = WindowsUiaNative.SafeArrayCreateVector(3, 0, runtimeIdLength);
         if (runtimeId == nint.Zero)
         {
-            return unchecked((int)0x8007000E);
+            return WindowsUiaNative.ErrorOutOfMemory;
         }
 
         Span<int> values = stackalloc int[runtimeIdLength];
         Span<byte> identity = stackalloc byte[stableIdByteLength];
-        _node.StableId.TryWriteBytes(identity);
+        node.StableId.TryWriteBytes(identity);
         values[0] = -1;
         values[1] = unchecked((int)_transport.NativeHandle);
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < stableIdByteLength / sizeof(int); i++)
         {
-            values[i + 2] = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(identity.Slice(i * 4, 4));
+            values[i + 2] = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(
+                identity.Slice(i * sizeof(int), sizeof(int)));
         }
+
         for (int i = 0; i < values.Length; i++)
         {
             int index = i;
             int item = values[i];
             if (WindowsUiaNative.SafeArrayPutElement(runtimeId, &index, &item) < 0)
             {
-                int destroyResult = WindowsUiaNative.SafeArrayDestroy(runtimeId);
-                _ = destroyResult;
+                _ = WindowsUiaNative.SafeArrayDestroy(runtimeId);
                 runtimeId = nint.Zero;
-                return unchecked((int)0x80004005);
+                return WindowsUiaNative.ErrorFailure;
             }
         }
 
@@ -161,14 +217,20 @@ internal sealed unsafe partial class WindowsUiaNodeProvider :
     [PreserveSig]
     public int get_BoundingRectangle(out UiaRect rectangle)
     {
+        if (!TryGetNode(out AccessibilityNodeSnapshot node, out _))
+        {
+            rectangle = default;
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
+
         WindowsUiaNative.NativePoint origin = GetClientOrigin();
         double scale = _transport.DpiScale;
         rectangle = new UiaRect
         {
-            Left = origin.X + _node.Bounds.X * scale,
-            Top = origin.Y + _node.Bounds.Y * scale,
-            Width = _node.Bounds.Width * scale,
-            Height = _node.Bounds.Height * scale
+            Left = origin.X + node.Bounds.X * scale,
+            Top = origin.Y + node.Bounds.Y * scale,
+            Width = node.Bounds.Width * scale,
+            Height = node.Bounds.Height * scale
         };
         return 0;
     }
@@ -176,6 +238,12 @@ internal sealed unsafe partial class WindowsUiaNodeProvider :
     [PreserveSig]
     public int GetEmbeddedFragmentRoots(out nint roots)
     {
+        if (!TryGetNode(out _, out _))
+        {
+            roots = nint.Zero;
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
+
         roots = nint.Zero;
         return 0;
     }
@@ -183,101 +251,160 @@ internal sealed unsafe partial class WindowsUiaNodeProvider :
     [PreserveSig]
     public int SetFocus()
     {
-        if ((_node.Actions & PlatformAccessibilityAction.Focus) == 0 ||
-            (_node.States & PlatformAccessibilityState.Disabled) != 0)
+        if (!TryGetNode(out AccessibilityNodeSnapshot node, out _))
         {
-            return unchecked((int)0x80070005);
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
+
+        if ((node.Actions & PlatformAccessibilityAction.Focus) == 0 ||
+            (node.States & PlatformAccessibilityState.Disabled) != 0)
+        {
+            return WindowsUiaNative.ErrorAccessDenied;
         }
 
         _transport.FocusWindow();
-        if (!_transport.PerformAction(_node, _treeVersion, PlatformAccessibilityAction.Focus, null))
+        int result = _transport.PerformAction(
+            node.StableId,
+            _attachmentGeneration,
+            PlatformAccessibilityAction.Focus,
+            null);
+        if (result >= 0)
         {
-            return unchecked((int)0x80004005);
+            _transport.NotifyFocusChanged();
         }
 
-        _transport.NotifyFocusChanged();
-        return 0;
+        return result;
     }
 
     [PreserveSig]
     public int get_FragmentRoot(out IRawElementProviderFragmentRoot? root)
     {
-        root = _fragmentRoot;
-        return 0;
-    }
+        if (!TryGetNode(out _, out _))
+        {
+            root = null;
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
 
-    [PreserveSig]
-    public int ElementProviderFromPoint(double x, double y, out IRawElementProviderFragment? provider)
-    {
-        provider = FindAtPoint(_node, x, y);
-        return 0;
-    }
+        WindowsUiaRootProvider? currentRoot = _transport.RootProvider;
+        if (currentRoot is null || !currentRoot.IsAvailable)
+        {
+            root = null;
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
 
-    [PreserveSig]
-    public int GetFocus(out IRawElementProviderFragment? provider)
-    {
-        provider = FindFocused(_node);
+        root = currentRoot;
         return 0;
     }
 
     [PreserveSig]
     public int Invoke()
     {
-        if ((_node.Actions & PlatformAccessibilityAction.Invoke) == 0 ||
-            (_node.States & PlatformAccessibilityState.Disabled) != 0)
+        if (!TryGetNode(out AccessibilityNodeSnapshot node, out _))
         {
-            return unchecked((int)0x80070005);
+            return WindowsUiaNative.ErrorNotAvailable;
         }
 
-        return _transport.PerformAction(_node, _treeVersion, PlatformAccessibilityAction.Invoke, null)
-            ? 0
-            : unchecked((int)0x80004005);
+        if ((node.Actions & PlatformAccessibilityAction.Invoke) == 0 ||
+            (node.States & PlatformAccessibilityState.Disabled) != 0)
+        {
+            return WindowsUiaNative.ErrorAccessDenied;
+        }
+
+        return _transport.PerformAction(
+            node.StableId,
+            _attachmentGeneration,
+            PlatformAccessibilityAction.Invoke,
+            null);
     }
 
     [PreserveSig]
     public int SetValue(string value)
     {
-        if ((_node.Actions & PlatformAccessibilityAction.SetValue) == 0 ||
-            (_node.States & (PlatformAccessibilityState.Disabled | PlatformAccessibilityState.ReadOnly)) != 0)
+        if (!TryGetNode(out AccessibilityNodeSnapshot node, out _))
         {
-            return unchecked((int)0x80070005);
+            return WindowsUiaNative.ErrorNotAvailable;
         }
 
-        return _transport.PerformAction(_node, _treeVersion, PlatformAccessibilityAction.SetValue, value)
-            ? 0
-            : unchecked((int)0x80004005);
+        if ((node.Actions & PlatformAccessibilityAction.SetValue) == 0 ||
+            (node.States & (PlatformAccessibilityState.Disabled | PlatformAccessibilityState.ReadOnly)) != 0)
+        {
+            return WindowsUiaNative.ErrorAccessDenied;
+        }
+
+        return _transport.PerformAction(
+            node.StableId,
+            _attachmentGeneration,
+            PlatformAccessibilityAction.SetValue,
+            value);
     }
 
     [PreserveSig]
-    public int get_Value(out string value)
+    public int get_Value([MarshalAs(UnmanagedType.BStr)] out string value)
     {
-        value = _node.Value;
+        if (!TryGetNode(out AccessibilityNodeSnapshot node, out _))
+        {
+            value = string.Empty;
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
+
+        value = node.Value;
         return 0;
     }
 
     [PreserveSig]
-    public int get_IsReadOnly(out bool value)
+    public int get_IsReadOnly([MarshalAs(UnmanagedType.Bool)] out bool value)
     {
-        value = (_node.Actions & PlatformAccessibilityAction.SetValue) == 0 ||
-            (_node.States & PlatformAccessibilityState.ReadOnly) != 0;
+        if (!TryGetNode(out AccessibilityNodeSnapshot node, out _))
+        {
+            value = true;
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
+
+        value = (node.Actions & PlatformAccessibilityAction.SetValue) == 0 ||
+            (node.States & PlatformAccessibilityState.ReadOnly) != 0;
         return 0;
     }
 
-    private int ControlType => _node.Role switch
+    internal int ElementProviderFromPoint(double x, double y, out IRawElementProviderFragment? provider)
     {
-        PlatformAccessibilityRole.Button => 50000,
-        PlatformAccessibilityRole.TextBox => 50004,
-        PlatformAccessibilityRole.Link => 50005,
-        PlatformAccessibilityRole.Slider => 50015,
-        PlatformAccessibilityRole.Text or PlatformAccessibilityRole.Heading or PlatformAccessibilityRole.LiveRegion => 50020,
-        PlatformAccessibilityRole.Panel => 50033,
-        _ => 50025
-    };
+        provider = null;
+        if (!TryGetNode(out AccessibilityNodeSnapshot root, out _))
+        {
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
 
-    private WindowsUiaNodeProvider CreateChild(int index)
-        => new(_transport, _node.Children[index], _treeVersion, this, _fragmentRoot);
+        provider = FindAtPoint(root, x, y);
+        return 0;
+    }
 
-    private WindowsUiaNodeProvider? FindAtPoint(AccessibilityNodeSnapshot node, double x, double y)
+    internal int GetFocusedElement(out IRawElementProviderFragment? provider)
+    {
+        provider = null;
+        if (!TryGetNode(out AccessibilityNodeSnapshot root, out _))
+        {
+            return WindowsUiaNative.ErrorNotAvailable;
+        }
+
+        provider = FindFocused(root);
+        return 0;
+    }
+
+    private bool TryGetNode(out AccessibilityNodeSnapshot node, out ulong version)
+    {
+        return _isWindowRootNode
+            ? _transport.TryGetRoot(_stableId, _attachmentGeneration, out node, out version)
+            : _transport.TryGetNode(_stableId, _attachmentGeneration, out node, out version);
+    }
+
+    private IRawElementProviderFragment CreateProvider(AccessibilityNodeSnapshot node)
+    {
+        WindowsUiaRootProvider? root = _transport.RootProvider;
+        return root?.RootStableId == node.StableId && root.IsAvailable
+            ? root
+            : new WindowsUiaNodeProvider(_transport, node.StableId, _attachmentGeneration);
+    }
+
+    private IRawElementProviderFragment? FindAtPoint(AccessibilityNodeSnapshot node, double x, double y)
     {
         WindowsUiaNative.NativePoint origin = GetClientOrigin();
         double scale = _transport.DpiScale;
@@ -288,55 +415,56 @@ internal sealed unsafe partial class WindowsUiaNodeProvider :
             AccessibilityNodeSnapshot child = node.Children[i];
             if (Contains(child.Bounds, localX, localY))
             {
-                var childProvider = new WindowsUiaNodeProvider(
-                    _transport,
-                    child,
-                    _treeVersion,
-                    this,
-                    _fragmentRoot);
-                return childProvider.FindAtPoint(child, x, y) ?? childProvider;
+                IRawElementProviderFragment? descendant = FindAtPoint(child, x, y);
+                return descendant ?? CreateProvider(child);
             }
         }
 
-        return Contains(node.Bounds, localX, localY) ? this : null;
+        return Contains(node.Bounds, localX, localY) ? CreateProvider(node) : null;
     }
 
-    private WindowsUiaNodeProvider? FindFocused(AccessibilityNodeSnapshot node)
+    private IRawElementProviderFragment? FindFocused(AccessibilityNodeSnapshot node)
     {
-        if ((_node.StableId == node.StableId) &&
-            (node.States & PlatformAccessibilityState.Focused) != 0)
+        if ((node.States & PlatformAccessibilityState.Focused) != 0)
         {
-            return this;
+            return CreateProvider(node);
         }
 
         for (int i = 0; i < node.Children.Count; i++)
         {
-            AccessibilityNodeSnapshot child = node.Children[i];
-            if ((child.States & PlatformAccessibilityState.Focused) != 0)
+            IRawElementProviderFragment? focused = FindFocused(node.Children[i]);
+            if (focused is not null)
             {
-                return new WindowsUiaNodeProvider(_transport, child, _treeVersion, this, _fragmentRoot);
-            }
-
-            WindowsUiaNodeProvider? nested = new WindowsUiaNodeProvider(
-                _transport,
-                child,
-                _treeVersion,
-                this,
-                _fragmentRoot).FindFocused(child);
-            if (nested is not null)
-            {
-                return nested;
+                return focused;
             }
         }
 
         return null;
     }
 
-    private static int FindSiblingIndex(IReadOnlyList<AccessibilityNodeSnapshot> siblings, Guid identity)
+    private WindowsUiaNative.NativePoint GetClientOrigin()
     {
-        for (int i = 0; i < siblings.Count; i++)
+        var origin = new WindowsUiaNative.NativePoint();
+        _ = WindowsUiaNative.ClientToScreen(_transport.NativeHandle, ref origin);
+        return origin;
+    }
+
+    private static int ControlType(PlatformAccessibilityRole role) => role switch
+    {
+        PlatformAccessibilityRole.Button => 50000,
+        PlatformAccessibilityRole.TextBox => 50004,
+        PlatformAccessibilityRole.Link => 50005,
+        PlatformAccessibilityRole.Slider => 50015,
+        PlatformAccessibilityRole.Text or PlatformAccessibilityRole.Heading or PlatformAccessibilityRole.LiveRegion => 50020,
+        PlatformAccessibilityRole.Panel => 50033,
+        _ => 50025
+    };
+
+    private static int FindChildIndex(IReadOnlyList<AccessibilityNodeSnapshot> children, Guid identity)
+    {
+        for (int i = 0; i < children.Count; i++)
         {
-            if (siblings[i].StableId == identity)
+            if (children[i].StableId == identity)
             {
                 return i;
             }
@@ -349,11 +477,4 @@ internal sealed unsafe partial class WindowsUiaNodeProvider :
         => rectangle.Width > 0 && rectangle.Height > 0 &&
             x >= rectangle.X && y >= rectangle.Y &&
             x < rectangle.X + rectangle.Width && y < rectangle.Y + rectangle.Height;
-
-    private WindowsUiaNative.NativePoint GetClientOrigin()
-    {
-        var origin = new WindowsUiaNative.NativePoint();
-        _ = WindowsUiaNative.ClientToScreen(_transport.NativeHandle, ref origin);
-        return origin;
-    }
 }
