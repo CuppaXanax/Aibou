@@ -4,6 +4,8 @@ static Aibou.Drawing.Gpu.GpuDrawingHostExtensions.UseGpuDrawing(this Aibou.Core.
 Aibou.Drawing.Gpu.GpuDrawingSurfaceFactory
 Aibou.Drawing.Gpu.GpuDrawingSurfaceFactory.CreateSurface(Aibou.Surfaces.SurfaceId id, string! name, int width, int height) -> Aibou.Surfaces.IDrawingSurface!
 Aibou.Drawing.Gpu.GpuDrawingSurfaceFactory.GpuDrawingSurfaceFactory(Aibou.Drawing.Gpu.GpuDrawingDevice! device) -> void
+Aibou.Drawing.Gpu.DrawingMsdfGenerator
+static Aibou.Drawing.Gpu.DrawingMsdfGenerator.Generate(Aibou.Drawing.IDrawingFontFace! face, uint glyphId, Aibou.Drawing.DrawingFontVariations! variations) -> Aibou.Drawing.DrawingGlyphRaster?
 Aibou.Drawing.Gpu.DrawingQuadVertex
 Aibou.Drawing.Gpu.DrawingQuadVertex.DrawingQuadVertex() -> void
 Aibou.Drawing.Gpu.DrawingQuadVertex.DrawingQuadVertex(Aibou.Shaders.Float2 position, Aibou.Shaders.Float2 localPosition, Aibou.Shaders.Float4 color) -> void

@@ -31,6 +31,23 @@ internal static partial class DrawingFillShader
     [return: SvTarget]
     public static Float4 FillPS(VertexOutput input)
     {
+        if (Constants.BrushKind == 5u)
+        {
+            Float4 distanceSample = ImageTexture.SampleLevel(LinearClamp, input.LocalPosition, 0.0f);
+            float median = ShaderMath.Max(
+                ShaderMath.Min(distanceSample.x, distanceSample.y),
+                ShaderMath.Min(ShaderMath.Max(distanceSample.x, distanceSample.y), distanceSample.z));
+            Float2 uvDx = ShaderMath.Ddx(input.LocalPosition);
+            Float2 uvDy = ShaderMath.Ddy(input.LocalPosition);
+            float texelsPerPixel = ShaderMath.Max(
+                ShaderMath.Max(ShaderMath.Abs(uvDx.x) + ShaderMath.Abs(uvDy.x),
+                    ShaderMath.Abs(uvDx.y) + ShaderMath.Abs(uvDy.y)) * 1024.0f,
+                0.0001f);
+            float screenDistance = (median - 0.5f) * 8.0f / texelsPerPixel;
+            float coverage = ShaderMath.Clamp(screenDistance + 0.5f, 0.0f, 1.0f);
+            return input.Color * (Constants.Opacity * coverage);
+        }
+
         if (Constants.BrushKind == 3u || Constants.BrushKind == 4u)
         {
             Float4 sample = ImageTexture.SampleLevel(LinearClamp, input.LocalPosition, 0.0f);
