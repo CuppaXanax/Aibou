@@ -5,7 +5,12 @@
 on `Aibou.UI`. No platform backend has to implement it; hosts that do not provide one continue to use
 the managed UI accessibility APIs.
 
-Connect a host to a transport with `UiSurfaceHost.ConnectAccessibilityTransport(transport)`. The UI
+Call `uiHost.BindPlatform(platform, accessibilitySettings)` with an `IPlatformSubsystem` and
+the `Aibou.Core.Accessibility.AccessibilitySettings` used by your app. This connects the platform
+clipboard and available transport, applies text scaling and high contrast, and updates motion and
+color preferences. Multiply nonessential animation deltas by `accessibilitySettings.EffectiveMotionScale`.
+Call `UnbindPlatform()` to disconnect. For a custom transport without platform preferences, use
+`UiSurfaceHost.ConnectAccessibilityTransport(transport)`. The UI
 adapter publishes a versioned retained hierarchy (`AccessibilityTreeSnapshot`) with stable node
 identities, bounds, resolved flow direction, states, actions, and live-region announcements. Action requests carry the version
 they came from and are rejected if the node or tree is stale, unavailable, or no longer supports that

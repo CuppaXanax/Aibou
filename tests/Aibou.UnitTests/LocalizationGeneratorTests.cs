@@ -204,6 +204,14 @@ public sealed class LocalizationGeneratorTests
             AllocationGate.AssertZeroAllocation(loop.Run, warmupFrames: 10, measuredFrames: 50);
             Assert.True(loop.Succeeded);
 
+            Span<char> output = stackalloc char[128];
+            Assert.True(Strings.Hero.TryFormatBraced(output, english, "Ada", out int written));
+            Assert.Equal("{Ada}", output[..written].ToString());
+            Assert.True(Strings.Hero.TryFormatEnemyCount(output, arabic, 11, "Mina", out written));
+            Assert.Equal("11 عدواً لـMina", output[..written].ToString());
+            Assert.True(Strings.Hero.TryFormatItemCount(output, service, 2, "Mina", out written));
+            Assert.Equal("2 objets service pour Mina", output[..written].ToString());
+
             Span<char> shortBuffer = stackalloc char[4];
             shortBuffer.Fill('x');
             Assert.False(Strings.Hero.TryFormatTitle(shortBuffer, "Mina", out int shortWritten));
