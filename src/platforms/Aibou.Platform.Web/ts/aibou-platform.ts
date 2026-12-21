@@ -123,43 +123,47 @@ export function attachPlatformCanvas(canvas: HTMLCanvasElement, callbacks: Platf
     };
     const options = { signal: state.listeners.signal };
     const accessibilityQueries = [
-        matchMedia('(prefers-reduced-motion: reduce)'),
-        matchMedia('(prefers-contrast: more)'),
-        matchMedia('(forced-colors: active)')
+        globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'),
+        globalThis.matchMedia?.('(prefers-contrast: more)'),
+        globalThis.matchMedia?.('(forced-colors: active)')
     ] as const;
     const reportAccessibilitySettings = () => {
+        if (state.listeners.signal.aborted) return;
         const [reducedMotion, preferredContrast, forcedColors] = accessibilityQueries;
         const dpiScale = Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
             ? window.devicePixelRatio
             : 1;
-        const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const rootFontSize = Number.parseFloat(globalThis.getComputedStyle?.(document.documentElement)?.fontSize ?? '16');
         const textScaleFactor = Number.isFinite(rootFontSize) && rootFontSize > 0
             ? rootFontSize / 16
             : 1;
-        const highContrast = preferredContrast.matches || forcedColors.matches;
+        const highContrast = !!(preferredContrast?.matches || forcedColors?.matches);
         if (state.callbacks.onAccessibilitySettingsChanged) {
             state.callbacks.onAccessibilitySettingsChanged(
                 dpiScale,
                 textScaleFactor,
-                reducedMotion.matches,
+                !!reducedMotion?.matches,
                 highContrast,
                 0);
         } else if (cachedInterop) {
-            cachedInterop.OnAccessibilitySettingsChanged(
+            cachedInterop.OnAccessibilitySettingsChanged?.(
                 dpiScale,
                 textScaleFactor,
-                reducedMotion.matches,
+                !!reducedMotion?.matches,
                 highContrast,
                 0);
         }
     };
     armedCanvases.set(canvas.id, state);
     for (const query of accessibilityQueries) {
-        query.addEventListener('change', reportAccessibilitySettings, options);
+        query?.addEventListener?.('change', reportAccessibilitySettings, options);
     }
     window.addEventListener('resize', reportAccessibilitySettings, options);
-    reportAccessibilitySettings();
-    resolveInterop().then(reportAccessibilitySettings);
+    if (state.callbacks.onAccessibilitySettingsChanged || cachedInterop) {
+        reportAccessibilitySettings();
+    } else {
+        resolveInterop().then(reportAccessibilitySettings);
+    }
 
     canvas.addEventListener('pointerdown', () => {
         if (state.mode === 2 && document.pointerLockElement !== canvas) {
