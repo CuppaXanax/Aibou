@@ -71,6 +71,34 @@ public sealed class DrawingGlyphRunTests
     }
 
     [Fact]
+    public void EmptyCrLfLinesKeepDistinctUtf16RangesIncludingTrailingLine()
+    {
+        BasicDrawingTextShaper shaper = new();
+        DrawingGlyphRun run = shaper.Shape("\r\n\r\n".AsSpan(),
+            new DrawingTextStyle(new TestFontFace(), 10, DrawingColor.White));
+
+        Assert.Equal(0, run.CharIndexAt(new Vector2(0, -4)));
+        Assert.Equal(2, run.CharIndexAt(new Vector2(0, 6)));
+        Assert.Equal(4, run.CharIndexAt(new Vector2(0, 16)));
+        Assert.Equal(2, run.GetCaretBounds(2).Y);
+        Assert.Equal(12, run.GetCaretBounds(4).Y);
+        Assert.Equal(3, shaper.Measure("\r\n\r\n".AsSpan(),
+            new DrawingTextStyle(new TestFontFace(), 10, DrawingColor.White)).LineCount);
+    }
+
+    [Fact]
+    public void WrappingMeasuresAndMovesWholeMultiScalarGraphemes()
+    {
+        BasicDrawingTextShaper shaper = new();
+        DrawingTextStyle style = new(new TestFontFace(), 10, DrawingColor.White) { MaxWidth = 19 };
+        DrawingGlyphRun run = shaper.Shape("BA\u0301C".AsSpan(), style);
+
+        Assert.Equal(3, shaper.Measure("BA\u0301C".AsSpan(), style).LineCount);
+        Assert.Equal(12, run.GetCaretBounds(3).Y);
+        Assert.Equal(3, run.CharIndexAt(new Vector2(1, 14)));
+    }
+
+    [Fact]
     public void SelectionAndHitTestingRespectVisualOrderForRtlClusters()
     {
         DrawingTextLine[] lines = [new DrawingTextLine(0, 2, 20, 0, 0, 12)];
