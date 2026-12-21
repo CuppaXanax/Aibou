@@ -19,6 +19,9 @@ internal sealed unsafe class Sdl3Native : IDisposable
     internal readonly delegate* unmanaged[Cdecl]<nint, byte, byte> SetWindowResizable;
     internal readonly delegate* unmanaged[Cdecl]<nint, byte, byte> SetWindowRelativeMouseMode;
     internal readonly delegate* unmanaged[Cdecl]<nint, byte, void> SetWindowMouseGrab;
+    internal readonly delegate* unmanaged[Cdecl]<nint, byte> StartTextInput;
+    internal readonly delegate* unmanaged[Cdecl]<nint, void> StopTextInput;
+    internal readonly delegate* unmanaged[Cdecl]<nint, Rect*, int, byte> SetTextInputArea;
     internal readonly delegate* unmanaged[Cdecl]<byte> HideCursor;
     internal readonly delegate* unmanaged[Cdecl]<byte> ShowCursor;
     internal readonly delegate* unmanaged[Cdecl]<Event*, byte> PollEvent;
@@ -52,6 +55,11 @@ internal sealed unsafe class Sdl3Native : IDisposable
         SetWindowResizable = (delegate* unmanaged[Cdecl]<nint, byte, byte>)NativeLibrary.GetExport(handle, "SDL_SetWindowResizable");
         SetWindowRelativeMouseMode = (delegate* unmanaged[Cdecl]<nint, byte, byte>)NativeLibrary.GetExport(handle, "SDL_SetWindowRelativeMouseMode");
         SetWindowMouseGrab = (delegate* unmanaged[Cdecl]<nint, byte, void>)NativeLibrary.GetExport(handle, "SDL_SetWindowMouseGrab");
+        StartTextInput = (delegate* unmanaged[Cdecl]<nint, byte>)NativeLibrary.GetExport(handle, "SDL_StartTextInput");
+        StopTextInput = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(handle, "SDL_StopTextInput");
+        SetTextInputArea = NativeLibrary.TryGetExport(handle, "SDL_SetTextInputArea", out nint setTextInputArea)
+            ? (delegate* unmanaged[Cdecl]<nint, Rect*, int, byte>)setTextInputArea
+            : null;
         HideCursor = (delegate* unmanaged[Cdecl]<byte>)NativeLibrary.GetExport(handle, "SDL_HideCursor");
         ShowCursor = (delegate* unmanaged[Cdecl]<byte>)NativeLibrary.GetExport(handle, "SDL_ShowCursor");
         PollEvent = (delegate* unmanaged[Cdecl]<Event*, byte>)NativeLibrary.GetExport(handle, "SDL_PollEvent");
@@ -134,5 +142,17 @@ internal sealed unsafe class Sdl3Native : IDisposable
         [FieldOffset(34)] internal ushort Raw;
         [FieldOffset(36)] internal byte Down;
         [FieldOffset(37)] internal byte Repeat;
+        [FieldOffset(24)] internal nint Text;
+        [FieldOffset(32)] internal int TextStart;
+        [FieldOffset(36)] internal int TextLength;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Rect
+    {
+        internal int X;
+        internal int Y;
+        internal int Width;
+        internal int Height;
     }
 }

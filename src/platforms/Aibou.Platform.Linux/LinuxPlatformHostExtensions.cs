@@ -20,6 +20,7 @@ public static class LinuxPlatformHostExtensions
         builder.AddSingleton<IWindow>(services => services.GetRequiredService<LinuxPlatformSubsystem>().Window);
         builder.AddSingleton<IInputState>(services => services.GetRequiredService<LinuxPlatformSubsystem>().Input);
         builder.AddSingleton<IAccessibilitySettings>(services => services.GetRequiredService<LinuxPlatformSubsystem>().AccessibilitySettings);
+        builder.AddSingleton<IPlatformAccessibilityTransport>(services => services.GetRequiredService<LinuxPlatformSubsystem>().AccessibilityTransport);
         builder.AddSingleton<IClipboard>(services => services.GetRequiredService<LinuxPlatformSubsystem>().Clipboard);
         return builder;
     }
