@@ -11,7 +11,6 @@ internal sealed class GpuGlyphAtlas : IDisposable
     internal const int Height = 1024;
     internal const int MaximumEntries = 4096;
     private const int MaximumRasterFailures = 1024;
-    private int _rasterFailureVersion;
     private const int Padding = 1;
     private readonly IRhiDevice _device;
     private readonly Dictionary<GlyphKey, LinkedListNode<Entry>> _entries = [];
@@ -25,7 +24,6 @@ internal sealed class GpuGlyphAtlas : IDisposable
 
     internal int Count => _entries.Count;
     internal long UploadCount { get; private set; }
-    internal int RasterFailureVersion => _rasterFailureVersion;
 
     internal bool TryGet(
         IDrawingFontFace face,
@@ -89,7 +87,6 @@ internal sealed class GpuGlyphAtlas : IDisposable
 
         _rasterFailures.Add(key, 0);
         _rasterFailureOrder.Enqueue(key);
-        _rasterFailureVersion = unchecked(_rasterFailureVersion + 1);
     }
 
     internal bool TryStore(
@@ -112,10 +109,7 @@ internal sealed class GpuGlyphAtlas : IDisposable
             entry = existing.Value;
             return true;
         }
-        if (_rasterFailures.Remove(key))
-        {
-            _rasterFailureVersion = unchecked(_rasterFailureVersion + 1);
-        }
+        _rasterFailures.Remove(key);
 
         DrawingGlyphRasterInfo info = raster.Info;
         if (!IsValidRaster(kind, raster))

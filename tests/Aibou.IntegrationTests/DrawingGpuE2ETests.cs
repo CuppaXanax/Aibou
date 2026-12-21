@@ -395,6 +395,73 @@ public sealed class DrawingGpuE2ETests
     }
 
     [Fact]
+    public void GlyphAtlas_CachesWhitespaceOutlineMissWithoutWarmHitAllocations()
+    {
+        string cache = CreateShaderCacheDirectory();
+        try
+        {
+            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
+            using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
+            WhitespaceAtlasGlyphFace face = new();
+            DrawingGlyphMetrics visibleMetrics = new(8, Vector2.Zero, new DrawingRect(0, 0, 8, 8));
+            DrawingGlyphMetrics whitespaceMetrics = new(8, Vector2.Zero, default);
+            DrawingPositionedGlyph[] glyphs =
+            [
+                new DrawingPositionedGlyph(1, new Vector2(8, 8), visibleMetrics),
+                new DrawingPositionedGlyph(2, new Vector2(24, 8), whitespaceMetrics),
+                new DrawingPositionedGlyph(3, new Vector2(40, 8), whitespaceMetrics)
+            ];
+            DrawingGlyphRun run = new(face, 8, glyphs);
+            DrawingBrush brush = DrawingBrush.Solid(DrawingColor.Red);
+            gpu.MsdfGenerator = face.GenerateMsdf;
+
+            rhi.BeginFrame();
+            using (GpuDrawingCanvas canvas = gpu.BeginDraw(target))
+            {
+                canvas.Clear(DrawingColor.Transparent);
+                for (int i = 0; i < 30; i++)
+                {
+                    canvas.DrawGlyphRun(run, Vector2.Zero, brush);
+                }
+
+                Assert.Equal(1, face.VisibleRasterizations);
+                Assert.Equal(2, face.WhitespaceColorRasterizations);
+                Assert.Equal(2, face.WhitespaceCoverageRasterizations);
+                Assert.Equal(2, face.WhitespaceMsdfRasterizations);
+                Assert.Equal(1, face.FailedOutlineAttempts);
+                Assert.Equal(1, face.EmptyOutlineAttempts);
+
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 10; i++)
+                {
+                    canvas.DrawGlyphRun(run, Vector2.Zero, brush);
+                }
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Assert.Equal(0, allocated);
+            }
+            rhi.EndFrame();
+            rhi.WaitIdle();
+
+            byte[] pixels = new byte[TargetSize * TargetSize * 4];
+            Assert.True(target.TryReadPixels(pixels, TargetSize * 4));
+            int visible = (12 * TargetSize + 12) * 4;
+            Assert.True(pixels[visible] > 220);
+            int whitespace = (12 * TargetSize + 28) * 4;
+            Assert.Equal(0, pixels[whitespace + 3]);
+            int emptyOutline = (12 * TargetSize + 44) * 4;
+            Assert.Equal(0, pixels[emptyOutline + 3]);
+        }
+        finally
+        {
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void GlyphAtlas_MemosNullAndInvalidMsdfResultsUntilGeneratorChanges()
     {
         string cache = CreateShaderCacheDirectory();
@@ -901,6 +968,93 @@ public sealed class DrawingGpuE2ETests
                     8, 8, 8, DrawingPixelFormat.A8Unorm, DrawingAlphaMode.Premultiplied,
                     Vector2.Zero, GetGlyphMetrics(glyphId, fontSize)));
                 return true;
+            }
+
+            raster = default;
+            return false;
+        }
+    }
+
+    private sealed class WhitespaceAtlasGlyphFace : IDrawingRasterFontFace
+    {
+        public int VisibleRasterizations { get; private set; }
+        public int WhitespaceColorRasterizations { get; private set; }
+        public int WhitespaceCoverageRasterizations { get; private set; }
+        public int WhitespaceMsdfRasterizations { get; private set; }
+        public int FailedOutlineAttempts { get; private set; }
+        public int EmptyOutlineAttempts { get; private set; }
+
+        public DrawingFontRasterCapabilities RasterCapabilities =>
+            DrawingFontRasterCapabilities.Hinting | DrawingFontRasterCapabilities.GrayscaleCoverage |
+            DrawingFontRasterCapabilities.PremultipliedColor;
+        public string FamilyName => "WhitespaceAtlasTest";
+        public float UnitsPerEm => 8;
+        public float Ascent => 8;
+        public float Descent => 0;
+        public float LineGap => 0;
+        public bool TryGetGlyphId(int codePoint, out uint glyphId) { glyphId = (uint)codePoint; return true; }
+        public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize) =>
+            new(fontSize, Vector2.Zero, glyphId is 2 or 3 ? default : new DrawingRect(0, 0, 8, 8));
+
+        public bool TryGetGlyphOutline(uint glyphId, float fontSize, DrawingPathBuilder builder)
+        {
+            if (glyphId == 2)
+            {
+                FailedOutlineAttempts++;
+                return false;
+            }
+
+            if (glyphId == 3)
+            {
+                EmptyOutlineAttempts++;
+                return true;
+            }
+
+            return false;
+        }
+
+        public DrawingGlyphRaster? GenerateMsdf(
+            IDrawingFontFace fontFace,
+            uint glyphId,
+            DrawingFontVariations variations)
+        {
+            if (glyphId is 2 or 3)
+            {
+                WhitespaceMsdfRasterizations++;
+            }
+
+            return null;
+        }
+
+        public bool TryRasterizeGlyph(uint glyphId, float fontSize, DrawingGlyphCacheVariant variant,
+            out DrawingGlyphRaster raster)
+        {
+            if (variant.PixelFormat == DrawingPixelFormat.Rgba8Unorm && glyphId == 1)
+            {
+                VisibleRasterizations++;
+                byte[] pixels = new byte[8 * 8 * 4];
+                for (int i = 0; i < pixels.Length; i += 4)
+                {
+                    pixels[i] = 255;
+                    pixels[i + 3] = 255;
+                }
+
+                raster = new DrawingGlyphRaster(pixels, new DrawingGlyphRasterInfo(
+                    8, 8, 8 * 4, DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied,
+                    Vector2.Zero, GetGlyphMetrics(glyphId, fontSize)));
+                return true;
+            }
+
+            if (glyphId is 2 or 3)
+            {
+                if (variant.PixelFormat == DrawingPixelFormat.Rgba8Unorm)
+                {
+                    WhitespaceColorRasterizations++;
+                }
+                else
+                {
+                    WhitespaceCoverageRasterizations++;
+                }
             }
 
             raster = default;

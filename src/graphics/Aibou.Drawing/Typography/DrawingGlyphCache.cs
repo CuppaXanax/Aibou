@@ -119,6 +119,27 @@ public sealed class DrawingGlyphCache : IDisposable
         return false;
     }
 
+    /// <summary>Looks up a cached outline result, including a known-empty outline.</summary>
+    /// <remarks>Returns true when the outline was evaluated and cached; <paramref name="outline"/> may be null.</remarks>
+    public bool TryGetCachedOutline(
+        IDrawingFontFace fontFace,
+        uint glyphId,
+        float fontSize,
+        DrawingGlyphCacheVariant variant,
+        out DrawingPath? outline)
+    {
+        ArgumentNullException.ThrowIfNull(fontFace);
+        ThrowIfDisposed();
+        if (TryGetEntry(CreateKey(fontFace, glyphId, fontSize, variant), out CacheEntry? entry) && entry.HasOutline)
+        {
+            outline = entry.Outline;
+            return true;
+        }
+
+        outline = null;
+        return false;
+    }
+
     /// <summary>Stores an immutable copy of coverage bytes for a glyph.</summary>
     public void StoreCoverage(IDrawingFontFace fontFace, uint glyphId, float fontSize, ReadOnlySpan<byte> coverage) =>
         StoreCoverage(fontFace, glyphId, fontSize, DefaultVariant, coverage);

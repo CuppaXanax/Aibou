@@ -492,6 +492,25 @@ public sealed class DrawingTypographyTests
     }
 
     [Fact]
+    public void GlyphCacheCanRecognizeCachedEmptyOutlines()
+    {
+        VectorBuiltinFontFace face = new();
+        using DrawingGlyphCache cache = new();
+        int creates = 0;
+        DrawingGlyphCacheVariant variant = DrawingGlyphCacheVariant.Default;
+
+        Assert.Null(cache.GetOrCreateOutline(face, ' ', 12, variant, _ =>
+        {
+            creates++;
+            return null;
+        }));
+        Assert.True(cache.TryGetCachedOutline(face, ' ', 12, variant, out DrawingPath? cached));
+        Assert.Null(cached);
+        Assert.False(cache.TryGetOutline(face, ' ', 12, variant, out _));
+        Assert.Equal(1, creates);
+    }
+
+    [Fact]
     public void GlyphCacheSeparatesRasterVariantsAndResolvesCompositeGlyphsToTheirChildFace()
     {
         using TrueTypeFontFace missingPrimary = new(CreateMinimalFont());
