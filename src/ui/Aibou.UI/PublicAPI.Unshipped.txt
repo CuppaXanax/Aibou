@@ -124,6 +124,8 @@ Aibou.UI.UiRect.Y.init -> void
 Aibou.UI.UiSurfaceHost
 Aibou.UI.UiSurfaceHost.ClearColor.get -> Aibou.UI.UiColor
 Aibou.UI.UiSurfaceHost.ClearColor.set -> void
+Aibou.UI.UiSurfaceHost.BindPlatform(Aibou.Platform.IPlatformSubsystem! platform, Aibou.Core.Accessibility.AccessibilitySettings? accessibilitySettings = null, Aibou.Platform.IPlatformAccessibilityTransport? accessibilityTransport = null) -> void
+Aibou.UI.UiSurfaceHost.UnbindPlatform() -> void
 Aibou.UI.UiSurfaceHost.Dispose() -> void
 Aibou.UI.UiSurfaceHost.FocusManager.get -> Aibou.UI.UiFocusManager!
 Aibou.UI.UiSurfaceHost.GlyphRunRasterizer.get -> Aibou.UI.IUiGlyphRunRasterizer!

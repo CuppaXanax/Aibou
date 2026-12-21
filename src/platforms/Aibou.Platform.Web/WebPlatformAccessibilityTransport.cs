@@ -288,7 +288,7 @@ internal sealed class WebPlatformAccessibilityTransport : IPlatformAccessibility
         }
     }
 
-    private static string SerializeTree(AccessibilityTreeSnapshot tree)
+    internal static string SerializeTree(AccessibilityTreeSnapshot tree)
     {
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer))

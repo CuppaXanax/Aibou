@@ -129,12 +129,24 @@ public class UiText : UiElement
         }
     }
 
+    internal float EffectiveFontSize => _fontSize * PlatformTextScaleFactor;
+
+    internal int EffectiveFontScale => Math.Max(1, (int)MathF.Round(_fontScale * PlatformTextScaleFactor));
+
+    private protected override void OnPlatformTextScaleFactorChanged()
+    {
+        _glyphRun = null;
+        RetainedGlyphRun = null;
+        _glyphRunFailed = false;
+        base.OnPlatformTextScaleFactorChanged();
+    }
+
     internal DrawingGlyphRun? GetGlyphRun(IDrawingTextShaper shaper, bool rightToLeft = false)
     {
         if ((_glyphRun is not null || _glyphRunFailed) &&
             ReferenceEquals(_glyphRunShaper, shaper) &&
             ReferenceEquals(_glyphRunFont, _fontFace) &&
-            _glyphRunFontSize == _fontSize &&
+            _glyphRunFontSize == EffectiveFontSize &&
             _glyphRunRightToLeft == rightToLeft &&
             string.Equals(_glyphRunText, Text, StringComparison.Ordinal))
         {
@@ -143,13 +155,13 @@ public class UiText : UiElement
 
         _glyphRunShaper = shaper;
         _glyphRunFont = _fontFace;
-        _glyphRunFontSize = _fontSize;
+        _glyphRunFontSize = EffectiveFontSize;
         _glyphRunText = Text;
         _glyphRunRightToLeft = rightToLeft;
         _glyphRunFailed = false;
         try
         {
-            DrawingTextStyle style = new(_fontFace, _fontSize, DrawingColor.White)
+            DrawingTextStyle style = new(_fontFace, EffectiveFontSize, DrawingColor.White)
             {
                 Direction = rightToLeft ? DrawingTextDirection.RightToLeft : DrawingTextDirection.Auto
             };

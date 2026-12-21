@@ -15,4 +15,6 @@ public interface IPlatformSubsystem : IEngineSubsystem
     IAccessibilitySettings AccessibilitySettings { get; }
     /// <summary>Provides asynchronous text clipboard access.</summary>
     IClipboard Clipboard { get; }
+    /// <summary>Provides the optional native accessibility transport exposed by this platform.</summary>
+    IPlatformAccessibilityTransport? AccessibilityTransport => null;
 }

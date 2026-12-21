@@ -1,0 +1,51 @@
+{
+  "root": {
+    "id": "root",
+    "role": 1,
+    "label": "Localized UI",
+    "value": "",
+    "flowDirection": 1,
+    "children": [
+      {
+        "id": "ltr",
+        "role": 2,
+        "label": "AA",
+        "value": "AA",
+        "flowDirection": 1,
+        "children": []
+      },
+      {
+        "id": "arabic",
+        "role": 2,
+        "label": "با",
+        "value": "با",
+        "flowDirection": 2,
+        "children": []
+      },
+      {
+        "id": "hebrew",
+        "role": 2,
+        "label": "אב",
+        "value": "אב",
+        "flowDirection": 2,
+        "children": []
+      },
+      {
+        "id": "cjk",
+        "role": 2,
+        "label": "中文",
+        "value": "中文",
+        "flowDirection": 1,
+        "children": []
+      },
+      {
+        "id": "ime",
+        "role": 8,
+        "label": "Input",
+        "value": "A",
+        "flowDirection": 1,
+        "children": []
+      }
+    ]
+  }
+}

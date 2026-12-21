@@ -28,6 +28,7 @@ public class UiElement
     private UiLivePoliteness _livePoliteness;
     private UiColor _focusRingColor = UiColor.Yellow;
     private float _focusRingWidth = 2f;
+    private float _platformTextScaleFactor = 1f;
     private readonly Guid _semanticIdentity = Guid.NewGuid();
 
     /// <summary>Gets or sets an optional application-defined element identifier.</summary>
@@ -374,6 +375,8 @@ public class UiElement
 
     internal List<UiElement> InternalChildren => _children;
 
+    internal float PlatformTextScaleFactor => _platformTextScaleFactor;
+
     /// <summary>
     /// Appends a child element to this node and marks the tree dirty.
     /// </summary>
@@ -387,6 +390,7 @@ public class UiElement
         }
 
         child.Parent = this;
+        child.SetPlatformTextScaleFactor(PlatformTextScaleFactor);
         _children.Add(child);
         MarkLayoutDirty();
         MarkSemanticsDirty();
@@ -474,4 +478,20 @@ public class UiElement
     internal void ClearVisualDirty() => IsVisualDirty = false;
 
     internal void ClearSemanticsDirty() => IsSemanticsDirty = false;
+
+    internal void SetPlatformTextScaleFactor(float scale)
+    {
+        if (_platformTextScaleFactor != scale)
+        {
+            _platformTextScaleFactor = scale;
+            OnPlatformTextScaleFactorChanged();
+        }
+
+        for (int i = 0; i < _children.Count; i++)
+        {
+            _children[i].SetPlatformTextScaleFactor(scale);
+        }
+    }
+
+    private protected virtual void OnPlatformTextScaleFactorChanged() => MarkLayoutDirty();
 }
