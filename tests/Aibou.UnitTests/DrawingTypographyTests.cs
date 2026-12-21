@@ -458,13 +458,19 @@ public sealed class DrawingTypographyTests
         allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.True(allocated == 0, $"Expected cached empty rasters to allocate nothing; rasterized={emptyFace.RasterizeCount}, allocated={allocated} B.");
 
-        UiRasterTestFontFace whitespaceFace = new([128]);
+        UiRasterTestFontFace whitespaceFace = new([]) { EmptyRaster = true };
         DrawingGlyphRun whitespaceRun = new BasicDrawingTextShaper().Shape(" ".AsSpan(),
             new DrawingTextStyle(whitespaceFace, 12, DrawingColor.White));
         void DrawWhitespace() =>
             rasterizer.DrawGlyphRun(pixels, 4, 4, whitespaceRun, drawOrigin, drawColor, drawClip);
         AllocationGate.AssertZeroAllocation(DrawWhitespace, warmupFrames: 100, measuredFrames: 100);
-        Assert.Equal(0, whitespaceFace.RasterizeCount);
+        Assert.Equal(1, whitespaceFace.RasterizeCount);
+
+        UiCoverageRasterTestFontFace visible = new([255]);
+        DrawingGlyphRun unmeasured = new(visible, 12, [new DrawingPositionedGlyph('A', Vector2.Zero, default)]);
+        Array.Clear(pixels);
+        rasterizer.DrawGlyphRun(pixels, 4, 4, unmeasured, Vector2.One, new UiColor(255, 0, 0, 255));
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, pixels.AsSpan(20, 4).ToArray());
     }
 
     [Fact]
@@ -594,7 +600,7 @@ public sealed class DrawingTypographyTests
         void ForceRetainedUiRedraw()
         {
             host.Root.MarkVisualDirty();
-            _ = host.UpdateAndRender();
+            Assert.True(host.UpdateAndRender());
         }
 
         AllocationGate.AssertZeroAllocation(ForceRetainedUiRedraw, warmupFrames: 600, measuredFrames: 100);

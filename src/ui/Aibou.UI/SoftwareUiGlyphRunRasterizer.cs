@@ -35,7 +35,7 @@ internal sealed class SoftwareUiGlyphRunRasterizer : IUiGlyphRunRasterizer, IDis
 
         foreach (DrawingPositionedGlyph glyph in glyphRun.Glyphs.Span)
         {
-            if (glyph.GlyphId == 0 || glyph.Metrics.Bounds.IsEmpty)
+            if (glyph.GlyphId == 0)
             {
                 continue;
             }
@@ -51,11 +51,8 @@ internal sealed class SoftwareUiGlyphRunRasterizer : IUiGlyphRunRasterizer, IDis
                     : DrawingFontHintingMode.None;
                 bool supportsColor = (capabilities & DrawingFontRasterCapabilities.PremultipliedColor) != 0;
                 bool supportsCoverage = (capabilities & DrawingFontRasterCapabilities.GrayscaleCoverage) != 0;
-                bool? isColorGlyph = face is IDrawingColorGlyphFontFace colorFace
-                    ? colorFace.IsColorGlyph(glyphId)
-                    : null;
-
-                if (supportsColor && isColorGlyph != false)
+                if (supportsColor && (face is not IDrawingColorGlyphFontFace colorFace ||
+                    colorFace.IsColorGlyph(glyphId)))
                 {
                     DrawingGlyphCacheVariant colorVariant = new(
                         hinting,
