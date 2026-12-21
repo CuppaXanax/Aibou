@@ -222,6 +222,7 @@ arena reset/host frame execution are thread-affine. The ownership analyzer rule 
 ## Architecture & Evaluation Deliverables
 
 - [Architecture & Subsystem Dependency Diagram](docs/architecture.md)
+- [Engine & Frame Lifecycle](docs/frame-lifecycle.md)
 - [Framework engineering standard](docs/engineering-standard.md)
 - [ADR-0001: Managed-First Hosting & Static Provisioning](docs/adr/ADR-0001-managed-first-hosting-and-memory.md)
 - [ADR-0002: RHI & Direct3D 12 Backend](docs/adr/ADR-0002-rhi-and-d3d12-backend.md)

@@ -1,4 +1,4 @@
-# Project Aibou Roadmap
+# Aibou Roadmap
 
 This living roadmap tracks implemented capabilities, current gaps, and the next steps across Aibou's engine, tools, and ecosystem.
 North star: opinionated infrastructure, unopinionated gameplay; managed-first .NET 11 + AOT; dual Windows/D3D12 & Web/WebGPU; 100% pure C# shaders; zero steady-state allocations.
