@@ -141,6 +141,139 @@ Aibou.Platform.WindowOptions.Title.set -> void
 Aibou.Platform.WindowOptions.Width.get -> uint
 Aibou.Platform.WindowOptions.Width.set -> void
 Aibou.Platform.WindowOptions.WindowOptions() -> void
+Aibou.Platform.AccessibilityActionRequest
+Aibou.Platform.AccessibilityActionRequest.AccessibilityActionRequest() -> void
+Aibou.Platform.AccessibilityActionRequest.AccessibilityActionRequest(ulong TreeVersion, System.Guid StableId, Aibou.Platform.PlatformAccessibilityAction Action, string? Value = null) -> void
+Aibou.Platform.AccessibilityActionRequest.Action.get -> Aibou.Platform.PlatformAccessibilityAction
+Aibou.Platform.AccessibilityActionRequest.Action.init -> void
+Aibou.Platform.AccessibilityActionRequest.StableId.get -> System.Guid
+Aibou.Platform.AccessibilityActionRequest.StableId.init -> void
+Aibou.Platform.AccessibilityActionRequest.TreeVersion.get -> ulong
+Aibou.Platform.AccessibilityActionRequest.TreeVersion.init -> void
+Aibou.Platform.AccessibilityActionRequest.Value.get -> string?
+Aibou.Platform.AccessibilityActionRequest.Value.init -> void
+Aibou.Platform.AccessibilityAnnouncement
+Aibou.Platform.AccessibilityAnnouncement.AccessibilityAnnouncement() -> void
+Aibou.Platform.AccessibilityAnnouncement.AccessibilityAnnouncement(string! Text, Aibou.Platform.PlatformAccessibilityPoliteness Politeness) -> void
+Aibou.Platform.AccessibilityAnnouncement.Politeness.get -> Aibou.Platform.PlatformAccessibilityPoliteness
+Aibou.Platform.AccessibilityAnnouncement.Politeness.init -> void
+Aibou.Platform.AccessibilityAnnouncement.Text.get -> string!
+Aibou.Platform.AccessibilityAnnouncement.Text.init -> void
+Aibou.Platform.AccessibilityNodeSnapshot
+Aibou.Platform.AccessibilityNodeSnapshot.AccessibilityNodeSnapshot(System.Guid stableId, string! id, Aibou.Platform.PlatformAccessibilityRole role, string! label, string! value, Aibou.Platform.PlatformAccessibilityState states, Aibou.Platform.PlatformAccessibilityAction actions, Aibou.Platform.AccessibilityRect bounds, int headingLevel, Aibou.Platform.PlatformAccessibilityPoliteness politeness, System.Collections.Generic.IReadOnlyList<Aibou.Platform.AccessibilityNodeSnapshot!>? children = null) -> void
+Aibou.Platform.AccessibilityNodeSnapshot.Actions.get -> Aibou.Platform.PlatformAccessibilityAction
+Aibou.Platform.AccessibilityNodeSnapshot.Bounds.get -> Aibou.Platform.AccessibilityRect
+Aibou.Platform.AccessibilityNodeSnapshot.Children.get -> System.Collections.Generic.IReadOnlyList<Aibou.Platform.AccessibilityNodeSnapshot!>!
+Aibou.Platform.AccessibilityNodeSnapshot.HeadingLevel.get -> int
+Aibou.Platform.AccessibilityNodeSnapshot.Id.get -> string!
+Aibou.Platform.AccessibilityNodeSnapshot.Label.get -> string!
+Aibou.Platform.AccessibilityNodeSnapshot.Politeness.get -> Aibou.Platform.PlatformAccessibilityPoliteness
+Aibou.Platform.AccessibilityNodeSnapshot.Role.get -> Aibou.Platform.PlatformAccessibilityRole
+Aibou.Platform.AccessibilityNodeSnapshot.StableId.get -> System.Guid
+Aibou.Platform.AccessibilityNodeSnapshot.States.get -> Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.AccessibilityNodeSnapshot.Value.get -> string!
+Aibou.Platform.AccessibilityRect
+Aibou.Platform.AccessibilityRect.AccessibilityRect() -> void
+Aibou.Platform.AccessibilityRect.AccessibilityRect(float X, float Y, float Width, float Height) -> void
+Aibou.Platform.AccessibilityRect.Height.get -> float
+Aibou.Platform.AccessibilityRect.Height.init -> void
+Aibou.Platform.AccessibilityRect.Width.get -> float
+Aibou.Platform.AccessibilityRect.Width.init -> void
+Aibou.Platform.AccessibilityRect.X.get -> float
+Aibou.Platform.AccessibilityRect.X.init -> void
+Aibou.Platform.AccessibilityRect.Y.get -> float
+Aibou.Platform.AccessibilityRect.Y.init -> void
+Aibou.Platform.AccessibilityTextEditEvent
+Aibou.Platform.AccessibilityTextEditEvent.AccessibilityTextEditEvent() -> void
+Aibou.Platform.AccessibilityTextEditEvent.AccessibilityTextEditEvent(ulong TreeVersion, System.Guid StableId, string! Text, int SelectionStart, int SelectionLength, string! CompositionText, int CompositionStart, int CompositionLength, Aibou.Platform.AccessibilityTextEditKind Kind = Aibou.Platform.AccessibilityTextEditKind.Update) -> void
+Aibou.Platform.AccessibilityTextEditEvent.CompositionLength.get -> int
+Aibou.Platform.AccessibilityTextEditEvent.CompositionLength.init -> void
+Aibou.Platform.AccessibilityTextEditEvent.CompositionStart.get -> int
+Aibou.Platform.AccessibilityTextEditEvent.CompositionStart.init -> void
+Aibou.Platform.AccessibilityTextEditEvent.CompositionText.get -> string!
+Aibou.Platform.AccessibilityTextEditEvent.CompositionText.init -> void
+Aibou.Platform.AccessibilityTextEditEvent.Kind.get -> Aibou.Platform.AccessibilityTextEditKind
+Aibou.Platform.AccessibilityTextEditEvent.Kind.init -> void
+Aibou.Platform.AccessibilityTextEditEvent.SelectionLength.get -> int
+Aibou.Platform.AccessibilityTextEditEvent.SelectionLength.init -> void
+Aibou.Platform.AccessibilityTextEditEvent.SelectionStart.get -> int
+Aibou.Platform.AccessibilityTextEditEvent.SelectionStart.init -> void
+Aibou.Platform.AccessibilityTextEditEvent.StableId.get -> System.Guid
+Aibou.Platform.AccessibilityTextEditEvent.StableId.init -> void
+Aibou.Platform.AccessibilityTextEditEvent.Text.get -> string!
+Aibou.Platform.AccessibilityTextEditEvent.Text.init -> void
+Aibou.Platform.AccessibilityTextEditEvent.TreeVersion.get -> ulong
+Aibou.Platform.AccessibilityTextEditEvent.TreeVersion.init -> void
+Aibou.Platform.AccessibilityTextInputSnapshot
+Aibou.Platform.AccessibilityTextInputSnapshot.AccessibilityTextInputSnapshot() -> void
+Aibou.Platform.AccessibilityTextInputSnapshot.AccessibilityTextInputSnapshot(ulong TreeVersion, System.Guid StableId, string! Text, int SelectionStart, int SelectionLength, string! CompositionText, int CompositionStart, int CompositionLength, Aibou.Platform.AccessibilityRect CaretBounds) -> void
+Aibou.Platform.AccessibilityTextInputSnapshot.CaretBounds.get -> Aibou.Platform.AccessibilityRect
+Aibou.Platform.AccessibilityTextInputSnapshot.CaretBounds.init -> void
+Aibou.Platform.AccessibilityTextInputSnapshot.CompositionLength.get -> int
+Aibou.Platform.AccessibilityTextInputSnapshot.CompositionLength.init -> void
+Aibou.Platform.AccessibilityTextInputSnapshot.CompositionStart.get -> int
+Aibou.Platform.AccessibilityTextInputSnapshot.CompositionStart.init -> void
+Aibou.Platform.AccessibilityTextInputSnapshot.CompositionText.get -> string!
+Aibou.Platform.AccessibilityTextInputSnapshot.CompositionText.init -> void
+Aibou.Platform.AccessibilityTextInputSnapshot.SelectionLength.get -> int
+Aibou.Platform.AccessibilityTextInputSnapshot.SelectionLength.init -> void
+Aibou.Platform.AccessibilityTextInputSnapshot.SelectionStart.get -> int
+Aibou.Platform.AccessibilityTextInputSnapshot.SelectionStart.init -> void
+Aibou.Platform.AccessibilityTextInputSnapshot.StableId.get -> System.Guid
+Aibou.Platform.AccessibilityTextInputSnapshot.StableId.init -> void
+Aibou.Platform.AccessibilityTextInputSnapshot.Text.get -> string!
+Aibou.Platform.AccessibilityTextInputSnapshot.Text.init -> void
+Aibou.Platform.AccessibilityTextInputSnapshot.TreeVersion.get -> ulong
+Aibou.Platform.AccessibilityTextInputSnapshot.TreeVersion.init -> void
+Aibou.Platform.AccessibilityTreeSnapshot
+Aibou.Platform.AccessibilityTreeSnapshot.AccessibilityTreeSnapshot(ulong version, Aibou.Platform.AccessibilityNodeSnapshot? root) -> void
+Aibou.Platform.AccessibilityTreeSnapshot.Root.get -> Aibou.Platform.AccessibilityNodeSnapshot?
+Aibou.Platform.AccessibilityTreeSnapshot.Version.get -> ulong
+Aibou.Platform.AccessibilityTextEditKind
+Aibou.Platform.AccessibilityTextEditKind.CancelComposition = 2 -> Aibou.Platform.AccessibilityTextEditKind
+Aibou.Platform.AccessibilityTextEditKind.Commit = 1 -> Aibou.Platform.AccessibilityTextEditKind
+Aibou.Platform.AccessibilityTextEditKind.Update = 0 -> Aibou.Platform.AccessibilityTextEditKind
+Aibou.Platform.IPlatformAccessibilityTransport
+Aibou.Platform.IPlatformAccessibilityTransport.Announce(Aibou.Platform.AccessibilityAnnouncement announcement) -> bool
+Aibou.Platform.IPlatformAccessibilityTransport.Attach(Aibou.Platform.AccessibilityTreeSnapshot! tree, System.Func<Aibou.Platform.AccessibilityActionRequest, bool>! actionHandler, System.Func<Aibou.Platform.AccessibilityTextEditEvent, bool>! textEditHandler) -> bool
+Aibou.Platform.IPlatformAccessibilityTransport.BeginTextInput(Aibou.Platform.AccessibilityTextInputSnapshot snapshot) -> bool
+Aibou.Platform.IPlatformAccessibilityTransport.Detach() -> void
+Aibou.Platform.IPlatformAccessibilityTransport.EndTextInput(System.Guid stableId) -> void
+Aibou.Platform.IPlatformAccessibilityTransport.UpdateTextInput(Aibou.Platform.AccessibilityTextInputSnapshot snapshot) -> bool
+Aibou.Platform.IPlatformAccessibilityTransport.UpdateTree(Aibou.Platform.AccessibilityTreeSnapshot! tree) -> bool
+Aibou.Platform.PlatformAccessibilityAction
+Aibou.Platform.PlatformAccessibilityAction.Focus = 2 -> Aibou.Platform.PlatformAccessibilityAction
+Aibou.Platform.PlatformAccessibilityAction.Invoke = 1 -> Aibou.Platform.PlatformAccessibilityAction
+Aibou.Platform.PlatformAccessibilityAction.None = 0 -> Aibou.Platform.PlatformAccessibilityAction
+Aibou.Platform.PlatformAccessibilityAction.SetValue = 4 -> Aibou.Platform.PlatformAccessibilityAction
+Aibou.Platform.PlatformAccessibilityPoliteness
+Aibou.Platform.PlatformAccessibilityPoliteness.Assertive = 2 -> Aibou.Platform.PlatformAccessibilityPoliteness
+Aibou.Platform.PlatformAccessibilityPoliteness.Off = 0 -> Aibou.Platform.PlatformAccessibilityPoliteness
+Aibou.Platform.PlatformAccessibilityPoliteness.Polite = 1 -> Aibou.Platform.PlatformAccessibilityPoliteness
+Aibou.Platform.PlatformAccessibilityRole
+Aibou.Platform.PlatformAccessibilityRole.Button = 3 -> Aibou.Platform.PlatformAccessibilityRole
+Aibou.Platform.PlatformAccessibilityRole.Heading = 5 -> Aibou.Platform.PlatformAccessibilityRole
+Aibou.Platform.PlatformAccessibilityRole.Link = 6 -> Aibou.Platform.PlatformAccessibilityRole
+Aibou.Platform.PlatformAccessibilityRole.LiveRegion = 7 -> Aibou.Platform.PlatformAccessibilityRole
+Aibou.Platform.PlatformAccessibilityRole.None = 0 -> Aibou.Platform.PlatformAccessibilityRole
+Aibou.Platform.PlatformAccessibilityRole.Panel = 1 -> Aibou.Platform.PlatformAccessibilityRole
+Aibou.Platform.PlatformAccessibilityRole.Slider = 4 -> Aibou.Platform.PlatformAccessibilityRole
+Aibou.Platform.PlatformAccessibilityRole.Text = 2 -> Aibou.Platform.PlatformAccessibilityRole
+Aibou.Platform.PlatformAccessibilityRole.TextBox = 8 -> Aibou.Platform.PlatformAccessibilityRole
+Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.PlatformAccessibilityState.Busy = 2048 -> Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.PlatformAccessibilityState.Checked = 32 -> Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.PlatformAccessibilityState.Collapsed = 128 -> Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.PlatformAccessibilityState.Disabled = 1 -> Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.PlatformAccessibilityState.Expanded = 64 -> Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.PlatformAccessibilityState.Focused = 2 -> Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.PlatformAccessibilityState.Hovered = 4 -> Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.PlatformAccessibilityState.Invalid = 1024 -> Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.PlatformAccessibilityState.None = 0 -> Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.PlatformAccessibilityState.Pressed = 8 -> Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.PlatformAccessibilityState.ReadOnly = 256 -> Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.PlatformAccessibilityState.Required = 512 -> Aibou.Platform.PlatformAccessibilityState
+Aibou.Platform.PlatformAccessibilityState.Selected = 16 -> Aibou.Platform.PlatformAccessibilityState
 readonly Aibou.Platform.GamepadState.Buttons -> Aibou.Platform.GamepadButtons
 readonly Aibou.Platform.GamepadState.Connected -> bool
 readonly Aibou.Platform.GamepadState.LeftStick -> System.Numerics.Vector2
