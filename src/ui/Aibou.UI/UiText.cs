@@ -12,7 +12,6 @@ public class UiText : UiElement
     private UiColor _textColor = UiColor.White;
     private int _fontScale = 1;
     private float _fontSize = 10f;
-    private float _platformTextScaleFactor = 1f;
     private IDrawingFontFace _fontFace = DefaultFontFace;
     private DrawingGlyphRun? _glyphRun;
     private IDrawingTextShaper? _glyphRunShaper;
@@ -130,24 +129,16 @@ public class UiText : UiElement
         }
     }
 
-    internal float EffectiveFontSize => _fontSize * _platformTextScaleFactor;
+    internal float EffectiveFontSize => _fontSize * PlatformTextScaleFactor;
 
-    internal int EffectiveFontScale => Math.Max(1, (int)MathF.Round(_fontScale * _platformTextScaleFactor));
+    internal int EffectiveFontScale => Math.Max(1, (int)MathF.Round(_fontScale * PlatformTextScaleFactor));
 
-    internal float PlatformTextScaleFactor
+    private protected override void OnPlatformTextScaleFactorChanged()
     {
-        get => _platformTextScaleFactor;
-        set
-        {
-            if (_platformTextScaleFactor != value)
-            {
-                _platformTextScaleFactor = value;
-                _glyphRun = null;
-                RetainedGlyphRun = null;
-                _glyphRunFailed = false;
-                MarkLayoutDirty();
-            }
-        }
+        _glyphRun = null;
+        RetainedGlyphRun = null;
+        _glyphRunFailed = false;
+        base.OnPlatformTextScaleFactorChanged();
     }
 
     internal DrawingGlyphRun? GetGlyphRun(IDrawingTextShaper shaper, bool rightToLeft = false)

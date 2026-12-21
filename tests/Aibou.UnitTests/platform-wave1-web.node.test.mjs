@@ -198,7 +198,7 @@ test("production Web accessibility serializer fixture emits ARIA into the browse
     }
 
     try {
-        const fixturePath = fileURLToPath(new URL("./Fixtures/platform-accessibility-tree.json", import.meta.url));
+        const fixturePath = fileURLToPath(new URL("./Fixtures/platform-web-dom-tree.json", import.meta.url));
         const serializedTree = readFileSync(fixturePath, "utf8").trim();
         assert.equal(platform.attachAccessibility(canvas.id, serializedTree), true);
 

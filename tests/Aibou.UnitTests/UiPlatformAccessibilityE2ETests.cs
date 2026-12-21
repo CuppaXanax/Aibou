@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Aibou.Core.Accessibility;
 using Aibou.Drawing;
 using Aibou.GameTest;
@@ -5,7 +6,6 @@ using Aibou.GameTest.Rendering;
 using Aibou.Platform;
 using Aibou.Surfaces;
 using Aibou.Platform.Web;
-using System.Text.Json;
 using Aibou.UI;
 using Aibou.Plugin.HarfBuzz;
 using Xunit;
@@ -23,36 +23,62 @@ public sealed class UiPlatformAccessibilityE2ETests
         using var shaper = new HarfBuzzDrawingTextShaper();
         var root = new UiPanel
         {
-            Width = 420,
-            Height = 96,
+            Width = 600,
+            Height = 112,
             FlexDirection = UiFlexDirection.Row,
-            Gap = 4,
-            BackgroundColor = new UiColor(28, 32, 40)
+            Gap = 8,
+            BackgroundColor = new UiColor(28, 32, 40),
+            Id = "root",
+            AccessibleLabel = "Localized UI"
         };
-        var ltr = new UiSelectableText("A") { FontFace = face, FontSize = 18, Id = "ltr" };
+        var ltr = new UiSelectableText("AA")
+        {
+            FontFace = face,
+            FontSize = 18,
+            Id = "ltr",
+            AccessibleValue = "AA",
+            TextColor = UiColor.Red
+        };
         var arabic = new UiSelectableText("با")
         {
             FontFace = face,
             FontSize = 18,
             FlowDirection = FlowDirection.RightToLeft,
-            Id = "arabic"
+            Id = "arabic",
+            AccessibleValue = "با",
+            TextColor = UiColor.Green
         };
         var hebrew = new UiSelectableText("אב")
         {
             FontFace = face,
             FontSize = 18,
             FlowDirection = FlowDirection.RightToLeft,
-            Id = "hebrew"
+            Id = "hebrew",
+            AccessibleValue = "אב",
+            TextColor = UiColor.Blue
         };
-        var cjk = new UiSelectableText("中文") { FontFace = face, FontSize = 18, Id = "cjk" };
-        var input = new UiTextBox("IME") { FontFace = face, FontSize = 18, Id = "ime" };
+        var cjk = new UiSelectableText("中文")
+        {
+            FontFace = face,
+            FontSize = 18,
+            Id = "cjk",
+            AccessibleValue = "中文",
+            TextColor = new UiColor(200, 80, 220)
+        };
+        var input = new UiTextBox("A")
+        {
+            FontFace = face,
+            FontSize = 18,
+            Id = "ime",
+            AccessibleLabel = "Input"
+        };
         root.AddChild(ltr);
         root.AddChild(arabic);
         root.AddChild(hebrew);
         root.AddChild(cjk);
         root.AddChild(input);
 
-        using var host = new UiSurfaceHost(new SurfaceId(8421), "platform-accessibility-e2e", 420, 96, root)
+        using var host = new UiSurfaceHost(new SurfaceId(8421), "platform-accessibility-e2e", 600, 112, root)
         {
             TextShaper = shaper
         };
@@ -80,6 +106,7 @@ public sealed class UiPlatformAccessibilityE2ETests
                 AssertGlyphsSupported(shaper, face, arabic.Text, DrawingTextDirection.RightToLeft);
                 AssertGlyphsSupported(shaper, face, hebrew.Text, DrawingTextDirection.RightToLeft);
                 AssertGlyphsSupported(shaper, face, cjk.Text, DrawingTextDirection.LeftToRight);
+                AssertGlyphsSupported(shaper, face, input.Text, DrawingTextDirection.LeftToRight);
 
                 Assert.Same(ltr, host.FocusManager.FocusNext(root));
                 var shiftRight = new SurfaceKeyEvent(KeyCode.Right, true, SurfaceKeyModifiers.Shift);
@@ -91,8 +118,14 @@ public sealed class UiPlatformAccessibilityE2ETests
 
                 float originalWidth = ltr.LayoutRect.Width;
                 host.FocusManager.SetFocus(input);
+                input.Select(0, 1);
+                input.CompositionText = "A";
+                input.CompositionStart = 1;
                 host.UpdateAndRender();
                 Assert.True(transport.TextInput.HasValue, "Focused editable text should publish an IME session.");
+                Assert.Equal("A", transport.TextInput!.Value.Text);
+                Assert.Equal("A", transport.TextInput.Value.CompositionText);
+                Assert.Equal(1, transport.TextInput.Value.SelectionLength);
                 AccessibilityRect originalCaretBounds = transport.TextInput!.Value.CaretBounds;
 
                 preferences.TextScaleFactor = 2f;
@@ -110,7 +143,7 @@ public sealed class UiPlatformAccessibilityE2ETests
                 Assert.True(coreSettings.HighContrast);
                 Assert.Equal(ColorBlindMode.DeuteranopiaCorrection, coreSettings.ColorBlindMode);
                 Assert.Equal(1f, coreSettings.ColorBlindStrength);
-                Assert.Equal(UiColor.Black, ReadPixel(host.Surface, 410, 80));
+                Assert.Equal(UiColor.Black, ReadPixel(host.Surface, 590, 100));
 
                 preferences.TextScaleFactor = 1f;
                 preferences.PrefersReducedMotion = false;
@@ -126,9 +159,39 @@ public sealed class UiPlatformAccessibilityE2ETests
                 host.UpdateAndRender();
                 Assert.Equal(scaledWidth, ltr.LayoutRect.Width);
 
+                Assert.Equal(1, ltr.SelectionLength);
+                Assert.Same(input, host.FocusManager.FocusedElement);
+                Assert.True(transport.TextInput.HasValue);
+                Assert.Equal("A", transport.TextInput!.Value.CompositionText);
+                AssertRtlClusterOrder(shaper, face, arabic.Text);
+                AssertRtlClusterOrder(shaper, face, hebrew.Text);
+                AssertForegroundPixels(host.Surface, ltr, UiColor.Red);
+                AssertForegroundPixels(host.Surface, arabic, UiColor.Green);
+                AssertForegroundPixels(host.Surface, hebrew, UiColor.Blue);
+                AssertForegroundPixels(host.Surface, cjk, new UiColor(200, 80, 220));
+
+                AccessibilityTreeSnapshot publishedTree = Assert.IsType<AccessibilityTreeSnapshot>(transport.Tree);
+                AssertPublishedTreeMatchesFixture(publishedTree);
                 byte[] rgba = host.Surface.ReadRgba8Pixels().ToArray();
-                GameTestVisualCapture.AssertFrameNotBlank(new GameTestFrameCapture(420, 96, rgba), minDistinctColors: 2);
-                Assert.Contains(transport.Tree!.Root!.Children, node => node.Id == "ime" && node.Role == PlatformAccessibilityRole.TextBox);
+                GameTestVisualCapture.AssertFrameNotBlank(new GameTestFrameCapture(600, 112, rgba), minDistinctColors: 2);
+
+                Assert.True(host.AccessibilityBridge is PlatformAccessibilityBridge { IsAttached: true });
+                Assert.True(transport.IsAttached);
+                Assert.Equal(transport.Tree!.Version, publishedTree.Version);
+                ulong semanticVersion = publishedTree.Version;
+                int treeUpdateCount = transport.TreeUpdateCount;
+                int textInputUpdateCount = transport.TextInputUpdateCount;
+                AllocationGate.AssertZeroAllocation(() =>
+                {
+                    root.MarkVisualDirty();
+                    if (!host.UpdateAndRender())
+                    {
+                        throw new InvalidOperationException("The forced visual redraw did not render.");
+                    }
+                }, warmupFrames: 120, measuredFrames: 300);
+                Assert.Equal(semanticVersion, transport.Tree!.Version);
+                Assert.Equal(treeUpdateCount, transport.TreeUpdateCount);
+                Assert.Equal(textInputUpdateCount, transport.TextInputUpdateCount);
             })
             .Run(context);
 
@@ -190,7 +253,7 @@ public sealed class UiPlatformAccessibilityE2ETests
             [button, text, liveRegion],
             PlatformAccessibilityFlowDirection.LeftToRight);
         string serialized = WebPlatformAccessibilityTransport.SerializeTree(new AccessibilityTreeSnapshot(7, root));
-        string fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "platform-accessibility-tree.json")).Trim();
+        string fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "platform-web-dom-tree.json")).Trim();
         Assert.Equal(fixture, serialized);
         using JsonDocument document = JsonDocument.Parse(serialized);
         JsonElement serializedRoot = document.RootElement.GetProperty("root");
@@ -220,16 +283,139 @@ public sealed class UiPlatformAccessibilityE2ETests
     }
 
     [Fact]
-    public void BoundHostCleanFramePathPassesOriginalZeroAllocationGate()
+    public void PlatformRebindUnbindDisposeAndInsertedNodesTrackLivePreferences()
     {
-        var root = new UiPanel { Width = 160, Height = 48 };
-        root.AddChild(new UiText("Steady state") { Width = 120, Height = 24 });
-        using var host = new UiSurfaceHost(new SurfaceId(8422), "platform-clean-frame", 160, 48, root);
-        using var platform = new FakePlatformSubsystem(new MutableAccessibilitySettings(), new RecordingTransport());
-        host.BindPlatform(platform);
-        Assert.True(host.UpdateAndRender());
+        var root = new UiPanel { Width = 240, Height = 80 };
+        var input = new UiTextBox("A") { FontSize = 12 };
+        root.AddChild(input);
+        var originalClipboard = new TestClipboard();
+        var host = new UiSurfaceHost(new SurfaceId(8422), "platform-rebind", 240, 80, root)
+        {
+            Clipboard = originalClipboard
+        };
+        host.FocusManager.SetFocus(input);
+        var firstPreferences = new MutableAccessibilitySettings { TextScaleFactor = 2f };
+        var firstTransport = new RecordingTransport();
+        using var firstPlatform = new FakePlatformSubsystem(firstPreferences, firstTransport);
+        host.BindPlatform(firstPlatform);
+        host.UpdateAndRender();
+        Assert.Same(firstPlatform.Clipboard, host.Clipboard);
+        Assert.True(firstTransport.IsAttached);
+        float scaledInputCaretHeight = firstTransport.TextInput!.Value.CaretBounds.Height;
 
-        AllocationGate.AssertZeroAllocation(() => { _ = host.UpdateAndRender(); }, warmupFrames: 120, measuredFrames: 300);
+        var inserted = new UiTextBox("A") { FontSize = 14 };
+        root.AddChild(inserted);
+        host.FocusManager.SetFocus(inserted);
+        host.UpdateAndRender();
+        Assert.True(firstTransport.TextInput!.Value.CaretBounds.Height > scaledInputCaretHeight);
+        host.FocusManager.SetFocus(input);
+        host.UpdateAndRender();
+        scaledInputCaretHeight = firstTransport.TextInput!.Value.CaretBounds.Height;
+
+        firstPreferences.TextScaleFactor = float.NaN;
+        host.UpdateAndRender();
+        float unscaledInputCaretHeight = firstTransport.TextInput!.Value.CaretBounds.Height;
+        Assert.InRange(unscaledInputCaretHeight, scaledInputCaretHeight / 2f - 0.1f, scaledInputCaretHeight / 2f + 0.1f);
+        firstPreferences.TextScaleFactor = float.PositiveInfinity;
+        host.UpdateAndRender();
+        Assert.Equal(unscaledInputCaretHeight, firstTransport.TextInput!.Value.CaretBounds.Height);
+
+        var secondPreferences = new MutableAccessibilitySettings { TextScaleFactor = 3f };
+        var secondTransport = new RecordingTransport();
+        using var secondPlatform = new FakePlatformSubsystem(secondPreferences, secondTransport);
+        host.BindPlatform(secondPlatform);
+        Assert.False(firstTransport.IsAttached);
+        Assert.True(secondTransport.IsAttached);
+        Assert.Same(secondPlatform.Clipboard, host.Clipboard);
+        Assert.InRange(secondTransport.TextInput!.Value.CaretBounds.Height,
+            unscaledInputCaretHeight * 3f - 0.1f, unscaledInputCaretHeight * 3f + 0.1f);
+
+        host.UnbindPlatform();
+        Assert.False(secondTransport.IsAttached);
+        Assert.Same(originalClipboard, host.Clipboard);
+        Assert.Null(host.AccessibilityBridge);
+
+        var finalTransport = new RecordingTransport();
+        using var finalPlatform = new FakePlatformSubsystem(
+            new MutableAccessibilitySettings(), finalTransport);
+        host.BindPlatform(finalPlatform);
+        Assert.True(finalTransport.IsAttached);
+        host.Dispose();
+        Assert.False(finalTransport.IsAttached);
+        host.Dispose();
+        Assert.Equal(1, finalTransport.DetachCount);
+    }
+
+    private static void AssertPublishedTreeMatchesFixture(AccessibilityTreeSnapshot tree)
+    {
+        string serialized = WebPlatformAccessibilityTransport.SerializeTree(tree);
+        using JsonDocument actualDocument = JsonDocument.Parse(serialized);
+        using JsonDocument fixtureDocument = JsonDocument.Parse(File.ReadAllText(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "platform-accessibility-tree.json")));
+        AssertTreeProjectionMatches(
+            actualDocument.RootElement.GetProperty("root"),
+            fixtureDocument.RootElement.GetProperty("root"));
+    }
+
+    private static void AssertTreeProjectionMatches(JsonElement actual, JsonElement expected)
+    {
+        Assert.Equal(expected.GetProperty("id").GetString(), actual.GetProperty("id").GetString());
+        Assert.Equal(expected.GetProperty("role").GetInt32(), actual.GetProperty("role").GetInt32());
+        Assert.Equal(expected.GetProperty("label").GetString(), actual.GetProperty("label").GetString());
+        Assert.Equal(expected.GetProperty("value").GetString(), actual.GetProperty("value").GetString());
+        Assert.Equal(expected.GetProperty("flowDirection").GetInt32(), actual.GetProperty("flowDirection").GetInt32());
+
+        JsonElement expectedChildren = expected.GetProperty("children");
+        JsonElement actualChildren = actual.GetProperty("children");
+        Assert.Equal(expectedChildren.GetArrayLength(), actualChildren.GetArrayLength());
+        for (int i = 0; i < expectedChildren.GetArrayLength(); i++)
+        {
+            AssertTreeProjectionMatches(actualChildren[i], expectedChildren[i]);
+        }
+    }
+
+    private static void AssertRtlClusterOrder(
+        HarfBuzzDrawingTextShaper shaper,
+        IDrawingFontFace face,
+        string text)
+    {
+        DrawingGlyphRun glyphRun = shaper.Shape(text.AsSpan(), new DrawingTextStyle(face, 36, DrawingColor.White)
+        {
+            Direction = DrawingTextDirection.RightToLeft
+        });
+        Assert.Equal(text.Length, glyphRun.Clusters.Length);
+        for (int i = 0; i < glyphRun.Clusters.Length; i++)
+        {
+            Assert.Equal(text.Length - i - 1, glyphRun.Clusters.Span[i].CharacterIndex);
+        }
+
+        Assert.True(glyphRun.Clusters.Span[0].LeadingX > glyphRun.Clusters.Span[0].TrailingX);
+    }
+
+    private static void AssertForegroundPixels(PixelSurface surface, UiText text, UiColor expected)
+    {
+        ReadOnlySpan<byte> pixels = surface.ReadRgba8Pixels();
+        int left = Math.Clamp((int)MathF.Floor(text.LayoutRect.X), 0, surface.Width);
+        int top = Math.Clamp((int)MathF.Floor(text.LayoutRect.Y), 0, surface.Height);
+        int right = Math.Clamp((int)MathF.Ceiling(text.LayoutRect.Right), left, surface.Width);
+        int bottom = Math.Clamp((int)MathF.Ceiling(text.LayoutRect.Bottom), top, surface.Height);
+        int matchCount = 0;
+        for (int y = top; y < bottom; y++)
+        {
+            for (int x = left; x < right; x++)
+            {
+                int offset = ((y * surface.Width) + x) * 4;
+                if (pixels[offset] == expected.R &&
+                    pixels[offset + 1] == expected.G &&
+                    pixels[offset + 2] == expected.B &&
+                    pixels[offset + 3] == expected.A)
+                {
+                    matchCount++;
+                }
+            }
+        }
+
+        Assert.True(matchCount > 0, $"Expected {expected} foreground pixels inside {text.Id}.");
     }
 
     private static UiColor ReadPixel(PixelSurface surface, int x, int y)
@@ -250,13 +436,14 @@ public sealed class UiPlatformAccessibilityE2ETests
 
     private sealed class FakePlatformSubsystem(
         IAccessibilitySettings preferences,
-        IPlatformAccessibilityTransport transport) : IPlatformSubsystem
+        IPlatformAccessibilityTransport? transport,
+        IClipboard? clipboard = null) : IPlatformSubsystem
     {
         public string Name => "TestPlatform";
         public IWindow Window => null!;
         public IInputState Input => null!;
         public IAccessibilitySettings AccessibilitySettings => preferences;
-        public IClipboard Clipboard { get; } = new TestClipboard();
+        public IClipboard Clipboard { get; } = clipboard ?? new TestClipboard();
         public IPlatformAccessibilityTransport? AccessibilityTransport => transport;
         public void Initialize(Aibou.Core.Hosting.IAibouServiceProvider services) { }
         public void Tick(Aibou.Core.Hosting.FrameContext context) { }
@@ -277,6 +464,10 @@ public sealed class UiPlatformAccessibilityE2ETests
 
         public AccessibilityTreeSnapshot? Tree { get; private set; }
         public AccessibilityTextInputSnapshot? TextInput { get; private set; }
+        public bool IsAttached { get; private set; }
+        public int TreeUpdateCount { get; private set; }
+        public int TextInputUpdateCount { get; private set; }
+        public int DetachCount { get; private set; }
 
         public bool Attach(
             AccessibilityTreeSnapshot tree,
@@ -286,12 +477,14 @@ public sealed class UiPlatformAccessibilityE2ETests
             _actionHandler = actionHandler;
             _textEditHandler = textEditHandler;
             Tree = tree;
+            IsAttached = true;
             return true;
         }
 
         public bool UpdateTree(AccessibilityTreeSnapshot tree)
         {
             Tree = tree;
+            TreeUpdateCount++;
             return true;
         }
 
@@ -305,12 +498,19 @@ public sealed class UiPlatformAccessibilityE2ETests
         public bool UpdateTextInput(AccessibilityTextInputSnapshot snapshot)
         {
             TextInput = snapshot;
+            TextInputUpdateCount++;
             return true;
         }
 
         public void EndTextInput(Guid stableId) => TextInput = null;
         public void Detach()
         {
+            if (IsAttached)
+            {
+                DetachCount++;
+            }
+
+            IsAttached = false;
             _actionHandler = null;
             _textEditHandler = null;
             TextInput = null;

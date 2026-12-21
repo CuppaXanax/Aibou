@@ -1,1 +1,51 @@
-{"version":"7","root":{"stableId":"aa7b83b2-3bc1-4a2d-bc4c-9f4f6b2bb1f4","id":"","role":1,"label":"Form","value":"","states":0,"actions":0,"bounds":{"x":0,"y":0,"width":160,"height":64},"headingLevel":0,"politeness":0,"flowDirection":1,"children":[{"stableId":"f8b6a51a-2db1-44db-9035-cf3280fbc213","id":"start","role":3,"label":"Start","value":"","states":2,"actions":3,"bounds":{"x":2,"y":3,"width":60,"height":24},"headingLevel":0,"politeness":0,"flowDirection":1,"children":[]},{"stableId":"d008b6d2-184e-4e15-95e3-1b73ee01f214","id":"input","role":8,"label":"Name","value":"A","states":512,"actions":6,"bounds":{"x":2,"y":30,"width":80,"height":24},"headingLevel":0,"politeness":0,"flowDirection":2,"children":[]},{"stableId":"e1144be4-e702-4c9e-9300-abc2c4fa6c45","id":"status","role":7,"label":"Status","value":"Ready","states":2048,"actions":0,"bounds":{"x":0,"y":0,"width":80,"height":16},"headingLevel":0,"politeness":1,"flowDirection":1,"children":[]}]}}
+{
+  "root": {
+    "id": "root",
+    "role": 1,
+    "label": "Localized UI",
+    "value": "",
+    "flowDirection": 1,
+    "children": [
+      {
+        "id": "ltr",
+        "role": 2,
+        "label": "AA",
+        "value": "AA",
+        "flowDirection": 1,
+        "children": []
+      },
+      {
+        "id": "arabic",
+        "role": 2,
+        "label": "با",
+        "value": "با",
+        "flowDirection": 2,
+        "children": []
+      },
+      {
+        "id": "hebrew",
+        "role": 2,
+        "label": "אב",
+        "value": "אב",
+        "flowDirection": 2,
+        "children": []
+      },
+      {
+        "id": "cjk",
+        "role": 2,
+        "label": "中文",
+        "value": "中文",
+        "flowDirection": 1,
+        "children": []
+      },
+      {
+        "id": "ime",
+        "role": 8,
+        "label": "Input",
+        "value": "A",
+        "flowDirection": 1,
+        "children": []
+      }
+    ]
+  }
+}

@@ -212,7 +212,6 @@ public sealed class UiSurfaceHost : IDisposable
         get
         {
             SynchronizePlatformPreferences();
-            ApplyPlatformTextScale(Root, _platformTextScaleFactor);
             if (_layoutEngine.Layout(Root, Surface.Width, Surface.Height))
             {
                 Root.MarkSemanticsDirty();
@@ -274,7 +273,6 @@ public sealed class UiSurfaceHost : IDisposable
     public bool UpdateAndRender()
     {
         SynchronizePlatformPreferences();
-        ApplyPlatformTextScale(Root, _platformTextScaleFactor);
         bool layoutChanged = _layoutEngine.Layout(Root, Surface.Width, Surface.Height);
         if (layoutChanged)
         {
@@ -451,7 +449,7 @@ public sealed class UiSurfaceHost : IDisposable
         {
             _lastTextScaleFactor = textScaleFactor;
             _platformTextScaleFactor = textScaleFactor;
-            ApplyPlatformTextScale(Root, textScaleFactor);
+            Root.SetPlatformTextScaleFactor(textScaleFactor);
         }
 
         if (!_hasPlatformAccessibilitySnapshot || _lastHighContrast != highContrast)
@@ -481,28 +479,10 @@ public sealed class UiSurfaceHost : IDisposable
 
     private static bool IsPositiveFinite(float value) => float.IsFinite(value) && value > 0f;
 
-    private static void ApplyPlatformTextScale(UiElement element, float scale)
-    {
-        if (element is UiText text)
-        {
-            text.PlatformTextScaleFactor = scale;
-        }
-        else if (element is UiButton button)
-        {
-            button.PlatformTextScaleFactor = scale;
-        }
-
-        List<UiElement> children = element.InternalChildren;
-        for (int i = 0; i < children.Count; i++)
-        {
-            ApplyPlatformTextScale(children[i], scale);
-        }
-    }
-
     private void SetPlatformTextScale(float scale)
     {
         _platformTextScaleFactor = scale;
-        ApplyPlatformTextScale(Root, scale);
+        Root.SetPlatformTextScaleFactor(scale);
     }
 
     internal static FlowDirection GetFlowDirection(UiElement element)
