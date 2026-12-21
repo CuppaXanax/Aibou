@@ -15,7 +15,7 @@ public readonly struct DrawingGlyphRaster
         Info = info;
     }
 
-    /// <summary>Gets the raster pixels.</summary>
+    /// <summary>Gets stable pixel memory, with rows top-to-bottom and channels in <see cref="DrawingGlyphRasterInfo.PixelFormat"/> order.</summary>
     public ReadOnlyMemory<byte> Pixels { get; }
     /// <summary>Gets the raster metadata.</summary>
     public DrawingGlyphRasterInfo Info { get; }

@@ -47,7 +47,7 @@ ships these binaries carries their notice obligations.
 | DotRecast (Recast, Detour, Detour.Crowd) | 2026.3.1 | Zlib | Aibou.Plugin.DotRecast | https://github.com/ikpil/DotRecast |
 | JoltPhysicsSharp (+ JoltPhysics.Native) | 2.30.0 | MIT | Aibou.Plugin.Jolt | https://github.com/amerkoleci/JoltPhysicsSharp |
 | Avalonia, Avalonia.Skia, Avalonia.Headless, Avalonia.Themes.Fluent (+ SkiaSharp, HarfBuzzSharp) | 11.2.3 | MIT (Skia: BSD-3-Clause; HarfBuzz: MIT-style) | Aibou.Plugin.Avalonia | https://github.com/AvaloniaUI/Avalonia |
-| HarfBuzzSharp (+ Win32, Linux, macOS, WebAssembly native assets) | 7.3.0.3 | MIT | Aibou.Plugin.HarfBuzz | https://github.com/mono/SkiaSharp |
+| HarfBuzzSharp (+ Win32, Linux, macOS, WebAssembly native assets) | 14.2.1.1 | MIT | Aibou.Plugin.HarfBuzz | https://github.com/mono/SkiaSharp |
 
 ## Restored at build time, not redistributed
 

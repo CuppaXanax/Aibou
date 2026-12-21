@@ -42,7 +42,7 @@ public sealed class BasicDrawingTextShaper : IDrawingTextShaper
                     TextGlyph glyph = line[i];
                     if (glyph.GlyphId != 0)
                     {
-                        DrawingGlyphMetrics metrics = actualStyle.FontFace.GetGlyphMetrics(glyph.GlyphId, actualStyle.FontSize);
+                        DrawingGlyphMetrics metrics = GetGlyphMetrics(actualStyle, glyph.GlyphId);
                         positioned.Add(new DrawingPositionedGlyph(glyph.GlyphId, new Vector2(x, baseline), metrics));
                         x += metrics.Advance + actualStyle.LetterSpacing;
                         if (i + 1 < line.Count && actualStyle.FontFace is IDrawingKerningFontFace kerning)
@@ -63,7 +63,8 @@ public sealed class BasicDrawingTextShaper : IDrawingTextShaper
                 lineStartX, x, baselineTop, caretHeight);
         }
 
-        return new DrawingGlyphRun(style.FontFace, style.FontSize, positioned.ToArray(), clusters.ToArray(), textLines);
+        return new DrawingGlyphRun(style.FontFace, style.FontSize, positioned.ToArray(),
+            clusters.ToArray(), textLines, style.Variations);
     }
 
     /// <inheritdoc />
@@ -293,7 +294,7 @@ public sealed class BasicDrawingTextShaper : IDrawingTextShaper
                 width += kerning.GetKerning(previous, glyph.GlyphId, style.FontSize);
             }
 
-            width += style.FontFace.GetGlyphMetrics(glyph.GlyphId, style.FontSize).Advance;
+            width += GetGlyphMetrics(style, glyph.GlyphId).Advance;
             width += style.LetterSpacing;
             previous = glyph.GlyphId;
         }
@@ -329,6 +330,11 @@ public sealed class BasicDrawingTextShaper : IDrawingTextShaper
             throw new ArgumentOutOfRangeException(nameof(style), "Font metrics and size must be finite and positive.");
         }
     }
+
+    private static DrawingGlyphMetrics GetGlyphMetrics(in DrawingTextStyle style, uint glyphId) =>
+        style.FontFace is IDrawingVariableFontFace variable
+            ? variable.GetGlyphMetrics(glyphId, style.FontSize, style.Variations)
+            : style.FontFace.GetGlyphMetrics(glyphId, style.FontSize);
 
     private readonly record struct TextGlyph(uint GlyphId, int Character, int CharacterIndex, int CharacterLength);
     private readonly record struct ShapedLine(List<TextGlyph> Glyphs, int CharacterIndex, int CharacterLength);

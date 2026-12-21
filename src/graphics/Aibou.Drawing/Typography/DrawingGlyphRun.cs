@@ -11,7 +11,17 @@ public sealed class DrawingGlyphRun
 
     /// <summary>Creates a positioned glyph run without source-text metadata.</summary>
     public DrawingGlyphRun(IDrawingFontFace fontFace, float fontSize, ReadOnlySpan<DrawingPositionedGlyph> glyphs)
-        : this(fontFace, fontSize, glyphs, [], [])
+        : this(fontFace, fontSize, glyphs, [], [], DrawingFontVariations.Empty)
+    {
+    }
+
+    /// <summary>Creates a positioned glyph run without source-text metadata and retains variation coordinates.</summary>
+    public DrawingGlyphRun(
+        IDrawingFontFace fontFace,
+        float fontSize,
+        ReadOnlySpan<DrawingPositionedGlyph> glyphs,
+        DrawingFontVariations variations)
+        : this(fontFace, fontSize, glyphs, [], [], variations)
     {
     }
 
@@ -22,8 +32,21 @@ public sealed class DrawingGlyphRun
         ReadOnlySpan<DrawingPositionedGlyph> glyphs,
         ReadOnlySpan<DrawingTextCluster> clusters,
         ReadOnlySpan<DrawingTextLine> lines)
+        : this(fontFace, fontSize, glyphs, clusters, lines, DrawingFontVariations.Empty)
+    {
+    }
+
+    /// <summary>Creates a positioned glyph run with text metadata and immutable variation coordinates.</summary>
+    public DrawingGlyphRun(
+        IDrawingFontFace fontFace,
+        float fontSize,
+        ReadOnlySpan<DrawingPositionedGlyph> glyphs,
+        ReadOnlySpan<DrawingTextCluster> clusters,
+        ReadOnlySpan<DrawingTextLine> lines,
+        DrawingFontVariations variations)
     {
         FontFace = fontFace ?? throw new ArgumentNullException(nameof(fontFace));
+        Variations = variations ?? throw new ArgumentNullException(nameof(variations));
         FontSize = fontSize;
         _glyphs = glyphs.ToArray();
         _clusters = clusters.ToArray();
@@ -62,6 +85,8 @@ public sealed class DrawingGlyphRun
     public IDrawingFontFace FontFace { get; }
     /// <summary>Gets the font size.</summary>
     public float FontSize { get; }
+    /// <summary>Gets the immutable variation coordinates used to shape this run.</summary>
+    public DrawingFontVariations Variations { get; }
     /// <summary>Gets positioned glyphs.</summary>
     public ReadOnlyMemory<DrawingPositionedGlyph> Glyphs => _glyphs;
     /// <summary>Gets UTF-16 clusters and their visual caret positions.</summary>

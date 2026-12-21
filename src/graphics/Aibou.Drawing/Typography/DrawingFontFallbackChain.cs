@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Aibou.Drawing;
 
 /// <summary>Resolves glyphs across an ordered primary-and-fallback face list.</summary>
-public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerningFontFace
+public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerningFontFace, IDrawingVariableFontFace
 {
     private readonly IDrawingFontFace[] _faces;
 
@@ -78,11 +78,44 @@ public sealed class DrawingFontFallbackChain : IDrawingFontFace, IDrawingKerning
     }
 
     /// <inheritdoc />
+    public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize, DrawingFontVariations variations)
+    {
+        ArgumentNullException.ThrowIfNull(variations);
+        if (!TryResolveGlyph(glyphId, out IDrawingFontFace face, out uint childGlyphId))
+        {
+            return default;
+        }
+
+        return face is IDrawingVariableFontFace variable
+            ? variable.GetGlyphMetrics(childGlyphId, fontSize, variations)
+            : face.GetGlyphMetrics(childGlyphId, fontSize);
+    }
+
+    /// <inheritdoc />
     public bool TryGetGlyphOutline(uint glyphId, float fontSize, DrawingPathBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         return TryResolveGlyph(glyphId, out IDrawingFontFace face, out uint childGlyphId) &&
             face.TryGetGlyphOutline(childGlyphId, fontSize, builder);
+    }
+
+    /// <inheritdoc />
+    public bool TryGetGlyphOutline(
+        uint glyphId,
+        float fontSize,
+        DrawingFontVariations variations,
+        DrawingPathBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(variations);
+        ArgumentNullException.ThrowIfNull(builder);
+        if (!TryResolveGlyph(glyphId, out IDrawingFontFace face, out uint childGlyphId))
+        {
+            return false;
+        }
+
+        return face is IDrawingVariableFontFace variable
+            ? variable.TryGetGlyphOutline(childGlyphId, fontSize, variations, builder)
+            : face.TryGetGlyphOutline(childGlyphId, fontSize, builder);
     }
 
     /// <inheritdoc />

@@ -97,7 +97,7 @@ internal static class UiTextGeometry
                 glyph.Metrics);
         }
 
-        return new DrawingGlyphRun(run.FontFace, run.FontSize, glyphs, clusters, lines);
+        return new DrawingGlyphRun(run.FontFace, run.FontSize, glyphs, clusters, lines, run.Variations);
     }
 
     private static int FindLine(ReadOnlySpan<DrawingTextLine> lines, float baseline, float ascent)

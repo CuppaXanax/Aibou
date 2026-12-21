@@ -3,6 +3,7 @@ using System.Numerics;
 namespace Aibou.Drawing;
 
 /// <summary>Raster metadata for a glyph, including its raster origin and scaled metrics.</summary>
+/// <remarks>The origin is the top-left pixel offset from the glyph origin in drawing coordinates; positive Y points down.</remarks>
 public readonly struct DrawingGlyphRasterInfo
 {
     /// <summary>Creates immutable raster metadata.</summary>
@@ -18,7 +19,8 @@ public readonly struct DrawingGlyphRasterInfo
         ArgumentOutOfRangeException.ThrowIfNegative(width);
         ArgumentOutOfRangeException.ThrowIfNegative(height);
         ArgumentOutOfRangeException.ThrowIfNegative(rowStrideBytes);
-        if (!Enum.IsDefined(pixelFormat) || !Enum.IsDefined(alphaMode) ||
+        if (pixelFormat < DrawingPixelFormat.Rgba8Unorm || pixelFormat > DrawingPixelFormat.A8Unorm ||
+            alphaMode < DrawingAlphaMode.Premultiplied || alphaMode > DrawingAlphaMode.Straight ||
             !float.IsFinite(origin.X) || !float.IsFinite(origin.Y))
         {
             throw new ArgumentOutOfRangeException(nameof(pixelFormat));
@@ -40,13 +42,13 @@ public readonly struct DrawingGlyphRasterInfo
     public int Width { get; }
     /// <summary>Gets raster height in pixels.</summary>
     public int Height { get; }
-    /// <summary>Gets the byte distance between consecutive rows.</summary>
+    /// <summary>Gets the positive byte distance between consecutive top-to-bottom rows.</summary>
     public int RowStrideBytes { get; }
     /// <summary>Gets the pixel channel format.</summary>
     public DrawingPixelFormat PixelFormat { get; }
     /// <summary>Gets the color alpha representation.</summary>
     public DrawingAlphaMode AlphaMode { get; }
-    /// <summary>Gets the raster origin relative to the glyph origin.</summary>
+    /// <summary>Gets the top-left pixel offset from the glyph origin; positive Y points down.</summary>
     public Vector2 Origin { get; }
     /// <summary>Gets scaled glyph advance, bearing, and bounds.</summary>
     public DrawingGlyphMetrics Metrics { get; }

@@ -10,7 +10,7 @@ public readonly struct DrawingTextStyle(IDrawingFontFace fontFace, float fontSiz
     /// <summary>Gets text color.</summary>
     public readonly DrawingColor Color = color;
     /// <summary>Gets optional OpenType variation coordinates used by capable shapers.</summary>
-    /// <remarks>The portable basic shaper ignores variations and retains its non-variable behavior.</remarks>
+    /// <remarks>Shapers pass these to optional variable-face contracts; other faces retain their existing behavior.</remarks>
     public DrawingFontVariations Variations { get; init; } = DrawingFontVariations.Empty;
     /// <summary>Gets extra spacing inserted after each character.</summary>
     public float LetterSpacing { get; init; }

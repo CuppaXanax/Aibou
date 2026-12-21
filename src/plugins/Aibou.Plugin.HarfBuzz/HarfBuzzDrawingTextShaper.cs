@@ -86,7 +86,7 @@ public sealed class HarfBuzzDrawingTextShaper : IDrawingBidiTextShaper, IDisposa
             }
 
             return new DrawingGlyphRun(style.FontFace, style.FontSize, CollectionsMarshal.AsSpan(glyphs),
-                CollectionsMarshal.AsSpan(clusters), lines);
+                CollectionsMarshal.AsSpan(clusters), lines, style.Variations);
         }
         finally
         {
@@ -515,7 +515,9 @@ public sealed class HarfBuzzDrawingTextShaper : IDrawingBidiTextShaper, IDisposa
                 IDrawingFontFace face = style.FontFace is DrawingFontFallbackChain chain
                     ? chain.GetFace(segment.FaceIndex)
                     : style.FontFace;
-                DrawingGlyphMetrics metrics = face.GetGlyphMetrics(glyph.GlyphId, style.FontSize);
+                DrawingGlyphMetrics metrics = face is IDrawingVariableFontFace variable
+                    ? variable.GetGlyphMetrics(glyph.GlyphId, style.FontSize, style.Variations)
+                    : face.GetGlyphMetrics(glyph.GlyphId, style.FontSize);
                 glyphs.Add(new DrawingPositionedGlyph(id, position, metrics));
             }
         }

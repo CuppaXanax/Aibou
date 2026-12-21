@@ -16,21 +16,23 @@ public readonly struct DrawingGlyphCacheVariant : IEquatable<DrawingGlyphCacheVa
         DrawingFontHintingMode hinting = DrawingFontHintingMode.None,
         DrawingPixelFormat pixelFormat = DrawingPixelFormat.A8Unorm,
         DrawingAlphaMode alphaMode = DrawingAlphaMode.Premultiplied,
-        int rowStrideBytes = 0,
-        Vector2 origin = default,
+        Vector2 fractionalOffset = default,
         DrawingFontVariations? variations = null)
     {
-        if (!Enum.IsDefined(hinting) || !Enum.IsDefined(pixelFormat) || !Enum.IsDefined(alphaMode) ||
-            rowStrideBytes < 0 || !float.IsFinite(origin.X) || !float.IsFinite(origin.Y))
+        if (hinting < DrawingFontHintingMode.None || hinting > DrawingFontHintingMode.Full ||
+            pixelFormat < DrawingPixelFormat.Rgba8Unorm || pixelFormat > DrawingPixelFormat.A8Unorm ||
+            alphaMode < DrawingAlphaMode.Premultiplied || alphaMode > DrawingAlphaMode.Straight ||
+            !float.IsFinite(fractionalOffset.X) || !float.IsFinite(fractionalOffset.Y) ||
+            fractionalOffset.X < 0 || fractionalOffset.X >= 1 ||
+            fractionalOffset.Y < 0 || fractionalOffset.Y >= 1)
         {
-            throw new ArgumentOutOfRangeException(nameof(hinting));
+            throw new ArgumentOutOfRangeException(nameof(fractionalOffset));
         }
 
         Hinting = hinting;
         PixelFormat = pixelFormat;
         AlphaMode = alphaMode;
-        RowStrideBytes = rowStrideBytes;
-        Origin = origin;
+        FractionalOffset = fractionalOffset;
         _variations = variations ?? DrawingFontVariations.Empty;
     }
 
@@ -40,22 +42,20 @@ public readonly struct DrawingGlyphCacheVariant : IEquatable<DrawingGlyphCacheVa
     public DrawingPixelFormat PixelFormat { get; }
     /// <summary>Gets the raster alpha representation.</summary>
     public DrawingAlphaMode AlphaMode { get; }
-    /// <summary>Gets the requested row stride, or zero when unspecified.</summary>
-    public int RowStrideBytes { get; }
-    /// <summary>Gets the raster origin relative to the glyph origin.</summary>
-    public Vector2 Origin { get; }
+    /// <summary>Gets the requested fractional glyph-origin phase, in the range [0, 1) per axis.</summary>
+    public Vector2 FractionalOffset { get; }
     /// <summary>Gets variation coordinates that distinguish cached glyph shapes.</summary>
     public DrawingFontVariations Variations => _variations ?? DrawingFontVariations.Empty;
 
     /// <inheritdoc />
     public bool Equals(DrawingGlyphCacheVariant other) =>
         Hinting == other.Hinting && PixelFormat == other.PixelFormat && AlphaMode == other.AlphaMode &&
-        RowStrideBytes == other.RowStrideBytes && Origin.Equals(other.Origin) &&
+        FractionalOffset.Equals(other.FractionalOffset) &&
         Variations.Equals(other.Variations);
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is DrawingGlyphCacheVariant other && Equals(other);
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(Hinting, PixelFormat, AlphaMode, RowStrideBytes, Origin, Variations);
+    public override int GetHashCode() => HashCode.Combine(Hinting, PixelFormat, AlphaMode, FractionalOffset, Variations);
     /// <summary>Determines whether two raster variants are equal.</summary>
     public static bool operator ==(DrawingGlyphCacheVariant left, DrawingGlyphCacheVariant right) => left.Equals(right);
     /// <summary>Determines whether two raster variants are not equal.</summary>

@@ -38,6 +38,7 @@ public sealed class DrawingTypographyTests
             canvas.DrawGlyphRun(run, new Vector2(4, 28), DrawingBrush.Solid(DrawingColor.White));
             canvas.DrawGlyphRun(run, new Vector2(4, 28), DrawingBrush.Solid(DrawingColor.White));
         }
+
         Assert.Contains(target.Image.Buffer.Span.ToArray(), static value => value != 0);
         Assert.True(device.GlyphCache.CacheMisses > 0);
         Assert.True(device.GlyphCache.CacheHits > 0);
@@ -241,6 +242,7 @@ public sealed class DrawingTypographyTests
         DrawingFontVariations sameCoordinates = new([new DrawingFontVariation(Tag("wght"), 450)]);
         DrawingTextStyle style = new(face, 20, DrawingColor.White) { Variations = regular };
         DrawingGlyphRun first = shaper.Shape("AA".AsSpan(), style);
+        Assert.Same(regular, first.Variations);
 
         Assert.Same(first, shaper.Shape("AA".AsSpan(),
             style with { Variations = sameCoordinates }));
@@ -249,6 +251,8 @@ public sealed class DrawingTypographyTests
             Variations = new DrawingFontVariations([new DrawingFontVariation(Tag("wght"), 900)])
         }));
         Assert.Equal(450, regular.Coordinates[0].Value);
+        DrawingGlyphRun portable = new BasicDrawingTextShaper().Shape("A".AsSpan(), style);
+        Assert.Same(regular, portable.Variations);
         Assert.Throws<ArgumentException>(() =>
             new DrawingFontVariations([new DrawingFontVariation(Tag("wght"), 100),
                 new DrawingFontVariation(Tag("wght"), 200)]));
@@ -402,6 +406,25 @@ public sealed class DrawingTypographyTests
     }
 
     [Fact]
+    public void UiRightToLeftMirroringPreservesShapedRunVariations()
+    {
+        UiPanel root = new() { Width = 48, Height = 24, FlowDirection = FlowDirection.RightToLeft };
+        UiText text = new("A") { Width = 24, Height = 20 };
+        root.AddChild(text);
+        using UiSurfaceHost host = new(new SurfaceId(774), "variation-mirror", 48, 24, root);
+        DrawingFontVariations variations = new([new DrawingFontVariation(Tag("wght"), 625)]);
+        VariationUiTestShaper shaper = new(variations);
+        CapturingGlyphRunRasterizer rasterizer = new();
+        host.TextShaper = shaper;
+        host.GlyphRunRasterizer = rasterizer;
+
+        host.UpdateAndRender();
+
+        Assert.NotNull(rasterizer.LastRun);
+        Assert.Same(variations, rasterizer.LastRun!.Variations);
+    }
+
+    [Fact]
     public void ShaperDoesNotWrapAnOverflowingSpaceOntoItsOwnLine()
     {
         VectorBuiltinFontFace face = new();
@@ -476,12 +499,12 @@ public sealed class DrawingTypographyTests
         DrawingFontFallbackChain composite = new(missingPrimary, child);
         Assert.True(composite.TryGetGlyphId('B', out uint compositeGlyph));
         DrawingGlyphCacheVariant variant = new(DrawingFontHintingMode.Normal,
-            DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied, rowStrideBytes: 8,
-            origin: new Vector2(0.25f, 0), variations: new DrawingFontVariations(
+            DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied,
+            fractionalOffset: new Vector2(0.25f, 0), variations: new DrawingFontVariations(
                 [new DrawingFontVariation(Tag("wght"), 600)]));
         byte[] sourcePixels = [1, 2, 3, 4, 5, 6, 7, 8];
         DrawingGlyphRasterInfo info = new(2, 1, 8, DrawingPixelFormat.Rgba8Unorm,
-            DrawingAlphaMode.Premultiplied, new Vector2(0.25f, 0),
+            DrawingAlphaMode.Premultiplied, new Vector2(-1, -8),
             child.GetGlyphMetrics('B', 12));
         using DrawingGlyphCache cache = new(2);
         cache.StoreRaster(composite, compositeGlyph, 12, variant,
@@ -490,7 +513,7 @@ public sealed class DrawingTypographyTests
         Assert.Throws<ArgumentException>(() => cache.StoreRaster(composite, compositeGlyph, 12,
             variant, new DrawingGlyphRaster(new byte[8],
                 new DrawingGlyphRasterInfo(2, 1, 8, DrawingPixelFormat.Rgba8Unorm,
-                    DrawingAlphaMode.Straight, new Vector2(0.25f, 0), info.Metrics))));
+                    DrawingAlphaMode.Straight, new Vector2(-1, -8), info.Metrics))));
 
         bool found = false;
         DrawingGlyphRaster raster = default;
@@ -505,12 +528,66 @@ public sealed class DrawingTypographyTests
         Assert.Equal(DrawingAlphaMode.Premultiplied, raster.Info.AlphaMode);
         Assert.False(cache.TryGetRaster(child, 'B', 12,
             new DrawingGlyphCacheVariant(DrawingFontHintingMode.Light,
-                DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied, 8,
+                DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied,
                 new Vector2(0.25f, 0), variant.Variations), out _));
         Assert.Throws<ArgumentOutOfRangeException>(() => new DrawingGlyphRasterInfo(
             3, 1, 8, DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied,
             Vector2.Zero, default));
         Assert.Throws<ArgumentException>(() => new DrawingGlyphRaster(new byte[3], info));
+    }
+
+    [Fact]
+    public void GlyphCacheRasterizesOnMissAndUsesOutputStrideAndBearingOnlyAsMetadata()
+    {
+        RasterTestFontFace face = new();
+        DrawingGlyphCacheVariant variant = new(DrawingFontHintingMode.Light,
+            DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied,
+            fractionalOffset: new Vector2(0.5f, 0.25f));
+        using DrawingGlyphCache cache = new(2);
+        face.FailRasterization = true;
+        Assert.False(cache.TryGetOrRasterize(face, 'A', 12, variant, out _));
+        Assert.Equal(0, cache.Count);
+        face.FailRasterization = false;
+        Assert.True(cache.TryGetOrRasterize(face, 'A', 12, variant, out DrawingGlyphRaster created));
+        Assert.Equal(2, face.RasterizeCount);
+        Assert.Equal(12, face.LastRasterizedSize);
+        Assert.Equal(new Vector2(0.5f, 0.25f), face.LastVariant.FractionalOffset);
+        Assert.Equal(8, created.Info.RowStrideBytes);
+        Assert.Equal(new Vector2(-2, -9), created.Info.Origin);
+
+        DrawingGlyphRaster cached = default;
+        bool hit = false;
+        AllocationGate.AssertZeroAllocation(() =>
+        {
+            hit = cache.TryGetOrRasterize(face, 'A', 12, variant, out cached);
+        }, warmupFrames: 100, measuredFrames: 100);
+
+        Assert.True(hit);
+        Assert.Equal(created.Pixels.ToArray(), cached.Pixels.ToArray());
+        Assert.Equal(2, face.RasterizeCount);
+        Assert.Equal(
+            DrawingFontRasterCapabilities.Hinting | DrawingFontRasterCapabilities.GrayscaleCoverage |
+                DrawingFontRasterCapabilities.PremultipliedColor,
+            face.RasterCapabilities);
+    }
+
+    [Fact]
+    public void VariableFallbackFaceReceivesRunVariationCoordinates()
+    {
+        RecordingVariableFontFace face = new();
+        DrawingFontFallbackChain chain = new(face);
+        DrawingFontVariations variations = new([new DrawingFontVariation(Tag("wdth"), 75)]);
+        Assert.True(chain.TryGetGlyphId('A', out uint glyphId));
+
+        DrawingGlyphMetrics metrics = chain.GetGlyphMetrics(glyphId, 20, variations);
+        Assert.Equal(75, face.LastVariations?.Coordinates[0].Value);
+        Assert.True(chain.TryGetGlyphOutline(glyphId, 20, variations, new DrawingPathBuilder()));
+        Assert.Same(variations, face.LastVariations);
+        Assert.Equal(75, metrics.Advance);
+        DrawingGlyphRun run = new BasicDrawingTextShaper().Shape("A".AsSpan(),
+            new DrawingTextStyle(chain, 20, DrawingColor.White) { Variations = variations });
+        Assert.Equal(75, run.Glyphs.Span[0].Metrics.Advance);
+        Assert.Same(variations, run.Variations);
     }
 
     [Fact]
@@ -775,6 +852,27 @@ public sealed class DrawingTypographyTests
     private static void WriteI16(Span<byte> data, int offset, short value) => BinaryPrimitives.WriteInt16BigEndian(data.Slice(offset, 2), value);
     private static void WriteU32(Span<byte> data, int offset, uint value) => BinaryPrimitives.WriteUInt32BigEndian(data.Slice(offset, 4), value);
 
+    private sealed class VariationUiTestShaper(DrawingFontVariations variations) : IDrawingTextShaper
+    {
+        public DrawingGlyphRun Shape(ReadOnlySpan<char> text, in DrawingTextStyle style)
+        {
+            Assert.True(style.FontFace.TryGetGlyphId('A', out uint glyphId));
+            DrawingPositionedGlyph[] glyphs =
+            [
+                new(glyphId, Vector2.Zero, style.FontFace.GetGlyphMetrics(glyphId, style.FontSize))
+            ];
+            DrawingTextCluster[] clusters = [new(0, 1, 0, 0, 10)];
+            DrawingTextLine[] lines = [new(0, 1, 0, 10, -8, 10)];
+            return new DrawingGlyphRun(style.FontFace, style.FontSize, glyphs, clusters, lines, variations);
+        }
+
+        public DrawingTextMetrics Measure(
+            ReadOnlySpan<char> text,
+            in DrawingTextStyle style,
+            float maxWidth = float.PositiveInfinity) =>
+            new BasicDrawingTextShaper().Measure(text, style, maxWidth);
+    }
+
     private sealed class BidiAwareTestShaper : IDrawingBidiTextShaper
     {
         public DrawingGlyphRun? LastRun { get; private set; }
@@ -810,6 +908,79 @@ public sealed class DrawingTypographyTests
         public bool TryGetGlyphOutline(uint glyphId, float fontSize, DrawingPathBuilder builder) =>
             _metricsFace.TryGetGlyphOutline(glyphId, fontSize, builder);
         public void Dispose() => _metricsFace.Dispose();
+    }
+
+    private sealed class RasterTestFontFace : IDrawingRasterFontFace
+    {
+        private readonly VectorBuiltinFontFace _face = new();
+
+        public int RasterizeCount { get; private set; }
+        public bool FailRasterization { get; set; }
+        public float LastRasterizedSize { get; private set; }
+        public DrawingGlyphCacheVariant LastVariant { get; private set; }
+        public DrawingFontRasterCapabilities RasterCapabilities =>
+            DrawingFontRasterCapabilities.Hinting | DrawingFontRasterCapabilities.GrayscaleCoverage |
+            DrawingFontRasterCapabilities.PremultipliedColor;
+        public string FamilyName => _face.FamilyName;
+        public float UnitsPerEm => _face.UnitsPerEm;
+        public float Ascent => _face.Ascent;
+        public float Descent => _face.Descent;
+        public float LineGap => _face.LineGap;
+        public bool TryGetGlyphId(int codePoint, out uint glyphId) => _face.TryGetGlyphId(codePoint, out glyphId);
+        public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize) => _face.GetGlyphMetrics(glyphId, fontSize);
+        public bool TryGetGlyphOutline(uint glyphId, float fontSize, DrawingPathBuilder builder) =>
+            _face.TryGetGlyphOutline(glyphId, fontSize, builder);
+
+        public bool TryRasterizeGlyph(
+            uint glyphId,
+            float fontSize,
+            DrawingGlyphCacheVariant variant,
+            out DrawingGlyphRaster raster)
+        {
+            RasterizeCount++;
+            LastRasterizedSize = fontSize;
+            LastVariant = variant;
+            if (FailRasterization)
+            {
+                raster = default;
+                return false;
+            }
+            DrawingGlyphRasterInfo info = new(2, 1, 8, variant.PixelFormat, variant.AlphaMode,
+                new Vector2(-2, -9), GetGlyphMetrics(glyphId, fontSize));
+            raster = new DrawingGlyphRaster(new byte[8], info);
+            return true;
+        }
+    }
+
+    private sealed class RecordingVariableFontFace : IDrawingVariableFontFace
+    {
+        public DrawingFontVariations? LastVariations { get; private set; }
+        public string FamilyName => "Variable";
+        public float UnitsPerEm => 1000;
+        public float Ascent => 800;
+        public float Descent => -200;
+        public float LineGap => 0;
+        public bool TryGetGlyphId(int codePoint, out uint glyphId)
+        {
+            glyphId = codePoint == 'A' ? 1u : 0u;
+            return glyphId != 0;
+        }
+        public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize) => default;
+        public bool TryGetGlyphOutline(uint glyphId, float fontSize, DrawingPathBuilder builder) => false;
+        public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize, DrawingFontVariations variations)
+        {
+            LastVariations = variations;
+            return new DrawingGlyphMetrics(variations.Coordinates[0].Value, Vector2.Zero, default);
+        }
+        public bool TryGetGlyphOutline(
+            uint glyphId,
+            float fontSize,
+            DrawingFontVariations variations,
+            DrawingPathBuilder builder)
+        {
+            LastVariations = variations;
+            return true;
+        }
     }
 
     private sealed class CapturingGlyphRunRasterizer : IUiGlyphRunRasterizer

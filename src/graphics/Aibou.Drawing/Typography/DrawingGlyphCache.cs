@@ -183,27 +183,72 @@ public sealed class DrawingGlyphCache : IDisposable
     {
         ArgumentNullException.ThrowIfNull(fontFace);
         ThrowIfDisposed();
-        if (variant.PixelFormat != raster.Info.PixelFormat || variant.AlphaMode != raster.Info.AlphaMode ||
-            variant.RowStrideBytes != 0 && variant.RowStrideBytes != raster.Info.RowStrideBytes ||
-            variant.Origin != raster.Info.Origin)
+        if (variant.PixelFormat != raster.Info.PixelFormat || variant.AlphaMode != raster.Info.AlphaMode)
         {
             throw new ArgumentException("The raster metadata does not match the requested cache variant.", nameof(raster));
         }
         GlyphKey key = CreateKey(fontFace, glyphId, fontSize, variant);
-        byte[] copy = raster.Pixels.Span[..raster.Info.RequiredByteLength].ToArray();
+        DrawingGlyphRaster copy = CopyRaster(raster);
         if (TryGetEntry(key, out CacheEntry? entry))
         {
-            entry.Raster = new DrawingGlyphRaster(copy, raster.Info);
+            entry.Raster = copy;
             entry.HasRaster = true;
             return;
         }
 
         CacheEntry cacheEntry = new(key, null, null, hasOutline: false, null, hasMesh: false)
         {
-            Raster = new DrawingGlyphRaster(copy, raster.Info),
+            Raster = copy,
             HasRaster = true
         };
         StoreEntry(cacheEntry);
+    }
+
+    /// <summary>Gets a cached raster or rasterizes and retains it on a cache miss.</summary>
+    /// <remarks>A cache hit does not call the font face and performs no allocation.</remarks>
+    public bool TryGetOrRasterize(
+        IDrawingRasterFontFace fontFace,
+        uint glyphId,
+        float fontSize,
+        DrawingGlyphCacheVariant variant,
+        out DrawingGlyphRaster raster)
+    {
+        ArgumentNullException.ThrowIfNull(fontFace);
+        ThrowIfDisposed();
+        GlyphKey key = CreateKey(fontFace, glyphId, fontSize, variant);
+        if (TryGetEntry(key, out CacheEntry? entry) && entry.HasRaster)
+        {
+            raster = entry.Raster;
+            return true;
+        }
+
+        if (!fontFace.TryRasterizeGlyph(glyphId, QuantizedSize(key), variant, out DrawingGlyphRaster created))
+        {
+            raster = default;
+            return false;
+        }
+        if (created.Info.PixelFormat != variant.PixelFormat || created.Info.AlphaMode != variant.AlphaMode)
+        {
+            throw new InvalidDataException("The rasterizer returned pixels that do not match the requested format.");
+        }
+
+        DrawingGlyphRaster copy = CopyRaster(created);
+        if (entry is not null)
+        {
+            entry.Raster = copy;
+            entry.HasRaster = true;
+        }
+        else
+        {
+            CacheEntry newEntry = new(key, null, null, hasOutline: false, null, hasMesh: false)
+            {
+                Raster = copy,
+                HasRaster = true
+            };
+            StoreEntry(newEntry);
+        }
+        raster = copy;
+        return true;
     }
 
     /// <summary>Gets a cached raster without copying or allocating.</summary>
@@ -315,6 +360,12 @@ public sealed class DrawingGlyphCache : IDisposable
     }
 
     private static float QuantizedSize(GlyphKey key) => key.QuantizedFontSize / 64f;
+
+    private static DrawingGlyphRaster CopyRaster(DrawingGlyphRaster raster)
+    {
+        byte[] pixels = raster.Pixels.Span[..raster.Info.RequiredByteLength].ToArray();
+        return new DrawingGlyphRaster(pixels, raster.Info);
+    }
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
     private readonly record struct GlyphKey(int FaceId, uint GlyphId, int QuantizedFontSize, DrawingGlyphCacheVariant Variant);
