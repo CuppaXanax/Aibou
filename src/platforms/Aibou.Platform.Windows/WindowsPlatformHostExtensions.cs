@@ -20,6 +20,8 @@ public static class WindowsPlatformHostExtensions
         builder.AddSingleton<IWindow>(sp => sp.GetRequiredService<WindowsPlatformSubsystem>().Window);
         builder.AddSingleton<IInputState>(sp => sp.GetRequiredService<WindowsPlatformSubsystem>().Input);
         builder.AddSingleton<IAccessibilitySettings>(sp => sp.GetRequiredService<WindowsPlatformSubsystem>().AccessibilitySettings);
+        builder.AddSingleton<IPlatformAccessibilityTransport>(
+            sp => sp.GetRequiredService<WindowsPlatformSubsystem>().AccessibilityTransport);
         builder.AddSingleton<IClipboard>(sp => sp.GetRequiredService<WindowsPlatformSubsystem>().Clipboard);
         return builder;
     }
