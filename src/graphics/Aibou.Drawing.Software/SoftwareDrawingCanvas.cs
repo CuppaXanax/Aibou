@@ -358,22 +358,26 @@ public sealed class SoftwareDrawingCanvas : IDrawingCanvas
     {
         ArgumentNullException.ThrowIfNull(glyphRun);
         ArgumentNullException.ThrowIfNull(brush);
+        DrawingGlyphCacheVariant variant = new(variations: glyphRun.Variations);
         foreach (DrawingPositionedGlyph glyph in glyphRun.Glyphs.Span)
         {
             DrawingPath? CreateOutline(float quantizedFontSize)
             {
                 DrawingPathBuilder builder = new();
-                return glyphRun.FontFace.TryGetGlyphOutline(glyph.GlyphId, quantizedFontSize, builder) ? builder.Build() : null;
+                bool found = glyphRun.FontFace is IDrawingVariableFontFace variable
+                    ? variable.TryGetGlyphOutline(glyph.GlyphId, quantizedFontSize, glyphRun.Variations, builder)
+                    : glyphRun.FontFace.TryGetGlyphOutline(glyph.GlyphId, quantizedFontSize, builder);
+                return found ? builder.Build() : null;
             }
             DrawingPath? outline = _device is null ? CreateOutline(glyphRun.FontSize) :
-                _device.GlyphCache.GetOrCreateOutline(glyphRun.FontFace, glyph.GlyphId, glyphRun.FontSize, CreateOutline);
+                _device.GlyphCache.GetOrCreateOutline(glyphRun.FontFace, glyph.GlyphId, glyphRun.FontSize, variant, CreateOutline);
             if (outline is null)
             {
                 continue;
             }
 
             DrawingMesh2D? mesh = _device is null ? DrawingPathTessellator.TessellateFill(outline) :
-                _device.GlyphCache.GetOrCreateMesh(glyphRun.FontFace, glyph.GlyphId, glyphRun.FontSize,
+                _device.GlyphCache.GetOrCreateMesh(glyphRun.FontFace, glyph.GlyphId, glyphRun.FontSize, variant,
                     () => DrawingPathTessellator.TessellateFill(outline));
             Matrix3x2 translation = Matrix3x2.CreateTranslation(origin + glyph.Position);
             FillPath(outline.Transform(translation), brush, mesh?.Transform(translation));

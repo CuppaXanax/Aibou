@@ -591,6 +591,27 @@ public sealed class DrawingTypographyTests
     }
 
     [Fact]
+    public void SoftwareDrawingCachesDistinctVariableGlyphShapes()
+    {
+        RecordingVariableFontFace face = new();
+        BasicDrawingTextShaper shaper = new();
+        using SoftwareDrawingDevice device = new();
+        using SoftwareDrawingTarget target = (SoftwareDrawingTarget)device.CreateTarget(32, 32);
+        using SoftwareDrawingCanvas canvas = device.BeginDraw(target);
+        foreach (int width in new[] { 8, 16, 8 })
+        {
+            DrawingFontVariations variations = new([new DrawingFontVariation(Tag("wdth"), width)]);
+            DrawingGlyphRun run = shaper.Shape("A".AsSpan(),
+                new DrawingTextStyle(face, 20, DrawingColor.White) { Variations = variations });
+            canvas.Clear(DrawingColor.Transparent);
+            canvas.DrawGlyphRun(run, new Vector2(0, 20), DrawingBrush.Solid(DrawingColor.White));
+            Assert.NotEqual(0, target.Image.Buffer.Span[(16 * 32 + width - 1) * 4 + 3]);
+            Assert.Equal(0, target.Image.Buffer.Span[(16 * 32 + width) * 4 + 3]);
+        }
+        Assert.Equal(2, device.GlyphCache.Count);
+    }
+
+    [Fact]
     public void GlyphCacheEnforcesBoundsIdentityAndDisposedFailures()
     {
         VectorBuiltinFontFace firstFace = new();
@@ -979,6 +1000,8 @@ public sealed class DrawingTypographyTests
             DrawingPathBuilder builder)
         {
             LastVariations = variations;
+            float width = variations.Coordinates[0].Value;
+            builder.AddRect(new DrawingRect(0, -8, width, 8));
             return true;
         }
     }
