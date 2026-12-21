@@ -68,6 +68,62 @@ public sealed class DrawingFontsTests
     }
 
     [Fact]
+    public async Task CanceledLastWaiterCanRetryWhileTheOldProviderReadIsStillDraining()
+    {
+        DrainingContentProvider provider = new(DrawingTypographyTests.CreateMinimalFont());
+        using ContentFontFallbackLoader loader = new(provider,
+            [new DrawingFontUnicodeSubset('A', 'Z', "font.ttf")]);
+        using CancellationTokenSource cancellation = new();
+
+        Task<DrawingFontFallbackChain> oldRequest =
+            loader.LoadFallbackChainAsync([new VectorBuiltinFontFace()], "A".AsMemory(), cancellation.Token);
+        await provider.FirstReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => oldRequest);
+        await provider.FirstReadCanceled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        try
+        {
+            Assert.False(provider.FirstReadReturned.Task.IsCompleted);
+            DrawingFontFallbackChain retry = await loader.LoadFallbackChainAsync(
+                [new VectorBuiltinFontFace()], "A".AsMemory()).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(retry.TryGetGlyphId('A', out _));
+            Assert.Equal(2, provider.OpenCount);
+            Assert.False(provider.FirstReadReturned.Task.IsCompleted);
+        }
+        finally
+        {
+            provider.ReleaseFirstRead.TrySetResult();
+            await provider.FirstReadStreamDisposed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public async Task CancelingOneOfTwoSubsetWaitersDoesNotCancelTheSharedRead()
+    {
+        DrainingContentProvider provider = new(DrawingTypographyTests.CreateMinimalFont());
+        using ContentFontFallbackLoader loader = new(provider,
+            [new DrawingFontUnicodeSubset('A', 'Z', "font.ttf")]);
+        using CancellationTokenSource firstCancellation = new();
+
+        Task<DrawingFontFallbackChain> first = loader.LoadFallbackChainAsync(
+            [new VectorBuiltinFontFace()], "A".AsMemory(), firstCancellation.Token);
+        await provider.FirstReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Task<DrawingFontFallbackChain> second = loader.LoadFallbackChainAsync(
+            [new VectorBuiltinFontFace()], "A".AsMemory());
+        firstCancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+
+        Assert.False(provider.FirstReadCanceled.Task.IsCompleted);
+        provider.ReleaseFirstRead.TrySetResult();
+        DrawingFontFallbackChain result = await second.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(result.TryGetGlyphId('A', out _));
+        Assert.Equal(1, provider.OpenCount);
+        Assert.False(provider.FirstReadCanceled.Task.IsCompleted);
+    }
+
+    [Fact]
     public async Task ContentFallbackDisposalReleasesLoadedFacesAndRejectsAbsolutePaths()
     {
         string absoluteFontPath = Path.Combine(Path.GetPathRoot(AppContext.BaseDirectory)!, "fonts", "font.ttf");
@@ -111,6 +167,35 @@ public sealed class DrawingFontsTests
 
         using TrueTypeFontFace face = systemFont.OpenFace();
         Assert.Equal(systemFont.FamilyName, face.FamilyName);
+        Assert.True(face.TryGetGlyphId('A', out uint glyphId));
+        Assert.True(glyphId > 0);
+    }
+
+    [Fact]
+    public void FontDiscoveryFallsBackToSystemDirectoriesWhenFontconfigFails()
+    {
+        string root = Path.GetPathRoot(AppContext.BaseDirectory)!;
+        List<string> directories = OperatingSystem.IsWindows()
+            ? [Environment.GetFolderPath(Environment.SpecialFolder.Fonts)]
+            : OperatingSystem.IsLinux()
+                ? [
+                    Path.Combine(root, "usr", "share", "fonts"),
+                    Path.Combine(root, "usr", "local", "share", "fonts"),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "fonts"),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".fonts")
+                ]
+                : [];
+
+        List<string> fontFiles = DrawingSystemFontCatalog.DiscoverWithFallback(
+            static () => throw new TimeoutException("Simulated fontconfig timeout."),
+            directories);
+        if (fontFiles.Count == 0)
+        {
+            return;
+        }
+
+        Assert.All(fontFiles, static file => Assert.True(File.Exists(file)));
+        using TrueTypeFontFace face = new(File.ReadAllBytes(fontFiles[0]));
         Assert.True(face.TryGetGlyphId('A', out uint glyphId));
         Assert.True(glyphId > 0);
     }
@@ -176,5 +261,44 @@ public sealed class DrawingFontsTests
         }
         public DrawingGlyphMetrics GetGlyphMetrics(uint glyphId, float fontSize) => default;
         public bool TryGetGlyphOutline(uint glyphId, float fontSize, DrawingPathBuilder builder) => false;
+    }
+
+    private sealed class DrainingContentProvider(byte[] bytes) : IContentProvider
+    {
+        private int _openCount;
+        public string Name => "DrainingTest";
+        public int OpenCount => Volatile.Read(ref _openCount);
+        public TaskCompletionSource FirstReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource FirstReadCanceled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ReleaseFirstRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource FirstReadReturned { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource FirstReadStreamDisposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool CanHandle(string uri) => uri == "font.ttf";
+
+        public async Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
+        {
+            int open = Interlocked.Increment(ref _openCount);
+            if (open != 1)
+            {
+                return new MemoryStream(bytes, writable: false);
+            }
+
+            using CancellationTokenRegistration registration =
+                cancellationToken.Register(() => FirstReadCanceled.TrySetResult());
+            FirstReadStarted.TrySetResult();
+            await ReleaseFirstRead.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+            FirstReadReturned.TrySetResult();
+            return new TrackingMemoryStream(bytes, FirstReadStreamDisposed);
+        }
+    }
+
+    private sealed class TrackingMemoryStream(byte[] bytes, TaskCompletionSource disposed) : MemoryStream(bytes, writable: false)
+    {
+        public override ValueTask DisposeAsync()
+        {
+            disposed.TrySetResult();
+            return base.DisposeAsync();
+        }
     }
 }
