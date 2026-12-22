@@ -213,7 +213,10 @@ public sealed class ShaderSetCookerTests
                     ShaderCapabilityFlags.RayTracing)
             ]);
 
-        PipelineVariantKey only = Assert.Single(set.EnumeratePipelineVariants());
+        PipelineVariantKey[] variants = set.EnumeratePipelineVariants().ToArray();
+        Assert.Equal(4, variants.Length);
+        PipelineVariantKey only = Assert.Single(variants.Where(key =>
+            (key.Permutation.FeatureFlags & (ShaderFeatureFlags.Skinned | ShaderFeatureFlags.Morph)) == 0));
         Assert.Equal(ShaderPassId.Transparent, only.Pass);
         Assert.Equal(RhiBlendMode.Additive, only.State.BlendMode);
         Assert.Equal(RhiCullMode.Front, only.State.CullMode);
@@ -408,7 +411,7 @@ public sealed class ShaderSetCookerTests
         ShaderAsset asset = new(
             1,
             "Test/Surface",
-            ShaderFeatureFlags.Skinned | ShaderFeatureFlags.NormalMap | ShaderFeatureFlags.AlphaTest |
+            ShaderFeatureFlags.Skinned | ShaderFeatureFlags.Morph | ShaderFeatureFlags.NormalMap | ShaderFeatureFlags.AlphaTest |
                 ShaderFeatureFlags.DoubleSided | ShaderFeatureFlags.Instanced,
             ShadingModelId.Pbr);
         asset.SetPass(ShaderPassId.ForwardMain, new ShaderPassSource

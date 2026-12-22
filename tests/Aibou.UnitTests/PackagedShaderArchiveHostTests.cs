@@ -37,7 +37,11 @@ public sealed class PackagedShaderArchiveHostTests
     [Fact]
     public void UsePackagedShaderArchive_DoesNotFallbackWhenActiveBackendArchiveIsMissing()
     {
-        byte[] archiveBytes = CreateArchive("wgsl");
+        byte[] archiveBytes = ShaderVariantArchive.Bundle(new Dictionary<string, byte[]>
+        {
+            ["dxil"] = CreateArchive("dxil"),
+            ["wgsl"] = CreateArchive("wgsl")
+        });
         using IAibouHost host = AibouHostBuilder.Create()
             .UseVulkanRhi()
             .UsePackagedShaderArchive(archiveBytes)
@@ -59,7 +63,7 @@ public sealed class PackagedShaderArchiveHostTests
         var archive = Assert.IsType<ShaderVariantArchive>(host.Services.GetRequiredService<IShaderCompiler>());
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
-            archive.Compile(new ShaderCompileRequest("not-cooked", "source", "main", ShaderStage.Vertex)));
+            archive.Compile(new ShaderCompileRequest("not-cooked", "different source", "main", ShaderStage.Vertex)));
 
         Assert.Contains("coverage failed", error.Message);
     }
