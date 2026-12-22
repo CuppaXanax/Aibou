@@ -186,23 +186,47 @@ and [package verification](../../tests/Aibou.IntegrationTests/ContentCookerTests
 **Developer:** I select a generated pass or entry with IDE completion and get
 a compiler diagnostic for an invalid composition.
 
-- [ ] **S2.1 Schema:** Define versioned identities, stage signatures, resource
+- [x] **S2.1 Schema:** Define versioned identities, stage signatures, resource
   descriptors, dependencies, variant domains and explicit module kinds.
   Provide compatibility rules and deterministic round-trip fixtures.
-- [ ] **S2.2 Generator:** Emit typed entries, inferred single passes, explicit
+- [x] **S2.2 Generator:** Emit typed entries, inferred single passes, explicit
   multi-entry compositions and surface references. Preserve CPU-callable math.
   Diagnose ambiguous pairs, incompatible stage I/O and duplicate stable IDs.
-- [ ] **S2.3 Discovery:** Consume the schema from game and library metadata
+- [x] **S2.3 Discovery:** Consume the schema from game and library metadata
   before trimming/AOT. Reject missing or incompatible descriptors. Verify
   clean build, incremental edit, removal, direct cook and no-build publish.
-- [ ] **S2.4 Rendering:** Introduce typed pipeline and material entry points.
+- [x] **S2.4 Rendering:** Introduce typed pipeline and material entry points.
   Migrate the shared built-in catalog, ClayFace and a multi-entry lighting
-  example. Keep old adapters internal or temporarily obsolete with a removal
-  gate in S6.
+  example. `ShaderAsset.SetPass(ShaderPassId, ShaderPassSource)` remains as an
+  obsolete compatibility adapter; remove it with the other path/string APIs in
+  S6.1.
+
+The rendering API accepts generated `ShaderProgramReference` and
+`ShaderSurfaceReference` values. A `MaterialTemplate` resolves a surface
+through `IShaderSurfaceResolver`; `.WithPass` clones the template using a
+generated typed program. Contract source paths and entry names are resolved
+inside Rendering rather than repeated by game or catalog consumers.
 
 **Exit:** A single-pass, multi-pass, compute and template fixture round-trip
 through the same schema. Wrong-stage and ambiguous programs fail at build.
 No pass paths or stage strings in the migrated game code.
+
+**S2 evidence (`5513fd8`, `4ea4346`):** The Release ClayFace build and all
+seven material templates use inferred `.Pass` references. Lighting and
+visibility-buffer shaders declare their ambiguous graphics pairings. The
+[generator fixtures](../../tests/Aibou.UnitTests/ShaderGeneratorContractTests.cs)
+compile consumers and reject duplicate IDs, wrong stages, ambiguous pairs and
+incompatible interfaces. The [discovery fixtures](../../tests/Aibou.IntegrationTests/ContentCookerTests.cs)
+cover standalone entries, templates, includes and inline libraries.
+
+An isolated `dotnet publish -c Release` of a game referencing a shader library
+produced the same two archive keys as S1. After changing the library's thread
+group size, `dotnet msbuild -t:AibouCookContent -p:Configuration=Release`
+changed only its key. `dotnet publish -c Release --no-build` preserved the
+edit; removing the library shader and publishing left only the game's key.
+The packaged ARM64 ClayFace `--capture` runs from S1 were repeated with
+`Face.Pass`; all eight frames matched visually across backends. Temporary
+packages and captures were discarded.
 
 ### S3. Link and plan once
 

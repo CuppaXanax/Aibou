@@ -291,16 +291,34 @@ independent of the runtime `RendererOptions` type. Material names in extras are
 content-relative source paths, such as `Player.aiboumat`.
 
 Author shaders as `[AibouShader("Sprout")]`. The generator infers requirements
-from the code; use `RequiredFeatures` only for additional constraints. Compile
-with `Face.Module.CompileShader(device, compiler, nameof(Face.FacePS))`.
-The device selects an artifact, not the caller. For material passes use
-`LogicalPath = "Passes/ForwardMain"` without a language directory or extension.
+from the code; use `RequiredFeatures` only for additional constraints. If the
+shader has one vertex and one pixel entry, use the generated `Face.Pass` as
+the graphics program. The device selects the artifact. You don't specify a
+file path, backend language or entry-point string. The original C# methods
+remain callable on the CPU.
+
+Use `[ShaderProgram]` when the pairing is ambiguous, not on every shader.
+For example, a shader with one shared vertex entry and two pixel entries can
+declare these programs on its class:
+
+```csharp
+[ShaderProgram("Sky", ShaderProgramKind.Graphics, nameof(FullscreenVS), nameof(SkyPS))]
+[ShaderProgram("Clouds", ShaderProgramKind.Graphics, nameof(FullscreenVS), nameof(CloudPS))]
+```
+
+With `Aibou.Shaders` and `Aibou.Shaders.Contracts` imported, callers select
+`Lighting.Programs.Sky` or `Lighting.Programs.Clouds`. Each compute entry
+already defines a program by itself. A module exposes `.Pass` only when it
+has exactly one program. Keep the logical shader name stable when renaming
+the C# type. To preserve an ID across a logical rename, pin the existing ID
+with `[ShaderAssetId]` or the program's `AssetId` property.
 
 `dotnet publish` cooks every standalone game shader entry, including those in
 referenced libraries, even when there is no `Content` folder. The SDK reads
 generated metadata before trimming or AOT; it does not execute the game.
-Missing generator metadata, duplicate module names and unsupported target
-features fail the cook. Templates are still compiled through material passes.
+Missing or incompatible generator metadata, duplicate shader identities and
+unsupported target features fail the cook. Templates and includes have their
+own descriptors; they aren't standalone pipeline requests.
 
 For additional variants of game or renderer modules, use
 `"extraGeneratedShaderEntries": [{ "module": "AibouUi", "entryPoint": "UiVS" }]`.
