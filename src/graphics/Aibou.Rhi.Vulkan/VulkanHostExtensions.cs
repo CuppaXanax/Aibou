@@ -31,6 +31,7 @@ public static class VulkanHostExtensions
             }
             return options;
         });
+        builder.AddSingleton(new ShaderArchiveTarget("spirv"));
         builder.AddSingleton<IShaderCompiler>(sp =>
             sp.GetRequiredService<VulkanRhiOptions>().ShaderCompiler ?? new SpirvDxcShaderCompiler());
         builder.AddSingleton<IShaderGraphEmitter>(_ => new VulkanHlslGraphEmitter());

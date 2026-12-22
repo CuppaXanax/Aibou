@@ -1,0 +1,107 @@
+using System.Text;
+using Aibou.Content;
+using Aibou.Core.Hosting;
+using Aibou.Rendering;
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Aibou.Rhi.Vulkan;
+using Aibou.Rhi.WebGpu;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+public sealed class PackagedShaderArchiveHostTests
+{
+    [Theory]
+    [InlineData("Direct3D 12", "dxil")]
+    [InlineData("Vulkan", "spirv")]
+    [InlineData("WebGPU", "wgsl")]
+    public void UsePackagedShaderArchive_SelectsActiveBackendFromContentProvider(string backend, string expectedFormat)
+    {
+        byte[] archiveBytes = CreateBundle();
+        var content = new ArchiveContentProvider(archiveBytes);
+        using IAibouHost host = CreateBuilder(backend)
+            .AddSingleton<IContentProvider>(content)
+            .UsePackagedShaderArchive()
+            .Build();
+
+        IShaderCompiler compiler = host.Services.GetRequiredService<IShaderCompiler>();
+
+        Assert.IsType<ShaderVariantArchive>(compiler);
+        var archive = (ShaderVariantArchive)compiler;
+        Assert.True(archive.IsPackaged);
+        Assert.Equal(expectedFormat, archive.Format);
+        Assert.Equal("pak://Shaders/shaders.bin", content.LastUri);
+    }
+
+    [Fact]
+    public void UsePackagedShaderArchive_DoesNotFallbackWhenActiveBackendArchiveIsMissing()
+    {
+        byte[] archiveBytes = CreateArchive("wgsl");
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseVulkanRhi()
+            .UsePackagedShaderArchive(archiveBytes)
+            .Build();
+
+        InvalidDataException error = Assert.Throws<InvalidDataException>(
+            () => host.Services.GetRequiredService<IShaderCompiler>());
+
+        Assert.Contains("no 'spirv' shader archive", error.Message);
+    }
+
+    [Fact]
+    public void PackagedArchiveCompiler_DoesNotCompileMissingVariants()
+    {
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseWebGpuRhi()
+            .UsePackagedShaderArchive(CreateArchive("wgsl"))
+            .Build();
+        var archive = Assert.IsType<ShaderVariantArchive>(host.Services.GetRequiredService<IShaderCompiler>());
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+            archive.Compile(new ShaderCompileRequest("not-cooked", "source", "main", ShaderStage.Vertex)));
+
+        Assert.Contains("coverage failed", error.Message);
+    }
+
+    private static byte[] CreateBundle() => ShaderVariantArchive.Bundle(new Dictionary<string, byte[]>
+    {
+        ["dxil"] = CreateArchive("dxil"),
+        ["spirv"] = CreateArchive("spirv"),
+        ["wgsl"] = CreateArchive("wgsl")
+    });
+
+    private static byte[] CreateArchive(string format)
+    {
+        ShaderVariantArchive archive = ShaderVariantArchive.Capture(format, new SourceEchoCompiler());
+        archive.Compile(new ShaderCompileRequest("cooked", "source", "main", ShaderStage.Vertex));
+        return archive.ToArray();
+    }
+
+    private static AibouHostBuilder CreateBuilder(string backend) => backend switch
+    {
+        "Direct3D 12" => AibouHostBuilder.Create().UseD3D12Rhi(),
+        "Vulkan" => AibouHostBuilder.Create().UseVulkanRhi(),
+        "WebGPU" => AibouHostBuilder.Create().UseWebGpuRhi(),
+        _ => throw new ArgumentOutOfRangeException(nameof(backend))
+    };
+
+    private sealed class SourceEchoCompiler : IShaderCompiler
+    {
+        public ShaderCompileResult Compile(ShaderCompileRequest request) =>
+            new(Encoding.UTF8.GetBytes(request.Source), request.Name, FromCache: false);
+    }
+
+    private sealed class ArchiveContentProvider(byte[] archiveBytes) : IContentProvider
+    {
+        public string Name => "Shader archive test provider";
+        public string? LastUri { get; private set; }
+        public bool CanHandle(string uri) => uri == "pak://Shaders/shaders.bin";
+
+        public Task<Stream> OpenReadAsync(string uri, CancellationToken cancellationToken = default)
+        {
+            LastUri = uri;
+            return Task.FromResult<Stream>(new MemoryStream(archiveBytes, writable: false));
+        }
+    }
+}

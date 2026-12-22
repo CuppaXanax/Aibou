@@ -101,6 +101,9 @@ Aibou.Rhi.IRhiRayTracingCapability.UpdateTopLevelAS(Aibou.Rhi.IRhiCommandList! c
 Aibou.Rhi.IShaderCompiler
 Aibou.Rhi.IShaderCompiler.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive
+Aibou.Rhi.ShaderArchiveTarget
+Aibou.Rhi.ShaderArchiveTarget.Format.get -> string!
+Aibou.Rhi.ShaderArchiveTarget.ShaderArchiveTarget(string! format) -> void
 Aibou.Rhi.ShaderVariantArchive.Metadata.get -> Aibou.Rhi.ShaderVariantArchiveMetadata!
 Aibou.Rhi.ShaderVariantArchive.IsPackaged.get -> bool
 Aibou.Rhi.ShaderVariantArchive.Format.get -> string!

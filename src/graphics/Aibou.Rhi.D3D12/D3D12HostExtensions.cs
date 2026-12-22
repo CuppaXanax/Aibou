@@ -18,6 +18,7 @@ public static class D3D12HostExtensions
         }
 
         builder.AddSingleton(options);
+        builder.AddSingleton(new ShaderArchiveTarget("dxil"));
         builder.AddSingleton<IShaderCompiler>(_ => options.ShaderCompiler ?? new DxcShaderCompiler(defaultTarget: options.ShaderTarget));
         builder.AddSingleton<IShaderGraphEmitter>(_ => new HlslGraphEmitter());
         builder.AddSingleton<IRhiDevice>(sp =>

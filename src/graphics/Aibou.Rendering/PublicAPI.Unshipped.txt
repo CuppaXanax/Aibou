@@ -1085,6 +1085,9 @@ static Aibou.Rendering.RendererHostExtensions.AddShaderSourceOverrides(this Aibo
 static Aibou.Rendering.RendererHostExtensions.AddSpriteBatch(this Aibou.Core.Hosting.AibouHostBuilder! builder, int maxSprites = 16384) -> Aibou.Core.Hosting.AibouHostBuilder!
 static Aibou.Rendering.RendererHostExtensions.AddStandard3DRenderer(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Rendering.RendererOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
 static Aibou.Rendering.RendererHostExtensions.AddUiOverlay(this Aibou.Core.Hosting.AibouHostBuilder! builder) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.Rendering.PackagedShaderArchiveHostExtensions
+static Aibou.Rendering.PackagedShaderArchiveHostExtensions.UsePackagedShaderArchive(this Aibou.Core.Hosting.AibouHostBuilder! builder) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.Rendering.PackagedShaderArchiveHostExtensions.UsePackagedShaderArchive(this Aibou.Core.Hosting.AibouHostBuilder! builder, byte[]! archiveData) -> Aibou.Core.Hosting.AibouHostBuilder!
 static Aibou.Rendering.RenderGraph.RenderGraphResourceId.Invalid.get -> Aibou.Rendering.RenderGraph.RenderGraphResourceId
 static Aibou.Rendering.RenderScene.SelectLod(Aibou.Content.Assets.AibouMesh! mesh, in System.Numerics.Matrix4x4 worldMatrix, in Aibou.Rendering.CameraState camera, float lodBias) -> int
 static Aibou.Rendering.RenderView.FromCamera(in Aibou.Rendering.CameraState camera) -> Aibou.Rendering.RenderView
