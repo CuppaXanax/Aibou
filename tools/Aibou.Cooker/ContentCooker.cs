@@ -106,6 +106,42 @@ public static class ContentCooker
 
     private sealed record ResolvedDependency(string Path, string ResolvedPath, SourceAsset Asset, int Line, int Column);
 
+    internal static void VerifyPackageOutput(string packageDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(packageDirectory);
+        string root = Path.GetFullPath(packageDirectory);
+        string manifestPath = Path.Combine(root, "manifest.json");
+        if (!File.Exists(manifestPath))
+        {
+            throw new FileNotFoundException($"Required cooked package manifest '{manifestPath}' was not found.", manifestPath);
+        }
+
+        PakContentManifest manifest = PakContentManifest.Deserialize(File.ReadAllBytes(manifestPath));
+        if (!manifest.Assets.Any(static asset => string.Equals(asset.Path, "Shaders/shaders.bin", StringComparison.Ordinal)))
+        {
+            throw new InvalidDataException("Cooked package manifest does not contain the required Shaders/shaders.bin asset.");
+        }
+
+        foreach (PakContentPackage package in manifest.Packages)
+        {
+            string path = Path.Combine(root, package.FileName.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException($"Required cooked package file '{package.FileName}' is missing.", path);
+            }
+            if (!HashFile(path).Equals(package.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Cooked package file '{package.FileName}' does not match its manifest SHA-256.");
+            }
+            if (manifest.Target == "web" && (!File.Exists(path + ".br") || !File.Exists(path + ".gz")))
+            {
+                throw new FileNotFoundException(
+                    $"Cooked web package file '{package.FileName}' is missing its Brotli or gzip variant.",
+                    !File.Exists(path + ".br") ? path + ".br" : path + ".gz");
+            }
+        }
+    }
+
     public static async Task<(int Cooked, int Reused)> BuildAsync(
         string source,
         string output,

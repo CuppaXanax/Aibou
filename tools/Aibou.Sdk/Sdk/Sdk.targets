@@ -4,6 +4,9 @@
     <AibouCookTarget Condition="'$(AibouCookTarget)' == '' and '$(RuntimeIdentifier)' == 'browser-wasm'">web</AibouCookTarget>
     <AibouCookTarget Condition="'$(AibouCookTarget)' == '' and ('$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64')">linux</AibouCookTarget>
     <AibouCookTarget Condition="'$(AibouCookTarget)' == ''">windows</AibouCookTarget>
+    <AibouGraphicsBackends Condition="'$(AibouGraphicsBackends)' == '' and '$(AibouCookTarget)' == 'web'">WebGPU</AibouGraphicsBackends>
+    <AibouGraphicsBackends Condition="'$(AibouGraphicsBackends)' == '' and '$(AibouCookTarget)' == 'linux'">Vulkan</AibouGraphicsBackends>
+    <AibouGraphicsBackends Condition="'$(AibouGraphicsBackends)' == '' and '$(AibouCookTarget)' == 'windows'">D3D12</AibouGraphicsBackends>
     <AibouCookOutput Condition="'$(AibouCookOutput)' == ''">$(BaseIntermediateOutputPath)aibou\cook\$(AibouCookTarget)\$(AibouCookConfiguration)</AibouCookOutput>
     <DefineConstants Condition="'$(AibouPackagedProject)' == '$(MSBuildProjectName)' and !$([System.String]::Copy('$(DefineConstants)').Contains('AIBOU_PACKAGED'))">$(DefineConstants);AIBOU_PACKAGED</DefineConstants>
     <SelfContained Condition="('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64' or '$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64') and '$(AibouSelfContained)' == 'true'">true</SelfContained>
@@ -32,33 +35,67 @@
            Text="Set AibouCookTarget=web when building for browser-wasm." />
   </Target>
 
+  <Target Name="AibouCompileForCook"
+          Condition="'$(NoBuild)' != 'true'"
+          DependsOnTargets="Compile" />
+
+  <Target Name="AibouCookForBuild"
+          BeforeTargets="CopyFilesToOutputDirectory;ComputeFilesToPublish"
+          Condition="'$(DesignTimeBuild)' != 'true' and (Exists('$(AibouContentRoot)') or '$(AibouPackagedProject)' == '$(MSBuildProjectName)')"
+          DependsOnTargets="AibouCookContent" />
+
   <Target Name="AibouEnsureCookOutput"
           BeforeTargets="AibouCookContent"
-          Condition="Exists('$(AibouContentRoot)') and !Exists('$(AibouCookOutput)\package\manifest.json')">
+          Condition="!Exists('$(AibouCookOutput)\package\manifest.json')">
     <Delete Files="$(AibouCookOutput)\.cook.stamp" />
+  </Target>
+
+  <Target Name="AibouValidateCachedCookOutput"
+          BeforeTargets="AibouCookContent"
+          Condition="Exists('$(AibouCookOutput)\.cook.stamp') and Exists('$(AibouCookOutput)\package\manifest.json')">
+    <PropertyGroup>
+      <_AibouVerifyDotNetHostPath Condition="'$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</_AibouVerifyDotNetHostPath>
+      <_AibouVerifyDotNetHostPath Condition="'$(_AibouVerifyDotNetHostPath)' == ''">dotnet</_AibouVerifyDotNetHostPath>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(AibouCookerPath)')"
+           Text="Aibou SDK cooker was not found at '$(AibouCookerPath)'; cannot validate cached content output." />
+    <Exec Command="&quot;$(_AibouVerifyDotNetHostPath)&quot; &quot;$(AibouCookerPath)&quot; verify-package --package &quot;$(AibouCookOutput)\package&quot;"
+          WorkingDirectory="$(MSBuildProjectDirectory)" />
   </Target>
 
   <Target Name="AibouWriteCookInputManifest"
           BeforeTargets="AibouCookContent"
-          Condition="Exists('$(AibouContentRoot)')">
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('@(IntermediateAssembly)')" Text="Aibou requires the compiled game assembly before cooking. Build the game before publishing with --no-build." />
+    <PropertyGroup>
+      <_AibouCookSource>$(AibouContentRoot)</_AibouCookSource>
+      <_AibouCookSource Condition="!Exists('$(AibouContentRoot)')">$(AibouCookOutput)\empty-content</_AibouCookSource>
+    </PropertyGroup>
     <ItemGroup>
+      <_AibouShaderAssembly Include="@(IntermediateAssembly)" />
+      <_AibouShaderAssembly Include="@(ReferenceCopyLocalPaths)"
+                            Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.AssetType)' != 'native' and '%(ReferenceCopyLocalPaths.Culture)' == ''" />
       <_AibouDxcCompilerInput Include="$(AibouDxcExecutable)" Condition="Exists('$(AibouDxcExecutable)')" />
     </ItemGroup>
     <MakeDir Directories="$(AibouCookOutput)" />
+    <MakeDir Directories="$(_AibouCookSource)" Condition="!Exists('$(AibouContentRoot)')" />
+    <WriteLinesToFile File="$(AibouCookOutput)\.shader-assemblies"
+                      Lines="@(_AibouShaderAssembly->'%(FullPath)')"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
     <WriteLinesToFile File="$(AibouCookOutput)\.inputs"
-                      Lines="@(AibouSourceContent->'%(FullPath):%(ModifiedTime)');@(AibouCookerAssembly->'%(FullPath):%(ModifiedTime)');@(_AibouDxcCompilerInput->'%(FullPath):%(ModifiedTime)');target=$(AibouCookTarget);configuration=$(AibouCookConfiguration);dxc=$(AibouDxcExecutable)"
+                      Lines="@(AibouSourceContent->'%(FullPath):%(ModifiedTime)');@(AibouCookerAssembly->'%(FullPath):%(ModifiedTime)');@(_AibouDxcCompilerInput->'%(FullPath):%(ModifiedTime)');target=$(AibouCookTarget);backends=$(AibouGraphicsBackends);configuration=$(AibouCookConfiguration);dxc=$(AibouDxcExecutable)"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true" />
   </Target>
 
   <Target Name="AibouCookContent"
-          BeforeTargets="PrepareForBuild;ComputeFilesToPublish"
-          Inputs="$(AibouCookOutput)\.inputs;@(AibouSourceContent)"
+          DependsOnTargets="AibouCompileForCook"
+          Inputs="$(AibouCookOutput)\.inputs;$(AibouCookOutput)\.shader-assemblies;@(_AibouShaderAssembly);@(AibouSourceContent)"
           Outputs="$(AibouCookOutput)\.cook.stamp"
-          Condition="Exists('$(AibouContentRoot)')">
+          Condition="'$(DesignTimeBuild)' != 'true'">
     <PropertyGroup>
       <_AibouCookerDll>$(AibouCookerPath)</_AibouCookerDll>
-      <_AibouCookArguments>cook --source &quot;$(AibouContentRoot)&quot; --output &quot;$(AibouCookOutput)&quot; --target $(AibouCookTarget) --configuration $(AibouCookConfiguration) --dxc &quot;$(AibouDxcExecutable)&quot;</_AibouCookArguments>
+      <_AibouCookArguments>cook --source &quot;$(_AibouCookSource)&quot; --output &quot;$(AibouCookOutput)&quot; --target $(AibouCookTarget) --configuration $(AibouCookConfiguration) --dxc &quot;$(AibouDxcExecutable)&quot; --shader-assemblies &quot;$(AibouCookOutput)\.shader-assemblies&quot; --graphics-backends &quot;$(AibouGraphicsBackends)&quot;</_AibouCookArguments>
     </PropertyGroup>
     <Error Condition="!Exists('$(_AibouCookerDll)')"
            Text="Aibou SDK cooker was not found at '$(_AibouCookerDll)'. Reinstall Aibou.Sdk from a complete package." />
@@ -68,8 +105,8 @@
     </PropertyGroup>
     <Exec Command="&quot;$(_AibouDotNetHostPath)&quot; &quot;$(_AibouCookerDll)&quot; $(_AibouCookArguments)"
           WorkingDirectory="$(MSBuildProjectDirectory)" />
-    <Error Condition="!Exists('$(AibouCookOutput)\package\manifest.json')"
-           Text="Aibou.Cooker succeeded but did not create the required package manifest '$(AibouCookOutput)\package\manifest.json'." />
+    <Exec Command="&quot;$(_AibouDotNetHostPath)&quot; &quot;$(_AibouCookerDll)&quot; verify-package --package &quot;$(AibouCookOutput)\package&quot;"
+          WorkingDirectory="$(MSBuildProjectDirectory)" />
     <WriteLinesToFile File="$(AibouCookOutput)\.cook.stamp"
                       Lines="$(MSBuildProjectFullPath)"
                       Overwrite="true" />
@@ -77,8 +114,7 @@
 
   <Target Name="AibouCopyCookedContentToBuild"
           AfterTargets="Build"
-          DependsOnTargets="AibouCookContent"
-          Condition="Exists('$(AibouCookOutput)\package')">
+          Condition="Exists('$(AibouCookOutput)\package') and '$(DesignTimeBuild)' != 'true' and (Exists('$(AibouContentRoot)') or '$(AibouPackagedProject)' == '$(MSBuildProjectName)')">
     <ItemGroup>
       <_AibouCookedFile Include="$(AibouCookOutput)\package\**\*" />
     </ItemGroup>
@@ -89,7 +125,7 @@
 
   <Target Name="AibouAddCookedContentToPublish"
           BeforeTargets="ComputeFilesToPublish"
-          DependsOnTargets="AibouCookContent"
+          DependsOnTargets="AibouCookForBuild"
           Condition="Exists('$(AibouCookOutput)\package')">
     <ItemGroup>
       <_AibouCookedPublishFile Include="$(AibouCookOutput)\package\**\*" />

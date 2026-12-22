@@ -184,6 +184,21 @@ public sealed class ContentCookerTests : IDisposable
         Assert.False(File.Exists(Path.Combine(Package, "manifest.json")));
     }
 
+    [Fact]
+    public async Task PackageValidation_RequiresManifestListedWebBundleFiles()
+    {
+        await ContentCooker.BuildAsync(Source, Output, "web");
+        PakContentManifest manifest = PakContentManifest.Deserialize(File.ReadAllBytes(Path.Combine(Package, "manifest.json")));
+        PakContentPackage package = Assert.Single(manifest.Packages);
+        Assert.StartsWith("bundles/", package.FileName, StringComparison.Ordinal);
+        ContentCooker.VerifyPackageOutput(Package);
+
+        File.Delete(Path.Combine(Package, package.FileName.Replace('/', Path.DirectorySeparatorChar)));
+        FileNotFoundException error = Assert.Throws<FileNotFoundException>(() =>
+            ContentCooker.VerifyPackageOutput(Package));
+        Assert.Contains(package.FileName, error.Message);
+    }
+
     private sealed class TestShaderCompiler(string format) : IShaderCompiler
     {
         public ShaderCompileResult Compile(ShaderCompileRequest request) =>

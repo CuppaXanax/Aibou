@@ -270,8 +270,12 @@ The package contract is **a declared shader set**, not the variants observed on
 the smoke device. Every content cook discovers `.aiboumat` materials and emits an
 ordinary cooked object at the fixed logical path `Shaders/shaders.bin` in the
 shared content package (`shared.pak` on desktop, a hash-named bundle on web; the
-hosts resolve it through `manifest.json`). Its AHS1 format is `dxil` for Windows, `spirv` for Linux,
-and `wgsl` for web. DXIL and SPIR-V compile with DXC from the restored
+hosts resolve it through `manifest.json`). The SDK defaults to D3D12 on Windows,
+Vulkan on Linux and WebGPU on web. For a Windows game that can launch with
+either desktop backend, set `<AibouGraphicsBackends>D3D12;Vulkan</AibouGraphicsBackends>`
+in the game project. A single backend retains its AHS1 archive. A dual-backend
+package bundles both archives in AHB1; `UsePackagedShaderArchive()` selects
+the one registered by the active RHI. DXIL and SPIR-V compile with DXC from the restored
 `Aibou.Sdk` package; if it is missing, cooking fails with the SDK tool path and
 restore guidance. WGSL is preprocessed and flattened during cooking; the browser
 still validates the generated module and creates actual GPU pipelines.
@@ -281,12 +285,32 @@ and renderer-owned built-ins. Add `Content\Shaders.aiboushaders` when the game
 uses other renderer options or dynamic shader requests. Its source-generated
 JSON schema has an explicit `renderer` DTO (for example
 `useDefault3DPasses`, `enableSky`, and `enableSsao`), optional `tiers`,
-`sourceOverrides`, `extraPipelineVariants`, `extraShaderVariants`, and
-`extraRequests`. Unknown fields are errors; this schema is deliberately
+`sourceOverrides`, `extraPipelineVariants`, `extraShaderVariants`,
+`extraGeneratedShaderEntries`, and `extraRequests`. Unknown fields are errors; this schema is deliberately
 independent of the runtime `RendererOptions` type. Material names in extras are
-content-relative source paths, such as `Player.aiboumat`. Extra compiler
-requests provide separate `hlslSource`/`hlslSourceFile` and
-`wgslSource`/`wgslSourceFile` fields so the same asset can cook every target.
+content-relative source paths, such as `Player.aiboumat`.
+
+Author shaders as `[AibouShader("Sprout")]`. The generator infers requirements
+from the code; use `RequiredFeatures` only for additional constraints. Compile
+with `Face.Module.CompileShader(device, compiler, nameof(Face.FacePS))`.
+The device selects an artifact, not the caller. For material passes use
+`LogicalPath = "Passes/ForwardMain"` without a language directory or extension.
+
+`dotnet publish` cooks every standalone game shader entry, including those in
+referenced libraries, even when there is no `Content` folder. The SDK reads
+generated metadata before trimming or AOT; it does not execute the game.
+Missing generator metadata, duplicate module names and unsupported target
+features fail the cook. Templates are still compiled through material passes.
+
+For additional variants of game or renderer modules, use
+`"extraGeneratedShaderEntries": [{ "module": "AibouUi", "entryPoint": "UiVS" }]`.
+`requestName` is a diagnostic label. Additional `defines` must match runtime calls. When invoking
+the cooker directly, `--shader-assemblies` takes a file listing the paths of
+the untrimmed game and library assemblies, one per line.
+For provider-backed standalone sources, `extraRequests` takes `name`,
+`entryPoint`, `stage`, and one `logicalPath` such as `Passes/UiOverlay`.
+Move old inline or paired source inputs into the source provider or
+`sourceOverrides`; the cooker resolves the active target and profile.
 Referenced source files and all materials are cook dependencies; changing any
 of them or the DXC tool invalidates the archive. Invalid configuration reports
 the asset path and AIBOU diagnostic line and column.
@@ -323,8 +347,7 @@ Runtime material profile switching (`MaterialProfileOverrides`, see
   companion `.aiboumat` with that template and the same blend mode, alpha
   cutoff, cull mode and features as the source material. Another is an
   `extraPipelineVariants`/`extraShaderVariants` entry naming it. A custom
-  template without an `.aiboumat` needs `extraRequests` with its HLSL and WGSL
-  sources.
+  template without an `.aiboumat` needs generated entries or logical source requests.
 
 Projects that never switch profiles cook an identical archive.
 

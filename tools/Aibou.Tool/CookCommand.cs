@@ -57,7 +57,7 @@ internal static class CookCommand
             File.Delete(stamp);
         }
 
-        List<string> arguments = ["msbuild", project, "-t:AibouCookContent"];
+        List<string> arguments = ["msbuild", project, "-restore", "-t:AibouCookContent"];
         arguments.AddRange(propertyArguments);
         arguments.Add("-nologo");
         await ToolProcess.RunAsync("dotnet", arguments, projectDirectory, cancellationToken);
@@ -66,7 +66,7 @@ internal static class CookCommand
         if (!File.Exists(Path.Combine(packageDirectory, "manifest.json")))
         {
             throw new InvalidOperationException(
-                $"The Aibou SDK cook target did not produce '{packageDirectory}\\manifest.json'. Check that the project uses Aibou.Sdk and has a Content directory.");
+                $"The Aibou SDK cook target did not produce '{packageDirectory}\\manifest.json'. Check that the project uses Aibou.Sdk.");
         }
 
         Console.WriteLine(packageDirectory);

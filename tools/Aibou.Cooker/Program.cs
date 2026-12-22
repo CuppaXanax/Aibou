@@ -2,7 +2,21 @@ using System.Globalization;
 using Aibou.Content.Importers;
 using Aibou.Cooker;
 
-const string usage = "Usage: Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>] [--dxc <path>] [--shader-assemblies <list-file>] [--graphics-backends <D3D12;Vulkan|Vulkan|WebGPU>] [--max-influences <integer >= 4|all>]";
+const string usage = "Usage: Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>] [--dxc <path>] [--shader-assemblies <list-file>] [--graphics-backends <D3D12;Vulkan|Vulkan|WebGPU>] [--max-influences <integer >= 4|all>]\n       Aibou.Cooker verify-package --package <dir>";
+if (args.Length == 3 && args[0] == "verify-package" && args[1] == "--package" && !string.IsNullOrWhiteSpace(args[2]))
+{
+    try
+    {
+        ContentCooker.VerifyPackageOutput(args[2]);
+        return 0;
+    }
+    catch (Exception exception)
+    {
+        Console.Error.WriteLine($"error AIBOU1099: {exception.Message}");
+        return 1;
+    }
+}
+
 if (!TryParse(args, out string? source, out string? output, out string? target, out string? configuration, out string? dxcPath, out string? shaderAssemblies, out string? graphicsBackends, out var skinning))
 {
     Console.Error.WriteLine(usage);
