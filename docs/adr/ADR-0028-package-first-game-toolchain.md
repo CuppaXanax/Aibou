@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted
+Accepted. [ADR-0034](ADR-0034-shader-contracts-and-packaged-execution.md)
+amends the shader discovery, backend selection and archive ownership decisions.
+The OS-to-format mapping below describes the original defaults, not a restriction
+to one graphics backend per operating system.
 
 ## Context
 
