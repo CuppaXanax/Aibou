@@ -13,18 +13,31 @@ public static class ShaderVariantCoverage
         ArgumentNullException.ThrowIfNull(capturedIdentities);
         ArgumentNullException.ThrowIfNull(cookedIdentities);
 
-        HashSet<string> cooked = new(cookedIdentities, StringComparer.Ordinal);
+        HashSet<string> cooked = new(cookedIdentities.Select(CompileIdentity), StringComparer.Ordinal);
         SortedSet<string> missing = new(StringComparer.Ordinal);
         foreach (string identity in capturedIdentities)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(identity);
-            if (!cooked.Contains(identity))
+            if (!cooked.Contains(CompileIdentity(identity)))
             {
                 missing.Add(identity);
             }
         }
 
         return Array.AsReadOnly(missing.ToArray());
+    }
+
+    private static string CompileIdentity(string identity)
+    {
+        if (identity.StartsWith("source:", StringComparison.Ordinal))
+        {
+            int start = identity.LastIndexOf(':', StringComparison.Ordinal) + 1;
+            if (identity.Length - start == System.Security.Cryptography.SHA256.HashSizeInBytes * 2)
+            {
+                return "source:" + identity[start..];
+            }
+        }
+        return identity;
     }
 
     /// <summary>Throws one actionable error listing all capture requests missing from the cooked archive.</summary>

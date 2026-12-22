@@ -8,6 +8,37 @@ namespace Aibou.UnitTests;
 public sealed class ShaderVariantCoverageTests
 {
     [Fact]
+    public void Bundle_SelectsOnlyTheRequestedBackendAndPreservesSingleArchiveBytes()
+    {
+        var request = new ShaderCompileRequest("Game", "source", "Main", ShaderStage.Vertex);
+        byte[] Capture(string format, byte marker)
+        {
+            var capture = ShaderVariantArchive.Capture(format, new MarkerCompiler(marker));
+            capture.Compile(request);
+            return capture.ToArray();
+        }
+
+        byte[] dxil = Capture("dxil", 1);
+        byte[] spirv = Capture("spirv", 2);
+        var inputs = new Dictionary<string, byte[]> { ["spirv"] = spirv, ["dxil"] = dxil };
+        byte[] bundle = ShaderVariantArchive.Bundle(inputs);
+        Assert.Equal(bundle, ShaderVariantArchive.Bundle(new Dictionary<string, byte[]> { ["dxil"] = dxil, ["spirv"] = spirv }));
+        Assert.Equal(dxil, ShaderVariantArchive.Bundle(new Dictionary<string, byte[]> { ["dxil"] = dxil }));
+        Assert.Equal(new byte[] { 1 }, ShaderVariantArchive.Open("dxil", bundle).Compile(request).Bytecode);
+        Assert.Equal(new byte[] { 2 }, ShaderVariantArchive.Open("spirv", bundle).Compile(request).Bytecode);
+        Assert.Throws<InvalidDataException>(() => ShaderVariantArchive.Open("wgsl", bundle));
+        Assert.Throws<InvalidDataException>(() => ShaderVariantArchive.Bundle(new Dictionary<string, byte[]> { ["spirv"] = dxil }));
+        Assert.Throws<InvalidDataException>(() => ShaderVariantArchive.Bundle(new Dictionary<string, byte[]> { ["dxil"] = bundle }));
+        bundle[^1] ^= 1;
+        Assert.Throws<InvalidDataException>(() => ShaderVariantArchive.Open("dxil", bundle));
+    }
+
+    private sealed class MarkerCompiler(byte marker) : IShaderCompiler
+    {
+        public ShaderCompileResult Compile(ShaderCompileRequest request) => new([marker], request.Name, FromCache: false);
+    }
+
+    [Fact]
     public void ShaderArchiveConfiguration_MatchesCookedOptionsAndCapabilityTier()
     {
         IReadOnlyDictionary<string, string> options = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -90,6 +121,25 @@ public sealed class ShaderVariantCoverageTests
             ["present"]);
 
         Assert.Equal(["alpha", "zeta"], missing);
+    }
+
+    [Fact]
+    public void GeneratedEntry_ReplaysByCompileInputsRegardlessOfDiagnosticName()
+    {
+        var compiler = new PrecompiledWgslShaderCompiler();
+        ShaderVariantArchive cook = ShaderVariantArchive.Capture("wgsl", compiler);
+        var request = new ShaderCompileRequest("Module", "@vertex fn Main() {}", "Main", ShaderStage.Vertex);
+        cook.Compile(request);
+        ShaderVariantArchive packaged = ShaderVariantArchive.Open("wgsl", cook.ToArray());
+        ShaderVariantArchive capture = ShaderVariantArchive.Capture("wgsl", compiler);
+        var labeled = request with { Name = "Custom:MainVS" };
+        capture.Compile(labeled);
+        ShaderVariantCoverage.VerifyCoverage(capture, packaged);
+        Assert.Same(packaged.Compile(request).Bytecode, packaged.Compile(labeled).Bytecode);
+        Assert.Throws<InvalidOperationException>(() => packaged.Compile(labeled with
+        {
+            Defines = new Dictionary<string, string> { ["MODE"] = "other" }
+        }));
     }
 
     [Fact]

@@ -7,10 +7,12 @@ namespace Aibou.Rhi;
 public sealed class ShaderVariantArchive : IShaderCompiler
 {
     private const uint Magic = 0x31534841; // AHS1
+    private const uint BundleMagic = 0x31424841; // AHB1
     private readonly string _format;
     private readonly IShaderCompiler? _compiler;
     private readonly ShaderVariantArchiveMetadata _metadata;
     private readonly SortedDictionary<string, string> _manifest = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _sourceHashes = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, byte[]> _blobs = new(StringComparer.Ordinal);
 
     private ShaderVariantArchive(string format, IShaderCompiler? compiler, ShaderVariantArchiveMetadata metadata)
@@ -104,6 +106,12 @@ public sealed class ShaderVariantArchive : IShaderCompiler
         }
 
         string key = Convert.ToHexString(SHA256.HashData(data.GetBuffer().AsSpan(0, (int)data.Length)));
+        // A caller's debug label is not a compiler input. A generated entry cooked under its
+        // module name can be requested under another label, but every compile input must match.
+        if (IsPackaged && _sourceHashes.TryGetValue(key, out string? hash))
+        {
+            return new(_blobs[hash], hash, FromCache: true);
+        }
         return Resolve($"source:{request.Name}:{key}", () => request);
     }
 
@@ -176,20 +184,60 @@ public sealed class ShaderVariantArchive : IShaderCompiler
         return data.ToArray();
     }
 
-    /// <summary>Opens a verified archive with no compiler fallback or filesystem dependency.</summary>
+    /// <summary>Packages verified backend archives in format order. Single-format packages retain their AHS1 representation.</summary>
+    public static byte[] Bundle(IReadOnlyDictionary<string, byte[]> archives)
+    {
+        ArgumentNullException.ThrowIfNull(archives);
+        if (archives.Count == 0)
+        {
+            throw new ArgumentException("At least one shader archive is required.", nameof(archives));
+        }
+
+        using var data = new MemoryStream();
+        using var writer = new BinaryWriter(data, Encoding.UTF8, leaveOpen: true);
+        writer.Write(BundleMagic);
+        writer.Write(archives.Count);
+        foreach ((string format, byte[] archive) in archives.OrderBy(static item => item.Key, StringComparer.Ordinal))
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(format);
+            ArgumentNullException.ThrowIfNull(archive);
+            _ = OpenArchive(format, archive, 0, archive.Length, allowBundle: false);
+            if (archives.Count == 1)
+            {
+                return archive;
+            }
+            writer.Write(format);
+            writer.Write(archive.Length);
+            writer.Write(archive);
+        }
+        writer.Write(SHA256.HashData(data.GetBuffer().AsSpan(0, (int)data.Length)));
+        return data.ToArray();
+    }
+
+    /// <summary>Opens the requested format from a verified archive or bundle without compiler fallback.</summary>
     public static ShaderVariantArchive Open(string format, byte[] data)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(format);
         ArgumentNullException.ThrowIfNull(data);
-        int length = data.Length - SHA256.HashSizeInBytes;
-        if (length < 4 || !data.AsSpan(length).SequenceEqual(SHA256.HashData(data.AsSpan(0, length))))
+        return OpenArchive(format, data, 0, data.Length, allowBundle: true);
+    }
+
+    private static ShaderVariantArchive OpenArchive(string format, byte[] data, int offset, int sizeInBytes, bool allowBundle)
+    {
+        int length = sizeInBytes - SHA256.HashSizeInBytes;
+        if (length < 4 || !data.AsSpan(offset + length, SHA256.HashSizeInBytes).SequenceEqual(SHA256.HashData(data.AsSpan(offset, length))))
         {
             throw new InvalidDataException("Invalid shader archive checksum.");
         }
 
-        using var stream = new MemoryStream(data, 0, length, writable: false);
+        using var stream = new MemoryStream(data, offset, length, writable: false);
         using var reader = new BinaryReader(stream);
-        if (reader.ReadUInt32() != Magic || reader.ReadString() != format)
+        uint magic = reader.ReadUInt32();
+        if (allowBundle && magic == BundleMagic)
+        {
+            return OpenBundle(format, data, reader);
+        }
+        if (magic != Magic || reader.ReadString() != format)
         {
             throw new InvalidDataException($"Expected an AHS1 {format} archive.");
         }
@@ -251,6 +299,14 @@ public sealed class ShaderVariantArchive : IShaderCompiler
             {
                 throw new InvalidDataException("Invalid shader manifest entry.");
             }
+            if (name.StartsWith("source:", StringComparison.Ordinal))
+            {
+                int start = name.LastIndexOf(':', StringComparison.Ordinal) + 1;
+                if (name.Length - start == SHA256.HashSizeInBytes * 2)
+                {
+                    archive._sourceHashes.TryAdd(name[start..], hash);
+                }
+            }
         }
         if (entries <= 0 || stream.Position != length)
         {
@@ -258,6 +314,41 @@ public sealed class ShaderVariantArchive : IShaderCompiler
         }
 
         return archive;
+    }
+
+    private static ShaderVariantArchive OpenBundle(string format, byte[] data, BinaryReader reader)
+    {
+        Stream stream = reader.BaseStream;
+        int count = ReadCount(reader, stream, "backend");
+        int offset = 0;
+        int length = 0;
+        string? previous = null;
+        for (int i = 0; i < count; i++)
+        {
+            string name = reader.ReadString();
+            int size = reader.ReadInt32();
+            if (string.IsNullOrWhiteSpace(name) || string.CompareOrdinal(previous, name) >= 0 ||
+                size <= 0 || size > stream.Length - stream.Position)
+            {
+                throw new InvalidDataException("Invalid shader backend directory.");
+            }
+            if (name == format)
+            {
+                offset = (int)stream.Position;
+                length = size;
+            }
+            previous = name;
+            stream.Position += size;
+        }
+        if (stream.Position != stream.Length)
+        {
+            throw new InvalidDataException("Invalid shader bundle length.");
+        }
+        if (length == 0)
+        {
+            throw new InvalidDataException($"The package contains no '{format}' shader archive. Check AibouGraphicsBackends and republish.");
+        }
+        return OpenArchive(format, data, offset, length, allowBundle: false);
     }
 
     private string GetConfigurationDisplayPath() =>

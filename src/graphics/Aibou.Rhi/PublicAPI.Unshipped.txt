@@ -108,6 +108,7 @@ Aibou.Rhi.ShaderVariantArchive.VariantIdentities.get -> System.Collections.Gener
 Aibou.Rhi.ShaderVariantArchive.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive.Resolve(string! variant, System.Func<Aibou.Rhi.ShaderCompileRequest!>! prepare) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive.ToArray() -> byte[]!
+static Aibou.Rhi.ShaderVariantArchive.Bundle(System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>! archives) -> byte[]!
 static Aibou.Rhi.ShaderVariantArchive.Capture(string! format, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Rhi.ShaderVariantArchiveMetadata? metadata = null) -> Aibou.Rhi.ShaderVariantArchive!
 static Aibou.Rhi.ShaderVariantArchive.Open(string! format, byte[]! data) -> Aibou.Rhi.ShaderVariantArchive!
 Aibou.Rhi.ShaderVariantArchive.VerifyRuntimeConfiguration(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! rendererOptions, Aibou.Rhi.ShaderVariantCapabilityTier runtimeTier) -> void
