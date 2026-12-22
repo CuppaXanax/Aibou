@@ -147,17 +147,17 @@ machine and animate a character without a missing shader.
 **Developer:** I publish through the SDK without registering a compiler or
 maintaining separate runtime and cook pass tables.
 
-- [ ] **S1.1 Runtime/catalog:** Replace the duplicate built-in pass lists with
+- [x] **S1.1 Runtime/catalog:** Replace the duplicate built-in pass lists with
   one factory. Compare stage sets, optional stages, required features and
   surface selection for all seven passes in both consumers.
-- [ ] **S1.2 Variant coverage:** Reproduce one material on static, skinned,
+- [x] **S1.2 Variant coverage:** Reproduce one material on static, skinned,
   morphed and combined meshes, including pre-skinned draws. Cover the bounded
   draw flags through existing normalization. Check shadow, depth and outline
   as well as forward; do not require hand-written extras.
-- [ ] **S1.3 SDK/cooker:** Derive a backend set from one deployment declaration.
+- [x] **S1.3 SDK/cooker:** Derive a backend set from one deployment declaration.
   Package backend-indexed artifacts, validate each target, and make missing
   required outputs fail publishing. Preserve single-backend defaults.
-- [ ] **S1.4 Host/fixture:** Install packaged archive selection through DI.
+- [x] **S1.4 Host/fixture:** Install packaged archive selection through DI.
   Remove manual archive wiring from Jam. Prove the actual published ClayFace
   executable uses the selected archive in both launch modes, not just a test
   consumer that opens the archive.
@@ -166,6 +166,18 @@ maintaining separate runtime and cook pass tables.
 developer cache. Run ClayFace normally and with `--vulkan`. Removing either
 required artifact fails verification. Replay every fixture draw key from the
 package without fallback. Keep these regressions through S6.
+
+**S1 evidence (`c325091`):** Published the unmodified ClayFace sources outside
+the checkout using locally packed `Aibou.Sdk` and runtime packages, a fresh
+NuGet cache and `dotnet publish -c Release -r win-arm64 -p:AibouPublishAot=false
+-p:AibouSelfContained=false -p:PublishTrimmed=false`. With no DXC in the
+payload or search path, `Aibou.ClayFace.exe --capture` and `--capture --vulkan`
+rendered matching rest, pinned, clay and jelly frames. Temporary captures were
+discarded after inspection. Removing `shared.pak` before a cached `win-x64`
+publish failed with `AIBOU1099`. Regression fixtures:
+[draw replay](../../tests/Aibou.UnitTests/ShaderSetCookerTests.cs),
+[backend selection](../../tests/Aibou.UnitTests/PackagedShaderArchiveHostTests.cs)
+and [package verification](../../tests/Aibou.IntegrationTests/ContentCookerTests.cs).
 
 ### S2. Replace paths and strings with typed contracts
 
