@@ -14,8 +14,8 @@ using Aibou.Rhi.D3D12;
 using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi.Vulkan;
 using Aibou.Rhi.WebGpu;
+using Aibou.Shaders;
 using Aibou.Shaders.Cooker;
-using Aibou.Shaders.Generated;
 
 namespace Aibou.Cooker;
 
@@ -32,6 +32,9 @@ internal sealed class ShaderCookConfiguration
 
     [JsonPropertyName("extraRequests")]
     public ShaderCookExtraRequest[]? ExtraRequests { get; set; }
+
+    [JsonPropertyName("extraGeneratedShaderEntries")]
+    public ShaderCookGeneratedShaderEntry[]? ExtraGeneratedShaderEntries { get; set; }
 
     [JsonPropertyName("extraPipelineVariants")]
     public ShaderCookExtraPipeline[]? ExtraPipelineVariants { get; set; }
@@ -104,13 +107,18 @@ internal sealed class ShaderCookTier
 internal sealed class ShaderCookExtraRequest
 {
     public string Name { get; set; } = string.Empty;
-    public string? HlslSource { get; set; }
-    public string? HlslSourceFile { get; set; }
-    public string? WgslSource { get; set; }
-    public string? WgslSourceFile { get; set; }
+    public string LogicalPath { get; set; } = string.Empty;
     public string EntryPoint { get; set; } = string.Empty;
     public string Stage { get; set; } = string.Empty;
-    public string? TargetProfile { get; set; }
+    public string[]? Requires { get; set; }
+}
+
+internal sealed class ShaderCookGeneratedShaderEntry
+{
+    public string Module { get; set; } = string.Empty;
+    public string EntryPoint { get; set; } = string.Empty;
+    public string? RequestName { get; set; }
+    public Dictionary<string, string>? Defines { get; set; }
     public string[]? Requires { get; set; }
 }
 
@@ -163,17 +171,27 @@ internal sealed class ShaderArchiveCooker :
     private static readonly byte[] DefaultSource = "{}"u8.ToArray();
 
     private readonly string? _dxcPath;
+    private readonly GameShaderManifest _gameShaders;
+    private readonly string[]? _graphicsBackends;
+    private readonly Func<string, IShaderCompiler>? _compilerFactory;
 
     public string Name => nameof(ShaderArchiveCooker);
     public string AssetType => "shader-archive";
-    public int Version => 1;
+    public int Version => 4;
     public IReadOnlyCollection<string> AggregateAssetTypes => AggregateTypes;
     public string SyntheticSourcePath => DefaultSourcePath;
     public ReadOnlyMemory<byte> SyntheticSourceBytes => DefaultSource;
 
-    public ShaderArchiveCooker(string? dxcPath)
+    public ShaderArchiveCooker(
+        string? dxcPath,
+        IEnumerable<string>? shaderAssemblies = null,
+        IEnumerable<string>? graphicsBackends = null,
+        Func<string, IShaderCompiler>? compilerFactory = null)
     {
         _dxcPath = string.IsNullOrWhiteSpace(dxcPath) ? null : Path.GetFullPath(dxcPath);
+        _gameShaders = new GameShaderManifest(shaderAssemblies ?? []);
+        _graphicsBackends = NormalizeGraphicsBackends(graphicsBackends);
+        _compilerFactory = compilerFactory;
     }
 
     public bool CanCook(string sourcePath) =>
@@ -191,18 +209,6 @@ internal sealed class ShaderArchiveCooker :
             {
                 (int line, int column) = FindJsonValueLocation(sourceBytes, path);
                 dependencies.Add(new AssetCookDependency(path, "shader-source", line, column));
-            }
-        }
-
-        foreach (ShaderCookExtraRequest request in configuration.ExtraRequests ?? [])
-        {
-            foreach (string? path in new[] { request.HlslSourceFile, request.WgslSourceFile })
-            {
-                if (!string.IsNullOrWhiteSpace(path))
-                {
-                    (int line, int column) = FindJsonValueLocation(sourceBytes, path);
-                    dependencies.Add(new AssetCookDependency(path, "shader-source", line, column));
-                }
             }
         }
 
@@ -262,13 +268,7 @@ internal sealed class ShaderArchiveCooker :
             _ => throw new InvalidDataException($"Unsupported shader cook target '{target}'.")
         };
         RhiShaderTarget shaderTarget = isWeb ? RhiShaderTarget.Wgsl : RhiShaderTarget.Hlsl6_6;
-        string format = target switch
-        {
-            "windows" => "dxil",
-            "linux" => "spirv",
-            "web" => "wgsl",
-            _ => throw new InvalidDataException($"Unsupported shader cook target '{target}'.")
-        };
+        string[] formats = ResolveGraphicsBackends(target);
         BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(emitter);
         IShaderSourceProvider sources = CreateSourceProvider(context, configuration, catalog);
         IReadOnlyList<ShaderAsset> shaders = catalog.Shaders;
@@ -296,9 +296,13 @@ internal sealed class ShaderArchiveCooker :
             .Select(static tier => new RendererShaderTier(tier.Name, tier.MeshShaders, tier.RayTracing, tier.ShaderModel66))
             .ToArray();
         ShaderSetExtraRequest[] extras = CreateExtraRequests(
-            context,
+            sources,
             configuration,
+            tiers,
             shaderTarget);
+        ShaderSetExtraGeneratedShaderEntry[] generatedEntries = CreateExtraGeneratedShaderEntries(
+            configuration,
+            sourceBytes);
         Dictionary<string, ShaderSetMaterial> materialMap = shaderMaterials
             .ToDictionary(static material => material.Name, StringComparer.OrdinalIgnoreCase);
         ShaderSetExtraPipelineVariant[] extraPipelines = (configuration.ExtraPipelineVariants ?? [])
@@ -357,9 +361,9 @@ internal sealed class ShaderArchiveCooker :
             graphEmitter: emitter,
             extraPipelines: extraPipelines,
             extraShaderVariants: extraShaders,
-            extraRequests: extras);
+            extraRequests: extras,
+            extraGeneratedShaderEntries: generatedEntries);
 
-        IShaderCompiler compiler = CreateCompiler(format);
         string configurationPath = context.SourceRelativePath == SyntheticSourcePath
             ? "Shaders.aiboushaders"
             : context.SourceRelativePath;
@@ -371,20 +375,125 @@ internal sealed class ShaderArchiveCooker :
                 tier.MeshShaders,
                 tier.RayTracing,
                 tier.ShaderModel66)));
-        byte[] archive = ShaderSetCooker.Cook(set, format, shaderTarget, sources, compiler, archiveMetadata);
+        SortedDictionary<string, byte[]> archives = new(StringComparer.Ordinal);
+        foreach (string format in formats)
+        {
+            IShaderCompiler compiler = CreateCompiler(format);
+            byte[] backendArchive = ShaderSetCooker.Cook(
+                set,
+                format,
+                shaderTarget,
+                sources,
+                compiler,
+                archiveMetadata);
+            if (backendArchive.Length == 0)
+            {
+                throw new InvalidDataException($"Cooking the required {format} shader archive produced no output.");
+            }
+
+            _ = ShaderVariantArchive.Open(format, backendArchive);
+            archives.Add(format, backendArchive);
+        }
+
+        byte[] archive = archives.Count == 1
+            ? archives.Single().Value
+            : ShaderVariantArchive.Bundle(archives);
+        if (archive.Length == 0)
+        {
+            throw new InvalidDataException("Bundling the required graphics backend shader archives produced no output.");
+        }
         await File.WriteAllBytesAsync(context.OutputPath, archive, cancellationToken).ConfigureAwait(false);
         return new AssetCookResult(context.SourceRelativePath, context.OutputRelativePath, sourceBytes.LongLength, archive.LongLength, false, Name);
     }
 
     public string GetToolIdentity()
     {
+        string backends = _graphicsBackends is null
+            ? "platform-default"
+            : string.Join(';', _graphicsBackends);
         if (_dxcPath is null || !File.Exists(_dxcPath))
         {
-            return "missing";
+            return $"missing:{backends}:{_gameShaders.Identity}";
         }
         using FileStream stream = File.OpenRead(_dxcPath);
-        return Convert.ToHexString(SHA256.HashData(stream));
+        return $"{Convert.ToHexString(SHA256.HashData(stream))}:{backends}:{_gameShaders.Identity}";
     }
+
+    private string[] ResolveGraphicsBackends(string target)
+    {
+        string[] formats = _graphicsBackends ?? target switch
+        {
+            "windows" => ["dxil"],
+            "linux" => ["spirv"],
+            "web" => ["wgsl"],
+            _ => throw new InvalidDataException($"Unsupported shader cook target '{target}'.")
+        };
+        string[] allowed = target switch
+        {
+            "windows" => ["dxil", "spirv"],
+            "linux" => ["spirv"],
+            "web" => ["wgsl"],
+            _ => throw new InvalidDataException($"Unsupported shader cook target '{target}'.")
+        };
+        string[] unsupported = formats.Except(allowed, StringComparer.Ordinal).ToArray();
+        if (unsupported.Length != 0)
+        {
+            throw new ShaderCookConfigurationException(
+                $"Graphics backend(s) {string.Join(", ", unsupported.Select(FormatToBackendName))} are not supported for the '{target}' cook target. " +
+                $"Supported backend(s): {string.Join("; ", allowed.Select(FormatToBackendName))}.",
+                1,
+                1);
+        }
+
+        return formats;
+    }
+
+    private static string[]? NormalizeGraphicsBackends(IEnumerable<string>? graphicsBackends)
+    {
+        if (graphicsBackends is null)
+        {
+            return null;
+        }
+
+        List<string> formats = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (string? backend in graphicsBackends)
+        {
+            string value = backend?.Trim() ?? string.Empty;
+            string format = value.ToUpperInvariant() switch
+            {
+                "D3D12" => "dxil",
+                "VULKAN" => "spirv",
+                "WEBGPU" => "wgsl",
+                _ => throw new ArgumentException(
+                    $"Unknown graphics backend '{value}'. Use D3D12, Vulkan, or WebGPU.",
+                    nameof(graphicsBackends))
+            };
+            if (!seen.Add(format))
+            {
+                throw new ArgumentException(
+                    $"Graphics backend '{FormatToBackendName(format)}' is declared more than once.",
+                    nameof(graphicsBackends));
+            }
+
+            formats.Add(format);
+        }
+
+        if (formats.Count == 0)
+        {
+            throw new ArgumentException("At least one graphics backend must be declared.", nameof(graphicsBackends));
+        }
+
+        return formats.Order(StringComparer.Ordinal).ToArray();
+    }
+
+    private static string FormatToBackendName(string format) => format switch
+    {
+        "dxil" => "D3D12",
+        "spirv" => "Vulkan",
+        "wgsl" => "WebGPU",
+        _ => format
+    };
 
     internal static ShaderCookConfiguration ParseConfiguration(ReadOnlySpan<byte> source)
     {
@@ -434,18 +543,26 @@ internal sealed class ShaderArchiveCooker :
                 string.IsNullOrWhiteSpace(extra.EntryPoint) ||
                 !Enum.TryParse(extra.Stage, ignoreCase: true, out ShaderStage stage) ||
                 !Enum.IsDefined(stage) ||
-                string.IsNullOrWhiteSpace(extra.HlslSource) == string.IsNullOrWhiteSpace(extra.HlslSourceFile) ||
-                string.IsNullOrWhiteSpace(extra.WgslSource) == string.IsNullOrWhiteSpace(extra.WgslSourceFile))
+                string.IsNullOrWhiteSpace(extra.LogicalPath))
             {
-                throw CreateConfigError("extraRequests", "Each extra request needs a name, entryPoint, valid stage, and exactly one HLSL source and one WGSL source (inline or file).", source);
+                throw CreateConfigError("extraRequests", "Each extra request needs a name, entryPoint, valid stage, and logicalPath.", source);
             }
-            if (extra.Requires is not null && extra.Requires.Any(static value =>
-                    !Enum.TryParse(value, ignoreCase: true, out ShaderCapabilityFlags capability) ||
-                    capability == ShaderCapabilityFlags.None ||
-                    !Enum.IsDefined(capability)))
+            ValidateRequiredCapabilities(extra.Requires, "extraRequests", source);
+        }
+        foreach (ShaderCookGeneratedShaderEntry extra in configuration.ExtraGeneratedShaderEntries ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(extra.Module) ||
+                string.IsNullOrWhiteSpace(extra.EntryPoint) ||
+                (extra.RequestName is not null && string.IsNullOrWhiteSpace(extra.RequestName)) ||
+                (extra.Defines is not null && extra.Defines.Any(static pair =>
+                    string.IsNullOrWhiteSpace(pair.Key) || pair.Value is null)))
             {
-                throw CreateConfigError("extraRequests", "Extra request requirements must be MeshShaders, RayTracing, or ShaderModel66.", source);
+                throw CreateConfigError(
+                    "extraGeneratedShaderEntries",
+                    "Each generated shader entry needs a module and entryPoint, with non-empty optional requestName/define names.",
+                    source);
             }
+            ValidateRequiredCapabilities(extra.Requires, "extraGeneratedShaderEntries", source);
         }
         foreach (ShaderCookExtraPipeline extra in configuration.ExtraPipelineVariants ?? [])
         {
@@ -623,35 +740,96 @@ internal sealed class ShaderArchiveCooker :
         return new CompositeShaderSourceProvider(sourceOverrides, catalog.SourceProvider);
     }
 
-    private static ShaderSetExtraRequest[] CreateExtraRequests(
-        AssetCookContext context,
+    private ShaderSetExtraRequest[] CreateExtraRequests(
+        IShaderSourceProvider sources,
         ShaderCookConfiguration configuration,
+        RendererShaderTier[] tiers,
         RhiShaderTarget target)
     {
         List<ShaderSetExtraRequest> requests = [];
+        // Every standalone game entry is mandatory. Do not let optional renderer tier filters
+        // silently discard a request that the packaged game can make.
+        foreach (GeneratedShaderModule module in _gameShaders.Modules.Values)
+        {
+            foreach (GeneratedShaderEntry entry in module.Entries)
+            {
+                try
+                {
+                    requests.Add(new ShaderSetExtraRequest(module.CreateShaderCompileRequest(target, entry.Name)));
+                }
+                catch (NotSupportedException exception)
+                {
+                    throw new InvalidDataException($"Cannot package shader '{module.Name}.{entry.Name}' for {target.Profile}: {exception.Message}", exception);
+                }
+            }
+        }
         foreach (ShaderCookExtraRequest extra in configuration.ExtraRequests ?? [])
         {
-            string? sourceFile = target.IsWgsl ? extra.WgslSourceFile : extra.HlslSourceFile;
-            string source = target.IsWgsl
-                ? extra.WgslSource ?? ReadSourceDependency(context, sourceFile!)
-                : extra.HlslSource ?? ReadSourceDependency(context, sourceFile!);
-            if (sourceFile is not null &&
-                !sourceFile.EndsWith(target.IsWgsl ? ".wgsl" : ".hlsl", StringComparison.OrdinalIgnoreCase))
+            ShaderStage stage = Enum.Parse<ShaderStage>(extra.Stage, ignoreCase: true);
+            ShaderCapabilityFlags required = ParseCapabilities(extra.Requires);
+            if (stage is ShaderStage.Mesh or ShaderStage.Amplification)
+            {
+                required |= ShaderCapabilityFlags.MeshShaders;
+            }
+            if (!tiers.Any(tier =>
+                (tier.MeshShaders || (required & ShaderCapabilityFlags.MeshShaders) == 0) &&
+                (tier.RayTracing || (required & ShaderCapabilityFlags.RayTracing) == 0) &&
+                (tier.ShaderModel66 || (required & ShaderCapabilityFlags.ShaderModel66) == 0)))
+            {
+                continue;
+            }
+            string path = new ShaderPassSource { LogicalPath = extra.LogicalPath }.ResolvePath(target);
+            if (!sources.TryReadSource(path, out string source))
             {
                 throw new ShaderCookConfigurationException(
-                    $"Extra request '{extra.Name}' sourceFile extension does not match the {(target.IsWgsl ? "WGSL" : "HLSL")} target.",
+                    $"Extra request '{extra.Name}' could not resolve shader source '{path}'.",
                     1,
                     1);
             }
+            string profile = target.IsWgsl ? target.Profile :
+                (required & ShaderCapabilityFlags.ShaderModel66) != 0 ? "6_6" :
+                (required & (ShaderCapabilityFlags.MeshShaders | ShaderCapabilityFlags.RayTracing)) != 0 ? "6_5" : "6_0";
             var compileRequest = new ShaderCompileRequest(
                 extra.Name,
                 source,
                 extra.EntryPoint,
-                Enum.Parse<ShaderStage>(extra.Stage, ignoreCase: true),
-                TargetProfile: extra.TargetProfile ?? string.Empty);
-            requests.Add(new ShaderSetExtraRequest(compileRequest, ParseCapabilities(extra.Requires)));
+                stage,
+                TargetProfile: profile);
+            requests.Add(new ShaderSetExtraRequest(compileRequest, required));
         }
         return [.. requests];
+    }
+
+    private ShaderSetExtraGeneratedShaderEntry[] CreateExtraGeneratedShaderEntries(
+        ShaderCookConfiguration configuration,
+        ReadOnlySpan<byte> source)
+    {
+        List<ShaderSetExtraGeneratedShaderEntry> entries = [];
+        foreach (ShaderCookGeneratedShaderEntry extra in configuration.ExtraGeneratedShaderEntries ?? [])
+        {
+            if ((_gameShaders.Modules.GetValueOrDefault(extra.Module) ?? BuiltInShaders.FindModule(extra.Module)) is not GeneratedShaderModule module)
+            {
+                throw CreateConfigError(
+                    "extraGeneratedShaderEntries",
+                    $"Generated shader module '{extra.Module}' was not found in the game assemblies or renderer.",
+                    source);
+            }
+            if (module!.FindEntry(extra.EntryPoint) is null)
+            {
+                throw CreateConfigError(
+                    "extraGeneratedShaderEntries",
+                    $"Generated shader module '{extra.Module}' does not contain entry point '{extra.EntryPoint}'.",
+                    source);
+            }
+
+            entries.Add(new ShaderSetExtraGeneratedShaderEntry(
+                module,
+                extra.EntryPoint,
+                ParseCapabilities(extra.Requires),
+                extra.RequestName,
+                extra.Defines));
+        }
+        return [.. entries];
     }
 
     private static string ReadSourceDependency(AssetCookContext context, string referencePath)
@@ -696,6 +874,10 @@ internal sealed class ShaderArchiveCooker :
 
     private IShaderCompiler CreateCompiler(string format)
     {
+        if (_compilerFactory is not null)
+        {
+            return _compilerFactory(format);
+        }
         if (format == "wgsl")
         {
             return new PrecompiledWgslShaderCompiler();

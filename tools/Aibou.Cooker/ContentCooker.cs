@@ -150,8 +150,16 @@ public static class ContentCooker
         string configuration = "Release",
         CancellationToken cancellationToken = default,
         string? dxcPath = null,
-        GltfSkinningOptions? skinning = null) =>
-        BuildWithDiagnosticsAsync(source, output, target, CreatePipeline(dxcPath, skinning), configuration, cancellationToken);
+        GltfSkinningOptions? skinning = null,
+        IEnumerable<string>? shaderAssemblies = null,
+        IEnumerable<string>? graphicsBackends = null) =>
+        BuildWithDiagnosticsAsync(
+            source,
+            output,
+            target,
+            CreatePipeline(dxcPath, skinning, shaderAssemblies, graphicsBackends),
+            configuration,
+            cancellationToken);
 
     internal static async Task<CookBuildResult> BuildWithDiagnosticsAsync(
         string source,
@@ -354,13 +362,17 @@ public static class ContentCooker
         return new CookBuildResult(assets.Length - reused, reused, skinningDiagnostics);
     }
 
-    private static AssetCookingPipeline CreatePipeline(string? dxcPath, GltfSkinningOptions? skinning) =>
+    private static AssetCookingPipeline CreatePipeline(
+        string? dxcPath,
+        GltfSkinningOptions? skinning,
+        IEnumerable<string>? shaderAssemblies,
+        IEnumerable<string>? graphicsBackends) =>
         new AssetCookingPipeline()
             .Register(new LevelCooker())
             .Register(new LevelStreamingManifestCooker())
             .Register(new PrefabCooker())
             .Register(new MaterialCooker())
-            .Register(new ShaderArchiveCooker(dxcPath))
+            .Register(new ShaderArchiveCooker(dxcPath, shaderAssemblies, graphicsBackends))
             .Register(new ValidatedPassthroughCooker(
                 "ShaderSourceCooker",
                 "shader-source",

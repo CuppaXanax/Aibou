@@ -2,8 +2,8 @@ using System.Globalization;
 using Aibou.Content.Importers;
 using Aibou.Cooker;
 
-const string usage = "Usage: Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>] [--dxc <path>] [--max-influences <integer >= 4|all>]";
-if (!TryParse(args, out string? source, out string? output, out string? target, out string? configuration, out string? dxcPath, out var skinning))
+const string usage = "Usage: Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>] [--dxc <path>] [--shader-assemblies <list-file>] [--graphics-backends <D3D12;Vulkan|Vulkan|WebGPU>] [--max-influences <integer >= 4|all>]";
+if (!TryParse(args, out string? source, out string? output, out string? target, out string? configuration, out string? dxcPath, out string? shaderAssemblies, out string? graphicsBackends, out var skinning))
 {
     Console.Error.WriteLine(usage);
     return 2;
@@ -17,7 +17,9 @@ try
         target!,
         configuration!,
         dxcPath: dxcPath,
-        skinning: skinning);
+        skinning: skinning,
+        shaderAssemblies: shaderAssemblies is null ? [] : File.ReadAllLines(shaderAssemblies),
+        graphicsBackends: graphicsBackends?.Split(';', StringSplitOptions.None));
     foreach (CookSkinningDiagnostic item in result.SkinningDiagnostics)
     {
         SkinInfluenceReductionDiagnostic diagnostic = item.Diagnostic;
@@ -71,6 +73,8 @@ static bool TryParse(
     out string? target,
     out string? configuration,
     out string? dxcPath,
+    out string? shaderAssemblies,
+    out string? graphicsBackends,
     out GltfSkinningOptions? skinning)
 {
     skinning = null;
@@ -79,6 +83,8 @@ static bool TryParse(
     target = null;
     configuration = "Release";
     dxcPath = null;
+    shaderAssemblies = null;
+    graphicsBackends = null;
     if (args.Length < 7 || args[0] != "cook")
     {
         return false;
@@ -110,6 +116,12 @@ static bool TryParse(
                 break;
             case "--dxc":
                 dxcPath = value;
+                break;
+            case "--shader-assemblies":
+                shaderAssemblies = value;
+                break;
+            case "--graphics-backends":
+                graphicsBackends = value;
                 break;
             case "--max-influences":
                 int limit = int.MaxValue;

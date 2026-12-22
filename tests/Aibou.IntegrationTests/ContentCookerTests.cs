@@ -12,9 +12,11 @@ using Aibou.Content.Importers;
 using Aibou.Content.Pak;
 using Aibou.Content.Serialization;
 using Aibou.Cooker;
+using Aibou.Drawing.Gpu;
 using Aibou.Levels;
 using Aibou.Levels.Prefabs;
 using Aibou.Levels.Streaming;
+using Aibou.Rendering;
 using Aibou.Rhi;
 using Xunit;
 
@@ -119,6 +121,73 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Equal(1, cookedAudio.Channels);
         using var cookedModel = new MemoryStream(archive.ReadBytes("ball.aiboubin"), writable: false);
         Assert.NotEmpty(AibouBinaryCodec.ReadModelPackage(cookedModel).Meshes);
+    }
+
+    [Fact]
+    public void ShaderArchiveCooker_NormalizesAndTracksGraphicsBackendDeclarations()
+    {
+        ShaderArchiveCooker d3d12 = new(null, graphicsBackends: ["D3D12"]);
+        ShaderArchiveCooker vulkan = new(null, graphicsBackends: ["Vulkan"]);
+        ShaderArchiveCooker dualBackend = new(null, graphicsBackends: ["Vulkan", "D3D12"]);
+
+        Assert.Equal(4, dualBackend.Version);
+        Assert.NotEqual(d3d12.GetToolIdentity(), vulkan.GetToolIdentity());
+        Assert.NotEqual(d3d12.GetToolIdentity(), dualBackend.GetToolIdentity());
+        Assert.Throws<ArgumentException>(() =>
+            new ShaderArchiveCooker(null, graphicsBackends: ["D3D12", "d3d12"]));
+        Assert.Throws<ArgumentException>(() =>
+            new ShaderArchiveCooker(null, graphicsBackends: ["D3D12", "Unknown"]));
+        Assert.Throws<ArgumentException>(() =>
+            new ShaderArchiveCooker(null, graphicsBackends: ["D3D12", ""]));
+    }
+
+    [Fact]
+    public async Task ShaderArchiveCooker_BundlesEveryDeclaredBackendArchive()
+    {
+        string outputPath = Path.Combine(Output, "Shaders", "shaders.bin");
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+        HashSet<string> compiledFormats = new(StringComparer.Ordinal);
+        var cooker = new ShaderArchiveCooker(
+            null,
+            graphicsBackends: ["D3D12", "Vulkan"],
+            compilerFactory: format =>
+            {
+                compiledFormats.Add(format);
+                return new TestShaderCompiler(format);
+            });
+
+        await cooker.CookAsync(new AssetCookContext(
+            Path.Combine(Source, "unused"),
+            "Aibou.Default.aiboushaders",
+            outputPath,
+            "Shaders/shaders.bin",
+            "windows"));
+
+        byte[] bundle = File.ReadAllBytes(outputPath);
+        Assert.Equal(["dxil", "spirv"], compiledFormats.Order(StringComparer.Ordinal));
+        Assert.NotEmpty(ShaderVariantArchive.Open("dxil", bundle).VariantIdentities);
+        Assert.NotEmpty(ShaderVariantArchive.Open("spirv", bundle).VariantIdentities);
+        Assert.Throws<InvalidDataException>(() => ShaderVariantArchive.Open("wgsl", bundle));
+    }
+
+    [Fact]
+    public async Task ShaderArchiveCooker_RejectsBackendDeclarationsUnsupportedByTarget()
+    {
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(() =>
+            ContentCooker.BuildWithDiagnosticsAsync(
+                Source,
+                Output,
+                "windows",
+                graphicsBackends: ["WebGPU"]));
+
+        Assert.Contains("Graphics backend(s) WebGPU are not supported for the 'windows' cook target", error.Message);
+        Assert.False(File.Exists(Path.Combine(Package, "manifest.json")));
+    }
+
+    private sealed class TestShaderCompiler(string format) : IShaderCompiler
+    {
+        public ShaderCompileResult Compile(ShaderCompileRequest request) =>
+            new(System.Text.Encoding.UTF8.GetBytes($"{format}:{request.EntryPoint}"), format, FromCache: false);
     }
 
     [Fact]
@@ -920,6 +989,44 @@ public sealed class ContentCookerTests : IDisposable
     }
 
     [Fact]
+    public async Task ShaderArchive_UnsupportedGameEntryFailsCookInsteadOfDroppingIt()
+    {
+        string game = Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll");
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(() =>
+            ContentCooker.BuildWithDiagnosticsAsync(Source, Output, "web", shaderAssemblies: [game]));
+        Assert.Contains("DesktopOnlyCook.MainCS", error.Message, StringComparison.Ordinal);
+        Assert.Contains("WaveOperations", error.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(Package, "manifest.json")));
+    }
+
+    [Fact]
+    public async Task ShaderArchive_DiscoversEveryLibraryEntryAndInvalidatesReusedContent()
+    {
+        await ContentCooker.BuildAsync(Source, Output, "web");
+        string assembly = Path.Combine(AppContext.BaseDirectory, "Aibou.Drawing.Gpu.dll");
+        CookBuildResult added = await ContentCooker.BuildWithDiagnosticsAsync(
+            Source, Output, "web", shaderAssemblies: [assembly]);
+        Assert.Equal(1, added.Cooked);
+        using (AibouPakArchive package = OpenSingleBundle(Package))
+        {
+            var archive = ShaderVariantArchive.Open("wgsl", package.ReadBytes("Shaders/shaders.bin"));
+            foreach (var entry in DrawingShaders.Fill.Entries)
+            {
+                ShaderCompileRequest request = DrawingShaders.Fill.CreateShaderCompileRequest(RhiShaderTarget.Wgsl, entry.Name);
+                Assert.NotEmpty(archive.Compile(request).Bytecode);
+            }
+        }
+
+        CookBuildResult unchanged = await ContentCooker.BuildWithDiagnosticsAsync(
+            Source, Output, "web", shaderAssemblies: [assembly]);
+        Assert.Equal(0, unchanged.Cooked);
+        await ContentCooker.BuildAsync(Source, Output, "web");
+        using AibouPakArchive removed = OpenSingleBundle(Package);
+        var stripped = ShaderVariantArchive.Open("wgsl", removed.ReadBytes("Shaders/shaders.bin"));
+        Assert.DoesNotContain(stripped.VariantIdentities, id => id.StartsWith($"source:{DrawingShaders.Fill.Name}:", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task ShaderArchive_IsByteIdenticalAcrossDifferentContentRoots()
     {
         string firstSource = Path.Combine(_root, "first", "Content");
@@ -938,6 +1045,12 @@ public sealed class ContentCookerTests : IDisposable
                 {
                   "renderer": { "useDefault3DPasses": false },
                   "tiers": [{ "name": "webgpu" }],
+                  "extraGeneratedShaderEntries": [
+                    { "module": "AibouUi", "entryPoint": "UiVS", "requestName": "CustomUiVertex" }
+                  ],
+                  "extraRequests": [
+                    { "logicalPath": "Passes/UiOverlay", "entryPoint": "UiPS", "stage": "Pixel", "name": "CustomUiPixel" }
+                  ],
                   "extraPipelineVariants": [
                     { "material": "Materials/Player.aiboumat", "pass": "ForwardMain", "targetLayoutId": 0 }
                   ]
@@ -950,6 +1063,9 @@ public sealed class ContentCookerTests : IDisposable
         using AibouPakArchive firstArchive = OpenSingleBundle(Path.Combine(firstOutput, "package"));
         using AibouPakArchive secondArchive = OpenSingleBundle(Path.Combine(secondOutput, "package"));
 
+        ShaderVariantArchive shaders = ShaderVariantArchive.Open("wgsl", firstArchive.ReadBytes("Shaders/shaders.bin"));
+        Assert.Contains(shaders.VariantIdentities, id => id.StartsWith("source:CustomUiVertex:", StringComparison.Ordinal));
+        Assert.Contains(shaders.VariantIdentities, id => id.StartsWith("source:CustomUiPixel:", StringComparison.Ordinal));
         Assert.Equal(
             firstArchive.ReadBytes("Shaders/shaders.bin"),
             secondArchive.ReadBytes("Shaders/shaders.bin"));
