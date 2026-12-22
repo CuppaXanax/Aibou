@@ -185,17 +185,20 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
-    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    public void Initialize(RendererSubsystem renderer)
     {
         var device = renderer.RhiDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_skyPipeline = _skyPipeline;
-        string lightingSrc = renderer.ShaderLibrary is not null &&
-            renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.LightingHlslPath, out string resolvedLighting)
-                ? resolvedLighting : BuiltInShaders.LightingHlsl;
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "LightingVS", ShaderStage.Vertex));
-        var skyPs = compiler.Compile(new ShaderCompileRequest("AibouSkyPS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "SkyPS", ShaderStage.Pixel));
+        string lightingSrc = BuiltInShaders.ResolveSource(
+            BuiltInShaders.LightingLogicalPath,
+            device.ShaderTarget,
+            BuiltInShaders.LightingHlsl,
+            BuiltInShaders.LightingWgsl,
+            renderer.ShaderLibrary?.SourceProvider);
+        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
+        var skyPs = compiler.Compile(new ShaderCompileRequest("AibouSkyPS", lightingSrc, "SkyPS", ShaderStage.Pixel));
         _skyPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = lightingVs.Bytecode,
@@ -273,7 +276,7 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
     private RhiPipelineHandle _mainStencilPipeline;
     internal RhiPipelineHandle MainStencilPipeline => _mainStencilPipeline;
 
-    internal void InitializeMainOverride(RendererSubsystem renderer, string? source)
+    internal void InitializeMainOverride(RendererSubsystem renderer, RendererSubsystem.MainOverride? source)
     {
         var device = renderer.RhiDevice;
         if (source is null)
@@ -292,12 +295,9 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             _mainStencilPipeline = RhiPipelineHandle.Invalid;
             return;
         }
-        var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var vertexLayout = ScenePipelineVertexLayout.Create();
-        BuiltInShaderSources builtIn = renderer.BuiltInShaderSources
-            ?? throw new InvalidOperationException("A graph emitter is required for built-in scene shaders.");
-        var mainVs = compiler.Compile(new ShaderCompileRequest("AibouMainVS", BuiltInShaders.SelectSource(device, source, () => builtIn.MainSceneWgsl), "MainVS", ShaderStage.Vertex));
-        var mainPs = compiler.Compile(new ShaderCompileRequest("AibouMainPS", BuiltInShaders.SelectSource(device, source, () => builtIn.MainSceneWgsl), "MainPS", ShaderStage.Pixel));
+        var mainVs = source.MainVS;
+        var mainPs = source.MainPS;
         RhiFormat[] mainFormats =
         [
             RhiFormat.R16G16B16A16_Float,

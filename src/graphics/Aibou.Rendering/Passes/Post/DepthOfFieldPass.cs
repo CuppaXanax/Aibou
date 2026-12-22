@@ -65,17 +65,13 @@ internal sealed class DepthOfFieldPass : IRenderPass, IManagedPipelinePass
         ExecuteDepthOfField(ctx, ctx.GetTexture(_source), ctx.GetTexture(_normalDepth), ctx.GetTexture(_target));
 
     /// <inheritdoc />
-    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    public void Initialize(RendererSubsystem renderer)
     {
         var device = renderer.RhiDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var oldPipeline = _dofPipeline;
-        string source = renderer.ShaderLibrary is not null &&
-            renderer.ShaderLibrary.SourceProvider.TryReadSource("Hlsl/Passes/DepthOfField.hlsl", out string resolved)
-            ? resolved : DepthOfFieldShader.Hlsl;
-        var vs = compiler.Compile(new ShaderCompileRequest("AibouDofVS", BuiltInShaders.SelectSource(device, source, DepthOfFieldShader.Wgsl), "DofVS", ShaderStage.Vertex));
-        var ps = compiler.Compile(new ShaderCompileRequest("AibouDofPS", BuiltInShaders.SelectSource(device, source, DepthOfFieldShader.Wgsl), "DofPS", ShaderStage.Pixel));
+        var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.DepthOfField, renderer, compiler);
         _dofPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs.Bytecode,

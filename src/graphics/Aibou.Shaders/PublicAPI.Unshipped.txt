@@ -6,8 +6,8 @@ Aibou.Shaders.AibouShaderAttribute.LogicalPath.get -> string?
 Aibou.Shaders.AibouShaderAttribute.LogicalPath.set -> void
 Aibou.Shaders.AibouShaderAttribute.Name.get -> string?
 Aibou.Shaders.AibouShaderAttribute.Name.set -> void
-Aibou.Shaders.AibouShaderAttribute.Targets.get -> Aibou.Shaders.ShaderTargets
-Aibou.Shaders.AibouShaderAttribute.Targets.set -> void
+Aibou.Shaders.AibouShaderAttribute.RequiredFeatures.get -> Aibou.Shaders.ShaderFeature
+Aibou.Shaders.AibouShaderAttribute.RequiredFeatures.set -> void
 Aibou.Shaders.AibouShaderAttribute.Template.get -> bool
 Aibou.Shaders.AibouShaderAttribute.Template.set -> void
 Aibou.Shaders.ArrayLengthAttribute
@@ -1205,9 +1205,10 @@ Aibou.Shaders.GeneratedShaderArtifact.LogicalPath.get -> string!
 Aibou.Shaders.GeneratedShaderArtifact.Profile.get -> string?
 Aibou.Shaders.GeneratedShaderArtifact.Source.get -> string!
 Aibou.Shaders.GeneratedShaderEntry
-Aibou.Shaders.GeneratedShaderEntry.GeneratedShaderEntry(string! Name, Aibou.Shaders.ShaderStageKind Stage, int ThreadGroupSizeX = 0, int ThreadGroupSizeY = 0, int ThreadGroupSizeZ = 0) -> void
+Aibou.Shaders.GeneratedShaderEntry.GeneratedShaderEntry(string! Name, Aibou.Shaders.ShaderStageKind Stage, int ThreadGroupSizeX = 0, int ThreadGroupSizeY = 0, int ThreadGroupSizeZ = 0, Aibou.Shaders.ShaderFeature RequiredFeatures = Aibou.Shaders.ShaderFeature.None) -> void
 Aibou.Shaders.GeneratedShaderEntry.Name.get -> string!
 Aibou.Shaders.GeneratedShaderEntry.Name.init -> void
+Aibou.Shaders.GeneratedShaderEntry.RequiredFeatures.get -> Aibou.Shaders.ShaderFeature
 Aibou.Shaders.GeneratedShaderEntry.Stage.get -> Aibou.Shaders.ShaderStageKind
 Aibou.Shaders.GeneratedShaderEntry.Stage.init -> void
 Aibou.Shaders.GeneratedShaderEntry.ThreadGroupSizeX.get -> int
@@ -1216,13 +1217,16 @@ Aibou.Shaders.GeneratedShaderEntry.ThreadGroupSizeY.get -> int
 Aibou.Shaders.GeneratedShaderEntry.ThreadGroupSizeY.init -> void
 Aibou.Shaders.GeneratedShaderEntry.ThreadGroupSizeZ.get -> int
 Aibou.Shaders.GeneratedShaderEntry.ThreadGroupSizeZ.init -> void
+Aibou.Shaders.GeneratedShaderEntry.RequiredFeatures.init -> void
 Aibou.Shaders.GeneratedShaderModule
 Aibou.Shaders.GeneratedShaderModule.Artifacts.get -> System.Collections.Generic.IReadOnlyList<Aibou.Shaders.GeneratedShaderArtifact!>!
 Aibou.Shaders.GeneratedShaderModule.Entries.get -> System.Collections.Generic.IReadOnlyList<Aibou.Shaders.GeneratedShaderEntry!>!
 Aibou.Shaders.GeneratedShaderModule.FindEntry(string! name) -> Aibou.Shaders.GeneratedShaderEntry?
 Aibou.Shaders.GeneratedShaderModule.GeneratedShaderModule(string! name, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.GeneratedShaderArtifact!>! artifacts, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.GeneratedShaderEntry!>! entries) -> void
+Aibou.Shaders.GeneratedShaderModule.GeneratedShaderModule(string! name, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.GeneratedShaderArtifact!>! artifacts, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.GeneratedShaderEntry!>! entries, Aibou.Shaders.ShaderFeature requiredFeatures) -> void
 Aibou.Shaders.GeneratedShaderModule.GetArtifact(Aibou.Shaders.ShaderLanguage language) -> Aibou.Shaders.GeneratedShaderArtifact?
 Aibou.Shaders.GeneratedShaderModule.Name.get -> string!
+Aibou.Shaders.GeneratedShaderModule.RequiredFeatures.get -> Aibou.Shaders.ShaderFeature
 Aibou.Shaders.GeneratedShaderModule.Targets.get -> Aibou.Shaders.ShaderTargets
 Aibou.Shaders.GeneratedShaderModule.TryGetArtifact(Aibou.Shaders.ShaderLanguage language, out Aibou.Shaders.GeneratedShaderArtifact? artifact) -> bool
 Aibou.Shaders.GpuArray<T>
@@ -1956,9 +1960,18 @@ Aibou.Shaders.ShaderLanguage.Wgsl = 1 -> Aibou.Shaders.ShaderLanguage
 Aibou.Shaders.ShaderMath
 Aibou.Shaders.ShaderModuleAttribute
 Aibou.Shaders.ShaderModuleAttribute.LogicalPath.get -> string?
+Aibou.Shaders.ShaderModuleAttribute.RequiredFeatures.get -> Aibou.Shaders.ShaderFeature
+Aibou.Shaders.ShaderModuleAttribute.RequiredFeatures.set -> void
 Aibou.Shaders.ShaderModuleAttribute.ShaderModuleAttribute() -> void
 Aibou.Shaders.ShaderModuleAttribute.ShaderModuleAttribute(string! logicalPath) -> void
 Aibou.Shaders.ShaderStageKind
+Aibou.Shaders.ShaderFeature
+Aibou.Shaders.ShaderFeature.BindlessResources = 8 -> Aibou.Shaders.ShaderFeature
+Aibou.Shaders.ShaderFeature.Int64 = 1 -> Aibou.Shaders.ShaderFeature
+Aibou.Shaders.ShaderFeature.MeshShaders = 4 -> Aibou.Shaders.ShaderFeature
+Aibou.Shaders.ShaderFeature.None = 0 -> Aibou.Shaders.ShaderFeature
+Aibou.Shaders.ShaderFeature.RayTracing = 2 -> Aibou.Shaders.ShaderFeature
+Aibou.Shaders.ShaderFeature.WaveOperations = 16 -> Aibou.Shaders.ShaderFeature
 Aibou.Shaders.ShaderStageKind.Amplification = 4 -> Aibou.Shaders.ShaderStageKind
 Aibou.Shaders.ShaderStageKind.Compute = 2 -> Aibou.Shaders.ShaderStageKind
 Aibou.Shaders.ShaderStageKind.Mesh = 3 -> Aibou.Shaders.ShaderStageKind

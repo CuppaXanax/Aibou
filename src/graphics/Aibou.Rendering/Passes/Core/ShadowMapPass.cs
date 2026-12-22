@@ -42,7 +42,7 @@ internal sealed class ShadowMapPass(uint cascadeSize) : IRenderPass, IDisposable
     private RhiPipelineHandle _shadowPipeline;
     internal RhiPipelineHandle ShadowPipeline => _shadowPipeline;
 
-    internal void InitializeMainOverride(RendererSubsystem renderer, string? source)
+    internal void InitializeMainOverride(RendererSubsystem renderer, RendererSubsystem.MainOverride? source)
     {
         var device = renderer.RhiDevice;
         _overrideDevice = device;
@@ -56,11 +56,8 @@ internal sealed class ShadowMapPass(uint cascadeSize) : IRenderPass, IDisposable
             _shadowPipeline = RhiPipelineHandle.Invalid;
             return;
         }
-        var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var vertexLayout = ScenePipelineVertexLayout.Create();
-        BuiltInShaderSources builtIn = renderer.BuiltInShaderSources
-            ?? throw new InvalidOperationException("A graph emitter is required for built-in shadow shaders.");
-        var shadowVs = compiler.Compile(new ShaderCompileRequest("AibouShadowVS", BuiltInShaders.SelectSource(device, source, () => builtIn.ShadowCasterWgsl), "ShadowVS", ShaderStage.Vertex));
+        var shadowVs = source.ShadowVS;
         var old__shadowPipeline = _shadowPipeline;
         _shadowPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {

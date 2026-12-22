@@ -1,21 +1,42 @@
 using Aibou.Rhi;
+using Aibou.Shaders;
 
 namespace Aibou.Rendering.Shaders;
 
 /// <summary>
-/// Describes the HLSL and WGSL entry points and source paths for a single pass of a <see cref="ShaderAsset"/>.
+/// Describes the source path and entry points for a single pass of a <see cref="ShaderAsset"/>.
 /// </summary>
 public sealed record ShaderPassSource
 {
     /// <summary>
-    /// Gets the logical path of the HLSL pass file resolved through <see cref="IShaderSourceProvider"/>.
+    /// Gets the language-neutral path of the pass, without a language directory or file extension.
     /// </summary>
-    public required string HlslPath { get; init; }
+    public required string LogicalPath { get; init; }
 
     /// <summary>
-    /// Gets the logical path of the WGSL pass file resolved through <see cref="IShaderSourceProvider"/>.
+    /// Gets the shader capabilities required by this pass.
     /// </summary>
-    public required string WgslPath { get; init; }
+    public ShaderFeature RequiredFeatures { get; init; }
+
+    /// <summary>
+    /// Determines whether the pass's required shader features are supported by <paramref name="target"/>.
+    /// </summary>
+    public bool Supports(RhiShaderTarget target) =>
+        GeneratedShaderModuleCompilation.SupportsFeatures(target, RequiredFeatures);
+
+    /// <summary>
+    /// Resolves the language-neutral pass path for <paramref name="target"/>.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The pass has no implementation for the requested shader language.</exception>
+    public string ResolvePath(RhiShaderTarget target)
+    {
+        if (!Supports(target))
+        {
+            throw new NotSupportedException($"Shader pass '{LogicalPath}' does not support target language '{target.Language}'.");
+        }
+
+        return ShaderSourcePathResolver.Resolve(LogicalPath, target);
+    }
 
     /// <summary>
     /// Gets the vertex shader entry point name for traditional graphics pipelines.

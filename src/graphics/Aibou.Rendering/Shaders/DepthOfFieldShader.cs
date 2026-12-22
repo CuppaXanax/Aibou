@@ -6,7 +6,7 @@ namespace Aibou.Rendering.Shaders;
 /// <summary>
 /// Thin-lens Circle-of-Confusion and 16-tap golden-angle Vogel-disk HDR bokeh depth of field.
 /// </summary>
-[AibouShader("AibouDepthOfField", LogicalPath = "Passes/DepthOfField", Targets = ShaderTargets.All)]
+[AibouShader("AibouDepthOfField", LogicalPath = "Passes/DepthOfField")]
 internal static partial class DepthOfFieldShader
 {
     private const float GoldenAngle = 2.39996323f;

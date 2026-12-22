@@ -86,17 +86,20 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
-    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    public void Initialize(RendererSubsystem renderer)
     {
         var device = renderer.RhiDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_giUpdatePipeline = _giUpdatePipeline;
-        string lightingSrc = renderer.ShaderLibrary is not null &&
-            renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.LightingHlslPath, out string resolvedLighting)
-                ? resolvedLighting : BuiltInShaders.LightingHlsl;
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "LightingVS", ShaderStage.Vertex));
-        var giUpdatePs = compiler.Compile(new ShaderCompileRequest("AibouGiUpdatePS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "GiUpdatePS", ShaderStage.Pixel));
+        string lightingSrc = BuiltInShaders.ResolveSource(
+            BuiltInShaders.LightingLogicalPath,
+            device.ShaderTarget,
+            BuiltInShaders.LightingHlsl,
+            BuiltInShaders.LightingWgsl,
+            renderer.ShaderLibrary?.SourceProvider);
+        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
+        var giUpdatePs = compiler.Compile(new ShaderCompileRequest("AibouGiUpdatePS", lightingSrc, "GiUpdatePS", ShaderStage.Pixel));
         _giUpdatePipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = lightingVs.Bytecode,

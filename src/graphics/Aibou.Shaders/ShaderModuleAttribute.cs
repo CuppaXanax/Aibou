@@ -19,8 +19,7 @@ namespace Aibou.Shaders;
 /// <c>public const string Hlsl</c> and <c>Wgsl</c> fields that contain the generated include files.
 /// </para>
 /// <para>
-/// Referencing shaders control which target languages are emitted. Set <see cref="ShaderTargets.All"/> to request every currently
-/// supported shading language.
+/// The generator emits every shading language that supports the module's required features.
 /// </para>
 /// </remarks>
 /// <example>
@@ -51,4 +50,10 @@ public sealed class ShaderModuleAttribute : Attribute
     /// </summary>
     /// <value>For example, <c>Aibou/Bindings</c>, or <see langword="null"/> for an inline-only module.</value>
     public string? LogicalPath { get; }
+
+    /// <summary>
+    /// Gets or sets semantic shader capabilities required by this module.
+    /// </summary>
+    /// <value>A bitwise combination of <see cref="ShaderFeature"/> values. Requirements are also inferred from module usage.</value>
+    public ShaderFeature RequiredFeatures { get; set; }
 }

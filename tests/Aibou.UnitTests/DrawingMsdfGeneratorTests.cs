@@ -163,8 +163,8 @@ public sealed class DrawingMsdfGeneratorTests
         Assert.NotNull(raster);
         Assert.True(allocated <= 256_000, $"Unexpected per-glyph allocation: {allocated} bytes.");
 
-        Assert.True(DrawingShaders.TryGetArtifact(DrawingShaders.Fill, ShaderLanguage.Hlsl, out GeneratedShaderArtifact? hlsl));
-        Assert.True(DrawingShaders.TryGetArtifact(DrawingShaders.Fill, ShaderLanguage.Wgsl, out GeneratedShaderArtifact? wgsl));
+        Assert.True(DrawingShaders.Fill.TryGetArtifact(ShaderLanguage.Hlsl, out GeneratedShaderArtifact? hlsl));
+        Assert.True(DrawingShaders.Fill.TryGetArtifact(ShaderLanguage.Wgsl, out GeneratedShaderArtifact? wgsl));
         Assert.Contains("1024", hlsl!.Source, StringComparison.Ordinal);
         Assert.Contains("ddx", hlsl.Source, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("dpdx", wgsl!.Source, StringComparison.OrdinalIgnoreCase);

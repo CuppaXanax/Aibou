@@ -239,7 +239,7 @@ public sealed class ShaderGraphTests
         Assert.Contains("result.IndirectColor =", compiled.Wgsl, StringComparison.Ordinal);
         Assert.Equal(ShadingModelId.Custom, new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Custom).ShadingModelId);
         Assert.Contains("AIBOU_SHADING_CUSTOM",
-            ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Custom), false));
+            ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Custom), RhiShaderTarget.Hlsl6_6));
     }
 
     [Fact]

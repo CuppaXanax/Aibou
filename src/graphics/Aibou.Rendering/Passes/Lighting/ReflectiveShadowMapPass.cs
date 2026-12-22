@@ -59,7 +59,7 @@ internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass, IDisposa
     private RhiPipelineHandle _rsmPipeline;
     internal RhiPipelineHandle RsmPipeline => _rsmPipeline;
 
-    internal void InitializeMainOverride(RendererSubsystem renderer, string? source)
+    internal void InitializeMainOverride(RendererSubsystem renderer, RendererSubsystem.MainOverride? source)
     {
         var device = renderer.RhiDevice;
         _overrideDevice = device;
@@ -73,12 +73,9 @@ internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass, IDisposa
             _rsmPipeline = RhiPipelineHandle.Invalid;
             return;
         }
-        var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var vertexLayout = ScenePipelineVertexLayout.Create();
-        BuiltInShaderSources builtIn = renderer.BuiltInShaderSources
-            ?? throw new InvalidOperationException("A graph emitter is required for built-in RSM shaders.");
-        var rsmVs = compiler.Compile(new ShaderCompileRequest("AibouRsmVS", BuiltInShaders.SelectSource(device, source, () => builtIn.RsmCasterWgsl), "RsmVS", ShaderStage.Vertex));
-        var rsmPs = compiler.Compile(new ShaderCompileRequest("AibouRsmPS", BuiltInShaders.SelectSource(device, source, () => builtIn.RsmCasterWgsl), "RsmPS", ShaderStage.Pixel));
+        var rsmVs = source.RsmVS;
+        var rsmPs = source.RsmPS;
         var old__rsmPipeline = _rsmPipeline;
         _rsmPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {

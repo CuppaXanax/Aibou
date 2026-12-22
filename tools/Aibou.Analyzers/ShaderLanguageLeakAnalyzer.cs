@@ -4,17 +4,27 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Aibou.Analyzers;
 
 /// <summary>
 /// Reports <c>AIBOU004</c> when a backend shader language name (<c>HLSL</c>, <c>WGSL</c>, <c>GLSL</c>, <c>MSL</c>, <c>SPIRV</c>)
-/// leaks into declared identifiers of a higher-level assembly outside the shader/RHI/rendering layers.
+/// leaks into declared identifiers of a higher-level assembly outside the shader/RHI/rendering layers,
+/// and <c>AIBOU082</c> when callers bypass module selection by reading generated language fields.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ShaderLanguageLeakAnalyzer : DiagnosticAnalyzer
 {
     public const string DiagnosticId = "AIBOU004";
+
+    private static readonly DiagnosticDescriptor ArtifactRule = new DiagnosticDescriptor(
+        "AIBOU082",
+        title: "Compile a generated shader module instead of selecting a source language",
+        messageFormat: "Use '{0}.Module' instead of '{0}.{1}' so the device or cooker selects the shader artifact",
+        category: "Aibou.Architecture",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
 
     private static readonly DiagnosticDescriptor Rule = new DiagnosticDescriptor(
         DiagnosticId,
@@ -34,7 +44,7 @@ public sealed class ShaderLanguageLeakAnalyzer : DiagnosticAnalyzer
         "SPIRV",
     };
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule, ArtifactRule);
 
     public override void Initialize(AnalysisContext context)
     {
@@ -50,6 +60,28 @@ public sealed class ShaderLanguageLeakAnalyzer : DiagnosticAnalyzer
             }
 
             compilationContext.RegisterSyntaxTreeAction(treeContext => AnalyzeTree(treeContext, assemblyName));
+            var shaderAttribute = compilationContext.Compilation.GetTypeByMetadataName("Aibou.Shaders.AibouShaderAttribute");
+            if (shaderAttribute != null)
+            {
+                compilationContext.RegisterOperationAction(operationContext =>
+                {
+                    var reference = (IFieldReferenceOperation)operationContext.Operation;
+                    IFieldSymbol field = reference.Field;
+                    if (!field.IsConst || field.Name is not ("Hlsl" or "Wgsl") || field.Type.SpecialType != SpecialType.System_String)
+                    {
+                        return;
+                    }
+                    foreach (AttributeData attribute in field.ContainingType.GetAttributes())
+                    {
+                        if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, shaderAttribute))
+                        {
+                            operationContext.ReportDiagnostic(Diagnostic.Create(
+                                ArtifactRule, reference.Syntax.GetLocation(), field.ContainingType.Name, field.Name));
+                            return;
+                        }
+                    }
+                }, OperationKind.FieldReference);
+            }
         });
     }
 

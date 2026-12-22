@@ -7,7 +7,7 @@ namespace Aibou.Rendering.Shaders;
 /// Compute shader that traces inline closest-hit hardware reflection rays against the scene acceleration structure
 /// and composites Fresnel-attenuated reflections into HDR color.
 /// </summary>
-[AibouShader("AibouRayTracedReflections", Targets = ShaderTargets.All)]
+[AibouShader("AibouRayTracedReflections", RequiredFeatures = ShaderFeature.RayTracing | ShaderFeature.BindlessResources)]
 internal static partial class RayTracedReflectionsShader
 {
     internal struct ConstantsData

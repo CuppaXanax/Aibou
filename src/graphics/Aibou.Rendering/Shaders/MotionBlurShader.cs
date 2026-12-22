@@ -7,7 +7,7 @@ namespace Aibou.Rendering.Shaders;
 /// Per-object directional velocity-gather motion blur with depth-aware foreground/background weighting,
 /// zero-velocity early-out, and NaN-safe velocity clamping.
 /// </summary>
-[AibouShader("AibouMotionBlur", LogicalPath = "Passes/MotionBlur", Targets = ShaderTargets.All)]
+[AibouShader("AibouMotionBlur", LogicalPath = "Passes/MotionBlur")]
 internal static partial class MotionBlurShader
 {
     [ConstantBuffer]

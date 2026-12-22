@@ -6,6 +6,8 @@ Aibou exposes diagnostics through .NET `Meter`, `ActivitySource`, and `EventSour
 
 `AIBOU081` flags direct component-table reads or writes missing from a simple `IWorldSystem.Access` declaration. The ECS development guard also verifies runtime touches, including indirect calls. Prefer declaring access rather than suppressing these checks.
 
+`AIBOU082` flags reads of a generated shader's `Hlsl` or `Wgsl` constant outside the rendering and backend layers. Pass the shader's `Module` and entry point to the renderer instead. This check applies to game code even where the identifier naming rule (`AIBOU004`) is disabled to allow backend setup.
+
 The `Aibou.Analyzers` project also reports maintainability and correctness diagnostics at compile time. `AIBOU020` requires a meaningful explanation beside warning pragmas or on `SuppressMessage`; `AIBOU070` flags empty catch blocks without an in-block rationale; `AIBOU071` flags null-forgiven nullable collection elements; `AIBOU072` flags inline duration literals passed directly to wait operations; and `AIBOU073` flags anonymous capacities and configuration keys. `AIBOU072` and `AIBOU073` are build errors across all production source, including `Aibou.World`; only test fixtures are excluded. The baseline uses repository-relative path, rule, syntax/context fingerprint, and occurrence count, so replacing one finding with a different syntax finding fails compilation. CI runs `scripts/verify-analyzer-policy.ps1` to validate the baseline and compare it with a full solution build. Use `-ValidateOnly` to check configuration without building. Prefer named/configured policy values rather than suppressing these checks.
 
 ## Memory budgets

@@ -2,7 +2,7 @@ using Aibou.Shaders;
 
 namespace Aibou.Benchmarks;
 
-[AibouShader(Name = "EveFleetOrbit", Targets = ShaderTargets.Hlsl)]
+[AibouShader(Name = "EveFleetOrbit")]
 internal static partial class EveFleetOrbitShader
 {
     [ConstantBuffer]
@@ -86,7 +86,7 @@ internal static partial class EveFleetOrbitShader
     }
 }
 
-[AibouShader(Name = "EveFleetCull", Targets = ShaderTargets.Hlsl)]
+[AibouShader(Name = "EveFleetCull", RequiredFeatures = ShaderFeature.WaveOperations)]
 internal static partial class EveFleetCullShader
 {
     [ConstantBuffer]
@@ -206,7 +206,7 @@ internal static partial class EveFleetCullShader
     }
 }
 
-[AibouShader(Name = "EveFleetDraw", Targets = ShaderTargets.Hlsl)]
+[AibouShader(Name = "EveFleetDraw")]
 internal static partial class EveFleetDrawShader
 {
     [ConstantBuffer]
@@ -366,7 +366,7 @@ internal static partial class EveFleetDrawShader
     }
 }
 
-[AibouShader(Name = "EveFleetBackdrop", Targets = ShaderTargets.Hlsl)]
+[AibouShader(Name = "EveFleetBackdrop")]
 internal static partial class EveFleetBackdropShader
 {
     [ConstantBuffer]

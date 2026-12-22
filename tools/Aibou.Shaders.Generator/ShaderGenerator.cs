@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -68,6 +69,10 @@ namespace Aibou.Shaders.Generator
             context.RegisterSourceOutput(registry, static (spc, input) =>
             {
                 ImmutableArray<ShaderResult> all = input.All.Shaders.AddRange(input.All.SourceModules);
+                if (all.IsEmpty)
+                {
+                    return;
+                }
                 spc.AddSource("Aibou.Shaders.Generated.GeneratedShaderRegistry.g.cs", CSharpEmitter.EmitRegistry(all, input.HasProvider));
             });
         }
@@ -104,6 +109,8 @@ namespace Aibou.Shaders.Generator
             sb.Append(indent).Append("static partial class ").AppendLine(shader.ClassName);
             sb.Append(indent).AppendLine("{");
             string member = indent + "    ";
+            sb.Append(member).Append("internal const string __AibouShaderManifest = ")
+                .Append(Literal(shader.ListInModules ? EmitCookManifest(shader) : string.Empty)).AppendLine(";");
             if (shader.Hlsl is not null)
             {
                 sb.Append(member).AppendLine("/// <summary>The generated HLSL source of this shader.</summary>");
@@ -156,10 +163,11 @@ namespace Aibou.Shaders.Generator
             {
                 sb.Append(arg).Append("    new global::Aibou.Shaders.GeneratedShaderEntry(")
                     .Append(Literal(entry.Name)).Append(", (global::Aibou.Shaders.ShaderStageKind)").Append(entry.Stage)
-                    .Append(", ").Append(entry.X).Append(", ").Append(entry.Y).Append(", ").Append(entry.Z).AppendLine("),");
+                    .Append(", ").Append(entry.X).Append(", ").Append(entry.Y).Append(", ").Append(entry.Z)
+                    .Append(", (global::Aibou.Shaders.ShaderFeature)").Append(entry.RequiredFeatures).AppendLine("),");
             }
 
-            sb.Append(arg).AppendLine("});");
+            sb.Append(arg).Append("}, (global::Aibou.Shaders.ShaderFeature)").Append(shader.RequiredFeatures).AppendLine(");");
             sb.Append(indent).AppendLine("}");
             if (shader.Namespace.Length > 0)
             {
@@ -167,6 +175,30 @@ namespace Aibou.Shaders.Generator
             }
 
             return sb.ToString();
+        }
+
+        // The cooker reads constants from PE metadata, never executing game code. Source is already
+        // stored on the same type, so the manifest only needs the entry and artifact descriptors.
+        private static string EmitCookManifest(ShaderResult shader)
+        {
+            using var data = new MemoryStream();
+            using var writer = new BinaryWriter(data, Encoding.UTF8, leaveOpen: true);
+            writer.Write((byte)1);
+            writer.Write(shader.ModuleName);
+            writer.Write(shader.RequiredFeatures);
+            writer.Write(shader.HlslPath ?? string.Empty);
+            writer.Write(shader.WgslPath ?? string.Empty);
+            writer.Write(shader.MinimumHlslShaderModel);
+            foreach (EntryInfo entry in shader.Entries)
+            {
+                writer.Write(entry.Name);
+                writer.Write(entry.Stage);
+                writer.Write(entry.X);
+                writer.Write(entry.Y);
+                writer.Write(entry.Z);
+                writer.Write(entry.RequiredFeatures);
+            }
+            return System.Convert.ToBase64String(data.ToArray());
         }
 
         public static string EmitRegistry(ImmutableArray<ShaderResult> shaders, bool hasProvider)

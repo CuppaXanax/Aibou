@@ -137,17 +137,26 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
-    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    public void Initialize(RendererSubsystem renderer)
     {
         var device = renderer.RhiDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
+        string postSrc = BuiltInShaders.ResolveSource(
+                BuiltInShaders.PostProcessLogicalPath,
+                device.ShaderTarget,
+                BuiltInShaders.PostProcessHlsl,
+                BuiltInShaders.PostProcessWgsl,
+                renderer.ShaderLibrary?.SourceProvider);
+        var postVs = compiler.Compile(new ShaderCompileRequest("AibouPostVS", postSrc, "PostVS", ShaderStage.Vertex));
+        var postPs = compiler.Compile(new ShaderCompileRequest("AibouPostPS", postSrc, "PostPS", ShaderStage.Pixel));
+        InitializeOverride(renderer, postVs, postPs);
+    }
+
+    internal void InitializeOverride(RendererSubsystem renderer, ShaderCompileResult postVs, ShaderCompileResult postPs)
+    {
+        var device = renderer.RhiDevice;
         _pipelineDevice = device;
         var old_postPipeline = _postPipeline;
-        string postSrc = customPostHlsl ?? (renderer.ShaderLibrary is not null &&
-            renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out string resolvedPost)
-                ? resolvedPost : BuiltInShaders.PostProcessHlsl);
-        var postVs = compiler.Compile(new ShaderCompileRequest("AibouPostVS", BuiltInShaders.SelectSource(device, postSrc, BuiltInShaders.PostProcessWgsl), "PostVS", ShaderStage.Vertex));
-        var postPs = compiler.Compile(new ShaderCompileRequest("AibouPostPS", BuiltInShaders.SelectSource(device, postSrc, BuiltInShaders.PostProcessWgsl), "PostPS", ShaderStage.Pixel));
         _postPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = postVs.Bytecode,

@@ -3,14 +3,14 @@ using System.Diagnostics.CodeAnalysis;
 namespace Aibou.Shaders;
 
 /// <summary>
-/// Marks a static partial class as an Aibou shader whose methods are translated to the selected shading languages at compile time.
+/// Marks a static partial class as an Aibou shader whose methods are translated to supported shading languages at compile time.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The Aibou shader generator starts at every method marked with <see cref="ShaderEntryAttribute"/> and translates the
 /// methods, structures, constants, and resources they reference. Members that are not reachable from an entry point are not
-/// emitted. The generator adds a <c>public const string Hlsl</c> field (and <c>Wgsl</c> when targeted) and a
-/// <c>GeneratedShaderModule Module</c> property to the class.
+/// emitted. The generator adds a <c>public const string Hlsl</c> field and a <c>Wgsl</c> field when the shader's required
+/// features are supported by WGSL, as well as a <c>GeneratedShaderModule Module</c> property to the class.
 /// </para>
 /// <para>
 /// The class must be declared <see langword="static"/> and <see langword="partial"/>. Shader code may only use blittable value
@@ -50,10 +50,10 @@ public sealed class AibouShaderAttribute : Attribute
     public string? Name { get; set; }
 
     /// <summary>
-    /// Gets or sets the shading languages to generate.
+    /// Gets or sets semantic shader capabilities required by this shader.
     /// </summary>
-    /// <value>A bitwise combination of <see cref="ShaderTargets"/> values. The default is <see cref="ShaderTargets.All"/>.</value>
-    public ShaderTargets Targets { get; set; } = ShaderTargets.All;
+    /// <value>A bitwise combination of <see cref="ShaderFeature"/> values. Requirements are also inferred from shader usage.</value>
+    public ShaderFeature RequiredFeatures { get; set; }
 
     /// <summary>
     /// Gets or sets the backend-independent virtual path, without a language prefix or extension.

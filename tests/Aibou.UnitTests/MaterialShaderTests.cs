@@ -14,6 +14,7 @@ using Aibou.Rhi;
 using Aibou.Rhi.Materials;
 using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi.WebGpu;
+using Aibou.Shaders;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -21,6 +22,44 @@ namespace Aibou.UnitTests;
 [Collection("AllocationGate")]
 public sealed class MaterialShaderTests
 {
+    [Fact]
+    public void ShaderPassSource_ResolvesLogicalPathsAndUsesRequiredFeaturesForLanguageAvailability()
+    {
+        var standard = new ShaderPassSource { LogicalPath = "Passes/ForwardMain" };
+        Assert.Equal("Hlsl/Passes/ForwardMain.hlsl", standard.ResolvePath(RhiShaderTarget.Hlsl6_6));
+        Assert.Equal("Wgsl/Passes/ForwardMain.wgsl", standard.ResolvePath(RhiShaderTarget.Wgsl));
+        Assert.True(standard.Supports(RhiShaderTarget.Hlsl6_6));
+        Assert.True(standard.Supports(RhiShaderTarget.Wgsl));
+
+        var meshlet = new ShaderPassSource
+        {
+            LogicalPath = "Passes/MeshletForward",
+            RequiredFeatures = ShaderFeature.MeshShaders
+        };
+        Assert.True(meshlet.Supports(RhiShaderTarget.Hlsl6_6));
+        Assert.False(meshlet.Supports(new RhiShaderTarget(RhiShaderLanguage.Hlsl, "6_4")));
+        Assert.False(meshlet.Supports(RhiShaderTarget.Wgsl));
+        Assert.Throws<NotSupportedException>(() => meshlet.ResolvePath(RhiShaderTarget.Wgsl));
+        Assert.Throws<ArgumentException>(() =>
+            new ShaderPassSource { LogicalPath = "Passes/ForwardMain.hlsl" }.ResolvePath(RhiShaderTarget.Hlsl6_6));
+    }
+
+    [Fact]
+    public void MaterialPass_RejectsMissingDeviceFeatureBeforeReadingSources()
+    {
+        using var device = new CountingFakeRhiDevice();
+        var library = new ShaderLibrary(device, new FakeShaderCompiler(), graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
+        ShaderAsset asset = library.FindByName(ShaderLibrary.StandardTemplateName)!;
+        asset.SetPass(ShaderPassId.ForwardMain, new ShaderPassSource
+        {
+            LogicalPath = "Passes/NeedsWaves",
+            RequiredFeatures = ShaderFeature.WaveOperations
+        });
+        var key = new ShaderVariantKey(asset.Id, ShaderPassId.ForwardMain, ShaderStage.Vertex, default);
+        NotSupportedException error = Assert.Throws<NotSupportedException>(() => library.VariantCache.GetOrCompile(key));
+        Assert.Contains(nameof(ShaderFeature.WaveOperations), error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ShaderArchive_ReplaysFlattenedWgslWithoutSourceOrFallback()
     {
@@ -292,7 +331,7 @@ public sealed class MaterialShaderTests
         public int PipelineDestroyCount { get; private set; }
         public string BackendName => "Fake";
         public RhiDeviceCapabilities Capabilities { get; } = new(
-            "Fake", 0, true, 6, 6, 3, 0, 0, true, false);
+            "Fake", 0, true, 6, 6, 3, 0, 0, true, false) { ShaderTarget = RhiShaderTarget.Hlsl6_6 };
         public int PendingDeferredReleases => 0;
         public int FrameLatency => 2;
         public ulong CurrentFrameIndex => 0;
@@ -790,9 +829,9 @@ public sealed class MaterialShaderTests
         ShaderAsset asset = lib.RegisterShaderGraph(graph);
         Assert.Same(asset, lib.RegisterShaderGraph(g.Build()));
         Assert.Same(graph, asset.Graph);
-        Assert.NotNull(asset.SurfaceHlslPath);
-        Assert.True(lib.SourceProvider.TryReadSource(asset.SurfaceHlslPath!, out _));
-        Assert.False(lib.SourceProvider.TryReadSource(asset.SurfaceWgslPath!, out _));
+        Assert.Equal("Generated/Test_GraphParams", asset.SurfacePath);
+        Assert.True(lib.SourceProvider.TryReadSource("Hlsl/Generated/Test_GraphParams.surface.hlsl", out _));
+        Assert.False(lib.SourceProvider.TryReadSource("Wgsl/Generated/Test_GraphParams.surface.wgsl", out _));
 
         var template = new MaterialTemplate(graph.Name, asset, ShadingModelId.Pbr);
         Assert.True(template.TryGetTextureSlot("Detail", out MaterialTextureSlot detailSlot));
@@ -864,17 +903,17 @@ public sealed class MaterialShaderTests
 
         var stripped = new ShaderLibrary(device, compiler, extraProvider: null, includeBuiltInShaders: false, graphEmitter: new WgslGraphEmitter());
         Assert.Null(stripped.BuiltInSources);
-        Assert.False(stripped.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out _));
+        Assert.False(stripped.SourceProvider.TryReadSource("Wgsl/Passes/PostProcess.wgsl", out _));
         Assert.Null(stripped.GetAsset(1));
 
         var withBuiltIns = new ShaderLibrary(device, compiler, graphEmitter: new WgslGraphEmitter());
         ShaderAsset webStandard = withBuiltIns.FindByName(ShaderLibrary.StandardTemplateName)!;
-        Assert.True(withBuiltIns.SourceProvider.TryReadSource(webStandard.SurfaceWgslPath!, out _));
-        Assert.False(withBuiltIns.SourceProvider.TryReadSource(webStandard.SurfaceHlslPath!, out _));
+        Assert.True(withBuiltIns.SourceProvider.TryReadSource(ShaderLibrary.ResolveSurfacePath(webStandard.SurfacePath!, wgsl: true), out _));
+        Assert.False(withBuiltIns.SourceProvider.TryReadSource(ShaderLibrary.ResolveSurfacePath(webStandard.SurfacePath!, wgsl: false), out _));
         Assert.NotNull(withBuiltIns.BuiltInSources);
-        Assert.True(withBuiltIns.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out _));
+        Assert.True(withBuiltIns.SourceProvider.TryReadSource("Wgsl/Passes/PostProcess.wgsl", out _));
         Assert.True(withBuiltIns.SourceProvider.Remove(withBuiltIns.BuiltInSources!));
-        Assert.False(withBuiltIns.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out _));
+        Assert.False(withBuiltIns.SourceProvider.TryReadSource("Wgsl/Passes/PostProcess.wgsl", out _));
     }
 
     private static int CountOccurrences(string haystack, string needle)

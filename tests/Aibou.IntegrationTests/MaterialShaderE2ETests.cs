@@ -731,7 +731,7 @@ public sealed class MaterialShaderE2ETests
         var content = host.Services.GetRequiredService<ContentManager>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
-        renderer.ShaderLibrary!.InMemorySources.SetSource("Surfaces/Checker.surface.hlsl", """
+        renderer.ShaderLibrary!.InMemorySources.SetSource("Hlsl/Surfaces/Checker.surface.hlsl", """
             SurfaceOutput EvaluateSurface(SurfaceInput i)
             {
                 SurfaceOutput s = DefaultSurfaceOutput(i);
@@ -744,7 +744,7 @@ public sealed class MaterialShaderE2ETests
             }
             """);
 
-        ShaderAsset checkerAsset = renderer.ShaderLibrary.RegisterSurfaceShader("Custom/Checker", "Surfaces/Checker.surface.hlsl", null, ShadingModelId.Unlit);
+        ShaderAsset checkerAsset = renderer.ShaderLibrary.RegisterSurfaceShader("Custom/Checker", "Surfaces/Checker", ShadingModelId.Unlit);
         renderer.Materials!.RegisterTemplate(new MaterialTemplate("Custom/Checker", checkerAsset, ShadingModelId.Unlit));
 
         var quadMesh = content.RegisterMesh(CreateVerticalQuad(2.4f, 2.4f));

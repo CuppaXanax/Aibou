@@ -4,6 +4,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
+using Aibou.Shaders;
 using Aibou.Shaders.Cooker;
 using Xunit;
 
@@ -68,6 +69,111 @@ public sealed class ShaderSetCookerTests
             key.Pass == ShaderPassId.ForwardMain &&
             (key.Permutation.FeatureFlags & ShaderFeatureFlags.Instanced) == 0 &&
             (key.Permutation.FeatureFlags & ShaderFeatureFlags.Skinned) != 0);
+    }
+
+    [Fact]
+    public void Cook_ReplaysNormalizedGeometryVariantsForEveryRuntimeDrawMode()
+    {
+        ShaderAsset shader = CreateShader();
+        ShaderSetMaterial material = new(
+            "surface",
+            shader,
+            ShaderFeatureFlags.AlphaTest | ShaderFeatureFlags.DoubleSided |
+                ShaderFeatureFlags.NormalMap | ShaderFeatureFlags.Instanced,
+            ShadingModelId.MToon,
+            RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual));
+        ShaderPassId[] passes =
+        [
+            ShaderPassId.ForwardMain,
+            ShaderPassId.ShadowCaster,
+            ShaderPassId.DepthPrePass,
+            ShaderPassId.Outline
+        ];
+        (ShaderFeatureFlags DrawFeatures, bool PreSkinned)[] drawModes =
+        [
+            (ShaderFeatureFlags.None, false),
+            (ShaderFeatureFlags.Skinned, false),
+            (ShaderFeatureFlags.Morph, false),
+            (ShaderFeatureFlags.Skinned | ShaderFeatureFlags.Morph, false),
+            (ShaderFeatureFlags.None, true)
+        ];
+        ShaderSetPass[] cookedPasses =
+        [
+            new(ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, BlendMode: RhiBlendMode.Opaque),
+            new(ShaderPassId.ShadowCaster, PipelineVariantCache.TargetLayoutShadowCaster),
+            new(ShaderPassId.DepthPrePass, PipelineVariantCache.TargetLayoutDepthPrePass),
+            new(ShaderPassId.Outline, PipelineVariantCache.TargetLayoutOutline)
+        ];
+        ShaderSet set = new([shader], [material], [new ShaderSetTier("desktop", ShaderCapabilityFlags.None, cookedPasses)]);
+        IReadOnlyList<PipelineVariantKey> enumerated = set.EnumeratePipelineVariants();
+        List<PipelineVariantKey> runtimeKeys = [];
+        foreach (ShaderPassId pass in passes)
+        {
+            List<PipelineVariantKey> passRuntimeKeys = [];
+            foreach ((ShaderFeatureFlags drawFeatures, bool preSkinned) in drawModes)
+            {
+                ShaderFeatureFlags effectiveDrawFeatures = preSkinned ? ShaderFeatureFlags.None : drawFeatures;
+                ShaderFeatureFlags runtimeFeatures = pass == ShaderPassId.Outline
+                    ? (material.Features & ShaderFeatureFlags.AlphaTest) | effectiveDrawFeatures
+                    : material.Features | effectiveDrawFeatures;
+                ShaderPermutationKey permutation = ShaderPermutationKey.Normalize(
+                    runtimeFeatures,
+                    material.ShadingModel,
+                    shader.SupportedFeatures,
+                    pass);
+                PipelineVariantKey key = new(
+                    shader.Id,
+                    pass,
+                    cookedPasses.Single(cooked => cooked.Pass == pass).TargetLayoutId,
+                    material.State,
+                    permutation);
+                Assert.Contains(key, enumerated);
+                passRuntimeKeys.Add(key);
+                runtimeKeys.Add(key);
+            }
+            Assert.Equal(passRuntimeKeys[0], passRuntimeKeys[^1]);
+        }
+
+        Assert.Equal(4 * 4, enumerated.Count);
+        Assert.All(runtimeKeys.Where(key => key.Pass == ShaderPassId.Outline), key =>
+            Assert.Equal(
+                ShaderFeatureFlags.AlphaTest |
+                    (key.Permutation.FeatureFlags & (ShaderFeatureFlags.Skinned | ShaderFeatureFlags.Morph)),
+                key.Permutation.FeatureFlags));
+
+        IShaderSourceProvider sources = CreatePassSources();
+        byte[] bytes = ShaderSetCooker.Cook(
+            set,
+            "wgsl",
+            RhiShaderTarget.Wgsl,
+            sources,
+            new PrecompiledWgslShaderCompiler());
+        ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", bytes);
+
+        int expectedStageCount = enumerated
+            .SelectMany(key => new[]
+            {
+                new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Vertex, key.Permutation),
+                new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Pixel, key.Permutation)
+            })
+            .Distinct()
+            .Count();
+        Assert.Equal(expectedStageCount, archive.VariantIdentities.Count);
+
+        ShaderVariantCache replay = new(
+            archive,
+            new ShaderPreprocessor(sources),
+            sources,
+            id => id == shader.Id ? shader : null,
+            RhiShaderTarget.Wgsl);
+        foreach (ShaderVariantKey key in enumerated.SelectMany(key => new[]
+                 {
+                     new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Vertex, key.Permutation),
+                     new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Pixel, key.Permutation)
+                 }).Distinct())
+        {
+            Assert.NotEmpty(replay.GetOrCompile(key));
+        }
     }
 
     [Fact]
@@ -178,8 +284,8 @@ public sealed class ShaderSetCookerTests
             ]);
         IShaderSourceProvider sources = new MemoryShaderSourceProvider(new Dictionary<string, string>
         {
-            ["Hlsl/Forward.hlsl"] = "void MainVS() {} void MainPS() {}",
-            ["Wgsl/Forward.wgsl"] = "@vertex fn MainVS() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0); }\n@fragment fn MainPS() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }"
+            ["Hlsl/Passes/Forward.hlsl"] = "void MainVS() {} void MainPS() {}",
+            ["Wgsl/Passes/Forward.wgsl"] = "@vertex fn MainVS() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0); }\n@fragment fn MainPS() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }"
         });
 
         byte[] first = ShaderSetCooker.Cook(set, "wgsl", RhiShaderTarget.Wgsl, sources, new PrecompiledWgslShaderCompiler());
@@ -187,6 +293,114 @@ public sealed class ShaderSetCookerTests
 
         Assert.Equal(first, second);
         ShaderVariantArchive.Open("wgsl", first);
+    }
+
+    [Fact]
+    public void Cook_GeneratedModuleEntryUsesTargetArtifactAndRuntimeArchiveIdentity()
+    {
+        const string source = "@compute @workgroup_size(1) fn Extra() {}";
+        GeneratedShaderModule module = new(
+            "TestGenerated",
+            [new GeneratedShaderArtifact(ShaderLanguage.Wgsl, source, "Shaders/TestGenerated.wgsl")],
+            [new GeneratedShaderEntry("Extra", ShaderStageKind.Compute)]);
+        IReadOnlyDictionary<string, string> defines = new Dictionary<string, string> { ["MODE"] = "test" };
+        ShaderSet set = new(
+            [],
+            [],
+            [new ShaderSetTier("webgpu", ShaderCapabilityFlags.None, [])],
+            extraGeneratedShaderEntries:
+            [
+                new ShaderSetExtraGeneratedShaderEntry(
+                    module,
+                    "Extra",
+                    RequestName: "TestGeneratedRequest",
+                    Defines: defines)
+            ]);
+
+        byte[] bytes = ShaderSetCooker.Cook(
+            set,
+            "wgsl",
+            RhiShaderTarget.Wgsl,
+            new MemoryShaderSourceProvider(new Dictionary<string, string>()),
+            new PrecompiledWgslShaderCompiler());
+        ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", bytes);
+
+        ShaderCompileResult result = archive.Compile(new ShaderCompileRequest(
+            "TestGeneratedRequest",
+            source,
+            "Extra",
+            ShaderStage.Compute,
+            defines,
+            TargetProfile: RhiShaderTarget.Wgsl.Profile));
+        Assert.NotEmpty(result.Bytecode);
+        Assert.Contains(archive.VariantIdentities, identity => identity.StartsWith("source:TestGeneratedRequest:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Cook_GeneratedModuleEntryRejectsUnavailableTargetArtifact()
+    {
+        GeneratedShaderModule module = new(
+            "HlslOnly",
+            [new GeneratedShaderArtifact(ShaderLanguage.Hlsl, "void Extra() {}", "Shaders/HlslOnly.hlsl")],
+            [new GeneratedShaderEntry("Extra", ShaderStageKind.Compute)]);
+        ShaderSet set = new(
+            [],
+            [],
+            [new ShaderSetTier("webgpu", ShaderCapabilityFlags.None, [])],
+            extraGeneratedShaderEntries: [new ShaderSetExtraGeneratedShaderEntry(module, "Extra")]);
+
+        NotSupportedException error = Assert.Throws<NotSupportedException>(() =>
+            ShaderSetCooker.Cook(
+                set,
+                "wgsl",
+                RhiShaderTarget.Wgsl,
+                new MemoryShaderSourceProvider(new Dictionary<string, string>()),
+                new PrecompiledWgslShaderCompiler()));
+
+        Assert.Contains("has no Wgsl artifact", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Cook_GeneratedModuleEntryRequiresDeclaredFeatureCapabilities()
+    {
+        GeneratedShaderModule module = new(
+            "BindlessModule",
+            [new GeneratedShaderArtifact(ShaderLanguage.Wgsl, "@compute @workgroup_size(1) fn Extra() {}", "Shaders/BindlessModule.wgsl")],
+            [new GeneratedShaderEntry("Extra", ShaderStageKind.Compute)],
+            ShaderFeature.BindlessResources);
+        ShaderSet set = new(
+            [],
+            [],
+            [new ShaderSetTier("webgpu", ShaderCapabilityFlags.None, [])],
+            extraGeneratedShaderEntries: [new ShaderSetExtraGeneratedShaderEntry(module, "Extra")],
+            extraRequests:
+            [
+                new(new ShaderCompileRequest("KeepAlive", "@compute @workgroup_size(1) fn KeepAlive() {}", "KeepAlive", ShaderStage.Compute))
+            ]);
+
+        byte[] bytes = ShaderSetCooker.Cook(
+            set,
+            "wgsl",
+            RhiShaderTarget.Wgsl,
+            new MemoryShaderSourceProvider(new Dictionary<string, string>()),
+            new PrecompiledWgslShaderCompiler());
+        ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", bytes);
+
+        Assert.Contains(archive.VariantIdentities, identity => identity.StartsWith("source:KeepAlive:", StringComparison.Ordinal));
+        Assert.DoesNotContain(archive.VariantIdentities, identity => identity.StartsWith("source:BindlessModule:", StringComparison.Ordinal));
+
+        ShaderSet sm66Set = new(
+            [],
+            [],
+            [new ShaderSetTier("sm66", ShaderCapabilityFlags.ShaderModel66, [])],
+            extraGeneratedShaderEntries: [new ShaderSetExtraGeneratedShaderEntry(module, "Extra")]);
+        NotSupportedException error = Assert.Throws<NotSupportedException>(() => ShaderSetCooker.Cook(
+            sm66Set,
+            "wgsl",
+            RhiShaderTarget.Wgsl,
+            new MemoryShaderSourceProvider(new Dictionary<string, string>()),
+            new PrecompiledWgslShaderCompiler()));
+        Assert.Contains(nameof(ShaderFeature.BindlessResources), error.Message, StringComparison.Ordinal);
     }
 
     private static ShaderAsset CreateShader()
@@ -199,42 +413,52 @@ public sealed class ShaderSetCookerTests
             ShadingModelId.Pbr);
         asset.SetPass(ShaderPassId.ForwardMain, new ShaderPassSource
         {
-            HlslPath = "Hlsl/Forward.hlsl",
-            WgslPath = "Wgsl/Forward.wgsl",
+            LogicalPath = "Passes/Forward",
             VertexEntryPoint = "MainVS",
             PixelEntryPoint = "MainPS"
         });
         asset.SetPass(ShaderPassId.Transparent, new ShaderPassSource
         {
-            HlslPath = "Hlsl/Forward.hlsl",
-            WgslPath = "Wgsl/Forward.wgsl",
+            LogicalPath = "Passes/Forward",
             VertexEntryPoint = "MainVS",
             PixelEntryPoint = "MainPS"
         });
         asset.SetPass(ShaderPassId.ShadowCaster, new ShaderPassSource
         {
-            HlslPath = "Hlsl/Forward.hlsl",
-            WgslPath = "Wgsl/Forward.wgsl",
+            LogicalPath = "Passes/Forward",
+            VertexEntryPoint = "MainVS",
+            PixelEntryPoint = "MainPS"
+        });
+        asset.SetPass(ShaderPassId.DepthPrePass, new ShaderPassSource
+        {
+            LogicalPath = "Passes/Forward",
             VertexEntryPoint = "MainVS",
             PixelEntryPoint = "MainPS"
         });
         asset.SetPass(ShaderPassId.MeshletForward, new ShaderPassSource
         {
-            HlslPath = "Hlsl/Forward.hlsl",
-            WgslPath = "Wgsl/Forward.wgsl",
+            LogicalPath = "Passes/Forward",
+            RequiredFeatures = ShaderFeature.MeshShaders,
             AmplificationEntryPoint = "MainAS",
             MeshEntryPoint = "MainMS",
             PixelEntryPoint = "MainPS"
         });
         asset.SetPass(ShaderPassId.Outline, new ShaderPassSource
         {
-            HlslPath = "Hlsl/Forward.hlsl",
-            WgslPath = "Wgsl/Forward.wgsl",
+            LogicalPath = "Passes/Forward",
             VertexEntryPoint = "MainVS",
             PixelEntryPoint = "MainPS"
         });
         return asset;
     }
+
+    private static IShaderSourceProvider CreatePassSources() =>
+        new MemoryShaderSourceProvider(new Dictionary<string, string>
+        {
+            ["Wgsl/Passes/Forward.wgsl"] =
+                "@vertex fn MainVS() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0); }\n" +
+                "@fragment fn MainPS() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }"
+        });
 
     private sealed class MemoryShaderSourceProvider(IReadOnlyDictionary<string, string> sources) : IShaderSourceProvider
     {

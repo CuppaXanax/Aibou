@@ -7,7 +7,7 @@ namespace Aibou.Vfx.Shaders;
 /// Pure-C# GPU compute shader integrating particle kinematics, drag, turbulence, lifetime,
 /// and optional ground-plane collision bounce in parallel.
 /// </summary>
-[AibouShader("AibouVfxParticleSim", LogicalPath = "Vfx/ParticleSim", Targets = ShaderTargets.All)]
+[AibouShader("AibouVfxParticleSim", LogicalPath = "Vfx/ParticleSim")]
 internal static partial class VfxParticleSimShader
 {
     /// <summary>GPU particle buffer element (64 bytes, mirrors <see cref="VfxParticle"/>).</summary>

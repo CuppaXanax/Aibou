@@ -30,19 +30,9 @@ public sealed class ShaderAsset
     public ShadingModelId DefaultShadingModel { get; }
 
     /// <summary>
-    /// Gets the logical HLSL path bound to the virtual <c>&lt;AibouSurface&gt;</c> include, if any.
+    /// Gets the language-neutral, extensionless surface path bound to the virtual <c>&lt;AibouSurface&gt;</c> include, if any.
     /// </summary>
-    public string? SurfaceHlslPath { get; }
-
-    /// <summary>
-    /// Gets the logical WGSL path bound to the virtual <c>&lt;AibouSurface&gt;</c> include, if any.
-    /// </summary>
-    public string? SurfaceWgslPath { get; }
-
-    /// <summary>
-    /// Gets or sets an optional monolithic HLSL source override used by legacy <c>ReloadShaders(customMainHlsl)</c>.
-    /// </summary>
-    public string? LegacyHlslOverride { get; set; }
+    public string? SurfacePath { get; }
 
     /// <summary>
     /// Gets the <see cref="ShaderGraph"/> that generated the surface sources of this shader asset, or <see langword="null"/> when the
@@ -64,16 +54,19 @@ public sealed class ShaderAsset
         string name,
         ShaderFeatureFlags supportedFeatures,
         ShadingModelId defaultShadingModel,
-        string? surfaceHlslPath = null,
-        string? surfaceWgslPath = null)
+        string? surfacePath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (!string.IsNullOrEmpty(surfacePath))
+        {
+            _ = ShaderLibrary.ResolveSurfacePath(surfacePath, wgsl: false);
+        }
+
         Id = id;
         Name = name;
         SupportedFeatures = supportedFeatures;
         DefaultShadingModel = defaultShadingModel;
-        SurfaceHlslPath = surfaceHlslPath;
-        SurfaceWgslPath = surfaceWgslPath;
+        SurfacePath = surfacePath;
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using Aibou.Rhi;
 using Aibou.Rhi.Shaders.Graph;
 using Aibou.Shaders.Generated;
 
@@ -6,45 +7,55 @@ namespace Aibou.Rendering.Shaders;
 /// <summary>Host-local flattened sources for graph-backed built-in passes.</summary>
 public sealed class BuiltInShaderSources
 {
-    private readonly IShaderGraphEmitter _emitter;
-    private readonly Lazy<string> _mainSceneHlsl;
-    private readonly Lazy<string> _mainSceneWgsl;
-    private readonly Lazy<string> _shadowCasterWgsl;
-    private readonly Lazy<string> _rsmCasterWgsl;
+    private readonly Lazy<string> _mainScene;
+    private readonly Lazy<string> _shadowCaster;
+    private readonly Lazy<string> _rsmCaster;
 
     /// <summary>Creates sources using the supplied host's graph emitter.</summary>
     public BuiltInShaderSources(IShaderGraphEmitter emitter)
+        : this(emitter, null, null)
     {
-        ArgumentNullException.ThrowIfNull(emitter);
-        _emitter = emitter;
-        _mainSceneHlsl = new(() => FlattenStandardPass("Hlsl/Passes/ForwardMain.hlsl", wgsl: false));
-        _mainSceneWgsl = new(() => FlattenStandardPass("Wgsl/Passes/ForwardMain.wgsl", wgsl: true));
-        _shadowCasterWgsl = new(() => FlattenStandardPass("Wgsl/Passes/ShadowCaster.wgsl", wgsl: true));
-        _rsmCasterWgsl = new(() => FlattenStandardPass("Wgsl/Passes/RsmCaster.wgsl", wgsl: true));
     }
 
-    /// <summary>Gets the flattened HLSL main scene source.</summary>
-    public string MainSceneHlsl => _mainSceneHlsl.Value;
-    /// <summary>Gets the flattened WGSL main scene source.</summary>
-    public string MainSceneWgsl => _mainSceneWgsl.Value;
-    /// <summary>Gets the flattened WGSL shadow caster source.</summary>
-    public string ShadowCasterWgsl => _shadowCasterWgsl.Value;
-    /// <summary>Gets the flattened WGSL reflective shadow map source.</summary>
-    public string RsmCasterWgsl => _rsmCasterWgsl.Value;
+    internal BuiltInShaderSources(IShaderGraphEmitter emitter, IShaderSourceProvider? overrides, IShaderSourceProvider? fallback)
+    {
+        ArgumentNullException.ThrowIfNull(emitter);
+        var target = emitter.Language switch
+        {
+            ShaderTargetLanguage.Hlsl => RhiShaderTarget.Hlsl6_6,
+            ShaderTargetLanguage.Wgsl => RhiShaderTarget.Wgsl,
+            _ => throw new NotSupportedException($"Unsupported graph emitter: {emitter.Language}.")
+        };
+        var surface = new Lazy<ShaderGraphCompilation>(() => ShaderGraphCompiler.Compile(BuiltInShaderGraphs.StandardPbr(), emitter));
+        Lazy<string> Pass(string logicalPath) => new(() => FlattenStandardPass(
+            ShaderSourcePathResolver.Resolve(logicalPath, target), target.IsWgsl, surface.Value, overrides, fallback));
+        _mainScene = Pass("Passes/ForwardMain");
+        _shadowCaster = Pass("Passes/ShadowCaster");
+        _rsmCaster = Pass("Passes/RsmCaster");
+    }
 
-    private string FlattenStandardPass(string passPath, bool wgsl)
+    /// <summary>Gets the flattened main scene source for the host's emitter.</summary>
+    public string MainScene => _mainScene.Value;
+    /// <summary>Gets the flattened shadow caster source for the host's emitter.</summary>
+    public string ShadowCaster => _shadowCaster.Value;
+    /// <summary>Gets the flattened reflective shadow map source for the host's emitter.</summary>
+    public string RsmCaster => _rsmCaster.Value;
+
+    private static string FlattenStandardPass(string passPath, bool wgsl, ShaderGraphCompilation compilation,
+        IShaderSourceProvider? overrides, IShaderSourceProvider? fallback)
     {
         var surfaces = new InMemoryShaderSourceProvider();
         string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(ShaderLibrary.StandardTemplateName, wgsl);
-        if ((wgsl && _emitter.Language != ShaderTargetLanguage.Wgsl) ||
-            (!wgsl && _emitter.Language != ShaderTargetLanguage.Hlsl))
-        {
-            throw new InvalidOperationException($"The {_emitter.Language} graph emitter cannot generate {(wgsl ? "WGSL" : "HLSL")} sources.");
-        }
-
-        ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(BuiltInShaderGraphs.StandardPbr(), _emitter);
         surfaces.SetSource(surfacePath, wgsl ? compilation.Wgsl : compilation.Hlsl);
         var provider = new CompositeShaderSourceProvider(surfaces, new GeneratedShaderSourceProvider());
+        if (fallback != null)
+        {
+            provider.Prepend(fallback);
+        }
+        if (overrides != null)
+        {
+            provider.Prepend(overrides);
+        }
         var preprocessor = new ShaderPreprocessor(provider);
         var virtualIncludes = new Dictionary<string, string>(StringComparer.Ordinal)
         {

@@ -7,31 +7,43 @@ using Microsoft.CodeAnalysis;
 namespace Aibou.Shaders.Generator
 {
     /// <summary>
-    /// Translates one <c>[AibouShader]</c> class into a cache-friendly <see cref="ShaderResult"/>.
+    /// Translates shader and source-module declarations into supported target languages.
     /// </summary>
     internal static class ShaderTranslator
     {
-        public static ShaderResult Translate(INamedTypeSymbol type, AttributeData attribute, Compilation compilation, CancellationToken cancellationToken)
+        private const int Int64Feature = 1 << 0;
+        private const int RayTracingFeature = 1 << 1;
+        private const int MeshShadersFeature = 1 << 2;
+        private const int BindlessResourcesFeature = 1 << 3;
+        private const int WaveOperationsFeature = 1 << 4;
+        private const int KnownFeatures =
+            Int64Feature | RayTracingFeature | MeshShadersFeature | BindlessResourcesFeature | WaveOperationsFeature;
+        private const int WgslUnsupportedFeatures = KnownFeatures;
+
+        public static ShaderResult Translate(
+            INamedTypeSymbol type,
+            AttributeData attribute,
+            Compilation compilation,
+            CancellationToken cancellationToken)
         {
             var context = new TranslationContext(compilation, type);
             string name = type.Name;
-            int targets = 3;
+            int requiredFeatures = GetRequiredFeatures(attribute);
             string? logicalPath = null;
             bool template = false;
-            if (attribute.ConstructorArguments.Length > 0 && attribute.ConstructorArguments[0].Value is string explicitName &&
+            if (attribute.ConstructorArguments.Length > 0 &&
+                attribute.ConstructorArguments[0].Value is string explicitName &&
                 !string.IsNullOrWhiteSpace(explicitName))
             {
                 name = explicitName;
             }
+
             foreach (KeyValuePair<string, TypedConstant> argument in attribute.NamedArguments)
             {
                 switch (argument.Key)
                 {
                     case "Name" when argument.Value.Value is string value && value.Length > 0:
                         name = value;
-                        break;
-                    case "Targets" when argument.Value.Value is int value:
-                        targets = value;
                         break;
                     case "LogicalPath" when argument.Value.Value is string value && value.Length > 0:
                         logicalPath = value;
@@ -43,8 +55,8 @@ namespace Aibou.Shaders.Generator
             }
 
             logicalPath ??= name;
-            string? hlslPath = (targets & 1) != 0 ? TranslationContext.VirtualPath(logicalPath, ShaderLanguage.Hlsl, module: false) : null;
-            string? wgslPath = (targets & 2) != 0 ? TranslationContext.VirtualPath(logicalPath, ShaderLanguage.Wgsl, module: false) : null;
+            string? hlslPath = TranslationContext.VirtualPath(logicalPath, ShaderLanguage.Hlsl, module: false);
+            string? candidateWgslPath = TranslationContext.VirtualPath(logicalPath, ShaderLanguage.Wgsl, module: false);
             EmitMode mode = template ? EmitMode.Template : EmitMode.Flatten;
             string ns = type.ContainingNamespace is { IsGlobalNamespace: false } containing ? containing.ToDisplayString() : string.Empty;
             string hintName = (ns.Length > 0 ? ns + "." : string.Empty) + type.Name + ".g.cs";
@@ -61,12 +73,6 @@ namespace Aibou.Shaders.Generator
                 canEmit = false;
             }
 
-            if ((targets & 3) == 0)
-            {
-                context.Report("AIBOU001", "[AibouShader] must target HLSL, WGSL or both", location);
-                targets = 1;
-            }
-
             List<IMethodSymbol> entries = type.GetMembers().OfType<IMethodSymbol>()
                 .Where(m => TranslationContext.HasAttribute(m, "ShaderEntryAttribute"))
                 .ToList();
@@ -81,8 +87,14 @@ namespace Aibou.Shaders.Generator
                 AttributeData? entryAttribute = TranslationContext.GetAttribute(entry, "ShaderEntryAttribute");
                 int stage = entryAttribute?.ConstructorArguments.Length > 0 && entryAttribute.ConstructorArguments[0].Value is int s ? s : 0;
                 AttributeData? threads = TranslationContext.GetAttribute(entry, "NumThreadsAttribute");
-                int Arg(int index, int fallback) => threads is not null && threads.ConstructorArguments.Length > index && threads.ConstructorArguments[index].Value is int v ? v : fallback;
-                entryInfos.Add(threads is null ? new EntryInfo(entry.Name, stage, 0, 0, 0) : new EntryInfo(entry.Name, stage, Arg(0, 1), Arg(1, 1), Arg(2, 1)));
+                int Arg(int index, int fallback) =>
+                    threads is not null && threads.ConstructorArguments.Length > index && threads.ConstructorArguments[index].Value is int v
+                        ? v
+                        : fallback;
+                int entryFeatures = requiredFeatures | (stage is 3 or 4 ? MeshShadersFeature : 0);
+                entryInfos.Add(threads is null
+                    ? new EntryInfo(entry.Name, stage, 0, 0, 0, entryFeatures)
+                    : new EntryInfo(entry.Name, stage, Arg(0, 1), Arg(1, 1), Arg(2, 1), entryFeatures));
                 if (!entry.IsStatic)
                 {
                     context.Report("AIBOU001", "Shader entry points must be static", entry.Locations.FirstOrDefault());
@@ -91,20 +103,51 @@ namespace Aibou.Shaders.Generator
 
             string? hlsl = null;
             string? wgsl = null;
-            bool usesInt64 = false;
-            bool usesRayQuery = false;
             var bindingInfos = new List<BindingInfo>();
-            if ((targets & 1) != 0)
+            ShaderEmitter? hlslEmitter = null;
+            if (hlslPath is not null)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var emitter = new ShaderEmitter(context, ShaderLanguage.Hlsl, new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default), mode, hlslPath);
-                hlsl = emitter.Emit(entries);
-                usesInt64 |= emitter.UsesInt64;
-                usesRayQuery |= emitter.UsesRayQuery;
-                context.AddRange(emitter.Diagnostics);
+                hlslEmitter = new ShaderEmitter(
+                    context,
+                    ShaderLanguage.Hlsl,
+                    new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default),
+                    mode,
+                    hlslPath);
+                hlsl = hlslEmitter.Emit(entries);
+                context.AddRange(hlslEmitter.Diagnostics);
             }
 
-            if ((targets & 2) != 0)
+            for (int i = 0; i < entries.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var entryContext = new TranslationContext(compilation, type);
+                var entryEmitter = new ShaderEmitter(
+                    entryContext,
+                    ShaderLanguage.Hlsl,
+                    new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default),
+                    mode,
+                    hlslPath);
+                entryEmitter.Emit(new[] { entries[i] });
+                entryInfos[i] = entryInfos[i] with
+                {
+                    RequiredFeatures = entryInfos[i].RequiredFeatures | EmitterFeatures(entryEmitter),
+                };
+            }
+
+            if (hlslEmitter is not null)
+            {
+                requiredFeatures |= EmitterFeatures(hlslEmitter);
+            }
+
+            foreach (EntryInfo entry in entryInfos)
+            {
+                requiredFeatures |= entry.RequiredFeatures;
+            }
+
+            bool wgslCompatible = (requiredFeatures & WgslUnsupportedFeatures) == 0 &&
+                                  (requiredFeatures & ~KnownFeatures) == 0;
+            if (candidateWgslPath is not null)
             {
                 var atomics = new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default);
                 ShaderEmitter emitter;
@@ -112,45 +155,51 @@ namespace Aibou.Shaders.Generator
                 while (true)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    emitter = new ShaderEmitter(context, ShaderLanguage.Wgsl, atomics, mode, wgslPath);
-                    wgsl = emitter.Emit(entries);
+                    emitter = new ShaderEmitter(context, ShaderLanguage.Wgsl, atomics, mode, candidateWgslPath);
+                    string emittedWgsl = emitter.Emit(entries);
                     int before = atomics.Count;
                     atomics.UnionWith(emitter.DiscoveredAtomicFields);
                     if (atomics.Count == before || ++attempts > 8)
                     {
+                        wgsl = wgslCompatible ? emittedWgsl : null;
                         break;
                     }
                 }
 
-                context.AddRange(emitter.Diagnostics);
+                if (wgslCompatible)
+                {
+                    context.AddRange(emitter.Diagnostics);
+                }
 
                 int stageMask = 0;
-                foreach (EntryInfo e in entryInfos)
+                foreach (EntryInfo entry in entryInfos)
                 {
-                    stageMask |= e.Stage switch
+                    stageMask |= entry.Stage switch
                     {
-                        0 => 1, // Vertex
-                        1 => 2, // Fragment
-                        2 => 4, // Compute
+                        0 => 1,
+                        1 => 2,
+                        2 => 4,
                         _ => 1,
                     };
                 }
 
                 if (stageMask == 0)
                 {
-                    stageMask = 3; // AllGraphics
+                    stageMask = 3;
                 }
 
-                foreach (BindingInfo b in emitter.Bindings)
+                if (wgslCompatible)
                 {
-                    // WebGPU prohibits read-write storage buffers in vertex stage visibility.
-                    int vis = b.Kind == 2 ? (stageMask & ~1) : stageMask;
-                    if (vis == 0)
+                    foreach (BindingInfo binding in emitter.Bindings)
                     {
-                        vis = b.Kind == 2 ? 2 : 3;
-                    }
+                        int visibility = binding.Kind == 2 ? (stageMask & ~1) : stageMask;
+                        if (visibility == 0)
+                        {
+                            visibility = binding.Kind == 2 ? 2 : 3;
+                        }
 
-                    bindingInfos.Add(b with { Visibility = vis });
+                        bindingInfos.Add(binding with { Visibility = visibility });
+                    }
                 }
             }
 
@@ -159,12 +208,15 @@ namespace Aibou.Shaders.Generator
                 type.Name,
                 hintName,
                 name,
-                targets & 3,
+                (hlsl is null ? 0 : 1) | (wgsl is null ? 0 : 2),
+                requiredFeatures,
                 hlslPath,
-                wgslPath,
+                wgsl is null ? null : candidateWgslPath,
                 canEmit ? hlsl : null,
                 canEmit ? wgsl : null,
-                usesInt64 ? "6_6" : (usesRayQuery || entryInfos.Any(e => e.Stage is 3 or 4)) ? "6_5" : "6_0",
+                (requiredFeatures & (Int64Feature | BindlessResourcesFeature)) != 0
+                    ? "6_6"
+                    : (requiredFeatures & (RayTracingFeature | MeshShadersFeature)) != 0 ? "6_5" : "6_0",
                 new EquatableArray<EntryInfo>(entryInfos.ToImmutableArray()),
                 new EquatableArray<BindingInfo>(bindingInfos.ToImmutableArray()),
                 new EquatableArray<DiagnosticInfo>(context.Diagnostics.ToImmutableArray()),
@@ -173,19 +225,22 @@ namespace Aibou.Shaders.Generator
         }
 
         /// <summary>
-        /// Translates one <c>[ShaderModule]</c> source module, which publishes its members as include files under the logical
-        /// paths derived from its backend-independent logical path.
+        /// Translates one <c>[ShaderModule]</c> source module into supported include artifacts.
         /// </summary>
-        public static ShaderResult? TranslateModule(INamedTypeSymbol type, Compilation compilation, CancellationToken cancellationToken)
+        public static ShaderResult? TranslateModule(
+            INamedTypeSymbol type,
+            Compilation compilation,
+            CancellationToken cancellationToken)
         {
             string? hlslPath = TranslationContext.SourceModulePath(type, ShaderLanguage.Hlsl);
-            string? wgslPath = TranslationContext.SourceModulePath(type, ShaderLanguage.Wgsl);
-            if (hlslPath is null && wgslPath is null)
+            string? candidateWgslPath = TranslationContext.SourceModulePath(type, ShaderLanguage.Wgsl);
+            if (hlslPath is null && candidateWgslPath is null)
             {
                 return null;
             }
 
             var context = new TranslationContext(compilation, type);
+            int requiredFeatures = GetRequiredFeatures(TranslationContext.GetAttribute(type, "ShaderModuleAttribute"));
             string ns = type.ContainingNamespace is { IsGlobalNamespace: false } containing ? containing.ToDisplayString() : string.Empty;
             string hintName = (ns.Length > 0 ? ns + "." : string.Empty) + type.Name + ".g.cs";
             Location? location = type.Locations.FirstOrDefault();
@@ -202,18 +257,35 @@ namespace Aibou.Shaders.Generator
             if (hlslPath is not null)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var emitter = new ShaderEmitter(context, ShaderLanguage.Hlsl, new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default), EmitMode.Module, hlslPath);
+                var emitter = new ShaderEmitter(
+                    context,
+                    ShaderLanguage.Hlsl,
+                    new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default),
+                    EmitMode.Module,
+                    hlslPath);
                 hlsl = emitter.EmitModule();
+                requiredFeatures |= EmitterFeatures(emitter);
                 context.AddRange(emitter.Diagnostics);
             }
 
-            if (wgslPath is not null)
+            bool wgslCompatible = (requiredFeatures & WgslUnsupportedFeatures) == 0 &&
+                                  (requiredFeatures & ~KnownFeatures) == 0;
+            if (candidateWgslPath is not null)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var emitter = new ShaderEmitter(context, ShaderLanguage.Wgsl, new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default), EmitMode.Module, wgslPath);
-                wgsl = emitter.EmitModule();
-                moduleBindings = emitter.Bindings;
-                context.AddRange(emitter.Diagnostics);
+                var emitter = new ShaderEmitter(
+                    context,
+                    ShaderLanguage.Wgsl,
+                    new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default),
+                    EmitMode.Module,
+                    candidateWgslPath);
+                string emittedWgsl = emitter.EmitModule();
+                wgsl = wgslCompatible ? emittedWgsl : null;
+                moduleBindings = wgslCompatible ? emitter.Bindings : System.Array.Empty<BindingInfo>();
+                if (wgslCompatible)
+                {
+                    context.AddRange(emitter.Diagnostics);
+                }
             }
 
             return new ShaderResult(
@@ -221,17 +293,85 @@ namespace Aibou.Shaders.Generator
                 type.Name,
                 hintName,
                 type.Name,
-                (hlslPath is null ? 0 : 1) | (wgslPath is null ? 0 : 2),
+                (hlsl is null ? 0 : 1) | (wgsl is null ? 0 : 2),
+                requiredFeatures,
                 hlslPath,
-                wgslPath,
+                wgsl is null ? null : candidateWgslPath,
                 canEmit ? hlsl : null,
                 canEmit ? wgsl : null,
-                "6_0",
+                (requiredFeatures & (Int64Feature | BindlessResourcesFeature)) != 0 ? "6_6" : "6_0",
                 new EquatableArray<EntryInfo>(ImmutableArray<EntryInfo>.Empty),
                 new EquatableArray<BindingInfo>(moduleBindings.ToImmutableArray()),
                 new EquatableArray<DiagnosticInfo>(context.Diagnostics.ToImmutableArray()),
                 canEmit,
                 false);
+        }
+
+        private static int GetRequiredFeatures(AttributeData? attribute)
+        {
+            if (attribute is null)
+            {
+                return 0;
+            }
+
+            foreach (KeyValuePair<string, TypedConstant> argument in attribute.NamedArguments)
+            {
+                if (argument.Key == "RequiredFeatures" && TryGetEnumValue(argument.Value.Value, out int flags))
+                {
+                    return flags;
+                }
+            }
+
+            return 0;
+        }
+
+        private static bool TryGetEnumValue(object? value, out int flags)
+        {
+            if (value is int intValue)
+            {
+                flags = intValue;
+                return true;
+            }
+
+            if (value is uint uintValue)
+            {
+                flags = unchecked((int)uintValue);
+                return true;
+            }
+
+            flags = 0;
+            return false;
+        }
+
+        private static int EmitterFeatures(ShaderEmitter emitter)
+        {
+            int features = 0;
+            if (emitter.UsesInt64)
+            {
+                features |= Int64Feature;
+            }
+
+            if (emitter.UsesRayTracing)
+            {
+                features |= RayTracingFeature;
+            }
+
+            if (emitter.UsesMeshShaders)
+            {
+                features |= MeshShadersFeature;
+            }
+
+            if (emitter.UsesBindlessResources)
+            {
+                features |= BindlessResourcesFeature;
+            }
+
+            if (emitter.UsesWaveOperations)
+            {
+                features |= WaveOperationsFeature;
+            }
+
+            return features;
         }
 
         private static bool IsPartial(INamedTypeSymbol type)

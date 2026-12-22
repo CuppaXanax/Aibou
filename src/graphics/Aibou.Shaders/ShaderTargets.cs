@@ -1,13 +1,12 @@
 namespace Aibou.Shaders;
 
 /// <summary>
-/// Specifies the shading languages that the Aibou shader generator emits for a shader.
+/// Identifies the shading languages available in a generated shader module.
 /// </summary>
 /// <remarks>
-/// This enumeration supports a bitwise combination of its member values. Use <see cref="All"/> for shaders that run on every
-/// backend, <see cref="Hlsl"/> for shaders that require features unavailable in WGSL (such as 64-bit atomics or bindless
-/// resource arrays), and <see cref="Wgsl"/> for shaders that only run in the browser.
-/// Each flag corresponds to the bit position of its <see cref="ShaderLanguage"/> value.
+/// This enumeration supports a bitwise combination of its member values. Generated module target flags are derived from the
+/// language artifacts that were successfully generated. Each flag corresponds to the bit position of its
+/// <see cref="ShaderLanguage"/> value.
 /// </remarks>
 [Flags]
 public enum ShaderTargets

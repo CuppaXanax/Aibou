@@ -41,7 +41,7 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
     }
 
     /// <inheritdoc />
-    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    public void Initialize(RendererSubsystem renderer)
     {
         var device = renderer.RhiDevice;
         _device = device;
@@ -52,11 +52,8 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
 
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var oldPipeline = _pipeline;
-        var cs = compiler.Compile(new ShaderCompileRequest(
-            "AibouRayTracedReflectionsCS",
-            BuiltInShaders.SelectSource(device, RayTracedReflectionsShader.Hlsl, RayTracedReflectionsShader.Wgsl),
-            "RayTracedReflectionsCS",
-            ShaderStage.Compute));
+        var cs = RayTracedReflectionsShader.Module.CompileShader(device, compiler,
+            nameof(RayTracedReflectionsShader.RayTracedReflectionsCS), "AibouRayTracedReflectionsCS");
         _pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
         {
             ComputeShaderBytecode = cs.Bytecode,

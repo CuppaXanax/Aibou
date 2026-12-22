@@ -6,7 +6,7 @@ namespace Aibou.Rendering.VirtualGeometry;
 /// Virtualized geometry Visibility Buffer shaders: clear, compute software rasterizer, hardware rasterizer, and fullscreen
 /// material-aware resolve (HLSL SM 6.6 only; packs depth and payload into 64-bit atomics).
 /// </summary>
-[AibouShader(Name = "AibouVisBuffer", Targets = ShaderTargets.Hlsl)]
+[AibouShader(Name = "AibouVisBuffer", RequiredFeatures = ShaderFeature.Int64 | ShaderFeature.BindlessResources)]
 internal static partial class VisBufferShader
 {
     [ShaderBinding(0, 0)]

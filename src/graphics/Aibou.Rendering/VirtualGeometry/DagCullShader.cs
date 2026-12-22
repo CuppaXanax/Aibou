@@ -5,7 +5,7 @@ namespace Aibou.Rendering.VirtualGeometry;
 /// <summary>
 /// Virtualized geometry DAG LOD-cut, frustum cull, and hybrid HW/SW rasterizer routing compute shader (HLSL SM 6.6 only).
 /// </summary>
-[AibouShader(Name = "AibouDagCull", Targets = ShaderTargets.Hlsl)]
+[AibouShader(Name = "AibouDagCull", RequiredFeatures = ShaderFeature.BindlessResources)]
 internal static partial class DagCullShader
 {
     [ShaderBinding(0, 0)]

@@ -57,6 +57,35 @@ public sealed class AibouAnalyzersTests
         return await withAnalyzers.GetAnalyzerDiagnosticsAsync();
     }
 
+    [Fact]
+    public async Task ShaderLanguageLeakAnalyzer_RejectsGeneratedSourceAccessOnlyOutsideBackendLayers()
+    {
+        const string source = """
+            using static Water;
+            using Alias = Water;
+            namespace Aibou.Shaders
+            {
+                public class AibouShaderAttribute : System.Attribute { }
+            }
+            [Aibou.Shaders.AibouShader]
+            static class Water
+            {
+                public const string Hlsl = "a", Wgsl = "b";
+                public static object Module => new object();
+            }
+            static class Other { public const string Hlsl = "c"; }
+            static class Game
+            {
+                public static object[] Draw() => new object[] { Alias.Hlsl, Wgsl, Other.Hlsl, Water.Module };
+            }
+            """;
+        var analyzer = new ShaderLanguageLeakAnalyzer();
+        var game = await RunAnalyzerAsync(analyzer, "MyGame", source);
+        Assert.Equal(2, game.Count(d => d.Id == "AIBOU082"));
+        var renderer = await RunAnalyzerAsync(analyzer, "Aibou.Rendering", source);
+        Assert.Empty(renderer);
+    }
+
     private sealed class InMemoryAdditionalText(string path, string content) : AdditionalText
     {
         public override string Path => path;

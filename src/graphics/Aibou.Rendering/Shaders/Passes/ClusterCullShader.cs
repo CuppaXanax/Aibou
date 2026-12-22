@@ -7,7 +7,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// <summary>
 /// Deterministically assigns active local point and spot lights to each 3D froxel cluster without atomics.
 /// </summary>
-[AibouShader(Name = "AibouClusterCull", Targets = ShaderTargets.Hlsl)]
+[AibouShader(Name = "AibouClusterCull")]
 internal static partial class ClusterCullShader
 {
     private const uint MaxLightsPerCluster = 128u;
@@ -28,16 +28,16 @@ internal static partial class ClusterCullShader
     [ShaderBinding(0, 0)]
     private static ClusterCullConstants Constants;
 
-    [ShaderBinding(0, 0)]
+    [ShaderBinding(0, 1, Register = 0)]
     private static GpuStructuredBuffer<ClusterAabb> ClusterAabbs;
 
-    [ShaderBinding(0, 1)]
+    [ShaderBinding(0, 2, Register = 1)]
     private static GpuStructuredBuffer<LocalLightData> LocalLights;
 
-    [ShaderBinding(0, 0)]
+    [ShaderBinding(0, 3, Register = 0)]
     private static GpuRwStructuredBuffer<UInt2> LightGridUav;
 
-    [ShaderBinding(0, 1)]
+    [ShaderBinding(0, 4, Register = 1)]
     private static GpuRwStructuredBuffer<uint> LightIndexListUav;
 
     [ShaderEntry(ShaderStageKind.Compute)]

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 
@@ -18,8 +19,8 @@ sealed class FacePass : IRenderPass, IDisposable
     public FacePass(IRhiDevice device, IShaderCompiler compiler)
     {
         this.device = device;
-        var vs = compiler.Compile(new ShaderCompileRequest("SproutVS", Face.Hlsl, "FaceVS", ShaderStage.Vertex));
-        var ps = compiler.Compile(new ShaderCompileRequest("SproutPS", Face.Hlsl, "FacePS", ShaderStage.Pixel));
+        var vs = Face.Module.CompileShader(device, compiler, nameof(Face.FaceVS));
+        var ps = Face.Module.CompileShader(device, compiler, nameof(Face.FacePS));
         pipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs.Bytecode,
@@ -29,8 +30,8 @@ sealed class FacePass : IRenderPass, IDisposable
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Post,
-            VertexEntryPoint = "FaceVS",
-            PixelEntryPoint = "FacePS",
+            VertexEntryPoint = nameof(Face.FaceVS),
+            PixelEntryPoint = nameof(Face.FacePS),
             DebugName = Name
         });
     }

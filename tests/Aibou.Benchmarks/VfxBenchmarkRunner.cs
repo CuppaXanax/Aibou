@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Animation.Curves;
 using Aibou.Core.Hosting;
+using Aibou.Rendering;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.Shaders;
@@ -38,12 +39,6 @@ public static class VfxBenchmarkRunner
 
     private static void RunGpuParticleBenchmarks()
     {
-        if (!VfxShaders.ParticleSim.TryGetArtifact(ShaderLanguage.Hlsl, out GeneratedShaderArtifact? hlslArtifact))
-        {
-            Console.WriteLine("GPU Particles: HLSL artifact unavailable.");
-            return;
-        }
-
         bool useWarp = Environment.GetEnvironmentVariable("AIBOU_VFX_WARP") == "1";
         using var host = AibouHostBuilder.Create()
             .UseD3D12Rhi(o =>
@@ -59,26 +54,22 @@ public static class VfxBenchmarkRunner
             .Build();
         host.Start();
 
+        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var compiler = host.Services.GetRequiredService<IShaderCompiler>();
+        var request = VfxShaders.ParticleSim.CreateShaderCompileRequest(device, "VfxParticleSimCS", "AibouVfxParticleSimCS");
         if (useWarp)
         {
-            Console.WriteLine("--- Generated HLSL ---");
-            Console.WriteLine(hlslArtifact.Source);
+            Console.WriteLine("--- Generated shader ---");
+            Console.WriteLine(request.Source);
             Console.WriteLine("----------------------");
         }
 
-        var device = host.Services.GetRequiredService<IRhiDevice>();
-        var compiler = host.Services.GetRequiredService<IShaderCompiler>();
-
-        ShaderCompileResult compiled = compiler.Compile(new ShaderCompileRequest(
-            "AibouVfxParticleSimCS",
-            hlslArtifact.Source,
-            "VfxParticleSimCS",
-            ShaderStage.Compute));
+        ShaderCompileResult compiled = compiler.Compile(request);
 
         RhiPipelineHandle pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
         {
             ComputeShaderBytecode = compiled.Bytecode,
-            EntryPoint = "VfxParticleSimCS",
+            EntryPoint = request.EntryPoint,
             DebugName = "VfxParticleSimBenchCSO"
         });
 

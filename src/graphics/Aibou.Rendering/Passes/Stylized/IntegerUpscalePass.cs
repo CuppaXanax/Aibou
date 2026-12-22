@@ -127,7 +127,7 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
             return;
         }
 
-        EnsurePipeline();
+        EnsurePipeline(context.Renderer);
 
         uint sourceW = context.ViewIndex >= 0 ? context.RenderWidth : _sourceWidth;
         uint sourceH = context.ViewIndex >= 0 ? context.RenderHeight : _sourceHeight;
@@ -165,16 +165,14 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
         cmd.DrawInstanced(3);
     }
 
-    private void EnsurePipeline()
+    private void EnsurePipeline(RendererSubsystem renderer)
     {
         if (_pipeline.IsValid)
         {
             return;
         }
 
-        string hlsl = BuiltInShaders.IntegerUpscaleHlsl;
-        ShaderCompileResult vs = _compiler.Compile(new ShaderCompileRequest("AibouIntegerUpscaleVS", BuiltInShaders.SelectSource(_device, hlsl, BuiltInShaders.IntegerUpscaleWgsl), "UpscaleVS", ShaderStage.Vertex));
-        ShaderCompileResult ps = _compiler.Compile(new ShaderCompileRequest("AibouIntegerUpscalePS", BuiltInShaders.SelectSource(_device, hlsl, BuiltInShaders.IntegerUpscaleWgsl), "UpscalePS", ShaderStage.Pixel));
+        var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.IntegerUpscale, renderer, _compiler);
 
         _pipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {

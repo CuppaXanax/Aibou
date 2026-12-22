@@ -828,6 +828,7 @@ namespace Aibou.Shaders.Generator
                     return "error";
                 case "DispatchMesh":
                 case "SetMeshOutputCounts":
+                    _m.UsesMeshShaders = true;
                     if (IsWgsl)
                     {
                         _m.WgslUnsupported("Mesh shader intrinsics are not supported in WGSL", invocation.Syntax.GetLocation());
@@ -839,6 +840,7 @@ namespace Aibou.Shaders.Generator
                 case "WavePrefixCountBits":
                 case "WaveIsFirstLane":
                 case "WaveReadLaneFirst":
+                    _m.UsesWaveOperations = true;
                     if (IsWgsl)
                     {
                         _m.WgslUnsupported("Wave intrinsics are not supported in WGSL", invocation.Syntax.GetLocation());

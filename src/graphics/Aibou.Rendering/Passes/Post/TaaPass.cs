@@ -80,17 +80,13 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
             ctx.GetTexture(_currentHistory));
 
     /// <inheritdoc />
-    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    public void Initialize(RendererSubsystem renderer)
     {
         var device = renderer.RhiDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var oldPipeline = _taaPipeline;
-        string source = renderer.ShaderLibrary is not null &&
-            renderer.ShaderLibrary.SourceProvider.TryReadSource("Hlsl/Passes/Taa.hlsl", out string resolved)
-            ? resolved : TaaShader.Hlsl;
-        var vs = compiler.Compile(new ShaderCompileRequest("AibouTaaVS", BuiltInShaders.SelectSource(device, source, TaaShader.Wgsl), "TaaVS", ShaderStage.Vertex));
-        var ps = compiler.Compile(new ShaderCompileRequest("AibouTaaPS", BuiltInShaders.SelectSource(device, source, TaaShader.Wgsl), "TaaPS", ShaderStage.Pixel));
+        var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.Taa, renderer, compiler);
         _taaPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs.Bytecode,

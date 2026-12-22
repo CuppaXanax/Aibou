@@ -140,7 +140,7 @@ public sealed class MultiViewAndWebGpuTests
         var compiler = new PrecompiledWgslShaderCompiler();
 
         // Verify WGSL twins exist and preserve entry-point & feature parity with HLSL BuiltInShaders
-        var mainResult = compiler.Compile(new ShaderCompileRequest("AibouMainVS", ShaderGraphTestEmitters.WgslSources.MainSceneWgsl, "VSMain", ShaderStage.Vertex));
+        var mainResult = compiler.Compile(new ShaderCompileRequest("AibouMainVS", ShaderGraphTestEmitters.WgslSources.MainScene, "VSMain", ShaderStage.Vertex));
         var postResult = compiler.Compile(new ShaderCompileRequest("AibouPostPS", BuiltInShaders.PostProcessWgsl, "PSPost", ShaderStage.Pixel));
         string mainWgsl = Encoding.UTF8.GetString(mainResult.Bytecode);
         string postWgsl = Encoding.UTF8.GetString(postResult.Bytecode);

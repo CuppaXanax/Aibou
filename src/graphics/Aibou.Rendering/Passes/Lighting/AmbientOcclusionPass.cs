@@ -49,17 +49,20 @@ internal sealed class AmbientOcclusionPass : IRenderPass, IManagedPipelinePass
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
-    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    public void Initialize(RendererSubsystem renderer)
     {
         var device = renderer.RhiDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_gtaoPipeline = _gtaoPipeline;
-        string lightingSrc = renderer.ShaderLibrary is not null &&
-            renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.LightingHlslPath, out string resolvedLighting)
-                ? resolvedLighting : BuiltInShaders.LightingHlsl;
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "LightingVS", ShaderStage.Vertex));
-        var gtaoPs = compiler.Compile(new ShaderCompileRequest("AibouGtaoPS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "GtaoPS", ShaderStage.Pixel));
+        string lightingSrc = BuiltInShaders.ResolveSource(
+            BuiltInShaders.LightingLogicalPath,
+            device.ShaderTarget,
+            BuiltInShaders.LightingHlsl,
+            BuiltInShaders.LightingWgsl,
+            renderer.ShaderLibrary?.SourceProvider);
+        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
+        var gtaoPs = compiler.Compile(new ShaderCompileRequest("AibouGtaoPS", lightingSrc, "GtaoPS", ShaderStage.Pixel));
         _gtaoPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = lightingVs.Bytecode,

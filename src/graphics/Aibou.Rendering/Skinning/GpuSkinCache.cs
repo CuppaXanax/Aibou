@@ -61,17 +61,8 @@ internal sealed class GpuSkinCache : IDisposable
             return;
         }
 
-        ShaderLanguage lang = _device.ShaderTarget.IsWgsl ? ShaderLanguage.Wgsl : ShaderLanguage.Hlsl;
-        if (!SkinCacheComputeShader.Module.TryGetArtifact(lang, out GeneratedShaderArtifact? artifact))
-        {
-            return;
-        }
-
-        ShaderCompileResult compiled = _compiler.Compile(new ShaderCompileRequest(
-            "AibouSkinCacheCS",
-            artifact.Source,
-            "SkinCacheCS",
-            ShaderStage.Compute));
+        ShaderCompileResult compiled = SkinCacheComputeShader.Module.CompileShader(
+            _device, _compiler, nameof(SkinCacheComputeShader.SkinCacheCS), "AibouSkinCacheCS");
         if (compiled.Bytecode.Length == 0)
         {
             return;

@@ -191,9 +191,9 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         uint size) =>
         _shadows.ExecuteRsmDraws(ctx, rsmAlbedo, rsmNormal, rsmPosition, rsmDepth, size, _useCustomMainOverride, RsmOverridePipeline);
 
-    internal void ConfigureMainOverride(string? source)
+    internal void ConfigureMainOverride(bool enabled)
     {
-        _useCustomMainOverride = source is not null;
+        _useCustomMainOverride = enabled;
         if (_useCustomMainOverride || _renderer.ShaderLibrary is null)
         {
             return;

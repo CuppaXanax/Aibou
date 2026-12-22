@@ -4,8 +4,8 @@ namespace Aibou.Shaders;
 /// Specifies the pipeline stage of a shader entry point.
 /// </summary>
 /// <remarks>
-/// <see cref="Mesh"/> and <see cref="Amplification"/> are only available in HLSL; the generator reports <c>AIBOU010</c> when an
-/// entry point for one of these stages is part of a shader that targets WGSL.
+/// <see cref="Mesh"/> and <see cref="Amplification"/> require <see cref="ShaderFeature.MeshShaders"/>. Generated WGSL artifacts
+/// are omitted when a shader uses either stage.
 /// </remarks>
 public enum ShaderStageKind
 {

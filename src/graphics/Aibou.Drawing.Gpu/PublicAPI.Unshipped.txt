@@ -14,7 +14,6 @@ Aibou.Drawing.Gpu.DrawingQuadVertex.LocalPosition -> Aibou.Shaders.Float2
 Aibou.Drawing.Gpu.DrawingQuadVertex.Position -> Aibou.Shaders.Float2
 Aibou.Drawing.Gpu.DrawingShaders
 static Aibou.Drawing.Gpu.DrawingShaders.Fill.get -> Aibou.Shaders.GeneratedShaderModule!
-static Aibou.Drawing.Gpu.DrawingShaders.TryGetArtifact(Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.ShaderLanguage language, out Aibou.Shaders.GeneratedShaderArtifact? artifact) -> bool
 Aibou.Drawing.Gpu.GpuDrawingCanvas
 Aibou.Drawing.Gpu.GpuDrawingCanvas.AntialiasMode.get -> Aibou.Drawing.DrawingAntialiasMode
 Aibou.Drawing.Gpu.GpuDrawingCanvas.AntialiasMode.set -> void

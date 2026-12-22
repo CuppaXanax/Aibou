@@ -3,7 +3,7 @@ using Aibou.Shaders;
 namespace Aibou.Drawing.Gpu;
 
 /// <summary>GPU shader module for solid and interpolated 2D drawing paint.</summary>
-[AibouShader("AibouDrawingFill", LogicalPath = "Drawing/Fill", Targets = ShaderTargets.All)]
+[AibouShader("AibouDrawingFill", LogicalPath = "Drawing/Fill")]
 internal static partial class DrawingFillShader
 {
     [ConstantBuffer]

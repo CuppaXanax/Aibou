@@ -194,8 +194,8 @@ public sealed class MultiViewStencilRendererTests
         {
             if (!_maskPipeline.IsValid)
             {
-                var vs = shaderCompiler.Compile(new ShaderCompileRequest("Mask_VS", BuiltInShaders.PostProcessHlsl, "PostVS", ShaderStage.Vertex));
-                var ps = shaderCompiler.Compile(new ShaderCompileRequest("Mask_PS", BuiltInShaders.PostProcessHlsl, "PostPS", ShaderStage.Pixel));
+                var vs = BuiltInShaders.PostProcess.CompileShader(device, shaderCompiler, "PostVS", "Mask_VS");
+                var ps = BuiltInShaders.PostProcess.CompileShader(device, shaderCompiler, "PostPS", "Mask_PS");
                 _maskPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
                 {
                     VertexShaderBytecode = vs.Bytecode,

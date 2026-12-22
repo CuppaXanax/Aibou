@@ -7,7 +7,7 @@ namespace Aibou.Rendering.Shaders;
 /// Temporal anti-aliasing and temporal upscaling resolve with 3x3 closest-depth velocity dilation,
 /// Catmull-Rom history reprojection, YCoCg variance clipping, and optional contrast-adaptive sharpening.
 /// </summary>
-[AibouShader("AibouTaa", LogicalPath = "Passes/Taa", Targets = ShaderTargets.All)]
+[AibouShader("AibouTaa", LogicalPath = "Passes/Taa")]
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1823:Avoid unused private fields", Justification = "Shader binding fields reserve explicit bind-group layout slots for the shader source generator.")]
 internal static partial class TaaShader
 {

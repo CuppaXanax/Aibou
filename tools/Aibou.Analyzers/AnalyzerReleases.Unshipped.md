@@ -70,3 +70,4 @@ AIBOU072 | Aibou.Maintainability | Info | Inline duration literals passed direct
 AIBOU073 | Aibou.Maintainability | Info | Unnamed capacity or configuration key
 AIBOU080 | Aibou.Maintainability | Info | Executable statements sharing a line
 AIBOU081 | Aibou.World | Warning | Direct ECS component-table access missing from a system's access declaration
+AIBOU082 | Aibou.Architecture | Warning | Direct use of generated shader language fields outside rendering or backend code

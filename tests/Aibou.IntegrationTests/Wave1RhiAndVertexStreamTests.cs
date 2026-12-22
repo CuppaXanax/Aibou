@@ -37,8 +37,8 @@ public sealed class Wave1RhiAndVertexStreamTests
             AdapterPreference = RhiAdapterPreference.Software
         });
         var compiler = new DxcShaderCompiler();
-        byte[] vsBytecode = compiler.Compile(new ShaderCompileRequest("UiVS", BuiltInShaders.UiOverlayHlsl, "UiVS", ShaderStage.Vertex)).Bytecode;
-        byte[] psBytecode = compiler.Compile(new ShaderCompileRequest("UiPS", BuiltInShaders.UiOverlayHlsl, "UiPS", ShaderStage.Pixel)).Bytecode;
+        byte[] vsBytecode = BuiltInShaders.UiOverlay.CompileShader(device, compiler, "UiVS").Bytecode;
+        byte[] psBytecode = BuiltInShaders.UiOverlay.CompileShader(device, compiler, "UiPS").Bytecode;
         RhiTextureHandle whiteTex = device.CreateTexture(new RhiTextureDesc(1, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource));
         device.UploadTexture2D(whiteTex, [255, 255, 255, 255], 1, 1);
         uint[] indices = [0, 1, 2, 0, 2, 3];
@@ -168,8 +168,8 @@ public sealed class Wave1RhiAndVertexStreamTests
             AdapterPreference = RhiAdapterPreference.Software
         });
         var compiler = new DxcShaderCompiler();
-        var vs = compiler.Compile(new ShaderCompileRequest("UiVS", BuiltInShaders.UiOverlayHlsl, "UiVS", ShaderStage.Vertex));
-        var ps = compiler.Compile(new ShaderCompileRequest("UiPS", BuiltInShaders.UiOverlayHlsl, "UiPS", ShaderStage.Pixel));
+        var vs = BuiltInShaders.UiOverlay.CompileShader(device, compiler, "UiVS");
+        var ps = BuiltInShaders.UiOverlay.CompileShader(device, compiler, "UiPS");
 
         // Compact packed vertex using UNorm16x2 for UV and UNorm8x4 for Color!
         RhiVertexElement[] packedLayout =

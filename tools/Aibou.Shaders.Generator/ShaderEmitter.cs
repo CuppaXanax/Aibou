@@ -128,7 +128,13 @@ namespace Aibou.Shaders.Generator
 
         public bool UsesInt64 { get; set; }
 
-        public bool UsesRayQuery { get; set; }
+        public bool UsesRayTracing { get; set; }
+
+        public bool UsesBindlessResources { get; set; }
+
+        public bool UsesMeshShaders { get; set; }
+
+        public bool UsesWaveOperations { get; set; }
 
         public IReadOnlyList<DiagnosticInfo> Diagnostics => _diagnostics;
 
@@ -414,6 +420,7 @@ namespace Aibou.Shaders.Generator
                 case ShaderTypeKind.RwTexture2D:
                     return IsHlsl ? "RWTexture2D<" + TypeName(type.Element!, location) + ">" : "texture_storage_2d<rgba16float, read_write>";
                 case ShaderTypeKind.AccelerationStructure:
+                    UsesRayTracing = true;
                     return IsHlsl ? "RaytracingAccelerationStructure" : "u32";
                 case ShaderTypeKind.Sampler:
                     return IsHlsl ? "SamplerState" : "sampler";
@@ -424,6 +431,7 @@ namespace Aibou.Shaders.Generator
                 case ShaderTypeKind.RwStructuredBuffer:
                     return IsHlsl ? "RWStructuredBuffer<" + TypeName(type.Element!, location) + ">" : "array<" + TypeName(type.Element!, location) + ">";
                 case ShaderTypeKind.Bindless:
+                    UsesBindlessResources = true;
                     if (IsWgsl)
                     {
                         WgslUnsupported("Bindless resource arrays are not supported in WGSL; use [ShaderBinding(..., BindlessIndexField = ...)] on a resource field instead", location);
@@ -1065,7 +1073,7 @@ namespace Aibou.Shaders.Generator
 
         public string RequestTraceShadowRayHelper()
         {
-            UsesRayQuery = true;
+            UsesRayTracing = true;
             const string name = "aibou_trace_shadow_ray";
             if (_texDimsHelpers.Add(name))
             {
@@ -1104,7 +1112,7 @@ namespace Aibou.Shaders.Generator
 
         public string RequestTraceClosestHitRayHelper(ITypeSymbol hitType, Location? location)
         {
-            UsesRayQuery = true;
+            UsesRayTracing = true;
             string hitStructName = RequestStruct(hitType, location);
             const string name = "aibou_trace_closest_hit_ray";
             if (_texDimsHelpers.Add(name))

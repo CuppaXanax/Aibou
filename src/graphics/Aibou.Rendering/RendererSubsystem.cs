@@ -16,6 +16,7 @@ using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.Shaders.Graph;
+using Aibou.Shaders;
 
 namespace Aibou.Rendering;
 
@@ -91,7 +92,6 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private int _giFrameCount;
     private uint _lastGiAtlasWidth;
     private uint _lastGiAtlasHeight;
-    private string? _customMainSource;
     private bool _initialized;
     private bool _shutdown;
 
@@ -276,8 +276,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 _resources.Draws!.AttachPass(pass);
             }
 
-            _customMainSource = null;
-            _resources.Draws!.ConfigureMainOverride(null);
+            _resources.Draws!.ConfigureMainOverride(enabled: false);
             foreach (var pass in _renderGraph.Passes)
             {
                 InitializeBuiltInPass(pass);
@@ -328,31 +327,39 @@ public sealed class RendererSubsystem : IEngineSubsystem
     /// <summary>
     /// Reloads modular shader variants and built-in post/lighting pipelines transactionally, preserving active pipelines if compilation fails.
     /// </summary>
-    /// <param name="customMainHlslSource">Optional full HLSL source override for the main scene shader.</param>
-    /// <param name="customPostHlslSource">Optional full HLSL source override for the post-process shader.</param>
-    public void ReloadShaders(string? customMainHlslSource = null, string? customPostHlslSource = null)
+    /// <param name="customMain">Optional module providing MainVS, MainPS, ShadowVS, RsmVS and RsmPS.</param>
+    /// <param name="customPost">Optional module providing PostVS and PostPS.</param>
+    public void ReloadShaders(GeneratedShaderModule? customMain = null, GeneratedShaderModule? customPost = null)
     {
         // Validate user overrides before replacing any active pass pipeline.
-        if (_options.UseDefault3DPasses && _compiler is not null)
+        MainOverride? main = null;
+        (ShaderCompileResult Vertex, ShaderCompileResult Pixel)? post = null;
+        if (_options.UseDefault3DPasses && (customMain != null || customPost != null))
         {
-            if (customMainHlslSource is not null)
+            var compiler = _compiler ?? throw new InvalidOperationException("A shader compiler is required.");
+            ShaderCompileResult Compile(GeneratedShaderModule module, string entry, ShaderStage stage)
             {
-                BuiltInShaderSources sources = _builtInShaderSources
-                    ?? throw new InvalidOperationException("A graph emitter is required for built-in scene shader reloads.");
-                _compiler.Compile(new ShaderCompileRequest("AibouMainVS", BuiltInShaders.SelectSource(_device, customMainHlslSource, () => sources.MainSceneWgsl), "MainVS", ShaderStage.Vertex));
-                _compiler.Compile(new ShaderCompileRequest("AibouMainPS", BuiltInShaders.SelectSource(_device, customMainHlslSource, () => sources.MainSceneWgsl), "MainPS", ShaderStage.Pixel));
-                _compiler.Compile(new ShaderCompileRequest("AibouShadowVS", BuiltInShaders.SelectSource(_device, customMainHlslSource, () => sources.ShadowCasterWgsl), "ShadowVS", ShaderStage.Vertex));
-                _compiler.Compile(new ShaderCompileRequest("AibouRsmVS", BuiltInShaders.SelectSource(_device, customMainHlslSource, () => sources.RsmCasterWgsl), "RsmVS", ShaderStage.Vertex));
-                _compiler.Compile(new ShaderCompileRequest("AibouRsmPS", BuiltInShaders.SelectSource(_device, customMainHlslSource, () => sources.RsmCasterWgsl), "RsmPS", ShaderStage.Pixel));
+                var request = module.CreateShaderCompileRequest(_device, entry);
+                if (request.Stage != stage)
+                {
+                    throw new ArgumentException($"Override '{module.Name}.{entry}' must be a {stage} shader.");
+                }
+                return compiler.Compile(request);
             }
-            if (customPostHlslSource is not null)
+            if (customMain != null)
             {
-                _compiler.Compile(new ShaderCompileRequest("AibouPostVS", BuiltInShaders.SelectSource(_device, customPostHlslSource, BuiltInShaders.PostProcessWgsl), "PostVS", ShaderStage.Vertex));
-                _compiler.Compile(new ShaderCompileRequest("AibouPostPS", BuiltInShaders.SelectSource(_device, customPostHlslSource, BuiltInShaders.PostProcessWgsl), "PostPS", ShaderStage.Pixel));
+                main = new MainOverride(
+                    Compile(customMain, "MainVS", ShaderStage.Vertex), Compile(customMain, "MainPS", ShaderStage.Pixel),
+                    Compile(customMain, "ShadowVS", ShaderStage.Vertex),
+                    Compile(customMain, "RsmVS", ShaderStage.Vertex), Compile(customMain, "RsmPS", ShaderStage.Pixel));
+            }
+            if (customPost != null)
+            {
+                post = (Compile(customPost, "PostVS", ShaderStage.Vertex), Compile(customPost, "PostPS", ShaderStage.Pixel));
             }
         }
 
-        if (customMainHlslSource is null && _shaderLibrary is not null)
+        if (customMain is null && _shaderLibrary is not null)
         {
             if (!_shaderLibrary.Pipelines.Reload())
             {
@@ -366,31 +373,38 @@ public sealed class RendererSubsystem : IEngineSubsystem
             return;
         }
 
-        _customMainSource = customMainHlslSource;
-        _resources.Draws!.ConfigureMainOverride(customMainHlslSource);
+        _resources.Draws!.ConfigureMainOverride(main != null);
         foreach (var pass in _renderGraph.Passes)
         {
-            InitializeBuiltInPass(pass, customPostHlslSource);
+            InitializeBuiltInPass(pass, main, post);
         }
     }
 
-    private void InitializeBuiltInPass(IRenderPass pass, string? customPostHlsl = null)
+    internal sealed record MainOverride(ShaderCompileResult MainVS, ShaderCompileResult MainPS,
+        ShaderCompileResult ShadowVS, ShaderCompileResult RsmVS, ShaderCompileResult RsmPS);
+
+    private void InitializeBuiltInPass(IRenderPass pass, MainOverride? customMain = null,
+        (ShaderCompileResult Vertex, ShaderCompileResult Pixel)? customPost = null)
     {
-        if (pass is IManagedPipelinePass pipelinePass)
+        if (pass is PostProcessPass post && customPost is { } compiled)
         {
-            pipelinePass.Initialize(this, customPostHlsl);
+            post.InitializeOverride(this, compiled.Vertex, compiled.Pixel);
+        }
+        else if (pass is IManagedPipelinePass pipelinePass)
+        {
+            pipelinePass.Initialize(this);
         }
 
         switch (pass)
         {
             case MainGeometryPass main:
-                main.InitializeMainOverride(this, _customMainSource);
+                main.InitializeMainOverride(this, customMain);
                 break;
             case ShadowMapPass shadow:
-                shadow.InitializeMainOverride(this, _customMainSource);
+                shadow.InitializeMainOverride(this, customMain);
                 break;
             case ReflectiveShadowMapPass rsm:
-                rsm.InitializeMainOverride(this, _customMainSource);
+                rsm.InitializeMainOverride(this, customMain);
                 break;
         }
     }

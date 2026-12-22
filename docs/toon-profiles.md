@@ -132,8 +132,8 @@ packaged run fails with `Shader coverage failed`. To include them, use either op
   cutoff, cull mode and features** as the source, for example `Avatar/Face.pbr.aiboumat`. Every cook discovers
   `.aiboumat` files.
 - List the permutation under `extraPipelineVariants` / `extraShaderVariants` in `Content\Shaders.aiboushaders`.
-  See [jam.md](jam.md#shader-coverage). For a custom template that has no `.aiboumat`, use `extraRequests` with
-  its `hlslSource`/`wgslSource`.
+  See [jam.md](jam.md#shader-coverage). For a custom template that has no `.aiboumat`, use
+  `extraGeneratedShaderEntries` or `extraRequests` with a `logicalPath`.
 
 Games that never switch profiles cook exactly the same archive as before.
 

@@ -299,9 +299,9 @@ public sealed class DrawingGpuE2ETests
     [Fact]
     public void LayerOpacityAndGeneratedArtifacts_WorkOnGpu()
     {
-        Assert.True(DrawingShaders.TryGetArtifact(DrawingShaders.Fill, (ShaderLanguage)0, out GeneratedShaderArtifact? first));
+        Assert.True(DrawingShaders.Fill.TryGetArtifact(ShaderLanguage.Hlsl, out GeneratedShaderArtifact? first));
         Assert.False(string.IsNullOrWhiteSpace(first!.Source));
-        Assert.True(DrawingShaders.TryGetArtifact(DrawingShaders.Fill, (ShaderLanguage)1, out GeneratedShaderArtifact? second));
+        Assert.True(DrawingShaders.Fill.TryGetArtifact(ShaderLanguage.Wgsl, out GeneratedShaderArtifact? second));
         Assert.False(string.IsNullOrWhiteSpace(second!.Source));
 
         string cache = CreateShaderCacheDirectory();

@@ -24,15 +24,6 @@ public sealed class ShaderLibrary
     /// </summary>
     public const string UnlitTemplateName = "Aibou/Unlit";
 
-    private const ShaderFeatureFlags BuiltInSupportedFeatures =
-        ShaderFeatureFlags.Skinned |
-        ShaderFeatureFlags.Morph |
-        ShaderFeatureFlags.AlphaTest |
-        ShaderFeatureFlags.DoubleSided |
-        ShaderFeatureFlags.NormalMap |
-        ShaderFeatureFlags.Emissive |
-        ShaderFeatureFlags.MetalRoughTex;
-
     private readonly Dictionary<ushort, ShaderAsset> _assetsById = new();
     private readonly Dictionary<string, ShaderAsset> _assetsByName = new(StringComparer.OrdinalIgnoreCase);
     private ushort _nextShaderId = 1;
@@ -107,7 +98,7 @@ public sealed class ShaderLibrary
         }
 
         Preprocessor = new ShaderPreprocessor(SourceProvider);
-        VariantCache = new ShaderVariantCache(compiler, Preprocessor, SourceProvider, GetAsset, device.ShaderTarget);
+        VariantCache = new ShaderVariantCache(compiler, Preprocessor, SourceProvider, GetAsset, device);
         Pipelines = new PipelineVariantCache(device, VariantCache, GetAsset);
 
         if (includeBuiltInShaders)
@@ -133,8 +124,8 @@ public sealed class ShaderLibrary
     /// <exception cref="ShaderGraphException"><paramref name="graph"/> fails type checking.</exception>
     /// <exception cref="InvalidOperationException">A different shader with the same name is already registered.</exception>
     /// <remarks>
-    /// The active backend's generated source is stored in <see cref="InMemorySources"/> at the path returned by
-    /// <see cref="GetGeneratedSurfacePath(string, bool)"/>.
+    /// Generated sources are stored in <see cref="InMemorySources"/> at paths resolved internally from the logical path returned by
+    /// <see cref="GetGeneratedSurfacePath(string)"/>.
     /// </remarks>
     public ShaderAsset RegisterShaderGraph(
         ShaderGraph graph,
@@ -159,8 +150,9 @@ public sealed class ShaderLibrary
 
         ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph,
             _graphEmitter ?? throw new InvalidOperationException("A backend shader graph emitter is required to register shader graphs."));
-        string hlslPath = GetGeneratedSurfacePath(graph.Name, wgsl: false);
-        string wgslPath = GetGeneratedSurfacePath(graph.Name, wgsl: true);
+        string surfacePath = GetGeneratedSurfacePath(graph.Name);
+        string hlslPath = ResolveSurfacePath(surfacePath, wgsl: false);
+        string wgslPath = ResolveSurfacePath(surfacePath, wgsl: true);
         if (compilation.Hlsl.Length > 0)
         {
             InMemorySources.SetSource(hlslPath, compilation.Hlsl);
@@ -174,9 +166,8 @@ public sealed class ShaderLibrary
         ShaderAsset asset = RegisterBuiltInSurfaceShader(
             graph.Name,
             defaultShadingModel,
-            hlslPath,
-            wgslPath,
-            supportedFeatures ?? BuiltInSupportedFeatures);
+            surfacePath,
+            supportedFeatures ?? BuiltInMaterialShaderPassFactory.SupportedFeatures);
         asset.GraphCompilation = compilation;
         return asset;
     }
@@ -218,8 +209,9 @@ public sealed class ShaderLibrary
             return false;
         }
 
-        string primaryPath = GetGeneratedSurfacePath(graph.Name, wgsl: false);
-        string secondaryPath = GetGeneratedSurfacePath(graph.Name, wgsl: true);
+        string surfacePath = GetGeneratedSurfacePath(graph.Name);
+        string primaryPath = ResolveSurfacePath(surfacePath, wgsl: false);
+        string secondaryPath = ResolveSurfacePath(surfacePath, wgsl: true);
 
         bool hadPrimary = InMemorySources.TryReadSource(primaryPath, out string? prevPrimary);
         bool hadSecondary = InMemorySources.TryReadSource(secondaryPath, out string? prevSecondary);
@@ -266,41 +258,51 @@ public sealed class ShaderLibrary
     }
 
     /// <summary>
-    /// Returns the logical source path under which the surface generated from a shader graph named <paramref name="graphName"/> is stored.
+    /// Returns the language-neutral logical path for the surface generated from the shader graph named <paramref name="graphName"/>.
     /// </summary>
     /// <param name="graphName">The shader graph name.</param>
-    /// <param name="wgsl"><see langword="true"/> to return the WGSL path; <see langword="false"/> to return the HLSL path.</param>
-    /// <returns>A path of the form <c>Hlsl/Generated/&lt;name&gt;.surface.hlsl</c> or <c>Wgsl/Generated/&lt;name&gt;.surface.wgsl</c>.</returns>
-    public static string GetGeneratedSurfacePath(string graphName, bool wgsl)
+    /// <returns>An extensionless path of the form <c>Generated/&lt;name&gt;</c>.</returns>
+    public static string GetGeneratedSurfacePath(string graphName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(graphName);
         var sb = new StringBuilder(graphName.Length + 32);
-        sb.Append(wgsl ? "Wgsl/Generated/" : "Hlsl/Generated/");
+        sb.Append("Generated/");
         foreach (char c in graphName)
         {
             sb.Append(char.IsAsciiLetterOrDigit(c) ? c : '_');
         }
 
-        sb.Append(wgsl ? ".surface.wgsl" : ".surface.hlsl");
         return sb.ToString();
+    }
+
+    internal static string GetGeneratedSurfacePath(string graphName, bool wgsl) =>
+        ResolveSurfacePath(GetGeneratedSurfacePath(graphName), wgsl);
+
+    internal static string ResolveSurfacePath(string surfacePath, bool wgsl)
+    {
+        RhiShaderTarget target = wgsl ? RhiShaderTarget.Wgsl : RhiShaderTarget.Hlsl6_6;
+        _ = ShaderSourcePathResolver.Resolve(surfacePath, target);
+        return ShaderSourcePathResolver.Resolve($"{surfacePath}.surface", target);
     }
 
     /// <summary>
     /// Registers a surface-based <see cref="ShaderAsset"/> backed by the standard forward, transparent, shadow, and RSM passes.
     /// </summary>
+    /// <param name="name">The unique shader name.</param>
+    /// <param name="surfacePath">The language-neutral, extensionless source path for the surface include.</param>
+    /// <param name="defaultShadingModel">The default shading model for the asset.</param>
+    /// <param name="supportedFeatures">Features supported by the asset, or <see langword="null"/> to use built-in defaults.</param>
     public ShaderAsset RegisterSurfaceShader(
         string name,
-        string surfaceHlslPath,
-        string? surfaceWgslPath = null,
+        string surfacePath,
         ShadingModelId defaultShadingModel = ShadingModelId.Pbr,
         ShaderFeatureFlags? supportedFeatures = null)
     {
         return RegisterBuiltInSurfaceShader(
             name,
             defaultShadingModel,
-            surfaceHlslPath,
-            surfaceWgslPath,
-            supportedFeatures ?? BuiltInSupportedFeatures);
+            surfacePath,
+            supportedFeatures ?? BuiltInMaterialShaderPassFactory.SupportedFeatures);
     }
 
     /// <summary>
@@ -323,13 +325,12 @@ public sealed class ShaderLibrary
     private ShaderAsset RegisterBuiltInSurfaceShader(
         string name,
         ShadingModelId defaultShadingModel,
-        string surfaceHlslPath,
-        string? surfaceWgslPath,
+        string surfacePath,
         ShaderFeatureFlags supportedFeatures = default)
     {
         if (supportedFeatures == default)
         {
-            supportedFeatures = BuiltInSupportedFeatures;
+            supportedFeatures = BuiltInMaterialShaderPassFactory.SupportedFeatures;
         }
 
         if (_assetsByName.TryGetValue(name, out ShaderAsset? existing))
@@ -338,57 +339,8 @@ public sealed class ShaderLibrary
         }
 
         ushort id = _nextShaderId++;
-        var asset = new ShaderAsset(id, name, supportedFeatures, defaultShadingModel, surfaceHlslPath, surfaceWgslPath);
-        asset.SetPass(ShaderPassId.ForwardMain, new ShaderPassSource
-        {
-            HlslPath = "Hlsl/Passes/ForwardMain.hlsl",
-            WgslPath = "Wgsl/Passes/ForwardMain.wgsl",
-            VertexEntryPoint = "MainVS",
-            PixelEntryPoint = "MainPS"
-        });
-        asset.SetPass(ShaderPassId.Transparent, new ShaderPassSource
-        {
-            HlslPath = "Hlsl/Passes/Transparent.hlsl",
-            WgslPath = "Wgsl/Passes/Transparent.wgsl",
-            VertexEntryPoint = "MainVS",
-            PixelEntryPoint = "TransparentPS"
-        });
-        asset.SetPass(ShaderPassId.ShadowCaster, new ShaderPassSource
-        {
-            HlslPath = "Hlsl/Passes/ShadowCaster.hlsl",
-            WgslPath = "Wgsl/Passes/ShadowCaster.wgsl",
-            VertexEntryPoint = "ShadowVS",
-            PixelEntryPoint = "ShadowAlphaPS"
-        });
-        asset.SetPass(ShaderPassId.DepthPrePass, new ShaderPassSource
-        {
-            HlslPath = "Hlsl/Passes/DepthPrePass.hlsl",
-            WgslPath = "Wgsl/Passes/DepthPrePass.wgsl",
-            VertexEntryPoint = "DepthVS",
-            PixelEntryPoint = "DepthPS"
-        });
-        asset.SetPass(ShaderPassId.RsmCaster, new ShaderPassSource
-        {
-            HlslPath = "Hlsl/Passes/RsmCaster.hlsl",
-            WgslPath = "Wgsl/Passes/RsmCaster.wgsl",
-            VertexEntryPoint = "RsmVS",
-            PixelEntryPoint = "RsmPS"
-        });
-        asset.SetPass(ShaderPassId.MeshletForward, new ShaderPassSource
-        {
-            HlslPath = "Hlsl/Passes/MeshletForward.hlsl",
-            WgslPath = string.Empty,
-            AmplificationEntryPoint = "MainAS",
-            MeshEntryPoint = "MainMS",
-            PixelEntryPoint = "MainPS"
-        });
-        asset.SetPass(ShaderPassId.Outline, new ShaderPassSource
-        {
-            HlslPath = "Hlsl/Passes/Outline.hlsl",
-            WgslPath = "Wgsl/Passes/Outline.wgsl",
-            VertexEntryPoint = "OutlineVS",
-            PixelEntryPoint = "OutlinePS"
-        });
+        var asset = new ShaderAsset(id, name, supportedFeatures, defaultShadingModel, surfacePath);
+        BuiltInMaterialShaderPassFactory.ApplyTo(asset);
 
         _assetsById[id] = asset;
         _assetsByName[name] = asset;

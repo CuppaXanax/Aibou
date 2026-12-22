@@ -7,7 +7,7 @@ namespace Aibou.Rendering.Shaders;
 /// Compute shader that traces inline hardware shadow rays against the scene top-level acceleration structure
 /// and attenuates occluded direct sunlight in HDR color.
 /// </summary>
-[AibouShader("AibouRayTracedShadows", Targets = ShaderTargets.All)]
+[AibouShader("AibouRayTracedShadows", RequiredFeatures = ShaderFeature.RayTracing | ShaderFeature.BindlessResources)]
 internal static partial class RayTracedShadowsShader
 {
     internal struct ConstantsData

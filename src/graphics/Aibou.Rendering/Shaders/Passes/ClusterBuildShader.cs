@@ -6,7 +6,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// <summary>
 /// Builds view-space axis-aligned bounding boxes for the 3D froxel cluster grid.
 /// </summary>
-[AibouShader(Name = "AibouClusterBuild", Targets = ShaderTargets.Hlsl)]
+[AibouShader(Name = "AibouClusterBuild")]
 internal static partial class ClusterBuildShader
 {
     internal struct ClusterAabb
@@ -29,7 +29,7 @@ internal static partial class ClusterBuildShader
     [ShaderBinding(0, 0)]
     private static ClusterBuildConstants Constants;
 
-    [ShaderBinding(0, 0)]
+    [ShaderBinding(0, 1, Register = 0)]
     private static GpuRwStructuredBuffer<ClusterAabb> ClusterAabbsUav;
 
     private static Float3 ScreenNdcToViewRay(float ndcX, float ndcY)

@@ -163,11 +163,11 @@ public static class GpuDrivenStressRunner
             _cullCb = rhi.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload));
             _hiZTex = rhi.CreateTexture(new RhiTextureDesc(HiZW, HiZH, RhiFormat.R32_Float, RhiTextureUsage.UnorderedAccess | RhiTextureUsage.ShaderResource, DebugName: "HiZPyramid"));
 
-            var buildHiZCs = compiler.Compile(new ShaderCompileRequest("BuildHiZCS", GpuDrivenStressShader.Hlsl, "BuildHiZCS", ShaderStage.Compute));
-            var clearCs = compiler.Compile(new ShaderCompileRequest("ClearArgsCS", GpuDrivenStressShader.Hlsl, "ClearArgsCS", ShaderStage.Compute));
-            var cullCs = compiler.Compile(new ShaderCompileRequest("CullCS", GpuDrivenStressShader.Hlsl, "CullCS", ShaderStage.Compute));
-            var vs = compiler.Compile(new ShaderCompileRequest("InstancedVS", GpuDrivenStressShader.Hlsl, "InstancedVS", ShaderStage.Vertex));
-            var ps = compiler.Compile(new ShaderCompileRequest("InstancedPS", GpuDrivenStressShader.Hlsl, "InstancedPS", ShaderStage.Pixel));
+            var buildHiZCs = GpuDrivenStressShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenStressShader.BuildHiZCS), "BuildHiZCS");
+            var clearCs = GpuDrivenStressShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenStressShader.ClearArgsCS), "ClearArgsCS");
+            var cullCs = GpuDrivenStressShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenStressShader.CullCS), "CullCS");
+            var vs = GpuDrivenStressShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenStressShader.InstancedVS), "InstancedVS");
+            var ps = GpuDrivenStressShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenStressShader.InstancedPS), "InstancedPS");
 
             _buildHiZPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = buildHiZCs.Bytecode });
             _clearArgsPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });

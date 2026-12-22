@@ -6,20 +6,11 @@ namespace Aibou.Rendering.Shaders;
 /// <summary>Built-in material shader assets and their engine source provider.</summary>
 public sealed class BuiltInMaterialShaderCatalog
 {
-    private const ShaderFeatureFlags SupportedFeatures =
-        ShaderFeatureFlags.Skinned |
-        ShaderFeatureFlags.Morph |
-        ShaderFeatureFlags.AlphaTest |
-        ShaderFeatureFlags.DoubleSided |
-        ShaderFeatureFlags.NormalMap |
-        ShaderFeatureFlags.Emissive |
-        ShaderFeatureFlags.MetalRoughTex;
-
-    private static readonly (string Name, string Hlsl, string Wgsl)[] SurfacePaths =
+    private static readonly (string Name, string SurfacePath)[] SurfacePaths =
     [
-        ("Aibou/Standard", ShaderLibrary.GetGeneratedSurfacePath("Aibou/Standard", wgsl: false), ShaderLibrary.GetGeneratedSurfacePath("Aibou/Standard", wgsl: true)),
-        ("Aibou/MToon", ShaderLibrary.GetGeneratedSurfacePath("Aibou/MToon", wgsl: false), ShaderLibrary.GetGeneratedSurfacePath("Aibou/MToon", wgsl: true)),
-        ("Aibou/Unlit", ShaderLibrary.GetGeneratedSurfacePath("Aibou/Unlit", wgsl: false), ShaderLibrary.GetGeneratedSurfacePath("Aibou/Unlit", wgsl: true))
+        ("Aibou/Standard", ShaderLibrary.GetGeneratedSurfacePath("Aibou/Standard")),
+        ("Aibou/MToon", ShaderLibrary.GetGeneratedSurfacePath("Aibou/MToon")),
+        ("Aibou/Unlit", ShaderLibrary.GetGeneratedSurfacePath("Aibou/Unlit"))
     ];
 
     /// <summary>Gets the standard, MToon, and unlit material shader assets.</summary>
@@ -32,7 +23,7 @@ public sealed class BuiltInMaterialShaderCatalog
     {
         ArgumentNullException.ThrowIfNull(emitter);
         InMemoryShaderSourceProvider generatedSurfaces = new();
-        foreach ((string name, string hlslPath, string wgslPath) in SurfacePaths)
+        foreach ((string name, string surfacePath) in SurfacePaths)
         {
             ShaderGraph graph = name switch
             {
@@ -41,6 +32,8 @@ public sealed class BuiltInMaterialShaderCatalog
                 _ => BuiltInShaderGraphs.Unlit()
             };
             ShaderGraphCompilation compilation = ShaderGraphCompiler.Compile(graph, emitter);
+            string hlslPath = ShaderLibrary.ResolveSurfacePath(surfacePath, wgsl: false);
+            string wgslPath = ShaderLibrary.ResolveSurfacePath(surfacePath, wgsl: true);
             if (!string.IsNullOrEmpty(compilation.Hlsl))
             {
                 generatedSurfaces.SetSource(hlslPath, compilation.Hlsl);
@@ -73,16 +66,10 @@ public sealed class BuiltInMaterialShaderCatalog
         ushort id,
         string name,
         ShadingModelId shadingModel,
-        (string Name, string Hlsl, string Wgsl) paths)
+        (string Name, string SurfacePath) paths)
     {
-        ShaderAsset asset = new(id, name, SupportedFeatures, shadingModel, paths.Hlsl, paths.Wgsl);
-        asset.SetPass(ShaderPassId.ForwardMain, new ShaderPassSource { HlslPath = "Hlsl/Passes/ForwardMain.hlsl", WgslPath = "Wgsl/Passes/ForwardMain.wgsl", VertexEntryPoint = "MainVS", PixelEntryPoint = "MainPS" });
-        asset.SetPass(ShaderPassId.Transparent, new ShaderPassSource { HlslPath = "Hlsl/Passes/Transparent.hlsl", WgslPath = "Wgsl/Passes/Transparent.wgsl", VertexEntryPoint = "MainVS", PixelEntryPoint = "TransparentPS" });
-        asset.SetPass(ShaderPassId.ShadowCaster, new ShaderPassSource { HlslPath = "Hlsl/Passes/ShadowCaster.hlsl", WgslPath = "Wgsl/Passes/ShadowCaster.wgsl", VertexEntryPoint = "ShadowVS", PixelEntryPoint = "ShadowAlphaPS" });
-        asset.SetPass(ShaderPassId.DepthPrePass, new ShaderPassSource { HlslPath = "Hlsl/Passes/DepthPrePass.hlsl", WgslPath = "Wgsl/Passes/DepthPrePass.wgsl", VertexEntryPoint = "DepthVS", PixelEntryPoint = "DepthPS" });
-        asset.SetPass(ShaderPassId.RsmCaster, new ShaderPassSource { HlslPath = "Hlsl/Passes/RsmCaster.hlsl", WgslPath = "Wgsl/Passes/RsmCaster.wgsl", VertexEntryPoint = "RsmVS", PixelEntryPoint = "RsmPS" });
-        asset.SetPass(ShaderPassId.MeshletForward, new ShaderPassSource { HlslPath = "Hlsl/Passes/MeshletForward.hlsl", WgslPath = string.Empty, AmplificationEntryPoint = "MainAS", MeshEntryPoint = "MainMS", PixelEntryPoint = "MainPS" });
-        asset.SetPass(ShaderPassId.Outline, new ShaderPassSource { HlslPath = "Hlsl/Passes/Outline.hlsl", WgslPath = "Wgsl/Passes/Outline.wgsl", VertexEntryPoint = "OutlineVS", PixelEntryPoint = "OutlinePS" });
+        ShaderAsset asset = new(id, name, BuiltInMaterialShaderPassFactory.SupportedFeatures, shadingModel, paths.SurfacePath);
+        BuiltInMaterialShaderPassFactory.ApplyTo(asset);
         return asset;
     }
 }

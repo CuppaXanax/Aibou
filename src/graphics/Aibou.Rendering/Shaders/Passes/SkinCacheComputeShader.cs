@@ -10,7 +10,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// per unique deformed mesh, writing standard 104-byte <c>AibouVertex</c> records into the shared GPU skin cache
 /// so downstream shadow, depth, main, and RSM passes read pre-skinned vertices with zero vertex-shader skinning ALU.
 /// </summary>
-[AibouShader("AibouSkinCache", LogicalPath = "SkinCache", Targets = ShaderTargets.All)]
+[AibouShader("AibouSkinCache", LogicalPath = "SkinCache")]
 internal static partial class SkinCacheComputeShader
 {
     /// <summary>

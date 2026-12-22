@@ -231,7 +231,7 @@ public sealed class NprPipelineTests
         Assert.Contains("ShadeMToonUnlitSurface", mtoon, StringComparison.Ordinal);
         Assert.Contains("ToonSubsurfaceProfile", mtoon, StringComparison.Ordinal);
         Assert.Contains("SampleShadowCascade", mtoon, StringComparison.Ordinal);
-        string main = ShaderGraphTestEmitters.WgslSources.MainSceneWgsl;
+        string main = ShaderGraphTestEmitters.WgslSources.MainScene;
         Assert.Contains("ShadeMToonUnlitSurface", main, StringComparison.Ordinal);
         Assert.Contains("ToonShadingParams", main, StringComparison.Ordinal);
     }

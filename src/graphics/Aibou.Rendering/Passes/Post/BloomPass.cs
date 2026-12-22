@@ -72,17 +72,14 @@ internal sealed class BloomPass : IRenderPass, IManagedPipelinePass
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
-    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    public void Initialize(RendererSubsystem renderer)
     {
         var device = renderer.RhiDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_bloomDownPipeline = _bloomDownPipeline;
         var old_bloomUpPipeline = _bloomUpPipeline;
-        string bloomSource = renderer.ShaderLibrary!.SourceProvider.TryReadSource("Hlsl/Passes/Bloom.hlsl", out string bloomHlsl)
-            ? bloomHlsl : throw new InvalidOperationException("The generated Bloom shader is missing.");
-        var bloomVs = compiler.Compile(new ShaderCompileRequest("AibouBloomVS", BuiltInShaders.SelectSource(device, bloomSource, global::Aibou.Rendering.Shaders.BuiltIn.BloomShader.Wgsl), "BloomVS", ShaderStage.Vertex));
-        var bloomPs = compiler.Compile(new ShaderCompileRequest("AibouBloomPS", BuiltInShaders.SelectSource(device, bloomSource, global::Aibou.Rendering.Shaders.BuiltIn.BloomShader.Wgsl), "BloomPS", ShaderStage.Pixel));
+        var (bloomVs, bloomPs) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.Bloom, renderer, compiler);
         var bloomDesc = new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = bloomVs.Bytecode,

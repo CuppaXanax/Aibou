@@ -493,7 +493,7 @@ Aibou.Rendering.RendererSubsystem.Materials.get -> Aibou.Rendering.Materials.Mat
 Aibou.Rendering.RendererSubsystem.Name.get -> string!
 Aibou.Rendering.RendererSubsystem.Options.get -> Aibou.Rendering.RendererOptions!
 Aibou.Rendering.RendererSubsystem.Presentation.get -> Aibou.Rendering.RenderPresentation
-Aibou.Rendering.RendererSubsystem.ReloadShaders(string? customMainHlslSource = null, string? customPostHlslSource = null) -> void
+Aibou.Rendering.RendererSubsystem.ReloadShaders(Aibou.Shaders.GeneratedShaderModule? customMain = null, Aibou.Shaders.GeneratedShaderModule? customPost = null) -> void
 Aibou.Rendering.RendererSubsystem.ReloadShadersAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Aibou.Rendering.RendererSubsystem.RendererSubsystem(Aibou.Rendering.RendererOptions! options, Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler? compiler = null, Aibou.Content.IContentManager? content = null, Aibou.Core.Deformation.IDeformationProvider? deformationProvider = null, Aibou.Rendering.Shaders.IShaderSourceProvider? shaderSourceOverride = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> void
 Aibou.Rendering.RendererSubsystem.RenderGraphBarriersLastFrame.get -> int
@@ -758,14 +758,11 @@ Aibou.Rendering.Shaders.ShaderAsset.GetPass(Aibou.Rendering.Shaders.ShaderPassId
 Aibou.Rendering.Shaders.ShaderAsset.Graph.get -> Aibou.Rhi.Shaders.Graph.ShaderGraph?
 Aibou.Rendering.Shaders.ShaderAsset.GraphCompilation.get -> Aibou.Rhi.Shaders.Graph.ShaderGraphCompilation?
 Aibou.Rendering.Shaders.ShaderAsset.Id.get -> ushort
-Aibou.Rendering.Shaders.ShaderAsset.LegacyHlslOverride.get -> string?
-Aibou.Rendering.Shaders.ShaderAsset.LegacyHlslOverride.set -> void
 Aibou.Rendering.Shaders.ShaderAsset.Name.get -> string!
 Aibou.Rendering.Shaders.ShaderAsset.SetPass(Aibou.Rendering.Shaders.ShaderPassId pass, Aibou.Rendering.Shaders.ShaderPassSource! source) -> void
-Aibou.Rendering.Shaders.ShaderAsset.ShaderAsset(ushort id, string! name, Aibou.Rendering.Shaders.ShaderFeatureFlags supportedFeatures, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel, string? surfaceHlslPath = null, string? surfaceWgslPath = null) -> void
+Aibou.Rendering.Shaders.ShaderAsset.ShaderAsset(ushort id, string! name, Aibou.Rendering.Shaders.ShaderFeatureFlags supportedFeatures, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel, string? surfacePath = null) -> void
 Aibou.Rendering.Shaders.ShaderAsset.SupportedFeatures.get -> Aibou.Rendering.Shaders.ShaderFeatureFlags
-Aibou.Rendering.Shaders.ShaderAsset.SurfaceHlslPath.get -> string?
-Aibou.Rendering.Shaders.ShaderAsset.SurfaceWgslPath.get -> string?
+Aibou.Rendering.Shaders.ShaderAsset.SurfacePath.get -> string?
 Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Shaders.ShaderFeatureFlags.AlphaTest = 4 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Shaders.ShaderFeatureFlags.DoubleSided = 8 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
@@ -786,7 +783,7 @@ Aibou.Rendering.Shaders.ShaderLibrary.InMemorySources.get -> Aibou.Rendering.Sha
 Aibou.Rendering.Shaders.ShaderLibrary.Pipelines.get -> Aibou.Rendering.Shaders.PipelineVariantCache!
 Aibou.Rendering.Shaders.ShaderLibrary.Preprocessor.get -> Aibou.Rendering.Shaders.ShaderPreprocessor!
 Aibou.Rendering.Shaders.ShaderLibrary.RegisterShaderGraph(Aibou.Rhi.Shaders.Graph.ShaderGraph! graph, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel = Aibou.Rendering.Shaders.ShadingModelId.Pbr, Aibou.Rendering.Shaders.ShaderFeatureFlags? supportedFeatures = null) -> Aibou.Rendering.Shaders.ShaderAsset!
-Aibou.Rendering.Shaders.ShaderLibrary.RegisterSurfaceShader(string! name, string! surfaceHlslPath, string? surfaceWgslPath = null, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel = Aibou.Rendering.Shaders.ShadingModelId.Pbr, Aibou.Rendering.Shaders.ShaderFeatureFlags? supportedFeatures = null) -> Aibou.Rendering.Shaders.ShaderAsset!
+Aibou.Rendering.Shaders.ShaderLibrary.RegisterSurfaceShader(string! name, string! surfacePath, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel = Aibou.Rendering.Shaders.ShadingModelId.Pbr, Aibou.Rendering.Shaders.ShaderFeatureFlags? supportedFeatures = null) -> Aibou.Rendering.Shaders.ShaderAsset!
 Aibou.Rendering.Shaders.ShaderLibrary.ShaderLibrary(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Rendering.Shaders.IShaderSourceProvider? extraProvider = null, bool includeBuiltInShaders = true, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> void
 Aibou.Rendering.Shaders.ShaderLibrary.SourceProvider.get -> Aibou.Rendering.Shaders.CompositeShaderSourceProvider!
 Aibou.Rendering.Shaders.ShaderLibrary.UpdateShaderGraph(Aibou.Rhi.Shaders.Graph.ShaderGraph! graph) -> bool
@@ -803,18 +800,20 @@ Aibou.Rendering.Shaders.ShaderPassId.Transparent = 1 -> Aibou.Rendering.Shaders.
 Aibou.Rendering.Shaders.ShaderPassSource
 Aibou.Rendering.Shaders.ShaderPassSource.AmplificationEntryPoint.get -> string?
 Aibou.Rendering.Shaders.ShaderPassSource.AmplificationEntryPoint.init -> void
-Aibou.Rendering.Shaders.ShaderPassSource.HlslPath.get -> string!
-Aibou.Rendering.Shaders.ShaderPassSource.HlslPath.init -> void
+Aibou.Rendering.Shaders.ShaderPassSource.LogicalPath.get -> string!
+Aibou.Rendering.Shaders.ShaderPassSource.LogicalPath.init -> void
 Aibou.Rendering.Shaders.ShaderPassSource.MeshEntryPoint.get -> string!
 Aibou.Rendering.Shaders.ShaderPassSource.MeshEntryPoint.init -> void
 Aibou.Rendering.Shaders.ShaderPassSource.PipelineKind.get -> Aibou.Rhi.RhiPipelineKind
 Aibou.Rendering.Shaders.ShaderPassSource.PipelineKind.init -> void
 Aibou.Rendering.Shaders.ShaderPassSource.PixelEntryPoint.get -> string!
 Aibou.Rendering.Shaders.ShaderPassSource.PixelEntryPoint.init -> void
+Aibou.Rendering.Shaders.ShaderPassSource.RequiredFeatures.get -> Aibou.Shaders.ShaderFeature
+Aibou.Rendering.Shaders.ShaderPassSource.RequiredFeatures.init -> void
+Aibou.Rendering.Shaders.ShaderPassSource.ResolvePath(Aibou.Rhi.RhiShaderTarget target) -> string!
+Aibou.Rendering.Shaders.ShaderPassSource.Supports(Aibou.Rhi.RhiShaderTarget target) -> bool
 Aibou.Rendering.Shaders.ShaderPassSource.VertexEntryPoint.get -> string!
 Aibou.Rendering.Shaders.ShaderPassSource.VertexEntryPoint.init -> void
-Aibou.Rendering.Shaders.ShaderPassSource.WgslPath.get -> string!
-Aibou.Rendering.Shaders.ShaderPassSource.WgslPath.init -> void
 Aibou.Rendering.Shaders.ShaderPermutationKey
 Aibou.Rendering.Shaders.ShaderPermutationKey.Equals(Aibou.Rendering.Shaders.ShaderPermutationKey other) -> bool
 Aibou.Rendering.Shaders.ShaderPermutationKey.FeatureFlags.get -> Aibou.Rendering.Shaders.ShaderFeatureFlags
@@ -1006,11 +1005,11 @@ const Aibou.Rendering.RootSlots.MorphDeltas = 9 -> uint
 const Aibou.Rendering.RootSlots.ObjectData = 12 -> uint
 const Aibou.Rendering.RootSlots.SmoothedNormals = 10 -> uint
 const Aibou.Rendering.RootSlots.SkinInfluences = 17 -> uint
-const Aibou.Rendering.Shaders.BuiltInShaders.IntegerUpscaleHlslPath = "Hlsl/Passes/IntegerUpscale.hlsl" -> string!
-const Aibou.Rendering.Shaders.BuiltInShaders.LightingHlslPath = "Hlsl/Passes/Lighting.hlsl" -> string!
-const Aibou.Rendering.Shaders.BuiltInShaders.PostProcessHlslPath = "Hlsl/Passes/PostProcess.hlsl" -> string!
-const Aibou.Rendering.Shaders.BuiltInShaders.SpriteBatchHlslPath = "Hlsl/Passes/SpriteBatch.hlsl" -> string!
-const Aibou.Rendering.Shaders.BuiltInShaders.UiOverlayHlslPath = "Hlsl/Passes/UiOverlay.hlsl" -> string!
+const Aibou.Rendering.Shaders.BuiltInShaders.IntegerUpscaleLogicalPath = "Passes/IntegerUpscale" -> string!
+const Aibou.Rendering.Shaders.BuiltInShaders.LightingLogicalPath = "Passes/Lighting" -> string!
+const Aibou.Rendering.Shaders.BuiltInShaders.PostProcessLogicalPath = "Passes/PostProcess" -> string!
+const Aibou.Rendering.Shaders.BuiltInShaders.SpriteBatchLogicalPath = "Passes/SpriteBatch" -> string!
+const Aibou.Rendering.Shaders.BuiltInShaders.UiOverlayLogicalPath = "Passes/UiOverlay" -> string!
 const Aibou.Rendering.Shaders.PipelineVariantCache.TargetLayoutDepthPrePass = 5 -> byte
 const Aibou.Rendering.Shaders.PipelineVariantCache.TargetLayoutForwardMain = 0 -> byte
 const Aibou.Rendering.Shaders.PipelineVariantCache.TargetLayoutOutline = 4 -> byte
@@ -1090,24 +1089,17 @@ static Aibou.Rendering.RenderGraph.RenderGraphResourceId.Invalid.get -> Aibou.Re
 static Aibou.Rendering.RenderScene.SelectLod(Aibou.Content.Assets.AibouMesh! mesh, in System.Numerics.Matrix4x4 worldMatrix, in Aibou.Rendering.CameraState camera, float lodBias) -> int
 static Aibou.Rendering.RenderView.FromCamera(in Aibou.Rendering.CameraState camera) -> Aibou.Rendering.RenderView
 static Aibou.Rendering.Shaders.BuiltInShaders.CreateSources(Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter! emitter) -> Aibou.Rendering.Shaders.BuiltInShaderSources!
-static Aibou.Rendering.Shaders.BuiltInShaders.IntegerUpscaleHlsl.get -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.IntegerUpscaleWgsl.get -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.LightingHlsl.get -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.LightingWgsl.get -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.PostProcessHlsl.get -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.PostProcessWgsl.get -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.SelectSource(Aibou.Rhi.IRhiDevice! device, string! hlsl, string! wgsl) -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.SelectSource(Aibou.Rhi.IRhiDevice! device, string! hlsl, System.Func<string!>! wgsl) -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.SpriteBatchHlsl.get -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.SpriteBatchWgsl.get -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.UiOverlayHlsl.get -> string!
-static Aibou.Rendering.Shaders.BuiltInShaders.UiOverlayWgsl.get -> string!
+static Aibou.Rendering.Shaders.BuiltInShaders.FindModule(string! name) -> Aibou.Shaders.GeneratedShaderModule?
+static Aibou.Rendering.Shaders.BuiltInShaders.IntegerUpscale.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Rendering.Shaders.BuiltInShaders.Lighting.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Rendering.Shaders.BuiltInShaders.PostProcess.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Rendering.Shaders.BuiltInShaders.SpriteBatch.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Rendering.Shaders.BuiltInShaders.UiOverlay.get -> Aibou.Shaders.GeneratedShaderModule!
 Aibou.Rendering.Shaders.BuiltInShaderSources
 Aibou.Rendering.Shaders.BuiltInShaderSources.BuiltInShaderSources(Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter! emitter) -> void
-Aibou.Rendering.Shaders.BuiltInShaderSources.MainSceneHlsl.get -> string!
-Aibou.Rendering.Shaders.BuiltInShaderSources.MainSceneWgsl.get -> string!
-Aibou.Rendering.Shaders.BuiltInShaderSources.RsmCasterWgsl.get -> string!
-Aibou.Rendering.Shaders.BuiltInShaderSources.ShadowCasterWgsl.get -> string!
+Aibou.Rendering.Shaders.BuiltInShaderSources.MainScene.get -> string!
+Aibou.Rendering.Shaders.BuiltInShaderSources.RsmCaster.get -> string!
+Aibou.Rendering.Shaders.BuiltInShaderSources.ShadowCaster.get -> string!
 static Aibou.Rendering.Shaders.Modules.RetroShaderModule.Apply3dfx22BitDacFilter(Aibou.Shaders.Float3 farLeft, Aibou.Shaders.Float3 left, Aibou.Shaders.Float3 center, Aibou.Shaders.Float3 right, Aibou.Shaders.Float3 farRight) -> Aibou.Shaders.Float3
 static Aibou.Rendering.Shaders.Modules.RetroShaderModule.ApplyOrderedBayer2x2Dither(Aibou.Shaders.Float3 color, Aibou.Shaders.Float2 pixelPos, float levels) -> Aibou.Shaders.Float3
 static Aibou.Rendering.Shaders.Modules.RetroShaderModule.ApplyOrderedBayer4x4Dither(Aibou.Shaders.Float3 color, Aibou.Shaders.Float2 pixelPos, float levels) -> Aibou.Shaders.Float3
@@ -1120,12 +1112,11 @@ static Aibou.Rendering.Shaders.RenderStateKey.CreateStencilTest(Aibou.Rhi.RhiCom
 static Aibou.Rendering.Shaders.RenderStateKey.CreateStencilWrite(byte writeMask) -> Aibou.Rendering.Shaders.RenderStateKey
 static Aibou.Rendering.Shaders.RenderStateKey.operator !=(Aibou.Rendering.Shaders.RenderStateKey left, Aibou.Rendering.Shaders.RenderStateKey right) -> bool
 static Aibou.Rendering.Shaders.RenderStateKey.operator ==(Aibou.Rendering.Shaders.RenderStateKey left, Aibou.Rendering.Shaders.RenderStateKey right) -> bool
-static Aibou.Rendering.Shaders.ShaderLibrary.GetGeneratedSurfacePath(string! graphName, bool wgsl) -> string!
+static Aibou.Rendering.Shaders.ShaderLibrary.GetGeneratedSurfacePath(string! graphName) -> string!
 static Aibou.Rendering.Shaders.ShaderPermutationKey.GetPassRelevantFeatures(Aibou.Rendering.Shaders.ShaderPassId pass) -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 static Aibou.Rendering.Shaders.ShaderPermutationKey.Normalize(Aibou.Rendering.Shaders.ShaderFeatureFlags features, Aibou.Rendering.Shaders.ShadingModelId shadingModel, Aibou.Rendering.Shaders.ShaderFeatureFlags templateSupportedFeatures, Aibou.Rendering.Shaders.ShaderPassId pass) -> Aibou.Rendering.Shaders.ShaderPermutationKey
 static Aibou.Rendering.Shaders.ShaderPermutationKey.operator !=(Aibou.Rendering.Shaders.ShaderPermutationKey left, Aibou.Rendering.Shaders.ShaderPermutationKey right) -> bool
 static Aibou.Rendering.Shaders.ShaderPermutationKey.operator ==(Aibou.Rendering.Shaders.ShaderPermutationKey left, Aibou.Rendering.Shaders.ShaderPermutationKey right) -> bool
-static Aibou.Rendering.Shaders.ShaderVariantCache.BuildDefineSet(in Aibou.Rendering.Shaders.ShaderPermutationKey permutation, bool useWgsl) -> System.Collections.Generic.HashSet<string!>!
 static Aibou.Rendering.Shaders.ShaderVariantCache.BuildDefineSet(in Aibou.Rendering.Shaders.ShaderPermutationKey permutation, Aibou.Rhi.RhiShaderTarget target) -> System.Collections.Generic.HashSet<string!>!
 static Aibou.Rendering.Shaders.ShaderVariantKey.operator !=(Aibou.Rendering.Shaders.ShaderVariantKey left, Aibou.Rendering.Shaders.ShaderVariantKey right) -> bool
 static Aibou.Rendering.Shaders.ShaderVariantKey.operator ==(Aibou.Rendering.Shaders.ShaderVariantKey left, Aibou.Rendering.Shaders.ShaderVariantKey right) -> bool
@@ -1389,3 +1380,8 @@ Aibou.Rendering.Materials.MaterialProfileOverrides.TryGetProfile(uint instanceId
 Aibou.Rendering.Materials.MaterialProfileOverrides.TryGetSourceMaterial(uint instanceId, out Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> source) -> bool
 Aibou.Rendering.Materials.MaterialProfileOverrides.TryGetMaterialInstance(uint instanceId, out Aibou.Rendering.Materials.MaterialInstance? instance) -> bool
 Aibou.Rendering.RenderScene.SetMaterial(uint instanceId, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material) -> bool
+Aibou.Rendering.GeneratedShaderModuleCompilation
+static Aibou.Rendering.GeneratedShaderModuleCompilation.CreateShaderCompileRequest(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Rhi.IRhiDevice! device, string! entryPointName, string? requestName = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null) -> Aibou.Rhi.ShaderCompileRequest!
+static Aibou.Rendering.GeneratedShaderModuleCompilation.CreateShaderCompileRequest(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Rhi.RhiShaderTarget target, string! entryPointName, string? requestName = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null) -> Aibou.Rhi.ShaderCompileRequest!
+static Aibou.Rendering.GeneratedShaderModuleCompilation.CompileShader(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Rhi.IRhiDevice! device, Aibou.Core.Hosting.IAibouServiceProvider! services, string! entryPointName, string? requestName = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null) -> Aibou.Rhi.ShaderCompileResult!
+static Aibou.Rendering.GeneratedShaderModuleCompilation.CompileShader(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, string! entryPointName, string? requestName = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null) -> Aibou.Rhi.ShaderCompileResult!

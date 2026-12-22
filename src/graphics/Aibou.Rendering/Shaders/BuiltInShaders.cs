@@ -1,5 +1,6 @@
 using Aibou.Rhi;
 using Aibou.Rhi.Shaders.Graph;
+using Aibou.Shaders;
 using Aibou.Shaders.Generated;
 
 namespace Aibou.Rendering.Shaders;
@@ -15,6 +16,25 @@ namespace Aibou.Rendering.Shaders;
 /// </summary>
 public static class BuiltInShaders
 {
+    /// <summary>Looks up a standalone renderer module by shader name, without choosing a backend.</summary>
+    public static GeneratedShaderModule? FindModule(string name) =>
+        GeneratedShaderRegistry.TryGetModule(name, out var module) ? module : null;
+
+    /// <summary>Gets the full-screen lighting module.</summary>
+    public static GeneratedShaderModule Lighting => Passes.LightingShader.Module;
+
+    /// <summary>Gets the post-processing module.</summary>
+    public static GeneratedShaderModule PostProcess => BuiltIn.PostProcessShader.Module;
+
+    /// <summary>Gets the UI overlay module.</summary>
+    public static GeneratedShaderModule UiOverlay => BuiltIn.UiOverlayShader.Module;
+
+    /// <summary>Gets the sprite module.</summary>
+    public static GeneratedShaderModule SpriteBatch => BuiltIn.SpriteBatchShader.Module;
+
+    /// <summary>Gets the integer upscaling module.</summary>
+    public static GeneratedShaderModule IntegerUpscale => BuiltIn.IntegerUpscaleShader.Module;
+
     /// <summary>
     /// Selects the shader source expected by the active graphics backend.
     /// </summary>
@@ -22,87 +42,102 @@ public static class BuiltInShaders
     /// <param name="hlsl">The HLSL shader source.</param>
     /// <param name="wgsl">The WGSL shader source.</param>
     /// <returns>The source for the active graphics device.</returns>
-    public static string SelectSource(IRhiDevice device, string hlsl, string wgsl) =>
+    internal static string SelectSource(IRhiDevice device, string hlsl, string wgsl) =>
         device.ShaderTarget.IsWgsl ? wgsl : hlsl;
 
     /// <summary>Selects a source while evaluating only the active target's value.</summary>
-    public static string SelectSource(IRhiDevice device, string hlsl, Func<string> wgsl) =>
+    internal static string SelectSource(IRhiDevice device, string hlsl, Func<string> wgsl) =>
         device.ShaderTarget.IsWgsl ? wgsl() : hlsl;
 
-    /// <summary>
-    /// Logical shader source path for the built-in full-screen lighting HLSL pass.
-    /// </summary>
-    public const string LightingHlslPath = "Hlsl/Passes/Lighting.hlsl";
+    internal static string ResolvePath(string logicalPath, RhiShaderTarget target) =>
+        ShaderSourcePathResolver.Resolve(logicalPath, target);
+
+    internal static string ResolveSource(
+        string logicalPath,
+        RhiShaderTarget target,
+        string hlsl,
+        string wgsl,
+        IShaderSourceProvider? overrides = null,
+        IShaderSourceProvider? fallback = null)
+    {
+        string path = ResolvePath(logicalPath, target);
+        if (overrides is not null && overrides.TryReadSource(path, out string overrideSource))
+        {
+            return overrideSource;
+        }
+
+        if (fallback is not null && fallback.TryReadSource(path, out string fallbackSource))
+        {
+            return fallbackSource;
+        }
+
+        return target.IsWgsl ? wgsl : hlsl;
+    }
 
     /// <summary>
-    /// Logical shader source path for the built-in post-processing HLSL pass.
+    /// Language-neutral shader source path for the built-in full-screen lighting pass.
     /// </summary>
-    public const string PostProcessHlslPath = "Hlsl/Passes/PostProcess.hlsl";
+    public const string LightingLogicalPath = "Passes/Lighting";
 
     /// <summary>
-    /// Logical shader source path for the built-in UI overlay HLSL pass.
+    /// Language-neutral shader source path for the built-in post-processing pass.
     /// </summary>
-    public const string UiOverlayHlslPath = "Hlsl/Passes/UiOverlay.hlsl";
+    public const string PostProcessLogicalPath = "Passes/PostProcess";
 
     /// <summary>
-    /// Logical shader source path for the built-in 2D sprite batch HLSL pass.
+    /// Language-neutral shader source path for the built-in UI overlay pass.
     /// </summary>
-    public const string SpriteBatchHlslPath = "Hlsl/Passes/SpriteBatch.hlsl";
+    public const string UiOverlayLogicalPath = "Passes/UiOverlay";
 
     /// <summary>
-    /// Logical shader source path for the built-in integer upscale HLSL pass.
+    /// Language-neutral shader source path for the built-in 2D sprite batch pass.
     /// </summary>
-    public const string IntegerUpscaleHlslPath = "Hlsl/Passes/IntegerUpscale.hlsl";
+    public const string SpriteBatchLogicalPath = "Passes/SpriteBatch";
+
+    /// <summary>
+    /// Language-neutral shader source path for the built-in integer upscale pass.
+    /// </summary>
+    public const string IntegerUpscaleLogicalPath = "Passes/IntegerUpscale";
 
     /// <summary>
     /// Gets the HLSL source for full-screen lighting, sky, IBL, GTAO, and probe GI passes.
     /// </summary>
-    public static string LightingHlsl => Passes.LightingShader.Hlsl;
+    internal static string LightingHlsl => Passes.LightingShader.Hlsl;
 
     /// <summary>
     /// Gets the WGSL source for full-screen lighting, sky, IBL, GTAO, and probe GI passes.
     /// </summary>
-    public static string LightingWgsl => Passes.LightingShader.Wgsl;
+    internal static string LightingWgsl => Passes.LightingShader.Wgsl;
 
     /// <summary>
     /// Gets the HLSL source for the bindless HDR post-processing pass.
     /// </summary>
-    public static string PostProcessHlsl => BuiltIn.PostProcessShader.Hlsl;
+    internal static string PostProcessHlsl => BuiltIn.PostProcessShader.Hlsl;
 
     /// <summary>
     /// Gets the WGSL source for the post-processing pass.
     /// </summary>
-    public static string PostProcessWgsl => BuiltIn.PostProcessShader.Wgsl;
+    internal static string PostProcessWgsl => BuiltIn.PostProcessShader.Wgsl;
 
     /// <summary>
     /// Gets the HLSL source for the immediate-mode 2D UI overlay pass.
     /// </summary>
-    public static string UiOverlayHlsl => BuiltIn.UiOverlayShader.Hlsl;
+    internal static string UiOverlayHlsl => BuiltIn.UiOverlayShader.Hlsl;
 
     /// <summary>
     /// Gets the WGSL source for the UI overlay pass.
     /// </summary>
-    public static string UiOverlayWgsl => BuiltIn.UiOverlayShader.Wgsl;
+    internal static string UiOverlayWgsl => BuiltIn.UiOverlayShader.Wgsl;
 
     /// <summary>
     /// Gets the HLSL source for the 2D batched sprite pass.
     /// </summary>
-    public static string SpriteBatchHlsl => BuiltIn.SpriteBatchShader.Hlsl;
+    internal static string SpriteBatchHlsl => BuiltIn.SpriteBatchShader.Hlsl;
 
     /// <summary>
     /// Gets the WGSL source for the sprite batch pass.
     /// </summary>
-    public static string SpriteBatchWgsl => BuiltIn.SpriteBatchShader.Wgsl;
-
-    /// <summary>
-    /// Gets the HLSL source for the nearest-neighbor integer upscale pass.
-    /// </summary>
-    public static string IntegerUpscaleHlsl => BuiltIn.IntegerUpscaleShader.Hlsl;
-
-    /// <summary>
-    /// Gets the WGSL source for the integer upscale pass.
-    /// </summary>
-    public static string IntegerUpscaleWgsl => BuiltIn.IntegerUpscaleShader.Wgsl;
+    internal static string SpriteBatchWgsl => BuiltIn.SpriteBatchShader.Wgsl;
 
     /// <summary>Creates host-local flattened sources for the built-in graph-backed passes.</summary>
     public static BuiltInShaderSources CreateSources(IShaderGraphEmitter emitter) => new(emitter);

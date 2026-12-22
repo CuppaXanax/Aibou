@@ -8,12 +8,13 @@ using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
+using Aibou.Shaders;
 using Xunit;
 
 namespace Aibou.UnitTests;
 
 /// <summary>
-/// Unit tests for hardware ray tracing RHI contracts, pure-C# shader generation (HLSL SM 6.5 &amp; WGSL fallback),
+/// Unit tests for hardware ray tracing RHI contracts, pure-C# shader generation (HLSL SM 6.5 and target availability),
 /// and graceful fallback when the active device does not support ray tracing.
 /// </summary>
 public sealed class RayTracingTests
@@ -51,11 +52,14 @@ public sealed class RayTracingTests
     }
 
     [Fact]
-    public void RayTracedShadowsShader_GeneratesValidHlslSm65AndWgslFallback()
+    public void RayTracedShadowsShader_GeneratesHlslAndDeclaresRequiredCapabilities()
     {
-        string hlsl = RayTracedShadowsShader.Hlsl;
-        string wgsl = RayTracedShadowsShader.Wgsl;
+        GeneratedShaderModule module = RayTracedShadowsShader.Module;
+        string hlsl = module.GetArtifact(ShaderLanguage.Hlsl)!.Source;
 
+        Assert.Equal(ShaderTargets.Hlsl, module.Targets);
+        Assert.Equal(ShaderFeature.RayTracing | ShaderFeature.BindlessResources, module.RequiredFeatures);
+        Assert.Null(module.GetArtifact(ShaderLanguage.Wgsl));
         Assert.Contains("RaytracingAccelerationStructure", hlsl, StringComparison.Ordinal);
         Assert.Contains("BindlessAccel_space7", hlsl, StringComparison.Ordinal);
         Assert.Contains("BindlessRwTextures_float4_space2", hlsl, StringComparison.Ordinal);
@@ -63,19 +67,17 @@ public sealed class RayTracingTests
         Assert.Contains("TraceRayInline", hlsl, StringComparison.Ordinal);
         Assert.Contains("Proceed()", hlsl, StringComparison.Ordinal);
         Assert.Contains("COMMITTED_TRIANGLE_HIT", hlsl, StringComparison.Ordinal);
-
-        Assert.Contains("aibou_trace_shadow_ray", wgsl, StringComparison.Ordinal);
-        Assert.Contains("return false;", wgsl, StringComparison.Ordinal);
-        Assert.DoesNotContain("RaytracingAccelerationStructure", wgsl, StringComparison.Ordinal);
-        Assert.DoesNotContain("RayQuery<", wgsl, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void RayTracedReflectionsShader_GeneratesValidHlslSm65AndWgslFallback()
+    public void RayTracedReflectionsShader_GeneratesHlslAndDeclaresRequiredCapabilities()
     {
-        string hlsl = RayTracedReflectionsShader.Hlsl;
-        string wgsl = RayTracedReflectionsShader.Wgsl;
+        GeneratedShaderModule module = RayTracedReflectionsShader.Module;
+        string hlsl = module.GetArtifact(ShaderLanguage.Hlsl)!.Source;
 
+        Assert.Equal(ShaderTargets.Hlsl, module.Targets);
+        Assert.Equal(ShaderFeature.RayTracing | ShaderFeature.BindlessResources, module.RequiredFeatures);
+        Assert.Null(module.GetArtifact(ShaderLanguage.Wgsl));
         Assert.Contains("RaytracingAccelerationStructure", hlsl, StringComparison.Ordinal);
         Assert.Contains("struct RayQueryHit", hlsl, StringComparison.Ordinal);
         Assert.Contains("RayQuery<RAY_FLAG_NONE>", hlsl, StringComparison.Ordinal);
@@ -85,11 +87,6 @@ public sealed class RayTracingTests
         Assert.Contains("CommittedInstanceID()", hlsl, StringComparison.Ordinal);
         Assert.Contains("CommittedPrimitiveIndex()", hlsl, StringComparison.Ordinal);
         Assert.Contains("CommittedTriangleBarycentrics()", hlsl, StringComparison.Ordinal);
-
-        Assert.Contains("struct RayQueryHit", wgsl, StringComparison.Ordinal);
-        Assert.Contains("aibou_trace_closest_hit_ray", wgsl, StringComparison.Ordinal);
-        Assert.DoesNotContain("RaytracingAccelerationStructure", wgsl, StringComparison.Ordinal);
-        Assert.DoesNotContain("RayQuery<", wgsl, StringComparison.Ordinal);
     }
 
     [Fact]

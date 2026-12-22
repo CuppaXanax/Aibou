@@ -2,7 +2,7 @@ using Aibou.Shaders;
 
 namespace Aibou.Benchmarks;
 
-[AibouShader(Name = "GpuDrivenProps", Targets = ShaderTargets.Hlsl)]
+[AibouShader(Name = "GpuDrivenProps")]
 internal static partial class GpuDrivenPropsShader
 {
     [ConstantBuffer]

@@ -103,7 +103,7 @@ public sealed class LightingTests
             "LocalShadowTex"
         ];
 
-        string mainWgsl = ShaderGraphTestEmitters.WgslSources.MainSceneWgsl;
+        string mainWgsl = ShaderGraphTestEmitters.WgslSources.MainScene;
         string lightingWgsl = BuiltInShaders.LightingWgsl;
 
         AssertStructFields(mainWgsl, "LightingConstants", expectedFields);
@@ -766,7 +766,7 @@ public sealed class LightingTests
         Assert.Contains("colorFormat3", pipelines, StringComparison.Ordinal);
 
         // Verify the generated main scene WGSL @group(2) bindings match lightingGroup2Layout types 1:1
-        string wgsl = ShaderGraphTestEmitters.WgslSources.MainSceneWgsl;
+        string wgsl = ShaderGraphTestEmitters.WgslSources.MainScene;
         Assert.Contains("@group(2) @binding(0) var shadowMapTex : texture_depth_2d;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(1) var shadowSampler : sampler;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(2) var iblAtlasTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);

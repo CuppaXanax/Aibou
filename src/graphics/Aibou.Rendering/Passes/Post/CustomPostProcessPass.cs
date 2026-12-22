@@ -157,7 +157,7 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
         }
     }
 
-    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null) => _device = renderer.RhiDevice;
+    public void Initialize(RendererSubsystem renderer) => _device = renderer.RhiDevice;
 
     public void Dispose()
     {

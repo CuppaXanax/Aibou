@@ -7,7 +7,7 @@ namespace Aibou.Rendering.Shaders;
 /// Screen-space reflections using linear view-space raymarching with binary refinement,
 /// thickness rejection, screen-edge fade, and Schlick Fresnel energy-preserving blending.
 /// </summary>
-[AibouShader("AibouSsr", LogicalPath = "Passes/Ssr", Targets = ShaderTargets.All)]
+[AibouShader("AibouSsr", LogicalPath = "Passes/Ssr")]
 internal static partial class SsrShader
 {
     [ConstantBuffer]

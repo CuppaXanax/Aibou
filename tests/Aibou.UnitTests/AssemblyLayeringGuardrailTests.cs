@@ -32,6 +32,15 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.Null(typeof(AibouShaderAttribute).GetProperty("WgslPath"));
         Assert.Null(typeof(ShaderModuleAttribute).GetProperty("HlslPath"));
         Assert.Null(typeof(ShaderModuleAttribute).GetProperty("WgslPath"));
+        Assert.Null(typeof(ShaderPassSource).GetProperty("HlslPath"));
+        Assert.Null(typeof(ShaderPassSource).GetProperty("WgslPath"));
+        Assert.Null(typeof(ShaderPassSource).GetProperty("SupportsWgsl"));
+        Assert.NotNull(typeof(ShaderPassSource).GetProperty("LogicalPath"));
+        Assert.NotNull(typeof(ShaderPassSource).GetProperty("RequiredFeatures"));
+        Assert.Null(typeof(ShaderAsset).GetProperty("SurfaceHlslPath"));
+        Assert.Null(typeof(ShaderAsset).GetProperty("SurfaceWgslPath"));
+        Assert.Null(typeof(ShaderAsset).GetProperty("LegacyHlslOverride"));
+        Assert.NotNull(typeof(ShaderAsset).GetProperty("SurfacePath"));
     }
 
     private static readonly Dictionary<string, string[]> AllowedDependencies = new(StringComparer.Ordinal)
@@ -335,7 +344,8 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.SpriteBatchHlsl));
 
         var overrides = new InMemoryShaderSourceProvider();
-        overrides.SetSource(BuiltInShaders.PostProcessHlslPath, "// custom post override");
+        const string postProcessPath = "Wgsl/Passes/PostProcess.wgsl";
+        overrides.SetSource(postProcessPath, "// custom post override");
 
         using IAibouHost host = AibouHostBuilder.Create()
             .AddSingleton<IRhiDevice>(_ => new WebGpuRhiDevice(new WebGpuRhiOptions()))
@@ -348,7 +358,7 @@ public sealed class AssemblyLayeringGuardrailTests
 
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         Assert.NotNull(renderer.ShaderLibrary);
-        Assert.True(renderer.ShaderLibrary!.SourceProvider.TryReadSource(BuiltInShaders.PostProcessHlslPath, out string resolved));
+        Assert.True(renderer.ShaderLibrary!.SourceProvider.TryReadSource(postProcessPath, out string resolved));
         Assert.Equal("// custom post override", resolved);
     }
 

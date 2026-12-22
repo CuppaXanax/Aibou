@@ -21,6 +21,22 @@ public sealed class GeneratedShaderModule
         string name,
         IReadOnlyList<GeneratedShaderArtifact> artifacts,
         IReadOnlyList<GeneratedShaderEntry> entries)
+        : this(name, artifacts, entries, ShaderFeature.None)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a generated shader module with explicit module-wide feature requirements.
+    /// </summary>
+    /// <param name="name">The logical module name.</param>
+    /// <param name="artifacts">The generated representations of the module.</param>
+    /// <param name="entries">The entry points of the module.</param>
+    /// <param name="requiredFeatures">The explicit semantic feature requirements of the module.</param>
+    public GeneratedShaderModule(
+        string name,
+        IReadOnlyList<GeneratedShaderArtifact> artifacts,
+        IReadOnlyList<GeneratedShaderEntry> entries,
+        ShaderFeature requiredFeatures)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(artifacts);
@@ -28,6 +44,13 @@ public sealed class GeneratedShaderModule
         Name = name;
         Artifacts = artifacts;
         Entries = entries;
+        foreach (GeneratedShaderEntry entry in entries)
+        {
+            ArgumentNullException.ThrowIfNull(entry);
+            requiredFeatures |= entry.RequiredFeatures;
+        }
+
+        RequiredFeatures = requiredFeatures;
         ShaderTargets targets = ShaderTargets.None;
         foreach (GeneratedShaderArtifact artifact in artifacts)
         {
@@ -57,6 +80,11 @@ public sealed class GeneratedShaderModule
     /// Gets the target flags derived from the languages of the generated artifacts.
     /// </summary>
     public ShaderTargets Targets { get; }
+
+    /// <summary>
+    /// Gets the semantic feature requirements of this module, including the requirements of its entry points.
+    /// </summary>
+    public ShaderFeature RequiredFeatures { get; }
 
     /// <summary>
     /// Gets the entry points of the module.

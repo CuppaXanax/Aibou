@@ -2,7 +2,7 @@ using Aibou.Shaders;
 
 namespace Aibou.Benchmarks;
 
-[AibouShader(Name = "GpuDrivenStress", Targets = ShaderTargets.Hlsl)]
+[AibouShader(Name = "GpuDrivenStress")]
 internal static partial class GpuDrivenStressShader
 {
     [ConstantBuffer]

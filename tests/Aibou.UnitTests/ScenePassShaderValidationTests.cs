@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
 using Aibou.Rhi.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Generated;
@@ -64,7 +65,7 @@ public sealed class ScenePassShaderValidationTests
             ShaderPreprocessor preprocessor = CreatePreprocessor(graph, wgsl: false, out Dictionary<string, string> virtualIncludes);
             foreach (ShaderFeatureFlags features in Permutations)
             {
-                HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(features, model), useWgsl: false);
+                HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(features, model), RhiShaderTarget.Hlsl6_6);
                 foreach ((string path, string[] entries) in HlslPasses)
                 {
                     string flattened = preprocessor.Preprocess(path, defines, virtualIncludes, emitLineDirectives: false);
@@ -116,7 +117,7 @@ public sealed class ScenePassShaderValidationTests
             ShaderPreprocessor preprocessor = CreatePreprocessor(graph, wgsl: true, out Dictionary<string, string> virtualIncludes);
             foreach (ShaderFeatureFlags features in Permutations)
             {
-                HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(features, model), useWgsl: true);
+                HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(features, model), RhiShaderTarget.Wgsl);
                 foreach (string path in WgslPasses)
                 {
                     string flattened = preprocessor.Preprocess(path, defines, virtualIncludes, emitLineDirectives: false);
@@ -139,9 +140,9 @@ public sealed class ScenePassShaderValidationTests
 
         foreach ((string name, string wgsl) in new[]
         {
-            ("BuiltInMainScene", ShaderGraphTestEmitters.WgslSources.MainSceneWgsl),
-            ("BuiltInShadowCaster", ShaderGraphTestEmitters.WgslSources.ShadowCasterWgsl),
-            ("BuiltInRsmCaster", ShaderGraphTestEmitters.WgslSources.RsmCasterWgsl),
+            ("BuiltInMainScene", ShaderGraphTestEmitters.WgslSources.MainScene),
+            ("BuiltInShadowCaster", ShaderGraphTestEmitters.WgslSources.ShadowCaster),
+            ("BuiltInRsmCaster", ShaderGraphTestEmitters.WgslSources.RsmCaster),
         })
         {
             string file = Path.Combine(workDir, name + ".wgsl");
@@ -196,7 +197,7 @@ public sealed class ScenePassShaderValidationTests
         Directory.CreateDirectory(tempDir);
         try
         {
-            HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Pbr), useWgsl: true);
+            HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Pbr), RhiShaderTarget.Wgsl);
             foreach (ShaderGraph graph in new[] { orb, pedestal })
             {
                 ShaderPreprocessor preprocessor = CreatePreprocessor(graph, wgsl: true, out Dictionary<string, string> virtualIncludes);

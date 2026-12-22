@@ -4,6 +4,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.Shaders.Graph;
+using Aibou.Shaders;
 
 namespace Aibou.Shaders.Cooker;
 
@@ -100,17 +101,34 @@ public sealed record ShaderSetExtraRequest(
     ShaderCompileRequest Request,
     ShaderCapabilityFlags RequiredCapabilities = ShaderCapabilityFlags.None);
 
+/// <summary>Adds a generated shader module entry needed by a dynamic path.</summary>
+public sealed record ShaderSetExtraGeneratedShaderEntry(
+    GeneratedShaderModule Module,
+    string EntryPoint,
+    ShaderCapabilityFlags RequiredCapabilities = ShaderCapabilityFlags.None,
+    string? RequestName = null,
+    IReadOnlyDictionary<string, string>? Defines = null);
+
 /// <summary>
 /// Describes all shader assets, materials, render tiers and explicit dynamic extras that a game ships.
 /// </summary>
 public sealed class ShaderSet
 {
+    private static readonly ShaderFeatureFlags[] DrawFeatureCombinations =
+    [
+        ShaderFeatureFlags.None,
+        ShaderFeatureFlags.Skinned,
+        ShaderFeatureFlags.Morph,
+        ShaderFeatureFlags.Skinned | ShaderFeatureFlags.Morph
+    ];
+
     private readonly ShaderAsset[] _shaders;
     private readonly ShaderSetMaterial[] _materials;
     private readonly ShaderSetTier[] _tiers;
     private readonly ShaderSetExtraPipelineVariant[] _extraPipelines;
     private readonly ShaderSetExtraShaderVariant[] _extraShaderVariants;
     private readonly ShaderSetExtraRequest[] _extraRequests;
+    private readonly ShaderSetExtraGeneratedShaderEntry[] _extraGeneratedShaderEntries;
     private readonly ShaderCompileRequest[] _builtInRequests;
     private readonly Dictionary<ushort, ShaderAsset> _assetsById;
 
@@ -121,8 +139,17 @@ public sealed class ShaderSet
         IEnumerable<ShaderSetTier> tiers,
         IEnumerable<ShaderSetExtraPipelineVariant>? extraPipelines = null,
         IEnumerable<ShaderSetExtraShaderVariant>? extraShaderVariants = null,
-        IEnumerable<ShaderSetExtraRequest>? extraRequests = null)
-        : this(shaders, materials, tiers, extraPipelines, extraShaderVariants, extraRequests, builtInRequests: null)
+        IEnumerable<ShaderSetExtraRequest>? extraRequests = null,
+        IEnumerable<ShaderSetExtraGeneratedShaderEntry>? extraGeneratedShaderEntries = null)
+        : this(
+            shaders,
+            materials,
+            tiers,
+            extraPipelines,
+            extraShaderVariants,
+            extraRequests,
+            extraGeneratedShaderEntries,
+            builtInRequests: null)
     {
     }
 
@@ -133,6 +160,7 @@ public sealed class ShaderSet
         IEnumerable<ShaderSetExtraPipelineVariant>? extraPipelines,
         IEnumerable<ShaderSetExtraShaderVariant>? extraShaderVariants,
         IEnumerable<ShaderSetExtraRequest>? extraRequests,
+        IEnumerable<ShaderSetExtraGeneratedShaderEntry>? extraGeneratedShaderEntries,
         IEnumerable<ShaderCompileRequest>? builtInRequests)
     {
         ArgumentNullException.ThrowIfNull(shaders);
@@ -145,6 +173,7 @@ public sealed class ShaderSet
         _extraPipelines = extraPipelines?.ToArray() ?? [];
         _extraShaderVariants = extraShaderVariants?.ToArray() ?? [];
         _extraRequests = extraRequests?.ToArray() ?? [];
+        _extraGeneratedShaderEntries = extraGeneratedShaderEntries?.ToArray() ?? [];
         _builtInRequests = builtInRequests?.ToArray() ?? [];
         if (_tiers.Length == 0)
         {
@@ -176,6 +205,22 @@ public sealed class ShaderSet
                 throw new ArgumentException($"Duplicate shader-set material '{material.Name}'.", nameof(materials));
             }
         }
+        foreach (ShaderSetExtraGeneratedShaderEntry extra in _extraGeneratedShaderEntries)
+        {
+            ArgumentNullException.ThrowIfNull(extra);
+            ArgumentNullException.ThrowIfNull(extra.Module);
+            ArgumentException.ThrowIfNullOrWhiteSpace(extra.EntryPoint);
+            if (extra.RequestName is not null)
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(extra.RequestName);
+            }
+            if (extra.Module.FindEntry(extra.EntryPoint) is null)
+            {
+                throw new ArgumentException(
+                    $"Generated shader module '{extra.Module.Name}' has no entry point '{extra.EntryPoint}'.",
+                    nameof(extraGeneratedShaderEntries));
+            }
+        }
     }
 
     /// <summary>Creates a shader set using renderer-owned pass and built-in request requirements.</summary>
@@ -190,7 +235,8 @@ public sealed class ShaderSet
         IShaderGraphEmitter? graphEmitter = null,
         IEnumerable<ShaderSetExtraPipelineVariant>? extraPipelines = null,
         IEnumerable<ShaderSetExtraShaderVariant>? extraShaderVariants = null,
-        IEnumerable<ShaderSetExtraRequest>? extraRequests = null)
+        IEnumerable<ShaderSetExtraRequest>? extraRequests = null,
+        IEnumerable<ShaderSetExtraGeneratedShaderEntry>? extraGeneratedShaderEntries = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(tiers);
@@ -229,6 +275,7 @@ public sealed class ShaderSet
             extraPipelines,
             extraShaderVariants,
             extraRequests,
+            extraGeneratedShaderEntries,
             builtInRequests);
     }
 
@@ -250,26 +297,37 @@ public sealed class ShaderSet
                 }
                 foreach (ShaderSetMaterial material in _materials.OrderBy(static material => material.Name, StringComparer.Ordinal))
                 {
-                    if (pass.BlendMode is { } blend && material.State.BlendMode != blend)
-                    {
-                        continue;
-                    }
-                    if (material.Shader.GetPass(pass.Pass) is null)
+                    ShaderPassSource? passSource = material.Shader.GetPass(pass.Pass);
+                    if (passSource is null)
                     {
                         throw new InvalidOperationException(
                             $"Shader '{material.Shader.Name}' has no '{pass.Pass}' pass requested by tier '{tier.Name}' for material '{material.Name}'.");
                     }
-                    ShaderPermutationKey permutation = ShaderPermutationKey.Normalize(
-                        material.Features,
-                        material.ShadingModel,
-                        material.Shader.SupportedFeatures,
-                        pass.Pass);
-                    variants.Add(new PipelineVariantKey(
-                        material.Shader.Id,
-                        pass.Pass,
-                        pass.TargetLayoutId,
-                        material.State,
-                        permutation));
+                    if (!Supports(tier.Capabilities, ToCapabilities(passSource.RequiredFeatures)))
+                    {
+                        continue;
+                    }
+                    if (pass.BlendMode is { } blend && material.State.BlendMode != blend)
+                    {
+                        continue;
+                    }
+                    ShaderFeatureFlags materialFeatures = pass.Pass == ShaderPassId.Outline
+                        ? material.Features & ShaderFeatureFlags.AlphaTest
+                        : material.Features;
+                    foreach (ShaderFeatureFlags drawFeatures in DrawFeatureCombinations)
+                    {
+                        ShaderPermutationKey permutation = ShaderPermutationKey.Normalize(
+                            materialFeatures | drawFeatures,
+                            material.ShadingModel,
+                            material.Shader.SupportedFeatures,
+                            pass.Pass);
+                        variants.Add(new PipelineVariantKey(
+                            material.Shader.Id,
+                            pass.Pass,
+                            pass.TargetLayoutId,
+                            material.State,
+                            permutation));
+                    }
                 }
             }
         }
@@ -279,7 +337,17 @@ public sealed class ShaderSet
             if (IsDeclared(extra.RequiredCapabilities))
             {
                 ValidateShader(extra.Key.ShaderId, "extra pipeline");
-                variants.Add(extra.Key);
+                ShaderAsset shader = _assetsById[extra.Key.ShaderId];
+                ShaderPassSource? pass = shader.GetPass(extra.Key.Pass);
+                if (pass is null)
+                {
+                    throw new InvalidOperationException(
+                        $"Shader '{shader.Name}' does not define pass '{extra.Key.Pass}' requested by an extra pipeline.");
+                }
+                if (IsDeclared(extra.RequiredCapabilities | ToCapabilities(pass.RequiredFeatures)))
+                {
+                    variants.Add(extra.Key);
+                }
             }
         }
 
@@ -298,11 +366,40 @@ public sealed class ShaderSet
     internal ShaderAsset? GetShader(ushort shaderId) =>
         _assetsById.TryGetValue(shaderId, out ShaderAsset? shader) ? shader : null;
 
-    internal IEnumerable<ShaderSetExtraShaderVariant> DeclaredExtraShaderVariants =>
-        _extraShaderVariants.Where(extra => IsDeclared(extra.RequiredCapabilities));
+    internal IEnumerable<ShaderSetExtraShaderVariant> DeclaredExtraShaderVariants
+    {
+        get
+        {
+            foreach (ShaderSetExtraShaderVariant extra in _extraShaderVariants)
+            {
+                if (!IsDeclared(extra.RequiredCapabilities))
+                {
+                    continue;
+                }
+
+                ValidateShader(extra.Key.ShaderId, "extra shader variant");
+                ShaderAsset shader = _assetsById[extra.Key.ShaderId];
+                ShaderPassSource? pass = shader.GetPass(extra.Key.Pass);
+                if (pass is null)
+                {
+                    throw new InvalidOperationException(
+                        $"Shader '{shader.Name}' does not define pass '{extra.Key.Pass}' requested by an extra shader variant.");
+                }
+                if (IsDeclared(extra.RequiredCapabilities | ToCapabilities(pass.RequiredFeatures)))
+                {
+                    yield return extra;
+                }
+            }
+        }
+    }
 
     internal IEnumerable<ShaderSetExtraRequest> DeclaredExtraRequests =>
         _extraRequests.Where(extra => IsDeclared(extra.RequiredCapabilities));
+
+    internal IEnumerable<ShaderSetExtraGeneratedShaderEntry> DeclaredExtraGeneratedShaderEntries =>
+        _extraGeneratedShaderEntries.Where(extra =>
+            IsDeclared(extra.RequiredCapabilities | ToCapabilities(
+                extra.Module.RequiredFeatures | extra.Module.FindEntry(extra.EntryPoint)!.RequiredFeatures)));
 
     internal ReadOnlySpan<ShaderCompileRequest> BuiltInRequests => _builtInRequests;
 
@@ -378,4 +475,22 @@ public sealed class ShaderSet
 
     private static bool Supports(ShaderCapabilityFlags available, ShaderCapabilityFlags required) =>
         (available & required) == required;
+
+    private static ShaderCapabilityFlags ToCapabilities(ShaderFeature features)
+    {
+        ShaderCapabilityFlags capabilities = ShaderCapabilityFlags.None;
+        if ((features & ShaderFeature.MeshShaders) != 0)
+        {
+            capabilities |= ShaderCapabilityFlags.MeshShaders;
+        }
+        if ((features & ShaderFeature.RayTracing) != 0)
+        {
+            capabilities |= ShaderCapabilityFlags.RayTracing;
+        }
+        if ((features & (ShaderFeature.Int64 | ShaderFeature.BindlessResources)) != 0)
+        {
+            capabilities |= ShaderCapabilityFlags.ShaderModel66;
+        }
+        return capabilities;
+    }
 }

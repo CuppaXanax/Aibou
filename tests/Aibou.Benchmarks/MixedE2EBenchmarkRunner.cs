@@ -345,10 +345,10 @@ public static class MixedE2EBenchmarkRunner
             _argsBuf = rhi.CreateBuffer(new RhiBufferDesc(64, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, 20));
             _cb = rhi.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload));
 
-            var clearCs = compiler.Compile(new ShaderCompileRequest("E2EClearCS", GpuDrivenPropsShader.Hlsl, "ClearCS", ShaderStage.Compute));
-            var cullCs = compiler.Compile(new ShaderCompileRequest("E2ECullCS", GpuDrivenPropsShader.Hlsl, "CullCS", ShaderStage.Compute));
-            var vs = compiler.Compile(new ShaderCompileRequest("E2EPropVS", GpuDrivenPropsShader.Hlsl, "PropVS", ShaderStage.Vertex));
-            var ps = compiler.Compile(new ShaderCompileRequest("E2EPropPS", GpuDrivenPropsShader.Hlsl, "PropPS", ShaderStage.Pixel));
+            var clearCs = GpuDrivenPropsShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenPropsShader.ClearCS), "E2EClearCS");
+            var cullCs = GpuDrivenPropsShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenPropsShader.CullCS), "E2ECullCS");
+            var vs = GpuDrivenPropsShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenPropsShader.PropVS), "E2EPropVS");
+            var ps = GpuDrivenPropsShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenPropsShader.PropPS), "E2EPropPS");
 
             _clearPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });
             _cullPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = cullCs.Bytecode });

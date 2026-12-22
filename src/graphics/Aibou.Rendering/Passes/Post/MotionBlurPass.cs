@@ -77,17 +77,13 @@ internal sealed class MotionBlurPass : IRenderPass, IManagedPipelinePass
             ctx.GetTexture(_target));
 
     /// <inheritdoc />
-    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    public void Initialize(RendererSubsystem renderer)
     {
         var device = renderer.RhiDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var oldPipeline = _motionBlurPipeline;
-        string source = renderer.ShaderLibrary is not null &&
-            renderer.ShaderLibrary.SourceProvider.TryReadSource("Hlsl/Passes/MotionBlur.hlsl", out string resolved)
-            ? resolved : MotionBlurShader.Hlsl;
-        var vs = compiler.Compile(new ShaderCompileRequest("AibouMotionBlurVS", BuiltInShaders.SelectSource(device, source, MotionBlurShader.Wgsl), "MotionBlurVS", ShaderStage.Vertex));
-        var ps = compiler.Compile(new ShaderCompileRequest("AibouMotionBlurPS", BuiltInShaders.SelectSource(device, source, MotionBlurShader.Wgsl), "MotionBlurPS", ShaderStage.Pixel));
+        var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.MotionBlur, renderer, compiler);
         _motionBlurPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs.Bytecode,

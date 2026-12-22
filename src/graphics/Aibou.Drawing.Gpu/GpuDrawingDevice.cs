@@ -34,18 +34,22 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         Device = device;
         _compiler = compiler;
         GlyphAtlas = new GpuGlyphAtlas(device);
-        ShaderLanguage language = device.ShaderTarget.Language == RhiShaderLanguage.Wgsl
-            ? ShaderLanguage.Wgsl
-            : ShaderLanguage.Hlsl;
-        if (!DrawingShaders.TryGetArtifact(DrawingShaders.Fill, language, out GeneratedShaderArtifact? artifact))
+        ShaderLanguage language = device.ShaderTarget.Language switch
+        {
+            RhiShaderLanguage.Hlsl => ShaderLanguage.Hlsl,
+            RhiShaderLanguage.Wgsl => ShaderLanguage.Wgsl,
+            _ => throw new NotSupportedException($"Unsupported drawing shader target: {device.ShaderTarget.Language}.")
+        };
+        if (!DrawingShaders.Fill.TryGetArtifact(language, out GeneratedShaderArtifact? artifact))
         {
             throw new InvalidOperationException("The generated drawing shader artifact is unavailable.");
         }
 
+        string profile = device.ShaderTarget.IsWgsl ? device.ShaderTarget.Profile : artifact.Profile!;
         _vertexBytecode = compiler.Compile(new ShaderCompileRequest(
-            "AibouDrawingFillVS", artifact!.Source, "FillVS", ShaderStage.Vertex)).Bytecode;
+            DrawingShaders.Fill.Name, artifact.Source, nameof(DrawingFillShader.FillVS), ShaderStage.Vertex, TargetProfile: profile)).Bytecode;
         _pixelBytecode = compiler.Compile(new ShaderCompileRequest(
-            "AibouDrawingFillPS", artifact!.Source, "FillPS", ShaderStage.Pixel)).Bytecode;
+            DrawingShaders.Fill.Name, artifact.Source, nameof(DrawingFillShader.FillPS), ShaderStage.Pixel, TargetProfile: profile)).Bytecode;
         try
         {
             for (int i = 0; i < _vertexBuffers.Length; i++)

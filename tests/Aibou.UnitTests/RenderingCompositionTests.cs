@@ -320,11 +320,11 @@ public sealed class RenderingCompositionTests
         Assert.NotSame(first.RendererMetrics, second.RendererMetrics);
         Assert.NotEqual(first.RendererMetrics.InstanceId, second.RendererMetrics.InstanceId);
         Assert.NotSame(first.BuiltInShaderSources, second.BuiltInShaderSources);
-        string firstShader = first.BuiltInShaderSources!.MainSceneHlsl;
-        string secondShader = second.BuiltInShaderSources!.MainSceneHlsl;
+        string firstShader = first.BuiltInShaderSources!.MainScene;
+        string secondShader = second.BuiltInShaderSources!.MainScene;
         Assert.Equal(firstShader, secondShader);
         Assert.NotSame(firstShader, secondShader);
-        Assert.Same(firstShader, first.BuiltInShaderSources!.MainSceneHlsl);
+        Assert.Same(firstShader, first.BuiltInShaderSources!.MainScene);
         first.RendererMetrics.UpdateGpuResidency(128, 2);
         second.RendererMetrics.UpdateGpuResidency(512, 3);
         Assert.Equal(128, first.RendererMetrics.GpuAssetResidentBytes);

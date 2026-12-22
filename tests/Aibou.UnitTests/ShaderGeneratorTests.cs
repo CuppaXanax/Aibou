@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text;
 using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
 using Aibou.Rhi.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Generated;
@@ -40,9 +41,11 @@ public sealed class ShaderGeneratorTests
         {
             new GeneratedShaderArtifact(ShaderLanguage.Wgsl, "wgsl source", "Wgsl/Test.wgsl"),
             futureArtifact,
-        }, Array.Empty<GeneratedShaderEntry>());
+        }, new[] { new GeneratedShaderEntry("Main", ShaderStageKind.Compute, RequiredFeatures: ShaderFeature.RayTracing) },
+            ShaderFeature.Int64);
 
         Assert.Equal(ShaderTargets.Wgsl | (ShaderTargets)4, module.Targets);
+        Assert.Equal(ShaderFeature.Int64 | ShaderFeature.RayTracing, module.RequiredFeatures);
         Assert.Equal(2, module.Artifacts.Count);
         Assert.Same(futureArtifact, module.GetArtifact((ShaderLanguage)2));
         Assert.Equal("3.1", futureArtifact.Profile);
@@ -73,13 +76,42 @@ public sealed class ShaderGeneratorTests
         run.AssertNoDiagnostics();
         Assert.Contains("../Aibou/Test.hlsli", run.Source("CustomShader"));
         Assert.Contains("../Aibou/Test.wgsli", run.Source("CustomShader"));
-        string registry = run.GeneratedSources.Single(s => s.HintName.Contains("Registry", StringComparison.Ordinal)).SourceText.ToString();
-        Assert.Contains("global::TestShaders.CustomShader.Module.Artifacts", registry);
-        Assert.Contains("global::TestShaders.TestModule.Module.Artifacts", registry);
-        Assert.Contains("Hlsl/Passes/Custom.hlsl", run.Source("CustomShader"));
-        Assert.Contains("Wgsl/Passes/Custom.wgsl", run.Source("CustomShader"));
-        Assert.Contains("Hlsl/Aibou/Test.hlsli", run.Source("TestModule"));
-        Assert.Contains("Wgsl/Aibou/Test.wgsli", run.Source("TestModule"));
+    }
+
+    [Fact]
+    public void SharedSourceModule_ExternalBindlessBinding_DoesNotRemoveWgslArtifact()
+    {
+        GeneratorRun run = Run("""
+            [ShaderModule("Aibou/Bindings")]
+            internal static partial class BindingsModule
+            {
+                [ConstantBuffer]
+                [ShaderBinding(0, 0)]
+                internal static BindingConstants Constants;
+
+                [ShaderBinding(1, 0, BindlessIndexField = "Constants.Index")]
+                internal static GpuStructuredBuffer<uint> Buffer;
+
+                internal struct BindingConstants
+                {
+                    public uint Index;
+                    public uint Padding0;
+                    public uint Padding1;
+                    public uint Padding2;
+                }
+            }
+
+            [ShaderModule("Aibou/Lighting/Csm")]
+            internal static partial class CsmModule
+            {
+                internal static uint ReadFirst() => BindingsModule.Buffer[0u];
+            }
+            """);
+
+        run.AssertNoDiagnostics();
+        string csmSource = run.Source("CsmModule");
+        Assert.Contains("Bindings.wgsli", csmSource);
+        Assert.Contains("ShaderLanguage.Wgsl, Wgsl, \"Wgsl/Aibou/Lighting/Csm.wgsli\"", csmSource);
     }
 
     [Fact]
@@ -304,7 +336,7 @@ public sealed class ShaderGeneratorTests
     }
 
     [Fact]
-    public void UlongAtomicsInWgslTarget_ReportAibou010_ButHlslOnlyShadersUseShaderModel66()
+    public void UlongAtomics_OmitWgslArtifactAndPreserveUnrelatedDiagnostics()
     {
         const string body = """
                 [ShaderBinding(0, 0)]
@@ -316,17 +348,32 @@ public sealed class ShaderGeneratorTests
                 {
                     GpuInterlocked.Max(ref Target[id.x], (ulong)id.x);
                 }
+
+                [ShaderEntry(ShaderStageKind.Compute)]
+                [NumThreads(64)]
+                public static void SafeCS([SvDispatchThreadId] UInt3 id)
+                {
+                }
             }
             """;
 
-        GeneratorRun both = Run("[AibouShader(Name = \"Atom\")]\ninternal static partial class AtomShader\n{\n" + body);
-        both.AssertDiagnostic("AIBOU010");
-
-        GeneratorRun hlslOnly = Run("[AibouShader(Name = \"Atom\", Targets = ShaderTargets.Hlsl)]\ninternal static partial class AtomShader\n{\n" + body);
-        hlslOnly.AssertNoDiagnostics();
-        Assert.Contains("InterlockedMax", hlslOnly.Const("Hlsl"));
-        Assert.Null(hlslOnly.TryConst("Wgsl"));
-        Assert.Contains("\"6_6\"", hlslOnly.Source("AtomShader"));
+        GeneratorRun run = Run("[AibouShader(Name = \"Atom\")]\ninternal static partial class AtomShader\n{\n" +
+            body.Replace("GpuInterlocked.Max(ref Target[id.x], (ulong)id.x);",
+                "GpuInterlocked.Max(ref Target[id.x], (ulong)id.x);\n                    Float4x4 left = default;\n                    Float4x4 right = default;\n                    Float4x4 product = left * right;",
+                StringComparison.Ordinal) +
+            "\n");
+        run.AssertDiagnostic("AIBOU030");
+        Assert.DoesNotContain(run.Diagnostics, diagnostic => diagnostic.Id == "AIBOU010");
+        Assert.Contains("InterlockedMax", run.Const("Hlsl"));
+        Assert.Null(run.TryConst("Wgsl"));
+        Assert.Contains("\"6_6\"", run.Source("AtomShader"));
+        string generated = run.Source("AtomShader");
+        Assert.Contains(
+            "GeneratedShaderEntry(\"MainCS\", (global::Aibou.Shaders.ShaderStageKind)2, 64, 1, 1, (global::Aibou.Shaders.ShaderFeature)1)",
+            generated);
+        Assert.Contains(
+            "GeneratedShaderEntry(\"SafeCS\", (global::Aibou.Shaders.ShaderStageKind)2, 64, 1, 1, (global::Aibou.Shaders.ShaderFeature)0)",
+            generated);
     }
 
     [Fact]
@@ -496,7 +543,8 @@ public sealed class ShaderGeneratorTests
     public void MToonMorphAndTextureBindings_ValidateWithNaga()
     {
         ShaderGraph graph = BuiltInShaderGraphs.MToon();
-        string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: true);
+        string surfacePath = new ShaderPassSource { LogicalPath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name) }
+            .ResolvePath(RhiShaderTarget.Wgsl);
         var source = new InMemoryShaderSourceProvider();
         source.SetSource(surfacePath, ShaderGraphTestEmitters.Compile(graph).Wgsl);
         var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(
@@ -537,7 +585,8 @@ public sealed class ShaderGeneratorTests
             + g.VertexColor().Rgb,
             g.AmbientIrradiance() * g.SurfaceOcclusion());
         ShaderGraph graph = g.Build();
-        string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: true);
+        string surfacePath = new ShaderPassSource { LogicalPath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name) }
+            .ResolvePath(RhiShaderTarget.Wgsl);
         var source = new InMemoryShaderSourceProvider();
         source.SetSource(surfacePath, ShaderGraphTestEmitters.Compile(graph).Wgsl);
         var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(
@@ -573,11 +622,12 @@ public sealed class ShaderGeneratorTests
         ShaderGraph graph = g.Build();
         ShaderGraphCompilation compiled = ShaderGraphTestEmitters.Compile(graph);
         var source = new InMemoryShaderSourceProvider();
-        source.SetSource(ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: false), compiled.Hlsl);
-        source.SetSource(ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl: true), compiled.Wgsl);
+        var surfaceSource = new ShaderPassSource { LogicalPath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name) };
+        source.SetSource(surfaceSource.ResolvePath(RhiShaderTarget.Hlsl6_6), compiled.Hlsl);
+        source.SetSource(surfaceSource.ResolvePath(RhiShaderTarget.Wgsl), compiled.Wgsl);
         var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(source, new GeneratedShaderSourceProvider()));
         string hlsl = pp.Preprocess("Hlsl/Passes/ForwardMain.hlsl", new HashSet<string>(),
-            new Dictionary<string, string> { ["AibouSurface"] = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, false) },
+            new Dictionary<string, string> { ["AibouSurface"] = surfaceSource.ResolvePath(RhiShaderTarget.Hlsl6_6) },
             emitLineDirectives: false);
         string directory = Path.Combine(AppContext.BaseDirectory, "shadergen-dxc");
         Directory.CreateDirectory(directory);
@@ -602,7 +652,7 @@ public sealed class ShaderGeneratorTests
             }
         }
         string wgsl = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl", new HashSet<string> { "AIBOU_WEBGPU" },
-            new Dictionary<string, string> { ["AibouSurface"] = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, true) },
+            new Dictionary<string, string> { ["AibouSurface"] = surfaceSource.ResolvePath(RhiShaderTarget.Wgsl) },
             emitLineDirectives: false);
         string path = Path.Combine(directory, "RetroMip.wgsl");
         File.WriteAllText(path, wgsl);

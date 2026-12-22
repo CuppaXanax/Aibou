@@ -1,3 +1,4 @@
+using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 
@@ -7,7 +8,7 @@ namespace Aibou.Shaders.Cooker;
 public static class ShaderSetCooker
 {
     /// <summary>
-    /// Compiles all enumerated pipeline stages and declared extras using the supplied backend compiler.
+    /// Compiles all enumerated pipeline stages, declared extras and generated module entries using the supplied backend compiler.
     /// The caller chooses <c>dxil</c>/<see cref="RhiShaderTarget.Hlsl6_6"/>,
     /// <c>spirv</c>/<see cref="RhiShaderTarget.Hlsl6_6"/>, or <c>wgsl</c>/<see cref="RhiShaderTarget.Wgsl"/>.
     /// </summary>
@@ -85,6 +86,15 @@ public static class ShaderSetCooker
         foreach (ShaderSetExtraRequest extra in shaderSet.DeclaredExtraRequests)
         {
             _ = archive.Compile(extra.Request);
+        }
+        foreach (ShaderSetExtraGeneratedShaderEntry extra in shaderSet.DeclaredExtraGeneratedShaderEntries)
+        {
+            ShaderCompileRequest request = extra.Module.CreateShaderCompileRequest(
+                target,
+                extra.EntryPoint,
+                extra.RequestName,
+                extra.Defines);
+            _ = archive.Compile(request);
         }
 
         return archive.ToArray();

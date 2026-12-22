@@ -51,17 +51,13 @@ internal sealed class SsrPass : IRenderPass, IManagedPipelinePass
         ExecuteSsr(ctx, ctx.GetTexture(_source), ctx.GetTexture(_normalDepth), ctx.GetTexture(_target));
 
     /// <inheritdoc />
-    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    public void Initialize(RendererSubsystem renderer)
     {
         var device = renderer.RhiDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var oldPipeline = _ssrPipeline;
-        string source = renderer.ShaderLibrary is not null &&
-            renderer.ShaderLibrary.SourceProvider.TryReadSource("Hlsl/Passes/Ssr.hlsl", out string resolved)
-            ? resolved : SsrShader.Hlsl;
-        var vs = compiler.Compile(new ShaderCompileRequest("AibouSsrVS", BuiltInShaders.SelectSource(device, source, SsrShader.Wgsl), "SsrVS", ShaderStage.Vertex));
-        var ps = compiler.Compile(new ShaderCompileRequest("AibouSsrPS", BuiltInShaders.SelectSource(device, source, SsrShader.Wgsl), "SsrPS", ShaderStage.Pixel));
+        var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.Ssr, renderer, compiler);
         _ssrPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs.Bytecode,

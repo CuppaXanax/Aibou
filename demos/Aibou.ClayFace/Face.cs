@@ -3,7 +3,7 @@ using static Aibou.Shaders.ShaderMath;
 
 namespace ClayFace;
 
-[AibouShader("Sprout", Targets = ShaderTargets.Hlsl)]
+[AibouShader("Sprout")]
 internal static partial class Face
 {
     internal struct Pose

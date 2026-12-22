@@ -52,17 +52,20 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
-    public void Initialize(RendererSubsystem renderer, string? customPostHlsl = null)
+    public void Initialize(RendererSubsystem renderer)
     {
         var device = renderer.RhiDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_iblBakePipeline = _iblBakePipeline;
-        string lightingSrc = renderer.ShaderLibrary is not null &&
-            renderer.ShaderLibrary.SourceProvider.TryReadSource(BuiltInShaders.LightingHlslPath, out string resolvedLighting)
-                ? resolvedLighting : BuiltInShaders.LightingHlsl;
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "LightingVS", ShaderStage.Vertex));
-        var iblPs = compiler.Compile(new ShaderCompileRequest("AibouIblBakePS", BuiltInShaders.SelectSource(device, lightingSrc, BuiltInShaders.LightingWgsl), "IblBakePS", ShaderStage.Pixel));
+        string lightingSrc = BuiltInShaders.ResolveSource(
+            BuiltInShaders.LightingLogicalPath,
+            device.ShaderTarget,
+            BuiltInShaders.LightingHlsl,
+            BuiltInShaders.LightingWgsl,
+            renderer.ShaderLibrary?.SourceProvider);
+        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
+        var iblPs = compiler.Compile(new ShaderCompileRequest("AibouIblBakePS", lightingSrc, "IblBakePS", ShaderStage.Pixel));
         _iblBakePipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = lightingVs.Bytecode,
