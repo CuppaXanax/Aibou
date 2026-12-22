@@ -1,4 +1,5 @@
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 
 namespace Aibou.Rendering.VirtualGeometry;
 
@@ -7,6 +8,10 @@ namespace Aibou.Rendering.VirtualGeometry;
 /// material-aware resolve (HLSL SM 6.6 only; packs depth and payload into 64-bit atomics).
 /// </summary>
 [AibouShader(Name = "AibouVisBuffer", RequiredFeatures = ShaderFeature.Int64 | ShaderFeature.BindlessResources)]
+[ShaderProgram("Clear", ShaderProgramKind.Compute, nameof(ClearVisCS))]
+[ShaderProgram("HardwareRaster", ShaderProgramKind.Graphics, nameof(HwVisVS), nameof(HwVisPS))]
+[ShaderProgram("SoftwareRaster", ShaderProgramKind.Compute, nameof(DagSwRasterCS))]
+[ShaderProgram("Resolve", ShaderProgramKind.Graphics, nameof(ResolveVS), nameof(ResolvePS))]
 internal static partial class VisBufferShader
 {
     [ShaderBinding(0, 0)]

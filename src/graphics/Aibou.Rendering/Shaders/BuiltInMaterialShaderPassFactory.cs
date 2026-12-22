@@ -1,3 +1,7 @@
+using Aibou.Rendering.Shaders.Passes;
+using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
+
 namespace Aibou.Rendering.Shaders;
 
 internal static class BuiltInMaterialShaderPassFactory
@@ -11,60 +15,27 @@ internal static class BuiltInMaterialShaderPassFactory
         ShaderFeatureFlags.Emissive |
         ShaderFeatureFlags.MetalRoughTex;
 
-    private static readonly (ShaderPassId Id, ShaderPassSource Source)[] Passes =
+    private static readonly (ShaderPassId Id, ShaderPassSource Source, ShaderProgramReference Program)[] Definitions =
     [
-        (ShaderPassId.ForwardMain, new ShaderPassSource
-        {
-            LogicalPath = "Passes/ForwardMain",
-            VertexEntryPoint = "MainVS",
-            PixelEntryPoint = "MainPS"
-        }),
-        (ShaderPassId.Transparent, new ShaderPassSource
-        {
-            LogicalPath = "Passes/Transparent",
-            VertexEntryPoint = "MainVS",
-            PixelEntryPoint = "TransparentPS"
-        }),
-        (ShaderPassId.ShadowCaster, new ShaderPassSource
-        {
-            LogicalPath = "Passes/ShadowCaster",
-            VertexEntryPoint = "ShadowVS",
-            PixelEntryPoint = "ShadowAlphaPS"
-        }),
-        (ShaderPassId.DepthPrePass, new ShaderPassSource
-        {
-            LogicalPath = "Passes/DepthPrePass",
-            VertexEntryPoint = "DepthVS",
-            PixelEntryPoint = "DepthPS"
-        }),
-        (ShaderPassId.RsmCaster, new ShaderPassSource
-        {
-            LogicalPath = "Passes/RsmCaster",
-            VertexEntryPoint = "RsmVS",
-            PixelEntryPoint = "RsmPS"
-        }),
-        (ShaderPassId.MeshletForward, new ShaderPassSource
-        {
-            LogicalPath = "Passes/MeshletForward",
-            RequiredFeatures = Aibou.Shaders.ShaderFeature.MeshShaders,
-            AmplificationEntryPoint = "MainAS",
-            MeshEntryPoint = "MainMS",
-            PixelEntryPoint = "MainPS"
-        }),
-        (ShaderPassId.Outline, new ShaderPassSource
-        {
-            LogicalPath = "Passes/Outline",
-            VertexEntryPoint = "OutlineVS",
-            PixelEntryPoint = "OutlinePS"
-        })
+        Define(ShaderPassId.ForwardMain, ForwardMainShader.Module, ForwardMainShader.Pass),
+        Define(ShaderPassId.Transparent, TransparentShader.Module, TransparentShader.Pass),
+        Define(ShaderPassId.ShadowCaster, ShadowCasterShader.Module, ShadowCasterShader.Pass),
+        Define(ShaderPassId.DepthPrePass, DepthPrePassShader.Module, DepthPrePassShader.Pass),
+        Define(ShaderPassId.RsmCaster, RsmCasterShader.Module, RsmCasterShader.Pass),
+        Define(ShaderPassId.MeshletForward, MeshletForwardShader.Module, MeshletForwardShader.Pass),
+        Define(ShaderPassId.Outline, OutlineShader.Module, OutlineShader.Pass)
     ];
+
+    private static (ShaderPassId, ShaderPassSource, ShaderProgramReference) Define(
+        ShaderPassId id, GeneratedShaderModule module, ShaderProgramReference program) =>
+        (id, ShaderProgramContractResolver.CreatePassSource(module, program), program);
 
     internal static void ApplyTo(ShaderAsset asset)
     {
         ArgumentNullException.ThrowIfNull(asset);
-        foreach ((ShaderPassId id, ShaderPassSource source) in Passes)
+        foreach (var definition in Definitions)
         {
-            asset.SetPass(id, source);
+            asset.AssignPass(definition.Id, definition.Source, definition.Program);
         }
     }
 }

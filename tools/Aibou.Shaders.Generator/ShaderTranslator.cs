@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
+using Aibou.Shaders.Contracts;
 using Microsoft.CodeAnalysis;
 
 namespace Aibou.Shaders.Generator
@@ -29,6 +31,7 @@ namespace Aibou.Shaders.Generator
             var context = new TranslationContext(compilation, type);
             string name = type.Name;
             int requiredFeatures = GetRequiredFeatures(attribute);
+            uint sharedRequiredFeatures = unchecked((uint)requiredFeatures);
             string? logicalPath = null;
             bool template = false;
             if (attribute.ConstructorArguments.Length > 0 &&
@@ -76,7 +79,7 @@ namespace Aibou.Shaders.Generator
             List<IMethodSymbol> entries = type.GetMembers().OfType<IMethodSymbol>()
                 .Where(m => TranslationContext.HasAttribute(m, "ShaderEntryAttribute"))
                 .ToList();
-            if (entries.Count == 0)
+            if (entries.Count == 0 && !template)
             {
                 context.Report("AIBOU001", "[AibouShader] class '" + type.Name + "' declares no [ShaderEntry] methods", location);
             }
@@ -203,6 +206,23 @@ namespace Aibou.Shaders.Generator
                 }
             }
 
+            string profile = (requiredFeatures & (Int64Feature | BindlessResourcesFeature)) != 0
+                ? "6_6"
+                : (requiredFeatures & (RayTracingFeature | MeshShadersFeature)) != 0 ? "6_5" : "6_0";
+            ShaderContractBuild contractBuild = ShaderContractBuilder.Build(
+                type,
+                name,
+                logicalPath,
+                template,
+                false,
+                entries,
+                entryInfos,
+                sharedRequiredFeatures,
+                profile,
+                context);
+            canEmit &= contractBuild.CanEmit && !HasInvalidContractId(context);
+            string contractJson = SerializeContract(contractBuild.Contract, context, location, ref canEmit);
+
             return new ShaderResult(
                 ns,
                 type.Name,
@@ -214,14 +234,18 @@ namespace Aibou.Shaders.Generator
                 wgsl is null ? null : candidateWgslPath,
                 canEmit ? hlsl : null,
                 canEmit ? wgsl : null,
-                (requiredFeatures & (Int64Feature | BindlessResourcesFeature)) != 0
-                    ? "6_6"
-                    : (requiredFeatures & (RayTracingFeature | MeshShadersFeature)) != 0 ? "6_5" : "6_0",
-                new EquatableArray<EntryInfo>(entryInfos.ToImmutableArray()),
+                profile,
+                contractBuild.Entries,
                 new EquatableArray<BindingInfo>(bindingInfos.ToImmutableArray()),
                 new EquatableArray<DiagnosticInfo>(context.Diagnostics.ToImmutableArray()),
                 canEmit,
-                !template);
+                !template,
+                contractJson,
+                contractBuild.Contract.AssetId,
+                contractBuild.Programs,
+                contractBuild.Surfaces,
+                contractBuild.HasPass,
+                contractBuild.StableIds);
         }
 
         /// <summary>
@@ -234,13 +258,14 @@ namespace Aibou.Shaders.Generator
         {
             string? hlslPath = TranslationContext.SourceModulePath(type, ShaderLanguage.Hlsl);
             string? candidateWgslPath = TranslationContext.SourceModulePath(type, ShaderLanguage.Wgsl);
-            if (hlslPath is null && candidateWgslPath is null)
+            if (hlslPath is null && candidateWgslPath is null && !IsPartial(type))
             {
                 return null;
             }
 
             var context = new TranslationContext(compilation, type);
             int requiredFeatures = GetRequiredFeatures(TranslationContext.GetAttribute(type, "ShaderModuleAttribute"));
+            uint sharedRequiredFeatures = unchecked((uint)requiredFeatures);
             string ns = type.ContainingNamespace is { IsGlobalNamespace: false } containing ? containing.ToDisplayString() : string.Empty;
             string hintName = (ns.Length > 0 ? ns + "." : string.Empty) + type.Name + ".g.cs";
             Location? location = type.Locations.FirstOrDefault();
@@ -288,6 +313,22 @@ namespace Aibou.Shaders.Generator
                 }
             }
 
+            string profile = (requiredFeatures & (Int64Feature | BindlessResourcesFeature)) != 0 ? "6_6" : "6_0";
+            string? logicalPath = SourceModuleLogicalPath(type);
+            ShaderContractBuild contractBuild = ShaderContractBuilder.Build(
+                type,
+                type.Name,
+                logicalPath,
+                false,
+                true,
+                System.Array.Empty<IMethodSymbol>(),
+                System.Array.Empty<EntryInfo>(),
+                sharedRequiredFeatures,
+                profile,
+                context);
+            canEmit &= contractBuild.CanEmit && !HasInvalidContractId(context);
+            string contractJson = SerializeContract(contractBuild.Contract, context, location, ref canEmit);
+
             return new ShaderResult(
                 ns,
                 type.Name,
@@ -299,12 +340,59 @@ namespace Aibou.Shaders.Generator
                 wgsl is null ? null : candidateWgslPath,
                 canEmit ? hlsl : null,
                 canEmit ? wgsl : null,
-                (requiredFeatures & (Int64Feature | BindlessResourcesFeature)) != 0 ? "6_6" : "6_0",
-                new EquatableArray<EntryInfo>(ImmutableArray<EntryInfo>.Empty),
+                profile,
+                contractBuild.Entries,
                 new EquatableArray<BindingInfo>(moduleBindings.ToImmutableArray()),
                 new EquatableArray<DiagnosticInfo>(context.Diagnostics.ToImmutableArray()),
                 canEmit,
-                false);
+                false,
+                contractJson,
+                contractBuild.Contract.AssetId,
+                contractBuild.Programs,
+                contractBuild.Surfaces,
+                contractBuild.HasPass,
+                contractBuild.StableIds);
+        }
+
+        private static string SerializeContract(ShaderContract contract, TranslationContext context, Location? location, ref bool canEmit)
+        {
+            try
+            {
+                return ShaderContractCodec.Serialize(contract);
+            }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+            {
+                context.Report("AIBOU091", "Shader contract '" + contract.Name + "' is invalid: " + exception.Message, location);
+                canEmit = false;
+                return string.Empty;
+            }
+        }
+
+        private static bool HasInvalidContractId(TranslationContext context) =>
+            context.Diagnostics.Any(diagnostic => diagnostic.Id == "AIBOU090");
+
+        private static string? SourceModuleLogicalPath(INamedTypeSymbol type)
+        {
+            AttributeData? attribute = TranslationContext.GetAttribute(type, "ShaderModuleAttribute");
+            if (attribute is null)
+            {
+                return null;
+            }
+
+            if (attribute.ConstructorArguments.Length > 0 && attribute.ConstructorArguments[0].Value is string constructorPath)
+            {
+                return constructorPath;
+            }
+
+            foreach (KeyValuePair<string, TypedConstant> named in attribute.NamedArguments)
+            {
+                if (named.Key == "LogicalPath" && named.Value.Value is string namedPath)
+                {
+                    return namedPath;
+                }
+            }
+
+            return null;
         }
 
         private static int GetRequiredFeatures(AttributeData? attribute)

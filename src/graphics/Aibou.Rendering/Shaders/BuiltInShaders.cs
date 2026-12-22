@@ -1,6 +1,7 @@
 using Aibou.Rhi;
 using Aibou.Rhi.Shaders.Graph;
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 using Aibou.Shaders.Generated;
 
 namespace Aibou.Rendering.Shaders;
@@ -22,6 +23,23 @@ public static class BuiltInShaders
 
     /// <summary>Gets the full-screen lighting module.</summary>
     public static GeneratedShaderModule Lighting => Passes.LightingShader.Module;
+
+    /// <summary>Typed compositions for the multi-entry full-screen lighting shader.</summary>
+    internal static class LightingPrograms
+    {
+        /// <summary>The Preetham sky graphics program.</summary>
+        public static ShaderProgramReference Sky => Passes.LightingShader.Programs.Sky;
+        /// <summary>The IBL bake graphics program.</summary>
+        public static ShaderProgramReference IblBake => Passes.LightingShader.Programs.IblBake;
+        /// <summary>The GTAO graphics program.</summary>
+        public static ShaderProgramReference Gtao => Passes.LightingShader.Programs.Gtao;
+        /// <summary>The AO blur graphics program.</summary>
+        public static ShaderProgramReference AoBlur => Passes.LightingShader.Programs.AoBlur;
+        /// <summary>The indirect composite graphics program.</summary>
+        public static ShaderProgramReference Composite => Passes.LightingShader.Programs.Composite;
+        /// <summary>The probe GI update graphics program.</summary>
+        public static ShaderProgramReference GiUpdate => Passes.LightingShader.Programs.GiUpdate;
+    }
 
     /// <summary>Gets the post-processing module.</summary>
     public static GeneratedShaderModule PostProcess => BuiltIn.PostProcessShader.Module;

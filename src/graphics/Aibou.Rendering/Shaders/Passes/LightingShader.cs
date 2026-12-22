@@ -1,4 +1,5 @@
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders.Passes;
@@ -12,6 +13,12 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// inputs through the bindless texture table, while explicit-binding backends bind up to four inputs to fixed texture slots.
 /// </remarks>
 [AibouShader("AibouLighting", LogicalPath = "Passes/Lighting")]
+[ShaderProgram("Sky", ShaderProgramKind.Graphics, nameof(LightingVS), nameof(SkyPS))]
+[ShaderProgram("IblBake", ShaderProgramKind.Graphics, nameof(LightingVS), nameof(IblBakePS))]
+[ShaderProgram("Gtao", ShaderProgramKind.Graphics, nameof(LightingVS), nameof(GtaoPS))]
+[ShaderProgram("AoBlur", ShaderProgramKind.Graphics, nameof(LightingVS), nameof(AoBlurPS))]
+[ShaderProgram("Composite", ShaderProgramKind.Graphics, nameof(LightingVS), nameof(CompositePS))]
+[ShaderProgram("GiUpdate", ShaderProgramKind.Graphics, nameof(LightingVS), nameof(GiUpdatePS))]
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1823:Avoid unused private fields", Justification = "Shader binding fields reserve explicit WGSL/HLSL bind-group layout slots for the shader source generator.")]
 internal static partial class LightingShader
 {

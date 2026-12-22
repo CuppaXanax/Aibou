@@ -18,6 +18,8 @@ using Aibou.Levels.Prefabs;
 using Aibou.Levels.Streaming;
 using Aibou.Rendering;
 using Aibou.Rhi;
+using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -147,7 +149,7 @@ public sealed class ContentCookerTests : IDisposable
         ShaderArchiveCooker vulkan = new(null, graphicsBackends: ["Vulkan"]);
         ShaderArchiveCooker dualBackend = new(null, graphicsBackends: ["Vulkan", "D3D12"]);
 
-        Assert.Equal(4, dualBackend.Version);
+        Assert.Equal(5, dualBackend.Version);
         Assert.NotEqual(d3d12.GetToolIdentity(), vulkan.GetToolIdentity());
         Assert.NotEqual(d3d12.GetToolIdentity(), dualBackend.GetToolIdentity());
         Assert.Throws<ArgumentException>(() =>
@@ -1040,6 +1042,18 @@ public sealed class ContentCookerTests : IDisposable
     {
         await ContentCooker.BuildAsync(Source, Output, "web");
         string assembly = Path.Combine(AppContext.BaseDirectory, "Aibou.Drawing.Gpu.dll");
+        GameShaderManifest manifest = new([assembly]);
+        ShaderContract fillContract = Assert.Single(manifest.Contracts.Values, contract =>
+            contract.Name == DrawingShaders.Fill.Name);
+        Assert.Equal(ShaderContractKind.Program, fillContract.Kind);
+        Assert.True(ShaderContractCodec.TryParseStableId(fillContract.AssetId, out _));
+        Assert.Contains(manifest.Modules.Keys, name => name == DrawingShaders.Fill.Name);
+        uint requiredFeatures = fillContract.RequiredFeatures |
+            fillContract.Programs.Aggregate(0u, static (features, program) => features | program.RequiredFeatures) |
+            fillContract.Entries.Aggregate(0u, static (features, entry) => features | entry.RequiredFeatures);
+        Assert.Equal((ShaderFeature)requiredFeatures, manifest.Modules[DrawingShaders.Fill.Name].RequiredFeatures);
+        Assert.NotEqual(manifest.Identity, new GameShaderManifest([]).Identity);
+
         CookBuildResult added = await ContentCooker.BuildWithDiagnosticsAsync(
             Source, Output, "web", shaderAssemblies: [assembly]);
         Assert.Equal(1, added.Cooked);
@@ -1060,6 +1074,53 @@ public sealed class ContentCookerTests : IDisposable
         using AibouPakArchive removed = OpenSingleBundle(Package);
         var stripped = ShaderVariantArchive.Open("wgsl", removed.ReadBytes("Shaders/shaders.bin"));
         Assert.DoesNotContain(stripped.VariantIdentities, id => id.StartsWith($"source:{DrawingShaders.Fill.Name}:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void GameShaderManifest_DiscoversTemplateAndIncludeContracts()
+    {
+        string assembly = Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll");
+        GameShaderManifest manifest = new([assembly]);
+
+        ShaderContract template = Assert.Single(
+            manifest.Contracts.Values,
+            contract => contract.Name == "DiscoveryTemplate");
+        Assert.Equal(ShaderContractKind.Template, template.Kind);
+        Assert.True(ShaderContractCodec.TryParseStableId(template.AssetId, out _));
+        Assert.DoesNotContain(manifest.Modules.Keys, name => name == template.Name);
+
+        ShaderContract include = Assert.Single(
+            manifest.Contracts.Values,
+            contract => contract.LogicalPath == "Discovery/LibraryInclude");
+        Assert.Equal(ShaderContractKind.Include, include.Kind);
+        Assert.True(ShaderContractCodec.TryParseStableId(include.AssetId, out _));
+        Assert.DoesNotContain(manifest.Modules.Keys, name => name == include.Name);
+
+        ShaderContract library = Assert.Single(
+            manifest.Contracts.Values,
+            contract => contract.Name == "DiscoveryInlineLibrary");
+        Assert.Equal(ShaderContractKind.Library, library.Kind);
+        Assert.True(ShaderContractCodec.TryParseStableId(library.AssetId, out _));
+        Assert.DoesNotContain(manifest.Modules.Keys, name => name == library.Name);
+    }
+
+    [Fact]
+    public void GameShaderManifest_RejectsMissingMalformedAndIncompatibleContracts()
+    {
+        Assert.Throws<InvalidDataException>(() =>
+            GameShaderManifest.ParseContractDescriptor(null, "Missing", "Fixture"));
+        Assert.Throws<InvalidDataException>(() =>
+            GameShaderManifest.ParseContractDescriptor("{bad", "Malformed", "Fixture"));
+
+        string incompatible = ShaderContractCodec.Serialize(new ShaderContract(
+            "00000000-0000-0000-0000-000000000001",
+            "FutureReader",
+            ShaderContractKind.Library,
+            compatibility: new ShaderCompatibility(
+                minimumReaderVersion: ShaderContract.CurrentSchemaVersion + 1,
+                maximumReaderVersion: ShaderContract.CurrentSchemaVersion + 1)));
+        Assert.Throws<InvalidDataException>(() =>
+            GameShaderManifest.ParseContractDescriptor(incompatible, "FutureReader", "Fixture"));
     }
 
     [Fact]

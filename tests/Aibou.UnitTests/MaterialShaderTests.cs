@@ -50,7 +50,7 @@ public sealed class MaterialShaderTests
         using var device = new CountingFakeRhiDevice();
         var library = new ShaderLibrary(device, new FakeShaderCompiler(), graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         ShaderAsset asset = library.FindByName(ShaderLibrary.StandardTemplateName)!;
-        asset.SetPass(ShaderPassId.ForwardMain, new ShaderPassSource
+        asset.AssignPass(ShaderPassId.ForwardMain, new ShaderPassSource
         {
             LogicalPath = "Passes/NeedsWaves",
             RequiredFeatures = ShaderFeature.WaveOperations

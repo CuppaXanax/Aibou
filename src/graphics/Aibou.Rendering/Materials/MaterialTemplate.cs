@@ -3,6 +3,8 @@ using System.Runtime.CompilerServices;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi.Materials;
 using Aibou.Rhi.Shaders.Graph;
+using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 
 namespace Aibou.Rendering.Materials;
 
@@ -44,6 +46,9 @@ public sealed class MaterialTemplate
     /// </summary>
     public MaterialGpuParams DefaultParams { get; }
 
+    /// <summary>Gets the stable surface reference used to create this template, if one was supplied.</summary>
+    public ShaderSurfaceReference? Surface { get; private init; }
+
     /// <summary>
     /// Gets the default custom parameter values for instances created from this template. Parameters declared by the
     /// <see cref="ShaderAsset.Graph"/> of <see cref="Shader"/> are initialized to their declared defaults.
@@ -82,6 +87,57 @@ public sealed class MaterialTemplate
         {
             RegisterGraphParams(shader.Graph);
         }
+    }
+
+    private MaterialTemplate(MaterialTemplate source, ShaderAsset shader)
+    {
+        Name = source.Name;
+        Shader = shader;
+        Domain = source.Domain;
+        ShadingModel = source.ShadingModel;
+        SupportedFeatures = source.SupportedFeatures;
+        DefaultParams = source.DefaultParams;
+        Surface = source.Surface;
+        _defaultCustomData = source._defaultCustomData;
+        _usedCustomScalars = source._usedCustomScalars;
+        foreach (KeyValuePair<string, MaterialParamId> parameter in source._params)
+        {
+            _params[parameter.Key] = parameter.Value;
+        }
+
+        foreach (KeyValuePair<string, MaterialTextureSlot> slot in source._textureSlots)
+        {
+            _textureSlots[slot.Key] = slot.Value;
+        }
+    }
+
+    /// <summary>Creates a material template by resolving a typed surface reference through the supplied catalog.</summary>
+    public static MaterialTemplate From(ShaderSurfaceReference surface, IShaderSurfaceResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        if (surface.ContractAssetId == Guid.Empty || surface.SurfaceId == Guid.Empty)
+        {
+            throw new ArgumentException("A typed surface reference must have non-empty stable IDs.", nameof(surface));
+        }
+
+        ShaderAsset shader = resolver.ResolveSurface(surface)
+            ?? throw new InvalidOperationException($"The surface reference '{surface.SurfaceId:D}' could not be resolved.");
+        return new MaterialTemplate(shader.Name, shader, shader.DefaultShadingModel) { Surface = surface };
+    }
+
+    /// <summary>
+    /// Returns a template whose pass is backed by a generated typed program composition.
+    /// </summary>
+    public MaterialTemplate WithPass(
+        ShaderPassId pass,
+        GeneratedShaderModule module,
+        ShaderProgramReference program)
+    {
+        ShaderAsset shader = Shader.CloneWithPass(
+            pass,
+            ShaderProgramContractResolver.CreatePassSource(module, program),
+            program);
+        return new MaterialTemplate(this, shader);
     }
 
     private void RegisterGraphParams(ShaderGraph graph)

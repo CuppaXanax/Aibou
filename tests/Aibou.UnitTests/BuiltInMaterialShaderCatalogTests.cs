@@ -57,6 +57,7 @@ public sealed class BuiltInMaterialShaderCatalogTests
             {
                 ShaderPassSource runtimePass = Assert.IsType<ShaderPassSource>(runtimeAsset.GetPass(expected.Id));
                 ShaderPassSource catalogPass = Assert.IsType<ShaderPassSource>(catalogAsset.GetPass(expected.Id));
+                Assert.NotNull(catalogAsset.GetProgramReference(expected.Id));
                 Assert.Same(runtimePass, catalogPass);
                 Assert.Equal(expected.Path, runtimePass.LogicalPath);
                 Assert.Equal(expected.Vertex, runtimePass.VertexEntryPoint);

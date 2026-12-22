@@ -58,25 +58,20 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_iblBakePipeline = _iblBakePipeline;
-        string lightingSrc = BuiltInShaders.ResolveSource(
-            BuiltInShaders.LightingLogicalPath,
-            device.ShaderTarget,
-            BuiltInShaders.LightingHlsl,
-            BuiltInShaders.LightingWgsl,
-            renderer.ShaderLibrary?.SourceProvider);
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
-        var iblPs = compiler.Compile(new ShaderCompileRequest("AibouIblBakePS", lightingSrc, "IblBakePS", ShaderStage.Pixel));
+        CompiledGraphicsShaderProgram iblBake = BuiltInShaders.Lighting.CompileGraphicsProgram(
+            device, compiler, BuiltInShaders.LightingPrograms.IblBake,
+            sourceProvider: renderer.ShaderLibrary?.SourceProvider);
         _iblBakePipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
-            VertexShaderBytecode = lightingVs.Bytecode,
-            PixelShaderBytecode = iblPs.Bytecode,
+            VertexShaderBytecode = iblBake.VertexShader.Bytecode,
+            PixelShaderBytecode = iblBake.PixelShader.Bytecode,
             VertexLayout = [],
             ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Fullscreen,
-            VertexEntryPoint = "LightingVS",
-            PixelEntryPoint = "IblBakePS",
+            VertexEntryPoint = iblBake.VertexEntryPoint,
+            PixelEntryPoint = iblBake.PixelEntryPoint,
             DebugName = "IblBakePSO"
         });
         if (old_iblBakePipeline.IsValid)

@@ -104,6 +104,51 @@ namespace Aibou.Shaders.Generator
             isEnabledByDefault: true,
             description: "The * operator between matrices or between a matrix and a vector has different meanings in HLSL and WGSL.");
 
+        public static readonly DiagnosticDescriptor InvalidStableId = new(
+            "AIBOU090",
+            "Shader contract identity is invalid",
+            "{0}",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "Explicit shader contract IDs must use canonical GUID format; omitted IDs are derived from stable logical names.");
+
+        public static readonly DiagnosticDescriptor DuplicateStableId = new(
+            "AIBOU091",
+            "Shader contract identity is duplicated",
+            "{0}",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "Shader contract assets, entries, programs, surfaces, and resources must have unique stable IDs.");
+
+        public static readonly DiagnosticDescriptor InvalidComposition = new(
+            "AIBOU092",
+            "Shader program composition is invalid",
+            "{0}",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "A declared shader program must refer to compatible, uniquely identified entries.");
+
+        public static readonly DiagnosticDescriptor AmbiguousComposition = new(
+            "AIBOU093",
+            "Shader program composition is ambiguous",
+            "{0}",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "Multiple entries could form a program. Declare each intended composition explicitly.");
+
+        public static readonly DiagnosticDescriptor IncompatibleStageInterface = new(
+            "AIBOU094",
+            "Shader stage interfaces are incompatible",
+            "{0}",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "Adjacent stages in a shader program must have compatible input and output semantics, types, and interpolation.");
+
         public static DiagnosticDescriptor Get(string id) => id switch
         {
             "AIBOU001" => Unsupported,
@@ -111,6 +156,11 @@ namespace Aibou.Shaders.Generator
             "AIBOU020" => IfDefinedOnConstantBufferField,
             "AIBOU021" => ConstantBufferLayoutMismatch,
             "AIBOU030" => MatrixMultiplyOperator,
+            "AIBOU090" => InvalidStableId,
+            "AIBOU091" => DuplicateStableId,
+            "AIBOU092" => InvalidComposition,
+            "AIBOU093" => AmbiguousComposition,
+            "AIBOU094" => IncompatibleStageInterface,
             _ => throw new ArgumentOutOfRangeException(nameof(id)),
         };
     }

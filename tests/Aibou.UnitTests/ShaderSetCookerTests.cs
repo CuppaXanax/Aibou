@@ -414,31 +414,31 @@ public sealed class ShaderSetCookerTests
             ShaderFeatureFlags.Skinned | ShaderFeatureFlags.Morph | ShaderFeatureFlags.NormalMap | ShaderFeatureFlags.AlphaTest |
                 ShaderFeatureFlags.DoubleSided | ShaderFeatureFlags.Instanced,
             ShadingModelId.Pbr);
-        asset.SetPass(ShaderPassId.ForwardMain, new ShaderPassSource
+        asset.AssignPass(ShaderPassId.ForwardMain, new ShaderPassSource
         {
             LogicalPath = "Passes/Forward",
             VertexEntryPoint = "MainVS",
             PixelEntryPoint = "MainPS"
         });
-        asset.SetPass(ShaderPassId.Transparent, new ShaderPassSource
+        asset.AssignPass(ShaderPassId.Transparent, new ShaderPassSource
         {
             LogicalPath = "Passes/Forward",
             VertexEntryPoint = "MainVS",
             PixelEntryPoint = "MainPS"
         });
-        asset.SetPass(ShaderPassId.ShadowCaster, new ShaderPassSource
+        asset.AssignPass(ShaderPassId.ShadowCaster, new ShaderPassSource
         {
             LogicalPath = "Passes/Forward",
             VertexEntryPoint = "MainVS",
             PixelEntryPoint = "MainPS"
         });
-        asset.SetPass(ShaderPassId.DepthPrePass, new ShaderPassSource
+        asset.AssignPass(ShaderPassId.DepthPrePass, new ShaderPassSource
         {
             LogicalPath = "Passes/Forward",
             VertexEntryPoint = "MainVS",
             PixelEntryPoint = "MainPS"
         });
-        asset.SetPass(ShaderPassId.MeshletForward, new ShaderPassSource
+        asset.AssignPass(ShaderPassId.MeshletForward, new ShaderPassSource
         {
             LogicalPath = "Passes/Forward",
             RequiredFeatures = ShaderFeature.MeshShaders,
@@ -446,7 +446,7 @@ public sealed class ShaderSetCookerTests
             MeshEntryPoint = "MainMS",
             PixelEntryPoint = "MainPS"
         });
-        asset.SetPass(ShaderPassId.Outline, new ShaderPassSource
+        asset.AssignPass(ShaderPassId.Outline, new ShaderPassSource
         {
             LogicalPath = "Passes/Forward",
             VertexEntryPoint = "MainVS",

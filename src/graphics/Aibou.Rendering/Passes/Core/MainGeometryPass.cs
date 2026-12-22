@@ -191,26 +191,21 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_skyPipeline = _skyPipeline;
-        string lightingSrc = BuiltInShaders.ResolveSource(
-            BuiltInShaders.LightingLogicalPath,
-            device.ShaderTarget,
-            BuiltInShaders.LightingHlsl,
-            BuiltInShaders.LightingWgsl,
-            renderer.ShaderLibrary?.SourceProvider);
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
-        var skyPs = compiler.Compile(new ShaderCompileRequest("AibouSkyPS", lightingSrc, "SkyPS", ShaderStage.Pixel));
+        CompiledGraphicsShaderProgram sky = BuiltInShaders.Lighting.CompileGraphicsProgram(
+            device, compiler, BuiltInShaders.LightingPrograms.Sky,
+            sourceProvider: renderer.ShaderLibrary?.SourceProvider);
         _skyPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
-            VertexShaderBytecode = lightingVs.Bytecode,
-            PixelShaderBytecode = skyPs.Bytecode,
+            VertexShaderBytecode = sky.VertexShader.Bytecode,
+            PixelShaderBytecode = sky.PixelShader.Bytecode,
             VertexLayout = [],
             ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
             DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
             DepthMode = RhiDepthMode.ReadOnlyLessEqual,
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Fullscreen,
-            VertexEntryPoint = "LightingVS",
-            PixelEntryPoint = "SkyPS",
+            VertexEntryPoint = sky.VertexEntryPoint,
+            PixelEntryPoint = sky.PixelEntryPoint,
             DebugName = "PhysicalSkyPSO"
         });
         if (old_skyPipeline.IsValid)

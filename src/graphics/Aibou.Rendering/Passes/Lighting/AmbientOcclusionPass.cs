@@ -55,25 +55,20 @@ internal sealed class AmbientOcclusionPass : IRenderPass, IManagedPipelinePass
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_gtaoPipeline = _gtaoPipeline;
-        string lightingSrc = BuiltInShaders.ResolveSource(
-            BuiltInShaders.LightingLogicalPath,
-            device.ShaderTarget,
-            BuiltInShaders.LightingHlsl,
-            BuiltInShaders.LightingWgsl,
-            renderer.ShaderLibrary?.SourceProvider);
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
-        var gtaoPs = compiler.Compile(new ShaderCompileRequest("AibouGtaoPS", lightingSrc, "GtaoPS", ShaderStage.Pixel));
+        CompiledGraphicsShaderProgram gtao = BuiltInShaders.Lighting.CompileGraphicsProgram(
+            device, compiler, BuiltInShaders.LightingPrograms.Gtao,
+            sourceProvider: renderer.ShaderLibrary?.SourceProvider);
         _gtaoPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
-            VertexShaderBytecode = lightingVs.Bytecode,
-            PixelShaderBytecode = gtaoPs.Bytecode,
+            VertexShaderBytecode = gtao.VertexShader.Bytecode,
+            PixelShaderBytecode = gtao.PixelShader.Bytecode,
             VertexLayout = [],
             ColorTargetFormats = [RhiFormat.R16G16_Float],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Fullscreen,
-            VertexEntryPoint = "LightingVS",
-            PixelEntryPoint = "GtaoPS",
+            VertexEntryPoint = gtao.VertexEntryPoint,
+            PixelEntryPoint = gtao.PixelEntryPoint,
             DebugName = "GtaoPSO"
         });
         if (old_gtaoPipeline.IsValid)

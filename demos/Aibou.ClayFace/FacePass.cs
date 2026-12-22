@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 
 namespace ClayFace;
@@ -19,19 +20,13 @@ sealed class FacePass : IRenderPass, IDisposable
     public FacePass(IRhiDevice device, IShaderCompiler compiler)
     {
         this.device = device;
-        var vs = Face.Module.CompileShader(device, compiler, nameof(Face.FaceVS));
-        var ps = Face.Module.CompileShader(device, compiler, nameof(Face.FacePS));
-        pipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        pipeline = ShaderPipelineFactory.CreateGraphics(device, compiler, Face.Module, Face.Pass, desc => desc with
         {
-            VertexShaderBytecode = vs.Bytecode,
-            PixelShaderBytecode = ps.Bytecode,
             VertexLayout = [],
             ColorTargetFormats = [device.BackBufferFormat],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Post,
-            VertexEntryPoint = nameof(Face.FaceVS),
-            PixelEntryPoint = nameof(Face.FacePS),
             DebugName = Name
         });
     }

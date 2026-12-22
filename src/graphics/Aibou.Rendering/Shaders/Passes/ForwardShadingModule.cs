@@ -13,7 +13,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// into each pass that calls them.
 /// </summary>
 [ShaderModule]
-internal static class ForwardShadingModule
+internal static partial class ForwardShadingModule
 {
     /// <summary>
     /// Builds the surface input of a scene fragment, flipping the normal of back faces in the <c>AIBOU_DOUBLE_SIDED</c>

@@ -73,6 +73,7 @@ namespace Aibou.Shaders.Generator
                 {
                     return;
                 }
+                CSharpEmitter.ValidateUniqueStableIds(spc, all);
                 spc.AddSource("Aibou.Shaders.Generated.GeneratedShaderRegistry.g.cs", CSharpEmitter.EmitRegistry(all, input.HasProvider));
             });
         }
@@ -90,6 +91,28 @@ namespace Aibou.Shaders.Generator
     /// </summary>
     internal static class CSharpEmitter
     {
+        public static void ValidateUniqueStableIds(SourceProductionContext context, ImmutableArray<ShaderResult> shaders)
+        {
+            var seen = new Dictionary<string, string>(System.StringComparer.Ordinal);
+            foreach (ShaderResult shader in shaders.Where(result => result.CanEmit && !string.IsNullOrEmpty(result.ContractJson)))
+            {
+                foreach (string id in shader.StableIds)
+                {
+                    if (seen.TryGetValue(id, out string? previous))
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(
+                            ShaderDiagnostics.Get("AIBOU091"),
+                            Location.None,
+                            "Stable shader ID '" + id + "' is shared by '" + previous + "' and '" + shader.ModuleName + "'"));
+                    }
+                    else
+                    {
+                        seen.Add(id, shader.ModuleName);
+                    }
+                }
+            }
+        }
+
         public static string EmitShaderClass(ShaderResult shader)
         {
             var sb = new StringBuilder();
@@ -110,7 +133,13 @@ namespace Aibou.Shaders.Generator
             sb.Append(indent).AppendLine("{");
             string member = indent + "    ";
             sb.Append(member).Append("internal const string __AibouShaderManifest = ")
-                .Append(Literal(shader.ListInModules ? EmitCookManifest(shader) : string.Empty)).AppendLine(";");
+                .Append(Literal(shader.ContractJson)).AppendLine(";");
+            sb.Append(member).Append("internal const string __AibouShaderHlslPath = ")
+                .Append(Literal(shader.HlslPath ?? string.Empty)).AppendLine(";");
+            sb.Append(member).Append("internal const string __AibouShaderWgslPath = ")
+                .Append(Literal(shader.WgslPath ?? string.Empty)).AppendLine(";");
+            sb.Append(member).Append("internal const string __AibouShaderHlslProfile = ")
+                .Append(Literal(shader.MinimumHlslShaderModel)).AppendLine(";");
             if (shader.Hlsl is not null)
             {
                 sb.Append(member).AppendLine("/// <summary>The generated HLSL source of this shader.</summary>");
@@ -124,6 +153,12 @@ namespace Aibou.Shaders.Generator
                 sb.Append(member).Append("public const string Wgsl = ").Append(Verbatim(shader.Wgsl)).AppendLine(";");
                 sb.AppendLine();
             }
+
+            sb.Append(member).AppendLine("/// <summary>The versioned shader contract generated for this declaration.</summary>");
+            sb.Append(member).Append("public static global::Aibou.Shaders.Contracts.ShaderContract Contract { get; } = ")
+                .Append("global::Aibou.Shaders.Contracts.ShaderContractCodec.Deserialize(__AibouShaderManifest);").AppendLine();
+            sb.AppendLine();
+            EmitTypedReferences(sb, shader, member);
 
             sb.Append(member).AppendLine("/// <summary>The description of this generated shader module.</summary>");
             sb.Append(member).AppendLine("public static global::Aibou.Shaders.GeneratedShaderModule Module { get; } = new global::Aibou.Shaders.GeneratedShaderModule(");
@@ -167,7 +202,8 @@ namespace Aibou.Shaders.Generator
                     .Append(", (global::Aibou.Shaders.ShaderFeature)").Append(entry.RequiredFeatures).AppendLine("),");
             }
 
-            sb.Append(arg).Append("}, (global::Aibou.Shaders.ShaderFeature)").Append(shader.RequiredFeatures).AppendLine(");");
+            sb.Append(arg).Append("}, (global::Aibou.Shaders.ShaderFeature)").Append(shader.RequiredFeatures).AppendLine(",");
+            sb.Append(arg).AppendLine("Contract);");
             sb.Append(indent).AppendLine("}");
             if (shader.Namespace.Length > 0)
             {
@@ -177,28 +213,74 @@ namespace Aibou.Shaders.Generator
             return sb.ToString();
         }
 
-        // The cooker reads constants from PE metadata, never executing game code. Source is already
-        // stored on the same type, so the manifest only needs the entry and artifact descriptors.
-        private static string EmitCookManifest(ShaderResult shader)
+        private static void EmitTypedReferences(StringBuilder sb, ShaderResult shader, string member)
         {
-            using var data = new MemoryStream();
-            using var writer = new BinaryWriter(data, Encoding.UTF8, leaveOpen: true);
-            writer.Write((byte)1);
-            writer.Write(shader.ModuleName);
-            writer.Write(shader.RequiredFeatures);
-            writer.Write(shader.HlslPath ?? string.Empty);
-            writer.Write(shader.WgslPath ?? string.Empty);
-            writer.Write(shader.MinimumHlslShaderModel);
-            foreach (EntryInfo entry in shader.Entries)
+            string indent = member + "    ";
+            if (shader.Entries.Count > 0)
             {
-                writer.Write(entry.Name);
-                writer.Write(entry.Stage);
-                writer.Write(entry.X);
-                writer.Write(entry.Y);
-                writer.Write(entry.Z);
-                writer.Write(entry.RequiredFeatures);
+                sb.Append(indent).AppendLine("/// <summary>Provides stable, typed references to shader entries.</summary>");
+                sb.Append(indent).AppendLine("public static class Entries");
+                sb.Append(indent).AppendLine("{");
+                foreach (EntryInfo entry in shader.Entries)
+                {
+                    sb.Append(indent).Append("    public static global::Aibou.Shaders.Contracts.ShaderEntryReference ")
+                        .Append(ShaderStableIds.EscapeIdentifier(entry.Name)).Append(" { get; } = new global::Aibou.Shaders.Contracts.ShaderEntryReference(")
+                        .Append("new global::System.Guid(").Append(Literal(shader.ContractAssetId)).Append("), ")
+                        .Append("new global::System.Guid(").Append(Literal(entry.AssetId)).Append("), ")
+                        .Append("(global::Aibou.Shaders.ShaderStageKind)").Append(entry.Stage).AppendLine(");");
+                }
+
+                sb.Append(indent).AppendLine("}");
+                sb.AppendLine();
             }
-            return System.Convert.ToBase64String(data.ToArray());
+
+            if (shader.Programs.Count > 0)
+            {
+                sb.Append(indent).AppendLine("/// <summary>Provides stable, typed references to shader programs.</summary>");
+                sb.Append(indent).AppendLine("public static class Programs");
+                sb.Append(indent).AppendLine("{");
+                foreach (ProgramInfo program in shader.Programs)
+                {
+                    sb.Append(indent).Append("    public static global::Aibou.Shaders.Contracts.ShaderProgramReference ")
+                        .Append(ShaderStableIds.EscapeIdentifier(program.Name)).Append(" { get; } = new global::Aibou.Shaders.Contracts.ShaderProgramReference(")
+                        .Append("new global::System.Guid(").Append(Literal(shader.ContractAssetId)).Append("), ")
+                        .Append("new global::System.Guid(").Append(Literal(program.AssetId)).AppendLine("));");
+                }
+
+                sb.Append(indent).AppendLine("}");
+                sb.AppendLine();
+            }
+
+            if (shader.HasPass && shader.Programs.Count == 1)
+            {
+                sb.Append(indent).AppendLine("/// <summary>Gets the unique unambiguous shader program.</summary>");
+                sb.Append(indent).Append("public static global::Aibou.Shaders.Contracts.ShaderProgramReference Pass => Programs.")
+                    .Append(ShaderStableIds.EscapeIdentifier(shader.Programs.Items[0].Name)).AppendLine(";");
+                sb.AppendLine();
+            }
+
+            if (shader.Surfaces.Count > 0)
+            {
+                sb.Append(indent).AppendLine("/// <summary>Provides stable, typed references to shader surfaces.</summary>");
+                sb.Append(indent).AppendLine("public static class Surfaces");
+                sb.Append(indent).AppendLine("{");
+                foreach (SurfaceInfo surface in shader.Surfaces)
+                {
+                    sb.Append(indent).Append("    public static global::Aibou.Shaders.Contracts.ShaderSurfaceReference ")
+                        .Append(ShaderStableIds.EscapeIdentifier(surface.Name)).Append(" { get; } = new global::Aibou.Shaders.Contracts.ShaderSurfaceReference(")
+                        .Append("new global::System.Guid(").Append(Literal(shader.ContractAssetId)).Append("), ")
+                        .Append("new global::System.Guid(").Append(Literal(surface.AssetId)).AppendLine("));");
+                }
+
+                sb.Append(indent).AppendLine("}");
+                if (shader.Surfaces.Count == 1)
+                {
+                    sb.Append(indent).Append("public static global::Aibou.Shaders.Contracts.ShaderSurfaceReference Surface => Surfaces.")
+                        .Append(ShaderStableIds.EscapeIdentifier(shader.Surfaces.Items[0].Name)).AppendLine(";");
+                }
+
+                sb.AppendLine();
+            }
         }
 
         public static string EmitRegistry(ImmutableArray<ShaderResult> shaders, bool hasProvider)
@@ -223,6 +305,16 @@ namespace Aibou.Shaders.Generator
             foreach (ShaderResult shader in ordered.Where(s => s.ListInModules))
             {
                 sb.Append("            ").Append(QualifiedName(shader)).AppendLine(".Module,");
+            }
+
+            sb.AppendLine("        };");
+            sb.AppendLine();
+            sb.AppendLine("        /// <summary>Gets every generated shader contract, including templates and source includes.</summary>");
+            sb.AppendLine("        public static global::System.Collections.Generic.IReadOnlyList<global::Aibou.Shaders.Contracts.ShaderContract> Contracts { get; } = new global::Aibou.Shaders.Contracts.ShaderContract[]");
+            sb.AppendLine("        {");
+            foreach (ShaderResult shader in ordered)
+            {
+                sb.Append("            ").Append(QualifiedName(shader)).AppendLine(".Contract,");
             }
 
             sb.AppendLine("        };");

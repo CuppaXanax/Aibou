@@ -4,19 +4,23 @@ using System.Security.Cryptography;
 using System.Text;
 using Aibou.Rendering.Shaders;
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 
 namespace Aibou.Cooker;
 
-/// <summary>Reads the generator's cook descriptors from untrimmed assemblies without loading them.</summary>
+/// <summary>Reads generated shader contracts from untrimmed assemblies without loading them.</summary>
 internal sealed class GameShaderManifest
 {
+    public SortedDictionary<string, ShaderContract> Contracts { get; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, GeneratedShaderModule> Modules { get; } = new(StringComparer.Ordinal);
     public string Identity { get; }
 
     public GameShaderManifest(IEnumerable<string> assemblies)
     {
-        using var data = new MemoryStream();
-        using var writer = new BinaryWriter(data, Encoding.UTF8, leaveOpen: true);
+        var contractDescriptors = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var contractSources = new SortedDictionary<string, SortedDictionary<string, string>>(StringComparer.Ordinal);
+        var declaredIds = new Dictionary<string, string>(StringComparer.Ordinal);
+
         foreach (string path in assemblies.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             using var file = File.OpenRead(path);
@@ -25,6 +29,7 @@ internal sealed class GameShaderManifest
             {
                 continue;
             }
+
             MetadataReader reader = image.GetMetadataReader();
             // The renderer's own modules are selected by the pass plan, not by game discovery.
             if (reader.StringComparer.Equals(reader.GetAssemblyDefinition().Name, "Aibou.Rendering") ||
@@ -32,51 +37,376 @@ internal sealed class GameShaderManifest
             {
                 continue;
             }
+
             foreach (TypeDefinitionHandle handle in reader.TypeDefinitions)
             {
                 TypeDefinition type = reader.GetTypeDefinition(handle);
-                if (!type.GetCustomAttributes().Any(h => IsShader(reader, h)))
+                ShaderDeclaration declaration = FindShaderDeclaration(reader, type);
+                if (declaration == ShaderDeclaration.None)
                 {
                     continue;
                 }
-                string descriptor = ReadConstant(reader, type, "__AibouShaderManifest");
-                if (descriptor.Length == 0)
+
+                string typeName = reader.GetString(type.Name);
+                string assemblyName = reader.GetString(reader.GetAssemblyDefinition().Name);
+                string descriptor = ReadConstant(reader, type, "__AibouShaderManifest", typeName, assemblyName);
+                ShaderContract contract = ParseContractDescriptor(descriptor, typeName, assemblyName);
+
+                ValidateAssetId(contract.AssetId, typeName, assemblyName);
+                SortedDictionary<string, string> sources = ReadArtifactSources(reader, type, contract, typeName, assemblyName);
+                if (Contracts.TryGetValue(contract.AssetId, out ShaderContract? existing))
                 {
-                    continue; // Preprocessor template, not a standalone module.
+                    string previousDescriptor = contractDescriptors[contract.AssetId];
+                    if (!string.Equals(previousDescriptor, descriptor, StringComparison.Ordinal) ||
+                        !HaveSameSources(contractSources[contract.AssetId], sources))
+                    {
+                        throw InvalidManifest(
+                            typeName,
+                            assemblyName,
+                            $"reuses stable shader asset ID '{contract.AssetId}' with a different contract or artifact source than '{existing.Name}'.");
+                    }
+
+                    continue;
                 }
-                GeneratedShaderModule module = Decode(reader, type, descriptor);
-                if (BuiltInShaders.FindModule(module.Name) is not null || !Modules.TryAdd(module.Name, module))
+
+                ValidateDeclaredIds(contract, typeName, assemblyName, declaredIds);
+                Contracts.Add(contract.AssetId, contract);
+                contractDescriptors.Add(contract.AssetId, descriptor);
+                contractSources.Add(contract.AssetId, sources);
+
+                if (contract.Kind == ShaderContractKind.Program)
                 {
-                    throw new InvalidDataException($"Duplicate shader module '{module.Name}' in '{path}'. Shader names must be unique.");
+                    GeneratedShaderModule module = CreateModule(contract, sources, typeName, assemblyName);
+                    if (BuiltInShaders.FindModule(module.Name) is not null || !Modules.TryAdd(module.Name, module))
+                    {
+                        throw new InvalidDataException(
+                            $"Duplicate shader module '{module.Name}' in '{path}'. Shader program names must be unique.");
+                    }
                 }
+                else if (declaration == ShaderDeclaration.AibouShader && contract.Kind == ShaderContractKind.Include)
+                {
+                    throw InvalidManifest(
+                        typeName,
+                        assemblyName,
+                        "declares an Include contract on [AibouShader]. Include contracts must be declared with [ShaderModule].");
+                }
+            }
+        }
+
+        using var data = new MemoryStream();
+        using (var writer = new BinaryWriter(data, Encoding.UTF8, leaveOpen: true))
+        {
+            foreach ((string assetId, string descriptor) in contractDescriptors)
+            {
+                writer.Write(assetId);
                 writer.Write(descriptor);
-                foreach (GeneratedShaderArtifact artifact in module.Artifacts)
+                foreach ((string language, string source) in contractSources[assetId])
                 {
-                    writer.Write(artifact.Source);
+                    writer.Write(language);
+                    writer.Write(source);
                 }
             }
         }
         Identity = Convert.ToHexString(SHA256.HashData(data.GetBuffer().AsSpan(0, (int)data.Length)));
     }
 
-    private static bool IsShader(MetadataReader reader, CustomAttributeHandle handle)
+    internal static ShaderContract ParseContractDescriptor(string? descriptor, string typeName, string assemblyName)
     {
-        EntityHandle constructor = reader.GetCustomAttribute(handle).Constructor;
-        if (constructor.Kind != HandleKind.MemberReference)
+        if (string.IsNullOrWhiteSpace(descriptor))
         {
-            return false;
+            throw InvalidManifest(typeName, assemblyName, "is missing generated '__AibouShaderManifest'. Rebuild with the matching Aibou shader generator.");
         }
-        EntityHandle parent = reader.GetMemberReference((MemberReferenceHandle)constructor).Parent;
-        if (parent.Kind != HandleKind.TypeReference)
+
+        ShaderContract contract;
+        try
         {
-            return false;
+            contract = ShaderContractCodec.Deserialize(descriptor);
         }
-        TypeReference type = reader.GetTypeReference((TypeReferenceHandle)parent);
-        return reader.StringComparer.Equals(type.Name, "AibouShaderAttribute") &&
-            reader.StringComparer.Equals(type.Namespace, "Aibou.Shaders");
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
+        {
+            throw InvalidManifest(typeName, assemblyName, $"has an invalid shader contract: {exception.Message}", exception);
+        }
+
+        if (!ShaderContractCodec.IsCompatible(contract))
+        {
+            throw InvalidManifest(
+                typeName,
+                assemblyName,
+                $"uses an incompatible shader contract schema version or reader range (schema {contract.SchemaVersion}, readers {contract.Compatibility.MinimumReaderVersion}-{contract.Compatibility.MaximumReaderVersion}). Rebuild with a compatible Aibou SDK.");
+        }
+
+        string canonical;
+        try
+        {
+            canonical = ShaderContractCodec.Serialize(contract);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
+        {
+            throw InvalidManifest(typeName, assemblyName, $"cannot be serialized canonically: {exception.Message}", exception);
+        }
+
+        if (!string.Equals(descriptor, canonical, StringComparison.Ordinal))
+        {
+            throw InvalidManifest(typeName, assemblyName, "is not in canonical shader-contract format. Rebuild with the matching Aibou shader generator.");
+        }
+
+        return contract;
     }
 
-    private static string ReadConstant(MetadataReader reader, TypeDefinition type, string name)
+    private static ShaderDeclaration FindShaderDeclaration(MetadataReader reader, TypeDefinition type)
+    {
+        foreach (CustomAttributeHandle handle in type.GetCustomAttributes())
+        {
+            CustomAttribute attribute = reader.GetCustomAttribute(handle);
+            if (!TryGetAttributeType(reader, attribute, out StringHandle typeName, out StringHandle typeNamespace) ||
+                !reader.StringComparer.Equals(typeNamespace, "Aibou.Shaders"))
+            {
+                continue;
+            }
+
+            if (reader.StringComparer.Equals(typeName, "AibouShaderAttribute"))
+            {
+                return ShaderDeclaration.AibouShader;
+            }
+
+            if (reader.StringComparer.Equals(typeName, "ShaderModuleAttribute"))
+            {
+                if (HasConstructorParameters(reader, attribute.Constructor))
+                {
+                    return ShaderDeclaration.SourceModule;
+                }
+
+                if (HasConstantField(reader, type, "__AibouShaderManifest"))
+                {
+                    return ShaderDeclaration.LibraryModule;
+                }
+            }
+        }
+
+        return ShaderDeclaration.None;
+    }
+
+    private static bool HasConstantField(MetadataReader reader, TypeDefinition type, string name) =>
+        type.GetFields().Any(handle =>
+        {
+            FieldDefinition field = reader.GetFieldDefinition(handle);
+            return reader.StringComparer.Equals(field.Name, name);
+        });
+
+    private static bool TryGetAttributeType(
+        MetadataReader reader,
+        CustomAttribute attribute,
+        out StringHandle name,
+        out StringHandle typeNamespace)
+    {
+        EntityHandle parent = attribute.Constructor.Kind switch
+        {
+            HandleKind.MemberReference => reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent,
+            HandleKind.MethodDefinition => reader.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).GetDeclaringType(),
+            _ => default
+        };
+        if (parent.Kind == HandleKind.TypeReference)
+        {
+            TypeReference type = reader.GetTypeReference((TypeReferenceHandle)parent);
+            name = type.Name;
+            typeNamespace = type.Namespace;
+            return true;
+        }
+        if (parent.Kind == HandleKind.TypeDefinition)
+        {
+            TypeDefinition type = reader.GetTypeDefinition((TypeDefinitionHandle)parent);
+            name = type.Name;
+            typeNamespace = type.Namespace;
+            return true;
+        }
+
+        name = default;
+        typeNamespace = default;
+        return false;
+    }
+
+    private static bool HasConstructorParameters(MetadataReader reader, EntityHandle constructor)
+    {
+        BlobHandle signature = constructor.Kind switch
+        {
+            HandleKind.MemberReference => reader.GetMemberReference((MemberReferenceHandle)constructor).Signature,
+            HandleKind.MethodDefinition => reader.GetMethodDefinition((MethodDefinitionHandle)constructor).Signature,
+            _ => default
+        };
+        if (signature.IsNil)
+        {
+            return false;
+        }
+
+        BlobReader blob = reader.GetBlobReader(signature);
+        _ = blob.ReadSignatureHeader();
+        return blob.ReadCompressedInteger() > 0;
+    }
+
+    private static void ValidateDeclaredIds(
+        ShaderContract contract,
+        string typeName,
+        string assemblyName,
+        Dictionary<string, string> declaredIds)
+    {
+        AddDeclaredId(contract.AssetId, "shader contract", contract.Name);
+        foreach (ShaderContractEntry entry in contract.Entries)
+        {
+            AddDeclaredId(entry.AssetId, "shader entry", entry.Name);
+        }
+        foreach (ShaderResourceDescriptor resource in contract.Resources)
+        {
+            AddDeclaredId(resource.AssetId, "shader resource", resource.Name);
+        }
+        foreach (ShaderVariantDomain domain in contract.VariantDomains)
+        {
+            AddDeclaredId(domain.AssetId, "shader variant domain", domain.Name);
+        }
+        foreach (ShaderProgramDescriptor program in contract.Programs)
+        {
+            AddDeclaredId(program.AssetId, "shader program", program.Name);
+        }
+        foreach (ShaderSurfaceDescriptor surface in contract.Surfaces)
+        {
+            AddDeclaredId(surface.AssetId, "shader surface", surface.Name);
+        }
+
+        void AddDeclaredId(string assetId, string kind, string name)
+        {
+            ValidateAssetId(assetId, typeName, assemblyName);
+            if (declaredIds.TryGetValue(assetId, out string? previous))
+            {
+                throw InvalidManifest(
+                    typeName,
+                    assemblyName,
+                    $"declares stable ID '{assetId}' for {kind} '{name}', already used by {previous}.");
+            }
+
+            declaredIds.Add(assetId, $"{kind} '{name}' in contract '{contract.Name}'");
+        }
+    }
+
+    private static void ValidateAssetId(string assetId, string typeName, string assemblyName)
+    {
+        if (!ShaderContractCodec.TryParseStableId(assetId, out _))
+        {
+            throw InvalidManifest(
+                typeName,
+                assemblyName,
+                $"contains non-canonical stable asset ID '{assetId}'. IDs must be lowercase GUIDs in D format.");
+        }
+    }
+
+    private static SortedDictionary<string, string> ReadArtifactSources(
+        MetadataReader reader,
+        TypeDefinition type,
+        ShaderContract contract,
+        string typeName,
+        string assemblyName)
+    {
+        var sources = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        ReadArtifact("Hlsl", "__AibouShaderHlslPath", "__AibouShaderHlslProfile");
+        ReadArtifact("Wgsl", "__AibouShaderWgslPath", null);
+        return sources;
+
+        void ReadArtifact(string sourceField, string pathField, string? profileField)
+        {
+            string logicalPath = ReadOptionalConstant(reader, type, pathField);
+            if (logicalPath.Length == 0)
+            {
+                return;
+            }
+
+            string source = ReadConstant(reader, type, sourceField, typeName, assemblyName);
+            string profile = profileField is null
+                ? string.Empty
+                : ReadOptionalConstant(reader, type, profileField);
+            if (profile.Length == 0 && profileField is not null)
+            {
+                profile = contract.Compatibility.MinimumHlslProfile ?? string.Empty;
+            }
+            if (source.Length == 0)
+            {
+                throw InvalidManifest(typeName, assemblyName, $"declares shader artifact '{logicalPath}' with empty source.");
+            }
+
+            sources.Add(sourceField, source);
+            sources.Add(pathField, logicalPath);
+            if (profileField is not null)
+            {
+                sources.Add(profileField, profile);
+            }
+        }
+    }
+
+    private static GeneratedShaderModule CreateModule(
+        ShaderContract contract,
+        IReadOnlyDictionary<string, string> sources,
+        string typeName,
+        string assemblyName)
+    {
+        GeneratedShaderEntry[] entries = contract.Entries
+            .Select(entry =>
+            {
+                if (!Enum.IsDefined((ShaderStageKind)entry.Stage))
+                {
+                    throw InvalidManifest(typeName, assemblyName, $"entry '{entry.Name}' has unsupported stage '{entry.Stage}'.");
+                }
+
+                return new GeneratedShaderEntry(
+                    entry.Name,
+                    (ShaderStageKind)entry.Stage,
+                    entry.ThreadGroupSizeX,
+                    entry.ThreadGroupSizeY,
+                    entry.ThreadGroupSizeZ,
+                    (ShaderFeature)entry.RequiredFeatures);
+            })
+            .ToArray();
+        if (entries.Length == 0)
+        {
+            throw InvalidManifest(typeName, assemblyName, $"program contract '{contract.Name}' has no generated entries.");
+        }
+
+        List<GeneratedShaderArtifact> artifacts = [];
+        AddArtifact("Hlsl", "__AibouShaderHlslPath", "__AibouShaderHlslProfile");
+        AddArtifact("Wgsl", "__AibouShaderWgslPath", null);
+        if (artifacts.Count == 0)
+        {
+            throw InvalidManifest(typeName, assemblyName, $"program contract '{contract.Name}' has no generated shader artifacts.");
+        }
+
+        uint requiredFeatures = contract.RequiredFeatures |
+            contract.Programs.Aggregate(0u, static (features, program) => features | program.RequiredFeatures);
+        return new GeneratedShaderModule(
+            contract.Name,
+            artifacts,
+            entries,
+            (ShaderFeature)requiredFeatures,
+            contract);
+
+        void AddArtifact(string sourceField, string pathField, string? profileField)
+        {
+            if (!sources.TryGetValue(sourceField, out string? source))
+            {
+                return;
+            }
+
+            string path = sources[pathField];
+            string? profile = profileField is null ? null : sources[profileField];
+            artifacts.Add(sourceField == "Hlsl"
+                ? new GeneratedShaderArtifact(ShaderLanguage.Hlsl, source, path, profile)
+                : new GeneratedShaderArtifact(ShaderLanguage.Wgsl, source, path));
+        }
+    }
+
+    private static bool HaveSameSources(
+        IReadOnlyDictionary<string, string> left,
+        IReadOnlyDictionary<string, string> right) =>
+        left.Count == right.Count && left.All(pair =>
+            right.TryGetValue(pair.Key, out string? value) &&
+            string.Equals(pair.Value, value, StringComparison.Ordinal));
+
+    private static string ReadOptionalConstant(MetadataReader reader, TypeDefinition type, string name)
     {
         foreach (FieldDefinitionHandle handle in type.GetFields())
         {
@@ -84,46 +414,49 @@ internal sealed class GameShaderManifest
             if (reader.StringComparer.Equals(field.Name, name) && !field.GetDefaultValue().IsNil)
             {
                 Constant value = reader.GetConstant(field.GetDefaultValue());
+                if (value.TypeCode != ConstantTypeCode.String)
+                {
+                    throw new InvalidDataException($"Generated shader metadata field '{name}' is not a string constant.");
+                }
                 BlobReader blob = reader.GetBlobReader(value.Value);
                 return blob.ReadUTF16(blob.Length);
             }
         }
-        throw new InvalidDataException(
-            $"Shader '{reader.GetString(type.Name)}' in '{reader.GetString(reader.GetAssemblyDefinition().Name)}' is missing generated '{name}'. Rebuild with the matching Aibou shader generator.");
+
+        return string.Empty;
     }
 
-    private static GeneratedShaderModule Decode(MetadataReader reader, TypeDefinition type, string descriptor)
+    private static string ReadConstant(
+        MetadataReader reader,
+        TypeDefinition type,
+        string name,
+        string typeName,
+        string assemblyName)
     {
-        using var stream = new MemoryStream(Convert.FromBase64String(descriptor));
-        using var input = new BinaryReader(stream, Encoding.UTF8);
-        if (input.ReadByte() != 1)
+        string value = ReadOptionalConstant(reader, type, name);
+        if (value.Length == 0)
         {
-            throw new InvalidDataException($"Unsupported shader manifest for '{reader.GetString(type.Name)}'. Rebuild with the matching Aibou SDK.");
+            throw InvalidManifest(
+                typeName,
+                assemblyName,
+                $"is missing generated '{name}'. Rebuild with the matching Aibou shader generator.");
         }
-        string name = input.ReadString();
-        ShaderFeature features = (ShaderFeature)input.ReadInt32();
-        string hlslPath = input.ReadString();
-        string wgslPath = input.ReadString();
-        string profile = input.ReadString();
-        List<GeneratedShaderArtifact> artifacts = [];
-        if (hlslPath.Length != 0)
-        {
-            artifacts.Add(new(ShaderLanguage.Hlsl, ReadConstant(reader, type, "Hlsl"), hlslPath, profile));
-        }
-        if (wgslPath.Length != 0)
-        {
-            artifacts.Add(new(ShaderLanguage.Wgsl, ReadConstant(reader, type, "Wgsl"), wgslPath));
-        }
-        List<GeneratedShaderEntry> entries = [];
-        while (stream.Position < stream.Length)
-        {
-            entries.Add(new(input.ReadString(), (ShaderStageKind)input.ReadInt32(), input.ReadInt32(),
-                input.ReadInt32(), input.ReadInt32(), (ShaderFeature)input.ReadInt32()));
-        }
-        if (entries.Count == 0)
-        {
-            throw new InvalidDataException($"Shader module '{name}' has no generated entries.");
-        }
-        return new GeneratedShaderModule(name, artifacts, entries, features);
+
+        return value;
+    }
+
+    private static InvalidDataException InvalidManifest(
+        string typeName,
+        string assemblyName,
+        string message,
+        Exception? inner = null) =>
+        new($"Shader '{typeName}' in '{assemblyName}' {message}", inner);
+
+    private enum ShaderDeclaration
+    {
+        None,
+        AibouShader,
+        SourceModule,
+        LibraryModule
     }
 }

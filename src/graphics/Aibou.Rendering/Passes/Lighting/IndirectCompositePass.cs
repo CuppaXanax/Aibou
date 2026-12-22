@@ -71,40 +71,35 @@ internal sealed class IndirectCompositePass(RendererOptions options) : IRenderPa
         _pipelineDevice = device;
         var old_compositeAddPipeline = _compositeAddPipeline;
         var old_compositeDebugPipeline = _compositeDebugPipeline;
-        string lightingSrc = BuiltInShaders.ResolveSource(
-            BuiltInShaders.LightingLogicalPath,
-            device.ShaderTarget,
-            BuiltInShaders.LightingHlsl,
-            BuiltInShaders.LightingWgsl,
-            renderer.ShaderLibrary?.SourceProvider);
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
-        var compositePs = compiler.Compile(new ShaderCompileRequest("AibouCompositePS", lightingSrc, "CompositePS", ShaderStage.Pixel));
+        CompiledGraphicsShaderProgram composite = BuiltInShaders.Lighting.CompileGraphicsProgram(
+            device, compiler, BuiltInShaders.LightingPrograms.Composite,
+            sourceProvider: renderer.ShaderLibrary?.SourceProvider);
         _compositeAddPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
-            VertexShaderBytecode = lightingVs.Bytecode,
-            PixelShaderBytecode = compositePs.Bytecode,
+            VertexShaderBytecode = composite.VertexShader.Bytecode,
+            PixelShaderBytecode = composite.PixelShader.Bytecode,
             VertexLayout = [],
             ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BlendMode = RhiBlendMode.Additive,
             BindingModel = RhiBindingModel.Fullscreen,
-            VertexEntryPoint = "LightingVS",
-            PixelEntryPoint = "CompositePS",
+            VertexEntryPoint = composite.VertexEntryPoint,
+            PixelEntryPoint = composite.PixelEntryPoint,
             DebugName = "IndirectCompositeAddPSO"
         });
         _compositeDebugPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
-            VertexShaderBytecode = lightingVs.Bytecode,
-            PixelShaderBytecode = compositePs.Bytecode,
+            VertexShaderBytecode = composite.VertexShader.Bytecode,
+            PixelShaderBytecode = composite.PixelShader.Bytecode,
             VertexLayout = [],
             ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BlendMode = RhiBlendMode.Opaque,
             BindingModel = RhiBindingModel.Fullscreen,
-            VertexEntryPoint = "LightingVS",
-            PixelEntryPoint = "CompositePS",
+            VertexEntryPoint = composite.VertexEntryPoint,
+            PixelEntryPoint = composite.PixelEntryPoint,
             DebugName = "IndirectCompositeDebugPSO"
         });
         if (old_compositeAddPipeline.IsValid)

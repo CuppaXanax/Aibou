@@ -55,25 +55,20 @@ internal sealed class AoBlurPass : IRenderPass, IManagedPipelinePass
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_aoBlurPipeline = _aoBlurPipeline;
-        string lightingSrc = BuiltInShaders.ResolveSource(
-            BuiltInShaders.LightingLogicalPath,
-            device.ShaderTarget,
-            BuiltInShaders.LightingHlsl,
-            BuiltInShaders.LightingWgsl,
-            renderer.ShaderLibrary?.SourceProvider);
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
-        var aoBlurPs = compiler.Compile(new ShaderCompileRequest("AibouAoBlurPS", lightingSrc, "AoBlurPS", ShaderStage.Pixel));
+        CompiledGraphicsShaderProgram aoBlur = BuiltInShaders.Lighting.CompileGraphicsProgram(
+            device, compiler, BuiltInShaders.LightingPrograms.AoBlur,
+            sourceProvider: renderer.ShaderLibrary?.SourceProvider);
         _aoBlurPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
-            VertexShaderBytecode = lightingVs.Bytecode,
-            PixelShaderBytecode = aoBlurPs.Bytecode,
+            VertexShaderBytecode = aoBlur.VertexShader.Bytecode,
+            PixelShaderBytecode = aoBlur.PixelShader.Bytecode,
             VertexLayout = [],
             ColorTargetFormats = [RhiFormat.R16G16_Float],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Fullscreen,
-            VertexEntryPoint = "LightingVS",
-            PixelEntryPoint = "AoBlurPS",
+            VertexEntryPoint = aoBlur.VertexEntryPoint,
+            PixelEntryPoint = aoBlur.PixelEntryPoint,
             DebugName = "AoBlurPSO"
         });
         if (old_aoBlurPipeline.IsValid)

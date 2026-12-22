@@ -92,25 +92,20 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_giUpdatePipeline = _giUpdatePipeline;
-        string lightingSrc = BuiltInShaders.ResolveSource(
-            BuiltInShaders.LightingLogicalPath,
-            device.ShaderTarget,
-            BuiltInShaders.LightingHlsl,
-            BuiltInShaders.LightingWgsl,
-            renderer.ShaderLibrary?.SourceProvider);
-        var lightingVs = compiler.Compile(new ShaderCompileRequest("AibouLightingVS", lightingSrc, "LightingVS", ShaderStage.Vertex));
-        var giUpdatePs = compiler.Compile(new ShaderCompileRequest("AibouGiUpdatePS", lightingSrc, "GiUpdatePS", ShaderStage.Pixel));
+        CompiledGraphicsShaderProgram giUpdate = BuiltInShaders.Lighting.CompileGraphicsProgram(
+            device, compiler, BuiltInShaders.LightingPrograms.GiUpdate,
+            sourceProvider: renderer.ShaderLibrary?.SourceProvider);
         _giUpdatePipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
-            VertexShaderBytecode = lightingVs.Bytecode,
-            PixelShaderBytecode = giUpdatePs.Bytecode,
+            VertexShaderBytecode = giUpdate.VertexShader.Bytecode,
+            PixelShaderBytecode = giUpdate.PixelShader.Bytecode,
             VertexLayout = [],
             ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Fullscreen,
-            VertexEntryPoint = "LightingVS",
-            PixelEntryPoint = "GiUpdatePS",
+            VertexEntryPoint = giUpdate.VertexEntryPoint,
+            PixelEntryPoint = giUpdate.PixelEntryPoint,
             DebugName = "ProbeGiUpdatePSO"
         });
         if (old_giUpdatePipeline.IsValid)

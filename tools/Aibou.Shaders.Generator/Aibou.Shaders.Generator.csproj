@@ -14,6 +14,8 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The analyzer runs in Roslyn's load context, without the game's runtime assemblies. -->
+    <Compile Include="..\..\src\graphics\Aibou.Shaders\Contracts\*.cs" Link="Contracts\%(Filename)%(Extension)" />
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>

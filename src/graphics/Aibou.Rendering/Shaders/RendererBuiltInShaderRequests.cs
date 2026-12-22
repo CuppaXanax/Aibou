@@ -1,6 +1,7 @@
 using Aibou.Rhi;
 using Aibou.Rhi.Shaders.Graph;
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 using Aibou.Rendering.Shaders.Passes;
 using static Aibou.Rendering.RendererPassPlan;
 
@@ -59,11 +60,8 @@ public static class RendererBuiltInShaderRequests
                 ? throw new ArgumentNullException(nameof(graphEmitter),
                     "A graph emitter is required to enumerate the standard renderer's generated scene shader requests.")
                 : new BuiltInShaderSources(graphEmitter, overrides, fallback);
-            string lighting = BuiltInShaders.ResolveSource(BuiltInShaders.LightingLogicalPath, target,
-                BuiltInShaders.LightingHlsl, BuiltInShaders.LightingWgsl, overrides, fallback);
-            Add(requests, "AibouLightingVS", lighting, "LightingVS", ShaderStage.Vertex);
-            Add(requests, "AibouSkyPS", lighting, "SkyPS", ShaderStage.Pixel);
-            Add(requests, "AibouCompositePS", lighting, "CompositePS", ShaderStage.Pixel);
+            AddLightingProgram(BuiltInShaders.LightingPrograms.Sky);
+            AddLightingProgram(BuiltInShaders.LightingPrograms.Composite);
 
             string main = builtIn.MainScene;
             Add(requests, "AibouMainVS", main, "MainVS", ShaderStage.Vertex);
@@ -76,7 +74,7 @@ public static class RendererBuiltInShaderRequests
                 string rsm = builtIn.RsmCaster;
                 Add(requests, "AibouRsmVS", rsm, "RsmVS", ShaderStage.Vertex);
                 Add(requests, "AibouRsmPS", rsm, "RsmPS", ShaderStage.Pixel);
-                Add(requests, "AibouGiUpdatePS", lighting, "GiUpdatePS", ShaderStage.Pixel);
+                AddLightingProgram(BuiltInShaders.LightingPrograms.GiUpdate);
             }
 
             if (plan.Contains(RendererPassFlags.ClusterLightCull))
@@ -95,12 +93,12 @@ public static class RendererBuiltInShaderRequests
             Add(requests, "AibouPostPS", post, "PostPS", ShaderStage.Pixel);
             if (plan.Contains(RendererPassFlags.Sky))
             {
-                Add(requests, "AibouIblBakePS", lighting, "IblBakePS", ShaderStage.Pixel);
+                AddLightingProgram(BuiltInShaders.LightingPrograms.IblBake);
             }
             if (plan.Contains(RendererPassFlags.Ssao))
             {
-                Add(requests, "AibouGtaoPS", lighting, "GtaoPS", ShaderStage.Pixel);
-                Add(requests, "AibouAoBlurPS", lighting, "AoBlurPS", ShaderStage.Pixel);
+                AddLightingProgram(BuiltInShaders.LightingPrograms.Gtao);
+                AddLightingProgram(BuiltInShaders.LightingPrograms.AoBlur);
             }
             if (plan.Contains(RendererPassFlags.RayTracedShadows))
             {
@@ -122,6 +120,10 @@ public static class RendererBuiltInShaderRequests
                 .OrderBy(static request => request.Name, StringComparer.Ordinal)
                 .ThenBy(static request => request.Stage)
                 .ToArray());
+
+            void AddLightingProgram(ShaderProgramReference program) =>
+                requests.AddRange(BuiltInShaders.Lighting.CreateGraphicsProgramRequests(
+                    target, program, "AibouLighting", overrides: overrides, fallback: fallback));
     }
 
     private static readonly (RendererPassFlags Flag, GeneratedShaderModule Module, string Name, string Entry)[] Effects =

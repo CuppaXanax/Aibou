@@ -1,4 +1,6 @@
 using Aibou.Rhi.Shaders.Graph;
+using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 
 namespace Aibou.Rendering.Shaders;
 
@@ -8,6 +10,7 @@ namespace Aibou.Rendering.Shaders;
 public sealed class ShaderAsset
 {
     private readonly ShaderPassSource?[] _passes = new ShaderPassSource?[(int)ShaderPassId.Count];
+    private readonly ShaderProgramReference?[] _programReferences = new ShaderProgramReference?[(int)ShaderPassId.Count];
 
     /// <summary>
     /// Gets the unique numeric identifier of this shader asset.
@@ -72,7 +75,13 @@ public sealed class ShaderAsset
     /// <summary>
     /// Assigns the <see cref="ShaderPassSource"/> for the specified <paramref name="pass"/>.
     /// </summary>
+    [Obsolete("Use the generated-module overload; this string-based adapter is scheduled for removal in ADR-0034 S6.1.")]
     public void SetPass(ShaderPassId pass, ShaderPassSource source)
+    {
+        AssignPass(pass, source);
+    }
+
+    internal void AssignPass(ShaderPassId pass, ShaderPassSource source, ShaderProgramReference? program = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         int idx = (int)pass;
@@ -82,6 +91,22 @@ public sealed class ShaderAsset
         }
 
         _passes[idx] = source;
+        _programReferences[idx] = program;
+    }
+
+    /// <summary>
+    /// Assigns a pass from a generated shader program composition. The contract supplies its source path and stage entries.
+    /// </summary>
+    public void SetPass(ShaderPassId pass, GeneratedShaderModule module, ShaderProgramReference program)
+    {
+        AssignPass(pass, ShaderProgramContractResolver.CreatePassSource(module, program), program);
+    }
+
+    /// <summary>Returns the generated typed program assigned to <paramref name="pass"/>, if any.</summary>
+    public ShaderProgramReference? GetProgramReference(ShaderPassId pass)
+    {
+        int idx = (int)pass;
+        return (uint)idx < (uint)_programReferences.Length ? _programReferences[idx] : null;
     }
 
     /// <summary>
@@ -91,5 +116,20 @@ public sealed class ShaderAsset
     {
         int idx = (int)pass;
         return (uint)idx < (uint)_passes.Length ? _passes[idx] : null;
+    }
+
+    internal ShaderAsset CloneWithPass(
+        ShaderPassId pass,
+        ShaderPassSource source,
+        ShaderProgramReference? program = null)
+    {
+        ShaderAsset clone = new(Id, Name, SupportedFeatures, DefaultShadingModel, SurfacePath)
+        {
+            GraphCompilation = GraphCompilation
+        };
+        Array.Copy(_passes, clone._passes, _passes.Length);
+        Array.Copy(_programReferences, clone._programReferences, _programReferences.Length);
+        clone.AssignPass(pass, source, program);
+        return clone;
     }
 }
