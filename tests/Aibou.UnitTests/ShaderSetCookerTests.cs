@@ -215,8 +215,8 @@ public sealed class ShaderSetCookerTests
 
         PipelineVariantKey[] variants = set.EnumeratePipelineVariants().ToArray();
         Assert.Equal(4, variants.Length);
-        PipelineVariantKey only = Assert.Single(variants.Where(key =>
-            (key.Permutation.FeatureFlags & (ShaderFeatureFlags.Skinned | ShaderFeatureFlags.Morph)) == 0));
+        PipelineVariantKey only = Assert.Single(variants, key =>
+            (key.Permutation.FeatureFlags & (ShaderFeatureFlags.Skinned | ShaderFeatureFlags.Morph)) == 0);
         Assert.Equal(ShaderPassId.Transparent, only.Pass);
         Assert.Equal(RhiBlendMode.Additive, only.State.BlendMode);
         Assert.Equal(RhiCullMode.Front, only.State.CullMode);

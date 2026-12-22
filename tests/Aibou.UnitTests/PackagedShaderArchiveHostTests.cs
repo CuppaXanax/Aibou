@@ -13,14 +13,27 @@ namespace Aibou.UnitTests;
 public sealed class PackagedShaderArchiveHostTests
 {
     [Theory]
-    [InlineData("Direct3D 12", "dxil")]
     [InlineData("Vulkan", "spirv")]
     [InlineData("WebGPU", "wgsl")]
     public void UsePackagedShaderArchive_SelectsActiveBackendFromContentProvider(string backend, string expectedFormat)
     {
+        VerifyArchiveSelection(CreateBuilder(backend), expectedFormat);
+    }
+
+    [Fact]
+    public void UsePackagedShaderArchive_SelectsDirect3DArchiveOnWindows()
+    {
+        if (OperatingSystem.IsWindowsVersionAtLeast(10))
+        {
+            VerifyArchiveSelection(AibouHostBuilder.Create().UseD3D12Rhi(), "dxil");
+        }
+    }
+
+    private static void VerifyArchiveSelection(AibouHostBuilder builder, string expectedFormat)
+    {
         byte[] archiveBytes = CreateBundle();
         var content = new ArchiveContentProvider(archiveBytes);
-        using IAibouHost host = CreateBuilder(backend)
+        using IAibouHost host = builder
             .AddSingleton<IContentProvider>(content)
             .UsePackagedShaderArchive()
             .Build();
@@ -84,7 +97,6 @@ public sealed class PackagedShaderArchiveHostTests
 
     private static AibouHostBuilder CreateBuilder(string backend) => backend switch
     {
-        "Direct3D 12" => AibouHostBuilder.Create().UseD3D12Rhi(),
         "Vulkan" => AibouHostBuilder.Create().UseVulkanRhi(),
         "WebGPU" => AibouHostBuilder.Create().UseWebGpuRhi(),
         _ => throw new ArgumentOutOfRangeException(nameof(backend))

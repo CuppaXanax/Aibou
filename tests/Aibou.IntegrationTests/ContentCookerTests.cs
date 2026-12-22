@@ -53,6 +53,23 @@ public sealed class ContentCookerTests : IDisposable
             .Order(StringComparer.Ordinal)
             .ToArray();
 
+    private static async Task<(int ExitCode, string Error)> VerifyPackageWithCliAsync(string packageDirectory)
+    {
+        var startInfo = new ProcessStartInfo("dotnet")
+        {
+            UseShellExecute = false,
+            RedirectStandardError = true
+        };
+        startInfo.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Aibou.Cooker.dll"));
+        startInfo.ArgumentList.Add("verify-package");
+        startInfo.ArgumentList.Add("--package");
+        startInfo.ArgumentList.Add(packageDirectory);
+        using Process process = Process.Start(startInfo)!;
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return (process.ExitCode, await error);
+    }
+
     public ContentCookerTests()
     {
         Directory.CreateDirectory(Source);
@@ -192,11 +209,15 @@ public sealed class ContentCookerTests : IDisposable
         PakContentPackage package = Assert.Single(manifest.Packages);
         Assert.StartsWith("bundles/", package.FileName, StringComparison.Ordinal);
         ContentCooker.VerifyPackageOutput(Package);
+        Assert.Equal(0, (await VerifyPackageWithCliAsync(Package)).ExitCode);
 
         File.Delete(Path.Combine(Package, package.FileName.Replace('/', Path.DirectorySeparatorChar)));
         FileNotFoundException error = Assert.Throws<FileNotFoundException>(() =>
             ContentCooker.VerifyPackageOutput(Package));
         Assert.Contains(package.FileName, error.Message);
+        (int exitCode, string cliError) = await VerifyPackageWithCliAsync(Package);
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains(package.FileName, cliError);
     }
 
     private sealed class TestShaderCompiler(string format) : IShaderCompiler
