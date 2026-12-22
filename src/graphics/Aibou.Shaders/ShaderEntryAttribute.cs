@@ -5,7 +5,8 @@ namespace Aibou.Shaders;
 /// </summary>
 /// <remarks>
 /// The method name becomes the entry point name in both HLSL and WGSL. Compute entry points must also be marked with
-/// <see cref="NumThreadsAttribute"/>.
+/// <see cref="NumThreadsAttribute"/>. Use <see cref="ShaderAssetIdAttribute"/> to provide a rename-stable entry identity;
+/// otherwise, the generator derives one from the logical shader and entry names.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
 public sealed class ShaderEntryAttribute : Attribute

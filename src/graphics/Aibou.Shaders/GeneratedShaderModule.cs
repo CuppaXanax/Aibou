@@ -37,6 +37,24 @@ public sealed class GeneratedShaderModule
         IReadOnlyList<GeneratedShaderArtifact> artifacts,
         IReadOnlyList<GeneratedShaderEntry> entries,
         ShaderFeature requiredFeatures)
+        : this(name, artifacts, entries, requiredFeatures, null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a generated shader module with its stable contract metadata.
+    /// </summary>
+    /// <param name="name">The logical module name.</param>
+    /// <param name="artifacts">The generated representations of the module.</param>
+    /// <param name="entries">The entry points of the module.</param>
+    /// <param name="requiredFeatures">The explicit semantic feature requirements of the module.</param>
+    /// <param name="contract">The versioned contract descriptor, when available.</param>
+    public GeneratedShaderModule(
+        string name,
+        IReadOnlyList<GeneratedShaderArtifact> artifacts,
+        IReadOnlyList<GeneratedShaderEntry> entries,
+        ShaderFeature requiredFeatures,
+        Contracts.ShaderContract? contract)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(artifacts);
@@ -44,6 +62,7 @@ public sealed class GeneratedShaderModule
         Name = name;
         Artifacts = artifacts;
         Entries = entries;
+        Contract = contract;
         foreach (GeneratedShaderEntry entry in entries)
         {
             ArgumentNullException.ThrowIfNull(entry);
@@ -90,6 +109,11 @@ public sealed class GeneratedShaderModule
     /// Gets the entry points of the module.
     /// </summary>
     public IReadOnlyList<GeneratedShaderEntry> Entries { get; }
+
+    /// <summary>
+    /// Gets the versioned stable contract descriptor for this module, if generated.
+    /// </summary>
+    public Contracts.ShaderContract? Contract { get; }
 
     /// <summary>
     /// Finds a generated representation by language.

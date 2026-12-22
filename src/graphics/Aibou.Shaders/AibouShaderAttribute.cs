@@ -10,7 +10,12 @@ namespace Aibou.Shaders;
 /// The Aibou shader generator starts at every method marked with <see cref="ShaderEntryAttribute"/> and translates the
 /// methods, structures, constants, and resources they reference. Members that are not reachable from an entry point are not
 /// emitted. The generator adds a <c>public const string Hlsl</c> field and a <c>Wgsl</c> field when the shader's required
-/// features are supported by WGSL, as well as a <c>GeneratedShaderModule Module</c> property to the class.
+/// features are supported by WGSL, as well as a <c>GeneratedShaderModule Module</c> property to the class. The module
+/// exposes its versioned descriptor through <see cref="GeneratedShaderModule.Contract"/>.
+/// </para>
+/// <para>
+/// Apply <see cref="ShaderAssetIdAttribute"/> to retain an explicit stable identity across logical renames. When omitted,
+/// the generator derives deterministic identities from logical shader and member names.
 /// </para>
 /// <para>
 /// The class must be declared <see langword="static"/> and <see langword="partial"/>. Shader code may only use blittable value
