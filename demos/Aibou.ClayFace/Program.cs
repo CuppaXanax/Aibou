@@ -1,5 +1,10 @@
 using System.Diagnostics;
 using System.Numerics;
+#if AIBOU_PACKAGED
+using Aibou.Content;
+using Aibou.Content.Compression;
+using Aibou.Content.Pak;
+#endif
 using Aibou.Audio;
 using Aibou.Audio.Windows;
 using Aibou.Core.Hosting;
@@ -27,6 +32,16 @@ static class Program
     {
         bool capture = args.Contains("--capture");
         var builder = AibouHostBuilder.Create();
+#if AIBOU_PACKAGED
+        string packageDirectory = Path.Combine(AppContext.BaseDirectory, "Content");
+        if (!File.Exists(Path.Combine(packageDirectory, "manifest.json")))
+        {
+            throw new InvalidDataException("Packaged game is missing Content\\manifest.json.");
+        }
+        builder
+            .AddContentSystem(o => o.ContentRoot = packageDirectory)
+            .AddContentProvider(_ => new MultiPakContentProvider(packageDirectory, PakCompressionCodecs.CreateRegistry()));
+#endif
         if (!capture)
         {
             builder.UseWindowsPlatform(o =>
@@ -53,6 +68,9 @@ static class Program
                 o.InitialHeight = Height;
             });
         }
+#if AIBOU_PACKAGED
+        builder.UsePackagedShaderArchive();
+#endif
         using var host = builder.UseSoftwareDrawing().UseWindowsAudio()
             .AddRenderGraph(o =>
             {

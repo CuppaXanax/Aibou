@@ -7,6 +7,9 @@
   <Import Project="..\Aibou.Sdk\Sdk\Sdk.props" />
 
   <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="$(AibouCookerGlobalPropertiesToRemove)" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)..\Aibou.Cooker\Aibou.Cooker.csproj"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(Configuration)"

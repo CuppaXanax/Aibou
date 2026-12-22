@@ -23,7 +23,7 @@ public static partial class Program
     private static GameLoop loop = null!;
     private static readonly Game game = new();
 #if AIBOU_PACKAGED
-    private static ShaderVariantArchive? shaders;
+    private static byte[]? shaderArchive;
 #endif
     private static WebBundleContentProvider? packages;
 
@@ -59,7 +59,7 @@ public static partial class Program
         await using Stream source = await packages.OpenReadAsync("pak://Shaders/shaders.bin").ConfigureAwait(false);
         using var buffer = new MemoryStream();
         await source.CopyToAsync(buffer).ConfigureAwait(false);
-        shaders = ShaderVariantArchive.Open("wgsl", buffer.ToArray());
+        shaderArchive = buffer.ToArray();
 #endif
     }
 
@@ -77,10 +77,10 @@ public static partial class Program
                 options.InitialWidth = (uint)width;
                 options.InitialHeight = (uint)height;
                 options.Bridge = new BrowserWebGpuBridge();
-#if AIBOU_PACKAGED
-                options.ShaderCompiler = shaders;
-#endif
             })
+#if AIBOU_PACKAGED
+            .UsePackagedShaderArchive(shaderArchive ?? throw new InvalidDataException("Packaged game is missing Shaders/shaders.bin."))
+#endif
             .UseWebAudio(new BrowserWebAudioBridge())
             .AddContentSystem(options => options.ContentRoot = "/")
             .AddRenderGraph(options =>

@@ -48,15 +48,10 @@ public static class WindowsGame
                 new MultiPakContentProvider(packageDirectory, PakCompressionCodecs.CreateRegistry()));
         }
 
-        ShaderVariantArchive? shaders = null;
 #if AIBOU_PACKAGED
         if (!hasPackage)
         {
             throw new InvalidDataException("Packaged game is missing Content\\manifest.json.");
-        }
-        using (var packages = new MultiPakContentProvider(packageDirectory, PakCompressionCodecs.CreateRegistry()))
-        {
-            shaders = ShaderVariantArchive.Open("dxil", ReadAsset(packages, "pak://Shaders/shaders.bin"));
         }
 #endif
         builder
@@ -66,7 +61,10 @@ public static class WindowsGame
                 options.Width = 1280;
                 options.Height = 720;
             })
-            .UseD3D12Rhi(options => options.ShaderCompiler = shaders)
+            .UseD3D12Rhi()
+#if AIBOU_PACKAGED
+            .UsePackagedShaderArchive()
+#endif
             .UseWindowsAudio()
             .AddRenderGraph(options =>
             {
@@ -78,16 +76,6 @@ public static class WindowsGame
         builder.AddSubsystem(services => new GameStartupSubsystem(game, services, prefix), "Default", executionOrder: 101);
         return app.Build();
     }
-
-#if AIBOU_PACKAGED
-    private static byte[] ReadAsset(IContentProvider provider, string uri)
-    {
-        using Stream source = provider.OpenReadAsync(uri).GetAwaiter().GetResult();
-        using var buffer = new MemoryStream();
-        source.CopyTo(buffer);
-        return buffer.ToArray();
-    }
-#endif
 
 #if DEBUG && !AIBOU_PACKAGED
     private static string SourceContentRoot([System.Runtime.CompilerServices.CallerFilePath] string source = "")
