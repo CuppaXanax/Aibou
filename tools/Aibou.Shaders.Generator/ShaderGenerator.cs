@@ -172,6 +172,10 @@ namespace Aibou.Shaders.Generator
                 .Append("global::Aibou.Shaders.Contracts.ShaderContractCodec.Deserialize(__AibouShaderManifest);").AppendLine();
             sb.AppendLine();
             EmitTypedReferences(sb, shader, member);
+            if (shader.HasRhiBindings && !shader.BindingSetters.Items.IsEmpty)
+            {
+                EmitBindingSetters(sb, shader.BindingSetters, member);
+            }
 
             sb.Append(member).AppendLine("/// <summary>The description of this generated shader module.</summary>");
             sb.Append(member).AppendLine("public static global::Aibou.Shaders.GeneratedShaderModule Module { get; } = new global::Aibou.Shaders.GeneratedShaderModule(");
@@ -258,6 +262,69 @@ namespace Aibou.Shaders.Generator
                     .Append(", (global::Aibou.Shaders.ShaderBindingSamplerType)").Append(binding.SamplerType)
                     .Append(", ").Append(binding.HasDynamicOffset ? "true" : "false").AppendLine("),");
             }
+        }
+
+        private static void EmitBindingSetters(StringBuilder sb, EquatableArray<BindingSetterInfo> bindings, string member)
+        {
+            string indent = member + "    ";
+            sb.Append(indent).AppendLine("/// <summary>Provides typed setters for this shader's declared resource bindings.</summary>");
+            sb.Append(indent).AppendLine("public static class Bindings");
+            sb.Append(indent).AppendLine("{");
+            foreach (BindingSetterInfo binding in bindings)
+            {
+                string name = char.ToUpperInvariant(binding.Name[0]) + binding.Name.Substring(1);
+                if (name != binding.Name && bindings.Items.Any(other => other.Name == name))
+                {
+                    name = binding.Name;
+                }
+                switch (binding.SetterKind)
+                {
+                    case 0:
+                        sb.Append(indent).Append("    ").Append(binding.IsPrivatePayload ? "private" : "public").Append(" static void Set").Append(name)
+                            .Append("(global::Aibou.Rhi.IRhiCommandList cmd, in ").Append(binding.Type).AppendLine(" value)");
+                        sb.Append(indent).AppendLine("    {");
+                        sb.Append(indent).Append("        if (global::System.Runtime.CompilerServices.Unsafe.SizeOf<")
+                            .Append(binding.Type).Append(">() != ").Append(binding.ByteSize)
+                            .Append("u) throw new global::System.InvalidOperationException(\"Inline shader constant layout mismatch for ")
+                            .Append(binding.Name).AppendLine(".\");");
+                        sb.Append(indent).Append("        cmd.SetShaderConstants(").Append(binding.Group).Append("u, ")
+                            .Append(binding.Binding).Append("u, global::System.Runtime.InteropServices.MemoryMarshal.Cast<")
+                            .Append(binding.Type).AppendLine(", uint>(global::System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(ref global::System.Runtime.CompilerServices.Unsafe.AsRef(in value), 1)));");
+                        sb.Append(indent).AppendLine("    }");
+                        break;
+                    case 1:
+                        sb.Append(indent).Append("    public static void Set").Append(name)
+                            .Append("(global::Aibou.Rhi.IRhiCommandList cmd, global::Aibou.Rhi.RhiBufferHandle buffer, ulong offsetBytes = 0)")
+                            .AppendLine();
+                        sb.Append(indent).Append("        => cmd.SetShaderBuffer(").Append(binding.Group).Append("u, ")
+                            .Append(binding.Binding).Append("u, (global::Aibou.Rhi.RhiBindingKind)").Append(binding.RhiKind)
+                            .AppendLine(", buffer, offsetBytes);");
+                        break;
+                    case 2:
+                        sb.Append(indent).Append("    public static void Set").Append(name)
+                            .Append("(global::Aibou.Rhi.IRhiCommandList cmd, global::Aibou.Rhi.RhiTextureHandle texture)")
+                            .AppendLine();
+                        sb.Append(indent).Append("        => cmd.SetShaderTexture(").Append(binding.Group).Append("u, ")
+                            .Append(binding.Binding).Append("u, texture");
+                        if (binding.RhiKind == 7)
+                        {
+                            sb.Append(", writable: true");
+                        }
+
+                        sb.AppendLine(");");
+                        break;
+                    case 3:
+                        sb.Append(indent).Append("    public static void Set").Append(name)
+                            .Append("(global::Aibou.Rhi.IRhiCommandList cmd, global::Aibou.Rhi.RhiBindingSamplerType sampler)")
+                            .AppendLine();
+                        sb.Append(indent).Append("        => cmd.SetShaderSampler(").Append(binding.Group).Append("u, ")
+                            .Append(binding.Binding).AppendLine("u, sampler);");
+                        break;
+                }
+            }
+
+            sb.Append(indent).AppendLine("}");
+            sb.AppendLine();
         }
 
         private static void EmitTypedReferences(StringBuilder sb, ShaderResult shader, string member)

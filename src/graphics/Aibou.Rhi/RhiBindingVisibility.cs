@@ -34,5 +34,11 @@ public enum RhiBindingVisibility : byte
     /// <summary>
     /// Visible to vertex, fragment, and compute shader stages.
     /// </summary>
-    All = Vertex | Fragment | Compute
+    All = Vertex | Fragment | Compute,
+
+    /// <summary>Visible to the mesh stage.</summary>
+    Mesh = 1 << 3,
+
+    /// <summary>Visible to the amplification stage.</summary>
+    Amplification = 1 << 4
 }

@@ -237,6 +237,15 @@ public sealed class NullWebGpuBridge : IWebGpuNativeBridge
                         pos += 16;
                         break;
                     }
+                case WebGpuCommandOpcode.SetShaderBuffer:
+                    pos += 21;
+                    break;
+                case WebGpuCommandOpcode.SetShaderTexture:
+                    pos += 13;
+                    break;
+                case WebGpuCommandOpcode.SetShaderSampler:
+                    pos += 9;
+                    break;
                 default:
                     throw new InvalidOperationException($"Unknown WebGPU command opcode: {(byte)op}");
             }

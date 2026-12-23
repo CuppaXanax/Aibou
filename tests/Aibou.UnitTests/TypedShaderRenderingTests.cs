@@ -90,7 +90,66 @@ public sealed class TypedShaderRenderingTests
         Assert.Null(template.Shader.GetPass(ShaderPassId.ForwardMain));
     }
 
-    private static (GeneratedShaderModule Module, ShaderProgramReference Program) CreateTypedModule()
+    [Fact]
+    public void Layout_UsesReachableStagesAndCompiledRegistersOnly()
+    {
+        var shared = new ShaderResourceDescriptor(Guid.NewGuid().ToString("D"), "Shared", ShaderResourceKind.ConstantBuffer,
+            ShaderResourceAccess.ReadOnly, "Pose", group: 1, binding: 4, register: 0, space: 2, byteSize: 160);
+        var texture = new ShaderResourceDescriptor(Guid.NewGuid().ToString("D"), "Albedo", ShaderResourceKind.Texture,
+            ShaderResourceAccess.ReadOnly, "Float4", binding: 2, sampleType: ShaderResourceSampleType.Float);
+        var unused = new ShaderResourceDescriptor(Guid.NewGuid().ToString("D"), "Other", ShaderResourceKind.Texture,
+            ShaderResourceAccess.ReadOnly, "Float4", binding: 2);
+        var (module, program) = CreateTypedModule([shared, texture, unused], [shared.AssetId], [shared.AssetId, texture.AssetId]);
+        RhiShaderLayout layout = module.CreateShaderLayout(program);
+
+        Assert.Equal(2, layout.Bindings.Count);
+        Assert.Equal(new RhiShaderBinding(1, 4, RhiBindingKind.UniformBuffer, RhiBindingVisibility.AllGraphics,
+            Register: 0, Space: 2, ByteSize: 160), layout.GetBinding(1, 4));
+        Assert.Equal(RhiBindingVisibility.Fragment, layout.GetBinding(0, 2).Visibility);
+        Assert.Equal(RhiBindingSampleType.Float, layout.ToBindGroupLayout()[0].SampleType);
+    }
+
+    [Fact]
+    public void Layout_PreservesWritableTextureFormatAndAccess()
+    {
+        var image = new ShaderResourceDescriptor(Guid.NewGuid().ToString("D"), "Output", ShaderResourceKind.StorageTexture,
+            ShaderResourceAccess.ReadWrite, "Float4", format: "rgba16float");
+        var (module, program) = CreateTypedModule([image], [], [image.AssetId]);
+        var binding = Assert.Single(module.CreateShaderLayout(program).Bindings);
+        Assert.Equal(RhiBindingKind.StorageTexture2D, binding.Kind);
+        Assert.Equal(RhiFormat.R16G16B16A16_Float, binding.StorageFormat);
+        Assert.True(binding.StorageReadWrite);
+    }
+
+    [Fact]
+    public void Layout_RejectsInvalidVisibilityAndResourceAccess()
+    {
+        var texture = new ShaderResourceDescriptor(Guid.NewGuid().ToString("D"), "Texture", ShaderResourceKind.Texture,
+            ShaderResourceAccess.ReadOnly, "Float4", visibility: ShaderContractStageMask.Vertex);
+        var (module, program) = CreateTypedModule([texture], [], [texture.AssetId]);
+        Assert.Throws<InvalidOperationException>(() => module.CreateShaderLayout(program));
+
+        var invalid = new ShaderResourceDescriptor(Guid.NewGuid().ToString("D"), "Sampler", ShaderResourceKind.Sampler,
+            ShaderResourceAccess.WriteOnly, "Sampler");
+        var (other, pass) = CreateTypedModule([invalid], [], [invalid.AssetId]);
+        Assert.Throws<NotSupportedException>(() => other.CreateShaderLayout(pass));
+    }
+
+    [Fact]
+    public void Layout_RejectsLogicalAndNativeAliasesBeforePipelineCreation()
+    {
+        var texture = new RhiShaderBinding(0, 1, RhiBindingKind.Texture2D, RhiBindingVisibility.Fragment);
+        Assert.Throws<ArgumentException>(() => new RhiShaderLayout(texture, texture with { Register = 1 }));
+        Assert.Throws<ArgumentException>(() => new RhiShaderLayout(texture,
+            texture with { Group = 1, Kind = RhiBindingKind.ReadOnlyStorageBuffer }));
+        Assert.Throws<ArgumentException>(() => new RhiShaderLayout(texture with { HasDynamicOffset = true }));
+        Assert.Throws<ArgumentException>(() => new RhiShaderLayout(texture with { SamplerType = RhiBindingSamplerType.Filtering }));
+        Assert.Throws<ArgumentException>(() => new RhiShaderLayout(texture with { Visibility = RhiBindingVisibility.None }));
+        Assert.Throws<ArgumentException>(() => new RhiShaderLayout(texture with { Kind = RhiBindingKind.UniformBuffer, ByteSize = 7 }));
+    }
+
+    private static (GeneratedShaderModule Module, ShaderProgramReference Program) CreateTypedModule(
+        ShaderResourceDescriptor[]? resources = null, string[]? vertexResources = null, string[]? pixelResources = null)
     {
         Guid contractId = Guid.Parse("11111111-1111-4111-8111-111111111111");
         Guid vertexId = Guid.Parse("22222222-2222-4222-8222-222222222222");
@@ -102,9 +161,10 @@ public sealed class TypedShaderRenderingTests
             ShaderContractKind.Template,
             entries:
             [
-                new ShaderContractEntry(vertexId.ToString("D"), "VertexMain", ShaderContractStage.Vertex, new ShaderStageSignature()),
-                new ShaderContractEntry(pixelId.ToString("D"), "PixelMain", ShaderContractStage.Pixel, new ShaderStageSignature())
+                new ShaderContractEntry(vertexId.ToString("D"), "VertexMain", ShaderContractStage.Vertex, new ShaderStageSignature(), resourceIds: vertexResources),
+                new ShaderContractEntry(pixelId.ToString("D"), "PixelMain", ShaderContractStage.Pixel, new ShaderStageSignature(), resourceIds: pixelResources)
             ],
+            resources: resources,
             programs:
             [
                 new ShaderProgramDescriptor(programId.ToString("D"), "SurfacePass", ShaderProgramKind.Graphics,

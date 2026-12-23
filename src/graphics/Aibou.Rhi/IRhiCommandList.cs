@@ -39,6 +39,22 @@ public interface IRhiCommandList
     /// <param name="factor">The RGBA constant blend color.</param>
     void SetBlendConstant(Color4 factor);
 
+    /// <summary>Copies the complete inline constant block of the active shader program.</summary>
+    void SetShaderConstants(uint group, uint binding, ReadOnlySpan<uint> values) =>
+        throw new NotSupportedException("This command list does not implement shader constant bindings.");
+
+    /// <summary>Binds a buffer by its logical resource address and declared access.</summary>
+    void SetShaderBuffer(uint group, uint binding, RhiBindingKind kind, RhiBufferHandle buffer, ulong offsetBytes = 0) =>
+        throw new NotSupportedException("This command list does not implement shader buffer bindings.");
+
+    /// <summary>Binds a sampled or writable texture by its logical resource address.</summary>
+    void SetShaderTexture(uint group, uint binding, RhiTextureHandle texture, bool writable = false) =>
+        throw new NotSupportedException("This command list does not implement shader texture bindings.");
+
+    /// <summary>Selects the sampler declared at a logical resource address.</summary>
+    void SetShaderSampler(uint group, uint binding, RhiBindingSamplerType sampler) =>
+        throw new NotSupportedException("This command list does not implement shader sampler bindings.");
+
     /// <summary>Sets the root constants.</summary>
     void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values);
     /// <summary>Sets the constant buffer.</summary>

@@ -1,6 +1,7 @@
 <Project>
   <!-- Publish-shaping properties (PublishAot, SelfContained) must precede the .NET SDK targets. -->
   <PropertyGroup>
+    <AibouNagaExecutable Condition="'$(AibouNagaExecutable)' == ''">naga</AibouNagaExecutable>
     <AibouCookTarget Condition="'$(AibouCookTarget)' == '' and '$(RuntimeIdentifier)' == 'browser-wasm'">web</AibouCookTarget>
     <AibouCookTarget Condition="'$(AibouCookTarget)' == '' and ('$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64')">linux</AibouCookTarget>
     <AibouCookTarget Condition="'$(AibouCookTarget)' == ''">windows</AibouCookTarget>
@@ -60,6 +61,7 @@
     <Error Condition="!Exists('$(AibouCookerPath)')"
            Text="Aibou SDK cooker was not found at '$(AibouCookerPath)'; cannot validate cached content output." />
     <Exec Command="&quot;$(_AibouVerifyDotNetHostPath)&quot; &quot;$(AibouCookerPath)&quot; verify-package --package &quot;$(AibouCookOutput)\package&quot;"
+          EnvironmentVariables="AIBOU_NAGA_EXECUTABLE=$(AibouNagaExecutable)"
           WorkingDirectory="$(MSBuildProjectDirectory)" />
   </Target>
 
@@ -104,8 +106,10 @@
       <_AibouDotNetHostPath Condition="'$(_AibouDotNetHostPath)' == ''">dotnet</_AibouDotNetHostPath>
     </PropertyGroup>
     <Exec Command="&quot;$(_AibouDotNetHostPath)&quot; &quot;$(_AibouCookerDll)&quot; $(_AibouCookArguments)"
+          EnvironmentVariables="AIBOU_NAGA_EXECUTABLE=$(AibouNagaExecutable)"
           WorkingDirectory="$(MSBuildProjectDirectory)" />
     <Exec Command="&quot;$(_AibouDotNetHostPath)&quot; &quot;$(_AibouCookerDll)&quot; verify-package --package &quot;$(AibouCookOutput)\package&quot;"
+          EnvironmentVariables="AIBOU_NAGA_EXECUTABLE=$(AibouNagaExecutable)"
           WorkingDirectory="$(MSBuildProjectDirectory)" />
     <WriteLinesToFile File="$(AibouCookOutput)\.cook.stamp"
                       Lines="$(MSBuildProjectFullPath)"

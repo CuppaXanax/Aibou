@@ -56,6 +56,17 @@ namespace Aibou.Shaders.Generator
 
     internal sealed record SurfaceInfo(string AssetId, string Name, EquatableArray<string> ProgramNames);
 
+    internal sealed record BindingSetterInfo(
+        string Name,
+        string Type,
+        uint Group,
+        uint Binding,
+        int SetterKind,
+        int RhiKind,
+        int SamplerType,
+        uint ByteSize,
+        bool IsPrivatePayload = false);
+
     /// <summary>
     /// The cache-friendly result of translating one <c>[AibouShader]</c> class or <c>[ShaderModule]</c> source module.
     /// </summary>
@@ -82,5 +93,7 @@ namespace Aibou.Shaders.Generator
         EquatableArray<SurfaceInfo> Surfaces = default,
         bool HasPass = false,
         EquatableArray<string> StableIds = default,
-        EquatableArray<EntryArtifactInfo> EntryArtifacts = default);
+        EquatableArray<EntryArtifactInfo> EntryArtifacts = default,
+        EquatableArray<BindingSetterInfo> BindingSetters = default,
+        bool HasRhiBindings = false);
 }

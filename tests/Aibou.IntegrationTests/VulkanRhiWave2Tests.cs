@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Aibou.Core.Math;
 using Aibou.Rhi;
 using Aibou.Rhi.Vulkan;
@@ -51,6 +52,35 @@ public sealed class VulkanRhiWave2Tests
         void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID)
         {
             results[dispatchThreadId.x] = source[dispatchThreadId.x] + 5;
+        }
+        """;
+
+    private const string GeneratedTextureBindingComputeShader = """
+        Texture2D<float4> sourceTexture : register(t0, space1);
+        SamplerState sourceSampler : register(s0);
+        RWStructuredBuffer<uint> results : register(u0);
+
+        [numthreads(1, 1, 1)]
+        void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID)
+        {
+            float red = sourceTexture.SampleLevel(sourceSampler, float2(0.5, 0.5), 0).r;
+            results[dispatchThreadId.x] = asuint(red);
+        }
+        """;
+
+    private const string PushConstantComputeShader = """
+        struct PushValues
+        {
+            uint4 values;
+        };
+        [[vk::push_constant]] ConstantBuffer<PushValues> pushValues;
+
+        RWStructuredBuffer<uint> results : register(u0);
+
+        [numthreads(1, 1, 1)]
+        void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID)
+        {
+            results[dispatchThreadId.x] = pushValues.values[dispatchThreadId.x];
         }
         """;
 
@@ -316,6 +346,158 @@ public sealed class VulkanRhiWave2Tests
         finally
         {
             DestroyResources(device, [input, output], [], [pipeline]);
+        }
+    }
+
+    [Fact]
+    public void GeneratedLayoutBindsSampledTextureSamplerAndAlignedStorageBuffer()
+    {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
+
+        SpirvDxcShaderCompiler compiler = new();
+        byte[] computeShader = Compile(compiler, GeneratedTextureBindingComputeShader, "CSMain", ShaderStage.Compute);
+        using VulkanRhiDevice device = CreateValidatedDevice();
+        RhiPipelineHandle pipeline = default;
+        RhiTextureHandle sourceTexture = default;
+        RhiBufferHandle output = default;
+        try
+        {
+            RhiShaderLayout oversizedConstants = new(
+                new RhiShaderBinding(
+                    0,
+                    3,
+                    RhiBindingKind.UniformBuffer,
+                    RhiBindingVisibility.Compute,
+                    Register: 0,
+                    Space: 0,
+                    ByteSize: checked((uint)(device.MaximumUniformBufferRange + sizeof(uint)))));
+            Assert.Throws<ArgumentOutOfRangeException>(() => device.CreateComputePipeline(new RhiComputePipelineDesc
+            {
+                ComputeShaderBytecode = computeShader,
+                ShaderLayout = oversizedConstants
+            }));
+
+            RhiShaderLayout shaderLayout = new(
+                new RhiShaderBinding(5, 8, RhiBindingKind.Texture2D, RhiBindingVisibility.Compute,
+                    Register: 0, Space: 1, SampleType: RhiBindingSampleType.Float),
+                new RhiShaderBinding(5, 9, RhiBindingKind.Sampler, RhiBindingVisibility.Compute,
+                    Register: 0, Space: 0, SamplerType: RhiBindingSamplerType.Filtering),
+                new RhiShaderBinding(5, 10, RhiBindingKind.ReadWriteStorageBuffer, RhiBindingVisibility.Compute,
+                    Register: 0, Space: 0, HasDynamicOffset: true));
+            pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+            {
+                ComputeShaderBytecode = computeShader,
+                ShaderLayout = shaderLayout
+            });
+            sourceTexture = device.CreateTexture(new RhiTextureDesc(
+                1,
+                1,
+                RhiFormat.R8G8B8A8_UNorm,
+                RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+            device.UploadTexture2D(sourceTexture, [17, 34, 51, 255], 1, 1);
+
+            ulong storageAlignment = device.MinimumStorageBufferOffsetAlignment;
+            ulong outputOffset = storageAlignment;
+            output = device.CreateBuffer(new RhiBufferDesc(
+                outputOffset + sizeof(uint),
+                RhiBufferUsage.UnorderedAccess | RhiBufferUsage.CopySrc,
+                RhiHeapType.Default,
+                sizeof(uint)));
+
+            device.BeginFrame();
+            using VulkanCommandList commands = (VulkanCommandList)device.AcquireCommandList(RhiQueueType.Compute);
+            commands.SetPipeline(pipeline);
+            Assert.Throws<ArgumentException>(() =>
+                commands.SetShaderBuffer(5, 10, RhiBindingKind.ReadOnlyStorageBuffer, output, outputOffset));
+            if (storageAlignment > 1)
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() =>
+                    commands.SetShaderBuffer(5, 10, RhiBindingKind.ReadWriteStorageBuffer, output, outputOffset + 1));
+            }
+            commands.SetShaderTexture(5, 8, sourceTexture);
+            commands.SetShaderSampler(5, 9, RhiBindingSamplerType.Filtering);
+            Assert.Throws<InvalidOperationException>(() => commands.Dispatch(1, 1, 1));
+            commands.SetShaderBuffer(5, 10, RhiBindingKind.ReadWriteStorageBuffer, output, outputOffset);
+            commands.Dispatch(1, 1, 1);
+            device.Submit(commands);
+            device.EndFrame();
+
+            Span<byte> bytes = stackalloc byte[sizeof(uint)];
+            Assert.True(device.TryReadbackBuffer(output, bytes, outputOffset));
+            float actualRed = BitConverter.UInt32BitsToSingle(BitConverter.ToUInt32(bytes));
+            Assert.InRange(actualRed, 17f / 255f - 0.00001f, 17f / 255f + 0.00001f);
+            AssertValidationClean(device);
+        }
+        finally
+        {
+            DestroyResources(device, [output], [sourceTexture], [pipeline]);
+        }
+    }
+
+    [Fact]
+    public void DispatchWritesAndReadsBackAlreadyCompiledPushConstantBlock()
+    {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
+
+        SpirvDxcShaderCompiler compiler = new();
+        byte[] computeShader = Compile(compiler, PushConstantComputeShader, "CSMain", ShaderStage.Compute);
+        using VulkanRhiDevice device = CreateValidatedDevice();
+        RhiPipelineHandle pipeline = default;
+        RhiBufferHandle output = default;
+        try
+        {
+            RhiShaderLayout shaderLayout = new(
+                new RhiShaderBinding(
+                    9,
+                    4,
+                    RhiBindingKind.UniformBuffer,
+                    RhiBindingVisibility.Compute,
+                    Register: 0,
+                    Space: 0,
+                    ByteSize: 4 * sizeof(uint)),
+                new RhiShaderBinding(
+                    9,
+                    7,
+                    RhiBindingKind.ReadWriteStorageBuffer,
+                    RhiBindingVisibility.Compute,
+                    Register: 0,
+                    Space: 0));
+            pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+            {
+                ComputeShaderBytecode = computeShader,
+                ShaderLayout = shaderLayout
+            });
+            output = device.CreateBuffer(new RhiBufferDesc(
+                4 * sizeof(uint),
+                RhiBufferUsage.UnorderedAccess | RhiBufferUsage.CopySrc,
+                RhiHeapType.Default,
+                sizeof(uint)));
+
+            uint[] expected = [0x12345678, 0xA5A55A5A, 0x0BADF00D, 0xC001D00D];
+            device.BeginFrame();
+            using VulkanCommandList commands = (VulkanCommandList)device.AcquireCommandList(RhiQueueType.Compute);
+            commands.SetPipeline(pipeline);
+            commands.SetShaderBuffer(9, 7, RhiBindingKind.ReadWriteStorageBuffer, output);
+            Assert.Throws<InvalidOperationException>(() => commands.Dispatch(1, 1, 1));
+            commands.SetShaderConstants(9, 4, expected);
+            commands.Dispatch(4, 1, 1);
+            device.Submit(commands);
+            device.EndFrame();
+
+            Span<byte> bytes = stackalloc byte[4 * sizeof(uint)];
+            Assert.True(device.TryReadbackBuffer(output, bytes));
+            Assert.Equal(expected, MemoryMarshal.Cast<byte, uint>(bytes).ToArray());
+            AssertValidationClean(device);
+        }
+        finally
+        {
+            DestroyResources(device, [output], [], [pipeline]);
         }
     }
 

@@ -47,12 +47,24 @@ public sealed unsafe partial class D3D12RhiDevice
 {
     internal ID3D12Resource* GetBufferResource(RhiBufferHandle h) => _buffers[h.Value].Resource;
     internal ref readonly BufferEntry GetBufferInfo(RhiBufferHandle h) => ref _buffers[h.Value];
+    internal bool IsBufferActive(RhiBufferHandle h) => h.IsValid && h.Value < _buffers.HandleLimit && _buffers[h.Value].Active;
     internal ulong GetBufferGpuAddress(RhiBufferHandle h) => _buffers[h.Value].GpuVirtualAddress;
     internal ID3D12Resource* GetTextureResource(RhiTextureHandle h) => _textures[h.Value].Resource;
+    internal ref readonly TextureEntry GetTextureInfo(RhiTextureHandle h) => ref _textures[h.Value];
+    internal bool IsTextureActive(RhiTextureHandle h) => h.IsValid && h.Value < _textures.HandleLimit && _textures[h.Value].Active;
     internal RhiFormat GetTextureFormat(RhiTextureHandle h) => _textures[h.Value].Format;
     internal D3D12_CPU_DESCRIPTOR_HANDLE GetRtvHandle(RhiTextureHandle h) => GetRtvCpuHandle(_textures[h.Value].RtvIndex);
     internal D3D12_CPU_DESCRIPTOR_HANDLE GetDsvHandle(RhiTextureHandle h) => GetDsvCpuHandle(_textures[h.Value].DsvIndex);
     internal ref readonly PipelineEntry GetPipeline(RhiPipelineHandle h) => ref _pipelines[h.Value];
+    internal D3D12_GPU_DESCRIPTOR_HANDLE GetShaderVisibleGpuHandle(BindlessDescriptorIndex index)
+    {
+        if (!index.IsValid || index.Index >= MaxBindlessDescriptors)
+        {
+            throw new InvalidOperationException("The shader resource has no allocated D3D12 descriptor.");
+        }
+        var start = ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart();
+        return new D3D12_GPU_DESCRIPTOR_HANDLE { ptr = start.ptr + (nuint)index.Index * _srvDescriptorSize };
+    }
     private D3D12_CPU_DESCRIPTOR_HANDLE GetSrvCpuHandle(uint index)
     {
         var start = ShaderVisibleSrvHeap->GetCPUDescriptorHandleForHeapStart();

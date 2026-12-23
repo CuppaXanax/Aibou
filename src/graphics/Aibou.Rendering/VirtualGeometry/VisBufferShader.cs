@@ -29,17 +29,17 @@ internal static partial class VisBufferShader
     [ShaderBinding(1, 3, BindlessIndexField = "Constants.VertexNormalsBindlessIdx")]
     private static GpuStructuredBuffer<uint> VertexNormals;
 
-    [ShaderBinding(0, 0)]
+    [ShaderBinding(2, 0)]
     private static GpuRwStructuredBuffer<ulong> VisBufferUav;
 
-    [ShaderBinding(0, 1)]
+    [ShaderBinding(2, 1)]
     private static GpuRwStructuredBuffer<uint> IndirectArgsUav;
 
     [ShaderBinding(0, 1)]
     private static GpuStructuredBuffer<UInt2> VisBufferSrv;
 
     [ConstantBuffer]
-    [ShaderBinding(0, 1)]
+    [ShaderBinding(3, 1)]
     private static VisibilityConstants Constants;
 
     private static Float3 LoadVec3(GpuStructuredBuffer<uint> buf, uint vertexIdx)

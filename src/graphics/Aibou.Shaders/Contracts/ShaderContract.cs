@@ -74,6 +74,34 @@ enum ShaderResourceAccess
     ReadWrite = 2,
 }
 
+#if NETSTANDARD2_0
+internal
+#else
+public
+#endif
+enum ShaderResourceSampleType
+{
+    None = 0,
+    Float = 1,
+    UnfilterableFloat = 2,
+    Depth = 3,
+    Sint = 4,
+    Uint = 5,
+}
+
+#if NETSTANDARD2_0
+internal
+#else
+public
+#endif
+enum ShaderResourceSamplerType
+{
+    None = 0,
+    Filtering = 1,
+    NonFiltering = 2,
+    Comparison = 3,
+}
+
 [Flags]
 #if NETSTANDARD2_0
 internal
@@ -127,7 +155,7 @@ public
 #endif
 sealed class ShaderContract
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 
     public ShaderContract(
         string assetId,
@@ -319,7 +347,13 @@ sealed class ShaderResourceDescriptor
         int arrayLength = 1,
         ShaderContractStageMask visibility = ShaderContractStageMask.All,
         string? format = null,
-        bool hasDynamicOffset = false)
+        bool hasDynamicOffset = false,
+        uint register = 0,
+        uint space = 0,
+        uint byteSize = 0,
+        ShaderResourceSampleType sampleType = ShaderResourceSampleType.None,
+        ShaderResourceSamplerType samplerType = ShaderResourceSamplerType.None,
+        string? layoutFingerprint = null)
     {
         AssetId = assetId ?? throw new ArgumentNullException(nameof(assetId));
         Name = name ?? throw new ArgumentNullException(nameof(name));
@@ -332,6 +366,12 @@ sealed class ShaderResourceDescriptor
         Visibility = visibility;
         Format = format;
         HasDynamicOffset = hasDynamicOffset;
+        Register = register;
+        Space = space;
+        ByteSize = byteSize;
+        SampleType = sampleType;
+        SamplerType = samplerType;
+        LayoutFingerprint = layoutFingerprint;
     }
 
     public string AssetId { get; }
@@ -345,6 +385,12 @@ sealed class ShaderResourceDescriptor
     public ShaderContractStageMask Visibility { get; }
     public string? Format { get; }
     public bool HasDynamicOffset { get; }
+    public uint Register { get; }
+    public uint Space { get; }
+    public uint ByteSize { get; }
+    public ShaderResourceSampleType SampleType { get; }
+    public ShaderResourceSamplerType SamplerType { get; }
+    public string? LayoutFingerprint { get; }
 }
 
 #if NETSTANDARD2_0

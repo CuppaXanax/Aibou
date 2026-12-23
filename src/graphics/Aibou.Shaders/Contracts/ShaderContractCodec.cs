@@ -214,8 +214,15 @@ static class ShaderContractCodec
             RequireName(resource.Type, "resource type");
             if (!Enum.IsDefined(typeof(ShaderResourceKind), resource.Kind)
                 || !Enum.IsDefined(typeof(ShaderResourceAccess), resource.Access)
+                || !Enum.IsDefined(typeof(ShaderResourceSampleType), resource.SampleType)
+                || !Enum.IsDefined(typeof(ShaderResourceSamplerType), resource.SamplerType)
                 || resource.ArrayLength < 1
-                || (resource.Visibility & ~ShaderContractStageMask.All) != 0)
+                || (resource.Visibility & ~ShaderContractStageMask.All) != 0
+                || (resource.Kind == ShaderResourceKind.ConstantBuffer &&
+                    (resource.ByteSize == 0 || string.IsNullOrWhiteSpace(resource.LayoutFingerprint)))
+                || (resource.Kind is not (ShaderResourceKind.Texture or ShaderResourceKind.StorageTexture) &&
+                    resource.SampleType != ShaderResourceSampleType.None)
+                || (resource.Kind != ShaderResourceKind.Sampler && resource.SamplerType != ShaderResourceSamplerType.None))
             {
                 throw new ArgumentException("Shader resource descriptor is invalid.", nameof(contract));
             }
@@ -410,6 +417,12 @@ static class ShaderContractCodec
         Property(json, "visibility", (int)value.Visibility);
         Property(json, "format", value.Format);
         Property(json, "hasDynamicOffset", value.HasDynamicOffset);
+        Property(json, "register", value.Register);
+        Property(json, "space", value.Space);
+        Property(json, "byteSize", value.ByteSize);
+        Property(json, "sampleType", value.SampleType.ToString());
+        Property(json, "samplerType", value.SamplerType.ToString());
+        Property(json, "layoutFingerprint", value.LayoutFingerprint);
         TrimComma(json);
         json.Append('}');
     }
@@ -418,7 +431,8 @@ static class ShaderContractCodec
     {
         Dictionary<string, object?> item = AsObject(value, path);
         CheckFields(item, "assetId", "name", "kind", "access", "type", "group", "binding",
-            "arrayLength", "visibility", "format", "hasDynamicOffset");
+            "arrayLength", "visibility", "format", "hasDynamicOffset", "register", "space", "byteSize",
+            "sampleType", "samplerType", "layoutFingerprint");
         return new ShaderResourceDescriptor(
             AsString(Required(item, "assetId"), path + ".assetId"),
             AsString(Required(item, "name"), path + ".name"),
@@ -430,7 +444,13 @@ static class ShaderContractCodec
             AsInt(Required(item, "arrayLength"), path + ".arrayLength"),
             (ShaderContractStageMask)AsInt(Required(item, "visibility"), path + ".visibility"),
             AsNullableString(Required(item, "format"), path + ".format"),
-            AsBool(Required(item, "hasDynamicOffset"), path + ".hasDynamicOffset"));
+            AsBool(Required(item, "hasDynamicOffset"), path + ".hasDynamicOffset"),
+            AsUInt(Required(item, "register"), path + ".register"),
+            AsUInt(Required(item, "space"), path + ".space"),
+            AsUInt(Required(item, "byteSize"), path + ".byteSize"),
+            AsEnum<ShaderResourceSampleType>(Required(item, "sampleType"), path + ".sampleType"),
+            AsEnum<ShaderResourceSamplerType>(Required(item, "samplerType"), path + ".samplerType"),
+            AsNullableString(Required(item, "layoutFingerprint"), path + ".layoutFingerprint"));
     }
 
     private static void WriteDependency(StringBuilder json, ShaderDependency value)

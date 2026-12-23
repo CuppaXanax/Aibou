@@ -16,7 +16,6 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     private readonly bool _ownsCommandList;
     private readonly DrawingQuadVertex[] _vertices;
     private readonly uint[] _indices;
-    private readonly uint[] _rootConstants = new uint[40];
     private readonly List<Vector2> _meshVertices = new(256);
     private readonly List<int> _meshIndices = new(384);
     private readonly Stack<CanvasState> _states = new();
@@ -363,8 +362,6 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         _brushKind = image.PixelFormat == DrawingPixelFormat.A8Unorm ? 4 : 3;
         _boundTexture = texture;
         _activeBrush = null;
-        SetConstants(_brushKind, texture);
-        _commands.SetTexture(0, texture);
 
         float u0 = source.X / image.Width;
         float v0 = source.Y / image.Height;
@@ -757,7 +754,6 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         _brushKind = image.PixelFormat == DrawingPixelFormat.A8Unorm ? 4 : 3;
         _boundTexture = texture;
         _activeBrush = null;
-        _commands.SetTexture(0, texture);
         for (int i = 0; i < indices.Count; i += 3)
         {
             Vector2 a = vertices[indices[i]];
@@ -993,11 +989,10 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         _device.Device.UploadBufferData(_indexBuffer, _indices.AsSpan(0, _indexCount), ibOffsetBytes);
         _commands.SetPipeline(_device.GetPipeline(GpuDrawingDevice.ToRhiFormat(_target.PixelFormat), _blendMode));
         _commands.SetVertexBuffer(0, _vertexBuffer, vertexStride);
-        SetConstants(_brushKind, _boundTexture);
-        if (_boundTexture.IsValid)
-        {
-            _commands.SetTexture(0, _boundTexture);
-        }
+        SetBindings(_brushKind);
+        DrawingFillShader.Bindings.SetImageTexture(_commands,
+            _boundTexture.IsValid ? _boundTexture : _device.FallbackTexture);
+        DrawingFillShader.Bindings.SetLinearClamp(_commands, RhiBindingSamplerType.Filtering);
 
         _commands.SetIndexBuffer(_indexBuffer, RhiFormat.R32_UInt);
         _commands.DrawIndexedInstanced((uint)_indexCount, 1u, (uint)_uploadedIndexCount, _uploadedVertexCount, 0u);
@@ -1007,56 +1002,78 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         _indexCount = 0;
     }
 
-    private void SetConstants(int brushKind, RhiTextureHandle texture)
+    private void SetBindings(int brushKind)
     {
-        Array.Clear(_rootConstants);
-        _rootConstants[0] = BitConverter.SingleToUInt32Bits(1f / _target.Width);
-        _rootConstants[1] = BitConverter.SingleToUInt32Bits(1f / _target.Height);
-        _rootConstants[2] = (uint)brushKind;
-        _rootConstants[4] = BitConverter.SingleToUInt32Bits(_activeBrush is null
-            ? 1f
-            : Math.Clamp(_activeBrush.Opacity * _opacity, 0, 1));
+        DrawingFillShader.FillConstants constants = new()
+        {
+            ViewportInverseWidth = 1f / _target.Width,
+            ViewportInverseHeight = 1f / _target.Height,
+            BrushKind = (uint)brushKind,
+            Opacity = _activeBrush is null
+                ? 1f
+                : Math.Clamp(_activeBrush.Opacity * _opacity, 0, 1)
+        };
         if (brushKind is 1 or 2 && _activeBrush is DrawingBrush brush)
         {
-            _rootConstants[3] = (uint)brush.ExtendMode;
-            _rootConstants[5] = BitConverter.SingleToUInt32Bits(brush.Start.X);
-            _rootConstants[6] = BitConverter.SingleToUInt32Bits(brush.Start.Y);
-            _rootConstants[7] = BitConverter.SingleToUInt32Bits(brush.End.X);
-            _rootConstants[8] = BitConverter.SingleToUInt32Bits(brush.End.Y);
-            _rootConstants[9] = BitConverter.SingleToUInt32Bits(brush.Radius);
+            constants.ExtendMode = (uint)brush.ExtendMode;
+            constants.GradientStartX = brush.Start.X;
+            constants.GradientStartY = brush.Start.Y;
+            constants.GradientEndX = brush.End.X;
+            constants.GradientEndY = brush.End.Y;
+            constants.Radius = brush.Radius;
             Matrix3x2 inverse = Matrix3x2.Identity;
             if (Matrix3x2.Invert(brush.Transform, out Matrix3x2 brushInverse))
             {
                 inverse = brushInverse;
             }
 
-            _rootConstants[12] = BitConverter.SingleToUInt32Bits(inverse.M11);
-            _rootConstants[13] = BitConverter.SingleToUInt32Bits(inverse.M21);
-            _rootConstants[14] = BitConverter.SingleToUInt32Bits(inverse.M31);
-            _rootConstants[15] = BitConverter.SingleToUInt32Bits(inverse.M12);
-            _rootConstants[16] = BitConverter.SingleToUInt32Bits(inverse.M22);
-            _rootConstants[17] = BitConverter.SingleToUInt32Bits(inverse.M32);
+            constants.Transform0X = inverse.M11;
+            constants.Transform0Y = inverse.M21;
+            constants.Transform0Z = inverse.M31;
+            constants.Transform1X = inverse.M12;
+            constants.Transform1Y = inverse.M22;
+            constants.Transform1Z = inverse.M32;
             ReadOnlySpan<DrawingGradientStop> stops = brush.Stops.Span;
             int count = Math.Min(stops.Length, 4);
-            _rootConstants[10] = (uint)count;
+            constants.StopCount = (uint)count;
             for (int i = 0; i < count; i++)
             {
-                int positionIndex = 18 + i;
-                _rootConstants[positionIndex] = BitConverter.SingleToUInt32Bits(stops[i].Offset);
                 DrawingColor premultiplied = stops[i].Color.ToPremultiplied();
-                int colorIndex = 22 + i * 4;
-                _rootConstants[colorIndex] = BitConverter.SingleToUInt32Bits(premultiplied.R);
-                _rootConstants[colorIndex + 1] = BitConverter.SingleToUInt32Bits(premultiplied.G);
-                _rootConstants[colorIndex + 2] = BitConverter.SingleToUInt32Bits(premultiplied.B);
-                _rootConstants[colorIndex + 3] = BitConverter.SingleToUInt32Bits(premultiplied.A);
+                switch (i)
+                {
+                    case 0:
+                        constants.StopPosition0 = stops[i].Offset;
+                        constants.Stop0R = premultiplied.R;
+                        constants.Stop0G = premultiplied.G;
+                        constants.Stop0B = premultiplied.B;
+                        constants.Stop0A = premultiplied.A;
+                        break;
+                    case 1:
+                        constants.StopPosition1 = stops[i].Offset;
+                        constants.Stop1R = premultiplied.R;
+                        constants.Stop1G = premultiplied.G;
+                        constants.Stop1B = premultiplied.B;
+                        constants.Stop1A = premultiplied.A;
+                        break;
+                    case 2:
+                        constants.StopPosition2 = stops[i].Offset;
+                        constants.Stop2R = premultiplied.R;
+                        constants.Stop2G = premultiplied.G;
+                        constants.Stop2B = premultiplied.B;
+                        constants.Stop2A = premultiplied.A;
+                        break;
+                    case 3:
+                        constants.StopPosition3 = stops[i].Offset;
+                        constants.Stop3R = premultiplied.R;
+                        constants.Stop3G = premultiplied.G;
+                        constants.Stop3B = premultiplied.B;
+                        constants.Stop3A = premultiplied.A;
+                        break;
+                }
             }
         }
-        if (brushKind is 3 or 4 or 5 && texture.IsValid)
-        {
-            _rootConstants[11] = _device.Device.GetBindlessIndex(texture).Index;
-        }
 
-        _commands.SetRootConstants(0, _rootConstants);
+        DrawingFillShader.Bindings.SetConstants(_commands, in constants);
     }
 
     private void BindTarget(GpuDrawingTarget target)

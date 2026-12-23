@@ -64,6 +64,8 @@ export const state = {
     pipelines: new Map(),
     pipelineKinds: new Map(),
     computePipelines: new Map(),
+    shaderPipelineBindings: new Map(),
+    shaderBindGroups: new Map(),
     dynamicBindGroupLayouts: new Map(),
     dynamicPipelineLayouts: new Map(),
 };

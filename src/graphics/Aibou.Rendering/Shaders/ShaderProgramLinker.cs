@@ -101,7 +101,7 @@ public static class ShaderProgramLinker
         RhiShaderTarget target,
         ShaderStage stage,
         ShaderFeature requiredFeatures) =>
-        GeneratedShaderModuleCompilation.GetStableCompileProfile(target, stage, requiredFeatures);
+        Aibou.Shaders.ShaderEntryCompiler.GetStableCompileProfile(target, stage, requiredFeatures);
 
     internal static ShaderProgramKey? CreateProgramKey(
         ShaderAsset asset,

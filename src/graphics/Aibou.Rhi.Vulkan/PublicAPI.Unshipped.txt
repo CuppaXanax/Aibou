@@ -53,7 +53,11 @@ Aibou.Rhi.Vulkan.VulkanCommandList.SetPipeline(Aibou.Rhi.RhiPipelineHandle pipel
 Aibou.Rhi.Vulkan.VulkanCommandList.SetRenderTargets(System.ReadOnlySpan<Aibou.Rhi.RhiTextureHandle> colorTargets, Aibou.Rhi.RhiTextureHandle depthTarget = default(Aibou.Rhi.RhiTextureHandle)) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.SetRootConstants(uint rootSlot, System.ReadOnlySpan<uint> values) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.SetScissor(in Aibou.Rhi.RhiScissorRect scissor) -> void
+Aibou.Rhi.Vulkan.VulkanCommandList.SetShaderBuffer(uint group, uint binding, Aibou.Rhi.RhiBindingKind kind, Aibou.Rhi.RhiBufferHandle buffer, ulong offsetBytes = 0) -> void
+Aibou.Rhi.Vulkan.VulkanCommandList.SetShaderConstants(uint group, uint binding, System.ReadOnlySpan<uint> values) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.SetShaderResourceBuffer(uint rootSlot, Aibou.Rhi.RhiBufferHandle buffer, ulong offsetBytes = 0) -> void
+Aibou.Rhi.Vulkan.VulkanCommandList.SetShaderSampler(uint group, uint binding, Aibou.Rhi.RhiBindingSamplerType sampler) -> void
+Aibou.Rhi.Vulkan.VulkanCommandList.SetShaderTexture(uint group, uint binding, Aibou.Rhi.RhiTextureHandle texture, bool writable = false) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.SetStencilReference(uint reference) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.SetTexture(uint slot, Aibou.Rhi.RhiTextureHandle texture) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.SetUnorderedAccessBuffer(uint rootSlot, Aibou.Rhi.RhiBufferHandle buffer, ulong offsetBytes = 0) -> void

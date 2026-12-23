@@ -26,6 +26,12 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Naga WGSL validator
+        shell: pwsh
+        run: |
+          cargo install naga-cli --version 31.0.1 --locked
+          "$env:USERPROFILE\.cargo\bin" >> $env:GITHUB_PATH
       - name: Find the Windows SDK shader compiler
         shell: pwsh
         run: |

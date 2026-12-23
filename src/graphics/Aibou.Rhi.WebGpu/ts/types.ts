@@ -15,7 +15,7 @@ export interface TextureSize {
     height: number;
 }
 
-/** Serialized .NET binding manifest entry (seven bytes on the wire). */
+/** Serialized .NET binding manifest entry (sixteen bytes on the wire). */
 export interface BindingManifestEntry {
     group: number;
     binding: number;
@@ -24,10 +24,18 @@ export interface BindingManifestEntry {
     visibility: number;
     hasDynamicOffset: boolean;
     samplerType: number;
+    byteSize: number;
+    storageFormat: number;
+    storageReadWrite: boolean;
 }
 
 export type CommandOpcode = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13
-    | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23;
+    | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26;
+
+export interface ShaderPipelineBindings {
+    readonly groupLayouts: readonly GPUBindGroupLayout[];
+    readonly entriesByGroup: readonly (readonly BindingManifestEntry[])[];
+}
 
 export interface WebGpuState {
     gpuAdapter: GPUAdapter | null;
@@ -95,6 +103,8 @@ export interface WebGpuState {
     pipelines: Map<PipelineHandle, GPURenderPipeline>;
     pipelineKinds: Map<PipelineHandle, PipelineKind>;
     computePipelines: Map<PipelineHandle, GPUComputePipeline>;
+    shaderPipelineBindings: Map<PipelineHandle, ShaderPipelineBindings>;
+    shaderBindGroups: Map<string, GPUBindGroup>;
     dynamicBindGroupLayouts: Map<string, GPUBindGroupLayout>;
     dynamicPipelineLayouts: Map<string, GPUPipelineLayout>;
 }

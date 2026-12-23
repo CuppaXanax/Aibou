@@ -54,5 +54,11 @@ public enum WebGpuCommandOpcode : byte
     /// <summary>The set blend constant option.</summary>
     SetBlendConstant = 22,
     /// <summary>The copy texture region option.</summary>
-    CopyTextureRegion = 23
+    CopyTextureRegion = 23,
+    /// <summary>Binds a shader-contract buffer resource.</summary>
+    SetShaderBuffer = 24,
+    /// <summary>Binds a shader-contract texture resource.</summary>
+    SetShaderTexture = 25,
+    /// <summary>Binds a shader-contract sampler resource.</summary>
+    SetShaderSampler = 26
 }

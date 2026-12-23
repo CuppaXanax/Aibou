@@ -10,10 +10,10 @@ internal static partial class DrawingFillShader
     [ShaderBinding(0, 0)]
     private static FillConstants Constants;
 
-    [ShaderBinding(1, 0, BindlessIndexField = "Constants.TextureIndex")]
+    [ShaderBinding(1, 0)]
     private static GpuTexture2D<Float4> ImageTexture;
 
-    [ShaderBinding(1, 1)]
+    [ShaderBinding(1, 1, Register = 0, SamplerType = ShaderBindingSamplerType.Filtering)]
     private static GpuSampler LinearClamp;
 
     [ShaderEntry(ShaderStageKind.Vertex)]
@@ -163,7 +163,6 @@ internal static partial class DrawingFillShader
         public float GradientEndY;
         public float Radius;
         public uint StopCount;
-        public uint TextureIndex;
         public float Transform0X;
         public float Transform0Y;
         public float Transform0Z;
@@ -192,6 +191,7 @@ internal static partial class DrawingFillShader
         public float Stop3A;
         public uint Reserved0;
         public uint Reserved1;
+        public uint Reserved2;
     }
 
     internal struct VertexOutput

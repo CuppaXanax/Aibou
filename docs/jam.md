@@ -232,7 +232,11 @@ The verify result JSON is temporary publish output and includes the checks,
 frame count, duration and error, if any.
 
 The browser target requires `dotnet workload install wasm-tools`, a current
-Edge or Chrome with WebGPU enabled, and an HTTPS or localhost origin. Publish
+Edge or Chrome with WebGPU enabled, and an HTTPS or localhost origin. WebGPU
+cooking also requires Naga on the build machine (`cargo install naga-cli
+--version 31.0.1 --locked`). Put `naga` on `PATH` or pass
+`-p:AibouNagaExecutable=<absolute path>` to MSBuild. The cooker rejects
+invalid WGSL before packaging; players don't need Naga. Publish
 builds the host, runs one strict browser smoke pass over the Chrome DevTools
 Protocol using the installed Edge/Chrome executable, and writes the ZIP. The
 pass loads the cooked WGSL archive from the package and fails on a missing
@@ -296,6 +300,26 @@ shader has one vertex and one pixel entry, use the generated `Face.Pass` as
 the graphics program. The device selects the artifact. You don't specify a
 file path, backend language or entry-point string. The original C# methods
 remain callable on the CPU.
+
+Create the pipeline once, then bind the shader's data by field name after
+selecting that pipeline. For example, ClayFace declares a `[ConstantBuffer]`
+field `C` of type `Face.Pose`. The same pose drives CPU picking and drawing:
+
+```csharp
+var pipeline = ShaderPipelineFactory.CreateGraphics(device, compiler, Face.Module, Face.Pass,
+    state => state with { ColorTargetFormats = [device.BackBufferFormat],
+                          DepthMode = RhiDepthMode.Disabled, CullMode = RhiCullMode.None });
+
+cmd.SetPipeline(pipeline);
+Face.Bindings.SetC(cmd, in Face.C);
+cmd.DrawInstanced(3);
+```
+
+For compute, use `ShaderPipelineFactory.CreateCompute` and the generated
+compute program. Texture and buffer setters take RHI handles. The factory
+links only resources used by the selected stages, including fallbacks.
+Binding a resource to a pipeline without that declaration is an error.
+Don't combine generated setters with manual root slots or bind-group tables.
 
 Use `[ShaderProgram]` when the pairing is ambiguous, not on every shader.
 For example, a shader with one shared vertex entry and two pixel entries can

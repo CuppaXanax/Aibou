@@ -110,7 +110,7 @@ public sealed class ShaderVariantCache
 
         if (_device is not null)
         {
-            GeneratedShaderModuleCompilation.ValidateDeviceCapabilities(entryPoint, key.Stage, pass.RequiredFeatures, _device);
+            Aibou.Shaders.ShaderEntryCompiler.ValidateDeviceCapabilities(entryPoint, key.Stage, pass.RequiredFeatures, _device);
         }
         ShaderCompileResult result;
         if (_compiler is ShaderVariantArchive archive)

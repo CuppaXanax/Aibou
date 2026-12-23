@@ -18,8 +18,6 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     private ID3D12GraphicsCommandList6* _native6;
     internal bool IsOpen;
     private RhiPipelineKind? _boundKind;
-    private bool _graphicsRootSigBound;
-    private bool _computeRootSigBound;
     private RhiPipelineHandle _boundPipeline;
     private D3D_PRIMITIVE_TOPOLOGY _boundTopology;
     private RhiBufferHandle _boundVb;
@@ -29,6 +27,8 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     private RhiBufferHandle _boundIb;
     private RhiFormat _boundIbFormat;
     private uint _boundIbOffset;
+    private ID3D12RootSignature* _graphicsBoundRootSignature;
+    private ID3D12RootSignature* _computeBoundRootSignature;
 
     public RhiQueueType QueueType { get; }
 
@@ -87,8 +87,6 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         Marshal.ThrowExceptionForHR(hr);
         IsOpen = true;
         _boundKind = null;
-        _graphicsRootSigBound = false;
-        _computeRootSigBound = false;
         _boundPipeline = RhiPipelineHandle.Invalid;
         _boundTopology = D3D_PRIMITIVE_TOPOLOGY.D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
         _boundVb = RhiBufferHandle.Invalid;
@@ -98,6 +96,8 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         _boundIb = RhiBufferHandle.Invalid;
         _boundIbFormat = default;
         _boundIbOffset = 0;
+        _graphicsBoundRootSignature = null;
+        _computeBoundRootSignature = null;
 
         if (QueueType != RhiQueueType.Transfer)
         {
@@ -107,18 +107,18 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
             if (QueueType == RhiQueueType.Graphics)
             {
                 Native->SetGraphicsRootSignature(_device.RootSignature);
+                _graphicsBoundRootSignature = _device.RootSignature;
                 Native->SetGraphicsRootDescriptorTable(4, heapStart);
                 Native->SetGraphicsRootDescriptorTable(11, heapStart);
                 Native->SetGraphicsRootDescriptorTable(7, heapStart);
-                _graphicsRootSigBound = true;
                 _boundKind = RhiPipelineKind.Graphics;
             }
             else
             {
                 Native->SetComputeRootSignature(_device.RootSignature);
+                _computeBoundRootSignature = _device.RootSignature;
                 Native->SetComputeRootDescriptorTable(4, heapStart);
                 Native->SetComputeRootDescriptorTable(7, heapStart);
-                _computeRootSigBound = true;
                 _boundKind = RhiPipelineKind.Compute;
             }
         }
@@ -274,22 +274,30 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         Native->SetPipelineState(entry.Pso);
 
         bool isCompute = entry.Kind == RhiPipelineKind.Compute;
-        if (isCompute && !_computeRootSigBound)
+        ID3D12RootSignature* rootSignature = entry.RootSignature != null ? entry.RootSignature : _device.RootSignature;
+        bool sharedSignature = rootSignature == _device.RootSignature;
+        if (isCompute && _computeBoundRootSignature != rootSignature)
         {
-            var heapStart = _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart();
-            Native->SetComputeRootSignature(_device.RootSignature);
-            Native->SetComputeRootDescriptorTable(4, heapStart);
-            Native->SetComputeRootDescriptorTable(7, heapStart);
-            _computeRootSigBound = true;
+            Native->SetComputeRootSignature(rootSignature);
+            if (sharedSignature)
+            {
+                var heapStart = _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart();
+                Native->SetComputeRootDescriptorTable(4, heapStart);
+                Native->SetComputeRootDescriptorTable(7, heapStart);
+            }
+            _computeBoundRootSignature = rootSignature;
         }
-        else if (!isCompute && !_graphicsRootSigBound)
+        else if (!isCompute && _graphicsBoundRootSignature != rootSignature)
         {
-            var heapStart = _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart();
-            Native->SetGraphicsRootSignature(_device.RootSignature);
-            Native->SetGraphicsRootDescriptorTable(4, heapStart);
-            Native->SetGraphicsRootDescriptorTable(11, heapStart);
-            Native->SetGraphicsRootDescriptorTable(7, heapStart);
-            _graphicsRootSigBound = true;
+            Native->SetGraphicsRootSignature(rootSignature);
+            if (sharedSignature)
+            {
+                var heapStart = _device.ShaderVisibleSrvHeap->GetGPUDescriptorHandleForHeapStart();
+                Native->SetGraphicsRootDescriptorTable(4, heapStart);
+                Native->SetGraphicsRootDescriptorTable(11, heapStart);
+                Native->SetGraphicsRootDescriptorTable(7, heapStart);
+            }
+            _graphicsBoundRootSignature = rootSignature;
         }
 
         _boundKind = entry.Kind;
@@ -371,6 +379,248 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     public void SetTexture(uint slot, RhiTextureHandle texture)
     {
         // Direct3D 12 uses bindless SRV descriptor heap indices passed via root constants.
+    }
+
+    public void SetShaderConstants(uint group, uint binding, ReadOnlySpan<uint> values)
+    {
+        PipelineEntry pipeline = GetShaderLayoutPipeline();
+        RhiShaderBinding shaderBinding = pipeline.ShaderLayout!.GetBinding(group, binding);
+        if (shaderBinding.Kind != RhiBindingKind.UniformBuffer || shaderBinding.ByteSize == 0)
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} is not inline constants.", nameof(binding));
+        }
+        if ((ulong)values.Length * sizeof(uint) != shaderBinding.ByteSize)
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} requires exactly {shaderBinding.ByteSize} bytes.", nameof(values));
+        }
+
+        ShaderBindingEntry entry = GetShaderBindingEntry(pipeline, group, binding);
+        if (entry.ParameterKind == ShaderBindingParameterKind.RootConstants)
+        {
+            uint count = (uint)values.Length;
+            fixed (uint* valuePtr = values)
+            {
+                if (IsComputeBinding())
+                {
+                    Native->SetComputeRoot32BitConstants(entry.RootParameter, count, valuePtr, 0);
+                }
+                else
+                {
+                    Native->SetGraphicsRoot32BitConstants(entry.RootParameter, count, valuePtr, 0);
+                }
+            }
+        }
+        else
+        {
+            ulong gpuAddress = _device.UploadShaderConstants(values, shaderBinding.ByteSize);
+            if (IsComputeBinding())
+            {
+                Native->SetComputeRootConstantBufferView(entry.RootParameter, gpuAddress);
+            }
+            else
+            {
+                Native->SetGraphicsRootConstantBufferView(entry.RootParameter, gpuAddress);
+            }
+        }
+    }
+
+    public void SetShaderBuffer(uint group, uint binding, RhiBindingKind kind, RhiBufferHandle buffer, ulong offsetBytes = 0)
+    {
+        PipelineEntry pipeline = GetShaderLayoutPipeline();
+        RhiShaderBinding shaderBinding = pipeline.ShaderLayout!.GetBinding(group, binding);
+        if (shaderBinding.Kind != kind || kind is not (
+            RhiBindingKind.UniformBuffer or RhiBindingKind.ReadOnlyStorageBuffer or RhiBindingKind.ReadWriteStorageBuffer) ||
+            (kind == RhiBindingKind.UniformBuffer && shaderBinding.ByteSize != 0))
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} does not accept a {kind} buffer.", nameof(kind));
+        }
+        if (!shaderBinding.HasDynamicOffset && offsetBytes != 0)
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} does not declare a dynamic offset.", nameof(offsetBytes));
+        }
+        if (!_device.IsBufferActive(buffer))
+        {
+            throw new ArgumentException("The shader buffer handle is invalid or inactive.", nameof(buffer));
+        }
+
+        ref readonly BufferEntry info = ref _device.GetBufferInfo(buffer);
+        if (!info.Active || info.Resource == null)
+        {
+            throw new ArgumentException("The shader buffer handle is not active.", nameof(buffer));
+        }
+        if (offsetBytes >= info.SizeBytes || (offsetBytes & 3) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(offsetBytes), "The shader buffer offset must be in range and four-byte aligned.");
+        }
+
+        ShaderBindingEntry entry = GetShaderBindingEntry(pipeline, group, binding);
+        switch (kind)
+        {
+            case RhiBindingKind.UniformBuffer:
+                if ((info.Usage & RhiBufferUsage.Constant) == 0 || (offsetBytes & 255) != 0)
+                {
+                    throw new ArgumentException("A uniform buffer requires constant usage and a 256-byte aligned offset.", nameof(buffer));
+                }
+                if (IsComputeBinding())
+                {
+                    Native->SetComputeRootConstantBufferView(entry.RootParameter, info.GpuVirtualAddress + offsetBytes);
+                }
+                else
+                {
+                    Native->SetGraphicsRootConstantBufferView(entry.RootParameter, info.GpuVirtualAddress + offsetBytes);
+                }
+                break;
+            case RhiBindingKind.ReadOnlyStorageBuffer:
+                if ((info.Usage & RhiBufferUsage.ShaderResource) == 0)
+                {
+                    throw new ArgumentException("A read-only storage buffer requires shader-resource usage.", nameof(buffer));
+                }
+                if (IsComputeBinding())
+                {
+                    Native->SetComputeRootShaderResourceView(entry.RootParameter, info.GpuVirtualAddress + offsetBytes);
+                }
+                else
+                {
+                    Native->SetGraphicsRootShaderResourceView(entry.RootParameter, info.GpuVirtualAddress + offsetBytes);
+                }
+                break;
+            case RhiBindingKind.ReadWriteStorageBuffer:
+                if ((info.Usage & RhiBufferUsage.UnorderedAccess) == 0)
+                {
+                    throw new ArgumentException("A read-write storage buffer requires unordered-access usage.", nameof(buffer));
+                }
+                if (IsComputeBinding())
+                {
+                    Native->SetComputeRootUnorderedAccessView(entry.RootParameter, info.GpuVirtualAddress + offsetBytes);
+                }
+                else
+                {
+                    Native->SetGraphicsRootUnorderedAccessView(entry.RootParameter, info.GpuVirtualAddress + offsetBytes);
+                }
+                break;
+        }
+    }
+
+    public void SetShaderTexture(uint group, uint binding, RhiTextureHandle texture, bool writable = false)
+    {
+        PipelineEntry pipeline = GetShaderLayoutPipeline();
+        RhiShaderBinding shaderBinding = pipeline.ShaderLayout!.GetBinding(group, binding);
+        if ((writable && shaderBinding.Kind != RhiBindingKind.StorageTexture2D) ||
+            (!writable && shaderBinding.Kind is not (RhiBindingKind.Texture2D or RhiBindingKind.DepthTexture2D)))
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} is not a compatible {(writable ? "writable" : "sampled")} texture.", nameof(writable));
+        }
+        if (!_device.IsTextureActive(texture))
+        {
+            throw new ArgumentException("The shader texture handle is invalid or inactive.", nameof(texture));
+        }
+
+        ref readonly TextureEntry info = ref _device.GetTextureInfo(texture);
+        if (!info.Active || info.Resource == null)
+        {
+            throw new ArgumentException("The shader texture handle is not active.", nameof(texture));
+        }
+        ShaderBindingEntry entry = GetShaderBindingEntry(pipeline, group, binding);
+        BindlessDescriptorIndex descriptor;
+        if (writable)
+        {
+            if ((info.Usage & RhiTextureUsage.UnorderedAccess) == 0)
+            {
+                throw new ArgumentException("A writable texture requires unordered-access usage.", nameof(texture));
+            }
+            if (shaderBinding.StorageFormat != RhiFormat.Unknown && shaderBinding.StorageFormat != info.Format)
+            {
+                throw new ArgumentException($"Storage texture {group}:{binding} requires {shaderBinding.StorageFormat}, got {info.Format}.", nameof(texture));
+            }
+            descriptor = info.BindlessUavIndex;
+            if (entry.ParameterKind != ShaderBindingParameterKind.StorageTexture)
+            {
+                throw new InvalidOperationException("The active shader layout has an invalid storage-texture parameter.");
+            }
+        }
+        else
+        {
+            if ((info.Usage & RhiTextureUsage.ShaderResource) == 0)
+            {
+                throw new ArgumentException("A sampled texture requires shader-resource usage.", nameof(texture));
+            }
+            ValidateTextureSampleType(info.Format, shaderBinding.Kind, shaderBinding.SampleType);
+            descriptor = info.BindlessIndex;
+            if (entry.ParameterKind != ShaderBindingParameterKind.SampledTexture)
+            {
+                throw new InvalidOperationException("The active shader layout has an invalid sampled-texture parameter.");
+            }
+        }
+
+        D3D12_GPU_DESCRIPTOR_HANDLE table = _device.GetShaderVisibleGpuHandle(descriptor);
+        if (IsComputeBinding())
+        {
+            Native->SetComputeRootDescriptorTable(entry.RootParameter, table);
+        }
+        else
+        {
+            Native->SetGraphicsRootDescriptorTable(entry.RootParameter, table);
+        }
+    }
+
+    public void SetShaderSampler(uint group, uint binding, RhiBindingSamplerType sampler)
+    {
+        PipelineEntry pipeline = GetShaderLayoutPipeline();
+        RhiShaderBinding shaderBinding = pipeline.ShaderLayout!.GetBinding(group, binding);
+        RhiBindingSamplerType expected = shaderBinding.Kind == RhiBindingKind.ComparisonSampler
+            ? RhiBindingSamplerType.Comparison
+            : shaderBinding.SamplerType;
+        if (shaderBinding.Kind is not (RhiBindingKind.Sampler or RhiBindingKind.ComparisonSampler) ||
+            expected != sampler)
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} does not accept a {sampler} sampler.", nameof(sampler));
+        }
+    }
+
+    private PipelineEntry GetShaderLayoutPipeline()
+    {
+        if (!_boundPipeline.IsValid)
+        {
+            throw new InvalidOperationException("Set a pipeline with a generated shader layout before binding shader resources.");
+        }
+        PipelineEntry pipeline = _device.GetPipeline(_boundPipeline);
+        if (pipeline.ShaderLayout is null)
+        {
+            throw new InvalidOperationException("The active pipeline does not use a generated shader layout.");
+        }
+        return pipeline;
+    }
+
+    private static ShaderBindingEntry GetShaderBindingEntry(PipelineEntry pipeline, uint group, uint binding)
+    {
+        foreach (ShaderBindingEntry entry in pipeline.ShaderBindings!)
+        {
+            if (entry.Group == group && entry.Binding == binding)
+            {
+                return entry;
+            }
+        }
+        throw new InvalidOperationException($"Active D3D12 layout does not declare binding {group}:{binding}.");
+    }
+
+    private bool IsComputeBinding() => _boundKind == RhiPipelineKind.Compute || QueueType == RhiQueueType.Compute;
+
+    private static void ValidateTextureSampleType(
+        RhiFormat format,
+        RhiBindingKind kind,
+        RhiBindingSampleType sampleType)
+    {
+        bool depth = format is RhiFormat.D16_UNorm or RhiFormat.D32_Float or RhiFormat.D24_UNorm_S8_UInt;
+        bool unsigned = format is RhiFormat.R8_UInt or RhiFormat.R16_UInt or RhiFormat.R32_UInt;
+        bool floating = !depth && !unsigned;
+        if ((kind == RhiBindingKind.DepthTexture2D) != depth ||
+            (sampleType == RhiBindingSampleType.Depth && !depth) ||
+            ((sampleType is RhiBindingSampleType.Float or RhiBindingSampleType.UnfilterableFloat) && !floating) ||
+            (sampleType == RhiBindingSampleType.Uint && !unsigned) ||
+            sampleType == RhiBindingSampleType.Sint)
+        {
+            throw new ArgumentException($"Texture format {format} is incompatible with shader sample type {sampleType}.");
+        }
     }
 
     public void SetVertexBuffer(uint slot, RhiBufferHandle buffer, uint strideBytes, uint offsetBytes = 0)

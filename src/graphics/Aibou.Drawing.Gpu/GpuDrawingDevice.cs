@@ -13,10 +13,9 @@ public sealed class GpuDrawingDevice : IDrawingDevice
     internal const int MaximumIndices = 98304;
     private readonly IShaderCompiler _compiler;
     private readonly Dictionary<(RhiFormat Format, DrawingBlendMode Mode), RhiPipelineHandle> _pipelines = [];
-    private readonly byte[] _vertexBytecode;
-    private readonly byte[] _pixelBytecode;
     private readonly DrawingQuadVertex[] _vertices = new DrawingQuadVertex[MaximumVertices];
     private readonly uint[] _indices = new uint[MaximumIndices];
+    private readonly RhiTextureHandle _fallbackTexture;
     private readonly RhiBufferHandle[] _vertexBuffers = new RhiBufferHandle[3];
     private readonly RhiBufferHandle[] _indexBuffers = new RhiBufferHandle[3];
     internal GpuGlyphAtlas GlyphAtlas { get; }
@@ -26,7 +25,7 @@ public sealed class GpuDrawingDevice : IDrawingDevice
     private int _nextUploadSlot;
     private bool _disposed;
 
-    /// <summary>Creates a GPU drawing device and compiles its fill shader.</summary>
+    /// <summary>Creates a GPU drawing device backed by the generated fill shader.</summary>
     public GpuDrawingDevice(IRhiDevice device, IShaderCompiler compiler)
     {
         ArgumentNullException.ThrowIfNull(device);
@@ -34,24 +33,15 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         Device = device;
         _compiler = compiler;
         GlyphAtlas = new GpuGlyphAtlas(device);
-        ShaderLanguage language = device.ShaderTarget.Language switch
-        {
-            RhiShaderLanguage.Hlsl => ShaderLanguage.Hlsl,
-            RhiShaderLanguage.Wgsl => ShaderLanguage.Wgsl,
-            _ => throw new NotSupportedException($"Unsupported drawing shader target: {device.ShaderTarget.Language}.")
-        };
-        if (!DrawingShaders.Fill.TryGetArtifact(language, out GeneratedShaderArtifact? artifact))
-        {
-            throw new InvalidOperationException("The generated drawing shader artifact is unavailable.");
-        }
-
-        string profile = device.ShaderTarget.IsWgsl ? device.ShaderTarget.Profile : artifact.Profile!;
-        _vertexBytecode = compiler.Compile(new ShaderCompileRequest(
-            DrawingShaders.Fill.Name, artifact.Source, nameof(DrawingFillShader.FillVS), ShaderStage.Vertex, TargetProfile: profile)).Bytecode;
-        _pixelBytecode = compiler.Compile(new ShaderCompileRequest(
-            DrawingShaders.Fill.Name, artifact.Source, nameof(DrawingFillShader.FillPS), ShaderStage.Pixel, TargetProfile: profile)).Bytecode;
         try
         {
+            _fallbackTexture = Device.CreateTexture(new RhiTextureDesc(
+                1,
+                1,
+                RhiFormat.R8G8B8A8_UNorm,
+                RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
+                DebugName: "DrawingFallbackTexture"));
+            Device.UploadTextureRegion2D(_fallbackTexture, [255, 255, 255, 255], 0, 0, 1, 1, 4);
             for (int i = 0; i < _vertexBuffers.Length; i++)
             {
                 _vertexBuffers[i] = CreateVertexBuffer();
@@ -60,6 +50,11 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         }
         catch
         {
+            if (_fallbackTexture.IsValid)
+            {
+                Device.DestroyTexture(_fallbackTexture);
+            }
+
             foreach (RhiBufferHandle buffer in _vertexBuffers)
             {
                 if (buffer.IsValid)
@@ -82,6 +77,7 @@ public sealed class GpuDrawingDevice : IDrawingDevice
 
     /// <summary>Gets the underlying RHI device.</summary>
     public IRhiDevice Device { get; }
+    internal RhiTextureHandle FallbackTexture => _fallbackTexture;
 
     /// <summary>Gets or sets the optional display-list path geometry cache used during replay.</summary>
     public DrawingDisplayListCache? DisplayListCache { get; set; }
@@ -265,10 +261,20 @@ public sealed class GpuDrawingDevice : IDrawingDevice
             DrawingBlendMode.Multiply => RhiBlendDesc.Multiply,
             _ => RhiBlendDesc.PremultipliedAlpha
         };
+        var module = DrawingFillShader.Module;
+        var vertex = ShaderEntryCompiler.CreateTypedCompileRequest(module, Device.ShaderTarget,
+            module.FindEntry(nameof(DrawingFillShader.FillVS))!, null, null, Device);
+        var pixel = ShaderEntryCompiler.CreateTypedCompileRequest(module, Device.ShaderTarget,
+            module.FindEntry(nameof(DrawingFillShader.FillPS))!, null, null, Device);
+        RhiShaderLayout layout = ShaderResourceLayout.Link(module.Contract!,
+            [module.FindEntry(vertex.EntryPoint)!, module.FindEntry(pixel.EntryPoint)!]);
         RhiPipelineHandle pipeline = Device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
-            VertexShaderBytecode = _vertexBytecode,
-            PixelShaderBytecode = _pixelBytecode,
+            VertexShaderBytecode = _compiler.Compile(vertex).Bytecode,
+            PixelShaderBytecode = _compiler.Compile(pixel).Bytecode,
+            VertexEntryPoint = vertex.EntryPoint,
+            PixelEntryPoint = pixel.EntryPoint,
+            ShaderLayout = layout,
             VertexLayout =
             [
                 new RhiVertexElement("POSITION", 0, RhiVertexFormat.Float2, 0),
@@ -282,10 +288,6 @@ public sealed class GpuDrawingDevice : IDrawingDevice
             BlendState = blend,
             DepthMode = RhiDepthMode.Disabled,
             Stencil = RhiStencilDesc.Disabled,
-            RootConstant32BitCount = 40,
-            BindingModel = RhiBindingModel.Auto,
-            VertexEntryPoint = "FillVS",
-            PixelEntryPoint = "FillPS",
             DebugName = "DrawingFill"
         });
         _pipelines[key] = pipeline;
@@ -342,5 +344,7 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         {
             Device.DestroyBuffer(buffer);
         }
+
+        Device.DestroyTexture(_fallbackTexture);
     }
 }

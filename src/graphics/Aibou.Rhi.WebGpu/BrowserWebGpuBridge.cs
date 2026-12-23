@@ -79,14 +79,20 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         JsWriteTextureMip((int)handle, view, (int)width, (int)height, (int)mipLevel);
     }
 
+    /// <summary>Reads back one packed RGBA8 texel after submitted WebGPU work has completed.</summary>
+    public static async Task<uint> ReadTexturePixelAsync(uint handle, uint x, uint y) =>
+        uint.Parse(await JsReadTexturePixelAsync((int)handle, (int)x, (int)y), System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>Creates graphics pipeline.</summary>
     public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc)
     {
         WebGpuRhiDevice.ValidateColorAttachments(desc);
-        string wgsl = desc.VertexShaderBytecode.Length > 0
+        string vertexWgsl = desc.VertexShaderBytecode.Length > 0
             ? Encoding.UTF8.GetString(desc.VertexShaderBytecode.Span)
             : string.Empty;
-
+        string pixelWgsl = desc.PixelShaderBytecode.Length > 0
+            ? Encoding.UTF8.GetString(desc.PixelShaderBytecode.Span)
+            : string.Empty;
         int colorFormat0 = desc.ColorTargetFormats.Length > 0 ? (int)desc.ColorTargetFormats[0] : (int)RhiFormat.Unknown;
         int colorFormat1 = desc.ColorTargetFormats.Length > 1 ? (int)desc.ColorTargetFormats[1] : (int)RhiFormat.Unknown;
         int colorFormat2 = desc.ColorTargetFormats.Length > 2 ? (int)desc.ColorTargetFormats[2] : (int)RhiFormat.Unknown;
@@ -150,11 +156,12 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
             targetBlends[off + 7] = (byte)blend.WriteMask;
         }
 
-        Span<byte> bindingBytes = SerializeBindings(desc.Bindings);
+        Span<byte> bindingBytes = SerializeBindings(desc.ShaderLayout, desc.Bindings);
 
         JsCreateGraphicsPipeline(
             (int)handle,
-            wgsl,
+            vertexWgsl,
+            pixelWgsl,
             desc.VertexEntryPoint,
             desc.PixelEntryPoint,
             vertexElements,
@@ -171,7 +178,8 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
             stencilMasks,
             (int)desc.BindingModel,
             bindingBytes,
-            (int)desc.Topology);
+            (int)desc.Topology,
+            desc.ShaderLayout is not null);
     }
 
     /// <summary>Creates compute pipeline.</summary>
@@ -180,8 +188,8 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         string wgsl = desc.ComputeShaderBytecode.Length > 0
             ? Encoding.UTF8.GetString(desc.ComputeShaderBytecode.Span)
             : string.Empty;
-        Span<byte> bindingBytes = SerializeBindings(desc.Bindings);
-        JsCreateComputePipeline((int)handle, wgsl, desc.EntryPoint, bindingBytes);
+        Span<byte> bindingBytes = SerializeBindings(desc.ShaderLayout, desc.Bindings);
+        JsCreateComputePipeline((int)handle, wgsl, desc.EntryPoint, bindingBytes, desc.ShaderLayout is not null);
     }
 
     private static uint GetVertexFormatSize(RhiVertexFormat format) => format switch
@@ -195,28 +203,72 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         _ => 12
     };
 
-    private static Span<byte> SerializeBindings(RhiBindGroupLayoutEntry[]? bindings)
+    private static Span<byte> SerializeBindings(RhiShaderLayout? layout, RhiBindGroupLayoutEntry[]? fallback)
     {
-        if (bindings is null || bindings.Length == 0)
+        if (layout is not null)
+        {
+            IReadOnlyList<RhiShaderBinding> shaderBindings = layout.Bindings;
+            if (shaderBindings.Count == 0)
+            {
+                return Span<byte>.Empty;
+            }
+
+            byte[] data = new byte[shaderBindings.Count * 16];
+            for (int i = 0; i < shaderBindings.Count; i++)
+            {
+                RhiShaderBinding binding = shaderBindings[i];
+                if (binding.Group > byte.MaxValue || binding.Binding > byte.MaxValue)
+                {
+                    throw new NotSupportedException($"WebGPU manifest addresses are limited to 8-bit group and binding indices; got {binding.Group}:{binding.Binding}.");
+                }
+                if (binding.Kind == RhiBindingKind.StorageTexture2D && binding.StorageFormat == RhiFormat.Unknown)
+                {
+                    throw new ArgumentException($"Storage texture {binding.Group}:{binding.Binding} requires a declared WebGPU storage format.", nameof(layout));
+                }
+                int off = i * 16;
+                data[off] = checked((byte)binding.Group);
+                data[off + 1] = checked((byte)binding.Binding);
+                data[off + 2] = (byte)binding.Kind;
+                data[off + 3] = (byte)binding.SampleType;
+                data[off + 4] = (byte)binding.Visibility;
+                data[off + 5] = binding.HasDynamicOffset ? (byte)1 : (byte)0;
+                data[off + 6] = (byte)binding.SamplerType;
+                BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(off + 7, 4), binding.ByteSize);
+                BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(off + 11, 4), (uint)binding.StorageFormat);
+                data[off + 15] = binding.StorageReadWrite ? (byte)1 : (byte)0;
+            }
+
+            return data;
+        }
+
+        if (fallback is null || fallback.Length == 0)
         {
             return Span<byte>.Empty;
         }
 
-        byte[] data = new byte[bindings.Length * 7];
-        for (int i = 0; i < bindings.Length; i++)
+        byte[] legacyData = new byte[fallback.Length * 16];
+        for (int i = 0; i < fallback.Length; i++)
         {
-            RhiBindGroupLayoutEntry b = bindings[i];
-            int off = i * 7;
-            data[off + 0] = (byte)b.Group;
-            data[off + 1] = (byte)b.Binding;
-            data[off + 2] = (byte)b.Kind;
-            data[off + 3] = (byte)b.SampleType;
-            data[off + 4] = (byte)b.Visibility;
-            data[off + 5] = b.HasDynamicOffset ? (byte)1 : (byte)0;
-            data[off + 6] = (byte)b.SamplerType;
+            RhiBindGroupLayoutEntry b = fallback[i];
+            if (b.Group > byte.MaxValue || b.Binding > byte.MaxValue)
+            {
+                throw new NotSupportedException($"WebGPU manifest addresses are limited to 8-bit group and binding indices; got {b.Group}:{b.Binding}.");
+            }
+            int off = i * 16;
+            legacyData[off + 0] = (byte)b.Group;
+            legacyData[off + 1] = (byte)b.Binding;
+            legacyData[off + 2] = (byte)b.Kind;
+            legacyData[off + 3] = (byte)b.SampleType;
+            legacyData[off + 4] = (byte)b.Visibility;
+            legacyData[off + 5] = b.HasDynamicOffset ? (byte)1 : (byte)0;
+            legacyData[off + 6] = (byte)b.SamplerType;
+            BinaryPrimitives.WriteUInt32LittleEndian(legacyData.AsSpan(off + 7, 4), 0);
+            BinaryPrimitives.WriteUInt32LittleEndian(legacyData.AsSpan(off + 11, 4),
+                b.Kind == RhiBindingKind.StorageTexture2D ? (uint)RhiFormat.R8G8B8A8_UNorm : 0);
+            legacyData[off + 15] = 0;
         }
 
-        return data;
+        return legacyData;
     }
 
     /// <summary>Destroys pipeline.</summary>
@@ -274,6 +326,9 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     [JSImport("destroyTexture", "aibouWebGpu")]
     private static partial void JsDestroyTexture(int handle);
 
+    [JSImport("readTexturePixel", "aibouWebGpu")]
+    private static partial Task<string> JsReadTexturePixelAsync(int handle, int x, int y);
+
     [JSImport("writeTexture2D", "aibouWebGpu")]
     private static partial void JsWriteTexture2D(int handle, [JSMarshalAs<JSType.MemoryView>] Span<byte> rgbaPixels, int width, int height);
 
@@ -286,7 +341,8 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
     [JSImport("createGraphicsPipeline", "aibouWebGpu")]
     private static partial void JsCreateGraphicsPipeline(
         int handle,
-        string wgslCode,
+        string vertexWgsl,
+        string pixelWgsl,
         string vsEntry,
         string fsEntry,
         [JSMarshalAs<JSType.MemoryView>] Span<byte> vertexElements,
@@ -303,14 +359,16 @@ public sealed partial class BrowserWebGpuBridge : IWebGpuNativeBridge
         int stencilMasks,
         int bindingModel,
         [JSMarshalAs<JSType.MemoryView>] Span<byte> bindingEntries,
-        int topology);
+        int topology,
+        bool hasShaderLayout);
 
     [JSImport("createComputePipeline", "aibouWebGpu")]
     private static partial void JsCreateComputePipeline(
         int handle,
         string wgslCode,
         string entryPoint,
-        [JSMarshalAs<JSType.MemoryView>] Span<byte> bindingEntries);
+        [JSMarshalAs<JSType.MemoryView>] Span<byte> bindingEntries,
+        bool hasShaderLayout);
 
     [JSImport("destroyPipeline", "aibouWebGpu")]
     private static partial void JsDestroyPipeline(int handle);

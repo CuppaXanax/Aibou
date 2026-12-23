@@ -5,6 +5,8 @@ namespace Aibou.Rhi;
 /// <summary>Immutable configuration for creating a graphics pipeline, including shaders, vertex input, attachments, fixed-function state, and bindings.</summary>
 public sealed record RhiGraphicsPipelineDesc
 {
+    /// <summary>Gets the linked resource contract, or null for a low-level pipeline.</summary>
+    public RhiShaderLayout? ShaderLayout { get; init; }
     /// <summary>Gets or sets the vertex shader bytecode.</summary>
     public required ReadOnlyMemory<byte> VertexShaderBytecode { get; init; }
     /// <summary>Gets or sets the pixel shader bytecode.</summary>

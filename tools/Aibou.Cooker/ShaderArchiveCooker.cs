@@ -183,10 +183,11 @@ internal sealed class ShaderArchiveCooker :
     private readonly GameShaderManifest _gameShaders;
     private readonly string[]? _graphicsBackends;
     private readonly Func<string, IShaderCompiler>? _compilerFactory;
+    private readonly string? _nagaExecutable;
 
     public string Name => nameof(ShaderArchiveCooker);
     public string AssetType => "shader-archive";
-    public int Version => 6;
+    public int Version => 7;
     public IReadOnlyCollection<string> AggregateAssetTypes => AggregateTypes;
     public string SyntheticSourcePath => DefaultSourcePath;
     public ReadOnlyMemory<byte> SyntheticSourceBytes => DefaultSource;
@@ -195,12 +196,14 @@ internal sealed class ShaderArchiveCooker :
         string? dxcPath,
         IEnumerable<string>? shaderAssemblies = null,
         IEnumerable<string>? graphicsBackends = null,
-        Func<string, IShaderCompiler>? compilerFactory = null)
+        Func<string, IShaderCompiler>? compilerFactory = null,
+        string? nagaExecutable = null)
     {
         _dxcPath = string.IsNullOrWhiteSpace(dxcPath) ? null : Path.GetFullPath(dxcPath);
         _gameShaders = new GameShaderManifest(shaderAssemblies ?? []);
         _graphicsBackends = NormalizeGraphicsBackends(graphicsBackends);
         _compilerFactory = compilerFactory;
+        _nagaExecutable = nagaExecutable;
     }
 
     public bool CanCook(string sourcePath) =>
@@ -237,6 +240,10 @@ internal sealed class ShaderArchiveCooker :
         catch (ShaderCookConfigurationException)
         {
             throw;
+        }
+        catch (WgslValidatorUnavailableException exception)
+        {
+            throw new InvalidOperationException(exception.Message, exception.InnerException);
         }
         catch (Exception exception)
         {
@@ -422,7 +429,8 @@ internal sealed class ShaderArchiveCooker :
         string backends = _graphicsBackends is null
             ? "platform-default"
             : string.Join(';', _graphicsBackends);
-        string inputs = $"{backends}:{BuiltInShaders.DependencyFingerprint}:{_gameShaders.Identity}";
+        string nagaIdentity = new WgslSemanticShaderCompiler(_nagaExecutable).GetToolIdentity();
+        string inputs = $"{backends}:{nagaIdentity}:{BuiltInShaders.DependencyFingerprint}:{_gameShaders.Identity}";
         if (_dxcPath is null || !File.Exists(_dxcPath))
         {
             return $"missing:{inputs}";
@@ -911,7 +919,7 @@ internal sealed class ShaderArchiveCooker :
         }
         if (format == "wgsl")
         {
-            return new PrecompiledWgslShaderCompiler();
+            return new WgslSemanticShaderCompiler(_nagaExecutable);
         }
         string? path = _dxcPath;
         if (path is null || !File.Exists(path))

@@ -49,6 +49,7 @@ namespace Aibou.Rhi.D3D12;
 public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
 {
     internal const int ColorAttachmentLimit = 8;
+    private const int FrameSlotCount = 3;
     private const int MaxPipelines = 4096;
     private const uint MaxBindlessDescriptors = 4096;
     internal const int SkinInfluenceParameter = 13;
@@ -69,13 +70,17 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     private ID3D12CommandQueue* _copyQueue;
 
     private ID3D12Fence* _fence;
+    private ID3D12Fence* _computeFence;
+    private ID3D12Fence* _copyFence;
+    private bool _computeSubmitted;
+    private bool _copySubmitted;
     private HANDLE _fenceEvent;
     private ulong _fenceValue;
-    private readonly ulong[] _frameFenceValues = new ulong[3];
+    private readonly ulong[] _frameFenceValues = new ulong[FrameSlotCount];
 
-    private readonly ID3D12CommandAllocator*[] _graphicsAllocators = new ID3D12CommandAllocator*[3];
-    private readonly ID3D12CommandAllocator*[] _computeAllocators = new ID3D12CommandAllocator*[3];
-    private readonly ID3D12CommandAllocator*[] _copyAllocators = new ID3D12CommandAllocator*[3];
+    private readonly ID3D12CommandAllocator*[] _graphicsAllocators = new ID3D12CommandAllocator*[FrameSlotCount];
+    private readonly ID3D12CommandAllocator*[] _computeAllocators = new ID3D12CommandAllocator*[FrameSlotCount];
+    private readonly ID3D12CommandAllocator*[] _copyAllocators = new ID3D12CommandAllocator*[FrameSlotCount];
 
     private D3D12CommandList _graphicsCmdList = null!;
     private D3D12CommandList _computeCmdList = null!;
@@ -102,8 +107,8 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     private ulong _gpuTimestampFrequency;
     private const int MaxProfileScopes = 32;
     private const int TimestampSlotsPerFrame = 2 + MaxProfileScopes * 2;
-    private readonly string?[] _scopeNames = new string?[3 * MaxProfileScopes];
-    private readonly int[] _scopeCounts = new int[3];
+    private readonly string?[] _scopeNames = new string?[FrameSlotCount * MaxProfileScopes];
+    private readonly int[] _scopeCounts = new int[FrameSlotCount];
     private readonly int[] _scopeStack = new int[MaxProfileScopes];
     private readonly GpuPassTiming[] _lastGpuPassTimings = new GpuPassTiming[MaxProfileScopes];
     private int _lastGpuPassCount;
@@ -113,7 +118,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
 
     private IDXGISwapChain3* _swapChain;
     private long _swapChainAllocationBytes;
-    private readonly RhiTextureHandle[] _swapChainTextures = new RhiTextureHandle[3];
+    private readonly RhiTextureHandle[] _swapChainTextures = new RhiTextureHandle[FrameSlotCount];
     private RhiTextureHandle _offscreenBackBuffer;
     private uint _backBufferWidth;
     private uint _backBufferHeight;
@@ -135,6 +140,10 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     private ID3D12Resource* _uploadRingResource;
     private byte* _uploadRingMappedPtr;
     private ulong _uploadRingOffset;
+    private readonly ID3D12Resource*[] _shaderConstantUploadArenas = new ID3D12Resource*[FrameSlotCount];
+    private readonly byte*[] _shaderConstantUploadMapped = new byte*[FrameSlotCount];
+    private readonly ulong[] _shaderConstantUploadCapacities = new ulong[FrameSlotCount];
+    private readonly ulong[] _shaderConstantUploadOffsets = new ulong[FrameSlotCount];
     private readonly DeferredReleaseEntry[] _deferredReleases = new DeferredReleaseEntry[MaxDeferredReleases];
     private int _deferredReleaseCount;
 
@@ -145,7 +154,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     /// <summary>Gets the current frame index.</summary>
     public ulong CurrentFrameIndex => _currentFrameIndex;
     /// <summary>Gets the frame latency.</summary>
-    public int FrameLatency => 3;
+    public int FrameLatency => FrameSlotCount;
     /// <summary>Gets the has swap chain.</summary>
     public bool HasSwapChain => _swapChain != null;
     /// <summary>Gets the back buffer format.</summary>
@@ -361,6 +370,10 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         ID3D12Fence* fence = null;
         Marshal.ThrowExceptionForHR(_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, &fenceGuid, (void**)&fence));
         _fence = fence;
+        Marshal.ThrowExceptionForHR(_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, &fenceGuid, (void**)&fence));
+        _computeFence = fence;
+        Marshal.ThrowExceptionForHR(_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, &fenceGuid, (void**)&fence));
+        _copyFence = fence;
         _fenceEvent = Windows.CreateEventW(null, BOOL.FALSE, BOOL.FALSE, null);
     }
 
@@ -440,7 +453,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         {
             ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
             ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
-            Constants = new D3D12_ROOT_CONSTANTS { ShaderRegister = 0, RegisterSpace = 0, Num32BitValues = 40 }
+            Constants = new D3D12_ROOT_CONSTANTS { ShaderRegister = 0, RegisterSpace = 0, Num32BitValues = SharedRootConstantWords }
         };
         rootParams[1] = new D3D12_ROOT_PARAMETER
         {
@@ -1119,6 +1132,16 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
             ReleaseGpuResource((IUnknown*)_uploadRingResource);
             _uploadRingResource = null;
         }
+        for (int i = 0; i < _shaderConstantUploadArenas.Length; i++)
+        {
+            if (_shaderConstantUploadArenas[i] != null)
+            {
+                _shaderConstantUploadArenas[i]->Unmap(0, null);
+                ReleaseGpuResource((IUnknown*)_shaderConstantUploadArenas[i]);
+                _shaderConstantUploadArenas[i] = null;
+                _shaderConstantUploadMapped[i] = null;
+            }
+        }
 
         if (_timestampReadbackBuffer != null)
         {
@@ -1204,6 +1227,14 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
             RootSignature->Release();
         }
 
+        if (_copyFence != null)
+        {
+            _copyFence->Release();
+        }
+        if (_computeFence != null)
+        {
+            _computeFence->Release();
+        }
         if (_fence != null)
         {
             _fence->Release();

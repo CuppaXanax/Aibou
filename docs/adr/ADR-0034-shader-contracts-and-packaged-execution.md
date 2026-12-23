@@ -282,17 +282,17 @@ rest, pinned, clay and jelly captures from the dual-backend package.
 **Developer:** I pass typed data without choosing slots, physical layouts,
 registers or `MemoryMarshal` casts.
 
-- [ ] **S4.1 Generator:** Generate typed setters and layout assertions for
+- [x] **S4.1 Generator:** Generate typed setters and layout assertions for
   constants, buffers, textures, samplers and writable resources. Diagnose
   overlapping slots, incompatible types and invalid access.
-- [ ] **S4.2 D3D12:** Map layouts to root signatures and descriptors. Verify
+- [x] **S4.2 D3D12:** Map layouts to root signatures and descriptors. Verify
   root budgets and select an upload-buffer path for larger constant blocks.
-- [ ] **S4.3 Vulkan:** Map the same layouts to descriptors and push constants;
+- [x] **S4.3 Vulkan:** Map the same layouts to descriptors and push constants;
   check alignment, range limits and resource visibility.
-- [ ] **S4.4 WebGPU:** Drive bridge layouts and bind groups from the contract.
+- [x] **S4.4 WebGPU:** Drive bridge layouts and bind groups from the contract.
   Run semantic WGSL validation during cooking and exercise real browser
   pipeline creation, including invalid-layout fixtures.
-- [ ] **S4.5 Consumers:** Migrate ClayFace, GPU drawing and representative
+- [x] **S4.5 Consumers:** Migrate ClayFace, GPU drawing and representative
   mesh/compute passes. Measure post-warmup allocations, binding costs and
   pipeline counts against the S1 baseline.
 
@@ -300,6 +300,31 @@ registers or `MemoryMarshal` casts.
 Boundary-sized and oversized constant blocks behave as specified. Generated
 binding calls allocate 0 B per steady-state frame; measure host costs separately.
 ClayFace retains CPU picking and visual parity without manual binding knowledge.
+
+**S4 native evidence:** The [readback probe](../../tests/Aibou.IntegrationTests/ShaderBindingReadbackTests.cs)
+checks two draws with distinct values in the last word of a 272-byte block,
+plus sampled GPU drawing. D3D12 reserves at most 64 root DWORDs, spills to
+aligned uploads and rejects blocks above 64 KiB. Vulkan uses descriptors for
+generated uniform blocks and push constants for SPIR-V declaring a push block.
+Both backends reject short writes. A warm Release run measured 293 ns (D3D12)
+and 708 ns (Vulkan) per setter, 0 managed bytes over 256 calls each. These
+are local observations, not timing budgets; S1 recorded no setter timings.
+Shader-only `[ArrayLength]` storage has no blittable CPU counterpart: AIBOU097
+explains why that block has no generated setter.
+
+Repeated the S1 external `win-arm64` publish with fresh packages and no DXC
+in the player or search path. ClayFace still creates one face pipeline for
+all looks. CPU picking and both pin gestures passed, and all eight PNGs
+matched their pre-S4 backend baselines byte-for-byte. Toy/HUD allocations
+remained 0 B/frame; host ticks measured 0 B/frame on D3D12 and 1,040 B/frame
+on Vulkan (previously 1,088). GPU drawing and mesh skin-cache compute also
+use generated setters.
+
+**S4 browser evidence:** Headless Edge with WebGPU enabled ran the
+[production probe](../../tests/Aibou.Production.Browser/Program.cs). The same
+272-byte payload produced `0xFFBF8040` without GPU validation errors, and the
+invalid bind-group fixture was rejected. Cooking validates WGSL with Naga
+31.0.1; invalid WGSL and a missing validator both fail before packaging.
 
 ### S5. Make surfaces and graphs first-class shipping assets
 

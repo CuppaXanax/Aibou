@@ -170,7 +170,7 @@ internal static class ShaderProgramContractResolver
         ShaderContract contract,
         ResolvedShaderProgram resolved)
     {
-        string layoutFingerprint = ComputeLayoutFingerprint(contract, resolved.Entries);
+        string layoutFingerprint = ShaderResourceLayout.ComputeLayoutFingerprint(contract, resolved.Entries);
         string? hlslDependencies = ComputeDependencyFingerprint(module, contract, resolved.Entries, ShaderLanguage.Hlsl);
         string? wgslDependencies = ComputeDependencyFingerprint(module, contract, resolved.Entries, ShaderLanguage.Wgsl);
         return new ShaderProgramKeyMetadata(
@@ -180,67 +180,6 @@ internal static class ShaderProgramContractResolver
             hlslDependencies,
             wgslDependencies);
     }
-
-    internal static string ComputeLayoutFingerprint(
-        ShaderContract contract,
-        IReadOnlyList<GeneratedShaderEntry> entries)
-    {
-        var resourceVisibility = new Dictionary<string, ShaderContractStageMask>(StringComparer.Ordinal);
-        foreach (GeneratedShaderEntry entry in entries)
-        {
-            ShaderContractEntry descriptor = contract.Entries.FirstOrDefault(candidate =>
-                    string.Equals(candidate.Name, entry.Name, StringComparison.Ordinal))
-                ?? throw new InvalidOperationException(
-                    $"Shader contract '{contract.Name}' does not define entry '{entry.Name}'.");
-            ShaderContractStageMask stageMask = ToStageMask(descriptor.Stage);
-            foreach (string resourceId in descriptor.ResourceIds)
-            {
-                resourceVisibility.TryGetValue(resourceId, out ShaderContractStageMask visibility);
-                resourceVisibility[resourceId] = visibility | stageMask;
-            }
-        }
-
-        ShaderResourceDescriptor[] resources = contract.Resources
-            .Where(resource => resourceVisibility.ContainsKey(resource.AssetId))
-            .OrderBy(static resource => resource.AssetId, StringComparer.Ordinal)
-            .ToArray();
-        if (resources.Length != resourceVisibility.Count)
-        {
-            throw new InvalidOperationException(
-                $"Shader contract '{contract.Name}' contains an entry that references an undeclared resource.");
-        }
-
-        using MemoryStream bytes = new();
-        using (var writer = new BinaryWriter(bytes, Encoding.UTF8, leaveOpen: true))
-        {
-            writer.Write("AibouShaderLayout/v1");
-            foreach (ShaderResourceDescriptor resource in resources)
-            {
-                writer.Write(resource.AssetId);
-                writer.Write((int)resource.Kind);
-                writer.Write((int)resource.Access);
-                writer.Write(resource.Type);
-                writer.Write(resource.Group);
-                writer.Write(resource.Binding);
-                writer.Write(resource.ArrayLength);
-                writer.Write((int)resourceVisibility[resource.AssetId]);
-                writer.Write(resource.Format ?? string.Empty);
-                writer.Write(resource.HasDynamicOffset);
-            }
-        }
-
-        return Convert.ToHexString(SHA256.HashData(bytes.GetBuffer().AsSpan(0, (int)bytes.Length)));
-    }
-
-    private static ShaderContractStageMask ToStageMask(ShaderContractStage stage) => stage switch
-    {
-        ShaderContractStage.Vertex => ShaderContractStageMask.Vertex,
-        ShaderContractStage.Pixel => ShaderContractStageMask.Pixel,
-        ShaderContractStage.Compute => ShaderContractStageMask.Compute,
-        ShaderContractStage.Mesh => ShaderContractStageMask.Mesh,
-        ShaderContractStage.Amplification => ShaderContractStageMask.Amplification,
-        _ => throw new InvalidOperationException($"Unknown shader contract stage '{stage}'.")
-    };
 
     private static string? ComputeDependencyFingerprint(
         GeneratedShaderModule module,

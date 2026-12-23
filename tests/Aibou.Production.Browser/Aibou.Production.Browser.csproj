@@ -10,8 +10,15 @@
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.Vector\Aibou.Animation.Vector.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.MotionCapture.Core\Aibou.Animation.MotionCapture.Core.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.WebGpu\Aibou.Rhi.WebGpu.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Shaders\Aibou.Shaders.csproj" />
+    <ProjectReference Include="..\..\tools\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.FFmpeg\Aibou.Plugin.FFmpeg.csproj" />
     <ProjectReference Include="..\..\src\production\Aibou.Cinematics.Vector.Movie\Aibou.Cinematics.Vector.Movie.csproj" />
+    <Compile Include="..\Aibou.IntegrationTests\ShaderBindingProbe.cs" Link="ShaderBindingProbe.cs" />
     <EmbeddedResource Include="..\..\samples\Aibou.Samples.VectorAnimation\GoldenPath.svg" LogicalName="GoldenPath.svg" />
   </ItemGroup>
 </Project>

@@ -106,16 +106,27 @@ function decodeTargetBlends(targetBlendsView: MemoryView | null) {
 
 
 
-function getOrCreateDynamicPipelineLayout(bindingEntriesView: MemoryView | null) {
-    if (!state.gpuDevice || !bindingEntriesView || bindingEntriesView.byteLength === 0) return null;
+function getOrCreateDynamicPipelineLayout(bindingEntriesView: MemoryView | null, includeEmpty = false) {
+    if (!state.gpuDevice) return null;
+    if (!bindingEntriesView || bindingEntriesView.byteLength === 0) {
+        if (!includeEmpty) return null;
+        return {
+            layout: state.gpuDevice.createPipelineLayout({ bindGroupLayouts: [] }),
+            groupLayouts: [],
+            entriesByGroup: [],
+        };
+    }
     const bytes = copyMemoryViewToScratch(bindingEntriesView, false);
-    const count = Math.floor(bytes.byteLength / 7);
+    if (bytes.byteLength % 16 !== 0) throw new Error('Invalid WebGPU shader binding manifest length.');
+    const count = bytes.byteLength / 16;
     if (count === 0) return null;
 
-    const groups = new Map<number, { entry: GPUBindGroupLayoutEntry; key: string }[]>();
+    const groups = new Map<number, { entry: GPUBindGroupLayoutEntry; key: string; manifest: BindingManifestEntry }[]>();
     let maxGroup = 0;
+    const addresses = new Set<string>();
     for (let i = 0; i < count; i++) {
-        const off = i * 7;
+        const off = i * 16;
+        const manifestView = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         const manifest: BindingManifestEntry = {
             group: bytes[off]!,
             binding: bytes[off + 1]!,
@@ -124,24 +135,37 @@ function getOrCreateDynamicPipelineLayout(bindingEntriesView: MemoryView | null)
             visibility: bytes[off + 4]!,
             hasDynamicOffset: bytes[off + 5]! !== 0,
             samplerType: bytes[off + 6]!,
+            byteSize: manifestView.getUint32(off + 7, true),
+            storageFormat: manifestView.getUint32(off + 11, true),
+            storageReadWrite: bytes[off + 15]! !== 0,
         };
-        const { group, binding, kind, sampleType, hasDynamicOffset, samplerType } = manifest;
+        const { group, binding, kind, sampleType, hasDynamicOffset, samplerType, byteSize, storageFormat, storageReadWrite } = manifest;
+        const address = `${group}:${binding}`;
+        if (addresses.has(address)) throw new Error(`Duplicate WebGPU shader binding ${address}.`);
+        addresses.add(address);
+        if (group >= state.gpuDevice.limits.maxBindGroups) {
+            throw new Error(`WebGPU shader binding group ${group} exceeds maxBindGroups.`);
+        }
+        if (binding >= state.gpuDevice.limits.maxBindingsPerBindGroup) {
+            throw new Error(`WebGPU shader binding ${address} exceeds maxBindingsPerBindGroup.`);
+        }
         const visBits = manifest.visibility;
         if (group > maxGroup) maxGroup = group;
 
+        if ((visBits & ~7) !== 0) throw new Error(`WebGPU does not support shader visibility flags ${visBits}.`);
         let visibility = 0;
         if ((visBits & 1) !== 0) visibility |= GPUShaderStage.VERTEX;
         if ((visBits & 2) !== 0) visibility |= GPUShaderStage.FRAGMENT;
         if ((visBits & 4) !== 0) visibility |= GPUShaderStage.COMPUTE;
-        if (visibility === 0) visibility = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
+        if (visibility === 0) throw new Error(`WebGPU shader binding ${address} has no visible stage.`);
 
         const entry: GPUBindGroupLayoutEntry = { binding, visibility };
         if (kind === 0) {
-            entry.buffer = { type: 'uniform', hasDynamicOffset };
+            entry.buffer = { type: 'uniform', hasDynamicOffset, ...(byteSize > 0 && { minBindingSize: byteSize }) };
         } else if (kind === 1) {
-            entry.buffer = { type: 'read-only-storage', hasDynamicOffset };
+            entry.buffer = { type: 'read-only-storage', hasDynamicOffset, ...(byteSize > 0 && { minBindingSize: byteSize }) };
         } else if (kind === 2) {
-            entry.buffer = { type: 'storage', hasDynamicOffset };
+            entry.buffer = { type: 'storage', hasDynamicOffset, ...(byteSize > 0 && { minBindingSize: byteSize }) };
         } else if (kind === 3) {
             entry.texture = { sampleType: SAMPLE_TYPE_MAP[sampleType] || 'float' };
         } else if (kind === 4) {
@@ -150,19 +174,31 @@ function getOrCreateDynamicPipelineLayout(bindingEntriesView: MemoryView | null)
             entry.sampler = { type: SAMPLER_TYPE_MAP[samplerType] || 'filtering' };
         } else if (kind === 6) {
             entry.sampler = { type: SAMPLER_TYPE_MAP[samplerType] || 'comparison' };
+        } else if (kind === 7) {
+            const format = FORMAT_MAP[storageFormat];
+            if (![1, 4, 6, 7, 11].includes(storageFormat) || !format) {
+                throw new Error(`Unsupported WebGPU storage texture format ${storageFormat} at ${address}.`);
+            }
+            entry.storageTexture = {
+                access: storageReadWrite ? 'read-write' : 'write-only',
+                format,
+                viewDimension: '2d',
+            };
         } else {
-            continue;
+            throw new Error(`Unknown WebGPU shader binding kind ${kind} at ${address}.`);
         }
 
         let list = groups.get(group);
         if (!list) { list = []; groups.set(group, list); }
         list.push({
             entry,
-            key: `${binding}:${kind}:${sampleType}:${samplerType}:${visibility}:${hasDynamicOffset ? 1 : 0}`,
+            manifest,
+            key: `${binding}:${kind}:${sampleType}:${samplerType}:${visibility}:${hasDynamicOffset ? 1 : 0}:${byteSize}:${storageFormat}:${storageReadWrite ? 1 : 0}`,
         });
     }
 
-    const groupLayouts = [];
+    const groupLayouts: GPUBindGroupLayout[] = [];
+    const entriesByGroup: BindingManifestEntry[][] = [];
     const layoutKeys = [];
     for (let g = 0; g <= maxGroup; g++) {
         const items = groups.get(g) || [];
@@ -174,6 +210,7 @@ function getOrCreateDynamicPipelineLayout(bindingEntriesView: MemoryView | null)
             state.dynamicBindGroupLayouts.set(groupKey, bgl);
         }
         groupLayouts.push(bgl);
+        entriesByGroup.push(items.map(x => x.manifest));
         layoutKeys.push(groupKey);
     }
 
@@ -183,13 +220,14 @@ function getOrCreateDynamicPipelineLayout(bindingEntriesView: MemoryView | null)
         pipelineLayout = state.gpuDevice.createPipelineLayout({ bindGroupLayouts: groupLayouts });
         state.dynamicPipelineLayouts.set(pipelineKey, pipelineLayout);
     }
-    return pipelineLayout;
+    return { layout: pipelineLayout, groupLayouts, entriesByGroup };
 }
 
-export function createGraphicsPipeline(handle: number, wgslCode: string, vsEntry: string, fsEntry: string, vertexElementsView: MemoryView | null, vertexStrideBytes: number, colorFormat0: number, colorFormat1: number, colorFormat2: number, colorFormat3: number, depthFormat: number, cullMode: number, targetBlendsView: MemoryView | null, depthMode: number, stencilFlags: number, stencilMasks: number, bindingModel: number, bindingEntriesView: MemoryView | null, topology: number) {
-    if (!state.gpuDevice || !wgslCode) return;
+export function createGraphicsPipeline(handle: number, vertexWgsl: string, pixelWgsl: string, vsEntry: string, fsEntry: string, vertexElementsView: MemoryView | null, vertexStrideBytes: number, colorFormat0: number, colorFormat1: number, colorFormat2: number, colorFormat3: number, depthFormat: number, cullMode: number, targetBlendsView: MemoryView | null, depthMode: number, stencilFlags: number, stencilMasks: number, bindingModel: number, bindingEntriesView: MemoryView | null, topology: number, hasShaderLayout = false) {
+    if (!state.gpuDevice || (!vertexWgsl && !pixelWgsl)) return;
 
-    const module = shaderModule(state.gpuDevice, wgslCode);
+    const vertexModule = shaderModule(state.gpuDevice, vertexWgsl || pixelWgsl);
+    const pixelModule = pixelWgsl ? shaderModule(state.gpuDevice, pixelWgsl) : vertexModule;
     const decodedVertex = decodeVertexBuffersLayout(vertexElementsView, vertexStrideBytes);
     const decodedBlends = decodeTargetBlends(targetBlendsView);
 
@@ -222,7 +260,8 @@ export function createGraphicsPipeline(handle: number, wgslCode: string, vsEntry
     }
 
     let kind: PipelineKind;
-    let layout = getOrCreateDynamicPipelineLayout(bindingEntriesView);
+    const dynamicLayout = getOrCreateDynamicPipelineLayout(bindingEntriesView, hasShaderLayout);
+    let layout = dynamicLayout?.layout ?? null;
     if (layout) {
         kind = bindingModel === 3 ? 'fullscreen' : bindingModel === 2 ? 'post' : 'main';
     } else if (bindingModel === 3) {
@@ -244,26 +283,43 @@ export function createGraphicsPipeline(handle: number, wgslCode: string, vsEntry
     const descriptor: GPURenderPipelineDescriptor = {
         layout,
         vertex: {
-            module,
+            module: vertexModule,
             entryPoint: vsEntry || 'VSMain',
             buffers: decodedVertex.buffers,
         },
-        ...(targets.length > 0 && { fragment: { module, entryPoint: fsEntry || 'PSMain', targets } }),
+        ...(targets.length > 0 && { fragment: { module: pixelModule, entryPoint: fsEntry || 'PSMain', targets } }),
         primitive: { topology: TOPOLOGY_MAP[topology] || 'triangle-list', frontFace: 'ccw', cullMode: CULL_MAP[cullMode] || 'back' },
         ...(depthStencil && { depthStencil }),
     };
     if (warmup) enqueue(handle, state.gpuDevice.createRenderPipelineAsync(descriptor), state.pipelines);
     else state.pipelines.set(handle, state.gpuDevice.createRenderPipeline(descriptor));
     state.pipelineKinds.set(handle, kind);
+    if (hasShaderLayout && dynamicLayout) {
+        state.shaderPipelineBindings.set(handle, {
+            groupLayouts: dynamicLayout.groupLayouts,
+            entriesByGroup: dynamicLayout.entriesByGroup,
+        });
+    } else {
+        state.shaderPipelineBindings.delete(handle);
+    }
 }
 
-export function createComputePipeline(handle: number, wgslCode: string, entryPoint: string, bindingEntriesView: MemoryView | null) {
+export function createComputePipeline(handle: number, wgslCode: string, entryPoint: string, bindingEntriesView: MemoryView | null, hasShaderLayout = false) {
     if (!state.gpuDevice || !wgslCode) return;
     const module = shaderModule(state.gpuDevice, wgslCode);
-    const layout = getOrCreateDynamicPipelineLayout(bindingEntriesView) || 'auto';
+    const dynamicLayout = getOrCreateDynamicPipelineLayout(bindingEntriesView, hasShaderLayout);
+    const layout = dynamicLayout?.layout ?? 'auto';
     const descriptor: GPUComputePipelineDescriptor = { layout, compute: { module, entryPoint: entryPoint || 'CSMain' } };
     if (warmup) enqueue(handle, state.gpuDevice.createComputePipelineAsync(descriptor), state.computePipelines);
     else state.computePipelines.set(handle, state.gpuDevice.createComputePipeline(descriptor));
+    if (hasShaderLayout && dynamicLayout) {
+        state.shaderPipelineBindings.set(handle, {
+            groupLayouts: dynamicLayout.groupLayouts,
+            entriesByGroup: dynamicLayout.entriesByGroup,
+        });
+    } else {
+        state.shaderPipelineBindings.delete(handle);
+    }
 }
 
 export function destroyPipeline(handle: number) {
@@ -271,5 +327,6 @@ export function destroyPipeline(handle: number) {
     state.pipelines.delete(handle);
     state.pipelineKinds.delete(handle);
     state.computePipelines.delete(handle);
+    state.shaderPipelineBindings.delete(handle);
 }
 

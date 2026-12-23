@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Drawing;
@@ -9,11 +10,60 @@ using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
 using Aibou.Surfaces;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Aibou.UnitTests;
 
+[Collection("AllocationGate")]
 public sealed class DrawingCompositionTests
 {
+    private readonly ITestOutputHelper _output;
+
+    public DrawingCompositionTests(ITestOutputHelper output) => _output = output;
+
+    [Fact]
+    public void GpuDrawing_UsesTypedResourceLayoutAndWarmsWithoutBindingAllocations()
+    {
+        var bridge = new NullWebGpuBridge();
+        using WebGpuRhiDevice rhi = new(new WebGpuRhiOptions { Bridge = bridge });
+        using GpuDrawingDevice drawingDevice = new(rhi, new PrecompiledWgslShaderCompiler());
+        using GpuDrawingTarget target = (GpuDrawingTarget)drawingDevice.CreateTarget(32, 32);
+        using IDrawingImage image = drawingDevice.CreateImage(
+            1, 1, DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode.Premultiplied, [255, 255, 255, 255]);
+
+        using GpuDrawingCanvas canvas = drawingDevice.BeginDraw(target);
+        DrawingRect sourceRect = new(0, 0, 1, 1);
+        DrawingRect imageRect = new(0, 0, 8, 8);
+        DrawingRect solidRect = new(8, 0, 8, 8);
+        DrawingBrush solidBrush = DrawingBrush.Solid(DrawingColor.Red);
+        void DrawFrame()
+        {
+            canvas.FillRect(solidRect, solidBrush);
+            canvas.DrawImage(image, sourceRect, imageRect);
+        }
+        int pipelinesBeforeDraw = bridge.PipelinesCreated;
+        DrawFrame();
+        Assert.Equal(1, bridge.PipelinesCreated - pipelinesBeforeDraw);
+
+        RhiGraphicsPipelineDesc desc = Assert.IsType<RhiGraphicsPipelineDesc>(bridge.LastGraphicsPipelineDesc);
+        RhiShaderLayout layout = Assert.IsType<RhiShaderLayout>(desc.ShaderLayout);
+        Assert.Equal(160u, layout.GetBinding(0, 0).ByteSize);
+        Assert.Equal(RhiBindingKind.Texture2D, layout.GetBinding(1, 0).Kind);
+        Assert.Equal(RhiBindingSamplerType.Filtering, layout.GetBinding(1, 1).SamplerType);
+
+        AllocationGate.AssertZeroAllocation(DrawFrame, warmupFrames: 20, measuredFrames: 60);
+        Assert.Equal(1, bridge.PipelinesCreated - pipelinesBeforeDraw);
+
+        const int bindingSamples = 1000;
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        for (int i = 0; i < bindingSamples; i++)
+        {
+            DrawFrame();
+        }
+        stopwatch.Stop();
+        _output.WriteLine($"Typed drawing binding path: {stopwatch.Elapsed.TotalMilliseconds * 1_000_000 / bindingSamples:F1} ns/draw over {bindingSamples} warm calls.");
+    }
+
     [Fact]
     public void DisplayListCacheReusesCurvedPathMeshesAcrossTransformsAndEvictsExplicitly()
     {

@@ -1055,3 +1055,48 @@ override Aibou.Rhi.ShaderProgramKey.Equals(object? obj) -> bool
 override Aibou.Rhi.ShaderProgramKey.GetHashCode() -> int
 Aibou.Rhi.ShaderCompileRequest.Deconstruct(out string! Name, out string! Source, out string! EntryPoint, out Aibou.Rhi.ShaderStage Stage, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Defines, out string! TargetProfile) -> void
 Aibou.Rhi.ShaderCompileRequest.ShaderCompileRequest(string! Name, string! Source, string! EntryPoint, Aibou.Rhi.ShaderStage Stage, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Defines, string! TargetProfile) -> void
+Aibou.Rhi.IRhiCommandList.SetShaderBuffer(uint group, uint binding, Aibou.Rhi.RhiBindingKind kind, Aibou.Rhi.RhiBufferHandle buffer, ulong offsetBytes = 0) -> void
+Aibou.Rhi.IRhiCommandList.SetShaderConstants(uint group, uint binding, System.ReadOnlySpan<uint> values) -> void
+Aibou.Rhi.IRhiCommandList.SetShaderSampler(uint group, uint binding, Aibou.Rhi.RhiBindingSamplerType sampler) -> void
+Aibou.Rhi.IRhiCommandList.SetShaderTexture(uint group, uint binding, Aibou.Rhi.RhiTextureHandle texture, bool writable = false) -> void
+Aibou.Rhi.RhiBindingKind.StorageTexture2D = 7 -> Aibou.Rhi.RhiBindingKind
+Aibou.Rhi.RhiBindingVisibility.Amplification = 16 -> Aibou.Rhi.RhiBindingVisibility
+Aibou.Rhi.RhiBindingVisibility.Mesh = 8 -> Aibou.Rhi.RhiBindingVisibility
+Aibou.Rhi.RhiComputePipelineDesc.ShaderLayout.get -> Aibou.Rhi.RhiShaderLayout?
+Aibou.Rhi.RhiComputePipelineDesc.ShaderLayout.init -> void
+Aibou.Rhi.RhiGraphicsPipelineDesc.ShaderLayout.get -> Aibou.Rhi.RhiShaderLayout?
+Aibou.Rhi.RhiGraphicsPipelineDesc.ShaderLayout.init -> void
+Aibou.Rhi.RhiMeshPipelineDesc.ShaderLayout.get -> Aibou.Rhi.RhiShaderLayout?
+Aibou.Rhi.RhiMeshPipelineDesc.ShaderLayout.init -> void
+Aibou.Rhi.RhiShaderBinding
+Aibou.Rhi.RhiShaderBinding.Binding.get -> uint
+Aibou.Rhi.RhiShaderBinding.Binding.init -> void
+Aibou.Rhi.RhiShaderBinding.ByteSize.get -> uint
+Aibou.Rhi.RhiShaderBinding.ByteSize.init -> void
+Aibou.Rhi.RhiShaderBinding.Group.get -> uint
+Aibou.Rhi.RhiShaderBinding.Group.init -> void
+Aibou.Rhi.RhiShaderBinding.HasDynamicOffset.get -> bool
+Aibou.Rhi.RhiShaderBinding.HasDynamicOffset.init -> void
+Aibou.Rhi.RhiShaderBinding.Kind.get -> Aibou.Rhi.RhiBindingKind
+Aibou.Rhi.RhiShaderBinding.Kind.init -> void
+Aibou.Rhi.RhiShaderBinding.Register.get -> uint
+Aibou.Rhi.RhiShaderBinding.Register.init -> void
+Aibou.Rhi.RhiShaderBinding.RhiShaderBinding() -> void
+Aibou.Rhi.RhiShaderBinding.SamplerType.get -> Aibou.Rhi.RhiBindingSamplerType
+Aibou.Rhi.RhiShaderBinding.SamplerType.init -> void
+Aibou.Rhi.RhiShaderBinding.SampleType.get -> Aibou.Rhi.RhiBindingSampleType
+Aibou.Rhi.RhiShaderBinding.SampleType.init -> void
+Aibou.Rhi.RhiShaderBinding.Space.get -> uint
+Aibou.Rhi.RhiShaderBinding.Space.init -> void
+Aibou.Rhi.RhiShaderBinding.Visibility.get -> Aibou.Rhi.RhiBindingVisibility
+Aibou.Rhi.RhiShaderBinding.Visibility.init -> void
+Aibou.Rhi.RhiShaderLayout
+Aibou.Rhi.RhiShaderLayout.Bindings.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.RhiShaderBinding>!
+Aibou.Rhi.RhiShaderLayout.GetBinding(uint group, uint binding) -> Aibou.Rhi.RhiShaderBinding
+Aibou.Rhi.RhiShaderLayout.RhiShaderLayout(params Aibou.Rhi.RhiShaderBinding[]! bindings) -> void
+Aibou.Rhi.RhiShaderLayout.ToBindGroupLayout() -> Aibou.Rhi.RhiBindGroupLayoutEntry[]!
+Aibou.Rhi.RhiShaderBinding.RhiShaderBinding(uint Group, uint Binding, Aibou.Rhi.RhiBindingKind Kind, Aibou.Rhi.RhiBindingVisibility Visibility, uint Register = 0, uint Space = 0, uint ByteSize = 0, Aibou.Rhi.RhiBindingSampleType SampleType = Aibou.Rhi.RhiBindingSampleType.None, Aibou.Rhi.RhiBindingSamplerType SamplerType = Aibou.Rhi.RhiBindingSamplerType.None, bool HasDynamicOffset = false, Aibou.Rhi.RhiFormat StorageFormat = Aibou.Rhi.RhiFormat.Unknown, bool StorageReadWrite = false) -> void
+Aibou.Rhi.RhiShaderBinding.StorageFormat.get -> Aibou.Rhi.RhiFormat
+Aibou.Rhi.RhiShaderBinding.StorageFormat.init -> void
+Aibou.Rhi.RhiShaderBinding.StorageReadWrite.get -> bool
+Aibou.Rhi.RhiShaderBinding.StorageReadWrite.init -> void

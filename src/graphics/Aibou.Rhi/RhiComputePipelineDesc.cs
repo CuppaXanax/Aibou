@@ -7,6 +7,8 @@ namespace Aibou.Rhi;
 /// </summary>
 public sealed record RhiComputePipelineDesc
 {
+    /// <summary>Gets the linked resource contract, or null for a low-level pipeline.</summary>
+    public RhiShaderLayout? ShaderLayout { get; init; }
     /// <summary>
     /// Gets the compiled compute shader bytecode or UTF-8 shader module payload.
     /// </summary>

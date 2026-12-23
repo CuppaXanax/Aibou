@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
@@ -26,7 +25,6 @@ sealed class FacePass : IRenderPass, IDisposable
             ColorTargetFormats = [device.BackBufferFormat],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
-            BindingModel = RhiBindingModel.Post,
             DebugName = Name
         });
     }
@@ -44,7 +42,8 @@ sealed class FacePass : IRenderPass, IDisposable
         cmd.SetViewport(new RhiViewport(0, 0, Program.Width, Program.Height));
         cmd.SetScissor(new RhiScissorRect(0, 0, Program.Width, Program.Height));
         cmd.SetPipeline(pipeline);
-        cmd.SetRootConstants(0, MemoryMarshal.Cast<Face.Pose, uint>(MemoryMarshal.CreateReadOnlySpan(ref Face.C, 1)));
+        Face.Pose pose = Face.C;
+        Face.Bindings.SetC(cmd, in pose);
         cmd.DrawInstanced(3);
     }
 

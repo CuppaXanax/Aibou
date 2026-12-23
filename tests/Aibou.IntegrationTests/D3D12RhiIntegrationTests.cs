@@ -44,6 +44,144 @@ public sealed class D3D12RhiIntegrationTests
     }
 
     [Fact]
+    public void D3D12GeneratedLayouts_HitRootBudgetBoundaryAndReadBackConstants()
+    {
+        using var device = new D3D12RhiDevice(new D3D12RhiOptions());
+        var compiler = new DxcShaderCompiler();
+
+        RunCase(
+            "InlineConstantBudgetBoundary",
+            """
+            cbuffer Constants : register(b0, space0)
+            {
+                uint4 Values[15];
+                uint3 Tail;
+            };
+            RWTexture2D<uint> Output : register(u0, space0);
+            [numthreads(1, 1, 1)]
+            void CSMain() { Output[uint2(0, 0)] = Tail.z; }
+            """,
+            new RhiShaderLayout(
+                new RhiShaderBinding(0, 0, RhiBindingKind.UniformBuffer, RhiBindingVisibility.Compute, Register: 0, Space: 0, ByteSize: 252),
+                new RhiShaderBinding(0, 1, RhiBindingKind.StorageTexture2D, RhiBindingVisibility.Compute, Register: 0, Space: 0)),
+            63,
+            62,
+            0xC001C0DEu);
+
+        RunCase(
+            "InlineConstantBudgetFallback",
+            """
+            cbuffer Constants : register(b0, space0)
+            {
+                uint4 Values[16];
+            };
+            RWTexture2D<uint> Output : register(u0, space0);
+            [numthreads(1, 1, 1)]
+            void CSMain() { Output[uint2(0, 0)] = Values[15].w; }
+            """,
+            new RhiShaderLayout(
+                new RhiShaderBinding(0, 0, RhiBindingKind.UniformBuffer, RhiBindingVisibility.Compute, Register: 0, Space: 0, ByteSize: 256),
+                new RhiShaderBinding(0, 1, RhiBindingKind.StorageTexture2D, RhiBindingVisibility.Compute, Register: 0, Space: 0)),
+            64,
+            63,
+            0xC001C0DFu);
+
+        void RunCase(
+            string name,
+            string source,
+            RhiShaderLayout layout,
+            int constantCount,
+            int expectedValueIndex,
+            uint expectedValue)
+        {
+            RhiPipelineHandle pipeline = default;
+            RhiTextureHandle output = default;
+            try
+            {
+                byte[] shader = compiler.Compile(new ShaderCompileRequest(name, source, "CSMain", ShaderStage.Compute)).Bytecode;
+                pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+                {
+                    ComputeShaderBytecode = shader,
+                    ShaderLayout = layout
+                });
+                output = device.CreateTexture(new RhiTextureDesc(
+                    1,
+                    1,
+                    RhiFormat.R32_UInt,
+                    RhiTextureUsage.UnorderedAccess));
+
+                uint[] values = new uint[constantCount];
+                values[expectedValueIndex] = expectedValue;
+                device.BeginFrame();
+                var commands = device.AcquireCommandList(RhiQueueType.Compute);
+                commands.SetPipeline(pipeline);
+                Assert.Throws<ArgumentException>(() =>
+                    commands.SetShaderTexture(0, 1, output));
+                Assert.Throws<ArgumentException>(() =>
+                    commands.SetShaderBuffer(0, 0, RhiBindingKind.ReadOnlyStorageBuffer, default));
+                Assert.Throws<InvalidOperationException>(() =>
+                    commands.SetShaderSampler(9, 9, RhiBindingSamplerType.Filtering));
+
+                commands.ResourceBarrier([RhiResourceBarrier.Transition(output, RhiResourceState.Common, RhiResourceState.UnorderedAccess)]);
+                commands.SetShaderConstants(0, 0, values);
+                commands.SetShaderTexture(0, 1, output, writable: true);
+                commands.Dispatch(1, 1, 1);
+                commands.ResourceBarrier([RhiResourceBarrier.Transition(output, RhiResourceState.UnorderedAccess, RhiResourceState.Common)]);
+                device.Submit(commands);
+                device.EndFrame();
+
+                Span<byte> readback = stackalloc byte[sizeof(uint)];
+                Assert.True(device.TryReadbackTexture2D(output, readback, out uint width, out uint height));
+                Assert.Equal(1u, width);
+                Assert.Equal(1u, height);
+                Assert.Equal(expectedValue, BitConverter.ToUInt32(readback));
+            }
+            finally
+            {
+                device.DestroyTexture(output);
+                device.DestroyPipeline(pipeline);
+            }
+        }
+    }
+
+    [Fact]
+    public void D3D12GeneratedLayouts_RejectConstantBuffersLargerThan64KiB()
+    {
+        using var device = new D3D12RhiDevice(new D3D12RhiOptions());
+        var layout = new RhiShaderLayout(new RhiShaderBinding(
+            0,
+            0,
+            RhiBindingKind.UniformBuffer,
+            RhiBindingVisibility.Compute,
+            Register: 0,
+            Space: 0,
+            ByteSize: 64 * 1024 + 4));
+
+        Assert.Throws<ArgumentException>(() => device.CreateComputePipeline(new RhiComputePipelineDesc
+        {
+            ComputeShaderBytecode = default,
+            ShaderLayout = layout
+        }));
+
+        RhiShaderBinding[] bindings = new RhiShaderBinding[33];
+        for (uint i = 0; i < bindings.Length; i++)
+        {
+            bindings[i] = new RhiShaderBinding(
+                0,
+                i,
+                RhiBindingKind.ReadWriteStorageBuffer,
+                RhiBindingVisibility.Compute,
+                Register: i,
+                Space: 0);
+        }
+        Assert.Throws<ArgumentException>(() => device.CreateComputePipeline(new RhiComputePipelineDesc
+        {
+            ComputeShaderBytecode = default,
+            ShaderLayout = new RhiShaderLayout(bindings)
+        }));
+    }
+
+    [Fact]
     public void D3D12Rhi_ReportsGpuPassTimestampsAndUploadBytes()
     {
         using IAibouHost host = AibouHostBuilder.Create()

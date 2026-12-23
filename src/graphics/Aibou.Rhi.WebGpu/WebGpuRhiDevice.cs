@@ -43,6 +43,7 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     private readonly Dictionary<uint, BindlessDescriptorIndex> _textureUavBindless = new();
     private readonly Dictionary<uint, (uint Width, uint Height, RhiFormat Format)> _textureDescs = new();
     private readonly Dictionary<uint, long> _textureBudgetSizes = new();
+    private readonly Dictionary<uint, RhiShaderLayout> _pipelineShaderLayouts = new();
 
     private uint _nextBufferId = 1;
     private uint _nextTextureId = 1;
@@ -54,6 +55,10 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     private ulong _frameIndex;
     private ulong _currentFrameUploadBytes;
     private bool _disposed;
+    internal RhiBufferHandle RootConstantRingBuffer => _rootConstantRingGpu;
+
+    internal RhiShaderLayout? GetPipelineShaderLayout(uint pipelineHandle) =>
+        _pipelineShaderLayouts.TryGetValue(pipelineHandle, out RhiShaderLayout? layout) ? layout : null;
 
     /// <summary>Gets the backend name.</summary>
     public string BackendName => "WebGPU";
@@ -455,6 +460,10 @@ public sealed class WebGpuRhiDevice : IRhiDevice
         ValidateColorAttachments(desc);
         uint id = _nextPipelineId++;
         _bridge.CreateGraphicsPipeline(id, desc);
+        if (desc.ShaderLayout is not null)
+        {
+            _pipelineShaderLayouts.Add(id, desc.ShaderLayout);
+        }
         return new RhiPipelineHandle(id);
     }
 
@@ -470,11 +479,19 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     {
         uint id = _nextPipelineId++;
         _bridge.CreateComputePipeline(id, desc);
+        if (desc.ShaderLayout is not null)
+        {
+            _pipelineShaderLayouts.Add(id, desc.ShaderLayout);
+        }
         return new RhiPipelineHandle(id);
     }
 
     /// <summary>Destroys pipeline.</summary>
-    public void DestroyPipeline(RhiPipelineHandle handle) => _bridge.DestroyPipeline(handle.Value);
+    public void DestroyPipeline(RhiPipelineHandle handle)
+    {
+        _bridge.DestroyPipeline(handle.Value);
+        _pipelineShaderLayouts.Remove(handle.Value);
+    }
 
     /// <summary>Gets the bindless index.</summary>
     public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) =>

@@ -158,6 +158,24 @@ namespace Aibou.Shaders.Generator
             isEnabledByDefault: true,
             description: "Explicit shader entry fallbacks must form acyclic, stage- and interface-compatible chains that do not add feature requirements.");
 
+        public static readonly DiagnosticDescriptor InvalidBinding = new(
+            "AIBOU096",
+            "Shader resource binding is invalid",
+            "{0}",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "Shader bindings require supported resource types, compatible access, and unique nonnegative logical and native slots.");
+
+        public static readonly DiagnosticDescriptor InlineSetterUnavailable = new(
+            "AIBOU097",
+            "Inline shader constant setter is unavailable",
+            "{0}",
+            Category,
+            DiagnosticSeverity.Info,
+            isEnabledByDefault: true,
+            description: "Shader-only fixed arrays have no corresponding CPU payload storage; use an explicit CPU-mirrored payload and upload path.");
+
         public static DiagnosticDescriptor Get(string id) => id switch
         {
             "AIBOU001" => Unsupported,
@@ -171,6 +189,8 @@ namespace Aibou.Shaders.Generator
             "AIBOU093" => AmbiguousComposition,
             "AIBOU094" => IncompatibleStageInterface,
             "AIBOU095" => InvalidFallback,
+            "AIBOU096" => InvalidBinding,
+            "AIBOU097" => InlineSetterUnavailable,
             _ => throw new ArgumentOutOfRangeException(nameof(id)),
         };
     }

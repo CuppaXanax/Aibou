@@ -13,8 +13,12 @@ internal sealed unsafe class VulkanNative : IDisposable
         [FieldOffset(0)] internal uint ApiVersion;
         [FieldOffset(16)] internal uint DeviceType;
         [FieldOffset(20)] internal fixed byte DeviceName[256];
+        [FieldOffset(320)] internal uint MaxUniformBufferRange;
+        [FieldOffset(324)] internal uint MaxStorageBufferRange;
+        [FieldOffset(328)] internal uint MaxPushConstantsSize;
         [FieldOffset(332)] internal uint MaxMemoryAllocationCount;
         [FieldOffset(616)] internal ulong MinUniformBufferOffsetAlignment;
+        [FieldOffset(624)] internal ulong MinStorageBufferOffsetAlignment;
         [FieldOffset(720)] internal float TimestampPeriod;
         [FieldOffset(792)] internal ulong NonCoherentAtomSize;
     }
@@ -156,6 +160,7 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal const uint DescriptorSampledImage = 2;
     internal const uint DescriptorStorageImage = 3;
     internal const uint DescriptorStorageBuffer = 7;
+    internal const uint DescriptorStorageBufferDynamic = 9;
     internal const uint DescriptorSampler = 0;
     internal const uint DescriptorSetLayoutUpdateAfterBindPool = 2;
     internal const uint DescriptorBindingUpdateAfterBind = 1;
@@ -287,6 +292,7 @@ internal sealed unsafe class VulkanNative : IDisposable
     internal delegate* unmanaged<nint, uint, uint, VkRect2D*, void> CmdSetScissor;
     internal delegate* unmanaged<nint, uint, uint, ulong*, ulong*, void> CmdBindVertexBuffers;
     internal delegate* unmanaged<nint, ulong, ulong, uint, void> CmdBindIndexBuffer;
+    internal delegate* unmanaged<nint, ulong, uint, uint, uint, void*, void> CmdPushConstants;
     internal delegate* unmanaged<nint, uint, uint, uint, uint, void> CmdDraw;
     internal delegate* unmanaged<nint, uint, uint, uint, int, uint, void> CmdDrawIndexed;
     internal delegate* unmanaged<nint, uint, VkClearAttachment*, uint, VkClearRect*, void> CmdClearAttachments;
@@ -445,6 +451,7 @@ internal sealed unsafe class VulkanNative : IDisposable
         CmdSetScissor = (delegate* unmanaged<nint, uint, uint, VkRect2D*, void>)GetDevice("vkCmdSetScissor");
         CmdBindVertexBuffers = (delegate* unmanaged<nint, uint, uint, ulong*, ulong*, void>)GetDevice("vkCmdBindVertexBuffers");
         CmdBindIndexBuffer = (delegate* unmanaged<nint, ulong, ulong, uint, void>)GetDevice("vkCmdBindIndexBuffer");
+        CmdPushConstants = (delegate* unmanaged<nint, ulong, uint, uint, uint, void*, void>)GetDevice("vkCmdPushConstants");
         CmdDraw = (delegate* unmanaged<nint, uint, uint, uint, uint, void>)GetDevice("vkCmdDraw");
         CmdDrawIndexed = (delegate* unmanaged<nint, uint, uint, uint, int, uint, void>)GetDevice("vkCmdDrawIndexed");
         CmdClearAttachments = (delegate* unmanaged<nint, uint, VkClearAttachment*, uint, VkClearRect*, void>)GetDevice("vkCmdClearAttachments");
@@ -1244,6 +1251,14 @@ internal sealed unsafe class VulkanNative : IDisposable
         internal ulong* pSetLayouts;
         internal uint pushConstantRangeCount;
         internal void* pPushConstantRanges;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkPushConstantRange
+    {
+        internal uint stageFlags;
+        internal uint offset;
+        internal uint size;
     }
 
     [StructLayout(LayoutKind.Sequential)]

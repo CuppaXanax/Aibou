@@ -339,7 +339,9 @@ namespace Aibou.Shaders.Generator
                 contractBuild.Surfaces,
                 contractBuild.HasPass,
                 contractBuild.StableIds,
-                new EquatableArray<EntryArtifactInfo>(entryArtifacts.ToImmutableArray()));
+                new EquatableArray<EntryArtifactInfo>(entryArtifacts.ToImmutableArray()),
+                contractBuild.BindingSetters,
+                HasRhiBindingReferences(compilation));
         }
 
         /// <summary>
@@ -445,8 +447,18 @@ namespace Aibou.Shaders.Generator
                 contractBuild.Programs,
                 contractBuild.Surfaces,
                 contractBuild.HasPass,
-                contractBuild.StableIds);
+                contractBuild.StableIds,
+                default,
+                contractBuild.BindingSetters,
+                HasRhiBindingReferences(compilation));
         }
+
+        private static bool HasRhiBindingReferences(Compilation compilation) =>
+            compilation.GetTypeByMetadataName("Aibou.Rhi.IRhiCommandList") is not null &&
+            compilation.GetTypeByMetadataName("Aibou.Rhi.RhiBufferHandle") is not null &&
+            compilation.GetTypeByMetadataName("Aibou.Rhi.RhiTextureHandle") is not null &&
+            compilation.GetTypeByMetadataName("Aibou.Rhi.RhiBindingKind") is not null &&
+            compilation.GetTypeByMetadataName("Aibou.Rhi.RhiBindingSamplerType") is not null;
 
         private static string SerializeContract(ShaderContract contract, TranslationContext context, Location? location, ref bool canEmit)
         {

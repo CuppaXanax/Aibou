@@ -14,14 +14,14 @@ internal static partial class DagCullShader
     [ShaderBinding(1, 0, BindlessIndexField = "Constants.PageFlagsBindlessIdx")]
     private static GpuStructuredBuffer<uint> PageFlags;
 
-    [ShaderBinding(0, 0)]
+    [ShaderBinding(2, 0)]
     private static GpuRwStructuredBuffer<uint> VisibleClustersUav;
 
-    [ShaderBinding(0, 1)]
+    [ShaderBinding(2, 1)]
     private static GpuRwStructuredBuffer<uint> IndirectArgsUav;
 
     [ConstantBuffer]
-    [ShaderBinding(0, 1)]
+    [ShaderBinding(3, 1)]
     private static VisibilityConstants Constants;
 
     private static float ProjectedPixelError(Float3 center, float radius, float worldError)

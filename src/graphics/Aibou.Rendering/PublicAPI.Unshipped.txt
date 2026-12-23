@@ -1467,3 +1467,6 @@ Aibou.Rendering.Shaders.ShaderVariantPlanEntry.ShaderVariantPlanEntry(Aibou.Rend
 Aibou.Rendering.Shaders.ShaderVariantPlanRejection.ShaderVariantPlanRejection(string! Axis, string! Choice, string! Reason) -> void
 static Aibou.Rendering.Shaders.BuiltInShaders.DependencyFingerprint.get -> string!
 Aibou.Rendering.Shaders.ShaderVariantPlanAxisCount.IncludedCandidateCount.get -> long
+Aibou.Rendering.Shaders.ShaderLayoutLinker
+static Aibou.Rendering.Shaders.ShaderLayoutLinker.CreateShaderLayout(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program) -> Aibou.Rhi.RhiShaderLayout!
+static Aibou.Rendering.Shaders.ShaderPipelineFactory.CreateCompute(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program, System.Func<Aibou.Rhi.RhiComputePipelineDesc!, Aibou.Rhi.RhiComputePipelineDesc!>? configure = null) -> Aibou.Rhi.RhiPipelineHandle

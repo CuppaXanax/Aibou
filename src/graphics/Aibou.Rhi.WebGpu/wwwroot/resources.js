@@ -466,6 +466,27 @@ export function destroyTexture(handle) {
     state.lightingGroup2BindGroups.clear();
     state.fullscreenGroup1BindGroups.clear();
 }
+export async function readTexturePixel(handle, x, y) {
+    if (!state.gpuDevice)
+        throw new Error('WebGPU device is unavailable.');
+    const texture = state.textures.get(handle);
+    const size = state.textureSizes.get(handle);
+    if (!texture || !size || x >= size.width || y >= size.height) {
+        throw new Error(`Texture pixel ${handle}:${x},${y} is outside the available texture.`);
+    }
+    const readback = state.gpuDevice.createBuffer({
+        size: 256,
+        usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+    });
+    const encoder = state.gpuDevice.createCommandEncoder();
+    encoder.copyTextureToBuffer({ texture, origin: { x, y, z: 0 } }, { buffer: readback, bytesPerRow: 256 }, { width: 1, height: 1, depthOrArrayLayers: 1 });
+    state.gpuDevice.queue.submit([encoder.finish()]);
+    await readback.mapAsync(GPUMapMode.READ);
+    const value = new DataView(readback.getMappedRange()).getUint32(0, true);
+    readback.unmap();
+    readback.destroy();
+    return String(value);
+}
 function getBytesPerPixel(fmt) {
     switch (fmt) {
         case 'r8unorm':

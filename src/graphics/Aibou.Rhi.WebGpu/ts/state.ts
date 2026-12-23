@@ -1,4 +1,4 @@
-import type { BufferHandle, PipelineHandle, PipelineKind, TextureHandle, TextureSize, WebGpuState } from './types.js';
+import type { BufferHandle, PipelineHandle, PipelineKind, ShaderPipelineBindings, TextureHandle, TextureSize, WebGpuState } from './types.js';
 
 export const state: WebGpuState = {
     gpuAdapter: null,
@@ -66,6 +66,8 @@ export const state: WebGpuState = {
     pipelines: new Map<PipelineHandle, GPURenderPipeline>(),
     pipelineKinds: new Map<PipelineHandle, PipelineKind>(),
     computePipelines: new Map<PipelineHandle, GPUComputePipeline>(),
+    shaderPipelineBindings: new Map<PipelineHandle, ShaderPipelineBindings>(),
+    shaderBindGroups: new Map<string, GPUBindGroup>(),
     dynamicBindGroupLayouts: new Map<string, GPUBindGroupLayout>(),
     dynamicPipelineLayouts: new Map<string, GPUPipelineLayout>(),
 };

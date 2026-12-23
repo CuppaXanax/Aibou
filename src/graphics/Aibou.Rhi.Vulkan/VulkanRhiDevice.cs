@@ -14,6 +14,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     private const int MaxCommandListsPerFrameSlot = 1024;
     private const int MaxFrameCommandBuffers = MaxCommandListsPerFrameSlot + 3;
     private const int MaxDescriptorSetsPerFrameSlot = 16384;
+    private const uint PerFrameDescriptorPoolEntryCount = 7;
     private const int MaxGpuPassScopes = 128;
     private const ulong StagingRingBytesPerFrame = 16 * 1024 * 1024;
     private const uint VkFormatR8G8B8A8Unorm = 37;
@@ -52,6 +53,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     private readonly BufferResource _rootConstantsResource;
     private readonly ulong _rootConstantsRingBytesPerFrame;
     private readonly ulong _minimumUniformBufferOffsetAlignment;
+    private readonly ulong _minimumStorageBufferOffsetAlignment;
+    private readonly ulong _maximumUniformBufferRange;
+    private readonly ulong _maximumStorageBufferRange;
+    private readonly uint _maximumPushConstantsSize;
     private readonly List<RhiTextureHandle> _swapchainTextures = [];
     private readonly List<ulong> _renderFinishedSemaphores = [];
     private ulong _debugMessenger;
@@ -197,6 +202,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             _deviceMemory = new VulkanDeviceMemory(_vk, _memoryProperties, options.MemoryBlockBytes,
                 properties.NonCoherentAtomSize, Math.Min(options.MaxMemoryBlocks, properties.MaxMemoryAllocationCount), budgets);
             _minimumUniformBufferOffsetAlignment = System.Math.Max(1, properties.MinUniformBufferOffsetAlignment);
+            _minimumStorageBufferOffsetAlignment = System.Math.Max(1, properties.MinStorageBufferOffsetAlignment);
+            _maximumUniformBufferRange = Math.Max(1, properties.MaxUniformBufferRange);
+            _maximumStorageBufferRange = Math.Max(1, properties.MaxStorageBufferRange);
+            _maximumPushConstantsSize = properties.MaxPushConstantsSize;
             _timestampPeriodNanoseconds = properties.TimestampPeriod;
 
             _bindlessDescriptorCapacity = GetBindlessDescriptorCapacity(physicalDevice);
@@ -713,19 +722,33 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             throw new ArgumentException("TargetBlends must contain one entry per color target.", nameof(desc));
         }
 
-        ulong vertexModule = CreateShaderModule(desc.VertexShaderBytecode.Span);
+        ShaderPipelineLayoutResource? shaderLayout = null;
+        if (desc.ShaderLayout is not null)
+        {
+            List<VulkanSpirvReflection.SpirvModuleReflection> modules = [
+                VulkanSpirvReflection.Inspect(desc.VertexShaderBytecode.Span, 0x00000001)
+            ];
+            if (!desc.PixelShaderBytecode.IsEmpty)
+            {
+                modules.Add(VulkanSpirvReflection.Inspect(desc.PixelShaderBytecode.Span, 0x00000010));
+            }
+            shaderLayout = CreateShaderPipelineLayout(desc.ShaderLayout, modules.ToArray());
+        }
+        ulong vertexModule = 0;
         ulong fragmentModule = 0;
         ulong pipeline = 0;
         try
         {
+            vertexModule = CreateShaderModule(desc.VertexShaderBytecode.Span);
             if (!desc.PixelShaderBytecode.IsEmpty)
             {
                 fragmentModule = CreateShaderModule(desc.PixelShaderBytecode.Span);
             }
 
-            pipeline = CreateNativeGraphicsPipeline(desc, vertexModule, fragmentModule);
+            pipeline = CreateNativeGraphicsPipeline(desc, vertexModule, fragmentModule, shaderLayout?.PipelineLayout ?? _rootPipelineLayout);
             uint id = _nextPipelineId++;
-            _pipelines.Add(id, new PipelineResource(pipeline, RhiPipelineKind.Graphics));
+            _pipelines.Add(id, new PipelineResource(pipeline, RhiPipelineKind.Graphics, shaderLayout));
+            shaderLayout = null;
             return new RhiPipelineHandle(id);
         }
         catch
@@ -733,6 +756,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             if (pipeline != 0)
             {
                 _vk.DestroyPipeline(_vk.Device, pipeline, null);
+            }
+
+            if (shaderLayout is not null)
+            {
+                DestroyShaderPipelineLayout(shaderLayout);
             }
 
             throw;
@@ -744,7 +772,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 _vk.DestroyShaderModule(_vk.Device, fragmentModule, null);
             }
 
-            _vk.DestroyShaderModule(_vk.Device, vertexModule, null);
+            if (vertexModule != 0)
+            {
+                _vk.DestroyShaderModule(_vk.Device, vertexModule, null);
+            }
         }
     }
 
@@ -754,11 +785,17 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     {
         ArgumentNullException.ThrowIfNull(desc);
         ThrowIfDisposed();
-        ulong module = CreateShaderModule(desc.ComputeShaderBytecode.Span);
+        ShaderPipelineLayoutResource? shaderLayout = desc.ShaderLayout is null
+            ? null
+            : CreateShaderPipelineLayout(
+                desc.ShaderLayout,
+                [VulkanSpirvReflection.Inspect(desc.ComputeShaderBytecode.Span, 0x00000020)]);
+        ulong module = 0;
         byte* entryPoint = Utf8(desc.EntryPoint);
         ulong pipeline = 0;
         try
         {
+            module = CreateShaderModule(desc.ComputeShaderBytecode.Span);
             VulkanNative.VkComputePipelineCreateInfo createInfo = new()
             {
                 sType = VulkanNative.StructureComputePipelineCreateInfo,
@@ -769,12 +806,13 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                     module = module,
                     pName = entryPoint
                 },
-                layout = _rootPipelineLayout,
+                layout = shaderLayout?.PipelineLayout ?? _rootPipelineLayout,
                 basePipelineIndex = -1
             };
             VulkanNative.Check(_vk.CreateComputePipelines(_vk.Device, 0, 1, &createInfo, null, &pipeline), "vkCreateComputePipelines");
             uint id = _nextPipelineId++;
-            _pipelines.Add(id, new PipelineResource(pipeline, RhiPipelineKind.Compute));
+            _pipelines.Add(id, new PipelineResource(pipeline, RhiPipelineKind.Compute, shaderLayout));
+            shaderLayout = null;
             return new RhiPipelineHandle(id);
         }
         catch
@@ -784,12 +822,20 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 _vk.DestroyPipeline(_vk.Device, pipeline, null);
             }
 
+            if (shaderLayout is not null)
+            {
+                DestroyShaderPipelineLayout(shaderLayout);
+            }
+
             throw;
         }
         finally
         {
             NativeMemory.Free(entryPoint);
-            _vk.DestroyShaderModule(_vk.Device, module, null);
+            if (module != 0)
+            {
+                _vk.DestroyShaderModule(_vk.Device, module, null);
+            }
         }
     }
 
@@ -805,7 +851,14 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     {
         if (_pipelines.Remove(handle.Value, out PipelineResource? resource))
         {
-            DeferRelease(() => _vk.DestroyPipeline(_vk.Device, resource.Pipeline, null));
+            DeferRelease(() =>
+            {
+                _vk.DestroyPipeline(_vk.Device, resource.Pipeline, null);
+                if (resource.ShaderLayout is not null)
+                {
+                    DestroyShaderPipelineLayout(resource.ShaderLayout);
+                }
+            });
         }
     }
 
@@ -999,13 +1052,19 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         VulkanNative.VkCommandBufferBeginInfo beginInfo = CommandBufferBeginInfo;
         VulkanNative.Check(_vk.BeginCommandBuffer(commandBuffer, &beginInfo), "vkBeginCommandBuffer(frame)");
 
+        int order = slot.NextCommandListOrder++;
+        if (slot.ShaderScratch.Count == order)
+        {
+            slot.ShaderScratch.Add(new ShaderBindingScratch());
+        }
         return new VulkanCommandList(
             this,
             commandBuffer,
             queueType,
             _currentFrameSlot,
             _frameIndex,
-            slot.NextCommandListOrder++);
+            slot.ShaderScratch[order],
+            order);
     }
 
     /// <inheritdoc />
@@ -1626,6 +1685,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 foreach (PipelineResource pipeline in _pipelines.Values)
                 {
                     _vk.DestroyPipeline(_vk.Device, pipeline.Pipeline, null);
+                    if (pipeline.ShaderLayout is not null)
+                    {
+                        DestroyShaderPipelineLayout(pipeline.ShaderLayout);
+                    }
                 }
             }
 
@@ -3408,18 +3471,21 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
     private void InitializeFrameDescriptorPools()
     {
-        VulkanNative.VkDescriptorPoolSize* sizes = stackalloc VulkanNative.VkDescriptorPoolSize[4];
-        sizes[0] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorUniformBufferDynamic, descriptorCount = MaxDescriptorSetsPerFrameSlot };
-        sizes[1] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorUniformBuffer, descriptorCount = 2 * MaxDescriptorSetsPerFrameSlot };
-        sizes[2] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorStorageBuffer, descriptorCount = (VulkanBindingAbi.ShaderResourceCount + VulkanBindingAbi.UnorderedAccessCount) * MaxDescriptorSetsPerFrameSlot };
-        sizes[3] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorSampler, descriptorCount = VulkanBindingAbi.SamplerCount * MaxDescriptorSetsPerFrameSlot };
+        VulkanNative.VkDescriptorPoolSize* sizes = stackalloc VulkanNative.VkDescriptorPoolSize[checked((int)PerFrameDescriptorPoolEntryCount)];
+        sizes[0] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorUniformBufferDynamic, descriptorCount = 2 * MaxDescriptorSetsPerFrameSlot };
+        sizes[1] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorUniformBuffer, descriptorCount = 3 * MaxDescriptorSetsPerFrameSlot };
+        sizes[2] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorStorageBuffer, descriptorCount = (VulkanBindingAbi.ShaderResourceCount + VulkanBindingAbi.UnorderedAccessCount + 1) * MaxDescriptorSetsPerFrameSlot };
+        sizes[3] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorSampler, descriptorCount = (VulkanBindingAbi.SamplerCount + 1) * MaxDescriptorSetsPerFrameSlot };
+        sizes[4] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorSampledImage, descriptorCount = MaxDescriptorSetsPerFrameSlot };
+        sizes[5] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorStorageImage, descriptorCount = MaxDescriptorSetsPerFrameSlot };
+        sizes[6] = new VulkanNative.VkDescriptorPoolSize { type = VulkanNative.DescriptorStorageBufferDynamic, descriptorCount = MaxDescriptorSetsPerFrameSlot };
         foreach (FrameSlot slot in _frameSlots)
         {
             VulkanNative.VkDescriptorPoolCreateInfo poolInfo = new()
             {
                 sType = VulkanNative.StructureDescriptorPoolCreateInfo,
                 maxSets = MaxDescriptorSetsPerFrameSlot,
-                poolSizeCount = 4,
+                poolSizeCount = PerFrameDescriptorPoolEntryCount,
                 pPoolSizes = sizes
             };
             ulong descriptorPool = 0;
@@ -3759,7 +3825,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
     }
 
-    private ulong CreateNativeGraphicsPipeline(RhiGraphicsPipelineDesc desc, ulong vertexModule, ulong fragmentModule)
+    private ulong CreateNativeGraphicsPipeline(RhiGraphicsPipelineDesc desc, ulong vertexModule, ulong fragmentModule, ulong pipelineLayout)
     {
         if (desc.Topology is not (RhiPrimitiveTopology.TriangleList or RhiPrimitiveTopology.LineList))
         {
@@ -3909,7 +3975,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             pDepthStencilState = &depthStencil,
             pColorBlendState = &colorBlend,
             pDynamicState = &dynamicState,
-            layout = _rootPipelineLayout,
+            layout = pipelineLayout,
             renderPass = 0,
             basePipelineIndex = -1
         };
@@ -4230,16 +4296,27 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         internal uint BindlessIndex { get; set; } = uint.MaxValue;
     }
 
-    internal sealed class PipelineResource(ulong pipeline, RhiPipelineKind kind)
+    internal sealed class PipelineResource(
+        ulong pipeline,
+        RhiPipelineKind kind,
+        ShaderPipelineLayoutResource? shaderLayout = null)
     {
         internal ulong Pipeline { get; } = pipeline;
         internal RhiPipelineKind Kind { get; } = kind;
+        internal ShaderPipelineLayoutResource? ShaderLayout { get; } = shaderLayout;
+    }
+
+    internal sealed class ShaderBindingScratch
+    {
+        internal ShaderBindingValue[] Values { get; set; } = [];
+        internal uint[] Offsets { get; set; } = [];
     }
 
     internal sealed class FrameSlot(ulong commandPool, nint commandBuffer, ulong fence, ulong queryPool)
     {
         internal ulong CommandPool { get; } = commandPool;
         internal List<nint> CommandBuffers { get; } = [commandBuffer];
+        internal List<ShaderBindingScratch> ShaderScratch { get; } = [];
         internal ulong Fence { get; } = fence;
         internal ulong QueryPool { get; } = queryPool;
         internal ulong AcquireSemaphore { get; set; }

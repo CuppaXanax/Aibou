@@ -1,10 +1,10 @@
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using Aibou.Core.Deformation;
 using Aibou.Content.Assets;
 using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Passes;
+using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rhi;
 using Aibou.Shaders;
 
@@ -19,13 +19,6 @@ internal sealed class GpuSkinCache : IDisposable
     private const uint VerticesPerGroup = 64u;
     private const uint MaxVerticesPerDispatch = 65_535u * VerticesPerGroup;
     internal static uint MaxVertexCapacity => uint.MaxValue / (uint)Unsafe.SizeOf<AibouVertex>();
-    private const uint RootSlotSrcVertices = 2u;    // t0, space0
-    private const uint RootSlotBoneMatrices = 3u;   // t1, space0
-    private const uint RootSlotMorphDeltas = 9u;    // t2, space0
-    private const uint RootSlotPreviousBones = 10u; // t3, space0
-    private const uint RootSlotDstVertices = 5u;    // u0, space0
-    private const uint RootSlotSkinInfluences = RootSlots.SkinInfluences;
-
     private readonly IRhiDevice _device;
     private readonly IShaderCompiler _compiler;
     private readonly uint _vertexCapacity;
@@ -61,19 +54,12 @@ internal sealed class GpuSkinCache : IDisposable
             return;
         }
 
-        ShaderCompileResult compiled = SkinCacheComputeShader.Module.CompileShader(
-            _device, _compiler, nameof(SkinCacheComputeShader.SkinCacheCS), "AibouSkinCacheCS");
-        if (compiled.Bytecode.Length == 0)
-        {
-            return;
-        }
-
-        _pipeline = _device.CreateComputePipeline(new RhiComputePipelineDesc
-        {
-            ComputeShaderBytecode = compiled.Bytecode,
-            EntryPoint = "SkinCacheCS",
-            DebugName = "AibouSkinCacheCSO"
-        });
+        _pipeline = ShaderPipelineFactory.CreateCompute(
+            _device,
+            _compiler,
+            SkinCacheComputeShader.Module,
+            SkinCacheComputeShader.Programs.Compute,
+            desc => desc with { DebugName = "AibouSkinCacheCSO" });
 
         uint stride = (uint)Unsafe.SizeOf<AibouVertex>();
         ulong bufferBytes = (ulong)_vertexCapacity * stride;
@@ -178,10 +164,10 @@ internal sealed class GpuSkinCache : IDisposable
                     _bufferStates[_currentSlot] = RhiResourceState.UnorderedAccess;
                 }
                 cmd.SetPipeline(_pipeline);
-                cmd.SetShaderResourceBuffer(RootSlotBoneMatrices, bones.CurrentBuffer);
-                cmd.SetShaderResourceBuffer(RootSlotPreviousBones, bones.PreviousBuffer);
-                cmd.SetShaderResourceBuffer(RootSlots.ObjectData, frame.CurrentObjectBuffer);
-                cmd.SetUnorderedAccessBuffer(RootSlotDstVertices, dstBuf);
+                SkinCacheComputeShader.Bindings.SetBoneMatrices(cmd, bones.CurrentBuffer);
+                SkinCacheComputeShader.Bindings.SetPreviousBoneMatrices(cmd, bones.PreviousBuffer);
+                BindingsModule.Bindings.SetObjectData(cmd, frame.CurrentObjectBuffer);
+                SkinCacheComputeShader.Bindings.SetDstVertices(cmd, dstBuf);
                 transitionedToUav = true;
             }
 
@@ -196,10 +182,10 @@ internal sealed class GpuSkinCache : IDisposable
                 DstVertexOffset = dstOffset,
                 MorphVertexCount = gpuMesh.MorphVertexCount,
             };
-            cmd.SetRootConstants(0, MemoryMarshal.Cast<SkinCacheConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref constants, 1)));
-            cmd.SetShaderResourceBuffer(RootSlotSrcVertices, gpuMesh.VertexBuffer);
-            cmd.SetShaderResourceBuffer(RootSlotMorphDeltas, gpuMesh.MorphDeltaBuffer);
-            cmd.SetShaderResourceBuffer(RootSlotSkinInfluences, gpuMesh.SkinInfluenceBuffer);
+            SkinCacheComputeShader.Bindings.SetConstants(cmd, in constants);
+            SkinCacheComputeShader.Bindings.SetSrcVertices(cmd, gpuMesh.VertexBuffer);
+            BindingsModule.Bindings.SetMorphDeltas(cmd, gpuMesh.MorphDeltaBuffer);
+            BindingsModule.Bindings.SetSkinInfluenceData(cmd, gpuMesh.SkinInfluenceBuffer);
             uint groups = (vertCount + VerticesPerGroup - 1u) / VerticesPerGroup;
             cmd.Dispatch(groups, 1u, 1u);
         }

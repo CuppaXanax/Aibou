@@ -38,5 +38,8 @@ public enum RhiBindingKind : byte
     /// <summary>
     /// A depth comparison sampler.
     /// </summary>
-    ComparisonSampler = 6
+    ComparisonSampler = 6,
+
+    /// <summary>A writable two-dimensional texture.</summary>
+    StorageTexture2D = 7
 }

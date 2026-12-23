@@ -73,6 +73,8 @@ public sealed unsafe partial class D3D12RhiDevice
             LastFrameFenceWaitMs = 0.0;
         }
 
+        _shaderConstantUploadOffsets[_frameSlot] = 0;
+
         // Retire any COM resources whose GPU work has completed
         FlushDeferredReleases(_fence->GetCompletedValue());
 
@@ -213,20 +215,20 @@ public sealed unsafe partial class D3D12RhiDevice
             _ => _graphicsQueue
         };
         queue->ExecuteCommandLists(1, &raw);
+        _computeSubmitted |= d3dList.QueueType == RhiQueueType.Compute;
+        _copySubmitted |= d3dList.QueueType == RhiQueueType.Transfer;
     }
     /// <summary>Ends the current frame and signals its fence.</summary>
     public void EndFrame()
     {
-        ulong signalValue = ++_fenceValue;
-        Marshal.ThrowExceptionForHR(_graphicsQueue->Signal(_fence, signalValue));
+        ulong signalValue = SignalAllQueues();
         _frameFenceValues[_frameSlot] = signalValue;
         _frameActive = false;
     }
     /// <summary>Waits until all submitted GPU work has completed.</summary>
     public void WaitIdle()
     {
-        ulong signalValue = ++_fenceValue;
-        Marshal.ThrowExceptionForHR(_graphicsQueue->Signal(_fence, signalValue));
+        ulong signalValue = SignalAllQueues();
         ulong completed = _fence->GetCompletedValue();
         if (completed == ulong.MaxValue)
         {
@@ -243,6 +245,26 @@ public sealed unsafe partial class D3D12RhiDevice
                 throw new InvalidOperationException($"D3D12 device removed during WaitIdle (GetDeviceRemovedReason = 0x{reason:X8}).");
             }
         }
+    }
+
+    private ulong SignalAllQueues()
+    {
+        // Only graphics advances the retirement fence, after both other queues finish this frame.
+        ulong value = ++_fenceValue;
+        if (_copySubmitted)
+        {
+            Marshal.ThrowExceptionForHR(_copyQueue->Signal(_copyFence, value));
+            Marshal.ThrowExceptionForHR(_graphicsQueue->Wait(_copyFence, value));
+            _copySubmitted = false;
+        }
+        if (_computeSubmitted)
+        {
+            Marshal.ThrowExceptionForHR(_computeQueue->Signal(_computeFence, value));
+            Marshal.ThrowExceptionForHR(_graphicsQueue->Wait(_computeFence, value));
+            _computeSubmitted = false;
+        }
+        Marshal.ThrowExceptionForHR(_graphicsQueue->Signal(_fence, value));
+        return value;
     }
     /// <summary>Reads a texture into a tightly packed RGBA buffer.</summary>
     public bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)

@@ -22,7 +22,7 @@ public sealed record ShaderPassSource
     /// Determines whether the pass's required shader features are supported by <paramref name="target"/>.
     /// </summary>
     public bool Supports(RhiShaderTarget target) =>
-        GeneratedShaderModuleCompilation.SupportsFeatures(target, RequiredFeatures);
+        Aibou.Shaders.ShaderEntryCompiler.SupportsFeatures(target, RequiredFeatures);
 
     /// <summary>
     /// Resolves the language-neutral pass path for <paramref name="target"/>.

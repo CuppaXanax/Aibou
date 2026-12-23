@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.CodeAnalysis;
 
 namespace Aibou.Shaders.Generator
@@ -121,6 +123,77 @@ namespace Aibou.Shaders.Generator
             }
         }
 
+        public static int? CSharpSize(TranslationContext context, ITypeSymbol type)
+        {
+            Layout? layout = CSharpLayout(context, context.Classify(type));
+            return layout?.Size;
+        }
+
+        public static string? Fingerprint(TranslationContext context, ITypeSymbol structType)
+        {
+            var layout = new StringBuilder();
+            if (!AppendFields(context, structType, string.Empty, 0, layout))
+            {
+                return null;
+            }
+
+            using SHA256 sha = SHA256.Create();
+            byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(layout.ToString()));
+            var result = new StringBuilder("sha256:");
+            foreach (byte value in hash)
+            {
+                result.Append(value.ToString("x2", CultureInfo.InvariantCulture));
+            }
+
+            return result.ToString();
+        }
+
+        private static bool AppendFields(
+            TranslationContext context,
+            ITypeSymbol structType,
+            string prefix,
+            int baseOffset,
+            StringBuilder layout)
+        {
+            int offset = 0;
+            foreach (IFieldSymbol field in ShaderEmitter.InstanceFields(structType))
+            {
+                ShaderType type = context.Classify(field.Type);
+                int length = type.Kind == ShaderTypeKind.FixedArray ? ShaderEmitter.ArrayLength(field) : 1;
+                if (type.Kind == ShaderTypeKind.FixedArray)
+                {
+                    type = type.Element!;
+                }
+
+                Layout? fieldLayout = CSharpLayout(context, type);
+                if (fieldLayout is null || length < 1)
+                {
+                    return false;
+                }
+
+                offset = RoundUp(offset, fieldLayout.Value.Align);
+                int fieldOffset = baseOffset + offset;
+                string name = prefix.Length == 0 ? field.Name : prefix + "." + field.Name;
+                if (type.Kind == ShaderTypeKind.Struct && length == 1)
+                {
+                    if (!AppendFields(context, type.Symbol, name, fieldOffset, layout))
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    layout.Append(name).Append('@').Append(fieldOffset.ToString(CultureInfo.InvariantCulture))
+                        .Append(':').Append((fieldLayout.Value.Size * length).ToString(CultureInfo.InvariantCulture))
+                        .Append(':').Append(field.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)).Append(';');
+                }
+
+                offset += fieldLayout.Value.Size * length;
+            }
+
+            return true;
+        }
+
         private static void Mismatch(TranslationContext context, ITypeSymbol structType, IFieldSymbol field, string rules, int csharp, int shader, Location? location)
         {
             Report(context, "The constant buffer field '" + structType.Name + "." + field.Name + "' is at C# offset " + csharp.ToString(CultureInfo.InvariantCulture)
@@ -150,13 +223,21 @@ namespace Aibou.Shaders.Generator
                     int align = 1;
                     foreach (IFieldSymbol field in ShaderEmitter.InstanceFields(type.Symbol))
                     {
-                        Layout? inner = CSharpLayout(context, context.Classify(field.Type));
+                        ShaderType innerType = context.Classify(field.Type);
+                        int length = 1;
+                        if (innerType.Kind == ShaderTypeKind.FixedArray)
+                        {
+                            length = ShaderEmitter.ArrayLength(field);
+                            innerType = innerType.Element!;
+                        }
+
+                        Layout? inner = CSharpLayout(context, innerType);
                         if (inner is null)
                         {
                             return null;
                         }
 
-                        offset = RoundUp(offset, inner.Value.Align) + inner.Value.Size;
+                        offset = RoundUp(offset, inner.Value.Align) + (inner.Value.Size * length);
                         align = Math.Max(align, inner.Value.Align);
                     }
 

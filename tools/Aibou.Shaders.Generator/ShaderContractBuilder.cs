@@ -14,6 +14,7 @@ namespace Aibou.Shaders.Generator
         EquatableArray<EntryInfo> Entries,
         EquatableArray<ProgramInfo> Programs,
         EquatableArray<SurfaceInfo> Surfaces,
+        EquatableArray<BindingSetterInfo> BindingSetters,
         EquatableArray<string> StableIds,
         bool HasPass,
         bool CanEmit);
@@ -37,6 +38,7 @@ namespace Aibou.Shaders.Generator
                 : "shader/" + name;
             string contractId = ShaderStableIds.ForSymbol(type, contractLogicalName, context);
             bool canEmit = true;
+            ValidateBindings(type, context, ref canEmit);
             var resourcesById = new SortedDictionary<string, ShaderResourceDescriptor>(StringComparer.Ordinal);
             var dependencyMap = new SortedDictionary<string, ShaderDependency>(StringComparer.Ordinal);
             var entriesWithIds = new List<EntryInfo>(entries.Count);
@@ -190,11 +192,18 @@ namespace Aibou.Shaders.Generator
                         resource.ArrayLength,
                         visibility,
                         resource.Format,
-                        resource.HasDynamicOffset);
+                        resource.HasDynamicOffset,
+                        resource.Register,
+                        resource.Space,
+                        resource.ByteSize,
+                        resource.SampleType,
+                        resource.SamplerType,
+                        resource.LayoutFingerprint);
                 }
             }
 
             var programs = BuildPrograms(type, name, contractId, entriesWithIds, entryDescriptors, context, ref canEmit);
+            ValidateProgramBindingSlots(programs, entryDescriptors, resourcesById.Values, type, context, ref canEmit);
             var programDescriptors = programs.Select(program => new ShaderProgramDescriptor(
                 program.AssetId,
                 program.Name,
@@ -250,6 +259,18 @@ namespace Aibou.Shaders.Generator
                     minimumHlslProfile: minimumProfile),
                 requiredFeatures: requiredFeatures);
 
+            var bindingSetters = new List<BindingSetterInfo>();
+            foreach (IFieldSymbol field in type.GetMembers().OfType<IFieldSymbol>())
+            {
+                ShaderResourceDescriptor? resource = resourcesById.Values.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Name, field.Name, StringComparison.Ordinal) &&
+                    string.Equals(candidate.Type, field.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), StringComparison.Ordinal));
+                if (resource is not null && TryCreateBindingSetter(resource, field, context, out BindingSetterInfo setter))
+                {
+                    bindingSetters.Add(setter);
+                }
+            }
+
             bool hasPass = programs.Count == 1;
             string[] stableIds = new[] { contract.AssetId }
                 .Concat(contract.Entries.Select(entry => entry.AssetId))
@@ -264,9 +285,121 @@ namespace Aibou.Shaders.Generator
                 new EquatableArray<EntryInfo>(entriesWithIds.ToImmutableArray()),
                 new EquatableArray<ProgramInfo>(programs.ToImmutableArray()),
                 new EquatableArray<SurfaceInfo>(surfaces.ToImmutableArray()),
+                new EquatableArray<BindingSetterInfo>(bindingSetters.ToImmutableArray()),
                 new EquatableArray<string>(stableIds.ToImmutableArray()),
                 hasPass,
                 canEmit);
+        }
+
+        private static bool TryCreateBindingSetter(
+            ShaderResourceDescriptor resource,
+            IFieldSymbol field,
+            TranslationContext context,
+            out BindingSetterInfo setter)
+        {
+            int setterKind;
+            int commandKind;
+            switch (resource.Kind)
+            {
+                case ShaderResourceKind.ConstantBuffer:
+                    if (ContainsShaderArray(context, field.Type))
+                    {
+                        if (context.Compilation.GetTypeByMetadataName("Aibou.Rhi.IRhiCommandList") is not null)
+                        {
+                            context.Report("AIBOU097",
+                                "No Bindings.Set" + resource.Name + " setter is emitted because constant buffer '" + resource.Name +
+                                "' contains [ArrayLength] shader-only storage; provide a blittable CPU mirror and upload it through an explicit path",
+                                field.Locations.FirstOrDefault());
+                        }
+
+                        setter = default!;
+                        return false;
+                    }
+
+                    setterKind = 0;
+                    commandKind = 0;
+                    break;
+                case ShaderResourceKind.StorageBuffer:
+                    setterKind = 1;
+                    commandKind = resource.Access == ShaderResourceAccess.ReadOnly ? 1 : 2;
+                    break;
+                case ShaderResourceKind.Texture:
+                    setterKind = 2;
+                    commandKind = resource.SampleType == ShaderResourceSampleType.Depth ? 4 : 3;
+                    break;
+                case ShaderResourceKind.StorageTexture:
+                    setterKind = 2;
+                    commandKind = 7;
+                    break;
+                case ShaderResourceKind.Sampler:
+                    setterKind = 3;
+                    commandKind = resource.SamplerType == ShaderResourceSamplerType.Comparison ? 6 : 5;
+                    break;
+                default:
+                    setter = default!;
+                    return false;
+            }
+
+            setter = new BindingSetterInfo(
+                resource.Name,
+                resource.Type,
+                resource.Group,
+                resource.Binding,
+                setterKind,
+                commandKind,
+                (int)resource.SamplerType,
+                resource.ByteSize,
+                setterKind == 0 && field.Type.DeclaredAccessibility == Accessibility.Private);
+            return true;
+        }
+
+        private static bool ContainsShaderArray(TranslationContext context, ITypeSymbol type)
+        {
+            ShaderType shaderType = context.Classify(type);
+            if (shaderType.Kind == ShaderTypeKind.FixedArray)
+            {
+                return true;
+            }
+
+            return shaderType.Kind == ShaderTypeKind.Struct &&
+                   ShaderEmitter.InstanceFields(type).Any(field => ContainsShaderArray(context, field.Type));
+        }
+
+        private static void ValidateProgramBindingSlots(
+            IReadOnlyList<ProgramInfo> programs,
+            IReadOnlyList<ShaderContractEntry> entries,
+            IEnumerable<ShaderResourceDescriptor> resources,
+            INamedTypeSymbol type,
+            TranslationContext context,
+            ref bool canEmit)
+        {
+            if (programs.Count == 0)
+            {
+                return;
+            }
+
+            var entriesByName = entries.ToDictionary(entry => entry.Name, StringComparer.Ordinal);
+            var resourcesById = resources.ToDictionary(resource => resource.AssetId, StringComparer.Ordinal);
+            foreach (ProgramInfo program in programs)
+            {
+                var programResources = program.EntryNames.Items
+                    .Where(entriesByName.ContainsKey)
+                    .SelectMany(entryName => entriesByName[entryName].ResourceIds)
+                    .Distinct(StringComparer.Ordinal)
+                    .Where(resourcesById.ContainsKey)
+                    .Select(resourceId => resourcesById[resourceId]);
+                foreach (IGrouping<(uint Group, uint Binding), ShaderResourceDescriptor> overlapping in programResources
+                    .GroupBy(resource => (resource.Group, resource.Binding))
+                    .Where(group => group.Count() > 1))
+                {
+                    string names = string.Join(", ", overlapping.Select(resource => "'" + resource.Name + "'"));
+                    context.Report("AIBOU096", "Shader resources " + names + " overlap logical binding (" +
+                        overlapping.Key.Group.ToString(CultureInfo.InvariantCulture) + ", " +
+                        overlapping.Key.Binding.ToString(CultureInfo.InvariantCulture) + ") in program '" + program.Name + "'",
+                        type.Locations.FirstOrDefault());
+                    canEmit = false;
+                }
+            }
         }
 
         private static int CandidateStage(IMethodSymbol method)
@@ -822,6 +955,19 @@ namespace Aibou.Shaders.Generator
             uint slot = binding.ConstructorArguments.Length > 1 && binding.ConstructorArguments[1].Value is int slotValue
                 ? unchecked((uint)slotValue)
                 : 0u;
+            int registerValue = -1;
+            int spaceValue = 0;
+            foreach (KeyValuePair<string, TypedConstant> pair in binding.NamedArguments)
+            {
+                if (pair.Key == "Register" && pair.Value.Value is int register)
+                {
+                    registerValue = register;
+                }
+                else if (pair.Key == "Space" && pair.Value.Value is int space)
+                {
+                    spaceValue = space;
+                }
+            }
             bool dynamicOffset = binding.NamedArguments.Any(pair => pair.Key == "DynamicOffset" && pair.Value.Value is true);
             int arrayLength = TranslationContext.GetAttribute(field, "ArrayLengthAttribute") is { ConstructorArguments.Length: > 0 } arrayAttribute &&
                               arrayAttribute.ConstructorArguments[0].Value is int arraySize
@@ -831,6 +977,43 @@ namespace Aibou.Shaders.Generator
                 ? string.Empty
                 : SourceModuleName(field.ContainingType) + "/";
             string id = ShaderStableIds.ForSymbol(field, "shader/" + contractId + "/resource/" + scope + field.Name, context);
+            int inlineByteSize = 0;
+            string? layoutFingerprint = null;
+            if (isConstantBuffer)
+            {
+                inlineByteSize = LayoutChecker.CSharpSize(context, field.Type) ?? 0;
+                if (field.Type is INamedTypeSymbol constantType)
+                {
+                    layoutFingerprint = LayoutChecker.Fingerprint(context, constantType);
+                }
+            }
+
+            ShaderResourceSampleType sampleType = type.Kind switch
+            {
+                ShaderTypeKind.DepthTexture2D => ShaderResourceSampleType.Depth,
+                ShaderTypeKind.Texture2D when type.Scalar == ShaderTypeKind.Int => ShaderResourceSampleType.Sint,
+                ShaderTypeKind.Texture2D when type.Scalar == ShaderTypeKind.UInt => ShaderResourceSampleType.Uint,
+                ShaderTypeKind.Texture2D => ShaderResourceSampleType.Float,
+                _ => ShaderResourceSampleType.None,
+            };
+            ShaderResourceSamplerType samplerType = type.Kind switch
+            {
+                ShaderTypeKind.Sampler => ShaderResourceSamplerType.Filtering,
+                ShaderTypeKind.ComparisonSampler => ShaderResourceSamplerType.Comparison,
+                _ => ShaderResourceSamplerType.None,
+            };
+            foreach (KeyValuePair<string, TypedConstant> pair in binding.NamedArguments)
+            {
+                if (pair.Key == "SampleType" && pair.Value.Value is int sampleTypeValue && type.Kind is ShaderTypeKind.Texture2D or ShaderTypeKind.DepthTexture2D)
+                {
+                    sampleType = (ShaderResourceSampleType)sampleTypeValue;
+                }
+                else if (pair.Key == "SamplerType" && pair.Value.Value is int samplerTypeValue && type.Kind is ShaderTypeKind.Sampler or ShaderTypeKind.ComparisonSampler)
+                {
+                    samplerType = (ShaderResourceSamplerType)samplerTypeValue;
+                }
+            }
+
             descriptor = new ShaderResourceDescriptor(
                 id,
                 field.Name,
@@ -841,8 +1024,89 @@ namespace Aibou.Shaders.Generator
                 slot,
                 System.Math.Max(arrayLength, 1),
                 format: type.Kind == ShaderTypeKind.RwTexture2D ? "rgba16float" : null,
-                hasDynamicOffset: dynamicOffset);
+                hasDynamicOffset: dynamicOffset,
+                register: unchecked((uint)(registerValue >= 0 ? registerValue : slotValueForRegister(binding))),
+                space: unchecked((uint)spaceValue),
+                byteSize: unchecked((uint)System.Math.Max(inlineByteSize, 0)),
+                sampleType: sampleType,
+                samplerType: samplerType,
+                layoutFingerprint: layoutFingerprint);
             return true;
+        }
+
+        private static int slotValueForRegister(AttributeData binding) =>
+            binding.ConstructorArguments.Length > 1 && binding.ConstructorArguments[1].Value is int slot ? slot : 0;
+
+        private static void ValidateBindings(INamedTypeSymbol type, TranslationContext context, ref bool canEmit)
+        {
+            foreach (IFieldSymbol field in type.GetMembers().OfType<IFieldSymbol>())
+            {
+                AttributeData? binding = TranslationContext.GetAttribute(field, "ShaderBindingAttribute");
+                bool isConstantBuffer = TranslationContext.HasAttribute(field, "ConstantBufferAttribute") ||
+                                        TranslationContext.HasAttribute(field.Type, "ConstantBufferAttribute");
+                ShaderType shaderType = context.Classify(field.Type);
+                if (binding is null)
+                {
+                    if (isConstantBuffer)
+                    {
+                        context.Report("AIBOU096", "Constant buffer '" + field.Name + "' requires [ShaderBinding]", field.Locations.FirstOrDefault());
+                        canEmit = false;
+                    }
+
+                    continue;
+                }
+
+                int group = binding.ConstructorArguments.Length > 0 && binding.ConstructorArguments[0].Value is int groupValue ? groupValue : -1;
+                int slot = binding.ConstructorArguments.Length > 1 && binding.ConstructorArguments[1].Value is int slotValue ? slotValue : -1;
+                int register = -1;
+                int space = 0;
+                int sampleType = 0;
+                int samplerType = 0;
+                foreach (KeyValuePair<string, TypedConstant> pair in binding.NamedArguments)
+                {
+                    if (pair.Key == "Register" && pair.Value.Value is int r)
+                    {
+                        register = r;
+                    }
+                    else if (pair.Key == "Space" && pair.Value.Value is int s)
+                    {
+                        space = s;
+                    }
+                    else if (pair.Key == "SampleType" && pair.Value.Value is int st)
+                    {
+                        sampleType = st;
+                    }
+                    else if (pair.Key == "SamplerType" && pair.Value.Value is int smt)
+                    {
+                        samplerType = smt;
+                    }
+                }
+
+                bool isTexture = shaderType.Kind is ShaderTypeKind.Texture2D or ShaderTypeKind.DepthTexture2D or ShaderTypeKind.RwTexture2D;
+                bool isSampler = shaderType.Kind is ShaderTypeKind.Sampler or ShaderTypeKind.ComparisonSampler;
+                bool validType = isConstantBuffer
+                    ? shaderType.Kind == ShaderTypeKind.Struct
+                    : shaderType.IsResource;
+                int? constantByteSize = isConstantBuffer ? LayoutChecker.CSharpSize(context, field.Type) : 0;
+                bool validSample = Enum.IsDefined(typeof(ShaderResourceSampleType), sampleType) &&
+                                   (sampleType == 0 || isTexture);
+                bool validSampler = Enum.IsDefined(typeof(ShaderResourceSamplerType), samplerType) &&
+                                    (samplerType == 0 || isSampler);
+                if (group < 0 || slot < 0 || register < -1 || space < 0 ||
+                    !validType || !validSample || !validSampler ||
+                    (shaderType.Kind == ShaderTypeKind.DepthTexture2D && sampleType != 0 && sampleType != (int)ShaderResourceSampleType.Depth) ||
+                    (shaderType.Kind == ShaderTypeKind.Texture2D && shaderType.Scalar == ShaderTypeKind.Int && sampleType != 0 && sampleType != (int)ShaderResourceSampleType.Sint) ||
+                    (shaderType.Kind == ShaderTypeKind.Texture2D && shaderType.Scalar == ShaderTypeKind.UInt && sampleType != 0 && sampleType != (int)ShaderResourceSampleType.Uint) ||
+                    (shaderType.Kind == ShaderTypeKind.Texture2D && shaderType.Scalar is not (ShaderTypeKind.Int or ShaderTypeKind.UInt) && sampleType == (int)ShaderResourceSampleType.Depth) ||
+                    (shaderType.Kind == ShaderTypeKind.RwTexture2D && sampleType != 0) ||
+                    (shaderType.Kind == ShaderTypeKind.Sampler && samplerType == (int)ShaderResourceSamplerType.Comparison) ||
+                    (shaderType.Kind == ShaderTypeKind.ComparisonSampler && samplerType != 0 && samplerType != (int)ShaderResourceSamplerType.Comparison) ||
+                    (isConstantBuffer && constantByteSize.GetValueOrDefault() <= 0))
+                {
+                    context.Report("AIBOU096", "Shader binding '" + field.Name + "' has an invalid slot, access, or incompatible resource type", field.Locations.FirstOrDefault());
+                    canEmit = false;
+                }
+            }
         }
 
         private static void CollectReferences(

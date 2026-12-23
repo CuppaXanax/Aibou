@@ -14,6 +14,7 @@ Aibou.Rhi.WebGpu.BrowserWebGpuBridge.DestroyTexture(uint handle) -> void
 Aibou.Rhi.WebGpu.BrowserWebGpuBridge.Dispose() -> void
 Aibou.Rhi.WebGpu.BrowserWebGpuBridge.IsSoftwareAdapter.get -> bool
 Aibou.Rhi.WebGpu.BrowserWebGpuBridge.PreferredCanvasFormat.get -> Aibou.Rhi.RhiFormat
+static Aibou.Rhi.WebGpu.BrowserWebGpuBridge.ReadTexturePixelAsync(uint handle, uint x, uint y) -> System.Threading.Tasks.Task<uint>!
 Aibou.Rhi.WebGpu.BrowserWebGpuBridge.SupportsTextureCompressionBc.get -> bool
 Aibou.Rhi.WebGpu.BrowserWebGpuBridge.SubmitAndPresent() -> void
 Aibou.Rhi.WebGpu.BrowserWebGpuBridge.SubmitCommandStream(System.ReadOnlySpan<byte> commandStream) -> void
@@ -114,6 +115,9 @@ Aibou.Rhi.WebGpu.WebGpuCommandOpcode.SetPipeline = 5 -> Aibou.Rhi.WebGpu.WebGpuC
 Aibou.Rhi.WebGpu.WebGpuCommandOpcode.SetRootConstants = 7 -> Aibou.Rhi.WebGpu.WebGpuCommandOpcode
 Aibou.Rhi.WebGpu.WebGpuCommandOpcode.SetScissor = 4 -> Aibou.Rhi.WebGpu.WebGpuCommandOpcode
 Aibou.Rhi.WebGpu.WebGpuCommandOpcode.SetShaderResourceBuffer = 9 -> Aibou.Rhi.WebGpu.WebGpuCommandOpcode
+Aibou.Rhi.WebGpu.WebGpuCommandOpcode.SetShaderBuffer = 24 -> Aibou.Rhi.WebGpu.WebGpuCommandOpcode
+Aibou.Rhi.WebGpu.WebGpuCommandOpcode.SetShaderTexture = 25 -> Aibou.Rhi.WebGpu.WebGpuCommandOpcode
+Aibou.Rhi.WebGpu.WebGpuCommandOpcode.SetShaderSampler = 26 -> Aibou.Rhi.WebGpu.WebGpuCommandOpcode
 Aibou.Rhi.WebGpu.WebGpuCommandOpcode.SetStencilReference = 6 -> Aibou.Rhi.WebGpu.WebGpuCommandOpcode
 Aibou.Rhi.WebGpu.WebGpuCommandOpcode.SetTexture = 11 -> Aibou.Rhi.WebGpu.WebGpuCommandOpcode
 Aibou.Rhi.WebGpu.WebGpuCommandOpcode.SetUnorderedAccessBuffer = 10 -> Aibou.Rhi.WebGpu.WebGpuCommandOpcode

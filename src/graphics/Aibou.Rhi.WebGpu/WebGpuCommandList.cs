@@ -48,6 +48,7 @@ internal sealed class WebGpuCommandList : IRhiCommandList
     private RhiScissorRect _pendingScissor;
     private bool _hasPendingPipeline;
     private uint _pendingPipeline;
+    private RhiShaderLayout? _activeShaderLayout;
     private bool _hasPendingStencilRef;
     private uint _pendingStencilRef;
     private bool _hasPendingBlendConstant;
@@ -109,6 +110,7 @@ internal sealed class WebGpuCommandList : IRhiCommandList
         _hasPendingViewport = false;
         _hasPendingScissor = false;
         _hasPendingPipeline = false;
+        _activeShaderLayout = null;
         _hasPendingStencilRef = false;
         _hasPendingBlendConstant = false;
         _hasPendingRootConstants = false;
@@ -231,6 +233,7 @@ internal sealed class WebGpuCommandList : IRhiCommandList
 
     public void SetPipeline(RhiPipelineHandle pipeline)
     {
+        _activeShaderLayout = _device.GetPipelineShaderLayout(pipeline.Value);
         if (_renderPassOpen)
         {
             EmitPipeline(pipeline.Value);
@@ -240,6 +243,96 @@ internal sealed class WebGpuCommandList : IRhiCommandList
             _hasPendingPipeline = true;
             _pendingPipeline = pipeline.Value;
         }
+    }
+
+    public void SetShaderConstants(uint group, uint binding, ReadOnlySpan<uint> values)
+    {
+        RhiShaderBinding declared = RequireShaderBinding(group, binding);
+        if (declared.Kind != RhiBindingKind.UniformBuffer || declared.ByteSize == 0)
+        {
+            throw new InvalidOperationException($"Shader binding {group}:{binding} is not an inline constant block.");
+        }
+        if (values.Length * sizeof(uint) != declared.ByteSize)
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} requires exactly {declared.ByteSize / sizeof(uint)} 32-bit values.", nameof(values));
+        }
+
+        uint offset = _device.WriteRootConstantsToRing(MemoryMarshal.AsBytes(values), RootConstantAlignment);
+        EmitShaderBuffer(group, binding, RhiBindingKind.UniformBuffer, _device.RootConstantRingBuffer.Value, offset);
+    }
+
+    public void SetShaderBuffer(uint group, uint binding, RhiBindingKind kind, RhiBufferHandle buffer, ulong offsetBytes = 0)
+    {
+        RhiShaderBinding declared = RequireShaderBinding(group, binding);
+        if (declared.Kind != kind || kind is not (RhiBindingKind.UniformBuffer or RhiBindingKind.ReadOnlyStorageBuffer or RhiBindingKind.ReadWriteStorageBuffer))
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} expects {declared.Kind}, not {kind}.", nameof(kind));
+        }
+        if (declared.ByteSize != 0)
+        {
+            throw new ArgumentException($"Inline constant binding {group}:{binding} must use SetShaderConstants.", nameof(kind));
+        }
+        if (offsetBytes != 0 && !declared.HasDynamicOffset)
+        {
+            throw new ArgumentException($"Shader buffer binding {group}:{binding} does not allow dynamic offsets.", nameof(offsetBytes));
+        }
+
+        EmitShaderBuffer(group, binding, kind, buffer.Value, offsetBytes);
+    }
+
+    public void SetShaderTexture(uint group, uint binding, RhiTextureHandle texture, bool writable = false)
+    {
+        RhiShaderBinding declared = RequireShaderBinding(group, binding);
+        bool kindMatches = writable
+            ? declared.Kind == RhiBindingKind.StorageTexture2D
+            : declared.Kind is RhiBindingKind.Texture2D or RhiBindingKind.DepthTexture2D;
+        if (!kindMatches)
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} expects {declared.Kind}; writable={writable} is incompatible.", nameof(writable));
+        }
+
+        EnsureCapacity(14);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.SetShaderTexture;
+        WriteUInt32(group);
+        WriteUInt32(binding);
+        WriteUInt32(texture.Value);
+        _stream[_writePos++] = writable ? (byte)1 : (byte)0;
+    }
+
+    public void SetShaderSampler(uint group, uint binding, RhiBindingSamplerType sampler)
+    {
+        RhiShaderBinding declared = RequireShaderBinding(group, binding);
+        if (declared.Kind is not (RhiBindingKind.Sampler or RhiBindingKind.ComparisonSampler) || declared.SamplerType != sampler)
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} does not declare sampler type {sampler}.", nameof(sampler));
+        }
+
+        EnsureCapacity(10);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.SetShaderSampler;
+        WriteUInt32(group);
+        WriteUInt32(binding);
+        _stream[_writePos++] = (byte)sampler;
+    }
+
+    private RhiShaderBinding RequireShaderBinding(uint group, uint binding)
+    {
+        if (_activeShaderLayout is null)
+        {
+            throw new InvalidOperationException("Shader-contract bindings require a pipeline with RhiShaderLayout.");
+        }
+
+        return _activeShaderLayout.GetBinding(group, binding);
+    }
+
+    private void EmitShaderBuffer(uint group, uint binding, RhiBindingKind kind, uint handle, ulong offsetBytes)
+    {
+        EnsureCapacity(22);
+        _stream[_writePos++] = (byte)WebGpuCommandOpcode.SetShaderBuffer;
+        WriteUInt32(group);
+        WriteUInt32(binding);
+        _stream[_writePos++] = (byte)kind;
+        WriteUInt32(handle);
+        WriteUInt64(offsetBytes);
     }
 
     public void SetStencilReference(uint reference)

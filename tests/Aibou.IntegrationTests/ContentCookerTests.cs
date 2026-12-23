@@ -150,7 +150,7 @@ public sealed class ContentCookerTests : IDisposable
         ShaderArchiveCooker vulkan = new(null, graphicsBackends: ["Vulkan"]);
         ShaderArchiveCooker dualBackend = new(null, graphicsBackends: ["Vulkan", "D3D12"]);
 
-        Assert.Equal(6, dualBackend.Version);
+        Assert.Equal(7, dualBackend.Version);
         Assert.NotEqual(d3d12.GetToolIdentity(), vulkan.GetToolIdentity());
         Assert.NotEqual(d3d12.GetToolIdentity(), dualBackend.GetToolIdentity());
         Assert.Throws<ArgumentException>(() =>
@@ -159,6 +159,27 @@ public sealed class ContentCookerTests : IDisposable
             new ShaderArchiveCooker(null, graphicsBackends: ["D3D12", "Unknown"]));
         Assert.Throws<ArgumentException>(() =>
             new ShaderArchiveCooker(null, graphicsBackends: ["D3D12", ""]));
+    }
+
+    [Fact]
+    public async Task ShaderArchiveCooker_RequiresNagaForWebGpuCooking()
+    {
+        string outputPath = Path.Combine(Output, "Shaders", "shaders.bin");
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+        var cooker = new ShaderArchiveCooker(
+            null,
+            graphicsBackends: ["WebGPU"],
+            nagaExecutable: Path.Combine(_root, "missing-naga.exe"));
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await cooker.CookAsync(new AssetCookContext(
+                Path.Combine(Source, "unused"),
+                "Aibou.Default.aiboushaders",
+                outputPath,
+                "Shaders/shaders.bin",
+                "web")));
+
+        Assert.Contains("WGSL cooking requires the Naga semantic validator", error.Message);
     }
 
     [Fact]

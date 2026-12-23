@@ -4,6 +4,91 @@ import { getOrCreatePostGroup0BindGroup, getOrCreateTextureBindGroup, getOrCreat
 let deferredPresent = false;
 let frameInProgress = false;
 let latestCommandBytes = null;
+const shaderResources = new Map();
+function getShaderSampler(type) {
+    if (!state.gpuDevice)
+        throw new Error('WebGPU device is unavailable.');
+    const key = `shader:${type}`;
+    let sampler = shaderSamplerCache.get(key);
+    if (!sampler) {
+        sampler = state.gpuDevice.createSampler(type === 3
+            ? { compare: 'less-equal' }
+            : type === 2
+                ? { magFilter: 'nearest', minFilter: 'nearest', mipmapFilter: 'nearest' }
+                : { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
+        shaderSamplerCache.set(key, sampler);
+    }
+    return sampler;
+}
+const shaderSamplerCache = new Map();
+function bindShaderPipelineGroups(pass, handle) {
+    const info = state.shaderPipelineBindings.get(handle);
+    if (!info)
+        return;
+    for (let group = 0; group < info.entriesByGroup.length; group++) {
+        const declarations = info.entriesByGroup[group];
+        if (declarations.length === 0)
+            continue;
+        const bindEntries = [];
+        const dynamicOffsets = [];
+        const keyParts = [String(handle), String(group)];
+        for (const declaration of declarations) {
+            const key = `${declaration.group}:${declaration.binding}`;
+            const resource = shaderResources.get(key);
+            if (!resource)
+                throw new Error(`WebGPU shader binding ${key} has not been set.`);
+            if (declaration.kind <= 2) {
+                if (resource.kind !== 'buffer' || resource.resourceKind !== declaration.kind) {
+                    throw new Error(`WebGPU shader binding ${key} requires buffer kind ${declaration.kind}.`);
+                }
+                const buffer = state.buffers.get(resource.handle);
+                if (!buffer)
+                    throw new Error(`WebGPU shader binding ${key} references missing buffer ${resource.handle}.`);
+                const available = (state.bufferSizes.get(resource.handle) || 0) - resource.offset;
+                const size = declaration.byteSize || available;
+                if (size <= 0 || size > available)
+                    throw new Error(`WebGPU shader binding ${key} has an invalid buffer range.`);
+                if (declaration.hasDynamicOffset) {
+                    bindEntries.push({ binding: declaration.binding, resource: { buffer, offset: 0, size } });
+                    dynamicOffsets.push(resource.offset);
+                    keyParts.push(`${key}=b${resource.handle}:d`);
+                }
+                else {
+                    bindEntries.push({ binding: declaration.binding, resource: { buffer, offset: resource.offset, size } });
+                    keyParts.push(`${key}=b${resource.handle}:${resource.offset}:${size}`);
+                }
+            }
+            else if (declaration.kind === 5 || declaration.kind === 6) {
+                if (resource.kind !== 'sampler' || resource.resourceKind !== declaration.kind) {
+                    throw new Error(`WebGPU shader binding ${key} requires a sampler.`);
+                }
+                bindEntries.push({ binding: declaration.binding, resource: getShaderSampler(resource.samplerType) });
+                keyParts.push(`${key}=s${resource.samplerType}`);
+            }
+            else {
+                if (resource.kind !== 'texture' || resource.resourceKind !== declaration.kind ||
+                    resource.writable !== (declaration.kind === 7)) {
+                    throw new Error(`WebGPU shader binding ${key} requires texture kind ${declaration.kind}.`);
+                }
+                const view = state.textureViews.get(resource.handle);
+                if (!view)
+                    throw new Error(`WebGPU shader binding ${key} references missing texture ${resource.handle}.`);
+                bindEntries.push({ binding: declaration.binding, resource: view });
+                keyParts.push(`${key}=t${resource.handle}`);
+            }
+        }
+        const cacheKey = keyParts.join('|');
+        let bindGroup = state.shaderBindGroups.get(cacheKey);
+        if (!bindGroup) {
+            const layout = info.groupLayouts[group];
+            if (!layout || !state.gpuDevice)
+                throw new Error(`Missing WebGPU bind group layout ${group}.`);
+            bindGroup = state.gpuDevice.createBindGroup({ layout, entries: bindEntries });
+            state.shaderBindGroups.set(cacheKey, bindGroup);
+        }
+        pass.setBindGroup(group, bindGroup, dynamicOffsets);
+    }
+}
 export function setDeferredPresent(enabled) {
     deferredPresent = enabled;
     if (!enabled) {
@@ -48,6 +133,15 @@ function passUsesExplicitPipeline(dv, startPos) {
             case 13:
                 p += 9;
                 break;
+            case 24:
+                p += 21;
+                break;
+            case 25:
+                p += 13;
+                break;
+            case 26:
+                p += 9;
+                break;
             case 14: return false; // DrawIndexedInstanced before SetPipeline -> fallback cube pipeline
             case 15: return false;
             case 22:
@@ -86,7 +180,9 @@ function executeCommandBytes(bytes) {
     const encoder = state.gpuDevice.createCommandEncoder();
     let pass = null;
     let currentPipeline = null;
+    let currentComputePipeline = null;
     let currentPipelineKind = null;
+    let currentPipelineHandle = 0;
     let ringOffset = 0;
     let cbHandle = 0;
     let cbOffset = 0;
@@ -112,6 +208,10 @@ function executeCommandBytes(bytes) {
     function flushBindGroups() {
         if (!pass || !currentPipeline)
             return;
+        if (state.shaderPipelineBindings.has(currentPipelineHandle)) {
+            bindShaderPipelineGroups(pass, currentPipelineHandle);
+            return;
+        }
         if (currentPipelineKind === 'post') {
             if (group0Dirty) {
                 const bg0 = getOrCreatePostGroup0BindGroup();
@@ -272,10 +372,17 @@ function executeCommandBytes(bytes) {
                 const handle = dv.getUint32(pos, true);
                 pos += 4;
                 const p = state.pipelines.get(handle);
+                const cp = state.computePipelines.get(handle);
+                if (cp) {
+                    currentComputePipeline = cp;
+                    currentPipelineHandle = handle;
+                }
                 if (p && pass) {
                     pass.setPipeline(p);
                     currentPipeline = p;
+                    currentComputePipeline = null;
                     currentPipelineKind = state.pipelineKinds.get(handle) || 'main';
+                    currentPipelineHandle = handle;
                     group0Dirty = true;
                     group1Dirty = true;
                     group2Dirty = true;
@@ -435,9 +542,24 @@ function executeCommandBytes(bytes) {
             case 17: // DrawIndirect
                 pos += 12;
                 break;
-            case 18: // Dispatch
+            case 18: { // Dispatch
+                const x = dv.getUint32(pos, true);
+                const y = dv.getUint32(pos + 4, true);
+                const z = dv.getUint32(pos + 8, true);
                 pos += 12;
+                if (pass) {
+                    pass.end();
+                    pass = null;
+                }
+                if (currentComputePipeline) {
+                    const computePass = encoder.beginComputePass();
+                    computePass.setPipeline(currentComputePipeline);
+                    bindShaderPipelineGroups(computePass, currentPipelineHandle);
+                    computePass.dispatchWorkgroups(x, y, z);
+                    computePass.end();
+                }
                 break;
+            }
             case 19: // DispatchIndirect
                 pos += 8;
                 break;
@@ -473,6 +595,38 @@ function executeCommandBytes(bytes) {
                 pos += 16;
                 if (pass)
                     pass.setBlendConstant({ r, g, b, a });
+                break;
+            }
+            case 24: { // SetShaderBuffer
+                const group = dv.getUint32(pos, true);
+                const binding = dv.getUint32(pos + 4, true);
+                const kind = dv.getUint8(pos + 8);
+                const handle = dv.getUint32(pos + 9, true);
+                const offset = Number(dv.getBigUint64(pos + 13, true));
+                pos += 21;
+                shaderResources.set(`${group}:${binding}`, { kind: 'buffer', resourceKind: kind, handle, offset });
+                break;
+            }
+            case 25: { // SetShaderTexture
+                const group = dv.getUint32(pos, true);
+                const binding = dv.getUint32(pos + 4, true);
+                const handle = dv.getUint32(pos + 8, true);
+                const writable = dv.getUint8(pos + 12) !== 0;
+                pos += 13;
+                const resourceKind = state.textureFormats.get(handle)?.startsWith('depth') ? 4 : writable ? 7 : 3;
+                shaderResources.set(`${group}:${binding}`, { kind: 'texture', resourceKind, handle, writable });
+                break;
+            }
+            case 26: { // SetShaderSampler
+                const group = dv.getUint32(pos, true);
+                const binding = dv.getUint32(pos + 4, true);
+                const samplerType = dv.getUint8(pos + 8);
+                pos += 9;
+                shaderResources.set(`${group}:${binding}`, {
+                    kind: 'sampler',
+                    resourceKind: samplerType === 3 ? 6 : 5,
+                    samplerType,
+                });
                 break;
             }
             case 23: { // CopyTextureRegion

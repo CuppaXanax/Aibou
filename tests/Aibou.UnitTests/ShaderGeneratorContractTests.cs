@@ -77,6 +77,181 @@ public sealed class ShaderGeneratorContractTests
     }
 
     [Fact]
+    public void RhiReferences_EmitTypedBindingsAndResourceLayoutMetadata()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("Bindings")]
+            internal static partial class BindingsShader
+            {
+                [ConstantBuffer, ShaderBinding(2, 4, Register = 7, Space = 3)]
+                private static Constants Cb;
+
+                [ShaderBinding(2, 5)]
+                private static GpuStructuredBuffer<uint> Input;
+
+                [ShaderBinding(2, 6)]
+                private static GpuRwStructuredBuffer<uint> Output;
+
+                [ShaderBinding(2, 7)]
+                private static GpuTexture2D<Float4> Image;
+
+                [ShaderBinding(2, 8, SamplerType = ShaderBindingSamplerType.NonFiltering)]
+                private static GpuSampler Sampler;
+
+                [ShaderEntry(ShaderStageKind.Compute), NumThreads(1)]
+                public static void MainCS()
+                {
+                    Output[0u] = Cb.Value + Input[0u] + (uint)Image.SampleLevel(Sampler, new Float2(0.0f, 0.0f), 0.0f).x;
+                }
+
+                internal struct Constants
+                {
+                    public uint Value;
+                    public uint Padding0;
+                    public uint Padding1;
+                    public uint Padding2;
+                }
+            }
+            """, withRhi: true);
+
+        run.AssertNoErrors();
+        string generated = run.Source("BindingsShader");
+        Assert.Contains("public static class Bindings", generated);
+        Assert.DoesNotContain("static Bindings()", generated);
+        Assert.Contains("public static void SetCb(global::Aibou.Rhi.IRhiCommandList cmd, in global::ContractTests.BindingsShader.Constants value)", generated);
+        Assert.Contains("Unsafe.SizeOf<global::ContractTests.BindingsShader.Constants>() != 16u", generated);
+        Assert.Contains("cmd.SetShaderConstants(2u, 4u", generated);
+        Assert.Contains("cmd.SetShaderBuffer(2u, 5u, (global::Aibou.Rhi.RhiBindingKind)1, buffer, offsetBytes)", generated);
+        Assert.Contains("cmd.SetShaderBuffer(2u, 6u, (global::Aibou.Rhi.RhiBindingKind)2, buffer, offsetBytes)", generated);
+        Assert.Contains("cmd.SetShaderTexture(2u, 7u, texture);", generated);
+        Assert.Contains("cmd.SetShaderSampler(2u, 8u, sampler)", generated);
+
+        ShaderContract contract = ShaderContractCodec.Deserialize(run.Constant("__AibouShaderManifest"));
+        ShaderResourceDescriptor constants = Assert.Single(contract.Resources, resource => resource.Name == "Cb");
+        Assert.Equal(7u, constants.Register);
+        Assert.Equal(3u, constants.Space);
+        Assert.Equal(16u, constants.ByteSize);
+        Assert.StartsWith("sha256:", constants.LayoutFingerprint);
+        ShaderResourceDescriptor input = Assert.Single(contract.Resources, resource => resource.Name == "Input");
+        Assert.Equal(5u, input.Register);
+        Assert.Equal(0u, input.Space);
+        ShaderResourceDescriptor image = Assert.Single(contract.Resources, resource => resource.Name == "Image");
+        Assert.Equal(ShaderResourceSampleType.Float, image.SampleType);
+        ShaderResourceDescriptor sampler = Assert.Single(contract.Resources, resource => resource.Name == "Sampler");
+        Assert.Equal(ShaderResourceSamplerType.NonFiltering, sampler.SamplerType);
+    }
+
+    [Fact]
+    public void PrivateConstantPayload_EmitsAccessibleBindingHelperWithoutInconsistentAccessibility()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("PrivateBindings")]
+            internal static partial class PrivateBindingsShader
+            {
+                [ConstantBuffer, ShaderBinding(0, 0)]
+                private static Constants Cb;
+
+                [ShaderEntry(ShaderStageKind.Compute), NumThreads(1)]
+                public static void MainCS()
+                {
+                    uint value = Cb.Value;
+                }
+
+                private struct Constants
+                {
+                    public uint Value;
+                    public uint Padding0;
+                    public uint Padding1;
+                    public uint Padding2;
+                }
+            }
+            """, withRhi: true);
+
+        run.AssertNoErrors();
+        Assert.Contains("private static void SetCb(global::Aibou.Rhi.IRhiCommandList cmd, in global::ContractTests.PrivateBindingsShader.Constants value)", run.Source("PrivateBindingsShader"));
+    }
+
+    [Fact]
+    public void ShaderOnlyConstantArrays_PreserveLayoutMetadataWithoutInvalidCpuSetters()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("ArrayConstants")]
+            internal static partial class ArrayConstantsShader
+            {
+                [ConstantBuffer, ShaderBinding(0, 0)]
+                private static Constants Cb;
+
+                [ShaderEntry(ShaderStageKind.Compute), NumThreads(1)]
+                public static void MainCS()
+                {
+                    Float4x4 matrix = Cb.Matrices[0];
+                }
+
+                private struct Constants
+                {
+                    [ArrayLength(2)]
+                    public GpuArray<Float4x4> Matrices;
+                    public Float4 Value;
+                }
+            }
+            """, withRhi: true);
+
+        run.AssertNoErrors();
+        ShaderResourceDescriptor constants = Assert.Single(
+            ShaderContractCodec.Deserialize(run.Constant("__AibouShaderManifest")).Resources);
+        Assert.Equal(144u, constants.ByteSize);
+        Assert.NotNull(constants.LayoutFingerprint);
+        Assert.Contains(run.Diagnostics, diagnostic => diagnostic.Id == "AIBOU097");
+        Assert.DoesNotContain("public static class Bindings", run.Source("ArrayConstantsShader"));
+    }
+
+    [Fact]
+    public void OverlappingBindings_AreRejectedOnlyWhenReachableFromTheSameProgram()
+    {
+        Run("""
+            [AibouShader("Overlap")]
+            internal static partial class OverlapShader
+            {
+                [ShaderBinding(0, 0)]
+                private static GpuStructuredBuffer<uint> First;
+
+                [ShaderBinding(0, 0)]
+                private static GpuStructuredBuffer<uint> Second;
+
+                [ShaderEntry(ShaderStageKind.Compute), NumThreads(1)]
+                public static void FirstCS()
+                {
+                    uint value = First[0u];
+                }
+
+                [ShaderEntry(ShaderStageKind.Compute), NumThreads(1)]
+                public static void SecondCS()
+                {
+                    uint value = Second[0u];
+                }
+            }
+            """).AssertNoErrors();
+
+        Run("""
+            [AibouShader("Overlap")]
+            internal static partial class OverlapShader
+            {
+                [ShaderBinding(0, 0)]
+                private static GpuStructuredBuffer<uint> First;
+
+                [ShaderBinding(0, 0)]
+                private static GpuStructuredBuffer<uint> Second;
+
+                [ShaderEntry(ShaderStageKind.Compute), NumThreads(1)]
+                public static void MainCS()
+                {
+                    uint value = First[0u] + Second[0u];
+                }
+            }
+            """).AssertDiagnostic("AIBOU096");
+    }
+
+    [Fact]
     public void ExplicitMultiEntryPrograms_EmitNamedProgramAndSurfaceReferencesWithoutPass()
     {
         GeneratorRun run = Run("""
@@ -467,7 +642,7 @@ public sealed class ShaderGeneratorContractTests
         Assert.Contains(template.Dependencies, dependency => dependency.Kind == ShaderDependencyKind.SystemInclude && dependency.IsSystem);
     }
 
-    private static GeneratorRun Run(string source)
+    private static GeneratorRun Run(string source, bool withRhi = false)
     {
         CSharpParseOptions parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
         SyntaxTree tree = CSharpSyntaxTree.ParseText("using Aibou.Shaders;\nusing Aibou.Shaders.Contracts;\nnamespace ContractTests;\n" + source, parseOptions);
@@ -477,7 +652,13 @@ public sealed class ShaderGeneratorContractTests
                            Path.GetFileName(path) is "netstandard.dll" or "mscorlib.dll")
             .Select(path => MetadataReference.CreateFromFile(path))
             .Append(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, typeof(Float4).Assembly.GetName().Name + ".dll")))
-            .ToArray();
+            .ToList();
+        if (withRhi)
+        {
+            references.Add(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "Aibou.Rhi.dll")));
+            references.Add(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "Aibou.Core.dll")));
+        }
+
         CSharpCompilation compilation = CSharpCompilation.Create(
             "ShaderGeneratorContractTestAssembly",
             [tree],

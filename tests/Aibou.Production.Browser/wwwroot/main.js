@@ -1,10 +1,16 @@
 import { dotnet } from './_framework/dotnet.js';
+import * as aibouWebGpu from './_content/Aibou.Rhi.WebGpu/aibou-webgpu.js';
 
 const status = document.querySelector('#status');
 try {
+    const gpuCanvas = document.querySelector('#aibou-gpu-canvas');
+    const hasWebGpu = !!navigator.gpu;
+    if (hasWebGpu) await aibouWebGpu.initWebGpu(gpuCanvas);
     const runtime = await dotnet.create();
     const { ProductionProbe } = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
+    runtime.setModuleImports('aibouWebGpu', aibouWebGpu);
     await ProductionProbe.CheckCapabilities();
+    if (hasWebGpu) await ProductionProbe.CheckWebGpuShaderContracts();
     if (new URLSearchParams(location.search).has('webrtc')) {
         await ProductionProbe.CheckWebRtc();
     }

@@ -51,11 +51,17 @@ public sealed unsafe partial class D3D12RhiDevice
         ArgumentNullException.ThrowIfNull(desc);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(desc.ColorTargetFormats.Length, ColorAttachmentLimit, nameof(desc));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(desc.TargetBlends?.Length ?? 0, ColorAttachmentLimit, nameof(desc));
-        uint id = AllocatePipelineSlot();
+        ShaderBindingEntry[]? shaderBindings = null;
+        ID3D12RootSignature* pipelineRootSignature = RootSignature;
+        if (desc.ShaderLayout is { } shaderLayout)
+        {
+            pipelineRootSignature = CreateShaderLayoutRootSignature(shaderLayout, graphics: true, out shaderBindings);
+        }
 
         int elemCount = desc.VertexLayout.Length;
         D3D12_INPUT_ELEMENT_DESC* inputElems = stackalloc D3D12_INPUT_ELEMENT_DESC[System.Math.Max(1, elemCount)];
         nint* semanticPtrs = stackalloc nint[System.Math.Max(1, elemCount)];
+        uint id = 0;
         try
         {
             for (int i = 0; i < elemCount; i++)
@@ -86,7 +92,7 @@ public sealed unsafe partial class D3D12RhiDevice
             {
                 var psoDesc = new D3D12_GRAPHICS_PIPELINE_STATE_DESC
                 {
-                    pRootSignature = RootSignature,
+                    pRootSignature = pipelineRootSignature,
                     VS = new D3D12_SHADER_BYTECODE { pShaderBytecode = vsPtr, BytecodeLength = (nuint)desc.VertexShaderBytecode.Length },
                     PS = new D3D12_SHADER_BYTECODE { pShaderBytecode = psPtr, BytecodeLength = (nuint)desc.PixelShaderBytecode.Length },
                     InputLayout = new D3D12_INPUT_LAYOUT_DESC
@@ -128,9 +134,13 @@ public sealed unsafe partial class D3D12RhiDevice
                 ID3D12PipelineState* pso = null;
                 Marshal.ThrowExceptionForHR(_device->CreateGraphicsPipelineState(&psoDesc, &psoGuid, (void**)&pso));
 
+                id = AllocatePipelineSlot();
                 _pipelines[id] = new PipelineEntry
                 {
                     Pso = pso,
+                    RootSignature = pipelineRootSignature,
+                    ShaderLayout = desc.ShaderLayout,
+                    ShaderBindings = shaderBindings,
                     Kind = RhiPipelineKind.Graphics,
                     Topology = desc.Topology == RhiPrimitiveTopology.LineList
                         ? D3D_PRIMITIVE_TOPOLOGY_LINELIST
@@ -138,6 +148,14 @@ public sealed unsafe partial class D3D12RhiDevice
                     Active = true
                 };
             }
+        }
+        catch
+        {
+            if (pipelineRootSignature != RootSignature)
+            {
+                pipelineRootSignature->Release();
+            }
+            throw;
         }
         finally
         {
@@ -155,20 +173,45 @@ public sealed unsafe partial class D3D12RhiDevice
     /// <summary>Creates a compute pipeline.</summary>
     public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc)
     {
-        uint id = AllocatePipelineSlot();
-        fixed (byte* csPtr = desc.ComputeShaderBytecode.Span)
+        ShaderBindingEntry[]? shaderBindings = null;
+        ID3D12RootSignature* pipelineRootSignature = RootSignature;
+        if (desc.ShaderLayout is { } shaderLayout)
         {
-            var psoDesc = new D3D12_COMPUTE_PIPELINE_STATE_DESC
-            {
-                pRootSignature = RootSignature,
-                CS = new D3D12_SHADER_BYTECODE { pShaderBytecode = csPtr, BytecodeLength = (nuint)desc.ComputeShaderBytecode.Length }
-            };
-            Guid psoGuid = typeof(ID3D12PipelineState).GUID;
-            ID3D12PipelineState* pso = null;
-            Marshal.ThrowExceptionForHR(_device->CreateComputePipelineState(&psoDesc, &psoGuid, (void**)&pso));
-            _pipelines[id] = new PipelineEntry { Pso = pso, Kind = RhiPipelineKind.Compute, Active = true };
+            pipelineRootSignature = CreateShaderLayoutRootSignature(shaderLayout, graphics: false, out shaderBindings);
         }
-        return new RhiPipelineHandle(id);
+        try
+        {
+            fixed (byte* csPtr = desc.ComputeShaderBytecode.Span)
+            {
+                var psoDesc = new D3D12_COMPUTE_PIPELINE_STATE_DESC
+                {
+                    pRootSignature = pipelineRootSignature,
+                    CS = new D3D12_SHADER_BYTECODE { pShaderBytecode = csPtr, BytecodeLength = (nuint)desc.ComputeShaderBytecode.Length }
+                };
+                Guid psoGuid = typeof(ID3D12PipelineState).GUID;
+                ID3D12PipelineState* pso = null;
+                Marshal.ThrowExceptionForHR(_device->CreateComputePipelineState(&psoDesc, &psoGuid, (void**)&pso));
+                uint id = AllocatePipelineSlot();
+                _pipelines[id] = new PipelineEntry
+                {
+                    Pso = pso,
+                    RootSignature = pipelineRootSignature,
+                    ShaderLayout = desc.ShaderLayout,
+                    ShaderBindings = shaderBindings,
+                    Kind = RhiPipelineKind.Compute,
+                    Active = true
+                };
+                return new RhiPipelineHandle(id);
+            }
+        }
+        catch
+        {
+            if (pipelineRootSignature != RootSignature)
+            {
+                pipelineRootSignature->Release();
+            }
+            throw;
+        }
     }
     /// <summary>Creates a mesh-shader pipeline.</summary>
     public RhiPipelineHandle CreateMeshPipeline(RhiMeshPipelineDesc desc)
@@ -181,16 +224,23 @@ public sealed unsafe partial class D3D12RhiDevice
             throw new NotSupportedException("D3D12 adapter does not support mesh shader pipelines (MeshShaderTier < 1).");
         }
 
-        uint id = AllocatePipelineSlot();
+        ShaderBindingEntry[]? shaderBindings = null;
+        ID3D12RootSignature* pipelineRootSignature = RootSignature;
+        if (desc.ShaderLayout is { } shaderLayout)
+        {
+            pipelineRootSignature = CreateShaderLayoutRootSignature(shaderLayout, graphics: true, out shaderBindings);
+        }
         byte* streamBuf = stackalloc byte[1024];
         new Span<byte>(streamBuf, 1024).Clear();
 
+        try
+        {
         fixed (byte* asPtr = desc.AmplificationShaderBytecode.Span)
         fixed (byte* msPtr = desc.MeshShaderBytecode.Span)
         fixed (byte* psPtr = desc.PixelShaderBytecode.Span)
         {
             var writer = new MeshPsoStreamWriter(streamBuf, 1024);
-            nint rootSigPtr = (nint)RootSignature;
+            nint rootSigPtr = (nint)pipelineRootSignature;
             writer.Write(D3D12_PIPELINE_STATE_SUBOBJECT_TYPE.D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_ROOT_SIGNATURE, in rootSigPtr, sizeof(nint));
 
             if (!desc.AmplificationShaderBytecode.IsEmpty)
@@ -256,16 +306,28 @@ public sealed unsafe partial class D3D12RhiDevice
             ID3D12PipelineState* pso = null;
             Marshal.ThrowExceptionForHR(_device2->CreatePipelineState(&streamDesc, &psoGuid, (void**)&pso));
 
+            uint id = AllocatePipelineSlot();
             _pipelines[id] = new PipelineEntry
             {
                 Pso = pso,
+                RootSignature = pipelineRootSignature,
+                ShaderLayout = desc.ShaderLayout,
+                ShaderBindings = shaderBindings,
                 Kind = RhiPipelineKind.Mesh,
                 Topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
                 Active = true
             };
+            return new RhiPipelineHandle(id);
         }
-
-        return new RhiPipelineHandle(id);
+        }
+        catch
+        {
+            if (pipelineRootSignature != RootSignature)
+            {
+                pipelineRootSignature->Release();
+            }
+            throw;
+        }
     }
     /// <summary>Destroys a pipeline after GPU use retires.</summary>
     public void DestroyPipeline(RhiPipelineHandle handle)
@@ -281,12 +343,18 @@ public sealed unsafe partial class D3D12RhiDevice
             return;
         }
 
+        bool pipelineSlotDeferred = entry.Pso != null;
         if (entry.Pso != null)
         {
             EnqueueDeferredRelease((IUnknown*)entry.Pso, pipelineSlotToFree: handle.Value);
             entry.Pso = null;
         }
-        else if (_freePipelineSlotCount < MaxPipelines)
+        if (entry.RootSignature != null && entry.RootSignature != RootSignature)
+        {
+            EnqueueDeferredRelease((IUnknown*)entry.RootSignature);
+            entry.RootSignature = null;
+        }
+        if (!pipelineSlotDeferred && _freePipelineSlotCount < MaxPipelines)
         {
             _freePipelineSlots[_freePipelineSlotCount++] = handle.Value;
         }

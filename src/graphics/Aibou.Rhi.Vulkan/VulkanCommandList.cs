@@ -6,6 +6,7 @@ namespace Aibou.Rhi.Vulkan;
 public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
 {
     private readonly VulkanRhiDevice _owner;
+    private readonly VulkanRhiDevice.ShaderBindingScratch _scratch;
     private readonly nint _commandBuffer;
     private readonly RhiQueueType _queueType;
     private readonly List<RhiTextureHandle> _colorTargets = [];
@@ -15,6 +16,9 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     private readonly VulkanRhiDevice.BufferResource?[] _set0Buffers = new VulkanRhiDevice.BufferResource?[VulkanBindingAbi.ExplicitBufferCount];
     private readonly ulong[] _set0Offsets = new ulong[VulkanBindingAbi.ExplicitBufferCount];
     private RhiPipelineHandle _boundPipeline;
+    private VulkanRhiDevice.PipelineResource? _boundPipelineResource;
+    private VulkanRhiDevice.ShaderBindingValue[] _shaderBindingValues => _scratch.Values;
+    private uint[] _shaderDynamicOffsets => _scratch.Offsets;
     private RhiTextureHandle _depthTarget;
     private ulong _descriptorSet;
     private uint _rootOffset;
@@ -23,6 +27,7 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     private bool _submitted;
     private bool _open = true;
     private bool _set0Dirty = true;
+    private bool _shaderLayoutDirty = true;
     private RhiPipelineKind _boundPipelineKind;
 
     internal VulkanCommandList(
@@ -31,9 +36,11 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
         RhiQueueType queueType,
         int frameSlot,
         ulong frameIndex,
+        VulkanRhiDevice.ShaderBindingScratch scratch,
         int submissionOrder)
     {
         _owner = owner;
+        _scratch = scratch;
         _commandBuffer = commandBuffer;
         _queueType = queueType;
         FrameSlot = frameSlot;
@@ -170,7 +177,7 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
         };
         _owner.Native.CmdBeginRendering(_commandBuffer, &renderingInfo);
         _colorTargets.Clear();
-        _colorTargets.AddRange(colorTargets.ToArray());
+        _colorTargets.AddRange(colorTargets);
         _depthTarget = depthTarget;
         _rendering = true;
     }
@@ -278,13 +285,25 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     {
         ThrowIfDisposed();
         VulkanRhiDevice.PipelineResource resource = _owner.GetPipeline(pipeline);
+        if (!ReferenceEquals(_boundPipelineResource, resource))
+        {
+            int bindingCount = resource.ShaderLayout?.Bindings.Length ?? 0;
+            if (_shaderBindingValues.Length < bindingCount)
+            {
+                _scratch.Values = new VulkanRhiDevice.ShaderBindingValue[bindingCount];
+                _scratch.Offsets = new uint[bindingCount];
+            }
+            Array.Clear(_shaderBindingValues);
+        }
         uint bindPoint = resource.Kind == RhiPipelineKind.Compute
             ? VulkanNative.PipelineBindPointCompute
             : VulkanNative.PipelineBindPointGraphics;
         _owner.Native.CmdBindPipeline(_commandBuffer, bindPoint, resource.Pipeline);
         _boundPipeline = pipeline;
+        _boundPipelineResource = resource;
         _boundPipelineKind = resource.Kind;
         _set0Dirty = true;
+        _shaderLayoutDirty = true;
         float* blendConstants = stackalloc float[4] { 0, 0, 0, 0 };
         _owner.Native.CmdSetBlendConstants(_commandBuffer, blendConstants);
     }
@@ -308,6 +327,7 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     public void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values)
     {
         ThrowIfDisposed();
+        EnsureLegacyLayout();
         if (rootSlot != 0)
         {
             throw new NotSupportedException("Vulkan binding ABI v1 assigns root constants to root slot 0 (HLSL b0).");
@@ -334,6 +354,7 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     public void SetConstantBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
         ThrowIfDisposed();
+        EnsureLegacyLayout();
         int bindingIndex = rootSlot switch
         {
             1 => 1,
@@ -351,6 +372,7 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     public void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
         ThrowIfDisposed();
+        EnsureLegacyLayout();
         int bindingIndex = rootSlot switch
         {
             0 => 3,
@@ -373,6 +395,7 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     public void SetUnorderedAccessBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
         ThrowIfDisposed();
+        EnsureLegacyLayout();
         int bindingIndex = rootSlot switch
         {
             0 or 5 => VulkanBindingAbi.UnorderedAccessStart,
@@ -389,6 +412,7 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     public void SetTexture(uint slot, RhiTextureHandle texture)
     {
         ThrowIfDisposed();
+        EnsureLegacyLayout();
         _ = slot;
         if (!texture.IsValid)
         {
@@ -412,6 +436,192 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
         {
             SetRenderTargets(colorTargets[..colorTargetCount], depthTarget);
         }
+    }
+
+    /// <inheritdoc />
+    public void SetShaderConstants(uint group, uint binding, ReadOnlySpan<uint> values)
+    {
+        ThrowIfDisposed();
+        VulkanRhiDevice.ShaderBindingPlan plan = GetShaderBinding(group, binding);
+        if (plan.Binding.Kind != RhiBindingKind.UniformBuffer || plan.Binding.ByteSize == 0)
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} is not an inline constant block.", nameof(binding));
+        }
+
+        if ((ulong)values.Length * sizeof(uint) != plan.Binding.ByteSize)
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} requires exactly {plan.Binding.ByteSize} bytes.", nameof(values));
+        }
+
+        if (plan.UsesPushConstants)
+        {
+            VulkanRhiDevice.ShaderPipelineLayoutResource layout = _boundPipelineResource!.ShaderLayout!;
+            _owner.RecordPushConstants(
+                _commandBuffer,
+                layout.PipelineLayout,
+                layout.PushConstantStageFlags,
+                System.Runtime.InteropServices.MemoryMarshal.AsBytes(values));
+            _shaderBindingValues[plan.ValueIndex] = new VulkanRhiDevice.ShaderBindingValue(
+                VulkanRhiDevice.ShaderBindingValueKind.InlineConstants,
+                null!,
+                null!,
+                default,
+                0,
+                plan.Binding.ByteSize,
+                0,
+                0);
+            return;
+        }
+
+        ulong offset = _owner.AllocateShaderConstants(values, plan.Binding.ByteSize);
+        VulkanRhiDevice.ShaderBindingValue[] shaderValues = _shaderBindingValues;
+        shaderValues[plan.ValueIndex] = new VulkanRhiDevice.ShaderBindingValue(
+            VulkanRhiDevice.ShaderBindingValueKind.Buffer,
+            _owner.RootConstantsResource,
+            null!,
+            default,
+            offset,
+            plan.Binding.ByteSize,
+            checked((uint)offset),
+            0);
+        _shaderLayoutDirty = true;
+    }
+
+    /// <inheritdoc />
+    public void SetShaderBuffer(uint group, uint binding, RhiBindingKind kind, RhiBufferHandle buffer, ulong offsetBytes = 0)
+    {
+        ThrowIfDisposed();
+        VulkanRhiDevice.ShaderBindingPlan plan = GetShaderBinding(group, binding);
+        if (kind != plan.Binding.Kind ||
+            kind is not (RhiBindingKind.UniformBuffer or RhiBindingKind.ReadOnlyStorageBuffer or RhiBindingKind.ReadWriteStorageBuffer) ||
+            plan.Binding.ByteSize != 0)
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} is not a matching buffer resource.", nameof(kind));
+        }
+
+        if (!plan.Binding.HasDynamicOffset && offsetBytes != 0)
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} does not declare a dynamic offset.", nameof(offsetBytes));
+        }
+        VulkanRhiDevice.BufferResource resource = _owner.GetBuffer(buffer);
+        RhiBufferUsage requiredUsage = kind switch
+        {
+            RhiBindingKind.UniformBuffer => RhiBufferUsage.Constant,
+            RhiBindingKind.ReadOnlyStorageBuffer => RhiBufferUsage.ShaderResource,
+            RhiBindingKind.ReadWriteStorageBuffer => RhiBufferUsage.UnorderedAccess,
+            _ => RhiBufferUsage.None
+        };
+        if ((resource.Usage & requiredUsage) == 0)
+        {
+            throw new ArgumentException($"Buffer bound at {group}:{binding} does not have {requiredUsage} usage.", nameof(buffer));
+        }
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(offsetBytes, resource.Size);
+        ulong alignment = kind == RhiBindingKind.UniformBuffer
+            ? _owner.MinimumUniformBufferOffsetAlignment
+            : _owner.MinimumStorageBufferOffsetAlignment;
+        if (offsetBytes % alignment != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(offsetBytes), $"Vulkan buffer offsets must be aligned to {alignment} bytes.");
+        }
+
+        if (plan.Binding.HasDynamicOffset && offsetBytes > uint.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(offsetBytes), "Vulkan dynamic buffer offsets must fit in 32 bits.");
+        }
+
+        ulong rangeLimit = kind == RhiBindingKind.UniformBuffer
+            ? _owner.MaximumUniformBufferRange
+            : _owner.MaximumStorageBufferRange;
+        ulong range = Math.Min(resource.Size - offsetBytes, rangeLimit);
+        uint dynamicOffset = plan.Binding.HasDynamicOffset ? checked((uint)offsetBytes) : 0;
+        _shaderBindingValues[plan.ValueIndex] = new VulkanRhiDevice.ShaderBindingValue(
+            VulkanRhiDevice.ShaderBindingValueKind.Buffer,
+            resource,
+            null!,
+            default,
+            offsetBytes,
+            range,
+            dynamicOffset,
+            0);
+        _shaderLayoutDirty = true;
+    }
+
+    /// <inheritdoc />
+    public void SetShaderTexture(uint group, uint binding, RhiTextureHandle texture, bool writable = false)
+    {
+        ThrowIfDisposed();
+        VulkanRhiDevice.ShaderBindingPlan plan = GetShaderBinding(group, binding);
+        bool isStorage = plan.Binding.Kind == RhiBindingKind.StorageTexture2D;
+        if (writable != isStorage ||
+            (!writable && plan.Binding.Kind is not (RhiBindingKind.Texture2D or RhiBindingKind.DepthTexture2D)))
+        {
+            throw new ArgumentException($"Shader binding {group}:{binding} does not match the requested texture access.", nameof(writable));
+        }
+
+        VulkanRhiDevice.TextureResource resource = _owner.GetTexture(texture);
+        uint requiredUsage = writable ? VulkanNative.ImageStorage : VulkanNative.ImageSampled;
+        if ((resource.Usage & requiredUsage) == 0)
+        {
+            throw new ArgumentException($"Texture bound at {group}:{binding} does not have the required Vulkan image usage.", nameof(texture));
+        }
+
+        if (isStorage && plan.Binding.StorageFormat != RhiFormat.Unknown && plan.Binding.StorageFormat != resource.Format)
+        {
+            throw new ArgumentException($"Storage texture {group}:{binding} requires {plan.Binding.StorageFormat}, got {resource.Format}.", nameof(texture));
+        }
+        uint targetLayout = writable ? VulkanNative.ImageLayoutGeneral : VulkanNative.ImageLayoutShaderReadOnly;
+        bool resumeRendering = _rendering;
+        int colorTargetCount = _colorTargets.Count;
+        Span<RhiTextureHandle> colorTargets = stackalloc RhiTextureHandle[VulkanRhiDevice.ColorAttachmentLimit];
+        _colorTargets.CopyTo(colorTargets);
+        RhiTextureHandle depthTarget = _depthTarget;
+        if (resource.Layout != targetLayout)
+        {
+            EndRenderingIfActive();
+        }
+        _owner.RecordImageBarrier(_commandBuffer, resource, targetLayout);
+        if (resumeRendering && (colorTargetCount > 0 || depthTarget.IsValid) && !_rendering)
+        {
+            SetRenderTargets(colorTargets[..colorTargetCount], depthTarget);
+        }
+
+        _shaderBindingValues[plan.ValueIndex] = new VulkanRhiDevice.ShaderBindingValue(
+            VulkanRhiDevice.ShaderBindingValueKind.Texture,
+            null!,
+            resource,
+            default,
+            0,
+            0,
+            0,
+            targetLayout);
+        _shaderLayoutDirty = true;
+    }
+
+    /// <inheritdoc />
+    public void SetShaderSampler(uint group, uint binding, RhiBindingSamplerType sampler)
+    {
+        ThrowIfDisposed();
+        VulkanRhiDevice.ShaderBindingPlan plan = GetShaderBinding(group, binding);
+        RhiBindingSamplerType expected = plan.Binding.Kind == RhiBindingKind.ComparisonSampler
+            ? RhiBindingSamplerType.Comparison
+            : plan.Binding.SamplerType;
+        if (plan.Binding.Kind is not (RhiBindingKind.Sampler or RhiBindingKind.ComparisonSampler) ||
+            sampler == RhiBindingSamplerType.None || sampler != expected)
+        {
+            throw new ArgumentException($"Sampler does not match shader binding {group}:{binding}.", nameof(sampler));
+        }
+
+        _ = _owner.GetShaderSampler(sampler);
+        _shaderBindingValues[plan.ValueIndex] = new VulkanRhiDevice.ShaderBindingValue(
+            VulkanRhiDevice.ShaderBindingValueKind.Sampler,
+            null!,
+            null!,
+            sampler,
+            0,
+            0,
+            0,
+            0);
+        _shaderLayoutDirty = true;
     }
 
     /// <inheritdoc />
@@ -718,6 +928,48 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
 
     private void EnsureSet0Bound()
     {
+        if (_boundPipelineResource?.ShaderLayout is { } shaderLayout)
+        {
+            foreach (VulkanRhiDevice.ShaderBindingPlan plan in shaderLayout.Bindings)
+            {
+                if (plan.UsesPushConstants &&
+                    !_shaderBindingValues[plan.ValueIndex].IsSet)
+                {
+                    throw new InvalidOperationException(
+                        $"Inline constants at {plan.Binding.Group}:{plan.Binding.Binding} must be set before using the pipeline.");
+                }
+            }
+
+            if (!_shaderLayoutDirty)
+            {
+                return;
+            }
+
+            uint shaderBindPoint = _boundPipelineKind == RhiPipelineKind.Compute
+                ? VulkanNative.PipelineBindPointCompute
+                : VulkanNative.PipelineBindPointGraphics;
+            for (uint setIndex = 0; setIndex < shaderLayout.SetLayouts.Length; setIndex++)
+            {
+                VulkanRhiDevice.ShaderBindingPlan[] plans = shaderLayout.SetBindings[setIndex];
+                Span<uint> dynamicOffsets = _shaderDynamicOffsets;
+                ulong descriptorSet = _owner.AllocateShaderDescriptorSet(
+                    shaderLayout.SetLayouts[setIndex],
+                    plans,
+                    _shaderBindingValues,
+                    dynamicOffsets,
+                    out int dynamicOffsetCount);
+                _owner.BindShaderDescriptorSet(
+                    _commandBuffer,
+                    shaderLayout.PipelineLayout,
+                    shaderBindPoint,
+                    setIndex,
+                    descriptorSet,
+                    dynamicOffsets[..dynamicOffsetCount]);
+            }
+            _shaderLayoutDirty = false;
+            return;
+        }
+
         if (!_set0Dirty)
         {
             return;
@@ -729,6 +981,32 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
             : VulkanNative.PipelineBindPointGraphics;
         _owner.RecordBindRootSet(_commandBuffer, _rootOffset, _descriptorSet, bindPoint);
         _set0Dirty = false;
+    }
+
+    private VulkanRhiDevice.ShaderBindingPlan GetShaderBinding(uint group, uint binding)
+    {
+        VulkanRhiDevice.ShaderPipelineLayoutResource? layout = _boundPipelineResource?.ShaderLayout;
+        if (layout is null)
+        {
+            throw new InvalidOperationException("Shader layout setters require a pipeline created with a generated shader layout.");
+        }
+        for (int index = 0; index < layout.Bindings.Length; index++)
+        {
+            VulkanRhiDevice.ShaderBindingPlan plan = layout.Bindings[index];
+            if (plan.Binding.Group == group && plan.Binding.Binding == binding)
+            {
+                return plan;
+            }
+        }
+        throw new InvalidOperationException($"Active Vulkan shader layout does not declare binding {group}:{binding}.");
+    }
+
+    private void EnsureLegacyLayout()
+    {
+        if (_boundPipelineResource?.ShaderLayout is not null)
+        {
+            throw new InvalidOperationException("Use generated shader binding setters with a pipeline that declares ShaderLayout.");
+        }
     }
 
     private static VulkanNative.VkRenderingAttachmentInfo CreateRenderingAttachment(ulong imageView, uint layout) => new()

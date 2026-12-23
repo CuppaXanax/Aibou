@@ -5,6 +5,8 @@ namespace Aibou.Rhi;
 /// </summary>
 public sealed record RhiMeshPipelineDesc
 {
+    /// <summary>Gets the linked resource contract, or null for a low-level pipeline.</summary>
+    public RhiShaderLayout? ShaderLayout { get; init; }
     /// <summary>
     /// Optional compiled amplification shader bytecode (<c>as_6_5</c> or higher).
     /// </summary>
