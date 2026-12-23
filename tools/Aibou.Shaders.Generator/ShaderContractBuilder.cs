@@ -212,11 +212,22 @@ namespace Aibou.Shaders.Generator
                 program.EntryNames.Aggregate(0u, (features, entryName) =>
                     features | unchecked((uint)entriesWithIds.First(entry => entry.Name == entryName).RequiredFeatures)))).ToArray();
 
-            var surfaces = BuildSurfaces(type, name, contractId, programs, context, ref canEmit);
+            var surfaces = BuildSurfaces(
+                type,
+                contractId,
+                programs,
+                entryDescriptors,
+                context,
+                ref canEmit);
             var surfaceDescriptors = surfaces.Select(surface => new ShaderSurfaceDescriptor(
                 surface.AssetId,
                 surface.Name,
-                surface.ProgramNames.Select(programName => programs.First(program => program.Name == programName).AssetId).ToArray())).ToArray();
+                surface.ProgramNames.Select(programName => programs.First(program => program.Name == programName).AssetId).ToArray(),
+                (ShaderSurfaceFamily)surface.Family,
+                surface.Passes.Select(pass => new ShaderSurfacePassDescriptor(
+                    (ShaderSurfacePass)pass.Pass,
+                    programs.First(program => program.Name == pass.ProgramName).AssetId,
+                    logicalPath)).ToArray())).ToArray();
 
             foreach (AttributeData attribute in type.GetAttributes())
             {
@@ -693,14 +704,15 @@ namespace Aibou.Shaders.Generator
 
         private static List<SurfaceInfo> BuildSurfaces(
             INamedTypeSymbol type,
-            string logicalName,
             string contractId,
             IReadOnlyList<ProgramInfo> programs,
+            IReadOnlyList<ShaderContractEntry> descriptors,
             TranslationContext context,
             ref bool canEmit)
         {
             var result = new List<SurfaceInfo>();
             var accessorNames = new HashSet<string>(StringComparer.Ordinal);
+            var attributes = new Dictionary<string, AttributeData>(StringComparer.Ordinal);
             foreach (AttributeData attribute in type.GetAttributes())
             {
                 if (attribute.AttributeClass is not { Name: "ShaderSurfaceAttribute" } surfaceAttribute ||
@@ -712,16 +724,23 @@ namespace Aibou.Shaders.Generator
                 string surfaceName = attribute.ConstructorArguments.Length > 0
                     ? attribute.ConstructorArguments[0].Value as string ?? string.Empty
                     : string.Empty;
-                string[] programNames = attribute.ConstructorArguments.Length > 1
+                TypedConstant surfaceKind = attribute.ConstructorArguments.Length > 1
+                    ? attribute.ConstructorArguments[1]
+                    : default;
+                string[] programNames = surfaceKind.Kind == TypedConstantKind.Array
                     ? attribute.ConstructorArguments[1].Values.Select(value => value.Value as string ?? string.Empty).ToArray()
                     : Array.Empty<string>();
+                int family = surfaceKind.Type?.TypeKind == TypeKind.Enum && surfaceKind.Value is int familyValue
+                    ? familyValue
+                    : 0;
                 string id = ShaderStableIds.ForAttribute(attribute, "Surface", "surface/" + contractId + "/" + surfaceName, context);
                 if (string.IsNullOrWhiteSpace(surfaceName) ||
-                    programNames.Length == 0 ||
                     programNames.Distinct(StringComparer.Ordinal).Count() != programNames.Length ||
-                    programNames.Any(programName => !programs.Any(program => string.Equals(program.Name, programName, StringComparison.Ordinal))))
+                    programNames.Any(programName => !programs.Any(program => string.Equals(program.Name, programName, StringComparison.Ordinal))) ||
+                    (family != 0 && (family < (int)ShaderSurfaceFamily.Standard || family > (int)ShaderSurfaceFamily.Unlit)) ||
+                    (family == 0 && programNames.Length == 0))
                 {
-                    context.Report("AIBOU092", "Surface '" + surfaceName + "' must refer to existing, unique program names", attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation());
+                    context.Report("AIBOU092", "Surface '" + surfaceName + "' must declare a family or refer to existing, unique program names", attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation());
                     canEmit = false;
                     continue;
                 }
@@ -740,10 +759,151 @@ namespace Aibou.Shaders.Generator
                     continue;
                 }
 
-                result.Add(new SurfaceInfo(id, surfaceName, new EquatableArray<string>(programNames.ToImmutableArray())));
+                attributes[surfaceName] = attribute;
+                result.Add(new SurfaceInfo(
+                    id,
+                    surfaceName,
+                    family,
+                    new EquatableArray<string>(programNames.ToImmutableArray()),
+                    default));
+            }
+
+            foreach (AttributeData attribute in type.GetAttributes())
+            {
+                if (attribute.AttributeClass is not { Name: "ShaderSurfacePassAttribute" } passAttribute ||
+                    !TranslationContext.IsInShadersNamespace(passAttribute))
+                {
+                    continue;
+                }
+
+                string surfaceName = attribute.ConstructorArguments.Length > 0
+                    ? attribute.ConstructorArguments[0].Value as string ?? string.Empty
+                    : string.Empty;
+                int pass = attribute.ConstructorArguments.Length > 1 && attribute.ConstructorArguments[1].Value is int passValue
+                    ? passValue
+                    : -1;
+                string programName = attribute.ConstructorArguments.Length > 2
+                    ? attribute.ConstructorArguments[2].Value as string ?? string.Empty
+                    : string.Empty;
+                int surfaceIndex = result.FindIndex(surface => string.Equals(surface.Name, surfaceName, StringComparison.Ordinal));
+                if (surfaceIndex < 0 ||
+                    result[surfaceIndex].Family == 0 ||
+                    pass < (int)ShaderSurfacePass.ForwardMain ||
+                    pass > (int)ShaderSurfacePass.DepthPrePass ||
+                    !programs.Any(program => string.Equals(program.Name, programName, StringComparison.Ordinal)))
+                {
+                    context.Report("AIBOU098", "Surface pass override '" + surfaceName + "/" + pass + "' must reference a declared family surface and an existing program", attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation());
+                    canEmit = false;
+                    continue;
+                }
+
+                SurfaceInfo surfaceInfo = result[surfaceIndex];
+                if (surfaceInfo.Passes.Items.Any(existing => existing.Pass == pass))
+                {
+                    context.Report("AIBOU098", "Surface '" + surfaceName + "' declares pass '" + (ShaderSurfacePass)pass + "' more than once", attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation());
+                    canEmit = false;
+                    continue;
+                }
+
+                string accessorName = ShaderStableIds.IdentifierKey(surfaceName + "_" + (ShaderSurfacePass)pass);
+                if (!accessorNames.Add(accessorName))
+                {
+                    context.Report("AIBOU098", "Surface pass accessor name '" + surfaceName + "_" + (ShaderSurfacePass)pass + "' conflicts with another generated accessor", attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation());
+                    canEmit = false;
+                    continue;
+                }
+
+                result[surfaceIndex] = surfaceInfo with
+                {
+                    Passes = new EquatableArray<SurfacePassInfo>(
+                        surfaceInfo.Passes.Items.Add(new SurfacePassInfo(pass, programName)))
+                };
+            }
+
+            foreach (SurfaceInfo surface in result.Where(surface => surface.Passes.Count > 0))
+            {
+                if (!ValidateSurfacePasses(surface, programs, descriptors, out string? mismatch))
+                {
+                    context.Report("AIBOU098", mismatch ?? "Surface '" + surface.Name + "' contains an incompatible pass override",
+                        attributes.TryGetValue(surface.Name, out AttributeData? source)
+                            ? source.ApplicationSyntaxReference?.GetSyntax().GetLocation()
+                            : type.Locations.FirstOrDefault());
+                    canEmit = false;
+                }
             }
 
             return result;
+        }
+
+        private static bool ValidateSurfacePasses(
+            SurfaceInfo surface,
+            IReadOnlyList<ProgramInfo> programs,
+            IReadOnlyList<ShaderContractEntry> descriptors,
+            out string? mismatch)
+        {
+            mismatch = null;
+            var entriesByName = descriptors.ToDictionary(entry => entry.Name, StringComparer.Ordinal);
+            foreach (SurfacePassInfo pass in surface.Passes.Items)
+            {
+                ProgramInfo? program = programs.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Name, pass.ProgramName, StringComparison.Ordinal));
+                if (program is null || program.Kind != (int)ShaderProgramKind.Graphics)
+                {
+                    mismatch = "Surface '" + surface.Name + "' pass '" + (ShaderSurfacePass)pass.Pass + "' requires a graphics program";
+                    return false;
+                }
+
+                ShaderContractEntry[] composed = program.EntryNames.Items
+                    .Where(entriesByName.ContainsKey)
+                    .Select(name => entriesByName[name])
+                    .ToArray();
+                ShaderContractEntry[] pixels = composed.Where(entry => entry.Stage == ShaderContractStage.Pixel).ToArray();
+                ShaderContractEntry[] vertices = composed.Where(entry => entry.Stage == ShaderContractStage.Vertex).ToArray();
+                ShaderContractEntry[] meshes = composed.Where(entry => entry.Stage == ShaderContractStage.Mesh).ToArray();
+                ShaderContractEntry[] amplifications = composed
+                    .Where(entry => entry.Stage == ShaderContractStage.Amplification)
+                    .ToArray();
+                if (pixels.Length != 1 || vertices.Length > 1 || meshes.Length > 1 ||
+                    amplifications.Length > 1 || (vertices.Length == 0) == (meshes.Length == 0))
+                {
+                    mismatch = "Surface '" + surface.Name + "' pass '" + (ShaderSurfacePass)pass.Pass + "' must compose a vertex/pixel or mesh/pixel program";
+                    return false;
+                }
+
+                bool meshPass = meshes.Length == 1;
+                if ((pass.Pass == (int)ShaderSurfacePass.MeshletForward) != meshPass ||
+                    (amplifications.Length > 0 && !meshPass))
+                {
+                    mismatch = "Surface '" + surface.Name + "' pass '" + (ShaderSurfacePass)pass.Pass +
+                        "' must use a mesh program only for MeshletForward and a vertex program otherwise";
+                    return false;
+                }
+
+                if (vertices.Any(vertex => !ShaderSurfacePassRules.IsCompatibleVertexLayout(vertex.Signature.Inputs)))
+                {
+                    mismatch = "Surface '" + surface.Name + "' pass '" + (ShaderSurfacePass)pass.Pass +
+                        "' uses a vertex input not provided by the standard mesh vertex layout";
+                    return false;
+                }
+
+                int expectedTargets = ShaderSurfacePassRules.ExpectedColorAttachmentCount((ShaderSurfacePass)pass.Pass);
+                ShaderInterfaceVariable[] targets = pixels[0].Signature.Outputs
+                    .Where(output => string.Equals(output.SystemValue, "Target", StringComparison.Ordinal))
+                    .OrderBy(output => output.Location)
+                    .ToArray();
+                if (targets.Length != expectedTargets || targets.Where((target, index) => target.Location != index).Any())
+                {
+                    mismatch = "Surface '" + surface.Name + "' pass '" + (ShaderSurfacePass)pass.Pass +
+                        "' must declare color targets 0 through " + (expectedTargets - 1);
+                    if (expectedTargets == 0)
+                    {
+                        mismatch = "Surface '" + surface.Name + "' pass '" + (ShaderSurfacePass)pass.Pass + "' must not declare color targets";
+                    }
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static ShaderStageSignature BuildSignature(IMethodSymbol method, TranslationContext context)

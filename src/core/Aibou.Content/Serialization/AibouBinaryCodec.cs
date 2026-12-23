@@ -18,6 +18,7 @@ public static partial class AibouBinaryCodec
     private const byte GeneratedComponentAssetType = 127;
     /// <summary>The constant current schema version value.</summary>
     public const ushort CurrentSchemaVersion = 2;
+    private const ushort CurrentMaterialSchemaVersion = 3;
     private const ushort MinimumSupportedSchemaVersion = 1;
 
     /// <summary>Writes a generated component codec as a framed cooked asset.</summary>
@@ -72,7 +73,7 @@ public static partial class AibouBinaryCodec
     }
 
     /// <summary>
-    /// Writes a named-parameter material asset in schema version one.
+    /// Writes a named-parameter material asset in the current schema version.
     /// </summary>
     /// <param name="stream">Destination binary stream.</param>
     /// <param name="material">Material to serialize.</param>
@@ -80,7 +81,7 @@ public static partial class AibouBinaryCodec
     {
         using var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
         writer.Write(Magic);
-        writer.Write(CurrentSchemaVersion);
+        writer.Write(CurrentMaterialSchemaVersion);
         writer.Write((byte)3);
         writer.Write(material.Name);
         writer.Write((int)material.ShadingModel);
@@ -88,6 +89,17 @@ public static partial class AibouBinaryCodec
         if (material.ShaderTemplate is not null)
         {
             writer.Write(material.ShaderTemplate);
+        }
+        bool hasSurface = material.ShaderSurfaceContractId.HasValue && material.ShaderSurfaceId.HasValue;
+        if (material.ShaderSurfaceContractId.HasValue != material.ShaderSurfaceId.HasValue)
+        {
+            throw new InvalidDataException("Material shader surface contract and surface IDs must be specified together.");
+        }
+        writer.Write(hasSurface);
+        if (hasSurface)
+        {
+            writer.Write(material.ShaderSurfaceContractId!.Value.ToByteArray());
+            writer.Write(material.ShaderSurfaceId!.Value.ToByteArray());
         }
 
         writer.Write((int)material.BlendMode);
@@ -132,7 +144,7 @@ public static partial class AibouBinaryCodec
     }
 
     /// <summary>
-    /// Reads a named-parameter material asset in schema version one.
+    /// Reads a named-parameter material asset.
     /// </summary>
     /// <param name="stream">Source binary stream.</param>
     /// <returns>The reconstructed material.</returns>
@@ -145,7 +157,7 @@ public static partial class AibouBinaryCodec
         }
 
         ushort version = reader.ReadUInt16();
-        if (version is < MinimumSupportedSchemaVersion or > CurrentSchemaVersion)
+        if (version is < MinimumSupportedSchemaVersion or > CurrentMaterialSchemaVersion)
         {
             throw new InvalidDataException($"Unsupported .aiboubin schema version {version}.");
         }
@@ -158,6 +170,13 @@ public static partial class AibouBinaryCodec
         string name = reader.ReadString();
         var shading = (MaterialShadingModel)reader.ReadInt32();
         string? shader = reader.ReadBoolean() ? reader.ReadString() : null;
+        Guid? surfaceContractId = null;
+        Guid? surfaceId = null;
+        if (version >= 3 && reader.ReadBoolean())
+        {
+            surfaceContractId = new Guid(ReadExactBytes(reader, 16));
+            surfaceId = new Guid(ReadExactBytes(reader, 16));
+        }
         var blend = (MaterialBlendMode)reader.ReadInt32();
         MaterialCullMode? cull = reader.ReadBoolean() ? (MaterialCullMode)reader.ReadInt32() : null;
         bool doubleSided = reader.ReadBoolean();
@@ -174,6 +193,8 @@ public static partial class AibouBinaryCodec
             Name = name,
             ShadingModel = shading,
             ShaderTemplate = shader,
+            ShaderSurfaceContractId = surfaceContractId,
+            ShaderSurfaceId = surfaceId,
             BlendMode = blend,
             CullMode = cull,
             DoubleSided = doubleSided,
@@ -199,6 +220,17 @@ public static partial class AibouBinaryCodec
         }
 
         return material;
+    }
+
+    private static byte[] ReadExactBytes(BinaryReader reader, int count)
+    {
+        byte[] bytes = reader.ReadBytes(count);
+        if (bytes.Length != count)
+        {
+            throw new EndOfStreamException("Material shader surface identity is truncated.");
+        }
+
+        return bytes;
     }
 
     private static int ReadParameterCount(BinaryReader reader)

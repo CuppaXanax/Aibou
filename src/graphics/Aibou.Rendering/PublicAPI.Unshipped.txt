@@ -266,10 +266,15 @@ Aibou.Rendering.Materials.MaterialRegistry.MaterialRegistry(Aibou.Rendering.Shad
 Aibou.Rendering.Materials.MaterialRegistry.MaterialRegistry(Aibou.Rendering.Shaders.ShaderLibrary! shaderLibrary, Aibou.Content.IContentManager? content) -> void
 Aibou.Rendering.Materials.MaterialRegistry.RegisterInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle, Aibou.Rendering.Materials.MaterialInstance! instance) -> void
 Aibou.Rendering.Materials.MaterialRegistry.RegisterTemplate(Aibou.Rendering.Materials.MaterialTemplate! template) -> void
+Aibou.Rendering.Materials.MaterialRegistry.RegisterSurface(Aibou.Shaders.Contracts.ShaderSurfaceReference surface, Aibou.Shaders.GeneratedShaderModule! module) -> Aibou.Rendering.Materials.MaterialTemplate!
+Aibou.Rendering.Materials.MaterialRegistry.RegisterGraph(Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! asset, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel = Aibou.Rendering.Shaders.ShadingModelId.Pbr, Aibou.Rendering.Shaders.ShaderFeatureFlags? supportedFeatures = null) -> Aibou.Rendering.Materials.MaterialTemplate!
 Aibou.Rendering.Materials.MaterialRegistry.Resolve(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle, Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Rendering.Materials.MaterialInstance!
 Aibou.Rendering.Materials.MaterialRegistry.Resolve(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle, Aibou.Content.Assets.AibouMaterial! material, uint contentVersion) -> Aibou.Rendering.Materials.MaterialInstance!
 Aibou.Rendering.Materials.MaterialRegistry.TryGetInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle, out Aibou.Rendering.Materials.MaterialInstance? instance) -> bool
 Aibou.Rendering.Materials.MaterialRegistry.TryGetTemplate(string! name, out Aibou.Rendering.Materials.MaterialTemplate? template) -> bool
+Aibou.Rendering.Materials.MaterialRegistry.TryGetTemplate(Aibou.Shaders.Contracts.ShaderSurfaceReference surface, out Aibou.Rendering.Materials.MaterialTemplate? template) -> bool
+Aibou.Rendering.Materials.MaterialRegistry.TryGetGraphTemplate(string! assetId, out Aibou.Rendering.Materials.MaterialTemplate? template) -> bool
+Aibou.Rendering.Materials.MaterialRegistry.ResolveSurface(Aibou.Shaders.Contracts.ShaderSurfaceReference surface) -> Aibou.Rendering.Shaders.ShaderAsset!
 Aibou.Rendering.Materials.MaterialTemplate
 Aibou.Rendering.Materials.MaterialTemplate.DefaultCustomData.get -> Aibou.Rendering.Materials.MaterialCustomArray
 Aibou.Rendering.Materials.MaterialTemplate.DefaultParams.get -> Aibou.Rendering.Materials.MaterialGpuParams
@@ -692,9 +697,13 @@ Aibou.Rendering.RenderViewFlags.ObliqueProjection = 2 -> Aibou.Rendering.RenderV
 Aibou.Rendering.RenderViewFlags.StencilTestEqual = 4 -> Aibou.Rendering.RenderViewFlags
 Aibou.Rendering.RootSlots
 Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog
+Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.RegisterGraph(Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! graph, Aibou.Rhi.Shaders.Graph.ShaderGraphCompilation! compilation) -> Aibou.Rendering.Shaders.ShaderAsset!
+Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.RegisterSurface(Aibou.Shaders.Contracts.ShaderSurfaceReference surface, Aibou.Shaders.GeneratedShaderModule! module) -> Aibou.Rendering.Shaders.ShaderAsset!
 static Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.Create(Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter! emitter) -> Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog!
 Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.Shaders.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.Shaders.ShaderAsset!>!
 Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.SourceProvider.get -> Aibou.Rendering.Shaders.IShaderSourceProvider!
+Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.TryResolveGraph(string! assetId, out Aibou.Rendering.Shaders.ShaderAsset? shader) -> bool
+Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.TryResolveSurface(Aibou.Shaders.Contracts.ShaderSurfaceReference surface, out Aibou.Rendering.Shaders.ShaderAsset? shader) -> bool
 Aibou.Rendering.Shaders.BuiltInShaders
 Aibou.Rendering.Shaders.CompositeShaderSourceProvider
 Aibou.Rendering.Shaders.CompositeShaderSourceProvider.Append(Aibou.Rendering.Shaders.IShaderSourceProvider! provider) -> void
@@ -730,6 +739,7 @@ Aibou.Rendering.Shaders.PipelineVariantCache.CreatedCount.get -> int
 Aibou.Rendering.Shaders.PipelineVariantCache.Generation.get -> int
 Aibou.Rendering.Shaders.PipelineVariantCache.Get(in Aibou.Rendering.Shaders.PipelineVariantKey key) -> Aibou.Rhi.RhiPipelineHandle
 Aibou.Rendering.Shaders.PipelineVariantCache.InvalidateShader(ushort shaderId) -> int
+Aibou.Rendering.Shaders.PipelineVariantCache.InvalidateDependencies(System.Collections.Generic.IEnumerable<string!>! logicalPaths) -> int
 Aibou.Rendering.Shaders.PipelineVariantCache.LastReloadError.get -> string?
 Aibou.Rendering.Shaders.PipelineVariantCache.LastReloadErrors.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Aibou.Rendering.Shaders.PipelineVariantCache.MissCount.get -> int
@@ -756,6 +766,7 @@ Aibou.Rendering.Shaders.ShaderAsset
 Aibou.Rendering.Shaders.ShaderAsset.DefaultShadingModel.get -> Aibou.Rendering.Shaders.ShadingModelId
 Aibou.Rendering.Shaders.ShaderAsset.GetPass(Aibou.Rendering.Shaders.ShaderPassId pass) -> Aibou.Rendering.Shaders.ShaderPassSource?
 Aibou.Rendering.Shaders.ShaderAsset.Graph.get -> Aibou.Rhi.Shaders.Graph.ShaderGraph?
+Aibou.Rendering.Shaders.ShaderAsset.GraphAsset.get -> Aibou.Rhi.Shaders.Graph.ShaderGraphAsset?
 Aibou.Rendering.Shaders.ShaderAsset.GraphCompilation.get -> Aibou.Rhi.Shaders.Graph.ShaderGraphCompilation?
 Aibou.Rendering.Shaders.ShaderAsset.Id.get -> ushort
 Aibou.Rendering.Shaders.ShaderAsset.Name.get -> string!
@@ -783,10 +794,14 @@ Aibou.Rendering.Shaders.ShaderLibrary.InMemorySources.get -> Aibou.Rendering.Sha
 Aibou.Rendering.Shaders.ShaderLibrary.Pipelines.get -> Aibou.Rendering.Shaders.PipelineVariantCache!
 Aibou.Rendering.Shaders.ShaderLibrary.Preprocessor.get -> Aibou.Rendering.Shaders.ShaderPreprocessor!
 Aibou.Rendering.Shaders.ShaderLibrary.RegisterShaderGraph(Aibou.Rhi.Shaders.Graph.ShaderGraph! graph, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel = Aibou.Rendering.Shaders.ShadingModelId.Pbr, Aibou.Rendering.Shaders.ShaderFeatureFlags? supportedFeatures = null) -> Aibou.Rendering.Shaders.ShaderAsset!
+Aibou.Rendering.Shaders.ShaderLibrary.RegisterShaderGraph(Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! asset, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel = Aibou.Rendering.Shaders.ShadingModelId.Pbr, Aibou.Rendering.Shaders.ShaderFeatureFlags? supportedFeatures = null) -> Aibou.Rendering.Shaders.ShaderAsset!
 Aibou.Rendering.Shaders.ShaderLibrary.RegisterSurfaceShader(string! name, string! surfacePath, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel = Aibou.Rendering.Shaders.ShadingModelId.Pbr, Aibou.Rendering.Shaders.ShaderFeatureFlags? supportedFeatures = null) -> Aibou.Rendering.Shaders.ShaderAsset!
 Aibou.Rendering.Shaders.ShaderLibrary.ShaderLibrary(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Rendering.Shaders.IShaderSourceProvider? extraProvider = null, bool includeBuiltInShaders = true, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> void
 Aibou.Rendering.Shaders.ShaderLibrary.SourceProvider.get -> Aibou.Rendering.Shaders.CompositeShaderSourceProvider!
 Aibou.Rendering.Shaders.ShaderLibrary.UpdateShaderGraph(Aibou.Rhi.Shaders.Graph.ShaderGraph! graph) -> bool
+Aibou.Rendering.Shaders.ShaderLibrary.UpdateShaderGraph(Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! asset) -> bool
+Aibou.Rendering.Shaders.ShaderLibrary.TryReloadSource(string! logicalPath, string! source, out System.Collections.Generic.IReadOnlyList<string!>! errors) -> bool
+Aibou.Rendering.Shaders.ShaderLibrary.TryRemoveSource(string! logicalPath, out System.Collections.Generic.IReadOnlyList<string!>! errors) -> bool
 Aibou.Rendering.Shaders.ShaderLibrary.VariantCache.get -> Aibou.Rendering.Shaders.ShaderVariantCache!
 Aibou.Rendering.Shaders.ShaderPassId
 Aibou.Rendering.Shaders.ShaderPassId.Count = 7 -> Aibou.Rendering.Shaders.ShaderPassId
@@ -1371,11 +1386,15 @@ Aibou.Rendering.Materials.MaterialInstance.ToonUnlitShade.get -> float
 Aibou.Rendering.Materials.MaterialInstance.ToonUnlitShade.set -> void
 Aibou.Rendering.Materials.MaterialRegistry.RemoveInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle) -> bool
 Aibou.Rendering.Materials.MaterialRegistry.CanResolveTemplate(string! name) -> bool
+Aibou.Rendering.Materials.MaterialRegistry.CanResolveTemplate(Aibou.Shaders.Contracts.ShaderSurfaceReference surface) -> bool
+Aibou.Rendering.Materials.MaterialRegistry.CanResolveGraph(string! assetId) -> bool
 Aibou.Rendering.Materials.MaterialRegistry.InstanceCount.get -> int
 Aibou.Rendering.Materials.MaterialProfileOverrides
 Aibou.Rendering.Materials.MaterialProfileOverrides.MaterialProfileOverrides(Aibou.Rendering.RenderScene! scene, Aibou.Rendering.Materials.MaterialRegistry! registry, Aibou.Content.IContentManager! content) -> void
 Aibou.Rendering.Materials.MaterialProfileOverrides.ActiveCount.get -> int
 Aibou.Rendering.Materials.MaterialProfileOverrides.Apply(uint instanceId, Aibou.Rendering.Materials.MaterialRenderProfile profile, Aibou.Rendering.Materials.ToonSubsurfaceSettings? subsurface = null, string? customTemplate = null) -> Aibou.Rendering.Materials.MaterialInstance!
+Aibou.Rendering.Materials.MaterialProfileOverrides.Apply(uint instanceId, Aibou.Rendering.Materials.MaterialRenderProfile profile, Aibou.Shaders.Contracts.ShaderSurfaceReference customSurface, Aibou.Rendering.Materials.ToonSubsurfaceSettings? subsurface = null) -> Aibou.Rendering.Materials.MaterialInstance!
+Aibou.Rendering.Materials.MaterialProfileOverrides.Apply(uint instanceId, Aibou.Rendering.Materials.MaterialRenderProfile profile, Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! customGraph, Aibou.Rendering.Materials.ToonSubsurfaceSettings? subsurface = null) -> Aibou.Rendering.Materials.MaterialInstance!
 Aibou.Rendering.Materials.MaterialProfileOverrides.Clear(uint instanceId) -> bool
 Aibou.Rendering.Materials.MaterialProfileOverrides.ClearAll() -> void
 Aibou.Rendering.Materials.MaterialProfileOverrides.Dispose() -> void
@@ -1402,6 +1421,7 @@ Aibou.Rendering.Materials.IShaderSurfaceResolver
 Aibou.Rendering.Materials.IShaderSurfaceResolver.ResolveSurface(Aibou.Shaders.Contracts.ShaderSurfaceReference surface) -> Aibou.Rendering.Shaders.ShaderAsset!
 Aibou.Rendering.Materials.MaterialTemplate.Surface.get -> Aibou.Shaders.Contracts.ShaderSurfaceReference?
 Aibou.Rendering.Materials.MaterialTemplate.WithPass(Aibou.Rendering.Shaders.ShaderPassId pass, Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program) -> Aibou.Rendering.Materials.MaterialTemplate!
+Aibou.Rendering.Materials.MaterialTemplate.WithPass(Aibou.Shaders.Contracts.ShaderSurfacePassReference pass, Aibou.Shaders.GeneratedShaderModule! module) -> Aibou.Rendering.Materials.MaterialTemplate!
 Aibou.Rendering.Shaders.ShaderAsset.GetProgramReference(Aibou.Rendering.Shaders.ShaderPassId pass) -> Aibou.Shaders.Contracts.ShaderProgramReference?
 Aibou.Rendering.Shaders.ShaderAsset.SetPass(Aibou.Rendering.Shaders.ShaderPassId pass, Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program) -> void
 Aibou.Rendering.Shaders.ShaderPipelineFactory

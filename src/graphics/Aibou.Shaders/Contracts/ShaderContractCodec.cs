@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Aibou.Shaders;
 
 namespace Aibou.Shaders.Contracts;
 
@@ -275,10 +276,66 @@ static class ShaderContractCodec
             AddId(ids, surface.AssetId, "surface");
             RequireName(surface.Name, "surface");
             if (surface.ProgramIds.Distinct(StringComparer.Ordinal).Count() != surface.ProgramIds.Count
-                || surface.ProgramIds.Any(id => contract.FindProgram(id) is null))
+                || surface.ProgramIds.Any(id => contract.FindProgram(id) is null)
+                || !Enum.IsDefined(typeof(ShaderSurfaceFamily), surface.Family)
+                || (surface.Passes.Count > 0 && surface.Family == ShaderSurfaceFamily.None)
+                || surface.Passes.Select(value => value.Pass).Distinct().Count() != surface.Passes.Count
+                || surface.Passes.Any(value => value.LogicalPath is not null && string.IsNullOrWhiteSpace(value.LogicalPath)))
             {
                 throw new ArgumentException("Shader surface descriptor references an unknown or duplicate program.", nameof(contract));
             }
+
+            foreach (ShaderSurfacePassDescriptor pass in surface.Passes)
+            {
+                if (!Enum.IsDefined(typeof(ShaderSurfacePass), pass.Pass)
+                    || contract.FindProgram(pass.ProgramId) is not { Kind: ShaderProgramKind.Graphics } program)
+                {
+                    throw new ArgumentException("Shader surface pass must reference a known graphics program.", nameof(contract));
+                }
+
+                ShaderContractEntry[] programEntries = program.EntryIds
+                    .Select(id => contract.FindEntry(id)!)
+                    .ToArray();
+                ShaderContractEntry[] pixels = programEntries.Where(entry => entry.Stage == ShaderContractStage.Pixel).ToArray();
+                ShaderContractEntry[] vertices = programEntries.Where(entry => entry.Stage == ShaderContractStage.Vertex).ToArray();
+                ShaderContractEntry[] meshes = programEntries.Where(entry => entry.Stage == ShaderContractStage.Mesh).ToArray();
+                ShaderContractEntry[] amplifications = programEntries
+                    .Where(entry => entry.Stage == ShaderContractStage.Amplification)
+                    .ToArray();
+                if (pixels.Length != 1 || vertices.Length > 1 || meshes.Length > 1 ||
+                    amplifications.Length > 1 || (vertices.Length == 0) == (meshes.Length == 0))
+                {
+                    throw new ArgumentException("Shader surface pass must contain a vertex/pixel or mesh/pixel graphics composition.", nameof(contract));
+                }
+
+                bool meshPass = meshes.Length == 1;
+                if ((pass.Pass == ShaderSurfacePass.MeshletForward) != meshPass ||
+                    (amplifications.Length > 0 && !meshPass))
+                {
+                    throw new ArgumentException(
+                        "Only the meshlet-forward surface pass may use a mesh shader; all other surface passes require a vertex shader.", nameof(contract));
+                }
+
+                if (vertices.Any(vertex => !ShaderSurfacePassRules.IsCompatibleVertexLayout(vertex.Signature.Inputs)))
+                {
+                    throw new ArgumentException(
+                        "Shader surface pass has a vertex input not provided by the standard mesh vertex layout.", nameof(contract));
+                }
+
+                ShaderContractEntry pixel = pixels[0];
+                ShaderInterfaceVariable[] targets = pixel.Signature.Outputs
+                    .Where(value => string.Equals(value.SystemValue, "Target", StringComparison.Ordinal))
+                    .OrderBy(value => value.Location)
+                    .ToArray();
+                int expectedTargetCount = ShaderSurfacePassRules.ExpectedColorAttachmentCount(pass.Pass);
+                if (targets.Length != expectedTargetCount ||
+                    targets.Where((target, index) => target.Location != index).Any())
+                {
+                    throw new ArgumentException(
+                        "Shader surface pass '" + pass.Pass + "' has an incompatible color attachment signature.", nameof(contract));
+                }
+            }
+
         }
 
         foreach (ShaderContractEntry entry in contract.Entries)
@@ -531,6 +588,8 @@ static class ShaderContractCodec
         Property(json, "assetId", value.AssetId);
         Property(json, "name", value.Name);
         Property(json, "programIds", value.ProgramIds);
+        Property(json, "family", value.Family.ToString());
+        Property(json, "passes", value.Passes.OrderBy(pass => pass.Pass), WriteSurfacePass);
         TrimComma(json);
         json.Append('}');
     }
@@ -538,11 +597,35 @@ static class ShaderContractCodec
     private static ShaderSurfaceDescriptor ReadSurface(object? value, string path)
     {
         Dictionary<string, object?> item = AsObject(value, path);
-        CheckFields(item, "assetId", "name", "programIds");
+        CheckFields(item, "assetId", "name", "programIds", "family", "passes");
         return new ShaderSurfaceDescriptor(
             AsString(Required(item, "assetId"), path + ".assetId"),
             AsString(Required(item, "name"), path + ".name"),
-            AsStringArray(Required(item, "programIds"), path + ".programIds"));
+            AsStringArray(Required(item, "programIds"), path + ".programIds"),
+            AsEnum<ShaderSurfaceFamily>(Required(item, "family"), path + ".family"),
+            AsArray(Required(item, "passes"), path + ".passes")
+                .Select((pass, index) => ReadSurfacePass(pass, path + ".passes[" + index + "]"))
+                .ToArray());
+    }
+
+    private static void WriteSurfacePass(StringBuilder json, ShaderSurfacePassDescriptor value)
+    {
+        json.Append('{');
+        Property(json, "pass", value.Pass.ToString());
+        Property(json, "programId", value.ProgramId);
+        Property(json, "logicalPath", value.LogicalPath);
+        TrimComma(json);
+        json.Append('}');
+    }
+
+    private static ShaderSurfacePassDescriptor ReadSurfacePass(object? value, string path)
+    {
+        Dictionary<string, object?> item = AsObject(value, path);
+        CheckFields(item, "pass", "programId", "logicalPath");
+        return new ShaderSurfacePassDescriptor(
+            AsEnum<ShaderSurfacePass>(Required(item, "pass"), path + ".pass"),
+            AsString(Required(item, "programId"), path + ".programId"),
+            AsNullableString(Required(item, "logicalPath"), path + ".logicalPath"));
     }
 
     private static void Property(StringBuilder json, string name, string? value)

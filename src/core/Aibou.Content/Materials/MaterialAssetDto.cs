@@ -26,6 +26,10 @@ public sealed class MaterialAssetDto
     [JsonPropertyName("template")]
     public string? Template { get; set; }
 
+    /// <summary>Gets or sets the stable generated shader surface identity.</summary>
+    [JsonPropertyName("surface")]
+    public MaterialAssetSurfaceDto? Surface { get; set; }
+
     /// <summary>
     /// Gets or sets the material blend mode.
     /// </summary>

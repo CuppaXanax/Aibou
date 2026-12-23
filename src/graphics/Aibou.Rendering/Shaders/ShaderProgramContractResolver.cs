@@ -73,6 +73,12 @@ internal static class ShaderProgramContractResolver
     internal static ShaderPassSource CreatePassSource(
         GeneratedShaderModule module,
         ShaderProgramReference reference)
+        => CreatePassSource(module, reference, logicalPathOverride: null);
+
+    private static ShaderPassSource CreatePassSource(
+        GeneratedShaderModule module,
+        ShaderProgramReference reference,
+        string? logicalPathOverride)
     {
         ShaderContract contract = GetContract(module);
         ResolvedShaderProgram resolved = ResolveProgram(module, reference);
@@ -123,15 +129,16 @@ internal static class ShaderProgramContractResolver
                 $"Graphics shader program '{program.Name}' must contain either a vertex/pixel pair or a mesh/pixel pair.");
         }
 
-        if (contract.LogicalPath is null)
+        string? logicalPath = ResolveLogicalPath(module, contract, logicalPathOverride);
+        if (string.IsNullOrWhiteSpace(logicalPath))
         {
             throw new InvalidOperationException(
-                $"Shader contract '{contract.Name}' does not declare a logical source path.");
+                $"Shader contract '{contract.Name}' does not declare a logical source path for program '{program.Name}'.");
         }
 
         var source = new ShaderPassSource
         {
-            LogicalPath = contract.LogicalPath,
+            LogicalPath = logicalPath,
             RequiredFeatures = (ShaderFeature)(contract.RequiredFeatures | program.RequiredFeatures),
             PixelEntryPoint = pixel.Name,
             AmplificationEntryPoint = amplification?.Name,
@@ -140,6 +147,93 @@ internal static class ShaderProgramContractResolver
         return vertex is not null
             ? source with { VertexEntryPoint = vertex.Name }
             : source with { MeshEntryPoint = mesh!.Name };
+    }
+
+    internal static ShaderPassSource CreatePassSource(
+        GeneratedShaderModule module,
+        ShaderSurfacePassReference reference)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        ShaderContract contract = GetContract(module);
+        ValidateContractId(contract, reference.Surface.ContractAssetId);
+        ValidateContractId(contract, reference.Program.ContractAssetId);
+
+        ShaderSurfaceDescriptor surface = contract.FindSurface(reference.Surface.SurfaceId)
+            ?? throw new InvalidOperationException(
+                $"Shader contract '{contract.Name}' does not define surface '{reference.Surface.SurfaceId:D}'.");
+        if (surface.Family == ShaderSurfaceFamily.None)
+        {
+            throw new InvalidOperationException(
+                $"Shader surface '{surface.Name}' does not inherit a standard rendering pass family.");
+        }
+
+        ShaderSurfacePassDescriptor pass = surface.Passes.FirstOrDefault(candidate => candidate.Pass == reference.Pass)
+            ?? throw new InvalidOperationException(
+                $"Shader surface '{surface.Name}' does not declare a '{reference.Pass}' pass override.");
+        if (!string.Equals(pass.ProgramId, reference.Program.ProgramId.ToString("D"), StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"Shader surface '{surface.Name}' maps '{reference.Pass}' to program '{pass.ProgramId}', not '{reference.Program.ProgramId:D}'.");
+        }
+
+        if (pass.LogicalPath is not null && string.IsNullOrWhiteSpace(pass.LogicalPath))
+        {
+            throw new InvalidOperationException(
+                $"Shader surface '{surface.Name}' pass '{reference.Pass}' declares an empty logical path.");
+        }
+
+        return CreatePassSource(module, reference.Program, pass.LogicalPath);
+    }
+
+    private static string? ResolveLogicalPath(
+        GeneratedShaderModule module,
+        ShaderContract contract,
+        string? logicalPathOverride)
+    {
+        if (!string.IsNullOrWhiteSpace(logicalPathOverride))
+        {
+            return logicalPathOverride;
+        }
+
+        if (!string.IsNullOrWhiteSpace(contract.LogicalPath))
+        {
+            return contract.LogicalPath;
+        }
+
+        GeneratedShaderArtifact? artifact = module.Artifacts.FirstOrDefault(candidate =>
+            (candidate.Language is ShaderLanguage.Hlsl or ShaderLanguage.Wgsl) && candidate.EntryIds.Count == 0)
+            ?? module.Artifacts.FirstOrDefault(candidate => candidate.Language is ShaderLanguage.Hlsl or ShaderLanguage.Wgsl);
+        if (artifact is not null)
+        {
+            string path = artifact.LogicalPath.Replace('\\', '/');
+            if (path.StartsWith("Hlsl/", StringComparison.Ordinal))
+            {
+                path = path.Substring("Hlsl/".Length);
+            }
+            else if (path.StartsWith("Wgsl/", StringComparison.Ordinal))
+            {
+                path = path.Substring("Wgsl/".Length);
+            }
+
+            int entries = path.IndexOf("/entries/", StringComparison.Ordinal);
+            if (entries >= 0)
+            {
+                path = path.Substring(0, entries);
+            }
+
+            if (path.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith(".wgsl", StringComparison.OrdinalIgnoreCase))
+            {
+                path = path[..^5];
+            }
+
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                return path;
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(module.Name) ? contract.Name : module.Name;
     }
 
     internal static ShaderContract GetContract(GeneratedShaderModule module) =>

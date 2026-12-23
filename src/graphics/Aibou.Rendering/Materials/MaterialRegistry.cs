@@ -7,13 +7,16 @@ using Aibou.Core.Reload;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.Materials;
+using Aibou.Rhi.Shaders.Graph;
+using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 
 namespace Aibou.Rendering.Materials;
 
 /// <summary>
 /// Manages registered <see cref="MaterialTemplate"/> definitions and lazily resolves <see cref="AibouMaterial"/> content assets into render-side <see cref="MaterialInstance"/> objects.
 /// </summary>
-public sealed class MaterialRegistry
+public sealed class MaterialRegistry : IShaderSurfaceResolver
 {
     private struct CachedInstance
     {
@@ -24,6 +27,9 @@ public sealed class MaterialRegistry
     private readonly ShaderLibrary _shaderLibrary;
     private readonly IContentManager? _content;
     private readonly Dictionary<string, MaterialTemplate> _templates = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<ShaderSurfaceReference, MaterialTemplate> _surfaceTemplates = new();
+    private readonly Dictionary<string, MaterialTemplate> _graphTemplates = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ShaderGraphAsset> _graphAssets = new(StringComparer.Ordinal);
     private readonly Dictionary<uint, CachedInstance> _instances = new();
 
     /// <summary>
@@ -78,13 +84,132 @@ public sealed class MaterialRegistry
     }
 
     /// <summary>
+    /// Registers a generated surface by stable identity, inheriting its declared built-in pass family and applying
+    /// only the typed pass overrides present in its shader contract.
+    /// </summary>
+    /// <param name="surface">The stable generated surface reference.</param>
+    /// <param name="module">The generated module containing the surface contract and override programs.</param>
+    /// <returns>The registered material template.</returns>
+    public MaterialTemplate RegisterSurface(ShaderSurfaceReference surface, GeneratedShaderModule module)
+    {
+        if (_surfaceTemplates.TryGetValue(surface, out MaterialTemplate? existing))
+        {
+            return existing;
+        }
+
+        ShaderSurfaceComposition composition = ShaderSurfaceComposition.Resolve(
+            surface,
+            module,
+            _shaderLibrary.AllAssets);
+        if (_templates.ContainsKey(composition.Name) || _shaderLibrary.FindByName(composition.Name) is not null)
+        {
+            throw new InvalidOperationException(
+                $"Shader surface template '{composition.Name}' is already registered. Surface names must be unique within the material catalog.");
+        }
+
+        ShaderAsset shader = _shaderLibrary.RegisterSurfaceShader(
+            composition.Name,
+            composition.Family.SurfacePath
+                ?? throw new InvalidOperationException($"Built-in surface family '{composition.Family.Name}' has no surface path."),
+            composition.Family.DefaultShadingModel,
+            composition.Family.SupportedFeatures);
+        composition.ApplyTo(shader);
+        composition.RegisterGeneratedSources(module, _shaderLibrary.InMemorySources);
+
+        _surfaceTemplates.Add(surface, new MaterialTemplate(composition.Name, shader, composition.Family.DefaultShadingModel));
+        MaterialTemplate template;
+        try
+        {
+            template = MaterialTemplate.From(surface, this);
+        }
+        catch
+        {
+            _surfaceTemplates.Remove(surface);
+            throw;
+        }
+        _templates.Add(template.Name, template);
+        _surfaceTemplates[surface] = template;
+        return template;
+    }
+
+    /// <summary>
+    /// Registers a bounded graph asset and resolves materials by its stable asset ID as well as its display name.
+    /// </summary>
+    /// <param name="asset">The serialized, bounded shader graph asset.</param>
+    /// <param name="defaultShadingModel">The lighting model applied to the graph surface.</param>
+    /// <param name="supportedFeatures">The shader features supported by the graph surface.</param>
+    /// <returns>The registered material template.</returns>
+    public MaterialTemplate RegisterGraph(
+        ShaderGraphAsset asset,
+        ShadingModelId defaultShadingModel = ShadingModelId.Pbr,
+        ShaderFeatureFlags? supportedFeatures = null)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        if (_graphAssets.TryGetValue(asset.AssetId, out ShaderGraphAsset? previous))
+        {
+            if (previous.Graph.ContentHash != asset.Graph.ContentHash ||
+                !previous.Dependencies.SequenceEqual(asset.Dependencies))
+            {
+                throw new InvalidOperationException(
+                    $"Shader graph asset ID '{asset.AssetId}' is already registered with different graph content or dependencies.");
+            }
+
+            return _graphTemplates[asset.AssetId];
+        }
+
+        if (_templates.TryGetValue(asset.AssetId, out MaterialTemplate? idCollision) &&
+            !string.Equals(idCollision.Name, asset.Graph.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Shader graph asset ID '{asset.AssetId}' conflicts with registered material template '{idCollision.Name}'.");
+        }
+
+        if (_templates.TryGetValue(asset.Graph.Name, out MaterialTemplate? namedTemplate) &&
+            namedTemplate.Shader.Graph?.ContentHash != asset.Graph.ContentHash)
+        {
+            throw new InvalidOperationException(
+                $"Shader graph name '{asset.Graph.Name}' conflicts with a registered material template.");
+        }
+
+        ShaderAsset shader = _shaderLibrary.RegisterShaderGraph(asset, defaultShadingModel, supportedFeatures);
+        MaterialTemplate template = namedTemplate is not null && ReferenceEquals(namedTemplate.Shader, shader)
+            ? namedTemplate
+            : new MaterialTemplate(asset.Graph.Name, shader, shader.DefaultShadingModel);
+        _templates[template.Name] = template;
+        _graphAssets.Add(asset.AssetId, asset);
+        _graphTemplates.Add(asset.AssetId, template);
+        return template;
+    }
+
+    /// <summary>
     /// Attempts to look up a registered material template by name.
     /// </summary>
     /// <param name="name">The template name.</param>
     /// <param name="template">Receives the template when found.</param>
     /// <returns><see langword="true"/> if found; otherwise <see langword="false"/>.</returns>
     public bool TryGetTemplate(string name, out MaterialTemplate? template) =>
-        _templates.TryGetValue(name, out template);
+        _graphTemplates.TryGetValue(name, out template) || _templates.TryGetValue(name, out template);
+
+    /// <summary>Attempts to look up a registered material template by stable generated surface identity.</summary>
+    /// <param name="surface">The generated surface reference.</param>
+    /// <param name="template">Receives the template when found.</param>
+    /// <returns><see langword="true"/> if found; otherwise <see langword="false"/>.</returns>
+    public bool TryGetTemplate(ShaderSurfaceReference surface, out MaterialTemplate? template) =>
+        _surfaceTemplates.TryGetValue(surface, out template);
+
+    /// <summary>Attempts to look up a registered graph template by stable asset ID.</summary>
+    /// <param name="assetId">The stable graph asset ID.</param>
+    /// <param name="template">Receives the template when found.</param>
+    /// <returns><see langword="true"/> if found; otherwise <see langword="false"/>.</returns>
+    public bool TryGetGraphTemplate(string assetId, out MaterialTemplate? template) =>
+        _graphTemplates.TryGetValue(assetId, out template);
+
+    /// <inheritdoc />
+    public ShaderAsset ResolveSurface(ShaderSurfaceReference surface) =>
+        _surfaceTemplates.TryGetValue(surface, out MaterialTemplate? template)
+            ? template.Shader
+            : throw new InvalidOperationException(
+                $"Shader surface '{surface.SurfaceId:D}' from contract '{surface.ContractAssetId:D}' is not registered.");
 
     /// <summary>
     /// Associates an explicit <see cref="MaterialInstance"/> with a content material handle.
@@ -165,26 +290,48 @@ public sealed class MaterialRegistry
             return existing.Instance;
         }
 
-        string templateName = !string.IsNullOrWhiteSpace(material.ShaderTemplate)
-            ? material.ShaderTemplate
-            : material.ShadingModel switch
-            {
-                MaterialShadingModel.MToon => "Aibou/MToon",
-                MaterialShadingModel.Unlit => "Aibou/Unlit",
-                _ => "Aibou/Standard"
-            };
-
-        if (!_templates.TryGetValue(templateName, out var template))
+        MaterialTemplate template;
+        if (material.ShaderSurfaceContractId.HasValue || material.ShaderSurfaceId.HasValue)
         {
-            ShaderAsset? customShader = _shaderLibrary.FindByName(templateName);
-            if (customShader is not null)
+            if (material.ShaderSurfaceContractId is not { } stableContractId ||
+                material.ShaderSurfaceId is not { } stableSurfaceId ||
+                stableContractId == Guid.Empty ||
+                stableSurfaceId == Guid.Empty)
             {
-                template = new MaterialTemplate(templateName, customShader, customShader.DefaultShadingModel);
-                _templates[templateName] = template;
+                throw new InvalidDataException("Material shader surface contract and surface IDs must be a non-empty pair.");
             }
-            else
+
+            ShaderSurfaceReference surface = new(stableContractId, stableSurfaceId);
+            if (!_surfaceTemplates.TryGetValue(surface, out template!))
             {
-                template = _templates[ShaderLibrary.StandardTemplateName];
+                throw new InvalidDataException(
+                    $"Material references unregistered shader surface '{stableContractId:D}/{stableSurfaceId:D}'.");
+            }
+        }
+        else
+        {
+            string templateName = !string.IsNullOrWhiteSpace(material.ShaderTemplate)
+                ? material.ShaderTemplate
+                : material.ShadingModel switch
+                {
+                    MaterialShadingModel.MToon => "Aibou/MToon",
+                    MaterialShadingModel.Unlit => "Aibou/Unlit",
+                    _ => "Aibou/Standard"
+                };
+
+            if (!_graphTemplates.TryGetValue(templateName, out template!) &&
+                !_templates.TryGetValue(templateName, out template!))
+            {
+                ShaderAsset? customShader = _shaderLibrary.FindByName(templateName);
+                if (customShader is not null)
+                {
+                    template = new MaterialTemplate(templateName, customShader, customShader.DefaultShadingModel);
+                    _templates[templateName] = template;
+                }
+                else
+                {
+                    throw new InvalidDataException($"Material references unregistered shader template or graph asset ID '{templateName}'.");
+                }
             }
         }
 
@@ -473,8 +620,21 @@ public sealed class MaterialRegistry
     /// <param name="name">The template name.</param>
     /// <returns><see langword="true"/> if <see cref="Resolve(AssetHandle{AibouMaterial}, AibouMaterial)"/> would use the template.</returns>
     public bool CanResolveTemplate(string name) =>
-        !string.IsNullOrWhiteSpace(name) && (_templates.ContainsKey(name) || _shaderLibrary.FindByName(name) is not null);
+        !string.IsNullOrWhiteSpace(name) &&
+        (_graphTemplates.ContainsKey(name) || _templates.ContainsKey(name) || _shaderLibrary.FindByName(name) is not null);
+
+    /// <summary>Determines whether a stable generated surface has been registered.</summary>
+    /// <param name="surface">The generated surface reference.</param>
+    /// <returns><see langword="true"/> if the surface is registered; otherwise <see langword="false"/>.</returns>
+    public bool CanResolveTemplate(ShaderSurfaceReference surface) => _surfaceTemplates.ContainsKey(surface);
+
+    /// <summary>Determines whether a stable graph asset ID has been registered.</summary>
+    /// <param name="assetId">The stable graph asset ID.</param>
+    /// <returns><see langword="true"/> if the graph is registered; otherwise <see langword="false"/>.</returns>
+    public bool CanResolveGraph(string assetId) =>
+        !string.IsNullOrWhiteSpace(assetId) && _graphTemplates.ContainsKey(assetId);
 
     /// <summary>Gets the number of cached material instances.</summary>
     public int InstanceCount => _instances.Count;
+
 }

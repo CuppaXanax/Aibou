@@ -140,6 +140,32 @@ public sealed class MaterialTemplate
         return new MaterialTemplate(this, shader);
     }
 
+    /// <summary>Returns a template whose declared surface-family pass is backed by its generated override program.</summary>
+    public MaterialTemplate WithPass(ShaderSurfacePassReference pass, GeneratedShaderModule module)
+    {
+        if (Surface is { } surface && surface != pass.Surface)
+        {
+            throw new InvalidOperationException(
+                $"Surface pass override '{pass.Pass}' belongs to surface '{pass.Surface.SurfaceId:D}', not template surface '{surface.SurfaceId:D}'.");
+        }
+
+        ShaderPassId renderingPass = pass.Pass switch
+        {
+            ShaderSurfacePass.ForwardMain => ShaderPassId.ForwardMain,
+            ShaderSurfacePass.Transparent => ShaderPassId.Transparent,
+            ShaderSurfacePass.ShadowCaster => ShaderPassId.ShadowCaster,
+            ShaderSurfacePass.RsmCaster => ShaderPassId.RsmCaster,
+            ShaderSurfacePass.MeshletForward => ShaderPassId.MeshletForward,
+            ShaderSurfacePass.Outline => ShaderPassId.Outline,
+            ShaderSurfacePass.DepthPrePass => ShaderPassId.DepthPrePass,
+            _ => throw new ArgumentOutOfRangeException(nameof(pass), "The surface pass is not supported by the rendering API.")
+        };
+
+        ShaderPassSource source = ShaderProgramContractResolver.CreatePassSource(module, pass);
+        ShaderAsset shader = Shader.CloneWithPass(renderingPass, source, pass.Program);
+        return new MaterialTemplate(this, shader);
+    }
+
     private void RegisterGraphParams(ShaderGraph graph)
     {
         foreach (ShaderGraphParameter parameter in graph.Parameters)

@@ -15,6 +15,29 @@ internal sealed class GameShaderManifest
     public SortedDictionary<string, GeneratedShaderModule> Modules { get; } = new(StringComparer.Ordinal);
     public string Identity { get; }
 
+    internal bool TryResolveSurface(
+        ShaderSurfaceReference reference,
+        out ShaderContract? contract,
+        out ShaderSurfaceDescriptor? surface,
+        out GeneratedShaderModule? module)
+    {
+        contract = null;
+        surface = null;
+        module = null;
+        if (reference.ContractAssetId == Guid.Empty || reference.SurfaceId == Guid.Empty ||
+            !Contracts.TryGetValue(reference.ContractAssetId.ToString("D"), out contract) ||
+            (surface = contract.FindSurface(reference.SurfaceId)) is null ||
+            !Modules.TryGetValue(contract.Name, out module))
+        {
+            contract = null;
+            surface = null;
+            module = null;
+            return false;
+        }
+
+        return true;
+    }
+
     public GameShaderManifest(IEnumerable<string> assemblies)
     {
         var contractDescriptors = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -74,7 +97,7 @@ internal sealed class GameShaderManifest
                 contractDescriptors.Add(contract.AssetId, descriptor);
                 contractSources.Add(contract.AssetId, sources);
 
-                if (contract.Kind == ShaderContractKind.Program)
+                if (contract.Kind == ShaderContractKind.Program || contract.Surfaces.Count > 0)
                 {
                     GeneratedShaderModule module = CreateModule(contract, sources, typeName, assemblyName);
                     if (BuiltInShaders.FindModule(module.Name) is not null || !Modules.TryAdd(module.Name, module))

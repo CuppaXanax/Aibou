@@ -344,6 +344,45 @@ Missing or incompatible generator metadata, duplicate shader identities and
 unsupported target features fail the cook. Templates and includes have their
 own descriptors; they aren't standalone pipeline requests.
 
+### Custom surfaces and graphs
+
+For a material that changes just the outline, declare the standard family
+and override that pass. The other passes, including shadows, are inherited.
+See the [complete outline example](../tests/Aibou.IntegrationTests/PaintedOutlineShader.cs)
+for its vertex input and four render targets.
+
+```csharp
+[AibouShader("PaintedOutline")]
+[ShaderProgram("Ink", ShaderProgramKind.Graphics, nameof(InkVS), nameof(InkPS))]
+[ShaderSurface("Paint", ShaderSurfaceFamily.Standard)]
+[ShaderSurfacePass("Paint", ShaderSurfacePass.Outline, "Ink")]
+internal static partial class PaintedOutlineShader { /* InkVS and InkPS */ }
+```
+
+Register `materials.RegisterSurface(PaintedOutlineShader.Surface, PaintedOutlineShader.Module)`
+before resolving the material. In a `.aiboumat`, use `surface` instead of
+`template`: its `contractId` and `surfaceId` are the two GUIDs from
+`PaintedOutlineShader.Surface.ContractAssetId` and `.SurfaceId`. No pass
+file, source override or additional shader request is needed. For 3D content,
+set `renderer.useDefault3DPasses` to `true` in `Shaders.aiboushaders`.
+
+For a graph, export the definition from your authoring tool, not from the
+game's startup code. For example, using `Aibou.Rhi.Shaders.Graph`:
+
+```csharp
+var builder = new ShaderGraphBuilder("Game/Ceramic");
+builder.Surface(albedo: builder.Param("Tint", new Vector3(0.1f, 0.4f, 0.7f)));
+var asset = ShaderGraphAsset.Create("game:ceramic", builder.Build());
+File.WriteAllText(Path.Combine("Content", "Ceramic.aibougraph"), ShaderGraphAssetCodec.Serialize(asset));
+```
+
+Use `{"template":"game:ceramic"}` in the material. Read the packaged graph
+as UTF-8 and call `materials.RegisterGraph(ShaderGraphRuntime.Load(json))`.
+The cooker reads the same bounded definition, including parameters, texture
+slots and dependencies, without invoking game code. Direct registration of
+an in-memory `ShaderGraph` is for development; packaged builds diagnose it
+with `AIBOU099`.
+
 Optional features apply to the entries that reach them. For example, put
 `[ShaderEntry(ShaderStageKind.Compute, FallbackEntry = nameof(PortableCS))]`
 on a wave-optimized entry to select `PortableCS` on devices without wave

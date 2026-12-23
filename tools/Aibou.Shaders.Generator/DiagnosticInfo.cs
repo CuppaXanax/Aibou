@@ -176,6 +176,15 @@ namespace Aibou.Shaders.Generator
             isEnabledByDefault: true,
             description: "Shader-only fixed arrays have no corresponding CPU payload storage; use an explicit CPU-mirrored payload and upload path.");
 
+        public static readonly DiagnosticDescriptor InvalidSurfaceComposition = new(
+            "AIBOU098",
+            "Shader surface composition is invalid",
+            "{0}",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "Surface pass overrides must use a compatible graphics program, color attachment contract, and standard mesh vertex input layout.");
+
         public static DiagnosticDescriptor Get(string id) => id switch
         {
             "AIBOU001" => Unsupported,
@@ -191,6 +200,7 @@ namespace Aibou.Shaders.Generator
             "AIBOU095" => InvalidFallback,
             "AIBOU096" => InvalidBinding,
             "AIBOU097" => InlineSetterUnavailable,
+            "AIBOU098" => InvalidSurfaceComposition,
             _ => throw new ArgumentOutOfRangeException(nameof(id)),
         };
     }

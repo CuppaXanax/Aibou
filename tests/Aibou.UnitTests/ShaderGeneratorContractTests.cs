@@ -297,6 +297,154 @@ public sealed class ShaderGeneratorContractTests
     }
 
     [Fact]
+    public void StandardSurface_EmitsTypedSelectivePassOverridesAndValidatesAttachmentsAndVertices()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("Paint", LogicalPath = "Tests/Paint")]
+            [ShaderProgram("Forward", ShaderProgramKind.Graphics, nameof(ForwardVS), nameof(ForwardPS))]
+            [ShaderProgram("Outline", ShaderProgramKind.Graphics, nameof(OutlineVS), nameof(OutlinePS))]
+            [ShaderSurface("Paint", ShaderSurfaceFamily.Standard)]
+            [ShaderSurfacePass("Paint", ShaderSurfacePass.ForwardMain, "Forward")]
+            [ShaderSurfacePass("Paint", ShaderSurfacePass.Outline, "Outline")]
+            internal static partial class PaintShader
+            {
+                [ShaderEntry(ShaderStageKind.Vertex)]
+                public static VSOut ForwardVS(Vertex input) => default;
+
+                [ShaderEntry(ShaderStageKind.Vertex)]
+                public static VSOut OutlineVS(Vertex input) => default;
+
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                public static Targets ForwardPS(VSOut input) => default;
+
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                public static Targets OutlinePS(VSOut input) => default;
+
+                internal struct Vertex
+                {
+                    [VertexInput("POSITION")]
+                    public Float3 Position;
+                }
+
+                internal struct VSOut
+                {
+                    [SvPosition]
+                    public Float4 Position;
+                    public Float2 Uv;
+                }
+
+                internal struct Targets
+                {
+                    [SvTarget(0)] public Float4 Color;
+                    [SvTarget(1)] public Float2 Motion;
+                    [SvTarget(2)] public Float4 Indirect;
+                    [SvTarget(3)] public Float4 NormalDepth;
+                }
+            }
+            internal static class Consumer
+            {
+                internal static ShaderSurfacePassReference Outline => PaintShader.SurfacePasses.Paint_Outline;
+            }
+            """);
+
+        run.AssertNoErrors();
+        ShaderContract contract = ShaderContractCodec.Deserialize(run.Constant("__AibouShaderManifest"));
+        ShaderSurfaceDescriptor surface = Assert.Single(contract.Surfaces);
+        Assert.Equal(ShaderSurfaceFamily.Standard, surface.Family);
+        Assert.Equal(
+            new[] { ShaderSurfacePass.ForwardMain, ShaderSurfacePass.Outline },
+            surface.Passes.Select(pass => pass.Pass).OrderBy(pass => pass).ToArray());
+        Assert.All(surface.Passes, pass => Assert.Equal("Tests/Paint", pass.LogicalPath));
+        Assert.Contains("public static class SurfacePasses", run.Source("PaintShader"));
+        Assert.Contains("ShaderSurfacePassReference Paint_Outline", run.Source("PaintShader"));
+        Assert.Equal(
+            ShaderContractCodec.Serialize(contract),
+            ShaderContractCodec.Serialize(ShaderContractCodec.Deserialize(ShaderContractCodec.Serialize(contract))));
+
+        Run("""
+            [AibouShader("BadSurface")]
+            [ShaderProgram("Outline", ShaderProgramKind.Graphics, nameof(VS), nameof(PS))]
+            [ShaderSurface("Paint", ShaderSurfaceFamily.Standard)]
+            [ShaderSurfacePass("Paint", ShaderSurfacePass.Outline, "Outline")]
+            internal static partial class BadSurfaceShader
+            {
+                [ShaderEntry(ShaderStageKind.Vertex)]
+                public static VSOut VS(Vertex input) => default;
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                public static Float4 PS(VSOut input) => default;
+                internal struct Vertex { [VertexInput("POSITION")] public Float3 Position; }
+                internal struct VSOut { [SvPosition] public Float4 Position; }
+            }
+            """).AssertDiagnostic("AIBOU098");
+    }
+
+    [Fact]
+    public void StandardSurface_RejectsPassWithUnsupportedVertexInput()
+    {
+        Run("""
+            [AibouShader("BadVertexSurface")]
+            [ShaderProgram("Forward", ShaderProgramKind.Graphics, nameof(ForwardVS), nameof(ForwardPS))]
+            [ShaderProgram("Outline", ShaderProgramKind.Graphics, nameof(OutlineVS), nameof(OutlinePS))]
+            [ShaderSurface("Paint", ShaderSurfaceFamily.Standard)]
+            [ShaderSurfacePass("Paint", ShaderSurfacePass.ForwardMain, "Forward")]
+            [ShaderSurfacePass("Paint", ShaderSurfacePass.Outline, "Outline")]
+            internal static partial class BadVertexSurfaceShader
+            {
+                [ShaderEntry(ShaderStageKind.Vertex)]
+                public static VSOut ForwardVS(PositionVertex input) => default;
+                [ShaderEntry(ShaderStageKind.Vertex)]
+                public static VSOut OutlineVS(NormalVertex input) => default;
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                public static Targets ForwardPS(VSOut input) => default;
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                public static Targets OutlinePS(VSOut input) => default;
+                internal struct PositionVertex { [VertexInput("POSITION")] public Float3 Position; }
+                internal struct NormalVertex { [VertexInput("CUSTOM")] public Float3 Custom; }
+                internal struct VSOut { [SvPosition] public Float4 Position; public Float2 Uv; }
+                internal struct Targets
+                {
+                    [SvTarget(0)] public Float4 Color;
+                    [SvTarget(1)] public Float2 Motion;
+                    [SvTarget(2)] public Float4 Indirect;
+                    [SvTarget(3)] public Float4 NormalDepth;
+                }
+            }
+            """).AssertDiagnostic("AIBOU098");
+    }
+
+    [Fact]
+    public void StandardSurface_UsesGeneratedShaderNameAsDefaultPassPath()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("PaintedOutline")]
+            [ShaderProgram("Ink", ShaderProgramKind.Graphics, nameof(InkVS), nameof(InkPS))]
+            [ShaderSurface("Paint", ShaderSurfaceFamily.Standard)]
+            [ShaderSurfacePass("Paint", ShaderSurfacePass.Outline, "Ink")]
+            internal static partial class PaintedOutlineShader
+            {
+                [ShaderEntry(ShaderStageKind.Vertex)]
+                public static VSOut InkVS(Vertex input) => default;
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                public static Targets InkPS(VSOut input) => default;
+                internal struct Vertex { [VertexInput("POSITION")] public Float3 Position; }
+                internal struct VSOut { [SvPosition] public Float4 Position; }
+                internal struct Targets
+                {
+                    [SvTarget(0)] public Float4 Color;
+                    [SvTarget(1)] public Float2 Motion;
+                    [SvTarget(2)] public Float4 Indirect;
+                    [SvTarget(3)] public Float4 NormalDepth;
+                }
+            }
+            """);
+
+        run.AssertNoErrors();
+        ShaderContract contract = ShaderContractCodec.Deserialize(run.Constant("__AibouShaderManifest"));
+        Assert.Equal("PaintedOutline", contract.LogicalPath);
+        Assert.Equal("PaintedOutline", Assert.Single(Assert.Single(contract.Surfaces).Passes).LogicalPath);
+    }
+
+    [Fact]
     public void MixedComputeAndGraphicsEntries_InferProgramsWithoutAmbiguity()
     {
         GeneratorRun run = Run("""

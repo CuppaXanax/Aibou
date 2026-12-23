@@ -334,21 +334,38 @@ published build, including on animated meshes.
 **Developer:** I provide a surface and override only the passes I intend to
 change. I do not reproduce the standard renderer's pass family.
 
-- [ ] **S5.1 Surfaces:** Generate standard pass-family compositions and typed
+- [x] **S5.1 Surfaces:** Generate standard pass-family compositions and typed
   override contracts. Check attachment, vertex and surface compatibility.
-- [ ] **S5.2 Graphs:** Serialize bounded graph definitions, parameters,
+- [x] **S5.2 Graphs:** Serialize bounded graph definitions, parameters,
   texture slots and dependencies. Feed the same graph to both paths without
   running arbitrary game code. Diagnose runtime-only construction.
-- [ ] **S5.3 Content:** Resolve custom material IDs from game and library
+- [x] **S5.3 Content:** Resolve custom material IDs from game and library
   contracts alongside built-ins. Include legal profile transitions, material
   overrides and affected mesh combinations in the plan.
-- [ ] **S5.4 Reload:** Invalidate by dependency, stage replacements, preserve
+- [x] **S5.4 Reload:** Invalidate by dependency, stage replacements, preserve
   the last good pipelines on failure and release superseded GPU resources.
   Verify with an animated custom material and a custom outline.
 
 **Exit:** Publish and replay a non-built-in surface and graph without manual
 source overrides or extra shader requests. Exercise profile changes, shared
 materials, successful reload and rejected incompatible edits.
+
+**S5 evidence:** Published a separate `win-arm64` game against a fresh SDK
+feed and NuGet cache using the S1 deployment settings. Its only shader
+configuration enabled the default 3D passes and disabled probe GI. The
+[custom outline](../../tests/Aibou.IntegrationTests/PaintedOutlineShader.cs)
+declared no logical path. A separate exporter wrote a parameterized ceramic
+graph. With no DXC in the payload or search path, each backend created 24
+pipelines: two materials, forward/shadow/outline, and static, skinned, morph
+and combined geometry. Adding a direct runtime graph registration to the
+game failed `dotnet publish` with AIBOU099.
+
+The [package regression](../../tests/Aibou.IntegrationTests/ContentCookerTests.cs)
+resolves both authored material files, exercises the skinned cutout shadow
+after a profile change and checks pipeline reuse. [Profile tests](../../tests/Aibou.UnitTests/MaterialShaderTests.cs)
+cover shared materials and restoration. [Reload tests](../../tests/Aibou.UnitTests/HotReloadCoreTests.cs)
+exercise dependency selection, successful swaps, partial-stage cleanup and
+rejection of incompatible parameter layouts without losing live pipelines.
 
 ### S6. Remove bypasses and make the guarantee permanent
 

@@ -91,6 +91,52 @@ public sealed class TypedShaderRenderingTests
     }
 
     [Fact]
+    public void MaterialTemplate_AppliesOnlyADeclaredTypedSurfacePassOverride()
+    {
+        Guid contractId = Guid.Parse("11111111-1111-4111-8111-111111111111");
+        Guid programId = Guid.Parse("44444444-4444-4444-8444-444444444444");
+        Guid surfaceId = Guid.Parse("55555555-5555-4555-8555-555555555555");
+        var surfaceDescriptor = new ShaderSurfaceDescriptor(
+            surfaceId.ToString("D"),
+            "Paint",
+            family: ShaderSurfaceFamily.Standard,
+            passes: [new ShaderSurfacePassDescriptor(ShaderSurfacePass.Outline, programId.ToString("D"), "Passes/Outline")]);
+        (GeneratedShaderModule module, ShaderProgramReference program) = CreateTypedModule(surfaces: [surfaceDescriptor]);
+        var surface = new ShaderSurfaceReference(contractId, surfaceId);
+        var shader = new ShaderAsset(1, "Game/Paint", ShaderFeatureFlags.None, ShadingModelId.Unlit);
+        MaterialTemplate template = MaterialTemplate.From(surface, new TestSurfaceResolver(shader));
+
+        MaterialTemplate withPass = template.WithPass(
+            new ShaderSurfacePassReference(surface, ShaderSurfacePass.Outline, program),
+            module);
+
+        Assert.Null(template.Shader.GetPass(ShaderPassId.Outline));
+        Assert.Equal("Passes/Outline", withPass.Shader.GetPass(ShaderPassId.Outline)!.LogicalPath);
+        Assert.Equal(program, withPass.Shader.GetProgramReference(ShaderPassId.Outline));
+        Assert.Throws<InvalidOperationException>(() =>
+            template.WithPass(
+                new ShaderSurfacePassReference(surface, ShaderSurfacePass.ForwardMain, program),
+                module));
+        Assert.Throws<InvalidOperationException>(() =>
+            template.WithPass(
+                new ShaderSurfacePassReference(
+                    surface,
+                    ShaderSurfacePass.Outline,
+                    new ShaderProgramReference(contractId, Guid.NewGuid())),
+                module));
+    }
+
+    [Fact]
+    public void GeneratedProgram_UsesArtifactPathWhenContractHasNoExplicitLogicalPath()
+    {
+        (GeneratedShaderModule module, ShaderProgramReference program) = CreateTypedModule(logicalPath: null);
+
+        ShaderPassSource source = ShaderProgramContractResolver.CreatePassSource(module, program);
+
+        Assert.Equal("Typed", source.LogicalPath);
+    }
+
+    [Fact]
     public void Layout_UsesReachableStagesAndCompiledRegistersOnly()
     {
         var shared = new ShaderResourceDescriptor(Guid.NewGuid().ToString("D"), "Shared", ShaderResourceKind.ConstantBuffer,
@@ -149,7 +195,11 @@ public sealed class TypedShaderRenderingTests
     }
 
     private static (GeneratedShaderModule Module, ShaderProgramReference Program) CreateTypedModule(
-        ShaderResourceDescriptor[]? resources = null, string[]? vertexResources = null, string[]? pixelResources = null)
+        ShaderResourceDescriptor[]? resources = null,
+        string[]? vertexResources = null,
+        string[]? pixelResources = null,
+        ShaderSurfaceDescriptor[]? surfaces = null,
+        string? logicalPath = "Passes/Typed")
     {
         Guid contractId = Guid.Parse("11111111-1111-4111-8111-111111111111");
         Guid vertexId = Guid.Parse("22222222-2222-4222-8222-222222222222");
@@ -170,7 +220,8 @@ public sealed class TypedShaderRenderingTests
                 new ShaderProgramDescriptor(programId.ToString("D"), "SurfacePass", ShaderProgramKind.Graphics,
                     [vertexId.ToString("D"), pixelId.ToString("D")])
             ],
-            logicalPath: "Passes/Typed");
+            surfaces: surfaces,
+            logicalPath: logicalPath);
         var module = new GeneratedShaderModule(
             "Typed",
             [

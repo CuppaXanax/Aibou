@@ -408,6 +408,7 @@ public static class ContentCooker
             .Register(new LevelStreamingManifestCooker())
             .Register(new PrefabCooker())
             .Register(new MaterialCooker())
+            .Register(new ShaderGraphAssetCooker())
             .Register(new ShaderArchiveCooker(dxcPath, shaderAssemblies, graphicsBackends))
             .Register(new ValidatedPassthroughCooker(
                 "ShaderSourceCooker",

@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Aibou.Shaders;
 
 namespace Aibou.Shaders.Contracts;
 
@@ -155,7 +156,7 @@ public
 #endif
 sealed class ShaderContract
 {
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
 
     public ShaderContract(
         string assetId,
@@ -484,16 +485,110 @@ public
 #endif
 sealed class ShaderSurfaceDescriptor
 {
-    public ShaderSurfaceDescriptor(string assetId, string name, IReadOnlyList<string>? programIds = null)
+    public ShaderSurfaceDescriptor(
+        string assetId,
+        string name,
+        IReadOnlyList<string>? programIds = null,
+        ShaderSurfaceFamily family = ShaderSurfaceFamily.None,
+        IReadOnlyList<ShaderSurfacePassDescriptor>? passes = null)
     {
         AssetId = assetId ?? throw new ArgumentNullException(nameof(assetId));
         Name = name ?? throw new ArgumentNullException(nameof(name));
         ProgramIds = programIds is null ? Array.Empty<string>() : Array.AsReadOnly(programIds.ToArray());
+        Family = family;
+        Passes = passes is null ? Array.Empty<ShaderSurfacePassDescriptor>() : Array.AsReadOnly(passes.ToArray());
     }
 
     public string AssetId { get; }
     public string Name { get; }
     public IReadOnlyList<string> ProgramIds { get; }
+    public ShaderSurfaceFamily Family { get; }
+    public IReadOnlyList<ShaderSurfacePassDescriptor> Passes { get; }
+}
+
+#if NETSTANDARD2_0
+internal
+#else
+public
+#endif
+sealed class ShaderSurfacePassDescriptor
+{
+    public ShaderSurfacePassDescriptor(ShaderSurfacePass pass, string programId, string? logicalPath = null)
+    {
+        Pass = pass;
+        ProgramId = programId ?? throw new ArgumentNullException(nameof(programId));
+        LogicalPath = logicalPath;
+    }
+
+    public ShaderSurfacePass Pass { get; }
+    public string ProgramId { get; }
+    public string? LogicalPath { get; }
+}
+
+internal static class ShaderSurfacePassRules
+{
+    public static bool IsCompatibleVertexLayout(IReadOnlyList<ShaderInterfaceVariable> inputs)
+    {
+        var semantics = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var locations = new HashSet<int>();
+        foreach (ShaderInterfaceVariable input in inputs.Where(value => value.SystemValue is null))
+        {
+            if (!IsCompatibleVertexInput(input) ||
+                !semantics.Add(input.Semantic) ||
+                !locations.Add(input.Location))
+            {
+                return false;
+            }
+        }
+
+        return semantics.Contains("POSITION0");
+    }
+
+    public static bool IsCompatibleVertexInput(ShaderInterfaceVariable input)
+    {
+        if (input.SystemValue is not null || !string.Equals(input.Interpolation, "Perspective", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        (int Location, string Type) expected = input.Semantic.ToUpperInvariant() switch
+        {
+            "POSITION0" => (0, "Float3"),
+            "NORMAL0" => (1, "Float3"),
+            "TEXCOORD0" => (2, "Float2"),
+            "TANGENT0" => (3, "Float4"),
+            "BLENDINDICES0" => (4, "UInt4"),
+            "BLENDWEIGHT0" => (5, "Float4"),
+            "COLOR0" => (6, "Float4"),
+            "TEXCOORD1" => (7, "Float2"),
+            _ => (-1, string.Empty)
+        };
+        if (expected.Location < 0 || input.Location != expected.Location)
+        {
+            return false;
+        }
+
+        string shaderType = "global::Aibou.Shaders." + expected.Type;
+        string scalarType = expected.Type switch
+        {
+            "Float2" => "float2",
+            "Float3" => "float3",
+            "Float4" => "float4",
+            "UInt4" => "uint4",
+            _ => string.Empty
+        };
+        return string.Equals(input.Type, shaderType, StringComparison.Ordinal) ||
+               string.Equals(input.Type, scalarType, StringComparison.Ordinal);
+    }
+
+    public static int ExpectedColorAttachmentCount(ShaderSurfacePass pass) => pass switch
+    {
+        ShaderSurfacePass.ForwardMain or ShaderSurfacePass.Outline => 4,
+        ShaderSurfacePass.RsmCaster => 3,
+        ShaderSurfacePass.Transparent or ShaderSurfacePass.MeshletForward or ShaderSurfacePass.DepthPrePass => 1,
+        ShaderSurfacePass.ShadowCaster => 0,
+        _ => throw new ArgumentOutOfRangeException(nameof(pass))
+    };
 }
 
 #if NETSTANDARD2_0
@@ -576,5 +671,30 @@ public readonly struct ShaderSurfaceReference : IEquatable<ShaderSurfaceReferenc
     public override int GetHashCode() => HashCode.Combine(ContractAssetId, SurfaceId);
     public static bool operator ==(ShaderSurfaceReference left, ShaderSurfaceReference right) => left.Equals(right);
     public static bool operator !=(ShaderSurfaceReference left, ShaderSurfaceReference right) => !left.Equals(right);
+}
+
+/// <summary>Identifies one generated program override for a standard surface pass.</summary>
+public readonly struct ShaderSurfacePassReference : IEquatable<ShaderSurfacePassReference>
+{
+    public ShaderSurfacePassReference(
+        ShaderSurfaceReference surface,
+        ShaderSurfacePass pass,
+        ShaderProgramReference program)
+    {
+        Surface = surface;
+        Pass = pass;
+        Program = program;
+    }
+
+    public ShaderSurfaceReference Surface { get; }
+    public ShaderSurfacePass Pass { get; }
+    public ShaderProgramReference Program { get; }
+
+    public bool Equals(ShaderSurfacePassReference other) =>
+        Surface == other.Surface && Pass == other.Pass && Program == other.Program;
+    public override bool Equals(object? obj) => obj is ShaderSurfacePassReference other && Equals(other);
+    public override int GetHashCode() => HashCode.Combine(Surface, Pass, Program);
+    public static bool operator ==(ShaderSurfacePassReference left, ShaderSurfacePassReference right) => left.Equals(right);
+    public static bool operator !=(ShaderSurfacePassReference left, ShaderSurfacePassReference right) => !left.Equals(right);
 }
 #endif

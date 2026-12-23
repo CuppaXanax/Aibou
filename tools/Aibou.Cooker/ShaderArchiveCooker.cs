@@ -15,6 +15,7 @@ using Aibou.Rhi.Shaders.Graph;
 using Aibou.Rhi.Vulkan;
 using Aibou.Rhi.WebGpu;
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 using Aibou.Shaders.Cooker;
 
 namespace Aibou.Cooker;
@@ -176,7 +177,7 @@ internal sealed class ShaderArchiveCooker :
     public const string ArchivePath = "Shaders/shaders.bin";
     private const string DefaultSourcePath = "Aibou.Default.aiboushaders";
     private static readonly IReadOnlyCollection<string> AggregateTypes =
-        Array.AsReadOnly(new[] { "material", "shader-source" });
+        Array.AsReadOnly(new[] { "material", "shader-source", "shader-graph" });
     private static readonly byte[] DefaultSource = "{}"u8.ToArray();
 
     private readonly string? _dxcPath;
@@ -187,7 +188,7 @@ internal sealed class ShaderArchiveCooker :
 
     public string Name => nameof(ShaderArchiveCooker);
     public string AssetType => "shader-archive";
-    public int Version => 7;
+    public int Version => 8;
     public IReadOnlyCollection<string> AggregateAssetTypes => AggregateTypes;
     public string SyntheticSourcePath => DefaultSourcePath;
     public ReadOnlyMemory<byte> SyntheticSourceBytes => DefaultSource;
@@ -259,18 +260,14 @@ internal sealed class ShaderArchiveCooker :
             ? SyntheticSourceBytes.ToArray()
             : await File.ReadAllBytesAsync(context.SourcePath, cancellationToken).ConfigureAwait(false);
         ShaderCookConfiguration configuration = ParseConfiguration(sourceBytes);
-        List<(string Path, MaterialAssetDto Dto, AibouMaterial Material)> materials = [];
+        List<(string Path, MaterialAssetDto Dto)> materialDtos = [];
         foreach (AssetCookAggregateInput input in context.AggregateInputs
                      .Where(static input => input.AssetType == "material")
                      .OrderBy(static input => input.SourceRelativePath, StringComparer.Ordinal))
         {
             MaterialAssetDto dto = JsonSerializer.Deserialize(input.SourceBytes.Span, MaterialJsonContext.Default.MaterialAssetDto)
                 ?? throw new InvalidDataException($"Material '{input.SourceRelativePath}' is empty.");
-            MaterialAssetValidator.Validate(dto);
-            AibouMaterial material = MaterialAssetValidator.ToMaterial(
-                dto,
-                Path.GetFileNameWithoutExtension(input.SourceRelativePath));
-            materials.Add((input.SourceRelativePath, dto, material));
+            materialDtos.Add((input.SourceRelativePath, dto));
         }
 
         string target = context.TargetPlatform;
@@ -286,24 +283,121 @@ internal sealed class ShaderArchiveCooker :
         RhiShaderTarget shaderTarget = isWeb ? RhiShaderTarget.Wgsl : RhiShaderTarget.Hlsl6_6;
         string[] formats = ResolveGraphicsBackends(target);
         BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(emitter);
-        IShaderSourceProvider sources = CreateSourceProvider(context, configuration, catalog);
-        IReadOnlyList<ShaderAsset> shaders = catalog.Shaders;
-        var shaderByTemplate = shaders.ToDictionary(static shader => shader.Name, StringComparer.OrdinalIgnoreCase);
-        ShaderSetMaterial[] shaderMaterials = materials.Select(item =>
+        List<ShaderGraphAsset> graphAssets = context.AggregateInputs
+            .Where(static input => input.AssetType == "shader-graph")
+            .OrderBy(static input => input.SourceRelativePath, StringComparer.Ordinal)
+            .Select(input => ShaderGraphAssetCodec.Deserialize(Encoding.UTF8.GetString(input.SourceBytes.Span)))
+            .ToList();
+        foreach (ShaderGraphAsset graph in graphAssets)
         {
-            if (!shaderByTemplate.TryGetValue(item.Dto.Template ?? string.Empty, out ShaderAsset? shader))
+            catalog.RegisterGraph(graph, ShaderGraphCooker.Compile(graph, emitter));
+        }
+
+        foreach (ShaderContract contract in _gameShaders.Contracts.Values.OrderBy(static contract => contract.AssetId, StringComparer.Ordinal))
+        {
+            foreach (ShaderSurfaceDescriptor descriptor in contract.Surfaces)
             {
-                throw new InvalidDataException(
-                    $"Material '{item.Path}' uses unsupported shader template '{item.Dto.Template}'.");
+                if (descriptor.Family == ShaderSurfaceFamily.None)
+                {
+                    continue;
+                }
+
+                ShaderSurfaceReference surface = new(Guid.Parse(contract.AssetId), Guid.Parse(descriptor.AssetId));
+                if (!_gameShaders.TryResolveSurface(surface, out _, out _, out GeneratedShaderModule? module) || module is null)
+                {
+                    throw new InvalidDataException(
+                        $"Shader surface '{descriptor.Name}' ({descriptor.AssetId}) has no resolvable generated module.");
+                }
+
+                catalog.RegisterSurface(surface, module);
             }
-            MaterialShaderMapping mapping = MaterialShaderMapping.FromMaterial(item.Material, shader);
-            return new ShaderSetMaterial(
-                item.Path,
+        }
+
+        HashSet<string> customTemplateNames = new(catalog.Shaders.Select(static shader => shader.Name), StringComparer.OrdinalIgnoreCase);
+        customTemplateNames.UnionWith(graphAssets.Select(static graph => graph.AssetId));
+        foreach ((string path, MaterialAssetDto dto) in materialDtos)
+        {
+            try
+            {
+                MaterialAssetValidator.Validate(dto, customTemplateNames);
+            }
+            catch (InvalidDataException exception)
+            {
+                throw new InvalidDataException($"Material '{path}' is invalid: {exception.Message}", exception);
+            }
+        }
+
+        IShaderSourceProvider sources = CreateSourceProvider(context, configuration, catalog, shaderTarget);
+        List<ShaderSetMaterial> shaderMaterialList = [];
+        Dictionary<string, ShaderAsset> shaderByTemplate = catalog.Shaders
+            .ToDictionary(static shader => shader.Name, StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, ShaderAsset> shaderByGraphId = new(StringComparer.Ordinal);
+        foreach (ShaderGraphAsset graph in graphAssets)
+        {
+            if (catalog.TryResolveGraph(graph.AssetId, out ShaderAsset? graphShader) && graphShader is not null)
+            {
+                shaderByGraphId[graph.AssetId] = graphShader;
+            }
+        }
+        foreach ((string path, MaterialAssetDto dto) in materialDtos)
+        {
+            AibouMaterial material = MaterialAssetValidator.ToMaterial(dto, Path.GetFileNameWithoutExtension(path));
+            ShaderAsset shader;
+            if (dto.Surface is { } surfaceDto)
+            {
+                ShaderSurfaceReference surface = new(Guid.Parse(surfaceDto.ContractId), Guid.Parse(surfaceDto.SurfaceId));
+                if (!catalog.TryResolveSurface(surface, out ShaderAsset? surfaceShader) || surfaceShader is null)
+                {
+                    throw new InvalidDataException(
+                        $"Material '{path}' references unknown shader surface '{surface.ContractAssetId:D}/{surface.SurfaceId:D}'.");
+                }
+
+                shader = surfaceShader;
+            }
+            else if (!shaderByGraphId.TryGetValue(dto.Template ?? string.Empty, out shader!) &&
+                     !shaderByTemplate.TryGetValue(dto.Template ?? string.Empty, out shader!))
+            {
+                throw new InvalidDataException($"Material '{path}' uses unsupported shader template or graph ID '{dto.Template}'.");
+            }
+
+            MaterialShaderMapping mapping = MaterialShaderMapping.FromTemplate(
+                material,
+                new MaterialTemplate(shader.Name, shader, shader.DefaultShadingModel));
+            ShaderFeatureFlags declaredFeatures = MaterialShaderMapping.GetDeclaredTextureFeatures(dto);
+            shaderMaterialList.Add(new ShaderSetMaterial(
+                path,
                 shader,
-                mapping.Features | MaterialShaderMapping.GetDeclaredTextureFeatures(item.Dto),
+                mapping.Features | declaredFeatures,
+                mapping.ShadingModel,
+                mapping.State));
+            foreach ((string profile, ShaderAsset profileShader) in EnumerateProfileTargets(catalog.Shaders))
+            {
+                MaterialShaderMapping profileMapping = MaterialShaderMapping.FromTemplate(
+                    material,
+                    new MaterialTemplate(profileShader.Name, profileShader, profileShader.DefaultShadingModel));
+                shaderMaterialList.Add(new ShaderSetMaterial(
+                    $"profile:{path}:{profile}",
+                    profileShader,
+                    profileMapping.Features | declaredFeatures,
+                    profileMapping.ShadingModel,
+                    profileMapping.State));
+            }
+        }
+        shaderMaterialList.AddRange(catalog.Shaders.Select(shader =>
+        {
+            AibouMaterial material = new() { ShaderTemplate = shader.Name };
+            MaterialShaderMapping mapping = MaterialShaderMapping.FromTemplate(
+                material,
+                new MaterialTemplate(shader.Name, shader, shader.DefaultShadingModel));
+            return new ShaderSetMaterial(
+                $"catalog:{shader.Name}",
+                shader,
+                mapping.Features,
                 mapping.ShadingModel,
                 mapping.State);
-        }).ToArray();
+        }));
+        ShaderSetMaterial[] shaderMaterials = shaderMaterialList.ToArray();
+        IReadOnlyList<ShaderAsset> shaders = catalog.Shaders;
 
         RendererOptions options = configuration.Renderer.ToRendererOptions();
         ShaderCookTier[] tierDeclarations = configuration.Tiers ?? DefaultTiers(isWeb);
@@ -422,6 +516,24 @@ internal sealed class ShaderArchiveCooker :
         }
         await File.WriteAllBytesAsync(context.OutputPath, archive, cancellationToken).ConfigureAwait(false);
         return new AssetCookResult(context.SourceRelativePath, context.OutputRelativePath, sourceBytes.LongLength, archive.LongLength, false, Name);
+    }
+
+    private static IEnumerable<(string Profile, ShaderAsset Shader)> EnumerateProfileTargets(
+        IReadOnlyList<ShaderAsset> shaders)
+    {
+        ShaderAsset standard = shaders.Single(static shader =>
+            string.Equals(shader.Name, ShaderLibrary.StandardTemplateName, StringComparison.OrdinalIgnoreCase));
+        ShaderAsset mtoon = shaders.Single(static shader =>
+            string.Equals(shader.Name, ShaderLibrary.MToonTemplateName, StringComparison.OrdinalIgnoreCase));
+        yield return ("Pbr", standard);
+        yield return ("MToonUnlit", mtoon);
+        yield return ("MToonLit", mtoon);
+        yield return ("ToonSubsurface", mtoon);
+        yield return ("ToonSubsurfaceProfile", mtoon);
+        foreach (ShaderAsset shader in shaders)
+        {
+            yield return ($"Custom:{shader.Name}", shader);
+        }
     }
 
     public string GetToolIdentity()
@@ -760,10 +872,11 @@ internal sealed class ShaderArchiveCooker :
         ];
     }
 
-    private static IShaderSourceProvider CreateSourceProvider(
+    private IShaderSourceProvider CreateSourceProvider(
         AssetCookContext context,
         ShaderCookConfiguration configuration,
-        BuiltInMaterialShaderCatalog catalog)
+        BuiltInMaterialShaderCatalog catalog,
+        RhiShaderTarget target)
     {
         InMemoryShaderSourceProvider sourceOverrides = new();
         if (configuration.SourceOverrides is not null)
@@ -774,7 +887,38 @@ internal sealed class ShaderArchiveCooker :
             }
         }
 
-        return new CompositeShaderSourceProvider(sourceOverrides, catalog.SourceProvider);
+        InMemoryShaderSourceProvider generatedGameModules = new();
+        ShaderLanguage language = target.IsWgsl ? ShaderLanguage.Wgsl : ShaderLanguage.Hlsl;
+        foreach (GeneratedShaderModule module in _gameShaders.Modules.Values)
+        {
+            if (module.Contract is not { } contract ||
+                module.GetArtifact(language) is not { } artifact)
+            {
+                continue;
+            }
+
+            IEnumerable<string> logicalPaths = contract.Surfaces
+                .SelectMany(static surface => surface.Passes)
+                .Select(static pass => pass.LogicalPath)
+                .Append(contract.LogicalPath)
+                .Where(static path => !string.IsNullOrWhiteSpace(path))
+                .Select(static path => path!)
+                .Distinct(StringComparer.Ordinal);
+            foreach (string logicalPath in logicalPaths)
+            {
+                string path = new ShaderPassSource { LogicalPath = logicalPath }.ResolvePath(target);
+                if (generatedGameModules.TryReadSource(path, out string previous) &&
+                    !string.Equals(previous, artifact.Source, StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException(
+                        $"Generated shader modules declare different sources at logical path '{logicalPath}'.");
+                }
+
+                generatedGameModules.SetSource(path, artifact.Source);
+            }
+        }
+
+        return new CompositeShaderSourceProvider(sourceOverrides, generatedGameModules, catalog.SourceProvider);
     }
 
     private ShaderSetExtraRequest[] CreateExtraRequests(

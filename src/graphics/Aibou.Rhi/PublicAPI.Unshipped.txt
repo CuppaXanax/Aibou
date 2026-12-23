@@ -1100,3 +1100,41 @@ Aibou.Rhi.RhiShaderBinding.StorageFormat.get -> Aibou.Rhi.RhiFormat
 Aibou.Rhi.RhiShaderBinding.StorageFormat.init -> void
 Aibou.Rhi.RhiShaderBinding.StorageReadWrite.get -> bool
 Aibou.Rhi.RhiShaderBinding.StorageReadWrite.init -> void
+Aibou.Rhi.Shaders.Graph.ShaderGraphAsset
+Aibou.Rhi.Shaders.Graph.ShaderGraphAsset.AssetId.get -> string!
+static Aibou.Rhi.Shaders.Graph.ShaderGraphAsset.Create(string! assetId, Aibou.Rhi.Shaders.Graph.ShaderGraph! graph, System.Collections.Generic.IEnumerable<Aibou.Rhi.Shaders.Graph.ShaderGraphDependency!>? dependencies = null, string? logicalPath = null) -> Aibou.Rhi.Shaders.Graph.ShaderGraphAsset!
+Aibou.Rhi.Shaders.Graph.ShaderGraphAsset.Dependencies.get -> System.Collections.Immutable.ImmutableArray<Aibou.Rhi.Shaders.Graph.ShaderGraphDependency!>
+Aibou.Rhi.Shaders.Graph.ShaderGraphAsset.Graph.get -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
+Aibou.Rhi.Shaders.Graph.ShaderGraphAsset.LogicalPath.get -> string?
+Aibou.Rhi.Shaders.Graph.ShaderGraphAsset.Parameters.get -> System.Collections.Immutable.ImmutableArray<Aibou.Rhi.Shaders.Graph.ShaderGraphParameter!>
+Aibou.Rhi.Shaders.Graph.ShaderGraphAssetCodec
+const Aibou.Rhi.Shaders.Graph.ShaderGraphAssetCodec.CurrentSchemaVersion = 1 -> int
+const Aibou.Rhi.Shaders.Graph.ShaderGraphAssetCodec.MaxDependencyCount = 256 -> int
+const Aibou.Rhi.Shaders.Graph.ShaderGraphAssetCodec.MaxNodeCount = 4096 -> int
+const Aibou.Rhi.Shaders.Graph.ShaderGraphAssetCodec.MaxSerializedBytes = 1048576 -> int
+static Aibou.Rhi.Shaders.Graph.ShaderGraphAssetCodec.Deserialize(string! json) -> Aibou.Rhi.Shaders.Graph.ShaderGraphAsset!
+static Aibou.Rhi.Shaders.Graph.ShaderGraphAssetCodec.Serialize(Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! asset) -> string!
+static Aibou.Rhi.Shaders.Graph.ShaderGraphAssetCodec.TryCreate(string! assetId, Aibou.Rhi.Shaders.Graph.ShaderGraph! graph, out Aibou.Rhi.Shaders.Graph.ShaderGraphAsset? asset, out Aibou.Rhi.Shaders.Graph.ShaderGraphAssetDiagnostic? diagnostic, System.Collections.Generic.IEnumerable<Aibou.Rhi.Shaders.Graph.ShaderGraphDependency!>? dependencies = null, string? logicalPath = null) -> bool
+Aibou.Rhi.Shaders.Graph.ShaderGraphAssetDiagnostic
+Aibou.Rhi.Shaders.Graph.ShaderGraphAssetDiagnostic.Code.get -> string!
+Aibou.Rhi.Shaders.Graph.ShaderGraphAssetDiagnostic.IsRuntimeOnly.get -> bool
+Aibou.Rhi.Shaders.Graph.ShaderGraphAssetDiagnostic.Message.get -> string!
+Aibou.Rhi.Shaders.Graph.ShaderGraphAssetDiagnostic.ShaderGraphAssetDiagnostic(string! code, string! message, bool isRuntimeOnly = false) -> void
+Aibou.Rhi.Shaders.Graph.ShaderGraphAssetException
+Aibou.Rhi.Shaders.Graph.ShaderGraphAssetException.Code.get -> string!
+Aibou.Rhi.Shaders.Graph.ShaderGraphAssetException.ShaderGraphAssetException() -> void
+Aibou.Rhi.Shaders.Graph.ShaderGraphAssetException.ShaderGraphAssetException(string! message) -> void
+Aibou.Rhi.Shaders.Graph.ShaderGraphAssetException.ShaderGraphAssetException(string! message, System.Exception! innerException) -> void
+Aibou.Rhi.Shaders.Graph.ShaderGraphAssetException.ShaderGraphAssetException(string! code, string! message) -> void
+Aibou.Rhi.Shaders.Graph.ShaderGraphAssetException.ShaderGraphAssetException(string! code, string! message, System.Exception! innerException) -> void
+Aibou.Rhi.Shaders.Graph.ShaderGraphCooker
+static Aibou.Rhi.Shaders.Graph.ShaderGraphCooker.Compile(Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! asset, params Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter![]! emitters) -> Aibou.Rhi.Shaders.Graph.ShaderGraphCompilation!
+static Aibou.Rhi.Shaders.Graph.ShaderGraphCooker.Compile(string! serializedAsset, params Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter![]! emitters) -> Aibou.Rhi.Shaders.Graph.ShaderGraphCompilation!
+Aibou.Rhi.Shaders.Graph.ShaderGraphDependency
+Aibou.Rhi.Shaders.Graph.ShaderGraphDependency.AssetId.get -> string!
+Aibou.Rhi.Shaders.Graph.ShaderGraphDependency.LogicalPath.get -> string!
+Aibou.Rhi.Shaders.Graph.ShaderGraphDependency.ParameterName.get -> string?
+Aibou.Rhi.Shaders.Graph.ShaderGraphDependency.ShaderGraphDependency(string! assetId, string! logicalPath, string? parameterName = null) -> void
+Aibou.Rhi.Shaders.Graph.ShaderGraphRuntime
+static Aibou.Rhi.Shaders.Graph.ShaderGraphRuntime.Load(string! serializedAsset) -> Aibou.Rhi.Shaders.Graph.ShaderGraphAsset!
+static Aibou.Rhi.Shaders.Graph.ShaderGraphRuntime.Reconstruct(Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! asset) -> Aibou.Rhi.Shaders.Graph.ShaderGraph!

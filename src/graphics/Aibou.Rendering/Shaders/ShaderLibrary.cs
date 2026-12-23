@@ -28,6 +28,7 @@ public sealed class ShaderLibrary
     private readonly Dictionary<string, ShaderAsset> _assetsByName = new(StringComparer.OrdinalIgnoreCase);
     private ushort _nextShaderId = 1;
     private readonly IShaderGraphEmitter? _graphEmitter;
+    private readonly bool _isPackagedArchive;
 
     /// <summary>
     /// Gets the in-memory source override provider positioned at the top of the resolution chain.
@@ -77,6 +78,7 @@ public sealed class ShaderLibrary
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(compiler);
+        _isPackagedArchive = compiler is ShaderVariantArchive { IsPackaged: true };
         if (includeBuiltInShaders && graphEmitter is null)
         {
             throw new ArgumentNullException(nameof(graphEmitter), "Built-in shader graphs require the active RHI backend's graph emitter.");
@@ -103,9 +105,9 @@ public sealed class ShaderLibrary
 
         if (includeBuiltInShaders)
         {
-            RegisterShaderGraph(BuiltInShaderGraphs.StandardPbr(), ShadingModelId.Pbr);
-            RegisterShaderGraph(BuiltInShaderGraphs.MToon(), ShadingModelId.MToon);
-            RegisterShaderGraph(BuiltInShaderGraphs.Unlit(), ShadingModelId.Unlit);
+            RegisterShaderGraphCore(BuiltInShaderGraphs.StandardPbr(), ShadingModelId.Pbr, null, allowRuntimeOnly: true);
+            RegisterShaderGraphCore(BuiltInShaderGraphs.MToon(), ShadingModelId.MToon, null, allowRuntimeOnly: true);
+            RegisterShaderGraphCore(BuiltInShaderGraphs.Unlit(), ShadingModelId.Unlit, null, allowRuntimeOnly: true);
         }
     }
 
@@ -122,6 +124,7 @@ public sealed class ShaderLibrary
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="graph"/> is <see langword="null"/>.</exception>
     /// <exception cref="ShaderGraphException"><paramref name="graph"/> fails type checking.</exception>
+    /// <exception cref="ShaderGraphAssetException">A runtime-only graph is registered against a packaged shader archive; pass a bounded <see cref="ShaderGraphAsset"/> instead.</exception>
     /// <exception cref="InvalidOperationException">A different shader with the same name is already registered.</exception>
     /// <remarks>
     /// Generated sources are stored in <see cref="InMemorySources"/> at paths resolved internally from the logical path returned by
@@ -132,7 +135,24 @@ public sealed class ShaderLibrary
         ShadingModelId defaultShadingModel = ShadingModelId.Pbr,
         ShaderFeatureFlags? supportedFeatures = null)
     {
+        return RegisterShaderGraphCore(graph, defaultShadingModel, supportedFeatures, allowRuntimeOnly: false);
+    }
+
+    private ShaderAsset RegisterShaderGraphCore(
+        ShaderGraph graph,
+        ShadingModelId defaultShadingModel,
+        ShaderFeatureFlags? supportedFeatures,
+        bool allowRuntimeOnly)
+    {
         ArgumentNullException.ThrowIfNull(graph);
+        if (_isPackagedArchive && !allowRuntimeOnly)
+        {
+            throw new ShaderGraphAssetException(
+                "AIBOU_GRAPH_RUNTIME_ONLY",
+                $"AIBOU_GRAPH_RUNTIME_ONLY: Shader graph '{graph.Name}' was constructed only at runtime and cannot be registered against a packaged shader archive. " +
+                "Serialize it as a bounded .aibougraph asset and register it with RegisterShaderGraph(ShaderGraphAsset), then recook and republish.");
+        }
+
         if (graph.HasCustomLighting)
         {
             defaultShadingModel = ShadingModelId.Custom;
@@ -173,22 +193,61 @@ public sealed class ShaderLibrary
     }
 
     /// <summary>
+    /// Registers a bounded graph asset as a shader surface while retaining its stable content identity and dependencies.
+    /// </summary>
+    /// <param name="asset">The serializable graph asset.</param>
+    /// <param name="defaultShadingModel">The lighting model applied to the surface output.</param>
+    /// <param name="supportedFeatures">The feature flags supported by the shader, or <see langword="null"/> to use the built-in set.</param>
+    /// <returns>The registered shader asset associated with <paramref name="asset"/>.</returns>
+    /// <remarks>Unlike the raw graph overload, this bounded asset overload is valid with a packaged shader archive.</remarks>
+    public ShaderAsset RegisterShaderGraph(
+        ShaderGraphAsset asset,
+        ShadingModelId defaultShadingModel = ShadingModelId.Pbr,
+        ShaderFeatureFlags? supportedFeatures = null)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        ShaderAsset shader = RegisterShaderGraphCore(asset.Graph, defaultShadingModel, supportedFeatures, allowRuntimeOnly: true);
+        if (shader.GraphAsset is not null
+            && !string.Equals(shader.GraphAsset.AssetId, asset.AssetId, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"Shader graph '{asset.Graph.Name}' is already registered from asset '{shader.GraphAsset.AssetId}'.");
+        }
+
+        shader.GraphAsset = asset;
+        return shader;
+    }
+
+    /// <summary>
     /// Updates an already-registered shader graph in place, preserving its numeric shader identifier,
-    /// regenerating its backend surface source, and invalidating only that shader's cached pipeline variants.
+    /// regenerating its backend surface source, and transactionally rebuilding pipelines that depend on the surface.
     /// </summary>
     /// <param name="graph">The updated shader graph whose <see cref="ShaderGraph.Name"/> matches an existing shader.</param>
     /// <returns>
     /// <see langword="true"/> when the shader graph was compiled and its pipeline variants were swapped cleanly;
-    /// <see langword="false"/> if no shader with that name is registered or if compilation failed (in which case the last-known-good shader and pipelines remain active).
+    /// <see langword="false"/> if no shader with that name is registered, its material parameter layout is incompatible,
+    /// or compilation failed (in which case the last-known-good shader, metadata, and pipelines remain active).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="graph"/> is <see langword="null"/>.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Hot-reload intentionally captures graph compilation errors and preserves the previous shader state.")]
     public bool UpdateShaderGraph(ShaderGraph graph)
+    {
+        return UpdateShaderGraphCore(graph, suppliedAsset: null);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Hot-reload intentionally captures graph compilation errors and preserves the previous shader state.")]
+    private bool UpdateShaderGraphCore(ShaderGraph graph, ShaderGraphAsset? suppliedAsset)
     {
         ArgumentNullException.ThrowIfNull(graph);
 
         if (!_assetsByName.TryGetValue(graph.Name, out ShaderAsset? existing))
         {
+            return false;
+        }
+
+        if (existing.Graph is { } currentGraph
+            && !HasCompatibleParameterLayout(currentGraph.Parameters, graph.Parameters, out string layoutError))
+        {
+            Pipelines.RecordReloadError($"AIBOU_GRAPH_LAYOUT_INCOMPATIBLE: {layoutError}");
             return false;
         }
 
@@ -198,9 +257,24 @@ public sealed class ShaderLibrary
             return false;
         }
 
+        ShaderGraphAsset? prevGraphAsset = existing.GraphAsset;
         ShaderGraphCompilation compilation;
+        ShaderGraphAsset? updatedGraphAsset = null;
         try
         {
+            if (suppliedAsset is not null)
+            {
+                updatedGraphAsset = suppliedAsset;
+            }
+            else if (existing.GraphAsset is { } currentAsset)
+            {
+                updatedGraphAsset = ShaderGraphAsset.Create(
+                    currentAsset.AssetId,
+                    graph,
+                    currentAsset.Dependencies,
+                    currentAsset.LogicalPath);
+            }
+
             compilation = ShaderGraphCompiler.Compile(graph, _graphEmitter);
         }
         catch (Exception ex)
@@ -228,8 +302,12 @@ public sealed class ShaderLibrary
         }
 
         existing.GraphCompilation = compilation;
+        if (updatedGraphAsset is not null)
+        {
+            existing.GraphAsset = updatedGraphAsset;
+        }
 
-        _ = Pipelines.InvalidateShader(existing.Id);
+        _ = Pipelines.InvalidateDependencies([primaryPath, secondaryPath]);
         if (Pipelines.LastReloadError is not null)
         {
             if (hadPrimary && prevPrimary is not null)
@@ -251,9 +329,90 @@ public sealed class ShaderLibrary
             }
 
             existing.GraphCompilation = prevCompilation;
+            existing.GraphAsset = prevGraphAsset;
             return false;
         }
 
+        return true;
+    }
+
+    /// <summary>
+    /// Updates an already-registered shader graph from its bounded asset definition while preserving the asset identity and replacing dependencies atomically.
+    /// </summary>
+    /// <param name="asset">The updated graph asset.</param>
+    /// <returns><see langword="true"/> when compilation and pipeline replacement succeed; otherwise the active shader and asset dependencies are retained.</returns>
+    public bool UpdateShaderGraph(ShaderGraphAsset asset)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        if (!_assetsByName.TryGetValue(asset.Graph.Name, out ShaderAsset? existing))
+        {
+            return false;
+        }
+
+        if (existing.GraphAsset is not null
+            && !string.Equals(existing.GraphAsset.AssetId, asset.AssetId, StringComparison.Ordinal))
+        {
+            Pipelines.RecordReloadError(
+                $"Shader graph '{asset.Graph.Name}' is registered from asset '{existing.GraphAsset.AssetId}', not '{asset.AssetId}'.");
+            return false;
+        }
+
+        return UpdateShaderGraphCore(asset.Graph, asset);
+    }
+
+    /// <summary>
+    /// Replaces an in-memory shader source and transactionally rebuilds cached pipelines that depend on it.
+    /// </summary>
+    /// <param name="logicalPath">The normalized logical shader source path, including its language prefix and extension.</param>
+    /// <param name="source">The replacement source.</param>
+    /// <param name="errors">Compilation errors when staging was rejected, or an empty list on success.</param>
+    /// <returns><see langword="true"/> when the replacement was accepted and all affected pipelines were swapped.</returns>
+    public bool TryReloadSource(string logicalPath, string source, out IReadOnlyList<string> errors)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(logicalPath);
+        ArgumentNullException.ThrowIfNull(source);
+        string normalizedPath = EmbeddedShaderSourceProvider.NormalizePath(logicalPath);
+        bool hadPrevious = InMemorySources.TryReadSource(normalizedPath, out string? previousSource);
+
+        InMemorySources.SetSource(normalizedPath, source);
+        _ = Pipelines.InvalidateDependencies([normalizedPath]);
+        if (Pipelines.LastReloadError is not null)
+        {
+            RestoreSource(normalizedPath, hadPrevious, previousSource);
+            errors = Pipelines.LastReloadErrors.ToArray();
+            return false;
+        }
+
+        errors = Array.Empty<string>();
+        return true;
+    }
+
+    /// <summary>
+    /// Removes an in-memory shader source override and transactionally rebuilds pipelines that depend on it.
+    /// </summary>
+    /// <param name="logicalPath">The normalized logical shader source path, including its language prefix and extension.</param>
+    /// <param name="errors">Compilation errors when staging was rejected, or an empty list on success.</param>
+    /// <returns><see langword="true"/> when the removal was accepted and all affected pipelines were swapped.</returns>
+    public bool TryRemoveSource(string logicalPath, out IReadOnlyList<string> errors)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(logicalPath);
+        string normalizedPath = EmbeddedShaderSourceProvider.NormalizePath(logicalPath);
+        if (!InMemorySources.TryReadSource(normalizedPath, out string? previousSource))
+        {
+            errors = [$"No in-memory shader source override exists at '{normalizedPath}'."];
+            return false;
+        }
+
+        _ = InMemorySources.RemoveSource(normalizedPath);
+        _ = Pipelines.InvalidateDependencies([normalizedPath]);
+        if (Pipelines.LastReloadError is not null)
+        {
+            RestoreSource(normalizedPath, hadPrevious: true, previousSource);
+            errors = Pipelines.LastReloadErrors.ToArray();
+            return false;
+        }
+
+        errors = Array.Empty<string>();
         return true;
     }
 
@@ -345,5 +504,61 @@ public sealed class ShaderLibrary
         _assetsById[id] = asset;
         _assetsByName[name] = asset;
         return asset;
+    }
+
+    private void RestoreSource(string logicalPath, bool hadPrevious, string? previousSource)
+    {
+        if (hadPrevious && previousSource is not null)
+        {
+            InMemorySources.SetSource(logicalPath, previousSource);
+        }
+        else
+        {
+            InMemorySources.RemoveSource(logicalPath);
+        }
+    }
+
+    private static bool HasCompatibleParameterLayout(
+        IReadOnlyList<ShaderGraphParameter> current,
+        IReadOnlyList<ShaderGraphParameter> replacement,
+        out string error)
+    {
+        if (current.Count != replacement.Count)
+        {
+            error = $"Graph update changes the material parameter/texture layout from {current.Count} entries to {replacement.Count}. " +
+                "Keep existing parameter names, types, custom offsets, and texture slots stable; create a new shader asset for a different layout.";
+            return false;
+        }
+
+        foreach (ShaderGraphParameter parameter in current)
+        {
+            ShaderGraphParameter? updated = null;
+            for (int i = 0; i < replacement.Count; i++)
+            {
+                if (string.Equals(parameter.Name, replacement[i].Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    updated = replacement[i];
+                    break;
+                }
+            }
+
+            if (updated is null)
+            {
+                error = $"Graph update removes material parameter '{parameter.Name}'. Keep existing parameter names stable or create a new shader asset.";
+                return false;
+            }
+
+            if (parameter.ValueType != updated.ValueType
+                || parameter.CustomOffset != updated.CustomOffset
+                || parameter.TextureSlot != updated.TextureSlot)
+            {
+                error = $"Graph update changes the material binding for parameter '{parameter.Name}' " +
+                    $"(type, custom offset, or texture slot). Keep the current layout stable or create a new shader asset.";
+                return false;
+            }
+        }
+
+        error = string.Empty;
+        return true;
     }
 }

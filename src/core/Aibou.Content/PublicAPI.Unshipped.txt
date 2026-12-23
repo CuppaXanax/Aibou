@@ -127,6 +127,10 @@ Aibou.Content.Assets.AibouMaterial.SetTexture(string! name, Aibou.Content.AssetH
 Aibou.Content.Assets.AibouMaterial.SetVector(string! name, System.Numerics.Vector4 value) -> void
 Aibou.Content.Assets.AibouMaterial.ShaderTemplate.get -> string?
 Aibou.Content.Assets.AibouMaterial.ShaderTemplate.init -> void
+Aibou.Content.Assets.AibouMaterial.ShaderSurfaceContractId.get -> System.Guid?
+Aibou.Content.Assets.AibouMaterial.ShaderSurfaceContractId.init -> void
+Aibou.Content.Assets.AibouMaterial.ShaderSurfaceId.get -> System.Guid?
+Aibou.Content.Assets.AibouMaterial.ShaderSurfaceId.init -> void
 Aibou.Content.Assets.AibouMaterial.ShadingModel.get -> Aibou.Content.Assets.MaterialShadingModel
 Aibou.Content.Assets.AibouMaterial.ShadingModel.init -> void
 Aibou.Content.Assets.AibouMaterial.Textures.get -> System.Collections.Generic.Dictionary<string!, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>>!
@@ -834,6 +838,8 @@ Aibou.Content.Materials.MaterialAssetDto.Params.get -> Aibou.Content.Materials.M
 Aibou.Content.Materials.MaterialAssetDto.Params.set -> void
 Aibou.Content.Materials.MaterialAssetDto.Scalars.get -> System.Collections.Generic.Dictionary<string!, float>?
 Aibou.Content.Materials.MaterialAssetDto.Scalars.set -> void
+Aibou.Content.Materials.MaterialAssetDto.Surface.get -> Aibou.Content.Materials.MaterialAssetSurfaceDto?
+Aibou.Content.Materials.MaterialAssetDto.Surface.set -> void
 Aibou.Content.Materials.MaterialAssetDto.Template.get -> string?
 Aibou.Content.Materials.MaterialAssetDto.Template.set -> void
 Aibou.Content.Materials.MaterialAssetDto.Textures.get -> System.Collections.Generic.Dictionary<string!, string!>?
@@ -842,6 +848,12 @@ Aibou.Content.Materials.MaterialAssetDto.Vectors.get -> System.Collections.Gener
 Aibou.Content.Materials.MaterialAssetDto.Vectors.set -> void
 Aibou.Content.Materials.MaterialAssetDto.Version.get -> int
 Aibou.Content.Materials.MaterialAssetDto.Version.set -> void
+Aibou.Content.Materials.MaterialAssetSurfaceDto
+Aibou.Content.Materials.MaterialAssetSurfaceDto.ContractId.get -> string!
+Aibou.Content.Materials.MaterialAssetSurfaceDto.ContractId.set -> void
+Aibou.Content.Materials.MaterialAssetSurfaceDto.MaterialAssetSurfaceDto() -> void
+Aibou.Content.Materials.MaterialAssetSurfaceDto.SurfaceId.get -> string!
+Aibou.Content.Materials.MaterialAssetSurfaceDto.SurfaceId.set -> void
 Aibou.Content.Materials.MaterialAssetValidator
 Aibou.Content.Materials.MaterialJsonContext
 ~Aibou.Content.Materials.MaterialJsonContext.DictionaryStringSingle.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.Dictionary<string, float>>
@@ -849,6 +861,7 @@ Aibou.Content.Materials.MaterialJsonContext
 ~Aibou.Content.Materials.MaterialJsonContext.DictionaryStringString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.Dictionary<string, string>>
 ~Aibou.Content.Materials.MaterialJsonContext.Int32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int>
 ~Aibou.Content.Materials.MaterialJsonContext.MaterialAssetDto.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Content.Materials.MaterialAssetDto>
+~Aibou.Content.Materials.MaterialJsonContext.MaterialAssetSurfaceDto.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Content.Materials.MaterialAssetSurfaceDto>
 ~Aibou.Content.Materials.MaterialJsonContext.MaterialBlendMode.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Content.Assets.MaterialBlendMode>
 ~Aibou.Content.Materials.MaterialJsonContext.MaterialCullMode.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Aibou.Content.Assets.MaterialCullMode>
 Aibou.Content.Materials.MaterialJsonContext.MaterialJsonContext() -> void
@@ -1105,7 +1118,7 @@ static Aibou.Content.GeometryPreprocessor.ComputeSmoothedNormals(Aibou.Content.A
 static Aibou.Content.Importers.SampleAssetGenerator.GeneratePbrGltf2Glb() -> byte[]!
 static Aibou.Content.Importers.SampleAssetGenerator.GenerateVrm1HumanoidAvatar() -> byte[]!
 static Aibou.Content.Materials.MaterialAssetValidator.ToMaterial(Aibou.Content.Materials.MaterialAssetDto! dto, string! fallbackName) -> Aibou.Content.Assets.AibouMaterial!
-static Aibou.Content.Materials.MaterialAssetValidator.Validate(Aibou.Content.Materials.MaterialAssetDto! dto, System.Collections.Generic.IReadOnlySet<string!>? additionalTemplates = null) -> void
+static Aibou.Content.Materials.MaterialAssetValidator.Validate(Aibou.Content.Materials.MaterialAssetDto! dto, System.Collections.Generic.IReadOnlySet<string!>? additionalTemplates = null, bool allowUnresolvedTemplateIds = false) -> void
 static Aibou.Content.Pak.AibouPakArchive.Create(System.IO.Stream! output, System.Collections.Generic.IEnumerable<(string! Path, byte[]! Data)>! entries, bool compress = true, Aibou.Content.Pak.PakCodecRegistry? codecs = null) -> void
 static Aibou.Content.Pak.AibouPakArchive.Create(System.IO.Stream! output, System.Collections.Generic.IEnumerable<(string! Path, byte[]! Data)>! entries, Aibou.Content.Pak.PakCodec codec, bool onlyWhenSmaller = false, Aibou.Content.Pak.PakCodecRegistry? codecs = null) -> void
 static Aibou.Content.Pak.AibouPakArchive.Create(System.IO.Stream! output, System.Collections.Generic.IEnumerable<Aibou.Content.Pak.PakArchivePayload>! entries, Aibou.Content.Pak.PakCodec codec, bool onlyWhenSmaller = false, Aibou.Content.Pak.PakCodecRegistry? codecs = null) -> void

@@ -54,7 +54,14 @@ namespace Aibou.Shaders.Generator
         EquatableArray<string> EntryNames,
         bool IsInferred = false);
 
-    internal sealed record SurfaceInfo(string AssetId, string Name, EquatableArray<string> ProgramNames);
+    internal sealed record SurfaceInfo(
+        string AssetId,
+        string Name,
+        int Family,
+        EquatableArray<string> ProgramNames,
+        EquatableArray<SurfacePassInfo> Passes);
+
+    internal sealed record SurfacePassInfo(int Pass, string ProgramName);
 
     internal sealed record BindingSetterInfo(
         string Name,

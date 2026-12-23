@@ -160,6 +160,7 @@ public sealed class PipelineVariantCache
         Generation++;
         _lastReloadErrors.Clear();
         LastReloadError = null;
+        Dictionary<ShaderVariantKey, HashSet<string>> dependencySnapshot = _shaderCache.CaptureDependencyState();
 
         if (_pipelines.Count == 0)
         {
@@ -190,12 +191,13 @@ public sealed class PipelineVariantCache
                     _device.DestroyPipeline(handle);
                 }
             }
+            _shaderCache.RestoreDependencyState(dependencySnapshot);
             return false;
         }
 
         var oldPipelines = _pipelines;
         _pipelines = staged;
-        _shaderCache.Clear();
+        _shaderCache.CommitReload(CollectStageKeys(staged.Keys));
 
         foreach (var handle in oldPipelines.Values)
         {
@@ -220,6 +222,7 @@ public sealed class PipelineVariantCache
         Generation++;
         _lastReloadErrors.Clear();
         LastReloadError = null;
+        Dictionary<ShaderVariantKey, HashSet<string>> dependencySnapshot = _shaderCache.CaptureDependencyState();
 
         List<PipelineVariantKey>? matchingKeys = null;
         foreach (var key in _pipelines.Keys)
@@ -261,24 +264,124 @@ public sealed class PipelineVariantCache
                     _device.DestroyPipeline(handle);
                 }
             }
+            _shaderCache.RestoreDependencyState(dependencySnapshot);
             return 0;
         }
 
-        _shaderCache.InvalidateShader(shaderId);
-
-        int swapped = 0;
+        Dictionary<PipelineVariantKey, RhiPipelineHandle> oldPipelines = _pipelines;
+        var replacements = new Dictionary<PipelineVariantKey, RhiPipelineHandle>(oldPipelines);
         foreach (var kv in staged)
         {
-            RhiPipelineHandle oldHandle = _pipelines[kv.Key];
-            _pipelines[kv.Key] = kv.Value;
+            replacements[kv.Key] = kv.Value;
+        }
+        _pipelines = replacements;
+        _shaderCache.CommitShaderInvalidation(shaderId, CollectStageKeys(staged.Keys));
+
+        foreach (PipelineVariantKey key in staged.Keys)
+        {
+            RhiPipelineHandle oldHandle = oldPipelines[key];
             if (oldHandle.IsValid)
             {
                 _device.DestroyPipeline(oldHandle);
             }
-            swapped++;
         }
 
-        return swapped;
+        return staged.Count;
+    }
+
+    /// <summary>
+    /// Rebuilds only cached pipeline variants whose preprocessed stages use one of the changed logical source paths.
+    /// Compiled variants and pipelines remain untouched if any staged pipeline fails.
+    /// </summary>
+    /// <param name="logicalPaths">The changed logical shader source paths.</param>
+    /// <returns>The number of pipeline variants swapped, or zero when no pipeline matched or staging failed.</returns>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Hot-reload intentionally captures shader or pipeline compilation failures so previous pipelines remain active.")]
+    public int InvalidateDependencies(IEnumerable<string> logicalPaths)
+    {
+        ArgumentNullException.ThrowIfNull(logicalPaths);
+        var changedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in logicalPaths)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(path);
+            changedPaths.Add(EmbeddedShaderSourceProvider.NormalizePath(path));
+        }
+
+        Generation++;
+        _lastReloadErrors.Clear();
+        LastReloadError = null;
+        if (changedPaths.Count == 0)
+        {
+            return 0;
+        }
+
+        Dictionary<ShaderVariantKey, HashSet<string>> dependencySnapshot = _shaderCache.CaptureDependencyState();
+        List<PipelineVariantKey>? matchingKeys = null;
+        foreach (PipelineVariantKey key in _pipelines.Keys)
+        {
+            if (UsesAnyDependency(key, changedPaths))
+            {
+                matchingKeys ??= new List<PipelineVariantKey>();
+                matchingKeys.Add(key);
+            }
+        }
+
+        if (matchingKeys is null)
+        {
+            _shaderCache.InvalidateDependencies(changedPaths);
+            return 0;
+        }
+
+        var staged = new Dictionary<PipelineVariantKey, RhiPipelineHandle>(matchingKeys.Count);
+        for (int i = 0; i < matchingKeys.Count; i++)
+        {
+            PipelineVariantKey key = matchingKeys[i];
+            try
+            {
+                staged[key] = CreatePipeline(in key, useCache: false);
+            }
+            catch (Exception ex)
+            {
+                _lastReloadErrors.Add($"[{key.ShaderId}/{key.Pass}] {ex.Message}");
+            }
+        }
+
+        if (_lastReloadErrors.Count > 0)
+        {
+            LastReloadError = _lastReloadErrors[0];
+            foreach (RhiPipelineHandle handle in staged.Values)
+            {
+                if (handle.IsValid)
+                {
+                    _device.DestroyPipeline(handle);
+                }
+            }
+
+            _shaderCache.RestoreDependencyState(dependencySnapshot);
+            return 0;
+        }
+
+        Dictionary<PipelineVariantKey, RhiPipelineHandle> oldPipelines = _pipelines;
+        var replacements = new Dictionary<PipelineVariantKey, RhiPipelineHandle>(oldPipelines);
+        foreach (var entry in staged)
+        {
+            replacements[entry.Key] = entry.Value;
+        }
+        _pipelines = replacements;
+        _shaderCache.CommitDependencyInvalidation(
+            changedPaths,
+            dependencySnapshot,
+            CollectStageKeys(staged.Keys));
+
+        foreach (PipelineVariantKey key in staged.Keys)
+        {
+            RhiPipelineHandle oldHandle = oldPipelines[key];
+            if (oldHandle.IsValid)
+            {
+                _device.DestroyPipeline(oldHandle);
+            }
+        }
+
+        return staged.Count;
     }
 
     /// <summary>
@@ -368,6 +471,44 @@ public sealed class PipelineVariantCache
 
         CreatedCount++;
         return _device.CreateGraphicsPipeline(desc);
+    }
+
+    private bool UsesAnyDependency(PipelineVariantKey key, IReadOnlySet<string> logicalPaths)
+    {
+        ShaderAsset asset = _assetLookup(key.ShaderId)
+            ?? throw new InvalidOperationException($"ShaderAsset id {key.ShaderId} is not registered.");
+        ShaderPassSource pass = asset.GetPass(key.Pass)
+            ?? throw new InvalidOperationException($"ShaderAsset '{asset.Name}' does not define pass '{key.Pass}'.");
+        ShaderStageRequest[] stages = ShaderProgramLinker.ResolveStages(key.Pass, pass, in key.Permutation);
+        for (int i = 0; i < stages.Length; i++)
+        {
+            var variant = new ShaderVariantKey(key.ShaderId, key.Pass, stages[i].Stage, key.Permutation);
+            if (_shaderCache.UsesDependency(variant, logicalPaths))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private HashSet<ShaderVariantKey> CollectStageKeys(IEnumerable<PipelineVariantKey> pipelineKeys)
+    {
+        var stageKeys = new HashSet<ShaderVariantKey>();
+        foreach (PipelineVariantKey key in pipelineKeys)
+        {
+            ShaderAsset asset = _assetLookup(key.ShaderId)
+                ?? throw new InvalidOperationException($"ShaderAsset id {key.ShaderId} is not registered.");
+            ShaderPassSource pass = asset.GetPass(key.Pass)
+                ?? throw new InvalidOperationException($"ShaderAsset '{asset.Name}' does not define pass '{key.Pass}'.");
+            ShaderStageRequest[] stages = ShaderProgramLinker.ResolveStages(key.Pass, pass, in key.Permutation);
+            for (int i = 0; i < stages.Length; i++)
+            {
+                stageKeys.Add(new ShaderVariantKey(key.ShaderId, key.Pass, stages[i].Stage, key.Permutation));
+            }
+        }
+
+        return stageKeys;
     }
 
     private byte[] CompileStage(PipelineVariantKey pipeline, ShaderStage stage, bool useCache)

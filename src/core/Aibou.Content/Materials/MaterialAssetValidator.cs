@@ -37,7 +37,11 @@ public static class MaterialAssetValidator
     /// </summary>
     /// <param name="dto">The material DTO to validate.</param>
     /// <param name="additionalTemplates">Optional set of custom shader template names registered by the application.</param>
-    public static void Validate(MaterialAssetDto dto, IReadOnlySet<string>? additionalTemplates = null)
+    /// <param name="allowUnresolvedTemplateIds">Defer template lookup until the complete material catalog is available.</param>
+    public static void Validate(
+        MaterialAssetDto dto,
+        IReadOnlySet<string>? additionalTemplates = null,
+        bool allowUnresolvedTemplateIds = false)
     {
         ArgumentNullException.ThrowIfNull(dto);
 
@@ -46,16 +50,31 @@ public static class MaterialAssetValidator
             throw new InvalidDataException($"Material field 'version' must be 1, but was {dto.Version}.");
         }
 
-        if (string.IsNullOrWhiteSpace(dto.Template))
+        if ((dto.Template is null) == (dto.Surface is null))
         {
-            throw new InvalidDataException("Material field 'template' is required and cannot be empty.");
+            throw new InvalidDataException("Material must specify exactly one of 'template' or 'surface'.");
         }
 
-        bool templateKnown = BuiltInTemplates.Contains(dto.Template) ||
-                             (additionalTemplates is not null && additionalTemplates.Contains(dto.Template));
-        if (!templateKnown)
+        if (dto.Template is not null)
         {
-            throw new InvalidDataException($"Material field 'template' specifies unknown template '{dto.Template}'.");
+            if (string.IsNullOrWhiteSpace(dto.Template))
+            {
+                throw new InvalidDataException("Material field 'template' cannot be empty.");
+            }
+
+            bool templateKnown = BuiltInTemplates.Contains(dto.Template) ||
+                                 (additionalTemplates is not null && additionalTemplates.Contains(dto.Template)) ||
+                                 allowUnresolvedTemplateIds;
+            if (!templateKnown)
+            {
+                throw new InvalidDataException($"Material field 'template' specifies unknown template '{dto.Template}'.");
+            }
+        }
+        else if (dto.Surface is { } surface &&
+                 (!IsCanonicalGuid(surface.ContractId) || !IsCanonicalGuid(surface.SurfaceId)))
+        {
+            throw new InvalidDataException(
+                "Material field 'surface' must contain canonical GUID values for both 'contractId' and 'surfaceId'.");
         }
 
         if (dto.Features is not null)
@@ -110,6 +129,7 @@ public static class MaterialAssetValidator
             ValidateModeScalar(dto.Scalars, MaterialParameterNames.SubsurfaceProfile, 3,
                 "0 (skin), 1 (wax), 2 (jade) or 3 (fur)");
             if (dto.Scalars.Keys.Any(key => string.Equals(key, MaterialParameterNames.ToonLighting, StringComparison.OrdinalIgnoreCase)) &&
+                dto.Surface is null &&
                 !string.Equals(dto.Template, "Aibou/MToon", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException(
@@ -172,6 +192,8 @@ public static class MaterialAssetValidator
             Name = string.IsNullOrWhiteSpace(dto.Name) ? fallbackName : dto.Name,
             ShadingModel = shadingModel,
             ShaderTemplate = dto.Template,
+            ShaderSurfaceContractId = dto.Surface is { } surface ? Guid.ParseExact(surface.ContractId, "D") : null,
+            ShaderSurfaceId = dto.Surface is { } surfaceId ? Guid.ParseExact(surfaceId.SurfaceId, "D") : null,
             BlendMode = dto.Blend,
             CullMode = dto.Cull,
             FeatureOverrides = dto.Features is { Length: > 0 } ? [.. dto.Features] : null,
@@ -217,4 +239,8 @@ public static class MaterialAssetValidator
 
         return material;
     }
+
+    private static bool IsCanonicalGuid(string value) =>
+        Guid.TryParseExact(value, "D", out Guid parsed) &&
+        string.Equals(parsed.ToString("D"), value, StringComparison.Ordinal);
 }

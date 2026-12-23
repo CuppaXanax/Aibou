@@ -1,4 +1,5 @@
 using Aibou.Shaders.Contracts;
+using Aibou.Shaders;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -39,6 +40,32 @@ public sealed class ShaderContractTests
 
         Assert.Equal(forward, reversed);
         Assert.Contains("\"entryIds\":[\"" + VertexEntryId + "\",\"" + PixelEntryId + "\"]", forward);
+    }
+
+    [Fact]
+    public void CodecRoundTripsStandardSurfaceFamilyAndCanonicalPassMappings()
+    {
+        string forward = ShaderContractCodec.Serialize(CreateSurfaceContract(reversePasses: false));
+        string reversed = ShaderContractCodec.Serialize(CreateSurfaceContract(reversePasses: true));
+
+        Assert.Equal(forward, reversed);
+        ShaderSurfaceDescriptor surface = Assert.Single(ShaderContractCodec.Deserialize(forward).Surfaces);
+        Assert.Equal(ShaderSurfaceFamily.Standard, surface.Family);
+        Assert.Equal(new[] { ShaderSurfacePass.ForwardMain, ShaderSurfacePass.Outline },
+            surface.Passes.Select(pass => pass.Pass).ToArray());
+        Assert.All(surface.Passes, pass => Assert.Equal(ProgramId, pass.ProgramId));
+        Assert.All(surface.Passes, pass => Assert.Equal("Surfaces/Paint", pass.LogicalPath));
+    }
+
+    [Fact]
+    public void CodecRejectsSurfacePassesWithInvalidFamilyOrAttachmentSignature()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            ShaderContractCodec.Serialize(CreateSurfaceContract(family: ShaderSurfaceFamily.None)));
+        Assert.Throws<ArgumentException>(() =>
+            ShaderContractCodec.Serialize(CreateSurfaceContract(invalidAttachments: true)));
+        Assert.Throws<ArgumentException>(() =>
+            ShaderContractCodec.Serialize(CreateSurfaceContractWithIncompatibleVertexPass()));
     }
 
     [Fact]
@@ -258,6 +285,119 @@ public sealed class ShaderContractTests
             logicalPath: "Passes/Example",
             compatibility: new ShaderCompatibility(minimumHlslProfile: "vs_6_6"),
             requiredFeatures: 1);
+    }
+
+    private static ShaderContract CreateSurfaceContract(
+        bool reversePasses = false,
+        bool invalidAttachments = false,
+        ShaderSurfaceFamily family = ShaderSurfaceFamily.Standard)
+    {
+        var vertex = new ShaderContractEntry(
+            VertexEntryId,
+            "MainVS",
+            ShaderContractStage.Vertex,
+            new ShaderStageSignature(
+                inputs: new[] { new ShaderInterfaceVariable("position", "POSITION0", "float3", location: 0) },
+                outputs: new[] { new ShaderInterfaceVariable("position", "SV_POSITION", "float4", systemValue: "Position") }));
+        ShaderInterfaceVariable[] targets = Enumerable.Range(0, invalidAttachments ? 1 : 4)
+            .Select(index => new ShaderInterfaceVariable(
+                "target" + index,
+                "SV_TARGET" + index,
+                "float4",
+                location: index,
+                systemValue: "Target"))
+            .ToArray();
+        var pixel = new ShaderContractEntry(
+            PixelEntryId,
+            "MainPS",
+            ShaderContractStage.Pixel,
+            new ShaderStageSignature(
+                outputs: targets));
+        var program = new ShaderProgramDescriptor(
+            ProgramId,
+            "Main",
+            ShaderProgramKind.Graphics,
+            new[] { VertexEntryId, PixelEntryId });
+        ShaderSurfacePassDescriptor[] passes =
+        [
+            new(ShaderSurfacePass.ForwardMain, ProgramId, "Surfaces/Paint"),
+            new(ShaderSurfacePass.Outline, ProgramId, "Surfaces/Paint")
+        ];
+        if (reversePasses)
+        {
+            Array.Reverse(passes);
+        }
+
+        return new ShaderContract(
+            "10000000-0000-0000-0000-000000000009",
+            "Surface",
+            ShaderContractKind.Program,
+            entries: new[] { vertex, pixel },
+            programs: new[] { program },
+            surfaces: new[]
+            {
+                new ShaderSurfaceDescriptor(SurfaceId, "Paint", family: family, passes: passes)
+            });
+    }
+
+    private static ShaderContract CreateSurfaceContractWithIncompatibleVertexPass()
+    {
+        const string outlineVertexId = "20000000-0000-0000-0000-000000000002";
+        const string outlineProgramId = "50000000-0000-0000-0000-000000000002";
+        var vertex = new ShaderContractEntry(
+            VertexEntryId,
+            "MainVS",
+            ShaderContractStage.Vertex,
+            new ShaderStageSignature(
+                inputs: new[] { new ShaderInterfaceVariable("position", "POSITION0", "float3", location: 0) },
+                outputs: new[] { new ShaderInterfaceVariable("position", "SV_POSITION", "float4", systemValue: "Position") }));
+        var outlineVertex = new ShaderContractEntry(
+            outlineVertexId,
+            "OutlineVS",
+            ShaderContractStage.Vertex,
+            new ShaderStageSignature(
+                inputs: new[] { new ShaderInterfaceVariable("custom", "CUSTOM0", "float3", location: 0) },
+                outputs: new[] { new ShaderInterfaceVariable("position", "SV_POSITION", "float4", systemValue: "Position") }));
+        var pixel = new ShaderContractEntry(
+            PixelEntryId,
+            "MainPS",
+            ShaderContractStage.Pixel,
+            new ShaderStageSignature(outputs: Enumerable.Range(0, 4)
+                .Select(index => new ShaderInterfaceVariable(
+                    "target" + index,
+                    "SV_TARGET" + index,
+                    "float4",
+                    location: index,
+                    systemValue: "Target"))
+                .ToArray()));
+        var forwardProgram = new ShaderProgramDescriptor(
+            ProgramId,
+            "Forward",
+            ShaderProgramKind.Graphics,
+            new[] { VertexEntryId, PixelEntryId });
+        var outlineProgram = new ShaderProgramDescriptor(
+            outlineProgramId,
+            "Outline",
+            ShaderProgramKind.Graphics,
+            new[] { outlineVertexId, PixelEntryId });
+        return new ShaderContract(
+            "10000000-0000-0000-0000-000000000009",
+            "IncompatibleVertexSurface",
+            ShaderContractKind.Program,
+            entries: new[] { vertex, outlineVertex, pixel },
+            programs: new[] { forwardProgram, outlineProgram },
+            surfaces:
+            [
+                new ShaderSurfaceDescriptor(
+                    SurfaceId,
+                    "Paint",
+                    family: ShaderSurfaceFamily.Standard,
+                    passes:
+                    [
+                        new ShaderSurfacePassDescriptor(ShaderSurfacePass.ForwardMain, ProgramId, "Surfaces/Paint"),
+                        new ShaderSurfacePassDescriptor(ShaderSurfacePass.Outline, outlineProgramId, "Surfaces/Paint")
+                    ])
+            ]);
     }
 
     private const string VertexEntryId = "20000000-0000-0000-0000-000000000001";

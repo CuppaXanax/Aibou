@@ -9,6 +9,7 @@ using Aibou.Content.Assets;
 using Aibou.Content.Compression;
 using Aibou.Content.Cooking;
 using Aibou.Content.Importers;
+using Aibou.Content.Materials;
 using Aibou.Content.Pak;
 using Aibou.Content.Serialization;
 using Aibou.Cooker;
@@ -17,8 +18,11 @@ using Aibou.Levels;
 using Aibou.Levels.Prefabs;
 using Aibou.Levels.Streaming;
 using Aibou.Rendering;
+using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Aibou.Rhi.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Xunit;
@@ -150,7 +154,7 @@ public sealed class ContentCookerTests : IDisposable
         ShaderArchiveCooker vulkan = new(null, graphicsBackends: ["Vulkan"]);
         ShaderArchiveCooker dualBackend = new(null, graphicsBackends: ["Vulkan", "D3D12"]);
 
-        Assert.Equal(7, dualBackend.Version);
+        Assert.Equal(8, dualBackend.Version);
         Assert.NotEqual(d3d12.GetToolIdentity(), vulkan.GetToolIdentity());
         Assert.NotEqual(d3d12.GetToolIdentity(), dualBackend.GetToolIdentity());
         Assert.Throws<ArgumentException>(() =>
@@ -159,6 +163,25 @@ public sealed class ContentCookerTests : IDisposable
             new ShaderArchiveCooker(null, graphicsBackends: ["D3D12", "Unknown"]));
         Assert.Throws<ArgumentException>(() =>
             new ShaderArchiveCooker(null, graphicsBackends: ["D3D12", ""]));
+    }
+
+    [Fact]
+    public void ShaderGraphAssetCooker_PackagesJsonGraphAtStableAssetPath()
+    {
+        ShaderGraphAssetCooker cooker = new();
+
+        Assert.True(cooker.CanCook("Graphs/Painted.aibougraph"));
+        Assert.True(cooker.CanCook("Graphs/Painted.aibougraph.json"));
+        Assert.Equal("Graphs/Painted.aibougraph", cooker.GetCookedRelativePath("Graphs/Painted.aibougraph.json"));
+        Assert.Equal("Graphs/Painted.aibougraph", cooker.GetCookedRelativePath("Graphs/Painted.aibougraph"));
+    }
+
+    [Fact]
+    public async Task MaterialPreflight_AllowsUnresolvedGraphIdsUntilAggregateValidation()
+    {
+        byte[] bytes = """{ "version": 1, "template": "game:ceramic" }"""u8.ToArray();
+
+        await AssetValidation.ValidateAsync("Materials/Ceramic.aiboumat", bytes);
     }
 
     [Fact]
@@ -1046,6 +1069,81 @@ public sealed class ContentCookerTests : IDisposable
         JsonElement materialDependency = Assert.Single(shaderArchive.GetProperty("dependencies").EnumerateArray());
         Assert.Equal("../paint.aiboumat", materialDependency.GetProperty("path").GetString());
         Assert.Equal("paint.aiboumat", materialDependency.GetProperty("resolvedPath").GetString());
+    }
+
+    [Fact]
+    [Trait(TestCategory.Name, TestCategory.Gpu)]
+    public async Task ShaderArchive_ReplaysCustomOutlineAndGraphFromPackageWithoutCompiler()
+    {
+        var builder = new ShaderGraphBuilder("Game/Ceramic");
+        builder.Surface(albedo: builder.Param("Tint", new Vector3(0.1f, 0.4f, 0.7f)));
+        var graph = ShaderGraphAsset.Create("game:ceramic", builder.Build());
+        await File.WriteAllTextAsync(Path.Combine(Source, "Ceramic.aibougraph"), ShaderGraphAssetCodec.Serialize(graph));
+        await File.WriteAllTextAsync(Path.Combine(Source, "Ceramic.aiboumat"), """{"template":"game:ceramic","alphaCutoff":0.4}""");
+        var surface = PaintedOutlineShader.Surface;
+        await File.WriteAllTextAsync(Path.Combine(Source, "Paint.aiboumat"), $$$"""
+            {"surface":{"contractId":"{{{surface.ContractAssetId:D}}}","surfaceId":"{{{surface.SurfaceId:D}}}"}}
+            """);
+        await File.WriteAllTextAsync(Path.Combine(Source, "Shaders.aiboushaders"),
+            """{"renderer":{"useDefault3DPasses":true,"enableProbeGi":false}}""");
+        string? dxc = Environment.GetEnvironmentVariable("AIBOU_DXC_PATH") ??
+            (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator)
+                .Select(directory => Path.Combine(directory, "dxc.exe")).FirstOrDefault(File.Exists);
+        await ContentCooker.BuildWithDiagnosticsAsync(Source, Output, "windows", dxcPath: dxc,
+            shaderAssemblies: [Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll")], graphicsBackends: ["D3D12"]);
+
+        using var package = OpenSingleBundle(Package);
+        var replay = ShaderGraphRuntime.Load(System.Text.Encoding.UTF8.GetString(package.ReadBytes("Ceramic.aibougraph")));
+        Assert.Equal(graph.Graph.ContentHash, replay.Graph.ContentHash);
+        var archive = ShaderVariantArchive.Open("dxil", package.ReadBytes("Shaders/shaders.bin"));
+        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        {
+            AdapterPreference = RhiAdapterPreference.Software, InitialWidth = 16, InitialHeight = 16
+        });
+        var library = new ShaderLibrary(device, archive, graphEmitter: new HlslGraphEmitter());
+        var materials = new MaterialRegistry(library);
+        var runtimeOnly = Assert.Throws<ShaderGraphAssetException>(() => library.RegisterShaderGraph(replay.Graph));
+        Assert.Equal("AIBOU_GRAPH_RUNTIME_ONLY", runtimeOnly.Code);
+        var ceramic = materials.RegisterGraph(replay);
+        var paint = materials.RegisterSurface(surface, PaintedOutlineShader.Module);
+        Assert.Equal("InkPS", paint.Shader.GetPass(ShaderPassId.Outline)!.PixelEntryPoint);
+        Assert.NotEqual("InkPS", ceramic.Shader.GetPass(ShaderPassId.Outline)!.PixelEntryPoint);
+        try
+        {
+            foreach (var (file, template, handle) in new[] { ("Paint", paint, 1u), ("Ceramic", ceramic, 2u) })
+            {
+                var dto = JsonSerializer.Deserialize(package.ReadBytes(file + ".aiboumat"), MaterialJsonContext.Default.MaterialAssetDto)!;
+                var material = MaterialAssetValidator.ToMaterial(dto, file);
+                var instance = materials.Resolve(new AssetHandle<AibouMaterial>(handle), material);
+                Assert.Same(template, instance.Template);
+                var mapping = MaterialShaderMapping.FromTemplate(material, template);
+                foreach (var (pass, layout) in new[]
+                {
+                    (ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain),
+                    (ShaderPassId.ShadowCaster, PipelineVariantCache.TargetLayoutShadowCaster),
+                    (ShaderPassId.Outline, PipelineVariantCache.TargetLayoutOutline)
+                })
+                {
+                    var features = pass == ShaderPassId.Outline ? mapping.Features & ShaderFeatureFlags.AlphaTest : mapping.Features;
+                    var permutation = ShaderPermutationKey.Normalize(features | ShaderFeatureFlags.Skinned | ShaderFeatureFlags.Morph,
+                        mapping.ShadingModel, template.Shader.SupportedFeatures, pass);
+                    var key = new PipelineVariantKey(template.Shader.Id, pass, layout, mapping.State, permutation);
+                    Assert.Equal(library.Pipelines.Get(key), library.Pipelines.Get(key));
+                }
+            }
+            Assert.Equal(6, library.Pipelines.CreatedCount);
+            var cutout = new AibouMaterial { AlphaCutoff = 0.4f };
+            var switched = MaterialShaderMapping.FromTemplate(cutout, paint);
+            var shadow = ShaderPermutationKey.Normalize(switched.Features | ShaderFeatureFlags.Skinned,
+                switched.ShadingModel, paint.Shader.SupportedFeatures, ShaderPassId.ShadowCaster);
+            Assert.True(shadow.FeatureFlags.HasFlag(ShaderFeatureFlags.AlphaTest));
+            Assert.True(library.Pipelines.Get(new PipelineVariantKey(paint.Shader.Id, ShaderPassId.ShadowCaster,
+                PipelineVariantCache.TargetLayoutShadowCaster, switched.State, shadow)).IsValid);
+        }
+        finally
+        {
+            library.Pipelines.Clear();
+        }
     }
 
     [Fact]

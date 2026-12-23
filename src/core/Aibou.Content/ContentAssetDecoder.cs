@@ -43,7 +43,7 @@ internal static class ContentAssetDecoder
         string name,
         IReadOnlySet<string> customMaterialTemplates)
     {
-        MaterialAssetValidator.Validate(dto, customMaterialTemplates);
+        MaterialAssetValidator.Validate(dto, customMaterialTemplates, allowUnresolvedTemplateIds: true);
         return MaterialAssetValidator.ToMaterial(dto, name);
     }
 

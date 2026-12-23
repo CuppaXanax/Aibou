@@ -19,6 +19,10 @@ public sealed class AibouMaterial
     /// Gets the optional shader template name.
     /// </summary>
     public string? ShaderTemplate { get; init; }
+    /// <summary>Gets the optional stable shader surface contract ID.</summary>
+    public Guid? ShaderSurfaceContractId { get; init; }
+    /// <summary>Gets the optional stable shader surface ID.</summary>
+    public Guid? ShaderSurfaceId { get; init; }
     /// <summary>
     /// Gets the blend mode.
     /// </summary>

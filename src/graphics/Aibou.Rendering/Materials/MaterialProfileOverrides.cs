@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Assets;
+using Aibou.Rhi.Shaders.Graph;
+using Aibou.Shaders.Contracts;
 
 namespace Aibou.Rendering.Materials;
 
@@ -26,7 +28,7 @@ namespace Aibou.Rendering.Materials;
 /// </para>
 /// <para>
 /// Copies are taken when a profile is applied; hot reloading the source material afterward does not update an active
-/// override until <see cref="Apply"/> is called again.
+/// override until <see cref="Apply(uint, MaterialRenderProfile, ToonSubsurfaceSettings?, string?)"/> is called again.
 /// </para>
 /// </remarks>
 public sealed class MaterialProfileOverrides : IDisposable
@@ -97,6 +99,73 @@ public sealed class MaterialProfileOverrides : IDisposable
             _ => ToonKey
         };
 
+        return ApplyCore(instanceId, profile, subsurface, derivedKey, customTemplate);
+    }
+
+    /// <summary>
+    /// Applies a custom material profile by stable generated surface identity.
+    /// </summary>
+    /// <param name="instanceId">The scene instance identifier.</param>
+    /// <param name="profile">Must be <see cref="MaterialRenderProfile.Custom"/>.</param>
+    /// <param name="customSurface">The registered generated surface to apply.</param>
+    /// <param name="subsurface">Optional toon subsurface controls; not used by custom surfaces.</param>
+    /// <returns>The instance's derived <see cref="MaterialInstance"/>, which can be edited live.</returns>
+    public MaterialInstance Apply(
+        uint instanceId,
+        MaterialRenderProfile profile,
+        ShaderSurfaceReference customSurface,
+        ToonSubsurfaceSettings? subsurface = null)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (profile != MaterialRenderProfile.Custom)
+        {
+            throw new ArgumentException(
+                "A stable custom surface reference can only be used with MaterialRenderProfile.Custom.",
+                nameof(profile));
+        }
+
+        if (!_registry.TryGetTemplate(customSurface, out MaterialTemplate? template) || template is null)
+        {
+            throw new InvalidOperationException(
+                $"Custom material surface '{customSurface.SurfaceId:D}' from contract '{customSurface.ContractAssetId:D}' is not registered.");
+        }
+
+        string derivedKey = $"surface:{customSurface.ContractAssetId:D}:{customSurface.SurfaceId:D}";
+        return ApplyCore(instanceId, profile, subsurface, derivedKey, template.Name);
+    }
+
+    /// <summary>Applies a custom material profile by stable bounded shader graph asset identity.</summary>
+    /// <param name="instanceId">The scene instance identifier.</param>
+    /// <param name="profile">Must be <see cref="MaterialRenderProfile.Custom"/>.</param>
+    /// <param name="customGraph">The bounded graph asset to apply.</param>
+    /// <param name="subsurface">Optional toon subsurface controls; not used by custom graphs.</param>
+    /// <returns>The instance's derived <see cref="MaterialInstance"/>, which can be edited live.</returns>
+    public MaterialInstance Apply(
+        uint instanceId,
+        MaterialRenderProfile profile,
+        ShaderGraphAsset customGraph,
+        ToonSubsurfaceSettings? subsurface = null)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (profile != MaterialRenderProfile.Custom)
+        {
+            throw new ArgumentException(
+                "A bounded graph asset can only be used with MaterialRenderProfile.Custom.",
+                nameof(profile));
+        }
+
+        _ = _registry.RegisterGraph(customGraph);
+        string derivedKey = $"graph:{customGraph.AssetId}";
+        return ApplyCore(instanceId, profile, subsurface, derivedKey, customGraph.AssetId);
+    }
+
+    private MaterialInstance ApplyCore(
+        uint instanceId,
+        MaterialRenderProfile profile,
+        ToonSubsurfaceSettings? subsurface,
+        string derivedKey,
+        string? customTemplate)
+    {
         if (!_scene.TryGetInstance(instanceId, out RenderInstance renderInstance))
         {
             throw new ArgumentException($"Scene instance {instanceId} does not exist.", nameof(instanceId));

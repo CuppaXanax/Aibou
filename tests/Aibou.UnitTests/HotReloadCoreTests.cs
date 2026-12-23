@@ -235,7 +235,12 @@ public sealed class HotReloadCoreTests
         var compiler = new ToggleableShaderCompiler();
         var shaderLibrary = new ShaderLibrary(device, compiler, includeBuiltInShaders: true, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
 
-        ShaderGraph customV1 = BuildSolidColorGraph("Custom/HotReloadTest", new Vector3(1f, 0f, 0f));
+        const string graphAssetId = "game:shader/hot-reload-test";
+        ShaderGraphAsset customV1 = ShaderGraphAsset.Create(
+            graphAssetId,
+            BuildSolidColorGraph("Custom/HotReloadTest", new Vector3(1f, 0f, 0f)),
+            dependencies: [new ShaderGraphDependency("library:old", "textures/old.png")],
+            logicalPath: "shaders/hot-reload-test.graph.json");
         ShaderAsset customAsset = shaderLibrary.RegisterShaderGraph(customV1, ShadingModelId.Pbr);
         ushort originalShaderId = customAsset.Id;
 
@@ -262,11 +267,18 @@ public sealed class HotReloadCoreTests
         Assert.True(standardPsoV1.IsValid);
 
         // 1. Valid update: keeps ShaderId, swaps ONLY custom shader's PSO, leaves Standard PSO untouched.
-        ShaderGraph customV2 = BuildSolidColorGraph("Custom/HotReloadTest", new Vector3(0f, 1f, 0f));
+        ShaderGraphAsset customV2 = ShaderGraphAsset.Create(
+            graphAssetId,
+            BuildSolidColorGraph("Custom/HotReloadTest", new Vector3(0f, 1f, 0f)),
+            dependencies: [new ShaderGraphDependency("library:new", "textures/new.png")],
+            logicalPath: "shaders/hot-reload-test.graph.json");
         bool updated = shaderLibrary.UpdateShaderGraph(customV2);
         Assert.True(updated);
         Assert.Null(shaderLibrary.Pipelines.LastReloadError);
         Assert.Equal(originalShaderId, shaderLibrary.FindByName("Custom/HotReloadTest")!.Id);
+        Assert.Same(customV2, shaderLibrary.FindByName("Custom/HotReloadTest")!.GraphAsset);
+        Assert.Equal("shaders/hot-reload-test.graph.json", shaderLibrary.FindByName("Custom/HotReloadTest")!.GraphAsset!.LogicalPath);
+        Assert.Equal("library:new", shaderLibrary.FindByName("Custom/HotReloadTest")!.GraphAsset!.Dependencies[0].AssetId);
 
         RhiPipelineHandle customPsoV2 = shaderLibrary.Pipelines.Get(in customPsoKey);
         RhiPipelineHandle standardPsoAfter = shaderLibrary.Pipelines.Get(in standardPsoKey);
@@ -277,9 +289,15 @@ public sealed class HotReloadCoreTests
 
         // 2. Failing update: compiler throws -> returns false, records LastReloadError, retains last-known-good PSO!
         compiler.ShouldFail = true;
-        ShaderGraph customV3 = BuildSolidColorGraph("Custom/HotReloadTest", new Vector3(0f, 0f, 1f));
+        ShaderGraphAsset customV3 = ShaderGraphAsset.Create(
+            graphAssetId,
+            BuildSolidColorGraph("Custom/HotReloadTest", new Vector3(0f, 0f, 1f)),
+            dependencies: [new ShaderGraphDependency("library:rejected", "textures/rejected.png")],
+            logicalPath: "shaders/hot-reload-test.graph.json");
         bool failedUpdate = shaderLibrary.UpdateShaderGraph(customV3);
         Assert.False(failedUpdate);
+        Assert.Same(customV2, shaderLibrary.FindByName("Custom/HotReloadTest")!.GraphAsset);
+        Assert.Equal("library:new", shaderLibrary.FindByName("Custom/HotReloadTest")!.GraphAsset!.Dependencies[0].AssetId);
         Assert.NotNull(shaderLibrary.Pipelines.LastReloadError);
         Assert.Contains("Simulated shader compile error", shaderLibrary.Pipelines.LastReloadError, StringComparison.Ordinal);
 
@@ -289,12 +307,200 @@ public sealed class HotReloadCoreTests
         Assert.DoesNotContain(customPsoV2, device.DestroyedPipelines);
     }
 
+    [Fact]
+    public void ShaderLibrary_SourceReloadTracksAnimatedCustomMaterialAndOutline_AndRollsBackRejectedEdit()
+    {
+        using var device = new TrackingFakeRhiDevice();
+        var compiler = new ToggleableShaderCompiler();
+        var shaderLibrary = new ShaderLibrary(device, compiler, includeBuiltInShaders: true, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
+        const string graphName = "Custom/AnimatedReload";
+        ShaderGraphAsset graphAsset = ShaderGraphAsset.Create(
+            "game:shader/animated-reload",
+            BuildSolidColorGraph(graphName, new Vector3(1f, 0f, 0f)),
+            logicalPath: "shaders/animated-reload.graph.json");
+        ShaderAsset customAsset = shaderLibrary.RegisterShaderGraph(graphAsset);
+        Assert.Same(graphAsset, customAsset.GraphAsset);
+        shaderLibrary.InMemorySources.SetSource(
+            "Hlsl/Custom/AnimatedReloadOutline.hlsl",
+            "#include <AibouSurface>\n");
+        customAsset.AssignPass(ShaderPassId.Outline, new ShaderPassSource
+        {
+            LogicalPath = "Custom/AnimatedReloadOutline",
+            VertexEntryPoint = "OutlineVS",
+            PixelEntryPoint = "OutlinePS"
+        });
+        ShaderAsset aliasAsset = shaderLibrary.RegisterSurfaceShader(
+            "Custom/AnimatedReloadAlias",
+            ShaderLibrary.GetGeneratedSurfacePath(graphName));
+        ShaderAsset standardAsset = shaderLibrary.FindByName(ShaderLibrary.StandardTemplateName)!;
+        var material = new MaterialInstance(new MaterialTemplate(customAsset.Name, customAsset, ShadingModelId.Pbr));
+        var aliasMaterial = new MaterialInstance(new MaterialTemplate(aliasAsset.Name, aliasAsset, ShadingModelId.Pbr));
+        ShaderFeatureFlags animatedFeatures = ShaderFeatureFlags.Skinned | ShaderFeatureFlags.Morph;
+        ShaderPermutationKey forwardPermutation =
+            material.GetPermutationKey(ShaderPassId.ForwardMain, animatedFeatures);
+        ShaderPermutationKey outlinePermutation =
+            material.GetPermutationKey(ShaderPassId.Outline, animatedFeatures);
+        ShaderPermutationKey aliasPermutation =
+            aliasMaterial.GetPermutationKey(ShaderPassId.ForwardMain, animatedFeatures);
+        var state = RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual);
+        var animatedForward = new PipelineVariantKey(
+            customAsset.Id,
+            ShaderPassId.ForwardMain,
+            PipelineVariantCache.TargetLayoutForwardMain,
+            state,
+            forwardPermutation);
+        var animatedOutline = new PipelineVariantKey(
+            customAsset.Id,
+            ShaderPassId.Outline,
+            PipelineVariantCache.TargetLayoutOutline,
+            state,
+            outlinePermutation);
+        var aliasForward = new PipelineVariantKey(
+            aliasAsset.Id,
+            ShaderPassId.ForwardMain,
+            PipelineVariantCache.TargetLayoutForwardMain,
+            state,
+            aliasPermutation);
+        var standardForward = new PipelineVariantKey(
+            standardAsset.Id,
+            ShaderPassId.ForwardMain,
+            PipelineVariantCache.TargetLayoutForwardMain,
+            state,
+            new ShaderPermutationKey(animatedFeatures, ShadingModelId.Pbr));
+
+        RhiPipelineHandle forwardV1 = shaderLibrary.Pipelines.Get(in animatedForward);
+        RhiPipelineHandle outlineV1 = shaderLibrary.Pipelines.Get(in animatedOutline);
+        RhiPipelineHandle aliasV1 = shaderLibrary.Pipelines.Get(in aliasForward);
+        RhiPipelineHandle standardV1 = shaderLibrary.Pipelines.Get(in standardForward);
+        string surfacePath = $"Hlsl/{ShaderLibrary.GetGeneratedSurfacePath(graphName)}.surface.hlsl";
+        Assert.True(shaderLibrary.InMemorySources.TryReadSource(surfacePath, out string originalSource));
+        string replacement = originalSource + "\n// accepted edit\n";
+
+        Assert.True(shaderLibrary.TryReloadSource(surfacePath, replacement, out IReadOnlyList<string> errors));
+        Assert.Empty(errors);
+        RhiPipelineHandle forwardV2 = shaderLibrary.Pipelines.Get(in animatedForward);
+        RhiPipelineHandle outlineV2 = shaderLibrary.Pipelines.Get(in animatedOutline);
+        RhiPipelineHandle aliasV2 = shaderLibrary.Pipelines.Get(in aliasForward);
+        RhiPipelineHandle standardAfterReload = shaderLibrary.Pipelines.Get(in standardForward);
+        Assert.NotEqual(forwardV1, forwardV2);
+        Assert.NotEqual(outlineV1, outlineV2);
+        Assert.NotEqual(aliasV1, aliasV2);
+        Assert.Equal(standardV1, standardAfterReload);
+        Assert.Contains(forwardV1, device.DestroyedPipelines);
+        Assert.Contains(outlineV1, device.DestroyedPipelines);
+        Assert.Contains(aliasV1, device.DestroyedPipelines);
+        Assert.DoesNotContain(standardV1, device.DestroyedPipelines);
+
+        compiler.FailOnCompilationNumber = compiler.CompilationCount + 3;
+        string rejected = replacement + "\n// rejected edit\n";
+        Assert.False(shaderLibrary.TryReloadSource(surfacePath, rejected, out errors));
+        Assert.NotEmpty(errors);
+        Assert.Contains("Simulated shader compile error", errors[0], StringComparison.Ordinal);
+        RhiPipelineHandle abandonedPipeline = device.CreatedPipelines[^1];
+        Assert.Contains(abandonedPipeline, device.DestroyedPipelines);
+        Assert.True(shaderLibrary.InMemorySources.TryReadSource(surfacePath, out string retainedSource));
+        Assert.Equal(replacement, retainedSource);
+        Assert.Equal(forwardV2, shaderLibrary.Pipelines.Get(in animatedForward));
+        Assert.Equal(outlineV2, shaderLibrary.Pipelines.Get(in animatedOutline));
+        Assert.Equal(aliasV2, shaderLibrary.Pipelines.Get(in aliasForward));
+        Assert.Equal(standardV1, shaderLibrary.Pipelines.Get(in standardForward));
+        Assert.DoesNotContain(forwardV2, device.DestroyedPipelines);
+        Assert.DoesNotContain(outlineV2, device.DestroyedPipelines);
+        Assert.DoesNotContain(aliasV2, device.DestroyedPipelines);
+    }
+
+    [Fact]
+    public void ShaderLibrary_UpdateShaderGraph_RejectsIncompatibleMaterialLayoutBeforeStaging()
+    {
+        using var device = new TrackingFakeRhiDevice();
+        var compiler = new ToggleableShaderCompiler();
+        var shaderLibrary = new ShaderLibrary(device, compiler, includeBuiltInShaders: true, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
+        const string graphName = "Custom/LayoutGuard";
+        ShaderGraphAsset currentAsset = ShaderGraphAsset.Create(
+            "game:shader/layout-guard",
+            BuildSolidColorGraph(graphName, new Vector3(0.2f, 0.4f, 0.8f)),
+            dependencies: [new ShaderGraphDependency("library:existing", "textures/existing.png")]);
+        ShaderAsset shader = shaderLibrary.RegisterShaderGraph(currentAsset);
+        var material = new MaterialInstance(new MaterialTemplate(shader.Name, shader, ShadingModelId.Pbr));
+        var key = new PipelineVariantKey(
+            shader.Id,
+            ShaderPassId.ForwardMain,
+            PipelineVariantCache.TargetLayoutForwardMain,
+            RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual),
+            material.GetPermutationKey(ShaderPassId.ForwardMain));
+        RhiPipelineHandle lastKnownGood = shaderLibrary.Pipelines.Get(in key);
+        int compileCountBeforeUpdate = compiler.CompilationCount;
+        compiler.ShouldFail = true;
+
+        ShaderGraph incompatibleGraph = BuildTexturedGraph(graphName);
+        ShaderGraphAsset incompatibleAsset = ShaderGraphAsset.Create(
+            "game:shader/layout-guard",
+            incompatibleGraph,
+            dependencies: [new ShaderGraphDependency("library:replacement", "textures/detail.png", "Detail")]);
+        Assert.False(shaderLibrary.UpdateShaderGraph(incompatibleAsset));
+        Assert.Contains("AIBOU_GRAPH_LAYOUT_INCOMPATIBLE", shaderLibrary.Pipelines.LastReloadError, StringComparison.Ordinal);
+        Assert.Equal(compileCountBeforeUpdate, compiler.CompilationCount);
+        Assert.Same(currentAsset, shader.GraphAsset);
+        Assert.Equal("library:existing", shader.GraphAsset!.Dependencies[0].AssetId);
+        Assert.Equal(lastKnownGood, shaderLibrary.Pipelines.Get(in key));
+        Assert.DoesNotContain(lastKnownGood, device.DestroyedPipelines);
+
+        Assert.False(shaderLibrary.UpdateShaderGraph(incompatibleGraph));
+        Assert.Contains("AIBOU_GRAPH_LAYOUT_INCOMPATIBLE", shaderLibrary.Pipelines.LastReloadError, StringComparison.Ordinal);
+        Assert.Equal(compileCountBeforeUpdate, compiler.CompilationCount);
+        Assert.Same(currentAsset, shader.GraphAsset);
+        Assert.Equal(lastKnownGood, shaderLibrary.Pipelines.Get(in key));
+        Assert.DoesNotContain(lastKnownGood, device.DestroyedPipelines);
+    }
+
+    [Fact]
+    public void PackagedShaderLibrary_RejectsRuntimeOnlyGraphRegistrationButAllowsBoundedAssetsAndBuiltIns()
+    {
+        var capture = ShaderVariantArchive.Capture("hlsl", new ToggleableShaderCompiler());
+        _ = capture.Compile(new ShaderCompileRequest(
+            "archive-seed",
+            "float4 VS() : SV_Position { return 0; }",
+            "VS",
+            ShaderStage.Vertex));
+        ShaderVariantArchive packagedArchive = ShaderVariantArchive.Open("hlsl", capture.ToArray());
+        using var device = new TrackingFakeRhiDevice();
+        var library = new ShaderLibrary(
+            device,
+            packagedArchive,
+            includeBuiltInShaders: true,
+            graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
+
+        Assert.NotNull(library.FindByName(ShaderLibrary.StandardTemplateName));
+        ShaderGraph graph = BuildSolidColorGraph("Custom/PackagedGraph", new Vector3(0.2f, 0.6f, 0.9f));
+        ShaderGraphAssetException error = Assert.Throws<ShaderGraphAssetException>(() => library.RegisterShaderGraph(graph));
+        Assert.Equal("AIBOU_GRAPH_RUNTIME_ONLY", error.Code);
+        Assert.Contains(".aibougraph", error.Message, StringComparison.Ordinal);
+        Assert.False(library.SourceProvider.TryReadSource("Hlsl/Generated/Custom_PackagedGraph.surface.hlsl", out _));
+
+        ShaderGraphAsset asset = ShaderGraphAsset.Create("game:shader/packaged-graph", graph);
+        ShaderAsset registered = library.RegisterShaderGraph(asset);
+        Assert.Same(asset, registered.GraphAsset);
+        Assert.True(library.SourceProvider.TryReadSource("Hlsl/Generated/Custom_PackagedGraph.surface.hlsl", out _));
+    }
+
     private static ShaderGraph BuildSolidColorGraph(string name, Vector3 color)
     {
         var g = new ShaderGraphBuilder(name);
         g.Surface(
             albedo: g.Constant(color),
             alpha: g.Constant(1f),
+            roughness: g.Constant(0.5f),
+            metallic: g.Constant(0f));
+        return g.Build();
+    }
+
+    private static ShaderGraph BuildTexturedGraph(string name)
+    {
+        var g = new ShaderGraphBuilder(name);
+        Expr<Vector4> detail = g.Sample("Detail", g.Uv0());
+        g.Surface(
+            albedo: detail.Rgb,
+            alpha: detail.A,
             roughness: g.Constant(0.5f),
             metallic: g.Constant(0f));
         return g.Build();
@@ -356,10 +562,13 @@ public sealed class HotReloadCoreTests
     private sealed class ToggleableShaderCompiler : IShaderCompiler
     {
         public bool ShouldFail { get; set; }
+        public int? FailOnCompilationNumber { get; set; }
+        public int CompilationCount { get; private set; }
 
         public ShaderCompileResult Compile(ShaderCompileRequest request)
         {
-            if (ShouldFail)
+            CompilationCount++;
+            if (ShouldFail || CompilationCount == FailOnCompilationNumber)
             {
                 throw new InvalidOperationException("Simulated shader compile error");
             }
@@ -377,6 +586,7 @@ public sealed class HotReloadCoreTests
         public int TexturesCreated { get; private set; }
         public int TexturesDestroyed { get; private set; }
         public List<RhiTextureHandle> DestroyedTextures { get; } = new();
+        public List<RhiPipelineHandle> CreatedPipelines { get; } = new();
         public List<RhiPipelineHandle> DestroyedPipelines { get; } = new();
 
         public string BackendName => "Fake";
@@ -412,8 +622,20 @@ public sealed class HotReloadCoreTests
         public void UploadTextureRegion2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
         public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
 
-        public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc) => new(_nextPipeline++);
-        public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc) => new(_nextPipeline++);
+        public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
+        {
+            var handle = new RhiPipelineHandle(_nextPipeline++);
+            CreatedPipelines.Add(handle);
+            return handle;
+        }
+
+        public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc)
+        {
+            var handle = new RhiPipelineHandle(_nextPipeline++);
+            CreatedPipelines.Add(handle);
+            return handle;
+        }
+
         public void DestroyPipeline(RhiPipelineHandle handle) => DestroyedPipelines.Add(handle);
 
         public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => new(0);

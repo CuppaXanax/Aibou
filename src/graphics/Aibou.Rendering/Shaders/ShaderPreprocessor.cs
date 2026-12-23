@@ -33,7 +33,7 @@ public sealed class ShaderPreprocessor
             throw new FileNotFoundException($"Shader source '{normalized}' was not found.", normalized);
         }
 
-        return PreprocessSource(normalized, rootSource, defines, virtualIncludes, emitLineDirectives);
+        return PreprocessCore(normalized, rootSource, defines, virtualIncludes, emitLineDirectives, dependencies: null);
     }
 
     /// <summary>
@@ -49,6 +49,37 @@ public sealed class ShaderPreprocessor
         ArgumentException.ThrowIfNullOrWhiteSpace(logicalPath);
         ArgumentNullException.ThrowIfNull(source);
 
+        return PreprocessCore(logicalPath, source, defines, virtualIncludes, emitLineDirectives, dependencies: null);
+    }
+
+    internal string PreprocessWithDependencies(
+        string logicalPath,
+        IReadOnlySet<string>? defines,
+        IReadOnlyDictionary<string, string>? virtualIncludes,
+        bool emitLineDirectives,
+        out IReadOnlyCollection<string> dependencies)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(logicalPath);
+        string normalized = EmbeddedShaderSourceProvider.NormalizePath(logicalPath);
+        if (!_provider.TryReadSource(normalized, out string rootSource))
+        {
+            throw new FileNotFoundException($"Shader source '{normalized}' was not found.", normalized);
+        }
+
+        var dependencySet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string result = PreprocessCore(normalized, rootSource, defines, virtualIncludes, emitLineDirectives, dependencySet);
+        dependencies = dependencySet;
+        return result;
+    }
+
+    private string PreprocessCore(
+        string logicalPath,
+        string source,
+        IReadOnlySet<string>? defines,
+        IReadOnlyDictionary<string, string>? virtualIncludes,
+        bool emitLineDirectives,
+        HashSet<string>? dependencies)
+    {
         var activeDefines = new HashSet<string>(StringComparer.Ordinal);
         if (defines is not null)
         {
@@ -73,7 +104,8 @@ public sealed class ShaderPreprocessor
             pragmaOnceSeen,
             includeStack,
             emitLineDirectives,
-            output);
+            output,
+            dependencies);
 
         return output.ToString();
     }
@@ -86,7 +118,8 @@ public sealed class ShaderPreprocessor
         HashSet<string> pragmaOnceSeen,
         List<string> includeStack,
         bool emitLineDirectives,
-        StringBuilder output)
+        StringBuilder output,
+        HashSet<string>? dependencies)
     {
         if (pragmaOnceSeen.Contains(currentPath))
         {
@@ -103,6 +136,7 @@ public sealed class ShaderPreprocessor
         }
 
         includeStack.Add(currentPath);
+        dependencies?.Add(currentPath);
 
         if (emitLineDirectives)
         {
@@ -251,7 +285,8 @@ public sealed class ShaderPreprocessor
                         pragmaOnceSeen,
                         includeStack,
                         emitLineDirectives,
-                        output);
+                        output,
+                        dependencies);
 
                     if (emitLineDirectives)
                     {

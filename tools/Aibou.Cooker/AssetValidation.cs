@@ -50,7 +50,7 @@ internal static class AssetValidation
         {
             MaterialAssetDto dto = JsonSerializer.Deserialize(bytes, MaterialJsonContext.Default.MaterialAssetDto)
                 ?? throw new InvalidDataException("Material document is empty.");
-            MaterialAssetValidator.Validate(dto);
+            MaterialAssetValidator.Validate(dto, allowUnresolvedTemplateIds: true);
             return;
         }
 

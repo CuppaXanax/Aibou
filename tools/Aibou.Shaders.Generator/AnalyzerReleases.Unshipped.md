@@ -18,3 +18,5 @@ AIBOU094 | Aibou.Shaders | Error | Shader stage interfaces are incompatible
 AIBOU095 | Aibou.Shaders | Error | Shader entry fallback is invalid
 AIBOU096 | Aibou.Shaders | Error | Shader resource binding is invalid
 AIBOU097 | Aibou.Shaders | Info | CPU inline setter unavailable for shader-only constant arrays
+AIBOU098 | Aibou.Shaders | Error | Shader surface composition is invalid
+AIBOU099 | Aibou.Shaders | Error | Runtime-only shader graph registration

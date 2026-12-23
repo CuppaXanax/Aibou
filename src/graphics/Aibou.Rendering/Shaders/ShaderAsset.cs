@@ -46,6 +46,11 @@ public sealed class ShaderAsset
     public ShaderGraph? Graph => GraphCompilation?.Graph;
 
     /// <summary>
+    /// Gets the bounded, serializable graph asset that generated this shader surface, if one was registered.
+    /// </summary>
+    public ShaderGraphAsset? GraphAsset { get; internal set; }
+
+    /// <summary>
     /// Gets the compiled HLSL and WGSL surface sources generated from <see cref="Graph"/>, or <see langword="null"/> when the surface
     /// is supplied as hand-written source.
     /// </summary>
@@ -142,7 +147,8 @@ public sealed class ShaderAsset
     {
         ShaderAsset clone = new(Id, Name, SupportedFeatures, DefaultShadingModel, SurfacePath)
         {
-            GraphCompilation = GraphCompilation
+            GraphCompilation = GraphCompilation,
+            GraphAsset = GraphAsset
         };
         Array.Copy(_passes, clone._passes, _passes.Length);
         Array.Copy(_programReferences, clone._programReferences, _programReferences.Length);

@@ -395,6 +395,31 @@ namespace Aibou.Shaders.Generator
 
                 sb.AppendLine();
             }
+
+            var surfacePasses = shader.Surfaces.Items
+                .SelectMany(surface => surface.Passes.Items.Select(pass => (Surface: surface, Pass: pass)))
+                .OrderBy(pair => pair.Surface.Name, StringComparer.Ordinal)
+                .ThenBy(pair => pair.Pass.Pass)
+                .ToArray();
+            if (surfacePasses.Length > 0)
+            {
+                sb.Append(indent).AppendLine("/// <summary>Provides typed references to declared surface pass overrides.</summary>");
+                sb.Append(indent).AppendLine("public static class SurfacePasses");
+                sb.Append(indent).AppendLine("{");
+                foreach (var pair in surfacePasses)
+                {
+                    string property = ShaderStableIds.EscapeIdentifier(
+                        pair.Surface.Name + "_" + (global::Aibou.Shaders.ShaderSurfacePass)pair.Pass.Pass);
+                    sb.Append(indent).Append("    public static global::Aibou.Shaders.Contracts.ShaderSurfacePassReference ")
+                        .Append(property).Append(" { get; } = new global::Aibou.Shaders.Contracts.ShaderSurfacePassReference(")
+                        .Append("Surfaces.").Append(ShaderStableIds.EscapeIdentifier(pair.Surface.Name)).Append(", ")
+                        .Append("(global::Aibou.Shaders.ShaderSurfacePass)").Append(pair.Pass.Pass).Append(", ")
+                        .Append("Programs.").Append(ShaderStableIds.EscapeIdentifier(pair.Pass.ProgramName)).AppendLine(");");
+                }
+
+                sb.Append(indent).AppendLine("}");
+                sb.AppendLine();
+            }
         }
 
         public static string EmitRegistry(ImmutableArray<ShaderResult> shaders, bool hasProvider)

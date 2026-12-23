@@ -36,6 +36,7 @@ public sealed class ShaderVariantCache
     private readonly IRhiDevice? _device;
     private readonly bool _useWgsl;
     private readonly Dictionary<ShaderVariantKey, byte[]> _cache = new();
+    private readonly Dictionary<ShaderVariantKey, HashSet<string>> _dependencies = new();
 
     /// <summary>
     /// Gets the total number of shader stage compilations performed on cache misses.
@@ -105,8 +106,17 @@ public sealed class ShaderVariantCache
         ShaderProgramKey? programKey =
             ShaderProgramLinker.CreateProgramKey(asset, pass, in key.Permutation, _target, targetProfile);
         ShaderVariantKey variant = key;
+        var dependencyPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            EmbeddedShaderSourceProvider.NormalizePath(sourcePath)
+        };
+        if (!string.IsNullOrWhiteSpace(asset.SurfacePath))
+        {
+            dependencyPaths.Add(ShaderLibrary.ResolveSurfacePath(asset.SurfacePath, _target.IsWgsl));
+        }
+
         ShaderCompileRequest PrepareRequest() =>
-            Prepare(asset, variant, entryPoint, sourcePath, targetProfile, defineSet, compileDefines, programKey);
+            Prepare(asset, variant, entryPoint, sourcePath, targetProfile, defineSet, compileDefines, programKey, dependencyPaths);
 
         if (_device is not null)
         {
@@ -130,6 +140,7 @@ public sealed class ShaderVariantCache
         {
             result = _compiler.Compile(PrepareRequest());
         }
+        _dependencies[key] = dependencyPaths;
         CompiledCount++;
         return result.Bytecode;
     }
@@ -142,17 +153,20 @@ public sealed class ShaderVariantCache
         string targetProfile,
         HashSet<string> defineSet,
         IReadOnlyDictionary<string, string>? compileDefines,
-        ShaderProgramKey? programKey)
+        ShaderProgramKey? programKey,
+        HashSet<string> dependencyPaths)
     {
         if (_useWgsl)
         {
             IReadOnlyDictionary<string, string> virtualIncludes =
                 ShaderProgramLinker.ResolveSurfaceIncludes(asset, _target);
-            string flattenedWgsl = _preprocessor.Preprocess(
+            string flattenedWgsl = _preprocessor.PreprocessWithDependencies(
                 sourcePath,
                 defineSet,
                 virtualIncludes,
-                emitLineDirectives: false);
+                emitLineDirectives: false,
+                out IReadOnlyCollection<string> wgslDependencies);
+            dependencyPaths.UnionWith(wgslDependencies);
             string wgslShaderName = $"{asset.Name.Replace('/', '_')}_{key.Pass}_{key.Stage}_{key.Permutation.Features:X}_{key.Permutation.ShadingModel}";
             return new ShaderCompileRequest(
                 wgslShaderName,
@@ -166,11 +180,13 @@ public sealed class ShaderVariantCache
 
         IReadOnlyDictionary<string, string> hlslIncludes =
             ShaderProgramLinker.ResolveSurfaceIncludes(asset, _target);
-        string flattenedHlsl = _preprocessor.Preprocess(
+        string flattenedHlsl = _preprocessor.PreprocessWithDependencies(
             sourcePath,
             defineSet,
             hlslIncludes,
-            emitLineDirectives: true);
+            emitLineDirectives: true,
+            out IReadOnlyCollection<string> hlslDependencies);
+        dependencyPaths.UnionWith(hlslDependencies);
 
         string shaderName = $"{asset.Name.Replace('/', '_')}_{key.Pass}_{key.Stage}_{key.Permutation.Features:X}_{key.Permutation.ShadingModel}";
         return new ShaderCompileRequest(
@@ -209,7 +225,7 @@ public sealed class ShaderVariantCache
     public int InvalidateShader(ushort shaderId)
     {
         List<ShaderVariantKey>? toRemove = null;
-        foreach (var key in _cache.Keys)
+        foreach (var key in _dependencies.Keys)
         {
             if (key.ShaderId == shaderId)
             {
@@ -226,15 +242,146 @@ public sealed class ShaderVariantCache
         for (int i = 0; i < toRemove.Count; i++)
         {
             _cache.Remove(toRemove[i]);
+            _dependencies.Remove(toRemove[i]);
         }
 
         return toRemove.Count;
     }
 
+    internal int InvalidateDependencies(IReadOnlySet<string> logicalPaths)
+    {
+        List<ShaderVariantKey>? toRemove = null;
+        foreach (var entry in _dependencies)
+        {
+            if (entry.Value.Overlaps(logicalPaths))
+            {
+                toRemove ??= new List<ShaderVariantKey>();
+                toRemove.Add(entry.Key);
+            }
+        }
+
+        if (toRemove is null)
+        {
+            return 0;
+        }
+
+        for (int i = 0; i < toRemove.Count; i++)
+        {
+            _cache.Remove(toRemove[i]);
+            _dependencies.Remove(toRemove[i]);
+        }
+
+        return toRemove.Count;
+    }
+
+    internal void CommitDependencyInvalidation(
+        IReadOnlySet<string> logicalPaths,
+        Dictionary<ShaderVariantKey, HashSet<string>> previousDependencies,
+        IReadOnlySet<ShaderVariantKey> refreshedKeys)
+    {
+        foreach (var entry in previousDependencies)
+        {
+            if (!entry.Value.Overlaps(logicalPaths))
+            {
+                continue;
+            }
+
+            _cache.Remove(entry.Key);
+            if (!refreshedKeys.Contains(entry.Key))
+            {
+                _dependencies.Remove(entry.Key);
+            }
+        }
+    }
+
+    internal void CommitShaderInvalidation(
+        ushort shaderId,
+        IReadOnlySet<ShaderVariantKey> refreshedKeys)
+    {
+        List<ShaderVariantKey>? toRemove = null;
+        foreach (ShaderVariantKey key in _dependencies.Keys)
+        {
+            if (key.ShaderId != shaderId)
+            {
+                continue;
+            }
+
+            _cache.Remove(key);
+            if (!refreshedKeys.Contains(key))
+            {
+                toRemove ??= new List<ShaderVariantKey>();
+                toRemove.Add(key);
+            }
+        }
+
+        if (toRemove is null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < toRemove.Count; i++)
+        {
+            _cache.Remove(toRemove[i]);
+            _dependencies.Remove(toRemove[i]);
+        }
+    }
+
+    internal void CommitReload(IReadOnlySet<ShaderVariantKey> refreshedKeys)
+    {
+        _cache.Clear();
+        List<ShaderVariantKey>? toRemove = null;
+        foreach (ShaderVariantKey key in _dependencies.Keys)
+        {
+            if (!refreshedKeys.Contains(key))
+            {
+                toRemove ??= new List<ShaderVariantKey>();
+                toRemove.Add(key);
+            }
+        }
+
+        if (toRemove is null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < toRemove.Count; i++)
+        {
+            _dependencies.Remove(toRemove[i]);
+        }
+    }
+
+    internal bool UsesDependency(ShaderVariantKey key, IReadOnlySet<string> logicalPaths) =>
+        _dependencies.TryGetValue(key, out HashSet<string>? dependencies)
+        && dependencies.Overlaps(logicalPaths);
+
+    internal Dictionary<ShaderVariantKey, HashSet<string>> CaptureDependencyState()
+    {
+        var snapshot = new Dictionary<ShaderVariantKey, HashSet<string>>(_dependencies.Count);
+        foreach (var entry in _dependencies)
+        {
+            snapshot.Add(entry.Key, new HashSet<string>(entry.Value, StringComparer.OrdinalIgnoreCase));
+        }
+
+        return snapshot;
+    }
+
+    internal void RestoreDependencyState(Dictionary<ShaderVariantKey, HashSet<string>> snapshot)
+    {
+        _dependencies.Clear();
+        foreach (var entry in snapshot)
+        {
+            _dependencies.Add(entry.Key, entry.Value);
+        }
+    }
+
     /// <summary>
     /// Clears all cached compiled shader variants.
     /// </summary>
-    public void Clear() => _cache.Clear();
+    public void Clear()
+    {
+        _cache.Clear();
+        _dependencies.Clear();
+    }
 
     /// <summary>
     /// Builds the set of preprocessor macro names active for the given <paramref name="permutation"/>.

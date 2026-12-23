@@ -16,6 +16,8 @@
   <ItemGroup>
     <!-- The analyzer runs in Roslyn's load context, without the game's runtime assemblies. -->
     <Compile Include="..\..\src\graphics\Aibou.Shaders\Contracts\*.cs" Link="Contracts\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\graphics\Aibou.Shaders\ShaderSurfaceFamily.cs" Link="Contracts\ShaderSurfaceFamily.cs" />
+    <Compile Include="..\..\src\graphics\Aibou.Shaders\ShaderSurfacePass.cs" Link="Contracts\ShaderSurfacePass.cs" />
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>
