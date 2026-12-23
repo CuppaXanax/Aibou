@@ -53,7 +53,7 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var oldPipeline = _pipeline;
         var cs = RayTracedReflectionsShader.Module.CompileShader(device, compiler,
-            nameof(RayTracedReflectionsShader.RayTracedReflectionsCS), "AibouRayTracedReflectionsCS");
+            RayTracedReflectionsShader.Entries.RayTracedReflectionsCS, "AibouRayTracedReflectionsCS");
         _pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
         {
             ComputeShaderBytecode = cs.Bytecode,

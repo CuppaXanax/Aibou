@@ -56,7 +56,8 @@ internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPas
         var oldBuild = _buildPipeline;
         var oldCull = _cullPipeline;
 
-        var buildCs = ClusterBuildShader.Module.CompileShader(device, compiler, nameof(ClusterBuildShader.ClusterBuildCS), "AibouClusterBuildCS");
+        var buildCs = ClusterBuildShader.Module.CompileShader(
+            device, compiler, ClusterBuildShader.Entries.ClusterBuildCS, "AibouClusterBuildCS");
         _buildPipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
         {
             ComputeShaderBytecode = buildCs.Bytecode,
@@ -64,7 +65,8 @@ internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPas
             DebugName = "ClusterBuildCSO"
         });
 
-        var cullCs = ClusterCullShader.Module.CompileShader(device, compiler, nameof(ClusterCullShader.ClusterCullCS), "AibouClusterCullCS");
+        var cullCs = ClusterCullShader.Module.CompileShader(
+            device, compiler, ClusterCullShader.Entries.ClusterCullCS, "AibouClusterCullCS");
         _cullPipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
         {
             ComputeShaderBytecode = cullCs.Bytecode,

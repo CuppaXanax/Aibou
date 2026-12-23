@@ -936,7 +936,11 @@ internal sealed class ShaderArchiveCooker :
             {
                 try
                 {
-                    requests.Add(new ShaderSetExtraRequest(module.CreateShaderCompileRequest(target, entry.Name)));
+                    ShaderContract contract = module.Contract ??
+                        throw new InvalidOperationException($"Generated shader module '{module.Name}' has no typed contract.");
+                    var reference = new ShaderEntryReference(
+                        Guid.Parse(contract.AssetId), Guid.Parse(entry.AssetId), entry.Stage);
+                    requests.Add(new ShaderSetExtraRequest(module.CreateShaderCompileRequest(target, reference)));
                 }
                 catch (NotSupportedException exception)
                 {

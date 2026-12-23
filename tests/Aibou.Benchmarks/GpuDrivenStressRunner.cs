@@ -163,11 +163,16 @@ public static class GpuDrivenStressRunner
             _cullCb = rhi.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload));
             _hiZTex = rhi.CreateTexture(new RhiTextureDesc(HiZW, HiZH, RhiFormat.R32_Float, RhiTextureUsage.UnorderedAccess | RhiTextureUsage.ShaderResource, DebugName: "HiZPyramid"));
 
-            var buildHiZCs = GpuDrivenStressShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenStressShader.BuildHiZCS), "BuildHiZCS");
-            var clearCs = GpuDrivenStressShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenStressShader.ClearArgsCS), "ClearArgsCS");
-            var cullCs = GpuDrivenStressShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenStressShader.CullCS), "CullCS");
-            var vs = GpuDrivenStressShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenStressShader.InstancedVS), "InstancedVS");
-            var ps = GpuDrivenStressShader.Module.CompileShader(rhi, compiler, nameof(GpuDrivenStressShader.InstancedPS), "InstancedPS");
+            var buildHiZCs = GpuDrivenStressShader.Module.CompileShader(
+                rhi, compiler, GpuDrivenStressShader.Entries.BuildHiZCS, "BuildHiZCS");
+            var clearCs = GpuDrivenStressShader.Module.CompileShader(
+                rhi, compiler, GpuDrivenStressShader.Entries.ClearArgsCS, "ClearArgsCS");
+            var cullCs = GpuDrivenStressShader.Module.CompileShader(
+                rhi, compiler, GpuDrivenStressShader.Entries.CullCS, "CullCS");
+            var vs = GpuDrivenStressShader.Module.CompileShader(
+                rhi, compiler, GpuDrivenStressShader.Entries.InstancedVS, "InstancedVS");
+            var ps = GpuDrivenStressShader.Module.CompileShader(
+                rhi, compiler, GpuDrivenStressShader.Entries.InstancedPS, "InstancedPS");
 
             _buildHiZPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = buildHiZCs.Bytecode });
             _clearArgsPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });

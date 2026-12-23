@@ -58,7 +58,9 @@ public static class ShaderPipelineFactory
         {
             throw new InvalidOperationException($"Shader program '{resolved.Descriptor.Name}' must contain one compute entry.");
         }
-        var request = module.CreateShaderCompileRequest(device, entry.Name);
+        var request = module.CreateShaderCompileRequest(
+            device,
+            new ShaderEntryReference(program.ContractAssetId, Guid.Parse(entry.AssetId), entry.Stage));
         var layout = module.CreateSelectedLayout(request.EntryPoint);
         var state = new RhiComputePipelineDesc { ComputeShaderBytecode = ReadOnlyMemory<byte>.Empty };
         if (configure is not null)

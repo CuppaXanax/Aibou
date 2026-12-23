@@ -11,6 +11,8 @@ using Aibou.Rendering.UI;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.Rhi.Shaders.Graph;
+using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -37,8 +39,9 @@ public sealed class Wave1RhiAndVertexStreamTests
             AdapterPreference = RhiAdapterPreference.Software
         });
         var compiler = new DxcShaderCompiler();
-        byte[] vsBytecode = BuiltInShaders.UiOverlay.CompileShader(device, compiler, "UiVS").Bytecode;
-        byte[] psBytecode = BuiltInShaders.UiOverlay.CompileShader(device, compiler, "UiPS").Bytecode;
+        GeneratedShaderModule uiOverlay = BuiltInShaders.UiOverlay;
+        byte[] vsBytecode = uiOverlay.CompileShader(device, compiler, EntryReference(uiOverlay, "UiVS")).Bytecode;
+        byte[] psBytecode = uiOverlay.CompileShader(device, compiler, EntryReference(uiOverlay, "UiPS")).Bytecode;
         RhiTextureHandle whiteTex = device.CreateTexture(new RhiTextureDesc(1, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource));
         device.UploadTexture2D(whiteTex, [255, 255, 255, 255], 1, 1);
         uint[] indices = [0, 1, 2, 0, 2, 3];
@@ -168,8 +171,9 @@ public sealed class Wave1RhiAndVertexStreamTests
             AdapterPreference = RhiAdapterPreference.Software
         });
         var compiler = new DxcShaderCompiler();
-        var vs = BuiltInShaders.UiOverlay.CompileShader(device, compiler, "UiVS");
-        var ps = BuiltInShaders.UiOverlay.CompileShader(device, compiler, "UiPS");
+        GeneratedShaderModule uiOverlay = BuiltInShaders.UiOverlay;
+        var vs = uiOverlay.CompileShader(device, compiler, EntryReference(uiOverlay, "UiVS"));
+        var ps = uiOverlay.CompileShader(device, compiler, EntryReference(uiOverlay, "UiPS"));
 
         // Compact packed vertex using UNorm16x2 for UV and UNorm8x4 for Color!
         RhiVertexElement[] packedLayout =
@@ -354,5 +358,11 @@ public sealed class Wave1RhiAndVertexStreamTests
         public readonly byte G = g;
         public readonly byte B = b;
         public readonly byte A = a;
+    }
+
+    private static ShaderEntryReference EntryReference(GeneratedShaderModule module, string entryName)
+    {
+        GeneratedShaderEntry entry = module.Entries.Single(candidate => candidate.Name == entryName);
+        return new ShaderEntryReference(Guid.Parse(module.Contract!.AssetId), Guid.Parse(entry.AssetId), entry.Stage);
     }
 }

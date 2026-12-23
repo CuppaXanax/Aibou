@@ -35,6 +35,10 @@ public sealed class NprGoldenE2ETests
     {
         if (!OperatingSystem.IsWindows())
         {
+            if (ReleaseEvidenceProbeReports.IsEnabled)
+            {
+                throw new PlatformNotSupportedException("The NPR golden release probe requires the Windows D3D12 WARP runner.");
+            }
             return;
         }
 
@@ -115,6 +119,33 @@ public sealed class NprGoldenE2ETests
                 MaxRootMeanSquareError, MinStructuralSimilarity);
             GameTestGoldenImage.AssertMatches(turned, GoldenPath("npr-face-hair-turn.png"), artifacts,
                 MaxRootMeanSquareError, MinStructuralSimilarity);
+
+            GameTestImageDifference restMetrics = GameTestImageComparison.Compare(
+                GameTestFrameCapture.LoadPng(GoldenPath("npr-face-hair-rest.png")),
+                rest);
+            GameTestImageDifference turnMetrics = GameTestImageComparison.Compare(
+                GameTestFrameCapture.LoadPng(GoldenPath("npr-face-hair-turn.png")),
+                turned);
+            if (ReleaseEvidenceProbeReports.IsEnabled)
+            {
+                ReleaseEvidenceProbeReports.Write(
+                    "engine-npr-golden",
+                    "windows-d3d12-warp",
+                    new Dictionary<string, double>
+                    {
+                        ["pixelRmse"] = Math.Max(restMetrics.RootMeanSquareError, turnMetrics.RootMeanSquareError),
+                        ["pixelSsim"] = Math.Min(restMetrics.StructuralSimilarity, turnMetrics.StructuralSimilarity)
+                    },
+                    new Dictionary<string, string>
+                    {
+                        ["restRmse"] = restMetrics.RootMeanSquareError.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+                        ["restSsim"] = restMetrics.StructuralSimilarity.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+                        ["turnRmse"] = turnMetrics.RootMeanSquareError.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+                        ["turnSsim"] = turnMetrics.StructuralSimilarity.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+                        ["toleranceRmse"] = MaxRootMeanSquareError.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+                        ["toleranceSsim"] = MinStructuralSimilarity.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+                    });
+            }
 
             void AddPart(AibouMesh mesh, AibouMaterial material)
             {

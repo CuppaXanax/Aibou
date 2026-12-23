@@ -52,7 +52,7 @@ internal static class CookCommand
 
         string cookOutput = await ResolveCookOutputAsync(project, propertyArguments, projectDirectory, cancellationToken);
         string stamp = Path.Combine(cookOutput, ".cook.stamp");
-        if (force)
+        if (force && File.Exists(stamp))
         {
             File.Delete(stamp);
         }

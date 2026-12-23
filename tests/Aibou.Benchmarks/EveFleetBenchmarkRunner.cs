@@ -1349,13 +1349,18 @@ public static class EveFleetBenchmarkRunner
 
             if (mode == FleetSimMode.GpuResident)
             {
-                var orbitCs = EveFleetOrbitShader.Module.CompileShader(rhi, compiler, nameof(EveFleetOrbitShader.OrbitCS), "FleetOrbit");
+                var orbitCs = EveFleetOrbitShader.Module.CompileShader(
+                    rhi, compiler, EveFleetOrbitShader.Entries.OrbitCS, "FleetOrbit");
                 _orbitPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = orbitCs.Bytecode });
             }
-            var clearCs = EveFleetCullShader.Module.CompileShader(rhi, compiler, nameof(EveFleetCullShader.ClearCS), "FleetClear");
-            var cullCs = EveFleetCullShader.Module.CompileShader(rhi, compiler, nameof(EveFleetCullShader.CullCS), "FleetCullWave");
-            var vs = EveFleetDrawShader.Module.CompileShader(rhi, compiler, nameof(EveFleetDrawShader.ShipVS), "FleetShipVS");
-            var ps = EveFleetDrawShader.Module.CompileShader(rhi, compiler, nameof(EveFleetDrawShader.ShipPS), "FleetShipPS");
+            var clearCs = EveFleetCullShader.Module.CompileShader(
+                rhi, compiler, EveFleetCullShader.Entries.ClearCS, "FleetClear");
+            var cullCs = EveFleetCullShader.Module.CompileShader(
+                rhi, compiler, EveFleetCullShader.Entries.CullCS, "FleetCullWave");
+            var vs = EveFleetDrawShader.Module.CompileShader(
+                rhi, compiler, EveFleetDrawShader.Entries.ShipVS, "FleetShipVS");
+            var ps = EveFleetDrawShader.Module.CompileShader(
+                rhi, compiler, EveFleetDrawShader.Entries.ShipPS, "FleetShipPS");
             _clearPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });
             _cullPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = cullCs.Bytecode });
             _drawPso = rhi.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
@@ -1634,8 +1639,10 @@ public static class EveFleetBenchmarkRunner
 
         public void Initialize(IRhiDevice rhi, IShaderCompiler compiler)
         {
-            var vs = EveFleetBackdropShader.Module.CompileShader(rhi, compiler, nameof(EveFleetBackdropShader.BackdropVS), "FleetBackdropVS");
-            var ps = EveFleetBackdropShader.Module.CompileShader(rhi, compiler, nameof(EveFleetBackdropShader.BackdropPS), "FleetBackdropPS");
+            var vs = EveFleetBackdropShader.Module.CompileShader(
+                rhi, compiler, EveFleetBackdropShader.Entries.BackdropVS, "FleetBackdropVS");
+            var ps = EveFleetBackdropShader.Module.CompileShader(
+                rhi, compiler, EveFleetBackdropShader.Entries.BackdropPS, "FleetBackdropPS");
             _pso = rhi.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
             {
                 VertexShaderBytecode = vs.Bytecode,

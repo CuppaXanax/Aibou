@@ -5,6 +5,7 @@ using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 using Aibou.Shaders.Cooker;
 using Xunit;
 
@@ -305,7 +306,7 @@ public sealed class ShaderSetCookerTests
     public void Cook_GeneratedModuleEntryUsesTargetArtifactAndRuntimeArchiveIdentity()
     {
         const string source = "@compute @workgroup_size(1) fn Extra() {}";
-        GeneratedShaderModule module = new(
+        GeneratedShaderModule module = CreateContractModule(
             "TestGenerated",
             [new GeneratedShaderArtifact(ShaderLanguage.Wgsl, source, "Shaders/TestGenerated.wgsl")],
             [new GeneratedShaderEntry("Extra", ShaderStageKind.Compute)]);
@@ -332,7 +333,7 @@ public sealed class ShaderSetCookerTests
         ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", bytes);
 
         ShaderCompileResult result = archive.Compile(module.CreateShaderCompileRequest(
-            RhiShaderTarget.Wgsl, "Extra", "OtherDebugLabel", defines));
+            RhiShaderTarget.Wgsl, EntryReference(module, "Extra"), "OtherDebugLabel", defines));
         Assert.NotEmpty(result.Bytecode);
         Assert.Single(archive.VariantIdentities);
     }
@@ -340,7 +341,7 @@ public sealed class ShaderSetCookerTests
     [Fact]
     public void Cook_GeneratedModuleEntryRejectsUnavailableTargetArtifact()
     {
-        GeneratedShaderModule module = new(
+        GeneratedShaderModule module = CreateContractModule(
             "HlslOnly",
             [new GeneratedShaderArtifact(ShaderLanguage.Hlsl, "void Extra() {}", "Shaders/HlslOnly.hlsl")],
             [new GeneratedShaderEntry("Extra", ShaderStageKind.Compute)]);
@@ -358,13 +359,13 @@ public sealed class ShaderSetCookerTests
                 new MemoryShaderSourceProvider(new Dictionary<string, string>()),
                 new PrecompiledWgslShaderCompiler()));
 
-        Assert.Contains("has no Wgsl artifact", error.Message, StringComparison.Ordinal);
+        Assert.Contains("no compatible Wgsl implementation", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Cook_GeneratedModuleEntryRequiresDeclaredFeatureCapabilities()
     {
-        GeneratedShaderModule module = new(
+        GeneratedShaderModule module = CreateContractModule(
             "BindlessModule",
             [new GeneratedShaderArtifact(ShaderLanguage.Wgsl, "@compute @workgroup_size(1) fn Extra() {}", "Shaders/BindlessModule.wgsl")],
             [new GeneratedShaderEntry("Extra", ShaderStageKind.Compute)],
@@ -403,6 +404,50 @@ public sealed class ShaderSetCookerTests
             new MemoryShaderSourceProvider(new Dictionary<string, string>()),
             new PrecompiledWgslShaderCompiler()));
         Assert.Contains(nameof(ShaderFeature.BindlessResources), error.Message, StringComparison.Ordinal);
+    }
+
+    private static GeneratedShaderModule CreateContractModule(
+        string name,
+        IReadOnlyList<GeneratedShaderArtifact> artifacts,
+        IReadOnlyList<GeneratedShaderEntry> entries,
+        ShaderFeature requiredFeatures = ShaderFeature.None)
+    {
+        string contractId = Guid.NewGuid().ToString("D");
+        GeneratedShaderEntry[] identifiedEntries = entries
+            .Select(entry => entry with { AssetId = Guid.NewGuid().ToString("D") })
+            .ToArray();
+        ShaderContractEntry[] descriptors = identifiedEntries
+            .Select(entry => new ShaderContractEntry(
+                entry.AssetId,
+                entry.Name,
+                (ShaderContractStage)entry.Stage,
+                new ShaderStageSignature(),
+                (uint)entry.RequiredFeatures,
+                entry.ThreadGroupSizeX,
+                entry.ThreadGroupSizeY,
+                entry.ThreadGroupSizeZ,
+                fallbackEntryId: entry.FallbackEntryId))
+            .ToArray();
+        var contract = new ShaderContract(
+            contractId, name, ShaderContractKind.Program, descriptors, requiredFeatures: (uint)requiredFeatures);
+        string[] entryIds = identifiedEntries.Select(entry => entry.AssetId).ToArray();
+        GeneratedShaderArtifact[] linkedArtifacts = artifacts
+            .Select(artifact => new GeneratedShaderArtifact(
+                artifact.Language,
+                artifact.Source,
+                artifact.LogicalPath,
+                artifact.Profile,
+                artifact.Bindings,
+                artifact.Fingerprint,
+                entryIds))
+            .ToArray();
+        return new GeneratedShaderModule(name, linkedArtifacts, identifiedEntries, requiredFeatures, contract);
+    }
+
+    private static ShaderEntryReference EntryReference(GeneratedShaderModule module, string entryName)
+    {
+        GeneratedShaderEntry entry = module.Entries.Single(candidate => candidate.Name == entryName);
+        return new ShaderEntryReference(Guid.Parse(module.Contract!.AssetId), Guid.Parse(entry.AssetId), entry.Stage);
     }
 
     private static ShaderAsset CreateShader()

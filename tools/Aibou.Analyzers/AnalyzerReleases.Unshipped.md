@@ -71,3 +71,7 @@ AIBOU073 | Aibou.Maintainability | Info | Unnamed capacity or configuration key
 AIBOU080 | Aibou.Maintainability | Info | Executable statements sharing a line
 AIBOU081 | Aibou.World | Warning | Direct ECS component-table access missing from a system's access declaration
 AIBOU082 | Aibou.Architecture | Warning | Direct use of generated shader language fields outside rendering or backend code
+AIBOU083 | Aibou.Shaders | Error | Direct game-side shader artifact selection or inspection
+AIBOU084 | Aibou.Shaders | Error | Game-side duplication of shader physical resource bindings
+AIBOU085 | Aibou.Shaders | Error | Shader variants constructed or compiled outside generated contracts
+AIBOU086 | Aibou.Shaders | Error | Source shader compiler registered in a packaged game

@@ -83,7 +83,8 @@ internal sealed class MotionBlurPass : IRenderPass, IManagedPipelinePass
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var oldPipeline = _motionBlurPipeline;
-        var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.MotionBlur, renderer, compiler);
+        var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(
+            RendererPassPlan.RendererPassFlags.MotionBlur, device.ShaderTarget, compiler, renderer.ShaderLibrary?.SourceProvider);
         _motionBlurPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs.Bytecode,

@@ -35,8 +35,9 @@ namespace Aibou.Shaders.Generator
                 .Where(static result => result is not null)
                 .Select(static (result, _) => result!);
 
+            // Only the renderer owns the source adapter. Consumers need their module registry, not a second adapter.
             IncrementalValueProvider<bool> hasSourceProvider = context.CompilationProvider.Select(
-                static (compilation, _) => compilation.GetTypeByMetadataName(ShaderSourceProviderInterfaceName) is not null);
+                static (compilation, _) => compilation.Assembly.GetTypeByMetadataName(ShaderSourceProviderInterfaceName) is not null);
 
             context.RegisterSourceOutput(sourceModules, static (spc, shader) =>
             {

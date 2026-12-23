@@ -1,0 +1,10 @@
+<Project Sdk="Aibou.Sdk/__AIBOU_VERSION__">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>PackagedSdkNegative</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aibou.Rendering" Version="__AIBOU_VERSION__" />
+  </ItemGroup>
+</Project>

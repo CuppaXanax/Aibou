@@ -6,13 +6,13 @@ namespace Aibou.Benchmarks;
 internal static partial class EveFleetOrbitShader
 {
     [ConstantBuffer]
-    [ShaderBinding(0, 0, Register = 1)]
+    [ShaderBinding(0, 0)]
     private static OrbitConstants Constants;
 
-    [ShaderBinding(0, 0, Register = 0)]
+    [ShaderBinding(0, 1)]
     private static GpuRwStructuredBuffer<OrbitState> Orbits;
 
-    [ShaderBinding(0, 1, Register = 1)]
+    [ShaderBinding(0, 2)]
     private static GpuRwStructuredBuffer<ShipInstance> Ships;
 
     [ShaderEntry(ShaderStageKind.Compute)]
@@ -90,16 +90,16 @@ internal static partial class EveFleetOrbitShader
 internal static partial class EveFleetCullShader
 {
     [ConstantBuffer]
-    [ShaderBinding(0, 0, Register = 1)]
+    [ShaderBinding(0, 0)]
     private static CullConstants Constants;
 
-    [ShaderBinding(0, 0, Register = 0)]
+    [ShaderBinding(0, 1)]
     private static GpuStructuredBuffer<ShipInstance> Ships;
 
-    [ShaderBinding(0, 0, Register = 0)]
+    [ShaderBinding(0, 2)]
     private static GpuRwStructuredBuffer<uint> Visible;
 
-    [ShaderBinding(0, 1, Register = 1)]
+    [ShaderBinding(0, 3)]
     private static GpuRwStructuredBuffer<IndirectArgs> Args;
 
     [ShaderEntry(ShaderStageKind.Compute)]
@@ -210,17 +210,17 @@ internal static partial class EveFleetCullShader
 internal static partial class EveFleetDrawShader
 {
     [ConstantBuffer]
-    [ShaderBinding(0, 0, Register = 1)]
+    [ShaderBinding(0, 0)]
     private static DrawConstants Constants;
 
     [ConstantBuffer]
-    [ShaderBinding(0, 1, Register = 0)]
+    [ShaderBinding(0, 1)]
     private static DrawBucketConstants DrawBucket;
 
-    [ShaderBinding(0, 0, Register = 0)]
+    [ShaderBinding(0, 2)]
     private static GpuStructuredBuffer<ShipInstance> Ships;
 
-    [ShaderBinding(0, 1, Register = 1)]
+    [ShaderBinding(0, 3)]
     private static GpuStructuredBuffer<uint> Visible;
 
     [ShaderEntry(ShaderStageKind.Vertex)]
@@ -370,7 +370,7 @@ internal static partial class EveFleetDrawShader
 internal static partial class EveFleetBackdropShader
 {
     [ConstantBuffer]
-    [ShaderBinding(0, 0, Register = 0)]
+    [ShaderBinding(0, 0)]
     private static BackdropConstants Constants;
 
     [ShaderEntry(ShaderStageKind.Vertex)]

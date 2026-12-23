@@ -1,0 +1,11 @@
+<Project>
+  <Target Name="StartClayFaceCookTimer" BeforeTargets="AibouCookContent">
+    <PropertyGroup>
+      <ClayFaceStartTicks>$([System.DateTime]::UtcNow.Ticks)</ClayFaceStartTicks>
+    </PropertyGroup>
+  </Target>
+  <Target Name="FinishClayFaceCookTimer" AfterTargets="AibouCookContent">
+    <WriteLinesToFile File="$(MSBuildProjectDirectory)\cook.ticks"
+                      Lines="$(ClayFaceStartTicks);$([System.DateTime]::UtcNow.Ticks)" Overwrite="true" />
+  </Target>
+</Project>

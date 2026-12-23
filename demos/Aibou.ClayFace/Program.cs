@@ -24,8 +24,10 @@ using Aibou.Surfaces;
 
 namespace ClayFace;
 
-static class Program
+static partial class Program
 {
+    static partial void ReportCapture(IAibouHost host, int facePipelines);
+
     public const int Width = 1280, Height = 720;
 
     static void Main(string[] args)
@@ -71,6 +73,7 @@ static class Program
 #if AIBOU_PACKAGED
         builder.UsePackagedShaderArchive();
 #endif
+        int facePipelines = 0;
         using var host = builder.UseSoftwareDrawing().UseWindowsAudio()
             .AddRenderGraph(o =>
             {
@@ -78,7 +81,12 @@ static class Program
                 o.Height = Height;
                 o.VSync = true;
             })
-            .AddRenderPass(sp => new FacePass(sp.GetRequiredService<IRhiDevice>(), sp.GetRequiredService<IShaderCompiler>()))
+            .AddRenderPass(sp =>
+            {
+                var pass = new FacePass(sp.GetRequiredService<IRhiDevice>(), sp.GetRequiredService<IShaderCompiler>());
+                facePipelines++;
+                return pass;
+            })
             .AddUiOverlay().Build();
         host.Start();
         var services = host.Services;
@@ -96,6 +104,7 @@ static class Program
             if (capture)
             {
                 Capture(host, device, hud, toy);
+                ReportCapture(host, facePipelines);
                 return;
             }
             var timer = Stopwatch.StartNew();

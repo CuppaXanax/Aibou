@@ -1,0 +1,154 @@
+{
+  "formatVersion": 1,
+  "reviewed": false,
+  "proposalStatus": "proposed",
+  "rationale": "Baselines come only from passing measured reports. These proposals are not human-reviewed and do not enable the CI gate.",
+  "scenarios": {
+    "clayface-rest": {
+      "allocationsBytes": {
+        "baseline": 0.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "pipelineCount": {
+        "baseline": 1.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "variantCount": {
+        "baseline": 14.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "archiveBytes": {
+        "baseline": 189014.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "cookMilliseconds": {
+        "baseline": 5613.4723,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      }
+    },
+    "clayface-stretch-pin": {
+      "allocationsBytes": {
+        "baseline": 0.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "pipelineCount": {
+        "baseline": 1.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      }
+    },
+    "clayface-look-modes": {
+      "allocationsBytes": {
+        "baseline": 0.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "pipelineCount": {
+        "baseline": 1.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      }
+    },
+    "animated-material": {
+      "allocationsBytes": {
+        "baseline": 0.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "variantCount": {
+        "baseline": 6.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "pipelineCount": {
+        "baseline": 4.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      }
+    },
+    "mixed-capability-compute": {
+      "allocationsBytes": {
+        "baseline": 832.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "variantCount": {
+        "baseline": 2.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "archiveBytes": {
+        "baseline": 5269.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "cookMilliseconds": {
+        "baseline": 256.9185,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "pipelineCount": {
+        "baseline": 2.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      }
+    },
+    "browser-fixtures": {
+      "variantCount": {
+        "baseline": 7.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "archiveBytes": {
+        "baseline": 10640.0,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      },
+      "cookMilliseconds": {
+        "baseline": 17748.701,
+        "maxRegression": 0.0,
+        "direction": "lower",
+        "rationale": "Proposed no-growth budget freezes the observed value until repeat-run spread and intentional changes receive human review."
+      }
+    },
+    "engine-npr-golden": {
+      "pixelRmse": {
+        "baseline": 0.0,
+        "maxRegression": 2.0,
+        "direction": "lower",
+        "rationale": "Proposed boundary reuses ADR-0033 RMSE <= 2.0; baseline is this measured worst NPR golden comparison."
+      },
+      "pixelSsim": {
+        "baseline": 1.0,
+        "maxRegression": 0.020000000000000018,
+        "direction": "higher",
+        "rationale": "Proposed boundary reuses ADR-0033 SSIM >= 0.98; baseline is this measured worst NPR golden comparison."
+      }
+    }
+  }
+}

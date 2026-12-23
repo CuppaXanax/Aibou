@@ -52,6 +52,7 @@ static class Program
 
         bool smoke = args.Contains("--smoke");
         bool useVulkan = isLinux || args.Contains("--vulkan");
+#if DEBUG && !AIBOU_PACKAGED
         string spirvArchivePath = Path.Combine(AppContext.BaseDirectory, "shaders-spirv.bin");
         bool captureSpirv = useVulkan && smoke &&
             (args.Contains("--capture-shaders") || args.Contains("--capture-spirv"));
@@ -68,19 +69,8 @@ static class Program
                 shaders = ShaderVariantArchive.Open("spirv", File.ReadAllBytes(spirvArchivePath));
             }
         }
-#if AIBOU_PACKAGED
-        string archivePath = Path.Combine(AppContext.BaseDirectory, "shaders.bin");
-        bool capture = !useVulkan && smoke && args.Contains("--capture-shaders");
-        if (requestedCapturePath is not null)
-        {
-            archivePath = requestedCapturePath;
-        }
-        if (!useVulkan && isWindows)
-        {
-            shaders = capture
-                ? ShaderVariantArchive.Capture("dxil", new DxcShaderCompiler())
-                : ShaderVariantArchive.Open("dxil", File.ReadAllBytes(archivePath));
-        }
+#else
+        ShaderVariantArchive? shaders = null;
 #endif
         bool windowed = !smoke || args.Contains("--window");
         const uint width = 1280, height = 720;
@@ -116,7 +106,9 @@ static class Program
         {
             builder.UseVulkanRhi((o, sp) =>
             {
+#if !AIBOU_PACKAGED
                 o.ShaderCompiler = shaders;
+#endif
                 o.InitialWidth = width;
                 o.InitialHeight = height;
                 if (isLinux && sp.GetService<IWindow>() is LinuxWindow linuxWindow)
@@ -138,7 +130,9 @@ static class Program
                 {
                     return;
                 }
+#if !AIBOU_PACKAGED
                 o.ShaderCompiler = shaders;
+#endif
                 o.InitialWidth = width;
                 o.InitialHeight = height;
                 if (args.Contains("--software"))
@@ -147,6 +141,9 @@ static class Program
                 }
             });
         }
+#if AIBOU_PACKAGED
+        builder.UsePackagedShaderArchive();
+#endif
 
         if (isLinux)
         {
@@ -244,18 +241,13 @@ static class Program
                 });
                 CheckImage();
                 Console.WriteLine($"{rhi.BackendName} smoke passed, {frames + 1} frames. Final draws: {renderer.DrawCallsLastFrame} + {ui.QuadsDrawnLastFrame} UI quads.");
+#if DEBUG && !AIBOU_PACKAGED
                 if (captureSpirv && shaders is not null)
                 {
                     string output = requestedCapturePath ?? spirvArchivePath;
                     Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
                     File.WriteAllBytes(output, shaders.ToArray());
                     Console.WriteLine($"Captured SPIR-V shader archive: {output} ({new FileInfo(output).Length:N0} bytes)");
-                }
-#if AIBOU_PACKAGED
-                if (capture)
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(archivePath))!);
-                    File.WriteAllBytes(archivePath, shaders!.ToArray());
                 }
 #endif
                 return;

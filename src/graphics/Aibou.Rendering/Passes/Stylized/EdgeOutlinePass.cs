@@ -88,7 +88,11 @@ internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
         if (!_edgeOutlinePipeline.IsValid)
         {
             var compiler = ctx.Renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
-            var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.EdgeOutline, ctx.Renderer, compiler);
+            var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(
+                RendererPassPlan.RendererPassFlags.EdgeOutline,
+                ctx.Renderer.RhiDevice.ShaderTarget,
+                compiler,
+                ctx.Renderer.ShaderLibrary?.SourceProvider);
             _edgeOutlinePipeline = ctx.Renderer.RhiDevice.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
             {
                 VertexShaderBytecode = vs.Bytecode,

@@ -1,0 +1,76 @@
+{
+  "formatVersion": 1,
+  "scenarios": [
+    {
+      "id": "clayface-rest",
+      "required": true,
+      "runner": "windows-native",
+      "metrics": [
+        "allocationsBytes",
+        "pipelineCount",
+        "variantCount",
+        "archiveBytes",
+        "cookMilliseconds"
+      ]
+    },
+    {
+      "id": "clayface-stretch-pin",
+      "required": true,
+      "runner": "windows-native",
+      "metrics": [
+        "allocationsBytes",
+        "pipelineCount"
+      ]
+    },
+    {
+      "id": "clayface-look-modes",
+      "required": true,
+      "runner": "windows-native",
+      "metrics": [
+        "allocationsBytes",
+        "pipelineCount"
+      ]
+    },
+    {
+      "id": "animated-material",
+      "required": true,
+      "runner": "windows-d3d12-warp",
+      "metrics": [
+        "allocationsBytes",
+        "variantCount",
+        "pipelineCount"
+      ]
+    },
+    {
+      "id": "mixed-capability-compute",
+      "required": true,
+      "runner": "windows-native",
+      "metrics": [
+        "allocationsBytes",
+        "variantCount",
+        "archiveBytes",
+        "cookMilliseconds",
+        "pipelineCount"
+      ]
+    },
+    {
+      "id": "browser-fixtures",
+      "required": true,
+      "runner": "browser-webgpu",
+      "metrics": [
+        "variantCount",
+        "archiveBytes",
+        "cookMilliseconds"
+      ]
+    },
+    {
+      "id": "engine-npr-golden",
+      "required": true,
+      "runner": "windows-d3d12-warp",
+      "metrics": [
+        "pixelRmse",
+        "pixelSsim"
+      ]
+    }
+  ]
+}

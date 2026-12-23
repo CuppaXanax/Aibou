@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Aibou.Cooker\Aibou.Cooker.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Aibou.Analyzers\Aibou.Analyzers.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <Target Name="AibouStageCookerForPack">
@@ -30,9 +31,14 @@
              Targets="GetTargetPath" Properties="Configuration=$(Configuration);TargetFramework=netstandard2.0">
       <Output TaskParameter="TargetOutputs" ItemName="_AibouShaderGenerator" />
     </MSBuild>
+    <MSBuild Projects="$(MSBuildProjectDirectory)\..\Aibou.Analyzers\Aibou.Analyzers.csproj"
+             Targets="GetTargetPath" Properties="Configuration=$(Configuration);TargetFramework=netstandard2.0">
+      <Output TaskParameter="TargetOutputs" ItemName="_AibouAnalyzers" />
+    </MSBuild>
     <ItemGroup>
       <TfmSpecificPackageFile Include="$(_AibouCookerPublishDir)**\*" PackagePath="tools\cooker\%(RecursiveDir)%(Filename)%(Extension)" />
       <TfmSpecificPackageFile Include="@(_AibouShaderGenerator)" PackagePath="tools\analyzers\Aibou.Shaders.Generator.dll" />
+      <TfmSpecificPackageFile Include="@(_AibouAnalyzers)" PackagePath="tools\analyzers\Aibou.Analyzers.dll" />
     </ItemGroup>
   </Target>
 </Project>

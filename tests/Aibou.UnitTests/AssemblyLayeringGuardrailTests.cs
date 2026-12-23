@@ -41,6 +41,9 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.Null(typeof(ShaderAsset).GetProperty("SurfaceWgslPath"));
         Assert.Null(typeof(ShaderAsset).GetProperty("LegacyHlslOverride"));
         Assert.NotNull(typeof(ShaderAsset).GetProperty("SurfacePath"));
+        Assert.Null(typeof(ShaderLibrary).GetMethod("RegisterSurfaceShader"));
+        Assert.DoesNotContain(typeof(ShaderAsset).GetConstructors().SelectMany(c => c.GetParameters()),
+            parameter => parameter.Name == "surfacePath");
     }
 
     private static readonly Dictionary<string, string[]> AllowedDependencies = new(StringComparer.Ordinal)
@@ -294,6 +297,60 @@ public sealed class AssemblyLayeringGuardrailTests
         string[] levelsRefs = typeof(LevelLoader).Assembly.GetReferencedAssemblies().Select(a => a.Name ?? string.Empty).ToArray();
         Assert.DoesNotContain("Aibou.Physics", levelsRefs);
         Assert.DoesNotContain("Aibou.Rendering", levelsRefs);
+    }
+
+    [Fact]
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The test intentionally inspects compiled assembly references; test assemblies are not trimmed.")]
+    public void ShaderAssemblies_EnforceContractRendererAndBackendLayers()
+    {
+        string repoRoot = FindRepoRoot();
+        (Dictionary<string, HashSet<string>> graph, _) = ParseSrcGraph(repoRoot);
+
+        HashSet<string> contracts = ComputeClosure(graph, "Aibou.Shaders");
+        Assert.DoesNotContain("Aibou.Rendering", contracts);
+        Assert.DoesNotContain("Aibou.Rhi", contracts);
+
+        HashSet<string> rhi = ComputeClosure(graph, "Aibou.Rhi");
+        Assert.DoesNotContain("Aibou.Rendering", rhi);
+        Assert.DoesNotContain("Aibou.Rhi.D3D12", rhi);
+        Assert.DoesNotContain("Aibou.Rhi.Vulkan", rhi);
+        Assert.DoesNotContain("Aibou.Rhi.WebGpu", rhi);
+
+        HashSet<string> rendering = ComputeClosure(graph, "Aibou.Rendering");
+        Assert.Contains("Aibou.Rhi", rendering);
+        Assert.Contains("Aibou.Shaders", rendering);
+        Assert.DoesNotContain("Aibou.Rhi.D3D12", rendering);
+        Assert.DoesNotContain("Aibou.Rhi.Vulkan", rendering);
+        Assert.DoesNotContain("Aibou.Rhi.WebGpu", rendering);
+
+        foreach (string backend in new[] { "Aibou.Rhi.D3D12", "Aibou.Rhi.Vulkan", "Aibou.Rhi.WebGpu" })
+        {
+            HashSet<string> backendClosure = ComputeClosure(graph, backend);
+            Assert.Contains("Aibou.Rhi", backendClosure);
+            Assert.DoesNotContain("Aibou.Rendering", backendClosure);
+        }
+
+        string[] shaderRefs = typeof(GeneratedShaderModule).Assembly.GetReferencedAssemblies()
+            .Select(assembly => assembly.Name ?? string.Empty).ToArray();
+        Assert.DoesNotContain("Aibou.Rendering", shaderRefs);
+        Assert.DoesNotContain("Aibou.Rhi", shaderRefs);
+
+        string[] rhiRefs = typeof(IRhiDevice).Assembly.GetReferencedAssemblies()
+            .Select(assembly => assembly.Name ?? string.Empty).ToArray();
+        Assert.DoesNotContain("Aibou.Rendering", rhiRefs);
+
+        string[] renderingRefs = typeof(ShaderLibrary).Assembly.GetReferencedAssemblies()
+            .Select(assembly => assembly.Name ?? string.Empty).ToArray();
+        Assert.DoesNotContain("Aibou.Rhi.D3D12", renderingRefs);
+        Assert.DoesNotContain("Aibou.Rhi.Vulkan", renderingRefs);
+        Assert.DoesNotContain("Aibou.Rhi.WebGpu", renderingRefs);
+
+        Type dxcCompiler = typeof(Aibou.Rhi.D3D12.DxcShaderCompiler);
+        Type spirvCompiler = typeof(Aibou.Rhi.Vulkan.SpirvDxcShaderCompiler);
+        Type wgslCompiler = typeof(Aibou.Rhi.WebGpu.PrecompiledWgslShaderCompiler);
+        Assert.True(typeof(IShaderCompiler).IsAssignableFrom(dxcCompiler));
+        Assert.True(typeof(IShaderCompiler).IsAssignableFrom(spirvCompiler));
+        Assert.True(typeof(IShaderCompiler).IsAssignableFrom(wgslCompiler));
     }
 
     [Fact]

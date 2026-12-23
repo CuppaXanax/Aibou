@@ -79,7 +79,8 @@ internal sealed class BloomPass : IRenderPass, IManagedPipelinePass
         _pipelineDevice = device;
         var old_bloomDownPipeline = _bloomDownPipeline;
         var old_bloomUpPipeline = _bloomUpPipeline;
-        var (bloomVs, bloomPs) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.Bloom, renderer, compiler);
+        var (bloomVs, bloomPs) = RendererBuiltInShaderRequests.CompileEffect(
+            RendererPassPlan.RendererPassFlags.Bloom, device.ShaderTarget, compiler, renderer.ShaderLibrary?.SourceProvider);
         var bloomDesc = new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = bloomVs.Bytecode,

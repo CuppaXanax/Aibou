@@ -14,6 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Aibou.UnitTests" />
+    <InternalsVisibleTo Include="Aibou.IntegrationTests" />
     <InternalsVisibleTo Include="Aibou.Shaders.Cooker" />
   </ItemGroup>
 </Project>

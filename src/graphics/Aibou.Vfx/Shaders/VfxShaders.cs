@@ -1,4 +1,5 @@
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 
 namespace Aibou.Vfx.Shaders;
 
@@ -9,4 +10,7 @@ public static class VfxShaders
 {
     /// <summary>Gets the generated shader module for the GPU particle simulation compute shader.</summary>
     public static GeneratedShaderModule ParticleSim => VfxParticleSimShader.Module;
+
+    /// <summary>Gets the stable typed entry reference for the GPU particle simulation compute shader.</summary>
+    public static ShaderEntryReference ParticleSimEntry => VfxParticleSimShader.Entries.VfxParticleSimCS;
 }

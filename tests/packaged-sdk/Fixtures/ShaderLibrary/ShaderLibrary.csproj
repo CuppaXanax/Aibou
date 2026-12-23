@@ -1,0 +1,9 @@
+<Project Sdk="Aibou.Sdk/__AIBOU_VERSION__">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>PackagedSdkReplay.Library</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aibou.Rendering" Version="__AIBOU_VERSION__" />
+  </ItemGroup>
+</Project>

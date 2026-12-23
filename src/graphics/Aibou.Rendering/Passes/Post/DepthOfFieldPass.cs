@@ -71,7 +71,8 @@ internal sealed class DepthOfFieldPass : IRenderPass, IManagedPipelinePass
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var oldPipeline = _dofPipeline;
-        var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.DepthOfField, renderer, compiler);
+        var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(
+            RendererPassPlan.RendererPassFlags.DepthOfField, device.ShaderTarget, compiler, renderer.ShaderLibrary?.SourceProvider);
         _dofPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs.Bytecode,

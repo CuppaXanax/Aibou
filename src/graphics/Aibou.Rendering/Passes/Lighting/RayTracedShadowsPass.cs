@@ -54,7 +54,7 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var oldPipeline = _pipeline;
         var cs = RayTracedShadowsShader.Module.CompileShader(device, compiler,
-            nameof(RayTracedShadowsShader.RayTracedShadowsCS), "AibouRayTracedShadowsCS");
+            RayTracedShadowsShader.Entries.RayTracedShadowsCS, "AibouRayTracedShadowsCS");
         _pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
         {
             ComputeShaderBytecode = cs.Bytecode,

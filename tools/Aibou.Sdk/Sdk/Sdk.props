@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <Analyzer Include="$(AibouSdkToolsDirectory)analyzers\Aibou.Shaders.Generator.dll" Condition="'$(AibouSourceMode)' != 'true'" />
+    <Analyzer Include="$(AibouSdkToolsDirectory)analyzers\Aibou.Analyzers.dll" Condition="'$(AibouSourceMode)' != 'true'" />
     <PackageReference Include="Microsoft.Direct3D.DXC"
                       Version="$(AibouDxcPackageVersion)"
                       GeneratePathProperty="true"

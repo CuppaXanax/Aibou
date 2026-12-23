@@ -68,7 +68,8 @@ internal sealed class RetroPostPass(RenderScene scene) : IRenderPass, IManagedPi
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_retroPostPipeline = _retroPostPipeline;
-        var (retroVs, retroPs) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.RetroPost, renderer, compiler);
+        var (retroVs, retroPs) = RendererBuiltInShaderRequests.CompileEffect(
+            RendererPassPlan.RendererPassFlags.RetroPost, device.ShaderTarget, compiler, renderer.ShaderLibrary?.SourceProvider);
         _retroPostPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = retroVs.Bytecode,

@@ -374,10 +374,10 @@ rejection of incompatible parameter layouts without losing live pipelines.
 **Developer:** A future refactor cannot accidentally restore a second shader
 pipeline or require backend knowledge in ordinary game code.
 
-- [ ] **S6.1 API migration:** Migrate remaining engine consumers, templates,
+- [x] **S6.1 API migration:** Migrate remaining engine consumers, templates,
   samples, demos and benchmarks. Remove standard path/string overloads and
   temporary adapters. Publish the migration map and update API baselines.
-- [ ] **S6.2 Guardrails:** Enforce the standard/advanced boundary with
+- [x] **S6.2 Guardrails:** Enforce the standard/advanced boundary with
   analyzers and layering tests. Reject game-side artifact selection, physical
   binding duplication, undeclared variants and packaged compiler registration.
   Keep explicit low-level compiler and RHI tests.
@@ -389,6 +389,38 @@ pipeline or require backend knowledge in ordinary game code.
   modes; animated material, mixed-capability compute and browser fixtures.
   Record pixel tolerances, allocations, variant counts, archive size, cook
   duration and pipeline counts. Set reviewed regression budgets in CI.
+
+**S6 evidence and remaining gates.** The [migration map](../jam.md#s61-api-migration-map)
+distinguishes generated entry and program references from diagnostic labels.
+The SDK ships [AIBOU083-AIBOU086](../diagnostics.md) alongside the shader
+generator. The [installed consumer](../../tests/packaged-sdk/README.md)
+exercises these diagnostics and AIBOU099 outside the engine checkout.
+
+The [package workflow](../../.github/workflows/shader-sdk-package-ci.yml)
+publishes one feed for all four jobs. Replay must resolve the referenced
+library from the cooked package, not a compiler on the host. A clean
+`cook --force` must also work before any cook stamp exists. The Windows
+Vulkan case exercises a UI-only render graph: its clear pass must bind the
+back buffer before clearing it.
+
+For [release evidence](../../tests/release-evidence/probes.json), compare
+each ClayFace pose with its development capture on the same backend. Count
+the variants in both slices but the shared archive bytes only once. The
+allocation budget measures the toy and HUD; the observations also retain
+whole-host costs. Only the engine NPR fixture supplies RMSE and SSIM.
+Run `scripts/Propose-ReleaseBudgets.ps1 -FixtureRoot <merged-run>` on the
+merged report, review the measured baselines and tolerances, then commit
+the reviewed budgets. A partial report or an unreviewed proposal blocks
+release.
+
+Local Windows ARM64 evidence: D3D12 WARP and native Vulkan replayed
+normal, no-build, trimmed and NativeAOT players without a compiler or a
+hand-authored shader manifest. Hardware WebGPU in Edge rendered 2,304
+fixture pixels in each of the three browser publishes. All eight ClayFace
+captures matched the pre-migration PNGs byte-for-byte. The seven measured
+scenarios seeded [proposals](../../tests/release-evidence/budgets.json),
+not approved limits. Native Linux Vulkan and review of repeat measurements
+on the release runners remain open. Keep the refactor hold.
 
 **Exit:** All prior gates run against the final API and installed SDK. Use
 [ADR-0033](ADR-0033-golden-image-tests.md) for engine-owned image comparisons;

@@ -1,0 +1,15 @@
+{
+  "renderer": {
+    "useDefault3DPasses": false
+  },
+  "extraGeneratedShaderEntries": [
+    {
+      "module": "PackagedLibraryOutline",
+      "entryPoint": "InkVS"
+    },
+    {
+      "module": "PackagedLibraryOutline",
+      "entryPoint": "InkPS"
+    }
+  ]
+}

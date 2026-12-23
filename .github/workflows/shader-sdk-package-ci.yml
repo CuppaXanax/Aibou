@@ -1,0 +1,315 @@
+name: Installed shader SDK package CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '35 5 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Pack SDK and engine NuGet packages
+        shell: pwsh
+        run: |
+          dotnet restore Aibou.slnx
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet restore templates\Aibou.Templates.csproj
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet msbuild tools\Aibou.Packages.proj -t:PackAll -p:Configuration=Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packed-sdk-feed-${{ github.run_attempt }}
+          path: artifacts\packages\*.nupkg
+          if-no-files-found: error
+
+  windows-d3d12:
+    needs: pack
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: packed-sdk-feed-${{ github.run_attempt }}
+          path: artifacts\packages
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Find the Windows SDK shader compiler
+        shell: pwsh
+        run: |
+          $compiler = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\dxc.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$compiler) { throw 'Windows SDK dxc.exe not found' }
+          "AIBOU_DXC_PATH=$($compiler.FullName)" >> $env:GITHUB_ENV
+      - name: Replay from the installed SDK package
+        shell: pwsh
+        run: |
+          $fixtureRoot = Join-Path (Split-Path $env:GITHUB_WORKSPACE -Parent) "aibou-sdk-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT-windows-d3d12"
+          "FIXTURE_ROOT=$fixtureRoot" >> $env:GITHUB_ENV
+          ./tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+            -Platform windows -Backend D3D12 `
+            -PackageFeed "$env:GITHUB_WORKSPACE\artifacts\packages" `
+            -FixtureRoot $fixtureRoot -DxcPath $env:AIBOU_DXC_PATH
+          ./scripts/Run-ReleaseProbes.ps1 -FixtureRoot $fixtureRoot -Scenario animated-material
+          ./scripts/Run-ReleaseProbes.ps1 -FixtureRoot $fixtureRoot -Scenario engine-npr-golden
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shader-sdk-windows-d3d12-${{ github.run_attempt }}
+          path: |
+            ${{ env.FIXTURE_ROOT }}\artifacts\sdk-windows-d3d12\summary.json
+            ${{ env.FIXTURE_ROOT }}\artifacts\sdk-windows-d3d12\*-replay.json
+            ${{ env.FIXTURE_ROOT }}\artifacts\sdk-windows-d3d12\negative*.txt
+            ${{ env.FIXTURE_ROOT }}\artifacts\animated-material\verify.json
+            ${{ env.FIXTURE_ROOT }}\artifacts\engine-npr-golden\verify.json
+          if-no-files-found: warn
+
+  windows-vulkan:
+    needs: pack
+    runs-on: [self-hosted, windows, x64, vulkan, native-gpu]
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: packed-sdk-feed-${{ github.run_attempt }}
+          path: artifacts\packages
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Require a native Vulkan device and compiler
+        shell: pwsh
+        run: |
+          Get-Command vulkaninfo, dxc -ErrorAction Stop
+          $summary = vulkaninfo --summary
+          $summary
+          if (($summary | Out-String) -notmatch 'PHYSICAL_DEVICE_TYPE_(INTEGRATED|DISCRETE)_GPU') {
+            throw 'This gate requires a native Vulkan device; software-only Vulkan is not accepted.'
+          }
+          $compiler = (Get-Command dxc -ErrorAction Stop).Source
+          "AIBOU_DXC_PATH=$compiler" >> $env:GITHUB_ENV
+      - name: Replay from the installed SDK package
+        shell: pwsh
+        run: |
+          $fixtureRoot = Join-Path (Split-Path $env:GITHUB_WORKSPACE -Parent) "aibou-sdk-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT-windows-vulkan"
+          "FIXTURE_ROOT=$fixtureRoot" >> $env:GITHUB_ENV
+          ./tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+            -Platform windows -Backend Vulkan `
+            -PackageFeed "$env:GITHUB_WORKSPACE\artifacts\packages" `
+            -FixtureRoot $fixtureRoot -DxcPath $env:AIBOU_DXC_PATH
+          ./scripts/Run-ReleaseProbes.ps1 -FixtureRoot $fixtureRoot -Scenario mixed-capability-compute
+          $sdkVersion = (Get-ChildItem "$env:GITHUB_WORKSPACE\artifacts\packages\Aibou.Sdk.*.nupkg" |
+            Sort-Object Name -Descending | Select-Object -First 1).BaseName -replace '^Aibou\.Sdk\.', ''
+          $packageRoot = Join-Path $fixtureRoot "nuget-cache\aibou.sdk\$sdkVersion"
+          ./scripts/Measure-ClayFaceRelease.ps1 `
+            -PackageRoot $packageRoot -FixtureRoot $fixtureRoot `
+            -Feed "$env:GITHUB_WORKSPACE\artifacts\packages" -RuntimeIdentifier win-x64
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shader-sdk-windows-vulkan-${{ github.run_attempt }}
+          path: |
+            ${{ env.FIXTURE_ROOT }}\artifacts\sdk-windows-vulkan\summary.json
+            ${{ env.FIXTURE_ROOT }}\artifacts\sdk-windows-vulkan\*-replay.json
+            ${{ env.FIXTURE_ROOT }}\artifacts\sdk-windows-vulkan\negative*.txt
+            ${{ env.FIXTURE_ROOT }}\artifacts\mixed-capability-compute\verify.json
+            ${{ env.FIXTURE_ROOT }}\clayface-metrics.json
+          if-no-files-found: warn
+
+  linux-vulkan:
+    needs: pack
+    runs-on: [self-hosted, linux, x64, vulkan]
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: packed-sdk-feed-${{ github.run_attempt }}
+          path: artifacts/packages
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Require a native Vulkan device and compiler
+        shell: bash
+        run: |
+          command -v vulkaninfo
+          command -v dxc
+          vulkaninfo --summary
+          if ! vulkaninfo --summary | grep -Eq 'deviceType[[:space:]]*=[[:space:]]+PHYSICAL_DEVICE_TYPE_(INTEGRATED|DISCRETE)_GPU'; then
+            echo "This gate requires a native Vulkan device; software-only Vulkan is not accepted." >&2
+            exit 1
+          fi
+          echo "AIBOU_DXC_PATH=$(command -v dxc)" >> "$GITHUB_ENV"
+      - name: Replay from the installed SDK package
+        shell: pwsh
+        run: |
+          $fixtureRoot = Join-Path (Split-Path $env:GITHUB_WORKSPACE -Parent) "aibou-sdk-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT-linux-vulkan"
+          "FIXTURE_ROOT=$fixtureRoot" >> $env:GITHUB_ENV
+          ./tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+            -Platform linux -Backend Vulkan `
+            -PackageFeed (Join-Path $env:GITHUB_WORKSPACE 'artifacts/packages') `
+            -FixtureRoot $fixtureRoot -DxcPath $env:AIBOU_DXC_PATH
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shader-sdk-linux-vulkan-${{ github.run_attempt }}
+          path: |
+            ${{ env.FIXTURE_ROOT }}/artifacts/sdk-linux-vulkan/summary.json
+            ${{ env.FIXTURE_ROOT }}/artifacts/sdk-linux-vulkan/*-replay.json
+            ${{ env.FIXTURE_ROOT }}/artifacts/sdk-linux-vulkan/negative*.txt
+          if-no-files-found: warn
+
+  browser-webgpu:
+    needs: pack
+    runs-on: [self-hosted, windows, x64, webgpu]
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: packed-sdk-feed-${{ github.run_attempt }}
+          path: artifacts\packages
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install browser and WebAssembly tools
+        shell: pwsh
+        run: |
+          dotnet workload install wasm-tools
+          cargo install naga-cli --version 31.0.1 --locked
+          $fixtureRoot = Join-Path (Split-Path $env:GITHUB_WORKSPACE -Parent) "aibou-sdk-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT-browser-webgpu"
+          New-Item -ItemType Directory -Force -Path $fixtureRoot | Out-Null
+          npm --prefix $fixtureRoot install --no-save --no-package-lock playwright
+          npx --prefix $fixtureRoot playwright install msedge
+          "FIXTURE_ROOT=$fixtureRoot" >> $env:GITHUB_ENV
+          $compiler = (Get-Command dxc -ErrorAction Stop).Source
+          "AIBOU_DXC_PATH=$compiler" >> $env:GITHUB_ENV
+          $naga = (Get-Command naga -ErrorAction SilentlyContinue).Source
+          if (!$naga) { $naga = Join-Path $env:USERPROFILE '.cargo\bin\naga.exe' }
+          "AIBOU_NAGA_EXECUTABLE=$naga" >> $env:GITHUB_ENV
+      - name: Replay from the installed SDK package
+        shell: pwsh
+        run: |
+          ./tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+            -Platform browser -Backend WebGPU `
+            -PackageFeed "$env:GITHUB_WORKSPACE\artifacts\packages" `
+            -FixtureRoot $env:FIXTURE_ROOT -DxcPath $env:AIBOU_DXC_PATH -NagaPath $env:AIBOU_NAGA_EXECUTABLE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shader-sdk-browser-webgpu-${{ github.run_attempt }}
+          path: |
+            ${{ env.FIXTURE_ROOT }}\artifacts\browser-fixtures\verify.json
+            ${{ env.FIXTURE_ROOT }}\artifacts\browser-fixtures\verify.png
+          if-no-files-found: warn
+
+  release-evidence-gate:
+    needs: [windows-d3d12, windows-vulkan, linux-vulkan, browser-webgpu]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: packed-sdk-feed-${{ github.run_attempt }}
+          path: artifacts\packages
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shader-sdk-*-${{ github.run_attempt }}
+          path: release-artifacts
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Install packed SDK in a clean external package cache
+        id: package-root
+        shell: pwsh
+        run: |
+          $fixtureRoot = Join-Path (Split-Path $env:GITHUB_WORKSPACE -Parent) "aibou-release-gate-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Force -Path $fixtureRoot | Out-Null
+          $env:NUGET_PACKAGES = Join-Path $fixtureRoot 'nuget-cache'
+          $env:DOTNET_CLI_HOME = Join-Path $fixtureRoot '.dotnet'
+          $version = (Get-ChildItem "$env:GITHUB_WORKSPACE\artifacts\packages\Aibou.Sdk.*.nupkg" |
+            Sort-Object Name -Descending | Select-Object -First 1).BaseName -replace '^Aibou\.Sdk\.', ''
+          $packageSource = [IO.Path]::GetFullPath("$env:GITHUB_WORKSPACE\artifacts\packages").Replace('&', '&amp;')
+          Set-Content (Join-Path $fixtureRoot 'NuGet.Config') @"
+          <configuration><packageSources><clear /><add key="packed" value="$packageSource" /><add key="nuget.org" value="https://api.nuget.org/v3/index.json" /></packageSources></configuration>
+          "@ -Encoding utf8
+          $project = Join-Path $fixtureRoot 'NativeReplay.csproj'
+          Set-Content $project "<Project Sdk=`"Aibou.Sdk/$version`"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>" -Encoding utf8
+          dotnet restore $project
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $packageRoot = Join-Path $env:NUGET_PACKAGES "aibou.sdk\$version"
+          if (!(Test-Path (Join-Path $packageRoot 'aibou.sdk.nuspec'))) { throw "SDK package is not installed: $packageRoot" }
+          "FIXTURE_ROOT=$fixtureRoot" >> $env:GITHUB_ENV
+          "SDK_PACKAGE_ROOT=$packageRoot" >> $env:GITHUB_ENV
+          Copy-Item tests\release-evidence\probes.json (Join-Path $fixtureRoot 'probes.json')
+          $targetArtifacts = Join-Path $fixtureRoot 'artifacts'
+          New-Item -ItemType Directory -Force -Path $targetArtifacts | Out-Null
+          foreach ($job in @('windows-d3d12', 'windows-vulkan')) {
+            $jobArtifactRoot = Join-Path $env:GITHUB_WORKSPACE "release-artifacts\shader-sdk-$job-$env:GITHUB_RUN_ATTEMPT"
+            # upload-artifact strips the common ancestor. Only Vulkan includes a root-level metrics file.
+            if ($job -eq 'windows-vulkan') { $jobArtifactRoot = Join-Path $jobArtifactRoot 'artifacts' }
+            Copy-Item (Join-Path $jobArtifactRoot '*') $targetArtifacts -Recurse -Force
+          }
+          $linuxArtifactRoot = Join-Path $env:GITHUB_WORKSPACE "release-artifacts\shader-sdk-linux-vulkan-$env:GITHUB_RUN_ATTEMPT"
+          $linuxTarget = Join-Path $targetArtifacts 'sdk-linux-vulkan'
+          New-Item -ItemType Directory -Force -Path $linuxTarget | Out-Null
+          Copy-Item (Join-Path $linuxArtifactRoot '*') $linuxTarget -Force
+          $browserArtifactRoot = Join-Path $env:GITHUB_WORKSPACE "release-artifacts\shader-sdk-browser-webgpu-$env:GITHUB_RUN_ATTEMPT"
+          $browserTarget = Join-Path $targetArtifacts 'browser-fixtures'
+          New-Item -ItemType Directory -Force -Path $browserTarget | Out-Null
+          Copy-Item (Join-Path $browserArtifactRoot '*') $browserTarget -Force
+          $clayfaceMetrics = Join-Path $env:GITHUB_WORKSPACE "release-artifacts\shader-sdk-windows-vulkan-$env:GITHUB_RUN_ATTEMPT\clayface-metrics.json"
+          if (Test-Path $clayfaceMetrics) { Copy-Item $clayfaceMetrics $fixtureRoot }
+      - name: Check release metrics tool
+        shell: pwsh
+        run: pwsh -NoProfile -File tests\release-evidence\Check-ReleaseMetrics.Tests.ps1
+      - name: Merge and enforce reviewed release budgets
+        shell: pwsh
+        run: |
+          ./scripts/Merge-ReleaseMetrics.ps1 -FixtureRoot $env:FIXTURE_ROOT
+          ./scripts/Check-ReleaseMetrics.ps1 -PackageRoot $env:SDK_PACKAGE_ROOT -FixtureRoot $env:FIXTURE_ROOT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-metrics-${{ github.run_attempt }}
+          path: ${{ env.FIXTURE_ROOT }}\release-metrics.json
+          if-no-files-found: error

@@ -17,6 +17,7 @@ using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.Shaders.Graph;
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 
 namespace Aibou.Rendering;
 
@@ -337,12 +338,18 @@ public sealed class RendererSubsystem : IEngineSubsystem
         if (_options.UseDefault3DPasses && (customMain != null || customPost != null))
         {
             var compiler = _compiler ?? throw new InvalidOperationException("A shader compiler is required.");
-            ShaderCompileResult Compile(GeneratedShaderModule module, string entry, ShaderStage stage)
+            ShaderCompileResult Compile(GeneratedShaderModule module, string entryName, ShaderStage stage)
             {
-                var request = module.CreateShaderCompileRequest(_device, entry);
+                ShaderContract contract = module.Contract ??
+                    throw new InvalidOperationException($"Shader override '{module.Name}' has no typed contract.");
+                GeneratedShaderEntry entry = module.FindEntry(entryName) ??
+                    throw new ArgumentException($"Shader override '{module.Name}' has no entry '{entryName}'.");
+                var reference = new ShaderEntryReference(
+                    Guid.Parse(contract.AssetId), Guid.Parse(entry.AssetId), entry.Stage);
+                var request = module.CreateShaderCompileRequest(_device, reference);
                 if (request.Stage != stage)
                 {
-                    throw new ArgumentException($"Override '{module.Name}.{entry}' must be a {stage} shader.");
+                    throw new ArgumentException($"Override '{module.Name}.{entryName}' must be a {stage} shader.");
                 }
                 return compiler.Compile(request);
             }

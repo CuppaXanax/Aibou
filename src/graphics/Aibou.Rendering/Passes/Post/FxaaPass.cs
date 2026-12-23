@@ -74,7 +74,8 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_fxaaPipeline = _fxaaPipeline;
-        var (fxaaVs, fxaaPs) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.Fxaa, renderer, compiler);
+        var (fxaaVs, fxaaPs) = RendererBuiltInShaderRequests.CompileEffect(
+            RendererPassPlan.RendererPassFlags.Fxaa, device.ShaderTarget, compiler, renderer.ShaderLibrary?.SourceProvider);
         _fxaaPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = fxaaVs.Bytecode,

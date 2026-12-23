@@ -78,8 +78,17 @@ public sealed class ShaderAsset
         ushort id,
         string name,
         ShaderFeatureFlags supportedFeatures,
+        ShadingModelId defaultShadingModel)
+        : this(id, name, supportedFeatures, defaultShadingModel, null)
+    {
+    }
+
+    internal ShaderAsset(
+        ushort id,
+        string name,
+        ShaderFeatureFlags supportedFeatures,
         ShadingModelId defaultShadingModel,
-        string? surfacePath = null)
+        string? surfacePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (!string.IsNullOrEmpty(surfacePath))
@@ -92,15 +101,6 @@ public sealed class ShaderAsset
         SupportedFeatures = supportedFeatures;
         DefaultShadingModel = defaultShadingModel;
         SurfacePath = surfacePath;
-    }
-
-    /// <summary>
-    /// Assigns the <see cref="ShaderPassSource"/> for the specified <paramref name="pass"/>.
-    /// </summary>
-    [Obsolete("Use the generated-module overload; this string-based adapter is scheduled for removal in ADR-0034 S6.1.")]
-    public void SetPass(ShaderPassId pass, ShaderPassSource source)
-    {
-        AssignPass(pass, source);
     }
 
     internal void AssignPass(ShaderPassId pass, ShaderPassSource source, ShaderProgramReference? program = null)

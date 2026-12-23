@@ -4,8 +4,6 @@ using static System.MathF;
 
 namespace ClayFace;
 
-enum Sound { Stretch, Boing, Reset, Blink, Chime }
-
 sealed class Sounds
 {
     readonly IAudioDevice device;

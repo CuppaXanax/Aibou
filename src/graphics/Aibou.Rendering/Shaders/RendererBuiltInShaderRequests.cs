@@ -16,7 +16,14 @@ public static class RendererBuiltInShaderRequests
         IShaderSourceProvider? overrides = null,
         IShaderSourceProvider? fallback = null)
     {
-        return Pair(BuiltIn.UiOverlayShader.Module, target, "AibouUi", "Ui", overrides, fallback);
+        return Pair(
+            BuiltIn.UiOverlayShader.Module,
+            BuiltIn.UiOverlayShader.Entries.UiVS,
+            BuiltIn.UiOverlayShader.Entries.UiPS,
+            target,
+            "AibouUi",
+            overrides,
+            fallback);
     }
 
     /// <summary>Returns the vertex and pixel requests used by <see cref="Aibou.Rendering.Passes.SpriteBatchPass"/>.</summary>
@@ -25,13 +32,21 @@ public static class RendererBuiltInShaderRequests
         IShaderSourceProvider? overrides = null,
         IShaderSourceProvider? fallback = null)
     {
-        return Pair(BuiltIn.SpriteBatchShader.Module, target, "AibouSprite", "Sprite", overrides, fallback);
+        return Pair(
+            BuiltIn.SpriteBatchShader.Module,
+            BuiltIn.SpriteBatchShader.Entries.SpriteVS,
+            BuiltIn.SpriteBatchShader.Entries.SpritePS,
+            target,
+            "AibouSprite",
+            overrides,
+            fallback);
     }
 
     /// <summary>Returns the pixel request used for unsigned-index sprite batches.</summary>
     public static ShaderCompileRequest SpriteBatchUInt(RhiShaderTarget target)
     {
-        return BuiltIn.SpriteBatchUIntShader.Module.CreateShaderCompileRequest(target, "SpriteUIntPS", "AibouSpriteUIntPS");
+        return BuiltIn.SpriteBatchUIntShader.Module.CreateShaderCompileRequest(
+            target, BuiltIn.SpriteBatchUIntShader.Entries.SpriteUIntPS, "AibouSpriteUIntPS");
     }
 
     /// <summary>Returns compiler requests for the built-in shaders selected by renderer options and capabilities.</summary>
@@ -67,12 +82,15 @@ public static class RendererBuiltInShaderRequests
 
         if (plan.Contains(RendererPassFlags.ClusterLightCull))
         {
-            requests.Add(ClusterBuildShader.Module.CreateShaderCompileRequest(target, "ClusterBuildCS", "AibouClusterBuildCS"));
-            requests.Add(ClusterCullShader.Module.CreateShaderCompileRequest(target, "ClusterCullCS", "AibouClusterCullCS"));
+            requests.Add(ClusterBuildShader.Module.CreateShaderCompileRequest(
+                target, ClusterBuildShader.Entries.ClusterBuildCS, "AibouClusterBuildCS"));
+            requests.Add(ClusterCullShader.Module.CreateShaderCompileRequest(
+                target, ClusterCullShader.Entries.ClusterCullCS, "AibouClusterCullCS"));
         }
         if (plan.Contains(RendererPassFlags.SkinCache))
         {
-            requests.Add(SkinCacheComputeShader.Module.CreateShaderCompileRequest(target, "SkinCacheCS", "AibouSkinCacheCS"));
+            requests.Add(SkinCacheComputeShader.Module.CreateShaderCompileRequest(
+                target, SkinCacheComputeShader.Entries.SkinCacheCS, "AibouSkinCacheCS"));
         }
 
         requests.AddRange(PostProcess(target, overrides, fallback));
@@ -87,17 +105,20 @@ public static class RendererBuiltInShaderRequests
         }
         if (plan.Contains(RendererPassFlags.RayTracedShadows))
         {
-            requests.Add(RayTracedShadowsShader.Module.CreateShaderCompileRequest(target, "RayTracedShadowsCS", "AibouRayTracedShadowsCS"));
+            requests.Add(RayTracedShadowsShader.Module.CreateShaderCompileRequest(
+                target, RayTracedShadowsShader.Entries.RayTracedShadowsCS, "AibouRayTracedShadowsCS"));
         }
         if (plan.Contains(RendererPassFlags.RayTracedReflections))
         {
-            requests.Add(RayTracedReflectionsShader.Module.CreateShaderCompileRequest(target, "RayTracedReflectionsCS", "AibouRayTracedReflectionsCS"));
+            requests.Add(RayTracedReflectionsShader.Module.CreateShaderCompileRequest(
+                target, RayTracedReflectionsShader.Entries.RayTracedReflectionsCS, "AibouRayTracedReflectionsCS"));
         }
         foreach (var effect in Effects)
         {
             if (plan.Contains(effect.Flag))
             {
-                requests.AddRange(Pair(effect.Module, target, effect.Name, effect.Entry, overrides, fallback));
+                requests.AddRange(Pair(
+                    effect.Module, effect.Vertex, effect.Pixel, target, effect.Name, overrides, fallback));
             }
         }
         return Array.AsReadOnly(requests
@@ -111,28 +132,43 @@ public static class RendererBuiltInShaderRequests
                 target, program, "AibouLighting", overrides: overrides, fallback: fallback));
     }
 
-    private static readonly (RendererPassFlags Flag, GeneratedShaderModule Module, string Name, string Entry)[] Effects =
+    private static readonly (
+        RendererPassFlags Flag,
+        GeneratedShaderModule Module,
+        ShaderEntryReference Vertex,
+        ShaderEntryReference Pixel,
+        string Name)[] Effects =
     [
-        (RendererPassFlags.Ssr, SsrShader.Module, "AibouSsr", "Ssr"),
-        (RendererPassFlags.Taa, TaaShader.Module, "AibouTaa", "Taa"),
-        (RendererPassFlags.DepthOfField, DepthOfFieldShader.Module, "AibouDof", "Dof"),
-        (RendererPassFlags.MotionBlur, MotionBlurShader.Module, "AibouMotionBlur", "MotionBlur"),
-        (RendererPassFlags.Bloom, BuiltIn.BloomShader.Module, "AibouBloom", "Bloom"),
-        (RendererPassFlags.RetroPost, BuiltIn.RetroPostShader.Module, "AibouRetroPost", "Retro"),
-        (RendererPassFlags.Fxaa, BuiltIn.FxaaShader.Module, "AibouFxaa", "Fxaa"),
-        (RendererPassFlags.IntegerUpscale, BuiltIn.IntegerUpscaleShader.Module, "AibouIntegerUpscale", "Upscale"),
-        (RendererPassFlags.EdgeOutline, EdgeOutlineShader.Module, "EdgeOutline", "EdgeOutline")
+        (RendererPassFlags.Ssr, SsrShader.Module, SsrShader.Entries.SsrVS, SsrShader.Entries.SsrPS, "AibouSsr"),
+        (RendererPassFlags.Taa, TaaShader.Module, TaaShader.Entries.TaaVS, TaaShader.Entries.TaaPS, "AibouTaa"),
+        (RendererPassFlags.DepthOfField, DepthOfFieldShader.Module,
+            DepthOfFieldShader.Entries.DofVS, DepthOfFieldShader.Entries.DofPS, "AibouDof"),
+        (RendererPassFlags.MotionBlur, MotionBlurShader.Module,
+            MotionBlurShader.Entries.MotionBlurVS, MotionBlurShader.Entries.MotionBlurPS, "AibouMotionBlur"),
+        (RendererPassFlags.Bloom, BuiltIn.BloomShader.Module,
+            BuiltIn.BloomShader.Entries.BloomVS, BuiltIn.BloomShader.Entries.BloomPS, "AibouBloom"),
+        (RendererPassFlags.RetroPost, BuiltIn.RetroPostShader.Module,
+            BuiltIn.RetroPostShader.Entries.RetroVS, BuiltIn.RetroPostShader.Entries.RetroPS, "AibouRetroPost"),
+        (RendererPassFlags.Fxaa, BuiltIn.FxaaShader.Module,
+            BuiltIn.FxaaShader.Entries.FxaaVS, BuiltIn.FxaaShader.Entries.FxaaPS, "AibouFxaa"),
+        (RendererPassFlags.IntegerUpscale, BuiltIn.IntegerUpscaleShader.Module,
+            BuiltIn.IntegerUpscaleShader.Entries.UpscaleVS, BuiltIn.IntegerUpscaleShader.Entries.UpscalePS,
+            "AibouIntegerUpscale"),
+        (RendererPassFlags.EdgeOutline, EdgeOutlineShader.Module,
+            EdgeOutlineShader.Entries.EdgeOutlineVS, EdgeOutlineShader.Entries.EdgeOutlinePS, "EdgeOutline")
     ];
 
     internal static (ShaderCompileResult Vertex, ShaderCompileResult Pixel) CompileEffect(
-        RendererPassFlags flag, RendererSubsystem renderer, IShaderCompiler compiler)
+        RendererPassFlags flag,
+        RhiShaderTarget target,
+        IShaderCompiler compiler,
+        IShaderSourceProvider? overrides = null)
     {
         foreach (var effect in Effects)
         {
             if (effect.Flag == flag)
             {
-                var requests = Pair(effect.Module, renderer.RhiDevice.ShaderTarget, effect.Name, effect.Entry,
-                    renderer.ShaderLibrary?.SourceProvider, null);
+                var requests = Pair(effect.Module, effect.Vertex, effect.Pixel, target, effect.Name, overrides, null);
                 return (compiler.Compile(requests[0]), compiler.Compile(requests[1]));
             }
         }
@@ -141,13 +177,26 @@ public static class RendererBuiltInShaderRequests
 
     internal static ShaderCompileRequest[] PostProcess(
         RhiShaderTarget target, IShaderSourceProvider? overrides, IShaderSourceProvider? fallback = null) =>
-        Pair(BuiltInShaders.PostProcess, target, "AibouPost", "Post", overrides, fallback);
+        Pair(
+            BuiltIn.PostProcessShader.Module,
+            BuiltIn.PostProcessShader.Entries.PostVS,
+            BuiltIn.PostProcessShader.Entries.PostPS,
+            target,
+            "AibouPost",
+            overrides,
+            fallback);
 
-    private static ShaderCompileRequest[] Pair(GeneratedShaderModule module, RhiShaderTarget target,
-        string name, string entry, IShaderSourceProvider? overrides, IShaderSourceProvider? fallback)
+    private static ShaderCompileRequest[] Pair(
+        GeneratedShaderModule module,
+        ShaderEntryReference vertex,
+        ShaderEntryReference pixel,
+        RhiShaderTarget target,
+        string name,
+        IShaderSourceProvider? overrides,
+        IShaderSourceProvider? fallback)
     {
-        var vs = module.CreateShaderCompileRequest(target, entry + "VS", name + "VS");
-        var ps = module.CreateShaderCompileRequest(target, entry + "PS", name + "PS");
+        var vs = module.CreateShaderCompileRequest(target, vertex, name + "VS");
+        var ps = module.CreateShaderCompileRequest(target, pixel, name + "PS");
         return [
             GeneratedShaderModuleCompilation.ApplySourceProviders(module, target, vs, overrides, fallback),
             GeneratedShaderModuleCompilation.ApplySourceProviders(module, target, ps, overrides, fallback)

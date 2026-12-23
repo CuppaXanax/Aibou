@@ -46,6 +46,7 @@ public sealed class BackBufferClearPass : IRenderPass
             return;
         }
 
+        context.CommandList.SetRenderTargets([backBuffer]);
         context.CommandList.ClearRenderTarget(backBuffer, _clearColor);
     }
 }

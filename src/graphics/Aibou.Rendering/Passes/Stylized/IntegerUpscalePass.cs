@@ -165,14 +165,18 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
         cmd.DrawInstanced(3);
     }
 
-    private void EnsurePipeline(RendererSubsystem renderer)
+    private void EnsurePipeline(RendererSubsystem? renderer)
     {
         if (_pipeline.IsValid)
         {
             return;
         }
 
-        var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.IntegerUpscale, renderer, _compiler);
+        var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(
+            RendererPassPlan.RendererPassFlags.IntegerUpscale,
+            _device.ShaderTarget,
+            _compiler,
+            renderer?.ShaderLibrary?.SourceProvider);
 
         _pipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {

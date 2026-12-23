@@ -1,6 +1,7 @@
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
+using Aibou.Shaders.Contracts;
 
 namespace Aibou.Shaders.Cooker;
 
@@ -89,9 +90,14 @@ public static class ShaderSetCooker
         }
         foreach (ShaderSetExtraGeneratedShaderEntry extra in shaderSet.DeclaredExtraGeneratedShaderEntries)
         {
+            ShaderContract contract = extra.Module.Contract ??
+                throw new InvalidOperationException($"Generated shader module '{extra.Module.Name}' has no typed contract.");
+            GeneratedShaderEntry entry = extra.Module.FindEntry(extra.EntryPoint)!;
+            ShaderEntryReference entryReference = new(
+                Guid.Parse(contract.AssetId), Guid.Parse(entry.AssetId), entry.Stage);
             ShaderCompileRequest request = extra.Module.CreateShaderCompileRequest(
                 target,
-                extra.EntryPoint,
+                entryReference,
                 extra.RequestName,
                 extra.Defines);
             _ = archive.Compile(request);

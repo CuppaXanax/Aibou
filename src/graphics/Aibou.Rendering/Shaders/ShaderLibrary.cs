@@ -451,7 +451,7 @@ public sealed class ShaderLibrary
     /// <param name="surfacePath">The language-neutral, extensionless source path for the surface include.</param>
     /// <param name="defaultShadingModel">The default shading model for the asset.</param>
     /// <param name="supportedFeatures">Features supported by the asset, or <see langword="null"/> to use built-in defaults.</param>
-    public ShaderAsset RegisterSurfaceShader(
+    internal ShaderAsset RegisterSurfaceShader(
         string name,
         string surfacePath,
         ShadingModelId defaultShadingModel = ShadingModelId.Pbr,

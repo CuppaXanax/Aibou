@@ -56,7 +56,8 @@ public static class VfxBenchmarkRunner
 
         var device = host.Services.GetRequiredService<IRhiDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
-        var request = VfxShaders.ParticleSim.CreateShaderCompileRequest(device, "VfxParticleSimCS", "AibouVfxParticleSimCS");
+        var request = VfxShaders.ParticleSim.CreateShaderCompileRequest(
+            device, VfxShaders.ParticleSimEntry, "AibouVfxParticleSimCS");
         if (useWarp)
         {
             Console.WriteLine("--- Generated shader ---");

@@ -32,16 +32,17 @@ public sealed class GeneratedShaderModuleCompilationTests
         ], ShaderFeature.None, contract);
         var target = RhiShaderTarget.Hlsl6_6;
         var fast = new ShaderEntryReference(Guid.Parse(id), Guid.Parse(wave), ShaderStageKind.Compute);
+        var portable = new ShaderEntryReference(Guid.Parse(id), Guid.Parse(basic), ShaderStageKind.Compute);
         using var device = CreateCapabilityTestDevice(target, new("Base", 0, false, 6, 0, 0, 0, 0, false, false));
         var selected = module.CreateShaderCompileRequest(device, fast);
         Assert.Equal("Basic", selected.EntryPoint);
-        Assert.Equal(selected, module.CreateShaderCompileRequest(device, "Fast"));
+        Assert.Equal(selected, module.CreateShaderCompileRequest(device, fast));
         Assert.Equal("Fast", module.CreateShaderCompileRequest(target, fast).EntryPoint);
         var archive = ShaderVariantArchive.Capture("dxil", new SourceEchoCompiler());
         archive.Compile(module.CreateShaderCompileRequest(target, fast));
         var incomplete = ShaderVariantArchive.Open("dxil", archive.ToArray());
         Assert.Throws<InvalidOperationException>(() => incomplete.Compile(selected));
-        archive.Compile(module.CreateShaderCompileRequest(target, "Basic"));
+        archive.Compile(module.CreateShaderCompileRequest(target, portable));
         var complete = ShaderVariantArchive.Open("dxil", archive.ToArray());
         Assert.Equal("portable", Encoding.UTF8.GetString(complete.Compile(selected with { Source = "" }).Bytecode));
 
@@ -59,8 +60,9 @@ public sealed class GeneratedShaderModuleCompilationTests
     {
         GeneratedShaderModule module = CreateModule();
 
-        ShaderCompileRequest hlsl = module.CreateShaderCompileRequest(RhiShaderTarget.Hlsl6_6, "Main");
-        ShaderCompileRequest wgsl = module.CreateShaderCompileRequest(RhiShaderTarget.Wgsl, "Main", "CustomModule");
+        ShaderEntryReference main = EntryReference(module, "Main");
+        ShaderCompileRequest hlsl = module.CreateShaderCompileRequest(RhiShaderTarget.Hlsl6_6, main);
+        ShaderCompileRequest wgsl = module.CreateShaderCompileRequest(RhiShaderTarget.Wgsl, main, "CustomModule");
 
         Assert.Equal("GeneratedModule", hlsl.Name);
         Assert.Equal("CustomModule", wgsl.Name);
@@ -77,8 +79,9 @@ public sealed class GeneratedShaderModuleCompilationTests
         GeneratedShaderModule module = CreateModule();
         RhiShaderTarget shaderModel66 = new(RhiShaderLanguage.Hlsl, "6_6");
         RhiShaderTarget shaderModel67 = new(RhiShaderLanguage.Hlsl, "6_7");
-        ShaderCompileRequest request66 = module.CreateShaderCompileRequest(shaderModel66, "Main");
-        ShaderCompileRequest request67 = module.CreateShaderCompileRequest(shaderModel67, "Main");
+        ShaderEntryReference main = EntryReference(module, "Main");
+        ShaderCompileRequest request66 = module.CreateShaderCompileRequest(shaderModel66, main);
+        ShaderCompileRequest request67 = module.CreateShaderCompileRequest(shaderModel67, main);
         ShaderVariantArchive archive = ShaderVariantArchive.Capture("dxil", new SourceEchoCompiler());
 
         _ = archive.Compile(request66);
@@ -88,18 +91,18 @@ public sealed class GeneratedShaderModuleCompilationTests
         Assert.Equal(request66, request67);
         Assert.True(fromNewerTarget.FromCache);
         Assert.Single(archive.VariantIdentities);
-        Assert.Equal("6_6", CreateModule(
+        GeneratedShaderModule int64Module = CreateModule(
             ShaderFeature.Int64,
-            new GeneratedShaderEntry("Main", ShaderStageKind.Compute))
-            .CreateShaderCompileRequest(shaderModel67, "Main").TargetProfile);
-        Assert.Equal("6_5", CreateModule(
+            new GeneratedShaderEntry("Main", ShaderStageKind.Compute));
+        Assert.Equal("6_6", CreateRequest(int64Module, shaderModel67, "Main").TargetProfile);
+        GeneratedShaderModule meshProfileModule = CreateModule(
             ShaderFeature.MeshShaders,
-            new GeneratedShaderEntry("Main", ShaderStageKind.Vertex))
-            .CreateShaderCompileRequest(shaderModel67, "Main").TargetProfile);
-        Assert.Equal("6_6", CreateModule(
+            new GeneratedShaderEntry("Main", ShaderStageKind.Vertex));
+        Assert.Equal("6_5", CreateRequest(meshProfileModule, shaderModel67, "Main").TargetProfile);
+        GeneratedShaderModule bindlessModule = CreateModule(
             ShaderFeature.BindlessResources,
-            new GeneratedShaderEntry("Main", ShaderStageKind.Vertex))
-            .CreateShaderCompileRequest(shaderModel67, "Main").TargetProfile);
+            new GeneratedShaderEntry("Main", ShaderStageKind.Vertex));
+        Assert.Equal("6_6", CreateRequest(bindlessModule, shaderModel67, "Main").TargetProfile);
     }
 
     [Fact]
@@ -107,10 +110,12 @@ public sealed class GeneratedShaderModuleCompilationTests
     {
         GeneratedShaderModule module = CreateModule();
 
-        Assert.Throws<ArgumentException>(() =>
-            module.CreateShaderCompileRequest(RhiShaderTarget.Wgsl, "Missing"));
+        Assert.Throws<InvalidOperationException>(() =>
+            module.CreateShaderCompileRequest(
+                RhiShaderTarget.Wgsl,
+                new ShaderEntryReference(Guid.Parse(module.Contract!.AssetId), Guid.NewGuid(), ShaderStageKind.Vertex)));
         Assert.Throws<NotSupportedException>(() =>
-            CreateWgslOnlyModule().CreateShaderCompileRequest(RhiShaderTarget.Hlsl6_6, "Main"));
+            CreateRequest(CreateWgslOnlyModule(), RhiShaderTarget.Hlsl6_6, "Main"));
     }
 
     [Fact]
@@ -118,10 +123,11 @@ public sealed class GeneratedShaderModuleCompilationTests
     {
         GeneratedShaderModule meshModule = CreateModule(
             new GeneratedShaderEntry("MeshMain", ShaderStageKind.Mesh, RequiredFeatures: ShaderFeature.MeshShaders));
+        ShaderEntryReference meshEntry = EntryReference(meshModule, "MeshMain");
         Assert.Throws<NotSupportedException>(() =>
-            meshModule.CreateShaderCompileRequest(RhiShaderTarget.Wgsl, "MeshMain"));
+            meshModule.CreateShaderCompileRequest(RhiShaderTarget.Wgsl, meshEntry));
         Assert.Throws<NotSupportedException>(() =>
-            meshModule.CreateShaderCompileRequest(new RhiShaderTarget(RhiShaderLanguage.Hlsl, "6_4"), "MeshMain"));
+            meshModule.CreateShaderCompileRequest(new RhiShaderTarget(RhiShaderLanguage.Hlsl, "6_4"), meshEntry));
 
         GeneratedShaderModule rayTracingModule = CreateModule(
             new GeneratedShaderEntry("RayMain", ShaderStageKind.Vertex, RequiredFeatures: ShaderFeature.RayTracing));
@@ -145,14 +151,17 @@ public sealed class GeneratedShaderModuleCompilationTests
         using IRhiDevice device = CreateCapabilityTestDevice(RhiShaderTarget.Hlsl6_6, noOptionalFeatures);
         GeneratedShaderModule waveModule = CreateModule(
             new GeneratedShaderEntry("WaveMain", ShaderStageKind.Compute, RequiredFeatures: ShaderFeature.WaveOperations));
+        ShaderEntryReference rayEntry = EntryReference(rayTracingModule, "RayMain");
+        ShaderEntryReference requiredEntry = EntryReference(moduleRequirement, "Main");
+        ShaderEntryReference waveEntry = EntryReference(waveModule, "WaveMain");
         Assert.Throws<NotSupportedException>(() =>
-            rayTracingModule.CreateShaderCompileRequest(device, "RayMain"));
+            rayTracingModule.CreateShaderCompileRequest(device, rayEntry));
         Assert.Throws<NotSupportedException>(() =>
-            moduleRequirement.CreateShaderCompileRequest(device, "Main"));
+            moduleRequirement.CreateShaderCompileRequest(device, requiredEntry));
         Assert.Throws<NotSupportedException>(() =>
-            waveModule.CreateShaderCompileRequest(device, "WaveMain"));
+            waveModule.CreateShaderCompileRequest(device, waveEntry));
         Assert.Throws<NotSupportedException>(() =>
-            meshModule.CreateShaderCompileRequest(device, "MeshMain"));
+            meshModule.CreateShaderCompileRequest(device, meshEntry));
     }
 
     [Fact]
@@ -162,9 +171,10 @@ public sealed class GeneratedShaderModuleCompilationTests
         GeneratedShaderModule module = CreateModule();
         ShaderVariantArchive archive = ShaderVariantArchive.Capture("wgsl", new SourceEchoCompiler());
         var services = new TestServiceProvider(archive);
+        ShaderEntryReference main = EntryReference(module, "Main");
 
-        ShaderCompileResult first = module.CompileShader(device, services, "Main");
-        ShaderCompileResult second = module.CompileShader(device, services, "Main");
+        ShaderCompileResult first = module.CompileShader(device, services, main);
+        ShaderCompileResult second = module.CompileShader(device, services, main);
 
         Assert.True(second.FromCache);
         Assert.Equal(first.PermutationKey, second.PermutationKey);
@@ -172,36 +182,90 @@ public sealed class GeneratedShaderModuleCompilationTests
 
         byte[] packagedBytes = archive.ToArray();
         ShaderVariantArchive packaged = ShaderVariantArchive.Open("wgsl", packagedBytes);
-        ShaderCompileRequest sameRequest = module.CreateShaderCompileRequest(device, "Main", "NewLabel");
+        ShaderCompileRequest sameRequest = module.CreateShaderCompileRequest(device, main, "NewLabel");
         Assert.Equal(first.Bytecode, packaged.Compile(sameRequest).Bytecode);
     }
 
     private static GeneratedShaderModule CreateModule(params GeneratedShaderEntry[] entries) =>
-        new(
+        CreateModule(
             "GeneratedModule",
             [
                 new GeneratedShaderArtifact(ShaderLanguage.Hlsl, "hlsl source", "GeneratedModule.hlsl"),
                 new GeneratedShaderArtifact(ShaderLanguage.Wgsl, "wgsl source", "GeneratedModule.wgsl")
             ],
+            ShaderFeature.None,
             entries.Length == 0 ? [new GeneratedShaderEntry("Main", ShaderStageKind.Vertex)] : entries);
 
     private static GeneratedShaderModule CreateModule(
         ShaderFeature requiredFeatures,
         params GeneratedShaderEntry[] entries) =>
-        new(
+        CreateModule(
             "GeneratedModule",
             [
                 new GeneratedShaderArtifact(ShaderLanguage.Hlsl, "hlsl source", "GeneratedModule.hlsl"),
                 new GeneratedShaderArtifact(ShaderLanguage.Wgsl, "wgsl source", "GeneratedModule.wgsl")
             ],
-            entries,
-            requiredFeatures);
+            requiredFeatures,
+            entries);
 
     private static GeneratedShaderModule CreateWgslOnlyModule() =>
-        new(
+        CreateModule(
             "WgslOnly",
             [new GeneratedShaderArtifact(ShaderLanguage.Wgsl, "wgsl source", "WgslOnly.wgsl")],
+            ShaderFeature.None,
             [new GeneratedShaderEntry("Main", ShaderStageKind.Vertex)]);
+
+    private static GeneratedShaderModule CreateModule(
+        string name,
+        IReadOnlyList<GeneratedShaderArtifact> artifacts,
+        ShaderFeature requiredFeatures,
+        params GeneratedShaderEntry[] entries)
+    {
+        string contractId = Guid.NewGuid().ToString("D");
+        GeneratedShaderEntry[] identifiedEntries = entries
+            .Select(entry => entry with { AssetId = Guid.NewGuid().ToString("D") })
+            .ToArray();
+        ShaderContractEntry[] descriptors = identifiedEntries
+            .Select(entry => new ShaderContractEntry(
+                entry.AssetId,
+                entry.Name,
+                (ShaderContractStage)entry.Stage,
+                new ShaderStageSignature(),
+                (uint)entry.RequiredFeatures,
+                entry.ThreadGroupSizeX,
+                entry.ThreadGroupSizeY,
+                entry.ThreadGroupSizeZ,
+                fallbackEntryId: entry.FallbackEntryId))
+            .ToArray();
+        var contract = new ShaderContract(
+            contractId, name, ShaderContractKind.Program, descriptors, requiredFeatures: (uint)requiredFeatures);
+        string[] entryIds = identifiedEntries.Select(entry => entry.AssetId).ToArray();
+        GeneratedShaderArtifact[] linkedArtifacts = artifacts
+            .Select(artifact => new GeneratedShaderArtifact(
+                artifact.Language,
+                artifact.Source,
+                artifact.LogicalPath,
+                artifact.Profile,
+                artifact.Bindings,
+                artifact.Fingerprint,
+                entryIds))
+            .ToArray();
+        return new GeneratedShaderModule(name, linkedArtifacts, identifiedEntries, requiredFeatures, contract);
+    }
+
+    private static ShaderEntryReference EntryReference(GeneratedShaderModule module, string name)
+    {
+        GeneratedShaderEntry entry = module.Entries.Single(candidate => candidate.Name == name);
+        return new ShaderEntryReference(
+            Guid.Parse(module.Contract!.AssetId), Guid.Parse(entry.AssetId), entry.Stage);
+    }
+
+    private static ShaderCompileRequest CreateRequest(
+        GeneratedShaderModule module,
+        RhiShaderTarget target,
+        string entryName,
+        string? requestName = null) =>
+        module.CreateShaderCompileRequest(target, EntryReference(module, entryName), requestName);
 
     private static WebGpuRhiDevice CreateDevice() =>
         new(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });

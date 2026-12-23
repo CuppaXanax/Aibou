@@ -301,6 +301,23 @@ the graphics program. The device selects the artifact. You don't specify a
 file path, backend language or entry-point string. The original C# methods
 remain callable on the CPU.
 
+### S6.1 API migration map
+
+The standard shader API now takes generated references instead of entry names
+or source paths:
+
+| Removed API | Use instead |
+|---|---|
+| `GeneratedShaderModule.CreateShaderCompileRequest(..., "Entry")` and `CompileShader(..., "Entry")` | Pass the generated `ShaderEntryReference`, for example `VfxShaders.ParticleSimEntry`. |
+| `ShaderAsset.SetPass(pass, ShaderPassSource)` | Use `SetPass(pass, Face.Module, Face.Programs.Outline)`; for a material override, use `template.WithPass(pass, Face.Module, Face.Programs.Outline)`. |
+| `ShaderLibrary.RegisterSurfaceShader` or `new ShaderAsset(..., surfacePath)` | Declare a `[ShaderSurface]` and pass its generated reference and module to `MaterialRegistry.RegisterSurface`. |
+| A guessed entry-name pairing | Declare a `[ShaderProgram]` and select `Face.Programs.<Name>`. |
+
+`requestName` remains an optional diagnostic label; it does not select a
+shader. Explicit `ShaderCompileRequest`, `IShaderCompiler`, and RHI operations
+remain available for engine and advanced backend work. They are low-level
+escape hatches, not the standard game-authoring path.
+
 Create the pipeline once, then bind the shader's data by field name after
 selecting that pipeline. For example, ClayFace declares a `[ConstantBuffer]`
 field `C` of type `Face.Pose`. The same pose drives CPU picking and drawing:

@@ -6,16 +6,16 @@ namespace Aibou.Benchmarks;
 internal static partial class GpuDrivenPropsShader
 {
     [ConstantBuffer]
-    [ShaderBinding(0, 0, Register = 1)]
+    [ShaderBinding(0, 0)]
     private static PropConstants Constants;
 
-    [ShaderBinding(0, 0, Register = 0)]
+    [ShaderBinding(0, 1)]
     private static GpuStructuredBuffer<PropInstance> AllProps;
 
-    [ShaderBinding(0, 0, Register = 0)]
+    [ShaderBinding(0, 2)]
     private static GpuRwStructuredBuffer<PropInstance> VisibleProps;
 
-    [ShaderBinding(0, 1, Register = 1)]
+    [ShaderBinding(0, 3)]
     private static GpuRwStructuredBuffer<uint> DrawArgs;
 
     [ShaderEntry(ShaderStageKind.Compute)]

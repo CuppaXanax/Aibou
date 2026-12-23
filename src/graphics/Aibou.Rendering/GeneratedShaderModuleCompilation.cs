@@ -39,67 +39,11 @@ public static class GeneratedShaderModuleCompilation
         return CreateTypedCompileRequest(module, target, resolved, requestName, defines);
     }
 
-    /// <summary>
-    /// Creates a compile request for an entry point using the shader target selected by <paramref name="device"/>.
-    /// </summary>
-    /// <param name="module">The generated shader module.</param>
-    /// <param name="device">The device whose language, profile, and capabilities select the request.</param>
-    /// <param name="entryPointName">The entry point to compile.</param>
-    /// <param name="requestName">An optional compile request name; defaults to the module name.</param>
-    /// <param name="defines">Optional compiler defines.</param>
-    /// <returns>A compile request suitable for the selected device.</returns>
-    public static ShaderCompileRequest CreateShaderCompileRequest(
-        this GeneratedShaderModule module,
-        IRhiDevice device,
-        string entryPointName,
-        string? requestName = null,
-        IReadOnlyDictionary<string, string>? defines = null)
-    {
-        ArgumentNullException.ThrowIfNull(device);
-        ArgumentNullException.ThrowIfNull(module);
-        return CreateTypedCompileRequest(module, device.ShaderTarget, RequireEntry(module, entryPointName),
-            requestName, defines, device);
-    }
-
-    /// <summary>
-    /// Creates a compile request for an entry point using an explicit shader target.
-    /// </summary>
-    /// <param name="module">The generated shader module.</param>
-    /// <param name="target">The shader language and profile for the request.</param>
-    /// <param name="entryPointName">The entry point to compile.</param>
-    /// <param name="requestName">An optional compile request name; defaults to the module name.</param>
-    /// <param name="defines">Optional compiler defines.</param>
-    /// <returns>A compile request for <paramref name="target"/>.</returns>
-    public static ShaderCompileRequest CreateShaderCompileRequest(
-        this GeneratedShaderModule module,
-        RhiShaderTarget target,
-        string entryPointName,
-        string? requestName = null,
-        IReadOnlyDictionary<string, string>? defines = null)
-    {
-        ArgumentNullException.ThrowIfNull(module);
-        return CreateTypedCompileRequest(module, target, RequireEntry(module, entryPointName), requestName, defines);
-    }
-
-    private static GeneratedShaderEntry RequireEntry(GeneratedShaderModule module, string entryPointName)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(entryPointName);
-        GeneratedShaderEntry? entry = module.FindEntry(entryPointName);
-        if (entry is null)
-        {
-            throw new ArgumentException(
-                $"Shader module '{module.Name}' does not contain entry point '{entryPointName}'.",
-                nameof(entryPointName));
-        }
-
-        return entry;
-    }
-
-    /// <summary>Compiles a generated module entry point with the compiler registered in <paramref name="services"/>.</summary>
+    /// <summary>Compiles a generated shader entry with the compiler registered in <paramref name="services"/>.</summary>
     /// <param name="module">The generated shader module.</param>
     /// <param name="device">The device whose target and capabilities select the compile request.</param>
     /// <param name="services">The Aibou service provider containing an <see cref="IShaderCompiler"/>.</param>
-    /// <param name="entryPointName">The entry point to compile.</param>
+    /// <param name="entry">The stable typed shader entry reference.</param>
     /// <param name="requestName">An optional compile request name; defaults to the module name.</param>
     /// <param name="defines">Optional compiler defines.</param>
     /// <returns>The compiled shader bytecode.</returns>
@@ -108,7 +52,7 @@ public static class GeneratedShaderModuleCompilation
         this GeneratedShaderModule module,
         IRhiDevice device,
         IAibouServiceProvider services,
-        string entryPointName,
+        ShaderEntryReference entry,
         string? requestName = null,
         IReadOnlyDictionary<string, string>? defines = null)
     {
@@ -119,27 +63,7 @@ public static class GeneratedShaderModuleCompilation
             throw new InvalidOperationException("No IShaderCompiler is registered in the supplied service provider.");
         }
 
-        return module.CompileShader(device, compiler, entryPointName, requestName, defines);
-    }
-
-    /// <summary>Compiles a generated module entry point with the supplied shader compiler.</summary>
-    /// <param name="module">The generated shader module.</param>
-    /// <param name="device">The device whose target and capabilities select the compile request.</param>
-    /// <param name="compiler">The shader compiler.</param>
-    /// <param name="entryPointName">The entry point to compile.</param>
-    /// <param name="requestName">An optional compile request name; defaults to the module name.</param>
-    /// <param name="defines">Optional compiler defines.</param>
-    /// <returns>The compiled shader bytecode.</returns>
-    public static ShaderCompileResult CompileShader(
-        this GeneratedShaderModule module,
-        IRhiDevice device,
-        IShaderCompiler compiler,
-        string entryPointName,
-        string? requestName = null,
-        IReadOnlyDictionary<string, string>? defines = null)
-    {
-        ArgumentNullException.ThrowIfNull(compiler);
-        return compiler.Compile(module.CreateShaderCompileRequest(device, entryPointName, requestName, defines));
+        return module.CompileShader(device, compiler, entry, requestName, defines);
     }
 
     /// <summary>Compiles a generated shader entry selected by its stable typed reference.</summary>

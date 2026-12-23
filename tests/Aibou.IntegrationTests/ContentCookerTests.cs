@@ -1182,7 +1182,8 @@ public sealed class ContentCookerTests : IDisposable
             var archive = ShaderVariantArchive.Open("wgsl", package.ReadBytes("Shaders/shaders.bin"));
             foreach (var entry in DrawingShaders.Fill.Entries)
             {
-                ShaderCompileRequest request = DrawingShaders.Fill.CreateShaderCompileRequest(RhiShaderTarget.Wgsl, entry.Name);
+                ShaderCompileRequest request = DrawingShaders.Fill.CreateShaderCompileRequest(
+                    RhiShaderTarget.Wgsl, EntryReference(DrawingShaders.Fill, entry));
                 Assert.NotEmpty(archive.Compile(request).Bytecode);
             }
         }
@@ -1195,10 +1196,14 @@ public sealed class ContentCookerTests : IDisposable
         var stripped = ShaderVariantArchive.Open("wgsl", removed.ReadBytes("Shaders/shaders.bin"));
         foreach (var entry in DrawingShaders.Fill.Entries)
         {
-            var request = DrawingShaders.Fill.CreateShaderCompileRequest(RhiShaderTarget.Wgsl, entry.Name);
+            var request = DrawingShaders.Fill.CreateShaderCompileRequest(
+                RhiShaderTarget.Wgsl, EntryReference(DrawingShaders.Fill, entry));
             Assert.Throws<InvalidOperationException>(() => stripped.Compile(request));
         }
     }
+
+    private static ShaderEntryReference EntryReference(GeneratedShaderModule module, GeneratedShaderEntry entry) =>
+        new(Guid.Parse(module.Contract!.AssetId), Guid.Parse(entry.AssetId), entry.Stage);
 
     [Fact]
     public void GameShaderManifest_DiscoversTemplateAndIncludeContracts()

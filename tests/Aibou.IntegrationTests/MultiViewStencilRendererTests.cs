@@ -12,6 +12,8 @@ using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Sprites;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 using Aibou.UnitTests;
 using Xunit;
 
@@ -21,6 +23,12 @@ namespace Aibou.IntegrationTests;
 [Collection("AllocationGate")]
 public sealed class MultiViewStencilRendererTests
 {
+    private static ShaderEntryReference EntryReference(GeneratedShaderModule module, string entryName)
+    {
+        GeneratedShaderEntry entry = module.Entries.Single(candidate => candidate.Name == entryName);
+        return new ShaderEntryReference(Guid.Parse(module.Contract!.AssetId), Guid.Parse(entry.AssetId), entry.Stage);
+    }
+
     private sealed class ScreenViewColorPass : IRenderPass
     {
         private RenderGraphResourceId _backBuffer;
@@ -194,8 +202,9 @@ public sealed class MultiViewStencilRendererTests
         {
             if (!_maskPipeline.IsValid)
             {
-                var vs = BuiltInShaders.PostProcess.CompileShader(device, shaderCompiler, "PostVS", "Mask_VS");
-                var ps = BuiltInShaders.PostProcess.CompileShader(device, shaderCompiler, "PostPS", "Mask_PS");
+                GeneratedShaderModule postProcess = BuiltInShaders.PostProcess;
+                var vs = postProcess.CompileShader(device, shaderCompiler, EntryReference(postProcess, "PostVS"), "Mask_VS");
+                var ps = postProcess.CompileShader(device, shaderCompiler, EntryReference(postProcess, "PostPS"), "Mask_PS");
                 _maskPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
                 {
                     VertexShaderBytecode = vs.Bytecode,

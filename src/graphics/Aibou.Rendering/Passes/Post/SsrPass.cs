@@ -57,7 +57,8 @@ internal sealed class SsrPass : IRenderPass, IManagedPipelinePass
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var oldPipeline = _ssrPipeline;
-        var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(RendererPassPlan.RendererPassFlags.Ssr, renderer, compiler);
+        var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(
+            RendererPassPlan.RendererPassFlags.Ssr, device.ShaderTarget, compiler, renderer.ShaderLibrary?.SourceProvider);
         _ssrPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs.Bytecode,
