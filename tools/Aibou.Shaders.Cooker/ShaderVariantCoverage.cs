@@ -29,6 +29,10 @@ public static class ShaderVariantCoverage
 
     private static string CompileIdentity(string identity)
     {
+        if (identity.StartsWith("program:v1:", StringComparison.Ordinal))
+        {
+            return identity;
+        }
         if (identity.StartsWith("source:", StringComparison.Ordinal))
         {
             int start = identity.LastIndexOf(':', StringComparison.Ordinal) + 1;

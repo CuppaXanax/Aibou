@@ -616,7 +616,6 @@ Aibou.Rhi.ShaderCompileRequest.EntryPoint.get -> string!
 Aibou.Rhi.ShaderCompileRequest.EntryPoint.init -> void
 Aibou.Rhi.ShaderCompileRequest.Name.get -> string!
 Aibou.Rhi.ShaderCompileRequest.Name.init -> void
-Aibou.Rhi.ShaderCompileRequest.ShaderCompileRequest(string! Name, string! Source, string! EntryPoint, Aibou.Rhi.ShaderStage Stage, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Defines = null, string! TargetProfile = "6_0") -> void
 Aibou.Rhi.ShaderCompileRequest.Source.get -> string!
 Aibou.Rhi.ShaderCompileRequest.Source.init -> void
 Aibou.Rhi.ShaderCompileRequest.Stage.get -> Aibou.Rhi.ShaderStage
@@ -1037,3 +1036,22 @@ Aibou.Rhi.RhiShaderTarget.IsHlsl.get -> bool
 Aibou.Rhi.RhiShaderTarget.IsWgsl.get -> bool
 static Aibou.Rhi.RhiShaderTarget.Hlsl6_6.get -> Aibou.Rhi.RhiShaderTarget
 static Aibou.Rhi.RhiShaderTarget.Wgsl.get -> Aibou.Rhi.RhiShaderTarget
+Aibou.Rhi.ShaderCompileRequest.ProgramKey.get -> Aibou.Rhi.ShaderProgramKey?
+Aibou.Rhi.ShaderCompileRequest.ProgramKey.init -> void
+Aibou.Rhi.ShaderCompileRequest.ShaderCompileRequest(string! Name, string! Source, string! EntryPoint, Aibou.Rhi.ShaderStage Stage, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Defines = null, string! TargetProfile = "6_0", Aibou.Rhi.ShaderProgramKey? ProgramKey = null) -> void
+Aibou.Rhi.ShaderProgramKey
+Aibou.Rhi.ShaderProgramKey.DependencyFingerprint.get -> string!
+Aibou.Rhi.ShaderProgramKey.Equals(Aibou.Rhi.ShaderProgramKey? other) -> bool
+Aibou.Rhi.ShaderProgramKey.Identity.get -> string!
+Aibou.Rhi.ShaderProgramKey.LayoutFingerprint.get -> string!
+Aibou.Rhi.ShaderProgramKey.NormalizedChoices.get -> string!
+Aibou.Rhi.ShaderProgramKey.ProgramIdentity.get -> string!
+Aibou.Rhi.ShaderProgramKey.SchemaVersion.get -> int
+Aibou.Rhi.ShaderProgramKey.ShaderProgramKey(string! programIdentity, string! normalizedChoices, string! target, string! targetProfile, string! layoutFingerprint, int schemaVersion, string! dependencyFingerprint) -> void
+Aibou.Rhi.ShaderProgramKey.Target.get -> string!
+Aibou.Rhi.ShaderProgramKey.TargetProfile.get -> string!
+Aibou.Rhi.ShaderVariantArchive.Resolve(Aibou.Rhi.ShaderProgramKey! programKey, Aibou.Rhi.ShaderStage stage, string! entryPoint, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines, System.Func<Aibou.Rhi.ShaderCompileRequest!>! prepare) -> Aibou.Rhi.ShaderCompileResult!
+override Aibou.Rhi.ShaderProgramKey.Equals(object? obj) -> bool
+override Aibou.Rhi.ShaderProgramKey.GetHashCode() -> int
+Aibou.Rhi.ShaderCompileRequest.Deconstruct(out string! Name, out string! Source, out string! EntryPoint, out Aibou.Rhi.ShaderStage Stage, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Defines, out string! TargetProfile) -> void
+Aibou.Rhi.ShaderCompileRequest.ShaderCompileRequest(string! Name, string! Source, string! EntryPoint, Aibou.Rhi.ShaderStage Stage, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Defines, string! TargetProfile) -> void

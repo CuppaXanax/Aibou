@@ -86,10 +86,22 @@ public sealed class ShaderVariantArchive : IShaderCompiler
         }
     }
 
-    /// <summary>Resolves a direct request by its exact source, sorted defines, entry point, stage and profile.</summary>
+    /// <summary>Resolves a keyed request by program identity, or an unkeyed request by its compiler inputs.</summary>
     public ShaderCompileResult Compile(ShaderCompileRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.ProgramKey is { } programKey)
+        {
+            programKey = BindProgramKeyToArchive(programKey);
+            if (!string.Equals(programKey.TargetProfile, request.TargetProfile, StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    "The shader program key target profile must match the compile request target profile.",
+                    nameof(request));
+            }
+            return Resolve(programKey, request.Stage, request.EntryPoint, request.Defines, () => request);
+        }
+
         using var data = new MemoryStream();
         using var writer = new BinaryWriter(data, Encoding.UTF8, leaveOpen: true);
         writer.Write(request.Source);
@@ -106,13 +118,47 @@ public sealed class ShaderVariantArchive : IShaderCompiler
         }
 
         string key = Convert.ToHexString(SHA256.HashData(data.GetBuffer().AsSpan(0, (int)data.Length)));
-        // A caller's debug label is not a compiler input. A generated entry cooked under its
-        // module name can be requested under another label, but every compile input must match.
         if (IsPackaged && _sourceHashes.TryGetValue(key, out string? hash))
         {
             return new(_blobs[hash], hash, FromCache: true);
         }
         return Resolve($"source:{request.Name}:{key}", () => request);
+    }
+
+    /// <summary>
+    /// Resolves a program key before preparing source, allowing packaged lookup without source access or hashing.
+    /// </summary>
+    public ShaderCompileResult Resolve(
+        ShaderProgramKey programKey,
+        ShaderStage stage,
+        string entryPoint,
+        IReadOnlyDictionary<string, string>? defines,
+        Func<ShaderCompileRequest> prepare)
+    {
+        ArgumentNullException.ThrowIfNull(programKey);
+        ArgumentException.ThrowIfNullOrWhiteSpace(entryPoint);
+        ArgumentNullException.ThrowIfNull(prepare);
+        programKey = BindProgramKeyToArchive(programKey);
+
+        string identity = programKey.GetStageIdentity(stage, entryPoint, defines);
+        return Resolve(identity, () =>
+        {
+            ShaderCompileRequest request = prepare();
+            if (request.ProgramKey is not { } preparedKey ||
+                !string.Equals(BindProgramKeyToArchive(preparedKey).Identity, programKey.Identity, StringComparison.Ordinal) ||
+                request.Stage != stage ||
+                !string.Equals(request.EntryPoint, entryPoint, StringComparison.Ordinal) ||
+                !string.Equals(request.TargetProfile, programKey.TargetProfile, StringComparison.Ordinal) ||
+                !string.Equals(
+                    BindProgramKeyToArchive(preparedKey).GetStageIdentity(request.Stage, request.EntryPoint, request.Defines),
+                    identity,
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "The prepared shader compile request does not match its program key, stage, entry point, profile, or defines.");
+            }
+            return request;
+        });
     }
 
     /// <summary>Looks up a stable permutation identity before invoking its source preprocessor.</summary>
@@ -138,6 +184,22 @@ public sealed class ShaderVariantArchive : IShaderCompiler
         _blobs.TryAdd(hash, result.Bytecode);
         _manifest.Add(variant, hash);
         return new(_blobs[hash], hash, result.FromCache);
+    }
+
+    private ShaderProgramKey BindProgramKeyToArchive(ShaderProgramKey programKey)
+    {
+        if (string.Equals(programKey.Target, "HLSL", StringComparison.Ordinal) &&
+            (_format.Equals("dxil", StringComparison.OrdinalIgnoreCase) || _format.Equals("spirv", StringComparison.OrdinalIgnoreCase)))
+        {
+            return programKey.BindToTarget(_format);
+        }
+        if (!string.Equals(programKey.Target, _format, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException(
+                $"Shader program key target '{programKey.Target}' does not match archive format '{_format}'.",
+                nameof(programKey));
+        }
+        return programKey;
     }
 
     /// <summary>Writes a canonical manifest and one copy of each distinct bytecode or flattened WGSL module.</summary>

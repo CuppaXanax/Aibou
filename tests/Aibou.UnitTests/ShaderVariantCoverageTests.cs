@@ -143,6 +143,159 @@ public sealed class ShaderVariantCoverageTests
     }
 
     [Fact]
+    public void ProgramKeyedArchive_ResolvesBeforePreparingSourceAndIgnoresDiagnosticInputs()
+    {
+        ShaderProgramKey programKey = CreateProgramKey();
+        Assert.Equal(programKey, CreateProgramKey());
+        Assert.Equal(
+            new ShaderCompileRequest("same", "source", "Main", ShaderStage.Vertex, ProgramKey: programKey),
+            new ShaderCompileRequest("same", "source", "Main", ShaderStage.Vertex, ProgramKey: CreateProgramKey()));
+        ShaderVariantArchive capture = ShaderVariantArchive.Capture("wgsl", new MarkerCompiler(42));
+        var original = new ShaderCompileRequest(
+            "cook-label",
+            "cook source",
+            "Main",
+            ShaderStage.Vertex,
+            TargetProfile: programKey.TargetProfile,
+            ProgramKey: programKey);
+        capture.Compile(original);
+        byte[] beforeRename = capture.ToArray();
+        Assert.True(capture.Compile(original with { Name = "renamed" }).FromCache);
+        Assert.Equal(beforeRename, capture.ToArray());
+
+        ShaderVariantArchive packaged = ShaderVariantArchive.Open("wgsl", capture.ToArray());
+        bool prepared = false;
+        ShaderCompileResult result = packaged.Resolve(programKey, ShaderStage.Vertex, "Main", null, () =>
+        {
+            prepared = true;
+            throw new InvalidOperationException("Packaged resolution must not prepare shader source.");
+        });
+
+        Assert.False(prepared);
+        Assert.Equal(new byte[] { 42 }, result.Bytecode);
+        Assert.True(result.FromCache);
+        Assert.StartsWith("program:v1:", Assert.Single(packaged.VariantIdentities), StringComparison.Ordinal);
+
+        ShaderCompileResult renamed = packaged.Compile(new ShaderCompileRequest(
+            "runtime-label",
+            "different runtime source",
+            "Main",
+            ShaderStage.Vertex,
+            TargetProfile: programKey.TargetProfile,
+            ProgramKey: programKey));
+        Assert.Equal(new byte[] { 42 }, renamed.Bytecode);
+        Assert.True(renamed.FromCache);
+    }
+
+    [Fact]
+    public void ProgramKeyedArchive_InvalidatesEverySemanticContractDimension()
+    {
+        ShaderProgramKey key = CreateProgramKey();
+        ShaderVariantArchive capture = ShaderVariantArchive.Capture("wgsl", new MarkerCompiler(42));
+        capture.Compile(new ShaderCompileRequest(
+            "cook",
+            "source",
+            "Main",
+            ShaderStage.Vertex,
+            TargetProfile: key.TargetProfile,
+            ProgramKey: key));
+        ShaderVariantArchive packaged = ShaderVariantArchive.Open("wgsl", capture.ToArray());
+
+        ShaderProgramKey[] staleKeys =
+        [
+            CreateProgramKey(programIdentity: "other-program"),
+            CreateProgramKey(normalizedChoices: "quality=high"),
+            CreateProgramKey(targetProfile: "6_6"),
+            CreateProgramKey(layoutFingerprint: "layout-v2"),
+            CreateProgramKey(schemaVersion: 2),
+            CreateProgramKey(dependencyFingerprint: "dependencies-v2")
+        ];
+        foreach (ShaderProgramKey staleKey in staleKeys)
+        {
+            Assert.NotEqual(key.Identity, staleKey.Identity);
+            InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+                packaged.Compile(new ShaderCompileRequest(
+                    "runtime",
+                    "same source",
+                    "Main",
+                    ShaderStage.Vertex,
+                    TargetProfile: staleKey.TargetProfile,
+                    ProgramKey: staleKey)));
+            Assert.Contains("coverage failed", error.Message, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Throws<ArgumentException>(() => packaged.Compile(new ShaderCompileRequest(
+            "runtime",
+            "same source",
+            "Main",
+            ShaderStage.Vertex,
+            TargetProfile: key.TargetProfile,
+            ProgramKey: CreateProgramKey(target: "dxil"))));
+    }
+
+    [Fact]
+    public void ProgramKeyedArchive_BindsGenericHlslAndIncludesSortedRequestDefines()
+    {
+        ShaderProgramKey genericKey = CreateProgramKey(target: "hlsl");
+        IReadOnlyDictionary<string, string> unsortedDefines = new Dictionary<string, string>
+        {
+            ["Z"] = "last",
+            ["A"] = "first"
+        };
+        ShaderVariantArchive dxilCapture = ShaderVariantArchive.Capture("dxil", new MarkerCompiler(1));
+        dxilCapture.Compile(new ShaderCompileRequest(
+            "cook",
+            "source",
+            "Main",
+            ShaderStage.Vertex,
+            unsortedDefines,
+            genericKey.TargetProfile,
+            genericKey));
+        ShaderVariantArchive dxil = ShaderVariantArchive.Open("dxil", dxilCapture.ToArray());
+
+        ShaderCompileRequest request = new(
+            "runtime",
+            "different source",
+            "Main",
+            ShaderStage.Vertex,
+            new Dictionary<string, string>
+            {
+                ["A"] = "first",
+                ["Z"] = "last"
+            },
+            genericKey.TargetProfile,
+            genericKey);
+        Assert.Equal(new byte[] { 1 }, dxil.Compile(request).Bytecode);
+        Assert.Equal(new byte[] { 1 }, dxil.Compile(request with
+        {
+            Defines = new Dictionary<string, string>
+            {
+                ["Z"] = "last",
+                ["A"] = "first"
+            }
+        }).Bytecode);
+        Assert.Throws<InvalidOperationException>(() => dxil.Compile(request with
+        {
+            Defines = new Dictionary<string, string> { ["A"] = "different" }
+        }));
+
+        ShaderVariantArchive spirvCapture = ShaderVariantArchive.Capture("spirv", new MarkerCompiler(2));
+        spirvCapture.Compile(request);
+        Assert.NotEqual(dxil.VariantIdentities[0], spirvCapture.VariantIdentities[0]);
+        Assert.Equal(new byte[] { 2 }, ShaderVariantArchive.Open("spirv", spirvCapture.ToArray()).Compile(request).Bytecode);
+    }
+
+    [Fact]
+    public void ProgramKeyedCoverage_RequiresTheSameVersionedIdentity()
+    {
+        ShaderProgramKey key = CreateProgramKey();
+        ShaderProgramKey stale = CreateProgramKey(layoutFingerprint: "layout-v2");
+
+        Assert.Empty(ShaderVariantCoverage.FindMissingVariants([key.Identity], [key.Identity]));
+        Assert.Equal([key.Identity], ShaderVariantCoverage.FindMissingVariants([key.Identity], [stale.Identity]));
+    }
+
+    [Fact]
     public void VerifyCoverage_ReportsEveryMissingCaptureIdentityInSortedActionableError()
     {
         var compiler = new PrecompiledWgslShaderCompiler();
@@ -162,4 +315,21 @@ public sealed class ShaderVariantCoverageTests
         Assert.True(alpha >= 0 && zeta > alpha, error.Message);
         Assert.Contains("ShaderSet", error.Message, StringComparison.Ordinal);
     }
+
+    private static ShaderProgramKey CreateProgramKey(
+        string programIdentity = "asset:paint/pass:forward",
+        string normalizedChoices = "quality=default",
+        string target = "wgsl",
+        string targetProfile = "6_0",
+        string layoutFingerprint = "layout-v1",
+        int schemaVersion = 1,
+        string dependencyFingerprint = "dependencies-v1") =>
+        new(
+            programIdentity,
+            normalizedChoices,
+            target,
+            targetProfile,
+            layoutFingerprint,
+            schemaVersion,
+            dependencyFingerprint);
 }
