@@ -236,16 +236,16 @@ missing program or silently substitutes a different material.
 **Developer:** I declare allowed choices once and can inspect why a variant
 was included, excluded or rejected.
 
-- [ ] **S3.1 Linker:** Centralize pass composition, stage selection, include
+- [x] **S3.1 Linker:** Centralize pass composition, stage selection, include
   resolution and minimum-profile policy. Replace mirrored mesh, shadow and
   optional-stage branches in `PipelineVariantCache` and `ShaderSetCooker`.
-- [ ] **S3.2 Capabilities:** Split reachable entry implementations. Test a
+- [x] **S3.2 Capabilities:** Split reachable entry implementations. Test a
   portable entry beside a wave-only entry, explicit fallback chains, missing
   implementations and tier boundaries. Remove silent standard-surface fallback.
-- [ ] **S3.3 Planner:** Model finite quality, material, mesh, pass and hardware
+- [x] **S3.3 Planner:** Model finite quality, material, mesh, pass and hardware
   choices. Fold S1's coverage into the shared planner. Emit a reason and count
   per axis, deduplicate equivalent programs and reject unbounded standard use.
-- [ ] **S3.4 Archive:** Use the same versioned key for runtime, cooking,
+- [x] **S3.4 Archive:** Use the same versioned key for runtime, cooking,
   coverage comparison and invalidation. Replace source hashing on packaged
   lookup. Detect stale schema, layout, target and dependency changes.
 
@@ -253,6 +253,27 @@ was included, excluded or rejected.
 compare it with the plan and archive. Every runtime key resolves; deliberate
 omissions fail. Identical inputs under unrelated checkout roots produce
 byte-identical archives. Changing a debug label does not recook bytecode.
+
+**S3 evidence:** The [planner fixtures](../../tests/Aibou.UnitTests/ShaderVariantPlannerTests.cs)
+independently enumerate the five axes and compare the twelve legal shadow
+stages (four draw modes, opaque vertex only, cutout vertex and pixel) with
+both the plan and a cooked archive. Replay uses an empty source provider.
+Removing cutout quality makes all eight cutout requests fail. The DXC graph
+matrix also rejects a pixel stage on opaque shadows.
+
+Schema 2 records explicit fallback IDs. The generator emits per-entry artifacts
+and fingerprints; pre-trim discovery reads the same constants. Device tests
+exercise wave and portable implementations, including fallback defines.
+[Archive tests](../../tests/Aibou.UnitTests/ShaderVariantCoverageTests.cs)
+cover stale keys, backend separation, reordered defines and label-only cache
+hits. Separate content roots produce byte-identical archives. Typed generated
+and built-in material requests use `program:v1` keys. Explicit low-level
+source requests and manually assembled passes without contract metadata retain
+their compatibility paths; they are not the standard game API.
+
+A fresh local SDK feed and isolated NuGet cache published ClayFace for Windows
+ARM64. With compiler paths unavailable, D3D12 and Vulkan rendered matching
+rest, pinned, clay and jelly captures from the dual-backend package.
 
 ### S4. Generate the CPU/GPU binding contract
 

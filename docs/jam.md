@@ -320,6 +320,20 @@ Missing or incompatible generator metadata, duplicate shader identities and
 unsupported target features fail the cook. Templates and includes have their
 own descriptors; they aren't standalone pipeline requests.
 
+Optional features apply to the entries that reach them. For example, put
+`[ShaderEntry(ShaderStageKind.Compute, FallbackEntry = nameof(PortableCS))]`
+on a wave-optimized entry to select `PortableCS` on devices without wave
+operations. The fallback must use the same stage and interface and must not
+require additional features. Without a compatible implementation the request
+fails; the renderer never substitutes an unrelated material.
+
+For material quality switches, declare the finite choices in `Shaders.aiboushaders`,
+for example `"qualities": [{"name":"base"},{"name":"high","features":["NormalMap"]}]`.
+Include a base choice with no extra features for ordinary draws. Omit `qualities`
+if there are no switches. `ShaderSet.PlanPipelineVariants()` reports the
+normalized stage sets, counts by axis, duplicate count and reasons for exclusions.
+This plans what can ship; it doesn't change the game's active quality setting.
+
 For additional variants of game or renderer modules, use
 `"extraGeneratedShaderEntries": [{ "module": "AibouUi", "entryPoint": "UiVS" }]`.
 `requestName` is a diagnostic label. Additional `defines` must match runtime calls. When invoking
