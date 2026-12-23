@@ -21,13 +21,14 @@ function shaderModule(device: GPUDevice, code: string) {
     return module;
 }
 
-// The managed setup callback allocates handles synchronously. No frame may use them until this resolves.
-export async function warmupPipelines(setup: () => void) {
+// Keep collecting pipeline jobs until managed initialization completes.
+export async function warmupPipelines(setup: () => void | Promise<void>) {
     if (warmup) throw new Error('Pipeline warmup is already in progress.');
     const jobs: Promise<void>[] = [];
     warmup = jobs;
     try {
-        setup();
+        const initialization = setup();
+        if (initialization) await initialization;
     } catch (error) {
         await Promise.allSettled(jobs);
         throw error;

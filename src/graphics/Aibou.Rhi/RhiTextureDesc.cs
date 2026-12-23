@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Aibou.Rhi;
 
-/// <summary>Describes an RHI GPU texture resource.</summary>
+/// <summary>Describes a runtime RHI GPU texture resource.</summary>
 /// <param name="Width">The texture width in texels.</param>
 /// <param name="Height">The texture height in texels.</param>
 /// <param name="Format">The pixel format.</param>
@@ -10,6 +10,11 @@ namespace Aibou.Rhi;
 /// <param name="MipLevels">The number of mipmap levels.</param>
 /// <param name="ArraySize">The number of array slices.</param>
 /// <param name="DebugName">An optional debug label for graphics diagnostics.</param>
+/// <remarks>
+/// Pass this descriptor to <see cref="IRhiDevice.CreateTexture"/> to allocate a texture and obtain its
+/// <see cref="RhiTextureHandle"/>. Shader declarations and graph expressions do not allocate textures.
+/// <see cref="ArraySize"/> counts independent 2D slices, not the depth of a 3D volume.
+/// </remarks>
 public readonly record struct RhiTextureDesc(
     uint Width,
     uint Height,

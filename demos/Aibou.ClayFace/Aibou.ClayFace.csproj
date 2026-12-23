@@ -6,7 +6,7 @@
   <Import Project="..\..\tools\_build\Aibou.Source.props" />
   <ItemGroup>
     <ProjectReference Include="..\..\src\animation\Aibou.Animation\Aibou.Animation.csproj" />
-    <ProjectReference Include="..\..\src\audio\Aibou.Audio.Windows\Aibou.Audio.Windows.csproj" />
+    <ProjectReference Include="..\..\src\audio\Aibou.Audio.XAudio2\Aibou.Audio.XAudio2.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Content.Compression\Aibou.Content.Compression.csproj" />
     <ProjectReference Include="..\..\src\dev\Aibou.GameTest.Rendering\Aibou.GameTest.Rendering.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />

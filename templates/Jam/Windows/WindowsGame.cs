@@ -1,4 +1,4 @@
-using Aibou.Audio.Windows;
+using Aibou.Audio.XAudio2;
 using Aibou.Content;
 using Aibou.Content.Compression;
 using Aibou.Content.Pak;
@@ -65,7 +65,7 @@ public static class WindowsGame
 #if AIBOU_PACKAGED
             .UsePackagedShaderArchive()
 #endif
-            .UseWindowsAudio()
+            .UseXAudio2()
             .AddRenderGraph(options =>
             {
                 options.ClearColor = Game.CornflowerBlue;

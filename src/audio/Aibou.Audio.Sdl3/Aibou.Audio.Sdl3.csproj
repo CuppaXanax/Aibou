@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <AssemblyName>Aibou.Audio.Windows</AssemblyName>
-    <RootNamespace>Aibou.Audio.Windows</RootNamespace>
+    <AssemblyName>Aibou.Audio.Sdl3</AssemblyName>
+    <RootNamespace>Aibou.Audio.Sdl3</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />

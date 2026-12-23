@@ -1,18 +1,20 @@
-using Aibou.Rhi;
-
 namespace Aibou.Rendering.RenderGraph;
 
-/// <summary>Specifies render pass stage values.</summary>
+/// <summary>Groups passes into broad execution bands, not GPU shader stages.</summary>
+/// <remarks>
+/// Within a scope the graph sorts by stage, then <see cref="IRenderPass.Order"/>, then registration order.
+/// Use an existing band and a relative order for a new effect. Declare resource usage in <see cref="IRenderPass.Setup"/>.
+/// </remarks>
 public enum RenderPassStage : int
 {
-    /// <summary>The shadow option.</summary>
+    /// <summary>Early work such as shadow maps and clearing the back buffer.</summary>
     Shadow = 0,
-    /// <summary>The geometry option.</summary>
+    /// <summary>Depth and scene geometry.</summary>
     Geometry = 100,
-    /// <summary>The lighting option.</summary>
+    /// <summary>Lighting and shading of scene data.</summary>
     Lighting = 200,
-    /// <summary>The post process option.</summary>
+    /// <summary>Effects applied to the rendered image.</summary>
     PostProcess = 300,
-    /// <summary>The overlay option.</summary>
+    /// <summary>Final composition, including HUD and UI drawing.</summary>
     Overlay = 400
 }

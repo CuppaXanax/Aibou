@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Numerics;
 using Aibou.Audio;
-using Aibou.Audio.Linux;
-using Aibou.Audio.Windows;
+using Aibou.Audio.Sdl3;
+using Aibou.Audio.XAudio2;
 using Aibou.Content;
 using Aibou.Core.Hosting;
 #if DEBUG && !AIBOU_PACKAGED
@@ -147,11 +147,11 @@ static class Program
 
         if (isLinux)
         {
-            builder.UseLinuxAudio(48);
+            builder.UseSdl3Audio(48);
         }
         else if (isWindows)
         {
-            builder.UseWindowsAudio(48);
+            builder.UseXAudio2(48);
         }
 
         using var host = builder
@@ -190,8 +190,8 @@ static class Program
         var orchestra = new Orchestra(host.Services.GetRequiredService<IAudioDevice>());
         var game = new Shift { Play = orchestra.Play };
         var keys = new Controls();
-        bool hasAudioEndpoint = (isWindows && host.Services.GetService<XAudio2AudioDevice>()?.HasAudioEndpoint == true)
-            || (isLinux && host.Services.GetService<LinuxAudioDevice>() is not null);
+        bool hasAudioEndpoint = (isWindows && host.Services.GetService<XAudio2Device>()?.HasAudioEndpoint == true)
+            || (isLinux && host.Services.GetService<Sdl3AudioDevice>() is not null);
         Console.WriteLine($"Hotel Hush | {rhi.BackendName} on {rhi.Capabilities.AdapterName} | " +
             $"Audio endpoint: {hasAudioEndpoint}");
 

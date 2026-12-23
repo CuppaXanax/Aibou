@@ -40,13 +40,13 @@ export async function fetchCachedBundle(url, expectedSha256, requestId, timeoutM
         }
         if (responseToCache)
             await cache.put(request, responseToCache);
-        interop.OnBundleFetched(requestId, bytes);
+        await interop.OnBundleFetched(requestId, bytes);
     }
     catch (error) {
         const interop = await resolveInterop();
         if (!interop)
             throw error;
-        interop.OnBundleFetchFailed(requestId, error instanceof Error ? error.message : String(error));
+        await interop.OnBundleFetchFailed(requestId, error instanceof Error ? error.message : String(error));
     }
 }
 export async function pruneContentCache(referencedUrls) {

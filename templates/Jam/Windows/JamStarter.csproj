@@ -8,7 +8,7 @@
     <Compile Include="..\*.cs;..\Shared\**\*.cs" />
     <PackageReference Include="Aibou.GameApplication" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Content.Compression" Version="AIBOU_ENGINE_VERSION" />
-    <PackageReference Include="Aibou.Audio.Windows" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Audio.XAudio2" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Rendering" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Rhi.D3D12" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Platform.Windows" Version="AIBOU_ENGINE_VERSION" />

@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace Aibou.Audio.Linux;
+namespace Aibou.Audio.Sdl3;
 
 internal sealed unsafe class Sdl3AudioNative : IDisposable
 {

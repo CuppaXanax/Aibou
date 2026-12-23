@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk;Microsoft.NET.Sdk.StaticWebAssets">
   <PropertyGroup>
-    <AssemblyName>Aibou.Audio.Web</AssemblyName>
-    <RootNamespace>Aibou.Audio.Web</RootNamespace>
+    <AssemblyName>Aibou.Audio.WebAudio</AssemblyName>
+    <RootNamespace>Aibou.Audio.WebAudio</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />

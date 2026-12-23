@@ -1,4 +1,4 @@
-namespace Aibou.Audio.Web;
+namespace Aibou.Audio.WebAudio;
 
 /// <summary>
 /// Abstracts JavaScript WebAudio calls made by <see cref="WebAudioDevice"/> so the subsystem can be tested outside a browser runtime.

@@ -95,6 +95,11 @@ Normal development builds may stage the compiler beside the output for local
 runtime shader development. Engine
 developers can set `AIBOU_DXC_PATH` for direct cooker use.
 
+Audio packages and namespaces identify the backend. Use `Aibou.Audio.XAudio2`
+with `UseXAudio2()` on Windows, `Aibou.Audio.Sdl3` with `UseSdl3Audio()` on
+Linux, or `Aibou.Audio.WebAudio` with `UseWebAudio(new BrowserWebAudioBridge())`
+in the browser. Game code can depend on `IAudioDevice` from `Aibou.Audio`.
+
 The WebGPU, Web Audio and Web Platform bridge modules are packaged as static web
 assets. The WebAssembly SDK publishes them under
 `wwwroot\_content\<PackageId>\`, including their relative JS module imports.
@@ -263,6 +268,28 @@ dotnet tool run aibou -- serve artifacts\publish\browser-wasm\wwwroot
 ```
 
 The server binds to loopback only. Use `--port 8081` to choose another port.
+
+Jam enables WebAssembly threads in Debug. `aibou watch` reads `WasmEnableThreads`
+after each build and supplies isolation headers for threaded builds. This makes
+managed workers available; it does not move the game loop off the browser thread.
+Release defaults to single-threaded WebAssembly for hosts that embed games
+without isolation. For an isolated deployment, publish and smoke it with:
+
+```text
+dotnet publish Web\Web.csproj -c Release -p:WasmEnableThreads=true -p:AibouThreadSmoke=true -p:AibouPackagedProject=Web -o artifacts\jam-threaded
+dotnet tool run aibou -- browser smoke artifacts\jam-threaded\wwwroot --mode threaded
+dotnet tool run aibou -- serve artifacts\jam-threaded\wwwroot --cross-origin-isolated
+```
+
+Threaded WebAssembly requires a secure, cross-origin-isolated page. The opt-in
+serve flag adds `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp`; it is off by default because these
+headers change embedding behavior. Configure the same response headers on a
+production static host when deploying a threaded build. Same-origin game assets
+are supported; cross-origin resources must be compatible with COEP. The browser
+startup requests a bounded worker pool. `AibouThreadSmoke` adds a smoke-only
+managed `Task.Run` probe; threaded smoke fails unless it observes a different
+managed thread ID, so isolation headers alone cannot masquerade as threading.
 
 ## Shader coverage
 

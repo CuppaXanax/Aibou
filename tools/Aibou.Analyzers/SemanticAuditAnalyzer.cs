@@ -622,8 +622,9 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
             || ns.StartsWith("Aibou.Rhi.WebGpu", StringComparison.Ordinal)
             || ns.StartsWith("Aibou.Platform.Windows", StringComparison.Ordinal)
             || ns.StartsWith("Aibou.Platform.Web", StringComparison.Ordinal)
-            || ns.StartsWith("Aibou.Audio.Windows", StringComparison.Ordinal)
-            || ns.StartsWith("Aibou.Audio.Web", StringComparison.Ordinal)
+            || ns.StartsWith("Aibou.Audio.XAudio2", StringComparison.Ordinal)
+            || ns.StartsWith("Aibou.Audio.Sdl3", StringComparison.Ordinal)
+            || ns.StartsWith("Aibou.Audio.WebAudio", StringComparison.Ordinal)
             || ns.StartsWith("TerraFX.", StringComparison.Ordinal)
             || ns.StartsWith("Avalonia.", StringComparison.Ordinal)
             || ns.StartsWith("Jolt.", StringComparison.Ordinal);
@@ -633,6 +634,9 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
         => assembly.Name.EndsWith(".D3D12", StringComparison.OrdinalIgnoreCase)
             || assembly.Name.EndsWith(".WebGpu", StringComparison.OrdinalIgnoreCase)
             || assembly.Name.EndsWith(".Windows", StringComparison.OrdinalIgnoreCase)
+            || assembly.Name.Equals("Aibou.Audio.XAudio2", StringComparison.OrdinalIgnoreCase)
+            || assembly.Name.Equals("Aibou.Audio.Sdl3", StringComparison.OrdinalIgnoreCase)
+            || assembly.Name.Equals("Aibou.Audio.WebAudio", StringComparison.OrdinalIgnoreCase)
             || assembly.Name.EndsWith(".Web", StringComparison.OrdinalIgnoreCase)
             || assembly.Name.StartsWith("Aibou.Plugin.", StringComparison.OrdinalIgnoreCase);
 

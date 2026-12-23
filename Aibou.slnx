@@ -54,9 +54,9 @@
   </Folder>
   <Folder Name="/src/audio/">
     <Project Path="src/audio/Aibou.Audio/Aibou.Audio.csproj" />
-    <Project Path="src/audio/Aibou.Audio.Windows/Aibou.Audio.Windows.csproj" />
-    <Project Path="src/audio/Aibou.Audio.Linux/Aibou.Audio.Linux.csproj" />
-    <Project Path="src/audio/Aibou.Audio.Web/Aibou.Audio.Web.csproj" />
+    <Project Path="src/audio/Aibou.Audio.XAudio2/Aibou.Audio.XAudio2.csproj" />
+    <Project Path="src/audio/Aibou.Audio.Sdl3/Aibou.Audio.Sdl3.csproj" />
+    <Project Path="src/audio/Aibou.Audio.WebAudio/Aibou.Audio.WebAudio.csproj" />
   </Folder>
   <Folder Name="/src/net/">
     <Project Path="src/net/Aibou.Networking/Aibou.Networking.csproj" />

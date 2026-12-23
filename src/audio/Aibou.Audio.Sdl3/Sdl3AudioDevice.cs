@@ -6,12 +6,12 @@ using System.Diagnostics.CodeAnalysis;
 using Aibou.Audio.Mixing;
 using Aibou.Core.Hosting;
 
-namespace Aibou.Audio.Linux;
+namespace Aibou.Audio.Sdl3;
 
 /// <summary>
 /// Mixes decoded WAV voices with Aibou's software mixer and streams PCM16 output through SDL3's automatic Linux audio backend.
 /// </summary>
-public sealed unsafe class LinuxAudioDevice : IAudioDevice
+public sealed unsafe class Sdl3AudioDevice : IAudioDevice
 {
     private const int OutputSampleRate = 48000;
     private const int OutputChannels = 2;
@@ -31,7 +31,7 @@ public sealed unsafe class LinuxAudioDevice : IAudioDevice
     private float _masterVolume = 1.0f;
 
     /// <inheritdoc />
-    public string Name => "Aibou.Audio.Linux.SDL3";
+    public string Name => "Aibou.Audio.Sdl3";
 
     /// <inheritdoc />
     public int ExecutionOrder => 80;
@@ -72,7 +72,7 @@ public sealed unsafe class LinuxAudioDevice : IAudioDevice
     }
 
     /// <summary>Initializes an SDL3 audio stream and a fixed-capacity software mixer.</summary>
-    public LinuxAudioDevice(int maxVoices = 32)
+    public Sdl3AudioDevice(int maxVoices = 32)
     {
         _mixer = new AudioMixer(maxVoices);
         _mixer.MasterBus.Volume = _masterVolume;
@@ -283,14 +283,14 @@ public sealed unsafe class LinuxAudioDevice : IAudioDevice
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Exceptions must not cross the SDL3 unmanaged callback boundary.")]
     private static void AudioStreamCallback(nint userdata, nint stream, int additionalAmount, int totalAmount)
     {
-        LinuxAudioDevice? device = null;
+        Sdl3AudioDevice? device = null;
         try
         {
             if (userdata == nint.Zero || stream == nint.Zero || additionalAmount <= 0)
             {
                 return;
             }
-            if (GCHandle.FromIntPtr(userdata).Target is LinuxAudioDevice callbackDevice)
+            if (GCHandle.FromIntPtr(userdata).Target is Sdl3AudioDevice callbackDevice)
             {
                 device = callbackDevice;
                 device.FillAudioStream(stream, additionalAmount);

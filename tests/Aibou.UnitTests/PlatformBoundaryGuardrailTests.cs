@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Aibou.Audio;
-using Aibou.Audio.Web;
+using Aibou.Audio.WebAudio;
 using Aibou.Content.VirtualGeometry;
 using Aibou.Core.Hosting;
 using Aibou.Levels;
@@ -23,7 +23,7 @@ public sealed class PlatformBoundaryGuardrailTests
     [
         "Aibou.Platform.Windows",
         "Aibou.Rhi.D3D12",
-        "Aibou.Audio.Windows",
+        "Aibou.Audio.XAudio2",
         "TerraFX.Interop.Windows"
     ];
 

@@ -53,7 +53,7 @@
     <ProjectReference Include="..\..\src\audio\Aibou.Audio\Aibou.Audio.csproj" />
     <ProjectReference Include="..\..\src\production\Aibou.Cinematics.Movie\Aibou.Cinematics.Movie.csproj" />
     <ProjectReference Include="..\..\src\production\Aibou.Cinematics.Vector.Movie\Aibou.Cinematics.Vector.Movie.csproj" />
-    <ProjectReference Include="..\..\src\audio\Aibou.Audio.Windows\Aibou.Audio.Windows.csproj" />
+    <ProjectReference Include="..\..\src\audio\Aibou.Audio.XAudio2\Aibou.Audio.XAudio2.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Jolt\Aibou.Plugin.Jolt.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Box2D\Aibou.Plugin.Box2D.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Avalonia\Aibou.Plugin.Avalonia.csproj" />

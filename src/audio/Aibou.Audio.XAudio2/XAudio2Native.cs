@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Aibou.Audio.Windows;
+namespace Aibou.Audio.XAudio2;
 
 /// <summary>
 /// Provides AOT-safe native XAudio2 2.9 bindings via dynamic library lookup and raw COM vtable function pointers.

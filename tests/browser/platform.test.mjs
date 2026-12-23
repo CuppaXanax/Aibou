@@ -16,7 +16,10 @@ import {
 test('a stalled bundle download reports a timeout to the original request', async t => {
     const failures = [];
     const interop = {
-        OnBundleFetchFailed: (...args) => failures.push(args),
+        OnBundleFetchFailed: async (...args) => {
+            await new Promise(resolve => setImmediate(resolve));
+            failures.push(args);
+        },
         OnAccessibilityAction: json => (globalThis.__accessibilityActions ??= []).push(JSON.parse(json)),
         OnAccessibilityTextEdit: json => {
             (globalThis.__accessibilityTextEdits ??= []).push(JSON.parse(json));

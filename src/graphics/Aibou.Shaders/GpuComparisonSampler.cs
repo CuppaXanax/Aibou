@@ -1,7 +1,7 @@
 namespace Aibou.Shaders;
 
 /// <summary>
-/// Represents a comparison sampler state (HLSL <c>SamplerComparisonState</c>, WGSL <c>sampler_comparison</c>) bound to an Aibou shader.
+/// Represents a comparison sampler state bound to an Aibou shader.
 /// </summary>
 /// <remarks>
 /// Comparison samplers are used with <see cref="GpuDepthTexture2D.SampleCmp(GpuComparisonSampler, Float2, float)"/> to perform

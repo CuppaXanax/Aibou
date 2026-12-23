@@ -63,7 +63,7 @@ async function boot() {
     const [{ dotnet }, gpu, audio, { state }] = await Promise.all([
         import('./_framework/dotnet.js'),
         import('./_content/Aibou.Rhi.WebGpu/aibou-webgpu.js'),
-        import('./_content/Aibou.Audio.Web/aibou-audio.js'),
+        import('./_content/Aibou.Audio.WebAudio/aibou-audio.js'),
         import('./_content/Aibou.Rhi.WebGpu/state.js')
     ]);
     fitCanvas();
@@ -72,14 +72,25 @@ async function boot() {
     state.gpuDevice.addEventListener('uncapturederror', event => fail(event.error));
     state.gpuDevice.lost.then(info => fail(new Error(`WebGPU device lost. Reload the game. ${info.message}`)));
     audio.initAudio(); // Installs the engine's gesture handlers for suspended audio contexts.
-    const runtime = await dotnet.create();
+    const runtimeBuilder = window.crossOriginIsolated
+        ? dotnet.withConfig({ pthreadPoolInitialSize: Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 12)) })
+        : dotnet;
+    const runtime = await runtimeBuilder.create();
     performance.mark('aibou.runtime');
     runtime.setModuleImports('aibouWebGpu', gpu);
     runtime.setModuleImports('aibouAudio', audio);
     const platform = await import('./_content/Aibou.Platform.Web/aibou-platform.js');
     runtime.setModuleImports('aibouPlatform', platform);
     const { Jam } = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
-    const packaged = Jam.Program.IsPackaged();
+    if (new URLSearchParams(location.search).has('aibou-thread-smoke')) {
+        const threadProbe = await Jam.Program.WorkerThreadProbe();
+        const [mainThreadId, workerThreadId] = threadProbe.split(':').map(Number);
+        document.documentElement.dataset.aibouThreadSmokeProbe = threadProbe;
+        document.documentElement.dataset.aibouThreadSmokePassed = String(mainThreadId !== workerThreadId);
+        if (document.documentElement.dataset.aibouThreadSmokePassed !== 'true')
+            throw new Error(`Task.Run did not execute on a separate managed worker thread (${threadProbe}).`);
+    }
+    const packaged = await Jam.Program.IsPackaged();
     const materialPath = './Content/Player.aiboumat';
     const [manifest, looseMaterial] = await Promise.all([
         packaged ? loadBytes('./Content/manifest.json', 'no-cache') : null,
@@ -109,7 +120,7 @@ async function boot() {
 
     let start, last;
     let firstInput = true;
-    function frame(now) {
+    async function frame(now) {
         if (failed) return;
         try {
             start ??= now;
@@ -123,7 +134,7 @@ async function boot() {
                  Number(keys.has('KeyA') || keys.has('ArrowLeft')) +
                  (Math.abs(axis) > 0.15 ? axis : 0));
             const pressed = keys.has('Space') || pointers.size > 0 || !!pad?.buttons[0]?.pressed;
-            Jam.Program.Frame(delta, move, pressed, canvas.width, canvas.height);
+            await Jam.Program.Frame(delta, move, pressed, canvas.width, canvas.height);
             if (firstInput && pressed) {
                 performance.mark('aibou.input-frame');
                 firstInput = false;

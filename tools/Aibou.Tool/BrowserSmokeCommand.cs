@@ -9,7 +9,8 @@ namespace Aibou.Tool;
 internal enum BrowserSmokeMode
 {
     Standard,
-    Production
+    Production,
+    Threaded
 }
 
 internal static class BrowserSmokeCommand
@@ -31,19 +32,19 @@ internal static class BrowserSmokeCommand
         Option<string> mode = new("--mode")
         {
             DefaultValueFactory = _ => "standard",
-            Description = "Smoke mode: standard or production."
+            Description = "Smoke mode: standard, production, or threaded."
         };
-        mode.AcceptOnlyFromAmong("standard", "production");
+        mode.AcceptOnlyFromAmong("standard", "production", "threaded");
         smoke.Arguments.Add(directory);
         smoke.Options.Add(mode);
         smoke.SetAction(async (parseResult, _) =>
         {
-            BrowserSmokeMode smokeMode = string.Equals(
-                parseResult.GetValue(mode),
-                "production",
-                StringComparison.OrdinalIgnoreCase)
-                ? BrowserSmokeMode.Production
-                : BrowserSmokeMode.Standard;
+            BrowserSmokeMode smokeMode = parseResult.GetValue(mode)?.ToLowerInvariant() switch
+            {
+                "production" => BrowserSmokeMode.Production,
+                "threaded" => BrowserSmokeMode.Threaded,
+                _ => BrowserSmokeMode.Standard
+            };
             await RunAsync(Path.GetFullPath(parseResult.GetValue(directory)!), smokeMode);
         });
         browser.Subcommands.Add(smoke);
@@ -74,7 +75,8 @@ internal static class BrowserSmokeCommand
                     root,
                     @event.Parameters,
                     errors,
-                    () => Interlocked.Exchange(ref packageRequested, 1));
+                    () => Interlocked.Exchange(ref packageRequested, 1),
+                    mode == BrowserSmokeMode.Threaded);
             }
             else if (@event.Method == "Runtime.exceptionThrown")
             {
@@ -126,7 +128,8 @@ internal static class BrowserSmokeCommand
         }
         if (!string.IsNullOrWhiteSpace(status))
         {
-            throw new InvalidOperationException($"Browser starter failed: {status}");
+            string detail = errors.IsEmpty ? string.Empty : $"{Environment.NewLine}{string.Join(Environment.NewLine, errors)}";
+            throw new InvalidOperationException($"Browser starter failed: {status}{detail}");
         }
 
         if (mode == BrowserSmokeMode.Production)
@@ -135,6 +138,28 @@ internal static class BrowserSmokeCommand
         }
         else
         {
+            if (mode == BrowserSmokeMode.Threaded)
+            {
+                JsonElement hostIsolation = await EvaluateAsync(session, hostContext, "crossOriginIsolated");
+                JsonElement gameIsolation = await EvaluateAsync(session, gameContext, "crossOriginIsolated");
+                if (!hostIsolation.GetBoolean() || !gameIsolation.GetBoolean())
+                {
+                    throw new InvalidOperationException("Threaded browser smoke requires cross-origin isolation in the host and game frame.");
+                }
+                JsonElement workerSmoke = await EvaluateAsync(
+                    session,
+                    gameContext,
+                    "document.documentElement.dataset.aibouThreadSmokePassed === 'true'");
+                if (!workerSmoke.GetBoolean())
+                {
+                    JsonElement probe = await EvaluateAsync(
+                        session,
+                        gameContext,
+                        "document.documentElement.dataset.aibouThreadSmokeProbe ?? 'no probe result'");
+                    throw new InvalidOperationException(
+                        $"Threaded browser smoke did not observe Task.Run executing on a separate managed worker thread ({probe.GetString()}). Publish with -p:AibouThreadSmoke=true.");
+                }
+            }
             await VerifyStartupInputAndResizeAsync(session, gameContext, hostContext, packageRequested);
         }
 
@@ -142,9 +167,12 @@ internal static class BrowserSmokeCommand
         {
             throw new InvalidOperationException("Browser smoke failed: " + string.Join(Environment.NewLine, errors));
         }
-        Console.WriteLine(mode == BrowserSmokeMode.Production
-            ? "Browser production smoke passed."
-            : "Browser strict smoke passed.");
+        Console.WriteLine(mode switch
+        {
+            BrowserSmokeMode.Production => "Browser production smoke passed.",
+            BrowserSmokeMode.Threaded => "Browser threaded smoke passed.",
+            _ => "Browser strict smoke passed."
+        });
     }
 
     private static async Task VerifyProductionRasterAsync(
@@ -227,7 +255,8 @@ internal static class BrowserSmokeCommand
         string root,
         JsonElement parameters,
         ConcurrentQueue<string> errors,
-        Action packageRequested)
+        Action packageRequested,
+        bool crossOriginIsolated)
     {
         CdpFetchPausedEvent request = JsonSerializer.Deserialize(
             parameters.GetRawText(),
@@ -246,7 +275,9 @@ internal static class BrowserSmokeCommand
         else if (uri.Host == HostName && uri.AbsolutePath == "/")
         {
             contentType = "text/html; charset=utf-8";
-            body = Encoding.UTF8.GetBytes($"<iframe width=\"800\" height=\"450\" src=\"{GameUrl}index.html\"></iframe>");
+            string allow = crossOriginIsolated ? " allow=\"cross-origin-isolated\"" : string.Empty;
+            string smoke = crossOriginIsolated ? "?aibou-thread-smoke=1" : string.Empty;
+            body = Encoding.UTF8.GetBytes($"<iframe width=\"800\" height=\"450\"{allow} src=\"{GameUrl}index.html{smoke}\"></iframe>");
         }
         else if (uri.Host == GameName && uri.AbsolutePath.StartsWith(UploadPath, StringComparison.Ordinal))
         {
@@ -277,12 +308,19 @@ internal static class BrowserSmokeCommand
             return;
         }
 
+        List<CdpHeader> headers = [new("Content-Type", contentType)];
+        if (crossOriginIsolated)
+        {
+            headers.Add(new("Cross-Origin-Opener-Policy", "same-origin"));
+            headers.Add(new("Cross-Origin-Embedder-Policy", "require-corp"));
+            headers.Add(new("Cross-Origin-Resource-Policy", "same-site"));
+        }
         await session.SendAsync(
             "Fetch.fulfillRequest",
             new CdpFetchFulfillParameters(
                 request.RequestId,
                 status,
-                [new CdpHeader("Content-Type", contentType)],
+                headers.ToArray(),
                 Convert.ToBase64String(body)),
             CdpJsonContext.Default.CdpFetchFulfillParameters);
     }

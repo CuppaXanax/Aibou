@@ -54,9 +54,11 @@ public sealed class AibouToolPathTests
     public void CommandLine_ParseValidatesServeArguments()
     {
         ParseResult valid = CommandLine.CreateRootCommand().Parse(["serve", "wwwroot", "--port", "8081"]);
+        ParseResult isolated = CommandLine.CreateRootCommand().Parse(["serve", "wwwroot", "--cross-origin-isolated"]);
         ParseResult invalid = CommandLine.CreateRootCommand().Parse(["serve", "wwwroot", "--port", "not-a-port"]);
 
         Assert.Empty(valid.Errors);
+        Assert.Empty(isolated.Errors);
         Assert.NotEmpty(invalid.Errors);
     }
 
@@ -66,11 +68,14 @@ public sealed class AibouToolPathTests
         ParseResult standard = CommandLine.CreateRootCommand().Parse(["browser", "smoke", "wwwroot"]);
         ParseResult production = CommandLine.CreateRootCommand().Parse(
             ["browser", "smoke", "wwwroot", "--mode", "production"]);
+        ParseResult threaded = CommandLine.CreateRootCommand().Parse(
+            ["browser", "smoke", "wwwroot", "--mode", "threaded"]);
         ParseResult invalid = CommandLine.CreateRootCommand().Parse(
             ["browser", "smoke", "wwwroot", "--mode", "profiling"]);
 
         Assert.Empty(standard.Errors);
         Assert.Empty(production.Errors);
+        Assert.Empty(threaded.Errors);
         Assert.NotEmpty(invalid.Errors);
     }
 }

@@ -1,9 +1,13 @@
 namespace Aibou.Shaders;
 
 /// <summary>
-/// Represents a read-write two-dimensional storage texture bound to a compute shader.
+/// Represents a read-write two-dimensional storage texture declared in an Aibou shader.
 /// </summary>
 /// <typeparam name="T">The texel type (typically <see cref="Float4"/>).</typeparam>
+/// <remarks>
+/// Unlike <see cref="GpuTexture2D{T}"/>, this resource is writable by shader code and is not sampled through a sampler.
+/// The optional CPU storage is a test backing, not a GPU texture; runtime allocation and binding use the RHI.
+/// </remarks>
 public readonly struct GpuRwTexture2D<T>
     where T : unmanaged
 {

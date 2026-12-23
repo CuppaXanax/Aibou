@@ -4,14 +4,15 @@
     <OutputType>Exe</OutputType>
     <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
     <WasmMainJSPath>wwwroot\main.js</WasmMainJSPath>
-    <WasmEnableThreads>false</WasmEnableThreads>
+    <WasmEnableThreads Condition="'$(WasmEnableThreads)' == '' and ('$(Configuration)' == 'Debug' or '$(AibouThreadSmoke)' == 'true')">true</WasmEnableThreads>
+    <DefineConstants Condition="'$(AibouThreadSmoke)' == 'true'">$(DefineConstants);AIBOU_THREAD_SMOKE</DefineConstants>
     <AibouContentRoot>..\Content</AibouContentRoot>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\*.cs;..\Shared\**\*.cs" />
     <PackageReference Include="Aibou.Rendering" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Rhi.WebGpu" Version="AIBOU_ENGINE_VERSION" />
-    <PackageReference Include="Aibou.Audio.Web" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Audio.WebAudio" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Platform.Web" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Development" Version="AIBOU_ENGINE_VERSION" Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>

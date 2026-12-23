@@ -4,7 +4,7 @@
     <RootNamespace>Aibou.Audio</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Aibou.Audio.Linux" />
+    <InternalsVisibleTo Include="Aibou.Audio.Sdl3" />
     <PackageReference Include="Concentus" Version="2.2.2" />
     <PackageReference Include="Concentus.Oggfile" Version="1.0.6" />
     <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />

@@ -1,7 +1,8 @@
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
+using Aibou.Vfx.Shaders;
 
-namespace Aibou.Vfx.Shaders;
+namespace Aibou.Vfx;
 
 /// <summary>
 /// Exposes the generated shader modules for built-in <see cref="Aibou.Vfx"/> GPU shaders.

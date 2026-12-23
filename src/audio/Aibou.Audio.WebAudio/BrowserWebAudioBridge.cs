@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 
-namespace Aibou.Audio.Web;
+namespace Aibou.Audio.WebAudio;
 
 /// <summary>
 /// Implements <see cref="IWebAudioBridge"/> via <c>[JSImport]</c> calls into the static <c>aibou-audio.js</c> ES module.

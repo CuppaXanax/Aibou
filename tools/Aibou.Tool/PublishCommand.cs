@@ -234,7 +234,7 @@ internal static class PublishCommand
             "_framework/dotnet.js",
             "_content/Aibou.Rhi.WebGpu/aibou-webgpu.js",
             "_content/Aibou.Rhi.WebGpu/state.js",
-            "_content/Aibou.Audio.Web/aibou-audio.js"
+            "_content/Aibou.Audio.WebAudio/aibou-audio.js"
         ];
         foreach (string file in required)
         {

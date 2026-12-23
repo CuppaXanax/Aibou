@@ -1,17 +1,18 @@
 namespace Aibou.Shaders;
 
 /// <summary>
-/// Represents a two-dimensional texture (HLSL <c>Texture2D&lt;T&gt;</c>, WGSL <c>texture_2d&lt;f32&gt;</c>) bound to an Aibou shader.
+/// Represents a read-only, sampled two-dimensional texture declared in an Aibou shader.
 /// </summary>
 /// <typeparam name="T">The texel type returned by sampling: <see cref="float"/>, <see cref="Float2"/>, <see cref="Float3"/>, or <see cref="Float4"/>.</typeparam>
 /// <remarks>
 /// <para>
-/// Declare textures as <see langword="static"/> fields of a shader class with <see cref="ShaderBindingAttribute"/>, optionally
-/// setting <see cref="ShaderBindingAttribute.BindlessIndexField"/> for bindless-capable backends.
+/// Declare textures as <see langword="static"/> shader fields with <see cref="ShaderBindingAttribute"/>. This type is a shader
+/// declaration and sampling surface, not the allocated GPU resource: create runtime textures with the RHI and bind them to the
+/// declared shader resource.
 /// </para>
 /// <para>
-/// The CPU implementation stores an optional texel array so that shader helpers can be unit tested. Sampling on the CPU performs
-/// nearest-neighbor lookup with clamped coordinates and ignores the sampler.
+/// The optional CPU texel array exists for testing shader helpers. CPU sampling uses nearest-neighbor lookup with clamped
+/// coordinates and ignores the sampler; GPU sampling follows the bound sampler state.
 /// </para>
 /// </remarks>
 public readonly struct GpuTexture2D<T>
@@ -49,7 +50,6 @@ public readonly struct GpuTexture2D<T>
     /// <param name="sampler">The sampler that defines filtering and addressing.</param>
     /// <param name="uv">The normalized texture coordinates.</param>
     /// <returns>The sampled texel, or the default value if the texture has no CPU data.</returns>
-    /// <remarks>Translated to HLSL <c>texture.Sample(sampler, uv)</c> and WGSL <c>textureSample(texture, sampler, uv)</c>.</remarks>
     public T Sample(GpuSampler sampler, Float2 uv) => Fetch(uv);
 
     /// <summary>
@@ -59,7 +59,6 @@ public readonly struct GpuTexture2D<T>
     /// <param name="uv">The normalized texture coordinates.</param>
     /// <param name="level">The mipmap level of detail.</param>
     /// <returns>The sampled texel, or the default value if the texture has no CPU data.</returns>
-    /// <remarks>Translated to HLSL <c>texture.SampleLevel(sampler, uv, level)</c> and WGSL <c>textureSampleLevel(texture, sampler, uv, level)</c>.</remarks>
     public T SampleLevel(GpuSampler sampler, Float2 uv, float level) => Fetch(uv);
 
     /// <summary>
@@ -67,7 +66,6 @@ public readonly struct GpuTexture2D<T>
     /// </summary>
     /// <param name="location">The texel coordinates in <c>xy</c> and the mipmap level in <c>z</c>.</param>
     /// <returns>The texel, or the default value if the coordinates are out of range or the texture has no CPU data.</returns>
-    /// <remarks>Translated to HLSL <c>texture.Load(location)</c> and WGSL <c>textureLoad(texture, location.xy, location.z)</c>.</remarks>
     public T Load(Int3 location)
     {
         if (_texels is null || location.x < 0 || location.y < 0 || location.x >= _width || location.y >= _height)
@@ -84,7 +82,6 @@ public readonly struct GpuTexture2D<T>
     /// <param name="sampler">The sampler that defines addressing.</param>
     /// <param name="uv">The normalized texture coordinates.</param>
     /// <returns>The four red components in the order defined by the target API. Always zero on the CPU.</returns>
-    /// <remarks>Translated to HLSL <c>texture.GatherRed(sampler, uv)</c> and WGSL <c>textureGather(0, texture, sampler, uv)</c>.</remarks>
     public Float4 GatherRed(GpuSampler sampler, Float2 uv) => default;
 
     /// <summary>
@@ -92,7 +89,6 @@ public readonly struct GpuTexture2D<T>
     /// </summary>
     /// <param name="mipLevel">The zero-based mipmap level.</param>
     /// <returns>A <see cref="UInt2"/> containing the width in <c>x</c> and the height in <c>y</c>.</returns>
-    /// <remarks>Translated to an HLSL <c>GetDimensions</c> helper and WGSL <c>textureDimensions(texture, mipLevel)</c>.</remarks>
     public UInt2 GetDimensions(int mipLevel = 0)
     {
         if (_width <= 0 || _height <= 0)
@@ -108,7 +104,6 @@ public readonly struct GpuTexture2D<T>
 
     /// <summary>Returns the number of mip levels available for this texture.</summary>
     /// <returns>The number of mip levels, or zero for an unbound texture.</returns>
-    /// <remarks>Translated to HLSL <c>GetDimensions</c> and WGSL <c>textureNumLevels</c>.</remarks>
     public uint GetMipLevelCount() =>
         _width > 0 && _height > 0 ? (uint)(System.Numerics.BitOperations.Log2((uint)Math.Max(_width, _height)) + 1) : 0u;
 

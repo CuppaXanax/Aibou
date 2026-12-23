@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Aibou.Core.Deformation;
 using Aibou.Audio;
-using Aibou.Audio.Windows;
+using Aibou.Audio.XAudio2;
 using Aibou.Content;
 using Aibou.Core.Hosting;
 #if DEBUG && !AIBOU_PACKAGED
@@ -77,7 +77,7 @@ static class Program
                     o.AdapterPreference = RhiAdapterPreference.Software;
                 }
             })
-            .UseWindowsAudio(48)
+            .UseXAudio2(48)
             .UseSoftwareDrawing()
             .AddContentSystem(o => o.ContentRoot = Avatars.AssetRoot)
             .AddSingleton<IDeformationProvider>(avatars)
@@ -106,7 +106,7 @@ static class Program
         using var hud = new Hud(ui, rhi, services.GetRequiredService<IDrawingSurfaceFactory>());
         var controls = new Controls();
         Console.WriteLine($"Aoba Court | {rhi.BackendName}: {rhi.Capabilities.AdapterName} | " +
-            $"Audio endpoint: {services.GetRequiredService<XAudio2AudioDevice>().HasAudioEndpoint}");
+            $"Audio endpoint: {services.GetRequiredService<XAudio2Device>().HasAudioEndpoint}");
 
         void Frame(float dt, bool overview = false)
         {

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <AssemblyName>Aibou.Audio.Linux</AssemblyName>
-    <RootNamespace>Aibou.Audio.Linux</RootNamespace>
+    <AssemblyName>Aibou.Audio.XAudio2</AssemblyName>
+    <RootNamespace>Aibou.Audio.XAudio2</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />

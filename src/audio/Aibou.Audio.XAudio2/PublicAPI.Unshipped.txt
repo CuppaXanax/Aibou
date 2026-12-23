@@ -1,0 +1,23 @@
+#nullable enable
+Aibou.Audio.XAudio2.XAudio2HostExtensions
+Aibou.Audio.XAudio2.XAudio2Device
+Aibou.Audio.XAudio2.XAudio2Device.ActiveVoiceCount.get -> int
+Aibou.Audio.XAudio2.XAudio2Device.Dispose() -> void
+Aibou.Audio.XAudio2.XAudio2Device.ExecutionOrder.get -> int
+Aibou.Audio.XAudio2.XAudio2Device.HasAudioEndpoint.get -> bool
+Aibou.Audio.XAudio2.XAudio2Device.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.Audio.XAudio2.XAudio2Device.LoadSound(System.ReadOnlySpan<byte> oggOpus) -> Aibou.Audio.SoundHandle
+Aibou.Audio.XAudio2.XAudio2Device.LoadPcmSound(Aibou.Audio.Wav16PcmData! pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.XAudio2.XAudio2Device.UnloadSound(Aibou.Audio.SoundHandle sound) -> bool
+Aibou.Audio.XAudio2.XAudio2Device.MasterVolume.get -> float
+Aibou.Audio.XAudio2.XAudio2Device.MasterVolume.set -> void
+Aibou.Audio.XAudio2.XAudio2Device.Name.get -> string!
+Aibou.Audio.XAudio2.XAudio2Device.Play(Aibou.Audio.SoundHandle sound, in Aibou.Audio.AudioPlayParams parameters) -> Aibou.Audio.VoiceHandle
+Aibou.Audio.XAudio2.XAudio2Device.SetListener(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Audio.XAudio2.XAudio2Device.SetListeners(System.ReadOnlySpan<Aibou.Audio.AudioListener> listeners) -> void
+Aibou.Audio.XAudio2.XAudio2Device.SetVoicePosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position) -> void
+Aibou.Audio.XAudio2.XAudio2Device.Shutdown() -> void
+Aibou.Audio.XAudio2.XAudio2Device.Stop(Aibou.Audio.VoiceHandle voice) -> void
+Aibou.Audio.XAudio2.XAudio2Device.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
+Aibou.Audio.XAudio2.XAudio2Device.XAudio2Device(int maxVoices = 32) -> void
+static Aibou.Audio.XAudio2.XAudio2HostExtensions.UseXAudio2(this Aibou.Core.Hosting.AibouHostBuilder! builder, int maxVoices = 32) -> Aibou.Core.Hosting.AibouHostBuilder!

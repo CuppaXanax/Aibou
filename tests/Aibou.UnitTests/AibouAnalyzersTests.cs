@@ -277,9 +277,9 @@ public sealed class AibouAnalyzersTests
     [InlineData("Aibou.Platform.Windows")]
     [InlineData("Aibou.Platform.Linux")]
     [InlineData("Aibou.Platform.Web")]
-    [InlineData("Aibou.Audio.Windows")]
-    [InlineData("Aibou.Audio.Linux")]
-    [InlineData("Aibou.Audio.Web")]
+    [InlineData("Aibou.Audio.XAudio2")]
+    [InlineData("Aibou.Audio.Sdl3")]
+    [InlineData("Aibou.Audio.WebAudio")]
     [InlineData("Aibou.Plugin.Jolt")]
     public async Task VendorLeakAnalyzer_DoesNotFireInExemptAssemblies(string assemblyName)
     {

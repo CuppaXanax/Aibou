@@ -1,4 +1,4 @@
-// Browser WebAudio backend module for Aibou.Audio.Web ([JSImport] target)
+// Browser WebAudio backend module for Aibou.Audio.WebAudio ([JSImport] target)
 let audioCtx = null;
 let masterGain = null;
 let masterVolumeValue = 1.0;

@@ -10,7 +10,6 @@ using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.Shaders;
 using Aibou.Vfx;
-using Aibou.Vfx.Shaders;
 
 namespace Aibou.Benchmarks;
 

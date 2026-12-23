@@ -66,7 +66,7 @@ internal static class WebWatch
         DevelopmentResolver resolver = LoadDevelopmentResolver(output);
         using CancellationTokenSource watchCancellation =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        await using WebServer server = new(resolver, port, development: true);
+        await using WebServer server = new(resolver, port, development: true, crossOriginIsolated: output.Threaded);
         Task serverTask = server.RunAsync(watchCancellation.Token);
         Console.WriteLine(
             $"Serving {output.FallbackRoot} at http://127.0.0.1:{port}/ — watching {watchRoot} (Ctrl+C to stop)");
@@ -166,7 +166,7 @@ internal static class WebWatch
                 try
                 {
                     WebBuildOutput output = await GetBuildOutputAsync(project, cancellationToken);
-                    server.SetRoot(LoadDevelopmentResolver(output));
+                    server.SetRoot(LoadDevelopmentResolver(output), output.Threaded);
                 }
                 catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException or JsonException or KeyNotFoundException or ArgumentException or NotSupportedException)
                 {
@@ -224,7 +224,7 @@ internal static class WebWatch
     {
         string output = await ToolProcess.CaptureAsync(
             "dotnet",
-            ["msbuild", project, "-p:Configuration=Debug", "-getProperty:OutDir,AssemblyName", "-nologo"],
+            ["msbuild", project, "-p:Configuration=Debug", "-getProperty:OutDir,AssemblyName,WasmEnableThreads", "-nologo"],
             cancellationToken: cancellationToken);
         using JsonDocument document = JsonDocument.Parse(output);
         JsonElement properties = document.RootElement.GetProperty("Properties");
@@ -238,7 +238,8 @@ internal static class WebWatch
         string manifestPath = Path.Combine(
             absoluteOutputDirectory,
             $"{assemblyName}.staticwebassets.runtime.json");
-        return new WebBuildOutput(fallbackRoot, manifestPath);
+        bool threaded = string.Equals(properties.GetProperty("WasmEnableThreads").GetString(), "true", StringComparison.OrdinalIgnoreCase);
+        return new WebBuildOutput(fallbackRoot, manifestPath, threaded);
     }
 
     private static DevelopmentResolver LoadDevelopmentResolver(WebBuildOutput output)
@@ -283,5 +284,5 @@ internal static class WebWatch
         return string.Join(Environment.NewLine, errors.Length > 0 ? errors : lines.TakeLast(40));
     }
 
-    private readonly record struct WebBuildOutput(string FallbackRoot, string ManifestPath);
+    private readonly record struct WebBuildOutput(string FallbackRoot, string ManifestPath, bool Threaded);
 }

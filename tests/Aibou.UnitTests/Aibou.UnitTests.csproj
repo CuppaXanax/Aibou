@@ -43,8 +43,8 @@
     <ProjectReference Include="..\..\src\world\Aibou.Levels.Rendering\Aibou.Levels.Rendering.csproj" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio\Aibou.Audio.csproj" />
     <ProjectReference Include="..\..\src\production\Aibou.Cinematics.Movie\Aibou.Cinematics.Movie.csproj" />
-    <ProjectReference Include="..\..\src\audio\Aibou.Audio.Web\Aibou.Audio.Web.csproj" />
-    <ProjectReference Include="..\..\src\audio\Aibou.Audio.Linux\Aibou.Audio.Linux.csproj" />
+    <ProjectReference Include="..\..\src\audio\Aibou.Audio.WebAudio\Aibou.Audio.WebAudio.csproj" />
+    <ProjectReference Include="..\..\src\audio\Aibou.Audio.Sdl3\Aibou.Audio.Sdl3.csproj" />
     <ProjectReference Include="..\..\src\net\Aibou.Networking\Aibou.Networking.csproj" />
     <ProjectReference Include="..\..\src\net\Aibou.Networking.Lockstep\Aibou.Networking.Lockstep.csproj" />
     <ProjectReference Include="..\..\src\net\Aibou.Networking.Physics\Aibou.Networking.Physics.csproj" />

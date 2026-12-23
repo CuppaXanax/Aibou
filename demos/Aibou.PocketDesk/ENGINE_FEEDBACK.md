@@ -43,7 +43,7 @@ Keep the same `GameBoyCartridgeImporter.Import` byte decoder for all sources.
 ## Runtime integration
 
 * `IAudioDevice` takes complete sounds, not a stream of generated PCM frames.
-  `DeskAudio` rotates four 50 ms blocks. This relies on `XAudio2AudioDevice`
+  `DeskAudio` rotates four 50 ms blocks. This relies on `XAudio2Device`
   pinning the supplied bytes rather than copying them. Voice starts follow the
   game loop, so a slow frame can leave gaps or overlap. A sample-clocked queue
   with buffer completion and a queued-sample count would also help synthesizers.

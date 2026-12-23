@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
-using Aibou.Audio.Windows;
+using Aibou.Audio.XAudio2;
 using Aibou.Content;
 using Aibou.Core.Hosting;
 using Aibou.Drawing.Software;
@@ -57,7 +57,7 @@ internal static class Program
                 }
             });
         }
-        using var host = builder.UseSoftwareDrawing().UseWindowsAudio().AddContentSystem()
+        using var host = builder.UseSoftwareDrawing().UseXAudio2().AddContentSystem()
             .AddContentProvider(_ => new FileSystemContentProvider(Path.Combine(AppContext.BaseDirectory, "Content")))
             .AddSingleton(sp => new GameBoyCartridgeImporter(sp.GetRequiredService<IDrawingSurfaceFactory>()))
             .AddStandard3DRenderer(o =>

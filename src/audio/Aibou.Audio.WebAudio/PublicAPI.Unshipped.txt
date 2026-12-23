@@ -1,0 +1,56 @@
+#nullable enable
+Aibou.Audio.WebAudio.BrowserWebAudioBridge
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.UnloadSound(int soundId) -> void
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.BrowserWebAudioBridge() -> void
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.InitAudio() -> void
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.LoadSound(int soundId, int sampleRate, int channels, float[]! interleavedFloat32) -> void
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.PlayVoice(int slot, int soundId, float volume, float pitch, bool loop, bool spatial, float x, float y, float z, float minDistance, float maxDistance, float pan = 0) -> void
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.SetListener(float px, float py, float pz, float fx, float fy, float fz, float ux, float uy, float uz) -> void
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.SetMasterVolume(float volume) -> void
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.SetVoicePosition(int slot, float x, float y, float z) -> void
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.ShutdownAudio() -> void
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.StopVoice(int slot) -> void
+Aibou.Audio.WebAudio.IWebAudioBridge
+Aibou.Audio.WebAudio.IWebAudioBridge.UnloadSound(int soundId) -> void
+Aibou.Audio.WebAudio.IWebAudioBridge.InitAudio() -> void
+Aibou.Audio.WebAudio.IWebAudioBridge.LoadSound(int soundId, int sampleRate, int channels, float[]! interleavedFloat32) -> void
+Aibou.Audio.WebAudio.IWebAudioBridge.PlayVoice(int slot, int soundId, float volume, float pitch, bool loop, bool spatial, float x, float y, float z, float minDistance, float maxDistance, float pan = 0) -> void
+Aibou.Audio.WebAudio.IWebAudioBridge.SetListener(float px, float py, float pz, float fx, float fy, float fz, float ux, float uy, float uz) -> void
+Aibou.Audio.WebAudio.IWebAudioBridge.SetMasterVolume(float volume) -> void
+Aibou.Audio.WebAudio.IWebAudioBridge.SetVoicePosition(int slot, float x, float y, float z) -> void
+Aibou.Audio.WebAudio.IWebAudioBridge.ShutdownAudio() -> void
+Aibou.Audio.WebAudio.IWebAudioBridge.StopVoice(int slot) -> void
+Aibou.Audio.WebAudio.NullWebAudioBridge
+Aibou.Audio.WebAudio.NullWebAudioBridge.UnloadSound(int soundId) -> void
+Aibou.Audio.WebAudio.NullWebAudioBridge.InitAudio() -> void
+Aibou.Audio.WebAudio.NullWebAudioBridge.LoadSound(int soundId, int sampleRate, int channels, float[]! interleavedFloat32) -> void
+Aibou.Audio.WebAudio.NullWebAudioBridge.NullWebAudioBridge() -> void
+Aibou.Audio.WebAudio.NullWebAudioBridge.PlayVoice(int slot, int soundId, float volume, float pitch, bool loop, bool spatial, float x, float y, float z, float minDistance, float maxDistance, float pan = 0) -> void
+Aibou.Audio.WebAudio.NullWebAudioBridge.SetListener(float px, float py, float pz, float fx, float fy, float fz, float ux, float uy, float uz) -> void
+Aibou.Audio.WebAudio.NullWebAudioBridge.SetMasterVolume(float volume) -> void
+Aibou.Audio.WebAudio.NullWebAudioBridge.SetVoicePosition(int slot, float x, float y, float z) -> void
+Aibou.Audio.WebAudio.NullWebAudioBridge.ShutdownAudio() -> void
+Aibou.Audio.WebAudio.NullWebAudioBridge.StopVoice(int slot) -> void
+Aibou.Audio.WebAudio.WebAudioDevice
+Aibou.Audio.WebAudio.WebAudioDevice.ActiveVoiceCount.get -> int
+Aibou.Audio.WebAudio.WebAudioDevice.Dispose() -> void
+Aibou.Audio.WebAudio.WebAudioDevice.ExecutionOrder.get -> int
+Aibou.Audio.WebAudio.WebAudioDevice.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
+Aibou.Audio.WebAudio.WebAudioDevice.IsVoiceActive(Aibou.Audio.VoiceHandle voice) -> bool
+Aibou.Audio.WebAudio.WebAudioDevice.LoadSound(System.ReadOnlySpan<byte> oggOpus) -> Aibou.Audio.SoundHandle
+Aibou.Audio.WebAudio.WebAudioDevice.LoadPcmSound(Aibou.Audio.Wav16PcmData! pcm) -> Aibou.Audio.SoundHandle
+Aibou.Audio.WebAudio.WebAudioDevice.UnloadSound(Aibou.Audio.SoundHandle sound) -> bool
+Aibou.Audio.WebAudio.WebAudioDevice.MasterVolume.get -> float
+Aibou.Audio.WebAudio.WebAudioDevice.MasterVolume.set -> void
+Aibou.Audio.WebAudio.WebAudioDevice.Name.get -> string!
+Aibou.Audio.WebAudio.WebAudioDevice.Play(Aibou.Audio.SoundHandle sound, in Aibou.Audio.AudioPlayParams parameters) -> Aibou.Audio.VoiceHandle
+Aibou.Audio.WebAudio.WebAudioDevice.SetListener(System.Numerics.Vector3 position, System.Numerics.Quaternion rotation) -> void
+Aibou.Audio.WebAudio.WebAudioDevice.SetListeners(System.ReadOnlySpan<Aibou.Audio.AudioListener> listeners) -> void
+Aibou.Audio.WebAudio.WebAudioDevice.SetVoicePosition(Aibou.Audio.VoiceHandle voice, System.Numerics.Vector3 position) -> void
+Aibou.Audio.WebAudio.WebAudioDevice.Shutdown() -> void
+Aibou.Audio.WebAudio.WebAudioDevice.Stop(Aibou.Audio.VoiceHandle voice) -> void
+Aibou.Audio.WebAudio.WebAudioDevice.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
+Aibou.Audio.WebAudio.WebAudioDevice.WebAudioDevice(Aibou.Audio.WebAudio.IWebAudioBridge? bridge = null, int maxVoices = 32) -> void
+Aibou.Audio.WebAudio.WebAudioHostExtensions
+static Aibou.Audio.WebAudio.BrowserWebAudioBridge.InitializeAsync(string! moduleUrl = "../aibou-audio.js") -> System.Threading.Tasks.Task<Aibou.Audio.WebAudio.BrowserWebAudioBridge!>!
+static Aibou.Audio.WebAudio.WebAudioHostExtensions.UseWebAudio(this Aibou.Core.Hosting.AibouHostBuilder! builder, Aibou.Audio.WebAudio.IWebAudioBridge? bridge = null, int maxVoices = 32) -> Aibou.Core.Hosting.AibouHostBuilder!

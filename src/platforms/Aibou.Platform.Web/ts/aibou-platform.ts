@@ -15,8 +15,8 @@ interface PlatformInterop {
     OnAccessibilitySettingsChanged(dpiScale: number, textScaleFactor: number, prefersReducedMotion: boolean, highContrast: boolean, colorBlindFilterMode: number): void;
     OnAccessibilityAction(json: string): boolean;
     OnAccessibilityTextEdit(json: string): boolean;
-    OnBundleFetched(requestId: number, bytes: Uint8Array): void;
-    OnBundleFetchFailed(requestId: number, message: string): void;
+    OnBundleFetched(requestId: number, bytes: Uint8Array): Promise<void>;
+    OnBundleFetchFailed(requestId: number, message: string): Promise<void>;
 }
 
 interface AccessibilityRect {
@@ -125,11 +125,11 @@ export async function fetchCachedBundle(url: string, expectedSha256: string, req
             throw new Error(`${url}: SHA-256 mismatch.`);
         }
         if (responseToCache) await cache.put(request, responseToCache);
-        interop.OnBundleFetched(requestId, bytes);
+        await interop.OnBundleFetched(requestId, bytes);
     } catch (error) {
         const interop = await resolveInterop();
         if (!interop) throw error;
-        interop.OnBundleFetchFailed(requestId, error instanceof Error ? error.message : String(error));
+        await interop.OnBundleFetchFailed(requestId, error instanceof Error ? error.message : String(error));
     }
 }
 

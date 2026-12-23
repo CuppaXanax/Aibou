@@ -6,7 +6,7 @@ using Aibou.Content.Compression;
 using Aibou.Content.Pak;
 #endif
 using Aibou.Audio;
-using Aibou.Audio.Windows;
+using Aibou.Audio.XAudio2;
 using Aibou.Core.Hosting;
 using Aibou.Drawing.Software;
 using Aibou.GameTest;
@@ -74,7 +74,7 @@ static partial class Program
         builder.UsePackagedShaderArchive();
 #endif
         int facePipelines = 0;
-        using var host = builder.UseSoftwareDrawing().UseWindowsAudio()
+        using var host = builder.UseSoftwareDrawing().UseXAudio2()
             .AddRenderGraph(o =>
             {
                 o.Width = Width;

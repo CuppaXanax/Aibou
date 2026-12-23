@@ -1,6 +1,6 @@
 using System.Numerics;
 using Aibou.Audio;
-using Aibou.Audio.Windows;
+using Aibou.Audio.XAudio2;
 using Aibou.Content;
 using Aibou.Content.Importers;
 using Aibou.Core.Hosting;
@@ -205,15 +205,15 @@ public sealed partial class LevelAudioUiIntegrationTests
     }
 
     [Fact]
-    public void XAudio2AudioDevice_SilentSmokeTest_PlaysOrSkipsCleanlyWithoutAudioEndpoint()
+    public void XAudio2Device_SilentSmokeTest_PlaysOrSkipsCleanlyWithoutAudioEndpoint()
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseWindowsAudio(maxVoices: 8)
+            .UseXAudio2(maxVoices: 8)
             .Build();
 
         host.Start();
 
-        var audio = host.Services.GetRequiredService<XAudio2AudioDevice>();
+        var audio = host.Services.GetRequiredService<XAudio2Device>();
         // Strictly zero-amplitude PCM so this test is completely silent even on machines with active speakers.
         byte[] silentWav = Wav16PcmDecoder.CreateSilentWav(sampleRate: 44100, channels: 1, sampleFrames: 2048);
         SoundHandle sound = audio.LoadPcmSound(Wav16PcmDecoder.Decode(silentWav));

@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Aibou.Audio;
-using Aibou.Audio.Linux;
+using Aibou.Audio.Sdl3;
 using Aibou.Core.Hosting;
 using Aibou.Platform;
 using Aibou.Platform.Linux;
@@ -26,13 +26,13 @@ public sealed class LinuxPlatformAndAudioTests
     }
 
     [Fact]
-    public void UseLinuxAudio_RegistersDeviceAndSubsystem()
+    public void UseSdl3Audio_RegistersDeviceAndSubsystem()
     {
         var builder = AibouHostBuilder.Create();
-        Assert.Same(builder, builder.UseLinuxAudio(maxVoices: 8));
+        Assert.Same(builder, builder.UseSdl3Audio(maxVoices: 8));
 
         using IAibouHost host = builder.Build();
-        LinuxAudioDevice device = host.Services.GetRequiredService<LinuxAudioDevice>();
+        Sdl3AudioDevice device = host.Services.GetRequiredService<Sdl3AudioDevice>();
         Assert.Same(device, host.Services.GetRequiredService<IAudioDevice>());
         Assert.Equal(80, device.ExecutionOrder);
         Assert.Equal(1.0f, device.MasterVolume);
@@ -119,9 +119,9 @@ public sealed class LinuxPlatformAndAudioTests
         Assert.True(platform.Window.PumpEvents());
 
         var builder = AibouHostBuilder.Create();
-        builder.UseLinuxAudio();
+        builder.UseSdl3Audio();
         using IAibouHost host = builder.Build();
-        LinuxAudioDevice audio = host.Services.GetRequiredService<LinuxAudioDevice>();
+        Sdl3AudioDevice audio = host.Services.GetRequiredService<Sdl3AudioDevice>();
         audio.Initialize(host.Services);
         Assert.False(audio.HasAudioEndpoint);
     }

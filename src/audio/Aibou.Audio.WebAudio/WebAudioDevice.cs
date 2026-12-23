@@ -1,7 +1,7 @@
 using System.Numerics;
 using Aibou.Core.Hosting;
 
-namespace Aibou.Audio.Web;
+namespace Aibou.Audio.WebAudio;
 
 /// <summary>
 /// Implements <see cref="IAudioDevice"/> for browser WebAssembly using WebAudio via <see cref="IWebAudioBridge"/>.
@@ -18,7 +18,7 @@ public sealed class WebAudioDevice : IAudioDevice
     private float _masterVolume = 1.0f;
 
     /// <inheritdoc />
-    public string Name => "Aibou.Audio.Web";
+    public string Name => "Aibou.Audio.WebAudio";
 
     /// <inheritdoc />
     public int ExecutionOrder => 80;

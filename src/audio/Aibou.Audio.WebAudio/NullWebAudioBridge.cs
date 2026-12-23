@@ -1,4 +1,4 @@
-namespace Aibou.Audio.Web;
+namespace Aibou.Audio.WebAudio;
 
 /// <summary>
 /// Provides a no-op <see cref="IWebAudioBridge"/> implementation for non-browser unit tests.

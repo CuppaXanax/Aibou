@@ -1,23 +1,20 @@
 using Aibou.Core.Hosting;
 
-namespace Aibou.Audio.Web;
+namespace Aibou.Audio.XAudio2;
 
 /// <summary>
-/// Provides host builder registration helpers for the browser WebAudio subsystem.
+/// Provides host builder registration helpers for the Windows XAudio2 audio subsystem.
 /// </summary>
-public static class WebAudioHostExtensions
+public static class XAudio2HostExtensions
 {
     /// <summary>
-    /// Registers <see cref="WebAudioDevice"/> as the active <see cref="IAudioDevice"/> subsystem.
+    /// Registers <see cref="XAudio2Device"/> as the active <see cref="IAudioDevice"/> subsystem.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Device ownership transfers to AibouHost via AddSingleton and AddSubsystem.")]
-    public static AibouHostBuilder UseWebAudio(
-        this AibouHostBuilder builder,
-        IWebAudioBridge? bridge = null,
-        int maxVoices = 32)
+    public static AibouHostBuilder UseXAudio2(this AibouHostBuilder builder, int maxVoices = 32)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        var device = new WebAudioDevice(bridge, maxVoices);
+        var device = new XAudio2Device(maxVoices);
         builder.AddSingleton<IAudioDevice>(device);
         builder.AddSingleton(device);
         builder.AddSubsystem(_ => device);

@@ -1,6 +1,6 @@
 using System.Numerics;
 using Aibou.Audio;
-using Aibou.Audio.Web;
+using Aibou.Audio.WebAudio;
 using Aibou.Content;
 using Aibou.Core.Hosting;
 using Aibou.Levels;

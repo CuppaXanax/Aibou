@@ -197,7 +197,7 @@ public static partial class WebPlatformInterop
     private static partial Task FetchCachedBundle(string url, string expectedSha256, int requestId, int timeoutMilliseconds);
 
     [JSExport]
-    internal static void OnBundleFetched(
+    internal static Task OnBundleFetched(
         int requestId,
         [JSMarshalAs<JSType.Array<JSType.Number>>] byte[] bytes)
     {
@@ -205,15 +205,19 @@ public static partial class WebPlatformInterop
         {
             completion.TrySetResult(bytes);
         }
+
+        return Task.CompletedTask;
     }
 
     [JSExport]
-    internal static void OnBundleFetchFailed(int requestId, string message)
+    internal static Task OnBundleFetchFailed(int requestId, string message)
     {
         if (BundleRequests.TryGetValue(requestId, out TaskCompletionSource<byte[]>? completion))
         {
             completion.TrySetException(new IOException(message));
         }
+
+        return Task.CompletedTask;
     }
 
     [JSExport]

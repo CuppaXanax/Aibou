@@ -2,13 +2,13 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Core.Hosting;
 
-namespace Aibou.Audio.Windows;
+namespace Aibou.Audio.XAudio2;
 
 /// <summary>
 /// Implements <see cref="IAudioDevice"/> on Windows using XAudio2 2.9 through AOT-safe COM vtable function pointers.
 /// Gracefully degrades to a silent no-op mode when no audio output endpoint is present.
 /// </summary>
-public sealed unsafe class XAudio2AudioDevice : IAudioDevice
+public sealed unsafe class XAudio2Device : IAudioDevice
 {
     private readonly AudioVoicePool _voices;
     private readonly List<PinnedSound?> _sounds = [];
@@ -25,7 +25,7 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
     private float _masterVolume = 1.0f;
 
     /// <inheritdoc />
-    public string Name => "Aibou.Audio.Windows.XAudio2";
+    public string Name => "Aibou.Audio.XAudio2";
 
     /// <inheritdoc />
     public int ExecutionOrder => 80;
@@ -55,9 +55,9 @@ public sealed unsafe class XAudio2AudioDevice : IAudioDevice
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="XAudio2AudioDevice"/> class.
+    /// Initializes a new instance of the <see cref="XAudio2Device"/> class.
     /// </summary>
-    public XAudio2AudioDevice(int maxVoices = 32)
+    public XAudio2Device(int maxVoices = 32)
     {
         _voices = new AudioVoicePool(maxVoices);
         _nativeVoices = new NativeVoiceSlot[maxVoices];

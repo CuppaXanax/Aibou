@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
-using Aibou.Audio.Web;
+using Aibou.Audio.WebAudio;
 using Aibou.Content;
 using Aibou.Content.Pak;
 using Aibou.Core.Hosting;
@@ -30,14 +30,24 @@ public static partial class Program
     public static void Main() { }
 
     [JSExport]
-    public static bool IsPackaged()
+    public static Task<bool> IsPackaged()
     {
 #if AIBOU_PACKAGED
-        return true;
+        return Task.FromResult(true);
 #else
-        return false;
+        return Task.FromResult(false);
 #endif
     }
+
+#if AIBOU_THREAD_SMOKE
+    [JSExport]
+    public static async Task<string> WorkerThreadProbe()
+    {
+        int ownerThreadId = Environment.CurrentManagedThreadId;
+        int workerThreadId = await Task.Run(() => Environment.CurrentManagedThreadId);
+        return $"{ownerThreadId}:{workerThreadId}:{ThreadPool.ThreadCount}";
+    }
+#endif
 
     [JSExport]
     public static async Task PrepareContent(byte[]? manifest)
@@ -64,7 +74,7 @@ public static partial class Program
     }
 
     [JSExport]
-    public static void Initialize(int width, int height)
+    public static Task Initialize(int width, int height)
     {
 
         var builder = AibouHostBuilder.Create()
@@ -104,6 +114,7 @@ public static partial class Program
         loop = host.Services.GetRequiredService<GameLoop>();
         renderer = host.Services.GetRequiredService<RendererSubsystem>();
         host.Services.GetRequiredService<UiOverlayPass>().Warmup(renderer);
+        return Task.CompletedTask;
     }
 
     [JSExport]
@@ -123,7 +134,7 @@ public static partial class Program
 #endif
 
     [JSExport]
-    public static void Frame(double delta, double move, bool pressed, int width, int height)
+    public static Task Frame(double delta, double move, bool pressed, int width, int height)
     {
         if (renderer.Options.Width != width || renderer.Options.Height != height)
         {
@@ -132,6 +143,7 @@ public static partial class Program
 
         loop.SetInput((float)move, pressed);
         host.Tick(delta);
+        return Task.CompletedTask;
     }
 
 }

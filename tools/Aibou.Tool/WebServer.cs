@@ -29,6 +29,7 @@ internal sealed class WebServer : IAsyncDisposable
         events.addEventListener('reload',()=>{location.reload()});
         """;
     private readonly bool _development;
+    private bool _crossOriginIsolated;
     private readonly ConcurrentDictionary<int, SseClient> _clients = new();
     private readonly CancellationTokenSource _disposeCancellation = new();
     private readonly object _resolverLock = new();
@@ -36,7 +37,7 @@ internal sealed class WebServer : IAsyncDisposable
     private HttpListener? _listener;
     private int _nextClientId;
 
-    public WebServer(IWebFileResolver resolver, int port, bool development)
+    public WebServer(IWebFileResolver resolver, int port, bool development, bool crossOriginIsolated = false)
     {
         ArgumentNullException.ThrowIfNull(resolver);
         _resolver = resolver;
@@ -47,16 +48,18 @@ internal sealed class WebServer : IAsyncDisposable
 
         Port = port;
         _development = development;
+        _crossOriginIsolated = crossOriginIsolated;
     }
 
     private int Port { get; }
 
-    public void SetRoot(IWebFileResolver resolver)
+    public void SetRoot(IWebFileResolver resolver, bool crossOriginIsolated)
     {
         ArgumentNullException.ThrowIfNull(resolver);
         lock (_resolverLock)
         {
             _resolver = resolver;
+            _crossOriginIsolated = crossOriginIsolated;
         }
     }
 
@@ -229,6 +232,13 @@ internal sealed class WebServer : IAsyncDisposable
     {
         try
         {
+            (IWebFileResolver resolver, bool crossOriginIsolated) = GetRoot();
+            if (crossOriginIsolated)
+            {
+                context.Response.Headers["Cross-Origin-Opener-Policy"] = "same-origin";
+                context.Response.Headers["Cross-Origin-Embedder-Policy"] = "require-corp";
+            }
+
             if (_development)
             {
                 context.Response.Headers[HttpResponseHeader.CacheControl] = "no-store";
@@ -253,7 +263,7 @@ internal sealed class WebServer : IAsyncDisposable
                 return;
             }
 
-            if (!GetResolver().TryResolve(relativePath, out string fullPath))
+            if (!resolver.TryResolve(relativePath, out string fullPath))
             {
                 context.Response.StatusCode = (int)HttpStatusCode.NotFound;
                 return;
@@ -372,11 +382,11 @@ internal sealed class WebServer : IAsyncDisposable
         string.Equals(request.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase) &&
         string.Equals(request.Url?.AbsolutePath, "/_aibou/events", StringComparison.OrdinalIgnoreCase);
 
-    private IWebFileResolver GetResolver()
+    private (IWebFileResolver Resolver, bool CrossOriginIsolated) GetRoot()
     {
         lock (_resolverLock)
         {
-            return _resolver;
+            return (_resolver, _crossOriginIsolated);
         }
     }
 

@@ -1,7 +1,7 @@
 namespace Aibou.Shaders;
 
 /// <summary>
-/// Represents a sampler state (HLSL <c>SamplerState</c>, WGSL <c>sampler</c>) bound to an Aibou shader.
+/// Represents a filtering or non-filtering sampler state bound to an Aibou shader.
 /// </summary>
 /// <remarks>
 /// Declare samplers as <see langword="static"/> fields of a shader class with <see cref="ShaderBindingAttribute"/>.

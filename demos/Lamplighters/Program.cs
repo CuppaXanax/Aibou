@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Aibou.Audio;
-using Aibou.Audio.Windows;
+using Aibou.Audio.XAudio2;
 using Aibou.Content;
 using Aibou.Core.Hosting;
 using Aibou.Input;
@@ -66,7 +66,7 @@ static class Program
                     options.AdapterPreference = RhiAdapterPreference.Software;
                 }
             })
-            .UseWindowsAudio(48)
+            .UseXAudio2(48)
             .AddContentSystem(options => options.ContentRoot = AppContext.BaseDirectory)
             .AddStandard3DRenderer(options =>
             {

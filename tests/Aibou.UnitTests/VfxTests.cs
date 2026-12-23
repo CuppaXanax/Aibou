@@ -3,7 +3,6 @@ using System.Runtime.CompilerServices;
 using Aibou.Animation.Curves;
 using Aibou.Shaders;
 using Aibou.Vfx;
-using Aibou.Vfx.Shaders;
 using Xunit;
 
 namespace Aibou.UnitTests;
