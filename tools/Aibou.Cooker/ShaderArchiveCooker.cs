@@ -27,6 +27,9 @@ internal sealed class ShaderCookConfiguration
     [JsonPropertyName("tiers")]
     public ShaderCookTier[]? Tiers { get; set; }
 
+    [JsonPropertyName("qualities")]
+    public ShaderCookQuality[]? Qualities { get; set; }
+
     [JsonPropertyName("sourceOverrides")]
     public Dictionary<string, string>? SourceOverrides { get; set; }
 
@@ -94,6 +97,12 @@ internal sealed class ShaderCookRendererOptions
             InternalHeight = lowResolution ? 1u : 0u
         };
     }
+}
+
+internal sealed class ShaderCookQuality
+{
+    public string Name { get; set; } = string.Empty;
+    public string[] Features { get; set; } = [];
 }
 
 internal sealed class ShaderCookTier
@@ -177,7 +186,7 @@ internal sealed class ShaderArchiveCooker :
 
     public string Name => nameof(ShaderArchiveCooker);
     public string AssetType => "shader-archive";
-    public int Version => 5;
+    public int Version => 6;
     public IReadOnlyCollection<string> AggregateAssetTypes => AggregateTypes;
     public string SyntheticSourcePath => DefaultSourcePath;
     public ReadOnlyMemory<byte> SyntheticSourceBytes => DefaultSource;
@@ -362,7 +371,9 @@ internal sealed class ShaderArchiveCooker :
             extraPipelines: extraPipelines,
             extraShaderVariants: extraShaders,
             extraRequests: extras,
-            extraGeneratedShaderEntries: generatedEntries);
+            extraGeneratedShaderEntries: generatedEntries,
+            qualities: configuration.Qualities?.Select(static quality =>
+                new ShaderSetQuality(quality.Name, ParseFeatures(quality.Features))));
 
         string configurationPath = context.SourceRelativePath == SyntheticSourcePath
             ? "Shaders.aiboushaders"
@@ -411,12 +422,13 @@ internal sealed class ShaderArchiveCooker :
         string backends = _graphicsBackends is null
             ? "platform-default"
             : string.Join(';', _graphicsBackends);
+        string inputs = $"{backends}:{BuiltInShaders.DependencyFingerprint}:{_gameShaders.Identity}";
         if (_dxcPath is null || !File.Exists(_dxcPath))
         {
-            return $"missing:{backends}:{_gameShaders.Identity}";
+            return $"missing:{inputs}";
         }
         using FileStream stream = File.OpenRead(_dxcPath);
-        return $"{Convert.ToHexString(SHA256.HashData(stream))}:{backends}:{_gameShaders.Identity}";
+        return $"{Convert.ToHexString(SHA256.HashData(stream))}:{inputs}";
     }
 
     private string[] ResolveGraphicsBackends(string target)
@@ -529,6 +541,23 @@ internal sealed class ShaderArchiveCooker :
                 {
                     throw CreateConfigError("tiers", "Renderer capability tier names must be non-empty and unique.", source);
                 }
+            }
+        }
+        if (configuration.Qualities is { } qualities)
+        {
+            HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+            foreach (ShaderCookQuality quality in qualities)
+            {
+                if (quality is null || string.IsNullOrWhiteSpace(quality.Name) || !names.Add(quality.Name) ||
+                    quality.Features is null || quality.Features.Any(static value =>
+                        !Enum.TryParse(value, ignoreCase: true, out ShaderFeatureFlags feature) || !Enum.IsDefined(feature)))
+                {
+                    throw CreateConfigError("qualities", "Quality choices need unique names and valid shader features.", source);
+                }
+            }
+            if (!qualities.Any(static quality => ParseFeatures(quality.Features) == ShaderFeatureFlags.None))
+            {
+                throw CreateConfigError("qualities", "Include a base quality with no extra features for default draws.", source);
             }
         }
         if (configuration.SourceOverrides is not null &&
@@ -786,9 +815,11 @@ internal sealed class ShaderArchiveCooker :
                     1,
                     1);
             }
-            string profile = target.IsWgsl ? target.Profile :
-                (required & ShaderCapabilityFlags.ShaderModel66) != 0 ? "6_6" :
-                (required & (ShaderCapabilityFlags.MeshShaders | ShaderCapabilityFlags.RayTracing)) != 0 ? "6_5" : "6_0";
+            ShaderFeature features =
+                (required.HasFlag(ShaderCapabilityFlags.MeshShaders) ? ShaderFeature.MeshShaders : ShaderFeature.None) |
+                (required.HasFlag(ShaderCapabilityFlags.RayTracing) ? ShaderFeature.RayTracing : ShaderFeature.None);
+            string profile = required.HasFlag(ShaderCapabilityFlags.ShaderModel66) ? "6_6" :
+                ShaderProgramLinker.ResolveMinimumProfile(target, stage, features);
             var compileRequest = new ShaderCompileRequest(
                 extra.Name,
                 source,

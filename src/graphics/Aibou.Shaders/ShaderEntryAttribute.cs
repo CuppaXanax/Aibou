@@ -25,4 +25,12 @@ public sealed class ShaderEntryAttribute : Attribute
     /// </summary>
     /// <value>One of the <see cref="ShaderStageKind"/> values.</value>
     public ShaderStageKind Stage { get; }
+
+    /// <summary>
+    /// Gets or sets the name of a less-capable entry implementation to try when this entry's requirements are unavailable.
+    /// </summary>
+    /// <remarks>
+    /// Fallbacks are explicit, stage-compatible links between entries and may form a chain. No implicit fallback is used.
+    /// </remarks>
+    public string? FallbackEntry { get; set; }
 }

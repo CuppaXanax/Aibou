@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Aibou.Rhi.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
@@ -47,7 +49,22 @@ public sealed class ShaderAsset
     /// Gets the compiled HLSL and WGSL surface sources generated from <see cref="Graph"/>, or <see langword="null"/> when the surface
     /// is supplied as hand-written source.
     /// </summary>
-    public ShaderGraphCompilation? GraphCompilation { get; internal set; }
+    public ShaderGraphCompilation? GraphCompilation
+    {
+        get => _graphCompilation;
+        internal set
+        {
+            _graphCompilation = value;
+            HlslSurfaceFingerprint = Fingerprint(value?.Hlsl);
+            WgslSurfaceFingerprint = Fingerprint(value?.Wgsl);
+        }
+    }
+
+    internal string? HlslSurfaceFingerprint { get; private set; }
+
+    internal string? WgslSurfaceFingerprint { get; private set; }
+
+    private ShaderGraphCompilation? _graphCompilation;
 
     /// <summary>
     /// Initializes a new <see cref="ShaderAsset"/>.
@@ -132,4 +149,9 @@ public sealed class ShaderAsset
         clone.AssignPass(pass, source, program);
         return clone;
     }
+
+    private static string? Fingerprint(string? source) =>
+        string.IsNullOrEmpty(source)
+            ? null
+            : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
 }

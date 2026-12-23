@@ -127,7 +127,7 @@ public
 #endif
 sealed class ShaderContract
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     public ShaderContract(
         string assetId,
@@ -219,7 +219,8 @@ sealed class ShaderContractEntry
         int threadGroupSizeY = 0,
         int threadGroupSizeZ = 0,
         IReadOnlyList<string>? resourceIds = null,
-        IReadOnlyList<string>? dependencyIds = null)
+        IReadOnlyList<string>? dependencyIds = null,
+        string? fallbackEntryId = null)
     {
         AssetId = assetId ?? throw new ArgumentNullException(nameof(assetId));
         Name = name ?? throw new ArgumentNullException(nameof(name));
@@ -231,6 +232,7 @@ sealed class ShaderContractEntry
         ThreadGroupSizeZ = threadGroupSizeZ;
         ResourceIds = Copy(resourceIds);
         DependencyIds = Copy(dependencyIds);
+        FallbackEntryId = fallbackEntryId;
     }
 
     public string AssetId { get; }
@@ -243,6 +245,7 @@ sealed class ShaderContractEntry
     public int ThreadGroupSizeZ { get; }
     public IReadOnlyList<string> ResourceIds { get; }
     public IReadOnlyList<string> DependencyIds { get; }
+    public string? FallbackEntryId { get; }
 
     private static IReadOnlyList<string> Copy(IReadOnlyList<string>? source) =>
         source is null ? Array.Empty<string>() : Array.AsReadOnly(source.ToArray());

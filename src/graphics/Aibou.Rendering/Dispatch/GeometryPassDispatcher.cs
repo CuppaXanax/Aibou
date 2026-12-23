@@ -669,7 +669,7 @@ internal sealed class GeometryPassDispatcher
                     continue;
                 }
 
-                var permutation = ShaderPermutationKey.Normalize(features, mat.Template.ShadingModel,
+                var permutation = ShaderVariantPlanner.Normalize(features, mat.Template.ShadingModel,
                     outlineAsset.SupportedFeatures, ShaderPassId.Outline);
                 var key = new PipelineVariantKey(outlineAsset.Id, ShaderPassId.Outline,
                     PipelineVariantCache.TargetLayoutOutline, state, permutation);

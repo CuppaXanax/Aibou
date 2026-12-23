@@ -47,7 +47,8 @@ public sealed class ShaderContractTests
         string json = ShaderContractCodec.Serialize(CreateContract(reverseCollections: false));
 
         Assert.Throws<FormatException>(() =>
-            ShaderContractCodec.Deserialize(json.Replace("\"schemaVersion\":1", "\"schemaVersion\":2", StringComparison.Ordinal)));
+            ShaderContractCodec.Deserialize(json.Replace($"\"schemaVersion\":{ShaderContract.CurrentSchemaVersion}",
+                "\"schemaVersion\":999", StringComparison.Ordinal)));
         Assert.Throws<ArgumentException>(() =>
             ShaderContractCodec.Serialize(new ShaderContract(
                 "A0000000-0000-0000-0000-000000000001",
@@ -148,6 +149,44 @@ public sealed class ShaderContractTests
         Assert.Equal((8, 4, 1),
             (decoded.Entries[0].ThreadGroupSizeX, decoded.Entries[0].ThreadGroupSizeY, decoded.Entries[0].ThreadGroupSizeZ));
         Assert.Equal(ShaderProgramKind.Compute, decoded.Programs[0].Kind);
+    }
+
+    [Fact]
+    public void EntryFallbacksRoundTripAndRejectCycles()
+    {
+        const string portableId = "d0000000-0000-0000-0000-000000000001";
+        const string waveId = "d0000000-0000-0000-0000-000000000002";
+        var portable = new ShaderContractEntry(
+            portableId,
+            "Portable",
+            ShaderContractStage.Pixel,
+            new ShaderStageSignature());
+        var wave = new ShaderContractEntry(
+            waveId,
+            "Wave",
+            ShaderContractStage.Pixel,
+            new ShaderStageSignature(),
+            requiredFeatures: (uint)Aibou.Shaders.ShaderFeature.WaveOperations,
+            fallbackEntryId: portableId);
+        var valid = new ShaderContract(
+            "d0000000-0000-0000-0000-000000000003",
+            "Fallbacks",
+            ShaderContractKind.Program,
+            entries: new[] { portable, wave });
+
+        ShaderContract decoded = ShaderContractCodec.Deserialize(ShaderContractCodec.Serialize(valid));
+
+        Assert.Equal(portableId, decoded.FindEntry(waveId)!.FallbackEntryId);
+        var cycle = new ShaderContract(
+            valid.AssetId,
+            valid.Name,
+            valid.Kind,
+            entries: new[]
+            {
+                new ShaderContractEntry(portableId, "Portable", ShaderContractStage.Pixel, new ShaderStageSignature(), fallbackEntryId: waveId),
+                new ShaderContractEntry(waveId, "Wave", ShaderContractStage.Pixel, new ShaderStageSignature(), fallbackEntryId: portableId),
+            });
+        Assert.Throws<ArgumentException>(() => ShaderContractCodec.Serialize(cycle));
     }
 
     private static ShaderContract CreateContract(bool reverseCollections)

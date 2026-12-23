@@ -17,6 +17,7 @@ using Aibou.Levels;
 using Aibou.Levels.Prefabs;
 using Aibou.Levels.Streaming;
 using Aibou.Rendering;
+using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
@@ -149,7 +150,7 @@ public sealed class ContentCookerTests : IDisposable
         ShaderArchiveCooker vulkan = new(null, graphicsBackends: ["Vulkan"]);
         ShaderArchiveCooker dualBackend = new(null, graphicsBackends: ["Vulkan", "D3D12"]);
 
-        Assert.Equal(5, dualBackend.Version);
+        Assert.Equal(6, dualBackend.Version);
         Assert.NotEqual(d3d12.GetToolIdentity(), vulkan.GetToolIdentity());
         Assert.NotEqual(d3d12.GetToolIdentity(), dualBackend.GetToolIdentity());
         Assert.Throws<ArgumentException>(() =>
@@ -1073,7 +1074,11 @@ public sealed class ContentCookerTests : IDisposable
         await ContentCooker.BuildAsync(Source, Output, "web");
         using AibouPakArchive removed = OpenSingleBundle(Package);
         var stripped = ShaderVariantArchive.Open("wgsl", removed.ReadBytes("Shaders/shaders.bin"));
-        Assert.DoesNotContain(stripped.VariantIdentities, id => id.StartsWith($"source:{DrawingShaders.Fill.Name}:", StringComparison.Ordinal));
+        foreach (var entry in DrawingShaders.Fill.Entries)
+        {
+            var request = DrawingShaders.Fill.CreateShaderCompileRequest(RhiShaderTarget.Wgsl, entry.Name);
+            Assert.Throws<InvalidOperationException>(() => stripped.Compile(request));
+        }
     }
 
     [Fact]
@@ -1121,6 +1126,13 @@ public sealed class ContentCookerTests : IDisposable
                 maximumReaderVersion: ShaderContract.CurrentSchemaVersion + 1)));
         Assert.Throws<InvalidDataException>(() =>
             GameShaderManifest.ParseContractDescriptor(incompatible, "FutureReader", "Fixture"));
+
+        string unbounded = ShaderContractCodec.Serialize(new ShaderContract(
+            "00000000-0000-0000-0000-000000000001", "Dynamic", ShaderContractKind.Program,
+            variantDomains: [new("00000000-0000-0000-0000-000000000002", "Detail", ShaderVariantDomainKind.User, isFinite: false)]));
+        var error = Assert.Throws<InvalidDataException>(() =>
+            GameShaderManifest.ParseContractDescriptor(unbounded, "Dynamic", "Fixture"));
+        Assert.Contains("unbounded shader variant domain 'Detail'", error.Message);
     }
 
     [Fact]
@@ -1161,11 +1173,23 @@ public sealed class ContentCookerTests : IDisposable
         using AibouPakArchive secondArchive = OpenSingleBundle(Path.Combine(secondOutput, "package"));
 
         ShaderVariantArchive shaders = ShaderVariantArchive.Open("wgsl", firstArchive.ReadBytes("Shaders/shaders.bin"));
-        Assert.Contains(shaders.VariantIdentities, id => id.StartsWith("source:CustomUiVertex:", StringComparison.Ordinal));
-        Assert.Contains(shaders.VariantIdentities, id => id.StartsWith("source:CustomUiPixel:", StringComparison.Ordinal));
+        foreach (var request in RendererBuiltInShaderRequests.UiOverlay(RhiShaderTarget.Wgsl))
+        {
+            Assert.NotEmpty(shaders.Compile(request).Bytecode);
+        }
         Assert.Equal(
             firstArchive.ReadBytes("Shaders/shaders.bin"),
             secondArchive.ReadBytes("Shaders/shaders.bin"));
+    }
+
+    [Fact]
+    public async Task ShaderConfiguration_RejectsQualitySetsThatOmitDefaultDraws()
+    {
+        File.WriteAllText(Path.Combine(Source, "Shaders.aiboushaders"),
+            """{"qualities":[{"name":"high","features":["NormalMap"]}]}""");
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(
+            () => ContentCooker.BuildAsync(Source, Output, "web"));
+        Assert.Contains("base quality", error.Message);
     }
 
     [Fact]

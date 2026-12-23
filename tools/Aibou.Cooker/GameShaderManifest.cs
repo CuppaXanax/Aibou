@@ -135,6 +135,15 @@ internal sealed class GameShaderManifest
                 $"uses an incompatible shader contract schema version or reader range (schema {contract.SchemaVersion}, readers {contract.Compatibility.MinimumReaderVersion}-{contract.Compatibility.MaximumReaderVersion}). Rebuild with a compatible Aibou SDK.");
         }
 
+        foreach (ShaderVariantDomain domain in contract.VariantDomains)
+        {
+            if (!domain.IsFinite)
+            {
+                throw InvalidManifest(typeName, assemblyName,
+                    $"declares unbounded shader variant domain '{domain.Name}'. Declare finite choices before packaging.");
+            }
+        }
+
         string canonical;
         try
         {
@@ -297,6 +306,9 @@ internal sealed class GameShaderManifest
         }
     }
 
+    private static string EntryField(ShaderLanguage language, string entryId) =>
+        $"__AibouShaderEntry{language}_{Guid.Parse(entryId):N}";
+
     private static SortedDictionary<string, string> ReadArtifactSources(
         MetadataReader reader,
         TypeDefinition type,
@@ -307,6 +319,19 @@ internal sealed class GameShaderManifest
         var sources = new SortedDictionary<string, string>(StringComparer.Ordinal);
         ReadArtifact("Hlsl", "__AibouShaderHlslPath", "__AibouShaderHlslProfile");
         ReadArtifact("Wgsl", "__AibouShaderWgslPath", null);
+        foreach (var entry in contract.Entries)
+        {
+            foreach (var language in Enum.GetValues<ShaderLanguage>())
+            {
+                string field = EntryField(language, entry.AssetId);
+                if (ReadOptionalConstant(reader, type, field).Length == 0)
+                {
+                    continue;
+                }
+                ReadArtifact(field, field + "Path", language == ShaderLanguage.Hlsl ? field + "Profile" : null);
+                sources.Add(field + "Fingerprint", ReadConstant(reader, type, field + "Fingerprint", typeName, assemblyName));
+            }
+        }
         return sources;
 
         void ReadArtifact(string sourceField, string pathField, string? profileField)
@@ -359,7 +384,9 @@ internal sealed class GameShaderManifest
                     entry.ThreadGroupSizeX,
                     entry.ThreadGroupSizeY,
                     entry.ThreadGroupSizeZ,
-                    (ShaderFeature)entry.RequiredFeatures);
+                    (ShaderFeature)entry.RequiredFeatures,
+                    entry.AssetId,
+                    entry.FallbackEntryId);
             })
             .ToArray();
         if (entries.Length == 0)
@@ -370,6 +397,20 @@ internal sealed class GameShaderManifest
         List<GeneratedShaderArtifact> artifacts = [];
         AddArtifact("Hlsl", "__AibouShaderHlslPath", "__AibouShaderHlslProfile");
         AddArtifact("Wgsl", "__AibouShaderWgslPath", null);
+        foreach (var entry in entries)
+        {
+            foreach (var language in Enum.GetValues<ShaderLanguage>())
+            {
+                string field = EntryField(language, entry.AssetId);
+                if (!sources.TryGetValue(field, out string? source))
+                {
+                    continue;
+                }
+                artifacts.Add(new GeneratedShaderArtifact(language, source, sources[field + "Path"],
+                    language == ShaderLanguage.Hlsl ? sources[field + "Profile"] : null,
+                    fingerprint: sources[field + "Fingerprint"], entryIds: [entry.AssetId]));
+            }
+        }
         if (artifacts.Count == 0)
         {
             throw InvalidManifest(typeName, assemblyName, $"program contract '{contract.Name}' has no generated shader artifacts.");

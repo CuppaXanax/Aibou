@@ -17,6 +17,9 @@ namespace Aibou.Rendering.Shaders;
 /// </summary>
 public static class BuiltInShaders
 {
+    /// <summary>Gets the build-time fingerprint of renderer contracts, includes and generated artifacts.</summary>
+    public static string DependencyFingerprint => GeneratedShaderRegistry.DependencyFingerprint;
+
     /// <summary>Looks up a standalone renderer module by shader name, without choosing a backend.</summary>
     public static GeneratedShaderModule? FindModule(string name) =>
         GeneratedShaderRegistry.TryGetModule(name, out var module) ? module : null;

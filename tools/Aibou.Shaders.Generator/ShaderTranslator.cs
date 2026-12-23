@@ -104,9 +104,11 @@ namespace Aibou.Shaders.Generator
                 }
             }
 
+            string stableContractId = ShaderStableIds.ForSymbol(type, "shader/" + name, context);
             string? hlsl = null;
             string? wgsl = null;
             var bindingInfos = new List<BindingInfo>();
+            var entryHlslSources = new string?[entries.Count];
             ShaderEmitter? hlslEmitter = null;
             if (hlslPath is not null)
             {
@@ -125,13 +127,15 @@ namespace Aibou.Shaders.Generator
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var entryContext = new TranslationContext(compilation, type);
+                string entryId = ShaderStableIds.ForSymbol(entries[i], "entry/" + stableContractId + "/" + entries[i].Name, entryContext);
+                string entryPath = TranslationContext.VirtualPath(logicalPath!.TrimEnd('/') + "/entries/" + entryId, ShaderLanguage.Hlsl, module: false);
                 var entryEmitter = new ShaderEmitter(
                     entryContext,
                     ShaderLanguage.Hlsl,
                     new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default),
                     mode,
-                    hlslPath);
-                entryEmitter.Emit(new[] { entries[i] });
+                    entryPath);
+                entryHlslSources[i] = entryEmitter.Emit(new[] { entries[i] });
                 entryInfos[i] = entryInfos[i] with
                 {
                     RequiredFeatures = entryInfos[i].RequiredFeatures | EmitterFeatures(entryEmitter),
@@ -150,6 +154,8 @@ namespace Aibou.Shaders.Generator
 
             bool wgslCompatible = (requiredFeatures & WgslUnsupportedFeatures) == 0 &&
                                   (requiredFeatures & ~KnownFeatures) == 0;
+            var entryWgslSources = new string?[entries.Count];
+            var entryWgslBindings = new List<BindingInfo>[entries.Count];
             if (candidateWgslPath is not null)
             {
                 var atomics = new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default);
@@ -204,6 +210,58 @@ namespace Aibou.Shaders.Generator
                         bindingInfos.Add(binding with { Visibility = visibility });
                     }
                 }
+
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    int entryFeatures = entryInfos[i].RequiredFeatures;
+                    bool entryWgslCompatible = (entryFeatures & WgslUnsupportedFeatures) == 0 &&
+                                               (entryFeatures & ~KnownFeatures) == 0;
+                    if (!entryWgslCompatible)
+                    {
+                        continue;
+                    }
+
+                    var entryAtomics = new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default);
+                    ShaderEmitter entryEmitter;
+                    string emittedEntry;
+                    int entryAttempts = 0;
+                    while (true)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        string entryId = ShaderStableIds.ForSymbol(entries[i], "entry/" + stableContractId + "/" + entries[i].Name, context);
+                        string entryPath = TranslationContext.VirtualPath(logicalPath!.TrimEnd('/') + "/entries/" + entryId, ShaderLanguage.Wgsl, module: false);
+                        entryEmitter = new ShaderEmitter(context, ShaderLanguage.Wgsl, entryAtomics, mode, entryPath);
+                        emittedEntry = entryEmitter.Emit(new[] { entries[i] });
+                        int before = entryAtomics.Count;
+                        entryAtomics.UnionWith(entryEmitter.DiscoveredAtomicFields);
+                        if (entryAtomics.Count == before || ++entryAttempts > 8)
+                        {
+                            break;
+                        }
+                    }
+
+                    entryWgslSources[i] = emittedEntry;
+                    context.AddRange(entryEmitter.Diagnostics);
+                    int entryStageMask = entryInfos[i].Stage switch
+                    {
+                        0 => 1,
+                        1 => 2,
+                        2 => 4,
+                        _ => 1,
+                    };
+                    entryWgslBindings[i] = entryEmitter.Bindings
+                        .Select(binding =>
+                        {
+                            int visibility = binding.Kind == 2 ? (entryStageMask & ~1) : entryStageMask;
+                            if (visibility == 0)
+                            {
+                                visibility = binding.Kind == 2 ? 2 : 3;
+                            }
+
+                            return binding with { Visibility = visibility };
+                        })
+                        .ToList();
+                }
             }
 
             string profile = (requiredFeatures & (Int64Feature | BindlessResourcesFeature)) != 0
@@ -220,6 +278,41 @@ namespace Aibou.Shaders.Generator
                 sharedRequiredFeatures,
                 profile,
                 context);
+            var entryArtifacts = new List<EntryArtifactInfo>();
+            for (int i = 0; i < contractBuild.Entries.Count; i++)
+            {
+                EntryInfo entry = contractBuild.Entries.Items[i];
+                string entryBasePath = logicalPath!.TrimEnd('/') + "/entries/" + entry.AssetId;
+                if (entryHlslSources[i] is { } entryHlsl)
+                {
+                    string artifactPath = TranslationContext.VirtualPath(entryBasePath, ShaderLanguage.Hlsl, module: false);
+                    string entryProfile = ProfileForFeatures(entry.RequiredFeatures);
+                    entryArtifacts.Add(new EntryArtifactInfo(
+                        (int)ShaderLanguage.Hlsl,
+                        entryHlsl,
+                        artifactPath,
+                        entryProfile,
+                        ShaderArtifactFingerprint.Compute((int)ShaderLanguage.Hlsl, entryProfile, entryHlsl, new[] { entry.AssetId }),
+                        entry.AssetId,
+                        default));
+                }
+
+                if (entryWgslSources[i] is { } entryWgsl)
+                {
+                    string artifactPath = TranslationContext.VirtualPath(entryBasePath, ShaderLanguage.Wgsl, module: false);
+                    IReadOnlyList<BindingInfo> entryBindings = entryWgslBindings[i] is { } bindings
+                        ? bindings
+                        : Array.Empty<BindingInfo>();
+                    entryArtifacts.Add(new EntryArtifactInfo(
+                        (int)ShaderLanguage.Wgsl,
+                        entryWgsl,
+                        artifactPath,
+                        null,
+                        ShaderArtifactFingerprint.Compute((int)ShaderLanguage.Wgsl, null, entryWgsl, new[] { entry.AssetId }),
+                        entry.AssetId,
+                        new EquatableArray<BindingInfo>(entryBindings.ToImmutableArray())));
+                }
+            }
             canEmit &= contractBuild.CanEmit && !HasInvalidContractId(context);
             string contractJson = SerializeContract(contractBuild.Contract, context, location, ref canEmit);
 
@@ -245,7 +338,8 @@ namespace Aibou.Shaders.Generator
                 contractBuild.Programs,
                 contractBuild.Surfaces,
                 contractBuild.HasPass,
-                contractBuild.StableIds);
+                contractBuild.StableIds,
+                new EquatableArray<EntryArtifactInfo>(entryArtifacts.ToImmutableArray()));
         }
 
         /// <summary>
@@ -461,6 +555,11 @@ namespace Aibou.Shaders.Generator
 
             return features;
         }
+
+        private static string ProfileForFeatures(int features) =>
+            (features & (Int64Feature | BindlessResourcesFeature)) != 0
+                ? "6_6"
+                : (features & (RayTracingFeature | MeshShadersFeature)) != 0 ? "6_5" : "6_0";
 
         private static bool IsPartial(INamedTypeSymbol type)
         {

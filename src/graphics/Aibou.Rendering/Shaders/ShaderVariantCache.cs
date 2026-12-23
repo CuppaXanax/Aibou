@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Shaders;
@@ -8,8 +7,6 @@ namespace Aibou.Rendering.Shaders;
 /// </summary>
 public sealed class ShaderVariantCache
 {
-    private static readonly string FallbackStandardWgslSurface = ShaderLibrary.GetGeneratedSurfacePath(ShaderLibrary.StandardTemplateName, wgsl: true);
-
     private static readonly string[] FeatureDefineNames =
     [
         "AIBOU_SKINNED",
@@ -39,7 +36,6 @@ public sealed class ShaderVariantCache
     private readonly IRhiDevice? _device;
     private readonly bool _useWgsl;
     private readonly Dictionary<ShaderVariantKey, byte[]> _cache = new();
-    private readonly HashSet<string> _warnedMissingWgslSurfaces = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Gets the total number of shader stage compilations performed on cache misses.
@@ -100,82 +96,109 @@ public sealed class ShaderVariantCache
 
         ShaderPassSource pass = asset.GetPass(key.Pass)
             ?? throw new InvalidOperationException($"ShaderAsset '{asset.Name}' does not define pass '{key.Pass}'.");
-        string sourcePath = pass.ResolvePath(_target);
+        ShaderStageRequest linkedStage = ShaderProgramLinker.ResolveStage(key.Pass, pass, in key.Permutation, key.Stage);
+        string sourcePath = ShaderProgramLinker.ResolveSourcePath(pass, _target);
+        string entryPoint = linkedStage.EntryPoint;
+        string targetProfile = ShaderProgramLinker.ResolveMinimumProfile(_target, key.Stage, pass.RequiredFeatures);
+        HashSet<string> defineSet = BuildDefineSet(key.Permutation, _target);
+        IReadOnlyDictionary<string, string>? compileDefines = BuildCompileDefines(defineSet, _useWgsl);
+        ShaderProgramKey? programKey =
+            ShaderProgramLinker.CreateProgramKey(asset, pass, in key.Permutation, _target, targetProfile);
+        ShaderVariantKey variant = key;
+        ShaderCompileRequest PrepareRequest() =>
+            Prepare(asset, variant, entryPoint, sourcePath, targetProfile, defineSet, compileDefines, programKey);
 
-        string entryPoint = key.Stage switch
-        {
-            ShaderStage.Vertex => pass.VertexEntryPoint,
-            ShaderStage.Pixel => pass.PixelEntryPoint,
-            ShaderStage.Mesh => pass.MeshEntryPoint,
-            ShaderStage.Amplification => pass.AmplificationEntryPoint ?? "MainAS",
-            _ => throw new ArgumentOutOfRangeException(nameof(key))
-        };
-
-        if (_device is not null && pass.RequiredFeatures != Aibou.Shaders.ShaderFeature.None)
+        if (_device is not null)
         {
             GeneratedShaderModuleCompilation.ValidateDeviceCapabilities(entryPoint, key.Stage, pass.RequiredFeatures, _device);
         }
         ShaderCompileResult result;
         if (_compiler is ShaderVariantArchive archive)
         {
-            var variant = key;
-            string identity = $"pass:{asset.Name}:{sourcePath}:{key.Pass}:{key.Stage}:{entryPoint}:{key.Permutation.Features:X}:{key.Permutation.ShadingModel}";
-            result = archive.Resolve(identity, () => Prepare(asset, pass, variant, entryPoint, sourcePath));
+            if (programKey is not null)
+            {
+                result = archive.Resolve(programKey, key.Stage, entryPoint, compileDefines, PrepareRequest);
+            }
+            else
+            {
+                string identity =
+                    $"pass:{asset.Name}:{sourcePath}:{key.Pass}:{key.Stage}:{entryPoint}:{key.Permutation.Features:X}:{key.Permutation.ShadingModel}:{targetProfile}";
+                result = archive.Resolve(identity, PrepareRequest);
+            }
         }
         else
         {
-            result = _compiler.Compile(Prepare(asset, pass, key, entryPoint, sourcePath));
+            result = _compiler.Compile(PrepareRequest());
         }
         CompiledCount++;
         return result.Bytecode;
     }
 
-    private ShaderCompileRequest Prepare(ShaderAsset asset, ShaderPassSource pass, ShaderVariantKey key, string entryPoint, string sourcePath)
+    private ShaderCompileRequest Prepare(
+        ShaderAsset asset,
+        ShaderVariantKey key,
+        string entryPoint,
+        string sourcePath,
+        string targetProfile,
+        HashSet<string> defineSet,
+        IReadOnlyDictionary<string, string>? compileDefines,
+        ShaderProgramKey? programKey)
     {
-        var defineSet = BuildDefineSet(key.Permutation, _target);
-
         if (_useWgsl)
         {
-            string wgslSurface = ResolveWgslSurfacePath(asset);
-            var virtualIncludes = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["AibouSurface"] = wgslSurface
-            };
+            IReadOnlyDictionary<string, string> virtualIncludes =
+                ShaderProgramLinker.ResolveSurfaceIncludes(asset, _target);
             string flattenedWgsl = _preprocessor.Preprocess(
                 sourcePath,
                 defineSet,
                 virtualIncludes,
                 emitLineDirectives: false);
             string wgslShaderName = $"{asset.Name.Replace('/', '_')}_{key.Pass}_{key.Stage}_{key.Permutation.Features:X}_{key.Permutation.ShadingModel}";
-            return new ShaderCompileRequest(wgslShaderName, flattenedWgsl, entryPoint, key.Stage);
+            return new ShaderCompileRequest(
+                wgslShaderName,
+                flattenedWgsl,
+                entryPoint,
+                key.Stage,
+                compileDefines,
+                targetProfile,
+                programKey);
         }
 
-        var hlslIncludes = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (!string.IsNullOrEmpty(asset.SurfacePath))
-        {
-            hlslIncludes["AibouSurface"] = ShaderLibrary.ResolveSurfacePath(asset.SurfacePath, wgsl: false);
-        }
+        IReadOnlyDictionary<string, string> hlslIncludes =
+            ShaderProgramLinker.ResolveSurfaceIncludes(asset, _target);
         string flattenedHlsl = _preprocessor.Preprocess(
             sourcePath,
             defineSet,
             hlslIncludes,
             emitLineDirectives: true);
 
-        var defineDict = new Dictionary<string, string>(defineSet.Count, StringComparer.Ordinal);
-        foreach (string d in defineSet)
-        {
-            defineDict[d] = "1";
-        }
-
-        string targetProfile = GeneratedShaderModuleCompilation.GetStableCompileProfile(_target, key.Stage, pass.RequiredFeatures);
         string shaderName = $"{asset.Name.Replace('/', '_')}_{key.Pass}_{key.Stage}_{key.Permutation.Features:X}_{key.Permutation.ShadingModel}";
         return new ShaderCompileRequest(
             shaderName,
             flattenedHlsl,
             entryPoint,
             key.Stage,
-            defineDict,
-            targetProfile);
+            compileDefines,
+            targetProfile,
+            programKey);
+    }
+
+    private static Dictionary<string, string>? BuildCompileDefines(
+        HashSet<string> defineSet,
+        bool useWgsl)
+    {
+        if (useWgsl)
+        {
+            return null;
+        }
+
+        var defineDictionary = new Dictionary<string, string>(defineSet.Count, StringComparer.Ordinal);
+        foreach (string define in defineSet)
+        {
+            defineDictionary[define] = "1";
+        }
+
+        return defineDictionary;
     }
 
     /// <summary>
@@ -236,24 +259,5 @@ public sealed class ShaderVariantCache
         int sm = permutation.ShadingModel & 0x3;
         set.Add(ShadingModelDefineNames[sm]);
         return set;
-    }
-
-    private string ResolveWgslSurfacePath(ShaderAsset asset)
-    {
-        string? surfacePath = !string.IsNullOrEmpty(asset.SurfacePath)
-            ? ShaderLibrary.ResolveSurfacePath(asset.SurfacePath, wgsl: true)
-            : null;
-        if (surfacePath is not null && _sourceProvider.TryReadSource(surfacePath, out _))
-        {
-            return surfacePath;
-        }
-
-        if (surfacePath is not null && _warnedMissingWgslSurfaces.Add(asset.Name))
-        {
-            Trace.TraceWarning(
-                $"Aibou WGSL shader '{asset.Name}' has no WGSL surface at '{surfacePath}'; falling back to '{FallbackStandardWgslSurface}'.");
-        }
-
-        return FallbackStandardWgslSurface;
     }
 }

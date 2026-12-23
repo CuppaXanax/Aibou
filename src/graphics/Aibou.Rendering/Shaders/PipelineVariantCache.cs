@@ -305,24 +305,18 @@ public sealed class PipelineVariantCache
 
         (RhiFormat[] colorFormats, RhiFormat depthFormat) = ResolveTargetFormats(key.TargetLayoutId);
 
-        if (key.Pass == ShaderPassId.MeshletForward)
+        ShaderStageRequest[] linkedStages = ShaderProgramLinker.ResolveStages(key.Pass, pass, in key.Permutation);
+        if (FindStage(linkedStages, ShaderStage.Mesh) is { } mesh)
         {
-            byte[] asBytes = Array.Empty<byte>();
-            if (!string.IsNullOrEmpty(pass.AmplificationEntryPoint))
-            {
-                var asKey = new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Amplification, key.Permutation);
-                asBytes = useCache ? _shaderCache.GetOrCompile(in asKey) : _shaderCache.CompileFresh(in asKey);
-            }
-
-            var msKey = new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Mesh, key.Permutation);
-            byte[] msBytes = useCache ? _shaderCache.GetOrCompile(in msKey) : _shaderCache.CompileFresh(in msKey);
-
-            byte[] meshPsBytes = Array.Empty<byte>();
-            if (!string.IsNullOrEmpty(pass.PixelEntryPoint))
-            {
-                var meshPsKey = new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Pixel, key.Permutation);
-                meshPsBytes = useCache ? _shaderCache.GetOrCompile(in meshPsKey) : _shaderCache.CompileFresh(in meshPsKey);
-            }
+            ShaderStageRequest? amplification = FindStage(linkedStages, ShaderStage.Amplification);
+            ShaderStageRequest? pixel = FindStage(linkedStages, ShaderStage.Pixel);
+            byte[] asBytes = amplification is { } asRequest
+                ? CompileStage(key, asRequest.Stage, useCache)
+                : Array.Empty<byte>();
+            byte[] msBytes = CompileStage(key, mesh.Stage, useCache);
+            byte[] meshPsBytes = pixel is { } psRequest
+                ? CompileStage(key, psRequest.Stage, useCache)
+                : Array.Empty<byte>();
             var meshDesc = new RhiMeshPipelineDesc
             {
                 AmplificationShaderBytecode = asBytes,
@@ -335,9 +329,9 @@ public sealed class PipelineVariantCache
                 DepthMode = key.State.DepthMode,
                 Stencil = key.State.ToStencilDesc(),
                 ColorWriteEnabled = key.State.ColorWriteEnabled,
-                AmplificationEntryPoint = pass.AmplificationEntryPoint ?? string.Empty,
-                MeshEntryPoint = pass.MeshEntryPoint,
-                PixelEntryPoint = pass.PixelEntryPoint,
+                AmplificationEntryPoint = amplification?.EntryPoint ?? string.Empty,
+                MeshEntryPoint = mesh.EntryPoint,
+                PixelEntryPoint = pixel?.EntryPoint ?? string.Empty,
                 DebugName = $"{asset.Name}_{key.Pass}_{key.Permutation.Features:X}"
             };
 
@@ -345,20 +339,13 @@ public sealed class PipelineVariantCache
             return _device.CreateMeshPipeline(meshDesc);
         }
 
-        var vsKey = new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Vertex, key.Permutation);
-        byte[] vsBytes = useCache ? _shaderCache.GetOrCompile(in vsKey) : _shaderCache.CompileFresh(in vsKey);
-
-        bool hasPixel = !string.IsNullOrEmpty(pass.PixelEntryPoint)
-            && (key.Pass != ShaderPassId.ShadowCaster || (key.Permutation.FeatureFlags & ShaderFeatureFlags.AlphaTest) != 0);
-
-        byte[] psBytes = Array.Empty<byte>();
-        string psEntry = string.Empty;
-        if (hasPixel)
-        {
-            var psKey = new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Pixel, key.Permutation);
-            psBytes = useCache ? _shaderCache.GetOrCompile(in psKey) : _shaderCache.CompileFresh(in psKey);
-            psEntry = pass.PixelEntryPoint;
-        }
+        ShaderStageRequest vertex = FindStage(linkedStages, ShaderStage.Vertex)
+            ?? throw new InvalidOperationException($"Shader pass '{key.Pass}' has no linked vertex stage.");
+        ShaderStageRequest? fragment = FindStage(linkedStages, ShaderStage.Pixel);
+        byte[] vsBytes = CompileStage(key, vertex.Stage, useCache);
+        byte[] psBytes = fragment is { } pixelRequest
+            ? CompileStage(key, pixelRequest.Stage, useCache)
+            : Array.Empty<byte>();
         var desc = new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = vsBytes,
@@ -374,13 +361,32 @@ public sealed class PipelineVariantCache
             ColorWriteEnabled = key.State.ColorWriteEnabled,
             Topology = key.State.Topology,
             BindingModel = RhiBindingModel.Main,
-            VertexEntryPoint = pass.VertexEntryPoint,
-            PixelEntryPoint = psEntry,
+            VertexEntryPoint = vertex.EntryPoint,
+            PixelEntryPoint = fragment?.EntryPoint ?? string.Empty,
             DebugName = $"{asset.Name}_{key.Pass}_{key.Permutation.Features:X}"
         };
 
         CreatedCount++;
         return _device.CreateGraphicsPipeline(desc);
+    }
+
+    private byte[] CompileStage(PipelineVariantKey pipeline, ShaderStage stage, bool useCache)
+    {
+        ShaderVariantKey key = new(pipeline.ShaderId, pipeline.Pass, stage, pipeline.Permutation);
+        return useCache ? _shaderCache.GetOrCompile(in key) : _shaderCache.CompileFresh(in key);
+    }
+
+    private static ShaderStageRequest? FindStage(ReadOnlySpan<ShaderStageRequest> stages, ShaderStage stage)
+    {
+        for (int i = 0; i < stages.Length; i++)
+        {
+            if (stages[i].Stage == stage)
+            {
+                return stages[i];
+            }
+        }
+
+        return null;
     }
 
     private static (RhiFormat[] ColorFormats, RhiFormat DepthFormat) ResolveTargetFormats(byte targetLayoutId) => targetLayoutId switch

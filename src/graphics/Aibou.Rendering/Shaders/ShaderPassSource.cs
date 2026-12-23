@@ -62,4 +62,6 @@ public sealed record ShaderPassSource
     /// Gets the pipeline kind produced by this pass.
     /// </summary>
     public RhiPipelineKind PipelineKind { get; init; } = RhiPipelineKind.Graphics;
+
+    internal ShaderProgramKeyMetadata? ProgramKeyMetadata { get; init; }
 }

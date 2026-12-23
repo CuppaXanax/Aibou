@@ -43,87 +43,72 @@ public static class RendererBuiltInShaderRequests
         IShaderSourceProvider? fallback = null,
         IShaderGraphEmitter? graphEmitter = null)
     {
-            ArgumentNullException.ThrowIfNull(options);
-            ArgumentException.ThrowIfNullOrWhiteSpace(tier.Name);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tier.Name);
 
-            List<ShaderCompileRequest> requests = [];
-            requests.AddRange(UiOverlay(target, overrides, fallback));
-            requests.AddRange(SpriteBatch(target, overrides, fallback));
-            requests.Add(SpriteBatchUInt(target));
-            RendererPassPlan plan = RendererPassPlan.Create(options, tier, compilerAvailable: true, target);
-            if (!plan.Contains(RendererPassFlags.MainGeometry))
-            {
-                return Array.AsReadOnly(requests.ToArray());
-            }
+        List<ShaderCompileRequest> requests = [];
+        requests.AddRange(UiOverlay(target, overrides, fallback));
+        requests.AddRange(SpriteBatch(target, overrides, fallback));
+        requests.Add(SpriteBatchUInt(target));
+        RendererPassPlan plan = RendererPassPlan.Create(options, tier, compilerAvailable: true, target);
+        if (!plan.Contains(RendererPassFlags.MainGeometry))
+        {
+            return Array.AsReadOnly(requests.ToArray());
+        }
 
-            BuiltInShaderSources builtIn = graphEmitter is null
-                ? throw new ArgumentNullException(nameof(graphEmitter),
-                    "A graph emitter is required to enumerate the standard renderer's generated scene shader requests.")
-                : new BuiltInShaderSources(graphEmitter, overrides, fallback);
-            AddLightingProgram(BuiltInShaders.LightingPrograms.Sky);
-            AddLightingProgram(BuiltInShaders.LightingPrograms.Composite);
+        // Scene, shadow and RSM stages are material variants, not standalone programs.
+        AddLightingProgram(BuiltInShaders.LightingPrograms.Sky);
+        AddLightingProgram(BuiltInShaders.LightingPrograms.Composite);
 
-            string main = builtIn.MainScene;
-            Add(requests, "AibouMainVS", main, "MainVS", ShaderStage.Vertex);
-            Add(requests, "AibouMainPS", main, "MainPS", ShaderStage.Pixel);
+        if (plan.Contains(RendererPassFlags.ProbeGi))
+        {
+            AddLightingProgram(BuiltInShaders.LightingPrograms.GiUpdate);
+        }
 
-            string shadow = builtIn.ShadowCaster;
-            Add(requests, "AibouShadowVS", shadow, "ShadowVS", ShaderStage.Vertex);
-            if (plan.Contains(RendererPassFlags.ProbeGi))
-            {
-                string rsm = builtIn.RsmCaster;
-                Add(requests, "AibouRsmVS", rsm, "RsmVS", ShaderStage.Vertex);
-                Add(requests, "AibouRsmPS", rsm, "RsmPS", ShaderStage.Pixel);
-                AddLightingProgram(BuiltInShaders.LightingPrograms.GiUpdate);
-            }
+        if (plan.Contains(RendererPassFlags.ClusterLightCull))
+        {
+            requests.Add(ClusterBuildShader.Module.CreateShaderCompileRequest(target, "ClusterBuildCS", "AibouClusterBuildCS"));
+            requests.Add(ClusterCullShader.Module.CreateShaderCompileRequest(target, "ClusterCullCS", "AibouClusterCullCS"));
+        }
+        if (plan.Contains(RendererPassFlags.SkinCache))
+        {
+            requests.Add(SkinCacheComputeShader.Module.CreateShaderCompileRequest(target, "SkinCacheCS", "AibouSkinCacheCS"));
+        }
 
-            if (plan.Contains(RendererPassFlags.ClusterLightCull))
+        requests.AddRange(PostProcess(target, overrides, fallback));
+        if (plan.Contains(RendererPassFlags.Sky))
+        {
+            AddLightingProgram(BuiltInShaders.LightingPrograms.IblBake);
+        }
+        if (plan.Contains(RendererPassFlags.Ssao))
+        {
+            AddLightingProgram(BuiltInShaders.LightingPrograms.Gtao);
+            AddLightingProgram(BuiltInShaders.LightingPrograms.AoBlur);
+        }
+        if (plan.Contains(RendererPassFlags.RayTracedShadows))
+        {
+            requests.Add(RayTracedShadowsShader.Module.CreateShaderCompileRequest(target, "RayTracedShadowsCS", "AibouRayTracedShadowsCS"));
+        }
+        if (plan.Contains(RendererPassFlags.RayTracedReflections))
+        {
+            requests.Add(RayTracedReflectionsShader.Module.CreateShaderCompileRequest(target, "RayTracedReflectionsCS", "AibouRayTracedReflectionsCS"));
+        }
+        foreach (var effect in Effects)
+        {
+            if (plan.Contains(effect.Flag))
             {
-                requests.Add(ClusterBuildShader.Module.CreateShaderCompileRequest(target, "ClusterBuildCS", "AibouClusterBuildCS"));
-                requests.Add(ClusterCullShader.Module.CreateShaderCompileRequest(target, "ClusterCullCS", "AibouClusterCullCS"));
+                requests.AddRange(Pair(effect.Module, target, effect.Name, effect.Entry, overrides, fallback));
             }
-            if (plan.Contains(RendererPassFlags.SkinCache))
-            {
-                requests.Add(SkinCacheComputeShader.Module.CreateShaderCompileRequest(target, "SkinCacheCS", "AibouSkinCacheCS"));
-            }
+        }
+        return Array.AsReadOnly(requests
+            .DistinctBy(static request => (request.Name, request.Stage, request.EntryPoint, request.Source))
+            .OrderBy(static request => request.Name, StringComparer.Ordinal)
+            .ThenBy(static request => request.Stage)
+            .ToArray());
 
-            string post = BuiltInShaders.ResolveSource(BuiltInShaders.PostProcessLogicalPath, target,
-                BuiltInShaders.PostProcessHlsl, BuiltInShaders.PostProcessWgsl, overrides, fallback);
-            Add(requests, "AibouPostVS", post, "PostVS", ShaderStage.Vertex);
-            Add(requests, "AibouPostPS", post, "PostPS", ShaderStage.Pixel);
-            if (plan.Contains(RendererPassFlags.Sky))
-            {
-                AddLightingProgram(BuiltInShaders.LightingPrograms.IblBake);
-            }
-            if (plan.Contains(RendererPassFlags.Ssao))
-            {
-                AddLightingProgram(BuiltInShaders.LightingPrograms.Gtao);
-                AddLightingProgram(BuiltInShaders.LightingPrograms.AoBlur);
-            }
-            if (plan.Contains(RendererPassFlags.RayTracedShadows))
-            {
-                requests.Add(RayTracedShadowsShader.Module.CreateShaderCompileRequest(target, "RayTracedShadowsCS", "AibouRayTracedShadowsCS"));
-            }
-            if (plan.Contains(RendererPassFlags.RayTracedReflections))
-            {
-                requests.Add(RayTracedReflectionsShader.Module.CreateShaderCompileRequest(target, "RayTracedReflectionsCS", "AibouRayTracedReflectionsCS"));
-            }
-            foreach (var effect in Effects)
-            {
-                if (plan.Contains(effect.Flag))
-                {
-                    requests.AddRange(Pair(effect.Module, target, effect.Name, effect.Entry, overrides, fallback));
-                }
-            }
-            return Array.AsReadOnly(requests
-                .DistinctBy(static request => (request.Name, request.Stage, request.EntryPoint, request.Source))
-                .OrderBy(static request => request.Name, StringComparer.Ordinal)
-                .ThenBy(static request => request.Stage)
-                .ToArray());
-
-            void AddLightingProgram(ShaderProgramReference program) =>
-                requests.AddRange(BuiltInShaders.Lighting.CreateGraphicsProgramRequests(
-                    target, program, "AibouLighting", overrides: overrides, fallback: fallback));
+        void AddLightingProgram(ShaderProgramReference program) =>
+            requests.AddRange(BuiltInShaders.Lighting.CreateGraphicsProgramRequests(
+                target, program, "AibouLighting", overrides: overrides, fallback: fallback));
     }
 
     private static readonly (RendererPassFlags Flag, GeneratedShaderModule Module, string Name, string Entry)[] Effects =
@@ -154,27 +139,18 @@ public static class RendererBuiltInShaderRequests
         throw new ArgumentOutOfRangeException(nameof(flag));
     }
 
+    internal static ShaderCompileRequest[] PostProcess(
+        RhiShaderTarget target, IShaderSourceProvider? overrides, IShaderSourceProvider? fallback = null) =>
+        Pair(BuiltInShaders.PostProcess, target, "AibouPost", "Post", overrides, fallback);
+
     private static ShaderCompileRequest[] Pair(GeneratedShaderModule module, RhiShaderTarget target,
         string name, string entry, IShaderSourceProvider? overrides, IShaderSourceProvider? fallback)
     {
         var vs = module.CreateShaderCompileRequest(target, entry + "VS", name + "VS");
         var ps = module.CreateShaderCompileRequest(target, entry + "PS", name + "PS");
-        string path = module.GetArtifact(target.IsWgsl ? ShaderLanguage.Wgsl : ShaderLanguage.Hlsl)!.LogicalPath;
-        if ((overrides != null && overrides.TryReadSource(path, out string source)) ||
-            (fallback != null && fallback.TryReadSource(path, out source)))
-        {
-            vs = vs with { Source = source };
-            ps = ps with { Source = source };
-        }
-        return [vs, ps];
+        return [
+            GeneratedShaderModuleCompilation.ApplySourceProviders(module, target, vs, overrides, fallback),
+            GeneratedShaderModuleCompilation.ApplySourceProviders(module, target, ps, overrides, fallback)
+        ];
     }
-
-    private static void Add(
-        List<ShaderCompileRequest> requests,
-        string name,
-        string source,
-        string entryPoint,
-        ShaderStage stage) =>
-        requests.Add(new ShaderCompileRequest(name, source, entryPoint, stage));
-
 }

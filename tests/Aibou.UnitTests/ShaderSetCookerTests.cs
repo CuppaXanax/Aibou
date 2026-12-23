@@ -259,9 +259,12 @@ public sealed class ShaderSetCookerTests
         ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", archiveBytes);
 
         Assert.Empty(set.EnumeratePipelineVariants());
-        Assert.Contains(archive.VariantIdentities, identity => identity.Contains("AibouUiVS", StringComparison.Ordinal));
-        Assert.Contains(archive.VariantIdentities, identity => identity.Contains("AibouSpriteVS", StringComparison.Ordinal));
-        Assert.Contains(archive.VariantIdentities, identity => identity.Contains("AibouSpriteUIntPS", StringComparison.Ordinal));
+        foreach (var request in RendererBuiltInShaderRequests.UiOverlay(RhiShaderTarget.Wgsl)
+            .Concat(RendererBuiltInShaderRequests.SpriteBatch(RhiShaderTarget.Wgsl))
+            .Append(RendererBuiltInShaderRequests.SpriteBatchUInt(RhiShaderTarget.Wgsl)))
+        {
+            Assert.NotEmpty(archive.Compile(request).Bytecode);
+        }
     }
 
     [Fact]
@@ -328,15 +331,10 @@ public sealed class ShaderSetCookerTests
             new PrecompiledWgslShaderCompiler());
         ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", bytes);
 
-        ShaderCompileResult result = archive.Compile(new ShaderCompileRequest(
-            "TestGeneratedRequest",
-            source,
-            "Extra",
-            ShaderStage.Compute,
-            defines,
-            TargetProfile: RhiShaderTarget.Wgsl.Profile));
+        ShaderCompileResult result = archive.Compile(module.CreateShaderCompileRequest(
+            RhiShaderTarget.Wgsl, "Extra", "OtherDebugLabel", defines));
         Assert.NotEmpty(result.Bytecode);
-        Assert.Contains(archive.VariantIdentities, identity => identity.StartsWith("source:TestGeneratedRequest:", StringComparison.Ordinal));
+        Assert.Single(archive.VariantIdentities);
     }
 
     [Fact]
@@ -389,8 +387,9 @@ public sealed class ShaderSetCookerTests
             new PrecompiledWgslShaderCompiler());
         ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", bytes);
 
-        Assert.Contains(archive.VariantIdentities, identity => identity.StartsWith("source:KeepAlive:", StringComparison.Ordinal));
-        Assert.DoesNotContain(archive.VariantIdentities, identity => identity.StartsWith("source:BindlessModule:", StringComparison.Ordinal));
+        Assert.Single(archive.VariantIdentities);
+        Assert.NotEmpty(archive.Compile(new ShaderCompileRequest(
+            "KeepAlive", "@compute @workgroup_size(1) fn KeepAlive() {}", "KeepAlive", ShaderStage.Compute)).Bytecode);
 
         ShaderSet sm66Set = new(
             [],

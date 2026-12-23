@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace Aibou.Shaders;
 
@@ -143,6 +145,98 @@ public sealed class GeneratedShaderModule
     /// <returns>The matching artifact, or <see langword="null"/> if absent.</returns>
     public GeneratedShaderArtifact? GetArtifact(ShaderLanguage language) =>
         TryGetArtifact(language, out GeneratedShaderArtifact? artifact) ? artifact : null;
+
+    /// <summary>Selects the first explicitly linked entry implementation supported by the given capabilities.</summary>
+    public bool TryResolveEntry(
+        Contracts.ShaderEntryReference entry,
+        ShaderFeature availableFeatures,
+        [NotNullWhen(true)] out GeneratedShaderEntry? selected)
+    {
+        selected = null;
+        if (Contract is null || !string.Equals(entry.ContractAssetId.ToString("D"), Contract.AssetId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string currentId = entry.EntryId.ToString("D");
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        while (visited.Add(currentId))
+        {
+            GeneratedShaderEntry? candidate = Entries.FirstOrDefault(value =>
+                string.Equals(value.AssetId, currentId, StringComparison.Ordinal));
+            if (candidate is null || candidate.Stage != entry.Stage)
+            {
+                return false;
+            }
+
+            if ((candidate.RequiredFeatures & availableFeatures) == candidate.RequiredFeatures)
+            {
+                selected = candidate;
+                return true;
+            }
+
+            if (string.IsNullOrEmpty(candidate.FallbackEntryId))
+            {
+                return false;
+            }
+
+            currentId = candidate.FallbackEntryId;
+        }
+
+        return false;
+    }
+
+    /// <summary>Selects an explicit entry implementation and its generated artifact for the target device.</summary>
+    public bool TrySelectArtifact(
+        ShaderLanguage language,
+        Contracts.ShaderEntryReference entry,
+        ShaderFeature availableFeatures,
+        [NotNullWhen(true)] out GeneratedShaderEntry? selectedEntry,
+        [NotNullWhen(true)] out GeneratedShaderArtifact? artifact)
+    {
+        selectedEntry = null;
+        artifact = null;
+        if (Contract is null || !string.Equals(entry.ContractAssetId.ToString("D"), Contract.AssetId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string currentId = entry.EntryId.ToString("D");
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        while (visited.Add(currentId))
+        {
+            GeneratedShaderEntry? candidateEntry = Entries.FirstOrDefault(value =>
+                string.Equals(value.AssetId, currentId, StringComparison.Ordinal));
+            if (candidateEntry is null || candidateEntry.Stage != entry.Stage)
+            {
+                return false;
+            }
+
+            if ((candidateEntry.RequiredFeatures & availableFeatures) == candidateEntry.RequiredFeatures)
+            {
+                GeneratedShaderArtifact? selectedArtifact = Artifacts
+                    .Where(candidate => candidate.Language == language &&
+                                        candidate.EntryIds.Count == 1 &&
+                                        candidate.EntryIds.Contains(candidateEntry.AssetId, StringComparer.Ordinal))
+                    .FirstOrDefault();
+                if (selectedArtifact is not null)
+                {
+                    selectedEntry = candidateEntry;
+                    artifact = selectedArtifact;
+                    return true;
+                }
+            }
+
+            if (string.IsNullOrEmpty(candidateEntry.FallbackEntryId))
+            {
+                return false;
+            }
+
+            currentId = candidateEntry.FallbackEntryId;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Finds an entry point by name.

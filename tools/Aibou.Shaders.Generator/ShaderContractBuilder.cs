@@ -52,6 +52,13 @@ namespace Aibou.Shaders.Generator
                     canEmit = false;
                 }
             }
+            var entryIdsByName = methods
+                .GroupBy(method => method.Name, StringComparer.Ordinal)
+                .Where(group => group.Count() == 1)
+                .ToDictionary(
+                    group => group.Key,
+                    group => ShaderStableIds.ForSymbol(group.Single(), "entry/" + contractId + "/" + group.Key, context),
+                    StringComparer.Ordinal);
 
             if (sourceModule)
             {
@@ -90,7 +97,22 @@ namespace Aibou.Shaders.Generator
                 IMethodSymbol method = methods[i];
                 EntryInfo entry = entries[i];
                 string entryId = ShaderStableIds.ForSymbol(method, "entry/" + contractId + "/" + method.Name, context);
-                entry = entry with { AssetId = entryId };
+                AttributeData? entryAttribute = TranslationContext.GetAttribute(method, "ShaderEntryAttribute");
+                string? fallbackName = entryAttribute?.NamedArguments
+                    .FirstOrDefault(argument => argument.Key == "FallbackEntry").Value.Value as string;
+                string? fallbackEntryId = null;
+                if (fallbackName is { Length: > 0 })
+                {
+                    if (!entryIdsByName.TryGetValue(fallbackName, out fallbackEntryId) ||
+                        !methods.Any(candidate => string.Equals(candidate.Name, fallbackName, StringComparison.Ordinal) &&
+                                                  CandidateStage(candidate) == entry.Stage))
+                    {
+                        context.Report("AIBOU095", "Fallback entry '" + fallbackName + "' must name one existing entry of the same stage", method.Locations.FirstOrDefault());
+                        canEmit = false;
+                    }
+                }
+
+                entry = entry with { AssetId = entryId, FallbackEntryId = fallbackEntryId };
                 entriesWithIds.Add(entry);
 
                 HashSet<IFieldSymbol> referencedResources = new(SymbolEqualityComparer.Default);
@@ -147,8 +169,11 @@ namespace Aibou.Shaders.Generator
                     entry.Y,
                     entry.Z,
                     entryResourceIds.ToArray(),
-                    entryDependencyIds.ToArray()));
+                    entryDependencyIds.ToArray(),
+                    entry.FallbackEntryId));
             }
+
+            ValidateFallbacks(entryDescriptors, context, ref canEmit);
 
             foreach (ShaderResourceDescriptor resource in resourcesById.Values.ToArray())
             {
@@ -243,6 +268,60 @@ namespace Aibou.Shaders.Generator
                 hasPass,
                 canEmit);
         }
+
+        private static int CandidateStage(IMethodSymbol method)
+        {
+            AttributeData? attribute = TranslationContext.GetAttribute(method, "ShaderEntryAttribute");
+            return attribute?.ConstructorArguments.Length > 0 && attribute.ConstructorArguments[0].Value is int stage
+                ? stage
+                : 0;
+        }
+
+        private static void ValidateFallbacks(
+            IReadOnlyList<ShaderContractEntry> entries,
+            TranslationContext context,
+            ref bool canEmit)
+        {
+            var byId = entries.ToDictionary(entry => entry.AssetId, StringComparer.Ordinal);
+            foreach (ShaderContractEntry entry in entries.Where(entry => entry.FallbackEntryId is not null))
+            {
+                if (!byId.TryGetValue(entry.FallbackEntryId!, out ShaderContractEntry? fallback) ||
+                    fallback.Stage != entry.Stage ||
+                    !CompatibleSignature(entry.Signature, fallback.Signature) ||
+                    (fallback.RequiredFeatures & entry.RequiredFeatures) != fallback.RequiredFeatures)
+                {
+                    context.Report("AIBOU095",
+                        "Fallback for entry '" + entry.Name + "' must have a compatible interface and no additional feature requirements",
+                        Location.None);
+                    canEmit = false;
+                }
+
+                var visited = new HashSet<string>(StringComparer.Ordinal) { entry.AssetId };
+                ShaderContractEntry? current = entry;
+                while (current?.FallbackEntryId is { } nextId && byId.TryGetValue(nextId, out current))
+                {
+                    if (!visited.Add(current.AssetId))
+                    {
+                        context.Report("AIBOU095", "Fallback chain for entry '" + entry.Name + "' contains a cycle", Location.None);
+                        canEmit = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        private static bool CompatibleSignature(ShaderStageSignature left, ShaderStageSignature right) =>
+            CompatibleVariables(left.Inputs, right.Inputs) && CompatibleVariables(left.Outputs, right.Outputs);
+
+        private static bool CompatibleVariables(
+            IReadOnlyList<ShaderInterfaceVariable> left,
+            IReadOnlyList<ShaderInterfaceVariable> right) =>
+            left.Count == right.Count && left.Zip(right, (a, b) =>
+                string.Equals(a.Semantic, b.Semantic, StringComparison.Ordinal) &&
+                string.Equals(a.Type, b.Type, StringComparison.Ordinal) &&
+                a.Location == b.Location &&
+                string.Equals(a.Interpolation, b.Interpolation, StringComparison.Ordinal) &&
+                string.Equals(a.SystemValue, b.SystemValue, StringComparison.Ordinal)).All(equal => equal);
 
         private static List<ProgramInfo> BuildPrograms(
             INamedTypeSymbol type,

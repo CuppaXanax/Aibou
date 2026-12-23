@@ -1,15 +1,59 @@
 using System.Text;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
+using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
+using Aibou.Shaders.Cooker;
 using Xunit;
 
 namespace Aibou.UnitTests;
 
 public sealed class GeneratedShaderModuleCompilationTests
 {
+    [Fact]
+    public void DeviceSelectsOnlyTheDeclaredFallbackAndReplaysItsCookedKey()
+    {
+        const string id = "00000000-0000-0000-0000-000000000001";
+        const string wave = "00000000-0000-0000-0000-000000000002";
+        const string basic = "00000000-0000-0000-0000-000000000003";
+        var contract = new ShaderContract(id, "Compute", ShaderContractKind.Program, [
+            new(wave, "Fast", ShaderContractStage.Compute, new(), (uint)ShaderFeature.WaveOperations, fallbackEntryId: basic),
+            new(basic, "Basic", ShaderContractStage.Compute, new())
+        ]);
+        var module = new GeneratedShaderModule("Compute", [
+            new(ShaderLanguage.Hlsl, "wave", "fast", fingerprint: "wave-v1", entryIds: [wave]),
+            new(ShaderLanguage.Hlsl, "portable", "basic", fingerprint: "basic-v1", entryIds: [basic])
+        ], [
+            new("Fast", ShaderStageKind.Compute, RequiredFeatures: ShaderFeature.WaveOperations, AssetId: wave, FallbackEntryId: basic),
+            new("Basic", ShaderStageKind.Compute, AssetId: basic)
+        ], ShaderFeature.None, contract);
+        var target = RhiShaderTarget.Hlsl6_6;
+        var fast = new ShaderEntryReference(Guid.Parse(id), Guid.Parse(wave), ShaderStageKind.Compute);
+        using var device = CreateCapabilityTestDevice(target, new("Base", 0, false, 6, 0, 0, 0, 0, false, false));
+        var selected = module.CreateShaderCompileRequest(device, fast);
+        Assert.Equal("Basic", selected.EntryPoint);
+        Assert.Equal(selected, module.CreateShaderCompileRequest(device, "Fast"));
+        Assert.Equal("Fast", module.CreateShaderCompileRequest(target, fast).EntryPoint);
+        var archive = ShaderVariantArchive.Capture("dxil", new SourceEchoCompiler());
+        archive.Compile(module.CreateShaderCompileRequest(target, fast));
+        var incomplete = ShaderVariantArchive.Open("dxil", archive.ToArray());
+        Assert.Throws<InvalidOperationException>(() => incomplete.Compile(selected));
+        archive.Compile(module.CreateShaderCompileRequest(target, "Basic"));
+        var complete = ShaderVariantArchive.Open("dxil", archive.ToArray());
+        Assert.Equal("portable", Encoding.UTF8.GetString(complete.Compile(selected with { Source = "" }).Bytecode));
+
+        var defines = new Dictionary<string, string> { ["DETAIL"] = "1" };
+        ShaderSet set = new([], [], [new("desktop", ShaderCapabilityFlags.None, [])],
+            extraGeneratedShaderEntries: [new(module, "Fast", Defines: defines)]);
+        var cooked = ShaderVariantArchive.Open("dxil", ShaderSetCooker.Cook(
+            set, "dxil", target, new InMemoryShaderSourceProvider(), new SourceEchoCompiler()));
+        Assert.Equal("portable", Encoding.UTF8.GetString(cooked.Compile(selected with { Defines = defines }).Bytecode));
+        Assert.Throws<InvalidOperationException>(() => cooked.Compile(selected));
+    }
+
     [Fact]
     public void CreateCompileRequest_SelectsTargetArtifactAndPreservesModuleIdentity()
     {
@@ -124,12 +168,11 @@ public sealed class GeneratedShaderModuleCompilationTests
 
         Assert.True(second.FromCache);
         Assert.Equal(first.PermutationKey, second.PermutationKey);
-        string identity = Assert.Single(archive.VariantIdentities);
-        Assert.StartsWith("source:GeneratedModule:", identity);
+        Assert.Single(archive.VariantIdentities);
 
         byte[] packagedBytes = archive.ToArray();
         ShaderVariantArchive packaged = ShaderVariantArchive.Open("wgsl", packagedBytes);
-        ShaderCompileRequest sameRequest = module.CreateShaderCompileRequest(device, "Main");
+        ShaderCompileRequest sameRequest = module.CreateShaderCompileRequest(device, "Main", "NewLabel");
         Assert.Equal(first.Bytecode, packaged.Compile(sameRequest).Bytecode);
     }
 

@@ -369,10 +369,10 @@ public sealed class ShaderGeneratorTests
         Assert.Contains("\"6_6\"", run.Source("AtomShader"));
         string generated = run.Source("AtomShader");
         Assert.Contains(
-            "GeneratedShaderEntry(\"MainCS\", (global::Aibou.Shaders.ShaderStageKind)2, 64, 1, 1, (global::Aibou.Shaders.ShaderFeature)1)",
+            "GeneratedShaderEntry(\"MainCS\", (global::Aibou.Shaders.ShaderStageKind)2, 64, 1, 1, (global::Aibou.Shaders.ShaderFeature)1,",
             generated);
         Assert.Contains(
-            "GeneratedShaderEntry(\"SafeCS\", (global::Aibou.Shaders.ShaderStageKind)2, 64, 1, 1, (global::Aibou.Shaders.ShaderFeature)0)",
+            "GeneratedShaderEntry(\"SafeCS\", (global::Aibou.Shaders.ShaderStageKind)2, 64, 1, 1, (global::Aibou.Shaders.ShaderFeature)0,",
             generated);
     }
 

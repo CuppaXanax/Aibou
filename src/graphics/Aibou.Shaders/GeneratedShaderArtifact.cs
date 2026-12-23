@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace Aibou.Shaders;
 
 /// <summary>
@@ -13,12 +17,16 @@ public sealed class GeneratedShaderArtifact
     /// <param name="logicalPath">The logical path used to resolve the artifact.</param>
     /// <param name="profile">An optional language-specific version or profile.</param>
     /// <param name="bindings">An optional resource binding manifest for this artifact.</param>
+    /// <param name="fingerprint">The deterministic generator-computed artifact fingerprint.</param>
+    /// <param name="entryIds">The stable shader entries implemented by this artifact.</param>
     public GeneratedShaderArtifact(
         ShaderLanguage language,
         string source,
         string logicalPath,
         string? profile = null,
-        IReadOnlyList<ShaderBindingEntry>? bindings = null)
+        IReadOnlyList<ShaderBindingEntry>? bindings = null,
+        string? fingerprint = null,
+        IReadOnlyList<string>? entryIds = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(logicalPath);
@@ -27,6 +35,8 @@ public sealed class GeneratedShaderArtifact
         LogicalPath = logicalPath;
         Profile = profile;
         Bindings = bindings;
+        Fingerprint = fingerprint;
+        EntryIds = entryIds is null ? Array.Empty<string>() : Array.AsReadOnly(entryIds.ToArray());
     }
 
     /// <summary>
@@ -53,4 +63,13 @@ public sealed class GeneratedShaderArtifact
     /// Gets the optional resource binding manifest.
     /// </summary>
     public IReadOnlyList<ShaderBindingEntry>? Bindings { get; }
+
+    /// <summary>
+    /// Gets the generator-computed, deterministic fingerprint for this representation.
+    /// </summary>
+    /// <remarks>The fingerprint is precomputed so packaged consumers do not need to hash source text.</remarks>
+    public string? Fingerprint { get; }
+
+    /// <summary>Gets the stable shader entry identities implemented by this representation.</summary>
+    public IReadOnlyList<string> EntryIds { get; }
 }

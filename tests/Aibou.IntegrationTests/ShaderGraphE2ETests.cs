@@ -86,7 +86,14 @@ public sealed class ShaderGraphE2ETests
                     var vsKey = new ShaderVariantKey(asset.Id, pass, ShaderStage.Vertex, perm);
                     var psKey = new ShaderVariantKey(asset.Id, pass, ShaderStage.Pixel, perm);
                     Assert.NotEmpty(lib.VariantCache.GetOrCompile(in vsKey));
-                    Assert.NotEmpty(lib.VariantCache.GetOrCompile(in psKey));
+                    if (pass == ShaderPassId.ShadowCaster && !perm.FeatureFlags.HasFlag(ShaderFeatureFlags.AlphaTest))
+                    {
+                        Assert.Throws<InvalidOperationException>(() => lib.VariantCache.GetOrCompile(in psKey));
+                    }
+                    else
+                    {
+                        Assert.NotEmpty(lib.VariantCache.GetOrCompile(in psKey));
+                    }
                 }
             }
         }

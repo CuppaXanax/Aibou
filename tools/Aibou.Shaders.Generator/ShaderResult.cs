@@ -1,9 +1,51 @@
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+
 namespace Aibou.Shaders.Generator
 {
     /// <summary>
     /// Describes a generated shader entry point.
     /// </summary>
-    internal sealed record EntryInfo(string Name, int Stage, int X, int Y, int Z, int RequiredFeatures, string AssetId = "");
+    internal sealed record EntryInfo(
+        string Name,
+        int Stage,
+        int X,
+        int Y,
+        int Z,
+        int RequiredFeatures,
+        string AssetId = "",
+        string? FallbackEntryId = null);
+
+    internal sealed record EntryArtifactInfo(
+        int Language,
+        string Source,
+        string LogicalPath,
+        string? Profile,
+        string Fingerprint,
+        string EntryId,
+        EquatableArray<BindingInfo> Bindings);
+
+    internal static class ShaderArtifactFingerprint
+    {
+        public static string Compute(int language, string? profile, string source, System.Collections.Generic.IEnumerable<string> entryIds)
+        {
+            string input = "AibouShaderArtifact/v1\0" +
+                language.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\0" +
+                (profile ?? string.Empty) + "\0" +
+                string.Join("\0", entryIds.OrderBy(id => id, System.StringComparer.Ordinal)) + "\0" +
+                source;
+            using SHA256 sha = SHA256.Create();
+            byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(input));
+            var result = new StringBuilder("sha256:");
+            foreach (byte value in hash)
+            {
+                result.Append(value.ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            return result.ToString();
+        }
+    }
 
     internal sealed record ProgramInfo(
         string AssetId,
@@ -39,5 +81,6 @@ namespace Aibou.Shaders.Generator
         EquatableArray<ProgramInfo> Programs = default,
         EquatableArray<SurfaceInfo> Surfaces = default,
         bool HasPass = false,
-        EquatableArray<string> StableIds = default);
+        EquatableArray<string> StableIds = default,
+        EquatableArray<EntryArtifactInfo> EntryArtifacts = default);
 }

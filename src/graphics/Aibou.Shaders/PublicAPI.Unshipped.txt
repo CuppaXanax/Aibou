@@ -16,15 +16,12 @@ Aibou.Shaders.ShaderSurfaceAttribute.AssetId.set -> void
 Aibou.Shaders.ShaderSurfaceAttribute.Name.get -> string!
 Aibou.Shaders.ShaderSurfaceAttribute.ProgramNames.get -> string![]!
 Aibou.Shaders.Contracts.ShaderCompatibility
-Aibou.Shaders.Contracts.ShaderCompatibility.ShaderCompatibility(int minimumReaderVersion = 1, int maximumReaderVersion = 1, string? minimumHlslProfile = null) -> void
 Aibou.Shaders.Contracts.ShaderCompatibility.MaximumReaderVersion.get -> int
 Aibou.Shaders.Contracts.ShaderCompatibility.MinimumHlslProfile.get -> string?
 Aibou.Shaders.Contracts.ShaderCompatibility.MinimumReaderVersion.get -> int
 Aibou.Shaders.Contracts.ShaderContract
-Aibou.Shaders.Contracts.ShaderContract.ShaderContract(string! assetId, string! name, Aibou.Shaders.Contracts.ShaderContractKind kind, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderContractEntry!>? entries = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderResourceDescriptor!>? resources = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderDependency!>? dependencies = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderVariantDomain!>? variantDomains = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderProgramDescriptor!>? programs = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderSurfaceDescriptor!>? surfaces = null, string? logicalPath = null, Aibou.Shaders.Contracts.ShaderCompatibility? compatibility = null, int schemaVersion = 1, uint requiredFeatures = 0) -> void
 Aibou.Shaders.Contracts.ShaderContract.AssetId.get -> string!
 Aibou.Shaders.Contracts.ShaderContract.Compatibility.get -> Aibou.Shaders.Contracts.ShaderCompatibility!
-const Aibou.Shaders.Contracts.ShaderContract.CurrentSchemaVersion = 1 -> int
 Aibou.Shaders.Contracts.ShaderContract.Dependencies.get -> System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderDependency!>!
 Aibou.Shaders.Contracts.ShaderContract.Entries.get -> System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderContractEntry!>!
 Aibou.Shaders.Contracts.ShaderContract.FindEntry(string! assetId) -> Aibou.Shaders.Contracts.ShaderContractEntry?
@@ -43,14 +40,12 @@ Aibou.Shaders.Contracts.ShaderContract.SchemaVersion.get -> int
 Aibou.Shaders.Contracts.ShaderContract.Surfaces.get -> System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderSurfaceDescriptor!>!
 Aibou.Shaders.Contracts.ShaderContract.VariantDomains.get -> System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderVariantDomain!>!
 Aibou.Shaders.Contracts.ShaderContractCodec
-const Aibou.Shaders.Contracts.ShaderContractCodec.CurrentSchemaVersion = 1 -> int
 static Aibou.Shaders.Contracts.ShaderContractCodec.Deserialize(string! json) -> Aibou.Shaders.Contracts.ShaderContract!
 static Aibou.Shaders.Contracts.ShaderContractCodec.IsCompatible(int schemaVersion) -> bool
 static Aibou.Shaders.Contracts.ShaderContractCodec.IsCompatible(Aibou.Shaders.Contracts.ShaderContract! contract) -> bool
 static Aibou.Shaders.Contracts.ShaderContractCodec.Serialize(Aibou.Shaders.Contracts.ShaderContract! contract) -> string!
 static Aibou.Shaders.Contracts.ShaderContractCodec.TryParseStableId(string? value, out System.Guid assetId) -> bool
 Aibou.Shaders.Contracts.ShaderContractEntry
-Aibou.Shaders.Contracts.ShaderContractEntry.ShaderContractEntry(string! assetId, string! name, Aibou.Shaders.Contracts.ShaderContractStage stage, Aibou.Shaders.Contracts.ShaderStageSignature! signature, uint requiredFeatures = 0, int threadGroupSizeX = 0, int threadGroupSizeY = 0, int threadGroupSizeZ = 0, System.Collections.Generic.IReadOnlyList<string!>? resourceIds = null, System.Collections.Generic.IReadOnlyList<string!>? dependencyIds = null) -> void
 Aibou.Shaders.Contracts.ShaderContractEntry.AssetId.get -> string!
 Aibou.Shaders.Contracts.ShaderContractEntry.DependencyIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Aibou.Shaders.Contracts.ShaderContractEntry.Name.get -> string!
@@ -1393,13 +1388,11 @@ Aibou.Shaders.Float4x4.this[int row].get -> Aibou.Shaders.Float4
 Aibou.Shaders.Float4x4.this[int row].set -> void
 Aibou.Shaders.GeneratedShaderArtifact
 Aibou.Shaders.GeneratedShaderArtifact.Bindings.get -> System.Collections.Generic.IReadOnlyList<Aibou.Shaders.ShaderBindingEntry>?
-Aibou.Shaders.GeneratedShaderArtifact.GeneratedShaderArtifact(Aibou.Shaders.ShaderLanguage language, string! source, string! logicalPath, string? profile = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.ShaderBindingEntry>? bindings = null) -> void
 Aibou.Shaders.GeneratedShaderArtifact.Language.get -> Aibou.Shaders.ShaderLanguage
 Aibou.Shaders.GeneratedShaderArtifact.LogicalPath.get -> string!
 Aibou.Shaders.GeneratedShaderArtifact.Profile.get -> string?
 Aibou.Shaders.GeneratedShaderArtifact.Source.get -> string!
 Aibou.Shaders.GeneratedShaderEntry
-Aibou.Shaders.GeneratedShaderEntry.GeneratedShaderEntry(string! Name, Aibou.Shaders.ShaderStageKind Stage, int ThreadGroupSizeX = 0, int ThreadGroupSizeY = 0, int ThreadGroupSizeZ = 0, Aibou.Shaders.ShaderFeature RequiredFeatures = Aibou.Shaders.ShaderFeature.None) -> void
 Aibou.Shaders.GeneratedShaderEntry.Name.get -> string!
 Aibou.Shaders.GeneratedShaderEntry.Name.init -> void
 Aibou.Shaders.GeneratedShaderEntry.RequiredFeatures.get -> Aibou.Shaders.ShaderFeature
@@ -3347,3 +3340,21 @@ static Aibou.Shaders.UInt4.operator |(Aibou.Shaders.UInt4 left, Aibou.Shaders.UI
 static Aibou.Shaders.UInt4.operator |(Aibou.Shaders.UInt4 left, uint right) -> Aibou.Shaders.UInt4
 static Aibou.Shaders.UInt4.operator |(uint left, Aibou.Shaders.UInt4 right) -> Aibou.Shaders.UInt4
 static Aibou.Shaders.UInt4.operator ~(Aibou.Shaders.UInt4 value) -> Aibou.Shaders.UInt4
+Aibou.Shaders.Contracts.ShaderCompatibility.ShaderCompatibility(int minimumReaderVersion = 2, int maximumReaderVersion = 2, string? minimumHlslProfile = null) -> void
+Aibou.Shaders.Contracts.ShaderContract.ShaderContract(string! assetId, string! name, Aibou.Shaders.Contracts.ShaderContractKind kind, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderContractEntry!>? entries = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderResourceDescriptor!>? resources = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderDependency!>? dependencies = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderVariantDomain!>? variantDomains = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderProgramDescriptor!>? programs = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderSurfaceDescriptor!>? surfaces = null, string? logicalPath = null, Aibou.Shaders.Contracts.ShaderCompatibility? compatibility = null, int schemaVersion = 2, uint requiredFeatures = 0) -> void
+Aibou.Shaders.Contracts.ShaderContractEntry.FallbackEntryId.get -> string?
+Aibou.Shaders.Contracts.ShaderContractEntry.ShaderContractEntry(string! assetId, string! name, Aibou.Shaders.Contracts.ShaderContractStage stage, Aibou.Shaders.Contracts.ShaderStageSignature! signature, uint requiredFeatures = 0, int threadGroupSizeX = 0, int threadGroupSizeY = 0, int threadGroupSizeZ = 0, System.Collections.Generic.IReadOnlyList<string!>? resourceIds = null, System.Collections.Generic.IReadOnlyList<string!>? dependencyIds = null, string? fallbackEntryId = null) -> void
+Aibou.Shaders.GeneratedShaderArtifact.EntryIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Aibou.Shaders.GeneratedShaderArtifact.Fingerprint.get -> string?
+Aibou.Shaders.GeneratedShaderArtifact.GeneratedShaderArtifact(Aibou.Shaders.ShaderLanguage language, string! source, string! logicalPath, string? profile = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.ShaderBindingEntry>? bindings = null, string? fingerprint = null, System.Collections.Generic.IReadOnlyList<string!>? entryIds = null) -> void
+Aibou.Shaders.GeneratedShaderEntry.AssetId.get -> string!
+Aibou.Shaders.GeneratedShaderEntry.AssetId.init -> void
+Aibou.Shaders.GeneratedShaderEntry.FallbackEntryId.get -> string?
+Aibou.Shaders.GeneratedShaderEntry.FallbackEntryId.init -> void
+Aibou.Shaders.GeneratedShaderEntry.GeneratedShaderEntry(string! Name, Aibou.Shaders.ShaderStageKind Stage, int ThreadGroupSizeX = 0, int ThreadGroupSizeY = 0, int ThreadGroupSizeZ = 0, Aibou.Shaders.ShaderFeature RequiredFeatures = Aibou.Shaders.ShaderFeature.None, string! AssetId = "", string? FallbackEntryId = null) -> void
+Aibou.Shaders.GeneratedShaderModule.TryResolveEntry(Aibou.Shaders.Contracts.ShaderEntryReference entry, Aibou.Shaders.ShaderFeature availableFeatures, out Aibou.Shaders.GeneratedShaderEntry? selected) -> bool
+Aibou.Shaders.GeneratedShaderModule.TrySelectArtifact(Aibou.Shaders.ShaderLanguage language, Aibou.Shaders.Contracts.ShaderEntryReference entry, Aibou.Shaders.ShaderFeature availableFeatures, out Aibou.Shaders.GeneratedShaderEntry? selectedEntry, out Aibou.Shaders.GeneratedShaderArtifact? artifact) -> bool
+Aibou.Shaders.ShaderEntryAttribute.FallbackEntry.get -> string?
+Aibou.Shaders.ShaderEntryAttribute.FallbackEntry.set -> void
+const Aibou.Shaders.Contracts.ShaderContract.CurrentSchemaVersion = 2 -> int
+const Aibou.Shaders.Contracts.ShaderContractCodec.CurrentSchemaVersion = 2 -> int

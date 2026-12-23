@@ -149,6 +149,15 @@ namespace Aibou.Shaders.Generator
             isEnabledByDefault: true,
             description: "Adjacent stages in a shader program must have compatible input and output semantics, types, and interpolation.");
 
+        public static readonly DiagnosticDescriptor InvalidFallback = new(
+            "AIBOU095",
+            "Shader entry fallback is invalid",
+            "{0}",
+            Category,
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true,
+            description: "Explicit shader entry fallbacks must form acyclic, stage- and interface-compatible chains that do not add feature requirements.");
+
         public static DiagnosticDescriptor Get(string id) => id switch
         {
             "AIBOU001" => Unsupported,
@@ -161,6 +170,7 @@ namespace Aibou.Shaders.Generator
             "AIBOU092" => InvalidComposition,
             "AIBOU093" => AmbiguousComposition,
             "AIBOU094" => IncompatibleStageInterface,
+            "AIBOU095" => InvalidFallback,
             _ => throw new ArgumentOutOfRangeException(nameof(id)),
         };
     }

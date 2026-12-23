@@ -328,7 +328,10 @@ public sealed class VfxTests
     {
         GeneratedShaderModule module = VfxShaders.ParticleSim;
         Assert.Equal("AibouVfxParticleSim", module.Name);
-        Assert.Equal(2, module.Artifacts.Count);
+        var entry = Assert.Single(module.Entries);
+        Assert.Equal(new[] { ShaderLanguage.Hlsl, ShaderLanguage.Wgsl },
+            module.Artifacts.Where(artifact => artifact.EntryIds.Contains(entry.AssetId))
+                .Select(artifact => artifact.Language).Order());
         foreach (GeneratedShaderArtifact artifact in module.Artifacts)
         {
             Assert.False(string.IsNullOrWhiteSpace(artifact.Source));

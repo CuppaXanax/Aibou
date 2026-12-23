@@ -141,14 +141,9 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
     {
         var device = renderer.RhiDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
-        string postSrc = BuiltInShaders.ResolveSource(
-                BuiltInShaders.PostProcessLogicalPath,
-                device.ShaderTarget,
-                BuiltInShaders.PostProcessHlsl,
-                BuiltInShaders.PostProcessWgsl,
-                renderer.ShaderLibrary?.SourceProvider);
-        var postVs = compiler.Compile(new ShaderCompileRequest("AibouPostVS", postSrc, "PostVS", ShaderStage.Vertex));
-        var postPs = compiler.Compile(new ShaderCompileRequest("AibouPostPS", postSrc, "PostPS", ShaderStage.Pixel));
+        var requests = RendererBuiltInShaderRequests.PostProcess(device.ShaderTarget, renderer.ShaderLibrary?.SourceProvider);
+        var postVs = compiler.Compile(requests[0]);
+        var postPs = compiler.Compile(requests[1]);
         InitializeOverride(renderer, postVs, postPs);
     }
 

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Aibou.Core.Hosting;
 using Aibou.Rhi;
 using Aibou.Rendering.Shaders;
@@ -21,10 +23,8 @@ public static class GeneratedShaderModuleCompilation
     {
         ArgumentNullException.ThrowIfNull(device);
         GeneratedShaderEntry resolved = ShaderProgramContractResolver.ResolveEntry(module, entry);
-        ShaderFeature requiredFeatures = RequiredFeatures(module, resolved);
         ShaderCompileRequest request = CreateTypedCompileRequest(
-            module, device.ShaderTarget, resolved, requiredFeatures, requestName, defines);
-        ValidateDeviceCapabilities(request.EntryPoint, request.Stage, requiredFeatures, device);
+            module, device.ShaderTarget, resolved, requestName, defines, device);
         return ApplySourceProviders(module, device.ShaderTarget, request, overrides, fallback);
     }
 
@@ -37,8 +37,7 @@ public static class GeneratedShaderModuleCompilation
         IReadOnlyDictionary<string, string>? defines = null)
     {
         GeneratedShaderEntry resolved = ShaderProgramContractResolver.ResolveEntry(module, entry);
-        ShaderFeature requiredFeatures = RequiredFeatures(module, resolved);
-        return CreateTypedCompileRequest(module, target, resolved, requiredFeatures, requestName, defines);
+        return CreateTypedCompileRequest(module, target, resolved, requestName, defines);
     }
 
     /// <summary>
@@ -59,14 +58,8 @@ public static class GeneratedShaderModuleCompilation
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(module);
-        ShaderCompileRequest request = module.CreateShaderCompileRequest(
-            device.ShaderTarget,
-            entryPointName,
-            requestName,
-            defines);
-        ValidateDeviceCapabilities(request.EntryPoint, request.Stage,
-            RequiredFeatures(module, module.FindEntry(entryPointName)!), device);
-        return request;
+        return CreateTypedCompileRequest(module, device.ShaderTarget, RequireEntry(module, entryPointName),
+            requestName, defines, device);
     }
 
     /// <summary>
@@ -86,6 +79,11 @@ public static class GeneratedShaderModuleCompilation
         IReadOnlyDictionary<string, string>? defines = null)
     {
         ArgumentNullException.ThrowIfNull(module);
+        return CreateTypedCompileRequest(module, target, RequireEntry(module, entryPointName), requestName, defines);
+    }
+
+    private static GeneratedShaderEntry RequireEntry(GeneratedShaderModule module, string entryPointName)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(entryPointName);
         GeneratedShaderEntry? entry = module.FindEntry(entryPointName);
         if (entry is null)
@@ -95,7 +93,7 @@ public static class GeneratedShaderModuleCompilation
                 nameof(entryPointName));
         }
 
-        return CreateTypedCompileRequest(module, target, entry, RequiredFeatures(module, entry), requestName, defines);
+        return entry;
     }
 
     private static ShaderFeature RequiredFeatures(GeneratedShaderModule module, GeneratedShaderEntry entry) =>
@@ -174,19 +172,15 @@ public static class GeneratedShaderModuleCompilation
         IShaderSourceProvider? fallback = null)
     {
         ArgumentNullException.ThrowIfNull(compiler);
-        IReadOnlyList<ShaderCompileRequest> requests = module.CreateGraphicsProgramRequests(
+        var requests = CreateGraphicsProgramRequestsCore(
+            module,
             device.ShaderTarget,
             program,
             requestNamePrefix,
             defines,
             sourceProvider,
-            fallback);
-        foreach (ShaderCompileRequest request in requests)
-        {
-            GeneratedShaderEntry entry = module.FindEntry(request.EntryPoint)!;
-            ShaderFeature required = RequiredFeatures(module, entry);
-            ValidateDeviceCapabilities(request.EntryPoint, request.Stage, required, device);
-        }
+            fallback,
+            device);
 
         ShaderCompileResult vertexShader = compiler.Compile(requests[0]);
         ShaderCompileResult pixelShader = compiler.Compile(requests[1]);
@@ -205,7 +199,18 @@ public static class GeneratedShaderModuleCompilation
         string? requestNamePrefix = null,
         IReadOnlyDictionary<string, string>? defines = null,
         IShaderSourceProvider? overrides = null,
-        IShaderSourceProvider? fallback = null)
+        IShaderSourceProvider? fallback = null) =>
+        CreateGraphicsProgramRequestsCore(module, target, program, requestNamePrefix, defines, overrides, fallback, null);
+
+    private static System.Collections.ObjectModel.ReadOnlyCollection<ShaderCompileRequest> CreateGraphicsProgramRequestsCore(
+        GeneratedShaderModule module,
+        RhiShaderTarget target,
+        ShaderProgramReference program,
+        string? requestNamePrefix,
+        IReadOnlyDictionary<string, string>? defines,
+        IShaderSourceProvider? overrides,
+        IShaderSourceProvider? fallback,
+        IRhiDevice? device)
     {
         ShaderProgramContractResolver.ResolvedShaderProgram resolved =
             ShaderProgramContractResolver.ResolveProgram(module, program);
@@ -244,15 +249,15 @@ public static class GeneratedShaderModuleCompilation
         return Array.AsReadOnly(new[]
         {
             ApplySourceProviders(module, target,
-                module.CreateShaderCompileRequest(target, FindReference(module, vertex), $"{prefix}_{vertex.Name}", defines),
+                CreateTypedCompileRequest(module, target, vertex, $"{prefix}_{vertex.Name}", defines, device),
                 overrides, fallback),
             ApplySourceProviders(module, target,
-                module.CreateShaderCompileRequest(target, FindReference(module, pixel), $"{prefix}_{pixel.Name}", defines),
+                CreateTypedCompileRequest(module, target, pixel, $"{prefix}_{pixel.Name}", defines, device),
                 overrides, fallback)
         });
     }
 
-    private static ShaderCompileRequest ApplySourceProviders(
+    internal static ShaderCompileRequest ApplySourceProviders(
         GeneratedShaderModule module,
         RhiShaderTarget target,
         ShaderCompileRequest request,
@@ -268,7 +273,20 @@ public static class GeneratedShaderModuleCompilation
         if ((overrides is not null && overrides.TryReadSource(path, out string source)) ||
             (fallback is not null && fallback.TryReadSource(path, out source)))
         {
-            return request with { Source = source };
+            // Generated registries expose the aggregate module for includes, not an override.
+            var language = target.IsWgsl ? ShaderLanguage.Wgsl : ShaderLanguage.Hlsl;
+            if (source == request.Source || source == module.GetArtifact(language)?.Source)
+            {
+                return request;
+            }
+            var key = request.ProgramKey;
+            return request with
+            {
+                Source = source,
+                ProgramKey = key is null ? null : new ShaderProgramKey(
+                    key.ProgramIdentity, key.NormalizedChoices, key.Target, key.TargetProfile,
+                    key.LayoutFingerprint, key.SchemaVersion, Fingerprint(source))
+            };
         }
 
         return request;
@@ -278,9 +296,9 @@ public static class GeneratedShaderModuleCompilation
         GeneratedShaderModule module,
         RhiShaderTarget target,
         GeneratedShaderEntry entry,
-        ShaderFeature requiredFeatures,
         string? requestName,
-        IReadOnlyDictionary<string, string>? defines)
+        IReadOnlyDictionary<string, string>? defines,
+        IRhiDevice? device = null)
     {
         ArgumentNullException.ThrowIfNull(module);
         ArgumentException.ThrowIfNullOrWhiteSpace(target.Profile);
@@ -290,6 +308,24 @@ public static class GeneratedShaderModuleCompilation
             RhiShaderLanguage.Wgsl => ShaderLanguage.Wgsl,
             _ => throw new NotSupportedException($"Shader target language '{target.Language}' is not supported.")
         };
+        GeneratedShaderArtifact? artifact;
+        if (module.Contract is not null && entry.AssetId.Length != 0)
+        {
+            if (!module.TrySelectArtifact(language, FindReference(module, entry), AvailableFeatures(target, device),
+                    out var selected, out artifact))
+            {
+                throw new NotSupportedException(
+                    $"Shader '{module.Name}.{entry.Name}' has no compatible {language} implementation or declared fallback for '{target.Profile}' ({entry.RequiredFeatures}).");
+            }
+            entry = selected;
+        }
+        else if (!module.TryGetArtifact(language, out artifact))
+        {
+            throw new NotSupportedException(
+                $"Shader module '{module.Name}' has no {language} artifact for target profile '{target.Profile}'.");
+        }
+
+        ShaderFeature requiredFeatures = RequiredFeatures(module, entry);
         if (entry.Stage is ShaderStageKind.Mesh or ShaderStageKind.Amplification && language != ShaderLanguage.Hlsl)
         {
             throw new NotSupportedException(
@@ -302,17 +338,45 @@ public static class GeneratedShaderModuleCompilation
                 $"Shader entry point '{entry.Name}' requires {requiredFeatures}, which is not available for target profile '{target.Profile}'.");
         }
 
-        if (!module.TryGetArtifact(language, out GeneratedShaderArtifact? artifact))
-        {
-            throw new NotSupportedException(
-                $"Shader module '{module.Name}' has no {language} artifact for target profile '{target.Profile}'.");
-        }
-
         string name = requestName ?? module.Name;
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ShaderStage stage = ToRhiStage(entry.Stage);
+        if (device is not null)
+        {
+            ValidateDeviceCapabilities(entry.Name, stage, requiredFeatures, device);
+        }
         string profile = GetStableCompileProfile(target, stage, requiredFeatures);
-        return new ShaderCompileRequest(name, artifact.Source, entry.Name, stage, defines, profile);
+        ShaderProgramKey? key = null;
+        if (module.Contract is { } contract && entry.AssetId.Length != 0)
+        {
+            key = new ShaderProgramKey(
+                $"{contract.AssetId}:{entry.AssetId}", string.Empty, target.IsWgsl ? "wgsl" : "hlsl", profile,
+                ShaderProgramContractResolver.ComputeLayoutFingerprint(contract, [entry]), contract.SchemaVersion,
+                artifact.Fingerprint ?? Fingerprint(artifact.Source));
+        }
+        return new ShaderCompileRequest(name, artifact.Source, entry.Name, stage, defines, profile, key);
+    }
+
+    private static string Fingerprint(string text) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+    private static ShaderFeature AvailableFeatures(RhiShaderTarget target, IRhiDevice? device)
+    {
+        if (!target.IsHlsl)
+        {
+            return ShaderFeature.None;
+        }
+
+        var caps = device?.Capabilities;
+        bool Supports(ShaderFeature feature) => SupportsFeatures(target, feature) &&
+            (caps is not { } hw || SupportsShaderModel(hw.ShaderModelMajor, hw.ShaderModelMinor, 6, MinimumMinor(feature)));
+        ShaderFeature Include(ShaderFeature feature, bool enabled) =>
+            enabled && Supports(feature) ? feature : ShaderFeature.None;
+        return Include(ShaderFeature.Int64, true) |
+            Include(ShaderFeature.WaveOperations, caps?.SupportsWaveOps != false) |
+            Include(ShaderFeature.MeshShaders, caps?.MeshShaderTier is not < 1) |
+            Include(ShaderFeature.RayTracing, caps?.SupportsRayTracing != false) |
+            Include(ShaderFeature.BindlessResources, caps?.BindlessTier is not < 1);
     }
 
     internal static ShaderEntryReference FindReference(GeneratedShaderModule module, GeneratedShaderEntry entry)

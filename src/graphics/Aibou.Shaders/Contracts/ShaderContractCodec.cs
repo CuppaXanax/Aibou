@@ -176,6 +176,35 @@ static class ShaderContractCodec
             }
         }
 
+        var entriesById = contract.Entries.ToDictionary(entry => entry.AssetId, StringComparer.Ordinal);
+        foreach (ShaderContractEntry entry in contract.Entries.Where(entry => entry.FallbackEntryId is not null))
+        {
+            ValidateId(entry.FallbackEntryId!, "entry.fallbackEntryId");
+            if (!entriesById.TryGetValue(entry.FallbackEntryId!, out ShaderContractEntry? fallback) ||
+                fallback.Stage != entry.Stage ||
+                (fallback.RequiredFeatures & entry.RequiredFeatures) != fallback.RequiredFeatures ||
+                !SameSignature(entry.Signature, fallback.Signature))
+            {
+                throw new ArgumentException("Shader entry fallback must reference a stage- and interface-compatible entry with no additional feature requirements.");
+            }
+
+            var visited = new HashSet<string>(StringComparer.Ordinal) { entry.AssetId };
+            ShaderContractEntry current = entry;
+            while (current.FallbackEntryId is { } fallbackId)
+            {
+                if (!visited.Add(fallbackId))
+                {
+                    throw new ArgumentException("Shader entry fallback chains cannot contain cycles.");
+                }
+
+                if (!entriesById.TryGetValue(fallbackId, out ShaderContractEntry? next))
+                {
+                    throw new ArgumentException($"Missing shader fallback entry '{fallbackId}'.", nameof(contract));
+                }
+                current = next;
+            }
+        }
+
         var resourceIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (ShaderResourceDescriptor resource in contract.Resources)
         {
@@ -255,6 +284,19 @@ static class ShaderContractCodec
         }
     }
 
+    private static bool SameSignature(ShaderStageSignature left, ShaderStageSignature right) =>
+        SameVariables(left.Inputs, right.Inputs) && SameVariables(left.Outputs, right.Outputs);
+
+    private static bool SameVariables(
+        IReadOnlyList<ShaderInterfaceVariable> left,
+        IReadOnlyList<ShaderInterfaceVariable> right) =>
+        left.Count == right.Count && left.Zip(right, (a, b) =>
+            string.Equals(a.Semantic, b.Semantic, StringComparison.Ordinal) &&
+            string.Equals(a.Type, b.Type, StringComparison.Ordinal) &&
+            a.Location == b.Location &&
+            string.Equals(a.Interpolation, b.Interpolation, StringComparison.Ordinal) &&
+            string.Equals(a.SystemValue, b.SystemValue, StringComparison.Ordinal)).All(equal => equal);
+
     private static void RequireName(string value, string description)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -297,6 +339,7 @@ static class ShaderContractCodec
         Property(json, "threadGroupSizeZ", value.ThreadGroupSizeZ);
         Property(json, "resourceIds", value.ResourceIds.OrderBy(id => id, StringComparer.Ordinal));
         Property(json, "dependencyIds", value.DependencyIds.OrderBy(id => id, StringComparer.Ordinal));
+        Property(json, "fallbackEntryId", value.FallbackEntryId);
         TrimComma(json);
         json.Append('}');
     }
@@ -305,7 +348,7 @@ static class ShaderContractCodec
     {
         Dictionary<string, object?> item = AsObject(value, path);
         CheckFields(item, "assetId", "name", "stage", "signature", "requiredFeatures",
-            "threadGroupSizeX", "threadGroupSizeY", "threadGroupSizeZ", "resourceIds", "dependencyIds");
+            "threadGroupSizeX", "threadGroupSizeY", "threadGroupSizeZ", "resourceIds", "dependencyIds", "fallbackEntryId");
         Dictionary<string, object?> signature = AsObject(Required(item, "signature"), path + ".signature");
         CheckFields(signature, "inputs", "outputs");
         var stageSignature = new ShaderStageSignature(
@@ -323,7 +366,8 @@ static class ShaderContractCodec
             AsInt(Required(item, "threadGroupSizeY"), path + ".threadGroupSizeY"),
             AsInt(Required(item, "threadGroupSizeZ"), path + ".threadGroupSizeZ"),
             AsStringArray(Required(item, "resourceIds"), path + ".resourceIds"),
-            AsStringArray(Required(item, "dependencyIds"), path + ".dependencyIds"));
+            AsStringArray(Required(item, "dependencyIds"), path + ".dependencyIds"),
+            AsNullableString(Required(item, "fallbackEntryId"), path + ".fallbackEntryId"));
     }
 
     private static void WriteInterfaceVariable(StringBuilder json, ShaderInterfaceVariable value)

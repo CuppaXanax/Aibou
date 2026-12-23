@@ -161,6 +161,180 @@ public sealed class ShaderGeneratorContractTests
     }
 
     [Fact]
+    public void PortableAndWaveEntries_EmitIsolatedArtifactsWithPrecomputedFingerprints()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("Tiered", LogicalPath = "Tests/Tiered")]
+            internal static partial class TieredShader
+            {
+                [ShaderEntry(ShaderStageKind.Compute), NumThreads(1)]
+                public static void PortableCS() { }
+
+                [ShaderEntry(ShaderStageKind.Compute), NumThreads(1)]
+                public static void WaveCS()
+                {
+                    uint count = ShaderMath.WaveActiveCountBits(true);
+                }
+            }
+            """);
+
+        run.AssertNoErrors();
+        ShaderContract contract = ShaderContractCodec.Deserialize(run.Constant("__AibouShaderManifest"));
+        ShaderContractEntry portable = contract.Entries.Single(entry => entry.Name == "PortableCS");
+        ShaderContractEntry wave = contract.Entries.Single(entry => entry.Name == "WaveCS");
+        Assert.Equal(0u, portable.RequiredFeatures);
+        Assert.Equal((uint)ShaderFeature.WaveOperations, wave.RequiredFeatures);
+
+        string generated = run.Source("TieredShader");
+        Assert.Contains("Hlsl/Tests/Tiered/entries/" + portable.AssetId + ".hlsl", generated);
+        Assert.Contains("Hlsl/Tests/Tiered/entries/" + wave.AssetId + ".hlsl", generated);
+        Assert.Contains("Wgsl/Tests/Tiered/entries/" + portable.AssetId + ".wgsl", generated);
+        Assert.DoesNotContain("Wgsl/Tests/Tiered/entries/" + wave.AssetId + ".wgsl", generated);
+        Assert.Contains("sha256:", generated);
+        Assert.Contains("entryIds: new string[] { \"" + portable.AssetId + "\" }", generated);
+    }
+
+    [Fact]
+    public void ExplicitFallbackChains_AreStoredByStableEntryIdentity()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("Tiered")]
+            internal static partial class TieredShader
+            {
+                [ShaderEntry(ShaderStageKind.Compute), NumThreads(1)]
+                public static void PortableCS() { }
+
+                [ShaderEntry(ShaderStageKind.Compute, FallbackEntry = nameof(PortableCS)), NumThreads(1)]
+                public static void WaveCS()
+                {
+                    uint count = ShaderMath.WaveActiveCountBits(true);
+                }
+            }
+            """);
+
+        run.AssertNoErrors();
+        ShaderContract contract = ShaderContractCodec.Deserialize(run.Constant("__AibouShaderManifest"));
+        ShaderContractEntry portable = contract.Entries.Single(entry => entry.Name == "PortableCS");
+        ShaderContractEntry wave = contract.Entries.Single(entry => entry.Name == "WaveCS");
+        Assert.Equal(portable.AssetId, wave.FallbackEntryId);
+        Assert.DoesNotContain("WaveActiveCountBits", run.Constant($"__AibouShaderEntryHlsl_{Guid.Parse(portable.AssetId):N}"));
+        Assert.Contains("WaveActiveCountBits", run.Constant($"__AibouShaderEntryHlsl_{Guid.Parse(wave.AssetId):N}"));
+    }
+
+    [Fact]
+    public void MissingFallbackEntry_ReportsDiagnostic()
+    {
+        Run("""
+            [AibouShader("MissingFallback")]
+            internal static partial class MissingFallbackShader
+            {
+                [ShaderEntry(ShaderStageKind.Compute, FallbackEntry = "MissingCS"), NumThreads(1)]
+                public static void MainCS() { }
+            }
+            """).AssertDiagnostic("AIBOU095");
+    }
+
+    [Fact]
+    public void CyclicOrMoreRestrictiveFallback_ReportsDiagnostic()
+    {
+        Run("""
+            [AibouShader("InvalidFallback")]
+            internal static partial class InvalidFallbackShader
+            {
+                [ShaderEntry(ShaderStageKind.Compute, FallbackEntry = nameof(WaveCS)), NumThreads(1)]
+                public static void PortableCS() { }
+
+                [ShaderEntry(ShaderStageKind.Compute, FallbackEntry = nameof(PortableCS)), NumThreads(1)]
+                public static void WaveCS()
+                {
+                    uint count = ShaderMath.WaveActiveCountBits(true);
+                }
+            }
+            """).AssertDiagnostic("AIBOU095");
+    }
+
+    [Fact]
+    public void EntryArtifactSelection_UsesExplicitFallbackAtCapabilityAndLanguageBoundaries()
+    {
+        const string contractId = "d1000000-0000-0000-0000-000000000001";
+        const string portableId = "d1000000-0000-0000-0000-000000000002";
+        const string waveId = "d1000000-0000-0000-0000-000000000003";
+        var portable = new ShaderContractEntry(
+            portableId,
+            "Portable",
+            ShaderContractStage.Compute,
+            new ShaderStageSignature(),
+            threadGroupSizeX: 1,
+            threadGroupSizeY: 1,
+            threadGroupSizeZ: 1);
+        var wave = new ShaderContractEntry(
+            waveId,
+            "Wave",
+            ShaderContractStage.Compute,
+            new ShaderStageSignature(),
+            requiredFeatures: (uint)ShaderFeature.WaveOperations,
+            threadGroupSizeX: 1,
+            threadGroupSizeY: 1,
+            threadGroupSizeZ: 1,
+            fallbackEntryId: portableId);
+        var contract = new ShaderContract(
+            contractId,
+            "Tiered",
+            ShaderContractKind.Program,
+            entries: new[] { portable, wave });
+        var module = new GeneratedShaderModule(
+            "Tiered",
+            new[]
+            {
+                new GeneratedShaderArtifact(ShaderLanguage.Hlsl, "aggregate", "all.hlsl", entryIds: new[] { portableId, waveId }),
+                new GeneratedShaderArtifact(ShaderLanguage.Hlsl, "portable", "portable.hlsl", fingerprint: "sha256:" + new string('a', 64), entryIds: new[] { portableId }),
+                new GeneratedShaderArtifact(ShaderLanguage.Hlsl, "wave", "wave.hlsl", fingerprint: "sha256:" + new string('b', 64), entryIds: new[] { waveId }),
+                new GeneratedShaderArtifact(ShaderLanguage.Wgsl, "portable-wgsl", "portable.wgsl", entryIds: new[] { portableId }),
+            },
+            new[]
+            {
+                new GeneratedShaderEntry("Portable", ShaderStageKind.Compute, 1, 1, 1, AssetId: portableId),
+                new GeneratedShaderEntry("Wave", ShaderStageKind.Compute, 1, 1, 1, ShaderFeature.WaveOperations, waveId, portableId),
+            },
+            ShaderFeature.None,
+            contract);
+        var reference = new ShaderEntryReference(Guid.Parse(contractId), Guid.Parse(waveId), ShaderStageKind.Compute);
+
+        Assert.True(module.TrySelectArtifact(ShaderLanguage.Hlsl, reference, ShaderFeature.None, out GeneratedShaderEntry? lowTier, out GeneratedShaderArtifact? lowArtifact));
+        Assert.Equal("Portable", lowTier.Name);
+        Assert.Equal("portable.hlsl", lowArtifact.LogicalPath);
+
+        Assert.True(module.TrySelectArtifact(ShaderLanguage.Hlsl, reference, ShaderFeature.WaveOperations, out GeneratedShaderEntry? highTier, out GeneratedShaderArtifact? highArtifact));
+        Assert.Equal("Wave", highTier.Name);
+        Assert.Equal("wave.hlsl", highArtifact.LogicalPath);
+
+        Assert.True(module.TrySelectArtifact(ShaderLanguage.Wgsl, reference, ShaderFeature.WaveOperations, out GeneratedShaderEntry? wgslEntry, out GeneratedShaderArtifact? wgslArtifact));
+        Assert.Equal("Portable", wgslEntry.Name);
+        Assert.Equal("portable.wgsl", wgslArtifact.LogicalPath);
+        Assert.True(module.TrySelectArtifact(ShaderLanguage.Wgsl, reference, ShaderFeature.None, out GeneratedShaderEntry? lowTierWgslEntry, out _));
+        Assert.Equal("Portable", lowTierWgslEntry.Name);
+        Assert.False(module.TrySelectArtifact(
+            ShaderLanguage.Hlsl,
+            new ShaderEntryReference(Guid.Parse(contractId), Guid.Parse(waveId), ShaderStageKind.Pixel),
+            ShaderFeature.WaveOperations,
+            out _,
+            out _));
+
+        var aggregateOnlyModule = new GeneratedShaderModule(
+            "Tiered",
+            new[] { new GeneratedShaderArtifact(ShaderLanguage.Hlsl, "aggregate", "all.hlsl", entryIds: new[] { portableId, waveId }) },
+            module.Entries,
+            ShaderFeature.None,
+            contract);
+        Assert.False(aggregateOnlyModule.TrySelectArtifact(
+            ShaderLanguage.Hlsl,
+            reference,
+            ShaderFeature.WaveOperations,
+            out _,
+            out _));
+    }
+
+    [Fact]
     public void ComputeEntryCannotBeUsedAsAGraphicsProgram()
     {
         Run("""
