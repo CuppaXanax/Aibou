@@ -7,8 +7,18 @@ using static System.MathF;
 
 namespace ClayFace;
 
-sealed class Toy(Sounds sounds)
+sealed class Toy(Sounds sounds, bool startInClay)
 {
+    enum LabDrag
+    {
+        None,
+        Orbit,
+        Light
+    }
+
+    internal const KeyCode Period = (KeyCode)0xBE;
+    const int DefaultLabFeatures = 31;
+
     struct Handle
     {
         public Float4 Anchor;
@@ -22,15 +32,39 @@ sealed class Toy(Sounds sounds)
     bool orbit;
     Vector2 start, prior, gaze;
     float yaw, speed, goal, clock, exposure, blink = 3.4f, wince, squeak;
+    float labYaw, labPitch, labZoom = 1, lightYaw, lightPitch, labAccumulator;
+    int labStyle = 3, labFeatures = DefaultLabFeatures, labFrame;
+    LabDrag labDrag;
+    bool labPaused;
 
-    public int Mode { get; private set; }
+    public int Mode { get; private set; } = startInClay ? 1 : 0;
     public int Pinned { get; private set; }
     public bool StopMotion { get; private set; }
     public bool Holding => grab >= 0;
     public bool Hover { get; private set; }
+    internal bool Lab { get; set; }
+    internal int LabStyle => labStyle;
+    internal int LabFeatures => labFeatures;
+    internal int LabFrame => labFrame;
+    internal float LabZoom => labZoom;
+    internal bool LabPaused => labPaused;
 
     public void Update(IInputState input, float dt)
     {
+        if (input.WasKeyPressed(KeyCode.L))
+        {
+            Lab = !Lab;
+            labDrag = LabDrag.None;
+            orbit = false;
+            grab = -1;
+            Publish();
+        }
+        if (Lab)
+        {
+            UpdateLab(input, dt);
+            return;
+        }
+
         Vector2 mouse = input.MousePosition;
         Vector2 plane = (mouse - new Vector2(Program.Width, Program.Height) * .5f)
             * new Vector2(1, -1) * (3.2f / Program.Height);
@@ -172,11 +206,82 @@ sealed class Toy(Sounds sounds)
         Face.C.View.z = Mode;
     }
 
+    void UpdateLab(IInputState input, float dt)
+    {
+        if (input.WasKeyPressed(KeyCode.A))
+        {
+            labStyle = 1;
+        }
+        if (input.WasKeyPressed(KeyCode.B))
+        {
+            labStyle = 2;
+        }
+        if (input.WasKeyPressed(KeyCode.C))
+        {
+            labStyle = 3;
+        }
+        for (int i = 0; i < 5; i++)
+        {
+            if (input.WasKeyPressed((KeyCode)((int)KeyCode.D1 + i)))
+            {
+                labFeatures ^= 1 << i;
+            }
+        }
+
+        if (input.WasKeyPressed(KeyCode.F))
+        {
+            labPaused = !labPaused;
+            labAccumulator = 0;
+        }
+        if (labPaused && input.WasKeyPressed(Period))
+        {
+            labFrame++;
+        }
+        if (!labPaused)
+        {
+            labAccumulator += dt;
+            while (labAccumulator >= 1f / 12)
+            {
+                labAccumulator -= 1f / 12;
+                labFrame++;
+            }
+        }
+
+        if (input.WasMouseButtonPressed(MouseButton.Left))
+        {
+            labDrag = input.IsKeyDown(KeyCode.Shift) ? LabDrag.Light : LabDrag.Orbit;
+        }
+        if (!input.IsMouseButtonDown(MouseButton.Left))
+        {
+            labDrag = LabDrag.None;
+        }
+        Vector2 delta = input.MouseDelta;
+        if (labDrag == LabDrag.Orbit)
+        {
+            labYaw += delta.X * .008f;
+            labPitch = Math.Clamp(labPitch - delta.Y * .006f, -1.2f, 1.2f);
+        }
+        else if (labDrag == LabDrag.Light)
+        {
+            lightYaw += delta.X * .008f;
+            lightPitch = Math.Clamp(lightPitch - delta.Y * .006f, -1.2f, 1.2f);
+        }
+        if (input.ScrollWheelDelta != 0)
+        {
+            labZoom = Math.Clamp(labZoom * Exp(input.ScrollWheelDelta * .09f), .55f, 1.8f);
+        }
+
+        Publish();
+    }
+
     void Publish()
     {
         float open = Math.Clamp(Min(Abs(blink - .1f) * 11, 1 - wince * 8), .065f, 1);
         Face.C.Eyes = new Float4(gaze.X, gaze.Y, open, StopMotion ? Floor(clock * 12) : 0);
-        Face.C.View = new Float4(Cos(yaw), Sin(yaw), Mode, .91f);
+        float angle = Lab ? labYaw : yaw;
+        Face.C.View = new Float4(Cos(angle), Sin(angle), Mode, .91f);
+        Face.C.Lab = new Float4(Lab ? labStyle : 0, labZoom, lightYaw, lightPitch);
+        Face.C.Studio = new Float4(labPitch, labFeatures, labFrame, 0);
         // Preserve the order of the paired anchor/displacement registers in the GPU pose.
         var pairs = MemoryMarshal.CreateSpan(ref Face.C.A0, handles.Length * 2);
         for (int i = 0; i < handles.Length; ++i)

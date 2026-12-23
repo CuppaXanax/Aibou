@@ -9,6 +9,7 @@ sealed class FacePass : IRenderPass, IDisposable
 {
     readonly IRhiDevice device;
     readonly RhiPipelineHandle pipeline;
+    readonly RhiTextureHandle impressions;
     RenderGraphResourceId target;
 
     public string Name => "Sprout";
@@ -27,6 +28,10 @@ sealed class FacePass : IRenderPass, IDisposable
             CullMode = RhiCullMode.None,
             DebugName = Name
         });
+        const uint size = ClayPrints.Size;
+        impressions = device.CreateTexture(new RhiTextureDesc(size, size, RhiFormat.R8G8B8A8_UNorm,
+            RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst, DebugName: "Clay impressions"));
+        device.UploadTexture2D(impressions, ClayPrints.Generate(), size, size);
     }
 
     public void Setup(RenderGraphBuilder builder)
@@ -44,8 +49,13 @@ sealed class FacePass : IRenderPass, IDisposable
         cmd.SetPipeline(pipeline);
         Face.Pose pose = Face.C;
         Face.Bindings.SetC(cmd, in pose);
+        Face.Bindings.SetImpressions(cmd, impressions);
         cmd.DrawInstanced(3);
     }
 
-    public void Dispose() => device.DestroyPipeline(pipeline);
+    public void Dispose()
+    {
+        device.DestroyPipeline(pipeline);
+        device.DestroyTexture(impressions);
+    }
 }

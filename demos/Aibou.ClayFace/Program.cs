@@ -98,7 +98,10 @@ static partial class Program
             platform.Window.CursorMode = CursorMode.Hidden;
         }
         using var hud = new Hud(services.GetRequiredService<UiOverlayPass>(), device, services.GetRequiredService<IDrawingSurfaceFactory>());
-        var toy = new Toy(new Sounds(services.GetRequiredService<IAudioDevice>()));
+        var toy = new Toy(new Sounds(services.GetRequiredService<IAudioDevice>()), args.Contains("--clay"))
+        {
+            Lab = args.Contains("--lab")
+        };
         try
         {
             if (capture)
@@ -185,9 +188,62 @@ static partial class Program
             input.SetMouseButton(MouseButton.Right, false);
             input.SetKey(KeyCode.Shift, false);
         }
+        if (toy.Lab)
+        {
+            test.PressKey(KeyCode.F);
+            int frame = toy.LabFrame;
+            void Compare(KeyCode key, int style, string name)
+            {
+                test.PressKey(key);
+                test.AdvanceTicks(2);
+                if (!toy.LabPaused || toy.LabFrame != frame || toy.LabStyle != style)
+                {
+                    throw new GameTestFailureException($"Lab did not select {name} at frame {frame}");
+                }
+                Shot(name);
+            }
+            Compare(KeyCode.A, 1, "procedural");
+            Compare(KeyCode.B, 2, "texture");
+            Compare(KeyCode.C, 3, "hybrid");
+            test.PressKey(Toy.Period);
+            test.AdvanceTicks(2);
+            if (!toy.LabPaused || toy.LabFrame != frame + 1)
+            {
+                throw new GameTestFailureException("Lab freeze/step failed");
+            }
+            input.SetMouseButton(MouseButton.Left, true);
+            input.SetMouseDelta(new(60, 40));
+            input.SetScrollDelta(2);
+            test.AdvanceTicks(1);
+            input.SetMouseButton(MouseButton.Left, false);
+            test.AdvanceTicks(1);
+            input.SetKey(KeyCode.Shift, true);
+            input.SetMouseButton(MouseButton.Left, true);
+            input.SetMouseDelta(new(30, 20));
+            test.AdvanceTicks(1);
+            input.SetMouseButton(MouseButton.Left, false);
+            input.SetKey(KeyCode.Shift, false);
+            if (Face.C.View.y == 0 || Face.C.Studio.x == 0 || toy.LabZoom <= 1 || Face.C.Lab.z == 0 || Face.C.Lab.w == 0)
+            {
+                throw new GameTestFailureException("Lab orbit, zoom or light drag failed");
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                test.PressKey((KeyCode)((int)KeyCode.D1 + i));
+                test.AdvanceTicks(2);
+            }
+            test.PressKey(KeyCode.L);
+            test.AdvanceTicks(2);
+            if (toy.LabFeatures != 0 || toy.Lab || Face.C.Lab.x != 0 || Face.C.View.y != 0)
+            {
+                throw new GameTestFailureException("Lab layers or return to Sprout failed");
+            }
+            return;
+        }
         input.SetMousePosition(new(982, 326));
         test.AdvanceTicks(18);
-        Shot("rest");
+        bool clay = toy.Mode == 1;
+        Shot(clay ? "clay-rest" : "rest");
         Pin(new(640, 389), new(1060, 492), false, 10);
         Pin(new(390, 364), new(133, 227), true, 4);
         test.AdvanceTicks(10);
@@ -195,7 +251,11 @@ static partial class Program
         {
             throw new GameTestFailureException("Pin count mismatch");
         }
-        Shot("pins");
+        Shot(clay ? "clay-pins" : "pins");
+        if (clay)
+        {
+            return;
+        }
         test.PressKey(KeyCode.R);
         test.PressKey(KeyCode.Tab);
         test.PressKey(KeyCode.F);
