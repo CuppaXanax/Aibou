@@ -4,6 +4,7 @@
     <AibouGraphicsBackends>D3D12;Vulkan</AibouGraphicsBackends>
   </PropertyGroup>
   <Import Project="..\..\tools\_build\Aibou.Source.props" />
+  <Import Project="..\..\samples\Materials\Clay\Clay.props" />
   <ItemGroup>
     <ProjectReference Include="..\..\src\animation\Aibou.Animation\Aibou.Animation.csproj" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio.XAudio2\Aibou.Audio.XAudio2.csproj" />

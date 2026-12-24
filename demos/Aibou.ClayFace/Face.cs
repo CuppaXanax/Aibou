@@ -1,4 +1,5 @@
 using Aibou.Shaders;
+using static Aibou.Samples.Materials.ClaySurface;
 using static Aibou.Shaders.ShaderMath;
 
 namespace ClayFace;
@@ -264,26 +265,6 @@ internal static partial class Face
         return new Float3(1f, .655f, .193f);
     }
 
-    static float Hash(Float3 cell)
-    {
-        Float3 q = Frac(cell * new Float3(.1031f, .103f, .0973f));
-        q += new Float3(Dot(q, q.yzx + new Float3(33.33f)));
-        return Frac((q.x + q.y) * q.z);
-    }
-
-    static float Knead(Float3 p)
-    {
-        Float3 cell = Floor(p);
-        Float3 t = Frac(p);
-        t = t * t * (new Float3(3f) - t * 2f);
-        Float3 x = new Float3(1f, 0f, 0f);
-        Float3 y = new Float3(0f, 1f, 0f);
-        Float3 z = new Float3(0f, 0f, 1f);
-        return Lerp(
-            Lerp(Lerp(Hash(cell), Hash(cell + x), t.x), Lerp(Hash(cell + y), Hash(cell + x + y), t.x), t.y),
-            Lerp(Lerp(Hash(cell + z), Hash(cell + x + z), t.x), Lerp(Hash(cell + y + z), Hash(cell + x + y + z), t.x), t.y), t.z);
-    }
-
     // A partial thumb whorl, fading before the cell boundary. Return height and polish.
     static Float2 Print(Float3 uvw)
     {
@@ -325,16 +306,7 @@ internal static partial class Face
         }
         else
         {
-            Float3 uv = Frac(p * .38f + new Float3(.59f, .32f, .72f));
-            Float4 ink = Impressions.SampleLevel(LinearWrap, uv.yz, 0f) * weights.x
-                + Impressions.SampleLevel(LinearWrap, uv.zx, 0f) * weights.y
-                + Impressions.SampleLevel(LinearWrap, uv.xy, 0f) * weights.z;
-            marks.y = Smoothstep(.31f, .88f, ink.y + ink.z * .65f);
-            marks.x = Layer(2u) ? .0034f * ink.x - .0018f * ink.z : 0f;
-            if (Layer(8u))
-            {
-                marks.x += .0041f * ink.w;
-            }
+            marks = Impression(Impressions, LinearWrap, p, weights, Layer(2u), Layer(8u));
         }
         if (C.Lab.x != 2f && Layer(1u))
         {
@@ -346,9 +318,7 @@ internal static partial class Face
     static Float4 ClayBump(Float3 p, Float3 n, Float3 ray)
     {
         // Sample only at the surface. Project the height gradient onto the tangent plane.
-        Float3 w = n * n;
-        w *= w;
-        w /= w.x + w.y + w.z;
+        Float3 w = Weights(n);
         if (C.Lab.x != 1f)
         {
             float frame = C.Lab.x == 0f ? C.Eyes.w : C.Studio.z;
@@ -359,11 +329,7 @@ internal static partial class Face
         Float2 b = ClaySurface(p + k.yyx, w);
         Float2 c = ClaySurface(p + k.yxy, w);
         Float2 d = ClaySurface(p + k.xxx, w);
-        Float3 slope = (k.xyy * a.x + k.yyx * b.x + k.yxy * c.x + k.xxx * d.x) / (4f * k.x * k.x);
-        float polish = Saturate(.25f * (a.y + b.y + c.y + d.y));
-        float facing = Saturate(Dot(n, -ray));
-        n = Normalize(n - (slope - n * Dot(n, slope)) * Smoothstep(.12f, .55f, facing));
-        return new Float4(n, Layer(4u) ? polish : .32f);
+        return Bump(n, Saturate(Dot(n, -ray)), k, a, b, c, d, Layer(4u));
     }
 
     static Float3 Orbit(Float3 p, float angle)
@@ -381,58 +347,6 @@ internal static partial class Face
     }
 
     static Float3 BallSpace(Float3 p) => Local(Tilt(p, C.Studio.x));
-
-    // Improved Perlin's edge gradients. Hash lattice corners, not the sample position.
-    static float Gradient(uint hash, Float3 d)
-    {
-        hash = (hash ^ (hash >> 16)) * 2246822519u;
-        uint h = (hash ^ (hash >> 13)) & 15u;
-        float u = h < 8u ? d.x : d.y;
-        float v = h < 4u ? d.y : (h == 12u || h == 14u ? d.x : d.z);
-        return ((h & 1u) == 0u ? u : -u) + ((h & 2u) == 0u ? v : -v);
-    }
-
-    static float Perlin(Float3 p)
-    {
-        Float3 cell = Floor(p) + new Float3(64f);
-        Float3 f = Frac(p);
-        Float3 t = f * f * f * (f * (f * 6f - new Float3(15f)) + new Float3(10f));
-        uint dx = 73856093u;
-        uint dy = 19349663u;
-        uint dz = 83492791u;
-        uint h = (uint)cell.x * dx + (uint)cell.y * dy + (uint)cell.z * dz;
-        Float3 x = new Float3(1f, 0f, 0f);
-        Float3 y = new Float3(0f, 1f, 0f);
-        Float3 z = new Float3(0f, 0f, 1f);
-        float a = Lerp(Gradient(h, f), Gradient(h + dx, f - x), t.x);
-        float b = Lerp(Gradient(h + dy, f - y), Gradient(h + dy + dx, f - y - x), t.x);
-        float c = Lerp(Gradient(h + dz, f - z), Gradient(h + dz + dx, f - z - x), t.x);
-        float d = Lerp(Gradient(h + dz + dy, f - z - y), Gradient(h + dz + dy + dx, f - z - y - x), t.x);
-        return Lerp(Lerp(a, b, t.y), Lerp(c, d, t.y), t.z);
-    }
-
-    // Fade the stroke along its travel and gather displaced clay on the leading edge only.
-    static float Stroke(Float3 p, Float3 center, Float3 axis, float width, float reach)
-    {
-        Float3 q = p - center;
-        float along = Dot(q, axis) / reach;
-        float across = Dot(q, Normalize(Cross(center, axis))) / width + .46f * along * along;
-        float pressure = 1f - Smoothstep(.04f, 1f, along * along + Dot(q, q));
-        float trough = Smoothstep(-1.4f, 0f, across) * (1f - Smoothstep(.12f, .91f, across));
-        float lip = 1f - Smoothstep(0f, .4f, Abs(across - .91f));
-        return pressure * (trough - .24f * lip);
-    }
-
-    static float Sculpt(Float3 p)
-    {
-        Float3 q = p * 4f + new Float3(2.31f, 1.73f, .37f);
-        float clouds = Perlin(q) + .34f * Perlin(q.zxy * 2f) + .11f * Perlin(q.yzx * 4f);
-        float relief = .011f * clouds;
-        relief += .011f * Stroke(p, new Float3(-.47f, -.4f, .79f), Normalize(new Float3(-.74f, -.32f, -.6f)), .14f, .49f);
-        relief += .016f * Stroke(p, new Float3(.29f, .11f, .94f), Normalize(new Float3(-.12f, 1f, -.12f)), .22f, .92f);
-        relief += .007f * Stroke(p, new Float3(-.13f, .47f, .87f), Normalize(new Float3(.51f, -.74f, .48f)), .13f, .32f);
-        return relief;
-    }
 
     static float BallDistance(Float3 p)
     {
@@ -532,7 +446,7 @@ internal static partial class Face
         {
             float shine = .12f * Pow(top, 18f) + (1.1f * polish + .35f) * Pow(top, 72f);
             float glint = Pow(rim, 3f) * (.11f + .22f * polish);
-            float sheen = (.08f + .21f * polish) * Pow(1f - Saturate(Dot(n, -ray)), 1.4f) * (1f - key);
+            float sheen = Sheen(Dot(n, -ray), polish, key);
             color += new Float3(1f, .97f, .85f) * (shine * shadow + glint + sheen) * (face ? .67f : 1f);
         }
         return Saturate(color * ao);

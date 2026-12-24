@@ -1,0 +1,6 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)ClayPrints.cs" Link="Materials\ClayPrints.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ClaySurface.cs" Link="Materials\ClaySurface.cs" />
+  </ItemGroup>
+</Project>

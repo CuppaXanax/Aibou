@@ -2,6 +2,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
+using Aibou.Samples.Materials;
 
 namespace ClayFace;
 

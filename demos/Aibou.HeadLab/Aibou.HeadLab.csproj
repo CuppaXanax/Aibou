@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AibouGraphicsBackends>D3D12;Vulkan</AibouGraphicsBackends>
+  </PropertyGroup>
+  <Import Project="..\..\tools\_build\Aibou.Source.props" />
+  <Import Project="..\..\samples\Materials\Clay\Clay.props" />
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
+    <ProjectReference Include="..\..\src\dev\Aibou.GameTest.Rendering\Aibou.GameTest.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.Vulkan\Aibou.Rhi.Vulkan.csproj" />
+    <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Windows\Aibou.Platform.Windows.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\tools\_build\Aibou.Source.targets" />
+</Project>

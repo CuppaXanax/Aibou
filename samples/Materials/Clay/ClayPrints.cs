@@ -1,7 +1,7 @@
 using System;
 using System.Threading.Tasks;
 
-namespace ClayFace;
+namespace Aibou.Samples.Materials;
 
 internal static class ClayPrints
 {
