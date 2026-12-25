@@ -251,6 +251,7 @@ function Invoke-PackageReplay {
             'physicalDynamicLightingGreenPixelRed', 'physicalDynamicLightingGreenPixelGreen',
             'physicalDynamicLightingGreenPixelBlue', 'physicalDynamicLightingPixelDelta',
             'physicalAtmosphereStatus', 'physicalAtmosphereMetadataEnabled',
+            'physicalTemporalRenderWidth', 'physicalTemporalOutputWidth', 'physicalDenoisedCenter',
             'physicalAtmosphereEnabled', 'physicalAtmospherePass',
             'physicalAtmosphereDaySkyLuma', 'physicalAtmosphereNightSkyLuma',
             'physicalAtmosphereDayNightRatio', 'physicalAtmosphereCapture',
@@ -314,6 +315,9 @@ function Invoke-PackageReplay {
             $result.physicalDynamicLightingRedPixelRed -le ($result.physicalDynamicLightingRedPixelGreen + 8) -or
             $result.physicalDynamicLightingGreenPixelGreen -le ($result.physicalDynamicLightingGreenPixelRed + 8) -or
             $result.physicalDynamicLightingPixelDelta -le 16 -or
+            $result.physicalTemporalRenderWidth -le 0 -or
+            $result.physicalTemporalRenderWidth -ge $result.physicalTemporalOutputWidth -or
+            $result.physicalDenoisedCenter -le 0 -or
             $result.physicalAtmosphereStatus -ne 'passed' -or
             !$result.physicalAtmosphereMetadataEnabled -or
             !$result.physicalAtmosphereEnabled -or
@@ -624,6 +628,7 @@ if ($SurfaceReplay) {
             throw "Physical acceptance requires a renderer profile in $shaderConfigurationPath."
         }
         $shaderConfiguration.renderer.enableSky = $true
+        $shaderConfiguration.renderer | Add-Member -NotePropertyName enableTaa -NotePropertyValue $true -Force
         $shaderConfiguration.renderer | Add-Member -NotePropertyName enableAtmosphere -NotePropertyValue $true -Force
         $shaderConfiguration.renderer | Add-Member -NotePropertyName enableDynamicLighting -NotePropertyValue $true -Force
         $shaderConfiguration.renderer | Add-Member -NotePropertyName enableRayQueries -NotePropertyValue $true -Force

@@ -2006,6 +2006,9 @@ Aibou.Rendering.Reference.PathScene.Triangles.get -> System.ReadOnlySpan<Aibou.R
 Aibou.Rendering.Reference.PathSceneFactory
 Aibou.Rendering.Reference.PathTracer
 Aibou.Rendering.Reference.PathTracer.CreateFilm() -> Aibou.Rendering.Reference.PathFilm!
+Aibou.Rendering.Reference.PathFilmDenoiser
+static Aibou.Rendering.Reference.PathFilmDenoiser.Denoise(Aibou.Rendering.Reference.PathFilm! film, int radius = 2, float spatialSigma = 1.5, float relativeColorSigma = 0.25) -> System.Numerics.Vector3[]!
+Aibou.Rendering.RendererSubsystem.UpdateDynamicResolution(double frameTimeMilliseconds, double targetMilliseconds = 16.67) -> bool
 Aibou.Rendering.Reference.PathTracer.Dispose() -> void
 Aibou.Rendering.Reference.PathTracer.Fingerprint.get -> ulong
 Aibou.Rendering.Reference.PathTracer.PathTracer(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Reference.PathCamera camera, int width, int height, int maxBounces = 4, uint seed = 1) -> void

@@ -47,6 +47,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private ScreenViewOutputClearPass? _screenViewOutputClearPass;
     private ScreenViewCompositePass? _screenViewCompositePass;
     private readonly HdrCapturePass _hdrCapturePass = new();
+    private readonly DynamicResolutionController _resolution = new();
     private bool _hdrCapturePassAttached;
     private int _hdrCaptureRequested;
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
@@ -373,6 +374,44 @@ public sealed class RendererSubsystem : IEngineSubsystem
             }
         }
         _initialized = true;
+    }
+
+    /// <summary>Applies a completed frame's timing between frames, keeping the TAA output at display resolution.</summary>
+    public bool UpdateDynamicResolution(double frameTimeMilliseconds, double targetMilliseconds = 16.67)
+    {
+        if (!double.IsFinite(targetMilliseconds) || targetMilliseconds <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(targetMilliseconds));
+        }
+        if (!_options.UseDefault3DPasses || !_options.EnableTaa || _options.EnableRetroPost)
+        {
+            throw new InvalidOperationException("Dynamic resolution requires the standard 3D renderer with TAA and no retro post pass.");
+        }
+
+        if (_resolution.Current.Width == 0)
+        {
+            _resolution.Reset(_options.Width, _options.Height);
+        }
+        var state = _resolution.Update(frameTimeMilliseconds * 16.67 / targetMilliseconds, _options.Width, _options.Height);
+        bool reduced = state.Width < _options.Width && state.Height < _options.Height;
+        uint width = reduced ? state.Width : _options.Width;
+        uint height = reduced ? state.Height : _options.Height;
+        bool changed = width != _options.RenderWidth || height != _options.RenderHeight;
+        if (changed)
+        {
+            _device.WaitIdle();
+            _options.InternalWidth = reduced ? width : 0;
+            _options.InternalHeight = reduced ? height : 0;
+            Scene.Camera.ViewportWidth = width;
+            Scene.Camera.ViewportHeight = height;
+            _renderGraph.ClearTransientPool();
+            ReleaseScreenViewTargets();
+            ResetTemporalHistory();
+            Scene.ResetMotionHistory();
+            _giFrameCount = 0;
+        }
+
+        return changed;
     }
 
     /// <summary>Resizes the surface to the specified pixel dimensions.</summary>

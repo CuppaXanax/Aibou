@@ -81,6 +81,8 @@ using var host = builder.UsePackagedShaderArchive(archiveBytes).AddContentSystem
 #if REPLAY_PHYSICAL_ACCEPTANCE
     o.EnableSky = true;
     o.EnableAtmosphere = true;
+    o.EnableTaa = true;
+    o.TaaHistoryWeight = o.TaaSharpening = 0f;
     o.EnableRayQueries = true;
     o.EnablePathTracing = true;
     o.EnableDynamicLighting = true;
@@ -641,6 +643,12 @@ if (physicalCpuResumedFilm.SampleCount(physicalPathCenterPixel) != physicalPathS
     throw new InvalidOperationException("CPU path tracing did not resume from its saved checkpoint.");
 }
 Vector3 physicalPathCpuEnergy = MeasurePhysicalPathEnergy(physicalCpuResumedFilm, "CPU");
+Vector3[] denoised = PathFilmDenoiser.Denoise(physicalCpuResumedFilm);
+if (denoised.Length != physicalPathWidth * physicalPathHeight ||
+    !float.IsFinite(denoised[physicalPathCenterPixel].X) || denoised[physicalPathCenterPixel].X <= 0)
+{
+    throw new InvalidOperationException("Invalid filtered Reference film.");
+}
 string physicalPathGpuStatus;
 string physicalPathGpuUnavailableReason;
 Vector3 physicalPathGpuEnergy = Vector3.Zero;
@@ -1112,6 +1120,19 @@ if (physicalAtmosphereDaySkyLuma <= physicalAtmosphereNightSkyLuma + 0.001d ||
         $"day {physicalAtmosphereDaySkyLuma:F6}, night {physicalAtmosphereNightSkyLuma:F6}, " +
         $"ratio {physicalAtmosphereDayNightRatio:F3}.");
 }
+renderer.Options.TaaHistoryWeight = 0.9f;
+for (int frame = 0; frame < 8; frame++)
+{
+    renderer.UpdateDynamicResolution(30);
+    host.Tick(1.0 / 60);
+}
+double scaledNight = CapturePhysicalAtmosphereSkyLuma("Temporal upscale");
+if (renderer.Options.RenderWidth >= size ||
+    !renderer.RenderGraphPasses.Any(static pass => pass.Name == "TaaPass") ||
+    Math.Abs(scaledNight - physicalAtmosphereNightSkyLuma) > 0.001)
+{
+    throw new InvalidOperationException("Temporal upscale failed to preserve display-resolution night radiance.");
+}
 #endif
 
 using var output = File.Create(Environment.GetEnvironmentVariable("AIBOU_REPLAY_RESULT")!);
@@ -1189,6 +1210,9 @@ writer.WriteNumber("physicalDynamicLightingGreenPixelGreen", physicalDynamicGree
 writer.WriteNumber("physicalDynamicLightingGreenPixelBlue", physicalDynamicGreenPixel[2]);
 writer.WriteNumber("physicalDynamicLightingPixelDelta", physicalDynamicLightingPixelDelta);
 writer.WriteString("physicalAtmosphereStatus", "passed");
+writer.WriteNumber("physicalTemporalRenderWidth", renderer.Options.RenderWidth);
+writer.WriteNumber("physicalTemporalOutputWidth", renderer.CapturedHdrWidth);
+writer.WriteNumber("physicalDenoisedCenter", denoised[physicalPathCenterPixel].X);
 writer.WriteBoolean("physicalAtmosphereMetadataEnabled", enableAtmosphere == "true");
 writer.WriteBoolean("physicalAtmosphereEnabled", scene.Atmosphere.Enabled);
 writer.WriteBoolean(

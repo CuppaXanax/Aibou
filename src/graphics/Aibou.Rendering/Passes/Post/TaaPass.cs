@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Passes;
@@ -18,13 +19,17 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _currentHistory;
     private RenderGraphResourceId _previousHistory;
+    private RenderGraphResourceId _resolved;
 
     private IRhiDevice? _pipelineDevice;
     private RhiPipelineHandle _taaPipeline;
     private readonly bool[] _historyValid = new bool[ScreenViewCollection.MaxViews + 1];
     private readonly uint[] _lastWidths = new uint[ScreenViewCollection.MaxViews + 1];
     private readonly uint[] _lastHeights = new uint[ScreenViewCollection.MaxViews + 1];
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[1];
+    private readonly uint[] _lastResetVersions = new uint[ScreenViewCollection.MaxViews + 1];
+    private readonly ulong[] _lastFrameIndices = new ulong[ScreenViewCollection.MaxViews + 1];
+    private const int ResolveTargetCount = 2;
+    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[ResolveTargetCount];
     private readonly uint[] _rootConstScratch = new uint[16];
 
     /// <summary>The graph pass name.</summary>
@@ -38,6 +43,17 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
 
     /// <summary>Invalidates temporal history after a resize or camera cut.</summary>
     internal void ResetHistory() => Array.Clear(_historyValid);
+
+    internal static bool IsHistoryContinuous(
+        bool historyValid,
+        uint previousResetVersion,
+        uint currentResetVersion,
+        ulong previousFrame,
+        ulong currentFrame) =>
+        historyValid
+        && previousResetVersion == currentResetVersion
+        && currentFrame > 0
+        && previousFrame == currentFrame - 1;
 
     /// <summary>Declares the HDR input, motion/depth inputs, and ping-pong TAA history targets.</summary>
     public void Setup(RenderGraphBuilder builder)
@@ -58,7 +74,11 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
 
         uint outW = builder.PostWidth;
         uint outH = builder.PostHeight;
-        (_currentHistory, _previousHistory) = builder.DeclareHistoryTexture("TaaHistory",
+        (_currentHistory, _previousHistory) = builder.DeclareHistoryTexture("TaaColorDepth",
+            new RhiTextureDesc(outW, outH, RhiFormat.R16G16B16A16_Float,
+                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+                DebugName: "TaaColorDepth"));
+        _resolved = builder.DeclareTransientTexture("TaaHistory",
             new RhiTextureDesc(outW, outH, RhiFormat.R16G16B16A16_Float,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
                 DebugName: "TaaHistory"));
@@ -68,6 +88,7 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
         builder.UseTexture(_motionVectors, RhiResourceState.ShaderResource);
         builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
         builder.UseTexture(_currentHistory, RhiResourceState.RenderTarget);
+        builder.UseTexture(_resolved, RhiResourceState.RenderTarget);
     }
 
     /// <summary>Executes the TAA resolve into the current ping-pong history target.</summary>
@@ -93,7 +114,7 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
             VertexShaderBytecode = vs.Bytecode,
             PixelShaderBytecode = ps.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float, RhiFormat.R16G16B16A16_Float],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Fullscreen,
@@ -138,16 +159,26 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
         uint outW = ctx.PostWidth;
         uint outH = ctx.PostHeight;
         int historySlot = ctx.ViewIndex + 1;
+        bool historyContinuous = IsHistoryContinuous(
+            _historyValid[historySlot],
+            _lastResetVersions[historySlot],
+            ctx.Scene.MotionHistoryResetVersion,
+            _lastFrameIndices[historySlot],
+            ctx.FrameIndex);
         if (_lastWidths[historySlot] != outW || _lastHeights[historySlot] != outH)
         {
-            _historyValid[historySlot] = false;
             _lastWidths[historySlot] = outW;
             _lastHeights[historySlot] = outH;
+            historyContinuous = false;
         }
+        _historyValid[historySlot] = historyContinuous;
+        _lastResetVersions[historySlot] = ctx.Scene.MotionHistoryResetVersion;
+        _lastFrameIndices[historySlot] = ctx.FrameIndex;
 
         var cmd = ctx.CommandList;
         _mrtScratch[0] = target;
-        cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
+        _mrtScratch[1] = ctx.GetTexture(_resolved);
+        cmd.SetRenderTargets(_mrtScratch);
         cmd.SetViewport(new RhiViewport(0, 0, outW, outH));
         cmd.SetScissor(new RhiScissorRect(0, 0, (int)outW, (int)outH));
         cmd.SetPipeline(_taaPipeline);
@@ -172,7 +203,10 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
             InvColorHeight = 1.0f / System.Math.Max(1u, inH),
             InvOutputWidth = 1.0f / System.Math.Max(1u, outW),
             InvOutputHeight = 1.0f / System.Math.Max(1u, outH),
-            HistoryValid = _historyValid[historySlot] ? 1.0f : 0.0f
+            HistoryValid = _historyValid[historySlot] ? 1.0f : 0.0f,
+            ReactiveScale = 4.0f,
+            AnimatedEdgeScale = 0.08f,
+            DepthRejectionThreshold = 0.025f
         };
         MemoryMarshal.Cast<TaaRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1))
             .CopyTo(_rootConstScratch);

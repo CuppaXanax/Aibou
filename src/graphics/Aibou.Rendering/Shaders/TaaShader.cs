@@ -1,4 +1,5 @@
 using Aibou.Shaders;
+using static Aibou.Rendering.Shaders.Modules.TaaTemporalReconstruction;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders;
@@ -50,12 +51,17 @@ internal static partial class TaaShader
         return o;
     }
 
+    internal struct ResolveOutput
+    {
+        [SvTarget(0)] public Float4 ColorDepth;
+        [SvTarget(1)] public Float4 Color;
+    }
+
     /// <summary>Resolves current HDR color against the reprojected temporal history.</summary>
     /// <param name="input">Full-screen interpolants.</param>
     /// <returns>Temporally anti-aliased HDR color.</returns>
     [ShaderEntry(ShaderStageKind.Pixel)]
-    [return: SvTarget]
-    internal static Float4 TaaPS(VSOut input)
+    internal static ResolveOutput TaaPS(VSOut input)
     {
         Float2 colorTexel = new Float2(Constants.InvColorWidth, Constants.InvColorHeight);
         Float2 outputTexel = new Float2(Constants.InvOutputWidth, Constants.InvOutputHeight);
@@ -86,6 +92,13 @@ internal static partial class TaaShader
         }
 
         Float2 prevUv = input.UV - velocity;
+        bool inBounds = prevUv.x >= 0.0f && prevUv.x <= 1.0f && prevUv.y >= 0.0f && prevUv.y <= 1.0f;
+        float currentDepth = Clamp(DepthTexture.SampleLevel(PointClamp, input.UV, 0.0f).w, 0.0f, 65504.0f);
+        float reprojectedDepth = inBounds && Constants.HistoryValid > 0.5f
+            ? HistoryTexture.SampleLevel(PointClamp, prevUv, 0.0f).w : 0.0f;
+        float depthConfidence = inBounds
+            ? DepthConfidence(currentDepth, reprojectedDepth, Constants.DepthRejectionThreshold)
+            : 0.0f;
 
         // 3x3 YCoCg neighborhood statistics for variance clipping.
         Float3 center = SanitizeColor(SampleColorBilinear(input.UV, colorTexel));
@@ -93,6 +106,8 @@ internal static partial class TaaShader
         Float3 m2 = new Float3(0.0f);
         Float3 minYcc = new Float3(1.0e10f);
         Float3 maxYcc = new Float3(-1.0e10f);
+        float minLuma = 1.0e10f;
+        float maxLuma = -1.0e10f;
 
         for (int ny = -1; ny <= 1; ny++)
         {
@@ -105,12 +120,13 @@ internal static partial class TaaShader
                 m2 += ycc * ycc;
                 minYcc = Min(minYcc, ycc);
                 maxYcc = Max(maxYcc, ycc);
+                minLuma = Min(minLuma, ycc.x);
+                maxLuma = Max(maxLuma, ycc.x);
             }
         }
 
         Float3 resolved = center;
-        bool inBounds = prevUv.x >= 0.0f && prevUv.x <= 1.0f && prevUv.y >= 0.0f && prevUv.y <= 1.0f;
-        if (Constants.HistoryValid > 0.5f && inBounds && Constants.HistoryWeight > 0.0f)
+        if (Constants.HistoryValid > 0.5f && inBounds && depthConfidence > 0.0f && Constants.HistoryWeight > 0.0f)
         {
             Float3 mean = m1 * (1.0f / 9.0f);
             Float3 variance = Max(m2 * (1.0f / 9.0f) - mean * mean, new Float3(0.0f));
@@ -125,7 +141,19 @@ internal static partial class TaaShader
 
             float speed = Length(velocity);
             float motionAtten = Saturate(1.0f - speed * 8.0f);
-            float weight = Clamp(Constants.HistoryWeight * (0.65f + 0.35f * motionAtten), 0.0f, 0.97f);
+            float edgeContrast = Max(maxLuma - minLuma, 0.0f) / Max(mean.x, 0.1f);
+            float motionPixels = Length(new Float2(velocity.x / Max(outputTexel.x, 1e-6f), velocity.y / Max(outputTexel.y, 1e-6f)));
+            float reactivity = ReactiveResponse(
+                center,
+                historyRgb,
+                edgeContrast,
+                motionPixels,
+                Constants.ReactiveScale,
+                Constants.AnimatedEdgeScale);
+            float weight = ComputeHistoryWeight(
+                Constants.HistoryWeight * (0.65f + 0.35f * motionAtten),
+                reactivity,
+                depthConfidence);
 
             // Karis inverse-luminance HDR weighting prevents bright specular flicker without recursive sharpening ringing.
             float lumaCurr = Dot(center, new Float3(0.2126f, 0.7152f, 0.0722f));
@@ -135,7 +163,10 @@ internal static partial class TaaShader
             resolved = (center * wCurr + clippedRgb * wHist) / Max(wCurr + wHist, 1e-5f);
         }
 
-        return new Float4(SanitizeColor(resolved), 1.0f);
+        ResolveOutput result = default;
+        result.ColorDepth = new Float4(SanitizeColor(resolved), currentDepth);
+        result.Color = new Float4(result.ColorDepth.xyz, 1.0f);
+        return result;
     }
 
     private static Float3 SampleColorBilinear(Float2 uv, Float2 texel)
@@ -256,12 +287,12 @@ internal static partial class TaaShader
         public float InvOutputHeight;
         /// <summary>1.0 when temporal history is valid, 0.0 on first frame or after resize.</summary>
         public float HistoryValid;
-        /// <summary>Constant buffer alignment padding.</summary>
-        public float Padding0;
-        /// <summary>Constant buffer alignment padding.</summary>
-        public float Padding1;
-        /// <summary>Constant buffer alignment padding.</summary>
-        public float Padding2;
+        /// <summary>Color-change reactivity gain.</summary>
+        public float ReactiveScale;
+        /// <summary>Additional reactivity for moving high-contrast edges.</summary>
+        public float AnimatedEdgeScale;
+        /// <summary>Relative depth mismatch tolerance for rejecting stale history.</summary>
+        public float DepthRejectionThreshold;
     }
 
     /// <summary>Full-screen triangle varyings.</summary>
