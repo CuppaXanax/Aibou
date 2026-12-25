@@ -434,7 +434,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         _bvhNodeCount = 0;
     }
 
-    private static Vector4[] BuildBvhData(ReadOnlySpan<RayTriangle> triangles)
+    internal static Vector4[] BuildBvhData(ReadOnlySpan<RayTriangle> triangles)
     {
         if (triangles.IsEmpty)
         {
@@ -486,7 +486,8 @@ internal sealed class DynamicLightingGpuResources : IDisposable
 
             if (count == 1)
             {
-                nodes[dataOffset + 2] = new Vector4(primitiveOrder[start], 1f, nodeIndex + 1, 0f);
+                nodes[dataOffset + 2] = EncodeBvhMetadata(
+                    checked((uint)primitiveOrder[start]), isLeaf: true, checked((uint)(nodeIndex + 1)));
                 return nodeIndex;
             }
 
@@ -498,9 +499,27 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             BuildNode(start, count / 2);
             BuildNode(start + count / 2, count - count / 2);
             int escapeNode = nodes.Count / 3;
-            nodes[dataOffset + 2] = new Vector4(0f, 0f, escapeNode, 0f);
+            nodes[dataOffset + 2] = EncodeBvhMetadata(
+                0u, isLeaf: false, checked((uint)escapeNode));
             return nodeIndex;
         }
+    }
+
+    internal static Vector4 EncodeBvhMetadata(uint primitiveIndex, bool isLeaf, uint escapeNode) =>
+        new(
+            BitConverter.UInt32BitsToSingle(primitiveIndex),
+            isLeaf ? 1f : 0f,
+            BitConverter.UInt32BitsToSingle(escapeNode),
+            0f);
+
+    internal static uint DecodeBvhIndex(float encodedIndex) => BitConverter.SingleToUInt32Bits(encodedIndex);
+
+    internal static uint NextBvhNodeOnMiss(uint nodeIndex, float encodedEscapeNode, uint nodeCount)
+    {
+        uint escapeNode = DecodeBvhIndex(encodedEscapeNode);
+        return escapeNode > nodeIndex && escapeNode <= nodeCount
+            ? escapeNode
+            : Math.Min(nodeIndex + 1u, nodeCount);
     }
 
     private sealed class TriangleCentroidComparer(Vector3[] centroids) : IComparer<int>

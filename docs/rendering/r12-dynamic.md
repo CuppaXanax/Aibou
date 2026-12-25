@@ -119,6 +119,8 @@ transport shader handles diffuse/glossy paths, lights, emitters, and temporal
 history. `SetScene` and bound-scene refresh continue to publish normal scene
 and emissive edits. This path does not construct TLAS/BLAS resources, trace
 pixels on the CPU, or read back an image for runtime transport.
+Primitive and escape indices are stored as bit-cast 32-bit metadata, and
+invalid escape links fall through to the next node to guarantee progress.
 
 Both DXC permutations (hardware ray query and compute BVH) compile offline.
 A forced software-D3D12 emissive-edit integration regression is included,

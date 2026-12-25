@@ -578,13 +578,16 @@ internal static partial class PathTraceShader
             if (!IntersectsBounds(
                 origin, direction, boundsMinAndLeft.xyz, boundsMax.xyz, tMin, closestDistance))
             {
-                nodeIndex = (uint)leaf.z;
+                uint escapeNode = AsUInt(leaf.z);
+                nodeIndex = escapeNode > nodeIndex && escapeNode <= Constants.BvhNodeCount
+                    ? escapeNode
+                    : nodeIndex + 1u;
                 continue;
             }
 
             if (leaf.y > 0.5f)
             {
-                uint primitiveIndex = (uint)leaf.x;
+                uint primitiveIndex = AsUInt(leaf.x);
                 uint triangleOffset = primitiveIndex * 9u;
                 Float3 a = Data[triangleOffset].xyz;
                 Float3 b = Data[triangleOffset + 1u].xyz;

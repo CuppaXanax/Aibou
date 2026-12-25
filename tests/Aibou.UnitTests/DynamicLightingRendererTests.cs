@@ -9,6 +9,7 @@ using Aibou.Rendering.Reference;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Rhi.Vulkan;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -77,6 +78,46 @@ public sealed class DynamicLightingRendererTests
         try
         {
             compiler = new DxcShaderCompiler(cacheDirectory: cacheDirectory);
+        }
+        catch (FileNotFoundException exception)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip(exception.Message);
+        }
+
+        ShaderCompileRequest computeRequest = RendererBuiltInShaderRequests.ForRenderer(
+            options, computeTier, RhiShaderTarget.Hlsl6_6)
+            .Single(request => request.Name == "AibouDynamicTransportCS");
+        ShaderCompileRequest rayRequest = RendererBuiltInShaderRequests.ForRenderer(
+            options, rayTier, RhiShaderTarget.Hlsl6_6)
+            .Single(request => request.Name == "AibouDynamicTransportCS");
+
+        try
+        {
+            Assert.NotEmpty(compiler.Compile(computeRequest).Bytecode);
+            Assert.NotEmpty(compiler.Compile(rayRequest).Bytecode);
+        }
+        finally
+        {
+            if (Directory.Exists(cacheDirectory))
+            {
+                Directory.Delete(cacheDirectory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void RayQueryAndComputeTraversalShaderPermutationsCompileOfflineToSpirvWhenAvailable()
+    {
+        var options = new RendererOptions { EnableDynamicLighting = true };
+        var computeTier = new RendererShaderTier(
+            "compute", meshShaders: false, rayTracing: false, shaderModel66: true, bindlessResources: true);
+        var rayTier = new RendererShaderTier(
+            "raytracing", meshShaders: false, rayTracing: true, shaderModel66: true, bindlessResources: true);
+        string cacheDirectory = Path.Combine(AppContext.BaseDirectory, "dynamic-lighting-spirv-cache");
+        SpirvDxcShaderCompiler compiler;
+        try
+        {
+            compiler = new SpirvDxcShaderCompiler(cacheDirectory: cacheDirectory);
         }
         catch (FileNotFoundException exception)
         {
@@ -215,5 +256,54 @@ public sealed class DynamicLightingRendererTests
             rows[3] * input.W;
 
         Assert.InRange(Vector4.Distance(shaderRowTransform, Vector4.Transform(input, matrix)), 0f, 1e-6f);
+    }
+
+    [Fact]
+    public void BvhMetadataPreservesWideIndicesAndMissTraversalAlwaysAdvances()
+    {
+        static RayVertex Vertex(float x, float y, float z) =>
+            new(new Vector3(x, y, z), Vector3.UnitZ, Vector4.UnitX, Vector2.Zero, Vector4.One);
+
+        RayTriangle[] triangles =
+        [
+            new(1, 0, Vertex(-3f, 0f, 0f), Vertex(-2f, 0f, 0f), Vertex(-2.5f, 1f, 0f), new RaySurface(1)),
+            new(2, 0, Vertex(0f, 0f, 0f), Vertex(1f, 0f, 0f), Vertex(0.5f, 1f, 0f), new RaySurface(1)),
+            new(3, 0, Vertex(4f, 0f, 0f), Vertex(5f, 0f, 0f), Vertex(4.5f, 1f, 0f), new RaySurface(1))
+        ];
+        Vector4[] bvh = DynamicLightingGpuResources.BuildBvhData(triangles);
+        uint nodeCount = checked((uint)(bvh.Length / 3));
+        Assert.Equal(5u, nodeCount);
+        for (uint node = 0; node < nodeCount; node++)
+        {
+            Vector4 metadata = bvh[checked((int)(node * 3u + 2u))];
+            uint escapeNode = DynamicLightingGpuResources.DecodeBvhIndex(metadata.Z);
+            Assert.InRange(escapeNode, node + 1u, nodeCount);
+            Assert.Equal(
+                escapeNode,
+                DynamicLightingGpuResources.NextBvhNodeOnMiss(node, metadata.Z, nodeCount));
+            if (metadata.Y > 0.5f)
+            {
+                Assert.InRange(
+                    DynamicLightingGpuResources.DecodeBvhIndex(metadata.X),
+                    0u,
+                    checked((uint)triangles.Length - 1u));
+            }
+        }
+
+        const uint widePrimitive = 0x0100_0001u;
+        const uint wideEscape = 0x0200_0003u;
+        Vector4 wideMetadata = DynamicLightingGpuResources.EncodeBvhMetadata(
+            widePrimitive, isLeaf: true, wideEscape);
+        Assert.Equal(widePrimitive, DynamicLightingGpuResources.DecodeBvhIndex(wideMetadata.X));
+        Assert.Equal(wideEscape, DynamicLightingGpuResources.DecodeBvhIndex(wideMetadata.Z));
+        Assert.Equal(
+            wideEscape,
+            DynamicLightingGpuResources.NextBvhNodeOnMiss(
+                widePrimitive, wideMetadata.Z, 0x0200_0004u));
+
+        float selfLoop = BitConverter.UInt32BitsToSingle(7u);
+        float outOfRange = BitConverter.UInt32BitsToSingle(99u);
+        Assert.Equal(8u, DynamicLightingGpuResources.NextBvhNodeOnMiss(7u, selfLoop, 16u));
+        Assert.Equal(8u, DynamicLightingGpuResources.NextBvhNodeOnMiss(7u, outOfRange, 16u));
     }
 }
