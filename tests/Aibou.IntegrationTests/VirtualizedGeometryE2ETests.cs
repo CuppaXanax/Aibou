@@ -15,6 +15,97 @@ namespace Aibou.IntegrationTests;
 public sealed class VirtualizedGeometryE2ETests
 {
     [Fact]
+    public void UnpagedResolveUsesVertexColorDefaultColorAndMaterialTint()
+    {
+        const uint width = 320, height = 180;
+        var mesh = new VirtualGeometryMesh
+        {
+            Vertices =
+            [
+                Vertex(new(-0.95f, -0.35f, 0), new(1, 0, 0, 1)),
+                Vertex(new(-0.45f, -0.35f, 0), new(1, 0, 0, 1)),
+                Vertex(new(-0.70f, 0.35f, 0), new(1, 0, 0, 1)),
+                Vertex(new(-0.25f, -0.35f, 0), new(0, 0, 1, 1)),
+                Vertex(new(0.25f, -0.35f, 0), new(0, 0, 1, 1)),
+                Vertex(new(0, 0.35f, 0), new(0, 0, 1, 1)),
+                Vertex(new(0.45f, -0.35f, 0), Vector4.Zero),
+                Vertex(new(0.95f, -0.35f, 0), Vector4.Zero),
+                Vertex(new(0.70f, 0.35f, 0), Vector4.Zero)
+            ],
+            Indices = [0, 1, 2, 3, 4, 5, 6, 7, 8],
+            Clusters =
+            [
+                new VirtualClusterNode
+                {
+                    BoundsCenter = Vector3.Zero,
+                    BoundsRadius = 1.25f,
+                    ParentBoundsCenter = Vector3.Zero,
+                    ParentBoundsRadius = 1.25f,
+                    TriangleCount = 3,
+                    ParentError = float.MaxValue
+                }
+            ],
+            MaxLodLevel = 0
+        };
+        var pass = new VirtualizedGeometryPass(width, height)
+        {
+            BaseColor = new Vector4(0.65f, 0.75f, 0.85f, 1f)
+        };
+        using var host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .AddRenderGraph(o => { o.Width = width; o.Height = height; })
+            .AddRenderPass(_ => pass)
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        pass.Initialize(rhi, host.Services.GetRequiredService<IShaderCompiler>(), mesh);
+        renderer.Scene.Camera.Position = new Vector3(0, 0, 3);
+        renderer.Scene.Camera.Target = Vector3.Zero;
+        host.RunFrames(2);
+        rhi.WaitIdle();
+
+        byte[] rgba = new byte[width * height * 4];
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out _, out _));
+        int redPixels = 0, bluePixels = 0, tintedWhitePixels = 0;
+        for (int i = 0; i < rgba.Length; i += 4)
+        {
+            int r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+            if (r == 20 && g == 31 && b == 51)
+            {
+                continue;
+            }
+            if (r > g * 1.5 && r > b * 1.5)
+            {
+                redPixels++;
+            }
+            if (b > r * 1.5 && b > g * 1.5)
+            {
+                bluePixels++;
+            }
+            if (r > 25 && g > 25 && b > 25 && Math.Abs(r - g) < 40 && Math.Abs(g - b) < 40)
+            {
+                tintedWhitePixels++;
+            }
+        }
+        Assert.True(redPixels > 10, $"Expected red source vertex color, found {redPixels} red-dominant pixels.");
+        Assert.True(bluePixels > 10, $"Expected blue source vertex color, found {bluePixels} blue-dominant pixels.");
+        Assert.True(tintedWhitePixels > 10,
+            $"Zero/no-color vertices must resolve as white times material tint, found {tintedWhitePixels} tinted-white pixels.");
+
+        byte[] tintedFrame = rgba.ToArray();
+        pass.BaseColor = new Vector4(0.2f, 0.9f, 0.3f, 1f);
+        host.RunFrames(1);
+        rhi.WaitIdle();
+        Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out _, out _));
+        Assert.False(tintedFrame.AsSpan().SequenceEqual(rgba),
+            "Changing material base color must refresh the unpaged GPU vertex-color buffer.");
+
+        pass.Dispose();
+    }
+
+    [Fact]
     public async Task VirtualizedGeometryPass_SwRasterizesClusterDagIntoVisBufferWithZeroAllocations()
     {
         const uint w = 320, h = 180;
@@ -246,6 +337,14 @@ public sealed class VirtualizedGeometryE2ETests
         }
         return count;
     }
+
+    private static Aibou.Content.Assets.AibouVertex Vertex(Vector3 position, Vector4 color) => new()
+    {
+        Position = position,
+        Normal = Vector3.UnitZ,
+        Color = color
+    };
+
 
     private static string? TryFindRepoAsset(string fileName)
     {

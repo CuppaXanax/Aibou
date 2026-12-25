@@ -8,6 +8,7 @@ using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders.Modules.Lighting;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.VirtualGeometry;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Dispatch;
@@ -55,6 +56,7 @@ internal sealed class FrameObjectUploader : IDisposable
     private ObjectDataBlock[] _objectDataStaging;
     private readonly int[] _objectCapacities = new int[RendererResourceSet.FrameSlotCount];
     private readonly uint[] _instanceObjectIndices;
+    private readonly uint[] _virtualGeometryObjectIndices;
     private int _stagedInstanceCount;
     private int _opaqueStagedCount;
     private byte _sceneStageFlagsMask;
@@ -115,12 +117,15 @@ internal sealed class FrameObjectUploader : IDisposable
         _bones = bones;
         _lightProfiles = new LightProfileGpuBuffer(device);
 
-        int objectCapacity = options.UseDefault3DPasses ? System.Math.Max(1, options.MaxSceneInstances) : 1;
+        int objectCapacity = options.UseDefault3DPasses
+            ? System.Math.Max(1, options.MaxSceneInstances + scene.VirtualGeometryInstanceCapacity)
+            : 1;
         _stageSortScratch = new ObjectStageSortKey[objectCapacity];
         _resolvedStageScratch = new ResolvedStageData[objectCapacity];
         _lodScratch = new byte[objectCapacity];
         _objectDataStaging = new ObjectDataBlock[objectCapacity];
         _instanceObjectIndices = new uint[objectCapacity];
+        _virtualGeometryObjectIndices = new uint[scene.VirtualGeometryInstanceCapacity];
     }
 
     internal void Initialize()
@@ -204,6 +209,7 @@ internal sealed class FrameObjectUploader : IDisposable
     internal ref readonly ResolvedStageData GetStagedResolved(int instanceIndex) => ref _resolvedStageScratch[instanceIndex];
     internal byte GetInstanceLod(int instanceIndex) => _lodScratch[instanceIndex];
     internal uint GetObjectIndex(int instanceIndex) => _instanceObjectIndices[instanceIndex];
+    internal uint GetVirtualGeometryObjectIndex(int instanceIndex) => _virtualGeometryObjectIndices[instanceIndex];
     internal uint GetActiveMorphCount(uint objectIndex) => _objectDataStaging[objectIndex].ActiveMorphCount;
     internal ref readonly ObjectDataBlock GetStagedObject(int stageSlot) => ref _objectDataStaging[stageSlot];
 
@@ -559,6 +565,71 @@ internal sealed class FrameObjectUploader : IDisposable
         }
 
         if (stageCount > 0)
+        {
+            EnsureObjectBuffer(_currentFrameSlot, recordCount);
+        }
+        Array.Fill(_virtualGeometryObjectIndices, uint.MaxValue);
+        var virtualInstances = scene.GetVirtualGeometryInstancesSpan();
+        for (int i = 0; i < virtualInstances.Length; i++)
+        {
+            ref readonly VirtualGeometrySceneInstance instance = ref virtualInstances[i];
+            if (!instance.Active)
+            {
+                continue;
+            }
+            if (recordCount == _objectDataStaging.Length)
+            {
+                int maxRecords = (128 * 1024 * 1024) / Unsafe.SizeOf<ObjectDataBlock>();
+                if (recordCount >= maxRecords)
+                {
+                    throw new InvalidOperationException(
+                        "Object and morph data exceed the portable 128 MiB storage buffer binding limit.");
+                }
+                Array.Resize(ref _objectDataStaging, System.Math.Min(maxRecords, _objectDataStaging.Length * 2));
+            }
+
+            MaterialInstance? material = null;
+            if (_content.TryGetMaterial(instance.Material, out var assetMaterial) && assetMaterial is not null)
+            {
+                material = MaterialRegistry?.Resolve(instance.Material, assetMaterial);
+            }
+
+            int objectIndex = recordCount++;
+            ref ObjectDataBlock obj = ref _objectDataStaging[objectIndex];
+            obj = default;
+            obj.World = Matrix4x4.Transpose(instance.WorldMatrix);
+            obj.PrevWorld = Matrix4x4.Transpose(instance.HasMotionHistory
+                ? instance.PreviousWorldMatrix : instance.WorldMatrix);
+            obj.HasMotionHistory = instance.HasMotionHistory ? 1u : 0u;
+            obj.LightLinkMask = instance.LightLinkMask;
+            obj.FaceLightDirection = Vector4.Zero;
+            if (material is not null)
+            {
+                obj.MaterialCustom = material.CustomData;
+                obj.DepthRimParams = new Vector4(material.DepthRimWidth, material.DepthRimThreshold,
+                    material.HairShadowOffset, material.HairShadowStrength);
+                obj.HairOverlayParams = new Vector4(
+                    material.MaxHairShadowDistance > 0f ? material.MaxHairShadowDistance : 0.15f,
+                    material.ThroughHairAlpha, material.EyeOcclusionBias, material.OutlineMinPixelWidth);
+                ToonSubsurfaceSettings sss = material.Subsurface.Sanitized();
+                obj.ToonSubsurfaceColor = new Vector4(sss.ScatterColor, sss.Strength);
+                obj.ToonSubsurfaceParams = new Vector4(sss.Thickness, sss.Wrap, sss.Transmission, sss.TransmissionFocus);
+                obj.ToonSubsurfaceProfile = material.PrincipledProfile.W < 0f
+                    ? material.PrincipledProfile : new Vector4(sss.RadiusMillimeters, sss.Falloff);
+                obj.ToonShadingParams = new Vector4(material.ToonUnlitExposure, material.ToonUnlitShade,
+                    sss.EntryDepth, sss.TransmissionDistortion);
+                obj.HairSpecColor = new Vector4(material.HairSpecColor, material.OutlineLightingMix);
+                obj.OutlineColor = material.OutlineColor is Vector3 outline
+                    ? new Vector4(outline, 1f) : Vector4.Zero;
+            }
+            obj.HeadForward = new Vector4(
+                Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, instance.WorldMatrix)), 0f);
+            obj.HeadRight = new Vector4(
+                Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, instance.WorldMatrix)), 0f);
+            _virtualGeometryObjectIndices[i] = (uint)objectIndex;
+        }
+
+        if (recordCount > 0)
         {
             EnsureObjectBuffer(_currentFrameSlot, recordCount);
             _device.UploadBufferData<ObjectDataBlock>(CurrentObjectBuffer, _objectDataStaging.AsSpan(0, recordCount));

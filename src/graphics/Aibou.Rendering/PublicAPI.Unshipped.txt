@@ -529,6 +529,7 @@ Aibou.Rendering.RendererSubsystem.ShadowDrawsLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.SkinCacheMeshesLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.SkinCacheCapacityFallbacksLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.SkinCacheVerticesLastFrame.get -> uint
+Aibou.Rendering.RendererSubsystem.VirtualGeometryUploadedBytesLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.RendererMetrics.get -> Aibou.Rendering.RendererMetrics!
 Aibou.Rendering.RendererSubsystem.Shutdown() -> void
 Aibou.Rendering.RendererSubsystem.SkinnedDrawsDroppedLastFrame.get -> int
@@ -648,12 +649,16 @@ Aibou.Rendering.RenderInstance.ViewMask -> uint
 Aibou.Rendering.RenderInstance.WorldMatrix -> System.Numerics.Matrix4x4
 Aibou.Rendering.RenderScene
 Aibou.Rendering.RenderScene.ActiveInstanceCount.get -> int
+Aibou.Rendering.RenderScene.ActiveVirtualGeometryInstanceCount.get -> int
 Aibou.Rendering.RenderScene.AddInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, in System.Numerics.Matrix4x4 worldMatrix, Aibou.Core.Deformation.DeformationHandle deformation = default(Aibou.Core.Deformation.DeformationHandle), float lodBias = 1, uint viewMask = 4294967295) -> uint
+Aibou.Rendering.RenderScene.AddVirtualGeometryInstance(Aibou.Content.VirtualGeometry.VirtualGeometryMesh! mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, in System.Numerics.Matrix4x4 worldMatrix, int maxResidentPages = 8, float errorThresholdPixels = 1.5, uint viewMask = 4294967295) -> uint
+Aibou.Rendering.RenderScene.AddVirtualGeometryInstance(Aibou.Content.VirtualGeometry.VirtualGeometryMesh! mesh, Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool! pagePool, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, in System.Numerics.Matrix4x4 worldMatrix, float errorThresholdPixels = 1.5, uint viewMask = 4294967295) -> uint
 Aibou.Rendering.RenderScene.BloomIntensity -> float
 Aibou.Rendering.RenderScene.BloomSoftKnee -> float
 Aibou.Rendering.RenderScene.BloomThreshold -> float
 Aibou.Rendering.RenderScene.Camera -> Aibou.Rendering.CameraState
 Aibou.Rendering.RenderScene.Capacity.get -> int
+Aibou.Rendering.RenderScene.VirtualGeometryInstanceCapacity.get -> int
 Aibou.Rendering.RenderScene.ClearMaterialCustomOverride(uint instanceId, string! parameterName) -> bool
 Aibou.Rendering.RenderScene.ColorGradingLut -> Aibou.Rhi.RhiTextureHandle
 Aibou.Rendering.RenderScene.ColorGradingLutIntensity -> float
@@ -670,6 +675,7 @@ Aibou.Rendering.RenderScene.OutputEncoding -> Aibou.Rendering.OutputEncoding
 Aibou.Rendering.RenderScene.PointLightCount -> int
 Aibou.Rendering.RenderScene.PreserveMainDepthStencil -> bool
 Aibou.Rendering.RenderScene.RemoveInstance(uint instanceId) -> bool
+Aibou.Rendering.RenderScene.RemoveVirtualGeometryInstance(uint instanceId) -> bool
 Aibou.Rendering.RenderScene.RenderScene(int maxInstances = 8192) -> void
 Aibou.Rendering.RenderScene.ResetMotionHistory() -> void
 Aibou.Rendering.RenderScene.Retro3dfx22BitFilter -> bool
@@ -686,13 +692,16 @@ Aibou.Rendering.RenderScene.SetLightLinkMask(uint instanceId, ushort mask) -> bo
 Aibou.Rendering.RenderScene.SetMaterialCustomScalar(uint instanceId, string! parameterName, float value) -> bool
 Aibou.Rendering.RenderScene.SetMaterialCustomVector(uint instanceId, string! parameterName, System.Numerics.Vector4 value) -> bool
 Aibou.Rendering.RenderScene.SetViewMask(uint instanceId, uint viewMask) -> bool
+Aibou.Rendering.RenderScene.SetVirtualGeometryViewMask(uint instanceId, uint viewMask) -> bool
 Aibou.Rendering.RenderScene.Sky -> Aibou.Rendering.Lighting.SkyAtmosphere
 Aibou.Rendering.RenderScene.SpotLightCount -> int
 Aibou.Rendering.RenderScene.SunLight -> Aibou.Rendering.DirectionalLight
 Aibou.Rendering.RenderScene.TeleportInstance(uint instanceId, in System.Numerics.Matrix4x4 newWorldMatrix) -> bool
+Aibou.Rendering.RenderScene.TeleportVirtualGeometryInstance(uint instanceId, in System.Numerics.Matrix4x4 newWorldMatrix) -> bool
 Aibou.Rendering.RenderScene.Tonemap -> Aibou.Rendering.TonemapMode
 Aibou.Rendering.RenderScene.TryGetInstance(uint instanceId, out Aibou.Rendering.RenderInstance instance) -> bool
 Aibou.Rendering.RenderScene.UpdateTransform(uint instanceId, in System.Numerics.Matrix4x4 newWorldMatrix) -> bool
+Aibou.Rendering.RenderScene.UpdateVirtualGeometryTransform(uint instanceId, in System.Numerics.Matrix4x4 newWorldMatrix) -> bool
 Aibou.Rendering.RenderScene.VertexSnapResolution -> System.Numerics.Vector2
 Aibou.Rendering.RenderScene.ViewCount -> int
 Aibou.Rendering.RenderScene.VignetteStrength.get -> float
@@ -1013,6 +1022,8 @@ Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.TotalPagesLoaded.get -> 
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.UpdateStreaming(System.Numerics.Vector3 cameraPosition, float errorThresholdPixels, float projScaleY) -> void
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.VirtualGeometryPagePool(Aibou.Content.VirtualGeometry.VirtualGeometryMesh! mesh, Aibou.Content.VirtualGeometry.VirtualGeometryPageTable! pageTable, int maxResidentPages) -> void
 Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass
+Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.BaseColor.get -> System.Numerics.Vector4
+Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.BaseColor.set -> void
 Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.DebugClusterColors.get -> bool
 Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.DebugClusterColors.set -> void
 Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Dispose() -> void

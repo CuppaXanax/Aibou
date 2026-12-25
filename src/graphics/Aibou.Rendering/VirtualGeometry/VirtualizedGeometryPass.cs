@@ -27,6 +27,10 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     private RhiBufferHandle _clusterBuf;
     private RhiBufferHandle _vertexPosBuf;
     private RhiBufferHandle _vertexNormBuf;
+    private RhiBufferHandle _vertexColorBuf;
+    private Vector4[] _sourceVertexColors = [];
+    private Vector4[] _effectiveVertexColors = [];
+    private Vector4 _uploadedBaseColor = new(float.NaN);
     private RhiBufferHandle _indexBuf;
     private RhiBufferHandle _visBuf;
     private RhiBufferHandle _visibleClustersBuf;
@@ -49,6 +53,8 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     public float ErrorThreshold { get; set; } = 1.5f;
     /// <summary>Gets or sets the hw raster threshold px.</summary>
     public float HwRasterThresholdPx { get; set; } = 8.0f;
+    /// <summary>Linear material base-color multiplier used by the visibility resolve.</summary>
+    public Vector4 BaseColor { get; set; } = Vector4.One;
     /// <summary>Gets or sets the visualization mode.</summary>
     public uint VisualizationMode { get; set; }
     /// <summary>The debug cluster colors.</summary>
@@ -121,11 +127,18 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
 
         var positions = new Vector4[dagMesh.Vertices.Length];
         var normals = new Vector4[dagMesh.Vertices.Length];
+        var colors = new Vector4[dagMesh.Vertices.Length];
+        _sourceVertexColors = new Vector4[dagMesh.Vertices.Length];
+        _effectiveVertexColors = colors;
         for (int i = 0; i < dagMesh.Vertices.Length; i++)
         {
             positions[i] = new Vector4(dagMesh.Vertices[i].Position, 1f);
             normals[i] = new Vector4(dagMesh.Vertices[i].Normal, 0f);
+            Vector4 color = dagMesh.Vertices[i].Color;
+            _sourceVertexColors[i] = color == Vector4.Zero ? Vector4.One : color;
+            colors[i] = _sourceVertexColors[i] * BaseColor;
         }
+        _uploadedBaseColor = BaseColor;
 
         _clusterBuf = device.CreateBuffer(new RhiBufferDesc((ulong)dagMesh.Clusters.Length * 64UL, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 64));
         device.UploadBufferData<VirtualClusterNode>(_clusterBuf, dagMesh.Clusters);
@@ -135,6 +148,9 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
 
         _vertexNormBuf = device.CreateBuffer(new RhiBufferDesc((ulong)normals.Length * 16UL, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 4));
         device.UploadBufferData<Vector4>(_vertexNormBuf, normals);
+
+        _vertexColorBuf = device.CreateBuffer(new RhiBufferDesc((ulong)colors.Length * 16UL, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 4));
+        device.UploadBufferData<Vector4>(_vertexColorBuf, colors);
 
         _indexBuf = device.CreateBuffer(new RhiBufferDesc((ulong)dagMesh.Indices.Length * sizeof(uint), RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 4));
         device.UploadBufferData<uint>(_indexBuf, dagMesh.Indices);
@@ -207,6 +223,16 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
 
         var cmd = context.CommandList;
 
+        if (_uploadedBaseColor != BaseColor)
+        {
+            for (int i = 0; i < _sourceVertexColors.Length; i++)
+            {
+                _effectiveVertexColors[i] = _sourceVertexColors[i] * BaseColor;
+            }
+            context.Device.UploadBufferData<Vector4>(_vertexColorBuf, _effectiveVertexColors);
+            _uploadedBaseColor = BaseColor;
+        }
+
         var proj = context.Scene.Camera.ProjectionMatrix;
         float p00 = System.MathF.Abs(proj.M11);
         float p11 = System.MathF.Abs(proj.M22);
@@ -229,6 +255,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
             VertexNormalsBindlessIdx = context.Device.GetBindlessIndex(_vertexNormBuf).Index,
             ClustersBindlessIdx = context.Device.GetBindlessIndex(_clusterBuf).Index,
             VertexPositionsBindlessIdx = context.Device.GetBindlessIndex(_vertexPosBuf).Index,
+            VertexColorsBindlessIdx = context.Device.GetBindlessIndex(_vertexColorBuf).Index,
             DebugMode = VisualizationMode,
             FrustumScaleX = isOrthographic ? p00 : System.MathF.Sqrt(p00 * p00 + 1f),
             FrustumScaleY = isOrthographic ? p11 : System.MathF.Sqrt(p11 * p11 + 1f),
@@ -329,6 +356,11 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         if (_vertexNormBuf.IsValid)
         {
             _device.DestroyBuffer(_vertexNormBuf);
+        }
+
+        if (_vertexColorBuf.IsValid)
+        {
+            _device.DestroyBuffer(_vertexColorBuf);
         }
 
         if (_indexBuf.IsValid)

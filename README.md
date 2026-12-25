@@ -65,6 +65,7 @@ and the [refactor checklist](M1.REFACTOR.PLAN.MD).
 | `src/animation/Aibou.Animation` | Independent skeletal & morph-target animation subsystem (zero renderer dependency) exposing double-buffered prev/curr poses via `IDeformationProvider`. |
 | `src/world/Aibou.World` | Optional World subsystem with generational `EntityId`, contiguous `TransformStorage`, unmanaged sparse-set `ComponentTable<T>`, phase-scheduled `IWorldSystem`, and `Actor` facade. |
 | `samples/Aibou.Samples.ReferenceApp` | Managed C# reference application (headless benchmark + live interactive Direct3D 12 Win32 window rendering VRM 1.0 avatars). |
+| `samples/Aibou.Samples.VirtualGeometry` | Direct3D 12 scene sample rendering a cooked virtual-geometry DAG with shared bounded residency and ordinary PBR materials. |
 | `tests/Aibou.UnitTests`, `tests/Aibou.IntegrationTests` | xUnit tests, allocation regressions and end-to-end engine tests. |
 | `tests/Aibou.Benchmarks` | `BenchmarkDotNet` micro- and macro-benchmark suite (`LinearArena`, `UnmanagedPool<T>`, 100k-entity `World` tick). |
 
@@ -285,6 +286,9 @@ dotnet test tests\Aibou.UnitTests -c Release
 
 # Run managed C# Reference Application on Direct3D 12
 dotnet run --project samples\Aibou.Samples.ReferenceApp\Aibou.Samples.ReferenceApp.csproj -c Release -- --frames 360 --dump-frame
+
+# Run the virtual-geometry scene sample (use --software for the WARP adapter)
+dotnet run --project samples\Aibou.Samples.VirtualGeometry\Aibou.Samples.VirtualGeometry.csproj -c Release -- --frames 180
 
 # Run GC stress benchmark (2 MiB/frame gameplay churn)
 dotnet run --project samples\Aibou.Samples.ReferenceApp\Aibou.Samples.ReferenceApp.csproj -c Release -- --frames 360 --gc-stress

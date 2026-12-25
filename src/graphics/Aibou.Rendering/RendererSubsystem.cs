@@ -95,6 +95,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public int SkinCacheMeshesLastFrame => SkinCache?.CachedMeshCountLastFrame ?? 0;
     /// <summary>Gets the total number of pre-skinned vertices written to the GPU compute skin cache during the most recent frame.</summary>
     public uint SkinCacheVerticesLastFrame => SkinCache?.CachedVertexCountLastFrame ?? 0;
+    /// <summary>Gets the virtual-geometry page bytes uploaded during the most recent frame.</summary>
+    public int VirtualGeometryUploadedBytesLastFrame => _resources.Draws?.VirtualGeometryUploadedBytesLastFrame ?? 0;
     /// <summary>Staged instances left to vertex skinning because of the cache vertex or dispatch limit.</summary>
     public int SkinCacheCapacityFallbacksLastFrame => SkinCache?.CapacityFallbacksLastFrame ?? 0;
     internal RendererMetrics Metrics => _metrics;
@@ -818,6 +820,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _resources.Draws!.UploadClusterLightingBuffers();
             _resources.Draws.UploadLightingConstants();
             _resources.Draws.PrepareFrameObjects(Scene);
+            _resources.Draws.PrepareVirtualGeometryFrame(Scene, context.FrameIndex);
         }
         var cmd = _device.AcquireCommandList(RhiQueueType.Graphics);
 

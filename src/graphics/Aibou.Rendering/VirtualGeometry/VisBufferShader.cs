@@ -29,6 +29,9 @@ internal static partial class VisBufferShader
     [ShaderBinding(1, 3, BindlessIndexField = "Constants.VertexNormalsBindlessIdx")]
     private static GpuStructuredBuffer<uint> VertexNormals;
 
+    [ShaderBinding(1, 4, BindlessIndexField = "Constants.VertexColorsBindlessIdx")]
+    private static GpuStructuredBuffer<uint> VertexColors;
+
     [ShaderBinding(2, 0)]
     private static GpuRwStructuredBuffer<ulong> VisBufferUav;
 
@@ -46,6 +49,16 @@ internal static partial class VisBufferShader
     {
         uint b = vertexIdx * 4u;
         return new Float3(ShaderMath.AsFloat(buf[b + 0u]), ShaderMath.AsFloat(buf[b + 1u]), ShaderMath.AsFloat(buf[b + 2u]));
+    }
+
+    private static Float4 LoadColor(uint vertexIdx)
+    {
+        uint b = vertexIdx * 4u;
+        return new Float4(
+            ShaderMath.AsFloat(VertexColors[b + 0u]),
+            ShaderMath.AsFloat(VertexColors[b + 1u]),
+            ShaderMath.AsFloat(VertexColors[b + 2u]),
+            ShaderMath.AsFloat(VertexColors[b + 3u]));
     }
 
     private static float EdgeFn(Float2 a, Float2 b, Float2 c)
@@ -310,9 +323,10 @@ internal static partial class VisBufferShader
 
         float spec = ShaderMath.Pow(ShaderMath.Saturate(ShaderMath.Dot(n, h)), 32.0f) * 0.28f;
         Float3 hemi = ShaderMath.Lerp(new Float3(0.14f, 0.16f, 0.20f), new Float3(0.32f, 0.40f, 0.52f), n.y * 0.5f + 0.5f);
-        Float3 albedo = ShaderMath.Lerp(new Float3(0.35f, 0.52f, 0.38f), new Float3(0.68f, 0.64f, 0.58f), ShaderMath.Saturate(worldPos.y * 0.6f + 0.45f));
-        Float3 color = albedo * (hemi + new Float3(1.15f, 1.10f, 1.02f) * ndl) + new Float3(spec, spec, spec);
-        return new Float4(ShaderMath.Saturate(color), 1.0f);
+        Float4 vertexColor = LoadColor(i0) * w0 + LoadColor(i1) * w1 + LoadColor(i2) * w2;
+        Float3 albedo = vertexColor.xyz;
+        Float3 litColor = albedo * (hemi + new Float3(1.15f, 1.10f, 1.02f) * ndl) + new Float3(spec, spec, spec);
+        return new Float4(ShaderMath.Saturate(litColor.x), ShaderMath.Saturate(litColor.y), ShaderMath.Saturate(litColor.z), vertexColor.w);
     }
 
     /// <summary>GPU DAG cluster node (64 bytes, mirrors <c>VirtualClusterNode</c>).</summary>

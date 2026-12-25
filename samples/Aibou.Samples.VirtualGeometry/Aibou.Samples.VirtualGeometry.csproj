@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Aibou.Samples.VirtualGeometry</AssemblyName>
+    <RootNamespace>Aibou.Samples.VirtualGeometry</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+  </ItemGroup>
+</Project>

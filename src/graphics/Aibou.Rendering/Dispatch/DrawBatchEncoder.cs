@@ -198,6 +198,23 @@ internal sealed class DrawBatchEncoder
         cmd.DrawIndexedInstanced(indexCount, instanceCount, indexStart, 0, 0);
     }
 
+    internal void BindVirtualGeometryAndDraw(
+        IRhiCommandList cmd,
+        RhiBufferHandle vertexBuffer,
+        RhiBufferHandle indexBuffer,
+        uint indexStart,
+        uint indexCount)
+    {
+        cmd.SetShaderResourceBuffer(2, _bones.CurrentBuffer);
+        cmd.SetShaderResourceBuffer(3, _bones.PreviousBuffer);
+        cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, _uploader.ZeroMorphDeltaBuffer);
+        cmd.SetShaderResourceBuffer(RootSlots.SkinInfluences, _uploader.ZeroSkinStreamBuffer);
+        cmd.SetShaderResourceBuffer(RootSlots.SmoothedNormals, _uploader.ZeroMorphDeltaBuffer);
+        cmd.SetVertexBuffer(0, vertexBuffer, (uint)Unsafe.SizeOf<AibouVertex>());
+        cmd.SetIndexBuffer(indexBuffer, RhiFormat.R32_UInt);
+        cmd.DrawIndexedInstanced(indexCount, 1, indexStart, 0, 0);
+    }
+
     // Bindless backends ignore fixed texture bindings; explicit-binding backends use slots 0 and 4-10.
     internal static void BindMaterialTextures(IRhiCommandList cmd, MaterialInstance matInst)
     {

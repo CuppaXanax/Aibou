@@ -15,6 +15,10 @@ public sealed class VirtualGeometryDagTests
     public void VisibilityConstantsRemainFortyWordsForShaderLayout()
     {
         Assert.Equal(40 * sizeof(uint), Marshal.SizeOf<VisBufferConstants>());
+        Assert.Equal(29 * sizeof(uint), Marshal.OffsetOf<VisBufferConstants>(nameof(VisBufferConstants.VertexPositionsBindlessIdx)).ToInt32());
+        Assert.Equal(30 * sizeof(uint), Marshal.OffsetOf<VisBufferConstants>(nameof(VisBufferConstants.DebugMode)).ToInt32());
+        Assert.Equal(31 * sizeof(uint), Marshal.OffsetOf<VisBufferConstants>(nameof(VisBufferConstants.FrustumScaleX)).ToInt32());
+        Assert.Equal(37 * sizeof(uint), Marshal.OffsetOf<VisBufferConstants>(nameof(VisBufferConstants.VertexColorsBindlessIdx)).ToInt32());
         Assert.Equal(64, Marshal.SizeOf<VirtualClusterNode>());
     }
 

@@ -7,6 +7,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.VirtualGeometry;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering;
@@ -22,6 +23,7 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     private readonly DrawBatchEncoder _encoder;
     private readonly GeometryPassDispatcher _geometry;
     private readonly ShadowPassDispatcher _shadows;
+    private readonly VirtualGeometrySceneDraw _virtualGeometry;
 
     private bool _useCustomMainOverride;
     private MainGeometryPass? _mainPass;
@@ -41,6 +43,7 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     internal RhiBufferHandle ClusterAabbsBuffer => _frameUploader.ClusterAabbsBuffer;
     internal RhiBufferHandle LightGridBuffer => _frameUploader.LightGridBuffer;
     internal RhiBufferHandle ClusterLightIndexBuffer => _frameUploader.ClusterLightIndexBuffer;
+    internal int VirtualGeometryUploadedBytesLastFrame => _virtualGeometry.UploadedBytesLastFrame;
 
     private RhiPipelineHandle MainOverridePipeline => _mainPass?.MainPipeline ?? RhiPipelineHandle.Invalid;
     private RhiPipelineHandle MainOverrideStencilPipeline => _mainPass?.MainStencilPipeline ?? RhiPipelineHandle.Invalid;
@@ -62,8 +65,9 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         _frameUploader = new FrameObjectUploader(renderer, device, options, scene, content, deformationProvider, bones);
         _encoder = new DrawBatchEncoder(renderer, device, content, deformationProvider, uploader, bones,
             maxDrawsPerFrame, options.MeshFirstUse);
+        _virtualGeometry = new VirtualGeometrySceneDraw(renderer, device, content, _frameUploader, _encoder);
         _geometry = new GeometryPassDispatcher(renderer, options, content, _frameUploader, _encoder);
-        _shadows = new ShadowPassDispatcher(renderer, device, content, _frameUploader, _encoder);
+        _shadows = new ShadowPassDispatcher(renderer, device, content, _frameUploader, _encoder, _virtualGeometry);
     }
 
     internal void AttachPass(IRenderPass pass)
@@ -95,6 +99,8 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     internal void UploadClusterLightingBuffers() => _frameUploader.UploadClusterLightingBuffers();
     internal void UploadLightingConstants() => _frameUploader.UploadLightingConstants();
     internal void PrepareFrameObjects(RenderScene scene) => _frameUploader.PrepareFrameObjects(scene);
+    internal void PrepareVirtualGeometryFrame(RenderScene scene, ulong frameIndex) =>
+        _virtualGeometry.BeginFrame(scene, frameIndex);
 
     internal bool HasTransparentDrawsInScene(RenderScene scene) => _geometry.HasTransparentDrawsInScene(scene);
     internal bool HasVisibleEyesThroughHairOverlay(RenderScene scene) => _geometry.HasVisibleEyesThroughHairOverlay(scene);
@@ -149,7 +155,8 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         bool depthPrePass = false,
         bool hairShadowOnly = false,
         bool excludeHairDepth = false,
-        bool hairOnly = false) =>
+        bool hairOnly = false)
+    {
         _geometry.ExecuteViewDraws(
             ctx,
             in view,
@@ -163,6 +170,8 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
             hairShadowOnly,
             excludeHairDepth,
             hairOnly);
+        _virtualGeometry.DrawView(ctx, in view, viewBit, shadowOnly, depthPrePass);
+    }
 
     internal void ExecuteOutlineDraws(
         RenderGraphContext ctx,
@@ -251,5 +260,9 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     public void DrawLocalShadows(RenderGraphContext context, RhiTextureHandle localShadowAtlas, uint atlasSize) =>
         ExecuteLocalShadowDraws(context, localShadowAtlas, RhiTextureHandle.Invalid, atlasSize);
 
-    public void Dispose() => _frameUploader.Dispose();
+    public void Dispose()
+    {
+        _virtualGeometry.Dispose();
+        _frameUploader.Dispose();
+    }
 }

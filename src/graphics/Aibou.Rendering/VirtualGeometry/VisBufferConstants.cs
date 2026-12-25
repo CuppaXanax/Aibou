@@ -46,7 +46,7 @@ public struct VisBufferConstants
     /// <summary>The use page streaming.</summary>
     public uint UsePageStreaming;
     internal uint IsOrthographic;
-    internal uint Pad0;
+    internal uint VertexColorsBindlessIdx;
     internal uint Pad1;
     internal uint Pad2;
 }

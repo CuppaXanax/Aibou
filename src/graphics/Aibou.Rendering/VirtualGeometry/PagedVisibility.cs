@@ -17,6 +17,7 @@ internal sealed class PagedVisibility : IDisposable
     private readonly RhiBufferHandle[] _buffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private readonly Vector4[] _packed;
     private readonly int[] _uploadedPages;
+    private readonly Vector4[] _uploadedBaseColors;
     private readonly int _cornersPerPage;
     private readonly RhiPipelineHandle _raster;
     private readonly RhiPipelineHandle _resolve;
@@ -39,6 +40,8 @@ internal sealed class PagedVisibility : IDisposable
         _packed = new Vector4[_cornersPerPage * 2];
         _uploadedPages = new int[pool.MaxResidentPages * _buffers.Length];
         Array.Fill(_uploadedPages, -1);
+        _uploadedBaseColors = new Vector4[_uploadedPages.Length];
+        Array.Fill(_uploadedBaseColors, new Vector4(float.NaN));
         var module = PagedVisibilityShader.Module;
         var vs = module.CompileShader(device, compiler, PagedVisibilityShader.Entries.PageVS);
         var ps = module.CompileShader(device, compiler, PagedVisibilityShader.Entries.PagePS);
@@ -123,7 +126,7 @@ internal sealed class PagedVisibility : IDisposable
         foreach (var page in _pool.PageTable.Pages)
         {
             int slot = _pool.Slot(page.PageId);
-            if (slot < 0 || page.LodLevel != _pool.SelectedLod)
+            if (slot < 0)
             {
                 continue;
             }
@@ -132,7 +135,7 @@ internal sealed class PagedVisibility : IDisposable
             for (uint i = page.FirstCluster; i < page.FirstCluster + page.ClusterCount; i++)
             {
                 ref readonly var cluster = ref _mesh.Clusters[i];
-                if (frustum.IntersectsSphere(cluster.BoundsCenter, cluster.BoundsRadius))
+                if (_pool.IsClusterSelected(i) && frustum.IntersectsSphere(cluster.BoundsCenter, cluster.BoundsRadius))
                 {
                     run += cluster.TriangleCount * 3;
                     SubmittedTriangles += (int)cluster.TriangleCount;
@@ -172,8 +175,9 @@ internal sealed class PagedVisibility : IDisposable
                 continue;
             }
             int index = frame * _pool.MaxResidentPages + slot;
-            bool dynamic = page.LodLevel == _pool.SelectedLod &&
-                (pass.TextureCache is not null || pass.ShadowCache is not null || pass.DebugClusterColors);
+            bool tintChanged = _uploadedBaseColors[index] != pass.BaseColor;
+            bool dynamic = _pool.HasSelectedClusterInPage(page) &&
+                (pass.TextureCache is not null || pass.ShadowCache is not null || pass.DebugClusterColors || tintChanged);
             if (!dynamic && _uploadedPages[index] == page.PageId)
             {
                 continue;
@@ -182,30 +186,47 @@ internal sealed class PagedVisibility : IDisposable
             for (uint i = page.FirstCluster; i < page.FirstCluster + page.ClusterCount; i++)
             {
                 ref readonly var cluster = ref _mesh.Clusters[i];
+                bool clusterDynamic = dynamic && _pool.IsClusterSelected(i);
                 for (uint j = 0; j < cluster.TriangleCount * 3; j++)
                 {
                     ref readonly var vertex = ref _mesh.Vertices[_mesh.Indices[cluster.IndexOffset + j]];
-                    uint tint = 0x82a690;
-                    if (dynamic && pass.DebugClusterColors)
+                    Vector4 color = ResolveVertexColor(vertex.Color);
+                    if (clusterDynamic && pass.DebugClusterColors)
                     {
-                        tint = ((i + 1) * 2654435761u & 0xffffff) | 0x404040;
+                        color = new Vector4(
+                            ((i + 1) * 2654435761u & 255) / 255f,
+                            ((i + 1) * 2654435761u >> 8 & 255) / 255f,
+                            ((i + 1) * 2654435761u >> 16 & 255) / 255f,
+                            1f);
                     }
-                    else if (dynamic && pass.TextureCache is { } cache)
+                    else
                     {
-                        uv[0] = vertex.TexCoord;
-                        cache.SampleClusterUvsToRgba8(uv, rgba, Math.Min(cache.MipCount - 1, _pool.SelectedLod));
-                        tint = (uint)(rgba[0] | rgba[1] << 8 | rgba[2] << 16);
+                        color *= pass.BaseColor;
+                        if (clusterDynamic && pass.TextureCache is { } cache)
+                        {
+                            uv[0] = vertex.TexCoord;
+                            cache.SampleClusterUvsToRgba8(uv, rgba,
+                                Math.Min(cache.MipCount - 1, (int)cluster.LodLevel));
+                            color *= new Vector4(rgba[0], rgba[1], rgba[2], byte.MaxValue) / byte.MaxValue;
+                        }
                     }
-                    float light = dynamic && pass.ShadowCache?.GetVisibility(vertex.Position).IsVisible == false ? 0 : 1;
+                    float light = clusterDynamic && pass.ShadowCache?.GetVisibility(vertex.Position).IsVisible == false ? 0 : 1;
                     _packed[count++] = new Vector4(vertex.Position, light);
+                    uint tint = (uint)(ToUnorm8(color.X) | ToUnorm8(color.Y) << 8 | ToUnorm8(color.Z) << 16);
                     _packed[count++] = new Vector4(vertex.Normal, tint);
                 }
             }
             _device.UploadBufferData<Vector4>(_buffers[frame], _packed.AsSpan(0, count), (ulong)slot * (ulong)_cornersPerPage * 32);
             _uploadedPages[index] = dynamic ? -1 : (int)page.PageId;
+            _uploadedBaseColors[index] = pass.BaseColor;
             UploadedBytes += count * 16;
         }
     }
+
+    private static uint ToUnorm8(float value) =>
+        (uint)Math.Clamp((int)MathF.Round(Math.Clamp(value, 0f, 1f) * byte.MaxValue), 0, byte.MaxValue);
+
+    private static Vector4 ResolveVertexColor(Vector4 color) => color == Vector4.Zero ? Vector4.One : color;
 
     public void Dispose()
     {

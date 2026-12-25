@@ -8,6 +8,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.VirtualGeometry;
 using Aibou.Rhi;
 using Aibou.Rhi.Materials;
 
@@ -23,6 +24,7 @@ internal sealed class ShadowPassDispatcher
     private readonly IContentManager? _content;
     private readonly FrameObjectUploader _frameUploader;
     private readonly DrawBatchEncoder _encoder;
+    private readonly VirtualGeometrySceneDraw _virtualGeometry;
     private readonly LocalShadowAtlasCache _localShadowAtlasCache = new();
 
     private MaterialRegistry? MaterialRegistry => _renderer.Materials;
@@ -35,13 +37,15 @@ internal sealed class ShadowPassDispatcher
         IRhiDevice device,
         IContentManager? content,
         FrameObjectUploader frameUploader,
-        DrawBatchEncoder encoder)
+        DrawBatchEncoder encoder,
+        VirtualGeometrySceneDraw virtualGeometry)
     {
         _renderer = renderer;
         _device = device;
         _content = content;
         _frameUploader = frameUploader;
         _encoder = encoder;
+        _virtualGeometry = virtualGeometry;
     }
 
     internal void ExecuteLocalShadowDraws(
@@ -123,7 +127,9 @@ internal sealed class ShadowPassDispatcher
     private bool TryBuildLocalShadowSignature(RenderGraphContext ctx, uint atlasSize, out int signature)
     {
         signature = 0;
-        if (_content is null || ShaderLibrary?.FindByName(ShaderLibrary.StandardTemplateName) is not { } standardShader)
+        if (ctx.Scene.ActiveVirtualGeometryInstanceCount != 0 ||
+            _content is null ||
+            ShaderLibrary?.FindByName(ShaderLibrary.StandardTemplateName) is not { } standardShader)
         {
             return false;
         }
@@ -1062,6 +1068,8 @@ internal sealed class ShadowPassDispatcher
                 batchPipeline, batchMatInst!, batchAlphaTest, batchHasCoverage, batchGpuMesh,
                 batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount);
         }
+        _virtualGeometry.DrawShadowFrustum(ctx, cmd, in frustum);
+        activePipeline = RhiPipelineHandle.Invalid;
     }
 
     private void FlushShadowBatch(

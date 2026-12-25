@@ -113,6 +113,7 @@
     <Project Path="samples/Aibou.Samples.Production/Aibou.Samples.Production.csproj" />
     <Project Path="samples/Aibou.Samples.Shared/Aibou.Samples.Shared.csproj" />
     <Project Path="samples/Aibou.Samples.ReferenceApp/Aibou.Samples.ReferenceApp.csproj" />
+    <Project Path="samples/Aibou.Samples.VirtualGeometry/Aibou.Samples.VirtualGeometry.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Aibou.Plugin.FreeType.NativeSmoke/Aibou.Plugin.FreeType.NativeSmoke.csproj" />

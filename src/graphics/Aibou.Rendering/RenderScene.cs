@@ -3,12 +3,14 @@ using Aibou.Core.Deformation;
 using Aibou.Core.Math;
 using Aibou.Content;
 using Aibou.Content.Assets;
+using Aibou.Content.VirtualGeometry;
 using Aibou.Core;
 using Aibou.Core.Accessibility;
 using Aibou.Rendering.Dynamic;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.PostProcess;
+using Aibou.Rendering.VirtualGeometry;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering;
@@ -35,6 +37,13 @@ public sealed class RenderScene : IWorldOriginShiftListener
     private int _freeTop;
     private int _highWater;
     private int _activeCount;
+    private readonly VirtualGeometrySceneInstance[] _virtualGeometryInstances;
+    private readonly ushort[] _virtualGeometryGenerations;
+    private readonly int[] _freeVirtualGeometrySlots;
+    private readonly Dictionary<(VirtualGeometryMesh Mesh, int PageBudget), VirtualGeometryPagePool> _virtualGeometryPoolCache = new();
+    private int _virtualGeometryFreeTop;
+    private int _virtualGeometryHighWater;
+    private int _virtualGeometryActiveCount;
     private uint _motionHistoryResetVersion;
     private DynamicLightingRenderer?[]? _dynamicLighting;
 
@@ -222,6 +231,10 @@ public sealed class RenderScene : IWorldOriginShiftListener
     public int Capacity => _instances.Length;
     /// <summary>Gets the active instance count.</summary>
     public int ActiveInstanceCount => _activeCount;
+    /// <summary>Gets the active virtual-geometry instance count.</summary>
+    public int ActiveVirtualGeometryInstanceCount => _virtualGeometryActiveCount;
+    /// <summary>Gets the virtual-geometry instance capacity.</summary>
+    public int VirtualGeometryInstanceCapacity => _virtualGeometryInstances.Length;
     internal uint MotionHistoryResetVersion => _motionHistoryResetVersion;
 
     internal void ValidateFrameCapacities()
@@ -281,7 +294,11 @@ public sealed class RenderScene : IWorldOriginShiftListener
         _instances = new RenderInstance[maxInstances];
         _generations = new ushort[maxInstances];
         _freeSlots = new int[maxInstances];
+        _virtualGeometryInstances = new VirtualGeometrySceneInstance[maxInstances];
+        _virtualGeometryGenerations = new ushort[maxInstances];
+        _freeVirtualGeometrySlots = new int[maxInstances];
         Array.Fill(_generations, (ushort)1);
+        Array.Fill(_virtualGeometryGenerations, (ushort)1);
     }
 
     /// <summary>Adds instance.</summary>
@@ -326,6 +343,161 @@ public sealed class RenderScene : IWorldOriginShiftListener
         _activeCount++;
         return id;
     }
+
+    /// <summary>Adds a virtual mesh instance with a new bounded page pool.</summary>
+    public uint AddVirtualGeometryInstance(
+        VirtualGeometryMesh mesh,
+        AssetHandle<AibouMaterial> material,
+        in Matrix4x4 worldMatrix,
+        int maxResidentPages = 8,
+        float errorThresholdPixels = 1.5f,
+        uint viewMask = uint.MaxValue)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        if (mesh.Clusters.Length == 0)
+        {
+            throw new ArgumentException("Virtual scene meshes must contain at least one cooked cluster.", nameof(mesh));
+        }
+        if (!float.IsFinite(errorThresholdPixels) || errorThresholdPixels < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(errorThresholdPixels));
+        }
+        if (!_virtualGeometryPoolCache.TryGetValue((mesh, maxResidentPages), out VirtualGeometryPagePool? pagePool))
+        {
+            var pageTable = VirtualGeometryPageTable.Build(mesh);
+            pagePool = new VirtualGeometryPagePool(mesh, pageTable, maxResidentPages);
+            _virtualGeometryPoolCache.Add((mesh, maxResidentPages), pagePool);
+        }
+        return AddVirtualGeometryInstance(mesh, pagePool, material, worldMatrix, errorThresholdPixels, viewMask);
+    }
+
+    /// <summary>Adds an instance that shares an existing cooked mesh and bounded page pool.</summary>
+    public uint AddVirtualGeometryInstance(
+        VirtualGeometryMesh mesh,
+        VirtualGeometryPagePool pagePool,
+        AssetHandle<AibouMaterial> material,
+        in Matrix4x4 worldMatrix,
+        float errorThresholdPixels = 1.5f,
+        uint viewMask = uint.MaxValue)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(pagePool);
+        if (mesh.Clusters.Length == 0)
+        {
+            throw new ArgumentException("Virtual scene meshes must contain at least one cooked cluster.", nameof(mesh));
+        }
+        ValidateVirtualGeometryPool(mesh, pagePool);
+        if (!float.IsFinite(errorThresholdPixels) || errorThresholdPixels < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(errorThresholdPixels));
+        }
+        int slot;
+        if (_virtualGeometryFreeTop > 0)
+        {
+            slot = _freeVirtualGeometrySlots[--_virtualGeometryFreeTop];
+        }
+        else if (_virtualGeometryHighWater < _virtualGeometryInstances.Length)
+        {
+            slot = _virtualGeometryHighWater++;
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                $"Scene virtual-geometry instance capacity ({VirtualGeometryInstanceCapacity}) exhausted.");
+        }
+
+        ushort generation = _virtualGeometryGenerations[slot];
+        uint id = ((uint)generation << SlotBits) | (uint)slot;
+        _virtualGeometryInstances[slot] = new VirtualGeometrySceneInstance
+        {
+            Id = id,
+            Active = true,
+            Mesh = mesh,
+            PagePool = pagePool,
+            Material = material,
+            WorldMatrix = worldMatrix,
+            PreviousWorldMatrix = worldMatrix,
+            HasMotionHistory = false,
+            ViewMask = viewMask,
+            ErrorThresholdPixels = errorThresholdPixels
+        };
+        _virtualGeometryActiveCount++;
+        return id;
+    }
+
+    private static void ValidateVirtualGeometryPool(VirtualGeometryMesh mesh, VirtualGeometryPagePool pagePool)
+    {
+        uint nextCluster = 0;
+        foreach (var page in pagePool.PageTable.Pages)
+        {
+            if (page.FirstCluster != nextCluster || page.ClusterCount == 0 ||
+                (ulong)page.FirstCluster + page.ClusterCount > (ulong)mesh.Clusters.Length)
+            {
+                throw new ArgumentException("The page pool layout does not match the cooked virtual mesh.", nameof(pagePool));
+            }
+            nextCluster += page.ClusterCount;
+        }
+        if (nextCluster != (uint)mesh.Clusters.Length)
+        {
+            throw new ArgumentException("The page pool layout does not cover every cooked cluster.", nameof(pagePool));
+        }
+    }
+
+    /// <summary>Removes a virtual-geometry scene instance.</summary>
+    public bool RemoveVirtualGeometryInstance(uint instanceId)
+    {
+        if (!TryResolveVirtualGeometrySlot(instanceId, out int slot))
+        {
+            return false;
+        }
+
+        _virtualGeometryInstances[slot] = default;
+        ushort nextGeneration = (ushort)(_virtualGeometryGenerations[slot] + 1);
+        _virtualGeometryGenerations[slot] = nextGeneration == 0 ? (ushort)1 : nextGeneration;
+        _freeVirtualGeometrySlots[_virtualGeometryFreeTop++] = slot;
+        _virtualGeometryActiveCount--;
+        return true;
+    }
+
+    /// <summary>Updates a virtual-geometry instance transform while preserving its previous rendered pose.</summary>
+    public bool UpdateVirtualGeometryTransform(uint instanceId, in Matrix4x4 newWorldMatrix)
+    {
+        if (!TryResolveVirtualGeometrySlot(instanceId, out int slot))
+        {
+            return false;
+        }
+        _virtualGeometryInstances[slot].WorldMatrix = newWorldMatrix;
+        return true;
+    }
+
+    /// <summary>Moves a virtual-geometry instance without generating motion from its previous pose.</summary>
+    public bool TeleportVirtualGeometryInstance(uint instanceId, in Matrix4x4 newWorldMatrix)
+    {
+        if (!TryResolveVirtualGeometrySlot(instanceId, out int slot))
+        {
+            return false;
+        }
+        ref VirtualGeometrySceneInstance instance = ref _virtualGeometryInstances[slot];
+        instance.WorldMatrix = newWorldMatrix;
+        instance.PreviousWorldMatrix = newWorldMatrix;
+        instance.HasMotionHistory = false;
+        return true;
+    }
+
+    /// <summary>Sets a virtual-geometry instance's view mask.</summary>
+    public bool SetVirtualGeometryViewMask(uint instanceId, uint viewMask)
+    {
+        if (!TryResolveVirtualGeometrySlot(instanceId, out int slot))
+        {
+            return false;
+        }
+        _virtualGeometryInstances[slot].ViewMask = viewMask;
+        return true;
+    }
+
+    /// <summary>Gets active and inactive virtual-geometry slots through the high-water mark.</summary>
+    internal Span<VirtualGeometrySceneInstance> GetVirtualGeometryInstancesSpan() =>
+        _virtualGeometryInstances.AsSpan(0, _virtualGeometryHighWater);
 
     /// <summary>Removes instance.</summary>
     public bool RemoveInstance(uint instanceId)
@@ -402,6 +574,17 @@ public sealed class RenderScene : IWorldOriginShiftListener
                 continue;
             }
 
+            instance.PreviousWorldMatrix = instance.WorldMatrix;
+            instance.HasMotionHistory = true;
+        }
+
+        for (int i = 0; i < _virtualGeometryHighWater; i++)
+        {
+            ref VirtualGeometrySceneInstance instance = ref _virtualGeometryInstances[i];
+            if (!instance.Active)
+            {
+                continue;
+            }
             instance.PreviousWorldMatrix = instance.WorldMatrix;
             instance.HasMotionHistory = true;
         }
@@ -611,6 +794,16 @@ public sealed class RenderScene : IWorldOriginShiftListener
             inst.WorldMatrix.Translation += localShiftDelta;
             inst.PreviousWorldMatrix.Translation += localShiftDelta;
         }
+        for (int i = 0; i < _virtualGeometryHighWater; i++)
+        {
+            ref VirtualGeometrySceneInstance instance = ref _virtualGeometryInstances[i];
+            if (!instance.Active)
+            {
+                continue;
+            }
+            instance.WorldMatrix.Translation += localShiftDelta;
+            instance.PreviousWorldMatrix.Translation += localShiftDelta;
+        }
 
         int pointCount = System.Math.Min(PointLightCount, PointLights.Length);
         for (int i = 0; i < pointCount; i++)
@@ -644,6 +837,17 @@ public sealed class RenderScene : IWorldOriginShiftListener
 
         ref var inst = ref _instances[slot];
         return inst.Active && inst.Id == instanceId;
+    }
+
+    private bool TryResolveVirtualGeometrySlot(uint instanceId, out int slot)
+    {
+        slot = (int)(instanceId & SlotMask);
+        if ((uint)slot >= (uint)_virtualGeometryHighWater)
+        {
+            return false;
+        }
+        ref VirtualGeometrySceneInstance instance = ref _virtualGeometryInstances[slot];
+        return instance.Active && instance.Id == instanceId;
     }
 
     /// <summary>Selects the level of detail appropriate for the object and view.</summary>

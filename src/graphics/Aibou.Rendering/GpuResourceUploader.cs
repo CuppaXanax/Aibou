@@ -29,6 +29,7 @@ internal sealed class GpuResourceUploader : IDisposable
 
     internal Dictionary<uint, GpuMeshRecord> MeshCache => _meshCache;
     internal RhiBufferHandle ZeroMorphDeltaBuffer => _zeroMorphDeltaBuffer;
+    internal RhiBufferHandle ZeroSkinStreamBuffer => _zeroSkinStreamBuffer;
     internal long ResidentBytes => _residentBytes;
     internal long ResidentResources => _residentResources;
     internal bool TryGetTextureHandle((uint Id, bool Mips, bool Srgb) key, out RhiTextureHandle handle)

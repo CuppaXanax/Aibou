@@ -31,7 +31,7 @@ public struct VirtualClusterNode
 
     /// <summary>The LOD level.</summary>
     public uint LodLevel;
-    /// <summary>The group ID.</summary>
+    /// <summary>Shared identifier for clusters in one parent refinement group.</summary>
     public uint GroupId;
     /// <summary>The material slot.</summary>
     public uint MaterialSlot;
