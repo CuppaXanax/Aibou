@@ -1056,6 +1056,8 @@ Aibou.Content.VirtualGeometry.VirtualGeometryMesh.MaxLodLevel.get -> int
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.MaxLodLevel.init -> void
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Name.get -> string!
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Name.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.ParentClustersByCluster.get -> uint[]![]!
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.ParentClustersByCluster.init -> void
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Vertices.get -> Aibou.Content.Assets.AibouVertex[]!
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Vertices.init -> void
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.VirtualGeometryMesh() -> void
@@ -1077,6 +1079,7 @@ Aibou.Content.VirtualGeometry.VirtualGeometryPageTable
 Aibou.Content.VirtualGeometry.VirtualGeometryPageTable.ChildPagesByPage.get -> uint[]![]!
 Aibou.Content.VirtualGeometry.VirtualGeometryPageTable.Pages.get -> Aibou.Content.VirtualGeometry.VirtualGeometryPage[]!
 Aibou.Content.VirtualGeometry.VirtualGeometryPageTable.ParentPageByPage.get -> uint[]!
+Aibou.Content.VirtualGeometry.VirtualGeometryPageTable.ParentPagesByPage.get -> uint[]![]!
 Aibou.Content.VirtualGeometry.VirtualGeometryPageTable.RootPageCount.get -> int
 const Aibou.Content.Assets.MaterialParameterNames.BaseColor = "baseColor" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.Custom0 = "custom0" -> string!

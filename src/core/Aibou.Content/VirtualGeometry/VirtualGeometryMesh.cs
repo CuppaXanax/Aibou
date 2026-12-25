@@ -16,6 +16,12 @@ public sealed class VirtualGeometryMesh
     public uint[] Indices { get; init; } = [];
     /// <summary>Gets or sets the clusters.</summary>
     public VirtualClusterNode[] Clusters { get; init; } = [];
+    /// <summary>
+    /// Gets or sets the direct parent cluster indices for each cluster. Parent clusters are listed
+    /// in ascending LOD order and may contain multiple entries when a group is split across clusters.
+    /// Root clusters have an empty entry.
+    /// </summary>
+    public uint[][] ParentClustersByCluster { get; init; } = [];
     /// <summary>Gets or sets the max LOD level.</summary>
     public int MaxLodLevel { get; init; }
     /// <summary>Gets or sets the bounds.</summary>

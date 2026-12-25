@@ -73,6 +73,22 @@ internal static class ClusterGroupSimplifier
         float maxEdgeLength,
         bool lockBoundaries)
     {
+        ArgumentNullException.ThrowIfNull(vertices);
+        ArgumentOutOfRangeException.ThrowIfNegative(targetTriCount);
+        if (float.IsNaN(maxEdgeLength) || maxEdgeLength < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxEdgeLength));
+        }
+
+        for (int i = 0; i < groupTris.Length; i++)
+        {
+            var tri = groupTris[i];
+            if (tri.I0 >= (uint)vertices.Length || tri.I1 >= (uint)vertices.Length || tri.I2 >= (uint)vertices.Length)
+            {
+                throw new ArgumentException("Triangle index exceeds the vertex array.", nameof(groupTris));
+            }
+        }
+
         maxCollapseError = 0f;
         int triCount = groupTris.Length;
         if (triCount <= targetTriCount || triCount <= 2)
@@ -191,7 +207,14 @@ internal static class ClusterGroupSimplifier
         var vertAlive = new bool[vCount];
         Array.Fill(vertAlive, true);
         var vertGen = new int[vCount];
-        int aliveTris = triCount;
+        int aliveTris = 0;
+        for (int i = 0; i < triAlive.Length; i++)
+        {
+            if (triAlive[i])
+            {
+                aliveTris++;
+            }
+        }
 
         // Strictly lock outer group boundary vertices (zero cracks or T-junctions across LOD seams)
         RunCollapsePass(

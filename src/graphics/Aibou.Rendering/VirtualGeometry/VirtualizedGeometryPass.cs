@@ -32,7 +32,9 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     private RhiBufferHandle _visibleClustersBuf;
     private RhiBufferHandle _indirectArgsBuf;
     private readonly RhiBufferHandle[] _cbs = new RhiBufferHandle[FrameSlots];
-    private readonly RhiBufferHandle[] _pageFlagsBufs = new RhiBufferHandle[FrameSlots];
+    private PagedVisibility? _paged;
+    private RenderGraphResourceId _visibility;
+    private RenderGraphResourceId _pageDepth;
     private uint _clusterCount;
 
     private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
@@ -57,6 +59,18 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     }
     /// <summary>Gets or sets the page pool.</summary>
     public VirtualGeometryPagePool? PagePool { get; private set; }
+    /// <summary>Global position of mesh-local zero for streamed geometry.</summary>
+    public Aibou.Core.Math.WorldOrigin MeshOrigin { get; set; }
+    /// <summary>Optional caller-owned texture cache for streamed geometry.</summary>
+    public VirtualTextureResidency? TextureCache { get; set; }
+    /// <summary>Optional caller-owned directional shadow cache in mesh coordinates.</summary>
+    public VirtualShadowCache? ShadowCache { get; set; }
+    /// <summary>Submitted triangles in the most recent paged draw.</summary>
+    public int SubmittedTriangles => _paged?.SubmittedTriangles ?? 0;
+    /// <summary>Reserved GPU geometry bytes across all streaming frame slots.</summary>
+    public long GeometryBufferBytes => _paged?.GeometryBufferBytes ?? 0;
+    /// <summary>Geometry and baked shading bytes uploaded in the last paged frame.</summary>
+    public int UploadedBytesLastFrame => _paged?.UploadedBytes ?? 0;
 
     /// <summary>Initializes a new instance of <see cref="VirtualizedGeometryPass"/>.</summary>
     public VirtualizedGeometryPass(uint width, uint height)
@@ -89,20 +103,21 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
                 $"Virtualized geometry does not evaluate vertex modifiers, material coverage, or light evaluators for '{materialShader.Name}'.");
         }
 
-        _device = device;
-        _clusterCount = (uint)dagMesh.Clusters.Length;
-
+        ArgumentOutOfRangeException.ThrowIfNegative(maxResidentPages);
+        if (_device is not null || dagMesh.Clusters.Length == 0)
+        {
+            throw new InvalidOperationException("Initialize once with a nonempty cooked mesh.");
+        }
         if (maxResidentPages > 0)
         {
-            var pageTable = VirtualGeometryPageTable.Build(dagMesh);
-            PagePool = new VirtualGeometryPagePool(dagMesh, pageTable, maxResidentPages);
-            ulong pageBufBytes = (ulong)System.Math.Max(1, pageTable.Pages.Length) * sizeof(uint);
-            for (int i = 0; i < FrameSlots; i++)
-            {
-                _pageFlagsBufs[i] = device.CreateBuffer(new RhiBufferDesc(pageBufBytes, RhiBufferUsage.ShaderResource, RhiHeapType.Upload, 4));
-                device.UploadBufferData<uint>(_pageFlagsBufs[i], PagePool.GpuPageFlags);
-            }
+            var table = VirtualGeometryPageTable.Build(dagMesh);
+            PagePool = new VirtualGeometryPagePool(dagMesh, table, maxResidentPages);
+            _paged = new PagedVisibility(device, compiler, dagMesh, PagePool);
+            _device = device;
+            return;
         }
+        _device = device;
+        _clusterCount = (uint)dagMesh.Clusters.Length;
 
         var positions = new Vector4[dagMesh.Vertices.Length];
         var normals = new Vector4[dagMesh.Vertices.Length];
@@ -168,11 +183,23 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     {
         _backBuffer = builder.FindTexture("BackBuffer");
         builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
+        _visibility = builder.DeclareTransientTexture("PagedVisibility", new RhiTextureDesc(_width, _height,
+            RhiFormat.R16G16B16A16_Float, RhiTextureUsage.ShaderResource | RhiTextureUsage.RenderTarget));
+        _pageDepth = builder.DeclareTransientTexture("PagedDepth", new RhiTextureDesc(_width, _height,
+            RhiFormat.D32_Float, RhiTextureUsage.DepthStencil));
+        builder.UseTexture(_visibility, RhiResourceState.ShaderResource);
+        builder.UseTexture(_pageDepth, RhiResourceState.DepthWrite);
     }
 
     /// <summary>Runs this system for its scheduled world phase.</summary>
     public void Execute(RenderGraphContext context)
     {
+        if (_paged is not null)
+        {
+            _paged.Draw(context, this, context.GetTexture(_visibility), context.GetTexture(_pageDepth),
+                context.GetTexture(_backBuffer), _width, _height);
+            return;
+        }
         if (_clusterCount == 0 || !_visBuf.IsValid)
         {
             return;
@@ -187,17 +214,6 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         bool isOrthographic = context.Scene.Camera.ProjectionType == CameraProjectionType.Orthographic;
         int frameSlot = (int)(context.FrameIndex % FrameSlots);
         var cbBuf = _cbs[frameSlot];
-        uint pageFlagsBindlessIdx = 0u;
-        uint useStreaming = 0u;
-
-        if (PagePool is not null && _pageFlagsBufs[frameSlot].IsValid)
-        {
-            PagePool.UpdateStreaming(context.Scene.Camera.Position, ErrorThreshold, projScaleY, isOrthographic);
-            context.Device.UploadBufferData<uint>(_pageFlagsBufs[frameSlot], PagePool.GpuPageFlags);
-            PagePool.MarkUploaded();
-            pageFlagsBindlessIdx = context.Device.GetBindlessIndex(_pageFlagsBufs[frameSlot]).Index;
-            useStreaming = 1u;
-        }
 
         var cb = new VisBufferConstants
         {
@@ -217,8 +233,6 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
             FrustumScaleX = isOrthographic ? p00 : System.MathF.Sqrt(p00 * p00 + 1f),
             FrustumScaleY = isOrthographic ? p11 : System.MathF.Sqrt(p11 * p11 + 1f),
             HwRasterThresholdPx = HwRasterThresholdPx,
-            PageFlagsBindlessIdx = pageFlagsBindlessIdx,
-            UsePageStreaming = useStreaming,
             IsOrthographic = isOrthographic ? 1u : 0u
         };
         context.Device.UploadBufferData(cbBuf, MemoryMarshal.CreateReadOnlySpan(ref cb, 1));
@@ -294,6 +308,14 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
             return;
         }
 
+        if (_paged is not null)
+        {
+            _paged.Dispose();
+            _paged = null;
+            PagePool = null;
+            _device = null;
+            return;
+        }
         if (_clusterBuf.IsValid)
         {
             _device.DestroyBuffer(_clusterBuf);
@@ -336,10 +358,6 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
                 _device.DestroyBuffer(_cbs[i]);
             }
 
-            if (_pageFlagsBufs[i].IsValid)
-            {
-                _device.DestroyBuffer(_pageFlagsBufs[i]);
-            }
         }
         if (_clearPso.IsValid)
         {

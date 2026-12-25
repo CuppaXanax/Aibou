@@ -49,6 +49,8 @@ public static class GeometryPreprocessor
     internal static AibouMesh BuildLodsAndMeshlets(
         string name, AibouVertex[] vertices, uint[] lod0Indices, AibouMorphTarget[]? morphTargets, bool generateLods)
     {
+        ValidateGeometryInput(name, vertices, lod0Indices, morphTargets);
+
         var bounds = BoundingBox.Empty;
         for (int i = 0; i < vertices.Length; i++)
         {
@@ -132,6 +134,79 @@ public static class GeometryPreprocessor
             MorphTargets = morphTargets ?? []
         };
     }
+
+    private static void ValidateGeometryInput(
+        string name,
+        AibouVertex[] vertices,
+        uint[] lod0Indices,
+        AibouMorphTarget[]? morphTargets)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(vertices);
+        ArgumentNullException.ThrowIfNull(lod0Indices);
+        if (lod0Indices.Length % 3 != 0)
+        {
+            throw new ArgumentException("The index count must be divisible by three.", nameof(lod0Indices));
+        }
+
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            AibouVertex vertex = vertices[i];
+            if (!IsFinite(vertex.Position) || !IsFinite(vertex.Normal))
+            {
+                throw new ArgumentException($"Vertex {i} contains a non-finite position or normal.", nameof(vertices));
+            }
+            if (!IsFinite(vertex.BoneWeights) ||
+                vertex.BoneWeights.X < 0f || vertex.BoneWeights.Y < 0f ||
+                vertex.BoneWeights.Z < 0f || vertex.BoneWeights.W < 0f)
+            {
+                throw new ArgumentException($"Vertex {i} contains invalid skin weights.", nameof(vertices));
+            }
+        }
+
+        for (int i = 0; i < lod0Indices.Length; i++)
+        {
+            if (lod0Indices[i] >= (uint)vertices.Length)
+            {
+                throw new ArgumentException($"Index {i} references a vertex outside the vertex array.", nameof(lod0Indices));
+            }
+        }
+
+        if (morphTargets is null)
+        {
+            return;
+        }
+        for (int i = 0; i < morphTargets.Length; i++)
+        {
+            AibouMorphTarget target = morphTargets[i]
+                ?? throw new ArgumentException($"Morph target {i} is null.", nameof(morphTargets));
+            if ((target.PositionDeltas.Length != 0 && target.PositionDeltas.Length != vertices.Length) ||
+                (target.NormalDeltas.Length != 0 && target.NormalDeltas.Length != vertices.Length))
+            {
+                throw new ArgumentException($"Morph target {i} deltas must be empty or match the vertex count.", nameof(morphTargets));
+            }
+            for (int vertex = 0; vertex < target.PositionDeltas.Length; vertex++)
+            {
+                if (!IsFinite(target.PositionDeltas[vertex]))
+                {
+                    throw new ArgumentException($"Morph target {i} has a non-finite position delta.", nameof(morphTargets));
+                }
+            }
+            for (int vertex = 0; vertex < target.NormalDeltas.Length; vertex++)
+            {
+                if (!IsFinite(target.NormalDeltas[vertex]))
+                {
+                    throw new ArgumentException($"Morph target {i} has a non-finite normal delta.", nameof(morphTargets));
+                }
+            }
+        }
+    }
+
+    private static bool IsFinite(Vector3 value) =>
+        float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
+
+    private static bool IsFinite(Vector4 value) =>
+        float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z) && float.IsFinite(value.W);
 
     private static uint[] SimplifyIndicesQem(AibouVertex[] vertices, uint[] src, int targetTris, bool lockBoundaries = true, bool unrestrictedEdgeCap = false)
     {

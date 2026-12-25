@@ -177,7 +177,18 @@ public sealed class VirtualizedGeometryE2ETests
             var importer = new VrmAssetImporter();
             await using var fs = File.OpenRead(vrmPath);
             var pkg = await importer.ImportModelAsync(vrmPath, fs);
-            sourceMesh = pkg.Meshes.OrderByDescending(m => m.Indices.Length).First();
+            // This orbit tests a static bind-pose snapshot, not animated DAG simplification.
+            var original = pkg.Meshes.OrderByDescending(m => m.Indices.Length).First();
+            sourceMesh = new Aibou.Content.Assets.AibouMesh
+            {
+                Vertices = original.Vertices.ToArray(), Indices = original.Indices,
+                Lods = original.Lods, Bounds = original.Bounds
+            };
+            foreach (ref var vertex in sourceMesh.Vertices.AsSpan())
+            {
+                vertex.BoneWeights = Vector4.Zero;
+                vertex.BoneIndex0 = vertex.BoneIndex1 = vertex.BoneIndex2 = vertex.BoneIndex3 = 0;
+            }
         }
         else
         {

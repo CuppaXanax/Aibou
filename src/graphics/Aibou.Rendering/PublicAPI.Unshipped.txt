@@ -984,6 +984,18 @@ Aibou.Rendering.UI.UiVertex.TexCoord -> System.Numerics.Vector2
 Aibou.Rendering.UI.UiVertex.UiVertex() -> void
 Aibou.Rendering.UI.UiVertex.UiVertex(System.Numerics.Vector2 position, System.Numerics.Vector2 texCoord, Aibou.Core.Math.Color4 color) -> void
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool
+Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.DesiredLod.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.MeshOrigin.get -> Aibou.Core.Math.WorldOrigin
+Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.MeshOrigin.set -> void
+Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.SelectedLod.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.SelectedErrorPixels.get -> float
+Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.SubmittedTriangles.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.GeometryBufferBytes.get -> long
+Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.UploadedBytesLastFrame.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.TextureCache.get -> Aibou.Rendering.VirtualGeometry.VirtualTextureResidency?
+Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.TextureCache.set -> void
+Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.ShadowCache.get -> Aibou.Rendering.VirtualGeometry.VirtualShadowCache?
+Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.ShadowCache.set -> void
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.GpuPageFlags.get -> System.ReadOnlySpan<uint>
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.IsDirty.get -> bool
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.MarkUploaded() -> void
@@ -2135,3 +2147,73 @@ Aibou.Rendering.RendererOptions.EnableAtmosphere.set -> void
 Aibou.Rendering.RenderScene.Atmosphere.get -> Aibou.Rendering.Lighting.AtmosphereSettings!
 static Aibou.Rendering.Lighting.SolarClock.Apply(Aibou.Rendering.RenderScene! scene, float solarHour, float latitudeDegrees, int dayOfYear) -> void
 static Aibou.Rendering.Lighting.SolarClock.DirectionToSun(float solarHour, float latitudeDegrees, int dayOfYear) -> System.Numerics.Vector3
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.CoarseResolution.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.GetVisibility(System.Numerics.Vector3 worldPosition, float depthBias = 0.001) -> Aibou.Rendering.VirtualGeometry.VirtualShadowSample
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.Invalidate(System.Numerics.Matrix4x4? worldToShadow = null) -> void
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.MaxLoadsPerUpdate.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.MaxLoadsPerUpdate.set -> void
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.MaxPendingRequests.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.MaxResidentTiles.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.PendingRequestCount.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.Request(System.Numerics.Vector3 worldPosition) -> bool
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.RequestTile(Aibou.Rendering.VirtualGeometry.VirtualShadowTileKey key) -> bool
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.ResidentTileCount.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.TileResolution.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.TotalTilesEvicted.get -> long
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.TotalTilesLoaded.get -> long
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.Update() -> int
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.VirtualResolution.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualShadowCache.VirtualShadowCache(Aibou.Content.VirtualGeometry.VirtualGeometryMesh! mesh, System.Numerics.Matrix4x4 worldToShadow, int virtualResolution = 2048, int tileResolution = 64, int maxResidentTiles = 64, int coarseResolution = 32) -> void
+Aibou.Rendering.VirtualGeometry.VirtualShadowResidency
+Aibou.Rendering.VirtualGeometry.VirtualShadowResidency.CoarseFallback = 0 -> Aibou.Rendering.VirtualGeometry.VirtualShadowResidency
+Aibou.Rendering.VirtualGeometry.VirtualShadowResidency.OutsideShadow = 2 -> Aibou.Rendering.VirtualGeometry.VirtualShadowResidency
+Aibou.Rendering.VirtualGeometry.VirtualShadowResidency.Resident = 1 -> Aibou.Rendering.VirtualGeometry.VirtualShadowResidency
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.IsCoarseFallback.get -> bool
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.IsResident.get -> bool
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.IsVisible.get -> bool
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.IsVisible.init -> void
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.OccluderDepth.get -> float
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.OccluderDepth.init -> void
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.ReceiverDepth.get -> float
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.ReceiverDepth.init -> void
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.Residency.get -> Aibou.Rendering.VirtualGeometry.VirtualShadowResidency
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.Residency.init -> void
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.Tile.get -> Aibou.Rendering.VirtualGeometry.VirtualShadowTileKey
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.Tile.init -> void
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.VirtualShadowSample() -> void
+Aibou.Rendering.VirtualGeometry.VirtualShadowSample.VirtualShadowSample(bool IsVisible, Aibou.Rendering.VirtualGeometry.VirtualShadowResidency Residency, float ReceiverDepth, float OccluderDepth, Aibou.Rendering.VirtualGeometry.VirtualShadowTileKey Tile) -> void
+Aibou.Rendering.VirtualGeometry.VirtualShadowTileKey
+Aibou.Rendering.VirtualGeometry.VirtualShadowTileKey.VirtualShadowTileKey() -> void
+Aibou.Rendering.VirtualGeometry.VirtualShadowTileKey.VirtualShadowTileKey(int X, int Y) -> void
+Aibou.Rendering.VirtualGeometry.VirtualShadowTileKey.X.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualShadowTileKey.X.init -> void
+Aibou.Rendering.VirtualGeometry.VirtualShadowTileKey.Y.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualShadowTileKey.Y.init -> void
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.CapacityBytes.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.GetMipHeight(int mipLevel) -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.GetMipWidth(int mipLevel) -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.GetTileColumns(int mipLevel) -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.GetTileRows(int mipLevel) -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.IsResident(int mipLevel, int tileX, int tileY) -> bool
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.IsUnderPressure.get -> bool
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.MipCount.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.PageFaultsLastUpdate.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.PendingTileCount.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.PinnedFallbackMipLevel.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.RequestTile(int mipLevel, int tileX, int tileY) -> bool
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.ResidentBytes.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.ResidentPressure.get -> float
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.ResidentTileCount.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.SampleClusterUvsToRgba8(System.ReadOnlySpan<System.Numerics.Vector2> clusterUvs, System.Span<byte> packedRgba8, int desiredMipLevel = 0) -> void
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.TileByteSize.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.TileSize.get -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.TotalDemandMisses.get -> long
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.TotalPressureEvents.get -> long
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.TotalRecoveryEvents.get -> long
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.TotalTilesEvicted.get -> long
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.TotalTilesLoaded.get -> long
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.UpdateStreaming(int maxTilesToLoad = 8) -> int
+Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.VirtualTextureResidency(Aibou.Content.Assets.AibouTexture! texture, int capacityBytes, int tileSize = 64) -> void
