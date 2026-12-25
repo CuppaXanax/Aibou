@@ -738,8 +738,25 @@ public sealed class ShaderGeneratorTests
         ShaderGraph graph = g.Build();
         string surfacePath = new ShaderPassSource { LogicalPath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name) }
             .ResolvePath(RhiShaderTarget.Wgsl);
+        ShaderGraphCompilation compiled = ShaderGraphTestEmitters.Compile(graph);
+        const string localLightsPbrCall =
+            "EvaluateLocalLights(i.WorldPos, normalize(s.Normal), v, s.BaseColor, s.Metallic, s.Roughness, i.ObjectIndex)";
+        Assert.Contains(localLightsPbrCall, compiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains(localLightsPbrCall, compiled.Wgsl, StringComparison.Ordinal);
+        Assert.Contains(
+            "EvaluateLocalLightsToon(i.WorldPos, normalize(s.Normal), s.BaseColor, Npr.x, Npr.y, i.ObjectIndex)",
+            compiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains(
+            "EvaluateLocalLightsToon(i.WorldPos, normalize(s.Normal), s.BaseColor, drawConst.Npr.x, drawConst.Npr.y, i.ObjectIndex)",
+            compiled.Wgsl, StringComparison.Ordinal);
+        ShaderGraphCompilation vulkanCompiled = ShaderGraphCompiler.Compile(
+            graph, new Aibou.Rhi.Vulkan.VulkanHlslGraphEmitter());
+        Assert.Contains(localLightsPbrCall, vulkanCompiled.Hlsl, StringComparison.Ordinal);
+        Assert.Contains(
+            "EvaluateLocalLightsToon(i.WorldPos, normalize(s.Normal), s.BaseColor, Npr.x, Npr.y, i.ObjectIndex)",
+            vulkanCompiled.Hlsl, StringComparison.Ordinal);
         var source = new InMemoryShaderSourceProvider();
-        source.SetSource(surfacePath, ShaderGraphTestEmitters.Compile(graph).Wgsl);
+        source.SetSource(surfacePath, compiled.Wgsl);
         var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(
             source, new GeneratedShaderSourceProvider()));
         string wgsl = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl",

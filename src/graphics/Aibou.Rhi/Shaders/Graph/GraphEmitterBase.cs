@@ -100,10 +100,10 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
             ShaderNodeKind.FragmentDepth => "i.ScreenPos.z",
             ShaderNodeKind.SampleSceneDepth => $"SampleSceneDepth({Arg(graph, node, names, 0)})",
             ShaderNodeKind.VertexColor => "i.VertexColor",
-            ShaderNodeKind.LocalLightsPbr when lighting => "EvaluateLocalLights(i.WorldPos, normalize(s.Normal), v, s.BaseColor, s.Metallic, s.Roughness)",
+            ShaderNodeKind.LocalLightsPbr when lighting => "EvaluateLocalLights(i.WorldPos, normalize(s.Normal), v, s.BaseColor, s.Metallic, s.Roughness, i.ObjectIndex)",
             ShaderNodeKind.LocalLightsToon when lighting => hlsl
-                ? "EvaluateLocalLightsToon(i.WorldPos, normalize(s.Normal), s.BaseColor, Npr.x, Npr.y)"
-                : "EvaluateLocalLightsToon(i.WorldPos, normalize(s.Normal), s.BaseColor, drawConst.Npr.x, drawConst.Npr.y)",
+                ? "EvaluateLocalLightsToon(i.WorldPos, normalize(s.Normal), s.BaseColor, Npr.x, Npr.y, i.ObjectIndex)"
+                : "EvaluateLocalLightsToon(i.WorldPos, normalize(s.Normal), s.BaseColor, drawConst.Npr.x, drawConst.Npr.y, i.ObjectIndex)",
 
             ShaderNodeKind.Add => Infix(graph, node, names, "+", lang),
             ShaderNodeKind.Sub => Infix(graph, node, names, "-", lang),
