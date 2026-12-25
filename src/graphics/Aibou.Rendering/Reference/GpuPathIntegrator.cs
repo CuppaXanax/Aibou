@@ -135,7 +135,8 @@ internal sealed class GpuPathIntegrator : IDisposable
                 device,
                 compiler,
                 PathTraceShader.Entries.PathTraceCS,
-                "AibouPathTraceCS");
+                "AibouPathTraceCS",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["AIBOU_RAY_QUERY"] = "1" });
             pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
             {
                 ComputeShaderBytecode = compute.Bytecode,

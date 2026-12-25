@@ -109,3 +109,21 @@ frames while continuing one-quarter-tile sampling. Full GPU-frame p50/p95/p99
 was 7.78/8.30/8.80 ms on D3D12 and 6.98/7.68/9.27 ms on Vulkan; measured
 thread allocations were zero and uploads were 6,928 bytes/frame. These
 stationary-view measurements do not establish moving-camera performance.
+
+## Non-ray-query HLSL fallback
+
+Bindless Shader Model 6.6 HLSL tiers now use a distinct GPU compute-traversal
+permutation when hardware ray queries are unavailable. Geometry revisions
+build a median-split, threaded BVH for stackless GPU traversal; the same
+transport shader handles diffuse/glossy paths, lights, emitters, and temporal
+history. `SetScene` and bound-scene refresh continue to publish normal scene
+and emissive edits. This path does not construct TLAS/BLAS resources, trace
+pixels on the CPU, or read back an image for runtime transport.
+
+Both DXC permutations (hardware ray query and compute BVH) compile offline.
+A forced software-D3D12 emissive-edit integration regression is included,
+but was not run under the current CPU-only validation restriction; native
+verification is also paused because the packaged M3Stock readback currently
+hits a Vulkan watchdog before reaching the dynamic probe. The fallback has no
+measured image-quality or frame-time results yet, and its BVH build/traversal
+cost has not been benchmarked.

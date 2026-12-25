@@ -28,7 +28,7 @@ internal struct DynamicPathTraceConstants
     public uint HistoryGeometryIndex;
     public uint CameraDataIndex;
     public uint AlternateSampling;
-    public uint Padding0;
-    public uint Padding1;
+    public uint BvhDataIndex;
+    public uint BvhNodeCount;
     public uint Padding2;
 }

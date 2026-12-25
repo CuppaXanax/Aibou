@@ -196,6 +196,70 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void SoftwareD3D12UsesComputeTraversalAndObservesEmissiveSceneEdits()
+    {
+        const uint width = 64;
+        const uint height = 64;
+        using IAibouHost host = CreateHost("d3d12", width, height, softwareAdapter: true);
+        host.Start();
+        RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        ContentManager content = host.Services.GetRequiredService<ContentManager>();
+
+        Assert.False(device.Capabilities.SupportsRayTracing,
+            "The software-adapter regression must exercise a device without ray queries.");
+        Assert.Equal(DynamicLightingRuntimePath.GpuComputeTraversal, renderer.DynamicLightingRuntimePath);
+
+        renderer.Scene.Camera = CreateCamera(width, height);
+        renderer.Scene.SunLight.Intensity = 0f;
+        renderer.Scene.Sky.SkyIntensity = 0f;
+        renderer.Scene.Sky.IblIntensity = 0f;
+        renderer.Scene.Exposure = 1f;
+        renderer.Scene.VignetteStrength = 0f;
+        AssetHandle<AibouMaterial> receiverMaterial = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "DynamicComputeFallbackReceiver",
+            ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
+            Vectors =
+            {
+                [MaterialParameterNames.BaseColor] = new Vector4(0.7f, 0.7f, 0.7f, 1f)
+            }
+        });
+        AssetHandle<AibouMesh> receiverMesh = content.RegisterMesh(
+            MaterialShaderE2ETests.CreateVerticalQuad(2f, 2f));
+        renderer.Scene.AddInstance(receiverMesh, receiverMaterial, Matrix4x4.Identity);
+
+        using var lighting = new DynamicLightingRenderer((int)width, (int)height);
+        renderer.Scene.SetDynamicLighting(0, lighting);
+        try
+        {
+            foreach ((Vector3 emission, bool expectRed) in new[]
+            {
+                (new Vector3(5f, 0.05f, 0.05f), true),
+                (new Vector3(0.05f, 5f, 0.05f), false)
+            })
+            {
+                lighting.SetScene(CreateForegroundScene(emission));
+                host.RunFrames(2);
+                renderer.RequestHdrCapture();
+                host.RunFrames(1);
+                device.WaitIdle();
+                int center = checked(((int)height / 2 * (int)width + (int)width / 2) * 4);
+                ReadOnlySpan<Half> hdr = renderer.CapturedHdrRgba.Span;
+                Vector3 radiance = new((float)hdr[center], (float)hdr[center + 1], (float)hdr[center + 2]);
+                Assert.True(expectRed ? radiance.X > radiance.Y * 4f : radiance.Y > radiance.X * 4f,
+                    $"Compute traversal did not reflect the {(expectRed ? "red" : "green")} emissive PathScene edit: {radiance}.");
+            }
+
+            Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "DynamicLightingPass");
+        }
+        finally
+        {
+            renderer.Scene.SetDynamicLighting(0, null);
+        }
+    }
+
     [Theory]
     [InlineData("d3d12")]
     [InlineData("vulkan")]
@@ -562,7 +626,11 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         };
     }
 
-    private static IAibouHost CreateHost(string backend, uint width = Width, uint height = Height)
+    private static IAibouHost CreateHost(
+        string backend,
+        uint width = Width,
+        uint height = Height,
+        bool softwareAdapter = false)
     {
         AibouHostBuilder builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
@@ -571,7 +639,9 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             {
                 options.InitialWidth = width;
                 options.InitialHeight = height;
-                options.AdapterPreference = RhiAdapterPreference.Default;
+                options.AdapterPreference = softwareAdapter
+                    ? RhiAdapterPreference.Software
+                    : RhiAdapterPreference.Default;
             });
         }
         else
@@ -623,7 +693,10 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
     private static PointLight CreateLight(float intensity) =>
         PointLight.Create(new Vector3(0f, 0f, 2.5f), 8f, Vector3.One, intensity);
 
-    private static PathScene CreateForegroundScene()
+    private static PathScene CreateForegroundScene() =>
+        CreateForegroundScene(new Vector3(0.25f, 0.12f, 0.06f));
+
+    private static PathScene CreateForegroundScene(Vector3 foregroundEmission)
     {
         List<RayTriangle> triangles = [];
         AddPlane(triangles, instanceId: 1, materialId: ReceiverMaterial, z: 0f, halfWidth: 1f, halfHeight: 1f);
@@ -631,7 +704,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         PathMaterial[] materials =
         [
             new(ReceiverMaterial, new Vector3(0.7f), Roughness: 0.8f, Emission: new Vector3(0.03f)),
-            new(ForegroundMaterial, new Vector3(0.8f), Roughness: 0.8f, Emission: new Vector3(0.25f, 0.12f, 0.06f))
+            new(ForegroundMaterial, new Vector3(0.8f), Roughness: 0.8f, Emission: foregroundEmission)
         ];
         return new PathScene(triangles.ToArray(), materials, new Vector3(0.01f));
     }

@@ -8,5 +8,7 @@ public enum DynamicLightingRuntimePath
     /// <summary>GPU ray-query transport is active.</summary>
     GpuPathTracing,
     /// <summary>GPU transport is unavailable; standard raster lighting remains active.</summary>
-    RasterLightingFallback
+    RasterLightingFallback,
+    /// <summary>GPU compute traversal provides dynamic transport without hardware ray queries.</summary>
+    GpuComputeTraversal
 }

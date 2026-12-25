@@ -70,10 +70,10 @@ public static class RendererBuiltInShaderRequests
             requests.Add(HardwareRayQueryShader.Module.CreateShaderCompileRequest(
                 target, HardwareRayQueryShader.Entries.HardwareRayQueryCS, "AibouHardwareRayQueryCS"));
         }
-        if (options.EnablePathTracing && tier.RayTracing && tier.ShaderModel66 && target.IsHlsl)
+        if (options.EnablePathTracing && tier.RayTracing && tier.ShaderModel66 &&
+            tier.BindlessResources && target.IsHlsl)
         {
-            requests.Add(PathTraceShader.Module.CreateShaderCompileRequest(
-                target, PathTraceShader.Entries.PathTraceCS, "AibouPathTraceCS"));
+            requests.Add(CreatePathTraceRequest(target, "AibouPathTraceCS", rayQueries: true));
         }
         RendererPassPlan plan = RendererPassPlan.Create(options, tier, compilerAvailable: true, target);
         if (!plan.Contains(RendererPassFlags.MainGeometry))
@@ -132,8 +132,8 @@ public static class RendererBuiltInShaderRequests
         }
         if (plan.Contains(RendererPassFlags.DynamicLighting))
         {
-            requests.Add(PathTraceShader.Module.CreateShaderCompileRequest(
-                target, PathTraceShader.Entries.PathTraceCS, "AibouDynamicTransportCS"));
+            requests.Add(CreatePathTraceRequest(
+                target, "AibouDynamicTransportCS", rayQueries: tier.RayTracing));
         }
         if (plan.Contains(RendererPassFlags.Atmosphere))
         {
@@ -212,6 +212,19 @@ public static class RendererBuiltInShaderRequests
             "AibouPost",
             overrides,
             fallback);
+
+    private static ShaderCompileRequest CreatePathTraceRequest(
+        RhiShaderTarget target,
+        string name,
+        bool rayQueries)
+    {
+        string define = rayQueries ? "AIBOU_RAY_QUERY" : "AIBOU_COMPUTE_TRAVERSAL";
+        return PathTraceShader.Module.CreateShaderCompileRequest(
+            target,
+            PathTraceShader.Entries.PathTraceCS,
+            name,
+            new Dictionary<string, string>(StringComparer.Ordinal) { [define] = "1" });
+    }
 
     private static ShaderCompileRequest[] Pair(
         GeneratedShaderModule module,

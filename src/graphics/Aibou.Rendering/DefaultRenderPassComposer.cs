@@ -24,13 +24,14 @@ internal static class DefaultRenderPassComposer
             capabilities.MeshShaderTier > 0,
             capabilities.SupportsRayTracing && device is IRhiRayTracingCapability,
             capabilities.ShaderModelMajor > 6 ||
-                capabilities.ShaderModelMajor == 6 && capabilities.ShaderModelMinor >= 6);
+                capabilities.ShaderModelMajor == 6 && capabilities.ShaderModelMinor >= 6,
+            capabilities.BindlessTier > 0);
         RendererPassPlan plan = RendererPassPlan.Create(options, tier, renderer.Compiler is not null, device.ShaderTarget);
         if (renderer.DynamicLightingRuntimePath ==
             Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback)
         {
             System.Diagnostics.Trace.TraceWarning(
-                "[Aibou.Rendering] Dynamic lighting was requested, but GPU ray-query transport is unavailable; " +
+                "[Aibou.Rendering] Dynamic lighting was requested, but GPU transport is unavailable; " +
                 "using standard raster lighting without dynamic GI or ray-traced reflections.");
         }
 

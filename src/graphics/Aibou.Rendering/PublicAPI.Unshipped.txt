@@ -41,6 +41,8 @@ Aibou.Rendering.RendererShaderTier.MeshShaders.get -> bool
 Aibou.Rendering.RendererShaderTier.Name.get -> string!
 Aibou.Rendering.RendererShaderTier.RayTracing.get -> bool
 Aibou.Rendering.RendererShaderTier.RendererShaderTier(string! name, bool meshShaders = false, bool rayTracing = false, bool shaderModel66 = false) -> void
+Aibou.Rendering.RendererShaderTier.RendererShaderTier(string! name, bool meshShaders, bool rayTracing, bool shaderModel66, bool bindlessResources) -> void
+Aibou.Rendering.RendererShaderTier.BindlessResources.get -> bool
 Aibou.Rendering.RendererShaderTier.ShaderModel66.get -> bool
 Aibou.Rendering.RendererShaderConfiguration
 static Aibou.Rendering.RendererShaderConfiguration.GetCookRelevantOptions(Aibou.Rendering.RendererOptions! options) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
@@ -2095,6 +2097,7 @@ Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
 Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.Disabled = 0 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
 Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuPathTracing = 1 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
 Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback = 2 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
+Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuComputeTraversal = 3 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.BindScene(Aibou.Rendering.RenderScene! scene, Aibou.Content.IContentManager! content, System.Numerics.Vector3 environment = default(System.Numerics.Vector3)) -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.Dispose() -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.DynamicLightingRenderer(int width, int height, int lightSamples = 8, int probeRays = 16, int probeCapacity = 4096, float probeSpacing = 0.2, int historyFrames = 8) -> void

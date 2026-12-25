@@ -140,17 +140,20 @@ public sealed class RendererSubsystem : IEngineSubsystem
     /// <summary>Gets the renderer configuration used to create frame resources and select rendering paths.</summary>
     public RendererOptions Options => _options;
     /// <summary>
-    /// Gets the selected dynamic-lighting path. The raster fallback preserves ordinary forward lighting
-    /// but does not provide dynamic GI or ray-traced reflections.
+    /// Gets the selected dynamic-lighting path. Bindless HLSL Shader Model 6.6 devices without ray queries
+    /// use GPU compute traversal; the raster fallback preserves ordinary forward lighting only.
     /// </summary>
     public Aibou.Rendering.Dynamic.DynamicLightingRuntimePath DynamicLightingRuntimePath =>
         !_options.EnableDynamicLighting
             ? Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.Disabled
-            : _device.Capabilities.SupportsRayTracing &&
-                _device is IRhiRayTracingCapability &&
-                _device.ShaderTarget.IsHlsl &&
+            : _device.ShaderTarget.IsHlsl &&
+                _device.Capabilities.BindlessTier > 0 &&
+                (_device.Capabilities.ShaderModelMajor > 6 ||
+                 _device.Capabilities.ShaderModelMajor == 6 && _device.Capabilities.ShaderModelMinor >= 6) &&
                 _compiler is not null
-                ? Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuPathTracing
+                ? _device.Capabilities.SupportsRayTracing && _device is IRhiRayTracingCapability
+                    ? Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuPathTracing
+                    : Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuComputeTraversal
                 : Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback;
     /// <summary>Gets the current output and render-space presentation.</summary>
     public RenderPresentation Presentation => new(_options.Width, _options.Height, _options.RenderWidth, _options.RenderHeight);

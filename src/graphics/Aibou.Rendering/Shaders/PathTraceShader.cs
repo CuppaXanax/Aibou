@@ -5,7 +5,7 @@ using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders;
 
-[AibouShader("AibouPathTrace", RequiredFeatures = ShaderFeature.RayTracing | ShaderFeature.BindlessResources)]
+[AibouShader("AibouPathTrace", RequiredFeatures = ShaderFeature.BindlessResources)]
 internal static partial class PathTraceShader
 {
     internal struct ConstantsData
@@ -32,8 +32,8 @@ internal static partial class PathTraceShader
         public uint HistoryGeometryIndex;
         public uint CameraDataIndex;
         public uint AlternateSampling;
-        public uint Padding0;
-        public uint Padding1;
+        public uint BvhDataIndex;
+        public uint BvhNodeCount;
         public uint Padding2;
     }
 
@@ -41,8 +41,13 @@ internal static partial class PathTraceShader
     [ShaderBinding(0, 0)]
     private static ConstantsData Constants;
 
+    [IfDefined("AIBOU_RAY_QUERY")]
     [ShaderBinding(1, 0, Space = 9, BindlessIndexField = "Constants.TlasIndex")]
     private static GpuAccelerationStructure SceneTlas;
+
+    [IfDefined("AIBOU_COMPUTE_TRAVERSAL")]
+    [ShaderBinding(1, 9, Space = 4, BindlessIndexField = "Constants.BvhDataIndex")]
+    private static GpuStructuredBuffer<Float4> BvhNodes;
 
     [ShaderBinding(1, 1, Space = 2, BindlessIndexField = "Constants.ResultIndex")]
     private static GpuRwTexture2D<Float4> Result;
@@ -521,6 +526,8 @@ internal static partial class PathTraceShader
     private static RayQueryHit TraceFirstVisibleHit(Float3 origin, Float3 direction, float tMin, float tMax)
     {
         RayQueryHit hit = default;
+        if (ShaderDefines.IsDefined("AIBOU_RAY_QUERY"))
+        {
         float currentMin = tMin;
         for (uint skipped = 0u; skipped <= Constants.TriangleCount; skipped++)
         {
@@ -553,6 +560,110 @@ internal static partial class PathTraceShader
         }
 
         return default;
+        }
+
+        if (Constants.TriangleCount == 0u)
+        {
+            return hit;
+        }
+
+        uint nodeIndex = 0u;
+        float closestDistance = tMax;
+        while (nodeIndex < Constants.BvhNodeCount)
+        {
+            uint nodeOffset = nodeIndex * 3u;
+            Float4 boundsMinAndLeft = BvhNodes[nodeOffset];
+            Float4 boundsMax = BvhNodes[nodeOffset + 1u];
+            Float4 leaf = BvhNodes[nodeOffset + 2u];
+            if (!IntersectsBounds(
+                origin, direction, boundsMinAndLeft.xyz, boundsMax.xyz, tMin, closestDistance))
+            {
+                nodeIndex = (uint)leaf.z;
+                continue;
+            }
+
+            if (leaf.y > 0.5f)
+            {
+                uint primitiveIndex = (uint)leaf.x;
+                uint triangleOffset = primitiveIndex * 9u;
+                Float3 a = Data[triangleOffset].xyz;
+                Float3 b = Data[triangleOffset + 1u].xyz;
+                Float3 c = Data[triangleOffset + 2u].xyz;
+                Float3 edge1 = b - a;
+                Float3 edge2 = c - a;
+                Float3 p = Cross(direction, edge2);
+                float determinant = Dot(edge1, p);
+                bool twoSided = Data[triangleOffset].w > 0.5f;
+                if ((twoSided && Abs(determinant) > 1e-8f) ||
+                    (!twoSided && determinant > 1e-8f))
+                {
+                    float inverseDeterminant = 1.0f / determinant;
+                    Float3 fromA = origin - a;
+                    float baryB = Dot(fromA, p) * inverseDeterminant;
+                    if (baryB >= 0.0f && baryB <= 1.0f)
+                    {
+                        Float3 q = Cross(fromA, edge1);
+                        float baryC = Dot(direction, q) * inverseDeterminant;
+                        if (baryC >= 0.0f && baryB + baryC <= 1.0f)
+                        {
+                            float distance = Dot(edge2, q) * inverseDeterminant;
+                            if (distance >= tMin && distance < closestDistance)
+                            {
+                                closestDistance = distance;
+                                hit.Hit = true;
+                                hit.Distance = distance;
+                                hit.PrimitiveIndex = primitiveIndex;
+                                hit.Barycentrics = new Float2(baryB, baryC);
+                            }
+                        }
+                    }
+                }
+            }
+            nodeIndex++;
+        }
+
+        return hit;
+    }
+
+    private static bool IntersectsBounds(
+        Float3 origin,
+        Float3 direction,
+        Float3 boundsMin,
+        Float3 boundsMax,
+        float tMin,
+        float tMax)
+    {
+        float nearDistance = tMin;
+        float farDistance = tMax;
+        if (!UpdateSlab(origin.x, direction.x, boundsMin.x, boundsMax.x, ref nearDistance, ref farDistance) ||
+            !UpdateSlab(origin.y, direction.y, boundsMin.y, boundsMax.y, ref nearDistance, ref farDistance) ||
+            !UpdateSlab(origin.z, direction.z, boundsMin.z, boundsMax.z, ref nearDistance, ref farDistance))
+        {
+            return false;
+        }
+
+        return nearDistance <= farDistance;
+    }
+
+    private static bool UpdateSlab(
+        float origin,
+        float direction,
+        float boundsMin,
+        float boundsMax,
+        ref float nearDistance,
+        ref float farDistance)
+    {
+        if (Abs(direction) <= 1e-8f)
+        {
+            return origin >= boundsMin && origin <= boundsMax;
+        }
+
+        float inverseDirection = 1.0f / direction;
+        float first = (boundsMin - origin) * inverseDirection;
+        float second = (boundsMax - origin) * inverseDirection;
+        nearDistance = Max(nearDistance, Min(first, second));
+        farDistance = Min(farDistance, Max(first, second));
+        return nearDistance <= farDistance;
     }
 
     private static float EmitterPdf(uint triangleIndex, float distance, Float3 geometricNormal, Float3 rayDirection, bool twoSided)

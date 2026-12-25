@@ -36,15 +36,23 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
     public void Initialize(RendererSubsystem renderer)
     {
         IRhiDevice device = renderer.RhiDevice;
-        if (!device.Capabilities.SupportsRayTracing || device is not IRhiRayTracingCapability)
+        bool rayQueries = device.Capabilities.SupportsRayTracing &&
+            device is IRhiRayTracingCapability;
+        if (!device.ShaderTarget.IsHlsl || device.Capabilities.BindlessTier < 1 ||
+            device.Capabilities.ShaderModelMajor < 6 ||
+            device.Capabilities.ShaderModelMajor == 6 && device.Capabilities.ShaderModelMinor < 6)
         {
             return;
         }
 
         IShaderCompiler compiler = renderer.Compiler ??
             throw new InvalidOperationException("A shader compiler is required.");
+        IReadOnlyDictionary<string, string> defines = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [rayQueries ? "AIBOU_RAY_QUERY" : "AIBOU_COMPUTE_TRAVERSAL"] = "1"
+        };
         ShaderCompileResult compute = PathTraceShader.Module.CompileShader(
-            device, compiler, PathTraceShader.Entries.PathTraceCS, "AibouDynamicTransportCS");
+            device, compiler, PathTraceShader.Entries.PathTraceCS, "AibouDynamicTransportCS", defines);
         RhiPipelineHandle pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
         {
             ComputeShaderBytecode = compute.Bytecode,
@@ -78,7 +86,10 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         if (_views[view] is not { } resources)
         {
             resources = new DynamicLightingGpuResources(
-                context.Device, (IRhiRayTracingCapability)context.Device);
+                context.Device,
+                context.Device.Capabilities.SupportsRayTracing
+                    ? context.Device as IRhiRayTracingCapability
+                    : null);
             _views[view] = resources;
         }
 

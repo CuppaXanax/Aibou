@@ -15,13 +15,14 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private const int HistoryBufferCount = 2;
     private const int CameraDataVectorCount = 10;
     private readonly IRhiDevice _device;
-    private readonly IRhiRayTracingCapability _rayTracing;
+    private readonly IRhiRayTracingCapability? _rayTracing;
     private readonly Vector4[] _cameraData = new Vector4[checked((int)CameraDataVectorCount)];
     private readonly RhiBufferHandle[] _cameraBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private Vector4[] _lightDataScratch = [];
     private RhiBufferHandle _vertices;
     private RhiBufferHandle _indices;
     private RhiBufferHandle _data;
+    private RhiBufferHandle _bvhData;
     private DynamicLightingRenderer? _owner;
     private PathScene? _scene;
     private Vector4[] _staticSceneData = [];
@@ -35,23 +36,28 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private ulong _geometryRevision = ulong.MaxValue;
     private uint _triangleCount;
     private uint _emitterCount;
+    private uint _bvhNodeCount;
     private uint _historyCount;
     private uint _width;
     private uint _height;
     private ulong _sceneDataBytes;
     private ulong _geometryBufferBytes;
+    private ulong _bvhBufferBytes;
     private ulong _cameraBufferBytes;
     private ulong _historyTextureBytes;
     private Matrix4x4 _previousViewProjection;
     private uint _historyIndex;
 
-    internal DynamicLightingGpuResources(IRhiDevice device, IRhiRayTracingCapability rayTracing)
+    internal DynamicLightingGpuResources(IRhiDevice device, IRhiRayTracingCapability? rayTracing)
     {
         _device = device;
         _rayTracing = rayTracing;
     }
 
-    internal uint TlasIndex => _rayTracing.GetAccelerationStructureSrvIndex(_tlas);
+    internal uint TlasIndex => _rayTracing is { } rayTracing && _tlas.IsValid
+        ? rayTracing.GetAccelerationStructureSrvIndex(_tlas)
+        : 0u;
+    internal uint BvhDataIndex => _bvhData.IsValid ? _device.GetBindlessIndex(_bvhData).Index : 0u;
     internal uint DataIndex => _device.GetBindlessIndex(_data).Index;
     internal uint PointCount { get; private set; }
     internal uint PointDataOffset { get; private set; }
@@ -63,7 +69,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     internal uint HistoryGeometryOutputIndex => _device.GetBindlessUavIndex(_historyGeometry[1u - _historyIndex]).Index;
     internal uint HistoryCount => _historyCount;
     internal ulong ExplicitResidentBytes =>
-        _sceneDataBytes + _geometryBufferBytes + _cameraBufferBytes + _historyTextureBytes;
+        _sceneDataBytes + _geometryBufferBytes + _bvhBufferBytes + _cameraBufferBytes + _historyTextureBytes;
 
     internal void EnsureScene(
         RenderGraphContext context,
@@ -103,8 +109,12 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         {
             _staticSceneData = new Vector4[staticDataCount];
         }
-        Vector3[] positions = geometryChanged ? new Vector3[checked(triangles.Length * 3)] : [];
-        uint[] indices = geometryChanged ? new uint[positions.Length] : [];
+        bool buildHardwareGeometry = geometryChanged && _rayTracing is not null;
+        Vector3[] positions = buildHardwareGeometry ? new Vector3[checked(triangles.Length * 3)] : [];
+        uint[] indices = buildHardwareGeometry ? new uint[positions.Length] : [];
+        Vector4[] bvhData = geometryChanged && _rayTracing is null
+            ? BuildBvhData(triangles)
+            : [];
 
         if (geometryChanged)
         {
@@ -124,13 +134,16 @@ internal sealed class DynamicLightingGpuResources : IDisposable
                 PathMaterial material = scene.Material(i);
                 ValidateMaterial(material, i);
                 PackTriangle(_staticSceneData.AsSpan(i * 9, 9), triangle, material);
-                int vertex = i * 3;
-                positions[vertex] = triangle.A.Position;
-                positions[vertex + 1] = triangle.B.Position;
-                positions[vertex + 2] = triangle.C.Position;
-                indices[vertex] = (uint)vertex;
-                indices[vertex + 1] = (uint)vertex + 1u;
-                indices[vertex + 2] = (uint)vertex + 2u;
+                if (buildHardwareGeometry)
+                {
+                    int vertex = i * 3;
+                    positions[vertex] = triangle.A.Position;
+                    positions[vertex + 1] = triangle.B.Position;
+                    positions[vertex + 2] = triangle.C.Position;
+                    indices[vertex] = (uint)vertex;
+                    indices[vertex + 1] = (uint)vertex + 1u;
+                    indices[vertex + 2] = (uint)vertex + 2u;
+                }
             }
 
             ReadOnlySpan<int> emitters = scene.Emitters;
@@ -175,7 +188,20 @@ internal sealed class DynamicLightingGpuResources : IDisposable
 
         EnsureCameraBuffers();
 
-        if (geometryChanged && triangles.Length > 0)
+        if (geometryChanged && _rayTracing is null && bvhData.Length > 0)
+        {
+            _bvhData = _device.CreateBuffer(new RhiBufferDesc(
+                checked((ulong)bvhData.Length * 16UL),
+                RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
+                RhiHeapType.Default,
+                16u,
+                "DynamicLightingBvh"));
+            _bvhBufferBytes = checked((ulong)bvhData.Length * 16UL);
+            _bvhNodeCount = checked((uint)(bvhData.Length / 3));
+            _device.UploadBufferData<Vector4>(_bvhData, bvhData);
+        }
+        else if (geometryChanged && buildHardwareGeometry && triangles.Length > 0 &&
+            _rayTracing is { } rayTracing)
         {
             _vertices = _device.CreateBuffer(new RhiBufferDesc(
                 checked((ulong)positions.Length * VertexStride),
@@ -189,9 +215,9 @@ internal sealed class DynamicLightingGpuResources : IDisposable
                 (ulong)indices.Length * sizeof(uint));
             _device.UploadBufferData<Vector3>(_vertices, positions);
             _device.UploadBufferData<uint>(_indices, indices);
-            _blas = _rayTracing.CreateBottomLevelAS(
+            _blas = rayTracing.CreateBottomLevelAS(
                 _vertices, checked((uint)positions.Length), VertexStride, _indices, checked((uint)indices.Length));
-            _tlas = _rayTracing.CreateTopLevelAS(1u);
+            _tlas = rayTracing.CreateTopLevelAS(1u);
             RhiRayTracingInstance instance = new()
             {
                 Transform = Matrix4x4.Identity,
@@ -199,12 +225,12 @@ internal sealed class DynamicLightingGpuResources : IDisposable
                 InstanceMask = byte.MaxValue,
                 BlasHandle = _blas
             };
-            _rayTracing.UpdateTopLevelAS(context.CommandList, _tlas,
+            rayTracing.UpdateTopLevelAS(context.CommandList, _tlas,
                 MemoryMarshal.CreateReadOnlySpan(ref instance, 1));
         }
-        else if (geometryChanged)
+        else if (geometryChanged && buildHardwareGeometry && _rayTracing is { } emptySceneRayTracing)
         {
-            _tlas = _rayTracing.CreateTopLevelAS(1u);
+            _tlas = emptySceneRayTracing.CreateTopLevelAS(1u);
         }
 
         _sceneRevision = revision;
@@ -306,6 +332,8 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             TlasIndex = _tlas.IsValid ? TlasIndex : 0u,
             ResultIndex = 0u,
             DataIndex = DataIndex,
+            BvhDataIndex = BvhDataIndex,
+            BvhNodeCount = _bvhNodeCount,
             TriangleCount = _triangleCount,
             EmitterCount = _emitterCount,
             MaxBounces = 4u,
@@ -376,14 +404,14 @@ internal sealed class DynamicLightingGpuResources : IDisposable
 
     private void DestroyGeometryResources()
     {
-        if (_tlas.IsValid)
+        if (_tlas.IsValid && _rayTracing is { } rayTracing)
         {
-            _rayTracing.DestroyAccelerationStructure(_tlas);
+            rayTracing.DestroyAccelerationStructure(_tlas);
             _tlas = RhiAccelerationStructureHandle.Invalid;
         }
-        if (_blas.IsValid)
+        if (_blas.IsValid && _rayTracing is { } blasRayTracing)
         {
-            _rayTracing.DestroyAccelerationStructure(_blas);
+            blasRayTracing.DestroyAccelerationStructure(_blas);
             _blas = RhiAccelerationStructureHandle.Invalid;
         }
         if (_indices.IsValid)
@@ -397,6 +425,104 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             _vertices = RhiBufferHandle.Invalid;
         }
         _geometryBufferBytes = 0;
+        if (_bvhData.IsValid)
+        {
+            _device.DestroyBuffer(_bvhData);
+            _bvhData = RhiBufferHandle.Invalid;
+        }
+        _bvhBufferBytes = 0;
+        _bvhNodeCount = 0;
+    }
+
+    private static Vector4[] BuildBvhData(ReadOnlySpan<RayTriangle> triangles)
+    {
+        if (triangles.IsEmpty)
+        {
+            return [];
+        }
+
+        RayTriangle[] triangleArray = triangles.ToArray();
+        int[] primitiveOrder = new int[triangleArray.Length];
+        Vector3[] centroids = new Vector3[triangleArray.Length];
+        for (int i = 0; i < triangleArray.Length; i++)
+        {
+            primitiveOrder[i] = i;
+            RayTriangle triangle = triangleArray[i];
+            centroids[i] = (triangle.A.Position + triangle.B.Position + triangle.C.Position) / 3f;
+        }
+
+        var comparer = new TriangleCentroidComparer(centroids);
+        List<Vector4> nodes = new(checked(triangleArray.Length * 6 - 3));
+        BuildNode(0, primitiveOrder.Length);
+        return nodes.ToArray();
+
+        int BuildNode(int start, int count)
+        {
+            int nodeIndex = nodes.Count / 3;
+            int dataOffset = nodes.Count;
+            nodes.Add(default);
+            nodes.Add(default);
+            nodes.Add(default);
+
+            Vector3 boundsMin = new(float.PositiveInfinity);
+            Vector3 boundsMax = new(float.NegativeInfinity);
+            Vector3 centroidMin = new(float.PositiveInfinity);
+            Vector3 centroidMax = new(float.NegativeInfinity);
+            for (int i = start; i < start + count; i++)
+            {
+                int primitiveIndex = primitiveOrder[i];
+                RayTriangle triangle = triangleArray[primitiveIndex];
+                boundsMin = Vector3.Min(boundsMin, Vector3.Min(
+                    triangle.A.Position, Vector3.Min(triangle.B.Position, triangle.C.Position)));
+                boundsMax = Vector3.Max(boundsMax, Vector3.Max(
+                    triangle.A.Position, Vector3.Max(triangle.B.Position, triangle.C.Position)));
+                centroidMin = Vector3.Min(centroidMin, centroids[primitiveIndex]);
+                centroidMax = Vector3.Max(centroidMax, centroids[primitiveIndex]);
+            }
+            boundsMin -= new Vector3(1e-5f);
+            boundsMax += new Vector3(1e-5f);
+            nodes[dataOffset] = new Vector4(boundsMin, 0f);
+            nodes[dataOffset + 1] = new Vector4(boundsMax, 0f);
+
+            if (count == 1)
+            {
+                nodes[dataOffset + 2] = new Vector4(primitiveOrder[start], 1f, nodeIndex + 1, 0f);
+                return nodeIndex;
+            }
+
+            Vector3 extent = centroidMax - centroidMin;
+            comparer.Axis = extent.X >= extent.Y && extent.X >= extent.Z
+                ? 0
+                : extent.Y >= extent.Z ? 1 : 2;
+            Array.Sort(primitiveOrder, start, count, comparer);
+            BuildNode(start, count / 2);
+            BuildNode(start + count / 2, count - count / 2);
+            int escapeNode = nodes.Count / 3;
+            nodes[dataOffset + 2] = new Vector4(0f, 0f, escapeNode, 0f);
+            return nodeIndex;
+        }
+    }
+
+    private sealed class TriangleCentroidComparer(Vector3[] centroids) : IComparer<int>
+    {
+        internal int Axis { get; set; }
+
+        public int Compare(int left, int right)
+        {
+            float leftValue = Axis switch
+            {
+                0 => centroids[left].X,
+                1 => centroids[left].Y,
+                _ => centroids[left].Z
+            };
+            float rightValue = Axis switch
+            {
+                0 => centroids[right].X,
+                1 => centroids[right].Y,
+                _ => centroids[right].Z
+            };
+            return leftValue.CompareTo(rightValue);
+        }
     }
 
     private void DestroyHistoryResources()
