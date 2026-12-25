@@ -65,12 +65,13 @@ internal static partial class PbrModule
     /// </summary>
     /// <param name="s">The surface output.</param>
     /// <param name="worldPos">The world-space position of the shaded point.</param>
+    /// <param name="objectIndex">The receiver's object-buffer index for local-light linking.</param>
     /// <param name="v">The unit direction toward the viewer.</param>
     /// <param name="l">The unit direction toward the directional light.</param>
     /// <param name="shadowFactor">The directional light visibility.</param>
     /// <param name="directColor">When this method returns, contains the direct and emitted radiance.</param>
     /// <param name="indirectColor">When this method returns, contains the indirect radiance.</param>
-    internal static void ShadePbrSurface(SurfaceOutput s, Float3 worldPos, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
+    internal static void ShadePbrSurface(SurfaceOutput s, Float3 worldPos, uint objectIndex, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
     {
         Float3 n = Normalize(s.Normal);
         float nDotV = Max(Dot(n, v), 0.001f);
@@ -78,7 +79,7 @@ internal static partial class PbrModule
         float roughness = Clamp(s.Roughness, 0.04f, 1.0f);
         Float3 f0 = Lerp(new Float3(0.04f), s.BaseColor, metallic);
         Float3 direct = EvaluatePbrLight(n, v, l, s.BaseColor, metallic, roughness) * frameConst.LightColor.xyz * frameConst.LightColor.w * shadowFactor;
-        direct += EvaluateLocalLights(worldPos, n, v, s.BaseColor, metallic, roughness);
+        direct += EvaluateLocalLights(worldPos, n, v, s.BaseColor, metallic, roughness, objectIndex);
         direct += s.Emissive;
         Float3 diffuseIrr = EvaluateDiffuseIrradiance(worldPos, n);
         Float3 kDIndirect = (1.0f - f0) * (1.0f - metallic);

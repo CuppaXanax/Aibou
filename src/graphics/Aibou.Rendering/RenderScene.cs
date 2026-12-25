@@ -24,7 +24,7 @@ public sealed class RenderScene
     public const int MaxInstances = DefaultMaxInstances;
     /// <summary>The constant max views value.</summary>
     public const int MaxViews = 8;
-    /// <summary>Combined point and spot light capacity. Frames exceeding this total are rejected.</summary>
+    /// <summary>Combined point, spot, and expanded area-sample capacity. Frames exceeding this total are rejected.</summary>
     public const int MaxLocalLights = 1024;
 
     private readonly RenderInstance[] _instances;
@@ -39,6 +39,15 @@ public sealed class RenderScene
     public CameraState Camera = CameraState.CreateDefault();
     /// <summary>The sun light.</summary>
     public DirectionalLight SunLight = DirectionalLight.CreateDefault();
+
+    /// <summary>Reuses the local shadow atlas while its lights and eligible casters remain unchanged.</summary>
+    public bool CacheLocalShadows;
+
+    /// <summary>Maximum shadow filter radius in texels. Zero retains the legacy filter.</summary>
+    public float ShadowSoftnessTexels;
+
+    /// <summary>Enables short-range contact refinement in shadow filtering.</summary>
+    public bool EnableContactShadows;
 
     /// <summary>
     /// Physical Preetham sky atmosphere and IBL parameters for this scene.
@@ -172,6 +181,10 @@ public sealed class RenderScene
     public readonly SpotLight[] SpotLights = new SpotLight[MaxLocalLights];
     /// <summary>The spot light count.</summary>
     public int SpotLightCount;
+    /// <summary>The physical rectangular, disk, and tube area lights.</summary>
+    public readonly AreaLight[] AreaLights = new AreaLight[MaxLocalLights];
+    /// <summary>The area light count.</summary>
+    public int AreaLightCount;
     /// <summary>The preserve main depth stencil.</summary>
     public bool PreserveMainDepthStencil;
 
@@ -198,10 +211,28 @@ public sealed class RenderScene
             throw new InvalidOperationException($"RenderScene.SpotLightCount must be between 0 and {MaxLocalLights}, but was {SpotLightCount}.");
         }
 
-        if (PointLightCount + SpotLightCount > MaxLocalLights)
+        if (AreaLightCount < 0 || AreaLightCount > MaxLocalLights)
+        {
+            throw new InvalidOperationException($"RenderScene.AreaLightCount must be between 0 and {MaxLocalLights}, but was {AreaLightCount}.");
+        }
+
+        long expandedLocalLightCount = (long)PointLightCount + SpotLightCount;
+        for (int i = 0; i < AreaLightCount; i++)
+        {
+            int sampleCount = AreaLights[i].SampleCount;
+            if (sampleCount is < 1 or > AreaLight.MaxQuadratureSamples)
+            {
+                throw new InvalidOperationException(
+                    $"RenderScene.AreaLights[{i}].SampleCount must be between 1 and {AreaLight.MaxQuadratureSamples}, but was {sampleCount}.");
+            }
+
+            expandedLocalLightCount += sampleCount;
+        }
+
+        if (expandedLocalLightCount > MaxLocalLights)
         {
             throw new InvalidOperationException(
-                $"RenderScene.PointLightCount ({PointLightCount}) + SpotLightCount ({SpotLightCount}) exceeds MaxLocalLights ({MaxLocalLights}).");
+                $"Combined point, spot, and area-sample count ({expandedLocalLightCount}) exceeds MaxLocalLights ({MaxLocalLights}).");
         }
     }
 
@@ -355,6 +386,21 @@ public sealed class RenderScene
         }
 
         _instances[slot].ViewMask = viewMask;
+        return true;
+    }
+
+    /// <summary>Sets the local-light link mask for one instance; zero receives all local lights.</summary>
+    /// <param name="instanceId">The render instance identifier.</param>
+    /// <param name="mask">The local-light link mask.</param>
+    /// <returns><see langword="true"/> if the instance exists; otherwise <see langword="false"/>.</returns>
+    public bool SetLightLinkMask(uint instanceId, ushort mask)
+    {
+        if (!TryResolveSlot(instanceId, out int slot))
+        {
+            return false;
+        }
+
+        _instances[slot].LightLinkMask = mask;
         return true;
     }
 
@@ -532,6 +578,12 @@ public sealed class RenderScene
         for (int i = 0; i < spotCount; i++)
         {
             SpotLights[i].Position += localShiftDelta;
+        }
+
+        int areaLightCount = System.Math.Min(AreaLightCount, AreaLights.Length);
+        for (int i = 0; i < areaLightCount; i++)
+        {
+            AreaLights[i].Position += localShiftDelta;
         }
 
         GiVolume.Min += localShiftDelta;

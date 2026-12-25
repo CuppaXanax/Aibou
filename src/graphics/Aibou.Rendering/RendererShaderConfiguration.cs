@@ -35,6 +35,11 @@ public static class RendererShaderConfiguration
             ["useFxaaPass"] = Bool(options.UseFxaaPass),
             ["useInternalResolution"] = Bool(options.UseInternalResolution)
         };
+        if (options.MaxShadowedPointLights > 0)
+        {
+            values["maxShadowedPointLights"] = Number(options.MaxShadowedPointLights);
+        }
+
         return new ReadOnlyDictionary<string, string>(values);
     }
 

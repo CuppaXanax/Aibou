@@ -49,7 +49,7 @@ public sealed class ClusteredLightingTests
     public void StructLayouts_MatchClusteredLightingSpec()
     {
         Assert.Equal(768, Unsafe.SizeOf<LightingConstantBlock>());
-        Assert.Equal(64, Unsafe.SizeOf<LocalLightGpuData>());
+        Assert.Equal(80, Unsafe.SizeOf<LocalLightGpuData>());
         Assert.Equal(96, Unsafe.SizeOf<LocalShadowGpuData>());
         Assert.Equal(688, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.ClusterZParams)));
         Assert.Equal(704, (int)Marshal.OffsetOf<LightingConstantBlock>(nameof(LightingConstantBlock.ClusterDims)));

@@ -425,9 +425,9 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         // Slot 6: Root UAV (u1, space0) - Secondary RWStructuredBuffer (Indirect draw args)
         // Slot 7: Descriptor table (u0..u4095, space2) - Bindless UAV texture heap (Hi-Z, compute outputs)
         // Slot 8: Root CBV (b2, space0) - Lighting & GI per-frame constants
-        D3D12_DESCRIPTOR_RANGE* bindlessRanges = stackalloc D3D12_DESCRIPTOR_RANGE[5];
-        uint* bindlessSpaces = stackalloc uint[5] { 1u, 4u, 5u, 6u, 7u };
-        for (int r = 0; r < 5; r++)
+        ReadOnlySpan<uint> bindlessSpaces = [1u, 4u, 5u, 6u, 7u, 8u];
+        D3D12_DESCRIPTOR_RANGE* bindlessRanges = stackalloc D3D12_DESCRIPTOR_RANGE[bindlessSpaces.Length];
+        for (int r = 0; r < bindlessSpaces.Length; r++)
         {
             bindlessRanges[r] = new D3D12_DESCRIPTOR_RANGE
             {
@@ -477,7 +477,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         {
             ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
             ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL,
-            DescriptorTable = new D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges = 5, pDescriptorRanges = bindlessRanges }
+            DescriptorTable = new D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges = (uint)bindlessSpaces.Length, pDescriptorRanges = bindlessRanges }
         };
         rootParams[5] = new D3D12_ROOT_PARAMETER
         {

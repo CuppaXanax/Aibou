@@ -27,6 +27,7 @@ internal sealed class FrameObjectUploader : IDisposable
     private const uint LightGridExplicitSrvSlot = 14;
     private const uint LightIndexListExplicitSrvSlot = 15;
     private const uint LocalShadowDataExplicitSrvSlot = 16;
+    private const uint LightProfileExplicitSrvSlot = 18;
     private const uint LocalShadowAtlasTextureSlot = 14;
 
     private const byte StageFlagOpaque = 1 << 0;
@@ -43,6 +44,7 @@ internal sealed class FrameObjectUploader : IDisposable
     private readonly IContentManager? _content;
     private readonly IDeformationProvider? _deformationProvider;
     private readonly BonePaletteAllocator _bones;
+    private readonly LightProfileGpuBuffer _lightProfiles;
 
     private readonly ObjectStageSortKey[] _stageSortScratch;
     private readonly ResolvedStageData[] _resolvedStageScratch;
@@ -106,6 +108,7 @@ internal sealed class FrameObjectUploader : IDisposable
         _content = content;
         _deformationProvider = deformationProvider;
         _bones = bones;
+        _lightProfiles = new LightProfileGpuBuffer(device);
 
         int objectCapacity = options.UseDefault3DPasses ? System.Math.Max(1, options.MaxSceneInstances) : 1;
         _stageSortScratch = new ObjectStageSortKey[objectCapacity];
@@ -164,6 +167,7 @@ internal sealed class FrameObjectUploader : IDisposable
     internal void BeginFrame(int slot)
     {
         _currentFrameSlot = slot;
+        _lightProfiles.BeginFrame();
         _currentViewIndex = -1;
         _frameViewCursor = 0;
         _stagedInstanceCount = 0;
@@ -254,6 +258,16 @@ internal sealed class FrameObjectUploader : IDisposable
     internal void UploadClusterLightingBuffers()
     {
         int slot = _currentFrameSlot;
+        RhiBufferHandle profileBuffer = _lightProfiles.PrepareFrame(
+            slot,
+            _scene,
+            LightingBuilder.LocalLightStaging.AsSpan(0, LightingBuilder.LocalLightCount));
+        LightingBlock.LocalShadowTex = new UInt4(
+            LightingBlock.LocalShadowTex.X,
+            profileBuffer.IsValid ? _device.GetBindlessIndex(profileBuffer).Index : uint.MaxValue,
+            LightingBlock.LocalShadowTex.Z,
+            LightingBlock.LocalShadowTex.W);
+
         var lightBuf = _localLightBuffers[slot];
         if (lightBuf.IsValid && LightingBuilder.LocalLightCount > 0)
         {
@@ -439,6 +453,7 @@ internal sealed class FrameObjectUploader : IDisposable
             obj.World = Matrix4x4.Transpose(inst.WorldMatrix);
             obj.PrevWorld = Matrix4x4.Transpose(inst.HasMotionHistory ? inst.PreviousWorldMatrix : inst.WorldMatrix);
             obj.HasMotionHistory = inst.HasMotionHistory ? 1u : 0u;
+            obj.LightLinkMask = inst.LightLinkMask;
             if (hasDeform && defData.CurrentBoneMatrices.Length > 0)
             {
                 ulong boneByteOffset = _bones.GetBonePaletteOffset(inst.Deformation, in defData);
@@ -630,7 +645,10 @@ internal sealed class FrameObjectUploader : IDisposable
             hairShadowMask.IsValid ? _device.GetBindlessIndex(hairShadowMask).Index : uint.MaxValue,
             sceneDepthNoHair.IsValid ? _device.GetBindlessIndex(sceneDepthNoHair).Index : uint.MaxValue, 0u);
         LightingBlock.LocalShadowTex = new UInt4(
-            localShadowAtlas.IsValid ? _device.GetBindlessIndex(localShadowAtlas).Index : uint.MaxValue, 0u, 0u, 0u);
+            localShadowAtlas.IsValid ? _device.GetBindlessIndex(localShadowAtlas).Index : uint.MaxValue,
+            LightingBlock.LocalShadowTex.Y,
+            LightingBlock.LocalShadowTex.Z,
+            LightingBlock.LocalShadowTex.W);
         UploadLightingConstants();
         BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair, localShadowAtlas);
     }
@@ -682,6 +700,11 @@ internal sealed class FrameObjectUploader : IDisposable
             {
                 cmd.SetShaderResourceBuffer(LocalShadowDataExplicitSrvSlot, _localShadowBuffers[slot]);
             }
+
+            if (_lightProfiles.GetBuffer(slot).IsValid)
+            {
+                cmd.SetShaderResourceBuffer(LightProfileExplicitSrvSlot, _lightProfiles.GetBuffer(slot));
+            }
         }
     }
 
@@ -729,6 +752,8 @@ internal sealed class FrameObjectUploader : IDisposable
         {
             _device.DestroyBuffer(_lightIndexListBuffer);
         }
+
+        _lightProfiles.Dispose();
     }
 
     internal readonly struct ResolvedStageData(AibouMesh mesh, MaterialInstance? material, byte flags)

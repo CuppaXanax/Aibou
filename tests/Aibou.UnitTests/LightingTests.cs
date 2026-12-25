@@ -40,7 +40,7 @@ public sealed class LightingTests
     public void LightingConstantBlock_Layout_MatchesHlslAndWgsl()
     {
         Assert.Equal(768, Unsafe.SizeOf<LightingConstantBlock>());
-        Assert.Equal(64, Unsafe.SizeOf<LocalLightGpuData>());
+        Assert.Equal(80, Unsafe.SizeOf<LocalLightGpuData>());
         Assert.Equal(96, Unsafe.SizeOf<LocalShadowGpuData>());
         Assert.Equal(352, Unsafe.SizeOf<FrameConstantBlock>());
         Assert.Equal(256, (int)Marshal.OffsetOf<FrameConstantBlock>(nameof(FrameConstantBlock.ScreenParams)));
@@ -793,6 +793,7 @@ public sealed class LightingTests
     {
         private readonly NullWebGpuBridge _inner = new() { PreferredCanvasFormat = RhiFormat.B8G8R8A8_UNorm };
         public int Slot8CbBindings { get; private set; }
+        public int LightProfileSrvBindings { get; private set; }
         public int SetTexSlots1To3InRenderPass { get; private set; }
         public int RecordedDispatches => _inner.RecordedDispatches;
 
@@ -819,6 +820,7 @@ public sealed class LightingTests
         {
             _inner.SubmitCommandStream(commandStream);
             Slot8CbBindings = 0;
+            LightProfileSrvBindings = 0;
             SetTexSlots1To3InRenderPass = 0;
 
             int pos = 0;
@@ -879,6 +881,16 @@ public sealed class LightingTests
                             break;
                         }
                     case WebGpuCommandOpcode.SetShaderResourceBuffer:
+                        {
+                            uint slot = BinaryPrimitives.ReadUInt32LittleEndian(commandStream.Slice(pos, 4));
+                            if (slot == 18)
+                            {
+                                LightProfileSrvBindings++;
+                            }
+
+                            pos += 16;
+                            break;
+                        }
                     case WebGpuCommandOpcode.SetUnorderedAccessBuffer:
                         pos += 16;
                         break;
@@ -971,6 +983,7 @@ public sealed class LightingTests
         Assert.Equal(0, rhi.RootConstantRingOverflows);
         Assert.Equal(0, bridge.RecordedDispatches);
         Assert.True(bridge.Slot8CbBindings >= 1, $"Expected slot-8 CB bindings >= 1, got {bridge.Slot8CbBindings}.");
+        Assert.True(bridge.LightProfileSrvBindings >= 1, $"Expected lighting profile SRV slot-18 bindings >= 1, got {bridge.LightProfileSrvBindings}.");
         Assert.True(bridge.SetTexSlots1To3InRenderPass >= 3, $"Expected SetTexture slots 1..3 inside render pass >= 3, got {bridge.SetTexSlots1To3InRenderPass}.");
     }
 
@@ -987,11 +1000,15 @@ public sealed class LightingTests
         Assert.Contains("'fullscreen'", pipelines, StringComparison.Ordinal);
         Assert.Contains("case 8:", decoder, StringComparison.Ordinal);
 
-        // Verify lightingGroup2Layout includes bindings 0..12 (shadow, IBL, GI, hair, depth, clustered lights, local shadows).
+        // Verify lightingGroup2Layout includes bindings 0..13 (shadow, IBL, GI, hair, depth, clustered lights, local shadows, profiles).
         var layoutMatch = Regex.Match(resources, @"lightingGroup2Layout\s*=\s*state\.gpuDevice\.createBindGroupLayout\(\{\s*entries:\s*\[(?<body>.*?)\],?\s*\}\);", RegexOptions.Singleline);
         Assert.True(layoutMatch.Success, "lightingGroup2Layout definition not found in resources.js.");
         int entryCount = Regex.Matches(layoutMatch.Groups["body"].Value, @"binding:\s*\d+").Count;
-        Assert.Equal(13, entryCount);
+        Assert.Equal(14, entryCount);
+        Assert.Contains("binding: 13, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' }", resources, StringComparison.Ordinal);
+        string bindGroups = File.ReadAllText(Path.Combine(assets, "bind-groups.js"));
+        Assert.Contains("{ binding: 13, resource: { buffer: requireResource(lightProfileBuf) } }", bindGroups, StringComparison.Ordinal);
+        Assert.Contains("lightProfileHandle", decoder, StringComparison.Ordinal);
 
         // Verify 4 color formats supported in main pipeline creation
         Assert.Contains("colorFormat3", pipelines, StringComparison.Ordinal);
@@ -1009,5 +1026,6 @@ public sealed class LightingTests
         Assert.Contains("@group(2) @binding(10) var<storage, read> lightIndexList : array<u32>;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(11) var<storage, read> localShadowData : array<LocalShadowData>;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(12) var localShadowAtlas : texture_depth_2d;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(13) var<storage, read> lightProfileData : array<f32>;", wgsl, StringComparison.Ordinal);
     }
 }

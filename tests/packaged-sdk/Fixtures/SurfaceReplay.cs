@@ -488,6 +488,167 @@ if (Math.Abs(physicalHdrMeanAfterEdit - physicalHdrMeanBeforeEdit) < 0.01d ||
         $"mean {physicalHdrMeanBeforeEdit:F4} -> {physicalHdrMeanAfterEdit:F4}, " +
         $"peak {physicalHdrPeakBeforeEdit:F4} -> {physicalHdrPeakAfterEdit:F4}.");
 }
+
+scene.Environment = null;
+scene.EnvironmentScale = 1f;
+scene.Sky.SkyIntensity = scene.Sky.IblIntensity = 0f;
+scene.SunLight.Intensity = 0f;
+scene.PointLightCount = 0;
+scene.SpotLightCount = 0;
+scene.AreaLightCount = 0;
+var studioMaterial = await content.LoadMaterialAsync("pak://Stock.aiboumat");
+uint studioAreaReceiver = scene.AddInstance(
+    mesh,
+    studioMaterial,
+    Matrix4x4.CreateScale(0.28f) * Matrix4x4.CreateTranslation(-0.8f, 0f, 0f));
+uint studioSpotReceiver = scene.AddInstance(
+    mesh,
+    studioMaterial,
+    Matrix4x4.CreateScale(0.28f));
+uint studioMaskedReceiver = scene.AddInstance(
+    mesh,
+    studioMaterial,
+    Matrix4x4.CreateScale(0.28f) * Matrix4x4.CreateTranslation(0.8f, 0f, 0f));
+if (!scene.SetLightLinkMask(studioAreaReceiver, 1) ||
+    !scene.SetLightLinkMask(studioSpotReceiver, 2) ||
+    !scene.SetLightLinkMask(studioMaskedReceiver, 4))
+{
+    throw new InvalidOperationException("Could not assign physical studio receiver light-link masks.");
+}
+
+Half[] CapturePhysicalStudioHdr(string label)
+{
+    for (int frame = 0; frame < 2; frame++)
+        host.Tick(1.0 / 60);
+    renderer.RequestHdrCapture();
+    host.Tick(1.0 / 60);
+    device.WaitIdle();
+    ReadOnlyMemory<Half> capture = renderer.CapturedHdrRgba;
+    if (renderer.CapturedHdrWidth != size ||
+        renderer.CapturedHdrHeight != size ||
+        capture.Length != size * size * 4)
+    {
+        throw new InvalidOperationException(
+            $"{label} studio HDR capture dimensions were {renderer.CapturedHdrWidth}x{renderer.CapturedHdrHeight} " +
+            $"with {capture.Length} channels; expected {size}x{size} RGBA.");
+    }
+
+    Half[] channels = capture.ToArray();
+    foreach (Half channel in channels)
+    {
+        float value = (float)channel;
+        if (!float.IsFinite(value) || value < 0f)
+        {
+            throw new InvalidOperationException($"{label} studio HDR capture contains invalid radiance {value}.");
+        }
+    }
+    return channels;
+}
+
+int StudioPixel(int x, int y = 64) => (y * size + x) * 4;
+double StudioLuma(Half[] capture, int pixel) =>
+    0.2126d * (float)capture[pixel] +
+    0.7152d * (float)capture[pixel + 1] +
+    0.0722d * (float)capture[pixel + 2];
+double StudioDelta(Half[] first, Half[] second, int pixel) =>
+    Math.Abs((float)first[pixel] - (float)second[pixel]) +
+    Math.Abs((float)first[pixel + 1] - (float)second[pixel + 1]) +
+    Math.Abs((float)first[pixel + 2] - (float)second[pixel + 2]);
+
+Half[] physicalStudioUnlit = CapturePhysicalStudioHdr("Unlit");
+scene.AreaLights[0] = AreaLight.CreateRectangle(
+    new Vector3(-0.8f, 0f, 1.2f),
+    Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI),
+    0.55f,
+    0.45f,
+    4f,
+    1200f,
+    Vector3.One,
+    sampleCount: 8);
+scene.AreaLights[0].LightLinkMask = 1;
+scene.AreaLightCount = 1;
+Half[] physicalStudioArea = CapturePhysicalStudioHdr("Area-lit");
+int studioAreaPixel = StudioPixel(34);
+int studioMaskedPixel = StudioPixel(94);
+double physicalStudioAreaLumaBefore = StudioLuma(physicalStudioUnlit, studioAreaPixel);
+double physicalStudioAreaLumaAfter = StudioLuma(physicalStudioArea, studioAreaPixel);
+double physicalStudioAreaDelta = physicalStudioAreaLumaAfter - physicalStudioAreaLumaBefore;
+double physicalStudioAreaMaskLeak = StudioDelta(physicalStudioUnlit, physicalStudioArea, studioMaskedPixel);
+if (physicalStudioAreaDelta < 0.01d || physicalStudioAreaMaskLeak > 0.01d)
+{
+    throw new InvalidOperationException(
+        $"The bounded area-light/link probe failed: area luma {physicalStudioAreaLumaBefore:F5} -> " +
+        $"{physicalStudioAreaLumaAfter:F5}, masked-receiver delta {physicalStudioAreaMaskLeak:F5}.");
+}
+
+scene.SpotLights[0] = SpotLight.Create(
+    new Vector3(0f, 0f, 1.4f),
+    -Vector3.UnitZ,
+    4f,
+    0.3f,
+    0.75f,
+    Vector3.One,
+    700f);
+scene.SpotLights[0].PhotometryMode = LightPhotometryMode.Physical;
+scene.SpotLights[0].SourceRadiusMeters = 0.01f;
+scene.SpotLights[0].LightLinkMask = 2;
+scene.SpotLights[0].Cookie = new LightProfile(2, 1, [1f, 0.25f]);
+scene.SpotLightCount = 1;
+Half[] physicalStudioSpot = CapturePhysicalStudioHdr("Cookie spot-lit");
+int studioSpotPixel = StudioPixel(64);
+int studioCookieLeftPixel = StudioPixel(56);
+int studioCookieRightPixel = StudioPixel(72);
+double physicalStudioSpotLuma = StudioLuma(physicalStudioSpot, studioSpotPixel);
+double physicalStudioSpotDelta = physicalStudioSpotLuma - StudioLuma(physicalStudioArea, studioSpotPixel);
+double physicalStudioCookieDelta = Math.Abs(
+    StudioLuma(physicalStudioSpot, studioCookieLeftPixel) -
+    StudioLuma(physicalStudioSpot, studioCookieRightPixel));
+double physicalStudioSpotMaskLeak = StudioDelta(physicalStudioArea, physicalStudioSpot, studioMaskedPixel);
+if (physicalStudioSpotDelta < 0.01d ||
+    physicalStudioCookieDelta < 0.01d ||
+    physicalStudioSpotMaskLeak > 0.01d)
+{
+    throw new InvalidOperationException(
+        $"The bounded cookie/link probe failed: spot luma delta {physicalStudioSpotDelta:F5}, " +
+        $"cookie contrast {physicalStudioCookieDelta:F5}, masked-receiver delta {physicalStudioSpotMaskLeak:F5}.");
+}
+
+scene.SpotLights[0].LightLinkMask = 0;
+Half[] physicalStudioWildcard = CapturePhysicalStudioHdr("Wildcard spot-lit");
+double physicalStudioWildcardDelta = StudioDelta(physicalStudioSpot, physicalStudioWildcard, studioMaskedPixel);
+if (physicalStudioWildcardDelta < 0.01d)
+{
+    throw new InvalidOperationException(
+        $"A zero spot light-link mask did not illuminate the wildcard receiver (delta {physicalStudioWildcardDelta:F5}).");
+}
+scene.SpotLights[0].LightLinkMask = 2;
+
+int physicalStudioPipelineCountBeforeEdit = renderer.ShaderLibrary!.Pipelines.CreatedCount;
+int physicalStudioVariantCount = packagedArchive.VariantIdentities.Count;
+scene.SpotLights[0].Intensity *= 2f;
+Half[] physicalStudioEdited = CapturePhysicalStudioHdr("Physical-light-edited");
+int physicalStudioPipelineCountAfterEdit = renderer.ShaderLibrary!.Pipelines.CreatedCount;
+double physicalStudioEditLumaBefore = StudioLuma(physicalStudioSpot, studioSpotPixel);
+double physicalStudioEditLumaAfter = StudioLuma(physicalStudioEdited, studioSpotPixel);
+double physicalStudioEditDelta = Math.Abs(physicalStudioEditLumaAfter - physicalStudioEditLumaBefore);
+if (physicalStudioPipelineCountAfterEdit != physicalStudioPipelineCountBeforeEdit ||
+    packagedArchive.VariantIdentities.Count != physicalStudioVariantCount)
+{
+    throw new InvalidOperationException(
+        $"Physical studio edits grew shader state: pipelines {physicalStudioPipelineCountBeforeEdit} -> " +
+        $"{physicalStudioPipelineCountAfterEdit}, archive variants {physicalStudioVariantCount} -> " +
+        $"{packagedArchive.VariantIdentities.Count}.");
+}
+if (physicalStudioEditDelta < 0.01d)
+{
+    throw new InvalidOperationException(
+        $"Editing spot candela did not change its unexposed HALF pixel: " +
+        $"{physicalStudioEditLumaBefore:F5} -> {physicalStudioEditLumaAfter:F5}.");
+}
+
+scene.RemoveInstance(studioAreaReceiver);
+scene.RemoveInstance(studioSpotReceiver);
+scene.RemoveInstance(studioMaskedReceiver);
 #endif
 
 using var output = File.Create(Environment.GetEnvironmentVariable("AIBOU_REPLAY_RESULT")!);
@@ -541,5 +702,20 @@ writer.WriteNumber("physicalHdrPeakAfterEdit", physicalHdrPeakAfterEdit);
 writer.WriteNumber("physicalPipelineCountBeforeEdit", physicalPipelineCountBeforeEdit);
 writer.WriteNumber("physicalPipelineCountAfterEdit", physicalPipelineCountAfterEdit);
 writer.WriteNumber("physicalVariantCount", physicalVariantCount);
+writer.WriteNumber("physicalStudioAreaLumaBefore", physicalStudioAreaLumaBefore);
+writer.WriteNumber("physicalStudioAreaLumaAfter", physicalStudioAreaLumaAfter);
+writer.WriteNumber("physicalStudioAreaDelta", physicalStudioAreaDelta);
+writer.WriteNumber("physicalStudioAreaMaskLeak", physicalStudioAreaMaskLeak);
+writer.WriteNumber("physicalStudioSpotDelta", physicalStudioSpotDelta);
+writer.WriteNumber("physicalStudioCookieDelta", physicalStudioCookieDelta);
+writer.WriteNumber("physicalStudioSpotMaskLeak", physicalStudioSpotMaskLeak);
+writer.WriteNumber("physicalStudioWildcardDelta", physicalStudioWildcardDelta);
+writer.WriteNumber("physicalStudioEditLumaBefore", physicalStudioEditLumaBefore);
+writer.WriteNumber("physicalStudioEditLumaAfter", physicalStudioEditLumaAfter);
+writer.WriteNumber("physicalStudioEditDelta", physicalStudioEditDelta);
+writer.WriteNumber("physicalStudioPipelineCountBeforeEdit", physicalStudioPipelineCountBeforeEdit);
+writer.WriteNumber("physicalStudioPipelineCountAfterEdit", physicalStudioPipelineCountAfterEdit);
+writer.WriteNumber("physicalStudioVariantCount", physicalStudioVariantCount);
+writer.WriteString("physicalStudioCapture", "pre-exposure HDR HALF pixels");
 #endif
 writer.WriteEndObject();

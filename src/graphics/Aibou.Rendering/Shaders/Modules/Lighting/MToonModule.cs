@@ -181,11 +181,11 @@ internal static partial class MToonModule
         if (drawConst.RampTex == InvalidTextureIndex && drawConst.IlmTex == InvalidTextureIndex &&
             drawConst.SdfFaceTex == InvalidTextureIndex && (drawConst.DrawFlags & ToonLocalLightsFlag) == 0u)
         {
-            direct += EvaluateLocalLightsBrdf(si.WorldPos, n, v, localAlbedo, 0.0f, 1.0f);
+            direct += EvaluateLocalLightsBrdf(si.WorldPos, n, v, localAlbedo, 0.0f, 1.0f, si.ObjectIndex);
         }
         else
         {
-            direct += EvaluateLocalLightsToon(si.WorldPos, n, localAlbedo, shift, toony);
+            direct += EvaluateLocalLightsToon(si.WorldPos, n, localAlbedo, shift, toony, si.ObjectIndex);
         }
 
         Float3 ambient = (drawConst.DrawFlags & FlatAmbientFlag) != 0u

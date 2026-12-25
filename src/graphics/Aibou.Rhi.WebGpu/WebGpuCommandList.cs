@@ -23,6 +23,7 @@ internal sealed class WebGpuCommandList : IRhiCommandList
     private const uint ObjectData = 12;
     private const uint LocalShadowData = 16;
     private const uint SkinInfluences = 17;
+    private const uint LightProfiles = 18;
     private const int TextureSlotCount = 16;
 
     private readonly WebGpuRhiDevice _device;
@@ -61,9 +62,9 @@ internal sealed class WebGpuCommandList : IRhiCommandList
     private readonly uint[] _pendingCbSlot = new uint[ConstantBufferCount];
     private readonly uint[] _pendingCbHandle = new uint[ConstantBufferCount];
     private readonly ulong[] _pendingCbOffset = new ulong[ConstantBufferCount];
-    private readonly bool[] _hasPendingSrv = new bool[SkinInfluences + 1];
-    private readonly uint[] _pendingSrvHandle = new uint[SkinInfluences + 1];
-    private readonly ulong[] _pendingSrvOffset = new ulong[SkinInfluences + 1];
+    private readonly bool[] _hasPendingSrv = new bool[LightProfiles + 1];
+    private readonly uint[] _pendingSrvHandle = new uint[LightProfiles + 1];
+    private readonly ulong[] _pendingSrvOffset = new ulong[LightProfiles + 1];
     private readonly bool[] _hasPendingTex = new bool[TextureSlotCount];
     private readonly uint[] _pendingTexHandle = new uint[TextureSlotCount];
     private bool _hasPendingVb;
@@ -407,7 +408,7 @@ internal sealed class WebGpuCommandList : IRhiCommandList
 
     public void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0)
     {
-        if (rootSlot is not (Bones or PreviousBones or MorphDeltas or SmoothedNormals or >= ObjectData and <= LocalShadowData or SkinInfluences))
+        if (rootSlot is not (Bones or PreviousBones or MorphDeltas or SmoothedNormals or >= ObjectData and <= LocalShadowData or SkinInfluences or LightProfiles))
         {
             throw new ArgumentOutOfRangeException(nameof(rootSlot), rootSlot, "Unsupported WebGPU shader resource slot.");
         }

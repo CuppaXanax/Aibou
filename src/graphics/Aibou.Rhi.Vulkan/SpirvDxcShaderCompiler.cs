@@ -158,7 +158,7 @@ public sealed class SpirvDxcShaderCompiler : IShaderCompiler
 
         AddRegisterBinding(startInfo, "t0", 1, VulkanBindingAbi.BindlessFloatTextureBinding, VulkanBindingAbi.BindlessSampledImageSet);
         AddRegisterBinding(startInfo, "t0", 3, VulkanBindingAbi.BindlessUintTextureBinding, VulkanBindingAbi.BindlessSampledImageSet);
-        for (uint space = 4; space <= 7; space++)
+        for (uint space = 4; space <= 8; space++)
         {
             AddRegisterBinding(startInfo, "t0", space, VulkanBindingAbi.BindlessStructuredBufferBinding, VulkanBindingAbi.BindlessSampledImageSet);
         }

@@ -176,8 +176,15 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     internal void ExecuteTransparentDraws(RenderGraphContext ctx, in RenderView view, uint viewBit) =>
         _geometry.ExecuteTransparentDraws(ctx, in view, viewBit);
 
-    internal void ExecuteLocalShadowDraws(RenderGraphContext ctx, RhiTextureHandle localShadowAtlas, uint atlasSize) =>
-        _shadows.ExecuteLocalShadowDraws(ctx, localShadowAtlas, atlasSize, _useCustomMainOverride, ShadowOverridePipeline);
+    internal void ExecuteLocalShadowDraws(
+        RenderGraphContext ctx,
+        RhiTextureHandle localShadowAtlas,
+        RhiTextureHandle previousLocalShadowAtlas,
+        uint atlasSize,
+        bool cacheEnabled = false) =>
+        _shadows.ExecuteLocalShadowDraws(
+            ctx, localShadowAtlas, previousLocalShadowAtlas, atlasSize,
+            cacheEnabled, _useCustomMainOverride, ShadowOverridePipeline);
 
     internal void ExecuteShadowCascadeDraws(RenderGraphContext ctx, RhiTextureHandle shadowDepth, uint tileSize) =>
         _shadows.ExecuteShadowCascadeDraws(ctx, shadowDepth, tileSize, _useCustomMainOverride, ShadowOverridePipeline);
@@ -242,7 +249,7 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         ExecuteShadowCascadeDraws(context, shadowDepth, tileSize);
 
     public void DrawLocalShadows(RenderGraphContext context, RhiTextureHandle localShadowAtlas, uint atlasSize) =>
-        ExecuteLocalShadowDraws(context, localShadowAtlas, atlasSize);
+        ExecuteLocalShadowDraws(context, localShadowAtlas, RhiTextureHandle.Invalid, atlasSize);
 
     public void Dispose() => _frameUploader.Dispose();
 }

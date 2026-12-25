@@ -78,11 +78,17 @@ module, so a duplicate evaluator definition fails before the replay passes.
 The hook shader is compiled only for `-SurfaceReplay`; the ordinary native
 replay library build excludes it.
 
-Use `-PhysicalAcceptance` for the bounded R1 physical renderer acceptance on
-Windows. It selects the installed-SDK surface fixture, performs a compiler-free
-HDR capture on each normal, no-build, trimmed, and NativeAOT publish, requires
-captured radiance above 1, and changes environment scale and exposure
-compensation while requiring stable pipeline and archive-variant counts.
+Use `-PhysicalAcceptance` for the bounded R1/R2 physical renderer acceptance on
+Windows. It selects the installed-SDK surface fixture and preserves R1's
+compiler-free HDR captures on each normal, no-build, trimmed, and NativeAOT
+publish, including radiance-above-1 checks and environment-scale/exposure
+edits with stable pipeline and archive-variant counts. R2 adds a three-receiver
+studio rig: a linked rectangular area emitter, a cookie-projected spot with
+selective receiver masking and the zero-mask wildcard, and a spot-intensity
+edit. It compares pre-exposure HDR `Half` pixels for illumination, cookie
+contrast, masking, wildcard delivery, and the physical edit, while requiring
+the replay's pipeline and packaged-variant counts to remain stable. The harness
+parses and validates each replay JSON and the four-path summary JSON.
 Its cooked and runtime renderer profile includes the sky/IBL pass; the existing
 surface probes keep sky and IBL intensity at zero, then the physical phase
 enables the supplied HDR environment for IBL.
@@ -92,17 +98,17 @@ fresh package feed:
 
 ```powershell
 $runId = [guid]::NewGuid().ToString('N')
-$feed = Join-Path $HOME "aibou-sdk-r1-feed-$runId"
+$feed = Join-Path $HOME "aibou-sdk-r1-r2-feed-$runId"
 $dependencies = "$HOME\.nuget\packages"
 dotnet msbuild tools\Aibou.Packages.proj -t:PackAll `
   -p:Configuration=Release -p:PackageOutputPath=$feed
 pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
   -Platform windows -Backend D3D12 -PackageFeed $feed `
-  -FixtureRoot (Join-Path $HOME "aibou-sdk-r1-d3d12-$runId") `
+  -FixtureRoot (Join-Path $HOME "aibou-sdk-r1-r2-d3d12-$runId") `
   -DependencySource $dependencies -PhysicalAcceptance
 pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
   -Platform windows -Backend Vulkan -PackageFeed $feed `
-  -FixtureRoot (Join-Path $HOME "aibou-sdk-r1-vulkan-$runId") `
+  -FixtureRoot (Join-Path $HOME "aibou-sdk-r1-r2-vulkan-$runId") `
   -DependencySource $dependencies -PhysicalAcceptance
 ```
 

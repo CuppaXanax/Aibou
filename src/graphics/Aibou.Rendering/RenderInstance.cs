@@ -7,7 +7,7 @@ using Aibou.Rendering.Materials;
 
 namespace Aibou.Rendering;
 
-/// <summary>Per-frame renderable mesh/material instance with current and previous transforms, deformation state, LOD selection, and view visibility.</summary>
+/// <summary>Per-frame renderable mesh/material instance with transforms, deformation state, LOD selection, view visibility, and light links.</summary>
 public struct RenderInstance
 {
     /// <summary>The ID.</summary>
@@ -35,6 +35,8 @@ public struct RenderInstance
     public int LastSelectedLod;
     /// <summary>The view mask.</summary>
     public uint ViewMask;
+    /// <summary>Local-light link mask; zero receives all local lights.</summary>
+    public ushort LightLinkMask;
 
     /// <summary>Head-bone forward direction; zero uses the mesh's world forward.</summary>
     public Vector3 HeadForward;

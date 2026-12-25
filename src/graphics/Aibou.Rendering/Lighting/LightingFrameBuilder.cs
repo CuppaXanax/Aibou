@@ -49,6 +49,10 @@ internal sealed class LightingFrameBuilder
     public void Build(RenderScene scene, RendererOptions options, ref LightingConstantBlock block)
     {
         scene.ValidateFrameCapacities();
+        if (!float.IsFinite(scene.ShadowSoftnessTexels) || scene.ShadowSoftnessTexels < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scene), "Shadow softness must be finite and nonnegative.");
+        }
         if (!float.IsFinite(scene.EnvironmentScale) || scene.EnvironmentScale < 0.0f)
         {
             throw new ArgumentOutOfRangeException(nameof(scene), "Environment scale must be finite and nonnegative.");
@@ -259,6 +263,7 @@ internal sealed class LightingFrameBuilder
                 PositionAndRange = new Vector4(pl.Position, pl.Range),
                 ColorAndIntensity = new Vector4(color, pl.Intensity),
                 DirectionAndType = directionAndType,
+                Controls = new Vector4(pl.LightLinkMask, 0f, 0f, 0f),
                 SpotAngles = new Vector4(0f, 0f, -1f, 0f)
             };
         }
@@ -293,6 +298,7 @@ internal sealed class LightingFrameBuilder
             {
                 PositionAndRange = new Vector4(sl.Position, sl.Range),
                 ColorAndIntensity = new Vector4(color, sl.Intensity),
+                Controls = new Vector4(sl.LightLinkMask, 0f, 0f, 0f),
                 DirectionAndType = new Vector4(
                     sl.Direction,
                     physical ? (sl.UseRangeAttenuation ? 5.0f : 3.0f) : 1.0f),
@@ -303,17 +309,45 @@ internal sealed class LightingFrameBuilder
                     physical ? sl.SourceRadiusMeters : sl.ShadowBias)
             };
         }
+        for (int a = 0; a < scene.AreaLightCount; a++)
+        {
+            ref readonly var areaLight = ref scene.AreaLights[a];
+            Vector3 color = areaLight.ValidateAndGetColor();
+            for (int sampleIndex = 0; sampleIndex < areaLight.SampleCount; sampleIndex++)
+            {
+                AreaLightSample sample = areaLight.SampleValidatedSurface(sampleIndex);
+                LocalLightStaging[localLightTotal++] = new LocalLightGpuData
+                {
+                    PositionAndRange = new Vector4(sample.Position, areaLight.Range),
+                    ColorAndIntensity = new Vector4(color, areaLight.RadianceNits * sample.SampleArea),
+                    DirectionAndType = new Vector4(sample.Normal, areaLight.TwoSided ? 7f : 6f),
+                    SpotAngles = new Vector4(
+                        areaLight.Shape == AreaLightShape.Rectangle ? sample.Tangent : new Vector3(-1f),
+                        areaLight.MinimumDistanceMeters),
+                    Controls = new Vector4(
+                        areaLight.LightLinkMask,
+                        sample.PatchWidthMeters,
+                        sample.PatchHeightMeters,
+                        areaLight.Shape == AreaLightShape.Rectangle ? 1f : 0f)
+                };
+            }
+        }
         LocalLightCount = localLightTotal;
 
-        // 5. Deterministic shadowed spot light selection (top N <= 16 intersecting camera frustum, 0 B alloc)
+        // 5. Deterministic shared spot/point shadow allocation (4x4 atlas, 0 B alloc)
         uint localAtlasSize = ClusterMath.NormalizeLocalShadowAtlasSize(options.LocalShadowAtlasSize);
         uint localTileSize = localAtlasSize / 4u;
-        int maxShadows = System.Math.Clamp(options.MaxShadowedSpotLights, 0, ClusterMath.MaxLocalShadowSlots);
+        int maxSpotShadows = System.Math.Clamp(options.MaxShadowedSpotLights, 0, ClusterMath.MaxLocalShadowSlots);
+        int maxPointShadows = System.Math.Clamp(options.MaxShadowedPointLights, 0, ClusterMath.MaxShadowedPointLights);
         int activeShadows = 0;
-        if (maxShadows > 0 && packedSpotCount > 0)
+        int activeSpotShadows = 0;
+        int activePointShadows = 0;
+        if ((maxSpotShadows > 0 && packedSpotCount > 0) || (maxPointShadows > 0 && scene.PointLightCount > 0))
         {
-            Span<int> selectedSpots = stackalloc int[ClusterMath.MaxLocalShadowSlots];
-            Span<float> selectedScores = stackalloc float[ClusterMath.MaxLocalShadowSlots];
+            Span<byte> consideredSpots = stackalloc byte[RenderScene.MaxLocalLights];
+            Span<byte> consideredPoints = stackalloc byte[RenderScene.MaxLocalLights];
+            consideredSpots.Clear();
+            consideredPoints.Clear();
             Matrix4x4 cullingViewProj = cam.UnjitteredViewProjectionMatrix != default
                 ? cam.UnjitteredViewProjectionMatrix
                 : cam.ViewProjectionMatrix;
@@ -322,78 +356,136 @@ internal sealed class LightingFrameBuilder
                 MathF.Abs(cam.JitterOffset.Y) * 2f);
             FrustumPlanes camFrustum = FrustumPlanes.FromViewProjection(in cullingViewProj, cullingMargin);
 
-            for (int s = 0; s < packedSpotCount; s++)
+            const float twoDegreesRad = 2.0f * MathF.PI / 180.0f;
+            const float pointFov = MathF.PI * 0.5f;
+            float pointTexelWidthAtUnitDepth = 2.0f / localTileSize;
+            while (activeShadows < ClusterMath.MaxLocalShadowSlots)
             {
-                ref readonly var sl = ref scene.SpotLights[s];
-                if (!sl.CastShadows || sl.Range <= 0f || sl.Intensity <= 0f)
-                {
-                    continue;
-                }
+                bool found = false;
+                bool bestIsPoint = false;
+                int bestIndex = -1;
+                float bestScore = float.NegativeInfinity;
 
-                if (!camFrustum.IntersectsSphere(sl.Position, sl.Range))
+                if (activePointShadows < maxPointShadows &&
+                    activeShadows + ClusterMath.PointShadowFaceCount <= ClusterMath.MaxLocalShadowSlots)
                 {
-                    continue;
-                }
-
-                float score = ClusterMath.ComputeSpotShadowScore(cam.Position, sl.Position, sl.Intensity, sl.Range);
-                int insertAt = activeShadows;
-                for (int k = 0; k < activeShadows; k++)
-                {
-                    if (score > selectedScores[k] || (score == selectedScores[k] && s < selectedSpots[k]))
+                    for (int p = 0; p < scene.PointLightCount; p++)
                     {
-                        insertAt = k;
-                        break;
+                        if (consideredPoints[p] != 0)
+                        {
+                            continue;
+                        }
+
+                        ref readonly var pl = ref scene.PointLights[p];
+                        if (!pl.CastShadows || pl.Range <= 0f || pl.Intensity <= 0f ||
+                            !camFrustum.IntersectsSphere(pl.Position, pl.Range))
+                        {
+                            continue;
+                        }
+
+                        float score = ClusterMath.ComputePointShadowScore(cam.Position, pl.Position, pl.Intensity, pl.Range);
+                        if (IsHigherShadowPriority(score, true, p, bestScore, bestIsPoint, bestIndex))
+                        {
+                            found = true;
+                            bestIsPoint = true;
+                            bestIndex = p;
+                            bestScore = score;
+                        }
                     }
                 }
 
-                if (insertAt >= maxShadows)
+                if (activeSpotShadows < maxSpotShadows)
                 {
+                    for (int s = 0; s < packedSpotCount; s++)
+                    {
+                        if (consideredSpots[s] != 0)
+                        {
+                            continue;
+                        }
+
+                        ref readonly var sl = ref scene.SpotLights[s];
+                        if (!sl.CastShadows || sl.Range <= 0f || sl.Intensity <= 0f ||
+                            !camFrustum.IntersectsSphere(sl.Position, sl.Range))
+                        {
+                            continue;
+                        }
+
+                        float score = ClusterMath.ComputeSpotShadowScore(cam.Position, sl.Position, sl.Intensity, sl.Range);
+                        if (IsHigherShadowPriority(score, false, s, bestScore, bestIsPoint, bestIndex))
+                        {
+                            found = true;
+                            bestIsPoint = false;
+                            bestIndex = s;
+                            bestScore = score;
+                        }
+                    }
+                }
+
+                if (!found)
+                {
+                    break;
+                }
+
+                if (bestIsPoint)
+                {
+                    consideredPoints[bestIndex] = 1;
+                    ref readonly var pl = ref scene.PointLights[bestIndex];
+                    int baseSlot = activeShadows;
+                    LocalLightStaging[bestIndex].SpotAngles.Z = baseSlot;
+                    float pointNear = MathF.Max(0.05f, 0.01f * pl.Range);
+                    float pointFar = MathF.Max(pointNear + 0.1f, pl.Range);
+                    float pointWorldBias = pl.ShadowBias > 0.0f ? pl.ShadowBias : 0.005f;
+                    Matrix4x4 pointProjection = Matrix4x4.CreatePerspectiveFieldOfView(pointFov, 1.0f, pointNear, pointFar);
+                    for (int face = 0; face < ClusterMath.PointShadowFaceCount; face++)
+                    {
+                        int slot = baseSlot + face;
+                        Vector3 direction = ClusterMath.GetPointShadowFaceDirection(face);
+                        Vector3 faceUp = ClusterMath.GetPointShadowFaceUp(face);
+                        Matrix4x4 pointView = Matrix4x4.CreateLookAt(pl.Position, pl.Position + direction, faceUp);
+                        Matrix4x4 pointViewProj = pointView * pointProjection;
+                        LocalShadowViewProj[slot] = pointViewProj;
+                        LocalShadowStaging[slot] = new LocalShadowGpuData
+                        {
+                            ViewProj = Matrix4x4.Transpose(pointViewProj),
+                            AtlasRect = GetLocalShadowAtlasRect(slot),
+                            DepthParams = new Vector4(pointNear, pointFar, pointTexelWidthAtUnitDepth, pointWorldBias)
+                        };
+                    }
+
+                    activePointShadows++;
+                    activeShadows += ClusterMath.PointShadowFaceCount;
                     continue;
                 }
 
-                int newCount = activeShadows < maxShadows ? activeShadows + 1 : maxShadows;
-                for (int k = newCount - 1; k > insertAt; k--)
-                {
-                    selectedSpots[k] = selectedSpots[k - 1];
-                    selectedScores[k] = selectedScores[k - 1];
-                }
-                selectedSpots[insertAt] = s;
-                selectedScores[insertAt] = score;
-                activeShadows = newCount;
-            }
+                consideredSpots[bestIndex] = 1;
+                ref readonly var selectedSpot = ref scene.SpotLights[bestIndex];
+                int spotSlot = activeShadows;
 
-            const float twoDegreesRad = 2.0f * MathF.PI / 180.0f;
-            for (int slot = 0; slot < activeShadows; slot++)
-            {
-                int spotIdx = selectedSpots[slot];
-                ref readonly var sl = ref scene.SpotLights[spotIdx];
-                LocalLightStaging[spotBaseOffset + spotIdx].SpotAngles.Z = slot;
-
-                Vector3 dir = sl.Direction.LengthSquared() > 1e-8f
-                    ? Vector3.Normalize(sl.Direction)
+                Vector3 dir = selectedSpot.Direction.LengthSquared() > 1e-8f
+                    ? Vector3.Normalize(selectedSpot.Direction)
                     : -Vector3.UnitY;
                 Vector3 up = MathF.Abs(Vector3.Dot(dir, Vector3.UnitY)) > 0.99f
                     ? Vector3.UnitZ
                     : Vector3.UnitY;
-                Matrix4x4 view = Matrix4x4.CreateLookAt(sl.Position, sl.Position + dir, up);
-                float outerCos = System.Math.Clamp(sl.OuterCosAngle, -0.999f, 0.9999f);
+                Matrix4x4 view = Matrix4x4.CreateLookAt(selectedSpot.Position, selectedSpot.Position + dir, up);
+                float outerCos = System.Math.Clamp(selectedSpot.OuterCosAngle, -0.999f, 0.9999f);
                 float fov = MathF.Min(MathF.PI * 0.95f, 2.0f * MathF.Acos(outerCos) + twoDegreesRad);
-                float zNear = MathF.Max(0.05f, 0.01f * sl.Range);
-                float zFar = MathF.Max(zNear + 0.1f, sl.Range);
+                float zNear = MathF.Max(0.05f, 0.01f * selectedSpot.Range);
+                float zFar = MathF.Max(zNear + 0.1f, selectedSpot.Range);
                 Matrix4x4 proj = Matrix4x4.CreatePerspectiveFieldOfView(fov, 1.0f, zNear, zFar);
                 Matrix4x4 vp = view * proj;
-                LocalShadowViewProj[slot] = vp;
-
-                int tileX = slot & 3;
-                int tileY = slot >> 2;
+                LocalShadowViewProj[spotSlot] = vp;
+                LocalLightStaging[spotBaseOffset + bestIndex].SpotAngles.Z = spotSlot;
                 float texelWidthAtUnitDepth = (2.0f * MathF.Tan(fov * 0.5f)) / localTileSize;
-                float worldBias = sl.ShadowBias > 0.0f ? sl.ShadowBias : 0.005f;
-                LocalShadowStaging[slot] = new LocalShadowGpuData
+                float spotWorldBias = selectedSpot.ShadowBias > 0.0f ? selectedSpot.ShadowBias : 0.005f;
+                LocalShadowStaging[spotSlot] = new LocalShadowGpuData
                 {
                     ViewProj = Matrix4x4.Transpose(vp),
-                    AtlasRect = new Vector4(tileX * 0.25f, tileY * 0.25f, 0.25f, 0.25f),
-                    DepthParams = new Vector4(zNear, zFar, texelWidthAtUnitDepth, worldBias)
+                    AtlasRect = GetLocalShadowAtlasRect(spotSlot),
+                    DepthParams = new Vector4(zNear, zFar, texelWidthAtUnitDepth, spotWorldBias)
                 };
+                activeSpotShadows++;
+                activeShadows++;
             }
         }
         ActiveLocalShadowCount = activeShadows;
@@ -411,8 +503,8 @@ internal sealed class LightingFrameBuilder
         block.ClusterDims = new UInt4(ClusterMath.GridX, ClusterMath.GridY, ClusterMath.GridZ, (uint)LocalLightCount);
         block.ClusterBuffers = new UInt4(uint.MaxValue, uint.MaxValue, uint.MaxValue, uint.MaxValue);
 
-        block.LocalShadowParams = new Vector4(localAtlasSize, 1.0f / localAtlasSize, 0.005f, activeShadows);
-        block.LocalShadowTex = new UInt4(uint.MaxValue, 0u, 0u, 0u);
+        block.LocalShadowParams = new Vector4(localAtlasSize, 1.0f / localAtlasSize, scene.ShadowSoftnessTexels, activeShadows);
+        block.LocalShadowTex = new UInt4(uint.MaxValue, uint.MaxValue, 0u, scene.EnableContactShadows ? 1u : 0u);
     }
 
     private void BuildRsmMatrix(in IrradianceVolumeDesc vol, in Matrix4x4 lightView, uint rsmSize, float casterExt)
@@ -439,5 +531,33 @@ internal sealed class LightingFrameBuilder
         Matrix4x4 proj = Matrix4x4.CreateOrthographicOffCenter(c.X - radius, c.X + radius, c.Y - radius, c.Y + radius, zNear, zFar);
         RsmViewProj = lightView * proj;
         RsmTexelArea = texelSize * texelSize;
+    }
+
+    private static bool IsHigherShadowPriority(
+        float score,
+        bool isPoint,
+        int index,
+        float otherScore,
+        bool otherIsPoint,
+        int otherIndex)
+    {
+        if (score != otherScore)
+        {
+            return score > otherScore;
+        }
+
+        if (isPoint != otherIsPoint)
+        {
+            return !isPoint;
+        }
+
+        return otherIndex < 0 || index < otherIndex;
+    }
+
+    private static Vector4 GetLocalShadowAtlasRect(int slot)
+    {
+        int tileX = slot & 3;
+        int tileY = slot >> 2;
+        return new Vector4(tileX * 0.25f, tileY * 0.25f, 0.25f, 0.25f);
     }
 }

@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Aibou.Rendering;
 
 /// <summary>
-/// Describes an unshadowed omnidirectional point light evaluated during forward shading.
+/// Describes an omnidirectional point light with optional six-face local shadows.
 /// </summary>
 public struct PointLight
 {
@@ -23,6 +23,14 @@ public struct PointLight
     public float SourceRadiusMeters;
     /// <summary>Applies a separate smooth range fade to physical attenuation.</summary>
     public bool UseRangeAttenuation;
+    /// <summary>Requests six atlas tiles when point shadows are enabled.</summary>
+    public bool CastShadows;
+    /// <summary>World-space shadow bias; zero selects the default.</summary>
+    public float ShadowBias;
+    /// <summary>Receiver groups illuminated by this light. Zero illuminates all groups.</summary>
+    public ushort LightLinkMask;
+    /// <summary>Optional relative angular intensity distribution, with the polar axis pointing down.</summary>
+    public LightProfile? IesProfile;
 
     /// <summary>
     /// Creates a point light with the specified position, range, color, and luminous intensity.

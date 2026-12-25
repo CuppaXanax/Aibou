@@ -86,7 +86,7 @@ internal struct ObjectDataBlock
     /// <summary>Nonzero when the object has a previous rendered deformation pose suitable for motion vectors.</summary>
     public uint HasMotionHistory;
 
-    /// <summary>Padding that aligns the shader structured-buffer record to a 16-byte stride boundary.</summary>
+    /// <summary>Local-light link mask; zero receives all local lights.</summary>
     public uint MotionHistoryPadding0;
 
     /// <summary>Padding that aligns the shader structured-buffer record to a 16-byte stride boundary.</summary>
@@ -94,4 +94,10 @@ internal struct ObjectDataBlock
 
     /// <summary>Padding that aligns the shader structured-buffer record to a 16-byte stride boundary.</summary>
     public uint MotionHistoryPadding2;
+
+    internal uint LightLinkMask
+    {
+        readonly get => MotionHistoryPadding0;
+        set => MotionHistoryPadding0 = value;
+    }
 }

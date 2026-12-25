@@ -22,8 +22,14 @@ internal static class ClusterMath
     /// <summary>Maximum number of local light indices stored per cluster.</summary>
     public const uint MaxLightsPerCluster = 128u;
 
-    /// <summary>Maximum number of local spot-light shadow atlas slots (4 x 4 tiles).</summary>
+    /// <summary>Maximum number of shared local shadow atlas slots (4 x 4 tiles).</summary>
     public const int MaxLocalShadowSlots = 16;
+
+    /// <summary>Number of consecutive atlas tiles required by one point-light shadow cube.</summary>
+    public const int PointShadowFaceCount = 6;
+
+    /// <summary>Maximum number of complete point-shadow cubes that can fit in the local atlas.</summary>
+    public const int MaxShadowedPointLights = MaxLocalShadowSlots / PointShadowFaceCount;
 
     /// <summary>
     /// Computes the logarithmic depth-slicing scale, bias, and clamped near/far range for the cluster grid.
@@ -116,6 +122,41 @@ internal static class ClusterMath
         float distSq = Vector3.DistanceSquared(cameraPos, lightPos);
         return intensity * range * range / MathF.Max(distSq, 1.0f);
     }
+
+    /// <summary>
+    /// Computes the deterministic shadow priority score for a point light.
+    /// </summary>
+    /// <param name="cameraPos">Camera world-space position.</param>
+    /// <param name="lightPos">Point light world-space position.</param>
+    /// <param name="intensity">Point light intensity.</param>
+    /// <param name="range">Point light attenuation range.</param>
+    /// <returns>Priority score <c>intensity * range^2 / max(dist^2, 1)</c>.</returns>
+    public static float ComputePointShadowScore(Vector3 cameraPos, Vector3 lightPos, float intensity, float range)
+    {
+        float distSq = Vector3.DistanceSquared(cameraPos, lightPos);
+        return intensity * range * range / MathF.Max(distSq, 1.0f);
+    }
+
+    /// <summary>Gets the direction for a point-shadow cube face in +X, -X, +Y, -Y, +Z, -Z order.</summary>
+    public static Vector3 GetPointShadowFaceDirection(int face) => face switch
+    {
+        0 => Vector3.UnitX,
+        1 => -Vector3.UnitX,
+        2 => Vector3.UnitY,
+        3 => -Vector3.UnitY,
+        4 => Vector3.UnitZ,
+        5 => -Vector3.UnitZ,
+        _ => throw new ArgumentOutOfRangeException(nameof(face))
+    };
+
+    /// <summary>Gets a stable up vector for a point-shadow cube face in +X, -X, +Y, -Y, +Z, -Z order.</summary>
+    public static Vector3 GetPointShadowFaceUp(int face) => face switch
+    {
+        0 or 1 or 4 or 5 => Vector3.UnitY,
+        2 => -Vector3.UnitZ,
+        3 => Vector3.UnitZ,
+        _ => throw new ArgumentOutOfRangeException(nameof(face))
+    };
 
     /// <summary>
     /// Clamps and rounds the local shadow atlas dimension down to a multiple of 4 so each 4x4 tile has an exact integer pixel size.

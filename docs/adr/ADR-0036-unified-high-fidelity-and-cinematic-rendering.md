@@ -89,7 +89,7 @@ close each row only with linked evidence. R12 measurement starts at R0.
 |---|---|---|
 | R0 | Lock conventions, ownership, capability policy and baseline scenes. Prove a shared camera/material/light sample through two consumers. | [R1 entry gate](../rendering/r1.md#r0-entry-gate) |
 | R1 | Physical units, HDRI/IBL, projections, exposure, color and linear output. Pass the [calibration suite](../rendering/r1.md#acceptance). | R0 |
-| R2 | Area lights, point shadows, soft/contact shadows, caching, cookies, IES and linking. Validate a studio rig and moving occluders. | R1 units and light contracts |
+| R2 | Area lights, point shadows, soft/contact shadows, caching, cookies, IES and linking. Validate a [studio rig and moving occluders](../rendering/r2.md#acceptance). | R1 units and light contracts |
 | R3 | CPU BVH, DXR and Vulkan queries, animated refits, hit attributes, texture LOD and alpha. Compare hit identity, distance and coverage on a moving mesh. | R0 geometry and material view |
 | R4 | Progressive CPU/GPU path tracing, deterministic sampling, next-event estimation, MIS, emissive meshes, multiple bounces, lens, shutter, adaptive sampling and checkpoints. Verify energy and convergence against independent references. | R1, R3, one R2 area light and R8 core lobes |
 | R5 | Dynamic GI, radiance caching, many-light sampling, probes, planar/screen/traced reflections, refraction and transparency. Measure motion and lighting changes against R4. | R2, R3, R7 history; R4 for comparison |

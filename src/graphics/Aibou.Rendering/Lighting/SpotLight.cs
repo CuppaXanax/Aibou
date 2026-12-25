@@ -33,6 +33,12 @@ public struct SpotLight
     public bool CastShadows;
     /// <summary>Gets or sets the depth bias applied when sampling this spot light's shadow tile. Zero uses the default bias.</summary>
     public float ShadowBias;
+    /// <summary>Receiver groups illuminated by this light. Zero illuminates all groups.</summary>
+    public ushort LightLinkMask;
+    /// <summary>Optional linear monochrome pattern projected through the outer cone.</summary>
+    public LightProfile? Cookie;
+    /// <summary>Optional relative angular intensity distribution around the spot direction.</summary>
+    public LightProfile? IesProfile;
 
     /// <summary>
     /// Creates a spot light with the specified position, direction, range, cone angles in radians, color, and intensity.

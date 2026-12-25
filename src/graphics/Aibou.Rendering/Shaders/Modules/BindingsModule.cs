@@ -125,6 +125,9 @@ internal static partial class BindingsModule
     [ShaderBinding(2, 12, BindlessIndexField = "lightingConst.LocalShadowTex.x")]
     internal static GpuDepthTexture2D localShadowAtlas;
 
+    [ShaderBinding(2, 13, Space = 8, BindlessIndexField = "lightingConst.LocalShadowTex.y")]
+    internal static GpuStructuredBuffer<float> lightProfileData;
+
     /// <summary>Loads the nearest hair caster's linear view depth at view-local normalized coordinates.</summary>
     /// <param name="uv">Normalized coordinates in the current viewport.</param>
     /// <returns>Linear view depth in world units.</returns>
@@ -302,7 +305,7 @@ internal static partial class BindingsModule
 
         return custom0Tex.Sample(linearWrap, uv);
     }
-    /// <summary>One point or spot light in the per-frame local light buffer.</summary>
+    /// <summary>One point, spot, or area light in the per-frame local light buffer.</summary>
     internal struct LocalLightData
     {
         /// <summary>The world position (xyz) and range (w).</summary>
@@ -311,11 +314,20 @@ internal static partial class BindingsModule
         /// <summary>The linear color (rgb) and intensity (w).</summary>
         public Float4 ColorAndIntensity;
 
-        /// <summary>The spot direction (xyz) and light type (w; greater than 0.5 for spot lights).</summary>
+        /// <summary>The spot direction or area normal (xyz) and local-light type (w).</summary>
         public Float4 DirectionAndType;
 
-        /// <summary>Inner cone cosine (x), outer cone cosine (y), shadow atlas slot (z; negative disables), and shadow bias (w).</summary>
+        /// <summary>
+        /// For spots: inner and outer cone cosines, shadow atlas slot, and bias. For points: the cube-shadow base slot in z.
+        /// For areas: tangent in xyz and minimum distance in w.
+        /// </summary>
         public Float4 SpotAngles;
+
+        /// <summary>
+        /// The light-link mask (x); for area lights, rectangle patch dimensions (y, z) and the LTC flag (w);
+        /// for other lights, 1-based cookie and IES slots (y, z), with w reserved.
+        /// </summary>
+        public Float4 Controls;
     }
 
     /// <summary>Per-slot local spot-light shadow projection, atlas tile rectangle, and linear depth parameters.</summary>
@@ -523,7 +535,7 @@ internal static partial class BindingsModule
         /// <summary>Nonzero when the previous rendered frame contains valid motion history for this object.</summary>
         public uint HasMotionHistory;
 
-        /// <summary>Object-data stride padding.</summary>
+        /// <summary>Local-light link mask; zero receives all local lights.</summary>
         public uint MotionHistoryPadding0;
 
         /// <summary>Object-data stride padding.</summary>

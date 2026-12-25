@@ -128,7 +128,13 @@ public sealed class RendererOptions
     public int MaxShadowedSpotLights { get; set; } = 4;
 
     /// <summary>
-    /// Gets or sets the square resolution in texels of the 4x4 local spot-light shadow atlas.
+    /// Gets or sets the maximum number of shadow-casting point lights rendered per frame, from 0 to 2.
+    /// Point-light cubes use six consecutive tiles each from the shared 16-slot local shadow atlas.
+    /// </summary>
+    public int MaxShadowedPointLights { get; set; }
+
+    /// <summary>
+    /// Gets or sets the square resolution in texels of the 4x4 shadow atlas shared by spots and point lights.
     /// </summary>
     public uint LocalShadowAtlasSize { get; set; } = 2048;
 
@@ -393,6 +399,11 @@ public sealed class RendererOptions
         if (MaxShadowedSpotLights < 0 || MaxShadowedSpotLights > ClusterMath.MaxLocalShadowSlots)
         {
             throw new ArgumentOutOfRangeException(nameof(MaxShadowedSpotLights));
+        }
+
+        if (MaxShadowedPointLights < 0 || MaxShadowedPointLights > ClusterMath.MaxShadowedPointLights)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxShadowedPointLights));
         }
 
         if (SkinCacheVertexCapacity == 0 || SkinCacheVertexCapacity > Skinning.GpuSkinCache.MaxVertexCapacity)

@@ -54,6 +54,7 @@ internal sealed class ShaderCookRendererOptions
     public bool EnableComputeSkinCache { get; set; }
     public bool EnableSky { get; set; } = true;
     public int MaxShadowedSpotLights { get; set; } = 4;
+    public int MaxShadowedPointLights { get; set; }
     public bool EnableProbeGi { get; set; } = true;
     public bool EnableHairShadow { get; set; }
     public bool EnableDepthPrePass { get; set; }
@@ -79,6 +80,7 @@ internal sealed class ShaderCookRendererOptions
             EnableComputeSkinCache = EnableComputeSkinCache,
             EnableSky = EnableSky,
             MaxShadowedSpotLights = MaxShadowedSpotLights,
+            MaxShadowedPointLights = MaxShadowedPointLights,
             EnableProbeGi = EnableProbeGi,
             EnableHairShadow = EnableHairShadow,
             EnableDepthPrePass = EnableDepthPrePass,

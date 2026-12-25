@@ -48,7 +48,7 @@ internal static class DefaultRenderPassComposer
             }
             if (plan.Contains(RendererPassFlags.LocalShadow))
             {
-                recipe.Add(new LocalShadowPass(options));
+                recipe.Add(new LocalShadowPass(options, renderer.Scene));
             }
 
             if (plan.Contains(RendererPassFlags.ClusterLightCull))

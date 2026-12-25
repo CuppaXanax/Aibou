@@ -621,6 +621,7 @@ Aibou.Rendering.RenderInstance.FaceLightDirectionOverride.set -> void
 Aibou.Rendering.RenderInstance.HeadForward -> System.Numerics.Vector3
 Aibou.Rendering.RenderInstance.HeadRight -> System.Numerics.Vector3
 Aibou.Rendering.RenderInstance.Id -> uint
+Aibou.Rendering.RenderInstance.LightLinkMask -> ushort
 Aibou.Rendering.RenderInstance.LastSelectedLod -> int
 Aibou.Rendering.RenderInstance.LodBias -> float
 Aibou.Rendering.RenderInstance.Material -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
@@ -665,6 +666,7 @@ Aibou.Rendering.RenderScene.RetroFeedbackThreshold -> float
 Aibou.Rendering.RenderScene.RetroPostMode -> uint
 Aibou.Rendering.RenderScene.ScreenSpaceOutlineColor -> System.Numerics.Vector3
 Aibou.Rendering.RenderScene.ScreenSpaceOutlineStrength -> float
+Aibou.Rendering.RenderScene.SetLightLinkMask(uint instanceId, ushort mask) -> bool
 Aibou.Rendering.RenderScene.SetMaterialCustomScalar(uint instanceId, string! parameterName, float value) -> bool
 Aibou.Rendering.RenderScene.SetMaterialCustomVector(uint instanceId, string! parameterName, System.Numerics.Vector4 value) -> bool
 Aibou.Rendering.RenderScene.SetViewMask(uint instanceId, uint viewMask) -> bool
@@ -1748,3 +1750,66 @@ Aibou.Rendering.PhysicalImagingDiagnostics.HighClampedPixels.get -> int
 Aibou.Rendering.PhysicalImagingDiagnostics.HistogramMaximumLog2Luminance.get -> double
 Aibou.Rendering.PhysicalImagingDiagnostics.HistogramMinimumLog2Luminance.get -> double
 Aibou.Rendering.PhysicalImagingDiagnostics.LowClampedPixels.get -> int
+Aibou.Rendering.AreaLight
+Aibou.Rendering.AreaLight.AreaLight() -> void
+Aibou.Rendering.AreaLight.AreaMetersSquared.get -> float
+Aibou.Rendering.AreaLight.Color -> System.Numerics.Vector3
+Aibou.Rendering.AreaLight.ColorTemperatureKelvin -> float
+Aibou.Rendering.AreaLight.HeightMeters -> float
+Aibou.Rendering.AreaLight.LengthMeters -> float
+Aibou.Rendering.AreaLight.LightLinkMask -> ushort
+Aibou.Rendering.AreaLight.MinimumDistanceMeters -> float
+Aibou.Rendering.AreaLight.Orientation -> System.Numerics.Quaternion
+Aibou.Rendering.AreaLight.PdfArea.get -> float
+Aibou.Rendering.AreaLight.PdfSolidAngle(System.Numerics.Vector3 referencePosition, in Aibou.Rendering.AreaLightSample sample) -> float
+Aibou.Rendering.AreaLight.Position -> System.Numerics.Vector3
+Aibou.Rendering.AreaLight.RadianceNits -> float
+Aibou.Rendering.AreaLight.RadiusMeters -> float
+Aibou.Rendering.AreaLight.Range -> float
+Aibou.Rendering.AreaLight.SampleCount -> int
+Aibou.Rendering.AreaLight.SampleSurface(int sampleIndex) -> Aibou.Rendering.AreaLightSample
+Aibou.Rendering.AreaLight.Shape -> Aibou.Rendering.AreaLightShape
+Aibou.Rendering.AreaLight.TwoSided -> bool
+Aibou.Rendering.AreaLight.WidthMeters -> float
+Aibou.Rendering.AreaLightSample
+Aibou.Rendering.AreaLightSample.AreaLightSample() -> void
+Aibou.Rendering.AreaLightSample.Normal.get -> System.Numerics.Vector3
+Aibou.Rendering.AreaLightSample.PatchHeightMeters.get -> float
+Aibou.Rendering.AreaLightSample.PatchWidthMeters.get -> float
+Aibou.Rendering.AreaLightSample.PdfArea.get -> float
+Aibou.Rendering.AreaLightSample.Position.get -> System.Numerics.Vector3
+Aibou.Rendering.AreaLightSample.SampleArea.get -> float
+Aibou.Rendering.AreaLightSample.Tangent.get -> System.Numerics.Vector3
+Aibou.Rendering.AreaLightShape
+Aibou.Rendering.AreaLightShape.Disk = 1 -> Aibou.Rendering.AreaLightShape
+Aibou.Rendering.AreaLightShape.Rectangle = 0 -> Aibou.Rendering.AreaLightShape
+Aibou.Rendering.AreaLightShape.Tube = 2 -> Aibou.Rendering.AreaLightShape
+Aibou.Rendering.LightProfile
+Aibou.Rendering.LightProfile.Height.get -> int
+Aibou.Rendering.LightProfile.IsIes.get -> bool
+Aibou.Rendering.LightProfile.LightProfile(int width, int height, System.ReadOnlySpan<float> samples) -> void
+Aibou.Rendering.LightProfile.Sample(float u, float v) -> float
+Aibou.Rendering.LightProfile.SampleDirection(System.Numerics.Vector3 localDirection) -> float
+Aibou.Rendering.LightProfile.Width.get -> int
+Aibou.Rendering.PointLight.CastShadows -> bool
+Aibou.Rendering.PointLight.IesProfile -> Aibou.Rendering.LightProfile?
+Aibou.Rendering.PointLight.LightLinkMask -> ushort
+Aibou.Rendering.PointLight.ShadowBias -> float
+Aibou.Rendering.RendererOptions.MaxShadowedPointLights.get -> int
+Aibou.Rendering.RendererOptions.MaxShadowedPointLights.set -> void
+Aibou.Rendering.RendererSubsystem.LocalShadowCacheHits.get -> int
+Aibou.Rendering.RendererSubsystem.LocalShadowRedraws.get -> int
+Aibou.Rendering.RenderScene.AreaLightCount -> int
+Aibou.Rendering.RenderScene.CacheLocalShadows -> bool
+Aibou.Rendering.RenderScene.EnableContactShadows -> bool
+Aibou.Rendering.RenderScene.ShadowSoftnessTexels -> float
+Aibou.Rendering.SpotLight.Cookie -> Aibou.Rendering.LightProfile?
+Aibou.Rendering.SpotLight.IesProfile -> Aibou.Rendering.LightProfile?
+Aibou.Rendering.SpotLight.LightLinkMask -> ushort
+const Aibou.Rendering.AreaLight.DefaultQuadratureSamples = 8 -> int
+const Aibou.Rendering.AreaLight.MaxQuadratureSamples = 64 -> int
+readonly Aibou.Rendering.RenderScene.AreaLights -> Aibou.Rendering.AreaLight[]!
+static Aibou.Rendering.AreaLight.CreateDisk(System.Numerics.Vector3 position, System.Numerics.Quaternion orientation, float radiusMeters, float range, float radianceNits, System.Numerics.Vector3 color, int sampleCount = 8) -> Aibou.Rendering.AreaLight
+static Aibou.Rendering.AreaLight.CreateRectangle(System.Numerics.Vector3 position, System.Numerics.Quaternion orientation, float widthMeters, float heightMeters, float range, float radianceNits, System.Numerics.Vector3 color, int sampleCount = 8) -> Aibou.Rendering.AreaLight
+static Aibou.Rendering.AreaLight.CreateTube(System.Numerics.Vector3 position, System.Numerics.Quaternion orientation, float radiusMeters, float lengthMeters, float range, float radianceNits, System.Numerics.Vector3 color, int sampleCount = 8) -> Aibou.Rendering.AreaLight
+static Aibou.Rendering.LightProfile.ParseIes(string! text) -> Aibou.Rendering.LightProfile!

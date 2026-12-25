@@ -64,6 +64,7 @@ export function getOrCreateLightingGroup2BindGroup(
     lightIndexListHandle: number = 0,
     localShadowDataHandle: number = 0,
     localShadowAtlasHandle: number = 0,
+    lightProfileHandle: number = 0,
 ) {
     const sKey = shadowHandle || 0;
     const iKey = iblHandle || 0;
@@ -76,7 +77,8 @@ export function getOrCreateLightingGroup2BindGroup(
     const liKey = lightIndexListHandle || 0;
     const lsKey = localShadowDataHandle || 0;
     const laKey = localShadowAtlasHandle || 0;
-    const cacheKey = `${sKey},${iKey},${gKey},${dKey},${hKey},${nKey},${llKey},${lgKey},${liKey},${lsKey},${laKey}`;
+    const lpKey = lightProfileHandle || 0;
+    const cacheKey = `${sKey},${iKey},${gKey},${dKey},${hKey},${nKey},${llKey},${lgKey},${liKey},${lsKey},${laKey},${lpKey}`;
     let bg = state.lightingGroup2BindGroups.get(cacheKey);
     if (bg) return bg;
 
@@ -93,6 +95,7 @@ export function getOrCreateLightingGroup2BindGroup(
     const lightIndexListBuf = (liKey !== 0 && state.buffers.get(liKey)) || state.defaultClusterStorageBuffer;
     const localShadowDataBuf = (lsKey !== 0 && state.buffers.get(lsKey)) || state.defaultClusterStorageBuffer;
     const localShadowAtlasView = (laKey !== 0 && state.textureViews.get(laKey)) || state.defaultDepthView;
+    const lightProfileBuf = (lpKey !== 0 && state.buffers.get(lpKey)) || state.defaultClusterStorageBuffer;
 
     bg = state.gpuDevice.createBindGroup({
         layout: state.lightingGroup2Layout,
@@ -110,6 +113,7 @@ export function getOrCreateLightingGroup2BindGroup(
             { binding: 10, resource: { buffer: requireResource(lightIndexListBuf) } },
             { binding: 11, resource: { buffer: requireResource(localShadowDataBuf) } },
             { binding: 12, resource: requireResource(localShadowAtlasView) },
+            { binding: 13, resource: { buffer: requireResource(lightProfileBuf) } },
         ],
     });
     state.lightingGroup2BindGroups.set(cacheKey, bg);

@@ -178,6 +178,7 @@ function executeCommandBytes(bytes: Uint8Array) {
     let lightGridHandle = 0;
     let lightIndexListHandle = 0;
     let localShadowDataHandle = 0;
+    let lightProfileHandle = 0;
     let skinInfluenceHandle = 0;
     // Slots 0-3 bind base color and lighting; slots 4-10 bind material textures; slots 11-14 bind depth/hair/local-shadow textures.
     const boundTex = new Array<number>(16).fill(0);
@@ -239,6 +240,7 @@ function executeCommandBytes(bytes: Uint8Array) {
                     lightIndexListHandle,
                     localShadowDataHandle,
                     (boundTex[14] ?? 0),
+                    lightProfileHandle,
                 );
                 if (bg2) pass.setBindGroup(2, bg2);
                 group2Dirty = false;
@@ -423,6 +425,9 @@ function executeCommandBytes(bytes: Uint8Array) {
                 } else if (slot === 17) {
                     skinInfluenceHandle = bufHandle;
                     group0Dirty = true;
+                } else if (slot === 18) {
+                    lightProfileHandle = bufHandle;
+                    group2Dirty = true;
                 }
                 if (slot < 13) group0Dirty = true;
                 break;

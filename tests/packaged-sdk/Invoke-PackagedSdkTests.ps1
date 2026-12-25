@@ -234,6 +234,62 @@ function Invoke-PackageReplay {
     if ($result.backend -notmatch 'D3D12|Direct3D 12|Vulkan' -or $result.pipelineCount -lt 1) {
         throw "$Scenario did not create a real graphics pipeline: $($result | ConvertTo-Json -Compress)"
     }
+    if ($PhysicalAcceptance) {
+        $requiredPhysicalProperties = @(
+            'physicalHdrMeanBeforeEdit', 'physicalHdrMeanAfterEdit',
+            'physicalHdrPeakBeforeEdit', 'physicalHdrPeakAfterEdit',
+            'physicalPipelineCountBeforeEdit', 'physicalPipelineCountAfterEdit', 'physicalVariantCount',
+            'physicalStudioAreaLumaBefore', 'physicalStudioAreaLumaAfter',
+            'physicalStudioAreaDelta', 'physicalStudioAreaMaskLeak',
+            'physicalStudioSpotDelta', 'physicalStudioCookieDelta', 'physicalStudioSpotMaskLeak',
+            'physicalStudioWildcardDelta', 'physicalStudioEditLumaBefore',
+            'physicalStudioEditLumaAfter', 'physicalStudioEditDelta',
+            'physicalStudioPipelineCountBeforeEdit', 'physicalStudioPipelineCountAfterEdit',
+            'physicalStudioVariantCount', 'physicalStudioCapture'
+        )
+        $missingPhysicalProperties = @(
+            $requiredPhysicalProperties | Where-Object { !$result.PSObject.Properties[$_] }
+        )
+        if ($missingPhysicalProperties.Count -gt 0) {
+            throw "$Scenario omitted physical acceptance JSON fields: $($missingPhysicalProperties -join ', ')."
+        }
+        $numericPhysicalProperties = @(
+            'physicalHdrMeanBeforeEdit', 'physicalHdrMeanAfterEdit',
+            'physicalHdrPeakBeforeEdit', 'physicalHdrPeakAfterEdit',
+            'physicalPipelineCountBeforeEdit', 'physicalPipelineCountAfterEdit', 'physicalVariantCount',
+            'physicalStudioAreaLumaBefore', 'physicalStudioAreaLumaAfter',
+            'physicalStudioAreaDelta', 'physicalStudioAreaMaskLeak',
+            'physicalStudioSpotDelta', 'physicalStudioCookieDelta', 'physicalStudioSpotMaskLeak',
+            'physicalStudioWildcardDelta', 'physicalStudioEditLumaBefore',
+            'physicalStudioEditLumaAfter', 'physicalStudioEditDelta',
+            'physicalStudioPipelineCountBeforeEdit', 'physicalStudioPipelineCountAfterEdit',
+            'physicalStudioVariantCount'
+        )
+        foreach ($property in $numericPhysicalProperties) {
+            $value = $result.$property
+            if (($value -isnot [double] -and $value -isnot [long] -and $value -isnot [int]) -or
+                ![double]::IsFinite([double]$value)) {
+                throw "$Scenario physical acceptance JSON field '$property' is not a finite number."
+            }
+        }
+        if ($result.physicalHdrPeakBeforeEdit -le 1 -or
+            $result.physicalHdrPeakAfterEdit -le 1 -or
+            [Math]::Abs($result.physicalHdrMeanAfterEdit - $result.physicalHdrMeanBeforeEdit) -lt 0.01 -or
+            $result.physicalPipelineCountBeforeEdit -ne $result.physicalPipelineCountAfterEdit -or
+            $result.physicalVariantCount -lt 1 -or
+            $result.physicalStudioPipelineCountBeforeEdit -ne $result.physicalStudioPipelineCountAfterEdit -or
+            $result.physicalStudioVariantCount -ne $result.physicalVariantCount -or
+            $result.physicalStudioAreaDelta -lt 0.01 -or
+            $result.physicalStudioAreaMaskLeak -gt 0.01 -or
+            $result.physicalStudioSpotDelta -lt 0.01 -or
+            $result.physicalStudioCookieDelta -lt 0.01 -or
+            $result.physicalStudioSpotMaskLeak -gt 0.01 -or
+            $result.physicalStudioWildcardDelta -lt 0.01 -or
+            $result.physicalStudioEditDelta -lt 0.01 -or
+            $result.physicalStudioCapture -ne 'pre-exposure HDR HALF pixels') {
+            throw "$Scenario physical acceptance JSON failed its R1/R2 evidence checks: $($result | ConvertTo-Json -Compress)"
+        }
+    }
     return $result
 }
 
@@ -579,7 +635,17 @@ if ($PhysicalAcceptance) {
     }
     Set-Content -Path (Join-Path $scenarioRoot 'physical-acceptance-summary.json') `
         -Value ($physicalSummary | ConvertTo-Json -Depth 12) -Encoding utf8
-    Write-Host "Windows physical renderer acceptance passed: normal/no-build/trimmed/AOT compiler-free HDR captures and bounded value-edit checks."
+    $verifiedPhysicalSummary = Get-Content -Raw (Join-Path $scenarioRoot 'physical-acceptance-summary.json') |
+        ConvertFrom-Json
+    $expectedPhysicalPaths = @('normal-publish', 'no-build-publish', 'trimmed-publish', 'aot-publish')
+    if ($verifiedPhysicalSummary.formatVersion -ne 1 -or
+        $verifiedPhysicalSummary.platform -ne $Platform -or
+        $verifiedPhysicalSummary.backend -ne $Backend -or
+        (@($verifiedPhysicalSummary.paths) -join '|') -ne ($expectedPhysicalPaths -join '|') -or
+        @($verifiedPhysicalSummary.replays).Count -ne 4) {
+        throw "Physical acceptance summary JSON did not preserve all four replay paths: $($verifiedPhysicalSummary | ConvertTo-Json -Compress)"
+    }
+    Write-Host "Windows R1/R2 physical renderer acceptance passed: four compiler-free HDR replays, studio-light probes, and verified JSON outputs."
     return
 }
 

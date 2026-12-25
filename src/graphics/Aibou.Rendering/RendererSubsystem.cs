@@ -112,6 +112,12 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public int ExecutionOrder => 100;
     /// <summary>Gets the scene.</summary>
     public RenderScene Scene { get; }
+
+    /// <summary>Number of local shadow atlas frames reused from history since renderer creation; increments once per atlas, not per tile.</summary>
+    public int LocalShadowCacheHits { get; internal set; }
+
+    /// <summary>Number of local shadow atlas redraws since renderer creation; increments once per atlas, not per tile.</summary>
+    public int LocalShadowRedraws { get; internal set; }
     /// <summary>Gets the ordered screen views rendered by this renderer.</summary>
     public ScreenViewCollection ScreenViews { get; } = new();
     /// <summary>Gets the renderer configuration used to create frame resources and select rendering paths.</summary>

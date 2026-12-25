@@ -78,9 +78,9 @@ internal struct LightingConstantBlock
     /// <summary>Bindless structured buffer SRV indices: x=localLights, y=lightGrid, z=lightIndexList, w=localShadowData.</summary>
     public UInt4 ClusterBuffers;
 
-    /// <summary>Local spot shadow atlas parameters: x=atlasSize, y=1/atlasSize, z=defaultBias, w=activeShadowCount.</summary>
+    /// <summary>Local atlas size, reciprocal size, maximum filter radius in texels and active tile count.</summary>
     public Vector4 LocalShadowParams;
 
-    /// <summary>Bindless local spot shadow atlas depth texture index in x; max value disables local shadows.</summary>
+    /// <summary>Shadow atlas and profile buffer indices in XY; W enables contact refinement.</summary>
     public UInt4 LocalShadowTex;
 }

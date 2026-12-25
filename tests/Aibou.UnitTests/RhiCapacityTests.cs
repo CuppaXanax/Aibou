@@ -19,9 +19,10 @@ public sealed class RhiCapacityTests
             commands.SetTexture(15, default);
             commands.SetShaderResourceBuffer(16, default);
             commands.SetShaderResourceBuffer(17, default);
+            commands.SetShaderResourceBuffer(18, default);
             commands.SetConstantBuffer(8, default);
             Assert.Throws<ArgumentOutOfRangeException>(() => commands.SetTexture(16, default));
-            Assert.Throws<ArgumentOutOfRangeException>(() => commands.SetShaderResourceBuffer(18, default));
+            Assert.Throws<ArgumentOutOfRangeException>(() => commands.SetShaderResourceBuffer(19, default));
             Assert.Throws<ArgumentOutOfRangeException>(() => commands.SetConstantBuffer(9, default));
             commands.DrawInstanced(3);
         }
