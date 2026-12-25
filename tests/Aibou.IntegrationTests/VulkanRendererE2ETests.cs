@@ -17,6 +17,80 @@ namespace Aibou.IntegrationTests;
 public sealed class VulkanRendererE2ETests
 {
     [Fact]
+    public void StandardMaterialDraws_UseGpuHiZAndIndexedIndirectVisibility()
+    {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
+
+        const uint width = 96;
+        const uint height = 96;
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseVulkanRhi(options =>
+            {
+                options.InitialWidth = width;
+                options.InitialHeight = height;
+                options.EnableValidation = true;
+            })
+            .AddContentSystem()
+            .AddStandard3DRenderer(options =>
+            {
+                options.Width = width;
+                options.Height = height;
+                options.EnableDepthPrePass = true;
+                options.EnableTemporalJitter = false;
+                options.EnableSky = false;
+                options.EnableSsao = false;
+                options.EnableProbeGi = false;
+                options.EnableBloom = false;
+                options.EnableFxaa = false;
+                options.EnableScreenSpaceOutlines = false;
+                options.EnableClusteredLighting = false;
+            })
+            .Build();
+
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var device = Assert.IsType<VulkanRhiDevice>(host.Services.GetRequiredService<IRhiDevice>());
+        renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        renderer.Scene.SunLight.CastsShadows = false;
+        renderer.Scene.Sky.SkyIntensity = 0f;
+        renderer.Scene.Sky.IblIntensity = 0f;
+
+        var mesh = content.RegisterMesh(CreateVerticalQuad(0.9f, 1.2f));
+        var front = content.RegisterMaterial(new Aibou.Content.Assets.AibouMaterial
+        {
+            Name = "HiZFront",
+            Vectors = new(StringComparer.OrdinalIgnoreCase)
+            {
+                [MaterialParameterNames.BaseColor] = new Vector4(0.9f, 0.2f, 0.1f, 1f)
+            }
+        });
+        var behind = content.RegisterMaterial(new Aibou.Content.Assets.AibouMaterial
+        {
+            Name = "HiZBehind",
+            Vectors = new(StringComparer.OrdinalIgnoreCase)
+            {
+                [MaterialParameterNames.BaseColor] = new Vector4(0.1f, 0.2f, 0.9f, 1f)
+            }
+        });
+        renderer.Scene.AddInstance(mesh, behind, Matrix4x4.Identity);
+        renderer.Scene.AddInstance(mesh, front, Matrix4x4.CreateTranslation(0f, 0f, 0.35f));
+
+        host.RunFrames(1);
+        device.WaitIdle();
+
+        Assert.Equal(7, renderer.GpuSceneHiZDispatchesLastFrame);
+        Assert.Equal(2, renderer.GpuSceneIndirectDrawsLastFrame);
+        Assert.Equal(0, device.ValidationErrorCount);
+        Assert.True(GameTestVisualCapture.TryCaptureBackBuffer(device, out GameTestFrameCapture? capture));
+        Assert.NotNull(capture);
+        GameTestVisualCapture.AssertFrameNotBlank(capture!, label: "standard material GPU visibility");
+    }
+
+    [Fact]
     public void StandardRendererShaderGraphAndUiOverlay_RenderOffscreenWithValidation()
     {
         if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)

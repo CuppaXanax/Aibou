@@ -391,6 +391,10 @@ Aibou.Rendering.RendererOptions.EnableClusteredLighting.get -> bool
 Aibou.Rendering.RendererOptions.EnableClusteredLighting.set -> void
 Aibou.Rendering.RendererOptions.EnableDepthPrePass.get -> bool
 Aibou.Rendering.RendererOptions.EnableDepthPrePass.set -> void
+Aibou.Rendering.RendererOptions.EnableGpuSceneVisibility.get -> bool
+Aibou.Rendering.RendererOptions.EnableGpuSceneVisibility.set -> void
+Aibou.Rendering.RendererOptions.EnableGpuSceneVisibilityReadback.get -> bool
+Aibou.Rendering.RendererOptions.EnableGpuSceneVisibilityReadback.set -> void
 Aibou.Rendering.RendererOptions.EnableFxaa.get -> bool
 Aibou.Rendering.RendererOptions.EnableFxaa.set -> void
 Aibou.Rendering.RendererOptions.EnableHairShadow.get -> bool
@@ -531,6 +535,10 @@ Aibou.Rendering.RendererSubsystem.SkinCacheMeshesLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.SkinCacheCapacityFallbacksLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.SkinCacheVerticesLastFrame.get -> uint
 Aibou.Rendering.RendererSubsystem.VirtualGeometryUploadedBytesLastFrame.get -> int
+Aibou.Rendering.RendererSubsystem.GpuSceneHiZDispatchesLastFrame.get -> int
+Aibou.Rendering.RendererSubsystem.GpuSceneIndirectDrawsLastFrame.get -> int
+Aibou.Rendering.RendererSubsystem.GpuSceneVisibleObjectsLastFrame.get -> int
+Aibou.Rendering.RendererSubsystem.GpuSceneVisibilityCandidatesLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.RendererMetrics.get -> Aibou.Rendering.RendererMetrics!
 Aibou.Rendering.RendererSubsystem.Shutdown() -> void
 Aibou.Rendering.RendererSubsystem.SkinnedDrawsDroppedLastFrame.get -> int

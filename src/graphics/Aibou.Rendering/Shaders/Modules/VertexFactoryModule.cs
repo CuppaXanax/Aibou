@@ -176,8 +176,18 @@ internal static partial class VertexFactoryModule
     /// <returns>The interpolants consumed by the scene pixel shaders.</returns>
     internal static VSOutput EvaluateVertexFactory(VSInput input, uint vertexId, uint instanceId)
     {
+        return EvaluateVertexFactoryForObject(input, vertexId, drawConst.ObjectIndex + instanceId);
+    }
+
+    internal static VSOutput EvaluateVisibilityVertexFactory(VSInput input, uint vertexId, uint instanceId)
+    {
+        uint objectIndex = visibleObjectIndices[drawConst.ObjectIndex + instanceId];
+        return EvaluateVertexFactoryForObject(input, vertexId, objectIndex);
+    }
+
+    private static VSOutput EvaluateVertexFactoryForObject(VSInput input, uint vertexId, uint objectIndex)
+    {
         VSOutput o = default;
-        uint objectIndex = drawConst.ObjectIndex + instanceId;
         ObjectData obj = objectData[objectIndex];
         Float3 localPos = input.Position;
         Float3 prevLocalPos = drawConst.Padding1 != 0u ? input.Weights.xyz : localPos;

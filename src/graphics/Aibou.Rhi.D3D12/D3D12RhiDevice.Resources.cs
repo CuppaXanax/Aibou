@@ -238,6 +238,52 @@ public sealed unsafe partial class D3D12RhiDevice
             throw;
         }
     }
+
+    /// <summary>Copies bytes from a completed readback buffer without waiting for the GPU.</summary>
+    public bool TryCopyReadbackBuffer(RhiBufferHandle handle, Span<byte> destination, ulong sourceOffsetBytes = 0)
+    {
+        if (!handle.IsValid || handle.Value >= _buffers.HandleLimit)
+        {
+            return false;
+        }
+
+        ref var entry = ref _buffers[handle.Value];
+        if (!entry.Active || entry.HeapType != RhiHeapType.Readback)
+        {
+            return false;
+        }
+
+        ulong byteCount = (ulong)destination.Length;
+        if (sourceOffsetBytes > entry.SizeBytes || byteCount > entry.SizeBytes - sourceOffsetBytes)
+        {
+            return false;
+        }
+
+        if (destination.IsEmpty)
+        {
+            return true;
+        }
+
+        var readRange = new D3D12_RANGE
+        {
+            Begin = checked((nuint)sourceOffsetBytes),
+            End = checked((nuint)(sourceOffsetBytes + byteCount))
+        };
+        void* mapped = null;
+        Marshal.ThrowExceptionForHR(entry.Resource->Map(0, &readRange, &mapped));
+        try
+        {
+            new ReadOnlySpan<byte>((byte*)mapped + sourceOffsetBytes, destination.Length).CopyTo(destination);
+        }
+        finally
+        {
+            var writtenRange = new D3D12_RANGE { Begin = 0, End = 0 };
+            entry.Resource->Unmap(0, &writtenRange);
+        }
+
+        return true;
+    }
+
     /// <summary>Destroys a buffer after GPU use retires.</summary>
     public void DestroyBuffer(RhiBufferHandle handle)
     {

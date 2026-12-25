@@ -18,9 +18,13 @@ public sealed class ProductionRenderingTests(ITestOutputHelper output)
     private const int Height = 1080;
 
     [Theory]
-    [InlineData("d3d12")]
-    [InlineData("vulkan")]
-    public void MovingCameraRevealsLitInstancesBehindOccluder(string backend)
+    [InlineData("d3d12", false, false)]
+    [InlineData("vulkan", false, false)]
+    [InlineData("d3d12", true, false)]
+    [InlineData("vulkan", true, false)]
+    [InlineData("d3d12", true, true)]
+    [InlineData("vulkan", true, true)]
+    public void MovingCameraRevealsLitInstancesBehindOccluder(string backend, bool depthPrePass, bool hiZ)
     {
         var (available, detail) = PrismGpuFixture.ProbeBackend(backend);
         if (!available)
@@ -30,6 +34,9 @@ public sealed class ProductionRenderingTests(ITestOutputHelper output)
         using var host = PrismGpuFixture.CreateHost(backend, Width, Height, options =>
         {
             options.EnableSky = false;
+            options.EnableDepthPrePass = depthPrePass;
+            options.EnableGpuSceneVisibility = hiZ;
+            options.EnableGpuSceneVisibilityReadback = hiZ;
             options.MaxShadowedPointLights = 1;
         });
         host.Start();
@@ -79,9 +86,29 @@ public sealed class ProductionRenderingTests(ITestOutputHelper output)
         scene.AreaLightCount = 1;
         host.RunFrames(8);
         double closed = CenterGreen(Capture());
+        int closedCount = renderer.GpuSceneVisibleObjectsLastFrame;
         Assert.True(scene.TeleportInstance(door, Matrix4x4.CreateTranslation(7, 0, 2)));
         double green = CenterGreen(Capture());
         Assert.True(green > closed + .01, $"Opening did not reveal the green key: {green}.");
+        if (hiZ)
+        {
+            host.RunFrames(device.FrameLatency + 1);
+            int openCount = renderer.GpuSceneVisibleObjectsLastFrame;
+            int candidates = renderer.GpuSceneVisibilityCandidatesLastFrame;
+            output.WriteLine($"{backend}: {closedCount} closed, {openCount} open, {candidates} candidates; " +
+                $"{renderer.GpuSceneHiZDispatchesLastFrame} Hi-Z dispatches, {renderer.GpuSceneIndirectDrawsLastFrame} batches, " +
+                $"{renderer.ParallelPassesLastFrame} parallel passes.");
+            Assert.True(renderer.GpuSceneHiZDispatchesLastFrame > 0);
+            Assert.Equal(33 * 65 + 1, candidates);
+            Assert.InRange(renderer.GpuSceneIndirectDrawsLastFrame, 1, 2);
+            Assert.InRange(closedCount, 1, openCount - 1);
+            Assert.InRange(openCount, closedCount + 1, candidates - 1);
+        }
+        else
+        {
+            Assert.Equal(0, renderer.GpuSceneHiZDispatchesLastFrame);
+            Assert.Equal(0, renderer.GpuSceneIndirectDrawsLastFrame);
+        }
         scene.PointLights[900].Intensity = 0;
         Assert.True(green > CenterGreen(Capture()) + .01, "Light 900 did not affect the newly visible surface.");
         scene.PointLights[900].Intensity = 30;
@@ -118,7 +145,7 @@ public sealed class ProductionRenderingTests(ITestOutputHelper output)
             }
             Array.Sort(cpu);
             Array.Sort(gpu);
-            output.WriteLine($"{backend} {device.Capabilities.AdapterName}, {Width}x{Height}, {scene.PointLightCount} points: " +
+            output.WriteLine($"{backend} depth={depthPrePass} Hi-Z={hiZ} {device.Capabilities.AdapterName}, {Width}x{Height}, {scene.PointLightCount} points: " +
                 $"CPU p50/p95/p99 ms {cpu[49]:F3}/{cpu[94]:F3}/{cpu[98]:F3}, " +
                 $"GPU p50/p95/p99 ms {gpu[49]:F3}/{gpu[94]:F3}/{gpu[98]:F3}, " +
                 $"last frame {metrics.DrawCallsLastFrame} draws, {metrics.ManagedAllocatedBytesLastFrame} managed bytes, " +

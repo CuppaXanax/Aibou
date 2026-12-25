@@ -98,6 +98,14 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public uint SkinCacheVerticesLastFrame => SkinCache?.CachedVertexCountLastFrame ?? 0;
     /// <summary>Gets the virtual-geometry page bytes uploaded during the most recent frame.</summary>
     public int VirtualGeometryUploadedBytesLastFrame => _resources.Draws?.VirtualGeometryUploadedBytesLastFrame ?? 0;
+    /// <summary>Gets the Hi-Z reduction dispatches recorded for ordinary scene visibility during the most recent frame.</summary>
+    public int GpuSceneHiZDispatchesLastFrame => _resources.Draws?.GpuHiZDispatchesLastFrame ?? 0;
+    /// <summary>Gets ordinary scene indexed indirect draws recorded after GPU visibility during the most recent frame.</summary>
+    public int GpuSceneIndirectDrawsLastFrame => _resources.Draws?.GpuIndirectDrawsLastFrame ?? 0;
+    /// <summary>Gets the last completed GPU-readback count of visible objects, or -1 when diagnostics are disabled or unavailable.</summary>
+    public int GpuSceneVisibleObjectsLastFrame => _resources.Draws?.GpuVisibleObjectsLastFrame ?? -1;
+    /// <summary>Gets the candidate count associated with <see cref="GpuSceneVisibleObjectsLastFrame"/>.</summary>
+    public int GpuSceneVisibilityCandidatesLastFrame => _resources.Draws?.GpuVisibilityCandidatesLastFrame ?? -1;
     /// <summary>Staged instances left to vertex skinning because of the cache vertex or dispatch limit.</summary>
     public int SkinCacheCapacityFallbacksLastFrame => SkinCache?.CapacityFallbacksLastFrame ?? 0;
     internal RendererMetrics Metrics => _metrics;
@@ -820,6 +828,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
 
         _device.BeginFrame();
+        _resources.Draws?.CompleteGpuVisibilityReadback(frameSlot);
 
         if (_options.UseDefault3DPasses)
         {
@@ -928,6 +937,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             }
         }
 
+        _resources.Draws?.FinalizeGpuVisibilityReadback(cmd);
         _device.Submit(cmd);
         _device.EndFrame();
         _device.Present(vsync: _options.VSync);

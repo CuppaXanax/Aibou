@@ -63,6 +63,18 @@ public sealed class ContentCookerTests : IDisposable
             .Order(StringComparer.Ordinal)
             .ToArray();
 
+    [Fact]
+    public void ShaderArchiveCooker_MapsGpuSceneVisibilityProfileOption()
+    {
+        Assert.True(new ShaderCookRendererOptions().ToRendererOptions().EnableGpuSceneVisibility);
+
+        const string profile = """{"renderer":{"enableGpuSceneVisibility":false}}""";
+        ShaderCookConfiguration configuration = ShaderArchiveCooker.ParseConfiguration(
+            System.Text.Encoding.UTF8.GetBytes(profile));
+
+        Assert.False(configuration.Renderer.ToRendererOptions().EnableGpuSceneVisibility);
+    }
+
     private static async Task<(int ExitCode, string Error)> VerifyPackageWithCliAsync(string packageDirectory)
     {
         var startInfo = new ProcessStartInfo("dotnet")

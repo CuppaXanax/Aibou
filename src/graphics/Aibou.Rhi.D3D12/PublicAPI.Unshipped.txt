@@ -9,6 +9,7 @@ Aibou.Rhi.D3D12.D3D12RhiDevice.Capabilities.get -> Aibou.Rhi.RhiDeviceCapabiliti
 Aibou.Rhi.D3D12.D3D12RhiDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height) -> void
 Aibou.Rhi.D3D12.D3D12RhiDevice.CreateBottomLevelAS(Aibou.Rhi.RhiBufferHandle vertexBuffer, uint vertexCount, uint vertexStride, Aibou.Rhi.RhiBufferHandle indexBuffer, uint indexCount) -> Aibou.Rhi.RhiAccelerationStructureHandle
 Aibou.Rhi.D3D12.D3D12RhiDevice.CreateBuffer(in Aibou.Rhi.RhiBufferDesc desc) -> Aibou.Rhi.RhiBufferHandle
+Aibou.Rhi.D3D12.D3D12RhiDevice.TryCopyReadbackBuffer(Aibou.Rhi.RhiBufferHandle handle, System.Span<byte> destination, ulong sourceOffsetBytes = 0) -> bool
 Aibou.Rhi.D3D12.D3D12RhiDevice.CreateComputePipeline(Aibou.Rhi.RhiComputePipelineDesc! desc) -> Aibou.Rhi.RhiPipelineHandle
 Aibou.Rhi.D3D12.D3D12RhiDevice.CreateGraphicsPipeline(Aibou.Rhi.RhiGraphicsPipelineDesc! desc) -> Aibou.Rhi.RhiPipelineHandle
 Aibou.Rhi.D3D12.D3D12RhiDevice.CreateMeshPipeline(Aibou.Rhi.RhiMeshPipelineDesc! desc) -> Aibou.Rhi.RhiPipelineHandle

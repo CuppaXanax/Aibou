@@ -32,6 +32,10 @@ internal static partial class ForwardMainShader
     [ShaderEntry(ShaderStageKind.Vertex)]
     public static VSOutput MainVS(VSInput input, [SvVertexId] uint vertexId, [SvInstanceId] uint instanceId)
     {
+        if ((drawConst.DrawFlags & VisibilityRemapDrawFlag) != 0u)
+        {
+            return EvaluateVisibilityVertexFactory(input, vertexId, instanceId);
+        }
         return EvaluateVertexFactory(input, vertexId, instanceId);
     }
 

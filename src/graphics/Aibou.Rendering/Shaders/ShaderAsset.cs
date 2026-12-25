@@ -77,6 +77,8 @@ public sealed class ShaderAsset
 
     internal string? WgslSurfaceModuleFingerprint { get; private set; }
 
+    internal bool UsesVisibilityRemapVertexFactory { get; private set; }
+
     /// <summary>
     /// Gets the <see cref="ShaderGraph"/> that generated the surface sources of this shader asset, or <see langword="null"/> when the
     /// surface is supplied as hand-written source.
@@ -152,6 +154,15 @@ public sealed class ShaderAsset
 
         _passes[idx] = source;
         _programReferences[idx] = program;
+        if (pass == ShaderPassId.ForwardMain)
+        {
+            UsesVisibilityRemapVertexFactory = false;
+        }
+    }
+
+    internal void SetVisibilityRemapVertexFactory(bool supported)
+    {
+        UsesVisibilityRemapVertexFactory = supported;
     }
 
     /// <summary>
@@ -199,7 +210,8 @@ public sealed class ShaderAsset
             SurfaceProviderNames = SurfaceProviderNames,
             SurfaceResources = SurfaceResources,
             SurfaceSourcePaths = SurfaceSourcePaths,
-            SurfaceProgramEntryIds = SurfaceProgramEntryIds
+            SurfaceProgramEntryIds = SurfaceProgramEntryIds,
+            UsesVisibilityRemapVertexFactory = UsesVisibilityRemapVertexFactory
         };
         Array.Copy(_passes, clone._passes, _passes.Length);
         Array.Copy(_programReferences, clone._programReferences, _programReferences.Length);
@@ -225,7 +237,8 @@ public sealed class ShaderAsset
             SurfaceProviderNames = SurfaceProviderNames,
             SurfaceResources = SurfaceResources,
             SurfaceSourcePaths = SurfaceSourcePaths,
-            SurfaceProgramEntryIds = SurfaceProgramEntryIds
+            SurfaceProgramEntryIds = SurfaceProgramEntryIds,
+            UsesVisibilityRemapVertexFactory = UsesVisibilityRemapVertexFactory
         };
         Array.Copy(_passes, snapshot._passes, _passes.Length);
         Array.Copy(_programReferences, snapshot._programReferences, _programReferences.Length);
@@ -257,6 +270,7 @@ public sealed class ShaderAsset
         SurfaceResources = snapshot.SurfaceResources;
         SurfaceSourcePaths = snapshot.SurfaceSourcePaths;
         SurfaceProgramEntryIds = snapshot.SurfaceProgramEntryIds;
+        UsesVisibilityRemapVertexFactory = snapshot.UsesVisibilityRemapVertexFactory;
     }
 
     internal void SetSurfaceContract(

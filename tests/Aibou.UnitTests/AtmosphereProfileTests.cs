@@ -10,6 +10,26 @@ namespace Aibou.UnitTests;
 public sealed class AtmosphereProfileTests
 {
     [Fact]
+    public void SceneVisibilityShadersAreCookedOnlyForSupportedDepthPrepassTier()
+    {
+        var options = new RendererOptions { UseDefault3DPasses = true, EnableDepthPrePass = false };
+        var tier = new RendererShaderTier("desktop", shaderModel66: true);
+        static bool IncludesVisibility(RendererOptions options, RendererShaderTier tier, RhiShaderTarget target) =>
+            RendererBuiltInShaderRequests.ForRenderer(options, tier, target)
+                .Any(request => request.EntryPoint is "BuildHiZCS" or "CullDrawsCS");
+
+        Assert.False(IncludesVisibility(options, tier, RhiShaderTarget.Hlsl6_6));
+        options.EnableDepthPrePass = true;
+        Assert.True(IncludesVisibility(options, tier, RhiShaderTarget.Hlsl6_6));
+        Assert.Equal("true", RendererShaderConfiguration.GetCookRelevantOptions(options)["enableGpuSceneVisibility"]);
+        options.EnableGpuSceneVisibility = false;
+        Assert.False(IncludesVisibility(options, tier, RhiShaderTarget.Hlsl6_6));
+        Assert.Equal("false", RendererShaderConfiguration.GetCookRelevantOptions(options)["enableGpuSceneVisibility"]);
+        Assert.False(IncludesVisibility(options, tier, RhiShaderTarget.Wgsl));
+        Assert.False(IncludesVisibility(options, new RendererShaderTier("baseline"), RhiShaderTarget.Hlsl6_6));
+    }
+
+    [Fact]
     public void OptInProfileCooksDesktopComputeWithoutRequiringRayTracing()
     {
         var options = new RendererOptions { UseDefault3DPasses = true };

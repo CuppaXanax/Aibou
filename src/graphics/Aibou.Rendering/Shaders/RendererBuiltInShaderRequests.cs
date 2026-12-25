@@ -102,6 +102,13 @@ public static class RendererBuiltInShaderRequests
             requests.Add(SkinCacheComputeShader.Module.CreateShaderCompileRequest(
                 target, SkinCacheComputeShader.Entries.SkinCacheCS, "AibouSkinCacheCS"));
         }
+        if (options.EnableDepthPrePass && options.EnableGpuSceneVisibility && tier.ShaderModel66 && target.IsHlsl)
+        {
+            requests.Add(SceneVisibilityShader.Module.CreateShaderCompileRequest(
+                target, SceneVisibilityShader.Entries.BuildHiZCS, "AibouSceneHiZ"));
+            requests.Add(SceneVisibilityShader.Module.CreateShaderCompileRequest(
+                target, SceneVisibilityShader.Entries.CullDrawsCS, "AibouSceneCull"));
+        }
 
         requests.AddRange(PostProcess(target, overrides, fallback));
         if (plan.Contains(RendererPassFlags.Sky))

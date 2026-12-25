@@ -16,6 +16,7 @@ internal static partial class BindingsModule
 {
     /// <summary>The texture index that marks an unbound material texture slot.</summary>
     internal const uint InvalidTextureIndex = 0xFFFFFFFFu;
+    internal const uint VisibilityRemapDrawFlag = 0x80000000u;
 
     [ConstantBuffer]
     [ShaderBinding(0, 0, Register = 0, DynamicOffset = true)]
@@ -42,6 +43,9 @@ internal static partial class BindingsModule
 
     [ShaderBinding(0, 8, Register = 5)]
     internal static GpuStructuredBuffer<uint> skinInfluenceData;
+
+    [ShaderBinding(2, 14, Space = 4, BindlessIndexField = "drawConst.Reserved")]
+    internal static GpuStructuredBuffer<uint> visibleObjectIndices;
 
     [ConstantBuffer]
     [ShaderBinding(0, 4, Register = 2, DynamicOffset = true)]
@@ -397,7 +401,7 @@ internal static partial class BindingsModule
         /// <summary>Per-draw flags.</summary>
         public uint DrawFlags;
 
-        /// <summary>Number of active morph targets selected for the draw.</summary>
+        /// <summary>Number of active morph targets, or the visibility-remap descriptor index for remapped draws.</summary>
         public uint Reserved;
 
         /// <summary>The number of morph targets in the mesh.</summary>

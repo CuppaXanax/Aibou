@@ -37,5 +37,6 @@ internal static class BuiltInMaterialShaderPassFactory
         {
             asset.AssignPass(definition.Id, definition.Source, definition.Program);
         }
+        asset.SetVisibilityRemapVertexFactory(supported: true);
     }
 }

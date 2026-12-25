@@ -24,7 +24,7 @@ public struct DrawGpuParams
     public uint DrawFlags;
 
     /// <summary>
-    /// Number of active morph targets selected for the draw.
+    /// Number of active morph targets, or the visibility-remap descriptor index for remapped draws.
     /// </summary>
     public uint Reserved;
 

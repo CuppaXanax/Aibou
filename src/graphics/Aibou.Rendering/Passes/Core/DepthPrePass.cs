@@ -85,6 +85,7 @@ internal sealed class DepthPrePass : IRenderPass
         }
 
         DrawViews(ctx, excludeHair: false, hairOnly: hasEyeOverlay);
+        ctx.Renderer.Draws.BuildSceneDepthPyramid(cmd, copy, ctx.RenderWidth, ctx.RenderHeight);
     }
 
     private static void DrawViews(RenderGraphContext ctx, bool excludeHair, bool hairOnly = false)

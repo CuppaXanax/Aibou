@@ -60,6 +60,7 @@ internal sealed class ShaderCookRendererOptions
     public bool EnableProbeGi { get; set; } = true;
     public bool EnableHairShadow { get; set; }
     public bool EnableDepthPrePass { get; set; }
+    public bool EnableGpuSceneVisibility { get; set; } = true;
     public bool EnableSsao { get; set; } = true;
     public bool EnableRayTracedShadows { get; set; }
     public bool EnableRayTracedReflections { get; set; }
@@ -92,6 +93,7 @@ internal sealed class ShaderCookRendererOptions
             EnableProbeGi = EnableProbeGi,
             EnableHairShadow = EnableHairShadow,
             EnableDepthPrePass = EnableDepthPrePass,
+            EnableGpuSceneVisibility = EnableGpuSceneVisibility,
             EnableSsao = EnableSsao,
             EnableRayTracedShadows = EnableRayTracedShadows,
             EnableRayTracedReflections = EnableRayTracedReflections,

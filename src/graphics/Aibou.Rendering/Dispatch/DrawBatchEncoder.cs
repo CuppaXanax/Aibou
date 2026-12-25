@@ -215,6 +215,28 @@ internal sealed class DrawBatchEncoder
         cmd.DrawIndexedInstanced(indexCount, 1, indexStart, 0, 0);
     }
 
+    internal void BindSkinningAndGeometry(
+        IRhiCommandList cmd,
+        in GpuMeshRecord gpuMesh,
+        ulong boneByteOffset,
+        bool bindSmoothedNormals,
+        RhiBufferHandle vertexBufferOverride = default,
+        uint vertexBufferByteOffset = 0)
+    {
+        cmd.SetShaderResourceBuffer(2, _bones.CurrentBuffer, boneByteOffset);
+        cmd.SetShaderResourceBuffer(3, _bones.PreviousBuffer, boneByteOffset);
+        cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, gpuMesh.MorphDeltaBuffer);
+        cmd.SetShaderResourceBuffer(RootSlots.SkinInfluences, gpuMesh.SkinInfluenceBuffer);
+        if (bindSmoothedNormals)
+        {
+            cmd.SetShaderResourceBuffer(RootSlots.SmoothedNormals, gpuMesh.SmoothedNormalBuffer);
+        }
+
+        RhiBufferHandle vb = vertexBufferOverride.IsValid ? vertexBufferOverride : gpuMesh.VertexBuffer;
+        cmd.SetVertexBuffer(0, vb, (uint)Unsafe.SizeOf<AibouVertex>(), vertexBufferByteOffset);
+        cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RhiFormat.R32_UInt);
+    }
+
     // Bindless backends ignore fixed texture bindings; explicit-binding backends use slots 0 and 4-10.
     internal static void BindMaterialTextures(IRhiCommandList cmd, MaterialInstance matInst)
     {

@@ -27,6 +27,9 @@ public interface IRhiDevice : IDisposable
     /// <param name="data">Contiguous source elements to upload.</param>
     /// <param name="dstOffsetBytes">Destination offset in bytes.</param>
     void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged;
+    /// <summary>Copies bytes from a persistently mapped readback buffer after the owning frame has completed.</summary>
+    /// <remarks>This method does not wait for GPU completion. The caller must ensure submitted writes are complete.</remarks>
+    bool TryCopyReadbackBuffer(RhiBufferHandle handle, Span<byte> destination, ulong sourceOffsetBytes = 0) => false;
 
     /// <summary>Creates a GPU texture described by <paramref name="desc"/> and returns a handle owned by this device.</summary>
     RhiTextureHandle CreateTexture(in RhiTextureDesc desc);

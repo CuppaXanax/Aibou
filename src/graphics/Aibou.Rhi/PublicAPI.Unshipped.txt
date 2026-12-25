@@ -24,6 +24,7 @@ Aibou.Rhi.GpuPassTiming.GpuPassTiming(string! name, double startMs, double durat
 Aibou.Rhi.GpuPassTiming.Name.get -> string!
 Aibou.Rhi.GpuPassTiming.StartMs.get -> double
 Aibou.Rhi.IRhiCommandList
+Aibou.Rhi.IRhiCommandList.BarrierBufferForHostRead(Aibou.Rhi.RhiBufferHandle handle) -> void
 Aibou.Rhi.IRhiCommandList.BeginProfileScope(string! name) -> void
 Aibou.Rhi.IRhiCommandList.ClearDepthStencil(Aibou.Rhi.RhiTextureHandle target, float depth = 1, byte stencil = 0) -> void
 Aibou.Rhi.IRhiCommandList.ClearRenderTarget(Aibou.Rhi.RhiTextureHandle target, Aibou.Core.Math.Color4 color) -> void
@@ -89,6 +90,7 @@ Aibou.Rhi.IRhiDevice.ResizeSwapChain(uint width, uint height) -> void
 Aibou.Rhi.IRhiDevice.Submit(Aibou.Rhi.IRhiCommandList! commandList) -> void
 Aibou.Rhi.IRhiDevice.SynchronizeQueues(Aibou.Rhi.RhiQueueType producer, Aibou.Rhi.RhiQueueType consumer) -> void
 Aibou.Rhi.IRhiDevice.TryReadbackRgba16Float(Aibou.Rhi.RhiTextureHandle texture, System.Span<System.Half> destinationRgba, out uint width, out uint height) -> bool
+Aibou.Rhi.IRhiDevice.TryCopyReadbackBuffer(Aibou.Rhi.RhiBufferHandle handle, System.Span<byte> destination, ulong sourceOffsetBytes = 0) -> bool
 Aibou.Rhi.IRhiDevice.TryReadbackTexture2D(Aibou.Rhi.RhiTextureHandle texture, System.Span<byte> destinationRgba, out uint width, out uint height) -> bool
 Aibou.Rhi.IRhiDevice.UploadBufferData<T>(Aibou.Rhi.RhiBufferHandle handle, System.ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) -> void
 Aibou.Rhi.IRhiDevice.UploadTexture2D(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void

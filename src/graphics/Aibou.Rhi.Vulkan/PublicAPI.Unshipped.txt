@@ -29,6 +29,7 @@ const Aibou.Rhi.Vulkan.VulkanBindingAbi.ShaderResourceBindingBase = 16 -> uint
 const Aibou.Rhi.Vulkan.VulkanBindingAbi.UnorderedAccessBindingBase = 32 -> uint
 Aibou.Rhi.Vulkan.VulkanCommandList
 Aibou.Rhi.Vulkan.VulkanCommandList.BeginProfileScope(string! name) -> void
+Aibou.Rhi.Vulkan.VulkanCommandList.BarrierBufferForHostRead(Aibou.Rhi.RhiBufferHandle handle) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.ClearDepthStencil(Aibou.Rhi.RhiTextureHandle target, float depth = 1, byte stencil = 0) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.ClearRenderTarget(Aibou.Rhi.RhiTextureHandle target, Aibou.Core.Math.Color4 color) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.CopyBuffer(Aibou.Rhi.RhiBufferHandle dst, ulong dstOffset, Aibou.Rhi.RhiBufferHandle src, ulong srcOffset, ulong sizeBytes) -> void
@@ -104,6 +105,7 @@ Aibou.Rhi.Vulkan.VulkanRhiDevice.Submit(Aibou.Rhi.IRhiCommandList! commandList) 
 Aibou.Rhi.Vulkan.VulkanRhiDevice.TryReadbackRgba16Float(Aibou.Rhi.RhiTextureHandle texture, System.Span<System.Half> destinationRgba, out uint width, out uint height) -> bool
 Aibou.Rhi.Vulkan.VulkanRhiDevice.TryReadbackTexture2D(Aibou.Rhi.RhiTextureHandle texture, System.Span<byte> destinationRgba, out uint width, out uint height) -> bool
 Aibou.Rhi.Vulkan.VulkanRhiDevice.TryReadbackBuffer(Aibou.Rhi.RhiBufferHandle buffer, System.Span<byte> destination, ulong sourceOffsetBytes = 0) -> bool
+Aibou.Rhi.Vulkan.VulkanRhiDevice.TryCopyReadbackBuffer(Aibou.Rhi.RhiBufferHandle handle, System.Span<byte> destination, ulong sourceOffsetBytes = 0) -> bool
 Aibou.Rhi.Vulkan.VulkanRhiDevice.UploadBufferData<T>(Aibou.Rhi.RhiBufferHandle handle, System.ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.UploadTexture2D(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.UploadTextureMip(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void

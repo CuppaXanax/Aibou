@@ -23,4 +23,5 @@ public static class RootSlots
 
     /// <summary>Structured buffer slot for per-frame object transforms, custom material data, morph weights, and NPR parameters (<c>t4, space0</c>).</summary>
     public const uint ObjectData = 12;
+
 }

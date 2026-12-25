@@ -1,5 +1,7 @@
+using System.Numerics;
 using System.Runtime.Versioning;
 using Aibou.Content;
+using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rhi;
@@ -13,6 +15,56 @@ namespace Aibou.IntegrationTests;
 [Trait(TestCategory.Name, TestCategory.Gpu)]
 public sealed class D3D12RhiIntegrationTests
 {
+    [Fact]
+    public void StandardMaterialDraw_UsesGpuHiZAndIndexedIndirectSubmission()
+    {
+        const uint size = 96;
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(options =>
+            {
+                options.InitialWidth = size;
+                options.InitialHeight = size;
+            })
+            .AddContentSystem()
+            .AddStandard3DRenderer(options =>
+            {
+                options.Width = size;
+                options.Height = size;
+                options.EnableDepthPrePass = true;
+                options.EnableTemporalJitter = false;
+                options.EnableSky = false;
+                options.EnableSsao = false;
+                options.EnableProbeGi = false;
+                options.EnableBloom = false;
+                options.EnableFxaa = false;
+                options.EnableScreenSpaceOutlines = false;
+            })
+            .Build();
+
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        renderer.Scene.SunLight.CastsShadows = false;
+        var mesh = content.RegisterMesh(new AibouMesh
+        {
+            Vertices =
+            [
+                new AibouVertex { Position = new(-0.6f, -0.6f, 0f), Normal = Vector3.UnitZ },
+                new AibouVertex { Position = new(0.6f, -0.6f, 0f), Normal = Vector3.UnitZ },
+                new AibouVertex { Position = new(0f, 0.6f, 0f), Normal = Vector3.UnitZ }
+            ],
+            Indices = [0, 1, 2]
+        });
+        var material = content.RegisterMaterial(new AibouMaterial { Name = "D3D12GpuVisibility" });
+        renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity);
+
+        host.RunFrames(1);
+
+        Assert.Equal(7, renderer.GpuSceneHiZDispatchesLastFrame);
+        Assert.Equal(1, renderer.GpuSceneIndirectDrawsLastFrame);
+    }
+
     [Fact]
     public void D3D12RejectsAttachmentAndTlasCapacityOverflow()
     {

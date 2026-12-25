@@ -18,6 +18,8 @@ public interface IRhiCommandList
 
     /// <summary>Records resource state transitions and synchronization barriers.</summary>
     void ResourceBarrier(ReadOnlySpan<RhiResourceBarrier> barriers);
+    /// <summary>Orders prior GPU buffer writes before host reads from a mapped readback buffer.</summary>
+    void BarrierBufferForHostRead(RhiBufferHandle handle) { }
     /// <summary>Sets up to <see cref="RhiDeviceCapabilities.MaxColorAttachments"/> color targets and an optional depth target.</summary>
     void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default);
     /// <summary>Clears render target.</summary>

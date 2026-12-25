@@ -151,6 +151,21 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
         }
     }
 
+    /// <summary>Orders prior GPU writes before host reads from a mapped buffer.</summary>
+    public void BarrierBufferForHostRead(RhiBufferHandle handle)
+    {
+        ThrowIfDisposed();
+        EndRenderingIfActive();
+        VulkanRhiDevice.BufferResource buffer = _owner.GetBuffer(handle);
+        _owner.RecordBufferTransition(
+            _commandBuffer,
+            buffer,
+            VulkanNative.PipelineStage2Transfer,
+            VulkanNative.Access2TransferWrite,
+            VulkanNative.PipelineStage2Host,
+            VulkanNative.Access2HostRead);
+    }
+
     /// <inheritdoc />
     public void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default)
     {

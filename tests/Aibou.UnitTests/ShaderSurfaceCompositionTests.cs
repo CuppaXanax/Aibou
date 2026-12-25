@@ -17,6 +17,22 @@ namespace Aibou.UnitTests;
 public sealed class ShaderSurfaceCompositionTests
 {
     [Fact]
+    public void VisibilityRemapSupportIsClearedWhenForwardVertexPassIsOverridden()
+    {
+        var shader = new ShaderAsset(1, "Game/Custom", ShaderFeatureFlags.None, ShadingModelId.Pbr);
+        BuiltInMaterialShaderPassFactory.ApplyTo(shader);
+
+        Assert.True(shader.UsesVisibilityRemapVertexFactory);
+
+        shader.AssignPass(ShaderPassId.ForwardMain, new ShaderPassSource
+        {
+            LogicalPath = "Game/CustomForward"
+        });
+
+        Assert.False(shader.UsesVisibilityRemapVertexFactory);
+    }
+
+    [Fact]
     public void SurfaceHooks_ExposeBoundsAndRegisterOneModuleForLiveAndCookedTargets()
     {
         Guid contractId = Guid.Parse("7a1bde49-1a9c-4f78-9b11-1196772532b7");
@@ -29,6 +45,8 @@ public sealed class ShaderSurfaceCompositionTests
         var library = new ShaderLibrary(device, new UnusedShaderCompiler(), graphEmitter: new WgslGraphEmitter());
         ShaderAsset live = new MaterialRegistry(library).RegisterSurface(surface, module).Shader;
 
+        Assert.True(shader.UsesVisibilityRemapVertexFactory);
+        Assert.True(live.UsesVisibilityRemapVertexFactory);
         Assert.Equal(0.35f, shader.MaxDisplacement);
         Assert.True(shader.HasCoverage);
         Assert.Equal(shader.SurfaceModulePath, live.SurfaceModulePath);

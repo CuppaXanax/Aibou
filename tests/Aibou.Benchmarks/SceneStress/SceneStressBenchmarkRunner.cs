@@ -162,6 +162,8 @@ internal static class SceneStressBenchmarkRunner
             $"{renderer.UniqueSkinnedPalettesLastFrame}/{scene.CharacterCount} palettes, " +
             $"{renderer.DrawsDroppedLastFrame}/{renderer.SkinnedDrawsDroppedLastFrame} dropped draws/skinned draws; " +
             $"last frame: {renderer.DrawCallsLastFrame} draws ({renderer.ShadowDrawsLastFrame} shadow).");
+        Console.WriteLine($"  GPU visibility: {renderer.GpuSceneHiZDispatchesLastFrame} Hi-Z dispatches, " +
+            $"{renderer.GpuSceneIndirectDrawsLastFrame} indexed indirect draws.");
         if (passes)
         {
             BenchmarkPassReport.Print(renderer, rhi.LastFrameUploadBytes);

@@ -18,6 +18,7 @@ namespace Aibou.Rendering;
 /// </summary>
 internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
 {
+    private const int MainRenderTargetCount = 4;
     private readonly RendererSubsystem _renderer;
     private readonly FrameObjectUploader _frameUploader;
     private readonly DrawBatchEncoder _encoder;
@@ -29,6 +30,8 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     private MainGeometryPass? _mainPass;
     private ShadowMapPass? _shadowPass;
     private ReflectiveShadowMapPass? _rsmPass;
+    private readonly RhiTextureHandle[] _activeMainTargets = new RhiTextureHandle[MainRenderTargetCount];
+    private RhiTextureHandle _activeMainDepth;
 
     internal bool ClusteredLightingReady
     {
@@ -44,6 +47,12 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     internal RhiBufferHandle LightGridBuffer => _frameUploader.LightGridBuffer;
     internal RhiBufferHandle ClusterLightIndexBuffer => _frameUploader.ClusterLightIndexBuffer;
     internal int VirtualGeometryUploadedBytesLastFrame => _virtualGeometry.UploadedBytesLastFrame;
+    internal int GpuHiZDispatchesLastFrame => _geometry.GpuHiZDispatchesLastFrame;
+    internal int GpuIndirectDrawsLastFrame => _geometry.GpuIndirectDrawsLastFrame;
+    internal int GpuVisibleObjectsLastFrame => _geometry.GpuVisibleObjectsLastFrame;
+    internal int GpuVisibilityCandidatesLastFrame => _geometry.GpuVisibilityCandidatesLastFrame;
+    internal void CompleteGpuVisibilityReadback(int slot) => _geometry.CompleteGpuVisibilityReadback(slot);
+    internal void FinalizeGpuVisibilityReadback(IRhiCommandList cmd) => _geometry.FinalizeGpuVisibilityReadback(cmd);
 
     private RhiPipelineHandle MainOverridePipeline => _mainPass?.MainPipeline ?? RhiPipelineHandle.Invalid;
     private RhiPipelineHandle MainOverrideStencilPipeline => _mainPass?.MainStencilPipeline ?? RhiPipelineHandle.Invalid;
@@ -86,13 +95,21 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         }
     }
 
-    internal void Initialize() => _frameUploader.Initialize();
+    internal void Initialize()
+    {
+        _frameUploader.Initialize();
+        _geometry.Initialize();
+    }
 
     internal void BeginFrame(int slot)
     {
         _frameUploader.BeginFrame(slot);
         _encoder.BeginFrame();
+        _geometry.BeginFrame(slot);
     }
+
+    internal void BuildSceneDepthPyramid(IRhiCommandList cmd, RhiTextureHandle depth, uint width, uint height) =>
+        _geometry.BuildSceneDepthPyramid(cmd, depth, width, height);
 
     internal void SetViewIndex(int viewIndex) => _frameUploader.SetViewIndex(viewIndex);
 
@@ -113,8 +130,19 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         RhiTextureHandle motionVectors,
         RhiTextureHandle indirectColor,
         RhiTextureHandle normalDepth,
-        RhiTextureHandle depth) =>
+        RhiTextureHandle depth)
+    {
+        _activeMainTargets[0] = hdrColor;
+        _activeMainTargets[1] = motionVectors;
+        _activeMainTargets[2] = indirectColor;
+        _activeMainTargets[3] = normalDepth;
+        _activeMainDepth = depth;
         _encoder.SetMainRenderTargets(cmd, hdrColor, motionVectors, indirectColor, normalDepth, depth);
+    }
+
+    internal void RebindMainRenderTargets(IRhiCommandList cmd) =>
+        _encoder.SetMainRenderTargets(cmd, _activeMainTargets[0], _activeMainTargets[1],
+            _activeMainTargets[2], _activeMainTargets[3], _activeMainDepth);
 
     internal void SetTransparentRenderTargets(IRhiCommandList cmd, RhiTextureHandle hdrColor, RhiTextureHandle depth) =>
         _encoder.SetTransparentRenderTargets(cmd, hdrColor, depth);
@@ -263,6 +291,7 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     public void Dispose()
     {
         _virtualGeometry.Dispose();
+        _geometry.Dispose();
         _frameUploader.Dispose();
     }
 }

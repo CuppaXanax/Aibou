@@ -1959,6 +1959,27 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
     }
 
+    /// <summary>Copies bytes from a completed mapped readback buffer without waiting for the GPU.</summary>
+    public bool TryCopyReadbackBuffer(RhiBufferHandle handle, Span<byte> destination, ulong sourceOffsetBytes = 0)
+    {
+        if (!handle.IsValid || !_buffers.ContainsKey(handle.Value))
+        {
+            return false;
+        }
+
+        BufferResource source = GetBuffer(handle);
+        ulong byteCount = (ulong)destination.Length;
+        if (source.HeapType != RhiHeapType.Readback || source.Mapped == null ||
+            sourceOffsetBytes > source.Size || byteCount > source.Size - sourceOffsetBytes)
+        {
+            return false;
+        }
+
+        InvalidateMappedMemory(source);
+        new ReadOnlySpan<byte>((byte*)source.Mapped + sourceOffsetBytes, destination.Length).CopyTo(destination);
+        return true;
+    }
+
     /// <inheritdoc />
     public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => _lastGpuPassTimings.AsSpan(0, _lastGpuPassCount);
 

@@ -14,7 +14,7 @@ namespace Aibou.Rendering.Dispatch;
 /// <summary>
 /// Dispatches opaque forward/depth/hair views, hull outlines, and back-to-front sorted transparent geometry passes.
 /// </summary>
-internal sealed class GeometryPassDispatcher
+internal sealed class GeometryPassDispatcher : IDisposable
 {
     private readonly RendererSubsystem _renderer;
     private readonly RendererOptions _options;
@@ -22,6 +22,25 @@ internal sealed class GeometryPassDispatcher
     private readonly FrameObjectUploader _frameUploader;
     private readonly DrawBatchEncoder _encoder;
     private readonly TransparentDrawSortKey[] _transparentSortScratch;
+    private readonly GpuSceneVisibility _gpuVisibility;
+    private readonly Vector4[] _batchBoundsScratch;
+    private readonly PendingVisibilityBatch[] _pendingVisibilityBatches;
+    private int _pendingVisibilityBatchCount;
+
+    private struct PendingVisibilityBatch
+    {
+        public RhiPipelineHandle Pipeline;
+        public MaterialInstance Material;
+        public GpuMeshRecord Mesh;
+        public uint IndexStart;
+        public uint IndexCount;
+        public uint ObjectIndex;
+        public uint InstanceCount;
+        public uint ArgumentOffset;
+        public uint RemapOffset;
+        public bool HasStencil;
+        public byte StencilRef;
+    }
 
     private MaterialRegistry? MaterialRegistry => _renderer.Materials;
     private ShaderLibrary? ShaderLibrary => _renderer.ShaderLibrary;
@@ -38,10 +57,39 @@ internal sealed class GeometryPassDispatcher
         _content = content;
         _frameUploader = frameUploader;
         _encoder = encoder;
+        _gpuVisibility = new GpuSceneVisibility(
+            renderer.RhiDevice, options.MaxSceneInstances, options.RenderWidth, options.RenderHeight,
+            options.EnableDepthPrePass && options.EnableGpuSceneVisibility, options.EnableGpuSceneVisibilityReadback);
+        _batchBoundsScratch = _gpuVisibility.IsEnabled ? new Vector4[options.MaxSceneInstances] : Array.Empty<Vector4>();
+        _pendingVisibilityBatches = _gpuVisibility.IsEnabled
+            ? new PendingVisibilityBatch[options.MaxSceneInstances]
+            : Array.Empty<PendingVisibilityBatch>();
         _transparentSortScratch = new TransparentDrawSortKey[options.UseDefault3DPasses
             ? System.Math.Max(64, options.MaxSceneInstances)
             : 1];
     }
+
+    internal void Initialize()
+    {
+        if (_renderer.Compiler is { } compiler)
+        {
+            _gpuVisibility.Initialize(compiler);
+        }
+    }
+
+    internal void BeginFrame(int slot) => _gpuVisibility.BeginFrame(slot);
+
+    internal void BuildSceneDepthPyramid(IRhiCommandList cmd, RhiTextureHandle depth, uint width, uint height) =>
+        _gpuVisibility.BuildDepthPyramid(cmd, depth, width, height);
+
+    internal int GpuHiZDispatchesLastFrame => _gpuVisibility.HiZDispatchesLastFrame;
+    internal int GpuIndirectDrawsLastFrame => _gpuVisibility.IndirectDrawsLastFrame;
+    internal int GpuVisibleObjectsLastFrame => _gpuVisibility.VisibleObjectsLastFrame;
+    internal int GpuVisibilityCandidatesLastFrame => _gpuVisibility.CandidatesLastFrame;
+    internal void CompleteGpuVisibilityReadback(int slot) => _gpuVisibility.CompleteReadback(slot);
+    internal void FinalizeGpuVisibilityReadback(IRhiCommandList cmd) => _gpuVisibility.FinalizeReadback(cmd);
+
+    public void Dispose() => _gpuVisibility.Dispose();
 
     internal bool HasTransparentDrawsInScene(RenderScene scene) =>
         _frameUploader.StagedInstanceCount > 0 ? _frameUploader.HasStagedTransparent : HasTransparentDrawsInSceneSlow(scene);
@@ -157,6 +205,15 @@ internal sealed class GeometryPassDispatcher
         int localLightTotal = shadowOnly ? 0 : _renderer.LightingBuilder.LocalLightCount;
         bool useClustered = !shadowOnly && ShouldUseClusteredForView(ctx, in view);
         int constantCategory = hairShadowOnly ? 4 : shadowOnly ? 1 : depthPrePass ? 2 : 0;
+        bool useGpuVisibility = !shadowOnly && !depthPrePass && ShaderLibrary is not null &&
+            _gpuVisibility.HasDepthPyramid &&
+            (view.Flags & RenderViewFlags.ObliqueProjection) == 0 &&
+            view.ViewProj == ctx.Scene.Camera.ViewProjectionMatrix;
+        if (useGpuVisibility)
+        {
+            _gpuVisibility.BeginViewQueue();
+            _pendingVisibilityBatchCount = 0;
+        }
         int stableViewSlot = ctx.ViewIndex >= 0
             ? FrameObjectUploader.GetViewConstantSlot(
                 ctx.ViewIndex, constantCategory, BitOperations.TrailingZeroCount(viewBit))
@@ -199,6 +256,7 @@ internal sealed class GeometryPassDispatcher
         MaterialInstance? batchMatInst = null;
         bool batchHasStencil = false;
         byte batchStencilRef = 0;
+        bool batchSupportsGpuVisibility = false;
 
         int opaqueCount = _frameUploader.OpaqueStagedCount;
         uint cachedMeshId = 0;
@@ -261,7 +319,15 @@ internal sealed class GeometryPassDispatcher
                 continue;
             }
 
-            if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst))
+            bool canUseGpuVisibilityBounds = useGpuVisibility &&
+                matInst is not null &&
+                matInst.Template.Shader.UsesVisibilityRemapVertexFactory &&
+                !useOverrideForDraw &&
+                _frameUploader.GetStagedStaticGroup(s) <= 1 &&
+                !inst.Deformation.IsValid &&
+                mesh.MorphTargets.Length == 0 &&
+                !DrawBatchEncoder.RequiresVertexModifier(matInst);
+            if (!canUseGpuVisibilityBounds && !DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst))
             {
                 continue;
             }
@@ -409,6 +475,8 @@ internal sealed class GeometryPassDispatcher
             bool canBatch = _frameUploader.GetStagedStaticGroup(s) <= 1
                 && matInst is not null
                 && !preSkinned
+                && boneCount == 0
+                && activeMorphCount == 0
                 && !useOverrideForDraw;
 
             if (canBatch)
@@ -419,8 +487,13 @@ internal sealed class GeometryPassDispatcher
                     && batchPipeline == pipeline
                     && batchIndexStart == indexStart
                     && batchIndexCount == indexCount
+                    && batchSupportsGpuVisibility == canUseGpuVisibilityBounds
                     && objIdx == batchStartObjIdx + batchCount)
                 {
+                    if (canUseGpuVisibilityBounds)
+                    {
+                        _batchBoundsScratch[batchCount] = GetWorldBounds(mesh, in inst, matInst);
+                    }
                     batchCount++;
                     continue;
                 }
@@ -430,7 +503,9 @@ internal sealed class GeometryPassDispatcher
                     FlushViewBatch(cmd, frameCb, viewCbOffset, lightingCb, objectBuf, shadowOnly,
                         ref activePipeline, ref graphicsRootBound,
                         batchPipeline, batchHasStencil, batchStencilRef, batchMatInst!, batchGpuMesh,
-                        batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount);
+                        batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount,
+                        GetBatchBounds(batchSupportsGpuVisibility ? (int)batchCount : 0), in view, ctx,
+                        batchSupportsGpuVisibility);
                 }
 
                 hasPendingBatch = true;
@@ -443,6 +518,11 @@ internal sealed class GeometryPassDispatcher
                 batchCount = 1;
                 batchGpuMesh = gpuMesh;
                 batchMatInst = matInst;
+                batchSupportsGpuVisibility = canUseGpuVisibilityBounds;
+                if (batchSupportsGpuVisibility)
+                {
+                    _batchBoundsScratch[0] = GetWorldBounds(mesh, in inst, matInst);
+                }
                 batchHasStencil = hasStencil;
                 batchStencilRef = stencilRef;
                 continue;
@@ -453,7 +533,9 @@ internal sealed class GeometryPassDispatcher
                 FlushViewBatch(cmd, frameCb, viewCbOffset, lightingCb, objectBuf, shadowOnly,
                     ref activePipeline, ref graphicsRootBound,
                     batchPipeline, batchHasStencil, batchStencilRef, batchMatInst!, batchGpuMesh,
-                    batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount);
+                    batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount,
+                    GetBatchBounds(batchSupportsGpuVisibility ? (int)batchCount : 0), in view, ctx,
+                    batchSupportsGpuVisibility);
                 hasPendingBatch = false;
             }
 
@@ -473,6 +555,7 @@ internal sealed class GeometryPassDispatcher
                 {
                     cmd.SetPipeline(pipeline);
                     activePipeline = pipeline;
+                    graphicsRootBound = false;
                     if (!graphicsRootBound)
                     {
                         cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
@@ -554,7 +637,15 @@ internal sealed class GeometryPassDispatcher
             FlushViewBatch(cmd, frameCb, viewCbOffset, lightingCb, objectBuf, shadowOnly,
                 ref activePipeline, ref graphicsRootBound,
                 batchPipeline, batchHasStencil, batchStencilRef, batchMatInst!, batchGpuMesh,
-                batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount);
+                batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount,
+                GetBatchBounds(batchSupportsGpuVisibility ? (int)batchCount : 0), in view, ctx,
+                batchSupportsGpuVisibility);
+        }
+
+        if (useGpuVisibility)
+        {
+            FlushQueuedVisibilityBatches(cmd, frameCb, viewCbOffset, lightingCb, objectBuf,
+                in view, ctx);
         }
     }
 
@@ -1090,6 +1181,9 @@ internal sealed class GeometryPassDispatcher
         return radius * projM22 * viewportHeight / (2f * depth);
     }
 
+    private ReadOnlySpan<Vector4> GetBatchBounds(int count) =>
+        _gpuVisibility.IsEnabled ? _batchBoundsScratch.AsSpan(0, count) : ReadOnlySpan<Vector4>.Empty;
+
     private void FlushViewBatch(
         IRhiCommandList cmd,
         RhiBufferHandle frameCb,
@@ -1107,8 +1201,36 @@ internal sealed class GeometryPassDispatcher
         uint indexStart,
         uint indexCount,
         uint startObjectIndex,
-        uint instanceCount)
+        uint instanceCount,
+        ReadOnlySpan<Vector4> bounds,
+        in RenderView view,
+        RenderGraphContext ctx,
+        bool useGpuVisibility)
     {
+        if (useGpuVisibility &&
+            _gpuVisibility.TryQueueDraws(bounds, indexStart, indexCount, startObjectIndex,
+                out uint batchIndex, out uint remapOffset))
+        {
+            if (_pendingVisibilityBatchCount < _pendingVisibilityBatches.Length)
+            {
+                _pendingVisibilityBatches[_pendingVisibilityBatchCount++] = new PendingVisibilityBatch
+                {
+                    Pipeline = pipeline,
+                    Material = matInst,
+                    Mesh = gpuMesh,
+                    IndexStart = indexStart,
+                    IndexCount = indexCount,
+                    ObjectIndex = startObjectIndex,
+                    InstanceCount = instanceCount,
+                    ArgumentOffset = batchIndex * (uint)System.Runtime.CompilerServices.Unsafe.SizeOf<RhiDrawIndexedIndirectArgs>(),
+                    RemapOffset = remapOffset,
+                    HasStencil = hasStencil,
+                    StencilRef = stencilRef
+                };
+                return;
+            }
+        }
+
         if (!_encoder.TryConsumeDrawSlot())
         {
             return;
@@ -1123,6 +1245,7 @@ internal sealed class GeometryPassDispatcher
         {
             cmd.SetPipeline(pipeline);
             activePipeline = pipeline;
+            graphicsRootBound = false;
             if (!graphicsRootBound)
             {
                 cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
@@ -1154,6 +1277,104 @@ internal sealed class GeometryPassDispatcher
         _encoder.BindSkinningAndGeometryAndDraw(
             cmd, in gpuMesh, boneByteOffset: 0, bindSmoothedNormals: true, indexStart, indexCount, instanceCount);
         _encoder.RecordDrawCall();
+    }
+
+    private void FlushQueuedVisibilityBatches(
+        IRhiCommandList cmd,
+        RhiBufferHandle frameCb,
+        ulong viewCbOffset,
+        RhiBufferHandle lightingCb,
+        RhiBufferHandle objectBuf,
+        in RenderView view,
+        RenderGraphContext ctx)
+    {
+        if (_pendingVisibilityBatchCount == 0)
+        {
+            return;
+        }
+
+        bool useIndirect = _gpuVisibility.DispatchQueuedDraws(
+            cmd, in view, in ctx.Scene.Camera, ctx.RenderWidth, ctx.RenderHeight, 0.02f, out var args);
+        if (useIndirect)
+        {
+            ctx.Renderer.Draws.RebindMainRenderTargets(cmd);
+        }
+
+        RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+        for (int i = 0; i < _pendingVisibilityBatchCount; i++)
+        {
+            ref readonly var batch = ref _pendingVisibilityBatches[i];
+            if (!_encoder.TryConsumeDrawSlot())
+            {
+                continue;
+            }
+
+            if (batch.HasStencil)
+            {
+                cmd.SetStencilReference(batch.StencilRef);
+            }
+
+            if (batch.Pipeline != activePipeline)
+            {
+                cmd.SetPipeline(batch.Pipeline);
+                activePipeline = batch.Pipeline;
+                cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
+                cmd.SetConstantBuffer(RootSlots.LightingCb, lightingCb, _frameUploader.LightingConstantBufferOffset);
+                cmd.SetShaderResourceBuffer(RootSlots.ObjectData, objectBuf);
+            }
+
+            _encoder.WriteDrawConstants(cmd, new DrawConstantBlock
+            {
+                Material = batch.Material.Params,
+                Draw = new DrawGpuParams
+                {
+                    BoneCount = 0u,
+                    DrawFlags = batch.Material.DrawFlags |
+                        (useIndirect ? Aibou.Rendering.Shaders.Modules.BindingsModule.VisibilityRemapDrawFlag : 0u),
+                    Reserved = useIndirect ? _gpuVisibility.VisibleObjectIndicesBindlessIndex : 0u,
+                    MorphTargetCount = batch.Mesh.MorphTargetCount,
+                    MorphVertexCount = batch.Mesh.MorphVertexCount,
+                    ObjectIndex = useIndirect ? batch.RemapOffset : batch.ObjectIndex
+                }
+            });
+            DrawBatchEncoder.BindMaterialTextures(cmd, batch.Material);
+            if (useIndirect)
+            {
+                _encoder.BindSkinningAndGeometry(cmd, in batch.Mesh, boneByteOffset: 0, bindSmoothedNormals: true);
+                cmd.DrawIndexedIndirect(args, 1, batch.ArgumentOffset);
+                _gpuVisibility.RecordIndirectDraw();
+            }
+            else
+            {
+                _encoder.BindSkinningAndGeometryAndDraw(
+                    cmd, in batch.Mesh, boneByteOffset: 0, bindSmoothedNormals: true,
+                    batch.IndexStart, batch.IndexCount, batch.InstanceCount);
+            }
+            _encoder.RecordDrawCall();
+        }
+
+        _pendingVisibilityBatchCount = 0;
+    }
+
+    private static Vector4 GetWorldBounds(AibouMesh mesh, in RenderInstance instance, MaterialInstance? material)
+    {
+        Vector3 center = Vector3.Transform(mesh.Bounds.Center, instance.WorldMatrix);
+        if (instance.Deformation.IsValid || mesh.MorphTargets.Length > 0 ||
+            DrawBatchEncoder.RequiresVertexModifier(material))
+        {
+            return new Vector4(center, -1f);
+        }
+
+        float localRadius = DrawBatchEncoder.GetExpandedLocalBoundsRadius(mesh, in instance, material);
+        float worldScale = DrawBatchEncoder.RequiresVertexModifier(material)
+            ? DrawBatchEncoder.GetConservativeWorldScale(in instance.WorldMatrix)
+            : DrawBatchEncoder.GetWorldScale(in instance.WorldMatrix);
+        float radius = localRadius * worldScale +
+            (material is not null ? material.Params.Npr.W * worldScale : 0f);
+        return float.IsFinite(radius) && radius > 0f && float.IsFinite(center.X) &&
+            float.IsFinite(center.Y) && float.IsFinite(center.Z)
+            ? new Vector4(center, radius)
+            : new Vector4(center, -1f);
     }
 
     private bool HasOptInMaterial(RenderScene scene, MaterialDrawFlags flag, bool opaqueOnly = true)
