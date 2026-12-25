@@ -19,6 +19,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
     private RenderGraphResourceId _hdr;
     private IRhiDevice? _device;
     private RhiPipelineHandle _pipeline;
+    private bool _useRayQueries;
 
     public string Name => nameof(DynamicLightingPass);
     public RenderPassStage Stage => RenderPassStage.Lighting;
@@ -36,8 +37,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
     public void Initialize(RendererSubsystem renderer)
     {
         IRhiDevice device = renderer.RhiDevice;
-        bool rayQueries = device.Capabilities.SupportsRayTracing &&
-            device is IRhiRayTracingCapability;
+        bool rayQueries = renderer.DynamicLightingUsesRayQueries;
         if (!device.ShaderTarget.IsHlsl || device.Capabilities.BindlessTier < 1 ||
             device.Capabilities.ShaderModelMajor < 6 ||
             device.Capabilities.ShaderModelMajor == 6 && device.Capabilities.ShaderModelMinor < 6)
@@ -64,6 +64,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         Dispose();
         _device = device;
         _pipeline = pipeline;
+        _useRayQueries = rayQueries;
     }
 
     public void Execute(RenderGraphContext context)
@@ -87,7 +88,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         {
             resources = new DynamicLightingGpuResources(
                 context.Device,
-                context.Device.Capabilities.SupportsRayTracing
+                _useRayQueries
                     ? context.Device as IRhiRayTracingCapability
                     : null);
             _views[view] = resources;
@@ -142,5 +143,6 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
 
         _pipeline = RhiPipelineHandle.Invalid;
         _device = null;
+        _useRayQueries = false;
     }
 }

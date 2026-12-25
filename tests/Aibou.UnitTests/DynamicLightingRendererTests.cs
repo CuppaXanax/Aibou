@@ -40,6 +40,11 @@ public sealed class DynamicLightingRendererTests
         Assert.Equal("1", computeRequest.Defines!["AIBOU_COMPUTE_TRAVERSAL"]);
         Assert.DoesNotContain("AIBOU_RAY_QUERY", computeRequest.Defines.Keys);
         Assert.Equal("true", RendererShaderConfiguration.GetCookRelevantOptions(options)["enableDynamicLighting"]);
+        options.ForceDynamicLightingComputeTraversalForTests = true;
+        ShaderCompileRequest packagedRayRequest = RendererBuiltInShaderRequests.ForRenderer(
+            options, rayTier, RhiShaderTarget.Hlsl6_6)
+            .Single(request => request.Name == "AibouDynamicTransportCS");
+        Assert.Equal("1", packagedRayRequest.Defines!["AIBOU_RAY_QUERY"]);
         RendererPassPlan fallbackPlan = RendererPassPlan.Create(
             options, unsupportedTier, true, RhiShaderTarget.Hlsl6_6);
         RendererPassPlan computePlan = RendererPassPlan.Create(

@@ -201,14 +201,15 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
     {
         const uint width = 64;
         const uint height = 64;
-        using IAibouHost host = CreateHost("d3d12", width, height, softwareAdapter: true);
+        using IAibouHost host = CreateHost(
+            "d3d12", width, height, softwareAdapter: true, forceComputeTraversal: true);
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
         IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
 
-        Assert.False(device.Capabilities.SupportsRayTracing,
-            "The software-adapter regression must exercise a device without ray queries.");
+        Assert.True(device.Capabilities.IsSoftwareAdapter,
+            "The compute-traversal regression must run on the D3D12 software adapter.");
         Assert.Equal(DynamicLightingRuntimePath.GpuComputeTraversal, renderer.DynamicLightingRuntimePath);
 
         renderer.Scene.Camera = CreateCamera(width, height);
@@ -630,7 +631,8 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         string backend,
         uint width = Width,
         uint height = Height,
-        bool softwareAdapter = false)
+        bool softwareAdapter = false,
+        bool forceComputeTraversal = false)
     {
         AibouHostBuilder builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
@@ -670,6 +672,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
                 options.EnableScreenSpaceOutlines = false;
                 options.EnableClusteredLighting = false;
                 options.EnableDynamicLighting = true;
+                options.ForceDynamicLightingComputeTraversalForTests = forceComputeTraversal;
                 options.MaxShadowedSpotLights = 0;
                 options.ClearColor = new Color4(0f, 0f, 0f);
             })

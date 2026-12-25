@@ -212,6 +212,8 @@ public sealed class RendererOptions
     /// <summary>Enables the desktop HDR resolve for views with an attached dynamic lighting renderer.</summary>
     public bool EnableDynamicLighting { get; set; }
 
+    internal bool ForceDynamicLightingComputeTraversalForTests { get; set; }
+
     /// <summary>Includes the desktop physical sky and volume pass. Activate with RenderScene.Atmosphere.Enabled.</summary>
     public bool EnableAtmosphere { get; set; }
 

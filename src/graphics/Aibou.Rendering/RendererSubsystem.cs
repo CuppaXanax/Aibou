@@ -139,6 +139,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public ScreenViewCollection ScreenViews { get; } = new();
     /// <summary>Gets the renderer configuration used to create frame resources and select rendering paths.</summary>
     public RendererOptions Options => _options;
+    internal bool DynamicLightingUsesRayQueries =>
+        !_options.ForceDynamicLightingComputeTraversalForTests &&
+        _device.Capabilities.SupportsRayTracing &&
+        _device is IRhiRayTracingCapability;
     /// <summary>
     /// Gets the selected dynamic-lighting path. Bindless HLSL Shader Model 6.6 devices without ray queries
     /// use GPU compute traversal; the raster fallback preserves ordinary forward lighting only.
@@ -151,7 +155,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 (_device.Capabilities.ShaderModelMajor > 6 ||
                  _device.Capabilities.ShaderModelMajor == 6 && _device.Capabilities.ShaderModelMinor >= 6) &&
                 _compiler is not null
-                ? _device.Capabilities.SupportsRayTracing && _device is IRhiRayTracingCapability
+                ? DynamicLightingUsesRayQueries
                     ? Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuPathTracing
                     : Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuComputeTraversal
                 : Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback;
