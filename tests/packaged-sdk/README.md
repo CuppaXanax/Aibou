@@ -78,7 +78,7 @@ module, so a duplicate evaluator definition fails before the replay passes.
 The hook shader is compiled only for `-SurfaceReplay`; the ordinary native
 replay library build excludes it.
 
-Use `-PhysicalAcceptance` for the bounded R1-R5 physical renderer acceptance on
+Use `-PhysicalAcceptance` for the bounded R1-R6 physical renderer acceptance on
 Windows. It selects the installed-SDK surface fixture and preserves R1's
 compiler-free HDR captures on each normal, no-build, trimmed, and NativeAOT
 publish, including radiance-above-1 checks and environment-scale/exposure
@@ -102,8 +102,8 @@ runtime profiles into path tracing, then checks the CPU tracer and, whenever
 the active device supports native inline rays, bindless resources, and Shader
 Model 6.6 (including D3D12 WARP when it advertises those capabilities), the GPU
 tracer using the packaged shader archive. Both trace a bounded opaque
-emissive white triangle, save and resume a film checkpoint, and report positive
-linear RGB energy. Per-publish GPU energy must agree with CPU energy within
+emissive white triangle, save a film checkpoint after one sample, resume to
+32 samples per pixel and report positive linear RGB energy. Per-publish GPU energy must agree with CPU energy within
 1% in each channel. The four-path summary validates finite numeric energy
 for every available tracer and preserves the GPU-unavailable
 reason when the device cannot trace rays. R5 also enables the desktop dynamic
@@ -111,6 +111,11 @@ lighting resolve in the cooker and the default graph. Each replay replaces
 the emission of a translucent plane, checks that a backbuffer pixel switches
 from red to green and records both RGB values and the absolute channel delta.
 This path uses CPU rays and a packaged compute shader, not hardware ray queries.
+R6 checks that the cooked profile and runtime graph include the atmosphere
+pass, leaves it inactive through R5, then measures midday and midnight sky
+luminance in pre-exposure HDR. Every publish must report finite values and a
+day/night ratio above 1.1. See [R6](../../docs/rendering/r6.md) for the
+separate native extinction, shadow and temporal tests.
 `-SurfaceReplayQuick` is not supported with this mode because trimming and AOT
 are required. Run D3D12 and Vulkan separately with distinct fixture roots and a
 fresh package feed:

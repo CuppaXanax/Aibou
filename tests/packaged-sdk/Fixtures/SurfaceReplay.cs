@@ -80,6 +80,7 @@ using var host = builder.UsePackagedShaderArchive(archiveBytes).AddContentSystem
     o.EnableTemporalJitter = o.EnableSsao = o.EnableProbeGi = false;
 #if REPLAY_PHYSICAL_ACCEPTANCE
     o.EnableSky = true;
+    o.EnableAtmosphere = true;
     o.EnableRayQueries = true;
     o.EnablePathTracing = true;
     o.EnableDynamicLighting = true;
@@ -96,6 +97,15 @@ var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 if (!renderer.RenderGraphPasses.Any(static pass => pass.Name == "SkyIblBakePass"))
 {
     throw new InvalidOperationException("The physical replay package profile omitted the sky/IBL pass.");
+}
+if (!packagedArchive.Metadata.RendererOptions.TryGetValue("enableAtmosphere", out string? enableAtmosphere) ||
+    enableAtmosphere != "true")
+{
+    throw new InvalidOperationException("The physical replay archive profile does not include the atmosphere pass.");
+}
+if (!renderer.RenderGraphPasses.Any(static pass => pass.Name == "AtmospherePass"))
+{
+    throw new InvalidOperationException("The physical replay package profile omitted the atmosphere pass.");
 }
 #endif
 renderer.Materials!.RegisterSurface(GlazeShader.Surface, GlazeShader.Module);
@@ -598,6 +608,8 @@ var physicalPathScene = new PathScene(physicalPathTriangles, physicalPathMateria
 var physicalPathCamera = new PathCamera(scene.Camera, FocusDistance: 3f);
 const int physicalPathWidth = 32;
 const int physicalPathHeight = 32;
+// Average subpixel coverage along the emissive triangle's edges before comparing energy.
+const int physicalPathSamples = 32;
 const int physicalPathCenterPixel = (physicalPathHeight / 2 * physicalPathWidth) + (physicalPathWidth / 2);
 
 using var physicalCpuPathTracer = new PathTracer(
@@ -620,8 +632,11 @@ if (!physicalCpuPathFilm.Pixels.SequenceEqual(physicalCpuResumedFilm.Pixels) ||
 {
     throw new InvalidOperationException("CPU path-tracing checkpoint did not preserve the initial sample.");
 }
-physicalCpuPathTracer.RenderSample(physicalCpuResumedFilm);
-if (physicalCpuResumedFilm.SampleCount(physicalPathCenterPixel) != 2)
+for (int sample = 1; sample < physicalPathSamples; sample++)
+{
+    physicalCpuPathTracer.RenderSample(physicalCpuResumedFilm);
+}
+if (physicalCpuResumedFilm.SampleCount(physicalPathCenterPixel) != physicalPathSamples)
 {
     throw new InvalidOperationException("CPU path tracing did not resume from its saved checkpoint.");
 }
@@ -663,9 +678,12 @@ if (physicalPathGpuSupported)
         throw new InvalidOperationException("GPU path-tracing checkpoint did not preserve the initial sample.");
     }
 
-    physicalGpuPathTracer.RenderSample(physicalGpuResumedFilm);
+    for (int sample = 1; sample < physicalPathSamples; sample++)
+    {
+        physicalGpuPathTracer.RenderSample(physicalGpuResumedFilm);
+    }
     device.WaitIdle();
-    if (physicalGpuResumedFilm.SampleCount(physicalPathCenterPixel) != 2)
+    if (physicalGpuResumedFilm.SampleCount(physicalPathCenterPixel) != physicalPathSamples)
     {
         throw new InvalidOperationException("GPU path tracing did not resume from its saved checkpoint.");
     }
@@ -1026,6 +1044,74 @@ double physicalDynamicLightingPixelDelta =
     Math.Abs(physicalDynamicRedPixel[0] - physicalDynamicGreenPixel[0]) +
     Math.Abs(physicalDynamicRedPixel[1] - physicalDynamicGreenPixel[1]) +
     Math.Abs(physicalDynamicRedPixel[2] - physicalDynamicGreenPixel[2]);
+
+if (scene.Atmosphere.Enabled)
+{
+    throw new InvalidOperationException("The atmosphere must remain disabled through the R5 physical checks.");
+}
+scene.Atmosphere.Enabled = true;
+scene.Environment = null;
+scene.Sky.SkyIntensity = scene.Sky.IblIntensity = 0f;
+
+double CapturePhysicalAtmosphereSkyLuma(string label)
+{
+    for (int frame = 0; frame < 3; frame++)
+    {
+        host.Tick(1.0 / 60);
+    }
+    renderer.RequestHdrCapture();
+    host.Tick(1.0 / 60);
+    device.WaitIdle();
+
+    ReadOnlyMemory<Half> capture = renderer.CapturedHdrRgba;
+    if (renderer.CapturedHdrWidth != size ||
+        renderer.CapturedHdrHeight != size ||
+        capture.Length != size * size * 4)
+    {
+        throw new InvalidOperationException(
+            $"{label} atmosphere HDR capture dimensions were {renderer.CapturedHdrWidth}x{renderer.CapturedHdrHeight} " +
+            $"with {capture.Length} channels; expected {size}x{size} RGBA.");
+    }
+
+    Half[] channels = capture.ToArray();
+    double sum = 0;
+    int samples = 0;
+    for (int y = 0; y < size / 2; y++)
+    for (int x = 0; x < size; x++)
+    {
+        int pixel = (y * size + x) * 4;
+        double red = (float)channels[pixel];
+        double green = (float)channels[pixel + 1];
+        double blue = (float)channels[pixel + 2];
+        if (!double.IsFinite(red) || red < 0 ||
+            !double.IsFinite(green) || green < 0 ||
+            !double.IsFinite(blue) || blue < 0)
+        {
+            throw new InvalidOperationException(
+                $"{label} atmosphere HDR capture contains invalid sky radiance " +
+                $"({red}, {green}, {blue}).");
+        }
+        sum += 0.2126d * red + 0.7152d * green + 0.0722d * blue;
+        samples++;
+    }
+
+    return sum / samples;
+}
+
+SolarClock.Apply(scene, 12f, 35f, 172);
+double physicalAtmosphereDaySkyLuma = CapturePhysicalAtmosphereSkyLuma("Day");
+SolarClock.Apply(scene, 0f, 35f, 172);
+double physicalAtmosphereNightSkyLuma = CapturePhysicalAtmosphereSkyLuma("Night");
+double physicalAtmosphereDayNightRatio =
+    physicalAtmosphereDaySkyLuma / Math.Max(physicalAtmosphereNightSkyLuma, 1e-6d);
+if (physicalAtmosphereDaySkyLuma <= physicalAtmosphereNightSkyLuma + 0.001d ||
+    physicalAtmosphereDayNightRatio <= 1.1d)
+{
+    throw new InvalidOperationException(
+        $"The atmosphere sky did not brighten from night to day: " +
+        $"day {physicalAtmosphereDaySkyLuma:F6}, night {physicalAtmosphereNightSkyLuma:F6}, " +
+        $"ratio {physicalAtmosphereDayNightRatio:F3}.");
+}
 #endif
 
 using var output = File.Create(Environment.GetEnvironmentVariable("AIBOU_REPLAY_RESULT")!);
@@ -1102,6 +1188,16 @@ writer.WriteNumber("physicalDynamicLightingGreenPixelRed", physicalDynamicGreenP
 writer.WriteNumber("physicalDynamicLightingGreenPixelGreen", physicalDynamicGreenPixel[1]);
 writer.WriteNumber("physicalDynamicLightingGreenPixelBlue", physicalDynamicGreenPixel[2]);
 writer.WriteNumber("physicalDynamicLightingPixelDelta", physicalDynamicLightingPixelDelta);
+writer.WriteString("physicalAtmosphereStatus", "passed");
+writer.WriteBoolean("physicalAtmosphereMetadataEnabled", enableAtmosphere == "true");
+writer.WriteBoolean("physicalAtmosphereEnabled", scene.Atmosphere.Enabled);
+writer.WriteBoolean(
+    "physicalAtmospherePass",
+    renderer.RenderGraphPasses.Any(static pass => pass.Name == "AtmospherePass"));
+writer.WriteNumber("physicalAtmosphereDaySkyLuma", physicalAtmosphereDaySkyLuma);
+writer.WriteNumber("physicalAtmosphereNightSkyLuma", physicalAtmosphereNightSkyLuma);
+writer.WriteNumber("physicalAtmosphereDayNightRatio", physicalAtmosphereDayNightRatio);
+writer.WriteString("physicalAtmosphereCapture", "pre-exposure HDR HALF sky pixels");
 writer.WriteString("physicalRayCpuStatus", physicalRayCpuStatus);
 writer.WriteNumber("physicalRayCpuInitialDistance", physicalRayCpuInitialDistance);
 writer.WriteNumber("physicalRayCpuMovedDistance", physicalRayCpuMovedDistance);

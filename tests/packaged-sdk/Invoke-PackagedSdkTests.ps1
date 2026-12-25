@@ -250,6 +250,10 @@ function Invoke-PackageReplay {
             'physicalDynamicLightingRedPixelGreen', 'physicalDynamicLightingRedPixelBlue',
             'physicalDynamicLightingGreenPixelRed', 'physicalDynamicLightingGreenPixelGreen',
             'physicalDynamicLightingGreenPixelBlue', 'physicalDynamicLightingPixelDelta',
+            'physicalAtmosphereStatus', 'physicalAtmosphereMetadataEnabled',
+            'physicalAtmosphereEnabled', 'physicalAtmospherePass',
+            'physicalAtmosphereDaySkyLuma', 'physicalAtmosphereNightSkyLuma',
+            'physicalAtmosphereDayNightRatio', 'physicalAtmosphereCapture',
             'physicalRayCpuStatus', 'physicalRayCpuInitialDistance', 'physicalRayCpuMovedDistance',
             'physicalRayCpuAlphaRejected', 'physicalRayHardwareStatus',
             'physicalRayHardwareUnavailableReason', 'physicalPathTracingCpuStatus',
@@ -278,6 +282,8 @@ function Invoke-PackageReplay {
             'physicalDynamicLightingRedPixelGreen', 'physicalDynamicLightingRedPixelBlue',
             'physicalDynamicLightingGreenPixelRed', 'physicalDynamicLightingGreenPixelGreen',
             'physicalDynamicLightingGreenPixelBlue', 'physicalDynamicLightingPixelDelta',
+            'physicalAtmosphereDaySkyLuma', 'physicalAtmosphereNightSkyLuma',
+            'physicalAtmosphereDayNightRatio',
             'physicalRayCpuInitialDistance', 'physicalRayCpuMovedDistance',
             'physicalPathTracingCpuLinearRgbEnergyRed', 'physicalPathTracingCpuLinearRgbEnergyGreen',
             'physicalPathTracingCpuLinearRgbEnergyBlue'
@@ -308,6 +314,13 @@ function Invoke-PackageReplay {
             $result.physicalDynamicLightingRedPixelRed -le ($result.physicalDynamicLightingRedPixelGreen + 8) -or
             $result.physicalDynamicLightingGreenPixelGreen -le ($result.physicalDynamicLightingGreenPixelRed + 8) -or
             $result.physicalDynamicLightingPixelDelta -le 16 -or
+            $result.physicalAtmosphereStatus -ne 'passed' -or
+            !$result.physicalAtmosphereMetadataEnabled -or
+            !$result.physicalAtmosphereEnabled -or
+            !$result.physicalAtmospherePass -or
+            $result.physicalAtmosphereCapture -ne 'pre-exposure HDR HALF sky pixels' -or
+            $result.physicalAtmosphereDaySkyLuma -le ($result.physicalAtmosphereNightSkyLuma + 0.001) -or
+            $result.physicalAtmosphereDayNightRatio -le 1.1 -or
             $result.physicalRayCpuStatus -ne 'passed' -or
             [Math]::Abs($result.physicalRayCpuInitialDistance - 2) -gt 0.0001 -or
             [Math]::Abs($result.physicalRayCpuMovedDistance - 3) -gt 0.0001 -or
@@ -323,7 +336,7 @@ function Invoke-PackageReplay {
             $result.physicalPathTracingGpuStatus -notin @('passed', 'unavailable') -or
             ($result.physicalPathTracingGpuStatus -eq 'unavailable' -and
                 [string]::IsNullOrWhiteSpace([string]$result.physicalPathTracingGpuUnavailableReason))) {
-            throw "$Scenario physical acceptance JSON failed its R1-R5 evidence checks: $($result | ConvertTo-Json -Compress)"
+            throw "$Scenario physical acceptance JSON failed its R1-R6 evidence checks: $($result | ConvertTo-Json -Compress)"
         }
         if ($result.physicalRayHardwareStatus -eq 'passed') {
             foreach ($property in @('physicalRayHardwareInitialDistance', 'physicalRayHardwareMovedDistance')) {
@@ -611,6 +624,7 @@ if ($SurfaceReplay) {
             throw "Physical acceptance requires a renderer profile in $shaderConfigurationPath."
         }
         $shaderConfiguration.renderer.enableSky = $true
+        $shaderConfiguration.renderer | Add-Member -NotePropertyName enableAtmosphere -NotePropertyValue $true -Force
         $shaderConfiguration.renderer | Add-Member -NotePropertyName enableDynamicLighting -NotePropertyValue $true -Force
         $shaderConfiguration.renderer | Add-Member -NotePropertyName enableRayQueries -NotePropertyValue $true -Force
         $shaderConfiguration.renderer | Add-Member -NotePropertyName enablePathTracing -NotePropertyValue $true -Force
@@ -729,6 +743,16 @@ if ($PhysicalAcceptance) {
             gpuStatus = [string]$publishedResults[0].physicalPathTracingGpuStatus
             gpuUnavailableReason = [string]$publishedResults[0].physicalPathTracingGpuUnavailableReason
         }
+        atmosphere = [ordered]@{
+            status = [string]$publishedResults[0].physicalAtmosphereStatus
+            metadataEnabled = [bool]$publishedResults[0].physicalAtmosphereMetadataEnabled
+            enabled = [bool]$publishedResults[0].physicalAtmosphereEnabled
+            passPresent = [bool]$publishedResults[0].physicalAtmospherePass
+            daySkyLuma = [double]$publishedResults[0].physicalAtmosphereDaySkyLuma
+            nightSkyLuma = [double]$publishedResults[0].physicalAtmosphereNightSkyLuma
+            dayNightRatio = [double]$publishedResults[0].physicalAtmosphereDayNightRatio
+            capture = [string]$publishedResults[0].physicalAtmosphereCapture
+        }
         replays = @($publishedResults)
     }
     Set-Content -Path (Join-Path $scenarioRoot 'physical-acceptance-summary.json') `
@@ -748,7 +772,15 @@ if ($PhysicalAcceptance) {
         $verifiedPhysicalSummary.pathTracing.cpuStatus -ne 'passed' -or
         $verifiedPhysicalSummary.pathTracing.gpuStatus -notin @('passed', 'unavailable') -or
         ($verifiedPhysicalSummary.pathTracing.gpuStatus -eq 'unavailable' -and
-            [string]::IsNullOrWhiteSpace([string]$verifiedPhysicalSummary.pathTracing.gpuUnavailableReason))) {
+            [string]::IsNullOrWhiteSpace([string]$verifiedPhysicalSummary.pathTracing.gpuUnavailableReason)) -or
+        $verifiedPhysicalSummary.atmosphere.status -ne 'passed' -or
+        !$verifiedPhysicalSummary.atmosphere.metadataEnabled -or
+        !$verifiedPhysicalSummary.atmosphere.enabled -or
+        !$verifiedPhysicalSummary.atmosphere.passPresent -or
+        $verifiedPhysicalSummary.atmosphere.capture -ne 'pre-exposure HDR HALF sky pixels' -or
+        $verifiedPhysicalSummary.atmosphere.daySkyLuma -le
+            ($verifiedPhysicalSummary.atmosphere.nightSkyLuma + 0.001) -or
+        $verifiedPhysicalSummary.atmosphere.dayNightRatio -le 1.1) {
         throw "Physical acceptance summary JSON did not preserve all four replay paths: $($verifiedPhysicalSummary | ConvertTo-Json -Compress)"
     }
     $expectedRayParityStatus = [string]$verifiedPhysicalSummary.rayParity.hardwareStatus
@@ -765,6 +797,14 @@ if ($PhysicalAcceptance) {
         throw "Physical acceptance replay paths reported inconsistent R4 path-tracing evidence."
     }
     foreach ($replay in $verifiedPhysicalSummary.replays) {
+        if ($replay.physicalAtmosphereStatus -ne 'passed' -or
+            !$replay.physicalAtmosphereMetadataEnabled -or
+            !$replay.physicalAtmosphereEnabled -or
+            !$replay.physicalAtmospherePass -or
+            $replay.physicalAtmosphereDaySkyLuma -le ($replay.physicalAtmosphereNightSkyLuma + 0.001) -or
+            $replay.physicalAtmosphereDayNightRatio -le 1.1) {
+            throw 'Physical acceptance summary omitted R6 day/night atmosphere evidence.'
+        }
         foreach ($property in @(
             'physicalPathTracingCpuLinearRgbEnergyRed',
             'physicalPathTracingCpuLinearRgbEnergyGreen',
@@ -796,7 +836,7 @@ if ($PhysicalAcceptance) {
             }
         }
     }
-    Write-Host "Windows R1-R5 physical renderer acceptance passed: four compiler-free HDR replays, studio-light probes, ray-query refit parity, CPU/GPU path tracing, checkpoint resume, dynamic glass edits and verified JSON outputs."
+    Write-Host "Windows R1-R6 physical renderer acceptance passed: four compiler-free HDR replays, studio-light probes, ray-query refit parity, CPU/GPU path tracing, checkpoint resume, dynamic glass edits, day/night atmosphere HDR and verified JSON outputs."
     return
 }
 

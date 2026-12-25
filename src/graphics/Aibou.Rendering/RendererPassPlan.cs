@@ -37,7 +37,8 @@ internal sealed class RendererPassPlan
         PostProcess = 1UL << 25,
         Fxaa = 1UL << 26,
         IntegerUpscale = 1UL << 27,
-        DynamicLighting = 1UL << 28
+        DynamicLighting = 1UL << 28,
+        Atmosphere = 1UL << 29
     }
 
     private RendererPassPlan(
@@ -79,6 +80,10 @@ internal sealed class RendererPassPlan
         if (options.EnableDynamicLighting && target.IsHlsl)
         {
             flags |= RendererPassFlags.DynamicLighting;
+        }
+        if (options.EnableAtmosphere && target.IsHlsl)
+        {
+            flags |= RendererPassFlags.Atmosphere;
         }
         if (options.EnableComputeSkinCache && compilerAvailable)
         {

@@ -71,6 +71,9 @@ public sealed class RenderScene
     /// </summary>
     public SkyAtmosphere Sky = SkyAtmosphere.CreateDefault();
 
+    /// <summary>Optional physical sky, fog and clouds for the desktop atmosphere pass.</summary>
+    public AtmosphereSettings Atmosphere { get; } = new();
+
     /// <summary>Linear latitude-longitude lighting environment, or null for the procedural sky.</summary>
     public HdrEnvironment? Environment;
 

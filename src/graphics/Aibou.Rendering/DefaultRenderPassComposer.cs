@@ -75,7 +75,8 @@ internal static class DefaultRenderPassComposer
                 plan.Contains(RendererPassFlags.RayTracedReflections);
             if (plan.Contains(RendererPassFlags.MainGeometry))
             {
-                recipe.Add(new MainGeometryPass(options, enableHdrUav: rayTracingEnabled || plan.Contains(RendererPassFlags.DynamicLighting)));
+                recipe.Add(new MainGeometryPass(options, enableHdrUav: rayTracingEnabled ||
+                    plan.Contains(RendererPassFlags.DynamicLighting | RendererPassFlags.Atmosphere)));
             }
             if (plan.Contains(RendererPassFlags.Outline))
             {
@@ -114,6 +115,10 @@ internal static class DefaultRenderPassComposer
             if (plan.Contains(RendererPassFlags.TransparentForward))
             {
                 recipe.Add(new TransparentForwardPass(options));
+            }
+            if (plan.Contains(RendererPassFlags.Atmosphere))
+            {
+                recipe.Add(new AtmospherePass());
             }
             if (plan.Contains(RendererPassFlags.Ssr))
             {

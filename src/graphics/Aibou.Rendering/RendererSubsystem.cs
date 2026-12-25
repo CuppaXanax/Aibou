@@ -417,6 +417,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
             {
                 taa.ResetHistory();
             }
+            else if (pass is AtmospherePass atmosphere)
+            {
+                atmosphere.ResetHistory();
+            }
         }
     }
 

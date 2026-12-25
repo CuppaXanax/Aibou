@@ -209,6 +209,9 @@ public sealed class RendererOptions
     /// <summary>Enables the desktop HDR resolve for views with an attached dynamic lighting renderer.</summary>
     public bool EnableDynamicLighting { get; set; }
 
+    /// <summary>Includes the desktop physical sky and volume pass. Activate with RenderScene.Atmosphere.Enabled.</summary>
+    public bool EnableAtmosphere { get; set; }
+
     /// <summary>Gets or sets the surface normal and minimum-distance bias in world units for hardware shadow rays.</summary>
     public float RtShadowBias { get; set; } = 0.02f;
 

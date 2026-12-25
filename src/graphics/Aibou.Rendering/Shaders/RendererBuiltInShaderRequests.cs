@@ -128,6 +128,11 @@ public static class RendererBuiltInShaderRequests
             requests.Add(DynamicLightingShader.Module.CreateShaderCompileRequest(
                 target, DynamicLightingShader.Entries.DynamicLightingCS, "AibouDynamicLightingCS"));
         }
+        if (plan.Contains(RendererPassFlags.Atmosphere))
+        {
+            requests.Add(AtmosphereShader.Module.CreateShaderCompileRequest(
+                target, AtmosphereShader.Entries.AtmosphereCS, "AibouAtmosphereCS"));
+        }
         foreach (var effect in Effects)
         {
             if (plan.Contains(effect.Flag))

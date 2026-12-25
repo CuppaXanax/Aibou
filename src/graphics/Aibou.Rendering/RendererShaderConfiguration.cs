@@ -51,6 +51,10 @@ public static class RendererShaderConfiguration
         {
             values["enableDynamicLighting"] = Bool(true);
         }
+        if (options.EnableAtmosphere)
+        {
+            values["enableAtmosphere"] = Bool(true);
+        }
 
         return new ReadOnlyDictionary<string, string>(values);
     }

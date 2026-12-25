@@ -2052,3 +2052,67 @@ Aibou.Rendering.Dynamic.DynamicSurface.Planar.init -> void
 Aibou.Rendering.RendererOptions.EnableDynamicLighting.get -> bool
 Aibou.Rendering.RendererOptions.EnableDynamicLighting.set -> void
 Aibou.Rendering.RenderScene.SetDynamicLighting(int viewIndex, Aibou.Rendering.Dynamic.DynamicLightingRenderer? lighting) -> void
+Aibou.Rendering.Lighting.AtmosphereSettings
+Aibou.Rendering.Lighting.AtmosphereSettings.Aerosol.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.Aerosol.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.Anisotropy.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.Anisotropy.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.AtmosphereSettings() -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudBase.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudBase.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudCoverage.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudCoverage.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudExtinction.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudExtinction.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudScale.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudScale.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudThickness.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudThickness.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.DayIblIntensity.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.DayIblIntensity.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.Enabled.get -> bool
+Aibou.Rendering.Lighting.AtmosphereSettings.Enabled.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.FogAlbedo.get -> System.Numerics.Vector3
+Aibou.Rendering.Lighting.AtmosphereSettings.FogAlbedo.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.FogExtinction.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.FogExtinction.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.FogScaleHeight.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.FogScaleHeight.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.HistoryWeight.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.HistoryWeight.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.MaxDistance.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.MaxDistance.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.NightNits.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.NightNits.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.SeaLevel.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.SeaLevel.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.SolarLux.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.SolarLux.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.Steps.get -> int
+Aibou.Rendering.Lighting.AtmosphereSettings.Steps.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.Volumes.get -> System.Collections.Generic.List<Aibou.Rendering.Lighting.AtmosphereVolume>!
+Aibou.Rendering.Lighting.AtmosphereSettings.Wind.get -> System.Numerics.Vector3
+Aibou.Rendering.Lighting.AtmosphereSettings.Wind.set -> void
+Aibou.Rendering.Lighting.AtmosphereVolume
+Aibou.Rendering.Lighting.AtmosphereVolume.Albedo.get -> System.Numerics.Vector3
+Aibou.Rendering.Lighting.AtmosphereVolume.Albedo.init -> void
+Aibou.Rendering.Lighting.AtmosphereVolume.AtmosphereVolume() -> void
+Aibou.Rendering.Lighting.AtmosphereVolume.AtmosphereVolume(System.Numerics.Vector3 Center, System.Numerics.Vector3 HalfExtent, float Extinction, System.Numerics.Vector3 Albedo, float Edge = 0.1, float NoiseScale = 0, float NoiseAmount = 0) -> void
+Aibou.Rendering.Lighting.AtmosphereVolume.Center.get -> System.Numerics.Vector3
+Aibou.Rendering.Lighting.AtmosphereVolume.Center.init -> void
+Aibou.Rendering.Lighting.AtmosphereVolume.Edge.get -> float
+Aibou.Rendering.Lighting.AtmosphereVolume.Edge.init -> void
+Aibou.Rendering.Lighting.AtmosphereVolume.Extinction.get -> float
+Aibou.Rendering.Lighting.AtmosphereVolume.Extinction.init -> void
+Aibou.Rendering.Lighting.AtmosphereVolume.HalfExtent.get -> System.Numerics.Vector3
+Aibou.Rendering.Lighting.AtmosphereVolume.HalfExtent.init -> void
+Aibou.Rendering.Lighting.AtmosphereVolume.NoiseAmount.get -> float
+Aibou.Rendering.Lighting.AtmosphereVolume.NoiseAmount.init -> void
+Aibou.Rendering.Lighting.AtmosphereVolume.NoiseScale.get -> float
+Aibou.Rendering.Lighting.AtmosphereVolume.NoiseScale.init -> void
+Aibou.Rendering.Lighting.SolarClock
+Aibou.Rendering.RendererOptions.EnableAtmosphere.get -> bool
+Aibou.Rendering.RendererOptions.EnableAtmosphere.set -> void
+Aibou.Rendering.RenderScene.Atmosphere.get -> Aibou.Rendering.Lighting.AtmosphereSettings!
+static Aibou.Rendering.Lighting.SolarClock.Apply(Aibou.Rendering.RenderScene! scene, float solarHour, float latitudeDegrees, int dayOfYear) -> void
+static Aibou.Rendering.Lighting.SolarClock.DirectionToSun(float solarHour, float latitudeDegrees, int dayOfYear) -> System.Numerics.Vector3
