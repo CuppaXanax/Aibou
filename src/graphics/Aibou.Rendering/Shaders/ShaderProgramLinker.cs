@@ -73,13 +73,44 @@ public static class ShaderProgramLinker
     public static IReadOnlyDictionary<string, string> ResolveSurfaceIncludes(
         ShaderAsset asset,
         RhiShaderTarget target)
+        => ResolveSurfaceIncludes(asset, target, passId: null);
+
+    internal static IReadOnlyDictionary<string, string> ResolveSurfaceIncludes(
+        ShaderAsset asset,
+        RhiShaderTarget target,
+        ShaderPassId passId)
+        => ResolveSurfaceIncludes(asset, target, (ShaderPassId?)passId);
+
+    private static Dictionary<string, string> ResolveSurfaceIncludes(
+        ShaderAsset asset,
+        RhiShaderTarget target,
+        ShaderPassId? passId)
     {
         ArgumentNullException.ThrowIfNull(asset);
 
         var includes = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (string.IsNullOrWhiteSpace(asset.SurfacePath))
+        if (!string.IsNullOrWhiteSpace(asset.SurfacePath))
         {
+            if (!target.IsHlsl && !target.IsWgsl)
+            {
+                throw new NotSupportedException($"Shader target language '{target.Language}' is not supported.");
+            }
+
+            string surfacePath = ShaderLibrary.ResolveSurfacePath(asset.SurfacePath, target.IsWgsl);
+            includes.Add("AibouSurface", surfacePath);
+        }
+
+        if (!HasSurfaceHooks(asset))
+        {
+            includes.Add("AibouSurfaceModule", string.Empty);
             return includes;
+        }
+
+        EnsureSurfaceHooksSupported(asset, passId);
+        if (string.IsNullOrWhiteSpace(asset.SurfaceModulePath))
+        {
+            throw new InvalidOperationException(
+                $"Shader asset '{asset.Name}' declares surface hooks or a light evaluator but has no generated surface module.");
         }
 
         if (!target.IsHlsl && !target.IsWgsl)
@@ -87,9 +118,90 @@ public static class ShaderProgramLinker
             throw new NotSupportedException($"Shader target language '{target.Language}' is not supported.");
         }
 
-        string surfacePath = ShaderLibrary.ResolveSurfacePath(asset.SurfacePath, target.IsWgsl);
-        includes.Add("AibouSurface", surfacePath);
+        string modulePath = ShaderLibrary.ResolveSurfacePath(asset.SurfaceModulePath, target.IsWgsl);
+        includes.Add("AibouSurfaceModule", modulePath);
         return includes;
+    }
+
+    internal static void AddSurfaceHookDefines(
+        ShaderAsset asset,
+        ShaderPassId passId,
+        RhiShaderTarget target,
+        HashSet<string> defines)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        ArgumentNullException.ThrowIfNull(defines);
+        if (!HasSurfaceHooks(asset))
+        {
+            return;
+        }
+
+        EnsureSurfaceHooksSupported(asset, passId);
+        if (string.IsNullOrWhiteSpace(asset.SurfaceModulePath))
+        {
+            throw new InvalidOperationException(
+                $"Shader asset '{asset.Name}' declares surface hooks or a light evaluator but has no generated surface module.");
+        }
+
+        string? moduleFingerprint = target.IsWgsl
+            ? asset.WgslSurfaceModuleFingerprint
+            : target.IsHlsl
+                ? asset.HlslSurfaceModuleFingerprint
+                : null;
+        if (string.IsNullOrWhiteSpace(moduleFingerprint))
+        {
+            throw new InvalidOperationException(
+                $"Shader asset '{asset.Name}' has no target-specific generated surface module fingerprint for '{target.Language}'.");
+        }
+
+        if (asset.MaxDisplacement > 0.0f)
+        {
+            defines.Add("AIBOU_VERTEX_MODIFIER");
+        }
+
+        if (asset.HasCoverage)
+        {
+            defines.Add("AIBOU_COVERAGE");
+        }
+
+        if (asset.HasEvaluator)
+        {
+            defines.Add("AIBOU_SURFACE_EVALUATOR");
+        }
+
+        if (asset.HasLightEvaluator)
+        {
+            defines.Add("AIBOU_LIGHT_EVALUATOR");
+        }
+    }
+
+    internal static bool HasSurfaceHooks(ShaderAsset asset) =>
+        asset.MaxDisplacement > 0.0f || asset.HasCoverage || asset.HasLightEvaluator;
+
+    private static void EnsureSurfaceHooksSupported(ShaderAsset asset, ShaderPassId? passId)
+    {
+        if (passId is null)
+        {
+            return;
+        }
+
+        if (passId == ShaderPassId.MeshletForward)
+        {
+            throw new NotSupportedException(
+                $"Shader asset '{asset.Name}' uses surface hooks or a light evaluator, but the MeshletForward pass does not support them.");
+        }
+
+        if (passId is not (
+            ShaderPassId.ForwardMain or
+            ShaderPassId.Transparent or
+            ShaderPassId.ShadowCaster or
+            ShaderPassId.RsmCaster or
+            ShaderPassId.Outline or
+            ShaderPassId.DepthPrePass))
+        {
+            throw new NotSupportedException(
+                $"Shader asset '{asset.Name}' uses surface hooks or a light evaluator, but pass '{passId}' does not support them.");
+        }
     }
 
     /// <summary>Returns the minimum stable compile profile needed for a linked stage.</summary>
@@ -105,6 +217,7 @@ public static class ShaderProgramLinker
 
     internal static ShaderProgramKey? CreateProgramKey(
         ShaderAsset asset,
+        ShaderPassId passId,
         ShaderPassSource pass,
         in ShaderPermutationKey permutation,
         RhiShaderTarget target,
@@ -149,10 +262,36 @@ public static class ShaderProgramLinker
 
             dependencyParts.Add(surfaceFingerprint);
         }
+        bool hasSurfaceHooks = HasSurfaceHooks(asset);
+        if (hasSurfaceHooks)
+        {
+            if (string.IsNullOrWhiteSpace(asset.SurfaceModulePath))
+            {
+                return null;
+            }
+
+            string? moduleFingerprint = target.IsWgsl
+                ? asset.WgslSurfaceModuleFingerprint
+                : target.IsHlsl
+                    ? asset.HlslSurfaceModuleFingerprint
+                    : null;
+            if (moduleFingerprint is null)
+            {
+                return null;
+            }
+
+            dependencyParts.Add(asset.SurfaceModulePath);
+            dependencyParts.Add(moduleFingerprint);
+            dependencyParts.Add(passId.ToString());
+            dependencyParts.Add(pass.LogicalPath);
+        }
 
         return new ShaderProgramKey(
             metadata.ProgramIdentity,
-            FormattableString.Invariant($"features={permutation.Features:X8};shading={permutation.ShadingModel:X2}"),
+            hasSurfaceHooks
+                ? FormattableString.Invariant(
+                    $"features={permutation.Features:X8};shading={permutation.ShadingModel:X2};modifier={asset.MaxDisplacement > 0.0f};coverage={asset.HasCoverage};maxDisplacement={asset.MaxDisplacement:R};evaluator={asset.HasEvaluator};lightEvaluator={asset.HasLightEvaluator}")
+                : FormattableString.Invariant($"features={permutation.Features:X8};shading={permutation.ShadingModel:X2}"),
             target.IsWgsl ? "wgsl" : "hlsl",
             targetProfile,
             metadata.LayoutFingerprint,

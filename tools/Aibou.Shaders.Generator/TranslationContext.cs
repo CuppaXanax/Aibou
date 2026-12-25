@@ -344,6 +344,7 @@ namespace Aibou.Shaders.Generator
                     case "GpuStructuredBuffer`1": return Generic(ShaderTypeKind.StructuredBuffer, named);
                     case "GpuRwStructuredBuffer`1": return Generic(ShaderTypeKind.RwStructuredBuffer, named);
                     case "GpuAccelerationStructure": return new ShaderType(ShaderTypeKind.AccelerationStructure, type);
+                    case "SurfaceValues":
                     case "RayQueryHit": return new ShaderType(ShaderTypeKind.Struct, type);
                     case "GpuBindlessArray`1": return Generic(ShaderTypeKind.Bindless, named);
                     case "GpuArray`1": return Generic(ShaderTypeKind.FixedArray, named);

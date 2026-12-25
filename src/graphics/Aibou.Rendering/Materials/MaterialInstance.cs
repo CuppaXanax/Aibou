@@ -21,6 +21,7 @@ public sealed class MaterialInstance
 
     private readonly AssetHandle<AibouTexture>[] _assetTextures = new AssetHandle<AibouTexture>[8];
     private BoundTextureVersionArray _boundTextureVersions;
+    private uint _customOverrideMask;
 
     /// <summary>
     /// Gets the content texture handle cached at material creation.
@@ -77,6 +78,10 @@ public sealed class MaterialInstance
     /// Backing custom scalar buffer uploaded into <c>FrameConstants.MaterialCustom</c>.
     /// </summary>
     public MaterialCustomArray CustomData;
+
+    internal uint CustomOverrideMask => _customOverrideMask;
+
+    internal void ClearCustomOverrides() => _customOverrideMask = 0;
 
     /// <summary>
     /// Gets the parent material template.
@@ -456,6 +461,7 @@ public sealed class MaterialInstance
         {
             ref byte baseRef = ref Unsafe.As<MaterialCustomArray, byte>(ref CustomData);
             Unsafe.WriteUnaligned(ref Unsafe.Add(ref baseRef, id.ByteOffset), value);
+            _customOverrideMask |= 1u << id.Index;
             Version++;
         }
     }
@@ -471,6 +477,7 @@ public sealed class MaterialInstance
         if (id.Kind == MaterialParamKind.CustomVector && (uint)id.Index < 4u)
         {
             CustomData[id.Index] = value;
+            _customOverrideMask |= 0xFu << (id.Index * 4);
             Version++;
             return;
         }

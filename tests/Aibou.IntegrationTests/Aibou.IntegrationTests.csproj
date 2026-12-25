@@ -3,6 +3,8 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
+  <Import Project="..\..\samples\Materials\Clay\ClayMaterial.props" />
+  <Import Project="..\..\samples\Materials\Enamel\Enamel.props" />
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4">
       <PrivateAssets>all</PrivateAssets>
@@ -16,6 +18,8 @@
     <Compile Include="..\Aibou.UnitTests\AllocationGate.cs" Link="AllocationGate.cs" />
     <Compile Include="..\Aibou.UnitTests\ShaderGraphTestGraphs.cs" Link="ShaderGraphTestGraphs.cs" />
     <Compile Include="..\Aibou.UnitTests\ShaderGraphTestEmitters.cs" Link="ShaderGraphTestEmitters.cs" />
+    <Compile Include="..\packaged-sdk\Fixtures\ShaderLibrary\GlazePigment.cs" Link="GlazePigment.cs" />
+    <Compile Include="..\packaged-sdk\Fixtures\ShaderLibrary\GlazeShader.cs" Link="GlazeShader.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\tools\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

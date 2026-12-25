@@ -26,6 +26,9 @@ internal static partial class ForwardShadingModule
     {
         SurfaceInput si = default;
         si.WorldPos = input.WorldPos;
+        si.RestPosition = input.RestPosition;
+        si.ObjectPosition = input.ObjectPosition;
+        si.RestNormal = input.RestNormal;
         si.WorldNormal = Normalize(input.WorldNormal);
         if (ShaderDefines.IsDefined("AIBOU_DOUBLE_SIDED"))
         {

@@ -422,7 +422,7 @@ internal static partial class BindingsModule
         /// <summary>The directional light color (xyz) and intensity (w).</summary>
         public Float4 LightColor;
 
-        /// <summary>The local light count (x), the no-motion-vectors flag (y), and the time in seconds (z).</summary>
+        /// <summary>The local light count (x), the no-motion-vectors flag (y), the current time (z), and the previous time (w).</summary>
         public Float4 LocalLightCounts;
 
         /// <summary>Inverse render-target dimensions (xy) and render-target dimensions (zw).</summary>
@@ -439,6 +439,9 @@ internal static partial class BindingsModule
 
         /// <summary>The depth-cue target color in RGB.</summary>
         public Float4 FogColor;
+
+        /// <summary>The frame feature flags; x indicates clustered local lighting.</summary>
+        public Float4 FrameOptions;
     }
 
     /// <summary>Per-object transform, custom material data, morph weights, and stylized rendering parameters.</summary>
@@ -516,6 +519,18 @@ internal static partial class BindingsModule
 
         /// <summary>First continuation record after the eight inline morphs in the same object buffer.</summary>
         public uint MorphPageBase;
+
+        /// <summary>Nonzero when the previous rendered frame contains valid motion history for this object.</summary>
+        public uint HasMotionHistory;
+
+        /// <summary>Object-data stride padding.</summary>
+        public uint MotionHistoryPadding0;
+
+        /// <summary>Object-data stride padding.</summary>
+        public uint MotionHistoryPadding1;
+
+        /// <summary>Object-data stride padding.</summary>
+        public uint MotionHistoryPadding2;
     }
 
     /// <summary>Cascaded shadow, sky, IBL, and probe GI constants.</summary>

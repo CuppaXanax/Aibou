@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Content.VirtualGeometry;
 using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.VirtualGeometry;
@@ -65,8 +66,29 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     }
 
     /// <summary>Initializes this subsystem with the host services before its first tick.</summary>
-    public void Initialize(IRhiDevice device, IShaderCompiler compiler, VirtualGeometryMesh dagMesh, int maxResidentPages = 0)
+    public void Initialize(IRhiDevice device, IShaderCompiler compiler, VirtualGeometryMesh dagMesh, int maxResidentPages = 0) =>
+        Initialize(device, compiler, dagMesh, maxResidentPages, materialShader: null);
+
+    /// <summary>
+    /// Initializes this pass for a material shader, rejecting surface hooks that the visibility-buffer path cannot evaluate.
+    /// </summary>
+    public void Initialize(
+        IRhiDevice device,
+        IShaderCompiler compiler,
+        VirtualGeometryMesh dagMesh,
+        int maxResidentPages,
+        ShaderAsset? materialShader)
     {
+        if (materialShader is not null &&
+            (materialShader.MaxDisplacement > 0f ||
+             materialShader.HasCoverage ||
+             materialShader.HasEvaluator ||
+             materialShader.HasLightEvaluator))
+        {
+            throw new NotSupportedException(
+                $"Virtualized geometry does not evaluate vertex modifiers, material coverage, or light evaluators for '{materialShader.Name}'.");
+        }
+
         _device = device;
         _clusterCount = (uint)dagMesh.Clusters.Length;
 

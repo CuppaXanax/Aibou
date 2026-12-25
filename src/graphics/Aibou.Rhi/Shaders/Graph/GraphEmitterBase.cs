@@ -43,6 +43,28 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
     public abstract void Begin(StringBuilder sb, ShaderGraph graph, bool retro);
     /// <summary>Ends the surface function.</summary>
     public void EndSurface(StringBuilder sb) => sb.Append("    return s;\n}\n");
+
+    internal static void ApplySurfaceEvaluator(StringBuilder sb, ShaderTargetLanguage language)
+    {
+        sb.Append(language == ShaderTargetLanguage.Hlsl
+            ? "    SurfaceValues authored;\n"
+            : "    var authored : SurfaceValues;\n");
+        sb.Append("    authored.TexCoord = i.TexCoord;\n")
+          .Append("    authored.RestPosition = i.RestPosition;\n")
+          .Append("    authored.ObjectPosition = i.ObjectPosition;\n")
+          .Append("    authored.RestNormal = i.RestNormal;\n")
+          .Append("    authored.Custom0 = objectData[i.ObjectIndex].MaterialCustom[0];\n")
+          .Append("    authored.Custom1 = objectData[i.ObjectIndex].MaterialCustom[1];\n")
+          .Append("    authored.Custom2 = objectData[i.ObjectIndex].MaterialCustom[2];\n")
+          .Append("    authored.Custom3 = objectData[i.ObjectIndex].MaterialCustom[3];\n")
+          .Append("    authored.BaseColor = s.BaseColor;\n")
+          .Append("    authored.Normal = s.Normal;\n")
+          .Append("    authored.Roughness = s.Roughness;\n")
+          .Append("    authored = Evaluate(authored);\n")
+          .Append("    s.BaseColor = authored.BaseColor;\n")
+          .Append("    s.Normal = normalize(authored.Normal);\n")
+          .Append("    s.Roughness = clamp(authored.Roughness, 0.04, 1.0);\n");
+    }
     /// <summary>Ends a PostProcess function.</summary>
     public void EndPostProcess(StringBuilder sb) => sb.Append("}\n");
     /// <summary>Begins the optional custom lighting function.</summary>

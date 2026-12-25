@@ -156,7 +156,7 @@ public
 #endif
 sealed class ShaderContract
 {
-    public const int CurrentSchemaVersion = 4;
+    public const int CurrentSchemaVersion = 5;
 
     public ShaderContract(
         string assetId,
@@ -491,12 +491,90 @@ sealed class ShaderSurfaceDescriptor
         IReadOnlyList<string>? programIds = null,
         ShaderSurfaceFamily family = ShaderSurfaceFamily.None,
         IReadOnlyList<ShaderSurfacePassDescriptor>? passes = null)
+        : this(assetId, name, programIds, family, passes, hasEvaluator: false, maxDisplacement: 0.0f, hasCoverage: false, hasLightEvaluator: false)
+    {
+    }
+
+    public ShaderSurfaceDescriptor(
+        string assetId,
+        string name,
+        IReadOnlyList<string>? programIds,
+        ShaderSurfaceFamily family,
+        IReadOnlyList<ShaderSurfacePassDescriptor>? passes,
+        bool hasEvaluator)
+        : this(assetId, name, programIds, family, passes, hasEvaluator, maxDisplacement: 0.0f, hasCoverage: false, hasLightEvaluator: false)
+    {
+    }
+
+    public ShaderSurfaceDescriptor(
+        string assetId,
+        string name,
+        IReadOnlyList<string>? programIds,
+        ShaderSurfaceFamily family,
+        IReadOnlyList<ShaderSurfacePassDescriptor>? passes,
+        bool hasEvaluator,
+        float maxDisplacement,
+        bool hasCoverage,
+        int layoutVersion,
+        IReadOnlyList<ShaderSurfaceParameterDescriptor>? parameters)
+        : this(assetId, name, programIds, family, passes, hasEvaluator, maxDisplacement, hasCoverage,
+            hasLightEvaluator: false, layoutVersion: layoutVersion, parameters: parameters, usesCustom0Texture: false)
+    {
+    }
+
+    public ShaderSurfaceDescriptor(
+        string assetId,
+        string name,
+        IReadOnlyList<string>? programIds,
+        ShaderSurfaceFamily family,
+        IReadOnlyList<ShaderSurfacePassDescriptor>? passes,
+        bool hasEvaluator,
+        float maxDisplacement,
+        bool hasCoverage)
+        : this(assetId, name, programIds, family, passes, hasEvaluator, maxDisplacement, hasCoverage, hasLightEvaluator: false)
+    {
+    }
+
+    public ShaderSurfaceDescriptor(
+        string assetId,
+        string name,
+        IReadOnlyList<string>? programIds,
+        ShaderSurfaceFamily family,
+        IReadOnlyList<ShaderSurfacePassDescriptor>? passes,
+        bool hasEvaluator,
+        float maxDisplacement,
+        bool hasCoverage,
+        bool hasLightEvaluator = false)
+        : this(assetId, name, programIds, family, passes, hasEvaluator, maxDisplacement, hasCoverage, hasLightEvaluator, 1, null)
+    {
+    }
+
+    public ShaderSurfaceDescriptor(
+        string assetId,
+        string name,
+        IReadOnlyList<string>? programIds,
+        ShaderSurfaceFamily family,
+        IReadOnlyList<ShaderSurfacePassDescriptor>? passes,
+        bool hasEvaluator,
+        float maxDisplacement,
+        bool hasCoverage,
+        bool hasLightEvaluator,
+        int layoutVersion,
+        IReadOnlyList<ShaderSurfaceParameterDescriptor>? parameters,
+        bool usesCustom0Texture = false)
     {
         AssetId = assetId ?? throw new ArgumentNullException(nameof(assetId));
         Name = name ?? throw new ArgumentNullException(nameof(name));
         ProgramIds = programIds is null ? Array.Empty<string>() : Array.AsReadOnly(programIds.ToArray());
         Family = family;
         Passes = passes is null ? Array.Empty<ShaderSurfacePassDescriptor>() : Array.AsReadOnly(passes.ToArray());
+        HasEvaluator = hasEvaluator;
+        MaxDisplacement = maxDisplacement;
+        HasCoverage = hasCoverage;
+        HasLightEvaluator = hasLightEvaluator;
+        LayoutVersion = layoutVersion;
+        Parameters = parameters is null ? Array.Empty<ShaderSurfaceParameterDescriptor>() : Array.AsReadOnly(parameters.ToArray());
+        UsesCustom0Texture = usesCustom0Texture;
     }
 
     public string AssetId { get; }
@@ -504,6 +582,103 @@ sealed class ShaderSurfaceDescriptor
     public IReadOnlyList<string> ProgramIds { get; }
     public ShaderSurfaceFamily Family { get; }
     public IReadOnlyList<ShaderSurfacePassDescriptor> Passes { get; }
+    public bool HasEvaluator { get; }
+    public float MaxDisplacement { get; }
+    public bool HasCoverage { get; }
+    public bool HasLightEvaluator { get; }
+    public int LayoutVersion { get; }
+    public IReadOnlyList<ShaderSurfaceParameterDescriptor> Parameters { get; }
+    public bool UsesCustom0Texture { get; }
+}
+
+#if NETSTANDARD2_0
+internal
+#else
+public
+#endif
+sealed class ShaderSurfaceParameterDescriptor
+{
+    public ShaderSurfaceParameterDescriptor(
+        string name,
+        int row,
+        bool isVector,
+        float x,
+        float y,
+        float z,
+        float w)
+    {
+        Name = name ?? throw new ArgumentNullException(nameof(name));
+        Row = row;
+        IsVector = isVector;
+        X = x;
+        Y = y;
+        Z = z;
+        W = w;
+    }
+
+    public string Name { get; }
+    public int Row { get; }
+    public bool IsVector { get; }
+    public float X { get; }
+    public float Y { get; }
+    public float Z { get; }
+    public float W { get; }
+}
+
+#if NETSTANDARD2_0
+internal
+#else
+public
+#endif
+static class ShaderSurfaceParameterRules
+{
+    private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "baseColor",
+        "metallic",
+        "roughness",
+        "normalScale",
+        "occlusionStrength",
+        "emissive",
+        "emissiveCutoff",
+        "emissiveStrength",
+        "shadeColor",
+        "shadeShift",
+        "toony",
+        "rimColor",
+        "rimPower",
+        "outlineWidth",
+        "outlineMinPixelWidth",
+        "outlineColor",
+        "normal",
+        "metalRough",
+        "occlusion",
+        "ramp",
+        "ilm",
+        "sdfFace",
+        "custom0",
+        "custom1",
+        "custom2",
+        "custom3",
+        "toonLighting",
+        "toonUnlitExposure",
+        "toonUnlitShade",
+        "subsurfaceProfile",
+        "subsurfaceColor",
+        "subsurfaceStrength",
+        "subsurfaceThickness",
+        "subsurfaceWrap",
+        "subsurfaceTransmission",
+        "subsurfaceFocus",
+        "subsurfaceDistortion",
+        "subsurfaceDepth",
+        "subsurfaceRadius",
+    };
+
+    /// <summary>Determines whether a name is reserved for a built-in material parameter or row.</summary>
+    /// <param name="name">The proposed surface parameter name.</param>
+    /// <returns><see langword="true"/> if the name is reserved; otherwise <see langword="false"/>.</returns>
+    public static bool IsReservedName(string name) => ReservedNames.Contains(name);
 }
 
 #if NETSTANDARD2_0

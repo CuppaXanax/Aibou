@@ -3,6 +3,7 @@ using Aibou.Core.Deformation;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core;
+using Aibou.Rendering.Materials;
 
 namespace Aibou.Rendering;
 
@@ -17,10 +18,15 @@ public struct RenderInstance
     public AssetHandle<AibouMesh> Mesh;
     /// <summary>The material.</summary>
     public AssetHandle<AibouMaterial> Material;
+    internal MaterialCustomArray MaterialCustomOverrides;
+    internal byte MaterialCustomOverrideMask;
+    internal byte MaterialCustomScalarOverrideMask;
     /// <summary>The world matrix.</summary>
     public Matrix4x4 WorldMatrix;
     /// <summary>The previous world matrix.</summary>
     public Matrix4x4 PreviousWorldMatrix;
+    /// <summary>Whether this instance has a previous rendered pose suitable for motion vectors.</summary>
+    internal bool HasMotionHistory;
     /// <summary>The deformation.</summary>
     public DeformationHandle Deformation;
     /// <summary>The LOD bias.</summary>

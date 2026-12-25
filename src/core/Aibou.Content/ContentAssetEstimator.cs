@@ -7,6 +7,7 @@ internal static class ContentAssetEstimator
     internal static long Estimate(AibouMaterial asset) =>
         96L + StringBytes(asset.Name) + StringBytes(asset.ShaderTemplate) +
         (asset.ShaderSurfaceContractId.HasValue ? 32L : 0L) +
+        sizeof(int) +
         (asset.FeatureOverrides?.Sum(StringBytes) ?? 0) +
         asset.Scalars.Sum(pair => StringBytes(pair.Key) + sizeof(float) + 24L) +
         asset.Vectors.Sum(pair => StringBytes(pair.Key) + 16L + 24L) +

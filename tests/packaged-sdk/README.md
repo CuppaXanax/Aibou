@@ -48,6 +48,77 @@ D3D12 and Vulkan archives and selects the Vulkan archive for replay. Linux
 requires a native Vulkan runner, and browser runs a published WebGPU/WASM game
 in Edge and checks pixels rendered by its UI shader.
 
+Use `-SurfaceReplay` for the native installed-SDK surface fixture. It cooks
+`SurfaceContent`, then replays its packaged shader archive through the selected
+D3D12 or Vulkan RHI with the runtime shader compiler hidden after normal,
+no-build, trimmed, and NativeAOT publishes. It also changes only the referenced
+M3 helper source. After AOT, it repeats the unchanged normal publish with the
+same arguments and requires the default pixel to match; it then edits only the
+helper, republishes with those identical arguments, and requires an RGB pixel
+change.
+Each replay checks the selected packaged profile metadata and verifies that a
+missing archive variant fails with the recook diagnostic instead of compiling
+at runtime.
+Pass `-SurfaceReplayQuick` with `-SurfaceReplay` to run only the normal publish
+when iterating locally. The cooked renderer settings explicitly match the
+replay's `RendererOptions`; strict archive configuration validation remains
+enabled. Its probes compare pigment separation and a tilted normal against a
+stock material. The highlight is a matched 5x5 luma average at pixels
+78–82/78–82, entirely inside the polished UV quadrant. Stock and glaze both use
+base color `(0.8, 0.8, 0.8)`, metallic `1`, and roughness `0.85`; the authored
+surface lowers roughness to `0.12`. A separate point-lit pass places a radius-6,
+intensity-4 white light at `(0.55, -0.55, 1)` and requires the glaze patch to
+gain at least 20 luma. The second Standard material uses all three surface
+hooks: a red surface evaluator, a bounded horizontal vertex offset, and a
+coverage hole with a `0.5` alpha cutoff. Interior probes check its red pigment,
+the hole against the clear background, and displaced geometry beyond the
+stock silhouette. The red-pigment check exercises the generated
+`Evaluate(authored)` call; cooking and replay compile the combined shader
+module, so a duplicate evaluator definition fails before the replay passes.
+The hook shader is compiled only for `-SurfaceReplay`; the ordinary native
+replay library build excludes it.
+
+The surface replay also references `M3ShaderLibrary` as a second installed-SDK
+project. Its `SurfaceReplayM3Shader` samples the material's `custom0` texture,
+combines that pigment with typed `Tint` and `FinishRoughness` parameters
+(distinct from the built-in `roughness` slot), and supplies a direct-light
+evaluator. Authored parameter defaults are read back without
+overrides; generated `Parameters.SetTint` / `SetFinishRoughness` and
+`ClearTint` / `ClearFinishRoughness` accessors exercise per-instance overrides
+and clearing.
+Separate material assets prove serialized `vectors.custom0` and
+`custom.custom1` overrides survive the cook and publish.
+The same live scene instance switches PBR -> the registered M3 custom surface
+-> its original material through `MaterialProfileOverrides`; readbacks require
+the PBR pixel to change and both custom-profile and restored pixels to match
+the original exactly.
+Side-by-side same-material instances must read back as distinct red and blue
+pigments, and matched neutral instances must show the scalar roughness
+difference in direct light. A neutral M3 instance is compared against an
+otherwise matched stock Standard material to catch a missing custom light
+response. `SurfaceReplayM3Shader` is the shader class to use when validating
+this fixture with Naga. Run the Windows backends separately with distinct
+fixture roots and a fresh package feed:
+
+```powershell
+$runId = [guid]::NewGuid().ToString('N')
+$feed = Join-Path $HOME "aibou-sdk-surface-feed-$runId"
+$dependencies = "$HOME\.nuget\packages"
+dotnet msbuild tools\Aibou.Packages.proj -t:PackAll `
+  -p:Configuration=Release -p:PackageOutputPath=$feed
+pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+  -Platform windows -Backend D3D12 -PackageFeed $feed `
+  -FixtureRoot (Join-Path $HOME "aibou-sdk-surface-d3d12-$runId") `
+  -DependencySource $dependencies -SurfaceReplay
+pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+  -Platform windows -Backend Vulkan -PackageFeed $feed `
+  -FixtureRoot (Join-Path $HOME "aibou-sdk-surface-vulkan-$runId") `
+  -DependencySource $dependencies -SurfaceReplay
+```
+
+DXC must be on `PATH`, or pass `-DxcPath <path-to-dxc.exe>` to each harness
+invocation.
+
 The dedicated workflow uses `windows-latest` for D3D12 WARP and requires
 self-hosted `windows/x64/vulkan/native-gpu`, `linux/x64/vulkan`, and
 `windows/x64/webgpu` runners for native Vulkan and WebGPU. It does not count

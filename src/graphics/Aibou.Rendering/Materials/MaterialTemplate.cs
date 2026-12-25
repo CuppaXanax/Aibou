@@ -17,6 +17,8 @@ public sealed class MaterialTemplate
     private readonly Dictionary<string, MaterialTextureSlot> _textureSlots = new(StringComparer.OrdinalIgnoreCase);
     private MaterialCustomArray _defaultCustomData;
     private uint _usedCustomScalars;
+    private uint _surfaceRows;
+    private uint _surfaceVectorRows;
 
     /// <summary>
     /// Gets the unique template name (for example <c>Aibou/Standard</c>).
@@ -49,9 +51,12 @@ public sealed class MaterialTemplate
     /// <summary>Gets the stable surface reference used to create this template, if one was supplied.</summary>
     public ShaderSurfaceReference? Surface { get; private init; }
 
+    /// <summary>Gets the version of the typed surface parameter layout, or 1 for templates without a typed surface.</summary>
+    public int SurfaceLayoutVersion { get; private set; } = 1;
+
     /// <summary>
     /// Gets the default custom parameter values for instances created from this template. Parameters declared by the
-    /// <see cref="ShaderAsset.Graph"/> of <see cref="Shader"/> are initialized to their declared defaults.
+    /// <see cref="ShaderAsset.Graph"/> of <see cref="Shader"/> or by the typed surface layout are initialized to their declared defaults.
     /// </summary>
     /// <remarks>
     /// Numeric graph parameters resolve through <see cref="TryGetParameterId"/> and take precedence over built-in parameters
@@ -98,8 +103,11 @@ public sealed class MaterialTemplate
         SupportedFeatures = source.SupportedFeatures;
         DefaultParams = source.DefaultParams;
         Surface = source.Surface;
+        SurfaceLayoutVersion = source.SurfaceLayoutVersion;
         _defaultCustomData = source._defaultCustomData;
         _usedCustomScalars = source._usedCustomScalars;
+        _surfaceRows = source._surfaceRows;
+        _surfaceVectorRows = source._surfaceVectorRows;
         foreach (KeyValuePair<string, MaterialParamId> parameter in source._params)
         {
             _params[parameter.Key] = parameter.Value;
@@ -122,7 +130,21 @@ public sealed class MaterialTemplate
 
         ShaderAsset shader = resolver.ResolveSurface(surface)
             ?? throw new InvalidOperationException($"The surface reference '{surface.SurfaceId:D}' could not be resolved.");
-        return new MaterialTemplate(shader.Name, shader, shader.DefaultShadingModel) { Surface = surface };
+        ShaderSurfaceDescriptor descriptor = resolver.ResolveSurfaceDescriptor(surface)
+            ?? throw new InvalidOperationException($"The surface descriptor '{surface.SurfaceId:D}' could not be resolved.");
+        if (descriptor.LayoutVersion < 1)
+        {
+            throw new InvalidDataException(
+                $"Shader surface '{descriptor.Name}' declares invalid layout version {descriptor.LayoutVersion}.");
+        }
+
+        var template = new MaterialTemplate(shader.Name, shader, shader.DefaultShadingModel)
+        {
+            Surface = surface,
+            SurfaceLayoutVersion = descriptor.LayoutVersion
+        };
+        template.RegisterSurfaceParams(descriptor.Parameters);
+        return template;
     }
 
     /// <summary>
@@ -166,6 +188,56 @@ public sealed class MaterialTemplate
         return new MaterialTemplate(this, shader);
     }
 
+    internal MaterialCustomArray UpdateSurfaceMetadata(ShaderSurfaceDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        if (Surface is null || descriptor.LayoutVersion < 1)
+        {
+            throw new InvalidOperationException("Only a typed surface template can update valid surface metadata.");
+        }
+
+        uint rows = 0;
+        uint vectorRows = 0;
+        foreach (ShaderSurfaceParameterDescriptor parameter in descriptor.Parameters)
+        {
+            if (parameter.Row is < 0 or > 3)
+            {
+                throw new InvalidDataException(
+                    $"Shader surface parameter '{parameter.Name}' has invalid custom row {parameter.Row}.");
+            }
+
+            rows |= 1u << parameter.Row;
+            if (parameter.IsVector)
+            {
+                vectorRows |= 1u << parameter.Row;
+            }
+        }
+
+        if (rows != _surfaceRows || vectorRows != _surfaceVectorRows)
+        {
+            throw new InvalidOperationException(
+                $"Shader surface '{descriptor.Name}' changed its custom parameter layout; register a new layout-compatible template.");
+        }
+
+        MaterialCustomArray previous = _defaultCustomData;
+        foreach (ShaderSurfaceParameterDescriptor parameter in descriptor.Parameters)
+        {
+            if (parameter.IsVector)
+            {
+                _defaultCustomData[parameter.Row] = new Vector4(parameter.X, parameter.Y, parameter.Z, parameter.W);
+            }
+            else
+            {
+                Vector4 row = _defaultCustomData[parameter.Row];
+                row.X = parameter.X;
+                _defaultCustomData[parameter.Row] = row;
+            }
+        }
+
+        SurfaceLayoutVersion = descriptor.LayoutVersion;
+        return previous;
+    }
+
     private void RegisterGraphParams(ShaderGraph graph)
     {
         foreach (ShaderGraphParameter parameter in graph.Parameters)
@@ -190,6 +262,60 @@ public sealed class MaterialTemplate
                 _params[parameter.Name] = new MaterialParamId(offset / 4, offset * sizeof(float), MaterialParamKind.CustomVector);
                 Unsafe.WriteUnaligned(ref Unsafe.As<float, byte>(ref Unsafe.Add(ref defaults, offset)), parameter.DefaultValue);
                 _usedCustomScalars |= 0xFu << offset;
+            }
+        }
+    }
+
+    private void RegisterSurfaceParams(IReadOnlyList<ShaderSurfaceParameterDescriptor> parameters)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        uint usedRows = 0;
+        foreach (ShaderSurfaceParameterDescriptor parameter in parameters)
+        {
+            bool reservedName = ShaderSurfaceParameterRules.IsReservedName(parameter.Name);
+            if (string.IsNullOrWhiteSpace(parameter.Name) ||
+                parameter.Row is < 0 or > 3 ||
+                reservedName ||
+                !names.Add(parameter.Name) ||
+                (usedRows & (1u << parameter.Row)) != 0 ||
+                !float.IsFinite(parameter.X) ||
+                !float.IsFinite(parameter.Y) ||
+                !float.IsFinite(parameter.Z) ||
+                !float.IsFinite(parameter.W))
+            {
+                if (reservedName)
+                {
+                    throw new InvalidDataException(
+                        $"Shader surface parameter '{parameter.Name}' collides with a reserved built-in material parameter. Rename it to a surface-specific name such as 'surface{parameter.Name}'.");
+                }
+
+                throw new InvalidDataException(
+                    $"Shader surface parameter '{parameter.Name}' has an invalid name, row, or default value.");
+            }
+
+            usedRows |= 1u << parameter.Row;
+            _surfaceRows |= 1u << parameter.Row;
+            if (parameter.IsVector)
+            {
+                _surfaceVectorRows |= 1u << parameter.Row;
+                _defaultCustomData[parameter.Row] = new Vector4(parameter.X, parameter.Y, parameter.Z, parameter.W);
+                _params[parameter.Name] = new MaterialParamId(
+                    parameter.Row,
+                    parameter.Row * 4 * sizeof(float),
+                    MaterialParamKind.CustomVector);
+                _usedCustomScalars |= 0xFu << (parameter.Row * 4);
+            }
+            else
+            {
+                Vector4 row = _defaultCustomData[parameter.Row];
+                row.X = parameter.X;
+                _defaultCustomData[parameter.Row] = row;
+                int scalarOffset = parameter.Row * 4;
+                _params[parameter.Name] = new MaterialParamId(
+                    scalarOffset,
+                    scalarOffset * sizeof(float),
+                    MaterialParamKind.CustomScalar);
+                _usedCustomScalars |= 1u << scalarOffset;
             }
         }
     }

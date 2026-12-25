@@ -31,7 +31,12 @@ namespace Aibou.Shaders.Generator
             IReadOnlyList<EntryInfo> entries,
             uint requiredFeatures,
             string minimumProfile,
-            TranslationContext context)
+            TranslationContext context,
+            bool hasEvaluator = false,
+            float maxDisplacement = 0.0f,
+            bool hasCoverage = false,
+            bool hasLightEvaluator = false,
+            bool usesCustom0Texture = false)
         {
             string contractLogicalName = sourceModule
                 ? "module/" + SourceModuleName(type)
@@ -219,6 +224,21 @@ namespace Aibou.Shaders.Generator
                 entryDescriptors,
                 context,
                 ref canEmit);
+            if ((hasEvaluator || maxDisplacement > 0.0f || hasCoverage || hasLightEvaluator) &&
+                (surfaces.Count != 1 || surfaces[0].Family != (int)ShaderSurfaceFamily.Standard ||
+                surfaces[0].Passes.Count != 0 || programs.Count != 0))
+            {
+                string message = maxDisplacement == 0.0f && !hasCoverage && !hasLightEvaluator
+                    ? "A surface evaluator requires exactly one Standard surface without programs or pass overrides"
+                    : "Surface functions require exactly one Standard surface without programs or pass overrides";
+                context.Report("AIBOU092", message, type.Locations.FirstOrDefault());
+                canEmit = false;
+                hasEvaluator = false;
+                maxDisplacement = 0.0f;
+                hasCoverage = false;
+                hasLightEvaluator = false;
+            }
+
             var surfaceDescriptors = surfaces.Select(surface => new ShaderSurfaceDescriptor(
                 surface.AssetId,
                 surface.Name,
@@ -227,7 +247,12 @@ namespace Aibou.Shaders.Generator
                 surface.Passes.Select(pass => new ShaderSurfacePassDescriptor(
                     (ShaderSurfacePass)pass.Pass,
                     programs.First(program => program.Name == pass.ProgramName).AssetId,
-                    logicalPath)).ToArray())).ToArray();
+                    logicalPath)).ToArray(), hasEvaluator, maxDisplacement, hasCoverage, hasLightEvaluator,
+                surface.LayoutVersion,
+                surface.Parameters.Items.Select(parameter => new ShaderSurfaceParameterDescriptor(
+                    parameter.Name, parameter.Row, parameter.IsVector,
+                    parameter.X, parameter.Y, parameter.Z, parameter.W)).ToArray(),
+                usesCustom0Texture)).ToArray();
 
             foreach (AttributeData attribute in type.GetAttributes())
             {
@@ -734,13 +759,18 @@ namespace Aibou.Shaders.Generator
                     ? familyValue
                     : 0;
                 string id = ShaderStableIds.ForAttribute(attribute, "Surface", "surface/" + contractId + "/" + surfaceName, context);
+                int layoutVersion = attribute.NamedArguments
+                    .FirstOrDefault(argument => argument.Key == "LayoutVersion").Value.Value is int declaredVersion
+                    ? declaredVersion
+                    : 1;
                 if (string.IsNullOrWhiteSpace(surfaceName) ||
                     programNames.Distinct(StringComparer.Ordinal).Count() != programNames.Length ||
                     programNames.Any(programName => !programs.Any(program => string.Equals(program.Name, programName, StringComparison.Ordinal))) ||
                     (family != 0 && (family < (int)ShaderSurfaceFamily.Standard || family > (int)ShaderSurfaceFamily.Unlit)) ||
-                    (family == 0 && programNames.Length == 0))
+                    (family == 0 && programNames.Length == 0) ||
+                    layoutVersion < 1)
                 {
-                    context.Report("AIBOU092", "Surface '" + surfaceName + "' must declare a family or refer to existing, unique program names", attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation());
+                    context.Report("AIBOU098", "Surface '" + surfaceName + "' must declare a family or refer to existing, unique program names and use a positive LayoutVersion", attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation());
                     canEmit = false;
                     continue;
                 }
@@ -765,7 +795,8 @@ namespace Aibou.Shaders.Generator
                     surfaceName,
                     family,
                     new EquatableArray<string>(programNames.ToImmutableArray()),
-                    default));
+                    default,
+                    layoutVersion));
             }
 
             foreach (AttributeData attribute in type.GetAttributes())
@@ -832,8 +863,110 @@ namespace Aibou.Shaders.Generator
                 }
             }
 
+            AttributeData[] parameterAttributes = type.GetAttributes()
+                .Where(attribute => attribute.AttributeClass is { Name: "SurfaceParameterAttribute" } parameterAttribute &&
+                    TranslationContext.IsInShadersNamespace(parameterAttribute))
+                .ToArray();
+            if (parameterAttributes.Length > 0)
+            {
+                bool supportedSurface = result.Count == 1 &&
+                    result[0].Family == (int)ShaderSurfaceFamily.Standard &&
+                    descriptors.All(entry => entry.Stage is
+                        ShaderContractStage.Vertex or ShaderContractStage.Pixel or
+                        ShaderContractStage.Mesh or ShaderContractStage.Amplification);
+                if (!supportedSurface)
+                {
+                    context.Report(
+                        "AIBOU098",
+                        "[SurfaceParameter] requires exactly one Standard surface and graphics-stage shader entries",
+                        parameterAttributes[0].ApplicationSyntaxReference?.GetSyntax().GetLocation());
+                    canEmit = false;
+                }
+
+                var parameters = new List<SurfaceParameterInfo>();
+                var parameterNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var parameterAccessorNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var parameterRows = new HashSet<int>();
+                foreach (AttributeData attribute in parameterAttributes)
+                {
+                    string parameterName = attribute.ConstructorArguments.Length > 0
+                        ? attribute.ConstructorArguments[0].Value as string ?? string.Empty
+                        : string.Empty;
+                    int row = attribute.ConstructorArguments.Length > 1 &&
+                        attribute.ConstructorArguments[1].Value is int rowValue
+                            ? rowValue
+                            : -1;
+                    bool isVector = attribute.ConstructorArguments.Length == 6;
+                    float x = FloatArgument(attribute, 2);
+                    float y = isVector ? FloatArgument(attribute, 3) : 0.0f;
+                    float z = isVector ? FloatArgument(attribute, 4) : 0.0f;
+                    float w = isVector ? FloatArgument(attribute, 5) : 0.0f;
+                    string accessor = ShaderStableIds.IdentifierKey(parameterName);
+                    string? invalidReason = null;
+                    if (string.IsNullOrWhiteSpace(parameterName) ||
+                        attribute.ConstructorArguments.Length is not (3 or 6))
+                    {
+                        invalidReason = "[SurfaceParameter] requires a non-empty name and either one scalar or four vector defaults";
+                    }
+                    else if (row < 0 || row > 3)
+                    {
+                        invalidReason = "Surface parameter '" + parameterName + "' row must be from 0 through 3";
+                    }
+                    else if (!IsFinite(x) || !IsFinite(y) || !IsFinite(z) || !IsFinite(w))
+                    {
+                        invalidReason = "Surface parameter '" + parameterName + "' defaults must be finite";
+                    }
+                    else if (ShaderSurfaceParameterRules.IsReservedName(parameterName))
+                    {
+                        invalidReason = "Surface parameter name '" + parameterName +
+                            "' is reserved by the built-in material layout; choose a distinct name such as 'FinishRoughness'";
+                    }
+                    else if (!parameterNames.Add(parameterName))
+                    {
+                        invalidReason = "Surface parameter name '" + parameterName + "' must be unique (case-insensitive)";
+                    }
+                    else if (!parameterRows.Add(row))
+                    {
+                        invalidReason = "Surface parameter row " + row.ToString(CultureInfo.InvariantCulture) +
+                            " is already declared; each custom row may be assigned once";
+                    }
+                    else if (!parameterAccessorNames.Add(char.ToUpperInvariant(accessor[0]) + accessor.Substring(1)))
+                    {
+                        invalidReason = "Surface parameter '" + parameterName + "' conflicts with another generated setter name";
+                    }
+
+                    if (invalidReason is not null)
+                    {
+                        context.Report(
+                            "AIBOU098",
+                            invalidReason,
+                            attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation());
+                        canEmit = false;
+                        continue;
+                    }
+
+                    parameters.Add(new SurfaceParameterInfo(parameterName, row, isVector, x, y, z, w));
+                }
+
+                if (result.Count == 1)
+                {
+                    result[0] = result[0] with
+                    {
+                        Parameters = new EquatableArray<SurfaceParameterInfo>(parameters.ToImmutableArray())
+                    };
+                }
+            }
+
             return result;
         }
+
+        private static float FloatArgument(AttributeData attribute, int index) =>
+            attribute.ConstructorArguments.Length > index &&
+            attribute.ConstructorArguments[index].Value is float value
+                ? value
+                : float.NaN;
+
+        private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
         private static bool ValidateSurfacePasses(
             SurfaceInfo surface,

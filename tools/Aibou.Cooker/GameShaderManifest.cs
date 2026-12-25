@@ -43,10 +43,13 @@ internal sealed class GameShaderManifest
         var contractDescriptors = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var contractSources = new SortedDictionary<string, SortedDictionary<string, string>>(StringComparer.Ordinal);
         var declaredIds = new Dictionary<string, string>(StringComparer.Ordinal);
+        var assemblyFingerprints = new SortedSet<string>(StringComparer.Ordinal);
 
         foreach (string path in assemblies.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             using var file = File.OpenRead(path);
+            assemblyFingerprints.Add(Convert.ToHexString(SHA256.HashData(file)));
+            file.Position = 0;
             using var image = new PEReader(file);
             if (!image.HasMetadata)
             {
@@ -119,6 +122,11 @@ internal sealed class GameShaderManifest
         using var data = new MemoryStream();
         using (var writer = new BinaryWriter(data, Encoding.UTF8, leaveOpen: true))
         {
+            writer.Write(assemblyFingerprints.Count);
+            foreach (string fingerprint in assemblyFingerprints)
+            {
+                writer.Write(fingerprint);
+            }
             foreach ((string assetId, string descriptor) in contractDescriptors)
             {
                 writer.Write(assetId);
@@ -166,7 +174,6 @@ internal sealed class GameShaderManifest
                     $"declares unbounded shader variant domain '{domain.Name}'. Declare finite choices before packaging.");
             }
         }
-
         string canonical;
         try
         {
@@ -412,7 +419,11 @@ internal sealed class GameShaderManifest
                     entry.FallbackEntryId);
             })
             .ToArray();
-        if (entries.Length == 0)
+        bool isEntryFreeStandardSurface = contract.Kind == ShaderContractKind.Template &&
+            contract.Surfaces.Count == 1 &&
+            contract.Surfaces[0] is { Family: ShaderSurfaceFamily.Standard } surface &&
+            (surface.HasEvaluator || surface.MaxDisplacement > 0f || surface.HasCoverage || surface.HasLightEvaluator);
+        if (entries.Length == 0 && !isEntryFreeStandardSurface)
         {
             throw InvalidManifest(typeName, assemblyName, $"program contract '{contract.Name}' has no generated entries.");
         }

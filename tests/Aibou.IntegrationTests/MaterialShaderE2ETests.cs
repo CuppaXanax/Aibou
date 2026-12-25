@@ -11,7 +11,9 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Shaders;
 using Aibou.UnitTests;
+using PackagedSdkReplay.Library;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -21,6 +23,193 @@ namespace Aibou.IntegrationTests;
 public sealed class MaterialShaderE2ETests
 {
     internal const uint Size = 128;
+
+    [Fact]
+    public void StandardRenderer_WithoutSky_ToneMapsStudioBackgroundBeforeFxaa()
+    {
+        using IAibouHost host = CreateWarpHost(o =>
+        {
+            o.EnableFxaa = true;
+            o.ClearColor = new Color4(.05383f, .07601f, .08518f);
+        });
+        host.Start();
+        var scene = host.Services.GetRequiredService<RendererSubsystem>().Scene;
+        scene.Exposure = 1;
+        scene.VignetteStrength = 0;
+        host.RunFrames(3);
+        var pixel = Pixel(ReadBackbuffer(host, out uint width, out _), width, 64, 64);
+        Assert.InRange((int)pixel.R, 62, 64);
+        Assert.InRange((int)pixel.G, 81, 83);
+        Assert.InRange((int)pixel.B, 88, 90);
+    }
+
+    [Fact]
+    public void SurfaceEvaluator_InheritsLightingAndModifiesIndividualStandardProperties()
+    {
+        using IAibouHost host = CreateWarpHost();
+        host.Start();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        renderer.Materials!.RegisterSurface(GlazeShader.Surface, GlazeShader.Module);
+        var scene = renderer.Scene;
+        scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        scene.SunLight = new DirectionalLight
+        {
+            // Keep the directional probes below output saturation.
+            Direction = -Vector3.UnitZ, Color = Vector3.One, Intensity = 0.5f, CastsShadows = true
+        };
+        scene.Sky.SkyIntensity = 0f;
+        scene.Sky.IblIntensity = 0f;
+        var quad = content.RegisterMesh(CreateVerticalQuad(2.4f, 2.4f));
+        var stock = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "Stock",
+            Scalars = { ["roughness"] = 0.85f },
+            Vectors = { [MaterialParameterNames.BaseColor] = Vector4.One }
+        });
+        var glaze = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "Glaze",
+            ShaderSurfaceContractId = GlazeShader.Surface.ContractAssetId,
+            ShaderSurfaceId = GlazeShader.Surface.SurfaceId,
+            Scalars = { ["roughness"] = 0.85f },
+            Vectors = { [MaterialParameterNames.BaseColor] = Vector4.One }
+        });
+
+        byte[] Draw()
+        {
+            host.RunFrames(3);
+            return ReadBackbuffer(host, out _, out _);
+        }
+
+        const int cpuPixelTolerance = 3;
+        SurfaceValues cpuRedSurface = GlazeShader.Evaluate(new SurfaceValues
+        {
+            TexCoord = new Float2(0.25f, 0.25f),
+            BaseColor = new Float3(1f, 1f, 1f),
+            Normal = new Float3(0f, 0f, 1f),
+            Roughness = 0.85f
+        });
+        SurfaceValues cpuBlueSurface = GlazeShader.Evaluate(new SurfaceValues
+        {
+            TexCoord = new Float2(0.75f, 0.25f),
+            BaseColor = new Float3(1f, 1f, 1f),
+            Normal = new Float3(0f, 0f, 1f),
+            Roughness = 0.85f
+        });
+
+        AssetHandle<AibouMaterial> CpuColorMaterial(string name, Float3 color) =>
+            content.RegisterMaterial(new AibouMaterial
+            {
+                Name = name,
+                Scalars = { ["roughness"] = 0.85f },
+                Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(color.x, color.y, color.z, 1f) }
+            });
+
+        void AssertCpuPixelParity(
+            string probe,
+            (byte R, byte G, byte B, byte A) gpu,
+            (byte R, byte G, byte B, byte A) cpuMaterial)
+        {
+            Assert.True(
+                Math.Abs(gpu.R - cpuMaterial.R) <= cpuPixelTolerance &&
+                Math.Abs(gpu.G - cpuMaterial.G) <= cpuPixelTolerance &&
+                Math.Abs(gpu.B - cpuMaterial.B) <= cpuPixelTolerance,
+                $"CPU/GPU {probe} mismatch (±{cpuPixelTolerance} RGB): surface={gpu}, " +
+                $"CPU-evaluated standard material={cpuMaterial}.");
+        }
+
+        uint id = scene.AddInstance(quad, stock, Matrix4x4.Identity);
+        byte[] baseline = Draw();
+        scene.RemoveInstance(id);
+        id = scene.AddInstance(quad, glaze, Matrix4x4.Identity);
+        byte[] authored = Draw();
+        var red = Pixel(authored, Size, 44, 44);
+        var blue = Pixel(authored, Size, 84, 44);
+        Assert.True(red.R > red.B + 40 && blue.B > blue.R + 40, $"Pigment: {red}, {blue}");
+        scene.RemoveInstance(id);
+        id = scene.AddInstance(quad, CpuColorMaterial("CpuRed", cpuRedSurface.BaseColor), Matrix4x4.Identity);
+        byte[] cpuRedPixels = Draw();
+        var cpuRedPixel = Pixel(cpuRedPixels, Size, 44, 44);
+        AssertCpuPixelParity("red pigment at (44,44)", red, cpuRedPixel);
+        scene.RemoveInstance(id);
+        id = scene.AddInstance(quad, CpuColorMaterial("CpuBlue", cpuBlueSurface.BaseColor), Matrix4x4.Identity);
+        byte[] cpuBluePixels = Draw();
+        var cpuBluePixel = Pixel(cpuBluePixels, Size, 84, 44);
+        AssertCpuPixelParity("blue pigment at (84,44)", blue, cpuBluePixel);
+        scene.RemoveInstance(id);
+        id = scene.AddInstance(quad, glaze, Matrix4x4.Identity);
+        var tiltedBaseline = Pixel(baseline, Size, 44, 84);
+        var tiltedAuthored = Pixel(authored, Size, 44, 84);
+        Assert.True(Luma(tiltedAuthored) < Luma(tiltedBaseline) - 15,
+            $"The tilted normal must face away from the key at (44,84): baseline={tiltedBaseline} " +
+            $"luma={Luma(tiltedBaseline):F2}, authored={tiltedAuthored} luma={Luma(tiltedAuthored):F2}.");
+        scene.RemoveInstance(id);
+        scene.SunLight.Intensity = 0f;
+        scene.PointLights[0] = PointLight.Create(new Vector3(0.55f, -0.55f, 1f), 6f, Vector3.One, 4f);
+        scene.PointLightCount = 1;
+        var metallicStock = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "MetalStock",
+            Scalars = { ["metallic"] = 1f, ["roughness"] = 0.85f },
+            Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.8f, 0.8f, 0.8f, 1f) }
+        });
+        var metallicGlaze = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "MetalGlaze",
+            ShaderSurfaceContractId = GlazeShader.Surface.ContractAssetId,
+            ShaderSurfaceId = GlazeShader.Surface.SurfaceId,
+            Scalars = { ["metallic"] = 1f, ["roughness"] = 0.85f },
+            Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.8f, 0.8f, 0.8f, 1f) }
+        });
+        id = scene.AddInstance(quad, metallicStock, Matrix4x4.Identity);
+        byte[] roughHighlight = Draw();
+        scene.RemoveInstance(id);
+        id = scene.AddInstance(quad, metallicGlaze, Matrix4x4.Identity);
+        byte[] polishedHighlight = Draw();
+        float MeanLuma(byte[] rgba)
+        {
+            float total = 0f;
+            for (int y = 78; y <= 82; y++)
+            {
+                for (int x = 78; x <= 82; x++)
+                {
+                    total += Luma(Pixel(rgba, Size, x, y));
+                }
+            }
+
+            return total / 25f;
+        }
+
+        float roughHighlightLuma = MeanLuma(roughHighlight);
+        float polishedHighlightLuma = MeanLuma(polishedHighlight);
+        Assert.True(polishedHighlightLuma > roughHighlightLuma + 20f,
+            $"The polished 5x5 highlight at (78..82,78..82) must exceed rough stock: " +
+            $"stock luma={roughHighlightLuma:F2}, polished luma={polishedHighlightLuma:F2}.");
+
+        scene.RemoveInstance(id);
+        scene.PointLightCount = 0;
+        scene.SunLight.Intensity = 0.5f;
+        scene.SunLight.Direction = -Vector3.UnitZ;
+        id = scene.AddInstance(quad, glaze, Matrix4x4.Identity);
+        authored = Draw();
+
+        scene.SunLight.Direction = Vector3.Normalize(new Vector3(-1f, 0f, -1f));
+        byte[] relit = Draw();
+        var tiltedRelit = Pixel(relit, Size, 44, 84);
+        Assert.True(Luma(tiltedRelit) > Luma(tiltedAuthored) + 10,
+            $"Changing the key direction must relight (44,84): authored={tiltedAuthored} " +
+            $"luma={Luma(tiltedAuthored):F2}, relit={tiltedRelit} luma={Luma(tiltedRelit):F2}.");
+        uint blocker = scene.AddInstance(quad, stock,
+            Matrix4x4.CreateScale(0.22f) * Matrix4x4.CreateTranslation(0.25f, 0.55f, 0.8f));
+        byte[] shadowed = Draw();
+        scene.RemoveInstance(blocker);
+        var unshadowedPixel = Pixel(relit, Size, 44, 44);
+        var shadowedPixel = Pixel(shadowed, Size, 44, 44);
+        Assert.True(Luma(shadowedPixel) < Luma(unshadowedPixel) - 5,
+            $"The off-axis occluder must shadow the authored surface at (44,44): unshadowed={unshadowedPixel} " +
+            $"luma={Luma(unshadowedPixel):F2}, shadowed={shadowedPixel} luma={Luma(shadowedPixel):F2}.");
+    }
 
     private sealed class LastJointProvider : IDeformationProvider
     {

@@ -1,15 +1,17 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
+using static Aibou.Rendering.Shaders.Modules.CoverageModule;
 using static Aibou.Rendering.Shaders.Modules.VertexFactoryModule;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders.Passes;
 
 /// <summary>
-/// Shadow map depth pass template: transforms skinned and morphed meshes into light clip space and, in the
+/// Shadow map depth pass template: transforms skinned, morphed, and optionally displaced meshes into light clip space and, in the
 /// <c>AIBOU_ALPHA_TEST</c> permutation, discards fragments below the material alpha cutoff.
 /// </summary>
 [AibouShader("ShadowCaster", LogicalPath = "Passes/ShadowCaster", Template = true)]
+[ShaderInclude("AibouSurfaceModule", IsSystem = true)]
 internal static partial class ShadowCasterShader
 {
     /// <summary>
@@ -38,16 +40,11 @@ internal static partial class ShadowCasterShader
     {
         if (ShaderDefines.IsDefined("AIBOU_ALPHA_TEST"))
         {
-            float alpha = drawConst.BaseColor.w;
-            if (drawConst.BaseTex != InvalidTextureIndex)
-            {
-                alpha *= SampleMaterialTexture(drawConst.BaseTex, input.TexCoord).w;
-            }
-
-            if (drawConst.EmissiveCutoff.w > 0.001f && alpha < drawConst.EmissiveCutoff.w)
-            {
-                Discard();
-            }
+            ApplyBaseColorCoverageCutout(input.TexCoord);
+        }
+        else if (ShaderDefines.IsDefined("AIBOU_COVERAGE"))
+        {
+            ApplyBaseColorCoverageCutout(input.TexCoord);
         }
     }
 

@@ -58,6 +58,114 @@ public sealed class ShaderContractTests
     }
 
     [Fact]
+    public void CodecRoundTripsTypedSurfaceParametersAndReadsLegacyDefaults()
+    {
+        ShaderContract contract = new(
+            "90000000-0000-0000-0000-000000000020",
+            "TypedSurface",
+            ShaderContractKind.Template,
+            surfaces: new[]
+            {
+                new ShaderSurfaceDescriptor(
+                    "90000000-0000-0000-0000-000000000021",
+                    "Surface",
+                    programIds: null,
+                    family: ShaderSurfaceFamily.Standard,
+                    passes: null,
+                    hasEvaluator: false,
+                    maxDisplacement: 0.0f,
+                    hasCoverage: false,
+                    layoutVersion: 4,
+                    parameters: new[]
+                    {
+                        new ShaderSurfaceParameterDescriptor("Tint", 0, true, 1.0f, 0.8f, 0.6f, 1.0f),
+                        new ShaderSurfaceParameterDescriptor("FinishRoughness", 1, false, 0.45f, 0.0f, 0.0f, 0.0f),
+                    }),
+            });
+
+        string json = ShaderContractCodec.Serialize(contract);
+        ShaderSurfaceDescriptor surface = Assert.Single(ShaderContractCodec.Deserialize(json).Surfaces);
+        Assert.Equal(4, surface.LayoutVersion);
+        Assert.Equal(2, surface.Parameters.Count);
+        Assert.Equal("Tint", surface.Parameters[0].Name);
+        Assert.True(surface.Parameters[0].IsVector);
+        Assert.Equal(0, surface.Parameters[0].Row);
+        Assert.Equal(0.45f, surface.Parameters[1].X);
+        Assert.False(surface.Parameters[1].IsVector);
+
+        string legacyJson = json.Replace(",\"layoutVersion\":4,\"parameters\":[{\"name\":\"Tint\",\"row\":0,\"isVector\":true,\"x\":1,\"y\":0.8,\"z\":0.6,\"w\":1},{\"name\":\"FinishRoughness\",\"row\":1,\"isVector\":false,\"x\":0.45,\"y\":0,\"z\":0,\"w\":0}]", string.Empty, StringComparison.Ordinal);
+        ShaderSurfaceDescriptor legacy = Assert.Single(ShaderContractCodec.Deserialize(legacyJson).Surfaces);
+        Assert.Equal(1, legacy.LayoutVersion);
+        Assert.Empty(legacy.Parameters);
+    }
+
+    [Fact]
+    public void CodecRejectsDuplicateSurfaceParameterRowsAndNonFiniteDefaults()
+    {
+        ShaderSurfaceDescriptor Surface(IReadOnlyList<ShaderSurfaceParameterDescriptor> parameters) => new(
+            "90000000-0000-0000-0000-000000000031",
+            "Surface",
+            programIds: null,
+            family: ShaderSurfaceFamily.Standard,
+            passes: null,
+            hasEvaluator: false,
+            maxDisplacement: 0.0f,
+            hasCoverage: false,
+            layoutVersion: 1,
+            parameters: parameters);
+
+        ShaderContract Contract(ShaderSurfaceDescriptor surface) => new(
+            "90000000-0000-0000-0000-000000000030",
+            "InvalidSurface",
+            ShaderContractKind.Template,
+            surfaces: new[] { surface });
+
+        Assert.Throws<ArgumentException>(() => ShaderContractCodec.Serialize(Contract(Surface(new[]
+        {
+            new ShaderSurfaceParameterDescriptor("Tint", 0, true, 1, 1, 1, 1),
+            new ShaderSurfaceParameterDescriptor("FinishRoughness", 0, false, 0.5f, 0, 0, 0),
+        }))));
+        Assert.Throws<ArgumentException>(() => ShaderContractCodec.Serialize(Contract(Surface(new[]
+        {
+            new ShaderSurfaceParameterDescriptor("Tint", 0, true, float.PositiveInfinity, 1, 1, 1),
+        }))));
+        Assert.Throws<ArgumentException>(() => ShaderContractCodec.Serialize(Contract(Surface(new[]
+        {
+            new ShaderSurfaceParameterDescriptor("Roughness", 0, false, 0.5f, 0, 0, 0),
+        }))));
+    }
+
+    [Fact]
+    public void CodecRoundTripsCustom0TextureUsageMetadata()
+    {
+        ShaderContract contract = new(
+            "90000000-0000-0000-0000-000000000040",
+            "SampledSurface",
+            ShaderContractKind.Template,
+            surfaces: new[]
+            {
+                new ShaderSurfaceDescriptor(
+                    "90000000-0000-0000-0000-000000000041",
+                    "Surface",
+                    programIds: null,
+                    family: ShaderSurfaceFamily.Standard,
+                    passes: null,
+                    hasEvaluator: true,
+                    maxDisplacement: 0.0f,
+                    hasCoverage: false,
+                    hasLightEvaluator: false,
+                    layoutVersion: 1,
+                    parameters: null,
+                    usesCustom0Texture: true),
+            });
+
+        string json = ShaderContractCodec.Serialize(contract);
+        ShaderSurfaceDescriptor surface = Assert.Single(ShaderContractCodec.Deserialize(json).Surfaces);
+        Assert.True(surface.UsesCustom0Texture);
+        Assert.Contains("\"usesCustom0Texture\":true", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CodecRejectsSurfacePassesWithInvalidFamilyOrAttachmentSignature()
     {
         Assert.Throws<ArgumentException>(() =>
@@ -66,6 +174,31 @@ public sealed class ShaderContractTests
             ShaderContractCodec.Serialize(CreateSurfaceContract(invalidAttachments: true)));
         Assert.Throws<ArgumentException>(() =>
             ShaderContractCodec.Serialize(CreateSurfaceContractWithIncompatibleVertexPass()));
+    }
+
+    [Fact]
+    public void CodecRejectsLightEvaluatorOnNonStandardSurface()
+    {
+        var malformed = new ShaderContract(
+            "90000000-0000-0000-0000-000000000009",
+            "Light",
+            ShaderContractKind.Template,
+            surfaces: new[]
+            {
+                new ShaderSurfaceDescriptor(
+                    "90000000-0000-0000-0000-00000000000a",
+                    "Surface",
+                    programIds: null,
+                    family: ShaderSurfaceFamily.Unlit,
+                    passes: null,
+                    hasEvaluator: false,
+                    maxDisplacement: 0.0f,
+                    hasCoverage: false,
+                    hasLightEvaluator: true),
+            });
+
+        ArgumentException exception = Assert.Throws<ArgumentException>(() => ShaderContractCodec.Serialize(malformed));
+        Assert.Contains("light evaluator requires a single Standard surface", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

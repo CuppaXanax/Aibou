@@ -172,11 +172,13 @@ internal sealed class GeometryPassDispatcher
             ctx.RenderHeight), stableViewSlot);
 
         RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+        RhiPipelineHandle customOverridePipeline = RhiPipelineHandle.Invalid;
         bool graphicsRootBound = false;
 
         if (useCustomMainOverride && !depthPrePass)
         {
-            activePipeline = shadowOnly ? shadowOverridePipeline : (useStencil ? mainOverrideStencilPipeline : mainOverridePipeline);
+            customOverridePipeline = shadowOnly ? shadowOverridePipeline : (useStencil ? mainOverrideStencilPipeline : mainOverridePipeline);
+            activePipeline = customOverridePipeline;
             cmd.SetPipeline(activePipeline);
             cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
             cmd.SetConstantBuffer(RootSlots.LightingCb, lightingCb, _frameUploader.LightingConstantBufferOffset);
@@ -235,6 +237,13 @@ internal sealed class GeometryPassDispatcher
                 continue;
             }
 
+            bool useOverrideForDraw = useCustomMainOverride && !depthPrePass &&
+                !DrawBatchEncoder.RequiresMaterialSurface(matInst);
+            if (useCustomMainOverride && !depthPrePass && !useOverrideForDraw && ShaderLibrary is null)
+            {
+                continue;
+            }
+
             if (hairShadowOnly && !resolved.CastsHairShadow)
             {
                 continue;
@@ -259,13 +268,20 @@ internal sealed class GeometryPassDispatcher
             if (hairShadowOnly && _options.HairShadowMaxDistance > 0f)
             {
                 Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
-                if (Vector3.DistanceSquared(view.Position, center) > _options.HairShadowMaxDistance * _options.HairShadowMaxDistance)
+                float displacementMargin = DrawBatchEncoder.GetExpandedLocalBoundsRadius(mesh, in inst, matInst) -
+                    DrawBatchEncoder.GetExpandedLocalBoundsRadius(mesh, in inst, material: null);
+                float displacementScale = DrawBatchEncoder.RequiresVertexModifier(matInst)
+                    ? DrawBatchEncoder.GetConservativeWorldScale(in inst.WorldMatrix)
+                    : DrawBatchEncoder.GetWorldScale(in inst.WorldMatrix);
+                float distanceLimit = _options.HairShadowMaxDistance +
+                    System.MathF.Max(0f, displacementMargin) * displacementScale;
+                if (Vector3.DistanceSquared(view.Position, center) > distanceLimit * distanceLimit)
                 {
                     continue;
                 }
             }
             if (!shadowOnly && _options.SmallFeatureMinScreenRadiusPx > 0f &&
-                GetProjectedSphereRadiusPixels(mesh, in inst, in view) < _options.SmallFeatureMinScreenRadiusPx)
+                GetProjectedSphereRadiusPixels(mesh, in inst, in view, matInst) < _options.SmallFeatureMinScreenRadiusPx)
             {
                 continue;
             }
@@ -291,7 +307,7 @@ internal sealed class GeometryPassDispatcher
                 indexCount = lod.IndexCount;
             }
 
-            bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, out RhiBufferHandle cachedVb, out uint cachedVbOffset);
+            bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, matInst, out RhiBufferHandle cachedVb, out uint cachedVbOffset);
             uint boneCount = 0;
             ulong boneByteOffset = 0;
             float morph0 = 0f;
@@ -307,12 +323,14 @@ internal sealed class GeometryPassDispatcher
             uint activeMorphCount = _frameUploader.GetActiveMorphCount(objIdx);
 
             RhiTextureHandle boundTex = RhiTextureHandle.Invalid;
-            RhiPipelineHandle pipeline = activePipeline;
+            RhiPipelineHandle pipeline = useOverrideForDraw ? customOverridePipeline : activePipeline;
             bool hasStencil = false;
             byte stencilRef = 0;
             if (matInst is not null)
             {
-                if (!shadowOnly || (matInst.Features & ShaderFeatureFlags.AlphaTest) != 0)
+                bool alphaTest = (matInst.Features & ShaderFeatureFlags.AlphaTest) != 0;
+                bool hasCoverage = matInst.Template.Shader.HasCoverage;
+                if (!shadowOnly || alphaTest || hasCoverage)
                 {
                     if (inst.Material.Id != cachedTexMatId)
                     {
@@ -322,7 +340,7 @@ internal sealed class GeometryPassDispatcher
                     boundTex = matInst.BaseColorTexture;
                 }
 
-                if ((!useCustomMainOverride || depthPrePass) && ShaderLibrary is not null)
+                if (!useOverrideForDraw && ShaderLibrary is not null)
                 {
                     ShaderFeatureFlags drawFlags = ShaderFeatureFlags.None;
                     if (boneCount > 0)
@@ -390,7 +408,7 @@ internal sealed class GeometryPassDispatcher
             bool canBatch = _frameUploader.GetStagedStaticGroup(s) <= 1
                 && matInst is not null
                 && !preSkinned
-                && (!useCustomMainOverride || depthPrePass);
+                && !useOverrideForDraw;
 
             if (canBatch)
             {
@@ -450,7 +468,7 @@ internal sealed class GeometryPassDispatcher
                     cmd.SetStencilReference(stencilRef);
                 }
 
-                if ((!useCustomMainOverride || depthPrePass) && ShaderLibrary is not null && pipeline != activePipeline)
+                if (!useOverrideForDraw && ShaderLibrary is not null && pipeline != activePipeline)
                 {
                     cmd.SetPipeline(pipeline);
                     activePipeline = pipeline;
@@ -461,6 +479,11 @@ internal sealed class GeometryPassDispatcher
                         cmd.SetShaderResourceBuffer(RootSlots.ObjectData, objectBuf);
                         graphicsRootBound = true;
                     }
+                }
+                else if (useOverrideForDraw && pipeline != activePipeline)
+                {
+                    cmd.SetPipeline(pipeline);
+                    activePipeline = pipeline;
                 }
 
                 _encoder.WriteDrawConstants(cmd, new DrawConstantBlock
@@ -481,6 +504,12 @@ internal sealed class GeometryPassDispatcher
             }
             else
             {
+                if (useOverrideForDraw && pipeline != activePipeline)
+                {
+                    cmd.SetPipeline(pipeline);
+                    activePipeline = pipeline;
+                }
+
                 _content.TryGetMaterialFallback(inst.Material, out var fallback);
                 _encoder.WriteFallbackConstants(cmd, new DrawRootConstants
                 {
@@ -503,6 +532,14 @@ internal sealed class GeometryPassDispatcher
                 {
                     cmd.SetTexture(0, boundTex);
                 }
+            }
+            else if (matInst is not null && matInst.Template.Shader.HasCoverage)
+            {
+                DrawBatchEncoder.BindMaterialTextures(cmd, matInst);
+            }
+            else
+            {
+                cmd.SetTexture(0, boundTex);
             }
 
             _encoder.BindSkinningAndGeometryAndDraw(
@@ -611,8 +648,15 @@ internal sealed class GeometryPassDispatcher
                 if (_options.OutlineMaxDistance > 0f)
                 {
                     Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
+                    float displacementMargin = DrawBatchEncoder.GetExpandedLocalBoundsRadius(mesh, in inst, mat) -
+                        DrawBatchEncoder.GetExpandedLocalBoundsRadius(mesh, in inst, material: null);
+                    float displacementScale = DrawBatchEncoder.RequiresVertexModifier(mat)
+                        ? DrawBatchEncoder.GetConservativeWorldScale(in inst.WorldMatrix)
+                        : DrawBatchEncoder.GetWorldScale(in inst.WorldMatrix);
+                    float distanceLimit = _options.OutlineMaxDistance +
+                        System.MathF.Max(0f, displacementMargin) * displacementScale;
                     if (Vector3.DistanceSquared(view.Position, center) >
-                        _options.OutlineMaxDistance * _options.OutlineMaxDistance)
+                        distanceLimit * distanceLimit)
                     {
                         continue;
                     }
@@ -664,6 +708,12 @@ internal sealed class GeometryPassDispatcher
                 ShaderAsset? outlineAsset = mat.Template.Shader.GetPass(ShaderPassId.Outline) is not null
                     ? mat.Template.Shader
                     : ShaderLibrary.FindByName(ShaderLibrary.StandardTemplateName);
+                if (DrawBatchEncoder.RequiresMaterialSurface(mat) &&
+                    outlineAsset == ShaderLibrary.FindByName(ShaderLibrary.StandardTemplateName))
+                {
+                    continue;
+                }
+
                 if (outlineAsset is null)
                 {
                     continue;
@@ -846,7 +896,7 @@ internal sealed class GeometryPassDispatcher
             }
 
             if (_options.TransparentMinScreenRadiusPx > 0f &&
-                GetProjectedSphereRadiusPixels(mesh, in inst, in view) < _options.TransparentMinScreenRadiusPx)
+                GetProjectedSphereRadiusPixels(mesh, in inst, in view, resolved.Material) < _options.TransparentMinScreenRadiusPx)
             {
                 continue;
             }
@@ -996,9 +1046,13 @@ internal sealed class GeometryPassDispatcher
         }
     }
 
-    private float GetProjectedSphereRadiusPixels(AibouMesh mesh, in RenderInstance inst, in RenderView view)
+    private float GetProjectedSphereRadiusPixels(
+        AibouMesh mesh,
+        in RenderInstance inst,
+        in RenderView view,
+        MaterialInstance? material)
     {
-        float localRadius = mesh.Bounds.Extents.Length();
+        float localRadius = DrawBatchEncoder.GetExpandedLocalBoundsRadius(mesh, in inst, material);
         if (localRadius <= 0f)
         {
             return float.PositiveInfinity;
@@ -1010,17 +1064,10 @@ internal sealed class GeometryPassDispatcher
             return float.PositiveInfinity;
         }
 
-        float sx = MathF.Sqrt(inst.WorldMatrix.M11 * inst.WorldMatrix.M11 +
-            inst.WorldMatrix.M12 * inst.WorldMatrix.M12 + inst.WorldMatrix.M13 * inst.WorldMatrix.M13);
-        float sy = MathF.Sqrt(inst.WorldMatrix.M21 * inst.WorldMatrix.M21 +
-            inst.WorldMatrix.M22 * inst.WorldMatrix.M22 + inst.WorldMatrix.M23 * inst.WorldMatrix.M23);
-        float sz = MathF.Sqrt(inst.WorldMatrix.M31 * inst.WorldMatrix.M31 +
-            inst.WorldMatrix.M32 * inst.WorldMatrix.M32 + inst.WorldMatrix.M33 * inst.WorldMatrix.M33);
-        float radius = localRadius * System.Math.Max(sx, System.Math.Max(sy, sz));
-        if (inst.Deformation.IsValid || mesh.MorphTargets.Length > 0)
-        {
-            radius *= 1.25f;
-        }
+        float scale = DrawBatchEncoder.RequiresVertexModifier(material)
+            ? DrawBatchEncoder.GetConservativeWorldScale(in inst.WorldMatrix)
+            : DrawBatchEncoder.GetWorldScale(in inst.WorldMatrix);
+        float radius = localRadius * scale;
 
         float viewportHeight = view.Viewport.Height > 0f ? view.Viewport.Height : _options.RenderHeight;
         bool isOrtho = MathF.Abs(view.Proj.M44 - 1f) < 1e-4f && MathF.Abs(view.Proj.M34) < 1e-4f;

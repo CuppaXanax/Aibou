@@ -76,6 +76,11 @@ public static class MaterialAssetValidator
             throw new InvalidDataException(
                 "Material field 'surface' must contain canonical GUID values for both 'contractId' and 'surfaceId'.");
         }
+        else if (dto.Surface is { LayoutVersion: < 1 })
+        {
+            throw new InvalidDataException(
+                $"Material field 'surface.layoutVersion' must be at least 1, but was {dto.Surface.LayoutVersion}.");
+        }
 
         if (dto.Features is not null)
         {
@@ -194,6 +199,7 @@ public static class MaterialAssetValidator
             ShaderTemplate = dto.Template,
             ShaderSurfaceContractId = dto.Surface is { } surface ? Guid.ParseExact(surface.ContractId, "D") : null,
             ShaderSurfaceId = dto.Surface is { } surfaceId ? Guid.ParseExact(surfaceId.SurfaceId, "D") : null,
+            ShaderSurfaceLayoutVersion = dto.Surface?.LayoutVersion ?? 1,
             BlendMode = dto.Blend,
             CullMode = dto.Cull,
             FeatureOverrides = dto.Features is { Length: > 0 } ? [.. dto.Features] : null,

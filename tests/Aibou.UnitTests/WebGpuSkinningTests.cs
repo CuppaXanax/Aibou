@@ -27,7 +27,11 @@ public sealed class WebGpuSkinningTests
         sources.SetSource(path, ShaderGraphTestEmitters.Compile(surface).Wgsl);
         var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(sources, new Aibou.Shaders.Generated.GeneratedShaderSourceProvider()));
         string shader = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl", new HashSet<string> { "AIBOU_BACKEND_WGSL", "AIBOU_SKINNED" },
-            new Dictionary<string, string> { ["AibouSurface"] = path }, emitLineDirectives: false);
+            new Dictionary<string, string>
+            {
+                ["AibouSurface"] = path,
+                ["AibouSurfaceModule"] = string.Empty
+            }, emitLineDirectives: false);
         shader += """
 
             struct ProbeResult { @builtin(position) position: vec4f, @location(0) weights: vec2f }

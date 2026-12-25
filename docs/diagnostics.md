@@ -9,7 +9,84 @@ Aibou exposes diagnostics through .NET `Meter`, `ActivitySource`, and `EventSour
 `AIBOU082` flags reads of a generated shader's `Hlsl` or `Wgsl` constant outside the rendering and backend layers. Pass the generated program or entry to the renderer instead. This check applies to game code even where the identifier naming rule (`AIBOU004`) is disabled to allow backend setup.
 `AIBOU083` rejects game-side selection or inspection of backend-specific shader artifacts; use the generated program reference and let the renderer select the packaged artifact. `AIBOU084` rejects duplicate physical binding declarations in game code, including explicit register/space assignments; declare logical bindings once in the shader contract. `AIBOU085` rejects constructing permutation keys or directly invoking variant compilation/planning APIs outside engine and test assemblies; declare the finite legal choices in shader contracts. `AIBOU086` rejects source compiler registration when the SDK builds a packaged game (`AIBOU_PACKAGED`); packaged execution must resolve the cooked shader archive without a compiler fallback. Explicit low-level RHI/compiler tests remain supported.
 
-The shader generator reports invalid identities (`AIBOU090`) and duplicate identities (`AIBOU091`). Keep the identity stable when renaming the C# type. For an invalid composition (`AIBOU092`), check that each entry exists and has the requested stage. If several pairings are possible (`AIBOU093`), declare the intended passes explicitly. For `AIBOU094`, match the pixel shader's inputs to the vertex shader's outputs, including semantics, types and interpolation.
+The shader generator reports invalid identities (`AIBOU090`) and duplicate identities (`AIBOU091`). Keep the declared shader and surface identities stable when renaming the C# type. `AIBOU092` reports invalid compositions and surface-hook declarations. A surface may combine any subset of `[SurfaceEvaluator]`, `[VertexModifier]`, `[CoverageEvaluator]`, and `[LightEvaluator]`, but must use exactly one Standard surface and no shader entries, programs, templates, pass overrides, bindings, advanced feature requirements, or stage-only inputs. Providers must be static, non-generic, and use the exact names and signatures documented in [jam.md](jam.md#standard-vertex-and-coverage-hooks) and [the PBR light evaluator section](jam.md#standard-pbr-light-evaluator). A vertex modifier must declare a finite, positive conservative `maxDisplacement`; it bounds the object-space offset returned by `Displace`, not the final vertex position. `[LightEvaluator]` requires `Float3 EvaluateLight(Float3 baseColor, Float3 normal, Float3 viewDir, Float3 lightDir, float roughness)` and supplies only standard PBR direct light; HLSL/WGSL artifacts are supported. The renderer applies radiance, attenuation, and visibility outside the callback. It does not replace custom graph lighting, MToon, Unlit, or indirect lighting. Follow jam.md's coordinate and unit conventions: `SampleCustom0` uses linear-wrap sampling and returns white when unbound; `Custom0` through `Custom3` are per-object Float4 rows. Per-instance edits use `RenderScene.SetMaterialCustomScalar`, `SetMaterialCustomVector`, or `ClearMaterialCustomOverride`. `AIBOU093` reports ambiguous compositions, including duplicate evaluator, modifier, coverage, or light providers; keep at most one of each. Displacement and coverage are unsupported on `MeshletForward`; a light-evaluator surface must omit that pass, and an explicit unsupported pass request fails planning/cooking rather than silently falling back. `AIBOU092` checks provider signatures and composition, not semantic unit correctness. For `AIBOU094`, match the pixel shader's inputs to the vertex shader's outputs, including semantics, types and interpolation.
+
+### Material surface diagnostics
+
+In development tooling, inspect a surface's diagnostic snapshot rather than
+guessing which standard family or shader variant was selected. It identifies
+the stable contract and surface IDs and name; selected family and why it was
+chosen; the declared surface providers, bindings, parameter names/defaults,
+and layout version; cached variants and a selected key when one is unique;
+and unsupported paths with a reason for each. This makes the distinction visible
+between a missing/unsupported pass and a deliberate standard-family choice.
+The renderer helper returns a `ShaderSurfaceDiagnosticsSnapshot`:
+
+```csharp
+using Aibou.Rendering.Shaders;
+
+// renderer is the active RendererSubsystem.
+var surfaceTemplate = renderer.Materials!.RegisterSurface(
+    WeatheredSurface.Surface,
+    WeatheredSurface.CreateModule());
+var snapshot = ShaderSurfaceDiagnostics.Create(
+    surfaceTemplate.Shader,
+    renderer.ShaderLibrary!.Pipelines);
+```
+
+Its signature is `Create(ShaderAsset asset, PipelineVariantCache pipelineCache,
+ShaderVariantPlan? plan = null, MaterialInstance? materialInstance = null)`.
+The optional plan supplies unsupported-path rejections. A supplied material
+instance must use the same registered surface; it contributes live row values
+and binding state.
+
+The snapshot includes `SurfaceReference`, `ContractAssetId`, `SurfaceId`,
+`SurfaceName`, `Family`, `FamilySelectionReason`, `Providers`, `Bindings`,
+`RendererBindings`, `LayoutVersion`, `Parameters`, `RuntimeParameters`,
+`SelectedVariant`, `VariantSelectionReason`, `UnsupportedPaths`, and
+`CachedVariants`. `Parameters` describes declared names, rows, shapes, and
+defaults; `RuntimeParameters` reports each live value's name, row, shape, and
+X/Y/Z/W when a material instance is supplied, and is empty otherwise.
+`CachedVariants` lists actual cached pipeline keys and their reasons.
+`SelectedVariant` is populated only when exactly one variant is cached; it is
+null when none or multiple variants are cached, with `VariantSelectionReason`
+explaining the state. Without a plan, `UnsupportedPaths` is empty.
+
+`Bindings` contains resource declarations authored in the generated surface
+contract. `RendererBindings` is a separate list of renderer-managed resources
+used by surface helpers; for `SampleCustom0`, it reports the renderer-owned
+texture and sampler, including runtime binding slot/bound state where
+available. Neither list enumerates every renderer-owned resource inherited
+from a pass family, such as frame/object/material data and standard lighting
+inputs. Evaluator-only Standard surfaces cannot declare their own bindings;
+access standard material resources through documented surface helpers rather
+than assigning physical slots. For pass overrides that declare resources,
+`Bindings` describes those authored declarations.
+
+To inspect pipelines already resident in the cache for that surface, use:
+
+```csharp
+var variants = renderer.ShaderLibrary!.Pipelines.GetCachedSurfaceVariants(surfaceTemplate.Shader);
+```
+
+Each record contains a `PipelineVariantKey` and `SelectionReason`, including
+the pass, normalized feature flags, shading model, render-target layout,
+surface parameter-layout version, and render state. This is a snapshot of
+currently cached keys; it does not plan or compile additional variants.
+
+The authoring-site generator diagnostics remain the fastest fix for invalid
+signatures and compositions (`AIBOU092`), ambiguous duplicate providers
+(`AIBOU093`), and mismatched shader-stage interfaces (`AIBOU094`). Runtime
+surface reload diagnostics are returned by
+`MaterialRegistry.TryReloadSurface(surface, module, out errors)`. A rejected
+reload leaves the last-good composition, shader sources, and pipelines active;
+successful compatible reload applies new defaults without discarding active
+per-instance overrides. Inspect returned errors before changing the material
+contract. `AIBOU_SURFACE_LAYOUT_INCOMPATIBLE` means the layout version or
+parameter names/rows/types changed; bump `LayoutVersion`, migrate the affected
+`.aiboumat` assets, recook, and activate the migrated layout through normal
+surface registration rather than live reload. See the
+[material-library tutorial](jam.md#discover-edit-and-migrate-a-material-library).
 
 The `Aibou.Analyzers` project also reports maintainability and correctness diagnostics at compile time. `AIBOU020` requires a meaningful explanation beside warning pragmas or on `SuppressMessage`; `AIBOU070` flags empty catch blocks without an in-block rationale; `AIBOU071` flags null-forgiven nullable collection elements; `AIBOU072` flags inline duration literals passed directly to wait operations; and `AIBOU073` flags anonymous capacities and configuration keys. `AIBOU072` and `AIBOU073` are build errors across all production source, including `Aibou.World`; only test fixtures are excluded. The baseline uses repository-relative path, rule, syntax/context fingerprint, and occurrence count, so replacing one finding with a different syntax finding fails compilation. CI runs `scripts/verify-analyzer-policy.ps1` to validate the baseline and compare it with a full solution build. Use `-ValidateOnly` to check configuration without building. Prefer named/configured policy values rather than suppressing these checks.
 

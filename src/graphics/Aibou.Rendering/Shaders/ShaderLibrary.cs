@@ -28,6 +28,7 @@ public sealed class ShaderLibrary
     private readonly Dictionary<string, ShaderAsset> _assetsByName = new(StringComparer.OrdinalIgnoreCase);
     private ushort _nextShaderId = 1;
     private readonly IShaderGraphEmitter? _graphEmitter;
+    internal IShaderGraphEmitter? GraphEmitter => _graphEmitter;
     private readonly bool _isPackagedArchive;
 
     /// <summary>

@@ -59,7 +59,8 @@ public sealed class BuiltInShaderSources
         var preprocessor = new ShaderPreprocessor(provider);
         var virtualIncludes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["AibouSurface"] = surfacePath
+            ["AibouSurface"] = surfacePath,
+            ["AibouSurfaceModule"] = string.Empty
         };
         IReadOnlySet<string>? defines = wgsl ? new HashSet<string>(StringComparer.Ordinal) { "AIBOU_WEBGPU" } : null;
         return preprocessor.Preprocess(passPath, defines, virtualIncludes, emitLineDirectives: !wgsl);

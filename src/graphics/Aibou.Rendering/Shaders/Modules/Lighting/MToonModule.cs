@@ -181,7 +181,7 @@ internal static partial class MToonModule
         if (drawConst.RampTex == InvalidTextureIndex && drawConst.IlmTex == InvalidTextureIndex &&
             drawConst.SdfFaceTex == InvalidTextureIndex && (drawConst.DrawFlags & ToonLocalLightsFlag) == 0u)
         {
-            direct += EvaluateLocalLights(si.WorldPos, n, v, localAlbedo, 0.0f, 1.0f);
+            direct += EvaluateLocalLightsBrdf(si.WorldPos, n, v, localAlbedo, 0.0f, 1.0f);
         }
         else
         {

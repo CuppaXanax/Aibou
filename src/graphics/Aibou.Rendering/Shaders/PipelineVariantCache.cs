@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Content.Assets;
@@ -103,6 +104,62 @@ public sealed class PipelineVariantCache
     /// </summary>
     public string? LastReloadError { get; private set; }
 
+    /// <summary>
+    /// Returns the pipeline variants currently cached for a registered typed surface, with each key's pass,
+    /// normalized feature flags, shading model, and render-target layout explained.
+    /// </summary>
+    /// <remarks>
+    /// This allocates a snapshot and is intended for on-demand developer diagnostics, not the render loop.
+    /// </remarks>
+    /// <param name="asset">The registered surface shader asset.</param>
+    /// <returns>An immutable snapshot of cached variants for that asset ID.</returns>
+    /// <exception cref="ArgumentException"><paramref name="asset"/> is not a registered typed surface shader.</exception>
+    /// <exception cref="InvalidOperationException">The asset's surface metadata is missing or no longer matches its registered identity.</exception>
+    public IReadOnlyList<ShaderSurfaceVariantDiagnostic> GetCachedSurfaceVariants(ShaderAsset asset)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        if (asset.SurfaceReference is not { } surface)
+        {
+            throw new ArgumentException("Cached surface variants require a registered typed surface asset.", nameof(asset));
+        }
+
+        ShaderAsset? registeredAsset = _assetLookup(asset.Id);
+        if (registeredAsset is null || registeredAsset.SurfaceReference != surface)
+        {
+            throw new InvalidOperationException(
+                $"Shader asset '{asset.Name}' ({asset.Id}) does not match the registered surface identity.");
+        }
+
+        if (asset.SurfaceDescriptor is not { } descriptor)
+        {
+            throw new InvalidOperationException($"Shader asset '{asset.Name}' has no typed surface descriptor.");
+        }
+
+        List<ShaderSurfaceVariantDiagnostic> variants = [];
+        foreach (PipelineVariantKey key in _pipelines.Keys)
+        {
+            if (key.ShaderId != asset.Id)
+            {
+                continue;
+            }
+
+            string reason = string.Format(
+                CultureInfo.InvariantCulture,
+                "Cached for surface '{0:D}/{1:D}' because the active key selects {2} with normalized feature flags {3}, shading model {4}, target layout {5}, surface parameter layout version {6}, and render state 0x{7:X8}.",
+                surface.ContractAssetId,
+                surface.SurfaceId,
+                key.Pass,
+                key.Permutation.FeatureFlags,
+                key.Permutation.ShadingModelId,
+                key.TargetLayoutId,
+                descriptor.LayoutVersion,
+                key.State.Packed);
+            variants.Add(new ShaderSurfaceVariantDiagnostic(key, reason));
+        }
+
+        return variants.Count == 0 ? Array.Empty<ShaderSurfaceVariantDiagnostic>() : Array.AsReadOnly(variants.ToArray());
+    }
+
     internal void RecordReloadError(string error)
     {
         _lastReloadErrors.Clear();
@@ -122,6 +179,9 @@ public sealed class PipelineVariantCache
         _shaderCache = shaderCache ?? throw new ArgumentNullException(nameof(shaderCache));
         _assetLookup = assetLookup ?? throw new ArgumentNullException(nameof(assetLookup));
     }
+
+    internal static bool IsMeshShaderCompatible(ShaderAsset asset) =>
+        asset.MaxDisplacement <= 0f && !asset.HasCoverage && !asset.HasEvaluator && !asset.HasLightEvaluator;
 
     /// <summary>
     /// Looks up a compiled pipeline handle with zero managed allocations on a cache hit, compiling and inserting on a miss.
@@ -411,6 +471,12 @@ public sealed class PipelineVariantCache
         ShaderStageRequest[] linkedStages = ShaderProgramLinker.ResolveStages(key.Pass, pass, in key.Permutation);
         if (FindStage(linkedStages, ShaderStage.Mesh) is { } mesh)
         {
+            if (!IsMeshShaderCompatible(asset))
+            {
+                throw new NotSupportedException(
+                    $"Mesh-shader pass '{asset.Name}/{key.Pass}' cannot evaluate vertex modifiers or material coverage.");
+            }
+
             ShaderStageRequest? amplification = FindStage(linkedStages, ShaderStage.Amplification);
             ShaderStageRequest? pixel = FindStage(linkedStages, ShaderStage.Pixel);
             byte[] asBytes = amplification is { } asRequest

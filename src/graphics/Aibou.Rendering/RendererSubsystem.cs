@@ -58,6 +58,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
     internal void SetScreenViewIndex(int viewIndex) => _resources.Draws?.SetViewIndex(viewIndex);
     internal void IncrementDrawCalls() => DrawCallsLastFrame++;
     internal int GiFrameCount => _giFrameCount;
+    internal float CurrentFrameTimeSeconds => _frameTimeSample.CurrentSeconds;
+    internal float PreviousRenderedTimeSeconds => _frameTimeSample.PreviousSeconds;
+    internal bool CurrentFrameMotionHistoryAvailable => _frameTimeSample.HasHistory;
     private readonly LightingFrameBuilder? _lightingBuilder;
     private LightingConstantBlock _lightingBlock;
 
@@ -65,6 +68,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private MaterialRegistry? _materialRegistry;
     internal Skinning.GpuSkinCache? SkinCache => _resources.SkinCache;
     private readonly RendererMetrics _metrics = new();
+    private readonly FrameTimeHistory _frameTimeHistory = new();
+    private FrameTimeSample _frameTimeSample;
 
     /// <summary>Number of distinct deformation palettes uploaded during the most recent frame.</summary>
     public int UniqueSkinnedPalettesLastFrame => _resources.Bones?.UniqueSkinnedPalettesLastFrame ?? 0;
@@ -305,6 +310,19 @@ public sealed class RendererSubsystem : IEngineSubsystem
         Scene.Camera.ViewportHeight = _options.RenderHeight;
         _renderGraph.ClearTransientPool();
         ReleaseScreenViewTargets();
+        ResetTemporalHistory();
+
+        _device.ResizeSwapChain(width, height);
+        if (_lightingBuilder is not null)
+        {
+            _lightingBuilder.IblDirty = true;
+        }
+
+        _giFrameCount = 0;
+    }
+
+    private void ResetTemporalHistory()
+    {
         foreach (var pass in _renderGraph.Passes)
         {
             if (pass is RetroPostPass retro)
@@ -316,13 +334,6 @@ public sealed class RendererSubsystem : IEngineSubsystem
                 taa.ResetHistory();
             }
         }
-        _device.ResizeSwapChain(width, height);
-        if (_lightingBuilder is not null)
-        {
-            _lightingBuilder.IblDirty = true;
-        }
-
-        _giFrameCount = 0;
     }
 
     /// <summary>
@@ -534,6 +545,14 @@ public sealed class RendererSubsystem : IEngineSubsystem
         long frameStart = Stopwatch.GetTimestamp();
         long allocationStart = GC.GetAllocatedBytesForCurrentThread();
         long pipelineMissesAtStart = _shaderLibrary?.Pipelines.MissCount ?? 0;
+        _frameTimeSample = _frameTimeHistory.BeginFrame(
+            context.FrameIndex, context.TotalTimeSeconds, Scene.MotionHistoryResetVersion);
+        if (!_frameTimeSample.HasHistory)
+        {
+            Scene.ResetMotionHistory();
+            ResetTemporalHistory();
+        }
+
         if (_options.UseDefault3DPasses)
         {
             Scene.ValidateFrameCapacities();
@@ -739,6 +758,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _device.Submit(cmd);
         _device.EndFrame();
         _device.Present(vsync: _options.VSync);
+        Scene.CommitRenderedMotionHistory();
+        _frameTimeHistory.CommitRenderedFrame(Scene.MotionHistoryResetVersion);
         _metrics.UpdateGpuResidency(_uploader.ResidentBytes, _uploader.ResidentResources);
         _metrics.RecordFrame(
             Stopwatch.GetElapsedTime(frameStart).TotalMilliseconds,

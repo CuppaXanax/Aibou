@@ -4,6 +4,7 @@ namespace Aibou.Rendering.Shaders;
 
 /// <summary>
 /// AOT-safe load-time shader preprocessor shared by HLSL and WGSL that flattens <c>#include</c> directives, evaluates conditional compilation blocks, and enforces <c>#pragma once</c>.
+/// A virtual include mapped to an empty path is treated as an optional include that is intentionally omitted.
 /// </summary>
 public sealed class ShaderPreprocessor
 {
@@ -269,6 +270,13 @@ public sealed class ShaderPreprocessor
                 if (StartsWithKeyword(directive, "include", out ReadOnlySpan<char> includeArg))
                 {
                     string target = ParseIncludeTarget(includeArg, currentPath, lineNumber, out bool isAngle);
+                    if (virtualIncludes is not null &&
+                        virtualIncludes.TryGetValue(target, out string? optionalPath) &&
+                        string.IsNullOrWhiteSpace(optionalPath))
+                    {
+                        continue;
+                    }
+
                     string resolvedPath = ResolveIncludePath(target, isAngle, currentPath, virtualIncludes);
                     if (!_provider.TryReadSource(resolvedPath, out string includedSource))
                     {

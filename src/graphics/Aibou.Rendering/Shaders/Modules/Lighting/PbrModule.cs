@@ -77,7 +77,7 @@ internal static partial class PbrModule
         float metallic = Saturate(s.Metallic);
         float roughness = Clamp(s.Roughness, 0.04f, 1.0f);
         Float3 f0 = Lerp(new Float3(0.04f), s.BaseColor, metallic);
-        Float3 direct = EvaluateBrdf(n, v, l, s.BaseColor, metallic, roughness) * frameConst.LightColor.xyz * frameConst.LightColor.w * shadowFactor;
+        Float3 direct = EvaluatePbrLight(n, v, l, s.BaseColor, metallic, roughness) * frameConst.LightColor.xyz * frameConst.LightColor.w * shadowFactor;
         direct += EvaluateLocalLights(worldPos, n, v, s.BaseColor, metallic, roughness);
         direct += s.Emissive;
         Float3 diffuseIrr = EvaluateDiffuseIrradiance(worldPos, n);

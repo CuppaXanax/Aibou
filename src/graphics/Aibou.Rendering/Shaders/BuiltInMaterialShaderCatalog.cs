@@ -19,6 +19,7 @@ public sealed class BuiltInMaterialShaderCatalog
     private readonly List<ShaderAsset> _shaders = [];
     private readonly ReadOnlyCollection<ShaderAsset> _shaderView;
     private readonly InMemoryShaderSourceProvider _generatedSurfaces = new();
+    private readonly IShaderGraphEmitter _emitter;
     private readonly Dictionary<ShaderSurfaceReference, ShaderAsset> _surfaces = new();
     private readonly Dictionary<string, ShaderAsset> _graphs = new(StringComparer.Ordinal);
     private ushort _nextShaderId = 4;
@@ -32,6 +33,7 @@ public sealed class BuiltInMaterialShaderCatalog
     private BuiltInMaterialShaderCatalog(IShaderGraphEmitter emitter)
     {
         ArgumentNullException.ThrowIfNull(emitter);
+        _emitter = emitter;
         var compilations = new Dictionary<string, ShaderGraphCompilation>(StringComparer.Ordinal);
         foreach ((string name, string surfacePath) in SurfacePaths)
         {
@@ -78,24 +80,27 @@ public sealed class BuiltInMaterialShaderCatalog
     {
         if (_surfaces.TryGetValue(surface, out ShaderAsset? existing))
         {
+            ShaderSurfaceComposition existingComposition = ShaderSurfaceComposition.Resolve(surface, module, _shaders, _emitter);
+            existingComposition.ValidateGeneratedSources(module, SourceProvider);
             return existing;
         }
 
-        ShaderSurfaceComposition composition = ShaderSurfaceComposition.Resolve(surface, module, _shaders);
+        ShaderSurfaceComposition composition = ShaderSurfaceComposition.Resolve(surface, module, _shaders, _emitter);
         if (_shaders.Any(shader => string.Equals(shader.Name, composition.Name, StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException($"Shader surface template '{composition.Name}' is already registered.");
         }
 
+        composition.ValidateGeneratedSources(module, SourceProvider);
         ShaderAsset asset = new(
             NextShaderId(),
             composition.Name,
             composition.Family.SupportedFeatures,
             composition.Family.DefaultShadingModel,
-            composition.Family.SurfacePath);
+            composition.SurfacePath);
         BuiltInMaterialShaderPassFactory.ApplyTo(asset);
-        composition.ApplyTo(asset);
-        composition.RegisterGeneratedSources(module, _generatedSurfaces);
+        composition.ApplyTo(asset, module);
+        composition.RegisterGeneratedSources(module, _generatedSurfaces, SourceProvider);
 
         _shaders.Add(asset);
         _surfaces.Add(surface, asset);

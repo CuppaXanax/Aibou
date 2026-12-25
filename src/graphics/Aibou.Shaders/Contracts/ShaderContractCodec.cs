@@ -21,7 +21,7 @@ static class ShaderContractCodec
 {
     public const int CurrentSchemaVersion = ShaderContract.CurrentSchemaVersion;
 
-    public static bool IsCompatible(int schemaVersion) => schemaVersion == CurrentSchemaVersion;
+    public static bool IsCompatible(int schemaVersion) => schemaVersion is 4 or CurrentSchemaVersion;
 
     public static bool TryParseStableId(string? value, out Guid assetId)
     {
@@ -37,8 +37,8 @@ static class ShaderContractCodec
         }
 
         return IsCompatible(contract.SchemaVersion)
-            && contract.Compatibility.MinimumReaderVersion <= CurrentSchemaVersion
-            && contract.Compatibility.MaximumReaderVersion >= CurrentSchemaVersion;
+            && contract.Compatibility.MinimumReaderVersion <= contract.SchemaVersion
+            && contract.Compatibility.MaximumReaderVersion >= contract.SchemaVersion;
     }
 
     public static string Serialize(ShaderContract contract)
@@ -275,6 +275,85 @@ static class ShaderContractCodec
         {
             AddId(ids, surface.AssetId, "surface");
             RequireName(surface.Name, "surface");
+            if (contract.SchemaVersion < 5 &&
+                (surface.MaxDisplacement != 0.0f || surface.HasCoverage || surface.HasLightEvaluator ||
+                 surface.LayoutVersion != 1 || surface.Parameters.Count != 0 || surface.UsesCustom0Texture))
+            {
+                throw new ArgumentException("Surface functions and typed surface parameter metadata require shader contract schema version 5.", nameof(contract));
+            }
+
+            if ((!IsFinite(surface.MaxDisplacement) || surface.MaxDisplacement < 0.0f) ||
+                ((surface.HasEvaluator || surface.MaxDisplacement > 0.0f || surface.HasCoverage || surface.HasLightEvaluator ||
+                  surface.UsesCustom0Texture) &&
+                (surface.Family != ShaderSurfaceFamily.Standard ||
+                 contract.Surfaces.Count != 1 || contract.Kind != ShaderContractKind.Template ||
+                 surface.Passes.Count != 0 || contract.Entries.Count != 0 || contract.Resources.Count != 0 ||
+                 contract.Programs.Count != 0)))
+            {
+                bool evaluatorOnly = surface.HasEvaluator &&
+                    surface.MaxDisplacement == 0.0f &&
+                    !surface.HasCoverage &&
+                    !surface.HasLightEvaluator;
+                bool lightEvaluatorOnly = surface.HasLightEvaluator &&
+                    !surface.HasEvaluator &&
+                    surface.MaxDisplacement == 0.0f &&
+                    !surface.HasCoverage;
+                string message = evaluatorOnly
+                    ? "A surface evaluator requires a single Standard surface without entries, bindings or pass overrides."
+                    : lightEvaluatorOnly
+                        ? "A light evaluator requires a single Standard surface without entries, bindings or pass overrides."
+                        : "Surface functions require a single Standard surface without entries, bindings or pass overrides.";
+                throw new ArgumentException(message, nameof(contract));
+            }
+            if (surface.LayoutVersion < 1)
+            {
+                throw new ArgumentException("Surface layout versions must be positive.", nameof(contract));
+            }
+
+            if (surface.UsesCustom0Texture && !surface.HasEvaluator)
+            {
+                throw new ArgumentException(
+                    "Custom0 surface texture usage requires a declared surface evaluator.",
+                    nameof(contract));
+            }
+
+            var parameterNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var parameterRows = new HashSet<int>();
+            foreach (ShaderSurfaceParameterDescriptor parameter in surface.Parameters)
+            {
+                RequireName(parameter.Name, "surface parameter");
+                if (ShaderSurfaceParameterRules.IsReservedName(parameter.Name))
+                {
+                    throw new ArgumentException(
+                        "Surface parameter name '" + parameter.Name +
+                        "' is reserved by the built-in material layout; choose a distinct name such as 'FinishRoughness'.",
+                        nameof(contract));
+                }
+
+                if (!parameterNames.Add(parameter.Name) ||
+                    !parameterRows.Add(parameter.Row) ||
+                    parameter.Row < 0 || parameter.Row > 3 ||
+                    !IsFinite(parameter.X) || !IsFinite(parameter.Y) ||
+                    !IsFinite(parameter.Z) || !IsFinite(parameter.W))
+                {
+                    throw new ArgumentException(
+                        "Surface parameters must have unique names and rows from zero through three, and finite defaults.",
+                        nameof(contract));
+                }
+            }
+
+            if (surface.Parameters.Count > 0 &&
+                (surface.Family != ShaderSurfaceFamily.Standard ||
+                 contract.Surfaces.Count != 1 ||
+                 contract.Entries.Any(entry => entry.Stage is not (
+                     ShaderContractStage.Vertex or ShaderContractStage.Pixel or
+                     ShaderContractStage.Mesh or ShaderContractStage.Amplification))))
+            {
+                throw new ArgumentException(
+                    "Typed surface parameters require a single Standard surface with graphics-stage entries.",
+                    nameof(contract));
+            }
+
             if (surface.ProgramIds.Distinct(StringComparer.Ordinal).Count() != surface.ProgramIds.Count
                 || surface.ProgramIds.Any(id => contract.FindProgram(id) is null)
                 || !Enum.IsDefined(typeof(ShaderSurfaceFamily), surface.Family)
@@ -589,6 +668,28 @@ static class ShaderContractCodec
         Property(json, "name", value.Name);
         Property(json, "programIds", value.ProgramIds);
         Property(json, "family", value.Family.ToString());
+        if (value.HasEvaluator)
+        {
+            Property(json, "hasEvaluator", true);
+        }
+        if (value.MaxDisplacement > 0.0f)
+        {
+            Property(json, "maxDisplacement", value.MaxDisplacement);
+        }
+        if (value.HasCoverage)
+        {
+            Property(json, "hasCoverage", true);
+        }
+        if (value.HasLightEvaluator)
+        {
+            Property(json, "hasLightEvaluator", true);
+        }
+        if (value.UsesCustom0Texture)
+        {
+            Property(json, "usesCustom0Texture", true);
+        }
+        Property(json, "layoutVersion", value.LayoutVersion);
+        Property(json, "parameters", value.Parameters.OrderBy(parameter => parameter.Row), WriteSurfaceParameter);
         Property(json, "passes", value.Passes.OrderBy(pass => pass.Pass), WriteSurfacePass);
         TrimComma(json);
         json.Append('}');
@@ -597,7 +698,7 @@ static class ShaderContractCodec
     private static ShaderSurfaceDescriptor ReadSurface(object? value, string path)
     {
         Dictionary<string, object?> item = AsObject(value, path);
-        CheckFields(item, "assetId", "name", "programIds", "family", "passes");
+        CheckFields(item, "assetId", "name", "programIds", "family", "passes", "hasEvaluator", "maxDisplacement", "hasCoverage", "hasLightEvaluator", "layoutVersion", "parameters", "usesCustom0Texture");
         return new ShaderSurfaceDescriptor(
             AsString(Required(item, "assetId"), path + ".assetId"),
             AsString(Required(item, "name"), path + ".name"),
@@ -605,7 +706,46 @@ static class ShaderContractCodec
             AsEnum<ShaderSurfaceFamily>(Required(item, "family"), path + ".family"),
             AsArray(Required(item, "passes"), path + ".passes")
                 .Select((pass, index) => ReadSurfacePass(pass, path + ".passes[" + index + "]"))
-                .ToArray());
+                .ToArray(),
+            item.TryGetValue("hasEvaluator", out object? evaluator) && AsBool(evaluator, path + ".hasEvaluator"),
+            item.TryGetValue("maxDisplacement", out object? displacement) ? AsFloat(displacement, path + ".maxDisplacement") : 0.0f,
+            item.TryGetValue("hasCoverage", out object? coverage) && AsBool(coverage, path + ".hasCoverage"),
+            item.TryGetValue("hasLightEvaluator", out object? lightEvaluator) && AsBool(lightEvaluator, path + ".hasLightEvaluator"),
+            item.TryGetValue("layoutVersion", out object? layoutVersion) ? AsInt(layoutVersion, path + ".layoutVersion") : 1,
+            item.TryGetValue("parameters", out object? parameters)
+                ? AsArray(parameters, path + ".parameters")
+                    .Select((parameter, index) => ReadSurfaceParameter(parameter, path + ".parameters[" + index + "]"))
+                    .ToArray()
+                : Array.Empty<ShaderSurfaceParameterDescriptor>(),
+            item.TryGetValue("usesCustom0Texture", out object? custom0) && AsBool(custom0, path + ".usesCustom0Texture"));
+    }
+
+    private static void WriteSurfaceParameter(StringBuilder json, ShaderSurfaceParameterDescriptor value)
+    {
+        json.Append('{');
+        Property(json, "name", value.Name);
+        Property(json, "row", value.Row);
+        Property(json, "isVector", value.IsVector);
+        Property(json, "x", value.X);
+        Property(json, "y", value.Y);
+        Property(json, "z", value.Z);
+        Property(json, "w", value.W);
+        TrimComma(json);
+        json.Append('}');
+    }
+
+    private static ShaderSurfaceParameterDescriptor ReadSurfaceParameter(object? value, string path)
+    {
+        Dictionary<string, object?> item = AsObject(value, path);
+        CheckFields(item, "name", "row", "isVector", "x", "y", "z", "w");
+        return new ShaderSurfaceParameterDescriptor(
+            AsString(Required(item, "name"), path + ".name"),
+            AsInt(Required(item, "row"), path + ".row"),
+            AsBool(Required(item, "isVector"), path + ".isVector"),
+            AsFloat(Required(item, "x"), path + ".x"),
+            AsFloat(Required(item, "y"), path + ".y"),
+            AsFloat(Required(item, "z"), path + ".z"),
+            AsFloat(Required(item, "w"), path + ".w"));
     }
 
     private static void WriteSurfacePass(StringBuilder json, ShaderSurfacePassDescriptor value)
@@ -653,6 +793,12 @@ static class ShaderContractCodec
     {
         Quote(json, name);
         json.Append(':').Append(value.ToString(CultureInfo.InvariantCulture)).Append(',');
+    }
+
+    private static void Property(StringBuilder json, string name, float value)
+    {
+        Quote(json, name);
+        json.Append(':').Append(value.ToString("R", CultureInfo.InvariantCulture)).Append(',');
     }
 
     private static void Property(StringBuilder json, string name, bool value)
@@ -791,6 +937,26 @@ static class ShaderContractCodec
 
         throw new FormatException(path + " must be an unsigned 32-bit integer.");
     }
+
+    private static float AsFloat(object? value, string path)
+    {
+        double number = value switch
+        {
+            long integer => integer,
+            double floating => floating,
+            _ => throw new FormatException(path + " must be a number."),
+        };
+        float result = (float)number;
+        if (double.IsNaN(number) || double.IsInfinity(number) ||
+            float.IsNaN(result) || float.IsInfinity(result))
+        {
+            throw new FormatException(path + " must be a finite 32-bit float.");
+        }
+
+        return result;
+    }
+
+    private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
     private static TEnum AsEnum<TEnum>(object? value, string path)
         where TEnum : struct
@@ -988,7 +1154,7 @@ static class ShaderContractCodec
             return (char)code;
         }
 
-        private long ReadNumber()
+        private object ReadNumber()
         {
             int start = _position;
             if (Consume('-') && _position >= _json.Length)
@@ -1021,6 +1187,26 @@ static class ShaderContractCodec
             }
 
             string text = _json.Substring(start, _position - start);
+            bool hasFractionOrExponent = false;
+            foreach (char character in text)
+            {
+                if (character is '.' or 'e' or 'E')
+                {
+                    hasFractionOrExponent = true;
+                    break;
+                }
+            }
+
+            if (hasFractionOrExponent)
+            {
+                if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double floating))
+                {
+                    return floating;
+                }
+
+                throw Error("Shader contract numbers must be finite.");
+            }
+
             if (!long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out long value))
             {
                 throw Error("Shader contract numbers must be signed 64-bit integers.");

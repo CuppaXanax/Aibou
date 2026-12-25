@@ -116,6 +116,11 @@ internal sealed class GpuSkinCache : IDisposable
                 continue;
             }
 
+            if (DrawBatchEncoder.RequiresVertexModifier(frame.GetStagedResolved(i).Material))
+            {
+                continue;
+            }
+
             var key = (inst.Deformation.Value, inst.Mesh.Id);
             if (_vertexOffsets.ContainsKey(key))
             {

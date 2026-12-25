@@ -17,7 +17,9 @@ param(
     [string] $DependencySource = 'https://api.nuget.org/v3/index.json',
     [string] $RuntimeIdentifier,
     [string] $DxcPath,
-    [string] $NagaPath
+    [string] $NagaPath,
+    [switch] $SurfaceReplay,
+    [switch] $SurfaceReplayQuick
 )
 
 Set-StrictMode -Version Latest
@@ -29,6 +31,12 @@ if (($Platform -eq 'browser') -ne ($Backend -eq 'WebGPU') -or
 }
 if ($Platform -eq 'windows' -and $Backend -notin @('D3D12', 'Vulkan')) {
     throw "Windows package replay supports D3D12 or Vulkan, not $Backend."
+}
+if ($SurfaceReplayQuick -and !$SurfaceReplay) {
+    throw '-SurfaceReplayQuick requires -SurfaceReplay.'
+}
+if ($SurfaceReplay -and $Platform -eq 'browser') {
+    throw '-SurfaceReplay is a native D3D12/Vulkan fixture; use the regular browser package replay.'
 }
 
 $hostArchitecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
@@ -286,14 +294,16 @@ $scenarioRoot = Join-Path (Join-Path $fixturePath 'artifacts') $scenarioPrefix
 Remove-Item -LiteralPath $scenarioRoot -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $scenarioRoot | Out-Null
 $fixtureSource = Join-Path $repoRoot 'tests/packaged-sdk/Fixtures'
-$libraryRoot = Join-Path $fixturePath 'ShaderLibrary'
-Remove-Item -LiteralPath $libraryRoot -Recurse -Force -ErrorAction SilentlyContinue
-Copy-Item -Path (Join-Path $fixtureSource 'ShaderLibrary') -Destination $fixturePath -Recurse -Force
-Get-ChildItem -Path $libraryRoot -Recurse -File -Filter '*.csproj' |
-    ForEach-Object {
-        $text = Get-Content -Raw $_.FullName
-        Set-Content -Path $_.FullName -Value $text.Replace('__AIBOU_VERSION__', $version) -Encoding utf8
-    }
+foreach ($libraryName in @('ShaderLibrary', 'M3ShaderLibrary')) {
+    $libraryRoot = Join-Path $fixturePath $libraryName
+    Remove-Item -LiteralPath $libraryRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item -Path (Join-Path $fixtureSource $libraryName) -Destination $fixturePath -Recurse -Force
+    Get-ChildItem -Path $libraryRoot -Recurse -File -Filter '*.csproj' |
+        ForEach-Object {
+            $text = Get-Content -Raw $_.FullName
+            Set-Content -Path $_.FullName -Value $text.Replace('__AIBOU_VERSION__', $version) -Encoding utf8
+        }
+}
 
 if ($Platform -eq 'browser') {
     $env:ReplayPlatform = 'browser'
@@ -440,7 +450,12 @@ $nativeRoot = Join-Path $fixturePath 'native'
 Remove-Item -LiteralPath $nativeRoot -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $nativeRoot | Out-Null
 Copy-Item -Path (Join-Path $fixtureSource 'NativeReplay.csproj') -Destination (Join-Path $nativeRoot 'NativeReplay.csproj') -Force
-Copy-Item -Path (Join-Path $fixtureSource 'NativeReplay.cs') -Destination (Join-Path $nativeRoot 'Program.cs') -Force
+if ($SurfaceReplay) {
+    Copy-Item -Path (Join-Path $fixtureSource 'SurfaceReplay.cs') -Destination (Join-Path $nativeRoot 'Program.cs')
+    Copy-Item -Path (Join-Path $fixtureSource 'SurfaceContent') -Destination (Join-Path $nativeRoot 'Content') -Recurse
+} else {
+    Copy-Item -Path (Join-Path $fixtureSource 'NativeReplay.cs') -Destination (Join-Path $nativeRoot 'Program.cs') -Force
+}
 Get-ChildItem -Path $nativeRoot -Recurse -File -Include '*.csproj' |
     ForEach-Object {
         $text = Get-Content -Raw $_.FullName
@@ -449,11 +464,14 @@ Get-ChildItem -Path $nativeRoot -Recurse -File -Include '*.csproj' |
 $nativeProject = Join-Path $nativeRoot 'NativeReplay.csproj'
 $rid = $RuntimeIdentifier
 $replayPlatform = if ($Platform -eq 'linux') { 'linux' } else { 'windows' }
+$replaySurface = $SurfaceReplay.ToString().ToLowerInvariant()
 $env:ReplayPlatform = $replayPlatform
 $env:ReplayBackend = $Backend
+$env:ReplaySurface = $replaySurface
 $baseProperties = @(
     "-p:ReplayPlatform=$replayPlatform",
-    "-p:ReplayBackend=$Backend"
+    "-p:ReplayBackend=$Backend",
+    "-p:ReplaySurface=$replaySurface"
 )
 $runtimeProperties = @("-p:RuntimeIdentifier=$rid") + $baseProperties
 
@@ -486,6 +504,10 @@ Invoke-Checked -FilePath 'dotnet' -ArgumentList $publishArguments -WorkingDirect
 $normalResult = Invoke-PackageReplay -PublishDirectory $normalPublish `
     -ResultPath (Join-Path $scenarioRoot 'normal-replay.json') -Scenario "$scenarioPrefix normal publish"
 $publishedResults += $normalResult
+if ($SurfaceReplay -and $SurfaceReplayQuick) {
+    Write-Host "Quick standard surface replay passed: $($normalResult | ConvertTo-Json -Compress)"
+    return
+}
 
 $noBuildPublish = Join-Path $scenarioRoot 'no-build-publish'
 $noBuildArguments = @(
@@ -522,6 +544,57 @@ Invoke-Checked -FilePath 'dotnet' -ArgumentList $aotArguments -WorkingDirectory 
 $aotResult = Invoke-PackageReplay -PublishDirectory $aotPublish `
     -ResultPath (Join-Path $scenarioRoot 'aot-replay.json') -Scenario "$scenarioPrefix AOT publish" -UseAppHost
 $publishedResults += $aotResult
+
+if ($SurfaceReplay) {
+    Invoke-Checked -FilePath 'dotnet' -ArgumentList $publishArguments -WorkingDirectory $nativeRoot
+    $baselineResult = Invoke-PackageReplay -PublishDirectory $normalPublish `
+        -ResultPath (Join-Path $scenarioRoot 'incremental-baseline-replay.json') `
+        -Scenario "$scenarioPrefix unchanged normal publish after AOT"
+    $initialPixel = [string] $normalResult.m3AuthoredDefault
+    $baselinePixel = [string] $baselineResult.m3AuthoredDefault
+    if ($baselinePixel -cne $initialPixel) {
+        throw "The unchanged normal republish after AOT changed the M3 default pixel: $initialPixel -> $baselinePixel."
+    }
+
+    $helperPath = Join-Path (Join-Path $fixturePath 'M3ShaderLibrary') 'M3PigmentModule.cs'
+    $helperSource = Get-Content -Raw $helperPath
+    $oldHelperExpression = '0.02f * restNormal.z'
+    if (!$helperSource.Contains($oldHelperExpression)) {
+        throw "The M3 helper source did not contain the expected incremental edit point: $helperPath"
+    }
+    $incrementalSource = $helperSource.Replace($oldHelperExpression, '0.20f * restNormal.z')
+    Set-Content -Path $helperPath -Value $incrementalSource -Encoding utf8
+    Invoke-Checked -FilePath 'dotnet' -ArgumentList $publishArguments -WorkingDirectory $nativeRoot
+    $incrementalResult = Invoke-PackageReplay -PublishDirectory $normalPublish `
+        -ResultPath (Join-Path $scenarioRoot 'incremental-replay.json') `
+        -Scenario "$scenarioPrefix helper-only incremental publish"
+    $beforePixel = [Convert]::FromHexString($baselinePixel)
+    $afterPixel = [Convert]::FromHexString([string] $incrementalResult.m3AuthoredDefault)
+    $changedPixel = 0
+    for ($channel = 0; $channel -lt 3; $channel++) {
+        $changedPixel += [Math]::Abs([int] $beforePixel[$channel] - [int] $afterPixel[$channel])
+    }
+    if ($changedPixel -lt 5) {
+        throw "The helper-only incremental publish did not change its M3 readback pixel: $baselinePixel -> $($incrementalResult.m3AuthoredDefault)."
+    }
+    $surfaceSummary = [ordered]@{
+        formatVersion = 1
+        platform = $Platform
+        backend = $Backend
+        packageVersion = $version
+        paths = @('normal-publish', 'no-build-publish', 'trimmed-publish', 'aot-publish', 'normal-baseline-republish', 'helper-only-incremental-publish')
+        replays = @($publishedResults) + @($baselineResult) + @($incrementalResult)
+        incrementalHelperPixel = [ordered]@{
+            before = $baselinePixel
+            after = $incrementalResult.m3AuthoredDefault
+            changedRgbLevels = $changedPixel
+        }
+    }
+    Set-Content -Path (Join-Path $scenarioRoot 'surface-summary.json') `
+        -Value ($surfaceSummary | ConvertTo-Json -Depth 12) -Encoding utf8
+    Write-Host "Full standard surface replay passed: normal/no-build/trimmed/AOT, stable normal baseline after AOT, and helper-only pixel changed by $changedPixel RGB levels."
+    return
+}
 
 $negativeRoot = Join-Path $fixturePath 'negative'
 New-Item -ItemType Directory -Force -Path $negativeRoot | Out-Null

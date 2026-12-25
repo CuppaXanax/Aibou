@@ -82,4 +82,16 @@ internal struct ObjectDataBlock
 
     /// <summary>First continuation record after the eight inline morphs in the same object buffer.</summary>
     public uint MorphPageBase;
+
+    /// <summary>Nonzero when the object has a previous rendered deformation pose suitable for motion vectors.</summary>
+    public uint HasMotionHistory;
+
+    /// <summary>Padding that aligns the shader structured-buffer record to a 16-byte stride boundary.</summary>
+    public uint MotionHistoryPadding0;
+
+    /// <summary>Padding that aligns the shader structured-buffer record to a 16-byte stride boundary.</summary>
+    public uint MotionHistoryPadding1;
+
+    /// <summary>Padding that aligns the shader structured-buffer record to a 16-byte stride boundary.</summary>
+    public uint MotionHistoryPadding2;
 }

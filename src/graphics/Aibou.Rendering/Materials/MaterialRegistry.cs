@@ -16,7 +16,7 @@ namespace Aibou.Rendering.Materials;
 /// <summary>
 /// Manages registered <see cref="MaterialTemplate"/> definitions and lazily resolves <see cref="AibouMaterial"/> content assets into render-side <see cref="MaterialInstance"/> objects.
 /// </summary>
-public sealed class MaterialRegistry : IShaderSurfaceResolver
+public sealed partial class MaterialRegistry : IShaderSurfaceResolver
 {
     private struct CachedInstance
     {
@@ -94,27 +94,34 @@ public sealed class MaterialRegistry : IShaderSurfaceResolver
     {
         if (_surfaceTemplates.TryGetValue(surface, out MaterialTemplate? existing))
         {
+            ShaderSurfaceComposition existingComposition = ShaderSurfaceComposition.Resolve(
+                surface,
+                module,
+                _shaderLibrary.AllAssets,
+                _shaderLibrary.GraphEmitter);
+            existingComposition.ValidateGeneratedSources(module, _shaderLibrary.SourceProvider);
             return existing;
         }
 
         ShaderSurfaceComposition composition = ShaderSurfaceComposition.Resolve(
             surface,
             module,
-            _shaderLibrary.AllAssets);
+            _shaderLibrary.AllAssets,
+            _shaderLibrary.GraphEmitter);
         if (_templates.ContainsKey(composition.Name) || _shaderLibrary.FindByName(composition.Name) is not null)
         {
             throw new InvalidOperationException(
                 $"Shader surface template '{composition.Name}' is already registered. Surface names must be unique within the material catalog.");
         }
 
+        composition.ValidateGeneratedSources(module, _shaderLibrary.SourceProvider);
         ShaderAsset shader = _shaderLibrary.RegisterSurfaceShader(
             composition.Name,
-            composition.Family.SurfacePath
-                ?? throw new InvalidOperationException($"Built-in surface family '{composition.Family.Name}' has no surface path."),
+            composition.SurfacePath,
             composition.Family.DefaultShadingModel,
             composition.Family.SupportedFeatures);
-        composition.ApplyTo(shader);
-        composition.RegisterGeneratedSources(module, _shaderLibrary.InMemorySources);
+        composition.ApplyTo(shader, module);
+        composition.RegisterGeneratedSources(module, _shaderLibrary.InMemorySources, _shaderLibrary.SourceProvider);
 
         _surfaceTemplates.Add(surface, new MaterialTemplate(composition.Name, shader, composition.Family.DefaultShadingModel));
         MaterialTemplate template;
@@ -345,7 +352,9 @@ public sealed class MaterialRegistry : IShaderSurfaceResolver
 
     private static void ApplyMaterialToInstance(MaterialInstance instance, AibouMaterial material, bool isReload)
     {
+        instance.ClearCustomOverrides();
         MaterialTemplate template = instance.Template;
+        ValidateSurfaceLayoutVersion(material, template);
         if (isReload)
         {
             MaterialShaderMapping mapping = MaterialShaderMapping.FromTemplate(material, template);
@@ -397,6 +406,36 @@ public sealed class MaterialRegistry : IShaderSurfaceResolver
 
         foreach (var kv in material.Scalars)
         {
+            if (TryGetMaterialCustomRow(kv.Key, out int customRow))
+            {
+                if (template.TryGetParameterId(kv.Key, out var customAlias))
+                {
+                    if (customAlias.Kind == MaterialParamKind.CustomScalar)
+                    {
+                        instance.SetScalar(customAlias, kv.Value);
+                        continue;
+                    }
+
+                    if (customAlias.Kind == MaterialParamKind.CustomVector)
+                    {
+                        Vector4 vector = instance.CustomData[customAlias.Index];
+                        vector.X = kv.Value;
+                        instance.SetColor(customAlias, vector);
+                        continue;
+                    }
+
+                    if (customAlias.Kind == MaterialParamKind.Scalar)
+                    {
+                        // Keep the legacy custom0/custom1 scalar aliases while exposing their values in the
+                        // corresponding Float4 row. Graph-declared parameters take precedence above.
+                        instance.SetScalar(customAlias, kv.Value);
+                    }
+                }
+
+                instance.SetScalar(GetCustomRowScalarId(customRow), kv.Value);
+                continue;
+            }
+
             if (!template.TryGetParameterId(kv.Key, out var paramId))
             {
                 if (string.Equals(kv.Key, MaterialParameterNames.EmissiveStrength, StringComparison.OrdinalIgnoreCase) ||
@@ -415,7 +454,27 @@ public sealed class MaterialRegistry : IShaderSurfaceResolver
         }
         foreach (var kv in material.Vectors)
         {
-            if (template.TryGetParameterId(kv.Key, out var paramId) && paramId.Kind == MaterialParamKind.CustomVector)
+            if (TryGetMaterialCustomRow(kv.Key, out int customRow))
+            {
+                if (template.TryGetParameterId(kv.Key, out var customAlias))
+                {
+                    if (customAlias.Kind == MaterialParamKind.CustomVector)
+                    {
+                        instance.SetColor(customAlias, kv.Value);
+                    }
+                    else if (customAlias.Kind == MaterialParamKind.Scalar)
+                    {
+                        // custom0/custom1 are legacy scalar parameters in built-in templates; their typed vector
+                        // values are carried independently by MaterialCustomArray.
+                        instance.SetColor(GetCustomRowVectorId(customRow), kv.Value);
+                    }
+                }
+                else
+                {
+                    instance.SetColor(GetCustomRowVectorId(customRow), kv.Value);
+                }
+            }
+            else if (template.TryGetParameterId(kv.Key, out var paramId) && paramId.Kind == MaterialParamKind.CustomVector)
             {
                 instance.SetColor(paramId, kv.Value);
             }
@@ -458,6 +517,67 @@ public sealed class MaterialRegistry : IShaderSurfaceResolver
             }
         }
     }
+
+    private static void ValidateSurfaceLayoutVersion(AibouMaterial material, MaterialTemplate template)
+    {
+        if (template.Surface is not { } surface)
+        {
+            if (material.ShaderSurfaceContractId.HasValue || material.ShaderSurfaceId.HasValue)
+            {
+                throw new InvalidDataException(
+                    $"Material '{material.Name}' now references a shader surface, but its registered template '{template.Name}' is not surface-backed. Re-cook or migrate the material.");
+            }
+
+            return;
+        }
+
+        if (material.ShaderSurfaceContractId != surface.ContractAssetId ||
+            material.ShaderSurfaceId != surface.SurfaceId)
+        {
+            throw new InvalidDataException(
+                $"Material '{material.Name}' no longer references its registered shader surface '{surface.ContractAssetId:D}/{surface.SurfaceId:D}'. Re-cook or migrate the material.");
+        }
+
+        if (material.ShaderSurfaceLayoutVersion != template.SurfaceLayoutVersion)
+        {
+            throw new InvalidDataException(
+                $"Material '{material.Name}' targets shader surface layout version {material.ShaderSurfaceLayoutVersion}, " +
+                $"but the registered surface requires version {template.SurfaceLayoutVersion}. Re-cook the material with the current shader contract or migrate its surface parameters.");
+        }
+    }
+
+    private static bool TryGetMaterialCustomRow(string name, out int row)
+    {
+        if (string.Equals(name, MaterialParameterNames.Custom0, StringComparison.OrdinalIgnoreCase))
+        {
+            row = 0;
+            return true;
+        }
+        if (string.Equals(name, MaterialParameterNames.Custom1, StringComparison.OrdinalIgnoreCase))
+        {
+            row = 1;
+            return true;
+        }
+        if (string.Equals(name, MaterialParameterNames.Custom2, StringComparison.OrdinalIgnoreCase))
+        {
+            row = 2;
+            return true;
+        }
+        if (string.Equals(name, MaterialParameterNames.Custom3, StringComparison.OrdinalIgnoreCase))
+        {
+            row = 3;
+            return true;
+        }
+
+        row = -1;
+        return false;
+    }
+
+    private static MaterialParamId GetCustomRowScalarId(int row) =>
+        new(row * 4, row * 16, MaterialParamKind.CustomScalar);
+
+    private static MaterialParamId GetCustomRowVectorId(int row) =>
+        new(row, row * 16, MaterialParamKind.CustomVector);
 
     private static readonly HashSet<string> ToonParameterNames = new(StringComparer.OrdinalIgnoreCase)
     {

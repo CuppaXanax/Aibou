@@ -272,7 +272,11 @@ public sealed class ScenePassShaderValidationTests
         string surfacePath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name, wgsl);
         var surfaces = new InMemoryShaderSourceProvider();
         surfaces.SetSource(surfacePath, wgsl ? compilation.Wgsl : compilation.Hlsl);
-        virtualIncludes = new Dictionary<string, string>(StringComparer.Ordinal) { ["AibouSurface"] = surfacePath };
+        virtualIncludes = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["AibouSurface"] = surfacePath,
+            ["AibouSurfaceModule"] = string.Empty
+        };
         return new ShaderPreprocessor(new CompositeShaderSourceProvider(surfaces, new GeneratedShaderSourceProvider()));
     }
 

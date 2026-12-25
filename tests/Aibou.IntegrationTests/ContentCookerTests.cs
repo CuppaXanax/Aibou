@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using PackagedSdkReplay.Library;
 using Aibou.Audio;
 using Aibou.Content;
 using Aibou.Content.Assets;
@@ -23,8 +24,10 @@ using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.Rhi.Shaders.Graph;
+using Aibou.Rhi.WebGpu;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
+using Aibou.Shaders.Cooker;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -154,7 +157,7 @@ public sealed class ContentCookerTests : IDisposable
         ShaderArchiveCooker vulkan = new(null, graphicsBackends: ["Vulkan"]);
         ShaderArchiveCooker dualBackend = new(null, graphicsBackends: ["Vulkan", "D3D12"]);
 
-        Assert.Equal(8, dualBackend.Version);
+        Assert.Equal(11, dualBackend.Version);
         Assert.NotEqual(d3d12.GetToolIdentity(), vulkan.GetToolIdentity());
         Assert.NotEqual(d3d12.GetToolIdentity(), dualBackend.GetToolIdentity());
         Assert.Throws<ArgumentException>(() =>
@@ -271,6 +274,17 @@ public sealed class ContentCookerTests : IDisposable
     {
         public ShaderCompileResult Compile(ShaderCompileRequest request) =>
             new(System.Text.Encoding.UTF8.GetBytes($"{format}:{request.EntryPoint}"), format, FromCache: false);
+    }
+
+    private sealed class RecordingShaderCompiler(string format) : IShaderCompiler
+    {
+        public List<ShaderCompileRequest> Requests { get; } = [];
+
+        public ShaderCompileResult Compile(ShaderCompileRequest request)
+        {
+            Requests.Add(request);
+            return new(System.Text.Encoding.UTF8.GetBytes($"{format}:{request.EntryPoint}"), format, FromCache: false);
+        }
     }
 
     [Fact]
@@ -1081,6 +1095,9 @@ public sealed class ContentCookerTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(Source, "Ceramic.aibougraph"), ShaderGraphAssetCodec.Serialize(graph));
         await File.WriteAllTextAsync(Path.Combine(Source, "Ceramic.aiboumat"), """{"template":"game:ceramic","alphaCutoff":0.4}""");
         var surface = PaintedOutlineShader.Surface;
+        await File.WriteAllTextAsync(Path.Combine(Source, "Glaze.aiboumat"), $$$"""
+            {"surface":{"contractId":"{{{GlazeShader.Surface.ContractAssetId:D}}}","surfaceId":"{{{GlazeShader.Surface.SurfaceId:D}}}"}}
+            """);
         await File.WriteAllTextAsync(Path.Combine(Source, "Paint.aiboumat"), $$$"""
             {"surface":{"contractId":"{{{surface.ContractAssetId:D}}}","surfaceId":"{{{surface.SurfaceId:D}}}"}}
             """);
@@ -1106,11 +1123,12 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Equal("AIBOU_GRAPH_RUNTIME_ONLY", runtimeOnly.Code);
         var ceramic = materials.RegisterGraph(replay);
         var paint = materials.RegisterSurface(surface, PaintedOutlineShader.Module);
+        var glaze = materials.RegisterSurface(GlazeShader.Surface, GlazeShader.Module);
         Assert.Equal("InkPS", paint.Shader.GetPass(ShaderPassId.Outline)!.PixelEntryPoint);
         Assert.NotEqual("InkPS", ceramic.Shader.GetPass(ShaderPassId.Outline)!.PixelEntryPoint);
         try
         {
-            foreach (var (file, template, handle) in new[] { ("Paint", paint, 1u), ("Ceramic", ceramic, 2u) })
+            foreach (var (file, template, handle) in new[] { ("Paint", paint, 1u), ("Ceramic", ceramic, 2u), ("Glaze", glaze, 3u) })
             {
                 var dto = JsonSerializer.Deserialize(package.ReadBytes(file + ".aiboumat"), MaterialJsonContext.Default.MaterialAssetDto)!;
                 var material = MaterialAssetValidator.ToMaterial(dto, file);
@@ -1131,7 +1149,7 @@ public sealed class ContentCookerTests : IDisposable
                     Assert.Equal(library.Pipelines.Get(key), library.Pipelines.Get(key));
                 }
             }
-            Assert.Equal(6, library.Pipelines.CreatedCount);
+            Assert.Equal(9, library.Pipelines.CreatedCount);
             var cutout = new AibouMaterial { AlphaCutoff = 0.4f };
             var switched = MaterialShaderMapping.FromTemplate(cutout, paint);
             var shadow = ShaderPermutationKey.Normalize(switched.Features | ShaderFeatureFlags.Skinned,
@@ -1155,6 +1173,186 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Contains("DesktopOnlyCook.MainCS", error.Message, StringComparison.Ordinal);
         Assert.Contains("WaveOperations", error.Message, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(Package, "manifest.json")));
+    }
+
+    [Fact]
+    public async Task ShaderArchiveCooker_RejectsExplicitMeshletSurfaceHookRequest()
+    {
+        string sourcePath = Path.Combine(Source, "Shaders.aiboushaders");
+        string outputPath = Path.Combine(Output, "Shaders", "shaders.bin");
+        string assembly = Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll");
+        File.WriteAllText(sourcePath, """
+            {
+              "renderer": { "useDefault3DPasses": true, "enableProbeGi": false },
+              "extraPipelineVariants": [
+                { "material": "WaveCutout.aiboumat", "pass": "MeshletForward", "targetLayoutId": 0 }
+              ]
+            }
+            """);
+        byte[] material = System.Text.Encoding.UTF8.GetBytes($$"""
+            {"surface":{"contractId":"{{WaveCutoutShader.Surface.ContractAssetId:D}}","surfaceId":"{{WaveCutoutShader.Surface.SurfaceId:D}}"},"alphaCutoff":0.5}
+            """);
+        AssetCookAggregateInput input = new(
+            "WaveCutout.aiboumat",
+            "WaveCutout.aiboumat",
+            "material",
+            material,
+            ReadOnlyMemory<byte>.Empty);
+        ShaderArchiveCooker cooker = new(
+            null,
+            shaderAssemblies: [assembly],
+            graphicsBackends: ["D3D12"],
+            compilerFactory: format => new TestShaderCompiler(format));
+
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(() => cooker.CookAsync(new AssetCookContext(
+            sourcePath,
+            "Shaders.aiboushaders",
+            outputPath,
+            ShaderArchiveCooker.ArchivePath,
+            "windows",
+            aggregateInputs: [input])).AsTask());
+
+        Assert.Contains("MeshletForward pass does not support them", error.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(outputPath));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShaderArchiveCooker_RejectsExplicitLightEvaluatorMeshletRequest(bool combined)
+    {
+        string sourcePath = Path.Combine(Source, "Shaders.aiboushaders");
+        string outputPath = Path.Combine(Output, "Shaders", "shaders.bin");
+        string assembly = Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll");
+        string materialPath = combined ? "CombinedLightEvaluator.aiboumat" : "LightEvaluator.aiboumat";
+        ShaderSurfaceReference surface = combined
+            ? CombinedLightEvaluatorCookShader.Surface
+            : LightEvaluatorCookShader.Surface;
+        File.WriteAllText(sourcePath, $$"""
+            {
+              "renderer": { "useDefault3DPasses": true, "enableProbeGi": false },
+              "extraPipelineVariants": [
+                { "material": "{{materialPath}}", "pass": "MeshletForward", "targetLayoutId": 0 }
+              ]
+            }
+            """);
+        byte[] material = System.Text.Encoding.UTF8.GetBytes(
+            $$$"""{"surface":{"contractId":"{{{surface.ContractAssetId:D}}}","surfaceId":"{{{surface.SurfaceId:D}}}"}}""");
+        AssetCookAggregateInput input = new(
+            materialPath,
+            materialPath,
+            "material",
+            material,
+            ReadOnlyMemory<byte>.Empty);
+        ShaderArchiveCooker cooker = new(
+            null,
+            shaderAssemblies: [assembly],
+            graphicsBackends: ["D3D12"],
+            compilerFactory: format => new TestShaderCompiler(format));
+
+        IOException error = await Assert.ThrowsAnyAsync<IOException>(() => cooker.CookAsync(new AssetCookContext(
+            sourcePath,
+            "Shaders.aiboushaders",
+            outputPath,
+            ShaderArchiveCooker.ArchivePath,
+            "windows",
+            aggregateInputs: [input])).AsTask());
+
+        Assert.Contains("MeshletForward pass does not support", error.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(outputPath));
+    }
+
+    [Fact]
+    public async Task ShaderArchiveCooker_DefaultDesktopTiersSkipUnsupportedMeshletsOnly()
+    {
+        string sourcePath = Path.Combine(Source, "Shaders.aiboushaders");
+        string outputPath = Path.Combine(Output, "Shaders", "shaders.bin");
+        string assembly = Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+        File.WriteAllText(sourcePath, """{"renderer":{"useDefault3DPasses":true,"enableProbeGi":false}}""");
+
+        static AssetCookAggregateInput MaterialInput(string path, string json) => new(
+            path,
+            path,
+            "material",
+            System.Text.Encoding.UTF8.GetBytes(json),
+            ReadOnlyMemory<byte>.Empty);
+
+        AssetCookAggregateInput standard = MaterialInput("Standard.aiboumat", """{"template":"Aibou/Standard"}""");
+        AssetCookAggregateInput glaze = MaterialInput(
+            "Glaze.aiboumat",
+            $$$"""{"surface":{"contractId":"{{{GlazeShader.Surface.ContractAssetId:D}}}","surfaceId":"{{{GlazeShader.Surface.SurfaceId:D}}}"}}""");
+        AssetCookAggregateInput wave = MaterialInput(
+            "WaveCutout.aiboumat",
+            $$$"""{"surface":{"contractId":"{{{WaveCutoutShader.Surface.ContractAssetId:D}}}","surfaceId":"{{{WaveCutoutShader.Surface.SurfaceId:D}}}"},"alphaCutoff":0.5}""");
+        AssetCookAggregateInput light = MaterialInput(
+            "LightEvaluator.aiboumat",
+            $$$"""{"surface":{"contractId":"{{{LightEvaluatorCookShader.Surface.ContractAssetId:D}}}","surfaceId":"{{{LightEvaluatorCookShader.Surface.SurfaceId:D}}}"}}""");
+        AssetCookAggregateInput combined = MaterialInput(
+            "CombinedLightEvaluator.aiboumat",
+            $$$"""{"surface":{"contractId":"{{{CombinedLightEvaluatorCookShader.Surface.ContractAssetId:D}}}","surfaceId":"{{{CombinedLightEvaluatorCookShader.Surface.SurfaceId:D}}}"}}""");
+        Dictionary<string, RecordingShaderCompiler> compilers = new(StringComparer.Ordinal);
+        ShaderArchiveCooker cooker = new(
+            null,
+            shaderAssemblies: [assembly],
+            graphicsBackends: ["D3D12", "Vulkan"],
+            compilerFactory: format => compilers[format] = new RecordingShaderCompiler(format));
+
+        await cooker.CookAsync(new AssetCookContext(
+            sourcePath,
+            "Shaders.aiboushaders",
+            outputPath,
+            ShaderArchiveCooker.ArchivePath,
+            "windows",
+            aggregateInputs: [standard, glaze, wave, light, combined]));
+
+        byte[] bytes = File.ReadAllBytes(outputPath);
+        string glazeShaderName = $"{GlazeShader.Module.Contract!.Name}/{Assert.Single(GlazeShader.Module.Contract.Surfaces).Name}"
+            .Replace('/', '_');
+        string waveShaderName = $"{WaveCutoutShader.Module.Contract!.Name}/{Assert.Single(WaveCutoutShader.Module.Contract.Surfaces).Name}"
+            .Replace('/', '_');
+        string lightShaderName = $"{LightEvaluatorCookShader.Module.Contract!.Name}/{Assert.Single(LightEvaluatorCookShader.Module.Contract.Surfaces).Name}"
+            .Replace('/', '_');
+        string combinedShaderName = $"{CombinedLightEvaluatorCookShader.Module.Contract!.Name}/{Assert.Single(CombinedLightEvaluatorCookShader.Module.Contract.Surfaces).Name}"
+            .Replace('/', '_');
+        Assert.True(Assert.Single(LightEvaluatorCookShader.Module.Contract.Surfaces).HasLightEvaluator);
+        Assert.True(Assert.Single(CombinedLightEvaluatorCookShader.Module.Contract.Surfaces).HasLightEvaluator);
+        foreach (string format in new[] { "dxil", "spirv" })
+        {
+            Assert.NotEmpty(ShaderVariantArchive.Open(format, bytes).VariantIdentities);
+            ShaderCompileRequest[] requests = compilers[format].Requests.ToArray();
+            Assert.Contains(requests, request => request.Name.StartsWith("Aibou_Standard_MeshletForward_", StringComparison.Ordinal));
+            Assert.Contains(requests, request => request.Name.StartsWith($"{glazeShaderName}_ForwardMain_", StringComparison.Ordinal));
+            Assert.Contains(requests, request => request.Name.StartsWith($"{waveShaderName}_ForwardMain_", StringComparison.Ordinal));
+            Assert.Contains(requests, request => request.Name.StartsWith($"{lightShaderName}_ForwardMain_", StringComparison.Ordinal));
+            Assert.Contains(requests, request => request.Name.StartsWith($"{combinedShaderName}_ForwardMain_", StringComparison.Ordinal));
+            Assert.DoesNotContain(requests, request => request.Name.StartsWith($"{glazeShaderName}_MeshletForward_", StringComparison.Ordinal));
+            Assert.DoesNotContain(requests, request => request.Name.StartsWith($"{waveShaderName}_MeshletForward_", StringComparison.Ordinal));
+            Assert.DoesNotContain(requests, request => request.Name.StartsWith($"{lightShaderName}_MeshletForward_", StringComparison.Ordinal));
+            Assert.DoesNotContain(requests, request => request.Name.StartsWith($"{combinedShaderName}_MeshletForward_", StringComparison.Ordinal));
+
+            ShaderCompileRequest[] lightForwardRequests =
+                requests.Where(request => request.Name.StartsWith($"{lightShaderName}_ForwardMain_Pixel_", StringComparison.Ordinal))
+                .ToArray();
+            ShaderCompileRequest[] combinedForwardRequests =
+                requests.Where(request => request.Name.StartsWith($"{combinedShaderName}_ForwardMain_Pixel_", StringComparison.Ordinal))
+                .ToArray();
+            Assert.NotEmpty(lightForwardRequests);
+            Assert.NotEmpty(combinedForwardRequests);
+            Assert.All(lightForwardRequests, lightForward =>
+            {
+                Assert.Contains("AIBOU_LIGHT_EVALUATOR", lightForward.Defines!.Keys);
+                Assert.Equal(2, lightForward.Source.Split("EvaluateLight(", StringSplitOptions.None).Length - 1);
+            });
+            Assert.All(combinedForwardRequests, combinedForward =>
+            {
+                Assert.Contains("AIBOU_LIGHT_EVALUATOR", combinedForward.Defines!.Keys);
+                Assert.Contains("AIBOU_SURFACE_EVALUATOR", combinedForward.Defines.Keys);
+                Assert.Contains("AIBOU_COVERAGE", combinedForward.Defines.Keys);
+                Assert.Contains("AIBOU_VERTEX_MODIFIER", combinedForward.Defines.Keys);
+                Assert.Equal(2, combinedForward.Source.Split("EvaluateLight(", StringSplitOptions.None).Length - 1);
+            });
+        }
     }
 
     [Fact]
@@ -1206,9 +1404,78 @@ public sealed class ContentCookerTests : IDisposable
         new(Guid.Parse(module.Contract!.AssetId), Guid.Parse(entry.AssetId), entry.Stage);
 
     [Fact]
+    public void ShaderSetCooker_OrdersBindingsBeforeSurfaceEvaluatorModuleOnBothTargets()
+    {
+        foreach ((GeneratedShaderModule Module, ShaderSurfaceReference Surface, bool HasLightEvaluator) fixture in new[]
+        {
+            (SurfaceHooksCookShader.Module, SurfaceHooksCookShader.Surface, false),
+            (CombinedLightEvaluatorCookShader.Module, CombinedLightEvaluatorCookShader.Surface, true)
+        })
+        {
+            foreach (bool wgsl in new[] { false, true })
+            {
+                ShaderCompileRequest[] requests = CompileSurfacePixels(fixture.Module, fixture.Surface, wgsl);
+                Assert.NotEmpty(requests);
+                foreach (ShaderCompileRequest request in requests)
+                {
+                    int evaluatorIndex = request.Source.IndexOf("Evaluate(", StringComparison.Ordinal);
+                    int bindingsIndex = evaluatorIndex > 0
+                        ? request.Source.LastIndexOf(
+                            "AibouSampleCustom0Texture(",
+                            evaluatorIndex - 1,
+                            StringComparison.Ordinal)
+                        : -1;
+                    Assert.True(
+                        bindingsIndex >= 0 && evaluatorIndex > bindingsIndex,
+                        $"{(wgsl ? "WGSL" : "HLSL")} must define AibouSampleCustom0Texture before the generated surface evaluator in '{request.Name}'.");
+                    if (!wgsl && fixture.HasLightEvaluator)
+                    {
+                        Assert.Contains("AIBOU_LIGHT_EVALUATOR", request.Defines!.Keys);
+                    }
+                }
+            }
+        }
+
+        static ShaderCompileRequest[] CompileSurfacePixels(
+            GeneratedShaderModule module,
+            ShaderSurfaceReference surface,
+            bool wgsl)
+        {
+            IShaderGraphEmitter emitter = wgsl ? new WgslGraphEmitter() : new HlslGraphEmitter();
+            RhiShaderTarget target = wgsl ? RhiShaderTarget.Wgsl : RhiShaderTarget.Hlsl6_6;
+            BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(emitter);
+            ShaderAsset shader = catalog.RegisterSurface(surface, module);
+            MaterialShaderMapping mapping = MaterialShaderMapping.FromTemplate(
+                new AibouMaterial(),
+                new MaterialTemplate(shader.Name, shader, shader.DefaultShadingModel));
+            ShaderSet set = ShaderSet.ForRenderer(
+                catalog.Shaders,
+                [new ShaderSetMaterial("Surface", shader, mapping.Features, mapping.ShadingModel, mapping.State)],
+                new RendererOptions { UseDefault3DPasses = true, EnableProbeGi = false },
+                [new RendererShaderTier(wgsl ? "webgpu" : "desktop", shaderModel66: !wgsl)],
+                target,
+                sourceOverrides: catalog.SourceProvider,
+                sourceFallback: catalog.SourceProvider,
+                graphEmitter: emitter);
+            RecordingShaderCompiler compiler = new(wgsl ? "wgsl" : "dxil");
+            _ = ShaderSetCooker.Cook(
+                set,
+                wgsl ? "wgsl" : "dxil",
+                target,
+                catalog.SourceProvider,
+                compiler);
+            string prefix = $"{shader.Name.Replace('/', '_')}_ForwardMain_Pixel_";
+            return compiler.Requests
+                .Where(request => request.Name.StartsWith(prefix, StringComparison.Ordinal))
+                .ToArray();
+        }
+    }
+
+    [Fact]
     public void GameShaderManifest_DiscoversTemplateAndIncludeContracts()
     {
         string assembly = Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll");
+        AppContext.SetData("Aibou.Cooker.DiscoveryInlineLibrary.Executed", null);
         GameShaderManifest manifest = new([assembly]);
 
         ShaderContract template = Assert.Single(
@@ -1231,6 +1498,447 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Equal(ShaderContractKind.Library, library.Kind);
         Assert.True(ShaderContractCodec.TryParseStableId(library.AssetId, out _));
         Assert.DoesNotContain(manifest.Modules.Keys, name => name == library.Name);
+        Assert.Null(AppContext.GetData("Aibou.Cooker.DiscoveryInlineLibrary.Executed"));
+    }
+
+    [Fact]
+    public void GameShaderManifest_FingerprintsReferencedLibraryBytesWithoutExecutingCode()
+    {
+        string assembly = Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll");
+        string dependency = Path.Combine(_root, "ReferencedShaderLibrary.dll");
+        File.Copy(assembly, dependency);
+        AppContext.SetData("Aibou.Cooker.DiscoveryInlineLibrary.Executed", null);
+        GameShaderManifest original = new([dependency]);
+        Assert.Null(AppContext.GetData("Aibou.Cooker.DiscoveryInlineLibrary.Executed"));
+        string originalToolIdentity = new ShaderArchiveCooker(null, shaderAssemblies: [dependency]).GetToolIdentity();
+        DateTime timestamp = File.GetLastWriteTimeUtc(dependency);
+
+        using (FileStream stream = new(dependency, FileMode.Append, FileAccess.Write, FileShare.None))
+        {
+            stream.WriteByte(0xA5);
+        }
+        File.SetLastWriteTimeUtc(dependency, timestamp);
+
+        GameShaderManifest changed = new([dependency]);
+
+        Assert.Equal(timestamp, File.GetLastWriteTimeUtc(dependency));
+        Assert.NotEqual(original.Identity, changed.Identity);
+        Assert.NotEqual(originalToolIdentity, new ShaderArchiveCooker(null, shaderAssemblies: [dependency]).GetToolIdentity());
+        Assert.Null(AppContext.GetData("Aibou.Cooker.DiscoveryInlineLibrary.Executed"));
+    }
+
+    [Fact]
+    public void ShaderSurfaceCookValidation_RejectsStaleLayoutsAndInvalidTypedResources()
+    {
+        ShaderContract contract = CookerTypedSurfaceShader.Module.Contract!;
+        ShaderSurfaceDescriptor surface = Assert.Single(contract.Surfaces);
+        MaterialAssetSurfaceDto Reference(int layoutVersion = 1) => new()
+        {
+            ContractId = contract.AssetId,
+            SurfaceId = surface.AssetId,
+            LayoutVersion = layoutVersion
+        };
+        Assert.True(surface.UsesCustom0Texture);
+
+        string surfaceContract = ShaderContractCodec.Serialize(contract);
+        string reservedParameterContract = surfaceContract
+            .Replace("\"finishRoughness\"", "\"roughness\"", StringComparison.Ordinal);
+        InvalidDataException reservedParameter = Assert.Throws<InvalidDataException>(() =>
+            GameShaderManifest.ParseContractDescriptor(
+                reservedParameterContract,
+                "CookerTypedSurfaceShader",
+                "Aibou.IntegrationTests"));
+        Assert.Contains("roughness", reservedParameter.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("reserved by the built-in material layout", reservedParameter.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("distinct name", reservedParameter.Message, StringComparison.OrdinalIgnoreCase);
+        string invalidRowContract = surfaceContract.Replace("\"row\":0", "\"row\":4", StringComparison.Ordinal);
+        InvalidDataException invalidRow = Assert.Throws<InvalidDataException>(() =>
+            GameShaderManifest.ParseContractDescriptor(
+                invalidRowContract,
+                "CookerTypedSurfaceShader",
+                "Aibou.IntegrationTests"));
+        Assert.Contains("row", invalidRow.Message, StringComparison.OrdinalIgnoreCase);
+
+        MaterialAssetDto valid = new()
+        {
+            Surface = Reference(),
+            Scalars = new Dictionary<string, float> { ["finishRoughness"] = 0.5f },
+            Vectors = new Dictionary<string, float[]> { ["tint"] = [0.1f, 0.2f, 0.3f, 1f] },
+            Textures = new Dictionary<string, string> { ["custom0"] = "textures/finish.ktx2" }
+        };
+        ShaderArchiveCooker.ValidateSurfaceMaterial("Materials/Finish.aiboumat", valid, surface);
+
+        InvalidDataException stale = Assert.Throws<InvalidDataException>(() =>
+            ShaderArchiveCooker.ValidateSurfaceMaterial(
+                "Materials/Finish.aiboumat",
+                new MaterialAssetDto { Surface = Reference(layoutVersion: 2) },
+                surface));
+        Assert.Contains("surface.layoutVersion is 2", stale.Message, StringComparison.Ordinal);
+        Assert.Contains("recook and republish", stale.Message, StringComparison.Ordinal);
+
+        InvalidDataException wrongType = Assert.Throws<InvalidDataException>(() =>
+            ShaderArchiveCooker.ValidateSurfaceMaterial(
+                "Materials/Finish.aiboumat",
+                new MaterialAssetDto
+                {
+                    Surface = Reference(),
+                    Vectors = new Dictionary<string, float[]> { ["finishRoughness"] = [0.5f, 0f, 0f, 0f] }
+                },
+                surface));
+        Assert.Contains("vectors.finishRoughness", wrongType.Message, StringComparison.Ordinal);
+        Assert.Contains("scalar", wrongType.Message, StringComparison.Ordinal);
+
+        InvalidDataException unsupportedResource = Assert.Throws<InvalidDataException>(() =>
+            ShaderArchiveCooker.ValidateSurfaceMaterial(
+                "Materials/Finish.aiboumat",
+                new MaterialAssetDto
+                {
+                    Surface = Reference(),
+                    Textures = new Dictionary<string, string> { ["custom1"] = "textures/other.ktx2" }
+                },
+                surface));
+        Assert.Contains("unsupported texture resource 'custom1'", unsupportedResource.Message, StringComparison.Ordinal);
+
+        ShaderSurfaceDescriptor noCustomTextureSurface = Assert.Single(GlazeShader.Module.Contract!.Surfaces);
+        Assert.False(noCustomTextureSurface.UsesCustom0Texture);
+        InvalidDataException undeclaredCustom0 = Assert.Throws<InvalidDataException>(() =>
+            ShaderArchiveCooker.ValidateSurfaceMaterial(
+                "Materials/Glaze.aiboumat",
+                new MaterialAssetDto
+                {
+                    Surface = new MaterialAssetSurfaceDto
+                    {
+                        ContractId = GlazeShader.Surface.ContractAssetId.ToString("D"),
+                        SurfaceId = GlazeShader.Surface.SurfaceId.ToString("D")
+                    },
+                    Textures = new Dictionary<string, string> { ["custom0"] = "textures/unused.ktx2" }
+                },
+                noCustomTextureSurface));
+        Assert.Contains("custom0", undeclaredCustom0.Message, StringComparison.Ordinal);
+        Assert.Contains("Supported renderer resources", undeclaredCustom0.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PackagedShaderArchive_MissingProfileVariantExplainsHowToRecook()
+    {
+        ShaderVariantArchive capture = ShaderVariantArchive.Capture("wgsl", new TestShaderCompiler("wgsl"));
+        _ = capture.Resolve("profile:Materials/Glaze.aiboumat:Custom:Game/Glaze", () =>
+            new ShaderCompileRequest("Captured", "opaque compiler input", "Captured", ShaderStage.Pixel));
+        ShaderVariantArchive packaged = ShaderVariantArchive.Open("wgsl", capture.ToArray());
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+            packaged.Resolve("profile:Materials/Glaze.aiboumat:Custom:Game/Enamel", () =>
+                throw new InvalidOperationException("Packaged lookup must not prepare missing shader source.")));
+
+        Assert.Contains("profile:Materials/Glaze.aiboumat:Custom:Game/Enamel", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Shaders.aiboushaders", error.Message, StringComparison.Ordinal);
+        Assert.Contains("runtime profile switch", error.Message, StringComparison.Ordinal);
+        Assert.Contains("recook and republish", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GameShaderManifest_DiscoversEvaluatorSurfaceWithoutProgramEntries()
+    {
+        string assembly = Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll");
+        GameShaderManifest manifest = new([assembly]);
+
+        Assert.True(manifest.TryResolveSurface(GlazeShader.Surface, out var contract, out var surface, out var module));
+        Assert.NotNull(contract);
+        Assert.NotNull(surface);
+        Assert.NotNull(module);
+        Assert.Equal(ShaderContractKind.Template, contract.Kind);
+        Assert.Empty(contract.Entries);
+        Assert.Empty(contract.Programs);
+        Assert.True(surface.HasEvaluator);
+        Assert.Equal(GlazeShader.Module.Name, module.Name);
+    }
+
+    [Fact]
+    public void GameShaderManifest_DiscoversEntryFreeDisplacementAndCoverageSurface()
+    {
+        string assembly = Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll");
+        GameShaderManifest manifest = new([assembly]);
+
+        Assert.True(manifest.TryResolveSurface(WaveCutoutShader.Surface, out var contract, out var surface, out var module));
+        Assert.NotNull(contract);
+        Assert.NotNull(surface);
+        Assert.NotNull(module);
+        Assert.Equal(ShaderContractKind.Template, contract.Kind);
+        Assert.Empty(contract.Entries);
+        Assert.Empty(contract.Programs);
+        Assert.Equal(0.35f, surface.MaxDisplacement);
+        Assert.True(surface.HasCoverage);
+        Assert.False(surface.HasEvaluator);
+        Assert.Empty(module.Entries);
+        Assert.NotNull(module.GetArtifact(ShaderLanguage.Hlsl));
+        Assert.NotNull(module.GetArtifact(ShaderLanguage.Wgsl));
+    }
+
+    [Fact]
+    public void ShaderSetCooker_ArchivesAndReplaysEveryEntryFreeSurfacePassVariant()
+    {
+        WgslGraphEmitter emitter = new();
+        BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(emitter);
+        ShaderAsset shader = catalog.RegisterSurface(WaveCutoutShader.Surface, WaveCutoutShader.Module);
+        AibouMaterial material = new() { AlphaCutoff = 0.5f };
+        MaterialTemplate template = new(shader.Name, shader, shader.DefaultShadingModel);
+        MaterialShaderMapping mapping = MaterialShaderMapping.FromTemplate(material, template);
+        Assert.True(mapping.Features.HasFlag(ShaderFeatureFlags.AlphaTest));
+        ShaderSetMaterial shaderMaterial = new(
+            "WaveCutout",
+            shader,
+            mapping.Features,
+            mapping.ShadingModel,
+            mapping.State);
+        RendererOptions options = new() { UseDefault3DPasses = true, EnableProbeGi = false };
+        RendererShaderTier[] tiers = [new RendererShaderTier("webgpu")];
+        ShaderSet set = ShaderSet.ForRenderer(
+            catalog.Shaders,
+            [shaderMaterial],
+            options,
+            tiers,
+            RhiShaderTarget.Wgsl,
+            sourceOverrides: catalog.SourceProvider,
+            sourceFallback: catalog.SourceProvider,
+            graphEmitter: emitter);
+        RecordingShaderCompiler compiler = new("wgsl");
+        byte[] bytes = ShaderSetCooker.Cook(
+            set,
+            "wgsl",
+            RhiShaderTarget.Wgsl,
+            catalog.SourceProvider,
+            compiler);
+        ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", bytes);
+        ShaderVariantPlanEntry[] surfaceVariants = set.PlanPipelineVariants().Entries
+            .Where(entry => entry.Key.ShaderId == shader.Id)
+            .ToArray();
+
+        Assert.NotEmpty(surfaceVariants);
+        Assert.Contains(surfaceVariants, entry => entry.Key.Pass == ShaderPassId.ForwardMain);
+        Assert.Contains(surfaceVariants, entry =>
+            entry.Key.Pass == ShaderPassId.ShadowCaster &&
+            entry.Key.Permutation.FeatureFlags.HasFlag(ShaderFeatureFlags.AlphaTest));
+        Assert.Contains(surfaceVariants, entry =>
+            entry.Key.Pass == ShaderPassId.Outline &&
+            entry.Key.Permutation.FeatureFlags.HasFlag(ShaderFeatureFlags.AlphaTest));
+        Assert.Contains(archive.VariantIdentities, identity => identity.StartsWith("program:v1:", StringComparison.Ordinal));
+        string moduleSource = WaveCutoutShader.Module.GetArtifact(ShaderLanguage.Wgsl)!.Source;
+        string displacementMarker = moduleSource.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .First(line => line.Contains("Displace", StringComparison.Ordinal))
+            .Trim();
+        string coverageMarker = moduleSource.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .First(line => line.Contains("Coverage", StringComparison.Ordinal))
+            .Trim();
+        foreach (ShaderVariantPlanEntry variant in surfaceVariants)
+        {
+            foreach (ShaderStageRequest stage in variant.Stages)
+            {
+                string requestName =
+                    $"{shader.Name.Replace('/', '_')}_{variant.Key.Pass}_{stage.Stage}_{variant.Key.Permutation.Features:X}_{variant.Key.Permutation.ShadingModel}";
+                ShaderCompileRequest request = Assert.Single(compiler.Requests, request => request.Name == requestName);
+                Assert.NotNull(request.ProgramKey);
+                Assert.Contains(displacementMarker, request.Source, StringComparison.Ordinal);
+                Assert.Contains(coverageMarker, request.Source, StringComparison.Ordinal);
+            }
+        }
+        string[] programIdentities = compiler.Requests
+            .Where(request => request.Name.StartsWith($"{shader.Name.Replace('/', '_')}_", StringComparison.Ordinal))
+            .Select(request => request.ProgramKey?.Identity ?? throw new InvalidOperationException(
+                $"Surface compile request '{request.Name}' has no stable program key."))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.NotEmpty(programIdentities);
+
+        GeneratedShaderModule changedModule = new(
+            WaveCutoutShader.Module.Name,
+            WaveCutoutShader.Module.Artifacts.Select(artifact => new GeneratedShaderArtifact(
+                artifact.Language,
+                artifact.Language == ShaderLanguage.Wgsl
+                    ? artifact.Source + "\n// changed surface module fingerprint"
+                    : artifact.Source,
+                artifact.LogicalPath,
+                artifact.Profile,
+                artifact.Bindings,
+                artifact.Fingerprint,
+                artifact.EntryIds)).ToArray(),
+            WaveCutoutShader.Module.Entries,
+            WaveCutoutShader.Module.RequiredFeatures,
+            WaveCutoutShader.Module.Contract);
+        BuiltInMaterialShaderCatalog changedCatalog = BuiltInMaterialShaderCatalog.Create(new WgslGraphEmitter());
+        ShaderAsset changedShader = changedCatalog.RegisterSurface(WaveCutoutShader.Surface, changedModule);
+        MaterialShaderMapping changedMapping = MaterialShaderMapping.FromTemplate(
+            material,
+            new MaterialTemplate(changedShader.Name, changedShader, changedShader.DefaultShadingModel));
+        ShaderSet changedSet = ShaderSet.ForRenderer(
+            changedCatalog.Shaders,
+            [new ShaderSetMaterial(
+                "WaveCutout",
+                changedShader,
+                changedMapping.Features,
+                changedMapping.ShadingModel,
+                changedMapping.State)],
+            options,
+            tiers,
+            RhiShaderTarget.Wgsl,
+            sourceOverrides: changedCatalog.SourceProvider,
+            sourceFallback: changedCatalog.SourceProvider,
+            graphEmitter: new WgslGraphEmitter());
+        RecordingShaderCompiler changedCompiler = new("wgsl");
+        _ = ShaderSetCooker.Cook(
+            changedSet,
+            "wgsl",
+            RhiShaderTarget.Wgsl,
+            changedCatalog.SourceProvider,
+            changedCompiler);
+        string[] changedProgramIdentities = changedCompiler.Requests
+            .Where(request => request.Name.StartsWith($"{changedShader.Name.Replace('/', '_')}_", StringComparison.Ordinal))
+            .Select(request => request.ProgramKey?.Identity ?? throw new InvalidOperationException(
+                $"Surface compile request '{request.Name}' has no stable program key."))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.NotEqual(string.Join('\n', programIdentities), string.Join('\n', changedProgramIdentities));
+
+        ShaderContract originalContract = WaveCutoutShader.Module.Contract!;
+        ShaderSurfaceDescriptor originalSurface = Assert.Single(originalContract.Surfaces);
+        string otherContractId = Guid.NewGuid().ToString("D");
+        string otherSurfaceId = Guid.NewGuid().ToString("D");
+        ShaderContract otherIdentityContract = new(
+            otherContractId,
+            originalContract.Name,
+            originalContract.Kind,
+            originalContract.Entries,
+            originalContract.Resources,
+            originalContract.Dependencies,
+            originalContract.VariantDomains,
+            originalContract.Programs,
+            [
+                new ShaderSurfaceDescriptor(
+                    otherSurfaceId,
+                    originalSurface.Name,
+                    originalSurface.ProgramIds,
+                    originalSurface.Family,
+                    originalSurface.Passes,
+                    originalSurface.HasEvaluator,
+                    originalSurface.MaxDisplacement,
+                    originalSurface.HasCoverage)
+            ],
+            originalContract.LogicalPath,
+            originalContract.Compatibility,
+            originalContract.SchemaVersion,
+            originalContract.RequiredFeatures);
+        GeneratedShaderModule otherIdentityModule = new(
+            WaveCutoutShader.Module.Name,
+            WaveCutoutShader.Module.Artifacts,
+            WaveCutoutShader.Module.Entries,
+            WaveCutoutShader.Module.RequiredFeatures,
+            otherIdentityContract);
+        ShaderSurfaceReference otherSurfaceReference = new(
+            Guid.Parse(otherContractId),
+            Guid.Parse(otherSurfaceId));
+        BuiltInMaterialShaderCatalog identityCatalog = BuiltInMaterialShaderCatalog.Create(new WgslGraphEmitter());
+        ShaderAsset identityShader = identityCatalog.RegisterSurface(otherSurfaceReference, otherIdentityModule);
+        MaterialShaderMapping identityMapping = MaterialShaderMapping.FromTemplate(
+            material,
+            new MaterialTemplate(identityShader.Name, identityShader, identityShader.DefaultShadingModel));
+        ShaderSet identitySet = ShaderSet.ForRenderer(
+            identityCatalog.Shaders,
+            [new ShaderSetMaterial(
+                "WaveCutout",
+                identityShader,
+                identityMapping.Features,
+                identityMapping.ShadingModel,
+                identityMapping.State)],
+            options,
+            tiers,
+            RhiShaderTarget.Wgsl,
+            sourceOverrides: identityCatalog.SourceProvider,
+            sourceFallback: identityCatalog.SourceProvider,
+            graphEmitter: new WgslGraphEmitter());
+        RecordingShaderCompiler identityCompiler = new("wgsl");
+        _ = ShaderSetCooker.Cook(
+            identitySet,
+            "wgsl",
+            RhiShaderTarget.Wgsl,
+            identityCatalog.SourceProvider,
+            identityCompiler);
+        string[] otherProgramIdentities = identityCompiler.Requests
+            .Where(request => request.Name.StartsWith($"{identityShader.Name.Replace('/', '_')}_", StringComparison.Ordinal))
+            .Select(request => request.ProgramKey?.Identity ?? throw new InvalidOperationException(
+                $"Surface compile request '{request.Name}' has no stable program key."))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.NotEqual(string.Join('\n', programIdentities), string.Join('\n', otherProgramIdentities));
+
+        BuiltInMaterialShaderCatalog replayCatalog = BuiltInMaterialShaderCatalog.Create(new WgslGraphEmitter());
+        ShaderAsset replayShader = replayCatalog.RegisterSurface(WaveCutoutShader.Surface, WaveCutoutShader.Module);
+        Assert.Equal(shader.Id, replayShader.Id);
+        ShaderVariantCache replay = new(
+            archive,
+            new ShaderPreprocessor(replayCatalog.SourceProvider),
+            replayCatalog.SourceProvider,
+            id => replayCatalog.Shaders.FirstOrDefault(asset => asset.Id == id),
+            RhiShaderTarget.Wgsl);
+        foreach (ShaderVariantPlanEntry variant in surfaceVariants)
+        {
+            foreach (ShaderStageRequest stage in variant.Stages)
+            {
+                _ = replay.GetOrCompile(new ShaderVariantKey(
+                    replayShader.Id,
+                    variant.Key.Pass,
+                    stage.Stage,
+                    variant.Key.Permutation));
+            }
+        }
+    }
+
+    [Fact]
+    public void ShaderSetCooker_RejectsUnsupportedMeshletSurfaceHooks()
+    {
+        HlslGraphEmitter emitter = new();
+        BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(emitter);
+        ShaderAsset shader = catalog.RegisterSurface(WaveCutoutShader.Surface, WaveCutoutShader.Module);
+        AibouMaterial material = new() { AlphaCutoff = 0.5f };
+        MaterialShaderMapping mapping = MaterialShaderMapping.FromTemplate(
+            material,
+            new MaterialTemplate(shader.Name, shader, shader.DefaultShadingModel));
+        ShaderPermutationKey permutation = ShaderPermutationKey.Normalize(
+            mapping.Features,
+            mapping.ShadingModel,
+            shader.SupportedFeatures,
+            ShaderPassId.MeshletForward);
+        ShaderSetExtraPipelineVariant explicitMeshlet = new(
+            new PipelineVariantKey(
+                shader.Id,
+                ShaderPassId.MeshletForward,
+                PipelineVariantCache.TargetLayoutForwardMain,
+                mapping.State,
+                permutation),
+            ShaderCapabilityFlags.MeshShaders);
+        ShaderSet set = ShaderSet.ForRenderer(
+            catalog.Shaders,
+            [new ShaderSetMaterial(
+                "WaveCutout",
+                shader,
+                mapping.Features,
+                mapping.ShadingModel,
+                mapping.State)],
+            new RendererOptions { UseDefault3DPasses = true },
+            [new RendererShaderTier("meshlet", meshShaders: true, shaderModel66: true)],
+            RhiShaderTarget.Hlsl6_6,
+            sourceOverrides: catalog.SourceProvider,
+            sourceFallback: catalog.SourceProvider,
+            graphEmitter: emitter,
+            extraPipelines: [explicitMeshlet]);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+            ShaderSetCooker.Cook(
+                set,
+                "dxil",
+                RhiShaderTarget.Hlsl6_6,
+                catalog.SourceProvider,
+                new TestShaderCompiler("dxil")));
+
+        Assert.Contains("MeshletForward pass does not support them", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

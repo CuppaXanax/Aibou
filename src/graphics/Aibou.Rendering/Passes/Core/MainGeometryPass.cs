@@ -128,7 +128,7 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
             ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow);
         ctx.Renderer.Draws.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
-        ctx.CommandList.ClearRenderTarget(hdr, options.EnableSky ? Color4.Transparent : Color4.CornflowerBlue);
+        ctx.CommandList.ClearRenderTarget(hdr, options.EnableSky ? Color4.Transparent : options.ClearColor ?? Color4.CornflowerBlue);
         ctx.CommandList.ClearRenderTarget(mv, Color4.Transparent);
         ctx.CommandList.ClearRenderTarget(indirect, Color4.Transparent);
         ctx.CommandList.ClearRenderTarget(normalDepth, Color4.Transparent);

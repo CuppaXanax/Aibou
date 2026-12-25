@@ -16,5 +16,7 @@
     <PackageReference Include="Aibou.Rhi.Vulkan" Version="__AIBOU_VERSION__"
                       Condition="'$(ReplayBackend)' == 'Vulkan' or '$(ReplayPlatform)' == 'linux'" />
     <ProjectReference Include="../ShaderLibrary/ShaderLibrary.csproj" />
+    <ProjectReference Include="../M3ShaderLibrary/M3ShaderLibrary.csproj"
+                      Condition="'$(ReplaySurface)' == 'true'" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
+using static Aibou.Rendering.Shaders.Modules.CoverageModule;
 using static Aibou.Rendering.Shaders.Modules.VertexFactoryModule;
 using static Aibou.Shaders.ShaderMath;
 
@@ -10,6 +11,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// for probe GI injection.
 /// </summary>
 [AibouShader("RsmCaster", LogicalPath = "Passes/RsmCaster", Template = true)]
+[ShaderInclude("AibouSurfaceModule", IsSystem = true)]
 internal static partial class RsmCasterShader
 {
     /// <summary>
@@ -48,10 +50,11 @@ internal static partial class RsmCasterShader
 
         if (ShaderDefines.IsDefined("AIBOU_ALPHA_TEST"))
         {
-            if (drawConst.EmissiveCutoff.w > 0.001f && albedo.w < drawConst.EmissiveCutoff.w)
-            {
-                Discard();
-            }
+            albedo.w = ApplyCoverageCutout(input.TexCoord, albedo.w);
+        }
+        else if (ShaderDefines.IsDefined("AIBOU_COVERAGE"))
+        {
+            albedo.w = ApplyCoverageCutout(input.TexCoord, albedo.w);
         }
 
         RsmPSOutput o = default;

@@ -1,4 +1,7 @@
 <Project>
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
   <Target Name="StartClayFaceCookTimer" BeforeTargets="AibouCookContent">
     <PropertyGroup>
       <ClayFaceStartTicks>$([System.DateTime]::UtcNow.Ticks)</ClayFaceStartTicks>

@@ -265,7 +265,8 @@ public sealed class RendererOptions
     public bool IncludeBuiltInShaders { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets an optional clear color used by <see cref="Passes.BackBufferClearPass"/> when <see cref="UseDefault3DPasses"/> is <c>false</c>.
+    /// Gets or sets the back-buffer clear color for custom passes, or the linear HDR background
+    /// before tone mapping for standard 3D rendering with the sky disabled.
     /// </summary>
     public Aibou.Core.Math.Color4? ClearColor { get; set; }
 

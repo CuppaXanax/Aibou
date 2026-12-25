@@ -1,5 +1,6 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
+using static Aibou.Rendering.Shaders.Modules.CoverageModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.CsmModule;
 using static Aibou.Rendering.Shaders.Modules.SurfaceModule;
 using static Aibou.Rendering.Shaders.Modules.VertexFactoryModule;
@@ -18,6 +19,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// </remarks>
 [AibouShader("ForwardMain", LogicalPath = "Passes/ForwardMain", Template = true)]
 [ShaderInclude("AibouSurface", IsSystem = true)]
+[ShaderInclude("AibouSurfaceModule", IsSystem = true)]
 internal static partial class ForwardMainShader
 {
     /// <summary>
@@ -44,7 +46,7 @@ internal static partial class ForwardMainShader
     {
         SurfaceInput si = BuildSurfaceInput(input, isFrontFace);
         SurfaceOutput s = EvaluateSurface(si);
-        ApplyAlphaTest(s.Alpha);
+        s.Alpha = ApplyCoverageCutout(input.TexCoord, s.Alpha);
         Float3 n = Normalize(s.Normal);
         Float3 l = Normalize(-frameConst.LightDir.xyz);
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.001f);

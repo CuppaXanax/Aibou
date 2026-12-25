@@ -91,13 +91,21 @@ public static class MaterialParameterNames
     /// </summary>
     public const string SdfFace = "sdfFace";
     /// <summary>
-    /// First custom scalar or texture slot.
+    /// First custom Float4 parameter row or texture slot.
     /// </summary>
     public const string Custom0 = "custom0";
     /// <summary>
-    /// Second custom scalar slot.
+    /// Second custom Float4 parameter row.
     /// </summary>
     public const string Custom1 = "custom1";
+    /// <summary>
+    /// Third custom Float4 parameter row.
+    /// </summary>
+    public const string Custom2 = "custom2";
+    /// <summary>
+    /// Fourth custom Float4 parameter row.
+    /// </summary>
+    public const string Custom3 = "custom3";
     /// <summary>
     /// MToon lighting mode scalar: 0 lit (default), 1 unlit, 2 wrap/transmission subsurface, 3 diffusion-profile subsurface.
     /// </summary>

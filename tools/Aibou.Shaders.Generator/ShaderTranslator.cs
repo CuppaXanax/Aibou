@@ -79,9 +79,154 @@ namespace Aibou.Shaders.Generator
             List<IMethodSymbol> entries = type.GetMembers().OfType<IMethodSymbol>()
                 .Where(m => TranslationContext.HasAttribute(m, "ShaderEntryAttribute"))
                 .ToList();
-            if (entries.Count == 0 && !template)
+            IMethodSymbol[] evaluators = type.GetMembers().OfType<IMethodSymbol>()
+                .Where(m => TranslationContext.HasAttribute(m, "SurfaceEvaluatorAttribute"))
+                .ToArray();
+            IMethodSymbol[] vertexModifiers = type.GetMembers().OfType<IMethodSymbol>()
+                .Where(m => TranslationContext.HasAttribute(m, "VertexModifierAttribute"))
+                .ToArray();
+            IMethodSymbol[] coverageEvaluators = type.GetMembers().OfType<IMethodSymbol>()
+                .Where(m => TranslationContext.HasAttribute(m, "CoverageEvaluatorAttribute"))
+                .ToArray();
+            IMethodSymbol[] lightEvaluators = type.GetMembers().OfType<IMethodSymbol>()
+                .Where(m => TranslationContext.HasAttribute(m, "LightEvaluatorAttribute"))
+                .ToArray();
+            IMethodSymbol? evaluator = evaluators.FirstOrDefault();
+            var surfaceFunctions = new List<IMethodSymbol>();
+            float maxDisplacement = 0.0f;
+            IMethodSymbol? vertexModifier = null;
+            bool hasCoverage = coverageEvaluators.Length > 0;
+            bool hasLightEvaluator = lightEvaluators.Length > 0;
+            if (evaluators.Length > 1)
+            {
+                context.Report("AIBOU093", "Multiple [SurfaceEvaluator] providers are ambiguous; declare exactly one", evaluators[1].Locations.FirstOrDefault());
+                canEmit = false;
+                evaluator = null;
+            }
+            if (evaluator is not null)
+            {
+                INamedTypeSymbol? values = compilation.GetTypeByMetadataName("Aibou.Shaders.SurfaceValues");
+                if (!IsSurfaceFunction(evaluator, "Evaluate", values, new[] { values }) ||
+                    entries.Count != 0 || template || requiredFeatures != 0)
+                {
+                    context.Report("AIBOU092", "Declare one stage-independent [SurfaceEvaluator] static SurfaceValues Evaluate(SurfaceValues input) without shader entries, templates or feature requirements", evaluator.Locations.FirstOrDefault());
+                    canEmit = false;
+                    evaluator = null;
+                }
+                else
+                {
+                    surfaceFunctions.Add(evaluator);
+                }
+            }
+
+            if (vertexModifiers.Length > 1)
+            {
+                context.Report("AIBOU093", "Multiple [VertexModifier] providers are ambiguous; declare exactly one", vertexModifiers[1].Locations.FirstOrDefault());
+                canEmit = false;
+            }
+            else if (vertexModifiers.Length == 1)
+            {
+                IMethodSymbol modifier = vertexModifiers[0];
+                INamedTypeSymbol? float3 = compilation.GetTypeByMetadataName("Aibou.Shaders.Float3");
+                INamedTypeSymbol? float2 = compilation.GetTypeByMetadataName("Aibou.Shaders.Float2");
+                INamedTypeSymbol? float4 = compilation.GetTypeByMetadataName("Aibou.Shaders.Float4");
+                AttributeData? modifierAttribute = TranslationContext.GetAttribute(modifier, "VertexModifierAttribute");
+                object? displacement = modifierAttribute?.ConstructorArguments.FirstOrDefault().Value;
+                ITypeSymbol?[] legacyParameters =
+                {
+                    float3, float3, float3, float2, compilation.GetSpecialType(SpecialType.System_Single),
+                };
+                ITypeSymbol?[] customParameters =
+                {
+                    float3, float3, float3, float2, compilation.GetSpecialType(SpecialType.System_Single),
+                    float4, float4, float4, float4,
+                };
+                if ((!IsSurfaceFunction(modifier, "Displace", float3, legacyParameters) &&
+                     !IsSurfaceFunction(modifier, "Displace", float3, customParameters)) ||
+                    displacement is not float maximum || float.IsNaN(maximum) || float.IsInfinity(maximum) || maximum <= 0.0f)
+                {
+                    context.Report("AIBOU092", "[VertexModifier] must declare [VertexModifier(maxDisplacement)] with a finite positive limit and static Float3 Displace(Float3 restPosition, Float3 position, Float3 normal, Float2 texCoord, float time) or the same signature followed by Float4 custom0, Float4 custom1, Float4 custom2, Float4 custom3", modifier.Locations.FirstOrDefault());
+                    canEmit = false;
+                }
+                else
+                {
+                    surfaceFunctions.Add(modifier);
+                    vertexModifier = modifier;
+                    maxDisplacement = maximum;
+                }
+            }
+
+            if (coverageEvaluators.Length > 1)
+            {
+                context.Report("AIBOU093", "Multiple [CoverageEvaluator] providers are ambiguous; declare exactly one", coverageEvaluators[1].Locations.FirstOrDefault());
+                canEmit = false;
+            }
+            else if (coverageEvaluators.Length == 1)
+            {
+                IMethodSymbol coverage = coverageEvaluators[0];
+                INamedTypeSymbol? float2 = compilation.GetTypeByMetadataName("Aibou.Shaders.Float2");
+                ITypeSymbol scalar = compilation.GetSpecialType(SpecialType.System_Single);
+                if (!IsSurfaceFunction(coverage, "Coverage", scalar, new ITypeSymbol?[] { float2, scalar }))
+                {
+                    context.Report("AIBOU092", "[CoverageEvaluator] must declare static float Coverage(Float2 texCoord, float alpha) as a stage-independent surface function", coverage.Locations.FirstOrDefault());
+                    canEmit = false;
+                }
+                else
+                {
+                    surfaceFunctions.Add(coverage);
+                }
+            }
+
+            if (lightEvaluators.Length > 1)
+            {
+                context.Report("AIBOU093", "Multiple [LightEvaluator] providers are ambiguous; declare exactly one", lightEvaluators[1].Locations.FirstOrDefault());
+                canEmit = false;
+            }
+            else if (lightEvaluators.Length == 1)
+            {
+                IMethodSymbol lightEvaluator = lightEvaluators[0];
+                INamedTypeSymbol? float3 = compilation.GetTypeByMetadataName("Aibou.Shaders.Float3");
+                ITypeSymbol scalar = compilation.GetSpecialType(SpecialType.System_Single);
+                if (!IsSurfaceFunction(lightEvaluator, "EvaluateLight", float3, new ITypeSymbol?[] { float3, float3, float3, float3, scalar }))
+                {
+                    context.Report("AIBOU092", "[LightEvaluator] must declare static Float3 EvaluateLight(Float3 baseColor, Float3 normal, Float3 viewDir, Float3 lightDir, float roughness) as a stage-independent surface function", lightEvaluator.Locations.FirstOrDefault());
+                    canEmit = false;
+                }
+                else
+                {
+                    surfaceFunctions.Add(lightEvaluator);
+                }
+            }
+
+            bool hasNewSurfaceProviders = vertexModifiers.Length > 0 || coverageEvaluators.Length > 0 || lightEvaluators.Length > 0;
+            bool hasSurfaceFunctions = evaluator is not null || hasNewSurfaceProviders;
+            if ((evaluator is not null || hasNewSurfaceProviders) &&
+                (entries.Count != 0 || template || requiredFeatures != 0 ||
+                 TranslationContext.HasAttribute(type, "ShaderProgramAttribute") ||
+                 TranslationContext.HasAttribute(type, "ShaderSurfacePassAttribute")))
+            {
+                string message = !hasNewSurfaceProviders
+                    ? "Declare one stage-independent [SurfaceEvaluator] static SurfaceValues Evaluate(SurfaceValues input) without shader entries, templates or feature requirements"
+                    : "Surface functions require one Standard surface without shader entries, templates, programs, pass overrides, or feature requirements";
+                context.Report("AIBOU092", message, evaluator?.Locations.FirstOrDefault() ?? location);
+                canEmit = false;
+            }
+            if (entries.Count == 0 && !template && evaluators.Length == 0 &&
+                vertexModifiers.Length == 0 && coverageEvaluators.Length == 0 && lightEvaluators.Length == 0)
             {
                 context.Report("AIBOU001", "[AibouShader] class '" + type.Name + "' declares no [ShaderEntry] methods", location);
+            }
+
+            foreach (IMethodSymbol method in entries.Concat(vertexModifiers).Concat(coverageEvaluators).Concat(lightEvaluators))
+            {
+                if (SurfaceResourceUsage.UsesCustom0(method, compilation))
+                {
+                    context.Report(
+                        "AIBOU092",
+                        "SurfaceResources.SampleCustom0 can only be used by [SurfaceEvaluator] Evaluate(SurfaceValues input) and its reachable helpers",
+                        method.Locations.FirstOrDefault());
+                    canEmit = false;
+                }
             }
 
             var entryInfos = new List<EntryInfo>();
@@ -119,7 +264,7 @@ namespace Aibou.Shaders.Generator
                     new HashSet<IFieldSymbol>(SymbolEqualityComparer.Default),
                     mode,
                     hlslPath);
-                hlsl = hlslEmitter.Emit(entries);
+                hlsl = hlslEmitter.Emit(entries, evaluator, surfaceFunctions, vertexModifier);
                 context.AddRange(hlslEmitter.Diagnostics);
             }
 
@@ -165,7 +310,7 @@ namespace Aibou.Shaders.Generator
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     emitter = new ShaderEmitter(context, ShaderLanguage.Wgsl, atomics, mode, candidateWgslPath);
-                    string emittedWgsl = emitter.Emit(entries);
+                    string emittedWgsl = emitter.Emit(entries, evaluator, surfaceFunctions, vertexModifier);
                     int before = atomics.Count;
                     atomics.UnionWith(emitter.DiscoveredAtomicFields);
                     if (atomics.Count == before || ++attempts > 8)
@@ -264,6 +409,22 @@ namespace Aibou.Shaders.Generator
                 }
             }
 
+            bool hasBindingDeclarations = type.GetMembers().OfType<IFieldSymbol>().Any(field =>
+                TranslationContext.HasAttribute(field, "ShaderBindingAttribute") ||
+                TranslationContext.HasAttribute(field, "ConstantBufferAttribute") ||
+                TranslationContext.HasAttribute(field.Type, "ConstantBufferAttribute"));
+            bool hasGeneratedBindings = bindingInfos.Count != 0 ||
+                (hlslEmitter?.Bindings.Count ?? 0) != 0;
+            if ((evaluator is not null || hasNewSurfaceProviders) &&
+                (requiredFeatures != 0 || hasGeneratedBindings || hasBindingDeclarations))
+            {
+                string message = !hasNewSurfaceProviders
+                    ? "Surface evaluators cannot declare or use bindings or require advanced features"
+                    : "Surface functions cannot declare or use bindings or require advanced features";
+                context.Report("AIBOU092", message, surfaceFunctions.FirstOrDefault()?.Locations.FirstOrDefault());
+                canEmit = false;
+            }
+
             string profile = (requiredFeatures & (Int64Feature | BindlessResourcesFeature)) != 0
                 ? "6_6"
                 : (requiredFeatures & (RayTracingFeature | MeshShadersFeature)) != 0 ? "6_5" : "6_0";
@@ -271,13 +432,18 @@ namespace Aibou.Shaders.Generator
                 type,
                 name,
                 logicalPath,
-                template,
+                template || hasSurfaceFunctions,
                 false,
                 entries,
                 entryInfos,
                 sharedRequiredFeatures,
                 profile,
-                context);
+                context,
+                hasEvaluator: evaluator is not null,
+                maxDisplacement: maxDisplacement,
+                hasCoverage: hasCoverage,
+                hasLightEvaluator: hasLightEvaluator,
+                usesCustom0Texture: evaluator is not null && SurfaceResourceUsage.UsesCustom0(evaluator, compilation));
             var entryArtifacts = new List<EntryArtifactInfo>();
             for (int i = 0; i < contractBuild.Entries.Count; i++)
             {
@@ -341,7 +507,9 @@ namespace Aibou.Shaders.Generator
                 contractBuild.StableIds,
                 new EquatableArray<EntryArtifactInfo>(entryArtifacts.ToImmutableArray()),
                 contractBuild.BindingSetters,
-                HasRhiBindingReferences(compilation));
+                HasRhiBindingReferences(compilation),
+                compilation.GetTypeByMetadataName("Aibou.Rendering.RenderScene") is not null,
+                compilation.GetTypeByMetadataName("Aibou.Content.Assets.AibouMaterial") is not null);
         }
 
         /// <summary>
@@ -459,6 +627,42 @@ namespace Aibou.Shaders.Generator
             compilation.GetTypeByMetadataName("Aibou.Rhi.RhiTextureHandle") is not null &&
             compilation.GetTypeByMetadataName("Aibou.Rhi.RhiBindingKind") is not null &&
             compilation.GetTypeByMetadataName("Aibou.Rhi.RhiBindingSamplerType") is not null;
+
+        private static bool IsSurfaceFunction(
+            IMethodSymbol method,
+            string expectedName,
+            ITypeSymbol? expectedReturn,
+            IReadOnlyList<ITypeSymbol?> expectedParameters)
+        {
+            if (expectedReturn is null || method.Name != expectedName || method.IsGenericMethod ||
+                !method.IsStatic || method.RefKind != RefKind.None ||
+                !SymbolEqualityComparer.Default.Equals(method.ReturnType, expectedReturn) ||
+                method.Parameters.Length != expectedParameters.Count ||
+                method.Parameters.Where((parameter, index) =>
+                    parameter.RefKind != RefKind.None ||
+                    !SymbolEqualityComparer.Default.Equals(parameter.Type, expectedParameters[index])).Any() ||
+                TranslationContext.HasAttribute(method, "NumThreadsAttribute") ||
+                method.GetReturnTypeAttributes().Any(IsStageOnlyAttribute))
+            {
+                return false;
+            }
+
+            foreach (IParameterSymbol parameter in method.Parameters)
+            {
+                if (parameter.GetAttributes().Any(IsStageOnlyAttribute))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool IsStageOnlyAttribute(AttributeData attribute) =>
+            attribute.AttributeClass?.Name is "SvPositionAttribute" or "SvTargetAttribute" or
+                "SvVertexIdAttribute" or "SvInstanceIdAttribute" or "SvGroupIdAttribute" or
+                "SvGroupThreadIdAttribute" or "SvDispatchThreadIdAttribute" or
+                "SvIsFrontFaceAttribute" or "VertexInputAttribute";
 
         private static string SerializeContract(ShaderContract contract, TranslationContext context, Location? location, ref bool canEmit)
         {

@@ -47,4 +47,31 @@ internal static partial class BrdfModule
         Float3 kD = (1.0f - f) * (1.0f - m);
         return (kD * baseColor / 3.14159265f + specular) * nDotL;
     }
+
+    /// <summary>
+    /// Evaluates the externally supplied direct-light response when the material opts in, otherwise using the built-in
+    /// metallic-roughness BRDF.
+    /// </summary>
+    /// <param name="n">The unit surface normal.</param>
+    /// <param name="v">The unit direction toward the viewer.</param>
+    /// <param name="l">The unit direction toward the light.</param>
+    /// <param name="baseColor">The linear base color.</param>
+    /// <param name="metallic">The metalness used by the built-in response.</param>
+    /// <param name="roughness">The perceptual roughness.</param>
+    /// <returns>The reflected response including the light-facing cosine, but excluding radiance, attenuation, and visibility.</returns>
+    internal static Float3 EvaluatePbrLight(Float3 n, Float3 v, Float3 l, Float3 baseColor, float metallic, float roughness)
+    {
+        if (ShaderDefines.IsDefined("AIBOU_LIGHT_EVALUATOR"))
+        {
+            return EvaluateLight(baseColor, n, v, l, roughness);
+        }
+        else
+        {
+            return EvaluateBrdf(n, v, l, baseColor, metallic, roughness);
+        }
+    }
+
+    /// <summary>Evaluates the optional per-material direct-light response.</summary>
+    [ShaderExtern("EvaluateLight", "EvaluateLight")]
+    internal static Float3 EvaluateLight(Float3 baseColor, Float3 normal, Float3 viewDir, Float3 lightDir, float roughness) => default;
 }

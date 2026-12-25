@@ -1,0 +1,7 @@
+{
+  "surface": {
+    "contractId": "801f0cd4-9d5f-49b4-b3ab-cfa346518a34",
+    "surfaceId": "788e76bd-ce97-48ad-a20d-898b32edfe35"
+  },
+  "params": { "baseColor": [0.8, 0.8, 0.8, 1.0], "metallic": 1.0, "roughness": 0.85 }
+}

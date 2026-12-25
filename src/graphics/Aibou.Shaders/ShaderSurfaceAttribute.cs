@@ -34,4 +34,7 @@ public sealed class ShaderSurfaceAttribute : Attribute
 
     /// <summary>Gets or sets the explicit stable GUID; omitted IDs are derived from logical names.</summary>
     public string? AssetId { get; set; }
+
+    /// <summary>Gets or sets the version of the declared surface parameter layout.</summary>
+    public int LayoutVersion { get; set; } = 1;
 }

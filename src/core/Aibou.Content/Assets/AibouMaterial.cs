@@ -24,6 +24,12 @@ public sealed class AibouMaterial
     /// <summary>Gets the optional stable shader surface ID.</summary>
     public Guid? ShaderSurfaceId { get; init; }
     /// <summary>
+    /// Gets or sets the shader surface parameter-layout version authored by this material. Set it to the declared
+    /// surface layout version when creating a surface-backed material (for example,
+    /// <c>new AibouMaterial { ShaderSurfaceLayoutVersion = 2 }</c>); legacy materials default to version 1.
+    /// </summary>
+    public int ShaderSurfaceLayoutVersion { get; set; } = 1;
+    /// <summary>
     /// Gets the blend mode.
     /// </summary>
     public MaterialBlendMode BlendMode { get; init; } = MaterialBlendMode.Opaque;
@@ -44,11 +50,13 @@ public sealed class AibouMaterial
     /// </summary>
     public string[]? FeatureOverrides { get; init; }
     /// <summary>
-    /// Gets the named scalar parameters.
+    /// Gets the named scalar parameters. The reserved names <c>custom0</c> through <c>custom3</c> supply the X component
+    /// of the corresponding custom Float4 row.
     /// </summary>
     public Dictionary<string, float> Scalars { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>
-    /// Gets the named vector parameters.
+    /// Gets the named vector parameters. The reserved names <c>custom0</c> through <c>custom3</c> supply the complete
+    /// corresponding custom Float4 row and take precedence over a scalar value with the same name for that row.
     /// </summary>
     public Dictionary<string, Vector4> Vectors { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>

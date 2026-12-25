@@ -177,70 +177,12 @@ namespace Aibou.Shaders.Generator
             {
                 EmitBindingSetters(sb, shader.BindingSetters, member);
             }
-
-            sb.Append(member).AppendLine("/// <summary>The description of this generated shader module.</summary>");
-            sb.Append(member).AppendLine("public static global::Aibou.Shaders.GeneratedShaderModule Module { get; } = new global::Aibou.Shaders.GeneratedShaderModule(");
-            string arg = member + "    ";
-            sb.Append(arg).Append(Literal(shader.ModuleName)).AppendLine(",");
-            sb.Append(arg).AppendLine("new global::Aibou.Shaders.GeneratedShaderArtifact[]");
-            sb.Append(arg).AppendLine("{");
-            if (shader.Hlsl is not null && shader.HlslPath is not null)
+            if (shader.Surfaces.Items.Any(surface => surface.Parameters.Count > 0))
             {
-                sb.Append(arg).Append("    new global::Aibou.Shaders.GeneratedShaderArtifact(global::Aibou.Shaders.ShaderLanguage.Hlsl, Hlsl, ")
-                    .Append(Literal(shader.HlslPath)).Append(", ").Append(Literal(shader.MinimumHlslShaderModel))
-                    .Append(", fingerprint: ").Append(Literal(ShaderArtifactFingerprint.Compute(
-                        (int)ShaderLanguage.Hlsl, shader.MinimumHlslShaderModel, shader.Hlsl!, shader.Entries.Select(entry => entry.AssetId))))
-                    .AppendLine("),");
+                EmitSurfaceParameterSetters(sb, shader, member);
             }
 
-            if (shader.Wgsl is not null && shader.WgslPath is not null)
-            {
-                sb.Append(arg).Append("    new global::Aibou.Shaders.GeneratedShaderArtifact(global::Aibou.Shaders.ShaderLanguage.Wgsl, Wgsl, ")
-                    .Append(Literal(shader.WgslPath)).AppendLine(", bindings: new global::Aibou.Shaders.ShaderBindingEntry[]");
-                EmitBindings(sb, shader.Bindings, arg);
-                sb.Append(arg).AppendLine("    },");
-                sb.Append(arg).Append("        fingerprint: ").Append(Literal(ShaderArtifactFingerprint.Compute(
-                        (int)ShaderLanguage.Wgsl, null, shader.Wgsl!, shader.Entries.Select(entry => entry.AssetId))))
-                    .AppendLine("),");
-            }
-
-            foreach (EntryArtifactInfo entryArtifact in shader.EntryArtifacts)
-            {
-                sb.Append(arg).Append("    new global::Aibou.Shaders.GeneratedShaderArtifact((global::Aibou.Shaders.ShaderLanguage)")
-                    .Append(entryArtifact.Language).Append(", ").Append(EntryField(entryArtifact)).Append(", ")
-                    .Append(Literal(entryArtifact.LogicalPath)).Append(", ")
-                    .Append(Literal(entryArtifact.Profile ?? string.Empty));
-                if (entryArtifact.Language == (int)ShaderLanguage.Wgsl)
-                {
-                    sb.AppendLine(", bindings: new global::Aibou.Shaders.ShaderBindingEntry[]");
-                    EmitBindings(sb, entryArtifact.Bindings, arg);
-                    sb.Append(arg).AppendLine("        },");
-                    sb.Append(arg).Append("        fingerprint: ");
-                }
-                else
-                {
-                    sb.Append(", fingerprint: ");
-                }
-
-                sb.Append(Literal(entryArtifact.Fingerprint))
-                    .Append(", entryIds: new string[] { ").Append(Literal(entryArtifact.EntryId)).AppendLine(" }),");
-            }
-
-            sb.Append(arg).AppendLine("},");
-            sb.Append(arg).AppendLine("new global::Aibou.Shaders.GeneratedShaderEntry[]");
-            sb.Append(arg).AppendLine("{");
-            foreach (EntryInfo entry in shader.Entries)
-            {
-                sb.Append(arg).Append("    new global::Aibou.Shaders.GeneratedShaderEntry(")
-                    .Append(Literal(entry.Name)).Append(", (global::Aibou.Shaders.ShaderStageKind)").Append(entry.Stage)
-                    .Append(", ").Append(entry.X).Append(", ").Append(entry.Y).Append(", ").Append(entry.Z)
-                    .Append(", (global::Aibou.Shaders.ShaderFeature)").Append(entry.RequiredFeatures)
-                    .Append(", ").Append(Literal(entry.AssetId)).Append(", ")
-                    .Append(Literal(entry.FallbackEntryId)).AppendLine("),");
-            }
-
-            sb.Append(arg).Append("}, (global::Aibou.Shaders.ShaderFeature)").Append(shader.RequiredFeatures).AppendLine(",");
-            sb.Append(arg).AppendLine("Contract);");
+            EmitCreateModule(sb, shader, member);
             sb.Append(indent).AppendLine("}");
             if (shader.Namespace.Length > 0)
             {
@@ -326,6 +268,146 @@ namespace Aibou.Shaders.Generator
 
             sb.Append(indent).AppendLine("}");
             sb.AppendLine();
+        }
+
+        private static void EmitSurfaceParameterSetters(StringBuilder sb, ShaderResult shader, string member)
+        {
+            SurfaceParameterInfo[] parameters = shader.Surfaces.Items
+                .SelectMany(surface => surface.Parameters.Items)
+                .OrderBy(parameter => parameter.Row)
+                .ToArray();
+            string indent = member + "    ";
+            sb.Append(indent).AppendLine("/// <summary>Provides typed accessors for the declared custom material rows.</summary>");
+            sb.Append(indent).AppendLine("public static class Parameters");
+            sb.Append(indent).AppendLine("{");
+            foreach (SurfaceParameterInfo parameter in parameters)
+            {
+                string name = char.ToUpperInvariant(parameter.Name[0]) + parameter.Name.Substring(1);
+                string method = ShaderStableIds.EscapeIdentifier("Set" + name);
+                string customName = "custom" + parameter.Row.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                int layoutVersion = shader.Surfaces.Items
+                    .First(surface => surface.Parameters.Items.Contains(parameter))
+                    .LayoutVersion;
+                if (shader.HasRenderScene)
+                {
+                    string valueType = parameter.IsVector ? "global::System.Numerics.Vector4" : "float";
+                    string sceneSetter = parameter.IsVector ? "SetMaterialCustomVector" : "SetMaterialCustomScalar";
+                    sb.Append(indent).Append("    public static bool ").Append(method)
+                        .Append("(global::Aibou.Rendering.RenderScene scene, uint instanceId, ")
+                        .Append(valueType).AppendLine(" value)");
+                    sb.Append(indent).AppendLine("        => scene." + sceneSetter + "(instanceId, " + Literal(customName) + ", value);");
+                    sb.Append(indent).Append("    public static bool ").Append(ShaderStableIds.EscapeIdentifier("Clear" + name))
+                        .AppendLine("(global::Aibou.Rendering.RenderScene scene, uint instanceId)");
+                    sb.Append(indent).Append("        => scene.ClearMaterialCustomOverride(instanceId, ")
+                        .Append(Literal(customName)).AppendLine(");");
+                }
+
+                if (shader.HasAibouMaterial)
+                {
+                    string materialSetter = parameter.IsVector ? "SetVector" : "SetScalar";
+                    string valueType = parameter.IsVector ? "global::System.Numerics.Vector4" : "float";
+                    string surfaceName = shader.Surfaces.Items
+                        .First(surface => surface.Parameters.Items.Contains(parameter))
+                        .Name;
+                    sb.Append(indent).Append("    public static void ").Append(method)
+                        .Append("(global::Aibou.Content.Assets.AibouMaterial material, ")
+                        .Append(valueType).AppendLine(" value)");
+                    sb.Append(indent).Append("    {").AppendLine();
+                    sb.Append(indent).Append("        if (material.ShaderSurfaceLayoutVersion != ")
+                        .Append(layoutVersion).AppendLine(")");
+                    sb.Append(indent).AppendLine("        {");
+                    sb.Append(indent).Append("            throw new global::System.InvalidOperationException(")
+                        .Append(Literal("Surface '" + surfaceName + "' requires material layout version " +
+                            layoutVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                            ". Migrate the material and set ShaderSurfaceLayoutVersion when creating it, or recook its content."))
+                        .AppendLine(");");
+                    sb.Append(indent).AppendLine("        }");
+                    sb.Append(indent).Append("        material.").Append(materialSetter).Append("(")
+                        .Append(Literal(customName)).AppendLine(", value);");
+                    sb.Append(indent).AppendLine("    }");
+                }
+            }
+
+            sb.Append(indent).AppendLine("}");
+            sb.AppendLine();
+        }
+
+        private static void EmitCreateModule(StringBuilder sb, ShaderResult shader, string member)
+        {
+            string arg = member + "    ";
+            sb.Append(member).AppendLine("/// <summary>The description of this generated shader module.</summary>");
+            sb.Append(member).Append("public static global::Aibou.Shaders.GeneratedShaderModule Module { get; } = ")
+                .AppendLine(shader.Surfaces.Count > 0 ? "CreateModule();" : "CreateModuleCore(Contract);");
+            sb.Append(member).AppendLine("private static global::Aibou.Shaders.GeneratedShaderModule CreateModuleCore(global::Aibou.Shaders.Contracts.ShaderContract contract)");
+            sb.Append(member).AppendLine("{");
+            sb.Append(arg).Append("return new global::Aibou.Shaders.GeneratedShaderModule(").Append(Literal(shader.ModuleName)).AppendLine(",");
+            sb.Append(arg).AppendLine("    new global::Aibou.Shaders.GeneratedShaderArtifact[]");
+            sb.Append(arg).AppendLine("    {");
+            if (shader.Hlsl is not null && shader.HlslPath is not null)
+            {
+                sb.Append(arg).Append("        new global::Aibou.Shaders.GeneratedShaderArtifact(global::Aibou.Shaders.ShaderLanguage.Hlsl, Hlsl, ")
+                    .Append(Literal(shader.HlslPath)).Append(", ").Append(Literal(shader.MinimumHlslShaderModel))
+                    .Append(", fingerprint: ").Append(Literal(ShaderArtifactFingerprint.Compute(
+                        (int)ShaderLanguage.Hlsl, shader.MinimumHlslShaderModel, shader.Hlsl!, shader.Entries.Select(entry => entry.AssetId))))
+                    .AppendLine("),");
+            }
+
+            if (shader.Wgsl is not null && shader.WgslPath is not null)
+            {
+                sb.Append(arg).Append("        new global::Aibou.Shaders.GeneratedShaderArtifact(global::Aibou.Shaders.ShaderLanguage.Wgsl, Wgsl, ")
+                    .Append(Literal(shader.WgslPath)).AppendLine(", bindings: new global::Aibou.Shaders.ShaderBindingEntry[]");
+                EmitBindings(sb, shader.Bindings, arg);
+                sb.Append(arg).AppendLine("        },");
+                sb.Append(arg).Append("            fingerprint: ").Append(Literal(ShaderArtifactFingerprint.Compute(
+                        (int)ShaderLanguage.Wgsl, null, shader.Wgsl!, shader.Entries.Select(entry => entry.AssetId))))
+                    .AppendLine("),");
+            }
+
+            foreach (EntryArtifactInfo artifact in shader.EntryArtifacts)
+            {
+                sb.Append(arg).Append("        new global::Aibou.Shaders.GeneratedShaderArtifact((global::Aibou.Shaders.ShaderLanguage)")
+                    .Append(artifact.Language).Append(", ").Append(EntryField(artifact)).Append(", ")
+                    .Append(Literal(artifact.LogicalPath)).Append(", ").Append(Literal(artifact.Profile ?? string.Empty));
+                if (artifact.Language == (int)ShaderLanguage.Wgsl)
+                {
+                    sb.AppendLine(", bindings: new global::Aibou.Shaders.ShaderBindingEntry[]");
+                    EmitBindings(sb, artifact.Bindings, arg);
+                    sb.Append(arg).AppendLine("        },");
+                    sb.Append(arg).Append("            fingerprint: ");
+                }
+                else
+                {
+                    sb.Append(", fingerprint: ");
+                }
+
+                sb.Append(Literal(artifact.Fingerprint))
+                    .Append(", entryIds: new string[] { ").Append(Literal(artifact.EntryId)).AppendLine(" }),");
+            }
+
+            sb.Append(arg).AppendLine("    },");
+            sb.Append(arg).AppendLine("    new global::Aibou.Shaders.GeneratedShaderEntry[]");
+            sb.Append(arg).AppendLine("    {");
+            foreach (EntryInfo entry in shader.Entries)
+            {
+                sb.Append(arg).Append("        new global::Aibou.Shaders.GeneratedShaderEntry(")
+                    .Append(Literal(entry.Name)).Append(", (global::Aibou.Shaders.ShaderStageKind)").Append(entry.Stage)
+                    .Append(", ").Append(entry.X).Append(", ").Append(entry.Y).Append(", ").Append(entry.Z)
+                    .Append(", (global::Aibou.Shaders.ShaderFeature)").Append(entry.RequiredFeatures)
+                    .Append(", ").Append(Literal(entry.AssetId)).Append(", ").Append(Literal(entry.FallbackEntryId)).AppendLine("),");
+            }
+
+            sb.Append(arg).Append("    }, (global::Aibou.Shaders.ShaderFeature)").Append(shader.RequiredFeatures).AppendLine(",");
+            sb.Append(arg).AppendLine("    contract);");
+            sb.Append(member).AppendLine("}");
+            sb.AppendLine();
+
+            if (shader.Surfaces.Count > 0)
+            {
+                sb.Append(member).AppendLine("/// <summary>Creates a fresh shader module and contract from the current generated declaration.</summary>");
+                sb.Append(member).AppendLine("public static global::Aibou.Shaders.GeneratedShaderModule CreateModule()");
+                sb.Append(member).AppendLine("    => CreateModuleCore(global::Aibou.Shaders.Contracts.ShaderContractCodec.Deserialize(__AibouShaderManifest));");
+                sb.AppendLine();
+            }
         }
 
         private static void EmitTypedReferences(StringBuilder sb, ShaderResult shader, string member)

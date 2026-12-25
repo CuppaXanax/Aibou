@@ -132,6 +132,7 @@ public sealed class VrmAssetImporter : IAssetImporter
                 ShaderTemplate = material.ShaderTemplate,
                 ShaderSurfaceContractId = material.ShaderSurfaceContractId,
                 ShaderSurfaceId = material.ShaderSurfaceId,
+                ShaderSurfaceLayoutVersion = material.ShaderSurfaceLayoutVersion,
                 BlendMode = material.BlendMode,
                 CullMode = material.CullMode,
                 DoubleSided = material.DoubleSided,

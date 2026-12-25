@@ -158,6 +158,15 @@ internal static partial class SurfaceModule
         /// <summary>The world-space position.</summary>
         public Float3 WorldPos;
 
+        /// <summary>The object-space mesh position before morphing and vertex modification.</summary>
+        public Float3 RestPosition;
+
+        /// <summary>The object-space position after morphing and vertex modification, before skinning.</summary>
+        public Float3 ObjectPosition;
+
+        /// <summary>The object-space mesh normal before morphing and skinning.</summary>
+        public Float3 RestNormal;
+
         /// <summary>The world-space normal.</summary>
         public Float3 WorldNormal;
 

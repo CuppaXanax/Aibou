@@ -102,9 +102,10 @@ public sealed class ShaderVariantCache
         string entryPoint = linkedStage.EntryPoint;
         string targetProfile = ShaderProgramLinker.ResolveMinimumProfile(_target, key.Stage, pass.RequiredFeatures);
         HashSet<string> defineSet = BuildDefineSet(key.Permutation, _target);
+        ShaderProgramLinker.AddSurfaceHookDefines(asset, key.Pass, _target, defineSet);
         IReadOnlyDictionary<string, string>? compileDefines = BuildCompileDefines(defineSet, _useWgsl);
         ShaderProgramKey? programKey =
-            ShaderProgramLinker.CreateProgramKey(asset, pass, in key.Permutation, _target, targetProfile);
+            ShaderProgramLinker.CreateProgramKey(asset, key.Pass, pass, in key.Permutation, _target, targetProfile);
         ShaderVariantKey variant = key;
         var dependencyPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -113,6 +114,11 @@ public sealed class ShaderVariantCache
         if (!string.IsNullOrWhiteSpace(asset.SurfacePath))
         {
             dependencyPaths.Add(ShaderLibrary.ResolveSurfacePath(asset.SurfacePath, _target.IsWgsl));
+        }
+        if (ShaderProgramLinker.HasSurfaceHooks(asset) &&
+            !string.IsNullOrWhiteSpace(asset.SurfaceModulePath))
+        {
+            dependencyPaths.Add(ShaderLibrary.ResolveSurfacePath(asset.SurfaceModulePath, _target.IsWgsl));
         }
 
         ShaderCompileRequest PrepareRequest() =>
@@ -131,8 +137,26 @@ public sealed class ShaderVariantCache
             }
             else
             {
-                string identity =
-                    $"pass:{asset.Name}:{sourcePath}:{key.Pass}:{key.Stage}:{entryPoint}:{key.Permutation.Features:X}:{key.Permutation.ShadingModel}:{targetProfile}";
+                string? surfaceFingerprint = _target.IsWgsl
+                    ? asset.WgslSurfaceFingerprint
+                    : _target.IsHlsl
+                        ? asset.HlslSurfaceFingerprint
+                        : null;
+                string? moduleFingerprint = _target.IsWgsl
+                    ? asset.WgslSurfaceModuleFingerprint
+                    : _target.IsHlsl
+                        ? asset.HlslSurfaceModuleFingerprint
+                        : null;
+                if (ShaderProgramLinker.HasSurfaceHooks(asset) && moduleFingerprint is null)
+                {
+                    throw new InvalidOperationException(
+                        $"Shader asset '{asset.Name}' has no target-specific generated surface module fingerprint for '{_target.Language}'.");
+                }
+
+                string identity = ShaderProgramLinker.HasSurfaceHooks(asset)
+                    ? FormattableString.Invariant(
+                        $"pass:{asset.Name}:{sourcePath}:{key.Pass}:{key.Stage}:{entryPoint}:{key.Permutation.Features:X}:{key.Permutation.ShadingModel}:{targetProfile}:surface={surfaceFingerprint}:modulePath={asset.SurfaceModulePath}:module={moduleFingerprint}:modifier={asset.MaxDisplacement > 0.0f}:coverage={asset.HasCoverage}:maxDisplacement={asset.MaxDisplacement:R}:evaluator={asset.HasEvaluator}:lightEvaluator={asset.HasLightEvaluator}")
+                    : $"pass:{asset.Name}:{sourcePath}:{key.Pass}:{key.Stage}:{entryPoint}:{key.Permutation.Features:X}:{key.Permutation.ShadingModel}:{targetProfile}";
                 result = archive.Resolve(identity, PrepareRequest);
             }
         }
@@ -159,7 +183,7 @@ public sealed class ShaderVariantCache
         if (_useWgsl)
         {
             IReadOnlyDictionary<string, string> virtualIncludes =
-                ShaderProgramLinker.ResolveSurfaceIncludes(asset, _target);
+                ShaderProgramLinker.ResolveSurfaceIncludes(asset, _target, key.Pass);
             string flattenedWgsl = _preprocessor.PreprocessWithDependencies(
                 sourcePath,
                 defineSet,
@@ -167,6 +191,7 @@ public sealed class ShaderVariantCache
                 emitLineDirectives: false,
                 out IReadOnlyCollection<string> wgslDependencies);
             dependencyPaths.UnionWith(wgslDependencies);
+            EnsureSurfaceModuleConsumed(asset, key.Pass, wgslDependencies);
             string wgslShaderName = $"{asset.Name.Replace('/', '_')}_{key.Pass}_{key.Stage}_{key.Permutation.Features:X}_{key.Permutation.ShadingModel}";
             return new ShaderCompileRequest(
                 wgslShaderName,
@@ -179,7 +204,7 @@ public sealed class ShaderVariantCache
         }
 
         IReadOnlyDictionary<string, string> hlslIncludes =
-            ShaderProgramLinker.ResolveSurfaceIncludes(asset, _target);
+            ShaderProgramLinker.ResolveSurfaceIncludes(asset, _target, key.Pass);
         string flattenedHlsl = _preprocessor.PreprocessWithDependencies(
             sourcePath,
             defineSet,
@@ -187,6 +212,7 @@ public sealed class ShaderVariantCache
             emitLineDirectives: true,
             out IReadOnlyCollection<string> hlslDependencies);
         dependencyPaths.UnionWith(hlslDependencies);
+        EnsureSurfaceModuleConsumed(asset, key.Pass, hlslDependencies);
 
         string shaderName = $"{asset.Name.Replace('/', '_')}_{key.Pass}_{key.Stage}_{key.Permutation.Features:X}_{key.Permutation.ShadingModel}";
         return new ShaderCompileRequest(
@@ -197,6 +223,24 @@ public sealed class ShaderVariantCache
             compileDefines,
             targetProfile,
             programKey);
+    }
+
+    private void EnsureSurfaceModuleConsumed(
+        ShaderAsset asset,
+        ShaderPassId passId,
+        IReadOnlyCollection<string> dependencies)
+    {
+        if (!ShaderProgramLinker.HasSurfaceHooks(asset))
+        {
+            return;
+        }
+
+        string modulePath = ShaderLibrary.ResolveSurfacePath(asset.SurfaceModulePath!, _target.IsWgsl);
+        if (!dependencies.Contains(modulePath, StringComparer.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Shader asset '{asset.Name}' declares surface hooks, but pass '{passId}' does not include <AibouSurfaceModule>.");
+        }
     }
 
     private static Dictionary<string, string>? BuildCompileDefines(

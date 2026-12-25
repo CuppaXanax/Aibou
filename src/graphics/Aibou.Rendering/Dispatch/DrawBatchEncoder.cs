@@ -25,7 +25,7 @@ internal sealed class DrawBatchEncoder
     private const uint RampTextureBindingSlot = 7;
     private const uint IlmTextureBindingSlot = 8;
     private const uint SdfFaceTextureBindingSlot = 9;
-    private const uint Custom0TextureBindingSlot = 10;
+    internal const uint Custom0TextureBindingSlot = 10;
 
     private readonly RendererSubsystem _renderer;
     private readonly IRhiDevice _device;
@@ -150,9 +150,17 @@ internal sealed class DrawBatchEncoder
 
     internal bool TryGetPreSkinnedVertexBuffer(
         in RenderInstance inst,
+        MaterialInstance? material,
         out RhiBufferHandle vertexBuffer,
         out uint byteOffset)
     {
+        if (RequiresVertexModifier(material) || material?.Template.Shader.HasEvaluator == true)
+        {
+            vertexBuffer = RhiBufferHandle.Invalid;
+            byteOffset = 0;
+            return false;
+        }
+
         var cache = _renderer.SkinCache;
         if (cache is not null && cache.TryGetCachedVertexBuffer(inst.Deformation, inst.Mesh.Id, out vertexBuffer, out byteOffset))
         {
@@ -288,22 +296,75 @@ internal sealed class DrawBatchEncoder
         in RenderInstance inst,
         MaterialInstance? material)
     {
-        float radius = mesh.Bounds.Extents.Length();
-        if (radius <= 0f)
+        float localRadius = GetExpandedLocalBoundsRadius(mesh, in inst, material);
+        if (localRadius <= 0f)
         {
             return true;
         }
 
-        float scale = ComputeMaxAxisScale(in inst.WorldMatrix);
+        float scale = RequiresVertexModifier(material)
+            ? GetConservativeWorldScale(in inst.WorldMatrix)
+            : ComputeMaxAxisScale(in inst.WorldMatrix);
         float margin = material is not null ? material.Params.Npr.W * scale : 0f;
+        float worldRadius = localRadius * scale + margin;
+        if (!float.IsFinite(worldRadius))
+        {
+            return true;
+        }
+
+        Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
+        return frustum.IntersectsSphere(center, worldRadius);
+    }
+
+    internal static float GetExpandedLocalBoundsRadius(
+        AibouMesh mesh,
+        in RenderInstance inst,
+        MaterialInstance? material)
+    {
+        float radius = mesh.Bounds.Extents.Length();
+        float maxDisplacement = material?.Template.Shader.MaxDisplacement ?? 0f;
+        if (!float.IsFinite(maxDisplacement))
+        {
+            return float.PositiveInfinity;
+        }
+
+        // Bone transforms have no per-instance bound here, so a displaced skinned mesh must not be frustum-culled.
+        if (maxDisplacement > 0f && inst.Deformation.IsValid)
+        {
+            return float.PositiveInfinity;
+        }
+
+        radius += System.Math.Max(0f, maxDisplacement);
+        if (radius <= 0f)
+        {
+            return radius;
+        }
+
         if (inst.Deformation.IsValid || mesh.MorphTargets.Length > 0)
         {
             radius *= 1.25f;
         }
 
-        Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
-        return frustum.IntersectsSphere(center, radius * scale + margin);
+        return radius;
     }
+
+    internal static bool RequiresVertexModifier(MaterialInstance? material) =>
+        material is not null && material.Template.Shader.MaxDisplacement > 0f;
+
+    internal static bool RequiresMaterialSurface(MaterialInstance? material) =>
+        material is not null &&
+        (material.Template.Shader.MaxDisplacement > 0f ||
+         material.Template.Shader.HasCoverage ||
+         material.Template.Shader.HasEvaluator ||
+         material.Template.Shader.HasLightEvaluator);
+
+    internal static float GetWorldScale(in Matrix4x4 matrix) => ComputeMaxAxisScale(in matrix);
+
+    internal static float GetConservativeWorldScale(in Matrix4x4 matrix) =>
+        MathF.Sqrt(
+            matrix.M11 * matrix.M11 + matrix.M12 * matrix.M12 + matrix.M13 * matrix.M13 +
+            matrix.M21 * matrix.M21 + matrix.M22 * matrix.M22 + matrix.M23 * matrix.M23 +
+            matrix.M31 * matrix.M31 + matrix.M32 * matrix.M32 + matrix.M33 * matrix.M33);
 
     private void EnsureMaterialTextureSlotBound(
         MaterialInstance matInst,

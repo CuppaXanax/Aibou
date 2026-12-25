@@ -790,7 +790,443 @@ public sealed class ShaderGeneratorContractTests
         Assert.Contains(template.Dependencies, dependency => dependency.Kind == ShaderDependencyKind.SystemInclude && dependency.IsSystem);
     }
 
-    private static GeneratorRun Run(string source, bool withRhi = false)
+    [Fact]
+    public void TemplateSurfaceModuleInclude_PrecedesShaderModulesAndSurfaceInclude()
+    {
+        GeneratorRun run = Run("""
+            [ShaderModule("Tests/Helpers")]
+            internal static partial class Helpers
+            {
+                internal static float Value() => 1.0f;
+            }
+
+            [AibouShader("Pass", Template = true)]
+            [ShaderInclude("AibouSurfaceModule", IsSystem = true)]
+            [ShaderInclude("AibouSurfaceModule", IsSystem = true)]
+            [ShaderInclude("AibouSurface", IsSystem = true)]
+            internal static partial class Pass
+            {
+                [ShaderExtern("Displace", "Displace")]
+                private static Float3 Displace(Float3 restPosition, Float3 position, Float3 normal, Float2 texCoord, float time) => default;
+
+                [ShaderExtern("Coverage", "Coverage")]
+                private static float Coverage(Float2 texCoord, float alpha) => default;
+
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                [return: SvTarget]
+                public static Float4 MainPS()
+                {
+                    Float3 displaced = Displace(default, default, default, default, 0.0f);
+                    float coverage = Coverage(default, 1.0f);
+                    return new Float4(displaced + new Float3(Helpers.Value()), coverage);
+                }
+            }
+            """);
+
+        run.AssertNoErrors();
+        string source = run.ConstantFor("Pass", "Hlsl");
+        int moduleHook = source.IndexOf("#include <AibouSurfaceModule>", StringComparison.Ordinal);
+        int shaderModule = source.IndexOf("#include \"Tests/Helpers.hlsli\"", StringComparison.Ordinal);
+        int surfaceHook = source.IndexOf("#include <AibouSurface>", StringComparison.Ordinal);
+        Assert.True(moduleHook >= 0 && moduleHook < shaderModule);
+        Assert.True(shaderModule < surfaceHook);
+        Assert.Equal(1, source.Split("#include <AibouSurfaceModule>", StringSplitOptions.None).Length - 1);
+        Assert.Contains("Displace(", source);
+        Assert.Contains("Coverage(", source);
+        Assert.DoesNotContain("Float3 Displace(", source);
+        Assert.DoesNotContain("float Coverage(", source);
+    }
+
+    [Fact]
+    public void TemplateBindingsModuleInclude_PrecedesSurfaceModuleForBothTargets()
+    {
+        GeneratorRun run = Run("""
+            [ShaderModule("Aibou/Bindings")]
+            internal static partial class Bindings
+            {
+                internal static float Value() => 1.0f;
+            }
+
+            [AibouShader("Pass", Template = true)]
+            [ShaderInclude("AibouSurfaceModule", IsSystem = true)]
+            internal static partial class Pass
+            {
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                [return: SvTarget]
+                public static Float4 MainPS() => new Float4(Bindings.Value(), 0.0f, 0.0f, 1.0f);
+            }
+            """);
+
+        run.AssertNoErrors();
+        foreach ((string language, string bindingsFile) in new[]
+        {
+            ("Hlsl", "Aibou/Bindings.hlsli"),
+            ("Wgsl", "Aibou/Bindings.wgsli")
+        })
+        {
+            string source = run.ConstantFor("Pass", language);
+            int bindingsInclude = source.IndexOf(bindingsFile, StringComparison.Ordinal);
+            int surfaceModuleInclude = source.IndexOf("#include <AibouSurfaceModule>", StringComparison.Ordinal);
+            Assert.True(bindingsInclude >= 0 && bindingsInclude < surfaceModuleInclude, $"{language} must include Bindings before AibouSurfaceModule.");
+            Assert.Equal(1, source.Split(bindingsFile, StringSplitOptions.None).Length - 1);
+            Assert.Equal(1, source.Split("#include <AibouSurfaceModule>", StringSplitOptions.None).Length - 1);
+        }
+    }
+
+    [Fact]
+    public void Evaluator_EmitsCallableFunctionsAndTracksHelperChangesWithoutGpuEntries()
+    {
+        const string source = """
+            [ShaderModule]
+            internal static class Brush
+            {
+                internal static float Grain(Float2 uv) => uv.x * 0.35f;
+            }
+
+            [AibouShader("Glaze")]
+            [ShaderSurface("Finish", ShaderSurfaceFamily.Standard)]
+            internal static partial class Glaze
+            {
+                [SurfaceEvaluator]
+                public static SurfaceValues Evaluate(SurfaceValues input)
+                {
+                    SurfaceValues result = input;
+                    result.Roughness = Brush.Grain(input.TexCoord);
+                    return result;
+                }
+            }
+            """;
+        GeneratorRun run = Run(source);
+        run.AssertNoErrors();
+        ShaderContract contract = ShaderContractCodec.Deserialize(run.ConstantFor("Glaze", "__AibouShaderManifest"));
+        Assert.True(Assert.Single(contract.Surfaces).HasEvaluator);
+        Assert.Empty(contract.Entries);
+        Assert.Empty(contract.Programs);
+        GeneratorRun changed = Run(source.Replace("0.35f", "0.75f", StringComparison.Ordinal));
+        changed.AssertNoErrors();
+        foreach (string language in new[] { "Hlsl", "Wgsl" })
+        {
+            string code = run.ConstantFor("Glaze", language);
+            Assert.Contains("Evaluate(", code);
+            Assert.Contains("Grain(", code);
+            Assert.Contains("struct SurfaceValues", code);
+            Assert.NotEqual(code, changed.ConstantFor("Glaze", language));
+        }
+    }
+
+    [Fact]
+    public void SurfaceFunctions_CombineIntoOneEntryFreeModuleAndSerializeContract()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("MovingGlaze")]
+            [ShaderSurface("Surface", ShaderSurfaceFamily.Standard)]
+            internal static partial class MovingGlaze
+            {
+                [SurfaceEvaluator]
+                public static SurfaceValues Evaluate(SurfaceValues input) => input;
+
+                [VertexModifier(0.35f)]
+                public static Float3 Displace(Float3 restPosition, Float3 position, Float3 normal, Float2 texCoord, float time) =>
+                    normal * (texCoord.x + time);
+
+                [CoverageEvaluator]
+                public static float Coverage(Float2 texCoord, float alpha) => alpha * texCoord.x;
+            }
+            """);
+
+        run.AssertNoErrors();
+        ShaderContract contract = ShaderContractCodec.Deserialize(run.ConstantFor("MovingGlaze", "__AibouShaderManifest"));
+        ShaderSurfaceDescriptor surface = Assert.Single(contract.Surfaces);
+        Assert.True(surface.HasEvaluator);
+        Assert.Equal(0.35f, surface.MaxDisplacement);
+        Assert.True(surface.HasCoverage);
+        Assert.Empty(contract.Entries);
+        Assert.Empty(contract.Programs);
+        Assert.Equal(5, contract.SchemaVersion);
+        string serialized = ShaderContractCodec.Serialize(contract);
+        Assert.Contains("\"maxDisplacement\":0.35", serialized);
+        Assert.Contains("\"hasCoverage\":true", serialized);
+        string generated = run.Source("MovingGlaze");
+        Assert.Contains("GeneratedShaderArtifact(global::Aibou.Shaders.ShaderLanguage.Hlsl, Hlsl", generated);
+        Assert.Contains("GeneratedShaderArtifact(global::Aibou.Shaders.ShaderLanguage.Wgsl, Wgsl", generated);
+        Assert.DoesNotContain("entryIds: new string[]", generated);
+
+        foreach (string language in new[] { "Hlsl", "Wgsl" })
+        {
+            string source = run.ConstantFor("MovingGlaze", language);
+            Assert.Contains("#ifdef AIBOU_SURFACE_EVALUATOR", source);
+            Assert.Contains("Evaluate(", source);
+            Assert.Contains("Displace(", source);
+            Assert.Contains("Coverage(", source);
+            string modifierDeclaration = language == "Hlsl" ? "float3 Displace(" : "fn Displace(";
+            Assert.Equal(1, source.Split(modifierDeclaration, StringSplitOptions.None).Length - 1);
+            Assert.Equal(1, source.Split("Coverage(", StringSplitOptions.None).Length - 1);
+            Assert.Contains("AibouDisplace(", source);
+            Assert.Contains("return Displace(restPosition, position, normal, texCoord, time);", source);
+            string adapterDeclaration = language == "Hlsl"
+                ? "float3 AibouDisplace(float3 restPosition, float3 position, float3 normal, float2 texCoord, float time, float4 custom0, float4 custom1, float4 custom2, float4 custom3)"
+                : "fn AibouDisplace(restPosition: vec3<f32>, position: vec3<f32>, normal: vec3<f32>, texCoord: vec2<f32>, time: f32, custom0: vec4<f32>, custom1: vec4<f32>, custom2: vec4<f32>, custom3: vec4<f32>) -> vec3<f32>";
+            Assert.Contains(adapterDeclaration, source);
+        }
+    }
+
+    [Fact]
+    public void VertexModifier_AcceptsCustomMaterialRowsAndAdaptsLegacySignatures()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("CustomDisplacement")]
+            [ShaderSurface("Surface", ShaderSurfaceFamily.Standard)]
+            internal static partial class CustomDisplacement
+            {
+                [VertexModifier(0.35f)]
+                public static Float3 Displace(
+                    Float3 restPosition,
+                    Float3 position,
+                    Float3 normal,
+                    Float2 texCoord,
+                    float time,
+                    Float4 custom0,
+                    Float4 custom1,
+                    Float4 custom2,
+                    Float4 custom3) =>
+                    normal * (custom0.x + custom1.y + custom2.z + custom3.w + time);
+            }
+            """);
+
+        run.AssertNoErrors();
+        ShaderContract contract = ShaderContractCodec.Deserialize(run.ConstantFor("CustomDisplacement", "__AibouShaderManifest"));
+        Assert.Equal(0.35f, Assert.Single(contract.Surfaces).MaxDisplacement);
+        foreach (string language in new[] { "Hlsl", "Wgsl" })
+        {
+            string source = run.ConstantFor("CustomDisplacement", language);
+            Assert.Contains("AibouDisplace(", source, StringComparison.Ordinal);
+            Assert.Contains("custom0", source, StringComparison.Ordinal);
+            Assert.Contains("custom3", source, StringComparison.Ordinal);
+            Assert.Contains(
+                "return Displace(restPosition, position, normal, texCoord, time, custom0, custom1, custom2, custom3);",
+                source,
+                StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void SurfaceParameters_EmitTypedSettersAndVersionedContract()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("TypedSurface")]
+            [ShaderSurface("Finish", ShaderSurfaceFamily.Standard, LayoutVersion = 3)]
+            [SurfaceParameter("Tint", 0, 1f, 1f, 1f, 1f)]
+            [SurfaceParameter("FinishRoughness", 1, 0.45f)]
+            internal static partial class TypedSurface
+            {
+                [SurfaceEvaluator]
+                public static SurfaceValues Evaluate(SurfaceValues input)
+                {
+                    input.BaseColor = new Float3(input.Custom0.x, input.Custom0.y, input.Custom0.z);
+                    input.Roughness = input.Custom1.x;
+                    return input;
+                }
+            }
+            """, withSurfaceHelpers: true);
+
+        run.AssertNoErrors();
+        ShaderSurfaceDescriptor surface = Assert.Single(
+            ShaderContractCodec.Deserialize(run.ConstantFor("TypedSurface", "__AibouShaderManifest")).Surfaces);
+        Assert.Equal(3, surface.LayoutVersion);
+        Assert.Collection(
+            surface.Parameters.OrderBy(parameter => parameter.Row),
+            tint =>
+            {
+                Assert.Equal("Tint", tint.Name);
+                Assert.Equal(0, tint.Row);
+                Assert.True(tint.IsVector);
+                Assert.Equal(1.0f, tint.W);
+            },
+            roughness =>
+            {
+                Assert.Equal("FinishRoughness", roughness.Name);
+                Assert.Equal(1, roughness.Row);
+                Assert.False(roughness.IsVector);
+                Assert.Equal(0.45f, roughness.X);
+            });
+
+        string generated = run.Source("TypedSurface");
+        Assert.Contains("public static bool SetTint(global::Aibou.Rendering.RenderScene scene, uint instanceId, global::System.Numerics.Vector4 value)", generated);
+        Assert.Contains("public static bool ClearTint(global::Aibou.Rendering.RenderScene scene, uint instanceId)", generated);
+        Assert.Contains("public static bool SetFinishRoughness(global::Aibou.Rendering.RenderScene scene, uint instanceId, float value)", generated);
+        Assert.Contains("public static void SetTint(global::Aibou.Content.Assets.AibouMaterial material, global::System.Numerics.Vector4 value)", generated);
+        Assert.Contains("if (material.ShaderSurfaceLayoutVersion != 3)", generated);
+        Assert.Contains("Migrate the material and set ShaderSurfaceLayoutVersion when creating it, or recook its content.", generated);
+        Assert.DoesNotContain("material.ShaderSurfaceLayoutVersion = 3;", generated);
+        Assert.Contains("public static global::Aibou.Shaders.GeneratedShaderModule CreateModule()", generated);
+        Assert.Contains("Module { get; } = CreateModule();", generated);
+        Assert.Contains("private static global::Aibou.Shaders.GeneratedShaderModule CreateModuleCore(", generated);
+        Assert.Contains("=> CreateModuleCore(global::Aibou.Shaders.Contracts.ShaderContractCodec.Deserialize(__AibouShaderManifest));", generated);
+
+        GeneratorRun withoutRenderer = Run("""
+            [AibouShader("TypedSurface")]
+            [ShaderSurface("Finish", ShaderSurfaceFamily.Standard)]
+            [SurfaceParameter("Tint", 0, 1f, 1f, 1f, 1f)]
+            internal static partial class TypedSurface
+            {
+                [SurfaceEvaluator]
+                static SurfaceValues Evaluate(SurfaceValues input) => input;
+            }
+            """);
+        withoutRenderer.AssertNoErrors();
+        string standaloneGenerated = withoutRenderer.Source("TypedSurface");
+        Assert.DoesNotContain("Aibou.Rendering.RenderScene", standaloneGenerated);
+        Assert.DoesNotContain("Aibou.Content.Assets.AibouMaterial", standaloneGenerated);
+    }
+
+    [Theory]
+    [InlineData("[SurfaceParameter(\"Tint\", 0, 1f)] [SurfaceParameter(\"tint\", 1, 2f)]")]
+    [InlineData("[SurfaceParameter(\"Tint\", 0, 1f)] [SurfaceParameter(\"FinishRoughness\", 0, 0.5f)]")]
+    [InlineData("[SurfaceParameter(\"Tint\", 4, 1f)]")]
+    public void SurfaceParameters_RejectDuplicateNamesRowsAndOutOfBoundsRows(string parameters)
+    {
+        Run($$"""
+            [AibouShader("InvalidParameters")]
+            [ShaderSurface("Finish", ShaderSurfaceFamily.Standard)]
+            {{parameters}}
+            internal static partial class InvalidParameters
+            {
+                [SurfaceEvaluator]
+                static SurfaceValues Evaluate(SurfaceValues input) => input;
+            }
+            """).AssertDiagnostic("AIBOU098");
+    }
+
+    [Fact]
+    public void SurfaceParameters_RejectNonPositiveLayoutVersion()
+    {
+        Run("""
+            [AibouShader("InvalidLayoutVersion")]
+            [ShaderSurface("Finish", ShaderSurfaceFamily.Standard, LayoutVersion = 0)]
+            [SurfaceParameter("Tint", 0, 1f)]
+            internal static partial class InvalidLayoutVersion
+            {
+                [SurfaceEvaluator]
+                static SurfaceValues Evaluate(SurfaceValues input) => input;
+            }
+            """).AssertDiagnostic("AIBOU098");
+    }
+
+    [Fact]
+    public void SurfaceParameters_RejectBuiltInMaterialNames()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("ReservedParameter")]
+            [ShaderSurface("Finish", ShaderSurfaceFamily.Standard)]
+            [SurfaceParameter("Roughness", 1, 0.45f)]
+            internal static partial class ReservedParameter
+            {
+                [SurfaceEvaluator]
+                static SurfaceValues Evaluate(SurfaceValues input) => input;
+            }
+            """);
+
+        run.AssertDiagnostic("AIBOU098");
+        Diagnostic diagnostic = Assert.Single(run.Diagnostics.Where(value => value.Id == "AIBOU098"));
+        Assert.Contains("Roughness", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("FinishRoughness", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SurfaceParameters_RejectNonStandardSurfaceAndComputeEntries()
+    {
+        Run("""
+            [AibouShader("NonStandard")]
+            [ShaderSurface("Finish", ShaderSurfaceFamily.Unlit)]
+            [SurfaceParameter("Tint", 0, 1f)]
+            internal static partial class NonStandard
+            {
+                [SurfaceEvaluator]
+                static SurfaceValues Evaluate(SurfaceValues input) => input;
+            }
+            """).AssertDiagnostic("AIBOU098");
+
+        Run("""
+            [AibouShader("ComputeSurface")]
+            [ShaderSurface("Finish", ShaderSurfaceFamily.Standard)]
+            [SurfaceParameter("Tint", 0, 1f)]
+            internal static partial class ComputeSurface
+            {
+                [ShaderEntry(ShaderStageKind.Compute), NumThreads(1)]
+                static void MainCS() { }
+            }
+            """).AssertDiagnostic("AIBOU098");
+    }
+
+    [Theory]
+    [InlineData("[VertexModifier(0.0f)] static Float3 Displace(Float3 r, Float3 p, Float3 n, Float2 uv, float t) => default;")]
+    [InlineData("[VertexModifier(0.35f)] static Float3 Wrong(Float3 r, Float3 p, Float3 n, Float2 uv, float t) => default;")]
+    [InlineData("[VertexModifier(0.35f)] static Float3 Displace(Float3 r, Float3 p, Float3 n, Float2 uv, float t, Float4 c0, Float4 c1, Float4 c2, Float3 c3) => default;")]
+    [InlineData("[CoverageEvaluator] static Float3 Coverage(Float2 uv, float alpha) => default;")]
+    [InlineData("[CoverageEvaluator] static float Coverage([SvVertexId] uint vertexId, float alpha) => default;")]
+    public void SurfaceFunctions_RejectInvalidSignaturesLimitsAndStages(string method)
+    {
+        Run($$"""
+            [AibouShader("InvalidSurfaceFunction")]
+            [ShaderSurface("Surface", ShaderSurfaceFamily.Standard)]
+            internal static partial class InvalidSurfaceFunction
+            {
+                {{method}}
+            }
+            """).AssertDiagnostic("AIBOU092");
+    }
+
+    [Theory]
+    [InlineData("Standard", "float", "")]
+    [InlineData("Unlit", "SurfaceValues", "")]
+    [InlineData("Standard", "SurfaceValues", "[ShaderEntry(ShaderStageKind.Pixel)] static Float4 PS() => default;")]
+    public void Evaluator_RejectsIncompatibleProviders(string family, string result, string extra)
+    {
+        Run($$"""
+            [AibouShader("Bad")]
+            [ShaderSurface("Finish", ShaderSurfaceFamily.{{family}})]
+            internal static partial class Bad
+            {
+                [SurfaceEvaluator] static {{result}} Evaluate(SurfaceValues i) => default;
+                {{extra}}
+            }
+            """).AssertDiagnostic("AIBOU092");
+    }
+
+    [Fact]
+    public void Evaluator_RejectsAmbiguousProviders()
+    {
+        Run("""
+            [AibouShader("Ambiguous")]
+            [ShaderSurface("Finish", ShaderSurfaceFamily.Standard)]
+            internal static partial class Ambiguous
+            {
+                [SurfaceEvaluator] static SurfaceValues Evaluate(SurfaceValues i) => i;
+                [SurfaceEvaluator] static SurfaceValues Other(SurfaceValues i) => i;
+            }
+            """).AssertDiagnostic("AIBOU093");
+    }
+
+    [Theory]
+    [InlineData("[ShaderBinding(0, 0)] private static GpuTexture2D<Float4> Image;")]
+    [InlineData("[NumThreads(1)]")]
+    public void Evaluator_RejectsBindingsAndStageOnlyDeclarations(string declaration)
+    {
+        string field = declaration.StartsWith("[ShaderBinding", StringComparison.Ordinal) ? declaration : string.Empty;
+        string attribute = field.Length == 0 ? declaration : string.Empty;
+        Run($$"""
+            [AibouShader("Restricted")]
+            [ShaderSurface("Finish", ShaderSurfaceFamily.Standard)]
+            internal static partial class Restricted
+            {
+                {{field}}
+                {{attribute}}
+                [SurfaceEvaluator] static SurfaceValues Evaluate(SurfaceValues i) => i;
+            }
+            """).AssertDiagnostic("AIBOU092");
+    }
+
+    private static GeneratorRun Run(string source, bool withRhi = false, bool withSurfaceHelpers = false)
     {
         CSharpParseOptions parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
         SyntaxTree tree = CSharpSyntaxTree.ParseText("using Aibou.Shaders;\nusing Aibou.Shaders.Contracts;\nnamespace ContractTests;\n" + source, parseOptions);
@@ -801,10 +1237,26 @@ public sealed class ShaderGeneratorContractTests
             .Select(path => MetadataReference.CreateFromFile(path))
             .Append(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, typeof(Float4).Assembly.GetName().Name + ".dll")))
             .ToList();
+        void AddReference(string name)
+        {
+            string path = Path.Combine(AppContext.BaseDirectory, name);
+            if (!references.Any(reference => string.Equals(reference.Display, path, StringComparison.OrdinalIgnoreCase)))
+            {
+                references.Add(MetadataReference.CreateFromFile(path));
+            }
+        }
+
         if (withRhi)
         {
-            references.Add(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "Aibou.Rhi.dll")));
-            references.Add(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "Aibou.Core.dll")));
+            AddReference("Aibou.Rhi.dll");
+            AddReference("Aibou.Core.dll");
+        }
+        if (withSurfaceHelpers)
+        {
+            AddReference("Aibou.Content.dll");
+            AddReference("Aibou.Rendering.dll");
+            AddReference("Aibou.Rhi.dll");
+            AddReference("Aibou.Core.dll");
         }
 
         CSharpCompilation compilation = CSharpCompilation.Create(

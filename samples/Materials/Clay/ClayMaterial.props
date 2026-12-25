@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)ClayMaterialShader.cs" Link="Materials\ClayMaterialShader.cs" />
+  </ItemGroup>
+</Project>

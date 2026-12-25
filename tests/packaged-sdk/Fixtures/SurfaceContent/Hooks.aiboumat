@@ -1,0 +1,8 @@
+{
+  "surface": {
+    "contractId": "6a1bde75-32ab-4d76-a81a-f330ac3ed9f9",
+    "surfaceId": "8d197e87-f328-4c0d-83bd-e8ec4a75be0b"
+  },
+  "alphaCutoff": 0.5,
+  "params": { "baseColor": [0.8, 0.8, 0.8, 1.0], "metallic": 0.0, "roughness": 0.85 }
+}

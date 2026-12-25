@@ -1,8 +1,11 @@
+using System.Numerics;
+using Aibou.Content;
 using Aibou.Core.Hosting;
 using Aibou.GameTest.Rendering;
 using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
+using Aibou.Rendering.Lighting;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.Rhi.Vulkan;
@@ -36,13 +39,16 @@ static class Program
             return;
         }
         bool capture = args.Contains("--capture");
+        bool compare = args.Contains("--compare");
+        const string controls = "F framing   1-4 views   G T P N R C W S layers   A restore";
+        uint width = compare ? Size * 3u : Size;
         var builder = AibouHostBuilder.Create();
         if (!capture)
         {
             builder.UseWindowsPlatform(o =>
             {
-                o.Title = "GROMIT LAB   /   Original | Rebuilt | Clay or error (H)   -   F framing   1-4 views   G T P N R C W S layers   A restore";
-                o.Width = Size * 3;
+                o.Title = (compare ? "Original | Rebuilt | Clay or error (H)   -   " : "Clay   -   ") + controls;
+                o.Width = width;
                 o.Height = Size;
                 o.Resizable = false;
             });
@@ -51,7 +57,7 @@ static class Program
         {
             builder.UseVulkanRhi(o =>
             {
-                o.InitialWidth = Size * 3;
+                o.InitialWidth = width;
                 o.InitialHeight = Size;
             });
         }
@@ -59,31 +65,112 @@ static class Program
         {
             builder.UseD3D12Rhi(o =>
             {
-                o.InitialWidth = Size * 3;
+                o.InitialWidth = width;
                 o.InitialHeight = Size;
             });
         }
-        using var host = builder.AddRenderGraph(o =>
+        if (compare)
         {
-            o.Width = Size * 3;
-            o.Height = Size;
-            o.VSync = true;
-        }).AddRenderPass(sp => new StudyPass(sp.GetRequiredService<IRhiDevice>(),
-            sp.GetRequiredService<IShaderCompiler>(), study))
-            .AddRenderPass(sp => new ResolvePass(sp.GetRequiredService<IRhiDevice>(),
-                sp.GetRequiredService<IShaderCompiler>())).Build();
+            builder.AddRenderGraph(o =>
+            {
+                o.Width = width;
+                o.Height = Size;
+                o.VSync = true;
+            }).AddRenderPass(sp => new StudyPass(sp.GetRequiredService<IRhiDevice>(),
+                sp.GetRequiredService<IShaderCompiler>(), study))
+                .AddRenderPass(sp => new ResolvePass(sp.GetRequiredService<IRhiDevice>(),
+                    sp.GetRequiredService<IShaderCompiler>()));
+        }
+        else
+        {
+            builder.AddContentSystem().AddStandard3DRenderer(o =>
+            {
+                o.Width = o.Height = Size;
+                o.EnableSky = o.EnableProbeGi = false;
+                o.EnableTaa = true;
+                o.TaaSharpening = 0;
+                // Linear values for the comparison panel's slate background after ACES.
+                o.ClearColor = new(.05383f, .07601f, .08518f);
+                o.ShadowDistance = Distance + 2;
+            });
+        }
+        using var host = builder.Build();
         host.Start();
         var device = host.Services.GetRequiredService<IRhiDevice>();
         uint layers = ClaySurface.All;
         try
         {
+            StudyMesh? mesh = null;
+            RenderScene? scene = null;
+            if (!compare)
+            {
+                var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+                renderer.Materials!.RegisterSurface(ClayMaterial.Surface, ClayMaterial.Module);
+                scene = renderer.Scene;
+                scene.Camera = CameraState.CreateDefault(Size, Size);
+                scene.Camera.NearPlane = Distance - 2;
+                scene.Camera.FarPlane = Distance + 2;
+                scene.Exposure = 1;
+                scene.VignetteStrength = 0;
+                mesh = new StudyMesh(study, host.Services.GetRequiredService<ContentManager>(), scene);
+            }
+
+            void SetView(float yaw, float pitch, float zoom, bool heat, Framing framing, uint mask)
+            {
+                var (focus, scale) = Frame(framing);
+                if (scene is null)
+                {
+                    Studio.C.Focus = focus;
+                    Studio.C.Camera = new Float4(Cos(yaw), Sin(yaw), pitch, scale * zoom);
+                    Studio.C.Mode = new Float4(heat ? 2 : 1, 0, mask, 0);
+                    return;
+                }
+                var target = new Vector3(focus.x, focus.y, focus.z);
+                var rotation = Matrix4x4.CreateRotationX(-pitch) * Matrix4x4.CreateRotationY(-yaw);
+                var facing = Vector3.TransformNormal(Vector3.UnitZ, rotation);
+                mesh!.Update(mask, framing == Framing.Head, new Vector4(facing, 0));
+                scene.Camera.Position = target + facing * Distance;
+                scene.Camera.Target = target;
+                scene.Camera.Up = Vector3.TransformNormal(Vector3.UnitY, rotation);
+                scene.Camera.FovYRadians = 2 * Atan(1 / (Distance * scale * zoom));
+                scene.SunLight = new DirectionalLight
+                {
+                    Direction = Vector3.TransformNormal(Vector3.Normalize(new Vector3(.92f, -.61f, -.58f)), rotation),
+                    Color = Vector3.One, Intensity = 3, CastsShadows = true
+                };
+                // Keep the studio rig fixed to the turntable, not the close-up focus.
+                Vector3 Lamp(float x, float y, float z) =>
+                    new Vector3(0, .68f, .025f) + Vector3.TransformNormal(new Vector3(x, y, z), rotation);
+                scene.PointLights[0] = PointLight.Create(Lamp(3, 1, 3), 12, new(.90f, .95f, 1), 48);
+                scene.PointLights[1] = PointLight.Create(Lamp(-1, -3, 2), 12, new(1, .88f, .76f), 24);
+                scene.PointLights[2] = PointLight.Create(Lamp(3, 2, -2), 12, new(1, .94f, .87f), 58);
+                scene.PointLightCount = 3;
+            }
+
             if (capture)
             {
-                void Save(string name, float yaw, Framing shot, uint mask)
+                // Drain initial uploads before giving each shot one full jitter cycle.
+                const int jitterCycle = 16;
+                if (!compare)
+                {
+                    SetView(0, 0, 1, false, Framing.Body, layers);
+                    host.RunFrames(jitterCycle);
+                }
+
+                void Save(string name, float yaw, Framing shot, uint mask, bool shadows = true)
                 {
                     SetView(yaw, 0, 1, name == "error", shot, mask);
-                    host.Tick(1f / 60);
-                    string output = Path.Combine(Path.GetTempPath(), $"HeadLab-{device.BackendName}-{name}.png");
+                    if (scene is not null)
+                    {
+                        scene.SunLight.CastsShadows = shadows;
+                        scene.ResetMotionHistory();
+                    }
+                    for (int i = 0; i < (compare ? 1 : jitterCycle); i++)
+                    {
+                        host.Tick(1f / 60);
+                    }
+                    string prefix = compare ? "HeadLab" : "HeadLab-Standard";
+                    string output = Path.Combine(Path.GetTempPath(), $"{prefix}-{device.BackendName}-{name}.png");
                     if (!GameTestVisualCapture.TryCapturePng(device, output))
                     {
                         throw new InvalidOperationException($"Could not capture {output}");
@@ -97,7 +184,10 @@ static class Program
                     ("paw", -.38f, Framing.Paw), ("feet", .33f, Framing.Feet), ("tail", 2.15f, Framing.Tail)
                 })
                 {
-                    Save(name, yaw, shot, layers);
+                    if (compare || name != "error")
+                    {
+                        Save(name, yaw, shot, layers);
+                    }
                 }
                 if (args.Contains("--layers"))
                 {
@@ -105,18 +195,22 @@ static class Program
                     {
                         Save($"without-{key}", 0, Framing.Head, layers ^ bit);
                     }
+                    if (!compare)
+                    {
+                        Save("without-shadows", .68f, Framing.Body, layers, shadows: false);
+                    }
                 }
                 return;
             }
             var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
-            device.ConfigureSwapChain(platform.Window.NativeHandle, Size * 3, Size);
+            device.ConfigureSwapChain(platform.Window.NativeHandle, width, Size);
             var input = platform.Input;
             float angle = 0, tilt = 0, zoom = 1;
             Framing framing = Framing.Body;
             bool heat = false;
             while (!platform.Window.IsClosing && !input.WasKeyPressed(KeyCode.Escape))
             {
-                if (input.WasKeyPressed(KeyCode.H))
+                if (compare && input.WasKeyPressed(KeyCode.H))
                 {
                     heat = !heat;
                 }
@@ -135,6 +229,7 @@ static class Program
                 }
                 if (input.WasKeyPressed(KeyCode.F))
                 {
+                    scene?.ResetMotionHistory();
                     framing = framing == Framing.Tail ? Framing.Body : framing + 1;
                     angle = framing switch { Framing.Tail => 2.15f, Framing.Paw => -.38f, Framing.Feet => .33f, _ => 0 };
                     tilt = 0;
@@ -149,6 +244,7 @@ static class Program
                 if (input.WasKeyPressed(KeyCode.D1) || input.WasKeyPressed(KeyCode.D2) ||
                     input.WasKeyPressed(KeyCode.D3) || input.WasKeyPressed(KeyCode.D4))
                 {
+                    scene?.ResetMotionHistory();
                     angle = input.WasKeyPressed(KeyCode.D2) ? .68f : input.WasKeyPressed(KeyCode.D3) ? PI / 2 :
                         input.WasKeyPressed(KeyCode.D4) ? PI : 0;
                     tilt = 0;
@@ -164,18 +260,15 @@ static class Program
         }
     }
 
-    static void SetView(float yaw, float pitch, float zoom, bool heat, Framing framing, uint layers)
+    // Match the orthographic reference with a long lens and a tight depth interval.
+    const float Distance = 64;
+
+    static (Float4 Focus, float Scale) Frame(Framing framing) => framing switch
     {
-        var (focus, scale) = framing switch
-        {
-            Framing.Head => (new Float4(0f, 1.132f, .18f, 1f), 3.1f),
-            Framing.Paw => (new Float4(.594f, .707f, .117f, 0f), 5.6f),
-            Framing.Feet => (new Float4(0f, .132f, .074f, 0f), 3.4f),
-            Framing.Tail => (new Float4(0f, .524f, -.205f, 0f), 5.4f),
-            _ => (new Float4(0f, .68f, .025f, 0f), 1.32f)
-        };
-        Studio.C.Focus = focus;
-        Studio.C.Camera = new Float4(Cos(yaw), Sin(yaw), pitch, scale * zoom);
-        Studio.C.Mode = new Float4(heat ? 2 : 1, 0, layers, 0);
-    }
+        Framing.Head => (new Float4(0f, 1.132f, .18f, 1f), 3.1f),
+        Framing.Paw => (new Float4(.594f, .707f, .117f, 0f), 5.6f),
+        Framing.Feet => (new Float4(0f, .132f, .074f, 0f), 3.4f),
+        Framing.Tail => (new Float4(0f, .524f, -.205f, 0f), 5.4f),
+        _ => (new Float4(0f, .68f, .025f, 0f), 1.32f)
+    };
 }

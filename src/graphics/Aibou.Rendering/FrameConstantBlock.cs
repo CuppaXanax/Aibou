@@ -12,7 +12,8 @@ internal struct FrameConstantBlock
     public Vector4 CameraPos;
     public Vector4 LightDir;
     public Vector4 LightColor;
-    public Vector4 LocalLightCounts; // x=count, y=noMotionVectors, z=timeSeconds
+    /// <summary>Local-light count, no-motion flag, current time in seconds, previous rendered time in seconds.</summary>
+    public Vector4 LocalLightCounts;
 
     /// <summary>Inverse render-target dimensions (xy) and render-target dimensions (zw).</summary>
     public Vector4 ScreenParams;
@@ -28,4 +29,7 @@ internal struct FrameConstantBlock
 
     /// <summary>The depth-cue target color in RGB.</summary>
     public Vector4 FogColor;
+
+    /// <summary>Additional frame flags; X indicates clustered local lighting.</summary>
+    public Vector4 FrameOptions;
 }

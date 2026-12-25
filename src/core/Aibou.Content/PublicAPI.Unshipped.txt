@@ -131,6 +131,8 @@ Aibou.Content.Assets.AibouMaterial.ShaderSurfaceContractId.get -> System.Guid?
 Aibou.Content.Assets.AibouMaterial.ShaderSurfaceContractId.init -> void
 Aibou.Content.Assets.AibouMaterial.ShaderSurfaceId.get -> System.Guid?
 Aibou.Content.Assets.AibouMaterial.ShaderSurfaceId.init -> void
+Aibou.Content.Assets.AibouMaterial.ShaderSurfaceLayoutVersion.get -> int
+Aibou.Content.Assets.AibouMaterial.ShaderSurfaceLayoutVersion.set -> void
 Aibou.Content.Assets.AibouMaterial.ShadingModel.get -> Aibou.Content.Assets.MaterialShadingModel
 Aibou.Content.Assets.AibouMaterial.ShadingModel.init -> void
 Aibou.Content.Assets.AibouMaterial.Textures.get -> System.Collections.Generic.Dictionary<string!, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>>!
@@ -849,9 +851,11 @@ Aibou.Content.Materials.MaterialAssetDto.Vectors.set -> void
 Aibou.Content.Materials.MaterialAssetDto.Version.get -> int
 Aibou.Content.Materials.MaterialAssetDto.Version.set -> void
 Aibou.Content.Materials.MaterialAssetSurfaceDto
+Aibou.Content.Materials.MaterialAssetSurfaceDto.MaterialAssetSurfaceDto() -> void
 Aibou.Content.Materials.MaterialAssetSurfaceDto.ContractId.get -> string!
 Aibou.Content.Materials.MaterialAssetSurfaceDto.ContractId.set -> void
-Aibou.Content.Materials.MaterialAssetSurfaceDto.MaterialAssetSurfaceDto() -> void
+Aibou.Content.Materials.MaterialAssetSurfaceDto.LayoutVersion.get -> int
+Aibou.Content.Materials.MaterialAssetSurfaceDto.LayoutVersion.set -> void
 Aibou.Content.Materials.MaterialAssetSurfaceDto.SurfaceId.get -> string!
 Aibou.Content.Materials.MaterialAssetSurfaceDto.SurfaceId.set -> void
 Aibou.Content.Materials.MaterialAssetValidator
@@ -1077,6 +1081,8 @@ Aibou.Content.VirtualGeometry.VirtualGeometryPageTable.RootPageCount.get -> int
 const Aibou.Content.Assets.MaterialParameterNames.BaseColor = "baseColor" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.Custom0 = "custom0" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.Custom1 = "custom1" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.Custom2 = "custom2" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.Custom3 = "custom3" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.Emissive = "emissive" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.EmissiveStrength = "emissiveStrength" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.Ilm = "ilm" -> string!

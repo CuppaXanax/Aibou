@@ -33,6 +33,28 @@ public static class ShaderGraphCompiler
     /// <returns>The compilation result.</returns>
     /// <exception cref="ShaderGraphException">The graph fails type checking.</exception>
     public static ShaderGraphCompilation Compile(ShaderGraph graph, params IShaderGraphEmitter[] emitters)
+        => CompileCore(graph, emitters, evaluatorSource: null, invokeEvaluator: false);
+
+    internal static ShaderGraphCompilation CompileWithEvaluator(
+        ShaderGraph graph,
+        IShaderGraphEmitter emitter,
+        string evaluatorSource,
+        bool embedEvaluatorSource = true)
+    {
+        ArgumentNullException.ThrowIfNull(emitter);
+        ArgumentException.ThrowIfNullOrWhiteSpace(evaluatorSource);
+        return CompileCore(
+            graph,
+            [emitter],
+            embedEvaluatorSource ? evaluatorSource : null,
+            invokeEvaluator: true);
+    }
+
+    private static ShaderGraphCompilation CompileCore(
+        ShaderGraph graph,
+        IShaderGraphEmitter[] emitters,
+        string? evaluatorSource,
+        bool invokeEvaluator)
     {
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(emitters);
@@ -50,11 +72,11 @@ public static class ShaderGraphCompiler
             ArgumentNullException.ThrowIfNull(emitter);
             if (emitter.Language == ShaderTargetLanguage.Hlsl)
             {
-                hlsl = Emit(graph, order, emitter);
+                hlsl = Emit(graph, order, emitter, evaluatorSource, invokeEvaluator);
             }
             else if (emitter.Language == ShaderTargetLanguage.Wgsl)
             {
-                wgsl = Emit(graph, order, emitter);
+                wgsl = Emit(graph, order, emitter, evaluatorSource, invokeEvaluator);
             }
             else
             {
@@ -125,9 +147,20 @@ public static class ShaderGraphCompiler
         }
     }
 
-    private static string Emit(ShaderGraph graph, ImmutableArray<ShaderNodeId> order, IShaderGraphEmitter emitter)
+    private static string Emit(
+        ShaderGraph graph,
+        ImmutableArray<ShaderNodeId> order,
+        IShaderGraphEmitter emitter,
+        string? evaluator,
+        bool invokeEvaluator)
     {
         var sb = new StringBuilder(4096);
+        if (evaluator is not null)
+        {
+            sb.Append("#define AIBOU_SURFACE_EVALUATOR\n")
+              .Append(evaluator)
+              .Append("\n#undef AIBOU_SURFACE_EVALUATOR\n");
+        }
         emitter.Begin(sb, graph, order.Any(id => graph[id].Kind == ShaderNodeKind.SampleThreePoint));
         EmitStage(graph, order, graph.Output, emitter, sb, lighting: false);
         if (graph.Domain == MaterialDomain.PostProcess)
@@ -136,6 +169,10 @@ public static class ShaderGraphCompiler
         }
         else
         {
+            if (invokeEvaluator)
+            {
+                GraphEmitterBase.ApplySurfaceEvaluator(sb, emitter.Language);
+            }
             emitter.EndSurface(sb);
         }
 

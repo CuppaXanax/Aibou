@@ -48,6 +48,39 @@ internal static partial class VertexFactoryModule
         return delta;
     }
 
+    /// <summary>Optional object-space vertex displacement supplied by a material shader.</summary>
+    [ShaderExtern("AibouDisplace", "AibouDisplace")]
+    internal static Float3 Displace(
+        Float3 restPosition,
+        Float3 position,
+        Float3 normal,
+        Float2 texCoord,
+        float time,
+        Float4 custom0,
+        Float4 custom1,
+        Float4 custom2,
+        Float4 custom3) => new Float3(0.0f);
+
+    /// <summary>Applies the optional displacement after morphing and before skinning.</summary>
+    internal static Float3 ApplyVertexModifier(
+        Float3 restPosition,
+        Float3 position,
+        Float3 normal,
+        Float2 texCoord,
+        float time,
+        Float4 custom0,
+        Float4 custom1,
+        Float4 custom2,
+        Float4 custom3)
+    {
+        if (ShaderDefines.IsDefined("AIBOU_VERTEX_MODIFIER"))
+        {
+            position += Displace(restPosition, position, normal, texCoord, time, custom0, custom1, custom2, custom3);
+        }
+
+        return position;
+    }
+
     /// <summary>
     /// Blends the current frame's skinning palette with up to four bone influences.
     /// </summary>
@@ -135,7 +168,7 @@ internal static partial class VertexFactoryModule
     }
 
     /// <summary>
-    /// Transforms a mesh vertex into world and clip space, applying morph targets (<c>AIBOU_MORPH</c>) and skinning.
+    /// Transforms a mesh vertex into world and clip space, applying morph targets, optional object-space displacement, and skinning.
     /// </summary>
     /// <param name="input">The vertex attributes.</param>
     /// <param name="vertexId">The vertex index in the morph delta buffer.</param>
@@ -149,12 +182,29 @@ internal static partial class VertexFactoryModule
         Float3 localPos = input.Position;
         Float3 prevLocalPos = drawConst.Padding1 != 0u ? input.Weights.xyz : localPos;
         Float3 localNormal = input.Normal;
+        Float3 prevLocalNormal = localNormal;
+        bool hasMotionHistory = obj.HasMotionHistory != 0u;
         if (ShaderDefines.IsDefined("AIBOU_MORPH"))
         {
             MorphDelta delta = EvaluateMorphs(obj, vertexId, drawConst.MorphVertexCount);
             localPos += delta.Position;
             prevLocalPos += delta.PreviousPosition;
             localNormal += delta.Normal;
+            prevLocalNormal += delta.PreviousNormal;
+        }
+        localPos = ApplyVertexModifier(
+            input.Position, localPos, Normalize(localNormal), input.TexCoord, frameConst.LocalLightCounts.z,
+            obj.MaterialCustom[0], obj.MaterialCustom[1], obj.MaterialCustom[2], obj.MaterialCustom[3]);
+        if (hasMotionHistory)
+        {
+            prevLocalPos = ApplyVertexModifier(
+                input.Position, prevLocalPos, Normalize(prevLocalNormal), input.TexCoord, frameConst.LocalLightCounts.w,
+                obj.MaterialCustom[0], obj.MaterialCustom[1], obj.MaterialCustom[2], obj.MaterialCustom[3]);
+        }
+        else
+        {
+            prevLocalPos = localPos;
+            prevLocalNormal = localNormal;
         }
 
         Float4x4 skinCurr = IdentityMatrix();
@@ -167,7 +217,14 @@ internal static partial class VertexFactoryModule
                 uint boneBase = obj.BoneCount > 0u ? obj.BoneBaseIndex : 0u;
                 bool hasExtras = obj.FaceLightDirection.w > 0.5f;
                 skinCurr = ComputeSkinCurrWithExtras(input.Bones, input.Weights, boneBase, boneCount, vertexId, hasExtras);
-                skinPrev = ComputeSkinPrevWithExtras(input.Bones, input.Weights, boneBase, boneCount, vertexId, hasExtras);
+                if (hasMotionHistory)
+                {
+                    skinPrev = ComputeSkinPrevWithExtras(input.Bones, input.Weights, boneBase, boneCount, vertexId, hasExtras);
+                }
+                else
+                {
+                    skinPrev = skinCurr;
+                }
             }
         }
         Float4 worldPos = Mul(Mul(skinCurr, new Float4(localPos, 1.0f)), obj.World);
@@ -184,6 +241,9 @@ internal static partial class VertexFactoryModule
             o.Position.xy = (Floor((ndc * 0.5f + new Float2(0.5f)) * grid + new Float2(0.5f)) / grid * 2.0f - new Float2(1.0f)) * o.Position.w;
         }
         o.WorldPos = worldPos.xyz;
+        o.RestPosition = input.Position;
+        o.ObjectPosition = localPos;
+        o.RestNormal = input.Normal;
         float viewDist = Length(worldPos.xyz - frameConst.CameraPos.xyz);
         o.FogFactor = frameConst.FogParams.y > frameConst.FogParams.x
             ? Saturate((viewDist - frameConst.FogParams.x) /
@@ -261,6 +321,15 @@ internal static partial class VertexFactoryModule
 
         /// <summary>The world-space position.</summary>
         public Float3 WorldPos;
+
+        /// <summary>The object-space mesh position before morphing and vertex modification.</summary>
+        public Float3 RestPosition;
+
+        /// <summary>The object-space position after morphing and vertex modification, before skinning.</summary>
+        public Float3 ObjectPosition;
+
+        /// <summary>The object-space mesh normal before morphing and skinning.</summary>
+        public Float3 RestNormal;
 
         /// <summary>Interpolated per-vertex PS1 depth cue factor.</summary>
         public float FogFactor;

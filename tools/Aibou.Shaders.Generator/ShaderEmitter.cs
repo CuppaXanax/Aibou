@@ -156,8 +156,25 @@ namespace Aibou.Shaders.Generator
 
         public void WgslUnsupported(string message, Location? location) => Report("AIBOU010", message, location);
 
-        public string Emit(IReadOnlyList<IMethodSymbol> entries)
+        public string Emit(
+            IReadOnlyList<IMethodSymbol> entries,
+            IMethodSymbol? evaluator = null,
+            IReadOnlyList<IMethodSymbol>? surfaceFunctions = null,
+            IMethodSymbol? vertexModifier = null)
         {
+            if (evaluator is not null)
+            {
+                RequestFunction(evaluator, evaluator.Locations.FirstOrDefault());
+            }
+
+            if (surfaceFunctions is not null)
+            {
+                foreach (IMethodSymbol method in surfaceFunctions)
+                {
+                    RequestFunction(method, method.Locations.FirstOrDefault());
+                }
+            }
+
             foreach (IMethodSymbol entry in entries)
             {
                 _entries.Add(entry);
@@ -182,7 +199,50 @@ namespace Aibou.Shaders.Generator
                 EmitEntry(entry);
             }
 
+            if (vertexModifier is not null)
+            {
+                EmitVertexModifierAdapter(vertexModifier);
+            }
+
             return Compose();
+        }
+
+        private void EmitVertexModifierAdapter(IMethodSymbol modifier)
+        {
+            if (!_functionNames.TryGetValue(modifier.OriginalDefinition, out string? modifierName))
+            {
+                return;
+            }
+
+            string[] parameterNames =
+            {
+                "restPosition", "position", "normal", "texCoord", "time",
+                "custom0", "custom1", "custom2", "custom3",
+            };
+            string returnType = TypeName(Context.Classify(modifier.ReturnType), modifier.Locations.FirstOrDefault());
+            var parameterTypes = new string[parameterNames.Length];
+            for (int i = 0; i < modifier.Parameters.Length; i++)
+            {
+                parameterTypes[i] = TypeName(Context.Classify(modifier.Parameters[i].Type), modifier.Parameters[i].Locations.FirstOrDefault());
+            }
+
+            string customTypeName = IsHlsl ? "float4" : "vec4<f32>";
+            for (int i = modifier.Parameters.Length; i < parameterTypes.Length; i++)
+            {
+                parameterTypes[i] = customTypeName;
+            }
+
+            if (IsHlsl)
+            {
+                string parameters = string.Join(", ", parameterNames.Select((name, index) => parameterTypes[index] + " " + name));
+                string arguments = string.Join(", ", parameterNames.Take(modifier.Parameters.Length));
+                _functions.Raw(returnType + " AibouDisplace(" + parameters + ")\n{\n    return " + modifierName + "(" + arguments + ");\n}");
+                return;
+            }
+
+            string wgslParameters = string.Join(", ", parameterNames.Select((name, index) => name + ": " + parameterTypes[index]));
+            string wgslArguments = string.Join(", ", parameterNames.Take(modifier.Parameters.Length));
+            _functions.Raw("fn AibouDisplace(" + wgslParameters + ") -> " + returnType + " {\n    return " + modifierName + "(" + wgslArguments + ");\n}");
         }
 
         /// <summary>
@@ -249,7 +309,8 @@ namespace Aibou.Shaders.Generator
                 output.Raw("#pragma once");
             }
 
-            var directives = new List<string>(_includes);
+            var leadingDirectives = new List<string>();
+            var trailingDirectives = new List<string>();
             foreach (AttributeData attribute in Context.ShaderClass.GetAttributes())
             {
                 if (attribute.AttributeClass is { Name: "ShaderIncludeAttribute" } cls && TranslationContext.IsInShadersNamespace(cls)
@@ -262,10 +323,34 @@ namespace Aibou.Shaders.Generator
                     }
 
                     bool isSystem = attribute.NamedArguments.Any(a => a.Key == "IsSystem" && a.Value.Value is true);
-                    directives.Add(isSystem ? "#include <" + path + ">" : "#include \"" + path + "\"");
+                    string directive = isSystem ? "#include <" + path + ">" : "#include \"" + path + "\"";
+                    if (isSystem && string.Equals(path, "AibouSurfaceModule", StringComparison.Ordinal))
+                    {
+                        if (!leadingDirectives.Contains(directive))
+                        {
+                            leadingDirectives.Add(directive);
+                        }
+                    }
+                    else if (!trailingDirectives.Contains(directive))
+                    {
+                        trailingDirectives.Add(directive);
+                    }
                 }
             }
 
+            var directives = new List<string>();
+            bool includesSurfaceModule = leadingDirectives.Contains("#include <AibouSurfaceModule>", StringComparer.Ordinal);
+            if (includesSurfaceModule)
+            {
+                directives.AddRange(_includes.Where(IsBindingsInclude));
+            }
+
+            directives.AddRange(leadingDirectives);
+            directives.AddRange(_includes.Where(directive =>
+                !leadingDirectives.Contains(directive) &&
+                (!includesSurfaceModule || !IsBindingsInclude(directive))));
+            directives.AddRange(trailingDirectives.Where(directive =>
+                !leadingDirectives.Contains(directive) && !_includes.Contains(directive)));
             foreach (string directive in directives)
             {
                 output.Raw(directive);
@@ -291,6 +376,11 @@ namespace Aibou.Shaders.Generator
             output.Append(_functions);
             return output.ToString().Replace("\r\n", "\n");
         }
+
+        private bool IsBindingsInclude(string directive) =>
+            directive.EndsWith(
+                IsHlsl ? "Aibou/Bindings.hlsli\"" : "Aibou/Bindings.wgsli\"",
+                StringComparison.Ordinal);
 
         /// <summary>
         /// Returns the include path of the source module that declares a member, or <see langword="null"/> when the member is
@@ -1518,6 +1608,16 @@ namespace Aibou.Shaders.Generator
             _functionsInProgress.Remove(method);
             if (body is not null)
             {
+                string? evaluatorDefine = TranslationContext.HasAttribute(method, "SurfaceEvaluatorAttribute")
+                    ? "AIBOU_SURFACE_EVALUATOR"
+                    : TranslationContext.HasAttribute(method, "LightEvaluatorAttribute")
+                        ? "AIBOU_LIGHT_EVALUATOR"
+                        : null;
+                if (evaluatorDefine is not null)
+                {
+                    _functions.Raw("#ifdef " + evaluatorDefine);
+                }
+
                 if (UsesIfdef && symbol.Length > 0)
                 {
                     _functions.Raw("#ifdef " + symbol);
@@ -1525,6 +1625,11 @@ namespace Aibou.Shaders.Generator
 
                 _functions.Append(body);
                 if (UsesIfdef && symbol.Length > 0)
+                {
+                    _functions.Raw("#endif");
+                }
+
+                if (evaluatorDefine is not null)
                 {
                     _functions.Raw("#endif");
                 }

@@ -8,11 +8,14 @@ using Aibou.Core.Math;
 using Aibou.Core.Memory;
 using Aibou.Rendering;
 using Aibou.Rendering.Dispatch;
+using Aibou.Rendering.Materials;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Skinning;
+using Aibou.Rendering.VirtualGeometry;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
+using Aibou.Content.VirtualGeometry;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -160,6 +163,60 @@ public sealed class RenderingCompositionTests
         CameraState camera = CameraState.CreateDefault();
         camera.UpdateMatrices(0, false);
         Assert.True(decomposition.Intersects(RenderView.FromCamera(camera)));
+    }
+
+    [Fact]
+    public void SurfaceModifiers_ExpandFrustumBoundsAndRejectVisibilityBypasses()
+    {
+        var shader = new ShaderAsset(90, "Test/Wave", ShaderFeatureFlags.None, ShadingModelId.Pbr);
+        shader.ConfigureSurfaceModule("Generated/TestWave", "hlsl", "wgsl", 2f, hasCoverage: false, hasEvaluator: true);
+        var material = new MaterialInstance(new MaterialTemplate("Test/Wave", shader, ShadingModelId.Pbr));
+        var coverageShader = new ShaderAsset(92, "Test/Coverage", ShaderFeatureFlags.None, ShadingModelId.Pbr);
+        coverageShader.ConfigureSurfaceModule(
+            "Generated/TestCoverage", "coverage hlsl", "coverage wgsl", 0f, hasCoverage: true, hasEvaluator: true);
+        var lightShader = new ShaderAsset(93, "Test/Light", ShaderFeatureFlags.None, ShadingModelId.Pbr);
+        lightShader.ConfigureSurfaceModule(
+            "Generated/TestLight", "light hlsl", "light wgsl", 0f,
+            hasCoverage: false, hasEvaluator: false, hasLightEvaluator: true);
+        var coverageMaterial = new MaterialInstance(
+            new MaterialTemplate("Test/Coverage", coverageShader, ShadingModelId.Pbr));
+        var mesh = new AibouMesh
+        {
+            Vertices = [new(), new(), new()],
+            Indices = [0, 1, 2],
+            Bounds = new BoundingBox(new Vector3(-1f), new Vector3(1f))
+        };
+        var instance = new RenderInstance
+        {
+            Active = true,
+            WorldMatrix = Matrix4x4.CreateTranslation(3.5f, 0f, 0f)
+        };
+        FrustumPlanes frustum = FrustumPlanes.FromViewProjection(Matrix4x4.Identity);
+
+        Assert.False(SceneDrawDispatcher.IntersectsMesh(in frustum, mesh, in instance, material: null));
+        Assert.True(SceneDrawDispatcher.IntersectsMesh(in frustum, mesh, in instance, material));
+        RenderInstance deformed = instance;
+        deformed.Deformation = new Aibou.Core.Deformation.DeformationHandle(1);
+        deformed.WorldMatrix = Matrix4x4.CreateTranslation(100f, 0f, 0f);
+        Assert.True(float.IsPositiveInfinity(
+            DrawBatchEncoder.GetExpandedLocalBoundsRadius(mesh, in deformed, material)));
+        Assert.True(SceneDrawDispatcher.IntersectsMesh(in frustum, mesh, in deformed, material));
+        Assert.True(DrawBatchEncoder.RequiresVertexModifier(material));
+        Assert.True(DrawBatchEncoder.RequiresMaterialSurface(material));
+        Assert.False(PipelineVariantCache.IsMeshShaderCompatible(shader));
+        Assert.True(PipelineVariantCache.IsMeshShaderCompatible(
+            new ShaderAsset(91, "Test/Stock", ShaderFeatureFlags.None, ShadingModelId.Pbr)));
+        Assert.False(DrawBatchEncoder.RequiresVertexModifier(coverageMaterial));
+        Assert.True(DrawBatchEncoder.RequiresMaterialSurface(coverageMaterial));
+        Assert.False(PipelineVariantCache.IsMeshShaderCompatible(coverageShader));
+        Assert.Equal(mesh.Bounds.Extents.Length() + 2f,
+            DrawBatchEncoder.GetExpandedLocalBoundsRadius(mesh, in instance, material), precision: 5);
+
+        using var pass = new VirtualizedGeometryPass(16, 16);
+        Assert.Throws<NotSupportedException>(() => pass.Initialize(
+            null!, null!, new VirtualGeometryMesh(), maxResidentPages: 0, materialShader: coverageShader));
+        Assert.Throws<NotSupportedException>(() => pass.Initialize(
+            null!, null!, new VirtualGeometryMesh(), maxResidentPages: 0, materialShader: lightShader));
     }
 
     [Fact]

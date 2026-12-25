@@ -437,7 +437,8 @@ internal sealed class FrameObjectUploader : IDisposable
 
             ref ObjectDataBlock obj = ref _objectDataStaging[s];
             obj.World = Matrix4x4.Transpose(inst.WorldMatrix);
-            obj.PrevWorld = Matrix4x4.Transpose(inst.PreviousWorldMatrix);
+            obj.PrevWorld = Matrix4x4.Transpose(inst.HasMotionHistory ? inst.PreviousWorldMatrix : inst.WorldMatrix);
+            obj.HasMotionHistory = inst.HasMotionHistory ? 1u : 0u;
             if (hasDeform && defData.CurrentBoneMatrices.Length > 0)
             {
                 ulong boneByteOffset = _bones.GetBonePaletteOffset(inst.Deformation, in defData);
@@ -456,6 +457,7 @@ internal sealed class FrameObjectUploader : IDisposable
             {
                 obj.MaterialCustom = matInst.CustomData;
             }
+            obj.MaterialCustom = ResolveMaterialCustomData(obj.MaterialCustom, in inst);
 
             Vector3 faceLight = inst.FaceLightDirectionOverride;
             obj.FaceLightDirection = faceLight.LengthSquared() > 1e-8f
@@ -523,6 +525,12 @@ internal sealed class FrameObjectUploader : IDisposable
         Vector3 cameraPos, in DirectionalLight sun, Vector4 localLightCounts, RhiViewport viewport,
         uint renderWidth, uint renderHeight)
     {
+        var timeSample = new FrameTimeSample(
+            _renderer.CurrentFrameTimeSeconds,
+            _renderer.PreviousRenderedTimeSeconds,
+            _renderer.CurrentFrameMotionHistoryAvailable);
+        (Vector4 frameLocalLightCounts, Vector4 frameOptions) =
+            BuildFrameParameterVectors(localLightCounts, in timeSample);
         return new FrameConstantBlock
         {
             ViewProj = viewProj,
@@ -531,15 +539,51 @@ internal sealed class FrameObjectUploader : IDisposable
             CameraPos = new Vector4(cameraPos, 1f),
             LightDir = new Vector4(sun.Direction, 0f),
             LightColor = new Vector4(sun.Color, sun.Intensity),
-            LocalLightCounts = localLightCounts,
+            LocalLightCounts = frameLocalLightCounts,
             ScreenParams = new Vector4(1f / renderWidth, 1f / renderHeight, renderWidth, renderHeight),
             VertexSnapResolution = new Vector4(_scene.VertexSnapResolution, 0f, 0f),
             ViewportRect = viewport.Width > 0f && viewport.Height > 0f
                 ? new Vector4(viewport.X, viewport.Y, viewport.Width, viewport.Height)
                 : new Vector4(0f, 0f, renderWidth, renderHeight),
             FogParams = new Vector4(_scene.FogStart, _scene.FogEnd, 0f, 0f),
-            FogColor = new Vector4(_scene.FogColor, 0f)
+            FogColor = new Vector4(_scene.FogColor, 0f),
+            FrameOptions = frameOptions
         };
+    }
+
+    internal static (Vector4 LocalLightCounts, Vector4 FrameOptions) BuildFrameParameterVectors(
+        Vector4 localLightCounts, in FrameTimeSample timeSample) =>
+        (new Vector4(
+            localLightCounts.X,
+            localLightCounts.Y > 0.5f || !timeSample.HasHistory ? 1f : 0f,
+            timeSample.CurrentSeconds,
+            timeSample.PreviousSeconds),
+        new Vector4(localLightCounts.W, 0f, 0f, 0f));
+
+    internal static MaterialCustomArray ResolveMaterialCustomData(
+        MaterialCustomArray materialData, in RenderInstance instance)
+    {
+        for (int row = 0; row < 4; row++)
+        {
+            byte bit = (byte)(1 << row);
+            if ((instance.MaterialCustomOverrideMask & bit) == 0)
+            {
+                continue;
+            }
+
+            if ((instance.MaterialCustomScalarOverrideMask & bit) != 0)
+            {
+                Vector4 resolved = materialData[row];
+                resolved.X = instance.MaterialCustomOverrides[row].X;
+                materialData[row] = resolved;
+            }
+            else
+            {
+                materialData[row] = instance.MaterialCustomOverrides[row];
+            }
+        }
+
+        return materialData;
     }
 
     internal ulong UploadViewConstants(in FrameConstantBlock fcb, int stableViewSlot = -1)

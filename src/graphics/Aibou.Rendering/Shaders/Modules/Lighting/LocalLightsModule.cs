@@ -19,7 +19,7 @@ internal static partial class LocalLightsModule
     /// <summary>The maximum number of light indices stored per cluster.</summary>
     internal const uint MaxLightsPerCluster = 128u;
 
-    private static Float3 EvaluateSingleLocalLightPbr(LocalLightData light, Float3 worldPos, Float3 n, Float3 v, Float3 baseColor, float metallic, float roughness)
+    private static Float3 EvaluateSingleLocalLightPbr(LocalLightData light, Float3 worldPos, Float3 n, Float3 v, Float3 baseColor, float metallic, float roughness, bool useLightEvaluator)
     {
         Float3 toLight = light.PositionAndRange.xyz - worldPos;
         float dist = Length(toLight);
@@ -44,7 +44,10 @@ internal static partial class LocalLightsModule
         }
 
         Float3 radiance = light.ColorAndIntensity.xyz * light.ColorAndIntensity.w * att;
-        return EvaluateBrdf(n, v, lLoc, baseColor, metallic, roughness) * radiance;
+        Float3 response = useLightEvaluator
+            ? EvaluatePbrLight(n, v, lLoc, baseColor, metallic, roughness)
+            : EvaluateBrdf(n, v, lLoc, baseColor, metallic, roughness);
+        return response * radiance;
     }
 
     private static Float3 EvaluateSingleLocalLightToon(LocalLightData light, Float3 worldPos, Float3 n, Float3 baseColor, float shift, float toony)
@@ -79,7 +82,7 @@ internal static partial class LocalLightsModule
     }
 
     /// <summary>
-    /// Accumulates the point and spot light contributions with the shared GGX BRDF.
+    /// Accumulates the point and spot light contributions with the shared GGX BRDF or the optional material light evaluator.
     /// </summary>
     /// <param name="worldPos">The world-space position of the shaded point.</param>
     /// <param name="n">The unit world-space normal.</param>
@@ -90,13 +93,24 @@ internal static partial class LocalLightsModule
     /// <returns>The accumulated reflected radiance.</returns>
     internal static Float3 EvaluateLocalLights(Float3 worldPos, Float3 n, Float3 v, Float3 baseColor, float metallic, float roughness)
     {
+        return EvaluateLocalLightsCore(worldPos, n, v, baseColor, metallic, roughness, true);
+    }
+
+    /// <summary>Accumulates local lights with the built-in BRDF for MToon compatibility.</summary>
+    internal static Float3 EvaluateLocalLightsBrdf(Float3 worldPos, Float3 n, Float3 v, Float3 baseColor, float metallic, float roughness)
+    {
+        return EvaluateLocalLightsCore(worldPos, n, v, baseColor, metallic, roughness, false);
+    }
+
+    private static Float3 EvaluateLocalLightsCore(Float3 worldPos, Float3 n, Float3 v, Float3 baseColor, float metallic, float roughness, bool useLightEvaluator)
+    {
         if (lightingConst.ClusterBuffers.x == InvalidTextureIndex)
         {
             return new Float3(0.0f);
         }
 
         Float3 accum = new Float3(0.0f);
-        if (frameConst.LocalLightCounts.w > 0.5f &&
+        if (frameConst.FrameOptions.x > 0.5f &&
             lightingConst.ClusterBuffers.y != InvalidTextureIndex &&
             lightingConst.ClusterBuffers.z != InvalidTextureIndex)
         {
@@ -107,7 +121,7 @@ internal static partial class LocalLightsModule
                 for (uint i = 0u; i < grid.y; i++)
                 {
                     uint li = lightIndexList[grid.x + i];
-                    accum += EvaluateSingleLocalLightPbr(localLights[li], worldPos, n, v, baseColor, metallic, roughness);
+                    accum += EvaluateSingleLocalLightPbr(localLights[li], worldPos, n, v, baseColor, metallic, roughness, useLightEvaluator);
                 }
 
                 return accum;
@@ -117,7 +131,7 @@ internal static partial class LocalLightsModule
         uint localCount = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);
         for (uint li = 0u; li < localCount; li++)
         {
-            accum += EvaluateSingleLocalLightPbr(localLights[li], worldPos, n, v, baseColor, metallic, roughness);
+            accum += EvaluateSingleLocalLightPbr(localLights[li], worldPos, n, v, baseColor, metallic, roughness, useLightEvaluator);
         }
 
         return accum;
@@ -138,7 +152,7 @@ internal static partial class LocalLightsModule
         }
 
         Float3 accum = new Float3(0.0f);
-        if (frameConst.LocalLightCounts.w > 0.5f &&
+        if (frameConst.FrameOptions.x > 0.5f &&
             lightingConst.ClusterBuffers.y != InvalidTextureIndex &&
             lightingConst.ClusterBuffers.z != InvalidTextureIndex)
         {

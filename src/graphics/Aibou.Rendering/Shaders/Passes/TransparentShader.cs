@@ -1,6 +1,7 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.CsmModule;
+using static Aibou.Rendering.Shaders.Modules.CoverageModule;
 using static Aibou.Rendering.Shaders.Modules.SurfaceModule;
 using static Aibou.Rendering.Shaders.Modules.VertexFactoryModule;
 using static Aibou.Rendering.Shaders.Passes.ForwardShadingModule;
@@ -14,6 +15,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// </summary>
 [AibouShader("Transparent", LogicalPath = "Passes/Transparent", Template = true)]
 [ShaderInclude("AibouSurface", IsSystem = true)]
+[ShaderInclude("AibouSurfaceModule", IsSystem = true)]
 internal static partial class TransparentShader
 {
     /// <summary>
@@ -41,7 +43,7 @@ internal static partial class TransparentShader
     {
         SurfaceInput si = BuildSurfaceInput(input, isFrontFace);
         SurfaceOutput s = EvaluateSurface(si);
-        ApplyAlphaTest(s.Alpha);
+        s.Alpha = ApplyCoverageCutout(input.TexCoord, s.Alpha);
         Float3 n = Normalize(s.Normal);
         Float3 l = Normalize(-frameConst.LightDir.xyz);
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.001f);

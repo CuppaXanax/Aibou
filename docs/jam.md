@@ -410,6 +410,454 @@ before resolving the material. In a `.aiboumat`, use `surface` instead of
 file, source override or additional shader request is needed. For 3D content,
 set `renderer.useDefault3DPasses` to `true` in `Shaders.aiboushaders`.
 
+### Standard surface evaluator
+
+For a material that changes standard shading values without replacing shader
+stages or render passes, add `[SurfaceEvaluator]` to a standard surface:
+
+```csharp
+[AibouShader("Game/Weathered")]
+[ShaderSurface("Standard", ShaderSurfaceFamily.Standard)]
+internal static partial class WeatheredSurface
+{
+    [SurfaceEvaluator]
+    internal static SurfaceValues Evaluate(SurfaceValues input)
+    {
+        SurfaceValues output = input;
+        output.BaseColor = input.BaseColor * 0.8f;
+        output.Roughness = 0.75f;
+        return output;
+    }
+}
+```
+
+The signature must be `static SurfaceValues Evaluate(SurfaceValues input)`.
+Copy the input to retain fields you do not change. Its fields have these
+coordinate spaces and units:
+
+- `TexCoord` is the primary mesh UV (`Float2`, dimensionless).
+- `RestPosition` is the original mesh position in object space, before morphing
+  or vertex modification. `ObjectPosition` is the morphed and modified position
+  in object space, before skinning. Both use the mesh's object-space units.
+- `RestNormal` is the original object-space mesh normal before morphing and
+  skinning; normalize it before using it as a direction if needed.
+- `Normal` is the unit world-space shading normal. `BaseColor` is linear RGB.
+  `Roughness` is perceptual, clamped to `[0.04, 1]`.
+- `Custom0` through `Custom3` are the four per-object `Float4` material rows,
+  with no built-in units. They contain the resolved material values, including
+  any active per-instance override.
+
+The evaluator runs after standard texture sampling and before lighting; it
+does not replace geometry, coverage, lighting, or any render pass. The
+renderer preserves the original vertex stream for surface evaluators so the
+rest and object-space inputs are not taken from a pre-skinned cache.
+`SurfaceResources.SampleCustom0(uv)` samples the separate `custom0` texture
+slot with linear filtering and wrap addressing; it returns white when that
+slot is unbound. It is available only inside `[SurfaceEvaluator] Evaluate`
+and its reachable helpers, and emits for HLSL and WGSL. The `Custom0` vector
+row and `SampleCustom0` texture are independent even though both use the
+`custom0` parameter name.
+
+Material content can initialize the rows through `AibouMaterial.SetScalar`,
+`SetVector`, and `SetTexture` using `MaterialParameterNames.Custom0` through
+`Custom3`. Scalar values occupy each row's X component; vector values set its
+full `Float4`. The render scene can override a row per instance:
+
+```csharp
+using System.Numerics;
+using Aibou.Content.Assets;
+
+// material, pigmentTexture, scene, mesh, materialHandle, and world are already resolved.
+material.SetVector(MaterialParameterNames.Custom0, new Vector4(0.8f, 0.5f, 0.2f, 1f));
+material.SetScalar(MaterialParameterNames.Custom1, 0.45f);
+material.SetTexture(MaterialParameterNames.Custom0, pigmentTexture);
+
+uint instance = scene.AddInstance(mesh, materialHandle, world);
+scene.SetMaterialCustomVector(instance, MaterialParameterNames.Custom0, new Vector4(1f, 0.7f, 0.3f, 1f));
+scene.SetMaterialCustomScalar(instance, MaterialParameterNames.Custom1, 0.3f);
+scene.ClearMaterialCustomOverride(instance, MaterialParameterNames.Custom1);
+```
+
+`SetMaterialCustomVector` replaces the whole `Float4` row. The scalar form
+changes X and preserves YZW. Clearing an override restores the value resolved
+from the material asset. Names are `custom0` through `custom3` and are matched
+case-insensitively. `SetTexture(custom0, ...)` addresses a texture slot, not
+the custom vector row.
+
+The generator translates this C# method and its reachable supported shader
+helpers to HLSL and WGSL; do not add raw shader source. Helpers may be static
+methods on the shader class or in a `[ShaderModule]`, and must stay within the
+shader translator's supported subset. This is a surface-only contract: declare
+exactly one Standard surface, with no shader entries, programs, templates,
+pass overrides, resource bindings, or advanced feature requirements. The
+evaluator cannot use stage-only inputs such as vertex or pixel built-ins. It may
+be combined with the vertex and coverage hooks below.
+
+Register it before resolving materials with
+`materials.RegisterSurface(WeatheredSurface.Surface, WeatheredSurface.Module)`.
+For a `.aiboumat`, use `surface` rather than `template`; take `contractId` and
+`surfaceId` from `WeatheredSurface.Surface.ContractAssetId` and `.SurfaceId`.
+These generated IDs are based on the declared shader and surface identities,
+not guessed from the C# type name. Keep those declared identities stable when
+renaming the type. The generated surface contract records `HasEvaluator`;
+there is no GPU entry or program to register separately.
+
+### Standard vertex and coverage hooks
+
+A standard surface can combine any subset of `[SurfaceEvaluator]`,
+`[VertexModifier]`, and `[CoverageEvaluator]`. The generator flattens the
+reachable supported C# methods into the surface module artifact; these hooks
+do not add GPU entries or programs. The following example uses all three:
+
+```csharp
+using Aibou.Shaders;
+
+[AibouShader("Game/WaveCutout")]
+[ShaderSurface("Standard", ShaderSurfaceFamily.Standard)]
+internal static partial class WaveCutout
+{
+    [SurfaceEvaluator]
+    internal static SurfaceValues Evaluate(SurfaceValues input)
+    {
+        SurfaceValues output = input;
+        output.Roughness = 0.6f;
+        return output;
+    }
+
+    [VertexModifier(0.35f)]
+    internal static Float3 Displace(
+        Float3 restPosition, Float3 position, Float3 normal, Float2 texCoord, float time)
+    {
+        float wave = 0.12f * ShaderMath.Sin(restPosition.y * 2.0f + texCoord.x + time);
+        return new Float3(wave, 0.0f, 0.0f);
+    }
+
+    [CoverageEvaluator]
+    internal static float Coverage(Float2 texCoord, float alpha) =>
+        texCoord.x < 0.5f ? 0.0f : alpha;
+}
+```
+
+`[VertexModifier(maxDisplacement)]` requires a finite, positive conservative
+bound in object-space units. The basic provider is static
+`Float3 Displace(Float3 restPosition, Float3 position, Float3 normal,
+Float2 texCoord, float time)`. `restPosition` is the mesh's original
+object-space vertex; `position` is the current object-space position after
+morphs; `normal` is the normalized object-space normal after morphs; and
+`texCoord` is the primary UV. `time` is total elapsed time in seconds, not a
+frame delta. The returned `Float3` is an object-space **offset** added to
+`position`—it is not a replacement position. The modifier runs after morphing
+and before skinning and world transformation. When motion history is available,
+the renderer evaluates it for the previous morphed position and previous
+rendered time as well; without history, it reuses the current modified position
+for the previous vertex. Keep the declared maximum at least as large as every
+returned offset magnitude; the renderer uses it to conservatively expand
+culling bounds.
+
+For material-controlled deformation, append `Float4 custom0, Float4 custom1,
+Float4 custom2, Float4 custom3` after `time`. These are the same four rows
+that `SurfaceValues` exposes, including instance overrides. For example,
+HeadLab uses the part's finish and enabled clay layers to displace the mesh
+and its shadow together. Bound the offset across **all** supported settings.
+
+`[CoverageEvaluator]` requires static
+`float Coverage(Float2 texCoord, float alpha)`. Return the updated alpha;
+the renderer then applies the material's alpha cutoff to that result in the
+supported color, depth, shadow, reflective-shadow-map, and applicable outline
+passes. For an alpha-cutout material, set a positive cutoff on the material.
+The example's zero alpha discards the left half at that cutoff. Coverage is
+evaluated independently of the full lighting evaluator.
+
+Each hook has one exact provider name and signature. Keep the declaration on
+one Standard surface and do not add shader entries, programs, templates, pass
+overrides, bindings, advanced feature requirements, or stage-only inputs.
+Supported helpers must remain in the C# shader translator's subset; raw HLSL
+and WGSL are not accepted. The generated contract keeps `HasEvaluator` for the
+M1 evaluator, records `MaxDisplacement` (zero when no modifier is present),
+and sets `HasCoverage` when coverage is present.
+
+Displacement and coverage are not supported by the `MeshletForward` path;
+requests using either hook with meshlets are rejected rather than silently
+falling back. Other unsupported pass combinations are rejected during shader
+planning/cooking.
+
+### Standard PBR light evaluator
+
+To replace only the direct-light response of a standard PBR surface, add one
+`[LightEvaluator]` method. It may be combined with `[SurfaceEvaluator]`,
+`[VertexModifier]`, and `[CoverageEvaluator]` on the same entry-free Standard
+surface:
+
+```csharp
+using Aibou.Shaders;
+
+[AibouShader("Game/Glazed")]
+[ShaderSurface("Standard", ShaderSurfaceFamily.Standard)]
+internal static partial class GlazedSurface
+{
+    [SurfaceEvaluator]
+    internal static SurfaceValues Evaluate(SurfaceValues input)
+    {
+        SurfaceValues output = input;
+        Float4 pigment = SurfaceResources.SampleCustom0(input.TexCoord);
+        output.BaseColor = input.BaseColor * pigment.xyz * input.Custom0.xyz;
+        output.Roughness = input.Custom1.x;
+        return output;
+    }
+
+    [LightEvaluator]
+    internal static Float3 EvaluateLight(
+        Float3 baseColor, Float3 normal, Float3 viewDir, Float3 lightDir, float roughness)
+    {
+        float nDotL = ShaderMath.Max(ShaderMath.Dot(normal, lightDir), 0.0f);
+        float viewTerm = 0.8f + 0.2f * ShaderMath.Max(ShaderMath.Dot(normal, viewDir), 0.0f);
+        return baseColor * (nDotL * viewTerm * (1.0f - 0.25f * roughness));
+    }
+}
+```
+
+The exact signature is `static Float3 EvaluateLight(Float3 baseColor,
+Float3 normal, Float3 viewDir, Float3 lightDir, float roughness)`. Colors
+are linear RGB; normal, viewer direction, and light direction are normalized
+world-space vectors; roughness is perceptual `[0.04, 1]`. Return a
+unit-radiance direct response **including the light-facing cosine**. Do not
+include light color/intensity, distance or spot attenuation, or shadowing:
+the renderer applies those once outside the evaluator.
+
+The hook is for standard PBR direct lighting in `ForwardMain` and
+`Transparent`, for both HLSL and WGSL artifacts. It affects directional and
+point/spot local lights, including clustered local-light selection. It does
+not affect indirect/IBL/probe lighting, emissive, fog, custom graph lighting,
+MToon, or Unlit shading. It is not a shadow, depth, or outline hook.
+`MeshletForward` is unsupported: leave that pass out of the surface and an
+explicit request is rejected rather than silently ignored.
+
+Keep exactly one static provider on a single Standard surface, with no shader
+entries, programs, templates, pass overrides, bindings, advanced feature
+requirements, or stage-only inputs. The generated contract records
+`HasLightEvaluator`; generated HLSL/WGSL artifacts supply the `EvaluateLight`
+function. No separate entry or program is registered. The generator reports
+an invalid signature/composition with `AIBOU092` and duplicate providers with
+`AIBOU093`.
+
+### Discover, edit, and migrate a material library
+
+Use `Aibou.Sdk` for the material library, reference `Aibou.Rendering` for
+the typed instance setters, and add a project or package reference to the
+library from the game. Make the shader class public so the game can reach
+its generated members. The SDK reads the generated surface descriptors
+from referenced libraries during cook; it does not execute game startup code
+to discover surfaces. No extra shader manifest entry or runtime compiler is
+needed. Register the generated surface with the renderer's material registry
+at startup, before loading or resolving materials:
+
+```csharp
+using Aibou.Shaders;
+
+[AibouShader("Game/Weathered")]
+[ShaderAssetId("fb640b0f-abbf-4ba4-b16e-a38f30547129")]
+[ShaderSurface("Standard", ShaderSurfaceFamily.Standard, AssetId = "51322bea-e1d4-459d-8d18-1abf7a62d265")]
+[SurfaceParameter("Tint", 0, 1f, 1f, 1f, 1f)]
+[SurfaceParameter("FinishRoughness", 1, 0.45f)]
+public static partial class WeatheredSurface
+{
+    [SurfaceEvaluator]
+    internal static SurfaceValues Evaluate(SurfaceValues input)
+    {
+        SurfaceValues output = input;
+        output.BaseColor = input.BaseColor * input.Custom0.xyz;
+        output.Roughness = input.Custom1.x;
+        return output;
+    }
+}
+```
+
+At runtime, register the generated module before resolving materials. The
+shader's generated parameter accessors set material defaults and per-instance
+overrides without stringly typed row names:
+
+```csharp
+using System.Numerics;
+using Aibou.Content.Assets;
+
+var surfaceTemplate = renderer.Materials!.RegisterSurface(
+    WeatheredSurface.Surface,
+    WeatheredSurface.Module);
+
+var material = new AibouMaterial
+{
+    Name = "Weathered",
+    ShaderSurfaceContractId = WeatheredSurface.Surface.ContractAssetId,
+    ShaderSurfaceId = WeatheredSurface.Surface.SurfaceId,
+    ShaderSurfaceLayoutVersion = surfaceTemplate.SurfaceLayoutVersion
+};
+WeatheredSurface.Parameters.SetTint(material, new Vector4(0.8f, 0.5f, 0.2f, 1f));
+WeatheredSurface.Parameters.SetFinishRoughness(material, 0.45f);
+
+// content is the game's ContentManager; mesh and world are already resolved.
+var materialHandle = content.RegisterMaterial(material);
+var scene = renderer.Scene;
+uint instance = scene.AddInstance(mesh, materialHandle, world);
+WeatheredSurface.Parameters.SetTint(scene, instance, new Vector4(1f, 0.7f, 0.3f, 1f));
+WeatheredSurface.Parameters.SetFinishRoughness(scene, instance, 0.3f);
+WeatheredSurface.Parameters.ClearTint(scene, instance);
+WeatheredSurface.Parameters.ClearFinishRoughness(scene, instance);
+```
+
+`[SurfaceParameter]` is repeatable on the shader class. Its name becomes a
+typed accessor under `<ShaderClass>.Parameters`; the integer selects one of
+the four per-object `Float4` rows. Four default components declare a vector
+parameter, while one default declares a scalar parameter. The generator emits
+material setters such as `SetTint(AibouMaterial, Vector4)` and instance
+setters/clearers such as `SetTint(RenderScene, uint, Vector4)` and
+`ClearTint(RenderScene, uint)`; scalar parameters similarly produce
+`SetFinishRoughness` overloads taking `float`. The instance setter changes only that
+instance's row; clearing restores the material's value. The evaluator reads
+the same rows through `SurfaceValues.Custom0`–`Custom3` (scalar values use X).
+The generated methods keep call sites typed while the shader contract and
+material asset retain stable parameter names and defaults. Avoid reserved
+built-in parameter names: `Roughness` is reserved for the built-in PBR material
+field and cannot also name a typed custom row. Use a distinct name such as
+`FinishRoughness` for a custom value in a `CustomN` row.
+
+After the renderer has requested pipelines for the surface, developer tooling
+can inspect those cached variants without compiling anything:
+
+```csharp
+var cachedVariants =
+    renderer.ShaderLibrary!.Pipelines.GetCachedSurfaceVariants(surfaceTemplate.Shader);
+```
+
+This reports only variants already in the cache; see
+[surface diagnostics](diagnostics.md#material-surface-diagnostics) for the
+variant key and selection-reason fields.
+
+`SurfaceResources.SampleCustom0` is part of the standard surface interface; it
+uses the renderer-managed `custom0` texture slot and sampler rather than an
+authored physical binding. Renderer-owned frame/object/material and lighting
+resources likewise come from the selected pass family. The surface diagnostic
+snapshot's `Bindings` list is for resources declared by the surface contract;
+`RendererBindings` separately reports renderer-managed helper resources such
+as the `custom0` texture and sampler. Neither list enumerates every inherited
+pass resource. Evaluator-only Standard surfaces cannot declare their own
+resource bindings.
+
+Store a material in `Content`, using the generated stable identities rather
+than a C# type name:
+
+```json
+{
+  "surface": {
+    "contractId": "fb640b0f-abbf-4ba4-b16e-a38f30547129",
+    "surfaceId": "51322bea-e1d4-459d-8d18-1abf7a62d265",
+    "layoutVersion": 1
+  },
+  "params": {
+    "baseColor": [0.8, 0.5, 0.2, 1.0],
+    "roughness": 0.45
+  },
+  "vectors": {
+    "custom0": [1.0, 1.0, 1.0, 1.0]
+  },
+  "custom": {
+    "custom1": 0.45
+  }
+}
+```
+
+Save this as `Content/Weathered.aiboumat`. To use the asset instead of the
+in-memory example, replace `content.RegisterMaterial(material)` with
+`await content.LoadMaterialAsync("pak://Weathered.aiboumat")` after mounting
+the published package. The GUIDs match `WeatheredSurface.Surface.ContractAssetId`
+and `.SurfaceId`; keep both stable when editing the shader. Changing the
+material values does not require a layout-version bump; the cooker tracks
+`.aiboumat` edits independently from the surface parameter schema. Set
+`surface.layoutVersion` to the surface descriptor's `LayoutVersion`; the
+example uses the default version 1. When constructing an `AibouMaterial` in
+code, set `ShaderSurfaceLayoutVersion` from the registered
+`MaterialTemplate.SurfaceLayoutVersion` as shown above. A legacy material's
+default of 1 is only correct when the registered surface also uses version 1.
+In this asset, `params.roughness` is the reserved built-in material property;
+the separate `custom.custom1` value supplies the scalar row exposed as
+`FinishRoughness`.
+
+The cooker finds the material and referenced library surface, then includes
+the required generated shader variants in the packaged archive. Library source,
+reachable `[ShaderModule]` helpers, and `.aiboumat` files are build/cook inputs:
+edit them normally and rebuild or cook. The SDK's dependency tracking
+invalidates the affected generated output when one changes; unrelated content
+remains incremental. Runtime playback uses the packaged archive and needs
+neither library source nor a compiler. The
+[packaged SDK consumer](../tests/packaged-sdk/README.md) and its
+[M3 surface library](../tests/packaged-sdk/Fixtures/M3ShaderLibrary/SurfaceReplayM3Shader.cs)
+are reference examples for the external-library and typed-parameter APIs.
+
+For code hot reload, construct a fresh generated module and ask the registry
+to replace the already-registered stable surface:
+
+```csharp
+if (!renderer.Materials!.TryReloadSurface(
+        WeatheredSurface.Surface,
+        WeatheredSurface.CreateModule(),
+        out IReadOnlyList<string> errors))
+{
+    foreach (string error in errors)
+        logger.LogWarning("{SurfaceReloadError}", error);
+}
+```
+
+For a code hot-reload pump, use the opt-in change sink so module creation and
+replacement happen at the pump's frame-boundary dispatch:
+
+```csharp
+var surfaceReloadSink = renderer.Materials!.CreateSurfaceReloadSink(
+    WeatheredSurface.Surface,
+    () => WeatheredSurface.CreateModule(),
+    errors => logger.LogWarning("{SurfaceReloadErrors}", string.Join("; ", errors)));
+// Include surfaceReloadSink in the host's IChangeSink registrations.
+```
+
+`TryReloadSurface` accepts only a surface already registered under that
+stable reference. A successful reload replaces its composition and retires
+the old pipelines. Updated defaults apply to cached instances while active
+per-instance overrides remain in effect. A rejected reload returns diagnostics
+and leaves the last-good composition, sources, and pipelines in place.
+Preserve the contract and surface IDs, family, pass paths, provider set,
+resource bindings, and parameter layout for a compatible edit. Parameter
+names, scalar/vector types, and row assignments must remain the same. A
+default-value change does not change the layout: after successful reload it
+updates instances without an override, while active per-instance overrides
+remain in effect. Changes to the serialized parameter layout, such as adding,
+removing, or retyping a parameter or assigning it to a different row, require
+an intentional migration: bump the source declaration's
+`LayoutVersion`, update affected material assets and their values, and recook.
+The live reload API rejects a layout-version or schema mismatch; activate the
+migrated surface layout through the normal registration/startup path instead.
+For example, change its declaration after a layout migration:
+
+```csharp
+[ShaderSurface("Standard", ShaderSurfaceFamily.Standard,
+    AssetId = "51322bea-e1d4-459d-8d18-1abf7a62d265", LayoutVersion = 2)]
+```
+
+`.aiboumat` stores
+`surface.layoutVersion` beside its contract and surface IDs; a missing value
+is treated as version 1. If an asset's authored version does not match the
+registered surface descriptor, loading fails with an `InvalidDataException`
+that directs you to migrate the material or recook it. Do not silently reinterpret
+old serialized values using a new layout.
+
+To migrate a custom pass that only changes standard surface values, move its
+material math into `[SurfaceEvaluator]` on a `ShaderSurfaceFamily.Standard`
+surface, declare its tunable inputs with `[SurfaceParameter]`, and remove the
+custom pass/program override. The standard renderer then owns forward,
+depth, shadow, and other supported passes; authored evaluator code only
+changes the surface values. Keep an explicit pass override only when the pass
+itself is the feature (for example, a custom outline); use a different
+renderer extension for non-standard geometry or render work. See
+[Custom surfaces and graphs](#custom-surfaces-and-graphs) for pass override
+boundaries.
+
 For a graph, export the definition from your authoring tool, not from the
 game's startup code. For example, using `Aibou.Rhi.Shaders.Graph`:
 

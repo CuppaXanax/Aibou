@@ -1,5 +1,6 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
+using static Aibou.Rendering.Shaders.Modules.CoverageModule;
 using static Aibou.Rendering.Shaders.Modules.VertexFactoryModule;
 using static Aibou.Shaders.ShaderMath;
 
@@ -7,6 +8,7 @@ namespace Aibou.Rendering.Shaders.Passes;
 
 /// <summary>Writes linear camera-space scene depth before shaded geometry is drawn.</summary>
 [AibouShader("DepthPrePass", LogicalPath = "Passes/DepthPrePass", Template = true)]
+[ShaderInclude("AibouSurfaceModule", IsSystem = true)]
 internal static partial class DepthPrePassShader
 {
     /// <summary>Transforms a skinned or morphed vertex into camera clip space.</summary>
@@ -34,11 +36,11 @@ internal static partial class DepthPrePassShader
     {
         if (ShaderDefines.IsDefined("AIBOU_ALPHA_TEST"))
         {
-            float alpha = drawConst.BaseColor.w * AibouSampleBaseColorTexture(input.TexCoord).w;
-            if (drawConst.EmissiveCutoff.w > 0.001f && alpha < drawConst.EmissiveCutoff.w)
-            {
-                Discard();
-            }
+            ApplyBaseColorCoverageCutout(input.TexCoord);
+        }
+        else if (ShaderDefines.IsDefined("AIBOU_COVERAGE"))
+        {
+            ApplyBaseColorCoverageCutout(input.TexCoord);
         }
         return Max(Dot(input.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.0f);
     }

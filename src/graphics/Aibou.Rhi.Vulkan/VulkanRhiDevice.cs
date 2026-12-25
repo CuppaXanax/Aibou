@@ -1000,6 +1000,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         slot.RootCursor = (ulong)_currentFrameSlot * _rootConstantsRingBytesPerFrame;
         slot.RootEnd = slot.RootCursor + _rootConstantsRingBytesPerFrame;
         slot.StagingCursor = 0;
+        slot.StagingOverflow = null;
         slot.Uploads.Clear();
         slot.NextProfileQueryIndex = 0;
         slot.NextCommandListOrder = 0;
@@ -1133,6 +1134,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
 
         SubmitPendingUploads(slot);
+        foreach (var page in slot.StagingPages)
+        {
+            DestroyBuffer(page);
+        }
+        slot.StagingPages.Clear();
         nint finalCommandBuffer = AllocateFrameCommandBuffer(slot);
         VulkanNative.VkCommandBufferBeginInfo beginInfo = CommandBufferBeginInfo;
         VulkanNative.Check(_vk.BeginCommandBuffer(finalCommandBuffer, &beginInfo), "vkBeginCommandBuffer(frame-final)");
@@ -2588,17 +2594,25 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
     private void StageUpload(FrameSlot slot, PendingUpload upload)
     {
-        BufferResource staging = slot.StagingBuffer
+        BufferResource staging = slot.StagingOverflow ?? slot.StagingBuffer
             ?? throw new InvalidOperationException("The Vulkan frame staging ring is not initialized.");
         ulong offset = AlignUp(slot.StagingCursor, 16);
         ulong length = (ulong)upload.Data.Length;
         if (length > staging.Size || offset > staging.Size - length)
         {
-            throw new InvalidOperationException("The per-frame Vulkan staging upload ring is exhausted.");
+            // Keep earlier copy sources alive. The frame fence retires overflow pages,
+            // so a large first-use upload doesn't permanently grow every frame slot.
+            var page = CreateBuffer(new RhiBufferDesc(
+                Math.Max(StagingRingBytesPerFrame, length), RhiBufferUsage.CopySrc,
+                RhiHeapType.Upload, DebugName: "VulkanFrameUploadOverflow"));
+            staging = slot.StagingOverflow = GetBuffer(page);
+            slot.StagingPages.Add(page);
+            offset = 0;
         }
 
         upload.Data.AsSpan().CopyTo(new Span<byte>((byte*)staging.Mapped + offset, upload.Data.Length));
         FlushMappedMemory(staging);
+        upload.StagingSource = staging.Buffer;
         upload.StagingOffset = offset;
         slot.StagingCursor = offset + length;
         slot.Uploads.Add(upload);
@@ -2709,7 +2723,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                     dstOffset = upload.DestinationOffset,
                     size = (ulong)upload.Data.Length
                 };
-                _vk.CmdCopyBuffer(commandBuffer, slot.StagingBuffer!.Buffer, buffer.Buffer, 1, &copy);
+                _vk.CmdCopyBuffer(commandBuffer, upload.StagingSource, buffer.Buffer, 1, &copy);
                 RecordBufferBarrier(commandBuffer, buffer, VulkanNative.PipelineStage2Transfer, VulkanNative.Access2TransferWrite);
                 hasPreviousBufferCopy = true;
             }
@@ -2730,7 +2744,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 };
                 _vk.CmdCopyBufferToImage(
                     commandBuffer,
-                    slot.StagingBuffer!.Buffer,
+                    upload.StagingSource,
                     texture.Image,
                     VulkanNative.ImageLayoutTransferDst,
                     1,
@@ -4326,6 +4340,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         internal int DescriptorSetsAllocated { get; set; }
         internal int CommandBuffersIssued { get; set; }
         internal BufferResource? StagingBuffer { get; set; }
+        internal BufferResource? StagingOverflow { get; set; }
+        internal List<RhiBufferHandle> StagingPages { get; } = [];
         internal ulong StagingCursor { get; set; }
         internal List<PendingUpload> Uploads { get; } = [];
         internal List<Action> DeferredReleases { get; } = [];
@@ -4361,6 +4377,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         internal uint Width { get; } = width;
         internal uint Height { get; } = height;
         internal uint MipLevel { get; } = mipLevel;
+        internal ulong StagingSource { get; set; }
         internal ulong StagingOffset { get; set; }
     }
 }

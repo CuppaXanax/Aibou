@@ -5,6 +5,7 @@ using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.Shaders.Graph;
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 using Aibou.Shaders.Generated;
 using Aibou.Shaders.Generator;
 using Microsoft.CodeAnalysis;
@@ -76,6 +77,151 @@ public sealed class ShaderGeneratorTests
         run.AssertNoDiagnostics();
         Assert.Contains("../Aibou/Test.hlsli", run.Source("CustomShader"));
         Assert.Contains("../Aibou/Test.wgsli", run.Source("CustomShader"));
+    }
+
+    [Fact]
+    public void LightEvaluator_IsEntryFreeAndEmitsForBothTargets()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("LightSurface")]
+            [ShaderSurface("Surface", ShaderSurfaceFamily.Standard)]
+            internal static partial class LightSurface
+            {
+                private static Float3 Response(Float3 color, Float3 normal) =>
+                    color * ShaderMath.Max(ShaderMath.Dot(normal, normal), 0.0f);
+
+                [LightEvaluator]
+                public static Float3 EvaluateLight(
+                    Float3 baseColor,
+                    Float3 normal,
+                    Float3 viewDir,
+                    Float3 lightDir,
+                    float roughness) =>
+                    Response(baseColor, normal);
+            }
+            """);
+
+        run.AssertNoDiagnostics();
+        ShaderContract contract = ShaderContractCodec.Deserialize(run.Const("__AibouShaderManifest"));
+        Assert.True(Assert.Single(contract.Surfaces).HasLightEvaluator);
+        Assert.Empty(run.Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Contains("EvaluateLight(", run.Const("Hlsl"), StringComparison.Ordinal);
+        Assert.Contains("Response(", run.Const("Hlsl"), StringComparison.Ordinal);
+        Assert.Contains("EvaluateLight(", run.Const("Wgsl"), StringComparison.Ordinal);
+        Assert.Contains("Response(", run.Const("Wgsl"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LightEvaluator_ComposesWithM1AndM2Hooks()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("CombinedSurface")]
+            [ShaderSurface("Surface", ShaderSurfaceFamily.Standard)]
+            internal static partial class CombinedSurface
+            {
+                [SurfaceEvaluator]
+                public static SurfaceValues Evaluate(SurfaceValues input) => input;
+
+                [VertexModifier(0.25f)]
+                public static Float3 Displace(Float3 restPosition, Float3 position, Float3 normal, Float2 texCoord, float time) =>
+                    position + normal * (texCoord.x + time);
+
+                [CoverageEvaluator]
+                public static float Coverage(Float2 texCoord, float alpha) => alpha * texCoord.x;
+
+                [LightEvaluator]
+                public static Float3 EvaluateLight(
+                    Float3 baseColor,
+                    Float3 normal,
+                    Float3 viewDir,
+                    Float3 lightDir,
+                    float roughness) =>
+                    baseColor * ShaderMath.Max(ShaderMath.Dot(normal, lightDir), 0.0f);
+            }
+            """);
+
+        run.AssertNoDiagnostics();
+        ShaderContract contract = ShaderContractCodec.Deserialize(run.Const("__AibouShaderManifest"));
+        Assert.True(Assert.Single(contract.Surfaces).HasEvaluator);
+        Assert.True(Assert.Single(contract.Surfaces).HasCoverage);
+        Assert.True(Assert.Single(contract.Surfaces).HasLightEvaluator);
+        foreach (string language in new[] { "Hlsl", "Wgsl" })
+        {
+            string source = run.Const(language);
+            Assert.Contains("Evaluate(", source, StringComparison.Ordinal);
+            Assert.Contains("Displace(", source, StringComparison.Ordinal);
+            Assert.Contains("Coverage(", source, StringComparison.Ordinal);
+            Assert.Contains("#ifdef AIBOU_LIGHT_EVALUATOR", source, StringComparison.Ordinal);
+            Assert.Contains("EvaluateLight(", source, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void SurfaceEvaluator_CanSampleCustom0InBothTargets()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("SampledSurface")]
+            [ShaderSurface("Surface", ShaderSurfaceFamily.Standard)]
+            internal static partial class SampledSurface
+            {
+                private static Float4 ReadSample(Float2 uv) => SurfaceResources.SampleCustom0(uv);
+
+                [SurfaceEvaluator]
+                public static SurfaceValues Evaluate(SurfaceValues input)
+                {
+                    Float4 sampled = ReadSample(input.TexCoord);
+                    SurfaceValues result = input;
+                    result.BaseColor = new Float3(sampled.x, sampled.y, sampled.z);
+                    return result;
+                }
+            }
+            """);
+
+        run.AssertNoDiagnostics();
+        ShaderSurfaceDescriptor surface = Assert.Single(
+            ShaderContractCodec.Deserialize(run.Const("__AibouShaderManifest")).Surfaces);
+        Assert.True(surface.UsesCustom0Texture);
+        Assert.Contains("AibouSampleCustom0Texture(", run.Const("Hlsl"), StringComparison.Ordinal);
+        Assert.Contains("AibouSampleCustom0Texture(", run.Const("Wgsl"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SurfaceResources_RejectsCustom0OutsideSurfaceEvaluatorAndItsHelpers()
+    {
+        GeneratorRun run = Run("""
+            [AibouShader("BadSample")]
+            [ShaderSurface("Surface", ShaderSurfaceFamily.Standard)]
+            internal static partial class BadSample
+            {
+                private static Float4 Sample(Float2 uv) => SurfaceResources.SampleCustom0(uv);
+
+                [CoverageEvaluator]
+                public static float Coverage(Float2 uv, float alpha) => Sample(uv).x * alpha;
+            }
+            """);
+
+        run.AssertDiagnostic("AIBOU092");
+    }
+
+    [Theory]
+    [InlineData("Float4", "EvaluateLight")]
+    [InlineData("Float3", "Wrong")]
+    public void LightEvaluator_RejectsInvalidSignatures(string result, string methodName)
+    {
+        Run($$"""
+            [AibouShader("InvalidLight")]
+            [ShaderSurface("Surface", ShaderSurfaceFamily.Standard)]
+            internal static partial class InvalidLight
+            {
+                [LightEvaluator]
+                public static {{result}} {{methodName}}(
+                    Float3 baseColor,
+                    Float3 normal,
+                    Float3 viewDir,
+                    Float3 lightDir,
+                    float roughness) => default;
+            }
+            """).AssertDiagnostic("AIBOU092");
     }
 
     [Fact]
@@ -497,9 +643,10 @@ public sealed class ShaderGeneratorTests
     {
         var pp = new ShaderPreprocessor(new GeneratedShaderSourceProvider());
         var defines = new HashSet<string>(StringComparer.Ordinal) { "AIBOU_MORPH", "AIBOU_SKINNED", "AIBOU_ALPHA_TEST" };
-        string hlsl = pp.Preprocess("Hlsl/Passes/Outline.hlsl", defines, emitLineDirectives: false);
+        var optionalIncludes = new Dictionary<string, string> { ["AibouSurfaceModule"] = string.Empty };
+        string hlsl = pp.Preprocess("Hlsl/Passes/Outline.hlsl", defines, optionalIncludes, emitLineDirectives: false);
         string wgsl = pp.Preprocess("Wgsl/Passes/Outline.wgsl",
-            new HashSet<string>(defines) { "AIBOU_BACKEND_WGSL" }, emitLineDirectives: false);
+            new HashSet<string>(defines) { "AIBOU_BACKEND_WGSL" }, optionalIncludes, emitLineDirectives: false);
         string workDir = Path.Combine(AppContext.BaseDirectory, "shadergen-dxc");
         Directory.CreateDirectory(workDir);
         string hlslFile = Path.Combine(workDir, "OutlineVariant.hlsl");
@@ -551,7 +698,11 @@ public sealed class ShaderGeneratorTests
             source, new GeneratedShaderSourceProvider()));
         string wgsl = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl",
             new HashSet<string> { "AIBOU_BACKEND_WGSL", "AIBOU_MORPH", "AIBOU_SKINNED", "AIBOU_SHADING_MTOON" },
-            new Dictionary<string, string> { ["AibouSurface"] = surfacePath }, emitLineDirectives: false);
+            new Dictionary<string, string>
+            {
+                ["AibouSurface"] = surfacePath,
+                ["AibouSurfaceModule"] = string.Empty
+            }, emitLineDirectives: false);
         string workDir = Path.Combine(AppContext.BaseDirectory, "shadergen-dxc");
         Directory.CreateDirectory(workDir);
         string wgslFile = Path.Combine(workDir, "MToonMorph.wgsl");
@@ -593,7 +744,11 @@ public sealed class ShaderGeneratorTests
             source, new GeneratedShaderSourceProvider()));
         string wgsl = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl",
             new HashSet<string> { "AIBOU_WEBGPU", "AIBOU_SHADING_CUSTOM" },
-            new Dictionary<string, string> { ["AibouSurface"] = surfacePath }, emitLineDirectives: false);
+            new Dictionary<string, string>
+            {
+                ["AibouSurface"] = surfacePath,
+                ["AibouSurfaceModule"] = string.Empty
+            }, emitLineDirectives: false);
         string workDir = Path.Combine(AppContext.BaseDirectory, "shadergen-dxc");
         Directory.CreateDirectory(workDir);
         string path = Path.Combine(workDir, "CustomLighting.wgsl");
@@ -627,7 +782,11 @@ public sealed class ShaderGeneratorTests
         source.SetSource(surfaceSource.ResolvePath(RhiShaderTarget.Wgsl), compiled.Wgsl);
         var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(source, new GeneratedShaderSourceProvider()));
         string hlsl = pp.Preprocess("Hlsl/Passes/ForwardMain.hlsl", new HashSet<string>(),
-            new Dictionary<string, string> { ["AibouSurface"] = surfaceSource.ResolvePath(RhiShaderTarget.Hlsl6_6) },
+            new Dictionary<string, string>
+            {
+                ["AibouSurface"] = surfaceSource.ResolvePath(RhiShaderTarget.Hlsl6_6),
+                ["AibouSurfaceModule"] = string.Empty
+            },
             emitLineDirectives: false);
         string directory = Path.Combine(AppContext.BaseDirectory, "shadergen-dxc");
         Directory.CreateDirectory(directory);
@@ -652,7 +811,11 @@ public sealed class ShaderGeneratorTests
             }
         }
         string wgsl = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl", new HashSet<string> { "AIBOU_WEBGPU" },
-            new Dictionary<string, string> { ["AibouSurface"] = surfaceSource.ResolvePath(RhiShaderTarget.Wgsl) },
+            new Dictionary<string, string>
+            {
+                ["AibouSurface"] = surfaceSource.ResolvePath(RhiShaderTarget.Wgsl),
+                ["AibouSurfaceModule"] = string.Empty
+            },
             emitLineDirectives: false);
         string path = Path.Combine(directory, "RetroMip.wgsl");
         File.WriteAllText(path, wgsl);
@@ -710,6 +873,35 @@ public sealed class ShaderGeneratorTests
         string error = naga.StandardError.ReadToEnd();
         naga.WaitForExit();
         Assert.True(naga.ExitCode == 0, $"Retro helper WGSL: {error}");
+    }
+
+    [Fact]
+    public void VertexModifier_ForwardsCustomMaterialRowsThroughFactoryAndOutline()
+    {
+        foreach (string language in new[] { "Hlsl", "Wgsl" })
+        {
+            string extension = language == "Hlsl" ? "hlsli" : "wgsli";
+            Assert.True(
+                GeneratedShaderRegistry.TryGetSource($"{language}/Aibou/VertexFactory.{extension}", out string factory),
+                $"Missing {language} vertex factory source.");
+            Assert.Contains("custom0", factory, StringComparison.Ordinal);
+            Assert.Contains("custom1", factory, StringComparison.Ordinal);
+            Assert.Contains("custom2", factory, StringComparison.Ordinal);
+            Assert.Contains("custom3", factory, StringComparison.Ordinal);
+            Assert.Contains("MaterialCustom[0]", factory, StringComparison.Ordinal);
+            Assert.Contains("MaterialCustom[1]", factory, StringComparison.Ordinal);
+            Assert.Contains("MaterialCustom[2]", factory, StringComparison.Ordinal);
+            Assert.Contains("MaterialCustom[3]", factory, StringComparison.Ordinal);
+
+            string passExtension = language == "Hlsl" ? "hlsl" : "wgsl";
+            Assert.True(
+                GeneratedShaderRegistry.TryGetSource($"{language}/Passes/Outline.{passExtension}", out string outline),
+                $"Missing {language} outline source.");
+            Assert.Contains("MaterialCustom[0]", outline, StringComparison.Ordinal);
+            Assert.Contains("MaterialCustom[1]", outline, StringComparison.Ordinal);
+            Assert.Contains("MaterialCustom[2]", outline, StringComparison.Ordinal);
+            Assert.Contains("MaterialCustom[3]", outline, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

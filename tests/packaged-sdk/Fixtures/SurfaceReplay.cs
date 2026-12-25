@@ -1,0 +1,421 @@
+using System.Numerics;
+using System.Text.Json;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Content.Compression;
+using Aibou.Content.Pak;
+using Aibou.Core.Hosting;
+using Aibou.Rendering;
+using Aibou.Rendering.Lighting;
+using Aibou.Rendering.Materials;
+using Aibou.Rhi;
+using PackagedSdkReplay.Library;
+using PackagedSdkReplay.M3Library;
+#if REPLAY_D3D12
+using Aibou.Rhi.D3D12;
+[assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
+#else
+using Aibou.Rhi.Vulkan;
+#endif
+
+const int size = 128;
+using var package = new MultiPakContentProvider(Path.Combine(AppContext.BaseDirectory, "Content"), PakCompressionCodecs.CreateRegistry());
+using var stream = await package.OpenReadAsync("pak://Shaders/shaders.bin");
+using var archive = new MemoryStream();
+await stream.CopyToAsync(archive);
+#if REPLAY_D3D12
+const string archiveFormat = "dxil";
+#else
+const string archiveFormat = "spirv";
+#endif
+byte[] archiveBytes = archive.ToArray();
+var packagedArchive = ShaderVariantArchive.Open(archiveFormat, archiveBytes);
+if (!packagedArchive.IsPackaged ||
+    packagedArchive.VariantIdentities.Count == 0 ||
+    packagedArchive.Metadata.RendererOptions.Count == 0 ||
+    packagedArchive.Metadata.Tiers.Count == 0)
+{
+    throw new InvalidOperationException(
+        $"The {archiveFormat} archive omitted its packaged profile or renderer configuration metadata.");
+}
+bool missingVariantRejected = false;
+try
+{
+    packagedArchive.Resolve(
+        "M4/control/deliberately-missing-profile-variant",
+        static () => throw new InvalidOperationException("Missing variant control unexpectedly invoked compilation."));
+}
+catch (InvalidOperationException exception) when (
+    exception.Message.StartsWith("Shader coverage failed:", StringComparison.Ordinal) &&
+    exception.Message.Contains("Content\\Shaders.aiboushaders", StringComparison.Ordinal) &&
+    exception.Message.Contains("recook and republish", StringComparison.Ordinal))
+{
+    missingVariantRejected = true;
+}
+if (!missingVariantRejected)
+{
+    throw new InvalidOperationException("The packaged shader archive did not reject a missing profile variant.");
+}
+var builder = AibouHostBuilder.Create();
+#if REPLAY_D3D12
+builder.UseD3D12Rhi(o =>
+{
+    o.InitialWidth = o.InitialHeight = size;
+    o.AdapterPreference = RhiAdapterPreference.Software;
+    o.ShaderCompiler = null;
+});
+#else
+builder.UseVulkanRhi(o =>
+{
+    o.InitialWidth = o.InitialHeight = size;
+    o.ShaderCompiler = null;
+});
+#endif
+using var host = builder.UsePackagedShaderArchive(archiveBytes).AddContentSystem().AddStandard3DRenderer(o =>
+{
+    o.Width = o.Height = size;
+    o.EnableTemporalJitter = o.EnableSky = o.EnableSsao = o.EnableProbeGi = false;
+}).Build();
+var content = host.Services.GetRequiredService<ContentManager>();
+content.RegisterProvider(package);
+host.Start();
+var device = host.Services.GetRequiredService<IRhiDevice>();
+var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+renderer.Materials!.RegisterSurface(GlazeShader.Surface, GlazeShader.Module);
+renderer.Materials!.RegisterSurface(SurfaceHooksShader.Surface, SurfaceHooksShader.Module);
+renderer.Materials!.RegisterSurface(SurfaceReplayM3Shader.Surface, SurfaceReplayM3Shader.Module);
+var scene = renderer.Scene;
+scene.Camera = new CameraState
+{
+    Position = new(0, 0, 3), Target = Vector3.Zero, Up = Vector3.UnitY,
+    FovYRadians = MathF.PI / 3, NearPlane = 0.1f, FarPlane = 100,
+    ViewportWidth = size, ViewportHeight = size
+};
+scene.Camera.UpdateMatrices(0, enableJitter: false);
+scene.SunLight = new DirectionalLight { Direction = -Vector3.UnitZ, Color = Vector3.One, Intensity = 0.5f, CastsShadows = true };
+scene.Sky.SkyIntensity = scene.Sky.IblIntensity = 0;
+AibouVertex Vertex(float x, float y) => new()
+{
+    Position = new(x * 1.2f, y * 1.2f, 0), Normal = Vector3.UnitZ, Tangent = new(1, 0, 0, 1),
+    TexCoord = new((x + 1) / 2, (1 - y) / 2)
+};
+var mesh = content.RegisterMesh(new AibouMesh
+{
+    Name = "Probe", Vertices = [Vertex(-1,-1), Vertex(1,-1), Vertex(1,1), Vertex(-1,1)],
+    Indices = [0, 1, 2, 0, 2, 3],
+    Bounds = new(new(-1.2f, -1.2f, -0.05f), new(1.2f, 1.2f, 0.05f))
+});
+
+async Task<byte[]> Render(string name)
+{
+    var material = await content.LoadMaterialAsync($"pak://{name}.aiboumat");
+    uint id = scene.AddInstance(mesh, material, Matrix4x4.Identity);
+    for (int frame = 0; frame < 3; frame++)
+        host.Tick(1.0 / 60);
+    var pixels = new byte[size * size * 4];
+    if (!device.TryReadbackTexture2D(device.GetBackBufferTexture(), pixels, out uint w, out uint h) || w != size || h != size)
+        throw new InvalidOperationException("Could not read the surface replay.");
+    scene.RemoveInstance(id);
+    return pixels;
+}
+
+async Task<byte[]> RenderPair(
+    string name,
+    Vector4 leftPigment,
+    float leftRoughness,
+    Vector4 rightPigment,
+    float rightRoughness,
+    bool useTypedOverrides = true,
+    bool clearToDefaults = false)
+{
+    var material = await content.LoadMaterialAsync($"pak://{name}.aiboumat");
+    uint left = scene.AddInstance(
+        mesh, material,
+        Matrix4x4.CreateScale(0.45f) * Matrix4x4.CreateTranslation(-0.85f, 0, 0));
+    uint right = scene.AddInstance(
+        mesh, material,
+        Matrix4x4.CreateScale(0.45f) * Matrix4x4.CreateTranslation(0.85f, 0, 0));
+    if (useTypedOverrides || clearToDefaults)
+    {
+        if (!SurfaceReplayM3Shader.Parameters.SetTint(scene, left, leftPigment) ||
+            !SurfaceReplayM3Shader.Parameters.SetFinishRoughness(scene, left, leftRoughness) ||
+            !SurfaceReplayM3Shader.Parameters.SetTint(scene, right, rightPigment) ||
+            !SurfaceReplayM3Shader.Parameters.SetFinishRoughness(scene, right, rightRoughness))
+        {
+            throw new InvalidOperationException("Could not set typed M3 surface parameters.");
+        }
+    }
+    if (clearToDefaults &&
+        (!SurfaceReplayM3Shader.Parameters.ClearTint(scene, left) ||
+         !SurfaceReplayM3Shader.Parameters.ClearFinishRoughness(scene, left) ||
+         !SurfaceReplayM3Shader.Parameters.ClearTint(scene, right) ||
+         !SurfaceReplayM3Shader.Parameters.ClearFinishRoughness(scene, right)))
+    {
+        throw new InvalidOperationException("Could not clear typed M3 surface parameters.");
+    }
+    for (int frame = 0; frame < 3; frame++)
+        host.Tick(1.0 / 60);
+    var pixels = new byte[size * size * 4];
+    if (!device.TryReadbackTexture2D(device.GetBackBufferTexture(), pixels, out uint w, out uint h) || w != size || h != size)
+        throw new InvalidOperationException($"Could not read the {name} surface replay.");
+    scene.RemoveInstance(left);
+    scene.RemoveInstance(right);
+    return pixels;
+}
+
+byte[] ReadbackLiveInstance(uint id, string name)
+{
+    if (!scene.TryGetInstance(id, out _))
+        throw new InvalidOperationException($"The live {name} profile-switch instance no longer exists.");
+    for (int frame = 0; frame < 3; frame++)
+        host.Tick(1.0 / 60);
+    var pixels = new byte[size * size * 4];
+    if (!device.TryReadbackTexture2D(device.GetBackBufferTexture(), pixels, out uint w, out uint h) || w != size || h != size)
+        throw new InvalidOperationException($"Could not read the {name} profile-switch pixel.");
+    return pixels;
+}
+
+int PixelDelta(byte[] first, byte[] second, int pixel) =>
+    Math.Abs(first[pixel] - second[pixel]) +
+    Math.Abs(first[pixel + 1] - second[pixel + 1]) +
+    Math.Abs(first[pixel + 2] - second[pixel + 2]);
+
+byte[] stock = await Render("Stock");
+byte[] glaze = await Render("Glaze");
+byte[] hooks = await Render("Hooks");
+int red = (44 * size + 44) * 4, blue = (44 * size + 84) * 4;
+int tilted = (84 * size + 44) * 4;
+int hooksPigment = (64 * size + 65) * 4;
+int hooksHole = (64 * size + 75) * 4;
+int hooksDisplaced = (64 * size + 112) * 4;
+int outside = (64 * size + 10) * 4;
+int stockAtDisplaced = (64 * size + 112) * 4;
+int holeDelta = Math.Abs(hooks[hooksHole] - hooks[outside]) +
+                Math.Abs(hooks[hooksHole + 1] - hooks[outside + 1]) +
+                Math.Abs(hooks[hooksHole + 2] - hooks[outside + 2]);
+if (hooks[hooksPigment] <= hooks[hooksPigment + 1] + 30 ||
+    hooks[hooksPigment] <= stock[hooksPigment] + 30 ||
+    holeDelta > 24 ||
+    hooks[hooksDisplaced] <= hooks[outside] + 40 ||
+    hooks[hooksDisplaced] <= stock[stockAtDisplaced] + 40 ||
+    stock[stockAtDisplaced] > stock[outside] + 20)
+{
+    throw new InvalidOperationException(
+        $"Combined surface hooks mismatch: pigment {Convert.ToHexString(hooks.AsSpan(hooksPigment, 4))}, " +
+        $"hole {Convert.ToHexString(hooks.AsSpan(hooksHole, 4))}/{Convert.ToHexString(hooks.AsSpan(outside, 4))} " +
+        $"(delta {holeDelta}), displaced edge {Convert.ToHexString(hooks.AsSpan(hooksDisplaced, 4))}, " +
+        $"stock edge {Convert.ToHexString(stock.AsSpan(stockAtDisplaced, 4))}.");
+}
+scene.SunLight = new DirectionalLight { Direction = -Vector3.UnitZ, Color = Vector3.One, Intensity = 0f, CastsShadows = false };
+scene.PointLights[0] = PointLight.Create(new Vector3(0.55f, -0.55f, 1f), 6f, Vector3.One, 4f);
+scene.PointLightCount = 1;
+byte[] specStock = await Render("Stock");
+byte[] specGlaze = await Render("Glaze");
+float stockLuma = 0, glazeLuma = 0;
+for (int y = 78; y <= 82; y++)
+for (int x = 78; x <= 82; x++)
+{
+    int pixel = (y * size + x) * 4;
+    stockLuma += 0.2126f * specStock[pixel] + 0.7152f * specStock[pixel + 1] + 0.0722f * specStock[pixel + 2];
+    glazeLuma += 0.2126f * specGlaze[pixel] + 0.7152f * specGlaze[pixel + 1] + 0.0722f * specGlaze[pixel + 2];
+}
+stockLuma /= 25;
+glazeLuma /= 25;
+if (glaze[red] <= glaze[red + 2] + 40 || glaze[blue + 2] <= glaze[blue] + 40 ||
+    glaze[tilted] >= stock[tilted] - 15 || glazeLuma <= stockLuma + 20)
+    throw new InvalidOperationException($"Surface mismatch: red {glaze[red]}/{glaze[red+2]}, blue {glaze[blue]}/{glaze[blue+2]}, tilted {glaze[tilted]}/{stock[tilted]}, polished 5x5 point-lit luma {glazeLuma:F2}/{stockLuma:F2}.");
+
+scene.PointLightCount = 0;
+scene.SunLight = new DirectionalLight
+{
+    Direction = -Vector3.UnitZ, Color = Vector3.One, Intensity = 1f, CastsShadows = false
+};
+if (SurfaceReplayM3Shader.Parameters.SetTint(scene, uint.MaxValue, Vector4.One) ||
+    SurfaceReplayM3Shader.Parameters.SetFinishRoughness(scene, uint.MaxValue, 0.45f) ||
+    SurfaceReplayM3Shader.Parameters.ClearTint(scene, uint.MaxValue) ||
+    SurfaceReplayM3Shader.Parameters.ClearFinishRoughness(scene, uint.MaxValue))
+{
+    throw new InvalidOperationException("Typed M3 surface parameter accessors accepted an unknown instance.");
+}
+byte[] m3Defaults = await RenderPair(
+    "M3Defaults",
+    Vector4.Zero, 0f,
+    Vector4.Zero, 0f,
+    useTypedOverrides: false);
+byte[] m3ClearedDefaults = await RenderPair(
+    "M3Defaults",
+    new Vector4(0.1f, 0.8f, 0.2f, 1f), 0.9f,
+    new Vector4(0.8f, 0.1f, 0.2f, 1f), 0.1f,
+    clearToDefaults: true);
+byte[] m3SerializedOverrides = await RenderPair(
+    "M3SerializedOverride",
+    Vector4.Zero, 0f,
+    Vector4.Zero, 0f,
+    useTypedOverrides: false);
+var profileSource = await content.LoadMaterialAsync("pak://M3Defaults.aiboumat");
+uint profiledInstance = scene.AddInstance(mesh, profileSource, Matrix4x4.Identity);
+int profilePixel = (64 * size + 64) * 4;
+byte[] profileOriginal;
+byte[] profilePbr;
+byte[] profileCustom;
+byte[] profileRestored;
+int profilePbrDelta;
+int profileCustomDelta;
+int profileRestoreDelta;
+using (var profileOverrides = new MaterialProfileOverrides(scene, renderer.Materials!, content))
+{
+    profileOriginal = ReadbackLiveInstance(profiledInstance, "original");
+    MaterialInstance pbrProfile = profileOverrides.Apply(profiledInstance, MaterialRenderProfile.Pbr);
+    if (pbrProfile.Template.Surface is not null ||
+        !profileOverrides.TryGetProfile(profiledInstance, out MaterialRenderProfile activePbr) ||
+        activePbr != MaterialRenderProfile.Pbr ||
+        !profileOverrides.TryGetSourceMaterial(profiledInstance, out var pbrSource) ||
+        pbrSource != profileSource)
+    {
+        throw new InvalidOperationException("The live material did not switch to the PBR profile.");
+    }
+    profilePbr = ReadbackLiveInstance(profiledInstance, "PBR");
+    MaterialInstance customProfile = profileOverrides.Apply(
+        profiledInstance,
+        MaterialRenderProfile.Custom,
+        SurfaceReplayM3Shader.Surface);
+    if (customProfile.Template.Surface != SurfaceReplayM3Shader.Surface ||
+        !profileOverrides.TryGetProfile(profiledInstance, out MaterialRenderProfile activeCustom) ||
+        activeCustom != MaterialRenderProfile.Custom ||
+        !profileOverrides.TryGetSourceMaterial(profiledInstance, out var customSource) ||
+        customSource != profileSource)
+    {
+        throw new InvalidOperationException("The live material did not switch to the registered M3 surface profile.");
+    }
+    profileCustom = ReadbackLiveInstance(profiledInstance, "custom surface");
+    if (!profileOverrides.Clear(profiledInstance) ||
+        profileOverrides.TryGetProfile(profiledInstance, out _) ||
+        profileOverrides.ActiveCount != 0)
+    {
+        throw new InvalidOperationException("The live material profile did not clear back to its source material.");
+    }
+    profileRestored = ReadbackLiveInstance(profiledInstance, "restored");
+    profilePbrDelta = PixelDelta(profileOriginal, profilePbr, profilePixel);
+    profileCustomDelta = PixelDelta(profileOriginal, profileCustom, profilePixel);
+    profileRestoreDelta = PixelDelta(profileOriginal, profileRestored, profilePixel);
+    if (profilePbrDelta < 10 || profileCustomDelta != 0 || profileRestoreDelta != 0)
+    {
+        throw new InvalidOperationException(
+            $"Live PBR -> custom -> source profile pixels mismatch: " +
+            $"{Convert.ToHexString(profileOriginal.AsSpan(profilePixel, 4))}/" +
+            $"{Convert.ToHexString(profilePbr.AsSpan(profilePixel, 4))}/" +
+            $"{Convert.ToHexString(profileCustom.AsSpan(profilePixel, 4))}/" +
+            $"{Convert.ToHexString(profileRestored.AsSpan(profilePixel, 4))} " +
+            $"(deltas {profilePbrDelta}/{profileCustomDelta}/{profileRestoreDelta}).");
+    }
+}
+scene.RemoveInstance(profiledInstance);
+byte[] m3 = await RenderPair(
+    "M3",
+    new Vector4(1f, 0.04f, 0.04f, 1f), 0.15f,
+    new Vector4(0.04f, 0.04f, 1f, 1f), 0.8f);
+byte[] m3Neutral = await RenderPair(
+    "M3",
+    Vector4.One, 0.45f,
+    Vector4.One, 0.45f);
+byte[] m3Roughness = await RenderPair(
+    "M3",
+    Vector4.One, 0.15f,
+    Vector4.One, 0.8f);
+byte[] m3Stock = await RenderPair(
+    "M3Stock",
+    Vector4.One, 0.45f,
+    Vector4.One, 0.45f);
+int m3Left = (64 * size + 32) * 4, m3Right = (64 * size + 95) * 4;
+int neutralPixel = (64 * size + 32) * 4, stockPixel = (64 * size + 32) * 4;
+int m3StockDelta = Math.Abs(m3Defaults[neutralPixel] - m3Stock[stockPixel]) +
+                   Math.Abs(m3Defaults[neutralPixel + 1] - m3Stock[stockPixel + 1]) +
+                   Math.Abs(m3Defaults[neutralPixel + 2] - m3Stock[stockPixel + 2]);
+int m3DefaultsDelta = Math.Abs(m3Defaults[neutralPixel] - m3ClearedDefaults[neutralPixel]) +
+                      Math.Abs(m3Defaults[neutralPixel + 1] - m3ClearedDefaults[neutralPixel + 1]) +
+                      Math.Abs(m3Defaults[neutralPixel + 2] - m3ClearedDefaults[neutralPixel + 2]);
+int m3AuthoredDefaultDelta = Math.Abs(m3Defaults[neutralPixel] - m3Neutral[neutralPixel]) +
+                             Math.Abs(m3Defaults[neutralPixel + 1] - m3Neutral[neutralPixel + 1]) +
+                             Math.Abs(m3Defaults[neutralPixel + 2] - m3Neutral[neutralPixel + 2]);
+int m3SerializedOverrideDelta = Math.Abs(m3Defaults[neutralPixel] - m3SerializedOverrides[neutralPixel]) +
+                                Math.Abs(m3Defaults[neutralPixel + 1] - m3SerializedOverrides[neutralPixel + 1]) +
+                                Math.Abs(m3Defaults[neutralPixel + 2] - m3SerializedOverrides[neutralPixel + 2]);
+float m3NeutralLuma = 0.2126f * m3Neutral[neutralPixel] +
+                      0.7152f * m3Neutral[neutralPixel + 1] +
+                      0.0722f * m3Neutral[neutralPixel + 2];
+float m3StockLuma = 0.2126f * m3Stock[stockPixel] +
+                    0.7152f * m3Stock[stockPixel + 1] +
+                    0.0722f * m3Stock[stockPixel + 2];
+float m3SmoothLuma = 0.2126f * m3Roughness[m3Left] +
+                     0.7152f * m3Roughness[m3Left + 1] +
+                     0.0722f * m3Roughness[m3Left + 2];
+float m3RoughLuma = 0.2126f * m3Roughness[m3Right] +
+                    0.7152f * m3Roughness[m3Right + 1] +
+                    0.0722f * m3Roughness[m3Right + 2];
+if (m3[m3Left] <= m3[m3Left + 1] + 35 ||
+    m3[m3Right + 2] <= m3[m3Right] + 35 ||
+    m3StockDelta < 30 ||
+    m3NeutralLuma <= m3StockLuma + 15 ||
+    m3SmoothLuma <= m3RoughLuma + 8 ||
+    m3DefaultsDelta != 0 ||
+    m3AuthoredDefaultDelta != 0 ||
+    m3SerializedOverrideDelta < 10)
+{
+    throw new InvalidOperationException(
+        $"M3 custom surface mismatch: left {Convert.ToHexString(m3.AsSpan(m3Left, 4))}, " +
+        $"right {Convert.ToHexString(m3.AsSpan(m3Right, 4))}, " +
+        $"default/explicit/cleared {Convert.ToHexString(m3Defaults.AsSpan(neutralPixel, 4))}/" +
+        $"{Convert.ToHexString(m3Neutral.AsSpan(neutralPixel, 4))}/" +
+        $"{Convert.ToHexString(m3ClearedDefaults.AsSpan(neutralPixel, 4))}, " +
+        $"serialized override {Convert.ToHexString(m3SerializedOverrides.AsSpan(neutralPixel, 4))}, " +
+        $"neutral/stock {Convert.ToHexString(m3Neutral.AsSpan(neutralPixel, 4))}/" +
+        $"{Convert.ToHexString(m3Stock.AsSpan(stockPixel, 4))} " +
+        $"(delta {m3StockDelta}, default/clear/explicit deltas {m3DefaultsDelta}/{m3AuthoredDefaultDelta}, " +
+        $"serialized delta {m3SerializedOverrideDelta}, " +
+        $"luma {m3NeutralLuma:F2}/{m3StockLuma:F2}, " +
+        $"smooth/rough {m3SmoothLuma:F2}/{m3RoughLuma:F2}).");
+}
+using var output = File.Create(Environment.GetEnvironmentVariable("AIBOU_REPLAY_RESULT")!);
+using var writer = new Utf8JsonWriter(output);
+writer.WriteStartObject();
+writer.WriteString("backend", device.BackendName);
+writer.WriteString("archiveFormat", archiveFormat);
+writer.WriteString("archiveProfileFingerprint", packagedArchive.Metadata.Fingerprint);
+writer.WriteNumber("archiveVariantCount", packagedArchive.VariantIdentities.Count);
+writer.WriteBoolean("missingVariantRejected", missingVariantRejected);
+writer.WriteNumber("pipelineCount", renderer.ShaderLibrary!.Pipelines.CreatedCount);
+writer.WriteString("pixels", Convert.ToHexString(glaze.AsSpan(red, 4)) + "/" + Convert.ToHexString(glaze.AsSpan(blue, 4)));
+writer.WriteNumber("tilted", glaze[tilted]);
+writer.WriteNumber("polishedStockLuma", stockLuma);
+writer.WriteNumber("polishedGlazeLuma", glazeLuma);
+writer.WriteNumber("polishedDelta", glazeLuma - stockLuma);
+writer.WriteString("hookPigment", Convert.ToHexString(hooks.AsSpan(hooksPigment, 4)));
+writer.WriteString("hookHole", Convert.ToHexString(hooks.AsSpan(hooksHole, 4)));
+writer.WriteString("hookOutside", Convert.ToHexString(hooks.AsSpan(outside, 4)));
+writer.WriteString("hookDisplacedEdge", Convert.ToHexString(hooks.AsSpan(hooksDisplaced, 4)));
+writer.WriteString("stockDisplacedEdge", Convert.ToHexString(stock.AsSpan(stockAtDisplaced, 4)));
+writer.WriteString("m3LeftPigment", Convert.ToHexString(m3.AsSpan(m3Left, 4)));
+writer.WriteString("m3RightPigment", Convert.ToHexString(m3.AsSpan(m3Right, 4)));
+writer.WriteString("m3AuthoredDefault", Convert.ToHexString(m3Defaults.AsSpan(neutralPixel, 4)));
+writer.WriteString("m3ClearedDefault", Convert.ToHexString(m3ClearedDefaults.AsSpan(neutralPixel, 4)));
+writer.WriteString("m3SerializedOverride", Convert.ToHexString(m3SerializedOverrides.AsSpan(neutralPixel, 4)));
+writer.WriteString("m3ProfilePixels",
+    Convert.ToHexString(profileOriginal.AsSpan(profilePixel, 4)) + "/" +
+    Convert.ToHexString(profilePbr.AsSpan(profilePixel, 4)) + "/" +
+    Convert.ToHexString(profileCustom.AsSpan(profilePixel, 4)) + "/" +
+    Convert.ToHexString(profileRestored.AsSpan(profilePixel, 4)));
+writer.WriteString("m3Neutral", Convert.ToHexString(m3Neutral.AsSpan(neutralPixel, 4)));
+writer.WriteString("m3Stock", Convert.ToHexString(m3Stock.AsSpan(stockPixel, 4)));
+writer.WriteString("m3SmoothRoughness", Convert.ToHexString(m3Roughness.AsSpan(m3Left, 4)));
+writer.WriteString("m3RoughRoughness", Convert.ToHexString(m3Roughness.AsSpan(m3Right, 4)));
+writer.WriteNumber("m3StockDelta", m3StockDelta);
+writer.WriteNumber("m3NeutralLuma", m3NeutralLuma);
+writer.WriteNumber("m3StockLuma", m3StockLuma);
+writer.WriteNumber("m3AuthoredDefaultDelta", m3AuthoredDefaultDelta);
+writer.WriteNumber("m3SerializedOverrideDelta", m3SerializedOverrideDelta);
+writer.WriteNumber("m3ProfilePbrDelta", profilePbrDelta);
+writer.WriteNumber("m3ProfileCustomDelta", profileCustomDelta);
+writer.WriteNumber("m3ProfileRestoreDelta", profileRestoreDelta);
+writer.WriteNumber("m3SmoothLuma", m3SmoothLuma);
+writer.WriteNumber("m3RoughLuma", m3RoughLuma);
+writer.WriteEndObject();

@@ -78,14 +78,23 @@
       <_AibouShaderAssembly Include="@(ReferenceCopyLocalPaths)"
                             Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.AssetType)' != 'native' and '%(ReferenceCopyLocalPaths.Culture)' == ''" />
       <_AibouDxcCompilerInput Include="$(AibouDxcExecutable)" Condition="Exists('$(AibouDxcExecutable)')" />
+      <_AibouShaderContent Include="$(AibouContentRoot)\**\*.aiboushaders;$(AibouContentRoot)\**\*.aiboumat;$(AibouContentRoot)\**\*.aiboumat.json;$(AibouContentRoot)\**\*.aibougraph;$(AibouContentRoot)\**\*.aibougraph.json;$(AibouContentRoot)\**\*.hlsl;$(AibouContentRoot)\**\*.hlsli;$(AibouContentRoot)\**\*.wgsl;$(AibouContentRoot)\**\*.wgsli"
+                          Exclude="$(AibouContentRoot)\**\bin\**;$(AibouContentRoot)\**\obj\**" />
+      <_AibouCookHashInput Include="@(_AibouShaderAssembly);@(_AibouShaderContent)" />
     </ItemGroup>
+    <RemoveDuplicates Inputs="@(_AibouCookHashInput)">
+      <Output TaskParameter="Filtered" ItemName="_AibouCookHashInputDistinct" />
+    </RemoveDuplicates>
+    <GetFileHash Files="@(_AibouCookHashInputDistinct)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_AibouCookHashInputHashed" />
+    </GetFileHash>
     <MakeDir Directories="$(AibouCookOutput)" />
     <MakeDir Directories="$(_AibouCookSource)" Condition="!Exists('$(AibouContentRoot)')" />
     <WriteLinesToFile File="$(AibouCookOutput)\.shader-assemblies"
                       Lines="@(_AibouShaderAssembly->'%(FullPath)')"
                       Overwrite="true" WriteOnlyWhenDifferent="true" />
     <WriteLinesToFile File="$(AibouCookOutput)\.inputs"
-                      Lines="@(AibouSourceContent->'%(FullPath):%(ModifiedTime)');@(AibouCookerAssembly->'%(FullPath):%(ModifiedTime)');@(_AibouDxcCompilerInput->'%(FullPath):%(ModifiedTime)');target=$(AibouCookTarget);backends=$(AibouGraphicsBackends);configuration=$(AibouCookConfiguration);dxc=$(AibouDxcExecutable)"
+                      Lines="@(AibouSourceContent->'%(FullPath):%(ModifiedTime)');@(AibouCookerAssembly->'%(FullPath):%(ModifiedTime)');@(_AibouDxcCompilerInput->'%(FullPath):%(ModifiedTime)');input-hash-version=1;@(_AibouCookHashInputHashed->'%(FullPath):%(FileHash)');target=$(AibouCookTarget);backends=$(AibouGraphicsBackends);configuration=$(AibouCookConfiguration);dxc=$(AibouDxcExecutable)"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true" />
   </Target>

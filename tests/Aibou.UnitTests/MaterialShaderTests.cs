@@ -6,6 +6,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Content.Materials;
 using Aibou.Content.Serialization;
+using Aibou.Core.Reload;
 using Aibou.Core.Memory;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
@@ -168,7 +169,7 @@ public sealed class MaterialShaderTests
         using (var headerReader = new BinaryReader(new MemoryStream(stream.ToArray())))
         {
             _ = headerReader.ReadUInt32();
-            Assert.Equal((ushort)3, headerReader.ReadUInt16());
+            Assert.Equal((ushort)4, headerReader.ReadUInt16());
         }
         Assert.Equal(material.Name, copy.Name);
         Assert.Equal(material.ShadingModel, copy.ShadingModel);
@@ -188,6 +189,7 @@ public sealed class MaterialShaderTests
     [Theory]
     [InlineData((ushort)1)]
     [InlineData((ushort)2)]
+    [InlineData((ushort)3)]
     public void BinaryMaterial_ReadsPreviousSchemasWithoutSurfaceIdentity(ushort version)
     {
         using var stream = new MemoryStream();
@@ -199,6 +201,10 @@ public sealed class MaterialShaderTests
             writer.Write("Legacy");
             writer.Write((int)MaterialShadingModel.PbrMetallicRoughness);
             writer.Write(false);
+            if (version >= 3)
+            {
+                writer.Write(false);
+            }
             writer.Write((int)MaterialBlendMode.Opaque);
             writer.Write(false);
             writer.Write(false);
@@ -215,6 +221,7 @@ public sealed class MaterialShaderTests
         Assert.Equal("Legacy", legacy.Name);
         Assert.Null(legacy.ShaderSurfaceContractId);
         Assert.Null(legacy.ShaderSurfaceId);
+        Assert.Equal(1, legacy.ShaderSurfaceLayoutVersion);
     }
 
     [Fact]
@@ -392,7 +399,7 @@ public sealed class MaterialShaderTests
         Assert.Equal(0.15f, mat.MaxHairShadowDistance);
     }
 
-    private sealed class CountingFakeRhiDevice : IRhiDevice
+    internal sealed class CountingFakeRhiDevice : IRhiDevice
     {
         private uint _nextPipeline = 1;
         public RhiTextureDesc LastTextureDesc { get; private set; }
@@ -456,7 +463,7 @@ public sealed class MaterialShaderTests
         public void Dispose() { }
     }
 
-    private sealed class FakeShaderCompiler : IShaderCompiler
+    internal sealed class FakeShaderCompiler : IShaderCompiler
     {
         public bool FailNext { get; set; }
         public int CompileCount { get; private set; }
@@ -952,7 +959,11 @@ public sealed class MaterialShaderTests
 
         foreach (string surface in surfaces)
         {
-            var virtualIncludes = new Dictionary<string, string>(StringComparer.Ordinal) { ["AibouSurface"] = surface };
+            var virtualIncludes = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["AibouSurface"] = surface,
+                ["AibouSurfaceModule"] = string.Empty
+            };
             foreach ((string passPath, string expectedEntry) in passes)
             {
                 string flattened = pp.Preprocess(passPath, defines, virtualIncludes, emitLineDirectives: false);
@@ -1234,6 +1245,176 @@ public sealed class MaterialShaderTests
     }
 
     [Fact]
+    public void ProfileOverrides_PbrToGeneratedSurfaceCustomProfilePreservesStableIdentityAndCustomRows()
+    {
+        using var harness = new ProfileHarness();
+        (GeneratedShaderModule module, ShaderSurfaceReference surface) = CreateSurfaceModule(layoutVersion: 2);
+        MaterialTemplate target = harness.Registry.RegisterSurface(surface, module);
+        Vector4 baseColor = new(0.8f, 0.6f, 0.4f, 1f);
+        Vector4 customRow = new(0.2f, 0.3f, 0.4f, 0.5f);
+        var sourceMaterial = new AibouMaterial
+        {
+            Name = "SurfaceSource",
+            ShadingModel = MaterialShadingModel.Custom,
+            ShaderSurfaceContractId = surface.ContractAssetId,
+            ShaderSurfaceId = surface.SurfaceId,
+            ShaderSurfaceLayoutVersion = target.SurfaceLayoutVersion
+        };
+        sourceMaterial.SetVector(MaterialParameterNames.BaseColor, baseColor);
+        sourceMaterial.SetVector(MaterialParameterNames.Custom0, customRow);
+        AssetHandle<AibouMaterial> source = harness.Content.RegisterMaterial(sourceMaterial);
+        MaterialInstance original = harness.Registry.Resolve(source, sourceMaterial);
+        Assert.True(harness.Scene.SetMaterial(harness.AvatarA, source));
+
+        MaterialInstance pbr = harness.Overrides.Apply(harness.AvatarA, MaterialRenderProfile.Pbr);
+        Assert.Equal(ShadingModelId.Pbr, pbr.Template.ShadingModel);
+        MaterialInstance custom = harness.Overrides.Apply(
+            harness.AvatarA,
+            MaterialRenderProfile.Custom,
+            surface);
+
+        Assert.Equal(surface, custom.Template.Surface);
+        Assert.Equal(target.SurfaceLayoutVersion, custom.Template.SurfaceLayoutVersion);
+        Assert.Equal(customRow, custom.CustomData[0]);
+        Assert.True(harness.Registry.TryGetInstance(source, out MaterialInstance? originalCached));
+        Assert.Same(original, originalCached);
+        Assert.Equal(baseColor, original.Params.BaseColor);
+        Assert.True(harness.Overrides.Clear(harness.AvatarA));
+        Assert.True(harness.Scene.TryGetInstance(harness.AvatarA, out RenderInstance restored));
+        Assert.Equal(source, restored.Material);
+    }
+
+    [Fact]
+    public void SurfaceReload_UpdatesCompatibleDefaultsPreservesInstanceOverridesAndDestroysOldPipelines()
+    {
+        using var device = new CountingFakeRhiDevice();
+        var compiler = new FakeShaderCompiler();
+        var library = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
+        var registry = new MaterialRegistry(library);
+        ShaderSurfaceParameterDescriptor initialTint = new("Tint", 0, true, 0.1f, 0.2f, 0.3f, 1f);
+        (GeneratedShaderModule initial, ShaderSurfaceReference surface) =
+            CreateSurfaceModule(parameters: [initialTint]);
+        MaterialTemplate template = registry.RegisterSurface(surface, initial);
+
+        AibouMaterial defaultMaterial = new()
+        {
+            Name = "SurfaceDefault",
+            ShaderSurfaceContractId = surface.ContractAssetId,
+            ShaderSurfaceId = surface.SurfaceId
+        };
+        AibouMaterial overriddenMaterial = new()
+        {
+            Name = "SurfaceOverride",
+            ShaderSurfaceContractId = surface.ContractAssetId,
+            ShaderSurfaceId = surface.SurfaceId
+        };
+        Vector4 instanceOverride = new(0.1f, 0.2f, 0.3f, 1f);
+        overriddenMaterial.SetVector("Tint", instanceOverride);
+        MaterialInstance defaultInstance = registry.Resolve(new AssetHandle<AibouMaterial>(1), defaultMaterial);
+        MaterialInstance overriddenInstance = registry.Resolve(new AssetHandle<AibouMaterial>(2), overriddenMaterial);
+
+        PipelineVariantKey key = new(
+            template.Shader.Id,
+            ShaderPassId.Outline,
+            PipelineVariantCache.TargetLayoutOutline,
+            default,
+            default);
+        RhiPipelineHandle previousPipeline = library.Pipelines.Get(key);
+        int previousVersion = template.SurfaceLayoutVersion;
+        Vector4 nextDefault = new(0.4f, 0.5f, 0.6f, 1f);
+        (GeneratedShaderModule replacement, _) = CreateSurfaceModuleLike(
+            initial,
+            hlslSource: "hlsl helper revision two",
+            wgslSource: "wgsl helper revision two",
+            parameters: [new ShaderSurfaceParameterDescriptor("Tint", 0, true, nextDefault.X, nextDefault.Y, nextDefault.Z, nextDefault.W)]);
+
+        Assert.True(registry.TryReloadSurface(surface, replacement, out IReadOnlyList<string> errors), string.Join(Environment.NewLine, errors));
+
+        Assert.Empty(errors);
+        Assert.Same(template.Shader, registry.ResolveSurface(surface));
+        Assert.True(registry.TryGetTemplate(surface, out MaterialTemplate? current));
+        Assert.Same(template, current);
+        Assert.Equal(previousVersion, template.SurfaceLayoutVersion);
+        Assert.Equal(nextDefault, template.DefaultCustomData[0]);
+        Assert.Equal(nextDefault, defaultInstance.CustomData[0]);
+        Assert.Equal(instanceOverride, overriddenInstance.CustomData[0]);
+        Assert.Equal(1, device.PipelineDestroyCount);
+        Assert.NotEqual(previousPipeline, library.Pipelines.Get(key));
+    }
+
+    [Fact]
+    public void SurfaceReload_CompilerFailureRetainsLastGoodStateAndCodeSinkIgnoresIdleChanges()
+    {
+        using var device = new CountingFakeRhiDevice();
+        var compiler = new FakeShaderCompiler();
+        var library = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
+        var registry = new MaterialRegistry(library);
+        (GeneratedShaderModule initial, ShaderSurfaceReference surface) = CreateSurfaceModule();
+        MaterialTemplate template = registry.RegisterSurface(surface, initial);
+        ShaderAsset shader = template.Shader;
+        string sourcePath = ShaderSourcePathResolver.Resolve("Game/Surface", RhiShaderTarget.Hlsl6_6);
+        Assert.True(library.InMemorySources.TryReadSource(sourcePath, out string previousSource));
+
+        PipelineVariantKey key = new(
+            shader.Id,
+            ShaderPassId.Outline,
+            PipelineVariantCache.TargetLayoutOutline,
+            default,
+            default);
+        RhiPipelineHandle previousPipeline = library.Pipelines.Get(key);
+        string? previousFingerprint = shader.HlslSurfaceFingerprint;
+
+        (GeneratedShaderModule replacement, _) = CreateSurfaceModuleLike(
+            initial,
+            hlslSource: "hlsl helper revision that fails",
+            wgslSource: "wgsl helper revision two");
+        compiler.FailNext = true;
+        Assert.False(registry.TryReloadSurface(surface, replacement, out IReadOnlyList<string> errors));
+
+        Assert.NotEmpty(errors);
+        Assert.Contains(errors, static error => error.Contains("Simulated shader compile failure.", StringComparison.Ordinal));
+        Assert.Same(shader, template.Shader);
+        Assert.Equal(previousFingerprint, shader.HlslSurfaceFingerprint);
+        Assert.True(library.InMemorySources.TryReadSource(sourcePath, out string restoredSource));
+        Assert.Equal(previousSource, restoredSource);
+        Assert.Equal(previousPipeline, library.Pipelines.Get(key));
+        Assert.Equal(0, device.PipelineDestroyCount);
+
+        compiler.FailNext = false;
+        Assert.True(registry.TryReloadSurface(surface, replacement, out errors), string.Join(Environment.NewLine, errors));
+        Assert.Empty(errors);
+        Assert.NotEqual(previousPipeline, library.Pipelines.Get(key));
+        Assert.Equal(1, device.PipelineDestroyCount);
+
+        int factoryCalls = 0;
+        IReadOnlyList<string>? callbackErrors = null;
+        IChangeSink sink = registry.CreateSurfaceReloadSink(
+            surface,
+            () =>
+            {
+                factoryCalls++;
+                return replacement;
+            },
+            errorsFromReload => callbackErrors = errorsFromReload);
+        AssetChange idleChange = new(AssetKind.Material, 1, 2);
+        sink.OnAssetChanged(in idleChange);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            sink.OnAssetChanged(in idleChange);
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, factoryCalls);
+        Assert.Null(callbackErrors);
+        Assert.Equal(0, allocated);
+
+        AssetChange codeChange = new(AssetKind.Code, 0, 1);
+        sink.OnAssetChanged(in codeChange);
+        Assert.Equal(1, factoryCalls);
+        Assert.Null(callbackErrors);
+    }
+
+    [Fact]
     public void MaterialCatalog_RejectsForeignAndUnregisteredSurfaceIdentities()
     {
         using var harness = new ProfileHarness();
@@ -1344,46 +1525,61 @@ public sealed class MaterialShaderTests
     }
 
     private static (GeneratedShaderModule Module, ShaderSurfaceReference Surface) CreateSurfaceModule(
-        string? logicalPath = "Game/Surface")
+        string? logicalPath = "Game/Surface",
+        string hlslSource = "hlsl source",
+        string wgslSource = "wgsl source",
+        Guid? contractId = null,
+        Guid? vertexId = null,
+        Guid? pixelId = null,
+        Guid? programId = null,
+        Guid? surfaceId = null,
+        int layoutVersion = 1,
+        IReadOnlyList<ShaderSurfaceParameterDescriptor>? parameters = null)
     {
-        Guid contractId = Guid.NewGuid();
-        Guid vertexId = Guid.NewGuid();
-        Guid pixelId = Guid.NewGuid();
-        Guid programId = Guid.NewGuid();
-        Guid surfaceId = Guid.NewGuid();
+        Guid contractAssetId = contractId ?? Guid.NewGuid();
+        Guid vertexEntryId = vertexId ?? Guid.NewGuid();
+        Guid pixelEntryId = pixelId ?? Guid.NewGuid();
+        Guid programAssetId = programId ?? Guid.NewGuid();
+        Guid surfaceAssetId = surfaceId ?? Guid.NewGuid();
         ShaderInterfaceVariable[] targets = Enumerable.Range(0, 4)
             .Select(index => new ShaderInterfaceVariable(
                 $"Target{index}", $"SV_Target{index}", "float4", index, systemValue: "Target"))
             .ToArray();
         var contract = new ShaderContract(
-            contractId.ToString("D"),
+            contractAssetId.ToString("D"),
             "Game/SurfaceModule",
             ShaderContractKind.Template,
             entries:
             [
-                new ShaderContractEntry(vertexId.ToString("D"), "SurfaceVS", ShaderContractStage.Vertex, new ShaderStageSignature()),
-                new ShaderContractEntry(pixelId.ToString("D"), "SurfacePS", ShaderContractStage.Pixel, new ShaderStageSignature(outputs: targets))
+                new ShaderContractEntry(vertexEntryId.ToString("D"), "SurfaceVS", ShaderContractStage.Vertex, new ShaderStageSignature()),
+                new ShaderContractEntry(pixelEntryId.ToString("D"), "SurfacePS", ShaderContractStage.Pixel, new ShaderStageSignature(outputs: targets))
             ],
             programs:
             [
-                new ShaderProgramDescriptor(programId.ToString("D"), "OutlineProgram", ShaderProgramKind.Graphics,
-                    [vertexId.ToString("D"), pixelId.ToString("D")])
+                new ShaderProgramDescriptor(programAssetId.ToString("D"), "OutlineProgram", ShaderProgramKind.Graphics,
+                    [vertexEntryId.ToString("D"), pixelEntryId.ToString("D")])
             ],
             surfaces:
             [
                 new ShaderSurfaceDescriptor(
-                    surfaceId.ToString("D"),
+                    surfaceAssetId.ToString("D"),
                     "Paint",
-                    [programId.ToString("D")],
+                    [programAssetId.ToString("D")],
                     ShaderSurfaceFamily.Standard,
-                    [new ShaderSurfacePassDescriptor(ShaderSurfacePass.Outline, programId.ToString("D"))])
+                    [new ShaderSurfacePassDescriptor(ShaderSurfacePass.Outline, programAssetId.ToString("D"))],
+                    hasEvaluator: false,
+                    maxDisplacement: 0f,
+                    hasCoverage: false,
+                    hasLightEvaluator: false,
+                    layoutVersion: layoutVersion,
+                    parameters: parameters)
             ],
             logicalPath: logicalPath);
         var module = new GeneratedShaderModule(
             contract.Name,
             [
-                new GeneratedShaderArtifact(ShaderLanguage.Hlsl, "hlsl source", "Surface.hlsl"),
-                new GeneratedShaderArtifact(ShaderLanguage.Wgsl, "wgsl source", "Surface.wgsl")
+                new GeneratedShaderArtifact(ShaderLanguage.Hlsl, hlslSource, "Surface.hlsl"),
+                new GeneratedShaderArtifact(ShaderLanguage.Wgsl, wgslSource, "Surface.wgsl")
             ],
             [
                 new GeneratedShaderEntry("SurfaceVS", ShaderStageKind.Vertex),
@@ -1391,6 +1587,29 @@ public sealed class MaterialShaderTests
             ],
             ShaderFeature.None,
             contract);
-        return (module, new ShaderSurfaceReference(contractId, surfaceId));
+        return (module, new ShaderSurfaceReference(contractAssetId, surfaceAssetId));
+    }
+
+    private static (GeneratedShaderModule Module, ShaderSurfaceReference Surface) CreateSurfaceModuleLike(
+        GeneratedShaderModule source,
+        string hlslSource,
+        string wgslSource,
+        IReadOnlyList<ShaderSurfaceParameterDescriptor>? parameters = null)
+    {
+        ShaderContract contract = source.Contract!;
+        ShaderContractEntry[] entries = contract.Entries.ToArray();
+        ShaderProgramDescriptor[] programs = contract.Programs.ToArray();
+        ShaderSurfaceDescriptor surface = contract.Surfaces.Single();
+        return CreateSurfaceModule(
+            contract.LogicalPath,
+            hlslSource,
+            wgslSource,
+            Guid.Parse(contract.AssetId),
+            Guid.Parse(entries[0].AssetId),
+            Guid.Parse(entries[1].AssetId),
+            Guid.Parse(programs.Single().AssetId),
+            Guid.Parse(surface.AssetId),
+            surface.LayoutVersion,
+            parameters ?? surface.Parameters);
     }
 }

@@ -1,0 +1,12 @@
+{
+  "surface": {
+    "contractId": "6c3d82f4-2e77-44b3-a986-f18c75cf44a9",
+    "surfaceId": "60a410dd-00ae-4624-8e2d-bb159f08cedf"
+  },
+  "textures": { "custom0": "M3Pigment.png" },
+  "params": {
+    "baseColor": [0.8, 0.8, 0.8, 1.0],
+    "metallic": 0.0,
+    "roughness": 0.45
+  }
+}

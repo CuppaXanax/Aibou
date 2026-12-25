@@ -176,7 +176,7 @@ public sealed class ShaderVariantArchive : IShaderCompiler
             throw new InvalidOperationException(
                 $"Shader coverage failed: 1 {_format} variant(s) requested by the renderer are absent from the cooked archive:" +
                 $"{Environment.NewLine}  - {variant}" +
-                $"{Environment.NewLine}Add the missing material/pass/capability to Content\\Shaders.aiboushaders, then recook and republish.");
+                $"{Environment.NewLine}Include the active material and runtime profile switch, pass, and required capability tier in Content\\Shaders.aiboushaders, then recook and republish.");
         }
 
         var result = _compiler.Compile(prepare());

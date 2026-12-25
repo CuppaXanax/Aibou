@@ -59,9 +59,12 @@ namespace Aibou.Shaders.Generator
         string Name,
         int Family,
         EquatableArray<string> ProgramNames,
-        EquatableArray<SurfacePassInfo> Passes);
+        EquatableArray<SurfacePassInfo> Passes,
+        int LayoutVersion = 1,
+        EquatableArray<SurfaceParameterInfo> Parameters = default);
 
     internal sealed record SurfacePassInfo(int Pass, string ProgramName);
+    internal sealed record SurfaceParameterInfo(string Name, int Row, bool IsVector, float X, float Y, float Z, float W);
 
     internal sealed record BindingSetterInfo(
         string Name,
@@ -102,5 +105,7 @@ namespace Aibou.Shaders.Generator
         EquatableArray<string> StableIds = default,
         EquatableArray<EntryArtifactInfo> EntryArtifacts = default,
         EquatableArray<BindingSetterInfo> BindingSetters = default,
-        bool HasRhiBindings = false);
+        bool HasRhiBindings = false,
+        bool HasRenderScene = false,
+        bool HasAibouMaterial = false);
 }

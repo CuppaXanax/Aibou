@@ -129,6 +129,34 @@ public sealed class VulkanMemoryAllocatorTests
         Assert.Equal(0, device.ValidationErrorCount);
     }
 
+    [Fact]
+    [Trait(TestCategory.Name, TestCategory.Gpu)]
+    public void UploadBurstPreservesCopiesAcrossStagingPages()
+    {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
+
+        using VulkanRhiDevice device = new(new VulkanRhiOptions { EnableValidation = true });
+        const int ringSize = 16 * 1024 * 1024;
+        var buffer = device.CreateBuffer(new RhiBufferDesc(ringSize + 4, RhiBufferUsage.CopyDst, RhiHeapType.Default));
+        var bytes = new byte[ringSize];
+        bytes[0] = 17;
+        device.UploadBufferData<byte>(buffer, bytes);
+        device.BeginFrame();
+        device.UploadBufferData<byte>(buffer, [21, 22, 23, 24], ringSize);
+        device.EndFrame();
+        device.WaitIdle();
+        byte[] result = new byte[4];
+        Assert.True(device.TryReadbackBuffer(buffer, result));
+        Assert.Equal(17, result[0]);
+        Assert.True(device.TryReadbackBuffer(buffer, result, ringSize));
+        Assert.Equal(new byte[] { 21, 22, 23, 24 }, result);
+        device.DestroyBuffer(buffer);
+        Assert.Equal(0, device.ValidationErrorCount);
+    }
+
     private sealed class Backend : IVulkanMemoryBackend
     {
         internal List<(ulong Size, uint Type, VulkanMemoryKind Kind, ulong Dedicated)> Requests { get; } = [];

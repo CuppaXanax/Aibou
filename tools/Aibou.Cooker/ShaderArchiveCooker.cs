@@ -178,6 +178,17 @@ internal sealed class ShaderArchiveCooker :
     private const string DefaultSourcePath = "Aibou.Default.aiboushaders";
     private static readonly IReadOnlyCollection<string> AggregateTypes =
         Array.AsReadOnly(new[] { "material", "shader-source", "shader-graph" });
+    private static readonly HashSet<string> SupportedSurfaceTextureSlots = new(StringComparer.OrdinalIgnoreCase)
+    {
+        MaterialParameterNames.BaseColor,
+        MaterialParameterNames.Normal,
+        MaterialParameterNames.MetalRough,
+        MaterialParameterNames.Emissive,
+        MaterialParameterNames.Ramp,
+        MaterialParameterNames.Ilm,
+        MaterialParameterNames.SdfFace,
+        MaterialParameterNames.Custom0
+    };
     private static readonly byte[] DefaultSource = "{}"u8.ToArray();
 
     private readonly string? _dxcPath;
@@ -188,7 +199,7 @@ internal sealed class ShaderArchiveCooker :
 
     public string Name => nameof(ShaderArchiveCooker);
     public string AssetType => "shader-archive";
-    public int Version => 8;
+    public int Version => 11;
     public IReadOnlyCollection<string> AggregateAssetTypes => AggregateTypes;
     public string SyntheticSourcePath => DefaultSourcePath;
     public ReadOnlyMemory<byte> SyntheticSourceBytes => DefaultSource;
@@ -309,7 +320,7 @@ internal sealed class ShaderArchiveCooker :
                         $"Shader surface '{descriptor.Name}' ({descriptor.AssetId}) has no resolvable generated module.");
                 }
 
-                catalog.RegisterSurface(surface, module);
+                ShaderAsset shader = catalog.RegisterSurface(surface, module);
             }
         }
 
@@ -352,6 +363,17 @@ internal sealed class ShaderArchiveCooker :
                         $"Material '{path}' references unknown shader surface '{surface.ContractAssetId:D}/{surface.SurfaceId:D}'.");
                 }
 
+                if (!_gameShaders.TryResolveSurface(
+                        surface,
+                        out _,
+                        out ShaderSurfaceDescriptor? surfaceDescriptor,
+                        out _) ||
+                    surfaceDescriptor is null)
+                {
+                    throw new InvalidDataException(
+                        $"Material '{path}' references shader surface '{surface.ContractAssetId:D}/{surface.SurfaceId:D}' that is not present in the referenced shader libraries.");
+                }
+                ValidateSurfaceMaterial(path, dto, surfaceDescriptor);
                 shader = surfaceShader;
             }
             else if (!shaderByGraphId.TryGetValue(dto.Template ?? string.Empty, out shader!) &&
@@ -533,6 +555,99 @@ internal sealed class ShaderArchiveCooker :
         foreach (ShaderAsset shader in shaders)
         {
             yield return ($"Custom:{shader.Name}", shader);
+        }
+    }
+
+    internal static void ValidateSurfaceMaterial(
+        string materialPath,
+        MaterialAssetDto material,
+        ShaderSurfaceDescriptor surface)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(materialPath);
+        ArgumentNullException.ThrowIfNull(material);
+        ArgumentNullException.ThrowIfNull(surface);
+
+        MaterialAssetSurfaceDto reference = material.Surface
+            ?? throw new InvalidDataException($"Material '{materialPath}' does not specify a shader surface.");
+        if (reference.LayoutVersion != surface.LayoutVersion)
+        {
+            throw new InvalidDataException(
+                $"Material '{materialPath}' is incompatible with shader surface '{surface.Name}': " +
+                $"surface.layoutVersion is {reference.LayoutVersion}, but the referenced library requires {surface.LayoutVersion}. " +
+                "Update the material layout version or use a matching shader library, then recook and republish.");
+        }
+
+        Dictionary<string, ShaderSurfaceParameterDescriptor> parameters =
+            surface.Parameters.ToDictionary(static parameter => parameter.Name, StringComparer.OrdinalIgnoreCase);
+        if (material.Scalars is not null)
+        {
+            ValidateScalarParameters("scalars", material.Scalars);
+        }
+        if (material.Custom is not null)
+        {
+            ValidateScalarParameters("custom", material.Custom);
+        }
+        if (material.Vectors is not null)
+        {
+            foreach ((string name, float[] values) in material.Vectors)
+            {
+                if (!parameters.TryGetValue(name, out ShaderSurfaceParameterDescriptor? parameter))
+                {
+                    continue;
+                }
+                if (!parameter.IsVector)
+                {
+                    throw new InvalidDataException(
+                        $"Material '{materialPath}' field 'vectors.{name}' is a vector, but shader surface '{surface.Name}' declares it as a scalar in row {parameter.Row}.");
+                }
+                if (values is not { Length: 4 } || values.Any(static value => !float.IsFinite(value)))
+                {
+                    throw new InvalidDataException(
+                        $"Material '{materialPath}' field 'vectors.{name}' must contain four finite values for shader surface '{surface.Name}'.");
+                }
+            }
+        }
+
+        if (material.Textures is not null)
+        {
+            foreach ((string name, string value) in material.Textures)
+            {
+                bool isCustom0 = string.Equals(name, MaterialParameterNames.Custom0, StringComparison.OrdinalIgnoreCase);
+                if (!string.IsNullOrWhiteSpace(value) &&
+                    (!SupportedSurfaceTextureSlots.Contains(name) || (isCustom0 && !surface.UsesCustom0Texture)))
+                {
+                    string supportedResources = string.Join(
+                        ", ",
+                        SupportedSurfaceTextureSlots
+                            .Where(slot => !string.Equals(slot, MaterialParameterNames.Custom0, StringComparison.OrdinalIgnoreCase) ||
+                                surface.UsesCustom0Texture)
+                            .Order(StringComparer.OrdinalIgnoreCase));
+                    throw new InvalidDataException(
+                        $"Material '{materialPath}' binds unsupported texture resource '{name}' to shader surface '{surface.Name}'. " +
+                        $"Supported renderer resources are: {supportedResources}.");
+                }
+            }
+        }
+
+        void ValidateScalarParameters(string field, Dictionary<string, float> values)
+        {
+            foreach ((string name, float value) in values)
+            {
+                if (!parameters.TryGetValue(name, out ShaderSurfaceParameterDescriptor? parameter))
+                {
+                    continue;
+                }
+                if (parameter.IsVector)
+                {
+                    throw new InvalidDataException(
+                        $"Material '{materialPath}' field '{field}.{name}' is a scalar, but shader surface '{surface.Name}' declares it as a vector in row {parameter.Row}.");
+                }
+                if (!float.IsFinite(value))
+                {
+                    throw new InvalidDataException(
+                        $"Material '{materialPath}' field '{field}.{name}' must be finite for shader surface '{surface.Name}'.");
+                }
+            }
         }
     }
 

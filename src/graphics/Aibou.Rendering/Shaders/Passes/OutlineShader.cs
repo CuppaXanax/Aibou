@@ -1,9 +1,9 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
+using static Aibou.Rendering.Shaders.Modules.CoverageModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.CsmModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.PbrModule;
 using static Aibou.Rendering.Shaders.Modules.VertexFactoryModule;
-using static Aibou.Rendering.Shaders.Passes.ForwardShadingModule;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders.Passes;
@@ -12,10 +12,11 @@ namespace Aibou.Rendering.Shaders.Passes;
 /// Renders an extruded, front-face-culled outline hull around selected opaque meshes.
 /// </summary>
 [AibouShader("Outline", LogicalPath = "Passes/Outline", Template = true)]
+[ShaderInclude("AibouSurfaceModule", IsSystem = true)]
 internal static partial class OutlineShader
 {
     /// <summary>
-    /// Extrudes a skinned or morphed vertex along its normal.
+    /// Extrudes a skinned, morphed, and optionally displaced vertex along its normal.
     /// </summary>
     /// <param name="input">The source vertex.</param>
     /// <param name="vertexId">The source vertex index.</param>
@@ -28,6 +29,8 @@ internal static partial class OutlineShader
         ObjectData obj = objectData[objectIndex];
         Float3 localPos = input.Position;
         Float3 prevLocalPos = localPos;
+        Float3 modifierNormal = input.Normal;
+        Float3 prevModifierNormal = modifierNormal;
         Float3 localNormal = smoothedNormals[vertexId].xyz;
         if (Dot(localNormal, localNormal) < 0.0001f)
         {
@@ -35,18 +38,36 @@ internal static partial class OutlineShader
         }
 
         Float3 prevLocalNormal = localNormal;
+        bool hasMotionHistory = obj.HasMotionHistory != 0u;
 
         if (ShaderDefines.IsDefined("AIBOU_MORPH"))
         {
             MorphDelta delta = EvaluateMorphs(obj, vertexId, drawConst.MorphVertexCount);
             localPos += delta.Position;
             prevLocalPos += delta.PreviousPosition;
+            modifierNormal += delta.Normal;
+            prevModifierNormal += delta.PreviousNormal;
             localNormal += delta.Normal;
             prevLocalNormal += delta.PreviousNormal;
+        }
+        localPos = ApplyVertexModifier(
+            input.Position, localPos, Normalize(modifierNormal), input.TexCoord, frameConst.LocalLightCounts.z,
+            obj.MaterialCustom[0], obj.MaterialCustom[1], obj.MaterialCustom[2], obj.MaterialCustom[3]);
+        if (hasMotionHistory)
+        {
+            prevLocalPos = ApplyVertexModifier(
+                input.Position, prevLocalPos, Normalize(prevModifierNormal), input.TexCoord, frameConst.LocalLightCounts.w,
+                obj.MaterialCustom[0], obj.MaterialCustom[1], obj.MaterialCustom[2], obj.MaterialCustom[3]);
+        }
+        else
+        {
+            prevLocalPos = localPos;
+            prevLocalNormal = localNormal;
         }
 
         Float3 skinnedPos = localPos;
         Float3 skinnedNormal = Normalize(localNormal);
+        Float4x4 skinCurr = default;
         uint boneCount = 0u;
         uint boneBase = 0u;
         bool hasExtras = obj.FaceLightDirection.w > 0.5f;
@@ -54,7 +75,7 @@ internal static partial class OutlineShader
         {
             boneCount = obj.BoneCount > 0u ? obj.BoneCount : drawConst.BoneCount;
             boneBase = obj.BoneCount > 0u ? obj.BoneBaseIndex : 0u;
-            Float4x4 skinCurr = ComputeSkinCurrWithExtras(input.Bones, input.Weights, boneBase, boneCount, vertexId, hasExtras);
+            skinCurr = ComputeSkinCurrWithExtras(input.Bones, input.Weights, boneBase, boneCount, vertexId, hasExtras);
             skinnedPos = Mul(skinCurr, new Float4(localPos, 1.0f)).xyz;
             skinnedNormal = Mul(skinCurr, new Float4(skinnedNormal, 0.0f)).xyz;
         }
@@ -84,7 +105,15 @@ internal static partial class OutlineShader
             Float3 prevSkinNormal = Normalize(prevLocalNormal);
             if (ShaderDefines.IsDefined("AIBOU_SKINNED"))
             {
-                Float4x4 skinPrev = ComputeSkinPrevWithExtras(input.Bones, input.Weights, boneBase, boneCount, vertexId, hasExtras);
+                Float4x4 skinPrev = default;
+                if (hasMotionHistory)
+                {
+                    skinPrev = ComputeSkinPrevWithExtras(input.Bones, input.Weights, boneBase, boneCount, vertexId, hasExtras);
+                }
+                else
+                {
+                    skinPrev = skinCurr;
+                }
                 prevSkinnedPos = Mul(skinPrev, new Float4(prevLocalPos, 1.0f)).xyz;
                 prevSkinNormal = Mul(skinPrev, new Float4(prevSkinNormal, 0.0f)).xyz;
             }
@@ -151,8 +180,11 @@ internal static partial class OutlineShader
         ObjectData obj = objectData[input.ObjectIndex];
         if (ShaderDefines.IsDefined("AIBOU_ALPHA_TEST"))
         {
-            float alpha = input.Alpha * AibouSampleBaseColorTexture(input.TexCoord).w;
-            ApplyAlphaTest(alpha);
+            ApplyBaseColorCoverageCutout(input.TexCoord);
+        }
+        else if (ShaderDefines.IsDefined("AIBOU_COVERAGE"))
+        {
+            ApplyBaseColorCoverageCutout(input.TexCoord);
         }
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz,
             lightingConst.CameraForward.xyz), 0.001f);

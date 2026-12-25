@@ -33,6 +33,7 @@ public sealed class RenderScene
     private int _freeTop;
     private int _highWater;
     private int _activeCount;
+    private uint _motionHistoryResetVersion;
 
     /// <summary>The camera.</summary>
     public CameraState Camera = CameraState.CreateDefault();
@@ -166,6 +167,7 @@ public sealed class RenderScene
     public int Capacity => _instances.Length;
     /// <summary>Gets the active instance count.</summary>
     public int ActiveInstanceCount => _activeCount;
+    internal uint MotionHistoryResetVersion => _motionHistoryResetVersion;
 
     internal void ValidateFrameCapacities()
     {
@@ -242,6 +244,7 @@ public sealed class RenderScene
             Material = material,
             WorldMatrix = worldMatrix,
             PreviousWorldMatrix = worldMatrix,
+            HasMotionHistory = false,
             Deformation = deformation,
             LodBias = lodBias,
             LastSelectedLod = 0,
@@ -272,7 +275,7 @@ public sealed class RenderScene
         return true;
     }
 
-    /// <summary>Updates transform.</summary>
+    /// <summary>Updates the current transform while preserving the previous rendered transform for motion vectors.</summary>
     public bool UpdateTransform(uint instanceId, in Matrix4x4 newWorldMatrix)
     {
         if (!TryResolveSlot(instanceId, out int slot))
@@ -280,9 +283,55 @@ public sealed class RenderScene
             return false;
         }
 
-        _instances[slot].PreviousWorldMatrix = _instances[slot].WorldMatrix;
         _instances[slot].WorldMatrix = newWorldMatrix;
         return true;
+    }
+
+    /// <summary>Moves an instance without generating motion from its previous rendered pose.</summary>
+    public bool TeleportInstance(uint instanceId, in Matrix4x4 newWorldMatrix)
+    {
+        if (!TryResolveSlot(instanceId, out int slot))
+        {
+            return false;
+        }
+
+        ref RenderInstance instance = ref _instances[slot];
+        instance.WorldMatrix = newWorldMatrix;
+        instance.PreviousWorldMatrix = newWorldMatrix;
+        instance.HasMotionHistory = false;
+        return true;
+    }
+
+    /// <summary>Invalidates temporal motion history for all instances, for example after a camera cut or scene restore.</summary>
+    public void ResetMotionHistory()
+    {
+        _motionHistoryResetVersion++;
+        for (int i = 0; i < _highWater; i++)
+        {
+            ref RenderInstance instance = ref _instances[i];
+            if (!instance.Active)
+            {
+                continue;
+            }
+
+            instance.PreviousWorldMatrix = instance.WorldMatrix;
+            instance.HasMotionHistory = false;
+        }
+    }
+
+    internal void CommitRenderedMotionHistory()
+    {
+        for (int i = 0; i < _highWater; i++)
+        {
+            ref RenderInstance instance = ref _instances[i];
+            if (!instance.Active)
+            {
+                continue;
+            }
+
+            instance.PreviousWorldMatrix = instance.WorldMatrix;
+            instance.HasMotionHistory = true;
+        }
     }
 
     /// <summary>Sets the view mask.</summary>
@@ -312,6 +361,94 @@ public sealed class RenderScene
 
         _instances[slot].Material = material;
         return true;
+    }
+
+    /// <summary>Overrides one named custom material vector for a render instance.</summary>
+    /// <param name="instanceId">The render instance identifier.</param>
+    /// <param name="parameterName">A custom parameter name: <c>custom0</c> through <c>custom3</c>.</param>
+    /// <param name="value">The override value for the parameter's Float4 row.</param>
+    /// <returns><see langword="true"/> if the instance exists; otherwise <see langword="false"/>.</returns>
+    public bool SetMaterialCustomVector(uint instanceId, string parameterName, Vector4 value)
+    {
+        int row = GetMaterialCustomRow(parameterName);
+        if (!TryResolveSlot(instanceId, out int slot))
+        {
+            return false;
+        }
+
+        ref RenderInstance instance = ref _instances[slot];
+        instance.MaterialCustomOverrides[row] = value;
+        byte bit = (byte)(1 << row);
+        instance.MaterialCustomOverrideMask |= bit;
+        instance.MaterialCustomScalarOverrideMask &= (byte)~bit;
+        return true;
+    }
+
+    /// <summary>Overrides the X component of one named custom material row for a render instance.</summary>
+    /// <param name="instanceId">The render instance identifier.</param>
+    /// <param name="parameterName">A custom parameter name: <c>custom0</c> through <c>custom3</c>.</param>
+    /// <param name="value">The scalar override for the row's X component.</param>
+    /// <returns><see langword="true"/> if the instance exists; otherwise <see langword="false"/>.</returns>
+    public bool SetMaterialCustomScalar(uint instanceId, string parameterName, float value)
+    {
+        int row = GetMaterialCustomRow(parameterName);
+        if (!TryResolveSlot(instanceId, out int slot))
+        {
+            return false;
+        }
+
+        ref RenderInstance instance = ref _instances[slot];
+        Vector4 rowValue = instance.MaterialCustomOverrides[row];
+        rowValue.X = value;
+        instance.MaterialCustomOverrides[row] = rowValue;
+        byte bit = (byte)(1 << row);
+        instance.MaterialCustomOverrideMask |= bit;
+        instance.MaterialCustomScalarOverrideMask |= bit;
+        return true;
+    }
+
+    /// <summary>Clears one named custom material override, restoring the material's resolved value for that row.</summary>
+    /// <param name="instanceId">The render instance identifier.</param>
+    /// <param name="parameterName">A custom parameter name: <c>custom0</c> through <c>custom3</c>.</param>
+    /// <returns><see langword="true"/> if the instance exists; otherwise <see langword="false"/>.</returns>
+    public bool ClearMaterialCustomOverride(uint instanceId, string parameterName)
+    {
+        int row = GetMaterialCustomRow(parameterName);
+        if (!TryResolveSlot(instanceId, out int slot))
+        {
+            return false;
+        }
+
+        ref RenderInstance instance = ref _instances[slot];
+        byte bit = (byte)(1 << row);
+        instance.MaterialCustomOverrides[row] = Vector4.Zero;
+        instance.MaterialCustomOverrideMask &= (byte)~bit;
+        instance.MaterialCustomScalarOverrideMask &= (byte)~bit;
+        return true;
+    }
+
+    private static int GetMaterialCustomRow(string parameterName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(parameterName);
+        if (string.Equals(parameterName, MaterialParameterNames.Custom0, StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+        if (string.Equals(parameterName, MaterialParameterNames.Custom1, StringComparison.OrdinalIgnoreCase))
+        {
+            return 1;
+        }
+        if (string.Equals(parameterName, MaterialParameterNames.Custom2, StringComparison.OrdinalIgnoreCase))
+        {
+            return 2;
+        }
+        if (string.Equals(parameterName, MaterialParameterNames.Custom3, StringComparison.OrdinalIgnoreCase))
+        {
+            return 3;
+        }
+        throw new ArgumentException(
+            $"Custom material parameter '{parameterName}' is not one of '{MaterialParameterNames.Custom0}' through '{MaterialParameterNames.Custom3}'.",
+            nameof(parameterName));
     }
 
     /// <summary>Attempts to get instance.</summary>

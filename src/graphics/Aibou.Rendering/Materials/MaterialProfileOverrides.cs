@@ -92,14 +92,23 @@ public sealed class MaterialProfileOverrides : IDisposable
             throw new ArgumentException($"Unknown material render profile {(int)profile}.", nameof(profile));
         }
 
+        string? resolvedCustomTemplate = profile == MaterialRenderProfile.Custom
+            ? ValidateCustomTemplate(customTemplate)
+            : customTemplate;
+        MaterialTemplate? customSurfaceTemplate = profile == MaterialRenderProfile.Custom &&
+            _registry.TryGetTemplate(resolvedCustomTemplate!, out MaterialTemplate? resolvedTemplate) &&
+            resolvedTemplate?.Surface is not null
+                ? resolvedTemplate
+                : null;
+
         string derivedKey = profile switch
         {
             MaterialRenderProfile.Pbr => PbrKey,
-            MaterialRenderProfile.Custom => "custom:" + ValidateCustomTemplate(customTemplate),
+            MaterialRenderProfile.Custom => "custom:" + resolvedCustomTemplate,
             _ => ToonKey
         };
 
-        return ApplyCore(instanceId, profile, subsurface, derivedKey, customTemplate);
+        return ApplyCore(instanceId, profile, subsurface, derivedKey, resolvedCustomTemplate, customSurfaceTemplate);
     }
 
     /// <summary>
@@ -131,7 +140,7 @@ public sealed class MaterialProfileOverrides : IDisposable
         }
 
         string derivedKey = $"surface:{customSurface.ContractAssetId:D}:{customSurface.SurfaceId:D}";
-        return ApplyCore(instanceId, profile, subsurface, derivedKey, template.Name);
+        return ApplyCore(instanceId, profile, subsurface, derivedKey, template.Name, template);
     }
 
     /// <summary>Applies a custom material profile by stable bounded shader graph asset identity.</summary>
@@ -156,7 +165,7 @@ public sealed class MaterialProfileOverrides : IDisposable
 
         _ = _registry.RegisterGraph(customGraph);
         string derivedKey = $"graph:{customGraph.AssetId}";
-        return ApplyCore(instanceId, profile, subsurface, derivedKey, customGraph.AssetId);
+        return ApplyCore(instanceId, profile, subsurface, derivedKey, customGraph.AssetId, customSurfaceTemplate: null);
     }
 
     private MaterialInstance ApplyCore(
@@ -164,7 +173,8 @@ public sealed class MaterialProfileOverrides : IDisposable
         MaterialRenderProfile profile,
         ToonSubsurfaceSettings? subsurface,
         string derivedKey,
-        string? customTemplate)
+        string? customTemplate,
+        MaterialTemplate? customSurfaceTemplate)
     {
         if (!_scene.TryGetInstance(instanceId, out RenderInstance renderInstance))
         {
@@ -189,7 +199,7 @@ public sealed class MaterialProfileOverrides : IDisposable
             AssetHandle<AibouMaterial> handle = default;
             try
             {
-                AibouMaterial derived = CreateDerived(source, profile, customTemplate);
+                AibouMaterial derived = CreateDerived(source, profile, customTemplate, customSurfaceTemplate);
                 handle = _content.RegisterMaterial(derived);
                 if (!_content.Retain(handle))
                 {
@@ -340,7 +350,11 @@ public sealed class MaterialProfileOverrides : IDisposable
         return customTemplate;
     }
 
-    private static AibouMaterial CreateDerived(AibouMaterial source, MaterialRenderProfile profile, string? customTemplate)
+    private static AibouMaterial CreateDerived(
+        AibouMaterial source,
+        MaterialRenderProfile profile,
+        string? customTemplate,
+        MaterialTemplate? customSurfaceTemplate)
     {
         bool toon = profile is MaterialRenderProfile.MToonUnlit or MaterialRenderProfile.MToonLit
             or MaterialRenderProfile.ToonSubsurface or MaterialRenderProfile.ToonSubsurfaceProfile;
@@ -359,6 +373,15 @@ public sealed class MaterialProfileOverrides : IDisposable
                 MaterialRenderProfile.Custom => customTemplate,
                 _ => "Aibou/MToon"
             },
+            ShaderSurfaceContractId = profile == MaterialRenderProfile.Custom
+                ? customSurfaceTemplate?.Surface?.ContractAssetId
+                : null,
+            ShaderSurfaceId = profile == MaterialRenderProfile.Custom
+                ? customSurfaceTemplate?.Surface?.SurfaceId
+                : null,
+            ShaderSurfaceLayoutVersion = profile == MaterialRenderProfile.Custom
+                ? customSurfaceTemplate?.SurfaceLayoutVersion ?? 1
+                : 1,
             BlendMode = source.BlendMode,
             CullMode = source.CullMode,
             DoubleSided = source.DoubleSided,

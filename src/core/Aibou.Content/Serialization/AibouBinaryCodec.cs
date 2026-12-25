@@ -18,7 +18,7 @@ public static partial class AibouBinaryCodec
     private const byte GeneratedComponentAssetType = 127;
     /// <summary>The constant current schema version value.</summary>
     public const ushort CurrentSchemaVersion = 2;
-    private const ushort CurrentMaterialSchemaVersion = 3;
+    private const ushort CurrentMaterialSchemaVersion = 4;
     private const ushort MinimumSupportedSchemaVersion = 1;
 
     /// <summary>Writes a generated component codec as a framed cooked asset.</summary>
@@ -79,6 +79,12 @@ public static partial class AibouBinaryCodec
     /// <param name="material">Material to serialize.</param>
     public static void WriteMaterial(Stream stream, AibouMaterial material)
     {
+        if (material.ShaderSurfaceLayoutVersion < 1)
+        {
+            throw new InvalidDataException(
+                $"Material field 'surface.layoutVersion' must be at least 1, but was {material.ShaderSurfaceLayoutVersion}.");
+        }
+
         using var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
         writer.Write(Magic);
         writer.Write(CurrentMaterialSchemaVersion);
@@ -101,6 +107,7 @@ public static partial class AibouBinaryCodec
             writer.Write(material.ShaderSurfaceContractId!.Value.ToByteArray());
             writer.Write(material.ShaderSurfaceId!.Value.ToByteArray());
         }
+        writer.Write(material.ShaderSurfaceLayoutVersion);
 
         writer.Write((int)material.BlendMode);
         writer.Write(material.CullMode.HasValue);
@@ -177,6 +184,13 @@ public static partial class AibouBinaryCodec
             surfaceContractId = new Guid(ReadExactBytes(reader, 16));
             surfaceId = new Guid(ReadExactBytes(reader, 16));
         }
+        int surfaceLayoutVersion = version >= 4 ? reader.ReadInt32() : 1;
+        if (surfaceLayoutVersion < 1)
+        {
+            throw new InvalidDataException(
+                $"Material field 'surface.layoutVersion' must be at least 1, but was {surfaceLayoutVersion}.");
+        }
+
         var blend = (MaterialBlendMode)reader.ReadInt32();
         MaterialCullMode? cull = reader.ReadBoolean() ? (MaterialCullMode)reader.ReadInt32() : null;
         bool doubleSided = reader.ReadBoolean();
@@ -195,6 +209,7 @@ public static partial class AibouBinaryCodec
             ShaderTemplate = shader,
             ShaderSurfaceContractId = surfaceContractId,
             ShaderSurfaceId = surfaceId,
+            ShaderSurfaceLayoutVersion = surfaceLayoutVersion,
             BlendMode = blend,
             CullMode = cull,
             DoubleSided = doubleSided,

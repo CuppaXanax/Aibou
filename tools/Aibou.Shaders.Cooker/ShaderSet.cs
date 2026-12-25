@@ -384,6 +384,13 @@ public sealed class ShaderSet
                     "pass",
                     $"Pass '{pass.Pass}' is a compute program and is not a standard material pipeline choice.");
             }
+            if (pass.Pass == ShaderPassId.MeshletForward &&
+                HasUnsupportedMeshletSurfaceHooks(material.Shader))
+            {
+                return ShaderVariantPlanCandidate.Exclude(
+                    "pass",
+                    $"MeshletForward is omitted for shader '{material.Shader.Name}' because it has unsupported surface hooks or an evaluator.");
+            }
             if (!Supports(tier.Capabilities, ToCapabilities(passSource.RequiredFeatures)))
             {
                 return ShaderVariantPlanCandidate.Exclude(
@@ -470,6 +477,7 @@ public sealed class ShaderSet
                 {
                     continue;
                 }
+                ValidateSurfaceHooksForPass(shader, extra.Key.Pass);
 
                 ShaderPermutationKey permutation = ShaderVariantPlanner.Normalize(
                     extra.Key.Permutation.FeatureFlags,
@@ -508,6 +516,7 @@ public sealed class ShaderSet
                 }
                 if (IsDeclared(extra.RequiredCapabilities | ToCapabilities(pass.RequiredFeatures)))
                 {
+                    ValidateSurfaceHooksForPass(shader, extra.Key.Pass);
                     ShaderPermutationKey permutation = ShaderVariantPlanner.Normalize(
                         extra.Key.Permutation.FeatureFlags,
                         extra.Key.Permutation.ShadingModelId,
@@ -636,6 +645,20 @@ public sealed class ShaderSet
 
     private static bool Supports(ShaderCapabilityFlags available, ShaderCapabilityFlags required) =>
         (available & required) == required;
+
+    private static bool HasUnsupportedMeshletSurfaceHooks(ShaderAsset shader) =>
+        shader.HasEvaluator || shader.MaxDisplacement > 0f || shader.HasCoverage || shader.HasLightEvaluator;
+
+    private static void ValidateSurfaceHooksForPass(
+        ShaderAsset shader,
+        ShaderPassId pass)
+    {
+        if (pass == ShaderPassId.MeshletForward && HasUnsupportedMeshletSurfaceHooks(shader))
+        {
+            throw new InvalidOperationException(
+                $"Shader '{shader.Name}' has a surface or light evaluator, displacement, or coverage hook, but the MeshletForward pass does not support them.");
+        }
+    }
 
     private static T[] ToBoundedArray<T>(IEnumerable<T> source, string axis)
     {

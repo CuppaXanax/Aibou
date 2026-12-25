@@ -2,9 +2,9 @@
 
 ## Status
 
-Accepted direction. Implementation open. **Finish waves S1-S6 before starting
-the next major engine refactors.** The [delivery plan](#delivery-plan) is the
-checklist of record. An accepted ADR is not evidence that a wave has shipped.
+Accepted direction. Engine refactors may proceed. The [delivery plan](#delivery-plan)
+tracks implementation. [S6.3 and S6.4](../../TODO.md#shader-sdk-release-evidence)
+remain open for release certification only.
 
 Amends [ADR-0028](ADR-0028-package-first-game-toolchain.md) on shader discovery,
 backend selection and runtime archive ownership. Retain the package-first SDK,
@@ -381,14 +381,9 @@ pipeline or require backend knowledge in ordinary game code.
   analyzers and layering tests. Reject game-side artifact selection, physical
   binding duplication, undeclared variants and packaged compiler registration.
   Keep explicit low-level compiler and RHI tests.
-- [ ] **S6.3 Package CI:** Install the packed SDK outside the checkout. Cover
-  direct cook, normal publish, no-build publish, trimmed/AOT consumers and
-  compiler-free replay on Windows D3D12 and Vulkan, Linux Vulkan and browser
-  WebGPU. Check shader-only games, referenced libraries and negative cases.
-- [ ] **S6.4 Release evidence:** Compare ClayFace rest, stretch/pin and look
-  modes; animated material, mixed-capability compute and browser fixtures.
-  Record pixel tolerances, allocations, variant counts, archive size, cook
-  duration and pipeline counts. Set reviewed regression budgets in CI.
+
+Track [S6.3 Package CI and S6.4 Release evidence](../../TODO.md#shader-sdk-release-evidence)
+in the release backlog.
 
 **S6 evidence and remaining gates.** The [migration map](../jam.md#s61-api-migration-map)
 distinguishes generated entry and program references from diagnostic labels.
@@ -420,13 +415,13 @@ fixture pixels in each of the three browser publishes. All eight ClayFace
 captures matched the pre-migration PNGs byte-for-byte. The seven measured
 scenarios seeded [proposals](../../tests/release-evidence/budgets.json),
 not approved limits. Native Linux Vulkan and review of repeat measurements
-on the release runners remain open. Keep the refactor hold.
+on the release runners remain open.
 
 **Exit:** All prior gates run against the final API and installed SDK. Use
 [ADR-0033](ADR-0033-golden-image-tests.md) for engine-owned image comparisons;
 keep game smoke captures separate. Software-only runs do not certify native
 Vulkan or browser behavior. A missing required runner is an open gate, not a
-pass. Only then mark this initiative complete and release the refactor hold.
+pass. Only then mark release certification complete.
 
 ## Consequences and rejected alternatives
 

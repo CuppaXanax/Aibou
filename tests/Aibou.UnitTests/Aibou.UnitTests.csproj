@@ -80,8 +80,10 @@
     <ProjectReference Include="..\..\src\dev\Aibou.GameTest.Rendering\Aibou.GameTest.Rendering.csproj" />
     <ProjectReference Include="..\..\src\ui\Aibou.Surfaces\Aibou.Surfaces.csproj" />
     <ProjectReference Include="..\..\src\ui\Aibou.UI\Aibou.UI.csproj" />
+    <ProjectReference Include="GeneratedGlazeFixture\GeneratedGlazeFixture.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Remove="GeneratedGlazeFixture\**\*.cs" />
     <None Update="assets\generated-feature.asset" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\VectorLottieSubset.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\platform-accessibility-tree.json;Fixtures\platform-web-dom-tree.json" CopyToOutputDirectory="PreserveNewest" />
