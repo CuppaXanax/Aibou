@@ -1,11 +1,19 @@
+using System.Runtime.InteropServices;
 using Aibou.Content.Importers;
 using Aibou.Content.VirtualGeometry;
+using Aibou.Rendering.VirtualGeometry;
 using Xunit;
 
 namespace Aibou.UnitTests;
 
 public sealed class VirtualGeometryDagTests
 {
+    [Fact]
+    public void VisibilityConstantsRemainFortyWordsForShaderLayout()
+    {
+        Assert.Equal(40 * sizeof(uint), Marshal.SizeOf<VisBufferConstants>());
+    }
+
     [Fact]
     public async Task ClusterDagBuilder_ProducesMonotonicMultiLevelHierarchyAndValidCuts()
     {

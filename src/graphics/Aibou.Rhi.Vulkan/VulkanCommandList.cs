@@ -773,11 +773,20 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
         VulkanRhiDevice.TextureResource destination = _owner.GetTexture(dst);
         VulkanRhiDevice.TextureResource source = _owner.GetTexture(src);
         if (destination.Width != source.Width || destination.Height != source.Height
-            || destination.Format != source.Format || destination.ArraySize != source.ArraySize
-            || (destination.Usage & VulkanNative.ImageTransferDst) == 0
-            || (source.Usage & VulkanNative.ImageTransferSrc) == 0)
+            || destination.Format != source.Format || destination.ArraySize != source.ArraySize)
         {
-            throw new ArgumentException("Texture copies require matching dimensions, format, layers, and transfer usages.");
+            throw new ArgumentException("Texture copies require matching dimensions, format, and layers.");
+        }
+
+        if ((destination.Usage & VulkanNative.ImageTransferDst) == 0)
+        {
+            throw new NotSupportedException(
+                "The Vulkan destination image lacks transfer-destination usage. Swapchain images permit copies only when the surface advertises this usage.");
+        }
+
+        if ((source.Usage & VulkanNative.ImageTransferSrc) == 0)
+        {
+            throw new NotSupportedException("The Vulkan source image was not created with transfer-source usage.");
         }
 
         uint sourceLayout = source.Layout;
@@ -818,11 +827,20 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
         VulkanRhiDevice.TextureResource source = _owner.GetTexture(src);
         if (width == 0 || height == 0 || source.Format != destination.Format
             || srcX > source.Width || srcY > source.Height || width > source.Width - srcX || height > source.Height - srcY
-            || dstX > destination.Width || dstY > destination.Height || width > destination.Width - dstX || height > destination.Height - dstY
-            || (destination.Usage & VulkanNative.ImageTransferDst) == 0
-            || (source.Usage & VulkanNative.ImageTransferSrc) == 0)
+            || dstX > destination.Width || dstY > destination.Height || width > destination.Width - dstX || height > destination.Height - dstY)
         {
-            throw new ArgumentOutOfRangeException(nameof(width), "The texture copy region is invalid or transfer usage is missing.");
+            throw new ArgumentOutOfRangeException(nameof(width), "The texture copy region or format is invalid.");
+        }
+
+        if ((destination.Usage & VulkanNative.ImageTransferDst) == 0)
+        {
+            throw new NotSupportedException(
+                "The Vulkan destination image lacks transfer-destination usage. Swapchain images permit copies only when the surface advertises this usage.");
+        }
+
+        if ((source.Usage & VulkanNative.ImageTransferSrc) == 0)
+        {
+            throw new NotSupportedException("The Vulkan source image was not created with transfer-source usage.");
         }
 
         uint sourceLayout = source.Layout;

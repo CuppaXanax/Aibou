@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Aibou.Core.Deformation;
 using Aibou.Content;
 using Aibou.Content.Assets;
@@ -43,6 +44,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private ScreenViewTargetClearPass? _screenViewTargetClearPass;
     private ScreenViewOutputClearPass? _screenViewOutputClearPass;
     private ScreenViewCompositePass? _screenViewCompositePass;
+    private readonly HdrCapturePass _hdrCapturePass = new();
+    private bool _hdrCapturePassAttached;
+    private int _hdrCaptureRequested;
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
         Justification = "Shutdown owns ordered teardown and attempts every resource-set release.")]
     private readonly RendererResourceSet _resources;
@@ -52,6 +56,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         ?? throw new InvalidOperationException("Scene drawing is unavailable for a bare render graph.");
     internal LightingFrameBuilder LightingBuilder => _lightingBuilder
         ?? throw new InvalidOperationException("Lighting is unavailable for a bare render graph.");
+    internal HdrEnvironmentGpuData HdrEnvironmentGpu { get; } = new();
     internal ref LightingConstantBlock LightingBlock => ref _lightingBlock;
     internal RhiBufferHandle LightingConstantBuffer => _resources.Draws?.LightingConstantBuffer ?? RhiBufferHandle.Invalid;
     internal ulong LightingConstantBufferOffset => _resources.Draws?.LightingConstantBufferOffset ?? 0;
@@ -154,6 +159,24 @@ public sealed class RendererSubsystem : IEngineSubsystem
     internal uint GiAtlasHeight => _lightingBuilder?.GiAtlasHeight ?? 0;
     internal RayTracingSceneCache? RayTracingScene { get; private set; }
     internal GpuResourceUploader Uploader => _uploader;
+
+    private ReadOnlyMemory<Half> _capturedHdrRgba;
+    private int _capturedHdrWidth;
+    private int _capturedHdrHeight;
+
+    /// <summary>
+    /// Gets the most recently requested HDR capture as tightly packed, row-major RGBA half-float pixels.
+    /// Split-screen captures expose the lowest-index captured view. The memory is borrowed and may be overwritten
+    /// by the next successful HDR readback, including metering-only frames.
+    /// </summary>
+    public ReadOnlyMemory<Half> CapturedHdrRgba => _capturedHdrRgba;
+    /// <summary>Gets the width of <see cref="CapturedHdrRgba"/>, or zero before a capture is available.</summary>
+    public int CapturedHdrWidth => _capturedHdrWidth;
+    /// <summary>Gets the height of <see cref="CapturedHdrRgba"/>, or zero before a capture is available.</summary>
+    public int CapturedHdrHeight => _capturedHdrHeight;
+
+    /// <summary>Requests an HDR color capture from the next rendered frame, before display tone mapping.</summary>
+    public void RequestHdrCapture() => Interlocked.Exchange(ref _hdrCaptureRequested, 1);
 
     /// <summary>
     /// Initializes a renderer with the active graphics backend and its optional shader services.
@@ -542,6 +565,33 @@ public sealed class RendererSubsystem : IEngineSubsystem
             return;
         }
 
+        bool captureRequested = Interlocked.Exchange(ref _hdrCaptureRequested, 0) != 0;
+        PhysicalImagingSettings? imaging = Scene.Imaging;
+        bool meterHdr = imaging?.RequiresMetering == true;
+        bool captureActive = captureRequested || meterHdr;
+        _renderGraph.SetRgba16FloatReadbackEnabled(captureActive);
+        _hdrCapturePass.BeginFrame(captureActive);
+        if (captureActive != _hdrCapturePassAttached)
+        {
+            if (captureActive)
+            {
+                _renderGraph.AddPass(_hdrCapturePass, ownsPass: false);
+            }
+            else
+            {
+                _renderGraph.RemovePass(_hdrCapturePass, dispose: false);
+            }
+
+            _hdrCapturePassAttached = captureActive;
+        }
+
+        if (captureRequested)
+        {
+            _capturedHdrRgba = ReadOnlyMemory<Half>.Empty;
+            _capturedHdrWidth = 0;
+            _capturedHdrHeight = 0;
+        }
+
         long frameStart = Stopwatch.GetTimestamp();
         long allocationStart = GC.GetAllocatedBytesForCurrentThread();
         long pipelineMissesAtStart = _shaderLibrary?.Pipelines.MissCount ?? 0;
@@ -783,6 +833,91 @@ public sealed class RendererSubsystem : IEngineSubsystem
         {
             _giFrameCount++;
         }
+
+        if (captureRequested || meterHdr)
+        {
+            try
+            {
+                CompleteHdrCapture(captureRequested, meterHdr, imaging, context);
+            }
+            finally
+            {
+                _hdrCapturePass.EndFrame();
+            }
+        }
+    }
+
+    private void CompleteHdrCapture(
+        bool captureRequested,
+        bool meterHdr,
+        PhysicalImagingSettings? imaging,
+        FrameContext context)
+    {
+        Half[]? capturedPixels = null;
+        int capturedWidth = 0;
+        int capturedHeight = 0;
+        try
+        {
+            for (int viewIndex = 0; viewIndex < ScreenViewCollection.MaxViews; viewIndex++)
+            {
+                if (!_hdrCapturePass.TryGetCapture(viewIndex, out RhiTextureHandle texture, out uint expectedWidth, out uint expectedHeight))
+                {
+                    continue;
+                }
+
+                int elementCount = checked((int)((ulong)expectedWidth * expectedHeight * 4));
+                Half[] rgba = _hdrCapturePass.GetReadbackBuffer(viewIndex, elementCount);
+                if (!_device.TryReadbackRgba16Float(texture, rgba, out uint width, out uint height))
+                {
+                    throw new NotSupportedException(
+                        $"HDR capture is not supported for the active texture or backend '{_device.BackendName}'.");
+                }
+
+                if (width != expectedWidth || height != expectedHeight)
+                {
+                    throw new InvalidOperationException(
+                        $"HDR readback returned {width}x{height}; expected {expectedWidth}x{expectedHeight}.");
+                }
+
+                if (captureRequested && capturedPixels is null)
+                {
+                    capturedPixels = rgba;
+                    capturedWidth = checked((int)width);
+                    capturedHeight = checked((int)height);
+                }
+
+                if (meterHdr && imaging?.RequiresMetering == true)
+                {
+                    imaging.ActiveViewIndex = viewIndex;
+                    imaging.MeterFrame(rgba, viewIndex, context.FrameIndex,
+                        context.TotalTimeSeconds, Scene.MotionHistoryResetVersion);
+                }
+
+                if (!meterHdr)
+                {
+                    break;
+                }
+            }
+
+            if (captureRequested && capturedPixels is null)
+            {
+                throw new NotSupportedException("HDR capture did not produce a per-view HDR color texture.");
+            }
+
+            if (capturedPixels is not null)
+            {
+                _capturedHdrRgba = capturedPixels;
+                _capturedHdrWidth = capturedWidth;
+                _capturedHdrHeight = capturedHeight;
+            }
+        }
+        finally
+        {
+            if (meterHdr && imaging is not null)
+            {
+                imaging.ActiveViewIndex = 0;
+            }
+        }
     }
 
     /// <summary>Uploads a content texture to the GPU if necessary.</summary>
@@ -816,6 +951,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         Cleanup(_device.WaitIdle);
         Cleanup(_renderGraph.Dispose);
         Cleanup(ReleaseScreenViewTargets);
+        Cleanup(HdrEnvironmentGpu.Dispose);
         if (RayTracingScene is not null)
         {
             Cleanup(RayTracingScene.Dispose);

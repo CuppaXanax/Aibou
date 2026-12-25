@@ -74,13 +74,24 @@ builder.UseVulkanRhi(o =>
 using var host = builder.UsePackagedShaderArchive(archiveBytes).AddContentSystem().AddStandard3DRenderer(o =>
 {
     o.Width = o.Height = size;
-    o.EnableTemporalJitter = o.EnableSky = o.EnableSsao = o.EnableProbeGi = false;
+    o.EnableTemporalJitter = o.EnableSsao = o.EnableProbeGi = false;
+#if REPLAY_PHYSICAL_ACCEPTANCE
+    o.EnableSky = true;
+#else
+    o.EnableSky = false;
+#endif
 }).Build();
 var content = host.Services.GetRequiredService<ContentManager>();
 content.RegisterProvider(package);
 host.Start();
 var device = host.Services.GetRequiredService<IRhiDevice>();
 var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+#if REPLAY_PHYSICAL_ACCEPTANCE
+if (!renderer.RenderGraphPasses.Any(static pass => pass.Name == "SkyIblBakePass"))
+{
+    throw new InvalidOperationException("The physical replay package profile omitted the sky/IBL pass.");
+}
+#endif
 renderer.Materials!.RegisterSurface(GlazeShader.Surface, GlazeShader.Module);
 renderer.Materials!.RegisterSurface(SurfaceHooksShader.Surface, SurfaceHooksShader.Module);
 renderer.Materials!.RegisterSurface(SurfaceReplayM3Shader.Surface, SurfaceReplayM3Shader.Module);
@@ -375,6 +386,110 @@ if (m3[m3Left] <= m3[m3Left + 1] + 35 ||
         $"luma {m3NeutralLuma:F2}/{m3StockLuma:F2}, " +
         $"smooth/rough {m3SmoothLuma:F2}/{m3RoughLuma:F2}).");
 }
+
+#if REPLAY_PHYSICAL_ACCEPTANCE
+if (!packagedArchive.Metadata.RendererOptions.TryGetValue("enableSky", out string? enableSky) ||
+    enableSky != "true")
+{
+    throw new InvalidOperationException("The physical replay archive profile does not include the sky/IBL pass.");
+}
+
+scene.Environment = new HdrEnvironment(
+    2,
+    1,
+    [new Vector3(12f, 8f, 4f), new Vector3(6f, 10f, 14f)]);
+scene.EnvironmentScale = 1f;
+var physicalImaging = new PhysicalImagingSettings
+{
+    ExposureSource = PhysicalExposureSource.Manual,
+    DisplayTransform = PhysicalDisplayTransform.Linear,
+    FNumber = 1.4d,
+    ExposureTimeSeconds = 1d / 60d,
+    Iso = 400d
+};
+scene.Imaging = physicalImaging;
+scene.Sky.SkyIntensity = 1f;
+scene.Sky.IblIntensity = 1f;
+scene.SunLight = new DirectionalLight
+{
+    Direction = -Vector3.UnitZ, Color = Vector3.One, Intensity = 1.25f, CastsShadows = false
+};
+
+async Task<(double Mean, double Peak)> CapturePhysicalHdr(string label)
+{
+    var material = await content.LoadMaterialAsync("pak://Stock.aiboumat");
+    uint instance = scene.AddInstance(mesh, material, Matrix4x4.Identity);
+    for (int frame = 0; frame < 2; frame++)
+        host.Tick(1.0 / 60);
+    renderer.RequestHdrCapture();
+    host.Tick(1.0 / 60);
+    device.WaitIdle();
+
+    ReadOnlyMemory<Half> capture = renderer.CapturedHdrRgba;
+    if (renderer.CapturedHdrWidth != size ||
+        renderer.CapturedHdrHeight != size ||
+        capture.Length != size * size * 4)
+    {
+        throw new InvalidOperationException(
+            $"{label} HDR capture dimensions were {renderer.CapturedHdrWidth}x{renderer.CapturedHdrHeight} " +
+            $"with {capture.Length} channels; expected {size}x{size} RGBA.");
+    }
+
+    Half[] channels = capture.ToArray();
+    double sum = 0;
+    double peak = double.NegativeInfinity;
+    int samples = 0;
+    for (int y = size / 4; y < 3 * size / 4; y++)
+    for (int x = size / 4; x < 3 * size / 4; x++)
+    for (int channel = 0; channel < 3; channel++)
+    {
+        double value = (float)channels[(y * size + x) * 4 + channel];
+        if (!double.IsFinite(value) || value < 0)
+        {
+            throw new InvalidOperationException($"{label} HDR capture contains invalid radiance {value}.");
+        }
+        sum += value;
+        peak = Math.Max(peak, value);
+        samples++;
+    }
+
+    scene.RemoveInstance(instance);
+    double mean = sum / samples;
+    if (peak <= 1d)
+    {
+        throw new InvalidOperationException($"{label} HDR capture did not retain radiance above 1 (peak {peak:F4}).");
+    }
+    return (mean, peak);
+}
+
+(double physicalHdrMeanBeforeEdit, double physicalHdrPeakBeforeEdit) =
+    await CapturePhysicalHdr("Initial");
+int physicalPipelineCountBeforeEdit = renderer.ShaderLibrary!.Pipelines.CreatedCount;
+int physicalVariantCount = packagedArchive.VariantIdentities.Count;
+scene.EnvironmentScale = 2f;
+physicalImaging.ExposureCompensationEv = 1d;
+scene.Sky.SkyIntensity = 1.1f;
+(double physicalHdrMeanAfterEdit, double physicalHdrPeakAfterEdit) =
+    await CapturePhysicalHdr("Value-edited");
+int physicalPipelineCountAfterEdit = renderer.ShaderLibrary!.Pipelines.CreatedCount;
+if (physicalPipelineCountAfterEdit != physicalPipelineCountBeforeEdit ||
+    packagedArchive.VariantIdentities.Count != physicalVariantCount)
+{
+    throw new InvalidOperationException(
+        $"Physical value edits grew shader state: pipelines {physicalPipelineCountBeforeEdit} -> " +
+        $"{physicalPipelineCountAfterEdit}, archive variants {physicalVariantCount} -> " +
+        $"{packagedArchive.VariantIdentities.Count}.");
+}
+if (Math.Abs(physicalHdrMeanAfterEdit - physicalHdrMeanBeforeEdit) < 0.01d ||
+    physicalHdrPeakAfterEdit <= 1d)
+{
+    throw new InvalidOperationException(
+        $"Physical value edits did not change the HDR capture while preserving HDR radiance: " +
+        $"mean {physicalHdrMeanBeforeEdit:F4} -> {physicalHdrMeanAfterEdit:F4}, " +
+        $"peak {physicalHdrPeakBeforeEdit:F4} -> {physicalHdrPeakAfterEdit:F4}.");
+}
+#endif
+
 using var output = File.Create(Environment.GetEnvironmentVariable("AIBOU_REPLAY_RESULT")!);
 using var writer = new Utf8JsonWriter(output);
 writer.WriteStartObject();
@@ -418,4 +533,13 @@ writer.WriteNumber("m3ProfileCustomDelta", profileCustomDelta);
 writer.WriteNumber("m3ProfileRestoreDelta", profileRestoreDelta);
 writer.WriteNumber("m3SmoothLuma", m3SmoothLuma);
 writer.WriteNumber("m3RoughLuma", m3RoughLuma);
+#if REPLAY_PHYSICAL_ACCEPTANCE
+writer.WriteNumber("physicalHdrMeanBeforeEdit", physicalHdrMeanBeforeEdit);
+writer.WriteNumber("physicalHdrMeanAfterEdit", physicalHdrMeanAfterEdit);
+writer.WriteNumber("physicalHdrPeakBeforeEdit", physicalHdrPeakBeforeEdit);
+writer.WriteNumber("physicalHdrPeakAfterEdit", physicalHdrPeakAfterEdit);
+writer.WriteNumber("physicalPipelineCountBeforeEdit", physicalPipelineCountBeforeEdit);
+writer.WriteNumber("physicalPipelineCountAfterEdit", physicalPipelineCountAfterEdit);
+writer.WriteNumber("physicalVariantCount", physicalVariantCount);
+#endif
 writer.WriteEndObject();

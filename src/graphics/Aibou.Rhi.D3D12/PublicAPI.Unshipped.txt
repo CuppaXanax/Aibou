@@ -37,6 +37,7 @@ Aibou.Rhi.D3D12.D3D12RhiDevice.PendingDeferredReleases.get -> int
 Aibou.Rhi.D3D12.D3D12RhiDevice.Present(bool vsync = true) -> void
 Aibou.Rhi.D3D12.D3D12RhiDevice.ResizeSwapChain(uint width, uint height) -> void
 Aibou.Rhi.D3D12.D3D12RhiDevice.Submit(Aibou.Rhi.IRhiCommandList! commandList) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.TryReadbackRgba16Float(Aibou.Rhi.RhiTextureHandle texture, System.Span<System.Half> destinationRgba, out uint width, out uint height) -> bool
 Aibou.Rhi.D3D12.D3D12RhiDevice.TryReadbackTexture2D(Aibou.Rhi.RhiTextureHandle texture, System.Span<byte> destinationRgba, out uint width, out uint height) -> bool
 Aibou.Rhi.D3D12.D3D12RhiDevice.UpdateTopLevelAS(Aibou.Rhi.IRhiCommandList! commandList, Aibou.Rhi.RhiAccelerationStructureHandle tlas, System.ReadOnlySpan<Aibou.Rhi.RhiRayTracingInstance> instances) -> void
 Aibou.Rhi.D3D12.D3D12RhiDevice.UploadBufferData<T>(Aibou.Rhi.RhiBufferHandle handle, System.ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) -> void

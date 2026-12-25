@@ -67,7 +67,7 @@ public sealed class MovieExporter
                 throw new IOException("Output already has a movie manifest. Set Resume=true to continue the validated export.");
             }
 
-            manifest = await ReadAndValidateManifestAsync(manifestPath, outputDirectory, startFrame, options.FrameCount, planHash, legacyPlanHash, extension, outputJobs, cancellationToken);
+            manifest = await ReadAndValidateManifestAsync(manifestPath, outputDirectory, startFrame, options.FrameCount, planHash, legacyPlanHash, options.PngDisplayTransformFingerprint, extension, outputJobs, cancellationToken);
         }
         else
         {
@@ -81,7 +81,12 @@ public sealed class MovieExporter
                 throw new IOException("Output directory is not empty.");
             }
 
-            manifest = new MovieManifest { Version = ManifestVersion, PlanHash = planHash };
+            manifest = new MovieManifest
+            {
+                Version = ManifestVersion,
+                PlanHash = planHash,
+                PngDisplayTransformFingerprint = options.PngDisplayTransformFingerprint,
+            };
             await WriteManifestAtomicAsync(manifestPath, manifest, cancellationToken);
         }
 
@@ -186,6 +191,7 @@ public sealed class MovieExporter
                 {
                     if (options.ImageFormat == MovieImageFormat.Png)
                     {
+                        options.PngDisplayTransform?.Invoke(accumulated, options.Width, options.Height);
                         MovieImageWriter.WritePng(stream, accumulated, options.Width, options.Height);
                     }
                     else
@@ -318,6 +324,24 @@ public sealed class MovieExporter
             throw new ArgumentOutOfRangeException(nameof(options));
         }
 
+        ArgumentNullException.ThrowIfNull(options.PngDisplayTransformFingerprint);
+        if (options.PngDisplayTransform is null)
+        {
+            if (options.PngDisplayTransformFingerprint.Length != 0)
+            {
+                throw new ArgumentException("A PNG display-transform fingerprint requires a configured display transform.", nameof(options));
+            }
+        }
+        else
+        {
+            if (options.ImageFormat != MovieImageFormat.Png)
+            {
+                throw new ArgumentException("PNG display transforms can only be used with PNG output.", nameof(options));
+            }
+
+            ArgumentException.ThrowIfNullOrWhiteSpace(options.PngDisplayTransformFingerprint);
+        }
+
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.RenderScale);
         _ = checked(options.Width * options.Height * 4 * options.RenderScale * options.RenderScale);
         _ = checked((int)options.FrameCount);
@@ -436,6 +460,12 @@ public sealed class MovieExporter
                 writer.Write(job.RenderPassName);
             }
 
+            if (options.PngDisplayTransform is not null)
+            {
+                writer.Write("PngDisplayTransform");
+                writer.Write(options.PngDisplayTransformFingerprint);
+            }
+
             // Preserve the original v3 fingerprint for native-resolution exports.
             if (options.RenderScale != 1)
             {
@@ -519,7 +549,7 @@ public sealed class MovieExporter
 
     private static string FrameName(long frame, string extension) => "frame_" + frame.ToString("D8", CultureInfo.InvariantCulture) + extension;
 
-    private static async Task<MovieManifest> ReadAndValidateManifestAsync(string path, string directory, long startFrame, long frameCount, string planHash, string? legacyPlanHash, string extension, MovieOutputJob[] jobs, CancellationToken cancellationToken)
+    private static async Task<MovieManifest> ReadAndValidateManifestAsync(string path, string directory, long startFrame, long frameCount, string planHash, string? legacyPlanHash, string pngDisplayTransformFingerprint, string extension, MovieOutputJob[] jobs, CancellationToken cancellationToken)
     {
         MovieManifest? manifest;
         try
@@ -532,6 +562,9 @@ public sealed class MovieExporter
             {
                 Version = version,
                 PlanHash = root.GetProperty("PlanHash").GetString() ?? string.Empty,
+                PngDisplayTransformFingerprint = root.TryGetProperty("PngDisplayTransformFingerprint", out JsonElement transformFingerprint)
+                    ? transformFingerprint.GetString() ?? string.Empty
+                    : string.Empty,
                 Frames = root.GetProperty("Frames").EnumerateArray().Select(record => ReadRecord(record, allowMissingOutputName: version == 2)).ToList(),
                 Audio = root.TryGetProperty("Audio", out JsonElement audio) && audio.ValueKind != JsonValueKind.Null ? ReadRecord(audio, allowMissingOutputName: version == 2) : null,
             };
@@ -543,7 +576,11 @@ public sealed class MovieExporter
 
         bool currentManifest = manifest.Version == ManifestVersion && StringComparer.Ordinal.Equals(manifest.PlanHash, planHash);
         bool legacyManifest = manifest.Version == 2 && legacyPlanHash is not null && StringComparer.Ordinal.Equals(manifest.PlanHash, legacyPlanHash);
-        if ((!currentManifest && !legacyManifest) || manifest.Frames is null || manifest.Frames.Count % jobs.Length != 0 || manifest.Frames.Count / jobs.Length > frameCount)
+        if ((!currentManifest && !legacyManifest) ||
+            !StringComparer.Ordinal.Equals(manifest.PngDisplayTransformFingerprint, pngDisplayTransformFingerprint) ||
+            manifest.Frames is null ||
+            manifest.Frames.Count % jobs.Length != 0 ||
+            manifest.Frames.Count / jobs.Length > frameCount)
         {
             throw new InvalidDataException("Movie manifest does not match the requested export plan.");
         }
@@ -629,6 +666,7 @@ public sealed class MovieExporter
             writer.WriteStartObject();
             writer.WriteNumber("Version", manifest.Version);
             writer.WriteString("PlanHash", manifest.PlanHash);
+            writer.WriteString("PngDisplayTransformFingerprint", manifest.PngDisplayTransformFingerprint);
             writer.WriteStartArray("Frames");
             foreach (MovieFileRecord record in manifest.Frames)
             {
@@ -762,6 +800,7 @@ public sealed class MovieExporter
     {
         public int Version { get; set; }
         public string PlanHash { get; set; } = string.Empty;
+        public string PngDisplayTransformFingerprint { get; set; } = string.Empty;
         public List<MovieFileRecord> Frames { get; set; } = [];
         public MovieFileRecord? Audio { get; set; }
     }

@@ -241,6 +241,7 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
 
     internal void ExecuteSkyDraw(RenderGraphContext ctx, RhiTextureHandle hdrColor, RhiTextureHandle depth, in RenderView view, uint width, uint height)
     {
+        var environmentPixels = ctx.Renderer.HdrEnvironmentGpu;
         var cmd = ctx.CommandList;
         _mrtScratch[0] = hdrColor;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1), depth);
@@ -252,16 +253,24 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         Matrix4x4.Invert(vp, out Matrix4x4 invVp);
 
         var sun = ctx.Scene.SunLight;
+        Vector3 skySunColor = sun.PhotometryMode == LightPhotometryMode.Physical
+            ? Vector3.Zero
+            : sun.Color * sun.Intensity;
         var rc = new SkyRootConstants
         {
             InvViewProj = invVp,
             Flags = 0u,
-            SunColorR = sun.Color.X * sun.Intensity,
-            SunColorG = sun.Color.Y * sun.Intensity,
-            SunColorB = sun.Color.Z * sun.Intensity
+            SunColorR = skySunColor.X,
+            SunColorG = skySunColor.Y,
+            SunColorB = skySunColor.Z,
+            EnvironmentBufferIndex = environmentPixels.BufferIndex,
+            EnvironmentWidth = environmentPixels.Width,
+            EnvironmentHeight = environmentPixels.Height,
+            EnvironmentRotation = ctx.Scene.EnvironmentRotationRadians,
+            EnvironmentScale = ctx.Scene.EnvironmentScale
         };
         MemoryMarshal.Cast<SkyRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
-        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 20));
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 28));
         cmd.DrawInstanced(3);
         ctx.Renderer.IncrementDrawCalls();
     }

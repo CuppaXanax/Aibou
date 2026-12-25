@@ -538,7 +538,15 @@ internal sealed class FrameObjectUploader : IDisposable
             LightViewProj = lightViewProj,
             CameraPos = new Vector4(cameraPos, 1f),
             LightDir = new Vector4(sun.Direction, 0f),
-            LightColor = new Vector4(sun.Color, sun.Intensity),
+            LightColor = new Vector4(
+                sun.PhotometryMode == LightPhotometryMode.Physical
+                    ? Photometry.ValidatePhysicalDirectional(
+                        sun.Direction,
+                        sun.Intensity,
+                        sun.Color,
+                        sun.ColorTemperatureKelvin)
+                    : sun.Color,
+                sun.Intensity),
             LocalLightCounts = frameLocalLightCounts,
             ScreenParams = new Vector4(1f / renderWidth, 1f / renderHeight, renderWidth, renderHeight),
             VertexSnapResolution = new Vector4(_scene.VertexSnapResolution, 0f, 0f),

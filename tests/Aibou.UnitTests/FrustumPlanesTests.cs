@@ -16,6 +16,16 @@ public sealed class FrustumPlanesTests
         Assert.True(frustum.IntersectsSphere(new Vector3(0f, 0f, -0.25f), 0.25f));
     }
 
+    [Fact]
+    public void NdcMarginExpandsOnlyTheRequestedJitteredFrustumEdges()
+    {
+        var vp = Matrix4x4.Identity;
+        var frustum = FrustumPlanes.FromViewProjection(in vp, new Vector2(0.2f, 0f));
+
+        Assert.True(frustum.IntersectsSphere(new Vector3(1.1f, 0f, 0.5f), 0f));
+        Assert.False(frustum.IntersectsSphere(new Vector3(0f, 1.1f, 0.5f), 0f));
+    }
+
     [Theory]
     [InlineData(-1.3f, 0f, 0.5f)]
     [InlineData(1.3f, 0f, 0.5f)]

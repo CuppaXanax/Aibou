@@ -50,6 +50,10 @@ public readonly struct GeometryDecomposition
     }
 
     /// <summary>Returns whether the decomposition intersects a view frustum.</summary>
-    public bool Intersects(in RenderView view) =>
-        FrustumPlanes.FromViewProjection(view.ViewProj).IntersectsSphere(Sphere.Center, Sphere.Radius);
+    public bool Intersects(in RenderView view)
+    {
+        Matrix4x4 cullingViewProj = view.UnjitteredViewProj != default ? view.UnjitteredViewProj : view.ViewProj;
+        return FrustumPlanes.FromViewProjection(in cullingViewProj, view.CullingJitterMarginNdc)
+            .IntersectsSphere(Sphere.Center, Sphere.Radius);
+    }
 }

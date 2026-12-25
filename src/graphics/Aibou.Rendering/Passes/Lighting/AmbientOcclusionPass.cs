@@ -107,20 +107,27 @@ internal sealed class AmbientOcclusionPass : IRenderPass, IManagedPipelinePass
         cmd.SetTexture(0, normalDepth);
 
         ref readonly var cam = ref ctx.Scene.Camera;
-        float aspect = cam.ViewportHeight > 0 ? (float)cam.ViewportWidth / cam.ViewportHeight : 16f / 9f;
-        float tanHalfFovY = MathF.Tan(cam.FovYRadians * 0.5f);
-        float tanHalfFovX = tanHalfFovY * aspect;
-        float p00 = 1.0f / System.Math.Max(tanHalfFovX, 1e-4f);
+        Matrix4x4 projection = cam.ProjectionMatrix;
+        if (projection == default)
+        {
+            float aspect = cam.ViewportHeight > 0 ? (float)cam.ViewportWidth / cam.ViewportHeight : 16f / 9f;
+            projection = cam.CreateProjectionMatrix(aspect);
+        }
 
         Matrix4x4 view = cam.ViewMatrix;
+        bool isOrthographic = cam.ProjectionType == CameraProjectionType.Orthographic;
         var rc = new GtaoRootConstants
         {
             NormalDepthIdx = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
             FrameIndex = (uint)ctx.FrameIndex,
             InvHalfRes = new Vector2(1.0f / halfW, 1.0f / halfH),
-            ProjInfo = new Vector4(tanHalfFovX, tanHalfFovY, p00 * 0.5f * halfW, 0f),
-            ViewRow0 = new Vector4(view.M11, view.M21, view.M31, 0f),
-            ViewRow1 = new Vector4(view.M12, view.M22, view.M32, 0f),
+            ProjInfo = new Vector4(
+                1f / System.Math.Max(MathF.Abs(projection.M11), 1e-4f),
+                1f / System.Math.Max(MathF.Abs(projection.M22), 1e-4f),
+                MathF.Abs(projection.M22) * 0.5f * halfH,
+                isOrthographic ? 1f : 0f),
+            ViewRow0 = new Vector4(view.M11, view.M21, view.M31, isOrthographic ? projection.M41 : projection.M31),
+            ViewRow1 = new Vector4(view.M12, view.M22, view.M32, isOrthographic ? projection.M42 : projection.M32),
             ViewRow2 = new Vector4(view.M13, view.M23, view.M33, 0f),
             Params = new Vector4(1.0f, 2.0f, ctx.Renderer.Options.ShadowDistance, 0.35f)
         };

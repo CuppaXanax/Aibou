@@ -3,6 +3,10 @@ namespace Aibou.Rendering;
 /// <summary>Provides physical manual-exposure calculations without changing legacy exposure settings.</summary>
 internal static class PhysicalExposure
 {
+    internal const double MeteringLog2LuminanceMinimum = -16d;
+    internal const double MeteringLog2LuminanceMaximum = 15.5d;
+    internal const int MeteringHistogramBinCount = 64;
+
     /// <summary>Calculates the camera exposure value using the EV100 convention.</summary>
     /// <param name="fNumber">The lens f-number, greater than zero.</param>
     /// <param name="exposureTimeSeconds">Exposure duration in seconds, greater than zero.</param>
@@ -40,6 +44,23 @@ internal static class PhysicalExposure
                 nameof(compensationEv),
                 compensationEv,
                 "The resulting manual exposure gain must be finite and greater than zero.");
+        }
+
+        return gain;
+    }
+
+    internal static double ComputeMeteredGain(double medianLuminance, double compensationEv)
+    {
+        ValidatePositiveFinite(medianLuminance, nameof(medianLuminance));
+        ValidateFinite(compensationEv, nameof(compensationEv));
+
+        double gain = 0.18d / medianLuminance * System.Math.Pow(2d, compensationEv);
+        if (!double.IsFinite(gain) || gain <= 0d)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(compensationEv),
+                compensationEv,
+                "The resulting metered exposure gain must be finite and greater than zero.");
         }
 
         return gain;

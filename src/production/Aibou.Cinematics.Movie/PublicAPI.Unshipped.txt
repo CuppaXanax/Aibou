@@ -1,6 +1,11 @@
 #nullable enable
 Aibou.Cinematics.Movie.MovieImageWriter
 static Aibou.Cinematics.Movie.MovieImageWriter.WritePng(System.IO.Stream! destination, System.ReadOnlySpan<float> rgba, int width, int height) -> void
+Aibou.Cinematics.Movie.MovieSampleRenderer
+Aibou.Cinematics.Movie.CallbackMovieSampleEvaluator
+Aibou.Cinematics.Movie.CallbackMovieSampleEvaluator.CallbackMovieSampleEvaluator(Aibou.Cinematics.Movie.MovieSampleRenderer! renderer, Aibou.Cinematics.Movie.MovieEvaluatorCapabilities? capabilities = null) -> void
+Aibou.Cinematics.Movie.CallbackMovieSampleEvaluator.Capabilities.get -> Aibou.Cinematics.Movie.MovieEvaluatorCapabilities!
+Aibou.Cinematics.Movie.CallbackMovieSampleEvaluator.EvaluateAsync(Aibou.Cinematics.Movie.MovieSampleContext context, int width, int height, System.Memory<float> linearRgba, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Aibou.Cinematics.Movie.IMovieSampleEvaluator
 Aibou.Cinematics.Movie.IMovieSampleEvaluator.Capabilities.get -> Aibou.Cinematics.Movie.MovieEvaluatorCapabilities!
 Aibou.Cinematics.Movie.IMovieSampleEvaluator.EvaluateAsync(Aibou.Cinematics.Movie.MovieSampleContext context, int width, int height, System.Memory<float> linearRgba, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
@@ -33,6 +38,10 @@ Aibou.Cinematics.Movie.MovieExportOptions.OutputDirectory.get -> string!
 Aibou.Cinematics.Movie.MovieExportOptions.OutputDirectory.init -> void
 Aibou.Cinematics.Movie.MovieExportOptions.OutputJobs.get -> System.Collections.Generic.IReadOnlyList<Aibou.Cinematics.Movie.MovieOutputJob!>!
 Aibou.Cinematics.Movie.MovieExportOptions.OutputJobs.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.PngDisplayTransform.get -> Aibou.Cinematics.Movie.MoviePngDisplayTransform?
+Aibou.Cinematics.Movie.MovieExportOptions.PngDisplayTransform.init -> void
+Aibou.Cinematics.Movie.MovieExportOptions.PngDisplayTransformFingerprint.get -> string!
+Aibou.Cinematics.Movie.MovieExportOptions.PngDisplayTransformFingerprint.init -> void
 Aibou.Cinematics.Movie.MovieExportOptions.Resume.get -> bool
 Aibou.Cinematics.Movie.MovieExportOptions.Resume.init -> void
 Aibou.Cinematics.Movie.MovieExportOptions.SequenceFingerprint.get -> string!
@@ -115,6 +124,7 @@ Aibou.Cinematics.Movie.MovieOutputResult.OutputName.get -> string!
 Aibou.Cinematics.Movie.MovieOutputResult.RenderPassName.get -> string!
 Aibou.Cinematics.Movie.MovieOutputResult.RenderedFrames.get -> long
 Aibou.Cinematics.Movie.MovieOutputResult.ResumedFrames.get -> long
+Aibou.Cinematics.Movie.MoviePngDisplayTransform
 Aibou.Cinematics.Movie.MovieSampleContext
 Aibou.Cinematics.Movie.MovieSampleContext.MovieSampleContext() -> void
 Aibou.Cinematics.Movie.MovieSampleContext.MovieSampleContext(long FrameIndex, Aibou.Core.Time.FrameRate FrameRate, int SubframeIndex, int SubframeCount, int SpatialSampleIndex, int SpatialSampleCount, float SpatialOffsetX, float SpatialOffsetY, double TimeSeconds, bool IsCut, bool IsWarmup, bool ResetHistory) -> void

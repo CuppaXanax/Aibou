@@ -2,9 +2,14 @@ using Aibou.Core.Time;
 
 namespace Aibou.Rendering;
 
-internal readonly record struct PhysicalLens
+/// <summary>Physical focal length and sensor dimensions used to derive a perspective camera field of view.</summary>
+public readonly record struct PhysicalLens
 {
-    internal PhysicalLens(double focalLengthMillimeters, double sensorWidthMillimeters, double sensorHeightMillimeters)
+    /// <summary>Creates a physical lens.</summary>
+    /// <param name="focalLengthMillimeters">Focal length in millimetres.</param>
+    /// <param name="sensorWidthMillimeters">Sensor width in millimetres.</param>
+    /// <param name="sensorHeightMillimeters">Sensor height in millimetres.</param>
+    public PhysicalLens(double focalLengthMillimeters, double sensorWidthMillimeters, double sensorHeightMillimeters)
     {
         ValidatePositiveFinite(focalLengthMillimeters, nameof(focalLengthMillimeters));
         ValidatePositiveFinite(sensorWidthMillimeters, nameof(sensorWidthMillimeters));
@@ -15,13 +20,17 @@ internal readonly record struct PhysicalLens
         SensorHeightMillimeters = sensorHeightMillimeters;
     }
 
-    internal double FocalLengthMillimeters { get; }
+    /// <summary>Gets focal length in millimetres.</summary>
+    public double FocalLengthMillimeters { get; }
 
-    internal double SensorWidthMillimeters { get; }
+    /// <summary>Gets sensor width in millimetres.</summary>
+    public double SensorWidthMillimeters { get; }
 
-    internal double SensorHeightMillimeters { get; }
+    /// <summary>Gets sensor height in millimetres.</summary>
+    public double SensorHeightMillimeters { get; }
 
-    internal PhysicalGate FitGate(double outputAspectRatio, PhysicalSensorFit sensorFit = PhysicalSensorFit.Vertical)
+    /// <summary>Fits the physical sensor to an output aspect ratio.</summary>
+    public PhysicalGate FitGate(double outputAspectRatio, PhysicalSensorFit sensorFit = PhysicalSensorFit.Vertical)
     {
         ValidateInitialized();
         ValidatePositiveFinite(outputAspectRatio, nameof(outputAspectRatio));
@@ -37,7 +46,8 @@ internal readonly record struct PhysicalLens
         return gate;
     }
 
-    internal double GetVerticalFieldOfViewRadians(
+    /// <summary>Gets vertical field of view in radians for the fitted gate.</summary>
+    public double GetVerticalFieldOfViewRadians(
         double outputAspectRatio,
         PhysicalSensorFit sensorFit = PhysicalSensorFit.Vertical)
     {
@@ -51,7 +61,8 @@ internal readonly record struct PhysicalLens
         return fov;
     }
 
-    internal static double ShutterDurationToFrames(double durationSeconds, FrameRate frameRate)
+    /// <summary>Converts a shutter duration in seconds to frames at an exact rational frame rate.</summary>
+    public static double ShutterDurationToFrames(double durationSeconds, FrameRate frameRate)
     {
         if (!double.IsFinite(durationSeconds) || durationSeconds < 0.0)
         {

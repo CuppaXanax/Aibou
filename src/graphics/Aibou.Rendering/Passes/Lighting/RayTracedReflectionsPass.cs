@@ -81,7 +81,7 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
         }
 
         ref readonly var cam = ref ctx.Scene.Camera;
-        Matrix4x4 proj = cam.UnjitteredProjectionMatrix == default ? cam.ProjectionMatrix : cam.UnjitteredProjectionMatrix;
+        Matrix4x4 proj = cam.ProjectionMatrix;
         if (!Matrix4x4.Invert(cam.ViewMatrix * proj, out Matrix4x4 invViewProj))
         {
             return;
@@ -108,7 +108,9 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
             HdrColorUavIndex = ctx.Renderer.RhiDevice.GetBindlessUavIndex(hdrColor).Index,
             TlasSrvIndex = rtCache.TlasSrvIndex,
             Width = width,
-            Height = height
+            Height = height,
+            NearPlane = cam.NearPlane,
+            IsOrthographic = cam.ProjectionType == CameraProjectionType.Orthographic ? 1u : 0u
         };
 
         var cmd = ctx.CommandList;

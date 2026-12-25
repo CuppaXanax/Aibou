@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace Aibou.Rendering.Lighting;
 
 /// <summary>
-/// Builds the per-frame <see cref="LightingConstantBlock"/>, cascaded shadow matrices, Preetham sky SH9 coefficients, and RSM projection matrix without steady-state heap allocations.
+/// Builds the per-frame <see cref="LightingConstantBlock"/>, physical or Preetham diffuse SH9, cascaded shadow matrices, and RSM projection matrix without steady-state heap allocations.
 /// </summary>
 internal sealed class LightingFrameBuilder
 {
@@ -17,6 +17,11 @@ internal sealed class LightingFrameBuilder
     private float _lastSkyIntensity;
     private float _lastSunIntensity;
     private Vector3 _lastGroundAlbedo;
+    private LightPhotometryMode _lastSunPhotometryMode;
+    private bool _environmentInitialized;
+    private HdrEnvironment? _lastEnvironment;
+    private float _lastEnvironmentScale;
+    private float _lastEnvironmentRotationRadians;
 
     private PreethamSkyModel _cachedSky;
     private ShCoefficientArray _cachedSh9;
@@ -44,7 +49,34 @@ internal sealed class LightingFrameBuilder
     public void Build(RenderScene scene, RendererOptions options, ref LightingConstantBlock block)
     {
         scene.ValidateFrameCapacities();
+        if (!float.IsFinite(scene.EnvironmentScale) || scene.EnvironmentScale < 0.0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scene), "Environment scale must be finite and nonnegative.");
+        }
+
+        if (!float.IsFinite(scene.EnvironmentRotationRadians))
+        {
+            throw new ArgumentOutOfRangeException(nameof(scene), "Environment rotation must be finite.");
+        }
+
         ref readonly var cam = ref scene.Camera;
+        LightPhotometryMode sunPhotometryMode = scene.SunLight.PhotometryMode;
+        if (sunPhotometryMode is not LightPhotometryMode.Legacy and not LightPhotometryMode.Physical)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scene), "Directional light photometry mode is unsupported.");
+        }
+
+        bool physicalSun = sunPhotometryMode == LightPhotometryMode.Physical;
+        float sunIntensity = physicalSun ? scene.SunLight.Intensity : System.Math.Max(0.0f, scene.SunLight.Intensity);
+        if (physicalSun)
+        {
+            _ = Photometry.ValidatePhysicalDirectional(
+                scene.SunLight.Direction,
+                scene.SunLight.Intensity,
+                scene.SunLight.Color,
+                scene.SunLight.ColorTemperatureKelvin);
+        }
+
         Vector3 lightDir = scene.SunLight.Direction.LengthSquared() > 1e-8f
             ? Vector3.Normalize(scene.SunLight.Direction)
             : Vector3.Normalize(new Vector3(-0.55f, -0.8f, -0.45f));
@@ -78,33 +110,69 @@ internal sealed class LightingFrameBuilder
         // 2. Preetham sky + SH9 irradiance (dirty-checked)
         float turbidity = System.Math.Clamp(scene.Sky.Turbidity, 1.7f, 10.0f);
         float skyIntensity = System.Math.Max(0.0f, scene.Sky.SkyIntensity);
-        float sunIntensity = System.Math.Max(0.0f, scene.SunLight.Intensity);
         Vector3 groundAlbedo = scene.Sky.GroundAlbedo;
 
-        bool skyDirty = !_skyInitialized
+        bool skyModelDirty = !_skyInitialized
             || Vector3.Dot(sunToward, _lastSunToward) < DirtyAngleCosThreshold
             || MathF.Abs(turbidity - _lastTurbidity) > 1e-4f
             || MathF.Abs(skyIntensity - _lastSkyIntensity) > 1e-4f
-            || MathF.Abs(sunIntensity - _lastSunIntensity) > 1e-4f
+            || sunPhotometryMode != _lastSunPhotometryMode
+            || (!physicalSun && MathF.Abs(sunIntensity - _lastSunIntensity) > 1e-4f)
             || Vector3.DistanceSquared(groundAlbedo, _lastGroundAlbedo) > 1e-6f;
 
-        if (skyDirty)
+        bool environmentDirty = !_environmentInitialized
+            || !ReferenceEquals(scene.Environment, _lastEnvironment)
+            || scene.EnvironmentScale != _lastEnvironmentScale
+            || scene.EnvironmentRotationRadians != _lastEnvironmentRotationRadians;
+
+        if (skyModelDirty)
         {
             _cachedSky = PreethamSkyModel.Compute(sunToward, turbidity);
             float yZenith = System.Math.Max(_cachedSky.ZenithYxy.X, 0.001f);
-            _cachedRadianceScale = skyIntensity * (sunIntensity / 2.4f) / yZenith;
+            float legacySunScale = physicalSun ? 1.0f : sunIntensity / 2.4f;
+            _cachedRadianceScale = skyIntensity * legacySunScale / yZenith;
+        }
 
+        bool shDirty = scene.Environment is null
+            ? skyModelDirty || environmentDirty
+            : environmentDirty;
+        if (shDirty)
+        {
             Span<Vector4> shSpan = MemoryMarshal.CreateSpan(ref _cachedSh9[0], 9);
-            SkyShProjector.Project(in _cachedSky, groundAlbedo, _cachedRadianceScale, shSpan, out _cachedGroundRadiance);
+            if (scene.Environment is { } environment)
+            {
+                HdrEnvironmentLighting.ProjectDiffuseSh9(
+                    environment,
+                    scene.EnvironmentScale,
+                    scene.EnvironmentRotationRadians,
+                    shSpan);
+            }
+            else
+            {
+                SkyShProjector.Project(in _cachedSky, groundAlbedo, _cachedRadianceScale, shSpan, out _cachedGroundRadiance);
+            }
+        }
 
+        if (skyModelDirty || shDirty)
+        {
             _lastSunToward = sunToward;
             _lastTurbidity = turbidity;
             _lastSkyIntensity = skyIntensity;
             _lastSunIntensity = sunIntensity;
             _lastGroundAlbedo = groundAlbedo;
+            _lastSunPhotometryMode = sunPhotometryMode;
             _skyInitialized = true;
+        }
+
+        if (environmentDirty || (scene.Environment is null && skyModelDirty))
+        {
             IblDirty = true;
         }
+
+        _lastEnvironment = scene.Environment;
+        _lastEnvironmentScale = scene.EnvironmentScale;
+        _lastEnvironmentRotationRadians = scene.EnvironmentRotationRadians;
+        _environmentInitialized = true;
 
         block.SkySh9 = _cachedSh9;
         block.PerezA = new Vector4(_cachedSky.PerezA, 0.0f);
@@ -160,11 +228,37 @@ internal sealed class LightingFrameBuilder
         for (int p = 0; p < scene.PointLightCount; p++)
         {
             ref readonly var pl = ref scene.PointLights[p];
+            Vector3 color = pl.Color;
+            Vector4 directionAndType = Vector4.Zero;
+            if (pl.PhotometryMode == LightPhotometryMode.Physical)
+            {
+                color = Photometry.ValidatePhysicalLocal(
+                    pl.Position,
+                    Vector3.Zero,
+                    pl.Range,
+                    pl.Intensity,
+                    pl.Color,
+                    pl.ColorTemperatureKelvin,
+                    pl.SourceRadiusMeters,
+                    isSpot: false,
+                    innerCosAngle: 0.0f,
+                    outerCosAngle: 0.0f);
+                directionAndType = new Vector4(
+                    pl.SourceRadiusMeters,
+                    0.0f,
+                    0.0f,
+                    pl.UseRangeAttenuation ? 4.0f : 2.0f);
+            }
+            else if (pl.PhotometryMode != LightPhotometryMode.Legacy)
+            {
+                throw new ArgumentOutOfRangeException(nameof(scene), "Point light photometry mode is unsupported.");
+            }
+
             LocalLightStaging[localLightTotal++] = new LocalLightGpuData
             {
                 PositionAndRange = new Vector4(pl.Position, pl.Range),
-                ColorAndIntensity = new Vector4(pl.Color, pl.Intensity),
-                DirectionAndType = Vector4.Zero,
+                ColorAndIntensity = new Vector4(color, pl.Intensity),
+                DirectionAndType = directionAndType,
                 SpotAngles = new Vector4(0f, 0f, -1f, 0f)
             };
         }
@@ -174,12 +268,39 @@ internal sealed class LightingFrameBuilder
         for (int s = 0; s < packedSpotCount; s++)
         {
             ref readonly var sl = ref scene.SpotLights[s];
+            Vector3 color = sl.Color;
+            bool physical = sl.PhotometryMode == LightPhotometryMode.Physical;
+            if (physical)
+            {
+                color = Photometry.ValidatePhysicalLocal(
+                    sl.Position,
+                    sl.Direction,
+                    sl.Range,
+                    sl.Intensity,
+                    sl.Color,
+                    sl.ColorTemperatureKelvin,
+                    sl.SourceRadiusMeters,
+                    isSpot: true,
+                    innerCosAngle: sl.InnerCosAngle,
+                    outerCosAngle: sl.OuterCosAngle);
+            }
+            else if (sl.PhotometryMode != LightPhotometryMode.Legacy)
+            {
+                throw new ArgumentOutOfRangeException(nameof(scene), "Spot light photometry mode is unsupported.");
+            }
+
             LocalLightStaging[localLightTotal++] = new LocalLightGpuData
             {
                 PositionAndRange = new Vector4(sl.Position, sl.Range),
-                ColorAndIntensity = new Vector4(sl.Color, sl.Intensity),
-                DirectionAndType = new Vector4(sl.Direction, 1f),
-                SpotAngles = new Vector4(sl.InnerCosAngle, sl.OuterCosAngle, -1f, sl.ShadowBias)
+                ColorAndIntensity = new Vector4(color, sl.Intensity),
+                DirectionAndType = new Vector4(
+                    sl.Direction,
+                    physical ? (sl.UseRangeAttenuation ? 5.0f : 3.0f) : 1.0f),
+                SpotAngles = new Vector4(
+                    sl.InnerCosAngle,
+                    sl.OuterCosAngle,
+                    -1f,
+                    physical ? sl.SourceRadiusMeters : sl.ShadowBias)
             };
         }
         LocalLightCount = localLightTotal;
@@ -193,7 +314,13 @@ internal sealed class LightingFrameBuilder
         {
             Span<int> selectedSpots = stackalloc int[ClusterMath.MaxLocalShadowSlots];
             Span<float> selectedScores = stackalloc float[ClusterMath.MaxLocalShadowSlots];
-            FrustumPlanes camFrustum = FrustumPlanes.FromViewProjection(in cam.ViewProjectionMatrix);
+            Matrix4x4 cullingViewProj = cam.UnjitteredViewProjectionMatrix != default
+                ? cam.UnjitteredViewProjectionMatrix
+                : cam.ViewProjectionMatrix;
+            Vector2 cullingMargin = new(
+                MathF.Abs(cam.JitterOffset.X) * 2f,
+                MathF.Abs(cam.JitterOffset.Y) * 2f);
+            FrustumPlanes camFrustum = FrustumPlanes.FromViewProjection(in cullingViewProj, cullingMargin);
 
             for (int s = 0; s < packedSpotCount; s++)
             {

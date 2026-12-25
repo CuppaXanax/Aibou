@@ -313,6 +313,101 @@ public sealed class MovieExporterTests
     }
 
     [Fact]
+    public async Task CallbackRgba16FAndPngDisplayTransformPreserveAlphaAndResumeIdentity()
+    {
+        string output = CreateOutputDirectory();
+        try
+        {
+            Half[] rendered = [(Half)0.5f, (Half)0.25f, (Half)0.75f, (Half)0.25f];
+            var evaluator = new CallbackMovieSampleEvaluator((_, width, height, _) =>
+            {
+                Assert.Equal((1, 1), (width, height));
+                return ValueTask.FromResult<ReadOnlyMemory<Half>>(rendered);
+            });
+            int transformCalls = 0;
+            MoviePngDisplayTransform transform = (rgba, width, height) =>
+            {
+                Assert.Equal((1, 1), (width, height));
+                transformCalls++;
+                rgba[0] *= 2;
+                rgba[1] *= 2;
+                rgba[2] *= 0.5f;
+            };
+            MovieExportOptions options = CreateOptions(output) with
+            {
+                Width = 1,
+                Height = 1,
+                FrameCount = 1,
+                PngDisplayTransform = transform,
+                PngDisplayTransformFingerprint = "tone-map-v1",
+            };
+
+            MovieExportResult first = await new MovieExporter(evaluator, CreateMixer()).ExportAsync(options);
+            byte[] pixels = DecodePngPixel(File.ReadAllBytes(first.FramePaths[0]));
+            Assert.Equal(255, pixels[1]);
+            Assert.Equal(188, pixels[2]);
+            Assert.Equal(165, pixels[3]);
+            Assert.Equal(64, pixels[4]);
+            Assert.Equal(1, transformCalls);
+            JsonObject manifest = JsonNode.Parse(File.ReadAllText(first.ManifestPath))!.AsObject();
+            Assert.Equal("tone-map-v1", manifest["PngDisplayTransformFingerprint"]!.GetValue<string>());
+
+            MovieExportResult resumed = await new MovieExporter(evaluator, CreateMixer()).ExportAsync(options with { Resume = true });
+            Assert.Equal(1, resumed.ResumedFrames);
+            Assert.Equal(1, transformCalls);
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                new MovieExporter(evaluator, CreateMixer()).ExportAsync(options with
+                {
+                    Resume = true,
+                    PngDisplayTransformFingerprint = "tone-map-v2",
+                }));
+        }
+        finally
+        {
+            Directory.Delete(output, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CallbackRgba16FOpenExrRetainsValuesAboveOne()
+    {
+        string output = CreateOutputDirectory();
+        try
+        {
+            Half[] rendered = [(Half)4f, (Half)2f, (Half)1.5f, (Half)0.25f];
+            var evaluator = new CallbackMovieSampleEvaluator((_, _, _, _) =>
+                ValueTask.FromResult<ReadOnlyMemory<Half>>(rendered));
+            MovieExportOptions options = CreateOptions(output) with
+            {
+                Width = 1,
+                Height = 1,
+                FrameCount = 1,
+                ImageFormat = MovieImageFormat.OpenExrHalf,
+            };
+
+            MovieExportResult result = await new MovieExporter(evaluator, CreateMixer()).ExportAsync(options);
+            (Half red, Half green, Half blue, Half alpha) = ReadFirstExrPixel(File.ReadAllBytes(result.FramePaths[0]));
+            Assert.Equal((Half)4f, red);
+            Assert.Equal((Half)2f, green);
+            Assert.Equal((Half)1.5f, blue);
+            Assert.Equal((Half)0.25f, alpha);
+        }
+        finally
+        {
+            Directory.Delete(output, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CallbackRgba16FEvaluatorRejectsBuffersWithUnexpectedLength()
+    {
+        var evaluator = new CallbackMovieSampleEvaluator((_, _, _, _) =>
+            ValueTask.FromResult<ReadOnlyMemory<Half>>(new Half[3]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            evaluator.EvaluateAsync(default, 1, 1, new float[4], CancellationToken.None).AsTask());
+    }
+
+    [Fact]
     public async Task ResumeRejectsModifiedFramesAndMismatchedPlans()
     {
         string output = CreateOutputDirectory();
@@ -463,6 +558,28 @@ public sealed class MovieExporterTests
         using var pixels = new MemoryStream();
         decoder.CopyTo(pixels);
         return pixels.ToArray();
+    }
+
+    private static (Half Red, Half Green, Half Blue, Half Alpha) ReadFirstExrPixel(byte[] exr)
+    {
+        int position = 8;
+        while (exr[position] != 0)
+        {
+            position = Array.IndexOf(exr, (byte)0, position) + 1;
+            position = Array.IndexOf(exr, (byte)0, position) + 1;
+            int attributeLength = BinaryPrimitives.ReadInt32LittleEndian(exr.AsSpan(position, 4));
+            position += sizeof(int) + attributeLength;
+        }
+
+        position++;
+        position += sizeof(long);
+        position += sizeof(int) * 2;
+        ReadOnlySpan<byte> pixel = exr.AsSpan(position);
+        Half blue = BitConverter.UInt16BitsToHalf(BinaryPrimitives.ReadUInt16LittleEndian(pixel));
+        Half green = BitConverter.UInt16BitsToHalf(BinaryPrimitives.ReadUInt16LittleEndian(pixel[2..]));
+        Half red = BitConverter.UInt16BitsToHalf(BinaryPrimitives.ReadUInt16LittleEndian(pixel[4..]));
+        Half alpha = BitConverter.UInt16BitsToHalf(BinaryPrimitives.ReadUInt16LittleEndian(pixel[6..]));
+        return (red, green, blue, alpha);
     }
 
     private sealed class ThreadRecordingEvaluator(int ownerThread) : IMovieSampleEvaluator

@@ -5,8 +5,8 @@ using static Aibou.Shaders.ShaderMath;
 namespace Aibou.Rendering.Shaders.Passes;
 
 /// <summary>
-/// Full-screen lighting passes: Preetham physical sky, GGX prefiltered octahedral IBL bake, half-resolution GTAO, bilateral
-/// AO blur, indirect light composite with debug views, and reflective-shadow-map probe GI update.
+/// Full-screen lighting passes: procedural or HDR latlong sky, GGX prefiltered octahedral IBL bake, half-resolution GTAO,
+/// bilateral AO blur, indirect light composite with debug views, and reflective-shadow-map probe GI update.
 /// </summary>
 /// <remarks>
 /// Each pass reads its parameters from the eight <see cref="LightingRootConstants"/> registers. Bindless backends address their
@@ -44,6 +44,9 @@ internal static partial class LightingShader
     [ShaderBinding(1, 3, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "rc.R0.x")]
     private static GpuTexture2D<Float4> tex3;
 
+    [ShaderBinding(1, 6, Space = 4, BindlessIndexField = "rc.R5.x")]
+    private static GpuStructuredBuffer<Float4> environmentPixels;
+
     [ShaderBinding(1, 0, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "lightingConst.RsmTexIndices.x")]
     private static GpuTexture2D<Float4> rsmAlbedoTex;
 
@@ -75,12 +78,12 @@ internal static partial class LightingShader
     }
 
     /// <summary>
-    /// Renders the Preetham sky and the sun disk behind the scene.
+    /// Renders the imported HDR environment, or the Preetham sky and sun disk when no environment is assigned.
     /// </summary>
     /// <param name="input">The full-screen interpolants.</param>
     /// <returns>The sky radiance.</returns>
     /// <remarks>
-    /// Registers R0 to R3 hold the rows of the inverse view-projection matrix, and R4.yzw holds the linear sun color.
+    /// R0 to R3 hold the inverse view-projection matrix, R4.yzw the linear sun color, and R5/R6 the environment inputs.
     /// </remarks>
     [ShaderEntry(ShaderStageKind.Pixel)]
     [return: SvTarget]
@@ -95,10 +98,14 @@ internal static partial class LightingShader
         Float4 pNear = r0 * ndc.x + r1 * ndc.y + r3;
         Float4 pFar = r0 * ndc.x + r1 * ndc.y + r2 + r3;
         Float3 rayDir = Normalize(pFar.xyz / pFar.w - pNear.xyz / pNear.w);
-        Float3 sky = EvalPreethamSky(rayDir);
-        float cosAng = Dot(rayDir, lightingConst.SunToward.xyz);
-        float disk = Smoothstep(lightingConst.SunToward.w - 0.0001f, lightingConst.SunToward.w + 0.00005f, cosAng);
-        sky += sunCol.yzw * disk * 6.0f;
+        bool hasEnvironment = rc.R5.x != 0xFFFFFFFFu;
+        Float3 sky = hasEnvironment ? SampleEnvironment(rayDir) : EvalPreethamSky(rayDir);
+        if (!hasEnvironment)
+        {
+            float cosAng = Dot(rayDir, lightingConst.SunToward.xyz);
+            float disk = Smoothstep(lightingConst.SunToward.w - 0.0001f, lightingConst.SunToward.w + 0.00005f, cosAng);
+            sky += sunCol.yzw * disk * 6.0f;
+        }
         return new Float4(sky, 1.0f);
     }
 
@@ -118,7 +125,7 @@ internal static partial class LightingShader
         Float3 v = n;
         if (roughness < 0.01f)
         {
-            return new Float4(EvalPreethamSky(n), 1.0f);
+            return new Float4(EvalIblSource(n), 1.0f);
         }
 
         Float3 prefiltered = new Float3(0.0f);
@@ -131,12 +138,50 @@ internal static partial class LightingShader
             float nDotL = Max(Dot(n, l), 0.0f);
             if (nDotL > 0.0f)
             {
-                prefiltered += EvalPreethamSky(l) * nDotL;
+                prefiltered += EvalIblSource(l) * nDotL;
                 totalWeight += nDotL;
             }
         }
 
         return new Float4(prefiltered / Max(totalWeight, 1e-4f), 1.0f);
+    }
+
+    private static Float3 EvalIblSource(Float3 direction) =>
+        rc.R5.x != 0xFFFFFFFFu ? SampleEnvironment(direction) : EvalPreethamSky(direction);
+
+    private static Float3 SampleEnvironment(Float3 worldDirection)
+    {
+        uint width = rc.R5.y;
+        uint height = rc.R5.z;
+        float rotation = AsFloat(rc.R5.w);
+        float scale = AsFloat(rc.R6.x);
+        float c = Cos(rotation);
+        float s = Sin(rotation);
+        Float3 d = Normalize(new Float3(
+            c * worldDirection.x + s * worldDirection.z,
+            worldDirection.y,
+            -s * worldDirection.x + c * worldDirection.z));
+        float u = Frac(Atan2(d.x, -d.z) / (2.0f * Pi) + 0.5f);
+        float v = Acos(Clamp(d.y, -1.0f, 1.0f)) / Pi;
+        Float2 texel = new Float2(u * (float)width - 0.5f, v * (float)height - 0.5f);
+        int x0 = (int)Floor(texel.x);
+        float tx = texel.x - Floor(texel.x);
+        int x0Wrapped = x0 % (int)width;
+        if (x0Wrapped < 0)
+        {
+            x0Wrapped += (int)width;
+        }
+        int x1Wrapped = (x0Wrapped + 1) % (int)width;
+        int y0 = (int)Clamp(Floor(texel.y), 0.0f, (float)height - 1.0f);
+        int y1 = (int)Clamp(Floor(texel.y) + 1.0f, 0.0f, (float)height - 1.0f);
+        float ty = texel.y - Floor(texel.y);
+        uint row0 = (uint)y0 * width;
+        uint row1 = (uint)y1 * width;
+        Float3 top = Lerp(environmentPixels[row0 + (uint)x0Wrapped].xyz,
+            environmentPixels[row0 + (uint)x1Wrapped].xyz, tx);
+        Float3 bottom = Lerp(environmentPixels[row1 + (uint)x0Wrapped].xyz,
+            environmentPixels[row1 + (uint)x1Wrapped].xyz, tx);
+        return Lerp(top, bottom, ty) * scale;
     }
 
     /// <summary>
@@ -159,6 +204,7 @@ internal static partial class LightingShader
         Float4 viewRow1 = AsFloat(rc.R3);
         Float4 viewRow2 = AsFloat(rc.R4);
         Float4 gtaoParams = AsFloat(rc.R5);
+        bool isOrthographic = projInfo.w > 0.5f;
         Float4 nd = tex0.SampleLevel(linearClamp, input.UV, 0.0f);
         float centerDepth = nd.w;
         if (centerDepth <= 0.0001f || centerDepth > gtaoParams.z)
@@ -168,13 +214,12 @@ internal static partial class LightingShader
 
         Float3 nw = Normalize(nd.xyz);
         Float3 nv = Normalize(new Float3(Dot(viewRow0.xyz, nw), Dot(viewRow1.xyz, nw), Dot(viewRow2.xyz, nw)));
-        Float3 p = new Float3(
-            (input.UV.x * 2.0f - 1.0f) * projInfo.x * centerDepth,
-            (1.0f - input.UV.y * 2.0f) * projInfo.y * centerDepth,
-            -centerDepth);
+        Float3 p = ReconstructViewPosition(input.UV, centerDepth, projInfo, viewRow0.w, viewRow1.w, isOrthographic);
         Float3 v = Normalize(-p);
         float worldRadius = gtaoParams.x;
-        float screenRadiusPx = Clamp((worldRadius * projInfo.z) / Max(centerDepth, 0.05f), 3.0f, 48.0f);
+        float screenRadiusPx = Clamp(
+            (worldRadius * projInfo.z) / (isOrthographic ? 1.0f : Max(centerDepth, 0.05f)),
+            3.0f, 48.0f);
         Float2 pxPos = Floor(input.Position.xy);
         float noise = Frac(52.9829189f * Frac(Dot(pxPos, new Float2(0.06711056f, 0.00583715f))) + (float)(frameIndex & 63u) * 0.61803399f);
         float visibility = 0.0f;
@@ -203,12 +248,12 @@ internal static partial class LightingShader
                 float d1 = tex0.SampleLevel(linearClamp, uv1, 0.0f).w;
                 if (d0 > 0.0001f)
                 {
-                    hMax0 = Max(hMax0, HorizonCosine(uv0, d0, p, v, projInfo, worldRadius, gtaoParams.w));
+                    hMax0 = Max(hMax0, HorizonCosine(uv0, d0, p, v, projInfo, viewRow0.w, viewRow1.w, isOrthographic, worldRadius, gtaoParams.w));
                 }
 
                 if (d1 > 0.0001f)
                 {
-                    hMax1 = Max(hMax1, HorizonCosine(uv1, d1, p, v, projInfo, worldRadius, gtaoParams.w));
+                    hMax1 = Max(hMax1, HorizonCosine(uv1, d1, p, v, projInfo, viewRow0.w, viewRow1.w, isOrthographic, worldRadius, gtaoParams.w));
                 }
             }
 
@@ -410,14 +455,42 @@ internal static partial class LightingShader
         return Lerp(prev, sh, hysteresis);
     }
 
-    private static float HorizonCosine(Float2 uv, float depth, Float3 p, Float3 v, Float4 projInfo, float worldRadius, float falloffScale)
+    private static float HorizonCosine(
+        Float2 uv,
+        float depth,
+        Float3 p,
+        Float3 v,
+        Float4 projInfo,
+        float projectionOffsetX,
+        float projectionOffsetY,
+        bool isOrthographic,
+        float worldRadius,
+        float falloffScale)
     {
-        Float3 ps = new Float3((uv.x * 2.0f - 1.0f) * projInfo.x * depth, (1.0f - uv.y * 2.0f) * projInfo.y * depth, -depth);
+        Float3 ps = ReconstructViewPosition(uv, depth, projInfo, projectionOffsetX, projectionOffsetY, isOrthographic);
         Float3 diff = ps - p;
         float dist = Length(diff);
         float falloff = Saturate((worldRadius - dist) / Max(worldRadius * falloffScale, 0.01f));
         float h = Dot(diff / Max(dist, 1e-4f), v);
         return Lerp(-1.0f, h, falloff);
+    }
+
+    private static Float3 ReconstructViewPosition(
+        Float2 uv,
+        float depth,
+        Float4 projInfo,
+        float projectionOffsetX,
+        float projectionOffsetY,
+        bool isOrthographic)
+    {
+        float ndcX = uv.x * 2.0f - 1.0f;
+        float ndcY = 1.0f - uv.y * 2.0f;
+        float scale = isOrthographic ? 1.0f : depth;
+        float offsetSign = isOrthographic ? -1.0f : 1.0f;
+        return new Float3(
+            (ndcX + projectionOffsetX * offsetSign) * projInfo.x * scale,
+            (ndcY + projectionOffsetY * offsetSign) * projInfo.y * scale,
+            -depth);
     }
 
     private static Float4 CascadeDebugColor(float depth)

@@ -15,6 +15,10 @@ public struct RenderView
     public Matrix4x4 Proj;
     /// <summary>The view proj.</summary>
     public Matrix4x4 ViewProj;
+    /// <summary>The unjittered view projection, intended for stable culling and reconstruction.</summary>
+    public Matrix4x4 UnjitteredViewProj;
+    /// <summary>The NDC culling margin needed to include this view's projection jitter.</summary>
+    public Vector2 CullingJitterMarginNdc;
     /// <summary>The prev view proj.</summary>
     public Matrix4x4 PrevViewProj;
     /// <summary>The position.</summary>
@@ -40,22 +44,24 @@ public struct RenderView
     /// </summary>
     public static RenderView FromCamera(in CameraState camera)
     {
-        float aspect = camera.ViewportHeight == 0 ? 1f : (float)camera.ViewportWidth / camera.ViewportHeight;
-        float farY = camera.FarPlane * MathF.Tan(camera.FovYRadians * 0.5f);
-        float farX = farY * aspect;
+        Vector4 nearBounds = CameraMath.GetViewSpaceBoundsAtDepth(in camera, camera.NearPlane);
+        Vector4 farBounds = CameraMath.GetViewSpaceBoundsAtDepth(in camera, camera.FarPlane);
         return new RenderView
         {
             View = camera.ViewMatrix,
             Proj = camera.ProjectionMatrix,
             ViewProj = camera.ViewProjectionMatrix,
+            UnjitteredViewProj = camera.UnjitteredViewProjectionMatrix,
+            CullingJitterMarginNdc = new Vector2(MathF.Abs(camera.JitterOffset.X) * 2f, MathF.Abs(camera.JitterOffset.Y) * 2f),
             PrevViewProj = camera.PreviousViewProjectionMatrix,
             Position = camera.Position,
             Viewport = new RhiViewport(0f, 0f, camera.ViewportWidth, camera.ViewportHeight),
             StencilRef = 0,
             CullMask = uint.MaxValue,
             Flags = RenderViewFlags.None,
-            ViewBounds = new BoundingBox(new Vector3(-farX, -farY, camera.NearPlane),
-                new Vector3(farX, farY, camera.FarPlane))
+            ViewBounds = new BoundingBox(
+                new Vector3(MathF.Min(nearBounds.X, farBounds.X), MathF.Min(nearBounds.Z, farBounds.Z), -camera.FarPlane),
+                new Vector3(MathF.Max(nearBounds.Y, farBounds.Y), MathF.Max(nearBounds.W, farBounds.W), -camera.NearPlane))
         };
     }
 }

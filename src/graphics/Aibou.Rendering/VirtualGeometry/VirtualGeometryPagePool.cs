@@ -83,6 +83,9 @@ public sealed class VirtualGeometryPagePool
     /// Zero managed allocations in steady state.
     /// </summary>
     public void UpdateStreaming(Vector3 cameraPosition, float errorThresholdPixels, float projScaleY)
+        => UpdateStreaming(cameraPosition, errorThresholdPixels, projScaleY, isOrthographic: false);
+
+    internal void UpdateStreaming(Vector3 cameraPosition, float errorThresholdPixels, float projScaleY, bool isOrthographic)
     {
         _frameCounter++;
         Array.Clear(_requestedScratch);
@@ -103,10 +106,14 @@ public sealed class VirtualGeometryPagePool
             }
 
             float selfDist = MathF.Max(0.25f, Vector3.Distance(cameraPosition, c.BoundsCenter) - c.BoundsRadius);
-            float selfPx = (c.SelfError * projScaleY) / selfDist;
+            float selfPx = isOrthographic
+                ? c.SelfError * projScaleY
+                : (c.SelfError * projScaleY) / selfDist;
             float parentPx = c.ParentError >= 1e30f
                 ? 1e30f
-                : (c.ParentError * projScaleY) / MathF.Max(0.25f, Vector3.Distance(cameraPosition, c.ParentBoundsCenter) - c.ParentBoundsRadius);
+                : isOrthographic
+                    ? c.ParentError * projScaleY
+                    : (c.ParentError * projScaleY) / MathF.Max(0.25f, Vector3.Distance(cameraPosition, c.ParentBoundsCenter) - c.ParentBoundsRadius);
 
             // A cluster's page is needed if the cut wants this cluster or a finer descendant
             bool wantedByCut = selfPx <= errorThresholdPixels && parentPx > errorThresholdPixels;

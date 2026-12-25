@@ -8,12 +8,16 @@ namespace Aibou.Rendering;
 /// <summary>Describes a directional light's direction, color, intensity, shadow setting, and light-space projection.</summary>
 public struct DirectionalLight
 {
-    /// <summary>The direction.</summary>
+    /// <summary>The direction toward the scene; physical mode requires a finite non-zero vector.</summary>
     public Vector3 Direction;
-    /// <summary>The color.</summary>
+    /// <summary>The linear RGB color, used as chromaticity and normalized to unit Y in physical mode.</summary>
     public Vector3 Color;
-    /// <summary>The intensity.</summary>
+    /// <summary>The intensity; lux in physical mode and the existing artistic scale in legacy mode.</summary>
     public float Intensity;
+    /// <summary>The photometric profile; legacy preserves the historical artistic intensity scale.</summary>
+    public LightPhotometryMode PhotometryMode;
+    /// <summary>Color temperature from 1000 K through 25000 K; zero uses <see cref="Color"/> as the chromaticity input.</summary>
+    public float ColorTemperatureKelvin;
     /// <summary>The casts shadows.</summary>
     public bool CastsShadows;
     /// <summary>The light view projection.</summary>

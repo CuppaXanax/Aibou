@@ -21,9 +21,9 @@ internal static partial class RayTracedShadowsShader
         public uint TlasSrvIndex;
         public uint Width;
         public uint Height;
-        public uint Pad0;
+        public float NearPlane;
         public uint Pad1;
-        public uint Pad2;
+        public uint IsOrthographic;
     }
 
     [ConstantBuffer]
@@ -69,15 +69,19 @@ internal static partial class RayTracedShadowsShader
 
         Float2 uv = new Float2(((float)px + 0.5f) / (float)Constants.Width, ((float)py + 0.5f) / (float)Constants.Height);
         Float2 ndc = new Float2(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f);
+        Float4 worldNear = Mul(new Float4(ndc.x, ndc.y, 0.0f, 1.0f), Constants.InvViewProj);
         Float4 worldFar = Mul(new Float4(ndc.x, ndc.y, 1.0f, 1.0f), Constants.InvViewProj);
-        float invW = 1.0f / (Abs(worldFar.w) > 1e-5f ? worldFar.w : 1.0f);
-        Float3 farPos = worldFar.xyz * invW;
+        Float3 nearPos = worldNear.xyz / (Abs(worldNear.w) > 1e-5f ? worldNear.w : 1.0f);
+        Float3 farPos = worldFar.xyz / (Abs(worldFar.w) > 1e-5f ? worldFar.w : 1.0f);
 
         Float3 camPos = Constants.CameraPosAndBias.xyz;
         Float3 camForward = Constants.CameraForwardAndMaxDist.xyz;
-        Float3 viewRay = Normalize(farPos - camPos);
+        bool isOrthographic = Constants.IsOrthographic != 0u;
+        Float3 viewRay = Normalize(farPos - nearPos);
         float cosAngle = Max(Dot(viewRay, camForward), 0.001f);
-        Float3 worldPos = camPos + viewRay * (viewDepth / cosAngle);
+        Float3 worldPos = isOrthographic
+            ? nearPos + viewRay * (Max(0.0f, viewDepth - Constants.NearPlane) / cosAngle)
+            : camPos + viewRay * (viewDepth / cosAngle);
 
         float bias = Constants.CameraPosAndBias.w;
         float maxDist = Constants.CameraForwardAndMaxDist.w;

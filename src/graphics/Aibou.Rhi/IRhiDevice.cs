@@ -111,6 +111,25 @@ public interface IRhiDevice : IDisposable
     void Submit(IRhiCommandList commandList);
     /// <summary>Signals frame completion to the backend when explicit frame closure is supported; some backends treat this as a no-op.</summary>
     void EndFrame();
+    /// <summary>
+    /// Attempts to synchronously copy mip level 0 of a <see cref="RhiFormat.R16G16B16A16_Float"/> texture into tightly packed,
+    /// row-major RGBA <see cref="Half"/> elements without conversion or clamping.
+    /// </summary>
+    /// <remarks>
+    /// The texture must include <see cref="RhiTextureUsage.CopySrc"/>. Call after submitting work and ending the frame;
+    /// implementations transition the texture to a copy-readable state and restore its previous state.
+    /// </remarks>
+    /// <param name="texture">The texture to read back.</param>
+    /// <param name="destinationRgba">Caller-owned storage for at least <c>width * height * 4</c> half values.</param>
+    /// <param name="width">Receives the texture width when the handle is valid.</param>
+    /// <param name="height">Receives the texture height when the handle is valid.</param>
+    /// <returns><see langword="true"/> when the supported texture was copied successfully; otherwise <see langword="false"/>.</returns>
+    bool TryReadbackRgba16Float(RhiTextureHandle texture, Span<Half> destinationRgba, out uint width, out uint height)
+    {
+        width = 0;
+        height = 0;
+        return false;
+    }
     /// <summary>Waits for submitted GPU work when the backend exposes a synchronous idle wait; a backend without one may return immediately.</summary>
     void WaitIdle();
 

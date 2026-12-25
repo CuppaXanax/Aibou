@@ -19,7 +19,8 @@ param(
     [string] $DxcPath,
     [string] $NagaPath,
     [switch] $SurfaceReplay,
-    [switch] $SurfaceReplayQuick
+    [switch] $SurfaceReplayQuick,
+    [switch] $PhysicalAcceptance
 )
 
 Set-StrictMode -Version Latest
@@ -31,6 +32,15 @@ if (($Platform -eq 'browser') -ne ($Backend -eq 'WebGPU') -or
 }
 if ($Platform -eq 'windows' -and $Backend -notin @('D3D12', 'Vulkan')) {
     throw "Windows package replay supports D3D12 or Vulkan, not $Backend."
+}
+if ($PhysicalAcceptance) {
+    if ($Platform -ne 'windows' -or $Backend -notin @('D3D12', 'Vulkan')) {
+        throw '-PhysicalAcceptance requires the Windows D3D12 or Vulkan backend.'
+    }
+    $SurfaceReplay = $true
+    if ($SurfaceReplayQuick) {
+        throw '-PhysicalAcceptance requires the trimmed and NativeAOT publish paths; omit -SurfaceReplayQuick.'
+    }
 }
 if ($SurfaceReplayQuick -and !$SurfaceReplay) {
     throw '-SurfaceReplayQuick requires -SurfaceReplay.'
@@ -453,6 +463,16 @@ Copy-Item -Path (Join-Path $fixtureSource 'NativeReplay.csproj') -Destination (J
 if ($SurfaceReplay) {
     Copy-Item -Path (Join-Path $fixtureSource 'SurfaceReplay.cs') -Destination (Join-Path $nativeRoot 'Program.cs')
     Copy-Item -Path (Join-Path $fixtureSource 'SurfaceContent') -Destination (Join-Path $nativeRoot 'Content') -Recurse
+    if ($PhysicalAcceptance) {
+        $shaderConfigurationPath = Join-Path $nativeRoot 'Content\Shaders.aiboushaders'
+        $shaderConfiguration = Get-Content -Raw $shaderConfigurationPath | ConvertFrom-Json
+        if (!$shaderConfiguration.renderer) {
+            throw "Physical acceptance requires a renderer profile in $shaderConfigurationPath."
+        }
+        $shaderConfiguration.renderer.enableSky = $true
+        Set-Content -Path $shaderConfigurationPath `
+            -Value ($shaderConfiguration | ConvertTo-Json -Depth 8 -Compress) -Encoding utf8
+    }
 } else {
     Copy-Item -Path (Join-Path $fixtureSource 'NativeReplay.cs') -Destination (Join-Path $nativeRoot 'Program.cs') -Force
 }
@@ -473,6 +493,9 @@ $baseProperties = @(
     "-p:ReplayBackend=$Backend",
     "-p:ReplaySurface=$replaySurface"
 )
+if ($PhysicalAcceptance) {
+    $baseProperties += '-p:ReplayPhysicalAcceptance=true'
+}
 $runtimeProperties = @("-p:RuntimeIdentifier=$rid") + $baseProperties
 
 $directCookTimer = [Diagnostics.Stopwatch]::StartNew()
@@ -544,6 +567,21 @@ Invoke-Checked -FilePath 'dotnet' -ArgumentList $aotArguments -WorkingDirectory 
 $aotResult = Invoke-PackageReplay -PublishDirectory $aotPublish `
     -ResultPath (Join-Path $scenarioRoot 'aot-replay.json') -Scenario "$scenarioPrefix AOT publish" -UseAppHost
 $publishedResults += $aotResult
+
+if ($PhysicalAcceptance) {
+    $physicalSummary = [ordered]@{
+        formatVersion = 1
+        platform = $Platform
+        backend = $Backend
+        packageVersion = $version
+        paths = @('normal-publish', 'no-build-publish', 'trimmed-publish', 'aot-publish')
+        replays = @($publishedResults)
+    }
+    Set-Content -Path (Join-Path $scenarioRoot 'physical-acceptance-summary.json') `
+        -Value ($physicalSummary | ConvertTo-Json -Depth 12) -Encoding utf8
+    Write-Host "Windows physical renderer acceptance passed: normal/no-build/trimmed/AOT compiler-free HDR captures and bounded value-edit checks."
+    return
+}
 
 if ($SurfaceReplay) {
     Invoke-Checked -FilePath 'dotnet' -ArgumentList $publishArguments -WorkingDirectory $nativeRoot

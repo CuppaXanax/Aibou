@@ -7,6 +7,7 @@
     <AibouGraphicsBackends Condition="'$(ReplayPlatform)' != 'linux'">D3D12;Vulkan</AibouGraphicsBackends>
     <DefineConstants Condition="'$(ReplayBackend)' == 'D3D12'">$(DefineConstants);REPLAY_D3D12</DefineConstants>
     <DefineConstants Condition="'$(ReplayBackend)' == 'Vulkan'">$(DefineConstants);REPLAY_VULKAN</DefineConstants>
+    <DefineConstants Condition="'$(ReplayPhysicalAcceptance)' == 'true'">$(DefineConstants);REPLAY_PHYSICAL_ACCEPTANCE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Aibou.Rendering" Version="__AIBOU_VERSION__" />

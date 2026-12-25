@@ -19,21 +19,60 @@ internal static partial class LocalLightsModule
     /// <summary>The maximum number of light indices stored per cluster.</summary>
     internal const uint MaxLightsPerCluster = 128u;
 
-    private static Float3 EvaluateSingleLocalLightPbr(LocalLightData light, Float3 worldPos, Float3 n, Float3 v, Float3 baseColor, float metallic, float roughness, bool useLightEvaluator)
+    private static bool IsSpotLight(LocalLightData light)
     {
-        Float3 toLight = light.PositionAndRange.xyz - worldPos;
-        float dist = Length(toLight);
+        float type = light.DirectionAndType.w;
+        return type == 1.0f || type == 3.0f || type == 5.0f;
+    }
+
+    private static float EvaluateLocalAttenuation(LocalLightData light, float dist)
+    {
         float range = Max(light.PositionAndRange.w, 0.001f);
         if (dist >= range)
+        {
+            return 0.0f;
+        }
+
+        float type = light.DirectionAndType.w;
+        if (type >= 2.0f)
+        {
+            float sourceRadius = type == 2.0f || type == 4.0f
+                ? light.DirectionAndType.x
+                : light.SpotAngles.w;
+            float effectiveDistance = Max(dist, sourceRadius);
+            float attenuation = 1.0f / (effectiveDistance * effectiveDistance);
+            if (type >= 4.0f)
+            {
+                float ratio = dist / range;
+                float fade = Saturate(1.0f - ratio * ratio);
+                attenuation *= fade * fade;
+            }
+
+            return attenuation;
+        }
+
+        float legacyRatio = dist / range;
+        float legacyFade = Saturate(1.0f - legacyRatio * legacyRatio);
+        return (legacyFade * legacyFade) / Max(dist * dist + 1.0f, 1.0f);
+    }
+
+    private static Float3 EvaluateSingleLocalLightPbr(LocalLightData light, Float3 worldPos, Float3 n, Float3 v, Float3 baseColor, float metallic, float roughness, bool useLightEvaluator)
+    {
+        if (light.ColorAndIntensity.w <= 0.0f)
+        {
+            return new Float3(0.0f);
+        }
+
+        Float3 toLight = light.PositionAndRange.xyz - worldPos;
+        float dist = Length(toLight);
+        float att = EvaluateLocalAttenuation(light, dist);
+        if (att <= 0.0f)
         {
             return new Float3(0.0f);
         }
 
         Float3 lLoc = toLight / Max(dist, 0.0001f);
-        float ratio = dist / range;
-        float att = Saturate(1.0f - ratio * ratio);
-        att = (att * att) / Max(dist * dist + 1.0f, 1.0f);
-        if (light.DirectionAndType.w > 0.5f)
+        if (IsSpotLight(light))
         {
             float spotCos = Dot(-lLoc, Normalize(light.DirectionAndType.xyz));
             att *= Smoothstep(light.SpotAngles.y, light.SpotAngles.x, spotCos);
@@ -52,19 +91,21 @@ internal static partial class LocalLightsModule
 
     private static Float3 EvaluateSingleLocalLightToon(LocalLightData light, Float3 worldPos, Float3 n, Float3 baseColor, float shift, float toony)
     {
+        if (light.ColorAndIntensity.w <= 0.0f)
+        {
+            return new Float3(0.0f);
+        }
+
         Float3 delta = light.PositionAndRange.xyz - worldPos;
         float dist = Length(delta);
-        float range = Max(light.PositionAndRange.w, 0.001f);
-        if (dist >= range)
+        float att = EvaluateLocalAttenuation(light, dist);
+        if (att <= 0.0f)
         {
             return new Float3(0.0f);
         }
 
         Float3 l = delta / Max(dist, 0.0001f);
-        float ratio = dist / range;
-        float att = Saturate(1.0f - ratio * ratio);
-        att = att * att / Max(dist * dist + 1.0f, 1.0f);
-        if (light.DirectionAndType.w > 0.5f)
+        if (IsSpotLight(light))
         {
             att *= Smoothstep(light.SpotAngles.y, light.SpotAngles.x,
                 Dot(-l, Normalize(light.DirectionAndType.xyz)));

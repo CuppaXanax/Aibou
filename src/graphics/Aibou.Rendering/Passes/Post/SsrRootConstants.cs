@@ -17,12 +17,12 @@ internal struct SsrRootConstants
     public float MaxDistance;
     /// <summary>Depth hit thickness threshold in world units.</summary>
     public float Thickness;
-    /// <summary>Reciprocal render width.</summary>
-    public float InvWidth;
-    /// <summary>Reciprocal render height.</summary>
-    public float InvHeight;
-    /// <summary>Uniform alignment padding.</summary>
-    public float Padding0;
+    /// <summary>Projection X offset (M31 for perspective, M41 for orthographic).</summary>
+    public float ProjectionOffsetX;
+    /// <summary>Projection Y offset (M32 for perspective, M42 for orthographic).</summary>
+    public float ProjectionOffsetY;
+    /// <summary>One for orthographic projection, zero for perspective.</summary>
+    public float IsOrthographic;
     /// <summary>View matrix column 0 in xyz, projection M11 in w.</summary>
     public Vector4 ViewCol0ProjX;
     /// <summary>View matrix column 1 in xyz, projection M22 in w.</summary>

@@ -21,8 +21,6 @@ public static class CascadeShadowFitter
     {
         float near = System.Math.Max(0.01f, cam.NearPlane);
         float far = System.Math.Max(near + 0.1f, System.Math.Min(cam.FarPlane, shadowDistance));
-        float aspect = cam.ViewportHeight > 0 ? (float)cam.ViewportWidth / cam.ViewportHeight : 16f / 9f;
-        float tanHalfFovY = MathF.Tan(cam.FovYRadians * 0.5f);
         float lam = System.Math.Clamp(lambda, 0f, 1f);
         uint resolution = System.Math.Max(16u, res);
 
@@ -48,13 +46,13 @@ public static class CascadeShadowFitter
         result.Splits = new Vector4(d1, d2, d3, d4);
         result.LightView = lightView;
 
-        FitSlice(d0, d1, tanHalfFovY, aspect, in invView, in lightView, casterExt, resolution,
+        FitSlice(in cam, d0, d1, in invView, in lightView, casterExt, resolution,
             out result.ViewProj0, out float texel0, out result.BoundsXY0, out float farZ0);
-        FitSlice(d1, d2, tanHalfFovY, aspect, in invView, in lightView, casterExt, resolution,
+        FitSlice(in cam, d1, d2, in invView, in lightView, casterExt, resolution,
             out result.ViewProj1, out float texel1, out result.BoundsXY1, out float farZ1);
-        FitSlice(d2, d3, tanHalfFovY, aspect, in invView, in lightView, casterExt, resolution,
+        FitSlice(in cam, d2, d3, in invView, in lightView, casterExt, resolution,
             out result.ViewProj2, out float texel2, out result.BoundsXY2, out float farZ2);
-        FitSlice(d3, d4, tanHalfFovY, aspect, in invView, in lightView, casterExt, resolution,
+        FitSlice(in cam, d3, d4, in invView, in lightView, casterExt, resolution,
             out result.ViewProj3, out float texel3, out result.BoundsXY3, out float farZ3);
 
         result.TexelWorldSizes = new Vector4(texel0, texel1, texel2, texel3);
@@ -69,10 +67,9 @@ public static class CascadeShadowFitter
     }
 
     private static void FitSlice(
+        in CameraState camera,
         float sliceNear,
         float sliceFar,
-        float tanHalfFovY,
-        float aspect,
         in Matrix4x4 invView,
         in Matrix4x4 lightView,
         float casterExt,
@@ -85,20 +82,20 @@ public static class CascadeShadowFitter
         // Compute bounding sphere center and radius strictly in view space so radius is invariant under camera rotation/translation
         float midZ = 0.5f * (sliceNear + sliceFar);
         float halfDepth = 0.5f * (sliceFar - sliceNear);
-        float farH = sliceFar * tanHalfFovY;
-        float farW = farH * aspect;
-        float nearH = sliceNear * tanHalfFovY;
-        float nearW = nearH * aspect;
-
-        float distFar = MathF.Sqrt(farW * farW + farH * farH + halfDepth * halfDepth);
-        float distNear = MathF.Sqrt(nearW * nearW + nearH * nearH + halfDepth * halfDepth);
-        float maxDist = System.Math.Max(distFar, distNear);
+        Vector4 nearBounds = CameraMath.GetViewSpaceBoundsAtDepth(in camera, sliceNear);
+        Vector4 farBounds = CameraMath.GetViewSpaceBoundsAtDepth(in camera, sliceFar);
+        float centerX = (nearBounds.X + nearBounds.Y + farBounds.X + farBounds.Y) * 0.25f;
+        float centerY = (nearBounds.Z + nearBounds.W + farBounds.Z + farBounds.W) * 0.25f;
+        float maxHorizontalSq = 0f;
+        IncludeCornerDistance(nearBounds, centerX, centerY, ref maxHorizontalSq);
+        IncludeCornerDistance(farBounds, centerX, centerY, ref maxHorizontalSq);
+        float maxDist = MathF.Sqrt(maxHorizontalSq + halfDepth * halfDepth);
 
         // Inflate slightly for 2-texel guard band + up to 1-texel snapping offset, then quantize to 1/16 world unit
         float guardScale = res > 16u ? res / (res - 8.0f) : 1.5f;
         float radius = MathF.Ceiling(maxDist * guardScale * 16.0f) / 16.0f;
 
-        Vector3 centerView = new(0f, 0f, -midZ);
+        Vector3 centerView = new(centerX, centerY, -midZ);
         Vector3 centerWorld = Vector3.Transform(centerView, invView);
         Vector3 c = Vector3.Transform(centerWorld, lightView);
 
@@ -118,5 +115,12 @@ public static class CascadeShadowFitter
         lightViewProj = lightView * proj;
         boundsXY = new Vector4(minX, maxX, minY, maxY);
         farZ = c.Z - radius;
+    }
+
+    private static void IncludeCornerDistance(Vector4 bounds, float centerX, float centerY, ref float maxDistanceSquared)
+    {
+        float dx = System.Math.Max(MathF.Abs(bounds.X - centerX), MathF.Abs(bounds.Y - centerX));
+        float dy = System.Math.Max(MathF.Abs(bounds.Z - centerY), MathF.Abs(bounds.W - centerY));
+        maxDistanceSquared = System.Math.Max(maxDistanceSquared, dx * dx + dy * dy);
     }
 }

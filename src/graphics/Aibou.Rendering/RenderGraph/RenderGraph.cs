@@ -57,6 +57,7 @@ public sealed class RenderGraph : IDisposable
     private int _nextPassIndex;
     private bool _passesSorted;
     private int _activeViewIndex = -1;
+    private bool _rgba16FloatReadbackEnabled;
 
     /// <summary>Gets the pass count.</summary>
     public int PassCount => _passes.Count;
@@ -80,6 +81,9 @@ public sealed class RenderGraph : IDisposable
         _builder = new RenderGraphBuilder(this);
         _context.BindGraph(this);
     }
+
+    internal void SetRgba16FloatReadbackEnabled(bool enabled) =>
+        _rgba16FloatReadbackEnabled = enabled;
 
     /// <summary>Adds pass.</summary>
     public void AddPass(IRenderPass pass, bool ownsPass = true)
@@ -224,6 +228,11 @@ public sealed class RenderGraph : IDisposable
 
     internal RenderGraphResourceId DeclareTransientTexture(string name, in RhiTextureDesc desc)
     {
+        RhiTextureDesc effectiveDesc = _rgba16FloatReadbackEnabled &&
+            IsHdrCaptureTextureName(name) &&
+            desc.Format == RhiFormat.R16G16B16A16_Float
+                ? desc with { Usage = desc.Usage | RhiTextureUsage.CopySrc }
+                : desc;
         var existing = FindTexture(name);
         if (existing.IsValid)
         {
@@ -236,7 +245,7 @@ public sealed class RenderGraph : IDisposable
         var key = new RenderGraphTextureKey(name, _activeViewIndex);
         if (_transientPool.TryGetValue(key, out var pooled)
             && pooled.Handle.IsValid
-            && CompatibleTextureDescs(pooled.Desc, desc))
+            && CompatibleTextureDescs(pooled.Desc, effectiveDesc))
         {
             handle = pooled.Handle;
             initialState = pooled.LastState;
@@ -248,13 +257,13 @@ public sealed class RenderGraph : IDisposable
                 _device.DestroyTexture(pooled.Handle);
             }
 
-            handle = _device.CreateTexture(desc);
-            initialState = (desc.Usage & RhiTextureUsage.DepthStencil) != 0
+            handle = _device.CreateTexture(effectiveDesc);
+            initialState = (effectiveDesc.Usage & RhiTextureUsage.DepthStencil) != 0
                 ? RhiResourceState.DepthWrite
-                : (desc.Usage & RhiTextureUsage.RenderTarget) != 0
+                : (effectiveDesc.Usage & RhiTextureUsage.RenderTarget) != 0
                     ? RhiResourceState.RenderTarget
                     : RhiResourceState.Common;
-            _transientPool[key] = new PooledTexture { Handle = handle, LastState = initialState, Desc = desc };
+            _transientPool[key] = new PooledTexture { Handle = handle, LastState = initialState, Desc = effectiveDesc };
         }
 
         int idx = _resourceCount++;
@@ -263,7 +272,7 @@ public sealed class RenderGraph : IDisposable
         {
             Name = name,
             Handle = handle,
-            Desc = desc,
+            Desc = effectiveDesc,
             CurrentState = initialState,
             IsExternal = false,
             ViewIndex = _activeViewIndex
@@ -273,6 +282,9 @@ public sealed class RenderGraph : IDisposable
 
     internal (RenderGraphResourceId Current, RenderGraphResourceId Previous) DeclareHistoryTexture(string name, in RhiTextureDesc desc)
     {
+        RhiTextureDesc effectiveDesc = desc.Format == RhiFormat.R16G16B16A16_Float
+            ? desc with { Usage = desc.Usage | RhiTextureUsage.CopySrc }
+            : desc;
         var key = new RenderGraphTextureKey(name, _activeViewIndex);
         ref var pair = ref CollectionsMarshal.GetValueRefOrNullRef(_historyPool, key);
         bool exists = !System.Runtime.CompilerServices.Unsafe.IsNullRef(ref pair);
@@ -287,7 +299,7 @@ public sealed class RenderGraph : IDisposable
         }
 
         EnsureCapacity(ref _resources, _resourceCount + 2);
-        bool matches = exists && CompatibleTextureDescs(pair.Desc, desc);
+        bool matches = exists && CompatibleTextureDescs(pair.Desc, effectiveDesc);
 
         if (!matches)
         {
@@ -308,20 +320,20 @@ public sealed class RenderGraph : IDisposable
                 _historyKeys.Add(key);
             }
 
-            RhiResourceState initialState = (desc.Usage & RhiTextureUsage.DepthStencil) != 0
+            RhiResourceState initialState = (effectiveDesc.Usage & RhiTextureUsage.DepthStencil) != 0
                 ? RhiResourceState.DepthWrite
-                : (desc.Usage & RhiTextureUsage.RenderTarget) != 0
+                : (effectiveDesc.Usage & RhiTextureUsage.RenderTarget) != 0
                     ? RhiResourceState.RenderTarget
                     : RhiResourceState.Common;
 
-            RhiTextureDesc desc0 = desc with { DebugName = desc.DebugName is not null ? desc.DebugName + "_0" : name + "_0" };
-            RhiTextureDesc desc1 = desc with { DebugName = desc.DebugName is not null ? desc.DebugName + "_1" : name + "_1" };
+            RhiTextureDesc desc0 = effectiveDesc with { DebugName = effectiveDesc.DebugName is not null ? effectiveDesc.DebugName + "_0" : name + "_0" };
+            RhiTextureDesc desc1 = effectiveDesc with { DebugName = effectiveDesc.DebugName is not null ? effectiveDesc.DebugName + "_1" : name + "_1" };
 
             var newPair = new HistoryTexturePair
             {
-                Slot0 = new PooledTexture { Handle = _device.CreateTexture(desc0), LastState = initialState, Desc = desc },
-                Slot1 = new PooledTexture { Handle = _device.CreateTexture(desc1), LastState = initialState, Desc = desc },
-                Desc = desc,
+                Slot0 = new PooledTexture { Handle = _device.CreateTexture(desc0), LastState = initialState, Desc = effectiveDesc },
+                Slot1 = new PooledTexture { Handle = _device.CreateTexture(desc1), LastState = initialState, Desc = effectiveDesc },
+                Desc = effectiveDesc,
                 CurrentSlot = 0,
                 PreviousName = name + "#Previous"
             };
@@ -340,7 +352,7 @@ public sealed class RenderGraph : IDisposable
         {
             Name = name,
             Handle = currentTex.Handle,
-            Desc = desc,
+            Desc = effectiveDesc,
             CurrentState = currentTex.LastState,
             IsExternal = false,
             ViewIndex = _activeViewIndex,
@@ -354,7 +366,7 @@ public sealed class RenderGraph : IDisposable
         {
             Name = pair.PreviousName,
             Handle = prevTex.Handle,
-            Desc = desc,
+            Desc = effectiveDesc,
             CurrentState = prevTex.LastState,
             IsExternal = false,
             ViewIndex = _activeViewIndex,
@@ -363,6 +375,42 @@ public sealed class RenderGraph : IDisposable
         };
 
         return (new RenderGraphResourceId(currentIdx), new RenderGraphResourceId(prevIdx));
+    }
+
+    internal void RequireTextureUsage(int resourceIndex, RhiTextureUsage usage)
+    {
+        ValidateIndex(resourceIndex, _resourceCount, nameof(resourceIndex));
+        ref GraphTextureNode node = ref _resources[resourceIndex];
+        if (node.IsExternal)
+        {
+            throw new NotSupportedException($"External graph texture '{node.Name}' cannot be upgraded for readback.");
+        }
+
+        if ((node.Desc.Usage & usage) == usage)
+        {
+            return;
+        }
+
+        if (node.HistoryKey.HasValue)
+        {
+            throw new NotSupportedException(
+                $"History texture '{node.Name}' was not created with the required usage '{usage}'.");
+        }
+
+        RhiTextureDesc desc = node.Desc with { Usage = node.Desc.Usage | usage };
+        var key = new RenderGraphTextureKey(node.Name, node.ViewIndex);
+        _transientPool.TryGetValue(key, out PooledTexture pooled);
+        RhiTextureHandle upgradedHandle = _device.CreateTexture(desc);
+        if (pooled.Handle.IsValid && !IsTransientHandleShared(key, pooled.Handle))
+        {
+            _device.DestroyTexture(pooled.Handle);
+        }
+
+        RhiResourceState state = InitialState(desc);
+        _transientPool[key] = new PooledTexture { Handle = upgradedHandle, LastState = state, Desc = desc };
+        node.Handle = upgradedHandle;
+        node.Desc = desc;
+        node.CurrentState = state;
     }
 
     private static void ValidateIndex(int index, int count, string name)
@@ -444,6 +492,10 @@ public sealed class RenderGraph : IDisposable
         left.Usage == right.Usage &&
         left.MipLevels == right.MipLevels &&
         left.ArraySize == right.ArraySize;
+
+    private static bool IsHdrCaptureTextureName(string name) =>
+        name is "CustomPostBeforeTonemapping" or "RetroGlow" or "MotionBlurColor" or
+            "DofColor" or "CustomPostBeforeTemporal" or "SsrColor" or "HdrColor";
 
     private static bool TextureCopyCompatible(in RhiTextureDesc source, in RhiTextureDesc destination) =>
         source.Width == destination.Width &&

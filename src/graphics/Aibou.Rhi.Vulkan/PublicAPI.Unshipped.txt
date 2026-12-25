@@ -101,6 +101,7 @@ Aibou.Rhi.Vulkan.VulkanRhiDevice.PendingDeferredReleases.get -> int
 Aibou.Rhi.Vulkan.VulkanRhiDevice.Present(bool vsync = true) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.ResizeSwapChain(uint width, uint height) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.Submit(Aibou.Rhi.IRhiCommandList! commandList) -> void
+Aibou.Rhi.Vulkan.VulkanRhiDevice.TryReadbackRgba16Float(Aibou.Rhi.RhiTextureHandle texture, System.Span<System.Half> destinationRgba, out uint width, out uint height) -> bool
 Aibou.Rhi.Vulkan.VulkanRhiDevice.TryReadbackTexture2D(Aibou.Rhi.RhiTextureHandle texture, System.Span<byte> destinationRgba, out uint width, out uint height) -> bool
 Aibou.Rhi.Vulkan.VulkanRhiDevice.TryReadbackBuffer(Aibou.Rhi.RhiBufferHandle buffer, System.Span<byte> destination, ulong sourceOffsetBytes = 0) -> bool
 Aibou.Rhi.Vulkan.VulkanRhiDevice.UploadBufferData<T>(Aibou.Rhi.RhiBufferHandle handle, System.ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) -> void

@@ -16,6 +16,16 @@ public struct CameraState
     public Vector3 Up;
     /// <summary>The FOV y radians.</summary>
     public float FovYRadians;
+    /// <summary>Optional physical lens; when set, its fitted gate determines perspective vertical field of view.</summary>
+    public PhysicalLens? Lens;
+    /// <summary>Sensor-fit policy used when <see cref="Lens"/> is set.</summary>
+    public PhysicalSensorFit SensorFit;
+    /// <summary>Projection model. Defaults to perspective and preserves legacy field-of-view behavior.</summary>
+    public CameraProjectionType ProjectionType;
+    /// <summary>Optical-axis offset as a fraction of the fitted gate, positive right and up.</summary>
+    public Vector2 LensShift;
+    /// <summary>Full visible orthographic height in world units.</summary>
+    public float OrthographicHeight;
     /// <summary>The near plane.</summary>
     public float NearPlane;
     /// <summary>The far plane.</summary>
@@ -46,6 +56,10 @@ public struct CameraState
     /// <summary>The previous unjittered view projection matrix.</summary>
     public Matrix4x4 PreviousUnjitteredViewProjectionMatrix;
 
+    private CameraProjectionType _lastProjectionType;
+    private bool _hasProjectionHistory;
+    private bool _resetHistoryOnNextUpdate;
+
     /// <summary>Creates default.</summary>
     public static CameraState CreateDefault(uint width = 1280, uint height = 720) => new()
     {
@@ -55,24 +69,61 @@ public struct CameraState
         FovYRadians = MathF.PI / 3.5f,
         NearPlane = 0.1f,
         FarPlane = 100.0f,
+        OrthographicHeight = 10f,
         ViewportWidth = width,
         ViewportHeight = height
     };
 
+    /// <summary>Gets the effective vertical field of view in radians for the current viewport and lens settings.</summary>
+    public readonly float GetEffectiveFovYRadians()
+    {
+        if (ProjectionType == CameraProjectionType.Orthographic)
+        {
+            throw new InvalidOperationException("An orthographic camera has no perspective field of view.");
+        }
+
+        float aspect = ViewportHeight > 0 ? (float)ViewportWidth / ViewportHeight : 16f / 9f;
+        double fov = Lens.HasValue
+            ? Lens.Value.GetVerticalFieldOfViewRadians(aspect, SensorFit)
+            : FovYRadians;
+        if (!double.IsFinite(fov) || fov <= 0.0 || fov >= Math.PI)
+        {
+            throw new InvalidOperationException("Perspective field of view must be finite and strictly between zero and pi radians.");
+        }
+
+        return (float)fov;
+    }
+
+    /// <summary>
+    /// Clears previous-frame camera history. Call for camera cuts and other discontinuous view changes;
+    /// the next matrix update seeds previous matrices from the new current matrices.
+    /// </summary>
+    public void ResetHistory()
+    {
+        PreviousViewProjectionMatrix = default;
+        PreviousUnjitteredViewProjectionMatrix = default;
+        PreviousJitterOffset = Vector2.Zero;
+        _resetHistoryOnNextUpdate = true;
+    }
+
     /// <summary>Updates matrices.</summary>
     public void UpdateMatrices(ulong frameIndex, bool enableJitter)
     {
-        PreviousViewProjectionMatrix = ViewProjectionMatrix == default
-            ? Matrix4x4.Identity
-            : ViewProjectionMatrix;
-        PreviousUnjitteredViewProjectionMatrix = UnjitteredViewProjectionMatrix == default
-            ? Matrix4x4.Identity
-            : UnjitteredViewProjectionMatrix;
-        PreviousJitterOffset = JitterOffset;
+        if (!IsFinite(Position) || !IsFinite(Target) || !IsFinite(Up) ||
+            Vector3.DistanceSquared(Position, Target) <= 1e-12f || Up.LengthSquared() <= 1e-12f)
+        {
+            throw new InvalidOperationException("Camera position, target, and up vector must be finite and define a non-degenerate view.");
+        }
+
+        bool projectionChanged = _hasProjectionHistory && _lastProjectionType != ProjectionType;
+        bool resetHistory = _resetHistoryOnNextUpdate || projectionChanged;
+        Matrix4x4 previousViewProjection = ViewProjectionMatrix;
+        Matrix4x4 previousUnjitteredViewProjection = UnjitteredViewProjectionMatrix;
+        Vector2 previousJitter = JitterOffset;
 
         float aspect = ViewportHeight > 0 ? (float)ViewportWidth / ViewportHeight : 16f / 9f;
         ViewMatrix = Matrix4x4.CreateLookAt(Position, Target, Up);
-        UnjitteredProjectionMatrix = Matrix4x4.CreatePerspectiveFieldOfView(FovYRadians, aspect, NearPlane, FarPlane);
+        UnjitteredProjectionMatrix = CreateProjectionMatrix(aspect);
         UnjitteredViewProjectionMatrix = ViewMatrix * UnjitteredProjectionMatrix;
         ProjectionMatrix = UnjitteredProjectionMatrix;
 
@@ -80,11 +131,24 @@ public struct CameraState
         {
             // Deterministic 16-sample Halton(2,3) sub-pixel jitter for temporal anti-aliasing and upscaling.
             Vector2 pixels = ProjectionJitterPixels ?? CameraMath.ComputeHaltonJitter(frameIndex);
+            if (!float.IsFinite(pixels.X) || !float.IsFinite(pixels.Y))
+            {
+                throw new InvalidOperationException("Projection jitter must be finite.");
+            }
+
             float jx = pixels.X / ViewportWidth;
             float jy = pixels.Y / ViewportHeight;
             JitterOffset = new Vector2(jx, jy);
-            ProjectionMatrix.M31 += jx * 2f;
-            ProjectionMatrix.M32 += jy * 2f;
+            if (ProjectionType == CameraProjectionType.Orthographic)
+            {
+                ProjectionMatrix.M41 -= jx * 2f;
+                ProjectionMatrix.M42 -= jy * 2f;
+            }
+            else
+            {
+                ProjectionMatrix.M31 += jx * 2f;
+                ProjectionMatrix.M32 += jy * 2f;
+            }
         }
         else
         {
@@ -92,15 +156,67 @@ public struct CameraState
         }
 
         ViewProjectionMatrix = ViewMatrix * ProjectionMatrix;
-        if (PreviousViewProjectionMatrix == Matrix4x4.Identity)
+        PreviousViewProjectionMatrix = resetHistory || previousViewProjection == default
+            ? ViewProjectionMatrix
+            : previousViewProjection;
+        PreviousUnjitteredViewProjectionMatrix = resetHistory || previousUnjitteredViewProjection == default
+            ? UnjitteredViewProjectionMatrix
+            : previousUnjitteredViewProjection;
+        PreviousJitterOffset = resetHistory ? JitterOffset : previousJitter;
+        _lastProjectionType = ProjectionType;
+        _hasProjectionHistory = true;
+        _resetHistoryOnNextUpdate = false;
+    }
+
+    internal readonly Matrix4x4 CreateProjectionMatrix(float aspect)
+    {
+        if (!float.IsFinite(aspect) || aspect <= 0f)
         {
-            PreviousViewProjectionMatrix = ViewProjectionMatrix;
+            throw new ArgumentOutOfRangeException(nameof(aspect), aspect, "Aspect ratio must be finite and positive.");
         }
-        if (PreviousUnjitteredViewProjectionMatrix == Matrix4x4.Identity)
+
+        if (!float.IsFinite(NearPlane) || !float.IsFinite(FarPlane) || NearPlane <= 0f || FarPlane <= NearPlane)
         {
-            PreviousUnjitteredViewProjectionMatrix = UnjitteredViewProjectionMatrix;
+            throw new InvalidOperationException("Camera near/far planes must be finite, near must be positive, and far must exceed near.");
+        }
+
+        if (!float.IsFinite(LensShift.X) || !float.IsFinite(LensShift.Y))
+        {
+            throw new InvalidOperationException("Lens shift must be finite.");
+        }
+
+        Matrix4x4 projection;
+        switch (ProjectionType)
+        {
+            case CameraProjectionType.Perspective:
+                float fov = GetEffectiveFovYRadians();
+                projection = Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, NearPlane, FarPlane);
+                projection.M31 = -2f * LensShift.X;
+                projection.M32 = -2f * LensShift.Y;
+                return projection;
+
+            case CameraProjectionType.Orthographic:
+                if (Lens.HasValue)
+                {
+                    throw new NotSupportedException("A physical lens cannot be combined with orthographic projection.");
+                }
+                if (!float.IsFinite(OrthographicHeight) || OrthographicHeight <= 0f)
+                {
+                    throw new InvalidOperationException("Orthographic height must be finite and positive.");
+                }
+
+                projection = Matrix4x4.CreateOrthographic(OrthographicHeight * aspect, OrthographicHeight, NearPlane, FarPlane);
+                projection.M41 = 2f * LensShift.X;
+                projection.M42 = 2f * LensShift.Y;
+                return projection;
+
+            default:
+                throw new InvalidOperationException($"Unsupported camera projection type: {ProjectionType}.");
         }
     }
+
+    private static bool IsFinite(Vector3 value) =>
+        float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
 
     /// <summary>
     /// Shifts the camera position, target, and current/previous view-projection matrices by <paramref name="localShiftDelta"/> so previous-frame screen projections remain continuous for temporal anti-aliasing and motion blur with zero velocity spikes.

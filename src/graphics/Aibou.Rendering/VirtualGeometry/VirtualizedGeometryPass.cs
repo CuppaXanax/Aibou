@@ -184,6 +184,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         float p00 = System.MathF.Abs(proj.M11);
         float p11 = System.MathF.Abs(proj.M22);
         float projScaleY = p11 * _height * 0.5f;
+        bool isOrthographic = context.Scene.Camera.ProjectionType == CameraProjectionType.Orthographic;
         int frameSlot = (int)(context.FrameIndex % FrameSlots);
         var cbBuf = _cbs[frameSlot];
         uint pageFlagsBindlessIdx = 0u;
@@ -191,7 +192,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
 
         if (PagePool is not null && _pageFlagsBufs[frameSlot].IsValid)
         {
-            PagePool.UpdateStreaming(context.Scene.Camera.Position, ErrorThreshold, projScaleY);
+            PagePool.UpdateStreaming(context.Scene.Camera.Position, ErrorThreshold, projScaleY, isOrthographic);
             context.Device.UploadBufferData<uint>(_pageFlagsBufs[frameSlot], PagePool.GpuPageFlags);
             PagePool.MarkUploaded();
             pageFlagsBindlessIdx = context.Device.GetBindlessIndex(_pageFlagsBufs[frameSlot]).Index;
@@ -213,11 +214,12 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
             ClustersBindlessIdx = context.Device.GetBindlessIndex(_clusterBuf).Index,
             VertexPositionsBindlessIdx = context.Device.GetBindlessIndex(_vertexPosBuf).Index,
             DebugMode = VisualizationMode,
-            FrustumScaleX = System.MathF.Sqrt(p00 * p00 + 1f),
-            FrustumScaleY = System.MathF.Sqrt(p11 * p11 + 1f),
+            FrustumScaleX = isOrthographic ? p00 : System.MathF.Sqrt(p00 * p00 + 1f),
+            FrustumScaleY = isOrthographic ? p11 : System.MathF.Sqrt(p11 * p11 + 1f),
             HwRasterThresholdPx = HwRasterThresholdPx,
             PageFlagsBindlessIdx = pageFlagsBindlessIdx,
-            UsePageStreaming = useStreaming
+            UsePageStreaming = useStreaming,
+            IsOrthographic = isOrthographic ? 1u : 0u
         };
         context.Device.UploadBufferData(cbBuf, MemoryMarshal.CreateReadOnlySpan(ref cb, 1));
 

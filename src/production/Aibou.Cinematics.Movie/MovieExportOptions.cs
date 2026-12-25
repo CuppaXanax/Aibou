@@ -37,6 +37,10 @@ public sealed record MovieExportOptions
     public int AudioBlockFrames { get; init; } = 1024;
     /// <summary>Image format for each frame.</summary>
     public MovieImageFormat ImageFormat { get; init; } = MovieImageFormat.Png;
+    /// <summary>Optional deterministic transform of accumulated linear straight-alpha pixels, invoked for PNG frames before sRGB encoding.</summary>
+    public MoviePngDisplayTransform? PngDisplayTransform { get; init; }
+    /// <summary>Stable identity for <see cref="PngDisplayTransform"/>; required when a display transform is configured.</summary>
+    public string PngDisplayTransformFingerprint { get; init; } = string.Empty;
     /// <summary>Named camera/render-pass outputs, each written under its output name.</summary>
     public IReadOnlyList<MovieOutputJob> OutputJobs { get; init; } = MovieOutputJob.DefaultJobs;
     /// <summary>Frame indices where the shot changes and view/history accumulation must reset.</summary>

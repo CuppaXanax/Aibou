@@ -50,6 +50,8 @@ public sealed unsafe partial class D3D12RhiDevice
     internal bool IsBufferActive(RhiBufferHandle h) => h.IsValid && h.Value < _buffers.HandleLimit && _buffers[h.Value].Active;
     internal ulong GetBufferGpuAddress(RhiBufferHandle h) => _buffers[h.Value].GpuVirtualAddress;
     internal ID3D12Resource* GetTextureResource(RhiTextureHandle h) => _textures[h.Value].Resource;
+    internal void SetTextureState(RhiTextureHandle handle, RhiResourceState state) =>
+        _textures[handle.Value].CurrentState = ToD3D12State(state);
     internal ref readonly TextureEntry GetTextureInfo(RhiTextureHandle h) => ref _textures[h.Value];
     internal bool IsTextureActive(RhiTextureHandle h) => h.IsValid && h.Value < _textures.HandleLimit && _textures[h.Value].Active;
     internal RhiFormat GetTextureFormat(RhiTextureHandle h) => _textures[h.Value].Format;

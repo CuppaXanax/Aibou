@@ -50,6 +50,17 @@ internal static partial class PostProcessShader
         {
             mapped = ShaderMath.Saturate(hdr);
         }
+        else if ((Constants.ImagingFlags & 1u) != 0u)
+        {
+            Float3 exposed = hdr * Constants.PhysicalExposure * Constants.WhiteBalanceGains;
+            mapped = ApplyPhysicalDisplayTransform(exposed);
+            if (Constants.OutputEncoding != 2u)
+            {
+                Float2 centered = input.UV - 0.5f;
+                float vig = 1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength;
+                mapped *= ShaderMath.Saturate(vig);
+            }
+        }
         else if (Constants.TonemapMode == 3u && Constants.OutputEncoding == 2u)
         {
             mapped = ShaderMath.Saturate(hdr);
@@ -93,6 +104,10 @@ internal static partial class PostProcessShader
         if ((Constants.Flags & 1u) == 0u)
         {
             mapped = ApplyTonemapGrade(mapped);
+        }
+        if ((Constants.ImagingFlags & 2u) != 0u)
+        {
+            mapped = FalseColorLuminance(hdr);
         }
 
         Float3 output = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
@@ -161,7 +176,21 @@ internal static partial class PostProcessShader
         }
         bool debugBypass = (Constants.Flags & 1u) != 0u;
         Float3 mapped;
-        if (debugBypass || Constants.TonemapMode == 3u && Constants.OutputEncoding == 2u)
+        if (debugBypass)
+        {
+            mapped = ShaderMath.Saturate(hdr);
+        }
+        else if ((Constants.ImagingFlags & 1u) != 0u)
+        {
+            Float3 exposed = hdr * Constants.PhysicalExposure * Constants.WhiteBalanceGains;
+            mapped = ApplyPhysicalDisplayTransform(exposed);
+            if (Constants.OutputEncoding != 2u)
+            {
+                Float2 centered = uv - 0.5f;
+                mapped *= ShaderMath.Saturate(1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength);
+            }
+        }
+        else if (Constants.TonemapMode == 3u && Constants.OutputEncoding == 2u)
         {
             mapped = ShaderMath.Saturate(hdr);
         }
@@ -186,6 +215,10 @@ internal static partial class PostProcessShader
         {
             mapped = ApplyTonemapGrade(mapped);
         }
+        if ((Constants.ImagingFlags & 2u) != 0u)
+        {
+            mapped = FalseColorLuminance(hdr);
+        }
 
         Float3 display = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
         if (!debugBypass && Constants.OutputEncoding == 0u &&
@@ -198,6 +231,53 @@ internal static partial class PostProcessShader
     }
 
     private static Float3 SampleHdr(Float2 uv) => HdrTexture.Sample(LinearClamp, uv).xyz;
+
+    private static Float3 ApplyPhysicalDisplayTransform(Float3 color)
+    {
+        if (Constants.PhysicalDisplayTransform == 1u)
+        {
+            return AgX(color);
+        }
+
+        if (Constants.PhysicalDisplayTransform == 2u)
+        {
+            color = ShaderMath.Max(color, 0.0f);
+            return color / (1.0f + color);
+        }
+
+        if (Constants.PhysicalDisplayTransform == 3u)
+        {
+            return ShaderMath.Saturate(color);
+        }
+
+        return AcesFilm(color);
+    }
+
+    private static Float3 FalseColorLuminance(Float3 color)
+    {
+        float luminance = ShaderMath.Dot(ShaderMath.Max(color, 0.0f),
+            new Float3(0.2126f, 0.7152f, 0.0722f));
+        float logLuminance = ShaderMath.Log2(ShaderMath.Max(luminance, 1e-10f));
+        float range = ShaderMath.Max(Constants.FalseColorMaximumEv - Constants.FalseColorMinimumEv, 1e-5f);
+        float value = ShaderMath.Saturate((logLuminance - Constants.FalseColorMinimumEv) / range);
+        Float3 low = new Float3(0.0f, 0.05f, 1.0f);
+        Float3 middle = new Float3(0.0f, 1.0f, 0.1f);
+        Float3 high = new Float3(1.0f, 0.05f, 0.0f);
+        Float3 colorRamp = value < 0.5f
+            ? ShaderMath.Lerp(low, middle, value * 2.0f)
+            : ShaderMath.Lerp(middle, high, (value - 0.5f) * 2.0f);
+        if (logLuminance < Constants.FalseColorMinimumEv)
+        {
+            return new Float3(0.0f, 0.0f, 0.25f);
+        }
+
+        if (logLuminance > Constants.FalseColorMaximumEv)
+        {
+            return new Float3(1.0f, 1.0f, 1.0f);
+        }
+
+        return colorRamp;
+    }
 
     private static Float3 AcesFilm(Float3 x)
     {
@@ -374,6 +454,16 @@ internal static partial class PostProcessShader
         public uint TonemapPadding;
         public Float3 TonemapTint;
         public uint TonemapTailPadding;
+        public uint ImagingFlags;
+        public float PhysicalExposure;
+        public uint ImagingAlignmentPadding0;
+        public uint ImagingAlignmentPadding1;
+        public Float3 WhiteBalanceGains;
+        public uint PhysicalDisplayTransform;
+        public float FalseColorMinimumEv;
+        public float FalseColorMaximumEv;
+        public uint PhysicalLuminanceUnit;
+        public uint ImagingPadding2;
     }
 
     /// <summary>Full-screen triangle varyings.</summary>

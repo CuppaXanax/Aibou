@@ -330,6 +330,228 @@ public sealed class LightingTests
     }
 
     [Fact]
+    public void HdrEnvironment_ConstantMapProjectsPiIrradianceAndPreservesSpecularRadiance()
+    {
+        Vector3 radiance = new(2.0f, 1.0f, 0.5f);
+        Vector3[] pixels = Enumerable.Repeat(radiance, 128 * 64).ToArray();
+        var environment = new HdrEnvironment(128, 64, pixels);
+        Span<Vector4> sh9 = stackalloc Vector4[9];
+        HdrEnvironmentLighting.ProjectDiffuseSh9(environment, 1.5f, 0.0f, sh9);
+
+        Vector3 expectedIrradiance = radiance * (1.5f * MathF.PI);
+        foreach (Vector3 normal in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, Vector3.Normalize(new Vector3(1, 2, 3)) })
+        {
+            Vector3 irradiance = SkyShProjector.EvaluateIrradiance(sh9, normal);
+            Assert.InRange(Vector3.Distance(irradiance, expectedIrradiance), 0.0f, 0.015f);
+        }
+
+        Vector3 specular = HdrEnvironmentLighting.PrefilterGgx(
+            environment, Vector3.UnitY, 0.8f, sampleCount: 64, scale: 1.5f);
+        Assert.InRange(Vector3.Distance(specular, radiance * 1.5f), 0.0f, 1e-4f);
+    }
+
+    [Fact]
+    public void LightingFrameBuilder_EnvironmentScaleAndRotationInvalidateDiffuseSh()
+    {
+        Vector3 radiance = new(2.0f, 1.0f, 0.5f);
+        var environment = new HdrEnvironment(8, 4, Enumerable.Repeat(radiance, 32).ToArray());
+        var scene = new RenderScene
+        {
+            Environment = environment,
+            EnvironmentScale = 1.5f,
+            EnvironmentRotationRadians = 0.25f
+        };
+        var builder = new LightingFrameBuilder();
+        var options = new RendererOptions();
+        var block = default(LightingConstantBlock);
+
+        builder.Build(scene, options, ref block);
+
+        Span<Vector4> sh9 = stackalloc Vector4[9];
+        for (int i = 0; i < 9; i++)
+        {
+            sh9[i] = block.SkySh9[i];
+        }
+        Vector3 expected = radiance * (scene.EnvironmentScale * MathF.PI);
+        Assert.InRange(Vector3.Distance(SkyShProjector.EvaluateIrradiance(sh9, Vector3.UnitY), expected), 0.0f, 0.015f);
+        Assert.True(builder.IblDirty);
+
+        builder.IblDirty = false;
+        scene.EnvironmentScale = 2.0f;
+        builder.Build(scene, options, ref block);
+        Assert.True(builder.IblDirty);
+        Assert.InRange(
+            Vector3.Distance(SkyShProjector.EvaluateIrradiance(MemoryMarshal.CreateSpan(ref block.SkySh9[0], 9), Vector3.UnitY),
+                radiance * (scene.EnvironmentScale * MathF.PI)),
+            0.0f,
+            0.02f);
+
+        builder.IblDirty = false;
+        scene.EnvironmentRotationRadians = 0.5f;
+        builder.Build(scene, options, ref block);
+        Assert.True(builder.IblDirty);
+    }
+
+    [Fact]
+    public void LightingFrameBuilder_PhysicalDirectionalLuxDoesNotScaleProceduralSky()
+    {
+        var sun = DirectionalLight.CreateDefault();
+        sun.PhotometryMode = LightPhotometryMode.Physical;
+        sun.Intensity = 100.0f;
+        var scene = new RenderScene { SunLight = sun };
+        var builder = new LightingFrameBuilder();
+        var options = new RendererOptions();
+        var block = default(LightingConstantBlock);
+        builder.Build(scene, options, ref block);
+        float initialScale = block.ZenithYxy.W;
+        Assert.True(builder.IblDirty);
+
+        builder.IblDirty = false;
+        sun.Intensity = 1000.0f;
+        scene.SunLight = sun;
+        builder.Build(scene, options, ref block);
+
+        Assert.Equal(initialScale, block.ZenithYxy.W, 6);
+        Assert.False(builder.IblDirty);
+    }
+
+    [Fact]
+    public void LightingFrameBuilder_PacksPhysicalLocalUnitsAndAttenuationFlags()
+    {
+        var scene = new RenderScene
+        {
+            PointLightCount = 1,
+            SpotLightCount = 1
+        };
+        scene.PointLights[0] = new PointLight
+        {
+            Position = new Vector3(1.0f, 2.0f, 3.0f),
+            Range = 20.0f,
+            Color = new Vector3(0.4f, 0.2f, 0.1f),
+            Intensity = 100.0f,
+            PhotometryMode = LightPhotometryMode.Physical,
+            SourceRadiusMeters = 0.25f,
+            UseRangeAttenuation = false
+        };
+        scene.SpotLights[0] = new SpotLight
+        {
+            Position = new Vector3(-1.0f, 1.0f, 2.0f),
+            Direction = -Vector3.UnitY,
+            Range = 12.0f,
+            InnerCosAngle = 0.9f,
+            OuterCosAngle = 0.8f,
+            Color = Vector3.One,
+            Intensity = 50.0f,
+            PhotometryMode = LightPhotometryMode.Physical,
+            ColorTemperatureKelvin = 3000.0f,
+            SourceRadiusMeters = 0.1f,
+            UseRangeAttenuation = true
+        };
+
+        var builder = new LightingFrameBuilder();
+        var block = default(LightingConstantBlock);
+        builder.Build(scene, new RendererOptions(), ref block);
+
+        LocalLightGpuData point = builder.LocalLightStaging[0];
+        LocalLightGpuData spot = builder.LocalLightStaging[1];
+        Assert.Equal(2.0f, point.DirectionAndType.W);
+        Assert.Equal(0.25f, point.DirectionAndType.X);
+        Assert.Equal(100.0f, point.ColorAndIntensity.W);
+        Assert.Equal(1.0f, Vector3.Dot(
+            new Vector3(point.ColorAndIntensity.X, point.ColorAndIntensity.Y, point.ColorAndIntensity.Z),
+            new Vector3(0.2126f, 0.7152f, 0.0722f)), 5);
+        Assert.Equal(5.0f, spot.DirectionAndType.W);
+        Assert.Equal(0.1f, spot.SpotAngles.W);
+        Assert.Equal(50.0f, spot.ColorAndIntensity.W);
+        Assert.Equal(1.0f, Vector3.Dot(
+            new Vector3(spot.ColorAndIntensity.X, spot.ColorAndIntensity.Y, spot.ColorAndIntensity.Z),
+            new Vector3(0.2126f, 0.7152f, 0.0722f)), 5);
+    }
+
+    [Fact]
+    public void HdrEnvironment_BlackMapUsesUniformSpherePdf()
+    {
+        var environment = new HdrEnvironment(8, 4, new Vector3[32]);
+        HdrEnvironmentDistribution distribution = HdrEnvironmentLighting.CreateDistribution(environment);
+        Assert.True(distribution.IsUniformSphere);
+
+        float expectedPdf = 1.0f / (4.0f * MathF.PI);
+        float integral = 0.0f;
+        for (int y = 0; y < environment.Height; y++)
+        {
+            for (int x = 0; x < environment.Width; x++)
+            {
+                Vector3 direction = DirectionForLatLong(x, y, environment.Width, environment.Height);
+                Assert.Equal(expectedPdf, distribution.Pdf(direction), precision: 6);
+                integral += distribution.Pdf(direction) * HdrEnvironmentLighting.TexelSolidAngle(
+                    environment.Width, environment.Height, y);
+            }
+        }
+
+        Assert.InRange(integral, 0.9999f, 1.0001f);
+        Vector3 sampled = distribution.Sample(new Vector3(0.37f, 0.61f, 0.82f), 0.0f, out float samplePdf);
+        Assert.InRange(sampled.Length(), 0.99999f, 1.00001f);
+        Assert.Equal(expectedPdf, samplePdf, precision: 6);
+    }
+
+    [Fact]
+    public void HdrEnvironment_SolidAnglePdfNormalizesAndBrightTexelRotatesTogether()
+    {
+        const int width = 16;
+        const int height = 8;
+        Vector3[] pixels = new Vector3[width * height];
+        pixels[2 * width + 3] = new Vector3(30.0f, 20.0f, 10.0f);
+        pixels[4 * width + 12] = new Vector3(2.0f, 4.0f, 6.0f);
+        var environment = new HdrEnvironment(width, height, pixels);
+        HdrEnvironmentDistribution distribution = HdrEnvironmentLighting.CreateDistribution(environment);
+
+        const float rotation = 0.73f;
+        float integral = 0.0f;
+        for (int y = 0; y < height; y++)
+        {
+            float omega = HdrEnvironmentLighting.TexelSolidAngle(width, height, y);
+            for (int x = 0; x < width; x++)
+            {
+                Vector3 local = DirectionForLatLong(x, y, width, height);
+                Vector3 world = HdrEnvironmentLighting.ToWorldDirection(local, rotation);
+                integral += distribution.Pdf(world, rotation) * omega;
+            }
+        }
+        Assert.InRange(integral, 0.9999f, 1.0001f);
+
+        Vector3 hotTexel = DirectionForLatLong(3, 2, width, height);
+        Vector3 worldHotTexel = HdrEnvironmentLighting.ToWorldDirection(hotTexel, rotation);
+        Vector3 sampled = HdrEnvironmentLighting.Sample(environment, worldHotTexel, rotation);
+        Assert.InRange(Vector3.Distance(pixels[2 * width + 3], sampled), 0.0f, 1e-4f);
+
+        Vector3 sampledWithoutRotation = HdrEnvironmentLighting.Sample(environment, worldHotTexel);
+        Assert.NotEqual(sampled, sampledWithoutRotation);
+
+        Span<Vector4> unrotatedSh = stackalloc Vector4[9];
+        Span<Vector4> rotatedSh = stackalloc Vector4[9];
+        HdrEnvironmentLighting.ProjectDiffuseSh9(environment, 1.0f, 0.0f, unrotatedSh);
+        HdrEnvironmentLighting.ProjectDiffuseSh9(environment, 1.0f, rotation, rotatedSh);
+        Vector3 localNormal = Vector3.Normalize(new Vector3(-0.3f, 0.7f, -0.6f));
+        Vector3 worldNormal = HdrEnvironmentLighting.ToWorldDirection(localNormal, rotation);
+        Vector3 localIrradiance = SkyShProjector.EvaluateIrradiance(unrotatedSh, localNormal);
+        Vector3 worldIrradiance = SkyShProjector.EvaluateIrradiance(rotatedSh, worldNormal);
+        Assert.InRange(Vector3.Distance(localIrradiance, worldIrradiance), 0.0f, 1e-4f);
+
+        Vector3 importanceSample = distribution.Sample(new Vector3(0.2f, 0.5f, 0.5f), rotation, out float pdf);
+        Assert.True(pdf > 0.0f);
+        Assert.InRange(importanceSample.Length(), 0.99999f, 1.00001f);
+        Assert.Equal(pdf, distribution.Pdf(importanceSample, rotation), precision: 5);
+    }
+
+    private static Vector3 DirectionForLatLong(int x, int y, int width, int height)
+    {
+        float phi = 2.0f * MathF.PI * ((x + 0.5f) / width - 0.5f);
+        float theta = MathF.PI * (y + 0.5f) / height;
+        float sinTheta = MathF.Sin(theta);
+        return new Vector3(sinTheta * MathF.Sin(phi), MathF.Cos(theta), -sinTheta * MathF.Cos(phi));
+    }
+
+    [Fact]
     public void SkySh_Preetham_MatchesMonteCarloIrradiance()
     {
         Vector3 sunToward = Vector3.Normalize(new Vector3(0.4f, 0.65f, 0.3f));

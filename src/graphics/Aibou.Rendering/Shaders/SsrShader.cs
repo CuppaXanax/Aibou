@@ -68,14 +68,17 @@ internal static partial class SsrShader
 
         float projM11 = Max(Abs(Constants.ViewCol0ProjX.w), 1e-4f);
         float projM22 = Max(Abs(Constants.ViewCol1ProjY.w), 1e-4f);
+        bool isOrthographic = Constants.IsOrthographic > 0.5f;
 
         Float2 ndc = new Float2(input.UV.x * 2.0f - 1.0f, 1.0f - input.UV.y * 2.0f);
+        float viewScale = isOrthographic ? 1.0f : linearDepth;
+        float projectionOffsetSign = isOrthographic ? -1.0f : 1.0f;
         Float3 viewPos = new Float3(
-            ndc.x * linearDepth / projM11,
-            ndc.y * linearDepth / projM22,
+            (ndc.x + Constants.ProjectionOffsetX * projectionOffsetSign) * viewScale / projM11,
+            (ndc.y + Constants.ProjectionOffsetY * projectionOffsetSign) * viewScale / projM22,
             -linearDepth);
 
-        Float3 viewDir = Normalize(viewPos);
+        Float3 viewDir = isOrthographic ? new Float3(0.0f, 0.0f, -1.0f) : Normalize(viewPos);
         Float3 reflDir = Reflect(viewDir, viewNormal);
 
         // Reject reflections pointing strongly back toward the camera.
@@ -105,9 +108,9 @@ internal static partial class SsrShader
                 break;
             }
 
-            Float2 sampleUv = new Float2(
-                (samplePos.x * projM11 / rayDepth) * 0.5f + 0.5f,
-                0.5f - (samplePos.y * projM22 / rayDepth) * 0.5f);
+            Float2 sampleUv = ProjectViewPositionToUv(
+                samplePos, rayDepth, projM11, projM22,
+                Constants.ProjectionOffsetX, Constants.ProjectionOffsetY, isOrthographic);
 
             if (sampleUv.x < 0.0f || sampleUv.x > 1.0f || sampleUv.y < 0.0f || sampleUv.y > 1.0f)
             {
@@ -134,9 +137,9 @@ internal static partial class SsrShader
                         continue;
                     }
 
-                    Float2 midUv = new Float2(
-                        (midPos.x * projM11 / midRayDepth) * 0.5f + 0.5f,
-                        0.5f - (midPos.y * projM22 / midRayDepth) * 0.5f);
+                    Float2 midUv = ProjectViewPositionToUv(
+                        midPos, midRayDepth, projM11, projM22,
+                        Constants.ProjectionOffsetX, Constants.ProjectionOffsetY, isOrthographic);
                     float midSceneDepth = NormalDepthTexture.SampleLevel(PointClamp, Clamp(midUv, new Float2(0.0f), new Float2(1.0f)), 0.0f).w;
                     if (midSceneDepth > 0.0001f && midRayDepth > midSceneDepth)
                     {
@@ -192,6 +195,24 @@ internal static partial class SsrShader
 
     private static Float3 SanitizeColor(Float3 c) => Min(Max(c, new Float3(0.0f)), new Float3(65504.0f));
 
+    private static Float2 ProjectViewPositionToUv(
+        Float3 viewPosition,
+        float depth,
+        float projM11,
+        float projM22,
+        float projectionOffsetX,
+        float projectionOffsetY,
+        bool isOrthographic)
+    {
+        float ndcX = isOrthographic
+            ? viewPosition.x * projM11 + projectionOffsetX
+            : viewPosition.x * projM11 / depth - projectionOffsetX;
+        float ndcY = isOrthographic
+            ? viewPosition.y * projM22 + projectionOffsetY
+            : viewPosition.y * projM22 / depth - projectionOffsetY;
+        return new Float2(ndcX * 0.5f + 0.5f, 0.5f - ndcY * 0.5f);
+    }
+
     /// <summary>Per-draw SSR root constants.</summary>
     internal struct SsrConstants
     {
@@ -205,12 +226,12 @@ internal static partial class SsrShader
         public float MaxDistance;
         /// <summary>Depth hit thickness threshold in world units.</summary>
         public float Thickness;
-        /// <summary>Reciprocal render width.</summary>
-        public float InvWidth;
-        /// <summary>Reciprocal render height.</summary>
-        public float InvHeight;
-        /// <summary>Constant buffer padding.</summary>
-        public float Padding0;
+        /// <summary>Projection X offset (M31 for perspective, M41 for orthographic).</summary>
+        public float ProjectionOffsetX;
+        /// <summary>Projection Y offset (M32 for perspective, M42 for orthographic).</summary>
+        public float ProjectionOffsetY;
+        /// <summary>One for orthographic projection, zero for perspective.</summary>
+        public float IsOrthographic;
         /// <summary>View matrix column 0 in xyz, projection M11 in w.</summary>
         public Float4 ViewCol0ProjX;
         /// <summary>View matrix column 1 in xyz, projection M22 in w.</summary>

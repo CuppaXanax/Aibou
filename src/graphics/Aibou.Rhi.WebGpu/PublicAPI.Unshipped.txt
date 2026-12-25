@@ -156,6 +156,7 @@ Aibou.Rhi.WebGpu.WebGpuRhiDevice.Present(bool vsync = true) -> void
 Aibou.Rhi.WebGpu.WebGpuRhiDevice.ResizeSwapChain(uint width, uint height) -> void
 Aibou.Rhi.WebGpu.WebGpuRhiDevice.RootConstantRingOverflows.get -> long
 Aibou.Rhi.WebGpu.WebGpuRhiDevice.Submit(Aibou.Rhi.IRhiCommandList! commandList) -> void
+Aibou.Rhi.WebGpu.WebGpuRhiDevice.TryReadbackRgba16Float(Aibou.Rhi.RhiTextureHandle texture, System.Span<System.Half> destinationRgba, out uint width, out uint height) -> bool
 Aibou.Rhi.WebGpu.WebGpuRhiDevice.TryReadbackTexture2D(Aibou.Rhi.RhiTextureHandle texture, System.Span<byte> destinationRgba, out uint width, out uint height) -> bool
 Aibou.Rhi.WebGpu.WebGpuRhiDevice.UploadBufferData<T>(Aibou.Rhi.RhiBufferHandle handle, System.ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) -> void
 Aibou.Rhi.WebGpu.WebGpuRhiDevice.UploadTexture2D(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void

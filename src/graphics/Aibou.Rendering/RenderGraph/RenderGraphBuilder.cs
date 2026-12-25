@@ -45,6 +45,9 @@ public sealed class RenderGraphBuilder
     public void UseTexture(RenderGraphResourceId resource, RhiResourceState requiredState) =>
         _graph.RecordUsage(_currentPassIndex, resource.Index, requiredState);
 
+    internal void RequireTextureUsage(RenderGraphResourceId resource, RhiTextureUsage usage) =>
+        _graph.RequireTextureUsage(resource.Index, usage);
+
     /// <summary>
     /// Schedules a texture copy from <paramref name="src"/> to <paramref name="dst"/> with automatic <see cref="RhiResourceState.CopySource"/> and <see cref="RhiResourceState.CopyDest"/> barrier synthesis.
     /// </summary>

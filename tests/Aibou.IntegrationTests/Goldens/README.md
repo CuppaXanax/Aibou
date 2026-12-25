@@ -1,4 +1,4 @@
-# NPR golden images
+# Rendering golden images
 
 `NprGoldenE2ETests` compares a procedural face and hair close-up (`NprGoldenFixture`) against the PNGs in this folder.
 The fixture is generated in code, so the goldens contain no third-party assets and can be committed.
@@ -7,6 +7,7 @@ The fixture is generated in code, so the goldens contain no third-party assets a
 | --- | --- |
 | `npr-face-hair-rest.png` | 192×192 rest pose, 2× supersampled in linear light |
 | `npr-face-hair-turn.png` | Same camera after a 0.55 rad head yaw and 0.12 rad pitch |
+| `prism-movie-portrait-window.png` | 90x160 procedural portrait and bright window, frame 1 of `PrismMovieDeliveryTests`, manual exposure and Reinhard preview |
 
 ## Updating
 
@@ -15,6 +16,8 @@ Goldens are produced only on the D3D12 WARP (software) adapter. Hardware GPUs ar
 ```powershell
 $env:AIBOU_UPDATE_GOLDENS = '1'
 dotnet test tests\Aibou.IntegrationTests --filter "FullyQualifiedName~NprGoldenE2ETests"
+# For a deliberate change to movie delivery, select only the portrait test instead:
+# dotnet test tests\Aibou.IntegrationTests --filter "FullyQualifiedName~PrismMovieDeliveryTests"
 Remove-Item Env:AIBOU_UPDATE_GOLDENS
 ```
 

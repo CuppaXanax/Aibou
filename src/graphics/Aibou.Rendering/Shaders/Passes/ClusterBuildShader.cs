@@ -32,16 +32,15 @@ internal static partial class ClusterBuildShader
     [ShaderBinding(0, 1, Register = 0)]
     private static GpuRwStructuredBuffer<ClusterAabb> ClusterAabbsUav;
 
-    private static Float3 ScreenNdcToViewRay(float ndcX, float ndcY)
+    private static Float3 ScreenNdcToViewAtDepth(float ndcX, float ndcY, float depth)
     {
-        Float4 p = Mul(new Float4(ndcX, ndcY, 1.0f, 1.0f), Constants.InvProj);
-        return p.xyz / p.w;
-    }
-
-    private static Float3 IntersectViewDepth(Float3 viewRay, float depth)
-    {
-        float t = -depth / viewRay.z;
-        return viewRay * t;
+        Float4 nearH = Mul(new Float4(ndcX, ndcY, 0.0f, 1.0f), Constants.InvProj);
+        Float4 farH = Mul(new Float4(ndcX, ndcY, 1.0f, 1.0f), Constants.InvProj);
+        Float3 nearP = nearH.xyz / nearH.w;
+        Float3 farP = farH.xyz / farH.w;
+        float zSpan = farP.z - nearP.z;
+        float t = Abs(zSpan) > 1e-6f ? (-depth - nearP.z) / zSpan : 0.0f;
+        return nearP + (farP - nearP) * t;
     }
 
     [ShaderEntry(ShaderStageKind.Compute)]
@@ -90,19 +89,14 @@ internal static partial class ClusterBuildShader
             sliceFar = Max(sliceFar, Constants.CameraFar);
         }
 
-        Float3 r00 = ScreenNdcToViewRay(ndcX0, ndcY0);
-        Float3 r10 = ScreenNdcToViewRay(ndcX1, ndcY0);
-        Float3 r01 = ScreenNdcToViewRay(ndcX0, ndcY1);
-        Float3 r11 = ScreenNdcToViewRay(ndcX1, ndcY1);
-
-        Float3 c0 = IntersectViewDepth(r00, sliceNear);
-        Float3 c1 = IntersectViewDepth(r10, sliceNear);
-        Float3 c2 = IntersectViewDepth(r01, sliceNear);
-        Float3 c3 = IntersectViewDepth(r11, sliceNear);
-        Float3 c4 = IntersectViewDepth(r00, sliceFar);
-        Float3 c5 = IntersectViewDepth(r10, sliceFar);
-        Float3 c6 = IntersectViewDepth(r01, sliceFar);
-        Float3 c7 = IntersectViewDepth(r11, sliceFar);
+        Float3 c0 = ScreenNdcToViewAtDepth(ndcX0, ndcY0, sliceNear);
+        Float3 c1 = ScreenNdcToViewAtDepth(ndcX1, ndcY0, sliceNear);
+        Float3 c2 = ScreenNdcToViewAtDepth(ndcX0, ndcY1, sliceNear);
+        Float3 c3 = ScreenNdcToViewAtDepth(ndcX1, ndcY1, sliceNear);
+        Float3 c4 = ScreenNdcToViewAtDepth(ndcX0, ndcY0, sliceFar);
+        Float3 c5 = ScreenNdcToViewAtDepth(ndcX1, ndcY0, sliceFar);
+        Float3 c6 = ScreenNdcToViewAtDepth(ndcX0, ndcY1, sliceFar);
+        Float3 c7 = ScreenNdcToViewAtDepth(ndcX1, ndcY1, sliceFar);
 
         Float3 minP = Min(Min(Min(c0, c1), Min(c2, c3)), Min(Min(c4, c5), Min(c6, c7)));
         Float3 maxP = Max(Max(Max(c0, c1), Max(c2, c3)), Max(Max(c4, c5), Max(c6, c7)));

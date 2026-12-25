@@ -15,7 +15,7 @@ using Aibou.Rhi;
 namespace Aibou.Rendering.Passes;
 
 /// <summary>
-/// Bakes a five-level roughness specular environment atlas in octahedral projection whenever the Preetham sky parameters change.
+/// Bakes a five-level roughness specular environment atlas from the active HDR environment or procedural sky.
 /// </summary>
 internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
 {
@@ -97,6 +97,8 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
 
     internal void ExecuteIblBake(RenderGraphContext ctx, RhiTextureHandle iblAtlas)
     {
+        var environmentPixels = ctx.Renderer.HdrEnvironmentGpu;
+        environmentPixels.Update(ctx.Renderer.RhiDevice, ctx.Scene.Environment);
         if (!ctx.Renderer.LightingBuilder.IblDirty)
         {
             return;
@@ -121,10 +123,15 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
                 TileSize = tileSize,
                 SampleCount = 64u,
                 Roughness = level / (float)(SkyIblBakePass.LevelCount - 1),
-                InvTileSize = 1.0f / tileSize
+                InvTileSize = 1.0f / tileSize,
+                EnvironmentBufferIndex = environmentPixels.BufferIndex,
+                EnvironmentWidth = environmentPixels.Width,
+                EnvironmentHeight = environmentPixels.Height,
+                EnvironmentRotation = ctx.Scene.EnvironmentRotationRadians,
+                EnvironmentScale = ctx.Scene.EnvironmentScale
             };
             MemoryMarshal.Cast<IblBakeRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
-            cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));
+            cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 28));
             cmd.DrawInstanced(3);
             ctx.Renderer.IncrementDrawCalls();
         }

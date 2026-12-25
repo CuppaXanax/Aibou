@@ -24,6 +24,7 @@ internal sealed class ScreenViewOutputClearPass(Color4 clearColor) : IRenderPass
         RhiTextureHandle target = context.GetTexture(_backBuffer);
         if (target.IsValid)
         {
+            context.CommandList.SetRenderTargets([target]);
             context.CommandList.ClearRenderTarget(target, clearColor);
         }
     }

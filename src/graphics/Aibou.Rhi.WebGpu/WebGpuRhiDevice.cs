@@ -558,6 +558,22 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     }
     /// <summary>No-op: this backend does not require an explicit frame-end call.</summary>
     public void EndFrame() { }
+    /// <summary>Reports that synchronous RGBA16F texture readback is not supported by this backend.</summary>
+    public bool TryReadbackRgba16Float(RhiTextureHandle texture, Span<Half> destinationRgba, out uint width, out uint height)
+    {
+        if (_textureDescs.TryGetValue(texture.Value, out var desc))
+        {
+            width = desc.Width;
+            height = desc.Height;
+        }
+        else
+        {
+            width = 0;
+            height = 0;
+        }
+
+        return false;
+    }
     /// <summary>No-op: this backend exposes no synchronous wait for WebGPU queue completion.</summary>
     public void WaitIdle() { }
 

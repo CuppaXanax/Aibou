@@ -4,11 +4,13 @@ using System.Runtime.InteropServices;
 namespace Aibou.Rendering.Passes;
 
 /// <summary>
-/// Root-constant payload for the post-process tone-mapping pass (16 DWORDs).
+/// Root-constant payload for the post-process tone-mapping pass (40 DWORDs).
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct PostRootConstants
 {
+    internal const int WordCount = 40;
+
     /// <summary>Bindless texture index of the HDR color buffer.</summary>
     public uint HdrTextureIndex;
 
@@ -73,4 +75,34 @@ internal struct PostRootConstants
     public Vector3 TonemapTint;
     /// <summary>Trailing constant buffer alignment padding.</summary>
     public uint TonemapTailPadding;
+
+    /// <summary>Physical imaging flags (bit 0 = enabled, bit 1 = luminance false color).</summary>
+    public uint ImagingFlags;
+
+    /// <summary>Physical exposure gain, used instead of the legacy exposure when imaging is enabled.</summary>
+    public float PhysicalExposure;
+
+    /// <summary>Constant-buffer alignment before the white-balance vector.</summary>
+    public uint ImagingAlignmentPadding0;
+
+    /// <summary>Constant-buffer alignment before the white-balance vector.</summary>
+    public uint ImagingAlignmentPadding1;
+
+    /// <summary>Linear white-balance gains applied to scene-linear RGB.</summary>
+    public Vector3 WhiteBalanceGains;
+
+    /// <summary>Physical display transform selection.</summary>
+    public uint PhysicalDisplayTransform;
+
+    /// <summary>Lower log2-luminance bound for false-color diagnostics.</summary>
+    public float FalseColorMinimumEv;
+
+    /// <summary>Upper log2-luminance bound for false-color diagnostics.</summary>
+    public float FalseColorMaximumEv;
+
+    /// <summary>Physical luminance unit displayed by diagnostics.</summary>
+    public uint PhysicalLuminanceUnit;
+
+    /// <summary>Padding reserved for stable root-constant layout.</summary>
+    public uint ImagingPadding2;
 }

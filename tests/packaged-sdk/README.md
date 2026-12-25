@@ -9,13 +9,13 @@ checkout.
 Examples:
 
 ```powershell
-pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+pwsh -NoProfile -File tests\packaged-sdk\Invoke-PackagedSdkTests.ps1 `
   -Platform windows -Backend D3D12 `
   -PackageFeed artifacts/packages `
   -FixtureRoot ..\aibou-sdk-d3d12 `
   -DxcPath C:\VulkanSDK\Bin\dxc.exe
 
-pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+pwsh -NoProfile -File tests\packaged-sdk\Invoke-PackagedSdkTests.ps1 `
   -Platform linux -Backend Vulkan `
   -PackageFeed artifacts/packages `
   -FixtureRoot ../aibou-sdk-linux-vulkan `
@@ -77,6 +77,40 @@ stock silhouette. The red-pigment check exercises the generated
 module, so a duplicate evaluator definition fails before the replay passes.
 The hook shader is compiled only for `-SurfaceReplay`; the ordinary native
 replay library build excludes it.
+
+Use `-PhysicalAcceptance` for the bounded R1 physical renderer acceptance on
+Windows. It selects the installed-SDK surface fixture, performs a compiler-free
+HDR capture on each normal, no-build, trimmed, and NativeAOT publish, requires
+captured radiance above 1, and changes environment scale and exposure
+compensation while requiring stable pipeline and archive-variant counts.
+Its cooked and runtime renderer profile includes the sky/IBL pass; the existing
+surface probes keep sky and IBL intensity at zero, then the physical phase
+enables the supplied HDR environment for IBL.
+`-SurfaceReplayQuick` is not supported with this mode because trimming and AOT
+are required. Run D3D12 and Vulkan separately with distinct fixture roots and a
+fresh package feed:
+
+```powershell
+$runId = [guid]::NewGuid().ToString('N')
+$feed = Join-Path $HOME "aibou-sdk-r1-feed-$runId"
+$dependencies = "$HOME\.nuget\packages"
+dotnet msbuild tools\Aibou.Packages.proj -t:PackAll `
+  -p:Configuration=Release -p:PackageOutputPath=$feed
+pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+  -Platform windows -Backend D3D12 -PackageFeed $feed `
+  -FixtureRoot (Join-Path $HOME "aibou-sdk-r1-d3d12-$runId") `
+  -DependencySource $dependencies -PhysicalAcceptance
+pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+  -Platform windows -Backend Vulkan -PackageFeed $feed `
+  -FixtureRoot (Join-Path $HOME "aibou-sdk-r1-vulkan-$runId") `
+  -DependencySource $dependencies -PhysicalAcceptance
+```
+
+This acceptance is limited to Windows D3D12 or Vulkan, uses the current
+128-by-128 surface fixture, and validates the four native publish forms rather
+than the surface fixture's additional incremental-helper edits. D3D12 uses
+software-adapter selection; Vulkan must run on a native Vulkan-capable runner.
+Shader compilation remains hidden during replay.
 
 The surface replay also references `M3ShaderLibrary` as a second installed-SDK
 project. Its `SurfaceReplayM3Shader` samples the material's `custom0` texture,

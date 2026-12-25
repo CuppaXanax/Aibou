@@ -25,4 +25,8 @@ internal struct VisibilityConstants
     public float HwRasterThresholdPx;
     public uint PageFlagsBindlessIdx;
     public uint UsePageStreaming;
+    public uint IsOrthographic;
+    public uint Pad0;
+    public uint Pad1;
+    public uint Pad2;
 }

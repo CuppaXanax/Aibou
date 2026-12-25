@@ -365,6 +365,171 @@ public sealed unsafe partial class D3D12RhiDevice
             ReleaseGpuResource((IUnknown*)readback);
         }
     }
+    /// <summary>Reads an RGBA16F texture into tightly packed, non-clamped half-float channels.</summary>
+    public bool TryReadbackRgba16Float(RhiTextureHandle texture, Span<Half> destinationRgba, out uint width, out uint height)
+    {
+        ref var entry = ref _textures[texture.Value];
+        width = entry.Width;
+        height = entry.Height;
+        if (entry.Format != RhiFormat.R16G16B16A16_Float ||
+            (entry.Usage & RhiTextureUsage.CopySrc) == 0)
+        {
+            return false;
+        }
+
+        ulong pixelCount = (ulong)width * height;
+        if (pixelCount > (ulong)destinationRgba.Length / 4)
+        {
+            return false;
+        }
+
+        ulong rowBytes = (ulong)width * 8;
+        if (rowBytes > uint.MaxValue - 255UL)
+        {
+            return false;
+        }
+
+        if (_frameActive)
+        {
+            throw new InvalidOperationException("Submit and end the active frame before reading back a texture.");
+        }
+
+        uint rowPitch = (uint)((rowBytes + 255UL) & ~255UL);
+        ulong totalSize = (ulong)rowPitch * height;
+        WaitIdle();
+        ID3D12Resource* readback = CreateRawBufferResource(totalSize, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE);
+        bool mappedSuccessfully = false;
+        try
+        {
+            ID3D12Resource* srcRes = entry.Resource;
+            D3D12_RESOURCE_STATES readbackState = entry.CurrentState;
+            uint w = width;
+            uint h = height;
+            ExecuteImmediateRgba16Readback(srcRes, readback, w, h, rowPitch, readbackState);
+
+            void* mapped = null;
+            Marshal.ThrowExceptionForHR(readback->Map(0, null, &mapped));
+            mappedSuccessfully = true;
+            fixed (Half* dst = destinationRgba)
+            {
+                for (uint y = 0; y < height; y++)
+                {
+                    long offset = checked((long)((ulong)y * rowPitch));
+                    Buffer.MemoryCopy((byte*)mapped + offset, (byte*)dst + checked((long)((ulong)y * rowBytes)),
+                        checked((long)rowBytes), checked((long)rowBytes));
+                }
+            }
+            var empty = new D3D12_RANGE { Begin = 0, End = 0 };
+            readback->Unmap(0, &empty);
+            mappedSuccessfully = false;
+            return true;
+        }
+        finally
+        {
+            if (mappedSuccessfully)
+            {
+                var empty = new D3D12_RANGE { Begin = 0, End = 0 };
+                readback->Unmap(0, &empty);
+            }
+
+            ReleaseGpuResource((IUnknown*)readback);
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "D3D12 command creation APIs populate native output pointers.")]
+    private void ExecuteImmediateRgba16Readback(
+        ID3D12Resource* source,
+        ID3D12Resource* readback,
+        uint width,
+        uint height,
+        uint rowPitch,
+        D3D12_RESOURCE_STATES restoreState)
+    {
+        Guid allocGuid = typeof(ID3D12CommandAllocator).GUID;
+        Guid listGuid = typeof(ID3D12GraphicsCommandList).GUID;
+        ID3D12CommandAllocator* alloc = null;
+        ID3D12GraphicsCommandList* list = null;
+        try
+        {
+            Marshal.ThrowExceptionForHR(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, &allocGuid, (void**)&alloc));
+            Marshal.ThrowExceptionForHR(_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc, null, &listGuid, (void**)&list));
+
+            if (restoreState != D3D12_RESOURCE_STATE_COPY_SOURCE)
+            {
+                var toCopy = new D3D12_RESOURCE_BARRIER
+                {
+                    Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                    Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                    {
+                        pResource = source,
+                        Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                        StateBefore = restoreState,
+                        StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE
+                    }
+                };
+                list->ResourceBarrier(1, &toCopy);
+            }
+
+            var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
+            {
+                pResource = source,
+                Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                SubresourceIndex = 0
+            };
+            var dstLoc = new D3D12_TEXTURE_COPY_LOCATION
+            {
+                pResource = readback,
+                Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                PlacedFootprint = new D3D12_PLACED_SUBRESOURCE_FOOTPRINT
+                {
+                    Offset = 0,
+                    Footprint = new D3D12_SUBRESOURCE_FOOTPRINT
+                    {
+                        Format = DXGI_FORMAT_R16G16B16A16_FLOAT,
+                        Width = width,
+                        Height = height,
+                        Depth = 1,
+                        RowPitch = rowPitch
+                    }
+                }
+            };
+            list->CopyTextureRegion(&dstLoc, 0, 0, 0, &srcLoc, null);
+
+            if (restoreState != D3D12_RESOURCE_STATE_COPY_SOURCE)
+            {
+                var restore = new D3D12_RESOURCE_BARRIER
+                {
+                    Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                    Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                    {
+                        pResource = source,
+                        Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                        StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE,
+                        StateAfter = restoreState
+                    }
+                };
+                list->ResourceBarrier(1, &restore);
+            }
+
+            Marshal.ThrowExceptionForHR(list->Close());
+            ID3D12CommandList* raw = (ID3D12CommandList*)list;
+            _graphicsQueue->ExecuteCommandLists(1, &raw);
+            WaitIdle();
+        }
+        finally
+        {
+            if (list != null)
+            {
+                list->Release();
+            }
+
+            if (alloc != null)
+            {
+                alloc->Release();
+            }
+        }
+    }
+
     private void ExecuteImmediateUpload(ImmediateRecordCallback record)
     {
         Guid allocGuid = typeof(ID3D12CommandAllocator).GUID;

@@ -38,7 +38,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     private readonly FrameSlot[] _frameSlots = new FrameSlot[FrameSlotCount];
     private readonly Queue<uint> _freeBindlessIndices = new();
     private readonly List<PendingUpload> _uploadsBeforeFrame = [];
-    private GpuPassTiming[] _lastGpuPassTimings = [];
+    private readonly GpuPassTiming[] _lastGpuPassTimings = new GpuPassTiming[MaxGpuPassScopes];
     private readonly ulong[] _staticSamplers = new ulong[VulkanBindingAbi.SamplerCount];
     private readonly GCHandle _selfHandle;
     private readonly nint _queue;
@@ -74,6 +74,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     private bool _debugUtilsEnabled;
     private uint _bindlessDescriptorCapacity;
     private RhiTextureHandle _offscreenTexture;
+    private RhiBufferHandle _rgba16ReadbackStagingBuffer;
     private uint _nextBufferId = 1;
     private uint _nextTextureId = 1;
     private uint _nextTextureViewId = 1;
@@ -86,6 +87,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     private int _currentFrameSlot = -1;
     private int _lastSubmittedFrameSlot = -1;
     private int _pendingDeferredReleaseCount;
+    private int _lastGpuPassCount;
     private bool _frameActive;
     private bool _disposed;
     private int _validationErrorCount;
@@ -277,7 +279,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 options.InitialWidth,
                 options.InitialHeight,
                 BackBufferFormat,
-                RhiTextureUsage.RenderTarget | RhiTextureUsage.CopySrc,
+                RhiTextureUsage.RenderTarget | RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst,
                 DebugName: "VulkanOffscreenBackBuffer"));
         }
         catch
@@ -1372,7 +1374,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             width,
             height,
             BackBufferFormat,
-            RhiTextureUsage.RenderTarget | RhiTextureUsage.CopySrc,
+            RhiTextureUsage.RenderTarget | RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst,
             DebugName: "VulkanOffscreenBackBuffer"));
     }
 
@@ -1535,6 +1537,130 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
     }
 
+    /// <summary>Reads an RGBA16F texture into tightly packed, non-clamped half-float channels.</summary>
+    public bool TryReadbackRgba16Float(RhiTextureHandle texture, Span<Half> destinationRgba, out uint width, out uint height)
+    {
+        TextureResource source = GetTexture(texture);
+        width = source.Width;
+        height = source.Height;
+        if (source.Format != RhiFormat.R16G16B16A16_Float ||
+            (source.Usage & VulkanNative.ImageTransferSrc) == 0)
+        {
+            return false;
+        }
+
+        ulong pixelCount = (ulong)width * height;
+        if (pixelCount > (ulong)destinationRgba.Length / 4)
+        {
+            return false;
+        }
+
+        ulong requiredElements = pixelCount * 4;
+        ulong byteCount = requiredElements * (ulong)sizeof(Half);
+        if (byteCount > int.MaxValue)
+        {
+            return false;
+        }
+
+        if (_frameActive)
+        {
+            throw new InvalidOperationException("Submit and end the active frame before reading back a texture.");
+        }
+
+        WaitIdle();
+        if (_rgba16ReadbackStagingBuffer.IsValid &&
+            GetBuffer(_rgba16ReadbackStagingBuffer).Size < byteCount)
+        {
+            DestroyBuffer(_rgba16ReadbackStagingBuffer);
+            _rgba16ReadbackStagingBuffer = RhiBufferHandle.Invalid;
+        }
+
+        if (!_rgba16ReadbackStagingBuffer.IsValid)
+        {
+            _rgba16ReadbackStagingBuffer = CreateBuffer(new RhiBufferDesc(
+                byteCount,
+                RhiBufferUsage.CopyDst,
+                RhiHeapType.Readback,
+                DebugName: "VulkanRgba16ReadbackStaging"));
+        }
+
+        BufferResource staging = GetBuffer(_rgba16ReadbackStagingBuffer);
+        VulkanNative.VkCommandPoolCreateInfo poolInfo = new()
+        {
+            sType = VulkanNative.StructureCommandPoolCreateInfo,
+            flags = VulkanNative.CommandPoolResetCommandBuffer,
+            queueFamilyIndex = _queueFamilyIndex
+        };
+        ulong pool = 0;
+        VulkanNative.Check(_vk.CreateCommandPool(_vk.Device, &poolInfo, null, &pool), "vkCreateCommandPool(readback)");
+        try
+        {
+            VulkanNative.VkCommandBufferAllocateInfo allocationInfo = new()
+            {
+                sType = VulkanNative.StructureCommandBufferAllocateInfo,
+                commandPool = pool,
+                level = VulkanNative.CommandBufferLevelPrimary,
+                commandBufferCount = 1
+            };
+            nint commandBuffer = 0;
+            VulkanNative.Check(_vk.AllocateCommandBuffers(_vk.Device, &allocationInfo, &commandBuffer), "vkAllocateCommandBuffers(readback)");
+            VulkanNative.VkCommandBufferBeginInfo beginInfo = CommandBufferBeginInfo;
+            VulkanNative.Check(_vk.BeginCommandBuffer(commandBuffer, &beginInfo), "vkBeginCommandBuffer(readback)");
+            uint originalLayout = source.Layout;
+            uint restoreLayout = originalLayout == VulkanNative.ImageLayoutUndefined
+                ? GetDefaultTextureLayout(source)
+                : originalLayout;
+            RecordImageBarrier(commandBuffer, source, VulkanNative.ImageLayoutTransferSrc);
+            VulkanNative.VkBufferImageCopy copy = new()
+            {
+                aspectMask = VulkanNative.ImageAspectColor,
+                layerCount = 1,
+                imageExtentWidth = source.Width,
+                imageExtentHeight = source.Height,
+                imageExtentDepth = 1
+            };
+            _vk.CmdCopyImageToBuffer(commandBuffer, source.Image, VulkanNative.ImageLayoutTransferSrc, staging.Buffer, 1, &copy);
+            RecordImageBarrier(commandBuffer, source, restoreLayout);
+            VulkanNative.VkMemoryBarrier2 readbackBarrier = new()
+            {
+                sType = VulkanNative.StructureMemoryBarrier2,
+                srcStageMask = VulkanNative.PipelineStage2Transfer,
+                srcAccessMask = VulkanNative.Access2TransferWrite,
+                dstStageMask = VulkanNative.PipelineStage2Host,
+                dstAccessMask = VulkanNative.Access2HostRead
+            };
+            VulkanNative.VkDependencyInfo readbackDependency = new()
+            {
+                sType = VulkanNative.StructureDependencyInfo,
+                memoryBarrierCount = 1,
+                pMemoryBarriers = &readbackBarrier
+            };
+            _vk.CmdPipelineBarrier2(commandBuffer, &readbackDependency);
+            VulkanNative.Check(_vk.EndCommandBuffer(commandBuffer), "vkEndCommandBuffer(readback)");
+            VulkanNative.VkCommandBufferSubmitInfo commandInfo = new()
+            {
+                sType = VulkanNative.StructureCommandBufferSubmitInfo,
+                commandBuffer = commandBuffer
+            };
+            VulkanNative.VkSubmitInfo2 submitInfo = new()
+            {
+                sType = VulkanNative.StructureSubmitInfo2,
+                commandBufferInfoCount = 1,
+                pCommandBufferInfos = &commandInfo
+            };
+            VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, 0), "vkQueueSubmit2(readback)");
+            VulkanNative.Check(_vk.QueueWaitIdle(_queue), "vkQueueWaitIdle(readback)");
+            InvalidateMappedMemory(staging);
+            new ReadOnlySpan<byte>(staging.Mapped, checked((int)byteCount))
+                .CopyTo(MemoryMarshal.AsBytes(destinationRgba));
+            return true;
+        }
+        finally
+        {
+            _vk.DestroyCommandPool(_vk.Device, pool, null);
+        }
+    }
+
     /// <summary>Attempts to synchronously copy a buffer range into caller-owned storage.</summary>
     /// <param name="buffer">The buffer created by this Vulkan device.</param>
     /// <param name="destination">The destination memory, which must fit the requested range.</param>
@@ -1644,7 +1770,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     }
 
     /// <inheritdoc />
-    public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => _lastGpuPassTimings;
+    public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => _lastGpuPassTimings.AsSpan(0, _lastGpuPassCount);
 
     /// <inheritdoc />
     public void Dispose()
@@ -1983,7 +2109,12 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
 
         uint imageUsage = needsBlit ? VulkanNative.ImageTransferDst : VulkanNative.ImageColorAttachment;
-        if ((capabilities.supportedUsageFlags & imageUsage) == 0)
+        if (!needsBlit && (capabilities.supportedUsageFlags & VulkanNative.ImageTransferDst) != 0)
+        {
+            imageUsage |= VulkanNative.ImageTransferDst;
+        }
+
+        if ((capabilities.supportedUsageFlags & imageUsage) != imageUsage)
         {
             throw new NotSupportedException(needsBlit
                 ? "The Vulkan surface does not support transfer-destination swapchain images."
@@ -2911,7 +3042,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     private void ReadCompletedGpuTime(FrameSlot slot)
     {
         LastGpuFrameTimeMs = 0;
-        _lastGpuPassTimings = [];
+        _lastGpuPassCount = 0;
         if (slot.QueryPool == 0 || _timestampValidBits == 0 || !(_timestampPeriodNanoseconds > 0))
         {
             return;
@@ -2940,7 +3071,6 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             return;
         }
 
-        List<GpuPassTiming> passTimings = new(slot.ProfileQueries.Count);
         ulong* passTimestamps = stackalloc ulong[2];
         foreach (ProfileQuery query in slot.ProfileQueries)
         {
@@ -2960,13 +3090,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
             ulong startTicks = (passTimestamps[0] - timestamps[0]) & validMask;
             ulong durationTicks = (passTimestamps[1] - passTimestamps[0]) & validMask;
-            passTimings.Add(new GpuPassTiming(
+            _lastGpuPassTimings[_lastGpuPassCount++] = new GpuPassTiming(
                 query.Name,
                 startTicks * _timestampPeriodNanoseconds / 1_000_000.0,
-                durationTicks * _timestampPeriodNanoseconds / 1_000_000.0));
+                durationTicks * _timestampPeriodNanoseconds / 1_000_000.0);
         }
-
-        _lastGpuPassTimings = passTimings.ToArray();
     }
 
     private static (ulong Stage, ulong Access) GetImageState(uint layout, RhiFormat format) => layout switch

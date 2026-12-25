@@ -189,6 +189,10 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
                 }
             };
             valid++;
+            if (b.Texture.IsValid)
+            {
+                _device.SetTextureState(b.Texture, b.After);
+            }
         }
 
         if (valid > 0)

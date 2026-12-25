@@ -26,6 +26,11 @@ internal static partial class DagCullShader
 
     private static float ProjectedPixelError(Float3 center, float radius, float worldError)
     {
+        if (Constants.IsOrthographic != 0u)
+        {
+            return worldError * Constants.ProjScaleY;
+        }
+
         float dist = ShaderMath.Max(0.25f, ShaderMath.Length(Constants.CameraPos.xyz - center) - radius);
         return (worldError * Constants.ProjScaleY) / dist;
     }
@@ -82,10 +87,18 @@ internal static partial class DagCullShader
         }
 
         // 3. Hybrid HW / SW rasterizer routing based on projected average triangle edge length (pixels).
-        float dist = ShaderMath.Max(0.25f, ShaderMath.Length(Constants.CameraPos.xyz - c.BoundsCenter) - c.BoundsRadius);
-        float projDiamPx = (2.0f * c.BoundsRadius * Constants.ProjScaleY) / dist;
-        float avgTriEdgePx = projDiamPx / ShaderMath.Max(1.0f, ShaderMath.Sqrt((float)c.TriangleCount));
-        bool nearCamera = clipCenter.w < (c.BoundsRadius * 1.5f);
+        bool isOrthographic = Constants.IsOrthographic != 0u;
+        float projectedDiameterPixels = 2.0f * c.BoundsRadius * Constants.ProjScaleY;
+        bool nearCamera = isOrthographic
+            ? ShaderMath.Length(Constants.CameraPos.xyz - c.BoundsCenter) < (c.BoundsRadius * 1.5f)
+            : clipCenter.w < (c.BoundsRadius * 1.5f);
+        if (!isOrthographic)
+        {
+            float dist = ShaderMath.Max(0.25f, ShaderMath.Length(Constants.CameraPos.xyz - c.BoundsCenter) - c.BoundsRadius);
+            projectedDiameterPixels /= dist;
+        }
+
+        float avgTriEdgePx = projectedDiameterPixels / ShaderMath.Max(1.0f, ShaderMath.Sqrt((float)c.TriangleCount));
         bool useHw = (Constants.HwRasterThresholdPx < 1e7f) && (nearCamera || avgTriEdgePx >= Constants.HwRasterThresholdPx);
 
         if (useHw)

@@ -1594,3 +1594,157 @@ Aibou.Rendering.Shaders.ShaderVariantPlanAxisCount.IncludedCandidateCount.get ->
 Aibou.Rendering.Shaders.ShaderLayoutLinker
 static Aibou.Rendering.Shaders.ShaderLayoutLinker.CreateShaderLayout(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program) -> Aibou.Rhi.RhiShaderLayout!
 static Aibou.Rendering.Shaders.ShaderPipelineFactory.CreateCompute(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program, System.Func<Aibou.Rhi.RhiComputePipelineDesc!, Aibou.Rhi.RhiComputePipelineDesc!>? configure = null) -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Rendering.CameraProjectionType
+Aibou.Rendering.CameraProjectionType.Orthographic = 1 -> Aibou.Rendering.CameraProjectionType
+Aibou.Rendering.CameraProjectionType.Perspective = 0 -> Aibou.Rendering.CameraProjectionType
+Aibou.Rendering.CameraState.GetEffectiveFovYRadians() -> float
+Aibou.Rendering.CameraState.Lens -> Aibou.Rendering.PhysicalLens?
+Aibou.Rendering.CameraState.LensShift -> System.Numerics.Vector2
+Aibou.Rendering.CameraState.OrthographicHeight -> float
+Aibou.Rendering.CameraState.ProjectionType -> Aibou.Rendering.CameraProjectionType
+Aibou.Rendering.CameraState.ResetHistory() -> void
+Aibou.Rendering.CameraState.SensorFit -> Aibou.Rendering.PhysicalSensorFit
+Aibou.Rendering.DirectionalLight.ColorTemperatureKelvin -> float
+Aibou.Rendering.DirectionalLight.PhotometryMode -> Aibou.Rendering.LightPhotometryMode
+Aibou.Rendering.Lighting.HdrEnvironment
+Aibou.Rendering.Lighting.HdrEnvironment.HdrEnvironment(int width, int height, System.ReadOnlySpan<System.Numerics.Vector3> pixels) -> void
+Aibou.Rendering.Lighting.HdrEnvironment.Height.get -> int
+Aibou.Rendering.Lighting.HdrEnvironment.Pixels.get -> System.ReadOnlyMemory<System.Numerics.Vector3>
+Aibou.Rendering.Lighting.HdrEnvironment.Width.get -> int
+Aibou.Rendering.Lighting.HdrEnvironmentCodec
+Aibou.Rendering.LightPhotometryMode
+Aibou.Rendering.LightPhotometryMode.Legacy = 0 -> Aibou.Rendering.LightPhotometryMode
+Aibou.Rendering.LightPhotometryMode.Physical = 1 -> Aibou.Rendering.LightPhotometryMode
+Aibou.Rendering.PhysicalDiagnosticMode
+Aibou.Rendering.PhysicalDiagnosticMode.FalseColorLuminance = 1 -> Aibou.Rendering.PhysicalDiagnosticMode
+Aibou.Rendering.PhysicalDiagnosticMode.None = 0 -> Aibou.Rendering.PhysicalDiagnosticMode
+Aibou.Rendering.PhysicalDisplayTransform
+Aibou.Rendering.PhysicalDisplayTransform.Aces = 0 -> Aibou.Rendering.PhysicalDisplayTransform
+Aibou.Rendering.PhysicalDisplayTransform.AgX = 1 -> Aibou.Rendering.PhysicalDisplayTransform
+Aibou.Rendering.PhysicalDisplayTransform.Linear = 3 -> Aibou.Rendering.PhysicalDisplayTransform
+Aibou.Rendering.PhysicalDisplayTransform.Reinhard = 2 -> Aibou.Rendering.PhysicalDisplayTransform
+Aibou.Rendering.PhysicalExposureSource
+Aibou.Rendering.PhysicalExposureSource.Legacy = 0 -> Aibou.Rendering.PhysicalExposureSource
+Aibou.Rendering.PhysicalExposureSource.Manual = 1 -> Aibou.Rendering.PhysicalExposureSource
+Aibou.Rendering.PhysicalExposureSource.Metered = 2 -> Aibou.Rendering.PhysicalExposureSource
+Aibou.Rendering.PhysicalGate
+Aibou.Rendering.PhysicalGate.HeightMillimeters.get -> double
+Aibou.Rendering.PhysicalGate.PhysicalGate() -> void
+Aibou.Rendering.PhysicalGate.PhysicalGate(double widthMillimeters, double heightMillimeters) -> void
+Aibou.Rendering.PhysicalGate.WidthMillimeters.get -> double
+Aibou.Rendering.PhysicalImageMetadata
+Aibou.Rendering.PhysicalImageMetadata.Alpha.get -> string!
+Aibou.Rendering.PhysicalImageMetadata.Alpha.init -> void
+Aibou.Rendering.PhysicalImageMetadata.DisplayTransform.get -> Aibou.Rendering.PhysicalDisplayTransform
+Aibou.Rendering.PhysicalImageMetadata.DisplayTransform.init -> void
+Aibou.Rendering.PhysicalImageMetadata.ExposureGain.get -> double
+Aibou.Rendering.PhysicalImageMetadata.ExposureGain.init -> void
+Aibou.Rendering.PhysicalImageMetadata.ExposureSource.get -> Aibou.Rendering.PhysicalExposureSource
+Aibou.Rendering.PhysicalImageMetadata.ExposureSource.init -> void
+Aibou.Rendering.PhysicalImageMetadata.InputTransfer.get -> string!
+Aibou.Rendering.PhysicalImageMetadata.InputTransfer.init -> void
+Aibou.Rendering.PhysicalImageMetadata.OutputTransfer.get -> string!
+Aibou.Rendering.PhysicalImageMetadata.OutputTransfer.init -> void
+Aibou.Rendering.PhysicalImageMetadata.PhysicalImageMetadata() -> void
+Aibou.Rendering.PhysicalImageMetadata.Primaries.get -> string!
+Aibou.Rendering.PhysicalImageMetadata.Primaries.init -> void
+Aibou.Rendering.PhysicalImageMetadata.WhitePoint.get -> string!
+Aibou.Rendering.PhysicalImageMetadata.WhitePoint.init -> void
+Aibou.Rendering.PhysicalImagingDiagnostics
+Aibou.Rendering.PhysicalImagingDiagnostics.ClippedHighFraction.get -> double
+Aibou.Rendering.PhysicalImagingDiagnostics.ClippedLowFraction.get -> double
+Aibou.Rendering.PhysicalImagingDiagnostics.ExposureGain.get -> double
+Aibou.Rendering.PhysicalImagingDiagnostics.ExposureSource.get -> Aibou.Rendering.PhysicalExposureSource
+Aibou.Rendering.PhysicalImagingDiagnostics.Histogram.get -> System.ReadOnlyMemory<int>
+Aibou.Rendering.PhysicalImagingDiagnostics.IgnoredPixels.get -> int
+Aibou.Rendering.PhysicalImagingDiagnostics.LuminanceUnit.get -> Aibou.Rendering.PhysicalLuminanceUnit
+Aibou.Rendering.PhysicalImagingDiagnostics.SampledPixels.get -> int
+Aibou.Rendering.PhysicalImagingSettings
+Aibou.Rendering.PhysicalImagingSettings.DiagnosticMode.get -> Aibou.Rendering.PhysicalDiagnosticMode
+Aibou.Rendering.PhysicalImagingSettings.DiagnosticMode.set -> void
+Aibou.Rendering.PhysicalImagingSettings.DisplayTransform.get -> Aibou.Rendering.PhysicalDisplayTransform
+Aibou.Rendering.PhysicalImagingSettings.DisplayTransform.set -> void
+Aibou.Rendering.PhysicalImagingSettings.ExposureCompensationEv.get -> double
+Aibou.Rendering.PhysicalImagingSettings.ExposureCompensationEv.set -> void
+Aibou.Rendering.PhysicalImagingSettings.ExposureSource.get -> Aibou.Rendering.PhysicalExposureSource
+Aibou.Rendering.PhysicalImagingSettings.ExposureSource.set -> void
+Aibou.Rendering.PhysicalImagingSettings.ExposureTimeSeconds.get -> double
+Aibou.Rendering.PhysicalImagingSettings.ExposureTimeSeconds.set -> void
+Aibou.Rendering.PhysicalImagingSettings.FalseColorMaximumEv.get -> double
+Aibou.Rendering.PhysicalImagingSettings.FalseColorMaximumEv.set -> void
+Aibou.Rendering.PhysicalImagingSettings.FalseColorMinimumEv.get -> double
+Aibou.Rendering.PhysicalImagingSettings.FalseColorMinimumEv.set -> void
+Aibou.Rendering.PhysicalImagingSettings.FixedMeteringGain.get -> double?
+Aibou.Rendering.PhysicalImagingSettings.FixedMeteringGain.set -> void
+Aibou.Rendering.PhysicalImagingSettings.FNumber.get -> double
+Aibou.Rendering.PhysicalImagingSettings.FNumber.set -> void
+Aibou.Rendering.PhysicalImagingSettings.GetDiagnostics(int viewIndex) -> Aibou.Rendering.PhysicalImagingDiagnostics!
+Aibou.Rendering.PhysicalImagingSettings.GetImageMetadata(int viewIndex) -> Aibou.Rendering.PhysicalImageMetadata
+Aibou.Rendering.PhysicalImagingSettings.InitialMeteredGain.get -> double
+Aibou.Rendering.PhysicalImagingSettings.InitialMeteredGain.set -> void
+Aibou.Rendering.PhysicalImagingSettings.Iso.get -> double
+Aibou.Rendering.PhysicalImagingSettings.Iso.set -> void
+Aibou.Rendering.PhysicalImagingSettings.MaximumExposureGain.get -> double
+Aibou.Rendering.PhysicalImagingSettings.MaximumExposureGain.set -> void
+Aibou.Rendering.PhysicalImagingSettings.MaximumMeteringSamples.get -> int
+Aibou.Rendering.PhysicalImagingSettings.MaximumMeteringSamples.set -> void
+Aibou.Rendering.PhysicalImagingSettings.MeteringLowerClipFraction.get -> double
+Aibou.Rendering.PhysicalImagingSettings.MeteringLowerClipFraction.set -> void
+Aibou.Rendering.PhysicalImagingSettings.MeteringSampleStride.get -> int
+Aibou.Rendering.PhysicalImagingSettings.MeteringSampleStride.set -> void
+Aibou.Rendering.PhysicalImagingSettings.MeteringSpeedDown.get -> double
+Aibou.Rendering.PhysicalImagingSettings.MeteringSpeedDown.set -> void
+Aibou.Rendering.PhysicalImagingSettings.MeteringSpeedUp.get -> double
+Aibou.Rendering.PhysicalImagingSettings.MeteringSpeedUp.set -> void
+Aibou.Rendering.PhysicalImagingSettings.MeteringUpperClipFraction.get -> double
+Aibou.Rendering.PhysicalImagingSettings.MeteringUpperClipFraction.set -> void
+Aibou.Rendering.PhysicalImagingSettings.MinimumExposureGain.get -> double
+Aibou.Rendering.PhysicalImagingSettings.MinimumExposureGain.set -> void
+Aibou.Rendering.PhysicalImagingSettings.MoviePngDisplayTransform(System.Span<float> linearStraightAlphaRgba, int width, int height) -> void
+Aibou.Rendering.PhysicalImagingSettings.PhysicalImagingSettings() -> void
+Aibou.Rendering.PhysicalImagingSettings.RequiresMetering.get -> bool
+Aibou.Rendering.PhysicalImagingSettings.TransformForPng(System.ReadOnlySpan<System.Half> unexposedRgba, int width, int height, int viewIndex = 0) -> byte[]!
+Aibou.Rendering.PhysicalImagingSettings.TransformForPng(System.ReadOnlySpan<System.Half> unexposedRgba, int width, int height, System.Span<byte> destination, int viewIndex = 0) -> void
+Aibou.Rendering.PhysicalImagingSettings.WhiteBalanceGains.get -> System.Numerics.Vector3
+Aibou.Rendering.PhysicalImagingSettings.WhiteBalanceGains.set -> void
+Aibou.Rendering.PhysicalLens
+Aibou.Rendering.PhysicalLens.FitGate(double outputAspectRatio, Aibou.Rendering.PhysicalSensorFit sensorFit = Aibou.Rendering.PhysicalSensorFit.Vertical) -> Aibou.Rendering.PhysicalGate
+Aibou.Rendering.PhysicalLens.FocalLengthMillimeters.get -> double
+Aibou.Rendering.PhysicalLens.GetVerticalFieldOfViewRadians(double outputAspectRatio, Aibou.Rendering.PhysicalSensorFit sensorFit = Aibou.Rendering.PhysicalSensorFit.Vertical) -> double
+Aibou.Rendering.PhysicalLens.PhysicalLens() -> void
+Aibou.Rendering.PhysicalLens.PhysicalLens(double focalLengthMillimeters, double sensorWidthMillimeters, double sensorHeightMillimeters) -> void
+Aibou.Rendering.PhysicalLens.SensorHeightMillimeters.get -> double
+Aibou.Rendering.PhysicalLens.SensorWidthMillimeters.get -> double
+Aibou.Rendering.PhysicalLuminanceUnit
+Aibou.Rendering.PhysicalLuminanceUnit.CandelaPerSquareMetre = 0 -> Aibou.Rendering.PhysicalLuminanceUnit
+Aibou.Rendering.PhysicalSensorFit
+Aibou.Rendering.PhysicalSensorFit.Horizontal = 1 -> Aibou.Rendering.PhysicalSensorFit
+Aibou.Rendering.PhysicalSensorFit.Vertical = 0 -> Aibou.Rendering.PhysicalSensorFit
+Aibou.Rendering.PointLight.ColorTemperatureKelvin -> float
+Aibou.Rendering.PointLight.PhotometryMode -> Aibou.Rendering.LightPhotometryMode
+Aibou.Rendering.PointLight.SourceRadiusMeters -> float
+Aibou.Rendering.PointLight.UseRangeAttenuation -> bool
+Aibou.Rendering.RendererSubsystem.CapturedHdrHeight.get -> int
+Aibou.Rendering.RendererSubsystem.CapturedHdrRgba.get -> System.ReadOnlyMemory<System.Half>
+Aibou.Rendering.RendererSubsystem.CapturedHdrWidth.get -> int
+Aibou.Rendering.RendererSubsystem.RequestHdrCapture() -> void
+Aibou.Rendering.RenderScene.Environment -> Aibou.Rendering.Lighting.HdrEnvironment?
+Aibou.Rendering.RenderScene.EnvironmentRotationRadians -> float
+Aibou.Rendering.RenderScene.EnvironmentScale -> float
+Aibou.Rendering.RenderScene.Imaging -> Aibou.Rendering.PhysicalImagingSettings?
+Aibou.Rendering.RenderView.UnjitteredViewProj -> System.Numerics.Matrix4x4
+Aibou.Rendering.RenderView.CullingJitterMarginNdc -> System.Numerics.Vector2
+Aibou.Rendering.SpotLight.ColorTemperatureKelvin -> float
+Aibou.Rendering.SpotLight.PhotometryMode -> Aibou.Rendering.LightPhotometryMode
+Aibou.Rendering.SpotLight.SourceRadiusMeters -> float
+Aibou.Rendering.SpotLight.UseRangeAttenuation -> bool
+static Aibou.Rendering.Lighting.HdrEnvironmentCodec.Cook(Aibou.Rendering.Lighting.HdrEnvironment! environment) -> byte[]!
+static Aibou.Rendering.Lighting.HdrEnvironmentCodec.Import(System.ReadOnlySpan<byte> data) -> Aibou.Rendering.Lighting.HdrEnvironment!
+static Aibou.Rendering.Lighting.HdrEnvironmentCodec.LoadCooked(System.ReadOnlySpan<byte> data) -> Aibou.Rendering.Lighting.HdrEnvironment!
+static Aibou.Rendering.Lighting.HdrEnvironmentCodec.TryImport(System.ReadOnlySpan<byte> data, out Aibou.Rendering.Lighting.HdrEnvironment? environment, out string? diagnostic) -> bool
+static Aibou.Rendering.PhysicalLens.ShutterDurationToFrames(double durationSeconds, Aibou.Core.Time.FrameRate frameRate) -> double
+Aibou.Rendering.PhysicalImageMetadata.PhysicalImageMetadata(string! Primaries, string! WhitePoint, string! InputTransfer, string! OutputTransfer, string! Alpha, Aibou.Rendering.PhysicalExposureSource ExposureSource, double ExposureGain, Aibou.Rendering.PhysicalDisplayTransform DisplayTransform) -> void
+Aibou.Rendering.PhysicalImagingDiagnostics.HighClampedPixels.get -> int
+Aibou.Rendering.PhysicalImagingDiagnostics.HistogramMaximumLog2Luminance.get -> double
+Aibou.Rendering.PhysicalImagingDiagnostics.HistogramMinimumLog2Luminance.get -> double
+Aibou.Rendering.PhysicalImagingDiagnostics.LowClampedPixels.get -> int

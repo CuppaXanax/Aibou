@@ -19,7 +19,7 @@ internal struct RayTracedReflectionsRootConstants
     public uint TlasSrvIndex;
     public uint Width;
     public uint Height;
-    public uint Pad0;
+    public float NearPlane;
     public uint Pad1;
-    public uint Pad2;
+    public uint IsOrthographic;
 }

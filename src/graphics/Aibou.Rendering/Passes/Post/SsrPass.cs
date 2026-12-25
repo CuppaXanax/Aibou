@@ -109,7 +109,7 @@ internal sealed class SsrPass : IRenderPass, IManagedPipelinePass
 
         ref readonly var cam = ref ctx.Scene.Camera;
         Matrix4x4 view = cam.ViewMatrix;
-        Matrix4x4 proj = cam.UnjitteredProjectionMatrix == default ? cam.ProjectionMatrix : cam.UnjitteredProjectionMatrix;
+        Matrix4x4 proj = cam.ProjectionMatrix;
 
         var rc = new SsrRootConstants
         {
@@ -118,8 +118,9 @@ internal sealed class SsrPass : IRenderPass, IManagedPipelinePass
             Intensity = Math.Clamp(ctx.Renderer.Options.SsrIntensity, 0f, 1f),
             MaxDistance = MathF.Max(0.1f, ctx.Renderer.Options.SsrMaxDistance),
             Thickness = MathF.Max(0.01f, ctx.Renderer.Options.SsrThickness),
-            InvWidth = 1.0f / System.Math.Max(1u, w),
-            InvHeight = 1.0f / System.Math.Max(1u, h),
+            ProjectionOffsetX = cam.ProjectionType == CameraProjectionType.Orthographic ? proj.M41 : proj.M31,
+            ProjectionOffsetY = cam.ProjectionType == CameraProjectionType.Orthographic ? proj.M42 : proj.M32,
+            IsOrthographic = cam.ProjectionType == CameraProjectionType.Orthographic ? 1f : 0f,
             ViewCol0ProjX = new Vector4(view.M11, view.M21, view.M31, proj.M11),
             ViewCol1ProjY = new Vector4(view.M12, view.M22, view.M32, proj.M22),
             ViewCol2Far = new Vector4(view.M13, view.M23, view.M33, MathF.Max(1f, cam.FarPlane))

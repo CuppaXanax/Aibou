@@ -151,7 +151,8 @@ internal sealed class GeometryPassDispatcher
         var instances = ctx.Scene.GetInstancesSpan();
 
         uint cullMask = (view.CullMask == 0 ? uint.MaxValue : view.CullMask) & ctx.CullMask;
-        FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
+        Matrix4x4 cullingViewProj = view.UnjitteredViewProj != default ? view.UnjitteredViewProj : view.ViewProj;
+        FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in cullingViewProj, view.CullingJitterMarginNdc);
         bool noMotion = (view.Flags & RenderViewFlags.NoMotionVectors) != 0;
         int localLightTotal = shadowOnly ? 0 : _renderer.LightingBuilder.LocalLightCount;
         bool useClustered = !shadowOnly && ShouldUseClusteredForView(ctx, in view);
@@ -588,7 +589,8 @@ internal sealed class GeometryPassDispatcher
                 cmd.SetStencilReference(view.StencilRef);
             }
 
-            FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
+            Matrix4x4 cullingViewProj = view.UnjitteredViewProj != default ? view.UnjitteredViewProj : view.ViewProj;
+            FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in cullingViewProj, view.CullingJitterMarginNdc);
             RhiViewport viewport = view.Viewport.Width > 0 && view.Viewport.Height > 0
                 ? view.Viewport : new RhiViewport(0, 0, _options.RenderWidth, _options.RenderHeight);
             cmd.SetViewport(in viewport);
@@ -863,7 +865,8 @@ internal sealed class GeometryPassDispatcher
 
         var instances = ctx.Scene.GetInstancesSpan();
         uint cullMask = (view.CullMask == 0 ? uint.MaxValue : view.CullMask) & ctx.CullMask;
-        FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in view.ViewProj);
+        Matrix4x4 cullingViewProj = view.UnjitteredViewProj != default ? view.UnjitteredViewProj : view.ViewProj;
+        FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in cullingViewProj, view.CullingJitterMarginNdc);
         int sortCount = 0;
 
         int transparentStart = _frameUploader.OpaqueStagedCount;

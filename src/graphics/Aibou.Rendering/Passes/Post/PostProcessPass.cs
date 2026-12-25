@@ -135,7 +135,7 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
     private IRhiDevice? _pipelineDevice;
     private RhiPipelineHandle _postPipeline;
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
-    private readonly uint[] _rootConstScratch = new uint[40];
+    private readonly uint[] _rootConstScratch = new uint[PostRootConstants.WordCount];
 
     public void Initialize(RendererSubsystem renderer)
     {
@@ -189,6 +189,16 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
     internal void ExecutePostProcess(RenderGraphContext ctx, RhiTextureHandle hdrTarget, RhiTextureHandle backBuffer,
         RhiTextureHandle bloomTexture = default)
     {
+        PhysicalImagingSettings? imaging = ctx.Scene.Imaging;
+        bool usePhysicalImaging = imaging is not null &&
+            imaging.ExposureSource != PhysicalExposureSource.Legacy;
+        float physicalExposure = imaging is not null
+            ? (float)imaging.GetExposureGain(
+                System.Math.Max(ctx.ViewIndex, 0),
+                ctx.Scene.MotionHistoryResetVersion)
+            : 1f;
+        bool showFalseColor = imaging?.DiagnosticMode == PhysicalDiagnosticMode.FalseColorLuminance;
+
         var cmd = ctx.CommandList;
         _mrtScratch[0] = backBuffer;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
@@ -237,10 +247,22 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             TonemapContrast = ctx.Scene.TonemapSettings.Contrast,
             TonemapPadding = 0,
             TonemapTint = ctx.Scene.TonemapSettings.Tint,
-            TonemapTailPadding = 0
+            TonemapTailPadding = 0,
+            ImagingFlags = (usePhysicalImaging ? 1u : 0u) | (showFalseColor ? 2u : 0u),
+            PhysicalExposure = physicalExposure,
+            ImagingAlignmentPadding0 = 0,
+            ImagingAlignmentPadding1 = 0,
+            WhiteBalanceGains = usePhysicalImaging
+                ? imaging!.WhiteBalanceGains
+                : Vector3.One,
+            PhysicalDisplayTransform = usePhysicalImaging ? (uint)imaging!.DisplayTransform : 0u,
+            FalseColorMinimumEv = imaging is not null ? (float)imaging.FalseColorMinimumEv : -8f,
+            FalseColorMaximumEv = imaging is not null ? (float)imaging.FalseColorMaximumEv : 8f,
+            PhysicalLuminanceUnit = (uint)PhysicalLuminanceUnit.CandelaPerSquareMetre,
+            ImagingPadding2 = 0
         };
         MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
-        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 28));
+        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, PostRootConstants.WordCount));
         cmd.DrawInstanced(3);
         ctx.Renderer.IncrementDrawCalls();
     }

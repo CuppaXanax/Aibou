@@ -22,12 +22,21 @@ internal readonly struct FrustumPlanes
     }
 
     public static FrustumPlanes FromViewProjection(in Matrix4x4 viewProj)
+        => FromViewProjection(in viewProj, Vector2.Zero);
+
+    public static FrustumPlanes FromViewProjection(in Matrix4x4 viewProj, Vector2 ndcMargin)
     {
         Vector4 x = new(viewProj.M11, viewProj.M21, viewProj.M31, viewProj.M41);
         Vector4 y = new(viewProj.M12, viewProj.M22, viewProj.M32, viewProj.M42);
         Vector4 z = new(viewProj.M13, viewProj.M23, viewProj.M33, viewProj.M43);
         Vector4 w = new(viewProj.M14, viewProj.M24, viewProj.M34, viewProj.M44);
-        return new FrustumPlanes(w + x, w - x, w + y, w - y, z, w - z);
+        return new FrustumPlanes(
+            w * (1f + ndcMargin.X) + x,
+            w * (1f + ndcMargin.X) - x,
+            w * (1f + ndcMargin.Y) + y,
+            w * (1f + ndcMargin.Y) - y,
+            z,
+            w - z);
     }
 
     public bool IntersectsSphere(Vector3 center, float radius) =>

@@ -45,6 +45,18 @@ public sealed class RenderScene
     /// </summary>
     public SkyAtmosphere Sky = SkyAtmosphere.CreateDefault();
 
+    /// <summary>Linear latitude-longitude lighting environment, or null for the procedural sky.</summary>
+    public HdrEnvironment? Environment;
+
+    /// <summary>Rotation of the environment about world +Y, in radians.</summary>
+    public float EnvironmentRotationRadians;
+
+    /// <summary>Linear multiplier converting environment texels to scene radiance.</summary>
+    public float EnvironmentScale = 1f;
+
+    /// <summary>Optional per-scene physical imaging policy. Null preserves legacy post-processing.</summary>
+    public PhysicalImagingSettings? Imaging;
+
     /// <summary>
     /// World-space irradiance probe volume bounds and spacing for probe global illumination.
     /// </summary>
@@ -548,7 +560,7 @@ public sealed class RenderScene
 
         var sphere = mesh.Bounds.ToBoundingSphere().Transform(worldMatrix);
         float dist = System.Math.Max(0.25f, Vector3.Distance(camera.Position, sphere.Center));
-        float projectedPixels = (sphere.Radius / (dist * MathF.Tan(camera.FovYRadians * 0.5f))) * (camera.ViewportHeight * 0.5f);
+        float projectedPixels = sphere.Radius * CameraMath.GetProjectedPixelsPerWorldUnit(in camera, dist);
         float effectiveError = (180.0f / System.Math.Max(1.0f, projectedPixels)) * lodBias;
 
         int chosen = 0;
