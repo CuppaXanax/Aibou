@@ -403,6 +403,20 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
         };
         instance.OutlineMinPixelWidth = material.GetScalar(MaterialParameterNames.OutlineMinPixelWidth);
         ApplyToonLighting(instance, material);
+        instance.PrincipledProfile = default;
+        if (template.ShadingModel == ShadingModelId.Pbr)
+        {
+            float mode = material.GetScalar("principledMode");
+            float weight = material.GetScalar("principledWeight", 1f);
+            float thickness = material.GetScalar("principledThickness", 1f);
+            float film = material.GetScalar("principledFilmNm", 420f);
+            if (mode != MathF.Floor(mode) || mode is < 0 or > 9 ||
+                !(weight is >= 0 and <= 1 && thickness >= 0 && float.IsFinite(thickness) && film is >= 0 and <= 2000))
+            {
+                throw new InvalidOperationException($"Material '{material.Name}' has invalid principled parameters.");
+            }
+            instance.PrincipledProfile = new Vector4(weight, thickness, film, -mode);
+        }
 
         foreach (var kv in material.Scalars)
         {
@@ -440,7 +454,8 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
             {
                 if (string.Equals(kv.Key, MaterialParameterNames.EmissiveStrength, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(kv.Key, MaterialParameterNames.OutlineMinPixelWidth, StringComparison.OrdinalIgnoreCase) ||
-                    ToonParameterNames.Contains(kv.Key))
+                    ToonParameterNames.Contains(kv.Key) ||
+                    PrincipledParameterNames.Contains(kv.Key))
                 {
                     continue;
                 }
@@ -578,6 +593,11 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
 
     private static MaterialParamId GetCustomRowVectorId(int row) =>
         new(row, row * 16, MaterialParamKind.CustomVector);
+
+    private static readonly HashSet<string> PrincipledParameterNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "principledMode", "principledWeight", "principledThickness", "principledFilmNm"
+    };
 
     private static readonly HashSet<string> ToonParameterNames = new(StringComparer.OrdinalIgnoreCase)
     {

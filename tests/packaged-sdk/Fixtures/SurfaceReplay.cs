@@ -1133,6 +1133,28 @@ if (renderer.Options.RenderWidth >= size ||
 {
     throw new InvalidOperationException("Temporal upscale failed to preserve display-resolution night radiance.");
 }
+scene.Atmosphere.Enabled = false;
+scene.SunLight = new DirectionalLight { Direction = -Vector3.UnitZ, Color = Vector3.One, Intensity = 2f, CastsShadows = false };
+double CapturePrincipledRed(int mode)
+{
+    var material = new AibouMaterial { Name = $"Physical-{mode}" };
+    material.SetScalar("principledMode", mode);
+    material.SetVector(MaterialParameterNames.BaseColor, new Vector4(0.75f, 0.25f, 0.1f, 1f));
+    uint instance = scene.AddInstance(mesh, content.RegisterMaterial(material), Matrix4x4.Identity);
+    scene.ResetMotionHistory();
+    renderer.RequestHdrCapture();
+    host.Tick(1.0 / 60);
+    device.WaitIdle();
+    double red = (float)renderer.CapturedHdrRgba.Span[(size / 2 * size + size / 2) * 4];
+    scene.RemoveInstance(instance);
+    return red;
+}
+double physicalPrincipledDelta = Math.Abs(CapturePrincipledRed(0) - CapturePrincipledRed(9));
+if (!double.IsFinite(physicalPrincipledDelta) || physicalPrincipledDelta <= 0.01)
+{
+    throw new InvalidOperationException("The packaged ramp did not change the standard PBR response.");
+}
+scene.Atmosphere.Enabled = true;
 #endif
 
 using var output = File.Create(Environment.GetEnvironmentVariable("AIBOU_REPLAY_RESULT")!);
@@ -1213,6 +1235,7 @@ writer.WriteString("physicalAtmosphereStatus", "passed");
 writer.WriteNumber("physicalTemporalRenderWidth", renderer.Options.RenderWidth);
 writer.WriteNumber("physicalTemporalOutputWidth", renderer.CapturedHdrWidth);
 writer.WriteNumber("physicalDenoisedCenter", denoised[physicalPathCenterPixel].X);
+writer.WriteNumber("physicalPrincipledDelta", physicalPrincipledDelta);
 writer.WriteBoolean("physicalAtmosphereMetadataEnabled", enableAtmosphere == "true");
 writer.WriteBoolean("physicalAtmosphereEnabled", scene.Atmosphere.Enabled);
 writer.WriteBoolean(

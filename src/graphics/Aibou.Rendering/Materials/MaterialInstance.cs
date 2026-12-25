@@ -65,6 +65,7 @@ public sealed class MaterialInstance
     private float _depthRimWidth = 0.025f;
     private float _depthRimThreshold = 0.03f;
     private ToonSubsurfaceSettings _subsurface = ToonSubsurfaceSettings.Default;
+    internal Vector4 PrincipledProfile { get; set; }
     private float _toonUnlitExposure = 1f;
     private float _toonUnlitShade;
     private float _outlineMinPixelWidth;

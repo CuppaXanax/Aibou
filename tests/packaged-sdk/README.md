@@ -78,7 +78,7 @@ module, so a duplicate evaluator definition fails before the replay passes.
 The hook shader is compiled only for `-SurfaceReplay`; the ordinary native
 replay library build excludes it.
 
-Use `-PhysicalAcceptance` for the bounded R1-R6 physical renderer acceptance on
+Use `-PhysicalAcceptance` for the bounded R1-R8 physical renderer acceptance on
 Windows. It selects the installed-SDK surface fixture and preserves R1's
 compiler-free HDR captures on each normal, no-build, trimmed, and NativeAOT
 publish, including radiance-above-1 checks and environment-scale/exposure
@@ -116,6 +116,11 @@ pass, leaves it inactive through R5, then measures midday and midnight sky
 luminance in pre-exposure HDR. Every publish must report finite values and a
 day/night ratio above 1.1. See [R6](../../docs/rendering/r6.md) for the
 separate native extinction, shadow and temporal tests.
+R7 denoises the resumed CPU film and checks display-size HDR readback after
+internal resolution drops. R8 switches a front-lit receiver from standard PBR
+to a ramp and requires a finite center-channel change. The [R7](../../docs/rendering/r7.md)
+and [R8](../../docs/rendering/r8.md) fixtures cover motion and the full preset
+sheet separately.
 `-SurfaceReplayQuick` is not supported with this mode because trimming and AOT
 are required. Run D3D12 and Vulkan separately with distinct fixture roots and a
 fresh package feed:
@@ -141,6 +146,12 @@ This acceptance is limited to Windows D3D12 or Vulkan, uses the current
 than the surface fixture's additional incremental-helper edits. D3D12 uses
 software-adapter selection; Vulkan must run on a native Vulkan-capable runner.
 Shader compilation remains hidden during replay.
+
+During R7/R8 acceptance on Windows ARM64, identical D3D12 WARP runs produced
+different R4 fixed-seed film energies. The unchanged R6 normal publish also
+reproduced this (481.9375 versus CPU 489.75 in one run). The 1% per-channel
+gate remains enforced. A failed path-energy comparison blocks that backend's
+full acceptance even when its temporal and material probes pass.
 
 The surface replay also references `M3ShaderLibrary` as a second installed-SDK
 project. Its `SurfaceReplayM3Shader` samples the material's `custom0` texture,

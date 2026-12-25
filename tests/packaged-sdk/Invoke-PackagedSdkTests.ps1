@@ -252,6 +252,7 @@ function Invoke-PackageReplay {
             'physicalDynamicLightingGreenPixelBlue', 'physicalDynamicLightingPixelDelta',
             'physicalAtmosphereStatus', 'physicalAtmosphereMetadataEnabled',
             'physicalTemporalRenderWidth', 'physicalTemporalOutputWidth', 'physicalDenoisedCenter',
+            'physicalPrincipledDelta',
             'physicalAtmosphereEnabled', 'physicalAtmospherePass',
             'physicalAtmosphereDaySkyLuma', 'physicalAtmosphereNightSkyLuma',
             'physicalAtmosphereDayNightRatio', 'physicalAtmosphereCapture',
@@ -318,6 +319,7 @@ function Invoke-PackageReplay {
             $result.physicalTemporalRenderWidth -le 0 -or
             $result.physicalTemporalRenderWidth -ge $result.physicalTemporalOutputWidth -or
             $result.physicalDenoisedCenter -le 0 -or
+            $result.physicalPrincipledDelta -le 0.01 -or
             $result.physicalAtmosphereStatus -ne 'passed' -or
             !$result.physicalAtmosphereMetadataEnabled -or
             !$result.physicalAtmosphereEnabled -or
@@ -340,7 +342,7 @@ function Invoke-PackageReplay {
             $result.physicalPathTracingGpuStatus -notin @('passed', 'unavailable') -or
             ($result.physicalPathTracingGpuStatus -eq 'unavailable' -and
                 [string]::IsNullOrWhiteSpace([string]$result.physicalPathTracingGpuUnavailableReason))) {
-            throw "$Scenario physical acceptance JSON failed its R1-R6 evidence checks: $($result | ConvertTo-Json -Compress)"
+            throw "$Scenario physical acceptance JSON failed its R1-R8 evidence checks: $($result | ConvertTo-Json -Compress)"
         }
         if ($result.physicalRayHardwareStatus -eq 'passed') {
             foreach ($property in @('physicalRayHardwareInitialDistance', 'physicalRayHardwareMovedDistance')) {
@@ -841,7 +843,7 @@ if ($PhysicalAcceptance) {
             }
         }
     }
-    Write-Host "Windows R1-R6 physical renderer acceptance passed: four compiler-free HDR replays, studio-light probes, ray-query refit parity, CPU/GPU path tracing, checkpoint resume, dynamic glass edits, day/night atmosphere HDR and verified JSON outputs."
+    Write-Host "Windows R1-R8 physical renderer acceptance passed: four compiler-free HDR replays, studio lights, ray refits, path tracing, checkpoint resume, dynamic glass, atmosphere, temporal upscaling, denoising, principled lighting and verified JSON outputs."
     return
 }
 

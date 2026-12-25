@@ -1,6 +1,8 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.BrdfModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.CharacterLobes;
+using static Aibou.Rendering.Shaders.Modules.Lighting.PrincipledLobes;
 using static Aibou.Rendering.Shaders.Modules.Lighting.IblModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.LocalLightsModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.ProbeGiModule;
@@ -65,20 +67,79 @@ internal static partial class PbrModule
     /// </summary>
     /// <param name="s">The surface output.</param>
     /// <param name="worldPos">The world-space position of the shaded point.</param>
+    /// <param name="tangent">World-space strand or brushing direction.</param>
     /// <param name="objectIndex">The receiver's object-buffer index for local-light linking.</param>
     /// <param name="v">The unit direction toward the viewer.</param>
     /// <param name="l">The unit direction toward the directional light.</param>
     /// <param name="shadowFactor">The directional light visibility.</param>
     /// <param name="directColor">When this method returns, contains the direct and emitted radiance.</param>
     /// <param name="indirectColor">When this method returns, contains the indirect radiance.</param>
-    internal static void ShadePbrSurface(SurfaceOutput s, Float3 worldPos, uint objectIndex, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
+    internal static void ShadePbrSurface(SurfaceOutput s, Float3 worldPos, Float3 tangent, uint objectIndex, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
     {
         Float3 n = Normalize(s.Normal);
         float nDotV = Max(Dot(n, v), 0.001f);
         float metallic = Saturate(s.Metallic);
         float roughness = Clamp(s.Roughness, 0.04f, 1.0f);
         Float3 f0 = Lerp(new Float3(0.04f), s.BaseColor, metallic);
-        Float3 direct = EvaluatePbrLight(n, v, l, s.BaseColor, metallic, roughness) * frameConst.LightColor.xyz * frameConst.LightColor.w * shadowFactor;
+        Float3 response = EvaluatePbrLight(n, v, l, s.BaseColor, metallic, roughness);
+        Float4 profile = objectData[objectIndex].ToonSubsurfaceProfile;
+        float coverage = 1.0f;
+        if (profile.w < 0.0f && profile.x > 0.0f)
+        {
+            Float3 t = tangent - n * Dot(n, tangent);
+            if (Dot(t, t) < 1e-6f)
+            {
+                t = Cross(Abs(n.y) < 0.99f ? new Float3(0, 1, 0) : new Float3(1, 0, 0), n);
+            }
+            t = Normalize(t);
+            Float3 b = Cross(n, t);
+            Float3 color = s.BaseColor;
+            Float3 layer = response;
+            int mode = (int)(-profile.w);
+            if (mode == 1)
+            {
+                layer = response * 0.92f + EvaluateCoat(n, v, l, 1.0f, roughness * 0.5f, 1.5f);
+            }
+            else if (mode == 2)
+            {
+                layer = response * 0.7f + EvaluateFabric(n, v, l, color, 1.0f, roughness);
+            }
+            else if (mode == 3)
+            {
+                layer = EvaluateAnisotropicGgx(n, t, b, v, l, f0, roughness, 0.8f)
+                    + color * ((1.0f - metallic) * Saturate(Dot(n, l)) / 3.14159265f) * (1.0f - f0);
+            }
+            else if (mode == 4)
+            {
+                Float3 tr = EvaluateAbsorption(new Float3(1.0f) - color, profile.y);
+                layer = EvaluateTransmission(n, v, l, tr) + EvaluateCoat(n, v, l, 1.0f, roughness, 1.5f);
+            }
+            else if (mode == 5)
+            {
+                Float3 film = EvaluateIridescence(f0, nDotV, 1.45f, profile.z);
+                layer = EvaluateAnisotropicGgx(n, t, b, v, l, film, roughness, 0.0f)
+                    + color * ((1.0f - metallic) * Saturate(Dot(n, l)) / 3.14159265f) * (1.0f - film);
+            }
+            else if (mode == 6)
+            {
+                layer = SkinResponse(n, v, l, color, new Float3(1.0f, 0.24f, 0.12f), 0.45f, 0.4f, 1.0f);
+            }
+            else if (mode == 7)
+            {
+                layer = EyeResponse(n, v, l, color, new Float3(1.0f), roughness);
+            }
+            else if (mode == 8)
+            {
+                layer = HairResponse(n, t, v, l, color, new Float3(0.5f), roughness);
+            }
+            else if (mode == 9)
+            {
+                layer = StylizedRamp(Dot(n, l), 0.3f, 0.025f, color * 0.12f, color);
+                coverage -= profile.x * OutlineCoverage(n, v, 0.25f, 0.04f);
+            }
+            response = Lerp(response, layer, profile.x);
+        }
+        Float3 direct = response * frameConst.LightColor.xyz * frameConst.LightColor.w * shadowFactor;
         direct += EvaluateLocalLights(worldPos, n, v, s.BaseColor, metallic, roughness, objectIndex);
         direct += s.Emissive;
         Float3 diffuseIrr = EvaluateDiffuseIrradiance(worldPos, n);
@@ -93,7 +154,7 @@ internal static partial class PbrModule
             specIndirect = specEnv * (f0 * brdf.x + brdf.y);
         }
 
-        directColor = direct;
-        indirectColor = (diffuseIndirect + specIndirect) * s.Occlusion;
+        directColor = direct * coverage;
+        indirectColor = (diffuseIndirect + specIndirect) * s.Occlusion * coverage;
     }
 }

@@ -99,7 +99,7 @@ internal static partial class ForwardShadingModule
         }
         else
         {
-            ShadePbrSurface(s, si.WorldPos, si.ObjectIndex, v, l, shadowFactor, out directColor, out indirectColor);
+            ShadePbrSurface(s, si.WorldPos, si.WorldTangent.xyz, si.ObjectIndex, v, l, shadowFactor, out directColor, out indirectColor);
         }
     }
 }

@@ -491,7 +491,9 @@ internal sealed class FrameObjectUploader : IDisposable
                 ToonSubsurfaceSettings sss = matInst.Subsurface.Sanitized();
                 obj.ToonSubsurfaceColor = new Vector4(sss.ScatterColor, sss.Strength);
                 obj.ToonSubsurfaceParams = new Vector4(sss.Thickness, sss.Wrap, sss.Transmission, sss.TransmissionFocus);
-                obj.ToonSubsurfaceProfile = new Vector4(sss.RadiusMillimeters, sss.Falloff);
+                // PBR and MToon are mutually exclusive. Negative W tags PBR; toon falloff is always positive.
+                obj.ToonSubsurfaceProfile = matInst.PrincipledProfile.W < 0f
+                    ? matInst.PrincipledProfile : new Vector4(sss.RadiusMillimeters, sss.Falloff);
                 obj.ToonShadingParams = new Vector4(matInst.ToonUnlitExposure, matInst.ToonUnlitShade,
                     sss.EntryDepth, sss.TransmissionDistortion);
             }
