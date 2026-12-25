@@ -6,6 +6,81 @@ namespace Aibou.Rendering.Reference;
 public static class PathFilmDenoiser
 {
     /// <summary>
+    /// Filters scene-linear CPU beauty using a dilated B-spline kernel guided by the original
+    /// first-hit albedo, normal, depth and coverage. Returns a new image; the layers stay ungraded.
+    /// </summary>
+    public static Vector3[] DenoiseLayers(PathLayers[] layers, int width, int height, int passes = 4)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        int count = PathFilm.ValidateDimensions(width, height);
+        if (layers.Length != count)
+        {
+            throw new ArgumentException("Expected one layer record per pixel.", nameof(layers));
+        }
+        ArgumentOutOfRangeException.ThrowIfNegative(passes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(passes, 6);
+        Vector3[] input = Array.ConvertAll(layers, static p => p.Beauty);
+        if (passes == 0)
+        {
+            return input;
+        }
+
+        var output = new Vector3[count];
+        for (int pass = 0; pass < passes; pass++)
+        {
+            int stride = 1 << pass;
+            Parallel.For(0, height, y =>
+            {
+                ReadOnlySpan<float> kernel = [1, 4, 6, 4, 1];
+                for (int x = 0; x < width; x++)
+                {
+                    int i = y * width + x;
+                    ref readonly var a = ref layers[i];
+                    Vector3 sum = default;
+                    float weights = 0;
+                    for (int dy = -2; dy <= 2; dy++)
+                    {
+                        int v = y + dy * stride;
+                        if ((uint)v >= (uint)height)
+                        {
+                            continue;
+                        }
+                        for (int dx = -2; dx <= 2; dx++)
+                        {
+                            int u = x + dx * stride;
+                            if ((uint)u >= (uint)width)
+                            {
+                                continue;
+                            }
+                            int j = v * width + u;
+                            ref readonly var b = ref layers[j];
+                            float depth = (a.Depth - b.Depth) / MathF.Max(.001f, a.Depth + b.Depth);
+                            float penalty = 64 * Vector3.DistanceSquared(a.Albedo, b.Albedo)
+                                + 32 * Vector3.DistanceSquared(a.Normal, b.Normal)
+                                + 3200 * depth * depth + 12 * MathF.Abs(a.Mask - b.Mask);
+                            // Only use the color guide after the finest pass has reduced path noise.
+                            // It preserves highlights and cast shadows on otherwise continuous surfaces.
+                            if (stride > 1)
+                            {
+                                float contrast = Vector3.DistanceSquared(input[i], input[j])
+                                    / (.0001f + input[i].LengthSquared() + input[j].LengthSquared());
+                                penalty += stride * 48 * contrast;
+                            }
+                            float w = kernel[dx + 2] * kernel[dy + 2] * MathF.Exp(-penalty);
+                            sum += input[j] * w;
+                            weights += w;
+                        }
+                    }
+                    // Retain fine shading rather than repeatedly blurring the same detail.
+                    output[i] = Vector3.Lerp(input[i], sum / weights, MathF.Min(1, 4f / (stride * stride)));
+                }
+            });
+            (input, output) = (output, input);
+        }
+        return input;
+    }
+
+    /// <summary>
     /// Denoises a path film with a linear-RGB bilateral filter.
     /// </summary>
     /// <param name="film">The accumulated path-traced image to filter.</param>

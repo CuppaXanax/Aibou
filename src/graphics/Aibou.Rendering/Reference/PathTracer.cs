@@ -170,13 +170,21 @@ public sealed class PathTracer : IDisposable
     /// </summary>
     public void RenderTile(int x, int y, int width, int height, int samples, uint lightMaterial,
         uint maskFirst, uint maskLast, Span<PathLayers> destination)
+        => AccumulateTile(x, y, width, height, 0, samples, lightMaterial, maskFirst, maskLast, destination);
+
+    /// <summary>Continues the per-pixel averages in a CPU tile, adding samples in [previousSamples, totalSamples).
+    /// Pass zero to start fresh. Otherwise the destination must contain the previous averages
+    /// for this tracer, rectangle, light group and mask.</summary>
+    public void AccumulateTile(int x, int y, int width, int height, int previousSamples, int totalSamples,
+        uint lightMaterial, uint maskFirst, uint maskLast, Span<PathLayers> destination)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_cpu is null)
         {
             throw new NotSupportedException("Layered tile rendering requires the CPU reference integrator.");
         }
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(samples);
+        ArgumentOutOfRangeException.ThrowIfNegative(previousSamples);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(totalSamples, previousSamples);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maskFirst, maskLast);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
@@ -189,8 +197,8 @@ public sealed class PathTracer : IDisposable
             for (int column = 0; column < width; column++)
             {
                 int index = (y + row) * _width + x + column;
-                PathLayers sum = default;
-                for (int sample = 0; sample < samples; sample++)
+                PathLayers sum = previousSamples == 0 ? default : destination[row * width + column];
+                for (int sample = previousSamples; sample < totalSamples; sample++)
                 {
                     var ray = Generate(index, sample, out uint seed);
                     Vector3 beauty = _cpu.Trace(ray, seed, _maxBounces, lightMaterial, maskFirst, maskLast, out var layer);

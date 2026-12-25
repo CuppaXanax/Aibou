@@ -191,6 +191,15 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_skyPipeline = _skyPipeline;
+        if (!renderer.Options.EnableSky)
+        {
+            if (old_skyPipeline.IsValid)
+            {
+                device.DestroyPipeline(old_skyPipeline);
+                _skyPipeline = default;
+            }
+            return;
+        }
         CompiledGraphicsShaderProgram sky = BuiltInShaders.Lighting.CompileGraphicsProgram(
             device, compiler, BuiltInShaders.LightingPrograms.Sky,
             sourceProvider: renderer.ShaderLibrary?.SourceProvider);

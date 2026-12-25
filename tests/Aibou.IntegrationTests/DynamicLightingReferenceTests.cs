@@ -377,14 +377,15 @@ public sealed class DynamicLightingReferenceTests(ITestOutputHelper output)
     }
 
     // Hold primary coverage fixed to separate lighting error from the film's subpixel integration.
-    private static Vector3[] RenderCenteredReference(PathScene scene, CameraState camera, int maxBounces = 4)
+    internal static Vector3[] RenderCenteredReference(PathScene scene, CameraState camera, int maxBounces = 4,
+        int width = Width, int height = Height)
     {
         using var tracer = new CpuPathIntegrator(scene);
-        var rays = new PathCamera(camera).Prepare(Width, Height);
-        var pixels = new Vector3[Width * Height];
+        var rays = new PathCamera(camera).Prepare(width, height);
+        var pixels = new Vector3[width * height];
         for (int i = 0; i < pixels.Length; i++)
         {
-            var ray = rays.Generate(i % Width, i / Width, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f);
+            var ray = rays.Generate(i % width, i / width, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f);
             for (int sample = 0; sample < ReferenceSamples; sample++)
             {
                 uint seed = Seed ^ (uint)(i * ReferenceSamples + sample);
@@ -433,7 +434,7 @@ public sealed class DynamicLightingReferenceTests(ITestOutputHelper output)
     private static RayVertex Vertex(Vector3 position, Vector3 normal) =>
         new(position, normal, new Vector4(1f, 0f, 0f, 1f), Vector2.Zero, Vector4.One);
 
-    private static Metrics Compare(ReadOnlySpan<Vector3> rendered, ReadOnlySpan<Vector3> reference)
+    internal static Metrics Compare(ReadOnlySpan<Vector3> rendered, ReadOnlySpan<Vector3> reference)
     {
         Assert.Equal(reference.Length, rendered.Length);
         double squaredError = 0d;
@@ -457,7 +458,7 @@ public sealed class DynamicLightingReferenceTests(ITestOutputHelper output)
             (float)relativeRgbRms);
     }
 
-    private static float MeanLuminance(ReadOnlySpan<Vector3> pixels)
+    internal static float MeanLuminance(ReadOnlySpan<Vector3> pixels)
     {
         double energy = 0d;
         foreach (Vector3 pixel in pixels)
@@ -471,7 +472,7 @@ public sealed class DynamicLightingReferenceTests(ITestOutputHelper output)
     private static float RelativeDifference(float actual, float expected) =>
         MathF.Abs(actual - expected) / MathF.Max(expected, 1e-20f);
 
-    private static float RelativeFrameChange(ReadOnlySpan<Vector3> baseline, ReadOnlySpan<Vector3> changed)
+    internal static float RelativeFrameChange(ReadOnlySpan<Vector3> baseline, ReadOnlySpan<Vector3> changed)
     {
         Assert.Equal(baseline.Length, changed.Length);
         double squaredDifference = 0d;
@@ -503,7 +504,7 @@ public sealed class DynamicLightingReferenceTests(ITestOutputHelper output)
     private static bool IsFinite(Vector3 value) =>
         float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
 
-    private readonly record struct Metrics(
+    internal readonly record struct Metrics(
         float RenderedEnergy,
         float ReferenceEnergy,
         float RelativeEnergyError,

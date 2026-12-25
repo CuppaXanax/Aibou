@@ -231,6 +231,7 @@ public sealed class MultiViewAndWebGpuTests
             .Build();
 
         host.Start();
+        Assert.False(bridge.CreatedSkyPipeline);
         var content = host.Services.GetRequiredService<ContentManager>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
@@ -303,7 +304,13 @@ public sealed class MultiViewAndWebGpuTests
         public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) => _inner.WriteTexture2D(handle, rgbaPixels, width, height);
         public void WriteTextureRegion2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) => _inner.WriteTextureRegion2D(handle, rgbaPixels, x, y, width, height, sourceRowStrideBytes);
         public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) => _inner.WriteTextureMip(handle, rgbaPixels, width, height, mipLevel);
-        public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc) => _inner.CreateGraphicsPipeline(handle, desc);
+        public bool CreatedSkyPipeline { get; private set; }
+
+        public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc)
+        {
+            CreatedSkyPipeline |= desc.PixelEntryPoint == "SkyPS";
+            _inner.CreateGraphicsPipeline(handle, desc);
+        }
         public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc) => _inner.CreateComputePipeline(handle, desc);
         public void DestroyPipeline(uint handle) => _inner.DestroyPipeline(handle);
         public void ConfigureSurface(string canvasId, uint width, uint height) => _inner.ConfigureSurface(canvasId, width, height);

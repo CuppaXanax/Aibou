@@ -2043,8 +2043,10 @@ Aibou.Rendering.Reference.PathLayers.Mask -> float
 Aibou.Rendering.Reference.PathLayers.Normal -> System.Numerics.Vector3
 Aibou.Rendering.Reference.PathLayers.OtherLights.get -> System.Numerics.Vector3
 Aibou.Rendering.Reference.PathTracer.RenderTile(int x, int y, int width, int height, int samples, uint lightMaterial, uint maskFirst, uint maskLast, System.Span<Aibou.Rendering.Reference.PathLayers> destination) -> void
+Aibou.Rendering.Reference.PathTracer.AccumulateTile(int x, int y, int width, int height, int previousSamples, int totalSamples, uint lightMaterial, uint maskFirst, uint maskLast, System.Span<Aibou.Rendering.Reference.PathLayers> destination) -> void
 Aibou.Rendering.Reference.PathTracer.CreateFilm() -> Aibou.Rendering.Reference.PathFilm!
 Aibou.Rendering.Reference.PathFilmDenoiser
+static Aibou.Rendering.Reference.PathFilmDenoiser.DenoiseLayers(Aibou.Rendering.Reference.PathLayers[]! layers, int width, int height, int passes = 4) -> System.Numerics.Vector3[]!
 static Aibou.Rendering.Reference.PathFilmDenoiser.Denoise(Aibou.Rendering.Reference.PathFilm! film, int radius = 2, float spatialSigma = 1.5, float relativeColorSigma = 0.25) -> System.Numerics.Vector3[]!
 Aibou.Rendering.RendererSubsystem.UpdateDynamicResolution(double frameTimeMilliseconds, double targetMilliseconds = 16.67) -> bool
 Aibou.Rendering.Reference.PathTracer.Dispose() -> void

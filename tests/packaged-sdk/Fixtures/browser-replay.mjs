@@ -8,6 +8,10 @@ const publishRoot = resolve(process.argv[2] ?? '');
 const resultPath = resolve(process.argv[3] ?? '');
 const fixtureRoot = resolve(process.argv[4] ?? '');
 const cookMilliseconds = Number(process.argv[5]);
+const mode = process.argv[6] ?? 'ui';
+if (mode !== 'ui' && mode !== 'standard') {
+    throw new Error(`Unknown browser replay mode: ${mode}`);
+}
 if (!Number.isFinite(cookMilliseconds) || cookMilliseconds < 0) {
     throw new Error(`Invalid direct-cook duration: ${process.argv[5]}`);
 }
@@ -127,7 +131,7 @@ try {
     browser = await chromium.launchPersistentContext(profile, {
         channel: 'msedge',
         headless: process.env.AIBOU_BROWSER_HEADLESS !== 'false',
-        viewport: { width: 160, height: 120 },
+        viewport: mode === 'standard' ? { width: 128, height: 128 } : { width: 160, height: 120 },
     });
     const page = await browser.newPage();
     await page.addInitScript(() => {
@@ -156,59 +160,176 @@ try {
         { waitUntil: 'networkidle', timeout: 120_000 },
     );
     await page.waitForFunction(
-        () => document.querySelector('#status')?.textContent?.trim() === '' &&
-            window.aibouReleaseMetrics &&
+        scenario => document.querySelector('#status')?.textContent?.trim() === '' &&
+            (scenario === 'standard' ? window.aibouStandard : window.aibouReleaseMetrics) &&
             performance.getEntriesByName('aibou.first-frame').length > 0,
-        null,
+        mode,
         { timeout: 120_000 },
     );
-    const windowMetrics = await page.evaluate(() => window.aibouReleaseMetrics);
-    if (windowMetrics.variantCount <= 0 || windowMetrics.archiveBytes <= 0 ||
-        !Number.isFinite(windowMetrics.cookMilliseconds) || windowMetrics.cookMilliseconds < 0) {
-        throw new Error(`Invalid packaged WebGPU probe metrics: ${JSON.stringify(windowMetrics)}`);
-    }
     const adapter = await page.evaluate(() => window.aibouAdapter);
     if (!adapter || adapter.fallback || !(adapter.vendor || adapter.architecture || adapter.device) ||
         /swiftshader|llvmpipe|lavapipe|software|warp|basic render/i.test(JSON.stringify(adapter))) {
         throw new Error(`WebGPU requires an identifiable hardware adapter: ${JSON.stringify(adapter)}`);
     }
-    const screenshotPath = resultPath.replace(/\.json$/i, '.png');
-    const screenshot = await page.locator('#game').screenshot({ path: screenshotPath });
-    const decoded = pngPixels(screenshot);
-    let coloredPixels = 0;
-    for (let i = 0; i < decoded.pixels.length; i += decoded.bytesPerPixel) {
-        const red = decoded.pixels[i];
-        const green = decoded.pixels[i + 1];
-        const blue = decoded.pixels[i + 2];
-        if (green > 150 && red < 100 && blue < 150) coloredPixels++;
-    }
     if (pageErrors.length > 0) {
         throw new Error(`Browser runtime errors: ${pageErrors.join('; ')}`);
     }
-    if (coloredPixels === 0) {
-        throw new Error('The published WebGPU game did not render its expected green UI fixture.');
-    }
+    let result;
+    if (mode === 'standard') {
+        const profile = await page.evaluate(() => JSON.parse(window.aibouStandard.GetProfileJson()));
+        validateStandardProfile(profile);
+        const baselinePath = resultPath.replace(/\.json$/i, '-baseline.png');
+        const changedPath = resultPath.replace(/\.json$/i, '-changed.png');
+        const baseline = pngPixels(await page.locator('#game').screenshot({ path: baselinePath }));
+        await page.evaluate(() => window.aibouStandard.SetChangedLighting(true));
+        await page.evaluate(() => new Promise(resolveFrame => {
+            let remaining = 8;
+            const next = () => --remaining === 0 ? resolveFrame() : requestAnimationFrame(next);
+            requestAnimationFrame(next);
+        }));
+        const changed = pngPixels(await page.locator('#game').screenshot({ path: changedPath }));
+        if (baseline.width !== profile.width || baseline.height !== profile.height) {
+            throw new Error(`Unexpected Standard canvas size: ${baseline.width}x${baseline.height}`);
+        }
+        const imageDifference = compareImages(baseline, changed);
+        if (imageDifference.meanAbsoluteRgbDelta < 1 || imageDifference.changedPixelCount < 128) {
+            throw new Error(`Standard lighting edit was not visible: ${JSON.stringify(imageDifference)}`);
+        }
 
-    const result = {
-        formatVersion: 1,
-        id: 'browser-fixtures',
-        runner: 'browser-webgpu',
-        status: 'passed',
-        metrics: {
-            variantCount: windowMetrics.variantCount,
-            archiveBytes: windowMetrics.archiveBytes,
-            cookMilliseconds: windowMetrics.cookMilliseconds,
-        },
-        details: {
-            adapter,
-            screenshotPath,
-            nonClearPixelCount: coloredPixels,
-        },
-    };
+        await page.evaluate(() => window.aibouStandard.ResetFrameTimings());
+        await page.waitForFunction(
+            () => JSON.parse(window.aibouStandard.GetFrameTimingsJson()).frameCount >= 60,
+            null,
+            { timeout: 30_000 },
+        );
+        const frameTiming = await page.evaluate(() => JSON.parse(window.aibouStandard.GetFrameTimingsJson()));
+        if (frameTiming.frameCount !== 60 || !Number.isFinite(frameTiming.mean) ||
+            !Number.isFinite(frameTiming.p95) || frameTiming.mean < 0 || frameTiming.p95 < 0) {
+            throw new Error(`Invalid Standard frame-submit measurements: ${JSON.stringify(frameTiming)}`);
+        }
+        if (pageErrors.length > 0) {
+            throw new Error(`Browser runtime errors: ${pageErrors.join('; ')}`);
+        }
+
+        result = {
+            formatVersion: 1,
+            id: 'r12-standard',
+            runner: 'browser-webgpu',
+            status: 'passed',
+            backend: profile.backend,
+            archiveBytes: profile.archiveBytes,
+            variantCount: profile.variantCount,
+            metrics: {
+                archiveBytes: profile.archiveBytes,
+                variantCount: profile.variantCount,
+                cookMilliseconds,
+                frameTiming,
+                imageDifference,
+            },
+            details: {
+                adapter,
+                profile,
+                baselineScreenshotPath: baselinePath,
+                changedScreenshotPath: changedPath,
+                screenshotDimensions: { width: baseline.width, height: baseline.height },
+            },
+        };
+    } else {
+        const windowMetrics = await page.evaluate(() => window.aibouReleaseMetrics);
+        if (windowMetrics.variantCount <= 0 || windowMetrics.archiveBytes <= 0 ||
+            !Number.isFinite(windowMetrics.cookMilliseconds) || windowMetrics.cookMilliseconds < 0) {
+            throw new Error(`Invalid packaged WebGPU probe metrics: ${JSON.stringify(windowMetrics)}`);
+        }
+        const screenshotPath = resultPath.replace(/\.json$/i, '.png');
+        const screenshot = await page.locator('#game').screenshot({ path: screenshotPath });
+        const decoded = pngPixels(screenshot);
+        let coloredPixels = 0;
+        for (let i = 0; i < decoded.pixels.length; i += decoded.bytesPerPixel) {
+            const red = decoded.pixels[i];
+            const green = decoded.pixels[i + 1];
+            const blue = decoded.pixels[i + 2];
+            if (green > 150 && red < 100 && blue < 150) coloredPixels++;
+        }
+        if (coloredPixels === 0) {
+            throw new Error('The published WebGPU game did not render its expected green UI fixture.');
+        }
+        result = {
+            formatVersion: 1,
+            id: 'browser-fixtures',
+            runner: 'browser-webgpu',
+            status: 'passed',
+            metrics: {
+                variantCount: windowMetrics.variantCount,
+                archiveBytes: windowMetrics.archiveBytes,
+                cookMilliseconds: windowMetrics.cookMilliseconds,
+            },
+            details: {
+                adapter,
+                screenshotPath,
+                nonClearPixelCount: coloredPixels,
+            },
+        };
+        console.log(`Compiler-free browser WebGPU replay passed; rendered ${coloredPixels} fixture pixels.`);
+    }
     const { writeFile } = await import('node:fs/promises');
     await writeFile(resultPath, JSON.stringify(result, null, 2));
-    console.log(`Compiler-free browser WebGPU replay passed; rendered ${coloredPixels} fixture pixels.`);
+    if (mode === 'standard') {
+        console.log(
+            `R12 Standard WebGPU replay passed: ${result.metrics.imageDifference.changedPixelCount} changed pixels; ` +
+            `mean submit ${result.metrics.frameTiming.mean.toFixed(4)} ms.`,
+        );
+    }
 } finally {
     if (browser) await browser.close();
     server.close();
+}
+
+function validateStandardProfile(profile) {
+    const options = profile.rendererOptions ?? {};
+    const noRayTracing = profile.nonRayTracing ?? {};
+    const invalid = !profile.packagedArchive ||
+        profile.sceneId !== 'r12-standard-light-probe-v1' ||
+        profile.width !== 128 || profile.height !== 128 ||
+        profile.variantCount <= 0 ||
+        options.useDefault3DPasses !== 'true' ||
+        options.enableSky !== 'false' ||
+        options.enableSsao !== 'false' ||
+        options.enableProbeGi !== 'false' ||
+        options.maxShadowedSpotLights !== '0' ||
+        options.enableRayTracedShadows !== 'false' ||
+        options.enableRayTracedReflections !== 'false' ||
+        noRayTracing.enableRayQueries !== false ||
+        noRayTracing.enablePathTracing !== false ||
+        noRayTracing.enableRayTracedShadows !== false ||
+        noRayTracing.enableRayTracedReflections !== false ||
+        !profile.passes?.includes('MainGeometryPass') ||
+        profile.passes.some(pass => /RayTraced/i.test(pass));
+    if (invalid) {
+        throw new Error(`Standard acceptance rejected: incompatible or incomplete WebGPU profile: ${JSON.stringify(profile)}`);
+    }
+}
+
+function compareImages(before, after) {
+    if (before.width !== after.width || before.height !== after.height ||
+        before.bytesPerPixel !== after.bytesPerPixel) {
+        throw new Error('Standard before/after screenshots have different dimensions or formats.');
+    }
+    let total = 0;
+    let changedPixelCount = 0;
+    let maxChannelDelta = 0;
+    for (let pixel = 0; pixel < before.pixels.length; pixel += before.bytesPerPixel) {
+        let pixelDelta = 0;
+        for (let channel = 0; channel < 3; channel++) {
+            const delta = Math.abs(before.pixels[pixel + channel] - after.pixels[pixel + channel]);
+            total += delta;
+            pixelDelta += delta;
+            maxChannelDelta = Math.max(maxChannelDelta, delta);
+        }
+        if (pixelDelta >= 12) changedPixelCount++;
+    }
+    return {
+        meanAbsoluteRgbDelta: total / (before.width * before.height * 3),
+        changedPixelCount,
+        maxChannelDelta,
+    };
 }

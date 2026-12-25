@@ -20,7 +20,8 @@ param(
     [string] $NagaPath,
     [switch] $SurfaceReplay,
     [switch] $SurfaceReplayQuick,
-    [switch] $PhysicalAcceptance
+    [switch] $PhysicalAcceptance,
+    [switch] $StandardAcceptance
 )
 
 Set-StrictMode -Version Latest
@@ -47,6 +48,9 @@ if ($SurfaceReplayQuick -and !$SurfaceReplay) {
 }
 if ($SurfaceReplay -and $Platform -eq 'browser') {
     throw '-SurfaceReplay is a native D3D12/Vulkan fixture; use the regular browser package replay.'
+}
+if ($StandardAcceptance -and ($SurfaceReplay -or $SurfaceReplayQuick -or $PhysicalAcceptance)) {
+    throw '-StandardAcceptance cannot be combined with a surface or physical acceptance mode.'
 }
 
 $hostArchitecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
@@ -464,15 +468,17 @@ $scenarioRoot = Join-Path (Join-Path $fixturePath 'artifacts') $scenarioPrefix
 Remove-Item -LiteralPath $scenarioRoot -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $scenarioRoot | Out-Null
 $fixtureSource = Join-Path $repoRoot 'tests/packaged-sdk/Fixtures'
-foreach ($libraryName in @('ShaderLibrary', 'M3ShaderLibrary')) {
-    $libraryRoot = Join-Path $fixturePath $libraryName
-    Remove-Item -LiteralPath $libraryRoot -Recurse -Force -ErrorAction SilentlyContinue
-    Copy-Item -Path (Join-Path $fixtureSource $libraryName) -Destination $fixturePath -Recurse -Force
-    Get-ChildItem -Path $libraryRoot -Recurse -File -Filter '*.csproj' |
-        ForEach-Object {
-            $text = Get-Content -Raw $_.FullName
-            Set-Content -Path $_.FullName -Value $text.Replace('__AIBOU_VERSION__', $version) -Encoding utf8
-        }
+if (!$StandardAcceptance) {
+    foreach ($libraryName in @('ShaderLibrary', 'M3ShaderLibrary')) {
+        $libraryRoot = Join-Path $fixturePath $libraryName
+        Remove-Item -LiteralPath $libraryRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Copy-Item -Path (Join-Path $fixtureSource $libraryName) -Destination $fixturePath -Recurse -Force
+        Get-ChildItem -Path $libraryRoot -Recurse -File -Filter '*.csproj' |
+            ForEach-Object {
+                $text = Get-Content -Raw $_.FullName
+                Set-Content -Path $_.FullName -Value $text.Replace('__AIBOU_VERSION__', $version) -Encoding utf8
+            }
+    }
 }
 
 if ($Platform -eq 'browser') {
@@ -485,18 +491,220 @@ if ($Platform -eq 'browser') {
 
     $webProject = Join-Path $templateRoot 'Web/Web.csproj'
     $webProgram = Join-Path $templateRoot 'Web/Program.cs'
-    $webProjectText = Get-Content -Raw $webProject
-    if ($webProjectText -notmatch 'ShaderLibrary.csproj') {
-        $webProjectText = $webProjectText.Replace(
-            '</Project>',
-            '  <ItemGroup><ProjectReference Include="../../ShaderLibrary/ShaderLibrary.csproj" /></ItemGroup>' + [Environment]::NewLine + '</Project>')
-        Set-Content -Path $webProject -Value $webProjectText -Encoding utf8
+    if ($StandardAcceptance) {
+        $standardProgramSource = @'
+using System.Diagnostics;
+using System.Runtime.InteropServices.JavaScript;
+using System.Runtime.Versioning;
+using Aibou.Audio.WebAudio;
+using Aibou.Content;
+using Aibou.Content.Pak;
+using Aibou.Core.Hosting;
+using Aibou.Rendering;
+using Aibou.Rhi;
+using Aibou.Rhi.WebGpu;
+using Aibou.Platform.Web;
+using PackagedSdkReplay;
+
+namespace Jam;
+
+[SupportedOSPlatform("browser")]
+public static partial class Program
+{
+    private static IAibouHost host = null!;
+    private static RendererSubsystem renderer = null!;
+    private static GameLoop loop = null!;
+    private static readonly Game game = new();
+#if AIBOU_PACKAGED
+    private static byte[]? shaderArchive;
+#endif
+    private static WebBundleContentProvider? packages;
+
+    public static void Main() { }
+
+    [JSExport]
+    public static Task<bool> IsPackaged()
+    {
+#if AIBOU_PACKAGED
+        return Task.FromResult(true);
+#else
+        return Task.FromResult(false);
+#endif
     }
-    $webProgramText = Get-Content -Raw $webProgram
-    if ($webProgramText -notmatch 'GetPackagedVariantCount') {
-        $webProgramText = $webProgramText.Replace(
-            'public static void Main() { }',
-            @'
+
+    [JSExport]
+    public static Task PrepareContent(byte[]? manifest)
+    {
+        if (manifest is null)
+            throw new InvalidDataException("Packaged Standard replay is missing Content/manifest.json.");
+        packages = new WebBundleContentProvider(
+            manifest,
+            "./Content/",
+            static (url, expectedSha256, _) => WebPlatformInterop.FetchCachedBundleAsync(url, expectedSha256));
+#if AIBOU_PACKAGED
+        return ReadShaderArchiveAsync();
+#else
+        throw new InvalidDataException("Standard acceptance requires an installed, packaged SDK consumer.");
+#endif
+    }
+
+#if AIBOU_PACKAGED
+    private static async Task ReadShaderArchiveAsync()
+    {
+        await using Stream source = await packages!.OpenReadAsync("pak://Shaders/shaders.bin").ConfigureAwait(false);
+        using var buffer = new MemoryStream();
+        await source.CopyToAsync(buffer).ConfigureAwait(false);
+        shaderArchive = buffer.ToArray();
+    }
+#endif
+
+    [JSExport]
+    public static Task Initialize(int width, int height)
+    {
+        var builder = AibouHostBuilder.Create()
+            .UseWebGpuRhi(options =>
+            {
+                options.CanvasElementId = "game";
+                options.InitialWidth = (uint)width;
+                options.InitialHeight = (uint)height;
+                options.Bridge = new BrowserWebGpuBridge();
+            })
+#if AIBOU_PACKAGED
+            .UsePackagedShaderArchive(shaderArchive ?? throw new InvalidDataException("Packaged game is missing Shaders/shaders.bin."))
+#endif
+            .UseWebAudio(new BrowserWebAudioBridge())
+            .AddContentSystem(options => options.ContentRoot = "/")
+            .AddStandard3DRenderer(options =>
+            {
+                options.Width = (uint)width;
+                options.Height = (uint)height;
+                options.ClearColor = new Aibou.Core.Math.Color4(0.015f, 0.02f, 0.04f, 1);
+                options.EnableTemporalJitter = false;
+                options.EnableSky = false;
+                options.EnableSsao = false;
+                options.EnableProbeGi = false;
+                options.MaxShadowedSpotLights = 0;
+                options.MaxShadowedPointLights = 0;
+                options.EnableRayQueries = false;
+                options.EnablePathTracing = false;
+                options.EnableRayTracedShadows = false;
+                options.EnableRayTracedReflections = false;
+            })
+            .UseFrameMiddleware(sp => new GameLoop(game, sp));
+
+        if (packages is not null)
+        {
+            WebBundleContentProvider provider = packages;
+            builder.AddContentProvider(_ => provider);
+        }
+        host = builder.Build();
+        host.Start();
+        loop = host.Services.GetRequiredService<GameLoop>();
+        renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        game.AttachRenderer(renderer);
+        return Task.CompletedTask;
+    }
+
+    [JSExport]
+    public static Task LoadContent(byte[]? looseMaterial) =>
+        looseMaterial is null
+            ? game.LoadContentAsync(host.Services.GetRequiredService<IContentManager>(), "pak://")
+            : throw new InvalidDataException("Packaged Standard replay unexpectedly received loose content.");
+
+    [JSExport]
+    public static void SetChangedLighting(bool changed) => game.SetChangedLighting(changed);
+
+    [JSExport]
+    public static void ResetFrameTimings() => StandardScene.ResetFrameSubmissionSamples();
+
+    [JSExport]
+    public static string GetFrameTimingsJson() => StandardScene.GetFrameSubmissionJson();
+
+    [JSExport]
+    public static string GetProfileJson()
+    {
+#if AIBOU_PACKAGED
+        byte[] bytes = shaderArchive ?? throw new InvalidDataException("Packaged shader archive is missing.");
+        ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", bytes);
+        return StandardScene.GetProfileJson(renderer, archive, bytes.LongLength);
+#else
+        throw new InvalidOperationException("Standard acceptance requires packaged content.");
+#endif
+    }
+
+    [JSExport]
+    public static Task Frame(double delta, double move, bool pressed, int width, int height)
+    {
+        if (renderer.Options.Width != width || renderer.Options.Height != height)
+            renderer.Resize((uint)width, (uint)height);
+        loop.SetInput((float)move, pressed);
+        long started = Stopwatch.GetTimestamp();
+        host.Tick(delta);
+        StandardScene.RecordFrameSubmission(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        return Task.CompletedTask;
+    }
+}
+'@
+        Set-Content -Path $webProgram -Value $standardProgramSource -Encoding utf8
+        Copy-Item -Path (Join-Path $fixtureSource 'StandardScene.cs') `
+            -Destination (Join-Path $templateRoot 'StandardScene.cs') -Force
+        Copy-Item -Path (Join-Path $fixtureSource 'StandardContent/Shaders.aiboushaders') `
+            -Destination (Join-Path $templateRoot 'Content') -Force
+        $webMainPath = Join-Path $templateRoot 'Web/wwwroot/main.js'
+        $webMainText = Get-Content -Raw $webMainPath
+        $exportsLine = 'const { Jam } = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);'
+        if (!$webMainText.Contains($exportsLine)) {
+            throw 'The installed Web template does not expose the expected assembly-export initialization point.'
+        }
+        $webMainText = $webMainText.Replace(
+            $exportsLine,
+            $exportsLine + [Environment]::NewLine + '    window.aibouStandard = Jam.Program;')
+        Set-Content -Path $webMainPath -Value $webMainText -Encoding utf8
+        $gameSource = @'
+using Aibou.Content;
+using Aibou.Rendering;
+using Aibou.Rendering.Passes;
+using PackagedSdkReplay;
+
+namespace Jam;
+
+public sealed class Game
+{
+    private RendererSubsystem? _renderer;
+
+    public const string Title = "R12 Standard packaged scene";
+    public static readonly Aibou.Core.Math.Color4 CornflowerBlue = new(0.015f, 0.02f, 0.04f, 1);
+
+    public void AttachRenderer(RendererSubsystem renderer) => _renderer = renderer;
+
+    public Task LoadContentAsync(IContentManager content, string root)
+    {
+        StandardScene.Initialize(
+            _renderer ?? throw new InvalidOperationException("Standard renderer was not attached."),
+            content);
+        return Task.CompletedTask;
+    }
+
+    public void Update(float dt, float move, bool jump) { }
+    public void Draw(UiOverlayPass ui, IContentManager content, int width, int height) { }
+    public void SetChangedLighting(bool changed) => StandardScene.SetChangedLighting(changed);
+}
+'@
+        Set-Content -Path (Join-Path $templateRoot 'Game.cs') -Value $gameSource -Encoding utf8
+    }
+    if (!$StandardAcceptance) {
+        $webProjectText = Get-Content -Raw $webProject
+        if ($webProjectText -notmatch 'ShaderLibrary.csproj') {
+            $webProjectText = $webProjectText.Replace(
+                '</Project>',
+                '  <ItemGroup><ProjectReference Include="../../ShaderLibrary/ShaderLibrary.csproj" /></ItemGroup>' + [Environment]::NewLine + '</Project>')
+            Set-Content -Path $webProject -Value $webProjectText -Encoding utf8
+        }
+        $webProgramText = Get-Content -Raw $webProgram
+        if ($webProgramText -notmatch 'GetPackagedVariantCount') {
+            $webProgramText = $webProgramText.Replace(
+                'public static void Main() { }',
+                @'
 public static void Main() { }
 
 #if AIBOU_PACKAGED
@@ -512,7 +720,7 @@ public static void Main() { }
     }
     $webMainPath = Join-Path $templateRoot 'Web/wwwroot/main.js'
     $webMainText = Get-Content -Raw $webMainPath
-    if ($webMainText -notmatch 'aibouReleaseMetrics') {
+    if (!$StandardAcceptance -and $webMainText -notmatch 'aibouReleaseMetrics') {
         $webMainText = $webMainText.Replace(
             'await gpu.warmupPipelines(() => Jam.Program.Initialize(canvas.width, canvas.height));',
             @'
@@ -548,6 +756,7 @@ public sealed class Game
         Remove-Item -Force
     Copy-Item -Path (Join-Path $fixtureSource 'Content/Shaders.aiboushaders') `
         -Destination (Join-Path $templateRoot 'Content') -Force
+    }
 
     $rid = $RuntimeIdentifier
     $webArtifacts = Join-Path $scenarioRoot 'paths'
@@ -579,9 +788,11 @@ public sealed class Game
         '-p:AibouPublishAot=true', '-p:RunAOTCompilation=true'
     ) -WorkingDirectory $templateRoot
     $trimmedPublish = Join-Path $webArtifacts 'trimmed-publish'
+    # The interpreter needs IL bodies that the preceding AOT publish can strip.
     Invoke-Checked -FilePath 'dotnet' -ArgumentList @(
         'publish', $webProject, '-c', 'Release', '-r', $rid, '-o', $trimmedPublish,
-        '-p:AibouPublishAot=false', '-p:RunAOTCompilation=false', '-p:PublishTrimmed=true'
+        '-p:AibouPublishAot=false', '-p:RunAOTCompilation=false', '-p:PublishTrimmed=true',
+        '-p:IntermediateOutputPath=obj\Release\trimmed\'
     ) -WorkingDirectory $templateRoot
 
     foreach ($publish in @($normalPublish, $noBuildPublish, $trimmedPublish)) {
@@ -606,10 +817,44 @@ public sealed class Game
         } else {
             Join-Path $webArtifacts "$pathName-replay.json"
         }
-        Invoke-Checked -FilePath 'node' -ArgumentList @(
+        $browserArguments = @(
             $browserReplay, $publish, $resultPath, $fixturePath,
             ([Math]::Round($webCookTimer.Elapsed.TotalMilliseconds, 3).ToString([Globalization.CultureInfo]::InvariantCulture))
-        ) -WorkingDirectory $fixturePath
+        )
+        if ($StandardAcceptance) {
+            $browserArguments += 'standard'
+        }
+        Invoke-Checked -FilePath 'node' -ArgumentList $browserArguments -WorkingDirectory $fixturePath
+    }
+
+    if ($StandardAcceptance) {
+        $standardReplays = @(
+            Get-Content -Raw (Join-Path $browserProbeRoot 'verify.json') | ConvertFrom-Json
+            Get-Content -Raw (Join-Path $webArtifacts 'no-build-publish-replay.json') | ConvertFrom-Json
+            Get-Content -Raw (Join-Path $webArtifacts 'trimmed-publish-replay.json') | ConvertFrom-Json
+        )
+        foreach ($replay in $standardReplays) {
+            if ($replay.id -ne 'r12-standard' -or
+                $replay.status -ne 'passed' -or
+                $replay.details.profile.sceneId -ne 'r12-standard-light-probe-v1' -or
+                $replay.metrics.frameTiming.frameCount -ne 60) {
+                throw "Browser Standard publish omitted shared-scene evidence: $($replay | ConvertTo-Json -Compress)"
+            }
+        }
+        $standardSummary = [ordered]@{
+            formatVersion = 1
+            id = 'r12-standard'
+            platform = $Platform
+            backend = $Backend
+            packageVersion = $version
+            paths = @('direct-cook', 'normal-publish', 'no-build-publish', 'trimmed-publish')
+            status = 'passed'
+            replays = $standardReplays
+        }
+        Set-Content -Path (Join-Path $scenarioRoot 'standard-summary.json') `
+            -Value ($standardSummary | ConvertTo-Json -Depth 16) -Encoding utf8
+        Write-Host "Installed browser package R12 Standard acceptance passed: $scenarioPrefix"
+        return
     }
 
     Write-Host "Installed SDK browser/WebGPU package harness passed: $scenarioPrefix"
@@ -619,7 +864,20 @@ public sealed class Game
 $nativeRoot = Join-Path $fixturePath 'native'
 Remove-Item -LiteralPath $nativeRoot -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $nativeRoot | Out-Null
-Copy-Item -Path (Join-Path $fixtureSource 'NativeReplay.csproj') -Destination (Join-Path $nativeRoot 'NativeReplay.csproj') -Force
+if ($StandardAcceptance) {
+    Copy-Item -Path (Join-Path $fixtureSource 'StandardReplay.csproj') `
+        -Destination (Join-Path $nativeRoot 'NativeReplay.csproj') -Force
+    Copy-Item -Path (Join-Path $fixtureSource 'StandardReplay.cs') `
+        -Destination (Join-Path $nativeRoot 'Program.cs') -Force
+    Copy-Item -Path (Join-Path $fixtureSource 'StandardScene.cs') `
+        -Destination (Join-Path $nativeRoot 'StandardScene.cs') -Force
+    Copy-Item -Path (Join-Path $fixtureSource 'StandardContent') `
+        -Destination (Join-Path $nativeRoot 'Content') -Recurse -Force
+}
+else {
+    Copy-Item -Path (Join-Path $fixtureSource 'NativeReplay.csproj') `
+        -Destination (Join-Path $nativeRoot 'NativeReplay.csproj') -Force
+}
 if ($SurfaceReplay) {
     Copy-Item -Path (Join-Path $fixtureSource 'SurfaceReplay.cs') -Destination (Join-Path $nativeRoot 'Program.cs')
     Copy-Item -Path (Join-Path $fixtureSource 'SurfaceContent') -Destination (Join-Path $nativeRoot 'Content') -Recurse
@@ -638,7 +896,7 @@ if ($SurfaceReplay) {
         Set-Content -Path $shaderConfigurationPath `
             -Value ($shaderConfiguration | ConvertTo-Json -Depth 8 -Compress) -Encoding utf8
     }
-} else {
+} elseif (!$StandardAcceptance) {
     Copy-Item -Path (Join-Path $fixtureSource 'NativeReplay.cs') -Destination (Join-Path $nativeRoot 'Program.cs') -Force
 }
 Get-ChildItem -Path $nativeRoot -Recurse -File -Include '*.csproj' |
@@ -692,6 +950,40 @@ Invoke-Checked -FilePath 'dotnet' -ArgumentList $publishArguments -WorkingDirect
 $normalResult = Invoke-PackageReplay -PublishDirectory $normalPublish `
     -ResultPath (Join-Path $scenarioRoot 'normal-replay.json') -Scenario "$scenarioPrefix normal publish"
 $publishedResults += $normalResult
+if ($StandardAcceptance) {
+    $timing = $normalResult.metrics.frameTiming
+    $imageDifference = $normalResult.metrics.imageDifference
+    $nonRayTracing = $normalResult.details.profile.nonRayTracing
+    if ($normalResult.id -ne 'r12-standard' -or
+        $normalResult.status -ne 'passed' -or
+        $normalResult.details.profile.sceneId -ne 'r12-standard-light-probe-v1' -or
+        !$normalResult.details.profile.packagedArchive -or
+        $nonRayTracing.enableRayQueries -or
+        $nonRayTracing.enablePathTracing -or
+        $nonRayTracing.enableRayTracedShadows -or
+        $nonRayTracing.enableRayTracedReflections -or
+        $timing.frameCount -ne 60 -or
+        ![double]::IsFinite([double]$timing.mean) -or
+        ![double]::IsFinite([double]$timing.p95) -or
+        $imageDifference.meanAbsoluteRgbDelta -lt 1 -or
+        $imageDifference.changedPixelCount -lt 128) {
+        throw "Installed package did not produce complete non-RT Standard evidence: $($normalResult | ConvertTo-Json -Compress)"
+    }
+    $standardSummary = [ordered]@{
+        formatVersion = 1
+        id = 'r12-standard'
+        platform = $Platform
+        backend = $Backend
+        packageVersion = $version
+        paths = @('direct-cook', 'normal-publish')
+        status = 'passed'
+        replay = $normalResult
+    }
+    Set-Content -Path (Join-Path $scenarioRoot 'standard-summary.json') `
+        -Value ($standardSummary | ConvertTo-Json -Depth 12) -Encoding utf8
+    Write-Host "Installed package R12 Standard acceptance passed: $($normalResult | ConvertTo-Json -Compress)"
+    return
+}
 if ($SurfaceReplay -and $SurfaceReplayQuick) {
     Write-Host "Quick standard surface replay passed: $($normalResult | ConvertTo-Json -Compress)"
     return

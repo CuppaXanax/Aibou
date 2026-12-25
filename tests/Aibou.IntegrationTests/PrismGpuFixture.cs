@@ -57,7 +57,8 @@ internal static class PrismGpuFixture
         }
     }
 
-    internal static IAibouHost CreateHost(string backend, uint width, uint height)
+    internal static IAibouHost CreateHost(string backend, uint width, uint height,
+        Action<RendererOptions>? configure = null)
     {
         AibouHostBuilder builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
@@ -99,6 +100,7 @@ internal static class PrismGpuFixture
                 options.EnableClusteredLighting = true;
                 options.MaxShadowedSpotLights = 0;
                 options.ClearColor = new Color4(0f, 0f, 0f, 1f);
+                configure?.Invoke(options);
             })
             .Build();
     }

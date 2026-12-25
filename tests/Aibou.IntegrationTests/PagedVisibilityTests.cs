@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Aibou.Content.Assets;
 using Aibou.Content.VirtualGeometry;
@@ -53,8 +54,10 @@ public sealed class PagedVisibilityTests(ITestOutputHelper output)
         scene.Camera.Up = -Vector3.UnitZ;
         var mesh = OutdoorTerrain.CreateTile(anchor.X, anchor.Z, 32, 256,
             static (x, z) => (float)(Math.Cos(x * Math.Tau / 16) + 0.3 * Math.Sin(z)));
+        var cook = Stopwatch.StartNew();
         var dag = ClusterDagBuilder.Build(mesh, 6);
         var table = VirtualGeometryPageTable.Build(dag);
+        cook.Stop();
         int leaves = table.Pages.Count(p => p.LodLevel == 0);
         int budget = table.RootPageCount + leaves;
         Assert.True(budget < table.Pages.Length);
@@ -120,6 +123,17 @@ public sealed class PagedVisibilityTests(ITestOutputHelper output)
         pass.ErrorThreshold = 0;
         Recover(leaves);
         Assert.True(reference.AsSpan().SequenceEqual(pixels));
+        Assert.Equal(0, pass.UploadedBytesLastFrame);
+        const int warmFrames = 16;
+        var warm = Stopwatch.StartNew();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        host.RunFrames(warmFrames);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        device.WaitIdle();
+        warm.Stop();
+        output.WriteLine($"{backend}: DAG+pages {cook.Elapsed.TotalMilliseconds:F2} ms, " +
+            $"warm synchronized {warm.Elapsed.TotalMilliseconds / warmFrames:F3} ms/frame, " +
+            $"{allocated / warmFrames} B/frame calling thread, last geometry upload {pass.UploadedBytesLastFrame} B.");
         Assert.Equal(0, pass.UploadedBytesLastFrame);
         Assert.InRange(maxJump, 0, 128);
         Assert.InRange(peakColorChange, 0, 0.02);

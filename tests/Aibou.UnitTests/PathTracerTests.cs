@@ -11,6 +11,19 @@ namespace Aibou.UnitTests;
 public sealed class PathTracerTests
 {
     [Fact]
+    public void ContinuingLayerAveragesMatchesOneContinuousSampleSequence()
+    {
+        using var tracer = new PathTracer(CreateScene(2), new PathCamera(CameraState.CreateDefault(8, 8)), 8, 8);
+        var expected = new PathLayers[30];
+        var resumed = new PathLayers[30];
+        tracer.RenderTile(1, 2, 6, 5, 19, 1, 1, 1, expected);
+        tracer.RenderTile(1, 2, 6, 5, 5, 1, 1, 1, resumed);
+        tracer.AccumulateTile(1, 2, 6, 5, 5, 19, 1, 1, 1, resumed);
+        Assert.Equal(expected, resumed);
+        Assert.Throws<ArgumentOutOfRangeException>(() => tracer.AccumulateTile(1, 2, 6, 5, 5, 5, 1, 1, 1, resumed));
+    }
+
+    [Fact]
     public void LayerTilesUseFilmCoordinatesAndSeparateFirstHitCoverageFromLight()
     {
         using var tracer = new PathTracer(CreateScene(2), new PathCamera(CameraState.CreateDefault(8, 8)), 8, 8);

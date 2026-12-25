@@ -198,3 +198,37 @@ The dedicated workflow uses `windows-latest` for D3D12 WARP and requires
 self-hosted `windows/x64/vulkan/native-gpu`, `linux/x64/vulkan`, and
 `windows/x64/webgpu` runners for native Vulkan and WebGPU. It does not count
 Lavapipe or a software WebGPU adapter as native-platform evidence.
+
+Use `-StandardAcceptance` for the shared non-RT Standard scene on an installed
+package. It runs a cooked 128x128 PBR card through the default 3D pass stack,
+edits its directional-light intensity, and requires a visible before/after
+delta. Native replays use compiler-free RGBA8 back-buffer readback; the
+browser replay uses before/after canvas screenshots. Both report the cooked
+renderer profile, selected passes, archive size and variants, image delta,
+and 60 `host.Tick` CPU-submission samples (mean and p95; GPU completion is
+excluded). The browser mode exercises normal, no-build and trimmed publishes.
+Native mode runs the normal publish. A missing required Standard pass,
+profile mismatch, unavailable capture, or RT-enabled profile is an explicit
+rejection, not a fallback to the 2D UI fixture.
+
+The same `Fixtures/StandardScene.cs` is compiled into native and browser
+consumers. Supported pairings are Windows/D3D12, Windows/Vulkan, Linux/Vulkan
+and browser/WebGPU; the normal platform/backend validation rejects other
+pairs. Run native backends serially. Example, with a fresh package feed:
+
+```powershell
+$runId = [guid]::NewGuid().ToString('N')
+$feed = (Resolve-Path $env:AIBOU_R12_STANDARD_PACKAGE_FEED).Path
+pwsh -NoProfile -File tests\packaged-sdk\Invoke-PackagedSdkTests.ps1 `
+  -Platform windows -Backend D3D12 -PackageFeed $feed `
+  -FixtureRoot (Join-Path $HOME "aibou-r12-standard-d3d12-$runId") `
+  -DependencySource "$HOME\.nuget\packages" -DxcPath C:\VulkanSDK\Bin\dxc.exe `
+  -StandardAcceptance
+```
+
+Repeat using a different fixture root and `-Backend Vulkan`. For WebGPU use
+`-Platform browser -Backend WebGPU` and pass `-NagaPath` as well as `-DxcPath`.
+The runner writes `artifacts\<platform/backend>\standard-summary.json` under
+the fixture root, plus browser screenshots. Do not compare frame-submit
+numbers as complete GPU frame times or claim R12 certification from one
+backend alone.

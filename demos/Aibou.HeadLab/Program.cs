@@ -52,7 +52,7 @@ static class Program
         }
         if (args.Contains("--beauty"))
         {
-            Portrait.Render(study, Path.GetFullPath(outputPath!), args.Contains("--draft"));
+            Portrait.Render(study, Path.GetFullPath(outputPath!), args.Contains("--draft"), args.Contains("--convergence"));
             return;
         }
         bool capture = args.Contains("--capture") || beauty;

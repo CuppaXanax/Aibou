@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Aibou.Cinematics.Movie;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
@@ -23,7 +25,7 @@ internal static class Portrait
         new(10, new(.63f, .4f, .18f))
     ];
 
-    internal static void Render(Study study, string path, bool draft)
+    internal static void Render(Study study, string path, bool draft, bool convergence)
     {
         int width = draft ? 360 : 1080;
         int height = width;
@@ -139,13 +141,103 @@ internal static class Portrait
         camera.FarPlane = 8;
         using var tracer = new PathTracer(scene, new PathCamera(camera, .024f, 3.21f), width, height, 3);
         var pixels = new PathLayers[width * height];
-        Parallel.For(0, height, y => tracer.RenderTile(0, y, width, 1, draft ? 8 : 32, 11, 1, 5, pixels.AsSpan(y * width, width)));
-        var rgb = Array.ConvertAll(pixels, p => p.Beauty);
-        using (var exr = File.Create(Path.ChangeExtension(path, ".exr")))
+        if (convergence)
         {
-            LinearImageExport.WriteExrHalf(exr, rgb, width, height);
+            int[] levels = [32, 128, 512];
+            var queue = new MovieWorkQueue(path + ".samples", $"portrait-v1-{tracer.Fingerprint:X16}",
+                width, height, levels.Length, width);
+            int previous = 0;
+            foreach (var item in queue.Items)
+            {
+                int samples = levels[item.Index];
+                var timer = Stopwatch.StartNew();
+                bool cached = queue.IsComplete(item);
+                if (cached)
+                {
+                    queue.Read(item).AsSpan().CopyTo(MemoryMarshal.AsBytes(pixels.AsSpan()));
+                }
+                else
+                {
+                    Parallel.For(0, height, y => tracer.AccumulateTile(0, y, width, 1, previous, samples,
+                        11, 1, 5, pixels.AsSpan(y * width, width)));
+                    queue.Publish(item, MemoryMarshal.AsBytes(pixels.AsSpan()));
+                }
+                Console.WriteLine($"{samples} spp: {timer.Elapsed.TotalSeconds:F2}s {(cached ? "read" : "incremental")}, {tracer.Fingerprint:X16}");
+                previous = samples;
+            }
+            // Subtract the shared prefix so neither candidate contains samples from its target.
+            var prefix = ReadLayers(queue, 1);
+            var heldOut = new Vector3[pixels.Length];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                heldOut[i] = (pixels[i].Beauty * 512 - prefix[i].Beauty * 128) / 384;
+            }
+            Compare(path, 32, ReadLayers(queue, 0), heldOut, width, height);
+            Compare(path, 128, prefix, heldOut, width, height);
+            Compare(path, 512, pixels, null, width, height);
+            return;
         }
-        float[] rgba = new float[width * height * 4];
+        Parallel.For(0, height, y => tracer.RenderTile(0, y, width, 1, draft ? 8 : 32, 11, 1, 5, pixels.AsSpan(y * width, width)));
+        WriteExr(path, Array.ConvertAll(pixels, p => p.Beauty), width, height);
+        WritePng(path, PathFilmDenoiser.DenoiseLayers(pixels, width, height), width, height);
+    }
+
+    private static PathLayers[] ReadLayers(MovieWorkQueue queue, int index) =>
+        MemoryMarshal.Cast<byte, PathLayers>(queue.Read(queue.Items[index])).ToArray();
+
+    private static void Compare(string path, int samples, PathLayers[] pixels, Vector3[]? reference, int width, int height)
+    {
+        string image = Path.ChangeExtension(path, $"{samples}.png");
+        var rgb = Array.ConvertAll(pixels, p => p.Beauty);
+        WriteExr(image, rgb, width, height);
+        WritePng(Path.ChangeExtension(image, "raw.png"), rgb, width, height);
+        var timer = Stopwatch.StartNew();
+        var baseline = LegacyFilter(pixels, width, height);
+        double legacyMs = timer.Elapsed.TotalMilliseconds;
+        timer.Restart();
+        var guided = PathFilmDenoiser.DenoiseLayers(pixels, width, height);
+        double guidedMs = timer.Elapsed.TotalMilliseconds;
+        WritePng(Path.ChangeExtension(image, "legacy.png"), baseline, width, height);
+        WritePng(image, guided, width, height);
+        Console.WriteLine($"{samples} spp: legacy {legacyMs:F1} ms, guided {guidedMs:F1} ms");
+        if (reference is not null)
+        {
+            void Report(string name, double left, double top, double right, double bottom)
+            {
+                double Rmse(Vector3[] values)
+                {
+                    double error = 0;
+                    int count = 0;
+                    for (int y = (int)(top * height); y < (int)(bottom * height); y++)
+                    {
+                        for (int x = (int)(left * width); x < (int)(right * width); x++)
+                        {
+                            int i = y * width + x;
+                            error += Vector3.DistanceSquared(values[i], reference[i]);
+                            count += 3;
+                        }
+                    }
+                    return Math.Sqrt(error / count);
+                }
+                Console.WriteLine($"{name} linear RMSE raw/legacy/guided: {Rmse(rgb):F6}/{Rmse(baseline):F6}/{Rmse(guided):F6}");
+            }
+            Report("frame", 0, 0, 1, 1);
+            Report("face", .35, .27, .61, .62);
+            Report("chest", .4, .76, .6, .94);
+            Report("wall", .1, .36, .29, .57);
+            Report("eyes", .36, .22, .56, .38);
+        }
+    }
+
+    private static void WriteExr(string path, Vector3[] rgb, int width, int height)
+    {
+        using var exr = File.Create(Path.ChangeExtension(path, ".exr"));
+        LinearImageExport.WriteExrHalf(exr, rgb, width, height);
+    }
+
+    private static Vector3[] LegacyFilter(PathLayers[] pixels, int width, int height)
+    {
+        Vector3[] result = new Vector3[pixels.Length];
         Parallel.For(0, height, y =>
         {
             for (int x = 0; x < width; x++)
@@ -166,8 +258,22 @@ internal static class Portrait
                         weights += w;
                     }
                 }
+                result[i] = sum / weights;
+            }
+        });
+        return result;
+    }
+
+    private static void WritePng(string path, Vector3[] rgb, int width, int height)
+    {
+        float[] rgba = new float[width * height * 4];
+        Parallel.For(0, height, y =>
+        {
+            for (int x = 0; x < width; x++)
+            {
+                int i = y * width + x;
                 float dx = (float)x / width - .5f, dy = (float)y / height - .5f;
-                Vector3 c = sum * ((1 - .95f * (dx * dx + dy * dy)) / weights);
+                Vector3 c = rgb[i] * (1 - .95f * (dx * dx + dy * dy));
                 rgba[4 * i] = c.X;
                 rgba[4 * i + 1] = c.Y;
                 rgba[4 * i + 2] = c.Z;

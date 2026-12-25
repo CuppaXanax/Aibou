@@ -8,6 +8,38 @@ namespace Aibou.UnitTests;
 
 public sealed class PathFilmDenoiserTests
 {
+    [Theory]
+    [InlineData("normal")]
+    [InlineData("depth")]
+    [InlineData("albedo")]
+    public void GuidedPassesReduceNoiseWithoutCrossingSurfaceEdges(string guide)
+    {
+        const int width = 37;
+        const int height = 9;
+        var layers = new PathLayers[width * height];
+        var expected = new Vector3[layers.Length];
+        var rng = new Random(12);
+        for (int i = 0; i < layers.Length; i++)
+        {
+            bool right = i % width >= 18;
+            expected[i] = new Vector3(right ? 2 : .5f);
+            layers[i] = new PathLayers
+            {
+                Beauty = expected[i] + new Vector3(.3f * (rng.NextSingle() - .5f)),
+                Normal = right && guide == "normal" ? Vector3.UnitX : Vector3.UnitZ,
+                Depth = right && guide == "depth" ? 4 : 1,
+                Albedo = right && guide == "albedo" ? Vector3.One : Vector3.Zero
+            };
+        }
+        var original = layers.ToArray();
+        var first = PathFilmDenoiser.DenoiseLayers(layers, width, height, 1);
+        var result = PathFilmDenoiser.DenoiseLayers(layers, width, height);
+        Assert.True(RootMeanSquareError(result, expected) < RootMeanSquareError(first, expected));
+        Assert.InRange(result[17].X, .4f, .6f);
+        Assert.InRange(result[18].X, 1.9f, 2.1f);
+        Assert.Equal(original, layers);
+    }
+
     [Fact]
     public void Denoise_PreservesStepSignalAndDoesNotModifyFilm()
     {
