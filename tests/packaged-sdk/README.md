@@ -78,7 +78,7 @@ module, so a duplicate evaluator definition fails before the replay passes.
 The hook shader is compiled only for `-SurfaceReplay`; the ordinary native
 replay library build excludes it.
 
-Use `-PhysicalAcceptance` for the bounded R1/R2/R3/R4 physical renderer acceptance on
+Use `-PhysicalAcceptance` for the bounded R1-R5 physical renderer acceptance on
 Windows. It selects the installed-SDK surface fixture and preserves R1's
 compiler-free HDR captures on each normal, no-build, trimmed, and NativeAOT
 publish, including radiance-above-1 checks and environment-scale/exposure
@@ -106,7 +106,11 @@ emissive white triangle, save and resume a film checkpoint, and report positive
 linear RGB energy. Per-publish GPU energy must agree with CPU energy within
 1% in each channel. The four-path summary validates finite numeric energy
 for every available tracer and preserves the GPU-unavailable
-reason when the device cannot trace rays.
+reason when the device cannot trace rays. R5 also enables the desktop dynamic
+lighting resolve in the cooker and the default graph. Each replay replaces
+the emission of a translucent plane, checks that a backbuffer pixel switches
+from red to green and records both RGB values and the absolute channel delta.
+This path uses CPU rays and a packaged compute shader, not hardware ray queries.
 `-SurfaceReplayQuick` is not supported with this mode because trimming and AOT
 are required. Run D3D12 and Vulkan separately with distinct fixture roots and a
 fresh package feed:

@@ -47,6 +47,10 @@ public static class RendererShaderConfiguration
         {
             values["enablePathTracing"] = Bool(true);
         }
+        if (options.EnableDynamicLighting)
+        {
+            values["enableDynamicLighting"] = Bool(true);
+        }
 
         return new ReadOnlyDictionary<string, string>(values);
     }

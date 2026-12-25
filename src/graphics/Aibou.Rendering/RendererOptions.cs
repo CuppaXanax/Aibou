@@ -206,6 +206,9 @@ public sealed class RendererOptions
     /// <summary>Includes the reference path tracing compute program on hardware ray-query tiers.</summary>
     public bool EnablePathTracing { get; set; }
 
+    /// <summary>Enables the desktop HDR resolve for views with an attached dynamic lighting renderer.</summary>
+    public bool EnableDynamicLighting { get; set; }
+
     /// <summary>Gets or sets the surface normal and minimum-distance bias in world units for hardware shadow rays.</summary>
     public float RtShadowBias { get; set; } = 0.02f;
 

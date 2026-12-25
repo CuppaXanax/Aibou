@@ -246,6 +246,10 @@ function Invoke-PackageReplay {
             'physicalStudioEditLumaAfter', 'physicalStudioEditDelta',
             'physicalStudioPipelineCountBeforeEdit', 'physicalStudioPipelineCountAfterEdit',
             'physicalStudioVariantCount', 'physicalStudioCapture',
+            'physicalDynamicLightingStatus', 'physicalDynamicLightingRedPixelRed',
+            'physicalDynamicLightingRedPixelGreen', 'physicalDynamicLightingRedPixelBlue',
+            'physicalDynamicLightingGreenPixelRed', 'physicalDynamicLightingGreenPixelGreen',
+            'physicalDynamicLightingGreenPixelBlue', 'physicalDynamicLightingPixelDelta',
             'physicalRayCpuStatus', 'physicalRayCpuInitialDistance', 'physicalRayCpuMovedDistance',
             'physicalRayCpuAlphaRejected', 'physicalRayHardwareStatus',
             'physicalRayHardwareUnavailableReason', 'physicalPathTracingCpuStatus',
@@ -270,7 +274,11 @@ function Invoke-PackageReplay {
             'physicalStudioWildcardDelta', 'physicalStudioEditLumaBefore',
             'physicalStudioEditLumaAfter', 'physicalStudioEditDelta',
             'physicalStudioPipelineCountBeforeEdit', 'physicalStudioPipelineCountAfterEdit',
-            'physicalStudioVariantCount', 'physicalRayCpuInitialDistance', 'physicalRayCpuMovedDistance',
+            'physicalStudioVariantCount', 'physicalDynamicLightingRedPixelRed',
+            'physicalDynamicLightingRedPixelGreen', 'physicalDynamicLightingRedPixelBlue',
+            'physicalDynamicLightingGreenPixelRed', 'physicalDynamicLightingGreenPixelGreen',
+            'physicalDynamicLightingGreenPixelBlue', 'physicalDynamicLightingPixelDelta',
+            'physicalRayCpuInitialDistance', 'physicalRayCpuMovedDistance',
             'physicalPathTracingCpuLinearRgbEnergyRed', 'physicalPathTracingCpuLinearRgbEnergyGreen',
             'physicalPathTracingCpuLinearRgbEnergyBlue'
         )
@@ -296,6 +304,10 @@ function Invoke-PackageReplay {
             $result.physicalStudioWildcardDelta -lt 0.01 -or
             $result.physicalStudioEditDelta -lt 0.01 -or
             $result.physicalStudioCapture -ne 'pre-exposure HDR HALF pixels' -or
+            $result.physicalDynamicLightingStatus -ne 'passed' -or
+            $result.physicalDynamicLightingRedPixelRed -le ($result.physicalDynamicLightingRedPixelGreen + 8) -or
+            $result.physicalDynamicLightingGreenPixelGreen -le ($result.physicalDynamicLightingGreenPixelRed + 8) -or
+            $result.physicalDynamicLightingPixelDelta -le 16 -or
             $result.physicalRayCpuStatus -ne 'passed' -or
             [Math]::Abs($result.physicalRayCpuInitialDistance - 2) -gt 0.0001 -or
             [Math]::Abs($result.physicalRayCpuMovedDistance - 3) -gt 0.0001 -or
@@ -311,7 +323,7 @@ function Invoke-PackageReplay {
             $result.physicalPathTracingGpuStatus -notin @('passed', 'unavailable') -or
             ($result.physicalPathTracingGpuStatus -eq 'unavailable' -and
                 [string]::IsNullOrWhiteSpace([string]$result.physicalPathTracingGpuUnavailableReason))) {
-            throw "$Scenario physical acceptance JSON failed its R1/R2/R3/R4 evidence checks: $($result | ConvertTo-Json -Compress)"
+            throw "$Scenario physical acceptance JSON failed its R1-R5 evidence checks: $($result | ConvertTo-Json -Compress)"
         }
         if ($result.physicalRayHardwareStatus -eq 'passed') {
             foreach ($property in @('physicalRayHardwareInitialDistance', 'physicalRayHardwareMovedDistance')) {
@@ -599,6 +611,7 @@ if ($SurfaceReplay) {
             throw "Physical acceptance requires a renderer profile in $shaderConfigurationPath."
         }
         $shaderConfiguration.renderer.enableSky = $true
+        $shaderConfiguration.renderer | Add-Member -NotePropertyName enableDynamicLighting -NotePropertyValue $true -Force
         $shaderConfiguration.renderer | Add-Member -NotePropertyName enableRayQueries -NotePropertyValue $true -Force
         $shaderConfiguration.renderer | Add-Member -NotePropertyName enablePathTracing -NotePropertyValue $true -Force
         Set-Content -Path $shaderConfigurationPath `
@@ -783,7 +796,7 @@ if ($PhysicalAcceptance) {
             }
         }
     }
-    Write-Host "Windows R1/R2/R3/R4 physical renderer acceptance passed: four compiler-free HDR replays, studio-light probes, ray-query refit parity, CPU/GPU path tracing, checkpoint resume, and verified JSON outputs."
+    Write-Host "Windows R1-R5 physical renderer acceptance passed: four compiler-free HDR replays, studio-light probes, ray-query refit parity, CPU/GPU path tracing, checkpoint resume, dynamic glass edits and verified JSON outputs."
     return
 }
 

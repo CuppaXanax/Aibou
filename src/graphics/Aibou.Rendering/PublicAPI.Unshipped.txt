@@ -2019,3 +2019,36 @@ static Aibou.Rendering.Reference.PathSceneFactory.FromSnapshot(Aibou.Rendering.R
 Aibou.Rendering.Reference.PathCamera.PathCamera(Aibou.Rendering.CameraState Camera, float ApertureRadius = 0, float FocusDistance = 1, System.Numerics.Vector3 ShutterTranslation = default(System.Numerics.Vector3)) -> void
 Aibou.Rendering.Reference.PathMaterial.PathMaterial(uint MaterialId, System.Numerics.Vector3 BaseColor, float Metallic = 0, float Roughness = 0.5, System.Numerics.Vector3 Emission = default(System.Numerics.Vector3)) -> void
 Aibou.Rendering.RendererSubsystem.CreateGpuPathTracer(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Reference.PathCamera camera, int width, int height, int maxBounces = 4, uint seed = 1) -> Aibou.Rendering.Reference.PathTracer!
+Aibou.Rendering.Dynamic.DynamicLightingRenderer
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Dispose() -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.DynamicLightingRenderer(int width, int height, int lightSamples = 8, int probeRays = 16, int probeCapacity = 4096, float probeSpacing = 0.2, int historyFrames = 8) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Height.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.HistoryAccepted.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.HistoryRejected.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Indirect.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Pixels.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.PlanarHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.ProbeHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.ProbeUpdates.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.ReflectionMisses.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Render(Aibou.Rendering.CameraState camera, bool cut = false) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.ScreenHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.SetScene(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.PointLight[]? points = null, Aibou.Rendering.SpotLight[]? spots = null, Aibou.Rendering.Dynamic.DynamicSurface[]? surfaces = null) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.TracedHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Width.get -> int
+Aibou.Rendering.Dynamic.DynamicSurface
+Aibou.Rendering.Dynamic.DynamicSurface.Absorption.get -> System.Numerics.Vector3
+Aibou.Rendering.Dynamic.DynamicSurface.Absorption.init -> void
+Aibou.Rendering.Dynamic.DynamicSurface.DynamicSurface() -> void
+Aibou.Rendering.Dynamic.DynamicSurface.DynamicSurface(uint MaterialId, float Opacity = 1, float IndexOfRefraction = 1, System.Numerics.Vector3 Absorption = default(System.Numerics.Vector3), bool Planar = false) -> void
+Aibou.Rendering.Dynamic.DynamicSurface.IndexOfRefraction.get -> float
+Aibou.Rendering.Dynamic.DynamicSurface.IndexOfRefraction.init -> void
+Aibou.Rendering.Dynamic.DynamicSurface.MaterialId.get -> uint
+Aibou.Rendering.Dynamic.DynamicSurface.MaterialId.init -> void
+Aibou.Rendering.Dynamic.DynamicSurface.Opacity.get -> float
+Aibou.Rendering.Dynamic.DynamicSurface.Opacity.init -> void
+Aibou.Rendering.Dynamic.DynamicSurface.Planar.get -> bool
+Aibou.Rendering.Dynamic.DynamicSurface.Planar.init -> void
+Aibou.Rendering.RendererOptions.EnableDynamicLighting.get -> bool
+Aibou.Rendering.RendererOptions.EnableDynamicLighting.set -> void
+Aibou.Rendering.RenderScene.SetDynamicLighting(int viewIndex, Aibou.Rendering.Dynamic.DynamicLightingRenderer? lighting) -> void

@@ -6,6 +6,7 @@ using Aibou.Content.Compression;
 using Aibou.Content.Pak;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
+using Aibou.Rendering.Dynamic;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Reference;
@@ -81,6 +82,7 @@ using var host = builder.UsePackagedShaderArchive(archiveBytes).AddContentSystem
     o.EnableSky = true;
     o.EnableRayQueries = true;
     o.EnablePathTracing = true;
+    o.EnableDynamicLighting = true;
 #else
     o.EnableSky = false;
 #endif
@@ -406,6 +408,15 @@ if (!packagedArchive.Metadata.RendererOptions.TryGetValue("enablePathTracing", o
     enablePathTracing != "true")
 {
     throw new InvalidOperationException("The physical replay archive profile does not include path tracing.");
+}
+if (!packagedArchive.Metadata.RendererOptions.TryGetValue("enableDynamicLighting", out string? enableDynamicLighting) ||
+    enableDynamicLighting != "true")
+{
+    throw new InvalidOperationException("The physical replay archive profile does not include dynamic lighting.");
+}
+if (!renderer.RenderGraphPasses.Any(static pass => pass.Name == "DynamicLightingPass"))
+{
+    throw new InvalidOperationException("The physical replay package profile omitted the dynamic-lighting pass.");
 }
 
 static RayTriangle CreatePhysicalRayTriangle(float z, float alpha)
@@ -931,6 +942,90 @@ if (physicalStudioEditDelta < 0.01d)
 scene.RemoveInstance(studioAreaReceiver);
 scene.RemoveInstance(studioSpotReceiver);
 scene.RemoveInstance(studioMaskedReceiver);
+
+scene.Imaging = null;
+scene.Exposure = 1f;
+scene.SpotLightCount = scene.AreaLightCount = 0;
+const uint physicalDynamicMaterialId = 93;
+RayVertex PhysicalDynamicVertex(float x, float y) => new(
+    new Vector3(x, y, 1f),
+    Vector3.UnitZ,
+    new Vector4(1f, 0f, 0f, 1f),
+    Vector2.Zero,
+    Vector4.One);
+RayTriangle[] PhysicalDynamicPlane() =>
+[
+    new RayTriangle(
+        61,
+        0,
+        PhysicalDynamicVertex(-2f, -2f),
+        PhysicalDynamicVertex(2f, -2f),
+        PhysicalDynamicVertex(2f, 2f),
+        new RaySurface(physicalDynamicMaterialId, TwoSided: true)),
+    new RayTriangle(
+        61,
+        1,
+        PhysicalDynamicVertex(-2f, -2f),
+        PhysicalDynamicVertex(2f, 2f),
+        PhysicalDynamicVertex(-2f, 2f),
+        new RaySurface(physicalDynamicMaterialId, TwoSided: true))
+];
+PathScene CreatePhysicalDynamicScene(Vector3 emission) =>
+    new(
+        PhysicalDynamicPlane(),
+        [new PathMaterial(physicalDynamicMaterialId, Vector3.One, Emission: emission)],
+        new Vector3(0.02f));
+
+using var physicalDynamicLighting = new DynamicLightingRenderer(16, 16);
+scene.SetDynamicLighting(0, physicalDynamicLighting);
+uint physicalDynamicReceiver = scene.AddInstance(mesh, studioMaterial, Matrix4x4.Identity);
+byte[] ReadPhysicalDynamicPixel(string label)
+{
+    for (int frame = 0; frame < 3; frame++)
+    {
+        host.Tick(1.0 / 60);
+    }
+    device.WaitIdle();
+    var pixels = new byte[size * size * 4];
+    if (!device.TryReadbackTexture2D(device.GetBackBufferTexture(), pixels, out uint width, out uint height) ||
+        width != size || height != size)
+    {
+        throw new InvalidOperationException($"Could not read the {label} dynamic-lighting pixel.");
+    }
+
+    return pixels.AsSpan((size / 2 * size + size / 2) * 4, 4).ToArray();
+}
+
+byte[] physicalDynamicRedPixel;
+byte[] physicalDynamicGreenPixel;
+try
+{
+    physicalDynamicLighting.SetScene(
+        CreatePhysicalDynamicScene(new Vector3(2f, 0f, 0f)),
+        surfaces: [new DynamicSurface(physicalDynamicMaterialId, Opacity: 0.9f)]);
+    physicalDynamicRedPixel = ReadPhysicalDynamicPixel("red-emission");
+    physicalDynamicLighting.SetScene(
+        CreatePhysicalDynamicScene(new Vector3(0f, 2f, 0f)),
+        surfaces: [new DynamicSurface(physicalDynamicMaterialId, Opacity: 0.9f)]);
+    physicalDynamicGreenPixel = ReadPhysicalDynamicPixel("green-emission");
+}
+finally
+{
+    scene.SetDynamicLighting(0, null);
+    scene.RemoveInstance(physicalDynamicReceiver);
+}
+
+if (physicalDynamicRedPixel[0] <= physicalDynamicRedPixel[1] + 8 ||
+    physicalDynamicGreenPixel[1] <= physicalDynamicGreenPixel[0] + 8)
+{
+    throw new InvalidOperationException(
+        $"The default-graph dynamic-lighting probe did not follow emissive glass color: " +
+        $"red {Convert.ToHexString(physicalDynamicRedPixel)}, green {Convert.ToHexString(physicalDynamicGreenPixel)}.");
+}
+double physicalDynamicLightingPixelDelta =
+    Math.Abs(physicalDynamicRedPixel[0] - physicalDynamicGreenPixel[0]) +
+    Math.Abs(physicalDynamicRedPixel[1] - physicalDynamicGreenPixel[1]) +
+    Math.Abs(physicalDynamicRedPixel[2] - physicalDynamicGreenPixel[2]);
 #endif
 
 using var output = File.Create(Environment.GetEnvironmentVariable("AIBOU_REPLAY_RESULT")!);
@@ -999,6 +1094,14 @@ writer.WriteNumber("physicalStudioPipelineCountBeforeEdit", physicalStudioPipeli
 writer.WriteNumber("physicalStudioPipelineCountAfterEdit", physicalStudioPipelineCountAfterEdit);
 writer.WriteNumber("physicalStudioVariantCount", physicalStudioVariantCount);
 writer.WriteString("physicalStudioCapture", "pre-exposure HDR HALF pixels");
+writer.WriteString("physicalDynamicLightingStatus", "passed");
+writer.WriteNumber("physicalDynamicLightingRedPixelRed", physicalDynamicRedPixel[0]);
+writer.WriteNumber("physicalDynamicLightingRedPixelGreen", physicalDynamicRedPixel[1]);
+writer.WriteNumber("physicalDynamicLightingRedPixelBlue", physicalDynamicRedPixel[2]);
+writer.WriteNumber("physicalDynamicLightingGreenPixelRed", physicalDynamicGreenPixel[0]);
+writer.WriteNumber("physicalDynamicLightingGreenPixelGreen", physicalDynamicGreenPixel[1]);
+writer.WriteNumber("physicalDynamicLightingGreenPixelBlue", physicalDynamicGreenPixel[2]);
+writer.WriteNumber("physicalDynamicLightingPixelDelta", physicalDynamicLightingPixelDelta);
 writer.WriteString("physicalRayCpuStatus", physicalRayCpuStatus);
 writer.WriteNumber("physicalRayCpuInitialDistance", physicalRayCpuInitialDistance);
 writer.WriteNumber("physicalRayCpuMovedDistance", physicalRayCpuMovedDistance);

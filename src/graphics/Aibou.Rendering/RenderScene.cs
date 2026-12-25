@@ -4,6 +4,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Core.Accessibility;
+using Aibou.Rendering.Dynamic;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.PostProcess;
@@ -34,6 +35,22 @@ public sealed class RenderScene
     private int _highWater;
     private int _activeCount;
     private uint _motionHistoryResetVersion;
+    private DynamicLightingRenderer?[]? _dynamicLighting;
+
+    /// <summary>Attaches caller-owned lighting to one view (zero for the main view). Detach with null before disposal.</summary>
+    public void SetDynamicLighting(int viewIndex, DynamicLightingRenderer? lighting)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)viewIndex, (uint)MaxViews, nameof(viewIndex));
+        _dynamicLighting ??= new DynamicLightingRenderer?[MaxViews];
+        int index = Array.IndexOf(_dynamicLighting, lighting);
+        if (lighting is not null && index >= 0 && index != viewIndex)
+        {
+            throw new ArgumentException("Dynamic lighting history cannot be shared between views.", nameof(lighting));
+        }
+        _dynamicLighting[viewIndex] = lighting;
+    }
+
+    internal DynamicLightingRenderer? GetDynamicLighting(int viewIndex) => _dynamicLighting?[viewIndex];
 
     /// <summary>The camera.</summary>
     public CameraState Camera = CameraState.CreateDefault();

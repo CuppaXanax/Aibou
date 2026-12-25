@@ -123,6 +123,11 @@ public static class RendererBuiltInShaderRequests
             requests.Add(RayTracedReflectionsShader.Module.CreateShaderCompileRequest(
                 target, RayTracedReflectionsShader.Entries.RayTracedReflectionsCS, "AibouRayTracedReflectionsCS"));
         }
+        if (plan.Contains(RendererPassFlags.DynamicLighting))
+        {
+            requests.Add(DynamicLightingShader.Module.CreateShaderCompileRequest(
+                target, DynamicLightingShader.Entries.DynamicLightingCS, "AibouDynamicLightingCS"));
+        }
         foreach (var effect in Effects)
         {
             if (plan.Contains(effect.Flag))
