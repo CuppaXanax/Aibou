@@ -7,6 +7,7 @@ using TerraFX.Interop.Windows;
 using static TerraFX.Interop.DirectX.D3D12_CLEAR_FLAGS;
 using static TerraFX.Interop.DirectX.D3D12_RESOURCE_BARRIER_FLAGS;
 using static TerraFX.Interop.DirectX.D3D12_RESOURCE_BARRIER_TYPE;
+using static TerraFX.Interop.DirectX.D3D12_RESOURCE_STATES;
 
 namespace Aibou.Rhi.D3D12;
 
@@ -133,7 +134,10 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         }
 
         int hr = Native->Close();
-        Marshal.ThrowExceptionForHR(hr);
+        if (hr < 0)
+        {
+            throw new InvalidOperationException($"Failed to close the {QueueType} D3D12 command list (HRESULT 0x{hr:X8}).");
+        }
         IsOpen = false;
     }
 
@@ -185,8 +189,8 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
                 {
                     pResource = res,
                     Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-                    StateBefore = D3D12RhiDevice.ToD3D12State(b.Before),
-                    StateAfter = D3D12RhiDevice.ToD3D12State(b.After)
+                    StateBefore = ToQueueCompatibleState(b.Before),
+                    StateAfter = ToQueueCompatibleState(b.After)
                 }
             };
             valid++;
@@ -196,7 +200,11 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
             }
             else
             {
-                _device.SetBufferState(b.Buffer, D3D12RhiDevice.ToD3D12State(b.After));
+                _device.SetBufferState(b.Buffer, ToQueueCompatibleState(b.After));
+                if (QueueType == RhiQueueType.Compute && b.After == RhiResourceState.ShaderResource)
+                {
+                    _device.TrackComputeShaderResourceBuffer(b.Buffer);
+                }
             }
         }
 
@@ -205,6 +213,11 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
             Native->ResourceBarrier((uint)valid, nativeBarriers);
         }
     }
+
+    private D3D12_RESOURCE_STATES ToQueueCompatibleState(RhiResourceState state) =>
+        QueueType == RhiQueueType.Compute && state == RhiResourceState.ShaderResource
+            ? D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
+            : D3D12RhiDevice.ToD3D12State(state);
 
     public void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default)
     {

@@ -252,6 +252,7 @@ public sealed unsafe partial class D3D12RhiDevice
             return;
         }
 
+        _computeShaderResourceBuffers.Remove(handle.Value);
         entry.Active = false;
         if (entry.AccelerationStructureRefCount > 0)
         {

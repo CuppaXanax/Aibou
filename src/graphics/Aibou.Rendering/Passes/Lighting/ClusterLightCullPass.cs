@@ -11,7 +11,8 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Builds view-space froxel cluster AABBs and deterministically culls active local lights per cluster via compute.
 /// </summary>
-internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
+internal sealed class ClusterLightCullPass(RendererOptions options) :
+    IRenderPass, IManagedPipelinePass, IAsyncComputeRenderPass, IAsyncComputeIndependentPass
 {
     public RenderPassScope Scope => RenderPassScope.PerView;
 
@@ -26,15 +27,20 @@ internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPas
     private RhiPipelineHandle _buildPipeline;
     private RhiPipelineHandle _cullPipeline;
     private readonly uint[] _rootConstScratch = new uint[28];
+    private RhiResourceState _clusterAabbsState = RhiResourceState.Common;
+    private RhiResourceState _lightGridState = RhiResourceState.Common;
+    private RhiResourceState _lightIndexListState = RhiResourceState.Common;
 
     /// <inheritdoc />
     public string Name => "ClusterLightCullPass";
+    public bool RunsOnAsyncCompute => options.EnableClusteredLighting && _buildPipeline.IsValid && _cullPipeline.IsValid;
+    public bool CanRecordConcurrently => true;
 
     /// <inheritdoc />
     public RenderPassStage Stage => RenderPassStage.Shadow;
 
     /// <inheritdoc />
-    public int Order => 25;
+    public int Order => int.MinValue;
 
     /// <inheritdoc />
     public void Setup(RenderGraphBuilder builder)
@@ -120,11 +126,14 @@ internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPas
         var cmd = ctx.CommandList;
         Span<RhiResourceBarrier> preBarriers =
         [
-            RhiResourceBarrier.Transition(draws.ClusterAabbsBuffer, RhiResourceState.Common, RhiResourceState.UnorderedAccess),
-            RhiResourceBarrier.Transition(draws.LightGridBuffer, RhiResourceState.Common, RhiResourceState.UnorderedAccess),
-            RhiResourceBarrier.Transition(draws.ClusterLightIndexBuffer, RhiResourceState.Common, RhiResourceState.UnorderedAccess)
+            RhiResourceBarrier.Transition(draws.ClusterAabbsBuffer, _clusterAabbsState, RhiResourceState.UnorderedAccess),
+            RhiResourceBarrier.Transition(draws.LightGridBuffer, _lightGridState, RhiResourceState.UnorderedAccess),
+            RhiResourceBarrier.Transition(draws.ClusterLightIndexBuffer, _lightIndexListState, RhiResourceState.UnorderedAccess)
         ];
         cmd.ResourceBarrier(preBarriers);
+        _clusterAabbsState = RhiResourceState.UnorderedAccess;
+        _lightGridState = RhiResourceState.UnorderedAccess;
+        _lightIndexListState = RhiResourceState.UnorderedAccess;
 
         // 1. Build view-space cluster AABBs
         cmd.SetPipeline(_buildPipeline);
@@ -146,6 +155,7 @@ internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPas
             RhiResourceBarrier.Transition(draws.ClusterAabbsBuffer, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource)
         ];
         cmd.ResourceBarrier(midBarriers);
+        _clusterAabbsState = RhiResourceState.ShaderResource;
 
         // 2. Deterministically cull active local lights into the cluster grid and packed index list
         cmd.SetPipeline(_cullPipeline);
@@ -168,6 +178,8 @@ internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPas
             RhiResourceBarrier.Transition(draws.ClusterLightIndexBuffer, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource)
         ];
         cmd.ResourceBarrier(postBarriers);
+        _lightGridState = RhiResourceState.ShaderResource;
+        _lightIndexListState = RhiResourceState.ShaderResource;
 
         draws.ClusteredLightingReady = true;
     }

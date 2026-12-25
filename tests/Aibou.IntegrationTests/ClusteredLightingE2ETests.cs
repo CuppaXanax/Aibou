@@ -139,6 +139,9 @@ public sealed class ClusteredLightingE2ETests
         }
 
         host.RunFrames(2);
+        var device = Assert.IsType<D3D12RhiDevice>(host.Services.GetRequiredService<IRhiDevice>());
+        Assert.False(((IRhiDevice)device).SupportsAsyncCompute);
+        Assert.Equal(0, device.AsyncComputeSubmissionsLastFrame);
         byte[] rgba = ReadBackbuffer(host, out uint w, out uint h);
 
         var (rx, ry) = ProjectWorldToPixel(in renderer.Scene.Camera, new Vector3(-4f, 0f, -4f), w, h);
@@ -155,6 +158,79 @@ public sealed class ClusteredLightingE2ETests
         Assert.True(pGreen.G > 80 && pGreen.R <= 2 && pGreen.B <= 2, $"Green quadrant pixel unexpected: {pGreen}");
         Assert.True(pBlue.B > 80 && pBlue.R <= 2 && pBlue.G <= 2, $"Blue quadrant pixel unexpected: {pBlue}");
         Assert.True(pWhite.R > 80 && pWhite.G > 80 && pWhite.B > 80, $"White quadrant pixel unexpected: {pWhite}");
+    }
+
+    [Fact]
+    public void ClusteredLighting_NativeAdapter_UsesAsyncComputeWithGraphicsJoin()
+    {
+        using IAibouHost host = AibouHostBuilder.Create()
+            .UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = Size;
+                o.InitialHeight = Size;
+            })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = Size;
+                o.Height = Size;
+                o.EnableTemporalJitter = false;
+                o.EnableSky = true;
+                o.EnableSsao = false;
+                o.EnableProbeGi = false;
+                o.EnableBloom = false;
+                o.EnableFxaa = false;
+                o.EnableClusteredLighting = true;
+                o.MaxShadowedSpotLights = 0;
+            })
+            .Build();
+
+        host.Start();
+        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var device = Assert.IsType<D3D12RhiDevice>(rhi);
+        bool supportsAsyncCompute = rhi.SupportsAsyncCompute;
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.Camera = MakeTopDownCamera();
+        renderer.Scene.SunLight = new DirectionalLight
+        {
+            Direction = -Vector3.UnitY,
+            Color = Vector3.Zero,
+            Intensity = 0f,
+            CastsShadows = true
+        };
+        renderer.Scene.Sky.IblIntensity = 0f;
+        renderer.Scene.Sky.SkyIntensity = 0f;
+        var mesh = content.RegisterMesh(LightingTestMeshes.CreatePlane(30f, 30f));
+        var material = RegisterMatteWhite(content);
+        renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity);
+        renderer.Scene.PointLights[renderer.Scene.PointLightCount++] = new PointLight
+        {
+            Position = new Vector3(0f, 1.2f, 0f),
+            Color = Vector3.UnitY,
+            Intensity = 25f,
+            Range = 6f
+        };
+
+        host.RunFrames(1);
+        device.WaitIdle();
+        if (supportsAsyncCompute)
+        {
+            Assert.True(device.AsyncComputeSubmissionsLastFrame > 0,
+                "The standard single-view renderer should submit clustered culling on the native compute queue.");
+        }
+        else
+        {
+            Assert.Equal(0, device.AsyncComputeSubmissionsLastFrame);
+        }
+        Assert.True(renderer.ParallelPassesLastFrame >= 2,
+            "The single view should record directional shadow commands on graphics while clustered culling records on compute.");
+        Assert.Contains(renderer.LastPassProfiles.ToArray(), pass => pass.PassName == "ClusterLightCullPass");
+
+        byte[] rgba = ReadBackbuffer(host, out uint width, out uint height);
+        Assert.Equal((Size, Size), (width, height));
+        Assert.True(Pixel(rgba, width, (int)(width / 2), (int)(height / 2)).G > 100,
+            "The native async-compute frame should illuminate its nonempty single-view scene.");
     }
 
     [Theory]
@@ -521,6 +597,71 @@ public sealed class ClusteredLightingE2ETests
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.Equal(0L, allocated);
+    }
+
+    [Fact]
+    public void DefaultD3D12Renderer_RecordsIndependentRealPassesConcurrentlyInSingleView()
+    {
+        using IAibouHost host = CreateWarpHost(o =>
+        {
+            o.EnableClusteredLighting = true;
+            o.MaxShadowedSpotLights = 0;
+        });
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var device = Assert.IsType<D3D12RhiDevice>(host.Services.GetRequiredService<IRhiDevice>());
+        renderer.Scene.Camera = MakeTopDownCamera();
+        renderer.Scene.SunLight = new DirectionalLight
+        {
+            Direction = -Vector3.UnitY,
+            Color = Vector3.Zero,
+            Intensity = 0f,
+            CastsShadows = true
+        };
+        renderer.Scene.Sky.IblIntensity = 0f;
+        renderer.Scene.Sky.SkyIntensity = 0f;
+        var mesh = content.RegisterMesh(LightingTestMeshes.CreatePlane(30f, 30f));
+        var material = RegisterMatteWhite(content);
+        renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity);
+        renderer.Scene.PointLights[renderer.Scene.PointLightCount++] = new PointLight
+        {
+            Position = new Vector3(0f, 1.2f, 0f),
+            Color = Vector3.UnitY,
+            Intensity = 25f,
+            Range = 6f
+        };
+
+        host.RunFrames(device.FrameLatency + 2);
+
+        Assert.True(renderer.ParallelPassesLastFrame >= 2,
+            $"The single-view standard renderer should record independent cluster-cull and directional-shadow passes concurrently. Registered passes: {string.Join(", ", renderer.RenderGraphPasses.Select(pass => pass.Name))}");
+        Assert.True(device.LastGpuFrameTimeMs > 0,
+            "D3D12 frame timestamps must span the multiple graphics command lists recorded by the default renderer.");
+        byte[] rgba = ReadBackbuffer(host, out uint width, out uint height);
+        Assert.True(Pixel(rgba, width, (int)(width / 2), (int)(height / 2)).G > 100,
+            "The single-view default renderer should illuminate its nonempty scene.");
+    }
+
+    [Fact]
+    public void DefaultD3D12Renderer_RecordsIndependentShadowAndViewClearPassesConcurrently()
+    {
+        using IAibouHost host = CreateWarpHost(o =>
+        {
+            o.EnableClusteredLighting = false;
+            o.MaxShadowedSpotLights = 0;
+        });
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        renderer.Scene.Camera = MakeTopDownCamera();
+        renderer.Scene.SunLight.CastsShadows = false;
+        renderer.ScreenViews.Add(renderer.Scene.Camera, new System.Drawing.RectangleF(0f, 0f, 0.5f, 1f));
+        renderer.ScreenViews.Add(renderer.Scene.Camera, new System.Drawing.RectangleF(0.5f, 0f, 0.5f, 1f));
+
+        host.RunFrames(2);
+
+        Assert.True(renderer.ParallelPassesLastFrame >= 2,
+            $"The standard split-view renderer should record its independent view clear and shadow passes concurrently. Registered passes: {string.Join(", ", renderer.RenderGraphPasses.Select(pass => pass.Name))}");
     }
 
     [Fact]

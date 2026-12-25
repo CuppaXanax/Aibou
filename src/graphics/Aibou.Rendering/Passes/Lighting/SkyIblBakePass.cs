@@ -27,7 +27,7 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
     private RenderGraphResourceId _iblAtlas;
 
     public string Name => "SkyIblBakePass";
-    public RenderPassStage Stage => RenderPassStage.Shadow;
+    public RenderPassStage Stage => RenderPassStage.Geometry;
     public RenderPassScope Scope => RenderPassScope.BeforeViews;
     public int Order => -10;
 
@@ -98,7 +98,6 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
     internal void ExecuteIblBake(RenderGraphContext ctx, RhiTextureHandle iblAtlas)
     {
         var environmentPixels = ctx.Renderer.HdrEnvironmentGpu;
-        environmentPixels.Update(ctx.Renderer.RhiDevice, ctx.Scene.Environment);
         if (!ctx.Renderer.LightingBuilder.IblDirty)
         {
             return;

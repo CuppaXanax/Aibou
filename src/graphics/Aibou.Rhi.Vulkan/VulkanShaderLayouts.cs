@@ -255,22 +255,7 @@ public sealed unsafe partial class VulkanRhiDevice
             }
         }
 
-        if (slot.DescriptorSetsAllocated >= MaxDescriptorSetsPerFrameSlot)
-        {
-            throw new InvalidOperationException("The per-frame Vulkan descriptor-set pool is exhausted.");
-        }
-
-        ulong layout = setLayout;
-        ulong set = 0;
-        VulkanNative.VkDescriptorSetAllocateInfo allocateInfo = new()
-        {
-            sType = VulkanNative.StructureDescriptorSetAllocateInfo,
-            descriptorPool = slot.DescriptorPool,
-            descriptorSetCount = 1,
-            pSetLayouts = &layout
-        };
-        VulkanNative.Check(_vk.AllocateDescriptorSets(_vk.Device, &allocateInfo, &set), "vkAllocateDescriptorSets(shader)");
-        slot.DescriptorSetsAllocated++;
+        ulong set = AllocateFrameDescriptorSet(slot, setLayout, "vkAllocateDescriptorSets(shader)");
 
         dynamicOffsetCount = 0;
         foreach (ShaderBindingPlan plan in plans)

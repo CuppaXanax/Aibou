@@ -9,7 +9,7 @@ namespace Aibou.Rendering.Passes;
 /// <summary>
 /// Renders scene geometry into a 2x2 directional cascaded shadow map atlas during <see cref="RenderPassStage.Shadow"/>.
 /// </summary>
-internal sealed class ShadowMapPass(uint cascadeSize) : IRenderPass, IDisposable
+internal sealed class ShadowMapPass(uint cascadeSize) : IRenderPass, IAsyncComputeIndependentPass, IDisposable
 {
     public RenderPassScope Scope => RenderPassScope.PerView;
 
@@ -18,6 +18,7 @@ internal sealed class ShadowMapPass(uint cascadeSize) : IRenderPass, IDisposable
     public string Name => "ShadowMapPass";
     public RenderPassStage Stage => RenderPassStage.Shadow;
     public int Order => 0;
+    public bool CanRecordConcurrently => true;
 
     public void Setup(RenderGraphBuilder builder)
     {

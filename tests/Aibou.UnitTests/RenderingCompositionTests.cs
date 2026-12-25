@@ -10,6 +10,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Materials;
+using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Skinning;
@@ -308,6 +309,38 @@ public sealed class RenderingCompositionTests
                 pass => pass.Name == "ReflectiveShadowMapPass" && pass.Scope == RenderPassScope.BeforeViews);
             Assert.Contains(composition.Recipe.Passes,
                 pass => pass.Name == "ProbeGiUpdatePass" && pass.Scope == RenderPassScope.BeforeViews);
+        }
+    }
+
+    [Fact]
+    public void DefaultComposition_SeparatesSkyBakeScopeAndEnablesDirectionalShadowRecording()
+    {
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        {
+            InitialWidth = 32,
+            InitialHeight = 32,
+            Bridge = new NullWebGpuBridge()
+        });
+        var options = new RendererOptions
+        {
+            MaxSceneInstances = 4,
+            EnableSky = true,
+            EnableProbeGi = false,
+            EnableSsao = false,
+            MaxShadowedSpotLights = 0
+        };
+        using var renderer = new RendererSubsystem(options, device);
+        RenderPassComposition composition = DefaultRenderPassComposer.Compose(renderer, options, device);
+        using (composition.Recipe)
+        {
+            var skyBake = Assert.IsType<SkyIblBakePass>(
+                Assert.Single(composition.Recipe.Passes, pass => pass.Name == "SkyIblBakePass"));
+            var shadowMap = Assert.IsType<ShadowMapPass>(
+                Assert.Single(composition.Recipe.Passes, pass => pass.Name == "ShadowMapPass"));
+
+            Assert.NotEqual(skyBake.Scope, shadowMap.Scope);
+            Assert.True(shadowMap.CanRecordConcurrently);
+            Assert.IsAssignableFrom<IAsyncComputeIndependentPass>(shadowMap);
         }
     }
 

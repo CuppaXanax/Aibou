@@ -85,6 +85,19 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     private D3D12CommandList _graphicsCmdList = null!;
     private D3D12CommandList _computeCmdList = null!;
     private D3D12CommandList _copyCmdList = null!;
+    private readonly List<ReusableCommandList> _extraGraphicsLists = [];
+    private readonly List<ReusableCommandList> _extraComputeLists = [];
+    private readonly HashSet<uint> _computeShaderResourceBuffers = [];
+    private int _graphicsListIndex;
+    private int _computeListIndex;
+    private bool _graphicsSubmitted;
+    private bool _frameStartTimestampRecorded;
+
+    private sealed unsafe class ReusableCommandList
+    {
+        internal readonly ID3D12CommandAllocator*[] Allocators = new ID3D12CommandAllocator*[FrameSlotCount];
+        internal D3D12CommandList List = null!;
+    }
 
     internal ID3D12RootSignature* RootSignature;
     internal ID3D12DescriptorHeap* ShaderVisibleSrvHeap;
@@ -149,6 +162,10 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
 
     /// <summary>Gets the backend name.</summary>
     public string BackendName => "Direct3D 12";
+    /// <inheritdoc />
+    bool IRhiDevice.SupportsAsyncCompute => !Capabilities.IsSoftwareAdapter;
+    /// <inheritdoc />
+    bool IRhiDevice.SupportsParallelCommandRecording => true;
     /// <summary>Gets the capabilities.</summary>
     public RhiDeviceCapabilities Capabilities { get; }
     /// <summary>Gets the current frame index.</summary>
@@ -161,6 +178,8 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
     /// <summary>Gets or sets the last GPU frame time ms.</summary>
     public double LastGpuFrameTimeMs { get; private set; }
+    /// <summary>Gets the compute command lists submitted in the most recently begun frame.</summary>
+    public int AsyncComputeSubmissionsLastFrame { get; private set; }
     /// <summary>Gets or sets the last frame fence wait ms.</summary>
     public double LastFrameFenceWaitMs { get; private set; }
     /// <summary>Gets or sets the last frame upload bytes.</summary>
@@ -169,6 +188,9 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => _lastGpuPassTimings.AsSpan(0, _lastGpuPassCount);
     /// <summary>Gets the pending deferred releases.</summary>
     public int PendingDeferredReleases => _deferredReleaseCount;
+
+    internal void TrackComputeShaderResourceBuffer(RhiBufferHandle handle) =>
+        _computeShaderResourceBuffers.Add(handle.Value);
 
     /// <summary>Initializes a new instance of <see cref="D3D12RhiDevice"/>.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1508:Avoid dead conditional code", Justification = "D3D12GetDebugInterface populates debug via address-of (&).")]
@@ -1183,6 +1205,8 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         {
             _copyCmdList.ReleaseNative();
         }
+        ReleaseReusableLists(_extraGraphicsLists);
+        ReleaseReusableLists(_extraComputeLists);
 
         for (int i = 0; i < FrameLatency; i++)
         {
@@ -1280,5 +1304,21 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         {
             _factory->Release();
         }
+    }
+
+    private static void ReleaseReusableLists(List<ReusableCommandList> lists)
+    {
+        foreach (ReusableCommandList entry in lists)
+        {
+            entry.List?.ReleaseNative();
+            for (int slot = 0; slot < entry.Allocators.Length; slot++)
+            {
+                if (entry.Allocators[slot] != null)
+                {
+                    entry.Allocators[slot]->Release();
+                }
+            }
+        }
+        lists.Clear();
     }
 }

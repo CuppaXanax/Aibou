@@ -8,7 +8,7 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     private readonly VulkanRhiDevice _owner;
     private readonly VulkanRhiDevice.ShaderBindingScratch _scratch;
     private readonly nint _commandBuffer;
-    private readonly RhiQueueType _queueType;
+    private RhiQueueType _queueType;
     private readonly List<RhiTextureHandle> _colorTargets = [];
     private readonly uint[] _rootConstants = new uint[VulkanBindingAbi.RootConstantsSizeBytes / sizeof(uint)];
     private readonly Stack<VulkanRhiDevice.ProfileQuery> _profileScopeQueries = [];
@@ -57,10 +57,46 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     internal VulkanRhiDevice Owner => _owner;
     internal nint CommandBuffer => _commandBuffer;
     internal bool IsOpen => _open && !_submitted && !_disposed;
-    internal int FrameSlot { get; }
-    internal ulong FrameIndex { get; }
-    internal int SubmissionOrder { get; }
+    internal int FrameSlot { get; private set; }
+    internal ulong FrameIndex { get; private set; }
+    internal int SubmissionOrder { get; private set; }
     internal IReadOnlyList<VulkanRhiDevice.ProfileQuery> SubmittedProfileQueries => _submittedProfileQueries;
+    internal bool IsDisposed => _disposed;
+
+    internal void ResetForAcquire(RhiQueueType queueType, int frameSlot, ulong frameIndex, int submissionOrder)
+    {
+        if (_open && !_submitted && !_disposed)
+        {
+            throw new InvalidOperationException("A Vulkan command list cannot be reused before it is submitted or abandoned.");
+        }
+
+        _queueType = queueType;
+        FrameSlot = frameSlot;
+        FrameIndex = frameIndex;
+        SubmissionOrder = submissionOrder;
+        _boundPipeline = default;
+        _boundPipelineResource = null;
+        _depthTarget = default;
+        _descriptorSet = 0;
+        _rendering = false;
+        _disposed = false;
+        _submitted = false;
+        _open = true;
+        _set0Dirty = true;
+        _shaderLayoutDirty = true;
+        _boundPipelineKind = default;
+        _colorTargets.Clear();
+        _profileScopeQueries.Clear();
+        _submittedProfileQueries.Clear();
+        Array.Clear(_rootConstants);
+        Array.Clear(_set0Buffers);
+        Array.Clear(_set0Offsets);
+        Array.Clear(_scratch.Values);
+        Array.Clear(_scratch.Offsets);
+        _set0Buffers[0] = _owner.RootConstantsResource;
+        Span<uint> zeroedConstants = stackalloc uint[VulkanBindingAbi.RootConstantsSizeBytes / sizeof(uint)];
+        _rootOffset = _owner.AllocateRootConstants(zeroedConstants);
+    }
 
     internal void EndRenderingForRayTracing()
     {

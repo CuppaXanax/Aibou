@@ -519,6 +519,7 @@ Aibou.Rendering.RendererSubsystem.ReloadShaders(Aibou.Shaders.GeneratedShaderMod
 Aibou.Rendering.RendererSubsystem.ReloadShadersAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 Aibou.Rendering.RendererSubsystem.RendererSubsystem(Aibou.Rendering.RendererOptions! options, Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler? compiler = null, Aibou.Content.IContentManager? content = null, Aibou.Core.Deformation.IDeformationProvider? deformationProvider = null, Aibou.Rendering.Shaders.IShaderSourceProvider? shaderSourceOverride = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> void
 Aibou.Rendering.RendererSubsystem.RenderGraphBarriersLastFrame.get -> int
+Aibou.Rendering.RendererSubsystem.ParallelPassesLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.RenderGraphPasses.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.RenderGraph.IRenderPass!>!
 Aibou.Rendering.RendererSubsystem.RenderGraphPassesCount.get -> int
 Aibou.Rendering.RendererSubsystem.Resize(uint width, uint height) -> void
@@ -550,6 +551,7 @@ Aibou.Rendering.RendererMetrics.InstanceId.get -> string!
 Aibou.Rendering.RendererMetrics.ManagedAllocatedBytesLastFrame.get -> long
 Aibou.Rendering.RendererMetrics.PipelineMissesLastFrame.get -> long
 Aibou.Rendering.RenderGraph.IRenderPass
+Aibou.Rendering.RenderGraph.IRenderPass.CanRecordConcurrently.get -> bool
 Aibou.Rendering.RenderGraph.IRenderPass.Execute(Aibou.Rendering.RenderGraph.RenderGraphContext! context) -> void
 Aibou.Rendering.RenderGraph.IRenderPass.Name.get -> string!
 Aibou.Rendering.RenderGraph.IRenderPass.Order.get -> int
@@ -563,6 +565,7 @@ Aibou.Rendering.RenderGraph.RenderGraph.CompileAndExecute(Aibou.Rhi.IRhiCommandL
 Aibou.Rendering.RenderGraph.RenderGraph.Dispose() -> void
 Aibou.Rendering.RenderGraph.RenderGraph.ImportExternalTexture(string! name, Aibou.Rhi.RhiTextureHandle handle, Aibou.Rhi.RhiResourceState initialState) -> Aibou.Rendering.RenderGraph.RenderGraphResourceId
 Aibou.Rendering.RenderGraph.RenderGraph.LastFrameBarrierCount.get -> int
+Aibou.Rendering.RenderGraph.RenderGraph.LastFrameParallelPassCount.get -> int
 Aibou.Rendering.RenderGraph.RenderGraph.LastFrameCost.get -> Aibou.Rendering.RenderGraph.RenderGraphCost
 Aibou.Rendering.RenderGraph.RenderGraph.LastFrameResourceLifetimes.get -> System.ReadOnlySpan<Aibou.Rendering.RenderGraph.RenderGraphResourceLifetime>
 Aibou.Rendering.RenderGraph.RenderGraph.LastFrameTransientMemory.get -> Aibou.Rendering.RenderGraph.RenderGraphTransientMemory

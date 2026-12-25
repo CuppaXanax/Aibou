@@ -57,11 +57,15 @@ public sealed class VulkanRendererE2ETests
         var content = host.Services.GetRequiredService<ContentManager>();
         var ui = host.Services.GetRequiredService<UiOverlayPass>();
         var device = Assert.IsType<VulkanRhiDevice>(host.Services.GetRequiredService<IRhiDevice>());
+        IRhiDevice capabilities = device;
+        Assert.True(capabilities.SupportsParallelCommandRecording);
 
         renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        renderer.ScreenViews.Add(renderer.Scene.Camera, new System.Drawing.RectangleF(0f, 0f, 0.5f, 1f));
+        renderer.ScreenViews.Add(renderer.Scene.Camera, new System.Drawing.RectangleF(0.5f, 0f, 0.5f, 1f));
         renderer.Scene.SunLight.Direction = Vector3.Normalize(new Vector3(0.2f, -0.4f, -1f));
         renderer.Scene.SunLight.Intensity = 3f;
-        renderer.Scene.SunLight.CastsShadows = false;
+        renderer.Scene.SunLight.CastsShadows = true;
         renderer.Scene.Sky.SkyIntensity = 0f;
         renderer.Scene.Sky.IblIntensity = 0f;
 
@@ -94,6 +98,13 @@ public sealed class VulkanRendererE2ETests
         host.RunFrames(1);
         device.WaitIdle();
 
+        if (capabilities.SupportsAsyncCompute)
+        {
+            Assert.True(device.AsyncComputeSubmissionsLastFrame > 0,
+                "Vulkan reported a native compute queue but did not submit the clustered-culling pass to it.");
+        }
+        Assert.True(renderer.ParallelPassesLastFrame >= 2,
+            $"The normal split-view renderer should record independent passes concurrently. Registered passes: {string.Join(", ", renderer.RenderGraphPasses.Select(pass => pass.Name))}");
         Assert.True(GameTestVisualCapture.TryCaptureBackBuffer(device, out GameTestFrameCapture? capture));
         Assert.NotNull(capture);
         Assert.Equal(width, capture!.Width);

@@ -127,6 +127,19 @@ public sealed unsafe partial class D3D12RhiDevice
         Marshal.ThrowExceptionForHR(_graphicsAllocators[_frameSlot]->Reset());
         Marshal.ThrowExceptionForHR(_computeAllocators[_frameSlot]->Reset());
         Marshal.ThrowExceptionForHR(_copyAllocators[_frameSlot]->Reset());
+        foreach (ReusableCommandList extra in _extraGraphicsLists)
+        {
+            Marshal.ThrowExceptionForHR(extra.Allocators[_frameSlot]->Reset());
+        }
+        foreach (ReusableCommandList extra in _extraComputeLists)
+        {
+            Marshal.ThrowExceptionForHR(extra.Allocators[_frameSlot]->Reset());
+        }
+        _graphicsListIndex = 0;
+        _computeListIndex = 0;
+        _graphicsSubmitted = false;
+        _frameStartTimestampRecorded = false;
+        AsyncComputeSubmissionsLastFrame = 0;
     }
     /// <summary>Acquires a command list for the specified queue.</summary>
     public IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics)
@@ -134,19 +147,74 @@ public sealed unsafe partial class D3D12RhiDevice
         switch (queueType)
         {
             case RhiQueueType.Compute:
-                _computeCmdList.Reset(_computeAllocators[_frameSlot]);
-                return _computeCmdList;
+                return AcquireQueuedCommandList(RhiQueueType.Compute);
             case RhiQueueType.Transfer:
                 _copyCmdList.Reset(_copyAllocators[_frameSlot]);
                 return _copyCmdList;
             default:
-                _graphicsCmdList.Reset(_graphicsAllocators[_frameSlot]);
-                if (_timestampQueryHeap != null)
+                D3D12CommandList graphics = AcquireQueuedCommandList(RhiQueueType.Graphics);
+                if (_timestampQueryHeap != null && !_frameStartTimestampRecorded)
                 {
-                    _graphicsCmdList.Native->EndQuery(_timestampQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP, (uint)(_frameSlot * TimestampSlotsPerFrame));
+                    graphics.Native->EndQuery(_timestampQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP, (uint)(_frameSlot * TimestampSlotsPerFrame));
+                    _frameStartTimestampRecorded = true;
                 }
-                return _graphicsCmdList;
+                return graphics;
         }
+    }
+
+    private D3D12CommandList AcquireQueuedCommandList(RhiQueueType queueType)
+    {
+        if (queueType == RhiQueueType.Graphics)
+        {
+            int index = _graphicsListIndex++;
+            if (index == 0)
+            {
+                _graphicsCmdList.Reset(_graphicsAllocators[_frameSlot]);
+                return _graphicsCmdList;
+            }
+            ReusableCommandList extra = GetReusableCommandList(_extraGraphicsLists, index - 1, queueType);
+            extra.List.Reset(extra.Allocators[_frameSlot]);
+            return extra.List;
+        }
+
+        int computeIndex = _computeListIndex++;
+        if (computeIndex == 0)
+        {
+            _computeCmdList.Reset(_computeAllocators[_frameSlot]);
+            return _computeCmdList;
+        }
+        ReusableCommandList computeExtra = GetReusableCommandList(_extraComputeLists, computeIndex - 1, queueType);
+        computeExtra.List.Reset(computeExtra.Allocators[_frameSlot]);
+        return computeExtra.List;
+    }
+
+    private ReusableCommandList GetReusableCommandList(List<ReusableCommandList> pool, int index, RhiQueueType queueType)
+    {
+        if (index < pool.Count)
+        {
+            return pool[index];
+        }
+
+        var entry = new ReusableCommandList();
+        Guid allocatorGuid = typeof(ID3D12CommandAllocator).GUID;
+        D3D12_COMMAND_LIST_TYPE nativeType = queueType == RhiQueueType.Compute
+            ? D3D12_COMMAND_LIST_TYPE_COMPUTE
+            : D3D12_COMMAND_LIST_TYPE_DIRECT;
+        for (int slot = 0; slot < FrameLatency; slot++)
+        {
+            ID3D12CommandAllocator* allocator = null;
+            Marshal.ThrowExceptionForHR(_device->CreateCommandAllocator(nativeType, &allocatorGuid, (void**)&allocator));
+            entry.Allocators[slot] = allocator;
+        }
+
+        Guid listGuid = typeof(ID3D12GraphicsCommandList).GUID;
+        ID3D12GraphicsCommandList* native = null;
+        Marshal.ThrowExceptionForHR(_device->CreateCommandList(
+            0, nativeType, entry.Allocators[0], null, &listGuid, (void**)&native));
+        Marshal.ThrowExceptionForHR(native->Close());
+        entry.List = new D3D12CommandList(this, queueType, native);
+        pool.Add(entry);
+        return entry;
     }
     internal void BeginProfileScope(D3D12CommandList commandList, string name)
     {
@@ -207,6 +275,7 @@ public sealed unsafe partial class D3D12RhiDevice
         }
 
         d3dList.Close();
+        SynchronizeBeforeQueueSubmit(d3dList.QueueType);
         ID3D12CommandList* raw = (ID3D12CommandList*)d3dList.Native;
         ID3D12CommandQueue* queue = d3dList.QueueType switch
         {
@@ -216,7 +285,109 @@ public sealed unsafe partial class D3D12RhiDevice
         };
         queue->ExecuteCommandLists(1, &raw);
         _computeSubmitted |= d3dList.QueueType == RhiQueueType.Compute;
+        if (d3dList.QueueType == RhiQueueType.Compute)
+        {
+            AsyncComputeSubmissionsLastFrame++;
+        }
         _copySubmitted |= d3dList.QueueType == RhiQueueType.Transfer;
+        _graphicsSubmitted |= d3dList.QueueType == RhiQueueType.Graphics;
+    }
+
+    private void SynchronizeBeforeQueueSubmit(RhiQueueType queueType)
+    {
+        if (queueType == RhiQueueType.Compute && _graphicsSubmitted)
+        {
+            ulong value = ++_fenceValue;
+            Marshal.ThrowExceptionForHR(_graphicsQueue->Signal(_fence, value));
+            Marshal.ThrowExceptionForHR(_computeQueue->Wait(_fence, value));
+            _graphicsSubmitted = false;
+        }
+    }
+
+    /// <inheritdoc />
+    void IRhiDevice.SynchronizeQueues(RhiQueueType producer, RhiQueueType consumer)
+    {
+        if (producer == consumer)
+        {
+            return;
+        }
+
+        if (producer == RhiQueueType.Compute && consumer == RhiQueueType.Graphics)
+        {
+            ulong value = ++_fenceValue;
+            Marshal.ThrowExceptionForHR(_computeQueue->Signal(_computeFence, value));
+            Marshal.ThrowExceptionForHR(_graphicsQueue->Wait(_computeFence, value));
+            _computeSubmitted = false;
+            RecordComputeBufferStateTransitions(
+                D3D12_RESOURCE_STATES.D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATES.D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATES.D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        }
+        else if (producer == RhiQueueType.Graphics && consumer == RhiQueueType.Compute)
+        {
+            RecordComputeBufferStateTransitions(
+                D3D12_RESOURCE_STATES.D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATES.D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATES.D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            ulong value = ++_fenceValue;
+            Marshal.ThrowExceptionForHR(_graphicsQueue->Signal(_fence, value));
+            Marshal.ThrowExceptionForHR(_computeQueue->Wait(_fence, value));
+            _graphicsSubmitted = false;
+        }
+        else
+        {
+            throw new NotSupportedException("D3D12 cross-queue synchronization is only implemented between graphics and compute.");
+        }
+    }
+
+    private void RecordComputeBufferStateTransitions(
+        D3D12_RESOURCE_STATES before,
+        D3D12_RESOURCE_STATES after)
+    {
+        int transitionCount = 0;
+        foreach (uint handle in _computeShaderResourceBuffers)
+        {
+            if (handle < _buffers.HandleLimit)
+            {
+                ref BufferEntry entry = ref _buffers[handle];
+                if (entry.Active && entry.Resource != null && entry.State == before)
+                {
+                    transitionCount++;
+                }
+            }
+        }
+        if (transitionCount == 0)
+        {
+            return;
+        }
+
+        var cmd = (D3D12CommandList)AcquireCommandList(RhiQueueType.Graphics);
+        foreach (uint handle in _computeShaderResourceBuffers)
+        {
+            if (handle >= _buffers.HandleLimit)
+            {
+                continue;
+            }
+            ref BufferEntry entry = ref _buffers[handle];
+            if (!entry.Active || entry.Resource == null || entry.State != before)
+            {
+                continue;
+            }
+
+            var barrier = new D3D12_RESOURCE_BARRIER
+            {
+                Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+                Flags = D3D12_RESOURCE_BARRIER_FLAGS.D3D12_RESOURCE_BARRIER_FLAG_NONE,
+                Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+                {
+                    pResource = entry.Resource,
+                    Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                    StateBefore = before,
+                    StateAfter = after
+                }
+            };
+            cmd.Native->ResourceBarrier(1, &barrier);
+            SetBufferState(new RhiBufferHandle(handle), after);
+        }
+        Submit(cmd);
     }
     /// <summary>Ends the current frame and signals its fence.</summary>
     public void EndFrame()

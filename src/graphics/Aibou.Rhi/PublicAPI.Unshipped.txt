@@ -60,6 +60,8 @@ Aibou.Rhi.IRhiDevice.BackendName.get -> string!
 Aibou.Rhi.IRhiDevice.BeginFrame() -> void
 Aibou.Rhi.IRhiDevice.Capabilities.get -> Aibou.Rhi.RhiDeviceCapabilities
 Aibou.Rhi.IRhiDevice.ShaderTarget.get -> Aibou.Rhi.RhiShaderTarget
+Aibou.Rhi.IRhiDevice.SupportsAsyncCompute.get -> bool
+Aibou.Rhi.IRhiDevice.SupportsParallelCommandRecording.get -> bool
 Aibou.Rhi.IRhiDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height) -> void
 Aibou.Rhi.IRhiDevice.CreateBuffer(in Aibou.Rhi.RhiBufferDesc desc) -> Aibou.Rhi.RhiBufferHandle
 Aibou.Rhi.IRhiDevice.CreateComputePipeline(Aibou.Rhi.RhiComputePipelineDesc! desc) -> Aibou.Rhi.RhiPipelineHandle
@@ -85,6 +87,7 @@ Aibou.Rhi.IRhiDevice.PendingDeferredReleases.get -> int
 Aibou.Rhi.IRhiDevice.Present(bool vsync = true) -> void
 Aibou.Rhi.IRhiDevice.ResizeSwapChain(uint width, uint height) -> void
 Aibou.Rhi.IRhiDevice.Submit(Aibou.Rhi.IRhiCommandList! commandList) -> void
+Aibou.Rhi.IRhiDevice.SynchronizeQueues(Aibou.Rhi.RhiQueueType producer, Aibou.Rhi.RhiQueueType consumer) -> void
 Aibou.Rhi.IRhiDevice.TryReadbackRgba16Float(Aibou.Rhi.RhiTextureHandle texture, System.Span<System.Half> destinationRgba, out uint width, out uint height) -> bool
 Aibou.Rhi.IRhiDevice.TryReadbackTexture2D(Aibou.Rhi.RhiTextureHandle texture, System.Span<byte> destinationRgba, out uint width, out uint height) -> bool
 Aibou.Rhi.IRhiDevice.UploadBufferData<T>(Aibou.Rhi.RhiBufferHandle handle, System.ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) -> void

@@ -162,4 +162,22 @@ public interface IRhiDevice : IDisposable
 
     /// <summary>Gets the pending deferred releases.</summary>
     int PendingDeferredReleases { get; }
+
+    /// <summary>Reports whether independent compute work can run on a native queue separate from graphics.</summary>
+    bool SupportsAsyncCompute => false;
+
+    /// <summary>Reports whether this backend can record distinct native command lists concurrently on worker threads.</summary>
+    bool SupportsParallelCommandRecording => false;
+
+    /// <summary>
+    /// Inserts a GPU-side dependency from one queue to another. Backends without a separate compute queue
+    /// may leave this as a no-op because their queues are already ordered.
+    /// </summary>
+    void SynchronizeQueues(RhiQueueType producer, RhiQueueType consumer)
+    {
+        if (producer != consumer && SupportsAsyncCompute)
+        {
+            throw new NotSupportedException($"Backend '{BackendName}' does not expose cross-queue synchronization.");
+        }
+    }
 }

@@ -57,6 +57,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private readonly RendererResourceSet _resources;
     private readonly GpuResourceUploader _uploader;
     private GpuUploadTicket? _deferredUpload;
+    private int _drawCallsLastFrame;
     internal SceneDrawDispatcher Draws => _resources.Draws
         ?? throw new InvalidOperationException("Scene drawing is unavailable for a bare render graph.");
     internal LightingFrameBuilder LightingBuilder => _lightingBuilder
@@ -66,7 +67,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     internal RhiBufferHandle LightingConstantBuffer => _resources.Draws?.LightingConstantBuffer ?? RhiBufferHandle.Invalid;
     internal ulong LightingConstantBufferOffset => _resources.Draws?.LightingConstantBufferOffset ?? 0;
     internal void SetScreenViewIndex(int viewIndex) => _resources.Draws?.SetViewIndex(viewIndex);
-    internal void IncrementDrawCalls() => DrawCallsLastFrame++;
+    internal void IncrementDrawCalls() => Interlocked.Increment(ref _drawCallsLastFrame);
     internal int GiFrameCount => _giFrameCount;
     internal float CurrentFrameTimeSeconds => _frameTimeSample.CurrentSeconds;
     internal float PreviousRenderedTimeSeconds => _frameTimeSample.PreviousSeconds;
@@ -200,7 +201,11 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public MaterialRegistry? Materials => _materialRegistry;
 
     /// <summary>Gets or sets the draw calls last frame.</summary>
-    public int DrawCallsLastFrame { get; internal set; }
+    public int DrawCallsLastFrame
+    {
+        get => Volatile.Read(ref _drawCallsLastFrame);
+        internal set => Volatile.Write(ref _drawCallsLastFrame, value);
+    }
     /// <summary>Gets or sets the shadow draws last frame.</summary>
     public int ShadowDrawsLastFrame { get; internal set; }
     /// <summary>Draws skipped by draw-slot or skinning budgets, including <see cref="SkinnedDrawsDroppedLastFrame"/>.</summary>
@@ -217,6 +222,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public IReadOnlyList<IRenderPass> RenderGraphPasses => _renderGraph.Passes;
     /// <summary>Gets the render graph barriers last frame.</summary>
     public int RenderGraphBarriersLastFrame => _renderGraph.LastFrameBarrierCount;
+    /// <summary>Gets the number of render-graph passes recorded concurrently last frame.</summary>
+    public int ParallelPassesLastFrame => _renderGraph.LastFrameParallelPassCount;
     /// <summary>Gets CPU timings for the latest frame and GPU timings for the most recently completed GPU frame.</summary>
     public ReadOnlySpan<RenderPassProfileEntry> LastPassProfiles => _renderGraph.LastPassProfiles;
     internal int GiParity { get; private set; }
@@ -816,6 +823,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (_options.UseDefault3DPasses)
         {
+            HdrEnvironmentGpu.Update(_device, Scene.Environment);
             _resources.Draws!.SetViewIndex(-1);
             _resources.Draws!.UploadClusterLightingBuffers();
             _resources.Draws.UploadLightingConstants();
@@ -843,7 +851,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (enabledViewCount == 0)
         {
-            _renderGraph.CompileAndExecute(cmd, Scene, this, context.FrameIndex, context.TotalTimeSeconds);
+            _renderGraph.CompileAndExecuteForRenderer(cmd, Scene, this, context.FrameIndex, context.TotalTimeSeconds);
+            cmd = _renderGraph.LastCommandList;
         }
         else
         {
@@ -855,6 +864,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     RenderPassScope.BeforeViews, -1,
                     _options.RenderWidth, _options.RenderHeight, _options.PostWidth, _options.PostHeight,
                     _options.Width, _options.Height, uint.MaxValue);
+                cmd = _renderGraph.LastCommandList;
 
                 for (int i = 0; i < ScreenViews.Count; i++)
                 {
@@ -899,6 +909,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                         cmd, Scene, this, context.FrameIndex, context.TotalTimeSeconds,
                         RenderPassScope.PerView, i, renderWidth, renderHeight, postWidth, postHeight,
                         outputWidth, outputHeight, view.CullMask);
+                    cmd = _renderGraph.LastCommandList;
                 }
 
                 Scene.Camera = sceneCameraBeforeViews;
@@ -908,6 +919,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     RenderPassScope.AfterViews, -1,
                     _options.RenderWidth, _options.RenderHeight, _options.PostWidth, _options.PostHeight,
                     _options.Width, _options.Height, uint.MaxValue);
+                cmd = _renderGraph.LastCommandList;
             }
             finally
             {

@@ -95,6 +95,7 @@ Aibou.Rhi.Vulkan.VulkanRhiDevice.GetLastGpuPassTimings() -> System.ReadOnlySpan<
 Aibou.Rhi.Vulkan.VulkanRhiDevice.HasSwapChain.get -> bool
 Aibou.Rhi.Vulkan.VulkanRhiDevice.LastFrameFenceWaitMs.get -> double
 Aibou.Rhi.Vulkan.VulkanRhiDevice.LastFrameUploadBytes.get -> ulong
+Aibou.Rhi.Vulkan.VulkanRhiDevice.AsyncComputeSubmissionsLastFrame.get -> int
 Aibou.Rhi.Vulkan.VulkanRhiDevice.LastGpuFrameTimeMs.get -> double
 Aibou.Rhi.Vulkan.VulkanRhiDevice.PendingDeferredReleases.get -> int
 Aibou.Rhi.Vulkan.VulkanRhiDevice.Present(bool vsync = true) -> void

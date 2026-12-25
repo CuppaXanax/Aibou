@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Aibou.Core.Math;
 using Aibou.Rhi;
 
@@ -15,6 +17,8 @@ public sealed class RenderGraph : IDisposable
     private const int InitialCopyCapacity = 128;
     private const int InitialProfileCapacity = 64;
     private const int BarrierBatchSize = 32;
+    private const int MaxParallelBatchPassCount = 8;
+    private const int MaxParallelWorkerCount = MaxParallelBatchPassCount - 1;
     private const RhiTextureUsage SupportedTransientUsages =
         RhiTextureUsage.ShaderResource | RhiTextureUsage.RenderTarget | RhiTextureUsage.DepthStencil |
         RhiTextureUsage.UnorderedAccess | RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst;
@@ -48,8 +52,15 @@ public sealed class RenderGraph : IDisposable
     private readonly RenderGraphBuilder _builder;
     private readonly RenderGraphContext _context = new();
     private RenderPassProfileEntry[] _lastPassProfiles = new RenderPassProfileEntry[InitialProfileCapacity];
+    private readonly IRhiCommandList?[] _parallelCommandLists = new IRhiCommandList?[MaxParallelBatchPassCount];
+    private readonly IRenderPass?[] _parallelPasses = new IRenderPass?[MaxParallelBatchPassCount];
+    private readonly RenderGraphContext[] _parallelContexts = new RenderGraphContext[MaxParallelBatchPassCount];
+    private readonly long[] _parallelStartTimes = new long[MaxParallelBatchPassCount];
+    private readonly long[] _parallelEndTimes = new long[MaxParallelBatchPassCount];
+    private readonly ParallelPassWorker?[] _parallelWorkers = new ParallelPassWorker[MaxParallelWorkerCount];
     private int _lastPassProfileCount;
     private long _frameStartTimestamp;
+    private int _parallelPassCount;
 
     private int _resourceCount;
     private int _usageCount;
@@ -58,6 +69,7 @@ public sealed class RenderGraph : IDisposable
     private bool _passesSorted;
     private int _activeViewIndex = -1;
     private bool _rgba16FloatReadbackEnabled;
+    internal IRhiCommandList LastCommandList { get; private set; } = null!;
 
     /// <summary>Gets the pass count.</summary>
     public int PassCount => _passes.Count;
@@ -73,6 +85,8 @@ public sealed class RenderGraph : IDisposable
     public int LastFrameBarrierCount { get; private set; }
     /// <summary>Gets CPU timings from the latest frame and GPU timings from the last completed GPU frame.</summary>
     public ReadOnlySpan<RenderPassProfileEntry> LastPassProfiles => _lastPassProfiles.AsSpan(0, _lastPassProfileCount);
+    /// <summary>Gets the number of pass callbacks recorded concurrently during the latest frame.</summary>
+    public int LastFrameParallelPassCount => _parallelPassCount;
 
     /// <summary>Initializes a new instance of <see cref="RenderGraph"/>.</summary>
     public RenderGraph(IRhiDevice device)
@@ -135,6 +149,7 @@ public sealed class RenderGraph : IDisposable
         Array.Fill(_aliasSlotForResource, -1, 0, _resourceCount);
         Array.Clear(_resourceWasAliased, 0, _resourceCount);
         _lastPassProfileCount = 0;
+        _parallelPassCount = 0;
         _resourceCount = 0;
         _usageCount = 0;
         _copyCount = 0;
@@ -1027,13 +1042,324 @@ public sealed class RenderGraph : IDisposable
         return new RenderGraphTransientMemory(logical, peak, physical, physicalCount);
     }
 
-    /// <summary>Runs pass setup and execution callbacks while recording copies, barriers, and commands into <paramref name="cmd"/>; the caller remains responsible for submitting that command list.</summary>
+    private void PreparePassCommands(int passIndex, int scopeResourceStart, int viewIndex, IRhiCommandList cmd)
+    {
+        for (int r = scopeResourceStart; r < _resourceCount; r++)
+        {
+            if (_firstUsePass[r] != passIndex ||
+                (_aliasPredecessor[r] < 0 && _aliasClearState[r] == RhiResourceState.Undefined))
+            {
+                continue;
+            }
+
+            ref GraphTextureNode node = ref _resources[r];
+            RhiResourceState inheritedState = _aliasPredecessor[r] >= 0
+                ? _resources[_aliasPredecessor[r]].CurrentState
+                : node.CurrentState;
+            node.CurrentState = inheritedState;
+            RhiResourceState clearState = _aliasClearState[r];
+            if (clearState == RhiResourceState.Undefined)
+            {
+                continue;
+            }
+
+            if (inheritedState != clearState)
+            {
+                _barrierScratch[0] = RhiResourceBarrier.Transition(node.Handle, inheritedState, clearState);
+                cmd.ResourceBarrier(_barrierScratch.AsSpan(0, 1));
+                LastFrameBarrierCount++;
+            }
+
+            if (clearState == RhiResourceState.DepthWrite)
+            {
+                cmd.ClearDepthStencil(node.Handle, 1f, 0);
+            }
+            else
+            {
+                cmd.ClearRenderTarget(node.Handle, Color4.Transparent);
+            }
+            node.CurrentState = clearState;
+        }
+
+        for (int c = 0; c < _copyCount; c++)
+        {
+            if (_copies[c].PassIndex != passIndex || _copies[c].ViewIndex != viewIndex)
+            {
+                continue;
+            }
+
+            int srcIdx = _copies[c].SrcIndex;
+            int dstIdx = _copies[c].DstIndex;
+            int copyBarrierCount = 0;
+            if (_resources[srcIdx].CurrentState != RhiResourceState.CopySource)
+            {
+                _barrierScratch[copyBarrierCount++] = RhiResourceBarrier.Transition(
+                    _resources[srcIdx].Handle, _resources[srcIdx].CurrentState, RhiResourceState.CopySource);
+                _resources[srcIdx].CurrentState = RhiResourceState.CopySource;
+            }
+            if (_resources[dstIdx].CurrentState != RhiResourceState.CopyDest)
+            {
+                _barrierScratch[copyBarrierCount++] = RhiResourceBarrier.Transition(
+                    _resources[dstIdx].Handle, _resources[dstIdx].CurrentState, RhiResourceState.CopyDest);
+                _resources[dstIdx].CurrentState = RhiResourceState.CopyDest;
+            }
+            if (copyBarrierCount > 0)
+            {
+                cmd.ResourceBarrier(_barrierScratch.AsSpan(0, copyBarrierCount));
+                LastFrameBarrierCount += copyBarrierCount;
+            }
+            cmd.CopyTexture(_resources[dstIdx].Handle, _resources[srcIdx].Handle);
+        }
+
+        int barrierCount = 0;
+        for (int u = 0; u < _usageCount; u++)
+        {
+            if (_usages[u].PassIndex != passIndex || _usages[u].ViewIndex != viewIndex)
+            {
+                continue;
+            }
+
+            int resourceIndex = _usages[u].ResourceIndex;
+            RhiResourceState desired = _usages[u].DesiredState;
+            RhiResourceState current = _resources[resourceIndex].CurrentState;
+            if (current != desired || desired == RhiResourceState.UnorderedAccess)
+            {
+                _barrierScratch[barrierCount++] = RhiResourceBarrier.Transition(
+                    _resources[resourceIndex].Handle, current, desired);
+                _resources[resourceIndex].CurrentState = desired;
+                if (barrierCount == _barrierScratch.Length)
+                {
+                    cmd.ResourceBarrier(_barrierScratch);
+                    LastFrameBarrierCount += barrierCount;
+                    barrierCount = 0;
+                }
+            }
+        }
+        if (barrierCount > 0)
+        {
+            cmd.ResourceBarrier(_barrierScratch.AsSpan(0, barrierCount));
+            LastFrameBarrierCount += barrierCount;
+        }
+    }
+
+    private int FindParallelBatchEnd(int firstPass, int viewIndex, RenderPassScope? scope, bool computePending)
+    {
+        if (!_device.SupportsParallelCommandRecording ||
+            !_passes[firstPass].Pass.CanRecordConcurrently ||
+            (computePending && _passes[firstPass].Pass is not IAsyncComputeIndependentPass) ||
+            RunsOnAsyncCompute(_passes[firstPass].Pass))
+        {
+            return firstPass + 1;
+        }
+
+        int end = firstPass + 1;
+        for (; end < _passes.Count && end - firstPass < MaxParallelBatchPassCount; end++)
+        {
+            IRenderPass candidate = _passes[end].Pass;
+            if ((scope.HasValue && candidate.Scope != scope.Value) ||
+                candidate.Scope != _passes[firstPass].Pass.Scope ||
+                !candidate.CanRecordConcurrently ||
+                (computePending && candidate is not IAsyncComputeIndependentPass) ||
+                RunsOnAsyncCompute(candidate))
+            {
+                break;
+            }
+
+            bool conflicts = false;
+            for (int earlier = firstPass; earlier < end && !conflicts; earlier++)
+            {
+                conflicts = PassesShareResource(earlier, end, viewIndex);
+            }
+            if (conflicts)
+            {
+                break;
+            }
+        }
+        return end;
+    }
+
+    private bool RunsOnAsyncCompute(IRenderPass pass) =>
+        _device.SupportsAsyncCompute &&
+        pass is IAsyncComputeRenderPass { RunsOnAsyncCompute: true };
+
+    private int FindAsyncComputeGraphicsPass(int computePass, int viewIndex, RenderPassScope? scope)
+    {
+        if (!_device.SupportsParallelCommandRecording ||
+            _passes[computePass].Pass is not IAsyncComputeIndependentPass ||
+            !_passes[computePass].Pass.CanRecordConcurrently)
+        {
+            return -1;
+        }
+
+        int graphicsPass = computePass + 1;
+        if (graphicsPass >= _passes.Count)
+        {
+            return -1;
+        }
+
+        IRenderPass compute = _passes[computePass].Pass;
+        IRenderPass graphics = _passes[graphicsPass].Pass;
+        if (scope.HasValue && graphics.Scope != scope.Value ||
+            graphics.Scope != compute.Scope ||
+            !graphics.CanRecordConcurrently ||
+            graphics is not IAsyncComputeIndependentPass ||
+            RunsOnAsyncCompute(graphics) ||
+            PassesShareResource(computePass, graphicsPass, viewIndex))
+        {
+            return -1;
+        }
+
+        return graphicsPass;
+    }
+
+    private bool PassesShareResource(int firstPass, int secondPass, int viewIndex)
+    {
+        for (int firstUsage = 0; firstUsage < _usageCount; firstUsage++)
+        {
+            ResourceUsageEntry first = _usages[firstUsage];
+            if (first.PassIndex != firstPass || first.ViewIndex != viewIndex)
+            {
+                continue;
+            }
+            RhiTextureHandle handle = _resources[first.ResourceIndex].Handle;
+            for (int secondUsage = 0; secondUsage < _usageCount; secondUsage++)
+            {
+                ResourceUsageEntry second = _usages[secondUsage];
+                if (second.PassIndex == secondPass && second.ViewIndex == viewIndex &&
+                    _resources[second.ResourceIndex].Handle == handle &&
+                    (first.DesiredState != second.DesiredState || !IsReadOnlyState(first.DesiredState)))
+                {
+                    return true;
+                }
+            }
+            if (PassCopiesHandle(secondPass, viewIndex, handle))
+            {
+                return true;
+            }
+        }
+
+        for (int firstCopy = 0; firstCopy < _copyCount; firstCopy++)
+        {
+            GraphCopyEntry copy = _copies[firstCopy];
+            if (copy.PassIndex != firstPass || copy.ViewIndex != viewIndex)
+            {
+                continue;
+            }
+            if (PassUsesHandle(secondPass, viewIndex, _resources[copy.SrcIndex].Handle) ||
+                PassUsesHandle(secondPass, viewIndex, _resources[copy.DstIndex].Handle) ||
+                PassCopiesHandle(secondPass, viewIndex, _resources[copy.SrcIndex].Handle) ||
+                PassCopiesHandle(secondPass, viewIndex, _resources[copy.DstIndex].Handle))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool IsReadOnlyState(RhiResourceState state) =>
+        state is RhiResourceState.ShaderResource or RhiResourceState.CopySource or
+            RhiResourceState.DepthRead or RhiResourceState.Present;
+
+    private bool PassUsesHandle(int passIndex, int viewIndex, RhiTextureHandle handle)
+    {
+        for (int usageIndex = 0; usageIndex < _usageCount; usageIndex++)
+        {
+            ResourceUsageEntry usage = _usages[usageIndex];
+            if (usage.PassIndex == passIndex && usage.ViewIndex == viewIndex &&
+                _resources[usage.ResourceIndex].Handle == handle)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool PassCopiesHandle(int passIndex, int viewIndex, RhiTextureHandle handle)
+    {
+        for (int copyIndex = 0; copyIndex < _copyCount; copyIndex++)
+        {
+            GraphCopyEntry copy = _copies[copyIndex];
+            if (copy.PassIndex == passIndex && copy.ViewIndex == viewIndex &&
+                (_resources[copy.SrcIndex].Handle == handle || _resources[copy.DstIndex].Handle == handle))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void ConfigurePassContext(RenderGraphContext context, IRhiCommandList cmd)
+    {
+        context.Device = _device;
+        context.CommandList = cmd;
+        context.Scene = _context.Scene;
+        context.Renderer = _context.Renderer;
+        context.FrameIndex = _context.FrameIndex;
+        context.TotalTimeSeconds = _context.TotalTimeSeconds;
+        context.ViewIndex = _context.ViewIndex;
+        context.RenderWidth = _context.RenderWidth;
+        context.RenderHeight = _context.RenderHeight;
+        context.PostWidth = _context.PostWidth;
+        context.PostHeight = _context.PostHeight;
+        context.Width = _context.Width;
+        context.Height = _context.Height;
+        context.CullMask = _context.CullMask;
+        context.BindGraph(this);
+    }
+
+    private void EnsureParallelWorkers(int workerCount)
+    {
+        for (int i = 0; i < workerCount; i++)
+        {
+            _parallelWorkers[i] ??= new ParallelPassWorker($"Aibou RenderGraph {i}");
+        }
+    }
+
+    private void RecordPassProfile(IRenderPass pass, long startTimestamp, long endTimestamp, bool includeGpuTiming)
+    {
+        EnsureCapacity(ref _lastPassProfiles, _lastPassProfileCount + 1);
+        double gpuStart = 0;
+        double gpuDuration = 0;
+        if (includeGpuTiming)
+        {
+            ReadOnlySpan<GpuPassTiming> timings = _device.GetLastGpuPassTimings();
+            for (int i = 0; i < timings.Length; i++)
+            {
+                if (string.Equals(timings[i].Name, pass.Name, StringComparison.Ordinal))
+                {
+                    gpuStart = timings[i].StartMs;
+                    gpuDuration = timings[i].DurationMs;
+                    break;
+                }
+            }
+        }
+        _lastPassProfiles[_lastPassProfileCount++] = new RenderPassProfileEntry(
+            pass.Name,
+            (startTimestamp - _frameStartTimestamp) * 1000.0 / Stopwatch.Frequency,
+            (endTimestamp - startTimestamp) * 1000.0 / Stopwatch.Frequency,
+            gpuStart, gpuDuration);
+    }
+
+    /// <summary>Runs pass setup and execution callbacks while recording into <paramref name="cmd"/>. The caller retains ownership of and must submit this command list; scheduling that replaces it is reserved for the renderer.</summary>
     public void CompileAndExecute(IRhiCommandList cmd, RenderScene scene, RendererSubsystem renderer, ulong frameIndex, double totalTime)
     {
         RendererOptions? options = renderer?.Options;
         CompileAndExecuteCore(cmd, scene, renderer!, frameIndex, totalTime, null, -1,
             options?.RenderWidth ?? 0, options?.RenderHeight ?? 0, options?.PostWidth ?? 0, options?.PostHeight ?? 0,
-            options?.Width ?? 0, options?.Height ?? 0, uint.MaxValue);
+            options?.Width ?? 0, options?.Height ?? 0, uint.MaxValue, allowScheduling: false);
+    }
+
+    internal void CompileAndExecuteForRenderer(
+        IRhiCommandList cmd,
+        RenderScene scene,
+        RendererSubsystem renderer,
+        ulong frameIndex,
+        double totalTime)
+    {
+        RendererOptions options = renderer.Options;
+        CompileAndExecuteCore(cmd, scene, renderer, frameIndex, totalTime, null, -1,
+            options.RenderWidth, options.RenderHeight, options.PostWidth, options.PostHeight,
+            options.Width, options.Height, uint.MaxValue, allowScheduling: true);
     }
 
     /// <summary>Sets up and executes passes in one split-screen scope.</summary>
@@ -1060,9 +1386,12 @@ public sealed class RenderGraph : IDisposable
         }
 
         CompileAndExecuteCore(cmd, scene, renderer, frameIndex, totalTime, scope, viewIndex,
-            renderWidth, renderHeight, postWidth, postHeight, outputWidth, outputHeight, cullMask);
+            renderWidth, renderHeight, postWidth, postHeight, outputWidth, outputHeight, cullMask,
+            allowScheduling: true);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1031:Do not catch general exception types",
+        Justification = "Parallel pass failures must be captured while all other worker callbacks are joined.")]
     private void CompileAndExecuteCore(
         IRhiCommandList cmd,
         RenderScene scene,
@@ -1077,7 +1406,8 @@ public sealed class RenderGraph : IDisposable
         uint postHeight,
         uint outputWidth,
         uint outputHeight,
-        uint cullMask)
+        uint cullMask,
+        bool allowScheduling)
     {
         _activeViewIndex = viewIndex;
         _context.ViewIndex = viewIndex;
@@ -1094,6 +1424,7 @@ public sealed class RenderGraph : IDisposable
         _context.Renderer = renderer;
         _context.FrameIndex = frameIndex;
         _context.TotalTimeSeconds = totalTime;
+        LastCommandList = cmd;
 
         // Phase 1: Setup declarations
         int scopeResourceStart = _resourceCount;
@@ -1114,6 +1445,8 @@ public sealed class RenderGraph : IDisposable
         PlanTransientLifetimes(scopeResourceStart, viewIndex, scope);
 
         // Phase 2: Execute passes with automatic barrier synthesis
+        RhiQueueType activeQueue = cmd.QueueType;
+        bool computePending = false;
         for (int p = 0; p < _passes.Count; p++)
         {
             if (scope.HasValue && _passes[p].Pass.Scope != scope.Value)
@@ -1121,140 +1454,169 @@ public sealed class RenderGraph : IDisposable
                 continue;
             }
 
-            for (int r = scopeResourceStart; r < _resourceCount; r++)
+            IRenderPass currentPass = _passes[p].Pass;
+            if (allowScheduling && currentPass is IAsyncComputeJoinPass && computePending)
             {
-                if (_firstUsePass[r] != p ||
-                    (_aliasPredecessor[r] < 0 && _aliasClearState[r] == RhiResourceState.Undefined))
-                {
-                    continue;
-                }
-
-                ref GraphTextureNode node = ref _resources[r];
-                RhiResourceState inheritedState = _aliasPredecessor[r] >= 0
-                    ? _resources[_aliasPredecessor[r]].CurrentState
-                    : node.CurrentState;
-                node.CurrentState = inheritedState;
-                RhiResourceState clearState = _aliasClearState[r];
-                if (clearState == RhiResourceState.Undefined)
-                {
-                    continue;
-                }
-
-                if (inheritedState != clearState)
-                {
-                    _barrierScratch[0] = RhiResourceBarrier.Transition(node.Handle, inheritedState, clearState);
-                    cmd.ResourceBarrier(_barrierScratch.AsSpan(0, 1));
-                    LastFrameBarrierCount++;
-                }
-
-                if (clearState == RhiResourceState.DepthWrite)
-                {
-                    cmd.ClearDepthStencil(node.Handle, 1f, 0);
-                }
-                else
-                {
-                    cmd.ClearRenderTarget(node.Handle, Color4.Transparent);
-                }
-                node.CurrentState = clearState;
+                _device.Submit(cmd);
+                _device.SynchronizeQueues(RhiQueueType.Compute, RhiQueueType.Graphics);
+                cmd = _device.AcquireCommandList(RhiQueueType.Graphics);
+                activeQueue = RhiQueueType.Graphics;
+                computePending = false;
             }
 
-            // First execute any scheduled texture copies for this pass with automatic CopySrc/CopyDst barriers.
-            for (int c = 0; c < _copyCount; c++)
+            RhiQueueType requiredQueue = allowScheduling && RunsOnAsyncCompute(currentPass)
+                ? RhiQueueType.Compute
+                : RhiQueueType.Graphics;
+            if (requiredQueue != activeQueue)
             {
-                if (_copies[c].PassIndex != p || _copies[c].ViewIndex != viewIndex)
+                _device.Submit(cmd);
+                if (requiredQueue == RhiQueueType.Compute)
                 {
-                    continue;
+                    _device.SynchronizeQueues(RhiQueueType.Graphics, RhiQueueType.Compute);
                 }
-
-                int srcIdx = _copies[c].SrcIndex;
-                int dstIdx = _copies[c].DstIndex;
-                int copyBarrierCount = 0;
-
-                if (_resources[srcIdx].CurrentState != RhiResourceState.CopySource)
-                {
-                    _barrierScratch[copyBarrierCount++] = RhiResourceBarrier.Transition(
-                        _resources[srcIdx].Handle, _resources[srcIdx].CurrentState, RhiResourceState.CopySource);
-                    _resources[srcIdx].CurrentState = RhiResourceState.CopySource;
-                }
-                if (_resources[dstIdx].CurrentState != RhiResourceState.CopyDest)
-                {
-                    _barrierScratch[copyBarrierCount++] = RhiResourceBarrier.Transition(
-                        _resources[dstIdx].Handle, _resources[dstIdx].CurrentState, RhiResourceState.CopyDest);
-                    _resources[dstIdx].CurrentState = RhiResourceState.CopyDest;
-                }
-
-                if (copyBarrierCount > 0)
-                {
-                    cmd.ResourceBarrier(_barrierScratch.AsSpan(0, copyBarrierCount));
-                    LastFrameBarrierCount += copyBarrierCount;
-                }
-
-                cmd.CopyTexture(_resources[dstIdx].Handle, _resources[srcIdx].Handle);
+                cmd = _device.AcquireCommandList(requiredQueue);
+                activeQueue = requiredQueue;
             }
 
-            int barrierCount = 0;
-            for (int u = 0; u < _usageCount; u++)
+            int independentGraphicsPass = allowScheduling &&
+                requiredQueue == RhiQueueType.Compute &&
+                !computePending
+                    ? FindAsyncComputeGraphicsPass(p, viewIndex, scope)
+                    : -1;
+            if (independentGraphicsPass >= 0)
             {
-                if (_usages[u].PassIndex != p || _usages[u].ViewIndex != viewIndex)
-                {
-                    continue;
-                }
+                ExecuteAsyncComputeGraphicsPair(
+                    p, independentGraphicsPass, scopeResourceStart, viewIndex, ref cmd, ref activeQueue);
+                computePending = true;
+                p = independentGraphicsPass;
+                continue;
+            }
 
-                int rIdx = _usages[u].ResourceIndex;
-                RhiResourceState desired = _usages[u].DesiredState;
-                RhiResourceState current = _resources[rIdx].CurrentState;
-                if (current != desired || desired == RhiResourceState.UnorderedAccess)
+            int batchEnd = !allowScheduling ||
+                computePending && currentPass is not IAsyncComputeIndependentPass ||
+                activeQueue != RhiQueueType.Graphics
+                ? p + 1
+                : FindParallelBatchEnd(p, viewIndex, scope, computePending);
+            int batchCount = batchEnd - p;
+            if (batchCount > 1)
+            {
+                EnsureParallelWorkers(batchCount - 1);
+                _device.Submit(cmd);
+                for (int item = 0; item < batchCount; item++)
                 {
-                    _barrierScratch[barrierCount++] = RhiResourceBarrier.Transition(_resources[rIdx].Handle, current, desired);
-                    _resources[rIdx].CurrentState = desired;
-                    if (barrierCount == _barrierScratch.Length)
+                    int passIndex = p + item;
+                    IRhiCommandList commandList = _device.AcquireCommandList(RhiQueueType.Graphics);
+                    IRenderPass parallelPass = _passes[passIndex].Pass;
+                    _parallelCommandLists[item] = commandList;
+                    _parallelPasses[item] = parallelPass;
+                    if (_parallelContexts[item] is null)
                     {
-                        cmd.ResourceBarrier(_barrierScratch);
-                        LastFrameBarrierCount += barrierCount;
-                        barrierCount = 0;
+                        _parallelContexts[item] = new RenderGraphContext();
+                    }
+                    ConfigurePassContext(_parallelContexts[item], commandList);
+                    PreparePassCommands(passIndex, scopeResourceStart, viewIndex, commandList);
+                }
+
+                for (int item = 1; item < batchCount; item++)
+                {
+                    ParallelPassWorker worker = _parallelWorkers[item - 1]
+                        ?? throw new InvalidOperationException("The parallel render worker was not initialized.");
+                    IRenderPass parallelPass = _parallelPasses[item]
+                        ?? throw new InvalidOperationException("The parallel render pass was not initialized.");
+                    worker.Dispatch(parallelPass, _parallelContexts[item]);
+                }
+
+                Exception? batchFailure = null;
+                for (int item = 0; item < batchCount; item++)
+                {
+                    if (item == 0)
+                    {
+                        try
+                        {
+                            _parallelStartTimes[item] = Stopwatch.GetTimestamp();
+                            IRenderPass parallelPass = _parallelPasses[item]
+                                ?? throw new InvalidOperationException("The parallel render pass was not initialized.");
+                            parallelPass.Execute(_parallelContexts[item]);
+                        }
+                        catch (Exception exception)
+                        {
+                            batchFailure = exception;
+                        }
+                        finally
+                        {
+                            _parallelEndTimes[item] = Stopwatch.GetTimestamp();
+                        }
+                    }
+                    else
+                    {
+                        ParallelPassWorker worker = _parallelWorkers[item - 1]
+                            ?? throw new InvalidOperationException("The parallel render worker was not initialized.");
+                        Exception? failure = worker.Wait();
+                        if (batchFailure is null && failure is not null)
+                        {
+                            batchFailure = failure;
+                        }
+                        _parallelStartTimes[item] = worker.StartTimestamp;
+                        _parallelEndTimes[item] = worker.EndTimestamp;
                     }
                 }
+                if (batchFailure is not null)
+                {
+                    ExceptionDispatchInfo.Capture(batchFailure).Throw();
+                }
+
+                for (int item = 0; item < batchCount; item++)
+                {
+                    IRenderPass parallelPass = _parallelPasses[item]
+                        ?? throw new InvalidOperationException("The parallel render pass was not initialized.");
+                    RecordPassProfile(parallelPass, _parallelStartTimes[item], _parallelEndTimes[item], includeGpuTiming: false);
+                    _parallelPassCount++;
+                }
+                for (int item = 0; item < batchCount; item++)
+                {
+                    IRhiCommandList commandList = _parallelCommandLists[item]
+                        ?? throw new InvalidOperationException("The parallel command list was not initialized.");
+                    _device.Submit(commandList);
+                }
+                cmd = _device.AcquireCommandList(RhiQueueType.Graphics);
+                activeQueue = RhiQueueType.Graphics;
+                p = batchEnd - 1;
+                continue;
             }
 
-            if (barrierCount > 0)
-            {
-                cmd.ResourceBarrier(_barrierScratch.AsSpan(0, barrierCount));
-                LastFrameBarrierCount += barrierCount;
-            }
-
-            IRenderPass pass = _passes[p].Pass;
+            PreparePassCommands(p, scopeResourceStart, viewIndex, cmd);
+            IRenderPass pass = currentPass;
             long t0 = Stopwatch.GetTimestamp();
-            cmd.BeginProfileScope(pass.Name);
+            if (activeQueue == RhiQueueType.Graphics)
+            {
+                cmd.BeginProfileScope(pass.Name);
+            }
             try
             {
+                _context.CommandList = cmd;
                 pass.Execute(_context);
             }
             finally
             {
-                cmd.EndProfileScope();
-            }
-            long t1 = Stopwatch.GetTimestamp();
-            EnsureCapacity(ref _lastPassProfiles, _lastPassProfileCount + 1);
-            double gpuStart = 0;
-            double gpuDuration = 0;
-            ReadOnlySpan<GpuPassTiming> gpuPasses = _device.GetLastGpuPassTimings();
-            for (int i = 0; i < gpuPasses.Length; i++)
-            {
-                if (!string.Equals(gpuPasses[i].Name, pass.Name, StringComparison.Ordinal))
+                if (activeQueue == RhiQueueType.Graphics)
                 {
-                    continue;
+                    cmd.EndProfileScope();
                 }
-
-                gpuStart = gpuPasses[i].StartMs;
-                gpuDuration = gpuPasses[i].DurationMs;
-                break;
             }
-            _lastPassProfiles[_lastPassProfileCount++] = new RenderPassProfileEntry(
-                pass.Name,
-                (t0 - _frameStartTimestamp) * 1000.0 / Stopwatch.Frequency,
-                (t1 - t0) * 1000.0 / Stopwatch.Frequency,
-                gpuStart, gpuDuration);
+            computePending |= activeQueue == RhiQueueType.Compute;
+            long t1 = Stopwatch.GetTimestamp();
+            RecordPassProfile(pass, t0, t1, includeGpuTiming: activeQueue == RhiQueueType.Graphics);
         }
+
+        if (allowScheduling && computePending)
+        {
+            _device.Submit(cmd);
+            _device.SynchronizeQueues(RhiQueueType.Compute, RhiQueueType.Graphics);
+            cmd = _device.AcquireCommandList(RhiQueueType.Graphics);
+            activeQueue = RhiQueueType.Graphics;
+        }
+
+        LastCommandList = cmd;
 
         // Ensure external backbuffer returns to Present or RenderTarget state cleanly,
         // and persist final states of pooled transient and history textures for the next frame.
@@ -1343,6 +1705,81 @@ public sealed class RenderGraph : IDisposable
         LastFrameCost = new RenderGraphCost(_lastPassProfileCount, _resourceCount, _usageCount, _copyCount, LastFrameBarrierCount);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1031:Do not catch general exception types",
+        Justification = "Both queue callbacks must finish before propagating either recording failure.")]
+    private void ExecuteAsyncComputeGraphicsPair(
+        int computePassIndex,
+        int graphicsPassIndex,
+        int scopeResourceStart,
+        int viewIndex,
+        ref IRhiCommandList computeCommandList,
+        ref RhiQueueType activeQueue)
+    {
+        EnsureParallelWorkers(1);
+        IRhiCommandList graphicsCommandList = _device.AcquireCommandList(RhiQueueType.Graphics);
+        IRenderPass computePass = _passes[computePassIndex].Pass;
+        IRenderPass graphicsPass = _passes[graphicsPassIndex].Pass;
+        _parallelCommandLists[0] = computeCommandList;
+        _parallelCommandLists[1] = graphicsCommandList;
+        _parallelPasses[0] = computePass;
+        _parallelPasses[1] = graphicsPass;
+        for (int item = 0; item < 2; item++)
+        {
+            if (_parallelContexts[item] is null)
+            {
+                _parallelContexts[item] = new RenderGraphContext();
+            }
+        }
+
+        ConfigurePassContext(_parallelContexts[0], computeCommandList);
+        ConfigurePassContext(_parallelContexts[1], graphicsCommandList);
+        PreparePassCommands(computePassIndex, scopeResourceStart, viewIndex, computeCommandList);
+        PreparePassCommands(graphicsPassIndex, scopeResourceStart, viewIndex, graphicsCommandList);
+
+        ParallelPassWorker worker = _parallelWorkers[0]
+            ?? throw new InvalidOperationException("The async-compute render worker was not initialized.");
+        worker.Dispatch(computePass, _parallelContexts[0]);
+        Exception? batchFailure = null;
+        try
+        {
+            _parallelStartTimes[1] = Stopwatch.GetTimestamp();
+            graphicsCommandList.BeginProfileScope(graphicsPass.Name);
+            try
+            {
+                graphicsPass.Execute(_parallelContexts[1]);
+            }
+            finally
+            {
+                graphicsCommandList.EndProfileScope();
+            }
+        }
+        catch (Exception exception)
+        {
+            batchFailure = exception;
+        }
+        finally
+        {
+            _parallelEndTimes[1] = Stopwatch.GetTimestamp();
+        }
+
+        Exception? computeFailure = worker.Wait();
+        _parallelStartTimes[0] = worker.StartTimestamp;
+        _parallelEndTimes[0] = worker.EndTimestamp;
+        batchFailure ??= computeFailure;
+        if (batchFailure is not null)
+        {
+            ExceptionDispatchInfo.Capture(batchFailure).Throw();
+        }
+
+        RecordPassProfile(computePass, _parallelStartTimes[0], _parallelEndTimes[0], includeGpuTiming: false);
+        RecordPassProfile(graphicsPass, _parallelStartTimes[1], _parallelEndTimes[1], includeGpuTiming: false);
+        _parallelPassCount += 2;
+        _device.Submit(computeCommandList);
+        _device.Submit(graphicsCommandList);
+        computeCommandList = _device.AcquireCommandList(RhiQueueType.Graphics);
+        activeQueue = RhiQueueType.Graphics;
+    }
+
     private bool IsResourceReferencedInScope(int resourceIndex, int usageStart, int copyStart)
     {
         for (int i = usageStart; i < _usageCount; i++)
@@ -1407,6 +1844,11 @@ public sealed class RenderGraph : IDisposable
     /// <summary>Releases all resources used by this instance.</summary>
     public void Dispose()
     {
+        for (int i = 0; i < _parallelWorkers.Length; i++)
+        {
+            _parallelWorkers[i]?.Dispose();
+            _parallelWorkers[i] = null;
+        }
         ClearTransientPool();
         foreach (PassEntry entry in _passes)
         {
@@ -1421,6 +1863,79 @@ public sealed class RenderGraph : IDisposable
     }
 
     private readonly record struct PassEntry(IRenderPass Pass, bool OwnsPass, int Registration);
+
+    private sealed class ParallelPassWorker : IDisposable
+    {
+        private readonly AutoResetEvent _ready = new(false);
+        private readonly ManualResetEvent _completed = new(false);
+        private readonly Thread _thread;
+        private IRenderPass? _pass;
+        private RenderGraphContext? _context;
+        private Exception? _failure;
+        private bool _stopping;
+        internal long StartTimestamp { get; private set; }
+        internal long EndTimestamp { get; private set; }
+
+        internal ParallelPassWorker(string name)
+        {
+            _thread = new Thread(Run) { IsBackground = true, Name = name };
+            _thread.Start();
+        }
+
+        internal void Dispatch(IRenderPass pass, RenderGraphContext context)
+        {
+            _pass = pass;
+            _context = context;
+            _failure = null;
+            _completed.Reset();
+            _ready.Set();
+        }
+
+        internal Exception? Wait()
+        {
+            _completed.WaitOne();
+            return _failure;
+        }
+
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1031:Do not catch general exception types",
+            Justification = "Worker exceptions must be returned to the render thread instead of escaping a background thread.")]
+        private void Run()
+        {
+            while (true)
+            {
+                _ready.WaitOne();
+                if (_stopping)
+                {
+                    return;
+                }
+
+                StartTimestamp = Stopwatch.GetTimestamp();
+                try
+                {
+                    _pass!.Execute(_context!);
+                }
+                catch (Exception exception)
+                {
+                    _failure = exception;
+                }
+                finally
+                {
+                    EndTimestamp = Stopwatch.GetTimestamp();
+                    _context!.CommandList = null!;
+                    _completed.Set();
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            _stopping = true;
+            _ready.Set();
+            _thread.Join();
+            _ready.Dispose();
+            _completed.Dispose();
+        }
+    }
 
     private struct AliasSlot
     {

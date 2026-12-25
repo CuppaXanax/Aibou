@@ -11,6 +11,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 {
     internal const int ColorAttachmentLimit = 4;
     private const int FrameSlotCount = 3;
+    private const int CrossQueueWaitSemaphoreCount = 2;
+    private const uint QueueCountWithAsyncCompute = 2;
     private const int MaxCommandListsPerFrameSlot = 1024;
     private const int MaxFrameCommandBuffers = MaxCommandListsPerFrameSlot + 3;
     private const int MaxDescriptorSetsPerFrameSlot = 16384;
@@ -31,6 +33,9 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     private readonly VulkanNative.VkPhysicalDeviceMemoryProperties _memoryProperties;
     private readonly VulkanDeviceMemory _deviceMemory;
     private readonly ConcurrentQueue<string> _validationMessages = new();
+    private readonly object _frameAllocationSync = new();
+    private readonly object _bindlessSync = new();
+    private readonly object _queueSubmitSync = new();
     private readonly Dictionary<uint, BufferResource> _buffers = [];
     private readonly Dictionary<uint, TextureResource> _textures = [];
     private readonly Dictionary<uint, TextureViewResource> _textureViews = [];
@@ -42,6 +47,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     private readonly ulong[] _staticSamplers = new ulong[VulkanBindingAbi.SamplerCount];
     private readonly GCHandle _selfHandle;
     private readonly nint _queue;
+    private readonly nint _computeQueue;
     private readonly uint _queueFamilyIndex;
     private readonly ulong _rootSetLayout;
     private readonly ulong _bindlessSampledSetLayout;
@@ -95,6 +101,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
     /// <inheritdoc />
     public string BackendName => "Vulkan";
+    /// <inheritdoc />
+    bool IRhiDevice.SupportsParallelCommandRecording => true;
+    /// <inheritdoc />
+    bool IRhiDevice.SupportsAsyncCompute => _computeQueue != 0;
 
     /// <inheritdoc />
     public RhiDeviceCapabilities Capabilities { get; }
@@ -119,6 +129,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
     /// <inheritdoc />
     public ulong LastFrameUploadBytes => _lastFrameUploadBytes;
+    /// <summary>Gets the compute command lists submitted in the most recently begun frame.</summary>
+    public int AsyncComputeSubmissionsLastFrame { get; private set; }
 
     /// <inheritdoc />
     public int PendingDeferredReleases => Volatile.Read(ref _pendingDeferredReleaseCount);
@@ -192,7 +204,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 CreateDebugMessenger();
             }
 
-            (nint physicalDevice, string adapterName, uint deviceType, uint queueFamilyIndex, uint timestampBits) =
+            (nint physicalDevice, string adapterName, uint deviceType, uint queueFamilyIndex, uint timestampBits, bool hasAsyncComputeQueue) =
                 SelectPhysicalDevice(options.AdapterPreference);
             _vk.PhysicalDevice = physicalDevice;
             _queueFamilyIndex = queueFamilyIndex;
@@ -274,12 +286,18 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             _deviceMemory = new VulkanDeviceMemory(_vk, _memoryProperties, options.MemoryBlockBytes,
                 properties.NonCoherentAtomSize, Math.Min(options.MaxMemoryBlocks, properties.MaxMemoryAllocationCount),
                 budgets, _rayQueryEnabled);
-            CreateLogicalDevice(queueFamilyIndex, physicalFeatures, physicalFeatures11, physicalFeatures12,
+            CreateLogicalDevice(queueFamilyIndex, hasAsyncComputeQueue, physicalFeatures, physicalFeatures11, physicalFeatures12,
                 physicalAccelerationStructureFeatures, physicalRayQueryFeatures, _rayQueryEnabled);
             _vk.LoadDeviceFunctions();
             nint deviceQueue = 0;
             _vk.GetDeviceQueue(_vk.Device, queueFamilyIndex, 0, &deviceQueue);
             _queue = deviceQueue;
+            if (hasAsyncComputeQueue)
+            {
+                nint computeQueue = 0;
+                _vk.GetDeviceQueue(_vk.Device, queueFamilyIndex, 1, &computeQueue);
+                _computeQueue = computeQueue;
+            }
             InitializeRayTracing();
             InitializeFrameSlots();
             CreateStaticSamplers();
@@ -943,38 +961,41 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     /// <returns>The ABI v1 bindless descriptor index.</returns>
     public BindlessDescriptorIndex GetBindlessIndex(VulkanTextureViewHandle handle)
     {
-        TextureViewResource view = GetTextureView(handle);
-        EnsureBindlessAvailable();
-        if ((view.Parent.Usage & VulkanNative.ImageSampled) == 0)
+        lock (_bindlessSync)
         {
-            throw new InvalidOperationException("The source texture was not created for shader-resource access.");
-        }
-
-        if (view.BindlessIndex == uint.MaxValue)
-        {
-            view.BindlessIndex = AllocateBindlessIndex();
-            uint binding = IsUnsignedFormat(view.Format)
-                ? VulkanBindingAbi.BindlessUintTextureBinding
-                : VulkanBindingAbi.BindlessFloatTextureBinding;
-            VulkanNative.VkDescriptorImageInfo imageInfo = new()
+            TextureViewResource view = GetTextureView(handle);
+            EnsureBindlessAvailable();
+            if ((view.Parent.Usage & VulkanNative.ImageSampled) == 0)
             {
-                imageView = view.View,
-                imageLayout = VulkanNative.ImageLayoutShaderReadOnly
-            };
-            VulkanNative.VkWriteDescriptorSet write = new()
-            {
-                sType = VulkanNative.StructureWriteDescriptorSet,
-                dstSet = _bindlessSampledDescriptorSet,
-                dstBinding = binding,
-                dstArrayElement = view.BindlessIndex,
-                descriptorCount = 1,
-                descriptorType = VulkanNative.DescriptorSampledImage,
-                pImageInfo = &imageInfo
-            };
-            _vk.UpdateDescriptorSets(_vk.Device, 1, &write, 0, null);
-        }
+                throw new InvalidOperationException("The source texture was not created for shader-resource access.");
+            }
 
-        return new BindlessDescriptorIndex(view.BindlessIndex);
+            if (view.BindlessIndex == uint.MaxValue)
+            {
+                view.BindlessIndex = AllocateBindlessIndex();
+                uint binding = IsUnsignedFormat(view.Format)
+                    ? VulkanBindingAbi.BindlessUintTextureBinding
+                    : VulkanBindingAbi.BindlessFloatTextureBinding;
+                VulkanNative.VkDescriptorImageInfo imageInfo = new()
+                {
+                    imageView = view.View,
+                    imageLayout = VulkanNative.ImageLayoutShaderReadOnly
+                };
+                VulkanNative.VkWriteDescriptorSet write = new()
+                {
+                    sType = VulkanNative.StructureWriteDescriptorSet,
+                    dstSet = _bindlessSampledDescriptorSet,
+                    dstBinding = binding,
+                    dstArrayElement = view.BindlessIndex,
+                    descriptorCount = 1,
+                    descriptorType = VulkanNative.DescriptorSampledImage,
+                    pImageInfo = &imageInfo
+                };
+                _vk.UpdateDescriptorSets(_vk.Device, 1, &write, 0, null);
+            }
+
+            return new BindlessDescriptorIndex(view.BindlessIndex);
+        }
     }
 
     /// <inheritdoc />
@@ -993,6 +1014,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
 
         _frameIndex++;
+        AsyncComputeSubmissionsLastFrame = 0;
         _currentFrameSlot = (int)((_frameIndex - 1) % FrameSlotCount);
         FrameSlot slot = _frameSlots[_currentFrameSlot];
         ulong fence = slot.Fence;
@@ -1058,6 +1080,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
         DrainDeferredReleases(slot);
         VulkanNative.Check(_vk.ResetCommandPool(_vk.Device, slot.CommandPool, 0), "vkResetCommandPool");
+        foreach (FrameCommandWorker worker in slot.CommandWorkers)
+        {
+            VulkanNative.Check(_vk.ResetCommandPool(_vk.Device, worker.CommandPool, 0), "vkResetCommandPool(worker)");
+        }
         VulkanNative.Check(_vk.ResetDescriptorPool(_vk.Device, slot.DescriptorPool, 0), "vkResetDescriptorPool(frame)");
         slot.DescriptorSetsAllocated = 0;
         slot.CommandBuffersIssued = 0;
@@ -1069,6 +1095,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         slot.NextProfileQueryIndex = 0;
         slot.NextCommandListOrder = 0;
         slot.NextCommandListToSubmit = 0;
+        slot.GraphicsToComputeSemaphoreIndex = 0;
+        slot.ComputeToGraphicsSemaphoreIndex = 0;
+        slot.PendingComputeWaitSemaphore = 0;
+        slot.PendingGraphicsWaitSemaphore = 0;
         slot.AbandonedCommandListOrders.Clear();
         slot.ProfileQueries.Clear();
         _frameActive = true;
@@ -1113,23 +1143,27 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
 
         SubmitPendingUploads(slot);
-        nint commandBuffer = AllocateFrameCommandBuffer(slot);
+        int order = slot.NextCommandListOrder;
+        FrameCommandWorker worker = GetFrameCommandWorker(slot, order);
+        nint commandBuffer = worker.CommandBuffer;
         VulkanNative.VkCommandBufferBeginInfo beginInfo = CommandBufferBeginInfo;
         VulkanNative.Check(_vk.BeginCommandBuffer(commandBuffer, &beginInfo), "vkBeginCommandBuffer(frame)");
+        slot.NextCommandListOrder++;
 
-        int order = slot.NextCommandListOrder++;
         if (slot.ShaderScratch.Count == order)
         {
             slot.ShaderScratch.Add(new ShaderBindingScratch());
         }
-        return new VulkanCommandList(
-            this,
-            commandBuffer,
-            queueType,
-            _currentFrameSlot,
-            _frameIndex,
-            slot.ShaderScratch[order],
-            order);
+        if (worker.CommandList is null || worker.CommandList.IsDisposed)
+        {
+            worker.CommandList = new VulkanCommandList(
+                this, commandBuffer, queueType, _currentFrameSlot, _frameIndex, slot.ShaderScratch[order], order);
+        }
+        else
+        {
+            worker.CommandList.ResetForAcquire(queueType, _currentFrameSlot, _frameIndex, order);
+        }
+        return worker.CommandList;
     }
 
     /// <inheritdoc />
@@ -1167,20 +1201,101 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 ? VulkanNative.PipelineStage2Transfer
                 : VulkanNative.PipelineStage2ColorOutput
         };
+        VulkanNative.VkSemaphoreSubmitInfo* waitInfos = stackalloc VulkanNative.VkSemaphoreSubmitInfo[CrossQueueWaitSemaphoreCount];
+        uint waitCount = 0;
+        ulong queueWaitSemaphore = list.QueueType == RhiQueueType.Compute
+            ? slot.PendingComputeWaitSemaphore
+            : slot.PendingGraphicsWaitSemaphore;
+        if (slot.ImageAcquired && !slot.AcquireWaitSubmitted)
+        {
+            waitInfos[waitCount++] = acquireWait;
+        }
+        if (queueWaitSemaphore != 0)
+        {
+            waitInfos[waitCount++] = new VulkanNative.VkSemaphoreSubmitInfo
+            {
+                sType = VulkanNative.StructureSemaphoreSubmitInfo,
+                semaphore = queueWaitSemaphore,
+                stageMask = VulkanNative.PipelineStage2AllCommands
+            };
+        }
         VulkanNative.VkSubmitInfo2 submitInfo = new()
         {
             sType = VulkanNative.StructureSubmitInfo2,
-            waitSemaphoreInfoCount = slot.ImageAcquired && !slot.AcquireWaitSubmitted ? 1u : 0u,
-            pWaitSemaphoreInfos = slot.ImageAcquired && !slot.AcquireWaitSubmitted ? &acquireWait : null,
+            waitSemaphoreInfoCount = waitCount,
+            pWaitSemaphoreInfos = waitCount == 0 ? null : waitInfos,
             commandBufferInfoCount = 1,
             pCommandBufferInfos = &commandInfo
         };
-        VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, 0), "vkQueueSubmit2");
+        nint queue = list.QueueType == RhiQueueType.Compute ? _computeQueue : _queue;
+        QueueSubmit(queue, &submitInfo, 0, "vkQueueSubmit2");
         slot.AcquireWaitSubmitted |= slot.ImageAcquired;
+        if (list.QueueType == RhiQueueType.Compute)
+        {
+            AsyncComputeSubmissionsLastFrame++;
+        }
+        if (list.QueueType == RhiQueueType.Compute)
+        {
+            slot.PendingComputeWaitSemaphore = 0;
+        }
+        else
+        {
+            slot.PendingGraphicsWaitSemaphore = 0;
+        }
         list.MarkSubmitted();
         slot.NextCommandListToSubmit++;
         AdvancePastAbandonedCommandLists(slot);
         slot.ProfileQueries.AddRange(list.SubmittedProfileQueries);
+    }
+
+    void IRhiDevice.SynchronizeQueues(RhiQueueType producer, RhiQueueType consumer)
+    {
+        if (producer == consumer)
+        {
+            return;
+        }
+        if (!((producer == RhiQueueType.Graphics && consumer == RhiQueueType.Compute) ||
+              (producer == RhiQueueType.Compute && consumer == RhiQueueType.Graphics)) ||
+            !((IRhiDevice)this).SupportsAsyncCompute)
+        {
+            throw new NotSupportedException("Vulkan async compute requires a second compute-capable queue from the graphics queue family.");
+        }
+        if (!_frameActive)
+        {
+            throw new InvalidOperationException("BeginFrame must be called before synchronizing Vulkan queues.");
+        }
+
+        FrameSlot slot = _frameSlots[_currentFrameSlot];
+        bool computeToGraphics = producer == RhiQueueType.Compute;
+        if (consumer == RhiQueueType.Compute ? slot.PendingComputeWaitSemaphore != 0 : slot.PendingGraphicsWaitSemaphore != 0)
+        {
+            throw new InvalidOperationException("The previous Vulkan queue dependency has not yet been consumed.");
+        }
+
+        ulong semaphore = GetCrossQueueSemaphore(slot, computeToGraphics);
+        VulkanNative.VkSemaphoreSubmitInfo signalInfo = new()
+        {
+            sType = VulkanNative.StructureSemaphoreSubmitInfo,
+            semaphore = semaphore,
+            stageMask = VulkanNative.PipelineStage2AllCommands
+        };
+        VulkanNative.VkSubmitInfo2 signalSubmit = new()
+        {
+            sType = VulkanNative.StructureSubmitInfo2,
+            signalSemaphoreInfoCount = 1,
+            pSignalSemaphoreInfos = &signalInfo
+        };
+        nint producerQueue = producer == RhiQueueType.Compute ? _computeQueue : _queue;
+        QueueSubmit(producerQueue, &signalSubmit, 0, "vkQueueSubmit2(queue-sync)");
+
+        if (consumer == RhiQueueType.Compute)
+        {
+            slot.PendingComputeWaitSemaphore = semaphore;
+        }
+        else
+        {
+            slot.PendingGraphicsWaitSemaphore = semaphore;
+        }
     }
 
     /// <inheritdoc />
@@ -1258,7 +1373,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             signalSemaphoreInfoCount = slot.ImageAcquired ? 1u : 0u,
             pSignalSemaphoreInfos = slot.ImageAcquired ? &renderFinishedSignal : null
         };
-        VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, slot.Fence), "vkQueueSubmit2(frame-final)");
+        QueueSubmit(_queue, &submitInfo, slot.Fence, "vkQueueSubmit2(frame-final)");
         slot.AcquireWaitSubmitted |= slot.ImageAcquired;
         slot.TimestampSubmitted = slot.QueryPool != 0;
         _lastSubmittedFrameSlot = _currentFrameSlot;
@@ -1483,7 +1598,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             pSwapchains = &swapchain,
             pImageIndices = &imageIndex
         };
-        int result = _vk.QueuePresent(_queue, &presentInfo);
+        int result;
+        lock (_queueSubmitSync)
+        {
+            result = _vk.QueuePresent(_queue, &presentInfo);
+        }
         slot.ImageAcquired = false;
         slot.AcquireWaitSubmitted = false;
         _acquiredBackBuffer = RhiTextureHandle.Invalid;
@@ -1582,8 +1701,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                     commandBufferInfoCount = 1,
                     pCommandBufferInfos = &commandInfo
                 };
-                VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, 0), "vkQueueSubmit2(readback)");
-                VulkanNative.Check(_vk.QueueWaitIdle(_queue), "vkQueueWaitIdle(readback)");
+                QueueSubmit(_queue, &submitInfo, 0, "vkQueueSubmit2(readback)");
+                lock (_queueSubmitSync)
+                {
+                    VulkanNative.Check(_vk.QueueWaitIdle(_queue), "vkQueueWaitIdle(readback)");
+                }
                 InvalidateMappedMemory(staging);
                 new ReadOnlySpan<byte>(staging.Mapped, checked((int)byteCount)).CopyTo(destinationRgba);
                 return true;
@@ -1710,8 +1832,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 commandBufferInfoCount = 1,
                 pCommandBufferInfos = &commandInfo
             };
-            VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, 0), "vkQueueSubmit2(readback)");
-            VulkanNative.Check(_vk.QueueWaitIdle(_queue), "vkQueueWaitIdle(readback)");
+            QueueSubmit(_queue, &submitInfo, 0, "vkQueueSubmit2(readback)");
+            lock (_queueSubmitSync)
+            {
+                VulkanNative.Check(_vk.QueueWaitIdle(_queue), "vkQueueWaitIdle(readback)");
+            }
             InvalidateMappedMemory(staging);
             new ReadOnlySpan<byte>(staging.Mapped, checked((int)byteCount))
                 .CopyTo(MemoryMarshal.AsBytes(destinationRgba));
@@ -1814,8 +1939,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                     commandBufferInfoCount = 1,
                     pCommandBufferInfos = &commandInfo
                 };
-                VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, 0), "vkQueueSubmit2(buffer-readback)");
-                VulkanNative.Check(_vk.QueueWaitIdle(_queue), "vkQueueWaitIdle(buffer-readback)");
+                QueueSubmit(_queue, &submitInfo, 0, "vkQueueSubmit2(buffer-readback)");
+                lock (_queueSubmitSync)
+                {
+                    VulkanNative.Check(_vk.QueueWaitIdle(_queue), "vkQueueWaitIdle(buffer-readback)");
+                }
                 InvalidateMappedMemory(staging);
                 new ReadOnlySpan<byte>(staging.Mapped, destination.Length).CopyTo(destination);
                 return true;
@@ -1950,6 +2078,21 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 if (slot.CommandPool != 0 && _vk.DestroyCommandPool != null)
                 {
                     _vk.DestroyCommandPool(_vk.Device, slot.CommandPool, null);
+                }
+                foreach (FrameCommandWorker worker in slot.CommandWorkers)
+                {
+                    _vk.DestroyCommandPool(_vk.Device, worker.CommandPool, null);
+                }
+                if (_vk.DestroySemaphore != null)
+                {
+                    foreach (ulong semaphore in slot.GraphicsToComputeSemaphores)
+                    {
+                        _vk.DestroySemaphore(_vk.Device, semaphore, null);
+                    }
+                    foreach (ulong semaphore in slot.ComputeToGraphicsSemaphores)
+                    {
+                        _vk.DestroySemaphore(_vk.Device, semaphore, null);
+                    }
                 }
             }
 
@@ -2545,20 +2688,23 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             throw new ArgumentOutOfRangeException(nameof(values), "Root constants are limited to 40 DWORDs (160 bytes).");
         }
 
-        FrameSlot slot = GetCurrentFrameSlot();
-        ulong offset = VulkanBindingAbi.AlignDynamicOffset(slot.RootCursor, _minimumUniformBufferOffsetAlignment);
-        ulong frameEnd = slot.RootEnd;
-        if (offset + VulkanBindingAbi.RootConstantsSizeBytes > frameEnd)
+        lock (_frameAllocationSync)
         {
-            throw new InvalidOperationException("The per-frame Vulkan dynamic uniform-buffer ring is exhausted.");
-        }
+            FrameSlot slot = GetCurrentFrameSlot();
+            ulong offset = VulkanBindingAbi.AlignDynamicOffset(slot.RootCursor, _minimumUniformBufferOffsetAlignment);
+            ulong frameEnd = slot.RootEnd;
+            if (offset + VulkanBindingAbi.RootConstantsSizeBytes > frameEnd)
+            {
+                throw new InvalidOperationException("The per-frame Vulkan dynamic uniform-buffer ring is exhausted.");
+            }
 
-        Span<byte> destination = new((byte*)_rootConstantsResource.Mapped + offset, VulkanBindingAbi.RootConstantsSizeBytes);
-        destination.Clear();
-        MemoryMarshal.AsBytes(values).CopyTo(destination);
-        FlushMappedMemory(_rootConstantsResource);
-        slot.RootCursor = offset + (ulong)VulkanBindingAbi.RootConstantsSizeBytes;
-        return checked((uint)offset);
+            Span<byte> destination = new((byte*)_rootConstantsResource.Mapped + offset, VulkanBindingAbi.RootConstantsSizeBytes);
+            destination.Clear();
+            MemoryMarshal.AsBytes(values).CopyTo(destination);
+            FlushMappedMemory(_rootConstantsResource);
+            slot.RootCursor = offset + (ulong)VulkanBindingAbi.RootConstantsSizeBytes;
+            return checked((uint)offset);
+        }
     }
 
     internal void RecordImageBarrier(nint commandBuffer, TextureResource texture, uint newLayout)
@@ -2648,6 +2794,14 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
     internal BindlessDescriptorIndex GetOrAssignBufferBindlessIndex(BufferResource buffer)
     {
+        lock (_bindlessSync)
+        {
+            return GetOrAssignBufferBindlessIndexLocked(buffer);
+        }
+    }
+
+    private BindlessDescriptorIndex GetOrAssignBufferBindlessIndexLocked(BufferResource buffer)
+    {
         EnsureBindlessAvailable();
         if (buffer.BindlessIndex == uint.MaxValue)
         {
@@ -2671,6 +2825,14 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     }
 
     internal BindlessDescriptorIndex GetOrAssignTextureBindlessIndex(TextureResource texture, bool unorderedAccess = false)
+    {
+        lock (_bindlessSync)
+        {
+            return GetOrAssignTextureBindlessIndexLocked(texture, unorderedAccess);
+        }
+    }
+
+    private BindlessDescriptorIndex GetOrAssignTextureBindlessIndexLocked(TextureResource texture, bool unorderedAccess)
     {
         EnsureBindlessAvailable();
         if (unorderedAccess)
@@ -2825,7 +2987,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             commandBufferInfoCount = 1,
             pCommandBufferInfos = &commandInfo
         };
-        VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, 0), operation);
+        QueueSubmit(_queue, &submitInfo, 0, operation);
     }
 
     private void FlushMappedMemory(BufferResource resource)
@@ -2966,8 +3128,16 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             commandBufferInfoCount = 1,
             pCommandBufferInfos = &commandInfo
         };
-        VulkanNative.Check(_vk.QueueSubmit2(_queue, 1, &submitInfo, 0), "vkQueueSubmit2(upload)");
+        QueueSubmit(_queue, &submitInfo, 0, "vkQueueSubmit2(upload)");
         slot.Uploads.Clear();
+    }
+
+    private void QueueSubmit(nint queue, VulkanNative.VkSubmitInfo2* submitInfo, ulong fence, string operation)
+    {
+        lock (_queueSubmitSync)
+        {
+            VulkanNative.Check(_vk.QueueSubmit2(queue, 1, submitInfo, fence), operation);
+        }
     }
 
     private nint AllocateFrameCommandBuffer(FrameSlot slot)
@@ -2992,6 +3162,69 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
 
         return slot.CommandBuffers[slot.CommandBuffersIssued++];
+    }
+
+    private FrameCommandWorker GetFrameCommandWorker(FrameSlot slot, int order)
+    {
+        while (slot.CommandWorkers.Count <= order)
+        {
+            VulkanNative.VkCommandPoolCreateInfo poolInfo = new()
+            {
+                sType = VulkanNative.StructureCommandPoolCreateInfo,
+                flags = VulkanNative.CommandPoolResetCommandBuffer,
+                queueFamilyIndex = _queueFamilyIndex
+            };
+            ulong pool = 0;
+            VulkanNative.Check(_vk.CreateCommandPool(_vk.Device, &poolInfo, null, &pool), "vkCreateCommandPool(worker)");
+            try
+            {
+                VulkanNative.VkCommandBufferAllocateInfo allocationInfo = new()
+                {
+                    sType = VulkanNative.StructureCommandBufferAllocateInfo,
+                    commandPool = pool,
+                    level = VulkanNative.CommandBufferLevelPrimary,
+                    commandBufferCount = 1
+                };
+                nint commandBuffer = 0;
+                VulkanNative.Check(_vk.AllocateCommandBuffers(_vk.Device, &allocationInfo, &commandBuffer), "vkAllocateCommandBuffers(worker)");
+                slot.CommandWorkers.Add(new FrameCommandWorker(pool, commandBuffer));
+            }
+            catch
+            {
+                _vk.DestroyCommandPool(_vk.Device, pool, null);
+                throw;
+            }
+        }
+        return slot.CommandWorkers[order];
+    }
+
+    private ulong GetCrossQueueSemaphore(FrameSlot slot, bool computeToGraphics)
+    {
+        List<ulong> semaphores = computeToGraphics
+            ? slot.ComputeToGraphicsSemaphores
+            : slot.GraphicsToComputeSemaphores;
+        int index = computeToGraphics
+            ? slot.ComputeToGraphicsSemaphoreIndex
+            : slot.GraphicsToComputeSemaphoreIndex;
+        if (index == semaphores.Count)
+        {
+            VulkanNative.VkSemaphoreCreateInfo createInfo = new()
+            {
+                sType = VulkanNative.StructureSemaphoreCreateInfo
+            };
+            ulong semaphore = 0;
+            VulkanNative.Check(_vk.CreateSemaphore(_vk.Device, &createInfo, null, &semaphore), "vkCreateSemaphore(queue-sync)");
+            semaphores.Add(semaphore);
+        }
+        if (computeToGraphics)
+        {
+            slot.ComputeToGraphicsSemaphoreIndex = index + 1;
+        }
+        else
+        {
+            slot.GraphicsToComputeSemaphoreIndex = index + 1;
+        }
+        return semaphores[index];
     }
 
     private void RecordBufferBarrier(nint commandBuffer, BufferResource buffer, ulong sourceStage, ulong sourceAccess)
@@ -3350,11 +3583,19 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     internal static (uint Index, uint TimestampBits) FindGraphicsQueue(nint device,
         delegate* unmanaged<nint, uint*, VulkanNative.VkQueueFamilyProperties*, void> enumerate)
     {
+        var queue = FindGraphicsQueueDetails(device, enumerate);
+        return (queue.Index, queue.TimestampBits);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "Vulkan populates the queue family count through a pointer.")]
+    internal static (uint Index, uint TimestampBits, bool HasAsyncComputeQueue) FindGraphicsQueueDetails(nint device,
+        delegate* unmanaged<nint, uint*, VulkanNative.VkQueueFamilyProperties*, void> enumerate)
+    {
         uint familyCount = 0;
         enumerate(device, &familyCount, null);
         if (familyCount == 0)
         {
-            return (uint.MaxValue, 0);
+            return (uint.MaxValue, 0, false);
         }
 
         var families = new VulkanNative.VkQueueFamilyProperties[familyCount];
@@ -3362,15 +3603,20 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         {
             enumerate(device, &familyCount, data);
         }
-        (uint Index, uint TimestampBits) graphicsFamily = (uint.MaxValue, 0);
+        (uint Index, uint TimestampBits, bool HasAsyncComputeQueue) graphicsFamily = (uint.MaxValue, 0, false);
         for (uint family = 0; family < familyCount; family++)
         {
             if (families[family].queueCount > 0 && (families[family].queueFlags & VulkanNative.QueueGraphics) != 0)
             {
-                graphicsFamily = (family, families[family].timestampValidBits);
-                if ((families[family].queueFlags & VulkanNative.QueueCompute) != 0)
+                bool hasAsyncComputeQueue = families[family].queueCount > 1 &&
+                    (families[family].queueFlags & VulkanNative.QueueCompute) != 0;
+                if (graphicsFamily.Index == uint.MaxValue || hasAsyncComputeQueue)
                 {
-                    break;
+                    graphicsFamily = (family, families[family].timestampValidBits, hasAsyncComputeQueue);
+                }
+                if (hasAsyncComputeQueue)
+                {
+                    return graphicsFamily;
                 }
             }
         }
@@ -3378,7 +3624,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "The Vulkan API populates the device count through a pointer.")]
-    private (nint Device, string Name, uint Type, uint QueueFamily, uint TimestampBits) SelectPhysicalDevice(RhiAdapterPreference preference)
+    private (nint Device, string Name, uint Type, uint QueueFamily, uint TimestampBits, bool HasAsyncComputeQueue) SelectPhysicalDevice(RhiAdapterPreference preference)
     {
         uint count = 0;
         VulkanNative.Check(_vk.EnumeratePhysicalDevices(_vk.Instance, &count, null), "vkEnumeratePhysicalDevices(count)");
@@ -3394,7 +3640,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             nint selected = 0;
             string selectedName = string.Empty;
             uint selectedType = 0;
-            (uint Index, uint TimestampBits) selectedQueue = default;
+            (uint Index, uint TimestampBits, bool HasAsyncComputeQueue) selectedQueue = default;
             int selectedScore = int.MinValue;
             for (uint index = 0; index < count; index++)
             {
@@ -3417,7 +3663,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
                     uint type = properties->DeviceType;
                     string name = Marshal.PtrToStringUTF8((nint)properties->DeviceName)?.TrimEnd('\0') ?? "Vulkan device";
-                    var graphicsFamily = FindGraphicsQueue(devices[index], _vk.GetPhysicalDeviceQueueFamilyProperties);
+                    var graphicsFamily = FindGraphicsQueueDetails(devices[index], _vk.GetPhysicalDeviceQueueFamilyProperties);
                     if (graphicsFamily.Index == uint.MaxValue)
                     {
                         continue;
@@ -3451,7 +3697,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                     : "No Vulkan 1.3 physical device with a graphics queue was found.");
             }
 
-            return (selected, selectedName, selectedType, selectedQueue.Index, selectedQueue.TimestampBits);
+            return (selected, selectedName, selectedType, selectedQueue.Index, selectedQueue.TimestampBits, selectedQueue.HasAsyncComputeQueue);
         }
         finally
         {
@@ -3502,6 +3748,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
     private void CreateLogicalDevice(
         uint queueFamilyIndex,
+        bool enableAsyncComputeQueue,
         VulkanNative.VkPhysicalDeviceFeatures2 supportedCoreFeatures,
         VulkanNative.VkPhysicalDeviceVulkan11Features supported11,
         VulkanNative.VkPhysicalDeviceVulkan12Features supported12,
@@ -3509,13 +3756,13 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         VulkanNative.VkPhysicalDeviceRayQueryFeaturesKHR supportedRayQuery,
         bool enableRayQuery)
     {
-        float priority = 1;
+        float* priorities = stackalloc float[(int)QueueCountWithAsyncCompute] { 1f, 1f };
         VulkanNative.VkDeviceQueueCreateInfo queueInfo = new()
         {
             sType = VulkanNative.StructureDeviceQueueCreateInfo,
             queueFamilyIndex = queueFamilyIndex,
-            queueCount = 1,
-            pQueuePriorities = &priority
+            queueCount = enableAsyncComputeQueue ? QueueCountWithAsyncCompute : 1u,
+            pQueuePriorities = priorities
         };
         VulkanNative.VkPhysicalDeviceVulkan11Features features11 = new()
         {
@@ -3745,22 +3992,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             throw new ArgumentException($"Vulkan set 0 requires {VulkanBindingAbi.ExplicitBufferCount} buffers and matching offsets.", nameof(buffers));
         }
 
-        if (slot.DescriptorSetsAllocated >= MaxDescriptorSetsPerFrameSlot)
-        {
-            throw new InvalidOperationException("The per-frame Vulkan descriptor-set pool is exhausted.");
-        }
-
-        ulong layout = _rootSetLayout;
-        ulong set = 0;
-        VulkanNative.VkDescriptorSetAllocateInfo allocateInfo = new()
-        {
-            sType = VulkanNative.StructureDescriptorSetAllocateInfo,
-            descriptorPool = slot.DescriptorPool,
-            descriptorSetCount = 1,
-            pSetLayouts = &layout
-        };
-        VulkanNative.Check(_vk.AllocateDescriptorSets(_vk.Device, &allocateInfo, &set), "vkAllocateDescriptorSets(frame)");
-        slot.DescriptorSetsAllocated++;
+        ulong set = AllocateFrameDescriptorSet(slot, _rootSetLayout, "vkAllocateDescriptorSets(frame)");
 
         for (int bindingIndex = 0; bindingIndex < buffers.Length; bindingIndex++)
         {
@@ -3813,6 +4045,29 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
 
         return set;
+    }
+
+    internal ulong AllocateFrameDescriptorSet(FrameSlot slot, ulong layout, string operation)
+    {
+        lock (_frameAllocationSync)
+        {
+            if (slot.DescriptorSetsAllocated >= MaxDescriptorSetsPerFrameSlot)
+            {
+                throw new InvalidOperationException("The per-frame Vulkan descriptor-set pool is exhausted.");
+            }
+
+            ulong set = 0;
+            VulkanNative.VkDescriptorSetAllocateInfo allocateInfo = new()
+            {
+                sType = VulkanNative.StructureDescriptorSetAllocateInfo,
+                descriptorPool = slot.DescriptorPool,
+                descriptorSetCount = 1,
+                pSetLayouts = &layout
+            };
+            VulkanNative.Check(_vk.AllocateDescriptorSets(_vk.Device, &allocateInfo, &set), operation);
+            slot.DescriptorSetsAllocated++;
+            return set;
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
@@ -4586,6 +4841,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     {
         internal ulong CommandPool { get; } = commandPool;
         internal List<nint> CommandBuffers { get; } = [commandBuffer];
+        internal List<FrameCommandWorker> CommandWorkers { get; } = [];
         internal List<ShaderBindingScratch> ShaderScratch { get; } = [];
         internal ulong Fence { get; } = fence;
         internal ulong QueryPool { get; } = queryPool;
@@ -4607,8 +4863,21 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         internal int NextProfileQueryIndex { get; set; }
         internal int NextCommandListOrder { get; set; }
         internal int NextCommandListToSubmit { get; set; }
+        internal List<ulong> GraphicsToComputeSemaphores { get; } = [];
+        internal List<ulong> ComputeToGraphicsSemaphores { get; } = [];
+        internal int GraphicsToComputeSemaphoreIndex { get; set; }
+        internal int ComputeToGraphicsSemaphoreIndex { get; set; }
+        internal ulong PendingComputeWaitSemaphore { get; set; }
+        internal ulong PendingGraphicsWaitSemaphore { get; set; }
         internal ulong RootCursor { get; set; }
         internal ulong RootEnd { get; set; }
+    }
+
+    internal sealed class FrameCommandWorker(ulong commandPool, nint commandBuffer)
+    {
+        internal ulong CommandPool { get; } = commandPool;
+        internal nint CommandBuffer { get; } = commandBuffer;
+        internal VulkanCommandList? CommandList { get; set; }
     }
 
     internal readonly record struct ProfileQuery(string Name, uint StartQuery);
