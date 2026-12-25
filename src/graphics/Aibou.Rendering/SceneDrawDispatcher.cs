@@ -108,8 +108,19 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         _geometry.BeginFrame(slot);
     }
 
-    internal void BuildSceneDepthPyramid(IRhiCommandList cmd, RhiTextureHandle depth, uint width, uint height) =>
-        _geometry.BuildSceneDepthPyramid(cmd, depth, width, height);
+    internal void BuildSceneDepthPyramid(
+        IRhiCommandList cmd, RhiTextureHandle depth, uint width, uint height, RenderScene scene) =>
+        _geometry.BuildSceneDepthPyramid(cmd, depth, width, height, scene, _useCustomMainOverride);
+
+    internal bool ShouldPrepareGpuVisibility => _geometry.ShouldPrepareGpuVisibility;
+    internal void BeginVisibilityPreparation() => _geometry.BeginVisibilityPreparation();
+    internal void ExecuteDeferredVisibilityDraws(RenderGraphContext ctx, in RenderView view, uint viewBit)
+    {
+        _geometry.ExecuteDeferredVisibilityDraws(ctx, viewBit);
+        _virtualGeometry.DrawView(ctx, in view, viewBit, shadowOnly: false);
+    }
+
+    internal void CompleteDeferredVisibilityDraws() => _geometry.CompleteDeferredVisibilityDraws();
 
     internal void SetViewIndex(int viewIndex) => _frameUploader.SetViewIndex(viewIndex);
 
@@ -183,7 +194,8 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         bool depthPrePass = false,
         bool hairShadowOnly = false,
         bool excludeHairDepth = false,
-        bool hairOnly = false)
+        bool hairOnly = false,
+        bool deferDraws = false)
     {
         _geometry.ExecuteViewDraws(
             ctx,
@@ -197,8 +209,12 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
             depthPrePass,
             hairShadowOnly,
             excludeHairDepth,
-            hairOnly);
-        _virtualGeometry.DrawView(ctx, in view, viewBit, shadowOnly, depthPrePass);
+            hairOnly,
+            deferDraws);
+        if (!deferDraws)
+        {
+            _virtualGeometry.DrawView(ctx, in view, viewBit, shadowOnly, depthPrePass);
+        }
     }
 
     internal void ExecuteOutlineDraws(

@@ -60,6 +60,7 @@ internal sealed class FrameObjectUploader : IDisposable
     private int _stagedInstanceCount;
     private int _opaqueStagedCount;
     private byte _sceneStageFlagsMask;
+    private bool _hasPotentialGpuVisibilityDraws;
 
     private readonly RhiBufferHandle[] _frameCbSlots = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private readonly RhiBufferHandle[] _lightingCbSlots = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
@@ -82,6 +83,7 @@ internal sealed class FrameObjectUploader : IDisposable
     internal bool HasStagedHairShadow => (_sceneStageFlagsMask & StageFlagHairShadow) != 0;
     internal bool HasStagedOutline => (_sceneStageFlagsMask & StageFlagOutline) != 0;
     internal bool HasStagedEyesOverlay => (_sceneStageFlagsMask & StageFlagEyesOverlay) != 0;
+    internal bool HasPotentialGpuVisibilityDraws => _hasPotentialGpuVisibilityDraws;
     internal RhiBufferHandle CurrentFrameCb => _frameCbSlots[_currentFrameSlot];
     internal RhiBufferHandle LightingConstantBuffer => _lightingCbSlots[_currentFrameSlot];
     internal ulong LightingConstantBufferOffset => _currentViewIndex >= 0
@@ -340,6 +342,7 @@ internal sealed class FrameObjectUploader : IDisposable
     internal void PrepareFrameObjects(RenderScene scene)
     {
         _stagedInstanceCount = 0;
+        _hasPotentialGpuVisibilityDraws = false;
         if (_content is null)
         {
             _bones.FlushUploads();
@@ -408,6 +411,12 @@ internal sealed class FrameObjectUploader : IDisposable
             byte batchGroup = !isOpaque
                 ? (byte)2
                 : (!inst.Deformation.IsValid && mesh.MorphTargets.Length == 0 ? (byte)0 : (byte)1);
+            if (batchGroup == 0 && matInst is not null && mesh.Indices.Length > 0 &&
+                matInst.Template.Shader.UsesVisibilityRemapVertexFactory &&
+                !DrawBatchEncoder.RequiresVertexModifier(matInst))
+            {
+                _hasPotentialGpuVisibilityDraws = true;
+            }
 
             byte flags = isOpaque ? StageFlagOpaque : StageFlagTransparent;
             if (matInst is not null)

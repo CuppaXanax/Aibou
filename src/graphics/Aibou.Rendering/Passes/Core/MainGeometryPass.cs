@@ -125,6 +125,35 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         uint w = ctx.RenderWidth;
         uint h = ctx.RenderHeight;
 
+        bool deferGpuVisibilityDraws = ctx.Renderer.Draws.ShouldPrepareGpuVisibility;
+        if (deferGpuVisibilityDraws)
+        {
+            ctx.Renderer.Draws.BeginVisibilityPreparation();
+            if (ctx.Scene.ViewCount == 0)
+            {
+                var defaultView = RenderView.FromCamera(in ctx.Scene.Camera);
+                ctx.CommandList.SetViewport(new RhiViewport(0, 0, w, h));
+                ctx.CommandList.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
+                ctx.Renderer.Draws.ExecuteViewDraws(
+                    ctx, in defaultView, viewBit: 1u, shadowOnly: false, deferDraws: true);
+            }
+            else
+            {
+                for (int v = 0; v < ctx.Scene.ViewCount; v++)
+                {
+                    ref readonly var view = ref ctx.Scene.Views[v];
+                    var vp = view.Viewport.Width > 0f && view.Viewport.Height > 0f
+                        ? view.Viewport
+                        : new RhiViewport(0, 0, w, h);
+                    ctx.CommandList.SetViewport(in vp);
+                    ctx.CommandList.SetScissor(new RhiScissorRect(
+                        (int)vp.X, (int)vp.Y, (int)(vp.X + vp.Width), (int)(vp.Y + vp.Height)));
+                    ctx.Renderer.Draws.ExecuteViewDraws(
+                        ctx, in view, viewBit: 1u << v, shadowOnly: false, deferDraws: true);
+                }
+            }
+        }
+
         ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
             ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow);
         ctx.Renderer.Draws.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
@@ -142,7 +171,15 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             var defaultView = RenderView.FromCamera(in ctx.Scene.Camera);
             ctx.CommandList.SetViewport(new RhiViewport(0, 0, w, h));
             ctx.CommandList.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
-            ctx.Renderer.Draws.ExecuteViewDraws(ctx, in defaultView, viewBit: 1u, shadowOnly: false);
+            if (deferGpuVisibilityDraws)
+            {
+                ctx.Renderer.Draws.ExecuteDeferredVisibilityDraws(ctx, in defaultView, viewBit: 1u);
+                ctx.Renderer.Draws.CompleteDeferredVisibilityDraws();
+            }
+            else
+            {
+                ctx.Renderer.Draws.ExecuteViewDraws(ctx, in defaultView, viewBit: 1u, shadowOnly: false);
+            }
             if (options.EnableSky)
             {
                 ExecuteSkyDraw(ctx, hdr, depth, in defaultView, w, h);
@@ -168,16 +205,35 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             if (v > 0)
             {
                 ctx.Renderer.Draws.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
-                ctx.Renderer.Draws.BindMainLightingTextures(ctx.CommandList, shadow, ibl, gi,
-                    ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow);
+                if (deferGpuVisibilityDraws)
+                {
+                    ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
+                        ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow);
+                }
+                else
+                {
+                    ctx.Renderer.Draws.BindMainLightingTextures(ctx.CommandList, shadow, ibl, gi,
+                        ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow);
+                }
             }
-            ctx.Renderer.Draws.ExecuteViewDraws(ctx, in view, viewBit: 1u << v, shadowOnly: false);
+            if (deferGpuVisibilityDraws)
+            {
+                ctx.Renderer.Draws.ExecuteDeferredVisibilityDraws(ctx, in view, viewBit: 1u << v);
+            }
+            else
+            {
+                ctx.Renderer.Draws.ExecuteViewDraws(ctx, in view, viewBit: 1u << v, shadowOnly: false);
+            }
             // The fullscreen sky PSO has no stencil test. In a masked or near-depth
             // overlay it would replace the parent view outside the submitted geometry.
             if (options.EnableSky && vp.MaxDepth >= 1f && (view.Flags & RenderViewFlags.StencilTestEqual) == 0)
             {
                 ExecuteSkyDraw(ctx, hdr, depth, in view, (uint)vp.Width, (uint)vp.Height);
             }
+        }
+        if (deferGpuVisibilityDraws)
+        {
+            ctx.Renderer.Draws.CompleteDeferredVisibilityDraws();
         }
     }
     private IRhiDevice? _pipelineDevice;
