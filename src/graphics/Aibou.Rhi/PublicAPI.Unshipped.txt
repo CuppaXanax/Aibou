@@ -99,6 +99,8 @@ Aibou.Rhi.IRhiRayTracingCapability.CreateTopLevelAS(uint maxInstances) -> Aibou.
 Aibou.Rhi.IRhiRayTracingCapability.DestroyAccelerationStructure(Aibou.Rhi.RhiAccelerationStructureHandle handle) -> void
 Aibou.Rhi.IRhiRayTracingCapability.GetAccelerationStructureSrvIndex(Aibou.Rhi.RhiAccelerationStructureHandle handle) -> uint
 Aibou.Rhi.IRhiRayTracingCapability.UpdateTopLevelAS(Aibou.Rhi.IRhiCommandList! commandList, Aibou.Rhi.RhiAccelerationStructureHandle tlas, System.ReadOnlySpan<Aibou.Rhi.RhiRayTracingInstance> instances) -> void
+Aibou.Rhi.IRhiRayTracingRefitCapability
+Aibou.Rhi.IRhiRayTracingRefitCapability.RefitBottomLevelAS(Aibou.Rhi.IRhiCommandList! commandList, Aibou.Rhi.RhiAccelerationStructureHandle blas, Aibou.Rhi.RhiBufferHandle vertexBuffer, uint vertexCount, uint vertexStride) -> void
 Aibou.Rhi.IShaderCompiler
 Aibou.Rhi.IShaderCompiler.Compile(Aibou.Rhi.ShaderCompileRequest! request) -> Aibou.Rhi.ShaderCompileResult!
 Aibou.Rhi.ShaderVariantArchive

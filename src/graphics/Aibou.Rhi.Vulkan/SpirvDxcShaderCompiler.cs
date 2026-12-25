@@ -62,6 +62,12 @@ public sealed class SpirvDxcShaderCompiler : IShaderCompiler
             startInfo.ArgumentList.Add("-spirv");
             startInfo.ArgumentList.Add("-fspv-target-env=vulkan1.3");
             startInfo.ArgumentList.Add("-fvk-use-dx-layout");
+            if (request.Source.Contains("RayQuery", StringComparison.Ordinal) ||
+                request.Source.Contains("RaytracingAccelerationStructure", StringComparison.Ordinal))
+            {
+                startInfo.ArgumentList.Add("-fspv-extension=SPV_KHR_ray_query");
+                startInfo.ArgumentList.Add("-fspv-extension=SPV_EXT_descriptor_indexing");
+            }
             startInfo.ArgumentList.Add("-E");
             startInfo.ArgumentList.Add(request.EntryPoint);
             startInfo.ArgumentList.Add("-T");
@@ -163,6 +169,12 @@ public sealed class SpirvDxcShaderCompiler : IShaderCompiler
             AddRegisterBinding(startInfo, "t0", space, VulkanBindingAbi.BindlessStructuredBufferBinding, VulkanBindingAbi.BindlessSampledImageSet);
         }
 
+        AddRegisterBinding(
+            startInfo,
+            "t0",
+            9,
+            VulkanBindingAbi.BindlessAccelerationStructureBinding,
+            VulkanBindingAbi.BindlessSampledImageSet);
         AddRegisterBinding(startInfo, "u0", 2, VulkanBindingAbi.BindlessUavBinding, VulkanBindingAbi.BindlessUavSet);
     }
 

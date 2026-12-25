@@ -11,6 +11,10 @@ internal unsafe struct AccelerationStructureEntry
     public ulong ResultGpuAddress;
     public ulong ResultSizeBytes;
     public ulong ScratchSizeBytes;
+    public RhiBufferHandle IndexBuffer;
+    public uint VertexCount;
+    public uint VertexStride;
+    public uint IndexCount;
     public uint MaxInstances;
     public BindlessDescriptorIndex BindlessIndex;
     public bool IsTopLevel;

@@ -213,6 +213,7 @@ public sealed unsafe partial class D3D12RhiDevice
                 MappedPtr = mappedPtr,
                 GpuVirtualAddress = gpuVa,
                 SizeBytes = alignedSize,
+                State = initialState,
                 HeapType = desc.HeapType,
                 Usage = desc.Usage,
                 BindlessIndex = bindless,
@@ -251,21 +252,13 @@ public sealed unsafe partial class D3D12RhiDevice
             return;
         }
 
-        if (entry.Resource != null)
-        {
-            if (entry.MappedPtr != null)
-            {
-                entry.Resource->Unmap(0, null);
-                entry.MappedPtr = null;
-            }
-            EnqueueDeferredRelease(
-                (IUnknown*)entry.Resource,
-                bindlessSlotToFree: entry.BindlessIndex.Index,
-                bufferSlotToFree: handle.Value);
-            entry.Resource = null;
-        }
-        entry.GpuVirtualAddress = 0;
         entry.Active = false;
+        if (entry.AccelerationStructureRefCount > 0)
+        {
+            entry.DestroyRequested = true;
+            return;
+        }
+        FinalizeBufferDestroy(handle.Value, ref entry);
     }
     /// <summary>Creates a GPU texture.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "D3D12 resource creation populates the native output pointer.")]

@@ -2,10 +2,11 @@ namespace Aibou.Rhi.Vulkan;
 
 /// <summary>Defines the stable translation from Aibou HLSL registers to Vulkan descriptor bindings.</summary>
 /// <remarks>
-/// ABI version 2 compacts HLSL spaces into three descriptor sets. Set 0 contains the explicit space0 resources:
+/// ABI version 3 compacts HLSL spaces into three descriptor sets. Set 0 contains the explicit space0 resources:
 /// b0..b2 at bindings 0..2, t0..t5 at bindings 16..21, u0..u1 at bindings 32..33, and s0..s5 at bindings 48..53.
 /// Set 1 contains read-only bindless arrays: space1 t0 at binding 0, space3 t0 at binding 1, and spaces4..8 t0
-/// at binding 2. Set 2 contains the space2 u0 bindless UAV array at binding 0. Bindless arrays are bounded to
+/// at binding 2. Space9 t0 is a 16-entry acceleration-structure array at binding 3. Set 2 contains the space2 u0
+/// bindless UAV array at binding 0. Bindless arrays are bounded to
 /// <see cref="MaxBindlessDescriptors"/> descriptors and may be partially populated and updated after binding.
 /// Binding b0 is a dynamic uniform buffer, not a push-constant range, so all 40 DWORDs fit Vulkan's guaranteed limits.
 /// </remarks>
@@ -19,7 +20,7 @@ public static class VulkanBindingAbi
     internal const int ExplicitBufferCount = UnorderedAccessStart + UnorderedAccessCount;
 
     /// <summary>The version included in shader-cache keys and pipeline compatibility checks.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     /// <summary>The descriptor set for explicit HLSL space0 resources.</summary>
     public const uint ExplicitSet = 0;
@@ -38,6 +39,12 @@ public static class VulkanBindingAbi
 
     /// <summary>The shared binding for StructuredBuffer arrays in spaces4 through 8.</summary>
     public const uint BindlessStructuredBufferBinding = 2;
+
+    /// <summary>The binding for the space9 RaytracingAccelerationStructure array.</summary>
+    public const uint BindlessAccelerationStructureBinding = 3;
+
+    /// <summary>The number of bindless ray-tracing acceleration-structure descriptors.</summary>
+    public const uint RayTracingDescriptorCount = 16;
 
     /// <summary>The binding for the space2 RW* bindless array.</summary>
     public const uint BindlessUavBinding = 0;
@@ -64,14 +71,14 @@ public static class VulkanBindingAbi
     public const uint MaxBindlessDescriptors = 4096;
 
     /// <summary>Gets the Vulkan descriptor set for an HLSL register space.</summary>
-    /// <param name="registerSpace">HLSL register space in the range 0 through 8.</param>
+    /// <param name="registerSpace">HLSL register space in the range 0 through 9.</param>
     /// <returns>The compacted Vulkan descriptor set.</returns>
     public static uint GetDescriptorSet(uint registerSpace) => registerSpace switch
     {
         0 => ExplicitSet,
-        1 or 3 or >= 4 and <= 8 => BindlessSampledImageSet,
+        1 or 3 or >= 4 and <= 9 => BindlessSampledImageSet,
         2 => BindlessUavSet,
-        _ => throw new ArgumentOutOfRangeException(nameof(registerSpace), "Vulkan ABI v2 supports HLSL spaces 0 through 8.")
+        _ => throw new ArgumentOutOfRangeException(nameof(registerSpace), "Vulkan ABI v3 supports HLSL spaces 0 through 9.")
     };
 
     /// <summary>Gets a descriptor binding for an HLSL register class and register index in space0.</summary>

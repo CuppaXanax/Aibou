@@ -46,7 +46,7 @@ namespace Aibou.Rhi.D3D12;
 /// <summary>Direct3D 12 implementation of the rendering hardware interface and ray-tracing capability contracts.</summary>
 /// <remarks>Buffer, texture and acceleration-structure tables grow on demand. Descriptor heaps remain bounded;
 /// resource creation throws <see cref="InvalidOperationException"/> if the required descriptors are unavailable.</remarks>
-public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability
+public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCapability, IRhiRayTracingRefitCapability
 {
     internal const int ColorAttachmentLimit = 8;
     private const int FrameSlotCount = 3;
@@ -425,7 +425,8 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         // Slot 6: Root UAV (u1, space0) - Secondary RWStructuredBuffer (Indirect draw args)
         // Slot 7: Descriptor table (u0..u4095, space2) - Bindless UAV texture heap (Hi-Z, compute outputs)
         // Slot 8: Root CBV (b2, space0) - Lighting & GI per-frame constants
-        ReadOnlySpan<uint> bindlessSpaces = [1u, 4u, 5u, 6u, 7u, 8u];
+        // The bindless SRV table also covers t0, space9 for TLAS descriptors.
+        ReadOnlySpan<uint> bindlessSpaces = [1u, 4u, 5u, 6u, 7u, 8u, 9u];
         D3D12_DESCRIPTOR_RANGE* bindlessRanges = stackalloc D3D12_DESCRIPTOR_RANGE[bindlessSpaces.Length];
         for (int r = 0; r < bindlessSpaces.Length; r++)
         {

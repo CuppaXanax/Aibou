@@ -39,6 +39,10 @@ public static class RendererShaderConfiguration
         {
             values["maxShadowedPointLights"] = Number(options.MaxShadowedPointLights);
         }
+        if (options.EnableRayQueries)
+        {
+            values["enableRayQueries"] = Bool(true);
+        }
 
         return new ReadOnlyDictionary<string, string>(values);
     }

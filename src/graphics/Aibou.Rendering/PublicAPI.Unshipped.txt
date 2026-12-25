@@ -1813,3 +1813,155 @@ static Aibou.Rendering.AreaLight.CreateDisk(System.Numerics.Vector3 position, Sy
 static Aibou.Rendering.AreaLight.CreateRectangle(System.Numerics.Vector3 position, System.Numerics.Quaternion orientation, float widthMeters, float heightMeters, float range, float radianceNits, System.Numerics.Vector3 color, int sampleCount = 8) -> Aibou.Rendering.AreaLight
 static Aibou.Rendering.AreaLight.CreateTube(System.Numerics.Vector3 position, System.Numerics.Quaternion orientation, float radiusMeters, float lengthMeters, float range, float radianceNits, System.Numerics.Vector3 color, int sampleCount = 8) -> Aibou.Rendering.AreaLight
 static Aibou.Rendering.LightProfile.ParseIes(string! text) -> Aibou.Rendering.LightProfile!
+Aibou.Rendering.Rays.RayGeometry
+Aibou.Rendering.Rays.RayGeometryPose
+static Aibou.Rendering.Rays.RayGeometryPose.WritePosedVertices(Aibou.Content.Assets.AibouMesh! mesh, in Aibou.Core.Deformation.DeformationFrameData deformation, System.Span<Aibou.Content.Assets.AibouVertex> destination) -> void
+Aibou.Rendering.Rays.CpuRayScene
+Aibou.Rendering.Rays.CpuRayScene.CpuRayScene(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles) -> void
+Aibou.Rendering.Rays.CpuRayScene.Dispose() -> void
+Aibou.Rendering.Rays.CpuRayScene.Occluded(in Aibou.Rendering.Rays.RaySegment ray) -> bool
+Aibou.Rendering.Rays.CpuRayScene.Refit(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles) -> void
+Aibou.Rendering.Rays.CpuRayScene.Trace(in Aibou.Rendering.Rays.RaySegment ray, out Aibou.Rendering.Rays.RayHit hit) -> bool
+Aibou.Rendering.Rays.HardwareRayScene
+Aibou.Rendering.Rays.HardwareRayScene.Dispose() -> void
+Aibou.Rendering.Rays.HardwareRayScene.HardwareRayScene(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles) -> void
+Aibou.Rendering.Rays.HardwareRayScene.Occluded(in Aibou.Rendering.Rays.RaySegment ray) -> bool
+Aibou.Rendering.Rays.HardwareRayScene.Refit(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles) -> void
+Aibou.Rendering.Rays.HardwareRayScene.Trace(in Aibou.Rendering.Rays.RaySegment ray, out Aibou.Rendering.Rays.RayHit hit) -> bool
+Aibou.Rendering.Rays.IRayScene
+Aibou.Rendering.Rays.IRayScene.Occluded(in Aibou.Rendering.Rays.RaySegment ray) -> bool
+Aibou.Rendering.Rays.IRayScene.Refit(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles) -> void
+Aibou.Rendering.Rays.IRayScene.Trace(in Aibou.Rendering.Rays.RaySegment ray, out Aibou.Rendering.Rays.RayHit hit) -> bool
+Aibou.Rendering.Rays.RayAlphaTexture
+Aibou.Rendering.Rays.RayAlphaTexture.Height.get -> int
+Aibou.Rendering.Rays.RayAlphaTexture.MipCount.get -> int
+Aibou.Rendering.Rays.RayAlphaTexture.RayAlphaTexture(int width, int height, System.ReadOnlySpan<float> alpha) -> void
+Aibou.Rendering.Rays.RayAlphaTexture.Sample(System.Numerics.Vector2 uv, float lod) -> float
+Aibou.Rendering.Rays.RayAlphaTexture.Width.get -> int
+Aibou.Rendering.Rays.RayBackend
+Aibou.Rendering.Rays.RayBackend.Cpu = 0 -> Aibou.Rendering.Rays.RayBackend
+Aibou.Rendering.Rays.RayBackend.Hardware = 2 -> Aibou.Rendering.Rays.RayBackend
+Aibou.Rendering.Rays.RayBackend.PreferHardware = 1 -> Aibou.Rendering.Rays.RayBackend
+Aibou.Rendering.Rays.RayHit
+Aibou.Rendering.Rays.RayHit.Alpha.get -> float
+Aibou.Rendering.Rays.RayHit.Alpha.init -> void
+Aibou.Rendering.Rays.RayHit.Barycentrics.get -> System.Numerics.Vector2
+Aibou.Rendering.Rays.RayHit.Barycentrics.init -> void
+Aibou.Rendering.Rays.RayHit.Color.get -> System.Numerics.Vector4
+Aibou.Rendering.Rays.RayHit.Color.init -> void
+Aibou.Rendering.Rays.RayHit.Distance.get -> float
+Aibou.Rendering.Rays.RayHit.Distance.init -> void
+Aibou.Rendering.Rays.RayHit.FrontFace.get -> bool
+Aibou.Rendering.Rays.RayHit.FrontFace.init -> void
+Aibou.Rendering.Rays.RayHit.GeometricNormal.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RayHit.GeometricNormal.init -> void
+Aibou.Rendering.Rays.RayHit.InstanceId.get -> uint
+Aibou.Rendering.Rays.RayHit.InstanceId.init -> void
+Aibou.Rendering.Rays.RayHit.MaterialId.get -> uint
+Aibou.Rendering.Rays.RayHit.MaterialId.init -> void
+Aibou.Rendering.Rays.RayHit.Normal.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RayHit.Normal.init -> void
+Aibou.Rendering.Rays.RayHit.Position.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RayHit.Position.init -> void
+Aibou.Rendering.Rays.RayHit.PrimitiveIndex.get -> uint
+Aibou.Rendering.Rays.RayHit.PrimitiveIndex.init -> void
+Aibou.Rendering.Rays.RayHit.RayHit() -> void
+Aibou.Rendering.Rays.RayHit.Tangent.get -> System.Numerics.Vector4
+Aibou.Rendering.Rays.RayHit.Tangent.init -> void
+Aibou.Rendering.Rays.RayHit.TexCoord.get -> System.Numerics.Vector2
+Aibou.Rendering.Rays.RayHit.TexCoord.init -> void
+Aibou.Rendering.Rays.RayHit.TextureLod.get -> float
+Aibou.Rendering.Rays.RayHit.TextureLod.init -> void
+Aibou.Rendering.Rays.RayHitResolver
+Aibou.Rendering.Rays.RaySceneSnapshot
+Aibou.Rendering.Rays.RaySceneSnapshot.Extract(Aibou.Rendering.RenderScene! scene, Aibou.Content.IContentManager! content, Aibou.Core.Deformation.IDeformationProvider? deformationProvider = null, Aibou.Rendering.Materials.MaterialRegistry? materialRegistry = null) -> void
+Aibou.Rendering.Rays.RaySceneSnapshot.RaySceneSnapshot(int triangleCapacity = 0, int unsupportedCapacity = 0) -> void
+Aibou.Rendering.Rays.RaySceneSnapshot.Triangles.get -> System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle>
+Aibou.Rendering.Rays.RaySceneSnapshot.UnsupportedInstances.get -> System.ReadOnlySpan<Aibou.Rendering.Rays.RaySceneUnsupportedInstance>
+Aibou.Rendering.Rays.RaySceneSnapshot.Version.get -> ulong
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.InstanceId.get -> uint
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.InstanceId.init -> void
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.MaterialId.get -> uint
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.MaterialId.init -> void
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.RaySceneUnsupportedInstance() -> void
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.Reason.get -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.Reason.init -> void
+Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.CustomShader = 4 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.InvalidMaterialHandle = 2 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.InvalidMeshHandle = 0 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.MissingBaseColorTexture = 8 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.MissingDeformation = 10 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.MissingMaterial = 3 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.MissingMesh = 1 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.TransparentBlendMode = 6 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.UnsupportedBaseColorTexture = 9 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.UnsupportedCullMode = 7 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.VertexDisplacement = 5 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySegment
+Aibou.Rendering.Rays.RaySegment.ConeSpread.get -> float
+Aibou.Rendering.Rays.RaySegment.ConeSpread.init -> void
+Aibou.Rendering.Rays.RaySegment.ConeWidth.get -> float
+Aibou.Rendering.Rays.RaySegment.ConeWidth.init -> void
+Aibou.Rendering.Rays.RaySegment.Direction.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RaySegment.Direction.init -> void
+Aibou.Rendering.Rays.RaySegment.MaxDistance.get -> float
+Aibou.Rendering.Rays.RaySegment.MaxDistance.init -> void
+Aibou.Rendering.Rays.RaySegment.MinDistance.get -> float
+Aibou.Rendering.Rays.RaySegment.MinDistance.init -> void
+Aibou.Rendering.Rays.RaySegment.Origin.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RaySegment.Origin.init -> void
+Aibou.Rendering.Rays.RaySegment.RaySegment() -> void
+Aibou.Rendering.Rays.RaySegment.Validate() -> void
+Aibou.Rendering.Rays.RaySurface
+Aibou.Rendering.Rays.RaySurface.Alpha.get -> float
+Aibou.Rendering.Rays.RaySurface.Alpha.init -> void
+Aibou.Rendering.Rays.RaySurface.AlphaCutoff.get -> float
+Aibou.Rendering.Rays.RaySurface.AlphaCutoff.init -> void
+Aibou.Rendering.Rays.RaySurface.MaterialId.get -> uint
+Aibou.Rendering.Rays.RaySurface.MaterialId.init -> void
+Aibou.Rendering.Rays.RaySurface.RaySurface() -> void
+Aibou.Rendering.Rays.RaySurface.Texture.get -> Aibou.Rendering.Rays.RayAlphaTexture?
+Aibou.Rendering.Rays.RaySurface.Texture.init -> void
+Aibou.Rendering.Rays.RaySurface.TwoSided.get -> bool
+Aibou.Rendering.Rays.RaySurface.TwoSided.init -> void
+Aibou.Rendering.Rays.RayTriangle
+Aibou.Rendering.Rays.RayTriangle.A.get -> Aibou.Rendering.Rays.RayVertex
+Aibou.Rendering.Rays.RayTriangle.A.init -> void
+Aibou.Rendering.Rays.RayTriangle.B.get -> Aibou.Rendering.Rays.RayVertex
+Aibou.Rendering.Rays.RayTriangle.B.init -> void
+Aibou.Rendering.Rays.RayTriangle.C.get -> Aibou.Rendering.Rays.RayVertex
+Aibou.Rendering.Rays.RayTriangle.C.init -> void
+Aibou.Rendering.Rays.RayTriangle.InstanceId.get -> uint
+Aibou.Rendering.Rays.RayTriangle.InstanceId.init -> void
+Aibou.Rendering.Rays.RayTriangle.PrimitiveIndex.get -> uint
+Aibou.Rendering.Rays.RayTriangle.PrimitiveIndex.init -> void
+Aibou.Rendering.Rays.RayTriangle.RayTriangle() -> void
+Aibou.Rendering.Rays.RayTriangle.Surface.get -> Aibou.Rendering.Rays.RaySurface
+Aibou.Rendering.Rays.RayTriangle.Surface.init -> void
+Aibou.Rendering.Rays.RayTriangle.Validate() -> void
+Aibou.Rendering.Rays.RayVertex
+Aibou.Rendering.Rays.RayVertex.Color.get -> System.Numerics.Vector4
+Aibou.Rendering.Rays.RayVertex.Color.init -> void
+Aibou.Rendering.Rays.RayVertex.Normal.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RayVertex.Normal.init -> void
+Aibou.Rendering.Rays.RayVertex.Position.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RayVertex.Position.init -> void
+Aibou.Rendering.Rays.RayVertex.RayVertex() -> void
+Aibou.Rendering.Rays.RayVertex.Tangent.get -> System.Numerics.Vector4
+Aibou.Rendering.Rays.RayVertex.Tangent.init -> void
+Aibou.Rendering.Rays.RayVertex.TexCoord.get -> System.Numerics.Vector2
+Aibou.Rendering.Rays.RayVertex.TexCoord.init -> void
+Aibou.Rendering.RendererOptions.EnableRayQueries.get -> bool
+Aibou.Rendering.RendererOptions.EnableRayQueries.set -> void
+Aibou.Rendering.RendererSubsystem.CreateRayScene(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles, Aibou.Rendering.Rays.RayBackend requested, out string? fallbackReason) -> Aibou.Rendering.Rays.IRayScene!
+static Aibou.Rendering.Rays.RayAlphaTexture.TryCreateFromTexture(Aibou.Content.Assets.AibouTexture! texture, out Aibou.Rendering.Rays.RayAlphaTexture? alphaTexture) -> bool
+static Aibou.Rendering.Rays.RayGeometry.WriteTriangles(Aibou.Content.Assets.AibouMesh! mesh, in System.Numerics.Matrix4x4 world, uint instanceId, in Aibou.Rendering.Rays.RaySurface surface, System.Span<Aibou.Rendering.Rays.RayTriangle> destination, System.ReadOnlySpan<Aibou.Content.Assets.AibouVertex> posedVertices = default(System.ReadOnlySpan<Aibou.Content.Assets.AibouVertex>)) -> int
+static Aibou.Rendering.Rays.RayHitResolver.TryResolve(in Aibou.Rendering.Rays.RayTriangle triangle, in Aibou.Rendering.Rays.RaySegment ray, float distance, System.Numerics.Vector2 barycentrics, out Aibou.Rendering.Rays.RayHit hit) -> bool
+Aibou.Rendering.Rays.RayHit.RayHit(uint InstanceId, uint PrimitiveIndex, uint MaterialId, float Distance, System.Numerics.Vector2 Barycentrics, System.Numerics.Vector3 Position, System.Numerics.Vector3 GeometricNormal, System.Numerics.Vector3 Normal, System.Numerics.Vector4 Tangent, System.Numerics.Vector2 TexCoord, System.Numerics.Vector4 Color, bool FrontFace, float TextureLod, float Alpha) -> void
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.RaySceneUnsupportedInstance(uint InstanceId, uint MaterialId, Aibou.Rendering.Rays.RaySceneUnsupportedReason Reason) -> void
+Aibou.Rendering.Rays.RaySegment.RaySegment(System.Numerics.Vector3 Origin, System.Numerics.Vector3 Direction, float MinDistance, float MaxDistance, float ConeWidth = 0, float ConeSpread = 0) -> void
+Aibou.Rendering.Rays.RaySurface.RaySurface(uint MaterialId, float Alpha = 1, float AlphaCutoff = 0, bool TwoSided = false, Aibou.Rendering.Rays.RayAlphaTexture? Texture = null) -> void
+Aibou.Rendering.Rays.RayTriangle.RayTriangle(uint InstanceId, uint PrimitiveIndex, Aibou.Rendering.Rays.RayVertex A, Aibou.Rendering.Rays.RayVertex B, Aibou.Rendering.Rays.RayVertex C, Aibou.Rendering.Rays.RaySurface Surface) -> void
+Aibou.Rendering.Rays.RayVertex.RayVertex(System.Numerics.Vector3 Position, System.Numerics.Vector3 Normal, System.Numerics.Vector4 Tangent, System.Numerics.Vector2 TexCoord, System.Numerics.Vector4 Color) -> void

@@ -13,6 +13,7 @@ using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.PostProcess;
+using Aibou.Rendering.Rays;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
@@ -93,6 +94,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     /// <summary>Staged instances left to vertex skinning because of the cache vertex or dispatch limit.</summary>
     public int SkinCacheCapacityFallbacksLastFrame => SkinCache?.CapacityFallbacksLastFrame ?? 0;
     internal RendererMetrics Metrics => _metrics;
+    internal IDeformationProvider? DeformationProvider => _deformationProvider;
     internal void CreateSkinCache()
     {
         if (_compiler is not null)
@@ -126,6 +128,49 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public RenderPresentation Presentation => new(_options.Width, _options.Height, _options.RenderWidth, _options.RenderHeight);
     /// <summary>Gets the RHI device.</summary>
     public IRhiDevice RhiDevice => _device;
+
+    /// <summary>
+    /// Creates a caller-owned acceleration structure. Hardware queries use synchronous device frames;
+    /// issue them between rendered frames, not inside render passes. Missing archive entries never fall back.
+    /// </summary>
+    public IRayScene CreateRayScene(ReadOnlySpan<RayTriangle> triangles, RayBackend requested, out string? fallbackReason)
+    {
+        fallbackReason = null;
+        if (requested == RayBackend.Cpu)
+        {
+            return new CpuRayScene(triangles);
+        }
+
+        if (requested is not (RayBackend.PreferHardware or RayBackend.Hardware))
+        {
+            throw new ArgumentOutOfRangeException(nameof(requested));
+        }
+
+        var caps = _device.Capabilities;
+        if (!caps.SupportsRayTracing || _device is not IRhiRayTracingRefitCapability)
+        {
+            fallbackReason = $"{_device.BackendName} on {caps.AdapterName} does not support refittable inline ray queries.";
+        }
+        else if (caps.BindlessTier < 1 || caps.ShaderModelMajor < 6 || (caps.ShaderModelMajor == 6 && caps.ShaderModelMinor < 6))
+        {
+            fallbackReason = "Hardware ray queries require bindless resources and Shader Model 6.6.";
+        }
+        else if (_compiler is null)
+        {
+            fallbackReason = "Hardware ray queries require a shader compiler or archive.";
+        }
+        else
+        {
+            return new HardwareRayScene(_device, _compiler, triangles);
+        }
+
+        if (requested == RayBackend.Hardware)
+        {
+            throw new NotSupportedException(fallbackReason);
+        }
+
+        return new CpuRayScene(triangles);
+    }
     /// <summary>Gets per-instance frame timing, allocation, draw, pipeline, and GPU residency metrics.</summary>
     public RendererMetrics RendererMetrics => _metrics;
 

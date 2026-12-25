@@ -45,6 +45,8 @@ namespace Aibou.Rhi.D3D12;
 
 public sealed unsafe partial class D3D12RhiDevice
 {
+    private const int RayTracingBarrierCapacity = 2;
+
     /// <summary>Creates a bottom-level ray-tracing acceleration structure.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1508:Avoid dead conditional code", Justification = "COM QueryInterface populates cmd4 via address-of (&).")]
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "ID3D12Device5 and ID3D12GraphicsCommandList4 are dynamically obtained via COM QueryInterface after RaytracingTier detection.")]
@@ -59,16 +61,35 @@ public sealed unsafe partial class D3D12RhiDevice
         {
             throw new NotSupportedException("D3D12 adapter does not support DXR 1.1 ray tracing.");
         }
-        if (!vertexBuffer.IsValid || !indexBuffer.IsValid || vertexCount == 0 || indexCount == 0 || vertexStride == 0)
+        if (!vertexBuffer.IsValid || !indexBuffer.IsValid || vertexCount == 0 ||
+            indexCount < 3 || indexCount % 3 != 0 || vertexStride < 3 * sizeof(float))
         {
-            throw new ArgumentException("Valid non-empty vertex and index buffers are required to build a BLAS.");
+            throw new ArgumentException("Valid triangle vertex and index buffers with at least one triangle are required to build a BLAS.");
         }
 
+        if (vertexBuffer.Value >= _buffers.HandleLimit || indexBuffer.Value >= _buffers.HandleLimit)
+        {
+            throw new ArgumentException("Vertex or index buffer handle is out of range.");
+        }
         ref readonly var vb = ref _buffers[vertexBuffer.Value];
         ref readonly var ib = ref _buffers[indexBuffer.Value];
         if (!vb.Active || !ib.Active)
         {
             throw new InvalidOperationException("Vertex or index buffer handle is inactive.");
+        }
+        if ((vb.Usage & RhiBufferUsage.Vertex) == 0 || (ib.Usage & RhiBufferUsage.Index) == 0)
+        {
+            throw new ArgumentException("The BLAS input buffers must have Vertex and Index usage respectively.");
+        }
+        if (vb.HeapType == RhiHeapType.Readback || ib.HeapType == RhiHeapType.Readback)
+        {
+            throw new ArgumentException("Readback buffers cannot be used as BLAS geometry inputs.");
+        }
+        ulong requiredVertexBytes = checked(((ulong)vertexCount - 1) * vertexStride + 3 * sizeof(float));
+        ulong requiredIndexBytes = checked((ulong)indexCount * sizeof(uint));
+        if (vb.SizeBytes < requiredVertexBytes || ib.SizeBytes < requiredIndexBytes)
+        {
+            throw new ArgumentException("The BLAS vertex or index range exceeds its buffer size.");
         }
 
         var geomDesc = new D3D12_RAYTRACING_GEOMETRY_DESC
@@ -97,7 +118,8 @@ public sealed unsafe partial class D3D12RhiDevice
         var inputs = new D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS
         {
             Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE.D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL,
-            Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS.D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE,
+            Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS.D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE |
+                D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS.D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE,
             NumDescs = 1,
             DescsLayout = D3D12_ELEMENTS_LAYOUT.D3D12_ELEMENTS_LAYOUT_ARRAY,
             Anonymous = new D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS._Anonymous_e__Union
@@ -110,12 +132,21 @@ public sealed unsafe partial class D3D12RhiDevice
         _device5->GetRaytracingAccelerationStructurePrebuildInfo(&inputs, &prebuild);
 
         ulong resultSize = (System.Math.Max(256UL, prebuild.ResultDataMaxSizeInBytes) + 255UL) & ~255UL;
-        ulong scratchSize = (System.Math.Max(256UL, prebuild.ScratchDataSizeInBytes) + 255UL) & ~255UL;
+        ulong scratchSize = (System.Math.Max(256UL,
+            System.Math.Max(prebuild.ScratchDataSizeInBytes, prebuild.UpdateScratchDataSizeInBytes)) + 255UL) & ~255UL;
+        D3D12_RESOURCE_STATES vertexOriginalState = vb.State;
+        D3D12_RESOURCE_STATES indexOriginalState = ib.State;
+        ID3D12Resource* vertexResource = vb.Resource;
+        ID3D12Resource* indexResource = ib.Resource;
+        bool transitionVertex = (vertexOriginalState & D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE) == 0;
+        bool transitionIndex = (indexOriginalState & D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE) == 0 &&
+            vertexBuffer != indexBuffer;
 
         ID3D12Resource* resultBuffer = null;
         ID3D12Resource* scratchBuffer = null;
         uint id = 0;
         bool tableSlotAllocated = false;
+        bool indexBufferRetained = false;
         try
         {
             resultBuffer = CreateRawBufferResource(
@@ -149,6 +180,23 @@ public sealed unsafe partial class D3D12RhiDevice
                 Marshal.ThrowExceptionForHR(cmd->QueryInterface(&cl4Guid, (void**)&cmd4));
                 try
                 {
+                    D3D12_RESOURCE_BARRIER* inputBarriers = stackalloc D3D12_RESOURCE_BARRIER[RayTracingBarrierCapacity];
+                    uint inputBarrierCount = 0;
+                    if (transitionVertex)
+                    {
+                        inputBarriers[inputBarrierCount++] = CreateBufferTransition(
+                            vertexResource, vertexOriginalState, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    }
+                    if (transitionIndex)
+                    {
+                        inputBarriers[inputBarrierCount++] = CreateBufferTransition(
+                            indexResource, indexOriginalState, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    }
+                    if (inputBarrierCount > 0)
+                    {
+                        cmd->ResourceBarrier(inputBarrierCount, inputBarriers);
+                    }
+
                     var toUav = new D3D12_RESOURCE_BARRIER
                     {
                         Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
@@ -172,7 +220,35 @@ public sealed unsafe partial class D3D12RhiDevice
                             UAV = new D3D12_RESOURCE_UAV_BARRIER { pResource = resultBuffer }
                         }
                     };
-                    cmd->ResourceBarrier(1, &uavBarrier);
+                    D3D12_RESOURCE_BARRIER scratchUavBarrier = new()
+                    {
+                        Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_UAV,
+                        Anonymous = new D3D12_RESOURCE_BARRIER._Anonymous_e__Union
+                        {
+                            UAV = new D3D12_RESOURCE_UAV_BARRIER { pResource = scratchBuffer }
+                        }
+                    };
+                    D3D12_RESOURCE_BARRIER* resultBarriers = stackalloc D3D12_RESOURCE_BARRIER[RayTracingBarrierCapacity];
+                    resultBarriers[0] = uavBarrier;
+                    resultBarriers[1] = scratchUavBarrier;
+                    cmd->ResourceBarrier(2, resultBarriers);
+
+                    D3D12_RESOURCE_BARRIER* restoreBarriers = stackalloc D3D12_RESOURCE_BARRIER[RayTracingBarrierCapacity];
+                    uint restoreBarrierCount = 0;
+                    if (transitionVertex)
+                    {
+                        restoreBarriers[restoreBarrierCount++] = CreateBufferTransition(
+                            vertexResource, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, vertexOriginalState);
+                    }
+                    if (transitionIndex)
+                    {
+                        restoreBarriers[restoreBarrierCount++] = CreateBufferTransition(
+                            indexResource, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, indexOriginalState);
+                    }
+                    if (restoreBarrierCount > 0)
+                    {
+                        cmd->ResourceBarrier(restoreBarrierCount, restoreBarriers);
+                    }
                 }
                 finally
                 {
@@ -183,27 +259,32 @@ public sealed unsafe partial class D3D12RhiDevice
                 }
             });
 
-            ReleaseGpuResource((IUnknown*)scratchBuffer);
-            scratchBuffer = null;
-
+            RetainBufferForAccelerationStructure(indexBuffer);
+            indexBufferRetained = true;
             id = _accelStructures.Allocate();
             tableSlotAllocated = true;
             _accelStructures[id] = new AccelerationStructureEntry
             {
                 ResultBuffer = resultBuffer,
-                ScratchBuffer = null,
+                ScratchBuffer = scratchBuffer,
                 InstanceBuffer = null,
                 InstanceMappedPtr = null,
                 ResultGpuAddress = resultGpuVa,
                 ResultSizeBytes = resultSize,
-                ScratchSizeBytes = 0,
+                ScratchSizeBytes = scratchSize,
                 MaxInstances = 0,
+                IndexBuffer = indexBuffer,
+                VertexCount = vertexCount,
+                VertexStride = vertexStride,
+                IndexCount = indexCount,
                 BindlessIndex = BindlessDescriptorIndex.Invalid,
                 IsTopLevel = false,
                 Active = true
             };
             resultBuffer = null;
+            scratchBuffer = null;
             tableSlotAllocated = false;
+            indexBufferRetained = false;
             return new RhiAccelerationStructureHandle(id);
         }
         catch
@@ -211,6 +292,10 @@ public sealed unsafe partial class D3D12RhiDevice
             if (tableSlotAllocated)
             {
                 _accelStructures.Release(id);
+            }
+            if (indexBufferRetained)
+            {
+                ReleaseBufferFromAccelerationStructure(indexBuffer);
             }
 
             if (scratchBuffer != null)
@@ -226,6 +311,213 @@ public sealed unsafe partial class D3D12RhiDevice
             throw;
         }
     }
+    /// <summary>Records a DXR update build for an existing bottom-level acceleration structure.</summary>
+    /// <exception cref="ArgumentException">The BLAS or vertex-buffer description is invalid.</exception>
+    /// <exception cref="InvalidOperationException">The BLAS or one of its input buffers is inactive.</exception>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "ID3D12GraphicsCommandList4 is dynamically obtained via COM QueryInterface after RaytracingTier detection.")]
+    public void RefitBottomLevelAS(
+        IRhiCommandList commandList,
+        RhiAccelerationStructureHandle blas,
+        RhiBufferHandle vertexBuffer,
+        uint vertexCount,
+        uint vertexStride)
+    {
+        ArgumentNullException.ThrowIfNull(commandList);
+        if (_device5 == null || !Capabilities.SupportsRayTracing)
+        {
+            throw new NotSupportedException("D3D12 adapter does not support DXR 1.1 ray tracing.");
+        }
+        if (!blas.IsValid || blas.Value >= _accelStructures.HandleLimit)
+        {
+            throw new ArgumentException("Invalid BLAS handle.", nameof(blas));
+        }
+
+        ref var entry = ref _accelStructures[blas.Value];
+        if (!entry.Active || entry.IsTopLevel)
+        {
+            throw new InvalidOperationException("Handle does not refer to an active BLAS.");
+        }
+        if (entry.ScratchBuffer == null)
+        {
+            throw new InvalidOperationException("The BLAS does not have an update scratch buffer.");
+        }
+        if (!vertexBuffer.IsValid || vertexBuffer.Value >= _buffers.HandleLimit)
+        {
+            throw new ArgumentException("Invalid vertex buffer handle.", nameof(vertexBuffer));
+        }
+        if (vertexCount != entry.VertexCount || vertexStride != entry.VertexStride)
+        {
+            throw new ArgumentException("A BLAS refit must preserve its original vertex count and stride.");
+        }
+
+        ref readonly var vb = ref _buffers[vertexBuffer.Value];
+        if (!vb.Active)
+        {
+            throw new InvalidOperationException("Vertex buffer handle is inactive.");
+        }
+        if (vb.HeapType == RhiHeapType.Readback)
+        {
+            throw new ArgumentException("A readback buffer cannot be used as a refit vertex buffer.", nameof(vertexBuffer));
+        }
+        if ((vb.Usage & RhiBufferUsage.Vertex) == 0)
+        {
+            throw new ArgumentException("The refit vertex buffer must have Vertex usage.", nameof(vertexBuffer));
+        }
+        ulong requiredVertexBytes = checked(((ulong)vertexCount - 1) * vertexStride + 3 * sizeof(float));
+        if (vb.SizeBytes < requiredVertexBytes)
+        {
+            throw new ArgumentException("The refit vertex range exceeds its buffer size.", nameof(vertexBuffer));
+        }
+
+        RhiBufferHandle indexBuffer = entry.IndexBuffer;
+        if (!indexBuffer.IsValid || indexBuffer.Value >= _buffers.HandleLimit)
+        {
+            throw new InvalidOperationException("The BLAS index buffer is no longer available.");
+        }
+        ref readonly var ib = ref _buffers[indexBuffer.Value];
+        if (!ib.Active || ib.HeapType == RhiHeapType.Readback || (ib.Usage & RhiBufferUsage.Index) == 0 ||
+            ib.SizeBytes < checked((ulong)entry.IndexCount * sizeof(uint)))
+        {
+            throw new InvalidOperationException("The BLAS index buffer is inactive or no longer valid.");
+        }
+
+        if (commandList is not D3D12CommandList d3dList ||
+            !d3dList.BelongsTo(this) ||
+            !d3dList.IsOpen ||
+            d3dList.QueueType == RhiQueueType.Transfer)
+        {
+            throw new ArgumentException("The command list must be an open graphics or compute list from this D3D12 device.", nameof(commandList));
+        }
+        if (d3dList.Native4 == null)
+        {
+            throw new NotSupportedException("Command list does not support ID3D12GraphicsCommandList4.");
+        }
+
+        const D3D12_RESOURCE_STATES buildInputState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        D3D12_RESOURCE_STATES vertexOriginalState = vb.State;
+        D3D12_RESOURCE_STATES indexOriginalState = ib.State;
+        bool transitionVertex = (vertexOriginalState & buildInputState) == 0;
+        bool transitionIndex = (indexOriginalState & buildInputState) == 0 && indexBuffer != vertexBuffer;
+        D3D12_RESOURCE_BARRIER* inputBarriers = stackalloc D3D12_RESOURCE_BARRIER[RayTracingBarrierCapacity];
+        uint inputBarrierCount = 0;
+        if (transitionVertex)
+        {
+            inputBarriers[inputBarrierCount++] = CreateBufferTransition(vb.Resource, vertexOriginalState, buildInputState);
+        }
+        if (transitionIndex)
+        {
+            inputBarriers[inputBarrierCount++] = CreateBufferTransition(ib.Resource, indexOriginalState, buildInputState);
+        }
+        if (inputBarrierCount > 0)
+        {
+            d3dList.Native->ResourceBarrier(inputBarrierCount, inputBarriers);
+            if (transitionVertex)
+            {
+                SetBufferState(vertexBuffer, buildInputState);
+            }
+            if (transitionIndex)
+            {
+                SetBufferState(indexBuffer, buildInputState);
+            }
+        }
+
+        var geomDesc = new D3D12_RAYTRACING_GEOMETRY_DESC
+        {
+            Type = D3D12_RAYTRACING_GEOMETRY_TYPE.D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES,
+            Flags = D3D12_RAYTRACING_GEOMETRY_FLAGS.D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE,
+            Anonymous = new D3D12_RAYTRACING_GEOMETRY_DESC._Anonymous_e__Union
+            {
+                Triangles = new D3D12_RAYTRACING_GEOMETRY_TRIANGLES_DESC
+                {
+                    Transform3x4 = 0,
+                    IndexFormat = DXGI_FORMAT_R32_UINT,
+                    VertexFormat = DXGI_FORMAT_R32G32B32_FLOAT,
+                    IndexCount = entry.IndexCount,
+                    VertexCount = vertexCount,
+                    IndexBuffer = ib.GpuVirtualAddress,
+                    VertexBuffer = new D3D12_GPU_VIRTUAL_ADDRESS_AND_STRIDE
+                    {
+                        StartAddress = vb.GpuVirtualAddress,
+                        StrideInBytes = vertexStride
+                    }
+                }
+            }
+        };
+        var buildDesc = new D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC
+        {
+            DestAccelerationStructureData = entry.ResultGpuAddress,
+            SourceAccelerationStructureData = entry.ResultGpuAddress,
+            ScratchAccelerationStructureData = entry.ScratchBuffer->GetGPUVirtualAddress(),
+            Inputs = new D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS
+            {
+                Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE.D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL,
+                Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS.D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE |
+                    D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS.D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE |
+                    D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS.D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE,
+                NumDescs = 1,
+                DescsLayout = D3D12_ELEMENTS_LAYOUT.D3D12_ELEMENTS_LAYOUT_ARRAY,
+                Anonymous = new D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS._Anonymous_e__Union
+                {
+                    pGeometryDescs = &geomDesc
+                }
+            }
+        };
+
+        D3D12_RESOURCE_BARRIER* orderingBarriers = stackalloc D3D12_RESOURCE_BARRIER[RayTracingBarrierCapacity];
+        orderingBarriers[0] = new D3D12_RESOURCE_BARRIER
+        {
+            Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_UAV,
+            Anonymous = new D3D12_RESOURCE_BARRIER._Anonymous_e__Union
+            {
+                UAV = new D3D12_RESOURCE_UAV_BARRIER { pResource = entry.ResultBuffer }
+            }
+        };
+        orderingBarriers[1] = new D3D12_RESOURCE_BARRIER
+        {
+            Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_UAV,
+            Anonymous = new D3D12_RESOURCE_BARRIER._Anonymous_e__Union
+            {
+                UAV = new D3D12_RESOURCE_UAV_BARRIER { pResource = entry.ScratchBuffer }
+            }
+        };
+        d3dList.Native->ResourceBarrier(2, orderingBarriers);
+        d3dList.Native4->BuildRaytracingAccelerationStructure(&buildDesc, 0, null);
+        d3dList.Native->ResourceBarrier(2, orderingBarriers);
+
+        D3D12_RESOURCE_BARRIER* restoreBarriers = stackalloc D3D12_RESOURCE_BARRIER[RayTracingBarrierCapacity];
+        uint restoreBarrierCount = 0;
+        if (transitionVertex)
+        {
+            restoreBarriers[restoreBarrierCount++] = CreateBufferTransition(vb.Resource, buildInputState, vertexOriginalState);
+            SetBufferState(vertexBuffer, vertexOriginalState);
+        }
+        if (transitionIndex)
+        {
+            restoreBarriers[restoreBarrierCount++] = CreateBufferTransition(ib.Resource, buildInputState, indexOriginalState);
+            SetBufferState(indexBuffer, indexOriginalState);
+        }
+        if (restoreBarrierCount > 0)
+        {
+            d3dList.Native->ResourceBarrier(restoreBarrierCount, restoreBarriers);
+        }
+    }
+
+    private static D3D12_RESOURCE_BARRIER CreateBufferTransition(
+        ID3D12Resource* resource,
+        D3D12_RESOURCE_STATES stateBefore,
+        D3D12_RESOURCE_STATES stateAfter)
+        => new()
+        {
+            Type = D3D12_RESOURCE_BARRIER_TYPE.D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+            Transition = new D3D12_RESOURCE_TRANSITION_BARRIER
+            {
+                pResource = resource,
+                Subresource = TerraFX.Interop.DirectX.D3D12.D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                StateBefore = stateBefore,
+                StateAfter = stateAfter
+            }
+        };
+
     /// <summary>Creates a top-level ray-tracing acceleration structure.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1508:Avoid dead conditional code", Justification = "Native resource outputs are conditionally populated and transferred into the handle table.")]
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "ID3D12Device5 is dynamically obtained via COM QueryInterface after RaytracingTier detection.")]
@@ -510,6 +802,11 @@ public sealed unsafe partial class D3D12RhiDevice
             {
                 entry.InstanceBuffer->Unmap(0, null);
                 entry.InstanceMappedPtr = null;
+            }
+            if (!entry.IsTopLevel && entry.IndexBuffer.IsValid)
+            {
+                ReleaseBufferFromAccelerationStructure(entry.IndexBuffer);
+                entry.IndexBuffer = RhiBufferHandle.Invalid;
             }
             EnqueueDeferredRelease((IUnknown*)entry.InstanceBuffer);
             entry.InstanceBuffer = null;

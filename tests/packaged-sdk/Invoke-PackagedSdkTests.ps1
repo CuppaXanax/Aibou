@@ -245,7 +245,10 @@ function Invoke-PackageReplay {
             'physicalStudioWildcardDelta', 'physicalStudioEditLumaBefore',
             'physicalStudioEditLumaAfter', 'physicalStudioEditDelta',
             'physicalStudioPipelineCountBeforeEdit', 'physicalStudioPipelineCountAfterEdit',
-            'physicalStudioVariantCount', 'physicalStudioCapture'
+            'physicalStudioVariantCount', 'physicalStudioCapture',
+            'physicalRayCpuStatus', 'physicalRayCpuInitialDistance', 'physicalRayCpuMovedDistance',
+            'physicalRayCpuAlphaRejected', 'physicalRayHardwareStatus',
+            'physicalRayHardwareUnavailableReason'
         )
         $missingPhysicalProperties = @(
             $requiredPhysicalProperties | Where-Object { !$result.PSObject.Properties[$_] }
@@ -263,7 +266,7 @@ function Invoke-PackageReplay {
             'physicalStudioWildcardDelta', 'physicalStudioEditLumaBefore',
             'physicalStudioEditLumaAfter', 'physicalStudioEditDelta',
             'physicalStudioPipelineCountBeforeEdit', 'physicalStudioPipelineCountAfterEdit',
-            'physicalStudioVariantCount'
+            'physicalStudioVariantCount', 'physicalRayCpuInitialDistance', 'physicalRayCpuMovedDistance'
         )
         foreach ($property in $numericPhysicalProperties) {
             $value = $result.$property
@@ -286,8 +289,35 @@ function Invoke-PackageReplay {
             $result.physicalStudioSpotMaskLeak -gt 0.01 -or
             $result.physicalStudioWildcardDelta -lt 0.01 -or
             $result.physicalStudioEditDelta -lt 0.01 -or
-            $result.physicalStudioCapture -ne 'pre-exposure HDR HALF pixels') {
-            throw "$Scenario physical acceptance JSON failed its R1/R2 evidence checks: $($result | ConvertTo-Json -Compress)"
+            $result.physicalStudioCapture -ne 'pre-exposure HDR HALF pixels' -or
+            $result.physicalRayCpuStatus -ne 'passed' -or
+            [Math]::Abs($result.physicalRayCpuInitialDistance - 2) -gt 0.0001 -or
+            [Math]::Abs($result.physicalRayCpuMovedDistance - 3) -gt 0.0001 -or
+            !$result.physicalRayCpuAlphaRejected -or
+            $result.physicalRayHardwareStatus -notin @('passed', 'unavailable') -or
+            ($result.physicalRayHardwareStatus -eq 'unavailable' -and
+                [string]::IsNullOrWhiteSpace([string]$result.physicalRayHardwareUnavailableReason))) {
+            throw "$Scenario physical acceptance JSON failed its R1/R2/R3 evidence checks: $($result | ConvertTo-Json -Compress)"
+        }
+        if ($result.physicalRayHardwareStatus -eq 'passed') {
+            foreach ($property in @('physicalRayHardwareInitialDistance', 'physicalRayHardwareMovedDistance')) {
+                $value = $result.$property
+                if (($value -isnot [double] -and $value -isnot [long] -and $value -isnot [int]) -or
+                    ![double]::IsFinite([double]$value)) {
+                    throw "$Scenario hardware ray field '$property' is not a finite number."
+                }
+            }
+            if ([Math]::Abs($result.physicalRayHardwareInitialDistance - $result.physicalRayCpuInitialDistance) -gt 0.0001 -or
+                [Math]::Abs($result.physicalRayHardwareMovedDistance - $result.physicalRayCpuMovedDistance) -gt 0.0001 -or
+                !$result.physicalRayHardwareAlphaRejected -or
+                ![string]::IsNullOrEmpty([string]$result.physicalRayHardwareUnavailableReason)) {
+                throw "$Scenario physical acceptance JSON failed hardware/CPU ray parity checks: $($result | ConvertTo-Json -Compress)"
+            }
+        }
+        elseif ($result.PSObject.Properties['physicalRayHardwareInitialDistance'] -or
+            $result.PSObject.Properties['physicalRayHardwareMovedDistance'] -or
+            $result.PSObject.Properties['physicalRayHardwareAlphaRejected']) {
+            throw "$Scenario unavailable hardware ray evidence must not claim hardware query results."
         }
     }
     return $result
@@ -526,6 +556,7 @@ if ($SurfaceReplay) {
             throw "Physical acceptance requires a renderer profile in $shaderConfigurationPath."
         }
         $shaderConfiguration.renderer.enableSky = $true
+        $shaderConfiguration.renderer | Add-Member -NotePropertyName enableRayQueries -NotePropertyValue $true -Force
         Set-Content -Path $shaderConfigurationPath `
             -Value ($shaderConfiguration | ConvertTo-Json -Depth 8 -Compress) -Encoding utf8
     }
@@ -631,6 +662,11 @@ if ($PhysicalAcceptance) {
         backend = $Backend
         packageVersion = $version
         paths = @('normal-publish', 'no-build-publish', 'trimmed-publish', 'aot-publish')
+        rayParity = [ordered]@{
+            cpuStatus = [string]$publishedResults[0].physicalRayCpuStatus
+            hardwareStatus = [string]$publishedResults[0].physicalRayHardwareStatus
+            hardwareUnavailableReason = [string]$publishedResults[0].physicalRayHardwareUnavailableReason
+        }
         replays = @($publishedResults)
     }
     Set-Content -Path (Join-Path $scenarioRoot 'physical-acceptance-summary.json') `
@@ -642,10 +678,20 @@ if ($PhysicalAcceptance) {
         $verifiedPhysicalSummary.platform -ne $Platform -or
         $verifiedPhysicalSummary.backend -ne $Backend -or
         (@($verifiedPhysicalSummary.paths) -join '|') -ne ($expectedPhysicalPaths -join '|') -or
-        @($verifiedPhysicalSummary.replays).Count -ne 4) {
+        @($verifiedPhysicalSummary.replays).Count -ne 4 -or
+        $verifiedPhysicalSummary.rayParity.cpuStatus -ne 'passed' -or
+        $verifiedPhysicalSummary.rayParity.hardwareStatus -notin @('passed', 'unavailable') -or
+        ($verifiedPhysicalSummary.rayParity.hardwareStatus -eq 'unavailable' -and
+            [string]::IsNullOrWhiteSpace([string]$verifiedPhysicalSummary.rayParity.hardwareUnavailableReason))) {
         throw "Physical acceptance summary JSON did not preserve all four replay paths: $($verifiedPhysicalSummary | ConvertTo-Json -Compress)"
     }
-    Write-Host "Windows R1/R2 physical renderer acceptance passed: four compiler-free HDR replays, studio-light probes, and verified JSON outputs."
+    $expectedRayParityStatus = [string]$verifiedPhysicalSummary.rayParity.hardwareStatus
+    if (@($verifiedPhysicalSummary.replays | Where-Object {
+        $_.physicalRayCpuStatus -ne 'passed' -or $_.physicalRayHardwareStatus -ne $expectedRayParityStatus
+    }).Count -gt 0) {
+        throw "Physical acceptance replay paths reported inconsistent R3 ray parity evidence."
+    }
+    Write-Host "Windows R1/R2/R3 physical renderer acceptance passed: four compiler-free HDR replays, studio-light probes, ray-query refit parity, and verified JSON outputs."
     return
 }
 

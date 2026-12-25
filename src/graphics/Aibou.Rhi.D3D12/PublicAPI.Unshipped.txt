@@ -73,3 +73,4 @@ override Aibou.Rhi.D3D12.HlslGraphEmitter.Language.get -> Aibou.Rhi.Shaders.Grap
 override Aibou.Rhi.D3D12.HlslGraphEmitter.Lighting(System.Text.StringBuilder! sb, in Aibou.Rhi.Shaders.Graph.ShaderNode node, string?[]! names) -> void
 static Aibou.Rhi.D3D12.D3D12HostExtensions.UseD3D12Rhi(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Rhi.D3D12.D3D12RhiOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
 Aibou.Rhi.D3D12.D3D12RhiDevice.UploadCompressedTextureMip(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> blocks, uint width, uint height, uint mipLevel) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.RefitBottomLevelAS(Aibou.Rhi.IRhiCommandList! commandList, Aibou.Rhi.RhiAccelerationStructureHandle blas, Aibou.Rhi.RhiBufferHandle vertexBuffer, uint vertexCount, uint vertexStride) -> void

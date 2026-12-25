@@ -65,6 +65,11 @@ public static class RendererBuiltInShaderRequests
         requests.AddRange(UiOverlay(target, overrides, fallback));
         requests.AddRange(SpriteBatch(target, overrides, fallback));
         requests.Add(SpriteBatchUInt(target));
+        if (options.EnableRayQueries && tier.RayTracing && tier.ShaderModel66 && target.IsHlsl)
+        {
+            requests.Add(HardwareRayQueryShader.Module.CreateShaderCompileRequest(
+                target, HardwareRayQueryShader.Entries.HardwareRayQueryCS, "AibouHardwareRayQueryCS"));
+        }
         RendererPassPlan plan = RendererPassPlan.Create(options, tier, compilerAvailable: true, target);
         if (!plan.Contains(RendererPassFlags.MainGeometry))
         {

@@ -8,6 +8,7 @@ using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
+using Aibou.Rendering.Rays;
 using Aibou.Rhi;
 using PackagedSdkReplay.Library;
 using PackagedSdkReplay.M3Library;
@@ -77,6 +78,7 @@ using var host = builder.UsePackagedShaderArchive(archiveBytes).AddContentSystem
     o.EnableTemporalJitter = o.EnableSsao = o.EnableProbeGi = false;
 #if REPLAY_PHYSICAL_ACCEPTANCE
     o.EnableSky = true;
+    o.EnableRayQueries = true;
 #else
     o.EnableSky = false;
 #endif
@@ -392,6 +394,137 @@ if (!packagedArchive.Metadata.RendererOptions.TryGetValue("enableSky", out strin
     enableSky != "true")
 {
     throw new InvalidOperationException("The physical replay archive profile does not include the sky/IBL pass.");
+}
+if (!packagedArchive.Metadata.RendererOptions.TryGetValue("enableRayQueries", out string? enableRayQueries) ||
+    enableRayQueries != "true")
+{
+    throw new InvalidOperationException("The physical replay archive profile does not include ray queries.");
+}
+
+static RayTriangle CreatePhysicalRayTriangle(float z, float alpha)
+{
+    RayVertex Vertex(float x, float y) => new(
+        new Vector3(x, y, z),
+        Vector3.UnitZ,
+        new Vector4(1f, 0f, 0f, 1f),
+        Vector2.Zero,
+        Vector4.One);
+
+    return new RayTriangle(
+        41,
+        7,
+        Vertex(-1f, -1f),
+        Vertex(1f, -1f),
+        Vertex(0f, 1f),
+        new RaySurface(13, alpha, 0.5f, TwoSided: true));
+}
+
+static void AssertPhysicalRayHit(string label, bool found, in RayHit hit, float expectedDistance)
+{
+    if (!found ||
+        hit.InstanceId != 41 ||
+        hit.PrimitiveIndex != 7 ||
+        hit.MaterialId != 13 ||
+        MathF.Abs(hit.Distance - expectedDistance) > 1e-4f)
+    {
+        throw new InvalidOperationException(
+            $"{label} ray hit did not match the moved triangle: found={found}, " +
+            $"instance={hit.InstanceId}, primitive={hit.PrimitiveIndex}, material={hit.MaterialId}, " +
+            $"distance={hit.Distance:F6}, expected={expectedDistance:F6}.");
+    }
+}
+
+static void AssertPhysicalRayParity(string label, in RayHit expected, in RayHit actual)
+{
+    if (expected.InstanceId != actual.InstanceId ||
+        expected.PrimitiveIndex != actual.PrimitiveIndex ||
+        expected.MaterialId != actual.MaterialId ||
+        MathF.Abs(expected.Distance - actual.Distance) > 1e-4f ||
+        Vector2.Distance(expected.Barycentrics, actual.Barycentrics) > 1e-4f ||
+        Vector3.Distance(expected.Position, actual.Position) > 1e-4f)
+    {
+        throw new InvalidOperationException(
+            $"{label} ray hit differed from the CPU result: " +
+            $"distance {expected.Distance:F6}/{actual.Distance:F6}, " +
+            $"instance {expected.InstanceId}/{actual.InstanceId}, " +
+            $"primitive {expected.PrimitiveIndex}/{actual.PrimitiveIndex}, " +
+            $"material {expected.MaterialId}/{actual.MaterialId}.");
+    }
+}
+
+string physicalRayCpuStatus;
+float physicalRayCpuInitialDistance;
+float physicalRayCpuMovedDistance;
+bool physicalRayCpuAlphaRejected;
+string physicalRayHardwareStatus;
+string physicalRayHardwareUnavailableReason;
+float physicalRayHardwareInitialDistance;
+float physicalRayHardwareMovedDistance;
+bool physicalRayHardwareAlphaRejected;
+RayTriangle[] physicalRayTriangles = [CreatePhysicalRayTriangle(0f, 1f)];
+var physicalCpuRayScene = new CpuRayScene(physicalRayTriangles);
+using (physicalCpuRayScene)
+{
+    var physicalRay = new RaySegment(
+        new Vector3(0f, 0f, 2f),
+        -Vector3.UnitZ,
+        0f,
+        10f);
+    bool physicalRayCpuInitialHit = physicalCpuRayScene.Trace(in physicalRay, out RayHit physicalRayCpuInitial);
+    AssertPhysicalRayHit("CPU initial", physicalRayCpuInitialHit, in physicalRayCpuInitial, 2f);
+
+    RayTriangle[] movedRayTriangles = [CreatePhysicalRayTriangle(-1f, 1f)];
+    physicalCpuRayScene.Refit(movedRayTriangles);
+    bool physicalRayCpuMovedHit = physicalCpuRayScene.Trace(in physicalRay, out RayHit physicalRayCpuMoved);
+    AssertPhysicalRayHit("CPU refit", physicalRayCpuMovedHit, in physicalRayCpuMoved, 3f);
+
+    RayTriangle[] alphaRejectedTriangles = [CreatePhysicalRayTriangle(-1f, 0.25f)];
+    physicalCpuRayScene.Refit(alphaRejectedTriangles);
+    bool physicalRayCpuAlphaHit = physicalCpuRayScene.Trace(in physicalRay, out _);
+    if (physicalRayCpuAlphaHit)
+    {
+        throw new InvalidOperationException("CPU ray tracing did not reject a refitted triangle below its alpha cutoff.");
+    }
+
+    physicalRayHardwareUnavailableReason = string.Empty;
+    physicalRayHardwareInitialDistance = float.NaN;
+    physicalRayHardwareMovedDistance = float.NaN;
+    physicalRayHardwareAlphaRejected = false;
+    if (device.Capabilities.SupportsRayTracing && device is IRhiRayTracingRefitCapability)
+    {
+        using var physicalHardwareRayScene = new HardwareRayScene(device, packagedArchive, physicalRayTriangles);
+        bool physicalRayHardwareInitialHit = physicalHardwareRayScene.Trace(in physicalRay, out RayHit physicalRayHardwareInitial);
+        AssertPhysicalRayHit("Hardware initial", physicalRayHardwareInitialHit, in physicalRayHardwareInitial, 2f);
+        AssertPhysicalRayParity("Hardware initial", in physicalRayCpuInitial, in physicalRayHardwareInitial);
+
+        physicalHardwareRayScene.Refit(movedRayTriangles);
+        bool physicalRayHardwareMovedHit = physicalHardwareRayScene.Trace(in physicalRay, out RayHit physicalRayHardwareMoved);
+        AssertPhysicalRayHit("Hardware refit", physicalRayHardwareMovedHit, in physicalRayHardwareMoved, 3f);
+        AssertPhysicalRayParity("Hardware refit", in physicalRayCpuMoved, in physicalRayHardwareMoved);
+
+        physicalHardwareRayScene.Refit(alphaRejectedTriangles);
+        physicalRayHardwareAlphaRejected = !physicalHardwareRayScene.Trace(in physicalRay, out _);
+        if (!physicalRayHardwareAlphaRejected)
+        {
+            throw new InvalidOperationException("Hardware ray tracing did not reject a refitted triangle below its alpha cutoff.");
+        }
+
+        physicalRayHardwareInitialDistance = physicalRayHardwareInitial.Distance;
+        physicalRayHardwareMovedDistance = physicalRayHardwareMoved.Distance;
+        physicalRayHardwareStatus = "passed";
+    }
+    else
+    {
+        physicalRayHardwareStatus = "unavailable";
+        physicalRayHardwareUnavailableReason = !device.Capabilities.SupportsRayTracing
+            ? "The active device does not report ray-tracing support."
+            : "The active device does not implement IRhiRayTracingRefitCapability.";
+    }
+
+    physicalRayCpuStatus = "passed";
+    physicalRayCpuInitialDistance = physicalRayCpuInitial.Distance;
+    physicalRayCpuMovedDistance = physicalRayCpuMoved.Distance;
+    physicalRayCpuAlphaRejected = !physicalRayCpuAlphaHit;
 }
 
 scene.Environment = new HdrEnvironment(
@@ -717,5 +850,17 @@ writer.WriteNumber("physicalStudioPipelineCountBeforeEdit", physicalStudioPipeli
 writer.WriteNumber("physicalStudioPipelineCountAfterEdit", physicalStudioPipelineCountAfterEdit);
 writer.WriteNumber("physicalStudioVariantCount", physicalStudioVariantCount);
 writer.WriteString("physicalStudioCapture", "pre-exposure HDR HALF pixels");
+writer.WriteString("physicalRayCpuStatus", physicalRayCpuStatus);
+writer.WriteNumber("physicalRayCpuInitialDistance", physicalRayCpuInitialDistance);
+writer.WriteNumber("physicalRayCpuMovedDistance", physicalRayCpuMovedDistance);
+writer.WriteBoolean("physicalRayCpuAlphaRejected", physicalRayCpuAlphaRejected);
+writer.WriteString("physicalRayHardwareStatus", physicalRayHardwareStatus);
+writer.WriteString("physicalRayHardwareUnavailableReason", physicalRayHardwareUnavailableReason);
+if (physicalRayHardwareStatus == "passed")
+{
+    writer.WriteNumber("physicalRayHardwareInitialDistance", physicalRayHardwareInitialDistance);
+    writer.WriteNumber("physicalRayHardwareMovedDistance", physicalRayHardwareMovedDistance);
+    writer.WriteBoolean("physicalRayHardwareAlphaRejected", physicalRayHardwareAlphaRejected);
+}
 #endif
 writer.WriteEndObject();

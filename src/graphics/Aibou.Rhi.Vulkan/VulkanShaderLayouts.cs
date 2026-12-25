@@ -13,6 +13,26 @@ public sealed unsafe partial class VulkanRhiDevice
         params VulkanSpirvReflection.SpirvModuleReflection[] modules)
     {
         ArgumentNullException.ThrowIfNull(layout);
+        foreach (VulkanSpirvReflection.SpirvModuleReflection module in modules)
+        {
+            foreach (var descriptor in module.DescriptorBindings)
+            {
+                if (descriptor.Set != VulkanBindingAbi.BindlessSampledImageSet ||
+                    descriptor.Binding != VulkanBindingAbi.BindlessAccelerationStructureBinding)
+                {
+                    continue;
+                }
+                if (!descriptor.IsAccelerationStructure)
+                {
+                    throw new ArgumentException("Vulkan set 1 binding 3 is reserved for acceleration structures.", nameof(modules));
+                }
+                if (!_rayQueryEnabled)
+                {
+                    throw new NotSupportedException("The selected Vulkan device cannot use ray-query acceleration-structure descriptors.");
+                }
+            }
+        }
+
         List<ShaderBindingPlan> plans = new(layout.Bindings.Count);
         HashSet<(uint Set, uint Binding)> occupied = [];
         uint highestSet = 0;
@@ -426,7 +446,8 @@ public sealed unsafe partial class VulkanRhiDevice
         {
             (1, 't', 0) => (VulkanBindingAbi.BindlessSampledImageSet, VulkanBindingAbi.BindlessFloatTextureBinding),
             (3, 't', 0) => (VulkanBindingAbi.BindlessSampledImageSet, VulkanBindingAbi.BindlessUintTextureBinding),
-            (4 or 5 or 6 or 7, 't', 0) => (VulkanBindingAbi.BindlessSampledImageSet, VulkanBindingAbi.BindlessStructuredBufferBinding),
+            (4 or 5 or 6 or 7 or 8, 't', 0) => (VulkanBindingAbi.BindlessSampledImageSet, VulkanBindingAbi.BindlessStructuredBufferBinding),
+            (9, 't', 0) => (VulkanBindingAbi.BindlessSampledImageSet, VulkanBindingAbi.BindlessAccelerationStructureBinding),
             (2, 'u', 0) => (VulkanBindingAbi.BindlessUavSet, VulkanBindingAbi.BindlessUavBinding),
             _ => throw new NotSupportedException(
                 $"Vulkan ABI v{VulkanBindingAbi.Version} has no descriptor mapping for {registerClass}{binding.Register}, space{binding.Space}.")

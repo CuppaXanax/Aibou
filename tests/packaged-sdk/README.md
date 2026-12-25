@@ -78,7 +78,7 @@ module, so a duplicate evaluator definition fails before the replay passes.
 The hook shader is compiled only for `-SurfaceReplay`; the ordinary native
 replay library build excludes it.
 
-Use `-PhysicalAcceptance` for the bounded R1/R2 physical renderer acceptance on
+Use `-PhysicalAcceptance` for the bounded R1/R2/R3 physical renderer acceptance on
 Windows. It selects the installed-SDK surface fixture and preserves R1's
 compiler-free HDR captures on each normal, no-build, trimmed, and NativeAOT
 publish, including radiance-above-1 checks and environment-scale/exposure
@@ -91,7 +91,13 @@ the replay's pipeline and packaged-variant counts to remain stable. The harness
 parses and validates each replay JSON and the four-path summary JSON.
 Its cooked and runtime renderer profile includes the sky/IBL pass; the existing
 surface probes keep sky and IBL intensity at zero, then the physical phase
-enables the supplied HDR environment for IBL.
+enables the supplied HDR environment for IBL. R3 enables ray queries only for
+this acceptance run, then checks compiler-free CPU tracing and moving-triangle
+refit with alpha-cutout coverage. When the active device advertises ray tracing
+and refit capability, the same probes require parity from
+`Aibou.Rendering.Rays.HardwareRayScene`; otherwise the result JSON records why
+hardware ray parity was unavailable. Per-publish report JSON and the verified
+four-path summary preserve the CPU/hardware evidence.
 `-SurfaceReplayQuick` is not supported with this mode because trimming and AOT
 are required. Run D3D12 and Vulkan separately with distinct fixture roots and a
 fresh package feed:

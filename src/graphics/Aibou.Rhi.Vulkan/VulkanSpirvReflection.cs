@@ -15,6 +15,7 @@ internal static class VulkanSpirvReflection
     private const ushort OpTypeRuntimeArray = 29;
     private const ushort OpTypeStruct = 30;
     private const ushort OpTypePointer = 32;
+    private const ushort OpTypeAccelerationStructureKHR = 5341;
     private const ushort OpConstant = 43;
     private const ushort OpVariable = 59;
     private const ushort OpDecorate = 71;
@@ -100,6 +101,9 @@ internal static class VulkanSpirvReflection
                         ElementType: operands[2],
                         StorageClass: operands[1]);
                     break;
+                case OpTypeAccelerationStructureKHR when operands.Length >= 1:
+                    types[operands[0]] = new SpirvType(SpirvTypeKind.AccelerationStructure);
+                    break;
                 case OpConstant when operands.Length >= 3:
                     constants[operands[1]] = operands[2];
                     break;
@@ -120,7 +124,7 @@ internal static class VulkanSpirvReflection
             offset += wordCount;
         }
 
-        List<(uint Set, uint Binding, uint StorageClass)> descriptors = [];
+        List<(uint Set, uint Binding, uint StorageClass, bool IsAccelerationStructure)> descriptors = [];
         foreach (SpirvVariable variable in variables)
         {
             if (!types.TryGetValue(variable.PointerType, out SpirvType? pointer)
@@ -163,11 +167,33 @@ internal static class VulkanSpirvReflection
                 && variableDecorations.TryGetValue(DecorationDescriptorSet, out uint set)
                 && variableDecorations.TryGetValue(DecorationBinding, out uint binding))
             {
-                descriptors.Add((set, binding, variable.StorageClass));
+                descriptors.Add((
+                    set,
+                    binding,
+                    variable.StorageClass,
+                    IsAccelerationStructureType(pointer.ElementType, types)));
             }
         }
 
         return new SpirvModuleReflection(stageFlags, pushBlockSizes.ToArray(), pushBlockSignatures.ToArray(), descriptors.ToArray());
+    }
+
+    private static bool IsAccelerationStructureType(uint typeId, Dictionary<uint, SpirvType> types)
+    {
+        while (types.TryGetValue(typeId, out SpirvType? type))
+        {
+            if (type.Kind == SpirvTypeKind.AccelerationStructure)
+            {
+                return true;
+            }
+            if (type.Kind is not (SpirvTypeKind.Array or SpirvTypeKind.RuntimeArray or SpirvTypeKind.Pointer))
+            {
+                return false;
+            }
+            typeId = type.ElementType;
+        }
+
+        return false;
     }
 
     private static ulong GetTypeSize(
@@ -396,7 +422,7 @@ internal static class VulkanSpirvReflection
         uint StageFlags,
         uint[] PushConstantBlockSizes,
         string[] PushConstantBlockSignatures,
-        (uint Set, uint Binding, uint StorageClass)[] DescriptorBindings);
+        (uint Set, uint Binding, uint StorageClass, bool IsAccelerationStructure)[] DescriptorBindings);
 
     private readonly record struct SpirvVariable(uint Id, uint PointerType, uint StorageClass);
 
@@ -408,7 +434,8 @@ internal static class VulkanSpirvReflection
         Array,
         RuntimeArray,
         Struct,
-        Pointer
+        Pointer,
+        AccelerationStructure
     }
 
     private sealed record SpirvType(

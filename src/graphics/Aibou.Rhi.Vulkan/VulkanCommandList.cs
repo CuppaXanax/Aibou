@@ -62,6 +62,12 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     internal int SubmissionOrder { get; }
     internal IReadOnlyList<VulkanRhiDevice.ProfileQuery> SubmittedProfileQueries => _submittedProfileQueries;
 
+    internal void EndRenderingForRayTracing()
+    {
+        ThrowIfDisposed();
+        EndRenderingIfActive();
+    }
+
     /// <inheritdoc />
     public void BeginProfileScope(string name)
     {

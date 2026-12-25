@@ -57,6 +57,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     private readonly ulong _maximumUniformBufferRange;
     private readonly ulong _maximumStorageBufferRange;
     private readonly uint _maximumPushConstantsSize;
+    private readonly bool _rayQueryEnabled;
     private readonly List<RhiTextureHandle> _swapchainTextures = [];
     private readonly List<ulong> _renderFinishedSemaphores = [];
     private ulong _debugMessenger;
@@ -201,8 +202,6 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
             VulkanNative.PhysicalDeviceProperties properties = default;
             _vk.GetPhysicalDeviceProperties(physicalDevice, &properties);
-            _deviceMemory = new VulkanDeviceMemory(_vk, _memoryProperties, options.MemoryBlockBytes,
-                properties.NonCoherentAtomSize, Math.Min(options.MaxMemoryBlocks, properties.MaxMemoryAllocationCount), budgets);
             _minimumUniformBufferOffsetAlignment = System.Math.Max(1, properties.MinUniformBufferOffsetAlignment);
             _minimumStorageBufferOffsetAlignment = System.Math.Max(1, properties.MinStorageBufferOffsetAlignment);
             _maximumUniformBufferRange = Math.Max(1, properties.MaxUniformBufferRange);
@@ -211,19 +210,48 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             _timestampPeriodNanoseconds = properties.TimestampPeriod;
 
             _bindlessDescriptorCapacity = GetBindlessDescriptorCapacity(physicalDevice);
+            uint bindlessDescriptorCapacityWithRayDescriptors =
+                GetBindlessDescriptorCapacity(physicalDevice, additionalUpdateAfterBindDescriptors: 16);
+            bool hasBindlessCapacityForRayDescriptors = bindlessDescriptorCapacityWithRayDescriptors != 0;
             _timestampValidBits = timestampBits;
+            bool hasAccelerationStructureExtension = HasDeviceExtension(physicalDevice, "VK_KHR_acceleration_structure");
+            bool hasRayQueryExtension = HasDeviceExtension(physicalDevice, "VK_KHR_ray_query");
+            bool hasDeferredHostOperationsExtension = HasDeviceExtension(physicalDevice, "VK_KHR_deferred_host_operations");
             VulkanNative.VkPhysicalDeviceVulkan11Features physicalFeatures11 = default;
             VulkanNative.VkPhysicalDeviceVulkan12Features physicalFeatures12 = default;
             VulkanNative.VkPhysicalDeviceVulkan13Features physicalFeatures13 = default;
+            VulkanNative.VkPhysicalDeviceAccelerationStructureFeaturesKHR physicalAccelerationStructureFeatures = default;
+            VulkanNative.VkPhysicalDeviceRayQueryFeaturesKHR physicalRayQueryFeatures = default;
             VulkanNative.VkPhysicalDeviceFeatures2 physicalFeatures = default;
             physicalFeatures11.sType = VulkanNative.StructurePhysicalDeviceVulkan11Features;
             physicalFeatures11.pNext = &physicalFeatures12;
             physicalFeatures12.sType = VulkanNative.StructurePhysicalDeviceVulkan12Features;
             physicalFeatures12.pNext = &physicalFeatures13;
             physicalFeatures13.sType = VulkanNative.StructurePhysicalDeviceVulkan13Features;
+            physicalAccelerationStructureFeatures.sType = VulkanNative.StructurePhysicalDeviceAccelerationStructureFeaturesKHR;
+            physicalRayQueryFeatures.sType = VulkanNative.StructurePhysicalDeviceRayQueryFeaturesKHR;
+            if (hasAccelerationStructureExtension)
+            {
+                physicalFeatures13.pNext = &physicalAccelerationStructureFeatures;
+                if (hasRayQueryExtension)
+                {
+                    physicalAccelerationStructureFeatures.pNext = &physicalRayQueryFeatures;
+                }
+            }
             physicalFeatures.sType = VulkanNative.StructurePhysicalDeviceFeatures2;
             physicalFeatures.pNext = &physicalFeatures11;
             _vk.GetPhysicalDeviceFeatures2(physicalDevice, &physicalFeatures);
+            VulkanNative.VkPhysicalDeviceAccelerationStructurePropertiesKHR accelerationStructureProperties = default;
+            VulkanNative.VkPhysicalDeviceProperties2 rayProperties = new()
+            {
+                sType = VulkanNative.StructurePhysicalDeviceProperties2
+            };
+            if (hasAccelerationStructureExtension)
+            {
+                accelerationStructureProperties.sType = VulkanNative.StructurePhysicalDeviceAccelerationStructurePropertiesKHR;
+                rayProperties.pNext = &accelerationStructureProperties;
+            }
+            _vk.GetPhysicalDeviceProperties2(physicalDevice, &rayProperties);
             SupportsDynamicRendering = physicalFeatures13.dynamicRendering != 0;
             SupportsSynchronization2 = physicalFeatures13.synchronization2 != 0;
             SupportsDescriptorIndexing = SupportsBindlessFeatures(physicalFeatures12) && _bindlessDescriptorCapacity != 0;
@@ -233,11 +261,26 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 throw new NotSupportedException("The selected Vulkan 1.3 device must support dynamicRendering and synchronization2.");
             }
 
-            CreateLogicalDevice(queueFamilyIndex, physicalFeatures, physicalFeatures11, physicalFeatures12);
+            _rayQueryEnabled = CanEnableRayQuery(
+                physicalFeatures12, physicalAccelerationStructureFeatures, physicalRayQueryFeatures,
+                accelerationStructureProperties,
+                hasAccelerationStructureExtension, hasRayQueryExtension, hasDeferredHostOperationsExtension,
+                hasBindlessCapacityForRayDescriptors);
+            if (_rayQueryEnabled)
+            {
+                _bindlessDescriptorCapacity = bindlessDescriptorCapacityWithRayDescriptors;
+            }
+
+            _deviceMemory = new VulkanDeviceMemory(_vk, _memoryProperties, options.MemoryBlockBytes,
+                properties.NonCoherentAtomSize, Math.Min(options.MaxMemoryBlocks, properties.MaxMemoryAllocationCount),
+                budgets, _rayQueryEnabled);
+            CreateLogicalDevice(queueFamilyIndex, physicalFeatures, physicalFeatures11, physicalFeatures12,
+                physicalAccelerationStructureFeatures, physicalRayQueryFeatures, _rayQueryEnabled);
             _vk.LoadDeviceFunctions();
             nint deviceQueue = 0;
             _vk.GetDeviceQueue(_vk.Device, queueFamilyIndex, 0, &deviceQueue);
             _queue = deviceQueue;
+            InitializeRayTracing();
             InitializeFrameSlots();
             CreateStaticSamplers();
             (_rootSetLayout, _bindlessSampledSetLayout, _bindlessUavSetLayout, _rootPipelineLayout, _descriptorPool,
@@ -267,7 +310,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 ShaderModelMinor: 6,
                 BindlessTier: SupportsDescriptorIndexing && _bindlessDescriptorCapacity > 0 ? 2 : 0,
                 MeshShaderTier: 0,
-                RayTracingTier: 0,
+                RayTracingTier: _rayQueryEnabled ? 1 : 0,
                 SupportsIndirectDraw: true,
                 SupportsWaveOps: false)
             {
@@ -325,6 +368,13 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             usage |= VulkanNative.BufferIndirect;
         }
 
+        if (_rayQueryEnabled &&
+            (desc.Usage & (RhiBufferUsage.Vertex | RhiBufferUsage.Index | RhiBufferUsage.ShaderResource)) != 0)
+        {
+            usage |= VulkanNative.BufferShaderDeviceAddress |
+                VulkanNative.BufferAccelerationStructureBuildInputReadOnly;
+        }
+
         VulkanNative.VkBufferCreateInfo createInfo = new()
         {
             sType = VulkanNative.StructureBufferCreateInfo,
@@ -342,7 +392,19 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             VulkanNative.Check(_vk.BindBufferMemory(_vk.Device, buffer, allocation.Memory, allocation.Offset), "vkBindBufferMemory");
 
             uint id = _nextBufferId++;
-            _buffers.Add(id, new BufferResource(buffer, allocation, desc.SizeBytes, desc.Usage, desc.HeapType, memoryFlags));
+            BufferResource resource = new(buffer, allocation, desc.SizeBytes, desc.Usage, desc.HeapType, memoryFlags);
+            if (_rayQueryEnabled &&
+                (desc.Usage & (RhiBufferUsage.Vertex | RhiBufferUsage.Index | RhiBufferUsage.ShaderResource)) != 0)
+            {
+                VulkanNative.VkBufferDeviceAddressInfo addressInfo = new()
+                {
+                    sType = VulkanNative.StructureBufferDeviceAddressInfo,
+                    buffer = buffer
+                };
+                resource.DeviceAddress = _vk.GetBufferDeviceAddress(_vk.Device, &addressInfo);
+            }
+
+            _buffers.Add(id, resource);
             allocation = null;
             return new RhiBufferHandle(id);
         }
@@ -1788,6 +1850,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 _vk.DeviceWaitIdle(_vk.Device);
             }
 
+            DisposeRayTracing();
             _uploadsBeforeFrame.Clear();
             if (_descriptorPool != 0 && _vk.DestroyDescriptorPool != null)
             {
@@ -3396,7 +3459,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
     }
 
-    private uint GetBindlessDescriptorCapacity(nint physicalDevice)
+    private uint GetBindlessDescriptorCapacity(nint physicalDevice, uint additionalUpdateAfterBindDescriptors = 0)
     {
         VulkanNative.VkPhysicalDeviceDescriptorIndexingProperties indexing = new()
         {
@@ -3416,8 +3479,14 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         capacity = Math.Min(capacity, indexing.maxDescriptorSetUpdateAfterBindSampledImages / 2);
         capacity = Math.Min(capacity, indexing.maxDescriptorSetUpdateAfterBindStorageBuffers);
         capacity = Math.Min(capacity, indexing.maxDescriptorSetUpdateAfterBindStorageImages);
-        capacity = Math.Min(capacity, indexing.maxPerStageUpdateAfterBindResources / 4);
-        capacity = Math.Min(capacity, indexing.maxUpdateAfterBindDescriptorsInAllPools / 4);
+        uint perStageUpdateAfterBindResources = indexing.maxPerStageUpdateAfterBindResources > additionalUpdateAfterBindDescriptors
+            ? indexing.maxPerStageUpdateAfterBindResources - additionalUpdateAfterBindDescriptors
+            : 0;
+        uint allPoolUpdateAfterBindResources = indexing.maxUpdateAfterBindDescriptorsInAllPools > additionalUpdateAfterBindDescriptors
+            ? indexing.maxUpdateAfterBindDescriptorsInAllPools - additionalUpdateAfterBindDescriptors
+            : 0;
+        capacity = Math.Min(capacity, perStageUpdateAfterBindResources / 4);
+        capacity = Math.Min(capacity, allPoolUpdateAfterBindResources / 4);
         return capacity;
     }
 
@@ -3435,7 +3504,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         uint queueFamilyIndex,
         VulkanNative.VkPhysicalDeviceFeatures2 supportedCoreFeatures,
         VulkanNative.VkPhysicalDeviceVulkan11Features supported11,
-        VulkanNative.VkPhysicalDeviceVulkan12Features supported12)
+        VulkanNative.VkPhysicalDeviceVulkan12Features supported12,
+        VulkanNative.VkPhysicalDeviceAccelerationStructureFeaturesKHR supportedAccelerationStructure,
+        VulkanNative.VkPhysicalDeviceRayQueryFeaturesKHR supportedRayQuery,
+        bool enableRayQuery)
     {
         float priority = 1;
         VulkanNative.VkDeviceQueueCreateInfo queueInfo = new()
@@ -3462,7 +3534,21 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             descriptorBindingSampledImageUpdateAfterBind = supported12.descriptorBindingSampledImageUpdateAfterBind,
             descriptorBindingStorageBufferUpdateAfterBind = supported12.descriptorBindingStorageBufferUpdateAfterBind,
             descriptorBindingStorageImageUpdateAfterBind = supported12.descriptorBindingStorageImageUpdateAfterBind,
-            scalarBlockLayout = supported12.scalarBlockLayout
+            scalarBlockLayout = supported12.scalarBlockLayout,
+            bufferDeviceAddress = enableRayQuery ? supported12.bufferDeviceAddress : 0
+        };
+        VulkanNative.VkPhysicalDeviceAccelerationStructureFeaturesKHR accelerationStructureFeatures = new()
+        {
+            sType = VulkanNative.StructurePhysicalDeviceAccelerationStructureFeaturesKHR,
+            accelerationStructure = enableRayQuery ? supportedAccelerationStructure.accelerationStructure : 0,
+            descriptorBindingAccelerationStructureUpdateAfterBind = enableRayQuery
+                ? supportedAccelerationStructure.descriptorBindingAccelerationStructureUpdateAfterBind
+                : 0
+        };
+        VulkanNative.VkPhysicalDeviceRayQueryFeaturesKHR rayQueryFeatures = new()
+        {
+            sType = VulkanNative.StructurePhysicalDeviceRayQueryFeaturesKHR,
+            rayQuery = enableRayQuery ? supportedRayQuery.rayQuery : 0
         };
         VulkanNative.VkPhysicalDeviceVulkan13Features features13 = new()
         {
@@ -3472,6 +3558,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         };
         features11.pNext = &features12;
         features12.pNext = &features13;
+        features13.pNext = enableRayQuery ? &accelerationStructureFeatures : null;
+        accelerationStructureFeatures.pNext = enableRayQuery ? &rayQueryFeatures : null;
         VulkanNative.VkPhysicalDeviceFeatures2 coreFeatures = new()
         {
             sType = VulkanNative.StructurePhysicalDeviceFeatures2,
@@ -3492,13 +3580,26 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             pQueueCreateInfos = &queueInfo
         };
         byte* swapchainExtensionName = _wsiEnabled ? Utf8("VK_KHR_swapchain") : null;
-        byte** deviceExtensions = stackalloc byte*[1];
+        byte* accelerationStructureExtensionName = enableRayQuery ? Utf8("VK_KHR_acceleration_structure") : null;
+        byte* rayQueryExtensionName = enableRayQuery ? Utf8("VK_KHR_ray_query") : null;
+        byte* deferredHostOperationsExtensionName = enableRayQuery ? Utf8("VK_KHR_deferred_host_operations") : null;
+        const int maxDeviceExtensions = 4;
+        byte** deviceExtensions = stackalloc byte*[maxDeviceExtensions];
+        uint extensionCount = 0;
         if (_wsiEnabled)
         {
-            deviceExtensions[0] = swapchainExtensionName;
-            createInfo.enabledExtensionCount = 1;
-            createInfo.ppEnabledExtensionNames = deviceExtensions;
+            deviceExtensions[extensionCount++] = swapchainExtensionName;
         }
+
+        if (enableRayQuery)
+        {
+            deviceExtensions[extensionCount++] = accelerationStructureExtensionName;
+            deviceExtensions[extensionCount++] = rayQueryExtensionName;
+            deviceExtensions[extensionCount++] = deferredHostOperationsExtensionName;
+        }
+
+        createInfo.enabledExtensionCount = extensionCount;
+        createInfo.ppEnabledExtensionNames = extensionCount == 0 ? null : deviceExtensions;
 
         nint device = 0;
         try
@@ -3508,10 +3609,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
         finally
         {
-            if (swapchainExtensionName != null)
-            {
-                NativeMemory.Free(swapchainExtensionName);
-            }
+            NativeMemory.Free(swapchainExtensionName);
+            NativeMemory.Free(accelerationStructureExtensionName);
+            NativeMemory.Free(rayQueryExtensionName);
+            NativeMemory.Free(deferredHostOperationsExtensionName);
         }
     }
 
@@ -3789,7 +3890,9 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         {
             if (SupportsDescriptorIndexing && _bindlessDescriptorCapacity > 0)
             {
-                VulkanNative.VkDescriptorSetLayoutBinding* sampledBindings = stackalloc VulkanNative.VkDescriptorSetLayoutBinding[3];
+                uint sampledBindingCount = _rayQueryEnabled ? 4u : 3u;
+                VulkanNative.VkDescriptorSetLayoutBinding* sampledBindings =
+                    stackalloc VulkanNative.VkDescriptorSetLayoutBinding[checked((int)sampledBindingCount)];
                 sampledBindings[0] = new VulkanNative.VkDescriptorSetLayoutBinding
                 {
                     binding = VulkanBindingAbi.BindlessFloatTextureBinding,
@@ -3811,16 +3914,31 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                     descriptorCount = _bindlessDescriptorCapacity,
                     stageFlags = 0x7fffffff
                 };
-                uint* sampledFlags = stackalloc uint[3]
+                if (_rayQueryEnabled)
+                {
+                    sampledBindings[3] = new VulkanNative.VkDescriptorSetLayoutBinding
+                    {
+                        binding = VulkanBindingAbi.BindlessAccelerationStructureBinding,
+                        descriptorType = VulkanNative.DescriptorAccelerationStructureKHR,
+                        descriptorCount = VulkanBindingAbi.RayTracingDescriptorCount,
+                        stageFlags = 0x7fffffff
+                    };
+                }
+
+                const int maxSampledBindings = 4;
+                uint* sampledFlags = stackalloc uint[maxSampledBindings]
                 {
                     VulkanNative.DescriptorBindingPartiallyBound | VulkanNative.DescriptorBindingUpdateAfterBind,
                     VulkanNative.DescriptorBindingPartiallyBound | VulkanNative.DescriptorBindingUpdateAfterBind,
-                    VulkanNative.DescriptorBindingPartiallyBound | VulkanNative.DescriptorBindingUpdateAfterBind
+                    VulkanNative.DescriptorBindingPartiallyBound | VulkanNative.DescriptorBindingUpdateAfterBind,
+                    _rayQueryEnabled
+                        ? VulkanNative.DescriptorBindingPartiallyBound | VulkanNative.DescriptorBindingUpdateAfterBind
+                        : 0
                 };
                 VulkanNative.VkDescriptorSetLayoutBindingFlagsCreateInfo sampledFlagInfo = new()
                 {
                     sType = VulkanNative.StructureDescriptorSetLayoutBindingFlagsCreateInfo,
-                    bindingCount = 3,
+                    bindingCount = sampledBindingCount,
                     pBindingFlags = sampledFlags
                 };
                 VulkanNative.VkDescriptorSetLayoutCreateInfo sampledInfo = new()
@@ -3828,7 +3946,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                     sType = VulkanNative.StructureDescriptorSetLayoutCreateInfo,
                     pNext = &sampledFlagInfo,
                     flags = VulkanNative.DescriptorSetLayoutUpdateAfterBindPool,
-                    bindingCount = 3,
+                    bindingCount = sampledBindingCount,
                     pBindings = sampledBindings
                 };
                 VulkanNative.Check(_vk.CreateDescriptorSetLayout(_vk.Device, &sampledInfo, null, &sampledLayout), "vkCreateDescriptorSetLayout(bindless-read)");
@@ -3876,7 +3994,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             };
             VulkanNative.Check(_vk.CreatePipelineLayout(_vk.Device, &pipelineInfo, null, &pipelineLayout), "vkCreatePipelineLayout");
 
-            VulkanNative.VkDescriptorPoolSize* poolSizes = stackalloc VulkanNative.VkDescriptorPoolSize[3];
+            const int maxPoolTypes = 4;
+            VulkanNative.VkDescriptorPoolSize* poolSizes = stackalloc VulkanNative.VkDescriptorPoolSize[maxPoolTypes];
             uint poolSizeCount = 0;
             if (SupportsDescriptorIndexing && _bindlessDescriptorCapacity > 0)
             {
@@ -3896,6 +4015,14 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                     descriptorCount = _bindlessDescriptorCapacity
                 };
                 poolSizeCount = 3;
+                if (_rayQueryEnabled)
+                {
+                    poolSizes[poolSizeCount++] = new VulkanNative.VkDescriptorPoolSize
+                    {
+                        type = VulkanNative.DescriptorAccelerationStructureKHR,
+                        descriptorCount = VulkanBindingAbi.RayTracingDescriptorCount
+                    };
+                }
             }
 
             VulkanNative.VkDescriptorPoolCreateInfo poolInfo = new()
@@ -4390,6 +4517,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         internal RhiBufferUsage Usage { get; } = usage;
         internal RhiHeapType HeapType { get; } = heapType;
         internal uint MemoryFlags { get; } = memoryFlags;
+        internal ulong DeviceAddress { get; set; }
         internal uint BindlessIndex { get; set; } = uint.MaxValue;
     }
 

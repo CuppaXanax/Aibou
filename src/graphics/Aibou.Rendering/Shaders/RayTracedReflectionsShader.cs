@@ -37,7 +37,7 @@ internal static partial class RayTracedReflectionsShader
     [ShaderBinding(1, 1, Space = 2, BindlessIndexField = "Constants.HdrColorUavIndex")]
     private static GpuRwTexture2D<Float4> HdrColorTexture;
 
-    [ShaderBinding(1, 2, Space = 7, BindlessIndexField = "Constants.TlasSrvIndex")]
+    [ShaderBinding(1, 2, Space = 9, BindlessIndexField = "Constants.TlasSrvIndex")]
     private static GpuAccelerationStructure SceneTlas;
 
     /// <summary>Dispatches per-pixel inline closest-hit reflection queries against the scene acceleration structure.</summary>

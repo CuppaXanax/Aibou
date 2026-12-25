@@ -27,7 +27,6 @@ const Aibou.Rhi.Vulkan.VulkanBindingAbi.RootConstantsSizeBytes = 160 -> int
 const Aibou.Rhi.Vulkan.VulkanBindingAbi.SamplerBindingBase = 48 -> uint
 const Aibou.Rhi.Vulkan.VulkanBindingAbi.ShaderResourceBindingBase = 16 -> uint
 const Aibou.Rhi.Vulkan.VulkanBindingAbi.UnorderedAccessBindingBase = 32 -> uint
-const Aibou.Rhi.Vulkan.VulkanBindingAbi.Version = 2 -> int
 Aibou.Rhi.Vulkan.VulkanCommandList
 Aibou.Rhi.Vulkan.VulkanCommandList.BeginProfileScope(string! name) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.ClearDepthStencil(Aibou.Rhi.RhiTextureHandle target, float depth = 1, byte stencil = 0) -> void
@@ -147,3 +146,12 @@ static Aibou.Rhi.Vulkan.VulkanTextureViewHandle.Invalid.get -> Aibou.Rhi.Vulkan.
 Aibou.Rhi.Vulkan.VulkanTextureViewHandle.VulkanTextureViewHandle() -> void
 Aibou.Rhi.Vulkan.VulkanTextureViewHandle.VulkanTextureViewHandle(uint Value) -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.UploadCompressedTextureMip(Aibou.Rhi.RhiTextureHandle handle, System.ReadOnlySpan<byte> blocks, uint width, uint height, uint mipLevel) -> void
+Aibou.Rhi.Vulkan.VulkanRhiDevice.CreateBottomLevelAS(Aibou.Rhi.RhiBufferHandle vertexBuffer, uint vertexCount, uint vertexStride, Aibou.Rhi.RhiBufferHandle indexBuffer, uint indexCount) -> Aibou.Rhi.RhiAccelerationStructureHandle
+Aibou.Rhi.Vulkan.VulkanRhiDevice.CreateTopLevelAS(uint maxInstances) -> Aibou.Rhi.RhiAccelerationStructureHandle
+Aibou.Rhi.Vulkan.VulkanRhiDevice.DestroyAccelerationStructure(Aibou.Rhi.RhiAccelerationStructureHandle handle) -> void
+Aibou.Rhi.Vulkan.VulkanRhiDevice.GetAccelerationStructureSrvIndex(Aibou.Rhi.RhiAccelerationStructureHandle handle) -> uint
+Aibou.Rhi.Vulkan.VulkanRhiDevice.RefitBottomLevelAS(Aibou.Rhi.IRhiCommandList! commandList, Aibou.Rhi.RhiAccelerationStructureHandle blas, Aibou.Rhi.RhiBufferHandle vertexBuffer, uint vertexCount, uint vertexStride) -> void
+Aibou.Rhi.Vulkan.VulkanRhiDevice.UpdateTopLevelAS(Aibou.Rhi.IRhiCommandList! commandList, Aibou.Rhi.RhiAccelerationStructureHandle tlas, System.ReadOnlySpan<Aibou.Rhi.RhiRayTracingInstance> instances) -> void
+const Aibou.Rhi.Vulkan.VulkanBindingAbi.BindlessAccelerationStructureBinding = 3 -> uint
+const Aibou.Rhi.Vulkan.VulkanBindingAbi.RayTracingDescriptorCount = 16 -> uint
+const Aibou.Rhi.Vulkan.VulkanBindingAbi.Version = 3 -> int

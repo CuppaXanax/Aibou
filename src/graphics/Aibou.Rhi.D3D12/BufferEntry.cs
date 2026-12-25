@@ -48,8 +48,11 @@ internal unsafe struct BufferEntry
     public void* MappedPtr;
     public ulong GpuVirtualAddress;
     public ulong SizeBytes;
+    public D3D12_RESOURCE_STATES State;
     public RhiHeapType HeapType;
     public RhiBufferUsage Usage;
     public BindlessDescriptorIndex BindlessIndex;
+    public uint AccelerationStructureRefCount;
+    public bool DestroyRequested;
     public bool Active;
 }

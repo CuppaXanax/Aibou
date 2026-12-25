@@ -95,6 +95,17 @@ internal sealed class GpuResourceUploader : IDisposable
         return false;
     }
 
+    internal bool TryGetMeshAsset(AssetHandle<AibouMesh> handle, out AibouMesh? mesh)
+    {
+        if (_content is not null)
+        {
+            return _content.TryGetMesh(handle, out mesh) && mesh is not null;
+        }
+
+        mesh = null;
+        return false;
+    }
+
     internal bool TryGetCurrentUploadedMesh(uint id, out GpuMeshRecord mesh)
     {
         if (TryGetUploadedMesh(id, out mesh) && mesh.Version == GetCurrentMeshVersion(id))

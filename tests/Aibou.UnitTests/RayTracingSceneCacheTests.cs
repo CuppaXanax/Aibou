@@ -1,0 +1,295 @@
+using System.Numerics;
+using Aibou.Content;
+using Aibou.Content.Assets;
+using Aibou.Core.Deformation;
+using Aibou.Core.Memory;
+using Aibou.Rendering;
+using Aibou.Rendering.Passes;
+using Aibou.Rendering.RenderGraph;
+using Aibou.Rhi;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+public sealed class RayTracingSceneCacheTests
+{
+    [Fact]
+    public void AnimatedInstancesUseSeparatePosedBlasAndRefitWhenPoseChanges()
+    {
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        using var device = new RayTracingTestDevice();
+        var provider = new TestDeformationProvider();
+        using var renderer = new RendererSubsystem(
+            new RendererOptions { UseDefault3DPasses = true, MaxSceneInstances = 4 },
+            device,
+            content: content,
+            deformationProvider: provider);
+        renderer.Uploader.Initialize();
+
+        AibouMesh mesh = CreateSkinnedMesh();
+        AssetHandle<AibouMesh> meshHandle = content.RegisterMesh(mesh);
+        Assert.True(renderer.Uploader.EnsureMeshUploaded(meshHandle.Id, mesh));
+        renderer.Scene.AddInstance(meshHandle, default, Matrix4x4.Identity, new DeformationHandle(1));
+        renderer.Scene.AddInstance(meshHandle, default, Matrix4x4.Identity, new DeformationHandle(2));
+
+        var context = new RenderGraphContext
+        {
+            Device = device,
+            Scene = renderer.Scene,
+            Renderer = renderer,
+            CommandList = null!,
+            FrameIndex = 0
+        };
+        using var cache = new RayTracingSceneCache(device, maxInstances: 4);
+
+        Assert.True(cache.EnsureUpdated(context));
+        Assert.Equal(2, device.BlasBuilds.Count);
+        Assert.Equal(2, device.LastTlasInstances.Length);
+        Assert.NotEqual(device.BlasBuilds[0].VertexBuffer, device.BlasBuilds[1].VertexBuffer);
+        Assert.NotEqual(
+            device.VertexUploads[device.BlasBuilds[0].VertexBuffer][0].Position.X,
+            device.VertexUploads[device.BlasBuilds[1].VertexBuffer][0].Position.X);
+        Assert.Equal(10f, device.VertexUploads[device.BlasBuilds[0].VertexBuffer][0].Position.X);
+        Assert.Equal(20f, device.VertexUploads[device.BlasBuilds[1].VertexBuffer][0].Position.X);
+        Assert.Empty(device.RefitCalls);
+
+        provider.PoseVersion++;
+        context.FrameIndex++;
+        Assert.True(cache.EnsureUpdated(context));
+
+        Assert.Equal(2, device.RefitCalls.Count);
+        Assert.Equal(
+            device.BlasBuilds.Select(build => build.VertexBuffer).OrderBy(handle => handle.Value).ToArray(),
+            device.RefitCalls.Select(refit => refit.VertexBuffer).OrderBy(handle => handle.Value).ToArray());
+        Assert.All(device.RefitCalls, refit => Assert.Equal(3u, refit.VertexCount));
+        Assert.Equal(11f, device.VertexUploads[device.BlasBuilds[0].VertexBuffer][0].Position.X);
+        Assert.Equal(21f, device.VertexUploads[device.BlasBuilds[1].VertexBuffer][0].Position.X);
+
+        cache.Dispose();
+        Assert.All(device.BlasBuilds, build => Assert.Contains(build.VertexBuffer, device.DestroyedBuffers));
+        Assert.All(device.BlasHandles, handle => Assert.Contains(handle, device.DestroyedAccelerationStructures));
+    }
+
+    [Fact]
+    public void StaticBlasRebuildsOnMeshVersionChangeAndIsReleasedWhenNoLongerUsed()
+    {
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        using var device = new RayTracingTestDevice();
+        using var renderer = new RendererSubsystem(
+            new RendererOptions { UseDefault3DPasses = true, MaxSceneInstances = 4 },
+            device,
+            content: content);
+        renderer.Uploader.Initialize();
+
+        AibouMesh mesh = CreateStaticMesh();
+        AssetHandle<AibouMesh> meshHandle = content.RegisterMesh(mesh);
+        Assert.True(renderer.Uploader.EnsureMeshUploaded(meshHandle.Id, mesh));
+        uint instanceId = renderer.Scene.AddInstance(meshHandle, default, Matrix4x4.Identity);
+        var context = new RenderGraphContext
+        {
+            Device = device,
+            Scene = renderer.Scene,
+            Renderer = renderer,
+            CommandList = null!,
+            FrameIndex = 0
+        };
+        using var cache = new RayTracingSceneCache(device, maxInstances: 4);
+        Assert.True(cache.EnsureUpdated(context));
+        RhiAccelerationStructureHandle originalBlas = device.BlasHandles[0];
+
+        GpuMeshRecord gpuMesh = renderer.Uploader.MeshCache[meshHandle.Id];
+        gpuMesh.Version++;
+        renderer.Uploader.MeshCache[meshHandle.Id] = gpuMesh;
+        context.FrameIndex++;
+        Assert.True(cache.EnsureUpdated(context));
+        Assert.Equal(2, device.BlasBuilds.Count);
+        Assert.Contains(originalBlas, device.DestroyedAccelerationStructures);
+
+        Assert.True(renderer.Scene.RemoveInstance(instanceId));
+        context.FrameIndex++;
+        Assert.False(cache.EnsureUpdated(context));
+        Assert.Contains(device.BlasHandles[1], device.DestroyedAccelerationStructures);
+    }
+
+    [Fact]
+    public void StaticSceneCacheHasNoSteadyStateManagedAllocations()
+    {
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        using var device = new RayTracingTestDevice();
+        using var renderer = new RendererSubsystem(
+            new RendererOptions { UseDefault3DPasses = true, MaxSceneInstances = 4 },
+            device,
+            content: content);
+        renderer.Uploader.Initialize();
+
+        AibouMesh mesh = CreateStaticMesh();
+        AssetHandle<AibouMesh> meshHandle = content.RegisterMesh(mesh);
+        Assert.True(renderer.Uploader.EnsureMeshUploaded(meshHandle.Id, mesh));
+        renderer.Scene.AddInstance(meshHandle, default, Matrix4x4.Identity);
+        var context = new RenderGraphContext
+        {
+            Device = device,
+            Scene = renderer.Scene,
+            Renderer = renderer,
+            CommandList = null!,
+            FrameIndex = 0
+        };
+        using var cache = new RayTracingSceneCache(device, maxInstances: 4);
+        Assert.True(cache.EnsureUpdated(context));
+
+        for (int i = 0; i < 10; i++)
+        {
+            context.FrameIndex++;
+            Assert.True(cache.EnsureUpdated(context));
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 20; i++)
+        {
+            context.FrameIndex++;
+            cache.EnsureUpdated(context);
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0L, allocated);
+    }
+
+    [Fact]
+    public void RayTracingInstanceIdRejectsValuesThatWouldAliasInTheTwentyFourBitField()
+    {
+        Assert.Equal(0x00FFFFFFu, RayTracingSceneCache.GetRayTracingInstanceId(0x00FFFFFFu));
+        Assert.Throws<InvalidOperationException>(() =>
+            RayTracingSceneCache.GetRayTracingInstanceId(0x01000000u));
+    }
+
+    private static AibouMesh CreateStaticMesh() => new()
+    {
+        Vertices = [new AibouVertex(), new AibouVertex(), new AibouVertex()],
+        Indices = [0, 1, 2]
+    };
+
+    private static AibouMesh CreateSkinnedMesh() => new()
+    {
+        Vertices =
+        [
+            new AibouVertex { BoneWeights = new Vector4(1, 0, 0, 0) },
+            new AibouVertex { Position = Vector3.UnitX, BoneWeights = new Vector4(1, 0, 0, 0) },
+            new AibouVertex { Position = Vector3.UnitY, BoneWeights = new Vector4(1, 0, 0, 0) }
+        ],
+        Indices = [0, 1, 2]
+    };
+
+    private sealed class TestDeformationProvider : IDeformationProvider
+    {
+        private readonly Matrix4x4[] _currentBones = new Matrix4x4[1];
+        public ulong PoseVersion { get; set; }
+
+        public bool TryGetDeformation(DeformationHandle handle, out DeformationFrameData data)
+        {
+            _currentBones[0] = Matrix4x4.CreateTranslation(handle.Value * 10f + PoseVersion, 0f, 0f);
+            data = new DeformationFrameData(_currentBones, [], [], [], default, PoseVersion);
+            return handle.IsValid;
+        }
+    }
+
+    private sealed class RayTracingTestDevice : IRhiDevice, IRhiRayTracingRefitCapability
+    {
+        private uint _nextBuffer = 1;
+        private uint _nextAccelerationStructure = 1;
+
+        public string BackendName => "RayTracingTest";
+        public RhiDeviceCapabilities Capabilities { get; } = new("RayTracingTest", 0, true, 6, 6, 3, 0, 1, true, false);
+        public ulong CurrentFrameIndex => 0;
+        public int FrameLatency => 3;
+        public bool HasSwapChain => false;
+        public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
+        public double LastGpuFrameTimeMs => 0;
+        public double LastFrameFenceWaitMs => 0;
+        public ulong LastFrameUploadBytes => 0;
+        public int PendingDeferredReleases => 0;
+        public List<(RhiBufferHandle VertexBuffer, uint VertexCount)> BlasBuilds { get; } = [];
+        public List<(RhiBufferHandle VertexBuffer, uint VertexCount)> RefitCalls { get; } = [];
+        public List<RhiAccelerationStructureHandle> BlasHandles { get; } = [];
+        public List<RhiAccelerationStructureHandle> DestroyedAccelerationStructures { get; } = [];
+        public List<RhiBufferHandle> DestroyedBuffers { get; } = [];
+        public Dictionary<RhiBufferHandle, AibouVertex[]> VertexUploads { get; } = [];
+        public RhiRayTracingInstance[] LastTlasInstances { get; private set; } = [];
+
+        public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => [];
+        public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc) => new(_nextBuffer++);
+        public void DestroyBuffer(RhiBufferHandle handle) => DestroyedBuffers.Add(handle);
+        public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged
+        {
+            if (typeof(T) == typeof(AibouVertex))
+            {
+                VertexUploads[handle] = (AibouVertex[])(object)data.ToArray();
+            }
+        }
+        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc) => new(1);
+        public void DestroyTexture(RhiTextureHandle handle) { }
+        public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
+        public void UploadTextureRegion2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
+        public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
+        public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc) => new(1);
+        public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc) => new(1);
+        public void DestroyPipeline(RhiPipelineHandle handle) { }
+        public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) => new(0);
+        public void BeginFrame() { }
+        public IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics) => throw new NotSupportedException();
+        public void Submit(IRhiCommandList commandList) { }
+        public void EndFrame() { }
+        public void WaitIdle() { }
+        public void ConfigureSwapChain(nint windowHandle, uint width, uint height) { }
+        public void ResizeSwapChain(uint width, uint height) { }
+        public RhiTextureHandle GetBackBufferTexture() => new(1);
+        public void Present(bool vsync = true) { }
+        public bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
+        {
+            width = 0;
+            height = 0;
+            return false;
+        }
+        public void Dispose() { }
+
+        public RhiAccelerationStructureHandle CreateBottomLevelAS(
+            RhiBufferHandle vertexBuffer,
+            uint vertexCount,
+            uint vertexStride,
+            RhiBufferHandle indexBuffer,
+            uint indexCount)
+        {
+            BlasBuilds.Add((vertexBuffer, vertexCount));
+            var handle = new RhiAccelerationStructureHandle(_nextAccelerationStructure++);
+            BlasHandles.Add(handle);
+            return handle;
+        }
+
+        public RhiAccelerationStructureHandle CreateTopLevelAS(uint maxInstances)
+            => new(_nextAccelerationStructure++);
+
+        public void UpdateTopLevelAS(
+            IRhiCommandList commandList,
+            RhiAccelerationStructureHandle tlas,
+            ReadOnlySpan<RhiRayTracingInstance> instances)
+        {
+            if (LastTlasInstances.Length == 0)
+            {
+                LastTlasInstances = instances.ToArray();
+            }
+        }
+
+        public uint GetAccelerationStructureSrvIndex(RhiAccelerationStructureHandle handle) => handle.Value;
+        public void DestroyAccelerationStructure(RhiAccelerationStructureHandle handle) =>
+            DestroyedAccelerationStructures.Add(handle);
+
+        public void RefitBottomLevelAS(
+            IRhiCommandList commandList,
+            RhiAccelerationStructureHandle blas,
+            RhiBufferHandle vertexBuffer,
+            uint vertexCount,
+            uint vertexStride) =>
+            RefitCalls.Add((vertexBuffer, vertexCount));
+    }
+}

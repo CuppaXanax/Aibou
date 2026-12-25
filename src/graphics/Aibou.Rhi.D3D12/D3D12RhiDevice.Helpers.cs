@@ -49,6 +49,48 @@ public sealed unsafe partial class D3D12RhiDevice
     internal ref readonly BufferEntry GetBufferInfo(RhiBufferHandle h) => ref _buffers[h.Value];
     internal bool IsBufferActive(RhiBufferHandle h) => h.IsValid && h.Value < _buffers.HandleLimit && _buffers[h.Value].Active;
     internal ulong GetBufferGpuAddress(RhiBufferHandle h) => _buffers[h.Value].GpuVirtualAddress;
+    internal void SetBufferState(RhiBufferHandle h, D3D12_RESOURCE_STATES state) => _buffers[h.Value].State = state;
+    private void RetainBufferForAccelerationStructure(RhiBufferHandle handle)
+    {
+        ref var entry = ref _buffers[handle.Value];
+        entry.AccelerationStructureRefCount = checked(entry.AccelerationStructureRefCount + 1);
+    }
+    private void ReleaseBufferFromAccelerationStructure(RhiBufferHandle handle)
+    {
+        if (!handle.IsValid || handle.Value >= _buffers.HandleLimit)
+        {
+            return;
+        }
+        ref var entry = ref _buffers[handle.Value];
+        if (entry.AccelerationStructureRefCount == 0)
+        {
+            return;
+        }
+        entry.AccelerationStructureRefCount--;
+        if (entry.AccelerationStructureRefCount == 0 && entry.DestroyRequested)
+        {
+            FinalizeBufferDestroy(handle.Value, ref entry);
+        }
+    }
+    private void FinalizeBufferDestroy(uint handle, ref BufferEntry entry)
+    {
+        if (entry.Resource != null)
+        {
+            if (entry.MappedPtr != null)
+            {
+                entry.Resource->Unmap(0, null);
+                entry.MappedPtr = null;
+            }
+            EnqueueDeferredRelease(
+                (IUnknown*)entry.Resource,
+                bindlessSlotToFree: entry.BindlessIndex.Index,
+                bufferSlotToFree: handle);
+            entry.Resource = null;
+        }
+        entry.GpuVirtualAddress = 0;
+        entry.Active = false;
+        entry.DestroyRequested = false;
+    }
     internal ID3D12Resource* GetTextureResource(RhiTextureHandle h) => _textures[h.Value].Resource;
     internal void SetTextureState(RhiTextureHandle handle, RhiResourceState state) =>
         _textures[handle.Value].CurrentState = ToD3D12State(state);

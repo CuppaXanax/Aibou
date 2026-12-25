@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Aibou.Rhi.Vulkan;
 
-internal sealed unsafe class VulkanNative : IDisposable
+internal sealed unsafe partial class VulkanNative : IDisposable
 {
     internal const string SdkEnvironmentVariable = "VULKAN_SDK";
 

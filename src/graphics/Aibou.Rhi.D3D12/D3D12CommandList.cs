@@ -31,6 +31,7 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     private ID3D12RootSignature* _computeBoundRootSignature;
 
     public RhiQueueType QueueType { get; }
+    internal bool BelongsTo(D3D12RhiDevice device) => ReferenceEquals(_device, device);
 
     public void BeginProfileScope(string name) => _device.BeginProfileScope(this, name);
 
@@ -192,6 +193,10 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
             if (b.Texture.IsValid)
             {
                 _device.SetTextureState(b.Texture, b.After);
+            }
+            else
+            {
+                _device.SetBufferState(b.Buffer, D3D12RhiDevice.ToD3D12State(b.After));
             }
         }
 

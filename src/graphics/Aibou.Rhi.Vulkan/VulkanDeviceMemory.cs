@@ -9,12 +9,14 @@ internal sealed unsafe class VulkanDeviceMemory : IVulkanMemoryBackend
     private readonly VulkanNative _vk;
     private readonly VulkanNative.VkPhysicalDeviceMemoryProperties _properties;
     private readonly VulkanMemoryAllocator _allocator;
+    private readonly bool _deviceAddressEnabled;
 
     internal VulkanDeviceMemory(VulkanNative vk, VulkanNative.VkPhysicalDeviceMemoryProperties properties,
-        ulong blockBytes, ulong atomSize, uint maxBlocks, MemoryBudgetTracker? budgets = null)
+        ulong blockBytes, ulong atomSize, uint maxBlocks, MemoryBudgetTracker? budgets, bool deviceAddressEnabled)
     {
         _vk = vk;
         _properties = properties;
+        _deviceAddressEnabled = deviceAddressEnabled;
         _allocator = new VulkanMemoryAllocator(this, blockBytes, atomSize, maxBlocks, budgets);
     }
 
@@ -67,10 +69,18 @@ internal sealed unsafe class VulkanDeviceMemory : IVulkanMemoryBackend
             image = kind == VulkanMemoryKind.Image ? dedicatedResource : 0,
             buffer = kind != VulkanMemoryKind.Image ? dedicatedResource : 0
         };
+        VulkanNative.VkMemoryAllocateFlagsInfo deviceAddressFlags = new()
+        {
+            sType = VulkanNative.StructureMemoryAllocateFlagsInfo,
+            pNext = dedicatedResource == 0 ? null : &dedicated,
+            flags = _deviceAddressEnabled ? VulkanNative.MemoryAllocateDeviceAddress : 0
+        };
         VulkanNative.VkMemoryAllocateInfo info = new()
         {
             sType = VulkanNative.StructureMemoryAllocateInfo,
-            pNext = dedicatedResource == 0 ? null : &dedicated,
+            pNext = _deviceAddressEnabled
+                ? &deviceAddressFlags
+                : dedicatedResource == 0 ? null : &dedicated,
             allocationSize = size,
             memoryTypeIndex = type
         };

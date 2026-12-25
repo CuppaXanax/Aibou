@@ -61,6 +61,7 @@ internal sealed class ShaderCookRendererOptions
     public bool EnableSsao { get; set; } = true;
     public bool EnableRayTracedShadows { get; set; }
     public bool EnableRayTracedReflections { get; set; }
+    public bool EnableRayQueries { get; set; }
     public bool EnableSsr { get; set; }
     public bool EnableTaa { get; set; }
     public bool EnableDepthOfField { get; set; }
@@ -87,6 +88,7 @@ internal sealed class ShaderCookRendererOptions
             EnableSsao = EnableSsao,
             EnableRayTracedShadows = EnableRayTracedShadows,
             EnableRayTracedReflections = EnableRayTracedReflections,
+            EnableRayQueries = EnableRayQueries,
             EnableSsr = EnableSsr,
             EnableTaa = EnableTaa,
             EnableDepthOfField = EnableDepthOfField,

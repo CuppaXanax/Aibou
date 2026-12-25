@@ -5,6 +5,7 @@ using Aibou.Core;
 using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
 using Aibou.Rendering;
+using Aibou.Rendering.Rays;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
@@ -61,7 +62,7 @@ public sealed class RayTracingTests
         Assert.Equal(ShaderFeature.RayTracing | ShaderFeature.BindlessResources, module.RequiredFeatures);
         Assert.Null(module.GetArtifact(ShaderLanguage.Wgsl));
         Assert.Contains("RaytracingAccelerationStructure", hlsl, StringComparison.Ordinal);
-        Assert.Contains("BindlessAccel_space7", hlsl, StringComparison.Ordinal);
+        Assert.Contains("BindlessAccel_space9", hlsl, StringComparison.Ordinal);
         Assert.Contains("BindlessRwTextures_float4_space2", hlsl, StringComparison.Ordinal);
         Assert.Contains("RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER>", hlsl, StringComparison.Ordinal);
         Assert.Contains("TraceRayInline", hlsl, StringComparison.Ordinal);
@@ -130,5 +131,25 @@ public sealed class RayTracingTests
 
         Assert.DoesNotContain(renderer.RenderGraphPasses, p => p.Name == "RayTracedShadowsPass");
         Assert.DoesNotContain(renderer.RenderGraphPasses, p => p.Name == "RayTracedReflectionsPass");
+        using IRayScene fallback = renderer.CreateRayScene([], RayBackend.PreferHardware, out string? reason);
+        Assert.IsType<CpuRayScene>(fallback);
+        Assert.Contains(device.BackendName, reason, StringComparison.Ordinal);
+        Assert.Throws<NotSupportedException>(() => renderer.CreateRayScene([], RayBackend.Hardware, out _));
+    }
+
+    [Fact]
+    public void StandaloneQueries_AreCookedOnlyForRequestedHardwareTiers()
+    {
+        var options = new RendererOptions { UseDefault3DPasses = false };
+        var hardware = new RendererShaderTier("ray", rayTracing: true, shaderModel66: true);
+        var baseline = new RendererShaderTier("base", shaderModel66: true);
+        bool IncludesQuery(RendererShaderTier tier) =>
+            RendererBuiltInShaderRequests.ForRenderer(options, tier, RhiShaderTarget.Hlsl6_6)
+                .Any(request => request.EntryPoint == "HardwareRayQueryCS");
+
+        Assert.False(IncludesQuery(hardware));
+        options.EnableRayQueries = true;
+        Assert.True(IncludesQuery(hardware));
+        Assert.False(IncludesQuery(baseline));
     }
 }

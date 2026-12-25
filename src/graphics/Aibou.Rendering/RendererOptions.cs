@@ -200,6 +200,9 @@ public sealed class RendererOptions
     /// <summary>Enables opt-in inline hardware ray-traced reflections when supported by the graphics device.</summary>
     public bool EnableRayTracedReflections { get; set; }
 
+    /// <summary>Includes the standalone hardware ray query program when cooking hardware-capable tiers.</summary>
+    public bool EnableRayQueries { get; set; }
+
     /// <summary>Gets or sets the surface normal and minimum-distance bias in world units for hardware shadow rays.</summary>
     public float RtShadowBias { get; set; } = 0.02f;
 
