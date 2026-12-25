@@ -22,11 +22,11 @@ internal sealed class FrameObjectUploader : IDisposable
     internal const int MaxViewsPerFrame = RenderScene.MaxViews;
     private const int ViewConstantCategoryCount = 8;
     private const int ViewConstantSlotsPerCategory = RenderScene.MaxViews * 2;
-    private const int FrameCbCapacity = ViewConstantSlotsPerCategory * ViewConstantCategoryCount * (ScreenViewCollection.MaxViews + 1);
+    private const int ViewFrameCbCapacity = ViewConstantSlotsPerCategory * ViewConstantCategoryCount * (ScreenViewCollection.MaxViews + 1);
     private const ulong LightingCbStride = 1024;
     private const uint LocalLightsExplicitSrvSlot = 13;
     private const uint LightGridExplicitSrvSlot = 14;
-    private const uint LightIndexListExplicitSrvSlot = 15;
+    private const uint ClusterLightIndexExplicitSrvSlot = 15;
     private const uint LocalShadowDataExplicitSrvSlot = 16;
     private const uint LightProfileExplicitSrvSlot = 18;
     private const uint LocalShadowAtlasTextureSlot = 14;
@@ -40,6 +40,8 @@ internal sealed class FrameObjectUploader : IDisposable
 
     private readonly RendererSubsystem _renderer;
     private readonly IRhiDevice _device;
+    private readonly int _frameCbCapacity;
+    private readonly int _localShadowSlotBudget;
     private readonly RendererOptions _options;
     private readonly RenderScene _scene;
     private readonly IContentManager? _content;
@@ -64,7 +66,7 @@ internal sealed class FrameObjectUploader : IDisposable
     private readonly RhiBufferHandle[] _localShadowBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private RhiBufferHandle _clusterAabbsBuffer;
     private RhiBufferHandle _lightGridBuffer;
-    private RhiBufferHandle _lightIndexListBuffer;
+    private RhiBufferHandle _clusterLightIndexBuffer;
 
     private int _frameViewCursor;
     private int _currentFrameSlot;
@@ -87,7 +89,7 @@ internal sealed class FrameObjectUploader : IDisposable
     internal RhiBufferHandle CurrentLocalLightsBuffer => _localLightBuffers[_currentFrameSlot];
     internal RhiBufferHandle ClusterAabbsBuffer => _clusterAabbsBuffer;
     internal RhiBufferHandle LightGridBuffer => _lightGridBuffer;
-    internal RhiBufferHandle LightIndexListBuffer => _lightIndexListBuffer;
+    internal RhiBufferHandle ClusterLightIndexBuffer => _clusterLightIndexBuffer;
 
     private MaterialRegistry? MaterialRegistry => _renderer.Materials;
     private LightingFrameBuilder LightingBuilder => _renderer.LightingBuilder;
@@ -104,6 +106,8 @@ internal sealed class FrameObjectUploader : IDisposable
     {
         _renderer = renderer;
         _device = device;
+        _localShadowSlotBudget = options.LocalShadowSlotBudget;
+        _frameCbCapacity = ViewFrameCbCapacity + _localShadowSlotBudget;
         _options = options;
         _scene = scene;
         _content = content;
@@ -121,15 +125,16 @@ internal sealed class FrameObjectUploader : IDisposable
 
     internal void Initialize()
     {
+        EnsureLocalShadowSlotBudgetUnchanged();
         uint localLightStride = (uint)Unsafe.SizeOf<LocalLightGpuData>();
         ulong localLightBytes = (ulong)localLightStride * RenderScene.MaxLocalLights;
         uint localShadowStride = (uint)Unsafe.SizeOf<LocalShadowGpuData>();
-        ulong localShadowBytes = (ulong)localShadowStride * ClusterMath.MaxLocalShadowSlots;
+        ulong localShadowBytes = (ulong)localShadowStride * (uint)_localShadowSlotBudget;
 
         for (int i = 0; i < _objectBuffers.Length; i++)
         {
             _frameCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
-                FrameCbStride * FrameCbCapacity,
+                FrameCbStride * (ulong)_frameCbCapacity,
                 RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"FrameCB_{i}"));
             _lightingCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
                 LightingCbStride * (ScreenViewCollection.MaxViews + 1), RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"LightingCB_{i}"));
@@ -156,12 +161,12 @@ internal sealed class FrameObjectUploader : IDisposable
                 RhiHeapType.Default,
                 StructureStrideBytes: 8u,
                 DebugName: "LightGrid"));
-            _lightIndexListBuffer = _device.CreateBuffer(new RhiBufferDesc(
-                (ulong)ClusterMath.TotalClusters * ClusterMath.MaxLightsPerCluster * 4UL,
+            _clusterLightIndexBuffer = _device.CreateBuffer(new RhiBufferDesc(
+                ClusterMath.PackedClusterLightIndexBufferBytes,
                 RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource,
                 RhiHeapType.Default,
                 StructureStrideBytes: 4u,
-                DebugName: "LightIndexList"));
+                DebugName: "ClusterLightIndices"));
         }
     }
 
@@ -183,6 +188,17 @@ internal sealed class FrameObjectUploader : IDisposable
     internal static int GetViewConstantSlot(int screenViewIndex, int category, int localViewIndex) =>
         (screenViewIndex + 1) * ViewConstantSlotsPerCategory * ViewConstantCategoryCount +
         category * ViewConstantSlotsPerCategory + localViewIndex;
+    internal static int GetLocalShadowViewConstantSlot(int screenViewIndex, int localShadowSlot, int slotBudget)
+    {
+        if (screenViewIndex != -1)
+        {
+            throw new InvalidOperationException("Local shadow views use the shared BeforeViews constant-buffer region.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(localShadowSlot);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(localShadowSlot, slotBudget);
+        return ViewFrameCbCapacity + localShadowSlot;
+    }
     internal byte GetStagedStaticGroup(int stageSlot) => _stageSortScratch[stageSlot].StaticGroup;
     internal byte GetStagedLod(int stageSlot) => _stageSortScratch[stageSlot].LodIdx;
     internal ref readonly ResolvedStageData GetStagedResolved(int instanceIndex) => ref _resolvedStageScratch[instanceIndex];
@@ -258,6 +274,7 @@ internal sealed class FrameObjectUploader : IDisposable
 
     internal void UploadClusterLightingBuffers()
     {
+        EnsureLocalShadowSlotBudgetUnchanged();
         int slot = _currentFrameSlot;
         RhiBufferHandle profileBuffer = _lightProfiles.PrepareFrame(
             slot,
@@ -289,8 +306,20 @@ internal sealed class FrameObjectUploader : IDisposable
         LightingBlock.ClusterBuffers = new UInt4(
             lightBuf.IsValid && LightingBuilder.LocalLightCount > 0 ? _device.GetBindlessIndex(lightBuf).Index : uint.MaxValue,
             _lightGridBuffer.IsValid ? _device.GetBindlessIndex(_lightGridBuffer).Index : uint.MaxValue,
-            _lightIndexListBuffer.IsValid ? _device.GetBindlessIndex(_lightIndexListBuffer).Index : uint.MaxValue,
+            _clusterLightIndexBuffer.IsValid ? _device.GetBindlessIndex(_clusterLightIndexBuffer).Index : uint.MaxValue,
             shadowBuf.IsValid && LightingBuilder.ActiveLocalShadowCount > 0 ? _device.GetBindlessIndex(shadowBuf).Index : uint.MaxValue);
+    }
+
+    private void EnsureLocalShadowSlotBudgetUnchanged() =>
+        ValidateLocalShadowSlotBudget(_localShadowSlotBudget, _options.LocalShadowSlotBudget);
+
+    internal static void ValidateLocalShadowSlotBudget(int allocatedBudget, int currentBudget)
+    {
+        if (currentBudget != allocatedBudget)
+        {
+            throw new InvalidOperationException(
+                $"LocalShadowSlotBudget changed from {allocatedBudget} after frame buffers were sized; recreate the renderer to change the shadow budget.");
+        }
     }
 
     internal void UploadLightingConstants()
@@ -616,7 +645,7 @@ internal sealed class FrameObjectUploader : IDisposable
     internal ulong UploadViewConstants(in FrameConstantBlock fcb, int stableViewSlot = -1)
     {
         int viewSlot;
-        if (stableViewSlot >= 0 && stableViewSlot < FrameCbCapacity)
+        if (stableViewSlot >= 0 && stableViewSlot < _frameCbCapacity)
         {
             viewSlot = stableViewSlot;
         }
@@ -695,9 +724,9 @@ internal sealed class FrameObjectUploader : IDisposable
                 cmd.SetShaderResourceBuffer(LightGridExplicitSrvSlot, _lightGridBuffer);
             }
 
-            if (_lightIndexListBuffer.IsValid)
+            if (_clusterLightIndexBuffer.IsValid)
             {
-                cmd.SetShaderResourceBuffer(LightIndexListExplicitSrvSlot, _lightIndexListBuffer);
+                cmd.SetShaderResourceBuffer(ClusterLightIndexExplicitSrvSlot, _clusterLightIndexBuffer);
             }
 
             if (_localShadowBuffers[slot].IsValid)
@@ -752,9 +781,9 @@ internal sealed class FrameObjectUploader : IDisposable
             _device.DestroyBuffer(_lightGridBuffer);
         }
 
-        if (_lightIndexListBuffer.IsValid)
+        if (_clusterLightIndexBuffer.IsValid)
         {
-            _device.DestroyBuffer(_lightIndexListBuffer);
+            _device.DestroyBuffer(_clusterLightIndexBuffer);
         }
 
         _lightProfiles.Dispose();

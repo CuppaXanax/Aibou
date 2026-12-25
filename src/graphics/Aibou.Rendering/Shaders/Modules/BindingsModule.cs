@@ -117,7 +117,7 @@ internal static partial class BindingsModule
     internal static GpuStructuredBuffer<UInt2> lightGrid;
 
     [ShaderBinding(2, 10, Space = 6, BindlessIndexField = "lightingConst.ClusterBuffers.z")]
-    internal static GpuStructuredBuffer<uint> lightIndexList;
+    internal static GpuStructuredBuffer<uint> clusterLightIndices;
 
     [ShaderBinding(2, 11, Space = 7, BindlessIndexField = "lightingConst.ClusterBuffers.w")]
     internal static GpuStructuredBuffer<LocalShadowData> localShadowData;
@@ -616,7 +616,7 @@ internal static partial class BindingsModule
         /// <summary>Cluster grid dimensions (xyz) and active local light count (w).</summary>
         public UInt4 ClusterDims;
 
-        /// <summary>Bindless structured buffer indices: x=localLights, y=lightGrid, z=lightIndexList, w=localShadowData.</summary>
+        /// <summary>Bindless structured buffer indices: x=localLights, y=lightGrid, z=clusterLightIndices, w=localShadowData.</summary>
         public UInt4 ClusterBuffers;
 
         /// <summary>Local shadow atlas parameters: x=atlasSize, y=1/atlasSize, z=defaultBias, w=activeShadowCount.</summary>

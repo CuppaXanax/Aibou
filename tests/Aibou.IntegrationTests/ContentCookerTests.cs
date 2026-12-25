@@ -157,7 +157,7 @@ public sealed class ContentCookerTests : IDisposable
         ShaderArchiveCooker vulkan = new(null, graphicsBackends: ["Vulkan"]);
         ShaderArchiveCooker dualBackend = new(null, graphicsBackends: ["Vulkan", "D3D12"]);
 
-        Assert.Equal(11, dualBackend.Version);
+        Assert.Equal(12, dualBackend.Version);
         Assert.NotEqual(d3d12.GetToolIdentity(), vulkan.GetToolIdentity());
         Assert.NotEqual(d3d12.GetToolIdentity(), dualBackend.GetToolIdentity());
         Assert.Throws<ArgumentException>(() =>
@@ -166,6 +166,39 @@ public sealed class ContentCookerTests : IDisposable
             new ShaderArchiveCooker(null, graphicsBackends: ["D3D12", "Unknown"]));
         Assert.Throws<ArgumentException>(() =>
             new ShaderArchiveCooker(null, graphicsBackends: ["D3D12", ""]));
+    }
+
+    [Fact]
+    public void ShaderArchiveCooker_AreaOnlyProfileRequestsLocalShadowPassAndRecordsBudget()
+    {
+        const string json = """
+            {
+              "renderer": {
+                "useDefault3DPasses": true,
+                "maxShadowedSpotLights": 0,
+                "maxShadowedPointLights": 0,
+                "maxShadowedAreaLights": 1,
+                "localShadowSlotBudget": 24
+              }
+            }
+            """;
+        ShaderCookConfiguration configuration = ShaderArchiveCooker.ParseConfiguration(
+            System.Text.Encoding.UTF8.GetBytes(json));
+        RendererOptions options = configuration.Renderer.ToRendererOptions();
+        RendererPassPlan plan = RendererPassPlan.Create(
+            options,
+            new RendererShaderTier("desktop"),
+            compilerAvailable: true,
+            RhiShaderTarget.Hlsl6_6);
+        IReadOnlyDictionary<string, string> cookedOptions = RendererShaderConfiguration.GetCookRelevantOptions(options);
+
+        Assert.Equal(0, options.MaxShadowedSpotLights);
+        Assert.Equal(0, options.MaxShadowedPointLights);
+        Assert.Equal(1, options.MaxShadowedAreaLights);
+        Assert.Equal(24, options.LocalShadowSlotBudget);
+        Assert.True(plan.Contains(RendererPassPlan.RendererPassFlags.LocalShadow));
+        Assert.Equal("1", cookedOptions["maxShadowedAreaLights"]);
+        Assert.Equal("24", cookedOptions["localShadowSlotBudget"]);
     }
 
     [Fact]

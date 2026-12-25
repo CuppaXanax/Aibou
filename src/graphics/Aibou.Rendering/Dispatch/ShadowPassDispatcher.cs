@@ -80,7 +80,7 @@ internal sealed class ShadowPassDispatcher
             return;
         }
 
-        uint tileSize = normalizedAtlasSize / 4u;
+        uint tileSize = System.Math.Max(1u, normalizedAtlasSize / (uint)LightingBuilder.LocalShadowGridSize);
         RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
         if (useCustomMainOverride)
         {
@@ -95,8 +95,8 @@ internal sealed class ShadowPassDispatcher
 
         for (int s = 0; s < activeCount; s++)
         {
-            uint ox = (uint)(s & 3) * tileSize;
-            uint oy = (uint)(s >> 2) * tileSize;
+            uint ox = (uint)(s % LightingBuilder.LocalShadowGridSize) * tileSize;
+            uint oy = (uint)(s / LightingBuilder.LocalShadowGridSize) * tileSize;
             cmd.SetViewport(new RhiViewport(ox, oy, tileSize, tileSize));
             cmd.SetScissor(new RhiScissorRect((int)ox, (int)oy, (int)(ox + tileSize), (int)(oy + tileSize)));
 
@@ -106,7 +106,8 @@ internal sealed class ShadowPassDispatcher
             ulong viewCbOffset = _frameUploader.UploadViewConstants(_frameUploader.BuildViewConstants(
                 default, default, transposedVp, Vector3.Zero, in ctx.Scene.SunLight, Vector4.Zero, default,
                 ctx.RenderWidth, ctx.RenderHeight),
-                ctx.ViewIndex >= 0 ? FrameObjectUploader.GetViewConstantSlot(ctx.ViewIndex, 1, (int)s) : -1);
+                FrameObjectUploader.GetLocalShadowViewConstantSlot(
+                    ctx.ViewIndex, (int)s, _renderer.Options.LocalShadowSlotBudget));
             cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
 
             ExecuteShadowFrustumDraws(ctx, cmd, instances, in frustum, -1, useCustomMainOverride,
@@ -129,6 +130,7 @@ internal sealed class ShadowPassDispatcher
 
         var hash = new HashCode();
         hash.Add(atlasSize);
+        hash.Add(LightingBuilder.LocalShadowGridSize);
         hash.Add(ShaderLibrary.Pipelines.Generation);
         hash.Add(ctx.ViewIndex);
         hash.Add(ctx.CullMask);
@@ -150,6 +152,11 @@ internal sealed class ShadowPassDispatcher
         for (int light = 0; light < ctx.Scene.SpotLightCount; light++)
         {
             AddSpotLightSignature(ref hash, in ctx.Scene.SpotLights[light]);
+        }
+        hash.Add(ctx.Scene.AreaLightCount);
+        for (int light = 0; light < ctx.Scene.AreaLightCount; light++)
+        {
+            AddAreaLightSignature(ref hash, in ctx.Scene.AreaLights[light]);
         }
 
         int activeCount = LightingBuilder.ActiveLocalShadowCount;
@@ -318,6 +325,26 @@ internal sealed class ShadowPassDispatcher
         hash.Add(light.LightLinkMask);
         hash.Add(light.Cookie is null ? 0 : RuntimeHelpers.GetHashCode(light.Cookie));
         hash.Add(light.IesProfile is null ? 0 : RuntimeHelpers.GetHashCode(light.IesProfile));
+    }
+
+    private static void AddAreaLightSignature(ref HashCode hash, in AreaLight light)
+    {
+        AddVector3Signature(ref hash, in light.Position);
+        hash.Add(light.Orientation);
+        hash.Add(light.Shape);
+        hash.Add(light.WidthMeters);
+        hash.Add(light.HeightMeters);
+        hash.Add(light.RadiusMeters);
+        hash.Add(light.LengthMeters);
+        hash.Add(light.RadianceNits);
+        hash.Add(light.Range);
+        AddVector3Signature(ref hash, in light.Color);
+        hash.Add(light.ColorTemperatureKelvin);
+        hash.Add(light.TwoSided);
+        hash.Add(light.CastShadows);
+        hash.Add(light.MinimumDistanceMeters);
+        hash.Add(light.SampleCount);
+        hash.Add(light.LightLinkMask);
     }
 
     private static void AddMaterialParamsSignature(ref HashCode hash, in MaterialGpuParams parameters)

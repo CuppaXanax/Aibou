@@ -35,6 +35,8 @@ public struct AreaLight
     public float ColorTemperatureKelvin;
     /// <summary>True for an emitter that radiates from both sides.</summary>
     public bool TwoSided;
+    /// <summary>True when this emitter should contribute local shadow maps during raster lighting.</summary>
+    public bool CastShadows;
     /// <summary>Minimum emitter distance in metres used to bound inverse-square attenuation.</summary>
     public float MinimumDistanceMeters;
     /// <summary>Deterministic equal-area quadrature sample count, from 1 through <see cref="MaxQuadratureSamples"/>.</summary>

@@ -16,9 +16,6 @@ internal static partial class LocalLightsModule
     /// <summary>The maximum number of local lights supported per frame.</summary>
     internal const uint MaxLocalLights = 1024u;
 
-    /// <summary>The maximum number of light indices stored per cluster.</summary>
-    internal const uint MaxLightsPerCluster = 128u;
-
     private static bool IsSpotLight(LocalLightData light)
     {
         float type = light.DirectionAndType.w;
@@ -29,6 +26,34 @@ internal static partial class LocalLightsModule
     {
         float type = light.DirectionAndType.w;
         return type == 6.0f || type == 7.0f;
+    }
+
+    private static bool IsRectangleAreaPatch(LocalLightData light)
+    {
+        float encoded = light.Controls.w;
+        if (encoded < 2.0f)
+        {
+            return encoded == 1.0f;
+        }
+
+        float shapeBit = encoded - 2.0f * Floor(encoded * 0.5f);
+        return shapeBit >= 0.5f;
+    }
+
+    private static float SampleAreaLightShadow(LocalLightData light, Float3 worldPos, Float3 n, Float3 l)
+    {
+        if (light.Controls.w < 2.0f)
+        {
+            return 1.0f;
+        }
+
+        int slot = (int)((light.Controls.w - 2.0f) * 0.5f);
+        if (light.DirectionAndType.w == 7.0f && Dot(light.DirectionAndType.xyz, -l) < 0.0f)
+        {
+            slot++;
+        }
+
+        return SampleLocalSpotShadow(worldPos, n, l, slot);
     }
 
     private static float EvaluateLocalAttenuation(LocalLightData light, float dist)
@@ -75,6 +100,7 @@ internal static partial class LocalLightsModule
         Float3 l = toLight / Max(dist, 0.0001f);
         float emitterFacing = Dot(Normalize(light.DirectionAndType.xyz), -l);
         att *= light.DirectionAndType.w == 7.0f ? Abs(emitterFacing) : Max(emitterFacing, 0.0f);
+        att *= SampleAreaLightShadow(light, worldPos, n, l);
         Float3 response = useLightEvaluator
             ? EvaluatePbrLight(n, v, l, baseColor, metallic, roughness)
             : EvaluateBrdf(n, v, l, baseColor, metallic, roughness);
@@ -94,6 +120,7 @@ internal static partial class LocalLightsModule
         Float3 l = toLight / Max(dist, 0.0001f);
         float emitterFacing = Dot(Normalize(light.DirectionAndType.xyz), -l);
         att *= light.DirectionAndType.w == 7.0f ? Abs(emitterFacing) : Max(emitterFacing, 0.0f);
+        att *= SampleAreaLightShadow(light, worldPos, n, l);
         float feather = Max(1.0f - toony, 0.01f);
         float nDotL = Dot(n, l);
         float lit = Smoothstep(shift - feather, shift + feather, nDotL);
@@ -123,11 +150,12 @@ internal static partial class LocalLightsModule
 
         if (IsAreaLight(light))
         {
-            if (light.Controls.w == 1.0f)
+            if (IsRectangleAreaPatch(light))
             {
                 if (!useLightEvaluator)
                 {
-                    return RectangleLtcModule.EvaluateRectangleLtc(light, worldPos, n, v, baseColor, metallic, roughness);
+                    return RectangleLtcModule.EvaluateRectangleLtc(light, worldPos, n, v, baseColor, metallic, roughness) *
+                        SampleAreaLightShadow(light, worldPos, n, Normalize(light.PositionAndRange.xyz - worldPos));
                 }
 
                 if (ShaderDefines.IsDefined("AIBOU_LIGHT_EVALUATOR"))
@@ -135,7 +163,8 @@ internal static partial class LocalLightsModule
                     return EvaluateAreaLightPbrSample(light, worldPos, n, v, baseColor, metallic, roughness, useLightEvaluator);
                 }
 
-                return RectangleLtcModule.EvaluateRectangleLtc(light, worldPos, n, v, baseColor, metallic, roughness);
+                return RectangleLtcModule.EvaluateRectangleLtc(light, worldPos, n, v, baseColor, metallic, roughness) *
+                    SampleAreaLightShadow(light, worldPos, n, Normalize(light.PositionAndRange.xyz - worldPos));
             }
 
             return EvaluateAreaLightPbrSample(light, worldPos, n, v, baseColor, metallic, roughness, useLightEvaluator);
@@ -226,16 +255,63 @@ internal static partial class LocalLightsModule
     /// <returns>The accumulated reflected radiance.</returns>
     internal static Float3 EvaluateLocalLights(Float3 worldPos, Float3 n, Float3 v, Float3 baseColor, float metallic, float roughness, uint objectIndex)
     {
-        return EvaluateLocalLightsCore(worldPos, n, v, baseColor, metallic, roughness, true, objectIndex);
+        return EvaluateLocalLightsCore(
+            worldPos, n, v, baseColor, metallic, roughness,
+            useLightEvaluator: true, toonMode: false, shift: 0.0f, toony: 0.0f, objectIndex: objectIndex);
     }
 
     /// <summary>Accumulates local lights with the built-in BRDF for MToon compatibility.</summary>
     internal static Float3 EvaluateLocalLightsBrdf(Float3 worldPos, Float3 n, Float3 v, Float3 baseColor, float metallic, float roughness, uint objectIndex)
     {
-        return EvaluateLocalLightsCore(worldPos, n, v, baseColor, metallic, roughness, false, objectIndex);
+        return EvaluateLocalLightsCore(
+            worldPos, n, v, baseColor, metallic, roughness,
+            useLightEvaluator: false, toonMode: false, shift: 0.0f, toony: 0.0f, objectIndex: objectIndex);
     }
 
-    private static Float3 EvaluateLocalLightsCore(Float3 worldPos, Float3 n, Float3 v, Float3 baseColor, float metallic, float roughness, bool useLightEvaluator, uint objectIndex)
+    private static uint ReadPackedLightIndex(uint baseOffset, uint ordinal)
+    {
+        uint wordOffset = ordinal / 2u;
+        int bitShift = (int)((ordinal % 2u) * 16u);
+        uint packed = clusterLightIndices[baseOffset + wordOffset] >> bitShift;
+        return packed & 0x3FFu;
+    }
+
+    private static Float3 EvaluateLocalLightForModel(
+        LocalLightData light,
+        Float3 worldPos,
+        Float3 n,
+        Float3 v,
+        Float3 baseColor,
+        float metallic,
+        float roughness,
+        bool useLightEvaluator,
+        bool toonMode,
+        float shift,
+        float toony,
+        uint objectIndex)
+    {
+        if (toonMode)
+        {
+            return EvaluateSingleLocalLightToon(light, worldPos, n, baseColor, shift, toony, objectIndex);
+        }
+
+        return EvaluateSingleLocalLightPbr(
+            light, worldPos, n, v, baseColor, metallic, roughness,
+            useLightEvaluator: useLightEvaluator, objectIndex: objectIndex);
+    }
+
+    private static Float3 EvaluateLocalLightsCore(
+        Float3 worldPos,
+        Float3 n,
+        Float3 v,
+        Float3 baseColor,
+        float metallic,
+        float roughness,
+        bool useLightEvaluator,
+        bool toonMode,
+        float shift,
+        float toony,
+        uint objectIndex)
     {
         if (lightingConst.ClusterBuffers.x == InvalidTextureIndex)
         {
@@ -249,22 +325,25 @@ internal static partial class LocalLightsModule
         {
             uint ci = ComputeClusterIndex(worldPos);
             UInt2 grid = lightGrid[ci];
-            if (grid.y <= MaxLightsPerCluster)
+            uint count = Min(grid.y, MaxLocalLights);
+            for (uint i = 0u; i < count; i++)
             {
-                for (uint i = 0u; i < grid.y; i++)
-                {
-                    uint li = lightIndexList[grid.x + i];
-                    accum += EvaluateSingleLocalLightPbr(localLights[li], worldPos, n, v, baseColor, metallic, roughness, useLightEvaluator, objectIndex);
-                }
-
-                return accum;
+                uint li = ReadPackedLightIndex(grid.x, i);
+                accum += EvaluateLocalLightForModel(
+                    localLights[li], worldPos, n, v, baseColor, metallic, roughness,
+                    useLightEvaluator: useLightEvaluator, toonMode: toonMode, shift: shift, toony: toony, objectIndex: objectIndex);
             }
+
+            return accum;
         }
 
         uint localCount = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);
         for (uint li = 0u; li < localCount; li++)
         {
-            accum += EvaluateSingleLocalLightPbr(localLights[li], worldPos, n, v, baseColor, metallic, roughness, useLightEvaluator, objectIndex);
+            accum += EvaluateLocalLightForModel(
+                localLights[li], worldPos, n, v, baseColor, metallic, roughness,
+                useLightEvaluator: useLightEvaluator, toonMode: toonMode,
+                shift: shift, toony: toony, objectIndex: objectIndex);
         }
 
         return accum;
@@ -280,36 +359,8 @@ internal static partial class LocalLightsModule
     /// <returns>The accumulated local-light radiance.</returns>
     internal static Float3 EvaluateLocalLightsToon(Float3 worldPos, Float3 n, Float3 baseColor, float shift, float toony, uint objectIndex)
     {
-        if (lightingConst.ClusterBuffers.x == InvalidTextureIndex)
-        {
-            return new Float3(0.0f);
-        }
-
-        Float3 accum = new Float3(0.0f);
-        if (frameConst.FrameOptions.x > 0.5f &&
-            lightingConst.ClusterBuffers.y != InvalidTextureIndex &&
-            lightingConst.ClusterBuffers.z != InvalidTextureIndex)
-        {
-            uint ci = ComputeClusterIndex(worldPos);
-            UInt2 grid = lightGrid[ci];
-            if (grid.y <= MaxLightsPerCluster)
-            {
-                for (uint i = 0u; i < grid.y; i++)
-                {
-                    uint li = lightIndexList[grid.x + i];
-                    accum += EvaluateSingleLocalLightToon(localLights[li], worldPos, n, baseColor, shift, toony, objectIndex);
-                }
-
-                return accum;
-            }
-        }
-
-        uint countAll = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);
-        for (uint li = 0u; li < countAll; li++)
-        {
-            accum += EvaluateSingleLocalLightToon(localLights[li], worldPos, n, baseColor, shift, toony, objectIndex);
-        }
-
-        return accum;
+        return EvaluateLocalLightsCore(
+            worldPos, n, new Float3(0.0f), baseColor, 0.0f, 1.0f,
+            useLightEvaluator: false, toonMode: true, shift: shift, toony: toony, objectIndex: objectIndex);
     }
 }

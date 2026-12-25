@@ -9,6 +9,7 @@ using Aibou.Core;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Core.Reload;
+using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
@@ -28,6 +29,7 @@ namespace Aibou.Rendering;
 public sealed class RendererSubsystem : IEngineSubsystem
 {
     private readonly RendererOptions _options;
+    private readonly int _localShadowSlotBudget;
     private readonly IRhiDevice _device;
     private readonly IShaderCompiler? _compiler;
     private readonly IShaderGraphEmitter? _graphEmitter;
@@ -260,6 +262,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         IShaderGraphEmitter? graphEmitter = null)
     {
         options.Validate();
+        _localShadowSlotBudget = options.LocalShadowSlotBudget;
         // Capture archives record whatever is requested; only cooked archives carry settings to verify.
         if (compiler is ShaderVariantArchive { IsPackaged: true } archive)
         {
@@ -668,6 +671,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         {
             return;
         }
+        FrameObjectUploader.ValidateLocalShadowSlotBudget(_localShadowSlotBudget, _options.LocalShadowSlotBudget);
 
         bool captureRequested = Interlocked.Exchange(ref _hdrCaptureRequested, 0) != 0;
         PhysicalImagingSettings? imaging = Scene.Imaging;
@@ -874,7 +878,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                         view.Camera = Scene.Camera;
                         if (_options.UseDefault3DPasses)
                         {
-                            _lightingBuilder!.Build(Scene, _options, ref _lightingBlock);
+                            _lightingBuilder!.Build(Scene, _options, ref _lightingBlock, preserveLocalShadowSelection: true);
                         }
                     }
 

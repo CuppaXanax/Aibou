@@ -7,6 +7,7 @@ using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Core.Memory;
 using Aibou.Rendering;
+using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.RenderGraph;
@@ -88,7 +89,9 @@ public sealed class RenderingCompositionTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new RendererOptions { MaxShadowedSpotLights = -1 }.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new RendererOptions { MaxShadowedSpotLights = 17 }.Validate());
+            new RendererOptions { MaxShadowedSpotLights = ClusterMath.MaxSupportedLocalShadowSlots + 1 }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new RendererOptions { LocalShadowSlotBudget = ClusterMath.MaxSupportedLocalShadowSlots + 1 }.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new RendererOptions { MaxSkinnedPalettesPerFrame = 0 }.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() =>

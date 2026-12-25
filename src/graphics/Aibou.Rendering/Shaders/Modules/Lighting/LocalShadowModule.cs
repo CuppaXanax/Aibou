@@ -313,7 +313,7 @@ internal static partial class LocalShadowModule
     }
 
     /// <summary>
-    /// Evaluates shadowed visibility for a spot light assigned to a slot in the 4x4 local shadow atlas.
+    /// Evaluates shadowed visibility for a spot light assigned to a slot in the budgeted local shadow atlas.
     /// </summary>
     /// <param name="worldPos">The world-space position of the shaded fragment.</param>
     /// <param name="n">The unit world-space surface normal.</param>
@@ -322,7 +322,7 @@ internal static partial class LocalShadowModule
     /// <returns>The light visibility in <c>[0, 1]</c>.</returns>
     internal static float SampleLocalSpotShadow(Float3 worldPos, Float3 n, Float3 l, int shadowSlot)
     {
-        if (shadowSlot < 0 || !HasLocalShadowResources())
+        if (shadowSlot < 0 || (float)shadowSlot >= lightingConst.LocalShadowParams.w || !HasLocalShadowResources())
         {
             return 1.0f;
         }

@@ -94,7 +94,7 @@ internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPas
             !_cullPipeline.IsValid ||
             !draws.ClusterAabbsBuffer.IsValid ||
             !draws.LightGridBuffer.IsValid ||
-            !draws.LightIndexListBuffer.IsValid ||
+            !draws.ClusterLightIndexBuffer.IsValid ||
             !draws.CurrentLocalLightsBuffer.IsValid)
         {
             draws.ClusteredLightingReady = false;
@@ -122,7 +122,7 @@ internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPas
         [
             RhiResourceBarrier.Transition(draws.ClusterAabbsBuffer, RhiResourceState.Common, RhiResourceState.UnorderedAccess),
             RhiResourceBarrier.Transition(draws.LightGridBuffer, RhiResourceState.Common, RhiResourceState.UnorderedAccess),
-            RhiResourceBarrier.Transition(draws.LightIndexListBuffer, RhiResourceState.Common, RhiResourceState.UnorderedAccess)
+            RhiResourceBarrier.Transition(draws.ClusterLightIndexBuffer, RhiResourceState.Common, RhiResourceState.UnorderedAccess)
         ];
         cmd.ResourceBarrier(preBarriers);
 
@@ -147,7 +147,7 @@ internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPas
         ];
         cmd.ResourceBarrier(midBarriers);
 
-        // 2. Deterministically cull active local lights into LightGrid + LightIndexList
+        // 2. Deterministically cull active local lights into the cluster grid and packed index list
         cmd.SetPipeline(_cullPipeline);
         var cullRc = new ClusterCullRootConstants
         {
@@ -159,13 +159,13 @@ internal sealed class ClusterLightCullPass(RendererOptions options) : IRenderPas
         cmd.SetShaderResourceBuffer(ComputeSrv0, draws.ClusterAabbsBuffer);
         cmd.SetShaderResourceBuffer(ComputeSrv1, draws.CurrentLocalLightsBuffer);
         cmd.SetUnorderedAccessBuffer(ComputeUav0, draws.LightGridBuffer);
-        cmd.SetUnorderedAccessBuffer(ComputeUav1, draws.LightIndexListBuffer);
+        cmd.SetUnorderedAccessBuffer(ComputeUav1, draws.ClusterLightIndexBuffer);
         cmd.Dispatch(DispatchGroups, 1u, 1u);
 
         Span<RhiResourceBarrier> postBarriers =
         [
             RhiResourceBarrier.Transition(draws.LightGridBuffer, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource),
-            RhiResourceBarrier.Transition(draws.LightIndexListBuffer, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource)
+            RhiResourceBarrier.Transition(draws.ClusterLightIndexBuffer, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource)
         ];
         cmd.ResourceBarrier(postBarriers);
 

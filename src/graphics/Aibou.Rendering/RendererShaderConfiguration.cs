@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Collections.ObjectModel;
+using Aibou.Rendering.Lighting;
 
 namespace Aibou.Rendering;
 
@@ -38,6 +39,14 @@ public static class RendererShaderConfiguration
         if (options.MaxShadowedPointLights > 0)
         {
             values["maxShadowedPointLights"] = Number(options.MaxShadowedPointLights);
+        }
+        if (options.MaxShadowedAreaLights > 0)
+        {
+            values["maxShadowedAreaLights"] = Number(options.MaxShadowedAreaLights);
+        }
+        if (options.LocalShadowSlotBudget != ClusterMath.MaxLocalShadowSlots)
+        {
+            values["localShadowSlotBudget"] = Number(options.LocalShadowSlotBudget);
         }
         if (options.EnableRayQueries)
         {

@@ -19,17 +19,32 @@ internal static class ClusterMath
     /// <summary>Total number of clusters in the 3D froxel grid (16 x 9 x 24 = 3,456).</summary>
     public const uint TotalClusters = GridX * GridY * GridZ;
 
-    /// <summary>Maximum number of local light indices stored per cluster.</summary>
-    public const uint MaxLightsPerCluster = 128u;
+    /// <summary>Number of 16-bit light indices packed into each 32-bit word.</summary>
+    public const uint PackedLightIndicesPerWord = 2u;
 
-    /// <summary>Maximum number of shared local shadow atlas slots (4 x 4 tiles).</summary>
+    /// <summary>Number of 32-bit words needed to store the maximum local-light indices for one cluster.</summary>
+    public const uint PackedLightIndexWordsPerCluster =
+        RenderScene.MaxLocalLights / (int)PackedLightIndicesPerWord;
+
+    /// <summary>Exact byte size of the bounded packed clustered-light index buffer.</summary>
+    public const ulong PackedClusterLightIndexBufferBytes =
+        (ulong)TotalClusters * PackedLightIndexWordsPerCluster * sizeof(uint);
+
+    /// <summary>Default number of shared local shadow atlas slots, preserving the original 4 x 4 atlas layout.</summary>
     public const int MaxLocalShadowSlots = 16;
+
+    /// <summary>Maximum budget supported by the local-light staging and atlas layout.</summary>
+    public const int MaxSupportedLocalShadowSlots = 1024;
 
     /// <summary>Number of consecutive atlas tiles required by one point-light shadow cube.</summary>
     public const int PointShadowFaceCount = 6;
 
-    /// <summary>Maximum number of complete point-shadow cubes that can fit in the local atlas.</summary>
-    public const int MaxShadowedPointLights = MaxLocalShadowSlots / PointShadowFaceCount;
+    /// <summary>Maximum number of complete point-shadow cubes supported by the slot budget.</summary>
+    public const int MaxShadowedPointLights = MaxSupportedLocalShadowSlots / PointShadowFaceCount;
+
+    /// <summary>Gets the square tile-grid width needed for a slot budget.</summary>
+    public static int GetLocalShadowGridSize(int slotBudget) =>
+        (int)MathF.Ceiling(MathF.Sqrt(System.Math.Clamp(slotBudget, 1, MaxSupportedLocalShadowSlots)));
 
     /// <summary>
     /// Computes the logarithmic depth-slicing scale, bias, and clamped near/far range for the cluster grid.
@@ -159,7 +174,7 @@ internal static class ClusterMath
     };
 
     /// <summary>
-    /// Clamps and rounds the local shadow atlas dimension down to a multiple of 4 so each 4x4 tile has an exact integer pixel size.
+    /// Clamps the local shadow atlas dimension to at least 64 pixels and rounds it down to a multiple of 4.
     /// </summary>
     /// <param name="requestedSize">The configured atlas width and height in pixels.</param>
     /// <returns>The normalized atlas dimension (at least 64 and divisible by 4).</returns>

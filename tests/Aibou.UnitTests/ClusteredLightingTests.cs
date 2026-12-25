@@ -3,6 +3,9 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
+using Aibou.Rendering.Shaders.Modules.Lighting;
+using Aibou.Rendering.Shaders.Passes;
+using Aibou.Shaders;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -41,8 +44,26 @@ public sealed class ClusteredLightingTests
         }
 
         Assert.Equal(3456u, ClusterMath.TotalClusters);
+        Assert.Equal(2u, ClusterMath.PackedLightIndicesPerWord);
+        Assert.Equal(512u, ClusterMath.PackedLightIndexWordsPerCluster);
+        Assert.Equal(7_077_888UL, ClusterMath.PackedClusterLightIndexBufferBytes);
         Assert.Equal(0u, ClusterMath.FlattenIndex(0, 0, 0));
         Assert.Equal(3455u, ClusterMath.FlattenIndex(15, 8, 23));
+    }
+
+    [Fact]
+    public void PackedClusterLightIndices_GeneratedHlslAndWgslExposeVariableLengthRead()
+    {
+        foreach (ShaderLanguage language in new[] { ShaderLanguage.Hlsl, ShaderLanguage.Wgsl })
+        {
+            GeneratedShaderArtifact cull = Assert.IsType<GeneratedShaderArtifact>(
+                ClusterCullShader.Module.GetArtifact(language));
+            GeneratedShaderArtifact lighting = Assert.IsType<GeneratedShaderArtifact>(
+                LocalLightsModule.Module.GetArtifact(language));
+
+            Assert.Contains("ClusterLightIndicesUav", cull.Source, StringComparison.Ordinal);
+            Assert.Contains("ReadPackedLightIndex", lighting.Source, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

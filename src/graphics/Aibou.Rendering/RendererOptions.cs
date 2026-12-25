@@ -122,20 +122,19 @@ public sealed class RendererOptions
     /// </summary>
     public float ClusterMaxDistance { get; set; } = 200.0f;
 
-    /// <summary>
-    /// Gets or sets the maximum number of shadow-casting spot lights rendered per frame, clamped to the range 0 to 16.
-    /// </summary>
+    /// <summary>Maximum spot-light shadow maps selected per frame. The shared atlas slot budget applies across light types.</summary>
     public int MaxShadowedSpotLights { get; set; } = 4;
 
-    /// <summary>
-    /// Gets or sets the maximum number of shadow-casting point lights rendered per frame, from 0 to 2.
-    /// Point-light cubes use six consecutive tiles each from the shared 16-slot local shadow atlas.
-    /// </summary>
+    /// <summary>Maximum point-light shadow cubes selected per frame. Each cube consumes six shared atlas slots.</summary>
     public int MaxShadowedPointLights { get; set; }
 
-    /// <summary>
-    /// Gets or sets the square resolution in texels of the 4x4 shadow atlas shared by spots and point lights.
-    /// </summary>
+    /// <summary>Maximum shadow-casting area emitters selected per frame. Each quadrature sample consumes a slot (two for two-sided emitters).</summary>
+    public int MaxShadowedAreaLights { get; set; }
+
+    /// <summary>Maximum number of local shadow-map tiles resident in the shared atlas. Tile resolution scales with the square atlas grid.</summary>
+    public int LocalShadowSlotBudget { get; set; } = ClusterMath.MaxLocalShadowSlots;
+
+    /// <summary>Gets or sets the square resolution in texels of the shared local-light shadow atlas.</summary>
     public uint LocalShadowAtlasSize { get; set; } = 2048;
 
     /// <summary>
@@ -408,7 +407,12 @@ public sealed class RendererOptions
 
         Passes.UiOverlayPass.ValidateCapacity(MaxUiQuadsPerFrame, nameof(MaxUiQuadsPerFrame));
 
-        if (MaxShadowedSpotLights < 0 || MaxShadowedSpotLights > ClusterMath.MaxLocalShadowSlots)
+        if (LocalShadowSlotBudget < 1 || LocalShadowSlotBudget > ClusterMath.MaxSupportedLocalShadowSlots)
+        {
+            throw new ArgumentOutOfRangeException(nameof(LocalShadowSlotBudget));
+        }
+
+        if (MaxShadowedSpotLights < 0 || MaxShadowedSpotLights > ClusterMath.MaxSupportedLocalShadowSlots)
         {
             throw new ArgumentOutOfRangeException(nameof(MaxShadowedSpotLights));
         }
@@ -416,6 +420,11 @@ public sealed class RendererOptions
         if (MaxShadowedPointLights < 0 || MaxShadowedPointLights > ClusterMath.MaxShadowedPointLights)
         {
             throw new ArgumentOutOfRangeException(nameof(MaxShadowedPointLights));
+        }
+
+        if (MaxShadowedAreaLights < 0 || MaxShadowedAreaLights > RenderScene.MaxLocalLights)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxShadowedAreaLights));
         }
 
         if (SkinCacheVertexCapacity == 0 || SkinCacheVertexCapacity > Skinning.GpuSkinCache.MaxVertexCapacity)

@@ -1023,7 +1023,7 @@ public sealed class LightingTests
         Assert.Contains("@group(2) @binding(6) var hairShadowMaskTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(8) var<storage, read> localLights : array<LocalLightData>;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(9) var<storage, read> lightGrid : array<vec2<u32>>;", wgsl, StringComparison.Ordinal);
-        Assert.Contains("@group(2) @binding(10) var<storage, read> lightIndexList : array<u32>;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(10) var<storage, read> clusterLightIndices : array<u32>;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(11) var<storage, read> localShadowData : array<LocalShadowData>;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(12) var localShadowAtlas : texture_depth_2d;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(13) var<storage, read> lightProfileData : array<f32>;", wgsl, StringComparison.Ordinal);

@@ -8,14 +8,16 @@ using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.Rhi.Vulkan;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Aibou.IntegrationTests;
 
 [Trait(TestCategory.Name, TestCategory.Gpu)]
 [Collection("AllocationGate")]
-public sealed class LocalShadowStudioE2ETests
+public sealed class LocalShadowStudioE2ETests(ITestOutputHelper output)
 {
     private const uint Size = 128;
+    private readonly ITestOutputHelper _output = output;
     // Fixed acceptance bounds chosen before running these GPU probes.
     private const float ShadowedReceiverMaximumRatio = 0.35f;
     private const float FeatureChannelDelta = 0.01f;
@@ -64,6 +66,91 @@ public sealed class LocalShadowStudioE2ETests
         Assert.True(shadowedReceiver < unshadowedReceiver * ShadowedReceiverMaximumRatio,
             $"The point shadow should darken the receiver: shadowed={shadowedReceiver:F4}, unshadowed={unshadowedReceiver:F4}, " +
             $"maximum ratio={ShadowedReceiverMaximumRatio:F2}.");
+    }
+
+    [Theory]
+    [InlineData("d3d12")]
+    [InlineData("vulkan")]
+    public void StandardRenderer_AreaLightShadowDarkensOccludedReceiver(string backend)
+    {
+        using IAibouHost host = CreateHost(backend, maxShadowedPointLights: 0, maxShadowedAreaLights: 1);
+        host.Start();
+        ShadowScene scene = AddShadowScene(host, castShadows: false);
+        AreaLight area = AreaLight.CreateRectangle(
+            new Vector3(-5f, 3f, 0f),
+            Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2f),
+            0.5f,
+            0.5f,
+            20f,
+            1000f,
+            Vector3.One,
+            sampleCount: 1);
+        scene.Renderer.Scene.AreaLights[0] = area;
+        scene.Renderer.Scene.AreaLightCount = 1;
+
+        host.RunFrames(2);
+        Half[] unshadowed = Capture(scene.Renderer, host);
+        double unshadowedReceiver = SampleLuminance(
+            unshadowed, scene.Renderer.Scene.Camera, new Vector3(2.5f, 0f, 0f));
+
+        area.CastShadows = true;
+        scene.Renderer.Scene.AreaLights[0] = area;
+        host.RunFrames(2);
+        Half[] shadowed = Capture(scene.Renderer, host);
+        double shadowedReceiver = SampleLuminance(
+            shadowed, scene.Renderer.Scene.Camera, new Vector3(2.5f, 0f, 0f));
+
+        _output.WriteLine($"Area receiver luminance: unshadowed={unshadowedReceiver:F4}, shadowed={shadowedReceiver:F4}, ratio={shadowedReceiver / unshadowedReceiver:F4}");
+        Assert.Equal(1, scene.Renderer.LightingBuilder.ActiveLocalShadowCount);
+        Assert.True(unshadowedReceiver > 0.05d,
+            $"The unshadowed area-light receiver should be visible; luminance was {unshadowedReceiver:F4}.");
+        Assert.True(shadowedReceiver < unshadowedReceiver * ShadowedReceiverMaximumRatio,
+            $"The area sample shadow should occlude the receiver: shadowed={shadowedReceiver:F4}, " +
+            $"unshadowed={unshadowedReceiver:F4}, maximum ratio={ShadowedReceiverMaximumRatio:F2}.");
+    }
+
+    [Theory]
+    [InlineData("d3d12")]
+    [InlineData("vulkan")]
+    public void StandardRenderer_BudgetedPointShadowResidencyExceedsSixteenFacesAndEvictsAfterMotion(string backend)
+    {
+        using IAibouHost host = CreateHost(
+            backend, maxShadowedPointLights: 3, localShadowSlotBudget: 18);
+        host.Start();
+        ShadowScene scene = AddShadowScene(host, castShadows: true);
+        scene.Renderer.Scene.CacheLocalShadows = true;
+        scene.Renderer.Scene.PointLightCount = 4;
+        scene.Renderer.Scene.PointLights[1] = new PointLight
+        {
+            Position = new Vector3(4f, 3f, 0f), Color = Vector3.One, Intensity = 10f, Range = 20f, CastShadows = true
+        };
+        scene.Renderer.Scene.PointLights[2] = new PointLight
+        {
+            Position = new Vector3(0f, 3f, 4f), Color = Vector3.One, Intensity = 10f, Range = 20f, CastShadows = true
+        };
+        scene.Renderer.Scene.PointLights[3] = new PointLight
+        {
+            Position = new Vector3(0f, 3f, 50f), Color = Vector3.One, Intensity = 1000f, Range = 20f, CastShadows = true
+        };
+
+        host.RunFrames(1);
+        Assert.Equal(18, scene.Renderer.LightingBuilder.ActiveLocalShadowCount);
+        Assert.Equal(5, scene.Renderer.LightingBuilder.LocalShadowGridSize);
+        Assert.True(scene.Renderer.LightingBuilder.LocalLightStaging[3].SpotAngles.Z < 0f);
+        int redrawsBeforeMotion = scene.Renderer.LocalShadowRedraws;
+
+        scene.Renderer.Scene.PointLights[3].Position = new Vector3(0f, 3f, 0f);
+        host.RunFrames(1);
+
+        Assert.Equal(18, scene.Renderer.LightingBuilder.ActiveLocalShadowCount);
+        _output.WriteLine($"Budgeted residency: {scene.Renderer.LightingBuilder.ActiveLocalShadowCount} faces on a {scene.Renderer.LightingBuilder.LocalShadowGridSize}x{scene.Renderer.LightingBuilder.LocalShadowGridSize} grid; evictions/redraws={scene.Renderer.LocalShadowRedraws - redrawsBeforeMotion}");
+        Assert.True(scene.Renderer.LightingBuilder.LocalLightStaging[3].SpotAngles.Z >= 0f,
+            "The moved high-priority point light should become resident.");
+        Assert.True(scene.Renderer.LightingBuilder.LocalLightStaging[1].SpotAngles.Z < 0f ||
+                    scene.Renderer.LightingBuilder.LocalLightStaging[2].SpotAngles.Z < 0f,
+            "Entering the full shadow budget should evict a lower-priority light.");
+        Assert.True(scene.Renderer.LocalShadowRedraws > redrawsBeforeMotion,
+            "Motion and residency eviction should redraw the native atlas.");
     }
 
     [Theory]
@@ -137,7 +224,11 @@ public sealed class LocalShadowStudioE2ETests
             "Moving a point light should invalidate and redraw its local shadow.");
     }
 
-    private static IAibouHost CreateHost(string backend, int? maxShadowedPointLights)
+    private static IAibouHost CreateHost(
+        string backend,
+        int? maxShadowedPointLights,
+        int? maxShadowedAreaLights = null,
+        int? localShadowSlotBudget = null)
     {
         (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
         if (!available)
@@ -189,6 +280,14 @@ public sealed class LocalShadowStudioE2ETests
                 if (maxShadowedPointLights.HasValue)
                 {
                     options.MaxShadowedPointLights = maxShadowedPointLights.Value;
+                }
+                if (maxShadowedAreaLights.HasValue)
+                {
+                    options.MaxShadowedAreaLights = maxShadowedAreaLights.Value;
+                }
+                if (localShadowSlotBudget.HasValue)
+                {
+                    options.LocalShadowSlotBudget = localShadowSlotBudget.Value;
                 }
             })
             .Build();

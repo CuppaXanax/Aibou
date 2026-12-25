@@ -40,7 +40,7 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     internal RhiBufferHandle CurrentLocalLightsBuffer => _frameUploader.CurrentLocalLightsBuffer;
     internal RhiBufferHandle ClusterAabbsBuffer => _frameUploader.ClusterAabbsBuffer;
     internal RhiBufferHandle LightGridBuffer => _frameUploader.LightGridBuffer;
-    internal RhiBufferHandle LightIndexListBuffer => _frameUploader.LightIndexListBuffer;
+    internal RhiBufferHandle ClusterLightIndexBuffer => _frameUploader.ClusterLightIndexBuffer;
 
     private RhiPipelineHandle MainOverridePipeline => _mainPass?.MainPipeline ?? RhiPipelineHandle.Invalid;
     private RhiPipelineHandle MainOverrideStencilPipeline => _mainPass?.MainStencilPipeline ?? RhiPipelineHandle.Invalid;

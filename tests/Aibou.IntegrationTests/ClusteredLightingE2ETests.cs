@@ -160,7 +160,7 @@ public sealed class ClusteredLightingE2ETests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ClusteredLighting_LightIndex900_IlluminatesPlane(bool overflowCluster)
+    public void ClusteredLighting_LightIndex1023_IlluminatesPlane(bool overflowCluster)
     {
         using IAibouHost host = CreateWarpHost();
         host.Start();
@@ -177,18 +177,18 @@ public sealed class ClusteredLightingE2ETests
         renderer.Scene.AddInstance(floorMesh, mat, Matrix4x4.Identity);
 
         // With overflow, even the dark lights intersect the receiver's cluster.
-        for (int i = 0; i < 900; i++)
+        for (int i = 0; i < 1023; i++)
         {
             renderer.Scene.PointLights[renderer.Scene.PointLightCount++] = new PointLight
             {
                 Position = overflowCluster ? new Vector3(0f, 1.2f, 0f) : new Vector3(500f + i, 50f, 500f),
-                Color = overflowCluster ? Vector3.Zero : Vector3.UnitX,
+                Color = overflowCluster ? new Vector3(0.001f) : Vector3.UnitX,
                 Intensity = 1f,
                 Range = overflowCluster ? 6f : 1f
             };
         }
 
-        // Light #900 directly above the origin
+        // Light #1023 directly above the origin
         renderer.Scene.PointLights[renderer.Scene.PointLightCount++] = new PointLight
         {
             Position = new Vector3(0f, 1.2f, 0f),
@@ -202,7 +202,8 @@ public sealed class ClusteredLightingE2ETests
         var (cx, cy) = ProjectWorldToPixel(in renderer.Scene.Camera, Vector3.Zero, w, h);
         var p = Pixel(rgba, w, cx, cy);
 
-        Assert.True(p.G > 100 && p.R <= 2 && p.B <= 2, $"Expected bright green illumination from light #900, got {p}");
+        Assert.True(p.G > 100 && p.G > p.R * 1.5f && p.G > p.B * 1.5f,
+            $"Expected bright green illumination from light #1023, got {p}");
     }
 
     [Fact]
@@ -323,6 +324,141 @@ public sealed class ClusteredLightingE2ETests
         }
 
         Assert.True(maxDiff <= 1, $"Clustered vs brute-force max channel diff was {maxDiff}/255 (expected <= 1).");
+    }
+
+    [Theory]
+    [InlineData(128)]
+    [InlineData(129)]
+    public void ClusteredLighting_PackedIndexBoundary128And129_AllRemainVisible(int lightCount)
+    {
+        using IAibouHost host = CreateWarpHost();
+        host.Start();
+
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        renderer.Scene.SunLight = new DirectionalLight { Direction = -Vector3.UnitY, Color = Vector3.Zero, Intensity = 0f, CastsShadows = false };
+        renderer.Scene.Sky.IblIntensity = 0f;
+        renderer.Scene.Sky.SkyIntensity = 0f;
+        renderer.Scene.Camera = MakeTopDownCamera();
+
+        var floorMesh = content.RegisterMesh(LightingTestMeshes.CreatePlane(30f, 30f));
+        var mat = RegisterMatteWhite(content);
+        renderer.Scene.AddInstance(floorMesh, mat, Matrix4x4.Identity);
+
+        for (int i = 0; i < lightCount; i++)
+        {
+            bool final = i == lightCount - 1;
+            renderer.Scene.PointLights[renderer.Scene.PointLightCount++] = new PointLight
+            {
+                Position = new Vector3(0f, 1.2f, 0f),
+                Color = final ? Vector3.UnitY : Vector3.UnitX,
+                Intensity = final ? 25f : 1f,
+                Range = 6f
+            };
+        }
+
+        host.RunFrames(2);
+        byte[] rgba = ReadBackbuffer(host, out uint w, out uint h);
+        var (cx, cy) = ProjectWorldToPixel(in renderer.Scene.Camera, Vector3.Zero, w, h);
+        var p = Pixel(rgba, w, cx, cy);
+        Assert.True(p.R > 20 && p.G > 100 && p.B <= 2,
+            $"Expected nonzero red contribution from the preceding list and green from index {lightCount - 1}, got {p}");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClusteredLighting_1024DenseNonzeroLights_MatchesBruteForceWithinOneBit(bool toon)
+    {
+        byte[] RenderWithClusterMode(bool clustered)
+        {
+            using IAibouHost host = CreateWarpHost(o => o.EnableClusteredLighting = clustered);
+            host.Start();
+
+            var content = host.Services.GetRequiredService<ContentManager>();
+            var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+            renderer.Scene.SunLight = new DirectionalLight { Direction = -Vector3.UnitY, Color = Vector3.Zero, Intensity = 0f, CastsShadows = false };
+            renderer.Scene.Sky.IblIntensity = 0f;
+            renderer.Scene.Sky.SkyIntensity = 0f;
+            renderer.Scene.Camera = MakeTopDownCamera();
+
+            var floorMesh = content.RegisterMesh(LightingTestMeshes.CreatePlane(30f, 30f));
+            var material = toon
+                ? new AibouMaterial
+                {
+                    Name = "DenseOverflowMToon",
+                    ShaderTemplate = "Aibou/MToon",
+                    ShadingModel = MaterialShadingModel.MToon,
+                    Vectors = new(StringComparer.OrdinalIgnoreCase)
+                    {
+                        [MaterialParameterNames.BaseColor] = Vector4.One,
+                        [MaterialParameterNames.ShadeColor] = Vector4.Zero
+                    },
+                    Scalars = new(StringComparer.OrdinalIgnoreCase)
+                    {
+                        [MaterialParameterNames.ShadeShift] = 0f,
+                        [MaterialParameterNames.Toony] = 0.8f
+                    }
+                }
+                : new AibouMaterial
+                {
+                    Name = "DenseOverflowPbr",
+                    Vectors = new(StringComparer.OrdinalIgnoreCase)
+                    {
+                        [MaterialParameterNames.BaseColor] = Vector4.One
+                    },
+                    Scalars = new(StringComparer.OrdinalIgnoreCase)
+                    {
+                        [MaterialParameterNames.Metallic] = 0f,
+                        [MaterialParameterNames.Roughness] = 0.9f
+                    }
+                };
+            var mat = content.RegisterMaterial(material);
+            if (toon)
+            {
+                renderer.Materials!.Resolve(mat, material).ToonLocalLights = true;
+            }
+            renderer.Scene.AddInstance(floorMesh, mat, Matrix4x4.Identity);
+
+            for (int i = 0; i < RenderScene.MaxLocalLights; i++)
+            {
+                float r = 0.2f + 0.05f * (i % 5);
+                float g = 0.2f + 0.05f * ((i + 2) % 5);
+                float b = 0.2f + 0.05f * ((i + 4) % 5);
+                renderer.Scene.PointLights[renderer.Scene.PointLightCount++] = new PointLight
+                {
+                    Position = new Vector3(((i % 9) - 4) * 0.08f, 1.2f, (((i / 9) % 9) - 4) * 0.08f),
+                    Color = new Vector3(r, g, b),
+                    Intensity = 0.05f,
+                    Range = 6f
+                };
+            }
+
+            host.RunFrames(2);
+            return ReadBackbuffer(host, out _, out _);
+        }
+
+        byte[] clusteredImg = RenderWithClusterMode(clustered: true);
+        byte[] bruteForceImg = RenderWithClusterMode(clustered: false);
+        CameraState camera = MakeTopDownCamera();
+        var (cx, cy) = ProjectWorldToPixel(in camera, Vector3.Zero, Size, Size);
+        var clusteredPixel = Pixel(clusteredImg, Size, cx, cy);
+        var referencePixel = Pixel(bruteForceImg, Size, cx, cy);
+        Assert.True(Luma(clusteredPixel) > 10f && Luma(referencePixel) > 10f,
+            $"Expected nonblack {(toon ? "MToon" : "PBR")} contributions from all 1024 lights; clustered={clusteredPixel}, reference={referencePixel}.");
+
+        int maxDiff = 0;
+        for (int i = 0; i < clusteredImg.Length; i++)
+        {
+            int diff = Math.Abs(clusteredImg[i] - bruteForceImg[i]);
+            if (diff > maxDiff)
+            {
+                maxDiff = diff;
+            }
+        }
+
+        Assert.True(maxDiff <= 1,
+            $"Clustered {(toon ? "MToon" : "PBR")} 1024-light mask vs brute-force max channel diff was {maxDiff}/255 (expected <= 1).");
     }
 
     [Fact]

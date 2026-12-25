@@ -1781,6 +1781,7 @@ Aibou.Rendering.PhysicalImagingDiagnostics.LowClampedPixels.get -> int
 Aibou.Rendering.AreaLight
 Aibou.Rendering.AreaLight.AreaLight() -> void
 Aibou.Rendering.AreaLight.AreaMetersSquared.get -> float
+Aibou.Rendering.AreaLight.CastShadows -> bool
 Aibou.Rendering.AreaLight.Color -> System.Numerics.Vector3
 Aibou.Rendering.AreaLight.ColorTemperatureKelvin -> float
 Aibou.Rendering.AreaLight.HeightMeters -> float
@@ -1823,6 +1824,10 @@ Aibou.Rendering.PointLight.CastShadows -> bool
 Aibou.Rendering.PointLight.IesProfile -> Aibou.Rendering.LightProfile?
 Aibou.Rendering.PointLight.LightLinkMask -> ushort
 Aibou.Rendering.PointLight.ShadowBias -> float
+Aibou.Rendering.RendererOptions.LocalShadowSlotBudget.get -> int
+Aibou.Rendering.RendererOptions.LocalShadowSlotBudget.set -> void
+Aibou.Rendering.RendererOptions.MaxShadowedAreaLights.get -> int
+Aibou.Rendering.RendererOptions.MaxShadowedAreaLights.set -> void
 Aibou.Rendering.RendererOptions.MaxShadowedPointLights.get -> int
 Aibou.Rendering.RendererOptions.MaxShadowedPointLights.set -> void
 Aibou.Rendering.RendererSubsystem.LocalShadowCacheHits.get -> int

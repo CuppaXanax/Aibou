@@ -96,6 +96,32 @@ public sealed class AreaLightTests
     }
 
     [Fact]
+    public void AreaLightShadowAllocationAssignsPerSampleVisibilitySlots()
+    {
+        var scene = new RenderScene { AreaLightCount = 1 };
+        scene.Camera.Position = new Vector3(0f, 0f, 10f);
+        scene.Camera.Target = Vector3.Zero;
+        scene.Camera.UpdateMatrices(0, enableJitter: false);
+        AreaLight area = AreaLight.CreateRectangle(
+            Vector3.Zero, Quaternion.Identity, 2f, 2f, 20f, 10f, Vector3.One, sampleCount: 2);
+        area.CastShadows = true;
+        area.TwoSided = true;
+        scene.AreaLights[0] = area;
+        var builder = new LightingFrameBuilder();
+        var block = default(LightingConstantBlock);
+
+        builder.Build(scene, new RendererOptions { MaxShadowedAreaLights = 1 }, ref block);
+
+        Assert.Equal(4, builder.ActiveLocalShadowCount);
+        Assert.Equal(4f, block.LocalShadowParams.W);
+        Assert.Equal(3f, builder.LocalLightStaging[0].Controls.W);
+        Assert.Equal(7f, builder.LocalLightStaging[1].Controls.W);
+        Assert.NotEqual(default, builder.LocalShadowViewProj[0]);
+        Assert.NotEqual(default, builder.LocalShadowViewProj[1]);
+        Assert.NotEqual(builder.LocalShadowViewProj[0], builder.LocalShadowViewProj[1]);
+    }
+
+    [Fact]
     public void AreaLightCapacityCountsExpandedSamplesAndOriginShiftMovesAllShapes()
     {
         var scene = new RenderScene { AreaLightCount = 3 };

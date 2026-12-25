@@ -1,4 +1,5 @@
 using Aibou.Core.Math;
+using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
@@ -438,6 +439,30 @@ public sealed class RenderGraphCapacityTests
             8, 8, 8, 8, 8, 8, uint.MaxValue);
 
         Assert.Equal(8 * 8 * 4 * 2UL, graph.LastFrameTransientMemory.PeakLiveBytes);
+    }
+
+    [Fact]
+    public void BeforeViewsPassRunsOnceWhileTheFrameExecutesMultipleScreenViews()
+    {
+        using var device = new WebGpuRhiDevice(new());
+        using var graph = new RenderGraph(device);
+        var cmd = new RecordingCommands();
+        int beforeViewsExecutions = 0;
+        graph.AddPass(new Pass(
+            "shared-local-shadow",
+            execute: _ => beforeViewsExecutions++,
+            scope: RenderPassScope.BeforeViews));
+
+        graph.BeginFrame();
+        graph.CompileAndExecuteScoped(cmd, null!, null!, 0, 0, RenderPassScope.BeforeViews, -1,
+            8, 8, 8, 8, 8, 8, uint.MaxValue);
+        for (int viewIndex = 0; viewIndex < ScreenViewCollection.MaxViews; viewIndex++)
+        {
+            graph.CompileAndExecuteScoped(cmd, null!, null!, 0, 0, RenderPassScope.PerView, viewIndex,
+                8, 8, 8, 8, 8, 8, uint.MaxValue);
+        }
+
+        Assert.Equal(1, beforeViewsExecutions);
     }
 
     [Fact]

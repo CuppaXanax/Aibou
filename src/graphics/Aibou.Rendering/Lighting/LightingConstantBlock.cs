@@ -75,7 +75,7 @@ internal struct LightingConstantBlock
     /// <summary>Cluster grid dimensions and active light count: x=16, y=9, z=24, w=localLightCount.</summary>
     public UInt4 ClusterDims;
 
-    /// <summary>Bindless structured buffer SRV indices: x=localLights, y=lightGrid, z=lightIndexList, w=localShadowData.</summary>
+    /// <summary>Bindless structured buffer SRV indices: x=localLights, y=lightGrid, z=clusterLightIndices, w=localShadowData.</summary>
     public UInt4 ClusterBuffers;
 
     /// <summary>Local atlas size, reciprocal size, maximum filter radius in texels and active tile count.</summary>

@@ -1,16 +1,19 @@
 using Aibou.Shaders;
+using Aibou.Rendering.Shaders.Modules.Lighting;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders.Passes;
 
 /// <summary>
-/// Deterministically assigns active local point and spot lights to each 3D froxel cluster without atomics.
+/// Deterministically packs each cluster's matching light indices into a bounded 16-bit stream.
 /// </summary>
 [AibouShader(Name = "AibouClusterCull")]
 internal static partial class ClusterCullShader
 {
-    private const uint MaxLightsPerCluster = 128u;
+    private const uint PackedLightIndicesPerWord = 2u;
+    private const uint PackedLightIndexWordsPerCluster =
+        LocalLightsModule.MaxLocalLights / PackedLightIndicesPerWord;
 
     internal struct ClusterAabb
     {
@@ -38,7 +41,7 @@ internal static partial class ClusterCullShader
     private static GpuRwStructuredBuffer<UInt2> LightGridUav;
 
     [ShaderBinding(0, 4, Register = 1)]
-    private static GpuRwStructuredBuffer<uint> LightIndexListUav;
+    private static GpuRwStructuredBuffer<uint> ClusterLightIndicesUav;
 
     [ShaderEntry(ShaderStageKind.Compute)]
     [NumThreads(64, 1, 1)]
@@ -52,9 +55,10 @@ internal static partial class ClusterCullShader
         }
 
         ClusterAabb aabb = ClusterAabbs[ci];
-        uint lightCount = Constants.Dims.x;
-        uint baseOffset = ci * MaxLightsPerCluster;
+        uint lightCount = Min(Constants.Dims.x, LocalLightsModule.MaxLocalLights);
+        uint baseOffset = ci * PackedLightIndexWordsPerCluster;
         uint count = 0u;
+        uint firstLightInWord = 0u;
 
         for (uint li = 0u; li < lightCount; li++)
         {
@@ -71,13 +75,23 @@ internal static partial class ClusterCullShader
             float distSq = Dot(delta, delta);
             if (distSq <= range * range)
             {
-                // Publish the full count so consumers can distinguish overflow from an exact fit.
-                if (count < MaxLightsPerCluster)
+                if ((count % PackedLightIndicesPerWord) == 0u)
                 {
-                    LightIndexListUav[baseOffset + count] = li;
+                    firstLightInWord = li;
                 }
+                else
+                {
+                    ClusterLightIndicesUav[baseOffset + count / PackedLightIndicesPerWord] =
+                        firstLightInWord | (li << 16);
+                }
+
                 count += 1u;
             }
+        }
+
+        if ((count % PackedLightIndicesPerWord) != 0u)
+        {
+            ClusterLightIndicesUav[baseOffset + count / PackedLightIndicesPerWord] = firstLightInWord;
         }
 
         LightGridUav[ci] = new UInt2(baseOffset, count);

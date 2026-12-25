@@ -5,7 +5,7 @@ using Aibou.Rhi;
 namespace Aibou.Rendering.Passes;
 
 /// <summary>
-/// Renders shadow-casting geometry into a 4x4 local spot-light shadow atlas during <see cref="RenderPassStage.Shadow"/>.
+/// Renders shadow-casting geometry into the budgeted local-light shadow atlas during <see cref="RenderPassStage.Shadow"/>.
 /// </summary>
 internal sealed class LocalShadowPass(RendererOptions options, RenderScene scene) : IRenderPass
 {
@@ -28,7 +28,7 @@ internal sealed class LocalShadowPass(RendererOptions options, RenderScene scene
     /// <inheritdoc />
     public void Setup(RenderGraphBuilder builder)
     {
-        if (options.MaxShadowedSpotLights <= 0 && options.MaxShadowedPointLights <= 0)
+        if (options.MaxShadowedSpotLights <= 0 && options.MaxShadowedPointLights <= 0 && options.MaxShadowedAreaLights <= 0)
         {
             _localShadowAtlas = RenderGraphResourceId.Invalid;
             _previousLocalShadowAtlas = RenderGraphResourceId.Invalid;
@@ -61,7 +61,7 @@ internal sealed class LocalShadowPass(RendererOptions options, RenderScene scene
     /// <inheritdoc />
     public void Execute(RenderGraphContext ctx)
     {
-        if ((options.MaxShadowedSpotLights <= 0 && options.MaxShadowedPointLights <= 0) || !_localShadowAtlas.IsValid)
+        if ((options.MaxShadowedSpotLights <= 0 && options.MaxShadowedPointLights <= 0 && options.MaxShadowedAreaLights <= 0) || !_localShadowAtlas.IsValid)
         {
             return;
         }

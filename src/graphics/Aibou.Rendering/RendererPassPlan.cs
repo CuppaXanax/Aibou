@@ -93,7 +93,7 @@ internal sealed class RendererPassPlan
         {
             flags |= RendererPassFlags.Sky;
         }
-        if (options.MaxShadowedSpotLights > 0 || options.MaxShadowedPointLights > 0)
+        if (options.MaxShadowedSpotLights > 0 || options.MaxShadowedPointLights > 0 || options.MaxShadowedAreaLights > 0)
         {
             flags |= RendererPassFlags.LocalShadow;
         }

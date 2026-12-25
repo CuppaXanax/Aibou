@@ -55,6 +55,8 @@ internal sealed class ShaderCookRendererOptions
     public bool EnableSky { get; set; } = true;
     public int MaxShadowedSpotLights { get; set; } = 4;
     public int MaxShadowedPointLights { get; set; }
+    public int MaxShadowedAreaLights { get; set; }
+    public int LocalShadowSlotBudget { get; set; } = 16;
     public bool EnableProbeGi { get; set; } = true;
     public bool EnableHairShadow { get; set; }
     public bool EnableDepthPrePass { get; set; }
@@ -85,6 +87,8 @@ internal sealed class ShaderCookRendererOptions
             EnableSky = EnableSky,
             MaxShadowedSpotLights = MaxShadowedSpotLights,
             MaxShadowedPointLights = MaxShadowedPointLights,
+            MaxShadowedAreaLights = MaxShadowedAreaLights,
+            LocalShadowSlotBudget = LocalShadowSlotBudget,
             EnableProbeGi = EnableProbeGi,
             EnableHairShadow = EnableHairShadow,
             EnableDepthPrePass = EnableDepthPrePass,
@@ -209,7 +213,7 @@ internal sealed class ShaderArchiveCooker :
 
     public string Name => nameof(ShaderArchiveCooker);
     public string AssetType => "shader-archive";
-    public int Version => 11;
+    public int Version => 12;
     public IReadOnlyCollection<string> AggregateAssetTypes => AggregateTypes;
     public string SyntheticSourcePath => DefaultSourcePath;
     public ReadOnlyMemory<byte> SyntheticSourceBytes => DefaultSource;
