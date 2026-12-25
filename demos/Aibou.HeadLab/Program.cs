@@ -20,6 +20,8 @@ namespace HeadLab;
 static class Program
 {
     public const int Size = 480;
+    const uint BeautyWidth = 1600;
+    const uint BeautyHeight = 2000;
     enum Framing { Body, Head, Paw, Feet, Tail }
     static readonly (KeyCode Key, uint Bit)[] Layers =
     [
@@ -31,17 +33,33 @@ static class Program
 
     static void Main(string[] args)
     {
-        string path = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal))
+        string? outputPath = Option(args, "--output");
+        string path = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal) && a != outputPath)
             ?? Path.GetFullPath(@"..\library\models\misc\gromit\source\gromit (1).glb");
         var study = new Study(path);
         if (args.Contains("--measure"))
         {
             return;
         }
-        bool capture = args.Contains("--capture");
+        bool beauty = args.Contains("--studio");
+        if ((beauty || args.Contains("--beauty")) && args.Contains("--compare"))
+        {
+            throw new ArgumentException("Portrait output cannot be combined with --compare.");
+        }
+        if ((beauty || args.Contains("--beauty")) && string.IsNullOrWhiteSpace(outputPath))
+        {
+            throw new ArgumentException("Portrait output requires --output <still.png>.");
+        }
+        if (args.Contains("--beauty"))
+        {
+            Portrait.Render(study, Path.GetFullPath(outputPath!), args.Contains("--draft"));
+            return;
+        }
+        bool capture = args.Contains("--capture") || beauty;
         bool compare = args.Contains("--compare");
         const string controls = "F framing   1-4 views   G T P N R C W S layers   A restore";
-        uint width = compare ? Size * 3u : Size;
+        uint height = beauty ? BeautyHeight : Size;
+        uint width = compare ? Size * 3u : beauty ? BeautyWidth : Size;
         var builder = AibouHostBuilder.Create();
         if (!capture)
         {
@@ -49,7 +67,7 @@ static class Program
             {
                 o.Title = (compare ? "Original | Rebuilt | Clay or error (H)   -   " : "Clay   -   ") + controls;
                 o.Width = width;
-                o.Height = Size;
+                o.Height = height;
                 o.Resizable = false;
             });
         }
@@ -58,7 +76,7 @@ static class Program
             builder.UseVulkanRhi(o =>
             {
                 o.InitialWidth = width;
-                o.InitialHeight = Size;
+                o.InitialHeight = height;
             });
         }
         else
@@ -66,7 +84,7 @@ static class Program
             builder.UseD3D12Rhi(o =>
             {
                 o.InitialWidth = width;
-                o.InitialHeight = Size;
+                o.InitialHeight = height;
             });
         }
         if (compare)
@@ -74,7 +92,7 @@ static class Program
             builder.AddRenderGraph(o =>
             {
                 o.Width = width;
-                o.Height = Size;
+                o.Height = height;
                 o.VSync = true;
             }).AddRenderPass(sp => new StudyPass(sp.GetRequiredService<IRhiDevice>(),
                 sp.GetRequiredService<IShaderCompiler>(), study))
@@ -85,10 +103,15 @@ static class Program
         {
             builder.AddContentSystem().AddStandard3DRenderer(o =>
             {
-                o.Width = o.Height = Size;
-                o.EnableSky = o.EnableProbeGi = false;
+                o.Width = width;
+                o.Height = height;
+                o.EnableSky = beauty;
+                o.EnableProbeGi = false;
                 o.EnableTaa = true;
-                o.TaaSharpening = 0;
+                o.TaaHistoryWeight = beauty ? .93f : .9f;
+                o.TaaSharpening = beauty ? .12f : 0;
+                o.EnableBloom = beauty;
+                o.ShadowMapSize = beauty ? 2048u : 1024u;
                 // Linear values for the comparison panel's slate background after ACES.
                 o.ClearColor = new(.05383f, .07601f, .08518f);
                 o.ShadowDistance = Distance + 2;
@@ -107,11 +130,21 @@ static class Program
                 var renderer = host.Services.GetRequiredService<RendererSubsystem>();
                 renderer.Materials!.RegisterSurface(ClayMaterial.Surface, ClayMaterial.Module);
                 scene = renderer.Scene;
-                scene.Camera = CameraState.CreateDefault(Size, Size);
+                scene.Camera = CameraState.CreateDefault(width, height);
                 scene.Camera.NearPlane = Distance - 2;
                 scene.Camera.FarPlane = Distance + 2;
-                scene.Exposure = 1;
-                scene.VignetteStrength = 0;
+                scene.Exposure = beauty ? .93f : 1;
+                if (beauty)
+                {
+                    var sky = scene.Sky;
+                    sky.SkyIntensity = .72f;
+                    sky.IblIntensity = .72f;
+                    sky.GroundAlbedo = new Vector3(.18f, .2f, .24f);
+                    scene.Sky = sky;
+                }
+                scene.VignetteStrength = beauty ? .16f : 0;
+                scene.BloomIntensity = beauty ? .07f : 0;
+                scene.BloomThreshold = 1.6f;
                 mesh = new StudyMesh(study, host.Services.GetRequiredService<ContentManager>(), scene);
             }
 
@@ -151,42 +184,55 @@ static class Program
             {
                 // Drain initial uploads before giving each shot one full jitter cycle.
                 const int jitterCycle = 16;
+                const int beautySamples = 64;
                 if (!compare)
                 {
-                    SetView(0, 0, 1, false, Framing.Body, layers);
+                    SetView(beauty ? .22f : 0, beauty ? .025f : 0, beauty ? .8f : 1,
+                        false, beauty ? Framing.Head : Framing.Body, layers);
                     host.RunFrames(jitterCycle);
                 }
 
-                void Save(string name, float yaw, Framing shot, uint mask, bool shadows = true)
+                void Save(string name, float yaw, Framing shot, uint mask, bool shadows = true,
+                    float pitch = 0, float zoom = 1)
                 {
-                    SetView(yaw, 0, 1, name == "error", shot, mask);
+                    SetView(yaw, pitch, zoom, name == "error", shot, mask);
                     if (scene is not null)
                     {
                         scene.SunLight.CastsShadows = shadows;
                         scene.ResetMotionHistory();
                     }
-                    for (int i = 0; i < (compare ? 1 : jitterCycle); i++)
+                    int frames = beauty ? beautySamples : compare ? 1 : jitterCycle;
+                    for (int i = 0; i < frames; i++)
                     {
                         host.Tick(1f / 60);
                     }
                     string prefix = compare ? "HeadLab" : "HeadLab-Standard";
-                    string output = Path.Combine(Path.GetTempPath(), $"{prefix}-{device.BackendName}-{name}.png");
+                    string output = beauty
+                        ? Path.GetFullPath(outputPath!)
+                        : Path.Combine(Path.GetTempPath(), $"{prefix}-{device.BackendName}-{name}.png");
                     if (!GameTestVisualCapture.TryCapturePng(device, output))
                     {
                         throw new InvalidOperationException($"Could not capture {output}");
                     }
                     Console.WriteLine(output);
                 }
-                foreach (var (name, yaw, shot) in new[]
+                if (beauty)
                 {
-                    ("front", 0f, Framing.Body), ("quarter", .68f, Framing.Body), ("side", PI / 2, Framing.Body),
-                    ("back", PI, Framing.Body), ("error", .68f, Framing.Body), ("head", 0f, Framing.Head),
-                    ("paw", -.38f, Framing.Paw), ("feet", .33f, Framing.Feet), ("tail", 2.15f, Framing.Tail)
-                })
+                    Save("beauty", .22f, Framing.Head, layers, pitch: .025f, zoom: .8f);
+                }
+                else
                 {
-                    if (compare || name != "error")
+                    foreach (var (name, yaw, shot) in new[]
                     {
-                        Save(name, yaw, shot, layers);
+                        ("front", 0f, Framing.Body), ("quarter", .68f, Framing.Body), ("side", PI / 2, Framing.Body),
+                        ("back", PI, Framing.Body), ("error", .68f, Framing.Body), ("head", 0f, Framing.Head),
+                        ("paw", -.38f, Framing.Paw), ("feet", .33f, Framing.Feet), ("tail", 2.15f, Framing.Tail)
+                    })
+                    {
+                        if (compare || name != "error")
+                        {
+                            Save(name, yaw, shot, layers);
+                        }
                     }
                 }
                 if (args.Contains("--layers"))
@@ -258,6 +304,14 @@ static class Program
         {
             device.WaitIdle();
         }
+    }
+
+    static string? Option(string[] args, string name)
+    {
+        int index = Array.IndexOf(args, name);
+        return index >= 0 && index + 1 < args.Length
+            ? args[index + 1]
+            : null;
     }
 
     // Match the orthographic reference with a long lens and a tight depth interval.

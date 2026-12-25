@@ -5,7 +5,7 @@ using static System.Numerics.Vector3;
 
 namespace HeadLab;
 
-readonly record struct Vertex(Vector3 P, Vector3 N, Vector2 UV, float Error = 0);
+readonly record struct Vertex(Vector3 P, Vector3 N, Vector2 UV, float Error = 0, Vector3 ArmWeight = default);
 readonly record struct Triangle(Vertex A, Vertex B, Vertex C);
 
 static class Profiles
@@ -14,8 +14,32 @@ static class Profiles
     static (int, int, int) Key(Vector3 p) =>
         ((int)MathF.Round(p.X * 100000), (int)MathF.Round(p.Y * 100000), (int)MathF.Round(p.Z * 100000));
 
-    public static IEnumerable<Triangle[]> Parts(AibouMesh mesh)
+    public static IEnumerable<Triangle[]> Parts(AibouMesh mesh, AibouSkeleton? skeleton)
     {
+        var joints = skeleton?.Joints ?? [];
+        Vector3 ArmChain(int index)
+        {
+            Vector3 influence = default;
+            for (int j = index; j >= 0; j = joints[j].ParentIndex)
+            {
+                string name = joints[j].Name;
+                if (name.Contains("_hand01_hand_", StringComparison.Ordinal))
+                {
+                    return Vector3.One;
+                }
+                if (name.Contains("_arm01_forearm", StringComparison.Ordinal))
+                {
+                    influence.Y = 1;
+                }
+                if (name.Contains("_arm01_", StringComparison.Ordinal))
+                {
+                    influence.X = 1;
+                }
+            }
+            return influence;
+        }
+        var arm = Enumerable.Range(0, joints.Length).Select(ArmChain).ToArray();
+        Vector3 Weight(uint joint, float weight) => joint < arm.Length ? arm[joint] * weight : default;
         var points = new Dictionary<(int, int, int), int>();
         var parent = Enumerable.Range(0, mesh.Vertices.Length).ToArray();
         int Root(int i)
@@ -40,7 +64,10 @@ static class Profiles
         Vertex Read(int i)
         {
             var v = mesh.Vertices[Index(i)];
-            return new Vertex(v.Position, v.Normal, v.TexCoord);
+            var w = v.BoneWeights;
+            Vector3 influence = Weight(v.BoneIndex0, w.X) + Weight(v.BoneIndex1, w.Y)
+                + Weight(v.BoneIndex2, w.Z) + Weight(v.BoneIndex3, w.W);
+            return new Vertex(v.Position, v.Normal, v.TexCoord, ArmWeight: influence);
         }
         for (int i = 0; i < indices.Length; i += 3)
         {

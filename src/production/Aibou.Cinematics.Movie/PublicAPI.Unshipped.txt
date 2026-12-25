@@ -1,6 +1,27 @@
 #nullable enable
 Aibou.Cinematics.Movie.MovieImageWriter
 static Aibou.Cinematics.Movie.MovieImageWriter.WritePng(System.IO.Stream! destination, System.ReadOnlySpan<float> rgba, int width, int height) -> void
+Aibou.Cinematics.Movie.MovieWorkItem
+Aibou.Cinematics.Movie.MovieWorkItem.MovieWorkItem() -> void
+Aibou.Cinematics.Movie.MovieWorkItem.MovieWorkItem(int frame, int x, int y, int width, int height, int index) -> void
+Aibou.Cinematics.Movie.MovieWorkItem.Frame.get -> int
+Aibou.Cinematics.Movie.MovieWorkItem.Frame.init -> void
+Aibou.Cinematics.Movie.MovieWorkItem.Height.get -> int
+Aibou.Cinematics.Movie.MovieWorkItem.Height.init -> void
+Aibou.Cinematics.Movie.MovieWorkItem.Index.get -> int
+Aibou.Cinematics.Movie.MovieWorkItem.Index.init -> void
+Aibou.Cinematics.Movie.MovieWorkItem.Width.get -> int
+Aibou.Cinematics.Movie.MovieWorkItem.Width.init -> void
+Aibou.Cinematics.Movie.MovieWorkItem.X.get -> int
+Aibou.Cinematics.Movie.MovieWorkItem.X.init -> void
+Aibou.Cinematics.Movie.MovieWorkItem.Y.get -> int
+Aibou.Cinematics.Movie.MovieWorkItem.Y.init -> void
+Aibou.Cinematics.Movie.MovieWorkQueue
+Aibou.Cinematics.Movie.MovieWorkQueue.MovieWorkQueue(string! directory, string! fingerprint, int width, int height, int frameCount, int tileSize) -> void
+Aibou.Cinematics.Movie.MovieWorkQueue.Items.get -> System.Collections.Generic.IReadOnlyList<Aibou.Cinematics.Movie.MovieWorkItem>!
+Aibou.Cinematics.Movie.MovieWorkQueue.IsComplete(Aibou.Cinematics.Movie.MovieWorkItem item) -> bool
+Aibou.Cinematics.Movie.MovieWorkQueue.Publish(Aibou.Cinematics.Movie.MovieWorkItem item, System.ReadOnlySpan<byte> data) -> void
+Aibou.Cinematics.Movie.MovieWorkQueue.Read(Aibou.Cinematics.Movie.MovieWorkItem item) -> byte[]!
 Aibou.Cinematics.Movie.MovieSampleRenderer
 Aibou.Cinematics.Movie.CallbackMovieSampleEvaluator
 Aibou.Cinematics.Movie.CallbackMovieSampleEvaluator.CallbackMovieSampleEvaluator(Aibou.Cinematics.Movie.MovieSampleRenderer! renderer, Aibou.Cinematics.Movie.MovieEvaluatorCapabilities? capabilities = null) -> void

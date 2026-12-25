@@ -9,6 +9,7 @@ sealed class Study
     public readonly AibouTexture Atlas;
     public readonly float Roughness;
     public readonly List<Vector4> Original = [], Rebuilt = [];
+    public readonly Dictionary<Vector3, Vector3> ArmWeights = [];
     public readonly uint HeadOriginal, HeadRebuilt;
 
     public Study(string path)
@@ -17,7 +18,7 @@ sealed class Study
         var package = new GltfAssetImporter().ImportModelAsync(path, file).GetAwaiter().GetResult();
         Atlas = package.Textures.Single();
         Roughness = package.Materials.Single().GetScalar(MaterialParameterNames.Roughness);
-        var parts = Profiles.Parts(package.Meshes.Single()).OrderBy(p => p.Length == 7440 || p.Length == 544)
+        var parts = Profiles.Parts(package.Meshes.Single(), package.Skeleton).OrderBy(p => p.Length == 7440 || p.Length == 544)
             .ThenByDescending(p => p.Length).ToArray();
         if (!parts.Select(p => p.Length).SequenceEqual([1608, 952, 952, 752, 576, 576, 7440, 544]))
         {
@@ -85,6 +86,10 @@ sealed class Study
 
         void Emit(Vertex v, bool seam)
         {
+            if (transferred && kind == 4)
+            {
+                ArmWeights[v.P] = v.ArmWeight;
+            }
             data.Add(new Vector4(v.P, kind));
             data.Add(new Vector4(v.N, v.Error / height));
             if (seam)

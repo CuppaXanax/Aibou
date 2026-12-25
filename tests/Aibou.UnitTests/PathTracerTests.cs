@@ -11,6 +11,32 @@ namespace Aibou.UnitTests;
 public sealed class PathTracerTests
 {
     [Fact]
+    public void LayerTilesUseFilmCoordinatesAndSeparateFirstHitCoverageFromLight()
+    {
+        using var tracer = new PathTracer(CreateScene(2), new PathCamera(CameraState.CreateDefault(8, 8)), 8, 8);
+        var film = tracer.CreateFilm();
+        for (int i = 0; i < 8; i++)
+        {
+            tracer.RenderSample(film);
+        }
+
+        var pixels = new PathLayers[64];
+        Parallel.For(0, 8, y => tracer.RenderTile(0, y, 8, 1, 8, 1, 1, 1, pixels.AsSpan(y * 8, 8)));
+        Assert.Contains(pixels, p => p.Mask > 0 && p.Mask < 1 && p.Depth > 0);
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            var p = pixels[i];
+            Assert.InRange(Vector3.Distance(film.Pixels[i], p.Beauty), 0, 1e-6f);
+            Assert.Equal(p.Beauty, p.LightGroup);
+            Assert.Equal(Vector3.Zero, p.OtherLights);
+            Assert.Equal(p.Mask * 2, p.Beauty.X);
+        }
+        tracer.RenderTile(2, 2, 4, 4, 8, 2, 2, 3, pixels);
+        Assert.Contains(pixels[..16], p => p.Mask == 0 && p.OtherLights.X > 0 && p.LightGroup == Vector3.Zero);
+        Assert.Throws<ArgumentException>(() => tracer.RenderTile(7, 0, 2, 1, 1, 1, 1, 1, pixels));
+    }
+
+    [Fact]
     public void ResumeKeepsPerPixelSequencesAndRejectsChangedTransport()
     {
         var camera = new PathCamera(CameraState.CreateDefault(8, 8));

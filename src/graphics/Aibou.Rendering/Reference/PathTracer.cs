@@ -126,11 +126,7 @@ public sealed class PathTracer : IDisposable
                 continue;
             }
 
-            uint key = PathRandom.Mix(_seed ^ PathRandom.Mix((uint)i) ^ unchecked((uint)sample * 0x9e3779b9u));
-            RaySegment ray = _camera.Generate(i % _width, i / _width,
-                PathRandom.Value(key, 0), PathRandom.Value(key, 1), PathRandom.Value(key, 2),
-                PathRandom.Value(key, 3), PathRandom.Value(key, 4));
-            uint pathSeed = PathRandom.Mix(key ^ 0xd1b54a35u) >> 8;
+            RaySegment ray = Generate(i, sample, out uint pathSeed);
             if (_cpu is not null)
             {
                 film.AddSample(i, _cpu.Trace(in ray, pathSeed, _maxBounces));
@@ -157,6 +153,58 @@ public sealed class PathTracer : IDisposable
         }
 
         return active;
+    }
+
+    private RaySegment Generate(int i, int sample, out uint pathSeed)
+    {
+        uint key = PathRandom.Mix(_seed ^ PathRandom.Mix((uint)i) ^ unchecked((uint)sample * 0x9e3779b9u));
+        pathSeed = PathRandom.Mix(key ^ 0xd1b54a35u) >> 8;
+        return _camera.Generate(i % _width, i / _width,
+            PathRandom.Value(key, 0), PathRandom.Value(key, 1), PathRandom.Value(key, 2),
+            PathRandom.Value(key, 3), PathRandom.Value(key, 4));
+    }
+
+    /// <summary>
+    /// Renders a tightly packed CPU tile using full-frame sample coordinates. Independent tiles can run
+    /// concurrently on disjoint destinations. Keep the scene and tracer alive until all calls return.
+    /// </summary>
+    public void RenderTile(int x, int y, int width, int height, int samples, uint lightMaterial,
+        uint maskFirst, uint maskLast, Span<PathLayers> destination)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_cpu is null)
+        {
+            throw new NotSupportedException("Layered tile rendering requires the CPU reference integrator.");
+        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(samples);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maskFirst, maskLast);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (x < 0 || x > _width - width || y < 0 || y > _height - height || destination.Length < width * height)
+        {
+            throw new ArgumentException("Tile rectangle or destination is outside the frame.");
+        }
+        for (int row = 0; row < height; row++)
+        {
+            for (int column = 0; column < width; column++)
+            {
+                int index = (y + row) * _width + x + column;
+                PathLayers sum = default;
+                for (int sample = 0; sample < samples; sample++)
+                {
+                    var ray = Generate(index, sample, out uint seed);
+                    Vector3 beauty = _cpu.Trace(ray, seed, _maxBounces, lightMaterial, maskFirst, maskLast, out var layer);
+                    float weight = 1f / (sample + 1);
+                    sum.Beauty += (beauty - sum.Beauty) * weight;
+                    sum.LightGroup += (layer.LightGroup - sum.LightGroup) * weight;
+                    sum.Albedo += (layer.Albedo - sum.Albedo) * weight;
+                    sum.Normal += (layer.Normal - sum.Normal) * weight;
+                    sum.Depth += (layer.Depth - sum.Depth) * weight;
+                    sum.Mask += (layer.Mask - sum.Mask) * weight;
+                }
+                destination[row * width + column] = sum;
+            }
+        }
     }
 
     /// <inheritdoc/>

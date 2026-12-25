@@ -72,7 +72,8 @@ sealed class Surface
             if (d < hit.Error)
             {
                 hit = new(q, Normalize(t.A.N * w.X + t.B.N * w.Y + t.C.N * w.Z),
-                    t.A.UV * w.X + t.B.UV * w.Y + t.C.UV * w.Z, d);
+                    t.A.UV * w.X + t.B.UV * w.Y + t.C.UV * w.Z, d,
+                    t.A.ArmWeight * w.X + t.B.ArmWeight * w.Y + t.C.ArmWeight * w.Z);
             }
         }
     }

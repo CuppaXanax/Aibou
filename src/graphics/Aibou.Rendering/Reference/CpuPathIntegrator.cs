@@ -18,7 +18,12 @@ internal sealed class CpuPathIntegrator : IDisposable
     }
 
     internal Vector3 Trace(in RaySegment primary, uint seed, int maxBounces)
+        => Trace(primary, seed, maxBounces, 0, 0, 0, out _);
+
+    internal Vector3 Trace(in RaySegment primary, uint seed, int maxBounces, uint lightMaterial,
+        uint maskFirst, uint maskLast, out PathLayers layers)
     {
+        layers = default;
         ArgumentOutOfRangeException.ThrowIfNegative(maxBounces);
 
         if (maxBounces == 0)
@@ -53,6 +58,13 @@ internal sealed class CpuPathIntegrator : IDisposable
             Vector3 normal = FaceForward(hit.Normal, hit.GeometricNormal, ray.Direction);
             Vector3 view = -ray.Direction;
             Vector3 color = material.BaseColor * new Vector3(hit.Color.X, hit.Color.Y, hit.Color.Z);
+            if (bounce == 0)
+            {
+                layers.Normal = normal;
+                layers.Albedo = color;
+                layers.Depth = hit.Distance;
+                layers.Mask = hit.MaterialId >= maskFirst && hit.MaterialId <= maskLast ? 1 : 0;
+            }
 
             if (IsEmissive(material.Emission) && (hit.FrontFace || triangle.Surface.TwoSided))
             {
@@ -63,7 +75,12 @@ internal sealed class CpuPathIntegrator : IDisposable
                     misWeight = PowerHeuristic(previousBsdfPdf, lightPdf);
                 }
 
-                radiance += throughput * material.Emission * misWeight;
+                Vector3 emitted = throughput * material.Emission * misWeight;
+                radiance += emitted;
+                if (material.MaterialId == lightMaterial)
+                {
+                    layers.LightGroup += emitted;
+                }
             }
 
             ReadOnlySpan<int> emitters = _scene.Emitters;
@@ -74,6 +91,8 @@ internal sealed class CpuPathIntegrator : IDisposable
                 float w = Random(seed, bounce, 2);
                 AddDirectLight(
                     ref radiance,
+                    ref layers.LightGroup,
+                    lightMaterial,
                     throughput,
                     in hit,
                     normal,
@@ -150,6 +169,8 @@ internal sealed class CpuPathIntegrator : IDisposable
 
     private void AddDirectLight(
         ref Vector3 radiance,
+        ref Vector3 group,
+        uint lightMaterial,
         Vector3 throughput,
         in RayHit hit,
         Vector3 normal,
@@ -251,8 +272,12 @@ internal sealed class CpuPathIntegrator : IDisposable
 
         float misWeight = finalBounce ? 1f : PowerHeuristic(lightPdf, bsdf.w);
         Vector3 brdf = new(bsdf.x, bsdf.y, bsdf.z);
-        radiance += throughput * emitterMaterial.Emission *
-                    brdf * (cosineSurface * misWeight / lightPdf);
+        Vector3 direct = throughput * emitterMaterial.Emission * brdf * (cosineSurface * misWeight / lightPdf);
+        radiance += direct;
+        if (emitterMaterial.MaterialId == lightMaterial)
+        {
+            group += direct;
+        }
     }
 
     private bool TryGetLightPdf(

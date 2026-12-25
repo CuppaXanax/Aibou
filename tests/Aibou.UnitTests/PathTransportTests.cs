@@ -12,6 +12,21 @@ public sealed class PathTransportTests
     private const float SoftboxZ = 2f;
 
     [Fact]
+    public void ReceiverMaskAndSampledSoftboxAreIndependent()
+    {
+        using var integrator = new CpuPathIntegrator(CreateSoftboxScene());
+        RaySegment ray = CreatePrimaryRay();
+        var radiance = integrator.Trace(ray, 42, 1, 2, 1, 1, out var layers);
+        Assert.True(radiance.X > 0);
+        Assert.Equal(radiance, layers.LightGroup);
+        Assert.Equal(1f, layers.Mask);
+        Assert.Equal(new Vector3(.72f, .46f, .28f), layers.Albedo);
+        Assert.Equal(radiance, integrator.Trace(ray, 42, 1, 1, 2, 2, out var excluded));
+        Assert.Equal(Vector3.Zero, excluded.LightGroup);
+        Assert.Equal(0f, excluded.Mask);
+    }
+
+    [Fact]
     public void Trace_OneBounceMatchesIndependentSoftboxIrradianceReference()
     {
         PathScene scene = CreateSoftboxScene();
