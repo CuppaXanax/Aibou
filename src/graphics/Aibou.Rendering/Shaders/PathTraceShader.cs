@@ -19,6 +19,22 @@ internal static partial class PathTraceShader
         public uint EmitterCount;
         public uint MaxBounces;
         public Float4 Environment;
+        public uint CameraDriven;
+        public uint HistoryColorOutputUavIndex;
+        public uint HistoryGeometryOutputUavIndex;
+        public uint HistoryCount;
+        public uint PointCount;
+        public uint HistoryColorIndex;
+        public uint FrameSeed;
+        public uint IsOrthographic;
+        public uint NormalDepthIndex;
+        public uint SpotCount;
+        public uint HistoryGeometryIndex;
+        public uint CameraDataIndex;
+        public uint AlternateSampling;
+        public uint Padding0;
+        public uint Padding1;
+        public uint Padding2;
     }
 
     [ConstantBuffer]
@@ -34,6 +50,24 @@ internal static partial class PathTraceShader
     [ShaderBinding(1, 2, Space = 4, BindlessIndexField = "Constants.DataIndex")]
     private static GpuStructuredBuffer<Float4> Data;
 
+    [ShaderBinding(1, 8, Space = 4, BindlessIndexField = "Constants.CameraDataIndex")]
+    private static GpuStructuredBuffer<Float4> CameraData;
+
+    [ShaderBinding(1, 3, Space = 1, BindlessIndexField = "Constants.HistoryColorIndex")]
+    private static GpuTexture2D<Float4> HistoryColor;
+
+    [ShaderBinding(1, 4, Space = 1, BindlessIndexField = "Constants.HistoryGeometryIndex")]
+    private static GpuTexture2D<Float4> HistoryGeometry;
+
+    [ShaderBinding(1, 5, Space = 1, BindlessIndexField = "Constants.NormalDepthIndex")]
+    private static GpuTexture2D<Float4> NormalDepth;
+
+    [ShaderBinding(1, 6, Space = 2, BindlessIndexField = "Constants.HistoryColorOutputUavIndex")]
+    private static GpuRwTexture2D<Float4> HistoryColorOutput;
+
+    [ShaderBinding(1, 7, Space = 2, BindlessIndexField = "Constants.HistoryGeometryOutputUavIndex")]
+    private static GpuRwTexture2D<Float4> HistoryGeometryOutput;
+
     [ShaderEntry(ShaderStageKind.Compute)]
     [NumThreads(8, 8, 1)]
     public static void PathTraceCS([SvDispatchThreadId] UInt3 dtid)
@@ -46,23 +80,130 @@ internal static partial class PathTraceShader
         }
 
         uint pixelIndex = y * Constants.Width + x;
-        uint pixelDataIndex = Constants.TriangleCount * 9u + Constants.EmitterCount + pixelIndex * 3u;
-        Float4 originAndMin = Data[pixelDataIndex];
-        Float4 directionAndMax = Data[pixelDataIndex + 1u];
-        Float4 seedAndActive = Data[pixelDataIndex + 2u];
-        if (seedAndActive.y == 0.0f)
+        UInt2 outputCoordinate = new UInt2(x, y);
+        bool invalidatePreviousHistory = false;
+        if (Constants.CameraDriven != 0u &&
+            Constants.AlternateSampling != 0u &&
+            Constants.HistoryCount > 0u)
         {
+            Float4 previousColor = HistoryColor.Load(new Int3((int)x, (int)y, 0));
+            Float4 previousGeometry = HistoryGeometry.Load(new Int3((int)x, (int)y, 0));
+            Float4 rasterSurface = NormalDepth.Load(new Int3((int)x, (int)y, 0));
+            bool rasterHasSurface = rasterSurface.w > 0.0005f;
+            bool historyOccluded = rasterHasSurface && previousColor.w > 0.0f &&
+                (previousGeometry.w < 0.0f ||
+                 Dot(previousGeometry.xyz - CameraData[4u].xyz, CameraData[5u].xyz) >
+                    rasterSurface.w + Max(0.02f, rasterSurface.w * 0.02f));
+            invalidatePreviousHistory = historyOccluded;
+
+            uint tileWidth = (Constants.Width + 7u) / 8u;
+            uint tileIndex = (x / 8u) + (y / 8u) * tileWidth;
+            bool sampleThisTile = (tileIndex & 3u) == (Constants.FrameSeed & 3u);
+            if (!sampleThisTile)
+            {
+                if (previousColor.w > 0.0f && !historyOccluded)
+                {
+                    HistoryColorOutput.Store(outputCoordinate, previousColor);
+                    HistoryGeometryOutput.Store(outputCoordinate, previousGeometry);
+                    Result.Store(outputCoordinate, new Float4(previousColor.xyz, 1.0f));
+                }
+                else
+                {
+                    HistoryColorOutput.Store(outputCoordinate, new Float4(0.0f));
+                    HistoryGeometryOutput.Store(outputCoordinate, new Float4(0.0f, 0.0f, 0.0f, -1.0f));
+                }
+                return;
+            }
+        }
+
+        if (Constants.CameraDriven != 0u && Constants.TriangleCount == 0u)
+        {
+            Float4 rasterSurface = NormalDepth.Load(new Int3((int)x, (int)y, 0));
+            if (rasterSurface.w > 0.0005f)
+            {
+                HistoryColorOutput.Store(outputCoordinate, new Float4(0.0f));
+                HistoryGeometryOutput.Store(outputCoordinate, new Float4(0.0f, 0.0f, 0.0f, -1.0f));
+                return;
+            }
+
+            Float4 environment = new Float4(Constants.Environment.xyz, 1.0f);
+            HistoryColorOutput.Store(outputCoordinate, environment);
+            HistoryGeometryOutput.Store(outputCoordinate, new Float4(0.0f, 0.0f, 0.0f, -1.0f));
+            Result.Store(outputCoordinate, environment);
             return;
         }
 
-        uint seed = (uint)seedAndActive.x;
-        Float3 rayOrigin = originAndMin.xyz;
-        Float3 rayDirection = Normalize(directionAndMax.xyz);
-        float rayMin = originAndMin.w;
-        float rayMax = directionAndMax.w;
+        Float3 rayOrigin;
+        Float3 rayDirection;
+        float rayMin;
+        float rayMax;
+        uint seed;
+        Float3 cameraPosition = new Float3(0.0f);
+        Float3 cameraForward = new Float3(0.0f, 0.0f, -1.0f);
+        Float4x4 previousViewProjection = new Float4x4(
+            new Float4(1.0f, 0.0f, 0.0f, 0.0f),
+            new Float4(0.0f, 1.0f, 0.0f, 0.0f),
+            new Float4(0.0f, 0.0f, 1.0f, 0.0f),
+            new Float4(0.0f, 0.0f, 0.0f, 1.0f));
+        if (Constants.CameraDriven != 0u)
+        {
+            Float4x4 invViewProj = new Float4x4(
+                CameraData[0u],
+                CameraData[1u],
+                CameraData[2u],
+                CameraData[3u]);
+            Float4 cameraPosAndNear = CameraData[4u];
+            Float4 cameraForwardAndFar = CameraData[5u];
+            previousViewProjection = new Float4x4(
+                CameraData[6u],
+                CameraData[7u],
+                CameraData[8u],
+                CameraData[9u]);
+            cameraPosition = cameraPosAndNear.xyz;
+            cameraForward = cameraForwardAndFar.xyz;
+            Float2 uv = new Float2(
+                ((float)x + 0.5f) / (float)Constants.Width,
+                ((float)y + 0.5f) / (float)Constants.Height);
+            Float2 ndc = new Float2(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f);
+            Float4 nearClip = Mul(new Float4(ndc.x, ndc.y, 0.0f, 1.0f), invViewProj);
+            Float4 farClip = Mul(new Float4(ndc.x, ndc.y, 1.0f, 1.0f), invViewProj);
+            Float3 nearPosition = nearClip.xyz / Max(Abs(nearClip.w), 1e-6f);
+            Float3 farPosition = farClip.xyz / Max(Abs(farClip.w), 1e-6f);
+            rayDirection = Normalize(farPosition - nearPosition);
+            rayOrigin = Constants.IsOrthographic != 0u ? nearPosition : cameraPosAndNear.xyz;
+            float depthCosine = Max(Dot(rayDirection, cameraForward), 1e-6f);
+            rayMin = Constants.IsOrthographic != 0u ? 0.0f : cameraPosAndNear.w / depthCosine;
+            rayMax = Constants.IsOrthographic != 0u
+                ? (cameraForwardAndFar.w - cameraPosAndNear.w) / depthCosine
+                : cameraForwardAndFar.w / depthCosine;
+            seed = Mix(Constants.FrameSeed ^ pixelIndex);
+        }
+        else
+        {
+            uint pixelDataIndex = Constants.TriangleCount * 9u + Constants.EmitterCount +
+                Constants.PointCount * 2u + pixelIndex * 3u;
+            Float4 originAndMin = Data[pixelDataIndex];
+            Float4 directionAndMax = Data[pixelDataIndex + 1u];
+            Float4 seedAndActive = Data[pixelDataIndex + 2u];
+            if (seedAndActive.y == 0.0f)
+            {
+                return;
+            }
+
+            seed = (uint)seedAndActive.x;
+            rayOrigin = originAndMin.xyz;
+            rayDirection = Normalize(directionAndMax.xyz);
+            rayMin = originAndMin.w;
+            rayMax = directionAndMax.w;
+        }
+
         Float3 throughput = new Float3(1.0f);
         Float3 radiance = new Float3(0.0f);
         float previousBsdfPdf = 0.0f;
+        Float3 firstPosition = new Float3(0.0f);
+        uint firstPrimitive = 0u;
+        float firstDepth = 0.0f;
+        bool firstHit = false;
 
         for (uint bounce = 0u; bounce < Constants.MaxBounces; bounce++)
         {
@@ -113,6 +254,13 @@ internal static partial class PathTraceShader
             {
                 normal = -normal;
             }
+            if (bounce == 0u)
+            {
+                firstPosition = position;
+                firstPrimitive = hit.PrimitiveIndex;
+                firstDepth = hit.Distance;
+                firstHit = true;
+            }
 
             Float3 baseColor = Data[triangleOffset + 6u].xyz * Data[triangleOffset + 8u].xyz;
             Float3 emission = Data[triangleOffset + 7u].xyz;
@@ -137,7 +285,7 @@ internal static partial class PathTraceShader
 
             if (Constants.EmitterCount > 0u)
             {
-                uint dimension = bounce * 6u;
+                uint dimension = bounce * 12u;
                 float selectLight = Value(seed, dimension);
                 float sampleU = Value(seed, dimension + 1u);
                 float sampleV = Value(seed, dimension + 2u);
@@ -195,14 +343,89 @@ internal static partial class PathTraceShader
                 }
             }
 
+            if (Constants.PointCount > 0u)
+            {
+                uint pointIndex = Min(
+                    (uint)(Value(seed, bounce * 12u + 3u) * (float)Constants.PointCount),
+                    Constants.PointCount - 1u);
+                uint pointOffset = (Constants.TriangleCount * 9u + Constants.EmitterCount) + pointIndex * 2u;
+                Float4 pointPositionAndRange = Data[pointOffset];
+                Float4 pointColorAndIntensity = Data[pointOffset + 1u];
+                Float3 toLight = pointPositionAndRange.xyz - position;
+                float distanceSquared = Dot(toLight, toLight);
+                if (distanceSquared > 1e-8f)
+                {
+                    float distance = Sqrt(distanceSquared);
+                    if (distance > 0.0002f && distance < pointPositionAndRange.w)
+                    {
+                        Float3 lightDirection = toLight / distance;
+                        float surfaceCosine = Max(Dot(normal, lightDirection), 0.0f);
+                        if (surfaceCosine > 0.0f)
+                        {
+                            RayQueryHit shadowHit = TraceFirstVisibleHit(
+                                position, lightDirection, 0.0001f, distance - 0.0001f);
+                            if (!shadowHit.Hit)
+                            {
+                                Float4 bsdf = Evaluate(normal, viewDirection, lightDirection, baseColor, metallic, roughness);
+                                float rangeFade = Saturate(1.0f - distance / pointPositionAndRange.w);
+                                Float3 attenuation = pointColorAndIntensity.xyz *
+                                    (pointColorAndIntensity.w * rangeFade * rangeFade / Max(distanceSquared, 0.01f));
+                                radiance += throughput * bsdf.xyz * attenuation * surfaceCosine *
+                                    (float)Constants.PointCount;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (Constants.SpotCount > 0u)
+            {
+                uint spotIndex = Min(
+                    (uint)(Value(seed, bounce * 12u + 4u) * (float)Constants.SpotCount),
+                    Constants.SpotCount - 1u);
+                uint spotOffset = (Constants.TriangleCount * 9u + Constants.EmitterCount) +
+                    Constants.PointCount * 2u + spotIndex * 4u;
+                Float4 spotPositionAndRange = Data[spotOffset];
+                Float4 spotDirectionAndInner = Data[spotOffset + 1u];
+                Float4 spotColorAndIntensity = Data[spotOffset + 2u];
+                float outerCosAngle = Data[spotOffset + 3u].x;
+                Float3 toLight = spotPositionAndRange.xyz - position;
+                float distanceSquared = Dot(toLight, toLight);
+                if (distanceSquared > 1e-8f)
+                {
+                    float distance = Sqrt(distanceSquared);
+                    Float3 lightDirection = toLight / distance;
+                    float surfaceCosine = Max(Dot(normal, lightDirection), 0.0f);
+                    float coneCosine = Dot(-lightDirection, Normalize(spotDirectionAndInner.xyz));
+                    float coneT = Saturate(
+                        (coneCosine - outerCosAngle) / Max(spotDirectionAndInner.w - outerCosAngle, 1e-5f));
+                    float cone = coneT * coneT * (3.0f - 2.0f * coneT);
+                    if (distance < spotPositionAndRange.w && surfaceCosine > 0.0f && cone > 0.0f)
+                    {
+                        RayQueryHit shadowHit = TraceFirstVisibleHit(
+                            position, lightDirection, 0.0001f, distance - 0.0001f);
+                        if (!shadowHit.Hit)
+                        {
+                            Float4 bsdf = Evaluate(normal, viewDirection, lightDirection, baseColor, metallic, roughness);
+                            float rangeFade = Saturate(1.0f - distance / spotPositionAndRange.w);
+                            Float3 attenuation = spotColorAndIntensity.xyz *
+                                (spotColorAndIntensity.w * rangeFade * rangeFade * cone /
+                                    Max(distanceSquared, 0.01f));
+                            radiance += throughput * bsdf.xyz * attenuation * surfaceCosine *
+                                (float)Constants.SpotCount;
+                        }
+                    }
+                }
+            }
+
             if (bounce + 1u == Constants.MaxBounces)
             {
                 break;
             }
 
-            float bsdfSelect = Value(seed, bounce * 6u + 3u);
-            float bsdfU = Value(seed, bounce * 6u + 4u);
-            float bsdfW = Value(seed, bounce * 6u + 5u);
+            float bsdfSelect = Value(seed, bounce * 12u + 5u);
+            float bsdfU = Value(seed, bounce * 12u + 6u);
+            float bsdfW = Value(seed, bounce * 12u + 7u);
             Float3 outgoing = Sample(normal, viewDirection, baseColor, metallic, roughness, bsdfSelect, bsdfU, bsdfW);
             float outgoingCosine = Dot(normal, outgoing);
             if (Dot(outgoing, outgoing) <= 1e-8f || outgoingCosine <= 0.0f)
@@ -222,6 +445,74 @@ internal static partial class PathTraceShader
             rayDirection = Normalize(outgoing);
             rayMin = 0.0001f;
             rayMax = 3.4028234e38f;
+        }
+
+        if (Constants.CameraDriven != 0u)
+        {
+            Float4 rasterSurface = NormalDepth.Load(new Int3((int)x, (int)y, 0));
+            bool rasterHasSurface = rasterSurface.w > 0.0005f;
+            float tracedViewDepth = Dot(firstPosition - cameraPosition, cameraForward);
+            if ((rasterHasSurface && !firstHit) ||
+                (rasterHasSurface && firstHit &&
+                 tracedViewDepth > rasterSurface.w + Max(0.02f, rasterSurface.w * 0.02f)))
+            {
+                HistoryColorOutput.Store(outputCoordinate, new Float4(0.0f));
+                HistoryGeometryOutput.Store(outputCoordinate, new Float4(0.0f, 0.0f, 0.0f, -1.0f));
+                return;
+            }
+
+            UInt2 coord = outputCoordinate;
+            Float3 resolved = radiance;
+            float previousSampleCount = 0.0f;
+            if (Constants.HistoryCount > 0u && !invalidatePreviousHistory)
+            {
+                Int3 previousLoadCoordinate = new Int3((int)x, (int)y, 0);
+                bool reusableHistory = false;
+                if (firstHit)
+                {
+                    Float4 previousClip = Mul(new Float4(firstPosition, 1.0f), previousViewProjection);
+                    if (previousClip.w > 1e-6f)
+                    {
+                        Float2 previousNdc = previousClip.xy / previousClip.w;
+                        Float2 previousUv = new Float2(previousNdc.x * 0.5f + 0.5f, 0.5f - previousNdc.y * 0.5f);
+                        if (previousUv.x >= 0.0f && previousUv.x < 1.0f &&
+                            previousUv.y >= 0.0f && previousUv.y < 1.0f)
+                        {
+                            int previousX = (int)(previousUv.x * (float)Constants.Width);
+                            int previousY = (int)(previousUv.y * (float)Constants.Height);
+                            previousLoadCoordinate = new Int3(previousX, previousY, 0);
+                            Float4 previousGeometry = HistoryGeometry.Load(previousLoadCoordinate);
+                            bool samePrimitive = previousGeometry.w >= 0.0f &&
+                                (uint)previousGeometry.w == firstPrimitive;
+                            bool sameSurface = Length(previousGeometry.xyz - firstPosition) < Max(0.025f, firstDepth * 0.015f);
+                            reusableHistory = samePrimitive && sameSurface;
+                        }
+                    }
+                }
+                else if (Constants.AlternateSampling != 0u)
+                {
+                    Float4 previousGeometry = HistoryGeometry.Load(previousLoadCoordinate);
+                    reusableHistory = previousGeometry.w < 0.0f;
+                }
+
+                if (reusableHistory)
+                {
+                    Float4 previousColor = HistoryColor.Load(previousLoadCoordinate);
+                    if (previousColor.w > 0.0f)
+                    {
+                        previousSampleCount = previousColor.w;
+                        float currentWeight = 1.0f / Min(previousSampleCount + 1.0f, 32.0f);
+                        resolved = Lerp(previousColor.xyz, resolved, currentWeight);
+                    }
+                }
+            }
+
+            HistoryColorOutput.Store(coord, new Float4(resolved, Min(previousSampleCount + 1.0f, 32.0f)));
+            HistoryGeometryOutput.Store(coord, new Float4(
+                firstHit ? firstPosition : new Float3(0.0f),
+                firstHit ? (float)firstPrimitive : -1.0f));
+            Result.Store(coord, new Float4(resolved, 1.0f));
+            return;
         }
 
         Result.Store(new UInt2(x, y), new Float4(radiance, 1.0f));

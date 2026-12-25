@@ -7,31 +7,54 @@ namespace Aibou.Rendering.Dynamic;
 internal sealed class DynamicWorld : IDisposable
 {
     private readonly Dictionary<uint, DynamicSurface> _surfaces = [];
+    private CpuRayScene? _rays;
 
     internal DynamicWorld(PathScene scene, PointLight[] points, SpotLight[] spots, DynamicSurface[]? surfaces = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
+        if (surfaces is not null)
+        {
+            ValidateSurfaces(surfaces);
+        }
+
         Scene = scene;
         if (surfaces is not null)
         {
             foreach (var surface in surfaces)
             {
-                Vector3 a = surface.Absorption;
-                if (surface.Opacity is not (>= 0f and <= 1f) ||
-                    !(surface.IndexOfRefraction >= 1f && float.IsFinite(surface.IndexOfRefraction)) ||
-                    !(a.X >= 0f && a.Y >= 0f && a.Z >= 0f && float.IsFinite(a.X + a.Y + a.Z)))
-                {
-                    throw new ArgumentOutOfRangeException(nameof(surfaces));
-                }
                 _surfaces.Add(surface.MaterialId, surface);
             }
         }
         Lights = new DynamicLightSampler(scene, points, spots);
-        Rays = new CpuRayScene(scene.Triangles);
+    }
+
+    internal static void ValidateSurfaces(ReadOnlySpan<DynamicSurface> surfaces)
+    {
+        for (int i = 0; i < surfaces.Length; i++)
+        {
+            DynamicSurface surface = surfaces[i];
+            Vector3 absorption = surface.Absorption;
+            if (surface.Opacity is not (>= 0f and <= 1f) ||
+                !(surface.IndexOfRefraction >= 1f && float.IsFinite(surface.IndexOfRefraction)) ||
+                !(absorption.X >= 0f && absorption.Y >= 0f && absorption.Z >= 0f &&
+                  float.IsFinite(absorption.X + absorption.Y + absorption.Z)))
+            {
+                throw new ArgumentOutOfRangeException(nameof(surfaces));
+            }
+
+            for (int prior = 0; prior < i; prior++)
+            {
+                if (surfaces[prior].MaterialId == surface.MaterialId)
+                {
+                    throw new ArgumentException(
+                        $"Surface material {surface.MaterialId} is specified more than once.", nameof(surfaces));
+                }
+            }
+        }
     }
 
     internal PathScene Scene { get; }
-    internal CpuRayScene Rays { get; }
+    internal CpuRayScene Rays => _rays ??= new CpuRayScene(Scene.Triangles);
     internal DynamicLightSampler Lights { get; }
 
     internal DynamicSurface Surface(uint materialId) =>
@@ -42,5 +65,9 @@ internal sealed class DynamicWorld : IDisposable
     internal Vector3 Shade(in RayHit hit, Vector3 view, uint seed, int samples) =>
         Material(hit).Emission + Lights.Direct(Rays, hit, view, seed, samples);
 
-    public void Dispose() => Rays.Dispose();
+    public void Dispose()
+    {
+        _rays?.Dispose();
+        _rays = null;
+    }
 }

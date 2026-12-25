@@ -518,6 +518,7 @@ Aibou.Rendering.RendererSubsystem.LastPassProfiles.get -> System.ReadOnlySpan<Ai
 Aibou.Rendering.RendererSubsystem.Materials.get -> Aibou.Rendering.Materials.MaterialRegistry?
 Aibou.Rendering.RendererSubsystem.Name.get -> string!
 Aibou.Rendering.RendererSubsystem.Options.get -> Aibou.Rendering.RendererOptions!
+Aibou.Rendering.RendererSubsystem.DynamicLightingRuntimePath.get -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
 Aibou.Rendering.RendererSubsystem.Presentation.get -> Aibou.Rendering.RenderPresentation
 Aibou.Rendering.RendererSubsystem.ReloadShaders(Aibou.Shaders.GeneratedShaderModule? customMain = null, Aibou.Shaders.GeneratedShaderModule? customPost = null) -> void
 Aibou.Rendering.RendererSubsystem.ReloadShadersAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
@@ -2090,10 +2091,18 @@ Aibou.Rendering.Reference.PathCamera.PathCamera(Aibou.Rendering.CameraState Came
 Aibou.Rendering.Reference.PathMaterial.PathMaterial(uint MaterialId, System.Numerics.Vector3 BaseColor, float Metallic = 0, float Roughness = 0.5, System.Numerics.Vector3 Emission = default(System.Numerics.Vector3)) -> void
 Aibou.Rendering.RendererSubsystem.CreateGpuPathTracer(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Reference.PathCamera camera, int width, int height, int maxBounces = 4, uint seed = 1) -> Aibou.Rendering.Reference.PathTracer!
 Aibou.Rendering.Dynamic.DynamicLightingRenderer
+Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
+Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.Disabled = 0 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
+Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuPathTracing = 1 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
+Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback = 2 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.BindScene(Aibou.Rendering.RenderScene! scene, Aibou.Content.IContentManager! content, System.Numerics.Vector3 environment = default(System.Numerics.Vector3)) -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.Dispose() -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.DynamicLightingRenderer(int width, int height, int lightSamples = 8, int probeRays = 16, int probeCapacity = 4096, float probeSpacing = 0.2, int historyFrames = 8) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.GpuHistoryAvailable.get -> bool
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.GpuResidentBytes.get -> ulong
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.Height.get -> int
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.HistoryAccepted.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.HistoryAcceptanceCountAvailable.get -> bool
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.HistoryRejected.get -> int
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.Indirect.get -> System.ReadOnlySpan<System.Numerics.Vector3>
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.Pixels.get -> System.ReadOnlySpan<System.Numerics.Vector3>

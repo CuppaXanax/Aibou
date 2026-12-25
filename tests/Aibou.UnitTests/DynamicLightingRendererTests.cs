@@ -1,6 +1,9 @@
 using System.Numerics;
+using Aibou.Content;
+using Aibou.Core.Memory;
 using Aibou.Rendering;
 using Aibou.Rendering.Dynamic;
+using Aibou.Rendering.Passes;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.Shaders;
@@ -12,21 +15,33 @@ namespace Aibou.UnitTests;
 public sealed class DynamicLightingRendererTests
 {
     [Fact]
-    public void DesktopResolveIsOptInAndDoesNotRequireHardwareRays()
+    public void DynamicTransportRequiresHardwareRayQueries()
     {
         var options = new RendererOptions { UseDefault3DPasses = true };
         var tier = new RendererShaderTier("desktop", rayTracing: false);
-        bool Includes() => RendererBuiltInShaderRequests.ForRenderer(options, tier, RhiShaderTarget.Hlsl6_6)
-            .Any(request => request.EntryPoint == "DynamicLightingCS");
-        Assert.False(Includes());
+        var rayTier = new RendererShaderTier("raytracing", rayTracing: true);
+        bool Includes(RendererShaderTier shaderTier) =>
+            RendererBuiltInShaderRequests.ForRenderer(options, shaderTier, RhiShaderTarget.Hlsl6_6)
+                .Any(request => request.EntryPoint == "PathTraceCS");
+        Assert.False(Includes(tier));
         Assert.DoesNotContain("enableDynamicLighting", RendererShaderConfiguration.GetCookRelevantOptions(options).Keys);
         options.EnableDynamicLighting = true;
-        Assert.True(Includes());
+        Assert.False(Includes(tier));
+        Assert.True(Includes(rayTier));
         Assert.Equal("true", RendererShaderConfiguration.GetCookRelevantOptions(options)["enableDynamicLighting"]);
+        RendererPassPlan fallbackPlan = RendererPassPlan.Create(options, tier, true, RhiShaderTarget.Hlsl6_6);
+        Assert.False(fallbackPlan.Contains(RendererPassPlan.RendererPassFlags.DynamicLighting));
+        Assert.True(fallbackPlan.Contains(RendererPassPlan.RendererPassFlags.MainGeometry),
+            "Unsupported ray-query devices must retain the standard raster-lighting path.");
         Assert.False(RendererPassPlan.Create(options, tier, true, RhiShaderTarget.Wgsl)
             .Contains(RendererPassPlan.RendererPassFlags.DynamicLighting));
+        Assert.True(RendererPassPlan.Create(options, rayTier, true, RhiShaderTarget.Hlsl6_6)
+            .Contains(RendererPassPlan.RendererPassFlags.DynamicLighting));
+        Assert.False(RendererPassPlan.Create(options, rayTier, false, RhiShaderTarget.Hlsl6_6)
+            .Contains(RendererPassPlan.RendererPassFlags.DynamicLighting),
+            "Without a shader compiler the renderer must retain raster lighting.");
         options.UseDefault3DPasses = false;
-        Assert.False(Includes());
+        Assert.False(Includes(tier));
     }
 
     [Fact]
@@ -72,5 +87,73 @@ public sealed class DynamicLightingRendererTests
         Assert.Equal(emission, renderer.Pixels[0]);
         Assert.InRange(Vector4.Distance(new Vector4(emission, 1), renderer.Packed[0]), 0f, 1e-6f);
         Assert.Equal(new Vector4(Vector3.UnitZ, 1), renderer.Packed[1]);
+    }
+
+    [Fact]
+    public void BoundSceneRefreshComparesLightsWithoutAllocations()
+    {
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        var scene = new RenderScene { PointLightCount = 1 };
+        scene.PointLights[0] = PointLight.Create(Vector3.One, 8f, Vector3.One, 2f);
+        using var renderer = new DynamicLightingRenderer(4, 4);
+        renderer.BindScene(scene, content);
+        for (int i = 0; i < 16; i++)
+        {
+            renderer.RefreshBoundScene();
+        }
+
+        for (int i = 0; i < 16; i++)
+        {
+            scene.PointLights[0] = PointLight.Create(Vector3.One, 8f, Vector3.One, i + 1f);
+            renderer.RefreshBoundScene();
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 64; i++)
+        {
+            scene.PointLights[0] = PointLight.Create(Vector3.One, 8f, Vector3.One, (i & 1) + 1f);
+            renderer.RefreshBoundScene();
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void InvalidBoundLightEditPreservesThePreviousCpuWorldAndSnapshots()
+    {
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        var scene = new RenderScene { PointLightCount = 1 };
+        PointLight validLight = PointLight.Create(Vector3.One, 8f, Vector3.One, 2f);
+        scene.PointLights[0] = validLight;
+        using var renderer = new DynamicLightingRenderer(4, 4);
+        renderer.BindScene(scene, content);
+        renderer.Render(CameraState.CreateDefault(4, 4));
+        PathScene? previousScene = renderer.CurrentScene;
+
+        scene.PointLights[0] = PointLight.Create(Vector3.One, 8f, Vector3.One, float.NaN);
+        Assert.Throws<ArgumentException>(() => renderer.RefreshBoundScene());
+
+        Assert.Same(previousScene, renderer.CurrentScene);
+        Assert.Equal(validLight, renderer.PointLights[0]);
+        renderer.Render(CameraState.CreateDefault(4, 4));
+        Assert.Equal(16, renderer.Pixels.Length);
+    }
+
+    [Fact]
+    public void StructuredCameraMatricesPreserveSystemNumericsRowVectors()
+    {
+        Matrix4x4 matrix =
+            Matrix4x4.CreateRotationY(0.37f) *
+            Matrix4x4.CreateTranslation(2f, -3f, 4f);
+        Span<Vector4> rows = stackalloc Vector4[4];
+        DynamicLightingGpuResources.StoreMatrix(rows, matrix);
+        Vector4 input = new(0.25f, -0.5f, 0.75f, 1f);
+        Vector4 shaderRowTransform =
+            rows[0] * input.X +
+            rows[1] * input.Y +
+            rows[2] * input.Z +
+            rows[3] * input.W;
+
+        Assert.InRange(Vector4.Distance(shaderRowTransform, Vector4.Transform(input, matrix)), 0f, 1e-6f);
     }
 }

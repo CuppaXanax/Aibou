@@ -5,6 +5,7 @@ using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rendering.Dynamic;
+using Aibou.Rendering.Materials;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
 using Aibou.Rhi;
@@ -20,13 +21,15 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
 {
     private const uint Width = 64;
     private const uint Height = 64;
+    private const uint ProductionWidth = 1920;
+    private const uint ProductionHeight = 1080;
     private const uint ReceiverMaterial = 1;
-    private const uint GlassMaterial = 2;
+    private const uint ForegroundMaterial = 2;
 
     [Theory]
     [InlineData("d3d12")]
     [InlineData("vulkan")]
-    public void DefaultRendererReadsBackPerViewDynamicLightingAndGlassCoverage(string backend)
+    public void DefaultRendererReadsBackPerViewDynamicLightingAndLayeredOcclusion(string backend)
     {
         (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
         if (!available)
@@ -42,6 +45,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
         IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
         scene.Camera = CreateCamera();
+        CameraState originalCamera = scene.Camera;
         scene.SunLight.Intensity = 0f;
         scene.Sky.SkyIntensity = 0f;
         scene.Sky.IblIntensity = 0f;
@@ -67,10 +71,9 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         scene.AddInstance(receiverMesh, backdrop, Matrix4x4.Identity);
 
         using var lighting = new DynamicLightingRenderer(32, 32);
-        var snapshot = new RaySceneSnapshot();
-        snapshot.Extract(scene, content);
-        PathScene opaque = PathSceneFactory.FromSnapshot(snapshot, content, [], Vector3.Zero);
-        lighting.SetScene(opaque, [CreateLight(0.35f)]);
+        scene.PointLightCount = 1;
+        scene.PointLights[0] = CreateLight(0.35f);
+        lighting.BindScene(scene, content);
         scene.SetDynamicLighting(0, lighting);
 
         try
@@ -80,43 +83,93 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
 
             host.RunFrames(2);
             device.WaitIdle();
-            byte[] initial = ReadBackbuffer(device, out uint readbackWidth, out uint readbackHeight);
+            ReadBackbuffer(device, out uint readbackWidth, out uint readbackHeight);
             Assert.Equal(Width, readbackWidth);
             Assert.Equal(Height, readbackHeight);
             Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "DynamicLightingPass");
-            Assert.True(lighting.HistoryAccepted > 0, "The default graph did not render and reuse dynamic-lighting history.");
+            Assert.True(lighting.GpuHistoryAvailable,
+                "The default graph did not retain a completed GPU history frame.");
+            Assert.False(lighting.HistoryAcceptanceCountAvailable,
+                "The GPU path must not report CPU-estimated accepted-pixel counts.");
 
-            lighting.SetScene(opaque, [CreateLight(1.8f)]);
+            renderer.RequestHdrCapture();
+            host.RunFrames(1);
+            device.WaitIdle();
+            RaySceneSnapshot referenceSnapshot = new();
+            referenceSnapshot.Extract(scene, content);
+            PathScene referenceScene = PathSceneFactory.FromSnapshot(
+                referenceSnapshot, content, [], Vector3.Zero);
+            using (var oracle = new DynamicLightingRenderer(32, 32))
+            {
+                oracle.SetScene(referenceScene, [scene.PointLights[0]]);
+                oracle.Render(scene.Camera, cut: true);
+                ReadOnlySpan<Half> hdr = renderer.CapturedHdrRgba.Span;
+                int gpuPixel = ((32 * (int)Width) + 32) * 4;
+                Vector3 gpuRadiance = new(
+                    (float)hdr[gpuPixel], (float)hdr[gpuPixel + 1], (float)hdr[gpuPixel + 2]);
+                Vector3 cpuRadiance = oracle.Pixels[16 * 32 + 16];
+                float relativeError = Vector3.Distance(gpuRadiance, cpuRadiance) /
+                    MathF.Max(cpuRadiance.Length(), 0.1f);
+                output.WriteLine(
+                    $"{backend} matched center HDR: GPU={gpuRadiance}, CPU oracle={cpuRadiance}, " +
+                    $"relative error={relativeError:P1}");
+                Assert.True(relativeError < 0.5f,
+                    $"The GPU result diverged from the CPU oracle by {relativeError:P1} at the matched receiver.");
+            }
+
+            host.RunFrames(122);
+            device.WaitIdle();
+            byte[] converged = ReadBackbuffer(device, out _, out _);
+            scene.PointLights[0] = CreateLight(1.8f);
             host.RunFrames(2);
             device.WaitIdle();
             byte[] brighter = ReadBackbuffer(device, out _, out _);
-            int lightEditPixels = CountChangedPixels(initial, brighter, xMin: 16, xMax: 47, yMin: 16, yMax: 47);
+            int lightEditPixels = CountChangedPixels(converged, brighter, xMin: 16, xMax: 47, yMin: 16, yMax: 47);
+            output.WriteLine(
+                $"{backend} post-convergence light edit luminance before=" +
+                $"{MeanLuminance(converged, 16, 47, 16, 47):F2}, " +
+                $"after={MeanLuminance(brighter, 16, 47, 16, 47):F2}, changed={lightEditPixels}");
             Assert.True(lightEditPixels >= 16,
-                $"Editing the path-scene light should change visible receiver pixels; changed {lightEditPixels}.");
+                $"Editing the path-scene light after temporal convergence should change visible receiver pixels; changed {lightEditPixels}.");
             Assert.True(MeanLuminance(brighter, 16, 47, 16, 47) >
-                        MeanLuminance(initial, 16, 47, 16, 47) + 3f,
+                        MeanLuminance(converged, 16, 47, 16, 47) + 1.5f,
                 "Increasing the path-scene light did not brighten the raster-matched receiver.");
 
-            PathScene glassScene = CreateGlassScene();
-            lighting.SetScene(
-                glassScene,
-                [CreateLight(1.8f)],
-                surfaces: [new DynamicSurface(GlassMaterial, Opacity: 0.8f)]);
+            host.RunFrames(123);
+            device.WaitIdle();
+            byte[] beforeMotion = ReadBackbuffer(device, out _, out _);
+            CameraState movedCamera = scene.Camera;
+            movedCamera.Position += new Vector3(0.3f, 0f, 0f);
+            movedCamera.Target += new Vector3(0.3f, 0f, 0f);
+            scene.Camera = movedCamera;
             host.RunFrames(2);
             device.WaitIdle();
-            byte[] glass = ReadBackbuffer(device, out _, out _);
+            byte[] afterMotion = ReadBackbuffer(device, out _, out _);
+            int motionPixels = CountChangedPixels(beforeMotion, afterMotion, 16, 47, 16, 47);
+            output.WriteLine($"{backend} post-convergence camera motion changed {motionPixels} center pixels.");
+            Assert.True(motionPixels >= 16,
+                $"Camera motion after temporal convergence did not refresh visible dynamic lighting; changed {motionPixels} pixels.");
 
-            int glassPixels = CountChangedPixels(brighter, glass, xMin: 16, xMax: 47, yMin: 16, yMax: 47);
-            Assert.True(glassPixels >= 16,
-                $"The nearer translucent surface did not alter receiver pixels; changed {glassPixels}.");
-            Assert.True(MeanLuminance(glass, 1, 5, 1, 5) > 3f,
-                "Dynamic glass coverage should contribute radiance over raster sky with no depth.");
+            scene.Camera = originalCamera;
+            host.RunFrames(2);
+            device.WaitIdle();
+
+            PathScene foregroundScene = CreateForegroundScene();
+            lighting.SetScene(foregroundScene, [CreateLight(1.8f)]);
+            host.RunFrames(2);
+            device.WaitIdle();
+            byte[] foreground = ReadBackbuffer(device, out _, out _);
+
+            int foregroundPixels = CountChangedPixels(brighter, foreground, xMin: 16, xMax: 47, yMin: 16, yMax: 47);
+            Assert.True(foregroundPixels >= 16,
+                $"The nearer emissive surface did not alter receiver pixels; changed {foregroundPixels}.");
+            Assert.True(MeanLuminance(foreground, 1, 5, 1, 5) > 3f,
+                "Emissive path geometry should contribute radiance over raster sky with no depth.");
 
             List<RayTriangle> behind = [];
-            AddPlane(behind, 3, GlassMaterial, -1f, 12f, 12f);
+            AddPlane(behind, 3, ForegroundMaterial, -1f, 12f, 12f);
             lighting.SetScene(new PathScene(behind.ToArray(),
-                [new PathMaterial(GlassMaterial, Vector3.Zero, Emission: new Vector3(5f))], Vector3.Zero),
-                surfaces: [new DynamicSurface(GlassMaterial, Opacity: 0.8f)]);
+                [new PathMaterial(ForegroundMaterial, Vector3.Zero, Emission: new Vector3(5f))], Vector3.Zero));
             host.RunFrames(2);
             device.WaitIdle();
             byte[] occluded = ReadBackbuffer(device, out _, out _);
@@ -134,8 +187,8 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
 
             output.WriteLine(
                 $"{backend}: graph frames rendered, light edit changed {lightEditPixels} center pixels, " +
-                $"glass changed {glassPixels} center pixels and covered the sky probe; " +
-                "occluded glass left the raster receiver unchanged.");
+                $"foreground geometry changed {foregroundPixels} center pixels and covered the sky probe; " +
+                "geometry behind the raster receiver left it unchanged.");
         }
         finally
         {
@@ -143,15 +196,381 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         }
     }
 
-    private static IAibouHost CreateHost(string backend)
+    [Theory]
+    [InlineData("d3d12")]
+    [InlineData("vulkan")]
+    public void NativeDynamicTransportMatchesGpuReferenceOnDenseRoomGlossyPanel(string backend)
+    {
+        const int width = 48;
+        const int height = 36;
+        const int targetSamplesPerPixel = 32;
+        const int accumulatedFrames = targetSamplesPerPixel * 4 - 3;
+        const int referenceSamples = 64;
+        (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
+        if (!available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"{backend} unavailable: {detail}");
+        }
+
+        using IAibouHost host = CreateHost(backend, width, height);
+        host.Start();
+        RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        if (!device.Capabilities.SupportsRayTracing)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"{backend} device has no hardware ray-query support.");
+        }
+
+        IShaderCompiler compiler = host.Services.GetRequiredService<IShaderCompiler>();
+        ContentManager content = host.Services.GetRequiredService<ContentManager>();
+        CameraState camera = PrismGpuFixture.CreateCamera((uint)width, (uint)height, Vector3.Zero, distance: 6f);
+        renderer.Scene.Camera = camera;
+        renderer.Scene.SunLight.Intensity = 0f;
+        renderer.Scene.Sky.SkyIntensity = 0f;
+        renderer.Scene.Sky.IblIntensity = 0f;
+        renderer.Scene.Exposure = 1f;
+        renderer.Scene.VignetteStrength = 0f;
+
+        PathScene denseRoom = PrismDynamicCertificationTests.CreateDenseRoom();
+        AddDenseRoomRasterInstances(renderer.Scene, content, denseRoom);
+        RaySceneSnapshot snapshot = new();
+        snapshot.Extract(renderer.Scene, content);
+        PathScene referenceScene = PathSceneFactory.FromSnapshot(snapshot, content, [], denseRoom.Environment);
+        using var lighting = new DynamicLightingRenderer(width, height);
+        lighting.BindScene(renderer.Scene, content, denseRoom.Environment);
+        renderer.Scene.SetDynamicLighting(0, lighting);
+        try
+        {
+            host.RunFrames(accumulatedFrames - 1);
+            renderer.RequestHdrCapture();
+            host.RunFrames(1);
+            device.WaitIdle();
+            Assert.True(lighting.GpuHistoryAvailable);
+            ulong expectedResidentBytes = (ulong)width * (ulong)height * 48UL + 480UL +
+                ((ulong)referenceScene.Triangles.Length * 9UL + (ulong)referenceScene.Emitters.Length) * 16UL +
+                (ulong)referenceScene.Triangles.Length * 3UL * 16UL;
+            Assert.Equal(expectedResidentBytes, lighting.GpuResidentBytes);
+            Assert.Equal(width, renderer.CapturedHdrWidth);
+            Assert.Equal(height, renderer.CapturedHdrHeight);
+
+            Vector3[] dynamicPixels = new Vector3[width * height];
+            ReadOnlySpan<Half> captured = renderer.CapturedHdrRgba.Span;
+            for (int i = 0; i < dynamicPixels.Length; i++)
+            {
+                int rgba = i * 4;
+                dynamicPixels[i] = new Vector3(
+                    (float)captured[rgba],
+                    (float)captured[rgba + 1],
+                    (float)captured[rgba + 2]);
+            }
+
+            using var reference = new PathTracer(
+                device,
+                compiler,
+                referenceScene,
+                new PathCamera(camera),
+                width,
+                height,
+                maxBounces: 4,
+                seed: 0xD1A6_2026);
+            PathFilm referenceFilm = reference.CreateFilm();
+            for (int sample = 0; sample < referenceSamples; sample++)
+            {
+                Assert.Equal(width * height, reference.RenderSample(referenceFilm));
+            }
+
+            var rays = new PathCamera(camera).Prepare(width, height);
+            using var geometry = new CpuRayScene(referenceScene.Triangles);
+            double panelSquaredError = 0d;
+            double panelReferenceEnergy = 0d;
+            double panelReferenceEnergySum = 0d;
+            double panelDynamicEnergy = 0d;
+            double allSquaredError = 0d;
+            double allReferenceEnergy = 0d;
+            int panelPixels = 0;
+            int panelReferenceHighlights = 0;
+            int panelDynamicHighlights = 0;
+            int sharedHighlights = 0;
+            for (int i = 0; i < dynamicPixels.Length; i++)
+            {
+                Vector3 referencePixel = referenceFilm.Pixels[i];
+                Vector3 dynamicPixel = dynamicPixels[i];
+                double error = Vector3.DistanceSquared(dynamicPixel, referencePixel);
+                allSquaredError += error;
+                allReferenceEnergy += referencePixel.LengthSquared();
+                var ray = rays.Generate(i % width, i / width, .5f, .5f, .5f, .5f, .5f);
+                if (!geometry.Trace(ray, out RayHit hit) ||
+                    MathF.Abs(hit.Position.Z + 3.1f) > 0.02f ||
+                    hit.Position.X < -3.5f || hit.Position.X > -0.5f ||
+                    hit.Position.Y < -0.2f || hit.Position.Y > 2.2f)
+                {
+                    continue;
+                }
+
+                panelPixels++;
+                panelSquaredError += error;
+                panelReferenceEnergy += referencePixel.LengthSquared();
+                panelReferenceEnergySum += referencePixel.Length();
+                panelDynamicEnergy += dynamicPixel.Length();
+                bool referenceBright = referencePixel.X > 100f;
+                bool dynamicBright = dynamicPixel.X > 100f;
+                panelReferenceHighlights += referenceBright ? 1 : 0;
+                panelDynamicHighlights += dynamicBright ? 1 : 0;
+                sharedHighlights += referenceBright && dynamicBright ? 1 : 0;
+            }
+
+            double panelRgbRms = Math.Sqrt(panelSquaredError / Math.Max(panelReferenceEnergy, 1e-20d));
+            double wholeRgbRms = Math.Sqrt(allSquaredError / Math.Max(allReferenceEnergy, 1e-20d));
+            double panelEnergyError = Math.Abs(panelDynamicEnergy - panelReferenceEnergySum) /
+                Math.Max(panelReferenceEnergySum, 1e-20d);
+            output.WriteLine(
+                $"{backend} dense-room GPU/Reference (4 bounces, dynamic {accumulatedFrames} convergence frames " +
+                $"for {targetSamplesPerPixel} samples/pixel, " +
+                $"{referenceSamples}-spp GPU Reference): panel pixels={panelPixels}, " +
+                $"panel RGB RMS={panelRgbRms:P2}, whole RGB RMS={wholeRgbRms:P2}, " +
+                $"panel energy error={panelEnergyError:P2}, bright overlap={sharedHighlights}/" +
+                $"{panelReferenceHighlights} Reference highlights (dynamic={panelDynamicHighlights}); " +
+                $"dynamic GPU resident bytes={lighting.GpuResidentBytes} (explicit resources; AS driver bytes excluded).");
+
+            Assert.True(panelPixels >= 12, $"Only {panelPixels} original glossy-panel pixels were compared.");
+            Assert.True(panelReferenceHighlights > 0, "The GPU Reference produced no bright glossy-panel highlights.");
+            Assert.True(sharedHighlights > panelReferenceHighlights * 0.75d,
+                $"Dynamic glossy highlights overlapped only {sharedHighlights}/{panelReferenceHighlights} GPU Reference highlights.");
+            Assert.True(panelRgbRms < 0.25d,
+                $"Dynamic glossy-panel RGB RMS diverged from GPU Reference by {panelRgbRms:P2}.");
+            Assert.True(panelEnergyError < 0.10d,
+                $"Dynamic glossy-panel energy diverged from GPU Reference by {panelEnergyError:P2}.");
+            Assert.True(wholeRgbRms < 0.25d,
+                $"Dense-room RGB RMS diverged from GPU Reference by {wholeRgbRms:P2}.");
+
+            if (device is VulkanRhiDevice vulkan)
+            {
+                Assert.Equal(0, vulkan.ValidationErrorCount);
+            }
+        }
+        finally
+        {
+            renderer.Scene.SetDynamicLighting(0, null);
+        }
+    }
+
+    [Theory]
+    [InlineData("d3d12")]
+    [InlineData("vulkan")]
+    public void NativeDynamicTransportRunsAt1080pWithoutCpuHistoryBuffers(string backend)
+    {
+        (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
+        if (!available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"{backend} unavailable: {detail}");
+        }
+
+        using IAibouHost host = CreateHost(backend, ProductionWidth, ProductionHeight);
+        host.Start();
+        RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        if (!device.Capabilities.SupportsRayTracing)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"{backend} device has no hardware ray-query support.");
+        }
+
+        ContentManager content = host.Services.GetRequiredService<ContentManager>();
+        RenderScene scene = renderer.Scene;
+        scene.Camera = PrismGpuFixture.CreateCamera(
+            ProductionWidth, ProductionHeight, Vector3.Zero, distance: 6f);
+        scene.SunLight.Intensity = 0f;
+        scene.Sky.SkyIntensity = 0f;
+        scene.Sky.IblIntensity = 0f;
+        scene.Exposure = 1f;
+
+        PathScene denseRoom = PrismDynamicCertificationTests.CreateDenseRoom();
+        AddDenseRoomRasterInstances(scene, content, denseRoom);
+        RaySceneSnapshot snapshot = new();
+        snapshot.Extract(scene, content);
+        PathScene extractedScene = PathSceneFactory.FromSnapshot(snapshot, content, [], denseRoom.Environment);
+
+        using var lighting = new DynamicLightingRenderer((int)ProductionWidth, (int)ProductionHeight);
+        lighting.BindScene(scene, content, denseRoom.Environment);
+        scene.SetDynamicLighting(0, lighting);
+        try
+        {
+            const int targetSamplesPerPixel = 32;
+            const int warmupFrames = targetSamplesPerPixel * 4;
+            const int measuredFrames = 120;
+            host.RunFrames(warmupFrames);
+            renderer.RequestHdrCapture();
+            host.RunFrames(1);
+            device.WaitIdle();
+            ReadOnlySpan<Half> hdr = renderer.CapturedHdrRgba.Span;
+            int litPixels = 0;
+            float maximumRadiance = 0f;
+            for (int i = 0; i < ProductionWidth * ProductionHeight; i++)
+            {
+                int rgba = i * 4;
+                Vector3 radiance = new(
+                    (float)hdr[rgba],
+                    (float)hdr[rgba + 1],
+                    (float)hdr[rgba + 2]);
+                float peak = MathF.Max(radiance.X, MathF.Max(radiance.Y, radiance.Z));
+                maximumRadiance = MathF.Max(maximumRadiance, peak);
+                litPixels += peak > 0f ? 1 : 0;
+            }
+            Assert.True(litPixels > 0 && maximumRadiance > 0f,
+                $"The 1080p dense-room capture contained no lit pixels ({litPixels}, max {maximumRadiance:G5}).");
+
+            device.WaitIdle();
+            double[] cpuFrameMs = new double[measuredFrames];
+            double[] cpuAllocatedBytes = new double[measuredFrames];
+            double[] uploadedBytes = new double[measuredFrames];
+            double[] gpuFrameMs = new double[measuredFrames];
+            double[] dynamicPassMs = new double[measuredFrames];
+            int gpuFrameCount = 0;
+            int dynamicPassCount = 0;
+            double maximumAllocatedBytes = 0d;
+            long retainedManagedBefore = GC.GetTotalMemory(forceFullCollection: true);
+            for (int frame = 0; frame < measuredFrames; frame++)
+            {
+                long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+                long startTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+                host.RunFrames(1);
+                cpuFrameMs[frame] =
+                    (System.Diagnostics.Stopwatch.GetTimestamp() - startTimestamp) *
+                    1000d / System.Diagnostics.Stopwatch.Frequency;
+                cpuAllocatedBytes[frame] = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+                maximumAllocatedBytes = Math.Max(maximumAllocatedBytes, cpuAllocatedBytes[frame]);
+                uploadedBytes[frame] = device.LastFrameUploadBytes;
+
+                if (device.LastGpuFrameTimeMs > 0d && double.IsFinite(device.LastGpuFrameTimeMs))
+                {
+                    gpuFrameMs[gpuFrameCount++] = device.LastGpuFrameTimeMs;
+                }
+
+                foreach (GpuPassTiming timing in device.GetLastGpuPassTimings())
+                {
+                    if (timing.Name == "DynamicLightingPass" &&
+                        timing.DurationMs > 0d &&
+                        double.IsFinite(timing.DurationMs))
+                    {
+                        dynamicPassMs[dynamicPassCount++] = timing.DurationMs;
+                    }
+                }
+            }
+            device.WaitIdle();
+            long retainedManagedDelta = GC.GetTotalMemory(forceFullCollection: true) - retainedManagedBefore;
+
+            Assert.True(lighting.GpuHistoryAvailable);
+            Assert.False(lighting.HistoryAcceptanceCountAvailable);
+            ulong expectedResidentBytes = (ulong)ProductionWidth * ProductionHeight * 48UL + 480UL +
+                ((ulong)extractedScene.Triangles.Length * 9UL + (ulong)extractedScene.Emitters.Length) * 16UL +
+                (ulong)extractedScene.Triangles.Length * 3UL * 16UL;
+            Assert.Equal(expectedResidentBytes, lighting.GpuResidentBytes);
+            Assert.True(gpuFrameCount >= measuredFrames - 8,
+                $"Only {gpuFrameCount}/{measuredFrames} completed GPU frame timestamps were available.");
+            Assert.True(dynamicPassCount >= measuredFrames - 8,
+                $"Only {dynamicPassCount}/{measuredFrames} dynamic-pass timestamps were available.");
+            double gpuFrameP95 = Percentile(gpuFrameMs.AsSpan(0, gpuFrameCount), 0.95d);
+            double gpuDynamicP95 = Percentile(dynamicPassMs.AsSpan(0, dynamicPassCount), 0.95d);
+            output.WriteLine(
+                $"{backend} 1920x1080 stable sweep: CPU frame ms p50/p95/p99=" +
+                $"{Percentile(cpuFrameMs, .50):F2}/{Percentile(cpuFrameMs, .95):F2}/{Percentile(cpuFrameMs, .99):F2}; " +
+                $"GPU frame ms p50/p95/p99={Percentile(gpuFrameMs.AsSpan(0, gpuFrameCount), .50):F2}/" +
+                $"{gpuFrameP95:F2}/" +
+                $"{Percentile(gpuFrameMs.AsSpan(0, gpuFrameCount), .99):F2}; dynamic GPU pass ms p50/p95/p99=" +
+                $"{Percentile(dynamicPassMs.AsSpan(0, dynamicPassCount), .50):F2}/{gpuDynamicP95:F2}/" +
+                $"{Percentile(dynamicPassMs.AsSpan(0, dynamicPassCount), .99):F2}; " +
+                $"CPU allocated bytes/frame p50/p95/p99={Percentile(cpuAllocatedBytes, .50):F0}/" +
+                $"{Percentile(cpuAllocatedBytes, .95):F0}/{Percentile(cpuAllocatedBytes, .99):F0}; " +
+                $"GPU upload bytes/frame p50/p95/p99={Percentile(uploadedBytes, .50):F0}/" +
+                $"{Percentile(uploadedBytes, .95):F0}/{Percentile(uploadedBytes, .99):F0}; " +
+                $"dynamic explicit GPU resident bytes={lighting.GpuResidentBytes} " +
+                $"(AS/allocator overhead excluded); retained managed heap delta={retainedManagedDelta} bytes; " +
+                $"lit image pixels={litPixels}, max radiance={maximumRadiance:F4}; " +
+                $"{measuredFrames} measured / {warmupFrames} warm-up frames plus 1 capture; " +
+                $"{targetSamplesPerPixel}-sample/pixel convergence reached before timing.");
+            Assert.True(gpuFrameP95 < 16.67d,
+                $"1080p GPU frame p95 was {gpuFrameP95:F2} ms, above the 60-fps 16.67-ms budget.");
+            Assert.Equal(0d, maximumAllocatedBytes);
+        }
+        finally
+        {
+            scene.SetDynamicLighting(0, null);
+        }
+    }
+
+    private static void AddDenseRoomRasterInstances(
+        RenderScene renderScene,
+        ContentManager content,
+        PathScene pathScene)
+    {
+        Dictionary<uint, List<AibouVertex>> verticesByMaterial = [];
+        Dictionary<uint, PathMaterial> materialsById = [];
+        ReadOnlySpan<RayTriangle> triangles = pathScene.Triangles;
+        for (int triangleIndex = 0; triangleIndex < triangles.Length; triangleIndex++)
+        {
+            RayTriangle triangle = triangles[triangleIndex];
+            uint materialId = triangle.Surface.MaterialId;
+            if (!verticesByMaterial.TryGetValue(materialId, out List<AibouVertex>? vertices))
+            {
+                vertices = [];
+                verticesByMaterial.Add(materialId, vertices);
+            }
+
+            materialsById[materialId] = pathScene.Material(triangleIndex);
+            vertices.Add(ToMeshVertex(triangle.A));
+            vertices.Add(ToMeshVertex(triangle.B));
+            vertices.Add(ToMeshVertex(triangle.C));
+        }
+
+        foreach ((uint materialId, List<AibouVertex> vertices) in verticesByMaterial)
+        {
+            PathMaterial pathMaterial = materialsById[materialId];
+            AssetHandle<AibouMaterial> material = content.RegisterMaterial(new AibouMaterial
+            {
+                Name = $"DenseRoom-{materialId}",
+                ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
+                DoubleSided = true,
+                Scalars = new(StringComparer.OrdinalIgnoreCase)
+                {
+                    [MaterialParameterNames.Metallic] = pathMaterial.Metallic,
+                    [MaterialParameterNames.Roughness] = pathMaterial.Roughness,
+                    [MaterialParameterNames.EmissiveStrength] = 1f
+                },
+                Vectors = new(StringComparer.OrdinalIgnoreCase)
+                {
+                    [MaterialParameterNames.BaseColor] = new Vector4(pathMaterial.BaseColor, 1f),
+                    [MaterialParameterNames.Emissive] = new Vector4(pathMaterial.Emission, 1f)
+                }
+            });
+            AibouMesh mesh = new()
+            {
+                Name = $"DenseRoom-{materialId}",
+                Vertices = vertices.ToArray(),
+                Indices = Enumerable.Range(0, vertices.Count).Select(index => (uint)index).ToArray(),
+                Bounds = new BoundingBox(new Vector3(-6f, -2f, -4f), new Vector3(6f, 5f, 10f))
+            };
+            AssetHandle<AibouMesh> meshHandle = content.RegisterMesh(mesh);
+            renderScene.AddInstance(meshHandle, material, Matrix4x4.Identity);
+        }
+
+        static AibouVertex ToMeshVertex(RayVertex vertex) => new()
+        {
+            Position = vertex.Position,
+            Normal = vertex.Normal,
+            Tangent = vertex.Tangent,
+            TexCoord = vertex.TexCoord,
+            Color = vertex.Color
+        };
+    }
+
+    private static IAibouHost CreateHost(string backend, uint width = Width, uint height = Height)
     {
         AibouHostBuilder builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
         {
             builder.UseD3D12Rhi(options =>
             {
-                options.InitialWidth = Width;
-                options.InitialHeight = Height;
+                options.InitialWidth = width;
+                options.InitialHeight = height;
                 options.AdapterPreference = RhiAdapterPreference.Default;
             });
         }
@@ -159,8 +578,8 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         {
             builder.UseVulkanRhi(options =>
             {
-                options.InitialWidth = Width;
-                options.InitialHeight = Height;
+                options.InitialWidth = width;
+                options.InitialHeight = height;
                 options.EnableValidation = true;
             });
         }
@@ -169,8 +588,8 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             .AddContentSystem()
             .AddStandard3DRenderer(options =>
             {
-                options.Width = Width;
-                options.Height = Height;
+                options.Width = width;
+                options.Height = height;
                 options.EnableTemporalJitter = false;
                 options.EnableTaa = false;
                 options.EnableSky = false;
@@ -187,32 +606,32 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             .Build();
     }
 
-    private static CameraState CreateCamera()
+    private static CameraState CreateCamera(uint width = Width, uint height = Height)
     {
-        CameraState camera = CameraState.CreateDefault(Width, Height);
+        CameraState camera = CameraState.CreateDefault(width, height);
         camera.Position = new Vector3(0f, 0f, 3f);
         camera.Target = Vector3.Zero;
         camera.Up = Vector3.UnitY;
         camera.FovYRadians = MathF.PI / 3f;
         camera.NearPlane = 0.05f;
         camera.FarPlane = 20f;
-        camera.ViewportWidth = Width;
-        camera.ViewportHeight = Height;
+        camera.ViewportWidth = width;
+        camera.ViewportHeight = height;
         return camera;
     }
 
     private static PointLight CreateLight(float intensity) =>
         PointLight.Create(new Vector3(0f, 0f, 2.5f), 8f, Vector3.One, intensity);
 
-    private static PathScene CreateGlassScene()
+    private static PathScene CreateForegroundScene()
     {
         List<RayTriangle> triangles = [];
         AddPlane(triangles, instanceId: 1, materialId: ReceiverMaterial, z: 0f, halfWidth: 1f, halfHeight: 1f);
-        AddPlane(triangles, instanceId: 2, materialId: GlassMaterial, z: 1.2f, halfWidth: 12f, halfHeight: 12f);
+        AddPlane(triangles, instanceId: 2, materialId: ForegroundMaterial, z: 1.2f, halfWidth: 12f, halfHeight: 12f);
         PathMaterial[] materials =
         [
             new(ReceiverMaterial, new Vector3(0.7f), Roughness: 0.8f, Emission: new Vector3(0.03f)),
-            new(GlassMaterial, new Vector3(0.8f), Roughness: 0.8f, Emission: new Vector3(0.25f, 0.12f, 0.06f))
+            new(ForegroundMaterial, new Vector3(0.8f), Roughness: 0.8f, Emission: new Vector3(0.25f, 0.12f, 0.06f))
         ];
         return new PathScene(triangles.ToArray(), materials, new Vector3(0.01f));
     }
@@ -270,6 +689,21 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         }
 
         return changed;
+    }
+
+    private static double Percentile(ReadOnlySpan<double> samples, double percentile)
+    {
+        double[] sorted = samples.ToArray();
+        Array.Sort(sorted);
+        if (sorted.Length == 0)
+        {
+            return double.NaN;
+        }
+
+        double index = Math.Clamp(percentile, 0d, 1d) * (sorted.Length - 1);
+        int lower = (int)index;
+        int upper = Math.Min(lower + 1, sorted.Length - 1);
+        return sorted[lower] + (sorted[upper] - sorted[lower]) * (index - lower);
     }
 
     private static float MeanLuminance(

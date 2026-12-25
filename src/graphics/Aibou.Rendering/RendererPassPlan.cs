@@ -77,7 +77,7 @@ internal sealed class RendererPassPlan
         {
             flags |= RendererPassFlags.ClusterLightCull;
         }
-        if (options.EnableDynamicLighting && target.IsHlsl)
+        if (options.EnableDynamicLighting && tier.RayTracing && compilerAvailable && target.IsHlsl)
         {
             flags |= RendererPassFlags.DynamicLighting;
         }

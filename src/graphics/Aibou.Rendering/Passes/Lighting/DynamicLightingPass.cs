@@ -1,5 +1,6 @@
-using System.Numerics;
 using System.Runtime.InteropServices;
+using Aibou.Rendering.Dynamic;
+using Aibou.Rendering.Reference;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
@@ -8,11 +9,12 @@ namespace Aibou.Rendering.Passes;
 
 internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
 {
-    private const int Slots = RendererResourceSet.FrameSlotCount;
-    private readonly RhiBufferHandle[] _uploads = new RhiBufferHandle[RenderScene.MaxViews * Slots];
-    private readonly ulong[] _sizes = new ulong[RenderScene.MaxViews * Slots];
+    private const uint GroupSize = 8u;
+    private const int RootConstantWordCount = 28;
+    private readonly DynamicLightingGpuResources?[] _views = new DynamicLightingGpuResources?[RenderScene.MaxViews];
     private readonly uint[] _resetVersions = new uint[RenderScene.MaxViews];
     private readonly ulong[] _lastFrames = new ulong[RenderScene.MaxViews];
+    private readonly uint[] _rootConstantScratch = new uint[RootConstantWordCount];
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _hdr;
     private IRhiDevice? _device;
@@ -33,84 +35,101 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
-        var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
-        var cs = DynamicLightingShader.Module.CompileShader(device, compiler,
-            DynamicLightingShader.Entries.DynamicLightingCS, "AibouDynamicLightingCS");
-        var pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        IRhiDevice device = renderer.RhiDevice;
+        if (!device.Capabilities.SupportsRayTracing || device is not IRhiRayTracingCapability)
         {
-            ComputeShaderBytecode = cs.Bytecode,
-            EntryPoint = "DynamicLightingCS",
-            DebugName = "DynamicLightingCSO"
+            return;
+        }
+
+        IShaderCompiler compiler = renderer.Compiler ??
+            throw new InvalidOperationException("A shader compiler is required.");
+        ShaderCompileResult compute = PathTraceShader.Module.CompileShader(
+            device, compiler, PathTraceShader.Entries.PathTraceCS, "AibouDynamicTransportCS");
+        RhiPipelineHandle pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        {
+            ComputeShaderBytecode = compute.Bytecode,
+            EntryPoint = "PathTraceCS",
+            RootConstant32BitCount = RootConstantWordCount,
+            DebugName = "AibouDynamicTransportCSO"
         });
+
         Dispose();
         _device = device;
         _pipeline = pipeline;
     }
 
-    public void Execute(RenderGraphContext ctx)
+    public void Execute(RenderGraphContext context)
     {
-        int view = Math.Max(0, ctx.ViewIndex);
-        var lighting = ctx.Scene.GetDynamicLighting(view);
+        if (!_pipeline.IsValid)
+        {
+            return;
+        }
+
+        int view = Math.Max(context.ViewIndex, 0);
+        DynamicLightingRenderer? lighting = context.Scene.GetDynamicLighting(view);
         if (lighting is null)
         {
             return;
         }
 
-        bool cut = _resetVersions[view] != ctx.Scene.MotionHistoryResetVersion || _lastFrames[view] + 1 != ctx.FrameIndex;
-        lighting.Render(ctx.Scene.Camera, cut);
-        _lastFrames[view] = ctx.FrameIndex;
-        _resetVersions[view] = ctx.Scene.MotionHistoryResetVersion;
-
-        int slot = view * Slots + (int)(ctx.FrameIndex % Slots);
-        ulong bytes = (ulong)lighting.Packed.Length * 16;
-        var device = ctx.Device;
-        if (_sizes[slot] < bytes)
+        lighting.RefreshBoundScene();
+        PathScene scene = lighting.CurrentScene ??
+            throw new InvalidOperationException("SetScene is required before attaching dynamic lighting to a rendered view.");
+        if (_views[view] is not { } resources)
         {
-            var upload = device.CreateBuffer(new RhiBufferDesc(bytes, RhiBufferUsage.ShaderResource,
-                RhiHeapType.Upload, 16, "DynamicLightingData"));
-            if (_uploads[slot].IsValid)
-            {
-                device.DestroyBuffer(_uploads[slot]);
-            }
-            _uploads[slot] = upload;
-            _sizes[slot] = bytes;
+            resources = new DynamicLightingGpuResources(
+                context.Device, (IRhiRayTracingCapability)context.Device);
+            _views[view] = resources;
         }
-        device.UploadBufferData<Vector4>(_uploads[slot], lighting.Packed);
-        var constants = new DynamicLightingShader.ConstantsData
-        {
-            Width = ctx.RenderWidth,
-            Height = ctx.RenderHeight,
-            InputWidth = (uint)lighting.Width,
-            InputHeight = (uint)lighting.Height,
-            DataIndex = device.GetBindlessIndex(_uploads[slot]).Index,
-            NormalDepthIndex = device.GetBindlessIndex(ctx.GetTexture(_normalDepth)).Index,
-            ResultIndex = device.GetBindlessUavIndex(ctx.GetTexture(_hdr)).Index,
-            Intensity = 1f
-        };
-        ctx.CommandList.SetPipeline(_pipeline);
-        ctx.CommandList.SetRootConstants(0, MemoryMarshal.Cast<DynamicLightingShader.ConstantsData, uint>(
-            MemoryMarshal.CreateReadOnlySpan(ref constants, 1)));
-        ctx.CommandList.Dispatch((ctx.RenderWidth + 7) / 8, (ctx.RenderHeight + 7) / 8, 1);
+
+        resources.EnsureScene(
+            context, lighting, scene, lighting.PointLights, lighting.SpotLights,
+            lighting.SceneRevision, lighting.GeometryRevision);
+        bool resized = resources.EnsureHistory(context);
+        bool cut = resized ||
+            _resetVersions[view] != context.Scene.MotionHistoryResetVersion ||
+            _lastFrames[view] + 1u != context.FrameIndex;
+        DynamicPathTraceConstants constants = resources.BuildConstants(
+            lighting,
+            context.Scene.Camera,
+            cut,
+            unchecked((uint)context.FrameIndex * 0x9e3779b9u),
+            checked((uint)context.FrameIndex));
+        constants.ResultIndex = context.Device.GetBindlessUavIndex(context.GetTexture(_hdr)).Index;
+        constants.NormalDepthIndex = context.Device.GetBindlessIndex(context.GetTexture(_normalDepth)).Index;
+
+        IRhiCommandList commandList = context.CommandList;
+        resources.TransitionHistoryIfNeeded(commandList);
+        commandList.SetPipeline(_pipeline);
+        MemoryMarshal.Cast<DynamicPathTraceConstants, uint>(
+            MemoryMarshal.CreateReadOnlySpan(ref constants, 1)).CopyTo(_rootConstantScratch);
+        commandList.SetRootConstants(0u, _rootConstantScratch);
+        commandList.Dispatch(
+            (constants.Width + GroupSize - 1u) / GroupSize,
+            (constants.Height + GroupSize - 1u) / GroupSize,
+            1u);
+
+        resources.CompleteFrame(lighting, context.Scene.Camera);
+        lighting.ReportGpuHistoryAvailable(resources.HistoryCount > 0u);
+        lighting.ReportGpuResidentBytes(resources.ExplicitResidentBytes);
+        _lastFrames[view] = context.FrameIndex;
+        _resetVersions[view] = context.Scene.MotionHistoryResetVersion;
     }
 
     public void Dispose()
     {
-        if (_device is not { } device)
+        foreach (DynamicLightingGpuResources? resources in _views)
         {
-            return;
+            resources?.Dispose();
         }
-        foreach (var buffer in _uploads)
+        Array.Clear(_views);
+
+        if (_device is { } device && _pipeline.IsValid)
         {
-            if (buffer.IsValid)
-            {
-                device.DestroyBuffer(buffer);
-            }
+            device.DestroyPipeline(_pipeline);
         }
-        Array.Clear(_uploads);
-        Array.Clear(_sizes);
-        device.DestroyPipeline(_pipeline);
-        _pipeline = default;
+
+        _pipeline = RhiPipelineHandle.Invalid;
         _device = null;
     }
 }

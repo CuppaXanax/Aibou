@@ -32,6 +32,30 @@ internal sealed class HybridReflections
     internal int PlanarHits { get; private set; }
     internal int Misses { get; private set; }
 
+    internal Vector3 Sample(
+        DynamicWorld world,
+        in RayHit hit,
+        Vector3 view,
+        ReadOnlySpan<RayHit> hits,
+        ReadOnlySpan<Vector3> shaded,
+        uint seed,
+        bool planar)
+    {
+        Vector3 normal = NormalizeOrZero(hit.Normal);
+        view = NormalizeOrZero(view);
+        if (normal == Vector3.Zero || view == Vector3.Zero)
+        {
+            return world.Scene.Environment;
+        }
+
+        if (Vector3.Dot(normal, view) < 0f)
+        {
+            normal = -normal;
+        }
+
+        return Sample(world, hit, view, Vector3.Reflect(-view, normal), hits, shaded, seed, planar);
+    }
+
     internal void BeginFrame(in CameraState camera)
     {
         float aspect = (float)_width / _height;
@@ -53,6 +77,7 @@ internal sealed class HybridReflections
         DynamicWorld world,
         in RayHit hit,
         Vector3 view,
+        Vector3 direction,
         ReadOnlySpan<RayHit> hits,
         ReadOnlySpan<Vector3> shaded,
         uint seed,
@@ -68,7 +93,7 @@ internal sealed class HybridReflections
             throw new ArgumentException("Current-frame hits and shaded colors must have matching lengths.");
         }
 
-        if (!TryGetReflectionRay(in hit, view, out RaySegment ray))
+        if (!TryGetReflectionRay(in hit, direction, out RaySegment ray))
         {
             Misses++;
             return world.Scene.Environment;
@@ -218,7 +243,7 @@ internal sealed class HybridReflections
         return (uint)x < (uint)_width && (uint)y < (uint)_height && depth > 0f && float.IsFinite(depth);
     }
 
-    private static bool TryGetReflectionRay(in RayHit hit, Vector3 view, out RaySegment ray)
+    private static bool TryGetReflectionRay(in RayHit hit, Vector3 direction, out RaySegment ray)
     {
         ray = default;
         Vector3 normal = NormalizeOrZero(hit.Normal);
@@ -227,20 +252,13 @@ internal sealed class HybridReflections
             normal = NormalizeOrZero(hit.GeometricNormal);
         }
 
-        view = NormalizeOrZero(view);
-        if (normal == Vector3.Zero || view == Vector3.Zero || !IsFinite(hit.Position))
+        direction = NormalizeOrZero(direction);
+        if (normal == Vector3.Zero || direction == Vector3.Zero || !IsFinite(hit.Position))
         {
             return false;
         }
 
-        if (Vector3.Dot(normal, view) < 0f)
-        {
-            normal = -normal;
-        }
-
-        Vector3 direction = Vector3.Reflect(-view, normal);
-        direction = NormalizeOrZero(direction);
-        if (direction == Vector3.Zero)
+        if (Vector3.Dot(normal, direction) <= 0f)
         {
             return false;
         }

@@ -26,6 +26,14 @@ internal static class DefaultRenderPassComposer
             capabilities.ShaderModelMajor > 6 ||
                 capabilities.ShaderModelMajor == 6 && capabilities.ShaderModelMinor >= 6);
         RendererPassPlan plan = RendererPassPlan.Create(options, tier, renderer.Compiler is not null, device.ShaderTarget);
+        if (renderer.DynamicLightingRuntimePath ==
+            Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback)
+        {
+            System.Diagnostics.Trace.TraceWarning(
+                "[Aibou.Rendering] Dynamic lighting was requested, but GPU ray-query transport is unavailable; " +
+                "using standard raster lighting without dynamic GI or ray-traced reflections.");
+        }
+
         try
         {
             if (plan.Contains(RendererPassFlags.SkinCache))

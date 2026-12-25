@@ -74,6 +74,8 @@ internal sealed class DynamicLightSampler
 
     /// <summary>Gets the number of emissive primitives and local-light sources in the table.</summary>
     internal int Count => _entries.Length;
+    internal ReadOnlySpan<PointLight> Points => _points;
+    internal ReadOnlySpan<SpotLight> Spots => _spots;
 
     /// <summary>Estimates reflected direct illumination only; surface emission is not added.</summary>
     internal Vector3 Direct(IRayScene rays, in RayHit hit, Vector3 view, uint seed, int samples, float reflectionWeight = 0f)
@@ -466,7 +468,7 @@ internal sealed class DynamicLightSampler
         return (legacyFade * legacyFade) / MathF.Max(distance * distance + 1f, 1f);
     }
 
-    private static void ValidateLights(ReadOnlySpan<PointLight> points, ReadOnlySpan<SpotLight> spots)
+    internal static void ValidateLights(ReadOnlySpan<PointLight> points, ReadOnlySpan<SpotLight> spots)
     {
         foreach (ref readonly PointLight light in points)
         {

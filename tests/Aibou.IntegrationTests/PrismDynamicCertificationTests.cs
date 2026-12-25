@@ -19,7 +19,7 @@ public sealed class PrismDynamicCertificationTests(ITestOutputHelper output)
     private const uint WallMaterial = 2;
     private const uint PropMaterial = 3;
     private const uint DoorMaterial = 4;
-    private const uint PanelMaterial = 5;
+    internal const uint PanelMaterial = 5;
 
     [Fact]
     public void DenseRoomTracksReflectionsIndirectEditsAndSteadyStateWithoutCuts()
@@ -208,11 +208,12 @@ public sealed class PrismDynamicCertificationTests(ITestOutputHelper output)
         Assert.True(reflected > 0 && reflected >= .25 * referenceBright);
         Assert.InRange(probe / bounce, .5, 1.5);
         Assert.InRange(metrics.RelativeEnergyError, 0f, .3f);
+        Assert.InRange(metrics.RelativeRgbRms, 0f, .55f);
         Assert.True(restError < restSignal * .45 * .45);
         return reference;
     }
 
-    private static PathScene CreateDenseRoom(
+    internal static PathScene CreateDenseRoom(
         float lightX = -1.25f,
         float roomRadiance = 650f,
         float reflectedRadiance = 800f,

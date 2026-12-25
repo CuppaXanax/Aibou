@@ -45,6 +45,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
     private int _virtualGeometryHighWater;
     private int _virtualGeometryActiveCount;
     private uint _motionHistoryResetVersion;
+    private ulong _sceneVersion;
     private DynamicLightingRenderer?[]? _dynamicLighting;
 
     /// <summary>Attaches caller-owned lighting to one view (zero for the main view). Detach with null before disposal.</summary>
@@ -236,6 +237,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
     /// <summary>Gets the virtual-geometry instance capacity.</summary>
     public int VirtualGeometryInstanceCapacity => _virtualGeometryInstances.Length;
     internal uint MotionHistoryResetVersion => _motionHistoryResetVersion;
+    internal ulong SceneVersion => _sceneVersion;
 
     internal void ValidateFrameCapacities()
     {
@@ -341,6 +343,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
             ViewMask = viewMask
         };
         _activeCount++;
+        _sceneVersion++;
         return id;
     }
 
@@ -517,6 +520,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
         _generations[slot] = nextGen;
         _freeSlots[_freeTop++] = slot;
         _activeCount--;
+        _sceneVersion++;
         return true;
     }
 
@@ -529,6 +533,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
         }
 
         _instances[slot].WorldMatrix = newWorldMatrix;
+        _sceneVersion++;
         return true;
     }
 
@@ -544,6 +549,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
         instance.WorldMatrix = newWorldMatrix;
         instance.PreviousWorldMatrix = newWorldMatrix;
         instance.HasMotionHistory = false;
+        _sceneVersion++;
         return true;
     }
 
@@ -599,6 +605,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
         }
 
         _instances[slot].ViewMask = viewMask;
+        _sceneVersion++;
         return true;
     }
 
@@ -614,6 +621,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
         }
 
         _instances[slot].LightLinkMask = mask;
+        _sceneVersion++;
         return true;
     }
 
@@ -631,6 +639,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
         }
 
         _instances[slot].Material = material;
+        _sceneVersion++;
         return true;
     }
 
@@ -652,6 +661,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
         byte bit = (byte)(1 << row);
         instance.MaterialCustomOverrideMask |= bit;
         instance.MaterialCustomScalarOverrideMask &= (byte)~bit;
+        _sceneVersion++;
         return true;
     }
 
@@ -675,6 +685,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
         byte bit = (byte)(1 << row);
         instance.MaterialCustomOverrideMask |= bit;
         instance.MaterialCustomScalarOverrideMask |= bit;
+        _sceneVersion++;
         return true;
     }
 
@@ -695,6 +706,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
         instance.MaterialCustomOverrides[row] = Vector4.Zero;
         instance.MaterialCustomOverrideMask &= (byte)~bit;
         instance.MaterialCustomScalarOverrideMask &= (byte)~bit;
+        _sceneVersion++;
         return true;
     }
 
@@ -757,6 +769,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
             }
         }
         Origin = Origin.Shift(-localShiftDelta);
+        _sceneVersion++;
         Atmosphere.SeaLevel += localShiftDelta.Y;
         for (int i = 0; i < Atmosphere.Volumes.Count; i++)
         {

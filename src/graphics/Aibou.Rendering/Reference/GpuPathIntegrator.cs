@@ -12,7 +12,7 @@ internal sealed class GpuPathIntegrator : IDisposable
 {
     private const uint VertexStride = 3u * sizeof(float);
     private const uint GroupSize = 8u;
-    private const int RootConstantWordCount = 12;
+    private const int RootConstantWordCount = 28;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RootConstants
@@ -26,6 +26,22 @@ internal sealed class GpuPathIntegrator : IDisposable
         public uint EmitterCount;
         public uint MaxBounces;
         public Vector4 Environment;
+        public uint CameraDriven;
+        public uint HistoryColorOutputUavIndex;
+        public uint HistoryGeometryOutputUavIndex;
+        public uint HistoryCount;
+        public uint PointCount;
+        public uint HistoryColorIndex;
+        public uint FrameSeed;
+        public uint IsOrthographic;
+        public uint NormalDepthIndex;
+        public uint SpotCount;
+        public uint HistoryGeometryIndex;
+        public uint CameraDataIndex;
+        public uint AlternateSampling;
+        public uint Padding0;
+        public uint Padding1;
+        public uint Padding2;
     }
 
     private readonly IRhiDevice _device;

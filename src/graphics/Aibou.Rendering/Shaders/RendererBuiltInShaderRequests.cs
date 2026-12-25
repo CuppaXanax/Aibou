@@ -132,8 +132,8 @@ public static class RendererBuiltInShaderRequests
         }
         if (plan.Contains(RendererPassFlags.DynamicLighting))
         {
-            requests.Add(DynamicLightingShader.Module.CreateShaderCompileRequest(
-                target, DynamicLightingShader.Entries.DynamicLightingCS, "AibouDynamicLightingCS"));
+            requests.Add(PathTraceShader.Module.CreateShaderCompileRequest(
+                target, PathTraceShader.Entries.PathTraceCS, "AibouDynamicTransportCS"));
         }
         if (plan.Contains(RendererPassFlags.Atmosphere))
         {

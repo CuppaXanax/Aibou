@@ -74,3 +74,38 @@ conservation. These are small deterministic probes, not a production
 quality budget. This is a
 bounded R12 evidence slice, not completion of the ADR-0036 Dynamic Lighting
 commitment.
+
+## Native GPU follow-up
+
+The companion `DynamicLightingGpuTests.NativeDynamicTransportMatchesGpuReferenceOnDenseRoomGlossyPanel`
+compares the same extracted dense room against the GPU `PathTracer` Reference
+on D3D12 and Vulkan. The corrected-camera run reported at snapshot
+`a05388fd` produced identical backend results: glossy-panel RGB RMS 18.97%,
+panel energy error 2.4%, 106/117 overlapping Reference highlights (90.60%),
+and whole-room RGB RMS 19.05%. The maintained test gates these at <25% panel
+and whole-room RMS, <10% panel energy error, and >75% highlight overlap.
+
+`DynamicLightingGpuTests.NativeDynamicTransportRunsAt1080pWithoutCpuHistoryBuffers`
+now sweeps the extracted dense room at 1920×1080, verifies a nonempty lit HDR
+capture, and reports CPU and GPU frame p50/p95/p99, dynamic-pass timestamp
+diagnostics, per-frame upload and managed-allocation percentiles, and explicit
+GPU buffer/texture bytes. Stable frames rotate through one quarter of the
+8×8-tile groups per frame until
+each pixel has 32 actual samples, then continue sampling with a 32-sample
+capped running average; one initial full-resolution frame plus 124 rotating
+tile phases gives 125 convergence frames for the 32-spp comparison.
+The 1080p sweep warms for 128 frames to reach that target before its unchanged
+120-frame timed window. It asserts zero managed allocations per steady frame.
+The 60-fps acceptance gate uses full GPU-frame p95;
+the Vulkan pass timestamp alone was reported as an implausible 0.01 ms and is
+not used as the sole performance gate.
+
+Windows ARM64, native GPU run after commit `54a561fa`: the 48×36
+comparison passed on both backends after 125 convergence frames. Panel RGB
+RMS was 17.57%, whole-room RMS 17.70%, panel energy error 1.41%, and 111/117
+Reference highlights overlapped, against the unchanged 64-spp GPU Reference.
+The stable 1920×1080 sweep used 128 warm-up frames, one capture, and 120 timed
+frames while continuing one-quarter-tile sampling. Full GPU-frame p50/p95/p99
+was 7.78/8.30/8.80 ms on D3D12 and 6.98/7.68/9.27 ms on Vulkan; measured
+thread allocations were zero and uploads were 6,928 bytes/frame. These
+stationary-view measurements do not establish moving-camera performance.

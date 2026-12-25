@@ -1,25 +1,45 @@
 using System.Numerics;
+using Aibou.Content;
+using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
+using Aibou.Rendering.Shaders.Modules;
+using Aibou.Shaders;
 
 namespace Aibou.Rendering.Dynamic;
 
 /// <summary>One view's dynamic lighting, world-space probe cache and screen history. Output is scene-linear RGB.</summary>
 public sealed class DynamicLightingRenderer : IDisposable
 {
+    private const int GlossyRaySamples = 4;
     private readonly int _lightSamples;
     private readonly RadianceProbeCache _probes;
     private readonly HybridReflections _reflections;
-    private readonly DynamicHistory _history;
-    private readonly Vector3[] _pixels;
-    private readonly Vector3[] _indirect;
-    private readonly Vector3[] _shaded;
-    private readonly RayHit[] _hits;
-    private readonly Vector4[] _packed;
+    private DynamicHistory? _history;
+    private PathScene? _scene;
+    private PointLight[] _points = [];
+    private SpotLight[] _spots = [];
+    private DynamicSurface[] _surfaces = [];
+    private Vector3[] _pixels = [];
+    private Vector3[] _indirect = [];
+    private Vector3[] _shaded = [];
+    private RayHit[] _hits = [];
+    private Vector4[] _packed = [];
+    private ulong _gpuResidentBytes;
     private DynamicWorld? _world;
     private Vector3 _snapshotOffset;
     private ulong _revision;
+    private ulong _geometryRevision;
     private ulong _frame;
+    private bool _gpuHistoryAvailable;
+    private readonly int _historyFrames;
+    private RenderScene? _boundScene;
+    private IContentManager? _boundContent;
+    private Vector3 _boundEnvironment;
+    private ulong _boundSceneVersion = ulong.MaxValue;
+    private PointLight[] _boundPoints = [];
+    private SpotLight[] _boundSpots = [];
+    private AreaLight[] _boundAreaLights = [];
     private bool _disposed;
 
     /// <summary>Allocates reusable ray, lighting and reconstruction storage for one view.</summary>
@@ -32,15 +52,23 @@ public sealed class DynamicLightingRenderer : IDisposable
         Width = width;
         Height = height;
         _lightSamples = lightSamples;
-        int count = checked(width * height);
-        _packed = new Vector4[checked(count * 2)];
-        _pixels = new Vector3[count];
-        _indirect = new Vector3[count];
-        _shaded = new Vector3[count];
-        _hits = new RayHit[count];
         _probes = new RadianceProbeCache(probeCapacity, probeSpacing, probeRays);
         _reflections = new HybridReflections(width, height);
-        _history = new DynamicHistory(width, height, historyFrames);
+        _historyFrames = historyFrames;
+    }
+
+    private void EnsureCpuOracleBuffers()
+    {
+        if (_pixels.Length != checked(Width * Height))
+        {
+            int count = checked(Width * Height);
+            _pixels = new Vector3[count];
+            _indirect = new Vector3[count];
+            _shaded = new Vector3[count];
+            _hits = new RayHit[count];
+            _packed = new Vector4[checked(count * 2)];
+            _history = new DynamicHistory(Width, Height, _historyFrames);
+        }
     }
 
     /// <summary>Lighting grid width in pixels.</summary>
@@ -55,10 +83,19 @@ public sealed class DynamicLightingRenderer : IDisposable
     public int ProbeUpdates { get; private set; }
     /// <summary>Visible surface probe reuses last frame, including refinements.</summary>
     public int ProbeHits { get; private set; }
-    /// <summary>Valid reprojections last frame, before reactive weighting.</summary>
-    public int HistoryAccepted => _history.Accepted;
-    /// <summary>Surface pixels without a valid reprojection last frame.</summary>
-    public int HistoryRejected => _history.Rejected;
+    /// <summary>Valid CPU-path reprojections last frame; query <see cref="HistoryAcceptanceCountAvailable"/> on GPU.</summary>
+    public int HistoryAccepted => _history?.Accepted ?? 0;
+    /// <summary>Whether <see cref="HistoryAccepted"/> is measured for the active CPU history path.</summary>
+    public bool HistoryAcceptanceCountAvailable => _history is not null;
+    /// <summary>Whether the GPU path has a completed frame available for temporal reprojection.</summary>
+    public bool GpuHistoryAvailable => _gpuHistoryAvailable;
+    /// <summary>
+    /// Gets bytes in dynamic-lighting buffers and history textures created by the GPU path.
+    /// Driver-managed acceleration-structure allocations and backend allocator overhead are excluded.
+    /// </summary>
+    public ulong GpuResidentBytes => _gpuResidentBytes;
+    /// <summary>Surface pixels without a valid CPU-path reprojection last frame.</summary>
+    public int HistoryRejected => _history?.Rejected ?? 0;
     /// <summary>Reflections resolved from the current screen last frame.</summary>
     public int ScreenHits => _reflections.ScreenHits;
     /// <summary>Non-planar reflections resolved by scene traversal last frame.</summary>
@@ -68,17 +105,201 @@ public sealed class DynamicLightingRenderer : IDisposable
     /// <summary>Reflections that fell back to the environment last frame.</summary>
     public int ReflectionMisses => _reflections.Misses;
     internal ReadOnlySpan<Vector4> Packed => _packed;
-
+    internal PathScene? CurrentScene => _scene;
+    internal ulong SceneRevision => _revision;
+    internal ulong GeometryRevision => _geometryRevision;
+    internal ReadOnlySpan<PointLight> PointLights => _points;
+    internal ReadOnlySpan<SpotLight> SpotLights => _spots;
+    internal Vector3 SnapshotOffset => _snapshotOffset;
+    internal void ReportGpuHistoryAvailable(bool available) => _gpuHistoryAvailable = available;
+    internal void ReportGpuResidentBytes(ulong bytes) => _gpuResidentBytes = bytes;
     /// <summary>Publishes a new geometry/light revision. Call on edits, not on camera motion.</summary>
     public void SetScene(PathScene scene, PointLight[]? points = null, SpotLight[]? spots = null,
         DynamicSurface[]? surfaces = null)
     {
+        _boundScene = null;
+        _boundContent = null;
+        SetSceneCore(scene, points, spots, surfaces);
+    }
+
+    /// <summary>Binds dynamic transport to stock geometry and lights in a live render scene.</summary>
+    /// <remarks>Only scene changes trigger CPU snapshot extraction; transport and acceleration remain GPU-resident.</remarks>
+    public void BindScene(RenderScene scene, IContentManager content, Vector3 environment = default)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentNullException.ThrowIfNull(content);
+        _boundScene = scene;
+        _boundContent = content;
+        _boundEnvironment = environment;
+        _boundSceneVersion = ulong.MaxValue;
+        RefreshBoundScene();
+    }
+
+    internal void RefreshBoundScene()
+    {
+        if (_boundScene is not { } scene || _boundContent is not { } content)
+        {
+            return;
+        }
+
+        ReadOnlySpan<PointLight> points = scene.PointLights.AsSpan(0, scene.PointLightCount);
+        ReadOnlySpan<SpotLight> spots = scene.SpotLights.AsSpan(0, scene.SpotLightCount);
+        ReadOnlySpan<AreaLight> areaLights = scene.AreaLights.AsSpan(0, scene.AreaLightCount);
+        bool geometryChanged = _boundSceneVersion != scene.SceneVersion ||
+            !AreaLightsEqual(_boundAreaLights, areaLights);
+        bool lightsChanged = !PointLightsEqual(_boundPoints, points) ||
+            !SpotLightsEqual(_boundSpots, spots);
+        if (!geometryChanged && !lightsChanged)
+        {
+            return;
+        }
+
+        DynamicLightSampler.ValidateLights(points, spots);
+        PathScene? pathScene = CurrentScene;
+        if (geometryChanged)
+        {
+            var snapshot = new RaySceneSnapshot();
+            snapshot.Extract(scene, content);
+            pathScene = PathSceneFactory.FromSnapshot(snapshot, content, areaLights, _boundEnvironment);
+            _boundAreaLights = CopyToReusable(areaLights, _boundAreaLights);
+            _boundSceneVersion = scene.SceneVersion;
+        }
+        else if (pathScene is null)
+        {
+            throw new InvalidOperationException("A bound RenderScene must be extracted before dynamic lighting can render.");
+        }
+
+        _boundPoints = CopyToReusable(points, _boundPoints);
+        _boundSpots = CopyToReusable(spots, _boundSpots);
+        SetSceneCore(pathScene!, _boundPoints, _boundSpots, surfaces: null);
+    }
+
+    private static T[] CopyToReusable<T>(ReadOnlySpan<T> source, T[] destination)
+    {
+        if (destination.Length != source.Length)
+        {
+            destination = new T[source.Length];
+        }
+
+        source.CopyTo(destination);
+        return destination;
+    }
+
+    private static bool PointLightsEqual(ReadOnlySpan<PointLight> left, ReadOnlySpan<PointLight> right)
+    {
+        if (left.Length != right.Length)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < left.Length; i++)
+        {
+            ref readonly PointLight a = ref left[i];
+            ref readonly PointLight b = ref right[i];
+            if (a.Position != b.Position || a.Range != b.Range || a.Color != b.Color ||
+                a.Intensity != b.Intensity || a.PhotometryMode != b.PhotometryMode ||
+                a.ColorTemperatureKelvin != b.ColorTemperatureKelvin ||
+                a.SourceRadiusMeters != b.SourceRadiusMeters ||
+                a.UseRangeAttenuation != b.UseRangeAttenuation || a.CastShadows != b.CastShadows ||
+                a.ShadowBias != b.ShadowBias || a.LightLinkMask != b.LightLinkMask ||
+                !ReferenceEquals(a.IesProfile, b.IesProfile))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool SpotLightsEqual(ReadOnlySpan<SpotLight> left, ReadOnlySpan<SpotLight> right)
+    {
+        if (left.Length != right.Length)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < left.Length; i++)
+        {
+            ref readonly SpotLight a = ref left[i];
+            ref readonly SpotLight b = ref right[i];
+            if (a.Position != b.Position || a.Range != b.Range || a.Direction != b.Direction ||
+                a.InnerCosAngle != b.InnerCosAngle || a.Color != b.Color || a.Intensity != b.Intensity ||
+                a.PhotometryMode != b.PhotometryMode || a.ColorTemperatureKelvin != b.ColorTemperatureKelvin ||
+                a.SourceRadiusMeters != b.SourceRadiusMeters || a.UseRangeAttenuation != b.UseRangeAttenuation ||
+                a.OuterCosAngle != b.OuterCosAngle || a.CastShadows != b.CastShadows ||
+                a.ShadowBias != b.ShadowBias || a.LightLinkMask != b.LightLinkMask ||
+                !ReferenceEquals(a.Cookie, b.Cookie) || !ReferenceEquals(a.IesProfile, b.IesProfile))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool AreaLightsEqual(ReadOnlySpan<AreaLight> left, ReadOnlySpan<AreaLight> right)
+    {
+        if (left.Length != right.Length)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < left.Length; i++)
+        {
+            ref readonly AreaLight a = ref left[i];
+            ref readonly AreaLight b = ref right[i];
+            if (a.Position != b.Position || a.Orientation != b.Orientation || a.Shape != b.Shape ||
+                a.WidthMeters != b.WidthMeters || a.HeightMeters != b.HeightMeters ||
+                a.RadiusMeters != b.RadiusMeters || a.LengthMeters != b.LengthMeters ||
+                a.RadianceNits != b.RadianceNits || a.Range != b.Range || a.Color != b.Color ||
+                a.ColorTemperatureKelvin != b.ColorTemperatureKelvin || a.TwoSided != b.TwoSided ||
+                a.MinimumDistanceMeters != b.MinimumDistanceMeters || a.SampleCount != b.SampleCount ||
+                a.LightLinkMask != b.LightLinkMask)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void SetSceneCore(
+        PathScene scene,
+        PointLight[]? points,
+        SpotLight[]? spots,
+        DynamicSurface[]? surfaces)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var next = new DynamicWorld(scene, points ?? [], spots ?? [], surfaces);
+        ArgumentNullException.ThrowIfNull(scene);
+        DynamicWorld.ValidateSurfaces(surfaces ?? []);
+        DynamicLightSampler.ValidateLights(points ?? [], spots ?? []);
+        bool geometryChanged = _scene is null || _scene.Fingerprint != scene.Fingerprint;
         _world?.Dispose();
-        _world = next;
-        _snapshotOffset = Vector3.Zero;
+        _world = null;
+        _scene = scene;
+        _points = CopyToReusable(points ?? [], _points);
+        _spots = CopyToReusable(spots ?? [], _spots);
+        _surfaces = CopyToReusable(surfaces ?? [], _surfaces);
         _revision++;
+        _gpuHistoryAvailable = false;
+        if (geometryChanged)
+        {
+            _snapshotOffset = Vector3.Zero;
+            _geometryRevision++;
+        }
+    }
+
+    private DynamicWorld EnsureCpuWorld()
+    {
+        if (_world is not null)
+        {
+            return _world;
+        }
+
+        PathScene scene = _scene ??
+            throw new InvalidOperationException("SetScene is required before rendering dynamic lighting.");
+        _world = new DynamicWorld(scene, _points, _spots, _surfaces);
+        return _world;
     }
 
     // Keep the immutable ray scene and its probes in the coordinates used at extraction.
@@ -88,7 +309,8 @@ public sealed class DynamicLightingRenderer : IDisposable
     public void Render(CameraState camera, bool cut = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var world = _world ?? throw new InvalidOperationException("SetScene is required before rendering dynamic lighting.");
+        DynamicWorld world = EnsureCpuWorld();
+        EnsureCpuOracleBuffers();
         camera.ShiftOrigin(_snapshotOffset);
         camera.ViewportWidth = (uint)Width;
         camera.ViewportHeight = (uint)Height;
@@ -97,7 +319,8 @@ public sealed class DynamicLightingRenderer : IDisposable
         int priorHits = _probes.Hits;
         int priorUpdates = _probes.Updates;
         _probes.BeginFrame(_revision, ++_frame);
-        _history.BeginFrame(camera, _revision, cut);
+        DynamicHistory history = _history!;
+        history.BeginFrame(camera, _revision, cut);
         _reflections.BeginFrame(camera);
         uint frameSeed = unchecked((uint)_frame * 0x9E3779B9u);
         for (int i = 0; i < _hits.Length; i++)
@@ -143,19 +366,54 @@ public sealed class DynamicLightingRenderer : IDisposable
             }
             else if (gloss > 0f)
             {
-                Vector3 incident = _reflections.Sample(world, hit, view, _hits, _shaded, seed, surface.Planar);
                 Vector3 albedo = material.BaseColor * new Vector3(hit.Color.X, hit.Color.Y, hit.Color.Z);
-                Vector3 f0 = Vector3.Lerp(new Vector3(0.04f), albedo, material.Metallic);
-                float grazing = MathF.Pow(1f - Math.Clamp(MathF.Abs(Vector3.Dot(hit.Normal, view)), 0f, 1f), 5f);
-                color += incident * Vector3.Lerp(f0, Vector3.One, grazing) * gloss;
-                reactivity = gloss;
+                Vector3 orientedNormal = Vector3.Dot(hit.Normal, view) >= 0f ? hit.Normal : -hit.Normal;
+                Float3 normal = new(orientedNormal.X, orientedNormal.Y, orientedNormal.Z);
+                Float3 viewDirection = new(view.X, view.Y, view.Z);
+                Float3 baseColor = new(albedo.X, albedo.Y, albedo.Z);
+                Vector3 reflected = Vector3.Zero;
+                for (int sample = 0; sample < GlossyRaySamples; sample++)
+                {
+                    // Keep rough-lobe samples stable across static frames so history averages lighting noise.
+                    uint reflectionSeed = PathRandom.Mix(
+                        unchecked((uint)i * 0x9e3779b9u) ^
+                        unchecked((uint)_revision * 0x85ebca6bu) ^
+                        0x68bc21ebu ^
+                        unchecked((uint)sample * 0xc2b2ae35u));
+                    Float3 sampledDirection = PathBsdf.Sample(
+                        normal,
+                        viewDirection,
+                        baseColor,
+                        material.Metallic,
+                        material.Roughness,
+                        PathRandom.Value(reflectionSeed, 0u),
+                        PathRandom.Value(reflectionSeed, 1u),
+                        PathRandom.Value(reflectionSeed, 2u));
+                    Vector3 direction = new(sampledDirection.x, sampledDirection.y, sampledDirection.z);
+                    float cosine = Vector3.Dot(orientedNormal, direction);
+                    Float4 bsdf = PathBsdf.Evaluate(
+                        normal, viewDirection, sampledDirection,
+                        baseColor, material.Metallic, material.Roughness);
+                    if (bsdf.w <= 1e-8f || cosine <= 0f)
+                    {
+                        continue;
+                    }
+
+                    Vector3 bsdfWeight = new Vector3(bsdf.x, bsdf.y, bsdf.z) * (cosine / bsdf.w);
+                    Vector3 incident = _reflections.Sample(
+                        world, hit, view, direction, _hits, _shaded, reflectionSeed, surface.Planar);
+                    reflected += incident * bsdfWeight;
+                }
+
+                color += reflected / GlossyRaySamples;
+                reactivity = Math.Clamp(material.Roughness * 0.2f + 0.05f, 0f, 0.25f);
             }
 
-            _pixels[i] = _history.Resolve(i, hit, color, reactivity);
+            _pixels[i] = history.Resolve(i, hit, color, reactivity);
             _packed[2 * i] = new Vector4(_pixels[i], Vector3.Dot(hit.Position - camera.Position, forward));
             _packed[2 * i + 1] = new Vector4(hit.Normal, transparent ? 2f : 1f);
         }
-        _history.EndFrame();
+        history.EndFrame();
         ProbeHits = _probes.Hits - priorHits;
         ProbeUpdates = _probes.Updates - priorUpdates;
     }
@@ -178,6 +436,17 @@ public sealed class DynamicLightingRenderer : IDisposable
     {
         _world?.Dispose();
         _world = null;
+        _scene = null;
+        _points = [];
+        _spots = [];
+        _surfaces = [];
+        _boundScene = null;
+        _boundContent = null;
+        _boundPoints = [];
+        _boundSpots = [];
+        _boundAreaLights = [];
+        _boundEnvironment = Vector3.Zero;
+        _boundSceneVersion = ulong.MaxValue;
         _disposed = true;
     }
 }

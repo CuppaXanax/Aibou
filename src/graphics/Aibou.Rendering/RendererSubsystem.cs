@@ -139,6 +139,19 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public ScreenViewCollection ScreenViews { get; } = new();
     /// <summary>Gets the renderer configuration used to create frame resources and select rendering paths.</summary>
     public RendererOptions Options => _options;
+    /// <summary>
+    /// Gets the selected dynamic-lighting path. The raster fallback preserves ordinary forward lighting
+    /// but does not provide dynamic GI or ray-traced reflections.
+    /// </summary>
+    public Aibou.Rendering.Dynamic.DynamicLightingRuntimePath DynamicLightingRuntimePath =>
+        !_options.EnableDynamicLighting
+            ? Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.Disabled
+            : _device.Capabilities.SupportsRayTracing &&
+                _device is IRhiRayTracingCapability &&
+                _device.ShaderTarget.IsHlsl &&
+                _compiler is not null
+                ? Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuPathTracing
+                : Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback;
     /// <summary>Gets the current output and render-space presentation.</summary>
     public RenderPresentation Presentation => new(_options.Width, _options.Height, _options.RenderWidth, _options.RenderHeight);
     /// <summary>Gets the RHI device.</summary>
