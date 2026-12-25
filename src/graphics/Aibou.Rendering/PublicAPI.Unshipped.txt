@@ -1965,3 +1965,57 @@ Aibou.Rendering.Rays.RaySegment.RaySegment(System.Numerics.Vector3 Origin, Syste
 Aibou.Rendering.Rays.RaySurface.RaySurface(uint MaterialId, float Alpha = 1, float AlphaCutoff = 0, bool TwoSided = false, Aibou.Rendering.Rays.RayAlphaTexture? Texture = null) -> void
 Aibou.Rendering.Rays.RayTriangle.RayTriangle(uint InstanceId, uint PrimitiveIndex, Aibou.Rendering.Rays.RayVertex A, Aibou.Rendering.Rays.RayVertex B, Aibou.Rendering.Rays.RayVertex C, Aibou.Rendering.Rays.RaySurface Surface) -> void
 Aibou.Rendering.Rays.RayVertex.RayVertex(System.Numerics.Vector3 Position, System.Numerics.Vector3 Normal, System.Numerics.Vector4 Tangent, System.Numerics.Vector2 TexCoord, System.Numerics.Vector4 Color) -> void
+Aibou.Rendering.Reference.PathCamera
+Aibou.Rendering.Reference.PathCamera.ApertureRadius.get -> float
+Aibou.Rendering.Reference.PathCamera.ApertureRadius.init -> void
+Aibou.Rendering.Reference.PathCamera.Camera.get -> Aibou.Rendering.CameraState
+Aibou.Rendering.Reference.PathCamera.Camera.init -> void
+Aibou.Rendering.Reference.PathCamera.FocusDistance.get -> float
+Aibou.Rendering.Reference.PathCamera.FocusDistance.init -> void
+Aibou.Rendering.Reference.PathCamera.Generate(int x, int y, int width, int height, float jitterX, float jitterY, float lensU, float lensV, float time) -> Aibou.Rendering.Rays.RaySegment
+Aibou.Rendering.Reference.PathCamera.PathCamera() -> void
+Aibou.Rendering.Reference.PathCamera.ShutterTranslation.get -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathCamera.ShutterTranslation.init -> void
+Aibou.Rendering.Reference.PathCamera.Validate() -> void
+Aibou.Rendering.Reference.PathFilm
+Aibou.Rendering.Reference.PathFilm.AddSample(int pixel, System.Numerics.Vector3 radiance) -> void
+Aibou.Rendering.Reference.PathFilm.Fingerprint.get -> ulong
+Aibou.Rendering.Reference.PathFilm.Height.get -> int
+Aibou.Rendering.Reference.PathFilm.NeedsSample(int pixel, int minimum, int maximum, float relativeError, float absoluteError) -> bool
+Aibou.Rendering.Reference.PathFilm.PathFilm(int width, int height, ulong fingerprint) -> void
+Aibou.Rendering.Reference.PathFilm.Pixels.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Reference.PathFilm.SampleCount(int pixel) -> int
+Aibou.Rendering.Reference.PathFilm.Save(System.IO.Stream! stream) -> void
+Aibou.Rendering.Reference.PathFilm.Width.get -> int
+Aibou.Rendering.Reference.PathMaterial
+Aibou.Rendering.Reference.PathMaterial.BaseColor.get -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathMaterial.BaseColor.init -> void
+Aibou.Rendering.Reference.PathMaterial.Emission.get -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathMaterial.Emission.init -> void
+Aibou.Rendering.Reference.PathMaterial.MaterialId.get -> uint
+Aibou.Rendering.Reference.PathMaterial.MaterialId.init -> void
+Aibou.Rendering.Reference.PathMaterial.Metallic.get -> float
+Aibou.Rendering.Reference.PathMaterial.Metallic.init -> void
+Aibou.Rendering.Reference.PathMaterial.PathMaterial() -> void
+Aibou.Rendering.Reference.PathMaterial.Roughness.get -> float
+Aibou.Rendering.Reference.PathMaterial.Roughness.init -> void
+Aibou.Rendering.Reference.PathScene
+Aibou.Rendering.Reference.PathScene.Environment.get -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathScene.PathScene(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles, System.ReadOnlySpan<Aibou.Rendering.Reference.PathMaterial> materials, System.Numerics.Vector3 environment) -> void
+Aibou.Rendering.Reference.PathScene.Triangles.get -> System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle>
+Aibou.Rendering.Reference.PathSceneFactory
+Aibou.Rendering.Reference.PathTracer
+Aibou.Rendering.Reference.PathTracer.CreateFilm() -> Aibou.Rendering.Reference.PathFilm!
+Aibou.Rendering.Reference.PathTracer.Dispose() -> void
+Aibou.Rendering.Reference.PathTracer.Fingerprint.get -> ulong
+Aibou.Rendering.Reference.PathTracer.PathTracer(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Reference.PathCamera camera, int width, int height, int maxBounces = 4, uint seed = 1) -> void
+Aibou.Rendering.Reference.PathTracer.PathTracer(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Reference.PathCamera camera, int width, int height, int maxBounces = 4, uint seed = 1) -> void
+Aibou.Rendering.Reference.PathTracer.RenderSample(Aibou.Rendering.Reference.PathFilm! film, int minimum = 16, int maximum = 2147483647, float relativeError = 0, float absoluteError = 0) -> int
+Aibou.Rendering.RendererOptions.EnablePathTracing.get -> bool
+Aibou.Rendering.RendererOptions.EnablePathTracing.set -> void
+static Aibou.Rendering.Reference.PathFilm.Load(System.IO.Stream! stream, ulong expectedFingerprint) -> Aibou.Rendering.Reference.PathFilm!
+static Aibou.Rendering.Reference.PathSceneFactory.Create(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles, System.ReadOnlySpan<Aibou.Rendering.Reference.PathMaterial> materials, System.ReadOnlySpan<Aibou.Rendering.AreaLight> lights, System.Numerics.Vector3 environment) -> Aibou.Rendering.Reference.PathScene!
+static Aibou.Rendering.Reference.PathSceneFactory.FromSnapshot(Aibou.Rendering.Rays.RaySceneSnapshot! snapshot, Aibou.Content.IContentManager! content, System.ReadOnlySpan<Aibou.Rendering.AreaLight> lights, System.Numerics.Vector3 environment) -> Aibou.Rendering.Reference.PathScene!
+Aibou.Rendering.Reference.PathCamera.PathCamera(Aibou.Rendering.CameraState Camera, float ApertureRadius = 0, float FocusDistance = 1, System.Numerics.Vector3 ShutterTranslation = default(System.Numerics.Vector3)) -> void
+Aibou.Rendering.Reference.PathMaterial.PathMaterial(uint MaterialId, System.Numerics.Vector3 BaseColor, float Metallic = 0, float Roughness = 0.5, System.Numerics.Vector3 Emission = default(System.Numerics.Vector3)) -> void
+Aibou.Rendering.RendererSubsystem.CreateGpuPathTracer(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Reference.PathCamera camera, int width, int height, int maxBounces = 4, uint seed = 1) -> Aibou.Rendering.Reference.PathTracer!

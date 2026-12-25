@@ -1,0 +1,172 @@
+using System.Numerics;
+using Aibou.Rendering.Rays;
+using Aibou.Rendering.Shaders.Modules;
+using Aibou.Rhi;
+
+namespace Aibou.Rendering.Reference;
+
+/// <summary>Progressive, single-owner reference renderer. GPU sampling runs between device frames.</summary>
+public sealed class PathTracer : IDisposable
+{
+    private readonly PathCamera.Prepared _camera;
+    private readonly int _width;
+    private readonly int _height;
+    private readonly int _maxBounces;
+    private readonly uint _seed;
+    private readonly CpuPathIntegrator? _cpu;
+    private readonly GpuPathIntegrator? _gpu;
+    private readonly RaySegment[] _rays;
+    private readonly uint[] _seeds;
+    private readonly Vector3[] _samples;
+    private bool _disposed;
+
+    /// <summary>Creates a CPU reference renderer with no graphics device dependency.</summary>
+    public PathTracer(PathScene scene, PathCamera camera, int width, int height, int maxBounces = 4, uint seed = 1)
+        : this(scene, camera, width, height, maxBounces, seed, null, null)
+    {
+    }
+
+    /// <summary>Requires native inline ray queries. Compilation and missing archive errors never fall back.</summary>
+    public PathTracer(IRhiDevice device, IShaderCompiler compiler, PathScene scene, PathCamera camera,
+        int width, int height, int maxBounces = 4, uint seed = 1)
+        : this(scene, camera, width, height, maxBounces, seed,
+            device ?? throw new ArgumentNullException(nameof(device)),
+            compiler ?? throw new ArgumentNullException(nameof(compiler)))
+    {
+    }
+
+    private PathTracer(PathScene scene, PathCamera camera, int width, int height, int maxBounces, uint seed,
+        IRhiDevice? device, IShaderCompiler? compiler)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBounces, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBounces, 64);
+        int count = PathFilm.ValidateDimensions(width, height);
+        _camera = camera.Prepare(width, height);
+        _width = width;
+        _height = height;
+        _maxBounces = maxBounces;
+        _seed = seed;
+        var hash = new PathFingerprint();
+        hash.Add(1u); // Transport revision: bump when sampling or shading changes.
+        hash.Add(scene.Fingerprint);
+        hash.Add(camera.Fingerprint());
+        hash.Add((uint)width);
+        hash.Add((uint)height);
+        hash.Add((uint)maxBounces);
+        hash.Add(seed);
+        hash.Add(device is null ? 0u : 1u);
+        Fingerprint = hash.Value;
+
+        if (device is null)
+        {
+            _rays = [];
+            _seeds = [];
+            _samples = [];
+            _cpu = new CpuPathIntegrator(scene);
+            return;
+        }
+
+        var caps = device.Capabilities;
+        if (!caps.SupportsRayTracing || device is not IRhiRayTracingCapability || caps.BindlessTier < 1 ||
+            caps.ShaderModelMajor < 6 || (caps.ShaderModelMajor == 6 && caps.ShaderModelMinor < 6))
+        {
+            throw new NotSupportedException($"{device.BackendName} requires bindless SM 6.6 inline ray queries for GPU path tracing.");
+        }
+
+        if (scene.Triangles.IsEmpty)
+        {
+            throw new NotSupportedException("GPU path tracing requires nonempty geometry.");
+        }
+
+        foreach (ref readonly RayTriangle t in scene.Triangles)
+        {
+            if (t.Surface.AlphaCutoff > 0f || t.A.Color != t.B.Color || t.A.Color != t.C.Color)
+            {
+                throw new NotSupportedException("GPU paths require opaque surfaces with constant vertex color per triangle.");
+            }
+        }
+
+        _rays = new RaySegment[count];
+        _seeds = new uint[count];
+        _samples = new Vector3[count];
+        _gpu = new GpuPathIntegrator(device, compiler!, scene, width, height);
+    }
+
+    /// <summary>Gets the resume key for this scene, camera and sampling configuration.</summary>
+    public ulong Fingerprint { get; }
+
+    /// <summary>Creates an empty scene-linear accumulation buffer for this renderer.</summary>
+    public PathFilm CreateFilm() => new(_width, _height, Fingerprint);
+
+    /// <summary>Adds one sample per pixel, or only unconverged pixels when tolerances are positive. Returns the number sampled.</summary>
+    public int RenderSample(PathFilm film, int minimum = 16, int maximum = int.MaxValue,
+        float relativeError = 0f, float absoluteError = 0f)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(film);
+        if (film.Fingerprint != Fingerprint || film.Width != _width || film.Height != _height)
+        {
+            throw new ArgumentException("Film does not match this render.", nameof(film));
+        }
+
+        bool adaptive = relativeError != 0f || absoluteError != 0f;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximum);
+        int active = 0;
+        for (int i = 0; i < film.Pixels.Length; i++)
+        {
+            int sample = film.SampleCount(i);
+            if (adaptive ? !film.NeedsSample(i, minimum, maximum, relativeError, absoluteError) : sample >= maximum)
+            {
+                if (_gpu is not null)
+                {
+                    _rays[i] = default;
+                }
+
+                continue;
+            }
+
+            uint key = PathRandom.Mix(_seed ^ PathRandom.Mix((uint)i) ^ unchecked((uint)sample * 0x9e3779b9u));
+            RaySegment ray = _camera.Generate(i % _width, i / _width,
+                PathRandom.Value(key, 0), PathRandom.Value(key, 1), PathRandom.Value(key, 2),
+                PathRandom.Value(key, 3), PathRandom.Value(key, 4));
+            uint pathSeed = PathRandom.Mix(key ^ 0xd1b54a35u) >> 8;
+            if (_cpu is not null)
+            {
+                film.AddSample(i, _cpu.Trace(in ray, pathSeed, _maxBounces));
+            }
+            else
+            {
+                _rays[i] = ray;
+                _seeds[i] = pathSeed;
+            }
+
+            active++;
+        }
+
+        if (_gpu is not null && active != 0)
+        {
+            _gpu.Render(_rays, _seeds, _samples, _maxBounces);
+            for (int i = 0; i < _rays.Length; i++)
+            {
+                if (_rays[i].MaxDistance > 0f)
+                {
+                    film.AddSample(i, _samples[i]);
+                }
+            }
+        }
+
+        return active;
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (!_disposed)
+        {
+            _disposed = true;
+            _cpu?.Dispose();
+            _gpu?.Dispose();
+        }
+    }
+}

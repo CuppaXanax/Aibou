@@ -70,6 +70,11 @@ public static class RendererBuiltInShaderRequests
             requests.Add(HardwareRayQueryShader.Module.CreateShaderCompileRequest(
                 target, HardwareRayQueryShader.Entries.HardwareRayQueryCS, "AibouHardwareRayQueryCS"));
         }
+        if (options.EnablePathTracing && tier.RayTracing && tier.ShaderModel66 && target.IsHlsl)
+        {
+            requests.Add(PathTraceShader.Module.CreateShaderCompileRequest(
+                target, PathTraceShader.Entries.PathTraceCS, "AibouPathTraceCS"));
+        }
         RendererPassPlan plan = RendererPassPlan.Create(options, tier, compilerAvailable: true, target);
         if (!plan.Contains(RendererPassFlags.MainGeometry))
         {

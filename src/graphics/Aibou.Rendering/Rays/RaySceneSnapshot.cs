@@ -22,6 +22,7 @@ public sealed class RaySceneSnapshot
         bool IsSupported);
 
     private readonly Dictionary<AssetHandle<AibouTexture>, CachedAlphaTexture> _alphaTextures = new();
+    private readonly Dictionary<uint, AssetHandle<AibouMaterial>> _materialHandles = new();
     private RayTriangle[] _triangles;
     private RaySceneUnsupportedInstance[] _unsupportedInstances;
     private AibouVertex[] _posedVertices = [];
@@ -49,6 +50,8 @@ public sealed class RaySceneSnapshot
     /// <summary>Gets the monotonically increasing extraction version.</summary>
     public ulong Version { get; private set; }
 
+    internal AssetHandle<AibouMaterial> MaterialHandle(uint id) => _materialHandles[id];
+
     /// <summary>Replaces this snapshot with ray-traceable geometry from <paramref name="scene"/>.</summary>
     /// <param name="scene">The live render scene to extract.</param>
     /// <param name="content">The content manager used to resolve mesh, material, and texture assets.</param>
@@ -65,6 +68,7 @@ public sealed class RaySceneSnapshot
 
         _triangleCount = 0;
         _unsupportedCount = 0;
+        _materialHandles.Clear();
         try
         {
             Span<RenderInstance> instances = scene.GetInstancesSpan();
@@ -153,6 +157,7 @@ public sealed class RaySceneSnapshot
                     throw new InvalidDataException("Stock ray surface alpha and alpha cutoff must be finite values in [0, 1].");
                 }
 
+                _materialHandles[instance.Material.Id] = instance.Material;
                 var surface = new RaySurface(
                     instance.Material.Id,
                     baseColor.W,

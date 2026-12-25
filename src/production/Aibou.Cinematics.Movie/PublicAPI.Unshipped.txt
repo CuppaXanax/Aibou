@@ -158,3 +158,5 @@ Aibou.Cinematics.Movie.MovieSampleContext.SubframeIndex.get -> int
 Aibou.Cinematics.Movie.MovieSampleContext.SubframeIndex.init -> void
 Aibou.Cinematics.Movie.MovieSampleContext.TimeSeconds.get -> double
 Aibou.Cinematics.Movie.MovieSampleContext.TimeSeconds.init -> void
+Aibou.Cinematics.Movie.LinearImageExport
+static Aibou.Cinematics.Movie.LinearImageExport.WriteExrHalf(System.IO.Stream! destination, System.ReadOnlySpan<System.Numerics.Vector3> pixels, int width, int height) -> void

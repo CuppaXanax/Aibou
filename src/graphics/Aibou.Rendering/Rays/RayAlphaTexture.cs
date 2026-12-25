@@ -66,6 +66,8 @@ public sealed class RayAlphaTexture
     /// <summary>Gets the number of generated mip levels, including the base level.</summary>
     public int MipCount => _mips.Length;
 
+    internal ReadOnlySpan<float> BasePixels => _mips[0].Pixels;
+
     /// <summary>Samples using repeat wrapping, bilinear filtering, and trilinear mip blending.</summary>
     public float Sample(Vector2 uv, float lod)
     {

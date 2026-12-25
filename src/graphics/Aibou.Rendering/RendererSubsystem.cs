@@ -14,6 +14,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.Rays;
+using Aibou.Rendering.Reference;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
@@ -171,6 +172,15 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         return new CpuRayScene(triangles);
     }
+
+    /// <summary>Creates a caller-owned GPU reference renderer using this device and its live or packaged shaders.</summary>
+    public PathTracer CreateGpuPathTracer(PathScene scene, PathCamera camera, int width, int height,
+        int maxBounces = 4, uint seed = 1)
+    {
+        return new PathTracer(_device, _compiler ?? throw new NotSupportedException("A shader compiler or archive is required."),
+            scene, camera, width, height, maxBounces, seed);
+    }
+
     /// <summary>Gets per-instance frame timing, allocation, draw, pipeline, and GPU residency metrics.</summary>
     public RendererMetrics RendererMetrics => _metrics;
 

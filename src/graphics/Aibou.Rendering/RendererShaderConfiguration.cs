@@ -43,6 +43,10 @@ public static class RendererShaderConfiguration
         {
             values["enableRayQueries"] = Bool(true);
         }
+        if (options.EnablePathTracing)
+        {
+            values["enablePathTracing"] = Bool(true);
+        }
 
         return new ReadOnlyDictionary<string, string>(values);
     }

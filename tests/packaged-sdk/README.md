@@ -78,7 +78,7 @@ module, so a duplicate evaluator definition fails before the replay passes.
 The hook shader is compiled only for `-SurfaceReplay`; the ordinary native
 replay library build excludes it.
 
-Use `-PhysicalAcceptance` for the bounded R1/R2/R3 physical renderer acceptance on
+Use `-PhysicalAcceptance` for the bounded R1/R2/R3/R4 physical renderer acceptance on
 Windows. It selects the installed-SDK surface fixture and preserves R1's
 compiler-free HDR captures on each normal, no-build, trimmed, and NativeAOT
 publish, including radiance-above-1 checks and environment-scale/exposure
@@ -97,24 +97,33 @@ refit with alpha-cutout coverage. When the active device advertises ray tracing
 and refit capability, the same probes require parity from
 `Aibou.Rendering.Rays.HardwareRayScene`; otherwise the result JSON records why
 hardware ray parity was unavailable. Per-publish report JSON and the verified
-four-path summary preserve the CPU/hardware evidence.
+four-path summary preserve the CPU/hardware evidence. R4 opts the cooked and
+runtime profiles into path tracing, then checks the CPU tracer and, whenever
+the active device supports native inline rays, bindless resources, and Shader
+Model 6.6 (including D3D12 WARP when it advertises those capabilities), the GPU
+tracer using the packaged shader archive. Both trace a bounded opaque
+emissive white triangle, save and resume a film checkpoint, and report positive
+linear RGB energy. Per-publish GPU energy must agree with CPU energy within
+1% in each channel. The four-path summary validates finite numeric energy
+for every available tracer and preserves the GPU-unavailable
+reason when the device cannot trace rays.
 `-SurfaceReplayQuick` is not supported with this mode because trimming and AOT
 are required. Run D3D12 and Vulkan separately with distinct fixture roots and a
 fresh package feed:
 
 ```powershell
 $runId = [guid]::NewGuid().ToString('N')
-$feed = Join-Path $HOME "aibou-sdk-r1-r2-feed-$runId"
+$feed = Join-Path $HOME "aibou-sdk-r1-r2-r3-r4-feed-$runId"
 $dependencies = "$HOME\.nuget\packages"
 dotnet msbuild tools\Aibou.Packages.proj -t:PackAll `
   -p:Configuration=Release -p:PackageOutputPath=$feed
 pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
   -Platform windows -Backend D3D12 -PackageFeed $feed `
-  -FixtureRoot (Join-Path $HOME "aibou-sdk-r1-r2-d3d12-$runId") `
+  -FixtureRoot (Join-Path $HOME "aibou-sdk-r1-r2-r3-r4-d3d12-$runId") `
   -DependencySource $dependencies -PhysicalAcceptance
 pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
   -Platform windows -Backend Vulkan -PackageFeed $feed `
-  -FixtureRoot (Join-Path $HOME "aibou-sdk-r1-r2-vulkan-$runId") `
+  -FixtureRoot (Join-Path $HOME "aibou-sdk-r1-r2-r3-r4-vulkan-$runId") `
   -DependencySource $dependencies -PhysicalAcceptance
 ```
 

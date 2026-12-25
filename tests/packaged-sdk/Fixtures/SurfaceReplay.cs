@@ -8,6 +8,7 @@ using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
+using Aibou.Rendering.Reference;
 using Aibou.Rendering.Rays;
 using Aibou.Rhi;
 using PackagedSdkReplay.Library;
@@ -79,6 +80,7 @@ using var host = builder.UsePackagedShaderArchive(archiveBytes).AddContentSystem
 #if REPLAY_PHYSICAL_ACCEPTANCE
     o.EnableSky = true;
     o.EnableRayQueries = true;
+    o.EnablePathTracing = true;
 #else
     o.EnableSky = false;
 #endif
@@ -400,6 +402,11 @@ if (!packagedArchive.Metadata.RendererOptions.TryGetValue("enableRayQueries", ou
 {
     throw new InvalidOperationException("The physical replay archive profile does not include ray queries.");
 }
+if (!packagedArchive.Metadata.RendererOptions.TryGetValue("enablePathTracing", out string? enablePathTracing) ||
+    enablePathTracing != "true")
+{
+    throw new InvalidOperationException("The physical replay archive profile does not include path tracing.");
+}
 
 static RayTriangle CreatePhysicalRayTriangle(float z, float alpha)
 {
@@ -525,6 +532,148 @@ using (physicalCpuRayScene)
     physicalRayCpuInitialDistance = physicalRayCpuInitial.Distance;
     physicalRayCpuMovedDistance = physicalRayCpuMoved.Distance;
     physicalRayCpuAlphaRejected = !physicalRayCpuAlphaHit;
+}
+
+static Vector3 MeasurePhysicalPathEnergy(PathFilm film, string label)
+{
+    Vector3 energy = Vector3.Zero;
+    foreach (Vector3 pixel in film.Pixels)
+    {
+        if (!float.IsFinite(pixel.X) || pixel.X < 0f ||
+            !float.IsFinite(pixel.Y) || pixel.Y < 0f ||
+            !float.IsFinite(pixel.Z) || pixel.Z < 0f)
+        {
+            throw new InvalidOperationException($"{label} path-tracing film contains invalid linear RGB radiance.");
+        }
+
+        energy += pixel;
+    }
+
+    if (!float.IsFinite(energy.X) || !float.IsFinite(energy.Y) || !float.IsFinite(energy.Z) ||
+        energy.X <= 0f || energy.Y <= 0f || energy.Z <= 0f)
+    {
+        throw new InvalidOperationException(
+            $"{label} path-tracing film did not report positive linear RGB energy: {energy}.");
+    }
+
+    return energy;
+}
+
+const uint physicalPathMaterialId = 91;
+RayVertex PhysicalPathVertex(float x, float y) => new(
+    new Vector3(x, y, 0f),
+    Vector3.UnitZ,
+    new Vector4(1f, 0f, 0f, 1f),
+    Vector2.Zero,
+    Vector4.One);
+RayTriangle[] physicalPathTriangles =
+[
+    new RayTriangle(
+        51,
+        0,
+        PhysicalPathVertex(-1.2f, -1.2f),
+        PhysicalPathVertex(1.2f, -1.2f),
+        PhysicalPathVertex(0f, 1.2f),
+        new RaySurface(physicalPathMaterialId, 1f, 0f, TwoSided: true))
+];
+PathMaterial[] physicalPathMaterials =
+[
+    new PathMaterial(
+        physicalPathMaterialId,
+        Vector3.One,
+        Emission: new Vector3(2f, 2f, 2f))
+];
+var physicalPathScene = new PathScene(physicalPathTriangles, physicalPathMaterials, Vector3.Zero);
+var physicalPathCamera = new PathCamera(scene.Camera, FocusDistance: 3f);
+const int physicalPathWidth = 32;
+const int physicalPathHeight = 32;
+const int physicalPathCenterPixel = (physicalPathHeight / 2 * physicalPathWidth) + (physicalPathWidth / 2);
+
+using var physicalCpuPathTracer = new PathTracer(
+    physicalPathScene,
+    physicalPathCamera,
+    physicalPathWidth,
+    physicalPathHeight,
+    maxBounces: 1,
+    seed: 1);
+PathFilm physicalCpuPathFilm = physicalCpuPathTracer.CreateFilm();
+physicalCpuPathTracer.RenderSample(physicalCpuPathFilm);
+using var physicalCpuPathCheckpoint = new MemoryStream();
+physicalCpuPathFilm.Save(physicalCpuPathCheckpoint);
+physicalCpuPathCheckpoint.Position = 0;
+PathFilm physicalCpuResumedFilm = PathFilm.Load(
+    physicalCpuPathCheckpoint,
+    physicalCpuPathFilm.Fingerprint);
+if (!physicalCpuPathFilm.Pixels.SequenceEqual(physicalCpuResumedFilm.Pixels) ||
+    physicalCpuResumedFilm.SampleCount(physicalPathCenterPixel) != 1)
+{
+    throw new InvalidOperationException("CPU path-tracing checkpoint did not preserve the initial sample.");
+}
+physicalCpuPathTracer.RenderSample(physicalCpuResumedFilm);
+if (physicalCpuResumedFilm.SampleCount(physicalPathCenterPixel) != 2)
+{
+    throw new InvalidOperationException("CPU path tracing did not resume from its saved checkpoint.");
+}
+Vector3 physicalPathCpuEnergy = MeasurePhysicalPathEnergy(physicalCpuResumedFilm, "CPU");
+string physicalPathGpuStatus;
+string physicalPathGpuUnavailableReason;
+Vector3 physicalPathGpuEnergy = Vector3.Zero;
+bool physicalPathGpuCheckpointResumed = false;
+var physicalPathCapabilities = device.Capabilities;
+bool physicalPathGpuSupported =
+    physicalPathCapabilities.SupportsRayTracing &&
+    device is IRhiRayTracingCapability &&
+    physicalPathCapabilities.BindlessTier >= 1 &&
+    (physicalPathCapabilities.ShaderModelMajor > 6 ||
+     (physicalPathCapabilities.ShaderModelMajor == 6 && physicalPathCapabilities.ShaderModelMinor >= 6));
+if (physicalPathGpuSupported)
+{
+    using var physicalGpuPathTracer = new PathTracer(
+        device,
+        packagedArchive,
+        physicalPathScene,
+        physicalPathCamera,
+        physicalPathWidth,
+        physicalPathHeight,
+        maxBounces: 1,
+        seed: 1);
+    PathFilm physicalGpuPathFilm = physicalGpuPathTracer.CreateFilm();
+    physicalGpuPathTracer.RenderSample(physicalGpuPathFilm);
+    device.WaitIdle();
+    using var physicalGpuPathCheckpoint = new MemoryStream();
+    physicalGpuPathFilm.Save(physicalGpuPathCheckpoint);
+    physicalGpuPathCheckpoint.Position = 0;
+    PathFilm physicalGpuResumedFilm = PathFilm.Load(
+        physicalGpuPathCheckpoint,
+        physicalGpuPathFilm.Fingerprint);
+    if (!physicalGpuPathFilm.Pixels.SequenceEqual(physicalGpuResumedFilm.Pixels) ||
+        physicalGpuResumedFilm.SampleCount(physicalPathCenterPixel) != 1)
+    {
+        throw new InvalidOperationException("GPU path-tracing checkpoint did not preserve the initial sample.");
+    }
+
+    physicalGpuPathTracer.RenderSample(physicalGpuResumedFilm);
+    device.WaitIdle();
+    if (physicalGpuResumedFilm.SampleCount(physicalPathCenterPixel) != 2)
+    {
+        throw new InvalidOperationException("GPU path tracing did not resume from its saved checkpoint.");
+    }
+
+    physicalPathGpuEnergy = MeasurePhysicalPathEnergy(physicalGpuResumedFilm, "GPU");
+    physicalPathGpuCheckpointResumed = true;
+    physicalPathGpuStatus = "passed";
+    physicalPathGpuUnavailableReason = string.Empty;
+}
+else
+{
+    physicalPathGpuStatus = "unavailable";
+    physicalPathGpuUnavailableReason = !physicalPathCapabilities.SupportsRayTracing
+        ? "The active device does not report ray-tracing support."
+        : device is not IRhiRayTracingCapability
+            ? "The active device does not implement native inline ray queries."
+            : physicalPathCapabilities.BindlessTier < 1
+                ? "GPU path tracing requires bindless resources."
+                : "GPU path tracing requires Shader Model 6.6.";
 }
 
 scene.Environment = new HdrEnvironment(
@@ -856,11 +1005,25 @@ writer.WriteNumber("physicalRayCpuMovedDistance", physicalRayCpuMovedDistance);
 writer.WriteBoolean("physicalRayCpuAlphaRejected", physicalRayCpuAlphaRejected);
 writer.WriteString("physicalRayHardwareStatus", physicalRayHardwareStatus);
 writer.WriteString("physicalRayHardwareUnavailableReason", physicalRayHardwareUnavailableReason);
+writer.WriteString("physicalPathTracingCpuStatus", "passed");
+writer.WriteBoolean("physicalPathTracingCpuCheckpointResumed", true);
+writer.WriteNumber("physicalPathTracingCpuLinearRgbEnergyRed", physicalPathCpuEnergy.X);
+writer.WriteNumber("physicalPathTracingCpuLinearRgbEnergyGreen", physicalPathCpuEnergy.Y);
+writer.WriteNumber("physicalPathTracingCpuLinearRgbEnergyBlue", physicalPathCpuEnergy.Z);
+writer.WriteString("physicalPathTracingGpuStatus", physicalPathGpuStatus);
+writer.WriteString("physicalPathTracingGpuUnavailableReason", physicalPathGpuUnavailableReason);
 if (physicalRayHardwareStatus == "passed")
 {
     writer.WriteNumber("physicalRayHardwareInitialDistance", physicalRayHardwareInitialDistance);
     writer.WriteNumber("physicalRayHardwareMovedDistance", physicalRayHardwareMovedDistance);
     writer.WriteBoolean("physicalRayHardwareAlphaRejected", physicalRayHardwareAlphaRejected);
+}
+if (physicalPathGpuStatus == "passed")
+{
+    writer.WriteBoolean("physicalPathTracingGpuCheckpointResumed", physicalPathGpuCheckpointResumed);
+    writer.WriteNumber("physicalPathTracingGpuLinearRgbEnergyRed", physicalPathGpuEnergy.X);
+    writer.WriteNumber("physicalPathTracingGpuLinearRgbEnergyGreen", physicalPathGpuEnergy.Y);
+    writer.WriteNumber("physicalPathTracingGpuLinearRgbEnergyBlue", physicalPathGpuEnergy.Z);
 }
 #endif
 writer.WriteEndObject();

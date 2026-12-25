@@ -248,7 +248,11 @@ function Invoke-PackageReplay {
             'physicalStudioVariantCount', 'physicalStudioCapture',
             'physicalRayCpuStatus', 'physicalRayCpuInitialDistance', 'physicalRayCpuMovedDistance',
             'physicalRayCpuAlphaRejected', 'physicalRayHardwareStatus',
-            'physicalRayHardwareUnavailableReason'
+            'physicalRayHardwareUnavailableReason', 'physicalPathTracingCpuStatus',
+            'physicalPathTracingCpuCheckpointResumed',
+            'physicalPathTracingCpuLinearRgbEnergyRed', 'physicalPathTracingCpuLinearRgbEnergyGreen',
+            'physicalPathTracingCpuLinearRgbEnergyBlue', 'physicalPathTracingGpuStatus',
+            'physicalPathTracingGpuUnavailableReason'
         )
         $missingPhysicalProperties = @(
             $requiredPhysicalProperties | Where-Object { !$result.PSObject.Properties[$_] }
@@ -266,7 +270,9 @@ function Invoke-PackageReplay {
             'physicalStudioWildcardDelta', 'physicalStudioEditLumaBefore',
             'physicalStudioEditLumaAfter', 'physicalStudioEditDelta',
             'physicalStudioPipelineCountBeforeEdit', 'physicalStudioPipelineCountAfterEdit',
-            'physicalStudioVariantCount', 'physicalRayCpuInitialDistance', 'physicalRayCpuMovedDistance'
+            'physicalStudioVariantCount', 'physicalRayCpuInitialDistance', 'physicalRayCpuMovedDistance',
+            'physicalPathTracingCpuLinearRgbEnergyRed', 'physicalPathTracingCpuLinearRgbEnergyGreen',
+            'physicalPathTracingCpuLinearRgbEnergyBlue'
         )
         foreach ($property in $numericPhysicalProperties) {
             $value = $result.$property
@@ -296,8 +302,16 @@ function Invoke-PackageReplay {
             !$result.physicalRayCpuAlphaRejected -or
             $result.physicalRayHardwareStatus -notin @('passed', 'unavailable') -or
             ($result.physicalRayHardwareStatus -eq 'unavailable' -and
-                [string]::IsNullOrWhiteSpace([string]$result.physicalRayHardwareUnavailableReason))) {
-            throw "$Scenario physical acceptance JSON failed its R1/R2/R3 evidence checks: $($result | ConvertTo-Json -Compress)"
+                [string]::IsNullOrWhiteSpace([string]$result.physicalRayHardwareUnavailableReason)) -or
+            $result.physicalPathTracingCpuStatus -ne 'passed' -or
+            !$result.physicalPathTracingCpuCheckpointResumed -or
+            $result.physicalPathTracingCpuLinearRgbEnergyRed -le 0 -or
+            $result.physicalPathTracingCpuLinearRgbEnergyGreen -le 0 -or
+            $result.physicalPathTracingCpuLinearRgbEnergyBlue -le 0 -or
+            $result.physicalPathTracingGpuStatus -notin @('passed', 'unavailable') -or
+            ($result.physicalPathTracingGpuStatus -eq 'unavailable' -and
+                [string]::IsNullOrWhiteSpace([string]$result.physicalPathTracingGpuUnavailableReason))) {
+            throw "$Scenario physical acceptance JSON failed its R1/R2/R3/R4 evidence checks: $($result | ConvertTo-Json -Compress)"
         }
         if ($result.physicalRayHardwareStatus -eq 'passed') {
             foreach ($property in @('physicalRayHardwareInitialDistance', 'physicalRayHardwareMovedDistance')) {
@@ -318,6 +332,35 @@ function Invoke-PackageReplay {
             $result.PSObject.Properties['physicalRayHardwareMovedDistance'] -or
             $result.PSObject.Properties['physicalRayHardwareAlphaRejected']) {
             throw "$Scenario unavailable hardware ray evidence must not claim hardware query results."
+        }
+        if ($result.physicalPathTracingGpuStatus -eq 'passed') {
+            foreach ($property in @(
+                'physicalPathTracingGpuLinearRgbEnergyRed',
+                'physicalPathTracingGpuLinearRgbEnergyGreen',
+                'physicalPathTracingGpuLinearRgbEnergyBlue'
+            )) {
+                $value = $result.$property
+                if (($value -isnot [double] -and $value -isnot [long] -and $value -isnot [int]) -or
+                    ![double]::IsFinite([double]$value) -or [double]$value -le 0) {
+                    throw "$Scenario GPU path-tracing field '$property' is not positive finite linear RGB energy."
+                }
+                $cpuProperty = $property.Replace('Gpu', 'Cpu')
+                $expected = [double]$result.$cpuProperty
+                if ([Math]::Abs([double]$value - $expected) -gt 0.01 * $expected) {
+                    throw "$Scenario path tracing '$property' diverged from the CPU reference by more than 1%."
+                }
+            }
+            if (!$result.PSObject.Properties['physicalPathTracingGpuCheckpointResumed'] -or
+                !$result.physicalPathTracingGpuCheckpointResumed -or
+                ![string]::IsNullOrEmpty([string]$result.physicalPathTracingGpuUnavailableReason)) {
+                throw "$Scenario GPU path tracing did not preserve checkpoint-resume evidence."
+            }
+        }
+        elseif ($result.PSObject.Properties['physicalPathTracingGpuCheckpointResumed'] -or
+            $result.PSObject.Properties['physicalPathTracingGpuLinearRgbEnergyRed'] -or
+            $result.PSObject.Properties['physicalPathTracingGpuLinearRgbEnergyGreen'] -or
+            $result.PSObject.Properties['physicalPathTracingGpuLinearRgbEnergyBlue']) {
+            throw "$Scenario unavailable GPU path tracing must not claim trace or checkpoint results."
         }
     }
     return $result
@@ -557,6 +600,7 @@ if ($SurfaceReplay) {
         }
         $shaderConfiguration.renderer.enableSky = $true
         $shaderConfiguration.renderer | Add-Member -NotePropertyName enableRayQueries -NotePropertyValue $true -Force
+        $shaderConfiguration.renderer | Add-Member -NotePropertyName enablePathTracing -NotePropertyValue $true -Force
         Set-Content -Path $shaderConfigurationPath `
             -Value ($shaderConfiguration | ConvertTo-Json -Depth 8 -Compress) -Encoding utf8
     }
@@ -667,6 +711,11 @@ if ($PhysicalAcceptance) {
             hardwareStatus = [string]$publishedResults[0].physicalRayHardwareStatus
             hardwareUnavailableReason = [string]$publishedResults[0].physicalRayHardwareUnavailableReason
         }
+        pathTracing = [ordered]@{
+            cpuStatus = [string]$publishedResults[0].physicalPathTracingCpuStatus
+            gpuStatus = [string]$publishedResults[0].physicalPathTracingGpuStatus
+            gpuUnavailableReason = [string]$publishedResults[0].physicalPathTracingGpuUnavailableReason
+        }
         replays = @($publishedResults)
     }
     Set-Content -Path (Join-Path $scenarioRoot 'physical-acceptance-summary.json') `
@@ -682,7 +731,11 @@ if ($PhysicalAcceptance) {
         $verifiedPhysicalSummary.rayParity.cpuStatus -ne 'passed' -or
         $verifiedPhysicalSummary.rayParity.hardwareStatus -notin @('passed', 'unavailable') -or
         ($verifiedPhysicalSummary.rayParity.hardwareStatus -eq 'unavailable' -and
-            [string]::IsNullOrWhiteSpace([string]$verifiedPhysicalSummary.rayParity.hardwareUnavailableReason))) {
+            [string]::IsNullOrWhiteSpace([string]$verifiedPhysicalSummary.rayParity.hardwareUnavailableReason)) -or
+        $verifiedPhysicalSummary.pathTracing.cpuStatus -ne 'passed' -or
+        $verifiedPhysicalSummary.pathTracing.gpuStatus -notin @('passed', 'unavailable') -or
+        ($verifiedPhysicalSummary.pathTracing.gpuStatus -eq 'unavailable' -and
+            [string]::IsNullOrWhiteSpace([string]$verifiedPhysicalSummary.pathTracing.gpuUnavailableReason))) {
         throw "Physical acceptance summary JSON did not preserve all four replay paths: $($verifiedPhysicalSummary | ConvertTo-Json -Compress)"
     }
     $expectedRayParityStatus = [string]$verifiedPhysicalSummary.rayParity.hardwareStatus
@@ -691,7 +744,46 @@ if ($PhysicalAcceptance) {
     }).Count -gt 0) {
         throw "Physical acceptance replay paths reported inconsistent R3 ray parity evidence."
     }
-    Write-Host "Windows R1/R2/R3 physical renderer acceptance passed: four compiler-free HDR replays, studio-light probes, ray-query refit parity, and verified JSON outputs."
+    $expectedPathTracingGpuStatus = [string]$verifiedPhysicalSummary.pathTracing.gpuStatus
+    if (@($verifiedPhysicalSummary.replays | Where-Object {
+        $_.physicalPathTracingCpuStatus -ne 'passed' -or
+        $_.physicalPathTracingGpuStatus -ne $expectedPathTracingGpuStatus
+    }).Count -gt 0) {
+        throw "Physical acceptance replay paths reported inconsistent R4 path-tracing evidence."
+    }
+    foreach ($replay in $verifiedPhysicalSummary.replays) {
+        foreach ($property in @(
+            'physicalPathTracingCpuLinearRgbEnergyRed',
+            'physicalPathTracingCpuLinearRgbEnergyGreen',
+            'physicalPathTracingCpuLinearRgbEnergyBlue'
+        )) {
+            $value = $replay.$property
+            if (($value -isnot [double] -and $value -isnot [long] -and $value -isnot [int]) -or
+                ![double]::IsFinite([double]$value) -or [double]$value -le 0) {
+                throw "Physical acceptance summary omitted positive finite CPU linear RGB energy '$property'."
+            }
+        }
+        if (!$replay.physicalPathTracingCpuCheckpointResumed) {
+            throw 'Physical acceptance summary omitted CPU path-tracing checkpoint-resume evidence.'
+        }
+        if ($expectedPathTracingGpuStatus -eq 'passed') {
+            foreach ($property in @(
+                'physicalPathTracingGpuLinearRgbEnergyRed',
+                'physicalPathTracingGpuLinearRgbEnergyGreen',
+                'physicalPathTracingGpuLinearRgbEnergyBlue'
+            )) {
+                $value = $replay.$property
+                if (($value -isnot [double] -and $value -isnot [long] -and $value -isnot [int]) -or
+                    ![double]::IsFinite([double]$value) -or [double]$value -le 0) {
+                    throw "Physical acceptance summary omitted positive finite GPU linear RGB energy '$property'."
+                }
+            }
+            if (!$replay.physicalPathTracingGpuCheckpointResumed) {
+                throw 'Physical acceptance summary omitted GPU path-tracing checkpoint-resume evidence.'
+            }
+        }
+    }
+    Write-Host "Windows R1/R2/R3/R4 physical renderer acceptance passed: four compiler-free HDR replays, studio-light probes, ray-query refit parity, CPU/GPU path tracing, checkpoint resume, and verified JSON outputs."
     return
 }
 
