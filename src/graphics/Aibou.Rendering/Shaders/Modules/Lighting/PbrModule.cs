@@ -3,6 +3,7 @@ using static Aibou.Rendering.Shaders.Modules.BindingsModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.BrdfModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.CharacterLobes;
 using static Aibou.Rendering.Shaders.Modules.Lighting.PrincipledLobes;
+using static Aibou.Rendering.Shaders.Modules.Lighting.WaterOptics;
 using static Aibou.Rendering.Shaders.Modules.Lighting.IblModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.LocalLightsModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.ProbeGiModule;
@@ -83,6 +84,14 @@ internal static partial class PbrModule
         Float3 f0 = Lerp(new Float3(0.04f), s.BaseColor, metallic);
         Float3 response = EvaluatePbrLight(n, v, l, s.BaseColor, metallic, roughness);
         Float4 profile = objectData[objectIndex].ToonSubsurfaceProfile;
+        if (profile.w == -10.0f)
+        {
+            Float3 wave = WaterNormal(worldPos.xz, frameConst.FogParams.zw, frameConst.LocalLightCounts.z, profile.x);
+            Float3 solar = frameConst.LightColor.xyz * frameConst.LightColor.w * shadowFactor;
+            directColor = WaterResponse(wave, v, l, solar, s.BaseColor, roughness) + s.Emissive;
+            indirectColor = new Float3(0.0f);
+            return;
+        }
         float coverage = 1.0f;
         if (profile.w < 0.0f && profile.x > 0.0f)
         {

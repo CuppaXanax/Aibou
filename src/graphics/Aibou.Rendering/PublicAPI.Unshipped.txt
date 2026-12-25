@@ -1,4 +1,20 @@
 #nullable enable
+Aibou.Rendering.RenderScene.Origin.get -> Aibou.Core.Math.WorldOrigin
+Aibou.Rendering.Lighting.AtmosphereSettings.WaterExtinction.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.WaterExtinction.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.WaterRadiance.get -> System.Numerics.Vector3
+Aibou.Rendering.Lighting.AtmosphereSettings.WaterRadiance.set -> void
+Aibou.Rendering.Outdoors.OutdoorDecal
+Aibou.Rendering.Outdoors.OutdoorFoliage
+Aibou.Rendering.Outdoors.OutdoorTerrain
+Aibou.Rendering.Outdoors.OutdoorTileStream
+Aibou.Rendering.Outdoors.OutdoorTileStream.OutdoorTileStream(float tileSize, int radius, System.Func<long, long, System.Numerics.Vector3, System.IDisposable!>! load) -> void
+Aibou.Rendering.Outdoors.OutdoorTileStream.ResidentCount.get -> int
+Aibou.Rendering.Outdoors.OutdoorTileStream.Update(System.Numerics.Vector3 localCamera, Aibou.Core.Math.WorldOrigin origin) -> void
+Aibou.Rendering.Outdoors.OutdoorTileStream.Dispose() -> void
+static Aibou.Rendering.Outdoors.OutdoorDecal.CreatePatch(double x, double z, System.Numerics.Vector2 extent, float radians, int segments, System.Func<double, double, float>! height, float bias = 0.015) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Rendering.Outdoors.OutdoorFoliage.CreateTile(double x, double z, float size, int count, uint seed, System.Func<double, double, float>! height) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Rendering.Outdoors.OutdoorTerrain.CreateTile(double x, double z, float size, int segments, System.Func<double, double, float>! height) -> Aibou.Content.Assets.AibouMesh!
 Aibou.Rendering.Materials.MaterialShaderMapping
 Aibou.Rendering.Materials.MaterialShaderMapping.MaterialShaderMapping() -> void
 Aibou.Rendering.Materials.MaterialShaderMapping.Features.get -> Aibou.Rendering.Shaders.ShaderFeatureFlags

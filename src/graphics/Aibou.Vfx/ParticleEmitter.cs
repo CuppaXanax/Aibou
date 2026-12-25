@@ -1,5 +1,6 @@
 using System.Numerics;
 using Aibou.Animation.Curves;
+using Aibou.Core.Math;
 
 namespace Aibou.Vfx;
 
@@ -7,7 +8,7 @@ namespace Aibou.Vfx;
 /// Deterministic, zero-allocation CPU particle emitter with preallocated swap-remove pool,
 /// shape sampling, bursts, curve evaluation, turbulence, and optional ground-plane bounce.
 /// </summary>
-public sealed class ParticleEmitter
+public sealed class ParticleEmitter : IWorldOriginShiftListener
 {
     private readonly VfxParticle[] _particles;
     private readonly float[] _baseSizes;
@@ -113,6 +114,28 @@ public sealed class ParticleEmitter
         ElapsedTime = 0f;
         _emissionAccumulator = 0f;
         Array.Clear(_burstCyclesEmitted, 0, _burstCyclesEmitted.Length);
+    }
+
+    /// <summary>
+    /// Shifts this emitter's world-space position, active particle positions, and floor collision plane
+    /// when the local world origin changes. Velocities and local-space particles are unchanged.
+    /// </summary>
+    /// <param name="localShiftDelta">Translation to apply to local world-space positions.</param>
+    /// <param name="newOrigin">Updated global world origin.</param>
+    public void OnOriginShifted(Vector3 localShiftDelta, in WorldOrigin newOrigin)
+    {
+        if (!Descriptor.WorldSpace)
+        {
+            return;
+        }
+
+        Position += localShiftDelta;
+        FloorY += localShiftDelta.Y;
+
+        for (int i = 0; i < ActiveCount; i++)
+        {
+            _particles[i].Position += localShiftDelta;
+        }
     }
 
     private void SimulateActiveParticles(float deltaTime, Action<VfxParticleEvent>? onEvent)

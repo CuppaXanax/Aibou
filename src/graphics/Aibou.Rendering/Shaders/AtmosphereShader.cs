@@ -128,7 +128,7 @@ internal static partial class AtmosphereShader
                 Float3 scatteringTau = fog.xyz * fogTau;
                 for (uint j = 0u; j < Constants.VolumeCount; j++)
                 {
-                    uint offset = 36u + j * 4u;
+                    uint offset = 37u + j * 4u;
                     Float4 box = Data[offset];
                     Float4 extent = Data[offset + 1u];
                     Float2 range = BoxRange(origin, ray, box.xyz, extent.xyz);
@@ -177,6 +177,14 @@ internal static partial class AtmosphereShader
         if (sky)
         {
             scatter += transmission * Radiance(ray, sun.xyz, sun.w, origin.y - air.x, air.y, air.z);
+        }
+        Float4 water = Data[36u];
+        if (water.w > 0.0f && origin.y < air.x)
+        {
+            float submerged = ray.y > 0.0f ? Min(distance, (air.x - origin.y) / ray.y) : distance;
+            float trWater = Transmittance(water.w, submerged);
+            scatter = Lerp(water.xyz, scatter, trWater);
+            transmission *= trWater;
         }
         Float4 resolved = new Float4(Min(scatter, new Float3(65504.0f)), sky ? 0.0f : Min(depth, 65504.0f));
         if (Constants.HistoryWeight > 0.0f)

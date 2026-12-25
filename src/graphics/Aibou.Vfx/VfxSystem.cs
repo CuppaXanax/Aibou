@@ -1,10 +1,13 @@
+using System.Numerics;
+using Aibou.Core.Math;
+
 namespace Aibou.Vfx;
 
 /// <summary>
 /// Manages and steps a collection of <see cref="ParticleEmitter"/> and <see cref="RibbonTrail"/> instances
 /// with zero steady-state managed allocations.
 /// </summary>
-public sealed class VfxSystem
+public sealed class VfxSystem : IWorldOriginShiftListener
 {
     private readonly List<ParticleEmitter> _emitters = [];
     private readonly List<RibbonTrail> _ribbons = [];
@@ -88,6 +91,17 @@ public sealed class VfxSystem
         for (int i = 0; i < _ribbons.Count; i++)
         {
             _ribbons[i].Update(deltaTime);
+        }
+    }
+
+    /// <summary>Applies a world-origin shift to all registered world-space particle emitters.</summary>
+    /// <param name="localShiftDelta">Translation to apply to local world-space positions.</param>
+    /// <param name="newOrigin">Updated global world origin.</param>
+    public void OnOriginShifted(Vector3 localShiftDelta, in WorldOrigin newOrigin)
+    {
+        for (int i = 0; i < _emitters.Count; i++)
+        {
+            _emitters[i].OnOriginShifted(localShiftDelta, in newOrigin);
         }
     }
 

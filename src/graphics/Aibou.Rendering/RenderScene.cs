@@ -1,5 +1,6 @@
 using System.Numerics;
 using Aibou.Core.Deformation;
+using Aibou.Core.Math;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core;
@@ -15,7 +16,7 @@ namespace Aibou.Rendering;
 /// <summary>
 /// Stores active renderable mesh instances, multi-view camera configurations, and scene lighting in fixed-capacity storage with O(1) generational handles.
 /// </summary>
-public sealed class RenderScene
+public sealed class RenderScene : IWorldOriginShiftListener
 {
     /// <summary>The constant default max instances value.</summary>
     public const int DefaultMaxInstances = 8192;
@@ -73,6 +74,15 @@ public sealed class RenderScene
 
     /// <summary>Optional physical sky, fog and clouds for the desktop atmosphere pass.</summary>
     public AtmosphereSettings Atmosphere { get; } = new();
+
+    /// <summary>Global anchor of local rendering coordinates, in metres.</summary>
+    public WorldOrigin Origin { get; private set; }
+
+    void IWorldOriginShiftListener.OnOriginShifted(Vector3 localShiftDelta, in WorldOrigin newOrigin)
+    {
+        ShiftOrigin(localShiftDelta);
+        Origin = newOrigin;
+    }
 
     /// <summary>Linear latitude-longitude lighting environment, or null for the procedural sky.</summary>
     public HdrEnvironment? Environment;
@@ -556,6 +566,20 @@ public sealed class RenderScene
         }
 
         Camera.ShiftOrigin(localShiftDelta);
+        if (_dynamicLighting is not null)
+        {
+            foreach (var lighting in _dynamicLighting)
+            {
+                lighting?.ShiftOrigin(localShiftDelta);
+            }
+        }
+        Origin = Origin.Shift(-localShiftDelta);
+        Atmosphere.SeaLevel += localShiftDelta.Y;
+        for (int i = 0; i < Atmosphere.Volumes.Count; i++)
+        {
+            var volume = Atmosphere.Volumes[i];
+            Atmosphere.Volumes[i] = volume with { Center = volume.Center + localShiftDelta };
+        }
 
         int viewCount = System.Math.Min(ViewCount, Views.Length);
         for (int i = 0; i < viewCount; i++)

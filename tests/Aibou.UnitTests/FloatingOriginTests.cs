@@ -5,6 +5,7 @@ using Aibou.Content.Assets;
 using Aibou.Core.Math;
 using Aibou.Networking;
 using Aibou.Rendering;
+using Aibou.Rendering.Lighting;
 using Aibou.World;
 using Xunit;
 
@@ -12,6 +13,28 @@ namespace Aibou.UnitTests;
 
 public sealed class FloatingOriginTests
 {
+    [Fact]
+    public void RenderScene_RepeatedShiftsKeepSeaAndVolumeGloballyAnchored()
+    {
+        var scene = new RenderScene(8);
+        var controller = new WorldOriginController(8);
+        controller.RegisterListener(scene);
+        scene.Atmosphere.SeaLevel = 5;
+        Vector3 center = new(8, 10, 12);
+        scene.Atmosphere.Volumes.Add(new AtmosphereVolume(center, Vector3.One, 0.1f, Vector3.One));
+        foreach (Vector3 travel in new[] { new Vector3(32, 6, -32), new Vector3(-48, -10, 16) })
+        {
+            Assert.True(controller.TryRecenter(travel, out _));
+            Assert.Equal(controller.CurrentOrigin, scene.Origin);
+            Assert.Equal(5d, scene.Origin.Y + scene.Atmosphere.SeaLevel);
+            Assert.Equal(WorldPosition.FromLocal(center, default),
+                WorldPosition.FromLocal(scene.Atmosphere.Volumes[0].Center, scene.Origin));
+        }
+        scene.ShiftOrigin(new Vector3(-16, -4, -16));
+        Assert.Equal(0d, scene.Origin.Y);
+        Assert.Equal(5f, scene.Atmosphere.SeaLevel);
+    }
+
     private sealed class RecordingListener : IWorldOriginShiftListener
     {
         public int CallCount { get; private set; }

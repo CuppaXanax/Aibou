@@ -15,6 +15,10 @@ public sealed class AtmosphereSettings
     public float Aerosol { get; set; } = 1f;
     /// <summary>World Y at sea level.</summary>
     public float SeaLevel { get; set; }
+    /// <summary>Extinction per metre below sea level for submerged cameras. Zero disables underwater optics.</summary>
+    public float WaterExtinction { get; set; }
+    /// <summary>Scene-linear RGB radiance approached at large underwater distances.</summary>
+    public Vector3 WaterRadiance { get; set; } = new(0.012f, 0.12f, 0.18f);
     /// <summary>Night sky luminance floor.</summary>
     public float NightNits { get; set; } = 0.002f;
     /// <summary>Daytime irradiance multiplier used by the solar clock for the existing sky IBL.</summary>
@@ -52,6 +56,8 @@ public sealed class AtmosphereSettings
     {
         if (!(SolarLux >= 0 && float.IsFinite(SolarLux) && Aerosol >= 0 && float.IsFinite(Aerosol) &&
             NightNits >= 0 && float.IsFinite(NightNits) && float.IsFinite(SeaLevel) &&
+            WaterExtinction >= 0 && float.IsFinite(WaterExtinction) && Finite(WaterRadiance) &&
+            WaterRadiance.X >= 0 && WaterRadiance.Y >= 0 && WaterRadiance.Z >= 0 &&
             DayIblIntensity >= 0 && float.IsFinite(DayIblIntensity) &&
             FogExtinction >= 0 && float.IsFinite(FogExtinction) && FogScaleHeight > 0 && float.IsFinite(FogScaleHeight) &&
             AlbedoValid(FogAlbedo) && Anisotropy is >= -0.95f and <= 0.95f &&

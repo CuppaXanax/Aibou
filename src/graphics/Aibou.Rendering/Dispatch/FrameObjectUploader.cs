@@ -6,6 +6,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
+using Aibou.Rendering.Shaders.Modules.Lighting;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 
@@ -548,6 +549,7 @@ internal sealed class FrameObjectUploader : IDisposable
             _renderer.CurrentFrameMotionHistoryAvailable);
         (Vector4 frameLocalLightCounts, Vector4 frameOptions) =
             BuildFrameParameterVectors(localLightCounts, in timeSample);
+        var phase = WaterOpticsPhase.FromGlobalAnchor(_scene.Origin.X, _scene.Origin.Z);
         return new FrameConstantBlock
         {
             ViewProj = viewProj,
@@ -570,7 +572,7 @@ internal sealed class FrameObjectUploader : IDisposable
             ViewportRect = viewport.Width > 0f && viewport.Height > 0f
                 ? new Vector4(viewport.X, viewport.Y, viewport.Width, viewport.Height)
                 : new Vector4(0f, 0f, renderWidth, renderHeight),
-            FogParams = new Vector4(_scene.FogStart, _scene.FogEnd, 0f, 0f),
+            FogParams = new Vector4(_scene.FogStart, _scene.FogEnd, phase.x, phase.y),
             FogColor = new Vector4(_scene.FogColor, 0f),
             FrameOptions = frameOptions
         };

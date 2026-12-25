@@ -17,6 +17,7 @@ public sealed class DynamicLightingRenderer : IDisposable
     private readonly RayHit[] _hits;
     private readonly Vector4[] _packed;
     private DynamicWorld? _world;
+    private Vector3 _snapshotOffset;
     private ulong _revision;
     private ulong _frame;
     private bool _disposed;
@@ -76,14 +77,19 @@ public sealed class DynamicLightingRenderer : IDisposable
         var next = new DynamicWorld(scene, points ?? [], spots ?? [], surfaces);
         _world?.Dispose();
         _world = next;
+        _snapshotOffset = Vector3.Zero;
         _revision++;
     }
+
+    // Keep the immutable ray scene and its probes in the coordinates used at extraction.
+    internal void ShiftOrigin(Vector3 localShiftDelta) => _snapshotOffset -= localShiftDelta;
 
     /// <summary>Traces a pinhole view. A cut discards screen history without flushing world probes.</summary>
     public void Render(CameraState camera, bool cut = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var world = _world ?? throw new InvalidOperationException("SetScene is required before rendering dynamic lighting.");
+        camera.ShiftOrigin(_snapshotOffset);
         camera.ViewportWidth = (uint)Width;
         camera.ViewportHeight = (uint)Height;
         var rays = new PathCamera(camera).Prepare(Width, Height);

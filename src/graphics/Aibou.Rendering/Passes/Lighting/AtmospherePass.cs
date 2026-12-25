@@ -12,7 +12,7 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
 {
     private const int Slots = RendererResourceSet.FrameSlotCount;
     private const int Views = ScreenViewCollection.MaxViews + 1;
-    private const int Header = 36;
+    private const int Header = 37;
     private readonly Vector4[] _data = new Vector4[Header + 4 * AtmosphereSettings.MaxVolumes];
     private readonly RhiBufferHandle[] _uploads = new RhiBufferHandle[Views * Slots];
     private readonly ViewState[] _views = new ViewState[Views];
@@ -29,6 +29,7 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
         internal uint ResetVersion;
         internal Vector3 Sun;
         internal Vector3 Offset;
+        internal Aibou.Core.Math.WorldOrigin Origin;
     }
 
     public string Name => nameof(AtmospherePass);
@@ -87,11 +88,14 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
         {
             throw new InvalidOperationException("Atmosphere rendering requires a valid camera and sun direction.");
         }
-        var offset = settings.Wind * (float)ctx.TotalTimeSeconds;
+        var anchor = ctx.Scene.Origin;
+        var offset = settings.Wind * (float)ctx.TotalTimeSeconds - new Vector3((float)anchor.X, (float)anchor.Y, (float)anchor.Z);
         int revision = PackSettings(settings, sun);
+        _data[13].Y += (float)anchor.Y;
         bool reuse = previous.Frame + 1 == ctx.FrameIndex && previous.Width == ctx.RenderWidth &&
             previous.Height == ctx.RenderHeight && previous.Revision == revision &&
             previous.ResetVersion == ctx.Scene.MotionHistoryResetVersion &&
+            previous.Origin == anchor &&
             previous.Camera.ProjectionType == camera.ProjectionType &&
             Vector3.Dot(previous.Sun, sun) > 0.9999f;
         CameraState prior = reuse ? previous.Camera : camera;
@@ -142,7 +146,8 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
         previous = new ViewState
         {
             Camera = camera, Frame = ctx.FrameIndex, Width = ctx.RenderWidth, Height = ctx.RenderHeight,
-            Revision = revision, Sun = sun, Offset = offset, ResetVersion = ctx.Scene.MotionHistoryResetVersion
+            Revision = revision, Sun = sun, Offset = offset, ResetVersion = ctx.Scene.MotionHistoryResetVersion,
+            Origin = anchor
         };
     }
 
@@ -154,7 +159,9 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
         _data[14] = new(s.CloudScale, s.CloudExtinction, 0f, 0f);
         var tr = AtmosphereSky.SunTransmittance(sun.Y, 0f, s.Aerosol);
         _data[15] = new Vector4(tr.x, tr.y, tr.z, 0f) * s.SolarLux;
+        _data[36] = new(s.WaterRadiance, s.WaterExtinction);
         var hash = new HashCode();
+        hash.Add(_data[36]);
         hash.Add(_data[11]);
         hash.Add(_data[12]);
         hash.Add(_data[13]);

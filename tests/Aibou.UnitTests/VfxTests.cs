@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Aibou.Animation.Curves;
+using Aibou.Core.Math;
 using Aibou.Shaders;
 using Aibou.Vfx;
 using Xunit;
@@ -320,6 +321,68 @@ public sealed class VfxTests
         Assert.Equal(0, system.EmitterCount);
         Assert.Equal(0, system.RibbonCount);
         Assert.Equal(0, system.TotalActiveParticles);
+    }
+
+    [Fact]
+    public void VfxSystem_OriginShiftMovesWorldParticlesEmitterAndFloorButPreservesVelocity()
+    {
+        var system = new VfxSystem();
+        ParticleEmitter emitter = system.AddEmitter(new VfxEmitterDescriptor
+        {
+            MaxParticles = 4,
+            EmissionRate = 0f,
+            MinSpeed = 2f,
+            MaxSpeed = 2f,
+            MinLifetime = 10f,
+            MaxLifetime = 10f,
+            Gravity = Vector3.Zero,
+        });
+        emitter.Position = new Vector3(10f, 20f, 30f);
+        emitter.EnableFloorCollision = true;
+        emitter.FloorY = 5f;
+        emitter.Emit(2);
+
+        VfxParticle[] beforeShift = emitter.ActiveParticles.ToArray();
+        var controller = new WorldOriginController(shiftThreshold: 1f);
+        controller.RegisterListener(system);
+        Assert.True(controller.TryRecenter(new Vector3(4f, -3f, 2f), out Vector3 shift));
+
+        Assert.Equal(new Vector3(6f, 23f, 28f), emitter.Position);
+        Assert.Equal(8f, emitter.FloorY);
+        for (int i = 0; i < beforeShift.Length; i++)
+        {
+            Assert.Equal(beforeShift[i].Position + shift, emitter.ActiveParticles[i].Position);
+            Assert.Equal(beforeShift[i].Velocity, emitter.ActiveParticles[i].Velocity);
+        }
+
+        emitter.Emit(1);
+        VfxParticle newlySpawned = emitter.ActiveParticles[^1];
+        Assert.Equal(emitter.Position, newlySpawned.Position);
+    }
+
+    [Fact]
+    public void ParticleEmitter_OriginShiftLeavesLocalSpaceParticlesUnchanged()
+    {
+        var emitter = new ParticleEmitter(new VfxEmitterDescriptor
+        {
+            MaxParticles = 2,
+            EmissionRate = 0f,
+            WorldSpace = false,
+        })
+        {
+            Position = new Vector3(4f, 5f, 6f),
+            FloorY = 7f,
+        };
+        emitter.Emit(1);
+        VfxParticle beforeShift = emitter.ActiveParticles[0];
+        WorldOrigin origin = default;
+
+        emitter.OnOriginShifted(new Vector3(-10f, 3f, 2f), in origin);
+
+        Assert.Equal(new Vector3(4f, 5f, 6f), emitter.Position);
+        Assert.Equal(7f, emitter.FloorY);
+        Assert.Equal(beforeShift.Position, emitter.ActiveParticles[0].Position);
+        Assert.Equal(beforeShift.Velocity, emitter.ActiveParticles[0].Velocity);
     }
 
     [Fact]

@@ -416,6 +416,14 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
                 throw new InvalidOperationException($"Material '{material.Name}' has invalid principled parameters.");
             }
             instance.PrincipledProfile = new Vector4(weight, thickness, film, -mode);
+            if (material.Scalars.TryGetValue("waterWaveStrength", out float waves))
+            {
+                if (mode != 0f || !float.IsFinite(waves) || waves < 0f)
+                {
+                    throw new InvalidOperationException($"Material '{material.Name}' requires nonnegative water waves and no other principled mode.");
+                }
+                instance.PrincipledProfile = new Vector4(waves, 0f, 0f, -10f);
+            }
         }
 
         foreach (var kv in material.Scalars)
@@ -596,7 +604,7 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
 
     private static readonly HashSet<string> PrincipledParameterNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "principledMode", "principledWeight", "principledThickness", "principledFilmNm"
+        "principledMode", "principledWeight", "principledThickness", "principledFilmNm", "waterWaveStrength"
     };
 
     private static readonly HashSet<string> ToonParameterNames = new(StringComparer.OrdinalIgnoreCase)

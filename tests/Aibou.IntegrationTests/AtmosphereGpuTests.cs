@@ -14,7 +14,7 @@ using Xunit.Abstractions;
 namespace Aibou.IntegrationTests;
 
 [Trait(TestCategory.Name, TestCategory.Gpu)]
-public sealed class AtmosphereGpuTests(ITestOutputHelper output)
+public sealed partial class AtmosphereGpuTests(ITestOutputHelper output)
 {
     private const uint Width = 48;
     private const uint Height = 32;
@@ -206,7 +206,7 @@ public sealed class AtmosphereGpuTests(ITestOutputHelper output)
             $"Beer-Lambert transmittance={measuredTransmittance:G4} (expected {expectedTransmittance:G4}), shaft ratio={shaftRatio:G4}.");
     }
 
-    private static IAibouHost CreateHost(string backend)
+    private static IAibouHost CreateHost(string backend, bool dynamicLighting = false)
     {
         AibouHostBuilder builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
@@ -235,6 +235,7 @@ public sealed class AtmosphereGpuTests(ITestOutputHelper output)
                 options.Width = Width;
                 options.Height = Height;
                 options.EnableAtmosphere = true;
+                options.EnableDynamicLighting = dynamicLighting;
                 options.EnableSky = false;
                 options.EnableTaa = false;
                 options.EnableTemporalJitter = false;

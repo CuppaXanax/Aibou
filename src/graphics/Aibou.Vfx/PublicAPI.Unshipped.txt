@@ -1,4 +1,6 @@
 #nullable enable
+Aibou.Vfx.ParticleEmitter.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void
+Aibou.Vfx.VfxSystem.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void
 Aibou.Vfx.GpuParticleSimConstants
 Aibou.Vfx.VfxShaders
 static Aibou.Vfx.VfxShaders.ParticleSim.get -> Aibou.Shaders.GeneratedShaderModule!
