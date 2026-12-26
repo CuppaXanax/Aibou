@@ -17,4 +17,10 @@ public readonly record struct PhysicalImageMetadata(
     string Alpha,
     PhysicalExposureSource ExposureSource,
     double ExposureGain,
-    PhysicalDisplayTransform DisplayTransform);
+    PhysicalDisplayTransform DisplayTransform)
+{
+    /// <summary>Output RGB primaries used by the display signal.</summary>
+    public string OutputPrimaries { get; init; } = "Rec.709";
+    /// <summary>Output reference white point.</summary>
+    public string OutputWhitePoint { get; init; } = "D65";
+}

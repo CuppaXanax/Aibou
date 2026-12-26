@@ -69,10 +69,13 @@ static Aibou.Rhi.Vulkan.VulkanHostExtensions.UseVulkanRhi(this Aibou.Core.Hostin
 Aibou.Rhi.Vulkan.VulkanRhiDevice
 Aibou.Rhi.Vulkan.VulkanRhiDevice.AcquireCommandList(Aibou.Rhi.RhiQueueType queueType = Aibou.Rhi.RhiQueueType.Graphics) -> Aibou.Rhi.IRhiCommandList!
 Aibou.Rhi.Vulkan.VulkanRhiDevice.BackBufferFormat.get -> Aibou.Rhi.RhiFormat
+Aibou.Rhi.Vulkan.VulkanRhiDevice.ActualDisplayOutputMode.get -> Aibou.Rhi.RhiDisplayOutputMode
+Aibou.Rhi.Vulkan.VulkanRhiDevice.DisplayOutputCapabilities.get -> Aibou.Rhi.RhiDisplayOutputCapabilities!
 Aibou.Rhi.Vulkan.VulkanRhiDevice.BackendName.get -> string!
 Aibou.Rhi.Vulkan.VulkanRhiDevice.BeginFrame() -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.Capabilities.get -> Aibou.Rhi.RhiDeviceCapabilities
 Aibou.Rhi.Vulkan.VulkanRhiDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height) -> void
+Aibou.Rhi.Vulkan.VulkanRhiDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height, Aibou.Rhi.RhiDisplayOutputMode requestedOutputMode) -> Aibou.Rhi.RhiDisplayOutputMode
 Aibou.Rhi.Vulkan.VulkanRhiDevice.CreateBuffer(in Aibou.Rhi.RhiBufferDesc desc) -> Aibou.Rhi.RhiBufferHandle
 Aibou.Rhi.Vulkan.VulkanRhiDevice.CreateComputePipeline(Aibou.Rhi.RhiComputePipelineDesc! desc) -> Aibou.Rhi.RhiPipelineHandle
 Aibou.Rhi.Vulkan.VulkanRhiDevice.CreateGraphicsPipeline(Aibou.Rhi.RhiGraphicsPipelineDesc! desc) -> Aibou.Rhi.RhiPipelineHandle
@@ -87,6 +90,7 @@ Aibou.Rhi.Vulkan.VulkanRhiDevice.DestroyTextureView(Aibou.Rhi.Vulkan.VulkanTextu
 Aibou.Rhi.Vulkan.VulkanRhiDevice.Dispose() -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.EndFrame() -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.FrameLatency.get -> int
+Aibou.Rhi.Vulkan.VulkanRhiDevice.FlushTextureUploads() -> void
 Aibou.Rhi.Vulkan.VulkanRhiDevice.GetBackBufferTexture() -> Aibou.Rhi.RhiTextureHandle
 Aibou.Rhi.Vulkan.VulkanRhiDevice.GetBindlessIndex(Aibou.Rhi.RhiBufferHandle handle) -> Aibou.Rhi.BindlessDescriptorIndex
 Aibou.Rhi.Vulkan.VulkanRhiDevice.GetBindlessIndex(Aibou.Rhi.RhiTextureHandle handle) -> Aibou.Rhi.BindlessDescriptorIndex

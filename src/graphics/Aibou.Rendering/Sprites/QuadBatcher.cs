@@ -121,6 +121,21 @@ internal sealed class QuadBatcher : IDisposable
     public RhiPipelineHandle GetOrCreatePipeline(RhiBlendDesc blendDesc) =>
         GetOrCreatePipeline(_device.BackBufferFormat, blendDesc);
 
+    public void InvalidatePipelinesForFormat(RhiFormat format)
+    {
+        foreach (var entry in _pipelines)
+        {
+            if (entry.Key.Format == format && entry.Value.IsValid)
+            {
+                _device.DestroyPipeline(entry.Value);
+            }
+        }
+        foreach (var key in _pipelines.Keys.Where(key => key.Format == format).ToArray())
+        {
+            _pipelines.Remove(key);
+        }
+    }
+
     public RhiPipelineHandle GetOrCreatePipeline(RhiFormat targetFormat, RhiBlendDesc blendDesc,
         bool integerIndices = false)
     {

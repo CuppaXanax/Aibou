@@ -20,8 +20,20 @@ public sealed class PhysicalImagingSettings
     public double ExposureCompensationEv { get; set; }
     /// <summary>Linear red, green, and blue white-balance gains.</summary>
     public Vector3 WhiteBalanceGains { get; set; } = Vector3.One;
+    /// <summary>Colorimetry and transfer function of tagged input images.</summary>
+    public PhysicalColorEncoding InputColorEncoding { get; set; } = PhysicalColorEncoding.SceneLinearRec709;
+    /// <summary>Serializable grading controls applied after exposure and white balance.</summary>
+    public PhysicalColorGrade ColorGrade { get; set; } = new();
+    /// <summary>Amount of neighborhood-adaptive exposure, from zero (disabled) to one.</summary>
+    public float LocalExposureStrength { get; set; }
+    /// <summary>Half-width of the local exposure box filter in pixels.</summary>
+    public int LocalExposureRadiusPixels { get; set; } = 16;
     /// <summary>Display tone transform applied after white balance and exposure.</summary>
     public PhysicalDisplayTransform DisplayTransform { get; set; } = PhysicalDisplayTransform.Aces;
+    /// <summary>Preferred display signal. Backends may select a supported fallback.</summary>
+    public PhysicalDisplayOutputMode OutputMode { get; set; } = PhysicalDisplayOutputMode.SdrSrgb;
+    /// <summary>Display characterization used by SDR, HDR10, and scRGB output transforms.</summary>
+    public PhysicalDisplayCalibration DisplayCalibration { get; set; } = new();
     /// <summary>Optional luminance diagnostic rendered instead of scene color.</summary>
     public PhysicalDiagnosticMode DiagnosticMode { get; set; }
     /// <summary>Lower base-two log luminance bound for false-color diagnostics.</summary>
@@ -291,49 +303,41 @@ public sealed class PhysicalImagingSettings
             state.Histogram);
     }
 
-    /// <summary>Describes the linear image and display transform settings for a view.</summary>
+    /// <summary>Describes tagged input colorimetry, exposure, and output signal for a view.</summary>
     public PhysicalImageMetadata GetImageMetadata(int viewIndex)
     {
         return new PhysicalImageMetadata(
-            "sRGB/Rec.709",
-            "D65",
-            "Linear",
-            "sRGB",
+            InputColorEncoding.Primaries.ToString(),
+            InputColorEncoding.Primaries == PhysicalColorPrimaries.AcesCg ? "D60" : "D65",
+            InputColorEncoding.TransferFunction.ToString(),
+            OutputMode switch
+            {
+                PhysicalDisplayOutputMode.SdrSrgb => "sRGB",
+                PhysicalDisplayOutputMode.Hdr10Pq => "PQ",
+                PhysicalDisplayOutputMode.ScRgb => "Linear",
+                _ => "Unknown"
+            },
             "Straight",
             ExposureSource,
             GetExposureGain(viewIndex),
-            DisplayTransform);
+            DisplayTransform)
+        {
+            OutputPrimaries = OutputMode == PhysicalDisplayOutputMode.Hdr10Pq ? "Rec.2020" : "Rec.709",
+            OutputWhitePoint = "D65"
+        };
     }
 
-    /// <summary>Transforms linear straight-alpha RGBA into display-linear data for movie PNG encoding.</summary>
-    /// <param name="linearStraightAlphaRgba">Unexposed linear RGBA values, overwritten in place.</param>
+    /// <summary>Transforms tagged straight-alpha RGBA into display-linear data for movie PNG encoding.</summary>
+    /// <param name="linearStraightAlphaRgba">Unexposed RGB pixels using <see cref="InputColorEncoding"/> and linear alpha, overwritten in place.</param>
     /// <param name="width">Image width in pixels.</param>
     /// <param name="height">Image height in pixels.</param>
     public void MoviePngDisplayTransform(Span<float> linearStraightAlphaRgba, int width, int height)
     {
-        if (width <= 0 || height <= 0 || linearStraightAlphaRgba.Length != checked(width * height * 4))
-        {
-            throw new ArgumentException("Input length must exactly match positive width × height RGBA pixels.",
-                nameof(linearStraightAlphaRgba));
-        }
-
-        double gain = GetExposureGain(ActiveViewIndex);
-        Vector3 wb = WhiteBalanceGains;
-        for (int i = 0; i < linearStraightAlphaRgba.Length; i += 4)
-        {
-            Vector3 color = new(
-                linearStraightAlphaRgba[i] * (float)gain * wb.X,
-                linearStraightAlphaRgba[i + 1] * (float)gain * wb.Y,
-                linearStraightAlphaRgba[i + 2] * (float)gain * wb.Z);
-            Vector3 mapped = TransformDisplayColor(color, DisplayTransform);
-            linearStraightAlphaRgba[i] = mapped.X;
-            linearStraightAlphaRgba[i + 1] = mapped.Y;
-            linearStraightAlphaRgba[i + 2] = mapped.Z;
-        }
+        PhysicalColorPipeline.TransformToDisplayLinear(linearStraightAlphaRgba, width, height, this, ActiveViewIndex);
     }
 
-    /// <summary>Transforms unexposed half-float RGBA pixels to encoded RGBA8 display pixels.</summary>
-    /// <param name="unexposedRgba">Unexposed linear straight-alpha RGBA pixels.</param>
+    /// <summary>Transforms tagged half-float RGBA pixels to sRGB-encoded RGBA8 display pixels.</summary>
+    /// <param name="unexposedRgba">Unexposed straight-alpha RGBA pixels using <see cref="InputColorEncoding"/>.</param>
     /// <param name="width">Image width in pixels.</param>
     /// <param name="height">Image height in pixels.</param>
     /// <param name="viewIndex">View whose exposure history is used.</param>
@@ -346,8 +350,8 @@ public sealed class PhysicalImagingSettings
         return result;
     }
 
-    /// <summary>Transforms half-float RGBA pixels into encoded RGBA8 display pixels.</summary>
-    /// <param name="unexposedRgba">Unexposed linear straight-alpha RGBA pixels.</param>
+    /// <summary>Transforms tagged half-float RGBA pixels into sRGB-encoded RGBA8 display pixels.</summary>
+    /// <param name="unexposedRgba">Unexposed straight-alpha RGBA pixels using <see cref="InputColorEncoding"/>.</param>
     /// <param name="width">Image width in pixels.</param>
     /// <param name="height">Image height in pixels.</param>
     /// <param name="destination">Destination for sRGB RGBA8 pixels.</param>
@@ -365,25 +369,27 @@ public sealed class PhysicalImagingSettings
             throw new ArgumentException("Destination must have room for RGBA8 pixels.", nameof(destination));
         }
 
-        double gain = GetExposureGain(viewIndex);
-        Vector3 wb = WhiteBalanceGains;
+        var linearPixels = new float[byteCount];
         int pixels = width * height;
         for (int pixel = 0; pixel < pixels; pixel++)
         {
             int source = pixel * 4;
-            int target = source;
-            Vector3 linear = new(
-                (float)unexposedRgba[source] * (float)gain * wb.X,
-                (float)unexposedRgba[source + 1] * (float)gain * wb.Y,
-                (float)unexposedRgba[source + 2] * (float)gain * wb.Z);
-            Vector3 mapped = TransformDisplayColor(linear, DisplayTransform);
-            destination[target] = ToByte(LinearToSrgb(mapped.X));
-            destination[target + 1] = ToByte(LinearToSrgb(mapped.Y));
-            destination[target + 2] = ToByte(LinearToSrgb(mapped.Z));
             float alpha = float.IsFinite((float)unexposedRgba[source + 3])
                 ? System.Math.Clamp((float)unexposedRgba[source + 3], 0f, 1f)
                 : 0f;
-            destination[target + 3] = ToByte(alpha);
+            linearPixels[source] = (float)unexposedRgba[source];
+            linearPixels[source + 1] = (float)unexposedRgba[source + 1];
+            linearPixels[source + 2] = (float)unexposedRgba[source + 2];
+            linearPixels[source + 3] = alpha;
+        }
+        PhysicalColorPipeline.TransformToDisplayLinear(linearPixels, width, height, this, viewIndex);
+        for (int pixel = 0; pixel < pixels; pixel++)
+        {
+            int offset = pixel * 4;
+            destination[offset] = ToByte(LinearToSrgb(linearPixels[offset]));
+            destination[offset + 1] = ToByte(LinearToSrgb(linearPixels[offset + 1]));
+            destination[offset + 2] = ToByte(LinearToSrgb(linearPixels[offset + 2]));
+            destination[offset + 3] = ToByte(linearPixels[offset + 3]);
         }
     }
 
@@ -417,6 +423,24 @@ public sealed class PhysicalImagingSettings
         ValidatePositiveFinite(WhiteBalanceGains.X, nameof(WhiteBalanceGains));
         ValidatePositiveFinite(WhiteBalanceGains.Y, nameof(WhiteBalanceGains));
         ValidatePositiveFinite(WhiteBalanceGains.Z, nameof(WhiteBalanceGains));
+        ArgumentNullException.ThrowIfNull(InputColorEncoding);
+        InputColorEncoding.Validate();
+        ArgumentNullException.ThrowIfNull(ColorGrade);
+        ColorGrade.Validate();
+        if (!float.IsFinite(LocalExposureStrength) || LocalExposureStrength < 0f || LocalExposureStrength > 1f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(LocalExposureStrength), "Local exposure strength must be in [0, 1].");
+        }
+        if (LocalExposureRadiusPixels < 0 || LocalExposureRadiusPixels > 4096)
+        {
+            throw new ArgumentOutOfRangeException(nameof(LocalExposureRadiusPixels), "Local exposure radius must be in [0, 4096].");
+        }
+        if ((byte)OutputMode > (byte)PhysicalDisplayOutputMode.ScRgb)
+        {
+            throw new NotSupportedException($"Unsupported physical output mode '{OutputMode}'.");
+        }
+        ArgumentNullException.ThrowIfNull(DisplayCalibration);
+        DisplayCalibration.Validate();
         ValidateFinite(FalseColorMinimumEv, nameof(FalseColorMinimumEv));
         ValidateFinite(FalseColorMaximumEv, nameof(FalseColorMaximumEv));
         if (FalseColorMaximumEv <= FalseColorMinimumEv)

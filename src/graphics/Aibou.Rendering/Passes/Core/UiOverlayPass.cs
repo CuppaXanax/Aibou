@@ -105,6 +105,9 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         _batcher = new QuadBatcher(device, resolvedCompiler, quadCapacity);
     }
 
+    internal void InvalidateOutputPipelines(RhiFormat previousFormat) =>
+        _batcher.InvalidatePipelinesForFormat(previousFormat);
+
     internal static void ValidateCapacity(int capacity, string parameterName)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity, parameterName);

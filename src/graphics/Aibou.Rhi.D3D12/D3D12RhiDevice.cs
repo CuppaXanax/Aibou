@@ -130,6 +130,12 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     private ulong _currentFrameUploadBytes;
 
     private IDXGISwapChain3* _swapChain;
+    private RhiFormat _backBufferFormat = RhiFormat.R8G8B8A8_UNorm;
+    private RhiDisplayOutputMode _requestedDisplayOutputMode = RhiDisplayOutputMode.SdrSrgb;
+    private RhiDisplayOutputMode _actualDisplayOutputMode = RhiDisplayOutputMode.SdrSrgb;
+    private nint _displayCapabilitiesWindowHandle;
+    private RhiDisplayOutputCapabilities _displayOutputCapabilities = new(
+        supportsSdrSrgb: true, supportsHdr10Pq: false, supportsScRgb: false);
     private long _swapChainAllocationBytes;
     private readonly RhiTextureHandle[] _swapChainTextures = new RhiTextureHandle[FrameSlotCount];
     private RhiTextureHandle _offscreenBackBuffer;
@@ -175,7 +181,11 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     /// <summary>Gets the has swap chain.</summary>
     public bool HasSwapChain => _swapChain != null;
     /// <summary>Gets the back buffer format.</summary>
-    public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
+    public RhiFormat BackBufferFormat => _backBufferFormat;
+    /// <inheritdoc />
+    public RhiDisplayOutputMode ActualDisplayOutputMode => _actualDisplayOutputMode;
+    /// <inheritdoc />
+    public RhiDisplayOutputCapabilities DisplayOutputCapabilities => _displayOutputCapabilities;
     /// <summary>Gets or sets the last GPU frame time ms.</summary>
     public double LastGpuFrameTimeMs { get; private set; }
     /// <summary>Gets the compute command lists submitted in the most recently begun frame.</summary>
@@ -1066,6 +1076,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     {
         RhiFormat.R8G8B8A8_UNorm => DXGI_FORMAT_R8G8B8A8_UNORM,
         RhiFormat.R8G8B8A8_UNorm_Srgb => DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,
+        RhiFormat.R10G10B10A2_UNorm => DXGI_FORMAT_R10G10B10A2_UNORM,
         RhiFormat.B8G8R8A8_UNorm => DXGI_FORMAT_B8G8R8A8_UNORM,
         RhiFormat.R16G16B16A16_Float => DXGI_FORMAT_R16G16B16A16_FLOAT,
         RhiFormat.R16G16_Float => DXGI_FORMAT_R16G16_FLOAT,

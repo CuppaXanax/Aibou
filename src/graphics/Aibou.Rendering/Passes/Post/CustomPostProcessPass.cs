@@ -31,6 +31,8 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
     private RenderGraphResourceId _scratch;
     private int _activeCount;
     private RhiFormat _format;
+    private RhiFormat _outputFormat = outputFormat;
+    private RhiDisplayOutputMode _actualOutputMode = RhiDisplayOutputMode.SdrSrgb;
 
     public string Name => _name;
     public RenderPassStage Stage => RenderPassStage.PostProcess;
@@ -74,8 +76,10 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
                 : "PostToneMapped";
             _source = builder.FindTexture(sourceName);
             _format = options.UseFxaaPass || options.UseInternalResolution && !options.UseTemporalUpscaling
-                ? RhiFormat.R8G8B8A8_UNorm
-                : outputFormat;
+                ? _actualOutputMode == RhiDisplayOutputMode.SdrSrgb
+                    ? RhiFormat.R8G8B8A8_UNorm
+                    : RhiFormat.R16G16B16A16_Float
+                : _outputFormat;
             _target = options.UseFxaaPass || options.UseInternalResolution && !options.UseTemporalUpscaling
                 ? builder.DeclareTransientTexture("CustomPostAfterTonemapping", CreateTargetDesc("CustomPostAfterTonemapping", builder.PostWidth, builder.PostHeight))
                 : builder.FindTexture("BackBuffer");
@@ -157,7 +161,12 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
         }
     }
 
-    public void Initialize(RendererSubsystem renderer) => _device = renderer.RhiDevice;
+    public void Initialize(RendererSubsystem renderer)
+    {
+        _device = renderer.RhiDevice;
+        _outputFormat = renderer.RhiDevice.BackBufferFormat;
+        _actualOutputMode = renderer.RhiDevice.ActualDisplayOutputMode;
+    }
 
     public void Dispose()
     {

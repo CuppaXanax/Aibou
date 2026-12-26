@@ -1708,6 +1708,10 @@ Aibou.Rendering.PhysicalImageMetadata.Primaries.get -> string!
 Aibou.Rendering.PhysicalImageMetadata.Primaries.init -> void
 Aibou.Rendering.PhysicalImageMetadata.WhitePoint.get -> string!
 Aibou.Rendering.PhysicalImageMetadata.WhitePoint.init -> void
+Aibou.Rendering.PhysicalImageMetadata.OutputPrimaries.get -> string!
+Aibou.Rendering.PhysicalImageMetadata.OutputPrimaries.init -> void
+Aibou.Rendering.PhysicalImageMetadata.OutputWhitePoint.get -> string!
+Aibou.Rendering.PhysicalImageMetadata.OutputWhitePoint.init -> void
 Aibou.Rendering.PhysicalImagingDiagnostics
 Aibou.Rendering.PhysicalImagingDiagnostics.ClippedHighFraction.get -> double
 Aibou.Rendering.PhysicalImagingDiagnostics.ClippedLowFraction.get -> double
@@ -2450,3 +2454,165 @@ Aibou.Rendering.RenderInstance.HasCharacterLightControlsOverride -> bool
 Aibou.Rendering.RenderScene.SetCharacterLightControls(uint instanceId, Aibou.Content.Assets.CharacterLightControls? controls) -> bool
 Aibou.Rendering.Reference.PathMaterial.CharacterSurface.get -> Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor?
 Aibou.Rendering.Reference.PathMaterial.CharacterSurface.init -> void
+Aibou.Rendering.PhysicalColorPrimaries
+Aibou.Rendering.PhysicalColorPrimaries.Rec709 = 0 -> Aibou.Rendering.PhysicalColorPrimaries
+Aibou.Rendering.PhysicalColorPrimaries.DisplayP3 = 1 -> Aibou.Rendering.PhysicalColorPrimaries
+Aibou.Rendering.PhysicalColorPrimaries.Rec2020 = 2 -> Aibou.Rendering.PhysicalColorPrimaries
+Aibou.Rendering.PhysicalColorPrimaries.AcesCg = 3 -> Aibou.Rendering.PhysicalColorPrimaries
+Aibou.Rendering.PhysicalTransferFunction
+Aibou.Rendering.PhysicalTransferFunction.Linear = 0 -> Aibou.Rendering.PhysicalTransferFunction
+Aibou.Rendering.PhysicalTransferFunction.Srgb = 1 -> Aibou.Rendering.PhysicalTransferFunction
+Aibou.Rendering.PhysicalTransferFunction.Pq = 2 -> Aibou.Rendering.PhysicalTransferFunction
+Aibou.Rendering.PhysicalTransferFunction.Hlg = 3 -> Aibou.Rendering.PhysicalTransferFunction
+Aibou.Rendering.PhysicalColorEncoding
+Aibou.Rendering.PhysicalColorEncoding.PhysicalColorEncoding() -> void
+Aibou.Rendering.PhysicalColorEncoding.Primaries.get -> Aibou.Rendering.PhysicalColorPrimaries
+Aibou.Rendering.PhysicalColorEncoding.Primaries.init -> void
+Aibou.Rendering.PhysicalColorEncoding.TransferFunction.get -> Aibou.Rendering.PhysicalTransferFunction
+Aibou.Rendering.PhysicalColorEncoding.TransferFunction.init -> void
+Aibou.Rendering.PhysicalColorEncoding.ReferenceWhiteNits.get -> float
+Aibou.Rendering.PhysicalColorEncoding.ReferenceWhiteNits.init -> void
+static Aibou.Rendering.PhysicalColorEncoding.SceneLinearRec709.get -> Aibou.Rendering.PhysicalColorEncoding!
+static Aibou.Rendering.PhysicalColorEncoding.SrgbDisplay.get -> Aibou.Rendering.PhysicalColorEncoding!
+Aibou.Rendering.PhysicalColorEncoding.Validate() -> void
+Aibou.Rendering.PhysicalColorScience
+static Aibou.Rendering.PhysicalColorScience.DecodeToWorkingLinear(System.Numerics.Vector3 encoded, Aibou.Rendering.PhysicalColorEncoding! encoding) -> System.Numerics.Vector3
+static Aibou.Rendering.PhysicalColorScience.ConvertPrimaries(System.Numerics.Vector3 linearRgb, Aibou.Rendering.PhysicalColorPrimaries source, Aibou.Rendering.PhysicalColorPrimaries destination) -> System.Numerics.Vector3
+static Aibou.Rendering.PhysicalColorScience.EncodeFromWorkingLinear(System.Numerics.Vector3 linearRec709, Aibou.Rendering.PhysicalColorEncoding! encoding) -> System.Numerics.Vector3
+static Aibou.Rendering.PhysicalColorScience.DecodeTransfer(float value, Aibou.Rendering.PhysicalTransferFunction transfer, float referenceWhiteNits = 100) -> float
+static Aibou.Rendering.PhysicalColorScience.EncodeTransfer(float value, Aibou.Rendering.PhysicalTransferFunction transfer, float referenceWhiteNits = 100) -> float
+Aibou.Rendering.PhysicalCurvePoint
+Aibou.Rendering.PhysicalCurvePoint.PhysicalCurvePoint(float input, float output) -> void
+Aibou.Rendering.PhysicalCurvePoint.PhysicalCurvePoint() -> void
+Aibou.Rendering.PhysicalCurvePoint.Input.get -> float
+Aibou.Rendering.PhysicalCurvePoint.Output.get -> float
+Aibou.Rendering.PhysicalSelectiveGrade
+Aibou.Rendering.PhysicalSelectiveGrade.PhysicalSelectiveGrade() -> void
+Aibou.Rendering.PhysicalSelectiveGrade.HueDegrees.get -> float
+Aibou.Rendering.PhysicalSelectiveGrade.HueDegrees.init -> void
+Aibou.Rendering.PhysicalSelectiveGrade.HueWidthDegrees.get -> float
+Aibou.Rendering.PhysicalSelectiveGrade.HueWidthDegrees.init -> void
+Aibou.Rendering.PhysicalSelectiveGrade.MinimumSaturation.get -> float
+Aibou.Rendering.PhysicalSelectiveGrade.MinimumSaturation.init -> void
+Aibou.Rendering.PhysicalSelectiveGrade.MaximumSaturation.get -> float
+Aibou.Rendering.PhysicalSelectiveGrade.MaximumSaturation.init -> void
+Aibou.Rendering.PhysicalSelectiveGrade.MinimumValue.get -> float
+Aibou.Rendering.PhysicalSelectiveGrade.MinimumValue.init -> void
+Aibou.Rendering.PhysicalSelectiveGrade.MaximumValue.get -> float
+Aibou.Rendering.PhysicalSelectiveGrade.MaximumValue.init -> void
+Aibou.Rendering.PhysicalSelectiveGrade.Offset.get -> System.Numerics.Vector3
+Aibou.Rendering.PhysicalSelectiveGrade.Offset.init -> void
+Aibou.Rendering.PhysicalSelectiveGrade.Multiplier.get -> System.Numerics.Vector3
+Aibou.Rendering.PhysicalSelectiveGrade.Multiplier.init -> void
+Aibou.Rendering.PhysicalSelectiveGrade.Amount.get -> float
+Aibou.Rendering.PhysicalSelectiveGrade.Amount.init -> void
+Aibou.Rendering.PhysicalColorGrade
+Aibou.Rendering.PhysicalColorGrade.PhysicalColorGrade() -> void
+Aibou.Rendering.PhysicalColorGrade.Lift.get -> System.Numerics.Vector3
+Aibou.Rendering.PhysicalColorGrade.Lift.set -> void
+Aibou.Rendering.PhysicalColorGrade.Gamma.get -> System.Numerics.Vector3
+Aibou.Rendering.PhysicalColorGrade.Gamma.set -> void
+Aibou.Rendering.PhysicalColorGrade.Gain.get -> System.Numerics.Vector3
+Aibou.Rendering.PhysicalColorGrade.Gain.set -> void
+Aibou.Rendering.PhysicalColorGrade.RedMixer.get -> System.Numerics.Vector3
+Aibou.Rendering.PhysicalColorGrade.RedMixer.set -> void
+Aibou.Rendering.PhysicalColorGrade.GreenMixer.get -> System.Numerics.Vector3
+Aibou.Rendering.PhysicalColorGrade.GreenMixer.set -> void
+Aibou.Rendering.PhysicalColorGrade.BlueMixer.get -> System.Numerics.Vector3
+Aibou.Rendering.PhysicalColorGrade.BlueMixer.set -> void
+Aibou.Rendering.PhysicalColorGrade.Contrast.get -> float
+Aibou.Rendering.PhysicalColorGrade.Contrast.set -> void
+Aibou.Rendering.PhysicalColorGrade.Saturation.get -> float
+Aibou.Rendering.PhysicalColorGrade.Saturation.set -> void
+Aibou.Rendering.PhysicalColorGrade.RedCurve.get -> Aibou.Rendering.PhysicalCurvePoint[]!
+Aibou.Rendering.PhysicalColorGrade.RedCurve.set -> void
+Aibou.Rendering.PhysicalColorGrade.GreenCurve.get -> Aibou.Rendering.PhysicalCurvePoint[]!
+Aibou.Rendering.PhysicalColorGrade.GreenCurve.set -> void
+Aibou.Rendering.PhysicalColorGrade.BlueCurve.get -> Aibou.Rendering.PhysicalCurvePoint[]!
+Aibou.Rendering.PhysicalColorGrade.BlueCurve.set -> void
+Aibou.Rendering.PhysicalColorGrade.SelectiveGrades.get -> Aibou.Rendering.PhysicalSelectiveGrade![]!
+Aibou.Rendering.PhysicalColorGrade.SelectiveGrades.set -> void
+Aibou.Rendering.PhysicalColorGrade.Apply(System.Numerics.Vector3 color) -> System.Numerics.Vector3
+Aibou.Rendering.PhysicalColorGrade.Validate() -> void
+Aibou.Rendering.PhysicalDisplayOutputMode
+Aibou.Rendering.PhysicalDisplayOutputMode.SdrSrgb = 0 -> Aibou.Rendering.PhysicalDisplayOutputMode
+Aibou.Rendering.PhysicalDisplayOutputMode.Hdr10Pq = 1 -> Aibou.Rendering.PhysicalDisplayOutputMode
+Aibou.Rendering.PhysicalDisplayOutputMode.ScRgb = 2 -> Aibou.Rendering.PhysicalDisplayOutputMode
+Aibou.Rendering.PhysicalDisplayCapabilities
+Aibou.Rendering.PhysicalDisplayCapabilities.PhysicalDisplayCapabilities(bool supportsSdrSrgb, bool supportsHdr10Pq, bool supportsScRgb, float maximumLuminanceNits) -> void
+Aibou.Rendering.PhysicalDisplayCapabilities.PhysicalDisplayCapabilities() -> void
+Aibou.Rendering.PhysicalDisplayCapabilities.SupportsSdrSrgb.get -> bool
+Aibou.Rendering.PhysicalDisplayCapabilities.SupportsHdr10Pq.get -> bool
+Aibou.Rendering.PhysicalDisplayCapabilities.SupportsScRgb.get -> bool
+Aibou.Rendering.PhysicalDisplayCapabilities.MaximumLuminanceNits.get -> float
+Aibou.Rendering.PhysicalDisplayCalibration
+Aibou.Rendering.PhysicalDisplayCalibration.PhysicalDisplayCalibration() -> void
+Aibou.Rendering.PhysicalDisplayCalibration.PaperWhiteNits.get -> float
+Aibou.Rendering.PhysicalDisplayCalibration.PaperWhiteNits.init -> void
+Aibou.Rendering.PhysicalDisplayCalibration.PeakLuminanceNits.get -> float
+Aibou.Rendering.PhysicalDisplayCalibration.PeakLuminanceNits.init -> void
+Aibou.Rendering.PhysicalDisplayCalibration.BlackLuminanceNits.get -> float
+Aibou.Rendering.PhysicalDisplayCalibration.BlackLuminanceNits.init -> void
+Aibou.Rendering.PhysicalDisplayCalibration.CalibrationGains.get -> System.Numerics.Vector3
+Aibou.Rendering.PhysicalDisplayCalibration.CalibrationGains.init -> void
+Aibou.Rendering.PhysicalDisplayCalibration.CalibrationId.get -> string!
+Aibou.Rendering.PhysicalDisplayCalibration.CalibrationId.init -> void
+Aibou.Rendering.PhysicalDisplayCalibration.Validate() -> void
+Aibou.Rendering.PhysicalDisplayOutput
+static Aibou.Rendering.PhysicalDisplayOutput.SelectMode(Aibou.Rendering.PhysicalDisplayOutputMode requested, Aibou.Rendering.PhysicalDisplayCapabilities capabilities) -> Aibou.Rendering.PhysicalDisplayOutputMode
+static Aibou.Rendering.PhysicalDisplayOutput.Encode(System.Numerics.Vector3 displayLinearRec709, Aibou.Rendering.PhysicalDisplayOutputMode mode, Aibou.Rendering.PhysicalDisplayCalibration! calibration) -> System.Numerics.Vector3
+Aibou.Rendering.PhysicalColorPipeline
+static Aibou.Rendering.PhysicalColorPipeline.TransformRgba(System.Span<float> rgba, int width, int height, Aibou.Rendering.PhysicalImagingSettings! settings, Aibou.Rendering.PhysicalDisplayOutputMode outputMode, Aibou.Rendering.PhysicalDisplayCalibration! calibration, int viewIndex = 0, bool encodeOutputSignal = true) -> void
+static Aibou.Rendering.PhysicalColorPipeline.TransformToDisplayLinear(System.Span<float> rgba, int width, int height, Aibou.Rendering.PhysicalImagingSettings! settings, int viewIndex = 0) -> void
+Aibou.Rendering.PhysicalScopes
+const Aibou.Rendering.PhysicalScopes.MinimumLog2Luminance = -16 -> float
+const Aibou.Rendering.PhysicalScopes.MaximumLog2Luminance = 16 -> float
+static Aibou.Rendering.PhysicalScopes.BuildLuminanceHistogram(System.ReadOnlySpan<System.Half> rgba, System.Span<int> bins) -> int
+static Aibou.Rendering.PhysicalScopes.BuildLuminanceWaveform(System.ReadOnlySpan<System.Half> rgba, int width, int height, System.Span<int> waveform, int levels = 256) -> void
+static Aibou.Rendering.PhysicalScopes.FalseColor(System.Numerics.Vector3 linearRgb, float minimumEv = -8, float maximumEv = 8) -> System.Numerics.Vector3
+Aibou.Rendering.OcioCubeLut
+Aibou.Rendering.OcioBakeResult
+Aibou.Rendering.OcioBakeResult.OcioBakeResult(Aibou.Rendering.OcioToolStatus status, string? outputPath, int? exitCode, string! standardOutput, string! standardError) -> void
+Aibou.Rendering.OcioBakeResult.Status.get -> Aibou.Rendering.OcioToolStatus
+Aibou.Rendering.OcioBakeResult.OutputPath.get -> string?
+Aibou.Rendering.OcioBakeResult.ExitCode.get -> int?
+Aibou.Rendering.OcioBakeResult.StandardOutput.get -> string!
+Aibou.Rendering.OcioBakeResult.StandardError.get -> string!
+Aibou.Rendering.OcioBakeResult.Succeeded.get -> bool
+Aibou.Rendering.OcioToolStatus
+Aibou.Rendering.OcioToolStatus.Succeeded = 0 -> Aibou.Rendering.OcioToolStatus
+Aibou.Rendering.OcioToolStatus.MissingDependency = 1 -> Aibou.Rendering.OcioToolStatus
+Aibou.Rendering.OcioToolStatus.InvalidInput = 2 -> Aibou.Rendering.OcioToolStatus
+Aibou.Rendering.OcioToolStatus.Failed = 3 -> Aibou.Rendering.OcioToolStatus
+Aibou.Rendering.OcioToolAdapter
+static Aibou.Rendering.OcioToolAdapter.BakeDisplayView(string! configPath, string! inputColorSpace, string! display, string! view, string! outputPath, int cubeSize = 32, string? executablePath = null) -> Aibou.Rendering.OcioBakeResult!
+Aibou.Rendering.OcioCubeLut.OneDimensionalSize.get -> int
+Aibou.Rendering.OcioCubeLut.ThreeDimensionalSize.get -> int
+Aibou.Rendering.OcioCubeLut.DomainMinimum.get -> System.Numerics.Vector3
+Aibou.Rendering.OcioCubeLut.DomainMaximum.get -> System.Numerics.Vector3
+static Aibou.Rendering.OcioCubeLut.Parse(System.IO.TextReader! reader) -> Aibou.Rendering.OcioCubeLut!
+Aibou.Rendering.OcioCubeLut.Apply(System.Numerics.Vector3 color) -> System.Numerics.Vector3
+Aibou.Rendering.PhysicalImagingProfile
+Aibou.Rendering.PhysicalImagingProfile.PhysicalImagingProfile(string! name = "Physical Imaging") -> void
+Aibou.Rendering.PhysicalImagingProfile.Name.get -> string!
+Aibou.Rendering.PhysicalImagingProfile.Name.init -> void
+Aibou.Rendering.PhysicalImagingProfile.Settings.get -> Aibou.Rendering.PhysicalImagingSettings!
+Aibou.Rendering.PhysicalImagingProfile.Settings.init -> void
+Aibou.Rendering.PhysicalImagingProfile.ApplyTo(Aibou.Rendering.RenderScene! scene) -> void
+Aibou.Rendering.PhysicalImagingProfile.ToJson() -> string!
+static Aibou.Rendering.PhysicalImagingProfile.FromJson(string! json) -> Aibou.Rendering.PhysicalImagingProfile!
+static Aibou.Rendering.PhysicalImagingProfile.CreateNeutralSdr() -> Aibou.Rendering.PhysicalImagingProfile!
+static Aibou.Rendering.PhysicalImagingProfile.CreateHdr10(float peakLuminanceNits = 1000) -> Aibou.Rendering.PhysicalImagingProfile!
+static Aibou.Rendering.PhysicalImagingProfile.CreateAgXStudio() -> Aibou.Rendering.PhysicalImagingProfile!
+Aibou.Rendering.PhysicalImagingSettings.InputColorEncoding.get -> Aibou.Rendering.PhysicalColorEncoding!
+Aibou.Rendering.PhysicalImagingSettings.InputColorEncoding.set -> void
+Aibou.Rendering.PhysicalImagingSettings.ColorGrade.get -> Aibou.Rendering.PhysicalColorGrade!
+Aibou.Rendering.PhysicalImagingSettings.ColorGrade.set -> void
+Aibou.Rendering.PhysicalImagingSettings.LocalExposureStrength.get -> float
+Aibou.Rendering.PhysicalImagingSettings.LocalExposureStrength.set -> void
+Aibou.Rendering.PhysicalImagingSettings.LocalExposureRadiusPixels.get -> int
+Aibou.Rendering.PhysicalImagingSettings.LocalExposureRadiusPixels.set -> void
+Aibou.Rendering.PhysicalImagingSettings.OutputMode.get -> Aibou.Rendering.PhysicalDisplayOutputMode
+Aibou.Rendering.PhysicalImagingSettings.OutputMode.set -> void
+Aibou.Rendering.PhysicalImagingSettings.DisplayCalibration.get -> Aibou.Rendering.PhysicalDisplayCalibration!
+Aibou.Rendering.PhysicalImagingSettings.DisplayCalibration.set -> void

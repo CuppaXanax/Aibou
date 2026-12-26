@@ -46,5 +46,7 @@ public enum RhiFormat : byte
     /// <summary>ETC2 block compression reserved for mobile backends.</summary>
     ETC2_R8G8B8A8_UNorm = 19,
     /// <summary>ASTC 4x4 block compression reserved for mobile backends.</summary>
-    ASTC_4x4_UNorm = 20
+    ASTC_4x4_UNorm = 20,
+    /// <summary>Four normalized 10:10:10:2 unsigned channels, used by HDR10 swap chains.</summary>
+    R10G10B10A2_UNorm = 21
 }

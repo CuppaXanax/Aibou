@@ -20,7 +20,9 @@ internal sealed class PagedVisibility : IDisposable
     private readonly Vector4[] _uploadedBaseColors;
     private readonly int _cornersPerPage;
     private readonly RhiPipelineHandle _raster;
-    private readonly RhiPipelineHandle _resolve;
+    private readonly byte[] _resolveVertexShader;
+    private readonly byte[] _resolvePixelShader;
+    private RhiPipelineHandle _resolve;
 
     internal long GeometryBufferBytes => (long)_packed.Length * 16 * _pool.MaxResidentPages * _buffers.Length;
     internal int UploadedBytes { get; private set; }
@@ -47,6 +49,8 @@ internal sealed class PagedVisibility : IDisposable
         var ps = module.CompileShader(device, compiler, PagedVisibilityShader.Entries.PagePS);
         var resolveVs = module.CompileShader(device, compiler, PagedVisibilityShader.Entries.ShadeVS);
         var resolvePs = module.CompileShader(device, compiler, PagedVisibilityShader.Entries.ShadePS);
+        _resolveVertexShader = resolveVs.Bytecode;
+        _resolvePixelShader = resolvePs.Bytecode;
         try
         {
             _raster = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
@@ -57,13 +61,7 @@ internal sealed class PagedVisibility : IDisposable
                 DepthTargetFormat = RhiFormat.D32_Float, DepthMode = RhiDepthMode.ReadWriteLessEqual,
                 BindingModel = RhiBindingModel.Post, CullMode = RhiCullMode.None
             });
-            _resolve = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
-            {
-                VertexShaderBytecode = resolveVs.Bytecode, PixelShaderBytecode = resolvePs.Bytecode,
-                VertexEntryPoint = "ShadeVS", PixelEntryPoint = "ShadePS",
-                ColorTargetFormats = [device.BackBufferFormat], DepthMode = RhiDepthMode.Disabled,
-                BindingModel = RhiBindingModel.Post, CullMode = RhiCullMode.None
-            });
+            _resolve = CreateResolvePipeline();
             for (int i = 0; i < _buffers.Length; i++)
             {
                 _buffers[i] = device.CreateBuffer(new RhiBufferDesc((ulong)corners * 32,
@@ -76,6 +74,29 @@ internal sealed class PagedVisibility : IDisposable
             throw;
         }
     }
+
+    internal void RebuildOutputPipeline()
+    {
+        RhiPipelineHandle oldResolve = _resolve;
+        _resolve = CreateResolvePipeline();
+        if (oldResolve.IsValid)
+        {
+            _device.DestroyPipeline(oldResolve);
+        }
+    }
+
+    private RhiPipelineHandle CreateResolvePipeline() =>
+        _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = _resolveVertexShader,
+            PixelShaderBytecode = _resolvePixelShader,
+            VertexEntryPoint = "ShadeVS",
+            PixelEntryPoint = "ShadePS",
+            ColorTargetFormats = [_device.BackBufferFormat],
+            DepthMode = RhiDepthMode.Disabled,
+            BindingModel = RhiBindingModel.Post,
+            CullMode = RhiCullMode.None
+        });
 
     internal void Draw(RenderGraphContext ctx, VirtualizedGeometryPass pass, RhiTextureHandle visibility,
         RhiTextureHandle depth, RhiTextureHandle output, uint width, uint height)

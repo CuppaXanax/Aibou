@@ -193,6 +193,15 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
         });
     }
 
+    internal void InvalidateOutputPipeline()
+    {
+        if (_pipeline.IsValid)
+        {
+            _device.DestroyPipeline(_pipeline);
+            _pipeline = RhiPipelineHandle.Invalid;
+        }
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

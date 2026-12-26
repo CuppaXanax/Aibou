@@ -21,6 +21,8 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputFormat, RenderScene scene) : IRenderPass, IManagedPipelinePass
 {
+    private RhiFormat _outputFormat = outputFormat;
+    private RhiDisplayOutputMode _actualOutputMode = RhiDisplayOutputMode.SdrSrgb;
     public RenderPassScope Scope => RenderPassScope.PerView;
 
     private RenderGraphResourceId _hdrColor;
@@ -90,17 +92,20 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         bool usePostTarget = options.UseInternalResolution && !options.UseTemporalUpscaling;
         bool hasAfterTonemappingMaterials = HasActiveMaterials(scene.PostProcessMaterials,
             PostProcessStage.AfterTonemapping);
+        RhiFormat fxaaIntermediateFormat = _actualOutputMode == RhiDisplayOutputMode.SdrSrgb
+            ? RhiFormat.R8G8B8A8_UNorm
+            : RhiFormat.R16G16B16A16_Float;
         _backBuffer = options.UseFxaaPass
             ? builder.DeclareTransientTexture("LdrTarget", new RhiTextureDesc(builder.PostWidth,
-                builder.PostHeight, RhiFormat.R8G8B8A8_UNorm,
+                builder.PostHeight, fxaaIntermediateFormat,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "LdrTarget"))
             : usePostTarget
             ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(builder.PostWidth,
-                builder.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+                builder.PostHeight, _outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
                 DebugName: "PostTarget"))
             : hasAfterTonemappingMaterials
             ? builder.DeclareTransientTexture("PostToneMapped", new RhiTextureDesc(builder.PostWidth,
-                builder.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+                builder.PostHeight, _outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
                 DebugName: "PostToneMapped"))
             : builder.FindTexture("BackBuffer");
         _bloomColor = builder.FindTexture("BloomTexture");
@@ -134,12 +139,17 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
     }
     private IRhiDevice? _pipelineDevice;
     private RhiPipelineHandle _postPipeline;
+    private RhiTextureHandle _physicalGradeLut;
+    private int _physicalGradeLutSignature;
+    private bool _hasPhysicalGradeLutSignature;
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[PostRootConstants.WordCount];
 
     public void Initialize(RendererSubsystem renderer)
     {
         var device = renderer.RhiDevice;
+        _outputFormat = device.BackBufferFormat;
+        _actualOutputMode = device.ActualDisplayOutputMode;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var requests = RendererBuiltInShaderRequests.PostProcess(device.ShaderTarget, renderer.ShaderLibrary?.SourceProvider);
         var postVs = compiler.Compile(requests[0]);
@@ -150,6 +160,8 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
     internal void InitializeOverride(RendererSubsystem renderer, ShaderCompileResult postVs, ShaderCompileResult postPs)
     {
         var device = renderer.RhiDevice;
+        _outputFormat = device.BackBufferFormat;
+        _actualOutputMode = device.ActualDisplayOutputMode;
         _pipelineDevice = device;
         var old_postPipeline = _postPipeline;
         _postPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
@@ -157,7 +169,11 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             VertexShaderBytecode = postVs.Bytecode,
             PixelShaderBytecode = postPs.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [renderer.Options.UseFxaaPass ? RhiFormat.R8G8B8A8_UNorm : device.BackBufferFormat],
+            ColorTargetFormats = [renderer.Options.UseFxaaPass
+                ? _actualOutputMode == RhiDisplayOutputMode.SdrSrgb
+                    ? RhiFormat.R8G8B8A8_UNorm
+                    : RhiFormat.R16G16B16A16_Float
+                : device.BackBufferFormat],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Post,
@@ -181,6 +197,11 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         if (_postPipeline.IsValid)
         {
             device.DestroyPipeline(_postPipeline);
+        }
+        if (_physicalGradeLut.IsValid)
+        {
+            device.DestroyTexture(_physicalGradeLut);
+            _physicalGradeLut = RhiTextureHandle.Invalid;
         }
 
         _pipelineDevice = null;
@@ -216,6 +237,14 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             cmd.SetTexture(2, ctx.Scene.ColorGradingLut);
         }
 
+        RhiTextureHandle physicalGradeLut = usePhysicalImaging
+            ? EnsurePhysicalGradeLut(ctx.Renderer.RhiDevice, imaging!.ColorGrade)
+            : RhiTextureHandle.Invalid;
+        if (physicalGradeLut.IsValid)
+        {
+            cmd.SetTexture(3, physicalGradeLut);
+        }
+
         var rc = new PostRootConstants
         {
             HdrTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(hdrTarget).Index,
@@ -229,7 +258,9 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
                 (ctx.Scene.RetroPostMode == 2u ? 32u : 0u) |
                 (ctx.Scene.Retro3dfx22BitFilter && ctx.Scene.RetroPostMode == 1u ? 64u : 0u),
             TonemapMode = (uint)ctx.Scene.Tonemap,
-            OutputEncoding = (uint)ctx.Scene.OutputEncoding,
+            OutputEncoding = usePhysicalImaging
+                ? (uint)ctx.Renderer.RhiDevice.ActualDisplayOutputMode
+                : (uint)ctx.Scene.OutputEncoding,
             BloomTextureIndex = bloomTexture.IsValid ? ctx.Renderer.RhiDevice.GetBindlessIndex(bloomTexture).Index : uint.MaxValue,
             BloomIntensity = bloomTexture.IsValid ? ctx.Scene.BloomIntensity : 0f,
             ColorGradingLutIndex = ctx.Scene.ColorGradingLut.IsValid ? ctx.Renderer.RhiDevice.GetBindlessIndex(ctx.Scene.ColorGradingLut).Index : uint.MaxValue,
@@ -238,20 +269,26 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             FrameIndex = (uint)ctx.FrameIndex,
             ColorBlindMode = (uint)ctx.Scene.ColorBlindMode,
             ColorBlindStrength = ctx.Scene.ColorBlindStrength,
-            TonemapSlope = ctx.Scene.TonemapSettings.Slope,
-            TonemapToe = ctx.Scene.TonemapSettings.Toe,
+            TonemapSlope = usePhysicalImaging
+                ? imaging!.DisplayCalibration.PaperWhiteNits
+                : ctx.Scene.TonemapSettings.Slope,
+            TonemapToe = usePhysicalImaging
+                ? imaging!.DisplayCalibration.PeakLuminanceNits
+                : ctx.Scene.TonemapSettings.Toe,
             TonemapShoulder = ctx.Scene.TonemapSettings.Shoulder,
             TonemapBlackClip = ctx.Scene.TonemapSettings.BlackClip,
             TonemapWhiteClip = ctx.Scene.TonemapSettings.WhiteClip,
             TonemapSaturation = ctx.Scene.TonemapSettings.Saturation,
             TonemapContrast = ctx.Scene.TonemapSettings.Contrast,
             TonemapPadding = 0,
-            TonemapTint = ctx.Scene.TonemapSettings.Tint,
+            TonemapTint = usePhysicalImaging
+                ? imaging!.DisplayCalibration.CalibrationGains
+                : ctx.Scene.TonemapSettings.Tint,
             TonemapTailPadding = 0,
             ImagingFlags = (usePhysicalImaging ? 1u : 0u) | (showFalseColor ? 2u : 0u),
             PhysicalExposure = physicalExposure,
-            ImagingAlignmentPadding0 = 0,
-            ImagingAlignmentPadding1 = 0,
+            LocalExposureStrength = usePhysicalImaging ? imaging!.LocalExposureStrength : 0f,
+            LocalExposureRadiusPixels = usePhysicalImaging ? imaging!.LocalExposureRadiusPixels : 0f,
             WhiteBalanceGains = usePhysicalImaging
                 ? imaging!.WhiteBalanceGains
                 : Vector3.One,
@@ -259,12 +296,45 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             FalseColorMinimumEv = imaging is not null ? (float)imaging.FalseColorMinimumEv : -8f,
             FalseColorMaximumEv = imaging is not null ? (float)imaging.FalseColorMaximumEv : 8f,
             PhysicalLuminanceUnit = (uint)PhysicalLuminanceUnit.CandelaPerSquareMetre,
-            ImagingPadding2 = 0
+            PhysicalGradeLutIndex = physicalGradeLut.IsValid
+                ? ctx.Renderer.RhiDevice.GetBindlessIndex(physicalGradeLut).Index
+                : uint.MaxValue
         };
         MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, PostRootConstants.WordCount));
         cmd.DrawInstanced(3);
         ctx.Renderer.IncrementDrawCalls();
+    }
+
+    private RhiTextureHandle EnsurePhysicalGradeLut(IRhiDevice device, PhysicalColorGrade grade)
+    {
+        if (PhysicalColorGradeLut.IsIdentity(grade))
+        {
+            return RhiTextureHandle.Invalid;
+        }
+
+        int signature = PhysicalColorGradeLut.GetSignature(grade);
+        if (_hasPhysicalGradeLutSignature && signature == _physicalGradeLutSignature)
+        {
+            return _physicalGradeLut;
+        }
+
+        Half[] pixels = PhysicalColorGradeLut.BuildPixels(grade);
+        if (!_physicalGradeLut.IsValid)
+        {
+            _physicalGradeLut = device.CreateTexture(new RhiTextureDesc(
+                (uint)PhysicalColorGradeLut.Width,
+                (uint)PhysicalColorGradeLut.Height,
+                RhiFormat.R16G16B16A16_Float,
+                RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
+                DebugName: "PhysicalColorGradeLut"));
+        }
+        device.UploadTextureMip(_physicalGradeLut, MemoryMarshal.AsBytes(pixels.AsSpan()),
+            (uint)PhysicalColorGradeLut.Width, (uint)PhysicalColorGradeLut.Height, 0);
+        device.FlushTextureUploads();
+        _physicalGradeLutSignature = signature;
+        _hasPhysicalGradeLutSignature = true;
+        return _physicalGradeLut;
     }
 
 }

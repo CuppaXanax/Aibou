@@ -24,6 +24,9 @@ internal sealed unsafe partial class VulkanNative : IDisposable
     }
 
     internal const uint ApiVersion13 = (1u << 22) | (3u << 12);
+    internal const uint ColorSpaceSrgbNonlinear = 0;
+    internal const uint ColorSpaceExtendedSrgbLinear = 1000104002;
+    internal const uint ColorSpaceHdr10St2084 = 1000104008;
     internal const uint StructureApplicationInfo = 0;
     internal const uint StructureInstanceCreateInfo = 1;
     internal const uint StructureDeviceQueueCreateInfo = 2;

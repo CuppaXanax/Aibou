@@ -18,6 +18,7 @@ namespace Aibou.Rendering.Passes;
 /// <summary>Filters the display-encoded LDR target after HDR effects are applied once.</summary>
 internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) : IRenderPass, IManagedPipelinePass
 {
+    private RhiDisplayOutputMode _actualOutputMode = RhiDisplayOutputMode.SdrSrgb;
     public RenderPassScope Scope => RenderPassScope.PerView;
 
     private RenderGraphResourceId _source;
@@ -71,6 +72,7 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
     public void Initialize(RendererSubsystem renderer)
     {
         var device = renderer.RhiDevice;
+        _actualOutputMode = device.ActualDisplayOutputMode;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_fxaaPipeline = _fxaaPipeline;
@@ -123,7 +125,8 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
         {
             LdrTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(ldr).Index,
             Enabled = ctx.Renderer.Options.DebugView == LightingDebugView.None && ctx.Scene.RetroDitherLevels <= 0f
-                && ctx.Scene.OutputEncoding == OutputEncoding.Srgb ? 1u : 0u
+                && ctx.Scene.OutputEncoding == OutputEncoding.Srgb
+                && _actualOutputMode == RhiDisplayOutputMode.SdrSrgb ? 1u : 0u
         };
         MemoryMarshal.Cast<FxaaRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref constants, 1))
             .CopyTo(_rootConstScratch);
