@@ -11,6 +11,12 @@ public sealed class RendererQualitySelection
         ulong estimatedMemoryBytes,
         ulong estimatedBandwidthBytesPerFrame,
         ulong memoryBudgetBytes,
+        ulong bandwidthBudgetBytesPerSecond,
+        bool memoryBudgetMet,
+        bool bandwidthBudgetMet,
+        float maximumRenderScale,
+        string presetSelectionReason,
+        IReadOnlyList<string> unmetBudgetReasons,
         IReadOnlyList<RendererFeatureSelection> features)
     {
         Preset = preset;
@@ -21,10 +27,16 @@ public sealed class RendererQualitySelection
             ? ulong.MaxValue
             : estimatedBandwidthBytesPerFrame * 60;
         MemoryBudgetBytes = memoryBudgetBytes;
+        BandwidthBudgetBytesPerSecond = bandwidthBudgetBytesPerSecond;
+        MemoryBudgetMet = memoryBudgetMet;
+        BandwidthBudgetMet = bandwidthBudgetMet;
+        MaximumRenderScale = maximumRenderScale;
+        PresetSelectionReason = presetSelectionReason;
+        UnmetBudgetReasons = unmetBudgetReasons;
         Features = features;
     }
 
-    /// <summary>Gets the explicitly selected quality preset.</summary>
+    /// <summary>Gets the effective quality preset selected explicitly or automatically.</summary>
     public RendererQualityPreset Preset { get; }
     /// <summary>Gets the classified device and its performance estimates.</summary>
     public RhiDeviceClassification Device { get; }
@@ -36,6 +48,20 @@ public sealed class RendererQualitySelection
     public ulong EstimatedBandwidthBytesPerSecond { get; }
     /// <summary>Gets the active budget, or zero when no budget is known or configured.</summary>
     public ulong MemoryBudgetBytes { get; }
+    /// <summary>Gets the estimated bandwidth ceiling in bytes per second, or zero when no budget is active.</summary>
+    public ulong BandwidthBudgetBytesPerSecond { get; }
+    /// <summary>Gets whether the resident-memory estimate satisfies its active budget.</summary>
+    public bool MemoryBudgetMet { get; }
+    /// <summary>Gets whether estimated render-target traffic satisfies its active budget.</summary>
+    public bool BandwidthBudgetMet { get; }
+    /// <summary>Gets whether all configured or profile-derived budgets are satisfied.</summary>
+    public bool BudgetsMet => MemoryBudgetMet && BandwidthBudgetMet;
+    /// <summary>Gets the maximum render scale retained by quality and budget selection.</summary>
+    public float MaximumRenderScale { get; }
+    /// <summary>Gets why the selected preset was chosen.</summary>
+    public string PresetSelectionReason { get; }
+    /// <summary>Gets explanations for active budgets that could not be met at the minimum supported render resolution.</summary>
+    public IReadOnlyList<string> UnmetBudgetReasons { get; }
     /// <summary>Gets the effective feature selections with support and budget reasons.</summary>
     public IReadOnlyList<RendererFeatureSelection> Features { get; }
 }

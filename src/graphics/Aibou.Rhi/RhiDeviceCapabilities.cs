@@ -43,6 +43,9 @@ public readonly record struct RhiDeviceCapabilities(
     /// <summary>Gets the host-visible/device-local memory topology reported by the backend, or <see cref="RhiMemoryTopology.Unknown"/> when unavailable.</summary>
     public RhiMemoryTopology MemoryTopology { get; init; }
 
+    /// <summary>Optional ceiling applied only to the coarse quality classification.</summary>
+    public RhiDeviceClass? MaximumClassification { get; init; }
+
     /// <summary>Gets a value indicating whether hardware inline ray-tracing queries and acceleration structures are supported.</summary>
     public bool SupportsRayTracing => RayTracingTier >= 1;
 
@@ -87,9 +90,38 @@ public readonly record struct RhiDeviceCapabilities(
             MaxTextureSampleCount = Limit(MaxTextureSampleCount, limits.MaxTextureSampleCount),
             SupportsTextureCompressionBc = SupportsTextureCompressionBc && limits.SupportsTextureCompressionBc,
             SupportsOutOfPassTextureClear = SupportsOutOfPassTextureClear && limits.SupportsOutOfPassTextureClear,
+            MaximumClassification = LowerClassCeiling(MaximumClassification, limits.MaximumDeviceClass),
             ShaderTarget = target
         };
     }
+
+    private static RhiDeviceClass? LowerClassCeiling(RhiDeviceClass? current, RhiDeviceClass? requested)
+    {
+        if (requested is null)
+        {
+            return current;
+        }
+        if (!Enum.IsDefined(requested.Value) || requested == RhiDeviceClass.Software)
+        {
+            throw new ArgumentOutOfRangeException(nameof(requested));
+        }
+        if (current is null || current == RhiDeviceClass.Software)
+        {
+            return current == RhiDeviceClass.Software ? current : requested;
+        }
+        return ClassRank(current.Value) <= ClassRank(requested.Value) ? current : requested;
+    }
+
+    private static int ClassRank(RhiDeviceClass value) => value switch
+    {
+        RhiDeviceClass.Unknown => 0,
+        RhiDeviceClass.Mobile => 1,
+        RhiDeviceClass.Integrated => 2,
+        RhiDeviceClass.Discrete => 3,
+        RhiDeviceClass.HighPerformance => 4,
+        RhiDeviceClass.Software => -1,
+        _ => throw new ArgumentOutOfRangeException(nameof(value))
+    };
 
     private static int Limit(int actual, int maximum) => maximum > 0 ? System.Math.Min(actual, maximum) : actual;
     private static uint Limit(uint actual, uint maximum) => maximum > 0 ? System.Math.Min(actual, maximum) : actual;

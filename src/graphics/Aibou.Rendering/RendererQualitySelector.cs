@@ -4,6 +4,9 @@ namespace Aibou.Rendering;
 
 internal static class RendererQualitySelector
 {
+    private const uint MinimumRenderWidth = 320;
+    private const uint MinimumRenderHeight = 180;
+
     internal static RendererQualitySelection Select(
         RendererOptions options,
         RhiDeviceCapabilities capabilities,
@@ -11,9 +14,39 @@ internal static class RendererQualitySelector
         bool hasShaderCompiler)
     {
         RhiDeviceClassification device = capabilities.Classification;
+        string presetReason = "The profile was selected explicitly.";
+        if (options.QualityPreset == RendererQualityPreset.Automatic)
+        {
+            RendererQualityPreset selected = device.DeviceClass switch
+            {
+                RhiDeviceClass.Discrete or RhiDeviceClass.HighPerformance => RendererQualityPreset.Desktop,
+                _ => RendererQualityPreset.Mobile
+            };
+            presetReason = selected == RendererQualityPreset.Desktop
+                ? $"Selected desktop quality because the effective device class is {device.DeviceClass}."
+                : $"Selected conservative mobile quality because the effective device class is {device.DeviceClass}.";
+            if (selected == RendererQualityPreset.Desktop)
+            {
+                options.UseDesktopQuality();
+            }
+            else
+            {
+                options.UseMobileQuality();
+            }
+        }
+        else if (options.QualityPreset == RendererQualityPreset.None)
+        {
+            presetReason = "No quality profile was opted in.";
+        }
+
         ulong budget = options.GpuMemoryBudgetBytes != 0
             ? options.GpuMemoryBudgetBytes
             : options.QualityPreset == RendererQualityPreset.None ? 0 : device.RecommendedGpuMemoryBudgetBytes;
+        ulong bandwidthBudget = options.GpuBandwidthBudgetBytesPerSecond != 0
+            ? options.GpuBandwidthBudgetBytesPerSecond
+            : options.QualityPreset == RendererQualityPreset.None || device.EstimatedMemoryBandwidthBytesPerSecond == 0
+                ? 0
+                : device.EstimatedMemoryBandwidthBytesPerSecond * 3 / 4;
         List<RendererFeatureSelection> decisions = [];
         Dictionary<string, string> reasons = new(StringComparer.Ordinal);
 
@@ -72,43 +105,80 @@ internal static class RendererQualitySelector
             reasons["Hybrid reflections"] = "Fell back to screen-space reflections because the hybrid path requires HLSL Shader Model 6.6, bindless resources, and a shader compiler.";
         }
 
-        if (budget > 0)
+        bool resolutionBudgetDowngrade = false;
+        while ((budget > 0 && EstimateMemory(options) > budget) ||
+               (bandwidthBudget > 0 && EstimateBandwidthPerSecond(options) > bandwidthBudget))
         {
-            while (EstimateMemory(options) > budget)
+            bool memoryExceeded = budget > 0 && EstimateMemory(options) > budget;
+            bool bandwidthExceeded = bandwidthBudget > 0 && EstimateBandwidthPerSecond(options) > bandwidthBudget;
+            bool changed = false;
+            foreach ((string name, Action downgrade) in GetBudgetDowngrades(options))
             {
-                bool changed = false;
-                foreach ((string name, Action downgrade) in GetBudgetDowngrades(options))
+                if (reasons.ContainsKey(name) || !IsEnabled(options, name))
                 {
-                    if (reasons.ContainsKey(name) || !IsEnabled(options, name))
-                    {
-                        continue;
-                    }
-
-                    downgrade();
-                    reasons[name] = $"Reduced to fit the estimated GPU memory budget of {budget:N0} bytes.";
-                    changed = true;
-                    break;
+                    continue;
                 }
 
-                if (!changed)
-                {
-                    break;
-                }
+                downgrade();
+                reasons[name] = memoryExceeded && bandwidthExceeded
+                    ? "Reduced to fit the active GPU-memory and bandwidth budgets."
+                    : memoryExceeded
+                        ? $"Reduced to fit the estimated GPU-memory budget of {budget:N0} bytes."
+                        : $"Reduced to fit the estimated bandwidth budget of {bandwidthBudget:N0} bytes per second.";
+                changed = true;
+                break;
             }
 
-            uint previousWidth = options.InternalWidth;
-            uint previousHeight = options.InternalHeight;
-            while (EstimateMemory(options) > budget &&
-                   options.UseInternalResolution &&
-                   options.InternalWidth > 320 && options.InternalHeight > 180)
+            if (changed)
             {
-                options.InternalWidth = System.Math.Max(320u, options.InternalWidth * 3 / 4);
-                options.InternalHeight = System.Math.Max(180u, options.InternalHeight * 3 / 4);
+                continue;
             }
-            if (options.InternalWidth != previousWidth || options.InternalHeight != previousHeight)
+
+            uint previousWidth = options.RenderWidth;
+            uint previousHeight = options.RenderHeight;
+            uint minimumWidth = System.Math.Min(MinimumRenderWidth, options.Width);
+            uint minimumHeight = System.Math.Min(MinimumRenderHeight, options.Height);
+            uint nextWidth = System.Math.Max(System.Math.Min(previousWidth, minimumWidth), previousWidth * 3 / 4);
+            uint nextHeight = System.Math.Max(System.Math.Min(previousHeight, minimumHeight), previousHeight * 3 / 4);
+            if (nextWidth == previousWidth && nextHeight == previousHeight)
             {
-                reasons["Render resolution"] = "Reduced to 75% steps to fit the estimated GPU memory budget.";
+                break;
             }
+            options.InternalWidth = nextWidth;
+            options.InternalHeight = nextHeight;
+            resolutionBudgetDowngrade = true;
+            reasons["Render resolution"] = "Reduced in 75% steps from the configured output resolution to fit active GPU budgets.";
+        }
+
+        ulong estimatedMemory = EstimateMemory(options);
+        ulong estimatedBandwidthPerFrame = EstimateBandwidthPerFrame(options);
+        bool memoryMet = budget == 0 || estimatedMemory <= budget;
+        ulong estimatedBandwidthPerSecond = EstimateBandwidthPerSecond(options);
+        bool bandwidthMet = bandwidthBudget == 0 || estimatedBandwidthPerSecond <= bandwidthBudget;
+        List<string> unmetBudgets = [];
+        if (!memoryMet)
+        {
+            unmetBudgets.Add($"Estimated GPU memory {estimatedMemory:N0} bytes exceeds the {budget:N0}-byte budget.");
+        }
+        if (!bandwidthMet)
+        {
+            unmetBudgets.Add($"Estimated bandwidth {estimatedBandwidthPerSecond:N0} bytes/second exceeds the {bandwidthBudget:N0}-byte/second budget.");
+        }
+        if (options.QualityPreset != RendererQualityPreset.None && options.UseInternalResolution)
+        {
+            options.QualityResolutionScaleCap = System.Math.Min(
+                (float)options.RenderWidth / options.Width,
+                (float)options.RenderHeight / options.Height);
+        }
+        else if (resolutionBudgetDowngrade)
+        {
+            options.QualityResolutionScaleCap = System.Math.Min(
+                (float)options.RenderWidth / options.Width,
+                (float)options.RenderHeight / options.Height);
+        }
+        else
+        {
+            options.QualityResolutionScaleCap = 1f;
         }
 
         AddDecision(decisions, "Sky", options.EnableSky, reasons);
@@ -132,10 +202,12 @@ internal static class RendererQualitySelector
             decisions.Add(new RendererFeatureSelection(
                 $"Render resolution: {options.RenderWidth}x{options.RenderHeight}", true, resolutionReason));
         }
+        decisions.Add(new RendererFeatureSelection("Quality preset", options.QualityPreset != RendererQualityPreset.None, presetReason));
 
         return new RendererQualitySelection(
-            options.QualityPreset, device, EstimateMemory(options), EstimateBandwidthPerFrame(options),
-            budget, Array.AsReadOnly(decisions.ToArray()));
+            options.QualityPreset, device, estimatedMemory, estimatedBandwidthPerFrame,
+            budget, bandwidthBudget, memoryMet, bandwidthMet, options.QualityResolutionScaleCap,
+            presetReason, Array.AsReadOnly(unmetBudgets.ToArray()), Array.AsReadOnly(decisions.ToArray()));
     }
 
     private static ulong EstimateBandwidthPerFrame(RendererOptions options)
@@ -184,6 +256,9 @@ internal static class RendererQualitySelector
         }
         return SaturatingMultiply(SaturatingMultiply(pixels, bytesPerPixel), System.Math.Max(1u, options.MsaaSampleCount));
     }
+
+    private static ulong EstimateBandwidthPerSecond(RendererOptions options) =>
+        SaturatingMultiply(EstimateBandwidthPerFrame(options), 60);
 
     internal static ulong EstimateMemory(RendererOptions options)
     {

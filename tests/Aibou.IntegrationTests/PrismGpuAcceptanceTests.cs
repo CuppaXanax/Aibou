@@ -64,6 +64,43 @@ public sealed class PrismGpuAcceptanceTests
 
     [Theory]
     [InlineData("d3d12")]
+    [InlineData("mesa")]
+    public void ConstrainedAutomaticQualityRendersBudgetedFrameAndKeepsResolutionCeiling(string backend)
+    {
+        const uint width = 640;
+        const uint height = 360;
+        using IAibouHost host = CreateAvailableHost(
+            backend,
+            width,
+            height,
+            options =>
+            {
+                options.GpuBandwidthBudgetBytesPerSecond = 1_500_000_000;
+                options.UseAutomaticQuality().ConstrainDeviceCapabilities(RhiDeviceCapabilityLimits.Mobile);
+            });
+        host.Start();
+        RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        PrismGpuFixture.ConfigureCamera(renderer, width, height);
+
+        Assert.Equal(RendererQualityPreset.Mobile, renderer.QualitySelection.Preset);
+        Assert.True(renderer.QualitySelection.BandwidthBudgetMet);
+        Assert.True(renderer.QualitySelection.MaximumRenderScale < 1f);
+        Assert.True(renderer.Options.RenderWidth < renderer.Options.Width);
+        Assert.Equal(width, renderer.Options.Width);
+        Assert.Equal(height, renderer.Options.Height);
+
+        renderer.UpdateDynamicResolution(8);
+        Assert.True(renderer.Options.RenderWidth <= (uint)MathF.Round(width * renderer.QualitySelection.MaximumRenderScale));
+        renderer.RequestHdrCapture();
+        host.RunFrames(1);
+
+        Assert.True(renderer.CapturedHdrWidth > 0);
+        Assert.True(renderer.CapturedHdrHeight > 0);
+        Assert.Equal(checked((int)(renderer.CapturedHdrWidth * renderer.CapturedHdrHeight * 4)), renderer.CapturedHdrRgba.Length);
+    }
+
+    [Theory]
+    [InlineData("d3d12")]
     [InlineData("vulkan")]
     public void ProgrammableLambertianPointLight_CalibratesInverseSquareAndExposureStops(string backend)
     {
@@ -739,15 +776,28 @@ public sealed class PrismGpuAcceptanceTests
         return new HdrEnvironment(width, height, pixels);
     }
 
-    private IAibouHost CreateAvailableHost(string backend, uint width, uint height)
+    private IAibouHost CreateAvailableHost(
+        string backend,
+        uint width,
+        uint height,
+        Action<RendererOptions>? configure = null)
     {
-        (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
+        bool mesa = backend == "mesa";
+        string actualBackend = mesa ? "vulkan" : backend;
+        (bool available, string detail) = mesa
+            ? PrismGpuFixture.ProbeMesaVulkanBackend()
+            : PrismGpuFixture.ProbeBackend(actualBackend);
         _output.WriteLine($"Backend {backend}: {(available ? "available" : "unavailable")} — {detail}");
         if (!available)
         {
             throw Xunit.Sdk.SkipException.ForSkip($"{backend} unavailable: {detail}");
         }
 
-        return PrismGpuFixture.CreateHost(backend, width, height);
+        return PrismGpuFixture.CreateHost(
+            actualBackend,
+            width,
+            height,
+            configure,
+            adapterPreference: mesa ? RhiAdapterPreference.Software : RhiAdapterPreference.Default);
     }
 }

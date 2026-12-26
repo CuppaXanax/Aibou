@@ -27,11 +27,26 @@ public readonly record struct RhiDeviceClassification(
             _ => RhiDeviceClass.Unknown
         };
 
+        if (capabilities.MaximumClassification is { } maximum &&
+            deviceClass != RhiDeviceClass.Unknown &&
+            ClassRank(deviceClass) > ClassRank(maximum))
+        {
+            deviceClass = maximum;
+        }
+
         ulong budget = memory == 0
             ? deviceClass == RhiDeviceClass.Unknown ? 0 : 512UL * 1024 * 1024
             : capabilities.MemoryTopology == RhiMemoryTopology.Discrete
                 ? memory - memory / 4
                 : memory / 4;
+        ulong classBudgetCeiling = deviceClass switch
+        {
+            RhiDeviceClass.Mobile => 512UL * 1024 * 1024,
+            RhiDeviceClass.Integrated => 2UL * 1024 * 1024 * 1024,
+            RhiDeviceClass.Discrete => 4UL * 1024 * 1024 * 1024,
+            _ => ulong.MaxValue
+        };
+        budget = System.Math.Min(budget, classBudgetCeiling);
         ulong bandwidth = deviceClass switch
         {
             RhiDeviceClass.Mobile => 24UL * 1024 * 1024 * 1024,
@@ -42,4 +57,15 @@ public readonly record struct RhiDeviceClassification(
         };
         return new(deviceClass, budget, bandwidth, budget != 0 || bandwidth != 0);
     }
+
+    private static int ClassRank(RhiDeviceClass value) => value switch
+    {
+        RhiDeviceClass.Unknown => 0,
+        RhiDeviceClass.Mobile => 1,
+        RhiDeviceClass.Integrated => 2,
+        RhiDeviceClass.Discrete => 3,
+        RhiDeviceClass.HighPerformance => 4,
+        RhiDeviceClass.Software => -1,
+        _ => throw new ArgumentOutOfRangeException(nameof(value))
+    };
 }

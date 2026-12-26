@@ -16,6 +16,8 @@ explicit opt-ins:
 var options = new RendererOptions()
     .UseMobileQuality(); // lower internal resolution and smaller effects
 // Or: new RendererOptions().UseDesktopQuality();
+// Or opt in to a profile selected after device classification:
+// new RendererOptions().UseAutomaticQuality();
 ```
 
 The mobile and desktop methods are fluent starting configurations. When the
@@ -28,11 +30,24 @@ the per-second estimate uses 60 frames/second. These deliberately conservative
 estimates are intended to choose quality tiers, not replace backend allocation
 accounting.
 
-Set `GpuMemoryBudgetBytes` to override the profile's recommended budget. When a
+`UseAutomaticQuality()` chooses desktop quality for discrete and high-performance
+classes. Integrated, mobile, unknown, and software classifications use the
+conservative mobile profile. This is opt-in; plain `RendererOptions` retain
+existing defaults. Capability constraints are applied before this decision.
+The mobile constraint also sets a mobile ceiling on the quality classification
+without changing reported memory topology or granting hardware features.
+
+Set `GpuMemoryBudgetBytes` and/or `GpuBandwidthBudgetBytesPerSecond` to enforce
+application budgets. With a profile, omitted budgets use conservative device
+estimates (75% of estimated render-target bandwidth for headroom). When either
 budget is exceeded, optional GI, ray tracing, atmospheric/reflection/post
-effects, shadow resolutions, and internal render resolution are downgraded in
-a deterministic order. If no profile or explicit budget is selected, the
-renderer preserves existing settings.
+effects, shadow resolutions, and render resolution are downgraded in a
+deterministic order. Resolution scaling can start from full output resolution;
+output dimensions remain unchanged. `QualitySelection.BudgetsMet` and
+`UnmetBudgetReasons` report budgets that remain unsatisfied at the minimum
+render resolution. `MaximumRenderScale` is also the dynamic-resolution ceiling,
+so recovery cannot undo profile- or budget-driven scaling. If no profile or
+explicit budget is selected, the renderer preserves existing settings.
 
 For lower-capability path testing, `ConstrainDeviceCapabilities` accepts
 `RhiDeviceCapabilityLimits`. The renderer uses the intersection of those

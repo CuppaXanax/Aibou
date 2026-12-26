@@ -63,6 +63,108 @@ public sealed class RendererQualitySelectionTests
         Assert.Equal(2048u, desktop.ShadowMapSize);
     }
 
+    [Theory]
+    [InlineData(RhiDeviceClass.Unknown, RendererQualityPreset.Mobile)]
+    [InlineData(RhiDeviceClass.Software, RendererQualityPreset.Mobile)]
+    [InlineData(RhiDeviceClass.Mobile, RendererQualityPreset.Mobile)]
+    [InlineData(RhiDeviceClass.Integrated, RendererQualityPreset.Mobile)]
+    [InlineData(RhiDeviceClass.Discrete, RendererQualityPreset.Desktop)]
+    [InlineData(RhiDeviceClass.HighPerformance, RendererQualityPreset.Desktop)]
+    public void AutomaticProfileUsesConservativeClassificationFallback(
+        RhiDeviceClass deviceClass,
+        RendererQualityPreset expectedPreset)
+    {
+        var capabilities = deviceClass switch
+        {
+            RhiDeviceClass.Unknown => new RhiDeviceCapabilities("Unknown", 0, false, 0, 0, 0, 0, 0, false, false),
+            RhiDeviceClass.Software => new RhiDeviceCapabilities("Software", 0, true, 6, 6, 0, 0, 0, true, false),
+            RhiDeviceClass.Mobile => new RhiDeviceCapabilities("Mobile", 2UL * 1024 * 1024 * 1024, false, 6, 6, 0, 0, 0, true, false)
+            {
+                MemoryTopology = RhiMemoryTopology.Unified
+            },
+            RhiDeviceClass.Integrated => new RhiDeviceCapabilities("Integrated", 8UL * 1024 * 1024 * 1024, false, 6, 6, 0, 0, 0, true, false)
+            {
+                MemoryTopology = RhiMemoryTopology.Unified
+            },
+            RhiDeviceClass.Discrete => new RhiDeviceCapabilities("Discrete", 4UL * 1024 * 1024 * 1024, false, 6, 6, 0, 0, 0, true, false)
+            {
+                MemoryTopology = RhiMemoryTopology.Discrete
+            },
+            _ => new RhiDeviceCapabilities("High performance", 8UL * 1024 * 1024 * 1024, false, 6, 6, 0, 0, 0, true, false)
+            {
+                MemoryTopology = RhiMemoryTopology.Discrete
+            }
+        };
+        var options = new RendererOptions { Width = 640, Height = 360 }.UseAutomaticQuality();
+
+        RendererQualitySelection selection = RendererQualitySelector.Select(
+            options, capabilities, hasRayTracingInterface: false, hasShaderCompiler: false);
+
+        Assert.Equal(expectedPreset, selection.Preset);
+        Assert.Contains(deviceClass.ToString(), selection.PresetSelectionReason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MobileClassificationCeilingDrivesAutomaticPresetWithoutChangingHardwareFacts()
+    {
+        var hardware = new RhiDeviceCapabilities(
+            "Discrete", 8UL * 1024 * 1024 * 1024, false, 6, 6, 2, 1, 1, true, true)
+        {
+            MemoryTopology = RhiMemoryTopology.Discrete
+        };
+        RhiDeviceCapabilities constrained = hardware.Constrain(RhiDeviceCapabilityLimits.Mobile);
+        var options = new RendererOptions().UseAutomaticQuality();
+
+        RendererQualitySelection selection = RendererQualitySelector.Select(
+            options, constrained, hasRayTracingInterface: true, hasShaderCompiler: true);
+
+        Assert.Equal(RhiDeviceClass.Mobile, selection.Device.DeviceClass);
+        Assert.True(selection.Device.RecommendedGpuMemoryBudgetBytes <= 512UL * 1024 * 1024);
+        Assert.Equal(RendererQualityPreset.Mobile, selection.Preset);
+        Assert.Equal(RhiMemoryTopology.Discrete, constrained.MemoryTopology);
+        Assert.False(constrained.SupportsRayTracing);
+    }
+
+    [Fact]
+    public void BandwidthBudgetScalesFromFullOutputAndReportsUnmetFloor()
+    {
+        static RendererOptions MinimalOptions(ulong budget) => new()
+        {
+            Width = 640,
+            Height = 360,
+            EnableSky = false,
+            EnableSsao = false,
+            EnableProbeGi = false,
+            EnableSsr = false,
+            EnableHybridReflections = false,
+            EnableTaa = false,
+            EnableBloom = false,
+            EnableAtmosphere = false,
+            EnableRayTracedShadows = false,
+            EnableRayTracedReflections = false,
+            EnableClusteredLighting = false,
+            EnableDynamicLighting = false,
+            GpuBandwidthBudgetBytesPerSecond = budget
+        };
+        var capabilities = new RhiDeviceCapabilities("Budget test", 0, false, 6, 6, 0, 0, 0, true, false);
+
+        var feasibleOptions = MinimalOptions(250_000_000);
+        RendererQualitySelection feasible = RendererQualitySelector.Select(
+            feasibleOptions, capabilities, hasRayTracingInterface: false, hasShaderCompiler: false);
+        Assert.True(feasibleOptions.UseInternalResolution);
+        Assert.True(feasible.BandwidthBudgetMet);
+        Assert.True(feasible.MaximumRenderScale < 1f);
+        Assert.Equal(640u, feasibleOptions.Width);
+
+        var impossibleOptions = MinimalOptions(1_000_000);
+        RendererQualitySelection impossible = RendererQualitySelector.Select(
+            impossibleOptions, capabilities, hasRayTracingInterface: false, hasShaderCompiler: false);
+        Assert.False(impossible.BandwidthBudgetMet);
+        Assert.False(impossible.BudgetsMet);
+        Assert.NotEmpty(impossible.UnmetBudgetReasons);
+        Assert.True(impossibleOptions.UseInternalResolution);
+    }
+
     [Fact]
     public void DesktopProfileFallsBackAndDowngradesAgainstAnExplicitMemoryBudget()
     {

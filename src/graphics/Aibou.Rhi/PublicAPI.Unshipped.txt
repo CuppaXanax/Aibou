@@ -368,6 +368,8 @@ Aibou.Rhi.RhiDeviceCapabilities.SupportsTextureCompressionBc.init -> void
 Aibou.Rhi.RhiDeviceCapabilities.SupportsOutOfPassTextureClear.get -> bool
 Aibou.Rhi.RhiDeviceCapabilities.MemoryTopology.get -> Aibou.Rhi.RhiMemoryTopology
 Aibou.Rhi.RhiDeviceCapabilities.MemoryTopology.init -> void
+Aibou.Rhi.RhiDeviceCapabilities.MaximumClassification.get -> Aibou.Rhi.RhiDeviceClass?
+Aibou.Rhi.RhiDeviceCapabilities.MaximumClassification.init -> void
 Aibou.Rhi.RhiMemoryTopology
 Aibou.Rhi.RhiMemoryTopology.Discrete = 2 -> Aibou.Rhi.RhiMemoryTopology
 Aibou.Rhi.RhiMemoryTopology.Unified = 1 -> Aibou.Rhi.RhiMemoryTopology
@@ -1184,6 +1186,8 @@ Aibou.Rhi.RhiDeviceCapabilityLimits.BindlessTier.get -> int
 Aibou.Rhi.RhiDeviceCapabilityLimits.BindlessTier.init -> void
 Aibou.Rhi.RhiDeviceCapabilityLimits.DedicatedVideoMemoryBytes.get -> ulong
 Aibou.Rhi.RhiDeviceCapabilityLimits.DedicatedVideoMemoryBytes.init -> void
+Aibou.Rhi.RhiDeviceCapabilityLimits.MaximumDeviceClass.get -> Aibou.Rhi.RhiDeviceClass?
+Aibou.Rhi.RhiDeviceCapabilityLimits.MaximumDeviceClass.init -> void
 Aibou.Rhi.RhiDeviceCapabilityLimits.MaxColorAttachments.get -> int
 Aibou.Rhi.RhiDeviceCapabilityLimits.MaxColorAttachments.init -> void
 Aibou.Rhi.RhiDeviceCapabilityLimits.MaxTextureSampleCount.get -> uint

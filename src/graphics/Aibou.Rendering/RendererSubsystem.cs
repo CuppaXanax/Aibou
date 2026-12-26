@@ -55,7 +55,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private ScreenViewOutputClearPass? _screenViewOutputClearPass;
     private ScreenViewCompositePass? _screenViewCompositePass;
     private readonly HdrCapturePass _hdrCapturePass = new();
-    private readonly DynamicResolutionController _resolution = new();
+    private readonly DynamicResolutionController _resolution;
     private bool _hdrCapturePassAttached;
     private int _hdrCaptureRequested;
     private ResourceInspectionRequest? _pendingResourceInspection;
@@ -365,6 +365,9 @@ public sealed class RendererSubsystem : IEngineSubsystem
             : device.Capabilities;
         _qualitySelection = RendererQualitySelector.Select(
             options, _effectiveCapabilities, device is IRhiRayTracingCapability, compiler is not null);
+        _resolution = new DynamicResolutionController(
+            minimumScale: System.Math.Min(0.5, _qualitySelection.MaximumRenderScale),
+            maximumScale: _qualitySelection.MaximumRenderScale);
         options.Validate();
         if (options.MsaaSampleCount > _effectiveCapabilities.MaxTextureSampleCount)
         {

@@ -27,6 +27,8 @@ public readonly record struct RhiDeviceCapabilityLimits
     public bool SupportsOutOfPassTextureClear { get; init; }
     /// <summary>Maximum dedicated video memory, or zero to retain the reported amount.</summary>
     public ulong DedicatedVideoMemoryBytes { get; init; }
+    /// <summary>Maximum quality classification for planning; does not change hardware capabilities.</summary>
+    public RhiDeviceClass? MaximumDeviceClass { get; init; }
 
     /// <summary>Creates conservative limits suitable for exercising mobile fallback paths.</summary>
     public static RhiDeviceCapabilityLimits Mobile => new()
@@ -37,7 +39,8 @@ public readonly record struct RhiDeviceCapabilityLimits
         MaxTextureSampleCount = 4,
         SupportsIndirectDraw = true,
         SupportsTextureCompressionBc = true,
-        DedicatedVideoMemoryBytes = 2UL * 1024 * 1024 * 1024
+        DedicatedVideoMemoryBytes = 2UL * 1024 * 1024 * 1024,
+        MaximumDeviceClass = RhiDeviceClass.Mobile
     };
 
     /// <summary>Creates limits for the baseline raster path.</summary>
@@ -54,7 +57,9 @@ public readonly record struct RhiDeviceCapabilityLimits
     {
         if (ShaderModelMajor < 0 || ShaderModelMinor < 0 ||
             BindlessTier < 0 || MeshShaderTier < 0 || RayTracingTier < 0 ||
-            MaxColorAttachments < 0)
+            MaxColorAttachments < 0 ||
+            MaximumDeviceClass is { } maximumClass &&
+                (!Enum.IsDefined(maximumClass) || maximumClass == RhiDeviceClass.Software))
         {
             throw new ArgumentOutOfRangeException(nameof(RhiDeviceCapabilityLimits), "Capability ceilings cannot be negative.");
         }

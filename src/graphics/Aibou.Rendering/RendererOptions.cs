@@ -23,6 +23,8 @@ public sealed class RendererOptions
     public RendererQualityPreset QualityPreset { get; private set; }
     /// <summary>Gets or sets an explicit resident GPU-memory budget for profile-driven automatic downgrades; zero uses the device estimate.</summary>
     public ulong GpuMemoryBudgetBytes { get; set; }
+    /// <summary>Gets or sets an explicit estimated render-target bandwidth budget in bytes per second; zero uses the profile estimate.</summary>
+    public ulong GpuBandwidthBudgetBytesPerSecond { get; set; }
     /// <summary>Optional upper bounds used to exercise lower-capability renderer paths without claiming unsupported device features.</summary>
     public RhiDeviceCapabilityLimits? CapabilityLimits { get; private set; }
     /// <summary>Gets or sets the width.</summary>
@@ -54,6 +56,7 @@ public sealed class RendererOptions
 
     /// <summary>Gets whether TAA temporally upscales internal resolution directly to full output dimensions.</summary>
     internal bool UseTemporalUpscaling => EnableTaa && UseInternalResolution && !EnableRetroPost;
+    internal float QualityResolutionScaleCap { get; set; } = 1f;
 
     /// <summary>Gets the active post-TAA HDR/LDR pass width.</summary>
     internal uint PostWidth => UseTemporalUpscaling ? Width : RenderWidth;
@@ -647,6 +650,13 @@ public sealed class RendererOptions
         EnableRayTracedReflections = true;
         EnableDynamicLighting = true;
         EnableAtmosphere = true;
+        return this;
+    }
+
+    /// <summary>Opts in to selecting a mobile or desktop profile from the effective device classification.</summary>
+    public RendererOptions UseAutomaticQuality()
+    {
+        QualityPreset = RendererQualityPreset.Automatic;
         return this;
     }
 

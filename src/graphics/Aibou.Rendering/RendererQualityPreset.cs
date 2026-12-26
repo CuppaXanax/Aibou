@@ -8,5 +8,7 @@ public enum RendererQualityPreset : byte
     /// <summary>Use a memory-conscious profile intended for mobile and integrated devices.</summary>
     Mobile,
     /// <summary>Use an enhanced desktop profile, automatically constrained by actual device capabilities.</summary>
-    Desktop
+    Desktop,
+    /// <summary>Select a mobile or desktop profile from the effective device classification.</summary>
+    Automatic
 }

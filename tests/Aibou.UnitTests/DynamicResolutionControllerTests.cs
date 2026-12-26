@@ -120,6 +120,24 @@ public sealed class DynamicResolutionControllerTests
     }
 
     [Fact]
+    public void RecoveryNeverExceedsTheQualityResolutionCeiling()
+    {
+        var controller = CreateController(minimumScale: 0.5, maximumScale: 0.8, scaleStep: 0.1);
+        controller.Reset(1600, 900);
+
+        Assert.Equal(1280u, controller.Current.Width);
+        Assert.Equal(720u, controller.Current.Height);
+        for (int i = 0; i < 40; i++)
+        {
+            controller.Update(12, 1600, 900);
+        }
+
+        Assert.Equal(0.8, controller.Current.Scale, precision: 10);
+        Assert.Equal(1280u, controller.Current.Width);
+        Assert.Equal(720u, controller.Current.Height);
+    }
+
+    [Fact]
     public void UpdateRequiresResetAndRejectsZeroOutputDimensions()
     {
         var controller = CreateController();
