@@ -14,7 +14,10 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private const uint VertexStride = 3u * sizeof(float);
     private const uint MaximumHistorySamples = 32u;
     private const int HistoryBufferCount = 2;
-    private const int CameraDataVectorCount = 16;
+    private const int CameraDataVectorCount = 17;
+    private HybridLightingBudget? _budget;
+    private RhiTextureHandle _continuations;
+    private RhiResourceState _queueState;
     private readonly IRhiDevice _device;
     private readonly IRhiRayTracingCapability? _rayTracing;
     private readonly GpuRadianceCacheResources _radianceCache;
@@ -367,14 +370,20 @@ internal sealed class DynamicLightingGpuResources : IDisposable
 
     internal bool EnsureHistory(RenderGraphContext context)
     {
-        if (_historyColor[0].IsValid && _width == context.RenderWidth && _height == context.RenderHeight)
+        var budget = context.Renderer.Options.HybridLighting;
+        uint width = budget?.Width ?? context.RenderWidth;
+        uint height = budget?.Height ?? context.RenderHeight;
+        if (_historyColor[0].IsValid && _width == width && _height == height && _budget == budget &&
+            _cameraData[16].X == context.RenderWidth && _cameraData[16].Y == context.RenderHeight)
         {
             return false;
         }
 
         DestroyHistoryResources();
-        _width = context.RenderWidth;
-        _height = context.RenderHeight;
+        _budget = budget;
+        _width = width;
+        _height = height;
+        _cameraData[16] = new Vector4(context.RenderWidth, context.RenderHeight, budget?.Candidates ?? 0, budget?.RefreshPeriod ?? 0);
         for (int i = 0; i < HistoryBufferCount; i++)
         {
             _historyColor[i] = _device.CreateTexture(new RhiTextureDesc(
@@ -389,14 +398,42 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             _filter[i] = _device.CreateTexture(new RhiTextureDesc(
                 _width, _height, RhiFormat.R16G16B16A16_Float,
                 RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess,
-                DebugName: $"DynamicLightingFilter{i}"));
+                DebugName: budget is null ? $"DynamicLightingFilter{i}" : $"HybridReservoir{i}"));
             _filterStates[i] = RhiResourceState.Common;
         }
         _historyIndex = 0;
         _historyCount = 0;
         _historyTextureBytes = checked((ulong)_width * _height * HistoryBufferCount *
             (sizeof(ushort) * 8UL + sizeof(float) * 4UL));
+        if (budget is { Bounces: > 1 })
+        {
+            _continuations = _device.CreateTexture(new RhiTextureDesc(
+                checked(_width * 3), _height, RhiFormat.R32G32B32A32_Float,
+                RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess, DebugName: "HybridContinuationQueue"));
+            _queueState = RhiResourceState.Common;
+            _historyTextureBytes += (ulong)_width * _height * 48;
+        }
         return true;
+    }
+
+    internal void PrepareWave(IRhiCommandList commands, ref DynamicPathTraceConstants constants, uint wave)
+    {
+        constants.PreviousPositionOffset = wave;
+        if (wave == 0)
+        {
+            constants.RadianceCacheReadIndex = FilterDescriptor(commands, (int)_historyIndex, false);
+            constants.RadianceCacheStagingIndex = FilterDescriptor(commands, (int)(1u - _historyIndex), true);
+        }
+        if (_continuations.IsValid)
+        {
+            const RhiResourceState uav = RhiResourceState.UnorderedAccess;
+            commands.ResourceBarrier([
+                RhiResourceBarrier.Transition(_continuations, _queueState, uav),
+                RhiResourceBarrier.Transition(_historyColor[1u - _historyIndex], uav, uav)
+            ]);
+            _queueState = uav;
+            constants.ResultIndex = _device.GetBindlessUavIndex(_continuations).Index;
+        }
     }
 
     internal DynamicPathTraceConstants BuildConstants(
@@ -408,12 +445,12 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     {
         CameraState camera = sourceCamera;
         camera.ShiftOrigin(lighting.SnapshotOffset);
-        camera.ViewportWidth = _width;
-        camera.ViewportHeight = _height;
+        camera.ViewportWidth = (uint)_cameraData[16].X;
+        camera.ViewportHeight = (uint)_cameraData[16].Y;
         Matrix4x4 view = Matrix4x4.CreateLookAt(camera.Position, camera.Target, camera.Up);
         // Ray and raster samples must cover the same subpixel for depth tests and TAA reconstruction.
         Matrix4x4 projection = camera.JitterOffset != Vector2.Zero
-            ? camera.ProjectionMatrix : camera.CreateProjectionMatrix((float)_width / _height);
+            ? camera.ProjectionMatrix : camera.CreateProjectionMatrix((float)camera.ViewportWidth / camera.ViewportHeight);
         Matrix4x4 viewProjection = view * projection;
         _currentViewProjection = viewProjection;
         if (!Matrix4x4.Invert(viewProjection, out Matrix4x4 inverseViewProjection))
@@ -463,7 +500,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             EmitterCount = _emitterCount,
             EmitterOffset = _emitterOffset,
             PreviousPositionOffset = _previousPositionOffset,
-            MaxBounces = 4u,
+            MaxBounces = _budget?.Bounces ?? 4u,
             Environment = new Vector4(lighting.CurrentScene?.Environment ?? Vector3.Zero, 1f),
             CameraDriven = 1u,
             HistoryColorOutputUavIndex = HistoryColorOutputIndex,
@@ -758,6 +795,11 @@ internal sealed class DynamicLightingGpuResources : IDisposable
 
     private void DestroyHistoryResources()
     {
+        if (_continuations.IsValid)
+        {
+            _device.DestroyTexture(_continuations);
+            _continuations = RhiTextureHandle.Invalid;
+        }
         for (int i = 0; i < HistoryBufferCount; i++)
         {
             if (_filter[i].IsValid)

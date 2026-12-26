@@ -141,11 +141,14 @@ public static class RendererBuiltInShaderRequests
         if (plan.Contains(RendererPassFlags.DynamicLighting))
         {
             requests.Add(CreatePathTraceRequest(
-                target, "AibouDynamicTransportCS", rayQueries: tier.RayTracing));
+                target, "AibouDynamicTransportCS", rayQueries: tier.RayTracing, hybrid: options.HybridLighting is not null));
             requests.Add(RadianceCacheResolveShader.Module.CreateShaderCompileRequest(
                 target, RadianceCacheResolveShader.Entries.RadianceCacheResolveCS, "AibouRadianceCacheResolveCS"));
-            requests.Add(GiDenoiseShader.Module.CreateShaderCompileRequest(
-                target, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS"));
+            requests.Add(options.HybridLighting is not null
+                ? HybridGiResolveShader.Module.CreateShaderCompileRequest(
+                    target, HybridGiResolveShader.Entries.HybridGiResolveCS, "AibouHybridGiResolveCS")
+                : GiDenoiseShader.Module.CreateShaderCompileRequest(
+                    target, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS"));
         }
         if (plan.Contains(RendererPassFlags.Atmosphere))
         {
@@ -277,12 +280,13 @@ public static class RendererBuiltInShaderRequests
     private static ShaderCompileRequest CreatePathTraceRequest(
         RhiShaderTarget target,
         string name,
-        bool rayQueries)
+        bool rayQueries,
+        bool hybrid = false)
     {
         string define = rayQueries ? "AIBOU_RAY_QUERY" : "AIBOU_COMPUTE_TRAVERSAL";
         return PathTraceShader.Module.CreateShaderCompileRequest(
             target,
-            PathTraceShader.Entries.PathTraceCS,
+            hybrid ? PathTraceShader.Entries.WavefrontCS : PathTraceShader.Entries.PathTraceCS,
             name,
             new Dictionary<string, string>(StringComparer.Ordinal) { [define] = "1" });
     }

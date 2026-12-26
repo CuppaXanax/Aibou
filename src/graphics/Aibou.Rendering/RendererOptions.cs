@@ -253,6 +253,9 @@ public sealed class RendererOptions
     /// <summary>Enables the desktop HDR resolve for views with an attached dynamic lighting renderer.</summary>
     public bool EnableDynamicLighting { get => Strategy != RenderStrategy.Forward && field; set; }
 
+    /// <summary>Optional raster-primary wavefront transport budget; null keeps the reference transport.</summary>
+    public Dynamic.HybridLightingBudget? HybridLighting { get; set; }
+
     internal bool ForceDynamicLightingComputeTraversalForTests { get; set; }
 
     /// <summary>Includes the desktop physical sky and volume pass. Activate with RenderScene.Atmosphere.Enabled.</summary>
@@ -386,6 +389,7 @@ public sealed class RendererOptions
     /// <summary>Validates dimensions and resource capacities before renderer creation.</summary>
     public void Validate()
     {
+        HybridLighting?.Validate(RenderWidth, RenderHeight);
         if (!Enum.IsDefined(Strategy))
         {
             throw new ArgumentOutOfRangeException(nameof(Strategy));

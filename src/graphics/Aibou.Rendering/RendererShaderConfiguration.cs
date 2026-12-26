@@ -66,6 +66,10 @@ public static class RendererShaderConfiguration
         if (options.EnableDynamicLighting)
         {
             values["enableDynamicLighting"] = Bool(true);
+            if (options.HybridLighting is not null)
+            {
+                values["hybridLighting"] = Bool(true);
+            }
         }
         if (options.EnableAtmosphere)
         {

@@ -1,4 +1,24 @@
 #nullable enable
+Aibou.Rendering.RendererOptions.HybridLighting.get -> Aibou.Rendering.Dynamic.HybridLightingBudget?
+Aibou.Rendering.RendererOptions.HybridLighting.set -> void
+Aibou.Rendering.Dynamic.HybridLightingMode
+Aibou.Rendering.Dynamic.HybridLightingMode.Performance = 0 -> Aibou.Rendering.Dynamic.HybridLightingMode
+Aibou.Rendering.Dynamic.HybridLightingMode.Quality = 1 -> Aibou.Rendering.Dynamic.HybridLightingMode
+Aibou.Rendering.Dynamic.HybridLightingMode.Native = 2 -> Aibou.Rendering.Dynamic.HybridLightingMode
+Aibou.Rendering.Dynamic.HybridLightingMode.Cinematic = 3 -> Aibou.Rendering.Dynamic.HybridLightingMode
+Aibou.Rendering.Dynamic.HybridLightingBudget
+Aibou.Rendering.Dynamic.HybridLightingBudget.HybridLightingBudget(uint Width, uint Height, uint Bounces, uint Candidates, uint RefreshPeriod) -> void
+Aibou.Rendering.Dynamic.HybridLightingBudget.Width.get -> uint
+Aibou.Rendering.Dynamic.HybridLightingBudget.Width.init -> void
+Aibou.Rendering.Dynamic.HybridLightingBudget.Height.get -> uint
+Aibou.Rendering.Dynamic.HybridLightingBudget.Height.init -> void
+Aibou.Rendering.Dynamic.HybridLightingBudget.Bounces.get -> uint
+Aibou.Rendering.Dynamic.HybridLightingBudget.Bounces.init -> void
+Aibou.Rendering.Dynamic.HybridLightingBudget.Candidates.get -> uint
+Aibou.Rendering.Dynamic.HybridLightingBudget.Candidates.init -> void
+Aibou.Rendering.Dynamic.HybridLightingBudget.RefreshPeriod.get -> uint
+Aibou.Rendering.Dynamic.HybridLightingBudget.RefreshPeriod.init -> void
+static Aibou.Rendering.Dynamic.HybridLightingBudget.Configure1080p(Aibou.Rendering.RendererOptions! options, Aibou.Rendering.Dynamic.HybridLightingMode mode) -> double
 Aibou.Rendering.RenderScene.Origin.get -> Aibou.Core.Math.WorldOrigin
 Aibou.Rendering.Lighting.AtmosphereSettings.WaterExtinction.get -> float
 Aibou.Rendering.Lighting.AtmosphereSettings.WaterExtinction.set -> void

@@ -21,6 +21,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
     private readonly uint[] _cacheResolveRootConstantScratch = new uint[CacheResolveRootConstantWordCount];
     private readonly uint[] _denoiseRootConstantScratch = new uint[DenoiseRootConstantWordCount];
     private RenderGraphResourceId _normalDepth;
+    private RenderGraphResourceId _motion;
     private RenderGraphResourceId _hdr;
     private IRhiDevice? _device;
     private RhiPipelineHandle _pipeline;
@@ -36,6 +37,8 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
     public void Setup(RenderGraphBuilder builder)
     {
         _normalDepth = builder.FindTexture("NormalDepth");
+        _motion = builder.FindTexture("MotionVectors");
+        builder.UseTexture(_motion, RhiResourceState.ShaderResource);
         _hdr = builder.FindTexture("HdrColor");
         builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
         builder.UseTexture(_hdr, RhiResourceState.UnorderedAccess);
@@ -58,12 +61,13 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         {
             [rayQueries ? "AIBOU_RAY_QUERY" : "AIBOU_COMPUTE_TRAVERSAL"] = "1"
         };
+        bool hybrid = renderer.Options.HybridLighting is not null;
         ShaderCompileResult compute = PathTraceShader.Module.CompileShader(
-            device, compiler, PathTraceShader.Entries.PathTraceCS, "AibouDynamicTransportCS", defines);
+            device, compiler, hybrid ? PathTraceShader.Entries.WavefrontCS : PathTraceShader.Entries.PathTraceCS, "AibouDynamicTransportCS", defines);
         RhiPipelineHandle pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
         {
             ComputeShaderBytecode = compute.Bytecode,
-            EntryPoint = "PathTraceCS",
+            EntryPoint = hybrid ? "WavefrontCS" : "PathTraceCS",
             RootConstant32BitCount = RootConstantWordCount,
             DebugName = "AibouDynamicTransportCSO"
         });
@@ -76,12 +80,13 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             RootConstant32BitCount = CacheResolveRootConstantWordCount,
             DebugName = "AibouRadianceCacheResolveCSO"
         });
-        ShaderCompileResult denoiseCompute = GiDenoiseShader.Module.CompileShader(
-            device, compiler, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS");
+        ShaderCompileResult denoiseCompute = hybrid
+            ? HybridGiResolveShader.Module.CompileShader(device, compiler, HybridGiResolveShader.Entries.HybridGiResolveCS, "AibouHybridGiResolveCS")
+            : GiDenoiseShader.Module.CompileShader(device, compiler, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS");
         RhiPipelineHandle denoisePipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
         {
             ComputeShaderBytecode = denoiseCompute.Bytecode,
-            EntryPoint = "GiDenoiseCS",
+            EntryPoint = hybrid ? "HybridGiResolveCS" : "GiDenoiseCS",
             RootConstant32BitCount = DenoiseRootConstantWordCount,
             DebugName = "AibouGiDenoiseCSO"
         });
@@ -124,8 +129,6 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         resources.EnsureScene(
             context, lighting, scene, lighting.PointLights, lighting.SpotLights,
             lighting.SceneRevision, lighting.GeometryRevision);
-        // TODO: Measure 1080p camera motion and disocclusion separately from steady-state
-        // quarter-tile refresh; invalidating history changes both cost and convergence.
         bool resized = resources.EnsureHistory(context);
         bool cut = resized ||
             _resetVersions[view] != context.Scene.MotionHistoryResetVersion ||
@@ -141,6 +144,59 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
 
         IRhiCommandList commandList = context.CommandList;
         resources.TransitionHistoryIfNeeded(commandList);
+        if (context.Renderer.Options.HybridLighting is not null)
+        {
+            DispatchHybrid(context, resources, constants);
+        }
+        else
+        {
+            DispatchReference(context, resources, constants, cut);
+        }
+
+        resources.CompleteFrame(lighting);
+        lighting.ReportGpuHistoryAvailable(resources.HistoryCount > 0u);
+        lighting.ReportGpuResidentBytes(resources.ExplicitResidentBytes);
+        _lastFrames[view] = context.FrameIndex;
+        _resetVersions[view] = context.Scene.MotionHistoryResetVersion;
+    }
+
+    private void DispatchHybrid(RenderGraphContext context, DynamicLightingGpuResources resources, DynamicPathTraceConstants constants)
+    {
+        IRhiCommandList commands = context.CommandList;
+        uint hdr = constants.ResultIndex;
+        constants.MotionIndex = context.Device.GetBindlessIndex(context.GetTexture(_motion)).Index;
+        commands.SetPipeline(_pipeline);
+        for (uint wave = 0; wave < constants.MaxBounces; wave++)
+        {
+            resources.PrepareWave(commands, ref constants, wave);
+            MemoryMarshal.Cast<DynamicPathTraceConstants, uint>(
+                MemoryMarshal.CreateReadOnlySpan(ref constants, 1)).CopyTo(_rootConstantScratch);
+            commands.SetRootConstants(0u, _rootConstantScratch);
+            commands.Dispatch((constants.Width + 7) / 8, (constants.Height + 7) / 8, 1u);
+        }
+
+        resources.TransitionOutputForDenoise(commands);
+        HybridGiResolveShader.ConstantsData resolve = new()
+        {
+            Width = constants.Width,
+            Height = constants.Height,
+            RasterWidth = context.RenderWidth,
+            RasterHeight = context.RenderHeight,
+            ColorIndex = resources.HistoryColorWriteSrvIndex,
+            GeometryIndex = resources.HistoryGeometryWriteSrvIndex,
+            NormalDepthIndex = constants.NormalDepthIndex,
+            HdrIndex = hdr
+        };
+        commands.SetPipeline(_denoisePipeline);
+        MemoryMarshal.Cast<HybridGiResolveShader.ConstantsData, uint>(
+            MemoryMarshal.CreateReadOnlySpan(ref resolve, 1)).CopyTo(_denoiseRootConstantScratch);
+        commands.SetRootConstants(0u, _denoiseRootConstantScratch);
+        commands.Dispatch((context.RenderWidth + 7) / 8, (context.RenderHeight + 7) / 8, 1u);
+    }
+
+    private void DispatchReference(RenderGraphContext context, DynamicLightingGpuResources resources, DynamicPathTraceConstants constants, bool cut)
+    {
+        IRhiCommandList commandList = context.CommandList;
         resources.PrepareRadianceCacheForTrace(commandList, cut);
         commandList.SetPipeline(_pipeline);
         if (resources.RadianceCacheClaimsBuffer.IsValid)
@@ -199,11 +255,6 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             }
         }
 
-        resources.CompleteFrame(lighting);
-        lighting.ReportGpuHistoryAvailable(resources.HistoryCount > 0u);
-        lighting.ReportGpuResidentBytes(resources.ExplicitResidentBytes);
-        _lastFrames[view] = context.FrameIndex;
-        _resetVersions[view] = context.Scene.MotionHistoryResetVersion;
     }
 
     public void Dispose()

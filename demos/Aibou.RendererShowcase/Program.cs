@@ -24,7 +24,16 @@ if (index >= 0 && (index + 1 >= args.Length || !int.TryParse(args[index + 1], ou
     return 1;
 }
 
-bool fullHd = args.Contains("--1080p");
+int modeIndex = Array.IndexOf(args, "--mode");
+HybridLightingMode mode = default;
+if (modeIndex >= 0 && (modeIndex + 1 >= args.Length ||
+    !Enum.TryParse(args[modeIndex + 1], true, out mode) || !Enum.IsDefined(mode)))
+{
+    Console.Error.WriteLine("Expected --mode performance|quality|native|cinematic.");
+    return 1;
+}
+double targetMs = 0;
+bool fullHd = args.Contains("--1080p") || modeIndex >= 0;
 bool windowed = !benchmark && !capture;
 bool upscale = !benchmark && !fullHd;
 uint width = fullHd ? 1920u : benchmark ? 480u : 960u;
@@ -68,6 +77,10 @@ using var host = builder.UseD3D12Rhi(o =>
         o.ShadowMapSize = benchmark || upscale ? 512u : 1024u;
         o.ShadowDistance = 24;
         o.MaxShadowedSpotLights = 0;
+        if (modeIndex >= 0)
+        {
+            targetMs = HybridLightingBudget.Configure1080p(o, mode);
+        }
     }).Build();
 host.Start();
 var renderer = host.Services.GetRequiredService<RendererSubsystem>();
@@ -80,6 +93,10 @@ using var lighting = new DynamicLightingRenderer((int)renderer.Options.RenderWid
 lighting.BindScene(scene, content, new Vector3(.12f, .19f, .36f), rig);
 scene.SetDynamicLighting(0, lighting);
 Console.WriteLine($"{device.BackendName} / {device.Capabilities.AdapterName} | {width}x{height} | GI {renderer.DynamicLightingRuntimePath}");
+if (renderer.Options.HybridLighting is { } budget)
+{
+    Console.WriteLine($"{mode} target={targetMs:F2} ms raster={renderer.Options.RenderWidth}x{renderer.Options.RenderHeight} GI={budget.Width}x{budget.Height} bounces={budget.Bounces} candidates={budget.Candidates} refresh={budget.RefreshPeriod}");
+}
 Console.WriteLine(string.Join(" ", renderer.RenderGraphPasses.Select(p => p.Name)));
 try
 {
@@ -180,6 +197,10 @@ void Measure(string name, bool move, bool animate)
     Array.Sort(times);
     double Percentile(double q) => times[(int)Math.Ceiling(q * frames) - 1];
     Console.WriteLine($"{name}: warmup={warmup} frames={frames} synchronized wall ms p50={Percentile(.50):F3} p95={Percentile(.95):F3}");
+    if (targetMs > 0)
+    {
+        Console.WriteLine($"wall p95 target {targetMs:F2} ms: {(Percentile(.95) <= targetMs ? "PASS" : "MISS")}");
+    }
     foreach (var (label, samples) in gpu)
     {
         samples.Sort();
@@ -214,6 +235,10 @@ void Measure(string name, bool move, bool animate)
 void Save(string name)
 {
     string folder = Path.Combine("artifacts", "RendererShowcase");
+    if (modeIndex >= 0)
+    {
+        folder = Path.Combine(folder, mode.ToString());
+    }
     Directory.CreateDirectory(folder);
     string path = Path.Combine(folder, name + ".png");
     if (!GameTestVisualCapture.TryCapturePng(device, path))
