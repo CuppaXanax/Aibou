@@ -224,6 +224,7 @@ arena reset/host frame execution are thread-affine. The ownership analyzer rule 
 
 - [Architecture & Subsystem Dependency Diagram](docs/architecture.md)
 - [Authoring in C#: kernels and recipes](docs/csharp-authoring.md)
+- [Comparing captured frames and gating visual regressions](docs/rendering/frame-comparison.md)
 - [Engine & Frame Lifecycle](docs/frame-lifecycle.md)
 - [Framework engineering standard](docs/engineering-standard.md)
 - [ADR-0001: Managed-First Hosting & Static Provisioning](docs/adr/ADR-0001-managed-first-hosting-and-memory.md)
