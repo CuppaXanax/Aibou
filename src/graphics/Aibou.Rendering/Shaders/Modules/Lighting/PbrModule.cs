@@ -171,6 +171,12 @@ internal static partial class PbrModule
             n, v, l, sunRadiance, s.BaseColor,
             objectData[objectIndex].HairSpecColor.xyz, rimBoost, shadowFactor,
             objectData[objectIndex].MotionHistoryPadding1);
+        if (ShaderDefines.IsDefined("AIBOU_SUNLIGHT_ONLY"))
+        {
+            directColor = direct * coverage;
+            indirectColor = new Float3(0.0f);
+            return;
+        }
         direct += EvaluateLocalLightsCharacter(worldPos, n, tangent, v, s.BaseColor, metallic, roughness, layerMask, objectIndex);
         direct += s.Emissive;
         Float3 diffuseIrr = EvaluateReceiverIrradiance(worldPos, n, uv2, objectIndex);

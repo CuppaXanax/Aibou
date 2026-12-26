@@ -15,6 +15,7 @@ namespace Aibou.Rendering.Shaders;
 /// that raster lighting already applied, and HDR color changes by the difference.
 /// </remarks>
 [ShaderDefine("AIBOU_RAY_SURFACE")]
+[ShaderDefine("AIBOU_SUNLIGHT_ONLY")]
 [AibouShader("AibouRayTracedShadows", RequiredFeatures = ShaderFeature.RayTracing | ShaderFeature.BindlessResources)]
 internal static partial class RayTracedShadowsShader
 {

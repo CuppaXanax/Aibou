@@ -103,6 +103,8 @@ public sealed class RayTracingE2ETests(ITestOutputHelper output)
             o.EnableSky = false;
             o.EnableSsao = false;
             o.EnableProbeGi = false;
+            // Keep the ground beyond the cascades: raster already shadows this patch otherwise, leaving nothing to remove.
+            o.ShadowDistance = 3f;
             o.EnableRayTracedShadows = enableRtShadows;
             o.EnableRayTracedReflections = enableRtReflections;
         });

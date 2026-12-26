@@ -169,44 +169,49 @@ internal static partial class MToonModule
             (drawConst.DrawFlags & IlmLayoutMask) == GuiltyGearLayout
                 ? s.BaseColor * ilm.w : s.BaseColor;
         Float3 direct = toonAlbedo * radiance / 3.14159265f;
-        uint toonMode = ToonLightingMode();
-        if (toonMode >= ToonSubsurfaceMode)
+        Float3 ambient = new Float3(0.0f);
+        // These terms do not depend on shadowFactor, so shaders that only need the sunlight difference omit them.
+        if (!ShaderDefines.IsDefined("AIBOU_SUNLIGHT_ONLY"))
         {
-            float curvature = toonMode == ToonSubsurfaceProfileMode ? EstimateCurvature(si.WorldNormal, si.WorldPos) : 0.0f;
-            float entryDepth = obj.ToonShadingParams.z;
-            float sssViewDepth = Max(Dot(si.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.001f);
-            // The shaded point is self-shadowed when it faces away from the light, so visibility is sampled where light
-            // enters, entryDepth toward the light; external occluders such as hair or another limb still block it.
-            float entryShadow = SampleShadowCascade(si.WorldPos + l * entryDepth, l, sssViewDepth) * hairShadow;
-            float lobe = TransmissionLobe(n, v, l, obj.ToonShadingParams.w, obj.ToonSubsurfaceParams.w);
-            float backside = 1.0f - ToonStep(nDotL, shift, toony);
-            Float3 scattered = new Float3(ToonScatterBand(nDotL, shift, toony, obj.ToonSubsurfaceParams.y));
-            Float3 transmitted = new Float3(ToonBand(lobe, toony) * (1.0f - Saturate(obj.ToonSubsurfaceParams.x)));
-            if (toonMode == ToonSubsurfaceProfileMode)
+            uint toonMode = ToonLightingMode();
+            if (toonMode >= ToonSubsurfaceMode)
             {
-                Float3 widths = ProfileWidths(obj.ToonSubsurfaceProfile.xyz, curvature);
-                scattered = ProfileScatterBand(nDotL, shift, toony, widths, obj.ToonSubsurfaceProfile.w);
-                transmitted = ProfileTransmittance(obj.ToonSubsurfaceProfile.xyz,
-                    Saturate(obj.ToonSubsurfaceParams.x) * entryDepth) * lobe;
+                float curvature = toonMode == ToonSubsurfaceProfileMode ? EstimateCurvature(si.WorldNormal, si.WorldPos) : 0.0f;
+                float entryDepth = obj.ToonShadingParams.z;
+                float sssViewDepth = Max(Dot(si.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.001f);
+                // The shaded point is self-shadowed when it faces away from the light, so visibility is sampled where light
+                // enters, entryDepth toward the light; external occluders such as hair or another limb still block it.
+                float entryShadow = SampleShadowCascade(si.WorldPos + l * entryDepth, l, sssViewDepth) * hairShadow;
+                float lobe = TransmissionLobe(n, v, l, obj.ToonShadingParams.w, obj.ToonSubsurfaceParams.w);
+                float backside = 1.0f - ToonStep(nDotL, shift, toony);
+                Float3 scattered = new Float3(ToonScatterBand(nDotL, shift, toony, obj.ToonSubsurfaceParams.y));
+                Float3 transmitted = new Float3(ToonBand(lobe, toony) * (1.0f - Saturate(obj.ToonSubsurfaceParams.x)));
+                if (toonMode == ToonSubsurfaceProfileMode)
+                {
+                    Float3 widths = ProfileWidths(obj.ToonSubsurfaceProfile.xyz, curvature);
+                    scattered = ProfileScatterBand(nDotL, shift, toony, widths, obj.ToonSubsurfaceProfile.w);
+                    transmitted = ProfileTransmittance(obj.ToonSubsurfaceProfile.xyz,
+                        Saturate(obj.ToonSubsurfaceParams.x) * entryDepth) * lobe;
+                }
+                Float3 scatterAlbedo = localAlbedo * obj.ToonSubsurfaceColor.xyz;
+                direct += scatterAlbedo * radiance / 3.14159265f * entryShadow *
+                    (scattered * obj.ToonSubsurfaceColor.w + transmitted * (obj.ToonSubsurfaceParams.z * backside));
             }
-            Float3 scatterAlbedo = localAlbedo * obj.ToonSubsurfaceColor.xyz;
-            direct += scatterAlbedo * radiance / 3.14159265f * entryShadow *
-                (scattered * obj.ToonSubsurfaceColor.w + transmitted * (obj.ToonSubsurfaceParams.z * backside));
-        }
 
-        if (drawConst.RampTex == InvalidTextureIndex && drawConst.IlmTex == InvalidTextureIndex &&
-            drawConst.SdfFaceTex == InvalidTextureIndex && (drawConst.DrawFlags & ToonLocalLightsFlag) == 0u)
-        {
-            direct += EvaluateLocalLightsBrdf(si.WorldPos, n, v, localAlbedo, 0.0f, 1.0f, si.ObjectIndex);
-        }
-        else
-        {
-            direct += EvaluateLocalLightsToon(si.WorldPos, n, localAlbedo, shift, toony, si.ObjectIndex);
-        }
+            if (drawConst.RampTex == InvalidTextureIndex && drawConst.IlmTex == InvalidTextureIndex &&
+                drawConst.SdfFaceTex == InvalidTextureIndex && (drawConst.DrawFlags & ToonLocalLightsFlag) == 0u)
+            {
+                direct += EvaluateLocalLightsBrdf(si.WorldPos, n, v, localAlbedo, 0.0f, 1.0f, si.ObjectIndex);
+            }
+            else
+            {
+                direct += EvaluateLocalLightsToon(si.WorldPos, n, localAlbedo, shift, toony, si.ObjectIndex);
+            }
 
-        Float3 ambient = (drawConst.DrawFlags & FlatAmbientFlag) != 0u
-            ? EvaluateFlatDiffuseIrradiance(si.WorldPos) / 3.14159265f
-            : EvaluateDiffuseIrradiance(si.WorldPos, n) / 3.14159265f;
+            ambient = (drawConst.DrawFlags & FlatAmbientFlag) != 0u
+                ? EvaluateFlatDiffuseIrradiance(si.WorldPos) / 3.14159265f
+                : EvaluateDiffuseIrradiance(si.WorldPos, n) / 3.14159265f;
+        }
         float rimPower = Max(drawConst.Npr.z, 1.0f);
         float rim = Pow(1.0f - nDotV, rimPower);
         if ((drawConst.DrawFlags & CrispRimFlag) != 0u)

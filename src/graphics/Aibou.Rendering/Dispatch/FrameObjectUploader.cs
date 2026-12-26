@@ -65,6 +65,7 @@ internal sealed class FrameObjectUploader : IDisposable
 
     private readonly RhiBufferHandle[] _frameCbSlots = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private readonly RhiBufferHandle[] _lightingCbSlots = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
+    private int _objectRecordCount;
     private readonly RhiBufferHandle[] _objectBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private RhiTextureHandle _bakedLightmapTexture;
     private Baking.BakedLightmap? _uploadedBakedLightmap;
@@ -697,6 +698,7 @@ internal sealed class FrameObjectUploader : IDisposable
         {
             EnsureObjectBuffer(_currentFrameSlot, recordCount);
             _device.UploadBufferData<ObjectDataBlock>(CurrentObjectBuffer, _objectDataStaging.AsSpan(0, recordCount));
+            _objectRecordCount = recordCount;
         }
 
         _bones.FlushUploads();
@@ -857,7 +859,8 @@ internal sealed class FrameObjectUploader : IDisposable
                 Matrix4x4.Transpose(ctx.Scene.SunLight.LightViewProjection),
                 camera.Position,
                 in ctx.Scene.SunLight,
-                new Vector4(LightingBuilder.LocalLightCount, 1f, (float)ctx.TotalTimeSeconds, 0f),
+                // Ray surfaces have no previous pose, so the previous-time slot carries the last valid object record.
+                new Vector4(LightingBuilder.LocalLightCount, 1f, (float)ctx.TotalTimeSeconds, Math.Max(_objectRecordCount - 1, 0)),
                 default,
                 ctx.RenderWidth,
                 ctx.RenderHeight), ctx.ViewIndex >= 0 ? GetViewConstantSlot(ctx.ViewIndex, 3, 0) : -1);

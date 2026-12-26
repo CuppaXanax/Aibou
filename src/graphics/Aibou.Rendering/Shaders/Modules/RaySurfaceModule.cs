@@ -106,6 +106,12 @@ internal static partial class RaySurfaceModule
         return Word(records, r + 3u);
     }
 
+    /// <summary>
+    /// Clamps an object index to the uploaded records. Object records are bound without a size, and software devices read
+    /// them for inactive lanes too, whose index may be anything.
+    /// </summary>
+    private static uint BoundObjectIndex(uint index) => Min(index, (uint)frameConst.LocalLightCounts.w);
+
     private static RayVertex LoadVertex(uint buffer, uint index) => RayVertices[NonUniform(buffer)][index];
 
     private static Float3 DecodeSrgb(Float3 color) => Pow(Max(color, new Float3(0.0f)), new Float3(2.2f));
@@ -159,6 +165,7 @@ internal static partial class RaySurfaceModule
             return result;
         }
 
+        drawConst.ObjectIndex = BoundObjectIndex(drawConst.ObjectIndex);
         Float4x4 world = objectData[drawConst.ObjectIndex].World;
         Float3 pa = new Float3(a.PosX, a.PosY, a.PosZ);
         Float3 pb = new Float3(b.PosX, b.PosY, b.PosZ);
@@ -301,6 +308,7 @@ internal static partial class RaySurfaceModule
     internal static void ShadeRaySurface(RaySurfaceHit hit, float shadow, out Float3 direct, out Float3 indirect)
     {
         uint model = (hit.Flags >> ShadingModelShift) & 15u;
+        hit.Input.ObjectIndex = BoundObjectIndex(hit.Input.ObjectIndex);
         Float3 l = Normalize(-frameConst.LightDir.xyz);
         if (model == 2u)
         {
