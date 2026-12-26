@@ -40,13 +40,13 @@ internal static partial class SceneVisibilityShader
 
     [ConstantBuffer]
     [ShaderBinding(0, 0)]
-    private static HiZConstants HiZ;
+    internal static HiZConstants HiZ;
 
     [ShaderBinding(1, 0, BindlessIndexField = "HiZ.DepthIndex")]
-    private static GpuTexture2D<float> DepthTexture;
+    internal static GpuTexture2D<float> DepthTexture;
 
     [ShaderBinding(0, 2, Register = 0)]
-    private static GpuRwStructuredBuffer<uint> HiZDestination;
+    internal static GpuRwStructuredBuffer<uint> HiZDestination;
 
     [ConstantBuffer]
     [ShaderBinding(0, 0)]
@@ -68,17 +68,36 @@ internal static partial class SceneVisibilityShader
     [NumThreads(8, 8, 1)]
     public static void BuildHiZCS([SvDispatchThreadId] UInt3 id)
     {
-        if (id.x >= HiZ.Width || id.y >= HiZ.Height)
+        uint firstX = id.x * 2u;
+        uint firstY = id.y * 2u;
+        if (firstX >= HiZ.Width || firstY >= HiZ.Height)
         {
             return;
         }
 
-        float maximumDepth;
+        // Each lane owns all four children, so their parent needs no inter-lane barrier.
+        float parentDepth = 0.0f;
+        for (uint y = firstY; y < Min(firstY + 2u, HiZ.Height); y++)
+        {
+            for (uint x = firstX; x < Min(firstX + 2u, HiZ.Width); x++)
+            {
+                float depth = ReduceDepth(x * 2u, y * 2u);
+                HiZDestination[HiZ.DestinationOffset + y * HiZ.Width + x] = AsUInt(depth);
+                parentDepth = Max(parentDepth, depth);
+            }
+        }
+        if (HiZ.Width > 1u || HiZ.Height > 1u)
+        {
+            uint parentOffset = HiZ.DestinationOffset + HiZ.Width * HiZ.Height;
+            HiZDestination[parentOffset + id.y * ((HiZ.Width + 1u) / 2u) + id.x] = AsUInt(parentDepth);
+        }
+    }
+
+    private static float ReduceDepth(uint sourceX, uint sourceY)
+    {
+        float maximumDepth = 0.0f;
         if (HiZ.LevelZero != 0u)
         {
-            maximumDepth = 0.0f;
-            uint sourceX = id.x * 2u;
-            uint sourceY = id.y * 2u;
             for (uint y = 0u; y < 2u; y++)
             {
                 for (uint x = 0u; x < 2u; x++)
@@ -94,9 +113,6 @@ internal static partial class SceneVisibilityShader
         }
         else
         {
-            maximumDepth = 0.0f;
-            uint sourceX = id.x * 2u;
-            uint sourceY = id.y * 2u;
             for (uint y = 0u; y < 2u; y++)
             {
                 for (uint x = 0u; x < 2u; x++)
@@ -112,7 +128,7 @@ internal static partial class SceneVisibilityShader
             }
         }
 
-        HiZDestination[HiZ.DestinationOffset + id.y * HiZ.Width + id.x] = AsUInt(maximumDepth);
+        return maximumDepth;
     }
 
     [ShaderEntry(ShaderStageKind.Compute)]

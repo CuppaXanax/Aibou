@@ -295,7 +295,10 @@ internal sealed class GpuSceneVisibility : IDisposable
         depthBarrier[0] = RhiResourceBarrier.Transition(depth, RhiResourceState.RenderTarget, RhiResourceState.ShaderResource);
         cmd.ResourceBarrier(depthBarrier);
 
-        for (uint mip = 0; mip < levels; mip++)
+        cmd.SetPipeline(_buildPipeline);
+        cmd.SetUnorderedAccessBuffer(HiZUav, hiz);
+        uint depthIndex = _device.GetBindlessIndex(depth).Index;
+        for (uint mip = 0; mip < levels; mip += 2)
         {
             var level = dims[mip];
             bool levelZero = mip == 0;
@@ -308,7 +311,7 @@ internal sealed class GpuSceneVisibility : IDisposable
 
             var constants = new SceneVisibilityShader.HiZConstants
             {
-                DepthIndex = _device.GetBindlessIndex(depth).Index,
+                DepthIndex = depthIndex,
                 Width = level.Width,
                 Height = level.Height,
                 SourceWidth = levelZero ? width : dims[mip - 1].Width,
@@ -319,10 +322,9 @@ internal sealed class GpuSceneVisibility : IDisposable
             };
             MemoryMarshal.Cast<SceneVisibilityShader.HiZConstants, uint>(
                 MemoryMarshal.CreateReadOnlySpan(ref constants, 1)).CopyTo(_rootConstants);
-            cmd.SetPipeline(_buildPipeline);
             cmd.SetRootConstants(0, _rootConstants.AsSpan(0, 8));
-            cmd.SetUnorderedAccessBuffer(HiZUav, hiz);
-            cmd.Dispatch((level.Width + 7u) / 8u, (level.Height + 7u) / 8u, 1);
+            // An 8x8 group writes a 16x16 tile and its 8x8 parent in the same dispatch.
+            cmd.Dispatch((level.Width + 15u) / 16u, (level.Height + 15u) / 16u, 1);
             _hiZDispatchesLastFrame++;
         }
 
