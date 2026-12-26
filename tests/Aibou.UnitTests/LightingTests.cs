@@ -1000,14 +1000,16 @@ public sealed class LightingTests
         Assert.Contains("'fullscreen'", pipelines, StringComparison.Ordinal);
         Assert.Contains("case 8:", decoder, StringComparison.Ordinal);
 
-        // Verify lightingGroup2Layout includes bindings 0..13 (shadow, IBL, GI, hair, depth, clustered lights, local shadows, profiles).
+        // Verify lightingGroup2Layout includes bindings 0..13 and 15 (shadow, IBL, GI, hair, depth, clustered lights, local shadows, profiles, baked lightmap).
         var layoutMatch = Regex.Match(resources, @"lightingGroup2Layout\s*=\s*state\.gpuDevice\.createBindGroupLayout\(\{\s*entries:\s*\[(?<body>.*?)\],?\s*\}\);", RegexOptions.Singleline);
         Assert.True(layoutMatch.Success, "lightingGroup2Layout definition not found in resources.js.");
         int entryCount = Regex.Matches(layoutMatch.Groups["body"].Value, @"binding:\s*\d+").Count;
-        Assert.Equal(14, entryCount);
+        Assert.Equal(15, entryCount);
         Assert.Contains("binding: 13, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' }", resources, StringComparison.Ordinal);
+        Assert.Contains("binding: 15, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' }", resources, StringComparison.Ordinal);
         string bindGroups = File.ReadAllText(Path.Combine(assets, "bind-groups.js"));
         Assert.Contains("{ binding: 13, resource: { buffer: requireResource(lightProfileBuf) } }", bindGroups, StringComparison.Ordinal);
+        Assert.Contains("{ binding: 15, resource: requireResource(bakedLightmapView) }", bindGroups, StringComparison.Ordinal);
         Assert.Contains("lightProfileHandle", decoder, StringComparison.Ordinal);
 
         // Verify 4 color formats supported in main pipeline creation
@@ -1027,5 +1029,6 @@ public sealed class LightingTests
         Assert.Contains("@group(2) @binding(11) var<storage, read> localShadowData : array<LocalShadowData>;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(12) var localShadowAtlas : texture_depth_2d;", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(13) var<storage, read> lightProfileData : array<f32>;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(15) var bakedLightmapTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);
     }
 }

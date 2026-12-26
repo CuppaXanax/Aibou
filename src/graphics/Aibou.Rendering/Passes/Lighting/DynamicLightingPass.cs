@@ -10,17 +10,21 @@ namespace Aibou.Rendering.Passes;
 internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
 {
     private const uint GroupSize = 8u;
-    private const int RootConstantWordCount = 28;
+    private const uint ComputeUav0 = 5u;
+    private const int RootConstantWordCount = 32;
+    private const int CacheResolveRootConstantWordCount = 8;
     private const int DenoiseRootConstantWordCount = 8;
     private readonly DynamicLightingGpuResources?[] _views = new DynamicLightingGpuResources?[RenderScene.MaxViews];
     private readonly uint[] _resetVersions = new uint[RenderScene.MaxViews];
     private readonly ulong[] _lastFrames = new ulong[RenderScene.MaxViews];
     private readonly uint[] _rootConstantScratch = new uint[RootConstantWordCount];
+    private readonly uint[] _cacheResolveRootConstantScratch = new uint[CacheResolveRootConstantWordCount];
     private readonly uint[] _denoiseRootConstantScratch = new uint[DenoiseRootConstantWordCount];
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _hdr;
     private IRhiDevice? _device;
     private RhiPipelineHandle _pipeline;
+    private RhiPipelineHandle _cacheResolvePipeline;
     private RhiPipelineHandle _denoisePipeline;
     private bool _useRayQueries;
 
@@ -63,6 +67,15 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             RootConstant32BitCount = RootConstantWordCount,
             DebugName = "AibouDynamicTransportCSO"
         });
+        ShaderCompileResult cacheResolveCompute = RadianceCacheResolveShader.Module.CompileShader(
+            device, compiler, RadianceCacheResolveShader.Entries.RadianceCacheResolveCS, "AibouRadianceCacheResolveCS");
+        RhiPipelineHandle cacheResolvePipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        {
+            ComputeShaderBytecode = cacheResolveCompute.Bytecode,
+            EntryPoint = "RadianceCacheResolveCS",
+            RootConstant32BitCount = CacheResolveRootConstantWordCount,
+            DebugName = "AibouRadianceCacheResolveCSO"
+        });
         ShaderCompileResult denoiseCompute = GiDenoiseShader.Module.CompileShader(
             device, compiler, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS");
         RhiPipelineHandle denoisePipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
@@ -76,6 +89,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         Dispose();
         _device = device;
         _pipeline = pipeline;
+        _cacheResolvePipeline = cacheResolvePipeline;
         _denoisePipeline = denoisePipeline;
         _useRayQueries = rayQueries;
     }
@@ -128,13 +142,34 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
 
         IRhiCommandList commandList = context.CommandList;
         resources.TransitionHistoryIfNeeded(commandList);
+        resources.PrepareRadianceCacheForTrace(commandList, cut);
         commandList.SetPipeline(_pipeline);
+        if (resources.RadianceCacheClaimsBuffer.IsValid)
+        {
+            commandList.SetUnorderedAccessBuffer(ComputeUav0, resources.RadianceCacheClaimsBuffer);
+        }
+
         MemoryMarshal.Cast<DynamicPathTraceConstants, uint>(
             MemoryMarshal.CreateReadOnlySpan(ref constants, 1)).CopyTo(_rootConstantScratch);
         commandList.SetRootConstants(0u, _rootConstantScratch);
         uint groupsX = (constants.Width + GroupSize - 1u) / GroupSize;
         uint groupsY = (constants.Height + GroupSize - 1u) / GroupSize;
         commandList.Dispatch(groupsX, groupsY, 1u);
+
+        if (_cacheResolvePipeline.IsValid && resources.RadianceCacheClaimsBuffer.IsValid)
+        {
+            resources.PrepareRadianceCacheForResolve(commandList);
+            RadianceCacheResolveShader.ConstantsData resolveConstants =
+                resources.BuildRadianceCacheResolveConstants(checked((uint)context.FrameIndex));
+            commandList.SetPipeline(_cacheResolvePipeline);
+            commandList.SetUnorderedAccessBuffer(ComputeUav0, resources.RadianceCacheClaimsBuffer);
+            MemoryMarshal.Cast<RadianceCacheResolveShader.ConstantsData, uint>(
+                MemoryMarshal.CreateReadOnlySpan(ref resolveConstants, 1)).CopyTo(_cacheResolveRootConstantScratch);
+            commandList.SetRootConstants(0u, _cacheResolveRootConstantScratch);
+            // 128x128 entries / 16x16 threads per group = 8x8 groups (1 deterministic writer per entry).
+            commandList.Dispatch(8u, 8u, 1u);
+            resources.CompleteRadianceCacheResolve(commandList);
+        }
 
         if (_denoisePipeline.IsValid)
         {
@@ -179,6 +214,11 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
                 device.DestroyPipeline(_pipeline);
             }
 
+            if (_cacheResolvePipeline.IsValid)
+            {
+                device.DestroyPipeline(_cacheResolvePipeline);
+            }
+
             if (_denoisePipeline.IsValid)
             {
                 device.DestroyPipeline(_denoisePipeline);
@@ -186,6 +226,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         }
 
         _pipeline = RhiPipelineHandle.Invalid;
+        _cacheResolvePipeline = RhiPipelineHandle.Invalid;
         _denoisePipeline = RhiPipelineHandle.Invalid;
         _device = null;
         _useRayQueries = false;

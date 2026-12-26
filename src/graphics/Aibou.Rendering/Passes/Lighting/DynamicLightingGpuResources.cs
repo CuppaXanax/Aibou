@@ -95,10 +95,9 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         bool ownerOrSceneChanged = !ReferenceEquals(_owner, owner) || !ReferenceEquals(_scene, scene);
         bool geometryChanged = ownerOrSceneChanged || _geometryRevision != geometryRevision;
         _radianceCache.EnsureAllocated();
-        if (ownerOrSceneChanged)
-        {
-            _radianceCache.Reset();
-        }
+        // Invalidate the GPU radiance cache on any scene, lighting, emissive, or geometry revision change
+        // so stale pre-edit indirect radiance is cleared deterministically on the GPU resolve pass.
+        _radianceCache.Invalidate();
 
         ReadOnlySpan<RayTriangle> triangles = scene.Triangles;
         PointCount = checked((uint)points.Length);
@@ -406,9 +405,38 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             NormalDepthIndex = 0u,
             CameraDataIndex = _device.GetBindlessIndex(cameraBuffer).Index,
             AlternateSampling = stableView ? 1u : 0u,
-            RadianceCacheIndex = _radianceCache.UavIndex
+            RadianceCacheReadIndex = cut ? GpuRadianceCacheResources.InvalidDescriptorIndex : _radianceCache.ReadSnapshotSrvIndex,
+            RadianceCacheStagingIndex = _radianceCache.StagingUavIndex
         };
     }
+
+    internal RhiBufferHandle RadianceCacheClaimsBuffer => _radianceCache.ClaimsBuffer;
+
+    internal void PrepareRadianceCacheForTrace(IRhiCommandList commandList, bool cut)
+    {
+        if (cut)
+        {
+            _radianceCache.Invalidate();
+        }
+
+        _radianceCache.PrepareForTrace(commandList);
+    }
+
+    internal void PrepareRadianceCacheForResolve(IRhiCommandList commandList) =>
+        _radianceCache.PrepareForResolve(commandList);
+
+    internal Shaders.RadianceCacheResolveShader.ConstantsData BuildRadianceCacheResolveConstants(uint frameNumber) =>
+        new()
+        {
+            PrevSnapshotIndex = _radianceCache.ResolvePrevSrvIndex,
+            NextSnapshotIndex = _radianceCache.ResolveNextUavIndex,
+            StagingIndex = _radianceCache.StagingSrvIndex,
+            FrameNumber = frameNumber,
+            ClearMode = _radianceCache.ResolveClearMode
+        };
+
+    internal void CompleteRadianceCacheResolve(IRhiCommandList commandList) =>
+        _radianceCache.CompleteResolve(commandList);
 
     internal uint HistoryColorWriteSrvIndex => _device.GetBindlessIndex(_historyColor[1u - _historyIndex]).Index;
     internal uint HistoryGeometryWriteSrvIndex => _device.GetBindlessIndex(_historyGeometry[1u - _historyIndex]).Index;

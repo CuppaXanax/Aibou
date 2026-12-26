@@ -35,7 +35,11 @@ internal static partial class PathTraceShader
         public uint AlternateSampling;
         public uint BvhDataIndex;
         public uint BvhNodeCount;
-        public uint RadianceCacheIndex;
+        public uint RadianceCacheReadIndex;
+        public uint RadianceCacheStagingIndex;
+        public uint Pad0;
+        public uint Pad1;
+        public uint Pad2;
     }
 
     [ConstantBuffer]
@@ -74,8 +78,14 @@ internal static partial class PathTraceShader
     [ShaderBinding(1, 7, Space = 2, BindlessIndexField = "Constants.HistoryGeometryOutputUavIndex")]
     private static GpuRwTexture2D<Float4> HistoryGeometryOutput;
 
-    [ShaderBinding(1, 10, Space = 2, BindlessIndexField = "Constants.RadianceCacheIndex")]
-    private static GpuRwTexture2D<Float4> RadianceCache;
+    [ShaderBinding(0, 1, Register = 0)]
+    private static GpuRwStructuredBuffer<uint> RadianceCacheClaims;
+
+    [ShaderBinding(1, 10, Space = 1, BindlessIndexField = "Constants.RadianceCacheReadIndex")]
+    private static GpuTexture2D<Float4> RadianceCachePrev;
+
+    [ShaderBinding(1, 11, Space = 2, BindlessIndexField = "Constants.RadianceCacheStagingIndex")]
+    private static GpuRwTexture2D<Float4> RadianceCacheStaging;
 
     [ShaderEntry(ShaderStageKind.Compute)]
     [NumThreads(8, 8, 1)]
@@ -302,19 +312,22 @@ internal static partial class PathTraceShader
             {
                 firstRoughness = roughness;
             }
-            else if (roughness >= 0.45f && Constants.RadianceCacheIndex != 0u)
+            else if (roughness >= 0.45f && Constants.RadianceCacheReadIndex != InvalidCacheDescriptorIndex)
             {
                 uint cacheCascade = SelectCascade(position, cameraPosition);
                 uint cacheBase = HashCacheCell(position, normal, cacheCascade);
+                uint cacheKeyTag = ComputeCacheKeyTag(position, normal, cacheCascade);
                 float cacheNow = (float)(Constants.FrameSeed & 65535u);
                 bool cacheHit = false;
                 Float3 cachedIndirect = new Float3(0.0f);
                 for (uint probe = 0u; probe < ProbeBucketLength; probe++)
                 {
                     uint entry = (cacheBase + probe) & CacheEntryMask;
-                    Float4 s0 = RadianceCache.Load(CacheSlot0Coord(entry));
-                    Float4 s1 = RadianceCache.Load(CacheSlot1Coord(entry));
-                    if (IsCacheEntryCompatible(s0, s1, normal, cacheNow))
+                    UInt2 c0 = CacheSlot0Coord(entry);
+                    UInt2 c1 = CacheSlot1Coord(entry);
+                    Float4 s0 = RadianceCachePrev.Load(new Int3((int)c0.x, (int)c0.y, 0));
+                    Float4 s1 = RadianceCachePrev.Load(new Int3((int)c1.x, (int)c1.y, 0));
+                    if (IsCacheEntryCompatible(s0, s1, cacheKeyTag, normal, cacheNow))
                     {
                         cachedIndirect = s0.xyz;
                         cacheHit = true;
@@ -500,7 +513,9 @@ internal static partial class PathTraceShader
                 }
             }
 
-            if (bounce > 0u && roughness >= 0.45f && Constants.RadianceCacheIndex != 0u)
+            if (bounce > 0u &&
+                roughness >= 0.45f &&
+                Constants.RadianceCacheStagingIndex != InvalidCacheDescriptorIndex)
             {
                 Float3 bounceContribution = Max(radiance - bounceStartRadiance, new Float3(0.0f));
                 Float3 invThroughput = new Float3(
@@ -510,44 +525,19 @@ internal static partial class PathTraceShader
                 Float3 exitantSample = bounceContribution * invThroughput;
                 uint cacheCascade = SelectCascade(position, cameraPosition);
                 uint cacheBase = HashCacheCell(position, normal, cacheCascade);
+                uint cacheKeyTag = ComputeCacheKeyTag(position, normal, cacheCascade);
                 float cacheNow = (float)(Constants.FrameSeed & 65535u);
-                uint chosenEntry = cacheBase;
-                float oldestAge = -1.0f;
-                bool matched = false;
-                Float4 matchedSlot0 = new Float4(0.0f);
                 for (uint probe = 0u; probe < ProbeBucketLength; probe++)
                 {
                     uint entry = (cacheBase + probe) & CacheEntryMask;
-                    Float4 s0 = RadianceCache.Load(CacheSlot0Coord(entry));
-                    Float4 s1 = RadianceCache.Load(CacheSlot1Coord(entry));
-                    if (s0.w < 0.5f)
+                    GpuInterlocked.CompareExchange(ref RadianceCacheClaims[entry], 0u, 1u, out uint previousClaim);
+                    if (previousClaim == 0u)
                     {
-                        chosenEntry = entry;
-                        matched = false;
+                        RadianceCacheStaging.Store(CacheSlot0Coord(entry), new Float4(exitantSample, 1.0f));
+                        RadianceCacheStaging.Store(CacheSlot1Coord(entry), PackCacheMeta(normal, cacheKeyTag, cacheNow));
                         break;
-                    }
-
-                    if (IsCacheEntryCompatible(s0, s1, normal, cacheNow))
-                    {
-                        chosenEntry = entry;
-                        matched = true;
-                        matchedSlot0 = s0;
-                        break;
-                    }
-
-                    float age = Abs(cacheNow - s1.w);
-                    if (age > oldestAge)
-                    {
-                        oldestAge = age;
-                        chosenEntry = entry;
                     }
                 }
-
-                Float4 nextSlot0 = matched
-                    ? AccumulateCacheRadiance(matchedSlot0, exitantSample)
-                    : new Float4(exitantSample, 1.0f);
-                RadianceCache.Store(CacheSlot0Coord(chosenEntry), nextSlot0);
-                RadianceCache.Store(CacheSlot1Coord(chosenEntry), new Float4(normal, cacheNow));
             }
 
             if (bounce + 1u == Constants.MaxBounces)

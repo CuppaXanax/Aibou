@@ -114,6 +114,9 @@ internal static partial class BindingsModule
     [ShaderBinding(2, 7, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "lightingConst.SceneDepthTex.z")]
     internal static GpuTexture2D<Float4> sceneDepthNoHairTex;
 
+    [ShaderBinding(2, 15, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "lightingConst.SceneDepthTex.w")]
+    internal static GpuTexture2D<Float4> bakedLightmapTex;
+
     [ShaderBinding(2, 8, Space = 4, BindlessIndexField = "lightingConst.ClusterBuffers.x")]
     internal static GpuStructuredBuffer<LocalLightData> localLights;
 

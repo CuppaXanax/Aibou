@@ -87,17 +87,15 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
         var localShadow = _hasLocalShadow ? ctx.GetTexture(_localShadowAtlas) : RhiTextureHandle.Invalid;
         var ibl = _hasIbl ? ctx.GetTexture(_iblAtlas) : RhiTextureHandle.Invalid;
         RhiTextureHandle bakedLightmap = ctx.Renderer.Draws.EnsureBakedLightmapTexture(ctx.Scene.BakedLightmap);
-        var gi = bakedLightmap.IsValid
-            ? bakedLightmap
-            : _hasGi
-                ? (ctx.Renderer.GiParity == 0 ? ctx.GetTexture(_giProbesA) : ctx.GetTexture(_giProbesB))
-                : RhiTextureHandle.Invalid;
+        var gi = _hasGi
+            ? (ctx.Renderer.GiParity == 0 ? ctx.GetTexture(_giProbesA) : ctx.GetTexture(_giProbesB))
+            : RhiTextureHandle.Invalid;
 
         uint w = ctx.RenderWidth;
         uint h = ctx.RenderHeight;
 
         ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
-            sceneDepthNoHair: ctx.GetTexture(_sceneDepthNoHair), localShadowAtlas: localShadow);
+            sceneDepthNoHair: ctx.GetTexture(_sceneDepthNoHair), localShadowAtlas: localShadow, bakedLightmap: bakedLightmap);
         ctx.Renderer.Draws.SetTransparentRenderTargets(ctx.CommandList, hdr, depth);
 
         if (ctx.Scene.ViewCount <= 0)

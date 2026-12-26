@@ -656,6 +656,7 @@ Aibou.Rendering.RenderInstance.HeadForward -> System.Numerics.Vector3
 Aibou.Rendering.RenderInstance.HeadRight -> System.Numerics.Vector3
 Aibou.Rendering.RenderInstance.Id -> uint
 Aibou.Rendering.RenderInstance.LightLinkMask -> ushort
+Aibou.Rendering.RenderInstance.ReceiveBakedLightmap -> bool
 Aibou.Rendering.RenderInstance.LastSelectedLod -> int
 Aibou.Rendering.RenderInstance.LodBias -> float
 Aibou.Rendering.RenderInstance.Material -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
@@ -706,6 +707,7 @@ Aibou.Rendering.RenderScene.RetroPostMode -> uint
 Aibou.Rendering.RenderScene.ScreenSpaceOutlineColor -> System.Numerics.Vector3
 Aibou.Rendering.RenderScene.ScreenSpaceOutlineStrength -> float
 Aibou.Rendering.RenderScene.SetLightLinkMask(uint instanceId, ushort mask) -> bool
+Aibou.Rendering.RenderScene.SetReceiveBakedLightmap(uint instanceId, bool receive) -> bool
 Aibou.Rendering.RenderScene.SetMaterialCustomScalar(uint instanceId, string! parameterName, float value) -> bool
 Aibou.Rendering.RenderScene.SetMaterialCustomVector(uint instanceId, string! parameterName, System.Numerics.Vector4 value) -> bool
 Aibou.Rendering.RenderScene.SetViewMask(uint instanceId, uint viewMask) -> bool

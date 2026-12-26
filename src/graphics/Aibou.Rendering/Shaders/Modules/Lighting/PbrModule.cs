@@ -48,14 +48,16 @@ internal static partial class PbrModule
     }
 
     /// <summary>
-    /// Computes diffuse indirect irradiance with runtime UV2 baked lightmap participation.
-    /// Valid lightmapped texels (<c>lm.w &gt; 0</c>) replace sky SH9 and probe GI irradiance
-    /// to prevent double counting, while unmapped dynamic geometry (<c>lm.w == 0</c>) keeps fallback GI.
+    /// Computes diffuse indirect irradiance with explicit per-receiver UV2 baked lightmap participation.
+    /// Only receivers that explicitly opt in (<c>(objectData[objectIndex].MotionHistoryPadding1 &amp; 1u) != 0u</c>)
+    /// sample <c>bakedLightmapTex</c> and replace sky SH9/probe GI (preventing double counting), while unmapped
+    /// or animated receivers with default UV2 <c>(0, 0)</c> preserve ProbeGi + Sky SH9 without leaking lightmap texels.
     /// </summary>
-    internal static Float3 EvaluateDiffuseIrradiance(Float3 worldPos, Float3 n, Float2 uv2)
+    internal static Float3 EvaluateDiffuseIrradiance(Float3 worldPos, Float3 n, Float2 uv2, uint objectIndex)
     {
         Float3 diffuseIrr = EvaluateDiffuseIrradiance(worldPos, n);
-        if ((lightingConst.TexIndices.w & 16u) != 0u)
+        if ((lightingConst.TexIndices.w & 16u) != 0u &&
+            (objectData[objectIndex].MotionHistoryPadding1 & 1u) != 0u)
         {
             Float4 lm = SampleBakedLightmap(uv2);
             diffuseIrr = Lerp(diffuseIrr, lm.xyz * lightingConst.SkyParams.z, Saturate(lm.w));
@@ -169,7 +171,7 @@ internal static partial class PbrModule
         Float3 direct = response * frameConst.LightColor.xyz * frameConst.LightColor.w * shadowFactor;
         direct += EvaluateLocalLights(worldPos, n, v, s.BaseColor, metallic, roughness, objectIndex);
         direct += s.Emissive;
-        Float3 diffuseIrr = EvaluateDiffuseIrradiance(worldPos, n, uv2);
+        Float3 diffuseIrr = EvaluateDiffuseIrradiance(worldPos, n, uv2, objectIndex);
         Float3 kDIndirect = (1.0f - f0) * (1.0f - metallic);
         Float3 diffuseIndirect = kDIndirect * (s.BaseColor / 3.14159265f) * diffuseIrr;
         Float3 specIndirect = new Float3(0.0f);

@@ -119,11 +119,9 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         var localShadow = _hasLocalShadow ? ctx.GetTexture(_localShadowAtlas) : RhiTextureHandle.Invalid;
         var ibl = _hasIbl ? ctx.GetTexture(_iblAtlas) : RhiTextureHandle.Invalid;
         RhiTextureHandle bakedLightmap = ctx.Renderer.Draws.EnsureBakedLightmapTexture(ctx.Scene.BakedLightmap);
-        var gi = bakedLightmap.IsValid
-            ? bakedLightmap
-            : _hasGi
-                ? (ctx.Renderer.GiParity == 0 ? ctx.GetTexture(_giProbesA) : ctx.GetTexture(_giProbesB))
-                : RhiTextureHandle.Invalid;
+        var gi = _hasGi
+            ? (ctx.Renderer.GiParity == 0 ? ctx.GetTexture(_giProbesA) : ctx.GetTexture(_giProbesB))
+            : RhiTextureHandle.Invalid;
 
         uint w = ctx.RenderWidth;
         uint h = ctx.RenderHeight;
@@ -158,7 +156,7 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         }
 
         ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
-            ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow);
+            ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow, bakedLightmap: bakedLightmap);
         ctx.Renderer.Draws.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
         ctx.CommandList.ClearRenderTarget(hdr, options.EnableSky ? Color4.Transparent : options.ClearColor ?? Color4.CornflowerBlue);
         ctx.CommandList.ClearRenderTarget(mv, Color4.Transparent);
@@ -211,12 +209,12 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
                 if (deferGpuVisibilityDraws)
                 {
                     ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
-                        ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow);
+                        ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow, bakedLightmap: bakedLightmap);
                 }
                 else
                 {
                     ctx.Renderer.Draws.BindMainLightingTextures(ctx.CommandList, shadow, ibl, gi,
-                        ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow);
+                        ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow, bakedLightmap: bakedLightmap);
                 }
             }
             if (deferGpuVisibilityDraws)

@@ -257,7 +257,7 @@ function executeCommandBytes(bytes) {
                 group1Dirty = false;
             }
             if (group2Dirty) {
-                const bg2 = getOrCreateLightingGroup2BindGroup((boundTex[1] ?? 0), (boundTex[2] ?? 0), (boundTex[3] ?? 0), (boundTex[11] ?? 0), (boundTex[12] ?? 0), (boundTex[13] ?? 0), localLightsHandle, lightGridHandle, lightIndexListHandle, localShadowDataHandle, (boundTex[14] ?? 0), lightProfileHandle);
+                const bg2 = getOrCreateLightingGroup2BindGroup((boundTex[1] ?? 0), (boundTex[2] ?? 0), (boundTex[3] ?? 0), (boundTex[11] ?? 0), (boundTex[12] ?? 0), (boundTex[13] ?? 0), localLightsHandle, lightGridHandle, lightIndexListHandle, localShadowDataHandle, (boundTex[14] ?? 0), lightProfileHandle, (boundTex[15] ?? 0));
                 if (bg2)
                     pass.setBindGroup(2, bg2);
                 group2Dirty = false;
@@ -482,7 +482,7 @@ function executeCommandBytes(bytes) {
                 if (slot < boundTex.length) {
                     boundTex[slot] = texHandle;
                     group1Dirty = true;
-                    if ((slot >= 1 && slot <= 3) || (slot >= 11 && slot <= 14))
+                    if ((slot >= 1 && slot <= 3) || (slot >= 11 && slot <= 15))
                         group2Dirty = true;
                 }
                 break;
