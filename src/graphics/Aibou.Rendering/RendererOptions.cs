@@ -70,8 +70,8 @@ public sealed class RendererOptions
     /// <summary>Gets the active post-TAA HDR/LDR pass height.</summary>
     internal uint PostHeight => UseTemporalUpscaling ? Height : RenderHeight;
 
-    /// <summary>Gets whether the display-space FXAA pass is scheduled; SMAA and TAA take precedence.</summary>
-    internal bool UseFxaaPass => EnableFxaa && !EnableSmaa && !EnableTaa;
+    /// <summary>Gets whether display-space FXAA is scheduled; by default SMAA and TAA take precedence.</summary>
+    internal bool UseFxaaPass => EnableFxaa && !EnableSmaa && (!EnableTaa || EnableFxaaAfterTaa);
 
     /// <summary>Gets whether the spatial SMAA edge, weight, and neighborhood passes are scheduled (TAA takes precedence).</summary>
     internal bool UseSmaaPass => EnableSmaa && !EnableTaa;
@@ -186,6 +186,9 @@ public sealed class RendererOptions
 
     /// <summary>Enables the opt-in edge-aware FXAA post-process; disabled for pixel-identical legacy output.</summary>
     public bool EnableFxaa { get; set; }
+
+    /// <summary>Allows enabled FXAA to smooth display edges after TAA and tone mapping, outside temporal history.</summary>
+    public bool EnableFxaaAfterTaa { get; set; }
 
     /// <summary>Enables opt-in single-pass subpixel morphological antialiasing; TAA takes precedence.</summary>
     public bool EnableSmaa { get; set; }

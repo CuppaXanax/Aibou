@@ -387,6 +387,7 @@ public sealed class CinematicPostTests
                 o.InternalWidth = 64;
                 o.InternalHeight = 64;
                 o.EnableTaa = true;
+                o.EnableFxaa = o.EnableFxaaAfterTaa = true;
                 o.ReconstructionExtension = new UnsupportedReconstructionExtension();
                 o.EnableSky = false;
                 o.EnableSsao = false;
@@ -400,6 +401,7 @@ public sealed class CinematicPostTests
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var passNames = renderer.RenderGraphPasses.Select(p => p.Name).ToList();
         Assert.Contains("TaaPass", passNames);
+        Assert.True(passNames.IndexOf("FxaaPass") > passNames.IndexOf("PostProcessPass"));
         Assert.DoesNotContain(passNames, n => n.StartsWith("IntegerUpscalePass", StringComparison.Ordinal));
     }
 

@@ -25,6 +25,14 @@ internal static partial class PathSurfaceModule
     internal const float NegativeTangentOffset = 16.0f;
     private const float InvPi = 0.318309886f;
 
+    // Compare the same barycentric point in both poses, not camera motion or projection jitter.
+    internal static float HistoryLimit(Float3 position, Float3 prior, float depth, float roughness, bool alternate)
+    {
+        float limit = alternate ? 32.0f : Lerp(8.0f, 32.0f, Saturate(roughness * 2.0f));
+        float motion = Length(position - prior) / Max(depth, 0.1f);
+        return Lerp(limit, 4.0f, Saturate(motion * 512.0f));
+    }
+
     /// <summary>Converts a filtered color sample to the linear values the raster surfaces shade.</summary>
     internal static Float3 DecodeAuthoredColor(Float3 color) => Pow(Max(color, new Float3(0.0f)), new Float3(2.2f));
 

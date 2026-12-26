@@ -26,9 +26,9 @@ if (index >= 0 && (index + 1 >= args.Length || !int.TryParse(args[index + 1], ou
 
 bool fullHd = args.Contains("--1080p");
 bool windowed = !benchmark && !capture;
-bool upscale = windowed && !fullHd;
-uint width = fullHd ? 1920u : benchmark ? 480u : upscale ? 960u : 1280u;
-uint height = fullHd ? 1080u : benchmark ? 270u : upscale ? 540u : 720u;
+bool upscale = !benchmark && !fullHd;
+uint width = fullHd ? 1920u : benchmark ? 480u : 960u;
+uint height = fullHd ? 1080u : benchmark ? 270u : 540u;
 var builder = AibouHostBuilder.Create();
 if (windowed)
 {
@@ -55,11 +55,14 @@ using var host = builder.UseD3D12Rhi(o =>
         o.VSync = windowed;
         if (upscale)
         {
-            o.InternalWidth = 480;
-            o.InternalHeight = 270;
+            o.InternalWidth = 640;
+            o.InternalHeight = 360;
         }
-        o.EnableTaa = o.EnableTemporalJitter = o.EnableProbeGi = false;
-        o.EnableFxaa = o.EnableBloom = true;
+        o.EnableProbeGi = false;
+        o.EnableTaa = o.EnableTemporalJitter = true;
+        o.TaaSharpening = 0.05f;
+        o.EnableFxaa = o.EnableFxaaAfterTaa = true;
+        o.EnableBloom = true;
         o.EnableDynamicLighting = o.EnableHybridReflections = true;
         o.EnableAtmosphere = true;
         o.ShadowMapSize = benchmark || upscale ? 512u : 1024u;

@@ -723,12 +723,8 @@ internal static partial class PathTraceShader
             UInt2 coord = outputCoordinate;
             Float3 resolved = radiance;
             float previousSampleCount = 0.0f;
-            float capHistory = Constants.AlternateSampling != 0u
-                ? 32.0f : Lerp(8.0f, 32.0f, Saturate(firstRoughness * 2.0f));
-            if (Constants.PreviousPositionOffset != 0u)
-            {
-                capHistory = 4.0f;
-            }
+            float capHistory = HistoryLimit(firstPosition, previousPosition, firstDepth, firstRoughness,
+                Constants.AlternateSampling != 0u);
             if (Constants.HistoryCount > 0u && !invalidatePreviousHistory)
             {
                 Int3 previousLoadCoordinate = new Int3((int)x, (int)y, 0);

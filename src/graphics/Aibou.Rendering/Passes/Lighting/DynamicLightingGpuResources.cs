@@ -41,6 +41,8 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private int _dataVectorCapacity;
     private readonly RhiTextureHandle[] _historyColor = new RhiTextureHandle[HistoryBufferCount];
     private readonly RhiTextureHandle[] _historyGeometry = new RhiTextureHandle[HistoryBufferCount];
+    private readonly RhiTextureHandle[] _filter = new RhiTextureHandle[HistoryBufferCount];
+    private readonly RhiResourceState[] _filterStates = new RhiResourceState[HistoryBufferCount];
     private readonly RhiResourceState[] _historyStates = new RhiResourceState[HistoryBufferCount];
     private RhiAccelerationStructureHandle _blas;
     private RhiAccelerationStructureHandle _tlas;
@@ -59,6 +61,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private ulong _cameraBufferBytes;
     private ulong _historyTextureBytes;
     private Matrix4x4 _previousViewProjection;
+    private Matrix4x4 _currentViewProjection;
     private uint _historyIndex;
 
     internal DynamicLightingGpuResources(IRhiDevice device, IRhiRayTracingCapability? rayTracing)
@@ -383,11 +386,16 @@ internal sealed class DynamicLightingGpuResources : IDisposable
                 RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess,
                 DebugName: $"DynamicLightingHistoryGeometry{i}"));
             _historyStates[i] = RhiResourceState.Common;
+            _filter[i] = _device.CreateTexture(new RhiTextureDesc(
+                _width, _height, RhiFormat.R16G16B16A16_Float,
+                RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess,
+                DebugName: $"DynamicLightingFilter{i}"));
+            _filterStates[i] = RhiResourceState.Common;
         }
         _historyIndex = 0;
         _historyCount = 0;
         _historyTextureBytes = checked((ulong)_width * _height * HistoryBufferCount *
-            (sizeof(ushort) * 4UL + sizeof(float) * 4UL));
+            (sizeof(ushort) * 8UL + sizeof(float) * 4UL));
         return true;
     }
 
@@ -403,7 +411,11 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         camera.ViewportWidth = _width;
         camera.ViewportHeight = _height;
         Matrix4x4 view = Matrix4x4.CreateLookAt(camera.Position, camera.Target, camera.Up);
-        Matrix4x4 viewProjection = view * camera.CreateProjectionMatrix((float)_width / _height);
+        // Ray and raster samples must cover the same subpixel for depth tests and TAA reconstruction.
+        Matrix4x4 projection = camera.JitterOffset != Vector2.Zero
+            ? camera.ProjectionMatrix : camera.CreateProjectionMatrix((float)_width / _height);
+        Matrix4x4 viewProjection = view * projection;
+        _currentViewProjection = viewProjection;
         if (!Matrix4x4.Invert(viewProjection, out Matrix4x4 inverseViewProjection))
         {
             throw new ArgumentException("The dynamic lighting camera view-projection matrix must be invertible.", nameof(sourceCamera));
@@ -502,6 +514,18 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     internal uint HistoryColorWriteSrvIndex => _device.GetBindlessIndex(_historyColor[1u - _historyIndex]).Index;
     internal uint HistoryGeometryWriteSrvIndex => _device.GetBindlessIndex(_historyGeometry[1u - _historyIndex]).Index;
 
+    internal uint FilterDescriptor(IRhiCommandList commands, int index, bool write)
+    {
+        RhiTextureHandle texture = _filter[index];
+        var target = write ? RhiResourceState.UnorderedAccess : RhiResourceState.ShaderResource;
+        if (_filterStates[index] != target)
+        {
+            commands.ResourceBarrier([RhiResourceBarrier.Transition(texture, _filterStates[index], target)]);
+            _filterStates[index] = target;
+        }
+        return write ? _device.GetBindlessUavIndex(texture).Index : _device.GetBindlessIndex(texture).Index;
+    }
+
     internal void TransitionOutputForDenoise(IRhiCommandList commandList)
     {
         uint writeIndex = 1u - _historyIndex;
@@ -546,12 +570,9 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         }
     }
 
-    internal void CompleteFrame(DynamicLightingRenderer lighting, in CameraState sourceCamera)
+    internal void CompleteFrame(DynamicLightingRenderer lighting)
     {
-        CameraState camera = sourceCamera;
-        camera.ShiftOrigin(lighting.SnapshotOffset);
-        Matrix4x4 view = Matrix4x4.CreateLookAt(camera.Position, camera.Target, camera.Up);
-        _previousViewProjection = view * camera.CreateProjectionMatrix((float)_width / _height);
+        _previousViewProjection = _currentViewProjection;
         _historyIndex = 1u - _historyIndex;
         _historyCount = Math.Min(_historyCount + 1u, MaximumHistorySamples - 1u);
         lighting.ReportHistoryFrames(_historyCount);
@@ -739,6 +760,11 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     {
         for (int i = 0; i < HistoryBufferCount; i++)
         {
+            if (_filter[i].IsValid)
+            {
+                _device.DestroyTexture(_filter[i]);
+                _filter[i] = RhiTextureHandle.Invalid;
+            }
             if (_historyColor[i].IsValid)
             {
                 _device.DestroyTexture(_historyColor[i]);

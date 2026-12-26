@@ -170,7 +170,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             resources.CompleteRadianceCacheResolve(commandList);
         }
 
-        if (_denoisePipeline.IsValid)
+        if (_denoisePipeline.IsValid && context.Renderer.Options.DebugView == default)
         {
             resources.TransitionOutputForDenoise(commandList);
             GiDenoiseShader.ConstantsData denoiseConstants = new()
@@ -178,20 +178,28 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
                 Width = constants.Width,
                 Height = constants.Height,
                 InputIndex = resources.HistoryColorWriteSrvIndex,
-                OutputIndex = constants.ResultIndex,
                 NormalDepthIndex = constants.NormalDepthIndex,
-                HistoryGeometryIndex = resources.HistoryGeometryWriteSrvIndex,
-                StepSize = 1u,
-                DebugMode = (uint)context.Renderer.Options.DebugView
+                HistoryGeometryIndex = resources.HistoryGeometryWriteSrvIndex
             };
             commandList.SetPipeline(_denoisePipeline);
-            MemoryMarshal.Cast<GiDenoiseShader.ConstantsData, uint>(
-                MemoryMarshal.CreateReadOnlySpan(ref denoiseConstants, 1)).CopyTo(_denoiseRootConstantScratch);
-            commandList.SetRootConstants(0u, _denoiseRootConstantScratch);
-            commandList.Dispatch(groupsX, groupsY, 1u);
+            // Keep the unfiltered history for reprojection; only the final pass touches the raster target.
+            for (int pass = 0; pass < 3; pass++)
+            {
+                denoiseConstants.StepSize = 1u << pass;
+                denoiseConstants.OutputIndex = pass == 2
+                    ? constants.ResultIndex : resources.FilterDescriptor(commandList, pass, write: true);
+                MemoryMarshal.Cast<GiDenoiseShader.ConstantsData, uint>(
+                    MemoryMarshal.CreateReadOnlySpan(ref denoiseConstants, 1)).CopyTo(_denoiseRootConstantScratch);
+                commandList.SetRootConstants(0u, _denoiseRootConstantScratch);
+                commandList.Dispatch(groupsX, groupsY, 1u);
+                if (pass < 2)
+                {
+                    denoiseConstants.InputIndex = resources.FilterDescriptor(commandList, pass, write: false);
+                }
+            }
         }
 
-        resources.CompleteFrame(lighting, context.Scene.Camera);
+        resources.CompleteFrame(lighting);
         lighting.ReportGpuHistoryAvailable(resources.HistoryCount > 0u);
         lighting.ReportGpuResidentBytes(resources.ExplicitResidentBytes);
         _lastFrames[view] = context.FrameIndex;
