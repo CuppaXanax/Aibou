@@ -120,16 +120,31 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     private ID3D12QueryHeap* _timestampQueryHeap;
     private ID3D12Resource* _timestampReadbackBuffer;
     private ulong _gpuTimestampFrequency;
-    private const int MaxProfileScopes = 32;
+    private ulong _computeTimestampFrequency;
+    private const int MaxProfileScopes = 128;
     private const int TimestampSlotsPerFrame = 2 + MaxProfileScopes * 2;
-    private readonly string?[] _scopeNames = new string?[FrameSlotCount * MaxProfileScopes];
-    private readonly int[] _scopeCounts = new int[FrameSlotCount];
-    private readonly int[] _scopeStack = new int[MaxProfileScopes];
+    private readonly List<ProfileScopeRecord>[] _submittedScopes = CreateSubmittedScopeLists();
+    private readonly bool[] _frameHasGraphicsTimestamps = new bool[FrameSlotCount];
+    private readonly bool[] _frameHasComputeTimestamps = new bool[FrameSlotCount];
+    private readonly QueueClockCalibration[] _frameClockCalibrations = new QueueClockCalibration[FrameSlotCount];
     private readonly GpuPassTiming[] _lastGpuPassTimings = new GpuPassTiming[MaxProfileScopes];
     private int _lastGpuPassCount;
-    private int _scopeDepth;
-    private int _ignoredScopeDepth;
+    private int _frameScopeCount;
     private ulong _currentFrameUploadBytes;
+
+    internal readonly record struct ProfileScopeHandle(int ScopeIndex, string Name, RhiQueueType Queue);
+    internal readonly record struct ProfileScopeRecord(int ScopeIndex, string Name, RhiQueueType Queue);
+    private readonly record struct QueueClockCalibration(bool Valid, ulong GraphicsGpu, ulong GraphicsCpu, ulong ComputeGpu, ulong ComputeCpu);
+
+    private static List<ProfileScopeRecord>[] CreateSubmittedScopeLists()
+    {
+        var lists = new List<ProfileScopeRecord>[FrameSlotCount];
+        for (int i = 0; i < FrameSlotCount; i++)
+        {
+            lists[i] = new List<ProfileScopeRecord>(MaxProfileScopes);
+        }
+        return lists;
+    }
 
     private IDXGISwapChain3* _swapChain;
     private RhiFormat _backBufferFormat = RhiFormat.R8G8B8A8_UNorm;
@@ -198,6 +213,14 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     public ulong LastFrameUploadBytes { get; private set; }
     /// <summary>Gets the last GPU pass timings.</summary>
     public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => _lastGpuPassTimings.AsSpan(0, _lastGpuPassCount);
+    /// <inheritdoc />
+    public bool SupportsTimestamps(RhiQueueType queueType) =>
+        _timestampQueryHeap != null && _timestampReadbackBuffer != null && queueType switch
+        {
+            RhiQueueType.Graphics => _gpuTimestampFrequency > 0,
+            RhiQueueType.Compute => _computeTimestampFrequency > 0,
+            _ => false
+        };
     /// <summary>Gets the pending deferred releases.</summary>
     public int PendingDeferredReleases => _deferredReleaseCount;
 
@@ -780,13 +803,22 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1508:Avoid dead conditional code", Justification = "GetTimestampFrequency populates freq via address-of (&).")]
     private void InitializeTimestampQueries()
     {
-        ulong freq = 0;
-        if (_graphicsQueue->GetTimestampFrequency(&freq) < 0 || freq == 0)
+        ulong graphicsFreq = 0;
+        if (_graphicsQueue->GetTimestampFrequency(&graphicsFreq) >= 0 && graphicsFreq > 0)
+        {
+            _gpuTimestampFrequency = graphicsFreq;
+        }
+
+        ulong computeFreq = 0;
+        if (_computeQueue != null && _computeQueue->GetTimestampFrequency(&computeFreq) >= 0 && computeFreq > 0)
+        {
+            _computeTimestampFrequency = computeFreq;
+        }
+
+        if (_gpuTimestampFrequency == 0 && _computeTimestampFrequency == 0)
         {
             return;
         }
-
-        _gpuTimestampFrequency = freq;
 
         var qDesc = new D3D12_QUERY_HEAP_DESC
         {

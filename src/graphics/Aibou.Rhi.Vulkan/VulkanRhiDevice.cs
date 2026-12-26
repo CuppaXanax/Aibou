@@ -1167,6 +1167,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         slot.ComputeToGraphicsSemaphoreIndex = 0;
         slot.PendingComputeWaitSemaphore = 0;
         slot.PendingGraphicsWaitSemaphore = 0;
+        slot.NeedsComputeWaitOnGraphicsReset = false;
+        slot.ComputeSubmittedSinceSync = false;
         slot.AbandonedCommandListOrders.Clear();
         slot.ProfileQueries.Clear();
         _frameActive = true;
@@ -1186,6 +1188,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             _vk.CmdWriteTimestamp2(timestampCommandBuffer, VulkanNative.PipelineStage2AllCommands, slot.QueryPool, 0);
             VulkanNative.Check(_vk.EndCommandBuffer(timestampCommandBuffer), "vkEndCommandBuffer(timestamp-start)");
             SubmitCommandBuffer(timestampCommandBuffer, "vkQueueSubmit2(timestamp-start)");
+            slot.NeedsComputeWaitOnGraphicsReset = _computeQueue != 0;
         }
 
         _uploadsBeforeFrame.Clear();
@@ -1254,6 +1257,15 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             throw new InvalidOperationException("Vulkan command lists must be submitted in acquisition order.");
         }
 
+        if (list.QueueType == RhiQueueType.Compute && slot.NeedsComputeWaitOnGraphicsReset)
+        {
+            if (slot.PendingComputeWaitSemaphore == 0)
+            {
+                ((IRhiDevice)this).SynchronizeQueues(RhiQueueType.Graphics, RhiQueueType.Compute);
+            }
+            slot.NeedsComputeWaitOnGraphicsReset = false;
+        }
+
         list.EndRenderingIfActive();
         list.CloseForSubmit();
         VulkanNative.VkCommandBufferSubmitInfo commandInfo = new()
@@ -1309,9 +1321,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         if (list.QueueType == RhiQueueType.Compute)
         {
             AsyncComputeSubmissionsLastFrame++;
-        }
-        if (list.QueueType == RhiQueueType.Compute)
-        {
+            slot.ComputeSubmittedSinceSync = true;
             slot.PendingComputeWaitSemaphore = 0;
         }
         else
@@ -1367,10 +1377,12 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         if (consumer == RhiQueueType.Compute)
         {
             slot.PendingComputeWaitSemaphore = semaphore;
+            slot.NeedsComputeWaitOnGraphicsReset = false;
         }
         else
         {
             slot.PendingGraphicsWaitSemaphore = semaphore;
+            slot.ComputeSubmittedSinceSync = false;
         }
     }
 
@@ -1386,6 +1398,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         if (slot.NextCommandListToSubmit != slot.NextCommandListOrder)
         {
             throw new InvalidOperationException("Submit every acquired Vulkan command list before ending the frame.");
+        }
+
+        if (slot.ComputeSubmittedSinceSync && slot.PendingGraphicsWaitSemaphore == 0)
+        {
+            ((IRhiDevice)this).SynchronizeQueues(RhiQueueType.Compute, RhiQueueType.Graphics);
         }
 
         SubmitPendingUploads(slot);
@@ -1439,17 +1456,34 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             semaphore = renderFinishedSemaphore,
             stageMask = VulkanNative.PipelineStage2AllCommands
         };
+        VulkanNative.VkSemaphoreSubmitInfo* finalWaitInfos = stackalloc VulkanNative.VkSemaphoreSubmitInfo[CrossQueueWaitSemaphoreCount];
+        uint finalWaitCount = 0;
+        if (slot.ImageAcquired && !slot.AcquireWaitSubmitted)
+        {
+            finalWaitInfos[finalWaitCount++] = acquireWait;
+        }
+        if (slot.PendingGraphicsWaitSemaphore != 0)
+        {
+            finalWaitInfos[finalWaitCount++] = new VulkanNative.VkSemaphoreSubmitInfo
+            {
+                sType = VulkanNative.StructureSemaphoreSubmitInfo,
+                semaphore = slot.PendingGraphicsWaitSemaphore,
+                stageMask = VulkanNative.PipelineStage2AllCommands
+            };
+        }
         VulkanNative.VkSubmitInfo2 submitInfo = new()
         {
             sType = VulkanNative.StructureSubmitInfo2,
-            waitSemaphoreInfoCount = slot.ImageAcquired && !slot.AcquireWaitSubmitted ? 1u : 0u,
-            pWaitSemaphoreInfos = slot.ImageAcquired && !slot.AcquireWaitSubmitted ? &acquireWait : null,
+            waitSemaphoreInfoCount = finalWaitCount,
+            pWaitSemaphoreInfos = finalWaitCount == 0 ? null : finalWaitInfos,
             commandBufferInfoCount = 1,
             pCommandBufferInfos = &commandInfo,
             signalSemaphoreInfoCount = slot.ImageAcquired ? 1u : 0u,
             pSignalSemaphoreInfos = slot.ImageAcquired ? &renderFinishedSignal : null
         };
         QueueSubmit(_queue, &submitInfo, slot.Fence, "vkQueueSubmit2(frame-final)");
+        slot.PendingGraphicsWaitSemaphore = 0;
+        slot.ComputeSubmittedSinceSync = false;
         slot.AcquireWaitSubmitted |= slot.ImageAcquired;
         slot.TimestampSubmitted = slot.QueryPool != 0;
         _lastSubmittedFrameSlot = _currentFrameSlot;
@@ -2105,6 +2139,22 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
     /// <inheritdoc />
     public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => _lastGpuPassTimings.AsSpan(0, _lastGpuPassCount);
+
+    /// <inheritdoc />
+    public bool SupportsTimestamps(RhiQueueType queueType)
+    {
+        if (_timestampValidBits == 0 || !(_timestampPeriodNanoseconds > 0) || _frameSlots[0] is null || _frameSlots[0].QueryPool == 0)
+        {
+            return false;
+        }
+
+        return queueType switch
+        {
+            RhiQueueType.Graphics => true,
+            RhiQueueType.Compute => _computeQueue != 0,
+            _ => false
+        };
+    }
 
     /// <inheritdoc />
     public void Dispose()
@@ -2999,24 +3049,24 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         _vk.CmdBindDescriptorSets(commandBuffer, pipelineBindPoint, layout, 0, 3, descriptorSets, 1, &dynamicOffset);
     }
 
-    internal ProfileQuery BeginProfileScope(nint commandBuffer, string name)
+    internal ProfileQuery BeginProfileScope(nint commandBuffer, RhiQueueType queue, string name)
     {
         ArgumentNullException.ThrowIfNull(name);
         FrameSlot slot = GetCurrentFrameSlot();
-        if (slot.QueryPool == 0)
+        if (slot.QueryPool == 0 || !SupportsTimestamps(queue))
         {
-            return new ProfileQuery(name, uint.MaxValue);
+            return new ProfileQuery(name, uint.MaxValue, queue);
         }
 
-        if (slot.NextProfileQueryIndex >= MaxGpuPassScopes)
+        int queryIndex = Interlocked.Increment(ref slot.NextProfileQueryIndex) - 1;
+        if (queryIndex >= MaxGpuPassScopes)
         {
-            throw new InvalidOperationException($"A Vulkan frame supports at most {MaxGpuPassScopes} GPU profile scopes.");
+            return new ProfileQuery(name, uint.MaxValue, queue);
         }
 
-        uint startQuery = 2 + (uint)(slot.NextProfileQueryIndex * 2);
-        slot.NextProfileQueryIndex++;
+        uint startQuery = 2 + (uint)(queryIndex * 2);
         _vk.CmdWriteTimestamp2(commandBuffer, VulkanNative.PipelineStage2AllCommands, slot.QueryPool, startQuery);
-        return new ProfileQuery(name, startQuery);
+        return new ProfileQuery(name, startQuery, queue);
     }
 
     internal void EndProfileScope(nint commandBuffer, ProfileQuery query)
@@ -3613,8 +3663,12 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
 
         ulong validMask = _timestampValidBits >= 64 ? ulong.MaxValue : (1UL << (int)_timestampValidBits) - 1;
+        ulong halfRange = validMask >> 1;
         ulong elapsedTicks = (timestamps[1] - timestamps[0]) & validMask;
-        LastGpuFrameTimeMs = elapsedTicks * _timestampPeriodNanoseconds / 1_000_000.0;
+        if (elapsedTicks <= halfRange)
+        {
+            LastGpuFrameTimeMs = elapsedTicks * _timestampPeriodNanoseconds / 1_000_000.0;
+        }
         if (slot.ProfileQueries.Count == 0)
         {
             return;
@@ -3623,6 +3677,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         ulong* passTimestamps = stackalloc ulong[2];
         foreach (ProfileQuery query in slot.ProfileQueries)
         {
+            if (_lastGpuPassCount >= _lastGpuPassTimings.Length)
+            {
+                break;
+            }
             result = _vk.GetQueryPoolResults(
                 _vk.Device,
                 slot.QueryPool,
@@ -3637,10 +3695,21 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 continue;
             }
 
-            ulong startTicks = (passTimestamps[0] - timestamps[0]) & validMask;
             ulong durationTicks = (passTimestamps[1] - passTimestamps[0]) & validMask;
+            if (durationTicks > halfRange)
+            {
+                continue;
+            }
+
+            ulong startTicks = (passTimestamps[0] - timestamps[0]) & validMask;
+            if (startTicks > halfRange)
+            {
+                startTicks = 0;
+            }
+
             _lastGpuPassTimings[_lastGpuPassCount++] = new GpuPassTiming(
                 query.Name,
+                query.Queue,
                 startTicks * _timestampPeriodNanoseconds / 1_000_000.0,
                 durationTicks * _timestampPeriodNanoseconds / 1_000_000.0);
         }
@@ -5190,7 +5259,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         internal List<ProfileQuery> ProfileQueries { get; } = [];
         internal HashSet<int> AbandonedCommandListOrders { get; } = [];
         internal bool TimestampSubmitted { get; set; }
-        internal int NextProfileQueryIndex { get; set; }
+        internal int NextProfileQueryIndex;
         internal int NextCommandListOrder { get; set; }
         internal int NextCommandListToSubmit { get; set; }
         internal List<ulong> GraphicsToComputeSemaphores { get; } = [];
@@ -5199,6 +5268,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         internal int ComputeToGraphicsSemaphoreIndex { get; set; }
         internal ulong PendingComputeWaitSemaphore { get; set; }
         internal ulong PendingGraphicsWaitSemaphore { get; set; }
+        internal bool NeedsComputeWaitOnGraphicsReset { get; set; }
+        internal bool ComputeSubmittedSinceSync { get; set; }
         internal ulong RootCursor { get; set; }
         internal ulong RootEnd { get; set; }
     }
@@ -5210,7 +5281,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         internal VulkanCommandList? CommandList { get; set; }
     }
 
-    internal readonly record struct ProfileQuery(string Name, uint StartQuery);
+    internal readonly record struct ProfileQuery(string Name, uint StartQuery, RhiQueueType Queue);
 
     internal sealed class PendingUpload(
         BufferResource? buffer,

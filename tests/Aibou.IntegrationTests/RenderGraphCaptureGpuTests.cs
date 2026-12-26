@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Aibou.Core.Hosting;
+using Aibou.Core.Math;
 using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
@@ -41,7 +42,7 @@ public sealed class RenderGraphCaptureGpuTests
         Assert.NotEmpty(capture.Resources);
         Assert.NotEmpty(capture.Usages);
         Assert.Contains(capture.Passes, pass => pass.CpuDurationMs > 0);
-        Assert.Contains(capture.Passes, pass => pass.GpuDurationMs > 0);
+        Assert.Contains(capture.Passes, pass => pass.HasGpuTiming && pass.GpuDurationMs >= 0);
         Assert.Contains(capture.Resources, resource => resource.Name == "BackBuffer");
         Assert.Contains(capture.Usages, usage => usage.PassName.Length > 0 && usage.ResourceName.Length > 0);
 
@@ -99,6 +100,101 @@ public sealed class RenderGraphCaptureGpuTests
         if (device is VulkanRhiDevice vk)
         {
             Assert.True(vk.ValidationErrorCount == 0, string.Join(Environment.NewLine, vk.ValidationMessages));
+        }
+    }
+
+    [Theory]
+    [InlineData("d3d12")]
+    [InlineData("vulkan")]
+    public void ParallelGraphicsAndAsyncCompute_ReportRealPerQueueGpuTimings(string backend)
+    {
+        (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
+        if (!available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip(detail);
+        }
+
+        using IAibouHost host = PrismGpuFixture.CreateHost(
+            backend,
+            160,
+            90,
+            options =>
+            {
+                options.EnableSky = false;
+                options.EnableClusteredLighting = true;
+            },
+            configureBuilder: builder => builder
+                .AddSingleton<IRenderPass>(new ParallelClearGpuTimingPass("ParallelTimingA", order: 100))
+                .AddSingleton<IRenderPass>(new ParallelClearGpuTimingPass("ParallelTimingB", order: 101)));
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var device = host.Services.GetRequiredService<IRhiDevice>();
+
+        host.RunFrames(device.FrameLatency + 6);
+        RenderGraphCapture capture = renderer.CaptureRenderGraph();
+
+        Assert.True(renderer.ParallelPassesLastFrame >= 2);
+        RenderGraphPassCapture parallelA = Assert.Single(capture.Passes, p => p.Name == "ParallelTimingA");
+        RenderGraphPassCapture parallelB = Assert.Single(capture.Passes, p => p.Name == "ParallelTimingB");
+
+        Assert.Equal(RhiQueueType.Graphics, parallelA.Queue);
+        Assert.Equal(RhiQueueType.Graphics, parallelB.Queue);
+        if (device.SupportsTimestamps(RhiQueueType.Graphics))
+        {
+            Assert.True(parallelA.HasGpuTiming);
+            Assert.True(parallelB.HasGpuTiming);
+            Assert.True(double.IsFinite(parallelA.GpuStartMs) && parallelA.GpuStartMs >= 0);
+            Assert.True(double.IsFinite(parallelA.GpuDurationMs) && parallelA.GpuDurationMs >= 0);
+            Assert.True(double.IsFinite(parallelB.GpuStartMs) && parallelB.GpuStartMs >= 0);
+            Assert.True(double.IsFinite(parallelB.GpuDurationMs) && parallelB.GpuDurationMs >= 0);
+        }
+        else
+        {
+            Assert.False(parallelA.HasGpuTiming);
+            Assert.Equal(0, parallelA.GpuDurationMs);
+            Assert.False(parallelB.HasGpuTiming);
+            Assert.Equal(0, parallelB.GpuDurationMs);
+        }
+
+        RenderGraphPassCapture clusterPass = Assert.Single(capture.Passes, p => p.Name == "ClusterLightCullPass");
+        RhiQueueType expectedQueue = device.SupportsAsyncCompute ? RhiQueueType.Compute : RhiQueueType.Graphics;
+        Assert.Equal(expectedQueue, clusterPass.Queue);
+        if (device.SupportsTimestamps(expectedQueue))
+        {
+            Assert.True(clusterPass.HasGpuTiming);
+            Assert.True(double.IsFinite(clusterPass.GpuStartMs) && clusterPass.GpuStartMs >= 0);
+            Assert.True(double.IsFinite(clusterPass.GpuDurationMs) && clusterPass.GpuDurationMs >= 0);
+        }
+        else
+        {
+            Assert.False(clusterPass.HasGpuTiming);
+            Assert.Equal(0, clusterPass.GpuDurationMs);
+        }
+
+        if (device is VulkanRhiDevice vk)
+        {
+            Assert.True(vk.ValidationErrorCount == 0, string.Join(Environment.NewLine, vk.ValidationMessages));
+        }
+    }
+
+    private sealed class ParallelClearGpuTimingPass(string name, int order) : IRenderPass
+    {
+        private RenderGraphResourceId _target;
+        public string Name => name;
+        public RenderPassStage Stage => RenderPassStage.PostProcess;
+        public int Order => order;
+        public bool CanRecordConcurrently => true;
+
+        public void Setup(RenderGraphBuilder builder)
+        {
+            _target = builder.DeclareTransientTexture(name + "_Target", new RhiTextureDesc(
+                32, 32, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
+            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+        }
+
+        public void Execute(RenderGraphContext context)
+        {
+            context.CommandList.ClearRenderTarget(context.GetTexture(_target), new Color4(0.1f, 0.2f, 0.3f, 1f));
         }
     }
 }

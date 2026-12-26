@@ -98,6 +98,7 @@ Aibou.Rhi.Vulkan.VulkanRhiDevice.GetBindlessIndex(Aibou.Rhi.RhiTextureHandle han
 Aibou.Rhi.Vulkan.VulkanRhiDevice.GetBindlessIndex(Aibou.Rhi.Vulkan.VulkanTextureViewHandle handle) -> Aibou.Rhi.BindlessDescriptorIndex
 Aibou.Rhi.Vulkan.VulkanRhiDevice.GetBindlessUavIndex(Aibou.Rhi.RhiTextureHandle handle) -> Aibou.Rhi.BindlessDescriptorIndex
 Aibou.Rhi.Vulkan.VulkanRhiDevice.GetLastGpuPassTimings() -> System.ReadOnlySpan<Aibou.Rhi.GpuPassTiming>
+Aibou.Rhi.Vulkan.VulkanRhiDevice.SupportsTimestamps(Aibou.Rhi.RhiQueueType queueType) -> bool
 Aibou.Rhi.Vulkan.VulkanRhiDevice.HasSwapChain.get -> bool
 Aibou.Rhi.Vulkan.VulkanRhiDevice.LastFrameFenceWaitMs.get -> double
 Aibou.Rhi.Vulkan.VulkanRhiDevice.LastFrameUploadBytes.get -> ulong

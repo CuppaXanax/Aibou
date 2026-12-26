@@ -17,6 +17,26 @@ public readonly struct RenderGraphPassCapture
         double cpuDurationMs,
         double gpuStartMs,
         double gpuDurationMs)
+        : this(
+            passIndex, name, viewIndex, stage, order, scope, queue,
+            cpuStartMs, cpuDurationMs, gpuStartMs, gpuDurationMs,
+            gpuDurationMs > 0 || gpuStartMs > 0)
+    {
+    }
+
+    internal RenderGraphPassCapture(
+        int passIndex,
+        string name,
+        int viewIndex,
+        RenderPassStage stage,
+        int order,
+        RenderPassScope scope,
+        RhiQueueType queue,
+        double cpuStartMs,
+        double cpuDurationMs,
+        double gpuStartMs,
+        double gpuDurationMs,
+        bool hasGpuTiming)
     {
         PassIndex = passIndex;
         Name = name;
@@ -29,6 +49,7 @@ public readonly struct RenderGraphPassCapture
         CpuDurationMs = cpuDurationMs;
         GpuStartMs = gpuStartMs;
         GpuDurationMs = gpuDurationMs;
+        HasGpuTiming = hasGpuTiming;
     }
 
     /// <summary>Gets the sorted graph pass index.</summary>
@@ -53,4 +74,6 @@ public readonly struct RenderGraphPassCapture
     public double GpuStartMs { get; }
     /// <summary>Gets the GPU execution duration, in milliseconds, or zero when timing is unavailable.</summary>
     public double GpuDurationMs { get; }
+    /// <summary>Gets whether real GPU timestamp data was available for this pass.</summary>
+    public bool HasGpuTiming { get; }
 }

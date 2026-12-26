@@ -131,8 +131,10 @@ public sealed class RenderGraphCapture
                 .Append(pass.ViewIndex.ToString(CultureInfo.InvariantCulture)).Append("</td><td>")
                 .Append(E(pass.Stage.ToString())).Append("</td><td>").Append(E(pass.Queue.ToString()))
                 .Append("</td><td class=\"num\">").Append(N(pass.CpuStartMs)).Append("</td><td class=\"num\">")
-                .Append(N(pass.CpuDurationMs)).Append("</td><td class=\"num\">").Append(N(pass.GpuStartMs))
-                .Append("</td><td class=\"num\">").Append(N(pass.GpuDurationMs)).Append("</td></tr>");
+                .Append(N(pass.CpuDurationMs)).Append("</td><td class=\"num\">")
+                .Append(pass.HasGpuTiming ? N(pass.GpuStartMs) : "—")
+                .Append("</td><td class=\"num\">")
+                .Append(pass.HasGpuTiming ? N(pass.GpuDurationMs) : "—").Append("</td></tr>");
         }
         html.Append("</tbody></table></div></section>");
 
@@ -240,7 +242,7 @@ public sealed class RenderGraphCapture
                     "Inspect CPU work and allocations in this pass; move independent command recording to an opted-in parallel pass where safe.",
                     pass.Name));
             }
-            if (pass.GpuDurationMs > GpuWarningThresholdMs)
+            if (pass.HasGpuTiming && pass.GpuDurationMs > GpuWarningThresholdMs)
             {
                 diagnostics.Add(new RenderGraphDiagnostic(
                     "RG003",
@@ -251,7 +253,7 @@ public sealed class RenderGraphCapture
             }
         }
 
-        if (Passes.Count > 0 && !Passes.Any(static pass => pass.GpuDurationMs > 0))
+        if (Passes.Count > 0 && !Passes.Any(static pass => pass.HasGpuTiming))
         {
             diagnostics.Add(new RenderGraphDiagnostic(
                 "RG004",
@@ -274,7 +276,7 @@ public sealed class RenderGraphCapture
     private void AppendTimeline(StringBuilder html, string heading, bool useGpu)
     {
         RenderGraphPassCapture[] visible = Passes
-            .Where(pass => useGpu ? pass.GpuDurationMs > 0 : pass.CpuDurationMs >= 0)
+            .Where(pass => useGpu ? pass.HasGpuTiming : pass.CpuDurationMs >= 0)
             .ToArray();
         html.Append("<section aria-labelledby=\"").Append(useGpu ? "gpu-timeline" : "cpu-timeline")
             .Append("\"><h2 id=\"").Append(useGpu ? "gpu-timeline" : "cpu-timeline").Append("\">")
@@ -318,7 +320,7 @@ public sealed class RenderGraphCapture
             html.Append("<text class=\"label\" x=\"4\" y=\"").Append(N(y + 13)).Append("\">")
                 .Append(E(pass.Name)).Append("</text><rect class=\"").Append(cssClass).Append("\" x=\"")
                 .Append(N(x)).Append("\" y=\"").Append(N(y)).Append("\" width=\"").Append(N(barWidth))
-                .Append("\" height=\"18\" rx=\"3\"><title>").Append(E($"{pass.Name}: {Ms(duration)}"))
+                .Append("\" height=\"18\" rx=\"3\"><title>").Append(E($"{pass.Name} ({pass.Queue}): {Ms(duration)}"))
                 .Append("</title></rect>");
             if (barWidth > 38)
             {

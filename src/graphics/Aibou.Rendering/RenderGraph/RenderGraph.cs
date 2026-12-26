@@ -52,6 +52,7 @@ public sealed class RenderGraph : IDisposable
     private readonly RenderGraphBuilder _builder;
     private readonly RenderGraphContext _context = new();
     private RenderPassProfileEntry[] _lastPassProfiles = new RenderPassProfileEntry[InitialProfileCapacity];
+    private bool[] _gpuTimingConsumed = new bool[InitialProfileCapacity];
     private readonly IRhiCommandList?[] _parallelCommandLists = new IRhiCommandList?[MaxParallelBatchPassCount];
     private readonly IRenderPass?[] _parallelPasses = new IRenderPass?[MaxParallelBatchPassCount];
     private readonly RenderGraphContext[] _parallelContexts = new RenderGraphContext[MaxParallelBatchPassCount];
@@ -132,7 +133,8 @@ public sealed class RenderGraph : IDisposable
                 profile.CpuStartMs,
                 profile.CpuDurationMs,
                 profile.GpuStartMs,
-                profile.GpuDurationMs);
+                profile.GpuDurationMs,
+                profile.HasGpuTiming);
         }
 
         var resources = new RenderGraphResourceCapture[_resourceCount];
@@ -255,6 +257,7 @@ public sealed class RenderGraph : IDisposable
         _frameStartTimestamp = Stopwatch.GetTimestamp();
         _hasCompletedGraphFrame = false;
         Array.Clear(_lastPassProfiles, 0, _lastPassProfileCount);
+        Array.Clear(_gpuTimingConsumed);
         Array.Clear(_resources, 0, _resourceCount);
         Array.Clear(_resourceLifetimes, 0, _resourceCount);
         Array.Fill(_aliasPredecessor, -1, 0, _resourceCount);
@@ -1446,27 +1449,37 @@ public sealed class RenderGraph : IDisposable
         EnsureCapacity(ref _lastPassProfiles, _lastPassProfileCount + 1);
         double gpuStart = 0;
         double gpuDuration = 0;
+        bool hasGpuTiming = false;
         if (includeGpuTiming)
         {
             ReadOnlySpan<GpuPassTiming> timings = _device.GetLastGpuPassTimings();
+            EnsureCapacity(ref _gpuTimingConsumed, timings.Length);
             int expectedIndex = _gpuTimingOrdinal++;
             if ((uint)expectedIndex < (uint)timings.Length &&
+                !_gpuTimingConsumed[expectedIndex] &&
+                timings[expectedIndex].Queue == queue &&
                 string.Equals(timings[expectedIndex].Name, pass.Name, StringComparison.Ordinal))
             {
+                _gpuTimingConsumed[expectedIndex] = true;
                 gpuStart = timings[expectedIndex].StartMs;
                 gpuDuration = timings[expectedIndex].DurationMs;
+                hasGpuTiming = true;
             }
             else
             {
                 for (int i = 0; i < timings.Length; i++)
                 {
-                    if (!string.Equals(timings[i].Name, pass.Name, StringComparison.Ordinal))
+                    if (_gpuTimingConsumed[i] ||
+                        timings[i].Queue != queue ||
+                        !string.Equals(timings[i].Name, pass.Name, StringComparison.Ordinal))
                     {
                         continue;
                     }
 
+                    _gpuTimingConsumed[i] = true;
                     gpuStart = timings[i].StartMs;
                     gpuDuration = timings[i].DurationMs;
+                    hasGpuTiming = true;
                     break;
                 }
             }
@@ -1475,7 +1488,7 @@ public sealed class RenderGraph : IDisposable
             pass.Name,
             (startTimestamp - _frameStartTimestamp) * 1000.0 / Stopwatch.Frequency,
             (endTimestamp - startTimestamp) * 1000.0 / Stopwatch.Frequency,
-            gpuStart, gpuDuration, passIndex, _activeViewIndex, queue);
+            gpuStart, gpuDuration, passIndex, _activeViewIndex, queue, hasGpuTiming);
     }
 
     /// <summary>Runs pass setup and execution callbacks while recording into <paramref name="cmd"/>. The caller retains ownership of and must submit this command list; scheduling that replaces it is reserved for the renderer.</summary>
@@ -1675,7 +1688,17 @@ public sealed class RenderGraph : IDisposable
                             _parallelStartTimes[item] = Stopwatch.GetTimestamp();
                             IRenderPass parallelPass = _parallelPasses[item]
                                 ?? throw new InvalidOperationException("The parallel render pass was not initialized.");
-                            parallelPass.Execute(_parallelContexts[item]);
+                            IRhiCommandList parallelCommandList = _parallelCommandLists[item]
+                                ?? throw new InvalidOperationException("The parallel command list was not initialized.");
+                            parallelCommandList.BeginProfileScope(parallelPass.Name);
+                            try
+                            {
+                                parallelPass.Execute(_parallelContexts[item]);
+                            }
+                            finally
+                            {
+                                parallelCommandList.EndProfileScope();
+                            }
                         }
                         catch (Exception exception)
                         {
@@ -1710,7 +1733,7 @@ public sealed class RenderGraph : IDisposable
                         ?? throw new InvalidOperationException("The parallel render pass was not initialized.");
                     RecordPassProfile(
                         parallelPass, _parallelStartTimes[item], _parallelEndTimes[item],
-                        false, p + item, RhiQueueType.Graphics);
+                        true, p + item, RhiQueueType.Graphics);
                     _parallelPassCount++;
                 }
                 for (int item = 0; item < batchCount; item++)
@@ -1727,8 +1750,9 @@ public sealed class RenderGraph : IDisposable
 
             PreparePassCommands(p, scopeResourceStart, viewIndex, cmd);
             IRenderPass pass = currentPass;
+            bool recordGpuScope = activeQueue is RhiQueueType.Graphics or RhiQueueType.Compute;
             long t0 = Stopwatch.GetTimestamp();
-            if (activeQueue == RhiQueueType.Graphics)
+            if (recordGpuScope)
             {
                 cmd.BeginProfileScope(pass.Name);
             }
@@ -1739,14 +1763,14 @@ public sealed class RenderGraph : IDisposable
             }
             finally
             {
-                if (activeQueue == RhiQueueType.Graphics)
+                if (recordGpuScope)
                 {
                     cmd.EndProfileScope();
                 }
             }
             computePending |= activeQueue == RhiQueueType.Compute;
             long t1 = Stopwatch.GetTimestamp();
-            RecordPassProfile(pass, t0, t1, activeQueue == RhiQueueType.Graphics, p, activeQueue);
+            RecordPassProfile(pass, t0, t1, recordGpuScope, p, activeQueue);
         }
 
         if (allowScheduling && computePending)
@@ -1915,7 +1939,7 @@ public sealed class RenderGraph : IDisposable
 
         RecordPassProfile(
             computePass, _parallelStartTimes[0], _parallelEndTimes[0],
-            false, computePassIndex, RhiQueueType.Compute);
+            true, computePassIndex, RhiQueueType.Compute);
         RecordPassProfile(
             graphicsPass, _parallelStartTimes[1], _parallelEndTimes[1],
             true, graphicsPassIndex, RhiQueueType.Graphics);
@@ -2058,7 +2082,16 @@ public sealed class RenderGraph : IDisposable
                 StartTimestamp = Stopwatch.GetTimestamp();
                 try
                 {
-                    _pass!.Execute(_context!);
+                    IRhiCommandList commandList = _context!.CommandList;
+                    commandList.BeginProfileScope(_pass!.Name);
+                    try
+                    {
+                        _pass.Execute(_context);
+                    }
+                    finally
+                    {
+                        commandList.EndProfileScope();
+                    }
                 }
                 catch (Exception exception)
                 {

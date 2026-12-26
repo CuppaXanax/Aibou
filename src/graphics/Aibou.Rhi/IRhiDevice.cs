@@ -178,6 +178,9 @@ public interface IRhiDevice : IDisposable
     /// <summary>Gets the named pass timestamps from the most recently completed GPU frame.</summary>
     ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings();
 
+    /// <summary>Reports whether GPU timestamp queries are supported on <paramref name="queueType"/> for this device.</summary>
+    bool SupportsTimestamps(RhiQueueType queueType) => false;
+
     /// <summary>Gets bytes uploaded during the preceding CPU frame.</summary>
     ulong LastFrameUploadBytes { get; }
 

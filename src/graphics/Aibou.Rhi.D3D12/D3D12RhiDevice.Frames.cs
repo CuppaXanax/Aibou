@@ -81,48 +81,14 @@ public sealed unsafe partial class D3D12RhiDevice
         // Read back completed GPU timestamp for this slot if available.
         if (_timestampQueryHeap != null && _timestampReadbackBuffer != null && _currentFrameIndex > (ulong)FrameLatency)
         {
-            void* mapped = null;
-            int baseIndex = _frameSlot * TimestampSlotsPerFrame;
-            int count = _scopeCounts[_frameSlot];
-            var range = new D3D12_RANGE
-            {
-                Begin = (nuint)baseIndex * (nuint)sizeof(ulong),
-                End = ((nuint)baseIndex + 2u + (nuint)count * 2u) * (nuint)sizeof(ulong)
-            };
-            if (_timestampReadbackBuffer->Map(0, &range, &mapped) >= 0)
-            {
-                ulong* ts = (ulong*)mapped + baseIndex;
-                _lastGpuPassCount = 0;
-                if (ts[1] > ts[0] && _gpuTimestampFrequency > 0)
-                {
-                    LastGpuFrameTimeMs = (ts[1] - ts[0]) * 1000.0 / _gpuTimestampFrequency;
-                    for (int i = 0; i < count; i++)
-                    {
-                        ulong start = ts[2 + i * 2];
-                        ulong end = ts[3 + i * 2];
-                        if (end < start || start < ts[0])
-                        {
-                            continue;
-                        }
-
-                        string? scopeName = _scopeNames[_frameSlot * MaxProfileScopes + i];
-                        if (scopeName is null)
-                        {
-                            continue;
-                        }
-                        _lastGpuPassTimings[_lastGpuPassCount++] = new GpuPassTiming(
-                            scopeName,
-                            (start - ts[0]) * 1000.0 / _gpuTimestampFrequency,
-                            (end - start) * 1000.0 / _gpuTimestampFrequency);
-                    }
-                }
-                var empty = new D3D12_RANGE { Begin = 0, End = 0 };
-                _timestampReadbackBuffer->Unmap(0, &empty);
-            }
-            _scopeCounts[_frameSlot] = 0;
-            _scopeDepth = 0;
-            _ignoredScopeDepth = 0;
+            ReadCompletedGpuTimestamps(_frameSlot);
         }
+
+        _submittedScopes[_frameSlot].Clear();
+        _frameHasGraphicsTimestamps[_frameSlot] = false;
+        _frameHasComputeTimestamps[_frameSlot] = false;
+        _frameClockCalibrations[_frameSlot] = default;
+        _frameScopeCount = 0;
 
         Marshal.ThrowExceptionForHR(_graphicsAllocators[_frameSlot]->Reset());
         Marshal.ThrowExceptionForHR(_computeAllocators[_frameSlot]->Reset());
@@ -153,9 +119,10 @@ public sealed unsafe partial class D3D12RhiDevice
                 return _copyCmdList;
             default:
                 D3D12CommandList graphics = AcquireQueuedCommandList(RhiQueueType.Graphics);
-                if (_timestampQueryHeap != null && !_frameStartTimestampRecorded)
+                if (SupportsTimestamps(RhiQueueType.Graphics) && !_frameStartTimestampRecorded)
                 {
                     graphics.Native->EndQuery(_timestampQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP, (uint)(_frameSlot * TimestampSlotsPerFrame));
+                    graphics.HasFrameStartTimestamp = true;
                     _frameStartTimestampRecorded = true;
                 }
                 return graphics;
@@ -216,62 +183,216 @@ public sealed unsafe partial class D3D12RhiDevice
         pool.Add(entry);
         return entry;
     }
+    private void ReadCompletedGpuTimestamps(int frameSlot)
+    {
+        LastGpuFrameTimeMs = 0;
+        _lastGpuPassCount = 0;
+        bool hasGraphics = _frameHasGraphicsTimestamps[frameSlot];
+        bool hasCompute = _frameHasComputeTimestamps[frameSlot];
+        List<ProfileScopeRecord> scopes = _submittedScopes[frameSlot];
+        if (!hasGraphics && !hasCompute && scopes.Count == 0)
+        {
+            return;
+        }
+
+        void* mapped = null;
+        int baseIndex = frameSlot * TimestampSlotsPerFrame;
+        var range = new D3D12_RANGE
+        {
+            Begin = (nuint)baseIndex * (nuint)sizeof(ulong),
+            End = ((nuint)baseIndex + (nuint)TimestampSlotsPerFrame) * (nuint)sizeof(ulong)
+        };
+        if (_timestampReadbackBuffer->Map(0, &range, &mapped) < 0)
+        {
+            return;
+        }
+
+        try
+        {
+            ulong* ts = (ulong*)mapped + baseIndex;
+            ulong frameStart = ts[0];
+            ulong frameEnd = ts[1];
+            bool validGraphicsFrame = hasGraphics && _gpuTimestampFrequency > 0 && frameEnd >= frameStart;
+            if (validGraphicsFrame)
+            {
+                LastGpuFrameTimeMs = (frameEnd - frameStart) * 1000.0 / _gpuTimestampFrequency;
+            }
+
+            QueueClockCalibration calibration = _frameClockCalibrations[frameSlot];
+            ulong firstComputeStart = 0;
+            bool hasFirstComputeStart = false;
+            for (int i = 0; i < scopes.Count && _lastGpuPassCount < MaxProfileScopes; i++)
+            {
+                ProfileScopeRecord record = scopes[i];
+                ulong start = ts[2 + record.ScopeIndex * 2];
+                ulong end = ts[3 + record.ScopeIndex * 2];
+                if (end < start)
+                {
+                    continue;
+                }
+
+                if (record.Queue == RhiQueueType.Graphics)
+                {
+                    if (!validGraphicsFrame || start < frameStart)
+                    {
+                        continue;
+                    }
+
+                    double startMs = (start - frameStart) * 1000.0 / _gpuTimestampFrequency;
+                    double durationMs = (end - start) * 1000.0 / _gpuTimestampFrequency;
+                    _lastGpuPassTimings[_lastGpuPassCount++] = new GpuPassTiming(
+                        record.Name, RhiQueueType.Graphics, startMs, durationMs);
+                }
+                else if (record.Queue == RhiQueueType.Compute)
+                {
+                    if (_computeTimestampFrequency == 0)
+                    {
+                        continue;
+                    }
+
+                    double durationMs = (end - start) * 1000.0 / _computeTimestampFrequency;
+                    double startMs = ComputeCalibratedStartMs(
+                        start, frameStart, validGraphicsFrame, calibration,
+                        ref firstComputeStart, ref hasFirstComputeStart);
+                    _lastGpuPassTimings[_lastGpuPassCount++] = new GpuPassTiming(
+                        record.Name, RhiQueueType.Compute, startMs, durationMs);
+                }
+            }
+        }
+        finally
+        {
+            var empty = new D3D12_RANGE { Begin = 0, End = 0 };
+            _timestampReadbackBuffer->Unmap(0, &empty);
+        }
+    }
+
+    private double ComputeCalibratedStartMs(
+        ulong computeStart,
+        ulong graphicsFrameStart,
+        bool validGraphicsFrame,
+        QueueClockCalibration calibration,
+        ref ulong firstComputeStart,
+        ref bool hasFirstComputeStart)
+    {
+        if (validGraphicsFrame && calibration.Valid && _gpuTimestampFrequency > 0 && _computeTimestampFrequency > 0)
+        {
+            double computeOffsetMs = ((double)computeStart - calibration.ComputeGpu) * 1000.0 / _computeTimestampFrequency;
+            double graphicsOriginOffsetMs = ((double)graphicsFrameStart - calibration.GraphicsGpu) * 1000.0 / _gpuTimestampFrequency;
+            double cpuDeltaMs = ((double)calibration.ComputeCpu - calibration.GraphicsCpu) * 1000.0 / Stopwatch.Frequency;
+            double calibratedStartMs = computeOffsetMs + cpuDeltaMs - graphicsOriginOffsetMs;
+            if (double.IsFinite(calibratedStartMs))
+            {
+                if (calibratedStartMs >= 0.0)
+                {
+                    return calibratedStartMs;
+                }
+                if (calibratedStartMs > -1.0)
+                {
+                    return 0.0;
+                }
+            }
+        }
+
+        if (!hasFirstComputeStart)
+        {
+            firstComputeStart = computeStart;
+            hasFirstComputeStart = true;
+            return 0.0;
+        }
+
+        return computeStart >= firstComputeStart
+            ? (computeStart - firstComputeStart) * 1000.0 / _computeTimestampFrequency
+            : 0.0;
+    }
+
     internal void BeginProfileScope(D3D12CommandList commandList, string name)
     {
-        if (commandList.QueueType != RhiQueueType.Graphics || _timestampQueryHeap == null)
+        ArgumentNullException.ThrowIfNull(name);
+        if (!SupportsTimestamps(commandList.QueueType))
         {
+            commandList.PushOpenProfileScope(new ProfileScopeHandle(-1, name, commandList.QueueType));
             return;
         }
 
-        if (_ignoredScopeDepth > 0 || _scopeDepth >= MaxProfileScopes || _scopeCounts[_frameSlot] >= MaxProfileScopes)
+        int scope = Interlocked.Increment(ref _frameScopeCount) - 1;
+        if (scope >= MaxProfileScopes)
         {
-            _ignoredScopeDepth++;
+            commandList.PushOpenProfileScope(new ProfileScopeHandle(-1, name, commandList.QueueType));
             return;
         }
 
-        int scope = _scopeCounts[_frameSlot]++;
-        _scopeStack[_scopeDepth++] = scope;
-        _scopeNames[_frameSlot * MaxProfileScopes + scope] = name;
+        commandList.PushOpenProfileScope(new ProfileScopeHandle(scope, name, commandList.QueueType));
         commandList.Native->EndQuery(_timestampQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP,
             (uint)(_frameSlot * TimestampSlotsPerFrame + 2 + scope * 2));
     }
     internal void EndProfileScope(D3D12CommandList commandList)
     {
-        if (commandList.QueueType != RhiQueueType.Graphics || _timestampQueryHeap == null || _scopeDepth == 0)
+        if (!commandList.TryPopOpenProfileScope(out ProfileScopeHandle handle) ||
+            handle.ScopeIndex < 0 ||
+            _timestampQueryHeap == null)
         {
-            if (_ignoredScopeDepth > 0)
-            {
-                _ignoredScopeDepth--;
-            }
-
             return;
         }
 
-        if (_ignoredScopeDepth > 0)
-        {
-            _ignoredScopeDepth--;
-            return;
-        }
-        --_scopeDepth;
-        int scope = _scopeStack[_scopeDepth];
         commandList.Native->EndQuery(_timestampQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP,
-            (uint)(_frameSlot * TimestampSlotsPerFrame + 3 + scope * 2));
+            (uint)(_frameSlot * TimestampSlotsPerFrame + 3 + handle.ScopeIndex * 2));
+        commandList.AddCompletedProfileScope(new ProfileScopeRecord(handle.ScopeIndex, handle.Name, handle.Queue));
     }
     /// <summary>Submits a recorded command list to its queue.</summary>
     public void Submit(IRhiCommandList commandList)
     {
         var d3dList = (D3D12CommandList)commandList;
-        if (d3dList.QueueType == RhiQueueType.Graphics && _timestampQueryHeap != null && _timestampReadbackBuffer != null)
+        if (d3dList.QueueType == RhiQueueType.Graphics && SupportsTimestamps(RhiQueueType.Graphics))
         {
-            uint endIdx = (uint)(_frameSlot * TimestampSlotsPerFrame + 1);
+            uint baseSlot = (uint)(_frameSlot * TimestampSlotsPerFrame);
+            if (d3dList.HasFrameStartTimestamp)
+            {
+                d3dList.Native->ResolveQueryData(
+                    _timestampQueryHeap,
+                    D3D12_QUERY_TYPE_TIMESTAMP,
+                    baseSlot,
+                    1,
+                    _timestampReadbackBuffer,
+                    (ulong)baseSlot * sizeof(ulong));
+            }
+
+            uint endIdx = baseSlot + 1;
             d3dList.Native->EndQuery(_timestampQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP, endIdx);
             d3dList.Native->ResolveQueryData(
                 _timestampQueryHeap,
                 D3D12_QUERY_TYPE_TIMESTAMP,
-                (uint)(_frameSlot * TimestampSlotsPerFrame),
-                (uint)(2 + _scopeCounts[_frameSlot] * 2),
+                endIdx,
+                1,
                 _timestampReadbackBuffer,
-                (ulong)(_frameSlot * TimestampSlotsPerFrame * sizeof(ulong)));
+                (ulong)endIdx * sizeof(ulong));
+            _frameHasGraphicsTimestamps[_frameSlot] = true;
+        }
+
+        if (SupportsTimestamps(d3dList.QueueType))
+        {
+            IReadOnlyList<ProfileScopeRecord> completed = d3dList.CompletedProfileScopes;
+            if (completed.Count > 0)
+            {
+                uint baseSlot = (uint)(_frameSlot * TimestampSlotsPerFrame);
+                for (int i = 0; i < completed.Count; i++)
+                {
+                    ProfileScopeRecord record = completed[i];
+                    uint startSlot = baseSlot + 2u + (uint)(record.ScopeIndex * 2);
+                    d3dList.Native->ResolveQueryData(
+                        _timestampQueryHeap,
+                        D3D12_QUERY_TYPE_TIMESTAMP,
+                        startSlot,
+                        2,
+                        _timestampReadbackBuffer,
+                        (ulong)startSlot * sizeof(ulong));
+                    _submittedScopes[_frameSlot].Add(record);
+                }
+
+                if (d3dList.QueueType == RhiQueueType.Compute)
+                {
+                    _frameHasComputeTimestamps[_frameSlot] = true;
+                }
+            }
         }
 
         d3dList.Close();
@@ -390,8 +511,25 @@ public sealed unsafe partial class D3D12RhiDevice
         Submit(cmd);
     }
     /// <summary>Ends the current frame and signals its fence.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1508:Avoid dead conditional code", Justification = "GetClockCalibration populates output values via address-of (&).")]
     public void EndFrame()
     {
+        if (_frameHasComputeTimestamps[_frameSlot] &&
+            _gpuTimestampFrequency > 0 &&
+            _computeTimestampFrequency > 0 &&
+            _computeQueue != null)
+        {
+            ulong gfxGpu = 0;
+            ulong gfxCpu = 0;
+            ulong cmpGpu = 0;
+            ulong cmpCpu = 0;
+            if (_graphicsQueue->GetClockCalibration(&gfxGpu, &gfxCpu) >= 0 &&
+                _computeQueue->GetClockCalibration(&cmpGpu, &cmpCpu) >= 0)
+            {
+                _frameClockCalibrations[_frameSlot] = new QueueClockCalibration(true, gfxGpu, gfxCpu, cmpGpu, cmpCpu);
+            }
+        }
+
         ulong signalValue = SignalAllQueues();
         _frameFenceValues[_frameSlot] = signalValue;
         _frameActive = false;

@@ -679,6 +679,7 @@ Aibou.Rendering.RenderGraph.RenderGraphPassCapture.CpuDurationMs.get -> double
 Aibou.Rendering.RenderGraph.RenderGraphPassCapture.CpuStartMs.get -> double
 Aibou.Rendering.RenderGraph.RenderGraphPassCapture.GpuDurationMs.get -> double
 Aibou.Rendering.RenderGraph.RenderGraphPassCapture.GpuStartMs.get -> double
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.HasGpuTiming.get -> bool
 Aibou.Rendering.RenderGraph.RenderGraphPassCapture.Name.get -> string!
 Aibou.Rendering.RenderGraph.RenderGraphPassCapture.Order.get -> int
 Aibou.Rendering.RenderGraph.RenderGraphPassCapture.PassIndex.get -> int
@@ -758,6 +759,7 @@ Aibou.Rendering.RenderGraph.RenderPassProfileEntry.CpuDurationMs.get -> double
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.CpuStartMs.get -> double
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.GpuDurationMs.get -> double
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.GpuStartMs.get -> double
+Aibou.Rendering.RenderGraph.RenderPassProfileEntry.HasGpuTiming.get -> bool
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.PassName.get -> string!
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.PassIndex.get -> int
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.Queue.get -> Aibou.Rhi.RhiQueueType

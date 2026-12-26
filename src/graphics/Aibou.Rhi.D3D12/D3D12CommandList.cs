@@ -32,9 +32,17 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     private uint _boundIbOffset;
     private ID3D12RootSignature* _graphicsBoundRootSignature;
     private ID3D12RootSignature* _computeBoundRootSignature;
+    private readonly Stack<D3D12RhiDevice.ProfileScopeHandle> _openProfileScopes = [];
+    private readonly List<D3D12RhiDevice.ProfileScopeRecord> _completedProfileScopes = [];
 
     public RhiQueueType QueueType { get; }
+    internal bool HasFrameStartTimestamp { get; set; }
+    internal IReadOnlyList<D3D12RhiDevice.ProfileScopeRecord> CompletedProfileScopes => _completedProfileScopes;
     internal bool BelongsTo(D3D12RhiDevice device) => ReferenceEquals(_device, device);
+
+    internal void PushOpenProfileScope(D3D12RhiDevice.ProfileScopeHandle handle) => _openProfileScopes.Push(handle);
+    internal bool TryPopOpenProfileScope(out D3D12RhiDevice.ProfileScopeHandle handle) => _openProfileScopes.TryPop(out handle);
+    internal void AddCompletedProfileScope(D3D12RhiDevice.ProfileScopeRecord record) => _completedProfileScopes.Add(record);
 
     public void BeginProfileScope(string name) => _device.BeginProfileScope(this, name);
 
@@ -102,6 +110,9 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
         _boundIbOffset = 0;
         _graphicsBoundRootSignature = null;
         _computeBoundRootSignature = null;
+        HasFrameStartTimestamp = false;
+        _openProfileScopes.Clear();
+        _completedProfileScopes.Clear();
 
         if (QueueType != RhiQueueType.Transfer)
         {

@@ -1,3 +1,5 @@
+using Aibou.Core.Math;
+using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 using Xunit;
@@ -46,14 +48,143 @@ public sealed class RenderGraphCaptureTests
         Assert.Contains("Color &amp; Depth", report);
     }
 
-    private static RenderGraphCapture CreateCapture(string passName, double cpuMs, double gpuMs, string resourceName)
+    [Fact]
+    public void ParallelGraphicsAndAsyncCompute_RecordPerQueueScopesAndMapRealTimings()
+    {
+        using var device = new TimingFakeRhiDevice(
+            supportsParallelCommandRecording: true,
+            supportsAsyncCompute: true,
+            supportsGraphicsTimestamps: true,
+            supportsComputeTimestamps: true);
+        using var graph = new RenderGraph(device);
+        var scene = new RenderScene();
+        using var renderer = new RendererSubsystem(new RendererOptions { Width = 64, Height = 64 }, device);
+
+        graph.AddPass(new ParallelGraphicsTimingPass("ParallelGfxA", order: 0));
+        graph.AddPass(new ParallelGraphicsTimingPass("ParallelGfxB", order: 1));
+        graph.AddPass(new PairedAsyncComputeTimingPass("PairedCompute", order: 2));
+        graph.AddPass(new PairedGraphicsTimingPass("PairedGfx", order: 3));
+        graph.AddPass(new SequentialAsyncComputeTimingPass("SeqCompute", order: 4));
+
+        // Frame 1: no completed GPU frame yet -> HasGpuTiming must be false (no fake numbers)
+        ExecuteGraphFrame(device, graph, scene, renderer, frameIndex: 1);
+        Assert.True(graph.LastFrameParallelPassCount >= 4);
+        foreach (RenderPassProfileEntry entry in graph.LastPassProfiles)
+        {
+            Assert.False(entry.HasGpuTiming);
+            Assert.Equal(0, entry.GpuStartMs);
+            Assert.Equal(0, entry.GpuDurationMs);
+        }
+
+        // Frame 2: completed timings from frame 1 are now available on both queues
+        ExecuteGraphFrame(device, graph, scene, renderer, frameIndex: 2);
+        RenderGraphCapture capture = graph.Capture(device.BackendName, 1.5, device.LastGpuFrameTimeMs, 8, 8);
+
+        Assert.Equal(5, capture.Passes.Count);
+        RenderGraphPassCapture gfxA = Assert.Single(capture.Passes, p => p.Name == "ParallelGfxA");
+        RenderGraphPassCapture gfxB = Assert.Single(capture.Passes, p => p.Name == "ParallelGfxB");
+        RenderGraphPassCapture pairedCompute = Assert.Single(capture.Passes, p => p.Name == "PairedCompute");
+        RenderGraphPassCapture pairedGfx = Assert.Single(capture.Passes, p => p.Name == "PairedGfx");
+        RenderGraphPassCapture seqCompute = Assert.Single(capture.Passes, p => p.Name == "SeqCompute");
+
+        Assert.Equal(RhiQueueType.Graphics, gfxA.Queue);
+        Assert.True(gfxA.HasGpuTiming);
+        Assert.True(gfxA.GpuDurationMs > 0);
+
+        Assert.Equal(RhiQueueType.Graphics, gfxB.Queue);
+        Assert.True(gfxB.HasGpuTiming);
+        Assert.True(gfxB.GpuDurationMs > 0);
+
+        Assert.Equal(RhiQueueType.Compute, pairedCompute.Queue);
+        Assert.True(pairedCompute.HasGpuTiming);
+        Assert.True(pairedCompute.GpuDurationMs > 0);
+
+        Assert.Equal(RhiQueueType.Graphics, pairedGfx.Queue);
+        Assert.True(pairedGfx.HasGpuTiming);
+        Assert.True(pairedGfx.GpuDurationMs > 0);
+
+        Assert.Equal(RhiQueueType.Compute, seqCompute.Queue);
+        Assert.True(seqCompute.HasGpuTiming);
+        Assert.True(seqCompute.GpuDurationMs > 0);
+        Assert.DoesNotContain(capture.Diagnostics, d => d.Code == "RG004");
+    }
+
+    [Fact]
+    public void UnavailableComputeTimestamps_ReportsNoFakeNumbersAndRendersDashInHtml()
+    {
+        using var device = new TimingFakeRhiDevice(
+            supportsParallelCommandRecording: true,
+            supportsAsyncCompute: true,
+            supportsGraphicsTimestamps: true,
+            supportsComputeTimestamps: false);
+        using var graph = new RenderGraph(device);
+        var scene = new RenderScene();
+        using var renderer = new RendererSubsystem(new RendererOptions { Width = 64, Height = 64 }, device);
+
+        graph.AddPass(new ParallelGraphicsTimingPass("GfxOnlyA", order: 0));
+        graph.AddPass(new SequentialAsyncComputeTimingPass("ComputeNoTs", order: 1));
+
+        ExecuteGraphFrame(device, graph, scene, renderer, frameIndex: 1);
+        ExecuteGraphFrame(device, graph, scene, renderer, frameIndex: 2);
+        RenderGraphCapture capture = graph.Capture(device.BackendName, 1.0, device.LastGpuFrameTimeMs, 8, 8);
+
+        RenderGraphPassCapture gfx = Assert.Single(capture.Passes, p => p.Name == "GfxOnlyA");
+        RenderGraphPassCapture cmp = Assert.Single(capture.Passes, p => p.Name == "ComputeNoTs");
+
+        Assert.True(gfx.HasGpuTiming);
+        Assert.True(gfx.GpuDurationMs > 0);
+        Assert.False(cmp.HasGpuTiming);
+        Assert.Equal(0, cmp.GpuStartMs);
+        Assert.Equal(0, cmp.GpuDurationMs);
+
+        string html = capture.ToHtml();
+        Assert.Contains("—", html);
+    }
+
+    [Fact]
+    public void UnavailableAllTimestamps_EmitsRg004AndRendersDash()
+    {
+        RenderGraphCapture capture = CreateCapture(
+            passName: "NoTimingPass",
+            cpuMs: 2,
+            gpuMs: 0,
+            resourceName: "ColorTarget",
+            hasGpuTiming: false);
+
+        Assert.Contains(capture.Diagnostics, d => d.Code == "RG004");
+        Assert.DoesNotContain(capture.Diagnostics, d => d.Code == "RG003");
+        string html = capture.ToHtml();
+        Assert.Contains("—", html);
+    }
+
+    private static void ExecuteGraphFrame(
+        TimingFakeRhiDevice device,
+        RenderGraph graph,
+        RenderScene scene,
+        RendererSubsystem renderer,
+        ulong frameIndex)
+    {
+        device.BeginFrame();
+        graph.BeginFrame();
+        IRhiCommandList cmd = device.AcquireCommandList(RhiQueueType.Graphics);
+        graph.CompileAndExecuteForRenderer(cmd, scene, renderer, frameIndex, frameIndex * 0.016);
+        device.Submit(graph.LastCommandList);
+        device.EndFrame();
+    }
+
+    private static RenderGraphCapture CreateCapture(
+        string passName,
+        double cpuMs,
+        double gpuMs,
+        string resourceName,
+        bool hasGpuTiming = true)
     {
         var description = new RhiTextureDesc(
             16, 8, RhiFormat.R8G8B8A8_UNorm,
             RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource);
         var pass = new RenderGraphPassCapture(
             0, passName, -1, RenderPassStage.Geometry, 0, RenderPassScope.PerView,
-            RhiQueueType.Graphics, 0, cpuMs, 0, gpuMs);
+            RhiQueueType.Graphics, 0, cpuMs, 0, gpuMs, hasGpuTiming);
         var resource = new RenderGraphResourceCapture(
             0, resourceName, -1, description, 0, 0, 1, 512, false, false, false);
         var unused = new RenderGraphResourceCapture(
@@ -74,5 +205,207 @@ public sealed class RenderGraphCaptureTests
             [resource, unused],
             [usage],
             []);
+    }
+
+    private sealed class ParallelGraphicsTimingPass(string name, int order) : IRenderPass
+    {
+        private RenderGraphResourceId _target;
+        public string Name => name;
+        public RenderPassStage Stage => RenderPassStage.Geometry;
+        public int Order => order;
+        public bool CanRecordConcurrently => true;
+
+        public void Setup(RenderGraphBuilder builder)
+        {
+            _target = builder.DeclareTransientTexture(name + "_RT", new RhiTextureDesc(
+                16, 16, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget));
+            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+        }
+
+        public void Execute(RenderGraphContext context)
+        {
+            context.CommandList.ClearRenderTarget(context.GetTexture(_target), Color4.Black);
+        }
+    }
+
+    private sealed class PairedAsyncComputeTimingPass(string name, int order) :
+        IRenderPass, IAsyncComputeRenderPass, IAsyncComputeIndependentPass
+    {
+        public string Name => name;
+        public RenderPassStage Stage => RenderPassStage.Geometry;
+        public int Order => order;
+        public bool CanRecordConcurrently => true;
+        public bool RunsOnAsyncCompute => true;
+        public void Setup(RenderGraphBuilder builder) { }
+        public void Execute(RenderGraphContext context) => context.CommandList.Dispatch(1, 1, 1);
+    }
+
+    private sealed class PairedGraphicsTimingPass(string name, int order) :
+        IRenderPass, IAsyncComputeIndependentPass
+    {
+        private RenderGraphResourceId _target;
+        public string Name => name;
+        public RenderPassStage Stage => RenderPassStage.Geometry;
+        public int Order => order;
+        public bool CanRecordConcurrently => true;
+
+        public void Setup(RenderGraphBuilder builder)
+        {
+            _target = builder.DeclareTransientTexture(name + "_RT", new RhiTextureDesc(
+                16, 16, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget));
+            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+        }
+
+        public void Execute(RenderGraphContext context) =>
+            context.CommandList.ClearRenderTarget(context.GetTexture(_target), Color4.Black);
+    }
+
+    private sealed class SequentialAsyncComputeTimingPass(string name, int order) :
+        IRenderPass, IAsyncComputeRenderPass
+    {
+        public string Name => name;
+        public RenderPassStage Stage => RenderPassStage.Geometry;
+        public int Order => order;
+        public bool RunsOnAsyncCompute => true;
+        public void Setup(RenderGraphBuilder builder) { }
+        public void Execute(RenderGraphContext context) => context.CommandList.Dispatch(1, 1, 1);
+    }
+
+    private sealed class TimingFakeRhiDevice(
+        bool supportsParallelCommandRecording,
+        bool supportsAsyncCompute,
+        bool supportsGraphicsTimestamps,
+        bool supportsComputeTimestamps) : IRhiDevice
+    {
+        private uint _nextHandle = 1;
+        private readonly List<GpuPassTiming> _currentFrameSubmitted = [];
+        private GpuPassTiming[] _completedTimings = [];
+
+        public string BackendName => "TimingFake";
+        public RhiDeviceCapabilities Capabilities { get; } = new()
+        {
+            AdapterName = "TimingFake",
+            MaxColorAttachments = 4,
+            SupportsOutOfPassTextureClear = true
+        };
+        public ulong CurrentFrameIndex { get; private set; }
+        public int FrameLatency => 1;
+        public bool HasSwapChain => false;
+        public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
+        public double LastGpuFrameTimeMs { get; private set; }
+        public double LastFrameFenceWaitMs => 0;
+        public ulong LastFrameUploadBytes => 0;
+        public int PendingDeferredReleases => 0;
+        public bool SupportsParallelCommandRecording => supportsParallelCommandRecording;
+        public bool SupportsAsyncCompute => supportsAsyncCompute;
+
+        public bool SupportsTimestamps(RhiQueueType queueType) => queueType switch
+        {
+            RhiQueueType.Graphics => supportsGraphicsTimestamps,
+            RhiQueueType.Compute => supportsComputeTimestamps,
+            _ => false
+        };
+
+        public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => _completedTimings;
+
+        public void BeginFrame()
+        {
+            CurrentFrameIndex++;
+            if (_currentFrameSubmitted.Count > 0)
+            {
+                _completedTimings = [.. _currentFrameSubmitted];
+                LastGpuFrameTimeMs = _completedTimings.Max(t => t.StartMs + t.DurationMs);
+                _currentFrameSubmitted.Clear();
+            }
+        }
+
+        public IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics) =>
+            new TimingFakeCommandList(queueType);
+
+        public void Submit(IRhiCommandList commandList)
+        {
+            var fake = (TimingFakeCommandList)commandList;
+            if (!SupportsTimestamps(fake.QueueType))
+            {
+                return;
+            }
+
+            foreach (string scope in fake.CompletedScopes)
+            {
+                double start = _currentFrameSubmitted.Count * 0.5;
+                double duration = fake.QueueType == RhiQueueType.Compute ? 0.35 : 0.25;
+                _currentFrameSubmitted.Add(new GpuPassTiming(scope, fake.QueueType, start, duration));
+            }
+        }
+
+        public void SynchronizeQueues(RhiQueueType producer, RhiQueueType consumer) { }
+        public void EndFrame() { }
+        public void WaitIdle() { }
+        public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc) => new(_nextHandle++);
+        public void DestroyBuffer(RhiBufferHandle handle) { }
+        public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged { }
+        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc) => new(_nextHandle++);
+        public void DestroyTexture(RhiTextureHandle handle) { }
+        public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
+        public void UploadTextureRegion2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
+        public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
+        public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc) => new(_nextHandle++);
+        public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc) => new(_nextHandle++);
+        public void DestroyPipeline(RhiPipelineHandle handle) { }
+        public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) => new(0);
+        public void ConfigureSwapChain(nint windowHandle, uint width, uint height) { }
+        public void ResizeSwapChain(uint width, uint height) { }
+        public RhiTextureHandle GetBackBufferTexture() => new(1);
+        public void Present(bool vsync = true) { }
+        public bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
+        {
+            width = 0;
+            height = 0;
+            return false;
+        }
+        public void Dispose() { }
+    }
+
+    private sealed class TimingFakeCommandList(RhiQueueType queueType) : IRhiCommandList
+    {
+        private readonly Stack<string> _openScopes = [];
+        public List<string> CompletedScopes { get; } = [];
+        public RhiQueueType QueueType => queueType;
+
+        public void BeginProfileScope(string name) => _openScopes.Push(name);
+        public void EndProfileScope()
+        {
+            if (_openScopes.TryPop(out string? name))
+            {
+                CompletedScopes.Add(name);
+            }
+        }
+        public void ResourceBarrier(ReadOnlySpan<RhiResourceBarrier> barriers) { }
+        public void SetRenderTargets(ReadOnlySpan<RhiTextureHandle> colorTargets, RhiTextureHandle depthTarget = default) { }
+        public void ClearRenderTarget(RhiTextureHandle target, Color4 color) { }
+        public void ClearDepthStencil(RhiTextureHandle target, float depth = 1.0f, byte stencil = 0) { }
+        public void SetViewport(in RhiViewport viewport) { }
+        public void SetScissor(in RhiScissorRect scissor) { }
+        public void SetPipeline(RhiPipelineHandle pipeline) { }
+        public void SetStencilReference(uint reference) { }
+        public void SetBlendConstant(Color4 factor) { }
+        public void SetRootConstants(uint rootSlot, ReadOnlySpan<uint> values) { }
+        public void SetConstantBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0) { }
+        public void SetShaderResourceBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0) { }
+        public void SetUnorderedAccessBuffer(uint rootSlot, RhiBufferHandle buffer, ulong offsetBytes = 0) { }
+        public void SetTexture(uint slot, RhiTextureHandle texture) { }
+        public void SetVertexBuffer(uint slot, RhiBufferHandle buffer, uint strideBytes, uint offsetBytes = 0) { }
+        public void SetIndexBuffer(RhiBufferHandle buffer, RhiFormat format = RhiFormat.R32_UInt, uint offsetBytes = 0) { }
+        public void DrawIndexedInstanced(uint indexCount, uint instanceCount = 1, uint startIndex = 0, int baseVertex = 0, uint startInstance = 0) { }
+        public void DrawInstanced(uint vertexCount, uint instanceCount = 1, uint startVertex = 0, uint startInstance = 0) { }
+        public void DrawIndexedIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount, uint argsOffsetBytes = 0) { }
+        public void DrawIndirect(RhiBufferHandle argsBuffer, uint maxCommandCount = 1, uint argsOffsetBytes = 0) { }
+        public void Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ) { }
+        public void DispatchIndirect(RhiBufferHandle argsBuffer, uint argsOffsetBytes = 0) { }
+        public void CopyBuffer(RhiBufferHandle dst, ulong dstOffset, RhiBufferHandle src, ulong srcOffset, ulong sizeBytes) { }
+        public void CopyTexture(RhiTextureHandle dst, RhiTextureHandle src) { }
+        public void CopyTextureRegion(RhiTextureHandle dst, uint dstX, uint dstY, RhiTextureHandle src, uint srcX, uint srcY, uint width, uint height) { }
     }
 }

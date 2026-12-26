@@ -29,9 +29,12 @@ public readonly struct RenderPassProfileEntry
     /// <summary>Gets the GPU duration in milliseconds.</summary>
     public double GpuDurationMs { get; }
 
+    /// <summary>Gets whether real GPU timestamp data was available for this pass.</summary>
+    public bool HasGpuTiming { get; }
+
     /// <summary>Creates a render pass profile entry.</summary>
     public RenderPassProfileEntry(string passName, double cpuStartMs, double cpuDurationMs, double gpuStartMs, double gpuDurationMs)
-        : this(passName, cpuStartMs, cpuDurationMs, gpuStartMs, gpuDurationMs, -1, -1, RhiQueueType.Graphics)
+        : this(passName, cpuStartMs, cpuDurationMs, gpuStartMs, gpuDurationMs, -1, -1, RhiQueueType.Graphics, gpuDurationMs > 0 || gpuStartMs > 0)
     {
     }
 
@@ -43,7 +46,8 @@ public readonly struct RenderPassProfileEntry
         double gpuDurationMs,
         int passIndex,
         int viewIndex,
-        RhiQueueType queue)
+        RhiQueueType queue,
+        bool hasGpuTiming)
     {
         PassName = passName;
         CpuStartMs = cpuStartMs;
@@ -53,5 +57,6 @@ public readonly struct RenderPassProfileEntry
         PassIndex = passIndex;
         ViewIndex = viewIndex;
         Queue = queue;
+        HasGpuTiming = hasGpuTiming;
     }
 }

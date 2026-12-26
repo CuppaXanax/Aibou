@@ -109,12 +109,8 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     public void BeginProfileScope(string name)
     {
         ThrowIfDisposed();
-        VulkanRhiDevice.ProfileQuery query = _owner.BeginProfileScope(_commandBuffer, name);
+        VulkanRhiDevice.ProfileQuery query = _owner.BeginProfileScope(_commandBuffer, _queueType, name);
         _profileScopeQueries.Push(query);
-        if (query.StartQuery != uint.MaxValue)
-        {
-            _submittedProfileQueries.Add(query);
-        }
     }
 
     /// <inheritdoc />
@@ -126,7 +122,12 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
             throw new InvalidOperationException("There is no open Vulkan GPU profile scope.");
         }
 
-        _owner.EndProfileScope(_commandBuffer, _profileScopeQueries.Pop());
+        VulkanRhiDevice.ProfileQuery query = _profileScopeQueries.Pop();
+        _owner.EndProfileScope(_commandBuffer, query);
+        if (query.StartQuery != uint.MaxValue)
+        {
+            _submittedProfileQueries.Add(query);
+        }
     }
 
     /// <inheritdoc />

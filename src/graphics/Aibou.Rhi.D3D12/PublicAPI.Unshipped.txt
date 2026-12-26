@@ -33,6 +33,7 @@ Aibou.Rhi.D3D12.D3D12RhiDevice.GetBindlessIndex(Aibou.Rhi.RhiBufferHandle handle
 Aibou.Rhi.D3D12.D3D12RhiDevice.GetBindlessIndex(Aibou.Rhi.RhiTextureHandle handle) -> Aibou.Rhi.BindlessDescriptorIndex
 Aibou.Rhi.D3D12.D3D12RhiDevice.GetBindlessUavIndex(Aibou.Rhi.RhiTextureHandle handle) -> Aibou.Rhi.BindlessDescriptorIndex
 Aibou.Rhi.D3D12.D3D12RhiDevice.GetLastGpuPassTimings() -> System.ReadOnlySpan<Aibou.Rhi.GpuPassTiming>
+Aibou.Rhi.D3D12.D3D12RhiDevice.SupportsTimestamps(Aibou.Rhi.RhiQueueType queueType) -> bool
 Aibou.Rhi.D3D12.D3D12RhiDevice.HasSwapChain.get -> bool
 Aibou.Rhi.D3D12.D3D12RhiDevice.LastFrameFenceWaitMs.get -> double
 Aibou.Rhi.D3D12.D3D12RhiDevice.LastFrameUploadBytes.get -> ulong
