@@ -14,6 +14,15 @@ public sealed class VfxEffectBuilder
     private int _maxSpawns = 4096;
     private int _maxEvents = 1024;
 
+    /// <summary>Creates a data source for each instance. The caller owns the lifetime of the returned objects.</summary>
+    public VfxData<T> Data<T>(Func<T> create) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        var handle = new VfxData<T>(_layout, _parameters.Count);
+        _parameters.Add(() => create() ?? throw new InvalidOperationException("A VFX data factory returned null."));
+        return handle;
+    }
+
     /// <summary>Declares a value initialized independently for each instance.</summary>
     public VfxParameter<T> Parameter<T>(T initialValue) where T : unmanaged
     {

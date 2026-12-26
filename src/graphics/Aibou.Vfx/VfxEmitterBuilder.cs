@@ -179,6 +179,18 @@ public sealed class VfxEmitterBuilder
     public VfxEmitterBuilder Accelerate(Vector3 acceleration) =>
         Update((ref VfxParticle p, in VfxModuleContext c) => p.Velocity += acceleration * c.DeltaTime);
 
+    /// <summary>Samples an instance's spatial acceleration field at each particle.</summary>
+    public VfxEmitterBuilder Accelerate<T>(VfxData<T> field) where T : class, IVfxField<Vector3>
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        if (field.Layout != _layout)
+        {
+            throw new ArgumentException("Field belongs to a different builder.", nameof(field));
+        }
+        return Update((ref VfxParticle p, in VfxModuleContext c) =>
+            p.Velocity += c.Get(field).Sample(p.Position, c.Tick * c.DeltaTime) * c.DeltaTime);
+    }
+
     /// <summary>Appends acceleration controlled by a live vector parameter.</summary>
     public VfxEmitterBuilder Accelerate(VfxParameter<Vector3> acceleration)
     {

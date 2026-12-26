@@ -30,6 +30,9 @@ public readonly ref struct VfxModuleContext
     /// <summary>Reads a live instance parameter.</summary>
     public T Get<T>(VfxParameter<T> parameter) where T : unmanaged => _instance.Get(parameter);
 
+    /// <summary>Reads the data source currently bound to this instance.</summary>
+    public T Get<T>(VfxData<T> data) where T : class => _instance.Get(data);
+
     /// <summary>Returns a deterministic sample in [0, 1) from this emitter's random stream.</summary>
     public float NextFloat() => _emitter.NextFloat();
 }

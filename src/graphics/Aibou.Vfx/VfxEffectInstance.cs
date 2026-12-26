@@ -76,6 +76,27 @@ public sealed class VfxEffectInstance : IWorldOriginShiftListener
     /// <summary>Retrieves an instance parameter.</summary>
     public T Get<T>(VfxParameter<T> parameter) where T : unmanaged => Slot(parameter).Value;
 
+    /// <summary>Returns this instance's data source.</summary>
+    public T Get<T>(VfxData<T> data) where T : class => (T)_values[DataIndex(data)];
+
+    /// <summary>Replaces a data source between simulation steps, without transferring ownership.</summary>
+    public void Bind<T>(VfxData<T> data, T source) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        EnsureIdle();
+        _values[DataIndex(data)] = source;
+    }
+
+    private int DataIndex<T>(VfxData<T> data) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data.Layout != Effect.Layout || data.Index >= _values.Length)
+        {
+            throw new ArgumentException("Data source not declared for this effect.", nameof(data));
+        }
+        return data.Index;
+    }
+
     /// <summary>Updates an instance parameter without boxing.</summary>
     public void Set<T>(VfxParameter<T> parameter, T value) where T : unmanaged => Slot(parameter).Value = value;
 

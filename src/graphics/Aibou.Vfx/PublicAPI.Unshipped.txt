@@ -256,3 +256,24 @@ Aibou.Vfx.VfxParameter<T>
 Aibou.Vfx.VfxParticleModule
 Aibou.Vfx.VfxSystem.AddEffect(Aibou.Vfx.VfxEffect! effect, uint seed = 305419896) -> Aibou.Vfx.VfxEffectInstance!
 Aibou.Vfx.VfxSystem.RemoveEffect(Aibou.Vfx.VfxEffectInstance! instance) -> bool
+Aibou.Vfx.IVfxField<T>
+Aibou.Vfx.IVfxField<T>.Sample(System.Numerics.Vector3 position, float time) -> T
+Aibou.Vfx.VfxData<T>
+Aibou.Vfx.VfxDebugView
+Aibou.Vfx.VfxEffectBuilder.Data<T>(System.Func<T!>! create) -> Aibou.Vfx.VfxData<T!>!
+Aibou.Vfx.VfxEffectInstance.Bind<T>(Aibou.Vfx.VfxData<T!>! data, T! source) -> void
+Aibou.Vfx.VfxEffectInstance.Get<T>(Aibou.Vfx.VfxData<T!>! data) -> T!
+Aibou.Vfx.VfxEmitterBuilder.Accelerate<T>(Aibou.Vfx.VfxData<T!>! field) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxModuleContext.Get<T>(Aibou.Vfx.VfxData<T!>! data) -> T!
+Aibou.Vfx.VfxVectorGrid
+Aibou.Vfx.VfxVectorGrid.Depth.get -> int
+Aibou.Vfx.VfxVectorGrid.Height.get -> int
+Aibou.Vfx.VfxVectorGrid.Origin.get -> System.Numerics.Vector3
+Aibou.Vfx.VfxVectorGrid.Sample(System.Numerics.Vector3 position, float time = 0) -> System.Numerics.Vector3
+Aibou.Vfx.VfxVectorGrid.Spacing.get -> float
+Aibou.Vfx.VfxVectorGrid.Step(float deltaTime, System.Func<Aibou.Vfx.VfxVectorGrid!, int, int, int, float, System.Numerics.Vector3>! update) -> void
+Aibou.Vfx.VfxVectorGrid.this[int x, int y, int z].get -> System.Numerics.Vector3
+Aibou.Vfx.VfxVectorGrid.this[int x, int y, int z].set -> void
+Aibou.Vfx.VfxVectorGrid.VfxVectorGrid(int width, int height, int depth, System.Numerics.Vector3 origin, float spacing) -> void
+Aibou.Vfx.VfxVectorGrid.Width.get -> int
+static Aibou.Vfx.VfxDebugView.DrawSlice(Aibou.Vfx.VfxVectorGrid! grid, int z, float range, System.ReadOnlySpan<Aibou.Vfx.VfxParticle> particles, System.Span<byte> rgba, int width, int height) -> void

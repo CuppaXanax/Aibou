@@ -95,6 +95,44 @@ The fixed-slot GPU path does not automatically port arbitrary delegates,
 compact slots, or run CPU event routes. Each kernel can only access its own
 slot and the uniform frame, using the `[AibouShader]` language subset.
 
+## CPU data sources, vector grids and debug slices
+
+Use `Data<T>` for a reference such as a spline, mesh sampler, gameplay query
+or vector field. Its factory runs once per effect instance. A spawn/update
+module reads `c.Get(handle)`; `instance.Bind(handle, replacement)` switches
+sources between steps. The caller owns their lifetime. `Reset()` preserves
+bindings and does not rewind external data.
+
+```csharp
+var builder = new VfxEffectBuilder().FixedStep(1f / 60);
+var wind = builder.Data(static () =>
+    new VfxVectorGrid(33, 33, 1, new Vector3(-4, -4, 0), 0.25f));
+var effect = builder.Emitter("dust", e => e.Rate(50).Lifetime(2, 2)
+    .Speed(0.5f, 1).Accelerate(wind)).Build();
+var instance = new VfxEffectInstance(effect);
+var grid = instance.Get(wind);
+grid.Step(0, static (_, x, y, z, dt) => new Vector3(16 - y, x - 16, 0) / 16f);
+var rgba = new byte[256 * 256 * 4];
+
+// Once per fixed tick; the grid does not advance implicitly.
+grid.Step(1f / 60, static (g, x, y, z, dt) => g[x, y, z] * (1 - 0.1f * dt));
+instance.Step(1f / 60);
+VfxDebugView.DrawSlice(grid, 0, 1f, instance.GetEmitter("dust").ActiveParticles,
+    rgba, 256, 256);
+```
+
+`Accelerate` accepts any `IVfxField<Vector3>` data source. Grid coordinates
+start at `Origin`, with `Spacing` world units between samples. Sampling clamps
+to the edges; depth one gives a field constant along Z. Each grid step reads
+the previous cells and swaps buffers only after the entire update succeeds.
+Keep coordinates in sync with the particle world when rebasing.
+
+The optional debug image is tightly packed RGBA8, +Y up. XYZ maps to RGB:
+zero is gray (96), negative range is black and positive range is 192 per
+channel. White-to-orange dots show live particles from young to old on the
+nearest Z slice. A depth-one grid projects all particles onto XY. Supply your
+own texture upload or PNG writer. No GPU readback or editor is required.
+
 ## Multi-emitter effects
 
 Build once, then instantiate once per source. This example turns falling sparks
