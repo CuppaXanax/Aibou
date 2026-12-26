@@ -25,11 +25,7 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
 
     private IRhiDevice? _pipelineDevice;
     private RhiPipelineHandle _taaPipeline;
-    private readonly bool[] _historyValid = new bool[ScreenViewCollection.MaxViews + 1];
-    private readonly uint[] _lastWidths = new uint[ScreenViewCollection.MaxViews + 1];
-    private readonly uint[] _lastHeights = new uint[ScreenViewCollection.MaxViews + 1];
-    private readonly uint[] _lastResetVersions = new uint[ScreenViewCollection.MaxViews + 1];
-    private readonly ulong[] _lastFrameIndices = new ulong[ScreenViewCollection.MaxViews + 1];
+    private readonly HistoryState[] _history = new HistoryState[ScreenViewCollection.MaxViews + 1];
     private const int ResolveTargetCount = 2;
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[ResolveTargetCount];
     private readonly uint[] _rootConstScratch = new uint[16];
@@ -46,7 +42,18 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
     public int Order => -50;
 
     /// <summary>Invalidates temporal history after a resize or camera cut.</summary>
-    internal void ResetHistory() => Array.Clear(_historyValid);
+    internal void ResetHistory() => Array.Clear(_history);
+
+    internal readonly record struct HistoryState(
+        uint RenderWidth, uint RenderHeight, uint OutputWidth, uint OutputHeight,
+        uint ResetVersion, ulong Frame, RhiTextureHandle Texture)
+    {
+        internal bool CanReuse(in HistoryState previous, bool cameraReset) =>
+            Texture.IsValid && Texture == previous.Texture &&
+            RenderWidth == previous.RenderWidth && RenderHeight == previous.RenderHeight &&
+            OutputWidth == previous.OutputWidth && OutputHeight == previous.OutputHeight &&
+            IsHistoryContinuous(!cameraReset, previous.ResetVersion, ResetVersion, previous.Frame, Frame);
+    }
 
     internal static bool IsHistoryContinuous(
         bool historyValid,
@@ -131,7 +138,7 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
             device.DestroyPipeline(oldPipeline);
         }
 
-        Array.Clear(_historyValid);
+        ResetHistory();
     }
 
     /// <inheritdoc />
@@ -163,21 +170,9 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
         uint outW = ctx.PostWidth;
         uint outH = ctx.PostHeight;
         int historySlot = ctx.ViewIndex + 1;
-        bool historyContinuous = IsHistoryContinuous(
-            _historyValid[historySlot],
-            _lastResetVersions[historySlot],
-            ctx.Scene.MotionHistoryResetVersion,
-            _lastFrameIndices[historySlot],
-            ctx.FrameIndex);
-        if (_lastWidths[historySlot] != outW || _lastHeights[historySlot] != outH)
-        {
-            _lastWidths[historySlot] = outW;
-            _lastHeights[historySlot] = outH;
-            historyContinuous = false;
-        }
-        _historyValid[historySlot] = historyContinuous;
-        _lastResetVersions[historySlot] = ctx.Scene.MotionHistoryResetVersion;
-        _lastFrameIndices[historySlot] = ctx.FrameIndex;
+        var state = new HistoryState(inW, inH, outW, outH, ctx.Scene.MotionHistoryResetVersion,
+            ctx.FrameIndex, previousHistory);
+        bool historyContinuous = state.CanReuse(_history[historySlot], ctx.Scene.Camera.HistorySeededThisUpdate);
 
         var cmd = ctx.CommandList;
         _mrtScratch[0] = target;
@@ -208,9 +203,9 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
             InvColorHeight = 1.0f / System.Math.Max(1u, inH),
             InvOutputWidth = 1.0f / System.Math.Max(1u, outW),
             InvOutputHeight = 1.0f / System.Math.Max(1u, outH),
-            HistoryValid = _historyValid[historySlot] ? 1.0f : 0.0f,
-            ReactiveScale = 4.0f,
-            AnimatedEdgeScale = 0.08f,
+            HistoryValid = historyContinuous ? 1.0f : 0.0f,
+            JitterX = ctx.Scene.Camera.JitterOffset.X,
+            JitterY = ctx.Scene.Camera.JitterOffset.Y,
             DepthRejectionThreshold = 0.025f
         };
         MemoryMarshal.Cast<TaaRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1))
@@ -218,7 +213,7 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 16));
         cmd.DrawInstanced(3);
         ctx.Renderer.IncrementDrawCalls();
-        _historyValid[historySlot] = true;
+        _history[historySlot] = state with { Texture = target };
     }
 
     private PostProcessProfile? ResolveTaaProfile(RenderGraphContext ctx)

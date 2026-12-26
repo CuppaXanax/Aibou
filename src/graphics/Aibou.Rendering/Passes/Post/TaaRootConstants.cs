@@ -32,10 +32,10 @@ internal struct TaaRootConstants
     public float InvOutputHeight;
     /// <summary>1.0 when temporal history is valid, 0.0 on first frame or after resize.</summary>
     public float HistoryValid;
-    /// <summary>Color-change reactivity gain.</summary>
-    public float ReactiveScale;
-    /// <summary>Additional reactivity for moving high-contrast edges.</summary>
-    public float AnimatedEdgeScale;
+    /// <summary>Current horizontal projection jitter in normalized units.</summary>
+    public float JitterX;
+    /// <summary>Current vertical projection jitter in normalized units.</summary>
+    public float JitterY;
     /// <summary>Relative depth mismatch tolerance for rejecting stale history.</summary>
     public float DepthRejectionThreshold;
 }

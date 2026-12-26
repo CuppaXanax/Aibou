@@ -3,6 +3,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
+using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
@@ -89,19 +90,7 @@ public sealed class TemporalReconstructionGpuTests(ITestOutputHelper output)
         double cutRatio = AssertGhostingBound(
             backend, "camera cut", beforeCutControl, cutControl, cutTemporal);
 
-        for (int frame = 0; frame < 8; frame++)
-        {
-            temporal.Renderer.UpdateDynamicResolution(30);
-        }
-        Assert.True(temporal.Renderer.Options.RenderWidth < Width);
-        Half[] scaled = Capture(temporal);
-        Assert.Contains(scaled, sample => (float)sample > 0f);
-        for (int frame = 0; frame < 32; frame++)
-        {
-            temporal.Renderer.UpdateDynamicResolution(8);
-        }
-        Assert.Equal(Width, temporal.Renderer.Options.RenderWidth);
-        _ = Capture(temporal);
+        Assert.Equal(cutControl, cutTemporal);
 
         if (temporal.Device is VulkanRhiDevice temporalVulkan)
         {
@@ -117,7 +106,92 @@ public sealed class TemporalReconstructionGpuTests(ITestOutputHelper output)
             $"transient {particleRatio:P1}, highlight {highlightRatio:P1}, camera cut {cutRatio:P1}.");
     }
 
-    private static Rig CreateRig(string backend, float historyWeight)
+    [Theory]
+    [InlineData("d3d12")]
+    [InlineData("vulkan")]
+    public void UpscaleReusesHistoryDuringMotionAndReseedsOnScaleAndCameraChanges(string backend)
+    {
+        (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
+        if (!available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"{backend} unavailable: {detail}");
+        }
+
+        using var temporal = CreateRig(backend, historyWeight: 0.9f, ssr: false);
+        using var control = CreateRig(backend, historyWeight: 0f, ssr: false);
+        temporal.Host.RunFrames(4);
+        control.Host.RunFrames(4);
+
+        void ChangeScale(int samples, double milliseconds, uint expectedWidth)
+        {
+            for (int i = 0; i < samples; i++)
+            {
+                temporal.Renderer.UpdateDynamicResolution(milliseconds);
+                control.Renderer.UpdateDynamicResolution(milliseconds);
+            }
+            Assert.Equal(expectedWidth, temporal.Renderer.Options.RenderWidth);
+            Assert.Equal(expectedWidth, control.Renderer.Options.RenderWidth);
+            var first = CapturePair(temporal, control);
+            Assert.Equal(first.Control, first.Temporal);
+        }
+
+        ChangeScale(60, 30, Width / 2);
+        var initial = CapturePair(temporal, control);
+        double reuse = 0;
+        double trail = 0;
+        int vacated = 0;
+        Half[] previous = initial.Control;
+        Half[] moving = [];
+        Half[] reference = [];
+        for (int step = 1; step <= 6; step++)
+        {
+            Matrix4x4 transform = Matrix4x4.CreateTranslation(-0.8f + 0.18f * step, 0f, 0.3f);
+            temporal.Scene.UpdateTransform(temporal.EdgeId, transform);
+            control.Scene.UpdateTransform(control.EdgeId, transform);
+            (moving, reference) = CapturePair(temporal, control);
+            reuse += PrismGpuFixture.MeanAbsoluteRgbDifference(moving, reference);
+            for (int i = 0; i < moving.Length; i += 4)
+            {
+                if ((float)previous[i] > 0.5f && (float)reference[i] < 0.01f)
+                {
+                    trail += Math.Abs((float)moving[i] - (float)reference[i]);
+                    vacated++;
+                }
+            }
+            previous = reference;
+        }
+        Assert.True(vacated > 0 && trail / vacated < 0.02,
+            $"{backend}: red trail {trail:G5} across {vacated} newly exposed samples.");
+        Assert.True(reuse > 1e-6, $"{backend}: history had no measurable effect across six upscaled frames.");
+        double ratio = AssertGhostingBound(backend, "2x moving foreground", initial.Control, reference, moving);
+        output.WriteLine($"{backend}: 2x motion ghost ratio {ratio:P2}; accumulated temporal difference {reuse:G5}.");
+        if (Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES") is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+            var display = new PhysicalImagingSettings { ExposureSource = PhysicalExposureSource.Legacy };
+            byte[] pixels = display.TransformForPng(moving, (int)Width, (int)Height);
+            new GameTestFrameCapture(Width, Height, pixels).SavePng(Path.Combine(directory,
+                $"temporal-{backend}-upscale-2x-motion.png"));
+        }
+
+        // No scene reset: the camera's own history signal must invalidate this view.
+        temporal.Scene.Camera.ResetHistory();
+        control.Scene.Camera.ResetHistory();
+        var reset = CapturePair(temporal, control);
+        Assert.Equal(reset.Control, reset.Temporal);
+        _ = CapturePair(temporal, control);
+        ChangeScale(300, 8, Width);
+        if (temporal.Device is VulkanRhiDevice temporalVulkan)
+        {
+            Assert.Equal(0, temporalVulkan.ValidationErrorCount);
+        }
+        if (control.Device is VulkanRhiDevice controlVulkan)
+        {
+            Assert.Equal(0, controlVulkan.ValidationErrorCount);
+        }
+    }
+
+    private static Rig CreateRig(string backend, float historyWeight, bool ssr = true)
     {
         AibouHostBuilder builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
@@ -149,7 +223,7 @@ public sealed class TemporalReconstructionGpuTests(ITestOutputHelper output)
                 options.EnableTaa = true;
                 options.TaaHistoryWeight = historyWeight;
                 options.TaaSharpening = 0f;
-                options.EnableSsr = true;
+                options.EnableSsr = ssr;
                 options.EnableSky = false;
                 options.EnableSsao = false;
                 options.EnableProbeGi = false;
@@ -250,9 +324,12 @@ public sealed class TemporalReconstructionGpuTests(ITestOutputHelper output)
     private static Half[] Capture(Rig rig)
     {
         Half[] pixels = PrismGpuFixture.Capture(rig.Renderer, rig.Host).ToArray();
+        Assert.Equal((int)Width, rig.Renderer.CapturedHdrWidth);
+        Assert.Equal((int)Height, rig.Renderer.CapturedHdrHeight);
         Assert.Equal(Width * Height * 4, (uint)pixels.Length);
         for (int i = 0; i < pixels.Length; i += 4)
         {
+            Assert.Equal((Half)1f, pixels[i + 3]);
             for (int channel = 0; channel < 3; channel++)
             {
                 float value = (float)pixels[i + channel];

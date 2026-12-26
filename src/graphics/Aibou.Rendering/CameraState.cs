@@ -59,6 +59,7 @@ public struct CameraState
     private CameraProjectionType _lastProjectionType;
     private bool _hasProjectionHistory;
     private bool _resetHistoryOnNextUpdate;
+    internal bool HistorySeededThisUpdate { get; private set; }
 
     /// <summary>Creates default.</summary>
     public static CameraState CreateDefault(uint width = 1280, uint height = 720) => new()
@@ -156,7 +157,8 @@ public struct CameraState
         }
 
         ViewProjectionMatrix = ViewMatrix * ProjectionMatrix;
-        PreviousViewProjectionMatrix = resetHistory || previousViewProjection == default
+        HistorySeededThisUpdate = resetHistory || previousViewProjection == default;
+        PreviousViewProjectionMatrix = HistorySeededThisUpdate
             ? ViewProjectionMatrix
             : previousViewProjection;
         PreviousUnjitteredViewProjectionMatrix = resetHistory || previousUnjitteredViewProjection == default
