@@ -121,6 +121,11 @@ Aibou.Rendering.Lighting.LightingDebugView.None = 0 -> Aibou.Rendering.Lighting.
 Aibou.Rendering.Lighting.LightingDebugView.ShadowCascades = 1 -> Aibou.Rendering.Lighting.LightingDebugView
 Aibou.Rendering.Lighting.LightingDebugView.ShadowFactor = 2 -> Aibou.Rendering.Lighting.LightingDebugView
 Aibou.Rendering.Lighting.LightingDebugView.SkyOnly = 5 -> Aibou.Rendering.Lighting.LightingDebugView
+Aibou.Rendering.Lighting.LightingDebugView.GiRadianceCache = 6 -> Aibou.Rendering.Lighting.LightingDebugView
+Aibou.Rendering.Lighting.LightingDebugView.GiReflections = 7 -> Aibou.Rendering.Lighting.LightingDebugView
+Aibou.Rendering.Lighting.LightingDebugView.GiHistoryWeight = 8 -> Aibou.Rendering.Lighting.LightingDebugView
+Aibou.Rendering.Lighting.LightingDebugView.GiScreenTraceFallback = 9 -> Aibou.Rendering.Lighting.LightingDebugView
+Aibou.Rendering.Lighting.LightingDebugView.GiBounceContribution = 10 -> Aibou.Rendering.Lighting.LightingDebugView
 Aibou.Rendering.Lighting.PreethamSkyModel
 Aibou.Rendering.Lighting.PreethamSkyModel.Evaluate(System.Numerics.Vector3 dir) -> System.Numerics.Vector3
 Aibou.Rendering.Lighting.PreethamSkyModel.PerezA -> System.Numerics.Vector3
@@ -2097,6 +2102,7 @@ Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuPathTracing = 1 -> Aibou.R
 Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback = 2 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
 Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuComputeTraversal = 3 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.BindScene(Aibou.Rendering.RenderScene! scene, Aibou.Content.IContentManager! content, System.Numerics.Vector3 environment = default(System.Numerics.Vector3)) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.BindScene(Aibou.Rendering.RenderScene! scene, Aibou.Content.IContentManager! content, System.Numerics.Vector3 environment, Aibou.Core.Deformation.IDeformationProvider? deformationProvider) -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.Dispose() -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.DynamicLightingRenderer(int width, int height, int lightSamples = 8, int probeRays = 16, int probeCapacity = 4096, float probeSpacing = 0.2, int historyFrames = 8) -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.GpuHistoryAvailable.get -> bool
@@ -2114,6 +2120,50 @@ Aibou.Rendering.Dynamic.DynamicLightingRenderer.ReflectionMisses.get -> int
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.Render(Aibou.Rendering.CameraState camera, bool cut = false) -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.ScreenHits.get -> int
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.SetScene(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.PointLight[]? points = null, Aibou.Rendering.SpotLight[]? spots = null, Aibou.Rendering.Dynamic.DynamicSurface[]? surfaces = null) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.SetScene(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.PointLight[]? points, Aibou.Rendering.SpotLight[]? spots, Aibou.Rendering.Dynamic.DynamicSurface[]? surfaces, Aibou.Rendering.DirectionalLight? sunLight) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Diagnostics.get -> Aibou.Rendering.Dynamic.DynamicLightingDiagnostics
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.RenderDebugView(Aibou.Rendering.CameraState camera, Aibou.Rendering.Lighting.LightingDebugView view, System.Span<System.Numerics.Vector3> destination) -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ActiveProbes.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ActiveProbes.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.AnimatedTriangleCount.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.AnimatedTriangleCount.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade0Hits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade0Hits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade1Hits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade1Hits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade2Hits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade2Hits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.DynamicLightingDiagnostics() -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.DynamicLightingDiagnostics(int ActiveProbes, int ProbeHits, int ProbeUpdates, int ProbeEvictions, int MultiBounceHits, int Cascade0Hits, int Cascade1Hits, int Cascade2Hits, int HistoryAccepted, int HistoryRejected, int ScreenHits, int PlanarHits, int TracedHits, int ReflectionMisses, int AnimatedTriangleCount, int UnsupportedInstanceCount, ulong GpuResidentBytes, ulong SceneRevision, ulong GeometryRevision) -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GeometryRevision.get -> ulong
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GeometryRevision.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuResidentBytes.get -> ulong
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuResidentBytes.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.HistoryAccepted.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.HistoryAccepted.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.HistoryRejected.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.HistoryRejected.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.MultiBounceHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.MultiBounceHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.PlanarHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.PlanarHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeEvictions.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeEvictions.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeUpdates.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeUpdates.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ReflectionMisses.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ReflectionMisses.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.SceneRevision.get -> ulong
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.SceneRevision.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ScreenHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ScreenHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.TracedHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.TracedHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.UnsupportedInstanceCount.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.UnsupportedInstanceCount.init -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.TracedHits.get -> int
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.Width.get -> int
 Aibou.Rendering.Dynamic.DynamicSurface
@@ -2196,6 +2246,62 @@ Aibou.Rendering.RendererOptions.EnableAtmosphere.set -> void
 Aibou.Rendering.RenderScene.Atmosphere.get -> Aibou.Rendering.Lighting.AtmosphereSettings!
 static Aibou.Rendering.Lighting.SolarClock.Apply(Aibou.Rendering.RenderScene! scene, float solarHour, float latitudeDegrees, int dayOfYear) -> void
 static Aibou.Rendering.Lighting.SolarClock.DirectionToSun(float solarHour, float latitudeDegrees, int dayOfYear) -> System.Numerics.Vector3
+Aibou.Rendering.RenderScene.BakedLightmap -> Aibou.Rendering.Baking.BakedLightmap?
+Aibou.Rendering.RenderScene.BakedProbeVolume -> Aibou.Rendering.Baking.BakedProbeVolume?
+Aibou.Rendering.Baking.BakedLightmap
+Aibou.Rendering.Baking.BakedLightmap.BakedLightmap(int width, int height, System.Numerics.Vector3[]! irradiance, byte[]! validMask) -> void
+const Aibou.Rendering.Baking.BakedLightmap.DefaultExtension = ".aiblm" -> string!
+Aibou.Rendering.Baking.BakedLightmap.Height.get -> int
+Aibou.Rendering.Baking.BakedLightmap.Irradiance.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Baking.BakedLightmap.PackRgba16F(System.Span<System.Half> destination) -> void
+static Aibou.Rendering.Baking.BakedLightmap.Read(System.IO.Stream! stream) -> Aibou.Rendering.Baking.BakedLightmap!
+Aibou.Rendering.Baking.BakedLightmap.SampleBilinear(System.Numerics.Vector2 uv) -> System.Numerics.Vector3
+Aibou.Rendering.Baking.BakedLightmap.ValidMask.get -> System.ReadOnlySpan<byte>
+Aibou.Rendering.Baking.BakedLightmap.Width.get -> int
+Aibou.Rendering.Baking.BakedLightmap.Write(System.IO.Stream! stream) -> void
+Aibou.Rendering.Baking.BakedProbeVolume
+Aibou.Rendering.Baking.BakedProbeVolume.AtlasHeight.get -> int
+Aibou.Rendering.Baking.BakedProbeVolume.AtlasWidth.get -> int
+Aibou.Rendering.Baking.BakedProbeVolume.BakedProbeVolume(Aibou.Rendering.Lighting.IrradianceVolumeDesc volume, int dimX, int dimY, int dimZ, System.Numerics.Vector4[]! shL1Atlas) -> void
+const Aibou.Rendering.Baking.BakedProbeVolume.DefaultExtension = ".aibpv" -> string!
+Aibou.Rendering.Baking.BakedProbeVolume.DimX.get -> int
+Aibou.Rendering.Baking.BakedProbeVolume.DimY.get -> int
+Aibou.Rendering.Baking.BakedProbeVolume.DimZ.get -> int
+Aibou.Rendering.Baking.BakedProbeVolume.PackRgba16F(System.Span<System.Half> destination) -> void
+static Aibou.Rendering.Baking.BakedProbeVolume.Read(System.IO.Stream! stream) -> Aibou.Rendering.Baking.BakedProbeVolume!
+Aibou.Rendering.Baking.BakedProbeVolume.SampleIrradiance(System.Numerics.Vector3 worldPosition, System.Numerics.Vector3 normal) -> System.Numerics.Vector3
+Aibou.Rendering.Baking.BakedProbeVolume.ShL1Atlas.get -> System.ReadOnlySpan<System.Numerics.Vector4>
+Aibou.Rendering.Baking.BakedProbeVolume.Volume.get -> Aibou.Rendering.Lighting.IrradianceVolumeDesc
+Aibou.Rendering.Baking.BakedProbeVolume.Write(System.IO.Stream! stream) -> void
+Aibou.Rendering.Baking.GiBakeOptions
+Aibou.Rendering.Baking.GiBakeOptions.DilationPasses.get -> int
+Aibou.Rendering.Baking.GiBakeOptions.DilationPasses.init -> void
+Aibou.Rendering.Baking.GiBakeOptions.GiBakeOptions() -> void
+Aibou.Rendering.Baking.GiBakeOptions.GiBakeOptions(int SamplesPerTexel = 32, int SamplesPerProbe = 64, int MaxBounces = 3, int DilationPasses = 4, uint Seed = 1337, Aibou.Rendering.DirectionalLight? SunLight = null) -> void
+Aibou.Rendering.Baking.GiBakeOptions.MaxBounces.get -> int
+Aibou.Rendering.Baking.GiBakeOptions.MaxBounces.init -> void
+Aibou.Rendering.Baking.GiBakeOptions.SamplesPerProbe.get -> int
+Aibou.Rendering.Baking.GiBakeOptions.SamplesPerProbe.init -> void
+Aibou.Rendering.Baking.GiBakeOptions.SamplesPerTexel.get -> int
+Aibou.Rendering.Baking.GiBakeOptions.SamplesPerTexel.init -> void
+Aibou.Rendering.Baking.GiBakeOptions.Seed.get -> uint
+Aibou.Rendering.Baking.GiBakeOptions.Seed.init -> void
+Aibou.Rendering.Baking.GiBakeOptions.SunLight.get -> Aibou.Rendering.DirectionalLight?
+Aibou.Rendering.Baking.GiBakeOptions.SunLight.init -> void
+Aibou.Rendering.Baking.GiBakeOptions.Validate() -> void
+Aibou.Rendering.Baking.GiBaker
+static Aibou.Rendering.Baking.GiBaker.BakeLightmap(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Baking.LightmapChartDesc chart, Aibou.Rendering.Baking.GiBakeOptions options = default(Aibou.Rendering.Baking.GiBakeOptions), System.ReadOnlySpan<Aibou.Rendering.PointLight> pointLights = default(System.ReadOnlySpan<Aibou.Rendering.PointLight>), System.ReadOnlySpan<Aibou.Rendering.SpotLight> spotLights = default(System.ReadOnlySpan<Aibou.Rendering.SpotLight>)) -> Aibou.Rendering.Baking.BakedLightmap!
+static Aibou.Rendering.Baking.GiBaker.BakeProbeVolume(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Lighting.IrradianceVolumeDesc volume, Aibou.Rendering.Baking.GiBakeOptions options = default(Aibou.Rendering.Baking.GiBakeOptions), System.ReadOnlySpan<Aibou.Rendering.PointLight> pointLights = default(System.ReadOnlySpan<Aibou.Rendering.PointLight>), System.ReadOnlySpan<Aibou.Rendering.SpotLight> spotLights = default(System.ReadOnlySpan<Aibou.Rendering.SpotLight>)) -> Aibou.Rendering.Baking.BakedProbeVolume!
+Aibou.Rendering.Baking.LightmapChartDesc
+Aibou.Rendering.Baking.LightmapChartDesc.Height.get -> int
+Aibou.Rendering.Baking.LightmapChartDesc.Height.init -> void
+Aibou.Rendering.Baking.LightmapChartDesc.LightmapChartDesc() -> void
+Aibou.Rendering.Baking.LightmapChartDesc.LightmapChartDesc(int Width, int Height, System.Numerics.Vector2[]! TriangleUvs) -> void
+Aibou.Rendering.Baking.LightmapChartDesc.TriangleUvs.get -> System.Numerics.Vector2[]!
+Aibou.Rendering.Baking.LightmapChartDesc.TriangleUvs.init -> void
+Aibou.Rendering.Baking.LightmapChartDesc.Validate(int triangleCount) -> void
+Aibou.Rendering.Baking.LightmapChartDesc.Width.get -> int
+Aibou.Rendering.Baking.LightmapChartDesc.Width.init -> void
 Aibou.Rendering.VirtualGeometry.VirtualShadowCache
 Aibou.Rendering.VirtualGeometry.VirtualShadowCache.CoarseResolution.get -> int
 Aibou.Rendering.VirtualGeometry.VirtualShadowCache.GetVisibility(System.Numerics.Vector3 worldPosition, float depthBias = 0.001) -> Aibou.Rendering.VirtualGeometry.VirtualShadowSample

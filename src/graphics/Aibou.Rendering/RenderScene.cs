@@ -6,6 +6,7 @@ using Aibou.Content.Assets;
 using Aibou.Content.VirtualGeometry;
 using Aibou.Core;
 using Aibou.Core.Accessibility;
+using Aibou.Rendering.Baking;
 using Aibou.Rendering.Dynamic;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
@@ -110,6 +111,19 @@ public sealed class RenderScene : IWorldOriginShiftListener
     /// World-space irradiance probe volume bounds and spacing for probe global illumination.
     /// </summary>
     public IrradianceVolumeDesc GiVolume = IrradianceVolumeDesc.CreateDefault();
+
+    /// <summary>
+    /// Optional baked SH-L1 irradiance probe volume for low-cost targets. When assigned,
+    /// <see cref="Passes.ProbeGiUpdatePass"/> uploads the baked SH-L1 atlas directly.
+    /// </summary>
+    public BakedProbeVolume? BakedProbeVolume;
+
+    /// <summary>
+    /// Optional baked 2D UV2 irradiance lightmap for ordinary forward-shaded scenes. When assigned,
+    /// valid lightmapped texels replace sky SH9 and probe GI diffuse indirect lighting to prevent
+    /// double counting, while unmapped dynamic surfaces retain sky indirect fallback.
+    /// </summary>
+    public BakedLightmap? BakedLightmap;
 
     /// <summary>
     /// Linear exposure multiplier applied to scene radiance before tone mapping. The default is 1.15.

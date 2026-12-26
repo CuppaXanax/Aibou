@@ -13,16 +13,21 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private const uint VertexStride = 3u * sizeof(float);
     private const uint MaximumHistorySamples = 32u;
     private const int HistoryBufferCount = 2;
-    private const int CameraDataVectorCount = 10;
+    private const int CameraDataVectorCount = 16;
     private readonly IRhiDevice _device;
     private readonly IRhiRayTracingCapability? _rayTracing;
+    private readonly GpuRadianceCacheResources _radianceCache;
     private readonly Vector4[] _cameraData = new Vector4[checked((int)CameraDataVectorCount)];
     private readonly RhiBufferHandle[] _cameraBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private Vector4[] _lightDataScratch = [];
+    private Vector4[] _uploadDataScratch = [];
+    private Vector3[] _positionsScratch = [];
+    private uint[] _indicesScratch = [];
     private RhiBufferHandle _vertices;
     private RhiBufferHandle _indices;
     private RhiBufferHandle _data;
     private RhiBufferHandle _bvhData;
+    private int _bvhVectorCapacity;
     private DynamicLightingRenderer? _owner;
     private PathScene? _scene;
     private Vector4[] _staticSceneData = [];
@@ -52,6 +57,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     {
         _device = device;
         _rayTracing = rayTracing;
+        _radianceCache = new GpuRadianceCacheResources(device);
     }
 
     internal uint TlasIndex => _rayTracing is { } rayTracing && _tlas.IsValid
@@ -69,7 +75,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     internal uint HistoryGeometryOutputIndex => _device.GetBindlessUavIndex(_historyGeometry[1u - _historyIndex]).Index;
     internal uint HistoryCount => _historyCount;
     internal ulong ExplicitResidentBytes =>
-        _sceneDataBytes + _geometryBufferBytes + _bvhBufferBytes + _cameraBufferBytes + _historyTextureBytes;
+        _sceneDataBytes + _geometryBufferBytes + _bvhBufferBytes + _cameraBufferBytes + _historyTextureBytes + _radianceCache.ResidentBytes;
 
     internal void EnsureScene(
         RenderGraphContext context,
@@ -86,14 +92,14 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             return;
         }
 
-        bool geometryChanged = !ReferenceEquals(_owner, owner) ||
-            !ReferenceEquals(_scene, scene) ||
-            _geometryRevision != geometryRevision;
-        if (geometryChanged)
+        bool ownerOrSceneChanged = !ReferenceEquals(_owner, owner) || !ReferenceEquals(_scene, scene);
+        bool geometryChanged = ownerOrSceneChanged || _geometryRevision != geometryRevision;
+        _radianceCache.EnsureAllocated();
+        if (ownerOrSceneChanged)
         {
-            DestroyGeometryResources();
-            _staticSceneData = [];
+            _radianceCache.Reset();
         }
+
         ReadOnlySpan<RayTriangle> triangles = scene.Triangles;
         PointCount = checked((uint)points.Length);
         SpotCount = checked((uint)spots.Length);
@@ -105,13 +111,28 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         int staticDataCount = checked((int)PointDataOffset);
         int dataCount = Math.Max(checked((int)SpotDataOffset + spots.Length * 4), 1);
         bool canUpdateLightsOnly = !geometryChanged && _data.IsValid && dataCount == _dataVectorCapacity;
-        if (geometryChanged || _staticSceneData.Length != staticDataCount)
+        if (_staticSceneData.Length < staticDataCount)
         {
             _staticSceneData = new Vector4[staticDataCount];
         }
+
         bool buildHardwareGeometry = geometryChanged && _rayTracing is not null;
-        Vector3[] positions = buildHardwareGeometry ? new Vector3[checked(triangles.Length * 3)] : [];
-        uint[] indices = buildHardwareGeometry ? new uint[positions.Length] : [];
+        int vertexCount = checked(triangles.Length * 3);
+        if (buildHardwareGeometry)
+        {
+            if (_positionsScratch.Length < vertexCount)
+            {
+                _positionsScratch = new Vector3[vertexCount];
+            }
+
+            if (_indicesScratch.Length < vertexCount)
+            {
+                _indicesScratch = new uint[vertexCount];
+            }
+        }
+
+        Span<Vector3> positions = buildHardwareGeometry ? _positionsScratch.AsSpan(0, vertexCount) : default;
+        Span<uint> indices = buildHardwareGeometry ? _indicesScratch.AsSpan(0, vertexCount) : default;
         Vector4[] bvhData = geometryChanged && _rayTracing is null
             ? BuildBvhData(triangles)
             : [];
@@ -171,18 +192,27 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         }
         else
         {
-            Vector4[] data = new Vector4[dataCount];
-            _staticSceneData.CopyTo(data, 0);
-            WriteLightData(data.AsSpan(staticDataCount), points, spots);
-            DestroySceneData();
-            _data = _device.CreateBuffer(new RhiBufferDesc(
-                checked((ulong)data.Length * 16UL),
-                RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default,
-                16u,
-                "DynamicLightingSceneData"));
-            _dataVectorCapacity = data.Length;
-            _sceneDataBytes = checked((ulong)data.Length * 16UL);
+            if (_uploadDataScratch.Length < dataCount)
+            {
+                _uploadDataScratch = new Vector4[dataCount];
+            }
+
+            Span<Vector4> data = _uploadDataScratch.AsSpan(0, dataCount);
+            _staticSceneData.AsSpan(0, staticDataCount).CopyTo(data);
+            WriteLightData(data.Slice(staticDataCount), points, spots);
+            if (!_data.IsValid || _dataVectorCapacity < dataCount)
+            {
+                DestroySceneData();
+                _data = _device.CreateBuffer(new RhiBufferDesc(
+                    checked((ulong)dataCount * 16UL),
+                    RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
+                    RhiHeapType.Default,
+                    16u,
+                    "DynamicLightingSceneData"));
+                _dataVectorCapacity = dataCount;
+                _sceneDataBytes = checked((ulong)dataCount * 16UL);
+            }
+
             _device.UploadBufferData<Vector4>(_data, data);
         }
 
@@ -190,19 +220,30 @@ internal sealed class DynamicLightingGpuResources : IDisposable
 
         if (geometryChanged && _rayTracing is null && bvhData.Length > 0)
         {
-            _bvhData = _device.CreateBuffer(new RhiBufferDesc(
-                checked((ulong)bvhData.Length * 16UL),
-                RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default,
-                16u,
-                "DynamicLightingBvh"));
-            _bvhBufferBytes = checked((ulong)bvhData.Length * 16UL);
+            if (!_bvhData.IsValid || _bvhVectorCapacity < bvhData.Length)
+            {
+                if (_bvhData.IsValid)
+                {
+                    _device.DestroyBuffer(_bvhData);
+                }
+
+                _bvhData = _device.CreateBuffer(new RhiBufferDesc(
+                    checked((ulong)bvhData.Length * 16UL),
+                    RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
+                    RhiHeapType.Default,
+                    16u,
+                    "DynamicLightingBvh"));
+                _bvhVectorCapacity = bvhData.Length;
+                _bvhBufferBytes = checked((ulong)bvhData.Length * 16UL);
+            }
+
             _bvhNodeCount = checked((uint)(bvhData.Length / 3));
             _device.UploadBufferData<Vector4>(_bvhData, bvhData);
         }
         else if (geometryChanged && buildHardwareGeometry && triangles.Length > 0 &&
             _rayTracing is { } rayTracing)
         {
+            DestroyGeometryResources();
             _vertices = _device.CreateBuffer(new RhiBufferDesc(
                 checked((ulong)positions.Length * VertexStride),
                 RhiBufferUsage.Vertex,
@@ -230,6 +271,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         }
         else if (geometryChanged && buildHardwareGeometry && _rayTracing is { } emptySceneRayTracing)
         {
+            DestroyGeometryResources();
             _tlas = emptySceneRayTracing.CreateTopLevelAS(1u);
         }
 
@@ -295,7 +337,8 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         in CameraState sourceCamera,
         bool cut,
         uint frameSeed,
-        uint frameIndex)
+        uint frameIndex,
+        uint debugMode = 0u)
     {
         CameraState camera = sourceCamera;
         camera.ShiftOrigin(lighting.SnapshotOffset);
@@ -322,6 +365,18 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         _cameraData[4] = new Vector4(camera.Position, camera.NearPlane);
         _cameraData[5] = new Vector4(forward, camera.FarPlane);
         StoreMatrix(_cameraData.AsSpan(6, 4), previousViewProjection);
+        StoreMatrix(_cameraData.AsSpan(10, 4), viewProjection);
+        if (lighting.SunLight is { } sun &&
+            DynamicLightSampler.TryEvaluateSun(sun, out Vector3 sunToward, out Vector3 sunIrradiance))
+        {
+            _cameraData[14] = new Vector4(sunToward, 1f);
+            _cameraData[15] = new Vector4(sunIrradiance, debugMode);
+        }
+        else
+        {
+            _cameraData[14] = Vector4.Zero;
+            _cameraData[15] = new Vector4(0f, 0f, 0f, debugMode);
+        }
         int cameraBufferSlot = (int)(frameIndex % (uint)_cameraBuffers.Length);
         RhiBufferHandle cameraBuffer = _cameraBuffers[cameraBufferSlot];
         _device.UploadBufferData<Vector4>(cameraBuffer, _cameraData);
@@ -350,8 +405,29 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             IsOrthographic = camera.ProjectionType == CameraProjectionType.Orthographic ? 1u : 0u,
             NormalDepthIndex = 0u,
             CameraDataIndex = _device.GetBindlessIndex(cameraBuffer).Index,
-            AlternateSampling = stableView ? 1u : 0u
+            AlternateSampling = stableView ? 1u : 0u,
+            RadianceCacheIndex = _radianceCache.UavIndex
         };
+    }
+
+    internal uint HistoryColorWriteSrvIndex => _device.GetBindlessIndex(_historyColor[1u - _historyIndex]).Index;
+    internal uint HistoryGeometryWriteSrvIndex => _device.GetBindlessIndex(_historyGeometry[1u - _historyIndex]).Index;
+
+    internal void TransitionOutputForDenoise(IRhiCommandList commandList)
+    {
+        uint writeIndex = 1u - _historyIndex;
+        if (_historyStates[writeIndex] == RhiResourceState.ShaderResource)
+        {
+            return;
+        }
+
+        Span<RhiResourceBarrier> barriers =
+        [
+            RhiResourceBarrier.Transition(_historyColor[writeIndex], _historyStates[writeIndex], RhiResourceState.ShaderResource),
+            RhiResourceBarrier.Transition(_historyGeometry[writeIndex], _historyStates[writeIndex], RhiResourceState.ShaderResource)
+        ];
+        _historyStates[writeIndex] = RhiResourceState.ShaderResource;
+        commandList.ResourceBarrier(barriers);
     }
 
     internal void TransitionHistoryIfNeeded(IRhiCommandList commandList)
@@ -430,6 +506,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             _device.DestroyBuffer(_bvhData);
             _bvhData = RhiBufferHandle.Invalid;
         }
+        _bvhVectorCapacity = 0;
         _bvhBufferBytes = 0;
         _bvhNodeCount = 0;
     }
@@ -610,6 +687,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         DestroyGeometryResources();
         DestroySceneData();
         DestroyHistoryResources();
+        _radianceCache.Dispose();
         for (int i = 0; i < _cameraBuffers.Length; i++)
         {
             if (_cameraBuffers[i].IsValid)

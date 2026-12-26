@@ -33,5 +33,30 @@ public enum LightingDebugView
     /// <summary>
     /// Visualizes the sky buffer directly.
     /// </summary>
-    SkyOnly = 5
+    SkyOnly = 5,
+
+    /// <summary>
+    /// Visualizes the adaptive radiance probe cache contribution and cascade residency.
+    /// </summary>
+    GiRadianceCache = 6,
+
+    /// <summary>
+    /// Isolates glossy and specular reflection contributions.
+    /// </summary>
+    GiReflections = 7,
+
+    /// <summary>
+    /// Visualizes temporal history convergence weight (green = converged, red = freshly disoccluded).
+    /// </summary>
+    GiHistoryWeight = 8,
+
+    /// <summary>
+    /// Visualizes screen-space trace hits (green) versus offscreen GPU/BVH fallback hits (blue).
+    /// </summary>
+    GiScreenTraceFallback = 9,
+
+    /// <summary>
+    /// Isolates multi-bounce indirect lighting contribution separate from direct illumination.
+    /// </summary>
+    GiBounceContribution = 10
 }

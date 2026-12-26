@@ -11,6 +11,7 @@ internal sealed class RadianceProbeCache
     private const float PlaneThreshold = 0.15f;
     private const float DistanceThreshold = 1.5f;
     private const int MaximumUpdatesPerProbe = 32;
+    private const int EvictionScanWindow = 32;
 
     private readonly Probe[] _probes;
     private readonly int[] _buckets;
@@ -19,7 +20,11 @@ internal sealed class RadianceProbeCache
     private readonly float _surfaceBias;
     private ulong _revision;
     private ulong _frame;
+    private Vector3 _cameraPosition;
+    private bool _hasCameraPosition;
     private int _nextProbe;
+    private int _activeCount;
+    private int _evictCursor;
     private int _frameUpdates;
     private bool _hasFrame;
 
@@ -54,13 +59,39 @@ internal sealed class RadianceProbeCache
     /// <summary>Gets the lifetime number of reused-probe gathers; frame and revision changes do not reset it.</summary>
     internal int Hits { get; private set; }
 
-    internal void BeginFrame(ulong revision, ulong frame)
+    /// <summary>Gets the lifetime number of secondary hits that reused cached probe irradiance for multi-bounce feedback.</summary>
+    internal int MultiBounceHits { get; private set; }
+
+    /// <summary>Gets the number of currently resident probes in the streaming cache.</summary>
+    internal int ActiveProbes => _activeCount;
+
+    /// <summary>Gets the lifetime number of probes evicted due to streaming capacity pressure.</summary>
+    internal int Evictions { get; private set; }
+
+    /// <summary>Gets the lifetime number of probe hits served by cascade 0 (fine).</summary>
+    internal int Cascade0Hits { get; private set; }
+
+    /// <summary>Gets the lifetime number of probe hits served by cascade 1 (medium).</summary>
+    internal int Cascade1Hits { get; private set; }
+
+    /// <summary>Gets the lifetime number of probe hits served by cascade 2 (coarse).</summary>
+    internal int Cascade2Hits { get; private set; }
+
+    internal void BeginFrame(ulong revision, ulong frame) =>
+        BeginFrameCore(revision, frame, Vector3.Zero, hasCamera: false);
+
+    internal void BeginFrame(ulong revision, ulong frame, Vector3 cameraPosition) =>
+        BeginFrameCore(revision, frame, cameraPosition, hasCamera: IsFinite(cameraPosition));
+
+    private void BeginFrameCore(ulong revision, ulong frame, Vector3 cameraPosition, bool hasCamera)
     {
         if (!_hasFrame || revision != _revision)
         {
             Array.Fill(_buckets, -1);
             Array.Clear(_probes, 0, _probes.Length);
             _nextProbe = 0;
+            _activeCount = 0;
+            _evictCursor = 0;
             _frameUpdates = 0;
         }
         else if (frame != _frame)
@@ -70,7 +101,38 @@ internal sealed class RadianceProbeCache
 
         _revision = revision;
         _frame = frame;
+        _cameraPosition = cameraPosition;
+        _hasCameraPosition = hasCamera;
         _hasFrame = true;
+    }
+
+    internal void ShiftOrigin(Vector3 localShiftDelta)
+    {
+        if (localShiftDelta == Vector3.Zero || _activeCount == 0)
+        {
+            return;
+        }
+
+        if (_hasCameraPosition)
+        {
+            _cameraPosition += localShiftDelta;
+        }
+
+        Array.Fill(_buckets, -1);
+        for (int i = 0; i < _probes.Length; i++)
+        {
+            ref Probe probe = ref _probes[i];
+            if (!probe.Active)
+            {
+                continue;
+            }
+
+            probe.Position += localShiftDelta;
+            probe.Cell = ToCell(probe.Position, probe.Level);
+            probe.Bucket = Bucket(probe.Cell);
+            probe.Next = _buckets[probe.Bucket];
+            _buckets[probe.Bucket] = i;
+        }
     }
 
     internal Vector3 Gather(DynamicWorld world, in RayHit hit)
@@ -86,8 +148,9 @@ internal sealed class RadianceProbeCache
             return Vector3.Zero;
         }
 
-        Cell cell = ToCell(hit.Position);
-        int probeIndex = FindVisibleProbe(world, cell, hit.Position, normal);
+        byte level = SelectCascadeLevel(hit.Position);
+        Cell cell = ToCell(hit.Position, level);
+        int probeIndex = FindVisibleProbe(world, cell, level, hit.Position, normal);
         bool reused = probeIndex >= 0;
         if (!reused)
         {
@@ -100,13 +163,15 @@ internal sealed class RadianceProbeCache
             Probe probe = new()
             {
                 Active = true,
+                Level = level,
                 Cell = cell,
                 Position = hit.Position,
                 Normal = normal,
                 InstanceId = hit.InstanceId,
                 PrimitiveIndex = hit.PrimitiveIndex,
                 Bucket = Bucket(cell),
-                LastUpdatedFrame = _frame
+                LastUpdatedFrame = _frame,
+                LastUsedFrame = _frame
             };
             probe.Irradiance = TraceUpdate(world, in probe);
             probe.UpdateCount = 1;
@@ -117,6 +182,7 @@ internal sealed class RadianceProbeCache
         else
         {
             Probe probe = _probes[probeIndex];
+            probe.LastUsedFrame = _frame;
             if (probe.LastUpdatedFrame != _frame &&
                 probe.UpdateCount < MaximumUpdatesPerProbe &&
                 _frameUpdates < _probes.Length)
@@ -125,11 +191,23 @@ internal sealed class RadianceProbeCache
                 Vector3 sample = TraceUpdate(world, in probe);
                 probe.Irradiance += (sample - probe.Irradiance) / (probe.UpdateCount + 1);
                 probe.UpdateCount++;
-                _probes[probeIndex] = probe;
                 RecordUpdate();
             }
 
+            _probes[probeIndex] = probe;
             Hits = Hits == int.MaxValue ? Hits : Hits + 1;
+            if (level == 0)
+            {
+                Cascade0Hits = Cascade0Hits == int.MaxValue ? Cascade0Hits : Cascade0Hits + 1;
+            }
+            else if (level == 1)
+            {
+                Cascade1Hits = Cascade1Hits == int.MaxValue ? Cascade1Hits : Cascade1Hits + 1;
+            }
+            else
+            {
+                Cascade2Hits = Cascade2Hits == int.MaxValue ? Cascade2Hits : Cascade2Hits + 1;
+            }
         }
 
         PathMaterial material = world.Material(in hit);
@@ -138,11 +216,12 @@ internal sealed class RadianceProbeCache
         return albedo * _probes[probeIndex].Irradiance;
     }
 
-    private int FindVisibleProbe(DynamicWorld world, Cell cell, Vector3 position, Vector3 normal)
+    private int FindVisibleProbe(DynamicWorld world, Cell cell, byte level, Vector3 position, Vector3 normal)
     {
         int best = -1;
         float bestDistanceSquared = float.PositiveInfinity;
-        float maxDistanceSquared = _spacing * _spacing * DistanceThreshold * DistanceThreshold;
+        float levelSpacing = CascadeSpacing(level);
+        float maxDistanceSquared = levelSpacing * levelSpacing * DistanceThreshold * DistanceThreshold;
 
         for (int z = -1; z <= 1; z++)
         {
@@ -150,7 +229,7 @@ internal sealed class RadianceProbeCache
             {
                 for (int x = -1; x <= 1; x++)
                 {
-                    var nearbyCell = new Cell(cell.X + x, cell.Y + y, cell.Z + z);
+                    var nearbyCell = new Cell(cell.X + x, cell.Y + y, cell.Z + z, level);
                     int probeIndex = _buckets[Bucket(nearbyCell)];
                     while (probeIndex >= 0)
                     {
@@ -162,7 +241,7 @@ internal sealed class RadianceProbeCache
                             if (distanceSquared <= maxDistanceSquared &&
                                 distanceSquared < bestDistanceSquared &&
                                 Vector3.Dot(normal, probe.Normal) >= NormalThreshold &&
-                                MathF.Abs(Vector3.Dot(delta, probe.Normal)) <= _spacing * PlaneThreshold &&
+                                MathF.Abs(Vector3.Dot(delta, probe.Normal)) <= levelSpacing * PlaneThreshold &&
                                 IsVisible(world.Rays, in probe, position, normal))
                             {
                                 best = probeIndex;
@@ -261,19 +340,86 @@ internal sealed class RadianceProbeCache
             PathRandom.Mix(seed ^ 0xa511e9b3u),
             1);
 
+        if (TrySampleMultiBounce(world, in secondaryHit, out Vector3 bouncedIrradiance))
+        {
+            PathMaterial secondaryMaterial = world.Material(in secondaryHit);
+            Vector3 secondaryAlbedo = secondaryMaterial.BaseColor *
+                new Vector3(secondaryHit.Color.X, secondaryHit.Color.Y, secondaryHit.Color.Z);
+            secondaryAlbedo = Vector3.Clamp(secondaryAlbedo * (1f - secondaryMaterial.Metallic), Vector3.Zero, new Vector3(0.95f));
+            radiance += secondaryAlbedo * bouncedIrradiance;
+            MultiBounceHits = MultiBounceHits == int.MaxValue ? MultiBounceHits : MultiBounceHits + 1;
+        }
+
         return IsFinite(radiance) ? Vector3.Max(radiance, Vector3.Zero) : Vector3.Zero;
+    }
+
+    private bool TrySampleMultiBounce(DynamicWorld world, in RayHit hit, out Vector3 irradiance)
+    {
+        irradiance = Vector3.Zero;
+        if (!IsFinite(hit.Position) || !TryNormalize(hit.Normal, out Vector3 normal))
+        {
+            return false;
+        }
+
+        byte level = SelectCascadeLevel(hit.Position);
+        Cell cell = ToCell(hit.Position, level);
+        int probeIndex = FindVisibleProbe(world, cell, level, hit.Position, normal);
+        if (probeIndex < 0)
+        {
+            return false;
+        }
+
+        Vector3 cached = _probes[probeIndex].Irradiance;
+        if (!IsFinite(cached) || cached == Vector3.Zero)
+        {
+            return false;
+        }
+
+        irradiance = Vector3.Max(cached, Vector3.Zero);
+        return true;
     }
 
     private int AllocateProbe()
     {
-        int index = _nextProbe;
-        _nextProbe = (_nextProbe + 1) % _probes.Length;
-        if (_probes[index].Active)
+        if (_activeCount < _probes.Length)
         {
-            RemoveFromBucket(index);
+            int fresh = _nextProbe++;
+            _activeCount++;
+            return fresh;
         }
 
-        return index;
+        int victim = _evictCursor;
+        int scanCount = Math.Min(_probes.Length, EvictionScanWindow);
+        float worstScore = float.NegativeInfinity;
+        for (int i = 0; i < scanCount; i++)
+        {
+            int candidate = (_evictCursor + i) % _probes.Length;
+            ref readonly Probe probe = ref _probes[candidate];
+            if (!probe.Active)
+            {
+                _activeCount++;
+                _evictCursor = (candidate + 1) % _probes.Length;
+                return candidate;
+            }
+
+            float age = _frame >= probe.LastUsedFrame ? (float)(_frame - probe.LastUsedFrame) : 0f;
+            float distance = _hasCameraPosition ? Vector3.Distance(probe.Position, _cameraPosition) : 0f;
+            float score = age * 4f + distance;
+            if (score > worstScore)
+            {
+                worstScore = score;
+                victim = candidate;
+            }
+        }
+
+        _evictCursor = (victim + 1) % _probes.Length;
+        if (_probes[victim].Active)
+        {
+            RemoveFromBucket(victim);
+            Evictions = Evictions == int.MaxValue ? Evictions : Evictions + 1;
+        }
+
+        return victim;
     }
 
     private void AddToBucket(int index, ref Probe probe)
@@ -316,11 +462,35 @@ internal sealed class RadianceProbeCache
         Updates = Updates == int.MaxValue ? Updates : Updates + 1;
     }
 
-    private Cell ToCell(Vector3 position)
+    private byte SelectCascadeLevel(Vector3 position)
     {
-        double x = Math.Floor(position.X / (double)_spacing);
-        double y = Math.Floor(position.Y / (double)_spacing);
-        double z = Math.Floor(position.Z / (double)_spacing);
+        if (!_hasCameraPosition)
+        {
+            return 0;
+        }
+
+        float dist = Vector3.Distance(position, _cameraPosition);
+        if (dist <= _spacing * 40f)
+        {
+            return 0;
+        }
+
+        return dist <= _spacing * 120f ? (byte)1 : (byte)2;
+    }
+
+    private float CascadeSpacing(byte level) => level switch
+    {
+        0 => _spacing,
+        1 => _spacing * 2f,
+        _ => _spacing * 4f
+    };
+
+    private Cell ToCell(Vector3 position, byte level)
+    {
+        double spacing = CascadeSpacing(level);
+        double x = Math.Floor(position.X / spacing);
+        double y = Math.Floor(position.Y / spacing);
+        double z = Math.Floor(position.Z / spacing);
         const double coordinateLimit = 9.0e18;
         if (x < -coordinateLimit || x > coordinateLimit ||
             y < -coordinateLimit || y > coordinateLimit ||
@@ -329,7 +499,7 @@ internal sealed class RadianceProbeCache
             throw new ArgumentOutOfRangeException(nameof(position), "Position is outside the probe grid range.");
         }
 
-        return new Cell((long)x, (long)y, (long)z);
+        return new Cell((long)x, (long)y, (long)z, level);
     }
 
     private int Bucket(Cell cell) => (int)(CellHash(cell) & (uint)(_buckets.Length - 1));
@@ -340,6 +510,7 @@ internal sealed class RadianceProbeCache
         hash = (hash ^ unchecked((ulong)cell.X)) * 1099511628211ul;
         hash = (hash ^ unchecked((ulong)cell.Y)) * 1099511628211ul;
         hash = (hash ^ unchecked((ulong)cell.Z)) * 1099511628211ul;
+        hash = (hash ^ cell.Level) * 1099511628211ul;
         return PathRandom.Mix((uint)hash ^ (uint)(hash >> 32));
     }
 
@@ -359,11 +530,12 @@ internal sealed class RadianceProbeCache
     private static bool IsFinite(Vector3 value) =>
         float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
 
-    private readonly record struct Cell(long X, long Y, long Z);
+    private readonly record struct Cell(long X, long Y, long Z, byte Level);
 
     private struct Probe
     {
         internal bool Active;
+        internal byte Level;
         internal Cell Cell;
         internal Vector3 Position;
         internal Vector3 Normal;
@@ -374,5 +546,6 @@ internal sealed class RadianceProbeCache
         internal int Bucket;
         internal int Next;
         internal ulong LastUpdatedFrame;
+        internal ulong LastUsedFrame;
     }
 }

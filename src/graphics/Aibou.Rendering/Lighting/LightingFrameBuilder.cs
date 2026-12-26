@@ -201,10 +201,13 @@ internal sealed class LightingFrameBuilder
         block.ZenithYxy = new Vector4(_cachedSky.ZenithYxy, _cachedRadianceScale * _cachedSky.TwilightFade);
         block.SunToward = new Vector4(_cachedSky.SunToward, SunAngularCosine);
         block.GroundRadiance = new Vector4(_cachedGroundRadiance, 0.0f);
+        bool hasBakedLightmap = scene.BakedLightmap is not null;
+        bool enableProbeGi = options.EnableProbeGi && !hasBakedLightmap;
+
         block.SkyParams = new Vector4(
             5.0f,
             System.Math.Max(0.0f, scene.Sky.IblIntensity),
-            options.EnableProbeGi ? 1.0f : 0.0f,
+            (enableProbeGi || hasBakedLightmap) ? 1.0f : 0.0f,
             skyIntensity);
 
         // 3. Probe GI volume layout + light-aligned RSM orthographic projection
@@ -212,7 +215,13 @@ internal sealed class LightingFrameBuilder
         (GiAtlasWidth, GiAtlasHeight) = IrradianceVolumeLayout.AtlasSize(GiDimX, GiDimY, GiDimZ);
         float spacing = System.Math.Max(0.1f, scene.GiVolume.Spacing);
         block.GiGridOrigin = new Vector4(scene.GiVolume.Min, spacing);
-        block.GiGridDims = new Vector4(GiDimX, GiDimY, GiDimZ, 1.0f / spacing);
+        block.GiGridDims = hasBakedLightmap
+            ? new Vector4(
+                scene.BakedLightmap!.Width,
+                scene.BakedLightmap.Height,
+                1.0f / scene.BakedLightmap.Width,
+                1.0f / scene.BakedLightmap.Height)
+            : new Vector4(GiDimX, GiDimY, GiDimZ, 1.0f / spacing);
 
         BuildRsmMatrix(in scene.GiVolume, in Cascades.LightView, options.RsmSize, options.ShadowCasterExtension);
 
@@ -228,7 +237,7 @@ internal sealed class LightingFrameBuilder
             flags |= 2u;
         }
 
-        if (options.EnableProbeGi)
+        if (enableProbeGi)
         {
             flags |= 4u;
         }
@@ -236,6 +245,11 @@ internal sealed class LightingFrameBuilder
         if (options.EnableSsao)
         {
             flags |= 8u;
+        }
+
+        if (hasBakedLightmap)
+        {
+            flags |= 16u;
         }
 
         block.TexIndices = new UInt4(uint.MaxValue, uint.MaxValue, uint.MaxValue, flags);

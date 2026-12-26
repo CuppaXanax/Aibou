@@ -9,7 +9,12 @@ internal sealed class DynamicWorld : IDisposable
     private readonly Dictionary<uint, DynamicSurface> _surfaces = [];
     private CpuRayScene? _rays;
 
-    internal DynamicWorld(PathScene scene, PointLight[] points, SpotLight[] spots, DynamicSurface[]? surfaces = null)
+    internal DynamicWorld(
+        PathScene scene,
+        PointLight[] points,
+        SpotLight[] spots,
+        DynamicSurface[]? surfaces = null,
+        DirectionalLight? sunLight = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
         if (surfaces is not null)
@@ -25,7 +30,7 @@ internal sealed class DynamicWorld : IDisposable
                 _surfaces.Add(surface.MaterialId, surface);
             }
         }
-        Lights = new DynamicLightSampler(scene, points, spots);
+        Lights = new DynamicLightSampler(scene, points, spots, sunLight);
     }
 
     internal static void ValidateSurfaces(ReadOnlySpan<DynamicSurface> surfaces)

@@ -235,6 +235,50 @@ public sealed class ContentCookerTests : IDisposable
     }
 
     [Fact]
+    public async Task BakedGiAssets_ValidateAndRejectCorruptedPayloads()
+    {
+        var lightmap = new Aibou.Rendering.Baking.BakedLightmap(
+            2,
+            2,
+            [Vector3.One, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ],
+            [1, 1, 0, 1]);
+        byte[] lmBytes;
+        using (var ms = new MemoryStream())
+        {
+            lightmap.Write(ms);
+            lmBytes = ms.ToArray();
+        }
+
+        await AssetValidation.ValidateAsync("Lighting/Apartment.aiblm", lmBytes);
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => AssetValidation.ValidateAsync("Lighting/Truncated.aiblm", lmBytes[..^3]));
+
+        var volumeDesc = new Aibou.Rendering.Lighting.IrradianceVolumeDesc
+        {
+            Min = Vector3.Zero,
+            Max = new Vector3(2f, 2f, 2f),
+            Spacing = 2f
+        };
+        (int dimX, int dimY, int dimZ) = Aibou.Rendering.Lighting.IrradianceVolumeLayout.ComputeDimensions(in volumeDesc);
+        var probes = new Aibou.Rendering.Baking.BakedProbeVolume(
+            volumeDesc,
+            dimX,
+            dimY,
+            dimZ,
+            new Vector4[dimX * dimY * dimZ * 3]);
+        byte[] pvBytes;
+        using (var ms = new MemoryStream())
+        {
+            probes.Write(ms);
+            pvBytes = ms.ToArray();
+        }
+
+        await AssetValidation.ValidateAsync("Lighting/Apartment.aibpv", pvBytes);
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => AssetValidation.ValidateAsync("Lighting/Truncated.aibpv", pvBytes[..^5]));
+    }
+
+    [Fact]
     public async Task ShaderArchiveCooker_RequiresNagaForWebGpuCooking()
     {
         string outputPath = Path.Combine(Output, "Shaders", "shaders.bin");

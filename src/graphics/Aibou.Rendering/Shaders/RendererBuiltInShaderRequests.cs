@@ -134,6 +134,8 @@ public static class RendererBuiltInShaderRequests
         {
             requests.Add(CreatePathTraceRequest(
                 target, "AibouDynamicTransportCS", rayQueries: tier.RayTracing));
+            requests.Add(GiDenoiseShader.Module.CreateShaderCompileRequest(
+                target, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS"));
         }
         if (plan.Contains(RendererPassFlags.Atmosphere))
         {

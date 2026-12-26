@@ -65,6 +65,11 @@ internal sealed class FrameObjectUploader : IDisposable
     private readonly RhiBufferHandle[] _frameCbSlots = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private readonly RhiBufferHandle[] _lightingCbSlots = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private readonly RhiBufferHandle[] _objectBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
+    private RhiTextureHandle _bakedLightmapTexture;
+    private Baking.BakedLightmap? _uploadedBakedLightmap;
+    private int _uploadedBakedLightmapWidth;
+    private int _uploadedBakedLightmapHeight;
+    private Half[] _bakedLightmapUploadScratch = [];
     private readonly RhiBufferHandle[] _localLightBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private readonly RhiBufferHandle[] _localShadowBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private RhiBufferHandle _clusterAabbsBuffer;
@@ -806,6 +811,54 @@ internal sealed class FrameObjectUploader : IDisposable
         return cbOffset;
     }
 
+    internal RhiTextureHandle EnsureBakedLightmapTexture(Baking.BakedLightmap? lightmap)
+    {
+        if (lightmap is null)
+        {
+            return RhiTextureHandle.Invalid;
+        }
+
+        bool needsRecreate = !_bakedLightmapTexture.IsValid
+            || _uploadedBakedLightmapWidth != lightmap.Width
+            || _uploadedBakedLightmapHeight != lightmap.Height;
+        if (!needsRecreate && ReferenceEquals(_uploadedBakedLightmap, lightmap))
+        {
+            return _bakedLightmapTexture;
+        }
+
+        if (needsRecreate)
+        {
+            if (_bakedLightmapTexture.IsValid)
+            {
+                _device.DestroyTexture(_bakedLightmapTexture);
+            }
+
+            _bakedLightmapTexture = _device.CreateTexture(new RhiTextureDesc(
+                (uint)lightmap.Width,
+                (uint)lightmap.Height,
+                RhiFormat.R16G16B16A16_Float,
+                RhiTextureUsage.ShaderResource,
+                DebugName: "BakedLightmap"));
+            _uploadedBakedLightmapWidth = lightmap.Width;
+            _uploadedBakedLightmapHeight = lightmap.Height;
+        }
+
+        int halfCount = checked(lightmap.Width * lightmap.Height * 4);
+        if (_bakedLightmapUploadScratch.Length != halfCount)
+        {
+            _bakedLightmapUploadScratch = new Half[halfCount];
+        }
+
+        lightmap.PackRgba16F(_bakedLightmapUploadScratch);
+        _device.UploadTexture2D(
+            _bakedLightmapTexture,
+            MemoryMarshal.AsBytes(_bakedLightmapUploadScratch.AsSpan()),
+            (uint)lightmap.Width,
+            (uint)lightmap.Height);
+        _uploadedBakedLightmap = lightmap;
+        return _bakedLightmapTexture;
+    }
+
     internal void BindMainLightingResources(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi,
         RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default,
         RhiTextureHandle sceneDepthNoHair = default, RhiTextureHandle localShadowAtlas = default)
@@ -926,6 +979,13 @@ internal sealed class FrameObjectUploader : IDisposable
         if (_clusterLightIndexBuffer.IsValid)
         {
             _device.DestroyBuffer(_clusterLightIndexBuffer);
+        }
+
+        if (_bakedLightmapTexture.IsValid)
+        {
+            _device.DestroyTexture(_bakedLightmapTexture);
+            _bakedLightmapTexture = RhiTextureHandle.Invalid;
+            _uploadedBakedLightmap = null;
         }
 
         _lightProfiles.Dispose();

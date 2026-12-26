@@ -17,18 +17,30 @@ internal sealed class DynamicLightSampler
     private readonly PathScene _scene;
     private readonly PointLight[] _points;
     private readonly SpotLight[] _spots;
+    private readonly bool _hasSun;
+    private readonly Vector3 _sunToward;
+    private readonly Vector3 _sunIrradiance;
     private readonly LightEntry[] _entries;
     private readonly int[] _aliases;
     private readonly double[] _aliasThresholds;
     private readonly double[] _selectionProbabilities;
     private readonly double _totalPower;
 
-    internal DynamicLightSampler(PathScene scene, ReadOnlySpan<PointLight> points, ReadOnlySpan<SpotLight> spots)
+    internal DynamicLightSampler(
+        PathScene scene,
+        ReadOnlySpan<PointLight> points,
+        ReadOnlySpan<SpotLight> spots,
+        DirectionalLight? sunLight = null)
     {
         _scene = scene ?? throw new ArgumentNullException(nameof(scene));
         _points = points.ToArray();
         _spots = spots.ToArray();
         ValidateLights(_points, _spots);
+        if (sunLight is { } sun)
+        {
+            ValidateSunLight(sun);
+            _hasSun = TryEvaluateSun(sun, out _sunToward, out _sunIrradiance);
+        }
 
         ReadOnlySpan<int> emitters = scene.Emitters;
         _entries = new LightEntry[emitters.Length + _points.Length + _spots.Length];
@@ -82,7 +94,8 @@ internal sealed class DynamicLightSampler
     {
         ArgumentNullException.ThrowIfNull(rays);
         ArgumentOutOfRangeException.ThrowIfNegative(samples);
-        if (samples == 0 || _entries.Length == 0 || !(_totalPower > 0d))
+        bool hasLocalOrEmissive = samples > 0 && _entries.Length > 0 && _totalPower > 0d;
+        if (!hasLocalOrEmissive && !_hasSun)
         {
             return Vector3.Zero;
         }
@@ -105,6 +118,15 @@ internal sealed class DynamicLightSampler
         if (Vector3.Dot(normal, view) < 0f)
         {
             normal = -normal;
+        }
+
+        Vector3 sunContribution = _hasSun
+            ? SampleSun(rays, in hit, normal, view, color, material)
+            : Vector3.Zero;
+
+        if (!hasLocalOrEmissive)
+        {
+            return sunContribution;
         }
 
         Vector3 accumulated = Vector3.Zero;
@@ -132,7 +154,83 @@ internal sealed class DynamicLightSampler
             accumulated += contribution;
         }
 
-        return accumulated / samples;
+        return sunContribution + accumulated / samples;
+    }
+
+    private Vector3 SampleSun(
+        IRayScene rays,
+        in RayHit hit,
+        Vector3 normal,
+        Vector3 view,
+        Vector3 color,
+        PathMaterial material)
+    {
+        float cosine = Vector3.Dot(normal, _sunToward);
+        if (!(cosine > 0f))
+        {
+            return Vector3.Zero;
+        }
+
+        Float4 bsdf = EvaluateBsdf(normal, view, _sunToward, color, material);
+        if (!(bsdf.w > 0f) || !float.IsFinite(bsdf.w))
+        {
+            return Vector3.Zero;
+        }
+
+        var shadowRay = new RaySegment(hit.Position + normal * SurfaceBias, _sunToward, SurfaceBias, float.MaxValue);
+        if (rays.Occluded(in shadowRay))
+        {
+            return Vector3.Zero;
+        }
+
+        return _sunIrradiance * new Vector3(bsdf.x, bsdf.y, bsdf.z) * cosine;
+    }
+
+    internal static void ValidateSunLight(DirectionalLight sun)
+    {
+        if (!IsFinite(sun.Color) || sun.Color.X < 0f || sun.Color.Y < 0f || sun.Color.Z < 0f ||
+            !(sun.Intensity >= 0f) || !float.IsFinite(sun.Intensity))
+        {
+            throw new ArgumentException("Directional light requires finite nonnegative color and intensity.", nameof(sun));
+        }
+
+        if (sun.Intensity > 0f && (!IsFinite(sun.Direction) || sun.Direction.LengthSquared() <= 1e-20f))
+        {
+            throw new ArgumentException("Directional light with positive intensity requires a finite non-zero direction.", nameof(sun));
+        }
+    }
+
+    internal static bool TryEvaluateSun(DirectionalLight sun, out Vector3 sunToward, out Vector3 irradiance)
+    {
+        sunToward = default;
+        irradiance = default;
+        if (!(sun.Intensity > 0f) || !float.IsFinite(sun.Intensity))
+        {
+            return false;
+        }
+
+        Vector3 direction = NormalizeOrZero(sun.Direction);
+        if (direction == Vector3.Zero)
+        {
+            return false;
+        }
+
+        sunToward = -direction;
+        Vector3 color = sun.ColorTemperatureKelvin > 0f
+            ? Photometry.KelvinToLinearRgb(sun.ColorTemperatureKelvin)
+            : sun.Color;
+        if (sun.PhotometryMode == LightPhotometryMode.Physical)
+        {
+            double lum = Luminance(color);
+            if (!(lum > 0d))
+            {
+                return false;
+            }
+            color /= (float)lum;
+        }
+
+        irradiance = color * sun.Intensity;
+        return irradiance.X > 0f || irradiance.Y > 0f || irradiance.Z > 0f;
     }
 
     private Vector3 SampleTriangle(
