@@ -85,6 +85,7 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
     private RhiPipelineHandle _giUpdatePipeline;
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
+    private Half[] _bakedUploadScratch = [];
 
     public void Initialize(RendererSubsystem renderer)
     {
@@ -139,6 +140,21 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
     {
         uint atlasW = System.Math.Max(6u, ctx.Renderer.LightingBuilder.GiAtlasWidth);
         uint atlasH = System.Math.Max(4u, ctx.Renderer.LightingBuilder.GiAtlasHeight);
+        if (ctx.Scene.BakedProbeVolume is { } baked &&
+            baked.AtlasWidth == (int)atlasW &&
+            baked.AtlasHeight == (int)atlasH)
+        {
+            int halfCount = checked(baked.AtlasWidth * baked.AtlasHeight * 4);
+            if (_bakedUploadScratch.Length != halfCount)
+            {
+                _bakedUploadScratch = new Half[halfCount];
+            }
+
+            baked.PackRgba16F(_bakedUploadScratch);
+            ctx.Device.UploadTexture2D(currAtlas, MemoryMarshal.AsBytes(_bakedUploadScratch.AsSpan()), atlasW, atlasH);
+            return;
+        }
+
         uint rsmSize = System.Math.Max(32u, ctx.Renderer.Options.RsmSize);
         const uint samplesPerProbe = 64u;
 
