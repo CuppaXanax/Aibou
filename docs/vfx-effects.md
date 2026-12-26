@@ -1,4 +1,101 @@
-# Authoring CPU particle effects
+# Authoring particle effects in C#
+
+Use a fluent effect for scheduling, forces, event routing and live controls.
+Use `[AibouVfx]` for a per-slot function that must also execute on the GPU.
+Both work with the same 64-byte `VfxParticle` state.
+
+## One function, two execution targets
+
+Reference `Aibou.Vfx` and the same shader generator analyzer used for
+`[AibouShader]`. Declare a top-level static partial class with a unique module
+name. The generator supplies the compute entry, slot bounds, resource bindings,
+shader registry entry and CPU delegate. Write only the particle math:
+
+```csharp
+using Aibou.Shaders;
+using Aibou.Vfx;
+
+[AibouVfx("FireflyDrift")]
+internal static partial class FireflyDrift
+{
+    private static VfxPoint Update(VfxPoint p, VfxFrame frame, uint slot)
+    {
+        if (p.Alive == 0u) { return p; }
+        p.Age = p.Age + frame.DeltaTime;
+        if (p.Age >= p.Lifetime) { p.Alive = 0u; return p; }
+        float phase = frame.Time * frame.Control0.w + (float)slot;
+        Float3 drift = new Float3(ShaderMath.Cos(phase), ShaderMath.Sin(phase), 0f);
+        p.Position = p.Position + (p.Velocity + drift * frame.Control0.xyz) * frame.DeltaTime;
+        return p;
+    }
+}
+```
+
+To use the kernel in a CPU emitter:
+
+```csharp
+var builder = new VfxEffectBuilder();
+var controls = builder.Parameter(new VfxFrame { Control0 = new Float4(1, 1, 0, 2) });
+var flies = builder.Emitter("flies", e => e.Rate(20).Lifetime(2, 4)
+    .Speed(0, 0).Integrate(FireflyDrift.Kernel, controls)).Build();
+var instance = new VfxEffectInstance(flies);
+instance.Step(1f / 60f);
+```
+
+`Integrate` replaces aging, velocity integration and rotation, not emission
+or event routing. Curves sample the starting age and update modules run before
+the kernel; death and floor response follow it. The runtime supplies `Time`,
+`DeltaTime` and `Count`. Slots compact on death, so `slot` is not a permanent ID.
+
+For a fixed array, call `FireflyDrift.Kernel.Run(particles, frame)` or record
+the following with `Aibou.Rendering.Shaders` and `Aibou.Rhi`:
+
+```csharp
+// Once, with an initialized VfxParticle[] and the device's shader compiler:
+var pool = new GpuParticlePool(device, particles);
+var simulate = ShaderPipelineFactory.CreateCompute(device, compiler,
+    FireflyDrift.Module, FireflyDrift.Pass);
+var draw = ShaderPipelineFactory.CreateGraphics(device, compiler,
+    VfxShaders.Sprites, VfxShaders.SpritePass, state => state with
+    {
+        ColorTargetFormats = [device.BackBufferFormat],
+        DepthMode = RhiDepthMode.Disabled, CullMode = RhiCullMode.None,
+        BlendMode = RhiBlendMode.PremultipliedAlpha
+    });
+
+// Per frame, on a graphics command list before binding render targets:
+pool.Dispatch(cmd, simulate, frame);
+// Bind the matching target, viewport and scissor, then:
+pool.DrawSprites(cmd, draw, viewProjection, width, height, aspect: 1.5f);
+```
+
+The GPU path processes **all** fixed slots, including inactive ones, so a
+birth kernel can recycle them. To author the same ordered stages for both
+targets, build a stack once and bind caller-owned pipelines from a cache:
+
+```csharp
+var stages = new VfxKernelStack()
+    .Then(birthKernel)
+    .Then(FireflyDrift.Kernel, substeps: 4)
+    .Bind(kernel => pipelines[kernel]);
+
+// Choose one per simulation step:
+stages.Run(particles, frame);       // CPU; Bind is optional
+stages.Dispatch(cmd, pool, frame);  // GPU; no readback
+```
+
+Each stage receives the same frame interval, subdivided evenly across its
+own substeps. An optional `controls: static (input, step) => ...` callback
+returns the frame for each substep; it runs on the host, not per particle.
+Supply time and step explicitly. Sprite size is pixel
+diameter; `aspect` stretches the rotated local X axis. After GPU completion,
+dispose the pool and destroy both caller-owned pipelines. See `SparkBirth`
+and `VfxKernelGpuTests` for a complete spawn/update/draw and CPU comparison.
+The fixed-slot GPU path does not automatically port arbitrary delegates,
+compact slots, or run CPU event routes. Each kernel can only access its own
+slot and the uniform frame, using the `[AibouShader]` language subset.
+
+## Multi-emitter effects
 
 Build once, then instantiate once per source. This example turns falling sparks
 into smaller embers at their actual bounce locations. The game can change the

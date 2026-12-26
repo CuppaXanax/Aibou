@@ -49,20 +49,23 @@ public sealed class VfxKernelGpuTests
         {
             var frame = new VfxFrame
             {
-                DeltaTime = 0.04f, Seed = 4, Time = 0.25f,
+                DeltaTime = 0.16f, Seed = 4, Time = 0.25f,
                 Control0 = new Float4(0.02f, 0.03f, 0.5f, 1f), Control1 = new Float4(3f, 0.4f, 0f, 0f)
             };
+            var stack = new VfxKernelStack()
+                .Then(SparkBirth.Kernel)
+                .Then(vortex, substeps: 4, controls: static (input, step) =>
+                {
+                    input.Control1.x += 0.25f * (step + 1);
+                    return input;
+                })
+                .Bind(kernel => kernel == vortex ? swirl : birth);
             device.BeginFrame();
             var target = device.GetBackBufferTexture();
             var cmd = device.AcquireCommandList();
-            pool.Dispatch(cmd, birth, frame);
-            SparkBirth.Kernel.Run(particles, frame);
-            for (int i = 0; i < 4; i++)
-            {
-                frame.Control1.x += 0.25f;
-                pool.Dispatch(cmd, swirl, frame);
-                vortex.Run(particles, frame);
-            }
+            stack.Dispatch(cmd, pool, frame);
+            stack.Run(particles, frame);
+            Assert.Equal(0.16f, particles[1].Age, 5);
             cmd.ResourceBarrier([RhiResourceBarrier.Transition(pool.Buffer, RhiResourceState.ShaderResource, RhiResourceState.CopySource)]);
             cmd.CopyBuffer(readback, 0, pool.Buffer, 0, bytes);
             cmd.BarrierBufferForHostRead(readback);

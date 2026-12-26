@@ -191,11 +191,23 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
         float restitution = Math.Clamp(BounceRestitution, 0f, 1f);
         FloatCurve? sizeCurve = Descriptor.SizeOverLifetime;
         Vector4Curve? colorCurve = Descriptor.ColorOverLifetime;
+        VfxKernel? integrator = _plan?.Integrator;
+        VfxFrame frame = default;
+        if (integrator is not null)
+        {
+            frame = _plan!.Controls is { } controls ? _owner!.Get(controls) : new VfxFrame { Seed = _seed };
+            frame.DeltaTime = deltaTime;
+            frame.Time = _owner!.Tick * deltaTime;
+            frame.Count = (uint)ActiveCount;
+        }
 
         for (int i = ActiveCount - 1; i >= 0; i--)
         {
             ref VfxParticle p = ref _particles[i];
-            p.Age += deltaTime;
+            if (integrator is null)
+            {
+                p.Age += deltaTime;
+            }
 
             if (p.Age < p.Lifetime)
             {
@@ -218,6 +230,10 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
                         module(ref p, in context);
                     }
                 }
+                if (integrator is not null && p.Alive != 0)
+                {
+                    integrator.RunSlot(ref p, frame, (uint)i);
+                }
             }
 
             if (p.Age >= p.Lifetime || p.Alive == 0)
@@ -236,27 +252,30 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
                 continue;
             }
 
-            p.Velocity += gravity * deltaTime;
-
-            if (turbulence > 0f)
+            if (integrator is null)
             {
-                float px = (p.Position.X * 1.7f) + time;
-                float py = (p.Position.Y * 1.7f) + (time * 1.13f);
-                float pz = (p.Position.Z * 1.7f) + (time * 0.87f);
-                Vector3 curl = new(
-                    (MathF.Sin(py) * MathF.Cos(pz)) - (MathF.Cos(py) * MathF.Sin(pz)),
-                    (MathF.Sin(pz) * MathF.Cos(px)) - (MathF.Cos(pz) * MathF.Sin(px)),
-                    (MathF.Sin(px) * MathF.Cos(py)) - (MathF.Cos(px) * MathF.Sin(py)));
-                p.Velocity += curl * (turbulence * deltaTime);
-            }
+                p.Velocity += gravity * deltaTime;
 
-            if (drag > 0f)
-            {
-                p.Velocity *= damping;
-            }
+                if (turbulence > 0f)
+                {
+                    float px = (p.Position.X * 1.7f) + time;
+                    float py = (p.Position.Y * 1.7f) + (time * 1.13f);
+                    float pz = (p.Position.Z * 1.7f) + (time * 0.87f);
+                    Vector3 curl = new(
+                        (MathF.Sin(py) * MathF.Cos(pz)) - (MathF.Cos(py) * MathF.Sin(pz)),
+                        (MathF.Sin(pz) * MathF.Cos(px)) - (MathF.Cos(pz) * MathF.Sin(px)),
+                        (MathF.Sin(px) * MathF.Cos(py)) - (MathF.Cos(px) * MathF.Sin(py)));
+                    p.Velocity += curl * (turbulence * deltaTime);
+                }
 
-            p.Position += p.Velocity * deltaTime;
-            p.Rotation += p.AngularVelocity * deltaTime;
+                if (drag > 0f)
+                {
+                    p.Velocity *= damping;
+                }
+
+                p.Position += p.Velocity * deltaTime;
+                p.Rotation += p.AngularVelocity * deltaTime;
+            }
 
             if (floorCollision && p.Position.Y < floorY)
             {

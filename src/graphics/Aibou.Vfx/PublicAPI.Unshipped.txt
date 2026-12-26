@@ -159,6 +159,7 @@ Aibou.Vfx.VfxSystem.TotalActiveParticles.get -> int
 Aibou.Vfx.VfxSystem.VfxSystem() -> void
 
 Aibou.Vfx.AibouVfxAttribute
+Aibou.Vfx.VfxEmitterBuilder.Integrate(Aibou.Vfx.VfxKernel! kernel, Aibou.Vfx.VfxParameter<Aibou.Vfx.VfxFrame>? controls = null) -> Aibou.Vfx.VfxEmitterBuilder!
 Aibou.Vfx.AibouVfxAttribute.AibouVfxAttribute(string! name) -> void
 Aibou.Vfx.AibouVfxAttribute.Name.get -> string!
 Aibou.Vfx.GpuParticlePool
@@ -177,6 +178,12 @@ Aibou.Vfx.VfxFrame.Seed -> uint
 Aibou.Vfx.VfxFrame.Time -> float
 Aibou.Vfx.VfxFrame.VfxFrame() -> void
 Aibou.Vfx.VfxKernel
+Aibou.Vfx.VfxKernelStack
+Aibou.Vfx.VfxKernelStack.VfxKernelStack() -> void
+Aibou.Vfx.VfxKernelStack.Then(Aibou.Vfx.VfxKernel! kernel, int substeps = 1, System.Func<Aibou.Vfx.VfxFrame, int, Aibou.Vfx.VfxFrame>? controls = null) -> Aibou.Vfx.VfxKernelStack!
+Aibou.Vfx.VfxKernelStack.Bind(System.Func<Aibou.Vfx.VfxKernel!, Aibou.Rhi.RhiPipelineHandle>! resolve) -> Aibou.Vfx.VfxKernelStack!
+Aibou.Vfx.VfxKernelStack.Run(System.Span<Aibou.Vfx.VfxParticle> particles, Aibou.Vfx.VfxFrame frame) -> void
+Aibou.Vfx.VfxKernelStack.Dispatch(Aibou.Rhi.IRhiCommandList! commands, Aibou.Vfx.GpuParticlePool! pool, Aibou.Vfx.VfxFrame frame) -> void
 Aibou.Vfx.VfxKernel.VfxKernel(Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program, Aibou.Vfx.VfxUpdate! update) -> void
 Aibou.Vfx.VfxKernel.Module.get -> Aibou.Shaders.GeneratedShaderModule!
 Aibou.Vfx.VfxKernel.Program.get -> Aibou.Shaders.Contracts.ShaderProgramReference

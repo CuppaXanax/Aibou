@@ -12,6 +12,8 @@ public sealed class VfxEmitterBuilder
     private readonly List<(string Target, EventRoute Route)> _routes = [];
     private readonly object _layout;
     private VfxParameter<float>? _rate;
+    private VfxKernel? _integrator;
+    private VfxParameter<VfxFrame>? _controls;
     private float? _floor;
     private float _restitution;
 
@@ -152,7 +154,20 @@ public sealed class VfxEmitterBuilder
         return this;
     }
 
-    /// <summary>Appends a module after aging and sampling curves, before motion and collision.</summary>
+    /// <summary>Replaces built-in aging and motion with the CPU version of an attributed integration kernel.</summary>
+    public VfxEmitterBuilder Integrate(VfxKernel kernel, VfxParameter<VfxFrame>? controls = null)
+    {
+        ArgumentNullException.ThrowIfNull(kernel);
+        if (controls is not null)
+        {
+            ValidateParameter(controls);
+        }
+        _integrator = kernel;
+        _controls = controls;
+        return this;
+    }
+
+    /// <summary>Appends a module after sampling curves, before motion and collision.</summary>
     public VfxEmitterBuilder Update(VfxParticleModule module)
     {
         ArgumentNullException.ThrowIfNull(module);
@@ -217,7 +232,8 @@ public sealed class VfxEmitterBuilder
             routes[i] = route with { Target = index };
         }
 
-        return new EmitterPlan(_descriptor.Snapshot(), [.. _spawn], [.. _update], routes, _floor, _restitution, _rate);
+        return new EmitterPlan(_descriptor.Snapshot(), [.. _spawn], [.. _update], routes, _floor, _restitution, _rate,
+            _integrator, _controls);
     }
 
     private void ValidateParameter<T>(VfxParameter<T> parameter) where T : unmanaged
