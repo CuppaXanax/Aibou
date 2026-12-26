@@ -1,6 +1,7 @@
 using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Assets;
+using Aibou.Core.Accessibility;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
@@ -259,6 +260,17 @@ public sealed class ShaderGraphE2ETests
         }
 
         var aces = Render(TonemapMode.Aces, 1f);
+        byte[] simple = ReadBackbuffer(host, out _, out _);
+        // A selected filter at zero strength takes the general path without changing the grade.
+        renderer.Scene.ColorBlindMode = ColorBlindMode.ProtanopiaCorrection;
+        renderer.Scene.ColorBlindStrength = 0f;
+        Render(TonemapMode.Aces, 1f);
+        byte[] general = ReadBackbuffer(host, out _, out _);
+        for (int i = 0; i < simple.Length; i++)
+        {
+            Assert.InRange(Math.Abs(simple[i] - general[i]), 0, 1);
+        }
+        renderer.Scene.ColorBlindMode = ColorBlindMode.None;
         var agx = Render(TonemapMode.AgX, 1f);
         var npr = Render(TonemapMode.NprGraphic, 1f);
         var agxDim = Render(TonemapMode.AgX, 0.1f);

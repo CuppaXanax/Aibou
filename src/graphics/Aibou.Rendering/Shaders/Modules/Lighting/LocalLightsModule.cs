@@ -410,6 +410,10 @@ internal static partial class LocalLightsModule
                 for (uint i = 0u; i < count; i++)
                 {
                     uint li = ReadPackedLightIndex(grid.x, i);
+                    if (OutsideLightRange(localLights[li].PositionAndRange, worldPos))
+                    {
+                        continue;
+                    }
                     accum += EvaluateSingleLocalLightCharacter(
                         localLights[li], worldPos, n, tangent, v, baseColor, metallic, roughness, layerMask, objectIndex);
                 }
@@ -421,11 +425,23 @@ internal static partial class LocalLightsModule
         uint localCount = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);
         for (uint li = 0u; li < localCount; li++)
         {
+            if (OutsideLightRange(localLights[li].PositionAndRange, worldPos))
+            {
+                continue;
+            }
             accum += EvaluateSingleLocalLightCharacter(
                 localLights[li], worldPos, n, tangent, v, baseColor, metallic, roughness, layerMask, objectIndex);
         }
 
         return accum;
+    }
+
+    // Reject on the first 16 bytes before loading masks, profiles and shadow data.
+    private static bool OutsideLightRange(Float4 positionAndRange, Float3 worldPos)
+    {
+        Float3 delta = positionAndRange.xyz - worldPos;
+        float range = Max(positionAndRange.w, 0.001f);
+        return Dot(delta, delta) > range * range;
     }
 
     private static uint ReadPackedLightIndex(uint baseOffset, uint ordinal)
@@ -491,6 +507,10 @@ internal static partial class LocalLightsModule
                 for (uint i = 0u; i < count; i++)
                 {
                     uint li = ReadPackedLightIndex(grid.x, i);
+                    if (OutsideLightRange(localLights[li].PositionAndRange, worldPos))
+                    {
+                        continue;
+                    }
                     accum += EvaluateLocalLightForModel(
                         localLights[li], worldPos, n, v, baseColor, metallic, roughness,
                         useLightEvaluator: useLightEvaluator, toonMode: toonMode, shift: shift, toony: toony, objectIndex: objectIndex);
@@ -503,6 +523,10 @@ internal static partial class LocalLightsModule
         uint localCount = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);
         for (uint li = 0u; li < localCount; li++)
         {
+            if (OutsideLightRange(localLights[li].PositionAndRange, worldPos))
+            {
+                continue;
+            }
             accum += EvaluateLocalLightForModel(
                 localLights[li], worldPos, n, v, baseColor, metallic, roughness,
                 useLightEvaluator: useLightEvaluator, toonMode: toonMode,

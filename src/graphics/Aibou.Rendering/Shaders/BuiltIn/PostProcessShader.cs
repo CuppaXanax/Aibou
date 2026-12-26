@@ -50,6 +50,18 @@ internal static partial class PostProcessShader
     [return: SvTarget]
     public static Float4 PostPS(VSOut input)
     {
+        if (Constants.Flags == 0u && Constants.ImagingFlags == 0u && Constants.TonemapMode == 0u &&
+            Constants.OutputEncoding == 0u && Constants.ColorBlindMode == 0u &&
+            Constants.ColorGradingLutIndex == uint.MaxValue && Constants.BloomIntensity == 0f &&
+            Constants.LensDistortion == 0f && Constants.ChromaticAberration == 0f &&
+            Constants.LensFlareIntensity == 0f && Constants.LensDirtIntensity == 0f && Constants.FilmGrainIntensity == 0f)
+        {
+            Float3 aces = AcesFilm(SampleHdr(input.UV) * Constants.Exposure);
+            Float2 offset = input.UV - 0.5f;
+            aces *= Saturate(1f - Dot(offset, offset) * Constants.VignetteStrength);
+            return new Float4(LinearToSrgb(ApplyTonemapGrade(aces)), 1f);
+        }
+
         Float3 hdr = SamplePostHdr(input.UV);
         hdr += SampleLensArtifacts(input.UV);
         if (Constants.BloomIntensity > 0.0f)

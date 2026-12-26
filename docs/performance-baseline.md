@@ -41,9 +41,29 @@ the previous 30 FPS result omitted 2,475 skinned draws. The 100-player arena
 and 1,000-player shard reached 77.5 and 74.3 FPS. The repaired 1M-particle
 VFX dispatch averaged 2.240 ms over 60 GPU samples.
 
-**Incomplete coverage:** 256/512 clustered lights took 59.30/117.97 ms
-versus 269.97/549.60 ms brute force. The run stalled in the 1,024-light
-tier and was stopped; no result for that tier. The standalone GPU-driven
+### Recovery measurements on the same device
+
+Three subsequent Release sweeps used occupied-bucket culling, class/depth
+grouping, compact indexed proxy geometry and a fast path for default SDR.
+All seven visible LOD-count rows matched the original culler in each sweep.
+Both GPU-resident tiers below reported zero drops and 0 B/60 frames.
+
+| Fleet GPU resident | FPS by sweep | Median FPS | Median GPU mean (ms) |
+|---|---|---:|---:|
+| 50k | 311, 309, 313 | 311 | 3.22 |
+| 200k | 177, 175, 171 | 175 | 5.70 |
+
+The initial 256/512 clustered runs took 59.30/117.97 ms versus
+269.97/549.60 ms brute force, and the 1,024-light run stalled. Rejecting
+out-of-range lights before full shading let both paths finish:
+
+| Local lights | Clustered GPU mean (ms) | Brute-force GPU mean (ms) |
+|---:|---:|---:|
+| 256 | 42.29 | 146.23 |
+| 512 | 76.22 | 273.17 |
+| 1,024 | 140.32 | 521.67 |
+
+The standalone GPU-driven
 stress shader's Hi-Z entry is empty, so those rows measure extra dispatch
 overhead, not occlusion culling.
 

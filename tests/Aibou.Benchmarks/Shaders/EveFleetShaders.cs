@@ -148,15 +148,13 @@ internal static partial class EveFleetCullShader
             bucket = (ship.Class & 3u) * 4u + lod;
         }
 
-        for (uint bucketIndex = 0u; bucketIndex < 16u; bucketIndex++)
+        // Each iteration retires the first active lane's entire bucket. A
+        // coherent wave therefore needs one allocation, not 16 ballots.
+        while (visible)
         {
-            bool mine = visible && bucket == bucketIndex;
+            uint bucketIndex = ShaderMath.WaveReadLaneFirst(bucket);
+            bool mine = bucket == bucketIndex;
             uint waveCount = ShaderMath.WaveActiveCountBits(mine);
-            if (waveCount == 0u)
-            {
-                continue;
-            }
-
             uint lanePrefix = ShaderMath.WavePrefixCountBits(mine);
             uint waveBase = 0u;
             if (ShaderMath.WaveIsFirstLane())
@@ -168,6 +166,7 @@ internal static partial class EveFleetCullShader
             if (mine)
             {
                 Visible[Constants.BucketInfo[bucketIndex].x + waveBase + lanePrefix] = index;
+                visible = false;
             }
         }
     }
@@ -212,6 +211,7 @@ internal static partial class EveFleetCullShader
 
 [AibouShader(Name = "EveFleetDraw")]
 [ShaderProgram("Draw", ShaderProgramKind.Graphics, nameof(ShipVS), nameof(ShipPS))]
+[ShaderProgram("Proxy", ShaderProgramKind.Graphics, nameof(ProxyVS), nameof(ProxyPS))]
 internal static partial class EveFleetDrawShader
 {
     [ConstantBuffer]
@@ -231,6 +231,11 @@ internal static partial class EveFleetDrawShader
     [ShaderEntry(ShaderStageKind.Vertex)]
     public static VertexOutput ShipVS(VertexInput input, [SvInstanceId] uint instanceId)
     {
+        return TransformShip(input, instanceId);
+    }
+
+    private static VertexOutput TransformShip(VertexInput input, uint instanceId)
+    {
         ShipInstance ship = Ships[Visible[DrawBucket.DrawBucketBase + instanceId]];
         Float3 right = ShaderMath.Cross(ship.Up, ship.Fwd);
         Float3 worldPosition = right * input.Position.x + ship.Up * input.Position.y + ship.Fwd * input.Position.z + ship.Pos;
@@ -247,6 +252,39 @@ internal static partial class EveFleetDrawShader
     [ShaderEntry(ShaderStageKind.Pixel)]
     [return: SvTarget(0)]
     public static Float4 ShipPS(VertexOutput input)
+    {
+        return ShadeShip(input);
+    }
+
+    [ShaderEntry(ShaderStageKind.Vertex)]
+    public static ProxyOutput ProxyVS(VertexInput input, [SvInstanceId] uint instanceId)
+    {
+        VertexOutput ship = TransformShip(input, instanceId);
+        return new ProxyOutput
+        {
+            Position = ship.Position,
+            WorldPosition = ship.WorldPosition,
+            Normal = ship.Normal,
+            Color = ship.Color,
+            Material = ship.Material
+        };
+    }
+
+    [ShaderEntry(ShaderStageKind.Pixel)]
+    [return: SvTarget(0)]
+    public static Float4 ProxyPS(ProxyOutput input)
+    {
+        return ShadeShip(new VertexOutput
+        {
+            Position = input.Position,
+            WorldPosition = input.WorldPosition,
+            Normal = input.Normal,
+            Color = input.Color,
+            Material = input.Material
+        });
+    }
+
+    private static Float4 ShadeShip(VertexOutput input)
     {
         Float3 normal = SafeNormalize(input.Normal, new Float3(0f, 1f, 0f));
         Float3 toCamera = Constants.CamPosTime.xyz - input.WorldPosition;
@@ -358,6 +396,19 @@ internal static partial class EveFleetDrawShader
         public Float4 Color;
         [VertexInput("TEXCOORD", 1)]
         public Float2 MetalRough;
+    }
+
+    internal struct ProxyOutput
+    {
+        [SvPosition]
+        public Float4 Position;
+        public Float3 WorldPosition;
+        [NoInterpolation]
+        public Float3 Normal;
+        [NoInterpolation]
+        public Float4 Color;
+        [NoInterpolation]
+        public Float3 Material;
     }
 
     internal struct VertexOutput

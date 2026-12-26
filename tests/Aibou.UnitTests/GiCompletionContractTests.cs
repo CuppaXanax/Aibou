@@ -39,6 +39,7 @@ public sealed class GiCompletionContractTests
         {
             Direction = Vector3.Normalize(new Vector3(0.15f, -0.55f, -0.82f)),
             Color = new Vector3(1f, 0.96f, 0.88f),
+            CastsShadows = true,
             Intensity = 12f
         };
 
