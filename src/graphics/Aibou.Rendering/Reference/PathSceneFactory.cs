@@ -190,7 +190,8 @@ public static class PathSceneFactory
         }
 
         CharacterSurfaceTransportDescriptor descriptor = CharacterSurfaceTransportDescriptor.FromMaterial(material);
-        return new PathMaterial(materialId, baseRgb, metallic, roughness, emission)
+        float pathRoughness = descriptor.Kind == CharacterSurfaceKind.Standard ? roughness : MathF.Max(roughness, 0.1f);
+        return new PathMaterial(materialId, baseRgb, metallic, pathRoughness, emission)
         {
             CharacterSurface = descriptor.Kind == CharacterSurfaceKind.Standard ? null : descriptor
         };

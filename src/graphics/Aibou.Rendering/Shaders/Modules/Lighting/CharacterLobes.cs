@@ -319,9 +319,9 @@ internal static partial class CharacterLobes
         float nTt = Pow(backAlign, Lerp(6.0f, 1.5f, betaA));
         float nTrt = Lerp(0.35f, 1.0f, nR);
 
-        // Fresnel at grazing longitudinal angle (hair cuticle IOR ~1.55 -> F0 ~0.0465).
-        float cosHalfD = Sqrt(Max((1.0f + Dot(viewDir, lightDir)) * 0.5f, 0.0f));
-        float fresnel = 0.0465f + (1.0f - 0.0465f) * Pow(1.0f - cosHalfD, 5.0f);
+        // Fresnel at cylindrical longitudinal half-difference angle (hair cuticle IOR ~1.55 -> F0 ~0.0465).
+        float cosThetaD = Sqrt(Max((1.0f + cosThetaI * cosThetaO + sinThetaI * sinThetaO) * 0.5f, 0.0f));
+        float fresnel = 0.0465f + (1.0f - 0.0465f) * Pow(1.0f - cosThetaD, 5.0f);
 
         float nDotL = Dot(normal, lightDir);
         float frontFacing = Saturate(nDotL * 0.75f + 0.25f);
