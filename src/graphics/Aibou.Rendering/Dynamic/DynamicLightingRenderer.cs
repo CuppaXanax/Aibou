@@ -454,7 +454,7 @@ public sealed class DynamicLightingRenderer : IDisposable
         Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
         int priorHits = _probes.Hits;
         int priorUpdates = _probes.Updates;
-        _probes.BeginFrame(_revision, ++_frame);
+        _probes.BeginFrame(_revision, ++_frame, camera.Position);
         DynamicHistory history = _history!;
         history.BeginFrame(camera, _revision, cut);
         _reflections.BeginFrame(camera);
