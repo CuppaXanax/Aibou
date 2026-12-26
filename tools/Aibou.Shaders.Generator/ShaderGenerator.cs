@@ -189,7 +189,7 @@ namespace Aibou.Shaders.Generator
                     private static global::Aibou.Vfx.VfxGridFrame GridUniforms;
                     [global::Aibou.Shaders.ShaderBinding(0, 1)]
                     private static global::Aibou.Shaders.GpuStructuredBuffer<global::Aibou.Shaders.Float4> GridSource;
-                    [global::Aibou.Shaders.ShaderBinding(0, 2)]
+                    [global::Aibou.Shaders.ShaderBinding(0, 2, Register = 0)]
                     private static global::Aibou.Shaders.GpuRwStructuredBuffer<global::Aibou.Shaders.Float4> GridTarget;
 
                     private static global::Aibou.Shaders.Float4 Read(int x, int y, int z)

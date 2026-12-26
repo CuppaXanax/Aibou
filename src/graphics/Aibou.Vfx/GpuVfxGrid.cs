@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Rhi;
 using Aibou.Shaders;
@@ -94,6 +95,29 @@ public sealed class GpuVfxGrid : IDisposable
 
     /// <summary>Back buffer (<see cref="RhiResourceState.ShaderResource"/> outside <see cref="BeginWrite"/>/<see cref="EndWrite"/>, <see cref="RhiResourceState.UnorderedAccess"/> during a write).</summary>
     public RhiBufferHandle Next => _next;
+
+    /// <summary>Bind the latest completed simulation field for world-space sampling without a copy.</summary>
+    public void Bind(IRhiCommandList commands, Vector3 origin, float spacing, uint bufferGroup, uint bufferSlot,
+        uint constantsGroup, uint constantsSlot)
+    {
+        ObjectDisposedException.ThrowIf(!_current.IsValid, this);
+        ArgumentNullException.ThrowIfNull(commands);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(spacing);
+        if (!float.IsFinite(spacing))
+        {
+            throw new ArgumentOutOfRangeException(nameof(spacing));
+        }
+        if (_currentState != RhiResourceState.ShaderResource)
+        {
+            commands.ResourceBarrier([RhiResourceBarrier.Transition(_current, _currentState, RhiResourceState.ShaderResource)]);
+            _currentState = RhiResourceState.ShaderResource;
+        }
+        GpuVfxGrid3D.BindField(commands, _current, new VfxGrid3DInfo
+        {
+            OriginSpacing = new Float4(origin.X, origin.Y, origin.Z, spacing),
+            Dimensions = new UInt4((uint)Width, (uint)Height, (uint)Depth, 0)
+        }, bufferGroup, bufferSlot, constantsGroup, constantsSlot);
+    }
 
     /// <summary>Transition <see cref="Next"/> to <see cref="RhiResourceState.UnorderedAccess"/> for compute writes while keeping <see cref="Current"/> readable.</summary>
     public void BeginWrite(IRhiCommandList commands)

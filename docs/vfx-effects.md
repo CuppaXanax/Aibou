@@ -226,6 +226,10 @@ buffers outside writes. Call `BeginWrite(cmd)` to transition `Next` to
 
 ## GPU data interfaces
 
+For a live `GpuVfxGrid`, call `grid.Bind(cmd, origin, spacing, 1, 0, 0, 2)`
+inside the particle resource callback after dispatching simulation. This binds the
+latest ping-pong buffer directly with the same metadata as an uploaded `GpuVfxGrid3D`.
+
 For custom GPU-only stages, author the compute shader in C# with `[AibouShader]`
 and declare the resources it consumes with `ShaderBinding`. `Aibou.Vfx` only
 depends on the RHI and shader contracts; it has no `Aibou.Rendering` dependency.

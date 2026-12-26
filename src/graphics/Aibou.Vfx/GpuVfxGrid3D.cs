@@ -63,7 +63,13 @@ public sealed class GpuVfxGrid3D : IDisposable
             OriginSpacing = new Float4(Origin.X, Origin.Y, Origin.Z, Spacing),
             Dimensions = new UInt4(Width, Height, Depth, 0)
         };
-        commands.SetShaderBuffer(bufferGroup, bufferSlot, RhiBindingKind.ReadOnlyStorageBuffer, _buffer);
+        BindField(commands, _buffer, info, bufferGroup, bufferSlot, constantsGroup, constantsSlot);
+    }
+
+    internal static void BindField(IRhiCommandList commands, RhiBufferHandle buffer, VfxGrid3DInfo info,
+        uint bufferGroup, uint bufferSlot, uint constantsGroup, uint constantsSlot)
+    {
+        commands.SetShaderBuffer(bufferGroup, bufferSlot, RhiBindingKind.ReadOnlyStorageBuffer, buffer);
         commands.SetShaderConstants(constantsGroup, constantsSlot,
             MemoryMarshal.Cast<VfxGrid3DInfo, uint>(MemoryMarshal.CreateReadOnlySpan(ref info, 1)));
     }
