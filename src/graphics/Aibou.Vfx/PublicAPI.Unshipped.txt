@@ -171,6 +171,27 @@ Aibou.Vfx.GpuParticlePool.Dispose() -> void
 Aibou.Vfx.GpuParticlePool.DrawSprites(Aibou.Rhi.IRhiCommandList! commands, Aibou.Rhi.RhiPipelineHandle pipeline, in System.Numerics.Matrix4x4 viewProjection, uint width, uint height, float aspect = 1) -> void
 Aibou.Vfx.GpuParticlePool.GpuParticlePool(Aibou.Rhi.IRhiDevice! device, System.ReadOnlySpan<Aibou.Vfx.VfxParticle> initial) -> void
 Aibou.Vfx.GpuParticlePool.GpuParticlePool(Aibou.Rhi.IRhiDevice! device, System.ReadOnlySpan<Aibou.Vfx.VfxParticle> initial, Aibou.Vfx.VfxMemoryBudget? memoryBudget) -> void
+Aibou.Vfx.VfxDiagnosticsGpu
+static Aibou.Vfx.VfxDiagnosticsGpu.Draw(Aibou.Rhi.IRhiCommandList! commands, Aibou.Rhi.RhiPipelineHandle backgroundPipeline, Aibou.Rhi.RhiPipelineHandle particlesPipeline, Aibou.Rhi.RhiBufferHandle grid, Aibou.Rhi.RhiBufferHandle particles, Aibou.Rhi.RhiBufferHandle eventCounters, in Aibou.Vfx.VfxDiagnosticsGpuView view) -> void
+Aibou.Vfx.VfxDiagnosticsGpuView
+Aibou.Vfx.VfxDiagnosticsGpuView.VfxDiagnosticsGpuView() -> void
+Aibou.Vfx.VfxDiagnosticsGpuView.VfxDiagnosticsGpuView(uint outputWidth, uint outputHeight, uint gridWidth, uint gridHeight, uint gridDepth, uint slice, uint particleCount, System.Numerics.Vector3 gridOrigin, float gridSpacing, float valueRange, uint eventCapacity, uint spawnCapacity) -> void
+Aibou.Vfx.VfxDiagnosticsGpuView.EventCapacity.get -> uint
+Aibou.Vfx.VfxDiagnosticsGpuView.GridDepth.get -> uint
+Aibou.Vfx.VfxDiagnosticsGpuView.GridHeight.get -> uint
+Aibou.Vfx.VfxDiagnosticsGpuView.GridOrigin.get -> System.Numerics.Vector3
+Aibou.Vfx.VfxDiagnosticsGpuView.GridSpacing.get -> float
+Aibou.Vfx.VfxDiagnosticsGpuView.GridWidth.get -> uint
+Aibou.Vfx.VfxDiagnosticsGpuView.OutputHeight.get -> uint
+Aibou.Vfx.VfxDiagnosticsGpuView.OutputWidth.get -> uint
+Aibou.Vfx.VfxDiagnosticsGpuView.ParticleCount.get -> uint
+Aibou.Vfx.VfxDiagnosticsGpuView.Slice.get -> uint
+Aibou.Vfx.VfxDiagnosticsGpuView.SpawnCapacity.get -> uint
+Aibou.Vfx.VfxDiagnosticsGpuView.ValueRange.get -> float
+static Aibou.Vfx.VfxShaders.DiagnosticsBackground.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxShaders.DiagnosticsBackgroundPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxShaders.DiagnosticsParticles.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxShaders.DiagnosticsParticlesPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
 Aibou.Vfx.VfxFrame
 Aibou.Vfx.VfxFrame.Control0 -> Aibou.Shaders.Float4
 Aibou.Vfx.VfxFrame.Control1 -> Aibou.Shaders.Float4

@@ -133,6 +133,51 @@ channel. White-to-orange dots show live particles from young to old on the
 nearest Z slice. A depth-one grid projects all particles onto XY. Supply your
 own texture upload or PNG writer. No GPU readback or editor is required.
 
+## GPU-resident diagnostics
+
+For a render-time view of resources already on the GPU, create the two graphics
+pipelines from `VfxShaders.DiagnosticsBackground` and
+`VfxShaders.DiagnosticsParticles`. `VfxDiagnosticsGpu.Draw` consumes raw SRV
+handles, so the grid and four-word event-counter buffer can come from any
+producer; the particle handle can be `GpuParticlePool.Buffer`:
+
+```csharp
+var background = ShaderPipelineFactory.CreateGraphics(device, compiler,
+    VfxShaders.DiagnosticsBackground, VfxShaders.DiagnosticsBackgroundPass,
+    state => state with
+    {
+        ColorTargetFormats = [targetFormat],
+        DepthMode = RhiDepthMode.Disabled,
+        CullMode = RhiCullMode.None
+    });
+var particles = ShaderPipelineFactory.CreateGraphics(device, compiler,
+    VfxShaders.DiagnosticsParticles, VfxShaders.DiagnosticsParticlesPass,
+    state => state with
+    {
+        ColorTargetFormats = [targetFormat],
+        DepthMode = RhiDepthMode.Disabled,
+        CullMode = RhiCullMode.None,
+        BlendMode = RhiBlendMode.PremultipliedAlpha
+    });
+
+// Bind the target, matching viewport/scissor, and transition inputs to ShaderResource.
+VfxDiagnosticsGpu.Draw(cmd, background, particles, gridSrv, pool.Buffer, eventCountersSrv,
+    new VfxDiagnosticsGpuView(
+        width, height, gridWidth, gridHeight, gridDepth, slice, pool.Count,
+        gridOrigin, gridSpacing, valueRange, eventCapacity, spawnCapacity));
+```
+
+The grid is a tightly indexed `StructuredBuffer<Float4>` with X varying fastest;
+the supplied origin and spacing map particle world positions into its cells.
+The particle buffer uses the 64-byte `VfxParticle` layout. The event buffer is a
+`StructuredBuffer<uint>` whose first four words are `[eventCount, droppedEvents,
+spawnedCount, droppedSpawns]`. The left three quarters of the view show the
+selected XY slice, with live particles overlaid as orange markers. The right
+quarter shows event count, dropped events, spawned count and dropped spawns
+from top to bottom; overflow bars are red/orange. Rendering samples these SRVs
+directly and performs no CPU readback. The caller owns resource transitions,
+buffers, pipelines and target lifetime.
+
 ## Multi-emitter effects
 
 Build once, then instantiate once per source. This example turns falling sparks

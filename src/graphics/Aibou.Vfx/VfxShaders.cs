@@ -14,6 +14,15 @@ public static class VfxShaders
     /// <summary>Billboard graphics program for a premultiplied blend pipeline.</summary>
     public static ShaderProgramReference SpritePass => VfxSpriteShader.Pass;
 
+    /// <summary>Gets the generated shader module for GPU-resident VFX diagnostics.</summary>
+    public static GeneratedShaderModule DiagnosticsBackground => VfxDiagnosticsBackgroundShader.Module;
+    /// <summary>Full-screen grid slice and event/spawn budget graphics program.</summary>
+    public static ShaderProgramReference DiagnosticsBackgroundPass => VfxDiagnosticsBackgroundShader.Pass;
+    /// <summary>Instanced live-particle occupancy overlay graphics program.</summary>
+    public static GeneratedShaderModule DiagnosticsParticles => VfxDiagnosticsParticlesShader.Module;
+    /// <summary>Live-particle occupancy overlay graphics program.</summary>
+    public static ShaderProgramReference DiagnosticsParticlesPass => VfxDiagnosticsParticlesShader.Pass;
+
     /// <summary>Attractor with XY swirl. Control0 is center and attraction; Control1.xy are swirl and drag.</summary>
     public static VfxKernel VortexKernel => Vortex.Kernel;
 
