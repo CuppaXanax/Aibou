@@ -166,7 +166,7 @@ public sealed class RenderGraphResourceInspection
         var html = new StringBuilder(Succeeded ? Math.Min(_data.Length * 2, MaximumDataBytes * 2) + 1024 : 1024);
         html.Append("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
             .Append("<title>Render-graph resource inspection</title><style>")
-            .Append("body{font:16px/1.5 system-ui,sans-serif;margin:2rem;max-width:1000px}canvas{max-width:100%;height:auto;image-rendering:pixelated;border:1px solid #888}")
+            .Append("body{font:16px/1.5 system-ui,sans-serif;margin:2rem;max-width:1000px}canvas{max-width:100%;height:auto;image-rendering:pixelated;outline:1px solid #888}")
             .Append("pre{white-space:pre-wrap;overflow-wrap:anywhere}output{display:block;margin:.5rem 0}")
             .Append("</style><main><h1>Render-graph resource inspection</h1><p><strong>")
             .Append(WebUtility.HtmlEncode(ResourceName)).Append("</strong> · frame ")
@@ -190,11 +190,15 @@ public sealed class RenderGraphResourceInspection
                 .Append(WebUtility.HtmlEncode(ResourceName)).Append(" texture preview\"></canvas>")
                 .Append("<output id=\"pixel\" aria-live=\"polite\">Click a pixel to inspect its RGBA values.</output><script>")
                 .Append("const b=atob('").Append(Convert.ToBase64String(previewPixels)).Append("');const p=new Uint8ClampedArray(b.length);for(let i=0;i<b.length;i++)p[i]=b.charCodeAt(i);")
-                .Append("const c=document.getElementById('preview'),x=c.getContext('2d');x.putImageData(new ImageData(p,c.width,c.height),0,0);")
+                .Append("const c=document.getElementById('preview'),x=c.getContext('2d');x.putImageData(new ImageData(p,c.width,c.height),0,0);");
+            if (isRgba16Float)
+            {
+                html.Append("const hb=atob('").Append(Convert.ToBase64String(MemoryMarshal.AsBytes(_halfData.AsSpan()))).Append("');");
+            }
+            html
                 .Append("c.addEventListener('click',e=>{const r=c.getBoundingClientRect(),a=Math.min(c.width-1,Math.floor((e.clientX-r.left)*c.width/r.width)),d=Math.min(c.height-1,Math.floor((e.clientY-r.top)*c.height/r.height)),i=(d*c.width+a)*4;")
                 .Append(isRgba16Float
-                    ? "const hb=atob('" + Convert.ToBase64String(MemoryMarshal.AsBytes(_halfData.AsSpan())) +
-                      "');function h(j){const n=hb.charCodeAt(j*2)|(hb.charCodeAt(j*2+1)<<8),s=(n&32768)?-1:1,e=(n>>10)&31,f=n&1023;return e===0?s*Math.pow(2,-14)*(f/1024):e===31?(f?NaN:s*Infinity):s*Math.pow(2,e-15)*(1+f/1024)}"
+                    ? "function h(j){const n=hb.charCodeAt(j*2)|(hb.charCodeAt(j*2+1)<<8),s=(n&32768)?-1:1,e=(n>>10)&31,f=n&1023;return e===0?s*Math.pow(2,-14)*(f/1024):e===31?(f?NaN:s*Infinity):s*Math.pow(2,e-15)*(1+f/1024)}"
                         + "const v=[h(i),h(i+1),h(i+2),h(i+3)].map(q=>Number.isFinite(q)?q.toPrecision(7):String(q));"
                         + "document.getElementById('pixel').textContent=`(${a}, ${d}) RGBA16F: ${v.join(', ')}`});"
                     : "document.getElementById('pixel').textContent=`(${a}, ${d}) RGBA: ${p[i]}, ${p[i+1]}, ${p[i+2]}, ${p[i+3]}`});")

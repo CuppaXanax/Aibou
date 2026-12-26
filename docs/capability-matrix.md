@@ -4,6 +4,17 @@ This matrix distinguishes **demonstrated (implemented & verified)** capabilities
 
 **Renderer push: 21/22 objectives met.** [Animated virtual geometry](rendering/r10.md) and [frame inspection](rendering/render-graph-diagnostics.md) passed on Windows D3D12 and Mesa software Vulkan. Cross-platform validation remains open: software Vulkan does not establish native Android GPU support.
 
+### Renderer review: reproducing the results
+
+| Question | Evidence and limits |
+|---|---|
+| Which passes took GPU time? | [Frame report](rendering/render-graph-diagnostics.md) includes parallel graphics and async compute where supported. Unavailable queries are marked separately. CPU and GPU results can come from different frames. |
+| Did a change cause a slowdown? | [Windowed profiles](rendering/render-graph-diagnostics.md#measuring-a-sequence-and-gating-regressions) give frame and pass percentiles, regression limits and sample counts. Paired smoke runs check dropped draws and pipeline misses, not hardware speed. |
+| What did the GPU write? | [Live inspection](rendering/render-graph-diagnostics.md#inspecting-live-resource-contents) reads a selected texture or completed readback-buffer range. [Image comparison](rendering/frame-comparison.md) checks visual regressions. |
+| What happens on a constrained device? | [Quality selection](graphics/device-quality.md) reports capability ceilings, fallback reasons and estimated target costs. Emulation exercises renderer decisions, not driver behavior, thermal limits or actual bandwidth. |
+
+### Capability inventory
+
 | Domain | Capability | Status | Notes & Evidence |
 |---|---|---|---|
 | **Core & Memory** | ASP.NET Core-style hosting, DI, lifecycle, middleware | **Implemented** | `AibouHostBuilder`, `IEngineSubsystem`, `IFrameMiddleware`; cold-path resolution, zero hot-path DI lookup. |

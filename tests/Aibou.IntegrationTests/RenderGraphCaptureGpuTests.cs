@@ -286,6 +286,7 @@ public sealed class RenderGraphCaptureGpuTests
         string report = inspection.ToHtml();
         Assert.Contains("Click a pixel", report);
         Assert.Contains("putImageData", report);
+        SaveInspection(inspection, backend);
     }
 
     [Theory]
@@ -328,5 +329,15 @@ public sealed class RenderGraphCaptureGpuTests
         string report = inspection.ToHtml();
         Assert.Contains("Preview uses Reinhard tone mapping", report);
         Assert.Contains("RGBA16F", report);
+        SaveInspection(inspection, backend);
+    }
+
+    private static void SaveInspection(RenderGraphResourceInspection inspection, string backend)
+    {
+        if (Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES") is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+            inspection.WriteHtml(Path.Combine(directory, $"{inspection.ResourceName}-{backend}.html"));
+        }
     }
 }

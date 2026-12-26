@@ -70,17 +70,23 @@ public sealed class RenderGraphCapacityTests
         RenderGraphResourceId later = default;
         var handles = new RhiTextureHandle[2];
         var desc = new RhiTextureDesc(8, 4, RhiFormat.R16G16B16A16_Float,
-            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc);
+            RhiTextureUsage.CopyDst | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc);
         graph.AddPass(new Pass("inspect-target", builder =>
         {
+            var (source, _) = builder.DeclareHistoryTexture("source", desc);
             target = builder.DeclareTransientTexture("InspectionTarget", desc);
-            builder.UseTexture(target, RhiResourceState.RenderTarget);
+            builder.CopyTexture(source, target);
+            builder.UseTexture(target, RhiResourceState.ShaderResource);
         }, context => handles[0] = context.GetTexture(target)));
         graph.AddPass(new Pass("later-compatible", builder =>
         {
             later = builder.DeclareTransientTexture("LaterTarget", desc);
-            builder.UseTexture(later, RhiResourceState.RenderTarget);
+            builder.CopyTexture(builder.FindTexture("source"), later);
         }, context => handles[1] = context.GetTexture(later)));
+
+        graph.BeginFrame();
+        graph.CompileAndExecute(cmd, null!, null!, 2, 0);
+        Assert.Equal(handles[0], handles[1]);
 
         graph.RequestResourceInspection("InspectionTarget", -1, 1024);
         graph.BeginFrame();
@@ -88,7 +94,10 @@ public sealed class RenderGraphCapacityTests
 
         Assert.NotEqual(handles[0], handles[1]);
         Assert.False(graph.LastFrameResourceLifetimes[target.Index].IsAliased);
-        Assert.True(graph.LastFrameResourceLifetimes[later.Index].IsAliased);
+        Assert.False(graph.LastFrameResourceLifetimes[later.Index].IsAliased);
+        graph.BeginFrame();
+        graph.CompileAndExecute(cmd, null!, null!, 4, 0);
+        Assert.Equal(handles[0], handles[1]);
     }
 
     [Theory]
