@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Aibou.Core.Hosting;
+using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
@@ -51,6 +53,39 @@ public sealed class RenderGraphCaptureGpuTests
         Assert.Contains("GPU execution timeline", report);
         Assert.Contains("Resource lifetimes", report);
         Assert.Contains("role=\"img\"", report);
+
+        const int window = 32;
+        var profile = new GameTestRenderProfile(renderer, "graph-capture", frames: window);
+        profile.RecordFrame();
+        Assert.Throws<InvalidOperationException>(profile.RecordFrame);
+        for (int i = 1; i < window; i++)
+        {
+            host.RunFrames(1);
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            profile.RecordFrame();
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+            Assert.Equal(0, allocated);
+        }
+        Assert.Throws<InvalidOperationException>(profile.RecordFrame);
+        string? output = Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES");
+        string path = string.IsNullOrEmpty(output) ? Path.GetTempFileName() : Path.Combine(
+            Directory.CreateDirectory(output).FullName, $"profile-{backend}.json");
+        try
+        {
+            profile.WriteJson(path);
+            using var json = JsonDocument.Parse(File.ReadAllBytes(path), new JsonDocumentOptions { AllowDuplicateProperties = false });
+            var frames = json.RootElement.GetProperty("frames");
+            Assert.Equal(window, frames.GetArrayLength());
+            Assert.Equal(device.CurrentFrameIndex, frames[window - 1].GetProperty("index").GetUInt64());
+            Assert.Contains(frames[window - 1].EnumerateObject(), p => p.Name.StartsWith("gpu.ms/", StringComparison.Ordinal) && p.Value.GetDouble() > 0);
+        }
+        finally
+        {
+            if (string.IsNullOrEmpty(output))
+            {
+                File.Delete(path);
+            }
+        }
 
         if (Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES") is { Length: > 0 } directory)
         {

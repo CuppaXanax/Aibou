@@ -81,6 +81,12 @@ try {
         if ([int]$counts.total -ne $tests.Count -or [int]$counts.passed -ne $tests.Count) {
             throw "Skipped or missing tests: $folder\results.trx"
         }
+        if ($tests -like '*RenderGraphCaptureGpuTests.CaptureRealRendererFrame*') {
+            dotnet run --file "$PSScriptRoot\Compare-RenderProfiles.cs" -c Release -- `
+                "$folder\profile-$backend.json" --min-samples 32 --limit dropped:max=0 `
+                --limit pipeline.misses:max=0 *> "$folder\profile.txt"
+            if ($LASTEXITCODE) { throw "Renderer profile gate failed: $folder\profile.txt" }
+        }
         Write-Output "${backend}: $($tests.Count) passed"
     }
 

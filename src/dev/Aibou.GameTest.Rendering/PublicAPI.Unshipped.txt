@@ -1,4 +1,9 @@
 #nullable enable
+Aibou.GameTest.Rendering.GameTestRenderProfile
+Aibou.GameTest.Rendering.GameTestRenderProfile.FrameCount.get -> int
+Aibou.GameTest.Rendering.GameTestRenderProfile.GameTestRenderProfile(Aibou.Rendering.RendererSubsystem! renderer, string! scenario, int frames = 120, int maxPassesPerFrame = 256) -> void
+Aibou.GameTest.Rendering.GameTestRenderProfile.RecordFrame() -> void
+Aibou.GameTest.Rendering.GameTestRenderProfile.WriteJson(string! path) -> void
 Aibou.GameTest.Rendering.GameTestFilmstripRecorder
 Aibou.GameTest.Rendering.GameTestFilmstripRecorder.Capacity.get -> int
 Aibou.GameTest.Rendering.GameTestFilmstripRecorder.Clear() -> void
