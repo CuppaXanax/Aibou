@@ -1,4 +1,6 @@
 using Aibou.Rendering.Materials;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Aibou.Rendering.PostProcess;
 
@@ -8,6 +10,7 @@ public sealed class PostProcessProfile
     private readonly List<PostProcessMaterialEntry> _materials = new(8);
 
     /// <summary>Initializes a profile with neutral rendering defaults.</summary>
+    [JsonConstructor]
     public PostProcessProfile(string name = "Default")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -19,10 +22,20 @@ public sealed class PostProcessProfile
         BloomThreshold = 1f;
         VignetteIntensity = 0.35f;
         VignetteSmoothness = 0.5f;
+        TaaHistoryWeight = 0.9f;
+        TaaSharpening = 0.15f;
+        DofFocusDistance = 10f;
+        DofFocalRange = 6f;
+        DofMaxBlurRadius = 8f;
+        BokehIntensity = 0.15f;
+        BokehThreshold = 0f;
+        BokehBladeCount = 0;
+        BokehAnamorphicRatio = 1f;
+        BokehRotationRadians = 0f;
     }
 
     /// <summary>Gets the profile name.</summary>
-    public string Name { get; }
+    public string Name { get; private set; }
     /// <summary>Gets or sets the exposure multiplier.</summary>
     public float Exposure { get; set; }
     /// <summary>Gets or sets the tone-mapping operator.</summary>
@@ -37,7 +50,38 @@ public sealed class PostProcessProfile
     public float VignetteIntensity { get; set; }
     /// <summary>Gets or sets vignette transition smoothness.</summary>
     public float VignetteSmoothness { get; set; }
+    /// <summary>Animated sensor grain intensity in the range [0, 1].</summary>
+    public float FilmGrainIntensity { get; set; }
+    /// <summary>Chromatic fringe amount in pixels at the screen edge.</summary>
+    public float ChromaticAberration { get; set; }
+    /// <summary>Radial lens distortion in normalized screen coordinates.</summary>
+    public float LensDistortion { get; set; }
+    /// <summary>Intensity of the screen-space lens flare.</summary>
+    public float LensFlareIntensity { get; set; }
+    /// <summary>Blend of the optional lens-dirt texture over lens flare.</summary>
+    public float LensDirtIntensity { get; set; }
+    /// <summary>Gets or sets the temporal anti-aliasing history blend weight.</summary>
+    public float TaaHistoryWeight { get; set; }
+    /// <summary>Gets or sets temporal resolve sharpening.</summary>
+    public float TaaSharpening { get; set; }
+    /// <summary>Gets or sets the depth-of-field focus plane distance in world units.</summary>
+    public float DofFocusDistance { get; set; }
+    /// <summary>Gets or sets the depth-of-field focal range half-width in world units.</summary>
+    public float DofFocalRange { get; set; }
+    /// <summary>Gets or sets the maximum depth-of-field bokeh disk radius in pixels.</summary>
+    public float DofMaxBlurRadius { get; set; }
+    /// <summary>Gets or sets highlight emphasis in the bokeh gather.</summary>
+    public float BokehIntensity { get; set; }
+    /// <summary>Gets or sets the luminance threshold for bokeh highlight emphasis.</summary>
+    public float BokehThreshold { get; set; }
+    /// <summary>Gets or sets the aperture blade count; zero produces a circular aperture.</summary>
+    public int BokehBladeCount { get; set; }
+    /// <summary>Gets or sets the horizontal-to-vertical aperture aspect ratio.</summary>
+    public float BokehAnamorphicRatio { get; set; }
+    /// <summary>Gets or sets the aperture rotation in radians.</summary>
+    public float BokehRotationRadians { get; set; }
     /// <summary>Gets the profile's material entries.</summary>
+    [JsonIgnore]
     public IReadOnlyList<PostProcessMaterialEntry> Materials => _materials;
 
     /// <summary>Adds a material entry.</summary>
@@ -52,12 +96,18 @@ public sealed class PostProcessProfile
     public void ApplyTo(RenderScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
+        scene.PostProcessProfile = this;
         scene.Exposure = Exposure;
         scene.Tonemap = Tonemap;
         scene.TonemapSettings = TonemapSettings;
         scene.BloomIntensity = BloomIntensity;
         scene.BloomThreshold = BloomThreshold;
         scene.VignetteStrength = VignetteIntensity;
+        scene.FilmGrainIntensity = FilmGrainIntensity;
+        scene.ChromaticAberration = ChromaticAberration;
+        scene.LensDistortion = LensDistortion;
+        scene.LensFlareIntensity = LensFlareIntensity;
+        scene.LensDirtIntensity = LensDirtIntensity;
         scene.PostProcessMaterials.Clear();
         for (int i = 0; i < _materials.Count; i++)
         {
@@ -77,6 +127,21 @@ public sealed class PostProcessProfile
         float bloomThreshold = float.Lerp(BloomThreshold, other.BloomThreshold, t);
         float vignetteIntensity = float.Lerp(VignetteIntensity, other.VignetteIntensity, t);
         float vignetteSmoothness = float.Lerp(VignetteSmoothness, other.VignetteSmoothness, t);
+        float filmGrain = float.Lerp(FilmGrainIntensity, other.FilmGrainIntensity, t);
+        float chromaticAberration = float.Lerp(ChromaticAberration, other.ChromaticAberration, t);
+        float lensDistortion = float.Lerp(LensDistortion, other.LensDistortion, t);
+        float lensFlare = float.Lerp(LensFlareIntensity, other.LensFlareIntensity, t);
+        float lensDirt = float.Lerp(LensDirtIntensity, other.LensDirtIntensity, t);
+        float taaHistoryWeight = float.Lerp(TaaHistoryWeight, other.TaaHistoryWeight, t);
+        float taaSharpening = float.Lerp(TaaSharpening, other.TaaSharpening, t);
+        float dofFocusDistance = float.Lerp(DofFocusDistance, other.DofFocusDistance, t);
+        float dofFocalRange = float.Lerp(DofFocalRange, other.DofFocalRange, t);
+        float dofMaxBlurRadius = float.Lerp(DofMaxBlurRadius, other.DofMaxBlurRadius, t);
+        float bokehIntensity = float.Lerp(BokehIntensity, other.BokehIntensity, t);
+        float bokehThreshold = float.Lerp(BokehThreshold, other.BokehThreshold, t);
+        int bokehBladeCount = t < 0.5f ? BokehBladeCount : other.BokehBladeCount;
+        float bokehAnamorphicRatio = float.Lerp(BokehAnamorphicRatio, other.BokehAnamorphicRatio, t);
+        float bokehRotationRadians = float.Lerp(BokehRotationRadians, other.BokehRotationRadians, t);
         TonemapSettings sourceSettings = TonemapSettings;
         TonemapSettings otherSettings = other.TonemapSettings;
         TonemapSettings settings = TonemapSettings.Lerp(in sourceSettings, in otherSettings, t);
@@ -87,6 +152,21 @@ public sealed class PostProcessProfile
         destination.BloomThreshold = bloomThreshold;
         destination.VignetteIntensity = vignetteIntensity;
         destination.VignetteSmoothness = vignetteSmoothness;
+        destination.FilmGrainIntensity = filmGrain;
+        destination.ChromaticAberration = chromaticAberration;
+        destination.LensDistortion = lensDistortion;
+        destination.LensFlareIntensity = lensFlare;
+        destination.LensDirtIntensity = lensDirt;
+        destination.TaaHistoryWeight = taaHistoryWeight;
+        destination.TaaSharpening = taaSharpening;
+        destination.DofFocusDistance = dofFocusDistance;
+        destination.DofFocalRange = dofFocalRange;
+        destination.DofMaxBlurRadius = dofMaxBlurRadius;
+        destination.BokehIntensity = bokehIntensity;
+        destination.BokehThreshold = bokehThreshold;
+        destination.BokehBladeCount = bokehBladeCount;
+        destination.BokehAnamorphicRatio = bokehAnamorphicRatio;
+        destination.BokehRotationRadians = bokehRotationRadians;
         destination.TonemapSettings = settings;
         destination.Tonemap = tonemap;
 
@@ -119,6 +199,17 @@ public sealed class PostProcessProfile
             PostProcessMaterialEntry entry = other._materials[i];
             destination._materials.Add(entry.WithWeight(entry.Weight * t));
         }
+    }
+
+    /// <summary>Serializes editable profile values as JSON. Runtime material references are intentionally excluded.</summary>
+    public string ToJson() => JsonSerializer.Serialize(this, PostProcessProfileJsonContext.Default.PostProcessProfile);
+
+    /// <summary>Loads an editable profile from JSON.</summary>
+    public static PostProcessProfile FromJson(string json)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(json);
+        return JsonSerializer.Deserialize(json, PostProcessProfileJsonContext.Default.PostProcessProfile)
+            ?? throw new JsonException("The post-process profile JSON did not contain a profile.");
     }
 
     /// <summary>Creates a vivid, high-key Nintendo-style candy look.</summary>

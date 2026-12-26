@@ -4,12 +4,12 @@ using System.Runtime.InteropServices;
 namespace Aibou.Rendering.Passes;
 
 /// <summary>
-/// Root-constant payload for the post-process tone-mapping pass (40 DWORDs).
+/// Root-constant payload for the post-process tone-mapping pass (48 DWORDs).
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct PostRootConstants
 {
-    internal const int WordCount = 40;
+    internal const int WordCount = 48;
 
     /// <summary>Bindless texture index of the HDR color buffer.</summary>
     public uint HdrTextureIndex;
@@ -105,4 +105,28 @@ internal struct PostRootConstants
 
     /// <summary>Bindless texture index for the physical-grade scene-linear LUT.</summary>
     public uint PhysicalGradeLutIndex;
+
+    /// <summary>Animated procedural film-grain amount.</summary>
+    public float FilmGrainIntensity;
+
+    /// <summary>Screen-edge chromatic aberration in pixel units.</summary>
+    public float ChromaticAberration;
+
+    /// <summary>Radial lens distortion in normalized screen coordinates.</summary>
+    public float LensDistortion;
+
+    /// <summary>Procedural lens flare intensity.</summary>
+    public float LensFlareIntensity;
+
+    /// <summary>Lens-dirt modulation intensity.</summary>
+    public float LensDirtIntensity;
+
+    /// <summary>Bindless lens-dirt texture index, or uint.MaxValue.</summary>
+    public uint LensDirtTextureIndex;
+
+    /// <summary>Constant-buffer alignment padding.</summary>
+    public uint EffectsPadding0;
+
+    /// <summary>Constant-buffer alignment padding.</summary>
+    public uint EffectsPadding1;
 }

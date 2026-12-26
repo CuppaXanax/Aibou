@@ -91,6 +91,36 @@ public sealed class PostProcessAndMaterialDomainTests
     }
 
     [Fact]
+    public void PostProcessProfile_RoundTripsEditableEffects_AndBlendsAnimatedOverrides()
+    {
+        var source = PostProcessProfile.CreateCinematic();
+        source.FilmGrainIntensity = 0.6f;
+        source.ChromaticAberration = 1.25f;
+        source.LensDistortion = -0.08f;
+        source.LensFlareIntensity = 0.4f;
+        source.LensDirtIntensity = 0.7f;
+
+        string json = source.ToJson();
+        PostProcessProfile loaded = PostProcessProfile.FromJson(json);
+
+        Assert.Equal(source.Name, loaded.Name);
+        Assert.Equal(source.FilmGrainIntensity, loaded.FilmGrainIntensity);
+        Assert.Equal(source.ChromaticAberration, loaded.ChromaticAberration);
+        Assert.Equal(source.LensDistortion, loaded.LensDistortion);
+        Assert.Equal(source.LensFlareIntensity, loaded.LensFlareIntensity);
+        Assert.Equal(source.LensDirtIntensity, loaded.LensDirtIntensity);
+        Assert.Empty(loaded.Materials);
+        Assert.DoesNotContain("Materials", json, StringComparison.Ordinal);
+
+        loaded.FilmGrainIntensity = 0f;
+        loaded.ChromaticAberration = 0f;
+        var animated = new PostProcessProfile("Animated");
+        source.BlendInto(animated, loaded, 0.25f);
+        Assert.Equal(0.45f, animated.FilmGrainIntensity, 5);
+        Assert.Equal(0.9375f, animated.ChromaticAberration, 5);
+    }
+
+    [Fact]
     public void VolumeBlending_RespectsPriorityFalloffAndUnboundVolumesWithoutAllocations()
     {
         var baseProfile = new PostProcessProfile("Base") { Exposure = 1f };
@@ -124,6 +154,18 @@ public sealed class PostProcessAndMaterialDomainTests
         PostProcessVolume[] falloffVolumes = [falloffVolume];
         PostProcessVolumeBlender.Evaluate(new Vector3(2f, 0f, 0f),
             falloffVolumes, baseProfile, result);
+        Assert.Equal(2f, result.Exposure, 5);
+
+        PostProcessVolume weighted = new(
+            new BoundingBox(Vector3.Zero, Vector3.One), falloff, priority: 1, weight: 0.25f);
+        PostProcessVolume[] weightedVolumes = [weighted];
+        PostProcessVolumeBlender.Evaluate(Vector3.Zero, weightedVolumes, baseProfile, result);
+        Assert.Equal(1.5f, result.Exposure, 5);
+
+        PostProcessVolume global = new(
+            new BoundingBox(Vector3.Zero, Vector3.Zero), falloff, priority: 1, isUnbound: true, weight: 0.5f);
+        PostProcessVolume[] globalVolumes = [global];
+        PostProcessVolumeBlender.Evaluate(new Vector3(100f), globalVolumes, baseProfile, result);
         Assert.Equal(2f, result.Exposure, 5);
 
         PostProcessVolumeBlender.Evaluate(Vector3.Zero, volumes, baseProfile, result);

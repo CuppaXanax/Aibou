@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
+using System.Numerics;
 using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rhi;
@@ -31,6 +33,8 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
     private const int ResolveTargetCount = 2;
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[ResolveTargetCount];
     private readonly uint[] _rootConstScratch = new uint[16];
+    private readonly PostProcessProfile _sceneBaseProfile = new("Scene TAA");
+    private readonly PostProcessProfile _viewProfileScratch = new("View TAA");
 
     /// <summary>The graph pass name.</summary>
     public string Name => "TaaPass";
@@ -188,6 +192,7 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
         cmd.SetTexture(2, motionVectors);
         cmd.SetTexture(3, normalDepth);
 
+        PostProcessProfile? taaProfile = ResolveTaaProfile(ctx);
         var jitterDelta = ctx.Scene.Camera.JitterOffset - ctx.Scene.Camera.PreviousJitterOffset;
         var rc = new TaaRootConstants
         {
@@ -195,8 +200,8 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
             HistoryTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(previousHistory).Index,
             MotionTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(motionVectors).Index,
             DepthTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
-            HistoryWeight = Math.Clamp(ctx.Renderer.Options.TaaHistoryWeight, 0f, 0.97f),
-            Sharpening = Math.Clamp(ctx.Renderer.Options.TaaSharpening, 0f, 1f),
+            HistoryWeight = Math.Clamp(taaProfile?.TaaHistoryWeight ?? ctx.Renderer.Options.TaaHistoryWeight, 0f, 0.97f),
+            Sharpening = Math.Clamp(taaProfile?.TaaSharpening ?? ctx.Renderer.Options.TaaSharpening, 0f, 1f),
             JitterDeltaX = jitterDelta.X,
             JitterDeltaY = jitterDelta.Y,
             InvColorWidth = 1.0f / System.Math.Max(1u, inW),
@@ -214,5 +219,41 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
         cmd.DrawInstanced(3);
         ctx.Renderer.IncrementDrawCalls();
         _historyValid[historySlot] = true;
+    }
+
+    private PostProcessProfile? ResolveTaaProfile(RenderGraphContext ctx)
+    {
+        int overrideIndex = ctx.ViewIndex + 1;
+        PostProcessCameraOverride? cameraOverride = overrideIndex >= 0 &&
+            overrideIndex < ctx.Scene.PostProcessCameraOverrides.Length
+                ? ctx.Scene.PostProcessCameraOverrides[overrideIndex]
+                : null;
+        bool hasOverride = cameraOverride is { Enabled: true, Profile: not null } &&
+            float.IsFinite(cameraOverride.Weight) && cameraOverride.Weight > 0f;
+        PostProcessProfile? configuredBase = ctx.Scene.PostProcessProfile;
+        if (configuredBase is null && ctx.Scene.PostProcessVolumes.Count == 0 && !hasOverride)
+        {
+            return null;
+        }
+
+        PostProcessProfile baseProfile = configuredBase ?? _sceneBaseProfile;
+        if (configuredBase is null)
+        {
+            baseProfile.TaaHistoryWeight = ctx.Renderer.Options.TaaHistoryWeight;
+            baseProfile.TaaSharpening = ctx.Renderer.Options.TaaSharpening;
+        }
+
+        Vector3 cameraPosition = ctx.ViewIndex >= 0 && ctx.ViewIndex < ctx.Scene.Views.Length
+            ? ctx.Scene.Views[ctx.ViewIndex].Position
+            : ctx.Scene.Camera.Position;
+        PostProcessVolumeBlender.Evaluate(cameraPosition,
+            CollectionsMarshal.AsSpan(ctx.Scene.PostProcessVolumes), baseProfile, _viewProfileScratch);
+        if (hasOverride)
+        {
+            cameraOverride!.Profile!.BlendInto(_viewProfileScratch, cameraOverride.Profile,
+                Math.Clamp(cameraOverride.Weight, 0f, 1f));
+        }
+
+        return _viewProfileScratch;
     }
 }

@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Numerics;
+using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
@@ -19,7 +21,21 @@ internal sealed class DepthOfFieldPass : IRenderPass, IManagedPipelinePass
     private IRhiDevice? _pipelineDevice;
     private RhiPipelineHandle _dofPipeline;
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[1];
-    private readonly uint[] _rootConstScratch = new uint[8];
+    private const int RootConstantWordCount = 16;
+    private const int MaximumBokehBladeCount = 11;
+    private readonly uint[] _rootConstScratch = new uint[RootConstantWordCount];
+    private readonly PostProcessProfile _sceneBaseProfile = new("Scene DoF");
+    private readonly PostProcessProfile[] _viewProfileScratch = CreateViewProfileScratch();
+
+    private static PostProcessProfile[] CreateViewProfileScratch()
+    {
+        var profiles = new PostProcessProfile[RenderScene.MaxViews + 1];
+        for (int i = 0; i < profiles.Length; i++)
+        {
+            profiles[i] = new PostProcessProfile($"View DoF {i}");
+        }
+        return profiles;
+    }
 
     /// <summary>The graph pass name.</summary>
     public string Name => "DepthOfFieldPass";
@@ -121,20 +137,71 @@ internal sealed class DepthOfFieldPass : IRenderPass, IManagedPipelinePass
         cmd.SetTexture(0, source);
         cmd.SetTexture(1, normalDepth);
 
+        PostProcessProfile? profile = ResolveViewProfile(ctx);
         var rc = new DepthOfFieldRootConstants
         {
             ColorTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(source).Index,
             DepthTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
-            FocusDistance = MathF.Max(0.05f, ctx.Renderer.Options.DofFocusDistance),
-            FocalRange = MathF.Max(0.05f, ctx.Renderer.Options.DofFocalRange),
-            MaxBlurRadius = MathF.Max(0f, ctx.Renderer.Options.DofMaxBlurRadius),
+            FocusDistance = FiniteClamp(profile?.DofFocusDistance ?? ctx.Renderer.Options.DofFocusDistance,
+                10f, 0.05f, 100_000f),
+            FocalRange = FiniteClamp(profile?.DofFocalRange ?? ctx.Renderer.Options.DofFocalRange,
+                6f, 0.05f, 100_000f),
+            MaxBlurRadius = FiniteClamp(profile?.DofMaxBlurRadius ?? ctx.Renderer.Options.DofMaxBlurRadius,
+                8f, 0f, 256f),
             InvWidth = 1.0f / System.Math.Max(1u, w),
-            InvHeight = 1.0f / System.Math.Max(1u, h)
+            InvHeight = 1.0f / System.Math.Max(1u, h),
+            BokehIntensity = FiniteClamp(profile?.BokehIntensity ?? 0.15f, 0.15f, 0f, 4f),
+            BokehThreshold = FiniteClamp(profile?.BokehThreshold ?? 0f, 0f, 0f, 65_504f),
+            BokehAnamorphicRatio = FiniteClamp(profile?.BokehAnamorphicRatio ?? 1f, 1f, 0.25f, 4f),
+            BokehRotationRadians = float.IsFinite(profile?.BokehRotationRadians ?? 0f)
+                ? profile?.BokehRotationRadians ?? 0f : 0f,
+            BokehBladeCount = (uint)Math.Clamp(profile?.BokehBladeCount ?? 0, 0, MaximumBokehBladeCount)
         };
         MemoryMarshal.Cast<DepthOfFieldRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1))
             .CopyTo(_rootConstScratch);
-        cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 8));
+        cmd.SetRootConstants(0, _rootConstScratch);
         cmd.DrawInstanced(3);
         ctx.Renderer.IncrementDrawCalls();
     }
+
+    private PostProcessProfile? ResolveViewProfile(RenderGraphContext ctx)
+    {
+        int overrideIndex = ctx.ViewIndex + 1;
+        PostProcessCameraOverride? cameraOverride = overrideIndex >= 0 &&
+            overrideIndex < ctx.Scene.PostProcessCameraOverrides.Length
+                ? ctx.Scene.PostProcessCameraOverrides[overrideIndex]
+                : null;
+        bool hasCameraOverride = cameraOverride is { Enabled: true, Profile: not null } &&
+            float.IsFinite(cameraOverride.Weight) && cameraOverride.Weight > 0f;
+        PostProcessProfile? configuredBase = ctx.Scene.PostProcessProfile;
+        if (configuredBase is null && ctx.Scene.PostProcessVolumes.Count == 0 && !hasCameraOverride)
+        {
+            return null;
+        }
+
+        PostProcessProfile baseProfile = configuredBase ?? _sceneBaseProfile;
+        if (configuredBase is null)
+        {
+            baseProfile.DofFocusDistance = ctx.Renderer.Options.DofFocusDistance;
+            baseProfile.DofFocalRange = ctx.Renderer.Options.DofFocalRange;
+            baseProfile.DofMaxBlurRadius = ctx.Renderer.Options.DofMaxBlurRadius;
+        }
+
+        int scratchSlot = Math.Clamp(ctx.ViewIndex + 1, 0, _viewProfileScratch.Length - 1);
+        PostProcessProfile destination = _viewProfileScratch[scratchSlot];
+        Vector3 cameraPosition = ctx.ViewIndex >= 0 && ctx.ViewIndex < ctx.Scene.Views.Length
+            ? ctx.Scene.Views[ctx.ViewIndex].Position
+            : ctx.Scene.Camera.Position;
+        PostProcessVolumeBlender.Evaluate(cameraPosition,
+            CollectionsMarshal.AsSpan(ctx.Scene.PostProcessVolumes), baseProfile, destination);
+        if (hasCameraOverride)
+        {
+            cameraOverride!.Profile!.BlendInto(destination, cameraOverride.Profile,
+                Math.Clamp(cameraOverride.Weight, 0f, 1f));
+        }
+        return destination;
+    }
+
+    private static float FiniteClamp(float value, float fallback, float minimum, float maximum) =>
+        float.IsFinite(value) ? Math.Clamp(value, minimum, maximum) : fallback;
 }

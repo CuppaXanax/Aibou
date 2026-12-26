@@ -21,6 +21,21 @@ public static class PostProcessVolumeBlender
             output.BloomThreshold = baseProfile.BloomThreshold;
             output.VignetteIntensity = baseProfile.VignetteIntensity;
             output.VignetteSmoothness = baseProfile.VignetteSmoothness;
+            output.FilmGrainIntensity = baseProfile.FilmGrainIntensity;
+            output.ChromaticAberration = baseProfile.ChromaticAberration;
+            output.LensDistortion = baseProfile.LensDistortion;
+            output.LensFlareIntensity = baseProfile.LensFlareIntensity;
+            output.LensDirtIntensity = baseProfile.LensDirtIntensity;
+            output.TaaHistoryWeight = baseProfile.TaaHistoryWeight;
+            output.TaaSharpening = baseProfile.TaaSharpening;
+            output.DofFocusDistance = baseProfile.DofFocusDistance;
+            output.DofFocalRange = baseProfile.DofFocalRange;
+            output.DofMaxBlurRadius = baseProfile.DofMaxBlurRadius;
+            output.BokehIntensity = baseProfile.BokehIntensity;
+            output.BokehThreshold = baseProfile.BokehThreshold;
+            output.BokehBladeCount = baseProfile.BokehBladeCount;
+            output.BokehAnamorphicRatio = baseProfile.BokehAnamorphicRatio;
+            output.BokehRotationRadians = baseProfile.BokehRotationRadians;
             for (int i = 0; i < baseProfile.Materials.Count; i++)
             {
                 output.AddMaterial(baseProfile.Materials[i].Material, baseProfile.Materials[i].Stage,
@@ -37,7 +52,7 @@ public static class PostProcessVolumeBlender
             for (int i = 0; i < volumes.Length; i++)
             {
                 ref readonly PostProcessVolume volume = ref volumes[i];
-                if (volume.Profile is null || (hasPrevious && volume.Priority <= previousPriority))
+                if (!volume.Enabled || volume.Profile is null || (hasPrevious && volume.Priority <= previousPriority))
                 {
                     continue;
                 }
@@ -56,7 +71,7 @@ public static class PostProcessVolumeBlender
             for (int i = 0; i < volumes.Length; i++)
             {
                 ref readonly PostProcessVolume volume = ref volumes[i];
-                if (volume.Priority != nextPriority || volume.Profile is null)
+                if (volume.Priority != nextPriority || !volume.Enabled || volume.Profile is null)
                 {
                     continue;
                 }

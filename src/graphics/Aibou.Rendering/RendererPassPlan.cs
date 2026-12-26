@@ -38,7 +38,8 @@ internal sealed class RendererPassPlan
         Fxaa = 1UL << 26,
         IntegerUpscale = 1UL << 27,
         DynamicLighting = 1UL << 28,
-        Atmosphere = 1UL << 29
+        Atmosphere = 1UL << 29,
+        Smaa = 1UL << 30
     }
 
     private RendererPassPlan(
@@ -152,6 +153,10 @@ internal sealed class RendererPassPlan
         if (options.UseFxaaPass)
         {
             flags |= RendererPassFlags.Fxaa;
+        }
+        if (options.UseSmaaPass)
+        {
+            flags |= RendererPassFlags.Smaa;
         }
         if (options.UseInternalResolution && !options.UseTemporalUpscaling)
         {

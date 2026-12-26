@@ -49,8 +49,14 @@ public sealed class RendererOptions
     /// <summary>Gets the active post-TAA HDR/LDR pass height.</summary>
     internal uint PostHeight => UseTemporalUpscaling ? Height : RenderHeight;
 
-    /// <summary>Gets whether the display-space FXAA pass is scheduled (auto-skipped when TAA is active).</summary>
-    internal bool UseFxaaPass => EnableFxaa && !EnableTaa;
+    /// <summary>Gets whether the display-space FXAA pass is scheduled; SMAA and TAA take precedence.</summary>
+    internal bool UseFxaaPass => EnableFxaa && !EnableSmaa && !EnableTaa;
+
+    /// <summary>Gets whether the spatial SMAA edge, weight, and neighborhood passes are scheduled (TAA takes precedence).</summary>
+    internal bool UseSmaaPass => EnableSmaa && !EnableTaa;
+
+    /// <summary>Gets whether a spatial antialiasing pass requires an intermediate LDR target.</summary>
+    internal bool UseSpatialAaPass => UseFxaaPass || UseSmaaPass;
 
     /// <summary>
     /// Gets or sets the positive maximum number of unique skinned bone palettes uploaded per frame (defaults to <c>1024</c>).
@@ -160,6 +166,9 @@ public sealed class RendererOptions
     /// <summary>Enables the opt-in edge-aware FXAA post-process; disabled for pixel-identical legacy output.</summary>
     public bool EnableFxaa { get; set; }
 
+    /// <summary>Enables opt-in single-pass subpixel morphological antialiasing; TAA takes precedence.</summary>
+    public bool EnableSmaa { get; set; }
+
     /// <summary>Builds a linear scene-depth copy before opaque shading for depth-offset toon rims and shader graphs.</summary>
     public bool EnableDepthPrePass { get; set; }
     internal bool ForceDepthOnlyBaselineForTests { get; set; }
@@ -177,6 +186,9 @@ public sealed class RendererOptions
 
     /// <summary>Enables opt-in HDR temporal anti-aliasing and temporal upscaling.</summary>
     public bool EnableTaa { get; set; }
+
+    /// <summary>Optional supported vendor reconstruction pass; falls back to built-in TAA when unsupported.</summary>
+    public PostProcess.IPostProcessReconstructionExtension? ReconstructionExtension { get; set; }
 
     /// <summary>Gets or sets the temporal history blend weight for TAA (clamped to <c>[0, 0.97]</c>).</summary>
     public float TaaHistoryWeight { get; set; } = 0.9f;

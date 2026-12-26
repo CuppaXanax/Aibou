@@ -34,6 +34,7 @@ public static class RendererShaderConfiguration
             ["enableBloom"] = Bool(options.EnableBloom),
             ["enableRetroPost"] = Bool(options.EnableRetroPost),
             ["useFxaaPass"] = Bool(options.UseFxaaPass),
+            ["useSmaaPass"] = Bool(options.UseSmaaPass),
             ["useInternalResolution"] = Bool(options.UseInternalResolution)
         };
         if (options.MaxShadowedPointLights > 0)

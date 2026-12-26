@@ -77,6 +77,33 @@ public sealed class ContentCookerTests : IDisposable
         Assert.Contains(requests, request => request.EntryPoint == "CullDrawsCS");
     }
 
+    [Fact]
+    public async Task ShaderArchiveCooker_SmaaProfileCompilesAllMorphologicalStagesIntoArchive()
+    {
+        string sourcePath = Path.Combine(Source, "Smaa.aiboushaders");
+        string outputPath = Path.Combine(Output, "Shaders", "smaa.bin");
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+        await File.WriteAllTextAsync(sourcePath,
+            """{"renderer":{"useDefault3DPasses":true,"enableSmaa":true,"enableSky":false,"enableSsao":false,"enableProbeGi":false}}""");
+        var compiler = new RecordingShaderCompiler("dxil");
+        var cooker = new ShaderArchiveCooker(null, graphicsBackends: ["D3D12"],
+            compilerFactory: _ => compiler);
+
+        await cooker.CookAsync(new AssetCookContext(
+            sourcePath,
+            "Smaa.aiboushaders",
+            outputPath,
+            ShaderArchiveCooker.ArchivePath,
+            "windows"));
+
+        Assert.Contains(compiler.Requests, request => request.EntryPoint == "EdgePS");
+        Assert.Contains(compiler.Requests, request => request.EntryPoint == "BlendPS");
+        Assert.Contains(compiler.Requests, request => request.EntryPoint == "NeighborhoodPS");
+        ShaderVariantArchive archive = ShaderVariantArchive.Open("dxil", await File.ReadAllBytesAsync(outputPath));
+        Assert.NotEmpty(archive.VariantIdentities);
+        Assert.Equal("true", archive.Metadata.RendererOptions["useSmaaPass"]);
+    }
+
     private static async Task<(int ExitCode, string Error)> VerifyPackageWithCliAsync(string packageDirectory)
     {
         var startInfo = new ProcessStartInfo("dotnet")
@@ -171,7 +198,7 @@ public sealed class ContentCookerTests : IDisposable
         ShaderArchiveCooker vulkan = new(null, graphicsBackends: ["Vulkan"]);
         ShaderArchiveCooker dualBackend = new(null, graphicsBackends: ["Vulkan", "D3D12"]);
 
-        Assert.Equal(12, dualBackend.Version);
+        Assert.Equal(13, dualBackend.Version);
         Assert.NotEqual(d3d12.GetToolIdentity(), vulkan.GetToolIdentity());
         Assert.NotEqual(d3d12.GetToolIdentity(), dualBackend.GetToolIdentity());
         Assert.Throws<ArgumentException>(() =>

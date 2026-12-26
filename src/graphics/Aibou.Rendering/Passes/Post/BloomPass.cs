@@ -8,6 +8,7 @@ using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
+using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
@@ -24,6 +25,8 @@ internal sealed class BloomPass : IRenderPass, IManagedPipelinePass
     private readonly RenderGraphResourceId[] _levels = new RenderGraphResourceId[Levels];
     private readonly uint[] _widths = new uint[Levels];
     private readonly uint[] _heights = new uint[Levels];
+    private readonly PostProcessProfile _sceneBaseProfile = new("Scene Bloom");
+    private readonly PostProcessProfile _viewProfileScratch = new("View Bloom");
     private RenderGraphResourceId _source;
 
     /// <summary>The graph pass name.</summary>
@@ -54,10 +57,11 @@ internal sealed class BloomPass : IRenderPass, IManagedPipelinePass
     public void Execute(RenderGraphContext ctx)
     {
         RhiTextureHandle source = ctx.GetTexture(_source);
+        float threshold = ResolveViewProfile(ctx)?.BloomThreshold ?? ctx.Scene.BloomThreshold;
         for (int i = 0; i < Levels; i++)
         {
             ExecuteBloom(ctx, source, ctx.GetTexture(_levels[i]),
-                _widths[i], _heights[i], i == 0 ? ctx.Scene.BloomThreshold : 0f, false, i == 0);
+                _widths[i], _heights[i], i == 0 ? threshold : 0f, false, i == 0);
             source = ctx.GetTexture(_levels[i]);
         }
         for (int i = Levels - 1; i > 0; i--)
@@ -66,6 +70,52 @@ internal sealed class BloomPass : IRenderPass, IManagedPipelinePass
                 _widths[i - 1], _heights[i - 1], 0f, true);
         }
     }
+
+    private PostProcessProfile? ResolveViewProfile(RenderGraphContext ctx)
+    {
+        int overrideIndex = ctx.ViewIndex + 1;
+        PostProcessCameraOverride? cameraOverride = overrideIndex >= 0 &&
+            overrideIndex < ctx.Scene.PostProcessCameraOverrides.Length
+                ? ctx.Scene.PostProcessCameraOverrides[overrideIndex]
+                : null;
+        bool hasCameraOverride = cameraOverride is { Enabled: true, Profile: not null } &&
+            float.IsFinite(cameraOverride.Weight) && cameraOverride.Weight > 0f;
+        PostProcessProfile? configuredBase = ctx.Scene.PostProcessProfile;
+        if (configuredBase is null && ctx.Scene.PostProcessVolumes.Count == 0 && !hasCameraOverride)
+        {
+            return null;
+        }
+
+        PostProcessProfile baseProfile = configuredBase ?? _sceneBaseProfile;
+        if (configuredBase is null)
+        {
+            baseProfile.Exposure = ctx.Scene.Exposure;
+            baseProfile.Tonemap = ctx.Scene.Tonemap;
+            baseProfile.TonemapSettings = ctx.Scene.TonemapSettings;
+            baseProfile.BloomIntensity = ctx.Scene.BloomIntensity;
+            baseProfile.BloomThreshold = ctx.Scene.BloomThreshold;
+            baseProfile.VignetteIntensity = ctx.Scene.VignetteStrength;
+            baseProfile.FilmGrainIntensity = ctx.Scene.FilmGrainIntensity;
+            baseProfile.ChromaticAberration = ctx.Scene.ChromaticAberration;
+            baseProfile.LensDistortion = ctx.Scene.LensDistortion;
+            baseProfile.LensFlareIntensity = ctx.Scene.LensFlareIntensity;
+            baseProfile.LensDirtIntensity = ctx.Scene.LensDirtIntensity;
+        }
+
+        Vector3 cameraPosition = ctx.ViewIndex >= 0 && ctx.ViewIndex < ctx.Scene.Views.Length
+            ? ctx.Scene.Views[ctx.ViewIndex].Position
+            : ctx.Scene.Camera.Position;
+        PostProcessVolumeBlender.Evaluate(cameraPosition,
+            CollectionsMarshal.AsSpan(ctx.Scene.PostProcessVolumes), baseProfile, _viewProfileScratch);
+        if (hasCameraOverride)
+        {
+            cameraOverride!.Profile!.BlendInto(_viewProfileScratch, cameraOverride.Profile,
+                Math.Clamp(cameraOverride.Weight, 0f, 1f));
+        }
+
+        return _viewProfileScratch;
+    }
+
     private IRhiDevice? _pipelineDevice;
     private RhiPipelineHandle _bloomDownPipeline;
     private RhiPipelineHandle _bloomUpPipeline;

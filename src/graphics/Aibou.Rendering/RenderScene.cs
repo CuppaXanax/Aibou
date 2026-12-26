@@ -142,6 +142,33 @@ public sealed class RenderScene : IWorldOriginShiftListener
     /// <summary>Vignette darkening strength; zero disables the effect.</summary>
     public float VignetteStrength { get; set; } = 0.35f;
 
+    /// <summary>Optional reusable profile evaluated with global and spatial volumes.</summary>
+    public PostProcessProfile? PostProcessProfile { get; set; }
+
+    /// <summary>Active global and spatial post-process volumes.</summary>
+    public List<PostProcessVolume> PostProcessVolumes { get; } = new(8);
+
+    /// <summary>Animated camera overrides; slot zero is the main camera and following slots map to screen-view indices.</summary>
+    public PostProcessCameraOverride?[] PostProcessCameraOverrides { get; } = new PostProcessCameraOverride?[MaxViews + 1];
+
+    /// <summary>Procedural film-grain amount in the range [0, 1].</summary>
+    public float FilmGrainIntensity;
+
+    /// <summary>Screen-edge chromatic aberration in pixels.</summary>
+    public float ChromaticAberration;
+
+    /// <summary>Radial lens distortion in normalized screen coordinates.</summary>
+    public float LensDistortion;
+
+    /// <summary>Screen-space lens flare intensity.</summary>
+    public float LensFlareIntensity;
+
+    /// <summary>Lens-dirt response intensity.</summary>
+    public float LensDirtIntensity;
+
+    /// <summary>Optional lens-dirt texture; invalid selects the procedural flare response.</summary>
+    public RhiTextureHandle LensDirtTexture = RhiTextureHandle.Invalid;
+
     /// <summary>Optional 256-by-16 RGBA color grading strip containing a 16-cubed LUT.</summary>
     public RhiTextureHandle ColorGradingLut = RhiTextureHandle.Invalid;
 

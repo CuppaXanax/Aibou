@@ -92,12 +92,12 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         bool usePostTarget = options.UseInternalResolution && !options.UseTemporalUpscaling;
         bool hasAfterTonemappingMaterials = HasActiveMaterials(scene.PostProcessMaterials,
             PostProcessStage.AfterTonemapping);
-        RhiFormat fxaaIntermediateFormat = _actualOutputMode == RhiDisplayOutputMode.SdrSrgb
+        RhiFormat spatialAaFormat = _actualOutputMode == RhiDisplayOutputMode.SdrSrgb
             ? RhiFormat.R8G8B8A8_UNorm
             : RhiFormat.R16G16B16A16_Float;
-        _backBuffer = options.UseFxaaPass
+        _backBuffer = options.UseSpatialAaPass
             ? builder.DeclareTransientTexture("LdrTarget", new RhiTextureDesc(builder.PostWidth,
-                builder.PostHeight, fxaaIntermediateFormat,
+                builder.PostHeight, spatialAaFormat,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "LdrTarget"))
             : usePostTarget
             ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(builder.PostWidth,
@@ -144,6 +144,19 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
     private bool _hasPhysicalGradeLutSignature;
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[PostRootConstants.WordCount];
+    private readonly PostProcessProfile _sceneBaseProfile = new("Scene");
+    private readonly PostProcessProfile[] _viewProfileScratch = CreateViewProfileScratch();
+
+    private static PostProcessProfile[] CreateViewProfileScratch()
+    {
+        var profiles = new PostProcessProfile[RenderScene.MaxViews + 1];
+        for (int i = 0; i < profiles.Length; i++)
+        {
+            profiles[i] = new PostProcessProfile($"View {i}");
+        }
+
+        return profiles;
+    }
 
     public void Initialize(RendererSubsystem renderer)
     {
@@ -169,7 +182,7 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             VertexShaderBytecode = postVs.Bytecode,
             PixelShaderBytecode = postPs.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [renderer.Options.UseFxaaPass
+            ColorTargetFormats = [renderer.Options.UseSpatialAaPass
                 ? _actualOutputMode == RhiDisplayOutputMode.SdrSrgb
                     ? RhiFormat.R8G8B8A8_UNorm
                     : RhiFormat.R16G16B16A16_Float
@@ -245,11 +258,18 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             cmd.SetTexture(3, physicalGradeLut);
         }
 
+        if (ctx.Scene.LensDirtTexture.IsValid)
+        {
+            cmd.SetTexture(4, ctx.Scene.LensDirtTexture);
+        }
+
+        PostProcessProfile? profile = ResolveViewProfile(ctx);
+        var tone = profile?.TonemapSettings ?? ctx.Scene.TonemapSettings;
         var rc = new PostRootConstants
         {
             HdrTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(hdrTarget).Index,
-            Exposure = ctx.Scene.Exposure,
-            VignetteStrength = ctx.Scene.VignetteStrength,
+            Exposure = profile?.Exposure ?? ctx.Scene.Exposure,
+            VignetteStrength = profile?.VignetteIntensity ?? ctx.Scene.VignetteStrength,
             TimeSeconds = (float)ctx.TotalTimeSeconds,
             Flags = (ctx.Renderer.Options.DebugView != LightingDebugView.None ? 1u : 0u) |
                 (ctx.Renderer.Options.EnableRetroPost && ctx.Scene.RetroDitherLevels > 0f ? 4u : 0u) |
@@ -257,12 +277,12 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
                 (ctx.Scene.RetroDedither ? 16u : 0u) |
                 (ctx.Scene.RetroPostMode == 2u ? 32u : 0u) |
                 (ctx.Scene.Retro3dfx22BitFilter && ctx.Scene.RetroPostMode == 1u ? 64u : 0u),
-            TonemapMode = (uint)ctx.Scene.Tonemap,
+            TonemapMode = (uint)(profile?.Tonemap ?? ctx.Scene.Tonemap),
             OutputEncoding = usePhysicalImaging
                 ? (uint)ctx.Renderer.RhiDevice.ActualDisplayOutputMode
                 : (uint)ctx.Scene.OutputEncoding,
             BloomTextureIndex = bloomTexture.IsValid ? ctx.Renderer.RhiDevice.GetBindlessIndex(bloomTexture).Index : uint.MaxValue,
-            BloomIntensity = bloomTexture.IsValid ? ctx.Scene.BloomIntensity : 0f,
+            BloomIntensity = bloomTexture.IsValid ? profile?.BloomIntensity ?? ctx.Scene.BloomIntensity : 0f,
             ColorGradingLutIndex = ctx.Scene.ColorGradingLut.IsValid ? ctx.Renderer.RhiDevice.GetBindlessIndex(ctx.Scene.ColorGradingLut).Index : uint.MaxValue,
             ColorGradingLutIntensity = ctx.Scene.ColorGradingLutIntensity,
             RetroDitherLevels = ctx.Scene.RetroDitherLevels,
@@ -271,19 +291,19 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             ColorBlindStrength = ctx.Scene.ColorBlindStrength,
             TonemapSlope = usePhysicalImaging
                 ? imaging!.DisplayCalibration.PaperWhiteNits
-                : ctx.Scene.TonemapSettings.Slope,
+                : tone.Slope,
             TonemapToe = usePhysicalImaging
                 ? imaging!.DisplayCalibration.PeakLuminanceNits
-                : ctx.Scene.TonemapSettings.Toe,
-            TonemapShoulder = ctx.Scene.TonemapSettings.Shoulder,
-            TonemapBlackClip = ctx.Scene.TonemapSettings.BlackClip,
-            TonemapWhiteClip = ctx.Scene.TonemapSettings.WhiteClip,
-            TonemapSaturation = ctx.Scene.TonemapSettings.Saturation,
-            TonemapContrast = ctx.Scene.TonemapSettings.Contrast,
+                : tone.Toe,
+            TonemapShoulder = tone.Shoulder,
+            TonemapBlackClip = tone.BlackClip,
+            TonemapWhiteClip = tone.WhiteClip,
+            TonemapSaturation = tone.Saturation,
+            TonemapContrast = tone.Contrast,
             TonemapPadding = 0,
             TonemapTint = usePhysicalImaging
                 ? imaging!.DisplayCalibration.CalibrationGains
-                : ctx.Scene.TonemapSettings.Tint,
+                : tone.Tint,
             TonemapTailPadding = 0,
             ImagingFlags = (usePhysicalImaging ? 1u : 0u) | (showFalseColor ? 2u : 0u),
             PhysicalExposure = physicalExposure,
@@ -298,7 +318,17 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             PhysicalLuminanceUnit = (uint)PhysicalLuminanceUnit.CandelaPerSquareMetre,
             PhysicalGradeLutIndex = physicalGradeLut.IsValid
                 ? ctx.Renderer.RhiDevice.GetBindlessIndex(physicalGradeLut).Index
-                : uint.MaxValue
+                : uint.MaxValue,
+            FilmGrainIntensity = profile?.FilmGrainIntensity ?? ctx.Scene.FilmGrainIntensity,
+            ChromaticAberration = profile?.ChromaticAberration ?? ctx.Scene.ChromaticAberration,
+            LensDistortion = profile?.LensDistortion ?? ctx.Scene.LensDistortion,
+            LensFlareIntensity = profile?.LensFlareIntensity ?? ctx.Scene.LensFlareIntensity,
+            LensDirtIntensity = profile?.LensDirtIntensity ?? ctx.Scene.LensDirtIntensity,
+            LensDirtTextureIndex = ctx.Scene.LensDirtTexture.IsValid
+                ? ctx.Renderer.RhiDevice.GetBindlessIndex(ctx.Scene.LensDirtTexture).Index
+                : uint.MaxValue,
+            EffectsPadding0 = 0,
+            EffectsPadding1 = 0
         };
         MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, PostRootConstants.WordCount));
@@ -335,6 +365,54 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         _physicalGradeLutSignature = signature;
         _hasPhysicalGradeLutSignature = true;
         return _physicalGradeLut;
+    }
+
+    private PostProcessProfile? ResolveViewProfile(RenderGraphContext ctx)
+    {
+        int viewSlot = ctx.ViewIndex + 1;
+        int overrideIndex = ctx.ViewIndex + 1;
+        PostProcessCameraOverride? cameraOverride = overrideIndex >= 0 &&
+            overrideIndex < ctx.Scene.PostProcessCameraOverrides.Length
+                ? ctx.Scene.PostProcessCameraOverrides[overrideIndex]
+                : null;
+        bool hasCameraOverride = cameraOverride is { Enabled: true, Profile: not null } &&
+            float.IsFinite(cameraOverride.Weight) && cameraOverride.Weight > 0f;
+        PostProcessProfile? configuredBase = ctx.Scene.PostProcessProfile;
+        if (configuredBase is null && ctx.Scene.PostProcessVolumes.Count == 0 && !hasCameraOverride)
+        {
+            return null;
+        }
+
+        PostProcessProfile baseProfile = configuredBase ?? _sceneBaseProfile;
+        if (configuredBase is null)
+        {
+            baseProfile.Exposure = ctx.Scene.Exposure;
+            baseProfile.Tonemap = ctx.Scene.Tonemap;
+            baseProfile.TonemapSettings = ctx.Scene.TonemapSettings;
+            baseProfile.BloomIntensity = ctx.Scene.BloomIntensity;
+            baseProfile.BloomThreshold = ctx.Scene.BloomThreshold;
+            baseProfile.VignetteIntensity = ctx.Scene.VignetteStrength;
+            baseProfile.FilmGrainIntensity = ctx.Scene.FilmGrainIntensity;
+            baseProfile.ChromaticAberration = ctx.Scene.ChromaticAberration;
+            baseProfile.LensDistortion = ctx.Scene.LensDistortion;
+            baseProfile.LensFlareIntensity = ctx.Scene.LensFlareIntensity;
+            baseProfile.LensDirtIntensity = ctx.Scene.LensDirtIntensity;
+        }
+
+        int scratchSlot = Math.Clamp(viewSlot, 0, _viewProfileScratch.Length - 1);
+        PostProcessProfile destination = _viewProfileScratch[scratchSlot];
+        Vector3 cameraPosition = ctx.ViewIndex >= 0 && ctx.ViewIndex < ctx.Scene.Views.Length
+            ? ctx.Scene.Views[ctx.ViewIndex].Position
+            : ctx.Scene.Camera.Position;
+        PostProcessVolumeBlender.Evaluate(cameraPosition, CollectionsMarshal.AsSpan(ctx.Scene.PostProcessVolumes),
+            baseProfile, destination);
+        if (hasCameraOverride)
+        {
+            cameraOverride!.Profile!.BlendInto(destination, cameraOverride.Profile,
+                Math.Clamp(cameraOverride.Weight, 0f, 1f));
+        }
+
+        return destination;
     }
 
 }

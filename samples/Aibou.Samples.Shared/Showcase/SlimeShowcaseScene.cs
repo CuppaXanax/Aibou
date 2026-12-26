@@ -61,6 +61,8 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
     private readonly List<uint> _staticInstances = [];
     private readonly SlimeActor[] _slimes = new SlimeActor[5];
     private bool _assetsInitialized;
+    private PostProcessCameraOverride? _lookOverride;
+    private PostProcessCameraOverride? _previousLookOverride;
 
     private AssetHandle<AibouMesh> _slimeDomeMesh;
     private AssetHandle<AibouMesh> _sphereMesh;
@@ -94,6 +96,13 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
         candyProfile.BloomThreshold = 1.6f;
         candyProfile.TonemapSettings = new TonemapSettings { Saturation = 1.18f, Contrast = 1.06f };
         scene.ApplyPostProcessProfile(candyProfile);
+        PostProcessProfile cinematicProfile = PostProcessProfile.CreateCinematic();
+        cinematicProfile.FilmGrainIntensity = 0.035f;
+        cinematicProfile.ChromaticAberration = 0.45f;
+        cinematicProfile.LensFlareIntensity = 0.18f;
+        _lookOverride = new PostProcessCameraOverride { Profile = cinematicProfile, Weight = 0f };
+        _previousLookOverride = scene.PostProcessCameraOverrides[0];
+        scene.PostProcessCameraOverrides[0] = _lookOverride;
 
         // Rich studio lighting with crisp rim contrast so translucent jelly slimes pop
         scene.Sky.Turbidity = 3.2f;
@@ -147,6 +156,10 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
         {
             _simTime += dt;
             UpdateSlimePhysics(dt);
+            if (_lookOverride is not null)
+            {
+                _lookOverride.Weight = 0.5f - 0.5f * MathF.Cos(_simTime * 0.4f);
+            }
         }
 
         UpdateSlimeTransforms(ctx, dt);
@@ -166,6 +179,12 @@ public sealed class SlimeShowcaseScene : IShowcaseScene
     public void Exit(ShowcaseContext ctx)
     {
         var scene = ctx.Renderer.Scene;
+        if (ReferenceEquals(scene.PostProcessCameraOverrides[0], _lookOverride))
+        {
+            scene.PostProcessCameraOverrides[0] = _previousLookOverride;
+        }
+        _lookOverride = null;
+        _previousLookOverride = null;
         for (int i = 0; i < _staticInstances.Count; i++)
         {
             scene.RemoveInstance(_staticInstances[i]);
