@@ -4,12 +4,12 @@ using System.Runtime.InteropServices;
 namespace Aibou.Rendering.Passes;
 
 /// <summary>
-/// Root-constant payload for the post-process tone-mapping pass (40 DWORDs).
+/// Root-constant payload for the post-process tone-mapping pass (44 DWORDs).
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct PostRootConstants
 {
-    internal const int WordCount = 40;
+    internal const int WordCount = 44;
 
     /// <summary>Bindless texture index of the HDR color buffer.</summary>
     public uint HdrTextureIndex;
@@ -105,4 +105,14 @@ internal struct PostRootConstants
 
     /// <summary>Bindless texture index for the physical-grade scene-linear LUT.</summary>
     public uint PhysicalGradeLutIndex;
+
+    /// <summary>Bindless texture index for the optional baked SDR display/view LUT.</summary>
+    public uint PhysicalDisplayViewLutIndex;
+
+    /// <summary>Trailing constant-buffer alignment padding.</summary>
+    public uint PhysicalDisplayViewLutPadding0;
+    /// <summary>Trailing constant-buffer alignment padding.</summary>
+    public uint PhysicalDisplayViewLutPadding1;
+    /// <summary>Trailing constant-buffer alignment padding.</summary>
+    public uint PhysicalDisplayViewLutPadding2;
 }

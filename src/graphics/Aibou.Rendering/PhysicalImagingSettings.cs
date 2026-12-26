@@ -7,6 +7,9 @@ public sealed class PhysicalImagingSettings
 {
     private readonly Dictionary<int, ViewMeterState> _viewStates = [];
     private int _activeViewIndex;
+    private string? _displayViewLutCube;
+    private OcioCubeLut? _displayViewLut;
+    private bool _displayViewLutParsed;
 
     /// <summary>Chooses legacy scene exposure, physical manual exposure, or deterministic metering.</summary>
     public PhysicalExposureSource ExposureSource { get; set; } = PhysicalExposureSource.Manual;
@@ -30,6 +33,27 @@ public sealed class PhysicalImagingSettings
     public int LocalExposureRadiusPixels { get; set; } = 16;
     /// <summary>Display tone transform applied after white balance and exposure.</summary>
     public PhysicalDisplayTransform DisplayTransform { get; set; } = PhysicalDisplayTransform.Aces;
+    /// <summary>
+    /// Optional baked OCIO display/view .cube asset. It receives exposed, white-balanced, graded scene-linear
+    /// Rec.709 values and must output an sRGB-encoded display/view signal. It replaces
+    /// <see cref="DisplayTransform"/> for SDR; the baked signal is decoded to display-linear internally and
+    /// the final output transfer is applied exactly once. HDR output ignores this SDR LUT. The cube text is
+    /// embedded so profiles remain self-contained.
+    /// </summary>
+    public string? DisplayViewLutCube
+    {
+        get => _displayViewLutCube;
+        set
+        {
+            if (string.Equals(_displayViewLutCube, value, StringComparison.Ordinal))
+            {
+                return;
+            }
+            _displayViewLutCube = value;
+            _displayViewLut = null;
+            _displayViewLutParsed = false;
+        }
+    }
     /// <summary>Preferred display signal. Backends may select a supported fallback.</summary>
     public PhysicalDisplayOutputMode OutputMode { get; set; } = PhysicalDisplayOutputMode.SdrSrgb;
     /// <summary>Display characterization used by SDR, HDR10, and scRGB output transforms.</summary>
@@ -64,6 +88,41 @@ public sealed class PhysicalImagingSettings
     /// <summary>Gets whether an unexposed frame readback is needed for metering.</summary>
     public bool RequiresMetering =>
         ExposureSource == PhysicalExposureSource.Metered && FixedMeteringGain is null;
+
+    /// <summary>Loads and validates a baked display/view .cube asset from a file.</summary>
+    /// <param name="path">Path to the self-contained .cube text file.</param>
+    public void LoadDisplayViewLutFile(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        SetDisplayViewLutCube(File.ReadAllText(path));
+    }
+
+    /// <summary>Embeds and validates baked display/view .cube text in this profile.</summary>
+    /// <param name="cubeText">The .cube transform from scene-linear Rec.709 to an sRGB-encoded display/view signal.</param>
+    public void SetDisplayViewLutCube(string cubeText)
+    {
+        ArgumentNullException.ThrowIfNull(cubeText);
+        using var reader = new StringReader(cubeText);
+        OcioCubeLut parsed = OcioCubeLut.Parse(reader);
+        DisplayViewLutCube = cubeText;
+        _displayViewLut = parsed;
+        _displayViewLutParsed = true;
+    }
+
+    internal OcioCubeLut? GetDisplayViewLut()
+    {
+        if (string.IsNullOrWhiteSpace(_displayViewLutCube))
+        {
+            return null;
+        }
+        if (!_displayViewLutParsed)
+        {
+            using var reader = new StringReader(_displayViewLutCube);
+            _displayViewLut = OcioCubeLut.Parse(reader);
+            _displayViewLutParsed = true;
+        }
+        return _displayViewLut;
+    }
 
     internal int ActiveViewIndex
     {
@@ -427,6 +486,7 @@ public sealed class PhysicalImagingSettings
         InputColorEncoding.Validate();
         ArgumentNullException.ThrowIfNull(ColorGrade);
         ColorGrade.Validate();
+        _ = GetDisplayViewLut();
         if (!float.IsFinite(LocalExposureStrength) || LocalExposureStrength < 0f || LocalExposureStrength > 1f)
         {
             throw new ArgumentOutOfRangeException(nameof(LocalExposureStrength), "Local exposure strength must be in [0, 1].");

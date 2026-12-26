@@ -41,6 +41,9 @@ public static class PhysicalColorPipeline
             : null;
         float exposureGain = (float)settings.GetExposureGain(viewIndex);
         Vector3 whiteBalance = settings.WhiteBalanceGains;
+        OcioCubeLut? displayViewLut = outputMode == PhysicalDisplayOutputMode.SdrSrgb
+            ? settings.GetDisplayViewLut()
+            : null;
         for (int pixel = 0; pixel < pixels; pixel++)
         {
             int offset = pixel * 4;
@@ -59,7 +62,9 @@ public static class PhysicalColorPipeline
             Vector3 output;
             if (outputMode == PhysicalDisplayOutputMode.SdrSrgb)
             {
-                output = ApplyDisplayCurve(color, settings.DisplayTransform);
+                output = displayViewLut is null
+                    ? ApplyDisplayCurve(color, settings.DisplayTransform)
+                    : PhysicalDisplayViewLut.ApplyToDisplayLinear(displayViewLut, color);
                 output = encodeOutputSignal
                     ? PhysicalDisplayOutput.EncodeValidated(output, outputMode, calibration)
                     : output;

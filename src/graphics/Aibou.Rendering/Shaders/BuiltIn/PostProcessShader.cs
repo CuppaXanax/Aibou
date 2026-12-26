@@ -26,6 +26,9 @@ internal static partial class PostProcessShader
     [ShaderBinding(1, 9, BindlessIndexField = "Constants.PhysicalGradeLutIndex")]
     private static GpuTexture2D<Float4> PhysicalGradeTexture;
 
+    [ShaderBinding(1, 10, BindlessIndexField = "Constants.PhysicalDisplayViewLutIndex")]
+    private static GpuTexture2D<Float4> PhysicalDisplayViewLutTexture;
+
     [ShaderBinding(1, 1, Register = 1)]
     private static GpuSampler LinearClamp;
 
@@ -181,7 +184,9 @@ internal static partial class PostProcessShader
         }
 
         Float3 displayLinear = Constants.OutputEncoding == 0u
-            ? ApplyDisplayTransform(exposed, Constants.PhysicalDisplayTransform)
+            ? Constants.PhysicalDisplayViewLutIndex != uint.MaxValue
+                ? SamplePhysicalDisplayViewLut(exposed)
+                : ApplyDisplayTransform(exposed, Constants.PhysicalDisplayTransform)
             : ShaderMath.Max(exposed, 0.0f);
         if (Constants.VignetteStrength != 0.0f)
         {
@@ -220,7 +225,7 @@ internal static partial class PostProcessShader
     private static Float3 SamplePhysicalGradeLut(Float3 color)
     {
         const float logDomain = 15.999317f;
-        const float edge = 32.0f;
+        const float edge = 64.0f;
         Float3 position = ShaderMath.Saturate(
             ShaderMath.Log2(ShaderMath.Max(color, 0.0f) + 1.0f) / logDomain) * (edge - 1.0f);
         float blue = ShaderMath.Floor(position.z);
@@ -232,6 +237,26 @@ internal static partial class PostProcessShader
         Float3 a = PhysicalGradeTexture.SampleLevel(LinearClamp, uv0, 0.0f).xyz;
         Float3 b = PhysicalGradeTexture.SampleLevel(LinearClamp, uv1, 0.0f).xyz;
         return ShaderMath.Lerp(a, b, position.z - blue);
+    }
+
+    private static Float3 SamplePhysicalDisplayViewLut(Float3 color)
+    {
+        const float logDomain = 15.999317f;
+        const float edge = 32.0f;
+        Float3 position = ShaderMath.Saturate(
+            ShaderMath.Log2(ShaderMath.Max(color, 0.0f) + 1.0f) / logDomain) * (edge - 1.0f);
+        float blue = ShaderMath.Floor(position.z);
+        float nextBlue = ShaderMath.Min(blue + 1.0f, edge - 1.0f);
+        Float2 uv0 = new Float2((position.x + blue * edge + 0.5f) / (edge * edge),
+            (position.y + 0.5f) / edge);
+        Float2 uv1 = new Float2((position.x + nextBlue * edge + 0.5f) / (edge * edge),
+            (position.y + 0.5f) / edge);
+        Float3 a = PhysicalDisplayViewLutTexture.SampleLevel(LinearClamp, uv0, 0.0f).xyz;
+        Float3 b = PhysicalDisplayViewLutTexture.SampleLevel(LinearClamp, uv1, 0.0f).xyz;
+        Float3 srgbSignal = ShaderMath.Lerp(a, b, position.z - blue);
+        return new Float3(DecodeTransfer(srgbSignal.x, 1u, 100.0f),
+            DecodeTransfer(srgbSignal.y, 1u, 100.0f),
+            DecodeTransfer(srgbSignal.z, 1u, 100.0f));
     }
 
     private static Float3 SampleDisplayColor(Float2 uv)
@@ -529,6 +554,10 @@ internal static partial class PostProcessShader
         public float FalseColorMaximumEv;
         public uint PhysicalLuminanceUnit;
         public uint PhysicalGradeLutIndex;
+        public uint PhysicalDisplayViewLutIndex;
+        public uint PhysicalDisplayViewLutPadding0;
+        public uint PhysicalDisplayViewLutPadding1;
+        public uint PhysicalDisplayViewLutPadding2;
     }
 
     /// <summary>Full-screen triangle varyings.</summary>
