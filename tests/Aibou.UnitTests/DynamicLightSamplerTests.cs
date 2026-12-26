@@ -29,6 +29,7 @@ public sealed class DynamicLightSamplerTests
         }
 
         points[7].PhotometryMode = LightPhotometryMode.Physical;
+        points[7].CastShadows = true;
         points[7].SourceRadiusMeters = 0.04f;
         points[7].UseRangeAttenuation = true;
         SpotLight[] spots =
@@ -75,6 +76,7 @@ public sealed class DynamicLightSamplerTests
     {
         PathScene scene = CreateScene();
         PointLight[] points = [PointLight.Create(new Vector3(0f, 0f, 2f), 10f, Vector3.One, 4f)];
+        points[0].CastShadows = true;
         var sampler = new DynamicLightSampler(scene, points, ReadOnlySpan<SpotLight>.Empty);
         using var blockedRays = new TestRayScene(blocked: true);
 
@@ -130,14 +132,55 @@ public sealed class DynamicLightSamplerTests
     }
 
     [Fact]
-    public void Constructor_RejectsUnsupportedLightFeaturesExplicitly()
+    public void Direct_LightLinkingFollowsReceiverMask()
     {
         PathScene scene = CreateScene();
+        RayTriangle receiver = scene.Triangles[0];
+        PathScene linked = new(
+            [receiver with { Surface = receiver.Surface with { LightLinkMask = 2 } }],
+            [new PathMaterial(1u, ReceiverColor, Roughness: Roughness)],
+            Vector3.Zero);
         PointLight light = PointLight.Create(Vector3.UnitZ, 5f, Vector3.One);
         light.LightLinkMask = 1;
+        Vector3 Shade(PathScene target)
+        {
+            using var rays = new CpuRayScene(target.Triangles);
+            return new DynamicLightSampler(target, [light], ReadOnlySpan<SpotLight>.Empty)
+                .Direct(rays, in ReceiverHit, Vector3.UnitZ, seed: 1u, samples: 4);
+        }
 
-        Assert.Throws<NotSupportedException>(() =>
-            new DynamicLightSampler(scene, [light], ReadOnlySpan<SpotLight>.Empty));
+        Assert.Equal(Vector3.Zero, Shade(linked));
+        light.LightLinkMask = 3;
+        Assert.True(Shade(linked).X > 0f);
+        light.LightLinkMask = 0;
+        Assert.True(Shade(linked).X > 0f);
+    }
+
+    [Fact]
+    public void Direct_LocalLightHonorsProfileTemperatureAndShadowFlag()
+    {
+        PathScene scene = CreateScene();
+        using var rays = new CpuRayScene(scene.Triangles);
+        SpotLight light = SpotLight.Create(Vector3.UnitZ, -Vector3.UnitZ, 5f, 0.4f, 0.7f, Vector3.One);
+        Vector3 Shade() => new DynamicLightSampler(scene, ReadOnlySpan<PointLight>.Empty, [light])
+            .Direct(rays, in ReceiverHit, Vector3.UnitZ, seed: 1u, samples: 4);
+
+        Vector3 plain = Shade();
+        light.Cookie = new LightProfile(1, 1, [0f]);
+        Assert.Equal(Vector3.Zero, Shade());
+        light.Cookie = null;
+        light.PhotometryMode = LightPhotometryMode.Physical;
+        light.SourceRadiusMeters = 0.03f;
+        light.ColorTemperatureKelvin = 2_500f;
+        Vector3 warm = Shade();
+        Assert.True(plain.X > 0f);
+        Assert.True(warm.X > warm.Z * 1.5f, $"Expected a warm light, got {warm}.");
+        using var blocked = new TestRayScene(blocked: true);
+        Vector3 WithBlocker() => new DynamicLightSampler(scene, ReadOnlySpan<PointLight>.Empty, [light])
+            .Direct(blocked, in ReceiverHit, Vector3.UnitZ, seed: 1u, samples: 4);
+        Assert.Equal(warm, WithBlocker());
+        light.CastShadows = true;
+        Assert.Equal(Vector3.Zero, WithBlocker());
     }
 
     private static PathScene CreateScene()

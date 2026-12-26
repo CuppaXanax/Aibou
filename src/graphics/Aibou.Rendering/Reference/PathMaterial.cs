@@ -13,4 +13,18 @@ public readonly record struct PathMaterial(
 {
     /// <summary>Optional character/principled surface descriptor for physical skin, eye, hair, and fabric evaluation.</summary>
     public CharacterSurfaceTransportDescriptor? CharacterSurface { get; init; }
+
+    /// <summary>Gets whether this response stands in for shading that path transport cannot evaluate.</summary>
+    internal bool Approximate { get; init; }
+    internal PathShadingModel Model { get; init; }
+    internal PathTexture? BaseTexture { get; init; }
+    internal PathTexture? NormalTexture { get; init; }
+    internal PathTexture? MetalRoughTexture { get; init; }
+    internal PathTexture? EmissiveTexture { get; init; }
+    internal float NormalScale { get; init; } = 1f;
+    internal Vector3 ShadeColor { get; init; }
+    internal float ShadeShift { get; init; }
+    internal float Toony { get; init; }
+    internal Vector3 RimColor { get; init; }
+    internal float RimPower { get; init; }
 }

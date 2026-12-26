@@ -72,7 +72,7 @@ internal static partial class PathBsdf
         float nDotH = Saturate(Dot(n, h));
         float vDotH = Saturate(Dot(v, h));
         float m = Saturate(metallic);
-        float r = Clamp(roughness, 0.1f, 1.0f);
+        float r = Clamp(roughness, 0.04f, 1.0f);
         Float3 baseColor = Clamp(color, new Float3(0.0f), new Float3(1.0f));
         Float3 f0 = Lerp(new Float3(0.04f), baseColor, m);
         Float3 fresnel = f0 + (new Float3(1.0f) - f0) * Pow(1.0f - vDotH, 5.0f);
@@ -112,7 +112,7 @@ internal static partial class PathBsdf
         }
 
         float m = Saturate(metallic);
-        float r = Clamp(roughness, 0.1f, 1.0f);
+        float r = Clamp(roughness, 0.04f, 1.0f);
         Float3 baseColor = Clamp(color, new Float3(0.0f), new Float3(1.0f));
         float diffuseProbability = DiffuseProbability(baseColor, m);
         float sampleU = Clamp(u, 0.0f, 1.0f);
@@ -331,7 +331,7 @@ internal static partial class PathBsdf
     {
         if (header == 0u || kind == 0u || kind == KindLayered || blendWeight <= 0.0f)
         {
-            return Clamp(roughness, 0.1f, 1.0f);
+            return Clamp(roughness, 0.04f, 1.0f);
         }
 
         float primaryRoughness = (float)((header >> 12) & ByteMask) * InvByteMax;

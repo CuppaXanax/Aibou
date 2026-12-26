@@ -15,9 +15,9 @@ internal sealed class DynamicLightSampler
     private const uint SampleStride = 0x9e3779b9u;
 
     private readonly PathScene _scene;
-    private readonly PointLight[] _points;
-    private readonly SpotLight[] _spots;
+    private readonly PathLight[] _lights;
     private readonly bool _hasSun;
+    private readonly bool _sunCastsShadows;
     private readonly Vector3 _sunToward;
     private readonly Vector3 _sunIrradiance;
     private readonly LightEntry[] _entries;
@@ -33,17 +33,25 @@ internal sealed class DynamicLightSampler
         DirectionalLight? sunLight = null)
     {
         _scene = scene ?? throw new ArgumentNullException(nameof(scene));
-        _points = points.ToArray();
-        _spots = spots.ToArray();
-        ValidateLights(_points, _spots);
+        ValidateLights(points, spots);
+        _lights = new PathLight[points.Length + spots.Length];
+        for (int i = 0; i < points.Length; i++)
+        {
+            _lights[i] = PathLight.From(in points[i]);
+        }
+        for (int i = 0; i < spots.Length; i++)
+        {
+            _lights[points.Length + i] = PathLight.From(in spots[i]);
+        }
         if (sunLight is { } sun)
         {
             ValidateSunLight(sun);
             _hasSun = TryEvaluateSun(sun, out _sunToward, out _sunIrradiance);
+            _sunCastsShadows = sun.CastsShadows;
         }
 
         ReadOnlySpan<int> emitters = scene.Emitters;
-        _entries = new LightEntry[emitters.Length + _points.Length + _spots.Length];
+        _entries = new LightEntry[emitters.Length + _lights.Length];
         _aliases = new int[_entries.Length];
         _aliasThresholds = new double[_entries.Length];
         _selectionProbabilities = new double[_entries.Length];
@@ -61,22 +69,12 @@ internal sealed class DynamicLightSampler
         }
 
         int entry = emitters.Length;
-        for (int i = 0; i < _points.Length; i++, entry++)
+        for (int i = 0; i < _lights.Length; i++, entry++)
         {
-            PointLight light = _points[i];
-            double power = Luminance(EvaluateLightColor(light.Color, light.PhotometryMode, light.Intensity)) *
-                           light.Intensity * (4d * Pi);
-            _entries[entry] = new LightEntry(LightKind.Point, i, power);
-            totalPower += power;
-        }
-
-        for (int i = 0; i < _spots.Length; i++, entry++)
-        {
-            SpotLight light = _spots[i];
-            double solidAngle = 2d * Pi * (1d - light.OuterCosAngle);
-            double power = Luminance(EvaluateLightColor(light.Color, light.PhotometryMode, light.Intensity)) *
-                           light.Intensity * solidAngle;
-            _entries[entry] = new LightEntry(LightKind.Spot, i, power);
+            ref readonly PathLight light = ref _lights[i];
+            double solidAngle = light.IsSpot ? 2d * Pi * (1d - light.OuterCosine) : 4d * Pi;
+            double power = Luminance(light.Color) * light.Intensity * solidAngle;
+            _entries[entry] = new LightEntry(LightKind.Local, i, power);
             totalPower += power;
         }
 
@@ -86,8 +84,6 @@ internal sealed class DynamicLightSampler
 
     /// <summary>Gets the number of emissive primitives and local-light sources in the table.</summary>
     internal int Count => _entries.Length;
-    internal ReadOnlySpan<PointLight> Points => _points;
-    internal ReadOnlySpan<SpotLight> Spots => _spots;
 
     /// <summary>Estimates reflected direct illumination only; surface emission is not added.</summary>
     internal Vector3 Direct(IRayScene rays, in RayHit hit, Vector3 view, uint seed, int samples, float reflectionWeight = 0f)
@@ -101,7 +97,11 @@ internal sealed class DynamicLightSampler
         }
 
         int materialIndex = _scene.IndexOf(hit.InstanceId, hit.PrimitiveIndex);
-        PathMaterial material = _scene.Material(materialIndex);
+        PathMaterial material = _scene.Resolve(materialIndex, hit.TexCoord, hit.Color);
+        if (material.Model == PathShadingModel.Unlit)
+        {
+            return Vector3.Zero;
+        }
         Vector3 color = material.BaseColor * new Vector3(hit.Color.X, hit.Color.Y, hit.Color.Z);
         Vector3 normal = NormalizeOrZero(hit.Normal);
         if (normal == Vector3.Zero)
@@ -121,7 +121,7 @@ internal sealed class DynamicLightSampler
         }
 
         Vector3 sunContribution = _hasSun
-            ? SampleSun(rays, in hit, normal, view, color, material)
+            ? SampleSun(rays, in hit, normal, view, color, material, seed)
             : Vector3.Zero;
 
         if (!hasLocalOrEmissive)
@@ -129,6 +129,7 @@ internal sealed class DynamicLightSampler
             return sunContribution;
         }
 
+        uint objectMask = _scene.LightLinkMask(materialIndex);
         Vector3 accumulated = Vector3.Zero;
         for (int sample = 0; sample < samples; sample++)
         {
@@ -146,9 +147,9 @@ internal sealed class DynamicLightSampler
             LightEntry entry = _entries[entryIndex];
             Vector3 contribution = entry.Kind switch
             {
-                LightKind.Triangle => SampleTriangle(rays, in hit, normal, view, color, material, entry.Index, selectionProbability, u, v, reflectionWeight),
-                LightKind.Point => SamplePoint(rays, in hit, normal, view, color, material, _points[entry.Index], selectionProbability),
-                LightKind.Spot => SampleSpot(rays, in hit, normal, view, color, material, _spots[entry.Index], selectionProbability),
+                LightKind.Triangle => SampleTriangle(rays, in hit, normal, view, color, material, entry.Index, selectionProbability, u, v, reflectionWeight, sampleSeed),
+                LightKind.Local when _lights[entry.Index].Reaches(objectMask) =>
+                    SampleLocal(rays, in hit, normal, view, color, material, in _lights[entry.Index], selectionProbability, sampleSeed),
                 _ => Vector3.Zero
             };
             accumulated += contribution;
@@ -163,9 +164,20 @@ internal sealed class DynamicLightSampler
         Vector3 normal,
         Vector3 view,
         Vector3 color,
-        PathMaterial material)
+        PathMaterial material,
+        uint seed)
     {
         float cosine = Vector3.Dot(normal, _sunToward);
+        var shadowRay = new RaySegment(hit.Position + normal * SurfaceBias, _sunToward, SurfaceBias, float.MaxValue);
+        if (material.Model == PathShadingModel.Toon)
+        {
+            // The authored shade color fills the unlit side, so shadowed toon surfaces still reflect it.
+            Vector3 toon = cosine > 0f && !(_sunCastsShadows && IsOccluded(rays, in shadowRay, seed))
+                ? PathSurface.EvaluateToonSun(in material, color, cosine, Math.Clamp(Vector3.Dot(normal, view), 0f, 1f))
+                : PathSurface.EvaluateToonShade(in material);
+            return _sunIrradiance * toon;
+        }
+
         if (!(cosine > 0f))
         {
             return Vector3.Zero;
@@ -177,8 +189,7 @@ internal sealed class DynamicLightSampler
             return Vector3.Zero;
         }
 
-        var shadowRay = new RaySegment(hit.Position + normal * SurfaceBias, _sunToward, SurfaceBias, float.MaxValue);
-        if (rays.Occluded(in shadowRay))
+        if (_sunCastsShadows && IsOccluded(rays, in shadowRay, seed))
         {
             return Vector3.Zero;
         }
@@ -244,10 +255,10 @@ internal sealed class DynamicLightSampler
         double selectionProbability,
         float u,
         float v,
-        float reflectionWeight)
+        float reflectionWeight,
+        uint seed)
     {
         ref readonly RayTriangle emitter = ref _scene.Triangles[triangleIndex];
-        PathMaterial emitterMaterial = _scene.Material(triangleIndex);
         Vector3 edge1 = emitter.B.Position - emitter.A.Position;
         Vector3 edge2 = emitter.C.Position - emitter.A.Position;
         Vector3 cross = Vector3.Cross(edge1, edge2);
@@ -269,6 +280,7 @@ internal sealed class DynamicLightSampler
             return Vector3.Zero;
         }
 
+        Vector3 emission = _scene.EmittedRadiance(triangleIndex, 1f - sqrtU, sqrtU * (1f - v), sqrtU * v);
         float distance = MathF.Sqrt(distanceSquared);
         Vector3 direction = delta / distance;
         float surfaceCosine = Vector3.Dot(normal, direction);
@@ -302,7 +314,7 @@ internal sealed class DynamicLightSampler
             return Vector3.Zero;
         }
 
-        if (IsOccluded(rays, hit.Position, direction, distance))
+        if (IsOccluded(rays, hit.Position, direction, distance, seed))
         {
             return Vector3.Zero;
         }
@@ -317,23 +329,24 @@ internal sealed class DynamicLightSampler
             Vector3 diffuse = color * (Vector3.One - fresnel) * ((1f - material.Metallic) / MathF.PI);
             brdf = Vector3.Lerp(brdf, diffuse, reflectionWeight);
         }
-        return emitterMaterial.Emission * brdf *
+        return emission * brdf *
             (float)(surfaceCosine / lightPdf);
     }
 
-    private static Vector3 SamplePoint(
+    private static Vector3 SampleLocal(
         IRayScene rays,
         in RayHit hit,
         Vector3 normal,
         Vector3 view,
         Vector3 color,
         PathMaterial material,
-        PointLight light,
-        double selectionProbability)
+        in PathLight light,
+        double selectionProbability,
+        uint seed)
     {
         Vector3 delta = light.Position - hit.Position;
         float distance = delta.Length();
-        if (!(distance > 0f) || !float.IsFinite(distance) || distance >= light.Range)
+        if (!(distance > 0f) || !float.IsFinite(distance))
         {
             return Vector3.Zero;
         }
@@ -345,13 +358,8 @@ internal sealed class DynamicLightSampler
             return Vector3.Zero;
         }
 
-        float attenuation = EvaluateAttenuation(
-            light.PhotometryMode,
-            distance,
-            light.Range,
-            light.SourceRadiusMeters,
-            light.UseRangeAttenuation);
-        if (!(attenuation > 0f))
+        Vector3 irradiance = light.Irradiance(direction, distance);
+        if (irradiance == Vector3.Zero)
         {
             return Vector3.Zero;
         }
@@ -362,79 +370,12 @@ internal sealed class DynamicLightSampler
             return Vector3.Zero;
         }
 
-        if (IsOccluded(rays, hit.Position, direction, distance))
+        if (light.CastShadows && IsOccluded(rays, hit.Position, direction, distance, seed))
         {
             return Vector3.Zero;
         }
 
-        Vector3 radiance = EvaluateLightColor(light.Color, light.PhotometryMode, light.Intensity) *
-                           (light.Intensity * attenuation);
-        return radiance * new Vector3(bsdf.x, bsdf.y, bsdf.z) *
-            (cosine / (float)selectionProbability);
-    }
-
-    private static Vector3 SampleSpot(
-        IRayScene rays,
-        in RayHit hit,
-        Vector3 normal,
-        Vector3 view,
-        Vector3 color,
-        PathMaterial material,
-        SpotLight light,
-        double selectionProbability)
-    {
-        Vector3 delta = light.Position - hit.Position;
-        float distance = delta.Length();
-        if (!(distance > 0f) || !float.IsFinite(distance) || distance >= light.Range)
-        {
-            return Vector3.Zero;
-        }
-
-        Vector3 direction = delta / distance;
-        float cosine = Vector3.Dot(normal, direction);
-        if (!(cosine > 0f))
-        {
-            return Vector3.Zero;
-        }
-
-        Vector3 spotDirection = NormalizeOrZero(light.Direction);
-        if (spotDirection == Vector3.Zero)
-        {
-            return Vector3.Zero;
-        }
-
-        float coneCosine = Vector3.Dot(-direction, spotDirection);
-        float cone = SmoothStep(light.OuterCosAngle, light.InnerCosAngle, coneCosine);
-        if (!(cone > 0f))
-        {
-            return Vector3.Zero;
-        }
-
-        float attenuation = EvaluateAttenuation(
-            light.PhotometryMode,
-            distance,
-            light.Range,
-            light.SourceRadiusMeters,
-            light.UseRangeAttenuation);
-        if (!(attenuation > 0f))
-        {
-            return Vector3.Zero;
-        }
-
-        Float4 bsdf = EvaluateBsdf(normal, view, direction, color, material);
-        if (!(bsdf.w > 0f) || !float.IsFinite(bsdf.w))
-        {
-            return Vector3.Zero;
-        }
-
-        if (IsOccluded(rays, hit.Position, direction, distance))
-        {
-            return Vector3.Zero;
-        }
-
-        Vector3 radiance = EvaluateLightColor(light.Color, light.PhotometryMode, light.Intensity) *
-                           (light.Intensity * attenuation * cone);
-        return radiance * new Vector3(bsdf.x, bsdf.y, bsdf.z) *
+        return irradiance * new Vector3(bsdf.x, bsdf.y, bsdf.z) *
             (cosine / (float)selectionProbability);
     }
 
@@ -444,15 +385,17 @@ internal sealed class DynamicLightSampler
         Vector3 direction,
         Vector3 color,
         PathMaterial material) =>
-        PathBsdf.Evaluate(
+        CharacterPathBsdf.Evaluate(
             ToFloat3(normal),
             ToFloat3(view),
             ToFloat3(direction),
             ToFloat3(color),
-            material.Metallic,
-            material.Roughness);
+            in material);
 
-    private static bool IsOccluded(IRayScene rays, Vector3 position, Vector3 direction, float distance)
+    private static bool IsOccluded(IRayScene rays, in RaySegment ray, uint seed) =>
+        rays is CoverageRayScene coverage ? coverage.Occluded(in ray, seed) : rays.Occluded(in ray);
+
+    private static bool IsOccluded(IRayScene rays, Vector3 position, Vector3 direction, float distance, uint seed)
     {
         if (!(distance > 2f * SurfaceBias))
         {
@@ -461,7 +404,7 @@ internal sealed class DynamicLightSampler
 
         // Trim both ends along the sampled segment. A normal offset can move the emitter inside it.
         var shadowRay = new RaySegment(position, direction, SurfaceBias, distance - SurfaceBias);
-        return rays.Occluded(in shadowRay);
+        return IsOccluded(rays, in shadowRay, seed);
     }
 
     private int SelectEntry(float value)
@@ -540,74 +483,17 @@ internal sealed class DynamicLightSampler
         }
     }
 
-    private static float EvaluateAttenuation(
-        LightPhotometryMode mode,
-        float distance,
-        float range,
-        float sourceRadius,
-        bool useRangeAttenuation)
-    {
-        if (mode == LightPhotometryMode.Physical)
-        {
-            float effectiveDistance = MathF.Max(distance, sourceRadius);
-            float attenuation = 1f / (effectiveDistance * effectiveDistance);
-            if (useRangeAttenuation)
-            {
-                float ratio = distance / range;
-                float fade = Math.Clamp(1f - ratio * ratio, 0f, 1f);
-                attenuation *= fade * fade;
-            }
-
-            return attenuation;
-        }
-
-        float legacyRatio = distance / range;
-        float legacyFade = Math.Clamp(1f - legacyRatio * legacyRatio, 0f, 1f);
-        return (legacyFade * legacyFade) / MathF.Max(distance * distance + 1f, 1f);
-    }
-
     internal static void ValidateLights(ReadOnlySpan<PointLight> points, ReadOnlySpan<SpotLight> spots)
     {
         foreach (ref readonly PointLight light in points)
         {
-            ValidateCommonLight(
-                light.Position,
-                light.Range,
-                light.Color,
-                light.Intensity,
-                light.PhotometryMode,
-                light.ColorTemperatureKelvin,
-                light.LightLinkMask,
-                light.IesProfile,
-                light.SourceRadiusMeters);
-            if (light.UseRangeAttenuation && light.PhotometryMode != LightPhotometryMode.Physical)
-            {
-                throw new NotSupportedException("Range attenuation is supported only for physical point lights.");
-            }
+            ValidateCommonLight(light.Position, light.Range, light.Color, light.Intensity, light.PhotometryMode);
+            _ = PathLight.From(in light);
         }
 
         foreach (ref readonly SpotLight light in spots)
         {
-            ValidateCommonLight(
-                light.Position,
-                light.Range,
-                light.Color,
-                light.Intensity,
-                light.PhotometryMode,
-                light.ColorTemperatureKelvin,
-                light.LightLinkMask,
-                light.IesProfile,
-                light.SourceRadiusMeters);
-            if (light.Cookie is not null)
-            {
-                throw new NotSupportedException("Spot-light cookies are not supported by the dynamic path sampler.");
-            }
-
-            if (light.UseRangeAttenuation && light.PhotometryMode != LightPhotometryMode.Physical)
-            {
-                throw new NotSupportedException("Range attenuation is supported only for physical spot lights.");
-            }
-
+            ValidateCommonLight(light.Position, light.Range, light.Color, light.Intensity, light.PhotometryMode);
             if (!IsFinite(light.Direction) ||
                 light.Direction.LengthSquared() <= 1e-20f ||
                 !(light.InnerCosAngle is >= -1f and <= 1f) ||
@@ -616,6 +502,7 @@ internal sealed class DynamicLightSampler
             {
                 throw new ArgumentException("Spot lights require a finite direction and ordered cosine cone angles.", nameof(spots));
             }
+            _ = PathLight.From(in light);
         }
     }
 
@@ -624,11 +511,7 @@ internal sealed class DynamicLightSampler
         float range,
         Vector3 color,
         float intensity,
-        LightPhotometryMode photometryMode,
-        float colorTemperatureKelvin,
-        ushort lightLinkMask,
-        LightProfile? profile,
-        float sourceRadius)
+        LightPhotometryMode photometryMode)
     {
         if (!IsFinite(position) || !IsFinite(color) ||
             color.X < 0f || color.Y < 0f || color.Z < 0f ||
@@ -641,24 +524,6 @@ internal sealed class DynamicLightSampler
         if (photometryMode is not LightPhotometryMode.Legacy and not LightPhotometryMode.Physical)
         {
             throw new NotSupportedException($"Photometry mode {photometryMode} is not supported by the dynamic path sampler.");
-        }
-
-        if (colorTemperatureKelvin != 0f || profile is not null || lightLinkMask != 0)
-        {
-            throw new NotSupportedException("Color temperature, light profiles, and light linking are not supported by the dynamic path sampler.");
-        }
-
-        if (photometryMode == LightPhotometryMode.Physical &&
-            (!(sourceRadius >= 1e-18f) || !float.IsFinite(sourceRadius)))
-        {
-            throw new ArgumentException("Physical local lights require a finite positive source radius.");
-        }
-
-        if (photometryMode == LightPhotometryMode.Physical &&
-            intensity > 0f &&
-            !(Luminance(color) > 0d))
-        {
-            throw new ArgumentException("Physical local lights with positive intensity require positive-luminance color.");
         }
     }
 
@@ -677,27 +542,6 @@ internal sealed class DynamicLightSampler
     private static double Luminance(Vector3 color) =>
         Math.Max(0d, 0.2126d * color.X + 0.7152d * color.Y + 0.0722d * color.Z);
 
-    private static Vector3 EvaluateLightColor(Vector3 color, LightPhotometryMode mode, float intensity)
-    {
-        if (mode != LightPhotometryMode.Physical)
-        {
-            return color;
-        }
-
-        if (intensity == 0f && color == Vector3.Zero)
-        {
-            return Vector3.Zero;
-        }
-
-        return Photometry.NormalizeChromaticityToUnitLuminance(color);
-    }
-
-    private static float SmoothStep(float edge0, float edge1, float value)
-    {
-        float t = Math.Clamp((value - edge0) / (edge1 - edge0), 0f, 1f);
-        return t * t * (3f - 2f * t);
-    }
-
     private static Float3 ToFloat3(Vector3 value) => new(value.X, value.Y, value.Z);
 
     private static Vector3 NormalizeOrZero(Vector3 value)
@@ -714,8 +558,7 @@ internal sealed class DynamicLightSampler
     private enum LightKind : byte
     {
         Triangle,
-        Point,
-        Spot
+        Local
     }
 
     private readonly record struct LightEntry(LightKind Kind, int Index, double Power);

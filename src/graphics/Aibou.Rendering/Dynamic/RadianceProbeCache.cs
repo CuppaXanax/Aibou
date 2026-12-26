@@ -258,7 +258,7 @@ internal sealed class RadianceProbeCache
         return best;
     }
 
-    private bool IsVisible(CpuRayScene rays, in Probe probe, Vector3 position, Vector3 normal)
+    private bool IsVisible(CoverageRayScene rays, in Probe probe, Vector3 position, Vector3 normal)
     {
         Vector3 from = probe.Position + probe.Normal * _surfaceBias;
         Vector3 to = position + normal * _surfaceBias;

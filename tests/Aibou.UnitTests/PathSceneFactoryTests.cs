@@ -52,7 +52,7 @@ public sealed class PathSceneFactoryTests
     }
 
     [Fact]
-    public void FromSnapshot_RejectsTexturesAndUnsupportedSnapshotInstances()
+    public void FromSnapshot_SamplesTexturesAndRejectsCustomShaders()
     {
         using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
         AssetHandle<AibouMesh> mesh = content.RegisterMesh(CreateMesh());
@@ -60,7 +60,7 @@ public sealed class PathSceneFactoryTests
         {
             Width = 1,
             Height = 1,
-            RgbaPixels = [255, 255, 255, 255],
+            RgbaPixels = [255, 0, 0, 255],
             GenerateMips = false
         });
         AssetHandle<AibouMaterial> texturedMaterial = content.RegisterMaterial(new AibouMaterial
@@ -75,8 +75,8 @@ public sealed class PathSceneFactoryTests
         var texturedSnapshot = new RaySceneSnapshot();
         texturedSnapshot.Extract(texturedScene, content);
 
-        Assert.Throws<NotSupportedException>(() =>
-            PathSceneFactory.FromSnapshot(texturedSnapshot, content, ReadOnlySpan<AreaLight>.Empty, Vector3.Zero));
+        PathScene textured = PathSceneFactory.FromSnapshot(texturedSnapshot, content, ReadOnlySpan<AreaLight>.Empty, Vector3.Zero);
+        Assert.Equal(Vector3.UnitX, textured.Resolve(0, new Vector2(0.5f), Vector4.One).BaseColor);
 
         AssetHandle<AibouMaterial> customMaterial = content.RegisterMaterial(new AibouMaterial
         {
@@ -89,6 +89,39 @@ public sealed class PathSceneFactoryTests
 
         Assert.Throws<NotSupportedException>(() =>
             PathSceneFactory.FromSnapshot(customSnapshot, content, ReadOnlySpan<AreaLight>.Empty, Vector3.Zero));
+
+        // The lenient path used by dynamic lighting keeps the instance and says what it replaced.
+        customSnapshot.Extract(customScene, content, null, null, approximate: true);
+        List<string> fallbacks = [];
+        PathScene lenient = PathSceneFactory.FromSnapshot(
+            customSnapshot, content, ReadOnlySpan<AreaLight>.Empty, Vector3.Zero, fallbacks);
+        Assert.Equal(1, customSnapshot.ApproximateInstances);
+        Assert.NotEqual(0, lenient.Triangles.Length);
+        Assert.Contains(fallbacks, message => message.Contains("stock shader", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void FromSnapshot_ConvertsToonAndUnlitModels()
+    {
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        AssetHandle<AibouMesh> mesh = content.RegisterMesh(CreateMesh());
+        var color = new Dictionary<string, Vector4>(StringComparer.OrdinalIgnoreCase)
+        {
+            [MaterialParameterNames.BaseColor] = new Vector4(0.2f, 0.4f, 0.6f, 1f)
+        };
+        var scene = new RenderScene(2);
+        scene.AddInstance(mesh, content.RegisterMaterial(new AibouMaterial { ShaderTemplate = "Aibou/MToon", Vectors = color }), Matrix4x4.Identity);
+        scene.AddInstance(mesh, content.RegisterMaterial(new AibouMaterial { ShaderTemplate = "Aibou/Unlit", Vectors = color }), Matrix4x4.Identity);
+        var snapshot = new RaySceneSnapshot();
+        snapshot.Extract(scene, content);
+
+        PathScene path = PathSceneFactory.FromSnapshot(snapshot, content, [], Vector3.Zero);
+        int last = path.Triangles.Length - 1;
+
+        Assert.Equal(PathShadingModel.Toon, path.Material(0).Model);
+        PathMaterial unlit = path.Resolve(last, Vector2.Zero, Vector4.One);
+        Assert.Equal(Vector3.Zero, unlit.BaseColor);
+        Assert.Equal(new Vector3(0.2f, 0.4f, 0.6f), unlit.Emission);
     }
 
     [Fact]

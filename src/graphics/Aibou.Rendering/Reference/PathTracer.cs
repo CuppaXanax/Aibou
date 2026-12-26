@@ -48,7 +48,7 @@ public sealed class PathTracer : IDisposable
         _maxBounces = maxBounces;
         _seed = seed;
         var hash = new PathFingerprint();
-        hash.Add(1u); // Transport revision: bump when sampling or shading changes.
+        hash.Add(2u); // Transport revision: bump when sampling or shading changes.
         hash.Add(scene.Fingerprint);
         hash.Add(camera.Fingerprint());
         hash.Add((uint)width);
@@ -77,14 +77,6 @@ public sealed class PathTracer : IDisposable
         if (scene.Triangles.IsEmpty)
         {
             throw new NotSupportedException("GPU path tracing requires nonempty geometry.");
-        }
-
-        foreach (ref readonly RayTriangle t in scene.Triangles)
-        {
-            if (t.Surface.AlphaCutoff > 0f || t.A.Color != t.B.Color || t.A.Color != t.C.Color)
-            {
-                throw new NotSupportedException("GPU paths require opaque surfaces with constant vertex color per triangle.");
-            }
         }
 
         _rays = new RaySegment[count];

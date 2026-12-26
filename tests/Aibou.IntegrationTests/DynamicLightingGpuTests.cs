@@ -313,7 +313,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             device.WaitIdle();
             Assert.True(lighting.GpuHistoryAvailable);
             ulong expectedResidentBytes = (ulong)width * (ulong)height * 48UL + CameraBytes + 1_638_400UL +
-                ((ulong)referenceScene.Triangles.Length * 9UL + (ulong)referenceScene.Emitters.Length) * 16UL +
+                ((ulong)referenceScene.Triangles.Length * 9UL + (ulong)referenceScene.MaterialEntries.Length * 8UL + (ulong)referenceScene.Emitters.Length) * 16UL +
                 (ulong)referenceScene.Triangles.Length * 3UL * 16UL;
             Assert.Equal(expectedResidentBytes, lighting.GpuResidentBytes);
             Assert.Equal(width, renderer.CapturedHdrWidth);
@@ -527,7 +527,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             Assert.True(lighting.GpuHistoryAvailable);
             Assert.False(lighting.HistoryAcceptanceCountAvailable);
             ulong expectedResidentBytes = (ulong)ProductionWidth * ProductionHeight * 48UL + CameraBytes + 1_638_400UL +
-                ((ulong)extractedScene.Triangles.Length * 9UL + (ulong)extractedScene.Emitters.Length) * 16UL +
+                ((ulong)extractedScene.Triangles.Length * 9UL + (ulong)extractedScene.MaterialEntries.Length * 8UL + (ulong)extractedScene.Emitters.Length) * 16UL +
                 (ulong)extractedScene.Triangles.Length * 3UL * 16UL;
             Assert.Equal(expectedResidentBytes, lighting.GpuResidentBytes);
             Assert.True(gpuFrameCount >= measuredFrames - 8,

@@ -4,6 +4,7 @@ using Aibou.Rendering.Dynamic;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Rays;
+using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Passes;
@@ -17,6 +18,9 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private readonly IRhiDevice _device;
     private readonly IRhiRayTracingCapability? _rayTracing;
     private readonly GpuRadianceCacheResources _radianceCache;
+    private readonly PathTextureSet _textures;
+    private readonly List<PathLight> _lights = [];
+    private readonly List<LightProfile> _profiles = [];
     private readonly Vector4[] _cameraData = new Vector4[checked((int)CameraDataVectorCount)];
     private readonly RhiBufferHandle[] _cameraBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private Vector4[] _lightDataScratch = [];
@@ -41,6 +45,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private ulong _geometryRevision = ulong.MaxValue;
     private uint _triangleCount;
     private uint _emitterCount;
+    private uint _emitterOffset;
     private uint _bvhNodeCount;
     private uint _historyCount;
     private uint _width;
@@ -58,6 +63,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         _device = device;
         _rayTracing = rayTracing;
         _radianceCache = new GpuRadianceCacheResources(device);
+        _textures = new PathTextureSet(device);
     }
 
     internal uint TlasIndex => _rayTracing is { } rayTracing && _tlas.IsValid
@@ -75,7 +81,8 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     internal uint HistoryGeometryOutputIndex => _device.GetBindlessUavIndex(_historyGeometry[1u - _historyIndex]).Index;
     internal uint HistoryCount => _historyCount;
     internal ulong ExplicitResidentBytes =>
-        _sceneDataBytes + _geometryBufferBytes + _bvhBufferBytes + _cameraBufferBytes + _historyTextureBytes + _radianceCache.ResidentBytes;
+        _sceneDataBytes + _geometryBufferBytes + _bvhBufferBytes + _cameraBufferBytes + _historyTextureBytes + _radianceCache.ResidentBytes +
+        _textures.ResidentBytes;
 
     internal void EnsureScene(
         RenderGraphContext context,
@@ -105,10 +112,13 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         uint triangleCount = checked((uint)triangles.Length);
         _triangleCount = triangleCount;
         _emitterCount = checked((uint)scene.Emitters.Length);
-        PointDataOffset = checked(triangleCount * 9u + (uint)scene.Emitters.Length);
-        SpotDataOffset = checked(PointDataOffset + (uint)points.Length * 2u);
+        _emitterOffset = checked((uint)PathSceneData.EmitterOffset(scene));
+        PointDataOffset = checked((uint)PathSceneData.VectorCount(scene));
+        SpotDataOffset = checked(PointDataOffset + PointCount * PathLightModule.LightStride);
+        int profileOffset = checked((int)(SpotDataOffset + SpotCount * PathLightModule.LightStride));
+        CollectLights(points, spots);
         int staticDataCount = checked((int)PointDataOffset);
-        int dataCount = Math.Max(checked((int)SpotDataOffset + spots.Length * 4), 1);
+        int dataCount = Math.Max(checked(profileOffset + _profiles.Count * PathLight.ProfileVectors), 1);
         bool canUpdateLightsOnly = !geometryChanged && _data.IsValid && dataCount == _dataVectorCapacity;
         if (_staticSceneData.Length < staticDataCount)
         {
@@ -138,38 +148,20 @@ internal sealed class DynamicLightingGpuResources : IDisposable
 
         if (geometryChanged)
         {
-            for (int i = 0; i < triangles.Length; i++)
+            PathSceneData.Validate(scene);
+            PathSceneData.WriteTriangles(_staticSceneData, scene);
+            PathSceneData.WriteMaterials(_staticSceneData, scene, _textures, context.Renderer.Uploader);
+            _textures.Trim(scene.MaterialEntries);
+            for (int i = 0; buildHardwareGeometry && i < triangles.Length; i++)
             {
-                RayTriangle triangle = triangles[i];
-                triangle.Validate();
-                if (triangle.Surface.Alpha != 1f || triangle.Surface.AlphaCutoff != 0f ||
-                    triangle.Surface.Texture is not null ||
-                    triangle.A.Color.W != 1f || triangle.B.Color.W != 1f || triangle.C.Color.W != 1f ||
-                    triangle.A.Color != triangle.B.Color || triangle.A.Color != triangle.C.Color)
-                {
-                    throw new NotSupportedException(
-                        $"GPU dynamic transport requires opaque triangles with constant vertex color; triangle {i} is unsupported.");
-                }
-
-                PathMaterial material = scene.Material(i);
-                ValidateMaterial(material, i);
-                PackTriangle(_staticSceneData.AsSpan(i * 9, 9), triangle, material);
-                if (buildHardwareGeometry)
-                {
-                    int vertex = i * 3;
-                    positions[vertex] = triangle.A.Position;
-                    positions[vertex + 1] = triangle.B.Position;
-                    positions[vertex + 2] = triangle.C.Position;
-                    indices[vertex] = (uint)vertex;
-                    indices[vertex + 1] = (uint)vertex + 1u;
-                    indices[vertex + 2] = (uint)vertex + 2u;
-                }
-            }
-
-            ReadOnlySpan<int> emitters = scene.Emitters;
-            for (int i = 0; i < emitters.Length; i++)
-            {
-                _staticSceneData[triangles.Length * 9 + i] = new Vector4(emitters[i], 0f, 0f, 0f);
+                ref readonly RayTriangle triangle = ref triangles[i];
+                int vertex = i * 3;
+                positions[vertex] = triangle.A.Position;
+                positions[vertex + 1] = triangle.B.Position;
+                positions[vertex + 2] = triangle.C.Position;
+                indices[vertex] = (uint)vertex;
+                indices[vertex + 1] = (uint)vertex + 1u;
+                indices[vertex + 2] = (uint)vertex + 2u;
             }
         }
 
@@ -182,7 +174,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             }
 
             Span<Vector4> lightData = _lightDataScratch;
-            WriteLightData(lightData, points, spots);
+            WriteLightData(lightData, profileOffset);
             if (lightData.Length > 0)
             {
                 _device.UploadBufferData<Vector4>(
@@ -198,7 +190,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
 
             Span<Vector4> data = _uploadDataScratch.AsSpan(0, dataCount);
             _staticSceneData.AsSpan(0, staticDataCount).CopyTo(data);
-            WriteLightData(data.Slice(staticDataCount), points, spots);
+            WriteLightData(data.Slice(staticDataCount), profileOffset);
             if (!_data.IsValid || _dataVectorCapacity < dataCount)
             {
                 DestroySceneData();
@@ -280,24 +272,49 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         _scene = scene;
         _historyCount = 0;
 
-        void WriteLightData(Span<Vector4> destination, ReadOnlySpan<PointLight> pointLights,
-            ReadOnlySpan<SpotLight> spotLights)
+        void WriteLightData(Span<Vector4> destination, int firstProfile)
         {
-            for (int i = 0; i < pointLights.Length; i++)
+            const int stride = (int)PathLightModule.LightStride;
+            for (int i = 0; i < _lights.Count; i++)
             {
-                PointLight light = pointLights[i];
-                int offset = i * 2;
-                destination[offset] = new Vector4(light.Position, light.Range);
-                destination[offset + 1] = new Vector4(light.Color, light.Intensity);
+                PathLight light = _lights[i];
+                light.Pack(destination.Slice(i * stride, stride), ProfileSlot(light.Cookie), ProfileSlot(light.Ies));
             }
-            for (int i = 0; i < spotLights.Length; i++)
+            for (int i = 0; i < _profiles.Count; i++)
             {
-                SpotLight light = spotLights[i];
-                int offset = checked(pointLights.Length * 2 + i * 4);
-                destination[offset] = new Vector4(light.Position, light.Range);
-                destination[offset + 1] = new Vector4(light.Direction, light.InnerCosAngle);
-                destination[offset + 2] = new Vector4(light.Color, light.Intensity);
-                destination[offset + 3] = new Vector4(light.OuterCosAngle, light.SourceRadiusMeters, 0f, 0f);
+                PathLight.PackProfile(destination[(_lights.Count * stride + i * PathLight.ProfileVectors)..], _profiles[i]);
+            }
+
+            int ProfileSlot(LightProfile? profile) =>
+                profile is null ? 0 : checked(firstProfile + _profiles.IndexOf(profile) * PathLight.ProfileVectors);
+        }
+    }
+
+    private void CollectLights(ReadOnlySpan<PointLight> points, ReadOnlySpan<SpotLight> spots)
+    {
+        _lights.Clear();
+        _profiles.Clear();
+        foreach (ref readonly PointLight point in points)
+        {
+            Add(PathLight.From(in point));
+        }
+        foreach (ref readonly SpotLight spot in spots)
+        {
+            Add(PathLight.From(in spot));
+        }
+
+        void Add(in PathLight light)
+        {
+            _lights.Add(light);
+            AddProfile(light.Cookie);
+            AddProfile(light.Ies);
+        }
+
+        void AddProfile(LightProfile? profile)
+        {
+            if (profile is not null && !_profiles.Contains(profile))
+            {
+                _profiles.Add(profile);
             }
         }
     }
@@ -367,7 +384,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         if (lighting.SunLight is { } sun &&
             DynamicLightSampler.TryEvaluateSun(sun, out Vector3 sunToward, out Vector3 sunIrradiance))
         {
-            _cameraData[14] = new Vector4(sunToward, 1f);
+            _cameraData[14] = new Vector4(sunToward, sun.CastsShadows ? 1f : 2f);
             _cameraData[15] = new Vector4(sunIrradiance, debugMode);
         }
         else
@@ -389,6 +406,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             BvhNodeCount = _bvhNodeCount,
             TriangleCount = _triangleCount,
             EmitterCount = _emitterCount,
+            EmitterOffset = _emitterOffset,
             MaxBounces = 4u,
             Environment = new Vector4(lighting.CurrentScene?.Environment ?? Vector3.Zero, 1f),
             CameraDriven = 1u,
@@ -688,9 +706,6 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         }
     }
 
-    private static void PackTriangle(Span<Vector4> data, in RayTriangle triangle, in PathMaterial material) =>
-        PathTrianglePacking.PackTriangle(data, in triangle, in material);
-
     internal static void StoreMatrix(Span<Vector4> vectors, Matrix4x4 matrix)
     {
         vectors[0] = new Vector4(matrix.M11, matrix.M12, matrix.M13, matrix.M14);
@@ -699,22 +714,13 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         vectors[3] = new Vector4(matrix.M41, matrix.M42, matrix.M43, matrix.M44);
     }
 
-    private static void ValidateMaterial(PathMaterial material, int triangleIndex)
-    {
-        if (!float.IsFinite(material.BaseColor.X + material.BaseColor.Y + material.BaseColor.Z) ||
-            !float.IsFinite(material.Emission.X + material.Emission.Y + material.Emission.Z) ||
-            !float.IsFinite(material.Metallic) || !float.IsFinite(material.Roughness))
-        {
-            throw new ArgumentException($"Triangle {triangleIndex} has non-finite path material values.");
-        }
-    }
-
     public void Dispose()
     {
         DestroyGeometryResources();
         DestroySceneData();
         DestroyHistoryResources();
         _radianceCache.Dispose();
+        _textures.Dispose();
         for (int i = 0; i < _cameraBuffers.Length; i++)
         {
             if (_cameraBuffers[i].IsValid)

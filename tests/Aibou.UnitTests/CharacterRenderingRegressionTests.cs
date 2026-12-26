@@ -377,22 +377,27 @@ public sealed class CharacterRenderingRegressionTests
     }
 
     [Fact]
-    public void PathTrianglePacking_PacksStandardAndCharacterProfiles_PreservingNineVectorStride()
+    public void PathTrianglePacking_SeparatesTriangleReferencesFromMaterialPayload()
     {
         static RayVertex V(float x, float y, float z) =>
             new(new Vector3(x, y, z), Vector3.UnitZ, Vector4.UnitX, Vector2.Zero, Vector4.One);
 
         RayTriangle tri = new(1, 0, V(0f, 0f, 0f), V(1f, 0f, 0f), V(0f, 1f, 0f), new RaySurface(1));
-        Span<Vector4> packed = stackalloc Vector4[9];
+        Span<Vector4> geometry = stackalloc Vector4[9];
+        PathTrianglePacking.PackTriangle(geometry, in tri, materialIndex: 5, needsCoverage: true);
+        uint header = (uint)geometry[0].W;
+        Assert.Equal(5u, header >> PathSurfaceModule.MaterialIndexShift);
+        Assert.Equal(PathSurfaceModule.CoverageFlag, header & PathSurfaceModule.CoverageFlag);
+        Span<Vector4> packed = stackalloc Vector4[8];
 
         var standard = new PathMaterial(1, new Vector3(0.5f, 0.5f, 0.5f), Metallic: 0.1f, Roughness: 0.45f);
-        PathTrianglePacking.PackTriangle(packed, in tri, in standard);
-        Assert.Equal(0f, packed[3].W);
-        Assert.Equal(0f, packed[4].W);
-        Assert.Equal(0f, packed[5].W);
-        Assert.Equal(0f, packed[6].W);
-        Assert.Equal(1f, packed[7].W);
-        Assert.Equal(new Vector3(0.5f, 0.5f, 0.5f), new Vector3(packed[6].X, packed[6].Y, packed[6].Z));
+        PathMaterialEntry standardEntry = new(standard, 1f, 0f, false, false, false, LightLinkMask: 6);
+        PathTrianglePacking.PackMaterial(packed, in standardEntry, new Vector4(0f, 3f, 0f, 0f));
+        Assert.Equal(Vector4.Zero, packed[3]);
+        Assert.Equal(new Vector4(0f, 3f, 0f, 0f), packed[4]);
+        Assert.Equal(1f, packed[5].W);
+        Assert.Equal(6f, packed[6].Z);
+        Assert.Equal(new Vector4(0.5f, 0.5f, 0.5f, 1f), packed[0]);
 
         CharacterSurfaceTransportDescriptor skinDesc = new()
         {
@@ -412,10 +417,10 @@ public sealed class CharacterRenderingRegressionTests
         {
             CharacterSurface = skinDesc
         };
-        PathTrianglePacking.PackTriangle(packed, in tri, in skinMat);
-        Assert.NotEqual(0u, BitConverter.SingleToUInt32Bits(packed[3].W));
-        Assert.Equal((uint)CharacterSurfaceKind.Skin, BitConverter.SingleToUInt32Bits(packed[3].W) & 0xFu);
-        Assert.Equal(0.85f, packed[7].W, 4);
+        PathMaterialEntry skinEntry = new(skinMat, 1f, 0f, false, false, false);
+        PathTrianglePacking.PackMaterial(packed, in skinEntry, Vector4.Zero);
+        Assert.Equal((uint)CharacterSurfaceKind.Skin, BitConverter.SingleToUInt32Bits(packed[3].X) & 0xFu);
+        Assert.Equal(0.85f, packed[5].W, 4);
     }
 
     [Fact]

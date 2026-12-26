@@ -5,6 +5,7 @@ using Aibou.Core.Deformation;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.VirtualGeometry;
 
 namespace Aibou.Rendering.Rays;
 
@@ -52,6 +53,15 @@ public sealed class RaySceneSnapshot
 
     internal AssetHandle<AibouMaterial> MaterialHandle(uint id) => _materialHandles[id];
 
+    internal bool TryGetMaterialHandle(uint id, out AssetHandle<AibouMaterial> handle) =>
+        _materialHandles.TryGetValue(id, out handle);
+
+    /// <summary>Gets the included instances whose shading or deformation is approximated.</summary>
+    internal int ApproximateInstances { get; private set; }
+
+    /// <summary>Gets the included virtual instances traced at reduced detail to respect the triangle budget.</summary>
+    internal int CoarseVirtualGeometry { get; private set; }
+
     /// <summary>Replaces this snapshot with ray-traceable geometry from <paramref name="scene"/>.</summary>
     /// <param name="scene">The live render scene to extract.</param>
     /// <param name="content">The content manager used to resolve mesh, material, and texture assets.</param>
@@ -61,13 +71,28 @@ public sealed class RaySceneSnapshot
         RenderScene scene,
         IContentManager content,
         IDeformationProvider? deformationProvider = null,
-        MaterialRegistry? materialRegistry = null)
+        MaterialRegistry? materialRegistry = null) =>
+        Extract(scene, content, deformationProvider, materialRegistry, approximate: false);
+
+    /// <summary>Replaces this snapshot, optionally including instances that rays can only approximate.</summary>
+    /// <remarks>
+    /// An approximating extraction keeps custom, displaced and rest-pose instances as flagged stock surfaces so they
+    /// still occlude and bounce light, and keeps alpha-blended surfaces as partial coverage.
+    /// </remarks>
+    internal void Extract(
+        RenderScene scene,
+        IContentManager content,
+        IDeformationProvider? deformationProvider,
+        MaterialRegistry? materialRegistry,
+        bool approximate)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(content);
 
         _triangleCount = 0;
         _unsupportedCount = 0;
+        ApproximateInstances = 0;
+        CoarseVirtualGeometry = 0;
         _materialHandles.Clear();
         try
         {
@@ -90,104 +115,26 @@ public sealed class RaySceneSnapshot
                     AddUnsupported(instance.Id, instance.Material.Id, RaySceneUnsupportedReason.MissingMesh);
                     continue;
                 }
-                if (!instance.Material.IsValid)
-                {
-                    AddUnsupported(instance.Id, instance.Material.Id, RaySceneUnsupportedReason.InvalidMaterialHandle);
-                    continue;
-                }
-                if (!content.TryGetMaterial(instance.Material, out AibouMaterial? material) || material is null)
-                {
-                    AddUnsupported(instance.Id, instance.Material.Id, RaySceneUnsupportedReason.MissingMaterial);
-                    continue;
-                }
 
-                RaySceneUnsupportedReason? unsupportedReason =
-                    GetUnsupportedMaterialReason(instance.Material, material, content, materialRegistry);
-                if (unsupportedReason.HasValue)
+                AddInstance(instance.Id, mesh, instance.Material, in instance.WorldMatrix, instance.Deformation,
+                    content, deformationProvider, materialRegistry, approximate, instance.LightLinkMask);
+            }
+
+            Span<VirtualGeometrySceneInstance> virtualInstances = scene.GetVirtualGeometryInstancesSpan();
+            for (int i = 0; i < virtualInstances.Length; i++)
+            {
+                ref readonly VirtualGeometrySceneInstance instance = ref virtualInstances[i];
+                if (!instance.Active)
                 {
-                    AddUnsupported(instance.Id, instance.Material.Id, unsupportedReason.Value);
                     continue;
                 }
 
-                if (material.BlendMode != MaterialBlendMode.Opaque)
+                VirtualGeometryRayProxy proxy = VirtualGeometryRayProxy.For(instance.Mesh);
+                if (AddInstance(VirtualInstanceId(instance.Id), proxy.Mesh, instance.Material, in instance.WorldMatrix,
+                        instance.Deformation, content, deformationProvider, materialRegistry, approximate, instance.LightLinkMask) &&
+                    !proxy.IsLeafCut)
                 {
-                    AddUnsupported(instance.Id, instance.Material.Id, RaySceneUnsupportedReason.TransparentBlendMode);
-                    continue;
-                }
-                if (material.CullMode == MaterialCullMode.Front)
-                {
-                    AddUnsupported(instance.Id, instance.Material.Id, RaySceneUnsupportedReason.UnsupportedCullMode);
-                    continue;
-                }
-
-                RayAlphaTexture? alphaTexture = null;
-                AssetHandle<AibouTexture> textureHandle = material.GetTexture(MaterialParameterNames.BaseColor);
-                if (textureHandle.IsValid)
-                {
-                    if (!content.TryGetTexture(textureHandle, out AibouTexture? texture) || texture is null)
-                    {
-                        AddUnsupported(instance.Id, instance.Material.Id, RaySceneUnsupportedReason.MissingBaseColorTexture);
-                        continue;
-                    }
-
-                    if (!TryGetAlphaTexture(textureHandle, texture, content, out alphaTexture))
-                    {
-                        AddUnsupported(instance.Id, instance.Material.Id, RaySceneUnsupportedReason.UnsupportedBaseColorTexture);
-                        continue;
-                    }
-                }
-
-                DeformationFrameData deformation = default;
-                bool hasDeformation = false;
-                if (instance.Deformation.IsValid)
-                {
-                    if (deformationProvider is null ||
-                        !deformationProvider.TryGetDeformation(instance.Deformation, out deformation))
-                    {
-                        AddUnsupported(instance.Id, instance.Material.Id, RaySceneUnsupportedReason.MissingDeformation);
-                        continue;
-                    }
-
-                    hasDeformation = true;
-                }
-
-                Vector4 baseColor = material.GetVector(MaterialParameterNames.BaseColor, Vector4.One);
-                if (!IsUnitInterval(baseColor.W) || !IsUnitInterval(material.AlphaCutoff))
-                {
-                    throw new InvalidDataException("Stock ray surface alpha and alpha cutoff must be finite values in [0, 1].");
-                }
-
-                _materialHandles[instance.Material.Id] = instance.Material;
-                var surface = new RaySurface(
-                    instance.Material.Id,
-                    baseColor.W,
-                    material.AlphaCutoff,
-                    material.DoubleSided || material.CullMode is null or MaterialCullMode.None,
-                    alphaTexture);
-                if (hasDeformation)
-                {
-                    EnsurePosedVertexCapacity(mesh.Vertices.Length);
-                    RayGeometryPose.WritePosedVertices(mesh, in deformation, _posedVertices);
-                    int count = mesh.Indices.Length / 3;
-                    EnsureTriangleCapacity(checked(_triangleCount + count));
-                    _triangleCount += RayGeometry.WriteTriangles(
-                        mesh,
-                        in instance.WorldMatrix,
-                        instance.Id,
-                        in surface,
-                        _triangles.AsSpan(_triangleCount, count),
-                        _posedVertices.AsSpan(0, mesh.Vertices.Length));
-                }
-                else
-                {
-                    int count = mesh.Indices.Length / 3;
-                    EnsureTriangleCapacity(checked(_triangleCount + count));
-                    _triangleCount += RayGeometry.WriteTriangles(
-                        mesh,
-                        in instance.WorldMatrix,
-                        instance.Id,
-                        in surface,
-                        _triangles.AsSpan(_triangleCount, count));
+                    CoarseVirtualGeometry++;
                 }
             }
 
@@ -201,6 +148,125 @@ public sealed class RaySceneSnapshot
         }
     }
 
+    /// <summary>Maps a virtual-geometry instance to a ray instance ID, counting down from the top of the range.</summary>
+    internal static uint VirtualInstanceId(uint id) => uint.MaxValue - id;
+
+    private bool AddInstance(
+        uint id,
+        AibouMesh mesh,
+        AssetHandle<AibouMaterial> materialHandle,
+        in Matrix4x4 world,
+        DeformationHandle deformationHandle,
+        IContentManager content,
+        IDeformationProvider? deformationProvider,
+        MaterialRegistry? materialRegistry,
+        bool approximate,
+        ushort lightLinkMask)
+    {
+        if (!materialHandle.IsValid)
+        {
+            AddUnsupported(id, materialHandle.Id, RaySceneUnsupportedReason.InvalidMaterialHandle);
+            return false;
+        }
+        if (!content.TryGetMaterial(materialHandle, out AibouMaterial? material) || material is null)
+        {
+            AddUnsupported(id, materialHandle.Id, RaySceneUnsupportedReason.MissingMaterial);
+            return false;
+        }
+
+        bool approximateSurface = false;
+        RaySceneUnsupportedReason? unsupportedReason =
+            GetUnsupportedMaterialReason(materialHandle, material, content, materialRegistry);
+        if (unsupportedReason.HasValue)
+        {
+            if (!approximate)
+            {
+                AddUnsupported(id, materialHandle.Id, unsupportedReason.Value);
+                return false;
+            }
+            approximateSurface = true;
+        }
+
+        if (material.BlendMode != MaterialBlendMode.Opaque &&
+            !(approximate && material.BlendMode == MaterialBlendMode.AlphaBlend))
+        {
+            AddUnsupported(id, materialHandle.Id, RaySceneUnsupportedReason.TransparentBlendMode);
+            return false;
+        }
+        if (material.CullMode == MaterialCullMode.Front)
+        {
+            AddUnsupported(id, materialHandle.Id, RaySceneUnsupportedReason.UnsupportedCullMode);
+            return false;
+        }
+
+        RayAlphaTexture? alphaTexture = null;
+        AssetHandle<AibouTexture> textureHandle = material.GetTexture(MaterialParameterNames.BaseColor);
+        if (textureHandle.IsValid)
+        {
+            // Raster binds white in place of a missing texture, so an approximating extraction does too.
+            if (!content.TryGetTexture(textureHandle, out AibouTexture? texture) || texture is null)
+            {
+                if (!approximate)
+                {
+                    AddUnsupported(id, materialHandle.Id, RaySceneUnsupportedReason.MissingBaseColorTexture);
+                    return false;
+                }
+                approximateSurface = true;
+            }
+            else if (!TryGetAlphaTexture(textureHandle, texture, content, out alphaTexture) && !approximate)
+            {
+                AddUnsupported(id, materialHandle.Id, RaySceneUnsupportedReason.UnsupportedBaseColorTexture);
+                return false;
+            }
+        }
+
+        DeformationFrameData deformation = default;
+        bool hasDeformation = false;
+        if (deformationHandle.IsValid)
+        {
+            hasDeformation = deformationProvider is not null &&
+                deformationProvider.TryGetDeformation(deformationHandle, out deformation);
+            if (!hasDeformation && !approximate)
+            {
+                AddUnsupported(id, materialHandle.Id, RaySceneUnsupportedReason.MissingDeformation);
+                return false;
+            }
+            approximateSurface |= !hasDeformation;
+        }
+
+        Vector4 baseColor = material.GetVector(MaterialParameterNames.BaseColor, Vector4.One);
+        if (!IsUnitInterval(baseColor.W) || !IsUnitInterval(material.AlphaCutoff))
+        {
+            throw new InvalidDataException("Stock ray surface alpha and alpha cutoff must be finite values in [0, 1].");
+        }
+
+        _materialHandles[materialHandle.Id] = materialHandle;
+        var surface = new RaySurface(
+            materialHandle.Id,
+            baseColor.W,
+            material.AlphaCutoff,
+            material.DoubleSided || material.CullMode is null or MaterialCullMode.None,
+            alphaTexture)
+        {
+            Blended = material.BlendMode == MaterialBlendMode.AlphaBlend,
+            Approximate = approximateSurface,
+            LightLinkMask = lightLinkMask
+        };
+        ReadOnlySpan<AibouVertex> posed = default;
+        if (hasDeformation)
+        {
+            EnsurePosedVertexCapacity(mesh.Vertices.Length);
+            RayGeometryPose.WritePosedVertices(mesh, in deformation, _posedVertices);
+            posed = _posedVertices.AsSpan(0, mesh.Vertices.Length);
+        }
+
+        int count = RayGeometry.TriangleCount(mesh);
+        EnsureTriangleCapacity(checked(_triangleCount + count));
+        _triangleCount += RayGeometry.WriteTriangles(
+            mesh, in world, id, in surface, _triangles.AsSpan(_triangleCount, count), posed);
+        ApproximateInstances += approximateSurface ? 1 : 0;
+        return true;
+    }
     private static RaySceneUnsupportedReason? GetUnsupportedMaterialReason(
         AssetHandle<AibouMaterial> handle,
         AibouMaterial material,

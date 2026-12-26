@@ -41,7 +41,7 @@ public static class RayGeometry
             throw new ArgumentException("Surface alpha and cutoff must be finite values in [0, 1].", nameof(surface));
         }
 
-        int triangleCount = mesh.Indices.Length / 3;
+        int triangleCount = TriangleCount(mesh);
         if (destination.Length < triangleCount)
         {
             throw new ArgumentException("Destination must hold every source triangle.", nameof(destination));
@@ -79,6 +79,10 @@ public static class RayGeometry
 
         return triangleCount;
     }
+
+    /// <summary>Counts the triangles of the most detailed level, excluding the coarser levels that share the index buffer.</summary>
+    internal static int TriangleCount(AibouMesh mesh) =>
+        (mesh.Lods.Length > 0 ? checked((int)mesh.Lods[0].IndexCount) : mesh.Indices.Length) / 3;
 
     private static RayVertex TransformVertex(AibouVertex vertex, Matrix4x4 world, Matrix4x4 normalTransform, float parity)
     {

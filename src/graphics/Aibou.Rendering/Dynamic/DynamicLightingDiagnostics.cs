@@ -20,4 +20,11 @@ public readonly record struct DynamicLightingDiagnostics(
     int UnsupportedInstanceCount,
     ulong GpuResidentBytes,
     ulong SceneRevision,
-    ulong GeometryRevision);
+    ulong GeometryRevision)
+{
+    /// <summary>Instances kept in transport with stock shading or rest-pose geometry in place of what they author.</summary>
+    public int ApproximateInstanceCount { get; init; }
+
+    /// <summary>Virtual-geometry instances traced at reduced detail.</summary>
+    public int CoarseVirtualGeometryCount { get; init; }
+}

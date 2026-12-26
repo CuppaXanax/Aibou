@@ -2937,3 +2937,8 @@ Aibou.Rendering.Rays.RaySceneDiagnostics.RefitCount.get -> int
 Aibou.Rendering.Rays.RaySceneDiagnostics.RefitCount.init -> void
 Aibou.Rendering.Rays.RaySceneDiagnostics.BuildCount.get -> int
 Aibou.Rendering.Rays.RaySceneDiagnostics.BuildCount.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ApproximateInstanceCount.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ApproximateInstanceCount.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.CoarseVirtualGeometryCount.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.CoarseVirtualGeometryCount.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Fallbacks.get -> System.Collections.Generic.IReadOnlyCollection<string!>!

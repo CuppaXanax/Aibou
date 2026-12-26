@@ -1,8 +1,10 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Content;
+using Aibou.Content.Assets;
 using Aibou.Core.Deformation;
 using Aibou.Rendering.Lighting;
+using Aibou.Rendering.Materials;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.Shaders.Modules;
@@ -51,6 +53,11 @@ public sealed class DynamicLightingRenderer : IDisposable
     private AreaLight[] _boundAreaLights = [];
     private int _animatedTriangleCount;
     private int _unsupportedInstanceCount;
+    private int _approximateInstanceCount;
+    private int _coarseVirtualGeometryCount;
+    private ulong _boundContentFingerprint;
+    private readonly HashSet<string> _fallbacks = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _reportedFallbacks = new(StringComparer.Ordinal);
     private bool _disposed;
 
     /// <summary>Allocates reusable ray, lighting and reconstruction storage for one view.</summary>
@@ -142,6 +149,8 @@ public sealed class DynamicLightingRenderer : IDisposable
         _boundScene = null;
         _boundContent = null;
         _boundDeformationProvider = null;
+        _fallbacks.Clear();
+        _approximateInstanceCount = _coarseVirtualGeometryCount = 0;
         SetSceneCore(scene, points, spots, surfaces, sunLight);
     }
 
@@ -171,7 +180,9 @@ public sealed class DynamicLightingRenderer : IDisposable
         RefreshBoundScene(deformationProvider);
     }
 
-    internal void RefreshBoundScene(IDeformationProvider? fallbackDeformationProvider = null)
+    internal void RefreshBoundScene(
+        IDeformationProvider? fallbackDeformationProvider = null,
+        MaterialRegistry? materials = null)
     {
         if (_boundScene is not { } scene || _boundContent is not { } content)
         {
@@ -186,7 +197,8 @@ public sealed class DynamicLightingRenderer : IDisposable
         DirectionalLight sunLight = scene.SunLight;
         bool geometryChanged = _boundSceneVersion != scene.SceneVersion ||
             !AreaLightsEqual(_boundAreaLights, areaLights) ||
-            (animatedInstances > 0 && deformationFingerprint != _boundDeformationFingerprint);
+            (animatedInstances > 0 && deformationFingerprint != _boundDeformationFingerprint) ||
+            (CurrentScene is { } current && ComputeContentFingerprint(content, current) != _boundContentFingerprint);
         bool sunChanged = !_hasBoundSunLight || !SunLightEquals(_boundSunLight, sunLight);
         bool lightsChanged = sunChanged ||
             !PointLightsEqual(_boundPoints, points) ||
@@ -202,13 +214,18 @@ public sealed class DynamicLightingRenderer : IDisposable
         if (geometryChanged)
         {
             _boundSnapshot ??= new RaySceneSnapshot();
-            _boundSnapshot.Extract(scene, content, deformationProvider);
+            _boundSnapshot.Extract(scene, content, deformationProvider, materials, approximate: true);
             _unsupportedInstanceCount = _boundSnapshot.UnsupportedInstances.Length;
             _animatedTriangleCount = CountAnimatedTriangles(scene, content, deformationProvider);
-            pathScene = PathSceneFactory.FromSnapshot(_boundSnapshot, content, areaLights, _boundEnvironment);
+            _approximateInstanceCount = _boundSnapshot.ApproximateInstances;
+            _coarseVirtualGeometryCount = _boundSnapshot.CoarseVirtualGeometry;
+            _fallbacks.Clear();
+            pathScene = PathSceneFactory.FromSnapshot(_boundSnapshot, content, areaLights, _boundEnvironment, _fallbacks);
+            ReportFallbacks();
             _boundAreaLights = CopyToReusable(areaLights, _boundAreaLights);
             _boundSceneVersion = scene.SceneVersion;
             _boundDeformationFingerprint = deformationFingerprint;
+            _boundContentFingerprint = ComputeContentFingerprint(content, pathScene);
         }
         else if (pathScene is null)
         {
@@ -220,6 +237,43 @@ public sealed class DynamicLightingRenderer : IDisposable
         _boundSunLight = sunLight;
         _hasBoundSunLight = true;
         SetSceneCore(pathScene!, _boundPoints, _boundSpots, surfaces: null, sunLight);
+    }
+
+    private void ReportFallbacks()
+    {
+        foreach (string fallback in _fallbacks)
+        {
+            if (_reportedFallbacks.Add(fallback))
+            {
+                System.Diagnostics.Trace.TraceWarning("Dynamic lighting fallback: {0}", fallback);
+            }
+        }
+    }
+
+    private ulong ComputeContentFingerprint(IContentManager content, PathScene scene)
+    {
+        var hash = new PathFingerprint();
+        foreach (ref readonly PathMaterialEntry entry in scene.MaterialEntries)
+        {
+            PathMaterial material = entry.Material;
+            if (_boundSnapshot?.TryGetMaterialHandle(material.MaterialId, out AssetHandle<AibouMaterial> handle) == true)
+            {
+                hash.Add(content.GetMaterialVersion(handle));
+            }
+            Add(material.BaseTexture);
+            Add(material.NormalTexture);
+            Add(material.MetalRoughTexture);
+            Add(material.EmissiveTexture);
+        }
+        return hash.Value;
+
+        void Add(PathTexture? texture)
+        {
+            if (texture is not null)
+            {
+                hash.Add(content.GetTextureVersion(texture.Handle));
+            }
+        }
     }
 
     private static bool SunLightEquals(in DirectionalLight left, in DirectionalLight right) =>
@@ -466,7 +520,7 @@ public sealed class DynamicLightingRenderer : IDisposable
         for (int i = 0; i < _hits.Length; i++)
         {
             var ray = rays.Generate(i % Width, i / Width, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f);
-            if (!world.Rays.Trace(ray, out RayHit hit))
+            if (!world.Rays.TraceOpaque(ray, out RayHit hit))
             {
                 _hits[i] = default;
                 _shaded[i] = _pixels[i] = world.Scene.Environment;
@@ -588,7 +642,14 @@ public sealed class DynamicLightingRenderer : IDisposable
         UnsupportedInstanceCount: _unsupportedInstanceCount,
         GpuResidentBytes: _gpuResidentBytes,
         SceneRevision: _revision,
-        GeometryRevision: _geometryRevision);
+        GeometryRevision: _geometryRevision)
+    {
+        ApproximateInstanceCount = _approximateInstanceCount,
+        CoarseVirtualGeometryCount = _coarseVirtualGeometryCount
+    };
+
+    /// <summary>Gets what the bound scene uses that transport omitted or replaced, one message per feature.</summary>
+    public IReadOnlyCollection<string> Fallbacks => _fallbacks;
 
     /// <summary>Renders a diagnostic GI visualization into <paramref name="destination"/> for the last or current frame.</summary>
     public void RenderDebugView(CameraState camera, LightingDebugView view, Span<Vector3> destination)

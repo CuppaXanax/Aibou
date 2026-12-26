@@ -476,7 +476,7 @@ internal sealed class GpuResourceUploader : IDisposable
         return RhiTextureHandle.Invalid;
     }
 
-    private static RhiFormat ToRhiFormat(AibouTextureFormat format) => format switch
+    internal static RhiFormat ToRhiFormat(AibouTextureFormat format) => format switch
     {
         AibouTextureFormat.Rgba8Unorm => RhiFormat.R8G8B8A8_UNorm,
         AibouTextureFormat.Rgba8Srgb => RhiFormat.R8G8B8A8_UNorm_Srgb,
@@ -489,7 +489,7 @@ internal sealed class GpuResourceUploader : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(format))
     };
 
-    private static bool IsBlockCompressed(AibouTextureFormat format) =>
+    internal static bool IsBlockCompressed(AibouTextureFormat format) =>
         format is AibouTextureFormat.Bc4Unorm or AibouTextureFormat.Bc5Unorm or
             AibouTextureFormat.Bc7Unorm or AibouTextureFormat.Bc7Srgb or
             AibouTextureFormat.Etc2 or AibouTextureFormat.Astc;

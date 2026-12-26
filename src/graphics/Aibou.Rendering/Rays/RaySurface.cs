@@ -6,4 +6,14 @@ public readonly record struct RaySurface(
     float Alpha = 1f,
     float AlphaCutoff = 0f,
     bool TwoSided = false,
-    RayAlphaTexture? Texture = null);
+    RayAlphaTexture? Texture = null)
+{
+    /// <summary>Gets whether alpha is partial coverage that attenuates rays instead of a cutout test.</summary>
+    internal bool Blended { get; init; }
+
+    /// <summary>Gets the receiver mask matched against linked lights; zero receives every light.</summary>
+    internal ushort LightLinkMask { get; init; }
+
+    /// <summary>Gets whether authored shading or deformation was replaced by its closest stock equivalent.</summary>
+    internal bool Approximate { get; init; }
+}

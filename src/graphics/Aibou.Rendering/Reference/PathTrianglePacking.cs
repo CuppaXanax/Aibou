@@ -1,6 +1,7 @@
 using System.Numerics;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Rays;
+using Aibou.Rendering.Shaders.Modules;
 using Aibou.Shaders;
 
 namespace Aibou.Rendering.Reference;
@@ -8,8 +9,8 @@ namespace Aibou.Rendering.Reference;
 /// <summary>
 /// Shared per-triangle geometry and character material packing for GPU Reference (<see cref="GpuPathIntegrator"/>)
 /// and dynamic GPU path tracing (<c>DynamicLightingGpuResources</c>).
-/// Preserves the 9-<see cref="Vector4"/> triangle stride by storing the compact character BSDF payload in the
-/// unused <c>.W</c> channels of slots 3..7.
+/// Triangles take nine <see cref="Vector4"/> values and reference a table of eight-vector materials, which hold
+/// the compact character BSDF payload and texture indices.
 /// </summary>
 internal static class PathTrianglePacking
 {
@@ -26,22 +27,51 @@ internal static class PathTrianglePacking
     private const float CuticleShiftOffset = 0.35f;
     private const float CuticleShiftSpan = 0.70f;
 
-    internal static void PackTriangle(Span<Vector4> data, in RayTriangle triangle, in PathMaterial material)
+    /// <summary>The first material index that no longer fits exactly in a float next to its flags.</summary>
+    internal const int MaterialIndexLimit = 1 << (24 - PathSurfaceModule.MaterialIndexShift);
+
+    /// <summary>Writes one triangle: positions, normals, texture coordinates, vertex colors and its material index.</summary>
+    internal static void PackTriangle(Span<Vector4> data, in RayTriangle triangle, int materialIndex, bool needsCoverage)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(materialIndex, MaterialIndexLimit);
+        uint header = (uint)materialIndex << PathSurfaceModule.MaterialIndexShift
+            | (triangle.Surface.TwoSided ? PathSurfaceModule.TwoSidedFlag : 0u)
+            | (needsCoverage ? PathSurfaceModule.CoverageFlag : 0u)
+            | (triangle.Surface.Blended ? PathSurfaceModule.BlendFlag : 0u);
+        data[0] = new Vector4(triangle.A.Position, header);
+        data[1] = new Vector4(triangle.B.Position, triangle.A.TexCoord.X);
+        data[2] = new Vector4(triangle.C.Position, triangle.A.TexCoord.Y);
+        data[3] = new Vector4(triangle.A.Normal, triangle.B.TexCoord.X);
+        data[4] = new Vector4(triangle.B.Normal, triangle.B.TexCoord.Y);
+        data[5] = new Vector4(triangle.C.Normal, triangle.C.TexCoord.X);
+        data[6] = new Vector4(Color(triangle.A), triangle.C.TexCoord.Y);
+        data[7] = new Vector4(Color(triangle.B), 0f);
+        data[8] = new Vector4(Color(triangle.C), PathSurface.PackTangent(in triangle));
+
+        static Vector3 Color(in RayVertex vertex) => new(vertex.Color.X, vertex.Color.Y, vertex.Color.Z);
+    }
+
+    /// <summary>Writes one material table entry.</summary>
+    /// <param name="data">Eight vectors.</param>
+    /// <param name="entry">The material and its coverage.</param>
+    /// <param name="textures">Bindless indices plus one for base, normal, metal-rough and emissive; zero means none.</param>
+    internal static void PackMaterial(Span<Vector4> data, in PathMaterialEntry entry, Vector4 textures)
+    {
+        PathMaterial material = entry.Material;
         Float4 packedCharacter = PackCharacterData(material.CharacterSurface);
         float indirectScale = material.CharacterSurface is { } desc
             ? Math.Clamp(desc.IndirectScale, 0f, 4f)
             : 1f;
 
-        data[0] = new Vector4(triangle.A.Position, triangle.Surface.TwoSided ? 1f : 0f);
-        data[1] = new Vector4(triangle.B.Position, material.Metallic);
-        data[2] = new Vector4(triangle.C.Position, material.Roughness);
-        data[3] = new Vector4(triangle.A.Normal, packedCharacter.x);
-        data[4] = new Vector4(triangle.B.Normal, packedCharacter.y);
-        data[5] = new Vector4(triangle.C.Normal, packedCharacter.z);
-        data[6] = new Vector4(material.BaseColor, packedCharacter.w);
-        data[7] = new Vector4(material.Emission, indirectScale);
-        data[8] = new Vector4(triangle.A.Color.X, triangle.A.Color.Y, triangle.A.Color.Z, 0f);
+        uint model = (uint)material.Model | (entry.Approximate ? PathSurfaceModule.ApproximateFlag : 0u);
+        data[0] = new Vector4(material.BaseColor, entry.Alpha);
+        data[1] = new Vector4(material.Emission, entry.AlphaCutoff);
+        data[2] = new Vector4(material.Metallic, material.Roughness, material.NormalScale, model);
+        data[3] = new Vector4(packedCharacter.x, packedCharacter.y, packedCharacter.z, packedCharacter.w);
+        data[4] = textures;
+        data[5] = new Vector4(material.ShadeColor, indirectScale);
+        data[6] = new Vector4(material.ShadeShift, material.Toony, entry.LightLinkMask, 0f);
+        data[7] = new Vector4(material.RimColor, material.RimPower);
     }
 
     internal static Float4 PackCharacterData(CharacterSurfaceTransportDescriptor? descriptor)
@@ -60,7 +90,7 @@ internal static class PathTrianglePacking
 
         if (desc.Kind == CharacterSurfaceKind.Layered)
         {
-            // The base roughness already lives in triangle slot 2. Reuse the two header roughness
+            // The base roughness already lives in the material table. Reuse the two header roughness
             // fields for tangent rotation and film thickness; quantize optical depth after integration.
             var p = desc.PhysicalProfile.Sanitized();
             header = (header & 0xfffu)

@@ -7,7 +7,7 @@ namespace Aibou.Rendering.Dynamic;
 internal sealed class DynamicWorld : IDisposable
 {
     private readonly Dictionary<uint, DynamicSurface> _surfaces = [];
-    private CpuRayScene? _rays;
+    private CoverageRayScene? _rays;
 
     internal DynamicWorld(
         PathScene scene,
@@ -59,13 +59,15 @@ internal sealed class DynamicWorld : IDisposable
     }
 
     internal PathScene Scene { get; }
-    internal CpuRayScene Rays => _rays ??= new CpuRayScene(Scene.Triangles);
+    internal CoverageRayScene Rays => _rays ??= new CoverageRayScene(Scene);
     internal DynamicLightSampler Lights { get; }
 
     internal DynamicSurface Surface(uint materialId) =>
         _surfaces.TryGetValue(materialId, out var surface) ? surface : new DynamicSurface(materialId);
 
-    internal PathMaterial Material(in RayHit hit) => Scene.Material(Scene.IndexOf(hit.InstanceId, hit.PrimitiveIndex));
+    /// <summary>Gets the hit's material with its textures sampled.</summary>
+    internal PathMaterial Material(in RayHit hit) =>
+        Scene.Resolve(Scene.IndexOf(hit.InstanceId, hit.PrimitiveIndex), hit.TexCoord, hit.Color);
 
     internal Vector3 Shade(in RayHit hit, Vector3 view, uint seed, int samples) =>
         Material(hit).Emission + Lights.Direct(Rays, hit, view, seed, samples);

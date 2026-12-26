@@ -1,5 +1,6 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.LightProfileMappingModule;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders.Modules.Lighting;
@@ -8,8 +9,6 @@ namespace Aibou.Rendering.Shaders.Modules.Lighting;
 [ShaderModule("Aibou/Lighting/LightProfile")]
 internal static partial class LightProfileModule
 {
-    private const float Pi = 3.14159265f;
-    private const float TwoPi = 6.28318531f;
     private const float ProfileWidth = 64.0f;
     private const float ProfileHeight = 64.0f;
 
@@ -44,62 +43,14 @@ internal static partial class LightProfileModule
 
     private static float SampleCookie(LocalLightData light, Float3 l, uint slot)
     {
-        Float3 forward = Normalize(light.DirectionAndType.xyz);
-        Float3 outgoing = -l;
-        float axisCosine = Dot(outgoing, forward);
-        float outerCosine = light.SpotAngles.y;
-        if (axisCosine <= outerCosine)
-        {
-            return 0.0f;
-        }
-
-        float sine = Sqrt(Max(1.0f - outerCosine * outerCosine, 0.0f));
-        float tangent = sine / Max(Abs(outerCosine), 1e-5f);
-        float denominator = Max(axisCosine * tangent, 1e-5f);
-        Float3 right = SpotRight(forward);
-        Float3 up = Normalize(Cross(forward, right));
-        float u = Dot(outgoing, right) / denominator * 0.5f + 0.5f;
-        float v = 0.5f - Dot(outgoing, up) / denominator * 0.5f;
-        if (u < 0.0f || u > 1.0f || v < 0.0f || v > 1.0f)
-        {
-            return 0.0f;
-        }
-
-        return SampleClamped(slot, u, v);
+        Float3 uv = CookieCoordinates(light.DirectionAndType.xyz, light.SpotAngles.y, l);
+        return uv.z > 0.0f ? SampleClamped(slot, uv.x, uv.y) : 0.0f;
     }
 
     private static float SampleIes(LocalLightData light, Float3 l, uint slot)
     {
-        Float3 outgoing = -l;
-        if (IsSpot(light))
-        {
-            Float3 forward = Normalize(light.DirectionAndType.xyz);
-            Float3 right = SpotRight(forward);
-            Float3 up = Normalize(Cross(forward, right));
-            outgoing = new Float3(
-                Dot(outgoing, right),
-                -Dot(outgoing, forward),
-                Dot(outgoing, up));
-        }
-
-        float lengthSquared = Dot(outgoing, outgoing);
-        if (lengthSquared <= 1e-8f)
-        {
-            return 1.0f;
-        }
-
-        outgoing /= Sqrt(lengthSquared);
-        float u = Frac(Atan2(outgoing.x, outgoing.z) / TwoPi);
-        float v = Acos(Clamp(-outgoing.y, -1.0f, 1.0f)) / Pi;
-        return SampleWrapped(slot, u, v);
-    }
-
-    private static Float3 SpotRight(Float3 forward)
-    {
-        Float3 referenceUp = Abs(forward.y) > 0.99f
-            ? new Float3(0.0f, 0.0f, 1.0f)
-            : new Float3(0.0f, 1.0f, 0.0f);
-        return Normalize(Cross(referenceUp, forward));
+        Float2 uv = IesCoordinates(IsSpot(light), light.DirectionAndType.xyz, l);
+        return SampleWrapped(slot, uv.x, uv.y);
     }
 
     private static float SampleClamped(uint slot, float u, float v)

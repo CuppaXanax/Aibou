@@ -8,9 +8,11 @@ namespace Aibou.Rendering.Reference;
 public sealed class PathScene
 {
     private readonly RayTriangle[] _triangles;
-    private readonly PathMaterial[] _materials;
+    private readonly PathMaterialEntry[] _entries;
+    private readonly int[] _materialIndices;
     private readonly int[] _emitters;
     private readonly Dictionary<(uint Instance, uint Primitive), int> _indices;
+    private ulong _fingerprint;
 
     /// <summary>Copies the geometry and resolves material IDs. The environment is uniform linear radiance.</summary>
     public PathScene(ReadOnlySpan<RayTriangle> triangles, ReadOnlySpan<PathMaterial> materials, Vector3 environment)
@@ -22,63 +24,200 @@ public sealed class PathScene
         {
             ValidateColor(material.BaseColor, 1f);
             ValidateColor(material.Emission, float.MaxValue);
-            if (material.Roughness is not (>= 0.1f and <= 1f) || material.Metallic is not (>= 0f and <= 1f))
+            if (material.Roughness is not (>= 0.04f and <= 1f) || material.Metallic is not (>= 0f and <= 1f))
             {
-                throw new ArgumentException("Roughness must be in [0.1, 1] and metallic in [0, 1].", nameof(materials));
+                throw new ArgumentException("Roughness must be in [0.04, 1] and metallic in [0, 1].", nameof(materials));
             }
 
             table.Add(material.MaterialId, material);
         }
 
         _triangles = triangles.ToArray();
-        _materials = new PathMaterial[triangles.Length];
+        _materialIndices = new int[triangles.Length];
+        var entries = new List<PathMaterialEntry>(materials.Length);
+        var entryIndices = new Dictionary<PathMaterialEntry, int>(materials.Length);
+        RaySurface previousSurface = default;
+        int previousEntry = -1;
         _indices = new(triangles.Length);
         List<int> emitters = [];
-        var hash = new PathFingerprint();
-        hash.Add(environment);
-        hash.Add((uint)triangles.Length);
-        var textures = new Dictionary<RayAlphaTexture, ulong>();
         for (int i = 0; i < triangles.Length; i++)
         {
             ref readonly RayTriangle triangle = ref _triangles[i];
             triangle.Validate();
             _indices.Add((triangle.InstanceId, triangle.PrimitiveIndex), i);
+            HasBlendedSurfaces |= triangle.Surface.Blended;
+            if (previousEntry >= 0 && triangle.Surface == previousSurface)
+            {
+                _materialIndices[i] = previousEntry;
+                AddEmitter(in triangle, i);
+                continue;
+            }
+
             if (!table.TryGetValue(triangle.Surface.MaterialId, out PathMaterial material))
             {
                 throw new ArgumentException($"Missing path material {triangle.Surface.MaterialId}.", nameof(materials));
             }
 
+            bool brushed = false;
             if (material.CharacterSurface is { Kind: CharacterSurfaceKind.Layered or CharacterSurfaceKind.Anisotropic } surface)
             {
+                brushed = true;
                 // The compact GPU triangle has no tangent stream. Express the mean brush direction
                 // relative to the shared stable BSDF basis once, before CPU/GPU transport diverges.
                 var profile = surface.PhysicalProfile;
                 profile.Rotation = MathF.IEEERemainder(profile.Rotation + BrushRotation(triangle), MathF.PI);
                 material = material with { CharacterSurface = surface with { PhysicalProfile = profile } };
             }
-            _materials[i] = material;
-            if (material.Emission != Vector3.Zero)
+            HasNormalMaps |= material.NormalTexture is not null;
+
+            var entry = new PathMaterialEntry(
+                material,
+                triangle.Surface.Alpha,
+                triangle.Surface.AlphaCutoff,
+                triangle.Surface.Blended,
+                triangle.Surface.Approximate || material.Approximate,
+                CpuOnlyCoverage: triangle.Surface.Texture is not null && material.BaseTexture is null,
+                triangle.Surface.LightLinkMask);
+            if (!entryIndices.TryGetValue(entry, out int entryIndex))
             {
-                if (triangle.Surface.AlphaCutoff > 0f)
-                {
-                    throw new NotSupportedException("Cutout emitters require a coverage-aware light sampler.");
-                }
-
-                Vector3 cross = Vector3.Cross(triangle.B.Position - triangle.A.Position, triangle.C.Position - triangle.A.Position);
-                if (cross.LengthSquared() > 1e-20f)
-                {
-                    emitters.Add(i);
-                }
+                entryIndex = entries.Count;
+                entries.Add(entry);
+                entryIndices.Add(entry, entryIndex);
             }
+            _materialIndices[i] = entryIndex;
+            // Brushed materials fold the triangle tangent into their entry, so equal surfaces can need different entries.
+            previousSurface = triangle.Surface;
+            previousEntry = brushed ? -1 : entryIndex;
+            AddEmitter(in triangle, i);
+        }
 
+        _entries = entries.ToArray();
+        _emitters = emitters.ToArray();
+
+        void AddEmitter(in RayTriangle triangle, int index)
+        {
+            PathMaterial material = entries[_materialIndices[index]].Material;
+            if (material.Emission != Vector3.Zero && material.Model != PathShadingModel.Unlit &&
+                Vector3.Cross(triangle.B.Position - triangle.A.Position, triangle.C.Position - triangle.A.Position).LengthSquared() > 1e-20f)
+            {
+                emitters.Add(index);
+            }
+        }
+    }
+    /// <summary>Gets the immutable posed geometry in acceleration structure order.</summary>
+    public ReadOnlySpan<RayTriangle> Triangles => _triangles;
+
+    /// <summary>Gets the radiance returned by rays that leave the scene.</summary>
+    public Vector3 Environment { get; }
+
+    internal ulong Fingerprint
+    {
+        get
+        {
+            if (_fingerprint == 0)
+            {
+                _fingerprint = ComputeFingerprint();
+            }
+            return _fingerprint;
+        }
+    }
+    internal bool HasBlendedSurfaces { get; }
+    internal bool HasNormalMaps { get; }
+
+    /// <summary>Gets the materials and coverage referenced by <see cref="MaterialIndex"/>.</summary>
+    internal ReadOnlySpan<PathMaterialEntry> MaterialEntries => _entries;
+    internal ReadOnlySpan<int> Emitters => _emitters;
+    internal int IndexOf(uint instanceId, uint primitiveIndex) => _indices[(instanceId, primitiveIndex)];
+    internal int MaterialIndex(int triangleIndex) => _materialIndices[triangleIndex];
+
+    internal uint LightLinkMask(int triangleIndex) => _entries[_materialIndices[triangleIndex]].LightLinkMask;
+
+    /// <summary>Gets a triangle's authored material before its textures are sampled.</summary>
+    internal PathMaterial Material(int triangleIndex) => _entries[_materialIndices[triangleIndex]].Material;
+
+    /// <summary>Gets the material response at a point on a triangle.</summary>
+    internal PathMaterial Resolve(int triangleIndex, Vector2 uv, Vector4 vertexColor) =>
+        _entries[_materialIndices[triangleIndex]].Resolve(uv, new Vector3(vertexColor.X, vertexColor.Y, vertexColor.Z));
+
+    /// <summary>Gets the mean radiance an emitter sends from a point, including its texture and coverage.</summary>
+    internal Vector3 EmittedRadiance(int triangleIndex, float weightA, float weightB, float weightC)
+    {
+        ref readonly RayTriangle triangle = ref _triangles[triangleIndex];
+        ref readonly PathMaterialEntry entry = ref _entries[_materialIndices[triangleIndex]];
+        PathMaterial material = entry.Material;
+        if (!entry.NeedsCoverage && material.EmissiveTexture is null)
+        {
+            return material.Emission;
+        }
+
+        Vector2 uv = triangle.A.TexCoord * weightA + triangle.B.TexCoord * weightB + triangle.C.TexCoord * weightC;
+        Vector3 emission = material.EmissiveTexture is { } texture
+            ? material.Emission * PathSurface.DecodeAuthoredColor(texture.Sample(uv))
+            : material.Emission;
+        if (!entry.NeedsCoverage)
+        {
+            return emission;
+        }
+
+        float alpha = entry.Alpha * (triangle.Surface.Texture?.Sample(uv, 0f) ?? material.BaseTexture?.Sample(uv).W ?? 1f);
+        if (entry.AlphaCutoff > 0f && alpha < entry.AlphaCutoff)
+        {
+            return Vector3.Zero;
+        }
+        return entry.Blended ? emission * alpha : emission;
+    }
+
+    private ulong ComputeFingerprint()
+    {
+        var hash = new PathFingerprint();
+        hash.Add(Environment);
+        hash.Add((uint)_entries.Length);
+        foreach (ref readonly PathMaterialEntry entry in _entries.AsSpan())
+        {
+            PathMaterial material = entry.Material;
+            hash.Add(entry.Alpha);
+            hash.Add(entry.AlphaCutoff);
+            hash.Add(entry.Blended ? 1u : 0u);
+            hash.Add((uint)entry.LightLinkMask);
+            hash.Add(material.MaterialId);
+            hash.Add(material.BaseColor);
+            hash.Add(material.Metallic);
+            hash.Add(material.Roughness);
+            hash.Add(material.Emission);
+            hash.Add((uint)material.Model);
+            hash.Add(material.NormalScale);
+            hash.Add(material.ShadeColor);
+            hash.Add(material.ShadeShift);
+            hash.Add(material.Toony);
+            hash.Add(material.RimColor);
+            hash.Add(material.RimPower);
+            hash.Add(material.BaseTexture?.Fingerprint ?? 0ul);
+            hash.Add(material.NormalTexture?.Fingerprint ?? 0ul);
+            hash.Add(material.MetalRoughTexture?.Fingerprint ?? 0ul);
+            hash.Add(material.EmissiveTexture?.Fingerprint ?? 0ul);
+            if (material.CharacterSurface is { } descriptor)
+            {
+                var packed = PathTrianglePacking.PackCharacterData(descriptor);
+                hash.Add(packed.x);
+                hash.Add(packed.y);
+                hash.Add(packed.z);
+                hash.Add(packed.w);
+                hash.Add(descriptor.IndirectScale);
+            }
+        }
+
+        hash.Add((uint)_triangles.Length);
+        var textures = new Dictionary<RayAlphaTexture, ulong>();
+        for (int i = 0; i < _triangles.Length; i++)
+        {
+            ref readonly RayTriangle triangle = ref _triangles[i];
             hash.Add(triangle.InstanceId);
             hash.Add(triangle.PrimitiveIndex);
             hash.Add(triangle.A);
             hash.Add(triangle.B);
             hash.Add(triangle.C);
             hash.Add(triangle.Surface.TwoSided ? 1u : 0u);
-            hash.Add(triangle.Surface.Alpha);
-            hash.Add(triangle.Surface.AlphaCutoff);
+            hash.Add((uint)_materialIndices[i]);
             ulong textureHash = 0;
             if (triangle.Surface.Texture is { } texture && !textures.TryGetValue(texture, out textureHash))
             {
@@ -93,38 +232,10 @@ public sealed class PathScene
                 textureHash = pixels.Value;
                 textures.Add(texture, textureHash);
             }
-
             hash.Add(textureHash);
-            hash.Add(material.MaterialId);
-            hash.Add(material.BaseColor);
-            hash.Add(material.Metallic);
-            hash.Add(material.Roughness);
-            hash.Add(material.Emission);
-            if (material.CharacterSurface is { } descriptor)
-            {
-                var packed = PathTrianglePacking.PackCharacterData(descriptor);
-                hash.Add(packed.x);
-                hash.Add(packed.y);
-                hash.Add(packed.z);
-                hash.Add(packed.w);
-                hash.Add(descriptor.IndirectScale);
-            }
         }
-
-        _emitters = emitters.ToArray();
-        Fingerprint = hash.Value;
+        return hash.Value;
     }
-
-    /// <summary>Gets the immutable posed geometry in acceleration structure order.</summary>
-    public ReadOnlySpan<RayTriangle> Triangles => _triangles;
-
-    /// <summary>Gets the radiance returned by rays that leave the scene.</summary>
-    public Vector3 Environment { get; }
-
-    internal ulong Fingerprint { get; }
-    internal ReadOnlySpan<int> Emitters => _emitters;
-    internal int IndexOf(uint instanceId, uint primitiveIndex) => _indices[(instanceId, primitiveIndex)];
-    internal PathMaterial Material(int triangleIndex) => _materials[triangleIndex];
 
     private static float BrushRotation(in RayTriangle triangle)
     {
@@ -133,11 +244,8 @@ public sealed class PathScene
         {
             return 0f;
         }
-        normal = Vector3.Normalize(normal);
-        Vector3 axis = Vector3.Normalize(Vector3.Cross(MathF.Abs(normal.Y) < 0.99f ? Vector3.UnitY : Vector3.UnitX, normal));
         Vector4 sum = triangle.A.Tangent + triangle.B.Tangent + triangle.C.Tangent;
-        Vector3 tangent = new(sum.X, sum.Y, sum.Z);
-        return MathF.Atan2(Vector3.Dot(tangent, Vector3.Cross(normal, axis)), Vector3.Dot(tangent, axis));
+        return PathSurface.TangentAngle(new Vector3(sum.X, sum.Y, sum.Z), Vector3.Normalize(normal));
     }
 
     private static void ValidateColor(Vector3 color, float limit)

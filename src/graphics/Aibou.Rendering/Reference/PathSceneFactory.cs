@@ -11,37 +11,53 @@ namespace Aibou.Rendering.Reference;
 public static class PathSceneFactory
 {
     /// <summary>Converts an extracted snapshot and its stock materials into a reference path scene.</summary>
+    /// <remarks>
+    /// Standard, MToon and Unlit materials keep their base, normal, metal-rough and emissive textures and their cutout
+    /// coverage. Occlusion maps only scale raster ambient light, which transport computes from visibility instead.
+    /// </remarks>
+    /// <exception cref="NotSupportedException">The snapshot or a material uses a feature that transport cannot evaluate.</exception>
     public static PathScene FromSnapshot(
         RaySceneSnapshot snapshot,
         IContentManager content,
         ReadOnlySpan<AreaLight> lights,
-        Vector3 environment)
+        Vector3 environment) =>
+        FromSnapshot(snapshot, content, lights, environment, fallbacks: null);
+
+    /// <summary>Converts a snapshot, optionally replacing what transport cannot evaluate.</summary>
+    /// <param name="snapshot">The extracted ray geometry.</param>
+    /// <param name="content">Resolves materials and textures.</param>
+    /// <param name="lights">Area lights to add as emissive geometry.</param>
+    /// <param name="environment">The radiance of rays that leave the scene.</param>
+    /// <param name="fallbacks">Receives one message per replaced feature; when null, such a feature throws.</param>
+    internal static PathScene FromSnapshot(
+        RaySceneSnapshot snapshot,
+        IContentManager content,
+        ReadOnlySpan<AreaLight> lights,
+        Vector3 environment,
+        ICollection<string>? fallbacks)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(content);
 
-        if (!snapshot.UnsupportedInstances.IsEmpty)
+        foreach (ref readonly RaySceneUnsupportedInstance unsupported in snapshot.UnsupportedInstances)
         {
-            RaySceneUnsupportedInstance unsupported = snapshot.UnsupportedInstances[0];
-            throw new NotSupportedException(
-                $"Ray snapshot contains unsupported instance {unsupported.InstanceId} ({unsupported.Reason}).");
+            Fallback(fallbacks, $"Ray snapshot contains unsupported instance {unsupported.InstanceId} ({unsupported.Reason}).");
         }
 
-        ReadOnlySpan<RayTriangle> triangles = snapshot.Triangles;
+        RayTriangle[] triangles = snapshot.Triangles.ToArray();
         var materialsById = new Dictionary<uint, PathMaterial>();
-        foreach (ref readonly RayTriangle triangle in triangles)
+        for (int i = 0; i < triangles.Length; i++)
         {
+            ref RayTriangle triangle = ref triangles[i];
             triangle.Validate();
-            if (triangle.Surface.Texture is not null)
+
+            // Stock raster materials ignore vertex color.
+            triangle = triangle with
             {
-                throw new NotSupportedException(
-                    $"Path scenes do not support textures (material {triangle.Surface.MaterialId}).");
-            }
-            if (triangle.Surface.Alpha != 1f || triangle.Surface.AlphaCutoff != 0f)
-            {
-                throw new NotSupportedException(
-                    $"Path scenes do not support alpha coverage (material {triangle.Surface.MaterialId}).");
-            }
+                A = triangle.A with { Color = Vector4.One },
+                B = triangle.B with { Color = Vector4.One },
+                C = triangle.C with { Color = Vector4.One }
+            };
 
             uint materialId = triangle.Surface.MaterialId;
             if (materialsById.ContainsKey(materialId))
@@ -60,7 +76,7 @@ public static class PathSceneFactory
                     $"Could not resolve ray material ID {materialId} from the content manager.");
             }
 
-            materialsById.Add(materialId, ConvertMaterial(materialId, material));
+            materialsById.Add(materialId, ConvertMaterial(materialId, material, content, fallbacks));
         }
 
         PathMaterial[] materials = materialsById.Values.ToArray();
@@ -135,42 +151,103 @@ public static class PathSceneFactory
         return new PathScene(allTriangles, allMaterials, environment);
     }
 
-    private static PathMaterial ConvertMaterial(uint materialId, AibouMaterial material)
+    private static PathMaterial ConvertMaterial(
+        uint materialId,
+        AibouMaterial material,
+        IContentManager content,
+        ICollection<string>? fallbacks)
     {
-        if (material.ShadingModel != MaterialShadingModel.PbrMetallicRoughness ||
-            material.ShaderSurfaceContractId.HasValue ||
-            material.ShaderSurfaceId.HasValue ||
-            material.FeatureOverrides is { Length: > 0 } ||
-            (material.ShaderTemplate is not null &&
-             !string.Equals(material.ShaderTemplate, "Aibou/Standard", StringComparison.OrdinalIgnoreCase)))
+        bool approximate = false;
+        void Replace(string message)
         {
-            throw new NotSupportedException($"Material {materialId} does not use the stock linear PBR shader.");
-        }
-        if (material.Textures.Count != 0)
-        {
-            throw new NotSupportedException($"Path scenes do not support textures (material {materialId}).");
+            Fallback(fallbacks, message);
+            approximate = true;
         }
 
+        PathShadingModel? stockModel = StockModel(material);
+        if (stockModel is null ||
+            material.ShaderSurfaceContractId.HasValue ||
+            material.ShaderSurfaceId.HasValue ||
+            material.FeatureOverrides is { Length: > 0 })
+        {
+            Replace($"Material {materialId} does not use an unmodified stock shader.");
+        }
+
+        PathShadingModel model = stockModel ?? PathShadingModel.Physical;
         foreach (string key in material.Vectors.Keys)
         {
             if (!IsSupportedVectorParameter(key))
             {
-                throw new NotSupportedException($"Path scenes do not support material vector '{key}' (material {materialId}).");
+                Replace($"Path scenes do not support material vector '{key}' (material {materialId}).");
             }
         }
         foreach (string key in material.Scalars.Keys)
         {
             if (!IsSupportedScalarParameter(key))
             {
-                throw new NotSupportedException($"Path scenes do not support material scalar '{key}' (material {materialId}).");
+                Replace($"Path scenes do not support material scalar '{key}' (material {materialId}).");
             }
         }
 
-        Vector4 baseColor = material.GetVector(MaterialParameterNames.BaseColor, Vector4.One);
-        Vector3 baseRgb = new(baseColor.X, baseColor.Y, baseColor.Z);
-        Vector4 emissive = material.GetVector(MaterialParameterNames.Emissive);
+        if (model == PathShadingModel.Toon)
+        {
+            if (material.GetScalar(MaterialParameterNames.ToonLighting) != 0f)
+            {
+                Replace($"Path scenes only support lit toon shading (material {materialId}).");
+                model = material.GetScalar(MaterialParameterNames.ToonLighting) == 1f ? PathShadingModel.Unlit : model;
+            }
+            if (material.GetScalar(MaterialParameterNames.OutlineWidth) > 0f)
+            {
+                Replace($"Path scenes do not trace toon outlines (material {materialId}).");
+            }
+        }
+
+        PathTexture? baseTexture = null;
+        PathTexture? normalTexture = null;
+        PathTexture? metalRoughTexture = null;
+        PathTexture? emissiveTexture = null;
+        foreach ((string key, AssetHandle<AibouTexture> handle) in material.Textures)
+        {
+            if (!handle.IsValid || Is(key, MaterialParameterNames.Occlusion))
+            {
+                continue;
+            }
+
+            bool known = Is(key, MaterialParameterNames.BaseColor) || Is(key, MaterialParameterNames.Normal) ||
+                Is(key, MaterialParameterNames.MetalRough) || Is(key, MaterialParameterNames.Emissive);
+            if (!known)
+            {
+                Replace($"Path scenes do not support material texture '{key}' (material {materialId}).");
+                continue;
+            }
+            if (!content.TryGetTexture(handle, out AibouTexture? source) || source is null)
+            {
+                Replace($"Material {materialId} texture '{key}' is not loaded.");
+                continue;
+            }
+
+            PathTexture texture = PathTexture.For(handle, source);
+            if (Is(key, MaterialParameterNames.BaseColor))
+            {
+                baseTexture = texture;
+            }
+            else if (Is(key, MaterialParameterNames.Normal))
+            {
+                normalTexture = texture;
+            }
+            else if (Is(key, MaterialParameterNames.MetalRough))
+            {
+                metalRoughTexture = texture;
+            }
+            else
+            {
+                emissiveTexture = texture;
+            }
+        }
+
+        Vector3 baseRgb = Rgb(material.GetVector(MaterialParameterNames.BaseColor, Vector4.One));
         float emissiveStrength = material.GetScalar(MaterialParameterNames.EmissiveStrength, 1f);
-        Vector3 emission = new Vector3(emissive.X, emissive.Y, emissive.Z) * emissiveStrength;
+        Vector3 emission = Rgb(material.GetVector(MaterialParameterNames.Emissive)) * emissiveStrength;
         float metallic = material.GetScalar(MaterialParameterNames.Metallic);
         float roughness = material.GetScalar(MaterialParameterNames.Roughness, 0.8f);
 
@@ -179,6 +256,10 @@ public static class PathSceneFactory
         if (!float.IsFinite(metallic) || metallic is < 0f or > 1f)
         {
             throw new InvalidDataException($"Material {materialId} metallic must be finite and in [0, 1].");
+        }
+        if (fallbacks is not null && float.IsFinite(roughness))
+        {
+            roughness = Math.Clamp(roughness, 0.04f, 1f);
         }
         if (!float.IsFinite(roughness) || roughness is < 0.04f or > 1f)
         {
@@ -189,13 +270,69 @@ public static class PathSceneFactory
             throw new InvalidDataException($"Material {materialId} emissive strength must be finite and non-negative.");
         }
 
-        CharacterSurfaceTransportDescriptor descriptor = CharacterSurfaceTransportDescriptor.FromMaterial(material);
-        float pathRoughness = descriptor.Kind == CharacterSurfaceKind.Standard ? roughness : MathF.Max(roughness, 0.1f);
-        return new PathMaterial(materialId, baseRgb, metallic, pathRoughness, emission)
+        CharacterSurfaceTransportDescriptor descriptor = model == PathShadingModel.Physical
+            ? CharacterSurfaceTransportDescriptor.FromMaterial(material)
+            : default;
+        bool standard = model != PathShadingModel.Physical || descriptor.Kind == CharacterSurfaceKind.Standard;
+        Vector3 shadeColor = Rgb(material.GetVector(MaterialParameterNames.ShadeColor, new Vector4(0.65f, 0.58f, 0.72f, 1f)));
+        Vector3 rimColor = Rgb(material.GetVector(MaterialParameterNames.RimColor, new Vector4(0.9f, 0.95f, 1f, 1f)));
+        ValidateFiniteNonNegative(shadeColor, $"Material {materialId} shade color");
+        ValidateFiniteNonNegative(rimColor, $"Material {materialId} rim color");
+        if (material.GetScalar(MaterialParameterNames.ToonLighting) == 1f && stockModel == PathShadingModel.Toon)
         {
-            CharacterSurface = descriptor.Kind == CharacterSurfaceKind.Standard ? null : descriptor
+            baseRgb *= MathF.Max(material.GetScalar(MaterialParameterNames.ToonUnlitExposure, 1f), 0f);
+        }
+
+        return new PathMaterial(materialId, baseRgb, metallic, standard ? roughness : MathF.Max(roughness, 0.1f), emission)
+        {
+            CharacterSurface = standard ? null : descriptor,
+            Approximate = approximate,
+            Model = model,
+            BaseTexture = baseTexture,
+            NormalTexture = normalTexture,
+            MetalRoughTexture = metalRoughTexture,
+            EmissiveTexture = emissiveTexture,
+            NormalScale = material.GetScalar(MaterialParameterNames.NormalScale, 1f),
+            ShadeColor = shadeColor,
+            ShadeShift = material.GetScalar(MaterialParameterNames.ShadeShift, -0.1f),
+            Toony = material.GetScalar(MaterialParameterNames.Toony, 0.85f),
+            RimColor = rimColor,
+            RimPower = material.GetScalar(MaterialParameterNames.RimPower, 3f)
         };
     }
+
+    private static PathShadingModel? StockModel(AibouMaterial material)
+    {
+        string? template = material.ShaderTemplate;
+        if (string.IsNullOrWhiteSpace(template))
+        {
+            return material.ShadingModel switch
+            {
+                MaterialShadingModel.PbrMetallicRoughness => PathShadingModel.Physical,
+                MaterialShadingModel.MToon => PathShadingModel.Toon,
+                MaterialShadingModel.Unlit => PathShadingModel.Unlit,
+                _ => null
+            };
+        }
+
+        return Is(template, "Aibou/Standard") ? PathShadingModel.Physical
+            : Is(template, "Aibou/MToon") ? PathShadingModel.Toon
+            : Is(template, "Aibou/Unlit") ? PathShadingModel.Unlit
+            : null;
+    }
+
+    private static void Fallback(ICollection<string>? fallbacks, string message)
+    {
+        if (fallbacks is null)
+        {
+            throw new NotSupportedException(message);
+        }
+        fallbacks.Add(message);
+    }
+
+    private static Vector3 Rgb(Vector4 value) => new(value.X, value.Y, value.Z);
+
+    private static bool Is(string key, string name) => string.Equals(key, name, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSupportedVectorParameter(string key) =>
         string.Equals(key, MaterialParameterNames.PhysicalAbsorption, StringComparison.OrdinalIgnoreCase) ||
@@ -207,7 +344,10 @@ public static class PathSceneFactory
         string.Equals(key, MaterialParameterNames.HairSecondaryTint, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(key, MaterialParameterNames.FabricSheenColor, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(key, MaterialParameterNames.CharacterRimColor, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, MaterialParameterNames.CharacterShadowTint, StringComparison.OrdinalIgnoreCase);
+        string.Equals(key, MaterialParameterNames.CharacterShadowTint, StringComparison.OrdinalIgnoreCase) ||
+        Is(key, MaterialParameterNames.ShadeColor) ||
+        Is(key, MaterialParameterNames.RimColor) ||
+        Is(key, MaterialParameterNames.OutlineColor);
 
     private static bool IsSupportedScalarParameter(string key) =>
         string.Equals(key, MaterialParameterNames.PhysicalCoat, StringComparison.OrdinalIgnoreCase) ||
@@ -243,7 +383,17 @@ public static class PathSceneFactory
         string.Equals(key, MaterialParameterNames.FabricSubsurfaceWrap, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(key, MaterialParameterNames.FabricTransmission, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(key, MaterialParameterNames.CharacterBacklightBoost, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(key, MaterialParameterNames.CharacterIndirectScale, StringComparison.OrdinalIgnoreCase);
+        string.Equals(key, MaterialParameterNames.CharacterIndirectScale, StringComparison.OrdinalIgnoreCase) ||
+        Is(key, MaterialParameterNames.NormalScale) ||
+        Is(key, MaterialParameterNames.OcclusionStrength) ||
+        Is(key, MaterialParameterNames.ShadeShift) ||
+        Is(key, MaterialParameterNames.Toony) ||
+        Is(key, MaterialParameterNames.RimPower) ||
+        Is(key, MaterialParameterNames.OutlineWidth) ||
+        Is(key, MaterialParameterNames.OutlineMinPixelWidth) ||
+        Is(key, MaterialParameterNames.ToonLighting) ||
+        Is(key, MaterialParameterNames.ToonUnlitExposure) ||
+        Is(key, MaterialParameterNames.ToonUnlitShade);
 
     private static void AddRectangleTriangles(
         RayTriangle[] destination,

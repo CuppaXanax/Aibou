@@ -9,12 +9,12 @@ internal sealed class CpuPathIntegrator : IDisposable
 {
     private const float SurfaceBias = 0.0001f;
     private readonly PathScene _scene;
-    private readonly CpuRayScene _rays;
+    private readonly CoverageRayScene _rays;
 
     internal CpuPathIntegrator(PathScene scene)
     {
         _scene = scene ?? throw new ArgumentNullException(nameof(scene));
-        _rays = new CpuRayScene(scene.Triangles);
+        _rays = new CoverageRayScene(scene);
     }
 
     internal Vector3 Trace(in RaySegment primary, uint seed, int maxBounces)
@@ -40,7 +40,7 @@ internal sealed class CpuPathIntegrator : IDisposable
 
         for (int bounce = 0; bounce < maxBounces; bounce++)
         {
-            if (!_rays.Trace(in ray, out RayHit hit))
+            if (!_rays.Trace(in ray, CoverageSeed(seed, bounce, 0), out RayHit hit))
             {
                 radiance += throughput * _scene.Environment;
                 break;
@@ -54,14 +54,14 @@ internal sealed class CpuPathIntegrator : IDisposable
 
             ReadOnlySpan<RayTriangle> triangles = _scene.Triangles;
             ref readonly RayTriangle triangle = ref triangles[triangleIndex];
-            PathMaterial material = _scene.Material(triangleIndex);
+            PathMaterial material = _scene.Resolve(triangleIndex, hit.TexCoord, hit.Color);
             Vector3 normal = FaceForward(hit.Normal, hit.GeometricNormal, ray.Direction);
             Vector3 view = -ray.Direction;
             Vector3 color = material.BaseColor * new Vector3(hit.Color.X, hit.Color.Y, hit.Color.Z);
             if (bounce == 0)
             {
                 layers.Normal = normal;
-                layers.Albedo = color;
+                layers.Albedo = material.Model == PathShadingModel.Unlit ? Vector3.Min(material.Emission, Vector3.One) : color;
                 layers.Depth = hit.Distance;
                 layers.Mask = hit.MaterialId >= maskFirst && hit.MaterialId <= maskLast ? 1 : 0;
             }
@@ -69,7 +69,7 @@ internal sealed class CpuPathIntegrator : IDisposable
             if (IsEmissive(material.Emission) && (hit.FrontFace || triangle.Surface.TwoSided))
             {
                 float misWeight = 1f;
-                if (hasPreviousBsdfSample &&
+                if (hasPreviousBsdfSample && material.Model != PathShadingModel.Unlit &&
                     TryGetLightPdf(previousPosition, hit.Position, triangleIndex, ray.Direction, out float lightPdf))
                 {
                     misWeight = PowerHeuristic(previousBsdfPdf, lightPdf);
@@ -81,6 +81,11 @@ internal sealed class CpuPathIntegrator : IDisposable
                 {
                     layers.LightGroup += emitted;
                 }
+            }
+
+            if (material.Model == PathShadingModel.Unlit)
+            {
+                break;
             }
 
             ReadOnlySpan<int> emitters = _scene.Emitters;
@@ -103,6 +108,7 @@ internal sealed class CpuPathIntegrator : IDisposable
                     select,
                     u,
                     w,
+                    CoverageSeed(seed, bounce, 1),
                     bounce + 1 == maxBounces);
             }
 
@@ -179,6 +185,7 @@ internal sealed class CpuPathIntegrator : IDisposable
         float select,
         float u,
         float w,
+        uint coverageSeed,
         bool finalBounce)
     {
         int emitterSlot = Math.Min((int)(select * emitters.Length), emitters.Length - 1);
@@ -190,16 +197,16 @@ internal sealed class CpuPathIntegrator : IDisposable
         }
 
         ref readonly RayTriangle emitter = ref triangles[emitterIndex];
-        PathMaterial emitterMaterial = _scene.Material(emitterIndex);
-        if (!IsEmissive(emitterMaterial.Emission))
-        {
-            return;
-        }
-
         float sqrtU = MathF.Sqrt(u);
         float weightA = 1f - sqrtU;
         float weightB = sqrtU * (1f - w);
         float weightC = sqrtU * w;
+        Vector3 emission = _scene.EmittedRadiance(emitterIndex, weightA, weightB, weightC);
+        if (!IsEmissive(emission))
+        {
+            return;
+        }
+
         Vector3 lightPosition =
             (emitter.A.Position * weightA) +
             (emitter.B.Position * weightB) +
@@ -266,16 +273,16 @@ internal sealed class CpuPathIntegrator : IDisposable
         }
 
         var shadowRay = new RaySegment(hit.Position, direction, SurfaceBias, shadowDistance - SurfaceBias);
-        if (_rays.Occluded(in shadowRay))
+        if (_rays.Occluded(in shadowRay, coverageSeed))
         {
             return;
         }
 
         float misWeight = finalBounce ? 1f : PowerHeuristic(lightPdf, bsdf.w);
         Vector3 brdf = new(bsdf.x, bsdf.y, bsdf.z);
-        Vector3 direct = throughput * emitterMaterial.Emission * brdf * (cosineSurface * misWeight / lightPdf);
+        Vector3 direct = throughput * emission * brdf * (cosineSurface * misWeight / lightPdf);
         radiance += direct;
-        if (emitterMaterial.MaterialId == lightMaterial)
+        if (emitter.Surface.MaterialId == lightMaterial)
         {
             group += direct;
         }
@@ -328,6 +335,9 @@ internal sealed class CpuPathIntegrator : IDisposable
 
     private static float Random(uint seed, int bounce, int dimension) =>
         PathRandom.Value(seed, (unchecked((uint)bounce * 6u)) + (uint)dimension);
+
+    private static uint CoverageSeed(uint seed, int bounce, uint ray) =>
+        PathRandom.Mix(seed ^ (unchecked((uint)bounce * 8u) + ray + 1u));
 
     private static float PowerHeuristic(float firstPdf, float secondPdf)
     {

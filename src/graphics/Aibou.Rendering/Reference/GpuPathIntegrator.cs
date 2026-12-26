@@ -44,7 +44,7 @@ internal sealed class GpuPathIntegrator : IDisposable
         public uint BvhNodeCount;
         public uint RadianceCacheReadIndex;
         public uint RadianceCacheStagingIndex;
-        public uint Pad0;
+        public uint EmitterOffset;
         public uint Pad1;
         public uint Pad2;
     }
@@ -61,7 +61,9 @@ internal sealed class GpuPathIntegrator : IDisposable
     private readonly int _pixelCount;
     private readonly uint _triangleCount;
     private readonly uint _emitterCount;
+    private readonly int _emitterOffset;
     private readonly int _inputDataOffset;
+    private readonly PathTextureSet _textures;
     private readonly Vector3 _environment;
     private readonly RhiBufferHandle _vertexBuffer;
     private readonly RhiBufferHandle _indexBuffer;
@@ -98,7 +100,8 @@ internal sealed class GpuPathIntegrator : IDisposable
         _triangleCount = checked((uint)_triangles.Length);
         int emitterCount = scene.Emitters.Length;
         _emitterCount = checked((uint)emitterCount);
-        _inputDataOffset = checked(_triangles.Length * 9 + emitterCount);
+        _emitterOffset = PathSceneData.EmitterOffset(scene);
+        _inputDataOffset = PathSceneData.VectorCount(scene);
         _data = new Vector4[checked(_inputDataOffset + _pixelCount * 3)];
         _readback = new Half[checked(_pixelCount * 4)];
 
@@ -107,26 +110,9 @@ internal sealed class GpuPathIntegrator : IDisposable
             throw new ArgumentException("The environment color must be finite.", nameof(scene));
         }
 
-        ReadOnlySpan<int> emitters = scene.Emitters;
-        for (int i = 0; i < _triangles.Length; i++)
-        {
-            RayTriangle triangle = _triangles[i];
-            triangle.Validate();
-            ValidateOpaqueTriangle(in triangle, i);
-            PathMaterial material = scene.Material(i);
-            ValidateMaterial(in material, i);
-            PackTriangle(_data.AsSpan(i * 9, 9), in triangle, in material);
-        }
-
-        for (int i = 0; i < emitters.Length; i++)
-        {
-            int triangleIndex = emitters[i];
-            if ((uint)triangleIndex >= (uint)_triangles.Length)
-            {
-                throw new ArgumentException($"Emitter {i} references out-of-range triangle {triangleIndex}.", nameof(scene));
-            }
-            _data[_triangles.Length * 9 + i] = new Vector4(triangleIndex, 0f, 0f, 0f);
-        }
+        PathSceneData.Validate(scene);
+        PathSceneData.WriteTriangles(_data, scene);
+        _textures = new PathTextureSet(device);
 
         RhiBufferHandle vertexBuffer = RhiBufferHandle.Invalid;
         RhiBufferHandle indexBuffer = RhiBufferHandle.Invalid;
@@ -164,6 +150,7 @@ internal sealed class GpuPathIntegrator : IDisposable
                 RhiHeapType.Default,
                 16u,
                 "AibouPathTraceData"));
+            PathSceneData.WriteMaterials(_data, scene, _textures, uploader: null);
             device.UploadBufferData<Vector4>(dataBuffer, _data.AsSpan(0, _inputDataOffset));
             // Reference rays disable the cache via constants, but the shared shader
             // still statically uses u0 and requires a valid descriptor.
@@ -199,6 +186,7 @@ internal sealed class GpuPathIntegrator : IDisposable
         }
         catch
         {
+            _textures.Dispose();
             if (tlas.IsValid)
             {
                 rayTracing.DestroyAccelerationStructure(tlas);
@@ -278,6 +266,7 @@ internal sealed class GpuPathIntegrator : IDisposable
             DataIndex = _device.GetBindlessIndex(_dataBuffer).Index,
             TriangleCount = _triangleCount,
             EmitterCount = _emitterCount,
+            EmitterOffset = (uint)_emitterOffset,
             MaxBounces = checked((uint)maxBounces),
             Environment = new Vector4(_environment, 1f),
             RadianceCacheReadIndex = uint.MaxValue,
@@ -376,38 +365,6 @@ internal sealed class GpuPathIntegrator : IDisposable
         device.UploadBufferData<uint>(indexBuffer, indices);
     }
 
-    private static void PackTriangle(Span<Vector4> data, in RayTriangle triangle, in PathMaterial material) =>
-        PathTrianglePacking.PackTriangle(data, in triangle, in material);
-
-    private static void ValidateOpaqueTriangle(in RayTriangle triangle, int triangleIndex)
-    {
-        if (triangle.Surface.Alpha != 1f || triangle.Surface.AlphaCutoff != 0f || triangle.Surface.Texture is not null ||
-            triangle.A.Color.W != 1f || triangle.B.Color.W != 1f || triangle.C.Color.W != 1f)
-        {
-            throw new NotSupportedException($"Path tracing requires opaque triangle {triangleIndex}.");
-        }
-
-        if (triangle.A.Color != triangle.B.Color || triangle.A.Color != triangle.C.Color)
-        {
-            throw new NotSupportedException($"Path tracing requires constant vertex colors on triangle {triangleIndex}.");
-        }
-    }
-
-    private static void ValidateMaterial(in PathMaterial material, int triangleIndex)
-    {
-        if (!IsFinite(material.BaseColor) || !IsFinite(material.Emission) ||
-            material.BaseColor.X < 0f || material.BaseColor.Y < 0f || material.BaseColor.Z < 0f ||
-            material.Emission.X < 0f || material.Emission.Y < 0f || material.Emission.Z < 0f ||
-            !float.IsFinite(material.Metallic) || material.Metallic is < 0f or > 1f ||
-            !float.IsFinite(material.Roughness) || material.Roughness is < 0f or > 1f)
-        {
-            throw new ArgumentException($"Triangle {triangleIndex} has invalid path-tracing material values.");
-        }
-    }
-
-    private static bool IsFinite(Vector3 value) =>
-        float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
-
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
     public void Dispose()
@@ -418,6 +375,7 @@ internal sealed class GpuPathIntegrator : IDisposable
         }
 
         _disposed = true;
+        _textures.Dispose();
         if (_tlas.IsValid)
         {
             _rayTracing.DestroyAccelerationStructure(_tlas);
