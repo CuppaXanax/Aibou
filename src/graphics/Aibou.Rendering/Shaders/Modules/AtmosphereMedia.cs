@@ -34,6 +34,57 @@ internal static partial class AtmosphereMedia
         return Exp(-Max(height, 0.0f) / Max(scaleHeight, Epsilon));
     }
 
+    /// <summary>Exact density integral along a segment, including a crossing of sea level.</summary>
+    public static float HeightColumn(float heightA, float heightB, float metres, float scaleHeight)
+    {
+        float low = Min(heightA, heightB);
+        float high = Max(heightA, heightB);
+        float span = high - low;
+        if (span < Epsilon || high <= 0.0f)
+        {
+            return metres * HeightDensity(low, scaleHeight);
+        }
+
+        float above = high - Max(0.0f, low);
+        float x = above / Max(scaleHeight, Epsilon);
+        float mean = x < 0.001f ? 1.0f - 0.5f * x : (1.0f - Exp(-x)) / x;
+        return metres * ((span - above) + above * HeightDensity(low, scaleHeight) * mean) / span;
+    }
+
+    /// <summary>Ray interval inside a horizontal layer, clipped to the visible path.</summary>
+    public static Float2 LayerRange(float height, float slope, float baseHeight, float thickness, float distance)
+    {
+        float bottom = baseHeight - height;
+        if (Abs(slope) < 1e-7f)
+        {
+            return new Float2(0.0f, bottom < 0.0f && bottom + thickness > 0.0f ? distance : 0.0f);
+        }
+
+        float a = bottom / slope;
+        float b = (bottom + thickness) / slope;
+        return new Float2(Clamp(Min(a, b), 0.0f, distance), Clamp(Max(a, b), 0.0f, distance));
+    }
+
+    /// <summary>Integrates only the part of the solar ray inside the advected cloud slab.</summary>
+    public static float CloudVisibility(Float3 position, Float3 sun, Float4 layer, Float2 optics, float limit, uint steps)
+    {
+        Float2 range = LayerRange(position.y, sun.y, layer.y, layer.z, limit);
+        if (steps == 0u || range.y <= range.x)
+        {
+            return 1.0f;
+        }
+
+        float stride = (range.y - range.x) / (float)steps;
+        float sum = 0.0f;
+        for (uint i = 0u; i < steps; i++)
+        {
+            Float3 samplePoint = position + sun * (range.x + stride * ((float)i + 0.5f));
+            sum += CloudDensity(samplePoint, layer.y, layer.z, layer.w, optics.x);
+        }
+
+        return Transmittance(optics.y * sum, stride);
+    }
+
     /// <summary>Evaluates a softly edged unit-box volume with bounded value-noise modulation.</summary>
     public static float VolumeDensity(Float3 local, float edge, float noiseScale, float noiseAmount)
     {

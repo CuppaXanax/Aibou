@@ -1,14 +1,81 @@
 using System.Numerics;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
+using Aibou.Rendering.Passes;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Aibou.Rhi.Vulkan;
 using Xunit;
 
 namespace Aibou.UnitTests;
 
 public sealed class AtmosphereProfileTests
 {
+    [Theory]
+    [InlineData("d3d12")]
+    [InlineData("vulkan")]
+    public void AtmosphereCompilesOffline(string backend)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10))
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("DXC validation requires Windows.");
+        }
+        var options = new RendererOptions { UseDefault3DPasses = true, EnableAtmosphere = true };
+        var tier = new RendererShaderTier("desktop", meshShaders: false, rayTracing: false,
+            shaderModel66: true, bindlessResources: true);
+        var request = RendererBuiltInShaderRequests.ForRenderer(options, tier, RhiShaderTarget.Hlsl6_6)
+            .Single(request => request.EntryPoint == "AtmosphereCS");
+        string cache = Path.Combine(AppContext.BaseDirectory, $"atmosphere-{backend}-{Guid.NewGuid():N}");
+        try
+        {
+            IShaderCompiler compiler = backend == "d3d12"
+                ? new DxcShaderCompiler(cacheDirectory: cache)
+                : new SpirvDxcShaderCompiler(cacheDirectory: cache);
+            Assert.NotEmpty(compiler.Compile(request).Bytecode);
+        }
+        catch (FileNotFoundException ex)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip(ex.Message);
+        }
+        finally
+        {
+            if (Directory.Exists(cache))
+            {
+                Directory.Delete(cache, true);
+            }
+        }
+    }
+
+    [Fact]
+    public void MediaUsePhysicalLightWithoutApplyingAtmosphericExtinctionTwice()
+    {
+        var light = DirectionalLight.CreateDefault();
+        light.PhotometryMode = LightPhotometryMode.Physical;
+        light.Direction = -Vector3.UnitY;
+        light.Intensity = 4000f;
+        light.Color = Vector3.One;
+        var settings = new AtmosphereSettings { Aerosol = 5f };
+        var direct = AtmospherePass.DirectIlluminance(settings, light, Vector3.UnitY, 0f);
+        Assert.InRange(Vector3.Distance(direct, new Vector3(4000f)), 0f, 0.01f);
+        light.Intensity = 0f;
+        Assert.Equal(Vector3.Zero, AtmospherePass.DirectIlluminance(settings, light, Vector3.UnitY, 0f));
+    }
+
+    [Fact]
+    public void CloudBudgetAndAmbientResponseAreValidatedBeforeUpload()
+    {
+        var settings = new AtmosphereSettings { CloudSteps = 0 };
+        Assert.Throws<InvalidOperationException>(settings.Validate);
+        settings.CloudSteps = 64;
+        settings.CloudLightSteps = 17;
+        Assert.Throws<InvalidOperationException>(settings.Validate);
+        settings.CloudLightSteps = 0;
+        settings.Validate();
+        settings.SkyScatterStrength = float.NaN;
+        Assert.Throws<InvalidOperationException>(settings.Validate);
+    }
+
     [Fact]
     public void SceneVisibilityShadersAreCookedOnlyForSupportedDepthPrepassTier()
     {

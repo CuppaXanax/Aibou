@@ -6,6 +6,39 @@ namespace Aibou.UnitTests;
 
 public sealed class AtmosphereMediaTests
 {
+    [Fact]
+    public void FogColumnIntegratesSeaLevelCrossingsAndGrazingRays()
+    {
+        float expected = 10f + 20f * (1f - MathF.Exp(-5f));
+        Assert.Equal(expected, AtmosphereMedia.HeightColumn(-10f, 100f, 110f, 20f), 4);
+        Assert.Equal(expected, AtmosphereMedia.HeightColumn(100f, -10f, 110f, 20f), 4);
+        Assert.Equal(1000f / MathF.E, AtmosphereMedia.HeightColumn(20f, 20f, 1000f, 20f), 3);
+        Assert.Equal(1000f / MathF.E, AtmosphereMedia.HeightColumn(20f, 20.00001f, 1000f, 20f), 3);
+    }
+
+    [Fact]
+    public void ThinSlabClipsToOpaqueDepthAndSupportsInteriorAndDownwardViews()
+    {
+        Assert.Equal(new Float2(1000f, 1002f), AtmosphereMedia.LayerRange(0f, 1f, 1000f, 5f, 1002f));
+        Assert.Equal(new Float2(995f, 1000f), AtmosphereMedia.LayerRange(2000f, -1f, 1000f, 5f, 4000f));
+        Assert.Equal(new Float2(0f, 2000f), AtmosphereMedia.LayerRange(1002f, 0f, 1000f, 5f, 2000f));
+        Assert.Equal(new Float2(0f), AtmosphereMedia.LayerRange(2000f, 0f, 1000f, 5f, 2000f));
+    }
+
+    [Fact]
+    public void CloudShadowsIntegrateFromBelowAndStopAtTheLayerTop()
+    {
+        var layer = new Float4(0f, 1000f, 100f, 1f);
+        var optics = new Float2(800f, 0.05f);
+        var sun = new Float3(0f, 1f, 0f);
+        float Visibility(float height, uint steps) => AtmosphereMedia.CloudVisibility(
+            new Float3(25f, height, 100f), sun, layer, optics, 4000f, steps);
+        Assert.Equal(1f, Visibility(0f, 0));
+        Assert.Equal(1f, Visibility(1100f, 8));
+        Assert.InRange(Visibility(0f, 8), 0.001f, 0.95f);
+        Assert.True(Visibility(0f, 8) < Visibility(1050f, 8));
+    }
+
     [Theory]
     [InlineData(-0.8f)]
     [InlineData(-0.25f)]

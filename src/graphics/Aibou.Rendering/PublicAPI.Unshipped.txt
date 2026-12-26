@@ -2265,8 +2265,12 @@ Aibou.Rendering.Lighting.AtmosphereSettings.CloudCoverage.get -> float
 Aibou.Rendering.Lighting.AtmosphereSettings.CloudCoverage.set -> void
 Aibou.Rendering.Lighting.AtmosphereSettings.CloudExtinction.get -> float
 Aibou.Rendering.Lighting.AtmosphereSettings.CloudExtinction.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudLightSteps.get -> int
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudLightSteps.set -> void
 Aibou.Rendering.Lighting.AtmosphereSettings.CloudScale.get -> float
 Aibou.Rendering.Lighting.AtmosphereSettings.CloudScale.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudSteps.get -> int
+Aibou.Rendering.Lighting.AtmosphereSettings.CloudSteps.set -> void
 Aibou.Rendering.Lighting.AtmosphereSettings.CloudThickness.get -> float
 Aibou.Rendering.Lighting.AtmosphereSettings.CloudThickness.set -> void
 Aibou.Rendering.Lighting.AtmosphereSettings.DayIblIntensity.get -> float
@@ -2287,6 +2291,8 @@ Aibou.Rendering.Lighting.AtmosphereSettings.NightNits.get -> float
 Aibou.Rendering.Lighting.AtmosphereSettings.NightNits.set -> void
 Aibou.Rendering.Lighting.AtmosphereSettings.SeaLevel.get -> float
 Aibou.Rendering.Lighting.AtmosphereSettings.SeaLevel.set -> void
+Aibou.Rendering.Lighting.AtmosphereSettings.SkyScatterStrength.get -> float
+Aibou.Rendering.Lighting.AtmosphereSettings.SkyScatterStrength.set -> void
 Aibou.Rendering.Lighting.AtmosphereSettings.SolarLux.get -> float
 Aibou.Rendering.Lighting.AtmosphereSettings.SolarLux.set -> void
 Aibou.Rendering.Lighting.AtmosphereSettings.Steps.get -> int

@@ -87,7 +87,8 @@ internal static partial class AtmosphereSky
             Float3 sunTransmission = TransmittanceForSunRay(sampleSunElevation, sampleAltitude, aerosolAmount);
 
             Float3 viewTransmission = Exp(
-                -(rayleighScattering * rayleighDepth + mieScattering * (mieDepth * aerosolAmount)));
+                -(rayleighScattering * (rayleighDepth + 0.5f * rayleighDensity * sampleLength)
+                  + mieScattering * ((mieDepth + 0.5f * mieDensity * sampleLength) * aerosolAmount)));
             Float3 localScattering =
                 rayleighScattering * (rayleighDensity * rayleighPhase)
                 + mieScattering * (mieDensity * aerosolAmount * miePhase);
@@ -100,7 +101,9 @@ internal static partial class AtmosphereSky
         Float3 result = scattered + new Float3(night);
         if (hitsGround)
         {
-            result += GroundRadiance(sun.y, altitude, aerosolAmount, lux, 0.0f);
+            Float3 groundTransmission = Exp(
+                -(rayleighScattering * rayleighDepth + mieScattering * (mieDepth * aerosolAmount)));
+            result += groundTransmission * GroundRadiance(sun.y, 0.0f, aerosolAmount, lux, 0.0f);
         }
 
         float sunDotView = Dot(view, sun);
@@ -188,6 +191,6 @@ internal static partial class AtmosphereSky
         float night)
     {
         Float3 transmission = SunTransmittance(sunElevationSine, altitudeMeters, aerosol);
-        return new Float3(night) + transmission * (solarLux * (0.15f / Pi));
+        return new Float3(night) + transmission * (solarLux * Max(sunElevationSine, 0.0f) * (0.15f / Pi));
     }
 }

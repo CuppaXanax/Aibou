@@ -7,6 +7,18 @@ namespace Aibou.UnitTests;
 public sealed class AtmosphereSkyTests
 {
     [Fact]
+    public void GroundReturnUsesProjectedSolarIlluminance()
+    {
+        var view = new Float3(0f, -1f, 0f);
+        var sun = new Float3(0.8f, 0.6f, 0f);
+        var ground = AtmosphereSky.Radiance(view, sun, 100000f, 0f, 1f, 0f);
+        var direct = AtmosphereSky.SunTransmittance(sun.y, 0f, 1f);
+        var expected = direct * (100000f * sun.y * 0.15f / MathF.PI);
+        Assert.InRange(MathF.Abs(ground.x - expected.x), 0f, 0.001f);
+        Assert.InRange(MathF.Abs(ground.z - expected.z), 0f, 0.001f);
+    }
+
+    [Fact]
     public void SunTransmittance_IsZeroBelowTheHorizonAndIncreasesWithElevation()
     {
         Float3 below = AtmosphereSky.SunTransmittance(-0.01f, 0.0f, 1.0f);

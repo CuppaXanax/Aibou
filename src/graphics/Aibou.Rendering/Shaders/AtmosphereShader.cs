@@ -109,26 +109,50 @@ internal static partial class AtmosphereShader
         Float4 cloud = Data[14u];
         Float4 wind = Data[16u];
         Float3 direct = Data[15u].xyz;
+        Float3 ambient = Data[37u].xyz;
         Float3 scatter = new Float3(0.0f);
         float transmission = 1.0f;
         float mu = Dot(ray, sun.xyz);
         float phaseFog = Phase(mu, air.w);
         float phaseCloud = Phase(mu, 0.75f);
         float jitter = Frac(wind.w + 0.75487766f * (float)id.x + 0.5698403f * (float)id.y);
-        float t = 0.0f;
-        if (fog.w > 0.0f || layer.w > 0.0f || Constants.VolumeCount > 0u)
+        bool clouds = layer.w > 0.0f && cloud.y > 0.0f;
+        Float2 slab = LayerRange(origin.y - wind.y, ray.y, layer.y, layer.z, distance);
+        bool crosses = clouds && slab.y > slab.x;
+        bool hasFog = fog.w > 0.0f || Constants.VolumeCount > 0u;
+        if (hasFog || crosses)
         {
-            for (uint i = 0u; i < Constants.Steps; i++)
+            // Merge the fog and cloud grids in ray order so overlapping media share one extinction integral.
+            uint fogIndex = 1u;
+            uint cloudIndex = 0u;
+            uint cloudSteps = crosses ? (uint)cloud.w : 0u;
+            float t = 0.0f;
+            for (uint i = 0u; i < Constants.Steps + cloudSteps + 1u; i++)
             {
-                float u = (float)(i + 1u) / (float)Constants.Steps;
-                float end = distance * u * u;
+                float u = (float)fogIndex / (float)Constants.Steps;
+                float fogEnd = hasFog ? distance * u * u : distance;
+                float cloudEnd = distance;
+                if (crosses && cloudIndex <= cloudSteps)
+                {
+                    cloudEnd = Lerp(slab.x, slab.y, (float)cloudIndex / cloud.w);
+                }
+                float end = Min(fogEnd, cloudEnd);
+                if (end >= fogEnd)
+                {
+                    fogIndex++;
+                }
+                if (end >= cloudEnd)
+                {
+                    cloudIndex++;
+                }
                 float sampleT = Lerp(t, end, wind.w < 0.0f ? 0.5f : 0.45f + 0.1f * jitter);
                 Float3 p = origin + ray * sampleT;
-                float fogTau = fog.w * HeightDensity(p.y - air.x, layer.x) * (end - t);
+                float fogTau = fog.w * HeightColumn(origin.y - air.x + ray.y * t,
+                    origin.y - air.x + ray.y * end, end - t, layer.x);
                 Float3 scatteringTau = fog.xyz * fogTau;
                 for (uint j = 0u; j < Constants.VolumeCount; j++)
                 {
-                    uint offset = 37u + j * 4u;
+                    uint offset = 38u + j * 4u;
                     Float4 box = Data[offset];
                     Float4 extent = Data[offset + 1u];
                     Float2 range = BoxRange(origin, ray, box.xyz, extent.xyz);
@@ -144,31 +168,27 @@ internal static partial class AtmosphereShader
                     }
                 }
                 float cloudTau = 0.0f;
-                float cloudLight = 1.0f;
-                if (layer.w > 0.0f)
+                if (crosses && sampleT > slab.x && sampleT < slab.y)
                 {
                     Float3 q = p - wind.xyz;
                     cloudTau = CloudDensity(q, layer.y, layer.z, layer.w, cloud.x) * cloud.y * (end - t);
-                    if (cloudTau > 0.0f)
-                    {
-                        float stride = layer.z * 0.2f;
-                        float density = CloudDensity(q + sun.xyz * stride, layer.y, layer.z, layer.w, cloud.x)
-                            + CloudDensity(q + sun.xyz * (stride * 2.0f), layer.y, layer.z, layer.w, cloud.x);
-                        cloudLight = Transmittance(cloud.y * density, stride);
-                    }
                 }
                 float optical = fogTau + cloudTau;
                 if (optical > 0.0f)
                 {
                     float tr = Transmittance(optical, 1.0f);
                     Float3 illumination = direct * SunVisibility(p, sampleT * cosine);
-                    Float3 source = scatteringTau * (illumination * phaseFog + new Float3(air.z))
-                        + cloudTau * (illumination * (phaseCloud * cloudLight) + new Float3(air.z));
+                    if (clouds && sun.y > 0.0f)
+                    {
+                        illumination *= CloudVisibility(p - wind.xyz, sun.xyz, layer, cloud.xy, forward.w, (uint)Data[15u].w);
+                    }
+                    Float3 source = scatteringTau * (illumination * phaseFog + ambient)
+                        + cloudTau * (illumination * phaseCloud + ambient);
                     scatter += source * (transmission * (1.0f - tr) / optical);
                     transmission *= tr;
                 }
                 t = end;
-                if (transmission < 1e-6f)
+                if (transmission < 1e-6f || t >= distance || (!hasFog && t >= slab.y))
                 {
                     break;
                 }

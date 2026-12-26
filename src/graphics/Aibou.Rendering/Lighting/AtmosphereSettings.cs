@@ -41,6 +41,12 @@ public sealed class AtmosphereSettings
     public float CloudScale { get; set; } = 800f;
     /// <summary>Cloud extinction per metre at unit density.</summary>
     public float CloudExtinction { get; set; } = 0.012f;
+    /// <summary>Minimum intervals within the visible cloud layer, independent of fog sampling (1-64).</summary>
+    public int CloudSteps { get; set; } = 8;
+    /// <summary>Sunward samples for cloud self-shadowing and cloud shadows on media (0-16).</summary>
+    public int CloudLightSteps { get; set; } = 3;
+    /// <summary>Diffuse sky illumination of participating media, independent of direct sunlight.</summary>
+    public float SkyScatterStrength { get; set; } = 1f;
     /// <summary>Cloud advection velocity in metres per second.</summary>
     public Vector3 Wind { get; set; } = new(8f, 0f, 2f);
     /// <summary>Maximum distance for local media, height fog and clouds.</summary>
@@ -64,6 +70,8 @@ public sealed class AtmosphereSettings
             CloudCoverage is >= 0f and <= 1f && float.IsFinite(CloudBase) &&
             CloudThickness > 0 && float.IsFinite(CloudThickness) && CloudScale > 0 && float.IsFinite(CloudScale) &&
             CloudExtinction >= 0 && float.IsFinite(CloudExtinction) && Finite(Wind) &&
+            CloudSteps is >= 1 and <= 64 && CloudLightSteps is >= 0 and <= 16 &&
+            SkyScatterStrength >= 0 && float.IsFinite(SkyScatterStrength) &&
             MaxDistance > 0 && float.IsFinite(MaxDistance) && Steps is >= 1 and <= 128 &&
             HistoryWeight is >= 0f and <= 1f && Volumes.Count <= MaxVolumes))
         {

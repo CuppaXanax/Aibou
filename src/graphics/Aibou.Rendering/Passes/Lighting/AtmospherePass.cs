@@ -5,6 +5,7 @@ using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rhi;
+using Aibou.Shaders;
 
 namespace Aibou.Rendering.Passes;
 
@@ -12,7 +13,7 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
 {
     private const int Slots = RendererResourceSet.FrameSlotCount;
     private const int Views = ScreenViewCollection.MaxViews + 1;
-    private const int Header = 37;
+    private const int Header = 38;
     private readonly Vector4[] _data = new Vector4[Header + 4 * AtmosphereSettings.MaxVolumes];
     private readonly RhiBufferHandle[] _uploads = new RhiBufferHandle[Views * Slots];
     private readonly ViewState[] _views = new ViewState[Views];
@@ -28,6 +29,7 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
         internal int Revision;
         internal uint ResetVersion;
         internal Vector3 Sun;
+        internal Vector3 Direct;
         internal Vector3 Offset;
         internal Aibou.Core.Math.WorldOrigin Origin;
     }
@@ -90,7 +92,9 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
         }
         var anchor = ctx.Scene.Origin;
         var offset = settings.Wind * (float)ctx.TotalTimeSeconds - new Vector3((float)anchor.X, (float)anchor.Y, (float)anchor.Z);
-        int revision = PackSettings(settings, sun);
+        float altitude = camera.Position.Y - settings.SeaLevel;
+        var direct = DirectIlluminance(settings, ctx.Scene.SunLight, sun, altitude);
+        int revision = PackSettings(settings, sun, direct, altitude);
         _data[13].Y += (float)anchor.Y;
         bool reuse = previous.Frame + 1 == ctx.FrameIndex && previous.Width == ctx.RenderWidth &&
             previous.Height == ctx.RenderHeight && previous.Revision == revision &&
@@ -104,7 +108,8 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
         _data[8] = new(camera.Position, camera.ProjectionType == CameraProjectionType.Orthographic ? camera.NearPlane : 0);
         _data[9] = new(Vector3.Normalize(camera.Target - camera.Position), settings.MaxDistance);
         _data[10] = new(sun, settings.SolarLux);
-        _data[14].Z = Math.Clamp(Vector3.Distance(offset, previous.Offset) / settings.CloudScale * 8f +
+        float lightChange = Vector3.Distance(previous.Direct, direct) / Math.Max(1f, direct.Length());
+        _data[14].Z = Math.Clamp(lightChange + Vector3.Distance(offset, previous.Offset) / settings.CloudScale * 8f +
             Vector3.Distance(previous.Sun, sun) * 40f, 0f, 1f);
         _data[16] = new(offset, settings.HistoryWeight == 0f ? -1f : (ctx.FrameIndex % 16) / 16f);
         _data[17] = new(prior.Position, 0);
@@ -146,20 +151,38 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
         previous = new ViewState
         {
             Camera = camera, Frame = ctx.FrameIndex, Width = ctx.RenderWidth, Height = ctx.RenderHeight,
-            Revision = revision, Sun = sun, Offset = offset, ResetVersion = ctx.Scene.MotionHistoryResetVersion,
+            Revision = revision, Sun = sun, Direct = direct, Offset = offset, ResetVersion = ctx.Scene.MotionHistoryResetVersion,
             Origin = anchor
         };
     }
 
-    private int PackSettings(AtmosphereSettings s, Vector3 sun)
+    internal static Vector3 DirectIlluminance(AtmosphereSettings settings, DirectionalLight light, Vector3 sun, float altitude)
+    {
+        if (sun.Y <= 0f)
+        {
+            return Vector3.Zero;
+        }
+        if (light.PhotometryMode == LightPhotometryMode.Physical)
+        {
+            return Photometry.ValidatePhysicalDirectional(light.Direction, light.Intensity, light.Color,
+                light.ColorTemperatureKelvin) * light.Intensity;
+        }
+        var tr = AtmosphereSky.SunTransmittance(sun.Y, altitude, settings.Aerosol);
+        return new Vector3(tr.x, tr.y, tr.z) * settings.SolarLux;
+    }
+
+    private int PackSettings(AtmosphereSettings s, Vector3 sun, Vector3 direct, float altitude)
     {
         _data[11] = new(s.SeaLevel, s.Aerosol, s.NightNits, s.Anisotropy);
         _data[12] = new(s.FogAlbedo, s.FogExtinction);
         _data[13] = new(s.FogScaleHeight, s.SeaLevel + s.CloudBase, s.CloudThickness, s.CloudCoverage);
-        _data[14] = new(s.CloudScale, s.CloudExtinction, 0f, 0f);
-        var tr = AtmosphereSky.SunTransmittance(sun.Y, 0f, s.Aerosol);
-        _data[15] = new Vector4(tr.x, tr.y, tr.z, 0f) * s.SolarLux;
+        _data[14] = new(s.CloudScale, s.CloudExtinction, 0f, s.CloudSteps);
+        _data[15] = new(direct, s.CloudLightSteps);
         _data[36] = new(s.WaterRadiance, s.WaterExtinction);
+        // Representative upper-hemisphere radiance at 30 degrees elevation, away from the solar disc.
+        var sky = AtmosphereSky.Radiance(new Float3(0f, 0.5f, 0.8660254f),
+            new Float3(MathF.Sqrt(Math.Max(0f, 1f - sun.Y * sun.Y)), sun.Y, 0f), s.SolarLux, altitude, s.Aerosol, 0f);
+        _data[37] = new(new Vector3(s.NightNits) + new Vector3(sky.x, sky.y, sky.z) * (0.5f * s.SkyScatterStrength), 0f);
         var hash = new HashCode();
         hash.Add(_data[36]);
         hash.Add(_data[11]);
@@ -167,6 +190,8 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
         hash.Add(_data[13]);
         hash.Add(_data[14]);
         hash.Add(s.SolarLux);
+        hash.Add(s.CloudLightSteps);
+        hash.Add(s.SkyScatterStrength);
         hash.Add(s.MaxDistance);
         hash.Add(s.Steps);
         int index = Header;
