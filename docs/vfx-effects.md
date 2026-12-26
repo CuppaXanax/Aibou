@@ -256,7 +256,7 @@ pool.Dispatch(commands, customComputePipeline, frame, bindResources: cmd =>
     grid.Bind(cmd, bufferGroup: 1, bufferSlot: 0, constantsGroup: 0, constantsSlot: 2);
     VfxTextureBindings.BindTexture2D(cmd, 1, 1, colorTexture);
     VfxTextureBindings.BindDepthTexture2D(cmd, 1, 2, depthTexture);
-    mesh.Bind(cmd, group: 1, vertexSlot: 3, indexSlot: 4, constantsGroup: 0, constantsSlot: 3);
+    mesh.Bind(cmd, group: 1, vertexSlot: 3, indexSlot: 4, constantsGroup: 2, constantsSlot: 1);
 });
 ```
 

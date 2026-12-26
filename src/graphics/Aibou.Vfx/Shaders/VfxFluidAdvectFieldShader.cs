@@ -27,7 +27,7 @@ internal static partial class VfxFluidAdvectFieldShader
     [ShaderBinding(0, 2)]
     private static GpuStructuredBuffer<Float4> FieldIn;
 
-    [ShaderBinding(0, 3)]
+    [ShaderBinding(1, 0)]
     private static GpuRwStructuredBuffer<Float4> FieldOut;
 
     private static uint CellIndex(uint x, uint y, uint z, uint w, uint h) =>

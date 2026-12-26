@@ -23,7 +23,7 @@ internal static partial class VfxFluidRippleStepShader
     [ShaderBinding(0, 1)]
     private static GpuStructuredBuffer<Float4> FieldIn;
 
-    [ShaderBinding(0, 2)]
+    [ShaderBinding(1, 0)]
     private static GpuRwStructuredBuffer<Float4> FieldOut;
 
     private static uint CellIndex(uint x, uint y, uint w) => x + w * y;

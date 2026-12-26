@@ -25,7 +25,7 @@ internal static partial class VfxFluidProjectShader
     [ShaderBinding(0, 2)]
     private static GpuStructuredBuffer<Float4> PressureIn;
 
-    [ShaderBinding(0, 3)]
+    [ShaderBinding(1, 0)]
     private static GpuRwStructuredBuffer<Float4> VelocityOut;
 
     private static uint CellIndex(uint x, uint y, uint z, uint w, uint h) =>

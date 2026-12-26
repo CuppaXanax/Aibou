@@ -21,7 +21,7 @@ internal static partial class VfxDataInterfaceProbeShader
     [ConstantBuffer, ShaderBinding(0, 2)]
     internal static VfxGrid3DInfo GridInfo;
 
-    [ConstantBuffer, ShaderBinding(0, 3, Register = 1)]
+    [ConstantBuffer, ShaderBinding(2, 1)]
     internal static VfxMeshInfo MeshInfo;
 
     [ShaderBinding(1, 0)]

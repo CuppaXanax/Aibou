@@ -25,7 +25,7 @@ internal static partial class VfxFluidSplatShader
     [ShaderBinding(0, 1)]
     private static GpuStructuredBuffer<Float4> Source;
 
-    [ShaderBinding(0, 2)]
+    [ShaderBinding(1, 0)]
     private static GpuRwStructuredBuffer<Float4> Destination;
 
     [ShaderEntry(ShaderStageKind.Compute)]

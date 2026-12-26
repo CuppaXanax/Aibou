@@ -83,7 +83,7 @@ public sealed class DataInterfaceGpuTests
                 }
                 VfxTextureBindings.BindTexture2D(cmd, 1, 1, color);
                 VfxTextureBindings.BindDepthTexture2D(cmd, 1, 2, depth);
-                mesh.Bind(cmd, 1, 3, 4, 0, 3);
+                mesh.Bind(cmd, 1, 3, 4, 2, 1);
             });
             commands.ResourceBarrier([RhiResourceBarrier.Transition(pool.Buffer, RhiResourceState.ShaderResource, RhiResourceState.CopySource)]);
             commands.CopyBuffer(readback, 0, pool.Buffer, 0, 64);
