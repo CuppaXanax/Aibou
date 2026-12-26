@@ -79,6 +79,7 @@ public static class MovieImageWriter
             writer.Write(2);
             WriteAttribute(writer, "channels", "chlist", BuildChannels());
             WriteAttribute(writer, "compression", "compression", new byte[] { 0 });
+            WriteAttribute(writer, "chromaticities", "chromaticities", BuildChromaticities());
             WriteAttribute(writer, "dataWindow", "box2i", BuildBox(width, height));
             WriteAttribute(writer, "displayWindow", "box2i", BuildBox(width, height));
             WriteAttribute(writer, "lineOrder", "lineOrder", new byte[] { 0 });
@@ -145,6 +146,21 @@ public static class MovieImageWriter
         BinaryPrimitives.WriteInt32LittleEndian(box.AsSpan(8), width - 1);
         BinaryPrimitives.WriteInt32LittleEndian(box.AsSpan(12), height - 1);
         return box;
+    }
+
+    private static byte[] BuildChromaticities()
+    {
+        using var stream = new MemoryStream(8 * sizeof(float));
+        using var writer = new BinaryWriter(stream);
+        writer.Write(0.64f);
+        writer.Write(0.33f);
+        writer.Write(0.30f);
+        writer.Write(0.60f);
+        writer.Write(0.15f);
+        writer.Write(0.06f);
+        writer.Write(0.3127f);
+        writer.Write(0.3290f);
+        return stream.ToArray();
     }
 
     private static void WriteAttribute(BinaryWriter writer, string name, string type, byte[] value)
