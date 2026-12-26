@@ -2,6 +2,7 @@ using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
+using Aibou.Rhi.Vulkan;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -28,25 +29,24 @@ public sealed class RenderGraphCaptureGpuTests
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var device = host.Services.GetRequiredService<IRhiDevice>();
-        if (device.Capabilities.IsSoftwareAdapter)
-        {
-            throw Xunit.Sdk.SkipException.ForSkip("Requires a native GPU.");
-        }
-
+        Assert.Throws<InvalidOperationException>(() => renderer.CaptureRenderGraph());
         host.RunFrames(device.FrameLatency + 6);
         RenderGraphCapture capture = renderer.CaptureRenderGraph();
 
-        Assert.Equal(backend, capture.BackendName, ignoreCase: true);
-        Assert.Equal(device.CurrentFrameIndex - 1, capture.FrameIndex);
+        Assert.Equal(device.BackendName, capture.BackendName);
+        Assert.Equal(device.CurrentFrameIndex, capture.FrameIndex);
         Assert.NotEmpty(capture.Passes);
         Assert.NotEmpty(capture.Resources);
         Assert.NotEmpty(capture.Usages);
-        Assert.Contains(capture.Passes, pass => pass.CpuDurationMs >= 0);
+        Assert.Contains(capture.Passes, pass => pass.CpuDurationMs > 0);
         Assert.Contains(capture.Passes, pass => pass.GpuDurationMs > 0);
         Assert.Contains(capture.Resources, resource => resource.Name == "BackBuffer");
         Assert.Contains(capture.Usages, usage => usage.PassName.Length > 0 && usage.ResourceName.Length > 0);
 
         string report = capture.ToHtml();
+        host.RunFrames(2);
+        Assert.True(renderer.CaptureRenderGraph().FrameIndex > capture.FrameIndex);
+        Assert.Equal(report, capture.ToHtml());
         Assert.Contains("CPU recording timeline", report);
         Assert.Contains("GPU execution timeline", report);
         Assert.Contains("Resource lifetimes", report);
@@ -59,7 +59,11 @@ public sealed class RenderGraphCaptureGpuTests
                 directory,
                 $"render-graph-{backend}-frame-{capture.FrameIndex:D6}-{DateTime.UtcNow:yyyyMMddTHHmmssfff}.html");
             capture.WriteHtml(reportPath);
-            Assert.True(File.Exists(reportPath), $"Expected diagnostic report at {reportPath}.");
+            Assert.Equal(report, File.ReadAllText(reportPath));
+        }
+        if (device is VulkanRhiDevice vk)
+        {
+            Assert.True(vk.ValidationErrorCount == 0, string.Join(Environment.NewLine, vk.ValidationMessages));
         }
     }
 }

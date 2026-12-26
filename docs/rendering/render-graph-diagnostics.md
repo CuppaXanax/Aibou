@@ -4,12 +4,14 @@ The renderer exposes an opt-in snapshot for investigating pass order, CPU comman
 
 ```csharp
 using Aibou.Rendering;
+using Aibou.Rendering.RenderGraph;
 
 // Call after a rendered frame, for example from a developer command or an acceptance test.
 RenderGraphCapture capture = renderer.CaptureRenderGraph(
     cpuPassWarningThresholdMs: 8,
     gpuPassWarningThresholdMs: 8);
-capture.WriteHtml(@"captures\render-graph.html");
+Directory.CreateDirectory("captures");
+capture.WriteHtml(Path.Combine("captures", "render-graph.html"));
 ```
 
 The snapshot is detached from the live graph. It includes every pass execution (including split-screen views), sorted pass index and stage, recording queue, CPU and GPU intervals, resource descriptions and estimated allocations, lifetimes, aliasing, usages, copies, frame cost, and recommendations. `ToHtml()` returns the same standalone report as a string.
@@ -32,4 +34,4 @@ dotnet test tests\Aibou.UnitTests\Aibou.UnitTests.csproj --no-restore -m:1 --fil
 dotnet test tests\Aibou.IntegrationTests\Aibou.IntegrationTests.csproj --no-restore -m:1 --filter "FullyQualifiedName~RenderGraphCaptureGpuTests"
 ```
 
-The GPU selector is a native-device integration test with paired D3D12 and Vulkan cases. Skip decisions are based on device/runtime probes; it is not a substitute for offline compilation on machines without the corresponding GPU runtimes.
+The GPU selector uses paired D3D12 and Vulkan cases. For [software-only Vulkan validation](frame-comparison.md#collect-paired-evidence-on-windows), use `Test-RendererPair.ps1` with `-Cases RenderGraphCaptureGpuTests`. Software timestamps verify the capture workflow, not hardware performance.
