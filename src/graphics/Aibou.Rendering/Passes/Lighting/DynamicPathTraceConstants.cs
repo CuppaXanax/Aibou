@@ -30,5 +30,5 @@ internal struct DynamicPathTraceConstants
     public uint AlternateSampling;
     public uint BvhDataIndex;
     public uint BvhNodeCount;
-    public uint Padding2;
+    public uint RadianceCacheIndex;
 }

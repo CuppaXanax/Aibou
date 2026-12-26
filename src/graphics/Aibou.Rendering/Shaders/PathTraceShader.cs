@@ -1,4 +1,5 @@
 using Aibou.Shaders;
+using static Aibou.Rendering.Shaders.Modules.Lighting.GpuRadianceCacheModule;
 using static Aibou.Rendering.Shaders.Modules.PathBsdf;
 using static Aibou.Rendering.Shaders.Modules.PathRandom;
 using static Aibou.Shaders.ShaderMath;
@@ -34,7 +35,7 @@ internal static partial class PathTraceShader
         public uint AlternateSampling;
         public uint BvhDataIndex;
         public uint BvhNodeCount;
-        public uint Padding2;
+        public uint RadianceCacheIndex;
     }
 
     [ConstantBuffer]
@@ -72,6 +73,9 @@ internal static partial class PathTraceShader
 
     [ShaderBinding(1, 7, Space = 2, BindlessIndexField = "Constants.HistoryGeometryOutputUavIndex")]
     private static GpuRwTexture2D<Float4> HistoryGeometryOutput;
+
+    [ShaderBinding(1, 10, Space = 2, BindlessIndexField = "Constants.RadianceCacheIndex")]
+    private static GpuRwTexture2D<Float4> RadianceCache;
 
     [ShaderEntry(ShaderStageKind.Compute)]
     [NumThreads(8, 8, 1)]
@@ -298,6 +302,34 @@ internal static partial class PathTraceShader
             {
                 firstRoughness = roughness;
             }
+            else if (roughness >= 0.45f && Constants.RadianceCacheIndex != 0u)
+            {
+                uint cacheCascade = SelectCascade(position, cameraPosition);
+                uint cacheBase = HashCacheCell(position, normal, cacheCascade);
+                float cacheNow = (float)(Constants.FrameSeed & 65535u);
+                bool cacheHit = false;
+                Float3 cachedIndirect = new Float3(0.0f);
+                for (uint probe = 0u; probe < ProbeBucketLength; probe++)
+                {
+                    uint entry = (cacheBase + probe) & CacheEntryMask;
+                    Float4 s0 = RadianceCache.Load(CacheSlot0Coord(entry));
+                    Float4 s1 = RadianceCache.Load(CacheSlot1Coord(entry));
+                    if (IsCacheEntryCompatible(s0, s1, normal, cacheNow))
+                    {
+                        cachedIndirect = s0.xyz;
+                        cacheHit = true;
+                        break;
+                    }
+                }
+
+                if (cacheHit)
+                {
+                    radiance += throughput * cachedIndirect;
+                    break;
+                }
+            }
+
+            Float3 bounceStartRadiance = radiance;
 
             if (Max(Max(emission.x, emission.y), emission.z) > 0.0f)
             {
@@ -466,6 +498,56 @@ internal static partial class PathTraceShader
                         }
                     }
                 }
+            }
+
+            if (bounce > 0u && roughness >= 0.45f && Constants.RadianceCacheIndex != 0u)
+            {
+                Float3 bounceContribution = Max(radiance - bounceStartRadiance, new Float3(0.0f));
+                Float3 invThroughput = new Float3(
+                    throughput.x > 1e-4f ? 1.0f / throughput.x : 0.0f,
+                    throughput.y > 1e-4f ? 1.0f / throughput.y : 0.0f,
+                    throughput.z > 1e-4f ? 1.0f / throughput.z : 0.0f);
+                Float3 exitantSample = bounceContribution * invThroughput;
+                uint cacheCascade = SelectCascade(position, cameraPosition);
+                uint cacheBase = HashCacheCell(position, normal, cacheCascade);
+                float cacheNow = (float)(Constants.FrameSeed & 65535u);
+                uint chosenEntry = cacheBase;
+                float oldestAge = -1.0f;
+                bool matched = false;
+                Float4 matchedSlot0 = new Float4(0.0f);
+                for (uint probe = 0u; probe < ProbeBucketLength; probe++)
+                {
+                    uint entry = (cacheBase + probe) & CacheEntryMask;
+                    Float4 s0 = RadianceCache.Load(CacheSlot0Coord(entry));
+                    Float4 s1 = RadianceCache.Load(CacheSlot1Coord(entry));
+                    if (s0.w < 0.5f)
+                    {
+                        chosenEntry = entry;
+                        matched = false;
+                        break;
+                    }
+
+                    if (IsCacheEntryCompatible(s0, s1, normal, cacheNow))
+                    {
+                        chosenEntry = entry;
+                        matched = true;
+                        matchedSlot0 = s0;
+                        break;
+                    }
+
+                    float age = Abs(cacheNow - s1.w);
+                    if (age > oldestAge)
+                    {
+                        oldestAge = age;
+                        chosenEntry = entry;
+                    }
+                }
+
+                Float4 nextSlot0 = matched
+                    ? AccumulateCacheRadiance(matchedSlot0, exitantSample)
+                    : new Float4(exitantSample, 1.0f);
+                RadianceCache.Store(CacheSlot0Coord(chosenEntry), nextSlot0);
+                RadianceCache.Store(CacheSlot1Coord(chosenEntry), new Float4(normal, cacheNow));
             }
 
             if (bounce + 1u == Constants.MaxBounces)

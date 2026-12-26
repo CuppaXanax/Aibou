@@ -429,6 +429,45 @@ public sealed class GiCompletionContractTests
     }
 
     [Fact]
+    public void SteadyStateAnimatedDeformationGuard_AllocatesZeroBytesWhenPoseIsUnchanged()
+    {
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        AssetHandle<AibouMesh> mesh = content.RegisterMesh(CreateUnitQuadMesh());
+        AssetHandle<AibouMaterial> mat = content.RegisterMaterial(new AibouMaterial());
+        var handle = new DeformationHandle(7);
+        var scene = new RenderScene(8);
+        scene.AddInstance(mesh, mat, Matrix4x4.Identity, handle);
+
+        var deform = new TestDeformationProvider(handle, Matrix4x4.Identity, poseVersion: 1);
+        using var renderer = new DynamicLightingRenderer(8, 8, lightSamples: 2, probeRays: 4);
+        renderer.BindScene(scene, content, Vector3.Zero, deform);
+
+        // Warm once, then verify steady-state refresh with unchanged pose allocates 0 managed bytes.
+        renderer.RefreshBoundScene();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10; i++)
+        {
+            renderer.RefreshBoundScene();
+        }
+
+        long after = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, after - before);
+    }
+
+    [Fact]
+    public void PathTraceShader_IncludesGpuAdaptiveRadianceCacheForBothRayQueryAndCompute()
+    {
+        ShaderCompileRequest req = PathTraceShader.Module.CreateShaderCompileRequest(
+            RhiShaderTarget.Hlsl6_6,
+            PathTraceShader.Entries.PathTraceCS,
+            "AibouDynamicTransportCS");
+        Assert.Contains("HashCacheCell", req.Source, StringComparison.Ordinal);
+        Assert.Contains("IsCacheEntryCompatible", req.Source, StringComparison.Ordinal);
+        Assert.Contains("AccumulateCacheRadiance", req.Source, StringComparison.Ordinal);
+        Assert.Contains("RadianceCacheIndex", req.Source, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void GiDebugViewsAndDiagnosticsRenderFiniteDiagnosticBuffers()
     {
         PathScene scene = BuildGlossyCorridorScene();
