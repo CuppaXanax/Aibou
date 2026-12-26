@@ -129,6 +129,9 @@ events.Step(cmd, c => parentStack.Dispatch(c, parentPool, frame), frame);
 - Events beyond `MaxEvents` are discarded and counted in `droppedEvents`. Child spawns
   beyond `MaxSpawns` or available inactive (`Alive == 0`) slots in the target pool are
   discarded and counted in `droppedSpawns` without overwriting live particles.
+  A burst reserves its tickets in one operation and loops only over granted slots.
+  `MaxEvents` is limited to 65,535 groups of 64 events; each route's burst count
+  times `MaxEvents` must fit the 32-bit per-step spawn counter.
 - **Debug ABI**: `router.Counters` is a `StructuredBuffer<uint>` exposed in
   `RhiResourceState.ShaderResource` immediately after `Route`/`Step`. Its first four
   `uint` words are `[eventCount, droppedEvents, spawnedCount, droppedSpawns]` (also

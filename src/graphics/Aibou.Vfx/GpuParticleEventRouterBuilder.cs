@@ -31,6 +31,7 @@ public sealed class GpuParticleEventRouterBuilder
     public GpuParticleEventRouterBuilder Budget(uint maxEvents, uint maxSpawns)
     {
         ArgumentOutOfRangeException.ThrowIfZero(maxEvents);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxEvents, 65535u * 64u);
         ArgumentOutOfRangeException.ThrowIfZero(maxSpawns);
         _maxEvents = maxEvents;
         _maxSpawns = maxSpawns;
@@ -141,7 +142,12 @@ public sealed class GpuParticleEventRouterBuilder
                 {
                     continue;
                 }
-                orderedRoutes[routeCursor++] = entry.Builder.Build(entry.Kind, targetMap[entry.Target]);
+                var route = entry.Builder.Build(entry.Kind, targetMap[entry.Target]);
+                if (route.SpawnCount > uint.MaxValue / _maxEvents)
+                {
+                    throw new InvalidOperationException("The event budget and burst size can overflow the GPU spawn counter.");
+                }
+                orderedRoutes[routeCursor++] = route;
             }
 
             bool hasFloor = _floors.TryGetValue(source, out FloorConfig floor);

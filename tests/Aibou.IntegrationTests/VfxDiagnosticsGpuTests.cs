@@ -68,31 +68,31 @@ public sealed class VfxDiagnosticsGpuTests
                 Position = new Vector3(3f, 0f, 1f), Lifetime = 2f, Color = Vector4.One, Alive = 0
             }
         };
-        var counters = new uint[] { 5, 2, 10, 1 };
+        using var parents = new GpuParticlePool(device, Enumerable.Repeat(
+            new VfxParticle { Alive = 1, Lifetime = 0.01f, Position = new Vector3(3, 0, 1) }, 9).ToArray());
         using var pool = new GpuParticlePool(device, initialParticles);
+        var pipelines = GpuParticleEventPipelines.Bind((m, p) => ShaderPipelineFactory.CreateCompute(device, compiler, m, p));
+        var simulate = ShaderPipelineFactory.CreateCompute(device, compiler, EventParentStep.Module, EventParentStep.Pass);
+        using var router = parents.CreateEventRouter().Budget(maxEvents: 8, maxSpawns: 16)
+            .On(VfxParticleEventKind.Death, pool, route => route.Count(1).Lifetime(1, 1))
+            .Build(device, pipelines);
         RhiBufferHandle grid = device.CreateBuffer(new RhiBufferDesc(
             (ulong)gridData.Length * 16, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
             RhiHeapType.Default, 16, "VFX diagnostics grid"));
-        RhiBufferHandle eventCounters = device.CreateBuffer(new RhiBufferDesc(
-            (ulong)counters.Length * sizeof(uint), RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-            RhiHeapType.Default, sizeof(uint), "VFX diagnostics counters"));
         try
         {
             device.UploadBufferData(grid, gridData);
-            device.UploadBufferData(eventCounters, counters);
             device.BeginFrame();
             RhiTextureHandle target = device.GetBackBufferTexture();
             IRhiCommandList commands = device.AcquireCommandList();
-            commands.ResourceBarrier([
-                RhiResourceBarrier.Transition(grid, RhiResourceState.Common, RhiResourceState.ShaderResource),
-                RhiResourceBarrier.Transition(pool.Buffer, RhiResourceState.Common, RhiResourceState.ShaderResource),
-                RhiResourceBarrier.Transition(eventCounters, RhiResourceState.Common, RhiResourceState.ShaderResource)
-            ]);
+            var frame = new VfxFrame { DeltaTime = 0.05f };
+            router.Step(commands, c => parents.Dispatch(c, simulate, frame), frame, captureBeforeSim: true);
+            commands.ResourceBarrier([RhiResourceBarrier.Transition(grid, RhiResourceState.Common, RhiResourceState.ShaderResource)]);
             commands.SetRenderTargets([target]);
             commands.ClearRenderTarget(target, new Color4(0, 0, 0));
             commands.SetViewport(new RhiViewport(0, 0, width, height));
             commands.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
-            VfxDiagnosticsGpu.Draw(commands, background, particleOverlay, grid, pool.Buffer, eventCounters,
+            VfxDiagnosticsGpu.Draw(commands, background, particleOverlay, grid, pool.Buffer, router.Counters,
                 new VfxDiagnosticsGpuView(
                     width, height, 4, 4, 2, 1, pool.Count,
                     Vector3.Zero, 1f, 1f, 8, 16));
@@ -122,7 +122,7 @@ public sealed class VfxDiagnosticsGpuTests
                     {
                         orangeParticlePixels++;
                     }
-                    if (x >= width * 3 / 4 && r > 180 && g < 130 && b < 130)
+                    if (x >= width * 3 / 4 && y >= height / 4 && y < height / 2 && r > 180 && g < 130 && b < 130)
                     {
                         eventOverflowPixels++;
                     }
@@ -130,7 +130,8 @@ public sealed class VfxDiagnosticsGpuTests
             }
             Assert.InRange(vividGridPixels, 500, 4000);
             Assert.InRange(orangeParticlePixels, 8, 500);
-            Assert.InRange(eventOverflowPixels, 20, 2000);
+            // One dropped event out of eight: about six pixels across the 48-pixel row.
+            Assert.InRange(eventOverflowPixels, 240, 340);
 
             if (Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES") is { Length: > 0 } directory)
             {
@@ -146,7 +147,8 @@ public sealed class VfxDiagnosticsGpuTests
         finally
         {
             device.WaitIdle();
-            device.DestroyBuffer(eventCounters);
+            device.DestroyPipeline(simulate);
+            pipelines.Destroy(device);
             device.DestroyBuffer(grid);
             device.DestroyPipeline(particleOverlay);
             device.DestroyPipeline(background);

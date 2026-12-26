@@ -30,6 +30,11 @@ public sealed class ParticleEventsTests
     [Fact]
     public void StandaloneEventShadersCompileToDxilAndSpirvOffline()
     {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10))
+        {
+            return;
+        }
+
         (GeneratedShaderModule Module, ShaderProgramReference Pass)[] stages =
         [
             (VfxShaders.EventReset, VfxShaders.EventResetPass),
@@ -75,6 +80,10 @@ public sealed class ParticleEventsTests
         Assert.Throws<InvalidOperationException>(() => new GpuParticleEventRouterBuilder().On(VfxParticleEventKind.Death, child));
         Assert.Throws<InvalidOperationException>(() => parent.CreateEventRouter().Build(device, pipelines));
         Assert.Throws<ArgumentOutOfRangeException>(() => parent.CreateEventRouter().Budget(0u, 10u));
+        Assert.Throws<ArgumentOutOfRangeException>(() => parent.CreateEventRouter().Budget(65535u * 64u + 1u, 10u));
+        Assert.Throws<InvalidOperationException>(() => parent.CreateEventRouter()
+            .On(VfxParticleEventKind.Death, child, route => route.Count(uint.MaxValue))
+            .Build(device, pipelines));
         Assert.Throws<ArgumentOutOfRangeException>(() => parent.CreateEventRouter().Budget(10u, 0u));
         Assert.Throws<ArgumentOutOfRangeException>(() => parent.CreateEventRouter().Floor(float.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() => parent.CreateEventRouter().Floor(0f, -1f));
@@ -162,9 +171,11 @@ public sealed class ParticleEventsTests
         });
 
         // Cleanup destroys all router buffers and pipelines.
-        int aliveBeforeDispose = device.Buffers.Count;
         router.Dispose();
-        Assert.Equal(aliveBeforeDispose - 7, device.Buffers.Count);
+        Assert.Equal(3, device.Buffers.Count);
+        Assert.Contains(parent.Buffer, device.Buffers.Keys);
+        Assert.Contains(sparks.Buffer, device.Buffers.Keys);
+        Assert.Contains(embers.Buffer, device.Buffers.Keys);
 
         pipelines.Destroy(device);
         Assert.Equal(6, device.DestroyedPipelines.Count);

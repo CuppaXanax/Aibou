@@ -83,25 +83,21 @@ internal static partial class VfxEventSpawnShader
         uint freeCursorSlot = 13u + cfg.TargetPoolIndex * 2u;
         uint availableFree = CountersUav[freeCountSlot];
 
-        for (uint i = 0u; i < route.SpawnCount; i = i + 1u)
+        // Reserve the burst once. Rejected requests never enter the particle loop.
+        GpuInterlocked.Add(ref CountersUav[9], route.SpawnCount, out uint spawnTicket);
+        uint granted = Min(route.SpawnCount, cfg.MaxSpawns - Min(spawnTicket, cfg.MaxSpawns));
+        GpuInterlocked.Add(ref CountersUav[freeCursorSlot], granted, out uint firstFree);
+        uint capacity = Min(availableFree, cfg.TargetPoolCapacity);
+        uint accepted = Min(granted, capacity - Min(firstFree, capacity));
+        uint dropped = route.SpawnCount - accepted;
+        GpuInterlocked.Add(ref CountersUav[3], dropped);
+        GpuInterlocked.Add(ref CountersUav[7], dropped);
+        GpuInterlocked.Add(ref CountersUav[2], accepted);
+        GpuInterlocked.Add(ref CountersUav[6], accepted);
+
+        for (uint i = 0u; i < accepted; i = i + 1u)
         {
-            GpuInterlocked.Add(ref CountersUav[9], 1u, out uint spawnTicket);
-            if (spawnTicket >= cfg.MaxSpawns)
-            {
-                GpuInterlocked.Add(ref CountersUav[3], 1u);
-                GpuInterlocked.Add(ref CountersUav[7], 1u);
-                continue;
-            }
-
-            GpuInterlocked.Add(ref CountersUav[freeCursorSlot], 1u, out uint freeTicket);
-            if (freeTicket >= availableFree || freeTicket >= cfg.TargetPoolCapacity)
-            {
-                GpuInterlocked.Add(ref CountersUav[3], 1u);
-                GpuInterlocked.Add(ref CountersUav[7], 1u);
-                continue;
-            }
-
-            uint slot = FreeList[cfg.FreeListOffset + freeTicket];
+            uint slot = FreeList[cfg.FreeListOffset + firstFree + i];
             uint baseSeed = Hash(frameSeed ^ (evIdx * 747796405u) ^ (i * 2891336453u) ^ (slot * 277803737u));
 
             float rSpeed = HashToUnitFloat(baseSeed + 1u);
@@ -131,8 +127,6 @@ internal static partial class VfxEventSpawnShader
             child.Alive = 1u;
 
             TargetParticlesUav[slot] = child;
-            GpuInterlocked.Add(ref CountersUav[2], 1u);
-            GpuInterlocked.Add(ref CountersUav[6], 1u);
         }
     }
 }

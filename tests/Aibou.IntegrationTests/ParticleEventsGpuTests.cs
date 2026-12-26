@@ -212,9 +212,11 @@ public sealed class ParticleEventsGpuTests
     }
 
     [Theory]
-    [InlineData("d3d12")]
-    [InlineData("vulkan")]
-    public void BoundedEventAndSpawnBudgetsReportOverflowWithoutCorruptingPools(string backend)
+    [InlineData("d3d12", 2)]
+    [InlineData("vulkan", 2)]
+    [InlineData("d3d12", 65536)]
+    [InlineData("vulkan", 65536)]
+    public void BoundedEventAndSpawnBudgetsReportOverflowWithoutCorruptingPools(string backend, int burst)
     {
         var probe = PrismGpuFixture.ProbeBackend(backend);
         if (!probe.Available)
@@ -251,11 +253,10 @@ public sealed class ParticleEventsGpuTests
         var eventPipelines = GpuParticleEventPipelines.Bind((m, p) => ShaderPipelineFactory.CreateCompute(device, compiler, m, p));
         RhiPipelineHandle simPipeline = ShaderPipelineFactory.CreateCompute(device, compiler, EventParentStep.Module, EventParentStep.Pass);
 
-        // MaxEvents = 4 (so 6 of 10 events drop), each accepted event requests 2 children (= 8 requests),
-        // MaxSpawns = 6 (so 2 requests hit budget limit), and childPool only has 4 free slots (so 2 more hit pool capacity).
+        // Four accepted events compete for six budget tickets and four free slots.
         using var router = parentPool.CreateEventRouter()
             .Budget(maxEvents: 4u, maxSpawns: 6u)
-            .On(VfxParticleEventKind.Death, childPool, r => r.Count(2).Lifetime(1f, 1f).Color(new Vector4(0.5f, 0.5f, 1f, 1f)))
+            .On(VfxParticleEventKind.Death, childPool, r => r.Count((uint)burst).Lifetime(1f, 1f).Color(new Vector4(0.5f, 0.5f, 1f, 1f)))
             .Build(device, eventPipelines);
 
         var counterReadback = device.CreateBuffer(new RhiBufferDesc(16UL, RhiBufferUsage.CopyDst, RhiHeapType.Readback));
@@ -292,7 +293,7 @@ public sealed class ParticleEventsGpuTests
             Assert.Equal(4u, counters[0].EventCount);
             Assert.Equal(6u, counters[0].DroppedEvents);
             Assert.Equal(4u, counters[0].SpawnedCount);
-            Assert.Equal(4u, counters[0].DroppedSpawns);
+            Assert.Equal(4u * (uint)burst - 4u, counters[0].DroppedSpawns);
 
             var children = ReadParticles(device, childReadback, (int)childPool.Count);
             Assert.Equal(6, children.Count(p => p.Alive != 0u));
