@@ -19,10 +19,16 @@ internal static class CharacterPathBsdf
         Float3 color,
         in PathMaterial material)
     {
-        Float4 baseEval = PathBsdf.Evaluate(n, v, l, color, material.Metallic, material.Roughness);
         if (material.CharacterSurface is not CharacterSurfaceTransportDescriptor desc ||
             desc.Kind == CharacterSurfaceKind.Standard ||
             desc.BlendWeight <= 0f)
+        {
+            return PathBsdf.Evaluate(n, v, l, color, material.Metallic, material.Roughness);
+        }
+
+        float samplingRoughness = Math.Clamp(desc.PrimaryRoughness, 0.1f, 1f);
+        Float4 baseEval = PathBsdf.Evaluate(n, v, l, color, material.Metallic, samplingRoughness);
+        if (baseEval.w <= 0f)
         {
             return baseEval;
         }
@@ -84,8 +90,7 @@ internal static class CharacterPathBsdf
 
         Float3 blendedResponse = ShaderMath.Lerp(baseResponse, charResponse, Math.Clamp(desc.BlendWeight, 0f, 1f));
         Float3 brdf = blendedResponse / nDotL;
-        float pdf = baseEval.w > 0f ? baseEval.w : nDotL * 0.318309886f;
-        return new Float4(brdf.x, brdf.y, brdf.z, pdf);
+        return new Float4(brdf.x, brdf.y, brdf.z, baseEval.w);
     }
 
     internal static Float3 Sample(
@@ -98,8 +103,9 @@ internal static class CharacterPathBsdf
         float w)
     {
         float roughness = material.CharacterSurface is CharacterSurfaceTransportDescriptor desc &&
-                          desc.Kind != CharacterSurfaceKind.Standard
-            ? Math.Clamp(desc.PrimaryRoughness, 0.04f, 1f)
+                          desc.Kind != CharacterSurfaceKind.Standard &&
+                          desc.BlendWeight > 0f
+            ? Math.Clamp(desc.PrimaryRoughness, 0.1f, 1f)
             : material.Roughness;
         return PathBsdf.Sample(n, v, color, material.Metallic, roughness, select, u, w);
     }

@@ -243,9 +243,12 @@ internal static partial class PathTraceShader
                 geometricNormal = -geometricNormal;
             }
 
-            Float3 normalA = Data[triangleOffset + 3u].xyz;
-            Float3 normalB = Data[triangleOffset + 4u].xyz;
-            Float3 normalC = Data[triangleOffset + 5u].xyz;
+            Float4 normalAData = Data[triangleOffset + 3u];
+            Float4 normalBData = Data[triangleOffset + 4u];
+            Float4 normalCData = Data[triangleOffset + 5u];
+            Float3 normalA = normalAData.xyz;
+            Float3 normalB = normalBData.xyz;
+            Float3 normalC = normalCData.xyz;
             Float3 interpolatedNormal = normalA * baryA + normalB * baryB + normalC * baryC;
             float interpolatedNormalLengthSquared = Dot(interpolatedNormal, interpolatedNormal);
             Float3 normal = interpolatedNormalLengthSquared > 1e-8f
@@ -267,8 +270,14 @@ internal static partial class PathTraceShader
                 firstHit = true;
             }
 
-            Float3 baseColor = Data[triangleOffset + 6u].xyz * Data[triangleOffset + 8u].xyz;
+            Float4 baseColorData = Data[triangleOffset + 6u];
+            Float3 baseColor = baseColorData.xyz * Data[triangleOffset + 8u].xyz;
             Float3 emission = Data[triangleOffset + 7u].xyz;
+            Float4 packedCharacter = new Float4(
+                normalAData.w,
+                normalBData.w,
+                normalCData.w,
+                baseColorData.w);
             float metallic = bPositionAndMetallic.w;
             float roughness = cPositionAndRoughness.w;
 
@@ -332,7 +341,7 @@ internal static partial class PathTraceShader
                                 if (!shadowHit.Hit)
                                 {
                                     Float3 lightEmission = Data[lightOffset + 7u].xyz;
-                                    Float4 bsdf = Evaluate(normal, viewDirection, lightDirection, baseColor, metallic, roughness);
+                                    Float4 bsdf = EvaluateCharacter(normal, viewDirection, lightDirection, baseColor, metallic, roughness, packedCharacter);
                                     float lightPdf = distanceSquared
                                         / (lightCosine * lightArea * (float)Constants.EmitterCount);
                                     float misWeight = bounce + 1u == Constants.MaxBounces
@@ -371,7 +380,7 @@ internal static partial class PathTraceShader
                                 position, lightDirection, 0.0001f, distance - 0.0001f);
                             if (!shadowHit.Hit)
                             {
-                                Float4 bsdf = Evaluate(normal, viewDirection, lightDirection, baseColor, metallic, roughness);
+                                Float4 bsdf = EvaluateCharacter(normal, viewDirection, lightDirection, baseColor, metallic, roughness, packedCharacter);
                                 float rangeFade = Saturate(1.0f - distance / pointPositionAndRange.w);
                                 Float3 attenuation = pointColorAndIntensity.xyz *
                                     (pointColorAndIntensity.w * rangeFade * rangeFade / Max(distanceSquared, 0.01f));
@@ -411,7 +420,7 @@ internal static partial class PathTraceShader
                             position, lightDirection, 0.0001f, distance - 0.0001f);
                         if (!shadowHit.Hit)
                         {
-                            Float4 bsdf = Evaluate(normal, viewDirection, lightDirection, baseColor, metallic, roughness);
+                            Float4 bsdf = EvaluateCharacter(normal, viewDirection, lightDirection, baseColor, metallic, roughness, packedCharacter);
                             float rangeFade = Saturate(1.0f - distance / spotPositionAndRange.w);
                             Float3 attenuation = spotColorAndIntensity.xyz *
                                 (spotColorAndIntensity.w * rangeFade * rangeFade * cone /
@@ -431,14 +440,14 @@ internal static partial class PathTraceShader
             float bsdfSelect = Value(seed, bounce * 12u + 5u);
             float bsdfU = Value(seed, bounce * 12u + 6u);
             float bsdfW = Value(seed, bounce * 12u + 7u);
-            Float3 outgoing = Sample(normal, viewDirection, baseColor, metallic, roughness, bsdfSelect, bsdfU, bsdfW);
+            Float3 outgoing = SampleCharacter(normal, viewDirection, baseColor, metallic, roughness, packedCharacter, bsdfSelect, bsdfU, bsdfW);
             float outgoingCosine = Dot(normal, outgoing);
             if (Dot(outgoing, outgoing) <= 1e-8f || outgoingCosine <= 0.0f)
             {
                 break;
             }
 
-            Float4 sampledBsdf = Evaluate(normal, viewDirection, outgoing, baseColor, metallic, roughness);
+            Float4 sampledBsdf = EvaluateCharacter(normal, viewDirection, outgoing, baseColor, metallic, roughness, packedCharacter);
             if (sampledBsdf.w <= 1e-8f)
             {
                 break;

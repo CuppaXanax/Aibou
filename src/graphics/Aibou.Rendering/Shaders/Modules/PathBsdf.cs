@@ -1,16 +1,24 @@
 using Aibou.Shaders;
+using static Aibou.Rendering.Shaders.Modules.Lighting.CharacterLobes;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders.Modules;
 
 /// <summary>
-/// CPU-callable energy-aware Lambert and GGX path-tracing BSDF helpers.
+/// CPU-callable energy-aware Lambert, GGX, and character surface path-tracing BSDF helpers.
 /// </summary>
 [ShaderModule("Aibou/PathBsdf")]
 internal static partial class PathBsdf
 {
     private const float Pi = 3.14159265f;
     private const float InvPi = 0.318309886f;
+    private const float InvByteMax = 0.00392156886f;
+    private const uint ByteMask = 0xFFu;
+    private const uint KindMask = 0xFu;
+    private const uint KindFabric = 2u;
+    private const uint KindSkin = 6u;
+    private const uint KindEyeCornea = 7u;
+    private const uint KindHairFiber = 8u;
 
     /// <summary>
     /// Evaluates the BRDF and the solid-angle PDF of its diffuse/GGX sampling mixture.
@@ -119,6 +127,162 @@ internal static partial class PathBsdf
 
         Float3 outgoing = Normalize(Reflect(-v, halfVector));
         return Dot(n, outgoing) > 0.0f ? outgoing : new Float3(0.0f);
+    }
+
+    /// <summary>
+    /// Evaluates either the standard path-tracing BSDF or a packed character surface response while preserving
+    /// exact PDF consistency with <see cref="SampleCharacter"/>.
+    /// </summary>
+    public static Float4 EvaluateCharacter(
+        Float3 n,
+        Float3 v,
+        Float3 l,
+        Float3 color,
+        float metallic,
+        float roughness,
+        Float4 packedCharacter)
+    {
+        uint header = AsUInt(packedCharacter.x);
+        uint kind = header & KindMask;
+        float blendWeight = (float)((header >> 4) & ByteMask) * InvByteMax;
+        float samplingRoughness = CharacterSamplingRoughness(roughness, header, kind, blendWeight);
+        Float4 baseEval = Evaluate(n, v, l, color, metallic, samplingRoughness);
+        if (header == 0u || kind == 0u || blendWeight <= 0.0f || baseEval.w <= 0.0f)
+        {
+            return baseEval;
+        }
+
+        Float3 nn = NormalizeOrZero(n);
+        Float3 vv = NormalizeOrZero(v);
+        Float3 ll = NormalizeOrZero(l);
+        float nDotL = Max(Dot(nn, ll), 1e-4f);
+        Float3 baseResponse = baseEval.xyz * nDotL;
+
+        float primaryRoughness = (float)((header >> 12) & ByteMask) * InvByteMax;
+        float secondaryRoughness = (float)((header >> 20) & ByteMask) * InvByteMax;
+
+        uint scatterBits = AsUInt(packedCharacter.y);
+        Float3 scatterColor = new Float3(
+            (float)(scatterBits & ByteMask) * InvByteMax,
+            (float)((scatterBits >> 8) & ByteMask) * InvByteMax,
+            (float)((scatterBits >> 16) & ByteMask) * InvByteMax);
+        float subsurfaceStrength = (float)((scatterBits >> 24) & ByteMask) * InvByteMax * 2.0f;
+
+        uint lobeBits = AsUInt(packedCharacter.z);
+        float secondaryLobeWeight = (float)(lobeBits & ByteMask) * InvByteMax;
+        float transmissionStrength = (float)((lobeBits >> 8) & ByteMask) * InvByteMax * 2.0f;
+        float selfShadowStrength = (float)((lobeBits >> 16) & ByteMask) * InvByteMax;
+        float limbusDarkening = (float)((lobeBits >> 24) & ByteMask) * InvByteMax;
+
+        uint extraBits = AsUInt(packedCharacter.w);
+        Float3 charResponse = baseResponse;
+        if (kind == KindSkin)
+        {
+            Float3 radiusMm = new Float3(
+                (float)(extraBits & ByteMask) * InvByteMax * 8.0f,
+                (float)((extraBits >> 8) & ByteMask) * InvByteMax * 8.0f,
+                (float)((extraBits >> 16) & ByteMask) * InvByteMax * 8.0f);
+            float thicknessMeters = (float)((extraBits >> 24) & ByteMask) * InvByteMax * 0.2f;
+            charResponse = SkinDiffusionDualLobeResponse(
+                nn, vv, ll, color,
+                scatterColor,
+                radiusMm,
+                subsurfaceStrength,
+                1.25f,
+                primaryRoughness,
+                secondaryRoughness,
+                secondaryLobeWeight,
+                transmissionStrength,
+                thicknessMeters,
+                0.0f);
+        }
+        else if (kind == KindEyeCornea)
+        {
+            float corneaIor = 1.0f + (float)(extraBits & ByteMask) * InvByteMax;
+            float irisDepth = (float)((extraBits >> 8) & ByteMask) * InvByteMax;
+            charResponse = EyeCorneaResponse(
+                nn, vv, ll, color,
+                scatterColor,
+                corneaIor,
+                irisDepth,
+                limbusDarkening,
+                primaryRoughness,
+                subsurfaceStrength);
+        }
+        else if (kind == KindHairFiber)
+        {
+            float cuticleShift = (float)(extraBits & ByteMask) * InvByteMax * 0.70f - 0.35f;
+            Float3 tangent = StableCharacterTangent(nn);
+            charResponse = HairFiberResponse(
+                nn, tangent, vv, ll, color,
+                scatterColor,
+                cuticleShift,
+                transmissionStrength,
+                selfShadowStrength,
+                primaryRoughness,
+                secondaryRoughness,
+                0.0f);
+        }
+        else if (kind == KindFabric)
+        {
+            charResponse = FabricResponse(
+                nn, vv, ll, color,
+                scatterColor,
+                primaryRoughness,
+                secondaryRoughness,
+                subsurfaceStrength,
+                transmissionStrength,
+                0.0f);
+        }
+
+        Float3 blendedResponse = Lerp(baseResponse, charResponse, Saturate(blendWeight));
+        Float3 brdf = blendedResponse / nDotL;
+        return new Float4(brdf.x, brdf.y, brdf.z, baseEval.w);
+    }
+
+    /// <summary>
+    /// Samples an outgoing direction using the exact same sampling roughness and mixture PDF returned by
+    /// <see cref="EvaluateCharacter"/>.
+    /// </summary>
+    public static Float3 SampleCharacter(
+        Float3 n,
+        Float3 v,
+        Float3 color,
+        float metallic,
+        float roughness,
+        Float4 packedCharacter,
+        float select,
+        float u,
+        float w)
+    {
+        uint header = AsUInt(packedCharacter.x);
+        uint kind = header & KindMask;
+        float blendWeight = (float)((header >> 4) & ByteMask) * InvByteMax;
+        float samplingRoughness = CharacterSamplingRoughness(roughness, header, kind, blendWeight);
+        return Sample(n, v, color, metallic, samplingRoughness, select, u, w);
+    }
+
+    private static float CharacterSamplingRoughness(
+        float roughness,
+        uint header,
+        uint kind,
+        float blendWeight)
+    {
+        if (header == 0u || kind == 0u || blendWeight <= 0.0f)
+        {
+            return Clamp(roughness, 0.1f, 1.0f);
+        }
+
+        float primaryRoughness = (float)((header >> 12) & ByteMask) * InvByteMax;
+        return Clamp(primaryRoughness, 0.1f, 1.0f);
+    }
+
+    private static Float3 StableCharacterTangent(Float3 n)
+    {
+        Float3 axis = Abs(n.y) < 0.99f
+            ? new Float3(0.0f, 1.0f, 0.0f)
+            : new Float3(1.0f, 0.0f, 0.0f);
+        return NormalizeOrZero(Cross(axis, n));
     }
 
     private static float MixturePdf(

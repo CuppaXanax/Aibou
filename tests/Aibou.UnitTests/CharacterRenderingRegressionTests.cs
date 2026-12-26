@@ -14,7 +14,11 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rendering.Shaders.Modules.Lighting;
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Aibou.Rhi.Vulkan;
 using Aibou.Shaders;
 using Xunit;
 
@@ -370,5 +374,203 @@ public sealed class CharacterRenderingRegressionTests
         sw.Stop();
         Assert.True(acc > 0f);
         Assert.True(sw.ElapsedMilliseconds < 250, $"100k character lobe evaluations took {sw.ElapsedMilliseconds}ms (budget: 250ms).");
+    }
+
+    [Fact]
+    public void PathTrianglePacking_PacksStandardAndCharacterProfiles_PreservingNineVectorStride()
+    {
+        static RayVertex V(float x, float y, float z) =>
+            new(new Vector3(x, y, z), Vector3.UnitZ, Vector4.UnitX, Vector2.Zero, Vector4.One);
+
+        RayTriangle tri = new(1, 0, V(0f, 0f, 0f), V(1f, 0f, 0f), V(0f, 1f, 0f), new RaySurface(1));
+        Span<Vector4> packed = stackalloc Vector4[9];
+
+        var standard = new PathMaterial(1, new Vector3(0.5f, 0.5f, 0.5f), Metallic: 0.1f, Roughness: 0.45f);
+        PathTrianglePacking.PackTriangle(packed, in tri, in standard);
+        Assert.Equal(0f, packed[3].W);
+        Assert.Equal(0f, packed[4].W);
+        Assert.Equal(0f, packed[5].W);
+        Assert.Equal(0f, packed[6].W);
+        Assert.Equal(1f, packed[7].W);
+        Assert.Equal(new Vector3(0.5f, 0.5f, 0.5f), new Vector3(packed[6].X, packed[6].Y, packed[6].Z));
+
+        CharacterSurfaceTransportDescriptor skinDesc = new()
+        {
+            Kind = CharacterSurfaceKind.Skin,
+            BlendWeight = 1f,
+            SubsurfaceScatterColor = new Vector3(0.95f, 0.35f, 0.18f),
+            SubsurfaceRadiusMillimeters = new Vector3(3.67f, 1.37f, 0.68f),
+            SubsurfaceStrength = 0.85f,
+            PrimaryRoughness = 0.35f,
+            SecondaryRoughness = 0.72f,
+            SecondaryLobeWeight = 0.25f,
+            TransmissionStrength = 0.40f,
+            ThicknessMeters = 0.015f,
+            IndirectScale = 0.85f
+        };
+        var skinMat = new PathMaterial(1, new Vector3(0.76f, 0.56f, 0.45f), Metallic: 0f, Roughness: 0.35f)
+        {
+            CharacterSurface = skinDesc
+        };
+        PathTrianglePacking.PackTriangle(packed, in tri, in skinMat);
+        Assert.NotEqual(0u, BitConverter.SingleToUInt32Bits(packed[3].W));
+        Assert.Equal((uint)CharacterSurfaceKind.Skin, BitConverter.SingleToUInt32Bits(packed[3].W) & 0xFu);
+        Assert.Equal(0.85f, packed[7].W, 4);
+    }
+
+    [Fact]
+    public void GpuPathBsdf_EvaluateAndSampleCharacter_PreservePdfConsistencyAndCpuParity()
+    {
+        CharacterSurfaceTransportDescriptor[] profiles =
+        [
+            new CharacterSurfaceTransportDescriptor(),
+            new CharacterSurfaceTransportDescriptor
+            {
+                Kind = CharacterSurfaceKind.Skin,
+                BlendWeight = 1f,
+                SubsurfaceScatterColor = new Vector3(0.95f, 0.35f, 0.18f),
+                SubsurfaceRadiusMillimeters = new Vector3(3.67f, 1.37f, 0.68f),
+                SubsurfaceStrength = 0.85f,
+                PrimaryRoughness = 0.38f,
+                SecondaryRoughness = 0.72f,
+                SecondaryLobeWeight = 0.25f,
+                TransmissionStrength = 0.40f,
+                ThicknessMeters = 0.015f
+            },
+            new CharacterSurfaceTransportDescriptor
+            {
+                Kind = CharacterSurfaceKind.EyeCornea,
+                BlendWeight = 1f,
+                SubsurfaceScatterColor = new Vector3(0.18f, 0.38f, 0.62f),
+                SubsurfaceStrength = 0.55f,
+                PrimaryRoughness = 0.12f,
+                CorneaIor = 1.376f,
+                IrisDepth = 0.35f,
+                LimbusDarkening = 0.45f
+            },
+            new CharacterSurfaceTransportDescriptor
+            {
+                Kind = CharacterSurfaceKind.HairFiber,
+                BlendWeight = 1f,
+                SubsurfaceScatterColor = new Vector3(0.35f, 0.22f, 0.16f),
+                PrimaryRoughness = 0.30f,
+                SecondaryRoughness = 0.55f,
+                CuticleShiftRadians = 0.052f,
+                TransmissionStrength = 0.45f,
+                SelfShadowStrength = 0.50f
+            },
+            new CharacterSurfaceTransportDescriptor
+            {
+                Kind = CharacterSurfaceKind.Fabric,
+                BlendWeight = 1f,
+                SubsurfaceScatterColor = new Vector3(0.32f, 0.36f, 0.48f),
+                SubsurfaceStrength = 0.75f,
+                PrimaryRoughness = 0.65f,
+                SecondaryRoughness = 0.45f,
+                TransmissionStrength = 0.25f
+            }
+        ];
+
+        var n = new Float3(0f, 0f, 1f);
+        var v = ShaderMath.Normalize(new Float3(0.18f, 0.22f, 0.958f));
+        var l = ShaderMath.Normalize(new Float3(-0.35f, 0.28f, 0.894f));
+        var baseColor = new Float3(0.72f, 0.52f, 0.42f);
+
+        foreach (CharacterSurfaceTransportDescriptor desc in profiles)
+        {
+            var mat = new PathMaterial(
+                1,
+                new Vector3(baseColor.x, baseColor.y, baseColor.z),
+                Metallic: 0f,
+                Roughness: MathF.Max(desc.PrimaryRoughness, 0.1f))
+            {
+                CharacterSurface = desc
+            };
+            Float4 packed = PathTrianglePacking.PackCharacterData(desc);
+
+            Float4 cpuEval = CharacterPathBsdf.Evaluate(n, v, l, baseColor, in mat);
+            Float4 gpuEval = PathBsdf.EvaluateCharacter(n, v, l, baseColor, mat.Metallic, mat.Roughness, packed);
+
+            Assert.True(float.IsFinite(gpuEval.x) && float.IsFinite(gpuEval.y) && float.IsFinite(gpuEval.z) && float.IsFinite(gpuEval.w));
+            Assert.True(gpuEval.w > 0f, $"{desc.Kind} must produce a positive solid-angle PDF.");
+
+            // Verify CPU Reference vs GPU Reference parity within tight unorm8 packing precision
+            Assert.InRange(MathF.Abs(cpuEval.x - gpuEval.x), 0f, 0.01f);
+            Assert.InRange(MathF.Abs(cpuEval.y - gpuEval.y), 0f, 0.01f);
+            Assert.InRange(MathF.Abs(cpuEval.z - gpuEval.z), 0f, 0.01f);
+            Assert.InRange(MathF.Abs(cpuEval.w - gpuEval.w), 0f, 0.01f);
+
+            // Verify exact PDF / Sample consistency across stratified hemisphere samples
+            const int sampleCount = 512;
+            int validSamples = 0;
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float select = ((i * 73) % sampleCount + 0.5f) / sampleCount;
+                float u = ((i * 197) % sampleCount + 0.5f) / sampleCount;
+                float w = ((i * 389) % sampleCount + 0.5f) / sampleCount;
+
+                Float3 gpuDir = PathBsdf.SampleCharacter(n, v, baseColor, mat.Metallic, mat.Roughness, packed, select, u, w);
+                if (ShaderMath.Dot(gpuDir, gpuDir) <= 1e-8f)
+                {
+                    continue;
+                }
+
+                validSamples++;
+                Assert.True(ShaderMath.Dot(n, gpuDir) > 0f);
+                Float4 sampleEval = PathBsdf.EvaluateCharacter(n, v, gpuDir, baseColor, mat.Metallic, mat.Roughness, packed);
+                Assert.True(float.IsFinite(sampleEval.w) && sampleEval.w > 0f,
+                    $"{desc.Kind} sampled direction must evaluate to a finite positive PDF.");
+
+                float expectedSamplingRoughness = desc.Kind == CharacterSurfaceKind.Standard
+                    ? Math.Clamp(mat.Roughness, 0.1f, 1f)
+                    : Math.Clamp((float)((BitConverter.SingleToUInt32Bits(packed.x) >> 12) & 0xFFu) / byte.MaxValue, 0.1f, 1f);
+                Float4 referencePdfEval = PathBsdf.Evaluate(n, v, gpuDir, baseColor, mat.Metallic, expectedSamplingRoughness);
+                Assert.InRange(MathF.Abs(referencePdfEval.w - sampleEval.w), 0f, 1e-5f);
+            }
+
+            Assert.True(validSamples > sampleCount / 2, $"{desc.Kind} must produce valid upper-hemisphere samples.");
+        }
+    }
+
+    [Fact]
+    public void PathTraceShader_BothTraversalPermutationsCompileOfflineForDxcAndSpirv()
+    {
+        var rayQueryRequest = PathTraceShader.Module.CreateShaderCompileRequest(
+            RhiShaderTarget.Hlsl6_6,
+            PathTraceShader.Entries.PathTraceCS,
+            "CharacterPathTraceRayQuery",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["AIBOU_RAY_QUERY"] = "1" });
+        var computeTraversalRequest = PathTraceShader.Module.CreateShaderCompileRequest(
+            RhiShaderTarget.Hlsl6_6,
+            PathTraceShader.Entries.PathTraceCS,
+            "CharacterPathTraceCompute",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["AIBOU_COMPUTE_TRAVERSAL"] = "1" });
+
+        string dxcCache = Path.Combine(AppContext.BaseDirectory, "char-pathtrace-dxc-cache");
+        string spirvCache = Path.Combine(AppContext.BaseDirectory, "char-pathtrace-spirv-cache");
+        try
+        {
+            if (OperatingSystem.IsWindowsVersionAtLeast(10))
+            {
+                var dxc = new DxcShaderCompiler(cacheDirectory: dxcCache);
+                Assert.NotEmpty(dxc.Compile(rayQueryRequest).Bytecode);
+                Assert.NotEmpty(dxc.Compile(computeTraversalRequest).Bytecode);
+            }
+
+            var spirv = new SpirvDxcShaderCompiler(cacheDirectory: spirvCache);
+            Assert.NotEmpty(spirv.Compile(rayQueryRequest).Bytecode);
+            Assert.NotEmpty(spirv.Compile(computeTraversalRequest).Bytecode);
+        }
+        finally
+        {
+            if (Directory.Exists(dxcCache))
+            {
+                Directory.Delete(dxcCache, recursive: true);
+            }
+            if (Directory.Exists(spirvCache))
+            {
+                Directory.Delete(spirvCache, recursive: true);
+            }
+        }
     }
 }

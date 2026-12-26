@@ -584,18 +584,8 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         }
     }
 
-    private static void PackTriangle(Span<Vector4> data, in RayTriangle triangle, in PathMaterial material)
-    {
-        data[0] = new Vector4(triangle.A.Position, triangle.Surface.TwoSided ? 1f : 0f);
-        data[1] = new Vector4(triangle.B.Position, material.Metallic);
-        data[2] = new Vector4(triangle.C.Position, material.Roughness);
-        data[3] = new Vector4(triangle.A.Normal, 0f);
-        data[4] = new Vector4(triangle.B.Normal, 0f);
-        data[5] = new Vector4(triangle.C.Normal, 0f);
-        data[6] = new Vector4(material.BaseColor, 0f);
-        data[7] = new Vector4(material.Emission, 0f);
-        data[8] = new Vector4(triangle.A.Color.X, triangle.A.Color.Y, triangle.A.Color.Z, 0f);
-    }
+    private static void PackTriangle(Span<Vector4> data, in RayTriangle triangle, in PathMaterial material) =>
+        PathTrianglePacking.PackTriangle(data, in triangle, in material);
 
     internal static void StoreMatrix(Span<Vector4> vectors, Matrix4x4 matrix)
     {
