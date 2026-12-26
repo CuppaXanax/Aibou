@@ -109,6 +109,52 @@ public sealed class GiCompletionContractTests
     }
 
     [Fact]
+    public void PoseAndTransformRefitReprojectMovingHitsButTeleportAndLightChangesResetHistory()
+    {
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        var mesh = content.RegisterMesh(CreateUnitQuadMesh());
+        var mat = content.RegisterMaterial(new AibouMaterial { DoubleSided = true });
+        var handle = new DeformationHandle(1);
+        var scene = new RenderScene(4);
+        scene.PointLightCount = 1;
+        scene.PointLights[0] = PointLight.Create(Vector3.UnitY, 3f, Vector3.One);
+        uint id = scene.AddInstance(mesh, mat, Matrix4x4.Identity, handle);
+        var pose = new TestDeformationProvider(handle, Matrix4x4.Identity, 1);
+        using var lighting = new DynamicLightingRenderer(32, 32, lightSamples: 1, probeRays: 1);
+        lighting.BindScene(scene, content, Vector3.One, pose);
+        var camera = new CameraState
+        {
+            Position = Vector3.UnitY * 3f, Target = Vector3.Zero, Up = Vector3.UnitZ,
+            FovYRadians = MathF.PI / 3f, NearPlane = 0.1f, FarPlane = 20f
+        };
+        lighting.Render(camera);
+        var original = lighting.CurrentScene!;
+        pose.AdvancePose(Matrix4x4.CreateTranslation(0.2f, 0.35f, 0f));
+        scene.PointLights[0].Position += Vector3.UnitX;
+        lighting.RefreshBoundScene();
+        lighting.Render(camera);
+        Assert.Equal(scene.PointLights[0].Position, lighting.PointLights[0].Position);
+        Assert.Same(original, lighting.CurrentScene);
+        Assert.Equal(0.35f, original.Triangles[0].A.Position.Y, 5);
+        Assert.True(lighting.HistoryAccepted > 100, "Motion along the view axis requires previous-pose depth.");
+        scene.UpdateTransform(id, Matrix4x4.CreateTranslation(0f, -0.2f, 0f));
+        lighting.RefreshBoundScene();
+        lighting.Render(camera);
+        Assert.Equal(2, lighting.Diagnostics.GeometryRefits);
+        Assert.True(lighting.HistoryAccepted > 100);
+        scene.TeleportInstance(id, Matrix4x4.Identity);
+        lighting.RefreshBoundScene();
+        lighting.Render(camera);
+        Assert.Equal(0, lighting.HistoryAccepted);
+        lighting.Render(camera);
+        Assert.True(lighting.HistoryAccepted > 0);
+        scene.SunLight.Intensity += 1f;
+        lighting.RefreshBoundScene();
+        lighting.Render(camera);
+        Assert.Equal(0, lighting.HistoryAccepted);
+    }
+
+    [Fact]
     public void BoundSceneSunEditAndDeformationPoseChangeUpdateWithoutManualIntervention()
     {
         using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());

@@ -27,4 +27,10 @@ public readonly record struct DynamicLightingDiagnostics(
 
     /// <summary>Virtual-geometry instances traced at reduced detail.</summary>
     public int CoarseVirtualGeometryCount { get; init; }
+    /// <summary>Bound pose or transform updates that reused the material and primitive tables.</summary>
+    public int GeometryRefits { get; init; }
+    /// <summary>Hardware BLAS or compute BVH refits submitted for this view.</summary>
+    public int GpuRefits { get; init; }
+    /// <summary>Consecutive available GPU history frames, capped by the history window, not a pixel count.</summary>
+    public uint GpuHistoryFrames { get; init; }
 }

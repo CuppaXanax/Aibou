@@ -6,6 +6,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.VirtualGeometry;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Rendering.Rays;
 
@@ -29,6 +30,9 @@ public sealed class RaySceneSnapshot
     private AibouVertex[] _posedVertices = [];
     private int _triangleCount;
     private int _unsupportedCount;
+    private readonly record struct InstanceRange(int Slot, bool Virtual, AibouMesh Mesh, int Start, int Count,
+        Matrix4x4 World, bool Posed);
+    private readonly List<InstanceRange> _ranges = [];
 
     /// <summary>Initializes a reusable snapshot with optional starting capacities.</summary>
     /// <param name="triangleCapacity">Initial triangle storage capacity.</param>
@@ -94,6 +98,7 @@ public sealed class RaySceneSnapshot
         ApproximateInstances = 0;
         CoarseVirtualGeometry = 0;
         _materialHandles.Clear();
+        _ranges.Clear();
         try
         {
             Span<RenderInstance> instances = scene.GetInstancesSpan();
@@ -116,7 +121,7 @@ public sealed class RaySceneSnapshot
                     continue;
                 }
 
-                AddInstance(instance.Id, mesh, instance.Material, in instance.WorldMatrix, instance.Deformation,
+                AddInstance(i, false, instance.Id, mesh, instance.Material, in instance.WorldMatrix, instance.Deformation,
                     content, deformationProvider, materialRegistry, approximate, instance.LightLinkMask);
             }
 
@@ -130,7 +135,7 @@ public sealed class RaySceneSnapshot
                 }
 
                 VirtualGeometryRayProxy proxy = VirtualGeometryRayProxy.For(instance.Mesh);
-                if (AddInstance(VirtualInstanceId(instance.Id), proxy.Mesh, instance.Material, in instance.WorldMatrix,
+                if (AddInstance(i, true, VirtualInstanceId(instance.Id), proxy.Mesh, instance.Material, in instance.WorldMatrix,
                         instance.Deformation, content, deformationProvider, materialRegistry, approximate, instance.LightLinkMask) &&
                     !proxy.IsLeafCut)
                 {
@@ -152,6 +157,8 @@ public sealed class RaySceneSnapshot
     internal static uint VirtualInstanceId(uint id) => uint.MaxValue - id;
 
     private bool AddInstance(
+        int slot,
+        bool isVirtual,
         uint id,
         AibouMesh mesh,
         AssetHandle<AibouMaterial> materialHandle,
@@ -261,12 +268,50 @@ public sealed class RaySceneSnapshot
         }
 
         int count = RayGeometry.TriangleCount(mesh);
+        if (approximate && count > 0)
+        {
+            _ranges.Add(new InstanceRange(slot, isVirtual, mesh, _triangleCount, count, world, hasDeformation));
+        }
         EnsureTriangleCapacity(checked(_triangleCount + count));
         _triangleCount += RayGeometry.WriteTriangles(
             mesh, in world, id, in surface, _triangles.AsSpan(_triangleCount, count), posed);
         ApproximateInstances += approximateSurface ? 1 : 0;
         return true;
     }
+
+    // Only used while the bound scene's structural version and assets are unchanged.
+    internal bool TryRefit(RenderScene scene, IDeformationProvider? provider)
+    {
+        var regular = scene.GetInstancesSpan();
+        var virtuals = scene.GetVirtualGeometryInstancesSpan();
+        for (int i = 0; i < _ranges.Count; i++)
+        {
+            InstanceRange range = _ranges[i];
+            Matrix4x4 world = range.Virtual ? virtuals[range.Slot].WorldMatrix : regular[range.Slot].WorldMatrix;
+            DeformationHandle handle = range.Virtual ? virtuals[range.Slot].Deformation : regular[range.Slot].Deformation;
+            if (!handle.IsValid && world == range.World)
+            {
+                continue;
+            }
+            ReadOnlySpan<AibouVertex> vertices = default;
+            if (handle.IsValid)
+            {
+                if (!range.Posed || provider is null || !provider.TryGetDeformation(handle, out var pose))
+                {
+                    return false;
+                }
+                RayGeometryPose.WritePosedVertices(range.Mesh, in pose, _posedVertices);
+                vertices = _posedVertices.AsSpan(0, range.Mesh.Vertices.Length);
+            }
+            RayTriangle first = _triangles[range.Start];
+            RayGeometry.WriteTriangles(range.Mesh, world, first.InstanceId, first.Surface,
+                _triangles.AsSpan(range.Start, range.Count), vertices);
+            _ranges[i] = range with { World = world };
+        }
+        Version++;
+        return true;
+    }
+
     private static RaySceneUnsupportedReason? GetUnsupportedMaterialReason(
         AssetHandle<AibouMaterial> handle,
         AibouMaterial material,
@@ -297,7 +342,6 @@ public sealed class RaySceneSnapshot
         }
 
         if (!IsStockShader(shader) ||
-            shader.SurfacePath is not null ||
             shader.GraphAsset is not null ||
             shader.HasEvaluator ||
             shader.HasCoverage ||
@@ -325,10 +369,20 @@ public sealed class RaySceneSnapshot
             string.Equals(template, "Aibou/Unlit", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static class StockGraphs
+    {
+        internal static readonly Dictionary<string, ulong> Hashes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            [ShaderLibrary.StandardTemplateName] = BuiltInShaderGraphs.StandardPbr().ContentHash,
+            [ShaderLibrary.MToonTemplateName] = BuiltInShaderGraphs.MToon().ContentHash,
+            [ShaderLibrary.UnlitTemplateName] = BuiltInShaderGraphs.Unlit().ContentHash
+        };
+    }
+
+    // Stock graphs also have generated surface paths. A name alone cannot distinguish a hot-reloaded replacement.
     internal static bool IsStockShader(ShaderAsset shader) =>
-        string.Equals(shader.Name, "Aibou/Standard", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(shader.Name, "Aibou/MToon", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(shader.Name, "Aibou/Unlit", StringComparison.OrdinalIgnoreCase);
+        StockGraphs.Hashes.TryGetValue(shader.Name, out ulong hash) &&
+        (shader.Graph is { } graph ? graph.ContentHash == hash : shader.SurfacePath is null);
 
     private bool TryGetAlphaTexture(
         AssetHandle<AibouTexture> handle,

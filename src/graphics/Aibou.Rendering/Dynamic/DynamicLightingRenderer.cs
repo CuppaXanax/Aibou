@@ -36,6 +36,13 @@ public sealed class DynamicLightingRenderer : IDisposable
     private Vector3 _snapshotOffset;
     private ulong _revision;
     private ulong _geometryRevision;
+    private ulong _historyRevision;
+    private ulong _boundTransformVersion;
+    private RayTriangle[] _previousTriangles = [];
+    private bool _hasPreviousPose;
+    private int _geometryRefits;
+    private int _gpuRefits;
+    private uint _gpuHistoryFrames;
     private ulong _frame;
     private bool _gpuHistoryAvailable;
     private readonly int _historyFrames;
@@ -127,6 +134,9 @@ public sealed class DynamicLightingRenderer : IDisposable
     internal PathScene? CurrentScene => _scene;
     internal ulong SceneRevision => _revision;
     internal ulong GeometryRevision => _geometryRevision;
+    internal ulong HistoryRevision => _historyRevision;
+    internal void ReportGpuRefit() => _gpuRefits++;
+    internal void ReportHistoryFrames(uint count) => _gpuHistoryFrames = count;
     internal ReadOnlySpan<PointLight> PointLights => _points;
     internal ReadOnlySpan<SpotLight> SpotLights => _spots;
     internal DirectionalLight? SunLight => _sunLight;
@@ -190,15 +200,17 @@ public sealed class DynamicLightingRenderer : IDisposable
         }
 
         IDeformationProvider? deformationProvider = _boundDeformationProvider ?? fallbackDeformationProvider;
-        ulong deformationFingerprint = ComputeDeformationFingerprint(scene, deformationProvider, out int animatedInstances);
+        ulong deformationFingerprint = ComputeDeformationFingerprint(scene, deformationProvider);
         ReadOnlySpan<PointLight> points = scene.PointLights.AsSpan(0, scene.PointLightCount);
         ReadOnlySpan<SpotLight> spots = scene.SpotLights.AsSpan(0, scene.SpotLightCount);
         ReadOnlySpan<AreaLight> areaLights = scene.AreaLights.AsSpan(0, scene.AreaLightCount);
         DirectionalLight sunLight = scene.SunLight;
-        bool geometryChanged = _boundSceneVersion != scene.SceneVersion ||
+        bool rebuild = _boundSceneVersion == ulong.MaxValue ||
+            scene.SceneVersion - _boundSceneVersion != scene.TransformVersion - _boundTransformVersion ||
             !AreaLightsEqual(_boundAreaLights, areaLights) ||
-            (animatedInstances > 0 && deformationFingerprint != _boundDeformationFingerprint) ||
             (CurrentScene is { } current && ComputeContentFingerprint(content, current) != _boundContentFingerprint);
+        bool geometryChanged = rebuild || _boundSceneVersion != scene.SceneVersion ||
+            deformationFingerprint != _boundDeformationFingerprint;
         bool sunChanged = !_hasBoundSunLight || !SunLightEquals(_boundSunLight, sunLight);
         bool lightsChanged = sunChanged ||
             !PointLightsEqual(_boundPoints, points) ||
@@ -211,6 +223,39 @@ public sealed class DynamicLightingRenderer : IDisposable
         DynamicLightSampler.ValidateLights(points, spots);
         DynamicLightSampler.ValidateSunLight(sunLight);
         PathScene? pathScene = CurrentScene;
+        bool movingLightsOnly = lightsChanged && !sunChanged &&
+            PointLightsEqual(_boundPoints, points, ignorePosition: true) &&
+            SpotLightsEqual(_boundSpots, spots, ignorePosition: true);
+        if (geometryChanged && !rebuild && (!lightsChanged || movingLightsOnly) && _snapshotOffset == Vector3.Zero &&
+            pathScene is not null && _boundSnapshot is not null && _boundSnapshot.TryRefit(scene, deformationProvider))
+        {
+            if (_world is not null && !_hasPreviousPose)
+            {
+                if (_previousTriangles.Length != pathScene.Triangles.Length)
+                {
+                    _previousTriangles = new RayTriangle[pathScene.Triangles.Length];
+                }
+                pathScene.Triangles.CopyTo(_previousTriangles);
+                _hasPreviousPose = true;
+            }
+            pathScene.RefitBoundGeometry(_boundSnapshot.Triangles);
+            _world?.Rays.Refit(pathScene.Triangles);
+            if (movingLightsOnly)
+            {
+                points.CopyTo(_boundPoints);
+                spots.CopyTo(_boundSpots);
+                points.CopyTo(_points);
+                spots.CopyTo(_spots);
+                _world?.Lights.MoveLights(points, spots);
+            }
+            _boundSceneVersion = scene.SceneVersion;
+            _boundTransformVersion = scene.TransformVersion;
+            _boundDeformationFingerprint = deformationFingerprint;
+            _geometryRevision++;
+            _geometryRefits++;
+            _revision++;
+            return;
+        }
         if (geometryChanged)
         {
             _boundSnapshot ??= new RaySceneSnapshot();
@@ -224,6 +269,7 @@ public sealed class DynamicLightingRenderer : IDisposable
             ReportFallbacks();
             _boundAreaLights = CopyToReusable(areaLights, _boundAreaLights);
             _boundSceneVersion = scene.SceneVersion;
+            _boundTransformVersion = scene.TransformVersion;
             _boundDeformationFingerprint = deformationFingerprint;
             _boundContentFingerprint = ComputeContentFingerprint(content, pathScene);
         }
@@ -253,6 +299,16 @@ public sealed class DynamicLightingRenderer : IDisposable
     private ulong ComputeContentFingerprint(IContentManager content, PathScene scene)
     {
         var hash = new PathFingerprint();
+        if (_boundScene is not null)
+        {
+            foreach (ref readonly var instance in _boundScene.GetInstancesSpan())
+            {
+                if (instance.Active && instance.Mesh.IsValid)
+                {
+                    hash.Add(content.GetMeshVersion(instance.Mesh));
+                }
+            }
+        }
         foreach (ref readonly PathMaterialEntry entry in scene.MaterialEntries)
         {
             PathMaterial material = entry.Material;
@@ -286,32 +342,36 @@ public sealed class DynamicLightingRenderer : IDisposable
 
     private static ulong ComputeDeformationFingerprint(
         RenderScene scene,
-        IDeformationProvider? provider,
-        out int animatedInstances)
+        IDeformationProvider? provider)
     {
-        animatedInstances = 0;
+        ulong hash = 14695981039346656037ul;
         if (provider is null)
         {
-            return 0ul;
+            return hash;
         }
-
-        ulong hash = 14695981039346656037ul;
-        Span<RenderInstance> instances = scene.GetInstancesSpan();
-        for (int i = 0; i < instances.Length; i++)
+        foreach (ref readonly var instance in scene.GetInstancesSpan())
         {
-            ref readonly RenderInstance instance = ref instances[i];
-            if (!instance.Active || !instance.Deformation.IsValid)
+            if (instance.Active && instance.Deformation.IsValid)
             {
-                continue;
+                Add(instance.Id, instance.Deformation);
             }
-
-            if (!provider.TryGetDeformation(instance.Deformation, out DeformationFrameData data))
+        }
+        foreach (ref readonly var instance in scene.GetVirtualGeometryInstancesSpan())
+        {
+            if (instance.Active && instance.Deformation.IsValid)
             {
-                continue;
+                Add(RaySceneSnapshot.VirtualInstanceId(instance.Id), instance.Deformation);
             }
+        }
+        return hash;
 
-            animatedInstances++;
-            hash = (hash ^ instance.Id) * 1099511628211ul;
+        void Add(uint id, DeformationHandle handle)
+        {
+            if (!provider.TryGetDeformation(handle, out DeformationFrameData data))
+            {
+                return;
+            }
+            hash = (hash ^ id) * 1099511628211ul;
             hash = (hash ^ data.PoseVersion) * 1099511628211ul;
             hash = (hash ^ (uint)data.CurrentBoneMatrices.Length) * 1099511628211ul;
             hash = (hash ^ (uint)data.CurrentMorphWeights.Length) * 1099511628211ul;
@@ -326,8 +386,6 @@ public sealed class DynamicLightingRenderer : IDisposable
                 hash = (hash ^ BitConverter.SingleToUInt32Bits(morphs[m])) * 1099511628211ul;
             }
         }
-
-        return hash;
     }
 
     private static int CountAnimatedTriangles(
@@ -371,7 +429,7 @@ public sealed class DynamicLightingRenderer : IDisposable
         return destination;
     }
 
-    private static bool PointLightsEqual(ReadOnlySpan<PointLight> left, ReadOnlySpan<PointLight> right)
+    private static bool PointLightsEqual(ReadOnlySpan<PointLight> left, ReadOnlySpan<PointLight> right, bool ignorePosition = false)
     {
         if (left.Length != right.Length)
         {
@@ -382,7 +440,7 @@ public sealed class DynamicLightingRenderer : IDisposable
         {
             ref readonly PointLight a = ref left[i];
             ref readonly PointLight b = ref right[i];
-            if (a.Position != b.Position || a.Range != b.Range || a.Color != b.Color ||
+            if ((!ignorePosition && a.Position != b.Position) || a.Range != b.Range || a.Color != b.Color ||
                 a.Intensity != b.Intensity || a.PhotometryMode != b.PhotometryMode ||
                 a.ColorTemperatureKelvin != b.ColorTemperatureKelvin ||
                 a.SourceRadiusMeters != b.SourceRadiusMeters ||
@@ -397,7 +455,7 @@ public sealed class DynamicLightingRenderer : IDisposable
         return true;
     }
 
-    private static bool SpotLightsEqual(ReadOnlySpan<SpotLight> left, ReadOnlySpan<SpotLight> right)
+    private static bool SpotLightsEqual(ReadOnlySpan<SpotLight> left, ReadOnlySpan<SpotLight> right, bool ignorePosition = false)
     {
         if (left.Length != right.Length)
         {
@@ -408,7 +466,7 @@ public sealed class DynamicLightingRenderer : IDisposable
         {
             ref readonly SpotLight a = ref left[i];
             ref readonly SpotLight b = ref right[i];
-            if (a.Position != b.Position || a.Range != b.Range || a.Direction != b.Direction ||
+            if ((!ignorePosition && a.Position != b.Position) || a.Range != b.Range || a.Direction != b.Direction ||
                 a.InnerCosAngle != b.InnerCosAngle || a.Color != b.Color || a.Intensity != b.Intensity ||
                 a.PhotometryMode != b.PhotometryMode || a.ColorTemperatureKelvin != b.ColorTemperatureKelvin ||
                 a.SourceRadiusMeters != b.SourceRadiusMeters || a.UseRangeAttenuation != b.UseRangeAttenuation ||
@@ -473,6 +531,9 @@ public sealed class DynamicLightingRenderer : IDisposable
         _surfaces = CopyToReusable(surfaces ?? [], _surfaces);
         _sunLight = sunLight;
         _revision++;
+        _historyRevision++;
+        _hasPreviousPose = false;
+        _gpuHistoryFrames = 0;
         _gpuHistoryAvailable = false;
         if (geometryChanged)
         {
@@ -510,9 +571,9 @@ public sealed class DynamicLightingRenderer : IDisposable
         Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
         int priorHits = _probes.Hits;
         int priorUpdates = _probes.Updates;
-        _probes.BeginFrame(_revision, ++_frame, camera.Position);
+        _probes.BeginFrame(_historyRevision, ++_frame, camera.Position);
         DynamicHistory history = _history!;
-        history.BeginFrame(camera, _revision, cut);
+        history.BeginFrame(camera, _historyRevision, cut);
         GiSpatialTemporalDenoiser denoiser = _denoiser!;
         denoiser.ClearGuideBuffers();
         _reflections.BeginFrame(camera);
@@ -603,7 +664,15 @@ public sealed class DynamicLightingRenderer : IDisposable
                 reactivity = Math.Clamp(material.Roughness * 0.2f + 0.05f, 0f, 0.25f);
             }
 
-            _pixels[i] = history.Resolve(i, hit, color, reactivity);
+            Vector3 previousPosition = hit.Position;
+            if (_hasPreviousPose)
+            {
+                ref readonly var prior = ref _previousTriangles[world.Scene.IndexOf(hit.InstanceId, hit.PrimitiveIndex)];
+                Vector2 uv = hit.Barycentrics;
+                previousPosition = prior.A.Position * (1f - uv.X - uv.Y) + prior.B.Position * uv.X + prior.C.Position * uv.Y;
+                reactivity = Math.Max(reactivity, 0.25f);
+            }
+            _pixels[i] = history.Resolve(i, hit, color, reactivity, previousPosition);
             float viewDepth = Vector3.Dot(hit.Position - camera.Position, forward);
             denoiser.RecordGuide(i, hit.Normal, viewDepth, hit.InstanceId, material.Roughness);
             _packed[2 * i] = new Vector4(_pixels[i], viewDepth);
@@ -618,6 +687,7 @@ public sealed class DynamicLightingRenderer : IDisposable
             }
         }
         history.EndFrame();
+        _hasPreviousPose = false;
         ProbeHits = _probes.Hits - priorHits;
         ProbeUpdates = _probes.Updates - priorUpdates;
     }
@@ -645,7 +715,10 @@ public sealed class DynamicLightingRenderer : IDisposable
         GeometryRevision: _geometryRevision)
     {
         ApproximateInstanceCount = _approximateInstanceCount,
-        CoarseVirtualGeometryCount = _coarseVirtualGeometryCount
+        CoarseVirtualGeometryCount = _coarseVirtualGeometryCount,
+        GeometryRefits = _geometryRefits,
+        GpuRefits = _gpuRefits,
+        GpuHistoryFrames = _gpuHistoryFrames
     };
 
     /// <summary>Gets what the bound scene uses that transport omitted or replaced, one message per feature.</summary>

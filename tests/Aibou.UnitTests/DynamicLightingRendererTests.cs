@@ -276,6 +276,15 @@ public sealed class DynamicLightingRendererTests
             new(3, 0, Vertex(4f, 0f, 0f), Vertex(5f, 0f, 0f), Vertex(4.5f, 1f, 0f), new RaySurface(1))
         ];
         Vector4[] bvh = DynamicLightingGpuResources.BuildBvhData(triangles);
+        var original = bvh.ToArray();
+        triangles[1] = triangles[1] with { A = Vertex(-8f, -2f, 1f), C = Vertex(7f, 2f, 3f) };
+        DynamicLightingGpuResources.RefitBvhData(bvh, triangles);
+        Assert.Equal(new Vector4(-8f, -2f, 0f, 0f) - new Vector4(new Vector3(1e-5f), 0f), bvh[0]);
+        Assert.Equal(new Vector4(7f, 2f, 3f, 0f) + new Vector4(new Vector3(1e-5f), 0f), bvh[1]);
+        for (int i = 2; i < bvh.Length; i += 3)
+        {
+            Assert.Equal(original[i], bvh[i]);
+        }
         uint nodeCount = checked((uint)(bvh.Length / 3));
         Assert.Equal(5u, nodeCount);
         for (uint node = 0; node < nodeCount; node++)

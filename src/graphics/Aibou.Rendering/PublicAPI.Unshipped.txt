@@ -2942,3 +2942,9 @@ Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ApproximateInstanceCount.init
 Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.CoarseVirtualGeometryCount.get -> int
 Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.CoarseVirtualGeometryCount.init -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.Fallbacks.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GeometryRefits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GeometryRefits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuRefits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuRefits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuHistoryFrames.get -> uint
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuHistoryFrames.init -> void

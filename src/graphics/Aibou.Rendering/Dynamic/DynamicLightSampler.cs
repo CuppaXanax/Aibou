@@ -82,6 +82,18 @@ internal sealed class DynamicLightSampler
         BuildAliasTable(totalPower);
     }
 
+    // Translation changes the incident direction, but not the light's selection probability.
+    internal void MoveLights(ReadOnlySpan<PointLight> points, ReadOnlySpan<SpotLight> spots)
+    {
+        for (int i = 0; i < _lights.Length; i++)
+        {
+            _lights[i] = _lights[i] with
+            {
+                Position = i < points.Length ? points[i].Position : spots[i - points.Length].Position
+            };
+        }
+    }
+
     /// <summary>Gets the number of emissive primitives and local-light sources in the table.</summary>
     internal int Count => _entries.Length;
 

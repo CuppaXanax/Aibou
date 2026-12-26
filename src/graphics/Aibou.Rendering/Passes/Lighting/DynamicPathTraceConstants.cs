@@ -33,6 +33,6 @@ internal struct DynamicPathTraceConstants
     public uint RadianceCacheReadIndex;
     public uint RadianceCacheStagingIndex;
     public uint EmitterOffset;
-    public uint Pad1;
+    public uint PreviousPositionOffset;
     public uint Pad2;
 }

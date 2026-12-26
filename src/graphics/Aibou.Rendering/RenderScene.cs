@@ -282,6 +282,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
     public int VirtualGeometryInstanceCapacity => _virtualGeometryInstances.Length;
     internal uint MotionHistoryResetVersion => _motionHistoryResetVersion;
     internal ulong SceneVersion => _sceneVersion;
+    internal ulong TransformVersion { get; private set; }
 
     internal void ValidateFrameCapacities()
     {
@@ -472,6 +473,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
             ErrorThresholdPixels = errorThresholdPixels
         };
         _virtualGeometryActiveCount++;
+        _sceneVersion++;
         return id;
     }
 
@@ -506,6 +508,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
         _virtualGeometryGenerations[slot] = nextGeneration == 0 ? (ushort)1 : nextGeneration;
         _freeVirtualGeometrySlots[_virtualGeometryFreeTop++] = slot;
         _virtualGeometryActiveCount--;
+        _sceneVersion++;
         return true;
     }
 
@@ -517,6 +520,8 @@ public sealed class RenderScene : IWorldOriginShiftListener
             return false;
         }
         _virtualGeometryInstances[slot].WorldMatrix = newWorldMatrix;
+        _sceneVersion++;
+        TransformVersion++;
         return true;
     }
 
@@ -531,6 +536,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
         instance.WorldMatrix = newWorldMatrix;
         instance.PreviousWorldMatrix = newWorldMatrix;
         instance.HasMotionHistory = false;
+        _sceneVersion++;
         return true;
     }
 
@@ -553,6 +559,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
             return false;
         }
         _virtualGeometryInstances[slot].Deformation = deformation;
+        _sceneVersion++;
         return true;
     }
 
@@ -592,6 +599,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
 
         _instances[slot].WorldMatrix = newWorldMatrix;
         _sceneVersion++;
+        TransformVersion++;
         return true;
     }
 

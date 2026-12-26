@@ -42,7 +42,7 @@ public sealed class DynamicLightingMaterialGpuTests(ITestOutputHelper output)
         var content = host.Services.GetRequiredService<ContentManager>();
         RenderScene scene = renderer.Scene;
         PrismGpuFixture.ConfigureCamera(renderer, Width, Height, 8f);
-        BuildScene(scene, content);
+        uint card = BuildScene(scene, content);
 
         host.RunFrames(4);
         Vector3[] raster = Capture(renderer, host);
@@ -98,13 +98,28 @@ public sealed class DynamicLightingMaterialGpuTests(ITestOutputHelper output)
         Assert.InRange(actual["cookieDark"].X, actual["wall"].X * 0.95f, actual["wall"].X * 1.05f);
         Vector3 spot = actual["cookieLit"] - actual["wall"];
         Assert.True(spot.X > spot.Z * 1.5f && spot.X > 0.05f, $"The 2500 K spot must look warm, got {spot}.");
+        Assert.True(scene.UpdateTransform(card, Matrix4x4.CreateTranslation(-1.8f, 0.45f, 0.3f)));
+        Vector3[] moved = Capture(renderer, host);
+        Assert.Equal(1, lighting.Diagnostics.GeometryRefits);
+        Assert.Equal(1, lighting.Diagnostics.GpuRefits);
+        Assert.True(lighting.Diagnostics.GpuHistoryFrames > 1);
+        Vector3 red = Patch(moved, scene.Camera, new Vector3(-1.95f, 0.45f, 0.3f));
+        Vector3 old = Patch(moved, scene.Camera, patches["textureLeft"]);
+        Assert.True(red.X > red.Z * 4f && old.X < old.Z * 2f, $"Moving card: new={red}, vacated={old}");
+        scene.ResetMotionHistory();
+        host.RunFrames(1);
+        Assert.Equal(1u, lighting.Diagnostics.GpuHistoryFrames);
+        Assert.True(scene.TeleportInstance(card, Matrix4x4.CreateTranslation(-1.8f, 1.2f, 0.3f)));
+        host.RunFrames(1);
+        Assert.Equal(0, lighting.Diagnostics.ApproximateInstanceCount);
+        Assert.Equal(1u, lighting.Diagnostics.GpuHistoryFrames);
         if (renderer.RhiDevice is VulkanRhiDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }
     }
 
-    private static void BuildScene(RenderScene scene, ContentManager content)
+    private static uint BuildScene(RenderScene scene, ContentManager content)
     {
         AssetHandle<AibouMesh> card = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(0.7f, 0.5f));
         AssetHandle<AibouMesh> caster = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(0.8f, 0.5f));
@@ -138,6 +153,7 @@ public sealed class DynamicLightingMaterialGpuTests(ITestOutputHelper output)
         spot.Cookie = new LightProfile(2, 1, [0f, 1f]);
         scene.SpotLights[0] = spot;
         scene.SpotLightCount = 1;
+        return linked;
 
         uint Add(AssetHandle<AibouMesh> mesh, AssetHandle<AibouMaterial> material, Vector3 position) =>
             scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(position));

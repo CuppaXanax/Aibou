@@ -107,6 +107,22 @@ public sealed class PathScene
     /// <summary>Gets the immutable posed geometry in acceleration structure order.</summary>
     public ReadOnlySpan<RayTriangle> Triangles => _triangles;
 
+    // Bound scenes own their private copy. Never mutate a caller-supplied SetScene snapshot.
+    internal void RefitBoundGeometry(ReadOnlySpan<RayTriangle> geometry)
+    {
+        for (int i = 0; i < geometry.Length; i++)
+        {
+            ref readonly RayTriangle t = ref geometry[i];
+            _triangles[i] = t with
+            {
+                A = t.A with { Color = Vector4.One },
+                B = t.B with { Color = Vector4.One },
+                C = t.C with { Color = Vector4.One }
+            };
+        }
+        _fingerprint = 0;
+    }
+
     /// <summary>Gets the radiance returned by rays that leave the scene.</summary>
     public Vector3 Environment { get; }
 

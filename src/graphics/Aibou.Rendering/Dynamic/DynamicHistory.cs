@@ -60,7 +60,7 @@ internal sealed class DynamicHistory
         Array.Clear(_frames[_writeIndex]);
     }
 
-    internal Vector3 Resolve(int pixel, in RayHit hit, Vector3 current, float reactivity)
+    internal Vector3 Resolve(int pixel, in RayHit hit, Vector3 current, float reactivity, Vector3? previousPosition = null)
     {
         if ((uint)pixel >= (uint)_frames[_writeIndex].Length)
         {
@@ -81,7 +81,7 @@ internal sealed class DynamicHistory
         Vector3 result = current;
         if (_canReadHistory &&
             next.Valid &&
-            TryGetPreviousPixel(hit.Position, out int previousPixel, out float previousDepth))
+            TryGetPreviousPixel(previousPosition ?? hit.Position, out int previousPixel, out float previousDepth))
         {
             PixelHistory previous = _frames[_readIndex][previousPixel];
             float depthTolerance = MathF.Max(0.02f, previousDepth * 0.02f);

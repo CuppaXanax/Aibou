@@ -41,7 +41,7 @@ internal static partial class PathTraceShader
         public uint RadianceCacheReadIndex;
         public uint RadianceCacheStagingIndex;
         public uint EmitterOffset;
-        public uint Pad1;
+        public uint PreviousPositionOffset;
         public uint Pad2;
     }
 
@@ -253,6 +253,7 @@ internal static partial class PathTraceShader
         Float3 directBounce0 = new Float3(0.0f);
         float previousBsdfPdf = 0.0f;
         Float3 firstPosition = new Float3(0.0f);
+        Float3 previousPosition = new Float3(0.0f);
         uint firstPrimitive = 0u;
         float firstDepth = 0.0f;
         float firstRoughness = 1.0f;
@@ -314,6 +315,12 @@ internal static partial class PathTraceShader
             if (bounce == 0u)
             {
                 firstPosition = position;
+                previousPosition = position;
+                if (Constants.CameraDriven != 0u && Constants.PreviousPositionOffset != 0u)
+                {
+                    uint prior = Constants.PreviousPositionOffset + hit.PrimitiveIndex * 3u;
+                    previousPosition = Data[prior].xyz * baryA + Data[prior + 1u].xyz * baryB + Data[prior + 2u].xyz * baryC;
+                }
                 firstPrimitive = hit.PrimitiveIndex;
                 firstDepth = hit.Distance;
                 firstHit = true;
@@ -718,13 +725,17 @@ internal static partial class PathTraceShader
             float previousSampleCount = 0.0f;
             float capHistory = Constants.AlternateSampling != 0u
                 ? 32.0f : Lerp(8.0f, 32.0f, Saturate(firstRoughness * 2.0f));
+            if (Constants.PreviousPositionOffset != 0u)
+            {
+                capHistory = 4.0f;
+            }
             if (Constants.HistoryCount > 0u && !invalidatePreviousHistory)
             {
                 Int3 previousLoadCoordinate = new Int3((int)x, (int)y, 0);
                 bool reusableHistory = false;
                 if (firstHit)
                 {
-                    Float4 previousClip = Mul(new Float4(firstPosition, 1.0f), previousViewProjection);
+                    Float4 previousClip = Mul(new Float4(previousPosition, 1.0f), previousViewProjection);
                     if (previousClip.w > 1e-6f)
                     {
                         Float2 previousNdc = previousClip.xy / previousClip.w;
@@ -738,7 +749,7 @@ internal static partial class PathTraceShader
                             Float4 previousGeometry = HistoryGeometry.Load(previousLoadCoordinate);
                             bool samePrimitive = previousGeometry.w >= 0.0f &&
                                 (uint)previousGeometry.w == firstPrimitive;
-                            bool sameSurface = Length(previousGeometry.xyz - firstPosition) < Max(0.025f, firstDepth * 0.015f);
+                            bool sameSurface = Length(previousGeometry.xyz - previousPosition) < Max(0.025f, firstDepth * 0.015f);
                             reusableHistory = samePrimitive && sameSurface;
                         }
                     }
