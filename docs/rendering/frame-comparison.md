@@ -39,3 +39,26 @@ Rec. 709 luminance. Here **changed** counts any nonzero RGB difference;
 alpha is ignored. The heatmap amplifies the largest channel error, not the
 metric itself. For linear HDR or depth regressions, compare the source
 attachment numerically before display mapping instead.
+
+## Collect paired evidence on Windows
+
+For integration theories with `"d3d12"` and `"vulkan"` arguments, use the
+Windows Vulkan SDK, x64 Mesa lavapipe and an x64 .NET 11 runtime (set
+`DOTNET_ROOT_X64` on Arm64). Build once, then run the two backends serially:
+
+```powershell
+dotnet build tests\Aibou.IntegrationTests -c Release
+if ($LASTEXITCODE) { throw 'Build failed' }
+$out = Join-Path $env:TEMP "aibou-$([guid]::NewGuid())"
+.\scripts\Test-RendererPair.ps1 -Icd C:\mesa\lvp_icd.x86_64.json `
+    -Cases VfxDiagnosticsGpuTests,GridComputeGpuTests -OutputDirectory $out
+dotnet run --file scripts\Compare-RenderFrames.cs -c Release -- `
+    "$out\d3d12\vfx-diagnostics-d3d12.png" "$out\vulkan\vfx-diagnostics-vulkan.png" `
+    "$out\diagnostics.html" --max-rmse 0
+```
+
+`-Cases` accepts test class or method name fragments. The runner checks for
+matching discovery, no skips, CPU-only Vulkan, active validation and traced
+submissions. Each backend directory contains discovery, console and TRX logs
+plus any artifacts the selected fixtures write to `AIBOU_CREATIVE_CAPTURES`.
+Vulkan here is a software correctness check, not a hardware performance sample.
