@@ -58,7 +58,7 @@ export function getOrCreateMainGroup0BindGroup(cbHandle, boneHandle, prevBoneHan
     m3.set(cacheKey, bg);
     return bg;
 }
-export function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, depthHandle, hairHandle, noHairHandle, localLightsHandle = 0, lightGridHandle = 0, lightIndexListHandle = 0, localShadowDataHandle = 0, localShadowAtlasHandle = 0, lightProfileHandle = 0) {
+export function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHandle, depthHandle, hairHandle, noHairHandle, localLightsHandle = 0, lightGridHandle = 0, lightIndexListHandle = 0, localShadowDataHandle = 0, localShadowAtlasHandle = 0, lightProfileHandle = 0, bakedLightmapHandle = 0) {
     const sKey = shadowHandle || 0;
     const iKey = iblHandle || 0;
     const gKey = giHandle || 0;
@@ -71,7 +71,8 @@ export function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHa
     const lsKey = localShadowDataHandle || 0;
     const laKey = localShadowAtlasHandle || 0;
     const lpKey = lightProfileHandle || 0;
-    const cacheKey = `${sKey},${iKey},${gKey},${dKey},${hKey},${nKey},${llKey},${lgKey},${liKey},${lsKey},${laKey},${lpKey}`;
+    const blKey = bakedLightmapHandle || 0;
+    const cacheKey = `${sKey},${iKey},${gKey},${dKey},${hKey},${nKey},${llKey},${lgKey},${liKey},${lsKey},${laKey},${lpKey},${blKey}`;
     let bg = state.lightingGroup2BindGroups.get(cacheKey);
     if (bg)
         return bg;
@@ -90,6 +91,7 @@ export function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHa
     const localShadowDataBuf = (lsKey !== 0 && state.buffers.get(lsKey)) || state.defaultClusterStorageBuffer;
     const localShadowAtlasView = (laKey !== 0 && state.textureViews.get(laKey)) || state.defaultDepthView;
     const lightProfileBuf = (lpKey !== 0 && state.buffers.get(lpKey)) || state.defaultClusterStorageBuffer;
+    const bakedLightmapView = (blKey !== 0 && state.textureViews.get(blKey)) || state.defaultZeroRgba16fView;
     bg = state.gpuDevice.createBindGroup({
         layout: state.lightingGroup2Layout,
         entries: [
@@ -107,6 +109,7 @@ export function getOrCreateLightingGroup2BindGroup(shadowHandle, iblHandle, giHa
             { binding: 11, resource: { buffer: requireResource(localShadowDataBuf) } },
             { binding: 12, resource: requireResource(localShadowAtlasView) },
             { binding: 13, resource: { buffer: requireResource(lightProfileBuf) } },
+            { binding: 15, resource: requireResource(bakedLightmapView) },
         ],
     });
     state.lightingGroup2BindGroups.set(cacheKey, bg);

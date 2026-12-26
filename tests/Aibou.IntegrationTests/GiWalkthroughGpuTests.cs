@@ -112,7 +112,7 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
             host.RunFrames(1);
             device.WaitIdle();
             Assert.True(lighting.GpuHistoryAvailable);
-            Assert.True(lighting.GpuResidentBytes >= 524_288UL, "GPU radiance cache (512 KB) must be resident.");
+            Assert.True(lighting.GpuResidentBytes >= 1_638_400UL, "Phase-separated GPU radiance cache (1.56 MB) must be resident.");
             float closedLuma = MeanHdrLuminance(renderer.CapturedHdrRgba.Span);
 
             // 2. Open door: sunlight enters and bounces across interior walls & glossy floor.
@@ -192,9 +192,27 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
 
         AssetHandle<AibouMaterial> mat = content.RegisterMaterial(CreatePbrMaterial($"BakedReceiver-{backend}", new Vector3(0.8f, 0.8f, 0.8f), roughness: 0.9f));
         AssetHandle<AibouMesh> quad = content.RegisterMesh(CreateUv2QuadMesh());
-        scene.AddInstance(quad, mat, Matrix4x4.Identity);
+        uint quadId = scene.AddInstance(quad, mat, Matrix4x4.Identity);
 
-        // Render with dark baked lightmap first.
+        // First verify an unbound receiver (ReceiveBakedLightmap = false, default) does NOT leak bright texel (0,0).
+        scene.BakedLightmap = CreateUniformLightmap(4, 4, new Vector3(0.05f, 0.05f, 0.05f));
+        host.RunFrames(2);
+        renderer.RequestHdrCapture();
+        host.RunFrames(1);
+        device.WaitIdle();
+        float unboundDarkLuma = MeanHdrLuminance(renderer.CapturedHdrRgba.Span);
+
+        scene.BakedLightmap = CreateUniformLightmap(4, 4, new Vector3(1.5f, 1.2f, 0.8f));
+        host.RunFrames(2);
+        renderer.RequestHdrCapture();
+        host.RunFrames(1);
+        device.WaitIdle();
+        float unboundBrightLuma = MeanHdrLuminance(renderer.CapturedHdrRgba.Span);
+        Assert.True(MathF.Abs(unboundBrightLuma - unboundDarkLuma) < 0.02f,
+            $"Unbound receiver must not leak BakedLightmap texel (0,0): dark={unboundDarkLuma:F4}, bright={unboundBrightLuma:F4}");
+
+        // Opt-in receiver explicitly binds to BakedLightmap and responds to UV2 irradiance without double-counting ProbeGi.
+        Assert.True(scene.SetReceiveBakedLightmap(quadId, true));
         scene.BakedLightmap = CreateUniformLightmap(4, 4, new Vector3(0.05f, 0.05f, 0.05f));
         host.RunFrames(2);
         renderer.RequestHdrCapture();
@@ -202,7 +220,6 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
         device.WaitIdle();
         float darkLuma = MeanHdrLuminance(renderer.CapturedHdrRgba.Span);
 
-        // Swap to bright baked lightmap: UV2 sampling must brighten the surface without double-counting ProbeGi.
         scene.BakedLightmap = CreateUniformLightmap(4, 4, new Vector3(1.5f, 1.2f, 0.8f));
         host.RunFrames(2);
         renderer.RequestHdrCapture();
@@ -210,9 +227,9 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
         device.WaitIdle();
         float brightLuma = MeanHdrLuminance(renderer.CapturedHdrRgba.Span);
 
-        output.WriteLine($"{backend} BakedLightmap UV2: darkLuma={darkLuma:F4}, brightLuma={brightLuma:F4}");
+        output.WriteLine($"{backend} BakedLightmap UV2: unbound=({unboundDarkLuma:F4},{unboundBrightLuma:F4}), bound=({darkLuma:F4},{brightLuma:F4})");
         Assert.True(brightLuma > darkLuma + 0.1f,
-            $"UV2 BakedLightmap must drive diffuse irradiance in ordinary scenes: dark={darkLuma:F4}, bright={brightLuma:F4}");
+            $"Opt-in UV2 BakedLightmap must drive diffuse irradiance in ordinary scenes: dark={darkLuma:F4}, bright={brightLuma:F4}");
     }
 
     private static IAibouHost CreateHost(string backend, bool enableDynamicLighting, bool forceComputeTraversal)

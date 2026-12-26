@@ -37,6 +37,12 @@ public struct RenderInstance
     public uint ViewMask;
     /// <summary>Local-light link mask; zero receives all local lights.</summary>
     public ushort LightLinkMask;
+    /// <summary>
+    /// When <see langword="true"/>, this receiver explicitly opts into sampling <see cref="RenderScene.BakedLightmap"/>
+    /// via its UV2 channel (replacing sky/probe diffuse GI to avoid double counting). Defaults to <see langword="false"/>
+    /// so unmapped or animated meshes with default UV2 <c>(0, 0)</c> preserve probe GI and never leak lightmap texels.
+    /// </summary>
+    public bool ReceiveBakedLightmap;
 
     /// <summary>Head-bone forward direction; zero uses the mesh's world forward.</summary>
     public Vector3 HeadForward;

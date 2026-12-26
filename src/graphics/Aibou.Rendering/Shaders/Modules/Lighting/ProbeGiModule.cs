@@ -78,13 +78,14 @@ internal static partial class ProbeGiModule
     /// <returns>Irradiance in XYZ and validity weight in W (0 when inactive or unmapped).</returns>
     internal static Float4 SampleBakedLightmap(Float2 uv2)
     {
-        if ((lightingConst.TexIndices.w & 16u) == 0u || lightingConst.TexIndices.z == InvalidTextureIndex)
+        if ((lightingConst.TexIndices.w & 16u) == 0u || lightingConst.SceneDepthTex.w == InvalidTextureIndex)
         {
             return new Float4(0.0f);
         }
 
-        int width = (int)lightingConst.GiGridDims.x;
-        int height = (int)lightingConst.GiGridDims.y;
+        uint packedDims = lightingConst.LocalShadowTex.z;
+        int width = (int)(packedDims & 0xFFFFu);
+        int height = (int)(packedDims >> 16);
         if (width < 1 || height < 1)
         {
             return new Float4(0.0f);
@@ -99,10 +100,10 @@ internal static partial class ProbeGiModule
         float fx = u - (float)x0;
         float fy = v - (float)y0;
 
-        Float4 c00 = giProbesTex.Load(new Int3(x0, y0, 0));
-        Float4 c10 = giProbesTex.Load(new Int3(x1, y0, 0));
-        Float4 c01 = giProbesTex.Load(new Int3(x0, y1, 0));
-        Float4 c11 = giProbesTex.Load(new Int3(x1, y1, 0));
+        Float4 c00 = bakedLightmapTex.Load(new Int3(x0, y0, 0));
+        Float4 c10 = bakedLightmapTex.Load(new Int3(x1, y0, 0));
+        Float4 c01 = bakedLightmapTex.Load(new Int3(x0, y1, 0));
+        Float4 c11 = bakedLightmapTex.Load(new Int3(x1, y1, 0));
         return Lerp(Lerp(c00, c10, fx), Lerp(c01, c11, fx), fy);
     }
 }

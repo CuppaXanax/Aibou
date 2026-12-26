@@ -31,6 +31,7 @@ internal sealed class FrameObjectUploader : IDisposable
     private const uint LocalShadowDataExplicitSrvSlot = 16;
     private const uint LightProfileExplicitSrvSlot = 18;
     private const uint LocalShadowAtlasTextureSlot = 14;
+    private const uint BakedLightmapTextureSlot = 15;
 
     private const byte StageFlagOpaque = 1 << 0;
     private const byte StageFlagHair = 1 << 1;
@@ -503,6 +504,7 @@ internal sealed class FrameObjectUploader : IDisposable
             obj.World = Matrix4x4.Transpose(inst.WorldMatrix);
             obj.PrevWorld = Matrix4x4.Transpose(inst.HasMotionHistory ? inst.PreviousWorldMatrix : inst.WorldMatrix);
             obj.HasMotionHistory = inst.HasMotionHistory ? 1u : 0u;
+            obj.MotionHistoryPadding2 = inst.ReceiveBakedLightmap ? 1u : 0u;
             obj.LightLinkMask = inst.LightLinkMask;
             if (hasDeform && defData.CurrentBoneMatrices.Length > 0)
             {
@@ -861,7 +863,8 @@ internal sealed class FrameObjectUploader : IDisposable
 
     internal void BindMainLightingResources(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi,
         RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default,
-        RhiTextureHandle sceneDepthNoHair = default, RhiTextureHandle localShadowAtlas = default)
+        RhiTextureHandle sceneDepthNoHair = default, RhiTextureHandle localShadowAtlas = default,
+        RhiTextureHandle bakedLightmap = default)
     {
         LightingBlock.TexIndices = new UInt4(
             shadow.IsValid ? _device.GetBindlessIndex(shadow).Index : uint.MaxValue,
@@ -871,19 +874,21 @@ internal sealed class FrameObjectUploader : IDisposable
         LightingBlock.SceneDepthTex = new UInt4(
             sceneDepthCopy.IsValid ? _device.GetBindlessIndex(sceneDepthCopy).Index : uint.MaxValue,
             hairShadowMask.IsValid ? _device.GetBindlessIndex(hairShadowMask).Index : uint.MaxValue,
-            sceneDepthNoHair.IsValid ? _device.GetBindlessIndex(sceneDepthNoHair).Index : uint.MaxValue, 0u);
+            sceneDepthNoHair.IsValid ? _device.GetBindlessIndex(sceneDepthNoHair).Index : uint.MaxValue,
+            bakedLightmap.IsValid ? _device.GetBindlessIndex(bakedLightmap).Index : uint.MaxValue);
         LightingBlock.LocalShadowTex = new UInt4(
             localShadowAtlas.IsValid ? _device.GetBindlessIndex(localShadowAtlas).Index : uint.MaxValue,
             LightingBlock.LocalShadowTex.Y,
             LightingBlock.LocalShadowTex.Z,
             LightingBlock.LocalShadowTex.W);
         UploadLightingConstants();
-        BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair, localShadowAtlas);
+        BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair, localShadowAtlas, bakedLightmap);
     }
 
     internal void BindMainLightingTextures(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi,
         RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default,
-        RhiTextureHandle sceneDepthNoHair = default, RhiTextureHandle localShadowAtlas = default)
+        RhiTextureHandle sceneDepthNoHair = default, RhiTextureHandle localShadowAtlas = default,
+        RhiTextureHandle bakedLightmap = default)
     {
         cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot], LightingConstantBufferOffset);
         if (shadow.IsValid)
@@ -905,6 +910,7 @@ internal sealed class FrameObjectUploader : IDisposable
         cmd.SetTexture(12, hairShadowMask);
         cmd.SetTexture(13, sceneDepthNoHair);
         cmd.SetTexture(LocalShadowAtlasTextureSlot, localShadowAtlas);
+        cmd.SetTexture(BakedLightmapTextureSlot, bakedLightmap);
 
         if (_device.Capabilities.BindlessTier < 2)
         {

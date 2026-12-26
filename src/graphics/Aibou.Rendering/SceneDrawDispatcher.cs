@@ -169,8 +169,9 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         RhiTextureHandle sceneDepthCopy = default,
         RhiTextureHandle hairShadowMask = default,
         RhiTextureHandle sceneDepthNoHair = default,
-        RhiTextureHandle localShadowAtlas = default) =>
-        _frameUploader.BindMainLightingResources(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair, localShadowAtlas);
+        RhiTextureHandle localShadowAtlas = default,
+        RhiTextureHandle bakedLightmap = default) =>
+        _frameUploader.BindMainLightingResources(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair, localShadowAtlas, bakedLightmap);
 
     internal void BindMainLightingTextures(
         IRhiCommandList cmd,
@@ -180,8 +181,9 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         RhiTextureHandle sceneDepthCopy = default,
         RhiTextureHandle hairShadowMask = default,
         RhiTextureHandle sceneDepthNoHair = default,
-        RhiTextureHandle localShadowAtlas = default) =>
-        _frameUploader.BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair, localShadowAtlas);
+        RhiTextureHandle localShadowAtlas = default,
+        RhiTextureHandle bakedLightmap = default) =>
+        _frameUploader.BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair, localShadowAtlas, bakedLightmap);
 
     internal void ExecuteSceneDraws(RenderGraphContext ctx, bool shadowOnly)
     {

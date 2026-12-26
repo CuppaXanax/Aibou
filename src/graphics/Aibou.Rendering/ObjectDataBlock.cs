@@ -89,10 +89,10 @@ internal struct ObjectDataBlock
     /// <summary>Local-light link mask; zero receives all local lights.</summary>
     public uint MotionHistoryPadding0;
 
-    /// <summary>Padding that aligns the shader structured-buffer record to a 16-byte stride boundary.</summary>
+    /// <summary>Character shadow tint and weight packed as RGBA8.</summary>
     public uint MotionHistoryPadding1;
 
-    /// <summary>Padding that aligns the shader structured-buffer record to a 16-byte stride boundary.</summary>
+    /// <summary>Bit zero selects UV2 baked lightmap reception.</summary>
     public uint MotionHistoryPadding2;
 
     internal uint LightLinkMask

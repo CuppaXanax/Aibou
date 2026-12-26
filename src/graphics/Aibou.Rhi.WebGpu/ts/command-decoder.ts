@@ -241,6 +241,7 @@ function executeCommandBytes(bytes: Uint8Array) {
                     localShadowDataHandle,
                     (boundTex[14] ?? 0),
                     lightProfileHandle,
+                    (boundTex[15] ?? 0),
                 );
                 if (bg2) pass.setBindGroup(2, bg2);
                 group2Dirty = false;
@@ -442,7 +443,7 @@ function executeCommandBytes(bytes: Uint8Array) {
                 if (slot < boundTex.length) {
                     boundTex[slot] = texHandle;
                     group1Dirty = true;
-                    if ((slot >= 1 && slot <= 3) || (slot >= 11 && slot <= 14)) group2Dirty = true;
+                    if ((slot >= 1 && slot <= 3) || (slot >= 11 && slot <= 15)) group2Dirty = true;
                 }
                 break;
             }

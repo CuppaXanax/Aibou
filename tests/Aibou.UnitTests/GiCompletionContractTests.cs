@@ -11,6 +11,7 @@ using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Shaders.Modules.Lighting;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.Rhi.Vulkan;
@@ -20,6 +21,15 @@ namespace Aibou.UnitTests;
 
 public sealed class GiCompletionContractTests
 {
+    [Fact]
+    public void CacheEntryExpiresAfter64FramesAcrossTimestampWrap()
+    {
+        Assert.True(GpuRadianceCacheModule.IsCacheFresh(0, 65535));
+        Assert.True(GpuRadianceCacheModule.IsCacheFresh(63, 65535));
+        Assert.False(GpuRadianceCacheModule.IsCacheFresh(64, 65535));
+        Assert.False(GpuRadianceCacheModule.IsCacheFresh(12, 13));
+    }
+
     [Fact]
     public void HeroApartmentToOutdoorsRespondsToDoorSunEmissiveAndAnimatedCharacterWithoutLeaks()
     {
@@ -389,7 +399,7 @@ public sealed class GiCompletionContractTests
     }
 
     [Fact]
-    public void BakedLightmapRuntimeBinding_PacksRgba16FAndPreventsProbeGiDoubleCounting()
+    public void BakedLightmapRuntimeBinding_RequiresPerReceiverOptInAndPreservesProbeGi()
     {
         var lightmap = new BakedLightmap(
             4,
@@ -406,8 +416,8 @@ public sealed class GiCompletionContractTests
         Assert.Equal(0.5f, (float)packed[0], 2);
         Assert.Equal(1.0f, (float)packed[1], 2);
         Assert.Equal(1.5f, (float)packed[2], 2);
-        Assert.Equal(1.0f, (float)packed[3], 2); // valid texel
-        Assert.Equal(0.0f, (float)packed[(2 * 4) + 3], 2); // unmapped texel keeps alpha=0 for fallback GI
+        Assert.Equal(1.0f, (float)packed[3], 2); // valid texel (0,0)
+        Assert.Equal(0.0f, (float)packed[(2 * 4) + 3], 2); // unmapped texel keeps alpha=0
 
         var scene = new RenderScene { BakedLightmap = lightmap };
         var options = new RendererOptions { EnableProbeGi = true, EnableSky = true };
@@ -415,17 +425,34 @@ public sealed class GiCompletionContractTests
         var block = default(LightingConstantBlock);
         builder.Build(scene, options, ref block);
 
-        // Bit 16 (BakedLightmap) must be set and Bit 4 (ProbeGi) must be cleared to prevent double counting.
+        // Both Bit 16 (BakedLightmap) AND Bit 4 (ProbeGi) must remain active so unbound dynamic receivers keep ProbeGi.
         Assert.True((block.TexIndices.W & 16u) != 0u, "BakedLightmap flag bit 16 must be enabled.");
-        Assert.True((block.TexIndices.W & 4u) == 0u, "ProbeGi flag bit 4 must be cleared when BakedLightmap is active to prevent double counting.");
-        Assert.Equal(4f, block.GiGridDims.X);
-        Assert.Equal(2f, block.GiGridDims.Y);
+        Assert.True((block.TexIndices.W & 4u) != 0u, "ProbeGi flag bit 4 must be preserved for unbound/animated receivers.");
+        // ProbeGi grid dims must NOT be clobbered by lightmap dimensions; lightmap dims live in LocalShadowTex.Z.
+        Assert.Equal(builder.GiDimX, (int)block.GiGridDims.X);
+        Assert.Equal(builder.GiDimY, (int)block.GiGridDims.Y);
+        Assert.Equal(builder.GiDimZ, (int)block.GiGridDims.Z);
+        Assert.Equal(4u, block.LocalShadowTex.Z & 0xFFFFu);
+        Assert.Equal(2u, block.LocalShadowTex.Z >> 16);
 
-        // Verify generated main-scene shaders sample baked lightmaps via UV2 (TexCoord1) and replace (lerp) rather than double-counting.
+        // Per-receiver opt-in defaults to false (preventing UV2 (0,0) leak on animated/unmapped meshes).
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        AssetHandle<AibouMesh> mesh = content.RegisterMesh(CreateUnitQuadMesh());
+        AssetHandle<AibouMaterial> mat = content.RegisterMaterial(new AibouMaterial());
+        uint unboundId = scene.AddInstance(mesh, mat, Matrix4x4.Identity);
+        uint boundId = scene.AddInstance(mesh, mat, Matrix4x4.CreateTranslation(2f, 0f, 0f));
+        Assert.True(scene.SetReceiveBakedLightmap(boundId, true));
+        Assert.False(scene.GetInstancesSpan()[0].ReceiveBakedLightmap);
+        Assert.True(scene.GetInstancesSpan()[1].ReceiveBakedLightmap);
+
+        // Verify generated main-scene WGSL binds giProbesTex (4) and bakedLightmapTex (15) independently
+        // and gates SampleBakedLightmap separately from the character shadow tint.
         string wgsl = ShaderGraphTestEmitters.WgslSources.MainScene;
-        Assert.Contains("SampleBakedLightmap", wgsl, StringComparison.Ordinal);
-        Assert.Contains("TexCoord1", wgsl, StringComparison.Ordinal);
         Assert.Contains("@group(2) @binding(4) var giProbesTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(15) var bakedLightmapTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);
+        Assert.Contains("SampleBakedLightmap", wgsl, StringComparison.Ordinal);
+        Assert.Contains(".MotionHistoryPadding2", wgsl, StringComparison.Ordinal);
+        Assert.Contains("TexCoord1", wgsl, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -455,16 +482,42 @@ public sealed class GiCompletionContractTests
     }
 
     [Fact]
-    public void PathTraceShader_IncludesGpuAdaptiveRadianceCacheForBothRayQueryAndCompute()
+    public void PathTraceAndResolveShaders_EnforcePhaseSeparatedRaceFreeGpuRadianceCache()
     {
-        ShaderCompileRequest req = PathTraceShader.Module.CreateShaderCompileRequest(
+        ShaderCompileRequest traceReq = PathTraceShader.Module.CreateShaderCompileRequest(
             RhiShaderTarget.Hlsl6_6,
             PathTraceShader.Entries.PathTraceCS,
             "AibouDynamicTransportCS");
-        Assert.Contains("HashCacheCell", req.Source, StringComparison.Ordinal);
-        Assert.Contains("IsCacheEntryCompatible", req.Source, StringComparison.Ordinal);
-        Assert.Contains("AccumulateCacheRadiance", req.Source, StringComparison.Ordinal);
-        Assert.Contains("RadianceCacheIndex", req.Source, StringComparison.Ordinal);
+
+        // Phase separation: read-only previous snapshot SRV + atomic single-writer claim to staging UAV.
+        Assert.Contains("RadianceCacheReadIndex", traceReq.Source, StringComparison.Ordinal);
+        Assert.Contains("RadianceCacheStagingIndex", traceReq.Source, StringComparison.Ordinal);
+        Assert.Contains("InterlockedCompareExchange", traceReq.Source, StringComparison.Ordinal);
+        Assert.Contains("ComputeCacheKeyTag", traceReq.Source, StringComparison.Ordinal);
+        Assert.Contains("IsCacheEntryCompatible", traceReq.Source, StringComparison.Ordinal);
+        Assert.Contains("InvalidCacheDescriptorIndex", traceReq.Source, StringComparison.Ordinal);
+        Assert.DoesNotContain("RadianceCacheIndex != 0u", traceReq.Source, StringComparison.Ordinal);
+
+        // Deterministic single-writer resolve pass compiles cleanly to HLSL6.6 and resets claims + clears on edits.
+        ShaderCompileRequest resolveReq = RadianceCacheResolveShader.Module.CreateShaderCompileRequest(
+            RhiShaderTarget.Hlsl6_6,
+            RadianceCacheResolveShader.Entries.RadianceCacheResolveCS,
+            "AibouRadianceCacheResolveCS");
+        Assert.Contains("RadianceCacheResolveCS", resolveReq.Source, StringComparison.Ordinal);
+        Assert.Contains("IsCacheMetaMatch", resolveReq.Source, StringComparison.Ordinal);
+        Assert.Contains("AccumulateCacheRadiance", resolveReq.Source, StringComparison.Ordinal);
+        Assert.Contains("ClearMode", resolveReq.Source, StringComparison.Ordinal);
+
+        // Offline DXIL SM6.6 + SPIR-V compilation of RadianceCacheResolveShader (PathTraceShader is compiled below too).
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10))
+        {
+            return;
+        }
+
+        var d3dCompiler = new DxcShaderCompiler();
+        var vkCompiler = new SpirvDxcShaderCompiler();
+        Assert.NotEmpty(d3dCompiler.Compile(resolveReq).Bytecode);
+        Assert.NotEmpty(vkCompiler.Compile(resolveReq).Bytecode);
     }
 
     [Fact]
@@ -515,6 +568,7 @@ public sealed class GiCompletionContractTests
             IReadOnlyList<ShaderCompileRequest> requests =
                 RendererBuiltInShaderRequests.ForRenderer(options, tier, RhiShaderTarget.Hlsl6_6);
             Assert.Contains(requests, r => r.Name == "AibouDynamicTransportCS");
+            Assert.Contains(requests, r => r.Name == "AibouRadianceCacheResolveCS");
             Assert.Contains(requests, r => r.Name == "AibouGiDenoiseCS");
         }
 

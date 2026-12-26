@@ -666,6 +666,22 @@ public sealed class RenderScene : IWorldOriginShiftListener
         return true;
     }
 
+    /// <summary>Sets whether an instance explicitly receives <see cref="BakedLightmap"/> irradiance via UV2.</summary>
+    /// <param name="instanceId">The instance handle.</param>
+    /// <param name="receive"><see langword="true"/> to bind this receiver to the scene baked lightmap; <see langword="false"/> to keep probe/sky GI.</param>
+    /// <returns><see langword="true"/> if the instance exists; otherwise <see langword="false"/>.</returns>
+    public bool SetReceiveBakedLightmap(uint instanceId, bool receive)
+    {
+        if (!TryResolveSlot(instanceId, out int slot))
+        {
+            return false;
+        }
+
+        _instances[slot].ReceiveBakedLightmap = receive;
+        _sceneVersion++;
+        return true;
+    }
+
     /// <summary>Sets or clears per-instance character lighting controls (rim, backlight, indirect scale, shadow tint).</summary>
     /// <param name="instanceId">The render instance identifier.</param>
     /// <param name="controls">The controls to apply, or <see langword="null"/> to revert to the material's controls.</param>

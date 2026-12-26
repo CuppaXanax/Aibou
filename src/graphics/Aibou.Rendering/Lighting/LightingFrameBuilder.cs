@@ -202,7 +202,7 @@ internal sealed class LightingFrameBuilder
         block.SunToward = new Vector4(_cachedSky.SunToward, SunAngularCosine);
         block.GroundRadiance = new Vector4(_cachedGroundRadiance, 0.0f);
         bool hasBakedLightmap = scene.BakedLightmap is not null;
-        bool enableProbeGi = options.EnableProbeGi && !hasBakedLightmap;
+        bool enableProbeGi = options.EnableProbeGi;
 
         block.SkyParams = new Vector4(
             5.0f,
@@ -215,13 +215,7 @@ internal sealed class LightingFrameBuilder
         (GiAtlasWidth, GiAtlasHeight) = IrradianceVolumeLayout.AtlasSize(GiDimX, GiDimY, GiDimZ);
         float spacing = System.Math.Max(0.1f, scene.GiVolume.Spacing);
         block.GiGridOrigin = new Vector4(scene.GiVolume.Min, spacing);
-        block.GiGridDims = hasBakedLightmap
-            ? new Vector4(
-                scene.BakedLightmap!.Width,
-                scene.BakedLightmap.Height,
-                1.0f / scene.BakedLightmap.Width,
-                1.0f / scene.BakedLightmap.Height)
-            : new Vector4(GiDimX, GiDimY, GiDimZ, 1.0f / spacing);
+        block.GiGridDims = new Vector4(GiDimX, GiDimY, GiDimZ, 1.0f / spacing);
 
         BuildRsmMatrix(in scene.GiVolume, in Cascades.LightView, options.RsmSize, options.ShadowCasterExtension);
 
@@ -254,6 +248,9 @@ internal sealed class LightingFrameBuilder
 
         block.TexIndices = new UInt4(uint.MaxValue, uint.MaxValue, uint.MaxValue, flags);
         block.RsmTexIndices = new UInt4(uint.MaxValue, uint.MaxValue, uint.MaxValue, options.RsmSize);
+        uint packedLightmapDims = hasBakedLightmap
+            ? ((uint)scene.BakedLightmap!.Width & 0xFFFFu) | (((uint)scene.BakedLightmap.Height & 0xFFFFu) << 16)
+            : 0u;
 
         // 4. Local point and spot lights (up to 1,024; points packed first, then spots)
         int localLightTotal = 0;
@@ -646,7 +643,7 @@ internal sealed class LightingFrameBuilder
         block.ClusterBuffers = new UInt4(uint.MaxValue, uint.MaxValue, uint.MaxValue, uint.MaxValue);
 
         block.LocalShadowParams = new Vector4(localAtlasSize, 1.0f / localAtlasSize, scene.ShadowSoftnessTexels, activeShadows);
-        block.LocalShadowTex = new UInt4(uint.MaxValue, uint.MaxValue, 0u, scene.EnableContactShadows ? 1u : 0u);
+        block.LocalShadowTex = new UInt4(uint.MaxValue, uint.MaxValue, packedLightmapDims, scene.EnableContactShadows ? 1u : 0u);
     }
 
     private void BuildRsmMatrix(in IrradianceVolumeDesc vol, in Matrix4x4 lightView, uint rsmSize, float casterExt)

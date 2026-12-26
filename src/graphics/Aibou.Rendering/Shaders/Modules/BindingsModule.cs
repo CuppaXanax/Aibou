@@ -114,6 +114,9 @@ internal static partial class BindingsModule
     [ShaderBinding(2, 7, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "lightingConst.SceneDepthTex.z")]
     internal static GpuTexture2D<Float4> sceneDepthNoHairTex;
 
+    [ShaderBinding(2, 15, SampleType = ShaderBindingSampleType.UnfilterableFloat, BindlessIndexField = "lightingConst.SceneDepthTex.w")]
+    internal static GpuTexture2D<Float4> bakedLightmapTex;
+
     [ShaderBinding(2, 8, Space = 4, BindlessIndexField = "lightingConst.ClusterBuffers.x")]
     internal static GpuStructuredBuffer<LocalLightData> localLights;
 
@@ -542,10 +545,10 @@ internal static partial class BindingsModule
         /// <summary>Local-light link mask; zero receives all local lights.</summary>
         public uint MotionHistoryPadding0;
 
-        /// <summary>Object-data stride padding.</summary>
+        /// <summary>Character shadow tint and weight packed as RGBA8.</summary>
         public uint MotionHistoryPadding1;
 
-        /// <summary>Object-data stride padding.</summary>
+        /// <summary>Bit zero selects UV2 baked lightmap reception.</summary>
         public uint MotionHistoryPadding2;
     }
 
