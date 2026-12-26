@@ -568,6 +568,57 @@ public sealed class DynamicLightingRenderer : IDisposable
         ProbeUpdates = _probes.Updates - priorUpdates;
     }
 
+    /// <summary>Gets a snapshot of real-time dynamic GI transport, streaming cache, reflection, history, and deformation diagnostics.</summary>
+    public DynamicLightingDiagnostics Diagnostics => new(
+        ActiveProbes: _probes.ActiveProbes,
+        ProbeHits: ProbeHits,
+        ProbeUpdates: ProbeUpdates,
+        ProbeEvictions: _probes.Evictions,
+        MultiBounceHits: _probes.MultiBounceHits,
+        Cascade0Hits: _probes.Cascade0Hits,
+        Cascade1Hits: _probes.Cascade1Hits,
+        Cascade2Hits: _probes.Cascade2Hits,
+        HistoryAccepted: HistoryAccepted,
+        HistoryRejected: HistoryRejected,
+        ScreenHits: ScreenHits,
+        PlanarHits: PlanarHits,
+        TracedHits: TracedHits,
+        ReflectionMisses: ReflectionMisses,
+        AnimatedTriangleCount: _animatedTriangleCount,
+        UnsupportedInstanceCount: _unsupportedInstanceCount,
+        GpuResidentBytes: _gpuResidentBytes,
+        SceneRevision: _revision,
+        GeometryRevision: _geometryRevision);
+
+    /// <summary>Renders a diagnostic GI visualization into <paramref name="destination"/> for the last or current frame.</summary>
+    public void RenderDebugView(CameraState camera, LightingDebugView view, Span<Vector3> destination)
+    {
+        int expected = checked(Width * Height);
+        if (destination.Length < expected)
+        {
+            throw new ArgumentException($"Destination span must hold at least {expected} pixels.", nameof(destination));
+        }
+
+        Render(camera);
+        for (int i = 0; i < expected; i++)
+        {
+            destination[i] = view switch
+            {
+                LightingDebugView.IndirectOnly or
+                LightingDebugView.GiRadianceCache or
+                LightingDebugView.GiBounceContribution => _indirect[i],
+                LightingDebugView.GiReflections => Vector3.Max(_pixels[i] - _shaded[i], Vector3.Zero),
+                LightingDebugView.GiHistoryWeight => HistoryAccepted > 0
+                    ? new Vector3(0f, 1f, 0f)
+                    : new Vector3(1f, 0f, 0f),
+                LightingDebugView.GiScreenTraceFallback => ScreenHits > 0
+                    ? new Vector3(0f, 1f, 0f)
+                    : (TracedHits > 0 ? new Vector3(0f, 0.25f, 1f) : Vector3.Zero),
+                _ => _pixels[i]
+            };
+        }
+    }
+
     private static float ReflectionWeight(DynamicSurface surface, PathMaterial material)
     {
         if (surface.Opacity < 1f)

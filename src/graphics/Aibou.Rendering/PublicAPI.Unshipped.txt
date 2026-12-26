@@ -121,6 +121,11 @@ Aibou.Rendering.Lighting.LightingDebugView.None = 0 -> Aibou.Rendering.Lighting.
 Aibou.Rendering.Lighting.LightingDebugView.ShadowCascades = 1 -> Aibou.Rendering.Lighting.LightingDebugView
 Aibou.Rendering.Lighting.LightingDebugView.ShadowFactor = 2 -> Aibou.Rendering.Lighting.LightingDebugView
 Aibou.Rendering.Lighting.LightingDebugView.SkyOnly = 5 -> Aibou.Rendering.Lighting.LightingDebugView
+Aibou.Rendering.Lighting.LightingDebugView.GiRadianceCache = 6 -> Aibou.Rendering.Lighting.LightingDebugView
+Aibou.Rendering.Lighting.LightingDebugView.GiReflections = 7 -> Aibou.Rendering.Lighting.LightingDebugView
+Aibou.Rendering.Lighting.LightingDebugView.GiHistoryWeight = 8 -> Aibou.Rendering.Lighting.LightingDebugView
+Aibou.Rendering.Lighting.LightingDebugView.GiScreenTraceFallback = 9 -> Aibou.Rendering.Lighting.LightingDebugView
+Aibou.Rendering.Lighting.LightingDebugView.GiBounceContribution = 10 -> Aibou.Rendering.Lighting.LightingDebugView
 Aibou.Rendering.Lighting.PreethamSkyModel
 Aibou.Rendering.Lighting.PreethamSkyModel.Evaluate(System.Numerics.Vector3 dir) -> System.Numerics.Vector3
 Aibou.Rendering.Lighting.PreethamSkyModel.PerezA -> System.Numerics.Vector3
@@ -2116,6 +2121,49 @@ Aibou.Rendering.Dynamic.DynamicLightingRenderer.Render(Aibou.Rendering.CameraSta
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.ScreenHits.get -> int
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.SetScene(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.PointLight[]? points = null, Aibou.Rendering.SpotLight[]? spots = null, Aibou.Rendering.Dynamic.DynamicSurface[]? surfaces = null) -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.SetScene(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.PointLight[]? points, Aibou.Rendering.SpotLight[]? spots, Aibou.Rendering.Dynamic.DynamicSurface[]? surfaces, Aibou.Rendering.DirectionalLight? sunLight) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Diagnostics.get -> Aibou.Rendering.Dynamic.DynamicLightingDiagnostics
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.RenderDebugView(Aibou.Rendering.CameraState camera, Aibou.Rendering.Lighting.LightingDebugView view, System.Span<System.Numerics.Vector3> destination) -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ActiveProbes.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ActiveProbes.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.AnimatedTriangleCount.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.AnimatedTriangleCount.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade0Hits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade0Hits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade1Hits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade1Hits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade2Hits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade2Hits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.DynamicLightingDiagnostics() -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.DynamicLightingDiagnostics(int ActiveProbes, int ProbeHits, int ProbeUpdates, int ProbeEvictions, int MultiBounceHits, int Cascade0Hits, int Cascade1Hits, int Cascade2Hits, int HistoryAccepted, int HistoryRejected, int ScreenHits, int PlanarHits, int TracedHits, int ReflectionMisses, int AnimatedTriangleCount, int UnsupportedInstanceCount, ulong GpuResidentBytes, ulong SceneRevision, ulong GeometryRevision) -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GeometryRevision.get -> ulong
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GeometryRevision.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuResidentBytes.get -> ulong
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuResidentBytes.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.HistoryAccepted.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.HistoryAccepted.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.HistoryRejected.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.HistoryRejected.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.MultiBounceHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.MultiBounceHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.PlanarHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.PlanarHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeEvictions.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeEvictions.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeUpdates.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeUpdates.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ReflectionMisses.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ReflectionMisses.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.SceneRevision.get -> ulong
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.SceneRevision.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ScreenHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ScreenHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.TracedHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.TracedHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.UnsupportedInstanceCount.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.UnsupportedInstanceCount.init -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.TracedHits.get -> int
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.Width.get -> int
 Aibou.Rendering.Dynamic.DynamicSurface

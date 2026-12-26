@@ -121,7 +121,8 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             context.Scene.Camera,
             cut,
             unchecked((uint)context.FrameIndex * 0x9e3779b9u),
-            checked((uint)context.FrameIndex));
+            checked((uint)context.FrameIndex),
+            (uint)context.Renderer.Options.DebugView);
         constants.ResultIndex = context.Device.GetBindlessUavIndex(context.GetTexture(_hdr)).Index;
         constants.NormalDepthIndex = context.Device.GetBindlessIndex(context.GetTexture(_normalDepth)).Index;
 

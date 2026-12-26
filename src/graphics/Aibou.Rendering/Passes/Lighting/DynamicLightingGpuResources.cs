@@ -295,7 +295,8 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         in CameraState sourceCamera,
         bool cut,
         uint frameSeed,
-        uint frameIndex)
+        uint frameIndex,
+        uint debugMode = 0u)
     {
         CameraState camera = sourceCamera;
         camera.ShiftOrigin(lighting.SnapshotOffset);
@@ -327,12 +328,12 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             DynamicLightSampler.TryEvaluateSun(sun, out Vector3 sunToward, out Vector3 sunIrradiance))
         {
             _cameraData[14] = new Vector4(sunToward, 1f);
-            _cameraData[15] = new Vector4(sunIrradiance, 0f);
+            _cameraData[15] = new Vector4(sunIrradiance, debugMode);
         }
         else
         {
             _cameraData[14] = Vector4.Zero;
-            _cameraData[15] = Vector4.Zero;
+            _cameraData[15] = new Vector4(0f, 0f, 0f, debugMode);
         }
         int cameraBufferSlot = (int)(frameIndex % (uint)_cameraBuffers.Length);
         RhiBufferHandle cameraBuffer = _cameraBuffers[cameraBufferSlot];

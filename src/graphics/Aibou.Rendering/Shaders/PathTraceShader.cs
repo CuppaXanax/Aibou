@@ -154,6 +154,7 @@ internal static partial class PathTraceShader
         Float3 sunToward = new Float3(0.0f);
         Float3 sunIrradiance = new Float3(0.0f);
         bool hasSun = false;
+        uint debugMode = 0u;
         if (Constants.CameraDriven != 0u)
         {
             Float4x4 invViewProj = new Float4x4(
@@ -175,6 +176,7 @@ internal static partial class PathTraceShader
                 CameraData[13u]);
             Float4 sunTowardAndEnabled = CameraData[14u];
             Float4 sunColorAndDebug = CameraData[15u];
+            debugMode = (uint)sunColorAndDebug.w;
             if (sunTowardAndEnabled.w > 0.5f)
             {
                 sunToward = Normalize(sunTowardAndEnabled.xyz);
@@ -221,12 +223,15 @@ internal static partial class PathTraceShader
 
         Float3 throughput = new Float3(1.0f);
         Float3 radiance = new Float3(0.0f);
+        Float3 directBounce0 = new Float3(0.0f);
         float previousBsdfPdf = 0.0f;
         Float3 firstPosition = new Float3(0.0f);
         uint firstPrimitive = 0u;
         float firstDepth = 0.0f;
         float firstRoughness = 1.0f;
         bool firstHit = false;
+        bool usedScreenTrace = false;
+        bool usedOffscreenFallback = false;
 
         for (uint bounce = 0u; bounce < Constants.MaxBounces; bounce++)
         {
@@ -547,8 +552,17 @@ internal static partial class PathTraceShader
                 if (screenHit)
                 {
                     radiance += throughput * screenRadiance;
+                    usedScreenTrace = true;
                     break;
                 }
+                else
+                {
+                    usedOffscreenFallback = true;
+                }
+            }
+            if (bounce == 0u)
+            {
+                directBounce0 = radiance;
             }
         }
 
@@ -614,11 +628,34 @@ internal static partial class PathTraceShader
             }
 
             float capHistory = Lerp(8.0f, 32.0f, Saturate(firstRoughness * 2.0f));
-            HistoryColorOutput.Store(coord, new Float4(resolved, Min(previousSampleCount + 1.0f, capHistory)));
+            float nextSampleCount = Min(previousSampleCount + 1.0f, capHistory);
+            Float3 outputColor = resolved;
+            if (debugMode == 4u || debugMode == 6u || debugMode == 10u)
+            {
+                outputColor = Max(radiance - directBounce0, new Float3(0.0f));
+            }
+            else if (debugMode == 7u)
+            {
+                float specMask = Saturate(1.0f - firstRoughness * 1.5f);
+                outputColor = Max(radiance - directBounce0, new Float3(0.0f)) * specMask;
+            }
+            else if (debugMode == 8u)
+            {
+                float convergence = Saturate(nextSampleCount / Max(capHistory, 1.0f));
+                outputColor = new Float3(1.0f - convergence, convergence, 0.0f);
+            }
+            else if (debugMode == 9u)
+            {
+                outputColor = usedScreenTrace
+                    ? new Float3(0.0f, 1.0f, 0.0f)
+                    : (usedOffscreenFallback ? new Float3(0.0f, 0.25f, 1.0f) : new Float3(0.0f));
+            }
+
+            HistoryColorOutput.Store(coord, new Float4(outputColor, nextSampleCount));
             HistoryGeometryOutput.Store(coord, new Float4(
                 firstHit ? firstPosition : new Float3(0.0f),
                 firstHit ? (float)firstPrimitive : -1.0f));
-            Result.Store(coord, new Float4(resolved, 1.0f));
+            Result.Store(coord, new Float4(outputColor, 1.0f));
             return;
         }
 

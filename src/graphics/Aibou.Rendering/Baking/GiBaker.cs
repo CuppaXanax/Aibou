@@ -15,6 +15,7 @@ namespace Aibou.Rendering.Baking;
 public static class GiBaker
 {
     private const float SurfaceBias = 1e-3f;
+    private const float MaxRayDistance = 1e6f;
     private const float Y00 = 0.28209479f;
     private const float Y1 = 0.48860251f;
 
@@ -191,7 +192,7 @@ public static class GiBaker
 
         for (int bounce = 0; bounce < maxBounces; bounce++)
         {
-            var ray = new RaySegment(rayOrigin, rayDir, SurfaceBias, float.PositiveInfinity);
+            var ray = new RaySegment(rayOrigin, rayDir, SurfaceBias, MaxRayDistance);
             if (!world.Rays.Trace(in ray, out RayHit hit))
             {
                 radiance += throughput * world.Scene.Environment;
