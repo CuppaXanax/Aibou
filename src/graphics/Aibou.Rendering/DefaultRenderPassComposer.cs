@@ -27,6 +27,7 @@ internal static class DefaultRenderPassComposer
                 capabilities.ShaderModelMajor == 6 && capabilities.ShaderModelMinor >= 6,
             capabilities.BindlessTier > 0);
         RendererPassPlan plan = RendererPassPlan.Create(options, tier, renderer.Compiler is not null, device.ShaderTarget);
+        renderer.PackReflectionRoughness = plan.Contains(RendererPassFlags.HybridReflections);
         if (renderer.DynamicLightingRuntimePath ==
             Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback)
         {
@@ -81,11 +82,11 @@ internal static class DefaultRenderPassComposer
 
             bool rayTracingEnabled =
                 plan.Contains(RendererPassFlags.RayTracedShadows) ||
-                plan.Contains(RendererPassFlags.RayTracedReflections);
+                plan.Contains(RendererPassFlags.RayTracedReflections | RendererPassFlags.HybridReflectionRays);
             if (plan.Contains(RendererPassFlags.MainGeometry))
             {
                 recipe.Add(new MainGeometryPass(options, enableHdrUav: rayTracingEnabled ||
-                    plan.Contains(RendererPassFlags.DynamicLighting | RendererPassFlags.Atmosphere)));
+                    plan.Contains(RendererPassFlags.DynamicLighting | RendererPassFlags.Atmosphere | RendererPassFlags.HybridReflections)));
             }
             if (plan.Contains(RendererPassFlags.Outline))
             {
@@ -116,6 +117,11 @@ internal static class DefaultRenderPassComposer
             if (plan.Contains(RendererPassFlags.DynamicLighting))
             {
                 recipe.Add(new DynamicLightingPass());
+            }
+            if (plan.Contains(RendererPassFlags.HybridReflections))
+            {
+                recipe.Add(new HybridReflectionTracePass(plan.Contains(RendererPassFlags.HybridReflectionRays)));
+                recipe.Add(new HybridReflectionResolvePass());
             }
             if (plan.Contains(RendererPassFlags.EdgeOutline))
             {

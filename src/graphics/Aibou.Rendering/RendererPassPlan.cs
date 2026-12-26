@@ -39,7 +39,9 @@ internal sealed class RendererPassPlan
         IntegerUpscale = 1UL << 27,
         DynamicLighting = 1UL << 28,
         Atmosphere = 1UL << 29,
-        Smaa = 1UL << 30
+        Smaa = 1UL << 30,
+        HybridReflections = 1UL << 31,
+        HybridReflectionRays = 1UL << 32
     }
 
     private RendererPassPlan(
@@ -126,12 +128,21 @@ internal sealed class RendererPassPlan
             {
                 flags |= RendererPassFlags.RayTracedShadows;
             }
-            if (options.EnableRayTracedReflections)
+            if (options.EnableRayTracedReflections && !options.EnableHybridReflections)
             {
                 flags |= RendererPassFlags.RayTracedReflections;
             }
         }
-        if (options.EnableSsr)
+        if (options.EnableHybridReflections && tier.ShaderModel66 && tier.BindlessResources &&
+            compilerAvailable && target.IsHlsl)
+        {
+            flags |= RendererPassFlags.HybridReflections;
+            if (tier.RayTracing && options.HybridReflectionRayQueries)
+            {
+                flags |= RendererPassFlags.HybridReflectionRays;
+            }
+        }
+        else if (options.EnableSsr || options.EnableHybridReflections)
         {
             flags |= RendererPassFlags.Ssr;
         }

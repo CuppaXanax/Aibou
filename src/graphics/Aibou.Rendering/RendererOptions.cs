@@ -218,6 +218,12 @@ public sealed class RendererOptions
     /// <summary>Enables opt-in inline hardware ray-traced reflections when supported by the graphics device.</summary>
     public bool EnableRayTracedReflections { get; set; }
 
+    /// <summary>Use a single screen/ray/probe resolve instead of standalone SSR or RT reflections.</summary>
+    public bool EnableHybridReflections { get; set; }
+
+    /// <summary>Permit inline ray queries on capable devices for uncertain screen hits.</summary>
+    public bool HybridReflectionRayQueries { get; set; } = true;
+
     /// <summary>Includes the standalone hardware ray query program when cooking hardware-capable tiers.</summary>
     public bool EnableRayQueries { get; set; }
 
@@ -370,7 +376,7 @@ public sealed class RendererOptions
             if (!UseDefault3DPasses ||
                 EnableDepthPrePass || EnableSsao || EnableProbeGi || EnableHairShadow ||
                 EnableScreenSpaceOutlines || EnableSsr || EnableTaa || EnableDepthOfField ||
-                EnableMotionBlur || EnableRayTracedShadows || EnableRayTracedReflections ||
+                EnableMotionBlur || EnableRayTracedShadows || EnableRayTracedReflections || EnableHybridReflections ||
                 EnableDynamicLighting || EnableAtmosphere || EnablePathTracing || EnableRayQueries)
             {
                 throw new ArgumentException(

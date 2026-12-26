@@ -63,6 +63,8 @@ internal sealed class ShaderCookRendererOptions
     public bool EnableSsao { get; set; } = true;
     public bool EnableRayTracedShadows { get; set; }
     public bool EnableRayTracedReflections { get; set; }
+    public bool EnableHybridReflections { get; set; }
+    public bool HybridReflectionRayQueries { get; set; } = true;
     public bool EnableRayQueries { get; set; }
     public bool EnablePathTracing { get; set; }
     public bool EnableDynamicLighting { get; set; }
@@ -98,6 +100,8 @@ internal sealed class ShaderCookRendererOptions
             EnableSsao = EnableSsao,
             EnableRayTracedShadows = EnableRayTracedShadows,
             EnableRayTracedReflections = EnableRayTracedReflections,
+            EnableHybridReflections = EnableHybridReflections,
+            HybridReflectionRayQueries = HybridReflectionRayQueries,
             EnableRayQueries = EnableRayQueries,
             EnablePathTracing = EnablePathTracing,
             EnableDynamicLighting = EnableDynamicLighting,

@@ -60,8 +60,10 @@ internal static partial class ForwardMainShader
         float fog = Saturate(input.FogFactor);
         o.HdrColor = new Float4(Lerp(directColor, frameConst.FogColor.xyz, fog), s.Alpha);
         o.IndirectColor = new Float4(indirectColor * (1.0f - fog), (drawConst.DrawFlags & 1u) != 0u ? -shadowFactor - 0.001f : shadowFactor);
-        o.NormalDepth = new Float4((drawConst.DrawFlags & (1u << 6)) != 0u
-            ? n * 2.0f : n, viewDepth);
+        // Keep the outline exclusion threshold (length 1.5) between the two roughness bands.
+        float normalScale = (drawConst.DrawFlags & (1u << 6)) != 0u ? 2.0f : 1.0f;
+        normalScale += frameConst.FrameOptions.y * Saturate(s.Roughness) * 0.25f;
+        o.NormalDepth = new Float4(n * normalScale, viewDepth);
         if (frameConst.LocalLightCounts.y > 0.5f)
         {
             o.MotionVector = new Float2(0.0f);

@@ -677,6 +677,7 @@ internal sealed class FrameObjectUploader : IDisposable
             _renderer.CurrentFrameMotionHistoryAvailable);
         (Vector4 frameLocalLightCounts, Vector4 frameOptions) =
             BuildFrameParameterVectors(localLightCounts, in timeSample);
+        frameOptions.Y = _renderer.PackReflectionRoughness ? 1f : 0f;
         var phase = WaterOpticsPhase.FromGlobalAnchor(_scene.Origin.X, _scene.Origin.Z);
         return new FrameConstantBlock
         {

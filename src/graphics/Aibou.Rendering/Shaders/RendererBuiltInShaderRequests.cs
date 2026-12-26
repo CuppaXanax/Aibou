@@ -130,6 +130,14 @@ public static class RendererBuiltInShaderRequests
             requests.Add(RayTracedReflectionsShader.Module.CreateShaderCompileRequest(
                 target, RayTracedReflectionsShader.Entries.RayTracedReflectionsCS, "AibouRayTracedReflectionsCS"));
         }
+        if (plan.Contains(RendererPassFlags.HybridReflections))
+        {
+            requests.Add(HybridReflectionTraceShader.Module.CreateShaderCompileRequest(
+                target, HybridReflectionTraceShader.Entries.ReflectionTraceCS, "AibouReflectionTraceCS",
+                ReflectionDefines(plan.Contains(RendererPassFlags.HybridReflectionRays))));
+            requests.Add(HybridReflectionResolveShader.Module.CreateShaderCompileRequest(
+                target, HybridReflectionResolveShader.Entries.ReflectionResolveCS, "AibouReflectionResolveCS"));
+        }
         if (plan.Contains(RendererPassFlags.DynamicLighting))
         {
             requests.Add(CreatePathTraceRequest(
@@ -259,6 +267,12 @@ public static class RendererBuiltInShaderRequests
             "AibouPost",
             overrides,
             fallback);
+
+    internal static IReadOnlyDictionary<string, string> ReflectionDefines(bool rays) =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [rays ? "AIBOU_RAY_QUERY" : "AIBOU_SCREEN_ONLY"] = "1"
+        };
 
     private static ShaderCompileRequest CreatePathTraceRequest(
         RhiShaderTarget target,

@@ -344,7 +344,7 @@ public enum TickPhase { PrePhysics = 0, FixedPhysics = 1, PostPhysics = 2, Rende
 |---|---:|---|
 | `Shadow` | 0 | `ScreenViewTargetClear` (`int.MinValue`), `SkyIblBake` (-10, BeforeViews), `SkinCache` (0, BeforeViews), `ShadowMap` (0), `BackBufferClear` (0), `LocalShadow` (5, BeforeViews), `ReflectiveShadowMap` (10, BeforeViews), `ProbeGiUpdate` (20, BeforeViews), `ClusterLightCull` (25) |
 | `Geometry` | 100 | `HairShadow` (-2), **`DepthPrePass` (-1)**, `MainGeometry` (0), `Outline` (5), `VirtualizedGeometryPass` |
-| `Lighting` | 200 | `AmbientOcclusion` (0), `AoBlur` (10), `IndirectComposite` (20), `RayTracedShadows` (21), `RayTracedReflections` (22), `EdgeOutline` (25), `TransparentForward` (30) |
+| `Lighting` | 200 | `AmbientOcclusion` (0), `AoBlur` (10), `IndirectComposite` (20), `RayTracedShadows` (21), `RayTracedReflections` (22), [hybrid reflection trace and resolve](rendering/hybrid-reflections.md) (23, instead of standalone RT reflections and SSR), `EdgeOutline` (25), `TransparentForward` (30) |
 | `PostProcess` | 300 | `Ssr` (-60), `CustomPostProcess`/BeforeTemporal (-55), `Taa` (-50), `DepthOfField` (-40), `MotionBlur` (-30), `Bloom` (-20), `RetroPost` (-10), `RetroFeedbackHistory` (-9), `CustomPostProcess`/BeforeTonemapping (-5), `PostProcessPass` tonemap (-1), `CustomPostProcess`/AfterTonemapping (0), `Fxaa` (1), `IntegerUpscale` (10) |
 | `Overlay` | 400 | `SpriteBatchPass` (stage `Overlay - 50` = **350**, so it sorts before every `Overlay` pass), `ScreenViewOutputClear` (-101, AfterViews), `ScreenViewComposite` (-100, AfterViews), **`UiOverlayPass` (0, AfterViews)** |
 

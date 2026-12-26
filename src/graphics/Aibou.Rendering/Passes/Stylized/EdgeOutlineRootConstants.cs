@@ -16,8 +16,8 @@ internal struct EdgeOutlineRootConstants
     /// <summary>The bindless normal-depth texture index.</summary>
     public uint TextureIndex;
 
-    /// <summary>Root constant alignment.</summary>
-    public uint Padding0;
+    /// <summary>Whether the normal length carries reflection roughness.</summary>
+    public uint PackedRoughness;
 
     /// <summary>Root constant alignment.</summary>
     public uint Padding1;

@@ -205,8 +205,10 @@ internal static partial class OutlineShader
         Float2 prev = input.PrevClip.xy / Max(Abs(input.PrevClip.w), 0.0001f);
         output.MotionVector = frameConst.LocalLightCounts.y > 0.5f ? new Float2(0.0f) : (curr - prev) * 0.5f;
         output.IndirectColor = new Float4(0.0f, 0.0f, 0.0f, -0.001f);
-        output.NormalDepth = new Float4((drawConst.DrawFlags & (1u << 6)) != 0u
-            ? input.WorldNormal * 2.0f : input.WorldNormal, viewDepth);
+        float normalScale = (drawConst.DrawFlags & (1u << 6)) != 0u ? 2.0f : 1.0f;
+        Float3 packed = frameConst.FrameOptions.y > 0.5f
+            ? Normalize(input.WorldNormal) * (normalScale + 0.25f) : input.WorldNormal * normalScale;
+        output.NormalDepth = new Float4(packed, viewDepth);
         return output;
     }
 

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
 using Aibou.Rhi.Vulkan;
 using Xunit;
 
@@ -9,6 +10,34 @@ namespace Aibou.IntegrationTests;
 
 public sealed class VulkanRayQueryCompilationTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HybridReflectionVariantsCompileOffline(bool rays)
+    {
+        var options = new RendererOptions { EnableHybridReflections = true };
+        var tier = new RendererShaderTier("reflection", rayTracing: rays, shaderModel66: true);
+        var requests = RendererBuiltInShaderRequests.ForRenderer(options, tier, RhiShaderTarget.Hlsl6_6)
+            .Where(request => request.EntryPoint is "ReflectionTraceCS" or "ReflectionResolveCS").ToArray();
+        Assert.Equal(2, requests.Length);
+        foreach (var request in requests)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.NotEmpty(new DxcShaderCompiler().Compile(request).Bytecode);
+            }
+            if (!VulkanTestEnvironment.HasSpirvDxc)
+            {
+                throw Xunit.Sdk.SkipException.ForSkip("SPIR-V DXC is unavailable.");
+            }
+            var bytecode = new SpirvDxcShaderCompiler().Compile(request).Bytecode;
+            var decorations = ReadDecorations(bytecode);
+            bool expectQuery = rays && request.EntryPoint == "ReflectionTraceCS";
+            Assert.Equal(expectQuery, decorations.Opcodes.Contains(4477));
+            Assert.Equal(expectQuery, decorations.Opcodes.Contains(5341));
+        }
+    }
+
     [Fact]
     public void DxcCompilesInlineRayQueryAndMapsSpaceNineToSetOneBindingThree()
     {

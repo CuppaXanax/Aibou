@@ -2696,3 +2696,20 @@ Aibou.Rendering.PhysicalImagingSettings.OutputMode.get -> Aibou.Rendering.Physic
 Aibou.Rendering.PhysicalImagingSettings.OutputMode.set -> void
 Aibou.Rendering.PhysicalImagingSettings.DisplayCalibration.get -> Aibou.Rendering.PhysicalDisplayCalibration!
 Aibou.Rendering.PhysicalImagingSettings.DisplayCalibration.set -> void
+Aibou.Rendering.RendererOptions.EnableHybridReflections.get -> bool
+Aibou.Rendering.RendererOptions.EnableHybridReflections.set -> void
+Aibou.Rendering.RendererOptions.HybridReflectionRayQueries.get -> bool
+Aibou.Rendering.RendererOptions.HybridReflectionRayQueries.set -> void
+Aibou.Rendering.RenderScene.ReflectionProbes.get -> System.Collections.Generic.List<Aibou.Rendering.Lighting.ReflectionProbe>!
+Aibou.Rendering.Lighting.ReflectionProbe
+Aibou.Rendering.Lighting.ReflectionProbe.ReflectionProbe() -> void
+Aibou.Rendering.Lighting.ReflectionProbe.ReflectionProbe(System.Numerics.Vector3 Center, float Radius, System.Numerics.Vector3 Upper, System.Numerics.Vector3 Lower) -> void
+Aibou.Rendering.Lighting.ReflectionProbe.Center.get -> System.Numerics.Vector3
+Aibou.Rendering.Lighting.ReflectionProbe.Center.init -> void
+Aibou.Rendering.Lighting.ReflectionProbe.Radius.get -> float
+Aibou.Rendering.Lighting.ReflectionProbe.Radius.init -> void
+Aibou.Rendering.Lighting.ReflectionProbe.Upper.get -> System.Numerics.Vector3
+Aibou.Rendering.Lighting.ReflectionProbe.Upper.init -> void
+Aibou.Rendering.Lighting.ReflectionProbe.Lower.get -> System.Numerics.Vector3
+Aibou.Rendering.Lighting.ReflectionProbe.Lower.init -> void
+const Aibou.Rendering.Lighting.ReflectionProbe.MaxCount = 16 -> int

@@ -38,6 +38,11 @@ public static class RendererShaderConfiguration
             ["useSmaaPass"] = Bool(options.UseSmaaPass),
             ["useInternalResolution"] = Bool(options.UseInternalResolution)
         };
+        if (options.EnableHybridReflections)
+        {
+            values["enableHybridReflections"] = "true";
+            values["hybridReflectionRayQueries"] = Bool(options.HybridReflectionRayQueries);
+        }
         if (options.MaxShadowedPointLights > 0)
         {
             values["maxShadowedPointLights"] = Number(options.MaxShadowedPointLights);

@@ -91,8 +91,10 @@ internal static partial class EdgeOutlineShader
 
                 float wx = (float)x * (y == 0 ? 2.0f : 1.0f);
                 float wy = (float)y * (x == 0 ? 2.0f : 1.0f);
-                normalX += sample.xyz * wx;
-                normalY += sample.xyz * wy;
+                // Reflection roughness can increase the stored normal length; it is not an ink edge.
+                Float3 normal = constants.PackedRoughness != 0u ? sample.xyz / Max(1.0f, Length(sample.xyz)) : sample.xyz;
+                normalX += normal * wx;
+                normalY += normal * wy;
                 depthX += sample.w * wx;
                 depthY += sample.w * wy;
             }
@@ -132,8 +134,8 @@ internal static partial class EdgeOutlineShader
         /// <summary>The bindless normal-depth texture index.</summary>
         public uint TextureIndex;
 
-        /// <summary>Root constant alignment.</summary>
-        public uint Padding0;
+        /// <summary>Whether the normal length carries reflection roughness.</summary>
+        public uint PackedRoughness;
 
         /// <summary>Root constant alignment.</summary>
         public uint Padding1;

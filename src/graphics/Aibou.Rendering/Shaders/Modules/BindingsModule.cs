@@ -459,7 +459,7 @@ internal static partial class BindingsModule
         /// <summary>The depth-cue target color in RGB.</summary>
         public Float4 FogColor;
 
-        /// <summary>The frame feature flags; x indicates clustered local lighting.</summary>
+        /// <summary>Frame flags: x enables clustered lights, y packs reflection roughness in the normal length.</summary>
         public Float4 FrameOptions;
     }
 

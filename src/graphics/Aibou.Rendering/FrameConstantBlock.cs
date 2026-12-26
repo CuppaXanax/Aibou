@@ -30,6 +30,6 @@ internal struct FrameConstantBlock
     /// <summary>The depth-cue target color in RGB.</summary>
     public Vector4 FogColor;
 
-    /// <summary>Additional frame flags; X indicates clustered local lighting.</summary>
+    /// <summary>Frame flags: X enables clustered lights, Y packs reflection roughness in the normal length.</summary>
     public Vector4 FrameOptions;
 }

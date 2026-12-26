@@ -125,6 +125,7 @@ internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
             Parameters = new Vector4(ctx.Renderer.Options.ScreenSpaceNormalThreshold,
                 ctx.Renderer.Options.ScreenSpaceDepthThreshold, 1.0f / ctx.RenderWidth, 1.0f / ctx.RenderHeight),
             TextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
+            PackedRoughness = ctx.Renderer.PackReflectionRoughness ? 1u : 0u,
             FogParams = new Vector4(ctx.Scene.FogStart, ctx.Scene.FogEnd, 0f, 0f),
             FogColor = new Vector4(ctx.Scene.FogColor, 0f)
         };

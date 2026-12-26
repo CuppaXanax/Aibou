@@ -261,6 +261,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     internal uint GiAtlasWidth => _lightingBuilder?.GiAtlasWidth ?? 0;
     internal uint GiAtlasHeight => _lightingBuilder?.GiAtlasHeight ?? 0;
     internal RayTracingSceneCache? RayTracingScene { get; private set; }
+    internal bool PackReflectionRoughness { get; set; }
     internal GpuResourceUploader Uploader => _uploader;
 
     private ReadOnlyMemory<Half> _capturedHdrRgba;
@@ -507,6 +508,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
             else if (pass is AtmospherePass atmosphere)
             {
                 atmosphere.ResetHistory();
+            }
+            else if (pass is HybridReflectionResolvePass reflections)
+            {
+                reflections.ResetHistory();
             }
         }
     }

@@ -86,6 +86,9 @@ public sealed class RenderScene : IWorldOriginShiftListener
     /// <summary>Optional physical sky, fog and clouds for the desktop atmosphere pass.</summary>
     public AtmosphereSettings Atmosphere { get; } = new();
 
+    /// <summary>Local HDR reflection environments in scene-relative world coordinates.</summary>
+    public List<ReflectionProbe> ReflectionProbes { get; } = [];
+
     /// <summary>Global anchor of local rendering coordinates, in metres.</summary>
     public WorldOrigin Origin { get; private set; }
 
@@ -919,6 +922,11 @@ public sealed class RenderScene : IWorldOriginShiftListener
             AreaLights[i].Position += localShiftDelta;
         }
 
+        for (int i = 0; i < ReflectionProbes.Count; i++)
+        {
+            var probe = ReflectionProbes[i];
+            ReflectionProbes[i] = probe with { Center = probe.Center + localShiftDelta };
+        }
         GiVolume.Min += localShiftDelta;
         GiVolume.Max += localShiftDelta;
     }
