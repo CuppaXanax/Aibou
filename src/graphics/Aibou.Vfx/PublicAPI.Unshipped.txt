@@ -543,3 +543,68 @@ static Aibou.Vfx.VfxFluidShaders.RippleStep.get -> Aibou.Shaders.GeneratedShader
 static Aibou.Vfx.VfxFluidShaders.RippleStepPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
 static Aibou.Vfx.VfxFluidShaders.Splat.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Vfx.VfxFluidShaders.SplatPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+Aibou.Vfx.GpuParticleEventCounters
+Aibou.Vfx.GpuParticleEventCounters.DroppedEvents -> uint
+Aibou.Vfx.GpuParticleEventCounters.DroppedSpawns -> uint
+Aibou.Vfx.GpuParticleEventCounters.EventCount -> uint
+Aibou.Vfx.GpuParticleEventCounters.GpuParticleEventCounters() -> void
+Aibou.Vfx.GpuParticleEventCounters.SpawnedCount -> uint
+Aibou.Vfx.GpuParticleEventPipelines
+Aibou.Vfx.GpuParticleEventPipelines.Capture.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.GpuParticleEventPipelines.Capture.init -> void
+Aibou.Vfx.GpuParticleEventPipelines.CollectFree.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.GpuParticleEventPipelines.CollectFree.init -> void
+Aibou.Vfx.GpuParticleEventPipelines.Destroy(Aibou.Rhi.IRhiDevice! device) -> void
+Aibou.Vfx.GpuParticleEventPipelines.Generate.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.GpuParticleEventPipelines.Generate.init -> void
+Aibou.Vfx.GpuParticleEventPipelines.GpuParticleEventPipelines() -> void
+Aibou.Vfx.GpuParticleEventPipelines.GpuParticleEventPipelines(Aibou.Rhi.RhiPipelineHandle Reset, Aibou.Rhi.RhiPipelineHandle Capture, Aibou.Rhi.RhiPipelineHandle Generate, Aibou.Rhi.RhiPipelineHandle CollectFree, Aibou.Rhi.RhiPipelineHandle PrepareDispatch, Aibou.Rhi.RhiPipelineHandle Spawn) -> void
+Aibou.Vfx.GpuParticleEventPipelines.PrepareDispatch.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.GpuParticleEventPipelines.PrepareDispatch.init -> void
+Aibou.Vfx.GpuParticleEventPipelines.Reset.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.GpuParticleEventPipelines.Reset.init -> void
+Aibou.Vfx.GpuParticleEventPipelines.Spawn.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.GpuParticleEventPipelines.Spawn.init -> void
+static Aibou.Vfx.GpuParticleEventPipelines.Bind(System.Func<Aibou.Shaders.GeneratedShaderModule!, Aibou.Shaders.Contracts.ShaderProgramReference, Aibou.Rhi.RhiPipelineHandle>! resolve) -> Aibou.Vfx.GpuParticleEventPipelines
+Aibou.Vfx.GpuParticleEventRouteBuilder
+Aibou.Vfx.GpuParticleEventRouteBuilder.AngularVelocity(float minimum, float maximum) -> Aibou.Vfx.GpuParticleEventRouteBuilder!
+Aibou.Vfx.GpuParticleEventRouteBuilder.Color(System.Numerics.Vector4 color) -> Aibou.Vfx.GpuParticleEventRouteBuilder!
+Aibou.Vfx.GpuParticleEventRouteBuilder.Count(uint count) -> Aibou.Vfx.GpuParticleEventRouteBuilder!
+Aibou.Vfx.GpuParticleEventRouteBuilder.InheritVelocity(float factor) -> Aibou.Vfx.GpuParticleEventRouteBuilder!
+Aibou.Vfx.GpuParticleEventRouteBuilder.Lifetime(float minimum, float maximum) -> Aibou.Vfx.GpuParticleEventRouteBuilder!
+Aibou.Vfx.GpuParticleEventRouteBuilder.Size(float minimum, float maximum) -> Aibou.Vfx.GpuParticleEventRouteBuilder!
+Aibou.Vfx.GpuParticleEventRouteBuilder.Speed(float minimum, float maximum) -> Aibou.Vfx.GpuParticleEventRouteBuilder!
+Aibou.Vfx.GpuParticleEventRouter
+Aibou.Vfx.GpuParticleEventRouter.Capture(Aibou.Rhi.IRhiCommandList! commands) -> void
+Aibou.Vfx.GpuParticleEventRouter.Counters.get -> Aibou.Rhi.RhiBufferHandle
+Aibou.Vfx.GpuParticleEventRouter.Dispose() -> void
+Aibou.Vfx.GpuParticleEventRouter.Events.get -> Aibou.Rhi.RhiBufferHandle
+Aibou.Vfx.GpuParticleEventRouter.IndirectDispatchArgs.get -> Aibou.Rhi.RhiBufferHandle
+Aibou.Vfx.GpuParticleEventRouter.MaxEvents.get -> uint
+Aibou.Vfx.GpuParticleEventRouter.MaxSpawns.get -> uint
+Aibou.Vfx.GpuParticleEventRouter.Route(Aibou.Rhi.IRhiCommandList! commands, Aibou.Vfx.VfxFrame frame, bool resetCumulativeCounters = false) -> void
+Aibou.Vfx.GpuParticleEventRouter.RouteCount.get -> int
+Aibou.Vfx.GpuParticleEventRouter.Step(Aibou.Rhi.IRhiCommandList! commands, System.Action<Aibou.Rhi.IRhiCommandList!>! simulateSources, Aibou.Vfx.VfxFrame frame, bool captureBeforeSim = false, bool resetCumulativeCounters = false) -> void
+Aibou.Vfx.GpuParticleEventRouterBuilder
+Aibou.Vfx.GpuParticleEventRouterBuilder.Budget(uint maxEvents, uint maxSpawns) -> Aibou.Vfx.GpuParticleEventRouterBuilder!
+Aibou.Vfx.GpuParticleEventRouterBuilder.Build(Aibou.Rhi.IRhiDevice! device, Aibou.Vfx.GpuParticleEventPipelines pipelines) -> Aibou.Vfx.GpuParticleEventRouter!
+Aibou.Vfx.GpuParticleEventRouterBuilder.Floor(Aibou.Vfx.GpuParticlePool! source, float height, float epsilon = 0.0001) -> Aibou.Vfx.GpuParticleEventRouterBuilder!
+Aibou.Vfx.GpuParticleEventRouterBuilder.Floor(float height, float epsilon = 0.0001) -> Aibou.Vfx.GpuParticleEventRouterBuilder!
+Aibou.Vfx.GpuParticleEventRouterBuilder.From(Aibou.Vfx.GpuParticlePool! source) -> Aibou.Vfx.GpuParticleEventRouterBuilder!
+Aibou.Vfx.GpuParticleEventRouterBuilder.GpuParticleEventRouterBuilder() -> void
+Aibou.Vfx.GpuParticleEventRouterBuilder.On(Aibou.Vfx.GpuParticlePool! source, Aibou.Vfx.VfxParticleEventKind kind, Aibou.Vfx.GpuParticlePool! target, System.Action<Aibou.Vfx.GpuParticleEventRouteBuilder!>? configure = null) -> Aibou.Vfx.GpuParticleEventRouterBuilder!
+Aibou.Vfx.GpuParticleEventRouterBuilder.On(Aibou.Vfx.VfxParticleEventKind kind, Aibou.Vfx.GpuParticlePool! target, System.Action<Aibou.Vfx.GpuParticleEventRouteBuilder!>? configure) -> Aibou.Vfx.GpuParticleEventRouterBuilder!
+Aibou.Vfx.GpuParticleEventRouterBuilder.On(Aibou.Vfx.VfxParticleEventKind kind, Aibou.Vfx.GpuParticlePool! target, int count = 1, float inheritVelocity = 0) -> Aibou.Vfx.GpuParticleEventRouterBuilder!
+Aibou.Vfx.GpuParticlePool.CreateEventRouter() -> Aibou.Vfx.GpuParticleEventRouterBuilder!
+static Aibou.Vfx.VfxShaders.EventCapture.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxShaders.EventCapturePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxShaders.EventCollectFree.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxShaders.EventCollectFreePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxShaders.EventGenerate.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxShaders.EventGeneratePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxShaders.EventPrepareDispatch.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxShaders.EventPrepareDispatchPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxShaders.EventReset.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxShaders.EventResetPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxShaders.EventSpawn.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxShaders.EventSpawnPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference

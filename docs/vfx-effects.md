@@ -96,6 +96,46 @@ The fixed-slot GPU path does not automatically port arbitrary delegates,
 compact slots, or run CPU event routes. Each kernel can only access its own
 slot and the uniform frame, using the `[AibouShader]` language subset.
 
+## GPU-resident event routing and child spawning
+
+Use `GpuParticlePool.CreateEventRouter()` (or `new GpuParticleEventRouterBuilder()`)
+to detect birth (`Spawn`), `Death`, and horizontal floor `Collision` transitions on
+source `GpuParticlePool`s and spawn child particles into target `GpuParticlePool`s
+entirely on the GPU via `DispatchIndirect`, with zero CPU readback.
+
+```csharp
+var eventPipelines = GpuParticleEventPipelines.Bind((m, p) =>
+    ShaderPipelineFactory.CreateCompute(device, compiler, m, p));
+
+using var events = parentPool.CreateEventRouter()
+    .Budget(maxEvents: 128, maxSpawns: 256)
+    .Floor(height: 0f)
+    .On(VfxParticleEventKind.Spawn, trailPool, r => r
+        .Count(1).Lifetime(0.4f, 0.8f).Color(new Vector4(0.2f, 0.9f, 1f, 1f)))
+    .On(VfxParticleEventKind.Collision, sparkPool, r => r
+        .Count(3).Lifetime(0.2f, 0.5f).Speed(1f, 3f).InheritVelocity(0.5f))
+    .On(VfxParticleEventKind.Death, emberPool, count: 2, inheritVelocity: 0.25f)
+    .Build(device, eventPipelines);
+
+// Frame 1 (captureBeforeSim snapshots pre-existing alive parent slots on GPU):
+events.Step(cmd, c => parentStack.Dispatch(c, parentPool, frame), frame, captureBeforeSim: true);
+// Subsequent frames (Generate updates snapshots automatically):
+events.Step(cmd, c => parentStack.Dispatch(c, parentPool, frame), frame);
+```
+
+- All six stages (`EventReset`, `EventCapture`, `EventGenerate`, `EventCollectFree`,
+  `EventPrepareDispatch`, `EventSpawn`) are standalone `[AibouShader]` compute modules
+  exposed on `VfxShaders`. Caller owns pipeline lifetime (`eventPipelines.Destroy(device)`).
+- Events beyond `MaxEvents` are discarded and counted in `droppedEvents`. Child spawns
+  beyond `MaxSpawns` or available inactive (`Alive == 0`) slots in the target pool are
+  discarded and counted in `droppedSpawns` without overwriting live particles.
+- **Debug ABI**: `router.Counters` is a `StructuredBuffer<uint>` exposed in
+  `RhiResourceState.ShaderResource` immediately after `Route`/`Step`. Its first four
+  `uint` words are `[eventCount, droppedEvents, spawnedCount, droppedSpawns]` (also
+  mapped by `GpuParticleEventCounters`), followed by cumulative totals in words `4..7`.
+  All target `GpuParticlePool.Buffer` handles also finish in `RhiResourceState.ShaderResource`
+  for immediate `DrawSprites` or custom rendering.
+
 ## CPU data sources, vector grids and debug slices
 
 Use `Data<T>` for a reference such as a spline, mesh sampler, gameplay query

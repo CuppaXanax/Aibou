@@ -13,6 +13,7 @@ public sealed class GpuParticlePool : IDisposable
     private readonly VfxMemoryBudget? _memoryBudget;
     private readonly VfxMemoryBudgetReservation? _memoryReservation;
     private readonly VfxMemoryEstimate _memoryEstimate;
+    private readonly RhiResourceBarrier[] _barrier = new RhiResourceBarrier[1];
     private RhiResourceState _state = RhiResourceState.Common;
     private RhiBufferHandle _buffer;
 
@@ -60,6 +61,25 @@ public sealed class GpuParticlePool : IDisposable
 
     /// <summary>Particle SRV after dispatch, for custom mesh and trail renderers.</summary>
     public RhiBufferHandle Buffer => _buffer;
+
+    /// <summary>Starts building a GPU-resident particle event router with this pool as the initial source.</summary>
+    public GpuParticleEventRouterBuilder CreateEventRouter()
+    {
+        ObjectDisposedException.ThrowIf(!_buffer.IsValid, this);
+        return new GpuParticleEventRouterBuilder(this);
+    }
+
+    internal void Transition(IRhiCommandList commands, RhiResourceState target)
+    {
+        ObjectDisposedException.ThrowIf(!_buffer.IsValid, this);
+        if (_state == target && target != RhiResourceState.UnorderedAccess)
+        {
+            return;
+        }
+        _barrier[0] = RhiResourceBarrier.Transition(_buffer, _state, target);
+        commands.ResourceBarrier(_barrier);
+        _state = target;
+    }
 
     /// <summary>Run a generated compute pipeline over all slots. May be chained for ordered simulation stages.</summary>
     public void Dispatch(IRhiCommandList commands, RhiPipelineHandle pipeline, VfxFrame frame)

@@ -43,4 +43,34 @@ public static class VfxShaders
 
     /// <summary>Gets the typed compute program that samples grid, color/depth, and mesh interfaces.</summary>
     public static ShaderProgramReference DataInterfaceProbeProgram => VfxDataInterfaceProbeShader.Pass;
+
+    /// <summary>Standalone GPU particle event counter and cursor reset compute shader module.</summary>
+    public static GeneratedShaderModule EventReset => VfxEventResetShader.Module;
+    /// <summary>Compute program for <see cref="EventReset"/>.</summary>
+    public static ShaderProgramReference EventResetPass => VfxEventResetShader.Pass;
+
+    /// <summary>Standalone GPU source particle snapshot capture compute shader module.</summary>
+    public static GeneratedShaderModule EventCapture => VfxEventCaptureShader.Module;
+    /// <summary>Compute program for <see cref="EventCapture"/>.</summary>
+    public static ShaderProgramReference EventCapturePass => VfxEventCaptureShader.Pass;
+
+    /// <summary>Standalone GPU birth/death/collision event generation compute shader module.</summary>
+    public static GeneratedShaderModule EventGenerate => VfxEventGenerateShader.Module;
+    /// <summary>Compute program for <see cref="EventGenerate"/>.</summary>
+    public static ShaderProgramReference EventGeneratePass => VfxEventGenerateShader.Pass;
+
+    /// <summary>Standalone GPU child pool free-list collection compute shader module.</summary>
+    public static GeneratedShaderModule EventCollectFree => VfxEventCollectFreeShader.Module;
+    /// <summary>Compute program for <see cref="EventCollectFree"/>.</summary>
+    public static ShaderProgramReference EventCollectFreePass => VfxEventCollectFreeShader.Pass;
+
+    /// <summary>Standalone GPU indirect dispatch argument preparation compute shader module.</summary>
+    public static GeneratedShaderModule EventPrepareDispatch => VfxEventPrepareDispatchShader.Module;
+    /// <summary>Compute program for <see cref="EventPrepareDispatch"/>.</summary>
+    public static ShaderProgramReference EventPrepareDispatchPass => VfxEventPrepareDispatchShader.Pass;
+
+    /// <summary>Standalone GPU indirectly dispatched child spawning compute shader module.</summary>
+    public static GeneratedShaderModule EventSpawn => VfxEventSpawnShader.Module;
+    /// <summary>Compute program for <see cref="EventSpawn"/>.</summary>
+    public static ShaderProgramReference EventSpawnPass => VfxEventSpawnShader.Pass;
 }
