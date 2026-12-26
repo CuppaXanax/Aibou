@@ -35,6 +35,7 @@ internal sealed class AnimatedGpuPortraitFixture : IDeformationProvider
 
     public AssetHandle<AibouMaterial> PhysicalSkinMaterial { get; private set; }
     public AssetHandle<AibouMaterial> StylizedMToonMaterial { get; private set; }
+    public AssetHandle<AibouMaterial> StylizedMToonNoOutlineMaterial { get; private set; }
 
     public ulong PoseVersion => _poseVersion;
     public ReadOnlySpan<float> CurrentMorphWeights => _currentMorphs;
@@ -80,7 +81,24 @@ internal sealed class AnimatedGpuPortraitFixture : IDeformationProvider
             {
                 [MaterialParameterNames.ShadeShift] = -0.05f,
                 [MaterialParameterNames.Toony] = 0.85f,
-                [MaterialParameterNames.OutlineWidth] = 0.002f
+                [MaterialParameterNames.OutlineWidth] = 0.008f
+            }
+        };
+
+        AibouMaterial stylizedSkinNoOutline = new()
+        {
+            Name = $"GpuPortraitMToonNoOutline-{backendTag}",
+            ShadingModel = MaterialShadingModel.MToon,
+            Vectors =
+            {
+                [MaterialParameterNames.BaseColor] = new Vector4(0.95f, 0.80f, 0.72f, 1f),
+                [MaterialParameterNames.ShadeColor] = new Vector4(0.72f, 0.48f, 0.46f, 1f)
+            },
+            Scalars =
+            {
+                [MaterialParameterNames.ShadeShift] = -0.05f,
+                [MaterialParameterNames.Toony] = 0.85f,
+                [MaterialParameterNames.OutlineWidth] = 0f
             }
         };
 
@@ -117,6 +135,7 @@ internal sealed class AnimatedGpuPortraitFixture : IDeformationProvider
 
         PhysicalSkinMaterial = content.RegisterMaterial(physicalSkin);
         StylizedMToonMaterial = content.RegisterMaterial(stylizedSkin);
+        StylizedMToonNoOutlineMaterial = content.RegisterMaterial(stylizedSkinNoOutline);
         AssetHandle<AibouMaterial> eyeHandle = content.RegisterMaterial(eyeMat);
         AssetHandle<AibouMaterial> hairHandle = content.RegisterMaterial(hairMat);
         AssetHandle<AibouMaterial> collarHandle = content.RegisterMaterial(collarMat);
@@ -142,6 +161,13 @@ internal sealed class AnimatedGpuPortraitFixture : IDeformationProvider
 
         _currentMorphs[0] = Math.Clamp(jawOpenWeight, 0f, 1f);
         _currentMorphs[1] = Math.Clamp(smileWeight, 0f, 1f);
+        _poseVersion++;
+    }
+
+    public void HoldCurrentPose()
+    {
+        Array.Copy(_currentBones, _previousBones, _currentBones.Length);
+        Array.Copy(_currentMorphs, _previousMorphs, _currentMorphs.Length);
         _poseVersion++;
     }
 
