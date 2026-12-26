@@ -207,6 +207,8 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         builder.UseTexture(_pageDepth, RhiResourceState.DepthWrite);
     }
 
+    internal void RebuildOutputPipeline() => _paged?.RebuildOutputPipeline();
+
     /// <summary>Runs this system for its scheduled world phase.</summary>
     public void Execute(RenderGraphContext context)
     {

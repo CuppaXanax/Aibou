@@ -87,6 +87,9 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
         _batcher = new QuadBatcher(device, resolvedCompiler, spriteBatch.MaxSprites);
     }
 
+    internal void InvalidateOutputPipelines(RhiFormat previousFormat) =>
+        _batcher.InvalidatePipelinesForFormat(previousFormat);
+
     /// <inheritdoc />
     public void Setup(RenderGraphBuilder builder)
     {

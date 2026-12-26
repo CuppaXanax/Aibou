@@ -3,20 +3,30 @@ using System.Numerics;
 
 namespace Aibou.Rendering;
 
-/// <summary>Portable OCIO/Resolve .cube 1D and 3D LUT loader with trilinear sampling.</summary>
+/// <summary>Portable .cube 1D and 3D LUT parser with trilinear sampling; it does not parse OCIO config files.</summary>
 public sealed class OcioCubeLut
 {
     private const int MaximumDimension = 65;
     private readonly Vector3[] _oneDimensional;
     private readonly Vector3[] _threeDimensional;
+    private readonly Vector3 _oneDimensionalInputMinimum;
+    private readonly Vector3 _oneDimensionalInputMaximum;
+    private readonly Vector3 _threeDimensionalInputMinimum;
+    private readonly Vector3 _threeDimensionalInputMaximum;
 
     private OcioCubeLut(int oneDimensionalSize, int threeDimensionalSize, Vector3 domainMinimum,
-        Vector3 domainMaximum, Vector3[] oneDimensional, Vector3[] threeDimensional)
+        Vector3 domainMaximum, Vector3 oneDimensionalInputMinimum, Vector3 oneDimensionalInputMaximum,
+        Vector3 threeDimensionalInputMinimum, Vector3 threeDimensionalInputMaximum,
+        Vector3[] oneDimensional, Vector3[] threeDimensional)
     {
         OneDimensionalSize = oneDimensionalSize;
         ThreeDimensionalSize = threeDimensionalSize;
         DomainMinimum = domainMinimum;
         DomainMaximum = domainMaximum;
+        _oneDimensionalInputMinimum = oneDimensionalInputMinimum;
+        _oneDimensionalInputMaximum = oneDimensionalInputMaximum;
+        _threeDimensionalInputMinimum = threeDimensionalInputMinimum;
+        _threeDimensionalInputMaximum = threeDimensionalInputMaximum;
         _oneDimensional = oneDimensional;
         _threeDimensional = threeDimensional;
     }
@@ -38,6 +48,10 @@ public sealed class OcioCubeLut
         int threeSize = 0;
         Vector3 domainMin = Vector3.Zero;
         Vector3 domainMax = Vector3.One;
+        Vector3 oneInputMin = Vector3.Zero;
+        Vector3 oneInputMax = Vector3.One;
+        Vector3 threeInputMin = Vector3.Zero;
+        Vector3 threeInputMax = Vector3.One;
         var values = new List<Vector3>();
         string? line;
         while ((line = reader.ReadLine()) is not null)
@@ -72,6 +86,20 @@ public sealed class OcioCubeLut
                 domainMax = ParseVector(tokens, "DOMAIN_MAX");
                 continue;
             }
+            if (tokens[0].Equals("LUT_1D_INPUT_RANGE", StringComparison.OrdinalIgnoreCase))
+            {
+                (float minimum, float maximum) = ParseInputRange(tokens, "LUT_1D_INPUT_RANGE");
+                oneInputMin = new Vector3(minimum);
+                oneInputMax = new Vector3(maximum);
+                continue;
+            }
+            if (tokens[0].Equals("LUT_3D_INPUT_RANGE", StringComparison.OrdinalIgnoreCase))
+            {
+                (float minimum, float maximum) = ParseInputRange(tokens, "LUT_3D_INPUT_RANGE");
+                threeInputMin = new Vector3(minimum);
+                threeInputMax = new Vector3(maximum);
+                continue;
+            }
             if (tokens.Length != 3)
             {
                 throw new FormatException($"Invalid .cube sample line '{line}'.");
@@ -86,6 +114,10 @@ public sealed class OcioCubeLut
         if (domainMax.X <= domainMin.X || domainMax.Y <= domainMin.Y || domainMax.Z <= domainMin.Z)
         {
             throw new FormatException("The .cube input domain maximum must exceed its minimum on every channel.");
+        }
+        if (oneInputMax.X <= oneInputMin.X || threeInputMax.X <= threeInputMin.X)
+        {
+            throw new FormatException("The .cube LUT input-range maximum must exceed its minimum.");
         }
         int oneCount = oneSize;
         int threeCount;
@@ -104,7 +136,8 @@ public sealed class OcioCubeLut
         }
         Vector3[] one = values.Take(oneCount).ToArray();
         Vector3[] three = values.Skip(oneCount).ToArray();
-        return new OcioCubeLut(oneSize, threeSize, domainMin, domainMax, one, three);
+        return new OcioCubeLut(oneSize, threeSize, domainMin, domainMax,
+            oneInputMin, oneInputMax, threeInputMin, threeInputMax, one, three);
     }
 
     /// <summary>Samples the parsed LUT using trilinear interpolation.</summary>
@@ -116,6 +149,7 @@ public sealed class OcioCubeLut
             Normalize(color.Z, DomainMinimum.Z, DomainMaximum.Z));
         if (_oneDimensional.Length != 0)
         {
+            color = Normalize(color, _oneDimensionalInputMinimum, _oneDimensionalInputMaximum);
             color = new Vector3(Sample1D(color.X, 0), Sample1D(color.Y, 1), Sample1D(color.Z, 2));
             color = Vector3.Clamp(color, Vector3.Zero, Vector3.One);
         }
@@ -124,6 +158,7 @@ public sealed class OcioCubeLut
             return color;
         }
 
+        color = Normalize(color, _threeDimensionalInputMinimum, _threeDimensionalInputMaximum);
         int size = ThreeDimensionalSize;
         float px = color.X * (size - 1);
         float py = color.Y * (size - 1);
@@ -185,6 +220,26 @@ public sealed class OcioCubeLut
         }
         return new Vector3(ParseFloat(tokens[1]), ParseFloat(tokens[2]), ParseFloat(tokens[3]));
     }
+
+    private static (float Minimum, float Maximum) ParseInputRange(string[] tokens, string directive)
+    {
+        if (tokens.Length != 3)
+        {
+            throw new FormatException($"Invalid {directive} declaration.");
+        }
+        float minimum = ParseFloat(tokens[1]);
+        float maximum = ParseFloat(tokens[2]);
+        if (maximum <= minimum)
+        {
+            throw new FormatException($"{directive} maximum must exceed its minimum.");
+        }
+        return (minimum, maximum);
+    }
+
+    private static Vector3 Normalize(Vector3 value, Vector3 minimum, Vector3 maximum) =>
+        new(Normalize(value.X, minimum.X, maximum.X),
+            Normalize(value.Y, minimum.Y, maximum.Y),
+            Normalize(value.Z, minimum.Z, maximum.Z));
 
     private static float ParseFloat(string value)
     {

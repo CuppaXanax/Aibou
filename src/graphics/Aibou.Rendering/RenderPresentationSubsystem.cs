@@ -44,10 +44,16 @@ internal sealed class RenderPresentationSubsystem(
         PhysicalDisplayOutputMode requestedMode = GetRequestedOutputMode();
         if (requestedMode != _configuredRequestedMode)
         {
-            renderer.RhiDevice.ConfigureSwapChain(window.NativeHandle, window.Width, window.Height,
+            IRhiDevice device = renderer.RhiDevice;
+            RhiDisplayOutputMode previousMode = device.ActualDisplayOutputMode;
+            RhiFormat previousFormat = device.BackBufferFormat;
+            device.ConfigureSwapChain(window.NativeHandle, window.Width, window.Height,
                 ToRhiOutputMode(requestedMode));
             _configuredRequestedMode = requestedMode;
-            renderer.RebuildDisplayOutputPipelines();
+            if (device.ActualDisplayOutputMode != previousMode || device.BackBufferFormat != previousFormat)
+            {
+                renderer.RebuildDisplayOutputPipelines(previousFormat);
+            }
         }
 
         if (window.TryConsumeResize(out uint width, out uint height) && width > 0 && height > 0)

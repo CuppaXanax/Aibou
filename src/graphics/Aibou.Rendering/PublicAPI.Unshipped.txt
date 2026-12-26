@@ -2387,6 +2387,21 @@ static Aibou.Rendering.PhysicalScopes.BuildLuminanceHistogram(System.ReadOnlySpa
 static Aibou.Rendering.PhysicalScopes.BuildLuminanceWaveform(System.ReadOnlySpan<System.Half> rgba, int width, int height, System.Span<int> waveform, int levels = 256) -> void
 static Aibou.Rendering.PhysicalScopes.FalseColor(System.Numerics.Vector3 linearRgb, float minimumEv = -8, float maximumEv = 8) -> System.Numerics.Vector3
 Aibou.Rendering.OcioCubeLut
+Aibou.Rendering.OcioBakeResult
+Aibou.Rendering.OcioBakeResult.OcioBakeResult(Aibou.Rendering.OcioToolStatus status, string? outputPath, int? exitCode, string! standardOutput, string! standardError) -> void
+Aibou.Rendering.OcioBakeResult.Status.get -> Aibou.Rendering.OcioToolStatus
+Aibou.Rendering.OcioBakeResult.OutputPath.get -> string?
+Aibou.Rendering.OcioBakeResult.ExitCode.get -> int?
+Aibou.Rendering.OcioBakeResult.StandardOutput.get -> string!
+Aibou.Rendering.OcioBakeResult.StandardError.get -> string!
+Aibou.Rendering.OcioBakeResult.Succeeded.get -> bool
+Aibou.Rendering.OcioToolStatus
+Aibou.Rendering.OcioToolStatus.Succeeded = 0 -> Aibou.Rendering.OcioToolStatus
+Aibou.Rendering.OcioToolStatus.MissingDependency = 1 -> Aibou.Rendering.OcioToolStatus
+Aibou.Rendering.OcioToolStatus.InvalidInput = 2 -> Aibou.Rendering.OcioToolStatus
+Aibou.Rendering.OcioToolStatus.Failed = 3 -> Aibou.Rendering.OcioToolStatus
+Aibou.Rendering.OcioToolAdapter
+static Aibou.Rendering.OcioToolAdapter.BakeDisplayView(string! configPath, string! inputColorSpace, string! display, string! view, string! outputPath, int cubeSize = 32, string? executablePath = null) -> Aibou.Rendering.OcioBakeResult!
 Aibou.Rendering.OcioCubeLut.OneDimensionalSize.get -> int
 Aibou.Rendering.OcioCubeLut.ThreeDimensionalSize.get -> int
 Aibou.Rendering.OcioCubeLut.DomainMinimum.get -> System.Numerics.Vector3

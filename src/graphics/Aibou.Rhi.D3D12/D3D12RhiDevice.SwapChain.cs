@@ -97,6 +97,12 @@ public sealed unsafe partial class D3D12RhiDevice
         WaitIdle();
         _backBufferWidth = width;
         _backBufferHeight = height;
+        if (_displayCapabilitiesWindowHandle != windowHandle)
+        {
+            _displayCapabilitiesWindowHandle = windowHandle;
+            _displayOutputCapabilities = new RhiDisplayOutputCapabilities(
+                supportsSdrSrgb: true, supportsHdr10Pq: false, supportsScRgb: false);
+        }
 
         if (windowHandle == nint.Zero)
         {
@@ -159,6 +165,7 @@ public sealed unsafe partial class D3D12RhiDevice
             _swapChain = sc3;
             sc3 = null;
 
+            _backBufferFormat = RhiFormat.R8G8B8A8_UNorm;
             NegotiateSwapChainOutput(width, height, swapChainFlags);
             reservedSwapChainBytes = GetSwapChainAllocationBytes(width, height, _backBufferFormat);
             _budgets?.RecordAllocation(MemoryDomain.GpuResident, reservedSwapChainBytes);
@@ -244,38 +251,45 @@ public sealed unsafe partial class D3D12RhiDevice
     private void NegotiateSwapChainOutput(uint width, uint height, uint swapChainFlags)
     {
         bool sdr = IsColorSpaceSupported(0);
-        bool hdr10 = TryResizeAndCheckColorSpace(width, height, swapChainFlags,
-            RhiFormat.R10G10B10A2_UNorm, 12);
-        bool scRgb = TryResizeAndCheckColorSpace(width, height, swapChainFlags,
-            RhiFormat.R16G16B16A16_Float, 1);
-        _displayOutputCapabilities = new RhiDisplayOutputCapabilities(
-            supportsSdrSrgb: sdr, supportsHdr10Pq: hdr10, supportsScRgb: scRgb);
+        if (_requestedDisplayOutputMode == RhiDisplayOutputMode.SdrSrgb)
+        {
+            if (!sdr || !SetColorSpace(0))
+            {
+                throw new NotSupportedException("The DXGI swap chain cannot provide the requested SDR/sRGB output.");
+            }
 
-        const int modePreferenceCount = 3;
-        Span<RhiDisplayOutputMode> preference = stackalloc RhiDisplayOutputMode[modePreferenceCount];
-        int count = 0;
+            _backBufferFormat = RhiFormat.R8G8B8A8_UNorm;
+            _actualDisplayOutputMode = RhiDisplayOutputMode.SdrSrgb;
+            RhiDisplayOutputCapabilities previous = _displayOutputCapabilities;
+            _displayOutputCapabilities = new RhiDisplayOutputCapabilities(
+                supportsSdrSrgb: true,
+                supportsHdr10Pq: previous.SupportsHdr10Pq,
+                supportsScRgb: previous.SupportsScRgb);
+            return;
+        }
+
+        RhiDisplayOutputMode[] preference = GetOutputModePreference(_requestedDisplayOutputMode);
+        bool hdr10;
+        bool scRgb;
         if (_requestedDisplayOutputMode == RhiDisplayOutputMode.Hdr10Pq)
         {
-            preference[count++] = RhiDisplayOutputMode.Hdr10Pq;
-            preference[count++] = RhiDisplayOutputMode.ScRgb;
-            preference[count++] = RhiDisplayOutputMode.SdrSrgb;
-        }
-        else if (_requestedDisplayOutputMode == RhiDisplayOutputMode.ScRgb)
-        {
-            preference[count++] = RhiDisplayOutputMode.ScRgb;
-            preference[count++] = RhiDisplayOutputMode.Hdr10Pq;
-            preference[count++] = RhiDisplayOutputMode.SdrSrgb;
+            scRgb = TryResizeAndCheckColorSpace(width, height, swapChainFlags,
+                RhiFormat.R16G16B16A16_Float, 1);
+            hdr10 = TryResizeAndCheckColorSpace(width, height, swapChainFlags,
+                RhiFormat.R10G10B10A2_UNorm, 12);
         }
         else
         {
-            preference[count++] = RhiDisplayOutputMode.SdrSrgb;
-            preference[count++] = RhiDisplayOutputMode.ScRgb;
-            preference[count++] = RhiDisplayOutputMode.Hdr10Pq;
+            hdr10 = TryResizeAndCheckColorSpace(width, height, swapChainFlags,
+                RhiFormat.R10G10B10A2_UNorm, 12);
+            scRgb = TryResizeAndCheckColorSpace(width, height, swapChainFlags,
+                RhiFormat.R16G16B16A16_Float, 1);
         }
+        _displayOutputCapabilities = new RhiDisplayOutputCapabilities(
+            supportsSdrSrgb: sdr, supportsHdr10Pq: hdr10, supportsScRgb: scRgb);
 
-        for (int index = 0; index < count; index++)
+        foreach (RhiDisplayOutputMode candidate in preference)
         {
-            RhiDisplayOutputMode candidate = preference[index];
             bool supported = candidate switch
             {
                 RhiDisplayOutputMode.SdrSrgb => sdr,
@@ -300,26 +314,44 @@ public sealed unsafe partial class D3D12RhiDevice
                 RhiDisplayOutputMode.ScRgb => 1u,
                 _ => 0u
             };
-            if (!ResizeToFormat(width, height, swapChainFlags, format) ||
-                _swapChain->SetColorSpace1((DXGI_COLOR_SPACE_TYPE)colorSpace).FAILED)
+            if (_backBufferFormat != format && !ResizeToFormat(width, height, swapChainFlags, format))
             {
                 continue;
             }
+            if (!SetColorSpace(colorSpace))
+            {
+                continue;
+            }
+
+            _displayOutputCapabilities = new RhiDisplayOutputCapabilities(
+                supportsSdrSrgb: sdr, supportsHdr10Pq: hdr10, supportsScRgb: scRgb);
             _backBufferFormat = format;
             _actualDisplayOutputMode = candidate;
             return;
         }
 
-        if (!ResizeToFormat(width, height, swapChainFlags, RhiFormat.R8G8B8A8_UNorm))
+        if (!ResizeToFormat(width, height, swapChainFlags, RhiFormat.R8G8B8A8_UNorm) ||
+            !IsColorSpaceSupported(0) || !SetColorSpace(0))
         {
             throw new NotSupportedException("The DXGI swap chain cannot provide an SDR or requested HDR format.");
         }
-        _swapChain->SetColorSpace1((DXGI_COLOR_SPACE_TYPE)0);
+
         _backBufferFormat = RhiFormat.R8G8B8A8_UNorm;
         _actualDisplayOutputMode = RhiDisplayOutputMode.SdrSrgb;
         _displayOutputCapabilities = new RhiDisplayOutputCapabilities(
             supportsSdrSrgb: true, supportsHdr10Pq: hdr10, supportsScRgb: scRgb);
     }
+
+    internal static RhiDisplayOutputMode[] GetOutputModePreference(RhiDisplayOutputMode requestedMode) =>
+        requestedMode switch
+        {
+            RhiDisplayOutputMode.SdrSrgb => [RhiDisplayOutputMode.SdrSrgb],
+            RhiDisplayOutputMode.Hdr10Pq =>
+                [RhiDisplayOutputMode.Hdr10Pq, RhiDisplayOutputMode.ScRgb, RhiDisplayOutputMode.SdrSrgb],
+            RhiDisplayOutputMode.ScRgb =>
+                [RhiDisplayOutputMode.ScRgb, RhiDisplayOutputMode.Hdr10Pq, RhiDisplayOutputMode.SdrSrgb],
+            _ => throw new ArgumentOutOfRangeException(nameof(requestedMode))
+        };
 
     private bool TryResizeAndCheckColorSpace(
         uint width,
@@ -332,8 +364,20 @@ public sealed unsafe partial class D3D12RhiDevice
             IsColorSpaceSupported(colorSpace);
     }
 
-    private bool ResizeToFormat(uint width, uint height, uint swapChainFlags, RhiFormat format) =>
-        !_swapChain->ResizeBuffers((uint)FrameLatency, width, height, ToDxgiFormat(format), swapChainFlags).FAILED;
+    private bool ResizeToFormat(uint width, uint height, uint swapChainFlags, RhiFormat format)
+    {
+        if (_backBufferFormat == format)
+        {
+            return true;
+        }
+        if (_swapChain->ResizeBuffers((uint)FrameLatency, width, height, ToDxgiFormat(format), swapChainFlags).FAILED)
+        {
+            return false;
+        }
+
+        _backBufferFormat = format;
+        return true;
+    }
 
     private bool IsColorSpaceSupported(uint colorSpace)
     {
@@ -341,6 +385,9 @@ public sealed unsafe partial class D3D12RhiDevice
         return !_swapChain->CheckColorSpaceSupport((DXGI_COLOR_SPACE_TYPE)colorSpace, &support).FAILED &&
             (support & 1u) != 0;
     }
+
+    private bool SetColorSpace(uint colorSpace) =>
+        !_swapChain->SetColorSpace1((DXGI_COLOR_SPACE_TYPE)colorSpace).FAILED;
 
     /// <summary>Resizes the swap chain or offscreen back buffer.</summary>
     public void ResizeSwapChain(uint width, uint height)

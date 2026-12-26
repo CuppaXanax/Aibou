@@ -133,6 +133,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     private RhiFormat _backBufferFormat = RhiFormat.R8G8B8A8_UNorm;
     private RhiDisplayOutputMode _requestedDisplayOutputMode = RhiDisplayOutputMode.SdrSrgb;
     private RhiDisplayOutputMode _actualDisplayOutputMode = RhiDisplayOutputMode.SdrSrgb;
+    private nint _displayCapabilitiesWindowHandle;
     private RhiDisplayOutputCapabilities _displayOutputCapabilities = new(
         supportsSdrSrgb: true, supportsHdr10Pq: false, supportsScRgb: false);
     private long _swapChainAllocationBytes;

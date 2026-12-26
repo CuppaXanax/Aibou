@@ -171,7 +171,7 @@ internal static partial class PostProcessShader
     private static Float3 ProcessPhysicalColor(Float3 hdr, Float2 uv)
     {
         Float3 exposed = ApplyExposureWhiteBalance(hdr, Constants.PhysicalExposure, Constants.WhiteBalanceGains);
-        if (Constants.LocalExposureStrength > 0.0f && Constants.LocalExposureRadiusPixels > 0.0f)
+        if (Constants.LocalExposureStrength > 0.0f)
         {
             exposed *= GetLocalExposureGain(uv);
         }

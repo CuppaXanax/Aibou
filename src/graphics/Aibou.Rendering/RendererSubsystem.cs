@@ -18,6 +18,8 @@ using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Sprites;
+using Aibou.Rendering.VirtualGeometry;
 using Aibou.Rhi;
 using Aibou.Rhi.Shaders.Graph;
 using Aibou.Shaders;
@@ -565,7 +567,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
     }
 
-    internal void RebuildDisplayOutputPipelines()
+    internal void RebuildDisplayOutputPipelines(RhiFormat previousFormat)
     {
         if (!_initialized)
         {
@@ -577,6 +579,24 @@ public sealed class RendererSubsystem : IEngineSubsystem
         ResetTemporalHistory();
         foreach (IRenderPass pass in _renderGraph.Passes)
         {
+            if (previousFormat != _device.BackBufferFormat)
+            {
+                switch (pass)
+                {
+                    case IntegerUpscalePass upscale:
+                        upscale.InvalidateOutputPipeline();
+                        break;
+                    case UiOverlayPass overlay:
+                        overlay.InvalidateOutputPipelines(previousFormat);
+                        break;
+                    case SpriteBatchPass sprites:
+                        sprites.InvalidateOutputPipelines(previousFormat);
+                        break;
+                    case VirtualizedGeometryPass virtualizedGeometry:
+                        virtualizedGeometry.RebuildOutputPipeline();
+                        break;
+                }
+            }
             InitializeBuiltInPass(pass);
         }
     }

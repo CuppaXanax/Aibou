@@ -88,43 +88,52 @@ public static class PhysicalColorPipeline
     private static float[] BuildLocalLuminance(ReadOnlySpan<float> rgba, int width, int height,
         PhysicalColorEncoding encoding, int radius)
     {
-        int integralWidth = width + 1;
-        var integral = new double[checked(integralWidth * (height + 1))];
-        for (int y = 0; y < height; y++)
-        {
-            double row = 0d;
-            for (int x = 0; x < width; x++)
-            {
-                int pixel = (y * width + x) * 4;
-                Vector3 linear = PhysicalColorScience.DecodeToWorkingLinear(
-                    new Vector3(rgba[pixel], rgba[pixel + 1], rgba[pixel + 2]), encoding);
-                double luminance = Math.Max(0d, Vector3.Dot(linear, new Vector3(0.2126f, 0.7152f, 0.0722f)));
-                row += Math.Log2(Math.Max(luminance, 1e-8d));
-                int current = (y + 1) * integralWidth + x + 1;
-                integral[current] = integral[current - integralWidth] + row;
-            }
-        }
-
         var result = new float[checked(width * height)];
         for (int y = 0; y < height; y++)
         {
-            int top = Math.Max(0, y - radius);
-            int bottom = Math.Min(height - 1, y + radius);
             for (int x = 0; x < width; x++)
             {
-                int left = Math.Max(0, x - radius);
-                int right = Math.Min(width - 1, x + radius);
-                int x0 = left;
-                int x1 = right + 1;
-                int y0 = top;
-                int y1 = bottom + 1;
-                double sum = integral[y1 * integralWidth + x1] - integral[y0 * integralWidth + x1] -
-                    integral[y1 * integralWidth + x0] + integral[y0 * integralWidth + x0];
-                double averageLog = sum / ((right - left + 1) * (bottom - top + 1));
-                result[y * width + x] = (float)Math.Pow(2d, averageLog);
+                float u = (x + 0.5f) / width;
+                float v = (y + 0.5f) / height;
+                float sumLogLuminance = 0f;
+                for (int sampleY = -1; sampleY <= 1; sampleY++)
+                {
+                    for (int sampleX = -1; sampleX <= 1; sampleX++)
+                    {
+                        Vector3 sample = SampleLinearClamp(rgba, width, height,
+                            u + sampleX * radius / (float)width,
+                            v + sampleY * radius / (float)height);
+                        Vector3 linear = PhysicalColorScience.DecodeToWorkingLinear(sample, encoding);
+                        float luminance = Vector3.Dot(Vector3.Max(linear, Vector3.Zero),
+                            new Vector3(0.2126f, 0.7152f, 0.0722f));
+                        sumLogLuminance += MathF.Log2(MathF.Max(luminance, 1e-6f));
+                    }
+                }
+                result[y * width + x] = MathF.Pow(2f, sumLogLuminance / 9f);
             }
         }
         return result;
+    }
+
+    private static Vector3 SampleLinearClamp(ReadOnlySpan<float> rgba, int width, int height, float u, float v)
+    {
+        float sampleX = Math.Clamp(u * width - 0.5f, 0f, width - 1f);
+        float sampleY = Math.Clamp(v * height - 0.5f, 0f, height - 1f);
+        int x0 = (int)sampleX;
+        int y0 = (int)sampleY;
+        int x1 = Math.Min(x0 + 1, width - 1);
+        int y1 = Math.Min(y0 + 1, height - 1);
+        float tx = sampleX - x0;
+        float ty = sampleY - y0;
+        Vector3 top = Vector3.Lerp(ReadRgb(rgba, width, x0, y0), ReadRgb(rgba, width, x1, y0), tx);
+        Vector3 bottom = Vector3.Lerp(ReadRgb(rgba, width, x0, y1), ReadRgb(rgba, width, x1, y1), tx);
+        return Vector3.Lerp(top, bottom, ty);
+    }
+
+    private static Vector3 ReadRgb(ReadOnlySpan<float> rgba, int width, int x, int y)
+    {
+        int offset = (y * width + x) * 4;
+        return new Vector3(rgba[offset], rgba[offset + 1], rgba[offset + 2]);
     }
 
     private static Vector3 ApplyDisplayCurve(Vector3 color, PhysicalDisplayTransform transform)

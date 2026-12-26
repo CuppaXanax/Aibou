@@ -197,6 +197,27 @@ public sealed class PhysicalColorScienceTests
     }
 
     [Fact]
+    public void OcioCubeLut_AcceptsOfficialResolveInputRangeHeaders()
+    {
+        using var reader = new StringReader("""
+            LUT_3D_SIZE 2
+            LUT_3D_INPUT_RANGE -1 1
+            0 0 0
+            1 0 0
+            0 1 0
+            1 1 0
+            0 0 1
+            1 0 1
+            0 1 1
+            1 1 1
+            """);
+
+        OcioCubeLut lut = OcioCubeLut.Parse(reader);
+
+        Assert.Equal(new Vector3(0.5f), lut.Apply(Vector3.Zero));
+    }
+
+    [Fact]
     public void MovieExr_RoundTripsSceneLinearHdrWithoutDisplayEncoding()
     {
         Vector3[] source = [new(0.18f, 1f, 4f)];
@@ -277,6 +298,100 @@ public sealed class PhysicalColorScienceTests
     }
 
     [Fact]
+    public void CpuLocalExposure_MatchesShaderNineTapLinearClampSampling()
+    {
+        const int width = 4;
+        const int height = 3;
+        float[] source =
+        [
+            0.04f, 0.04f, 0.04f, 1f, 0.08f, 0.08f, 0.08f, 1f, 0.2f, 0.2f, 0.2f, 1f, 0.7f, 0.7f, 0.7f, 1f,
+            0.06f, 0.06f, 0.06f, 1f, 0.15f, 0.15f, 0.15f, 1f, 0.4f, 0.4f, 0.4f, 1f, 0.8f, 0.8f, 0.8f, 1f,
+            0.1f, 0.1f, 0.1f, 1f, 0.3f, 0.3f, 0.3f, 1f, 0.5f, 0.5f, 0.5f, 1f, 0.9f, 0.9f, 0.9f, 1f
+        ];
+        float[] transformed = (float[])source.Clone();
+        var settings = new PhysicalImagingSettings
+        {
+            ExposureSource = PhysicalExposureSource.Legacy,
+            DisplayTransform = PhysicalDisplayTransform.Linear,
+            LocalExposureStrength = 0.65f,
+            LocalExposureRadiusPixels = 2
+        };
+
+        PhysicalColorPipeline.TransformToDisplayLinear(transformed, width, height, settings);
+
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                float sumLog = 0f;
+                for (int oy = -1; oy <= 1; oy++)
+                {
+                    for (int ox = -1; ox <= 1; ox++)
+                    {
+                        float sample = SampleLinearGray(source, width, height,
+                            (x + 0.5f) / width + ox * 2f / width,
+                            (y + 0.5f) / height + oy * 2f / height);
+                        sumLog += MathF.Log2(MathF.Max(sample, 1e-6f));
+                    }
+                }
+
+                int pixel = (y * width + x) * 4;
+                float gain = MathF.Pow(0.18f / MathF.Pow(2f, sumLog / 9f), 0.65f);
+                Assert.Equal(source[pixel] * gain, transformed[pixel], 5);
+            }
+        }
+    }
+
+    [Fact]
+    public void PhysicalGradeLut_TrilinearSamplingTracksCpuGradeAcrossHdrRange()
+    {
+        var grade = new PhysicalColorGrade
+        {
+            Lift = new Vector3(0.01f, -0.005f, 0.008f),
+            Gamma = new Vector3(1.08f, 0.94f, 1.02f),
+            Gain = new Vector3(1.1f, 0.92f, 1.04f),
+            RedMixer = new Vector3(0.98f, 0.015f, 0.005f),
+            GreenMixer = new Vector3(0.01f, 0.98f, 0.01f),
+            BlueMixer = new Vector3(0.005f, 0.015f, 0.98f),
+            Contrast = 1.04f,
+            Saturation = 0.92f,
+            RedCurve = [new PhysicalCurvePoint(0f, 0f), new PhysicalCurvePoint(0.2f, 0.16f), new PhysicalCurvePoint(1f, 0.94f)],
+            GreenCurve = [new PhysicalCurvePoint(0f, 0f), new PhysicalCurvePoint(0.2f, 0.19f), new PhysicalCurvePoint(1f, 0.97f)],
+            BlueCurve = [new PhysicalCurvePoint(0f, 0f), new PhysicalCurvePoint(0.2f, 0.18f), new PhysicalCurvePoint(1f, 0.99f)]
+        };
+        Half[] atlas = PhysicalColorGradeLut.BuildPixels(grade);
+        Vector3[] samples =
+        [
+            new(0.01f, 0.04f, 0.1f),
+            new(0.18f, 0.2f, 0.25f),
+            new(1f, 2f, 4f),
+            new(12f, 25f, 60f),
+            new(500f, 1500f, 4000f)
+        ];
+
+        foreach (Vector3 sample in samples)
+        {
+            Vector3 cpu = grade.Apply(sample);
+            Vector3 lut = SamplePhysicalGradeAtlas(atlas, sample);
+            Assert.InRange(Vector3.Distance(cpu, lut), 0f, 0.08f);
+        }
+    }
+
+    [Fact]
+    public void OcioAdapter_ReturnsExplicitMissingToolResult()
+    {
+        string assemblyPath = Path.Combine(AppContext.BaseDirectory, "Aibou.UnitTests.dll");
+        string outputPath = Path.Combine(AppContext.BaseDirectory, $"missing-ocio-tool-{Guid.NewGuid():N}.cube");
+        OcioBakeResult result = OcioToolAdapter.BakeDisplayView(
+            assemblyPath, "scene_linear", "sRGB", "Default", outputPath,
+            executablePath: Path.Combine(AppContext.BaseDirectory, "ociobakelut-not-installed.exe"));
+
+        Assert.Equal(OcioToolStatus.MissingDependency, result.Status);
+        Assert.False(result.Succeeded);
+        Assert.False(File.Exists(outputPath));
+    }
+
+    [Fact]
     public void MoviePngCallbackLeavesLinearPixelsForExactlyOneEncoderTransfer()
     {
         var settings = new PhysicalImagingSettings
@@ -316,5 +431,46 @@ public sealed class PhysicalColorScienceTests
         decompressor.ReadExactly(raw);
         Assert.Equal(0, raw[0]);
         return raw[1..];
+    }
+
+    private static float SampleLinearGray(ReadOnlySpan<float> rgba, int width, int height, float u, float v)
+    {
+        float x = Math.Clamp(u * width - 0.5f, 0f, width - 1f);
+        float y = Math.Clamp(v * height - 0.5f, 0f, height - 1f);
+        int x0 = (int)x;
+        int y0 = (int)y;
+        int x1 = Math.Min(x0 + 1, width - 1);
+        int y1 = Math.Min(y0 + 1, height - 1);
+        float top = float.Lerp(rgba[(y0 * width + x0) * 4], rgba[(y0 * width + x1) * 4], x - x0);
+        float bottom = float.Lerp(rgba[(y1 * width + x0) * 4], rgba[(y1 * width + x1) * 4], x - x0);
+        return float.Lerp(top, bottom, y - y0);
+    }
+
+    private static Vector3 SamplePhysicalGradeAtlas(ReadOnlySpan<Half> atlas, Vector3 color)
+    {
+        const int edge = PhysicalColorGradeLut.Edge;
+        const float logDomain = 15.999317f;
+        Vector3 position = Vector3.Clamp(new Vector3(
+            MathF.Log2(MathF.Max(color.X, 0f) + 1f) / logDomain,
+            MathF.Log2(MathF.Max(color.Y, 0f) + 1f) / logDomain,
+            MathF.Log2(MathF.Max(color.Z, 0f) + 1f) / logDomain), Vector3.Zero, Vector3.One) * (edge - 1);
+        int red0 = (int)position.X;
+        int green0 = (int)position.Y;
+        int blue0 = (int)position.Z;
+        int red1 = Math.Min(red0 + 1, edge - 1);
+        int green1 = Math.Min(green0 + 1, edge - 1);
+        int blue1 = Math.Min(blue0 + 1, edge - 1);
+        Vector3 c00 = Vector3.Lerp(ReadAtlas(atlas, edge, red0, green0, blue0), ReadAtlas(atlas, edge, red1, green0, blue0), position.X - red0);
+        Vector3 c10 = Vector3.Lerp(ReadAtlas(atlas, edge, red0, green1, blue0), ReadAtlas(atlas, edge, red1, green1, blue0), position.X - red0);
+        Vector3 c01 = Vector3.Lerp(ReadAtlas(atlas, edge, red0, green0, blue1), ReadAtlas(atlas, edge, red1, green0, blue1), position.X - red0);
+        Vector3 c11 = Vector3.Lerp(ReadAtlas(atlas, edge, red0, green1, blue1), ReadAtlas(atlas, edge, red1, green1, blue1), position.X - red0);
+        return Vector3.Lerp(Vector3.Lerp(c00, c10, position.Y - green0),
+            Vector3.Lerp(c01, c11, position.Y - green0), position.Z - blue0);
+    }
+
+    private static Vector3 ReadAtlas(ReadOnlySpan<Half> atlas, int edge, int red, int green, int blue)
+    {
+        int index = (green * PhysicalColorGradeLut.Width + blue * edge + red) * 4;
+        return new Vector3((float)atlas[index], (float)atlas[index + 1], (float)atlas[index + 2]);
     }
 }
