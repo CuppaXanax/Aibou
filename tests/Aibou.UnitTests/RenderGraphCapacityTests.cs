@@ -12,6 +12,27 @@ public sealed class RenderGraphCapacityTests
     private static readonly RhiTextureDesc Target = new(1, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget);
 
     [Fact]
+    public void InspectionCannotReadPreviousFrameAndExpiresAfterRequestedFrame()
+    {
+        using var device = new WebGpuRhiDevice(new());
+        using var graph = new RenderGraph(device);
+        var cmd = new RecordingCommands();
+        graph.AddPass(new Pass("inspect", builder =>
+            builder.UseTexture(builder.DeclareTransientTexture("target", Target), RhiResourceState.RenderTarget)));
+        graph.BeginFrame();
+        graph.CompileAndExecute(cmd, null!, null!, 3, 0);
+        graph.RequestResourceInspection("target", -1, 128);
+        Assert.Throws<InvalidOperationException>(() => graph.CaptureRequestedResourceInspection());
+        graph.BeginFrame();
+        graph.CompileAndExecute(cmd, null!, null!, 4, 0);
+        graph.BeginFrame();
+        var result = Assert.IsType<RenderGraphResourceInspection>(graph.CaptureRequestedResourceInspection());
+        Assert.Equal(RenderGraphInspectionStatus.SnapshotExpired, result.Status);
+        Assert.Equal(4UL, result.FrameIndex);
+        Assert.Null(graph.CaptureRequestedResourceInspection());
+    }
+
+    [Fact]
     public void RequestedInspectionAddsCopySourceUsageAndReportsUnsupportedBackendReadback()
     {
         using var device = new WebGpuRhiDevice(new());

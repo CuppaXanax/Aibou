@@ -241,7 +241,7 @@ public sealed class RenderGraph : IDisposable
         {
             return null;
         }
-        if (!_hasCompletedGraphFrame)
+        if (!_inspectionFrameStarted || !_hasCompletedGraphFrame)
         {
             throw new InvalidOperationException("A render-graph resource inspection is only available after a completed frame.");
         }

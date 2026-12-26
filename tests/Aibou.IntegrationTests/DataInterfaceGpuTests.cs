@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Core.Math;
+using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
@@ -95,6 +96,12 @@ public sealed class DataInterfaceGpuTests
 
             Span<VfxParticle> actual = stackalloc VfxParticle[1];
             Assert.True(device.TryCopyReadbackBuffer(readback, MemoryMarshal.AsBytes(actual)));
+            var snapshot = RenderGraphResourceInspection.CaptureBufferRange(device, readback, 16, 12, "Particle");
+            Assert.True(snapshot.Succeeded, snapshot.Detail);
+            Assert.True(snapshot.Data.Span.SequenceEqual(MemoryMarshal.AsBytes(actual).Slice(16, 12)));
+            Assert.Contains("12 bytes from offset 16", snapshot.ToHtml());
+            Assert.Equal(RenderGraphInspectionStatus.ReadbackUnavailable,
+                RenderGraphResourceInspection.CaptureBufferRange(device, readback, 60, 8).Status);
             float mean = simulate ? 3f : 3.5f;
             Assert.Equal(new Vector3(mean, mean * 2, mean * 3), actual[0].Position);
             Assert.Equal(new Vector3(mean * 4, 2f, 0.75f), actual[0].Velocity);
