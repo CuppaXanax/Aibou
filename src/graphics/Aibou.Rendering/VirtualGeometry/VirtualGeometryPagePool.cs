@@ -1,5 +1,6 @@
 using System.Numerics;
 using Aibou.Content.VirtualGeometry;
+using Aibou.Core.Math;
 
 namespace Aibou.Rendering.VirtualGeometry;
 
@@ -145,13 +146,14 @@ public sealed class VirtualGeometryPagePool
         UpdateStreaming(cameraPosition, errorThresholdPixels, projScaleY, false);
 
     internal void UpdateStreaming(Vector3 cameraPosition, float errorThresholdPixels, float projScaleY,
-        bool isOrthographic, FrustumPlanes frustum = default)
+        bool isOrthographic, FrustumPlanes frustum = default, ReadOnlySpan<BoundingSphere> clusterBoundsOverride = default)
     {
         if (!float.IsFinite(errorThresholdPixels) || errorThresholdPixels < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(errorThresholdPixels));
         }
         ArgumentOutOfRangeException.ThrowIfNegative(MaxLoadsPerFrame);
+        bool useBoundsOverride = clusterBoundsOverride.Length == _mesh.Clusters.Length;
         _frame++;
         Array.Clear(_needed);
         Array.Clear(_missing);
@@ -166,13 +168,15 @@ public sealed class VirtualGeometryPagePool
             for (uint i = page.FirstCluster; i < page.FirstCluster + page.ClusterCount; i++)
             {
                 ref readonly var c = ref _mesh.Clusters[i];
-                if (!frustum.IntersectsSphere(c.BoundsCenter, c.BoundsRadius))
+                Vector3 center = useBoundsOverride ? clusterBoundsOverride[(int)i].Center : c.BoundsCenter;
+                float radius = useBoundsOverride ? clusterBoundsOverride[(int)i].Radius : c.BoundsRadius;
+                if (!frustum.IntersectsSphere(center, radius))
                 {
                     continue;
                 }
                 _visible[page.PageId] = true;
                 _clusterVisible[i] = true;
-                float distance = isOrthographic ? 1 : MathF.Max(0.25f, Vector3.Distance(cameraPosition, c.BoundsCenter) - c.BoundsRadius);
+                float distance = isOrthographic ? 1 : MathF.Max(0.25f, Vector3.Distance(cameraPosition, center) - radius);
                 float pixelError = c.SelfError * projScaleY / distance;
                 _error[lod] = MathF.Max(_error[lod], pixelError);
                 _clusterError[i] = pixelError;
@@ -323,13 +327,15 @@ public sealed class VirtualGeometryPagePool
         }
     }
 
-    internal void SelectView(Vector3 cameraPosition, float errorThresholdPixels, float projScaleY, bool isOrthographic)
+    internal void SelectView(Vector3 cameraPosition, float errorThresholdPixels, float projScaleY, bool isOrthographic,
+        ReadOnlySpan<BoundingSphere> clusterBoundsOverride = default)
     {
         if (!float.IsFinite(errorThresholdPixels) || errorThresholdPixels < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(errorThresholdPixels));
         }
 
+        bool useBoundsOverride = clusterBoundsOverride.Length == _mesh.Clusters.Length;
         Array.Clear(_error);
         Array.Clear(_visible);
         Array.Clear(_clusterError);
@@ -339,10 +345,12 @@ public sealed class VirtualGeometryPagePool
             for (uint clusterIndex = page.FirstCluster; clusterIndex < page.FirstCluster + page.ClusterCount; clusterIndex++)
             {
                 ref readonly var cluster = ref _mesh.Clusters[clusterIndex];
+                Vector3 center = useBoundsOverride ? clusterBoundsOverride[(int)clusterIndex].Center : cluster.BoundsCenter;
+                float radius = useBoundsOverride ? clusterBoundsOverride[(int)clusterIndex].Radius : cluster.BoundsRadius;
                 _visible[page.PageId] = true;
                 _clusterVisible[clusterIndex] = true;
                 float distance = isOrthographic ? 1f :
-                    MathF.Max(0.25f, Vector3.Distance(cameraPosition, cluster.BoundsCenter) - cluster.BoundsRadius);
+                    MathF.Max(0.25f, Vector3.Distance(cameraPosition, center) - radius);
                 float pixelError = cluster.SelfError * projScaleY / distance;
                 _error[cluster.LodLevel] = MathF.Max(_error[cluster.LodLevel], pixelError);
                 _clusterError[clusterIndex] = pixelError;

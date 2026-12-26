@@ -2,6 +2,7 @@ using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Content.VirtualGeometry;
+using Aibou.Core.Deformation;
 
 namespace Aibou.Rendering.VirtualGeometry;
 
@@ -18,6 +19,8 @@ internal struct VirtualGeometrySceneInstance
     internal VirtualGeometryPagePool PagePool;
     /// <summary>The ordinary scene material.</summary>
     internal AssetHandle<AibouMaterial> Material;
+    /// <summary>Optional skeletal and morph deformation handle evaluated via <see cref="IDeformationProvider"/>.</summary>
+    internal DeformationHandle Deformation;
     /// <summary>Current instance transform.</summary>
     internal Matrix4x4 WorldMatrix;
     /// <summary>Previous rendered instance transform.</summary>

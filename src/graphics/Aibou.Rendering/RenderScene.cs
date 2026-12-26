@@ -398,7 +398,8 @@ public sealed class RenderScene : IWorldOriginShiftListener
         in Matrix4x4 worldMatrix,
         int maxResidentPages = 8,
         float errorThresholdPixels = 1.5f,
-        uint viewMask = uint.MaxValue)
+        uint viewMask = uint.MaxValue,
+        DeformationHandle deformation = default)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         if (mesh.Clusters.Length == 0)
@@ -415,7 +416,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
             pagePool = new VirtualGeometryPagePool(mesh, pageTable, maxResidentPages);
             _virtualGeometryPoolCache.Add((mesh, maxResidentPages), pagePool);
         }
-        return AddVirtualGeometryInstance(mesh, pagePool, material, worldMatrix, errorThresholdPixels, viewMask);
+        return AddVirtualGeometryInstance(mesh, pagePool, material, worldMatrix, errorThresholdPixels, viewMask, deformation);
     }
 
     /// <summary>Adds an instance that shares an existing cooked mesh and bounded page pool.</summary>
@@ -425,7 +426,8 @@ public sealed class RenderScene : IWorldOriginShiftListener
         AssetHandle<AibouMaterial> material,
         in Matrix4x4 worldMatrix,
         float errorThresholdPixels = 1.5f,
-        uint viewMask = uint.MaxValue)
+        uint viewMask = uint.MaxValue,
+        DeformationHandle deformation = default)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(pagePool);
@@ -462,6 +464,7 @@ public sealed class RenderScene : IWorldOriginShiftListener
             Mesh = mesh,
             PagePool = pagePool,
             Material = material,
+            Deformation = deformation,
             WorldMatrix = worldMatrix,
             PreviousWorldMatrix = worldMatrix,
             HasMotionHistory = false,
@@ -542,6 +545,17 @@ public sealed class RenderScene : IWorldOriginShiftListener
         return true;
     }
 
+    /// <summary>Sets or clears a virtual-geometry instance's deformation handle.</summary>
+    public bool SetVirtualGeometryDeformation(uint instanceId, DeformationHandle deformation)
+    {
+        if (!TryResolveVirtualGeometrySlot(instanceId, out int slot))
+        {
+            return false;
+        }
+        _virtualGeometryInstances[slot].Deformation = deformation;
+        return true;
+    }
+
     /// <summary>Gets active and inactive virtual-geometry slots through the high-water mark.</summary>
     internal Span<VirtualGeometrySceneInstance> GetVirtualGeometryInstancesSpan() =>
         _virtualGeometryInstances.AsSpan(0, _virtualGeometryHighWater);
@@ -604,6 +618,18 @@ public sealed class RenderScene : IWorldOriginShiftListener
         for (int i = 0; i < _highWater; i++)
         {
             ref RenderInstance instance = ref _instances[i];
+            if (!instance.Active)
+            {
+                continue;
+            }
+
+            instance.PreviousWorldMatrix = instance.WorldMatrix;
+            instance.HasMotionHistory = false;
+        }
+
+        for (int i = 0; i < _virtualGeometryHighWater; i++)
+        {
+            ref VirtualGeometrySceneInstance instance = ref _virtualGeometryInstances[i];
             if (!instance.Active)
             {
                 continue;

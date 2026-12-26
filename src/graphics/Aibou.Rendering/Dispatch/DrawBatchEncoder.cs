@@ -203,12 +203,16 @@ internal sealed class DrawBatchEncoder
         RhiBufferHandle vertexBuffer,
         RhiBufferHandle indexBuffer,
         uint indexStart,
-        uint indexCount)
+        uint indexCount,
+        RhiBufferHandle morphDeltaBuffer = default,
+        RhiBufferHandle skinInfluenceBuffer = default)
     {
         cmd.SetShaderResourceBuffer(2, _bones.CurrentBuffer);
         cmd.SetShaderResourceBuffer(3, _bones.PreviousBuffer);
-        cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas, _uploader.ZeroMorphDeltaBuffer);
-        cmd.SetShaderResourceBuffer(RootSlots.SkinInfluences, _uploader.ZeroSkinStreamBuffer);
+        cmd.SetShaderResourceBuffer(RootSlots.MorphDeltas,
+            morphDeltaBuffer.IsValid ? morphDeltaBuffer : _uploader.ZeroMorphDeltaBuffer);
+        cmd.SetShaderResourceBuffer(RootSlots.SkinInfluences,
+            skinInfluenceBuffer.IsValid ? skinInfluenceBuffer : _uploader.ZeroSkinStreamBuffer);
         cmd.SetShaderResourceBuffer(RootSlots.SmoothedNormals, _uploader.ZeroMorphDeltaBuffer);
         cmd.SetVertexBuffer(0, vertexBuffer, (uint)Unsafe.SizeOf<AibouVertex>());
         cmd.SetIndexBuffer(indexBuffer, RhiFormat.R32_UInt);

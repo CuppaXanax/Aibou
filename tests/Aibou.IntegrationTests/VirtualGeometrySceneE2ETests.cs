@@ -2,8 +2,10 @@ using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Content.VirtualGeometry;
+using Aibou.Core.Deformation;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
+using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.VirtualGeometry;
 using Aibou.Rhi;
@@ -213,6 +215,174 @@ public sealed class VirtualGeometrySceneE2ETests
         }
     }
 
+    [Theory]
+    [InlineData("d3d12")]
+    [InlineData("vulkan")]
+    public void RenderSceneDeformingVirtualGeometryAnimatesSkeletalAndMorphWithBoundedPaging(string backend)
+    {
+        (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
+        if (!available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip(detail);
+        }
+
+        const uint size = 128;
+        var provider = new AnimatedVirtualGeometryDeformationProvider();
+        var builder = AibouHostBuilder.Create();
+        if (backend == "d3d12")
+        {
+            builder.UseD3D12Rhi(o =>
+            {
+                o.InitialWidth = size;
+                o.InitialHeight = size;
+                o.AdapterPreference = RhiAdapterPreference.Software;
+            });
+        }
+        else
+        {
+            builder.UseVulkanRhi(o =>
+            {
+                o.InitialWidth = size;
+                o.InitialHeight = size;
+                o.EnableValidation = true;
+            });
+        }
+        using var host = builder
+            .AddContentSystem()
+            .AddSingleton<IDeformationProvider>(provider)
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = size;
+                o.Height = size;
+                o.ShadowMapSize = 128;
+                o.EnableSky = false;
+                o.EnableSsao = false;
+                o.EnableProbeGi = false;
+                o.EnableBloom = false;
+                o.EnableFxaa = false;
+                o.EnableTemporalJitter = false;
+                o.EnableDepthPrePass = true;
+            })
+            .Build();
+
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.Camera.Position = new Vector3(0f, 0f, 4.2f);
+        renderer.Scene.Camera.Target = Vector3.Zero;
+        renderer.Scene.SunLight = new DirectionalLight
+        {
+            Direction = -Vector3.UnitZ,
+            Color = Vector3.One,
+            Intensity = 1f,
+            CastsShadows = true
+        };
+
+        VirtualGeometryMesh dag = CreateDeformableDag();
+        Assert.True(dag.IsDeformable);
+        Assert.True(dag.HasSkinning);
+        Assert.True(dag.HasMorphTargets);
+        Assert.True(dag.MaxLodLevel > 0);
+
+        var pageTable = VirtualGeometryPageTable.Build(dag);
+        var pool = new VirtualGeometryPagePool(dag, pageTable, maxResidentPages: pageTable.Pages.Length)
+        {
+            MaxLoadsPerFrame = 64
+        };
+
+        AssetHandle<AibouMaterial> orange = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "VirtualGeometryDeformOrange",
+            Scalars = { [MaterialParameterNames.Roughness] = 0.7f },
+            Vectors =
+            {
+                [MaterialParameterNames.BaseColor] = new Vector4(0.95f, 0.35f, 0.05f, 1f),
+                [MaterialParameterNames.Emissive] = new Vector4(0.20f, 0.07f, 0.01f, 0f)
+            }
+        });
+        AssetHandle<AibouMaterial> cyan = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "VirtualGeometryDeformCyan",
+            Scalars = { [MaterialParameterNames.Roughness] = 0.7f },
+            Vectors =
+            {
+                [MaterialParameterNames.BaseColor] = new Vector4(0.05f, 0.80f, 0.95f, 1f),
+                [MaterialParameterNames.Emissive] = new Vector4(0.01f, 0.16f, 0.20f, 0f)
+            }
+        });
+
+        var handleA = new DeformationHandle(1);
+        var handleB = new DeformationHandle(2);
+        // Pose 0: instance A on left (skeletal offset -0.75), instance B on right (+0.75), zero morph.
+        provider.SetPose(handleA, xOffset: -0.75f, yShear: 0f, morphStretch: 0f, resetHistory: true);
+        provider.SetPose(handleB, xOffset: 0.75f, yShear: 0f, morphStretch: 0f, resetHistory: true);
+
+        // Rest mesh sits at origin, while world transform is also identity: all horizontal placement
+        // comes from skeletal bone matrices, exercising deformed bounds and culling.
+        uint instA = renderer.Scene.AddVirtualGeometryInstance(
+            dag, pool, orange, Matrix4x4.Identity, deformation: handleA);
+        uint instB = renderer.Scene.AddVirtualGeometryInstance(
+            dag, pool, cyan, Matrix4x4.Identity, deformation: handleB);
+
+        host.RunFrames(1);
+        Assert.True(renderer.VirtualGeometryUploadedBytesLastFrame > 0,
+            "Cold deformable virtual geometry pages should upload into bounded resident buffers.");
+        host.RunFrames(3);
+        Assert.Equal(0, renderer.VirtualGeometryUploadedBytesLastFrame);
+        Assert.True(renderer.ShadowDrawsLastFrame > 0,
+            "Deforming virtual geometry must participate in scene shadow cascades.");
+
+        device.WaitIdle();
+        byte[] pose0 = new byte[size * size * 4];
+        Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), pose0, out _, out _));
+        SaveCaptureIfRequested(pose0, size, $"virtual-geometry-deform-pose0-{backend}.png");
+        int orangeCount0 = CountPixels(pose0, static (r, g, b) => r > 120 && r > b * 2);
+        int cyanCount0 = CountPixels(pose0, static (r, g, b) => b > 120 && b > r * 2);
+        Assert.True(orangeCount0 > 40, $"Expected orange skinned virtual geometry pixels at pose 0, got {orangeCount0}.");
+        Assert.True(cyanCount0 > 40, $"Expected cyan skinned virtual geometry pixels at pose 0, got {cyanCount0}.");
+        float orangeCentroidX0 = MeanPixelX(pose0, size, static (r, g, b) => r > 120 && r > b * 2);
+        float cyanCentroidX0 = MeanPixelX(pose0, size, static (r, g, b) => b > 120 && b > r * 2);
+        Assert.True(orangeCentroidX0 < cyanCentroidX0 - 10f,
+            $"Independent DeformationHandles sharing a page pool must separate horizontally ({orangeCentroidX0:F1} vs {cyanCentroidX0:F1}).");
+
+        // Pose 1: advance skeletal pose (preserving previous pose for motion history) with warm paging.
+        provider.SetPose(handleA, xOffset: 0.15f, yShear: 0.35f, morphStretch: 0f, resetHistory: false);
+        provider.SetPose(handleB, xOffset: 1.05f, yShear: -0.25f, morphStretch: 0f, resetHistory: false);
+        host.RunFrames(1);
+        Assert.Equal(0, renderer.VirtualGeometryUploadedBytesLastFrame);
+        device.WaitIdle();
+        byte[] pose1 = new byte[size * size * 4];
+        Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), pose1, out _, out _));
+        SaveCaptureIfRequested(pose1, size, $"virtual-geometry-deform-pose1-{backend}.png");
+        float orangeCentroidX1 = MeanPixelX(pose1, size, static (r, g, b) => r > 120 && r > b * 2);
+        Assert.True(orangeCentroidX1 > orangeCentroidX0 + 10f,
+            $"Skeletal animation must shift rendered pixels right ({orangeCentroidX0:F1} -> {orangeCentroidX1:F1}).");
+
+        // Pose 2: drive morph target strongly (vertical + horizontal expansion) while keeping paging warm.
+        provider.SetPose(handleA, xOffset: 0.15f, yShear: 0.35f, morphStretch: 1.0f, resetHistory: false);
+        host.RunFrames(1);
+        Assert.Equal(0, renderer.VirtualGeometryUploadedBytesLastFrame);
+        device.WaitIdle();
+        byte[] pose2 = new byte[size * size * 4];
+        Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), pose2, out _, out _));
+        SaveCaptureIfRequested(pose2, size, $"virtual-geometry-deform-morph-{backend}.png");
+        int orangeCount1 = CountPixels(pose1, static (r, g, b) => r > 120 && r > b * 2);
+        int orangeCount2 = CountPixels(pose2, static (r, g, b) => r > 120 && r > b * 2);
+        Assert.True(orangeCount2 > orangeCount1 + 40,
+            $"Morph target deformation must expand rendered silhouette ({orangeCount1} -> {orangeCount2} pixels).");
+        Assert.InRange(pool.ResidentPageCount, pool.RootPageCount, pool.MaxResidentPages);
+
+        Assert.True(renderer.Scene.SetVirtualGeometryDeformation(instA, default));
+        Assert.True(renderer.Scene.RemoveVirtualGeometryInstance(instA));
+        Assert.True(renderer.Scene.RemoveVirtualGeometryInstance(instB));
+
+        if (device is VulkanRhiDevice vulkan)
+        {
+            Assert.Equal(0, vulkan.ValidationErrorCount);
+        }
+    }
+
     private static VirtualGeometryMesh CreateDag()
     {
         const int subdivisions = 10;
@@ -298,5 +468,166 @@ public sealed class VirtualGeometrySceneE2ETests
     {
         int offset = (y * (int)width + x) * 4;
         return (rgba[offset], rgba[offset + 1], rgba[offset + 2]);
+    }
+
+    private static float MeanPixelX(byte[] rgba, uint width, Func<int, int, int, bool> match)
+    {
+        double sumX = 0;
+        int count = 0;
+        int w = (int)width;
+        for (int i = 0, p = 0; i < rgba.Length; i += 4, p++)
+        {
+            if (match(rgba[i], rgba[i + 1], rgba[i + 2]))
+            {
+                sumX += p % w;
+                count++;
+            }
+        }
+        return count > 0 ? (float)(sumX / count) : -1f;
+    }
+
+    private static void SaveCaptureIfRequested(byte[] rgba, uint size, string fileName)
+    {
+        if (Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES") is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+            new GameTestFrameCapture(size, size, rgba).SavePng(Path.Combine(directory, fileName));
+        }
+    }
+
+    private static VirtualGeometryMesh CreateDeformableDag()
+    {
+        const int subdivisions = 10;
+        int vertCount = (subdivisions + 1) * (subdivisions + 1);
+        var vertices = new AibouVertex[vertCount];
+        var indices = new uint[subdivisions * subdivisions * 6];
+        var morphExpand = new Vector3[vertCount];
+        var skinRanges = new AibouSkinInfluenceRange[vertCount];
+        var skinExtras = new List<AibouSkinInfluence>();
+
+        for (int y = 0; y <= subdivisions; y++)
+        {
+            for (int x = 0; x <= subdivisions; x++)
+            {
+                int vid = y * (subdivisions + 1) + x;
+                float u = (float)x / subdivisions;
+                float v = (float)y / subdivisions;
+                float px = -0.45f + u * 0.90f;
+                float py = -0.45f + v * 0.90f;
+                uint extraOffset = (uint)skinExtras.Count;
+                skinExtras.Add(new AibouSkinInfluence { BoneIndex = 4, Weight = 0.10f });
+                skinRanges[vid] = new AibouSkinInfluenceRange { Offset = extraOffset, Count = 1 };
+
+                float topWeight = v * 0.50f;
+                float baseWeight = 0.90f - topWeight;
+                vertices[vid] = new AibouVertex
+                {
+                    Position = new(px, py, 0f),
+                    Normal = Vector3.UnitZ,
+                    TexCoord = new(u, v),
+                    BoneIndex0 = 0,
+                    BoneIndex1 = 1,
+                    BoneIndex2 = 2,
+                    BoneIndex3 = 3,
+                    BoneWeights = new Vector4(baseWeight, topWeight, 0f, 0f),
+                    Color = Vector4.One
+                };
+                morphExpand[vid] = new Vector3(px * 0.85f, py * 0.85f, 0f);
+            }
+        }
+
+        int nextIndex = 0;
+        for (int y = 0; y < subdivisions; y++)
+        {
+            for (int x = 0; x < subdivisions; x++)
+            {
+                uint lowerLeft = (uint)(y * (subdivisions + 1) + x);
+                uint lowerRight = lowerLeft + 1;
+                uint upperLeft = lowerLeft + (uint)subdivisions + 1;
+                uint upperRight = upperLeft + 1;
+                indices[nextIndex++] = lowerLeft;
+                indices[nextIndex++] = lowerRight;
+                indices[nextIndex++] = upperRight;
+                indices[nextIndex++] = lowerLeft;
+                indices[nextIndex++] = upperRight;
+                indices[nextIndex++] = upperLeft;
+            }
+        }
+
+        var source = new AibouMesh
+        {
+            Name = "DeformableVirtualQuad",
+            Vertices = vertices,
+            Indices = indices,
+            Bounds = new BoundingBox(new(-0.45f, -0.45f, 0f), new(0.45f, 0.45f, 0f)),
+            SkinInfluences = skinExtras.ToArray(),
+            SkinInfluenceRanges = skinRanges,
+            MorphTargets = [new AibouMorphTarget { Name = "Expand", PositionDeltas = morphExpand }]
+        };
+        return ClusterDagBuilder.Build(source);
+    }
+
+    private sealed class AnimatedVirtualGeometryDeformationProvider : IDeformationProvider
+    {
+        private sealed class PoseState
+        {
+            public readonly Matrix4x4[] CurrentBones = new Matrix4x4[5];
+            public readonly Matrix4x4[] PreviousBones = new Matrix4x4[5];
+            public readonly float[] CurrentMorphs = new float[1];
+            public readonly float[] PreviousMorphs = new float[1];
+            public ulong Version;
+        }
+
+        private readonly Dictionary<uint, PoseState> _poses = new();
+
+        public void SetPose(DeformationHandle handle, float xOffset, float yShear, float morphStretch, bool resetHistory)
+        {
+            if (!_poses.TryGetValue(handle.Value, out PoseState? state))
+            {
+                state = new PoseState();
+                _poses.Add(handle.Value, state);
+                resetHistory = true;
+            }
+
+            if (!resetHistory)
+            {
+                Array.Copy(state.CurrentBones, state.PreviousBones, state.CurrentBones.Length);
+                Array.Copy(state.CurrentMorphs, state.PreviousMorphs, state.CurrentMorphs.Length);
+            }
+
+            Matrix4x4 baseBone = Matrix4x4.CreateTranslation(xOffset, 0f, 0f);
+            Matrix4x4 tipBone = Matrix4x4.CreateTranslation(xOffset + yShear, 0.15f * yShear, 0f);
+            state.CurrentBones[0] = baseBone;
+            state.CurrentBones[1] = tipBone;
+            state.CurrentBones[2] = baseBone;
+            state.CurrentBones[3] = baseBone;
+            state.CurrentBones[4] = tipBone;
+            state.CurrentMorphs[0] = morphStretch;
+
+            if (resetHistory)
+            {
+                Array.Copy(state.CurrentBones, state.PreviousBones, state.CurrentBones.Length);
+                Array.Copy(state.CurrentMorphs, state.PreviousMorphs, state.CurrentMorphs.Length);
+            }
+            state.Version++;
+        }
+
+        public bool TryGetDeformation(DeformationHandle handle, out DeformationFrameData data)
+        {
+            if (!_poses.TryGetValue(handle.Value, out PoseState? state))
+            {
+                data = default;
+                return false;
+            }
+
+            data = new DeformationFrameData(
+                state.CurrentBones,
+                state.PreviousBones,
+                state.CurrentMorphs,
+                state.PreviousMorphs,
+                new BoundingSphere(Vector3.Zero, 4f),
+                state.Version);
+            return true;
+        }
     }
 }

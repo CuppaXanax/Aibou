@@ -74,7 +74,7 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         _frameUploader = new FrameObjectUploader(renderer, device, options, scene, content, deformationProvider, bones);
         _encoder = new DrawBatchEncoder(renderer, device, content, deformationProvider, uploader, bones,
             maxDrawsPerFrame, options.MeshFirstUse);
-        _virtualGeometry = new VirtualGeometrySceneDraw(renderer, device, content, _frameUploader, _encoder);
+        _virtualGeometry = new VirtualGeometrySceneDraw(renderer, device, content, deformationProvider, _frameUploader, _encoder);
         _geometry = new GeometryPassDispatcher(renderer, options, content, _frameUploader, _encoder);
         _shadows = new ShadowPassDispatcher(renderer, device, content, _frameUploader, _encoder, _virtualGeometry);
     }

@@ -792,8 +792,8 @@ Aibou.Rendering.RenderScene
 Aibou.Rendering.RenderScene.ActiveInstanceCount.get -> int
 Aibou.Rendering.RenderScene.ActiveVirtualGeometryInstanceCount.get -> int
 Aibou.Rendering.RenderScene.AddInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, in System.Numerics.Matrix4x4 worldMatrix, Aibou.Core.Deformation.DeformationHandle deformation = default(Aibou.Core.Deformation.DeformationHandle), float lodBias = 1, uint viewMask = 4294967295) -> uint
-Aibou.Rendering.RenderScene.AddVirtualGeometryInstance(Aibou.Content.VirtualGeometry.VirtualGeometryMesh! mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, in System.Numerics.Matrix4x4 worldMatrix, int maxResidentPages = 8, float errorThresholdPixels = 1.5, uint viewMask = 4294967295) -> uint
-Aibou.Rendering.RenderScene.AddVirtualGeometryInstance(Aibou.Content.VirtualGeometry.VirtualGeometryMesh! mesh, Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool! pagePool, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, in System.Numerics.Matrix4x4 worldMatrix, float errorThresholdPixels = 1.5, uint viewMask = 4294967295) -> uint
+Aibou.Rendering.RenderScene.AddVirtualGeometryInstance(Aibou.Content.VirtualGeometry.VirtualGeometryMesh! mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, in System.Numerics.Matrix4x4 worldMatrix, int maxResidentPages = 8, float errorThresholdPixels = 1.5, uint viewMask = 4294967295, Aibou.Core.Deformation.DeformationHandle deformation = default(Aibou.Core.Deformation.DeformationHandle)) -> uint
+Aibou.Rendering.RenderScene.AddVirtualGeometryInstance(Aibou.Content.VirtualGeometry.VirtualGeometryMesh! mesh, Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool! pagePool, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, in System.Numerics.Matrix4x4 worldMatrix, float errorThresholdPixels = 1.5, uint viewMask = 4294967295, Aibou.Core.Deformation.DeformationHandle deformation = default(Aibou.Core.Deformation.DeformationHandle)) -> uint
 Aibou.Rendering.RenderScene.BloomIntensity -> float
 Aibou.Rendering.RenderScene.BloomSoftKnee -> float
 Aibou.Rendering.RenderScene.BloomThreshold -> float
@@ -834,6 +834,7 @@ Aibou.Rendering.RenderScene.SetReceiveBakedLightmap(uint instanceId, bool receiv
 Aibou.Rendering.RenderScene.SetMaterialCustomScalar(uint instanceId, string! parameterName, float value) -> bool
 Aibou.Rendering.RenderScene.SetMaterialCustomVector(uint instanceId, string! parameterName, System.Numerics.Vector4 value) -> bool
 Aibou.Rendering.RenderScene.SetViewMask(uint instanceId, uint viewMask) -> bool
+Aibou.Rendering.RenderScene.SetVirtualGeometryDeformation(uint instanceId, Aibou.Core.Deformation.DeformationHandle deformation) -> bool
 Aibou.Rendering.RenderScene.SetVirtualGeometryViewMask(uint instanceId, uint viewMask) -> bool
 Aibou.Rendering.RenderScene.Sky -> Aibou.Rendering.Lighting.SkyAtmosphere
 Aibou.Rendering.RenderScene.SpotLightCount -> int

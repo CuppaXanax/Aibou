@@ -5,7 +5,7 @@ using Aibou.Core.Math;
 namespace Aibou.Content.VirtualGeometry;
 
 /// <summary>
-/// Builds a hierarchical meshlet Cluster DAG from a static <see cref="AibouMesh"/> with spatially sorted cluster groups and monotonic geometric error bounds.
+/// Builds a hierarchical meshlet Cluster DAG from a static, skeletal, or morph-target <see cref="AibouMesh"/> with spatially sorted cluster groups and monotonic geometric error bounds.
 /// </summary>
 public static class ClusterDagBuilder
 {
@@ -20,7 +20,7 @@ public static class ClusterDagBuilder
         ArgumentNullException.ThrowIfNull(sourceMesh);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLevels);
 
-        ValidateStaticMesh(sourceMesh);
+        bool hasSkinning = ValidateMesh(sourceMesh);
 
         var vertices = sourceMesh.Vertices;
         var indices = sourceMesh.Indices;
@@ -50,7 +50,12 @@ public static class ClusterDagBuilder
                 Name = sourceMesh.Name,
                 Vertices = vertices,
                 Bounds = bounds,
-                MaxLodLevel = 0
+                MaxLodLevel = 0,
+                MorphTargets = sourceMesh.MorphTargets,
+                SkinInfluences = sourceMesh.SkinInfluences,
+                SkinInfluenceRanges = sourceMesh.SkinInfluenceRanges,
+                HeadBoneIndex = sourceMesh.HeadBoneIndex,
+                HasSkinning = hasSkinning
             };
         }
         if (vertices.Length == 0)
@@ -286,15 +291,29 @@ public static class ClusterDagBuilder
             cluster.ParentError = level < actualMaxLod ? levelErrors[level + 1] : float.MaxValue;
         }
 
+        uint[] finalIndices = allIndices.ToArray();
+        VirtualClusterNode[] finalClusters = allClusters.ToArray();
+        uint[][] finalParents = parentClustersByCluster.ToArray();
+        bool isDeformable = hasSkinning || sourceMesh.MorphTargets.Length > 0;
+        ClusterDeformationBounds[] deformationBounds = isDeformable
+            ? BuildClusterDeformationBounds(sourceMesh, finalIndices, finalClusters, finalParents)
+            : [];
+
         return new VirtualGeometryMesh
         {
             Name = sourceMesh.Name,
             Vertices = vertices,
-            Indices = allIndices.ToArray(),
-            Clusters = allClusters.ToArray(),
-            ParentClustersByCluster = parentClustersByCluster.ToArray(),
+            Indices = finalIndices,
+            Clusters = finalClusters,
+            ParentClustersByCluster = finalParents,
             MaxLodLevel = actualMaxLod,
-            Bounds = bounds
+            Bounds = bounds,
+            MorphTargets = sourceMesh.MorphTargets,
+            SkinInfluences = sourceMesh.SkinInfluences,
+            SkinInfluenceRanges = sourceMesh.SkinInfluenceRanges,
+            HeadBoneIndex = sourceMesh.HeadBoneIndex,
+            HasSkinning = hasSkinning,
+            ClusterDeformationBounds = deformationBounds
         };
     }
 
@@ -321,19 +340,51 @@ public static class ClusterDagBuilder
         return count;
     }
 
-    private static void ValidateStaticMesh(AibouMesh mesh)
+    private static bool ValidateMesh(AibouMesh mesh)
     {
-        if (mesh.Vertices is null || mesh.Indices is null || mesh.Lods is null || mesh.MorphTargets is null)
+        if (mesh.Vertices is null || mesh.Indices is null || mesh.Lods is null ||
+            mesh.MorphTargets is null || mesh.SkinInfluences is null || mesh.SkinInfluenceRanges is null)
         {
-            throw new ArgumentException("Mesh vertex, index, LOD, and morph-target arrays must be initialized.", nameof(mesh));
+            throw new ArgumentException("Mesh vertex, index, LOD, skinning, and morph-target arrays must be initialized.", nameof(mesh));
         }
-        if (mesh.MorphTargets.Length != 0 ||
-            mesh.HeadBoneIndex >= 0 ||
+
+        mesh.ValidateSkinInfluences();
+
+        for (int t = 0; t < mesh.MorphTargets.Length; t++)
+        {
+            AibouMorphTarget target = mesh.MorphTargets[t]
+                ?? throw new ArgumentException($"Morph target {t} is null.", nameof(mesh));
+            if (target.PositionDeltas is null || target.NormalDeltas is null)
+            {
+                throw new ArgumentException($"Morph target {t} delta arrays must be initialized.", nameof(mesh));
+            }
+            if (target.PositionDeltas.Length != 0 && target.PositionDeltas.Length != mesh.Vertices.Length)
+            {
+                throw new ArgumentException($"Morph target {t} position deltas must be empty or match the vertex count.", nameof(mesh));
+            }
+            if (target.NormalDeltas.Length != 0 && target.NormalDeltas.Length != mesh.Vertices.Length)
+            {
+                throw new ArgumentException($"Morph target {t} normal deltas must be empty or match the vertex count.", nameof(mesh));
+            }
+            for (int v = 0; v < target.PositionDeltas.Length; v++)
+            {
+                if (!IsFinite(target.PositionDeltas[v]))
+                {
+                    throw new ArgumentException($"Morph target {t} has a non-finite position delta at vertex {v}.", nameof(mesh));
+                }
+            }
+            for (int v = 0; v < target.NormalDeltas.Length; v++)
+            {
+                if (!IsFinite(target.NormalDeltas[v]))
+                {
+                    throw new ArgumentException($"Morph target {t} has a non-finite normal delta at vertex {v}.", nameof(mesh));
+                }
+            }
+        }
+
+        bool hasSkinning = mesh.HeadBoneIndex >= 0 ||
             mesh.SkinInfluences.Length != 0 ||
-            mesh.SkinInfluenceRanges.Length != 0)
-        {
-            throw new NotSupportedException("Virtual geometry cooking currently supports static meshes only; morph-target and skinned meshes are not supported.");
-        }
+            mesh.SkinInfluenceRanges.Length != 0;
 
         for (int i = 0; i < mesh.Vertices.Length; i++)
         {
@@ -342,14 +393,196 @@ public static class ClusterDagBuilder
             {
                 throw new ArgumentException($"Vertex {i} has a non-finite position.", nameof(mesh));
             }
-            // Match the static glTF export policy: a rigid identity influence is the importer default.
+            if (!IsFiniteNonNegative(vertex.BoneWeights.X) ||
+                !IsFiniteNonNegative(vertex.BoneWeights.Y) ||
+                !IsFiniteNonNegative(vertex.BoneWeights.Z) ||
+                !IsFiniteNonNegative(vertex.BoneWeights.W))
+            {
+                throw new ArgumentException($"Vertex {i} has invalid bone weights; weights must be finite and non-negative.", nameof(mesh));
+            }
             if (vertex.BoneIndex0 != 0 || vertex.BoneIndex1 != 0 || vertex.BoneIndex2 != 0 || vertex.BoneIndex3 != 0 ||
                 (vertex.BoneWeights != Vector4.Zero && vertex.BoneWeights != Vector4.UnitX))
             {
-                throw new NotSupportedException("Virtual geometry cooking currently supports static meshes only; skinned meshes are not supported.");
+                hasSkinning = true;
             }
         }
+
+        return hasSkinning;
     }
+
+    private static ClusterDeformationBounds[] BuildClusterDeformationBounds(
+        AibouMesh sourceMesh,
+        uint[] indices,
+        VirtualClusterNode[] clusters,
+        uint[][] parentClustersByCluster)
+    {
+        int clusterCount = clusters.Length;
+        int morphCount = sourceMesh.MorphTargets.Length;
+        var boneSets = new HashSet<uint>[clusterCount];
+        var maxWeightSums = new float[clusterCount];
+        var hasZeroWeight = new bool[clusterCount];
+        var morphMaxByCluster = morphCount > 0 ? new float[clusterCount][] : null;
+
+        AibouVertex[] vertices = sourceMesh.Vertices;
+        AibouSkinInfluenceRange[] skinRanges = sourceMesh.SkinInfluenceRanges;
+        AibouSkinInfluence[] skinInfluences = sourceMesh.SkinInfluences;
+        bool hasAuxiliarySkin = skinRanges.Length == vertices.Length && skinInfluences.Length > 0;
+        var visitedVertices = new HashSet<uint>();
+
+        for (int c = 0; c < clusterCount; c++)
+        {
+            var bones = new HashSet<uint>();
+            float maxWeight = 0f;
+            bool zeroWeight = false;
+            float[]? morphMax = morphCount > 0 ? new float[morphCount] : null;
+            visitedVertices.Clear();
+
+            ref readonly VirtualClusterNode cluster = ref clusters[c];
+            int cornerCount = checked((int)(cluster.TriangleCount * 3));
+            for (int k = 0; k < cornerCount; k++)
+            {
+                uint vid = indices[cluster.IndexOffset + (uint)k];
+                if (!visitedVertices.Add(vid))
+                {
+                    continue;
+                }
+
+                ref readonly AibouVertex vertex = ref vertices[vid];
+                float weightSum = 0f;
+                AccumulateInlineBone(bones, vertex.BoneIndex0, vertex.BoneWeights.X, ref weightSum);
+                AccumulateInlineBone(bones, vertex.BoneIndex1, vertex.BoneWeights.Y, ref weightSum);
+                AccumulateInlineBone(bones, vertex.BoneIndex2, vertex.BoneWeights.Z, ref weightSum);
+                AccumulateInlineBone(bones, vertex.BoneIndex3, vertex.BoneWeights.W, ref weightSum);
+
+                if (hasAuxiliarySkin)
+                {
+                    AibouSkinInfluenceRange range = skinRanges[vid];
+                    for (uint r = 0; r < range.Count; r++)
+                    {
+                        AibouSkinInfluence inf = skinInfluences[range.Offset + r];
+                        AccumulateInlineBone(bones, inf.BoneIndex, inf.Weight, ref weightSum);
+                    }
+                }
+
+                if (weightSum == 0f)
+                {
+                    zeroWeight = true;
+                }
+                else if (weightSum > maxWeight)
+                {
+                    maxWeight = weightSum;
+                }
+
+                if (morphMax is not null)
+                {
+                    for (int t = 0; t < morphCount; t++)
+                    {
+                        Vector3[] deltas = sourceMesh.MorphTargets[t].PositionDeltas;
+                        if (vid < (uint)deltas.Length)
+                        {
+                            float mag = deltas[vid].Length();
+                            if (mag > morphMax[t])
+                            {
+                                morphMax[t] = mag;
+                            }
+                        }
+                    }
+                }
+            }
+
+            boneSets[c] = bones;
+            maxWeightSums[c] = maxWeight;
+            hasZeroWeight[c] = zeroWeight;
+            if (morphMaxByCluster is not null)
+            {
+                morphMaxByCluster[c] = morphMax!;
+            }
+        }
+
+        // Propagate child deformation bounds upward so parent clusters conservatively bound all descendants.
+        for (int child = 0; child < clusterCount; child++)
+        {
+            uint[] parents = parentClustersByCluster[child];
+            for (int p = 0; p < parents.Length; p++)
+            {
+                int parent = checked((int)parents[p]);
+                boneSets[parent].UnionWith(boneSets[child]);
+                if (maxWeightSums[child] > maxWeightSums[parent])
+                {
+                    maxWeightSums[parent] = maxWeightSums[child];
+                }
+                hasZeroWeight[parent] |= hasZeroWeight[child];
+                if (morphMaxByCluster is not null)
+                {
+                    float[] childMorph = morphMaxByCluster[child];
+                    float[] parentMorph = morphMaxByCluster[parent];
+                    for (int t = 0; t < morphCount; t++)
+                    {
+                        if (childMorph[t] > parentMorph[t])
+                        {
+                            parentMorph[t] = childMorph[t];
+                        }
+                    }
+                }
+            }
+        }
+
+        var result = new ClusterDeformationBounds[clusterCount];
+        for (int c = 0; c < clusterCount; c++)
+        {
+            uint[] boneArray = boneSets[c].Count > 0 ? boneSets[c].Order().ToArray() : [];
+            ClusterMorphBound[] morphBounds = [];
+            if (morphMaxByCluster is not null)
+            {
+                float[] morphMax = morphMaxByCluster[c];
+                int nonZero = 0;
+                for (int t = 0; t < morphCount; t++)
+                {
+                    if (morphMax[t] > 0f)
+                    {
+                        nonZero++;
+                    }
+                }
+                if (nonZero > 0)
+                {
+                    morphBounds = new ClusterMorphBound[nonZero];
+                    int write = 0;
+                    for (int t = 0; t < morphCount; t++)
+                    {
+                        if (morphMax[t] > 0f)
+                        {
+                            morphBounds[write++] = new ClusterMorphBound
+                            {
+                                TargetIndex = (uint)t,
+                                MaxDisplacement = MathF.BitIncrement(morphMax[t])
+                            };
+                        }
+                    }
+                }
+            }
+
+            result[c] = new ClusterDeformationBounds
+            {
+                BoneIndices = boneArray,
+                MaxWeightSum = maxWeightSums[c],
+                HasZeroWeightVertex = hasZeroWeight[c],
+                MorphBounds = morphBounds
+            };
+        }
+
+        return result;
+    }
+
+    private static void AccumulateInlineBone(HashSet<uint> bones, uint boneIndex, float weight, ref float weightSum)
+    {
+        if (weight > 0f)
+        {
+            bones.Add(boneIndex);
+            weightSum += weight;
+        }
+    }
+
+    private static bool IsFiniteNonNegative(float value) => float.IsFinite(value) && value >= 0f;
 
     private static VirtualClusterNode CreateClusterNode(
         AibouVertex[] vertices,

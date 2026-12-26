@@ -220,6 +220,7 @@ internal sealed class FrameObjectUploader : IDisposable
     internal uint GetVirtualGeometryObjectIndex(int instanceIndex) => _virtualGeometryObjectIndices[instanceIndex];
     internal uint GetActiveMorphCount(uint objectIndex) => _objectDataStaging[objectIndex].ActiveMorphCount;
     internal ref readonly ObjectDataBlock GetStagedObject(int stageSlot) => ref _objectDataStaging[stageSlot];
+    internal ref readonly ObjectDataBlock GetObjectData(uint objectIndex) => ref _objectDataStaging[objectIndex];
 
     private void EnsureObjectBuffer(int slot, int required)
     {
@@ -619,14 +620,38 @@ internal sealed class FrameObjectUploader : IDisposable
             }
 
             int objectIndex = recordCount++;
+            _objectDataStaging[objectIndex] = default;
+
+            DeformationFrameData defData = default;
+            bool hasDeform = instance.Deformation.IsValid && _deformationProvider is not null &&
+                _deformationProvider.TryGetDeformation(instance.Deformation, out defData);
+            if (hasDeform && instance.Mesh.MorphTargets.Length > 0)
+            {
+                StageMorphs(ref _objectDataStaging, objectIndex, ref recordCount, defData.CurrentMorphWeights,
+                    defData.PreviousMorphWeights, instance.Mesh.MorphTargets.Length);
+            }
+
             ref ObjectDataBlock obj = ref _objectDataStaging[objectIndex];
-            obj = default;
             obj.World = Matrix4x4.Transpose(instance.WorldMatrix);
             obj.PrevWorld = Matrix4x4.Transpose(instance.HasMotionHistory
                 ? instance.PreviousWorldMatrix : instance.WorldMatrix);
             obj.HasMotionHistory = instance.HasMotionHistory ? 1u : 0u;
             obj.LightLinkMask = instance.LightLinkMask;
-            obj.FaceLightDirection = Vector4.Zero;
+            if (hasDeform && defData.CurrentBoneMatrices.Length > 0)
+            {
+                ulong boneByteOffset = _bones.GetBonePaletteOffset(instance.Deformation, in defData);
+                if (boneByteOffset != ulong.MaxValue)
+                {
+                    obj.BoneBaseIndex = (uint)(boneByteOffset / BonePaletteAllocator.BoneMatrixSizeBytes);
+                    obj.BoneCount = (uint)defData.CurrentBoneMatrices.Length;
+                }
+                else
+                {
+                    // Signal palette exhaustion so virtual geometry draw drops cleanly instead of drawing unskinned.
+                    obj.BoneBaseIndex = uint.MaxValue;
+                }
+            }
+            obj.FaceLightDirection = new Vector4(0f, 0f, 0f, instance.Mesh.SkinInfluences.Length > 0 ? 1f : 0f);
             if (material is not null)
             {
                 obj.MaterialCustom = material.CustomData;
@@ -650,10 +675,17 @@ internal sealed class FrameObjectUploader : IDisposable
                     PackCharacterPbrObjectData(ref obj, material, default);
                 }
             }
-            obj.HeadForward = new Vector4(
-                Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, instance.WorldMatrix)), 0f);
-            obj.HeadRight = new Vector4(
-                Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, instance.WorldMatrix)), 0f);
+            Vector3 headForward = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, instance.WorldMatrix));
+            Vector3 headRight = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, instance.WorldMatrix));
+            if (instance.Mesh.HeadBoneIndex >= 0 &&
+                hasDeform && instance.Mesh.HeadBoneIndex < defData.CurrentBoneMatrices.Length)
+            {
+                Matrix4x4 headWorld = defData.CurrentBoneMatrices[instance.Mesh.HeadBoneIndex] * instance.WorldMatrix;
+                headForward = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, headWorld));
+                headRight = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, headWorld));
+            }
+            obj.HeadForward = new Vector4(headForward, 0f);
+            obj.HeadRight = new Vector4(headRight, 0f);
             _virtualGeometryObjectIndices[i] = (uint)objectIndex;
         }
 

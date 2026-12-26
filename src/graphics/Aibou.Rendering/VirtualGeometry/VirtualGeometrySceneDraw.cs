@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Content.VirtualGeometry;
+using Aibou.Core.Deformation;
 using Aibou.Core.Math;
 using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Materials;
@@ -17,14 +18,19 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
 {
     private const int FrameSlots = RendererResourceSet.FrameSlotCount;
     private const ulong MaxVertexBufferBytes = 128UL * 1024 * 1024;
+    private const ulong MaxStorageBufferBytes = 128UL * 1024 * 1024;
     private readonly RendererSubsystem _renderer;
     private readonly IRhiDevice _device;
     private readonly IContentManager? _content;
+    private readonly IDeformationProvider? _deformationProvider;
     private readonly FrameObjectUploader _frameUploader;
     private readonly DrawBatchEncoder _encoder;
     private readonly Dictionary<VirtualGeometryPagePool, ResidentBuffers> _residentBuffers = new();
     private readonly List<VirtualGeometryPagePool> _retiredPools = [];
     private readonly List<VirtualGeometryPagePool> _framePools = [];
+    private BoundingSphere[] _bestClusterBoundsScratch = [];
+    private BoundingSphere[] _candidateClusterBoundsScratch = [];
+    private BoundingSphere[] _drawClusterBoundsScratch = [];
     private ulong _statsFrame = ulong.MaxValue;
     private ulong _streamingFrame = ulong.MaxValue;
 
@@ -34,12 +40,14 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
         RendererSubsystem renderer,
         IRhiDevice device,
         IContentManager? content,
+        IDeformationProvider? deformationProvider,
         FrameObjectUploader frameUploader,
         DrawBatchEncoder encoder)
     {
         _renderer = renderer;
         _device = device;
         _content = content;
+        _deformationProvider = deformationProvider;
         _frameUploader = frameUploader;
         _encoder = encoder;
     }
@@ -132,15 +140,25 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
 
             ResidentBuffers buffers = GetBuffers(instance.Mesh, instance.PagePool, ctx.FrameIndex);
             if (!TryResolveMaterial(instance.Material, out MaterialInstance? material) ||
-                material is null || material.RenderState.BlendMode != RhiBlendMode.Opaque ||
-                !IntersectsBounds(instance.Mesh.Bounds, instance.WorldMatrix, in frustum))
+                material is null || material.RenderState.BlendMode != RhiBlendMode.Opaque)
+            {
+                continue;
+            }
+
+            bool hasDeformedBounds = TryPopulateDeformedClusterBounds(
+                in instance, ref _drawClusterBoundsScratch, out _, out BoundingSphere deformedBounds);
+            bool visible = hasDeformedBounds
+                ? IntersectsSphere(deformedBounds, instance.WorldMatrix, in frustum)
+                : IntersectsBounds(instance.Mesh.Bounds, instance.WorldMatrix, in frustum);
+            if (!visible)
             {
                 continue;
             }
 
             int frameSlot = (int)(ctx.FrameIndex % FrameSlots);
             UploadedBytesLastFrame += buffers.UploadResidentPages(frameSlot);
-            DrawSelectedClusters(ctx, instance, material, buffers, in frustum, frameSlot, depthPrePass, shadowOnly);
+            DrawSelectedClusters(ctx, instance, material, buffers, in frustum, frameSlot,
+                hasDeformedBounds, depthPrePass, shadowOnly);
         }
     }
 
@@ -167,8 +185,17 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             ref readonly VirtualGeometrySceneInstance instance = ref instances[i];
             if (!instance.Active ||
                 !TryResolveMaterial(instance.Material, out MaterialInstance? material) ||
-                material is null || material.RenderState.BlendMode != RhiBlendMode.Opaque ||
-                !IntersectsBounds(instance.Mesh.Bounds, instance.WorldMatrix, in frustum))
+                material is null || material.RenderState.BlendMode != RhiBlendMode.Opaque)
+            {
+                continue;
+            }
+
+            bool hasDeformedBounds = TryPopulateDeformedClusterBounds(
+                in instance, ref _drawClusterBoundsScratch, out _, out BoundingSphere deformedBounds);
+            bool visible = hasDeformedBounds
+                ? IntersectsSphere(deformedBounds, instance.WorldMatrix, in frustum)
+                : IntersectsBounds(instance.Mesh.Bounds, instance.WorldMatrix, in frustum);
+            if (!visible)
             {
                 continue;
             }
@@ -176,7 +203,8 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             ResidentBuffers buffers = GetBuffers(instance.Mesh, instance.PagePool, ctx.FrameIndex);
             int frameSlot = (int)(ctx.FrameIndex % FrameSlots);
             UploadedBytesLastFrame += buffers.UploadResidentPages(frameSlot);
-            DrawSelectedClusters(ctx, instance, material, buffers, in frustum, frameSlot, depthPrePass: false, shadowOnly: true);
+            DrawSelectedClusters(ctx, instance, material, buffers, in frustum, frameSlot,
+                hasDeformedBounds, depthPrePass: false, shadowOnly: true);
         }
     }
 
@@ -201,11 +229,12 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
         float bestProjScale = 1f;
         bool bestOrthographic = scene.Camera.ProjectionType == CameraProjectionType.Orthographic;
         float errorThreshold = float.PositiveInfinity;
+        int bestClusterCount = 0;
 
         ConsiderStreamingView(instances, pagePool, scene.Camera.Position,
             scene.Camera.ProjectionMatrix.M22, checked((int)scene.Camera.ViewportHeight),
             bestOrthographic, ref errorThreshold, ref bestError, ref bestCamera,
-            ref bestProjScale, ref bestOrthographic);
+            ref bestProjScale, ref bestOrthographic, ref bestClusterCount);
 
         for (int viewIndex = 0; viewIndex < scene.ViewCount; viewIndex++)
         {
@@ -214,7 +243,7 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             int height = ViewHeight(view.Viewport.Height, scene.Camera.ViewportHeight);
             ConsiderStreamingView(instances, pagePool, view.Position, view.Proj.M22, height,
                 orthographic, ref errorThreshold, ref bestError, ref bestCamera,
-                ref bestProjScale, ref bestOrthographic);
+                ref bestProjScale, ref bestOrthographic, ref bestClusterCount);
         }
 
         for (int viewIndex = 0; viewIndex < _renderer.ScreenViews.Count; viewIndex++)
@@ -228,15 +257,18 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             ConsiderStreamingView(instances, pagePool, camera.Position, camera.ProjectionMatrix.M22,
                 checked((int)camera.ViewportHeight), camera.ProjectionType == CameraProjectionType.Orthographic,
                 ref errorThreshold, ref bestError, ref bestCamera,
-                ref bestProjScale, ref bestOrthographic);
+                ref bestProjScale, ref bestOrthographic, ref bestClusterCount);
         }
 
+        ReadOnlySpan<BoundingSphere> boundsOverride = bestClusterCount > 0
+            ? _bestClusterBoundsScratch.AsSpan(0, bestClusterCount)
+            : default;
         pagePool.UpdateStreaming(bestCamera,
             float.IsFinite(errorThreshold) ? errorThreshold : 1.5f,
-            bestProjScale, bestOrthographic);
+            bestProjScale, bestOrthographic, clusterBoundsOverride: boundsOverride);
     }
 
-    private static void UpdateViewCutsForPools(
+    private void UpdateViewCutsForPools(
         RenderGraphContext ctx,
         Span<VirtualGeometrySceneInstance> instances,
         in RenderView view)
@@ -268,6 +300,7 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             Vector3 bestCamera = ctx.Scene.Camera.Position;
             float bestProjScale = projScaleY;
             float errorThreshold = float.PositiveInfinity;
+            int bestClusterCount = 0;
             for (int candidateIndex = i; candidateIndex < instances.Length; candidateIndex++)
             {
                 ref readonly var candidate = ref instances[candidateIndex];
@@ -282,27 +315,52 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
                 }
                 Vector3 localCamera = Vector3.Transform(view.Position, inverse);
                 float scale = MaxAxisScale(candidate.WorldMatrix);
-                foreach (ref readonly var cluster in candidate.Mesh.Clusters.AsSpan())
+                bool deformed = TryPopulateDeformedClusterBounds(
+                    in candidate, ref _candidateClusterBoundsScratch, out float boneScale, out _);
+                float projectedScale = (orthographic ? projScaleY * scale : projScaleY) * boneScale;
+                ReadOnlySpan<VirtualClusterNode> clusters = candidate.Mesh.Clusters;
+                bool improved = false;
+                for (int c = 0; c < clusters.Length; c++)
                 {
-                    float projectedScale = orthographic ? projScaleY * scale : projScaleY;
+                    ref readonly var cluster = ref clusters[c];
+                    Vector3 center = deformed ? _candidateClusterBoundsScratch[c].Center : cluster.BoundsCenter;
+                    float radius = deformed ? _candidateClusterBoundsScratch[c].Radius : cluster.BoundsRadius;
                     float distance = orthographic ? 1f : MathF.Max(
-                        0.25f, Vector3.Distance(localCamera, cluster.BoundsCenter) - cluster.BoundsRadius);
+                        0.25f, Vector3.Distance(localCamera, center) - radius);
                     float error = cluster.SelfError * projectedScale / distance;
                     if (error > bestError)
                     {
                         bestError = error;
                         bestCamera = localCamera;
                         bestProjScale = projectedScale;
+                        improved = true;
+                    }
+                }
+                if (improved)
+                {
+                    if (deformed)
+                    {
+                        EnsureScratchLength(ref _bestClusterBoundsScratch, clusters.Length);
+                        _candidateClusterBoundsScratch.AsSpan(0, clusters.Length)
+                            .CopyTo(_bestClusterBoundsScratch.AsSpan(0, clusters.Length));
+                        bestClusterCount = clusters.Length;
+                    }
+                    else
+                    {
+                        bestClusterCount = 0;
                     }
                 }
             }
+            ReadOnlySpan<BoundingSphere> boundsOverride = bestClusterCount > 0
+                ? _bestClusterBoundsScratch.AsSpan(0, bestClusterCount)
+                : default;
             instance.PagePool.SelectView(bestCamera,
                 float.IsFinite(errorThreshold) ? errorThreshold : 1.5f,
-                bestProjScale, orthographic);
+                bestProjScale, orthographic, boundsOverride);
         }
     }
 
-    private static void ConsiderStreamingView(
+    private void ConsiderStreamingView(
         Span<VirtualGeometrySceneInstance> instances,
         VirtualGeometryPagePool pagePool,
         Vector3 viewPosition,
@@ -313,7 +371,8 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
         ref float bestError,
         ref Vector3 bestCamera,
         ref float bestProjScale,
-        ref bool bestOrthographic)
+        ref bool bestOrthographic,
+        ref int bestClusterCount)
     {
         float projScaleY = MathF.Abs(projM22) * renderHeight * 0.5f;
         for (int i = 0; i < instances.Length; i++)
@@ -330,11 +389,18 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             }
             Vector3 localCamera = Vector3.Transform(viewPosition, inverse);
             float scale = MaxAxisScale(candidate.WorldMatrix);
-            float projectedScale = orthographic ? projScaleY * scale : projScaleY;
-            foreach (ref readonly var cluster in candidate.Mesh.Clusters.AsSpan())
+            bool deformed = TryPopulateDeformedClusterBounds(
+                in candidate, ref _candidateClusterBoundsScratch, out float boneScale, out _);
+            float projectedScale = (orthographic ? projScaleY * scale : projScaleY) * boneScale;
+            ReadOnlySpan<VirtualClusterNode> clusters = candidate.Mesh.Clusters;
+            bool improved = false;
+            for (int c = 0; c < clusters.Length; c++)
             {
+                ref readonly var cluster = ref clusters[c];
+                Vector3 center = deformed ? _candidateClusterBoundsScratch[c].Center : cluster.BoundsCenter;
+                float radius = deformed ? _candidateClusterBoundsScratch[c].Radius : cluster.BoundsRadius;
                 float distance = orthographic ? 1f :
-                    MathF.Max(0.25f, Vector3.Distance(localCamera, cluster.BoundsCenter) - cluster.BoundsRadius);
+                    MathF.Max(0.25f, Vector3.Distance(localCamera, center) - radius);
                 float error = cluster.SelfError * projectedScale / distance;
                 if (error > bestError)
                 {
@@ -342,8 +408,75 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
                     bestCamera = localCamera;
                     bestProjScale = projectedScale;
                     bestOrthographic = orthographic;
+                    improved = true;
                 }
             }
+            if (improved)
+            {
+                if (deformed)
+                {
+                    EnsureScratchLength(ref _bestClusterBoundsScratch, clusters.Length);
+                    _candidateClusterBoundsScratch.AsSpan(0, clusters.Length)
+                        .CopyTo(_bestClusterBoundsScratch.AsSpan(0, clusters.Length));
+                    bestClusterCount = clusters.Length;
+                }
+                else
+                {
+                    bestClusterCount = 0;
+                }
+            }
+        }
+    }
+
+    private bool TryPopulateDeformedClusterBounds(
+        in VirtualGeometrySceneInstance instance,
+        ref BoundingSphere[] scratch,
+        out float maxBoneScale,
+        out BoundingSphere deformedMeshBounds)
+    {
+        maxBoneScale = 1f;
+        deformedMeshBounds = default;
+        if (!instance.Deformation.IsValid || _deformationProvider is null ||
+            !_deformationProvider.TryGetDeformation(instance.Deformation, out DeformationFrameData defData))
+        {
+            return false;
+        }
+        if (defData.CurrentBoneMatrices.IsEmpty && defData.CurrentMorphWeights.IsEmpty)
+        {
+            return false;
+        }
+
+        maxBoneScale = ComputeMaxBoneScale(defData.CurrentBoneMatrices);
+        VirtualGeometryMesh mesh = instance.Mesh;
+        int clusterCount = mesh.Clusters.Length;
+        EnsureScratchLength(ref scratch, clusterCount);
+        for (int c = 0; c < clusterCount; c++)
+        {
+            scratch[c] = mesh.ComputeDeformedClusterBounds(c, defData.CurrentBoneMatrices, defData.CurrentMorphWeights);
+        }
+        deformedMeshBounds = mesh.ComputeDeformedBounds(defData.CurrentBoneMatrices, defData.CurrentMorphWeights);
+        return true;
+    }
+
+    private static float ComputeMaxBoneScale(ReadOnlySpan<Matrix4x4> boneMatrices)
+    {
+        float maxScale = 1f;
+        for (int i = 0; i < boneMatrices.Length; i++)
+        {
+            float scale = MaxAxisScale(in boneMatrices[i]);
+            if (float.IsFinite(scale) && scale > maxScale)
+            {
+                maxScale = scale;
+            }
+        }
+        return maxScale;
+    }
+
+    private static void EnsureScratchLength(ref BoundingSphere[] scratch, int required)
+    {
+        if (scratch.Length < required)
+        {
+            scratch = new BoundingSphere[required];
         }
     }
 
@@ -359,9 +492,34 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
         ResidentBuffers buffers,
         in FrustumPlanes frustum,
         int frameSlot,
+        bool hasDeformedBounds,
         bool depthPrePass,
         bool shadowOnly = false)
     {
+        uint objectIndex = _frameUploader.GetVirtualGeometryObjectIndex((int)(instance.Id & ushort.MaxValue));
+        if (objectIndex == uint.MaxValue)
+        {
+            return;
+        }
+
+        ref readonly ObjectDataBlock stagedObject = ref _frameUploader.GetObjectData(objectIndex);
+        if (stagedObject.BoneBaseIndex == uint.MaxValue)
+        {
+            _encoder.Bones.DropDraw();
+            _renderer.DrawsDroppedLastFrame++;
+            return;
+        }
+
+        ShaderFeatureFlags drawFeatures = ShaderFeatureFlags.None;
+        if (stagedObject.BoneCount > 0u)
+        {
+            drawFeatures |= ShaderFeatureFlags.Skinned;
+        }
+        if (stagedObject.ActiveMorphCount > 0u)
+        {
+            drawFeatures |= ShaderFeatureFlags.Morph;
+        }
+
         var library = _renderer.ShaderLibrary!;
         ShaderPassId pass = shadowOnly ? ShaderPassId.ShadowCaster
             : depthPrePass ? ShaderPassId.DepthPrePass : ShaderPassId.ForwardMain;
@@ -372,7 +530,7 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             : material.RenderState;
         var pipelineKey = new PipelineVariantKey(
             material.Template.Shader.Id, pass, layout, state,
-            material.GetPermutationKey(pass, ShaderFeatureFlags.None));
+            material.GetPermutationKey(pass, drawFeatures));
         RhiPipelineHandle pipeline = library.Pipelines.Get(in pipelineKey);
         ctx.CommandList.SetPipeline(pipeline);
 
@@ -391,8 +549,11 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             Draw = new DrawGpuParams
             {
                 DrawFlags = material.DrawFlags,
-                ObjectIndex = _frameUploader.GetVirtualGeometryObjectIndex(
-                    (int)(instance.Id & ushort.MaxValue))
+                ObjectIndex = objectIndex,
+                BoneCount = stagedObject.BoneCount,
+                MorphVertexCount = (stagedObject.ActiveMorphCount > 0u || instance.Mesh.SkinInfluenceRanges.Length > 0)
+                    ? buffers.MorphVertexCount
+                    : 0u
             }
         };
         _encoder.WriteDrawConstants(ctx.CommandList, in drawConstants);
@@ -422,9 +583,11 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             {
                 ref readonly var cluster = ref instance.Mesh.Clusters[clusterIndex];
                 uint count = cluster.TriangleCount * 3;
-                Vector3 center = Vector3.Transform(cluster.BoundsCenter, instance.WorldMatrix);
+                Vector3 localCenter = hasDeformedBounds ? _drawClusterBoundsScratch[clusterIndex].Center : cluster.BoundsCenter;
+                float localRadius = hasDeformedBounds ? _drawClusterBoundsScratch[clusterIndex].Radius : cluster.BoundsRadius;
+                Vector3 center = Vector3.Transform(localCenter, instance.WorldMatrix);
                 bool selected = instance.PagePool.IsClusterSelected(clusterIndex) &&
-                    frustum.IntersectsSphere(center, cluster.BoundsRadius * scale);
+                    frustum.IntersectsSphere(center, localRadius * scale);
                 if (selected)
                 {
                     if (runCount == 0)
@@ -460,7 +623,13 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             return;
         }
         _encoder.BindVirtualGeometryAndDraw(
-            cmd, buffers.VertexBuffers[frameSlot], buffers.IndexBuffer, firstIndex, indexCount);
+            cmd,
+            buffers.VertexBuffers[frameSlot],
+            buffers.IndexBuffer,
+            firstIndex,
+            indexCount,
+            buffers.GetMorphDeltaBuffer(frameSlot),
+            buffers.GetSkinInfluenceBuffer(frameSlot));
         _encoder.RecordDrawCall(isShadow: shadowOnly);
     }
 
@@ -526,6 +695,12 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
         return frustum.IntersectsSphere(sphere.Center, sphere.Radius);
     }
 
+    private static bool IntersectsSphere(BoundingSphere sphere, in Matrix4x4 world, in FrustumPlanes frustum)
+    {
+        var transformed = sphere.Transform(world);
+        return frustum.IntersectsSphere(transformed.Center, transformed.Radius);
+    }
+
     private static float MaxAxisScale(in Matrix4x4 world) => MathF.Max(
         Vector3.TransformNormal(Vector3.UnitX, world).Length(),
         MathF.Max(
@@ -545,10 +720,16 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
     {
         private readonly uint[] _uploadedPageIds;
         private readonly AibouVertex[] _vertices;
+        private readonly Vector4[] _morphScratch;
+        private readonly uint[] _skinRangeScratch;
         private readonly RhiBufferHandle[] _vertexBuffers = new RhiBufferHandle[FrameSlots];
+        private readonly RhiBufferHandle[] _morphDeltaBuffers = new RhiBufferHandle[FrameSlots];
+        private readonly RhiBufferHandle[] _skinInfluenceBuffers = new RhiBufferHandle[FrameSlots];
+        private readonly long _totalCorners;
 
         internal VirtualGeometryMesh Mesh { get; }
         internal int CornersPerPage { get; }
+        internal uint MorphVertexCount => (uint)_totalCorners;
         internal RhiBufferHandle IndexBuffer { get; }
         internal RhiBufferHandle[] VertexBuffers => _vertexBuffers;
         internal ulong LastUsedFrame { get; set; }
@@ -562,36 +743,97 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             _device = device;
             _pool = pool;
             CornersPerPage = checked((int)(pool.PageTable.Pages.Max(page => page.IndexByteCount) / sizeof(uint)));
-            long totalCorners = checked((long)CornersPerPage * pool.MaxResidentPages);
-            ulong vertexBytes = checked((ulong)totalCorners * (ulong)Unsafe.SizeOf<AibouVertex>());
-            if (totalCorners <= 0 || vertexBytes > MaxVertexBufferBytes || totalCorners > int.MaxValue)
+            _totalCorners = checked((long)CornersPerPage * pool.MaxResidentPages);
+            ulong vertexBytes = checked((ulong)_totalCorners * (ulong)Unsafe.SizeOf<AibouVertex>());
+            if (_totalCorners <= 0 || vertexBytes > MaxVertexBufferBytes || _totalCorners > int.MaxValue)
             {
                 throw new ArgumentOutOfRangeException(nameof(pool),
                     $"Virtual mesh resident geometry buffer exceeds the {MaxVertexBufferBytes / (1024 * 1024)} MiB per-frame budget.");
             }
             _vertices = new AibouVertex[CornersPerPage];
+            _morphScratch = mesh.MorphTargets.Length > 0 ? new Vector4[checked(CornersPerPage * 2)] : [];
+            _skinRangeScratch = mesh.SkinInfluenceRanges.Length > 0 ? new uint[checked(CornersPerPage * 2)] : [];
             _uploadedPageIds = new uint[checked(pool.MaxResidentPages * FrameSlots)];
             Array.Fill(_uploadedPageIds, uint.MaxValue);
-            for (int i = 0; i < FrameSlots; i++)
+
+            ulong morphBytes = 0;
+            if (mesh.MorphTargets.Length > 0)
             {
-                _vertexBuffers[i] = device.CreateBuffer(new RhiBufferDesc(
-                    vertexBytes, RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst, RhiHeapType.Default,
-                    StructureStrideBytes: (uint)Unsafe.SizeOf<AibouVertex>(), DebugName: $"VirtualGeometryResidentVB_{i}"));
+                morphBytes = checked((ulong)mesh.MorphTargets.Length * (ulong)_totalCorners * 2UL * (ulong)Unsafe.SizeOf<Vector4>());
+                if (morphBytes > MaxStorageBufferBytes)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(pool),
+                        $"Virtual mesh resident morph delta buffer exceeds the {MaxStorageBufferBytes / (1024 * 1024)} MiB per-frame budget.");
+                }
             }
-            IndexBuffer = device.CreateBuffer(new RhiBufferDesc(
-                checked((ulong)totalCorners * sizeof(uint)), RhiBufferUsage.Index | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default, StructureStrideBytes: sizeof(uint), DebugName: "VirtualGeometryResidentIB"));
-            var indices = new uint[checked((int)totalCorners)];
-            for (uint i = 0; i < indices.Length; i++)
+
+            ulong skinBytes = 0;
+            uint[]? packedTail = null;
+            if (mesh.SkinInfluenceRanges.Length > 0 && mesh.SkinInfluences.Length > 0)
             {
-                indices[i] = i;
+                skinBytes = checked(((ulong)_totalCorners * 2UL + (ulong)mesh.SkinInfluences.Length * 2UL) * sizeof(uint));
+                if (skinBytes > MaxStorageBufferBytes)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(pool),
+                        $"Virtual mesh resident skin influence buffer exceeds the {MaxStorageBufferBytes / (1024 * 1024)} MiB per-frame budget.");
+                }
+                packedTail = new uint[checked(mesh.SkinInfluences.Length * 2)];
+                for (int i = 0; i < mesh.SkinInfluences.Length; i++)
+                {
+                    packedTail[i * 2] = mesh.SkinInfluences[i].BoneIndex;
+                    packedTail[i * 2 + 1] = BitConverter.SingleToUInt32Bits(mesh.SkinInfluences[i].Weight);
+                }
             }
-            device.UploadBufferData<uint>(IndexBuffer, indices);
+
+            try
+            {
+                for (int i = 0; i < FrameSlots; i++)
+                {
+                    _vertexBuffers[i] = device.CreateBuffer(new RhiBufferDesc(
+                        vertexBytes, RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst, RhiHeapType.Default,
+                        StructureStrideBytes: (uint)Unsafe.SizeOf<AibouVertex>(), DebugName: $"VirtualGeometryResidentVB_{i}"));
+                    if (morphBytes > 0)
+                    {
+                        _morphDeltaBuffers[i] = device.CreateBuffer(new RhiBufferDesc(
+                            morphBytes, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default,
+                            StructureStrideBytes: 16, DebugName: $"VirtualGeometryResidentMorph_{i}"));
+                    }
+                    if (skinBytes > 0 && packedTail is not null)
+                    {
+                        _skinInfluenceBuffers[i] = device.CreateBuffer(new RhiBufferDesc(
+                            skinBytes, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default,
+                            StructureStrideBytes: sizeof(uint), DebugName: $"VirtualGeometryResidentSkin_{i}"));
+                        device.UploadBufferData<uint>(
+                            _skinInfluenceBuffers[i],
+                            packedTail,
+                            checked((ulong)_totalCorners * 2UL * sizeof(uint)));
+                    }
+                }
+                IndexBuffer = device.CreateBuffer(new RhiBufferDesc(
+                    checked((ulong)_totalCorners * sizeof(uint)), RhiBufferUsage.Index | RhiBufferUsage.CopyDst,
+                    RhiHeapType.Default, StructureStrideBytes: sizeof(uint), DebugName: "VirtualGeometryResidentIB"));
+                var indices = new uint[checked((int)_totalCorners)];
+                for (uint i = 0; i < indices.Length; i++)
+                {
+                    indices[i] = i;
+                }
+                device.UploadBufferData<uint>(IndexBuffer, indices);
+            }
+            catch
+            {
+                Dispose(device);
+                throw;
+            }
         }
+
+        internal RhiBufferHandle GetMorphDeltaBuffer(int frameSlot) => _morphDeltaBuffers[frameSlot];
+        internal RhiBufferHandle GetSkinInfluenceBuffer(int frameSlot) => _skinInfluenceBuffers[frameSlot];
 
         internal int UploadResidentPages(int frameSlot)
         {
             int uploadedBytes = 0;
+            bool hasMorphs = _morphDeltaBuffers[frameSlot].IsValid;
+            bool hasSkinRanges = _skinInfluenceBuffers[frameSlot].IsValid;
             foreach (var page in _pool.PageTable.Pages)
             {
                 int slot = _pool.Slot(page.PageId);
@@ -610,14 +852,67 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
                     ref readonly var cluster = ref Mesh.Clusters[clusterIndex];
                     for (uint corner = 0; corner < cluster.TriangleCount * 3; corner++)
                     {
-                        _vertices[count++] = Mesh.Vertices[Mesh.Indices[cluster.IndexOffset + corner]];
+                        uint vid = Mesh.Indices[cluster.IndexOffset + corner];
+                        _vertices[count] = Mesh.Vertices[vid];
+                        if (hasSkinRanges)
+                        {
+                            AibouSkinInfluenceRange range = Mesh.SkinInfluenceRanges[vid];
+                            _skinRangeScratch[count * 2] = range.Offset;
+                            _skinRangeScratch[count * 2 + 1] = range.Count;
+                        }
+                        count++;
                     }
                 }
                 _device.UploadBufferData<AibouVertex>(
                     _vertexBuffers[frameSlot], _vertices.AsSpan(0, count),
                     (ulong)slot * (ulong)CornersPerPage * (ulong)Unsafe.SizeOf<AibouVertex>());
-                _uploadedPageIds[uploadedIndex] = page.PageId;
                 uploadedBytes += count * Unsafe.SizeOf<AibouVertex>();
+
+                if (hasMorphs)
+                {
+                    int targetCount = Mesh.MorphTargets.Length;
+                    for (int t = 0; t < targetCount; t++)
+                    {
+                        AibouMorphTarget target = Mesh.MorphTargets[t];
+                        int morphCorner = 0;
+                        for (uint clusterIndex = page.FirstCluster; clusterIndex < page.FirstCluster + page.ClusterCount; clusterIndex++)
+                        {
+                            ref readonly var cluster = ref Mesh.Clusters[clusterIndex];
+                            for (uint corner = 0; corner < cluster.TriangleCount * 3; corner++)
+                            {
+                                uint vid = Mesh.Indices[cluster.IndexOffset + corner];
+                                _morphScratch[morphCorner * 2] = vid < (uint)target.PositionDeltas.Length
+                                    ? new Vector4(target.PositionDeltas[vid], 0f)
+                                    : Vector4.Zero;
+                                _morphScratch[morphCorner * 2 + 1] = vid < (uint)target.NormalDeltas.Length
+                                    ? new Vector4(target.NormalDeltas[vid], 0f)
+                                    : Vector4.Zero;
+                                morphCorner++;
+                            }
+                        }
+                        int morphElementCount = checked(count * 2);
+                        ulong morphOffsetBytes = checked(
+                            ((ulong)t * (ulong)_totalCorners + (ulong)slot * (ulong)CornersPerPage) * 2UL * (ulong)Unsafe.SizeOf<Vector4>());
+                        _device.UploadBufferData<Vector4>(
+                            _morphDeltaBuffers[frameSlot],
+                            _morphScratch.AsSpan(0, morphElementCount),
+                            morphOffsetBytes);
+                        uploadedBytes += checked(morphElementCount * Unsafe.SizeOf<Vector4>());
+                    }
+                }
+
+                if (hasSkinRanges)
+                {
+                    int skinElementCount = checked(count * 2);
+                    ulong skinOffsetBytes = checked((ulong)slot * (ulong)CornersPerPage * 2UL * sizeof(uint));
+                    _device.UploadBufferData<uint>(
+                        _skinInfluenceBuffers[frameSlot],
+                        _skinRangeScratch.AsSpan(0, skinElementCount),
+                        skinOffsetBytes);
+                    uploadedBytes += checked(skinElementCount * sizeof(uint));
+                }
+
+                _uploadedPageIds[uploadedIndex] = page.PageId;
             }
             return uploadedBytes;
         }
@@ -625,6 +920,20 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
         internal void Dispose(IRhiDevice device)
         {
             foreach (var buffer in _vertexBuffers)
+            {
+                if (buffer.IsValid)
+                {
+                    device.DestroyBuffer(buffer);
+                }
+            }
+            foreach (var buffer in _morphDeltaBuffers)
+            {
+                if (buffer.IsValid)
+                {
+                    device.DestroyBuffer(buffer);
+                }
+            }
+            foreach (var buffer in _skinInfluenceBuffers)
             {
                 if (buffer.IsValid)
                 {

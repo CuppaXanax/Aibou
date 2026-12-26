@@ -326,6 +326,39 @@ public sealed class VirtualGeometryPagePoolTests
         };
     }
 
+    [Fact]
+    public void DeformedClusterBoundsDriveStreamingCutAndFrustumVisibility()
+    {
+        var mesh = CreateFourRootTwoChildDag();
+        var table = VirtualGeometryPageTable.Build(mesh, clustersPerPage: 1);
+        var pool = new VirtualGeometryPagePool(mesh, table, table.Pages.Length)
+        {
+            MaxLoadsPerFrame = 64
+        };
+
+        var cameraPos = new Vector3(0f, 0f, 50f);
+        var farView = Matrix4x4.CreateLookAt(cameraPos, Vector3.Zero, Vector3.UnitY);
+        var proj = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 3f, 1f, 0.1f, 200f);
+        var frustum = Aibou.Rendering.FrustumPlanes.FromViewProjection(farView * proj);
+
+        // At rest (origin, distance 50), projected error 1 * 100 / 50 = 2.0 <= threshold 5.0 -> stays coarse (LOD 1).
+        pool.UpdateStreaming(cameraPos, errorThresholdPixels: 5f, projScaleY: 100f, isOrthographic: false, frustum);
+        Assert.Equal(1, pool.SelectedLod);
+        Assert.Equal(0, pool.TotalPagesLoaded);
+
+        // Move clusters forward toward the camera via deformed bounds (z = 48 -> distance ~2 -> error ~50 > 5.0 -> refines to LOD 0).
+        var deformedClose = new Aibou.Core.Math.BoundingSphere[mesh.Clusters.Length];
+        for (int i = 0; i < deformedClose.Length; i++)
+        {
+            deformedClose[i] = new Aibou.Core.Math.BoundingSphere(new Vector3(0f, 0f, 48f), 0.5f);
+        }
+
+        pool.UpdateStreaming(cameraPos, errorThresholdPixels: 5f, projScaleY: 100f, isOrthographic: false, frustum, deformedClose);
+        Assert.Equal(0, pool.DesiredLod);
+        Assert.Equal(0, pool.SelectedLod);
+        Assert.True(pool.TotalPagesLoaded > 0);
+    }
+
     private static int CountSelectedAtLod(VirtualGeometryMesh mesh, VirtualGeometryPagePool pool, uint lod)
     {
         int count = 0;

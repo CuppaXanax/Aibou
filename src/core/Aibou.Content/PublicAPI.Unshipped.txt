@@ -1047,19 +1047,51 @@ Aibou.Content.VirtualGeometry.VirtualClusterNode.Reserved -> uint
 Aibou.Content.VirtualGeometry.VirtualClusterNode.SelfError -> float
 Aibou.Content.VirtualGeometry.VirtualClusterNode.TriangleCount -> uint
 Aibou.Content.VirtualGeometry.VirtualClusterNode.VirtualClusterNode() -> void
+Aibou.Content.VirtualGeometry.ClusterDeformationBounds
+Aibou.Content.VirtualGeometry.ClusterDeformationBounds.BoneIndices.get -> uint[]!
+Aibou.Content.VirtualGeometry.ClusterDeformationBounds.BoneIndices.init -> void
+Aibou.Content.VirtualGeometry.ClusterDeformationBounds.ClusterDeformationBounds() -> void
+Aibou.Content.VirtualGeometry.ClusterDeformationBounds.HasZeroWeightVertex.get -> bool
+Aibou.Content.VirtualGeometry.ClusterDeformationBounds.HasZeroWeightVertex.init -> void
+Aibou.Content.VirtualGeometry.ClusterDeformationBounds.MaxWeightSum.get -> float
+Aibou.Content.VirtualGeometry.ClusterDeformationBounds.MaxWeightSum.init -> void
+Aibou.Content.VirtualGeometry.ClusterDeformationBounds.MorphBounds.get -> Aibou.Content.VirtualGeometry.ClusterMorphBound[]!
+Aibou.Content.VirtualGeometry.ClusterDeformationBounds.MorphBounds.init -> void
+Aibou.Content.VirtualGeometry.ClusterMorphBound
+Aibou.Content.VirtualGeometry.ClusterMorphBound.ClusterMorphBound() -> void
+Aibou.Content.VirtualGeometry.ClusterMorphBound.MaxDisplacement.get -> float
+Aibou.Content.VirtualGeometry.ClusterMorphBound.MaxDisplacement.init -> void
+Aibou.Content.VirtualGeometry.ClusterMorphBound.TargetIndex.get -> uint
+Aibou.Content.VirtualGeometry.ClusterMorphBound.TargetIndex.init -> void
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Bounds.get -> Aibou.Core.Math.BoundingBox
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Bounds.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.ClusterDeformationBounds.get -> Aibou.Content.VirtualGeometry.ClusterDeformationBounds[]!
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.ClusterDeformationBounds.init -> void
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Clusters.get -> Aibou.Content.VirtualGeometry.VirtualClusterNode[]!
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Clusters.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.ComputeDeformedBounds(System.ReadOnlySpan<System.Numerics.Matrix4x4> boneMatrices, System.ReadOnlySpan<float> morphWeights) -> Aibou.Core.Math.BoundingSphere
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.ComputeDeformedClusterBounds(int clusterIndex, System.ReadOnlySpan<System.Numerics.Matrix4x4> boneMatrices, System.ReadOnlySpan<float> morphWeights) -> Aibou.Core.Math.BoundingSphere
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.HasMorphTargets.get -> bool
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.HasSkinning.get -> bool
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.HasSkinning.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.HeadBoneIndex.get -> int
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.HeadBoneIndex.init -> void
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Indices.get -> uint[]!
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Indices.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.IsDeformable.get -> bool
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.MaxLodLevel.get -> int
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.MaxLodLevel.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.MorphTargets.get -> Aibou.Content.Assets.AibouMorphTarget![]!
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.MorphTargets.init -> void
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Name.get -> string!
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Name.init -> void
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.ParentClustersByCluster.get -> uint[]![]!
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.ParentClustersByCluster.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.SkinInfluenceRanges.get -> Aibou.Content.Assets.AibouSkinInfluenceRange[]!
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.SkinInfluenceRanges.init -> void
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.SkinInfluences.get -> Aibou.Content.Assets.AibouSkinInfluence[]!
+Aibou.Content.VirtualGeometry.VirtualGeometryMesh.SkinInfluences.init -> void
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Vertices.get -> Aibou.Content.Assets.AibouVertex[]!
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.Vertices.init -> void
 Aibou.Content.VirtualGeometry.VirtualGeometryMesh.VirtualGeometryMesh() -> void
