@@ -112,7 +112,11 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         bool geometryChanged = ownerOrSceneChanged || _geometryRevision != geometryRevision;
         bool motion = geometryChanged && !ownerOrSceneChanged && _historyRevision == owner.HistoryRevision &&
             _triangleCount > 0 && _triangleCount == scene.Triangles.Length;
-        _radianceCache.EnsureAllocated();
+        bool hybrid = context.Renderer.Options.HybridLighting is not null;
+        if (!hybrid)
+        {
+            _radianceCache.EnsureAllocated();
+        }
         if (!motion)
         {
             _radianceCache.Invalidate();
@@ -132,8 +136,9 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         CollectLights(points, spots);
         int staticDataCount = checked((int)PointDataOffset);
         int dataCount = Math.Max(checked(profileOffset + _profiles.Count * PathLight.ProfileVectors), 1);
-        _previousPositionOffset = motion ? checked((uint)dataCount) : 0u;
-        if (motion)
+        // Raster motion vectors already include the previous pose for hybrid receivers.
+        _previousPositionOffset = motion && !hybrid ? checked((uint)dataCount) : 0u;
+        if (_previousPositionOffset != 0u)
         {
             dataCount = checked(dataCount + triangles.Length * 3);
             if (_uploadDataScratch.Length < dataCount)

@@ -120,6 +120,7 @@ internal static partial class PathTraceShader
         Float4 settings = CameraData[16u];
         Float4 prior = new Float4(0.0f);
         Float4 reservoir = new Float4(0.0f);
+        Float4 neighbor = new Float4(0.0f);
         Float3 origin;
         Float3 direction;
         Float3 throughput;
@@ -157,6 +158,15 @@ internal static partial class PathTraceShader
                         HistoryColorOutput.Store(pixel, prior);
                         RadianceCacheStaging.Store(pixel, reservoir);
                         return;
+                    }
+                    if (settings.z >= 4.0f)
+                    {
+                        int adjacent = (int)previous.x + ((seed & 1u) == 0u ? -1 : 1);
+                        Int3 tap = new Int3(adjacent, (int)previous.y, 0);
+                        if (adjacent >= 0 && adjacent < (int)Constants.Width && SurfaceAgreement(surface, HistoryGeometry.Load(tap)) > 0.8f)
+                        {
+                            neighbor = RadianceCachePrev.Load(tap);
+                        }
                     }
                 }
             }
@@ -227,10 +237,15 @@ internal static partial class PathTraceShader
                         float target = LightTarget(light, locals, offset, point, n);
                         selected = UpdateReservoir(selected, light, target, (float)count, 1.0f, Value(seed, i * 2u + 3u));
                     }
-                    if (reservoir.z > 0.0f && (uint)reservoir.x < count)
+                    if (reservoir.y > 0.0f && (uint)reservoir.x < count)
                     {
                         float target = LightTarget((uint)reservoir.x, locals, offset, point, n);
                         selected = UpdateReservoir(selected, (uint)reservoir.x, target, reservoir.y, Min(reservoir.z, settings.z), Value(seed, 18u));
+                    }
+                    if (neighbor.y > 0.0f && (uint)neighbor.x < count)
+                    {
+                        float target = LightTarget((uint)neighbor.x, locals, offset, point, n);
+                        selected = UpdateReservoir(selected, (uint)neighbor.x, target, neighbor.y, Min(neighbor.z, settings.z), Value(seed, 21u));
                     }
                     float weight = ReservoirWeight(selected);
                     uint chosen = (uint)selected.x;
@@ -268,7 +283,7 @@ internal static partial class PathTraceShader
         if (wave == 0u)
         {
             float error = Length(incoming * throughput - prior.xyz / Max(1.0f, prior.w - 1.0f)) / (0.1f + Length(prior.xyz));
-            RadianceCacheStaging.Store(pixel, new Float4(selected.x, ReservoirWeight(selected), selected.z, error));
+            RadianceCacheStaging.Store(pixel, new Float4(selected.x, Min(ReservoirWeight(selected), 65504.0f), selected.z, error));
         }
         HistoryColorOutput.Store(pixel, new Float4(prior.xyz + throughput * incoming, prior.w));
     }

@@ -95,7 +95,7 @@ scene.SetDynamicLighting(0, lighting);
 Console.WriteLine($"{device.BackendName} / {device.Capabilities.AdapterName} | {width}x{height} | GI {renderer.DynamicLightingRuntimePath}");
 if (renderer.Options.HybridLighting is { } budget)
 {
-    Console.WriteLine($"{mode} target={targetMs:F2} ms raster={renderer.Options.RenderWidth}x{renderer.Options.RenderHeight} GI={budget.Width}x{budget.Height} bounces={budget.Bounces} candidates={budget.Candidates} refresh={budget.RefreshPeriod}");
+    Console.WriteLine($"{mode} target={targetMs:F2} ms raster={renderer.Options.RenderWidth}x{renderer.Options.RenderHeight} GI={budget.Width}x{budget.Height} bounces={budget.Bounces} candidates={budget.Candidates} refresh={budget.RefreshPeriod} reflectionRayQueries={renderer.Options.HybridReflectionRayQueries}");
 }
 Console.WriteLine(string.Join(" ", renderer.RenderGraphPasses.Select(p => p.Name)));
 try
@@ -176,14 +176,7 @@ void Measure(string name, bool move, bool animate)
             startState = lighting.Diagnostics;
         }
         long start = Stopwatch.GetTimestamp();
-        float t = (i + warmup) / 60f;
-        court.Orbit(move ? .65f * MathF.Sin(t * 1.8f) : 0);
-        if (animate)
-        {
-            court.Animate(t);
-        }
-        host.Tick(1f / 60);
-        device.WaitIdle();
+        Render(i + warmup);
         if (i >= 0)
         {
             times[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
@@ -229,6 +222,20 @@ void Measure(string name, bool move, bool animate)
     if (capture)
     {
         Save(name);
+        Render(warmup + frames);
+        Save(name + "-next");
+    }
+
+    void Render(int frame)
+    {
+        float t = frame / 60f;
+        court.Orbit(move ? .65f * MathF.Sin(t * 1.8f) : 0);
+        if (animate)
+        {
+            court.Animate(t);
+        }
+        host.Tick(1f / 60);
+        device.WaitIdle();
     }
 }
 

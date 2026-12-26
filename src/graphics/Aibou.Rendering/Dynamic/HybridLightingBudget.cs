@@ -19,6 +19,9 @@ public sealed record HybridLightingBudget(uint Width, uint Height, uint Bounces,
         options.InternalWidth = rasterWidth;
         options.InternalHeight = rasterHeight;
         options.EnableTaa = options.EnableTemporalJitter = options.EnableDynamicLighting = true;
+        // Keep RT on indirect lighting; avoid a second ray scene for the tightest
+        // budgets. Screen-space reflections still use the environment on misses.
+        options.HybridReflectionRayQueries = mode is HybridLightingMode.Quality or HybridLightingMode.Cinematic;
         options.HybridLighting = budget;
         return target;
     }
