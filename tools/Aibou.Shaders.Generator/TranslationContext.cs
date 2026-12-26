@@ -359,10 +359,10 @@ namespace Aibou.Shaders.Generator
                 return Generic(ShaderTypeKind.Span, named);
             }
 
-            bool particleAbi = named.ContainingAssembly?.Name == "Aibou.Vfx" &&
-                named.ToDisplayString() is "Aibou.Vfx.VfxPoint" or "Aibou.Vfx.VfxFrame";
+            bool vfxAbi = named.ContainingAssembly?.Name == "Aibou.Vfx" &&
+                named.ToDisplayString() is "Aibou.Vfx.VfxPoint" or "Aibou.Vfx.VfxFrame" or "Aibou.Vfx.VfxGridFrame";
             if (named.TypeKind == TypeKind.Struct && !named.IsGenericType && named.SpecialType == SpecialType.None
-                && (named.DeclaringSyntaxReferences.Length > 0 || particleAbi) && !named.IsRefLikeType)
+                && (named.DeclaringSyntaxReferences.Length > 0 || vfxAbi) && !named.IsRefLikeType)
             {
                 return new ShaderType(ShaderTypeKind.Struct, type);
             }

@@ -226,6 +226,7 @@ Aibou.Vfx.VfxUpdate
 static Aibou.Vfx.VfxShaders.SpritePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
 static Aibou.Vfx.VfxShaders.Sprites.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Vfx.VfxShaders.VortexKernel.get -> Aibou.Vfx.VfxKernel!
+static Aibou.Vfx.VfxShaders.GridDiffusionKernel.get -> Aibou.Vfx.VfxGridKernel!
 Aibou.Vfx.VfxEffect
 Aibou.Vfx.VfxEffect.FixedDeltaTime.get -> float
 Aibou.Vfx.VfxEffectBuilder
@@ -322,3 +323,56 @@ Aibou.Vfx.VfxMemoryEstimate.BytesWrittenPerDispatch.init -> void
 Aibou.Vfx.VfxMemoryEstimate.DispatchBandwidthBytes.get -> ulong
 static Aibou.Vfx.VfxMemoryEstimate.ForParticles(uint count) -> Aibou.Vfx.VfxMemoryEstimate
 static Aibou.Vfx.VfxMemoryEstimate.SelectBufferHeapType(Aibou.Rhi.RhiDeviceCapabilities capabilities, Aibou.Rhi.RhiBufferUsage usage) -> Aibou.Rhi.RhiHeapType
+Aibou.Vfx.AibouGridAttribute
+Aibou.Vfx.AibouGridAttribute.AibouGridAttribute(string! name) -> void
+Aibou.Vfx.AibouGridAttribute.Name.get -> string!
+Aibou.Vfx.GpuVfxGrid
+Aibou.Vfx.GpuVfxGrid.BeginWrite(Aibou.Rhi.IRhiCommandList! commands) -> void
+Aibou.Vfx.GpuVfxGrid.Current.get -> Aibou.Rhi.RhiBufferHandle
+Aibou.Vfx.GpuVfxGrid.Depth.get -> int
+Aibou.Vfx.GpuVfxGrid.Dispatch(Aibou.Rhi.IRhiCommandList! commands, Aibou.Rhi.RhiPipelineHandle pipeline, Aibou.Vfx.VfxGridFrame frame, int steps = 1) -> void
+Aibou.Vfx.GpuVfxGrid.Dispose() -> void
+Aibou.Vfx.GpuVfxGrid.EndWrite(Aibou.Rhi.IRhiCommandList! commands) -> void
+Aibou.Vfx.GpuVfxGrid.GpuVfxGrid(Aibou.Rhi.IRhiDevice! device, int width, int height, int depth, System.ReadOnlySpan<Aibou.Shaders.Float4> initial) -> void
+Aibou.Vfx.GpuVfxGrid.Height.get -> int
+Aibou.Vfx.GpuVfxGrid.Next.get -> Aibou.Rhi.RhiBufferHandle
+Aibou.Vfx.GpuVfxGrid.Width.get -> int
+Aibou.Vfx.VfxGrid
+Aibou.Vfx.VfxGrid.Count.get -> int
+Aibou.Vfx.VfxGrid.Current.get -> System.ReadOnlySpan<Aibou.Shaders.Float4>
+Aibou.Vfx.VfxGrid.Depth.get -> int
+Aibou.Vfx.VfxGrid.Height.get -> int
+Aibou.Vfx.VfxGrid.Sample(Aibou.Shaders.Float3 coord) -> Aibou.Shaders.Float4
+Aibou.Vfx.VfxGrid.Step(Aibou.Vfx.VfxGridKernel! kernel, Aibou.Vfx.VfxGridFrame frame, int steps = 1) -> void
+Aibou.Vfx.VfxGrid.this[int x, int y, int z = 0].get -> Aibou.Shaders.Float4
+Aibou.Vfx.VfxGrid.this[int x, int y, int z = 0].set -> void
+Aibou.Vfx.VfxGrid.VfxGrid(int width, int height, int depth = 1) -> void
+Aibou.Vfx.VfxGrid.VfxGrid(int width, int height, int depth, System.ReadOnlySpan<Aibou.Shaders.Float4> initial) -> void
+Aibou.Vfx.VfxGrid.Width.get -> int
+Aibou.Vfx.VfxGridFrame
+Aibou.Vfx.VfxGridFrame.Control0 -> Aibou.Shaders.Float4
+Aibou.Vfx.VfxGridFrame.Control1 -> Aibou.Shaders.Float4
+Aibou.Vfx.VfxGridFrame.DeltaTime -> float
+Aibou.Vfx.VfxGridFrame.Depth -> uint
+Aibou.Vfx.VfxGridFrame.Height -> uint
+Aibou.Vfx.VfxGridFrame.Pad0 -> float
+Aibou.Vfx.VfxGridFrame.Pad1 -> float
+Aibou.Vfx.VfxGridFrame.Seed -> uint
+Aibou.Vfx.VfxGridFrame.Time -> float
+Aibou.Vfx.VfxGridFrame.VfxGridFrame() -> void
+Aibou.Vfx.VfxGridFrame.Width -> uint
+Aibou.Vfx.VfxGridKernel
+Aibou.Vfx.VfxGridKernel.Module.get -> Aibou.Shaders.GeneratedShaderModule!
+Aibou.Vfx.VfxGridKernel.Program.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+Aibou.Vfx.VfxGridKernel.Run(System.ReadOnlySpan<Aibou.Shaders.Float4> source, System.Span<Aibou.Shaders.Float4> destination, int width, int height, int depth, Aibou.Vfx.VfxGridFrame frame) -> void
+Aibou.Vfx.VfxGridKernel.VfxGridKernel(Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program, Aibou.Vfx.VfxGridUpdate! update) -> void
+Aibou.Vfx.VfxGridKernelStack
+Aibou.Vfx.VfxGridKernelStack.Bind(System.Func<Aibou.Vfx.VfxGridKernel!, Aibou.Rhi.RhiPipelineHandle>! resolve) -> Aibou.Vfx.VfxGridKernelStack!
+Aibou.Vfx.VfxGridKernelStack.Dispatch(Aibou.Rhi.IRhiCommandList! commands, Aibou.Vfx.GpuVfxGrid! grid, Aibou.Vfx.VfxGridFrame frame) -> void
+Aibou.Vfx.VfxGridKernelStack.Run(Aibou.Vfx.VfxGrid! grid, Aibou.Vfx.VfxGridFrame frame) -> void
+Aibou.Vfx.VfxGridKernelStack.Then(Aibou.Vfx.VfxGridKernel! kernel, int substeps = 1, System.Func<Aibou.Vfx.VfxGridFrame, int, Aibou.Vfx.VfxGridFrame>? controls = null) -> Aibou.Vfx.VfxGridKernelStack!
+Aibou.Vfx.VfxGridKernelStack.VfxGridKernelStack() -> void
+Aibou.Vfx.VfxGridRuntime
+static Aibou.Vfx.VfxGridRuntime.Read(int x, int y, int z) -> Aibou.Shaders.Float4
+static Aibou.Vfx.VfxGridRuntime.Sample(Aibou.Shaders.Float3 coord) -> Aibou.Shaders.Float4
+Aibou.Vfx.VfxGridUpdate

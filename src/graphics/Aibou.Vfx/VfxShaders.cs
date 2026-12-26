@@ -26,6 +26,9 @@ public static class VfxShaders
     /// <summary>Attractor with XY swirl. Control0 is center and attraction; Control1.xy are swirl and drag.</summary>
     public static VfxKernel VortexKernel => Vortex.Kernel;
 
+    /// <summary>2D/3D ping-pong diffusion and decay kernel. Control0.x is diffusion rate; Control0.y is decay rate.</summary>
+    public static VfxGridKernel GridDiffusionKernel => GridDiffusion.Kernel;
+
     /// <summary>Gets the generated shader module for the GPU particle simulation compute shader.</summary>
     public static GeneratedShaderModule ParticleSim => VfxParticleSimShader.Module;
 

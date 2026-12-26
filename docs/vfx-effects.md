@@ -178,6 +178,52 @@ from top to bottom; overflow bars are red/orange. Rendering samples these SRVs
 directly and performs no CPU readback. The caller owns resource transitions,
 buffers, pipelines and target lifetime.
 
+## 2D/3D compute grids (`[AibouGrid]`)
+
+Use `[AibouGrid]` for a per-cell 2D (`Depth == 1`) or 3D ping-pong compute
+kernel that runs on both CPU and GPU from one C# function. Each cell stores
+one `Float4`, laid out with X fastest (`(z * Height + y) * Width + x`).
+The generator supplies the compute entry, bounds checks, `Read(x, y, z)`
+(clamped cell fetch), `Sample(Float3)` (clamped trilinear/bilinear fetch in
+cell coordinates), resource bindings and CPU kernel:
+
+```csharp
+using Aibou.Shaders;
+using Aibou.Vfx;
+
+[AibouGrid("HeatAdvect")]
+internal static partial class HeatAdvect
+{
+    private static Float4 Update(Int3 cell, VfxGridFrame frame)
+    {
+        Float3 pos = new Float3((float)cell.x, (float)cell.y, (float)cell.z);
+        return Sample(pos - frame.Control0.xyz * frame.DeltaTime);
+    }
+}
+```
+
+Use `VfxGrid` on the CPU and `GpuVfxGrid` on the GPU. Both support multi-step
+execution and shared multi-stage pipelines via `VfxGridKernelStack`:
+
+```csharp
+var cpu = new VfxGrid(width, height, depth, initial);
+using var gpu = new GpuVfxGrid(device, width, height, depth, initial);
+var stack = new VfxGridKernelStack()
+    .Then(VfxShaders.GridDiffusionKernel, substeps: 3)
+    .Then(HeatAdvect.Kernel, substeps: 2)
+    .Bind(kernel => pipelines[kernel]);
+
+stack.Run(cpu, frame);            // CPU; zero-allocation ping-pong
+stack.Dispatch(cmd, gpu, frame);  // GPU; no readback
+```
+
+For custom compute passes sharing a `GpuVfxGrid` (such as fluid solvers or
+debug visualizers), `Current` and `Next` are `RhiResourceState.ShaderResource`
+buffers outside writes. Call `BeginWrite(cmd)` to transition `Next` to
+`UnorderedAccess` while reading `Current`, record your dispatch, then call
+`EndWrite(cmd)` to transition `Next` back to `ShaderResource` and swap
+`Current` with `Next`. See `GridComputeGpuTests` for paired CPU/GPU validation.
+
 ## Multi-emitter effects
 
 Build once, then instantiate once per source. This example turns falling sparks

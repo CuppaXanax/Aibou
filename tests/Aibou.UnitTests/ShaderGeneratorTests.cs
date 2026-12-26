@@ -1260,6 +1260,37 @@ public sealed class ShaderGeneratorTests
             .AssertDiagnostic("AIBOU001");
     }
 
+    [Fact]
+    public void GridKernel_RequiresCellAndFrameAndRegistersValidProgram()
+    {
+        const string source = """
+            [Aibou.Vfx.AibouGrid("HeatGrid")]
+            internal static partial class HeatGrid
+            {
+                static Float4 Update(Int3 cell, Aibou.Vfx.VfxGridFrame frame)
+                {
+                    Float4 c = Read(cell.x, cell.y, cell.z);
+                    Float4 adv = Sample(new Float3((float)cell.x - frame.Control0.x, (float)cell.y, (float)cell.z));
+                    return ShaderMath.Lerp(c, adv, frame.DeltaTime);
+                }
+            }
+            """;
+        var valid = Run(source, includeVfx: true);
+        valid.AssertNoDiagnostics();
+        string hlsl = valid.Const("Hlsl");
+        string wgsl = valid.Const("Wgsl");
+        Assert.Contains("GridDispatch", hlsl);
+        Assert.Contains("GridSource", hlsl);
+        Assert.Contains("GridTarget", hlsl);
+        Assert.Contains("GridDispatch", wgsl);
+        Assert.Contains("GridSource", wgsl);
+        Assert.Contains("GridTarget", wgsl);
+        Run(source.Replace("Int3 cell", "UInt3 cell", StringComparison.Ordinal), allowCompileErrors: true, includeVfx: true)
+            .AssertDiagnostic("AIBOU001");
+        Run(source.Replace("[Aibou.Vfx.AibouGrid(\"HeatGrid\")]", "[Aibou.Vfx.AibouGrid(\"HeatGrid\"), Aibou.Vfx.AibouVfx(\"Dup\")]", StringComparison.Ordinal), allowCompileErrors: true, includeVfx: true)
+            .AssertDiagnostic("AIBOU001");
+    }
+
     private static GeneratorRun Run(string shaderSource, bool allowCompileErrors = false, bool includeVfx = false)
     {
         CSharpParseOptions parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
