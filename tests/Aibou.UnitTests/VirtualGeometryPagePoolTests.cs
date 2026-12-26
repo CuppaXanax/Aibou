@@ -330,6 +330,7 @@ public sealed class VirtualGeometryPagePoolTests
     public void DeformedClusterBoundsDriveStreamingCutAndFrustumVisibility()
     {
         var mesh = CreateFourRootTwoChildDag();
+        mesh.Clusters[8].SelfError = 1f;
         var table = VirtualGeometryPageTable.Build(mesh, clustersPerPage: 1);
         var pool = new VirtualGeometryPagePool(mesh, table, table.Pages.Length)
         {

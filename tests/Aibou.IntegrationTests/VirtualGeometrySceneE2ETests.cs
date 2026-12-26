@@ -235,7 +235,6 @@ public sealed class VirtualGeometrySceneE2ETests
             {
                 o.InitialWidth = size;
                 o.InitialHeight = size;
-                o.AdapterPreference = RhiAdapterPreference.Software;
             });
         }
         else
@@ -285,7 +284,8 @@ public sealed class VirtualGeometrySceneE2ETests
         Assert.True(dag.HasMorphTargets);
         Assert.True(dag.MaxLodLevel > 0);
 
-        var pageTable = VirtualGeometryPageTable.Build(dag);
+        var pageTable = VirtualGeometryPageTable.Build(dag, clustersPerPage: 1);
+        Assert.True(pageTable.Pages.Length > pageTable.RootPageCount);
         var pool = new VirtualGeometryPagePool(dag, pageTable, maxResidentPages: pageTable.Pages.Length)
         {
             MaxLoadsPerFrame = 64
@@ -345,6 +345,16 @@ public sealed class VirtualGeometrySceneE2ETests
         float cyanCentroidX0 = MeanPixelX(pose0, size, static (r, g, b) => b > 120 && b > r * 2);
         Assert.True(orangeCentroidX0 < cyanCentroidX0 - 10f,
             $"Independent DeformationHandles sharing a page pool must separate horizontally ({orangeCentroidX0:F1} vs {cyanCentroidX0:F1}).");
+
+        // Only the fifth (paged) influence moves. Inline skinning alone would leave the centroid unchanged.
+        provider.SetPose(handleA, -0.75f, 0f, 0f, resetHistory: false, extraOffset: 2f);
+        host.RunFrames(1);
+        device.WaitIdle();
+        byte[] extraPose = new byte[pose0.Length];
+        Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), extraPose, out _, out _));
+        float extraX = MeanPixelX(extraPose, size, static (r, g, b) => r > 120 && r > b * 2);
+        Assert.True(extraX > orangeCentroidX0 + 2f, $"Fifth influence did not move the mesh: {orangeCentroidX0} -> {extraX}.");
+        Assert.Equal(0, renderer.VirtualGeometryUploadedBytesLastFrame);
 
         // Pose 1: advance skeletal pose (preserving previous pose for motion history) with warm paging.
         provider.SetPose(handleA, xOffset: 0.15f, yShear: 0.35f, morphStretch: 0f, resetHistory: false);
@@ -519,7 +529,7 @@ public sealed class VirtualGeometrySceneE2ETests
                 skinRanges[vid] = new AibouSkinInfluenceRange { Offset = extraOffset, Count = 1 };
 
                 float topWeight = v * 0.50f;
-                float baseWeight = 0.90f - topWeight;
+                float baseWeight = 0.70f - topWeight;
                 vertices[vid] = new AibouVertex
                 {
                     Position = new(px, py, 0f),
@@ -529,7 +539,7 @@ public sealed class VirtualGeometrySceneE2ETests
                     BoneIndex1 = 1,
                     BoneIndex2 = 2,
                     BoneIndex3 = 3,
-                    BoneWeights = new Vector4(baseWeight, topWeight, 0f, 0f),
+                    BoneWeights = new Vector4(baseWeight, topWeight, 0.10f, 0.10f),
                     Color = Vector4.One
                 };
                 morphExpand[vid] = new Vector3(px * 0.85f, py * 0.85f, 0f);
@@ -580,7 +590,8 @@ public sealed class VirtualGeometrySceneE2ETests
 
         private readonly Dictionary<uint, PoseState> _poses = new();
 
-        public void SetPose(DeformationHandle handle, float xOffset, float yShear, float morphStretch, bool resetHistory)
+        public void SetPose(DeformationHandle handle, float xOffset, float yShear, float morphStretch, bool resetHistory,
+            float extraOffset = 0f)
         {
             if (!_poses.TryGetValue(handle.Value, out PoseState? state))
             {
@@ -601,7 +612,7 @@ public sealed class VirtualGeometrySceneE2ETests
             state.CurrentBones[1] = tipBone;
             state.CurrentBones[2] = baseBone;
             state.CurrentBones[3] = baseBone;
-            state.CurrentBones[4] = tipBone;
+            state.CurrentBones[4] = tipBone * Matrix4x4.CreateTranslation(extraOffset, 0f, 0f);
             state.CurrentMorphs[0] = morphStretch;
 
             if (resetHistory)

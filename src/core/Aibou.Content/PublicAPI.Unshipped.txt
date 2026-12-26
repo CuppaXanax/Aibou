@@ -1,4 +1,5 @@
 #nullable enable
+static Aibou.Content.VirtualGeometry.ClusterDeformationBounds.MaximumStretch(in System.Numerics.Matrix4x4 transform) -> float
 Aibou.Content.AssetHandle<T>
 Aibou.Content.AssetHandle<T>.AssetHandle() -> void
 Aibou.Content.AssetHandle<T>.AssetHandle(uint id, uint generation = 1) -> void

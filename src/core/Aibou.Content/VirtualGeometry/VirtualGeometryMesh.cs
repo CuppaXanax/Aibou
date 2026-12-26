@@ -205,7 +205,7 @@ public sealed class VirtualGeometryMesh
     private static BoundingSphere TransformSphereConservative(BoundingSphere sphere, in Matrix4x4 matrix)
     {
         Vector3 center = Vector3.Transform(sphere.Center, matrix);
-        float scale = MaxAxisScale(in matrix);
+        float scale = global::Aibou.Content.VirtualGeometry.ClusterDeformationBounds.MaximumStretch(in matrix);
         float radius = MathF.Max(0.01f, sphere.Radius * scale);
         if (!IsFinite(center) || !float.IsFinite(radius))
         {
@@ -243,12 +243,6 @@ public sealed class VirtualGeometryMesh
         }
         return new BoundingSphere(center, MathF.BitIncrement(radius));
     }
-
-    private static float MaxAxisScale(in Matrix4x4 matrix) => MathF.Max(
-        Vector3.TransformNormal(Vector3.UnitX, matrix).Length(),
-        MathF.Max(
-            Vector3.TransformNormal(Vector3.UnitY, matrix).Length(),
-            Vector3.TransformNormal(Vector3.UnitZ, matrix).Length()));
 
     private static bool IsFinite(Vector3 value) =>
         float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);

@@ -12,6 +12,21 @@ namespace Aibou.UnitTests;
 public sealed class VirtualGeometryDagTests
 {
     [Fact]
+    public void ShearedJointBoundsContainDiagonalsBeyondTheLongestBasisAxis()
+    {
+        var mesh = new VirtualGeometryMesh
+        {
+            Clusters = [new VirtualClusterNode { BoundsRadius = 1 }],
+            ClusterDeformationBounds = [new ClusterDeformationBounds { BoneIndices = [0], MaxWeightSum = 1 }]
+        };
+        Matrix4x4 joint = Matrix4x4.CreateTranslation(12, -4, 0);
+        joint.M12 = 1;
+        Vector3 corner = Vector3.Transform(Vector3.Normalize(new Vector3(1, 1, 0)), joint);
+        var bounds = mesh.ComputeDeformedBounds([joint], []);
+        Assert.True(Vector3.Distance(corner, bounds.Center) <= bounds.Radius);
+    }
+
+    [Fact]
     public void VisibilityConstantsRemainFortyWordsForShaderLayout()
     {
         Assert.Equal(40 * sizeof(uint), Marshal.SizeOf<VisBufferConstants>());
