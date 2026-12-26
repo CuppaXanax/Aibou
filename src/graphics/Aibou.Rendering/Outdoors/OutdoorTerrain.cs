@@ -124,7 +124,7 @@ public static class OutdoorTerrain
         };
     }
 
-    private static float SampleHeight(Func<double, double, float> height, double x, double z)
+    internal static float SampleHeight(Func<double, double, float> height, double x, double z)
     {
         float sample = height(x, z);
         if (!float.IsFinite(sample))
@@ -134,7 +134,7 @@ public static class OutdoorTerrain
         return sample;
     }
 
-    private static Vector3 Normalize(double x, double y, double z)
+    internal static Vector3 Normalize(double x, double y, double z)
     {
         double scale = System.Math.Max(System.Math.Abs(x), System.Math.Max(System.Math.Abs(y), System.Math.Abs(z)));
         x /= scale;

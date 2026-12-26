@@ -580,6 +580,8 @@ Aibou.Content.ContentManager.EvictUnused(long targetBytesToFree) -> int
 Aibou.Content.ContentManager.ExecutionOrder.get -> int
 Aibou.Content.ContentManager.GetMaterialVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle) -> uint
 Aibou.Content.ContentManager.GetMeshVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> handle) -> uint
+Aibou.Content.ContentManager.HasGeneratedMeshUpdates.get -> bool
+Aibou.Content.ContentManager.UpdateGeneratedMesh(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> handle, Aibou.Content.Assets.AibouMesh! mesh) -> void
 Aibou.Content.ContentManager.GetModelVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouModel!> handle) -> uint
 Aibou.Content.ContentManager.GetTextureVersion(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle) -> uint
 Aibou.Content.ContentManager.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void

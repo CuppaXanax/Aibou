@@ -265,8 +265,9 @@ internal sealed class DrawBatchEncoder
 
     internal bool TryGetOrUploadMesh(AssetHandle<AibouMesh> handle, AibouMesh mesh, out GpuMeshRecord gpuMesh)
     {
-        bool supportsHotReload = HotReloadFeature.IsSupported && _content is not null;
-        if (supportsHotReload
+        bool checkVersion = _content is not null &&
+            (HotReloadFeature.IsSupported || _content is ContentManager { HasGeneratedMeshUpdates: true });
+        if (checkVersion
                 ? _uploader.TryGetCurrentUploadedMesh(handle.Id, out gpuMesh)
                 : _uploader.TryGetUploadedMesh(handle.Id, out gpuMesh))
         {
@@ -280,7 +281,7 @@ internal sealed class DrawBatchEncoder
         }
 
         _uploader.EnsureMeshUploaded(handle.Id, mesh);
-        return supportsHotReload
+        return checkVersion
             ? _uploader.TryGetCurrentUploadedMesh(handle.Id, out gpuMesh)
             : _uploader.TryGetUploadedMesh(handle.Id, out gpuMesh);
     }

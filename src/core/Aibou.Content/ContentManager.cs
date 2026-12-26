@@ -1439,11 +1439,44 @@ public sealed class ContentManager : IContentManager, IEngineSubsystem
             long bytes = mesh.EstimatedCpuBytes;
             using CacheReservation reservation = PrepareCacheAllocation(bytes);
             uint id = _assetStore.NextId();
-            _meshes[id] = new AssetSlot<AibouMesh>(mesh);
+            _meshes[id] = new AssetSlot<AibouMesh>(mesh) { Generated = true };
             _residency.Touch(id, _currentFrame);
             reservation.CommitAllocation(bytes);
             QueueUpload(new GpuUploadTicket(id, AssetKind.Mesh, 1u));
             return new AssetHandle<AibouMesh>(id);
+        }
+    }
+
+    /// <summary>Indicates whether runtime mesh versions can change even without file hot reload.</summary>
+    public bool HasGeneratedMeshUpdates { get; private set; }
+
+    /// <summary>Replaces a standalone generated mesh between frames, reusing its upload slot.</summary>
+    public void UpdateGeneratedMesh(AssetHandle<AibouMesh> handle, AibouMesh mesh)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        lock (_residency.Gate)
+        {
+            ThrowIfDisposed();
+            if (!_meshes.TryGetValue(handle.Id, out var slot) || handle.Generation != slot.Generation ||
+                slot.Uri is not null || !slot.Generated)
+            {
+                throw new ArgumentException("Expected a live RegisterMesh handle.", nameof(handle));
+            }
+            long delta = mesh.EstimatedCpuBytes - slot.Asset.EstimatedCpuBytes;
+            _residency.Retain(handle.Id);
+            try
+            {
+                using CacheReservation reservation = PrepareCacheDelta(delta);
+                slot.Asset = mesh;
+                HasGeneratedMeshUpdates = true;
+                _residency.Touch(handle.Id, _currentFrame);
+                reservation.CommitDelta(delta);
+                QueueUpload(new GpuUploadTicket(handle.Id, AssetKind.Mesh, ++slot.Version));
+            }
+            finally
+            {
+                _residency.Release(handle.Id);
+            }
         }
     }
 

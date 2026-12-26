@@ -14,6 +14,44 @@ Aibou.Rendering.Outdoors.WaterSurface.WithFoam(float depth, System.Numerics.Vect
 Aibou.Rendering.Outdoors.WaterSurface.Sample(double x, double z, float seconds) -> (float Height, System.Numerics.Vector3 Normal)
 Aibou.Rendering.Outdoors.WaterSurface.CreateMaterial(string! name) -> Aibou.Content.Assets.AibouMaterial!
 Aibou.Rendering.Outdoors.WaterSurface.CreateTile(double x, double z, float size, int segments, float level, System.Func<double, double, float>! bed) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Rendering.Outdoors.OutdoorFoliage.CreatePlant(uint seed) -> Aibou.Content.Assets.AibouMesh!
+Aibou.Rendering.Outdoors.TerrainBatch
+Aibou.Rendering.Outdoors.TerrainBatch.Material.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
+Aibou.Rendering.Outdoors.TerrainBatch.Material.init -> void
+Aibou.Rendering.Outdoors.TerrainBatch.Mesh.get -> Aibou.Content.Assets.AibouMesh!
+Aibou.Rendering.Outdoors.TerrainBatch.Mesh.init -> void
+Aibou.Rendering.Outdoors.TerrainBatch.PlantCount.get -> int
+Aibou.Rendering.Outdoors.TerrainBatch.PlantCount.init -> void
+Aibou.Rendering.Outdoors.TerrainBatch.TerrainBatch() -> void
+Aibou.Rendering.Outdoors.TerrainBatch.TerrainBatch(Aibou.Content.Assets.AibouMesh! Mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> Material, int PlantCount) -> void
+Aibou.Rendering.Outdoors.TerrainRecipe
+Aibou.Rendering.Outdoors.TerrainRecipe.BuildTile(long x, long z, int size, int segments, int lod) -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.Outdoors.TerrainBatch>!
+Aibou.Rendering.Outdoors.TerrainRecipe.Height(double x, double z) -> float
+Aibou.Rendering.Outdoors.TerrainRecipe.Noise(double wavelength, float amplitude, uint seed) -> Aibou.Rendering.Outdoors.TerrainRecipe!
+Aibou.Rendering.Outdoors.TerrainRecipe.Paint(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Func<Aibou.Rendering.Outdoors.TerrainSample, bool>! where) -> Aibou.Rendering.Outdoors.TerrainRecipe!
+Aibou.Rendering.Outdoors.TerrainRecipe.Scatter(Aibou.Content.Assets.AibouMesh! prototype, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, int candidates, uint seed, System.Func<Aibou.Rendering.Outdoors.TerrainSample, float>! density, float minScale = 1, float maxScale = 1, float bend = 0) -> Aibou.Rendering.Outdoors.TerrainRecipe!
+Aibou.Rendering.Outdoors.TerrainRecipe.Shape(System.Func<double, double, float, float>! modifier) -> Aibou.Rendering.Outdoors.TerrainRecipe!
+Aibou.Rendering.Outdoors.TerrainRecipe.TerrainRecipe(System.Func<double, double, float>! height, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> ground) -> void
+Aibou.Rendering.Outdoors.TerrainSample
+Aibou.Rendering.Outdoors.TerrainSample.Height.get -> float
+Aibou.Rendering.Outdoors.TerrainSample.Height.init -> void
+Aibou.Rendering.Outdoors.TerrainSample.Normal.get -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.TerrainSample.Normal.init -> void
+Aibou.Rendering.Outdoors.TerrainSample.Slope.get -> float
+Aibou.Rendering.Outdoors.TerrainSample.TerrainSample() -> void
+Aibou.Rendering.Outdoors.TerrainSample.TerrainSample(double X, double Z, float Height, System.Numerics.Vector3 Normal) -> void
+Aibou.Rendering.Outdoors.TerrainSample.X.get -> double
+Aibou.Rendering.Outdoors.TerrainSample.X.init -> void
+Aibou.Rendering.Outdoors.TerrainSample.Z.get -> double
+Aibou.Rendering.Outdoors.TerrainSample.Z.init -> void
+Aibou.Rendering.Outdoors.TerrainStream
+Aibou.Rendering.Outdoors.TerrainStream.Dispose() -> void
+Aibou.Rendering.Outdoors.TerrainStream.TerrainStream(Aibou.Rendering.Outdoors.TerrainRecipe! recipe, Aibou.Content.ContentManager! content, Aibou.Rendering.RenderScene! scene, int size, int segments, int radius, int maxLod) -> void
+Aibou.Rendering.Outdoors.TerrainStream.Update() -> int
+Aibou.Rendering.Outdoors.TerrainWind
+Aibou.Rendering.Outdoors.TerrainWind.Advance(double phase, float strength = 1) -> void
+Aibou.Rendering.Outdoors.TerrainWind.TerrainWind(Aibou.Core.Deformation.IDeformationProvider? fallback = null) -> void
+Aibou.Rendering.Outdoors.TerrainWind.TryGetDeformation(Aibou.Core.Deformation.DeformationHandle handle, out Aibou.Core.Deformation.DeformationFrameData data) -> bool
 Aibou.Rendering.Outdoors.OutdoorTileStream
 Aibou.Rendering.Outdoors.OutdoorTileStream.OutdoorTileStream(float tileSize, int radius, System.Func<long, long, System.Numerics.Vector3, System.IDisposable!>! load) -> void
 Aibou.Rendering.Outdoors.OutdoorTileStream.ResidentCount.get -> int

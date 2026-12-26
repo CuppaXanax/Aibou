@@ -7,6 +7,15 @@ namespace Aibou.Rendering.Outdoors;
 /// <summary>Creates deterministic, low-poly foliage meshes for outdoor terrain tiles.</summary>
 public static class OutdoorFoliage
 {
+    /// <summary>Builds a single reusable, root-centered plant for procedural scattering.</summary>
+    public static AibouMesh CreatePlant(uint seed)
+    {
+        var random = new RandomStream(seed);
+        var builder = new MeshBuilder();
+        AddPlant(builder, ref random, 0, 0, 0, 16);
+        return builder.ToMesh();
+    }
+
     /// <summary>Creates a batched foliage mesh whose horizontal coordinates are local to the tile.</summary>
     public static AibouMesh CreateTile(
         double x,
@@ -204,7 +213,7 @@ public static class OutdoorFoliage
     private static Vector4 Shade(Vector4 color, float factor) =>
         new(MathF.Min(color.X * factor, 1f), MathF.Min(color.Y * factor, 1f), MathF.Min(color.Z * factor, 1f), color.W);
 
-    private static ulong SeedFor(double x, double z, uint seed)
+    internal static ulong SeedFor(double x, double z, uint seed)
     {
         ulong state = seed;
         state = Mix(state ^ unchecked((ulong)BitConverter.DoubleToInt64Bits(x)));
@@ -219,7 +228,7 @@ public static class OutdoorFoliage
         return value ^ (value >> 31);
     }
 
-    private struct RandomStream(ulong state)
+    internal struct RandomStream(ulong state)
     {
         private ulong _state = state;
 

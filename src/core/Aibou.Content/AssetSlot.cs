@@ -7,6 +7,7 @@ internal sealed class AssetSlot<T>
     internal uint Version;
     internal long LastReloadSequence;
     internal string? Uri;
+    internal bool Generated;
 
     internal AssetSlot(T asset, uint generation = 1, uint version = 1, string? uri = null)
     {
