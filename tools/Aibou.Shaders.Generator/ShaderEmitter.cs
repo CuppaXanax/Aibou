@@ -300,6 +300,8 @@ namespace Aibou.Shaders.Generator
         private static bool IsConstantBufferField(IFieldSymbol field) =>
             TranslationContext.HasAttribute(field, "ConstantBufferAttribute") || TranslationContext.HasAttribute(field.Type, "ConstantBufferAttribute");
 
+        private readonly SortedDictionary<string, string> _referencedModules = new(StringComparer.Ordinal);
+
         private string Compose()
         {
             var output = new SourceWriter();
@@ -368,6 +370,11 @@ namespace Aibou.Shaders.Generator
             foreach (string directive in directives)
             {
                 output.Raw(directive);
+            }
+
+            foreach (string module in _referencedModules.Values)
+            {
+                output.Raw(module);
             }
 
             if (!_structs.IsEmpty)
@@ -1626,11 +1633,25 @@ namespace Aibou.Shaders.Generator
                 return method.Name;
             }
 
-            if (!method.IsStatic || !Context.IsShaderCodeContainer(method.ContainingType) || method.IsGenericMethod
-                || method.DeclaringSyntaxReferences.Length == 0)
+            if (!method.IsStatic || !Context.IsShaderCodeContainer(method.ContainingType) || method.IsGenericMethod)
             {
                 Unsupported("The method '" + method.ToDisplayString() + "' cannot be called from shader code; only static methods of the shader class, [ShaderModule] classes, ShaderMath and resource types are supported", location);
                 return "error";
+            }
+
+            // Referenced assemblies expose generated source constants, not Roslyn method bodies.
+            if (method.DeclaringSyntaxReferences.Length == 0)
+            {
+                if (TranslationContext.SourceModulePath(method.ContainingType, Language) is not { } path ||
+                    method.ContainingType.GetMembers(IsHlsl ? "Hlsl" : "Wgsl").OfType<IFieldSymbol>()
+                        .FirstOrDefault()?.ConstantValue is not string { Length: > 0 } source ||
+                    source.IndexOf("#include", StringComparison.Ordinal) >= 0)
+                {
+                    Unsupported("Referenced shader module must publish self-contained source for this target", location);
+                    return "error";
+                }
+                _referencedModules[path] = source.Replace("#pragma once", string.Empty);
+                return _functionNames[method] = ReservedNames.Mangle(method.Name, Language);
             }
 
             if (ExternalPath(method.ContainingType) is { } externalPath)

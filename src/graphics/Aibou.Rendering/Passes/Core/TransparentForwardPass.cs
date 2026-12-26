@@ -12,6 +12,7 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
 
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _sceneDepth;
+    private RenderGraphResourceId _depthCopy;
     private RenderGraphResourceId _sceneDepthNoHair;
     private RenderGraphResourceId _shadowMap;
     private RenderGraphResourceId _localShadowAtlas;
@@ -37,6 +38,11 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
     {
         _hdrColor = builder.FindTexture(options.MsaaSampleCount > 1 ? "HdrColorMsaa" : "HdrColor");
         _sceneDepth = builder.FindTexture("SceneDepth");
+        _depthCopy = builder.FindTexture("SceneDepthCopy");
+        if (_depthCopy.IsValid)
+        {
+            builder.UseTexture(_depthCopy, RhiResourceState.ShaderResource);
+        }
         _sceneDepthNoHair = builder.FindTexture("SceneDepthNoHair");
         builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
         builder.UseTexture(_sceneDepth, RhiResourceState.DepthWrite);
@@ -95,6 +101,7 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
         uint h = ctx.RenderHeight;
 
         ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
+            sceneDepthCopy: _depthCopy.IsValid ? ctx.GetTexture(_depthCopy) : RhiTextureHandle.Invalid,
             sceneDepthNoHair: ctx.GetTexture(_sceneDepthNoHair), localShadowAtlas: localShadow, bakedLightmap: bakedLightmap);
         ctx.Renderer.Draws.SetTransparentRenderTargets(ctx.CommandList, hdr, depth);
 

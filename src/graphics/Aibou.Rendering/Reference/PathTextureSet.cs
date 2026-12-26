@@ -13,6 +13,8 @@ internal sealed class PathTextureSet(IRhiDevice device) : IDisposable
     /// <summary>Gets the size of textures that no renderer upload provided.</summary>
     internal ulong ResidentBytes { get; private set; }
 
+    internal uint Descriptor(PathTexture texture) => device.GetBindlessIndex(Upload(texture)).Index;
+
     /// <summary>Returns bindless indices plus one for base, normal, metal-rough and emissive; zero means none.</summary>
     internal Vector4 Resolve(in PathMaterial material, GpuResourceUploader? uploader) => new(
         Index(material.BaseTexture, uploader, colorTexture: true),

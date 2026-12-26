@@ -245,6 +245,12 @@ public sealed class ShaderLibrary
             return false;
         }
 
+        if (existing.Graph is { } previousGraph && previousGraph.Domain != graph.Domain)
+        {
+            Pipelines.RecordReloadError($"AIBOU_GRAPH_DOMAIN_INCOMPATIBLE: Cannot change '{graph.Name}' from {previousGraph.Domain} to {graph.Domain} in place.");
+            return false;
+        }
+
         if (existing.Graph is { } currentGraph
             && !HasCompatibleParameterLayout(currentGraph.Parameters, graph.Parameters, out string layoutError))
         {

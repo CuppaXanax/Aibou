@@ -1,4 +1,5 @@
 using Aibou.Shaders;
+using static Aibou.Rendering.Domains.MaterialDomainModule;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.CsmModule;
 using static Aibou.Rendering.Shaders.Modules.CoverageModule;
@@ -28,7 +29,12 @@ internal static partial class TransparentShader
     [ShaderEntry(ShaderStageKind.Vertex)]
     public static VSOutput MainVS(VSInput input, [SvVertexId] uint vertexId, [SvInstanceId] uint instanceId)
     {
-        return EvaluateVertexFactory(input, vertexId, instanceId);
+        VSOutput vertex = EvaluateVertexFactory(input, vertexId, instanceId);
+        if (DrawDomain() >= 2u)
+        {
+            return DomainVertex(vertex);
+        }
+        return vertex;
     }
 
     /// <summary>
@@ -42,8 +48,19 @@ internal static partial class TransparentShader
     public static Float4 TransparentPS(VSOutput input, [SvIsFrontFace] bool isFrontFace)
     {
         SurfaceInput si = BuildSurfaceInput(input, isFrontFace);
+        uint domain = DrawDomain();
+        float pathLength = 0.0f;
+        if (domain == 2u || domain == 3u)
+        {
+            si = ProjectDomain(si, out pathLength);
+        }
         SurfaceOutput s = EvaluateSurface(si);
-        s.Alpha = ApplyCoverageCutout(input.TexCoord, s.Alpha);
+        s.Alpha = ApplyCoverageCutout(si.TexCoord, s.Alpha);
+        if (domain >= 2u)
+        {
+            float opacity = domain == 3u ? 1.0f - Exp(-Max(s.Alpha, 0.0f) * pathLength) : Saturate(s.Alpha);
+            return new Float4(s.BaseColor + s.Emissive, opacity);
+        }
         Float3 n = Normalize(s.Normal);
         Float3 l = Normalize(-frameConst.LightDir.xyz);
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.001f);

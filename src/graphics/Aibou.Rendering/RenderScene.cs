@@ -13,6 +13,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.VirtualGeometry;
 using Aibou.Rhi;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Rendering;
 
@@ -924,6 +925,10 @@ public sealed class RenderScene : IWorldOriginShiftListener
                 continue;
             }
 
+            if (inst.DrawDomain == MaterialDomain.Canvas)
+            {
+                continue;
+            }
             inst.WorldMatrix.Translation += localShiftDelta;
             inst.PreviousWorldMatrix.Translation += localShiftDelta;
         }
@@ -963,6 +968,14 @@ public sealed class RenderScene : IWorldOriginShiftListener
         }
         GiVolume.Min += localShiftDelta;
         GiVolume.Max += localShiftDelta;
+    }
+
+    internal uint AddDomainInstance(AssetHandle<AibouMesh> mesh, AssetHandle<AibouMaterial> material,
+        Matrix4x4 transform, MaterialDomain domain)
+    {
+        uint id = AddInstance(mesh, material, transform);
+        _instances[(int)(id & SlotMask)].DrawDomain = domain;
+        return id;
     }
 
     private bool TryResolveSlot(uint instanceId, out int slot)

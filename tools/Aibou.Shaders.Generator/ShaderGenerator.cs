@@ -24,6 +24,8 @@ namespace Aibou.Shaders.Generator
         /// <inheritdoc />
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
+            MaterialGenerator.Register(context);
+
             IncrementalValuesProvider<ShaderResult> shaders = context.SyntaxProvider.ForAttributeWithMetadataName(
                 AibouShaderAttributeName,
                 static (node, _) => node is ClassDeclarationSyntax,
@@ -424,6 +426,7 @@ namespace Aibou.Shaders.Generator
                 {
                     name = binding.Name;
                 }
+                sb.Append(indent).Append("    /// <summary>Binds ").Append(binding.Name).AppendLine(" for this shader.</summary>");
                 switch (binding.SetterKind)
                 {
                     case 0:

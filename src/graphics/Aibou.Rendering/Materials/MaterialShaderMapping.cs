@@ -2,6 +2,7 @@ using Aibou.Content.Assets;
 using Aibou.Content.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Rendering.Materials;
 
@@ -44,14 +45,14 @@ public readonly struct MaterialShaderMapping
                 MaterialShadingModel.Custom => ShadingModelId.Custom,
                 _ => ShadingModelId.Pbr
             };
-        return Derive(material, shadingModel);
+        return Derive(material, shadingModel, shader.Graph?.Domain ?? MaterialDomain.Surface);
     }
 
     /// <summary>Derives shader inputs from the resolved template selected by material registration.</summary>
     public static MaterialShaderMapping FromTemplate(AibouMaterial material, MaterialTemplate template)
     {
         ArgumentNullException.ThrowIfNull(template);
-        return Derive(material, template.ShadingModel);
+        return Derive(material, template.ShadingModel, template.Domain);
     }
 
     /// <summary>Derives shader feature flags implied by declared built-in texture slots in a material asset.</summary>
@@ -80,7 +81,7 @@ public readonly struct MaterialShaderMapping
             string.Equals(pair.Key, slot, StringComparison.OrdinalIgnoreCase) &&
             !string.IsNullOrWhiteSpace(pair.Value));
 
-    private static MaterialShaderMapping Derive(AibouMaterial material, ShadingModelId shadingModel)
+    private static MaterialShaderMapping Derive(AibouMaterial material, ShadingModelId shadingModel, MaterialDomain domain)
     {
         ArgumentNullException.ThrowIfNull(material);
 
@@ -135,6 +136,14 @@ public readonly struct MaterialShaderMapping
             MaterialCullMode.None => RhiCullMode.None,
             _ => RhiCullMode.None
         };
+        if (domain is MaterialDomain.Decal or MaterialDomain.Volume or MaterialDomain.Canvas or MaterialDomain.Particle)
+        {
+            cullMode = RhiCullMode.None;
+            if (blendMode == RhiBlendMode.Opaque)
+            {
+                blendMode = RhiBlendMode.AlphaBlend;
+            }
+        }
         RhiDepthMode depthMode = blendMode == RhiBlendMode.Opaque
             ? RhiDepthMode.ReadWriteLessEqual
             : RhiDepthMode.ReadOnlyLessEqual;

@@ -514,7 +514,7 @@ internal sealed class ShadowPassDispatcher
         uint batchCount = 0;
         GpuMeshRecord batchGpuMesh = default;
         MaterialInstance? batchMatInst = null;
-        int stagedCount = _frameUploader.StagedInstanceCount;
+        int stagedCount = _frameUploader.OpaqueStagedCount;
         for (int s = 0; s < stagedCount; s++)
         {
             int i = _frameUploader.GetStagedInstanceIndex(s);

@@ -105,7 +105,7 @@ public sealed class RaySceneSnapshot
             for (int i = 0; i < instances.Length; i++)
             {
                 ref readonly RenderInstance instance = ref instances[i];
-                if (!instance.Active)
+                if (!instance.Active || instance.DrawDomain != default)
                 {
                     continue;
                 }

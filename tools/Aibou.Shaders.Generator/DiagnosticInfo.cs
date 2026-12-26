@@ -185,6 +185,12 @@ namespace Aibou.Shaders.Generator
             isEnabledByDefault: true,
             description: "Surface pass overrides must use a compatible graphics program, color attachment contract, and standard mesh vertex input layout.");
 
+        public static readonly DiagnosticDescriptor InvalidMaterial = new(
+            "AIBOU100", "Invalid material declaration", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+        public static readonly DiagnosticDescriptor UnsupportedMaterialField = new(
+            "AIBOU101", "Unsupported material field", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
         public static DiagnosticDescriptor Get(string id) => id switch
         {
             "AIBOU001" => Unsupported,
@@ -201,6 +207,8 @@ namespace Aibou.Shaders.Generator
             "AIBOU096" => InvalidBinding,
             "AIBOU097" => InlineSetterUnavailable,
             "AIBOU098" => InvalidSurfaceComposition,
+            "AIBOU100" => InvalidMaterial,
+            "AIBOU101" => UnsupportedMaterialField,
             _ => throw new ArgumentOutOfRangeException(nameof(id)),
         };
     }

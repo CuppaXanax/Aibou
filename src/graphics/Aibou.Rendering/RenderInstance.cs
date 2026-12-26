@@ -4,6 +4,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Rendering.Materials;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Rendering;
 
@@ -18,6 +19,9 @@ public struct RenderInstance
     public AssetHandle<AibouMesh> Mesh;
     /// <summary>The material.</summary>
     public AssetHandle<AibouMaterial> Material;
+    internal MaterialDomain DrawDomain;
+    internal readonly MaterialDomain ResolveDomain(MaterialInstance material) =>
+        DrawDomain == MaterialDomain.Surface ? material.Template.Domain : DrawDomain;
     internal MaterialCustomArray MaterialCustomOverrides;
     internal byte MaterialCustomOverrideMask;
     internal byte MaterialCustomScalarOverrideMask;

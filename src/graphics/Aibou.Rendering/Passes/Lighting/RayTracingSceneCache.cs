@@ -143,7 +143,7 @@ internal sealed class RayTracingSceneCache : IDisposable
         for (int i = 0; i < sceneInstances.Length; i++)
         {
             ref readonly RenderInstance inst = ref sceneInstances[i];
-            if (!inst.Active)
+            if (!inst.Active || inst.DrawDomain != default)
             {
                 continue;
             }

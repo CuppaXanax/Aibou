@@ -275,8 +275,9 @@ pass, resource and backend combinations, including explicit exclusions.
 `Evaluate` runs once per shaded surface fragment. It can read rest position
 and normal, pre-skin object position, four custom vector rows with scalar
 or vector instance overrides, and the material's `custom0` texture through
-the renderer's linear-wrap sampler. Arbitrary bindings and per-instance
-texture overrides are not supported. `EvaluateLight` replaces only the
+the renderer's linear-wrap sampler. These limits describe the inline M3 ABI.
+[Typed materials](../rendering/typed-materials.md) add independent parameter
+blocks and derived texture sets without changing that ABI. `EvaluateLight` replaces only the
 Standard direct response per directional or selected local light, including
 the cosine term. The renderer applies radiance, attenuation and visibility;
 indirect light, emissive and fog remain outside the light loop. See the

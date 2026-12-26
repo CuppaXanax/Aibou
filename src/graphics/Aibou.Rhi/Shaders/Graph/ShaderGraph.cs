@@ -156,6 +156,11 @@ public sealed class ShaderGraph
         var parametersByName = new Dictionary<string, ShaderGraphParameter>(StringComparer.OrdinalIgnoreCase);
         ImmutableArray<ShaderGraphParameter> parameters = BuildParameterTable(nodeArray, live, parametersByName);
         ulong hash = ComputeContentHash(nodeArray);
+        // Keep existing surface/post assets stable; identical surface nodes can now target distinct draw contracts.
+        if (domain is MaterialDomain.Decal or MaterialDomain.Volume or MaterialDomain.Canvas or MaterialDomain.Particle)
+        {
+            hash = Mix(hash, (uint)domain);
+        }
         return new ShaderGraph(name, domain, nodeArray, output, lightingOutput, parameters, parametersByName, hash);
     }
 

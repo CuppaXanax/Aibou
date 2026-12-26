@@ -3,9 +3,11 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
+using Aibou.Rendering.Authoring;
 using Aibou.Rendering.Dynamic;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
 using Aibou.Rhi.Vulkan;
 using Xunit;
 using Xunit.Abstractions;
@@ -20,6 +22,121 @@ public sealed class DynamicLightingMaterialGpuTests(ITestOutputHelper output)
     private const int Width = 192;
     private const int Height = 144;
     private const int AccumulatedFrames = 24;
+
+    [Fact]
+    public void TypedLayersAndOverridesReachRasterAndPathLighting()
+    {
+        using var host = PrismGpuFixture.CreateHost("d3d12", Width, Height, options =>
+        {
+            options.EnableSky = false;
+            options.EnableDynamicLighting = true;
+        });
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        var scene = renderer.Scene;
+        PrismGpuFixture.ConfigureCamera(renderer, Width, Height, 8f);
+        var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(1, 1));
+        byte[] white = [255, 255, 255, 255];
+        byte[] blue = [0, 0, 255, 255];
+        byte[] flat = [128, 128, 255, 255];
+        var p = new WeatheredMetal
+        {
+            Albedo = new(content, Split(content, white, blue)),
+            RustMask = new(content, Split(content, white, white)),
+            DetailNormal = new(content, Split(content, flat, flat)),
+            Sampler = new(Clamp: true, Point: true),
+            Palette = new([new Vector4(1, 0, 0, 1)]),
+            Weathering = 0.75f
+        };
+        using var block = MaterialWriter.Upload(renderer.RhiDevice!, p);
+        Assert.Equal(WeatheredMetal.GpuSizeInBytes, block.Bytes.Length);
+        Assert.True(WeatheredMetal.WeatheringOffset >= 64);
+        VerifyBlock(host, renderer.RhiDevice!, block);
+
+        var parent = Material.Create("Steel", p)
+            .Layer(static (parameters, input) => new Surface(parameters.Palette.Data[0]),
+                static (parameters, input) => parameters.Weathering)
+            .Layer(static (_, _, s) => s with { Emissive = new(s.BaseColor.X, s.BaseColor.Y, s.BaseColor.Z) });
+        var child = parent.Derive("Clean", x => x with
+        {
+            Weathering = 0, Albedo = new(content, Split(content, blue, blue))
+        });
+        Assert.Equal(0.75f, parent.Parameters.Weathering);
+        Assert.Equal(Vector4.One, parent.Parameters.Albedo.Sample(Vector2.One * 0.25f));
+        var common = parent.Build(content, 16, 16, doubleSided: true);
+        Vector3 left = new(-0.75f, 0, 0), right = new(0.75f, 0, 0);
+        uint first = scene.AddInstance(mesh, common, Matrix4x4.CreateTranslation(left));
+        uint second = scene.AddInstance(mesh, common, Matrix4x4.CreateTranslation(right));
+        Assert.True(block.Bind(scene, first));
+        Assert.True(scene.SetMaterial(second, child.Build(content, 16, 16, doubleSided: true)));
+        scene.SunLight.Intensity = 0;
+        host.RunFrames(4);
+        Check(Capture(renderer, host));
+        using var lighting = new DynamicLightingRenderer(Width, Height);
+        lighting.BindScene(scene, content);
+        scene.SetDynamicLighting(0, lighting);
+        host.RunFrames(4);
+        Check(Capture(renderer, host));
+        Assert.Empty(lighting.Fallbacks);
+        using var cpu = new DynamicLightingRenderer(Width, Height);
+        cpu.BindScene(scene, content);
+        cpu.Render(scene.Camera);
+        Check(cpu.Pixels.ToArray());
+
+        void Check(Vector3[] pixels)
+        {
+            var red = Patch(pixels, scene.Camera, left);
+            var clean = Patch(pixels, scene.Camera, right);
+            Assert.True(red.X > 0.25f && red.X > 3 * red.Z && clean.Z > 0.25f && clean.Z > 3 * clean.X,
+                $"Weathered: {red}, clean: {clean}");
+        }
+    }
+
+    private static void VerifyBlock(IAibouHost host, IRhiDevice device, MaterialWriter block)
+    {
+        var compiled = MaterialBlockShader.Module.CompileShader(device, host.Services, MaterialBlockShader.Entries.MaterialCS);
+        var pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        {
+            ComputeShaderBytecode = compiled.Bytecode, EntryPoint = "MaterialCS", RootConstant32BitCount = 8
+        });
+        var target = RhiTextureHandle.Invalid;
+        try
+        {
+            target = device.CreateTexture(new RhiTextureDesc(1, 1, RhiFormat.R16G16B16A16_Float,
+                RhiTextureUsage.UnorderedAccess | RhiTextureUsage.CopySrc));
+            device.BeginFrame();
+            try
+            {
+                var cmd = device.AcquireCommandList();
+                cmd.ResourceBarrier([RhiResourceBarrier.Transition(target, RhiResourceState.Common, RhiResourceState.UnorderedAccess)]);
+                cmd.SetPipeline(pipeline);
+                cmd.SetRootConstants(0, [block.Index, device.GetBindlessUavIndex(target).Index,
+                    WeatheredMetal.AlbedoOffset, WeatheredMetal.RustMaskOffset, WeatheredMetal.SamplerOffset,
+                    WeatheredMetal.PaletteOffset, WeatheredMetal.WeatheringOffset, 0]);
+                cmd.Dispatch(1, 1, 1);
+                cmd.ResourceBarrier([RhiResourceBarrier.Transition(target, RhiResourceState.UnorderedAccess, RhiResourceState.Common)]);
+                device.Submit(cmd);
+            }
+            finally
+            {
+                device.EndFrame();
+            }
+            Span<Half> pixel = stackalloc Half[4];
+            Assert.True(device.TryReadbackRgba16Float(target, pixel, out _, out _));
+            Assert.Equal(0.75f, (float)pixel[0]);
+            Assert.Equal(0f, (float)pixel[1]);
+            Assert.Equal(0.25f, (float)pixel[2]);
+        }
+        finally
+        {
+            if (target.IsValid)
+            {
+                device.DestroyTexture(target);
+            }
+            device.DestroyPipeline(pipeline);
+        }
+    }
 
     [Theory]
     [InlineData("d3d12")]

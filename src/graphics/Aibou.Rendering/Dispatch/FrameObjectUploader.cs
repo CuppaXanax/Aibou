@@ -419,7 +419,7 @@ internal sealed class FrameObjectUploader : IDisposable
             }
 
             // Group 0 = unskinned opaque, Group 1 = skinned/morphed opaque (both auto-instanced by Mesh+Material), Group 2 = transparent
-            bool isOpaque = matInst is null || matInst.RenderState.BlendMode == RhiBlendMode.Opaque;
+            bool isOpaque = inst.DrawDomain == default && (matInst is null || matInst.RenderState.BlendMode == RhiBlendMode.Opaque);
             byte batchGroup = !isOpaque
                 ? (byte)2
                 : (!inst.Deformation.IsValid && mesh.MorphTargets.Length == 0 ? (byte)0 : (byte)1);

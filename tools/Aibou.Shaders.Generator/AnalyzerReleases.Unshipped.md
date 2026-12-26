@@ -20,3 +20,5 @@ AIBOU096 | Aibou.Shaders | Error | Shader resource binding is invalid
 AIBOU097 | Aibou.Shaders | Info | CPU inline setter unavailable for shader-only constant arrays
 AIBOU098 | Aibou.Shaders | Error | Shader surface composition is invalid
 AIBOU099 | Aibou.Shaders | Error | Runtime-only shader graph registration
+AIBOU100 | Aibou.Shaders | Error | Invalid material declaration
+AIBOU101 | Aibou.Shaders | Error | Unsupported material field

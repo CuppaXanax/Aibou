@@ -67,7 +67,7 @@ internal sealed class PathTexture
     }
 
     /// <summary>Samples the base level with repeat wrapping and bilinear filtering, as the GPU sampler does.</summary>
-    internal Vector4 Sample(Vector2 uv)
+    internal Vector4 Sample(Vector2 uv, bool clamp = false, bool point = false)
     {
         if (_pixels is null)
         {
@@ -75,8 +75,17 @@ internal sealed class PathTexture
                 $"CPU path tracing cannot sample texture '{Source.Name}' ({Source.Format}); use an uncompressed RGBA8 texture or GPU transport.");
         }
 
+        if (clamp)
+        {
+            Vector2 edge = new(0.5f / _width, 0.5f / _height);
+            uv = Vector2.Clamp(uv, edge, Vector2.One - edge);
+        }
         float x = (uv.X - MathF.Floor(uv.X)) * _width - 0.5f;
         float y = (uv.Y - MathF.Floor(uv.Y)) * _height - 0.5f;
+        if (point)
+        {
+            return Texel((int)(x + 0.5f), (int)(y + 0.5f));
+        }
         int x0 = (int)MathF.Floor(x);
         int y0 = (int)MathF.Floor(y);
         float tx = x - x0;

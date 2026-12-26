@@ -8,6 +8,7 @@ using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.Materials;
+using Aibou.Rhi.Shaders.Graph;
 
 namespace Aibou.Rendering.Dispatch;
 
@@ -285,7 +286,7 @@ internal sealed class GeometryPassDispatcher : IDisposable
             }
 
             var matInst = MaterialRegistry.Resolve(inst.Material, mat);
-            if (matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
+            if (inst.DrawDomain != default || matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
             {
                 return true;
             }
@@ -1235,6 +1236,13 @@ internal sealed class GeometryPassDispatcher : IDisposable
 
             var matInst = resolved.Material;
             var mesh = resolved.Mesh;
+            MaterialDomain domain = inst.ResolveDomain(matInst);
+            if (domain == MaterialDomain.Canvas)
+            {
+                // Screen-space rectangles bypass world culling and follow all world transparency, in submission order.
+                _transparentSortScratch[sortCount++] = new TransparentDrawSortKey(i, -1f - inst.Id);
+                continue;
+            }
             if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst))
             {
                 continue;
@@ -1247,7 +1255,8 @@ internal sealed class GeometryPassDispatcher : IDisposable
             }
 
             Vector3 worldPos = inst.WorldMatrix.Translation;
-            float distSq = Vector3.DistanceSquared(view.Position, worldPos);
+            float distSq = domain == MaterialDomain.Decal
+                ? float.PositiveInfinity : Vector3.DistanceSquared(view.Position, worldPos);
             _transparentSortScratch[sortCount++] = new TransparentDrawSortKey(i, distSq);
         }
 
@@ -1334,7 +1343,11 @@ internal sealed class GeometryPassDispatcher : IDisposable
                 drawFlags |= ShaderFeatureFlags.Morph;
             }
 
-            var state = useStencil
+            var state = inst.DrawDomain != default
+                ? RenderStateKey.Create(RhiCullMode.None,
+                    matInst.RenderState.BlendMode == RhiBlendMode.Additive ? RhiBlendMode.Additive : RhiBlendMode.AlphaBlend,
+                    RhiDepthMode.ReadOnlyLessEqual, useStencil ? RenderStateKey.StencilPresetTestEqual : RenderStateKey.StencilPresetDisabled)
+                : useStencil
                 ? RenderStateKey.Create(
                     matInst.RenderState.CullMode,
                     matInst.RenderState.BlendMode,
@@ -1377,7 +1390,7 @@ internal sealed class GeometryPassDispatcher : IDisposable
                 {
                     BoneCount = boneCount,
                     Morph0 = morph0,
-                    DrawFlags = matInst.DrawFlags,
+                    DrawFlags = matInst.DrawFlags | ((uint)inst.ResolveDomain(matInst) << 16),
                     Reserved = activeMorphCount,
                     MorphTargetCount = gpuMesh.MorphTargetCount,
                     MorphVertexCount = gpuMesh.MorphVertexCount,

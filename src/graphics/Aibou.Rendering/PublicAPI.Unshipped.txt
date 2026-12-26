@@ -2948,3 +2948,83 @@ Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuRefits.get -> int
 Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuRefits.init -> void
 Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuHistoryFrames.get -> uint
 Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuHistoryFrames.init -> void
+Aibou.Rendering.Authoring.AibouMaterialAttribute
+Aibou.Rendering.Authoring.AibouMaterialAttribute.AibouMaterialAttribute() -> void
+Aibou.Rendering.Authoring.IMaterialParameters
+Aibou.Rendering.Authoring.IMaterialParameters.WriteParameters(Aibou.Rendering.Authoring.MaterialWriter! writer) -> void
+Aibou.Rendering.Authoring.IMaterialSurface
+Aibou.Rendering.Authoring.IMaterialSurface.Evaluate(Aibou.Rendering.Authoring.SurfaceInput input) -> Aibou.Rendering.Authoring.Surface
+Aibou.Rendering.Authoring.Material
+Aibou.Rendering.Authoring.Material<T>
+Aibou.Rendering.Authoring.Material<T>.Build(Aibou.Content.IContentManager! content, int width, int height, Aibou.Content.Assets.MaterialBlendMode blend = Aibou.Content.Assets.MaterialBlendMode.Opaque, float alphaCutoff = 0, string? shaderTemplate = null, bool doubleSided = false) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
+Aibou.Rendering.Authoring.Material<T>.Derive(string! name, System.Func<T, T>! overrides) -> Aibou.Rendering.Authoring.Material<T>!
+Aibou.Rendering.Authoring.Material<T>.Evaluate(Aibou.Rendering.Authoring.SurfaceInput input) -> Aibou.Rendering.Authoring.Surface
+Aibou.Rendering.Authoring.Material<T>.Layer(System.Func<T, Aibou.Rendering.Authoring.SurfaceInput, Aibou.Rendering.Authoring.Surface, Aibou.Rendering.Authoring.Surface>! function) -> Aibou.Rendering.Authoring.Material<T>!
+Aibou.Rendering.Authoring.Material<T>.Layer(System.Func<T, Aibou.Rendering.Authoring.SurfaceInput, Aibou.Rendering.Authoring.Surface>! function, System.Func<T, Aibou.Rendering.Authoring.SurfaceInput, float>! mask) -> Aibou.Rendering.Authoring.Material<T>!
+Aibou.Rendering.Authoring.Material<T>.Name.get -> string!
+Aibou.Rendering.Authoring.Material<T>.Parameters.get -> T
+Aibou.Rendering.Authoring.MaterialBuffer<T>
+Aibou.Rendering.Authoring.MaterialBuffer<T>.Data.get -> System.ReadOnlySpan<T>
+Aibou.Rendering.Authoring.MaterialBuffer<T>.MaterialBuffer() -> void
+Aibou.Rendering.Authoring.MaterialBuffer<T>.MaterialBuffer(System.ReadOnlySpan<T> source) -> void
+Aibou.Rendering.Authoring.MaterialResources
+Aibou.Rendering.Authoring.MaterialResources.Bindings
+Aibou.Rendering.Authoring.MaterialSampler
+Aibou.Rendering.Authoring.MaterialSampler.Clamp.get -> bool
+Aibou.Rendering.Authoring.MaterialSampler.Clamp.init -> void
+Aibou.Rendering.Authoring.MaterialSampler.MaterialSampler() -> void
+Aibou.Rendering.Authoring.MaterialSampler.Point.get -> bool
+Aibou.Rendering.Authoring.MaterialSampler.Point.init -> void
+Aibou.Rendering.Authoring.MaterialWriter
+Aibou.Rendering.Authoring.MaterialWriter.Bind(Aibou.Rendering.RenderScene! scene, uint instanceId, string! row = "custom3") -> bool
+Aibou.Rendering.Authoring.MaterialWriter.Bytes.get -> System.ReadOnlySpan<byte>
+Aibou.Rendering.Authoring.MaterialWriter.Dispose() -> void
+Aibou.Rendering.Authoring.MaterialWriter.Index.get -> uint
+Aibou.Rendering.Authoring.MaterialWriter.Write(string! name, int offset, Aibou.Rendering.Authoring.MaterialSampler value) -> void
+Aibou.Rendering.Authoring.MaterialWriter.Write(string! name, int offset, Aibou.Rendering.Authoring.Texture2D value) -> void
+Aibou.Rendering.Authoring.MaterialWriter.Write<T>(string! name, int offset, Aibou.Rendering.Authoring.MaterialBuffer<T> value) -> void
+Aibou.Rendering.Authoring.MaterialWriter.Write<T>(string! name, int offset, T value) -> void
+Aibou.Rendering.Authoring.Surface
+Aibou.Rendering.Authoring.Surface.BaseColor.get -> System.Numerics.Vector4
+Aibou.Rendering.Authoring.Surface.BaseColor.init -> void
+Aibou.Rendering.Authoring.Surface.Emissive.get -> System.Numerics.Vector3
+Aibou.Rendering.Authoring.Surface.Emissive.init -> void
+Aibou.Rendering.Authoring.Surface.Metallic.get -> float
+Aibou.Rendering.Authoring.Surface.Metallic.init -> void
+Aibou.Rendering.Authoring.Surface.Normal.get -> System.Numerics.Vector3
+Aibou.Rendering.Authoring.Surface.Normal.init -> void
+Aibou.Rendering.Authoring.Surface.Roughness.get -> float
+Aibou.Rendering.Authoring.Surface.Roughness.init -> void
+Aibou.Rendering.Authoring.Surface.Surface() -> void
+Aibou.Rendering.Authoring.SurfaceInput
+Aibou.Rendering.Authoring.SurfaceInput.SurfaceInput() -> void
+Aibou.Rendering.Authoring.SurfaceInput.UV.get -> System.Numerics.Vector2
+Aibou.Rendering.Authoring.SurfaceInput.UV.init -> void
+Aibou.Rendering.Authoring.Texture2D
+Aibou.Rendering.Authoring.Texture2D.Sample(System.Numerics.Vector2 uv, Aibou.Rendering.Authoring.MaterialSampler sampler = default(Aibou.Rendering.Authoring.MaterialSampler)) -> System.Numerics.Vector4
+Aibou.Rendering.Authoring.Texture2D.Texture2D() -> void
+Aibou.Rendering.Authoring.Texture2D.Texture2D(Aibou.Content.IContentManager! content, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle) -> void
+Aibou.Rendering.Domains.MaterialDomainDraws
+Aibou.Rendering.Domains.MaterialDomainDraws.AddCanvas(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Numerics.Vector2 topLeft, System.Numerics.Vector2 size) -> uint
+Aibou.Rendering.Domains.MaterialDomainDraws.AddDecal(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Numerics.Matrix4x4 boxToWorld) -> uint
+Aibou.Rendering.Domains.MaterialDomainDraws.AddParticle(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Numerics.Vector3 center, System.Numerics.Vector2 size) -> uint
+Aibou.Rendering.Domains.MaterialDomainDraws.AddVolume(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Numerics.Matrix4x4 boxToWorld) -> uint
+Aibou.Rendering.Domains.MaterialDomainDraws.MaterialDomainDraws(Aibou.Rendering.RendererSubsystem! renderer, Aibou.Content.IContentManager! content) -> void
+static Aibou.Rendering.Authoring.Material.Create<T>(string! name, T parameters) -> Aibou.Rendering.Authoring.Material<T>!
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialLinearClamp(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rhi.RhiBindingSamplerType sampler) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialLinearWrap(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rhi.RhiBindingSamplerType sampler) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialPointClamp(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rhi.RhiBindingSamplerType sampler) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialPointWrap(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rhi.RhiBindingSamplerType sampler) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetParameterRows(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rhi.RhiBufferHandle buffer, ulong offsetBytes = 0) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetParameterTextures(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rhi.RhiBufferHandle buffer, ulong offsetBytes = 0) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Contract.get -> Aibou.Shaders.Contracts.ShaderContract!
+static Aibou.Rendering.Authoring.MaterialResources.Module.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Rendering.Authoring.MaterialResources.ReadBufferRow(uint block, int offset, uint row) -> Aibou.Shaders.Float4
+static Aibou.Rendering.Authoring.MaterialResources.ReadRow(uint block, int offset) -> Aibou.Shaders.Float4
+static Aibou.Rendering.Authoring.MaterialResources.SampleTexture(uint block, int textureOffset, int samplerOffset, Aibou.Shaders.Float2 uv, float lod) -> Aibou.Shaders.Float4
+static Aibou.Rendering.Authoring.MaterialWriter.Upload<T>(Aibou.Rhi.IRhiDevice! device, in T parameters) -> Aibou.Rendering.Authoring.MaterialWriter!
+static Aibou.Rendering.Authoring.Surface.Blend(Aibou.Rendering.Authoring.Surface a, Aibou.Rendering.Authoring.Surface b, float mask) -> Aibou.Rendering.Authoring.Surface
+static Aibou.Rendering.Domains.MaterialDomainDraws.CreateGraph(string! name, Aibou.Rhi.Shaders.Graph.MaterialDomain domain) -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
+Aibou.Rendering.Authoring.SurfaceInput.SurfaceInput(System.Numerics.Vector2 UV) -> void
+Aibou.Rendering.Authoring.Surface.Surface(System.Numerics.Vector4 BaseColor, float Metallic = 0, float Roughness = 0.8, System.Numerics.Vector3 Normal = default(System.Numerics.Vector3), System.Numerics.Vector3 Emissive = default(System.Numerics.Vector3)) -> void
+Aibou.Rendering.Authoring.MaterialSampler.MaterialSampler(bool Clamp = false, bool Point = false) -> void
