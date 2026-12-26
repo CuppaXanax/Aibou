@@ -205,14 +205,17 @@ internal static partial class RaySurfaceModule
         si.ObjectIndex = drawConst.ObjectIndex;
 
         SurfaceOutput s = DefaultSurfaceOutput(si);
-        Float3 texel = DecodeSrgb(baseTexel.xyz);
+        // Keep the identity texel exact: WARP can return zero for pow(1, 2.2) inside a ray-query loop.
+        Float3 texel = drawConst.BaseTex == InvalidTextureIndex ? new Float3(1.0f) : DecodeSrgb(baseTexel.xyz);
         Float4 metalRough = AibouSampleMetalRoughTexture(uv);
         s.BaseColor = texel * drawConst.BaseColor.xyz;
         s.Alpha = alpha;
         s.Metallic = Saturate(drawConst.Surface.x * metalRough.z);
         s.Roughness = Clamp(drawConst.Surface.y * metalRough.y, 0.04f, 1.0f);
         s.Occlusion = Saturate(drawConst.Surface.w);
-        s.Emissive = drawConst.EmissiveCutoff.xyz * DecodeSrgb(AibouSampleEmissiveTexture(uv).xyz);
+        Float3 emissiveTexel = drawConst.EmissiveTex == InvalidTextureIndex
+            ? new Float3(1.0f) : DecodeSrgb(AibouSampleEmissiveTexture(uv).xyz);
+        s.Emissive = drawConst.EmissiveCutoff.xyz * emissiveTexel;
         s.ShadeColor = drawConst.ShadeColor.xyz * texel;
         s.RimColor = drawConst.RimColor.xyz * metalRough.y;
         if ((flags & NormalMapFlag) != 0u && drawConst.NormalTex != InvalidTextureIndex)
