@@ -117,7 +117,9 @@ internal static partial class PathTraceShader
 
             uint tileWidth = (Constants.Width + 7u) / 8u;
             uint tileIndex = (x / 8u) + (y / 8u) * tileWidth;
-            bool sampleThisTile = (tileIndex & 3u) == (Constants.FrameNumber & 3u);
+            // Keep refining converged tiles at a lower rate without starving any tile.
+            uint refreshMask = previousColor.w >= 32.0f ? 15u : 3u;
+            bool sampleThisTile = (tileIndex & refreshMask) == (Constants.FrameNumber & refreshMask);
             if (!sampleThisTile)
             {
                 if (previousColor.w > 0.0f && !historyOccluded)
@@ -321,7 +323,10 @@ internal static partial class PathTraceShader
             {
                 firstRoughness = roughness;
             }
-            else if (roughness >= 0.45f && Constants.RadianceCacheReadIndex != InvalidCacheDescriptorIndex)
+            // Cached direct light and screen radiance are previews, not full path samples.
+            // Accumulate complete paths when the camera is stationary.
+            else if (Constants.AlternateSampling == 0u && roughness >= 0.45f &&
+                Constants.RadianceCacheReadIndex != InvalidCacheDescriptorIndex)
             {
                 uint cacheCascade = SelectCascade(position, cameraPosition);
                 uint cacheBase = HashCacheCell(position, normal, cacheCascade);
@@ -522,7 +527,8 @@ internal static partial class PathTraceShader
                 }
             }
 
-            if (bounce > 0u &&
+            // Warm the moving-view cache sparsely even while refining a still view.
+            if (bounce > 0u && (Constants.AlternateSampling == 0u || (seed & 15u) == 0u) &&
                 roughness >= 0.45f &&
                 Constants.RadianceCacheStagingIndex != InvalidCacheDescriptorIndex)
             {
@@ -580,6 +586,7 @@ internal static partial class PathTraceShader
             // Screen-space trace on bounce 0 for glossy/near-field reflections; falls back to offscreen GPU trace on miss.
             if (bounce == 0u &&
                 Constants.CameraDriven != 0u &&
+                (Constants.AlternateSampling == 0u || debugMode == 9u) &&
                 Constants.HistoryCount > 0u &&
                 !invalidatePreviousHistory &&
                 roughness <= 0.65f)
@@ -664,6 +671,8 @@ internal static partial class PathTraceShader
             UInt2 coord = outputCoordinate;
             Float3 resolved = radiance;
             float previousSampleCount = 0.0f;
+            float capHistory = Constants.AlternateSampling != 0u
+                ? 32.0f : Lerp(8.0f, 32.0f, Saturate(firstRoughness * 2.0f));
             if (Constants.HistoryCount > 0u && !invalidatePreviousHistory)
             {
                 Int3 previousLoadCoordinate = new Int3((int)x, (int)y, 0);
@@ -701,14 +710,12 @@ internal static partial class PathTraceShader
                     if (previousColor.w > 0.0f)
                     {
                         previousSampleCount = previousColor.w;
-                        float maxHistory = Lerp(8.0f, 32.0f, Saturate(firstRoughness * 2.0f));
-                        float currentWeight = 1.0f / Min(previousSampleCount + 1.0f, maxHistory);
+                        float currentWeight = 1.0f / Min(previousSampleCount + 1.0f, capHistory);
                         resolved = Lerp(previousColor.xyz, resolved, currentWeight);
                     }
                 }
             }
 
-            float capHistory = Lerp(8.0f, 32.0f, Saturate(firstRoughness * 2.0f));
             float nextSampleCount = Min(previousSampleCount + 1.0f, capHistory);
             Float3 outputColor = resolved;
             if (debugMode == 4u || debugMode == 6u || debugMode == 10u)

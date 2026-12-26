@@ -133,6 +133,11 @@ internal sealed class AnimatedGpuPortraitFixture : IDeformationProvider
             Scalars = { [MaterialParameterNames.Roughness] = 0.90f, [MaterialParameterNames.Metallic] = 0f }
         };
 
+        var faceMap = content.RegisterTexture(BuildPortraitMap(eyes: false));
+        physicalSkin.Textures[MaterialParameterNames.BaseColor] = faceMap;
+        stylizedSkin.Textures[MaterialParameterNames.BaseColor] = faceMap;
+        stylizedSkinNoOutline.Textures[MaterialParameterNames.BaseColor] = faceMap;
+        eyeMat.Textures[MaterialParameterNames.BaseColor] = content.RegisterTexture(BuildPortraitMap(eyes: true));
         PhysicalSkinMaterial = content.RegisterMaterial(physicalSkin);
         StylizedMToonMaterial = content.RegisterMaterial(stylizedSkin);
         StylizedMToonNoOutlineMaterial = content.RegisterMaterial(stylizedSkinNoOutline);
@@ -191,8 +196,8 @@ internal sealed class AnimatedGpuPortraitFixture : IDeformationProvider
 
     private static AibouMesh BuildMorphedHeadMesh()
     {
-        const int rings = 20;
-        const int slices = 28;
+        const int rings = 32;
+        const int slices = 48;
         int vertCount = (rings + 1) * (slices + 1);
         var vertices = new AibouVertex[vertCount];
         var jawDelta = new Vector3[vertCount];
@@ -276,10 +281,50 @@ internal sealed class AnimatedGpuPortraitFixture : IDeformationProvider
         };
     }
 
+    private static AibouTexture BuildPortraitMap(bool eyes)
+    {
+        const int width = 512;
+        const int height = 256;
+        byte[] pixels = new byte[width * height * 4];
+        for (int y = 0; y < height; y++)
+        {
+            float theta = (y + 0.5f) * MathF.PI / height;
+            for (int x = 0; x < width; x++)
+            {
+                float phi = (x + 0.5f) * MathF.Tau / width;
+                float u = MathF.Sin(theta) * MathF.Cos(phi);
+                float v = MathF.Cos(theta);
+                float z = MathF.Sin(theta) * MathF.Sin(phi);
+                float brow = (MathF.Abs(u) - 0.36f) / 0.21f;
+                float smile = u / 0.38f;
+                int rgb = 0xffffff;
+                if (eyes)
+                {
+                    rgb = z > 0.93f ? 0x101322 : z > 0.72f ? 0x379ca6 : 0xffffff;
+                }
+                else if (v > 0.42f + 0.23f * z ||
+                    (z > 0.4f && MathF.Abs(brow) < 1f && MathF.Abs(v - 0.39f + 0.06f * brow * brow) < 0.035f))
+                {
+                    rgb = 0x432a20;
+                }
+                else if (z > 0.4f && MathF.Abs(smile) < 1f && MathF.Abs(v + 0.4f - 0.12f * smile * smile) < 0.045f)
+                {
+                    rgb = 0x71192a;
+                }
+                int index = (y * width + x) * 4;
+                pixels[index] = (byte)(rgb >> 16);
+                pixels[index + 1] = (byte)((rgb >> 8) & 255);
+                pixels[index + 2] = (byte)(rgb & 255);
+                pixels[index + 3] = 255;
+            }
+        }
+        return new AibouTexture { Width = width, Height = height, RgbaPixels = pixels };
+    }
+
     private static AibouMesh BuildEyeMesh()
     {
-        const int rings = 10;
-        const int slices = 14;
+        const int rings = 32;
+        const int slices = 48;
         int vertsPerEye = (rings + 1) * (slices + 1);
         var vertices = new AibouVertex[vertsPerEye * 2];
         var indices = new uint[rings * slices * 6 * 2];
@@ -345,11 +390,11 @@ internal sealed class AnimatedGpuPortraitFixture : IDeformationProvider
 
     private static AibouGroom BuildPortraitGroom()
     {
-        var strands = new GroomStrand[12];
+        var strands = new GroomStrand[32];
         for (int i = 0; i < strands.Length; i++)
         {
             float angle = -1.15f + (2.30f * i / (strands.Length - 1));
-            Vector3 root = new(MathF.Sin(angle) * 0.135f, 1.795f, MathF.Cos(angle) * 0.125f);
+            Vector3 root = new(MathF.Sin(angle) * 0.08f, 1.785f - 0.04f * angle * angle, MathF.Cos(angle) * 0.045f);
             strands[i] = new GroomStrand
             {
                 ClumpId = i / 3,
@@ -360,8 +405,8 @@ internal sealed class AnimatedGpuPortraitFixture : IDeformationProvider
                 ControlPoints =
                 [
                     root,
-                    root + new Vector3(MathF.Sin(angle) * 0.02f, -0.05f, 0.025f),
-                    root + new Vector3(MathF.Sin(angle) * 0.03f, -0.11f, 0.015f)
+                    root + new Vector3(MathF.Sin(angle) * 0.035f, -0.015f, 0.053f),
+                    root + new Vector3(MathF.Sin(angle) * 0.052f + 0.015f, -0.07f, 0.087f * MathF.Cos(angle))
                 ]
             };
         }
@@ -370,7 +415,7 @@ internal sealed class AnimatedGpuPortraitFixture : IDeformationProvider
         for (int i = 0; i < cards.Length; i++)
         {
             float angle = -0.95f + (1.90f * i / (cards.Length - 1));
-            Vector3 root = new(MathF.Sin(angle) * 0.125f, 1.785f, MathF.Cos(angle) * 0.115f);
+            Vector3 root = new(MathF.Sin(angle) * 0.105f, 1.775f - 0.05f * angle * angle, MathF.Cos(angle) * 0.08f);
             Vector3 normal = Vector3.Normalize(new Vector3(MathF.Sin(angle), 0.15f, MathF.Cos(angle)));
             cards[i] = new GroomCard
             {
@@ -381,8 +426,8 @@ internal sealed class AnimatedGpuPortraitFixture : IDeformationProvider
                 CenterLine =
                 [
                     root,
-                    root + new Vector3(MathF.Sin(angle) * 0.015f, -0.06f, 0.015f),
-                    root + new Vector3(MathF.Sin(angle) * 0.020f, -0.12f, 0.010f)
+                    root + new Vector3(MathF.Sin(angle) * 0.015f, -0.025f, 0.035f),
+                    root + new Vector3(MathF.Sin(angle) * 0.020f, -0.065f, 0.05f)
                 ],
                 Normals = [normal, normal, normal]
             };

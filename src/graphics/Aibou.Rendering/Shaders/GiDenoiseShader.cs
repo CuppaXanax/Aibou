@@ -52,7 +52,12 @@ internal static partial class GiDenoiseShader
 
         Int3 centerCoord = new Int3((int)x, (int)y, 0);
         Float4 centerColor = Input.Load(centerCoord);
-        if (Constants.DebugMode != 0u || centerColor.w <= 0.0f)
+        if (centerColor.w <= 0.0f)
+        {
+            // No traced receiver: preserve the raster result.
+            return;
+        }
+        if (Constants.DebugMode != 0u)
         {
             Output.Store(new UInt2(x, y), new Float4(centerColor.xyz, 1.0f));
             return;
@@ -75,7 +80,10 @@ internal static partial class GiDenoiseShader
 
         float centerDepth = centerNormalDepth.w;
         float centerLum = Luminance(centerColor.xyz);
+        bool settled = centerColor.w >= 32.0f;
         float depthSigma = Max(0.02f, centerDepth * 0.03f);
+        // Early path samples are too sparse for a tight luminance rejection test.
+        float confidence = Saturate((centerColor.w - 1.0f) / 15.0f);
         float lumSigma = Max(0.15f, centerLum * 0.35f);
         int step = (int)Max(Constants.StepSize, 1u);
         int maxX = (int)Constants.Width - 1;
@@ -88,7 +96,7 @@ internal static partial class GiDenoiseShader
         {
             for (int dx = -1; dx <= 1; dx++)
             {
-                if (dx == 0 && dy == 0)
+                if ((dx == 0 && dy == 0) || (settled && dx != 0 && dy != 0))
                 {
                     continue;
                 }
@@ -99,6 +107,20 @@ internal static partial class GiDenoiseShader
                 Float4 sampleGeom = HistoryGeometry.Load(sampleCoord);
                 if (sampleGeom.w < 0.0f)
                 {
+                    continue;
+                }
+
+                // A settled pixel only needs a small same-triangle reconstruction filter.
+                if (settled)
+                {
+                    if (sampleGeom.w == centerGeom.w)
+                    {
+                        Float4 neighbor = Input.Load(sampleCoord);
+                        float delta = (Luminance(neighbor.xyz) - centerLum) / lumSigma;
+                        float tap = 1.0f / (1.0f + delta * delta);
+                        sum += neighbor.xyz * tap;
+                        weightSum += tap;
+                    }
                     continue;
                 }
 
@@ -127,7 +149,7 @@ internal static partial class GiDenoiseShader
 
                 Float4 sampleColor = Input.Load(sampleCoord);
                 float sampleLum = Luminance(sampleColor.xyz);
-                float wLum = Exp(-Abs(centerLum - sampleLum) / lumSigma);
+                float wLum = Lerp(1.0f, Exp(-Abs(centerLum - sampleLum) / lumSigma), confidence);
 
                 float kernel = (dx == 0 || dy == 0) ? 0.5f : 0.25f;
                 float weight = kernel * wDepth * wNormal * wLum;

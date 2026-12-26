@@ -13,6 +13,7 @@ internal sealed class GpuPathIntegrator : IDisposable
     private const uint VertexStride = 3u * sizeof(float);
     private const uint GroupSize = 8u;
     private const int RootConstantWordCount = 32;
+    private const uint ComputeUav0 = 5u;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RootConstants
@@ -65,6 +66,7 @@ internal sealed class GpuPathIntegrator : IDisposable
     private readonly RhiBufferHandle _vertexBuffer;
     private readonly RhiBufferHandle _indexBuffer;
     private readonly RhiBufferHandle _dataBuffer;
+    private readonly RhiBufferHandle _unusedCacheClaims;
     private readonly RhiTextureHandle _resultTexture;
     private readonly RhiPipelineHandle _pipeline;
     private readonly RhiAccelerationStructureHandle _tlas;
@@ -129,6 +131,7 @@ internal sealed class GpuPathIntegrator : IDisposable
         RhiBufferHandle vertexBuffer = RhiBufferHandle.Invalid;
         RhiBufferHandle indexBuffer = RhiBufferHandle.Invalid;
         RhiBufferHandle dataBuffer = RhiBufferHandle.Invalid;
+        RhiBufferHandle unusedCacheClaims = RhiBufferHandle.Invalid;
         RhiTextureHandle resultTexture = RhiTextureHandle.Invalid;
         RhiPipelineHandle pipeline = RhiPipelineHandle.Invalid;
         RhiAccelerationStructureHandle tlas = RhiAccelerationStructureHandle.Invalid;
@@ -162,6 +165,11 @@ internal sealed class GpuPathIntegrator : IDisposable
                 16u,
                 "AibouPathTraceData"));
             device.UploadBufferData<Vector4>(dataBuffer, _data.AsSpan(0, _inputDataOffset));
+            // Reference rays disable the cache via constants, but the shared shader
+            // still statically uses u0 and requires a valid descriptor.
+            unusedCacheClaims = device.CreateBuffer(new RhiBufferDesc(
+                sizeof(uint), RhiBufferUsage.UnorderedAccess, RhiHeapType.Default,
+                sizeof(uint), "AibouPathTraceUnusedCacheClaims"));
 
             tlas = rayTracing.CreateTopLevelAS(1u);
             if (_triangles.Length > 0)
@@ -183,6 +191,7 @@ internal sealed class GpuPathIntegrator : IDisposable
             _vertexBuffer = vertexBuffer;
             _indexBuffer = indexBuffer;
             _dataBuffer = dataBuffer;
+            _unusedCacheClaims = unusedCacheClaims;
             _resultTexture = resultTexture;
             _pipeline = pipeline;
             _tlas = tlas;
@@ -205,6 +214,10 @@ internal sealed class GpuPathIntegrator : IDisposable
             if (resultTexture.IsValid)
             {
                 device.DestroyTexture(resultTexture);
+            }
+            if (unusedCacheClaims.IsValid)
+            {
+                device.DestroyBuffer(unusedCacheClaims);
             }
             if (dataBuffer.IsValid)
             {
@@ -284,6 +297,7 @@ internal sealed class GpuPathIntegrator : IDisposable
             commandList.ResourceBarrier(_barrier);
             commandList.SetPipeline(_pipeline);
             commandList.SetRootConstants(0u, _rootConstantScratch);
+            commandList.SetUnorderedAccessBuffer(ComputeUav0, _unusedCacheClaims);
             commandList.Dispatch(
                 (_width + GroupSize - 1u) / GroupSize,
                 (_height + GroupSize - 1u) / GroupSize,
@@ -419,6 +433,10 @@ internal sealed class GpuPathIntegrator : IDisposable
         if (_resultTexture.IsValid)
         {
             _device.DestroyTexture(_resultTexture);
+        }
+        if (_unusedCacheClaims.IsValid)
+        {
+            _device.DestroyBuffer(_unusedCacheClaims);
         }
         if (_dataBuffer.IsValid)
         {

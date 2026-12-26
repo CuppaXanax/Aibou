@@ -92,7 +92,7 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
 
         // World-space anatomical region anchors projected to screen-space sampling patches
         Vector3 skinCheekRestWorld = new(0.0f, 1.60f, 0.14f);
-        Vector3 hairCrownRestWorld = new(0.0f, 1.79f, 0.12f);
+        Vector3 hairCrownRestWorld = new(0.0f, 1.75f, 0.115f);
         Vector3 jawRestWorld = new(0.0f, 1.50f, 0.12f);
         (int X, int Y) skinCheekPx = ProjectToPixel(skinCheekRestWorld, viewProj);
         (int X, int Y) eyeLeftPx = ProjectToPixel(new Vector3(-0.048f, 1.645f, 0.155f), viewProj);
@@ -236,8 +236,8 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
             Half[] backlightCapture = PrismGpuFixture.Capture(renderer, host).ToArray();
             AssertAllFinite(backlightCapture);
 
-            Vector3 backlitHairRgb = SampleRegionMeanRgb(backlightCapture, hairCrownPx.X, hairCrownPx.Y, radius: 3);
-            Vector3 backlitSkinRgb = SampleRegionMeanRgb(backlightCapture, skinCheekPx.X, skinCheekPx.Y, radius: 3);
+            Vector3 backlitHairRgb = SampleRegionMeanRgb(backlightCapture, hairCurrentPx.X, hairCurrentPx.Y, radius: 3);
+            Vector3 backlitSkinRgb = SampleRegionMeanRgb(backlightCapture, cheekCurrentPx.X, cheekCurrentPx.Y, radius: 3);
             Assert.True(Luminance(backlitHairRgb) + Luminance(backlitSkinRgb) > 0.0005f,
                 $"{backend} backlit portrait must exhibit finite transmission/rim response on hair/skin.");
 
@@ -249,8 +249,8 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
             Half[] outdoorCapture = PrismGpuFixture.Capture(renderer, host).ToArray();
             AssertAllFinite(outdoorCapture);
 
-            Vector3 outdoorSkinRgb = SampleRegionMeanRgb(outdoorCapture, skinCheekPx.X, skinCheekPx.Y, radius: 3);
-            Vector3 outdoorHairRgb = SampleRegionMeanRgb(outdoorCapture, hairCrownPx.X, hairCrownPx.Y, radius: 3);
+            Vector3 outdoorSkinRgb = SampleRegionMeanRgb(outdoorCapture, cheekCurrentPx.X, cheekCurrentPx.Y, radius: 3);
+            Vector3 outdoorHairRgb = SampleRegionMeanRgb(outdoorCapture, hairCurrentPx.X, hairCurrentPx.Y, radius: 3);
             Assert.True(Luminance(outdoorSkinRgb) > Luminance(skinRgb) * 0.95f ||
                         Luminance(outdoorHairRgb) > Luminance(hairRgb),
                 $"{backend} outdoor sky IBL must lift local portrait lighting.");
@@ -306,6 +306,8 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
                 $"cheekMv={actualCheekMv} (expected={expectedCheekMv}, stationary={stationaryCheekMv}, held={heldCheekMv}, bg={animatedBackdropMv}), " +
                 $"outlineRimPixels={silhouetteOutlinePixels}.");
             output.WriteLine(metricsSummary);
+            Assert.Equal(0L, perf.TotalAllocatedBytes);
+            Assert.Equal(0L, perf.SteadyPipelineMisses);
 
             // 7. Opt-in labeled multi-shot PNG contact sheet via AIBOU_CREATIVE_CAPTURES (consistent exposure)
             string? captureDir = Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES");
@@ -323,7 +325,7 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
                         ("5 STYLIZED MTOON", stylizedCapture),
                         ("6 MTOON NO OUTLINE", stylizedNoOutlineCapture)
                     ],
-                    exposureScale: 1.0f);
+                    exposureScale: 0.08f);
                 File.WriteAllText(
                     Path.Combine(captureDir, $"character-portrait-metrics-{backend}.txt"),
                     metricsSummary + Environment.NewLine);

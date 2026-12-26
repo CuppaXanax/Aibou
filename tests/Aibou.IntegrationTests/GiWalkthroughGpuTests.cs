@@ -4,6 +4,7 @@ using Aibou.Content.Assets;
 using Aibou.Core.Deformation;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
+using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.Baking;
 using Aibou.Rendering.Dynamic;
@@ -52,6 +53,29 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
         IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
 
+        void SaveShot(string shot)
+        {
+            if (Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES") is not { Length: > 0 } directory)
+            {
+                return;
+            }
+            Directory.CreateDirectory(directory);
+            var display = new PhysicalImagingSettings { ExposureSource = PhysicalExposureSource.Legacy };
+            void Write(string suffix)
+            {
+                byte[] pixels = display.TransformForPng(renderer.CapturedHdrRgba.Span, (int)Width, (int)Height);
+                new GameTestFrameCapture(Width, Height, pixels).SavePng(Path.Combine(directory,
+                    $"gi-{backend}-{(forceComputeTraversal ? "compute" : "ray")}-{shot}{suffix}.png"));
+            }
+            Write("");
+            host.RunFrames(119);
+            renderer.RequestHdrCapture();
+            host.RunFrames(1);
+            device.WaitIdle();
+            AssertAllHdrFiniteNonNegative(renderer.CapturedHdrRgba.Span);
+            Write("-settled");
+        }
+
         if (!forceComputeTraversal && !device.Capabilities.SupportsRayTracing)
         {
             throw Xunit.Sdk.SkipException.ForSkip($"{backend} device has no hardware ray-query support.");
@@ -80,7 +104,8 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
         scene.AddInstance(boxMesh, plasterMat, Matrix4x4.CreateScale(2f, 3f, 0.2f) * Matrix4x4.CreateTranslation(-2f, 1.5f, 3f));
         scene.AddInstance(boxMesh, plasterMat, Matrix4x4.CreateScale(2f, 3f, 0.2f) * Matrix4x4.CreateTranslation(2f, 1.5f, 3f));
         Matrix4x4 doorClosedXf = Matrix4x4.CreateScale(2f, 3f, 0.2f) * Matrix4x4.CreateTranslation(0f, 1.5f, 3f);
-        Matrix4x4 doorOpenXf = Matrix4x4.CreateScale(2f, 3f, 0.2f) * Matrix4x4.CreateTranslation(2.6f, 1.5f, 3f);
+        // Slide outside the wall rather than leaving two coplanar, differently shaded faces.
+        Matrix4x4 doorOpenXf = Matrix4x4.CreateScale(2f, 3f, 0.2f) * Matrix4x4.CreateTranslation(2.6f, 1.5f, 3.25f);
         Matrix4x4 lampXf = Matrix4x4.CreateScale(0.4f, 0.2f, 0.4f) * Matrix4x4.CreateTranslation(0f, 2.7f, 0f);
         uint doorInstance = scene.AddInstance(boxMesh, doorMat, doorClosedXf);
         uint lampInstance = scene.AddInstance(boxMesh, lampOffMat, lampXf);
@@ -114,6 +139,7 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
             Assert.True(lighting.GpuHistoryAvailable);
             Assert.True(lighting.GpuResidentBytes >= 1_638_400UL, "Phase-separated GPU radiance cache (1.56 MB) must be resident.");
             float closedLuma = MeanHdrLuminance(renderer.CapturedHdrRgba.Span);
+            SaveShot("closed");
 
             // 2. Open door: sunlight enters and bounces across interior walls & glossy floor.
             Assert.True(scene.TeleportInstance(doorInstance, doorOpenXf));
@@ -122,6 +148,7 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
             host.RunFrames(1);
             device.WaitIdle();
             float openLuma = MeanHdrLuminance(renderer.CapturedHdrRgba.Span);
+            SaveShot("open");
             Assert.True(openLuma > closedLuma, $"Opening the door must brighten interior GI: closed={closedLuma:F4}, open={openLuma:F4}");
 
             // 3. Emissive lamp edit with closed door: turning on lamp illuminates interior.
@@ -133,6 +160,7 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
             host.RunFrames(1);
             device.WaitIdle();
             float lampLuma = MeanHdrLuminance(renderer.CapturedHdrRgba.Span);
+            SaveShot("lamp");
             Assert.True(lampLuma > closedLuma, $"Emissive lamp edit must brighten closed room: closed={closedLuma:F4}, lamp={lampLuma:F4}");
 
             // 4. Open door + animated character walks outdoors + camera follows outdoors.
@@ -145,6 +173,7 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
             device.WaitIdle();
             AssertAllHdrFiniteNonNegative(renderer.CapturedHdrRgba.Span);
             float outdoorLuma = MeanHdrLuminance(renderer.CapturedHdrRgba.Span);
+            SaveShot("outdoor");
 
             // 5. Steady-state zero-allocation check (pose & scene unchanged).
             host.RunFrames(4);
@@ -157,6 +186,11 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
                 $"{backend} (computeFallback={forceComputeTraversal}): closed={closedLuma:F4}, open={openLuma:F4}, " +
                 $"lamp={lampLuma:F4}, outdoor={outdoorLuma:F4}, gpuResidentBytes={lighting.GpuResidentBytes}, steadyAlloc={steadyAlloc}B");
             Assert.Equal(0L, steadyAlloc);
+            if (device is VulkanRhiDevice vulkan)
+            {
+                device.WaitIdle();
+                Assert.True(vulkan.ValidationErrorCount == 0, string.Join(Environment.NewLine, vulkan.ValidationMessages));
+            }
         }
         finally
         {

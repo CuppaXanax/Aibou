@@ -588,6 +588,32 @@ public sealed class RenderGraphCapacityTests
     }
 
     [Fact]
+    public void ReadbackUpgradeSurvivesRepeatedTransientDeclarations()
+    {
+        using var device = new WebGpuRhiDevice(new());
+        using var graph = new RenderGraph(device);
+        var cmd = new RecordingCommands();
+        var handles = new List<RhiTextureHandle>();
+        RenderGraphResourceId motion = default;
+        graph.AddPass(new Pass("geometry", b =>
+        {
+            motion = b.DeclareTransientTexture("motion", Target);
+            b.UseTexture(motion, RhiResourceState.RenderTarget);
+        }));
+        graph.AddPass(new Pass("capture", b =>
+        {
+            b.RequireTextureUsage(motion, RhiTextureUsage.CopySrc);
+            b.UseTexture(motion, RhiResourceState.CopySource);
+        }, c => handles.Add(c.GetTexture(motion))));
+        for (int frame = 0; frame < 2; frame++)
+        {
+            graph.BeginFrame();
+            graph.CompileAndExecute(cmd, null!, null!, 0, 0);
+        }
+        Assert.Equal(handles[0], handles[1]);
+    }
+
+    [Fact]
     public void PerViewAndHistoryTexturesRemainDedicatedAndInspectable()
     {
         using var device = new WebGpuRhiDevice(new());

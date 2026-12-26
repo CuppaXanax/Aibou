@@ -258,9 +258,14 @@ public sealed class RenderGraph : IDisposable
         RhiTextureHandle handle;
         RhiResourceState initialState;
         var key = new RenderGraphTextureKey(name, _activeViewIndex);
-        if (_transientPool.TryGetValue(key, out var pooled)
-            && pooled.Handle.IsValid
-            && CompatibleTextureDescs(pooled.Desc, effectiveDesc))
+        bool hasPooled = _transientPool.TryGetValue(key, out var pooled) && pooled.Handle.IsValid;
+        // A later pass may have upgraded this attachment for readback on the previous frame.
+        if (hasPooled && (pooled.Desc.Usage & RhiTextureUsage.CopySrc) != 0 &&
+            CompatibleTextureDescs(pooled.Desc, effectiveDesc with { Usage = effectiveDesc.Usage | RhiTextureUsage.CopySrc }))
+        {
+            effectiveDesc = pooled.Desc;
+        }
+        if (hasPooled && CompatibleTextureDescs(pooled.Desc, effectiveDesc))
         {
             handle = pooled.Handle;
             initialState = pooled.LastState;
@@ -504,6 +509,7 @@ public sealed class RenderGraph : IDisposable
         left.Width == right.Width &&
         left.Height == right.Height &&
         left.Format == right.Format &&
+        left.SampleCount == right.SampleCount &&
         left.Usage == right.Usage &&
         left.MipLevels == right.MipLevels &&
         left.ArraySize == right.ArraySize;
@@ -516,6 +522,7 @@ public sealed class RenderGraph : IDisposable
         source.Width == destination.Width &&
         source.Height == destination.Height &&
         source.Format == destination.Format &&
+        source.SampleCount == destination.SampleCount &&
         source.MipLevels == destination.MipLevels &&
         source.ArraySize == destination.ArraySize;
 

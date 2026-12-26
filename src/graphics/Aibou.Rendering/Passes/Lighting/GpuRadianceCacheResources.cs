@@ -87,7 +87,7 @@ internal sealed class GpuRadianceCacheResources : IDisposable
                 TextureWidth,
                 TextureHeight,
                 RhiFormat.R32G32B32A32_Float,
-                RhiTextureUsage.UnorderedAccess | RhiTextureUsage.ShaderResource,
+                RhiTextureUsage.UnorderedAccess | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
                 DebugName: i == 0 ? "DynamicLightingRadianceCacheSnap0" : "DynamicLightingRadianceCacheSnap1"));
             _device.UploadTexture2D(
                 _snapshots[i],
@@ -101,7 +101,7 @@ internal sealed class GpuRadianceCacheResources : IDisposable
             TextureWidth,
             TextureHeight,
             RhiFormat.R32G32B32A32_Float,
-            RhiTextureUsage.UnorderedAccess | RhiTextureUsage.ShaderResource,
+            RhiTextureUsage.UnorderedAccess | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
             DebugName: "DynamicLightingRadianceCacheStaging"));
         _device.UploadTexture2D(
             _staging,

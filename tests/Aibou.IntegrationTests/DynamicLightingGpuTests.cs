@@ -23,6 +23,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
     private const uint Height = 64;
     private const uint ProductionWidth = 1920;
     private const uint ProductionHeight = 1080;
+    private const ulong CameraBytes = 3UL * 16 * 16; // Three frame slots, 16 float4 records each.
     private const uint ReceiverMaterial = 1;
     private const uint ForegroundMaterial = 2;
 
@@ -311,7 +312,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             host.RunFrames(1);
             device.WaitIdle();
             Assert.True(lighting.GpuHistoryAvailable);
-            ulong expectedResidentBytes = (ulong)width * (ulong)height * 48UL + 480UL + 1_638_400UL +
+            ulong expectedResidentBytes = (ulong)width * (ulong)height * 48UL + CameraBytes + 1_638_400UL +
                 ((ulong)referenceScene.Triangles.Length * 9UL + (ulong)referenceScene.Emitters.Length) * 16UL +
                 (ulong)referenceScene.Triangles.Length * 3UL * 16UL;
             Assert.Equal(expectedResidentBytes, lighting.GpuResidentBytes);
@@ -525,7 +526,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
 
             Assert.True(lighting.GpuHistoryAvailable);
             Assert.False(lighting.HistoryAcceptanceCountAvailable);
-            ulong expectedResidentBytes = (ulong)ProductionWidth * ProductionHeight * 48UL + 480UL + 1_638_400UL +
+            ulong expectedResidentBytes = (ulong)ProductionWidth * ProductionHeight * 48UL + CameraBytes + 1_638_400UL +
                 ((ulong)extractedScene.Triangles.Length * 9UL + (ulong)extractedScene.Emitters.Length) * 16UL +
                 (ulong)extractedScene.Triangles.Length * 3UL * 16UL;
             Assert.Equal(expectedResidentBytes, lighting.GpuResidentBytes);
