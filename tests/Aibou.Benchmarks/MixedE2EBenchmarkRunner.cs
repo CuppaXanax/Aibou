@@ -11,6 +11,7 @@ using Aibou.Core.Jobs;
 using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
+using Aibou.Rendering.Shaders;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
@@ -64,7 +65,7 @@ public static class MixedE2EBenchmarkRunner
     {
         Console.WriteLine("=== Aibou True End-to-End Mixed CPU+GPU Benchmark ===");
         Console.WriteLine("Workload: 100k JobScheduler ECS + 5x Seed-san VRM (105 prims) + 10k GPU-Driven Props + Shadows + PostFX");
-        Console.WriteLine($"{"Resolution",-18} | {"CPU avg",8} | {"CPU p99",8} | {"GPU ms",7} | {"FPS",6} | {"Proc Alloc",10} | {"Readback",8}");
+        Console.WriteLine($"{"Resolution",-18} | {"CPU avg",8} | {"CPU p99",8} | {"GPU avg",7} | {"FPS",6} | {"Proc Alloc",10} | {"Readback",8}");
         Console.WriteLine(new string('-', 84));
 
         await RunAtResolutionAsync("1080p (1920x1080)", 1920, 1080);
@@ -266,8 +267,14 @@ public static class MixedE2EBenchmarkRunner
         host.RunFrames(20, 1.0 / 60.0);
         profiler.Reset();
 
+        const int measuredFrames = 60;
+        double gpuSum = 0;
         long allocBefore = GC.GetTotalAllocatedBytes(precise: true);
-        host.RunFrames(60, 1.0 / 60.0);
+        for (int i = 0; i < measuredFrames; i++)
+        {
+            host.RunFrames(1, 1.0 / 60.0);
+            gpuSum += rhi.LastGpuFrameTimeMs;
+        }
         rhi.WaitIdle();
         long procAlloc = GC.GetTotalAllocatedBytes(precise: true) - allocBefore;
 
@@ -275,7 +282,7 @@ public static class MixedE2EBenchmarkRunner
         bool ok = rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), readback, out _, out _);
 
         var s = profiler.ComputeSummary(0);
-        double gpuMs = rhi.LastGpuFrameTimeMs;
+        double gpuMs = gpuSum / measuredFrames;
         double frameMs = System.Math.Max(s.AvgFrameMs, gpuMs);
         double fps = frameMs > 0.0001 ? 1000.0 / frameMs : 0;
 
@@ -305,7 +312,7 @@ public static class MixedE2EBenchmarkRunner
         private RenderGraphResourceId _hdrColor;
         private RenderGraphResourceId _depth;
         private RhiPipelineHandle _clearPso, _cullPso, _drawPso;
-        private RhiBufferHandle _vb, _ib, _allBuf, _visBuf, _argsBuf, _cb;
+        private RhiBufferHandle _vb, _ib, _allBuf, _visBuf, _argsBuf;
         private uint _indexCount;
         private readonly RhiResourceBarrier[] _barriers = new RhiResourceBarrier[2];
         private readonly RhiTextureHandle[] _rt = new RhiTextureHandle[1];
@@ -343,23 +350,11 @@ public static class MixedE2EBenchmarkRunner
             rhi.UploadBufferData<GpuInstanceData>(_allBuf, props);
             _visBuf = rhi.CreateBuffer(new RhiBufferDesc(bytes, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, (uint)Unsafe.SizeOf<GpuInstanceData>()));
             _argsBuf = rhi.CreateBuffer(new RhiBufferDesc(64, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, 20));
-            _cb = rhi.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload));
 
-            var clearCs = GpuDrivenPropsShader.Module.CompileShader(
-                rhi, compiler, GpuDrivenPropsShader.Entries.ClearCS, "E2EClearCS");
-            var cullCs = GpuDrivenPropsShader.Module.CompileShader(
-                rhi, compiler, GpuDrivenPropsShader.Entries.CullCS, "E2ECullCS");
-            var vs = GpuDrivenPropsShader.Module.CompileShader(
-                rhi, compiler, GpuDrivenPropsShader.Entries.PropVS, "E2EPropVS");
-            var ps = GpuDrivenPropsShader.Module.CompileShader(
-                rhi, compiler, GpuDrivenPropsShader.Entries.PropPS, "E2EPropPS");
-
-            _clearPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });
-            _cullPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = cullCs.Bytecode });
-            _drawPso = rhi.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+            _clearPso = ShaderPipelineFactory.CreateCompute(rhi, compiler, GpuDrivenPropsShader.Module, GpuDrivenPropsShader.Programs.Clear);
+            _cullPso = ShaderPipelineFactory.CreateCompute(rhi, compiler, GpuDrivenPropsShader.Module, GpuDrivenPropsShader.Programs.Cull);
+            _drawPso = ShaderPipelineFactory.CreateGraphics(rhi, compiler, GpuDrivenPropsShader.Module, GpuDrivenPropsShader.Programs.Draw, state => state with
             {
-                VertexShaderBytecode = vs.Bytecode,
-                PixelShaderBytecode = ps.Bytecode,
                 VertexLayout =
                 [
                     new("POSITION", 0, RhiVertexFormat.Float3, 0),
@@ -393,7 +388,6 @@ public static class MixedE2EBenchmarkRunner
                 TotalInstances = (uint)instanceCount,
                 IndexCount = _indexCount
             };
-            ctx.Device.UploadBufferData(_cb, MemoryMarshal.CreateReadOnlySpan(ref cb, 1));
 
             if (ctx.FrameIndex > 1)
             {
@@ -403,15 +397,17 @@ public static class MixedE2EBenchmarkRunner
             }
 
             cmd.SetPipeline(_clearPso);
-            cmd.SetConstantBuffer(1, _cb);
-            cmd.SetUnorderedAccessBuffer(6, _argsBuf);
+            cmd.SetShaderConstants(0, 0, MemoryMarshal.Cast<PropCB, uint>(MemoryMarshal.CreateReadOnlySpan(ref cb, 1)));
+            GpuDrivenPropsShader.Bindings.SetDrawArgs(cmd, _argsBuf);
             cmd.Dispatch(1, 1, 1);
+            _barriers[0] = RhiResourceBarrier.Transition(_argsBuf, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess);
+            cmd.ResourceBarrier(_barriers.AsSpan(0, 1));
 
             cmd.SetPipeline(_cullPso);
-            cmd.SetConstantBuffer(1, _cb);
-            cmd.SetShaderResourceBuffer(2, _allBuf);
-            cmd.SetUnorderedAccessBuffer(5, _visBuf);
-            cmd.SetUnorderedAccessBuffer(6, _argsBuf);
+            cmd.SetShaderConstants(0, 0, MemoryMarshal.Cast<PropCB, uint>(MemoryMarshal.CreateReadOnlySpan(ref cb, 1)));
+            GpuDrivenPropsShader.Bindings.SetAllProps(cmd, _allBuf);
+            GpuDrivenPropsShader.Bindings.SetVisibleProps(cmd, _visBuf);
+            GpuDrivenPropsShader.Bindings.SetDrawArgs(cmd, _argsBuf);
             cmd.Dispatch((uint)((instanceCount + 63) / 64), 1, 1);
 
             _barriers[0] = RhiResourceBarrier.Transition(_argsBuf, RhiResourceState.UnorderedAccess, RhiResourceState.IndirectArgument);
@@ -424,8 +420,8 @@ public static class MixedE2EBenchmarkRunner
             cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
 
             cmd.SetPipeline(_drawPso);
-            cmd.SetConstantBuffer(1, _cb);
-            cmd.SetShaderResourceBuffer(2, _visBuf);
+            cmd.SetShaderConstants(0, 0, MemoryMarshal.Cast<PropCB, uint>(MemoryMarshal.CreateReadOnlySpan(ref cb, 1)));
+            GpuDrivenPropsShader.Bindings.SetAllProps(cmd, _visBuf);
             cmd.SetVertexBuffer(0, _vb, (uint)Unsafe.SizeOf<AibouVertex>());
             cmd.SetIndexBuffer(_ib, RhiFormat.R32_UInt);
             cmd.DrawIndexedIndirect(_argsBuf, 1);
@@ -438,7 +434,6 @@ public static class MixedE2EBenchmarkRunner
             rhi.DestroyBuffer(_allBuf);
             rhi.DestroyBuffer(_visBuf);
             rhi.DestroyBuffer(_argsBuf);
-            rhi.DestroyBuffer(_cb);
             rhi.DestroyPipeline(_clearPso);
             rhi.DestroyPipeline(_cullPso);
             rhi.DestroyPipeline(_drawPso);

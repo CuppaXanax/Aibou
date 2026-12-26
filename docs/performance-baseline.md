@@ -4,6 +4,49 @@ This document records the current non-browser performance baseline and the
 commands used to reproduce it. Browser download, initialization and interactivity
 are intentionally separate measurements; this suite does not start a browser.
 
+## 2026-12-26 hardware check
+
+Windows ARM64, D3D12, .NET 11.0.1,
+Release. The first column uses renderer `c1718195` plus repaired benchmark
+bindings; the repeat uses the `8d6cd7d5` renderer generation. The new hybrid
+lighting modes are opt-in and were **not** used in Fleet or mixed E2E.
+GPU workloads ran serially, but some CPU profiles overlapped the repeat.
+These are screening measurements, not a controlled attribution to one commit.
+
+| Workload | First FPS | Repeat FPS | Repeat GPU mean (ms) | Repeat process B/60 frames |
+|---|---:|---:|---:|---:|
+| Fleet ECS indirect 50k | 260 | 258 | 3.87 | 0 |
+| Fleet ECS indirect 200k | 127 | 125 | 8.03 | 0 |
+| Fleet GPU resident 50k | 258 | 251 | 3.98 | 0 |
+| Fleet GPU resident 200k | 128 | 124 | 8.09 | 0 |
+| Mixed 1080p | 193 | 212 | 4.70 | 504 |
+| Mixed 4K | 112 | 113 | 8.81 | 0 |
+
+Fleet used all four GLBs, 35 warmup and 60 measured frames, with no dropped
+draws. GPU-resident throughput was below earlier observations of 301-302
+and 135-136 FPS **before and after** the hybrid changes. Mixed E2E used 20
+warmup and 60 measured frames; both resolutions passed readback. Repeat
+host p99 was 8.63/11.21 ms. Mixed now averages the GPU samples instead of
+reporting the last sample. Fleet estimates throughput from the slower of
+CPU work and GPU time; mixed includes CPU waits. Neither is synchronized
+path-tracing latency.
+
+The 12 portable contracts (100 samples, 10 warmup), performance floor and
+seven Epic 12 profiles (30 samples, 10 warmup, 10 disposal iterations) passed.
+The 10k moving + 5 animated VRM + 128 static frame stage measured
+1.588/2.611/2.738 ms p50/p95/p99 with 0 process B/op. All seven 720p scenes
+reported 0 B/60 frames and no drops. At 1080p the 1,000-character crowd
+reported 29 FPS, 0 B/60 frames and no drops after sizing the bone arena;
+the previous 30 FPS result omitted 2,475 skinned draws. The 100-player arena
+and 1,000-player shard reached 77.5 and 74.3 FPS. The repaired 1M-particle
+VFX dispatch averaged 2.240 ms over 60 GPU samples.
+
+**Incomplete coverage:** 256/512 clustered lights took 59.30/117.97 ms
+versus 269.97/549.60 ms brute force. The run stalled in the 1,024-light
+tier and was stopped; no result for that tier. The standalone GPU-driven
+stress shader's Hi-Z entry is empty, so those rows measure extra dispatch
+overhead, not occlusion culling.
+
 ## Reproducible CPU contract gate
 
 Build and run the portable 12-workload profile from the repository root:
@@ -108,6 +151,9 @@ benchmark executable exposes these fixed workload suites:
 | Live 50,000-actor island | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --br-50k-window` (optional `--60hz`, same controls as the arena) |
 | Networking scale | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --netcode-scale` |
 | Mixed headless end-to-end | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --e2e` |
+| Real-asset 1080p fleet (CPU, ECS indirect, GPU resident) | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --eve-fleet` |
+| GPU indirect frustum culling | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --gpu-driven` |
+| Seven offscreen scenes with pass timings | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --scene-suite --passes` |
 | VFX | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --vfx` |
 | Drawing | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --drawing` |
 | UI typography raster | `dotnet run -c Release --no-build --project tests\Aibou.Benchmarks -- --typography` uses the installed-font catalog (or `AIBOU_TEST_FONT_PATH`), shapes with FreeType + HarfBuzz, warms the UI glyph cache, then measures cached raster draws for content and spaces. A Windows/.NET 11.0.1 run with Arial measured 23,791 iterations/s and 0 B allocated across 10,000 iterations; throughput is observational, not a threshold. |

@@ -10,6 +10,7 @@ using Aibou.Core.Jobs;
 using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
+using Aibou.Rendering.Shaders;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
@@ -1264,7 +1265,6 @@ public static class EveFleetBenchmarkRunner
         private RenderGraphResourceId _depth;
         private RhiBufferHandle _vb, _ib, _visible, _args, _orbits, _residentShips;
         private readonly RhiBufferHandle[] _uploadShips = new RhiBufferHandle[FrameLatency];
-        private readonly RhiBufferHandle[] _cb = new RhiBufferHandle[FrameLatency];
         private RhiPipelineHandle _orbitPso, _clearPso, _cullPso, _drawPso;
         private readonly uint[] _bucketBase = new uint[BucketCount];
         private readonly int[] _classCounts = new int[ClassCount];
@@ -1340,33 +1340,17 @@ public static class EveFleetBenchmarkRunner
                 _residentShips = rhi.CreateBuffer(new RhiBufferDesc(instBytes, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, instStride, DebugName: "FleetShipsResident"));
             }
 
-            for (int i = 0; i < FrameLatency; i++)
-            {
-                _cb[i] = rhi.CreateBuffer(new RhiBufferDesc(768, RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"FleetCb_{i}"));
-            }
             _visible = rhi.CreateBuffer(new RhiBufferDesc((ulong)shipCount * LodCount * sizeof(uint), RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, sizeof(uint), DebugName: "FleetVisible"));
             _args = rhi.CreateBuffer(new RhiBufferDesc(BucketCount * ArgsStride, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, ArgsStride, DebugName: "FleetArgs"));
 
             if (mode == FleetSimMode.GpuResident)
             {
-                var orbitCs = EveFleetOrbitShader.Module.CompileShader(
-                    rhi, compiler, EveFleetOrbitShader.Entries.OrbitCS, "FleetOrbit");
-                _orbitPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = orbitCs.Bytecode });
+                _orbitPso = ShaderPipelineFactory.CreateCompute(rhi, compiler, EveFleetOrbitShader.Module, EveFleetOrbitShader.Programs.Orbit);
             }
-            var clearCs = EveFleetCullShader.Module.CompileShader(
-                rhi, compiler, EveFleetCullShader.Entries.ClearCS, "FleetClear");
-            var cullCs = EveFleetCullShader.Module.CompileShader(
-                rhi, compiler, EveFleetCullShader.Entries.CullCS, "FleetCullWave");
-            var vs = EveFleetDrawShader.Module.CompileShader(
-                rhi, compiler, EveFleetDrawShader.Entries.ShipVS, "FleetShipVS");
-            var ps = EveFleetDrawShader.Module.CompileShader(
-                rhi, compiler, EveFleetDrawShader.Entries.ShipPS, "FleetShipPS");
-            _clearPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });
-            _cullPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = cullCs.Bytecode });
-            _drawPso = rhi.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+            _clearPso = ShaderPipelineFactory.CreateCompute(rhi, compiler, EveFleetCullShader.Module, EveFleetCullShader.Programs.Clear);
+            _cullPso = ShaderPipelineFactory.CreateCompute(rhi, compiler, EveFleetCullShader.Module, EveFleetCullShader.Programs.Cull);
+            _drawPso = ShaderPipelineFactory.CreateGraphics(rhi, compiler, EveFleetDrawShader.Module, EveFleetDrawShader.Programs.Draw, state => state with
             {
-                VertexShaderBytecode = vs.Bytecode,
-                PixelShaderBytecode = ps.Bytecode,
                 VertexLayout =
                 [
                     new("POSITION", 0, RhiVertexFormat.Float3, (uint)Marshal.OffsetOf<FleetVertex>(nameof(FleetVertex.Position))),
@@ -1440,7 +1424,6 @@ public static class EveFleetBenchmarkRunner
         public void Execute(RenderGraphContext ctx)
         {
             int slot = (int)(ctx.FrameIndex % FrameLatency);
-            RhiBufferHandle cbBuf = _cb[slot];
             var cmd = ctx.CommandList;
 
             double now = ctx.TotalTimeSeconds;
@@ -1471,7 +1454,7 @@ public static class EveFleetBenchmarkRunner
             _cbData.SunColor = new Vector4(ctx.Scene.SunLight.Color, 1f);
             _cbData.DeltaTime = dt;
             _cbData.ProjScaleY = (0.5f * height) / MathF.Tan(cam.FovYRadians * 0.5f);
-            ctx.Device.UploadBufferData(cbBuf, MemoryMarshal.CreateReadOnlySpan(ref _cbData, 1));
+            var constants = MemoryMarshal.Cast<FleetCb, uint>(MemoryMarshal.CreateReadOnlySpan(ref _cbData, 1));
 
             uint groups = (uint)((shipCount + 63) / 64);
 
@@ -1485,9 +1468,9 @@ public static class EveFleetBenchmarkRunner
                 cmd.ResourceBarrier(_barriers4);
 
                 cmd.SetPipeline(_orbitPso);
-                cmd.SetConstantBuffer(1, cbBuf);
-                cmd.SetUnorderedAccessBuffer(5, _orbits);
-                cmd.SetUnorderedAccessBuffer(6, _residentShips);
+                cmd.SetShaderConstants(0, 0, constants);
+                EveFleetOrbitShader.Bindings.SetOrbits(cmd, _orbits);
+                EveFleetOrbitShader.Bindings.SetShips(cmd, _residentShips);
                 cmd.Dispatch(groups, 1, 1);
             }
             else
@@ -1498,8 +1481,8 @@ public static class EveFleetBenchmarkRunner
             }
 
             cmd.SetPipeline(_clearPso);
-            cmd.SetConstantBuffer(1, cbBuf);
-            cmd.SetUnorderedAccessBuffer(6, _args);
+            cmd.SetShaderConstants(0, 0, constants);
+            EveFleetCullShader.Bindings.SetArgs(cmd, _args);
             cmd.Dispatch(1, 1, 1);
 
             if (mode == FleetSimMode.GpuResident)
@@ -1515,10 +1498,10 @@ public static class EveFleetBenchmarkRunner
             }
 
             cmd.SetPipeline(_cullPso);
-            cmd.SetConstantBuffer(1, cbBuf);
-            cmd.SetShaderResourceBuffer(2, shipsBuf);
-            cmd.SetUnorderedAccessBuffer(5, _visible);
-            cmd.SetUnorderedAccessBuffer(6, _args);
+            cmd.SetShaderConstants(0, 0, constants);
+            EveFleetCullShader.Bindings.SetShips(cmd, shipsBuf);
+            EveFleetCullShader.Bindings.SetVisible(cmd, _visible);
+            EveFleetCullShader.Bindings.SetArgs(cmd, _args);
             cmd.Dispatch(groups, 1, 1);
 
             _barriers2[0] = RhiResourceBarrier.Transition(_args, RhiResourceState.UnorderedAccess, RhiResourceState.IndirectArgument);
@@ -1530,9 +1513,9 @@ public static class EveFleetBenchmarkRunner
             cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
             cmd.SetRenderTargets(_rt, ctx.GetTexture(_depth));
             cmd.SetPipeline(_drawPso);
-            cmd.SetConstantBuffer(1, cbBuf);
-            cmd.SetShaderResourceBuffer(2, shipsBuf);
-            cmd.SetShaderResourceBuffer(3, _visible);
+            cmd.SetShaderConstants(0, 0, constants);
+            EveFleetDrawShader.Bindings.SetShips(cmd, shipsBuf);
+            EveFleetDrawShader.Bindings.SetVisible(cmd, _visible);
             cmd.SetVertexBuffer(0, _vb, (uint)Unsafe.SizeOf<FleetVertex>());
             cmd.SetIndexBuffer(_ib, RhiFormat.R32_UInt);
             // Draw near LODs first across all classes so early-Z rejects occluded distant ships.
@@ -1548,7 +1531,7 @@ public static class EveFleetBenchmarkRunner
                     int b = c * LodCount + lod;
                     _drawConstants[0] = _bucketBase[b];
                     _drawConstants[1] = (uint)b;
-                    cmd.SetRootConstants(0, _drawConstants);
+                    cmd.SetShaderConstants(0, 1, _drawConstants);
                     cmd.DrawIndexedIndirect(_args, 1, (uint)(b * ArgsStride));
                 }
             }
@@ -1594,10 +1577,6 @@ public static class EveFleetBenchmarkRunner
                     rhi.DestroyBuffer(_uploadShips[i]);
                 }
 
-                if (_cb[i].IsValid)
-                {
-                    rhi.DestroyBuffer(_cb[i]);
-                }
             }
             if (_orbits.IsValid)
             {

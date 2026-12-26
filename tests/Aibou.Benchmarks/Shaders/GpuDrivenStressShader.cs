@@ -1,8 +1,13 @@
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 
 namespace Aibou.Benchmarks;
 
 [AibouShader(Name = "GpuDrivenStress")]
+[ShaderProgram("BuildHiZ", ShaderProgramKind.Compute, nameof(BuildHiZCS))]
+[ShaderProgram("ClearArgs", ShaderProgramKind.Compute, nameof(ClearArgsCS))]
+[ShaderProgram("Cull", ShaderProgramKind.Compute, nameof(CullCS))]
+[ShaderProgram("Draw", ShaderProgramKind.Graphics, nameof(InstancedVS), nameof(InstancedPS))]
 internal static partial class GpuDrivenStressShader
 {
     [ConstantBuffer]

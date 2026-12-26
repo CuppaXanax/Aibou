@@ -7,6 +7,7 @@ using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering;
+using Aibou.Rendering.Shaders;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
@@ -49,10 +50,10 @@ public static class GpuDrivenStressRunner
         Console.WriteLine(new string('-', 92));
 
         await RunScenarioAsync("100k @ 1080p — Frustum Only", 100_000, 1920, 1080, enableHiZ: false);
-        await RunScenarioAsync("100k @ 1080p — Frustum + Hi-Z Occlusion", 100_000, 1920, 1080, enableHiZ: true);
+        await RunScenarioAsync("100k @ 1080p — Frustum + empty dispatch", 100_000, 1920, 1080, enableHiZ: true);
         await RunScenarioAsync("1M   @ 1080p — Frustum Only", 1_000_000, 1920, 1080, enableHiZ: false);
-        await RunScenarioAsync("1M   @ 1080p — Frustum + Hi-Z Occlusion", 1_000_000, 1920, 1080, enableHiZ: true);
-        await RunScenarioAsync("1M   @ 4K    — Frustum + Hi-Z Occlusion", 1_000_000, 3840, 2160, enableHiZ: true);
+        await RunScenarioAsync("1M   @ 1080p — Frustum + empty dispatch", 1_000_000, 1920, 1080, enableHiZ: true);
+        await RunScenarioAsync("1M   @ 4K    — Frustum + empty dispatch", 1_000_000, 3840, 2160, enableHiZ: true);
     }
 
     private static async Task RunScenarioAsync(string label, int instanceCount, uint width, uint height, bool enableHiZ)
@@ -119,7 +120,6 @@ public static class GpuDrivenStressRunner
         private RhiBufferHandle _allInstancesBuf;
         private RhiBufferHandle _visibleInstancesBuf;
         private RhiBufferHandle _indirectArgsBuf;
-        private RhiBufferHandle _cullCb;
         private uint _indexCount;
         private readonly RhiResourceBarrier[] _barriers = new RhiResourceBarrier[3];
         private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
@@ -160,27 +160,13 @@ public static class GpuDrivenStressRunner
 
             _visibleInstancesBuf = rhi.CreateBuffer(new RhiBufferDesc(instBytes, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, (uint)Unsafe.SizeOf<GpuInstanceData>()));
             _indirectArgsBuf = rhi.CreateBuffer(new RhiBufferDesc(64, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, 20));
-            _cullCb = rhi.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload));
             _hiZTex = rhi.CreateTexture(new RhiTextureDesc(HiZW, HiZH, RhiFormat.R32_Float, RhiTextureUsage.UnorderedAccess | RhiTextureUsage.ShaderResource, DebugName: "HiZPyramid"));
 
-            var buildHiZCs = GpuDrivenStressShader.Module.CompileShader(
-                rhi, compiler, GpuDrivenStressShader.Entries.BuildHiZCS, "BuildHiZCS");
-            var clearCs = GpuDrivenStressShader.Module.CompileShader(
-                rhi, compiler, GpuDrivenStressShader.Entries.ClearArgsCS, "ClearArgsCS");
-            var cullCs = GpuDrivenStressShader.Module.CompileShader(
-                rhi, compiler, GpuDrivenStressShader.Entries.CullCS, "CullCS");
-            var vs = GpuDrivenStressShader.Module.CompileShader(
-                rhi, compiler, GpuDrivenStressShader.Entries.InstancedVS, "InstancedVS");
-            var ps = GpuDrivenStressShader.Module.CompileShader(
-                rhi, compiler, GpuDrivenStressShader.Entries.InstancedPS, "InstancedPS");
-
-            _buildHiZPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = buildHiZCs.Bytecode });
-            _clearArgsPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });
-            _cullPso = rhi.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = cullCs.Bytecode });
-            _drawPso = rhi.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+            _buildHiZPso = ShaderPipelineFactory.CreateCompute(rhi, compiler, GpuDrivenStressShader.Module, GpuDrivenStressShader.Programs.BuildHiZ);
+            _clearArgsPso = ShaderPipelineFactory.CreateCompute(rhi, compiler, GpuDrivenStressShader.Module, GpuDrivenStressShader.Programs.ClearArgs);
+            _cullPso = ShaderPipelineFactory.CreateCompute(rhi, compiler, GpuDrivenStressShader.Module, GpuDrivenStressShader.Programs.Cull);
+            _drawPso = ShaderPipelineFactory.CreateGraphics(rhi, compiler, GpuDrivenStressShader.Module, GpuDrivenStressShader.Programs.Draw, state => state with
             {
-                VertexShaderBytecode = vs.Bytecode,
-                PixelShaderBytecode = ps.Bytecode,
                 VertexLayout =
                 [
                     new("POSITION", 0, RhiVertexFormat.Float3, 0),
@@ -228,9 +214,8 @@ public static class GpuDrivenStressRunner
                 DepthSrvIndex = ctx.Device.GetBindlessIndex(depth).Index,
                 HiZUavIndex = ctx.Device.GetBindlessUavIndex(_hiZTex).Index
             };
-            ctx.Device.UploadBufferData(_cullCb, MemoryMarshal.CreateReadOnlySpan(ref cb, 1));
 
-            // 0. Build Hi-Z Max-Z depth pyramid from previous frame's depth buffer
+            // BuildHiZCS is a placeholder; this measures dispatch and barrier overhead only.
             if (runHiZThisFrame)
             {
                 _barriers[0] = RhiResourceBarrier.Transition(depth, RhiResourceState.DepthWrite, RhiResourceState.ShaderResource);
@@ -238,7 +223,6 @@ public static class GpuDrivenStressRunner
                 cmd.ResourceBarrier(_barriers.AsSpan(0, 2));
 
                 cmd.SetPipeline(_buildHiZPso);
-                cmd.SetConstantBuffer(1, _cullCb);
                 cmd.Dispatch((HiZW + 7) / 8, (HiZH + 7) / 8, 1);
 
                 _barriers[0] = RhiResourceBarrier.Transition(depth, RhiResourceState.ShaderResource, RhiResourceState.DepthWrite);
@@ -256,16 +240,19 @@ public static class GpuDrivenStressRunner
 
             // 2. Clear indirect args on GPU
             cmd.SetPipeline(_clearArgsPso);
-            cmd.SetConstantBuffer(1, _cullCb);
-            cmd.SetUnorderedAccessBuffer(6, _indirectArgsBuf);
+            cmd.SetShaderConstants(0, 0, MemoryMarshal.Cast<CullConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref cb, 1)));
+            GpuDrivenStressShader.Bindings.SetIndirectArgs(cmd, _indirectArgsBuf);
             cmd.Dispatch(1, 1, 1);
 
-            // 3. GPU frustum + Hi-Z occlusion cull all instances in parallel (64 threads/group)
+            _barriers[0] = RhiResourceBarrier.Transition(_indirectArgsBuf, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess);
+            cmd.ResourceBarrier(_barriers.AsSpan(0, 1));
+
+            // 3. GPU frustum cull all instances in parallel (64 threads/group)
             cmd.SetPipeline(_cullPso);
-            cmd.SetConstantBuffer(1, _cullCb);
-            cmd.SetShaderResourceBuffer(2, _allInstancesBuf);
-            cmd.SetUnorderedAccessBuffer(5, _visibleInstancesBuf);
-            cmd.SetUnorderedAccessBuffer(6, _indirectArgsBuf);
+            cmd.SetShaderConstants(0, 0, MemoryMarshal.Cast<CullConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref cb, 1)));
+            GpuDrivenStressShader.Bindings.SetAllInstances(cmd, _allInstancesBuf);
+            GpuDrivenStressShader.Bindings.SetVisibleInstances(cmd, _visibleInstancesBuf);
+            GpuDrivenStressShader.Bindings.SetIndirectArgs(cmd, _indirectArgsBuf);
             cmd.Dispatch((uint)((instanceCount + 63) / 64), 1, 1);
 
             // 4. Transition UAV -> IndirectArgument & ShaderResource
@@ -283,8 +270,8 @@ public static class GpuDrivenStressRunner
             cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
 
             cmd.SetPipeline(_drawPso);
-            cmd.SetConstantBuffer(1, _cullCb);
-            cmd.SetShaderResourceBuffer(2, _visibleInstancesBuf);
+            cmd.SetShaderConstants(0, 0, MemoryMarshal.Cast<CullConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref cb, 1)));
+            GpuDrivenStressShader.Bindings.SetAllInstances(cmd, _visibleInstancesBuf);
             cmd.SetVertexBuffer(0, _vb, (uint)Unsafe.SizeOf<AibouVertex>());
             cmd.SetIndexBuffer(_ib, RhiFormat.R32_UInt);
             cmd.DrawIndexedIndirect(_indirectArgsBuf, 1);
@@ -298,7 +285,6 @@ public static class GpuDrivenStressRunner
             rhi.DestroyBuffer(_allInstancesBuf);
             rhi.DestroyBuffer(_visibleInstancesBuf);
             rhi.DestroyBuffer(_indirectArgsBuf);
-            rhi.DestroyBuffer(_cullCb);
             rhi.DestroyPipeline(_buildHiZPso);
             rhi.DestroyPipeline(_clearArgsPso);
             rhi.DestroyPipeline(_cullPso);

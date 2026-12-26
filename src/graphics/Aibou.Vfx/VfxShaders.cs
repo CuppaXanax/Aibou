@@ -1,3 +1,4 @@
+using Aibou.Rhi;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Aibou.Vfx.Shaders;
@@ -34,6 +35,16 @@ public static class VfxShaders
 
     /// <summary>Gets the stable typed entry reference for the GPU particle simulation compute shader.</summary>
     public static ShaderEntryReference ParticleSimEntry => VfxParticleSimShader.Entries.VfxParticleSimCS;
+
+    /// <summary>Compute program with the particle simulation resource layout.</summary>
+    public static ShaderProgramReference ParticleSimProgram => VfxParticleSimShader.Pass;
+
+    /// <summary>Binds the simulation constants and resident particle pool for the current dispatch.</summary>
+    public static void BindParticleSim(IRhiCommandList cmd, in GpuParticleSimConstants constants, RhiBufferHandle particles)
+    {
+        VfxParticleSimShader.Bindings.SetConstants(cmd, in constants);
+        VfxParticleSimShader.Bindings.SetParticlesUav(cmd, particles);
+    }
 
     /// <summary>Gets the generated shader module demonstrating grid, texture, depth, and mesh data interfaces.</summary>
     public static GeneratedShaderModule DataInterfaceProbe => VfxDataInterfaceProbeShader.Module;

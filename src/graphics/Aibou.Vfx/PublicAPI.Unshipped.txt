@@ -54,6 +54,8 @@ Aibou.Vfx.GpuParticleSimConstants
 Aibou.Vfx.VfxShaders
 static Aibou.Vfx.VfxShaders.ParticleSim.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Vfx.VfxShaders.ParticleSimEntry.get -> Aibou.Shaders.Contracts.ShaderEntryReference
+static Aibou.Vfx.VfxShaders.ParticleSimProgram.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxShaders.BindParticleSim(Aibou.Rhi.IRhiCommandList! cmd, in Aibou.Vfx.GpuParticleSimConstants constants, Aibou.Rhi.RhiBufferHandle particles) -> void
 Aibou.Vfx.GpuParticleSimConstants.DragFloorBounceAndTime -> Aibou.Shaders.Float4
 Aibou.Vfx.GpuParticleSimConstants.EnableFloorCollision -> uint
 Aibou.Vfx.GpuParticleSimConstants.GpuParticleSimConstants() -> void

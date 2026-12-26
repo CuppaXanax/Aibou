@@ -2,10 +2,10 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using Aibou.Animation.Curves;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
+using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.Shaders;
@@ -19,8 +19,6 @@ namespace Aibou.Benchmarks;
 /// </summary>
 public static class VfxBenchmarkRunner
 {
-    private const uint ComputeUav0 = 5u;
-
     public static void Run()
     {
         Console.WriteLine($"=== Aibou.Vfx Particle & Ribbon Benchmark (.NET {Environment.Version}) ===");
@@ -55,23 +53,17 @@ public static class VfxBenchmarkRunner
 
         var device = host.Services.GetRequiredService<IRhiDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
-        var request = VfxShaders.ParticleSim.CreateShaderCompileRequest(
-            device, VfxShaders.ParticleSimEntry, "AibouVfxParticleSimCS");
         if (useWarp)
         {
+            var request = VfxShaders.ParticleSim.CreateShaderCompileRequest(
+                device, VfxShaders.ParticleSimEntry, "AibouVfxParticleSimCS");
             Console.WriteLine("--- Generated shader ---");
             Console.WriteLine(request.Source);
             Console.WriteLine("----------------------");
         }
 
-        ShaderCompileResult compiled = compiler.Compile(request);
-
-        RhiPipelineHandle pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
-        {
-            ComputeShaderBytecode = compiled.Bytecode,
-            EntryPoint = request.EntryPoint,
-            DebugName = "VfxParticleSimBenchCSO"
-        });
+        RhiPipelineHandle pipeline = ShaderPipelineFactory.CreateCompute(
+            device, compiler, VfxShaders.ParticleSim, VfxShaders.ParticleSimProgram);
 
         const int maxParticles = 1_000_000;
         uint stride = (uint)Unsafe.SizeOf<VfxParticle>();
@@ -130,7 +122,6 @@ public static class VfxBenchmarkRunner
     private static void RunGpuTier(IRhiDevice device, RhiPipelineHandle pipeline, RhiBufferHandle gpuParticles, ref bool transitioned, string label, int particleCount, int frames)
     {
         uint groups = ((uint)particleCount + 63u) / 64u;
-        uint[] rcScratch = new uint[16];
         float simTime = 0f;
         bool localTransitioned = transitioned;
 
@@ -145,7 +136,6 @@ public static class VfxBenchmarkRunner
                 ParticleCount = (uint)particleCount,
                 EnableFloorCollision = 1u,
             };
-            MemoryMarshal.Cast<GpuParticleSimConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref constants, 1)).CopyTo(rcScratch);
 
             device.BeginFrame();
             IRhiCommandList cmd = device.AcquireCommandList(RhiQueueType.Graphics);
@@ -157,8 +147,7 @@ public static class VfxBenchmarkRunner
             }
             cmd.BeginProfileScope("VfxGpuSim");
             cmd.SetPipeline(pipeline);
-            cmd.SetRootConstants(0, rcScratch);
-            cmd.SetUnorderedAccessBuffer(ComputeUav0, gpuParticles);
+            VfxShaders.BindParticleSim(cmd, in constants, gpuParticles);
             cmd.Dispatch(groups, 1u, 1u);
             Span<RhiResourceBarrier> uavBarrier = [RhiResourceBarrier.Transition(gpuParticles, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess)];
             cmd.ResourceBarrier(uavBarrier);

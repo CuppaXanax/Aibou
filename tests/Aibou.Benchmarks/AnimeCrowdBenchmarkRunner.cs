@@ -75,7 +75,7 @@ public static class AnimeCrowdBenchmarkRunner
                 o.Height = height;
                 o.MaxSceneInstances = maxInstances;
                 o.MaxDrawsPerFrame = maxDraws;
-                o.MaxSkinnedPalettesPerFrame = System.Math.Max(1024, characterCount + 64);
+                ConfigureSkinning(o, characterCount);
                 o.RsmUpdateInterval = 4;
                 o.OutlineMaxDistance = 18f;
                 o.HairShadowMaxDistance = 18f;
@@ -201,8 +201,7 @@ public static class AnimeCrowdBenchmarkRunner
                 o.Height = height;
                 o.MaxSceneInstances = maxInstances;
                 o.MaxDrawsPerFrame = maxDraws;
-                // Include arena space for Seed-san's unweighted palm transforms (132 matrices).
-                o.MaxSkinnedPalettesPerFrame = System.Math.Max(1024, characterCount + 64);
+                ConfigureSkinning(o, characterCount);
                 o.RsmUpdateInterval = 4;
                 o.OutlineMaxDistance = 18f;
                 o.HairShadowMaxDistance = 18f;
@@ -361,6 +360,13 @@ public static class AnimeCrowdBenchmarkRunner
             };
             scene.PointLights[i] = PointLight.Create(new Vector3(x, y, z), 7.5f, color, 1.6f);
         }
+    }
+
+    private static void ConfigureSkinning(RendererOptions options, int characterCount)
+    {
+        options.MaxSkinnedPalettesPerFrame = System.Math.Max(1024, characterCount + 64);
+        // Seed-san has 147 nodes; the bone arena aligns each palette to four matrices.
+        options.MaxBoneMatricesPerFrame = System.Math.Max(1024 * 128, characterCount * 148);
     }
 
     private static AssetHandle<AibouAnimationClip>[] RegisterSyntheticIdleClips(ContentManager content, AibouModel model)

@@ -1,8 +1,12 @@
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 
 namespace Aibou.Benchmarks;
 
 [AibouShader(Name = "GpuDrivenProps")]
+[ShaderProgram("Clear", ShaderProgramKind.Compute, nameof(ClearCS))]
+[ShaderProgram("Cull", ShaderProgramKind.Compute, nameof(CullCS))]
+[ShaderProgram("Draw", ShaderProgramKind.Graphics, nameof(PropVS), nameof(PropPS))]
 internal static partial class GpuDrivenPropsShader
 {
     [ConstantBuffer]
