@@ -147,16 +147,20 @@ static Profile Read(string path)
                 continue;
             }
             string key = property.Name;
+            if (!series.TryGetValue(key, out var samples))
+            {
+                series.Add(key, samples = []);
+            }
+            if (property.Value.ValueKind == JsonValueKind.Null && key.StartsWith("gpu.ms/", StringComparison.Ordinal))
+            {
+                continue;
+            }
             double value = property.Value.GetDouble();
             if (!double.IsFinite(value) || value < 0)
             {
                 throw new ArgumentException($"Invalid measurement: {key}");
             }
-            if (!series.TryGetValue(key, out var samples))
-            {
-                series.Add(key, samples = []);
-            }
-            if (value != 0 || !key.StartsWith("gpu.ms", StringComparison.Ordinal))
+            if (value != 0 || key != "gpu.ms")
             {
                 samples.Add(value);
             }

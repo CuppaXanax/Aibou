@@ -218,7 +218,7 @@ public sealed class RenderGraphCaptureTests
         public void Setup(RenderGraphBuilder builder)
         {
             _target = builder.DeclareTransientTexture(name + "_RT", new RhiTextureDesc(
-                16, 16, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget));
+                16u + (uint)order, 16, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget));
             builder.UseTexture(_target, RhiResourceState.RenderTarget);
         }
 
@@ -285,6 +285,7 @@ public sealed class RenderGraphCaptureTests
         public RhiDeviceCapabilities Capabilities { get; } = new()
         {
             AdapterName = "TimingFake",
+            MaxTextureSampleCount = 1,
             MaxColorAttachments = 4,
             SupportsOutOfPassTextureClear = true
         };

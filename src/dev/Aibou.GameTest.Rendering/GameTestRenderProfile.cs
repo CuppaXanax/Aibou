@@ -93,7 +93,14 @@ public sealed class GameTestRenderProfile
             {
                 string key = FormattableString.Invariant($"{pass.Queue}/{pass.ViewIndex}/{pass.PassIndex}/{pass.PassName}");
                 writer.WriteNumber($"cpu.ms/{key}", pass.CpuDurationMs);
-                writer.WriteNumber($"gpu.ms/{key}", pass.GpuDurationMs);
+                if (pass.HasGpuTiming)
+                {
+                    writer.WriteNumber($"gpu.ms/{key}", pass.GpuDurationMs);
+                }
+                else
+                {
+                    writer.WriteNull($"gpu.ms/{key}");
+                }
             }
             writer.WriteEndObject();
         }

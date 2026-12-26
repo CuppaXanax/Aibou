@@ -78,7 +78,8 @@ public sealed class RenderGraphCaptureGpuTests
             var frames = json.RootElement.GetProperty("frames");
             Assert.Equal(window, frames.GetArrayLength());
             Assert.Equal(device.CurrentFrameIndex, frames[window - 1].GetProperty("index").GetUInt64());
-            Assert.Contains(frames[window - 1].EnumerateObject(), p => p.Name.StartsWith("gpu.ms/", StringComparison.Ordinal) && p.Value.GetDouble() > 0);
+            Assert.Contains(frames[window - 1].EnumerateObject(), p => p.Name.StartsWith("gpu.ms/", StringComparison.Ordinal) &&
+                p.Value.ValueKind == JsonValueKind.Number && p.Value.GetDouble() > 0);
         }
         finally
         {
@@ -188,13 +189,15 @@ public sealed class RenderGraphCaptureGpuTests
         public void Setup(RenderGraphBuilder builder)
         {
             _target = builder.DeclareTransientTexture(name + "_Target", new RhiTextureDesc(
-                32, 32, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
+                32u + (uint)(order % 2), 32, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
             builder.UseTexture(_target, RhiResourceState.RenderTarget);
         }
 
         public void Execute(RenderGraphContext context)
         {
-            context.CommandList.ClearRenderTarget(context.GetTexture(_target), new Color4(0.1f, 0.2f, 0.3f, 1f));
+            var target = context.GetTexture(_target);
+            context.CommandList.SetRenderTargets([target]);
+            context.CommandList.ClearRenderTarget(target, new Color4(0.1f, 0.2f, 0.3f, 1f));
         }
     }
 }

@@ -56,8 +56,9 @@ delta per metric. Copy a pass key from the table to gate one queue/view/pass,
 e.g. `--limit 'gpu.ms/Graphics/-1/3/MainGeometryPass:p95=3'`. `--regression`
 sets an allowed percentage increase; `--limit` is absolute. Use a scenario
 label that distinguishes device, settings and workload. Backend, label, output
-size and window length must match. A zero GPU timestamp is unavailable, not a
-free pass. Missing metrics or insufficient observations (default 30) fail a
+size and window length must match. Missing pass timestamps are `null`; a
+measured zero-duration pass counts. Zero whole-frame GPU time is unavailable.
+Missing metrics or insufficient observations (default 30) fail a
 requested gate. Exit codes: 0 within limits, 1 gate failure, 2 invalid input.
 
 The paired runner automatically checks zero dropped draws and zero pipeline
