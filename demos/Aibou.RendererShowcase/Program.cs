@@ -1,0 +1,193 @@
+using System.Diagnostics;
+using System.Numerics;
+using Aibou.Content;
+using Aibou.Core.Deformation;
+using Aibou.Core.Hosting;
+using Aibou.GameTest.Rendering;
+using Aibou.Platform;
+using Aibou.Platform.Windows;
+using Aibou.Rendering;
+using Aibou.Rendering.Dynamic;
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using RendererShowcase;
+
+[assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
+
+bool benchmark = args.Contains("--benchmark");
+bool capture = args.Contains("--capture");
+int frames = 60;
+int index = Array.IndexOf(args, "--frames");
+if (index >= 0 && (index + 1 >= args.Length || !int.TryParse(args[index + 1], out frames) || frames < 1))
+{
+    Console.Error.WriteLine("Expected --frames followed by a positive integer.");
+    return 1;
+}
+
+bool fullHd = args.Contains("--1080p");
+bool windowed = !benchmark && !capture;
+bool upscale = windowed && !fullHd;
+uint width = fullHd ? 1920u : benchmark ? 480u : upscale ? 960u : 1280u;
+uint height = fullHd ? 1080u : benchmark ? 270u : upscale ? 540u : 720u;
+var builder = AibouHostBuilder.Create();
+if (windowed)
+{
+    builder.UseWindowsPlatform(o =>
+    {
+        o.Title = "GILT / Lantern Court  |  WASD fly  |  Arrows orbit/zoom  |  Space rise  |  G lighting  |  Esc quit";
+        o.Width = width;
+        o.Height = height;
+        o.Resizable = false;
+    });
+}
+var rig = new Firefly();
+using var host = builder.UseD3D12Rhi(o =>
+    {
+        o.InitialWidth = width;
+        o.InitialHeight = height;
+    })
+    .AddSingleton<IDeformationProvider>(rig)
+    .AddContentSystem()
+    .AddStandard3DRenderer(o =>
+    {
+        o.Width = width;
+        o.Height = height;
+        o.VSync = windowed;
+        if (upscale)
+        {
+            o.InternalWidth = 480;
+            o.InternalHeight = 270;
+        }
+        o.EnableTaa = o.EnableTemporalJitter = o.EnableProbeGi = false;
+        o.EnableFxaa = o.EnableBloom = true;
+        o.EnableDynamicLighting = o.EnableHybridReflections = true;
+        o.EnableAtmosphere = true;
+        o.ShadowMapSize = benchmark || upscale ? 512u : 1024u;
+        o.ShadowDistance = 24;
+        o.MaxShadowedSpotLights = 0;
+    }).Build();
+host.Start();
+var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+var device = host.Services.GetRequiredService<IRhiDevice>();
+var content = host.Services.GetRequiredService<ContentManager>();
+var scene = renderer.Scene;
+scene.Camera = CameraState.CreateDefault(width, height);
+var court = new Court(scene, content, rig);
+using var lighting = new DynamicLightingRenderer((int)renderer.Options.RenderWidth, (int)renderer.Options.RenderHeight);
+lighting.BindScene(scene, content, new Vector3(.12f, .19f, .36f), rig);
+scene.SetDynamicLighting(0, lighting);
+Console.WriteLine($"{device.BackendName} / {device.Capabilities.AdapterName} | {width}x{height} | GI {renderer.DynamicLightingRuntimePath}");
+Console.WriteLine(string.Join(" ", renderer.RenderGraphPasses.Select(p => p.Name)));
+try
+{
+    if (benchmark)
+    {
+        Measure("moving-camera", move: true, animate: false);
+        Measure("animated-character", move: false, animate: true);
+        court.AddDenseGarden();
+        Measure("dense", move: true, animate: true);
+    }
+    else if (capture)
+    {
+        for (int i = 0; i < 24; i++)
+        {
+            court.Animate(i / 60f);
+            host.Tick(1f / 60);
+        }
+        device.WaitIdle();
+        Save("lantern-court");
+    }
+    else
+    {
+        var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
+        var clock = Stopwatch.StartNew();
+        bool dynamicEnabled = true;
+        int remaining = index >= 0 ? frames : -1;
+        while (remaining != 0 && !platform.Window.IsClosing && !platform.Input.WasKeyPressed(KeyCode.Escape))
+        {
+            float dt = Math.Clamp((float)clock.Elapsed.TotalSeconds, .00001f, .1f);
+            clock.Restart();
+            if (platform.Input.WasKeyPressed(KeyCode.G))
+            {
+                dynamicEnabled = !dynamicEnabled;
+                scene.SetDynamicLighting(0, dynamicEnabled ? lighting : null);
+                scene.ResetMotionHistory();
+            }
+            court.Play(platform.Input, dt);
+            host.Tick(dt);
+            if (remaining > 0)
+            {
+                remaining--;
+            }
+        }
+    }
+}
+finally
+{
+    device.WaitIdle();
+    scene.SetDynamicLighting(0, null);
+}
+return 0;
+
+void Measure(string name, bool move, bool animate)
+{
+    const int warmup = 12;
+    double[] times = new double[frames];
+    DynamicLightingDiagnostics startState = default;
+    scene.ResetMotionHistory();
+    for (int i = -warmup; i < frames; i++)
+    {
+        if (i == 0)
+        {
+            startState = lighting.Diagnostics;
+        }
+        long start = Stopwatch.GetTimestamp();
+        float t = (i + warmup) / 60f;
+        court.Orbit(move ? .65f * MathF.Sin(t * 1.8f) : 0);
+        if (animate)
+        {
+            court.Animate(t);
+        }
+        host.Tick(1f / 60);
+        device.WaitIdle();
+        if (i >= 0)
+        {
+            times[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        }
+    }
+    Array.Sort(times);
+    double Percentile(double q) => times[(int)Math.Ceiling(q * frames) - 1];
+    Console.WriteLine($"{name}: warmup={warmup} frames={frames} synchronized wall ms p50={Percentile(.50):F3} p95={Percentile(.95):F3}");
+    Console.WriteLine($"instances={scene.ActiveInstanceCount} pointLights={scene.PointLightCount} sun=1 draws={renderer.DrawCallsLastFrame} shadows={renderer.ShadowDrawsLastFrame} dropped={renderer.DrawsDroppedLastFrame} skinnedDropped={renderer.SkinnedDrawsDroppedLastFrame} pose={rig.Version}");
+    var end = lighting.Diagnostics;
+    Console.WriteLine($"GI={renderer.DynamicLightingRuntimePath} historyFrames={end.GpuHistoryFrames} animatedTriangles={end.AnimatedTriangleCount} snapshotApproximations={end.ApproximateInstanceCount} omitted={end.UnsupportedInstanceCount} residentBytes={end.GpuResidentBytes}");
+    foreach (string fallback in lighting.Fallbacks)
+    {
+        Console.WriteLine($"GI fallback: {fallback}");
+    }
+    Console.WriteLine($"measured refits: scene={end.GeometryRefits - startState.GeometryRefits} gpu={end.GpuRefits - startState.GpuRefits}");
+    if (!lighting.GpuHistoryAvailable || end.GpuHistoryFrames < 2 || end.UnsupportedInstanceCount != 0 ||
+        end.ApproximateInstanceCount != 0 ||
+        renderer.DrawsDroppedLastFrame != 0 || renderer.SkinnedDrawsDroppedLastFrame != 0 ||
+        (animate && (end.AnimatedTriangleCount == 0 || end.GeometryRefits - startState.GeometryRefits != frames ||
+            end.GpuRefits - startState.GpuRefits != frames)))
+    {
+        throw new InvalidOperationException($"Incomplete render or motion history in {name}.");
+    }
+    if (capture)
+    {
+        Save(name);
+    }
+}
+
+void Save(string name)
+{
+    string folder = Path.Combine("artifacts", "RendererShowcase");
+    Directory.CreateDirectory(folder);
+    string path = Path.Combine(folder, name + ".png");
+    if (!GameTestVisualCapture.TryCapturePng(device, path))
+    {
+        throw new IOException($"Could not capture {path}");
+    }
+    Console.WriteLine(path);
+}
