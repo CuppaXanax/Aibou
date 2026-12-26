@@ -3,6 +3,7 @@
 Use a fluent effect for scheduling, forces, event routing and live controls.
 Use `[AibouVfx]` for a per-slot function that must also execute on the GPU.
 Both work with the same 64-byte `VfxParticle` state.
+For GPU-resident visual fluids (smoke, ink, fire, and ripples), see [GPU Visual Fluids](vfx-fluids.md).
 
 ## One function, two execution targets
 

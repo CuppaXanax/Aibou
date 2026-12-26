@@ -424,3 +424,122 @@ Aibou.Vfx.VfxGridRuntime
 static Aibou.Vfx.VfxGridRuntime.Read(int x, int y, int z) -> Aibou.Shaders.Float4
 static Aibou.Vfx.VfxGridRuntime.Sample(Aibou.Shaders.Float3 coord) -> Aibou.Shaders.Float4
 Aibou.Vfx.VfxGridUpdate
+Aibou.Vfx.GpuVfxFluid
+Aibou.Vfx.GpuVfxFluid.AddImpulse(Aibou.Vfx.VfxFluidEmitter impulse) -> void
+Aibou.Vfx.GpuVfxFluid.ClearImpulses() -> void
+Aibou.Vfx.GpuVfxFluid.Depth.get -> int
+Aibou.Vfx.GpuVfxFluid.Descriptor.get -> Aibou.Vfx.VfxFluidDescriptor!
+Aibou.Vfx.GpuVfxFluid.Dispose() -> void
+Aibou.Vfx.GpuVfxFluid.Draw(Aibou.Rhi.IRhiCommandList! commands, Aibou.Rhi.RhiPipelineHandle displayPipeline, int sliceZ = 0, Aibou.Shaders.Float4? background = null, Aibou.Shaders.Float4? tint = null, float exposure = 1, float gain = 1) -> void
+Aibou.Vfx.GpuVfxFluid.Field.get -> Aibou.Vfx.GpuVfxGrid!
+Aibou.Vfx.GpuVfxFluid.GpuVfxFluid(Aibou.Rhi.IRhiDevice! device, Aibou.Vfx.VfxFluidDescriptor! descriptor, System.ReadOnlySpan<Aibou.Shaders.Float4> initialField = default(System.ReadOnlySpan<Aibou.Shaders.Float4>), System.ReadOnlySpan<Aibou.Shaders.Float4> initialVelocity = default(System.ReadOnlySpan<Aibou.Shaders.Float4>)) -> void
+Aibou.Vfx.GpuVfxFluid.Height.get -> int
+Aibou.Vfx.GpuVfxFluid.Kind.get -> Aibou.Vfx.VfxFluidKind
+Aibou.Vfx.GpuVfxFluid.PendingImpulseCount.get -> int
+Aibou.Vfx.GpuVfxFluid.Pressure.get -> Aibou.Vfx.GpuVfxGrid?
+Aibou.Vfx.GpuVfxFluid.Step(Aibou.Rhi.IRhiCommandList! commands, in Aibou.Vfx.VfxFluidPipelines pipelines, float? deltaTime = null) -> void
+Aibou.Vfx.GpuVfxFluid.StepCount.get -> long
+Aibou.Vfx.GpuVfxFluid.Velocity.get -> Aibou.Vfx.GpuVfxGrid?
+Aibou.Vfx.GpuVfxFluid.Width.get -> int
+Aibou.Vfx.VfxFluidBoundary
+Aibou.Vfx.VfxFluidBoundary.Closed = 0 -> Aibou.Vfx.VfxFluidBoundary
+Aibou.Vfx.VfxFluidBoundary.Open = 2 -> Aibou.Vfx.VfxFluidBoundary
+Aibou.Vfx.VfxFluidBoundary.OpenTop = 1 -> Aibou.Vfx.VfxFluidBoundary
+Aibou.Vfx.VfxFluidBuilder
+Aibou.Vfx.VfxFluidBuilder.Boundary(Aibou.Vfx.VfxFluidBoundary boundary) -> Aibou.Vfx.VfxFluidBuilder!
+Aibou.Vfx.VfxFluidBuilder.Build() -> Aibou.Vfx.VfxFluidDescriptor!
+Aibou.Vfx.VfxFluidBuilder.Buoyancy(float thermalLift, float gravity = 0) -> Aibou.Vfx.VfxFluidBuilder!
+Aibou.Vfx.VfxFluidBuilder.Combustion(float burnRate, float ignitionTemperature = 0.2, float smokeYield = 0.7, float coolingRate = 1.4) -> Aibou.Vfx.VfxFluidBuilder!
+Aibou.Vfx.VfxFluidBuilder.Dissipation(float velocity, float field, float temperature = 0.5) -> Aibou.Vfx.VfxFluidBuilder!
+Aibou.Vfx.VfxFluidBuilder.Drop(System.Numerics.Vector2 normalizedPosition, float radius, float amplitude = 1) -> Aibou.Vfx.VfxFluidBuilder!
+Aibou.Vfx.VfxFluidBuilder.Emit(Aibou.Vfx.VfxFluidEmitter emitter) -> Aibou.Vfx.VfxFluidBuilder!
+Aibou.Vfx.VfxFluidBuilder.FixedStep(float seconds) -> Aibou.Vfx.VfxFluidBuilder!
+Aibou.Vfx.VfxFluidBuilder.Nozzle(System.Numerics.Vector3 normalizedPosition, float radius, System.Numerics.Vector3 velocity, System.Numerics.Vector4 value, float strength = 1) -> Aibou.Vfx.VfxFluidBuilder!
+Aibou.Vfx.VfxFluidBuilder.PressureIterations(int iterations) -> Aibou.Vfx.VfxFluidBuilder!
+Aibou.Vfx.VfxFluidBuilder.Size(int width, int height, int depth = 1) -> Aibou.Vfx.VfxFluidBuilder!
+Aibou.Vfx.VfxFluidBuilder.Vorticity(float strength) -> Aibou.Vfx.VfxFluidBuilder!
+Aibou.Vfx.VfxFluidBuilder.Wave(float speed, float damping = 0.985) -> Aibou.Vfx.VfxFluidBuilder!
+Aibou.Vfx.VfxFluidBuilder.Wind(System.Numerics.Vector3 acceleration) -> Aibou.Vfx.VfxFluidBuilder!
+static Aibou.Vfx.VfxFluidBuilder.Fire(int width = 128, int height = 128, int depth = 1) -> Aibou.Vfx.VfxFluidBuilder!
+static Aibou.Vfx.VfxFluidBuilder.Ink(int width = 128, int height = 128, int depth = 1) -> Aibou.Vfx.VfxFluidBuilder!
+static Aibou.Vfx.VfxFluidBuilder.Ripples(int width = 128, int height = 128) -> Aibou.Vfx.VfxFluidBuilder!
+static Aibou.Vfx.VfxFluidBuilder.Smoke(int width = 128, int height = 128, int depth = 1) -> Aibou.Vfx.VfxFluidBuilder!
+Aibou.Vfx.VfxFluidDescriptor
+Aibou.Vfx.VfxFluidDescriptor.Boundary.get -> Aibou.Vfx.VfxFluidBoundary
+Aibou.Vfx.VfxFluidDescriptor.Buoyancy.get -> float
+Aibou.Vfx.VfxFluidDescriptor.CellCount.get -> int
+Aibou.Vfx.VfxFluidDescriptor.CoolingRate.get -> float
+Aibou.Vfx.VfxFluidDescriptor.Depth.get -> int
+Aibou.Vfx.VfxFluidDescriptor.Emitters.get -> System.ReadOnlySpan<Aibou.Vfx.VfxFluidEmitter>
+Aibou.Vfx.VfxFluidDescriptor.FieldDissipation.get -> float
+Aibou.Vfx.VfxFluidDescriptor.FixedDeltaTime.get -> float
+Aibou.Vfx.VfxFluidDescriptor.FuelBurnRate.get -> float
+Aibou.Vfx.VfxFluidDescriptor.Gravity.get -> float
+Aibou.Vfx.VfxFluidDescriptor.Height.get -> int
+Aibou.Vfx.VfxFluidDescriptor.IgnitionTemperature.get -> float
+Aibou.Vfx.VfxFluidDescriptor.Kind.get -> Aibou.Vfx.VfxFluidKind
+Aibou.Vfx.VfxFluidDescriptor.PressureIterations.get -> int
+Aibou.Vfx.VfxFluidDescriptor.SmokeYield.get -> float
+Aibou.Vfx.VfxFluidDescriptor.TemperatureDissipation.get -> float
+Aibou.Vfx.VfxFluidDescriptor.VelocityDissipation.get -> float
+Aibou.Vfx.VfxFluidDescriptor.Vorticity.get -> float
+Aibou.Vfx.VfxFluidDescriptor.WaveDamping.get -> float
+Aibou.Vfx.VfxFluidDescriptor.WaveSpeed.get -> float
+Aibou.Vfx.VfxFluidDescriptor.Width.get -> int
+Aibou.Vfx.VfxFluidDescriptor.Wind.get -> System.Numerics.Vector3
+Aibou.Vfx.VfxFluidEmitter
+Aibou.Vfx.VfxFluidEmitter.Position.get -> System.Numerics.Vector3
+Aibou.Vfx.VfxFluidEmitter.Position.init -> void
+Aibou.Vfx.VfxFluidEmitter.Radius.get -> float
+Aibou.Vfx.VfxFluidEmitter.Radius.init -> void
+Aibou.Vfx.VfxFluidEmitter.Strength.get -> float
+Aibou.Vfx.VfxFluidEmitter.Strength.init -> void
+Aibou.Vfx.VfxFluidEmitter.Value.get -> System.Numerics.Vector4
+Aibou.Vfx.VfxFluidEmitter.Value.init -> void
+Aibou.Vfx.VfxFluidEmitter.Velocity.get -> System.Numerics.Vector3
+Aibou.Vfx.VfxFluidEmitter.Velocity.init -> void
+Aibou.Vfx.VfxFluidEmitter.VfxFluidEmitter() -> void
+static Aibou.Vfx.VfxFluidEmitter.FireBurner(System.Numerics.Vector3 position, float radius, System.Numerics.Vector3 velocity, float fuel = 1, float temperature = 1.6, float smoke = 0.25, float strength = 1) -> Aibou.Vfx.VfxFluidEmitter
+static Aibou.Vfx.VfxFluidEmitter.InkJet(System.Numerics.Vector3 position, float radius, System.Numerics.Vector3 velocity, System.Numerics.Vector3 color, float density = 1, float strength = 1) -> Aibou.Vfx.VfxFluidEmitter
+static Aibou.Vfx.VfxFluidEmitter.RippleDrop(System.Numerics.Vector2 position, float radius, float amplitude = 1) -> Aibou.Vfx.VfxFluidEmitter
+static Aibou.Vfx.VfxFluidEmitter.SmokeNozzle(System.Numerics.Vector3 position, float radius, System.Numerics.Vector3 velocity, System.Numerics.Vector3 tint, float temperature = 1.2, float strength = 1) -> Aibou.Vfx.VfxFluidEmitter
+Aibou.Vfx.VfxFluidKind
+Aibou.Vfx.VfxFluidKind.Fire = 2 -> Aibou.Vfx.VfxFluidKind
+Aibou.Vfx.VfxFluidKind.Ink = 1 -> Aibou.Vfx.VfxFluidKind
+Aibou.Vfx.VfxFluidKind.Ripples = 3 -> Aibou.Vfx.VfxFluidKind
+Aibou.Vfx.VfxFluidKind.Smoke = 0 -> Aibou.Vfx.VfxFluidKind
+Aibou.Vfx.VfxFluidPipelines
+Aibou.Vfx.VfxFluidPipelines.AdvectField.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.VfxFluidPipelines.AdvectField.init -> void
+Aibou.Vfx.VfxFluidPipelines.AdvectVelocity.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.VfxFluidPipelines.AdvectVelocity.init -> void
+Aibou.Vfx.VfxFluidPipelines.Display.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.VfxFluidPipelines.Display.init -> void
+Aibou.Vfx.VfxFluidPipelines.Divergence.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.VfxFluidPipelines.Divergence.init -> void
+Aibou.Vfx.VfxFluidPipelines.PressureJacobi.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.VfxFluidPipelines.PressureJacobi.init -> void
+Aibou.Vfx.VfxFluidPipelines.Project.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.VfxFluidPipelines.Project.init -> void
+Aibou.Vfx.VfxFluidPipelines.RippleStep.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.VfxFluidPipelines.RippleStep.init -> void
+Aibou.Vfx.VfxFluidPipelines.Splat.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.VfxFluidPipelines.Splat.init -> void
+Aibou.Vfx.VfxFluidPipelines.VfxFluidPipelines() -> void
+Aibou.Vfx.VfxFluidShaders
+static Aibou.Vfx.VfxFluidShaders.AdvectField.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxFluidShaders.AdvectFieldPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxFluidShaders.AdvectVelocity.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxFluidShaders.AdvectVelocityPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxFluidShaders.Display.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxFluidShaders.DisplayPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxFluidShaders.Divergence.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxFluidShaders.DivergencePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxFluidShaders.PressureJacobi.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxFluidShaders.PressureJacobiPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxFluidShaders.Project.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxFluidShaders.ProjectPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxFluidShaders.RippleStep.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxFluidShaders.RippleStepPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxFluidShaders.Splat.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxFluidShaders.SplatPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
