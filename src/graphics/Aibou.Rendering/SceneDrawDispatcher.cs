@@ -158,6 +158,9 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     internal void SetTransparentRenderTargets(IRhiCommandList cmd, RhiTextureHandle hdrColor, RhiTextureHandle depth) =>
         _encoder.SetTransparentRenderTargets(cmd, hdrColor, depth);
 
+    internal RhiTextureHandle EnsureBakedLightmapTexture(Baking.BakedLightmap? lightmap) =>
+        _frameUploader.EnsureBakedLightmapTexture(lightmap);
+
     internal void BindMainLightingResources(
         IRhiCommandList cmd,
         RhiTextureHandle shadow,

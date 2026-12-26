@@ -47,6 +47,23 @@ internal static partial class PbrModule
         return diffuseIrr;
     }
 
+    /// <summary>
+    /// Computes diffuse indirect irradiance with runtime UV2 baked lightmap participation.
+    /// Valid lightmapped texels (<c>lm.w &gt; 0</c>) replace sky SH9 and probe GI irradiance
+    /// to prevent double counting, while unmapped dynamic geometry (<c>lm.w == 0</c>) keeps fallback GI.
+    /// </summary>
+    internal static Float3 EvaluateDiffuseIrradiance(Float3 worldPos, Float3 n, Float2 uv2)
+    {
+        Float3 diffuseIrr = EvaluateDiffuseIrradiance(worldPos, n);
+        if ((lightingConst.TexIndices.w & 16u) != 0u)
+        {
+            Float4 lm = SampleBakedLightmap(uv2);
+            diffuseIrr = Lerp(diffuseIrr, lm.xyz * lightingConst.SkyParams.z, Saturate(lm.w));
+        }
+
+        return diffuseIrr;
+    }
+
     /// <summary>Evaluates direction-independent sky and probe L0 irradiance, using the sky gradient average when unbaked.</summary>
     /// <param name="worldPos">The world-space position of the shaded point.</param>
     /// <returns>The flat diffuse irradiance.</returns>
@@ -69,13 +86,14 @@ internal static partial class PbrModule
     /// <param name="s">The surface output.</param>
     /// <param name="worldPos">The world-space position of the shaded point.</param>
     /// <param name="tangent">World-space strand or brushing direction.</param>
+    /// <param name="uv2">Normalized secondary UV coordinates used for baked lightmap sampling.</param>
     /// <param name="objectIndex">The receiver's object-buffer index for local-light linking.</param>
     /// <param name="v">The unit direction toward the viewer.</param>
     /// <param name="l">The unit direction toward the directional light.</param>
     /// <param name="shadowFactor">The directional light visibility.</param>
     /// <param name="directColor">When this method returns, contains the direct and emitted radiance.</param>
     /// <param name="indirectColor">When this method returns, contains the indirect radiance.</param>
-    internal static void ShadePbrSurface(SurfaceOutput s, Float3 worldPos, Float3 tangent, uint objectIndex, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
+    internal static void ShadePbrSurface(SurfaceOutput s, Float3 worldPos, Float3 tangent, Float2 uv2, uint objectIndex, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
     {
         Float3 n = Normalize(s.Normal);
         float nDotV = Max(Dot(n, v), 0.001f);
@@ -151,7 +169,7 @@ internal static partial class PbrModule
         Float3 direct = response * frameConst.LightColor.xyz * frameConst.LightColor.w * shadowFactor;
         direct += EvaluateLocalLights(worldPos, n, v, s.BaseColor, metallic, roughness, objectIndex);
         direct += s.Emissive;
-        Float3 diffuseIrr = EvaluateDiffuseIrradiance(worldPos, n);
+        Float3 diffuseIrr = EvaluateDiffuseIrradiance(worldPos, n, uv2);
         Float3 kDIndirect = (1.0f - f0) * (1.0f - metallic);
         Float3 diffuseIndirect = kDIndirect * (s.BaseColor / 3.14159265f) * diffuseIrr;
         Float3 specIndirect = new Float3(0.0f);

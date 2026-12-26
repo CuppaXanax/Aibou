@@ -10,6 +10,9 @@ namespace Aibou.Rendering.Baking;
 /// </summary>
 public sealed class BakedProbeVolume
 {
+    /// <summary>Default file extension for packaged baked SH-L1 probe volumes.</summary>
+    public const string DefaultExtension = ".aibpv";
+
     private const uint Magic = 0x56504241u; // "ABPV"
     private const int FormatVersion = 1;
     private const int TrilinearCornerCount = 8;

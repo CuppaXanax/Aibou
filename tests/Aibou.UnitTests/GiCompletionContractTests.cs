@@ -389,6 +389,46 @@ public sealed class GiCompletionContractTests
     }
 
     [Fact]
+    public void BakedLightmapRuntimeBinding_PacksRgba16FAndPreventsProbeGiDoubleCounting()
+    {
+        var lightmap = new BakedLightmap(
+            4,
+            2,
+            [
+                new Vector3(0.5f, 1.0f, 1.5f), new Vector3(2.0f, 0.25f, 0.5f), Vector3.Zero, Vector3.One,
+                Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, new Vector3(0.2f, 0.3f, 0.4f)
+            ],
+            [1, 1, 0, 1, 1, 0, 1, 1]);
+
+        Half[] packed = new Half[lightmap.Width * lightmap.Height * 4];
+        lightmap.PackRgba16F(packed);
+
+        Assert.Equal(0.5f, (float)packed[0], 2);
+        Assert.Equal(1.0f, (float)packed[1], 2);
+        Assert.Equal(1.5f, (float)packed[2], 2);
+        Assert.Equal(1.0f, (float)packed[3], 2); // valid texel
+        Assert.Equal(0.0f, (float)packed[(2 * 4) + 3], 2); // unmapped texel keeps alpha=0 for fallback GI
+
+        var scene = new RenderScene { BakedLightmap = lightmap };
+        var options = new RendererOptions { EnableProbeGi = true, EnableSky = true };
+        var builder = new LightingFrameBuilder();
+        var block = default(LightingConstantBlock);
+        builder.Build(scene, options, ref block);
+
+        // Bit 16 (BakedLightmap) must be set and Bit 4 (ProbeGi) must be cleared to prevent double counting.
+        Assert.True((block.TexIndices.W & 16u) != 0u, "BakedLightmap flag bit 16 must be enabled.");
+        Assert.True((block.TexIndices.W & 4u) == 0u, "ProbeGi flag bit 4 must be cleared when BakedLightmap is active to prevent double counting.");
+        Assert.Equal(4f, block.GiGridDims.X);
+        Assert.Equal(2f, block.GiGridDims.Y);
+
+        // Verify generated main-scene shaders sample baked lightmaps via UV2 (TexCoord1) and replace (lerp) rather than double-counting.
+        string wgsl = ShaderGraphTestEmitters.WgslSources.MainScene;
+        Assert.Contains("SampleBakedLightmap", wgsl, StringComparison.Ordinal);
+        Assert.Contains("TexCoord1", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@group(2) @binding(4) var giProbesTex : texture_2d<f32>;", wgsl, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void GiDebugViewsAndDiagnosticsRenderFiniteDiagnosticBuffers()
     {
         PathScene scene = BuildGlossyCorridorScene();

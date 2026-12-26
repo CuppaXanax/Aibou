@@ -119,6 +119,13 @@ public sealed class RenderScene : IWorldOriginShiftListener
     public BakedProbeVolume? BakedProbeVolume;
 
     /// <summary>
+    /// Optional baked 2D UV2 irradiance lightmap for ordinary forward-shaded scenes. When assigned,
+    /// valid lightmapped texels replace sky SH9 and probe GI diffuse indirect lighting to prevent
+    /// double counting, while unmapped dynamic surfaces retain sky indirect fallback.
+    /// </summary>
+    public BakedLightmap? BakedLightmap;
+
+    /// <summary>
     /// Linear exposure multiplier applied to scene radiance before tone mapping. The default is 1.15.
     /// </summary>
     public float Exposure = 1.15f;

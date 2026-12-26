@@ -69,4 +69,40 @@ internal static partial class ProbeGiModule
 
         return totalIrr;
     }
+
+    /// <summary>
+    /// Bilinearly samples the runtime-uploaded 2D baked UV2 irradiance lightmap when active
+    /// (<c>(lightingConst.TexIndices.w &amp; 16u) != 0u</c>). Returns RGB irradiance and coverage mask in A.
+    /// </summary>
+    /// <param name="uv2">The normalized secondary UV coordinates.</param>
+    /// <returns>Irradiance in XYZ and validity weight in W (0 when inactive or unmapped).</returns>
+    internal static Float4 SampleBakedLightmap(Float2 uv2)
+    {
+        if ((lightingConst.TexIndices.w & 16u) == 0u || lightingConst.TexIndices.z == InvalidTextureIndex)
+        {
+            return new Float4(0.0f);
+        }
+
+        int width = (int)lightingConst.GiGridDims.x;
+        int height = (int)lightingConst.GiGridDims.y;
+        if (width < 1 || height < 1)
+        {
+            return new Float4(0.0f);
+        }
+
+        float u = Saturate(uv2.x) * (float)(width - 1);
+        float v = Saturate(uv2.y) * (float)(height - 1);
+        int x0 = (int)Floor(u);
+        int y0 = (int)Floor(v);
+        int x1 = Min(x0 + 1, width - 1);
+        int y1 = Min(y0 + 1, height - 1);
+        float fx = u - (float)x0;
+        float fy = v - (float)y0;
+
+        Float4 c00 = giProbesTex.Load(new Int3(x0, y0, 0));
+        Float4 c10 = giProbesTex.Load(new Int3(x1, y0, 0));
+        Float4 c01 = giProbesTex.Load(new Int3(x0, y1, 0));
+        Float4 c11 = giProbesTex.Load(new Int3(x1, y1, 0));
+        return Lerp(Lerp(c00, c10, fx), Lerp(c01, c11, fx), fy);
+    }
 }

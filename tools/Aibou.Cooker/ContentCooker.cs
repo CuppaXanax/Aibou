@@ -411,6 +411,11 @@ public static class ContentCooker
             .Register(new ShaderGraphAssetCooker())
             .Register(new ShaderArchiveCooker(dxcPath, shaderAssemblies, graphicsBackends))
             .Register(new ValidatedPassthroughCooker(
+                "BakedGiCooker",
+                "baked-gi",
+                ".aiblm",
+                ".aibpv"))
+            .Register(new ValidatedPassthroughCooker(
                 "ShaderSourceCooker",
                 "shader-source",
                 ".hlsl",

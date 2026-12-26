@@ -2246,11 +2246,14 @@ Aibou.Rendering.RendererOptions.EnableAtmosphere.set -> void
 Aibou.Rendering.RenderScene.Atmosphere.get -> Aibou.Rendering.Lighting.AtmosphereSettings!
 static Aibou.Rendering.Lighting.SolarClock.Apply(Aibou.Rendering.RenderScene! scene, float solarHour, float latitudeDegrees, int dayOfYear) -> void
 static Aibou.Rendering.Lighting.SolarClock.DirectionToSun(float solarHour, float latitudeDegrees, int dayOfYear) -> System.Numerics.Vector3
+Aibou.Rendering.RenderScene.BakedLightmap -> Aibou.Rendering.Baking.BakedLightmap?
 Aibou.Rendering.RenderScene.BakedProbeVolume -> Aibou.Rendering.Baking.BakedProbeVolume?
 Aibou.Rendering.Baking.BakedLightmap
 Aibou.Rendering.Baking.BakedLightmap.BakedLightmap(int width, int height, System.Numerics.Vector3[]! irradiance, byte[]! validMask) -> void
+const Aibou.Rendering.Baking.BakedLightmap.DefaultExtension = ".aiblm" -> string!
 Aibou.Rendering.Baking.BakedLightmap.Height.get -> int
 Aibou.Rendering.Baking.BakedLightmap.Irradiance.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Baking.BakedLightmap.PackRgba16F(System.Span<System.Half> destination) -> void
 static Aibou.Rendering.Baking.BakedLightmap.Read(System.IO.Stream! stream) -> Aibou.Rendering.Baking.BakedLightmap!
 Aibou.Rendering.Baking.BakedLightmap.SampleBilinear(System.Numerics.Vector2 uv) -> System.Numerics.Vector3
 Aibou.Rendering.Baking.BakedLightmap.ValidMask.get -> System.ReadOnlySpan<byte>
@@ -2260,6 +2263,7 @@ Aibou.Rendering.Baking.BakedProbeVolume
 Aibou.Rendering.Baking.BakedProbeVolume.AtlasHeight.get -> int
 Aibou.Rendering.Baking.BakedProbeVolume.AtlasWidth.get -> int
 Aibou.Rendering.Baking.BakedProbeVolume.BakedProbeVolume(Aibou.Rendering.Lighting.IrradianceVolumeDesc volume, int dimX, int dimY, int dimZ, System.Numerics.Vector4[]! shL1Atlas) -> void
+const Aibou.Rendering.Baking.BakedProbeVolume.DefaultExtension = ".aibpv" -> string!
 Aibou.Rendering.Baking.BakedProbeVolume.DimX.get -> int
 Aibou.Rendering.Baking.BakedProbeVolume.DimY.get -> int
 Aibou.Rendering.Baking.BakedProbeVolume.DimZ.get -> int

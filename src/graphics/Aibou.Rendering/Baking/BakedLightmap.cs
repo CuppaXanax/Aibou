@@ -6,6 +6,9 @@ namespace Aibou.Rendering.Baking;
 /// <summary>Baked 2D scene-linear irradiance lightmap with deterministic binary serialization.</summary>
 public sealed class BakedLightmap
 {
+    /// <summary>Default file extension for packaged baked lightmaps.</summary>
+    public const string DefaultExtension = ".aiblm";
+
     private const uint Magic = 0x4D4C4241u; // "ABLM"
     private const int FormatVersion = 1;
 
@@ -42,6 +45,29 @@ public sealed class BakedLightmap
 
     /// <summary>Per-texel validity mask (1 = rasterized or dilated, 0 = empty).</summary>
     public ReadOnlySpan<byte> ValidMask => _validMask;
+
+    /// <summary>
+    /// Packs the baked lightmap into an RGBA16F texture buffer where RGB stores scene-linear irradiance
+    /// and A stores the coverage mask (1 for valid lightmapped texels, 0 for unmapped texels).
+    /// </summary>
+    public void PackRgba16F(Span<Half> destination)
+    {
+        int expected = checked(Width * Height * 4);
+        if (destination.Length < expected)
+        {
+            throw new ArgumentException($"Destination span requires at least {expected} Half elements.", nameof(destination));
+        }
+
+        for (int i = 0; i < _irradiance.Length; i++)
+        {
+            Vector3 c = _irradiance[i];
+            int dst = i * 4;
+            destination[dst] = (Half)Math.Clamp(float.IsFinite(c.X) ? c.X : 0f, 0f, 65504f);
+            destination[dst + 1] = (Half)Math.Clamp(float.IsFinite(c.Y) ? c.Y : 0f, 0f, 65504f);
+            destination[dst + 2] = (Half)Math.Clamp(float.IsFinite(c.Z) ? c.Z : 0f, 0f, 65504f);
+            destination[dst + 3] = _validMask[i] != 0 ? (Half)1f : (Half)0f;
+        }
+    }
 
     /// <summary>Bilinearly samples the baked lightmap at normalized UV coordinates.</summary>
     public Vector3 SampleBilinear(Vector2 uv)

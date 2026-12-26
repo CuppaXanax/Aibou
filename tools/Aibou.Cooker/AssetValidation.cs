@@ -43,6 +43,12 @@ internal static class AssetValidation
             case ".opus":
                 OpusOggDecoder.Decode(bytes);
                 return;
+            case ".aiblm":
+                ValidateBakedLightmap(bytes);
+                return;
+            case ".aibpv":
+                ValidateBakedProbeVolume(bytes);
+                return;
         }
 
         if (path.EndsWith(".aiboumat", StringComparison.OrdinalIgnoreCase) ||
@@ -83,6 +89,52 @@ internal static class AssetValidation
             if (pageLength > data.Length)
             {
                 throw new InvalidDataException("Truncated Ogg header page.");
+            }
+        }
+
+        static void ValidateBakedLightmap(ReadOnlySpan<byte> data)
+        {
+            if (data.Length < 16 || !data.StartsWith("ABLM"u8))
+            {
+                throw new InvalidDataException("Invalid baked lightmap header.");
+            }
+
+            int version = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(data.Slice(4, 4));
+            int width = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(data.Slice(8, 4));
+            int height = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(data.Slice(12, 4));
+            if (version != 1 || width <= 0 || height <= 0)
+            {
+                throw new InvalidDataException("Invalid baked lightmap version or dimensions.");
+            }
+
+            long expectedLength = 16L + ((long)width * height * 13L);
+            if (data.Length != expectedLength)
+            {
+                throw new InvalidDataException($"Baked lightmap payload size mismatch: expected {expectedLength} bytes, got {data.Length}.");
+            }
+        }
+
+        static void ValidateBakedProbeVolume(ReadOnlySpan<byte> data)
+        {
+            if (data.Length < 48 || !data.StartsWith("ABPV"u8))
+            {
+                throw new InvalidDataException("Invalid baked probe volume header.");
+            }
+
+            int version = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(data.Slice(4, 4));
+            int dimX = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(data.Slice(36, 4));
+            int dimY = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(data.Slice(40, 4));
+            int dimZ = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(data.Slice(44, 4));
+            if (version != 1 || dimX <= 0 || dimY <= 0 || dimZ <= 0)
+            {
+                throw new InvalidDataException("Invalid baked probe volume version or dimensions.");
+            }
+
+            long probeCount = (long)dimX * dimY * dimZ;
+            long expectedLength = 48L + (probeCount * 48L);
+            if (data.Length != expectedLength)
+            {
+                throw new InvalidDataException($"Baked probe volume payload size mismatch: expected {expectedLength} bytes, got {data.Length}.");
             }
         }
     }
