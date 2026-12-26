@@ -7,6 +7,13 @@ Aibou.Rendering.Lighting.AtmosphereSettings.WaterRadiance.set -> void
 Aibou.Rendering.Outdoors.OutdoorDecal
 Aibou.Rendering.Outdoors.OutdoorFoliage
 Aibou.Rendering.Outdoors.OutdoorTerrain
+Aibou.Rendering.Outdoors.WaterSurface
+Aibou.Rendering.Outdoors.WaterSurface.WithWaves(float strength, float speed = 1) -> Aibou.Rendering.Outdoors.WaterSurface!
+Aibou.Rendering.Outdoors.WaterSurface.WithOptics(System.Numerics.Vector3 shallow, System.Numerics.Vector3 deep, float extinction, float roughness = 0.22) -> Aibou.Rendering.Outdoors.WaterSurface!
+Aibou.Rendering.Outdoors.WaterSurface.WithFoam(float depth, System.Numerics.Vector3 color) -> Aibou.Rendering.Outdoors.WaterSurface!
+Aibou.Rendering.Outdoors.WaterSurface.Sample(double x, double z, float seconds) -> (float Height, System.Numerics.Vector3 Normal)
+Aibou.Rendering.Outdoors.WaterSurface.CreateMaterial(string! name) -> Aibou.Content.Assets.AibouMaterial!
+Aibou.Rendering.Outdoors.WaterSurface.CreateTile(double x, double z, float size, int segments, float level, System.Func<double, double, float>! bed) -> Aibou.Content.Assets.AibouMesh!
 Aibou.Rendering.Outdoors.OutdoorTileStream
 Aibou.Rendering.Outdoors.OutdoorTileStream.OutdoorTileStream(float tileSize, int radius, System.Func<long, long, System.Numerics.Vector3, System.IDisposable!>! load) -> void
 Aibou.Rendering.Outdoors.OutdoorTileStream.ResidentCount.get -> int

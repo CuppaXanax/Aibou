@@ -9,6 +9,39 @@ internal static partial class WaterOptics
 {
     private const float WaterPi = 3.14159265f;
 
+    private static Float2 WaterAngles(Float2 localXZ, Float2 phase, float seconds) => new Float2(
+        localXZ.x * 0.18f + localXZ.y * 0.12f + phase.x + seconds * 1.1f,
+        localXZ.x * -0.11f + localXZ.y * 0.21f + phase.y - seconds * 0.83f);
+
+    /// <summary>Vertical displacement in metres; WaterNormal uses its spatial derivatives.</summary>
+    internal static float WaterHeight(Float2 localXZ, Float2 phase, float seconds, float strength)
+    {
+        Float2 angles = WaterAngles(localXZ, phase, seconds);
+        return Max(strength, 0.0f) * (0.55f * Sin(angles.x) + 0.35f * Sin(angles.y));
+    }
+
+    /// <summary>Snell ray intersection with the local bed tangent plane, capped at grazing incidence.</summary>
+    internal static float WaterPath(float depth, Float2 bedSlope, Float3 normal, Float3 view)
+    {
+        float cosine = Saturate(Dot(normal, view));
+        float eta = 0.75f;
+        Float3 ray = -view * eta + normal * (eta * cosine - Sqrt(1.0f - eta * eta * (1.0f - cosine * cosine)));
+        return Max(depth, 0.0f) / Max(Dot(bedSlope, ray.xz) - ray.y, 0.1f);
+    }
+
+    /// <summary>Beer-Lambert bed attenuation and in-scattered deep color.</summary>
+    internal static Float3 WaterTransmission(Float3 shallow, Float3 deep, float path, float extinction)
+    {
+        return Lerp(deep, shallow, Exp(-Max(path, 0.0f) * Max(extinction, 0.0f)));
+    }
+
+    /// <summary>Shore coverage falls smoothly to zero at the authored depth.</summary>
+    internal static float WaterFoam(float depth, float limit)
+    {
+        float t = Saturate(1.0f - depth / Max(limit, 0.0001f));
+        return limit > 0.0f ? t * t * (3.0f - 2.0f * t) : 0.0f;
+    }
+
     /// <summary>Evaluates an analytic two-wave surface normal in local XZ space.</summary>
     /// <param name="localXZ">Position relative to the current rendering origin, in metres.</param>
     /// <param name="phase">Origin phases from <see cref="WaterOpticsPhase.FromGlobalAnchor"/>.</param>
@@ -18,8 +51,9 @@ internal static partial class WaterOptics
     internal static Float3 WaterNormal(Float2 localXZ, Float2 phase, float seconds, float strength)
     {
         float amplitude = Max(strength, 0.0f);
-        float waveA = localXZ.x * 0.18f + localXZ.y * 0.12f + phase.x + seconds * 1.1f;
-        float waveB = localXZ.x * -0.11f + localXZ.y * 0.21f + phase.y - seconds * 0.83f;
+        Float2 angles = WaterAngles(localXZ, phase, seconds);
+        float waveA = angles.x;
+        float waveB = angles.y;
         float slopeX = amplitude * (0.55f * Cos(waveA) * 0.18f - 0.35f * Cos(waveB) * 0.11f);
         float slopeZ = amplitude * (0.55f * Cos(waveA) * 0.12f + 0.35f * Cos(waveB) * 0.21f);
         Float3 unnormalized = new Float3(-slopeX, 1.0f, -slopeZ);
@@ -43,6 +77,13 @@ internal static partial class WaterOptics
         Float3 deepColor,
         float roughness)
     {
+        return WaterReflection(normal, view, toSun, sunRadiance, deepColor, roughness, new Float3(0.0f), false);
+    }
+
+    internal static Float3 WaterReflection(
+        Float3 normal, Float3 view, Float3 toSun, Float3 sunRadiance, Float3 deepColor,
+        float roughness, Float3 environment, bool useEnvironment)
+    {
         Float3 n = WaterNormalize(normal, new Float3(0.0f, 1.0f, 0.0f));
         Float3 v = WaterNormalize(view, new Float3(0.0f, 1.0f, 0.0f));
         Float3 l = WaterNormalize(toSun, new Float3(0.0f, 1.0f, 0.0f));
@@ -58,7 +99,7 @@ internal static partial class WaterOptics
         Float3 zenith = new Float3(0.12f, 0.30f, 0.52f);
         Float3 horizon = new Float3(0.48f, 0.62f, 0.72f);
         float skyBlend = Saturate(1.0f - Max(reflected.y, 0.0f));
-        Float3 sky = Lerp(zenith, horizon, skyBlend);
+        Float3 sky = useEnvironment ? environment : Lerp(zenith, horizon, skyBlend);
         if (underwater)
         {
             sky = deepColor;

@@ -422,7 +422,14 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
                 {
                     throw new InvalidOperationException($"Material '{material.Name}' requires nonnegative water waves and no other principled mode.");
                 }
-                instance.PrincipledProfile = new Vector4(waves, 0f, 0f, -10f);
+                float extinction = material.GetScalar("waterExtinction");
+                float speed = material.GetScalar("waterSpeed", 1f);
+                if (!(extinction is >= 0f and <= 100f && speed is >= 0f and <= 10f))
+                {
+                    throw new InvalidOperationException($"Material '{material.Name}' has invalid water optics.");
+                }
+                // Zero extinction preserves the original normal-only mode on arbitrary meshes.
+                instance.PrincipledProfile = new Vector4(waves, extinction, speed, -10f);
             }
 
             instance.SkinProfile = SkinDiffusionProfile.FromMaterial(material);
@@ -625,6 +632,8 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
         MaterialParameterNames.PhysicalIridescence,
         MaterialParameterNames.PhysicalFilmIor,
         "waterWaveStrength",
+        "waterExtinction",
+        "waterSpeed",
         MaterialParameterNames.SkinProfile,
         MaterialParameterNames.SkinDualLobeRoughness,
         MaterialParameterNames.SkinDualLobeWeight,

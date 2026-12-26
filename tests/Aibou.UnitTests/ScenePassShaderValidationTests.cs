@@ -46,6 +46,36 @@ public sealed class ScenePassShaderValidationTests
         AllFeatures,
     ];
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WaterOptics_ForwardPipelineCompilesOffline(bool spirv)
+    {
+        string dxc = TryResolveDxc() ?? throw Xunit.Sdk.SkipException.ForSkip("DXC is unavailable.");
+        var preprocessor = CreatePreprocessor(BuiltInShaderGraphs.StandardPbr(), false, out var includes);
+        var defines = ShaderVariantCache.BuildDefineSet(
+            new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Pbr), RhiShaderTarget.Hlsl6_6);
+        string source = preprocessor.Preprocess("Hlsl/Passes/ForwardMain.hlsl", defines, includes, emitLineDirectives: false);
+        Assert.Contains("WaterHeight(", source, StringComparison.Ordinal);
+        Assert.Contains("WaterPath(", source, StringComparison.Ordinal);
+        string file = Path.Combine(AppContext.BaseDirectory, $"water-{Guid.NewGuid():N}.hlsl");
+        string target = spirv ? "-spirv -fspv-target-env=vulkan1.3 -fvk-use-dx-layout" : "";
+        try
+        {
+            File.WriteAllText(file, source, NoBom);
+            foreach ((string stage, string entry) in new[] { ("vs", "MainVS"), ("ps", "MainPS") })
+            {
+                var result = Run(dxc, $"-HV 2021 {target} -T {stage}_6_6 -E {entry} -Fo \"{file}.bin\" \"{file}\"");
+                Assert.True(result.ExitCode == 0, result.Log);
+            }
+        }
+        finally
+        {
+            File.Delete(file);
+            File.Delete(file + ".bin");
+        }
+    }
+
     [Fact]
     [Trait(TestCategory.Name, TestCategory.Slow)]
     public void ScenePassTemplates_AllGraphsAndPermutations_CompileWithDxc()

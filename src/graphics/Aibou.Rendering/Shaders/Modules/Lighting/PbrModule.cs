@@ -107,9 +107,28 @@ internal static partial class PbrModule
         Float4 profile = objectData[objectIndex].ToonSubsurfaceProfile;
         if (profile.w == -10.0f)
         {
-            Float3 wave = WaterNormal(worldPos.xz, frameConst.FogParams.zw, frameConst.LocalLightCounts.z, profile.x);
+            float seconds = frameConst.LocalLightCounts.z * profile.z;
+            Float3 wave = WaterNormal(worldPos.xz, frameConst.FogParams.zw, seconds, profile.x);
             Float3 solar = frameConst.LightColor.xyz * frameConst.LightColor.w * shadowFactor;
-            directColor = WaterResponse(wave, v, l, solar, s.BaseColor, roughness) + s.Emissive;
+            if (profile.y > 0.0f)
+            {
+                Float4 shore = objectData[objectIndex].MaterialCustom[0];
+                Float3 foam = objectData[objectIndex].MaterialCustom[1].xyz;
+                float path = WaterPath(uv.x, uv2, wave, v);
+                Float3 body = WaterTransmission(shore.xyz, s.BaseColor, path, profile.y);
+                bool hasIbl = (lightingConst.TexIndices.w & 2u) != 0u && lightingConst.TexIndices.y != InvalidTextureIndex;
+                Float3 reflection = new Float3(0.0f);
+                if (hasIbl)
+                {
+                    reflection = SampleIblAtlas(Reflect(-v, wave), roughness) * lightingConst.SkyParams.y;
+                }
+                Float3 water = WaterReflection(wave, v, l, solar, body, roughness, reflection, hasIbl);
+                directColor = Lerp(water, foam, WaterFoam(uv.x, shore.w)) + s.Emissive;
+            }
+            else
+            {
+                directColor = WaterResponse(wave, v, l, solar, s.BaseColor, roughness) + s.Emissive;
+            }
             indirectColor = new Float3(0.0f);
             return;
         }

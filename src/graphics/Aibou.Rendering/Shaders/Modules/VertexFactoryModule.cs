@@ -1,5 +1,6 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.WaterOptics;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders.Modules;
@@ -243,6 +244,21 @@ internal static partial class VertexFactoryModule
         Float3 worldNormal = Normalize(Mul(new Float4(skinNormal, 0.0f), obj.World).xyz);
         Float3 skinTangent = Mul(skinCurr, new Float4(input.Tangent.xyz, 0.0f)).xyz;
         Float3 worldTangent = Normalize(Mul(new Float4(skinTangent, 0.0f), obj.World).xyz);
+        Float4 water = obj.ToonSubsurfaceProfile;
+        Float2 texCoord = input.TexCoord;
+        if (water.w == -10.0f && water.y > 0.0f)
+        {
+            Float2 phase = frameConst.FogParams.zw;
+            float time = frameConst.LocalLightCounts.z * water.z;
+            float previousTime = hasMotionHistory ? frameConst.LocalLightCounts.w * water.z : time;
+            float height = WaterHeight(worldPos.xz, phase, time, water.x);
+            float previousHeight = WaterHeight(prevWorldPos.xz, phase, previousTime, water.x);
+            worldNormal = WaterNormal(worldPos.xz, phase, time, water.x);
+            worldTangent = Normalize(new Float3(worldNormal.y, -worldNormal.x, 0.0f));
+            worldPos.y += height;
+            prevWorldPos.y += previousHeight;
+            texCoord.x += height;
+        }
         o.Position = Mul(worldPos, frameConst.ViewProj);
         if (frameConst.VertexSnapResolution.x > 0.0f && frameConst.VertexSnapResolution.y > 0.0f && o.Position.w > 0.0001f)
         {
@@ -260,8 +276,8 @@ internal static partial class VertexFactoryModule
                 Max(frameConst.FogParams.y - frameConst.FogParams.x, 0.001f)) : 0.0f;
         o.WorldNormal = worldNormal;
         o.WorldTangent = new Float4(worldTangent, input.Tangent.w);
-        o.TexCoord = input.TexCoord;
-        o.AffineTexCoord = input.TexCoord;
+        o.TexCoord = texCoord;
+        o.AffineTexCoord = texCoord;
         o.CurrClip = o.Position;
         o.PrevClip = Mul(prevWorldPos, frameConst.PrevViewProj);
         if (frameConst.VertexSnapResolution.x > 0.0f && frameConst.VertexSnapResolution.y > 0.0f && o.PrevClip.w > 0.0001f)
