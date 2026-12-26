@@ -82,11 +82,11 @@ internal struct PostRootConstants
     /// <summary>Physical exposure gain, used instead of the legacy exposure when imaging is enabled.</summary>
     public float PhysicalExposure;
 
-    /// <summary>Constant-buffer alignment before the white-balance vector.</summary>
-    public uint ImagingAlignmentPadding0;
+    /// <summary>Local exposure strength in [0, 1].</summary>
+    public float LocalExposureStrength;
 
-    /// <summary>Constant-buffer alignment before the white-balance vector.</summary>
-    public uint ImagingAlignmentPadding1;
+    /// <summary>Local exposure neighborhood half-width in pixels.</summary>
+    public float LocalExposureRadiusPixels;
 
     /// <summary>Linear white-balance gains applied to scene-linear RGB.</summary>
     public Vector3 WhiteBalanceGains;
@@ -103,6 +103,6 @@ internal struct PostRootConstants
     /// <summary>Physical luminance unit displayed by diagnostics.</summary>
     public uint PhysicalLuminanceUnit;
 
-    /// <summary>Padding reserved for stable root-constant layout.</summary>
-    public uint ImagingPadding2;
+    /// <summary>Bindless texture index for the physical-grade scene-linear LUT.</summary>
+    public uint PhysicalGradeLutIndex;
 }

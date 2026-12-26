@@ -22,6 +22,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     private const uint VkFormatR8G8B8A8Unorm = 37;
     private const uint VkFormatR8G8B8A8Srgb = 43;
     private const uint VkFormatB8G8R8A8Unorm = 44;
+    private const uint VkFormatA2B10G10R10Unorm = 64;
+    private const uint VkFormatR16G16B16A16Sfloat = 97;
     private const uint VkFormatD32Sfloat = 126;
     private const uint VkFormatD24UnormS8Uint = 129;
     private const uint VkFormatD16Unorm = 124;
@@ -78,6 +80,12 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     private bool _swapchainNeedsBlit;
     private bool _swapchainSuspended;
     private bool _swapchainVsync = true;
+    private bool _swapchainColorspaceEnabled;
+    private RhiDisplayOutputMode _requestedDisplayOutputMode = RhiDisplayOutputMode.SdrSrgb;
+    private RhiDisplayOutputMode _actualDisplayOutputMode = RhiDisplayOutputMode.SdrSrgb;
+    private RhiDisplayOutputCapabilities _displayOutputCapabilities = new(
+        supportsSdrSrgb: true, supportsHdr10Pq: false, supportsScRgb: false);
+    private RhiFormat _backBufferFormat = RhiFormat.R8G8B8A8_UNorm;
     private bool _debugUtilsEnabled;
     private uint _bindlessDescriptorCapacity;
     private RhiTextureHandle _offscreenTexture;
@@ -119,7 +127,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     public bool HasSwapChain => _swapchain != 0;
 
     /// <inheritdoc />
-    public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
+    public RhiFormat BackBufferFormat => _backBufferFormat;
+    /// <inheritdoc />
+    public RhiDisplayOutputMode ActualDisplayOutputMode => _actualDisplayOutputMode;
+    /// <inheritdoc />
+    public RhiDisplayOutputCapabilities DisplayOutputCapabilities => _displayOutputCapabilities;
 
     /// <inheritdoc />
     public double LastGpuFrameTimeMs { get; private set; }
@@ -758,6 +770,15 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
 
         QueueTextureUpload(texture, rgbaPixels.ToArray(), 0, 0, width, height, mipLevel);
+    }
+
+    /// <inheritdoc />
+    public void FlushTextureUploads()
+    {
+        if (_frameActive)
+        {
+            SubmitPendingUploads(_frameSlots[_currentFrameSlot]);
+        }
     }
 
     /// <inheritdoc />
@@ -1524,6 +1545,22 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     }
 
     /// <inheritdoc />
+    public RhiDisplayOutputMode ConfigureSwapChain(
+        nint windowHandle,
+        uint width,
+        uint height,
+        RhiDisplayOutputMode requestedOutputMode)
+    {
+        if ((byte)requestedOutputMode > (byte)RhiDisplayOutputMode.ScRgb)
+        {
+            throw new ArgumentOutOfRangeException(nameof(requestedOutputMode));
+        }
+        _requestedDisplayOutputMode = requestedOutputMode;
+        ConfigureSwapChain(windowHandle, width, height);
+        return _actualDisplayOutputMode;
+    }
+
+    /// <inheritdoc />
     public void ResizeSwapChain(uint width, uint height)
     {
         ValidateSwapchainExtent(width, height);
@@ -2285,56 +2322,93 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         VulkanNative.Check(
             _vk.GetPhysicalDeviceSurfaceFormats(_vk.PhysicalDevice, _surface, &formatCount, formats),
             "vkGetPhysicalDeviceSurfaceFormatsKHR");
-        VulkanNative.VkSurfaceFormat selectedFormat = formats[0];
-        if (formatCount == 1 && selectedFormat.format == 0)
+        VulkanNative.VkSurfaceFormat selectedFormat = default;
+        RhiDisplayOutputMode selectedMode = RhiDisplayOutputMode.SdrSrgb;
+        bool supportsSdr = TryFindSurfaceFormat(formats, formatCount, VkFormatR8G8B8A8Unorm,
+                VulkanNative.ColorSpaceSrgbNonlinear, out selectedFormat) ||
+            TryFindSurfaceFormat(formats, formatCount, VkFormatB8G8R8A8Unorm,
+                VulkanNative.ColorSpaceSrgbNonlinear, out selectedFormat) ||
+            TryFindSurfaceFormat(formats, formatCount, VkFormatR8G8B8A8Srgb,
+                VulkanNative.ColorSpaceSrgbNonlinear, out selectedFormat);
+        if (formatCount == 1 && formats[0].format == 0 &&
+            formats[0].colorSpace == VulkanNative.ColorSpaceSrgbNonlinear)
         {
-            selectedFormat.format = VkFormatR8G8B8A8Unorm;
+            selectedFormat = new VulkanNative.VkSurfaceFormat
+            {
+                format = VkFormatR8G8B8A8Unorm,
+                colorSpace = VulkanNative.ColorSpaceSrgbNonlinear
+            };
+            supportsSdr = true;
+        }
+        bool supportsHdr10 = _swapchainColorspaceEnabled &&
+            (capabilities.supportedUsageFlags & VulkanNative.ImageColorAttachment) != 0 &&
+            TryFindSurfaceFormat(formats, formatCount, VkFormatA2B10G10R10Unorm,
+                VulkanNative.ColorSpaceHdr10St2084, out _);
+        bool supportsScRgb = _swapchainColorspaceEnabled &&
+            (capabilities.supportedUsageFlags & VulkanNative.ImageColorAttachment) != 0 &&
+            TryFindSurfaceFormat(formats, formatCount, VkFormatR16G16B16A16Sfloat,
+                VulkanNative.ColorSpaceExtendedSrgbLinear, out _);
+        _displayOutputCapabilities = new RhiDisplayOutputCapabilities(supportsSdr, supportsHdr10, supportsScRgb);
+
+        const int modePreferenceCount = 3;
+        Span<RhiDisplayOutputMode> modePreference = stackalloc RhiDisplayOutputMode[modePreferenceCount];
+        if (_requestedDisplayOutputMode == RhiDisplayOutputMode.Hdr10Pq)
+        {
+            modePreference[0] = RhiDisplayOutputMode.Hdr10Pq;
+            modePreference[1] = RhiDisplayOutputMode.ScRgb;
+            modePreference[2] = RhiDisplayOutputMode.SdrSrgb;
+        }
+        else if (_requestedDisplayOutputMode == RhiDisplayOutputMode.ScRgb)
+        {
+            modePreference[0] = RhiDisplayOutputMode.ScRgb;
+            modePreference[1] = RhiDisplayOutputMode.Hdr10Pq;
+            modePreference[2] = RhiDisplayOutputMode.SdrSrgb;
         }
         else
         {
-            bool found = false;
-            for (uint index = 0; index < formatCount; index++)
+            modePreference[0] = RhiDisplayOutputMode.SdrSrgb;
+            modePreference[1] = RhiDisplayOutputMode.ScRgb;
+            modePreference[2] = RhiDisplayOutputMode.Hdr10Pq;
+        }
+
+        bool foundOutput = false;
+        for (int index = 0; index < modePreference.Length; index++)
+        {
+            RhiDisplayOutputMode candidate = modePreference[index];
+            bool supported = candidate switch
             {
-                if (formats[index].format == VkFormatR8G8B8A8Unorm)
-                {
-                    selectedFormat = formats[index];
-                    found = true;
-                    break;
-                }
+                RhiDisplayOutputMode.SdrSrgb => supportsSdr,
+                RhiDisplayOutputMode.Hdr10Pq => supportsHdr10,
+                RhiDisplayOutputMode.ScRgb => supportsScRgb,
+                _ => false
+            };
+            if (!supported)
+            {
+                continue;
             }
 
-            if (!found)
+            bool found = candidate switch
             {
-                for (uint index = 0; index < formatCount; index++)
-                {
-                    if (formats[index].format == VkFormatB8G8R8A8Unorm)
-                    {
-                        selectedFormat = formats[index];
-                        found = true;
-                        break;
-                    }
-                }
-            }
-
-            if (!found)
+                RhiDisplayOutputMode.Hdr10Pq => TryFindSurfaceFormat(formats, formatCount,
+                    VkFormatA2B10G10R10Unorm, VulkanNative.ColorSpaceHdr10St2084, out selectedFormat),
+                RhiDisplayOutputMode.ScRgb => TryFindSurfaceFormat(formats, formatCount,
+                    VkFormatR16G16B16A16Sfloat, VulkanNative.ColorSpaceExtendedSrgbLinear, out selectedFormat),
+                _ => TryFindSdrSurfaceFormat(formats, formatCount, out selectedFormat)
+            };
+            if (found)
             {
-                for (uint index = 0; index < formatCount; index++)
-                {
-                    if (formats[index].format == VkFormatR8G8B8A8Srgb)
-                    {
-                        selectedFormat = formats[index];
-                        found = true;
-                        break;
-                    }
-                }
-            }
-
-            if (!found)
-            {
-                throw new NotSupportedException("The Vulkan surface does not expose an RGBA8 or BGRA8 swapchain format.");
+                selectedMode = candidate;
+                foundOutput = true;
+                break;
             }
         }
-        bool needsBlit = selectedFormat.format != VkFormatR8G8B8A8Unorm;
+        if (!foundOutput)
+        {
+            throw new NotSupportedException("The Vulkan surface exposes no supported SDR, HDR10, or scRGB format.");
+        }
+
+        bool needsBlit = selectedMode == RhiDisplayOutputMode.SdrSrgb &&
+            selectedFormat.format != VkFormatR8G8B8A8Unorm;
         if (needsBlit && _vk.CmdBlitImage == null)
         {
             throw new NotSupportedException("The Vulkan device does not expose vkCmdBlitImage required by the selected swapchain format.");
@@ -2544,6 +2618,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         _swapchainHeight = extent.height;
         _swapchainPreTransform = capabilities.currentTransform;
         _swapchainNeedsBlit = needsBlit;
+        _actualDisplayOutputMode = selectedMode;
+        _backBufferFormat = needsBlit ? RhiFormat.R8G8B8A8_UNorm : ToRhiFormat(selectedFormat.format);
         _swapchainSuspended = false;
         _swapchainNeedsRecreate = false;
         _acquiredBackBuffer = RhiTextureHandle.Invalid;
@@ -2557,6 +2633,48 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
 
         EnsureFrameSemaphores();
+    }
+
+    private static bool TryFindSurfaceFormat(
+        VulkanNative.VkSurfaceFormat* formats,
+        uint count,
+        uint format,
+        uint colorSpace,
+        out VulkanNative.VkSurfaceFormat selected)
+    {
+        for (uint index = 0; index < count; index++)
+        {
+            if (formats[index].format == format && formats[index].colorSpace == colorSpace)
+            {
+                selected = formats[index];
+                return true;
+            }
+        }
+        selected = default;
+        return false;
+    }
+
+    private static bool TryFindSdrSurfaceFormat(
+        VulkanNative.VkSurfaceFormat* formats,
+        uint count,
+        out VulkanNative.VkSurfaceFormat selected)
+    {
+        if (count == 1 && formats[0].format == 0 &&
+            formats[0].colorSpace == VulkanNative.ColorSpaceSrgbNonlinear)
+        {
+            selected = new VulkanNative.VkSurfaceFormat
+            {
+                format = VkFormatR8G8B8A8Unorm,
+                colorSpace = VulkanNative.ColorSpaceSrgbNonlinear
+            };
+            return true;
+        }
+        return TryFindSurfaceFormat(formats, count, VkFormatR8G8B8A8Unorm,
+                   VulkanNative.ColorSpaceSrgbNonlinear, out selected) ||
+            TryFindSurfaceFormat(formats, count, VkFormatB8G8R8A8Unorm,
+                VulkanNative.ColorSpaceSrgbNonlinear, out selected) ||
+            TryFindSurfaceFormat(formats, count, VkFormatR8G8B8A8Srgb,
+                VulkanNative.ColorSpaceSrgbNonlinear, out selected);
     }
 
     private void EnsureFrameSemaphores()
@@ -2653,6 +2771,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         VkFormatR8G8B8A8Unorm => RhiFormat.R8G8B8A8_UNorm,
         VkFormatB8G8R8A8Unorm => RhiFormat.B8G8R8A8_UNorm,
         VkFormatR8G8B8A8Srgb => RhiFormat.R8G8B8A8_UNorm_Srgb,
+        VkFormatA2B10G10R10Unorm => RhiFormat.R10G10B10A2_UNorm,
+        VkFormatR16G16B16A16Sfloat => RhiFormat.R16G16B16A16_Float,
         _ => throw new NotSupportedException($"Vulkan swapchain format {format} is not supported.")
     };
 
@@ -3544,6 +3664,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             if (OperatingSystem.IsWindows())
             {
                 extensions.Add("VK_KHR_win32_surface");
+            }
+            if (HasInstanceExtension("VK_EXT_swapchain_colorspace"))
+            {
+                extensions.Add("VK_EXT_swapchain_colorspace");
+                _swapchainColorspaceEnabled = true;
             }
         }
 
@@ -4694,6 +4819,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         RhiFormat.R8G8B8A8_UNorm => VkFormatR8G8B8A8Unorm,
         RhiFormat.R8G8B8A8_UNorm_Srgb => VkFormatR8G8B8A8Srgb,
         RhiFormat.B8G8R8A8_UNorm => VkFormatB8G8R8A8Unorm,
+        RhiFormat.R10G10B10A2_UNorm => VkFormatA2B10G10R10Unorm,
         RhiFormat.R16G16B16A16_Float => 97,
         RhiFormat.R16G16_Float => 83,
         RhiFormat.R32G32B32A32_Float => 109,
@@ -4732,7 +4858,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     {
         RhiFormat.R8_UNorm or RhiFormat.R8_UInt => 1,
         RhiFormat.R16_UInt or RhiFormat.R16G16_Float or RhiFormat.D16_UNorm => 2,
-        RhiFormat.R8G8B8A8_UNorm or RhiFormat.R8G8B8A8_UNorm_Srgb or RhiFormat.B8G8R8A8_UNorm or
+        RhiFormat.R8G8B8A8_UNorm or RhiFormat.R8G8B8A8_UNorm_Srgb or RhiFormat.B8G8R8A8_UNorm or RhiFormat.R10G10B10A2_UNorm or
             RhiFormat.R32_Float or RhiFormat.R32_UInt or RhiFormat.D32_Float or RhiFormat.D24_UNorm_S8_UInt => 4,
         RhiFormat.R16G16B16A16_Float => 8,
         RhiFormat.R32G32B32A32_Float => 16,

@@ -57,6 +57,10 @@ internal static partial class PhysicalColorShaderModule
     internal static Float3 ApplyExposureWhiteBalance(Float3 sceneLinear, float exposure, Float3 whiteBalance) =>
         sceneLinear * exposure * whiteBalance;
 
+    /// <summary>Computes the neighborhood-adaptive exposure gain from mean log luminance.</summary>
+    internal static float LocalExposureGain(float averageLogLuminance, float strength) =>
+        Pow(0.18f / Max(Exp2(averageLogLuminance), 1e-6f), Saturate(strength));
+
     /// <summary>Applies a selected SDR display tone curve to scene-linear Rec.709.</summary>
     /// <param name="color">Exposed and graded scene-linear Rec.709 value.</param>
     /// <param name="transform">0 ACES, 1 AgX, 2 Reinhard, 3 linear clamp.</param>

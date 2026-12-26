@@ -66,6 +66,8 @@ public interface IRhiDevice : IDisposable
     /// <param name="height">Mip height.</param>
     /// <param name="mipLevel">Zero-based mip level.</param>
     void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel);
+    /// <summary>Submits texture uploads queued during the current frame before subsequent commands consume them.</summary>
+    void FlushTextureUploads() { }
 
     /// <summary>Uploads tightly packed 4x4 block data to one mip of a BC-compressed 2D texture.</summary>
     /// <param name="handle">Destination texture created with a BC format.</param>
@@ -138,12 +140,28 @@ public interface IRhiDevice : IDisposable
 
     /// <summary>Creates or configures the swap chain for the window and its initial dimensions.</summary>
     void ConfigureSwapChain(nint windowHandle, uint width, uint height);
+    /// <summary>Creates or configures a swap chain, negotiating the requested signal against the presentation surface.</summary>
+    /// <returns>The signal actually selected by the backend, which may be an SDR fallback.</returns>
+    RhiDisplayOutputMode ConfigureSwapChain(
+        nint windowHandle,
+        uint width,
+        uint height,
+        RhiDisplayOutputMode requestedOutputMode)
+    {
+        ConfigureSwapChain(windowHandle, width, height);
+        return RhiDisplayOutputMode.SdrSrgb;
+    }
     /// <summary>Resizes the swap-chain buffers to the new pixel dimensions.</summary>
     void ResizeSwapChain(uint width, uint height);
     /// <summary>Reports whether a window swap chain is configured for presentation.</summary>
     bool HasSwapChain { get; }
     /// <summary>Gets the back buffer format.</summary>
     RhiFormat BackBufferFormat { get; }
+    /// <summary>Gets the output signal selected for the configured presentation surface.</summary>
+    RhiDisplayOutputMode ActualDisplayOutputMode => RhiDisplayOutputMode.SdrSrgb;
+    /// <summary>Gets the signal modes supported by the configured presentation surface.</summary>
+    RhiDisplayOutputCapabilities DisplayOutputCapabilities =>
+        new(supportsSdrSrgb: true, supportsHdr10Pq: false, supportsScRgb: false);
     /// <summary>Gets the current back-buffer texture handle; valid only while its swap chain remains configured.</summary>
     RhiTextureHandle GetBackBufferTexture();
     /// <summary>Requests presentation of the current back buffer; vertical-sync behavior depends on the backend, which may ignore <paramref name="vsync"/>.</summary>

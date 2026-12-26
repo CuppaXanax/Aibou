@@ -4,6 +4,7 @@ using System.Numerics;
 using Aibou.Cinematics.Movie;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
+using Aibou.Rendering.Shaders.BuiltIn;
 using Aibou.Rendering.Shaders.Modules;
 using Aibou.Shaders;
 using Xunit;
@@ -25,6 +26,35 @@ public sealed class PhysicalColorScienceTests
         Assert.Contains("ApplyExposureWhiteBalance", wgsl, StringComparison.Ordinal);
         Assert.Contains("ApplyDisplayTransform", wgsl, StringComparison.Ordinal);
         Assert.Contains("EncodeDisplayOutput", wgsl, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PostProcessShader_IntegratesLocalExposureGradeLutAndSingleSignalEncoding()
+    {
+        GeneratedShaderModule module = PostProcessShader.Module;
+        string hlsl = module.GetArtifact(ShaderLanguage.Hlsl)!.Source;
+        string wgsl = module.GetArtifact(ShaderLanguage.Wgsl)!.Source;
+
+        foreach (string source in new[] { hlsl, wgsl })
+        {
+            Assert.Contains("ProcessPhysicalColor", source, StringComparison.Ordinal);
+            Assert.Contains("LocalExposureGain", source, StringComparison.Ordinal);
+            Assert.Contains("SamplePhysicalGradeLut", source, StringComparison.Ordinal);
+            Assert.Contains("EncodeDisplayOutput", source, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void PhysicalGradeLut_BakesFullSceneLinearRangeIntoHalfFloatAtlas()
+    {
+        var grade = new PhysicalColorGrade { Gain = new Vector3(2f, 1f, 1f) };
+        Half[] pixels = PhysicalColorGradeLut.BuildPixels(grade);
+
+        Assert.Equal(PhysicalColorGradeLut.Width * PhysicalColorGradeLut.Height * 4, pixels.Length);
+        Assert.False(PhysicalColorGradeLut.IsIdentity(grade));
+        int middleRed = 15 * 4;
+        Assert.True(pixels[middleRed] > pixels[middleRed + 1]);
+        Assert.Equal((Half)1f, pixels[middleRed + 3]);
     }
 
     [Fact]

@@ -565,6 +565,22 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
     }
 
+    internal void RebuildDisplayOutputPipelines()
+    {
+        if (!_initialized)
+        {
+            return;
+        }
+
+        ReleaseScreenViewTargets();
+        _renderGraph.ClearTransientPool();
+        ResetTemporalHistory();
+        foreach (IRenderPass pass in _renderGraph.Passes)
+        {
+            InitializeBuiltInPass(pass);
+        }
+    }
+
     internal sealed record MainOverride(ShaderCompileResult MainVS, ShaderCompileResult MainPS,
         ShaderCompileResult ShadowVS, ShaderCompileResult RsmVS, ShaderCompileResult RsmPS);
 

@@ -1,5 +1,6 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.RetroShaderModule;
+using static Aibou.Rendering.Shaders.Modules.PhysicalColorShaderModule;
 
 namespace Aibou.Rendering.Shaders.BuiltIn;
 
@@ -21,6 +22,9 @@ internal static partial class PostProcessShader
 
     [ShaderBinding(1, 8, BindlessIndexField = "Constants.ColorGradingLutIndex")]
     private static GpuTexture2D<Float4> ColorGradingTexture;
+
+    [ShaderBinding(1, 9, BindlessIndexField = "Constants.PhysicalGradeLutIndex")]
+    private static GpuTexture2D<Float4> PhysicalGradeTexture;
 
     [ShaderBinding(1, 1, Register = 1)]
     private static GpuSampler LinearClamp;
@@ -52,14 +56,7 @@ internal static partial class PostProcessShader
         }
         else if ((Constants.ImagingFlags & 1u) != 0u)
         {
-            Float3 exposed = hdr * Constants.PhysicalExposure * Constants.WhiteBalanceGains;
-            mapped = ApplyPhysicalDisplayTransform(exposed);
-            if (Constants.OutputEncoding != 2u)
-            {
-                Float2 centered = input.UV - 0.5f;
-                float vig = 1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength;
-                mapped *= ShaderMath.Saturate(vig);
-            }
+            mapped = ProcessPhysicalColor(hdr, input.UV);
         }
         else if (Constants.TonemapMode == 3u && Constants.OutputEncoding == 2u)
         {
@@ -97,11 +94,12 @@ internal static partial class PostProcessShader
             }
         }
 
-        if (Constants.ColorBlindMode != 0u && Constants.ColorBlindStrength > 0.001f)
+        bool physicalHdr = (Constants.ImagingFlags & 1u) != 0u && Constants.OutputEncoding != 0u;
+        if (!physicalHdr && Constants.ColorBlindMode != 0u && Constants.ColorBlindStrength > 0.001f)
         {
             mapped = ApplyColorBlindFilter(mapped, Constants.ColorBlindMode, ShaderMath.Saturate(Constants.ColorBlindStrength));
         }
-        if ((Constants.Flags & 1u) == 0u)
+        if ((Constants.Flags & 1u) == 0u && !physicalHdr)
         {
             mapped = ApplyTonemapGrade(mapped);
         }
@@ -110,7 +108,10 @@ internal static partial class PostProcessShader
             mapped = FalseColorLuminance(hdr);
         }
 
-        Float3 output = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
+        Float3 output = (Constants.ImagingFlags & 1u) != 0u
+            ? EncodeDisplayOutput(mapped * Constants.TonemapTint, Constants.OutputEncoding,
+                Constants.TonemapSlope, Constants.TonemapToe)
+            : Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
         if ((Constants.Flags & 1u) == 0u && Constants.OutputEncoding == 0u &&
             Constants.ColorGradingLutIndex != uint.MaxValue && Constants.ColorGradingLutIntensity > 0.0f)
         {
@@ -167,6 +168,72 @@ internal static partial class PostProcessShader
         return ShaderMath.Lerp(a, b, position.z - blue);
     }
 
+    private static Float3 ProcessPhysicalColor(Float3 hdr, Float2 uv)
+    {
+        Float3 exposed = ApplyExposureWhiteBalance(hdr, Constants.PhysicalExposure, Constants.WhiteBalanceGains);
+        if (Constants.LocalExposureStrength > 0.0f && Constants.LocalExposureRadiusPixels > 0.0f)
+        {
+            exposed *= GetLocalExposureGain(uv);
+        }
+        if (Constants.PhysicalGradeLutIndex != uint.MaxValue)
+        {
+            exposed = SamplePhysicalGradeLut(exposed);
+        }
+
+        Float3 displayLinear = Constants.OutputEncoding == 0u
+            ? ApplyDisplayTransform(exposed, Constants.PhysicalDisplayTransform)
+            : ShaderMath.Max(exposed, 0.0f);
+        if (Constants.VignetteStrength != 0.0f)
+        {
+            Float2 centered = uv - 0.5f;
+            displayLinear *= ShaderMath.Saturate(
+                1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength);
+        }
+        return displayLinear;
+    }
+
+    private static float GetLocalExposureGain(Float2 uv)
+    {
+        UInt2 dimensions = HdrTexture.GetDimensions();
+        Float2 radius = new Float2(
+            Constants.LocalExposureRadiusPixels / (float)dimensions.x,
+            Constants.LocalExposureRadiusPixels / (float)dimensions.y);
+        Float2 dx = new Float2(radius.x, 0.0f);
+        Float2 dy = new Float2(0.0f, radius.y);
+        Float2 dxy = new Float2(radius.x, radius.y);
+        float sum = LocalLogLuminance(uv - dxy) + LocalLogLuminance(uv - dy) +
+            LocalLogLuminance(uv + new Float2(radius.x, -radius.y)) +
+            LocalLogLuminance(uv - dx) + LocalLogLuminance(uv) + LocalLogLuminance(uv + dx) +
+            LocalLogLuminance(uv + new Float2(-radius.x, radius.y)) + LocalLogLuminance(uv + dy) +
+            LocalLogLuminance(uv + dxy);
+        return LocalExposureGain(sum / 9.0f, Constants.LocalExposureStrength);
+    }
+
+    private static float LocalLogLuminance(Float2 uv)
+    {
+        Float3 color = HdrTexture.SampleLevel(LinearClamp, uv, 0.0f).xyz;
+        float luminance = ShaderMath.Dot(ShaderMath.Max(color, 0.0f),
+            new Float3(0.2126f, 0.7152f, 0.0722f));
+        return ShaderMath.Log2(ShaderMath.Max(luminance, 1e-6f));
+    }
+
+    private static Float3 SamplePhysicalGradeLut(Float3 color)
+    {
+        const float logDomain = 15.999317f;
+        const float edge = 32.0f;
+        Float3 position = ShaderMath.Saturate(
+            ShaderMath.Log2(ShaderMath.Max(color, 0.0f) + 1.0f) / logDomain) * (edge - 1.0f);
+        float blue = ShaderMath.Floor(position.z);
+        float nextBlue = ShaderMath.Min(blue + 1.0f, edge - 1.0f);
+        Float2 uv0 = new Float2((position.x + blue * edge + 0.5f) / (edge * edge),
+            (position.y + 0.5f) / edge);
+        Float2 uv1 = new Float2((position.x + nextBlue * edge + 0.5f) / (edge * edge),
+            (position.y + 0.5f) / edge);
+        Float3 a = PhysicalGradeTexture.SampleLevel(LinearClamp, uv0, 0.0f).xyz;
+        Float3 b = PhysicalGradeTexture.SampleLevel(LinearClamp, uv1, 0.0f).xyz;
+        return ShaderMath.Lerp(a, b, position.z - blue);
+    }
+
     private static Float3 SampleDisplayColor(Float2 uv)
     {
         Float3 hdr = SampleHdr(uv);
@@ -182,13 +249,7 @@ internal static partial class PostProcessShader
         }
         else if ((Constants.ImagingFlags & 1u) != 0u)
         {
-            Float3 exposed = hdr * Constants.PhysicalExposure * Constants.WhiteBalanceGains;
-            mapped = ApplyPhysicalDisplayTransform(exposed);
-            if (Constants.OutputEncoding != 2u)
-            {
-                Float2 centered = uv - 0.5f;
-                mapped *= ShaderMath.Saturate(1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength);
-            }
+            mapped = ProcessPhysicalColor(hdr, uv);
         }
         else if (Constants.TonemapMode == 3u && Constants.OutputEncoding == 2u)
         {
@@ -207,11 +268,12 @@ internal static partial class PostProcessShader
                 mapped *= ShaderMath.Saturate(1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength);
             }
         }
-        if (Constants.ColorBlindMode != 0u && Constants.ColorBlindStrength > 0.001f)
+        bool physicalHdr = (Constants.ImagingFlags & 1u) != 0u && Constants.OutputEncoding != 0u;
+        if (!physicalHdr && Constants.ColorBlindMode != 0u && Constants.ColorBlindStrength > 0.001f)
         {
             mapped = ApplyColorBlindFilter(mapped, Constants.ColorBlindMode, ShaderMath.Saturate(Constants.ColorBlindStrength));
         }
-        if (!debugBypass)
+        if (!debugBypass && !physicalHdr)
         {
             mapped = ApplyTonemapGrade(mapped);
         }
@@ -220,7 +282,10 @@ internal static partial class PostProcessShader
             mapped = FalseColorLuminance(hdr);
         }
 
-        Float3 display = Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
+        Float3 display = (Constants.ImagingFlags & 1u) != 0u
+            ? EncodeDisplayOutput(mapped * Constants.TonemapTint, Constants.OutputEncoding,
+                Constants.TonemapSlope, Constants.TonemapToe)
+            : Constants.OutputEncoding == 0u ? LinearToSrgb(mapped) : ShaderMath.Saturate(mapped);
         if (!debugBypass && Constants.OutputEncoding == 0u &&
             Constants.ColorGradingLutIndex != uint.MaxValue && Constants.ColorGradingLutIntensity > 0.0f)
         {
@@ -456,14 +521,14 @@ internal static partial class PostProcessShader
         public uint TonemapTailPadding;
         public uint ImagingFlags;
         public float PhysicalExposure;
-        public uint ImagingAlignmentPadding0;
-        public uint ImagingAlignmentPadding1;
+        public float LocalExposureStrength;
+        public float LocalExposureRadiusPixels;
         public Float3 WhiteBalanceGains;
         public uint PhysicalDisplayTransform;
         public float FalseColorMinimumEv;
         public float FalseColorMaximumEv;
         public uint PhysicalLuminanceUnit;
-        public uint ImagingPadding2;
+        public uint PhysicalGradeLutIndex;
     }
 
     /// <summary>Full-screen triangle varyings.</summary>

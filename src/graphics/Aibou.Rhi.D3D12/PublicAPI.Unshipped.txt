@@ -3,10 +3,13 @@ Aibou.Rhi.D3D12.D3D12HostExtensions
 Aibou.Rhi.D3D12.D3D12RhiDevice
 Aibou.Rhi.D3D12.D3D12RhiDevice.AcquireCommandList(Aibou.Rhi.RhiQueueType queueType = Aibou.Rhi.RhiQueueType.Graphics) -> Aibou.Rhi.IRhiCommandList!
 Aibou.Rhi.D3D12.D3D12RhiDevice.BackBufferFormat.get -> Aibou.Rhi.RhiFormat
+Aibou.Rhi.D3D12.D3D12RhiDevice.ActualDisplayOutputMode.get -> Aibou.Rhi.RhiDisplayOutputMode
+Aibou.Rhi.D3D12.D3D12RhiDevice.DisplayOutputCapabilities.get -> Aibou.Rhi.RhiDisplayOutputCapabilities!
 Aibou.Rhi.D3D12.D3D12RhiDevice.BackendName.get -> string!
 Aibou.Rhi.D3D12.D3D12RhiDevice.BeginFrame() -> void
 Aibou.Rhi.D3D12.D3D12RhiDevice.Capabilities.get -> Aibou.Rhi.RhiDeviceCapabilities
 Aibou.Rhi.D3D12.D3D12RhiDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height) -> void
+Aibou.Rhi.D3D12.D3D12RhiDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height, Aibou.Rhi.RhiDisplayOutputMode requestedOutputMode) -> Aibou.Rhi.RhiDisplayOutputMode
 Aibou.Rhi.D3D12.D3D12RhiDevice.CreateBottomLevelAS(Aibou.Rhi.RhiBufferHandle vertexBuffer, uint vertexCount, uint vertexStride, Aibou.Rhi.RhiBufferHandle indexBuffer, uint indexCount) -> Aibou.Rhi.RhiAccelerationStructureHandle
 Aibou.Rhi.D3D12.D3D12RhiDevice.CreateBuffer(in Aibou.Rhi.RhiBufferDesc desc) -> Aibou.Rhi.RhiBufferHandle
 Aibou.Rhi.D3D12.D3D12RhiDevice.TryCopyReadbackBuffer(Aibou.Rhi.RhiBufferHandle handle, System.Span<byte> destination, ulong sourceOffsetBytes = 0) -> bool
