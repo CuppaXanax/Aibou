@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Aibou.Rhi;
 
 namespace Aibou.Rhi.Vulkan;
 
@@ -943,14 +942,9 @@ internal sealed unsafe partial class VulkanNative : IDisposable
         internal RhiMemoryTopology GetMemoryTopology()
         {
             bool hasDeviceLocalHeap = false;
+            bool hasSeparateHostHeap = false;
             for (uint heapIndex = 0; heapIndex < MemoryHeapCount; heapIndex++)
             {
-                if ((GetHeapFlags(heapIndex) & MemoryDeviceLocal) == 0)
-                {
-                    continue;
-                }
-
-                hasDeviceLocalHeap = true;
                 bool hostVisible = false;
                 for (uint typeIndex = 0; typeIndex < MemoryTypeCount; typeIndex++)
                 {
@@ -962,13 +956,25 @@ internal sealed unsafe partial class VulkanNative : IDisposable
                     }
                 }
 
+                if ((GetHeapFlags(heapIndex) & MemoryDeviceLocal) == 0)
+                {
+                    hasSeparateHostHeap |= hostVisible;
+                    continue;
+                }
+
+                hasDeviceLocalHeap = true;
                 if (!hostVisible)
                 {
                     return RhiMemoryTopology.Discrete;
                 }
             }
 
-            return hasDeviceLocalHeap ? RhiMemoryTopology.Unified : RhiMemoryTopology.Unknown;
+            // A CPU-visible BAR on a discrete adapter does not make system RAM device-local.
+            if (!hasDeviceLocalHeap)
+            {
+                return RhiMemoryTopology.Unknown;
+            }
+            return hasSeparateHostHeap ? RhiMemoryTopology.Discrete : RhiMemoryTopology.Unified;
         }
     }
 

@@ -1,4 +1,5 @@
 using Aibou.Rhi;
+using Aibou.Rhi.Vulkan;
 using Aibou.Vfx;
 using Xunit;
 
@@ -6,6 +7,38 @@ namespace Aibou.UnitTests;
 
 public sealed class VfxMemoryBudgetTests
 {
+    [Fact]
+    public unsafe void VulkanHostVisibleBarDoesNotTurnSeparateMemoryIntoUma()
+    {
+        VulkanNative.VkPhysicalDeviceMemoryProperties memory = default;
+        Assert.Equal(RhiMemoryTopology.Unknown, memory.GetMemoryTopology());
+        memory.MemoryHeapCount = memory.MemoryTypeCount = 1;
+        memory.MemoryHeapsData[8] = (byte)VulkanNative.MemoryDeviceLocal;
+        var types = (VulkanNative.VkMemoryType*)memory.MemoryTypesData;
+        types[0].PropertyFlags = VulkanNative.MemoryDeviceLocal | VulkanNative.MemoryHostVisible;
+        Assert.Equal(RhiMemoryTopology.Unified, memory.GetMemoryTopology());
+        memory.MemoryHeapCount = memory.MemoryTypeCount = 2;
+        types[1].HeapIndex = 1;
+        types[1].PropertyFlags = VulkanNative.MemoryHostVisible;
+        Assert.Equal(RhiMemoryTopology.Discrete, memory.GetMemoryTopology());
+    }
+
+    [Fact]
+    public void StencilTrafficAndPingPongStorageShareTheParticleBudget()
+    {
+        var grid = VfxMemoryEstimate.ForGrid(16, 8, 2, readsPerCell: 7);
+        var particles = VfxMemoryEstimate.ForParticles(64);
+        var budget = new VfxMemoryBudget(12288, 40960);
+        using var a = budget.Reserve(grid);
+        using var b = budget.Reserve(particles);
+        Assert.Equal(12288UL, budget.ResidentBytesInUse);
+        budget.RecordDispatch(grid, 1);
+        budget.RecordDispatch(particles, 1);
+        Assert.Equal(40960UL, budget.BandwidthBytesThisFrame);
+        Assert.Throws<InvalidOperationException>(() => budget.RecordDispatch(grid, 1));
+        Assert.Throws<OverflowException>(() => VfxMemoryEstimate.ForGrid(int.MaxValue, int.MaxValue, 2));
+    }
+
     [Fact]
     public void ParticleEstimateReportsStorageAndDispatchTraffic()
     {
@@ -32,6 +65,8 @@ public sealed class VfxMemoryBudgetTests
             VfxMemoryEstimate.SelectBufferHeapType(unified, RhiBufferUsage.ShaderResource));
         Assert.Equal(RhiHeapType.Default,
             VfxMemoryEstimate.SelectBufferHeapType(unified, RhiBufferUsage.ShaderResource | RhiBufferUsage.UnorderedAccess));
+        Assert.Equal(RhiHeapType.Default,
+            VfxMemoryEstimate.SelectBufferHeapType(unified, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst));
         Assert.Equal(RhiHeapType.Default,
             VfxMemoryEstimate.SelectBufferHeapType(unknown, RhiBufferUsage.ShaderResource));
         Assert.Throws<ArgumentOutOfRangeException>(

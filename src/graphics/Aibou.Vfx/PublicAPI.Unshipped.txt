@@ -1,4 +1,5 @@
 #nullable enable
+static Aibou.Vfx.VfxMemoryEstimate.ForGrid(int width, int height, int depth, int readsPerCell = 1) -> Aibou.Vfx.VfxMemoryEstimate
 Aibou.Vfx.ParticleEmitter.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void
 Aibou.Vfx.VfxSystem.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void
 Aibou.Vfx.GpuParticleSimConstants

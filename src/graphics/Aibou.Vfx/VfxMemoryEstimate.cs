@@ -23,6 +23,20 @@ public readonly record struct VfxMemoryEstimate(
         return new VfxMemoryEstimate(bytes, bytes, bytes);
     }
 
+    /// <summary>Two resident float4 buffers, one output and the specified number of input samples per cell.</summary>
+    public static VfxMemoryEstimate ForGrid(int width, int height, int depth, int readsPerCell = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(depth);
+        ArgumentOutOfRangeException.ThrowIfNegative(readsPerCell);
+        checked
+        {
+            ulong bytes = (ulong)width * (ulong)height * (ulong)depth * 16;
+            return new VfxMemoryEstimate(bytes * 2, bytes * (ulong)readsPerCell, bytes);
+        }
+    }
+
     /// <summary>Selects host-visible placement only for unified-memory devices and buffers not requiring GPU writes.</summary>
     public static RhiHeapType SelectBufferHeapType(RhiDeviceCapabilities capabilities, RhiBufferUsage usage)
     {
@@ -32,7 +46,7 @@ public readonly record struct VfxMemoryEstimate(
         }
 
         const RhiBufferUsage gpuWritableOnlyOnDefault =
-            RhiBufferUsage.UnorderedAccess | RhiBufferUsage.AccelerationStructure;
+            RhiBufferUsage.UnorderedAccess | RhiBufferUsage.AccelerationStructure | RhiBufferUsage.CopyDst;
         return capabilities.MemoryTopology == RhiMemoryTopology.Unified
             && (usage & gpuWritableOnlyOnDefault) == 0
                 ? RhiHeapType.Upload
