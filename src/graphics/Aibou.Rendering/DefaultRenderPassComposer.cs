@@ -183,6 +183,8 @@ internal static class DefaultRenderPassComposer
             }
             if (plan.Contains(RendererPassFlags.Smaa))
             {
+                recipe.Add(new SmaaEdgePass(options));
+                recipe.Add(new SmaaBlendWeightsPass(options));
                 recipe.Add(new SmaaPass(options, device.BackBufferFormat));
             }
 

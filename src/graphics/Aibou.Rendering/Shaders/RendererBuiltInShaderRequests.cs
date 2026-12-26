@@ -178,8 +178,14 @@ public static class RendererBuiltInShaderRequests
             BuiltIn.RetroPostShader.Entries.RetroVS, BuiltIn.RetroPostShader.Entries.RetroPS, "AibouRetroPost"),
         (RendererPassFlags.Fxaa, BuiltIn.FxaaShader.Module,
             BuiltIn.FxaaShader.Entries.FxaaVS, BuiltIn.FxaaShader.Entries.FxaaPS, "AibouFxaa"),
-        (RendererPassFlags.Smaa, BuiltIn.SmaaShader.Module,
-            BuiltIn.SmaaShader.Entries.SmaaVS, BuiltIn.SmaaShader.Entries.SmaaPS, "AibouSmaa"),
+        (RendererPassFlags.Smaa, BuiltIn.SmaaEdgeShader.Module,
+            BuiltIn.SmaaEdgeShader.Entries.EdgeVS, BuiltIn.SmaaEdgeShader.Entries.EdgePS, "AibouSmaaEdge"),
+        (RendererPassFlags.Smaa, BuiltIn.SmaaBlendWeightShader.Module,
+            BuiltIn.SmaaBlendWeightShader.Entries.BlendVS, BuiltIn.SmaaBlendWeightShader.Entries.BlendPS,
+            "AibouSmaaBlendWeights"),
+        (RendererPassFlags.Smaa, BuiltIn.SmaaNeighborhoodShader.Module,
+            BuiltIn.SmaaNeighborhoodShader.Entries.NeighborhoodVS,
+            BuiltIn.SmaaNeighborhoodShader.Entries.NeighborhoodPS, "AibouSmaaNeighborhood"),
         (RendererPassFlags.IntegerUpscale, BuiltIn.IntegerUpscaleShader.Module,
             BuiltIn.IntegerUpscaleShader.Entries.UpscaleVS, BuiltIn.IntegerUpscaleShader.Entries.UpscalePS,
             "AibouIntegerUpscale"),
@@ -201,7 +207,42 @@ public static class RendererBuiltInShaderRequests
                 return (compiler.Compile(requests[0]), compiler.Compile(requests[1]));
             }
         }
+
         throw new ArgumentOutOfRangeException(nameof(flag));
+    }
+
+    internal static (ShaderCompileResult Vertex, ShaderCompileResult Pixel) CompileSmaaEdges(
+        RhiShaderTarget target,
+        IShaderCompiler compiler,
+        IShaderSourceProvider? overrides = null) =>
+        CompilePair(BuiltIn.SmaaEdgeShader.Module, BuiltIn.SmaaEdgeShader.Entries.EdgeVS,
+            BuiltIn.SmaaEdgeShader.Entries.EdgePS, target, compiler, "AibouSmaaEdge", overrides);
+
+    internal static (ShaderCompileResult Vertex, ShaderCompileResult Pixel) CompileSmaaBlendWeights(
+        RhiShaderTarget target,
+        IShaderCompiler compiler,
+        IShaderSourceProvider? overrides = null) =>
+        CompilePair(BuiltIn.SmaaBlendWeightShader.Module, BuiltIn.SmaaBlendWeightShader.Entries.BlendVS,
+            BuiltIn.SmaaBlendWeightShader.Entries.BlendPS, target, compiler, "AibouSmaaBlendWeights", overrides);
+
+    internal static (ShaderCompileResult Vertex, ShaderCompileResult Pixel) CompileSmaaNeighborhood(
+        RhiShaderTarget target,
+        IShaderCompiler compiler,
+        IShaderSourceProvider? overrides = null) =>
+        CompilePair(BuiltIn.SmaaNeighborhoodShader.Module, BuiltIn.SmaaNeighborhoodShader.Entries.NeighborhoodVS,
+            BuiltIn.SmaaNeighborhoodShader.Entries.NeighborhoodPS, target, compiler, "AibouSmaaNeighborhood", overrides);
+
+    private static (ShaderCompileResult Vertex, ShaderCompileResult Pixel) CompilePair(
+        GeneratedShaderModule module,
+        ShaderEntryReference vertex,
+        ShaderEntryReference pixel,
+        RhiShaderTarget target,
+        IShaderCompiler compiler,
+        string name,
+        IShaderSourceProvider? overrides)
+    {
+        ShaderCompileRequest[] requests = Pair(module, vertex, pixel, target, name, overrides, null);
+        return (compiler.Compile(requests[0]), compiler.Compile(requests[1]));
     }
 
     internal static ShaderCompileRequest[] PostProcess(

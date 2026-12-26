@@ -10,6 +10,7 @@ namespace Aibou.Rendering.Shaders;
 internal static partial class DepthOfFieldShader
 {
     private const float GoldenAngle = 2.39996323f;
+    private const float Pi = 3.14159265f;
 
     [ConstantBuffer]
     [ShaderBinding(0, 0, DynamicOffset = true)]
@@ -72,7 +73,20 @@ internal static partial class DepthOfFieldShader
             float fi = (float)i;
             float r = Sqrt((fi + 0.5f) * (1.0f / 16.0f));
             float theta = fi * GoldenAngle;
-            Float2 offset = new Float2(Cos(theta), Sin(theta)) * (r * diskRadius) * texel;
+            float apertureScale = 1.0f;
+            if (Constants.BokehBladeCount >= 3u)
+            {
+                float bladeCount = Min((float)Constants.BokehBladeCount, 11.0f);
+                float sector = (2.0f * Pi) / bladeCount;
+                float rotated = theta + Constants.BokehRotationRadians;
+                float localAngle = rotated - Floor(rotated / sector) * sector - sector * 0.5f;
+                apertureScale = Cos(Pi / bladeCount) / Max(Cos(localAngle), 0.2f);
+            }
+
+            float anamorphic = Clamp(Constants.BokehAnamorphicRatio, 0.25f, 4.0f);
+            Float2 aperture = new Float2(Cos(theta), Sin(theta)) * (r * apertureScale);
+            aperture = new Float2(aperture.x * anamorphic, aperture.y / anamorphic);
+            Float2 offset = aperture * diskRadius * texel;
             Float2 tapUv = Clamp(input.UV + offset, new Float2(0.001f), new Float2(0.999f));
 
             Float3 tapColor = SanitizeColor(ColorTexture.SampleLevel(LinearClamp, tapUv, 0.0f).xyz);
@@ -88,7 +102,9 @@ internal static partial class DepthOfFieldShader
 
             // Mild HDR luminance boost so bright specular highlights form circular bokeh disks.
             float luma = Dot(tapColor, new Float3(0.2126f, 0.7152f, 0.0722f));
-            float bokehWeight = depthWeight * (1.0f + 0.15f * Min(luma, 4.0f));
+            float highlight = Max(luma - Max(Constants.BokehThreshold, 0.0f), 0.0f);
+            float bokehWeight = depthWeight *
+                (1.0f + Clamp(Constants.BokehIntensity, 0.0f, 4.0f) * Min(highlight, 4.0f));
 
             accum += tapColor * bokehWeight;
             totalWeight += bokehWeight;
@@ -124,8 +140,24 @@ internal static partial class DepthOfFieldShader
         public float InvWidth;
         /// <summary>Reciprocal output height.</summary>
         public float InvHeight;
+        /// <summary>Highlight emphasis in the bokeh gather.</summary>
+        public float BokehIntensity;
+        /// <summary>Luminance threshold for bokeh highlight emphasis.</summary>
+        public float BokehThreshold;
+        /// <summary>Horizontal-to-vertical aperture aspect ratio.</summary>
+        public float BokehAnamorphicRatio;
+        /// <summary>Aperture rotation in radians.</summary>
+        public float BokehRotationRadians;
+        /// <summary>Polygon blade count; zero produces a circular aperture.</summary>
+        public uint BokehBladeCount;
         /// <summary>Constant buffer padding.</summary>
         public float Padding0;
+        /// <summary>Constant buffer padding.</summary>
+        public float Padding1;
+        /// <summary>Uniform layout padding.</summary>
+        public float Padding2;
+        /// <summary>Uniform layout padding.</summary>
+        public float Padding3;
     }
 
     /// <summary>Full-screen triangle varyings.</summary>

@@ -28,6 +28,14 @@ public static class PostProcessVolumeBlender
             output.LensDirtIntensity = baseProfile.LensDirtIntensity;
             output.TaaHistoryWeight = baseProfile.TaaHistoryWeight;
             output.TaaSharpening = baseProfile.TaaSharpening;
+            output.DofFocusDistance = baseProfile.DofFocusDistance;
+            output.DofFocalRange = baseProfile.DofFocalRange;
+            output.DofMaxBlurRadius = baseProfile.DofMaxBlurRadius;
+            output.BokehIntensity = baseProfile.BokehIntensity;
+            output.BokehThreshold = baseProfile.BokehThreshold;
+            output.BokehBladeCount = baseProfile.BokehBladeCount;
+            output.BokehAnamorphicRatio = baseProfile.BokehAnamorphicRatio;
+            output.BokehRotationRadians = baseProfile.BokehRotationRadians;
             for (int i = 0; i < baseProfile.Materials.Count; i++)
             {
                 output.AddMaterial(baseProfile.Materials[i].Material, baseProfile.Materials[i].Stage,

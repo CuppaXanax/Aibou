@@ -24,6 +24,14 @@ public sealed class PostProcessProfile
         VignetteSmoothness = 0.5f;
         TaaHistoryWeight = 0.9f;
         TaaSharpening = 0.15f;
+        DofFocusDistance = 10f;
+        DofFocalRange = 6f;
+        DofMaxBlurRadius = 8f;
+        BokehIntensity = 0.15f;
+        BokehThreshold = 0f;
+        BokehBladeCount = 0;
+        BokehAnamorphicRatio = 1f;
+        BokehRotationRadians = 0f;
     }
 
     /// <summary>Gets the profile name.</summary>
@@ -56,6 +64,22 @@ public sealed class PostProcessProfile
     public float TaaHistoryWeight { get; set; }
     /// <summary>Gets or sets temporal resolve sharpening.</summary>
     public float TaaSharpening { get; set; }
+    /// <summary>Gets or sets the depth-of-field focus plane distance in world units.</summary>
+    public float DofFocusDistance { get; set; }
+    /// <summary>Gets or sets the depth-of-field focal range half-width in world units.</summary>
+    public float DofFocalRange { get; set; }
+    /// <summary>Gets or sets the maximum depth-of-field bokeh disk radius in pixels.</summary>
+    public float DofMaxBlurRadius { get; set; }
+    /// <summary>Gets or sets highlight emphasis in the bokeh gather.</summary>
+    public float BokehIntensity { get; set; }
+    /// <summary>Gets or sets the luminance threshold for bokeh highlight emphasis.</summary>
+    public float BokehThreshold { get; set; }
+    /// <summary>Gets or sets the aperture blade count; zero produces a circular aperture.</summary>
+    public int BokehBladeCount { get; set; }
+    /// <summary>Gets or sets the horizontal-to-vertical aperture aspect ratio.</summary>
+    public float BokehAnamorphicRatio { get; set; }
+    /// <summary>Gets or sets the aperture rotation in radians.</summary>
+    public float BokehRotationRadians { get; set; }
     /// <summary>Gets the profile's material entries.</summary>
     [JsonIgnore]
     public IReadOnlyList<PostProcessMaterialEntry> Materials => _materials;
@@ -110,6 +134,14 @@ public sealed class PostProcessProfile
         float lensDirt = float.Lerp(LensDirtIntensity, other.LensDirtIntensity, t);
         float taaHistoryWeight = float.Lerp(TaaHistoryWeight, other.TaaHistoryWeight, t);
         float taaSharpening = float.Lerp(TaaSharpening, other.TaaSharpening, t);
+        float dofFocusDistance = float.Lerp(DofFocusDistance, other.DofFocusDistance, t);
+        float dofFocalRange = float.Lerp(DofFocalRange, other.DofFocalRange, t);
+        float dofMaxBlurRadius = float.Lerp(DofMaxBlurRadius, other.DofMaxBlurRadius, t);
+        float bokehIntensity = float.Lerp(BokehIntensity, other.BokehIntensity, t);
+        float bokehThreshold = float.Lerp(BokehThreshold, other.BokehThreshold, t);
+        int bokehBladeCount = t < 0.5f ? BokehBladeCount : other.BokehBladeCount;
+        float bokehAnamorphicRatio = float.Lerp(BokehAnamorphicRatio, other.BokehAnamorphicRatio, t);
+        float bokehRotationRadians = float.Lerp(BokehRotationRadians, other.BokehRotationRadians, t);
         TonemapSettings sourceSettings = TonemapSettings;
         TonemapSettings otherSettings = other.TonemapSettings;
         TonemapSettings settings = TonemapSettings.Lerp(in sourceSettings, in otherSettings, t);
@@ -127,6 +159,14 @@ public sealed class PostProcessProfile
         destination.LensDirtIntensity = lensDirt;
         destination.TaaHistoryWeight = taaHistoryWeight;
         destination.TaaSharpening = taaSharpening;
+        destination.DofFocusDistance = dofFocusDistance;
+        destination.DofFocalRange = dofFocalRange;
+        destination.DofMaxBlurRadius = dofMaxBlurRadius;
+        destination.BokehIntensity = bokehIntensity;
+        destination.BokehThreshold = bokehThreshold;
+        destination.BokehBladeCount = bokehBladeCount;
+        destination.BokehAnamorphicRatio = bokehAnamorphicRatio;
+        destination.BokehRotationRadians = bokehRotationRadians;
         destination.TonemapSettings = settings;
         destination.Tonemap = tonemap;
 

@@ -74,6 +74,7 @@ internal sealed class ShaderCookRendererOptions
     public bool EnableBloom { get; set; }
     public bool EnableRetroPost { get; set; }
     public bool EnableFxaa { get; set; }
+    public bool EnableSmaa { get; set; }
     public bool UseInternalResolution { get; set; }
 
     public RendererOptions ToRendererOptions()
@@ -106,6 +107,7 @@ internal sealed class ShaderCookRendererOptions
             EnableBloom = EnableBloom,
             EnableRetroPost = EnableRetroPost,
             EnableFxaa = EnableFxaa,
+            EnableSmaa = EnableSmaa,
             Width = lowResolution ? 2u : 1u,
             Height = lowResolution ? 2u : 1u,
             InternalWidth = lowResolution ? 1u : 0u,
@@ -213,7 +215,7 @@ internal sealed class ShaderArchiveCooker :
 
     public string Name => nameof(ShaderArchiveCooker);
     public string AssetType => "shader-archive";
-    public int Version => 12;
+    public int Version => 13;
     public IReadOnlyCollection<string> AggregateAssetTypes => AggregateTypes;
     public string SyntheticSourcePath => DefaultSourcePath;
     public ReadOnlyMemory<byte> SyntheticSourceBytes => DefaultSource;

@@ -1297,6 +1297,22 @@ Aibou.Rendering.PostProcess.PostProcessProfile.TaaHistoryWeight.get -> float
 Aibou.Rendering.PostProcess.PostProcessProfile.TaaHistoryWeight.set -> void
 Aibou.Rendering.PostProcess.PostProcessProfile.TaaSharpening.get -> float
 Aibou.Rendering.PostProcess.PostProcessProfile.TaaSharpening.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.DofFocusDistance.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.DofFocusDistance.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.DofFocalRange.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.DofFocalRange.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.DofMaxBlurRadius.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.DofMaxBlurRadius.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.BokehIntensity.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.BokehIntensity.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.BokehThreshold.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.BokehThreshold.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.BokehBladeCount.get -> int
+Aibou.Rendering.PostProcess.PostProcessProfile.BokehBladeCount.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.BokehAnamorphicRatio.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.BokehAnamorphicRatio.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.BokehRotationRadians.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.BokehRotationRadians.set -> void
 Aibou.Rendering.PostProcess.PostProcessProfile.Materials.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.PostProcess.PostProcessMaterialEntry>!
 Aibou.Rendering.PostProcess.PostProcessProfile.AddMaterial(Aibou.Rendering.Materials.MaterialInstance! material, Aibou.Rendering.PostProcess.PostProcessStage stage, bool enabled = true, float weight = 1) -> void
 Aibou.Rendering.PostProcess.PostProcessProfile.ClearMaterials() -> void

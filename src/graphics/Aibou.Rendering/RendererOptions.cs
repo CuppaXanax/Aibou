@@ -49,10 +49,10 @@ public sealed class RendererOptions
     /// <summary>Gets the active post-TAA HDR/LDR pass height.</summary>
     internal uint PostHeight => UseTemporalUpscaling ? Height : RenderHeight;
 
-    /// <summary>Gets whether the display-space FXAA pass is scheduled (auto-skipped when TAA is active).</summary>
-    internal bool UseFxaaPass => EnableFxaa && !EnableTaa;
+    /// <summary>Gets whether the display-space FXAA pass is scheduled; SMAA and TAA take precedence.</summary>
+    internal bool UseFxaaPass => EnableFxaa && !EnableSmaa && !EnableTaa;
 
-    /// <summary>Gets whether the single-pass spatial SMAA resolve is scheduled (TAA takes precedence).</summary>
+    /// <summary>Gets whether the spatial SMAA edge, weight, and neighborhood passes are scheduled (TAA takes precedence).</summary>
     internal bool UseSmaaPass => EnableSmaa && !EnableTaa;
 
     /// <summary>Gets whether a spatial antialiasing pass requires an intermediate LDR target.</summary>
