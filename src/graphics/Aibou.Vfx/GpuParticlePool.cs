@@ -1,0 +1,95 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Aibou.Rhi;
+using Aibou.Shaders;
+using Aibou.Vfx.Shaders;
+
+namespace Aibou.Vfx;
+
+/// <summary>Persistent particle slots. Record on one graphics queue; pipelines and frame lifetime belong to the caller.</summary>
+public sealed class GpuParticlePool : IDisposable
+{
+    private readonly IRhiDevice _device;
+    private RhiResourceState _state = RhiResourceState.Common;
+    private RhiBufferHandle _buffer;
+
+    /// <summary>Initialize all slots, including any reserved inactive particles, before frame recording.</summary>
+    public GpuParticlePool(IRhiDevice device, ReadOnlySpan<VfxParticle> initial)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        if (initial.IsEmpty)
+        {
+            throw new ArgumentException("Provide at least one particle slot.", nameof(initial));
+        }
+        _device = device;
+        Count = (uint)initial.Length;
+        _buffer = device.CreateBuffer(new RhiBufferDesc(Count * 64UL,
+            RhiBufferUsage.ShaderResource | RhiBufferUsage.UnorderedAccess | RhiBufferUsage.CopySrc | RhiBufferUsage.CopyDst,
+            RhiHeapType.Default, 64));
+        try
+        {
+            device.UploadBufferData(_buffer, initial);
+        }
+        catch
+        {
+            device.DestroyBuffer(_buffer);
+            throw;
+        }
+    }
+
+    /// <summary>Number of allocated slots.</summary>
+    public uint Count { get; }
+
+    /// <summary>Particle SRV after dispatch, for custom mesh and trail renderers.</summary>
+    public RhiBufferHandle Buffer => _buffer;
+
+    /// <summary>Run a generated compute pipeline over all slots. May be chained for ordered simulation stages.</summary>
+    public void Dispatch(IRhiCommandList commands, RhiPipelineHandle pipeline, VfxFrame frame)
+    {
+        ObjectDisposedException.ThrowIf(!_buffer.IsValid, this);
+        frame.Count = Count;
+        commands.ResourceBarrier([RhiResourceBarrier.Transition(_buffer, _state, RhiResourceState.UnorderedAccess)]);
+        commands.SetPipeline(pipeline);
+        commands.SetShaderConstants(0, 0, MemoryMarshal.Cast<VfxFrame, uint>(MemoryMarshal.CreateReadOnlySpan(ref frame, 1)));
+        commands.SetShaderBuffer(0, 1, RhiBindingKind.ReadWriteStorageBuffer, _buffer);
+        commands.Dispatch((Count + 63u) / 64u, 1, 1);
+        commands.ResourceBarrier([RhiResourceBarrier.Transition(_buffer, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource)]);
+        _state = RhiResourceState.ShaderResource;
+    }
+
+    /// <summary>Draw rotated sprites after dispatch with the caller's targets and viewport. Size is pixel diameter.</summary>
+    public void DrawSprites(IRhiCommandList commands, RhiPipelineHandle pipeline, in Matrix4x4 viewProjection,
+        uint width, uint height, float aspect = 1f)
+    {
+        ObjectDisposedException.ThrowIf(!_buffer.IsValid, this);
+        ArgumentOutOfRangeException.ThrowIfZero(width);
+        ArgumentOutOfRangeException.ThrowIfZero(height);
+        if (_state != RhiResourceState.ShaderResource)
+        {
+            throw new InvalidOperationException("Dispatch before drawing sprites.");
+        }
+        ref readonly Matrix4x4 m = ref viewProjection;
+        var view = new VfxSpriteShader.Camera
+        {
+            X = new Float4(m.M11, m.M21, m.M31, m.M41),
+            Y = new Float4(m.M12, m.M22, m.M32, m.M42),
+            Z = new Float4(m.M13, m.M23, m.M33, m.M43),
+            W = new Float4(m.M14, m.M24, m.M34, m.M44),
+            Scale = new Float4(1f / width, 1f / height, aspect, 0f)
+        };
+        commands.SetPipeline(pipeline);
+        VfxSpriteShader.Bindings.SetView(commands, in view);
+        VfxSpriteShader.Bindings.SetPoints(commands, _buffer);
+        commands.DrawInstanced(3, Count);
+    }
+
+    /// <summary>Release after all recorded work using the pool has completed.</summary>
+    public void Dispose()
+    {
+        if (_buffer.IsValid)
+        {
+            _device.DestroyBuffer(_buffer);
+            _buffer = default;
+        }
+    }
+}

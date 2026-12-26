@@ -1,0 +1,121 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Aibou.Core.Math;
+using Aibou.GameTest.Rendering;
+using Aibou.Rendering.Shaders;
+using Aibou.Rhi;
+using Aibou.Rhi.D3D12;
+using Aibou.Rhi.Vulkan;
+using Aibou.Shaders;
+using Aibou.Vfx;
+using Xunit;
+
+namespace Aibou.IntegrationTests;
+
+[Trait(TestCategory.Name, TestCategory.Gpu)]
+[Collection("AllocationGate")]
+public sealed class VfxKernelGpuTests
+{
+    [Theory]
+    [InlineData("d3d12")]
+    [InlineData("vulkan")]
+    public void GeneratedBirthAndVortexMatchCpuAndDrawResidentSprites(string backend)
+    {
+        var probe = PrismGpuFixture.ProbeBackend(backend);
+        if (!probe.Available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip(probe.Detail);
+        }
+        const uint width = 320, height = 320;
+        using IRhiDevice device = backend == "vulkan"
+            ? new VulkanRhiDevice(new VulkanRhiOptions { InitialWidth = width, InitialHeight = height, EnableValidation = true })
+            : new D3D12RhiDevice(new D3D12RhiOptions { InitialWidth = width, InitialHeight = height });
+        IShaderCompiler compiler = backend == "vulkan" ? new SpirvDxcShaderCompiler() : new DxcShaderCompiler();
+        var particles = new VfxParticle[257];
+        particles[0] = new VfxParticle { Alive = 1, Lifetime = 0.01f, Size = 80f, Color = Vector4.One };
+        using var pool = new GpuParticlePool(device, particles);
+        var vortex = VfxShaders.VortexKernel;
+        var birth = ShaderPipelineFactory.CreateCompute(device, compiler, SparkBirth.Module, SparkBirth.Pass);
+        var swirl = ShaderPipelineFactory.CreateCompute(device, compiler, vortex.Module, vortex.Program);
+        var sprites = ShaderPipelineFactory.CreateGraphics(device, compiler, VfxShaders.Sprites, VfxShaders.SpritePass,
+            state => state with
+            {
+                ColorTargetFormats = [device.BackBufferFormat], CullMode = RhiCullMode.None,
+                DepthMode = RhiDepthMode.Disabled, BlendMode = RhiBlendMode.PremultipliedAlpha
+            });
+        ulong bytes = pool.Count * 64UL;
+        var readback = device.CreateBuffer(new RhiBufferDesc(bytes, RhiBufferUsage.CopyDst, RhiHeapType.Readback));
+        try
+        {
+            var frame = new VfxFrame
+            {
+                DeltaTime = 0.04f, Seed = 4, Time = 0.25f,
+                Control0 = new Float4(0.02f, 0.03f, 0.5f, 1f), Control1 = new Float4(3f, 0.4f, 0f, 0f)
+            };
+            device.BeginFrame();
+            var target = device.GetBackBufferTexture();
+            var cmd = device.AcquireCommandList();
+            pool.Dispatch(cmd, birth, frame);
+            SparkBirth.Kernel.Run(particles, frame);
+            for (int i = 0; i < 4; i++)
+            {
+                frame.Control1.x += 0.25f;
+                pool.Dispatch(cmd, swirl, frame);
+                vortex.Run(particles, frame);
+            }
+            cmd.ResourceBarrier([RhiResourceBarrier.Transition(pool.Buffer, RhiResourceState.ShaderResource, RhiResourceState.CopySource)]);
+            cmd.CopyBuffer(readback, 0, pool.Buffer, 0, bytes);
+            cmd.BarrierBufferForHostRead(readback);
+            cmd.ResourceBarrier([RhiResourceBarrier.Transition(pool.Buffer, RhiResourceState.CopySource, RhiResourceState.ShaderResource)]);
+            cmd.SetRenderTargets([target]);
+            cmd.ClearRenderTarget(target, new Color4(0, 0, 0));
+            cmd.SetViewport(new RhiViewport(0, 0, width, height));
+            cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
+            pool.DrawSprites(cmd, sprites, Matrix4x4.Identity, width, height, 2f);
+            device.Submit(cmd);
+            device.EndFrame();
+            device.WaitIdle();
+            var actual = new VfxParticle[particles.Length];
+            Assert.True(device.TryCopyReadbackBuffer(readback, MemoryMarshal.AsBytes(actual.AsSpan())));
+            Assert.Equal(255, actual.Count(p => p.Alive != 0));
+            for (int i = 0; i < particles.Length; i++)
+            {
+                Assert.Equal(particles[i].Alive, actual[i].Alive);
+                Assert.InRange(Vector3.Distance(particles[i].Position, actual[i].Position), 0, 0.0001f);
+                Assert.InRange(Vector3.Distance(particles[i].Velocity, actual[i].Velocity), 0, 0.0001f);
+                Assert.InRange(Vector4.Distance(particles[i].Color, actual[i].Color), 0, 0.0001f);
+                Assert.Equal(particles[i].Age, actual[i].Age, 5);
+                Assert.Equal(particles[i].Rotation, actual[i].Rotation, 5);
+                Assert.Equal(particles[i].Size, actual[i].Size, 5);
+            }
+            byte[] rgba = new byte[width * height * 4];
+            Assert.True(device.TryReadbackTexture2D(target, rgba, out _, out _));
+            int lit = 0;
+            for (int i = 0; i < rgba.Length; i += 4)
+            {
+                if (Math.Max(rgba[i], rgba[i + 2]) > 32)
+                {
+                    lit++;
+                }
+            }
+            Assert.InRange(lit, 3000, 40000);
+            if (Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES") is { Length: > 0 } directory)
+            {
+                Directory.CreateDirectory(directory);
+                new GameTestFrameCapture(width, height, rgba).SavePng(Path.Combine(directory, $"vfx-{backend}.png"));
+            }
+            if (device is VulkanRhiDevice vk)
+            {
+                Assert.True(vk.ValidationErrorCount == 0, string.Join(Environment.NewLine, vk.ValidationMessages));
+            }
+        }
+        finally
+        {
+            device.WaitIdle();
+            device.DestroyBuffer(readback);
+            device.DestroyPipeline(sprites);
+            device.DestroyPipeline(swirl);
+            device.DestroyPipeline(birth);
+        }
+    }
+}

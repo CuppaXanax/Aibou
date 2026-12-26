@@ -158,3 +158,41 @@ Aibou.Vfx.VfxSystem.Step(float deltaTime, System.Action<Aibou.Vfx.VfxParticleEve
 Aibou.Vfx.VfxSystem.TotalActiveParticles.get -> int
 Aibou.Vfx.VfxSystem.VfxSystem() -> void
 
+Aibou.Vfx.AibouVfxAttribute
+Aibou.Vfx.AibouVfxAttribute.AibouVfxAttribute(string! name) -> void
+Aibou.Vfx.AibouVfxAttribute.Name.get -> string!
+Aibou.Vfx.GpuParticlePool
+Aibou.Vfx.GpuParticlePool.Buffer.get -> Aibou.Rhi.RhiBufferHandle
+Aibou.Vfx.GpuParticlePool.Count.get -> uint
+Aibou.Vfx.GpuParticlePool.Dispatch(Aibou.Rhi.IRhiCommandList! commands, Aibou.Rhi.RhiPipelineHandle pipeline, Aibou.Vfx.VfxFrame frame) -> void
+Aibou.Vfx.GpuParticlePool.Dispose() -> void
+Aibou.Vfx.GpuParticlePool.DrawSprites(Aibou.Rhi.IRhiCommandList! commands, Aibou.Rhi.RhiPipelineHandle pipeline, in System.Numerics.Matrix4x4 viewProjection, uint width, uint height, float aspect = 1) -> void
+Aibou.Vfx.GpuParticlePool.GpuParticlePool(Aibou.Rhi.IRhiDevice! device, System.ReadOnlySpan<Aibou.Vfx.VfxParticle> initial) -> void
+Aibou.Vfx.VfxFrame
+Aibou.Vfx.VfxFrame.Control0 -> Aibou.Shaders.Float4
+Aibou.Vfx.VfxFrame.Control1 -> Aibou.Shaders.Float4
+Aibou.Vfx.VfxFrame.Count -> uint
+Aibou.Vfx.VfxFrame.DeltaTime -> float
+Aibou.Vfx.VfxFrame.Seed -> uint
+Aibou.Vfx.VfxFrame.Time -> float
+Aibou.Vfx.VfxFrame.VfxFrame() -> void
+Aibou.Vfx.VfxKernel
+Aibou.Vfx.VfxKernel.VfxKernel(Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program, Aibou.Vfx.VfxUpdate! update) -> void
+Aibou.Vfx.VfxKernel.Module.get -> Aibou.Shaders.GeneratedShaderModule!
+Aibou.Vfx.VfxKernel.Program.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+Aibou.Vfx.VfxKernel.Run(System.Span<Aibou.Vfx.VfxParticle> particles, Aibou.Vfx.VfxFrame frame) -> void
+Aibou.Vfx.VfxPoint
+Aibou.Vfx.VfxPoint.Age -> float
+Aibou.Vfx.VfxPoint.Alive -> uint
+Aibou.Vfx.VfxPoint.AngularVelocity -> float
+Aibou.Vfx.VfxPoint.Color -> Aibou.Shaders.Float4
+Aibou.Vfx.VfxPoint.Lifetime -> float
+Aibou.Vfx.VfxPoint.Position -> Aibou.Shaders.Float3
+Aibou.Vfx.VfxPoint.Rotation -> float
+Aibou.Vfx.VfxPoint.Size -> float
+Aibou.Vfx.VfxPoint.Velocity -> Aibou.Shaders.Float3
+Aibou.Vfx.VfxPoint.VfxPoint() -> void
+Aibou.Vfx.VfxUpdate
+static Aibou.Vfx.VfxShaders.SpritePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxShaders.Sprites.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxShaders.VortexKernel.get -> Aibou.Vfx.VfxKernel!

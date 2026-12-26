@@ -1238,7 +1238,29 @@ public sealed class ShaderGeneratorTests
         return null;
     }
 
-    private static GeneratorRun Run(string shaderSource, bool allowCompileErrors = false)
+    [Fact]
+    public void ParticleKernel_RequiresSlotAndFrameAndRegistersValidProgram()
+    {
+        const string source = """
+            [Aibou.Vfx.AibouVfx("Fireflies")]
+            internal static partial class Fireflies
+            {
+                static Aibou.Vfx.VfxPoint Update(Aibou.Vfx.VfxPoint p, Aibou.Vfx.VfxFrame frame, uint slot)
+                {
+                    p.Age = p.Age + frame.DeltaTime;
+                    return p;
+                }
+            }
+            """;
+        var valid = Run(source, includeVfx: true);
+        valid.AssertNoDiagnostics();
+        Assert.Contains("VfxDispatch", valid.Const("Hlsl"));
+        Assert.Contains("VfxDispatch", valid.Const("Wgsl"));
+        Run(source.Replace("uint slot", "int slot", StringComparison.Ordinal), includeVfx: true)
+            .AssertDiagnostic("AIBOU001");
+    }
+
+    private static GeneratorRun Run(string shaderSource, bool allowCompileErrors = false, bool includeVfx = false)
     {
         CSharpParseOptions parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
         SyntaxTree tree = CSharpSyntaxTree.ParseText(Prelude + shaderSource, parseOptions);
@@ -1249,6 +1271,11 @@ public sealed class ShaderGeneratorTests
             .Select(p => MetadataReference.CreateFromFile(p))
             .Append(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, typeof(Float4).Assembly.GetName().Name + ".dll")))
             .ToList();
+
+        if (includeVfx)
+        {
+            references.Add(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "Aibou.Vfx.dll")));
+        }
 
         CSharpCompilation compilation = CSharpCompilation.Create(
             "ShaderGeneratorTestAssembly",

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Aibou.Shaders.Generator
@@ -27,6 +28,22 @@ namespace Aibou.Shaders.Generator
                 AibouShaderAttributeName,
                 static (node, _) => node is ClassDeclarationSyntax,
                 static (ctx, ct) => Translate(ctx, ct));
+
+            var particles = context.SyntaxProvider.ForAttributeWithMetadataName(
+                "Aibou.Vfx.AibouVfxAttribute",
+                static (node, _) => node is ClassDeclarationSyntax,
+                static (ctx, ct) => TranslateParticle(ctx, ct));
+            context.RegisterSourceOutput(particles, static (spc, shader) =>
+            {
+                foreach (DiagnosticInfo diagnostic in shader.Diagnostics)
+                {
+                    spc.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
+                if (shader.CanEmit)
+                {
+                    spc.AddSource(shader.HintName, CSharpEmitter.EmitShaderClass(shader, particle: true));
+                }
+            });
 
             IncrementalValuesProvider<ShaderResult> sourceModules = context.SyntaxProvider.ForAttributeWithMetadataName(
                 ShaderModuleAttributeName,
@@ -66,7 +83,8 @@ namespace Aibou.Shaders.Generator
             });
 
             IncrementalValueProvider<((ImmutableArray<ShaderResult> Shaders, ImmutableArray<ShaderResult> SourceModules) All, bool HasProvider)> registry =
-                shaders.Collect().Combine(sourceModules.Collect()).Combine(hasSourceProvider);
+                shaders.Collect().Combine(particles.Collect()).Select(static (pair, _) =>
+                    pair.Left.AddRange(pair.Right)).Combine(sourceModules.Collect()).Combine(hasSourceProvider);
 
             context.RegisterSourceOutput(registry, static (spc, input) =>
             {
@@ -85,6 +103,61 @@ namespace Aibou.Shaders.Generator
             var type = (INamedTypeSymbol)context.TargetSymbol;
             AttributeData attribute = context.Attributes[0];
             return ShaderTranslator.Translate(type, attribute, context.SemanticModel.Compilation, cancellationToken);
+        }
+
+        private static ShaderResult TranslateParticle(GeneratorAttributeSyntaxContext context, CancellationToken ct)
+        {
+            // Bind the implicit dispatch in the author's compilation, not as a second generator's output.
+            var declaration = (ClassDeclarationSyntax)context.TargetNode;
+            var tree = declaration.SyntaxTree;
+            var root = tree.GetRoot(ct);
+            var wrapper = (ClassDeclarationSyntax)SyntaxFactory.ParseMemberDeclaration("""
+                static class DispatchWrapper
+                {
+                    [global::Aibou.Shaders.ConstantBuffer, global::Aibou.Shaders.ShaderBinding(0, 0)]
+                    private static global::Aibou.Vfx.VfxFrame VfxUniforms;
+                    [global::Aibou.Shaders.ShaderBinding(0, 1)]
+                    private static global::Aibou.Shaders.GpuRwStructuredBuffer<global::Aibou.Vfx.VfxPoint> VfxBuffer;
+                    [global::Aibou.Shaders.ShaderEntry(global::Aibou.Shaders.ShaderStageKind.Compute)]
+                    [global::Aibou.Shaders.NumThreads(64, 1, 1)]
+                    public static void VfxDispatch([global::Aibou.Shaders.SvDispatchThreadId] global::Aibou.Shaders.UInt3 threadId)
+                    {
+                        uint slot = threadId.x;
+                        if (slot >= VfxUniforms.Count) { return; }
+                        global::Aibou.Vfx.VfxFrame inputFrame = default;
+                        inputFrame.Time = VfxUniforms.Time;
+                        inputFrame.DeltaTime = VfxUniforms.DeltaTime;
+                        inputFrame.Count = VfxUniforms.Count;
+                        inputFrame.Seed = VfxUniforms.Seed;
+                        inputFrame.Control0 = VfxUniforms.Control0;
+                        inputFrame.Control1 = VfxUniforms.Control1;
+                        VfxBuffer[slot] = Update(VfxBuffer[slot], inputFrame, slot);
+                    }
+                }
+                """)!;
+            var marker = new SyntaxAnnotation();
+            var replacement = declaration.AddMembers(wrapper.Members.ToArray()).WithAdditionalAnnotations(marker);
+            var augmented = tree.WithRootAndOptions(root.ReplaceNode(declaration, replacement), tree.Options);
+            var compilation = context.SemanticModel.Compilation.ReplaceSyntaxTree(tree, augmented);
+            var node = (ClassDeclarationSyntax)augmented.GetRoot(ct).GetAnnotatedNodes(marker).Single();
+            var type = compilation.GetSemanticModel(augmented).GetDeclaredSymbol(node, ct)!;
+            var attribute = type.GetAttributes().First(a => a.AttributeClass?.ToDisplayString() == "Aibou.Vfx.AibouVfxAttribute");
+            bool valid = type.GetMembers("Update").OfType<IMethodSymbol>().Any(m =>
+                m.IsStatic && !m.IsGenericMethod && !m.ReturnsByRef && !m.ReturnsByRefReadonly &&
+                m.ReturnType.ToDisplayString() == "Aibou.Vfx.VfxPoint" && m.Parameters.Length == 3 &&
+                m.Parameters.All(p => p.RefKind == RefKind.None) &&
+                m.Parameters[0].Type.ToDisplayString() == "Aibou.Vfx.VfxPoint" &&
+                m.Parameters[1].Type.ToDisplayString() == "Aibou.Vfx.VfxFrame" &&
+                m.Parameters[2].Type.SpecialType == SpecialType.System_UInt32);
+            if (!valid || type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == AibouShaderAttributeName))
+            {
+                var diagnostic = DiagnosticInfo.Create("AIBOU001",
+                    "Use [AibouVfx] without [AibouShader] and declare static VfxPoint Update(VfxPoint particle, VfxFrame frame, uint slot)",
+                    declaration.Identifier.GetLocation());
+                return new ShaderResult("", type.Name, "", "", 0, 0, null, null, null, null, "",
+                    default, default, new EquatableArray<DiagnosticInfo>(ImmutableArray.Create(diagnostic)), false);
+            }
+            return ShaderTranslator.Translate(type, attribute, compilation, ct);
         }
     }
 
@@ -115,7 +188,7 @@ namespace Aibou.Shaders.Generator
             }
         }
 
-        public static string EmitShaderClass(ShaderResult shader)
+        public static string EmitShaderClass(ShaderResult shader, bool particle = false)
         {
             var sb = new StringBuilder();
             sb.AppendLine("// <auto-generated>");
@@ -183,6 +256,11 @@ namespace Aibou.Shaders.Generator
             }
 
             EmitCreateModule(sb, shader, member);
+            if (particle)
+            {
+                sb.Append(member).AppendLine("/// <summary>CPU update and generated compute entry for this particle kernel.</summary>");
+                sb.Append(member).AppendLine("public static global::Aibou.Vfx.VfxKernel Kernel { get; } = new(Module, Pass, Update);");
+            }
             sb.Append(indent).AppendLine("}");
             if (shader.Namespace.Length > 0)
             {
