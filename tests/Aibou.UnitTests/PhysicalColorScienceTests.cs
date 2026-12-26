@@ -40,6 +40,7 @@ public sealed class PhysicalColorScienceTests
             Assert.Contains("ProcessPhysicalColor", source, StringComparison.Ordinal);
             Assert.Contains("LocalExposureGain", source, StringComparison.Ordinal);
             Assert.Contains("SamplePhysicalGradeLut", source, StringComparison.Ordinal);
+            Assert.Contains("SamplePhysicalDisplayViewLut", source, StringComparison.Ordinal);
             Assert.Contains("EncodeDisplayOutput", source, StringComparison.Ordinal);
         }
     }
@@ -215,6 +216,73 @@ public sealed class PhysicalColorScienceTests
         OcioCubeLut lut = OcioCubeLut.Parse(reader);
 
         Assert.Equal(new Vector3(0.5f), lut.Apply(Vector3.Zero));
+    }
+
+    [Fact]
+    public void DisplayViewLut_ProfileCpuMovieAndGpuAtlasUseOneSrgbOutputTransfer()
+    {
+        const string cube = """
+            TITLE "red invert display view"
+            LUT_3D_SIZE 2
+            DOMAIN_MIN 0 0 0
+            DOMAIN_MAX 1 1 1
+            1 0 0
+            0 0 0
+            1 1 0
+            0 1 0
+            1 0 1
+            0 0 1
+            1 1 1
+            0 1 1
+            """;
+        var profile = new PhysicalImagingProfile("Baked display view")
+        {
+            Settings = new PhysicalImagingSettings
+            {
+                ExposureSource = PhysicalExposureSource.Legacy,
+                DisplayTransform = PhysicalDisplayTransform.Aces
+            }
+        };
+        string cubePath = Path.Combine(AppContext.BaseDirectory, $"display-view-lut-{Guid.NewGuid():N}.cube");
+        try
+        {
+            File.WriteAllText(cubePath, cube);
+            profile.Settings.LoadDisplayViewLutFile(cubePath);
+        }
+        finally
+        {
+            File.Delete(cubePath);
+        }
+
+        PhysicalImagingProfile restored = PhysicalImagingProfile.FromJson(profile.ToJson());
+        OcioCubeLut lut = OcioCubeLut.Parse(new StringReader(restored.Settings.DisplayViewLutCube!));
+        Vector3 sceneLinear = new(0.2f, 0.6f, 0.4f);
+        Half[] atlas = PhysicalDisplayViewLut.BuildPixels(lut);
+        Vector3 gpuEquivalent = SampleDisplayViewAtlas(atlas, sceneLinear);
+        Vector3 cpuEquivalent = PhysicalDisplayViewLut.ApplyToDisplayLinear(lut, sceneLinear);
+
+        Assert.InRange(Vector3.Distance(cpuEquivalent, gpuEquivalent), 0f, 0.01f);
+        Assert.InRange(MathF.Abs(cpuEquivalent.X - PhysicalColorScience.DecodeTransfer(0.8f, PhysicalTransferFunction.Srgb)), 0f, 0.0001f);
+        Assert.InRange(MathF.Abs(cpuEquivalent.Y - PhysicalColorScience.DecodeTransfer(0.6f, PhysicalTransferFunction.Srgb)), 0f, 0.0001f);
+
+        float[] moviePixel = [sceneLinear.X, sceneLinear.Y, sceneLinear.Z, 1f];
+        restored.Settings.MoviePngDisplayTransform(moviePixel, 1, 1);
+        Assert.InRange(MathF.Abs(moviePixel[0] - cpuEquivalent.X), 0f, 0.0001f);
+        using var png = new MemoryStream();
+        MovieImageWriter.WritePng(png, moviePixel, 1, 1);
+        byte[] encoded = DecodeFirstPngPixel(png.ToArray());
+        Assert.Equal((byte)204, encoded[0]);
+        Assert.Equal((byte)153, encoded[1]);
+        Assert.Equal((byte)102, encoded[2]);
+        Assert.Equal(cube, restored.Settings.DisplayViewLutCube);
+
+        float[] hdrPixel = [sceneLinear.X, sceneLinear.Y, sceneLinear.Z, 1f];
+        PhysicalColorPipeline.TransformRgba(hdrPixel, 1, 1, restored.Settings,
+            PhysicalDisplayOutputMode.Hdr10Pq, PhysicalDisplayOutput.GetNeutralCalibration(),
+            encodeOutputSignal: false);
+        Assert.Equal(sceneLinear.X, hdrPixel[0]);
+        Assert.Equal(sceneLinear.Y, hdrPixel[1]);
+        Assert.Equal(sceneLinear.Z, hdrPixel[2]);
     }
 
     [Fact]
@@ -466,6 +534,38 @@ public sealed class PhysicalColorScienceTests
         Vector3 c11 = Vector3.Lerp(ReadAtlas(atlas, edge, red0, green1, blue1), ReadAtlas(atlas, edge, red1, green1, blue1), position.X - red0);
         return Vector3.Lerp(Vector3.Lerp(c00, c10, position.Y - green0),
             Vector3.Lerp(c01, c11, position.Y - green0), position.Z - blue0);
+    }
+
+    private static Vector3 SampleDisplayViewAtlas(ReadOnlySpan<Half> atlas, Vector3 color)
+    {
+        const int edge = PhysicalDisplayViewLut.Edge;
+        const float logDomain = 15.999317f;
+        Vector3 position = Vector3.Clamp(new Vector3(
+            MathF.Log2(MathF.Max(color.X, 0f) + 1f) / logDomain,
+            MathF.Log2(MathF.Max(color.Y, 0f) + 1f) / logDomain,
+            MathF.Log2(MathF.Max(color.Z, 0f) + 1f) / logDomain), Vector3.Zero, Vector3.One) * (edge - 1);
+        int red0 = (int)position.X;
+        int green0 = (int)position.Y;
+        int blue0 = (int)position.Z;
+        int red1 = Math.Min(red0 + 1, edge - 1);
+        int green1 = Math.Min(green0 + 1, edge - 1);
+        int blue1 = Math.Min(blue0 + 1, edge - 1);
+        Vector3 c00 = Vector3.Lerp(ReadDisplayAtlas(atlas, red0, green0, blue0), ReadDisplayAtlas(atlas, red1, green0, blue0), position.X - red0);
+        Vector3 c10 = Vector3.Lerp(ReadDisplayAtlas(atlas, red0, green1, blue0), ReadDisplayAtlas(atlas, red1, green1, blue0), position.X - red0);
+        Vector3 c01 = Vector3.Lerp(ReadDisplayAtlas(atlas, red0, green0, blue1), ReadDisplayAtlas(atlas, red1, green0, blue1), position.X - red0);
+        Vector3 c11 = Vector3.Lerp(ReadDisplayAtlas(atlas, red0, green1, blue1), ReadDisplayAtlas(atlas, red1, green1, blue1), position.X - red0);
+        Vector3 srgb = Vector3.Lerp(Vector3.Lerp(c00, c10, position.Y - green0),
+            Vector3.Lerp(c01, c11, position.Y - green0), position.Z - blue0);
+        return new Vector3(
+            PhysicalColorScience.DecodeTransfer(srgb.X, PhysicalTransferFunction.Srgb),
+            PhysicalColorScience.DecodeTransfer(srgb.Y, PhysicalTransferFunction.Srgb),
+            PhysicalColorScience.DecodeTransfer(srgb.Z, PhysicalTransferFunction.Srgb));
+    }
+
+    private static Vector3 ReadDisplayAtlas(ReadOnlySpan<Half> atlas, int red, int green, int blue)
+    {
+        int index = (green * PhysicalDisplayViewLut.Width + blue * PhysicalDisplayViewLut.Edge + red) * 4;
+        return new Vector3((float)atlas[index], (float)atlas[index + 1], (float)atlas[index + 2]);
     }
 
     private static Vector3 ReadAtlas(ReadOnlySpan<Half> atlas, int edge, int red, int green, int blue)

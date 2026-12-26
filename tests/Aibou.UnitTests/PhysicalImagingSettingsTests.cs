@@ -173,6 +173,7 @@ public sealed class PhysicalImagingSettingsTests
     {
         Assert.Equal(48, PostRootConstants.WordCount);
         Assert.Equal(192, Marshal.SizeOf<PostRootConstants>());
+        Assert.Equal(184, Marshal.OffsetOf<PostRootConstants>(nameof(PostRootConstants.PhysicalDisplayViewLutIndex)).ToInt32());
         Assert.Equal(128, Marshal.OffsetOf<PostRootConstants>(nameof(PostRootConstants.WhiteBalanceGains)).ToInt32());
     }
 

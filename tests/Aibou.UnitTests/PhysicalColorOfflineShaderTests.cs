@@ -3,6 +3,7 @@ using System.Text;
 using Aibou.Rendering.Shaders.BuiltIn;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
+using Aibou.Rhi.Vulkan;
 using Aibou.Rhi.WebGpu;
 using Aibou.Shaders;
 using Xunit;
@@ -64,6 +65,40 @@ public sealed class PhysicalColorOfflineShaderTests
 
         Assert.Equal(wgsl, Encoding.UTF8.GetString(precompiled));
         ValidateWithNaga(naga, wgsl);
+    }
+
+    [Fact]
+    public void PostProcessColorShader_CompilesSpirvOfflineWithDxc()
+    {
+        string cacheDirectory = Path.Combine(AppContext.BaseDirectory, "physical-color-offline-spirv-cache");
+        SpirvDxcShaderCompiler compiler;
+        try
+        {
+            compiler = new SpirvDxcShaderCompiler(cacheDirectory: cacheDirectory);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or System.ComponentModel.Win32Exception)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip(exception.Message);
+        }
+
+        try
+        {
+            string hlsl = PostProcessShader.Module.GetArtifact(ShaderLanguage.Hlsl)!.Source;
+            byte[] vertex = compiler.Compile(new ShaderCompileRequest(
+                "PhysicalPostVSSpirv", hlsl, "PostVS", ShaderStage.Vertex, TargetProfile: "6_6")).Bytecode;
+            byte[] pixel = compiler.Compile(new ShaderCompileRequest(
+                "PhysicalPostPSSpirv", hlsl, "PostPS", ShaderStage.Pixel, TargetProfile: "6_6")).Bytecode;
+
+            Assert.Equal(0x07230203u, BitConverter.ToUInt32(vertex));
+            Assert.Equal(0x07230203u, BitConverter.ToUInt32(pixel));
+        }
+        finally
+        {
+            if (Directory.Exists(cacheDirectory))
+            {
+                Directory.Delete(cacheDirectory, recursive: true);
+            }
+        }
     }
 
     private static string ResolveNagaPath()

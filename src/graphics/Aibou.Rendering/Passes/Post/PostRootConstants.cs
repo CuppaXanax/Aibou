@@ -124,9 +124,9 @@ internal struct PostRootConstants
     /// <summary>Bindless lens-dirt texture index, or uint.MaxValue.</summary>
     public uint LensDirtTextureIndex;
 
-    /// <summary>Constant-buffer alignment padding.</summary>
-    public uint EffectsPadding0;
+    /// <summary>Bindless texture index for the optional baked SDR display/view LUT.</summary>
+    public uint PhysicalDisplayViewLutIndex;
 
-    /// <summary>Constant-buffer alignment padding.</summary>
+    /// <summary>Trailing constant-buffer alignment padding.</summary>
     public uint EffectsPadding1;
 }

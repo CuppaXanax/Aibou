@@ -142,6 +142,8 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
     private RhiTextureHandle _physicalGradeLut;
     private int _physicalGradeLutSignature;
     private bool _hasPhysicalGradeLutSignature;
+    private RhiTextureHandle _physicalDisplayViewLut;
+    private OcioCubeLut? _physicalDisplayViewLutSource;
     private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[PostRootConstants.WordCount];
     private readonly PostProcessProfile _sceneBaseProfile = new("Scene");
@@ -216,6 +218,12 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             device.DestroyTexture(_physicalGradeLut);
             _physicalGradeLut = RhiTextureHandle.Invalid;
         }
+        if (_physicalDisplayViewLut.IsValid)
+        {
+            device.DestroyTexture(_physicalDisplayViewLut);
+            _physicalDisplayViewLut = RhiTextureHandle.Invalid;
+        }
+        _physicalDisplayViewLutSource = null;
 
         _pipelineDevice = null;
     }
@@ -225,7 +233,8 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
     {
         PhysicalImagingSettings? imaging = ctx.Scene.Imaging;
         bool usePhysicalImaging = imaging is not null &&
-            imaging.ExposureSource != PhysicalExposureSource.Legacy;
+            (imaging.ExposureSource != PhysicalExposureSource.Legacy ||
+                !string.IsNullOrWhiteSpace(imaging.DisplayViewLutCube));
         float physicalExposure = imaging is not null
             ? (float)imaging.GetExposureGain(
                 System.Math.Max(ctx.ViewIndex, 0),
@@ -265,6 +274,15 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
 
         PostProcessProfile? profile = ResolveViewProfile(ctx);
         var tone = profile?.TonemapSettings ?? ctx.Scene.TonemapSettings;
+        RhiTextureHandle physicalDisplayViewLut = usePhysicalImaging &&
+            ctx.Renderer.RhiDevice.ActualDisplayOutputMode == RhiDisplayOutputMode.SdrSrgb
+                ? EnsurePhysicalDisplayViewLut(ctx.Renderer.RhiDevice, imaging!)
+                : RhiTextureHandle.Invalid;
+        if (physicalDisplayViewLut.IsValid)
+        {
+            cmd.SetTexture(5, physicalDisplayViewLut);
+        }
+
         var rc = new PostRootConstants
         {
             HdrTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(hdrTarget).Index,
@@ -327,7 +345,9 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             LensDirtTextureIndex = ctx.Scene.LensDirtTexture.IsValid
                 ? ctx.Renderer.RhiDevice.GetBindlessIndex(ctx.Scene.LensDirtTexture).Index
                 : uint.MaxValue,
-            EffectsPadding0 = 0,
+            PhysicalDisplayViewLutIndex = physicalDisplayViewLut.IsValid
+                ? ctx.Renderer.RhiDevice.GetBindlessIndex(physicalDisplayViewLut).Index
+                : uint.MaxValue,
             EffectsPadding1 = 0
         };
         MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
@@ -413,6 +433,35 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         }
 
         return destination;
+    }
+
+    private RhiTextureHandle EnsurePhysicalDisplayViewLut(IRhiDevice device, PhysicalImagingSettings settings)
+    {
+        OcioCubeLut? lut = settings.GetDisplayViewLut();
+        if (lut is null)
+        {
+            return RhiTextureHandle.Invalid;
+        }
+        if (ReferenceEquals(lut, _physicalDisplayViewLutSource))
+        {
+            return _physicalDisplayViewLut;
+        }
+
+        Half[] pixels = PhysicalDisplayViewLut.BuildPixels(lut);
+        if (!_physicalDisplayViewLut.IsValid)
+        {
+            _physicalDisplayViewLut = device.CreateTexture(new RhiTextureDesc(
+                (uint)PhysicalDisplayViewLut.Width,
+                (uint)PhysicalDisplayViewLut.Height,
+                RhiFormat.R16G16B16A16_Float,
+                RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
+                DebugName: "PhysicalDisplayViewLut"));
+        }
+        device.UploadTextureMip(_physicalDisplayViewLut, MemoryMarshal.AsBytes(pixels.AsSpan()),
+            (uint)PhysicalDisplayViewLut.Width, (uint)PhysicalDisplayViewLut.Height, 0);
+        device.FlushTextureUploads();
+        _physicalDisplayViewLutSource = lut;
+        return _physicalDisplayViewLut;
     }
 
 }

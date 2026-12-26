@@ -1785,6 +1785,8 @@ Aibou.Rendering.PhysicalImagingSettings.DiagnosticMode.get -> Aibou.Rendering.Ph
 Aibou.Rendering.PhysicalImagingSettings.DiagnosticMode.set -> void
 Aibou.Rendering.PhysicalImagingSettings.DisplayTransform.get -> Aibou.Rendering.PhysicalDisplayTransform
 Aibou.Rendering.PhysicalImagingSettings.DisplayTransform.set -> void
+Aibou.Rendering.PhysicalImagingSettings.DisplayViewLutCube.get -> string?
+Aibou.Rendering.PhysicalImagingSettings.DisplayViewLutCube.set -> void
 Aibou.Rendering.PhysicalImagingSettings.ExposureCompensationEv.get -> double
 Aibou.Rendering.PhysicalImagingSettings.ExposureCompensationEv.set -> void
 Aibou.Rendering.PhysicalImagingSettings.ExposureSource.get -> Aibou.Rendering.PhysicalExposureSource
@@ -1822,8 +1824,10 @@ Aibou.Rendering.PhysicalImagingSettings.MeteringUpperClipFraction.set -> void
 Aibou.Rendering.PhysicalImagingSettings.MinimumExposureGain.get -> double
 Aibou.Rendering.PhysicalImagingSettings.MinimumExposureGain.set -> void
 Aibou.Rendering.PhysicalImagingSettings.MoviePngDisplayTransform(System.Span<float> linearStraightAlphaRgba, int width, int height) -> void
+Aibou.Rendering.PhysicalImagingSettings.LoadDisplayViewLutFile(string! path) -> void
 Aibou.Rendering.PhysicalImagingSettings.PhysicalImagingSettings() -> void
 Aibou.Rendering.PhysicalImagingSettings.RequiresMetering.get -> bool
+Aibou.Rendering.PhysicalImagingSettings.SetDisplayViewLutCube(string! cubeText) -> void
 Aibou.Rendering.PhysicalImagingSettings.TransformForPng(System.ReadOnlySpan<System.Half> unexposedRgba, int width, int height, int viewIndex = 0) -> byte[]!
 Aibou.Rendering.PhysicalImagingSettings.TransformForPng(System.ReadOnlySpan<System.Half> unexposedRgba, int width, int height, System.Span<byte> destination, int viewIndex = 0) -> void
 Aibou.Rendering.PhysicalImagingSettings.WhiteBalanceGains.get -> System.Numerics.Vector3
