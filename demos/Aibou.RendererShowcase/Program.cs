@@ -136,6 +136,20 @@ void Measure(string name, bool move, bool animate)
 {
     const int warmup = 12;
     double[] times = new double[frames];
+    Dictionary<string, List<double>> gpu = new(StringComparer.Ordinal);
+    void Record(string label, double milliseconds)
+    {
+        if (milliseconds <= 0 || !double.IsFinite(milliseconds))
+        {
+            return;
+        }
+        if (!gpu.TryGetValue(label, out var samples))
+        {
+            samples = new(frames);
+            gpu.Add(label, samples);
+        }
+        samples.Add(milliseconds);
+    }
     DynamicLightingDiagnostics startState = default;
     scene.ResetMotionHistory();
     for (int i = -warmup; i < frames; i++)
@@ -156,11 +170,25 @@ void Measure(string name, bool move, bool animate)
         if (i >= 0)
         {
             times[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            Record("frame", device.LastGpuFrameTimeMs);
+            foreach (var pass in device.GetLastGpuPassTimings())
+            {
+                Record(pass.Name, pass.DurationMs);
+            }
         }
     }
     Array.Sort(times);
     double Percentile(double q) => times[(int)Math.Ceiling(q * frames) - 1];
     Console.WriteLine($"{name}: warmup={warmup} frames={frames} synchronized wall ms p50={Percentile(.50):F3} p95={Percentile(.95):F3}");
+    foreach (var (label, samples) in gpu)
+    {
+        samples.Sort();
+        Console.WriteLine($"GPU {label} n={samples.Count} ms p50={samples[(samples.Count - 1) / 2]:F3} p95={samples[(int)Math.Ceiling(.95 * samples.Count) - 1]:F3}");
+    }
+    if (!gpu.ContainsKey("DynamicLightingPass"))
+    {
+        Console.WriteLine("GPU DynamicLightingPass timestamps unavailable");
+    }
     Console.WriteLine($"instances={scene.ActiveInstanceCount} pointLights={scene.PointLightCount} sun=1 draws={renderer.DrawCallsLastFrame} shadows={renderer.ShadowDrawsLastFrame} dropped={renderer.DrawsDroppedLastFrame} skinnedDropped={renderer.SkinnedDrawsDroppedLastFrame} pose={rig.Version}");
     var end = lighting.Diagnostics;
     Console.WriteLine($"GI={renderer.DynamicLightingRuntimePath} historyFrames={end.GpuHistoryFrames} animatedTriangles={end.AnimatedTriangleCount} snapshotApproximations={end.ApproximateInstanceCount} omitted={end.UnsupportedInstanceCount} residentBytes={end.GpuResidentBytes}");
