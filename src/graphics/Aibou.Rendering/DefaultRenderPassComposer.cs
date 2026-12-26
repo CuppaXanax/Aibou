@@ -18,7 +18,7 @@ internal static class DefaultRenderPassComposer
     {
         var recipe = new RenderPassRecipe();
         RayTracingSceneCache? rayTracingScene = null;
-        var capabilities = device.Capabilities;
+        var capabilities = renderer.EffectiveCapabilities;
         var tier = new RendererShaderTier(
             "runtime",
             capabilities.MeshShaderTier > 0,
@@ -26,7 +26,7 @@ internal static class DefaultRenderPassComposer
             capabilities.ShaderModelMajor > 6 ||
                 capabilities.ShaderModelMajor == 6 && capabilities.ShaderModelMinor >= 6,
             capabilities.BindlessTier > 0);
-        RendererPassPlan plan = RendererPassPlan.Create(options, tier, renderer.Compiler is not null, device.ShaderTarget);
+        RendererPassPlan plan = RendererPassPlan.Create(options, tier, renderer.Compiler is not null, capabilities.ShaderTarget);
         renderer.PackReflectionRoughness = plan.Contains(RendererPassFlags.HybridReflections);
         if (renderer.DynamicLightingRuntimePath ==
             Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback)

@@ -4,6 +4,7 @@ using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.RenderGraph;
+using Aibou.Rhi;
 
 namespace Aibou.Rendering;
 
@@ -14,9 +15,16 @@ namespace Aibou.Rendering;
 /// </summary>
 public sealed class RendererOptions
 {
+    private const int MobileMaxShadowedSpotLights = 2;
     private readonly List<Action<RenderPassRecipe>> _recipeConfigurators = [];
     /// <summary>Gets or sets the strategy.</summary>
     public RenderStrategy Strategy { get; set; } = RenderStrategy.Hybrid;
+    /// <summary>Gets the optional capability-aware quality profile. The default preserves all existing settings.</summary>
+    public RendererQualityPreset QualityPreset { get; private set; }
+    /// <summary>Gets or sets an explicit resident GPU-memory budget for profile-driven automatic downgrades; zero uses the device estimate.</summary>
+    public ulong GpuMemoryBudgetBytes { get; set; }
+    /// <summary>Optional upper bounds used to exercise lower-capability renderer paths without claiming unsupported device features.</summary>
+    public RhiDeviceCapabilityLimits? CapabilityLimits { get; private set; }
     /// <summary>Gets or sets the width.</summary>
     public uint Width { get; set; } = 1280;
     /// <summary>Gets or sets the height.</summary>
@@ -584,6 +592,71 @@ public sealed class RendererOptions
 
         EnableBloom = true;
         EnableFxaa = false;
+        return this;
+    }
+
+    /// <summary>
+    /// Applies a mobile-friendly starting profile. Device support and the estimated GPU-memory budget further constrain it during renderer creation.
+    /// </summary>
+    public RendererOptions UseMobileQuality()
+    {
+        QualityPreset = RendererQualityPreset.Mobile;
+        if (InternalWidth == 0 && Width > 1 && Height > 1)
+        {
+            InternalWidth = (uint)((ulong)Width * 4 / 5);
+            InternalHeight = (uint)((ulong)Height * 4 / 5);
+        }
+        MsaaSampleCount = 1;
+        ShadowMapSize = 512;
+        LocalShadowAtlasSize = 1024;
+        LocalShadowSlotBudget = 16;
+        RsmSize = 128;
+        MaxShadowedSpotLights = System.Math.Min(MaxShadowedSpotLights, MobileMaxShadowedSpotLights);
+        EnableSky = true;
+        EnableSsao = true;
+        EnableProbeGi = false;
+        EnableTaa = true;
+        EnableBloom = true;
+        EnableSsr = false;
+        EnableHybridReflections = false;
+        EnableRayTracedShadows = false;
+        EnableRayTracedReflections = false;
+        EnableDynamicLighting = false;
+        EnableAtmosphere = false;
+        return this;
+    }
+
+    /// <summary>
+    /// Applies an enhanced desktop starting profile. Unsupported hardware features are disabled with an explanation during renderer creation.
+    /// </summary>
+    public RendererOptions UseDesktopQuality()
+    {
+        QualityPreset = RendererQualityPreset.Desktop;
+        MsaaSampleCount = 1;
+        ShadowMapSize = 2048;
+        LocalShadowAtlasSize = 4096;
+        LocalShadowSlotBudget = ClusterMath.MaxLocalShadowSlots;
+        RsmSize = 512;
+        EnableSky = true;
+        EnableSsao = true;
+        EnableProbeGi = true;
+        EnableTaa = true;
+        EnableBloom = true;
+        EnableSsr = true;
+        EnableRayTracedShadows = true;
+        EnableRayTracedReflections = true;
+        EnableDynamicLighting = true;
+        EnableAtmosphere = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Limits renderer feature selection to the intersection of the active device's real capabilities and <paramref name="limits"/>.
+    /// This is a planning/emulation limit; it never adds support to the underlying RHI device.
+    /// </summary>
+    public RendererOptions ConstrainDeviceCapabilities(RhiDeviceCapabilityLimits limits)
+    {
+        CapabilityLimits = limits;
         return this;
     }
 }

@@ -1178,3 +1178,52 @@ Aibou.Rhi.Shaders.Graph.ShaderGraphDependency.ShaderGraphDependency(string! asse
 Aibou.Rhi.Shaders.Graph.ShaderGraphRuntime
 static Aibou.Rhi.Shaders.Graph.ShaderGraphRuntime.Load(string! serializedAsset) -> Aibou.Rhi.Shaders.Graph.ShaderGraphAsset!
 static Aibou.Rhi.Shaders.Graph.ShaderGraphRuntime.Reconstruct(Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! asset) -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
+Aibou.Rhi.RhiDeviceCapabilityLimits
+static Aibou.Rhi.RhiDeviceCapabilityLimits.Baseline.get -> Aibou.Rhi.RhiDeviceCapabilityLimits
+Aibou.Rhi.RhiDeviceCapabilityLimits.BindlessTier.get -> int
+Aibou.Rhi.RhiDeviceCapabilityLimits.BindlessTier.init -> void
+Aibou.Rhi.RhiDeviceCapabilityLimits.DedicatedVideoMemoryBytes.get -> ulong
+Aibou.Rhi.RhiDeviceCapabilityLimits.DedicatedVideoMemoryBytes.init -> void
+Aibou.Rhi.RhiDeviceCapabilityLimits.MaxColorAttachments.get -> int
+Aibou.Rhi.RhiDeviceCapabilityLimits.MaxColorAttachments.init -> void
+Aibou.Rhi.RhiDeviceCapabilityLimits.MaxTextureSampleCount.get -> uint
+Aibou.Rhi.RhiDeviceCapabilityLimits.MaxTextureSampleCount.init -> void
+Aibou.Rhi.RhiDeviceCapabilityLimits.MeshShaderTier.get -> int
+Aibou.Rhi.RhiDeviceCapabilityLimits.MeshShaderTier.init -> void
+static Aibou.Rhi.RhiDeviceCapabilityLimits.Mobile.get -> Aibou.Rhi.RhiDeviceCapabilityLimits
+Aibou.Rhi.RhiDeviceCapabilityLimits.RayTracingTier.get -> int
+Aibou.Rhi.RhiDeviceCapabilityLimits.RayTracingTier.init -> void
+Aibou.Rhi.RhiDeviceCapabilityLimits.RhiDeviceCapabilityLimits() -> void
+Aibou.Rhi.RhiDeviceCapabilityLimits.ShaderModelMajor.get -> int
+Aibou.Rhi.RhiDeviceCapabilityLimits.ShaderModelMajor.init -> void
+Aibou.Rhi.RhiDeviceCapabilityLimits.ShaderModelMinor.get -> int
+Aibou.Rhi.RhiDeviceCapabilityLimits.ShaderModelMinor.init -> void
+Aibou.Rhi.RhiDeviceCapabilityLimits.SupportsIndirectDraw.get -> bool
+Aibou.Rhi.RhiDeviceCapabilityLimits.SupportsIndirectDraw.init -> void
+Aibou.Rhi.RhiDeviceCapabilityLimits.SupportsOutOfPassTextureClear.get -> bool
+Aibou.Rhi.RhiDeviceCapabilityLimits.SupportsOutOfPassTextureClear.init -> void
+Aibou.Rhi.RhiDeviceCapabilityLimits.SupportsTextureCompressionBc.get -> bool
+Aibou.Rhi.RhiDeviceCapabilityLimits.SupportsTextureCompressionBc.init -> void
+Aibou.Rhi.RhiDeviceCapabilityLimits.SupportsWaveOps.get -> bool
+Aibou.Rhi.RhiDeviceCapabilityLimits.SupportsWaveOps.init -> void
+Aibou.Rhi.RhiDeviceClassification
+Aibou.Rhi.RhiDeviceClassification.DeviceClass.get -> Aibou.Rhi.RhiDeviceClass
+Aibou.Rhi.RhiDeviceClassification.DeviceClass.init -> void
+Aibou.Rhi.RhiDeviceClassification.EstimatedMemoryBandwidthBytesPerSecond.get -> ulong
+Aibou.Rhi.RhiDeviceClassification.EstimatedMemoryBandwidthBytesPerSecond.init -> void
+Aibou.Rhi.RhiDeviceClassification.MemoryEstimateIsHeuristic.get -> bool
+Aibou.Rhi.RhiDeviceClassification.MemoryEstimateIsHeuristic.init -> void
+Aibou.Rhi.RhiDeviceClassification.RecommendedGpuMemoryBudgetBytes.get -> ulong
+Aibou.Rhi.RhiDeviceClassification.RecommendedGpuMemoryBudgetBytes.init -> void
+Aibou.Rhi.RhiDeviceClassification.RhiDeviceClassification() -> void
+Aibou.Rhi.RhiDeviceClassification.RhiDeviceClassification(Aibou.Rhi.RhiDeviceClass DeviceClass, ulong RecommendedGpuMemoryBudgetBytes, ulong EstimatedMemoryBandwidthBytesPerSecond, bool MemoryEstimateIsHeuristic) -> void
+Aibou.Rhi.RhiDeviceClass
+Aibou.Rhi.RhiDeviceClass.Discrete = 4 -> Aibou.Rhi.RhiDeviceClass
+Aibou.Rhi.RhiDeviceClass.HighPerformance = 5 -> Aibou.Rhi.RhiDeviceClass
+Aibou.Rhi.RhiDeviceClass.Integrated = 3 -> Aibou.Rhi.RhiDeviceClass
+Aibou.Rhi.RhiDeviceClass.Mobile = 2 -> Aibou.Rhi.RhiDeviceClass
+Aibou.Rhi.RhiDeviceClass.Software = 1 -> Aibou.Rhi.RhiDeviceClass
+Aibou.Rhi.RhiDeviceClass.Unknown = 0 -> Aibou.Rhi.RhiDeviceClass
+static Aibou.Rhi.RhiDeviceClassification.From(Aibou.Rhi.RhiDeviceCapabilities capabilities) -> Aibou.Rhi.RhiDeviceClassification
+Aibou.Rhi.RhiDeviceCapabilities.Classification.get -> Aibou.Rhi.RhiDeviceClassification
+Aibou.Rhi.RhiDeviceCapabilities.Constrain(Aibou.Rhi.RhiDeviceCapabilityLimits limits) -> Aibou.Rhi.RhiDeviceCapabilities

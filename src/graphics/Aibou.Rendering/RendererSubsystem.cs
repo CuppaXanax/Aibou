@@ -35,6 +35,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private readonly RendererOptions _options;
     private readonly int _localShadowSlotBudget;
     private readonly IRhiDevice _device;
+    private readonly RhiDeviceCapabilities _effectiveCapabilities;
+    private readonly RendererQualitySelection _qualitySelection;
     private readonly IShaderCompiler? _compiler;
     private readonly IShaderGraphEmitter? _graphEmitter;
     private readonly BuiltInShaderSources? _builtInShaderSources;
@@ -144,9 +146,13 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public ScreenViewCollection ScreenViews { get; } = new();
     /// <summary>Gets the renderer configuration used to create frame resources and select rendering paths.</summary>
     public RendererOptions Options => _options;
+    /// <summary>Gets the real device capabilities intersected with any configured emulation limits.</summary>
+    public RhiDeviceCapabilities EffectiveCapabilities => _effectiveCapabilities;
+    /// <summary>Gets effective feature decisions, memory estimates, and fallback reasons.</summary>
+    public RendererQualitySelection QualitySelection => _qualitySelection;
     internal bool DynamicLightingUsesRayQueries =>
         !_options.ForceDynamicLightingComputeTraversalForTests &&
-        _device.Capabilities.SupportsRayTracing &&
+        _effectiveCapabilities.SupportsRayTracing &&
         _device is IRhiRayTracingCapability;
     /// <summary>
     /// Gets the selected dynamic-lighting path. Bindless HLSL Shader Model 6.6 devices without ray queries
@@ -155,10 +161,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public Aibou.Rendering.Dynamic.DynamicLightingRuntimePath DynamicLightingRuntimePath =>
         !_options.EnableDynamicLighting
             ? Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.Disabled
-            : _device.ShaderTarget.IsHlsl &&
-                _device.Capabilities.BindlessTier > 0 &&
-                (_device.Capabilities.ShaderModelMajor > 6 ||
-                 _device.Capabilities.ShaderModelMajor == 6 && _device.Capabilities.ShaderModelMinor >= 6) &&
+            : _effectiveCapabilities.ShaderTarget.IsHlsl &&
+                _effectiveCapabilities.BindlessTier > 0 &&
+                (_effectiveCapabilities.ShaderModelMajor > 6 ||
+                 _effectiveCapabilities.ShaderModelMajor == 6 && _effectiveCapabilities.ShaderModelMinor >= 6) &&
                 _compiler is not null
                 ? DynamicLightingUsesRayQueries
                     ? Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuPathTracing
@@ -186,7 +192,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             throw new ArgumentOutOfRangeException(nameof(requested));
         }
 
-        var caps = _device.Capabilities;
+        var caps = _effectiveCapabilities;
         if (!caps.SupportsRayTracing || _device is not IRhiRayTracingRefitCapability)
         {
             fallbackReason = $"{_device.BackendName} on {caps.AdapterName} does not support refittable inline ray queries.";
@@ -216,6 +222,15 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public PathTracer CreateGpuPathTracer(PathScene scene, PathCamera camera, int width, int height,
         int maxBounces = 4, uint seed = 1)
     {
+        if (!_effectiveCapabilities.SupportsRayTracing ||
+            _device is not IRhiRayTracingCapability ||
+            _effectiveCapabilities.BindlessTier < 1 ||
+            _effectiveCapabilities.ShaderModelMajor < 6 ||
+            _effectiveCapabilities.ShaderModelMajor == 6 && _effectiveCapabilities.ShaderModelMinor < 6)
+        {
+            throw new NotSupportedException("The effective renderer capabilities do not support GPU path tracing.");
+        }
+
         return new PathTracer(_device, _compiler ?? throw new NotSupportedException("A shader compiler or archive is required."),
             scene, camera, width, height, maxBounces, seed);
     }
@@ -345,17 +360,22 @@ public sealed class RendererSubsystem : IEngineSubsystem
         IShaderSourceProvider? shaderSourceOverride = null,
         IShaderGraphEmitter? graphEmitter = null)
     {
+        _effectiveCapabilities = options.CapabilityLimits is { } limits
+            ? device.Capabilities.Constrain(limits)
+            : device.Capabilities;
+        _qualitySelection = RendererQualitySelector.Select(
+            options, _effectiveCapabilities, device is IRhiRayTracingCapability, compiler is not null);
         options.Validate();
-        if (options.MsaaSampleCount > device.Capabilities.MaxTextureSampleCount)
+        if (options.MsaaSampleCount > _effectiveCapabilities.MaxTextureSampleCount)
         {
             throw new NotSupportedException(
-                $"The active RHI supports at most {device.Capabilities.MaxTextureSampleCount} scene attachment samples, not {options.MsaaSampleCount}.");
+                $"The effective RHI capabilities support at most {_effectiveCapabilities.MaxTextureSampleCount} scene attachment samples, not {options.MsaaSampleCount}.");
         }
         _localShadowSlotBudget = options.LocalShadowSlotBudget;
         // Capture archives record whatever is requested; only cooked archives carry settings to verify.
         if (compiler is ShaderVariantArchive { IsPackaged: true } archive)
         {
-            RhiDeviceCapabilities capabilities = device.Capabilities;
+            RhiDeviceCapabilities capabilities = _effectiveCapabilities;
             archive.VerifyRuntimeConfiguration(
                 RendererShaderConfiguration.GetCookRelevantOptions(options),
                 new ShaderVariantCapabilityTier(
@@ -943,7 +963,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
         if (_options.UseDefault3DPasses)
         {
-            HdrEnvironmentGpu.Update(_device, Scene.Environment);
+            HdrEnvironmentGpu.Update(_device, Scene.Environment, _effectiveCapabilities);
             _resources.Draws!.SetViewIndex(-1);
             _resources.Draws!.UploadClusterLightingBuffers();
             _resources.Draws.UploadLightingConstants();

@@ -18,14 +18,18 @@ internal sealed class HdrEnvironmentGpuData : IDisposable
         ? _device.GetBindlessIndex(_pixels).Index
         : uint.MaxValue;
 
-    internal void Update(IRhiDevice device, HdrEnvironment? environment)
+    internal void Update(
+        IRhiDevice device,
+        HdrEnvironment? environment,
+        RhiDeviceCapabilities? capabilities = null)
     {
         ArgumentNullException.ThrowIfNull(device);
-        if (environment is not null && device.Capabilities.BindlessTier < 2)
+        RhiDeviceCapabilities effectiveCapabilities = capabilities ?? device.Capabilities;
+        if (environment is not null && effectiveCapabilities.BindlessTier < 2)
         {
             throw new NotSupportedException(
                 $"HDR environment rendering requires bindless structured-buffer support (BindlessTier >= 2); " +
-                $"the device reports tier {device.Capabilities.BindlessTier}.");
+                $"the effective device capabilities report tier {effectiveCapabilities.BindlessTier}.");
         }
 
         if (ReferenceEquals(_device, device) && ReferenceEquals(_environment, environment))

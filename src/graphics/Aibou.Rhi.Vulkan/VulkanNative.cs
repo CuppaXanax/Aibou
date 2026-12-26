@@ -931,6 +931,29 @@ internal sealed unsafe partial class VulkanNative : IDisposable
             }
         }
 
+        internal ulong GetDeviceLocalHeapBytes()
+        {
+            ulong total = 0;
+            for (uint heapIndex = 0; heapIndex < MemoryHeapCount; heapIndex++)
+            {
+                if ((GetHeapFlags(heapIndex) & MemoryDeviceLocal) != 0)
+                {
+                    total = ulong.MaxValue - total < GetHeapSizeForIndex(heapIndex)
+                        ? ulong.MaxValue
+                        : total + GetHeapSizeForIndex(heapIndex);
+                }
+            }
+            return total;
+        }
+
+        private ulong GetHeapSizeForIndex(uint index)
+        {
+            fixed (byte* heaps = MemoryHeapsData)
+            {
+                return *(ulong*)(heaps + index * 16);
+            }
+        }
+
         internal uint GetMemoryTypeHeapIndex(uint index)
         {
             fixed (byte* types = MemoryTypesData)

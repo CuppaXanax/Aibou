@@ -2868,3 +2868,28 @@ Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel.RenderGraphRgba8Pixel() -> voi
 Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel.RenderGraphRgba8Pixel(byte r, byte g, byte b, byte a) -> void
 Aibou.Rendering.RendererSubsystem.CaptureRenderGraphResourceInspection() -> Aibou.Rendering.RenderGraph.RenderGraphResourceInspection?
 Aibou.Rendering.RendererSubsystem.RequestRenderGraphResourceInspection(string! resourceName, int viewIndex = -1, int maxBytes = 8388608) -> void
+Aibou.Rendering.RendererFeatureSelection
+Aibou.Rendering.RendererFeatureSelection.Enabled.get -> bool
+Aibou.Rendering.RendererFeatureSelection.Feature.get -> string!
+Aibou.Rendering.RendererFeatureSelection.Reason.get -> string!
+Aibou.Rendering.RendererOptions.CapabilityLimits.get -> Aibou.Rhi.RhiDeviceCapabilityLimits?
+Aibou.Rendering.RendererOptions.ConstrainDeviceCapabilities(Aibou.Rhi.RhiDeviceCapabilityLimits limits) -> Aibou.Rendering.RendererOptions!
+Aibou.Rendering.RendererOptions.GpuMemoryBudgetBytes.get -> ulong
+Aibou.Rendering.RendererOptions.GpuMemoryBudgetBytes.set -> void
+Aibou.Rendering.RendererOptions.QualityPreset.get -> Aibou.Rendering.RendererQualityPreset
+Aibou.Rendering.RendererOptions.UseDesktopQuality() -> Aibou.Rendering.RendererOptions!
+Aibou.Rendering.RendererOptions.UseMobileQuality() -> Aibou.Rendering.RendererOptions!
+Aibou.Rendering.RendererQualityPreset
+Aibou.Rendering.RendererQualityPreset.Desktop = 2 -> Aibou.Rendering.RendererQualityPreset
+Aibou.Rendering.RendererQualityPreset.Mobile = 1 -> Aibou.Rendering.RendererQualityPreset
+Aibou.Rendering.RendererQualityPreset.None = 0 -> Aibou.Rendering.RendererQualityPreset
+Aibou.Rendering.RendererQualitySelection
+Aibou.Rendering.RendererQualitySelection.Device.get -> Aibou.Rhi.RhiDeviceClassification
+Aibou.Rendering.RendererQualitySelection.EstimatedBandwidthBytesPerFrame.get -> ulong
+Aibou.Rendering.RendererQualitySelection.EstimatedBandwidthBytesPerSecond.get -> ulong
+Aibou.Rendering.RendererQualitySelection.EstimatedMemoryBytes.get -> ulong
+Aibou.Rendering.RendererQualitySelection.Features.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.RendererFeatureSelection!>!
+Aibou.Rendering.RendererQualitySelection.MemoryBudgetBytes.get -> ulong
+Aibou.Rendering.RendererQualitySelection.Preset.get -> Aibou.Rendering.RendererQualityPreset
+Aibou.Rendering.RendererSubsystem.EffectiveCapabilities.get -> Aibou.Rhi.RhiDeviceCapabilities
+Aibou.Rendering.RendererSubsystem.QualitySelection.get -> Aibou.Rendering.RendererQualitySelection!

@@ -1,0 +1,148 @@
+using Aibou.Rendering;
+using Aibou.Rhi;
+using Xunit;
+
+namespace Aibou.UnitTests;
+
+public sealed class RendererQualitySelectionTests
+{
+    [Fact]
+    public void CapabilityLimitsOnlyRemoveFeaturesAndReduceReportedTiers()
+    {
+        var hardware = new RhiDeviceCapabilities(
+            "Discrete test adapter", 8UL * 1024 * 1024 * 1024, false, 6, 6, 2, 1, 1, true, true)
+        {
+            ShaderTarget = RhiShaderTarget.Hlsl6_6,
+            MaxTextureSampleCount = 8,
+            SupportsTextureCompressionBc = true,
+            SupportsOutOfPassTextureClear = true
+        };
+
+        RhiDeviceCapabilities constrained = hardware.Constrain(RhiDeviceCapabilityLimits.Mobile);
+
+        Assert.Equal(1, constrained.BindlessTier);
+        Assert.Equal(0, constrained.MeshShaderTier);
+        Assert.Equal(0, constrained.RayTracingTier);
+        Assert.False(constrained.SupportsWaveOps);
+        Assert.Equal(4u, constrained.MaxTextureSampleCount);
+        Assert.Equal(2UL * 1024 * 1024 * 1024, constrained.DedicatedVideoMemoryBytes);
+        Assert.Equal("6_6", constrained.ShaderTarget.Profile);
+
+        var unsupported = hardware with { RayTracingTier = 0, MeshShaderTier = 0, SupportsWaveOps = false };
+        var permissiveLimits = RhiDeviceCapabilityLimits.Mobile with
+        {
+            RayTracingTier = 99,
+            MeshShaderTier = 99,
+            SupportsWaveOps = true
+        };
+        RhiDeviceCapabilities stillUnsupported = unsupported.Constrain(permissiveLimits);
+        Assert.Equal(0, stillUnsupported.RayTracingTier);
+        Assert.Equal(0, stillUnsupported.MeshShaderTier);
+        Assert.False(stillUnsupported.SupportsWaveOps);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            hardware.Constrain(RhiDeviceCapabilityLimits.Mobile with { BindlessTier = -1 }));
+    }
+
+    [Fact]
+    public void MobileAndDesktopProfilesAreOptInAndProvideDifferentStartingSettings()
+    {
+        var defaults = new RendererOptions();
+        Assert.Equal(RendererQualityPreset.None, defaults.QualityPreset);
+        Assert.True(defaults.EnableProbeGi);
+
+        var mobile = new RendererOptions { Width = 800, Height = 600 }.UseMobileQuality();
+        Assert.Equal(RendererQualityPreset.Mobile, mobile.QualityPreset);
+        Assert.Equal((640u, 480u), (mobile.InternalWidth, mobile.InternalHeight));
+        Assert.False(mobile.EnableProbeGi);
+        Assert.Equal(512u, mobile.ShadowMapSize);
+
+        var desktop = new RendererOptions().UseDesktopQuality();
+        Assert.Equal(RendererQualityPreset.Desktop, desktop.QualityPreset);
+        Assert.True(desktop.EnableProbeGi);
+        Assert.True(desktop.EnableRayTracedReflections);
+        Assert.Equal(2048u, desktop.ShadowMapSize);
+    }
+
+    [Fact]
+    public void DesktopProfileFallsBackAndDowngradesAgainstAnExplicitMemoryBudget()
+    {
+        var capabilities = new RhiDeviceCapabilities(
+            "Integrated test adapter", 4UL * 1024 * 1024 * 1024, false, 6, 6, 1, 0, 0, true, false)
+        {
+            ShaderTarget = RhiShaderTarget.Hlsl6_6,
+            MemoryTopology = RhiMemoryTopology.Unified,
+            MaxTextureSampleCount = 1
+        };
+        var options = new RendererOptions
+        {
+            Width = 640,
+            Height = 360,
+            GpuMemoryBudgetBytes = 16UL * 1024 * 1024
+        }.UseDesktopQuality();
+
+        RendererQualitySelection selection = RendererQualitySelector.Select(
+            options, capabilities, hasRayTracingInterface: false, hasShaderCompiler: true);
+
+        Assert.False(options.EnableRayTracedShadows);
+        Assert.False(options.EnableRayTracedReflections);
+        Assert.Contains(selection.Features, static f => f.Feature == "Ray tracing" && !f.Enabled &&
+            f.Reason.Contains("does not expose hardware ray tracing", StringComparison.Ordinal));
+        Assert.False(options.EnableProbeGi);
+        Assert.Equal(256u, options.ShadowMapSize);
+        Assert.True(selection.EstimatedMemoryBytes <= selection.MemoryBudgetBytes);
+        Assert.True(selection.EstimatedBandwidthBytesPerFrame > 0);
+        Assert.True(selection.EstimatedBandwidthBytesPerSecond >= selection.EstimatedBandwidthBytesPerFrame);
+    }
+
+    [Fact]
+    public void DeviceClassificationUsesMemoryTopologyAndConservativeBudgets()
+    {
+        var integrated = new RhiDeviceCapabilities(
+            "Integrated", 8UL * 1024 * 1024 * 1024, false, 6, 6, 1, 0, 0, true, false)
+        {
+            MemoryTopology = RhiMemoryTopology.Unified
+        };
+        var discrete = integrated with { MemoryTopology = RhiMemoryTopology.Discrete };
+
+        Assert.Equal(RhiDeviceClass.Integrated, integrated.Classification.DeviceClass);
+        Assert.Equal(RhiDeviceClass.HighPerformance, discrete.Classification.DeviceClass);
+        Assert.True(integrated.Classification.RecommendedGpuMemoryBudgetBytes <
+            integrated.DedicatedVideoMemoryBytes);
+        Assert.True(discrete.Classification.EstimatedMemoryBandwidthBytesPerSecond >
+            integrated.Classification.EstimatedMemoryBandwidthBytesPerSecond);
+        Assert.True(discrete.Classification.MemoryEstimateIsHeuristic);
+    }
+
+    [Fact]
+    public void UnsupportedRequestsFallBackAndExposeReasons()
+    {
+        var capabilities = new RhiDeviceCapabilities(
+            "Web shader device", 0, false, 1, 0, 0, 0, 0, true, false)
+        {
+            ShaderTarget = RhiShaderTarget.Wgsl,
+            MaxTextureSampleCount = 1
+        };
+        var options = new RendererOptions
+        {
+            EnableRayTracedShadows = true,
+            EnableRayTracedReflections = true,
+            EnableDynamicLighting = true,
+            EnableHybridReflections = true,
+            EnableAtmosphere = true
+        };
+
+        RendererQualitySelection selection = RendererQualitySelector.Select(
+            options, capabilities, hasRayTracingInterface: false, hasShaderCompiler: false);
+
+        Assert.False(options.EnableRayTracedShadows);
+        Assert.False(options.EnableRayTracedReflections);
+        Assert.False(options.EnableDynamicLighting);
+        Assert.False(options.EnableHybridReflections);
+        Assert.True(options.EnableSsr);
+        Assert.False(options.EnableAtmosphere);
+        Assert.Contains(selection.Features, static f => f.Feature == "Hybrid reflections" &&
+            f.Reason.Contains("Fell back to screen-space reflections", StringComparison.Ordinal));
+        Assert.Contains(selection.Features, static f => f.Feature == "Dynamic lighting" && !f.Enabled &&
+            f.Reason.Contains("requires a shader compiler", StringComparison.Ordinal));
+    }
+}

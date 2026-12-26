@@ -160,7 +160,7 @@ internal sealed class FrameObjectUploader : IDisposable
                 StructureStrideBytes: localShadowStride, DebugName: $"LocalShadowData_{i}"));
         }
 
-        if (_device.Capabilities.ShaderModelMajor >= 6)
+        if (_renderer.EffectiveCapabilities.ShaderModelMajor >= 6)
         {
             _clusterAabbsBuffer = _device.CreateBuffer(new RhiBufferDesc(
                 (ulong)ClusterMath.TotalClusters * 32UL,
@@ -958,7 +958,7 @@ internal sealed class FrameObjectUploader : IDisposable
         cmd.SetTexture(LocalShadowAtlasTextureSlot, localShadowAtlas);
         cmd.SetTexture(BakedLightmapTextureSlot, bakedLightmap);
 
-        if (_device.Capabilities.BindlessTier < 2)
+        if (_renderer.EffectiveCapabilities.BindlessTier < 2)
         {
             int slot = _currentFrameSlot;
             if (_localLightBuffers[slot].IsValid)

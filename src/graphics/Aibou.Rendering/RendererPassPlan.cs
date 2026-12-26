@@ -81,7 +81,7 @@ internal sealed class RendererPassPlan
                 RendererPassFlags.TransparentForward |
                 RendererPassFlags.CustomPostProcessing |
                 RendererPassFlags.PostProcess;
-        if (!target.IsWgsl)
+        if (options.EnableClusteredLighting && target.IsHlsl)
         {
             flags |= RendererPassFlags.ClusterLightCull;
         }

@@ -45,4 +45,53 @@ public readonly record struct RhiDeviceCapabilities(
 
     /// <summary>Gets a value indicating whether hardware inline ray-tracing queries and acceleration structures are supported.</summary>
     public bool SupportsRayTracing => RayTracingTier >= 1;
+
+    /// <summary>Gets a coarse classification and conservative memory/bandwidth estimates.</summary>
+    public RhiDeviceClassification Classification => RhiDeviceClassification.From(this);
+
+    /// <summary>
+    /// Restricts reported capabilities to the supplied ceilings. A limit can remove or reduce support, but can never add it.
+    /// </summary>
+    public RhiDeviceCapabilities Constrain(RhiDeviceCapabilityLimits limits)
+    {
+        limits.Validate();
+        int shaderMajor = ShaderModelMajor;
+        int shaderMinor = ShaderModelMinor;
+        if (limits.ShaderModelMajor > 0 &&
+            (shaderMajor > limits.ShaderModelMajor ||
+             shaderMajor == limits.ShaderModelMajor && shaderMinor > limits.ShaderModelMinor))
+        {
+            shaderMajor = limits.ShaderModelMajor;
+            shaderMinor = limits.ShaderModelMinor;
+        }
+
+        RhiShaderTarget target = ShaderTarget;
+        if (target.IsHlsl && limits.ShaderModelMajor > 0 &&
+            (ShaderModelMajor > limits.ShaderModelMajor ||
+             ShaderModelMajor == limits.ShaderModelMajor && ShaderModelMinor > limits.ShaderModelMinor))
+        {
+            target = new RhiShaderTarget(RhiShaderLanguage.Hlsl, $"{shaderMajor}_{shaderMinor}");
+        }
+
+        return this with
+        {
+            DedicatedVideoMemoryBytes = Limit(DedicatedVideoMemoryBytes, limits.DedicatedVideoMemoryBytes),
+            ShaderModelMajor = shaderMajor,
+            ShaderModelMinor = shaderMinor,
+            BindlessTier = System.Math.Min(BindlessTier, limits.BindlessTier),
+            MeshShaderTier = System.Math.Min(MeshShaderTier, limits.MeshShaderTier),
+            RayTracingTier = System.Math.Min(RayTracingTier, limits.RayTracingTier),
+            SupportsIndirectDraw = SupportsIndirectDraw && limits.SupportsIndirectDraw,
+            SupportsWaveOps = SupportsWaveOps && limits.SupportsWaveOps,
+            MaxColorAttachments = Limit(MaxColorAttachments, limits.MaxColorAttachments),
+            MaxTextureSampleCount = Limit(MaxTextureSampleCount, limits.MaxTextureSampleCount),
+            SupportsTextureCompressionBc = SupportsTextureCompressionBc && limits.SupportsTextureCompressionBc,
+            SupportsOutOfPassTextureClear = SupportsOutOfPassTextureClear && limits.SupportsOutOfPassTextureClear,
+            ShaderTarget = target
+        };
+    }
+
+    private static int Limit(int actual, int maximum) => maximum > 0 ? System.Math.Min(actual, maximum) : actual;
+    private static uint Limit(uint actual, uint maximum) => maximum > 0 ? System.Math.Min(actual, maximum) : actual;
+    private static ulong Limit(ulong actual, ulong maximum) => maximum > 0 ? System.Math.Min(actual, maximum) : actual;
 }

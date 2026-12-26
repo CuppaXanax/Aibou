@@ -342,7 +342,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             InitializeStagingRings();
             Capabilities = new RhiDeviceCapabilities(
                 adapterName,
-                DedicatedVideoMemoryBytes: 0,
+                DedicatedVideoMemoryBytes: _memoryProperties.GetDeviceLocalHeapBytes(),
                 IsSoftwareAdapter: deviceType == 4,
                 ShaderModelMajor: 6,
                 ShaderModelMinor: 6,

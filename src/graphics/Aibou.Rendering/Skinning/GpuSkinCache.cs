@@ -22,6 +22,7 @@ internal sealed class GpuSkinCache : IDisposable
     private readonly IRhiDevice _device;
     private readonly IShaderCompiler _compiler;
     private readonly uint _vertexCapacity;
+    private readonly RhiDeviceCapabilities _capabilities;
     private readonly MeshFirstUsePolicy _meshFirstUse;
     private readonly RhiBufferHandle[] _cacheBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
     private readonly RhiResourceState[] _bufferStates = new RhiResourceState[RendererResourceSet.FrameSlotCount];
@@ -37,9 +38,16 @@ internal sealed class GpuSkinCache : IDisposable
     internal uint CachedVertexCountLastFrame { get; private set; }
     internal int CapacityFallbacksLastFrame { get; private set; }
 
-    internal GpuSkinCache(IRhiDevice device, IShaderCompiler compiler, uint vertexCapacity, MeshFirstUsePolicy meshFirstUse, int sceneCapacity)
+    internal GpuSkinCache(
+        IRhiDevice device,
+        RhiDeviceCapabilities capabilities,
+        IShaderCompiler compiler,
+        uint vertexCapacity,
+        MeshFirstUsePolicy meshFirstUse,
+        int sceneCapacity)
     {
         _device = device;
+        _capabilities = capabilities;
         _compiler = compiler;
         _vertexCapacity = vertexCapacity;
         // Each cached pair consumes at least one staged instance and one vertex.
@@ -49,7 +57,7 @@ internal sealed class GpuSkinCache : IDisposable
 
     internal void Initialize()
     {
-        if (_initialized || _device.Capabilities.ShaderModelMajor < 6)
+        if (_initialized || _capabilities.ShaderModelMajor < 6)
         {
             return;
         }

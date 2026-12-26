@@ -12,6 +12,7 @@ internal sealed class RendererResourceSet : IDisposable
 
     private readonly IRhiDevice _device;
     private readonly RendererOptions _options;
+    private readonly RendererSubsystem _renderer;
     private bool _disposed;
 
     internal GpuResourceUploader Uploader { get; }
@@ -27,6 +28,7 @@ internal sealed class RendererResourceSet : IDisposable
         IContentManager? content,
         IDeformationProvider? deformationProvider)
     {
+        _renderer = renderer;
         _device = device;
         _options = options;
         Uploader = new GpuResourceUploader(device, content);
@@ -56,7 +58,9 @@ internal sealed class RendererResourceSet : IDisposable
     internal GpuSkinCache? CreateSkinCache(IShaderCompiler compiler)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        SkinCache = new GpuSkinCache(_device, compiler, _options.SkinCacheVertexCapacity, _options.MeshFirstUse, _options.MaxSceneInstances);
+        SkinCache = new GpuSkinCache(
+            _device, _renderer.EffectiveCapabilities, compiler, _options.SkinCacheVertexCapacity,
+            _options.MeshFirstUse, _options.MaxSceneInstances);
         SkinCache.Initialize();
         return SkinCache;
     }

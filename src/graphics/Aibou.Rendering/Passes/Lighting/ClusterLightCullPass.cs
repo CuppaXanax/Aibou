@@ -53,7 +53,7 @@ internal sealed class ClusterLightCullPass(RendererOptions options) :
         var device = renderer.RhiDevice;
         _device = device;
 
-        if (device.Capabilities.ShaderModelMajor < 6)
+        if (renderer.EffectiveCapabilities.ShaderModelMajor < 6)
         {
             return;
         }

@@ -85,7 +85,8 @@ internal sealed class GeometryPassDispatcher : IDisposable
         _frameUploader = frameUploader;
         _encoder = encoder;
         _gpuVisibility = new GpuSceneVisibility(
-            renderer.RhiDevice, checked(options.MaxSceneInstances * RenderScene.MaxViews), options.RenderWidth, options.RenderHeight,
+            renderer.RhiDevice, renderer.EffectiveCapabilities,
+            checked(options.MaxSceneInstances * RenderScene.MaxViews), options.RenderWidth, options.RenderHeight,
             options.EnableDepthPrePass && !options.ForceDepthOnlyBaselineForTests, options.EnableGpuSceneVisibilityReadback);
         _batchBoundsScratch = _gpuVisibility.IsEnabled ? new Vector4[options.MaxSceneInstances] : Array.Empty<Vector4>();
         _pendingVisibilityBatches = _gpuVisibility.IsEnabled

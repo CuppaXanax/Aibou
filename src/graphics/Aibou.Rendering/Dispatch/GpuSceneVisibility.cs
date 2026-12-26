@@ -108,6 +108,7 @@ internal sealed class GpuSceneVisibility : IDisposable
 
     internal GpuSceneVisibility(
         IRhiDevice device,
+        RhiDeviceCapabilities capabilities,
         int maxDraws,
         uint width,
         uint height,
@@ -116,11 +117,11 @@ internal sealed class GpuSceneVisibility : IDisposable
     {
         _device = device;
         _readbackEnabled = readbackEnabled;
-        _enabled = enabled && device.ShaderTarget.IsHlsl &&
-            device.Capabilities.SupportsIndirectDraw &&
-            device.Capabilities.BindlessTier >= 1 &&
-            device.Capabilities.ShaderModelMajor >= 6 &&
-            device.Capabilities.ShaderModelMinor >= 6;
+        _enabled = enabled && capabilities.ShaderTarget.IsHlsl &&
+            capabilities.SupportsIndirectDraw &&
+            capabilities.BindlessTier >= 1 &&
+            capabilities.ShaderModelMajor >= 6 &&
+            capabilities.ShaderModelMinor >= 6;
         _maxDraws = checked((uint)Math.Max(1, maxDraws));
         _maxWidth = Math.Max(1u, width);
         _maxHeight = Math.Max(1u, height);
