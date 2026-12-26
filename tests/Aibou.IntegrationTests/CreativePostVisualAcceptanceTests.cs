@@ -28,10 +28,6 @@ public sealed class CreativePostVisualAcceptanceTests(ITestOutputHelper output)
     [InlineData("vulkan")]
     public void NativeCinematicSmaaMsaaVisualsAndBudgets(string backend)
     {
-        string captureDirectory = Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES")
-            ?? throw new InvalidOperationException("Set AIBOU_CREATIVE_CAPTURES to a writable directory before running this native acceptance test.");
-        Directory.CreateDirectory(captureDirectory);
-
         (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
         if (!available)
         {
@@ -49,10 +45,14 @@ public sealed class CreativePostVisualAcceptanceTests(ITestOutputHelper output)
         ScenarioCapture smaa = CaptureScenario(backend, Scenario.Smaa);
         ScenarioCapture msaa = CaptureScenario(backend, Scenario.Msaa);
 
-        SaveCapture(captureDirectory, backend, "neutral", neutral.Display);
-        SaveCapture(captureDirectory, backend, "combined-cinematic", cinematic.Display);
-        SaveCapture(captureDirectory, backend, "smaa", smaa.Display);
-        SaveCapture(captureDirectory, backend, "msaa4", msaa.Display);
+        if (Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES") is { Length: > 0 } captureDirectory)
+        {
+            Directory.CreateDirectory(captureDirectory);
+            SaveCapture(captureDirectory, backend, "neutral", neutral.Display);
+            SaveCapture(captureDirectory, backend, "combined-cinematic", cinematic.Display);
+            SaveCapture(captureDirectory, backend, "smaa", smaa.Display);
+            SaveCapture(captureDirectory, backend, "msaa4", msaa.Display);
+        }
 
         Assert.Contains("SsrPass", cinematic.PassNames);
         Assert.Contains("TaaPass", cinematic.PassNames);

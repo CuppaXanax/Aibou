@@ -171,9 +171,9 @@ public sealed class PhysicalImagingSettingsTests
     [Fact]
     public void PostProcessConstants_FitSharedRootConstantAbiAndAlignWhiteBalance()
     {
-        Assert.Equal(48, PostRootConstants.WordCount);
-        Assert.Equal(192, Marshal.SizeOf<PostRootConstants>());
-        Assert.Equal(184, Marshal.OffsetOf<PostRootConstants>(nameof(PostRootConstants.PhysicalDisplayViewLutIndex)).ToInt32());
+        Assert.Equal(40, PostRootConstants.WordCount);
+        Assert.Equal(160, Marshal.SizeOf<PostRootConstants>());
+        Assert.Equal(152, Marshal.OffsetOf<PostRootConstants>(nameof(PostRootConstants.PhysicalDisplayViewLutIndex)).ToInt32());
         Assert.Equal(128, Marshal.OffsetOf<PostRootConstants>(nameof(PostRootConstants.WhiteBalanceGains)).ToInt32());
     }
 

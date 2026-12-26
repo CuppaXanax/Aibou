@@ -3,6 +3,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.GameTest.Rendering;
+using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
@@ -40,14 +41,66 @@ public sealed class PhysicalColorGpuAcceptanceTests
     [Theory]
     [InlineData("d3d12")]
     [InlineData("vulkan")]
+    public void WindowsDisplayTransitionsRebuildOutputAndReturnToSdr(string backend)
+    {
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("AIBOU_WINDOWED_ACCEPTANCE") != "1")
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("Set AIBOU_WINDOWED_ACCEPTANCE=1 on an interactive Windows desktop.");
+        }
+        (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
+        if (!available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip(detail);
+        }
+        using IAibouHost host = PrismGpuFixture.CreateHost(backend, 320, 180,
+            configureBuilder: builder => builder.UseWindowsPlatform(window =>
+            {
+                window.Width = 320;
+                window.Height = 180;
+                window.Title = "Aibou display acceptance";
+                window.Resizable = false;
+            }));
+        host.Start();
+        RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        IRhiDevice device = renderer.RhiDevice;
+        Assert.True(device.HasSwapChain);
+        foreach (PhysicalDisplayOutputMode request in new[]
+            { PhysicalDisplayOutputMode.Hdr10Pq, PhysicalDisplayOutputMode.ScRgb, PhysicalDisplayOutputMode.SdrSrgb })
+        {
+            renderer.Scene.Imaging = new PhysicalImagingSettings
+            {
+                ExposureSource = PhysicalExposureSource.Manual,
+                OutputMode = request
+            };
+            host.RunFrames(4);
+            device.WaitIdle();
+            RhiDisplayOutputCapabilities caps = device.DisplayOutputCapabilities;
+            var selected = PhysicalDisplayOutput.SelectMode(request,
+                new PhysicalDisplayCapabilities(caps.SupportsSdrSrgb, caps.SupportsHdr10Pq, caps.SupportsScRgb, 600f));
+            _output.WriteLine($"{backend}: requested {request}, actual {device.ActualDisplayOutputMode}, format {device.BackBufferFormat}");
+            Assert.Equal((RhiDisplayOutputMode)selected, device.ActualDisplayOutputMode);
+            if (selected == PhysicalDisplayOutputMode.Hdr10Pq)
+            {
+                Assert.Equal(RhiFormat.R10G10B10A2_UNorm, device.BackBufferFormat);
+            }
+            else if (selected == PhysicalDisplayOutputMode.ScRgb)
+            {
+                Assert.Equal(RhiFormat.R16G16B16A16_Float, device.BackBufferFormat);
+            }
+        }
+        Assert.Equal(RhiDisplayOutputMode.SdrSrgb, device.ActualDisplayOutputMode);
+        if (device is Aibou.Rhi.Vulkan.VulkanRhiDevice vulkan)
+        {
+            Assert.Equal(0, vulkan.ValidationErrorCount);
+        }
+    }
+
+    [Theory]
+    [InlineData("d3d12")]
+    [InlineData("vulkan")]
     public void HeadlessHdrRequestUsesActualSdrAndDisplayLutMatchesCpuWithPngCapture(string backend)
     {
         string? captureRoot = Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES");
-        if (string.IsNullOrWhiteSpace(captureRoot))
-        {
-            throw Xunit.Sdk.SkipException.ForSkip(
-                "Set AIBOU_CREATIVE_CAPTURES to save the native physical-color PNG evidence.");
-        }
 
         (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
         _output.WriteLine($"Backend {backend}: {(available ? "available" : "unavailable")} — {detail}");
@@ -72,7 +125,9 @@ public sealed class PhysicalColorGpuAcceptanceTests
             OutputMode = PhysicalDisplayOutputMode.Hdr10Pq
         };
         imaging.SetDisplayViewLutCube(ChannelCycleSrgbCube);
+        imaging.ColorGrade.Gain = new Vector3(0.72f, 0.8f, 0.9f);
         renderer.Scene.Imaging = imaging;
+        renderer.Scene.VignetteStrength = 0f;
         PrismGpuFixture.ConfigureCamera(renderer, Width, Height, distance: 5f);
 
         RhiDisplayOutputCapabilities rhiCapabilities = device.DisplayOutputCapabilities;
@@ -132,15 +187,18 @@ public sealed class PhysicalColorGpuAcceptanceTests
             imaging.DisplayCalibration,
             encodeOutputSignal: true);
 
-        string outputPath = Path.Combine(
-            Path.GetFullPath(captureRoot),
-            $"physical-color-{backend}.png");
         Assert.True(
             GameTestVisualCapture.TryCaptureBackBuffer(device, out GameTestFrameCapture? captured) &&
             captured is not null,
             $"{backend}: headless SDR backbuffer readback was unavailable.");
-        captured!.SavePng(outputPath);
-        GameTestFrameCapture exported = GameTestFrameCapture.LoadPng(outputPath);
+        GameTestFrameCapture exported = captured!;
+        if (!string.IsNullOrWhiteSpace(captureRoot))
+        {
+            Directory.CreateDirectory(captureRoot);
+            string outputPath = Path.Combine(captureRoot, $"physical-color-{backend}.png");
+            exported.SavePng(outputPath);
+            exported = GameTestFrameCapture.LoadPng(outputPath);
+        }
         Assert.Equal((uint)Width, exported.Width);
         Assert.Equal((uint)Height, exported.Height);
 
@@ -169,6 +227,6 @@ public sealed class PhysicalColorGpuAcceptanceTests
 
         _output.WriteLine(
             $"{backend}: requested HDR10, actual headless mode {device.ActualDisplayOutputMode}; " +
-            $"CPU/GPU LUT patch comparison passed and exported {outputPath}.");
+            "CPU/GPU grade and display LUT patch comparison passed.");
     }
 }

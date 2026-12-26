@@ -539,11 +539,9 @@ public sealed class PhysicalColorScienceTests
     private static Vector3 SampleDisplayViewAtlas(ReadOnlySpan<Half> atlas, Vector3 color)
     {
         const int edge = PhysicalDisplayViewLut.Edge;
-        const float logDomain = 15.999317f;
-        Vector3 position = Vector3.Clamp(new Vector3(
-            MathF.Log2(MathF.Max(color.X, 0f) + 1f) / logDomain,
-            MathF.Log2(MathF.Max(color.Y, 0f) + 1f) / logDomain,
-            MathF.Log2(MathF.Max(color.Z, 0f) + 1f) / logDomain), Vector3.Zero, Vector3.One) * (edge - 1);
+        Vector3 low = ReadDisplayAtlas(atlas, 0, edge, 0);
+        Vector3 high = ReadDisplayAtlas(atlas, 1, edge, 0);
+        Vector3 position = Vector3.Clamp((color - low) / (high - low), Vector3.Zero, Vector3.One) * (edge - 1);
         int red0 = (int)position.X;
         int green0 = (int)position.Y;
         int blue0 = (int)position.Z;

@@ -182,7 +182,7 @@ internal static partial class PostProcessShader
 
     private static Float3 ProcessPhysicalColor(Float3 hdr, Float2 uv)
     {
-        Float3 exposed = ApplyExposureWhiteBalance(hdr, Constants.PhysicalExposure, Constants.WhiteBalanceGains);
+        Float3 exposed = ApplyExposureWhiteBalance(hdr, Constants.Exposure, Constants.WhiteBalanceGains);
         if (Constants.LocalExposureStrength > 0.0f)
         {
             exposed *= GetLocalExposureGain(uv);
@@ -195,7 +195,7 @@ internal static partial class PostProcessShader
         Float3 displayLinear = Constants.OutputEncoding == 0u
             ? Constants.PhysicalDisplayViewLutIndex != uint.MaxValue
                 ? SamplePhysicalDisplayViewLut(exposed)
-                : ApplyDisplayTransform(exposed, Constants.PhysicalDisplayTransform)
+                : ApplyDisplayTransform(exposed, Constants.TonemapMode)
             : ShaderMath.Max(exposed, 0.0f);
         if (Constants.VignetteStrength != 0.0f)
         {
@@ -234,7 +234,7 @@ internal static partial class PostProcessShader
     private static Float3 SamplePhysicalGradeLut(Float3 color)
     {
         const float logDomain = 15.999317f;
-        const float edge = 64.0f;
+        float edge = (float)PhysicalGradeTexture.GetDimensions().y;
         Float3 position = ShaderMath.Saturate(
             ShaderMath.Log2(ShaderMath.Max(color, 0.0f) + 1.0f) / logDomain) * (edge - 1.0f);
         float blue = ShaderMath.Floor(position.z);
@@ -250,16 +250,17 @@ internal static partial class PostProcessShader
 
     private static Float3 SamplePhysicalDisplayViewLut(Float3 color)
     {
-        const float logDomain = 15.999317f;
-        const float edge = 32.0f;
-        Float3 position = ShaderMath.Saturate(
-            ShaderMath.Log2(ShaderMath.Max(color, 0.0f) + 1.0f) / logDomain) * (edge - 1.0f);
+        UInt2 dimensions = PhysicalDisplayViewLutTexture.GetDimensions();
+        int bounds = (int)dimensions.y - 1;
+        float edge = (float)bounds;
+        Float3 low = PhysicalDisplayViewLutTexture.Load(new Int3(0, bounds, 0)).xyz;
+        Float3 high = PhysicalDisplayViewLutTexture.Load(new Int3(1, bounds, 0)).xyz;
+        Float3 position = ShaderMath.Saturate((color - low) / ShaderMath.Max(high - low, 1e-6f)) * (edge - 1.0f);
         float blue = ShaderMath.Floor(position.z);
         float nextBlue = ShaderMath.Min(blue + 1.0f, edge - 1.0f);
-        Float2 uv0 = new Float2((position.x + blue * edge + 0.5f) / (edge * edge),
-            (position.y + 0.5f) / edge);
-        Float2 uv1 = new Float2((position.x + nextBlue * edge + 0.5f) / (edge * edge),
-            (position.y + 0.5f) / edge);
+        float v = (position.y + 0.5f) / (float)dimensions.y;
+        Float2 uv0 = new Float2((position.x + blue * edge + 0.5f) / (float)dimensions.x, v);
+        Float2 uv1 = new Float2((position.x + nextBlue * edge + 0.5f) / (float)dimensions.x, v);
         Float3 a = PhysicalDisplayViewLutTexture.SampleLevel(LinearClamp, uv0, 0.0f).xyz;
         Float3 b = PhysicalDisplayViewLutTexture.SampleLevel(LinearClamp, uv1, 0.0f).xyz;
         Float3 srgbSignal = ShaderMath.Lerp(a, b, position.z - blue);
@@ -431,27 +432,6 @@ internal static partial class PostProcessShader
         return (Constants.ImagingFlags & 1u) != 0u && Constants.OutputEncoding != 0u
             ? ShaderMath.Max(grain, 0.0f)
             : ShaderMath.Saturate(grain);
-    }
-
-    private static Float3 ApplyPhysicalDisplayTransform(Float3 color)
-    {
-        if (Constants.PhysicalDisplayTransform == 1u)
-        {
-            return AgX(color);
-        }
-
-        if (Constants.PhysicalDisplayTransform == 2u)
-        {
-            color = ShaderMath.Max(color, 0.0f);
-            return color / (1.0f + color);
-        }
-
-        if (Constants.PhysicalDisplayTransform == 3u)
-        {
-            return ShaderMath.Saturate(color);
-        }
-
-        return AcesFilm(color);
     }
 
     private static Float3 FalseColorLuminance(Float3 color)
@@ -632,7 +612,7 @@ internal static partial class PostProcessShader
         public uint HdrTextureIndex;
         public float Exposure;
         public float VignetteStrength;
-        public float TimeSeconds;
+        public float FilmGrainIntensity;
         public uint Flags;
         public uint TonemapMode;
         public uint OutputEncoding;
@@ -644,7 +624,7 @@ internal static partial class PostProcessShader
         public uint FrameIndex;
         public uint ColorBlindMode;
         public float ColorBlindStrength;
-        public uint Padding2;
+        public float ChromaticAberration;
         public float TonemapSlope;
         public float TonemapToe;
         public float TonemapShoulder;
@@ -652,27 +632,19 @@ internal static partial class PostProcessShader
         public float TonemapWhiteClip;
         public float TonemapSaturation;
         public float TonemapContrast;
-        public uint TonemapPadding;
+        public float LensDistortion;
         public Float3 TonemapTint;
-        public uint TonemapTailPadding;
+        public float LensFlareIntensity;
         public uint ImagingFlags;
-        public float PhysicalExposure;
+        public float LensDirtIntensity;
         public float LocalExposureStrength;
         public float LocalExposureRadiusPixels;
         public Float3 WhiteBalanceGains;
-        public uint PhysicalDisplayTransform;
+        public uint LensDirtTextureIndex;
         public float FalseColorMinimumEv;
         public float FalseColorMaximumEv;
-        public uint PhysicalLuminanceUnit;
-        public uint PhysicalGradeLutIndex;
-        public float FilmGrainIntensity;
-        public float ChromaticAberration;
-        public float LensDistortion;
-        public float LensFlareIntensity;
-        public float LensDirtIntensity;
-        public uint LensDirtTextureIndex;
         public uint PhysicalDisplayViewLutIndex;
-        public uint EffectsPadding1;
+        public uint PhysicalGradeLutIndex;
     }
 
     /// <summary>Full-screen triangle varyings.</summary>

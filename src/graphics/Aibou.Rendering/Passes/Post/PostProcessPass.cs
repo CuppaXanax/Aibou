@@ -286,16 +286,15 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         var rc = new PostRootConstants
         {
             HdrTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(hdrTarget).Index,
-            Exposure = profile?.Exposure ?? ctx.Scene.Exposure,
+            Exposure = usePhysicalImaging ? physicalExposure : profile?.Exposure ?? ctx.Scene.Exposure,
             VignetteStrength = profile?.VignetteIntensity ?? ctx.Scene.VignetteStrength,
-            TimeSeconds = (float)ctx.TotalTimeSeconds,
             Flags = (ctx.Renderer.Options.DebugView != LightingDebugView.None ? 1u : 0u) |
                 (ctx.Renderer.Options.EnableRetroPost && ctx.Scene.RetroDitherLevels > 0f ? 4u : 0u) |
                 (ctx.Scene.RetroPostMode == 1u ? 8u : 0u) |
                 (ctx.Scene.RetroDedither ? 16u : 0u) |
                 (ctx.Scene.RetroPostMode == 2u ? 32u : 0u) |
                 (ctx.Scene.Retro3dfx22BitFilter && ctx.Scene.RetroPostMode == 1u ? 64u : 0u),
-            TonemapMode = (uint)(profile?.Tonemap ?? ctx.Scene.Tonemap),
+            TonemapMode = usePhysicalImaging ? (uint)imaging!.DisplayTransform : (uint)(profile?.Tonemap ?? ctx.Scene.Tonemap),
             OutputEncoding = usePhysicalImaging
                 ? (uint)ctx.Renderer.RhiDevice.ActualDisplayOutputMode
                 : (uint)ctx.Scene.OutputEncoding,
@@ -318,22 +317,17 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             TonemapWhiteClip = tone.WhiteClip,
             TonemapSaturation = tone.Saturation,
             TonemapContrast = tone.Contrast,
-            TonemapPadding = 0,
             TonemapTint = usePhysicalImaging
                 ? imaging!.DisplayCalibration.CalibrationGains
                 : tone.Tint,
-            TonemapTailPadding = 0,
             ImagingFlags = (usePhysicalImaging ? 1u : 0u) | (showFalseColor ? 2u : 0u),
-            PhysicalExposure = physicalExposure,
             LocalExposureStrength = usePhysicalImaging ? imaging!.LocalExposureStrength : 0f,
             LocalExposureRadiusPixels = usePhysicalImaging ? imaging!.LocalExposureRadiusPixels : 0f,
             WhiteBalanceGains = usePhysicalImaging
                 ? imaging!.WhiteBalanceGains
                 : Vector3.One,
-            PhysicalDisplayTransform = usePhysicalImaging ? (uint)imaging!.DisplayTransform : 0u,
             FalseColorMinimumEv = imaging is not null ? (float)imaging.FalseColorMinimumEv : -8f,
             FalseColorMaximumEv = imaging is not null ? (float)imaging.FalseColorMaximumEv : 8f,
-            PhysicalLuminanceUnit = (uint)PhysicalLuminanceUnit.CandelaPerSquareMetre,
             PhysicalGradeLutIndex = physicalGradeLut.IsValid
                 ? ctx.Renderer.RhiDevice.GetBindlessIndex(physicalGradeLut).Index
                 : uint.MaxValue,
@@ -347,8 +341,7 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
                 : uint.MaxValue,
             PhysicalDisplayViewLutIndex = physicalDisplayViewLut.IsValid
                 ? ctx.Renderer.RhiDevice.GetBindlessIndex(physicalDisplayViewLut).Index
-                : uint.MaxValue,
-            EffectsPadding1 = 0
+                : uint.MaxValue
         };
         MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, PostRootConstants.WordCount));
