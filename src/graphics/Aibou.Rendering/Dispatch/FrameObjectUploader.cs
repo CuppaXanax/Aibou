@@ -533,14 +533,19 @@ internal sealed class FrameObjectUploader : IDisposable
                 : new Vector4(0.15f, 0.5f, 0.015f, 0f);
             if (matInst is not null)
             {
-                ToonSubsurfaceSettings sss = matInst.Subsurface.Sanitized();
-                obj.ToonSubsurfaceColor = new Vector4(sss.ScatterColor, sss.Strength);
-                obj.ToonSubsurfaceParams = new Vector4(sss.Thickness, sss.Wrap, sss.Transmission, sss.TransmissionFocus);
-                // PBR and MToon are mutually exclusive. Negative W tags PBR; toon falloff is always positive.
-                obj.ToonSubsurfaceProfile = matInst.PrincipledProfile.W < 0f
-                    ? matInst.PrincipledProfile : new Vector4(sss.RadiusMillimeters, sss.Falloff);
-                obj.ToonShadingParams = new Vector4(matInst.ToonUnlitExposure, matInst.ToonUnlitShade,
-                    sss.EntryDepth, sss.TransmissionDistortion);
+                if (matInst.Template.ShadingModel == ShadingModelId.Pbr)
+                {
+                    PackCharacterPbrObjectData(ref obj, matInst, in inst);
+                }
+                else
+                {
+                    ToonSubsurfaceSettings sss = matInst.Subsurface.Sanitized();
+                    obj.ToonSubsurfaceColor = new Vector4(sss.ScatterColor, sss.Strength);
+                    obj.ToonSubsurfaceParams = new Vector4(sss.Thickness, sss.Wrap, sss.Transmission, sss.TransmissionFocus);
+                    obj.ToonSubsurfaceProfile = new Vector4(sss.RadiusMillimeters, sss.Falloff);
+                    obj.ToonShadingParams = new Vector4(matInst.ToonUnlitExposure, matInst.ToonUnlitShade,
+                        sss.EntryDepth, sss.TransmissionDistortion);
+                }
             }
             else
             {
@@ -565,7 +570,10 @@ internal sealed class FrameObjectUploader : IDisposable
             obj.HeadRight = new Vector4(right, 0f);
             if (matInst is not null)
             {
-                obj.HairSpecColor = new Vector4(matInst.HairSpecColor, matInst.OutlineLightingMix);
+                if (matInst.Template.ShadingModel != ShadingModelId.Pbr)
+                {
+                    obj.HairSpecColor = new Vector4(matInst.HairSpecColor, matInst.OutlineLightingMix);
+                }
                 obj.OutlineColor = matInst.OutlineColor is Vector3 ink
                     ? new Vector4(ink, 1f) : Vector4.Zero;
             }
@@ -720,6 +728,60 @@ internal sealed class FrameObjectUploader : IDisposable
         }
 
         return materialData;
+    }
+
+    internal static void PackCharacterPbrObjectData(
+        ref ObjectDataBlock obj, MaterialInstance matInst, in RenderInstance inst)
+    {
+        // PBR and MToon are mutually exclusive; negative W in ToonSubsurfaceProfile tags PBR mode.
+        obj.ToonSubsurfaceProfile = matInst.PrincipledProfile;
+
+        CharacterLightControls controls = (inst.HasCharacterLightControlsOverride
+            ? inst.CharacterLightControls
+            : matInst.CharacterLightControls).Sanitized();
+        obj.ToonShadingParams = new Vector4(controls.RimBoost, controls.BacklightBoost, controls.IndirectScale, 0f);
+        obj.HairSpecColor = new Vector4(controls.RimColor, matInst.OutlineLightingMix);
+        obj.MotionHistoryPadding1 = controls.PackShadowTintRgba8();
+
+        switch (matInst.PrincipledMode)
+        {
+            case CharacterSurfaceKind.Skin:
+            {
+                SkinDiffusionProfile skin = matInst.SkinProfile.Sanitized();
+                obj.ToonSubsurfaceColor = new Vector4(skin.ScatterColor, skin.ScatterStrength);
+                obj.ToonSubsurfaceParams = new Vector4(
+                    skin.DualLobeRoughness, skin.DualLobeWeight, skin.Transmission, skin.Falloff);
+                obj.DepthRimParams = new Vector4(skin.DiffusionRadiusMillimeters, 0f);
+                break;
+            }
+            case CharacterSurfaceKind.EyeCornea:
+            {
+                EyeOpticsProfile eye = matInst.EyeOptics.Sanitized();
+                obj.ToonSubsurfaceColor = new Vector4(eye.IrisColor, eye.CorneaIor);
+                obj.ToonSubsurfaceParams = new Vector4(
+                    eye.IrisDepth, eye.LimbusDarkening, eye.CorneaRoughness, eye.CausticsStrength);
+                break;
+            }
+            case CharacterSurfaceKind.HairFiber:
+            {
+                HairFiberProfile hair = matInst.HairFiber.Sanitized();
+                obj.ToonSubsurfaceColor = new Vector4(hair.SecondaryTint, hair.CuticleShiftRadians);
+                obj.ToonSubsurfaceParams = new Vector4(
+                    hair.Transmission, hair.SelfShadowStrength, hair.LongitudinalRoughness, hair.AzimuthalRoughness);
+                break;
+            }
+            case CharacterSurfaceKind.Fabric:
+            {
+                FabricMaterialProfile fabric = matInst.FabricProfile.Sanitized();
+                obj.ToonSubsurfaceColor = new Vector4(fabric.SheenColor, fabric.SheenRoughness);
+                obj.ToonSubsurfaceParams = new Vector4(fabric.SubsurfaceWrap, fabric.Transmission, 0f, 0f);
+                break;
+            }
+            default:
+                obj.ToonSubsurfaceColor = Vector4.Zero;
+                obj.ToonSubsurfaceParams = Vector4.Zero;
+                break;
+        }
     }
 
     internal ulong UploadViewConstants(in FrameConstantBlock fcb, int stableViewSlot = -1)

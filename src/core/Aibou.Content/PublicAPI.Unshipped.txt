@@ -1163,3 +1163,101 @@ const Aibou.Content.Assets.MaterialParameterNames.SubsurfaceWrap = "subsurfaceWr
 const Aibou.Content.Assets.MaterialParameterNames.ToonLighting = "toonLighting" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.ToonUnlitExposure = "toonUnlitExposure" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.ToonUnlitShade = "toonUnlitShade" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.CharacterBacklightBoost = "characterBacklightBoost" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.CharacterIndirectScale = "characterIndirectScale" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.CharacterRimColor = "characterRimColor" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.CharacterShadowTint = "characterShadowTint" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.EyeCorneaIor = "eyeCorneaIor" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.EyeCorneaRoughness = "eyeCorneaRoughness" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.EyeIrisColor = "eyeIrisColor" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.EyeIrisDepth = "eyeIrisDepth" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.EyeLimbusDarkening = "eyeLimbusDarkening" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.FabricSheenColor = "fabricSheenColor" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.FabricSheenRoughness = "fabricSheenRoughness" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.FabricSubsurfaceWrap = "fabricSubsurfaceWrap" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.FabricTransmission = "fabricTransmission" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.HairAzimuthalRoughness = "hairAzimuthalRoughness" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.HairCuticleShift = "hairCuticleShift" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.HairLongitudinalRoughness = "hairLongitudinalRoughness" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.HairSecondaryTint = "hairSecondaryTint" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.HairSelfShadowStrength = "hairSelfShadowStrength" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.HairTransmission = "hairTransmission" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PrincipledFilmNm = "principledFilmNm" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PrincipledMode = "principledMode" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PrincipledThickness = "principledThickness" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PrincipledWeight = "principledWeight" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SkinDiffusionRadius = "skinDiffusionRadius" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SkinDualLobeRoughness = "skinDualLobeRoughness" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SkinDualLobeWeight = "skinDualLobeWeight" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SkinProfile = "skinProfile" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SkinScatterColor = "skinScatterColor" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.SkinTransmission = "skinTransmission" -> string!
+Aibou.Content.Assets.CharacterLightControls
+Aibou.Content.Assets.CharacterLightControls.ApplyTo(Aibou.Content.Assets.AibouMaterial! material) -> void
+Aibou.Content.Assets.CharacterLightControls.BacklightBoost -> float
+Aibou.Content.Assets.CharacterLightControls.CharacterLightControls() -> void
+Aibou.Content.Assets.CharacterLightControls.IndirectScale -> float
+Aibou.Content.Assets.CharacterLightControls.IsNeutral.get -> bool
+Aibou.Content.Assets.CharacterLightControls.PackShadowTintRgba8() -> uint
+Aibou.Content.Assets.CharacterLightControls.RimBoost -> float
+Aibou.Content.Assets.CharacterLightControls.RimColor -> System.Numerics.Vector3
+Aibou.Content.Assets.CharacterLightControls.Sanitized() -> Aibou.Content.Assets.CharacterLightControls
+Aibou.Content.Assets.CharacterLightControls.ShadowTint -> System.Numerics.Vector3
+Aibou.Content.Assets.CharacterLightControls.ShadowTintWeight -> float
+static Aibou.Content.Assets.CharacterLightControls.FromMaterial(Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Content.Assets.CharacterLightControls
+static Aibou.Content.Assets.CharacterLightControls.Neutral.get -> Aibou.Content.Assets.CharacterLightControls
+Aibou.Content.Assets.EyeOpticsProfile
+Aibou.Content.Assets.EyeOpticsProfile.ApplyTo(Aibou.Content.Assets.AibouMaterial! material, float weight = 1) -> void
+Aibou.Content.Assets.EyeOpticsProfile.CausticsStrength -> float
+Aibou.Content.Assets.EyeOpticsProfile.CorneaIor -> float
+Aibou.Content.Assets.EyeOpticsProfile.CorneaRoughness -> float
+Aibou.Content.Assets.EyeOpticsProfile.EyeOpticsProfile() -> void
+Aibou.Content.Assets.EyeOpticsProfile.IrisColor -> System.Numerics.Vector3
+Aibou.Content.Assets.EyeOpticsProfile.IrisDepth -> float
+Aibou.Content.Assets.EyeOpticsProfile.LimbusDarkening -> float
+Aibou.Content.Assets.EyeOpticsProfile.Sanitized() -> Aibou.Content.Assets.EyeOpticsProfile
+static Aibou.Content.Assets.EyeOpticsProfile.Default.get -> Aibou.Content.Assets.EyeOpticsProfile
+static Aibou.Content.Assets.EyeOpticsProfile.FromMaterial(Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Content.Assets.EyeOpticsProfile
+Aibou.Content.Assets.FabricMaterialProfile
+Aibou.Content.Assets.FabricMaterialProfile.ApplyTo(Aibou.Content.Assets.AibouMaterial! material, float weight = 1) -> void
+Aibou.Content.Assets.FabricMaterialProfile.FabricMaterialProfile() -> void
+Aibou.Content.Assets.FabricMaterialProfile.Sanitized() -> Aibou.Content.Assets.FabricMaterialProfile
+Aibou.Content.Assets.FabricMaterialProfile.SheenColor -> System.Numerics.Vector3
+Aibou.Content.Assets.FabricMaterialProfile.SheenRoughness -> float
+Aibou.Content.Assets.FabricMaterialProfile.SubsurfaceWrap -> float
+Aibou.Content.Assets.FabricMaterialProfile.Transmission -> float
+static Aibou.Content.Assets.FabricMaterialProfile.Default.get -> Aibou.Content.Assets.FabricMaterialProfile
+static Aibou.Content.Assets.FabricMaterialProfile.FromMaterial(Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Content.Assets.FabricMaterialProfile
+Aibou.Content.Assets.HairFiberProfile
+Aibou.Content.Assets.HairFiberProfile.ApplyTo(Aibou.Content.Assets.AibouMaterial! material, float weight = 1) -> void
+Aibou.Content.Assets.HairFiberProfile.AzimuthalRoughness -> float
+Aibou.Content.Assets.HairFiberProfile.CuticleShiftRadians -> float
+Aibou.Content.Assets.HairFiberProfile.HairFiberProfile() -> void
+Aibou.Content.Assets.HairFiberProfile.LongitudinalRoughness -> float
+Aibou.Content.Assets.HairFiberProfile.Sanitized() -> Aibou.Content.Assets.HairFiberProfile
+Aibou.Content.Assets.HairFiberProfile.SecondaryTint -> System.Numerics.Vector3
+Aibou.Content.Assets.HairFiberProfile.SelfShadowStrength -> float
+Aibou.Content.Assets.HairFiberProfile.Transmission -> float
+static Aibou.Content.Assets.HairFiberProfile.Default.get -> Aibou.Content.Assets.HairFiberProfile
+static Aibou.Content.Assets.HairFiberProfile.FromMaterial(Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Content.Assets.HairFiberProfile
+Aibou.Content.Assets.SkinDiffusionPreset
+Aibou.Content.Assets.SkinDiffusionPreset.Caucasian = 1 -> Aibou.Content.Assets.SkinDiffusionPreset
+Aibou.Content.Assets.SkinDiffusionPreset.Deep = 3 -> Aibou.Content.Assets.SkinDiffusionPreset
+Aibou.Content.Assets.SkinDiffusionPreset.Default = 0 -> Aibou.Content.Assets.SkinDiffusionPreset
+Aibou.Content.Assets.SkinDiffusionPreset.Stylized = 4 -> Aibou.Content.Assets.SkinDiffusionPreset
+Aibou.Content.Assets.SkinDiffusionPreset.Warm = 2 -> Aibou.Content.Assets.SkinDiffusionPreset
+Aibou.Content.Assets.SkinDiffusionProfile
+Aibou.Content.Assets.SkinDiffusionProfile.ApplyTo(Aibou.Content.Assets.AibouMaterial! material, float weight = 1) -> void
+Aibou.Content.Assets.SkinDiffusionProfile.DiffusionRadiusMillimeters -> System.Numerics.Vector3
+Aibou.Content.Assets.SkinDiffusionProfile.DualLobeRoughness -> float
+Aibou.Content.Assets.SkinDiffusionProfile.DualLobeWeight -> float
+Aibou.Content.Assets.SkinDiffusionProfile.Falloff -> float
+Aibou.Content.Assets.SkinDiffusionProfile.Sanitized() -> Aibou.Content.Assets.SkinDiffusionProfile
+Aibou.Content.Assets.SkinDiffusionProfile.ScatterColor -> System.Numerics.Vector3
+Aibou.Content.Assets.SkinDiffusionProfile.ScatterStrength -> float
+Aibou.Content.Assets.SkinDiffusionProfile.SkinDiffusionProfile() -> void
+Aibou.Content.Assets.SkinDiffusionProfile.ThicknessMeters -> float
+Aibou.Content.Assets.SkinDiffusionProfile.Transmission -> float
+static Aibou.Content.Assets.SkinDiffusionProfile.Default.get -> Aibou.Content.Assets.SkinDiffusionProfile
+static Aibou.Content.Assets.SkinDiffusionProfile.FromMaterial(Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Content.Assets.SkinDiffusionProfile
+static Aibou.Content.Assets.SkinDiffusionProfile.FromPreset(Aibou.Content.Assets.SkinDiffusionPreset preset) -> Aibou.Content.Assets.SkinDiffusionProfile

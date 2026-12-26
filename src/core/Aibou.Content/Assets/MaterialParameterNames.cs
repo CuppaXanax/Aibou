@@ -158,4 +158,150 @@ public static class MaterialParameterNames
     /// Per-channel diffusion radii in millimetres (RGB) and the profile falloff exponent (W).
     /// </summary>
     public const string SubsurfaceRadius = "subsurfaceRadius";
+
+    /// <summary>
+    /// Principled/character material response mode scalar (0 standard, 1 coat, 2 fabric, 3 anisotropy, 4 thin transmission,
+    /// 5 iridescence, 6 skin, 7 eye/cornea, 8 hair/fiber, 9 stylized ramp).
+    /// </summary>
+    public const string PrincipledMode = "principledMode";
+
+    /// <summary>
+    /// Blend weight in [0, 1] from standard PBR to the selected principled/character response.
+    /// </summary>
+    public const string PrincipledWeight = "principledWeight";
+
+    /// <summary>
+    /// Non-negative optical thickness in metres for transmission and subsurface attenuation.
+    /// </summary>
+    public const string PrincipledThickness = "principledThickness";
+
+    /// <summary>
+    /// Thin-film thickness in nanometres for iridescence, in [0, 2000].
+    /// </summary>
+    public const string PrincipledFilmNm = "principledFilmNm";
+
+    /// <summary>
+    /// Skin diffusion profile preset scalar: 0 custom/default, 1 caucasian, 2 warm, 3 deep, 4 stylized.
+    /// </summary>
+    public const string SkinProfile = "skinProfile";
+
+    /// <summary>
+    /// Skin per-channel diffusion radii in millimetres (RGB) and falloff exponent (W).
+    /// </summary>
+    public const string SkinDiffusionRadius = "skinDiffusionRadius";
+
+    /// <summary>
+    /// Skin subsurface scatter color (RGB) and scatter strength (W).
+    /// </summary>
+    public const string SkinScatterColor = "skinScatterColor";
+
+    /// <summary>
+    /// Perceptual roughness of the secondary broad/pore skin specular lobe in [0.04, 1].
+    /// </summary>
+    public const string SkinDualLobeRoughness = "skinDualLobeRoughness";
+
+    /// <summary>
+    /// Blend weight of the secondary skin specular lobe in [0, 1].
+    /// </summary>
+    public const string SkinDualLobeWeight = "skinDualLobeWeight";
+
+    /// <summary>
+    /// Back-lit skin transmission strength in [0, 4].
+    /// </summary>
+    public const string SkinTransmission = "skinTransmission";
+
+    /// <summary>
+    /// Index of refraction of the eye cornea in [1.0, 2.0] (human cornea ~1.376).
+    /// </summary>
+    public const string EyeCorneaIor = "eyeCorneaIor";
+
+    /// <summary>
+    /// Normalized recessed depth of the iris behind the cornea in [0, 1].
+    /// </summary>
+    public const string EyeIrisDepth = "eyeIrisDepth";
+
+    /// <summary>
+    /// Limbus ring darkening strength in [0, 1].
+    /// </summary>
+    public const string EyeLimbusDarkening = "eyeLimbusDarkening";
+
+    /// <summary>
+    /// Corneal wet-layer specular roughness in [0.02, 0.5].
+    /// </summary>
+    public const string EyeCorneaRoughness = "eyeCorneaRoughness";
+
+    /// <summary>
+    /// Iris pigment tint (RGB) and iris caustics strength (W).
+    /// </summary>
+    public const string EyeIrisColor = "eyeIrisColor";
+
+    /// <summary>
+    /// Hair cuticle scale tilt shift in radians, in [-0.35, 0.35].
+    /// </summary>
+    public const string HairCuticleShift = "hairCuticleShift";
+
+    /// <summary>
+    /// Hair forward fiber transmission (TT) strength in [0, 4].
+    /// </summary>
+    public const string HairTransmission = "hairTransmission";
+
+    /// <summary>
+    /// Secondary internal fiber reflection (TRT) tint (RGB) and strength (W).
+    /// </summary>
+    public const string HairSecondaryTint = "hairSecondaryTint";
+
+    /// <summary>
+    /// Dual-scattering / fiber self-shadowing attenuation strength in [0, 1].
+    /// </summary>
+    public const string HairSelfShadowStrength = "hairSelfShadowStrength";
+
+    /// <summary>
+    /// Longitudinal fiber roughness along the hair strand in [0.04, 1].
+    /// </summary>
+    public const string HairLongitudinalRoughness = "hairLongitudinalRoughness";
+
+    /// <summary>
+    /// Azimuthal fiber roughness around the hair strand cross-section in [0.04, 1].
+    /// </summary>
+    public const string HairAzimuthalRoughness = "hairAzimuthalRoughness";
+
+    /// <summary>
+    /// Fabric sheen tint (RGB) and retroreflective intensity (W).
+    /// </summary>
+    public const string FabricSheenColor = "fabricSheenColor";
+
+    /// <summary>
+    /// Fabric Charlie-sheen perceptual roughness in [0.1, 1].
+    /// </summary>
+    public const string FabricSheenRoughness = "fabricSheenRoughness";
+
+    /// <summary>
+    /// Fabric terminator subsurface wrap amount in [0, 1].
+    /// </summary>
+    public const string FabricSubsurfaceWrap = "fabricSubsurfaceWrap";
+
+    /// <summary>
+    /// Fabric thin-cloth back-lit transmission strength in [0, 2].
+    /// </summary>
+    public const string FabricTransmission = "fabricTransmission";
+
+    /// <summary>
+    /// Character art-directed rim tint (RGB) and rim boost (W).
+    /// </summary>
+    public const string CharacterRimColor = "characterRimColor";
+
+    /// <summary>
+    /// Character back-lit transmission/rim boost multiplier in [0, 4].
+    /// </summary>
+    public const string CharacterBacklightBoost = "characterBacklightBoost";
+
+    /// <summary>
+    /// Character indirect (IBL/SH/GI) irradiance scale in [0, 4]; 1 preserves physical indirect energy.
+    /// </summary>
+    public const string CharacterIndirectScale = "characterIndirectScale";
+
+    /// <summary>
+    /// Character shadow lift/tint color (RGB) and tint weight (W in [0, 1]).
+    /// </summary>
+    public const string CharacterShadowTint = "characterShadowTint";
 }

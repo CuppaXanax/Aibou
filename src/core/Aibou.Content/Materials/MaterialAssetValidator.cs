@@ -133,12 +133,48 @@ public static class MaterialAssetValidator
                 "0 (lit), 1 (unlit), 2 (subsurface) or 3 (subsurface profile)");
             ValidateModeScalar(dto.Scalars, MaterialParameterNames.SubsurfaceProfile, 3,
                 "0 (skin), 1 (wax), 2 (jade) or 3 (fur)");
+            ValidateModeScalar(dto.Scalars, MaterialParameterNames.PrincipledMode, 9,
+                "an integer in 0..9");
+            ValidateModeScalar(dto.Scalars, MaterialParameterNames.SkinProfile, 4,
+                "0 (default), 1 (caucasian), 2 (warm), 3 (deep) or 4 (stylized)");
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.PrincipledWeight, 0f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.PrincipledThickness, 0f, 100f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.PrincipledFilmNm, 0f, 2000f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.SkinDualLobeRoughness, 0.04f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.SkinDualLobeWeight, 0f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.SkinTransmission, 0f, 4f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.EyeCorneaIor, 1f, 2f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.EyeIrisDepth, 0f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.EyeLimbusDarkening, 0f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.EyeCorneaRoughness, 0.02f, 0.5f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.HairCuticleShift, -0.35f, 0.35f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.HairTransmission, 0f, 4f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.HairSelfShadowStrength, 0f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.HairLongitudinalRoughness, 0.04f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.HairAzimuthalRoughness, 0.04f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.FabricSheenRoughness, 0.1f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.FabricSubsurfaceWrap, 0f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.FabricTransmission, 0f, 2f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.CharacterBacklightBoost, 0f, 4f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.CharacterIndirectScale, 0f, 4f);
             if (dto.Scalars.Keys.Any(key => string.Equals(key, MaterialParameterNames.ToonLighting, StringComparison.OrdinalIgnoreCase)) &&
                 dto.Surface is null &&
                 !string.Equals(dto.Template, "Aibou/MToon", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException(
                     $"Material field 'scalars.{MaterialParameterNames.ToonLighting}' requires template 'Aibou/MToon', but the template is '{dto.Template}'.");
+            }
+        }
+    }
+
+    private static void ValidateRangeScalar(Dictionary<string, float> scalars, string name, float min, float max)
+    {
+        foreach (var (key, value) in scalars)
+        {
+            if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase) &&
+                (!float.IsFinite(value) || value < min || value > max))
+            {
+                throw new InvalidDataException($"Material field 'scalars.{name}' must be finite and in [{min}, {max}], but was {value}.");
             }
         }
     }

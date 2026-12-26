@@ -625,6 +625,32 @@ public sealed class RenderScene : IWorldOriginShiftListener
         return true;
     }
 
+    /// <summary>Sets or clears per-instance character lighting controls (rim, backlight, indirect scale, shadow tint).</summary>
+    /// <param name="instanceId">The render instance identifier.</param>
+    /// <param name="controls">The controls to apply, or <see langword="null"/> to revert to the material's controls.</param>
+    /// <returns><see langword="true"/> if the instance exists; otherwise <see langword="false"/>.</returns>
+    public bool SetCharacterLightControls(uint instanceId, CharacterLightControls? controls)
+    {
+        if (!TryResolveSlot(instanceId, out int slot))
+        {
+            return false;
+        }
+
+        if (controls is CharacterLightControls value)
+        {
+            _instances[slot].HasCharacterLightControlsOverride = true;
+            _instances[slot].CharacterLightControls = value.Sanitized();
+        }
+        else
+        {
+            _instances[slot].HasCharacterLightControlsOverride = false;
+            _instances[slot].CharacterLightControls = CharacterLightControls.Neutral;
+        }
+
+        _sceneVersion++;
+        return true;
+    }
+
     /// <summary>
     /// Replaces the material of one instance without touching any other instance that shares the previous handle.
     /// </summary>

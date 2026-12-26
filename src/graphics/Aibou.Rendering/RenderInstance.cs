@@ -46,4 +46,10 @@ public struct RenderInstance
 
     /// <summary>Per-character SDF face light direction; zero uses the scene's directional sunlight.</summary>
     public Vector3 FaceLightDirectionOverride { get; set; }
+
+    /// <summary>Whether <see cref="CharacterLightControls"/> overrides the material's character light controls.</summary>
+    public bool HasCharacterLightControlsOverride;
+
+    /// <summary>Per-instance character light controls override (rim, backlight, indirect scale, shadow tint).</summary>
+    public CharacterLightControls CharacterLightControls;
 }

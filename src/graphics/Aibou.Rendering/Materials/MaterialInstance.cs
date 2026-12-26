@@ -65,6 +65,11 @@ public sealed class MaterialInstance
     private float _depthRimWidth = 0.025f;
     private float _depthRimThreshold = 0.03f;
     private ToonSubsurfaceSettings _subsurface = ToonSubsurfaceSettings.Default;
+    private SkinDiffusionProfile _skinProfile = SkinDiffusionProfile.Default;
+    private EyeOpticsProfile _eyeOptics = EyeOpticsProfile.Default;
+    private HairFiberProfile _hairFiber = HairFiberProfile.Default;
+    private FabricMaterialProfile _fabricProfile = FabricMaterialProfile.Default;
+    private CharacterLightControls _characterLightControls = CharacterLightControls.Neutral;
     internal Vector4 PrincipledProfile { get; set; }
     private float _toonUnlitExposure = 1f;
     private float _toonUnlitShade;
@@ -197,6 +202,131 @@ public sealed class MaterialInstance
             Version++;
         }
     }
+
+    /// <summary>Gets or sets the active principled/character response mode for <c>Aibou/Standard</c> materials.</summary>
+    public CharacterSurfaceKind PrincipledMode
+    {
+        get
+        {
+            int raw = PrincipledProfile.W < 0f ? (int)(-PrincipledProfile.W) : 0;
+            return raw is >= 0 and <= 9 ? (CharacterSurfaceKind)raw : CharacterSurfaceKind.Standard;
+        }
+        set
+        {
+            float mode = (float)value;
+            float weight = PrincipledProfile.W < 0f ? PrincipledProfile.X : 1f;
+            float thickness = PrincipledProfile.W < 0f ? PrincipledProfile.Y : 1f;
+            float film = PrincipledProfile.W < 0f ? PrincipledProfile.Z : 420f;
+            PrincipledProfile = value == CharacterSurfaceKind.Standard
+                ? default
+                : new Vector4(weight, thickness, film, -mode);
+            Version++;
+        }
+    }
+
+    /// <summary>Gets or sets the blend weight in [0, 1] for the active principled/character response.</summary>
+    public float PrincipledWeight
+    {
+        get => PrincipledProfile.W < 0f ? Math.Clamp(PrincipledProfile.X, 0f, 1f) : 0f;
+        set
+        {
+            if (PrincipledProfile.W < 0f)
+            {
+                float w = float.IsFinite(value) ? Math.Clamp(value, 0f, 1f) : 1f;
+                PrincipledProfile = new Vector4(w, PrincipledProfile.Y, PrincipledProfile.Z, PrincipledProfile.W);
+                Version++;
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the optical thickness in metres for transmission and skin subsurface attenuation.</summary>
+    public float PrincipledThickness
+    {
+        get => PrincipledProfile.W < 0f ? MathF.Max(0f, PrincipledProfile.Y) : 1f;
+        set
+        {
+            if (PrincipledProfile.W < 0f)
+            {
+                float t = float.IsFinite(value) ? MathF.Max(0f, value) : 1f;
+                PrincipledProfile = new Vector4(PrincipledProfile.X, t, PrincipledProfile.Z, PrincipledProfile.W);
+                Version++;
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the thin-film thickness in nanometres for iridescence, in [0, 2000].</summary>
+    public float PrincipledFilmNm
+    {
+        get => PrincipledProfile.W < 0f ? Math.Clamp(PrincipledProfile.Z, 0f, 2000f) : 420f;
+        set
+        {
+            if (PrincipledProfile.W < 0f)
+            {
+                float nm = float.IsFinite(value) ? Math.Clamp(value, 0f, 2000f) : 420f;
+                PrincipledProfile = new Vector4(PrincipledProfile.X, PrincipledProfile.Y, nm, PrincipledProfile.W);
+                Version++;
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the physical skin diffusion profile and dual-lobe specular settings (live-editable, zero-alloc).</summary>
+    public SkinDiffusionProfile SkinProfile
+    {
+        get => _skinProfile;
+        set
+        {
+            _skinProfile = value.Sanitized();
+            Version++;
+        }
+    }
+
+    /// <summary>Gets or sets the anatomical eye and cornea optics settings (live-editable, zero-alloc).</summary>
+    public EyeOpticsProfile EyeOptics
+    {
+        get => _eyeOptics;
+        set
+        {
+            _eyeOptics = value.Sanitized();
+            Version++;
+        }
+    }
+
+    /// <summary>Gets or sets the hair/fur fiber scattering and self-shadowing settings (live-editable, zero-alloc).</summary>
+    public HairFiberProfile HairFiber
+    {
+        get => _hairFiber;
+        set
+        {
+            _hairFiber = value.Sanitized();
+            Version++;
+        }
+    }
+
+    /// <summary>Gets or sets the woven fabric sheen and wrap settings (live-editable, zero-alloc).</summary>
+    public FabricMaterialProfile FabricProfile
+    {
+        get => _fabricProfile;
+        set
+        {
+            _fabricProfile = value.Sanitized();
+            Version++;
+        }
+    }
+
+    /// <summary>Gets or sets the per-material character lighting controls (rim, backlight, indirect scale, shadow tint).</summary>
+    public CharacterLightControls CharacterLightControls
+    {
+        get => _characterLightControls;
+        set
+        {
+            _characterLightControls = value.Sanitized();
+            Version++;
+        }
+    }
+
+    /// <summary>Builds an immutable transport-facing descriptor for GI and Reference consumers without allocating.</summary>
+    public CharacterSurfaceTransportDescriptor BuildTransportDescriptor() =>
+        CharacterSurfaceTransportDescriptor.FromInstance(this);
 
     /// <summary>Gets or sets the exposure of <see cref="MaterialToonLighting.Unlit"/>; 1 outputs the authored colors.</summary>
     public float ToonUnlitExposure

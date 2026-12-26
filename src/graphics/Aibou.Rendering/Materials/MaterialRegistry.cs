@@ -406,16 +406,16 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
         instance.PrincipledProfile = default;
         if (template.ShadingModel == ShadingModelId.Pbr)
         {
-            float mode = material.GetScalar("principledMode");
-            float weight = material.GetScalar("principledWeight", 1f);
-            float thickness = material.GetScalar("principledThickness", 1f);
-            float film = material.GetScalar("principledFilmNm", 420f);
+            float mode = material.GetScalar(MaterialParameterNames.PrincipledMode);
+            float weight = material.GetScalar(MaterialParameterNames.PrincipledWeight, 1f);
+            float thickness = material.GetScalar(MaterialParameterNames.PrincipledThickness, 1f);
+            float film = material.GetScalar(MaterialParameterNames.PrincipledFilmNm, 420f);
             if (mode != MathF.Floor(mode) || mode is < 0 or > 9 ||
                 !(weight is >= 0 and <= 1 && thickness >= 0 && float.IsFinite(thickness) && film is >= 0 and <= 2000))
             {
                 throw new InvalidOperationException($"Material '{material.Name}' has invalid principled parameters.");
             }
-            instance.PrincipledProfile = new Vector4(weight, thickness, film, -mode);
+            instance.PrincipledProfile = mode > 0f ? new Vector4(weight, thickness, film, -mode) : default;
             if (material.Scalars.TryGetValue("waterWaveStrength", out float waves))
             {
                 if (mode != 0f || !float.IsFinite(waves) || waves < 0f)
@@ -424,6 +424,12 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
                 }
                 instance.PrincipledProfile = new Vector4(waves, 0f, 0f, -10f);
             }
+
+            instance.SkinProfile = SkinDiffusionProfile.FromMaterial(material);
+            instance.EyeOptics = EyeOpticsProfile.FromMaterial(material);
+            instance.HairFiber = HairFiberProfile.FromMaterial(material);
+            instance.FabricProfile = FabricMaterialProfile.FromMaterial(material);
+            instance.CharacterLightControls = CharacterLightControls.FromMaterial(material);
         }
 
         foreach (var kv in material.Scalars)
@@ -604,7 +610,29 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
 
     private static readonly HashSet<string> PrincipledParameterNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "principledMode", "principledWeight", "principledThickness", "principledFilmNm", "waterWaveStrength"
+        MaterialParameterNames.PrincipledMode,
+        MaterialParameterNames.PrincipledWeight,
+        MaterialParameterNames.PrincipledThickness,
+        MaterialParameterNames.PrincipledFilmNm,
+        "waterWaveStrength",
+        MaterialParameterNames.SkinProfile,
+        MaterialParameterNames.SkinDualLobeRoughness,
+        MaterialParameterNames.SkinDualLobeWeight,
+        MaterialParameterNames.SkinTransmission,
+        MaterialParameterNames.EyeCorneaIor,
+        MaterialParameterNames.EyeIrisDepth,
+        MaterialParameterNames.EyeLimbusDarkening,
+        MaterialParameterNames.EyeCorneaRoughness,
+        MaterialParameterNames.HairCuticleShift,
+        MaterialParameterNames.HairTransmission,
+        MaterialParameterNames.HairSelfShadowStrength,
+        MaterialParameterNames.HairLongitudinalRoughness,
+        MaterialParameterNames.HairAzimuthalRoughness,
+        MaterialParameterNames.FabricSheenRoughness,
+        MaterialParameterNames.FabricSubsurfaceWrap,
+        MaterialParameterNames.FabricTransmission,
+        MaterialParameterNames.CharacterBacklightBoost,
+        MaterialParameterNames.CharacterIndirectScale
     };
 
     private static readonly HashSet<string> ToonParameterNames = new(StringComparer.OrdinalIgnoreCase)

@@ -2266,3 +2266,79 @@ Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.TotalTilesEvicted.get ->
 Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.TotalTilesLoaded.get -> long
 Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.UpdateStreaming(int maxTilesToLoad = 8) -> int
 Aibou.Rendering.VirtualGeometry.VirtualTextureResidency.VirtualTextureResidency(Aibou.Content.Assets.AibouTexture! texture, int capacityBytes, int tileSize = 64) -> void
+Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.CharacterSurfaceKind.Anisotropic = 3 -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.CharacterSurfaceKind.Clearcoat = 1 -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.CharacterSurfaceKind.EyeCornea = 7 -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.CharacterSurfaceKind.Fabric = 2 -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.CharacterSurfaceKind.HairFiber = 8 -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.CharacterSurfaceKind.Iridescence = 5 -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.CharacterSurfaceKind.Skin = 6 -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.CharacterSurfaceKind.Standard = 0 -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.CharacterSurfaceKind.StylizedRamp = 9 -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.CharacterSurfaceKind.ThinTransmission = 4 -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.BaseColor.get -> System.Numerics.Vector3
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.BaseColor.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.BlendWeight.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.BlendWeight.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.CharacterSurfaceTransportDescriptor() -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.CharacterSurfaceTransportDescriptor(Aibou.Rendering.Materials.CharacterSurfaceKind Kind, float BlendWeight, System.Numerics.Vector3 BaseColor, float Metallic, float PrimaryRoughness, float SecondaryRoughness, float SecondaryLobeWeight, float DielectricF0, System.Numerics.Vector3 SubsurfaceRadiusMillimeters, System.Numerics.Vector3 SubsurfaceScatterColor, float SubsurfaceStrength, float TransmissionStrength, float ThicknessMeters, float IndirectScale, float SelfShadowStrength, float CuticleShiftRadians, float CorneaIor, float IrisDepth, float LimbusDarkening) -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.CorneaIor.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.CorneaIor.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.CuticleShiftRadians.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.CuticleShiftRadians.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.DielectricF0.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.DielectricF0.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.IndirectScale.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.IndirectScale.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.IrisDepth.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.IrisDepth.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.Kind.get -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.Kind.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.LimbusDarkening.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.LimbusDarkening.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.Metallic.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.Metallic.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.PrimaryRoughness.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.PrimaryRoughness.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.SecondaryLobeWeight.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.SecondaryLobeWeight.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.SecondaryRoughness.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.SecondaryRoughness.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.SelfShadowStrength.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.SelfShadowStrength.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.SubsurfaceRadiusMillimeters.get -> System.Numerics.Vector3
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.SubsurfaceRadiusMillimeters.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.SubsurfaceScatterColor.get -> System.Numerics.Vector3
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.SubsurfaceScatterColor.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.SubsurfaceStrength.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.SubsurfaceStrength.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.ThicknessMeters.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.ThicknessMeters.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.TransmissionStrength.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.TransmissionStrength.init -> void
+static Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.FromInstance(Aibou.Rendering.Materials.MaterialInstance! instance) -> Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor
+static Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.FromMaterial(Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor
+Aibou.Rendering.Materials.MaterialInstance.BuildTransportDescriptor() -> Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor
+Aibou.Rendering.Materials.MaterialInstance.CharacterLightControls.get -> Aibou.Content.Assets.CharacterLightControls
+Aibou.Rendering.Materials.MaterialInstance.CharacterLightControls.set -> void
+Aibou.Rendering.Materials.MaterialInstance.EyeOptics.get -> Aibou.Content.Assets.EyeOpticsProfile
+Aibou.Rendering.Materials.MaterialInstance.EyeOptics.set -> void
+Aibou.Rendering.Materials.MaterialInstance.FabricProfile.get -> Aibou.Content.Assets.FabricMaterialProfile
+Aibou.Rendering.Materials.MaterialInstance.FabricProfile.set -> void
+Aibou.Rendering.Materials.MaterialInstance.HairFiber.get -> Aibou.Content.Assets.HairFiberProfile
+Aibou.Rendering.Materials.MaterialInstance.HairFiber.set -> void
+Aibou.Rendering.Materials.MaterialInstance.PrincipledFilmNm.get -> float
+Aibou.Rendering.Materials.MaterialInstance.PrincipledFilmNm.set -> void
+Aibou.Rendering.Materials.MaterialInstance.PrincipledMode.get -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.MaterialInstance.PrincipledMode.set -> void
+Aibou.Rendering.Materials.MaterialInstance.PrincipledThickness.get -> float
+Aibou.Rendering.Materials.MaterialInstance.PrincipledThickness.set -> void
+Aibou.Rendering.Materials.MaterialInstance.PrincipledWeight.get -> float
+Aibou.Rendering.Materials.MaterialInstance.PrincipledWeight.set -> void
+Aibou.Rendering.Materials.MaterialInstance.SkinProfile.get -> Aibou.Content.Assets.SkinDiffusionProfile
+Aibou.Rendering.Materials.MaterialInstance.SkinProfile.set -> void
+Aibou.Rendering.RenderInstance.CharacterLightControls -> Aibou.Content.Assets.CharacterLightControls
+Aibou.Rendering.RenderInstance.HasCharacterLightControlsOverride -> bool
+Aibou.Rendering.RenderScene.SetCharacterLightControls(uint instanceId, Aibou.Content.Assets.CharacterLightControls? controls) -> bool
