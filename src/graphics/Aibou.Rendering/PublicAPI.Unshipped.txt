@@ -2342,3 +2342,5 @@ Aibou.Rendering.Materials.MaterialInstance.SkinProfile.set -> void
 Aibou.Rendering.RenderInstance.CharacterLightControls -> Aibou.Content.Assets.CharacterLightControls
 Aibou.Rendering.RenderInstance.HasCharacterLightControlsOverride -> bool
 Aibou.Rendering.RenderScene.SetCharacterLightControls(uint instanceId, Aibou.Content.Assets.CharacterLightControls? controls) -> bool
+Aibou.Rendering.Reference.PathMaterial.CharacterSurface.get -> Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor?
+Aibou.Rendering.Reference.PathMaterial.CharacterSurface.init -> void

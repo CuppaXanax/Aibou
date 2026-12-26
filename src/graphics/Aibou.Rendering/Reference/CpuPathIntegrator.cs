@@ -111,12 +111,11 @@ internal sealed class CpuPathIntegrator : IDisposable
                 break;
             }
 
-            Float3 sampled = PathBsdf.Sample(
+            Float3 sampled = CharacterPathBsdf.Sample(
                 ToFloat3(normal),
                 ToFloat3(view),
                 ToFloat3(color),
-                material.Metallic,
-                material.Roughness,
+                in material,
                 Random(seed, bounce, 3),
                 Random(seed, bounce, 4),
                 Random(seed, bounce, 5));
@@ -126,13 +125,12 @@ internal sealed class CpuPathIntegrator : IDisposable
                 break;
             }
 
-            Float4 bsdf = PathBsdf.Evaluate(
+            Float4 bsdf = CharacterPathBsdf.Evaluate(
                 ToFloat3(normal),
                 ToFloat3(view),
                 ToFloat3(outgoing),
                 ToFloat3(color),
-                material.Metallic,
-                material.Roughness);
+                in material);
             float cosine = MathF.Max(0f, Vector3.Dot(normal, outgoing));
             if (!(bsdf.w > 0f) || !float.IsFinite(bsdf.w) || cosine <= 0f)
             {
@@ -240,13 +238,12 @@ internal sealed class CpuPathIntegrator : IDisposable
             return;
         }
 
-        Float4 bsdf = PathBsdf.Evaluate(
+        Float4 bsdf = CharacterPathBsdf.Evaluate(
             ToFloat3(normal),
             ToFloat3(view),
             ToFloat3(direction),
             ToFloat3(color),
-            material.Metallic,
-            material.Roughness);
+            in material);
         if (!(bsdf.w > 0f) || !float.IsFinite(bsdf.w))
         {
             return;

@@ -2,6 +2,7 @@ using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Rendering.Lighting;
+using Aibou.Rendering.Materials;
 using Aibou.Rendering.Rays;
 
 namespace Aibou.Rendering.Reference;
@@ -152,17 +153,14 @@ public static class PathSceneFactory
 
         foreach (string key in material.Vectors.Keys)
         {
-            if (!string.Equals(key, MaterialParameterNames.BaseColor, StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(key, MaterialParameterNames.Emissive, StringComparison.OrdinalIgnoreCase))
+            if (!IsSupportedVectorParameter(key))
             {
                 throw new NotSupportedException($"Path scenes do not support material vector '{key}' (material {materialId}).");
             }
         }
         foreach (string key in material.Scalars.Keys)
         {
-            if (!string.Equals(key, MaterialParameterNames.Metallic, StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(key, MaterialParameterNames.Roughness, StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(key, MaterialParameterNames.EmissiveStrength, StringComparison.OrdinalIgnoreCase))
+            if (!IsSupportedScalarParameter(key))
             {
                 throw new NotSupportedException($"Path scenes do not support material scalar '{key}' (material {materialId}).");
             }
@@ -182,17 +180,59 @@ public static class PathSceneFactory
         {
             throw new InvalidDataException($"Material {materialId} metallic must be finite and in [0, 1].");
         }
-        if (!float.IsFinite(roughness) || roughness is < 0.1f or > 1f)
+        if (!float.IsFinite(roughness) || roughness is < 0.04f or > 1f)
         {
-            throw new InvalidDataException($"Material {materialId} roughness must be finite and in [0.1, 1].");
+            throw new InvalidDataException($"Material {materialId} roughness must be finite and in [0.04, 1].");
         }
         if (!float.IsFinite(emissiveStrength) || emissiveStrength < 0f)
         {
             throw new InvalidDataException($"Material {materialId} emissive strength must be finite and non-negative.");
         }
 
-        return new PathMaterial(materialId, baseRgb, metallic, roughness, emission);
+        CharacterSurfaceTransportDescriptor descriptor = CharacterSurfaceTransportDescriptor.FromMaterial(material);
+        return new PathMaterial(materialId, baseRgb, metallic, roughness, emission)
+        {
+            CharacterSurface = descriptor.Kind == CharacterSurfaceKind.Standard ? null : descriptor
+        };
     }
+
+    private static bool IsSupportedVectorParameter(string key) =>
+        string.Equals(key, MaterialParameterNames.BaseColor, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.Emissive, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.SkinDiffusionRadius, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.SkinScatterColor, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.EyeIrisColor, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.HairSecondaryTint, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.FabricSheenColor, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.CharacterRimColor, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.CharacterShadowTint, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSupportedScalarParameter(string key) =>
+        string.Equals(key, MaterialParameterNames.Metallic, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.Roughness, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.EmissiveStrength, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.PrincipledMode, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.PrincipledWeight, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.PrincipledThickness, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.PrincipledFilmNm, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.SkinProfile, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.SkinDualLobeRoughness, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.SkinDualLobeWeight, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.SkinTransmission, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.EyeCorneaIor, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.EyeIrisDepth, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.EyeLimbusDarkening, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.EyeCorneaRoughness, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.HairCuticleShift, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.HairTransmission, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.HairSelfShadowStrength, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.HairLongitudinalRoughness, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.HairAzimuthalRoughness, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.FabricSheenRoughness, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.FabricSubsurfaceWrap, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.FabricTransmission, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.CharacterBacklightBoost, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.CharacterIndirectScale, StringComparison.OrdinalIgnoreCase);
 
     private static void AddRectangleTriangles(
         RayTriangle[] destination,

@@ -93,64 +93,40 @@ internal static partial class PbrModule
             return;
         }
         float coverage = 1.0f;
+        Float4 charParams = objectData[objectIndex].ToonShadingParams;
+        float rimBoost = charParams.x;
+        float backlightBoost = charParams.y;
+        float indirectScale = charParams.z > 0.0f ? charParams.z : 1.0f;
+        int mode = profile.w < 0.0f ? (int)(-profile.w) : 0;
+        Float4 subColor = objectData[objectIndex].ToonSubsurfaceColor;
+        Float4 subParams = objectData[objectIndex].ToonSubsurfaceParams;
+        Float4 depthRim = objectData[objectIndex].DepthRimParams;
         if (profile.w < 0.0f && profile.x > 0.0f)
         {
             Float3 t = tangent - n * Dot(n, tangent);
             if (Dot(t, t) < 1e-6f)
             {
-                t = Cross(Abs(n.y) < 0.99f ? new Float3(0, 1, 0) : new Float3(1, 0, 0), n);
+                t = Cross(Abs(n.y) < 0.99f ? new Float3(0.0f, 1.0f, 0.0f) : new Float3(1.0f, 0.0f, 0.0f), n);
             }
             t = Normalize(t);
             Float3 b = Cross(n, t);
-            Float3 color = s.BaseColor;
-            Float3 layer = response;
-            int mode = (int)(-profile.w);
-            if (mode == 1)
+            response = EvaluateCharacterOrPrincipledResponse(
+                n, t, b, v, l, s.BaseColor, metallic, roughness,
+                profile, subColor, subParams, depthRim, backlightBoost, response);
+            if (mode == 9)
             {
-                layer = response * 0.92f + EvaluateCoat(n, v, l, 1.0f, roughness * 0.5f, 1.5f);
-            }
-            else if (mode == 2)
-            {
-                layer = response * 0.7f + EvaluateFabric(n, v, l, color, 1.0f, roughness);
-            }
-            else if (mode == 3)
-            {
-                layer = EvaluateAnisotropicGgx(n, t, b, v, l, f0, roughness, 0.8f)
-                    + color * ((1.0f - metallic) * Saturate(Dot(n, l)) / 3.14159265f) * (1.0f - f0);
-            }
-            else if (mode == 4)
-            {
-                Float3 tr = EvaluateAbsorption(new Float3(1.0f) - color, profile.y);
-                layer = EvaluateTransmission(n, v, l, tr) + EvaluateCoat(n, v, l, 1.0f, roughness, 1.5f);
-            }
-            else if (mode == 5)
-            {
-                Float3 film = EvaluateIridescence(f0, nDotV, 1.45f, profile.z);
-                layer = EvaluateAnisotropicGgx(n, t, b, v, l, film, roughness, 0.0f)
-                    + color * ((1.0f - metallic) * Saturate(Dot(n, l)) / 3.14159265f) * (1.0f - film);
-            }
-            else if (mode == 6)
-            {
-                layer = SkinResponse(n, v, l, color, new Float3(1.0f, 0.24f, 0.12f), 0.45f, 0.4f, 1.0f);
-            }
-            else if (mode == 7)
-            {
-                layer = EyeResponse(n, v, l, color, new Float3(1.0f), roughness);
-            }
-            else if (mode == 8)
-            {
-                layer = HairResponse(n, t, v, l, color, new Float3(0.5f), roughness);
-            }
-            else if (mode == 9)
-            {
-                layer = StylizedRamp(Dot(n, l), 0.3f, 0.025f, color * 0.12f, color);
                 coverage -= profile.x * OutlineCoverage(n, v, 0.25f, 0.04f);
             }
-            response = Lerp(response, layer, profile.x);
         }
-        Float3 direct = response * frameConst.LightColor.xyz * frameConst.LightColor.w * shadowFactor;
-        direct += EvaluateLocalLights(worldPos, n, v, s.BaseColor, metallic, roughness, objectIndex);
+        Float3 sunRadiance = frameConst.LightColor.xyz * frameConst.LightColor.w;
+        Float3 direct = response * sunRadiance * shadowFactor;
+        direct += EvaluateCharacterLightControlsDirect(
+            n, v, l, sunRadiance, s.BaseColor,
+            objectData[objectIndex].HairSpecColor.xyz, rimBoost, shadowFactor,
+            objectData[objectIndex].MotionHistoryPadding1);
+        direct += EvaluateLocalLightsCharacter(worldPos, n, tangent, v, s.BaseColor, metallic, roughness, objectIndex);
         direct += s.Emissive;
+
         Float3 diffuseIrr = EvaluateDiffuseIrradiance(worldPos, n);
         Float3 kDIndirect = (1.0f - f0) * (1.0f - metallic);
         Float3 diffuseIndirect = kDIndirect * (s.BaseColor / 3.14159265f) * diffuseIrr;
@@ -158,12 +134,60 @@ internal static partial class PbrModule
         if ((lightingConst.TexIndices.w & 2u) != 0u && lightingConst.TexIndices.y != InvalidTextureIndex)
         {
             Float3 r = Reflect(-v, n);
-            Float3 specEnv = SampleIblAtlas(r, roughness) * lightingConst.SkyParams.y;
-            Float2 brdf = EnvBrdfApprox(roughness, nDotV);
-            specIndirect = specEnv * (f0 * brdf.x + brdf.y);
+            if (mode == 6 && profile.x > 0.0f)
+            {
+                // Skin dual-lobe indirect specular + warm subsurface indirect tint.
+                float f0Skin = 0.028f;
+                float w2 = Saturate(subParams.y);
+                float r2 = subParams.x > 0.0f ? subParams.x : 0.7f;
+                Float3 env1 = SampleIblAtlas(r, roughness) * lightingConst.SkyParams.y;
+                Float3 env2 = SampleIblAtlas(r, r2) * lightingConst.SkyParams.y;
+                Float2 brdf1 = EnvBrdfApprox(roughness, nDotV);
+                Float2 brdf2 = EnvBrdfApprox(r2, nDotV);
+                Float3 skinSpec = env1 * ((1.0f - w2) * (f0Skin * brdf1.x + brdf1.y))
+                    + env2 * (w2 * (f0Skin * brdf2.x + brdf2.y));
+                Float3 stdSpec = env1 * (f0 * brdf1.x + brdf1.y);
+                specIndirect = Lerp(stdSpec, skinSpec, Saturate(profile.x));
+                Float3 scatterTint = Dot(subColor.xyz, subColor.xyz) > 1e-6f ? subColor.xyz : new Float3(1.0f, 0.24f, 0.12f);
+                diffuseIndirect *= Lerp(new Float3(1.0f), Lerp(new Float3(1.0f), scatterTint, 0.18f * Saturate(subColor.w)), Saturate(profile.x));
+            }
+            else if (mode == 7 && profile.x > 0.0f)
+            {
+                // Wet corneal IBL reflection driven by cornea IOR and roughness.
+                float ior = subColor.w > 0.5f ? subColor.w : 1.376f;
+                float f0Sqrt = (ior - 1.0f) / (ior + 1.0f);
+                float f0Cornea = f0Sqrt * f0Sqrt;
+                float cRough = subParams.z > 0.0f ? Clamp(subParams.z, 0.02f, 0.5f) : roughness;
+                Float3 env = SampleIblAtlas(r, cRough) * lightingConst.SkyParams.y;
+                Float2 brdf = EnvBrdfApprox(cRough, nDotV);
+                specIndirect = env * (f0Cornea * brdf.x + brdf.y);
+                float limbus = 1.0f - Saturate(subParams.y) * Pow(1.0f - nDotV, 2.5f);
+                diffuseIndirect *= Lerp(1.0f, limbus, Saturate(profile.x));
+            }
+            else if (mode == 8 && profile.x > 0.0f)
+            {
+                // Hair indirect attenuation from clump self-shadowing + cuticle sheen.
+                float hairRough = subParams.z > 0.0f ? subParams.z : roughness;
+                Float3 env = SampleIblAtlas(r, hairRough) * lightingConst.SkyParams.y;
+                Float2 brdf = EnvBrdfApprox(hairRough, nDotV);
+                float selfOcc = 1.0f - Saturate(subParams.y) * 0.35f;
+                specIndirect = env * (0.0465f * brdf.x + brdf.y) * selfOcc;
+                diffuseIndirect *= selfOcc;
+            }
+            else
+            {
+                Float3 specEnv = SampleIblAtlas(r, roughness) * lightingConst.SkyParams.y;
+                Float2 brdf = EnvBrdfApprox(roughness, nDotV);
+                specIndirect = specEnv * (f0 * brdf.x + brdf.y);
+                if (mode == 2 && profile.x > 0.0f)
+                {
+                    Float3 sheenColor = Dot(subColor.xyz, subColor.xyz) > 1e-6f ? subColor.xyz : s.BaseColor;
+                    specIndirect += specEnv * sheenColor * (Pow(1.0f - nDotV, 4.0f) * 0.25f * Saturate(profile.x));
+                }
+            }
         }
 
         directColor = direct * coverage;
-        indirectColor = (diffuseIndirect + specIndirect) * s.Occlusion * coverage;
+        indirectColor = (diffuseIndirect + specIndirect) * (s.Occlusion * coverage * indirectScale);
     }
 }

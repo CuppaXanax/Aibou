@@ -1,6 +1,7 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.BrdfModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.CharacterLobes;
 using static Aibou.Rendering.Shaders.Modules.Lighting.ClusterModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.LocalShadowModule;
 using static Aibou.Shaders.ShaderMath;
@@ -105,6 +106,43 @@ internal static partial class LocalLightsModule
             ? EvaluatePbrLight(n, v, l, baseColor, metallic, roughness)
             : EvaluateBrdf(n, v, l, baseColor, metallic, roughness);
         return response * light.ColorAndIntensity.xyz * light.ColorAndIntensity.w * att;
+    }
+
+    private static Float3 EvaluateCharacterPbrSample(
+        Float3 n,
+        Float3 tangent,
+        Float3 v,
+        Float3 l,
+        Float3 baseColor,
+        float metallic,
+        float roughness,
+        bool useLightEvaluator,
+        uint objectIndex)
+    {
+        Float3 baseResponse = useLightEvaluator
+            ? EvaluatePbrLight(n, v, l, baseColor, metallic, roughness)
+            : EvaluateBrdf(n, v, l, baseColor, metallic, roughness);
+        Float4 profile = objectData[objectIndex].ToonSubsurfaceProfile;
+        if (profile.w >= 0.0f || profile.w <= -10.0f || profile.x <= 0.0f)
+        {
+            return baseResponse;
+        }
+
+        Float3 t = tangent - n * Dot(n, tangent);
+        if (Dot(t, t) < 1e-6f)
+        {
+            t = Cross(Abs(n.y) < 0.99f ? new Float3(0.0f, 1.0f, 0.0f) : new Float3(1.0f, 0.0f, 0.0f), n);
+        }
+        t = Normalize(t);
+        Float3 b = Cross(n, t);
+        return EvaluateCharacterOrPrincipledResponse(
+            n, t, b, v, l, baseColor, metallic, roughness,
+            profile,
+            objectData[objectIndex].ToonSubsurfaceColor,
+            objectData[objectIndex].ToonSubsurfaceParams,
+            objectData[objectIndex].DepthRimParams,
+            objectData[objectIndex].ToonShadingParams.y,
+            baseResponse);
     }
 
     private static Float3 EvaluateAreaLightToonSample(LocalLightData light, Float3 worldPos, Float3 n, Float3 baseColor, float shift, float toony)
@@ -266,6 +304,119 @@ internal static partial class LocalLightsModule
         return EvaluateLocalLightsCore(
             worldPos, n, v, baseColor, metallic, roughness,
             useLightEvaluator: false, toonMode: false, shift: 0.0f, toony: 0.0f, objectIndex: objectIndex);
+    }
+
+    private static Float3 EvaluateSingleLocalLightCharacter(
+        LocalLightData light,
+        Float3 worldPos,
+        Float3 n,
+        Float3 tangent,
+        Float3 v,
+        Float3 baseColor,
+        float metallic,
+        float roughness,
+        uint objectIndex)
+    {
+        if (!LightLinkModule.ReceivesLocalLight(light.Controls.x) &&
+            !LightLinkModule.LightMasksIntersect(light.Controls.x, objectIndex))
+        {
+            return new Float3(0.0f);
+        }
+
+        if (light.ColorAndIntensity.w <= 0.0f)
+        {
+            return new Float3(0.0f);
+        }
+
+        Float3 toLight = light.PositionAndRange.xyz - worldPos;
+        float dist = Length(toLight);
+        float att = EvaluateLocalAttenuation(light, dist);
+        if (att <= 0.0f)
+        {
+            return new Float3(0.0f);
+        }
+
+        Float3 lLoc = toLight / Max(dist, 0.0001f);
+        if (IsAreaLight(light))
+        {
+            float emitterFacing = Dot(Normalize(light.DirectionAndType.xyz), -lLoc);
+            att *= light.DirectionAndType.w == 7.0f ? Abs(emitterFacing) : Max(emitterFacing, 0.0f);
+            att *= SampleAreaLightShadow(light, worldPos, n, lLoc);
+            Float3 areaResp = EvaluateCharacterPbrSample(n, tangent, v, lLoc, baseColor, metallic, roughness, true, objectIndex);
+            return areaResp * light.ColorAndIntensity.xyz * light.ColorAndIntensity.w * att;
+        }
+
+        if (IsSpotLight(light))
+        {
+            float spotCos = Dot(-lLoc, Normalize(light.DirectionAndType.xyz));
+            att *= Smoothstep(light.SpotAngles.y, light.SpotAngles.x, spotCos);
+            if (att > 0.0f && light.SpotAngles.z >= 0.0f)
+            {
+                att *= SampleLocalSpotShadow(worldPos, n, lLoc, (int)(light.SpotAngles.z + 0.5f));
+            }
+        }
+        else if (light.SpotAngles.z >= 0.0f)
+        {
+            att *= SampleLocalPointShadow(worldPos, n, lLoc, (int)(light.SpotAngles.z + 0.5f));
+        }
+
+        Float3 radiance = light.ColorAndIntensity.xyz * light.ColorAndIntensity.w * att *
+            LightProfileModule.SampleLightProfile(light, lLoc);
+        Float3 response = EvaluateCharacterPbrSample(n, tangent, v, lLoc, baseColor, metallic, roughness, true, objectIndex);
+        return response * radiance;
+    }
+
+    /// <summary>
+    /// Accumulates local point, spot, and area lights using the active character/principled surface response when
+    /// present, falling back to the standard PBR local-light path for non-character materials.
+    /// </summary>
+    internal static Float3 EvaluateLocalLightsCharacter(
+        Float3 worldPos,
+        Float3 n,
+        Float3 tangent,
+        Float3 v,
+        Float3 baseColor,
+        float metallic,
+        float roughness,
+        uint objectIndex)
+    {
+        Float4 profile = objectData[objectIndex].ToonSubsurfaceProfile;
+        if (profile.w >= 0.0f || profile.w <= -10.0f || profile.x <= 0.0f)
+        {
+            return EvaluateLocalLights(worldPos, n, v, baseColor, metallic, roughness, objectIndex);
+        }
+
+        if (lightingConst.ClusterBuffers.x == InvalidTextureIndex)
+        {
+            return new Float3(0.0f);
+        }
+
+        Float3 accum = new Float3(0.0f);
+        if (frameConst.FrameOptions.x > 0.5f &&
+            lightingConst.ClusterBuffers.y != InvalidTextureIndex &&
+            lightingConst.ClusterBuffers.z != InvalidTextureIndex)
+        {
+            uint ci = ComputeClusterIndex(worldPos);
+            UInt2 grid = lightGrid[ci];
+            uint count = Min(grid.y, MaxLocalLights);
+            for (uint i = 0u; i < count; i++)
+            {
+                uint li = ReadPackedLightIndex(grid.x, i);
+                accum += EvaluateSingleLocalLightCharacter(
+                    localLights[li], worldPos, n, tangent, v, baseColor, metallic, roughness, objectIndex);
+            }
+
+            return accum;
+        }
+
+        uint localCount = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);
+        for (uint li = 0u; li < localCount; li++)
+        {
+            accum += EvaluateSingleLocalLightCharacter(
+                localLights[li], worldPos, n, tangent, v, baseColor, metallic, roughness, objectIndex);
+        }
+
+        return accum;
     }
 
     private static uint ReadPackedLightIndex(uint baseOffset, uint ordinal)
