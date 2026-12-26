@@ -67,6 +67,15 @@ public sealed class AibouAnalyzersTests
             {
                 public class AibouShaderAttribute : System.Attribute { }
             }
+            namespace Aibou.Vfx
+            {
+                public class AibouVfxAttribute : System.Attribute { }
+                public class AibouGridAttribute : System.Attribute { }
+            }
+            [Aibou.Vfx.AibouVfx]
+            static class Mist { public const string Wgsl = "d"; }
+            [Aibou.Vfx.AibouGrid]
+            static class Wind { public const string Hlsl = "e"; }
             [Aibou.Shaders.AibouShader]
             static class Water
             {
@@ -76,12 +85,12 @@ public sealed class AibouAnalyzersTests
             static class Other { public const string Hlsl = "c"; }
             static class Game
             {
-                public static object[] Draw() => new object[] { Alias.Hlsl, Wgsl, Other.Hlsl, Water.Module };
+                public static object[] Draw() => new object[] { Alias.Hlsl, Wgsl, Other.Hlsl, Water.Module, Mist.Wgsl, Wind.Hlsl };
             }
             """;
         var analyzer = new ShaderLanguageLeakAnalyzer();
         var game = await RunAnalyzerAsync(analyzer, "MyGame", source);
-        Assert.Equal(2, game.Count(d => d.Id == "AIBOU082"));
+        Assert.Equal(4, game.Count(d => d.Id == "AIBOU082"));
         var renderer = await RunAnalyzerAsync(analyzer, "Aibou.Rendering", source);
         Assert.Empty(renderer);
     }

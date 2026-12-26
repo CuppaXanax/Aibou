@@ -61,7 +61,9 @@ public sealed class ShaderLanguageLeakAnalyzer : DiagnosticAnalyzer
 
             compilationContext.RegisterSyntaxTreeAction(treeContext => AnalyzeTree(treeContext, assemblyName));
             var shaderAttribute = compilationContext.Compilation.GetTypeByMetadataName("Aibou.Shaders.AibouShaderAttribute");
-            if (shaderAttribute != null)
+            var particleAttribute = compilationContext.Compilation.GetTypeByMetadataName("Aibou.Vfx.AibouVfxAttribute");
+            var gridAttribute = compilationContext.Compilation.GetTypeByMetadataName("Aibou.Vfx.AibouGridAttribute");
+            if (shaderAttribute != null || particleAttribute != null || gridAttribute != null)
             {
                 compilationContext.RegisterOperationAction(operationContext =>
                 {
@@ -73,7 +75,10 @@ public sealed class ShaderLanguageLeakAnalyzer : DiagnosticAnalyzer
                     }
                     foreach (AttributeData attribute in field.ContainingType.GetAttributes())
                     {
-                        if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, shaderAttribute))
+                        if (attribute.AttributeClass is { } type &&
+                            (SymbolEqualityComparer.Default.Equals(type, shaderAttribute) ||
+                             SymbolEqualityComparer.Default.Equals(type, particleAttribute) ||
+                             SymbolEqualityComparer.Default.Equals(type, gridAttribute)))
                         {
                             operationContext.ReportDiagnostic(Diagnostic.Create(
                                 ArtifactRule, reference.Syntax.GetLocation(), field.ContainingType.Name, field.Name));

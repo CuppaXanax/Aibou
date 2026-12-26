@@ -197,8 +197,19 @@ internal sealed class GameShaderManifest
         foreach (CustomAttributeHandle handle in type.GetCustomAttributes())
         {
             CustomAttribute attribute = reader.GetCustomAttribute(handle);
-            if (!TryGetAttributeType(reader, attribute, out StringHandle typeName, out StringHandle typeNamespace) ||
-                !reader.StringComparer.Equals(typeNamespace, "Aibou.Shaders"))
+            if (!TryGetAttributeType(reader, attribute, out StringHandle typeName, out StringHandle typeNamespace))
+            {
+                continue;
+            }
+
+            if (reader.StringComparer.Equals(typeNamespace, "Aibou.Vfx") &&
+                (reader.StringComparer.Equals(typeName, "AibouVfxAttribute") ||
+                 reader.StringComparer.Equals(typeName, "AibouGridAttribute")))
+            {
+                return ShaderDeclaration.AibouShader;
+            }
+
+            if (!reader.StringComparer.Equals(typeNamespace, "Aibou.Shaders"))
             {
                 continue;
             }

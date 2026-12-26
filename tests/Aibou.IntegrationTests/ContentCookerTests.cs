@@ -1519,6 +1519,38 @@ public sealed class ContentCookerTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task ShaderArchive_ReplaysLibraryAndGameParticleKernelsWithoutLiveCompilation()
+    {
+        string sourcePath = Path.Combine(Source, "Shaders.aiboushaders");
+        string outputPath = Path.Combine(Output, "Shaders", "shaders.bin");
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+        File.WriteAllText(sourcePath, """{"renderer":{"useDefault3DPasses":false}}""");
+        var cooker = new ShaderArchiveCooker(null,
+            shaderAssemblies:
+            [
+                Path.Combine(AppContext.BaseDirectory, "Aibou.Vfx.dll"),
+                Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll")
+            ],
+            graphicsBackends: ["D3D12", "Vulkan"],
+            compilerFactory: static format => new RecordingShaderCompiler(format));
+        await cooker.CookAsync(new AssetCookContext(sourcePath, "Shaders.aiboushaders",
+            outputPath, ShaderArchiveCooker.ArchivePath, "windows"));
+
+        byte[] bytes = await File.ReadAllBytesAsync(outputPath);
+        GeneratedShaderModule[] modules = [Vfx.VfxShaders.VortexKernel.Module, SparkBirth.Kernel.Module];
+        foreach (string format in new[] { "dxil", "spirv" })
+        {
+            var archive = ShaderVariantArchive.Open(format, bytes);
+            foreach (var module in modules)
+            {
+                var entry = Assert.Single(module.Entries);
+                var request = module.CreateShaderCompileRequest(RhiShaderTarget.Hlsl6_6, EntryReference(module, entry));
+                Assert.Equal($"{format}:{entry.Name}", System.Text.Encoding.UTF8.GetString(archive.Compile(request).Bytecode));
+            }
+        }
+    }
+
     private static ShaderEntryReference EntryReference(GeneratedShaderModule module, GeneratedShaderEntry entry) =>
         new(Guid.Parse(module.Contract!.AssetId), Guid.Parse(entry.AssetId), entry.Stage);
 
