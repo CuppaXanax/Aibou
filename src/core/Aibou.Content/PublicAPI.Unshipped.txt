@@ -1261,3 +1261,75 @@ Aibou.Content.Assets.SkinDiffusionProfile.Transmission -> float
 static Aibou.Content.Assets.SkinDiffusionProfile.Default.get -> Aibou.Content.Assets.SkinDiffusionProfile
 static Aibou.Content.Assets.SkinDiffusionProfile.FromMaterial(Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Content.Assets.SkinDiffusionProfile
 static Aibou.Content.Assets.SkinDiffusionProfile.FromPreset(Aibou.Content.Assets.SkinDiffusionPreset preset) -> Aibou.Content.Assets.SkinDiffusionProfile
+Aibou.Content.Assets.AibouGroom
+Aibou.Content.Assets.AibouGroom.AibouGroom() -> void
+Aibou.Content.Assets.AibouGroom.Cards.get -> Aibou.Content.Assets.GroomCard![]!
+Aibou.Content.Assets.AibouGroom.Cards.init -> void
+Aibou.Content.Assets.AibouGroom.HeadBoneIndex.get -> int
+Aibou.Content.Assets.AibouGroom.HeadBoneIndex.init -> void
+Aibou.Content.Assets.AibouGroom.Lods.get -> Aibou.Content.Assets.GroomLodLevel[]!
+Aibou.Content.Assets.AibouGroom.Lods.init -> void
+Aibou.Content.Assets.AibouGroom.Name.get -> string!
+Aibou.Content.Assets.AibouGroom.Name.init -> void
+Aibou.Content.Assets.AibouGroom.Representation.get -> Aibou.Content.Assets.GroomRepresentation
+Aibou.Content.Assets.AibouGroom.Representation.init -> void
+Aibou.Content.Assets.AibouGroom.SelfShadowDensity.get -> float
+Aibou.Content.Assets.AibouGroom.SelfShadowDensity.init -> void
+Aibou.Content.Assets.AibouGroom.Strands.get -> Aibou.Content.Assets.GroomStrand![]!
+Aibou.Content.Assets.AibouGroom.Strands.init -> void
+Aibou.Content.Assets.AibouGroom.Validate() -> void
+static Aibou.Content.Assets.AibouGroom.CreateDefaultLods(Aibou.Content.Assets.GroomRepresentation representation) -> Aibou.Content.Assets.GroomLodLevel[]!
+Aibou.Content.Assets.GroomCard
+Aibou.Content.Assets.GroomCard.BoneIndex.get -> uint
+Aibou.Content.Assets.GroomCard.BoneIndex.init -> void
+Aibou.Content.Assets.GroomCard.CenterLine.get -> System.Numerics.Vector3[]!
+Aibou.Content.Assets.GroomCard.CenterLine.init -> void
+Aibou.Content.Assets.GroomCard.ClumpId.get -> int
+Aibou.Content.Assets.GroomCard.ClumpId.init -> void
+Aibou.Content.Assets.GroomCard.GroomCard() -> void
+Aibou.Content.Assets.GroomCard.HalfWidth.get -> float
+Aibou.Content.Assets.GroomCard.HalfWidth.init -> void
+Aibou.Content.Assets.GroomCard.Normals.get -> System.Numerics.Vector3[]!
+Aibou.Content.Assets.GroomCard.Normals.init -> void
+Aibou.Content.Assets.GroomCard.SelfShadowOpacity.get -> float
+Aibou.Content.Assets.GroomCard.SelfShadowOpacity.init -> void
+Aibou.Content.Assets.GroomLodLevel
+Aibou.Content.Assets.GroomLodLevel.GroomLodLevel() -> void
+Aibou.Content.Assets.GroomLodLevel.GroomLodLevel(int LodIndex, float MaxScreenSpaceError, float StrandKeepRatio, float WidthScale, int MaxSegmentsPerStrand, bool UseCards) -> void
+Aibou.Content.Assets.GroomLodLevel.LodIndex.get -> int
+Aibou.Content.Assets.GroomLodLevel.LodIndex.init -> void
+Aibou.Content.Assets.GroomLodLevel.MaxScreenSpaceError.get -> float
+Aibou.Content.Assets.GroomLodLevel.MaxScreenSpaceError.init -> void
+Aibou.Content.Assets.GroomLodLevel.MaxSegmentsPerStrand.get -> int
+Aibou.Content.Assets.GroomLodLevel.MaxSegmentsPerStrand.init -> void
+Aibou.Content.Assets.GroomLodLevel.StrandKeepRatio.get -> float
+Aibou.Content.Assets.GroomLodLevel.StrandKeepRatio.init -> void
+Aibou.Content.Assets.GroomLodLevel.UseCards.get -> bool
+Aibou.Content.Assets.GroomLodLevel.UseCards.init -> void
+Aibou.Content.Assets.GroomLodLevel.WidthScale.get -> float
+Aibou.Content.Assets.GroomLodLevel.WidthScale.init -> void
+Aibou.Content.Assets.GroomMeshBuilder
+static Aibou.Content.Assets.GroomMeshBuilder.BuildMesh(Aibou.Content.Assets.AibouGroom! groom) -> Aibou.Content.Assets.AibouMesh!
+Aibou.Content.Assets.GroomRepresentation
+Aibou.Content.Assets.GroomRepresentation.Cards = 1 -> Aibou.Content.Assets.GroomRepresentation
+Aibou.Content.Assets.GroomRepresentation.Hybrid = 2 -> Aibou.Content.Assets.GroomRepresentation
+Aibou.Content.Assets.GroomRepresentation.Strands = 0 -> Aibou.Content.Assets.GroomRepresentation
+Aibou.Content.Assets.GroomStrand
+Aibou.Content.Assets.GroomStrand.BoneIndex.get -> uint
+Aibou.Content.Assets.GroomStrand.BoneIndex.init -> void
+Aibou.Content.Assets.GroomStrand.ClumpId.get -> int
+Aibou.Content.Assets.GroomStrand.ClumpId.init -> void
+Aibou.Content.Assets.GroomStrand.ControlPoints.get -> System.Numerics.Vector3[]!
+Aibou.Content.Assets.GroomStrand.ControlPoints.init -> void
+Aibou.Content.Assets.GroomStrand.GroomStrand() -> void
+Aibou.Content.Assets.GroomStrand.RootWidth.get -> float
+Aibou.Content.Assets.GroomStrand.RootWidth.init -> void
+Aibou.Content.Assets.GroomStrand.SelfShadowOpacity.get -> float
+Aibou.Content.Assets.GroomStrand.SelfShadowOpacity.init -> void
+Aibou.Content.Assets.GroomStrand.TipWidth.get -> float
+Aibou.Content.Assets.GroomStrand.TipWidth.init -> void
+Aibou.Content.Serialization.GroomCodec
+static Aibou.Content.Serialization.GroomCodec.FromJson(string! json) -> Aibou.Content.Assets.AibouGroom!
+static Aibou.Content.Serialization.GroomCodec.ReadBinary(System.IO.Stream! stream) -> Aibou.Content.Assets.AibouGroom!
+static Aibou.Content.Serialization.GroomCodec.ToJson(Aibou.Content.Assets.AibouGroom! groom) -> string!
+static Aibou.Content.Serialization.GroomCodec.WriteBinary(System.IO.Stream! stream, Aibou.Content.Assets.AibouGroom! groom) -> void
