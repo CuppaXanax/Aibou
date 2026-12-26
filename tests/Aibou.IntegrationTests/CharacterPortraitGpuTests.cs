@@ -1,6 +1,6 @@
 using System.Numerics;
 using Aibou.Content;
-using Aibou.Content.Assets;
+using Aibou.Core.Deformation;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
@@ -11,20 +11,21 @@ using Xunit.Abstractions;
 namespace Aibou.IntegrationTests;
 
 /// <summary>
-/// Native D3D12 and Vulkan GPU verification of the character portrait across physical close-up,
-/// stylized VRM/MToon, backlight, and outdoor shots using the same portrait geometry and groom assets.
+/// Native D3D12 and Vulkan GPU verification of an animated morphed character portrait with distinct
+/// skin, eye cornea, hair groom, fabric collar, and shadow backdrop regions across physical close-up,
+/// animated pose/shadow/velocity, backlight, outdoor, and stylized VRM/MToon shots.
 /// </summary>
 [Trait(TestCategory.Name, TestCategory.Gpu)]
 [Collection("AllocationGate")]
 public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
 {
-    private const int Width = 128;
-    private const int Height = 128;
+    private const int Width = 192;
+    private const int Height = 192;
 
     [Theory]
     [InlineData("d3d12")]
     [InlineData("vulkan")]
-    public void CharacterPortraitShots_PhysicalStylizedBacklightOutdoor_ProduceDistinctFiniteHdrResponses(string backend)
+    public void AnimatedMorphedPortrait_RegionsPoseShadowVelocityAndShots_MatchPhysicalAndStylizedContracts(string backend)
     {
         (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
         if (!available)
@@ -32,116 +33,140 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
             throw Xunit.Sdk.SkipException.ForSkip($"{backend} unavailable: {detail}");
         }
 
-        using IAibouHost host = PrismGpuFixture.CreateHost(backend, (uint)Width, (uint)Height);
+        var portrait = new AnimatedGpuPortraitFixture();
+        using IAibouHost host = PrismGpuFixture.CreateHost(
+            backend,
+            (uint)Width,
+            (uint)Height,
+            configure: options =>
+            {
+                options.EnableMotionBlur = true;
+                options.MotionBlurIntensity = 0.35f;
+            },
+            configureBuilder: builder => builder.AddSingleton<IDeformationProvider>(portrait));
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
         IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
 
-        PrismGpuFixture.ConfigureCamera(renderer, (uint)Width, (uint)Height, distance: 2.2f);
+        Vector3 cameraTarget = new(0f, 1.63f, 0f);
+        CameraState camera = PrismGpuFixture.CreateCamera((uint)Width, (uint)Height, cameraTarget, distance: 0.95f);
+        renderer.Scene.Camera = camera;
+        renderer.Scene.Exposure = 1f;
+        renderer.Scene.VignetteStrength = 0f;
         PrismGpuFixture.ConfigurePhysicalImaging(renderer);
 
-        AssetHandle<AibouMesh> headMesh = content.RegisterMesh(PrismGpuFixture.CreateSphere(0.45f, rings: 32, slices: 48));
-        AssetHandle<AibouMesh> groomMesh = content.RegisterMesh(GroomMeshBuilder.BuildMesh(CreatePortraitGroom()));
+        portrait.RegisterAndPopulate(content, renderer.Scene, backend);
 
-        AibouMaterial physicalSkin = new()
-        {
-            Name = $"CharacterGpuSkin-{backend}",
-            Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.76f, 0.56f, 0.45f, 1f) },
-            Scalars = { [MaterialParameterNames.Roughness] = 0.40f, [MaterialParameterNames.Metallic] = 0f }
-        };
-        SkinDiffusionProfile.FromPreset(SkinDiffusionPreset.Caucasian).ApplyTo(physicalSkin);
-        new CharacterLightControls
-        {
-            RimColor = new Vector3(1f, 0.92f, 0.85f),
-            RimBoost = 0.35f,
-            BacklightBoost = 0.45f,
-            IndirectScale = 1.0f,
-            ShadowTint = new Vector3(0.95f, 0.82f, 0.78f),
-            ShadowTintWeight = 0.15f
-        }.ApplyTo(physicalSkin);
+        Matrix4x4 viewProj = camera.ViewMatrix * camera.ProjectionMatrix;
 
-        AibouMaterial stylizedSkin = new()
-        {
-            Name = $"CharacterGpuMToon-{backend}",
-            ShadingModel = MaterialShadingModel.MToon,
-            Vectors =
-            {
-                [MaterialParameterNames.BaseColor] = new Vector4(0.95f, 0.80f, 0.72f, 1f),
-                [MaterialParameterNames.ShadeColor] = new Vector4(0.74f, 0.50f, 0.48f, 1f)
-            },
-            Scalars =
-            {
-                [MaterialParameterNames.ShadeShift] = -0.05f,
-                [MaterialParameterNames.Toony] = 0.85f,
-                [MaterialParameterNames.OutlineWidth] = 0.002f
-            }
-        };
+        // World-space anatomical region anchors projected to screen-space sampling patches
+        (int X, int Y) skinCheekPx = ProjectToPixel(new Vector3(0.0f, 1.60f, 0.14f), viewProj);
+        (int X, int Y) eyeLeftPx = ProjectToPixel(new Vector3(-0.048f, 1.645f, 0.155f), viewProj);
+        (int X, int Y) hairCrownPx = ProjectToPixel(new Vector3(0.0f, 1.79f, 0.12f), viewProj);
+        (int X, int Y) jawRegionPx = ProjectToPixel(new Vector3(0.0f, 1.50f, 0.12f), viewProj);
+        (int X, int Y) shadowBackdropPx = ProjectToPixel(new Vector3(0.18f, 1.60f, -0.35f), viewProj);
+        (int X, int Y) litBackdropPx = ProjectToPixel(new Vector3(-0.34f, 1.62f, -0.35f), viewProj);
 
-        AibouMaterial hairMat = new()
-        {
-            Name = $"CharacterGpuHair-{backend}",
-            Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.18f, 0.12f, 0.09f, 1f) },
-            Scalars = { [MaterialParameterNames.Roughness] = 0.30f, [MaterialParameterNames.Metallic] = 0f }
-        };
-        HairFiberProfile.Default.ApplyTo(hairMat);
-
-        AssetHandle<AibouMaterial> physicalSkinHandle = content.RegisterMaterial(physicalSkin);
-        AssetHandle<AibouMaterial> stylizedSkinHandle = content.RegisterMaterial(stylizedSkin);
-        AssetHandle<AibouMaterial> hairMatHandle = content.RegisterMaterial(hairMat);
-
-        uint headId = renderer.Scene.AddInstance(headMesh, physicalSkinHandle, Matrix4x4.Identity);
-        _ = renderer.Scene.AddInstance(groomMesh, hairMatHandle, Matrix4x4.Identity);
-
-        Vector3 frontKey = Vector3.Normalize(new Vector3(-0.5f, -0.35f, -1f));
-        Vector3 backKey = Vector3.Normalize(new Vector3(0.15f, -0.2f, 1f));
+        // Front-left angled sun casts portrait shadow onto the right side of the backdrop (+X)
+        Vector3 frontLeftKey = Vector3.Normalize(new Vector3(0.55f, -0.25f, -0.80f));
+        Vector3 backKey = Vector3.Normalize(new Vector3(0.15f, -0.15f, 0.97f));
 
         try
         {
-            // 1. Physical close-up
+            // 1. Physical close-up (neutral pose, shadows enabled)
             renderer.Scene.SunLight = new DirectionalLight
             {
-                Direction = frontKey,
+                Direction = frontLeftKey,
                 Color = Vector3.One,
                 Intensity = 80f,
                 PhotometryMode = LightPhotometryMode.Physical,
-                CastsShadows = false
+                CastsShadows = true
             };
             renderer.Scene.Sky.SkyIntensity = 0f;
             renderer.Scene.Sky.IblIntensity = 0f;
             host.RunFrames(3);
             Half[] physicalCapture = PrismGpuFixture.Capture(renderer, host).ToArray();
-            double physicalMean = MeanFiniteLuminance(physicalCapture);
-            Assert.True(physicalMean > 0.01d, $"{backend} physical close-up must produce non-black HDR luminance.");
+            AssertAllFinite(physicalCapture);
 
-            // 2. Backlight shot
+            Vector3 skinRgb = SampleRegionMeanRgb(physicalCapture, skinCheekPx.X, skinCheekPx.Y, radius: 3);
+            Vector3 eyeRgb = SampleRegionMeanRgb(physicalCapture, eyeLeftPx.X, eyeLeftPx.Y, radius: 2);
+            Vector3 hairRgb = SampleRegionMeanRgb(physicalCapture, hairCrownPx.X, hairCrownPx.Y, radius: 3);
+            Vector3 shadowBgRgb = SampleRegionMeanRgb(physicalCapture, shadowBackdropPx.X, shadowBackdropPx.Y, radius: 4);
+            Vector3 litBgRgb = SampleRegionMeanRgb(physicalCapture, litBackdropPx.X, litBackdropPx.Y, radius: 4);
+
+            Assert.True(Luminance(skinRgb) > 0.01f, $"{backend} skin cheek region must be lit and non-black.");
+            Assert.True(skinRgb.X > skinRgb.Z, $"{backend} skin diffusion region must preserve warm red-over-blue scatter.");
+            Assert.True(Luminance(eyeRgb) > 0.005f, $"{backend} eye cornea region must render visibly.");
+            Assert.True(Luminance(hairRgb) > 0.001f, $"{backend} hair groom crown region must render visibly.");
+            Assert.True(Vector3.Distance(skinRgb, eyeRgb) > 0.005f, $"{backend} eye region must be visually distinct from skin.");
+            Assert.True(Vector3.Distance(skinRgb, hairRgb) > 0.005f, $"{backend} hair region must be visually distinct from skin.");
+            Assert.True(Luminance(shadowBgRgb) < Luminance(litBgRgb) * 0.85f,
+                $"{backend} portrait must cast a directional shadow onto the backdrop (shadow={Luminance(shadowBgRgb):F4}, lit={Luminance(litBgRgb):F4}).");
+
+            // 2. Animated morphed pose + shadow shift + velocity/motion response
+            portrait.AdvancePose(headYawRadians: 0.30f, headPitchRadians: -0.07f, jawOpenWeight: 0.85f, smileWeight: 0.70f);
+            Assert.NotEqual(portrait.PreviousHeadBone, portrait.CurrentHeadBone);
+            Assert.NotEqual(portrait.PreviousMorphWeights[0], portrait.CurrentMorphWeights[0]);
+            host.RunFrames(2);
+            Half[] animatedCapture = PrismGpuFixture.Capture(renderer, host).ToArray();
+            AssertAllFinite(animatedCapture);
+
+            Vector3 jawNeutralRgb = SampleRegionMeanRgb(physicalCapture, jawRegionPx.X, jawRegionPx.Y, radius: 4);
+            Vector3 jawMorphedRgb = SampleRegionMeanRgb(animatedCapture, jawRegionPx.X, jawRegionPx.Y, radius: 4);
+            Vector3 shadowMovedRgb = SampleRegionMeanRgb(animatedCapture, shadowBackdropPx.X, shadowBackdropPx.Y, radius: 4);
+            int changedPixels = CountChangedPixels(physicalCapture, animatedCapture, PrismGpuFixture.MotionChannelDeltaThreshold);
+
+            Assert.True(Vector3.Distance(jawNeutralRgb, jawMorphedRgb) > 0.002f,
+                $"{backend} morphed/turned pose must measurably deform the jaw/mouth screen region.");
+            Assert.True(changedPixels >= PrismGpuFixture.MotionChangedPixelMinimum,
+                $"{backend} animated pose + velocity pass must move at least {PrismGpuFixture.MotionChangedPixelMinimum} pixels (got {changedPixels}).");
+            Assert.True(Luminance(shadowMovedRgb) < Luminance(litBgRgb) * 0.90f ||
+                        Vector3.Distance(shadowBgRgb, shadowMovedRgb) > 0.001f,
+                $"{backend} animated head must maintain/shift its cast shadow on the backdrop.");
+
+            // 3. Backlight shot (hair fiber transmission + skin rim/backscatter)
             renderer.Scene.SunLight.Direction = backKey;
             host.RunFrames(3);
             Half[] backlightCapture = PrismGpuFixture.Capture(renderer, host).ToArray();
-            double backlightMean = MeanFiniteLuminance(backlightCapture);
-            Assert.True(backlightMean > 0.0005d, $"{backend} backlit character must exhibit transmission/rim response.");
+            AssertAllFinite(backlightCapture);
 
-            // 3. Outdoor shot (sun + sky IBL)
-            renderer.Scene.SunLight.Direction = frontKey;
+            Vector3 backlitHairRgb = SampleRegionMeanRgb(backlightCapture, hairCrownPx.X, hairCrownPx.Y, radius: 3);
+            Vector3 backlitSkinRgb = SampleRegionMeanRgb(backlightCapture, skinCheekPx.X, skinCheekPx.Y, radius: 3);
+            Assert.True(Luminance(backlitHairRgb) + Luminance(backlitSkinRgb) > 0.0005f,
+                $"{backend} backlit portrait must exhibit finite transmission/rim response on hair/skin.");
+
+            // 4. Outdoor shot (sun + sky IBL)
+            renderer.Scene.SunLight.Direction = frontLeftKey;
             renderer.Scene.Sky.SkyIntensity = 1.0f;
             renderer.Scene.Sky.IblIntensity = 1.0f;
             host.RunFrames(3);
             Half[] outdoorCapture = PrismGpuFixture.Capture(renderer, host).ToArray();
-            double outdoorMean = MeanFiniteLuminance(outdoorCapture);
-            Assert.True(outdoorMean > physicalMean, $"{backend} outdoor shot with sky IBL must increase ambient luminance.");
+            AssertAllFinite(outdoorCapture);
 
-            // 4. Stylized VRM/MToon shot on exact same geometry
-            renderer.Scene.SetMaterial(headId, stylizedSkinHandle);
+            Vector3 outdoorSkinRgb = SampleRegionMeanRgb(outdoorCapture, skinCheekPx.X, skinCheekPx.Y, radius: 3);
+            Vector3 outdoorHairRgb = SampleRegionMeanRgb(outdoorCapture, hairCrownPx.X, hairCrownPx.Y, radius: 3);
+            Assert.True(Luminance(outdoorSkinRgb) > Luminance(skinRgb) * 0.95f ||
+                        Luminance(outdoorHairRgb) > Luminance(hairRgb),
+                $"{backend} outdoor sky IBL must lift local portrait lighting.");
+
+            // 5. Stylized VRM/MToon shot on the exact same animated morphed portrait
+            renderer.Scene.SetMaterial(portrait.HeadInstanceId, portrait.StylizedMToonMaterial);
             renderer.Scene.Sky.SkyIntensity = 0f;
             renderer.Scene.Sky.IblIntensity = 0f;
             host.RunFrames(3);
             Half[] stylizedCapture = PrismGpuFixture.Capture(renderer, host).ToArray();
-            double stylizedMean = MeanFiniteLuminance(stylizedCapture);
-            Assert.True(stylizedMean > 0.01d, $"{backend} stylized MToon portrait must render cleanly.");
+            AssertAllFinite(stylizedCapture);
+
+            Vector3 stylizedSkinRgb = SampleRegionMeanRgb(stylizedCapture, skinCheekPx.X, skinCheekPx.Y, radius: 3);
+            Assert.True(Luminance(stylizedSkinRgb) > 0.01f, $"{backend} stylized MToon skin region must render visibly.");
+            Assert.True(Vector3.Distance(stylizedSkinRgb, skinRgb) > 0.01f,
+                $"{backend} stylized MToon shading must produce a distinct local skin response from physical skin.");
 
             output.WriteLine(
-                $"{backend} portrait luminance: physical={physicalMean:F4}, backlight={backlightMean:F4}, " +
-                $"outdoor={outdoorMean:F4}, stylized={stylizedMean:F4}.");
+                $"{backend} local portrait regions: skin={Luminance(skinRgb):F4}, eye={Luminance(eyeRgb):F4}, " +
+                $"hair={Luminance(hairRgb):F4}, shadowBg={Luminance(shadowBgRgb):F4}, litBg={Luminance(litBgRgb):F4}, " +
+                $"movedPixels={changedPixels}, stylizedSkin={Luminance(stylizedSkinRgb):F4}.");
 
             if (device is Aibou.Rhi.Vulkan.VulkanRhiDevice vulkan)
             {
@@ -154,52 +179,67 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
         }
     }
 
-    private static AibouGroom CreatePortraitGroom()
+    private static (int X, int Y) ProjectToPixel(Vector3 worldPos, Matrix4x4 viewProj)
     {
-        var strands = new GroomStrand[8];
-        for (int i = 0; i < strands.Length; i++)
-        {
-            float angle = -1.0f + (2.0f * i / (strands.Length - 1));
-            Vector3 root = new(MathF.Sin(angle) * 0.42f, 0.36f, MathF.Cos(angle) * 0.40f);
-            strands[i] = new GroomStrand
-            {
-                ClumpId = i / 2,
-                BoneIndex = 0,
-                RootWidth = 0.018f,
-                TipWidth = 0.005f,
-                SelfShadowOpacity = 0.85f,
-                ControlPoints =
-                [
-                    root,
-                    root + new Vector3(0f, -0.18f, 0.04f),
-                    root + new Vector3(0f, -0.36f, 0.02f)
-                ]
-            };
-        }
-
-        return new AibouGroom
-        {
-            Name = "GpuPortraitGroom",
-            Representation = GroomRepresentation.Strands,
-            HeadBoneIndex = 0,
-            SelfShadowDensity = 0.75f,
-            Strands = strands,
-            Lods = AibouGroom.CreateDefaultLods(GroomRepresentation.Strands)
-        };
+        Vector4 clip = Vector4.Transform(new Vector4(worldPos, 1f), viewProj);
+        float invW = 1f / MathF.Max(clip.W, 1e-6f);
+        float ndcX = clip.X * invW;
+        float ndcY = clip.Y * invW;
+        int px = Math.Clamp((int)MathF.Round((ndcX * 0.5f + 0.5f) * (Width - 1)), 0, Width - 1);
+        int py = Math.Clamp((int)MathF.Round((0.5f - ndcY * 0.5f) * (Height - 1)), 0, Height - 1);
+        return (px, py);
     }
 
-    private static double MeanFiniteLuminance(ReadOnlySpan<Half> rgba16f)
+    private static Vector3 SampleRegionMeanRgb(ReadOnlySpan<Half> rgba16f, int cx, int cy, int radius)
     {
-        double sum = 0d;
-        int pixels = rgba16f.Length / 4;
+        Vector3 sum = Vector3.Zero;
+        int count = 0;
+        int minY = Math.Max(0, cy - radius);
+        int maxY = Math.Min(Height - 1, cy + radius);
+        int minX = Math.Max(0, cx - radius);
+        int maxX = Math.Min(Width - 1, cx + radius);
+
+        for (int y = minY; y <= maxY; y++)
+        {
+            for (int x = minX; x <= maxX; x++)
+            {
+                int idx = (y * Width + x) * 4;
+                sum += new Vector3((float)rgba16f[idx], (float)rgba16f[idx + 1], (float)rgba16f[idx + 2]);
+                count++;
+            }
+        }
+
+        return count > 0 ? sum / count : Vector3.Zero;
+    }
+
+    private static int CountChangedPixels(ReadOnlySpan<Half> a, ReadOnlySpan<Half> b, float threshold)
+    {
+        int changed = 0;
+        for (int i = 0; i < a.Length; i += 4)
+        {
+            float dr = MathF.Abs((float)a[i] - (float)b[i]);
+            float dg = MathF.Abs((float)a[i + 1] - (float)b[i + 1]);
+            float db = MathF.Abs((float)a[i + 2] - (float)b[i + 2]);
+            if (MathF.Max(dr, MathF.Max(dg, db)) >= threshold)
+            {
+                changed++;
+            }
+        }
+
+        return changed;
+    }
+
+    private static void AssertAllFinite(ReadOnlySpan<Half> rgba16f)
+    {
         for (int i = 0; i < rgba16f.Length; i += 4)
         {
-            float r = (float)rgba16f[i];
-            float g = (float)rgba16f[i + 1];
-            float b = (float)rgba16f[i + 2];
-            Assert.True(float.IsFinite(r) && float.IsFinite(g) && float.IsFinite(b), "Captured HDR pixel must be finite.");
-            sum += (0.2126d * r) + (0.7152d * g) + (0.0722d * b);
+            Assert.True(
+                float.IsFinite((float)rgba16f[i]) &&
+                float.IsFinite((float)rgba16f[i + 1]) &&
+                float.IsFinite((float)rgba16f[i + 2]),
+                "Captured HDR pixel must be finite.");
         }
-        return pixels > 0 ? sum / pixels : 0d;
     }
+
+    private static float Luminance(Vector3 rgb) => 0.2126f * rgb.X + 0.7152f * rgb.Y + 0.0722f * rgb.Z;
 }

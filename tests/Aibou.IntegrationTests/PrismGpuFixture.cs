@@ -58,9 +58,11 @@ internal static class PrismGpuFixture
     }
 
     internal static IAibouHost CreateHost(string backend, uint width, uint height,
-        Action<RendererOptions>? configure = null)
+        Action<RendererOptions>? configure = null,
+        Action<AibouHostBuilder>? configureBuilder = null)
     {
         AibouHostBuilder builder = AibouHostBuilder.Create();
+        configureBuilder?.Invoke(builder);
         if (backend == "d3d12")
         {
             builder.UseD3D12Rhi(options =>
