@@ -28,6 +28,7 @@ public sealed class DynamicLightingRenderer : IDisposable
     private Vector3[] _shaded = [];
     private RayHit[] _hits = [];
     private Vector4[] _packed = [];
+    private GiSpatialTemporalDenoiser? _denoiser;
     private ulong _gpuResidentBytes;
     private DynamicWorld? _world;
     private Vector3 _snapshotOffset;
@@ -78,6 +79,7 @@ public sealed class DynamicLightingRenderer : IDisposable
             _hits = new RayHit[count];
             _packed = new Vector4[checked(count * 2)];
             _history = new DynamicHistory(Width, Height, _historyFrames);
+            _denoiser = new GiSpatialTemporalDenoiser(Width, Height);
         }
     }
 
@@ -457,6 +459,8 @@ public sealed class DynamicLightingRenderer : IDisposable
         _probes.BeginFrame(_revision, ++_frame, camera.Position);
         DynamicHistory history = _history!;
         history.BeginFrame(camera, _revision, cut);
+        GiSpatialTemporalDenoiser denoiser = _denoiser!;
+        denoiser.ClearGuideBuffers();
         _reflections.BeginFrame(camera);
         uint frameSeed = unchecked((uint)_frame * 0x9E3779B9u);
         for (int i = 0; i < _hits.Length; i++)
@@ -546,8 +550,18 @@ public sealed class DynamicLightingRenderer : IDisposable
             }
 
             _pixels[i] = history.Resolve(i, hit, color, reactivity);
-            _packed[2 * i] = new Vector4(_pixels[i], Vector3.Dot(hit.Position - camera.Position, forward));
+            float viewDepth = Vector3.Dot(hit.Position - camera.Position, forward);
+            denoiser.RecordGuide(i, hit.Normal, viewDepth, hit.InstanceId, material.Roughness);
+            _packed[2 * i] = new Vector4(_pixels[i], viewDepth);
             _packed[2 * i + 1] = new Vector4(hit.Normal, transparent ? 2f : 1f);
+        }
+        denoiser.DenoiseInPlace(_pixels);
+        for (int i = 0; i < _hits.Length; i++)
+        {
+            if (_hits[i].Distance > 0f)
+            {
+                _packed[2 * i] = new Vector4(_pixels[i], _packed[2 * i].W);
+            }
         }
         history.EndFrame();
         ProbeHits = _probes.Hits - priorHits;

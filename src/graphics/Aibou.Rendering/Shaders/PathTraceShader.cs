@@ -150,6 +150,7 @@ internal static partial class PathTraceShader
             new Float4(0.0f, 1.0f, 0.0f, 0.0f),
             new Float4(0.0f, 0.0f, 1.0f, 0.0f),
             new Float4(0.0f, 0.0f, 0.0f, 1.0f));
+        Float4x4 currentViewProjection = previousViewProjection;
         Float3 sunToward = new Float3(0.0f);
         Float3 sunIrradiance = new Float3(0.0f);
         bool hasSun = false;
@@ -167,6 +168,11 @@ internal static partial class PathTraceShader
                 CameraData[7u],
                 CameraData[8u],
                 CameraData[9u]);
+            currentViewProjection = new Float4x4(
+                CameraData[10u],
+                CameraData[11u],
+                CameraData[12u],
+                CameraData[13u]);
             Float4 sunTowardAndEnabled = CameraData[14u];
             Float4 sunColorAndDebug = CameraData[15u];
             if (sunTowardAndEnabled.w > 0.5f)
@@ -219,6 +225,7 @@ internal static partial class PathTraceShader
         Float3 firstPosition = new Float3(0.0f);
         uint firstPrimitive = 0u;
         float firstDepth = 0.0f;
+        float firstRoughness = 1.0f;
         bool firstHit = false;
 
         for (uint bounce = 0u; bounce < Constants.MaxBounces; bounce++)
@@ -282,6 +289,10 @@ internal static partial class PathTraceShader
             Float3 emission = Data[triangleOffset + 7u].xyz;
             float metallic = bPositionAndMetallic.w;
             float roughness = cPositionAndRoughness.w;
+            if (bounce == 0u)
+            {
+                firstRoughness = roughness;
+            }
 
             if (Max(Max(emission.x, emission.y), emission.z) > 0.0f)
             {
@@ -479,6 +490,66 @@ internal static partial class PathTraceShader
             rayDirection = Normalize(outgoing);
             rayMin = 0.0001f;
             rayMax = 3.4028234e38f;
+
+            // Screen-space trace on bounce 0 for glossy/near-field reflections; falls back to offscreen GPU trace on miss.
+            if (bounce == 0u &&
+                Constants.CameraDriven != 0u &&
+                Constants.HistoryCount > 0u &&
+                !invalidatePreviousHistory &&
+                roughness <= 0.65f)
+            {
+                bool screenHit = false;
+                Float3 screenRadiance = new Float3(0.0f);
+                float marchStep = 0.12f;
+                float marchT = 0.08f;
+                for (uint s = 0u; s < 8u; s++)
+                {
+                    Float3 samplePos = rayOrigin + rayDirection * marchT;
+                    Float4 sampleClip = Mul(new Float4(samplePos, 1.0f), currentViewProjection);
+                    if (sampleClip.w <= 1e-5f)
+                    {
+                        break;
+                    }
+
+                    Float2 sampleNdc = sampleClip.xy / sampleClip.w;
+                    Float2 sampleUv = new Float2(sampleNdc.x * 0.5f + 0.5f, 0.5f - sampleNdc.y * 0.5f);
+                    if (sampleUv.x < 0.0f || sampleUv.x >= 1.0f || sampleUv.y < 0.0f || sampleUv.y >= 1.0f)
+                    {
+                        break;
+                    }
+
+                    int sx = (int)(sampleUv.x * (float)Constants.Width);
+                    int sy = (int)(sampleUv.y * (float)Constants.Height);
+                    Int3 sCoord = new Int3(sx, sy, 0);
+                    Float4 sNormalDepth = NormalDepth.Load(sCoord);
+                    float sampleViewDepth = Dot(samplePos - cameraPosition, cameraForward);
+                    float thickness = Max(0.08f, sampleViewDepth * 0.04f);
+                    if (sNormalDepth.w > 0.0005f &&
+                        sampleViewDepth >= sNormalDepth.w - 0.015f &&
+                        sampleViewDepth <= sNormalDepth.w + thickness)
+                    {
+                        Float4 sGeom = HistoryGeometry.Load(sCoord);
+                        Float4 sColor = HistoryColor.Load(sCoord);
+                        if (sGeom.w >= 0.0f &&
+                            sColor.w > 0.0f &&
+                            Length(sGeom.xyz - samplePos) <= Max(0.10f, sampleViewDepth * 0.06f))
+                        {
+                            screenRadiance = sColor.xyz;
+                            screenHit = true;
+                            break;
+                        }
+                    }
+
+                    marchT += marchStep;
+                    marchStep *= 1.45f;
+                }
+
+                if (screenHit)
+                {
+                    radiance += throughput * screenRadiance;
+                    break;
+                }
+            }
         }
 
         if (Constants.CameraDriven != 0u)
@@ -535,13 +606,15 @@ internal static partial class PathTraceShader
                     if (previousColor.w > 0.0f)
                     {
                         previousSampleCount = previousColor.w;
-                        float currentWeight = 1.0f / Min(previousSampleCount + 1.0f, 32.0f);
+                        float maxHistory = Lerp(8.0f, 32.0f, Saturate(firstRoughness * 2.0f));
+                        float currentWeight = 1.0f / Min(previousSampleCount + 1.0f, maxHistory);
                         resolved = Lerp(previousColor.xyz, resolved, currentWeight);
                     }
                 }
             }
 
-            HistoryColorOutput.Store(coord, new Float4(resolved, Min(previousSampleCount + 1.0f, 32.0f)));
+            float capHistory = Lerp(8.0f, 32.0f, Saturate(firstRoughness * 2.0f));
+            HistoryColorOutput.Store(coord, new Float4(resolved, Min(previousSampleCount + 1.0f, capHistory)));
             HistoryGeometryOutput.Store(coord, new Float4(
                 firstHit ? firstPosition : new Float3(0.0f),
                 firstHit ? (float)firstPrimitive : -1.0f));

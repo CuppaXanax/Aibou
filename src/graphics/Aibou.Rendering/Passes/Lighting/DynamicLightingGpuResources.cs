@@ -366,6 +366,26 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         };
     }
 
+    internal uint HistoryColorWriteSrvIndex => _device.GetBindlessIndex(_historyColor[1u - _historyIndex]).Index;
+    internal uint HistoryGeometryWriteSrvIndex => _device.GetBindlessIndex(_historyGeometry[1u - _historyIndex]).Index;
+
+    internal void TransitionOutputForDenoise(IRhiCommandList commandList)
+    {
+        uint writeIndex = 1u - _historyIndex;
+        if (_historyStates[writeIndex] == RhiResourceState.ShaderResource)
+        {
+            return;
+        }
+
+        Span<RhiResourceBarrier> barriers =
+        [
+            RhiResourceBarrier.Transition(_historyColor[writeIndex], _historyStates[writeIndex], RhiResourceState.ShaderResource),
+            RhiResourceBarrier.Transition(_historyGeometry[writeIndex], _historyStates[writeIndex], RhiResourceState.ShaderResource)
+        ];
+        _historyStates[writeIndex] = RhiResourceState.ShaderResource;
+        commandList.ResourceBarrier(barriers);
+    }
+
     internal void TransitionHistoryIfNeeded(IRhiCommandList commandList)
     {
         Span<RhiResourceBarrier> barriers = stackalloc RhiResourceBarrier[HistoryBufferCount * 2];

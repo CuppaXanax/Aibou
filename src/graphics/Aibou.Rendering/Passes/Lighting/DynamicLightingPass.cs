@@ -11,14 +11,17 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
 {
     private const uint GroupSize = 8u;
     private const int RootConstantWordCount = 28;
+    private const int DenoiseRootConstantWordCount = 8;
     private readonly DynamicLightingGpuResources?[] _views = new DynamicLightingGpuResources?[RenderScene.MaxViews];
     private readonly uint[] _resetVersions = new uint[RenderScene.MaxViews];
     private readonly ulong[] _lastFrames = new ulong[RenderScene.MaxViews];
     private readonly uint[] _rootConstantScratch = new uint[RootConstantWordCount];
+    private readonly uint[] _denoiseRootConstantScratch = new uint[DenoiseRootConstantWordCount];
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _hdr;
     private IRhiDevice? _device;
     private RhiPipelineHandle _pipeline;
+    private RhiPipelineHandle _denoisePipeline;
     private bool _useRayQueries;
 
     public string Name => nameof(DynamicLightingPass);
@@ -60,10 +63,20 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             RootConstant32BitCount = RootConstantWordCount,
             DebugName = "AibouDynamicTransportCSO"
         });
+        ShaderCompileResult denoiseCompute = GiDenoiseShader.Module.CompileShader(
+            device, compiler, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS");
+        RhiPipelineHandle denoisePipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        {
+            ComputeShaderBytecode = denoiseCompute.Bytecode,
+            EntryPoint = "GiDenoiseCS",
+            RootConstant32BitCount = DenoiseRootConstantWordCount,
+            DebugName = "AibouGiDenoiseCSO"
+        });
 
         Dispose();
         _device = device;
         _pipeline = pipeline;
+        _denoisePipeline = denoisePipeline;
         _useRayQueries = rayQueries;
     }
 
@@ -118,10 +131,30 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         MemoryMarshal.Cast<DynamicPathTraceConstants, uint>(
             MemoryMarshal.CreateReadOnlySpan(ref constants, 1)).CopyTo(_rootConstantScratch);
         commandList.SetRootConstants(0u, _rootConstantScratch);
-        commandList.Dispatch(
-            (constants.Width + GroupSize - 1u) / GroupSize,
-            (constants.Height + GroupSize - 1u) / GroupSize,
-            1u);
+        uint groupsX = (constants.Width + GroupSize - 1u) / GroupSize;
+        uint groupsY = (constants.Height + GroupSize - 1u) / GroupSize;
+        commandList.Dispatch(groupsX, groupsY, 1u);
+
+        if (_denoisePipeline.IsValid)
+        {
+            resources.TransitionOutputForDenoise(commandList);
+            GiDenoiseShader.ConstantsData denoiseConstants = new()
+            {
+                Width = constants.Width,
+                Height = constants.Height,
+                InputIndex = resources.HistoryColorWriteSrvIndex,
+                OutputIndex = constants.ResultIndex,
+                NormalDepthIndex = constants.NormalDepthIndex,
+                HistoryGeometryIndex = resources.HistoryGeometryWriteSrvIndex,
+                StepSize = 1u,
+                DebugMode = (uint)context.Renderer.Options.DebugView
+            };
+            commandList.SetPipeline(_denoisePipeline);
+            MemoryMarshal.Cast<GiDenoiseShader.ConstantsData, uint>(
+                MemoryMarshal.CreateReadOnlySpan(ref denoiseConstants, 1)).CopyTo(_denoiseRootConstantScratch);
+            commandList.SetRootConstants(0u, _denoiseRootConstantScratch);
+            commandList.Dispatch(groupsX, groupsY, 1u);
+        }
 
         resources.CompleteFrame(lighting, context.Scene.Camera);
         lighting.ReportGpuHistoryAvailable(resources.HistoryCount > 0u);
@@ -138,12 +171,21 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         }
         Array.Clear(_views);
 
-        if (_device is { } device && _pipeline.IsValid)
+        if (_device is { } device)
         {
-            device.DestroyPipeline(_pipeline);
+            if (_pipeline.IsValid)
+            {
+                device.DestroyPipeline(_pipeline);
+            }
+
+            if (_denoisePipeline.IsValid)
+            {
+                device.DestroyPipeline(_denoisePipeline);
+            }
         }
 
         _pipeline = RhiPipelineHandle.Invalid;
+        _denoisePipeline = RhiPipelineHandle.Invalid;
         _device = null;
         _useRayQueries = false;
     }
