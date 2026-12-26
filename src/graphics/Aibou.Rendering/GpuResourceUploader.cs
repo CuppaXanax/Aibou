@@ -183,8 +183,9 @@ internal sealed class GpuResourceUploader : IDisposable
 
             ib = _device.CreateBuffer(new RhiBufferDesc(
                 (ulong)indexBytes,
-                RhiBufferUsage.Index | RhiBufferUsage.CopyDst,
+                RhiBufferUsage.Index | RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
                 RhiHeapType.Default,
+                StructureStrideBytes: sizeof(uint),
                 DebugName: $"IB_{mesh.Name}"));
             _device.UploadBufferData<uint>(ib, mesh.Indices);
 

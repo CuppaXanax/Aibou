@@ -155,11 +155,41 @@ public sealed class RayTracingSceneCacheTests
     }
 
     [Fact]
-    public void RayTracingInstanceIdRejectsValuesThatWouldAliasInTheTwentyFourBitField()
+    public void RaySceneTracesFullDetailAndReportsMissingPoses()
     {
-        Assert.Equal(0x00FFFFFFu, RayTracingSceneCache.GetRayTracingInstanceId(0x00FFFFFFu));
-        Assert.Throws<InvalidOperationException>(() =>
-            RayTracingSceneCache.GetRayTracingInstanceId(0x01000000u));
+        using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
+        using var device = new RayTracingTestDevice();
+        using var renderer = new RendererSubsystem(
+            new RendererOptions { UseDefault3DPasses = true, MaxSceneInstances = 4 }, device, content: content);
+        renderer.Uploader.Initialize();
+        var levels = new AibouMesh
+        {
+            Vertices = [new AibouVertex(), new AibouVertex(), new AibouVertex(), new AibouVertex()],
+            Indices = [0, 1, 2, 0, 2, 3, 0, 1, 3],
+            Lods = [new MeshLod { IndexCount = 6 }, new MeshLod { LodIndex = 1, IndexOffset = 6, IndexCount = 3 }]
+        };
+        AibouMesh skinned = CreateSkinnedMesh();
+        AssetHandle<AibouMesh> levelsHandle = content.RegisterMesh(levels);
+        AssetHandle<AibouMesh> skinnedHandle = content.RegisterMesh(skinned);
+        AssetHandle<AibouMesh> missingHandle = content.RegisterMesh(CreateStaticMesh());
+        Assert.True(renderer.Uploader.EnsureMeshUploaded(levelsHandle.Id, levels));
+        Assert.True(renderer.Uploader.EnsureMeshUploaded(skinnedHandle.Id, skinned));
+        renderer.Scene.AddInstance(levelsHandle, default, Matrix4x4.Identity);
+        renderer.Scene.AddInstance(skinnedHandle, default, Matrix4x4.Identity, new DeformationHandle(1));
+        renderer.Scene.AddInstance(missingHandle, default, Matrix4x4.Identity);
+        using var cache = new RayTracingSceneCache(device, maxInstances: 4);
+        Assert.True(cache.EnsureUpdated(new RenderGraphContext
+        {
+            Device = device, Scene = renderer.Scene, Renderer = renderer, CommandList = null!, FrameIndex = 0
+        }));
+
+        Assert.Equal([3u, 6u], device.BlasIndexCounts.Order());
+        Assert.Equal([0u, 1u], device.LastTlasInstances.Select(instance => instance.InstanceId).Order());
+        Assert.Equal(2, cache.Diagnostics.Instances);
+        Assert.Equal(3, cache.Diagnostics.Triangles);
+        Assert.Equal(1, cache.Diagnostics.RestPoseInstances);
+        Assert.Equal(1, cache.Diagnostics.OmittedMeshUnavailable);
+        Assert.False(cache.Diagnostics.IsExact);
     }
 
     private static AibouMesh CreateStaticMesh() => new()
@@ -208,6 +238,7 @@ public sealed class RayTracingSceneCacheTests
         public ulong LastFrameUploadBytes => 0;
         public int PendingDeferredReleases => 0;
         public List<(RhiBufferHandle VertexBuffer, uint VertexCount)> BlasBuilds { get; } = [];
+        public List<uint> BlasIndexCounts { get; } = [];
         public List<(RhiBufferHandle VertexBuffer, uint VertexCount)> RefitCalls { get; } = [];
         public List<RhiAccelerationStructureHandle> BlasHandles { get; } = [];
         public List<RhiAccelerationStructureHandle> DestroyedAccelerationStructures { get; } = [];
@@ -261,6 +292,7 @@ public sealed class RayTracingSceneCacheTests
             uint indexCount)
         {
             BlasBuilds.Add((vertexBuffer, vertexCount));
+            BlasIndexCounts.Add(indexCount);
             var handle = new RhiAccelerationStructureHandle(_nextAccelerationStructure++);
             BlasHandles.Add(handle);
             return handle;

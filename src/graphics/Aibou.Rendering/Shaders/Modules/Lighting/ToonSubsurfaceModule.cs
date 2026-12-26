@@ -119,8 +119,15 @@ internal static partial class ToonSubsurfaceModule
     /// <remarks>Call only from uniform control flow, since the estimate uses derivatives.</remarks>
     internal static float EstimateCurvature(Float3 geometricNormal, Float3 worldPos)
     {
-        float dn = Length(Fwidth(geometricNormal));
-        float dp = Length(Fwidth(worldPos));
-        return dp > 0.000001f ? Min(dn / dp, 400.0f) : 0.0f;
+        if (ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
+        {
+            return 0.0f;
+        }
+        else
+        {
+            float dn = Length(Fwidth(geometricNormal));
+            float dp = Length(Fwidth(worldPos));
+            return dp > 0.000001f ? Min(dn / dp, 400.0f) : 0.0f;
+        }
     }
 }

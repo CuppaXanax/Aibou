@@ -19,6 +19,7 @@ internal static partial class BindingsModule
     internal const uint VisibilityRemapDrawFlag = 0x80000000u;
 
     [ConstantBuffer]
+    [PrivateWhenDefined("AIBOU_RAY_SURFACE")]
     [ShaderBinding(0, 0, Register = 0, DynamicOffset = true)]
     internal static DrawConstants drawConst;
 
@@ -219,7 +220,14 @@ internal static partial class BindingsModule
             return new Float4(1.0f);
         }
 
-        return baseColorTex.Sample(linearWrap, uv);
+        if (ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
+        {
+            return baseColorTex.SampleLevel(linearWrap, uv, 0.0f);
+        }
+        else
+        {
+            return baseColorTex.Sample(linearWrap, uv);
+        }
     }
 
     /// <summary>Samples the material normal texture, or returns white when it is unbound.</summary>
@@ -232,7 +240,14 @@ internal static partial class BindingsModule
             return new Float4(1.0f);
         }
 
-        return normalTex.Sample(linearWrap, uv);
+        if (ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
+        {
+            return normalTex.SampleLevel(linearWrap, uv, 0.0f);
+        }
+        else
+        {
+            return normalTex.Sample(linearWrap, uv);
+        }
     }
 
     /// <summary>Samples the material metallic-roughness texture, or returns white when it is unbound.</summary>
@@ -245,7 +260,14 @@ internal static partial class BindingsModule
             return new Float4(1.0f);
         }
 
-        return metalRoughTex.Sample(linearWrap, uv);
+        if (ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
+        {
+            return metalRoughTex.SampleLevel(linearWrap, uv, 0.0f);
+        }
+        else
+        {
+            return metalRoughTex.Sample(linearWrap, uv);
+        }
     }
 
     /// <summary>Samples the material emissive texture, or returns white when it is unbound.</summary>
@@ -258,7 +280,14 @@ internal static partial class BindingsModule
             return new Float4(1.0f);
         }
 
-        return emissiveTex.Sample(linearWrap, uv);
+        if (ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
+        {
+            return emissiveTex.SampleLevel(linearWrap, uv, 0.0f);
+        }
+        else
+        {
+            return emissiveTex.Sample(linearWrap, uv);
+        }
     }
 
     /// <summary>Samples the toon ramp with a clamped sampler, or returns white when unbound.</summary>
@@ -284,7 +313,14 @@ internal static partial class BindingsModule
             return new Float4(1.0f);
         }
 
-        return ilmTex.Sample(linearWrap, uv);
+        if (ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
+        {
+            return ilmTex.SampleLevel(linearWrap, uv, 0.0f);
+        }
+        else
+        {
+            return ilmTex.Sample(linearWrap, uv);
+        }
     }
 
     /// <summary>Samples the face shadow distance field, or returns white when unbound.</summary>
@@ -297,7 +333,14 @@ internal static partial class BindingsModule
             return new Float4(1.0f);
         }
 
-        return sdfFaceTex.Sample(linearWrap, uv);
+        if (ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
+        {
+            return sdfFaceTex.SampleLevel(linearWrap, uv, 0.0f);
+        }
+        else
+        {
+            return sdfFaceTex.Sample(linearWrap, uv);
+        }
     }
 
     /// <summary>Samples the custom material texture, or returns white when unbound.</summary>
@@ -310,7 +353,14 @@ internal static partial class BindingsModule
             return new Float4(1.0f);
         }
 
-        return custom0Tex.Sample(linearWrap, uv);
+        if (ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
+        {
+            return custom0Tex.SampleLevel(linearWrap, uv, 0.0f);
+        }
+        else
+        {
+            return custom0Tex.Sample(linearWrap, uv);
+        }
     }
     /// <summary>One point, spot, or area light in the per-frame local light buffer.</summary>
     internal struct LocalLightData

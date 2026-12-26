@@ -606,6 +606,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         };
         ulong image = 0;
         VulkanNative.Check(_vk.CreateImage(_vk.Device, &imageInfo, null, &image), "vkCreateImage");
+        _trace?.Write(_frameIndex, _currentFrameSlot, "texture-create", signal: image, detail: desc.DebugName);
         VulkanMemoryAllocator.Allocation? allocation = null;
         ulong view = 0;
         ulong attachmentView = 0;
@@ -2992,6 +2993,12 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
     internal void RecordImageBarrier(nint commandBuffer, TextureResource texture, uint newLayout)
     {
+        if (texture.UploadPending && _frameActive)
+        {
+            // Uploads run in their own earlier submission, so their layout changes must precede this command buffer's.
+            SubmitPendingUploads(_frameSlots[_currentFrameSlot]);
+        }
+
         uint oldLayout = texture.Layout;
         // Dynamic rendering's STORE followed by LOAD needs a memory dependency even
         // when successive passes (e.g. geometry and outlines) keep the same layout.
@@ -3256,6 +3263,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         FlushMappedMemory(staging);
         upload.StagingSource = staging.Buffer;
         upload.StagingOffset = offset;
+        if (upload.Texture is { } texture)
+        {
+            texture.UploadPending = true;
+        }
         slot.StagingCursor = offset + length;
         slot.Uploads.Add(upload);
     }
@@ -3371,6 +3382,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             }
             else if (upload.Texture is { } texture)
             {
+                texture.UploadPending = false;
                 RecordImageBarrier(commandBuffer, texture, VulkanNative.ImageLayoutTransferDst);
                 VulkanNative.VkBufferImageCopy copy = new()
                 {
@@ -4128,8 +4140,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         VulkanNative.VkPhysicalDeviceVulkan13Features features13 = new()
         {
             sType = VulkanNative.StructurePhysicalDeviceVulkan13Features,
+            // Vulkan 1.3 requires these; the shader compiler emits demote for discard and trims interface vectors.
+            shaderDemoteToHelperInvocation = 1,
             synchronization2 = 1,
-            dynamicRendering = 1
+            dynamicRendering = 1,
+            maintenance4 = 1
         };
         features11.pNext = &features12;
         features12.pNext = &features13;
@@ -5196,6 +5211,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         internal uint ArraySize { get; } = arraySize;
         internal uint SampleCount { get; } = sampleCount;
         internal uint Layout { get; set; }
+        internal bool UploadPending { get; set; }
         internal uint BindlessIndex { get; set; } = uint.MaxValue;
         internal uint BindlessUavIndex { get; set; } = uint.MaxValue;
         internal List<TextureViewResource> Views { get; } = [];

@@ -320,6 +320,12 @@ public sealed class RendererSubsystem : IEngineSubsystem
     internal uint GiAtlasWidth => _lightingBuilder?.GiAtlasWidth ?? 0;
     internal uint GiAtlasHeight => _lightingBuilder?.GiAtlasHeight ?? 0;
     internal RayTracingSceneCache? RayTracingScene { get; private set; }
+    /// <summary>
+    /// Gets how the ray-tracing scene represented the render scene in the latest frame that traced rays, or the default
+    /// value when no ray effect is active.
+    /// </summary>
+    public Rays.RaySceneDiagnostics RayScene => RayTracingScene?.Diagnostics ?? default;
+    internal Dispatch.FrameObjectUploader? FrameObjects => _resources.Draws?.FrameUploader;
     internal bool PackReflectionRoughness { get; set; }
     internal GpuResourceUploader Uploader => _uploader;
 

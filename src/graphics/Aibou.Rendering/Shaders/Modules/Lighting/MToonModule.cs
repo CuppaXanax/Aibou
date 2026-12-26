@@ -32,6 +32,22 @@ internal static partial class MToonModule
     private const uint ToonSubsurfaceMode = 2u;
     private const uint ToonSubsurfaceProfileMode = 3u;
 
+    /// <summary>The per-invocation draw flag that marks a ray-traced surface as visible in the camera depth buffers.</summary>
+    internal const uint CameraSurfaceFlag = 1u << 31;
+
+    // The depth buffers describe the camera view, so surfaces found by secondary rays use the geometric rim instead.
+    private static bool HasScreenSpaceDepth()
+    {
+        if (ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
+        {
+            return (drawConst.DrawFlags & CameraSurfaceFlag) != 0u;
+        }
+        else
+        {
+            return true;
+        }
+    }
+
     /// <summary>
     /// Returns the <c>MaterialToonLighting</c> mode stored in the draw flags.
     /// </summary>
@@ -110,7 +126,7 @@ internal static partial class MToonModule
         float litFactor = Smoothstep(shift - (1.0f - toony), shift + (1.0f - toony), nDotL) * shadowFactor;
         Float3 radiance = frameConst.LightColor.xyz * frameConst.LightColor.w;
         float hairShadow = 1.0f;
-        if ((drawConst.DrawFlags & ReceiveHairShadowFlag) != 0u &&
+        if ((drawConst.DrawFlags & ReceiveHairShadowFlag) != 0u && HasScreenSpaceDepth() &&
             lightingConst.SceneDepthTex.y != InvalidTextureIndex)
         {
             float viewDepth = Max(Dot(si.WorldPos - frameConst.CameraPos.xyz,
@@ -195,7 +211,7 @@ internal static partial class MToonModule
         float rim = Pow(1.0f - nDotV, rimPower);
         if ((drawConst.DrawFlags & CrispRimFlag) != 0u)
         {
-            if (lightingConst.SceneDepthTex.x != InvalidTextureIndex)
+            if (HasScreenSpaceDepth() && lightingConst.SceneDepthTex.x != InvalidTextureIndex)
             {
                 float linearViewDepth = Max(Dot(si.WorldPos - frameConst.CameraPos.xyz,
                     lightingConst.CameraForward.xyz), 0.001f);

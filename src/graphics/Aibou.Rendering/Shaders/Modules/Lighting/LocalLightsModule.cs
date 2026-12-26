@@ -398,21 +398,24 @@ internal static partial class LocalLightsModule
         }
 
         Float3 accum = new Float3(0.0f);
-        if (frameConst.FrameOptions.x > 0.5f &&
-            lightingConst.ClusterBuffers.y != InvalidTextureIndex &&
-            lightingConst.ClusterBuffers.z != InvalidTextureIndex)
+        if (!ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
         {
-            uint ci = ComputeClusterIndex(worldPos);
-            UInt2 grid = lightGrid[ci];
-            uint count = Min(grid.y, MaxLocalLights);
-            for (uint i = 0u; i < count; i++)
+            if (frameConst.FrameOptions.x > 0.5f &&
+                lightingConst.ClusterBuffers.y != InvalidTextureIndex &&
+                lightingConst.ClusterBuffers.z != InvalidTextureIndex)
             {
-                uint li = ReadPackedLightIndex(grid.x, i);
-                accum += EvaluateSingleLocalLightCharacter(
-                    localLights[li], worldPos, n, tangent, v, baseColor, metallic, roughness, layerMask, objectIndex);
-            }
+                uint ci = ComputeClusterIndex(worldPos);
+                UInt2 grid = lightGrid[ci];
+                uint count = Min(grid.y, MaxLocalLights);
+                for (uint i = 0u; i < count; i++)
+                {
+                    uint li = ReadPackedLightIndex(grid.x, i);
+                    accum += EvaluateSingleLocalLightCharacter(
+                        localLights[li], worldPos, n, tangent, v, baseColor, metallic, roughness, layerMask, objectIndex);
+                }
 
-            return accum;
+                return accum;
+            }
         }
 
         uint localCount = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);
@@ -476,22 +479,25 @@ internal static partial class LocalLightsModule
         }
 
         Float3 accum = new Float3(0.0f);
-        if (frameConst.FrameOptions.x > 0.5f &&
-            lightingConst.ClusterBuffers.y != InvalidTextureIndex &&
-            lightingConst.ClusterBuffers.z != InvalidTextureIndex)
+        if (!ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
         {
-            uint ci = ComputeClusterIndex(worldPos);
-            UInt2 grid = lightGrid[ci];
-            uint count = Min(grid.y, MaxLocalLights);
-            for (uint i = 0u; i < count; i++)
+            if (frameConst.FrameOptions.x > 0.5f &&
+                lightingConst.ClusterBuffers.y != InvalidTextureIndex &&
+                lightingConst.ClusterBuffers.z != InvalidTextureIndex)
             {
-                uint li = ReadPackedLightIndex(grid.x, i);
-                accum += EvaluateLocalLightForModel(
-                    localLights[li], worldPos, n, v, baseColor, metallic, roughness,
-                    useLightEvaluator: useLightEvaluator, toonMode: toonMode, shift: shift, toony: toony, objectIndex: objectIndex);
-            }
+                uint ci = ComputeClusterIndex(worldPos);
+                UInt2 grid = lightGrid[ci];
+                uint count = Min(grid.y, MaxLocalLights);
+                for (uint i = 0u; i < count; i++)
+                {
+                    uint li = ReadPackedLightIndex(grid.x, i);
+                    accum += EvaluateLocalLightForModel(
+                        localLights[li], worldPos, n, v, baseColor, metallic, roughness,
+                        useLightEvaluator: useLightEvaluator, toonMode: toonMode, shift: shift, toony: toony, objectIndex: objectIndex);
+                }
 
-            return accum;
+                return accum;
+            }
         }
 
         uint localCount = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);

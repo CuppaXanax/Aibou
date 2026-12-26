@@ -1,12 +1,20 @@
 using Aibou.Shaders;
+using static Aibou.Rendering.Shaders.Modules.BindingsModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.MToonModule;
+using static Aibou.Rendering.Shaders.Modules.RaySurfaceModule;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders;
 
 /// <summary>
 /// Compute shader that traces inline hardware shadow rays against the scene top-level acceleration structure
-/// and attenuates occluded direct sunlight in HDR color.
+/// and removes the direct sunlight of occluded surfaces from HDR color.
 /// </summary>
+/// <remarks>
+/// Only sunlight is removed: the receiver is evaluated with its own material, both occluded and with the shadow-map factor
+/// that raster lighting already applied, and HDR color changes by the difference.
+/// </remarks>
+[ShaderDefine("AIBOU_RAY_SURFACE")]
 [AibouShader("AibouRayTracedShadows", RequiredFeatures = ShaderFeature.RayTracing | ShaderFeature.BindlessResources)]
 internal static partial class RayTracedShadowsShader
 {
@@ -15,28 +23,33 @@ internal static partial class RayTracedShadowsShader
         public Float4x4 InvViewProj;
         public Float4 CameraPosAndBias;
         public Float4 CameraForwardAndMaxDist;
-        public Float4 ToLightAndShadowFactor;
+        public Float4 ToLight;
         public uint NormalDepthIndex;
         public uint HdrColorUavIndex;
         public uint TlasSrvIndex;
         public uint Width;
         public uint Height;
         public float NearPlane;
-        public uint Pad1;
+        public uint RecordIndex;
         public uint IsOrthographic;
+        public uint IndirectColorIndex;
+        public uint Pad0, Pad1, Pad2;
     }
 
     [ConstantBuffer]
-    [ShaderBinding(0, 0)]
+    [ShaderBinding(3, 2, Register = 0)]
     private static ConstantsData Constants;
 
-    [ShaderBinding(1, 0, Space = 1, BindlessIndexField = "Constants.NormalDepthIndex")]
+    [ShaderBinding(3, 3, Space = 1, BindlessIndexField = "Constants.NormalDepthIndex")]
     private static GpuTexture2D<Float4> NormalDepthTexture;
 
-    [ShaderBinding(1, 1, Space = 2, BindlessIndexField = "Constants.HdrColorUavIndex")]
+    [ShaderBinding(3, 6, Space = 1, BindlessIndexField = "Constants.IndirectColorIndex")]
+    private static GpuTexture2D<Float4> IndirectColorTexture;
+
+    [ShaderBinding(3, 4, Space = 2, BindlessIndexField = "Constants.HdrColorUavIndex")]
     private static GpuRwTexture2D<Float4> HdrColorTexture;
 
-    [ShaderBinding(1, 2, Space = 9, BindlessIndexField = "Constants.TlasSrvIndex")]
+    [ShaderBinding(3, 5, Space = 9, BindlessIndexField = "Constants.TlasSrvIndex")]
     private static GpuAccelerationStructure SceneTlas;
 
     /// <summary>Dispatches per-pixel inline shadow ray queries against the scene acceleration structure.</summary>
@@ -61,7 +74,7 @@ internal static partial class RayTracedShadowsShader
         }
 
         Float3 normal = normalDepth.xyz / Sqrt(normalLenSq);
-        Float3 toLight = Constants.ToLightAndShadowFactor.xyz;
+        Float3 toLight = Constants.ToLight.xyz;
         if (Dot(normal, toLight) <= 0.001f)
         {
             return;
@@ -87,13 +100,31 @@ internal static partial class RayTracedShadowsShader
         float maxDist = Constants.CameraForwardAndMaxDist.w;
         Float3 origin = worldPos + normal * bias;
 
-        bool occluded = TraceShadowRay(SceneTlas, origin, toLight, bias, maxDist);
-        if (occluded)
+        float encodedShadow = IndirectColorTexture.Load(new Int3((int)px, (int)py, 0)).w;
+        float rasterShadow = encodedShadow < 0.0f ? Saturate(-encodedShadow - 0.001f) : Saturate(encodedShadow);
+        if (rasterShadow <= 0.0f ||
+            TraceVisibility(SceneTlas, Constants.RecordIndex, origin, toLight, bias, maxDist) > 0.0f)
         {
-            UInt2 coord = new UInt2(px, py);
-            Float4 hdr = HdrColorTexture.Load(coord);
-            float shadowFactor = Constants.ToLightAndShadowFactor.w;
-            HdrColorTexture.Store(coord, new Float4(hdr.xyz * shadowFactor, hdr.w));
+            return;
         }
+
+        // Find the material that raster drew here. Surfaces absent from the ray scene keep their shadow-map result.
+        float viewDistance = isOrthographic ? Length(worldPos - nearPos) : viewDepth / cosAngle;
+        float tolerance = Max(viewDistance * 0.005f, bias * 2.0f);
+        RaySurfaceHit receiver = TraceSurface(SceneTlas, Constants.RecordIndex, isOrthographic ? nearPos : camPos, viewRay,
+            Max(viewDistance - tolerance, 0.0f), viewDistance + tolerance, true, out float receiverDistance);
+        if (receiver.Visible == 0u || ((receiver.Flags >> ShadingModelShift) & 15u) == 2u)
+        {
+            return;
+        }
+
+        drawConst.DrawFlags |= CameraSurfaceFlag;
+        // Keep these as two calls: folded into a loop, the shader compiles but stores nothing on at least one GPU driver.
+        ShadeRaySurface(receiver, rasterShadow, out Float3 lit, out Float3 litIndirect);
+        ShadeRaySurface(receiver, 0.0f, out Float3 shadowed, out Float3 shadowedIndirect);
+        Float3 sunlight = Max(lit - shadowed, new Float3(0.0f)) * (1.0f - RayFog(receiverDistance));
+        UInt2 coord = new UInt2(px, py);
+        Float4 hdr = HdrColorTexture.Load(coord);
+        HdrColorTexture.Store(coord, new Float4(Max(hdr.xyz - sunlight, new Float3(0.0f)), hdr.w));
     }
 }

@@ -1,54 +1,60 @@
 using Aibou.Shaders;
+using static Aibou.Rendering.Shaders.Modules.RaySurfaceModule;
 using static Aibou.Rendering.Shaders.Modules.ReflectionWeights;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders;
 
+[ShaderDefine("AIBOU_RAY_SURFACE")]
 [AibouShader("AibouReflectionTrace", RequiredFeatures = ShaderFeature.BindlessResources)]
 internal static partial class HybridReflectionTraceShader
 {
     internal struct ConstantsData
     {
         public uint Width, Height, DataIndex, DepthIndex;
-        public uint HdrIndex, OutputIndex, ProbeCount, MaterialOffset;
-        public uint TlasIndex, HasRays;
+        public uint HdrIndex, OutputIndex, ProbeCount, RecordIndex;
+        public uint TlasIndex, HasRays, SunShadows;
         public float Thickness, Bias;
+        public uint Pad0, Pad1, Pad2;
     }
 
     [ConstantBuffer]
-    [ShaderBinding(0, 0)]
+    [ShaderBinding(3, 2, Register = 0)]
     private static ConstantsData Constants;
 
-    [ShaderBinding(1, 0, Space = 4, BindlessIndexField = "Constants.DataIndex")]
-    private static GpuStructuredBuffer<Float4> Data;
+    [ShaderBinding(3, 3, Space = 8, BindlessIndexField = "Constants.DataIndex")]
+    private static GpuStructuredBuffer<float> Data;
 
-    [ShaderBinding(1, 1, Space = 1, BindlessIndexField = "Constants.DepthIndex")]
+    [ShaderBinding(3, 4, Space = 1, BindlessIndexField = "Constants.DepthIndex")]
     private static GpuTexture2D<Float4> NormalDepth;
 
-    [ShaderBinding(1, 2, Space = 1, BindlessIndexField = "Constants.HdrIndex")]
+    [ShaderBinding(3, 5, Space = 1, BindlessIndexField = "Constants.HdrIndex")]
     private static GpuTexture2D<Float4> Hdr;
 
-    [ShaderBinding(1, 3, Space = 2, BindlessIndexField = "Constants.OutputIndex")]
+    [ShaderBinding(3, 6, Space = 2, BindlessIndexField = "Constants.OutputIndex")]
     private static GpuRwTexture2D<Float4> Output;
 
     [IfDefined("AIBOU_RAY_QUERY")]
-    [ShaderBinding(1, 4, Space = 9, BindlessIndexField = "Constants.TlasIndex")]
+    [ShaderBinding(3, 7, Space = 9, BindlessIndexField = "Constants.TlasIndex")]
     private static GpuAccelerationStructure SceneTlas;
 
+    private static Float4 DataVector(uint index) => new Float4(
+        Data[index * 4u], Data[index * 4u + 1u], Data[index * 4u + 2u], Data[index * 4u + 3u]);
+
     private static Float4 TransformPoint(Float4 p, uint offset) =>
-        new Float4(Dot(p, Data[offset]), Dot(p, Data[offset + 1u]), Dot(p, Data[offset + 2u]), Dot(p, Data[offset + 3u]));
+        new Float4(Dot(p, DataVector(offset)), Dot(p, DataVector(offset + 1u)), Dot(p, DataVector(offset + 2u)), Dot(p, DataVector(offset + 3u)));
 
     private static Float3 Environment(Float3 position, Float3 direction, float roughness)
     {
         float up = 0.5f + 0.5f * direction.y * (1.0f - roughness);
-        Float3 sky = Lerp(Data[10u].xyz, Data[11u].xyz, up);
+        Float3 sky = Lerp(DataVector(10u).xyz, DataVector(11u).xyz, up);
         Float3 local = new Float3(0.0f);
         float total = 0.0f;
         for (uint i = 0u; i < Constants.ProbeCount; i++)
         {
             uint index = 12u + 3u * i;
-            float influence = ProbeWeight(position, Data[index]);
-            local += Lerp(Data[index + 1u].xyz, Data[index + 2u].xyz, up) * influence;
+            float influence = ProbeWeight(position, DataVector(index));
+            local += Lerp(DataVector(index + 1u).xyz, DataVector(index + 2u).xyz, up) * influence;
             total += influence;
         }
         return Lerp(sky, local / Max(total, 0.0001f), Saturate(total));
@@ -56,8 +62,8 @@ internal static partial class HybridReflectionTraceShader
 
     private static Float4 ScreenTrace(Float3 origin, Float3 direction, Float2 size, float roughness)
     {
-        Float4 camera = Data[8u];
-        Float4 forward = Data[9u];
+        Float4 camera = DataVector(8u);
+        Float4 forward = DataVector(9u);
         float lo = 0.0f;
         float hi = 0.0f;
         Float4 candidate = new Float4(0.0f);
@@ -134,9 +140,9 @@ internal static partial class HybridReflectionTraceShader
         Float4 b = TransformPoint(new Float4(ndc, 0.5f, 1.0f), 0u);
         Float3 start = a.xyz / a.w;
         Float3 ray = Normalize(b.xyz / b.w - start);
-        Float4 camera = Data[8u];
+        Float4 camera = DataVector(8u);
         Float3 eye = camera.w > 0.0f ? start - ray * camera.w : camera.xyz;
-        Float3 position = eye + ray * (surface.w / Max(Dot(ray, Data[9u].xyz), 0.0001f));
+        Float3 position = eye + ray * (surface.w / Max(Dot(ray, DataVector(9u).xyz), 0.0001f));
         Float3 normal = Normalize(surface.xyz);
         Float3 direction = Reflect(ray, normal);
         Float3 origin = position + normal * Constants.Bias;
@@ -152,12 +158,9 @@ internal static partial class HybridReflectionTraceShader
         {
             if (Constants.HasRays != 0u && screen.w < 0.99f && roughness < 0.75f)
             {
-                RayQueryHit hit = TraceClosestHitRay(SceneTlas, origin, direction, Constants.Bias, Data[10u].w);
-                if (hit.Hit)
-                {
-                    Float3 bounce = Data[Constants.MaterialOffset + (hit.InstanceId & 65535u)].xyz;
-                    fallback = Lerp(fallback, bounce, RayConfidence(roughness));
-                }
+                Float4 traced = TraceRadiance(SceneTlas, Constants.RecordIndex, origin, direction,
+                    Constants.Bias, DataVector(10u).w, surface.w, Constants.SunShadows != 0u);
+                fallback = Lerp(fallback, traced.xyz + fallback * traced.w, RayConfidence(roughness));
             }
         }
         Float3 color = Lerp(fallback, screen.xyz, screen.w);

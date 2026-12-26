@@ -101,6 +101,10 @@ internal sealed class FrameObjectUploader : IDisposable
     internal RhiBufferHandle LightGridBuffer => _lightGridBuffer;
     internal RhiBufferHandle ClusterLightIndexBuffer => _clusterLightIndexBuffer;
 
+    private ulong _raySurfaceFrame = ulong.MaxValue;
+    private int _raySurfaceView;
+    private ulong _raySurfaceOffset;
+
     private MaterialRegistry? MaterialRegistry => _renderer.Materials;
     private LightingFrameBuilder LightingBuilder => _renderer.LightingBuilder;
     private ref LightingConstantBlock LightingBlock => ref _renderer.LightingBlock;
@@ -835,6 +839,35 @@ internal sealed class FrameObjectUploader : IDisposable
                 obj.ToonSubsurfaceParams = Vector4.Zero;
                 break;
         }
+    }
+
+    /// <summary>
+    /// Binds the camera constants, lighting constants, and object records that forward surfaces read, for a compute pass
+    /// that shades ray hits in the current view.
+    /// </summary>
+    internal void BindRaySurfaceConstants(RenderGraph.RenderGraphContext ctx)
+    {
+        ref readonly var camera = ref ctx.Scene.Camera;
+        if (_raySurfaceFrame != ctx.FrameIndex || _raySurfaceView != ctx.ViewIndex)
+        {
+            Matrix4x4 viewProjection = Matrix4x4.Transpose(camera.ViewProjectionMatrix);
+            _raySurfaceOffset = UploadViewConstants(BuildViewConstants(
+                in viewProjection,
+                in viewProjection,
+                Matrix4x4.Transpose(ctx.Scene.SunLight.LightViewProjection),
+                camera.Position,
+                in ctx.Scene.SunLight,
+                new Vector4(LightingBuilder.LocalLightCount, 1f, (float)ctx.TotalTimeSeconds, 0f),
+                default,
+                ctx.RenderWidth,
+                ctx.RenderHeight), ctx.ViewIndex >= 0 ? GetViewConstantSlot(ctx.ViewIndex, 3, 0) : -1);
+            _raySurfaceFrame = ctx.FrameIndex;
+            _raySurfaceView = ctx.ViewIndex;
+        }
+
+        ctx.CommandList.SetConstantBuffer(1, CurrentFrameCb, _raySurfaceOffset);
+        ctx.CommandList.SetConstantBuffer(RootSlots.LightingCb, LightingConstantBuffer, LightingConstantBufferOffset);
+        ctx.CommandList.SetShaderResourceBuffer(RootSlots.ObjectData, CurrentObjectBuffer);
     }
 
     internal ulong UploadViewConstants(in FrameConstantBlock fcb, int stableViewSlot = -1)

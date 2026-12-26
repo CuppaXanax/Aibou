@@ -20,7 +20,8 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
     private RenderGraphResourceId _hdrColor;
     private IRhiDevice? _device;
     private RhiPipelineHandle _pipeline;
-    private readonly uint[] _rootConstScratch = new uint[40];
+    private const int RootConstantCount = 36;
+    private readonly uint[] _rootConstScratch = new uint[RootConstantCount];
 
     /// <inheritdoc />
     public string Name => "RayTracedReflectionsPass";
@@ -38,6 +39,7 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
         _hdrColor = builder.FindTexture("HdrColor");
         builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
         builder.UseTexture(_hdrColor, RhiResourceState.UnorderedAccess);
+        RaySurfaceInputs.Declare(builder, options);
     }
 
     /// <inheritdoc />
@@ -87,8 +89,6 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
             return;
         }
 
-        Vector3 lightDir = ctx.Scene.SunLight.Direction;
-        Vector3 toSun = lightDir.LengthSquared() > 1e-6f ? Vector3.Normalize(-lightDir) : Vector3.UnitY;
         Vector3 camForward = cam.Target - cam.Position;
         camForward = camForward.LengthSquared() > 1e-6f ? Vector3.Normalize(camForward) : -Vector3.UnitZ;
 
@@ -102,8 +102,9 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
             InvViewProj = Matrix4x4.Transpose(invViewProj),
             CameraPosAndBias = new Vector4(cam.Position, MathF.Max(0.001f, options.RtShadowBias)),
             CameraForwardAndMaxDist = new Vector4(camForward, MathF.Max(0.1f, options.RtShadowMaxDistance)),
-            SkyZenithAndIntensity = new Vector4(0.18f, 0.38f, 0.72f, Math.Clamp(options.RtReflectionIntensity, 0f, 1f)),
-            ToSunAndSunIntensity = new Vector4(toSun, MathF.Max(0f, ctx.Scene.SunLight.Intensity)),
+            Intensity = Math.Clamp(options.RtReflectionIntensity, 0f, 1f),
+            SunShadows = ctx.Scene.SunLight.CastsShadows ? 1u : 0u,
+            RecordIndex = rtCache.RecordSrvIndex,
             NormalDepthIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
             HdrColorUavIndex = ctx.Renderer.RhiDevice.GetBindlessUavIndex(hdrColor).Index,
             TlasSrvIndex = rtCache.TlasSrvIndex,
@@ -117,6 +118,7 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
         cmd.SetPipeline(_pipeline);
         MemoryMarshal.Cast<RayTracedReflectionsRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
         cmd.SetRootConstants(0, _rootConstScratch);
+        ctx.Renderer.FrameObjects!.BindRaySurfaceConstants(ctx);
         cmd.Dispatch((width + GroupSize - 1u) / GroupSize, (height + GroupSize - 1u) / GroupSize, 1u);
     }
 

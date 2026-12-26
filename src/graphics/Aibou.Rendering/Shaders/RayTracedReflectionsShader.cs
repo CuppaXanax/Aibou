@@ -1,4 +1,5 @@
 using Aibou.Shaders;
+using static Aibou.Rendering.Shaders.Modules.RaySurfaceModule;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders;
@@ -7,6 +8,7 @@ namespace Aibou.Rendering.Shaders;
 /// Compute shader that traces inline closest-hit hardware reflection rays against the scene acceleration structure
 /// and composites Fresnel-attenuated reflections into HDR color.
 /// </summary>
+[ShaderDefine("AIBOU_RAY_SURFACE")]
 [AibouShader("AibouRayTracedReflections", RequiredFeatures = ShaderFeature.RayTracing | ShaderFeature.BindlessResources)]
 internal static partial class RayTracedReflectionsShader
 {
@@ -15,29 +17,30 @@ internal static partial class RayTracedReflectionsShader
         public Float4x4 InvViewProj;
         public Float4 CameraPosAndBias;
         public Float4 CameraForwardAndMaxDist;
-        public Float4 SkyZenithAndIntensity;
-        public Float4 ToSunAndSunIntensity;
         public uint NormalDepthIndex;
         public uint HdrColorUavIndex;
         public uint TlasSrvIndex;
         public uint Width;
         public uint Height;
         public float NearPlane;
-        public uint Pad1;
+        public uint RecordIndex;
         public uint IsOrthographic;
+        public uint SunShadows;
+        public float Intensity;
+        public uint Pad0, Pad1;
     }
 
     [ConstantBuffer]
-    [ShaderBinding(0, 0)]
+    [ShaderBinding(3, 2, Register = 0)]
     private static ConstantsData Constants;
 
-    [ShaderBinding(1, 0, Space = 1, BindlessIndexField = "Constants.NormalDepthIndex")]
+    [ShaderBinding(3, 3, Space = 1, BindlessIndexField = "Constants.NormalDepthIndex")]
     private static GpuTexture2D<Float4> NormalDepthTexture;
 
-    [ShaderBinding(1, 1, Space = 2, BindlessIndexField = "Constants.HdrColorUavIndex")]
+    [ShaderBinding(3, 4, Space = 2, BindlessIndexField = "Constants.HdrColorUavIndex")]
     private static GpuRwTexture2D<Float4> HdrColorTexture;
 
-    [ShaderBinding(1, 2, Space = 9, BindlessIndexField = "Constants.TlasSrvIndex")]
+    [ShaderBinding(3, 5, Space = 9, BindlessIndexField = "Constants.TlasSrvIndex")]
     private static GpuAccelerationStructure SceneTlas;
 
     /// <summary>Dispatches per-pixel inline closest-hit reflection queries against the scene acceleration structure.</summary>
@@ -53,7 +56,7 @@ internal static partial class RayTracedReflectionsShader
             return;
         }
 
-        float intensity = Constants.SkyZenithAndIntensity.w;
+        float intensity = Constants.Intensity;
         if (intensity <= 0.001f)
         {
             return;
@@ -93,27 +96,12 @@ internal static partial class RayTracedReflectionsShader
         float maxDist = Constants.CameraForwardAndMaxDist.w;
         Float3 origin = worldPos + normal * bias;
 
-        RayQueryHit hit = TraceClosestHitRay(SceneTlas, origin, reflDir, bias, maxDist);
-
-        Float3 reflColor;
-        if (hit.Hit)
-        {
-            float distFade = 1.0f / (1.0f + hit.Distance * 0.08f);
-            float baryShade = 0.65f + 0.35f * Saturate(hit.Barycentrics.x + hit.Barycentrics.y);
-            Float3 baseBounce = new Float3(0.45f, 0.48f, 0.52f) * (distFade * baryShade);
-            reflColor = baseBounce * Max(Constants.ToSunAndSunIntensity.w * 0.4f, 0.35f);
-        }
-        else
-        {
-            float up = Saturate(reflDir.y * 0.5f + 0.5f);
-            Float3 horizon = new Float3(0.65f, 0.72f, 0.80f);
-            Float3 zenith = Constants.SkyZenithAndIntensity.xyz;
-            float sunLobe = Pow(Saturate(Dot(reflDir, Constants.ToSunAndSunIntensity.xyz)), 32.0f) * Constants.ToSunAndSunIntensity.w * 0.35f;
-            reflColor = Lerp(horizon, zenith, up) + new Float3(sunLobe, sunLobe * 0.95f, sunLobe * 0.85f);
-        }
-
+        // Rays that leave the scene keep the environment reflection that raster lighting already added.
+        Float4 traced = TraceRadiance(
+            SceneTlas, Constants.RecordIndex, origin, reflDir, bias, maxDist, viewDepth, Constants.SunShadows != 0u);
         UInt2 coord = new UInt2(px, py);
         Float4 hdr = HdrColorTexture.Load(coord);
+        Float3 reflColor = Min(traced.xyz, new Float3(65504.0f)) + hdr.xyz * traced.w;
         float weight = Saturate(fresnel * intensity);
         HdrColorTexture.Store(coord, new Float4(Lerp(hdr.xyz, reflColor, weight), hdr.w));
     }

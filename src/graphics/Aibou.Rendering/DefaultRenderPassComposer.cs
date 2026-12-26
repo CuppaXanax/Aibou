@@ -120,7 +120,7 @@ internal static class DefaultRenderPassComposer
             }
             if (plan.Contains(RendererPassFlags.HybridReflections))
             {
-                recipe.Add(new HybridReflectionTracePass(plan.Contains(RendererPassFlags.HybridReflectionRays)));
+                recipe.Add(new HybridReflectionTracePass(options, plan.Contains(RendererPassFlags.HybridReflectionRays)));
                 recipe.Add(new HybridReflectionResolvePass());
             }
             if (plan.Contains(RendererPassFlags.EdgeOutline))

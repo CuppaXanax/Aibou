@@ -309,6 +309,20 @@ namespace Aibou.Shaders.Generator
                 output.Raw("#pragma once");
             }
 
+            if (IsHlsl)
+            {
+                foreach (AttributeData attribute in Context.ShaderClass.GetAttributes())
+                {
+                    if (attribute.AttributeClass is { Name: "ShaderDefineAttribute" } define && TranslationContext.IsInShadersNamespace(define)
+                        && attribute.ConstructorArguments.Length > 0 && attribute.ConstructorArguments[0].Value is string { Length: > 0 } symbol)
+                    {
+                        output.Raw("#ifndef " + symbol);
+                        output.Raw("#define " + symbol + " 1");
+                        output.Raw("#endif");
+                    }
+                }
+            }
+
             var leadingDirectives = new List<string>();
             var trailingDirectives = new List<string>();
             foreach (AttributeData attribute in Context.ShaderClass.GetAttributes())
@@ -862,6 +876,10 @@ namespace Aibou.Shaders.Generator
                     string hlslIndex = ResolveBindlessIndexExpression(field, spec.BindlessIndexField!, location, requestCbuffers: false);
                     return new GlobalInfo(GlobalKind.Resource, tableName + "[NonUniformResourceIndex(" + hlslIndex + ")]", type);
                 }
+                else if (IsHlsl && type.Kind == ShaderTypeKind.Bindless)
+                {
+                    return new GlobalInfo(GlobalKind.Resource, BindlessTableName(type.Element!, spec.Space, location, out _, out _), type);
+                }
                 else if (IsHlsl && type.Kind is ShaderTypeKind.Sampler or ShaderTypeKind.ComparisonSampler)
                 {
                     string canonical = CanonicalExternalHlslSamplerName(field, spec);
@@ -926,6 +944,15 @@ namespace Aibou.Shaders.Generator
             if (IsHlsl)
             {
                 string register = HlslRegister(field, "b");
+                AttributeData? privateWhen = TranslationContext.GetAttribute(field, "PrivateWhenDefinedAttribute");
+                string privateSymbol = privateWhen?.ConstructorArguments.Length > 0
+                    ? privateWhen.ConstructorArguments[0].Value as string ?? string.Empty : string.Empty;
+                var privateMembers = new SourceWriter();
+                if (privateSymbol.Length > 0)
+                {
+                    writer.Raw("#ifndef " + privateSymbol);
+                }
+
                 writer.Line("cbuffer " + MemberName(field, type.Symbol.Name) + register);
                 writer.Line("{");
                 writer.Indent++;
@@ -934,11 +961,20 @@ namespace Aibou.Shaders.Generator
                     Location? memberLocation = member.Locations.FirstOrDefault() ?? location;
                     string memberName = MemberName(field, member.Name);
                     info.Members[member.OriginalDefinition] = memberName;
-                    writer.Line(FieldDeclaration(member, Context.Classify(member.Type), memberName, memberLocation) + ";");
+                    string declaration = FieldDeclaration(member, Context.Classify(member.Type), memberName, memberLocation) + ";";
+                    writer.Line(declaration);
+                    privateMembers.Line("static " + declaration);
                 }
 
                 writer.Indent--;
                 writer.Line("};");
+                if (privateSymbol.Length > 0)
+                {
+                    writer.Raw("#else");
+                    writer.Append(privateMembers);
+                    writer.Raw("#endif");
+                }
+
                 writer.Line(string.Empty);
             }
             else
@@ -981,6 +1017,11 @@ namespace Aibou.Shaders.Generator
             bool hasBinding = TryGetShaderBinding(field, out ShaderBindingSpec spec);
             if (IsHlsl)
             {
+                if (hasBinding && type.Kind == ShaderTypeKind.Bindless)
+                {
+                    return new GlobalInfo(GlobalKind.Resource, EnsureBindlessTable(resource, spec.Space, location), type);
+                }
+
                 if (hasBinding && !string.IsNullOrEmpty(spec.BindlessIndexField))
                 {
                     string tableName = EnsureBindlessTable(resource, spec.Space, location);
@@ -1385,7 +1426,12 @@ namespace Aibou.Shaders.Generator
 
             _bindlessTables[(hlslElementType, bindlessSpace)] = tableName;
             string registerPrefix = resource.Kind is ShaderTypeKind.RwStructuredBuffer or ShaderTypeKind.RwTexture2D ? "u" : "t";
+            // Included modules can declare the same table, so the declaration is guarded.
+            string guard = "AIBOU_TABLE_" + tableName;
+            _globals.Raw("#ifndef " + guard);
+            _globals.Raw("#define " + guard);
             _globals.Line(hlslElementType + " " + tableName + "[] : register(" + registerPrefix + "0, space" + bindlessSpace.ToString(CultureInfo.InvariantCulture) + ");");
+            _globals.Raw("#endif");
             return tableName;
         }
 

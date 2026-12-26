@@ -2913,3 +2913,27 @@ Aibou.Rendering.RendererQualitySelection.UnmetBudgetReasons.get -> System.Collec
 Aibou.Rendering.RendererQualitySelection.Preset.get -> Aibou.Rendering.RendererQualityPreset
 Aibou.Rendering.RendererSubsystem.EffectiveCapabilities.get -> Aibou.Rhi.RhiDeviceCapabilities
 Aibou.Rendering.RendererSubsystem.QualitySelection.get -> Aibou.Rendering.RendererQualitySelection!
+Aibou.Rendering.RendererSubsystem.RayScene.get -> Aibou.Rendering.Rays.RaySceneDiagnostics
+Aibou.Rendering.Rays.RaySceneDiagnostics
+Aibou.Rendering.Rays.RaySceneDiagnostics.RaySceneDiagnostics() -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.IsExact.get -> bool
+Aibou.Rendering.Rays.RaySceneDiagnostics.Instances.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.Instances.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.Triangles.get -> long
+Aibou.Rendering.Rays.RaySceneDiagnostics.Triangles.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.OmittedMeshUnavailable.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.OmittedMeshUnavailable.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.OmittedAccelerationStructureUnavailable.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.OmittedAccelerationStructureUnavailable.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.RestPoseInstances.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.RestPoseInstances.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.ApproximatedSurfaces.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.ApproximatedSurfaces.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.IgnoredVertexModifiers.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.IgnoredVertexModifiers.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.CoarseVirtualGeometry.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.CoarseVirtualGeometry.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.RefitCount.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.RefitCount.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.BuildCount.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.BuildCount.init -> void

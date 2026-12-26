@@ -2251,6 +2251,12 @@ Aibou.Shaders.ShaderExternAttribute
 Aibou.Shaders.ShaderExternAttribute.HlslName.get -> string?
 Aibou.Shaders.ShaderExternAttribute.ShaderExternAttribute(string? hlslName, string? wgslName) -> void
 Aibou.Shaders.ShaderExternAttribute.WgslName.get -> string?
+Aibou.Shaders.PrivateWhenDefinedAttribute
+Aibou.Shaders.PrivateWhenDefinedAttribute.PrivateWhenDefinedAttribute(string! symbol) -> void
+Aibou.Shaders.PrivateWhenDefinedAttribute.Symbol.get -> string!
+Aibou.Shaders.ShaderDefineAttribute
+Aibou.Shaders.ShaderDefineAttribute.ShaderDefineAttribute(string! symbol) -> void
+Aibou.Shaders.ShaderDefineAttribute.Symbol.get -> string!
 Aibou.Shaders.ShaderIncludeAttribute
 Aibou.Shaders.ShaderIncludeAttribute.IsSystem.get -> bool
 Aibou.Shaders.ShaderIncludeAttribute.IsSystem.set -> void

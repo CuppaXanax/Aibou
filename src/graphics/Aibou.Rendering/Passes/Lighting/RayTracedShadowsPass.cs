@@ -15,13 +15,14 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
     public RenderPassScope Scope => RenderPassScope.PerView;
 
     private const uint GroupSize = 8u;
-    private const float ShadowAttenuationFactor = 0.25f;
 
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _hdrColor;
+    private RenderGraphResourceId _indirectColor;
     private IRhiDevice? _device;
     private RhiPipelineHandle _pipeline;
-    private readonly uint[] _rootConstScratch = new uint[36];
+    private const int RootConstantCount = 40;
+    private readonly uint[] _rootConstScratch = new uint[RootConstantCount];
 
     /// <inheritdoc />
     public string Name => "RayTracedShadowsPass";
@@ -38,7 +39,11 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
         _normalDepth = builder.FindTexture("NormalDepth");
         _hdrColor = builder.FindTexture("HdrColor");
         builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
+        _indirectColor = builder.FindTexture("IndirectColor");
         builder.UseTexture(_hdrColor, RhiResourceState.UnorderedAccess);
+        builder.UseTexture(_indirectColor, RhiResourceState.ShaderResource);
+        RaySurfaceInputs.Declare(builder, options);
+        RaySurfaceInputs.Use(builder, "HairShadowMask");
     }
 
     /// <inheritdoc />
@@ -108,10 +113,12 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
             InvViewProj = Matrix4x4.Transpose(invViewProj),
             CameraPosAndBias = new Vector4(cam.Position, MathF.Max(0.001f, options.RtShadowBias)),
             CameraForwardAndMaxDist = new Vector4(camForward, MathF.Max(0.1f, options.RtShadowMaxDistance)),
-            ToLightAndShadowFactor = new Vector4(toLight, ShadowAttenuationFactor),
+            ToLight = new Vector4(toLight, 0f),
             NormalDepthIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
             HdrColorUavIndex = ctx.Renderer.RhiDevice.GetBindlessUavIndex(hdrColor).Index,
             TlasSrvIndex = rtCache.TlasSrvIndex,
+            RecordIndex = rtCache.RecordSrvIndex,
+            IndirectColorIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(ctx.GetTexture(_indirectColor)).Index,
             Width = width,
             Height = height,
             NearPlane = cam.NearPlane,
@@ -122,6 +129,7 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
         cmd.SetPipeline(_pipeline);
         MemoryMarshal.Cast<RayTracedShadowsRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
         cmd.SetRootConstants(0, _rootConstScratch);
+        ctx.Renderer.FrameObjects!.BindRaySurfaceConstants(ctx);
         cmd.Dispatch((width + GroupSize - 1u) / GroupSize, (height + GroupSize - 1u) / GroupSize, 1u);
     }
 

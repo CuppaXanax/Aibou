@@ -53,7 +53,7 @@ public sealed partial class TestCategoryGuardrailTests
                 string text = File.ReadAllText(file);
                 return TestMethodPattern().IsMatch(text)
                     && GpuDevicePattern().IsMatch(text)
-                    && !text.Contains("TestCategory.Gpu", StringComparison.Ordinal);
+                    && !DeclaresGpuCategory(file, text);
             })
             .Select(file => Relative(root, file))
             .ToList();
@@ -61,6 +61,17 @@ public sealed partial class TestCategoryGuardrailTests
         Assert.True(offenders.Count == 0,
             "Tests that create a D3D12 or Vulkan device need [Trait(TestCategory.Name, TestCategory.Gpu)] on the class or method:"
             + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    /// <summary>A partial class declares its category once, in the file named after the class.</summary>
+    private static bool DeclaresGpuCategory(string file, string text)
+    {
+        const string category = "TestCategory.Gpu";
+        string primary = Path.Combine(Path.GetDirectoryName(file)!, Path.GetFileName(file).Split('.')[0] + ".cs");
+        return text.Contains(category, StringComparison.Ordinal)
+            || (text.Contains(" partial class ", StringComparison.Ordinal)
+                && File.Exists(primary)
+                && File.ReadAllText(primary).Contains(category, StringComparison.Ordinal));
     }
 
     private static IEnumerable<string> EnumerateTestSources(string root)
@@ -108,6 +119,6 @@ public sealed partial class TestCategoryGuardrailTests
     [GeneratedRegex(@"\[\s*(Fact|Theory)\b", RegexOptions.CultureInvariant)]
     private static partial Regex TestMethodPattern();
 
-    [GeneratedRegex(@"\b(D3D12RhiDevice|VulkanRhiDevice)\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(D3D12RhiDevice|VulkanRhiDevice)\b(?!\.GetOutputModePreference\b)", RegexOptions.CultureInvariant)]
     private static partial Regex GpuDevicePattern();
 }

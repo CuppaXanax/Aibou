@@ -401,6 +401,52 @@ public sealed class ShaderGeneratorTests
     }
 
     [Fact]
+    public void RayHitDefines_TurnDrawConstantsPrivateAndShareBindlessTables()
+    {
+        GeneratorRun run = Run("""
+            [ShaderDefine("RAY_HITS")]
+            [AibouShader(Name = "Hits")]
+            internal static partial class HitsShader
+            {
+                [ConstantBuffer]
+                [PrivateWhenDefined("RAY_HITS")]
+                [ShaderBinding(0, 0)]
+                private static DrawParams Draw;
+
+                [ShaderBinding(1, 0, Space = 6)]
+                private static GpuBindlessArray<GpuStructuredBuffer<uint>> Words;
+
+                [ShaderEntry(ShaderStageKind.Pixel)]
+                [return: SvTarget]
+                public static Float4 MainPS(PSIn position)
+                {
+                    Draw.Index = Words[ShaderMath.NonUniform(2u)][1u];
+                    return new Float4(Draw.Index);
+                }
+
+                internal struct DrawParams
+                {
+                    public uint Index;
+                    public uint Pad0;
+                    public uint Pad1;
+                    public uint Pad2;
+                }
+            }
+            """);
+
+        string hlsl = run.Const("Hlsl").Replace("\r\n", "\n", StringComparison.Ordinal);
+        Assert.Contains("#ifndef RAY_HITS\n#define RAY_HITS 1\n#endif", hlsl);
+        int buffer = hlsl.IndexOf("cbuffer ", StringComparison.Ordinal);
+        int guard = hlsl.LastIndexOf("#ifndef RAY_HITS", buffer, StringComparison.Ordinal);
+        int fallback = hlsl.IndexOf("#else", buffer, StringComparison.Ordinal);
+        int privateIndex = hlsl.IndexOf("static uint Index;", StringComparison.Ordinal);
+        Assert.True(guard >= 0 && guard < buffer && buffer < fallback && fallback < privateIndex, hlsl);
+        Assert.Contains("StructuredBuffer<uint> ", hlsl);
+        Assert.Contains("[] : register(t0, space6);", hlsl);
+        Assert.Contains("[NonUniformResourceIndex(2u)][1u]", hlsl);
+    }
+
+    [Fact]
     public void WgslLowerings_TernarySwizzleWriteAndImplicitConversions()
     {
         GeneratorRun run = Run("""

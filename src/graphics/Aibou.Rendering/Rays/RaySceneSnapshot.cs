@@ -259,7 +259,7 @@ public sealed class RaySceneSnapshot
             string.Equals(template, "Aibou/Unlit", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsStockShader(ShaderAsset shader) =>
+    internal static bool IsStockShader(ShaderAsset shader) =>
         string.Equals(shader.Name, "Aibou/Standard", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(shader.Name, "Aibou/MToon", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(shader.Name, "Aibou/Unlit", StringComparison.OrdinalIgnoreCase);
