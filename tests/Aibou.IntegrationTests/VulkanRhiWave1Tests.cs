@@ -10,6 +10,30 @@ namespace Aibou.IntegrationTests;
 public sealed class VulkanRhiWave1Tests
 {
     [Fact]
+    public void VulkanPortraitReadbackPreservesBothMotionChannelsAndRejectsShortHdrStorage()
+    {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("Vulkan runtime or SPIR-V compiler unavailable.");
+        }
+
+        using var device = new VulkanRhiDevice(new VulkanRhiOptions { EnableValidation = true });
+        const RhiTextureUsage usage = RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst;
+        var motion = device.CreateTexture(new RhiTextureDesc(2, 1, RhiFormat.R16G16_Float, usage));
+        var hdr = device.CreateTexture(new RhiTextureDesc(2, 1, RhiFormat.R16G16B16A16_Float, usage));
+        byte[] values = [0, 60, 0, 188, 0, 56, 0, 184];
+        device.UploadTexture2D(motion, values, 2, 1);
+        device.BeginFrame();
+        device.EndFrame();
+
+        byte[] result = new byte[values.Length];
+        Assert.False(device.TryReadbackTexture2D(hdr, result, out _, out _));
+        Assert.True(device.TryReadbackTexture2D(motion, result, out _, out _));
+        Assert.Equal(values, result);
+        Assert.Equal(0, device.ValidationErrorCount);
+    }
+
+    [Fact]
     public void VulkanRejectsAttachmentCapacityOverflow()
     {
         if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)

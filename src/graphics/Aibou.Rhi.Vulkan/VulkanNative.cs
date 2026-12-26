@@ -87,6 +87,7 @@ internal sealed unsafe partial class VulkanNative : IDisposable
     internal const uint StructureQueryPoolCreateInfo = 11;
 
     internal const int Success = 0;
+    internal const int ErrorDeviceLost = -4;
     internal const uint QueueGraphics = 1;
     internal const uint QueueCompute = 2;
     internal const uint MemoryDeviceLocal = 1;
