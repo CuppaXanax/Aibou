@@ -136,7 +136,12 @@ internal static class DefaultRenderPassComposer
 
             if (plan.Contains(RendererPassFlags.Taa))
             {
-                recipe.Add(new TaaPass());
+                var extension = options.ReconstructionExtension;
+                IRenderPass reconstructionPass = extension is not null && extension.IsSupported(device)
+                    ? extension.CreatePass(options) ??
+                        throw new InvalidOperationException("A supported reconstruction extension returned no render pass.")
+                    : new TaaPass();
+                recipe.Add(reconstructionPass);
             }
 
             if (plan.Contains(RendererPassFlags.DepthOfField))

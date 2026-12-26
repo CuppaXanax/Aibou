@@ -4,6 +4,7 @@ using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
+using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.Shaders;
 using Aibou.UnitTests;
 using Xunit;
@@ -66,6 +67,14 @@ public sealed class CinematicPostE2ETests
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<ContentManager>();
 
+        var baseLook = PostProcessProfile.CreateAgXStudio();
+        baseLook.ApplyTo(renderer.Scene);
+        var animatedLook = new PostProcessCameraOverride
+        {
+            Profile = PostProcessProfile.CreateHorror(),
+            Weight = 0f
+        };
+        renderer.Scene.PostProcessCameraOverrides[0] = animatedLook;
         renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 1.5f, 4.0f), new Vector3(0f, 0.3f, 0f));
         renderer.Scene.BloomIntensity = 0.25f;
 
@@ -109,7 +118,17 @@ public sealed class CinematicPostE2ETests
         Assert.Contains(renderer.RenderGraphPasses, p => p.Name == "BloomPass");
         Assert.DoesNotContain(renderer.RenderGraphPasses, p => p.Name == "FxaaPass");
 
-        byte[] image = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out uint height);
+        byte[] baseLookImage = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out uint height);
+        animatedLook.Weight = 0.5f;
+        host.RunFrames(3);
+        byte[] transitionImage = MaterialShaderE2ETests.ReadBackbuffer(host, out _, out _);
+        animatedLook.Weight = 1f;
+        host.RunFrames(3);
+        byte[] image = MaterialShaderE2ETests.ReadBackbuffer(host, out _, out _);
+        Assert.False(baseLookImage.AsSpan().SequenceEqual(transitionImage),
+            "A changing camera override should change the native capture.");
+        Assert.False(transitionImage.AsSpan().SequenceEqual(image),
+            "The override transition should continue changing toward the second look.");
         Assert.Equal((uint)MaterialShaderE2ETests.Size, width);
         Assert.Equal((uint)MaterialShaderE2ETests.Size, height);
         Assert.Equal(width * height * 4, (uint)image.Length);

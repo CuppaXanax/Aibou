@@ -21,6 +21,13 @@ public static class PostProcessVolumeBlender
             output.BloomThreshold = baseProfile.BloomThreshold;
             output.VignetteIntensity = baseProfile.VignetteIntensity;
             output.VignetteSmoothness = baseProfile.VignetteSmoothness;
+            output.FilmGrainIntensity = baseProfile.FilmGrainIntensity;
+            output.ChromaticAberration = baseProfile.ChromaticAberration;
+            output.LensDistortion = baseProfile.LensDistortion;
+            output.LensFlareIntensity = baseProfile.LensFlareIntensity;
+            output.LensDirtIntensity = baseProfile.LensDirtIntensity;
+            output.TaaHistoryWeight = baseProfile.TaaHistoryWeight;
+            output.TaaSharpening = baseProfile.TaaSharpening;
             for (int i = 0; i < baseProfile.Materials.Count; i++)
             {
                 output.AddMaterial(baseProfile.Materials[i].Material, baseProfile.Materials[i].Stage,
@@ -37,7 +44,7 @@ public static class PostProcessVolumeBlender
             for (int i = 0; i < volumes.Length; i++)
             {
                 ref readonly PostProcessVolume volume = ref volumes[i];
-                if (volume.Profile is null || (hasPrevious && volume.Priority <= previousPriority))
+                if (!volume.Enabled || volume.Profile is null || (hasPrevious && volume.Priority <= previousPriority))
                 {
                     continue;
                 }
@@ -56,7 +63,7 @@ public static class PostProcessVolumeBlender
             for (int i = 0; i < volumes.Length; i++)
             {
                 ref readonly PostProcessVolume volume = ref volumes[i];
-                if (volume.Priority != nextPriority || volume.Profile is null)
+                if (volume.Priority != nextPriority || !volume.Enabled || volume.Profile is null)
                 {
                     continue;
                 }

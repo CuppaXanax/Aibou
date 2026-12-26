@@ -718,6 +718,16 @@ Aibou.Rendering.RenderScene.VertexSnapResolution -> System.Numerics.Vector2
 Aibou.Rendering.RenderScene.ViewCount -> int
 Aibou.Rendering.RenderScene.VignetteStrength.get -> float
 Aibou.Rendering.RenderScene.VignetteStrength.set -> void
+Aibou.Rendering.RenderScene.PostProcessProfile.get -> Aibou.Rendering.PostProcess.PostProcessProfile?
+Aibou.Rendering.RenderScene.PostProcessProfile.set -> void
+Aibou.Rendering.RenderScene.PostProcessVolumes.get -> System.Collections.Generic.List<Aibou.Rendering.PostProcess.PostProcessVolume>!
+Aibou.Rendering.RenderScene.PostProcessCameraOverrides.get -> Aibou.Rendering.PostProcess.PostProcessCameraOverride?[]!
+Aibou.Rendering.RenderScene.FilmGrainIntensity -> float
+Aibou.Rendering.RenderScene.ChromaticAberration -> float
+Aibou.Rendering.RenderScene.LensDistortion -> float
+Aibou.Rendering.RenderScene.LensFlareIntensity -> float
+Aibou.Rendering.RenderScene.LensDirtIntensity -> float
+Aibou.Rendering.RenderScene.LensDirtTexture -> Aibou.Rhi.RhiTextureHandle
 Aibou.Rendering.RenderStrategy
 Aibou.Rendering.RenderStrategy.Deferred = 1 -> Aibou.Rendering.RenderStrategy
 Aibou.Rendering.RenderStrategy.Forward = 0 -> Aibou.Rendering.RenderStrategy
@@ -1271,11 +1281,27 @@ Aibou.Rendering.PostProcess.PostProcessProfile.VignetteIntensity.get -> float
 Aibou.Rendering.PostProcess.PostProcessProfile.VignetteIntensity.set -> void
 Aibou.Rendering.PostProcess.PostProcessProfile.VignetteSmoothness.get -> float
 Aibou.Rendering.PostProcess.PostProcessProfile.VignetteSmoothness.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.FilmGrainIntensity.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.FilmGrainIntensity.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.ChromaticAberration.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.ChromaticAberration.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.LensDistortion.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.LensDistortion.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.LensFlareIntensity.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.LensFlareIntensity.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.LensDirtIntensity.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.LensDirtIntensity.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.TaaHistoryWeight.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.TaaHistoryWeight.set -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.TaaSharpening.get -> float
+Aibou.Rendering.PostProcess.PostProcessProfile.TaaSharpening.set -> void
 Aibou.Rendering.PostProcess.PostProcessProfile.Materials.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.PostProcess.PostProcessMaterialEntry>!
 Aibou.Rendering.PostProcess.PostProcessProfile.AddMaterial(Aibou.Rendering.Materials.MaterialInstance! material, Aibou.Rendering.PostProcess.PostProcessStage stage, bool enabled = true, float weight = 1) -> void
 Aibou.Rendering.PostProcess.PostProcessProfile.ClearMaterials() -> void
 Aibou.Rendering.PostProcess.PostProcessProfile.ApplyTo(Aibou.Rendering.RenderScene! scene) -> void
 Aibou.Rendering.PostProcess.PostProcessProfile.BlendInto(Aibou.Rendering.PostProcess.PostProcessProfile! destination, Aibou.Rendering.PostProcess.PostProcessProfile! other, float weight) -> void
+Aibou.Rendering.PostProcess.PostProcessProfile.ToJson() -> string!
+static Aibou.Rendering.PostProcess.PostProcessProfile.FromJson(string! json) -> Aibou.Rendering.PostProcess.PostProcessProfile!
 static Aibou.Rendering.PostProcess.PostProcessProfile.CreateNintendo() -> Aibou.Rendering.PostProcess.PostProcessProfile!
 static Aibou.Rendering.PostProcess.PostProcessProfile.CreateAnime() -> Aibou.Rendering.PostProcess.PostProcessProfile!
 static Aibou.Rendering.PostProcess.PostProcessProfile.CreateCinematic() -> Aibou.Rendering.PostProcess.PostProcessProfile!
@@ -1284,14 +1310,29 @@ static Aibou.Rendering.PostProcess.PostProcessProfile.CreateHorror() -> Aibou.Re
 static Aibou.Rendering.PostProcess.PostProcessProfile.CreateDream() -> Aibou.Rendering.PostProcess.PostProcessProfile!
 Aibou.Rendering.PostProcess.PostProcessVolume
 Aibou.Rendering.PostProcess.PostProcessVolume.PostProcessVolume() -> void
-Aibou.Rendering.PostProcess.PostProcessVolume.PostProcessVolume(Aibou.Core.Math.BoundingBox bounds, Aibou.Rendering.PostProcess.PostProcessProfile! profile, float blendDistance = 0, int priority = 0, bool isUnbound = false) -> void
+Aibou.Rendering.PostProcess.PostProcessVolume.PostProcessVolume(Aibou.Core.Math.BoundingBox bounds, Aibou.Rendering.PostProcess.PostProcessProfile! profile, float blendDistance = 0, int priority = 0, bool isUnbound = false, float weight = 1) -> void
 Aibou.Rendering.PostProcess.PostProcessVolume.Bounds -> Aibou.Core.Math.BoundingBox
 Aibou.Rendering.PostProcess.PostProcessVolume.Profile -> Aibou.Rendering.PostProcess.PostProcessProfile!
 Aibou.Rendering.PostProcess.PostProcessVolume.BlendDistance -> float
 Aibou.Rendering.PostProcess.PostProcessVolume.Priority -> int
 Aibou.Rendering.PostProcess.PostProcessVolume.IsUnbound -> bool
+Aibou.Rendering.PostProcess.PostProcessVolume.Enabled -> bool
+Aibou.Rendering.PostProcess.PostProcessVolume.Weight -> float
+Aibou.Rendering.PostProcess.PostProcessCameraOverride
+Aibou.Rendering.PostProcess.PostProcessCameraOverride.PostProcessCameraOverride() -> void
+Aibou.Rendering.PostProcess.PostProcessCameraOverride.Profile.get -> Aibou.Rendering.PostProcess.PostProcessProfile?
+Aibou.Rendering.PostProcess.PostProcessCameraOverride.Profile.set -> void
+Aibou.Rendering.PostProcess.PostProcessCameraOverride.Weight.get -> float
+Aibou.Rendering.PostProcess.PostProcessCameraOverride.Weight.set -> void
+Aibou.Rendering.PostProcess.PostProcessCameraOverride.Enabled.get -> bool
+Aibou.Rendering.PostProcess.PostProcessCameraOverride.Enabled.set -> void
 Aibou.Rendering.PostProcess.PostProcessVolumeBlender
 static Aibou.Rendering.PostProcess.PostProcessVolumeBlender.Evaluate(System.Numerics.Vector3 cameraPos, System.ReadOnlySpan<Aibou.Rendering.PostProcess.PostProcessVolume> volumes, Aibou.Rendering.PostProcess.PostProcessProfile! baseProfile, Aibou.Rendering.PostProcess.PostProcessProfile! output) -> void
+Aibou.Rendering.PostProcess.IPostProcessReconstructionExtension
+Aibou.Rendering.PostProcess.IPostProcessReconstructionExtension.IsSupported(Aibou.Rhi.IRhiDevice! device) -> bool
+Aibou.Rendering.PostProcess.IPostProcessReconstructionExtension.CreatePass(Aibou.Rendering.RendererOptions! options) -> Aibou.Rendering.RenderGraph.IRenderPass!
+Aibou.Rendering.RendererOptions.ReconstructionExtension.get -> Aibou.Rendering.PostProcess.IPostProcessReconstructionExtension?
+Aibou.Rendering.RendererOptions.ReconstructionExtension.set -> void
 Aibou.Rendering.RenderPresentation
 Aibou.Rendering.RenderPresentation.RenderPresentation() -> void
 Aibou.Rendering.RenderPresentation.RenderPresentation(uint outputWidth, uint outputHeight, uint renderWidth, uint renderHeight) -> void

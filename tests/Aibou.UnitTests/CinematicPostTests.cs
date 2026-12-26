@@ -5,6 +5,8 @@ using Aibou.Core.Hosting;
 using Aibou.Platform.Web;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.PostProcess;
+using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
 using Aibou.Rhi.WebGpu;
 using Xunit;
@@ -189,6 +191,7 @@ public sealed class CinematicPostTests
                 o.InternalWidth = 64;
                 o.InternalHeight = 64;
                 o.EnableTaa = true;
+                o.ReconstructionExtension = new UnsupportedReconstructionExtension();
                 o.EnableSky = false;
                 o.EnableSsao = false;
                 o.EnableProbeGi = false;
@@ -202,6 +205,14 @@ public sealed class CinematicPostTests
         var passNames = renderer.RenderGraphPasses.Select(p => p.Name).ToList();
         Assert.Contains("TaaPass", passNames);
         Assert.DoesNotContain(passNames, n => n.StartsWith("IntegerUpscalePass", StringComparison.Ordinal));
+    }
+
+    private sealed class UnsupportedReconstructionExtension : IPostProcessReconstructionExtension
+    {
+        public bool IsSupported(IRhiDevice device) => false;
+
+        public IRenderPass CreatePass(RendererOptions options) =>
+            throw new InvalidOperationException("Unsupported extensions must not create render passes.");
     }
 
     private static void AssertShaderPair(string hlsl, string wgsl, string vsEntry, string psEntry)

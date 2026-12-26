@@ -191,5 +191,11 @@ public sealed class AccessibilityAndLocalizationTests
         Assert.Contains("ColorBlindMode", BuiltInShaders.PostProcessWgsl, StringComparison.Ordinal);
         Assert.Contains("ColorBlindStrength", BuiltInShaders.PostProcessWgsl, StringComparison.Ordinal);
         Assert.Contains("ApplyColorBlindFilter", BuiltInShaders.PostProcessWgsl, StringComparison.Ordinal);
+        Assert.Contains("FilmGrainIntensity", BuiltInShaders.PostProcessHlsl, StringComparison.Ordinal);
+        Assert.Contains("ChromaticAberration", BuiltInShaders.PostProcessHlsl, StringComparison.Ordinal);
+        Assert.Contains("LensDistortion", BuiltInShaders.PostProcessHlsl, StringComparison.Ordinal);
+        Assert.Contains("LensFlareIntensity", BuiltInShaders.PostProcessHlsl, StringComparison.Ordinal);
+        Assert.Contains("ApplyFilmGrain", BuiltInShaders.PostProcessWgsl, StringComparison.Ordinal);
+        Assert.Contains("SamplePostHdr", BuiltInShaders.PostProcessWgsl, StringComparison.Ordinal);
     }
 }

@@ -1,5 +1,6 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.RetroShaderModule;
+using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders.BuiltIn;
 
@@ -22,6 +23,9 @@ internal static partial class PostProcessShader
     [ShaderBinding(1, 8, BindlessIndexField = "Constants.ColorGradingLutIndex")]
     private static GpuTexture2D<Float4> ColorGradingTexture;
 
+    [ShaderBinding(1, 9, BindlessIndexField = "Constants.LensDirtTextureIndex")]
+    private static GpuTexture2D<Float4> LensDirtTexture;
+
     [ShaderBinding(1, 1, Register = 1)]
     private static GpuSampler LinearClamp;
 
@@ -39,7 +43,8 @@ internal static partial class PostProcessShader
     [return: SvTarget]
     public static Float4 PostPS(VSOut input)
     {
-        Float3 hdr = SampleHdr(input.UV);
+        Float3 hdr = SamplePostHdr(input.UV);
+        hdr += SampleLensFlare(input.UV);
         if (Constants.BloomIntensity > 0.0f)
         {
             hdr += BloomTexture.Sample(LinearClamp, input.UV).xyz * Constants.BloomIntensity;
@@ -153,6 +158,7 @@ internal static partial class PostProcessShader
                 output = ApplyOrderedBayer4x4Dither(output, pixel, Constants.RetroDitherLevels);
             }
         }
+        output = ApplyFilmGrain(output, input.UV);
         return new Float4(output, 1.0f);
     }
 
@@ -169,7 +175,8 @@ internal static partial class PostProcessShader
 
     private static Float3 SampleDisplayColor(Float2 uv)
     {
-        Float3 hdr = SampleHdr(uv);
+        Float3 hdr = SamplePostHdr(uv);
+        hdr += SampleLensFlare(uv);
         if (Constants.BloomIntensity > 0.0f)
         {
             hdr += BloomTexture.SampleLevel(LinearClamp, uv, 0.0f).xyz * Constants.BloomIntensity;
@@ -231,6 +238,72 @@ internal static partial class PostProcessShader
     }
 
     private static Float3 SampleHdr(Float2 uv) => HdrTexture.Sample(LinearClamp, uv).xyz;
+
+    private static Float3 SamplePostHdr(Float2 uv)
+    {
+        if ((Constants.Flags & 1u) != 0u)
+        {
+            return SampleHdr(uv);
+        }
+
+        Float2 centered = uv - 0.5f;
+        float radiusSquared = ShaderMath.Dot(centered, centered);
+        Float2 distortedUv = uv + centered * (Constants.LensDistortion * radiusSquared);
+        if (Constants.ChromaticAberration <= 0.0001f)
+        {
+            return SampleHdr(distortedUv);
+        }
+
+        UInt2 dimensions = HdrTexture.GetDimensions();
+        float minDimension = dimensions.x < dimensions.y ? (float)dimensions.x : (float)dimensions.y;
+        Float2 fringe = centered * (Constants.ChromaticAberration /
+            ShaderMath.Max(minDimension, 1.0f));
+        Float3 red = SampleHdr(distortedUv + fringe);
+        Float3 green = SampleHdr(distortedUv);
+        Float3 blue = SampleHdr(distortedUv - fringe);
+        return new Float3(red.x, green.y, blue.z);
+    }
+
+    private static Float3 SampleLensFlare(Float2 uv)
+    {
+        if ((Constants.Flags & 1u) != 0u || Constants.LensFlareIntensity <= 0.0001f)
+        {
+            return new Float3(0.0f, 0.0f, 0.0f);
+        }
+
+        Float3 source = SampleHdr(new Float2(0.5f, 0.5f));
+        float sourceLuminance = ShaderMath.Dot(ShaderMath.Max(source, 0.0f),
+            new Float3(0.2126f, 0.7152f, 0.0722f));
+        Float2 centered = uv - 0.5f;
+        float halo = ShaderMath.Exp2(-ShaderMath.Dot(centered, centered) * 18.0f);
+        float flare = sourceLuminance * Constants.LensFlareIntensity * halo;
+        if (Constants.LensDirtIntensity > 0.0001f)
+        {
+            float dirt = Constants.LensDirtTextureIndex != uint.MaxValue
+                ? LensDirtTexture.Sample(LinearClamp, uv).x
+                : 1.0f;
+            flare *= ShaderMath.Lerp(1.0f, dirt, ShaderMath.Saturate(Constants.LensDirtIntensity));
+        }
+
+        return new Float3(flare, flare, flare);
+    }
+
+    private static Float3 ApplyFilmGrain(Float3 color, Float2 uv)
+    {
+        if ((Constants.Flags & 1u) != 0u || Constants.FilmGrainIntensity <= 0.0001f)
+        {
+            return color;
+        }
+
+        UInt2 dimensions = HdrTexture.GetDimensions();
+        Float2 pixel = uv * new Float2((float)dimensions.x, (float)dimensions.y);
+        float seed = ShaderMath.Dot(pixel + new Float2((float)Constants.FrameIndex * 17.0f),
+            new Float2(12.9898f, 78.233f));
+        float value = Sin(seed) * 43758.5453f;
+        float noise = value - ShaderMath.Floor(value) - 0.5f;
+        float amount = ShaderMath.Saturate(Constants.FilmGrainIntensity) * 0.08f;
+        return ShaderMath.Saturate(color + new Float3(noise * amount));
+    }
 
     private static Float3 ApplyPhysicalDisplayTransform(Float3 color)
     {
@@ -464,6 +537,14 @@ internal static partial class PostProcessShader
         public float FalseColorMaximumEv;
         public uint PhysicalLuminanceUnit;
         public uint ImagingPadding2;
+        public float FilmGrainIntensity;
+        public float ChromaticAberration;
+        public float LensDistortion;
+        public float LensFlareIntensity;
+        public float LensDirtIntensity;
+        public uint LensDirtTextureIndex;
+        public uint EffectsPadding0;
+        public uint EffectsPadding1;
     }
 
     /// <summary>Full-screen triangle varyings.</summary>

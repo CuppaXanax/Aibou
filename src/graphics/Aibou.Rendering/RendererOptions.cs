@@ -178,6 +178,9 @@ public sealed class RendererOptions
     /// <summary>Enables opt-in HDR temporal anti-aliasing and temporal upscaling.</summary>
     public bool EnableTaa { get; set; }
 
+    /// <summary>Optional supported vendor reconstruction pass; falls back to built-in TAA when unsupported.</summary>
+    public PostProcess.IPostProcessReconstructionExtension? ReconstructionExtension { get; set; }
+
     /// <summary>Gets or sets the temporal history blend weight for TAA (clamped to <c>[0, 0.97]</c>).</summary>
     public float TaaHistoryWeight { get; set; } = 0.9f;
 
