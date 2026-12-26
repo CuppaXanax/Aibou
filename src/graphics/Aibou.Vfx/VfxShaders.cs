@@ -34,4 +34,13 @@ public static class VfxShaders
 
     /// <summary>Gets the stable typed entry reference for the GPU particle simulation compute shader.</summary>
     public static ShaderEntryReference ParticleSimEntry => VfxParticleSimShader.Entries.VfxParticleSimCS;
+
+    /// <summary>Gets the generated shader module demonstrating grid, texture, depth, and mesh data interfaces.</summary>
+    public static GeneratedShaderModule DataInterfaceProbe => VfxDataInterfaceProbeShader.Module;
+
+    /// <summary>Gets the compute entry that samples data interfaces into resident particle slots.</summary>
+    public static ShaderEntryReference DataInterfaceProbeEntry => VfxDataInterfaceProbeShader.Entries.SampleCS;
+
+    /// <summary>Gets the typed compute program that samples grid, color/depth, and mesh interfaces.</summary>
+    public static ShaderProgramReference DataInterfaceProbeProgram => VfxDataInterfaceProbeShader.Pass;
 }

@@ -63,6 +63,11 @@ public sealed class GpuParticlePool : IDisposable
 
     /// <summary>Run a generated compute pipeline over all slots. May be chained for ordered simulation stages.</summary>
     public void Dispatch(IRhiCommandList commands, RhiPipelineHandle pipeline, VfxFrame frame)
+        => Dispatch(commands, pipeline, frame, null);
+
+    /// <summary>Run a compute pipeline over all slots, binding additional data interfaces before dispatch.</summary>
+    public void Dispatch(IRhiCommandList commands, RhiPipelineHandle pipeline, VfxFrame frame,
+        Action<IRhiCommandList>? bindResources)
     {
         ObjectDisposedException.ThrowIf(!_buffer.IsValid, this);
         _memoryBudget?.RecordDispatch(_memoryEstimate, _device.CurrentFrameIndex);
@@ -71,9 +76,22 @@ public sealed class GpuParticlePool : IDisposable
         commands.SetPipeline(pipeline);
         commands.SetShaderConstants(0, 0, MemoryMarshal.Cast<VfxFrame, uint>(MemoryMarshal.CreateReadOnlySpan(ref frame, 1)));
         commands.SetShaderBuffer(0, 1, RhiBindingKind.ReadWriteStorageBuffer, _buffer);
+        bindResources?.Invoke(commands);
         commands.Dispatch((Count + 63u) / 64u, 1, 1);
         commands.ResourceBarrier([RhiResourceBarrier.Transition(_buffer, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource)]);
         _state = RhiResourceState.ShaderResource;
+    }
+
+    /// <summary>Bind the resident particle state as a read-only data interface after a dispatch.</summary>
+    public void BindReadOnly(IRhiCommandList commands, uint group, uint slot)
+    {
+        ObjectDisposedException.ThrowIf(!_buffer.IsValid, this);
+        ArgumentNullException.ThrowIfNull(commands);
+        if (_state != RhiResourceState.ShaderResource)
+        {
+            throw new InvalidOperationException("Dispatch before reading particles as a data interface.");
+        }
+        commands.SetShaderBuffer(group, slot, RhiBindingKind.ReadOnlyStorageBuffer, _buffer);
     }
 
     /// <summary>Draw rotated sprites after dispatch with the caller's targets and viewport. Size is pixel diameter.</summary>

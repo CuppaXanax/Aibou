@@ -1,5 +1,6 @@
 using System.Numerics;
 using Aibou.GameTest.Rendering;
+using Aibou.Shaders;
 using Aibou.Vfx;
 using Xunit;
 
@@ -24,11 +25,47 @@ public sealed class VfxFieldTests
             {
                 g[0, 0, 0] = Vector3.One;
             }
+
             return Vector3.Zero;
         }));
         Assert.Equal(Vector3.UnitX, grid[0, 0, 0]);
         grid[0, 0, 0] = Vector3.Zero;
         Assert.Throws<ArgumentOutOfRangeException>(() => grid[2, 0, 0]);
+    }
+
+    [Fact]
+    public void Float4GridMatchesXFastestSrvAddressingAndTrilinearClamping()
+    {
+        Float4[] values = Enumerable.Range(0, 8)
+            .Select(static i => new Float4(i, i * 2, i * 3, i * 4))
+            .ToArray();
+        var grid = new VfxGrid3D(2, 2, 2, new Vector3(-1, 2, 4), 0.5f, values);
+
+        Assert.Equal(values[1], grid[1, 0, 0]);
+        Assert.Equal(values[2], grid[0, 1, 0]);
+        Assert.Equal(values[4], grid[0, 0, 1]);
+        Assert.Equal(new Float4(3.5f, 7f, 10.5f, 14f), grid.Sample(new Vector3(-0.75f, 2.25f, 4.25f)));
+        Assert.Equal(values[0], grid.Sample(new Vector3(-100, -100, -100)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => grid[2, 0, 0]);
+        Assert.Throws<ArgumentException>(() => new VfxGrid3D(2, 2, 2, Vector3.Zero, 1, values.AsSpan(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new VfxGrid3D(1, 1, 1, Vector3.Zero, 0, values.AsSpan(0, 1)));
+    }
+
+    [Fact]
+    public void DataInterfaceReferenceShaderGeneratesBothPortableLanguagesWithAllResources()
+    {
+        var module = VfxShaders.DataInterfaceProbe;
+        Assert.True(module.TryGetArtifact(ShaderLanguage.Hlsl, out var hlsl));
+        Assert.True(module.TryGetArtifact(ShaderLanguage.Wgsl, out var wgsl));
+        foreach (var artifact in new[] { hlsl!, wgsl! })
+        {
+            Assert.Contains("Dimensions", artifact.Source);
+            Assert.Contains("Grid", artifact.Source);
+            Assert.Contains("ColorTexture", artifact.Source);
+            Assert.Contains("SceneDepth", artifact.Source);
+            Assert.Contains("MeshVertices", artifact.Source);
+            Assert.Contains("MeshIndices", artifact.Source);
+        }
     }
 
     [Fact]

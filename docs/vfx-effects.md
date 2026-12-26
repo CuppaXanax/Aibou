@@ -224,6 +224,43 @@ buffers outside writes. Call `BeginWrite(cmd)` to transition `Next` to
 `EndWrite(cmd)` to transition `Next` back to `ShaderResource` and swap
 `Current` with `Next`. See `GridComputeGpuTests` for paired CPU/GPU validation.
 
+## GPU data interfaces
+
+For custom GPU-only stages, author the compute shader in C# with `[AibouShader]`
+and declare the resources it consumes with `ShaderBinding`. `Aibou.Vfx` only
+depends on the RHI and shader contracts; it has no `Aibou.Rendering` dependency.
+`GpuParticlePool.Dispatch` binds the resident particle UAV and frame constants,
+then its optional callback binds caller-selected data interfaces before dispatch.
+`BindReadOnly` exposes the particle buffer as an SRV after a simulation dispatch.
+
+`VfxGrid3D` uploads tightly packed `Float4` data as a structured-buffer SRV.
+The layout is `(z * height + y) * width + x` (X fastest); its CPU `Sample`
+method and the shader-side trilinear lookup clamp to the same edge samples.
+`GpuVfxGrid3D.Bind` sets both the SRV and `VfxGrid3DInfo` constants. `GpuVfxMesh`
+uploads indexed triangle vertices and indices as read-only structured buffers,
+and binds vertex/index counts through `VfxMeshInfo`.
+Color and depth textures remain caller-owned RHI textures and can be attached
+with `VfxTextureBindings`. The shader chooses the matching resource type and
+slot, for example `GpuTexture2D<Float4>` or `GpuDepthTexture2D`.
+
+```csharp
+using var grid = field.Upload(device);
+using var mesh = new GpuVfxMesh(device, vertices, triangleIndices);
+pool.Dispatch(commands, customComputePipeline, frame, bindResources: cmd =>
+{
+    grid.Bind(cmd, bufferGroup: 1, bufferSlot: 0, constantsGroup: 0, constantsSlot: 2);
+    VfxTextureBindings.BindTexture2D(cmd, 1, 1, colorTexture);
+    VfxTextureBindings.BindDepthTexture2D(cmd, 1, 2, depthTexture);
+    mesh.Bind(cmd, group: 1, vertexSlot: 3, indexSlot: 4, constantsGroup: 0, constantsSlot: 3);
+});
+```
+
+`VfxShaders.DataInterfaceProbe` is a pure-C# reference compute stage that
+samples a 3D field, color texture, depth texture, and indexed mesh into each
+particle slot. `DataInterfaceGpuTests` verifies known-input GPU readbacks on
+D3D12 and Vulkan; its source is also an example of explicit shader bindings.
+Destroy caller-owned pipelines and textures only after submitted work completes.
+
 ## Multi-emitter effects
 
 Build once, then instantiate once per source. This example turns falling sparks
