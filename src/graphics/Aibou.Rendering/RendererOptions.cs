@@ -17,7 +17,7 @@ public sealed class RendererOptions
 {
     private const int MobileMaxShadowedSpotLights = 2;
     private readonly List<Action<RenderPassRecipe>> _recipeConfigurators = [];
-    /// <summary>Gets or sets the strategy.</summary>
+    /// <summary>Chooses the lighting strategy. Forward masks hybrid lighting settings without clearing them.</summary>
     public RenderStrategy Strategy { get; set; } = RenderStrategy.Hybrid;
     /// <summary>Gets the optional capability-aware quality profile. The default preserves all existing settings.</summary>
     public RendererQualityPreset QualityPreset { get; private set; }
@@ -218,7 +218,7 @@ public sealed class RendererOptions
     public float TaaSharpening { get; set; } = 0.15f;
 
     /// <summary>Enables opt-in HDR screen-space reflections before TAA, depth of field, and bloom.</summary>
-    public bool EnableSsr { get; set; }
+    public bool EnableSsr { get => Strategy != RenderStrategy.Forward && field; set; }
 
     /// <summary>Gets or sets the screen-space reflection blend intensity.</summary>
     public float SsrIntensity { get; set; } = 0.6f;
@@ -230,13 +230,13 @@ public sealed class RendererOptions
     public float SsrThickness { get; set; } = 0.25f;
 
     /// <summary>Enables opt-in inline hardware ray-traced directional shadows when supported by the graphics device.</summary>
-    public bool EnableRayTracedShadows { get; set; }
+    public bool EnableRayTracedShadows { get => Strategy != RenderStrategy.Forward && field; set; }
 
     /// <summary>Enables opt-in inline hardware ray-traced reflections when supported by the graphics device.</summary>
-    public bool EnableRayTracedReflections { get; set; }
+    public bool EnableRayTracedReflections { get => Strategy != RenderStrategy.Forward && field; set; }
 
     /// <summary>Use a single screen/ray/probe resolve instead of standalone SSR or RT reflections.</summary>
-    public bool EnableHybridReflections { get; set; }
+    public bool EnableHybridReflections { get => Strategy != RenderStrategy.Forward && field; set; }
 
     /// <summary>Permit inline ray queries on capable devices for uncertain screen hits.</summary>
     public bool HybridReflectionRayQueries { get; set; } = true;
@@ -248,7 +248,7 @@ public sealed class RendererOptions
     public bool EnablePathTracing { get; set; }
 
     /// <summary>Enables the desktop HDR resolve for views with an attached dynamic lighting renderer.</summary>
-    public bool EnableDynamicLighting { get; set; }
+    public bool EnableDynamicLighting { get => Strategy != RenderStrategy.Forward && field; set; }
 
     internal bool ForceDynamicLightingComputeTraversalForTests { get; set; }
 
@@ -383,6 +383,11 @@ public sealed class RendererOptions
     /// <summary>Validates dimensions and resource capacities before renderer creation.</summary>
     public void Validate()
     {
+        if (!Enum.IsDefined(Strategy))
+        {
+            throw new ArgumentOutOfRangeException(nameof(Strategy));
+        }
+
         if (MsaaSampleCount is not (1 or 2 or 4 or 8))
         {
             throw new ArgumentOutOfRangeException(nameof(MsaaSampleCount), "MSAA sample count must be 1, 2, 4, or 8.");

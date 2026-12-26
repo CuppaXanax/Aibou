@@ -49,6 +49,16 @@ internal static class RendererQualitySelector
                 : device.EstimatedMemoryBandwidthBytesPerSecond * 3 / 4;
         List<RendererFeatureSelection> decisions = [];
         Dictionary<string, string> reasons = new(StringComparer.Ordinal);
+        if (options.Strategy == RenderStrategy.Deferred)
+        {
+            decisions.Add(new RendererFeatureSelection("Deferred lighting", false,
+                "Deferred lighting is unavailable; using the Hybrid forward geometry path."));
+        }
+        else if (options.Strategy == RenderStrategy.Forward)
+        {
+            reasons["SSR"] = reasons["Hybrid reflections"] = reasons["Ray tracing"] = reasons["Dynamic lighting"] =
+                "Disabled by the Forward lighting strategy.";
+        }
 
         if (options.QualityPreset != RendererQualityPreset.None &&
             options.MsaaSampleCount > capabilities.MaxTextureSampleCount)

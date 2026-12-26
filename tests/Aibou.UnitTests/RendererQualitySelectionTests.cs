@@ -6,6 +6,39 @@ namespace Aibou.UnitTests;
 
 public sealed class RendererQualitySelectionTests
 {
+    [Fact]
+    public void ForwardMasksHybridPassesForCookingAndRenderingWithoutLosingRequests()
+    {
+        var options = new RendererOptions
+        {
+            Strategy = RenderStrategy.Forward, UseDefault3DPasses = true,
+            EnableRayTracedShadows = true, EnableRayTracedReflections = true,
+            EnableHybridReflections = true, EnableSsr = true, EnableDynamicLighting = true
+        };
+        var tier = new RendererShaderTier("rt", meshShaders: false, rayTracing: true,
+            shaderModel66: true, bindlessResources: true);
+        RendererPassPlan Plan() => RendererPassPlan.Create(options, tier, true, RhiShaderTarget.Hlsl6_6);
+        var forward = Plan();
+        Assert.True(forward.Contains(RendererPassPlan.RendererPassFlags.MainGeometry));
+        Assert.False(forward.Contains(RendererPassPlan.RendererPassFlags.RayTracedShadows |
+            RendererPassPlan.RendererPassFlags.RayTracedReflections | RendererPassPlan.RendererPassFlags.Ssr |
+            RendererPassPlan.RendererPassFlags.HybridReflections | RendererPassPlan.RendererPassFlags.DynamicLighting));
+        Assert.DoesNotContain("enableDynamicLighting", RendererShaderConfiguration.GetCookRelevantOptions(options).Keys);
+        options.Strategy = RenderStrategy.Hybrid;
+        Assert.True(Plan().Contains(RendererPassPlan.RendererPassFlags.DynamicLighting));
+        Assert.True(Plan().Contains(RendererPassPlan.RendererPassFlags.HybridReflections));
+        Assert.Equal("true", RendererShaderConfiguration.GetCookRelevantOptions(options)["enableRayTracedShadows"]);
+    }
+
+    [Fact]
+    public void DeferredReportsHybridFallback()
+    {
+        var options = new RendererOptions { Strategy = RenderStrategy.Deferred };
+        var selection = RendererQualitySelector.Select(options, default, false, false);
+        Assert.Contains(selection.Features, f => f.Feature == "Deferred lighting" && !f.Enabled &&
+            f.Reason.Contains("Hybrid", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(240u, 480u)]
     [InlineData(640u, 160u)]
