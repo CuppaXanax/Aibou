@@ -14,8 +14,8 @@ internal static partial class HybridReflectionTraceShader
         public uint Width, Height, DataIndex, DepthIndex;
         public uint HdrIndex, OutputIndex, ProbeCount, RecordIndex;
         public uint TlasIndex, HasRays, SunShadows;
-        public float Thickness, Bias;
-        public uint Pad0, Pad1, Pad2;
+        public float Thickness, Bias, MinRayWeight;
+        public uint Pad1, Pad2;
     }
 
     [ConstantBuffer]
@@ -154,17 +154,19 @@ internal static partial class HybridReflectionTraceShader
         }
 
         Float3 fallback = Environment(position, direction, roughness);
+        float fresnel = 0.04f + 0.96f * Pow(1.0f - Saturate(Dot(-ray, normal)), 5.0f);
         if (ShaderDefines.IsDefined("AIBOU_RAY_QUERY"))
         {
-            if (Constants.HasRays != 0u && screen.w < 0.99f && roughness < 0.75f)
+            float contribution = fresnel * RayConfidence(roughness) * (1.0f - screen.w);
+            if (Constants.HasRays != 0u && screen.w < 0.99f && roughness < 0.75f && contribution >= Constants.MinRayWeight)
             {
                 Float4 traced = TraceRadiance(SceneTlas, Constants.RecordIndex, origin, direction,
                     Constants.Bias, DataVector(10u).w, surface.w, Constants.SunShadows != 0u);
-                fallback = Lerp(fallback, traced.xyz + fallback * traced.w, RayConfidence(roughness));
+                float fade = Constants.MinRayWeight > 0.0f ? Saturate((contribution - Constants.MinRayWeight) * 32.0f) : 1.0f;
+                fallback = Lerp(fallback, traced.xyz + fallback * traced.w, RayConfidence(roughness) * fade);
             }
         }
         Float3 color = Lerp(fallback, screen.xyz, screen.w);
-        float fresnel = 0.04f + 0.96f * Pow(1.0f - Saturate(Dot(-ray, normal)), 5.0f);
         Output.Store(pixel, new Float4(Clamp(color, new Float3(0.0f), new Float3(65504.0f)), fresnel));
     }
 }

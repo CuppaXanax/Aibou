@@ -104,6 +104,7 @@ internal sealed class HybridReflectionTracePass(RendererOptions options, bool ra
             TlasIndex = active ? cache!.TlasSrvIndex : 0u,
             HasRays = active ? 1u : 0u,
             SunShadows = scene.SunLight.CastsShadows ? 1u : 0u,
+            MinRayWeight = options.HybridLighting is not null ? 0.08f : 0f,
             Thickness = MathF.Max(0.01f, options.SsrThickness),
             Bias = MathF.Max(0.001f, options.RtShadowBias)
         };

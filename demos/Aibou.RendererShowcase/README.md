@@ -32,7 +32,7 @@ The three-bone character shares its pose between rasterization and dynamic light
 
 Use `HybridLightingBudget.Configure1080p(options, HybridLightingMode.Quality)` at renderer initialization or set `RendererOptions.HybridLighting` directly with dynamic lighting enabled. GI history, reservoir storage and tracing dispatch independently of raster and TAA output. Bind a dynamic lighting scene as in `Program.cs`. Leave the budget null for reference transport, including its diagnostic views.
 
-Performance and Native spend their hardware ray budget on GI. Reflections in these modes use screen tracing and environment fallback rather than building a second ray scene. Quality and Cinematic retain hardware fallback rays for reflections. For comparison, before this change the Native reflection trace alone took 27.88–40.23 ms p50 across the three cases on Windows ARM64, versus 1.05–1.44 ms for GI.
+Performance and Native spend their hardware ray budget on GI. Reflections in these modes use screen tracing and environment fallback rather than building a second ray scene. Quality and Cinematic trace fallback rays when Fresnel weight × roughness confidence × uncovered screen weight reaches 8%, fading in over the next 3.125 percentage points. Native-resolution GI uses a five-tap depth/normal-aware cross filter because a bilinear resolve at 1:1 would sample only the center.
 
 Hybrid rendering keeps raster materials, direct light and ambient shading. Each GI receiver reconstructs its first position from raster depth and the jittered camera, then samples a diffuse hemisphere. Reprojected motion vectors, depth, normal and roughness govern history acceptance. New, moving or high-error receivers refresh immediately. Static receivers rotate independently. A sampled segment has one closest-hit ray and at most one visibility ray, excluding transparent/back-face retries and the separate reflection pass. Light selection combines uniform local/sun candidates with a reweighted temporal reservoir; budgets of four or more also consider an adjacent previous-frame reservoir. One selected light receives a visibility test when shadowed.
 
@@ -40,38 +40,38 @@ Cinematic stores surviving paths in fixed pixel slots between bounce dispatches 
 
 ## D3D12 measurements, December 26 2026
 
-Release, Windows ARM64, `GpuPathTracing`. Each pair is **p50 / p95 ms**, nearest rank, 12 warmup + 12 measured frames per case. At this short sample length p95 is the maximum, not a sustained tail estimate. GPU values are queue timestamps; they are not additive with synchronized wall time. No missing geometry or dropped draws were reported; animated cases recorded 12/12 GPU refits. No native Vulkan measurement.
+Release, Windows ARM64, `GpuPathTracing`. Each pair is **p50 / p95 ms**, nearest rank, 12 warmup + 30 measured frames per preset case (12 measured for the original native reference). GPU values are queue timestamps; they are not additive with synchronized wall time. No dropped draws were reported; animated preset cases recorded 30/30 GPU refits. No native Vulkan measurement.
 
 | Mode | Motion | Wall | GPU frame | GPU DynamicLightingPass | GPU HybridReflectionTracePass |
 |---|---|---:|---:|---:|---:|
 | Original native | camera | 238.20 / 264.97 | 242.14 / 264.07 | 192.86 / 208.60 | 29.82 / 37.27 |
 | Original native | character | 249.02 / 271.33 | 249.45 / 257.67 | 189.88 / 194.40 | 29.52 / 36.84 |
 | Original native | dense | 519.69 / 556.02 | 526.43 / 555.16 | 438.03 / 463.79 | 50.11 / 65.31 |
-| Performance | camera | 9.78 / 18.12 | 9.19 / 10.59 | 0.19 / 0.21 | 0.21 / 0.23 |
-| Performance | character | 14.61 / 20.67 | 15.38 / 19.85 | 0.42 / 0.43 | 0.21 / 0.21 |
-| Performance | dense | 15.82 / 20.62 | 15.30 / 20.36 | 0.50 / 0.54 | 0.19 / 0.21 |
-| Quality | camera | 18.15 / 19.92 | 17.41 / 18.75 | 0.38 / 0.47 | 8.74 / 9.55 |
-| Quality | character | 23.83 / 29.36 | 25.31 / 28.25 | 0.53 / 0.55 | 8.36 / 9.27 |
-| Quality | dense | 29.54 / 30.95 | 28.90 / 34.42 | 0.65 / 0.90 | 11.41 / 11.79 |
-| Native | camera | 22.34 / 24.10 | 20.68 / 21.93 | 0.99 / 1.02 | 1.12 / 1.12 |
-| Native | character | 22.99 / 29.83 | 23.96 / 28.81 | 1.12 / 1.14 | 1.13 / 1.14 |
-| Native | dense | 27.21 / 30.02 | 26.58 / 28.78 | 1.40 / 1.44 | 1.01 / 1.01 |
-| Cinematic | camera | 78.03 / 81.89 | 78.59 / 81.14 | 29.75 / 30.41 | 29.28 / 31.52 |
-| Cinematic | character | 83.81 / 88.31 | 83.44 / 86.95 | 29.30 / 30.65 | 28.38 / 34.40 |
-| Cinematic | dense | 115.76 / 121.61 | 117.23 / 122.57 | 45.93 / 46.67 | 41.51 / 44.48 |
+| Performance | camera | 11.05 / 15.01 | 10.47 / 14.19 | 0.20 / 0.28 | 0.22 / 0.30 |
+| Performance | character | 12.62 / 16.02 | 12.62 / 15.40 | 0.38 / 0.39 | 0.18 / 0.20 |
+| Performance | dense | 14.64 / 16.12 | 14.08 / 15.16 | 0.48 / 0.50 | 0.19 / 0.20 |
+| Quality | camera | 15.44 / 18.48 | 14.72 / 18.22 | 0.38 / 0.48 | 5.96 / 7.15 |
+| Quality | character | 20.44 / 23.66 | 20.43 / 23.55 | 0.52 / 1.08 | 4.90 / 6.20 |
+| Quality | dense | 24.76 / 28.07 | 24.05 / 27.18 | 0.66 / 0.71 | 6.64 / 9.57 |
+| Native | camera | 21.56 / 23.65 | 20.62 / 22.70 | 1.00 / 1.06 | 1.13 / 1.64 |
+| Native | character | 23.81 / 25.33 | 23.17 / 26.66 | 1.13 / 1.61 | 1.13 / 1.15 |
+| Native | dense | 27.87 / 29.71 | 27.28 / 29.63 | 1.43 / 2.10 | 1.02 / 1.04 |
+| Cinematic | camera | 64.30 / 70.27 | 62.89 / 68.85 | 28.14 / 29.27 | 15.35 / 20.61 |
+| Cinematic | character | 69.20 / 75.51 | 68.35 / 74.65 | 28.01 / 28.96 | 14.72 / 19.62 |
+| Cinematic | dense | 95.86 / 99.69 | 94.67 / 99.42 | 43.60 / 45.95 | 21.06 / 24.72 |
 
-Performance missed 16.67 ms wall p95 in all cases despite meeting it at p50. Quality met 33.33 ms wall p95 (dense GPU p95 exceeded it); Native also met the 33.33 ms stretch goal. Cinematic missed 100 ms in the dense garden at both percentiles.
+All four presets met wall p95 in these short runs, including Native's 33.33 ms stretch goal. Performance previously reached 20.67 ms in a 12-frame sample. Cinematic's dense case has only 0.31 ms of headroom. These results do not establish sustained throughput or parity with the original native tracer.
 
-**Image and motion check.** Compared 1920×1080 RGB captures with the original `--1080p` path at identical simulation steps. Each cell shows mean absolute channel error on the last measured frame / mean absolute error of the signed next-frame change, in 8-bit code values. This is a short motion check, not a guarantee of stability.
+**Image and motion check.** Compared 1920×1080 RGB captures with the original `--1080p` path at identical simulation steps using `--frames 12 --capture`. Each cell shows mean absolute channel error on the last measured frame / mean absolute error of the signed next-frame change, in 8-bit code values. This is a short motion check, not a guarantee of stability.
 
 | Mode | Camera | Character | Dense |
 |---|---:|---:|---:|
 | Performance | 10.22 / 4.83 | 9.74 / 1.24 | 11.59 / 7.72 |
-| Quality | 9.93 / 5.07 | 9.44 / 1.18 | 11.38 / 7.47 |
+| Quality | 10.31 / 5.25 | 9.65 / 1.18 | 11.64 / 7.76 |
 | Native | 10.53 / 5.51 | 9.87 / 0.80 | 11.85 / 8.00 |
-| Cinematic | 10.05 / 5.05 | 9.66 / 1.94 | 11.40 / 6.86 |
+| Cinematic | 10.49 / 4.87 | 10.11 / 1.42 | 11.87 / 6.76 |
 
-The firefly, garden and animated wings remain visible, but visual parity is **not** established. Hybrid captures are brighter by 6.5–9.2 mean RGB levels and show visible speckling on the glossy floor and pillars. Cinematic's character-only frame changes averaged 1.93 levels versus 0.78 in the original; reducing indirect-light noise without blurring moving edges remains necessary.
+The firefly, garden and animated wings remain visible, but visual parity is **not** established. Hybrid captures are brighter and show speckling on the glossy floor and pillars. Cinematic's character-only frame changes averaged 1.39 levels after tuning, down from 1.93 versus 0.78 in the original. Mean brightness remained 7.3–9.1 levels above the original in Cinematic.
 
 ## Historical hardware measurements (before temporal reconstruction and three-pass filtering)
 

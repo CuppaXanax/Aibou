@@ -96,6 +96,33 @@ public sealed class HybridLightingTests
     }
 
     [Fact]
+    public void NativeResolveSharesIndirectLightOnlyAcrossMatchingSurfaces()
+    {
+        Float4 near = new(0, 0, 1, 2);
+        Float4 far = new(0, 0, 1, 10);
+        Float4[] target = [new(1), new(1), new(1)];
+        try
+        {
+            HybridGiResolveShader.Constants = new() { Width = 3, Height = 1, RasterWidth = 3, RasterHeight = 1 };
+            HybridGiResolveShader.NormalDepth = new(new Float4[] { near, near, far }, 3, 1);
+            HybridGiResolveShader.Geometry = HybridGiResolveShader.NormalDepth;
+            HybridGiResolveShader.Color = new(new Float4[] { new(1, 0, 0, 1), default, new(0, 1, 0, 1) }, 3, 1);
+            HybridGiResolveShader.Hdr = new(target, 3);
+            HybridGiResolveShader.HybridGiResolveCS(new UInt3(1, 0, 0));
+            Assert.InRange(target[1].x, 1.14f, 1.16f);
+            Assert.Equal(1f, target[1].y);
+        }
+        finally
+        {
+            HybridGiResolveShader.Constants = default;
+            HybridGiResolveShader.NormalDepth = default;
+            HybridGiResolveShader.Geometry = default;
+            HybridGiResolveShader.Color = default;
+            HybridGiResolveShader.Hdr = default;
+        }
+    }
+
+    [Fact]
     public void HybridEntriesCompileOffline()
     {
         var requests = new List<ShaderCompileRequest>

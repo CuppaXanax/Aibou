@@ -44,14 +44,25 @@ internal static partial class HybridGiResolveShader
         Float2 frac = grid - first;
         Float3 sum = new Float3(0.0f);
         float total = 0.0f;
+        // At 1:1 the bilinear footprint collapses to one texel. Blend the
+        // four axial neighbors with the center, rejecting other surfaces.
+        bool fullSize = Constants.Width == Constants.RasterWidth && Constants.Height == Constants.RasterHeight;
+        if (fullSize)
+        {
+            sum = Color.Load(new Int3((int)id.x, (int)id.y, 0)).xyz;
+            total = 1.0f;
+        }
         for (int y = 0; y < 2; y++)
         {
             for (int x = 0; x < 2; x++)
             {
-                Int3 coord = new Int3(Clamp((int)first.x + x, 0, (int)Constants.Width - 1),
-                    Clamp((int)first.y + y, 0, (int)Constants.Height - 1), 0);
-                float w = SurfaceAgreement(center, Geometry.Load(coord)) *
-                    (x == 0 ? 1.0f - frac.x : frac.x) * (y == 0 ? 1.0f - frac.y : frac.y);
+                int sx = fullSize ? (int)id.x + x + y - 1 : (int)first.x + x;
+                int sy = fullSize ? (int)id.y + x - y : (int)first.y + y;
+                Int3 coord = new Int3(Clamp(sx, 0, (int)Constants.Width - 1),
+                    Clamp(sy, 0, (int)Constants.Height - 1), 0);
+                float spatial = fullSize ? 0.5f
+                    : (x == 0 ? 1.0f - frac.x : frac.x) * (y == 0 ? 1.0f - frac.y : frac.y);
+                float w = SurfaceAgreement(center, Geometry.Load(coord)) * spatial;
                 total += w;
                 sum += w * Color.Load(coord).xyz;
             }
