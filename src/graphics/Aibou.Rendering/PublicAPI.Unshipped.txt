@@ -2097,6 +2097,7 @@ Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuPathTracing = 1 -> Aibou.R
 Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback = 2 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
 Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuComputeTraversal = 3 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.BindScene(Aibou.Rendering.RenderScene! scene, Aibou.Content.IContentManager! content, System.Numerics.Vector3 environment = default(System.Numerics.Vector3)) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.BindScene(Aibou.Rendering.RenderScene! scene, Aibou.Content.IContentManager! content, System.Numerics.Vector3 environment, Aibou.Core.Deformation.IDeformationProvider? deformationProvider) -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.Dispose() -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.DynamicLightingRenderer(int width, int height, int lightSamples = 8, int probeRays = 16, int probeCapacity = 4096, float probeSpacing = 0.2, int historyFrames = 8) -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.GpuHistoryAvailable.get -> bool
@@ -2114,6 +2115,7 @@ Aibou.Rendering.Dynamic.DynamicLightingRenderer.ReflectionMisses.get -> int
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.Render(Aibou.Rendering.CameraState camera, bool cut = false) -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.ScreenHits.get -> int
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.SetScene(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.PointLight[]? points = null, Aibou.Rendering.SpotLight[]? spots = null, Aibou.Rendering.Dynamic.DynamicSurface[]? surfaces = null) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.SetScene(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.PointLight[]? points, Aibou.Rendering.SpotLight[]? spots, Aibou.Rendering.Dynamic.DynamicSurface[]? surfaces, Aibou.Rendering.DirectionalLight? sunLight) -> void
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.TracedHits.get -> int
 Aibou.Rendering.Dynamic.DynamicLightingRenderer.Width.get -> int
 Aibou.Rendering.Dynamic.DynamicSurface

@@ -1,5 +1,7 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Aibou.Content;
+using Aibou.Core.Deformation;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
@@ -20,6 +22,7 @@ public sealed class DynamicLightingRenderer : IDisposable
     private PointLight[] _points = [];
     private SpotLight[] _spots = [];
     private DynamicSurface[] _surfaces = [];
+    private DirectionalLight? _sunLight;
     private Vector3[] _pixels = [];
     private Vector3[] _indirect = [];
     private Vector3[] _shaded = [];
@@ -35,11 +38,18 @@ public sealed class DynamicLightingRenderer : IDisposable
     private readonly int _historyFrames;
     private RenderScene? _boundScene;
     private IContentManager? _boundContent;
+    private IDeformationProvider? _boundDeformationProvider;
+    private RaySceneSnapshot? _boundSnapshot;
     private Vector3 _boundEnvironment;
     private ulong _boundSceneVersion = ulong.MaxValue;
+    private ulong _boundDeformationFingerprint;
+    private bool _hasBoundSunLight;
+    private DirectionalLight _boundSunLight;
     private PointLight[] _boundPoints = [];
     private SpotLight[] _boundSpots = [];
     private AreaLight[] _boundAreaLights = [];
+    private int _animatedTriangleCount;
+    private int _unsupportedInstanceCount;
     private bool _disposed;
 
     /// <summary>Allocates reusable ray, lighting and reconstruction storage for one view.</summary>
@@ -110,6 +120,9 @@ public sealed class DynamicLightingRenderer : IDisposable
     internal ulong GeometryRevision => _geometryRevision;
     internal ReadOnlySpan<PointLight> PointLights => _points;
     internal ReadOnlySpan<SpotLight> SpotLights => _spots;
+    internal DirectionalLight? SunLight => _sunLight;
+    internal int AnimatedTriangleCount => _animatedTriangleCount;
+    internal int UnsupportedInstanceCount => _unsupportedInstanceCount;
     internal Vector3 SnapshotOffset => _snapshotOffset;
     internal void ReportGpuHistoryAvailable(bool available) => _gpuHistoryAvailable = available;
     internal void ReportGpuResidentBytes(ulong bytes) => _gpuResidentBytes = bytes;
@@ -117,37 +130,64 @@ public sealed class DynamicLightingRenderer : IDisposable
     public void SetScene(PathScene scene, PointLight[]? points = null, SpotLight[]? spots = null,
         DynamicSurface[]? surfaces = null)
     {
+        SetScene(scene, points, spots, surfaces, sunLight: null);
+    }
+
+    /// <summary>Publishes a new geometry/light revision including an optional directional sun light.</summary>
+    public void SetScene(PathScene scene, PointLight[]? points, SpotLight[]? spots,
+        DynamicSurface[]? surfaces, DirectionalLight? sunLight)
+    {
         _boundScene = null;
         _boundContent = null;
-        SetSceneCore(scene, points, spots, surfaces);
+        _boundDeformationProvider = null;
+        SetSceneCore(scene, points, spots, surfaces, sunLight);
     }
 
     /// <summary>Binds dynamic transport to stock geometry and lights in a live render scene.</summary>
     /// <remarks>Only scene changes trigger CPU snapshot extraction; transport and acceleration remain GPU-resident.</remarks>
     public void BindScene(RenderScene scene, IContentManager content, Vector3 environment = default)
     {
+        BindScene(scene, content, environment, deformationProvider: null);
+    }
+
+    /// <summary>Binds dynamic transport to stock and animated geometry, sun, and local lights in a live render scene.</summary>
+    public void BindScene(
+        RenderScene scene,
+        IContentManager content,
+        Vector3 environment,
+        IDeformationProvider? deformationProvider)
+    {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(content);
         _boundScene = scene;
         _boundContent = content;
+        _boundDeformationProvider = deformationProvider;
         _boundEnvironment = environment;
         _boundSceneVersion = ulong.MaxValue;
-        RefreshBoundScene();
+        _boundDeformationFingerprint = 0;
+        _hasBoundSunLight = false;
+        RefreshBoundScene(deformationProvider);
     }
 
-    internal void RefreshBoundScene()
+    internal void RefreshBoundScene(IDeformationProvider? fallbackDeformationProvider = null)
     {
         if (_boundScene is not { } scene || _boundContent is not { } content)
         {
             return;
         }
 
+        IDeformationProvider? deformationProvider = _boundDeformationProvider ?? fallbackDeformationProvider;
+        ulong deformationFingerprint = ComputeDeformationFingerprint(scene, deformationProvider, out int animatedInstances);
         ReadOnlySpan<PointLight> points = scene.PointLights.AsSpan(0, scene.PointLightCount);
         ReadOnlySpan<SpotLight> spots = scene.SpotLights.AsSpan(0, scene.SpotLightCount);
         ReadOnlySpan<AreaLight> areaLights = scene.AreaLights.AsSpan(0, scene.AreaLightCount);
+        DirectionalLight sunLight = scene.SunLight;
         bool geometryChanged = _boundSceneVersion != scene.SceneVersion ||
-            !AreaLightsEqual(_boundAreaLights, areaLights);
-        bool lightsChanged = !PointLightsEqual(_boundPoints, points) ||
+            !AreaLightsEqual(_boundAreaLights, areaLights) ||
+            (animatedInstances > 0 && deformationFingerprint != _boundDeformationFingerprint);
+        bool sunChanged = !_hasBoundSunLight || !SunLightEquals(_boundSunLight, sunLight);
+        bool lightsChanged = sunChanged ||
+            !PointLightsEqual(_boundPoints, points) ||
             !SpotLightsEqual(_boundSpots, spots);
         if (!geometryChanged && !lightsChanged)
         {
@@ -155,14 +195,18 @@ public sealed class DynamicLightingRenderer : IDisposable
         }
 
         DynamicLightSampler.ValidateLights(points, spots);
+        DynamicLightSampler.ValidateSunLight(sunLight);
         PathScene? pathScene = CurrentScene;
         if (geometryChanged)
         {
-            var snapshot = new RaySceneSnapshot();
-            snapshot.Extract(scene, content);
-            pathScene = PathSceneFactory.FromSnapshot(snapshot, content, areaLights, _boundEnvironment);
+            _boundSnapshot ??= new RaySceneSnapshot();
+            _boundSnapshot.Extract(scene, content, deformationProvider);
+            _unsupportedInstanceCount = _boundSnapshot.UnsupportedInstances.Length;
+            _animatedTriangleCount = CountAnimatedTriangles(scene, content, deformationProvider);
+            pathScene = PathSceneFactory.FromSnapshot(_boundSnapshot, content, areaLights, _boundEnvironment);
             _boundAreaLights = CopyToReusable(areaLights, _boundAreaLights);
             _boundSceneVersion = scene.SceneVersion;
+            _boundDeformationFingerprint = deformationFingerprint;
         }
         else if (pathScene is null)
         {
@@ -171,7 +215,93 @@ public sealed class DynamicLightingRenderer : IDisposable
 
         _boundPoints = CopyToReusable(points, _boundPoints);
         _boundSpots = CopyToReusable(spots, _boundSpots);
-        SetSceneCore(pathScene!, _boundPoints, _boundSpots, surfaces: null);
+        _boundSunLight = sunLight;
+        _hasBoundSunLight = true;
+        SetSceneCore(pathScene!, _boundPoints, _boundSpots, surfaces: null, sunLight);
+    }
+
+    private static bool SunLightEquals(in DirectionalLight left, in DirectionalLight right) =>
+        left.Direction == right.Direction &&
+        left.Color == right.Color &&
+        left.Intensity == right.Intensity &&
+        left.PhotometryMode == right.PhotometryMode &&
+        left.ColorTemperatureKelvin == right.ColorTemperatureKelvin &&
+        left.CastsShadows == right.CastsShadows;
+
+    private static ulong ComputeDeformationFingerprint(
+        RenderScene scene,
+        IDeformationProvider? provider,
+        out int animatedInstances)
+    {
+        animatedInstances = 0;
+        if (provider is null)
+        {
+            return 0ul;
+        }
+
+        ulong hash = 14695981039346656037ul;
+        Span<RenderInstance> instances = scene.GetInstancesSpan();
+        for (int i = 0; i < instances.Length; i++)
+        {
+            ref readonly RenderInstance instance = ref instances[i];
+            if (!instance.Active || !instance.Deformation.IsValid)
+            {
+                continue;
+            }
+
+            if (!provider.TryGetDeformation(instance.Deformation, out DeformationFrameData data))
+            {
+                continue;
+            }
+
+            animatedInstances++;
+            hash = (hash ^ instance.Id) * 1099511628211ul;
+            hash = (hash ^ data.PoseVersion) * 1099511628211ul;
+            hash = (hash ^ (uint)data.CurrentBoneMatrices.Length) * 1099511628211ul;
+            hash = (hash ^ (uint)data.CurrentMorphWeights.Length) * 1099511628211ul;
+            ReadOnlySpan<float> boneFloats = MemoryMarshal.Cast<Matrix4x4, float>(data.CurrentBoneMatrices);
+            for (int f = 0; f < boneFloats.Length; f++)
+            {
+                hash = (hash ^ BitConverter.SingleToUInt32Bits(boneFloats[f])) * 1099511628211ul;
+            }
+            ReadOnlySpan<float> morphs = data.CurrentMorphWeights;
+            for (int m = 0; m < morphs.Length; m++)
+            {
+                hash = (hash ^ BitConverter.SingleToUInt32Bits(morphs[m])) * 1099511628211ul;
+            }
+        }
+
+        return hash;
+    }
+
+    private static int CountAnimatedTriangles(
+        RenderScene scene,
+        IContentManager content,
+        IDeformationProvider? provider)
+    {
+        if (provider is null)
+        {
+            return 0;
+        }
+
+        int total = 0;
+        Span<RenderInstance> instances = scene.GetInstancesSpan();
+        for (int i = 0; i < instances.Length; i++)
+        {
+            ref readonly RenderInstance instance = ref instances[i];
+            if (!instance.Active || !instance.Deformation.IsValid || !instance.Mesh.IsValid)
+            {
+                continue;
+            }
+
+            if (provider.TryGetDeformation(instance.Deformation, out _) &&
+                content.TryGetMesh(instance.Mesh, out var mesh) && mesh is not null)
+            {
+                total += mesh.Indices.Length / 3;
+            }
+        }
+
+        return total;
     }
 
     private static T[] CopyToReusable<T>(ReadOnlySpan<T> source, T[] destination)
@@ -267,12 +397,17 @@ public sealed class DynamicLightingRenderer : IDisposable
         PathScene scene,
         PointLight[]? points,
         SpotLight[]? spots,
-        DynamicSurface[]? surfaces)
+        DynamicSurface[]? surfaces,
+        DirectionalLight? sunLight)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(scene);
         DynamicWorld.ValidateSurfaces(surfaces ?? []);
         DynamicLightSampler.ValidateLights(points ?? [], spots ?? []);
+        if (sunLight is { } sun)
+        {
+            DynamicLightSampler.ValidateSunLight(sun);
+        }
         bool geometryChanged = _scene is null || _scene.Fingerprint != scene.Fingerprint;
         _world?.Dispose();
         _world = null;
@@ -280,6 +415,7 @@ public sealed class DynamicLightingRenderer : IDisposable
         _points = CopyToReusable(points ?? [], _points);
         _spots = CopyToReusable(spots ?? [], _spots);
         _surfaces = CopyToReusable(surfaces ?? [], _surfaces);
+        _sunLight = sunLight;
         _revision++;
         _gpuHistoryAvailable = false;
         if (geometryChanged)
@@ -298,7 +434,7 @@ public sealed class DynamicLightingRenderer : IDisposable
 
         PathScene scene = _scene ??
             throw new InvalidOperationException("SetScene is required before rendering dynamic lighting.");
-        _world = new DynamicWorld(scene, _points, _spots, _surfaces);
+        _world = new DynamicWorld(scene, _points, _spots, _surfaces, _sunLight);
         return _world;
     }
 
@@ -442,11 +578,16 @@ public sealed class DynamicLightingRenderer : IDisposable
         _surfaces = [];
         _boundScene = null;
         _boundContent = null;
+        _boundDeformationProvider = null;
+        _boundSnapshot = null;
         _boundPoints = [];
         _boundSpots = [];
         _boundAreaLights = [];
         _boundEnvironment = Vector3.Zero;
         _boundSceneVersion = ulong.MaxValue;
+        _boundDeformationFingerprint = 0;
+        _hasBoundSunLight = false;
+        _sunLight = null;
         _disposed = true;
     }
 }

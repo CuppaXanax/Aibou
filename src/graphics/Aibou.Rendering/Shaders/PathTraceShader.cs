@@ -150,6 +150,9 @@ internal static partial class PathTraceShader
             new Float4(0.0f, 1.0f, 0.0f, 0.0f),
             new Float4(0.0f, 0.0f, 1.0f, 0.0f),
             new Float4(0.0f, 0.0f, 0.0f, 1.0f));
+        Float3 sunToward = new Float3(0.0f);
+        Float3 sunIrradiance = new Float3(0.0f);
+        bool hasSun = false;
         if (Constants.CameraDriven != 0u)
         {
             Float4x4 invViewProj = new Float4x4(
@@ -164,6 +167,14 @@ internal static partial class PathTraceShader
                 CameraData[7u],
                 CameraData[8u],
                 CameraData[9u]);
+            Float4 sunTowardAndEnabled = CameraData[14u];
+            Float4 sunColorAndDebug = CameraData[15u];
+            if (sunTowardAndEnabled.w > 0.5f)
+            {
+                sunToward = Normalize(sunTowardAndEnabled.xyz);
+                sunIrradiance = sunColorAndDebug.xyz;
+                hasSun = true;
+            }
             cameraPosition = cameraPosAndNear.xyz;
             cameraForward = cameraForwardAndFar.xyz;
             Float2 uv = new Float2(
@@ -286,6 +297,24 @@ internal static partial class PathTraceShader
                     emissionWeight = PowerHeuristic(previousBsdfPdf, lightPdf);
                 }
                 radiance += throughput * emission * emissionWeight;
+            }
+
+            if (hasSun)
+            {
+                float sunCosine = Max(Dot(normal, sunToward), 0.0f);
+                if (sunCosine > 0.0f)
+                {
+                    RayQueryHit sunShadow = TraceFirstVisibleHit(
+                        position + normal * 0.0001f,
+                        sunToward,
+                        0.0001f,
+                        3.4028234e38f);
+                    if (!sunShadow.Hit)
+                    {
+                        Float4 sunBsdf = Evaluate(normal, viewDirection, sunToward, baseColor, metallic, roughness);
+                        radiance += throughput * sunBsdf.xyz * sunIrradiance * sunCosine;
+                    }
+                }
             }
 
             if (Constants.EmitterCount > 0u)

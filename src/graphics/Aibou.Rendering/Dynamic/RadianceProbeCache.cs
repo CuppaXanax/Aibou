@@ -54,6 +54,9 @@ internal sealed class RadianceProbeCache
     /// <summary>Gets the lifetime number of reused-probe gathers; frame and revision changes do not reset it.</summary>
     internal int Hits { get; private set; }
 
+    /// <summary>Gets the lifetime number of secondary hits that reused cached probe irradiance for multi-bounce feedback.</summary>
+    internal int MultiBounceHits { get; private set; }
+
     internal void BeginFrame(ulong revision, ulong frame)
     {
         if (!_hasFrame || revision != _revision)
@@ -261,7 +264,42 @@ internal sealed class RadianceProbeCache
             PathRandom.Mix(seed ^ 0xa511e9b3u),
             1);
 
+        if (TrySampleMultiBounce(world, in secondaryHit, out Vector3 bouncedIrradiance))
+        {
+            PathMaterial secondaryMaterial = world.Material(in secondaryHit);
+            Vector3 secondaryAlbedo = secondaryMaterial.BaseColor *
+                new Vector3(secondaryHit.Color.X, secondaryHit.Color.Y, secondaryHit.Color.Z);
+            secondaryAlbedo = Vector3.Clamp(secondaryAlbedo * (1f - secondaryMaterial.Metallic), Vector3.Zero, new Vector3(0.95f));
+            radiance += secondaryAlbedo * bouncedIrradiance;
+            MultiBounceHits = MultiBounceHits == int.MaxValue ? MultiBounceHits : MultiBounceHits + 1;
+        }
+
         return IsFinite(radiance) ? Vector3.Max(radiance, Vector3.Zero) : Vector3.Zero;
+    }
+
+    private bool TrySampleMultiBounce(DynamicWorld world, in RayHit hit, out Vector3 irradiance)
+    {
+        irradiance = Vector3.Zero;
+        if (!IsFinite(hit.Position) || !TryNormalize(hit.Normal, out Vector3 normal))
+        {
+            return false;
+        }
+
+        Cell cell = ToCell(hit.Position);
+        int probeIndex = FindVisibleProbe(world, cell, hit.Position, normal);
+        if (probeIndex < 0)
+        {
+            return false;
+        }
+
+        Vector3 cached = _probes[probeIndex].Irradiance;
+        if (!IsFinite(cached) || cached == Vector3.Zero)
+        {
+            return false;
+        }
+
+        irradiance = Vector3.Max(cached, Vector3.Zero);
+        return true;
     }
 
     private int AllocateProbe()

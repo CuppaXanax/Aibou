@@ -81,7 +81,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             return;
         }
 
-        lighting.RefreshBoundScene();
+        lighting.RefreshBoundScene(context.Renderer.DeformationProvider);
         PathScene scene = lighting.CurrentScene ??
             throw new InvalidOperationException("SetScene is required before attaching dynamic lighting to a rendered view.");
         if (_views[view] is not { } resources)

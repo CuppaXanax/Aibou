@@ -13,7 +13,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private const uint VertexStride = 3u * sizeof(float);
     private const uint MaximumHistorySamples = 32u;
     private const int HistoryBufferCount = 2;
-    private const int CameraDataVectorCount = 10;
+    private const int CameraDataVectorCount = 16;
     private readonly IRhiDevice _device;
     private readonly IRhiRayTracingCapability? _rayTracing;
     private readonly Vector4[] _cameraData = new Vector4[checked((int)CameraDataVectorCount)];
@@ -322,6 +322,18 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         _cameraData[4] = new Vector4(camera.Position, camera.NearPlane);
         _cameraData[5] = new Vector4(forward, camera.FarPlane);
         StoreMatrix(_cameraData.AsSpan(6, 4), previousViewProjection);
+        StoreMatrix(_cameraData.AsSpan(10, 4), viewProjection);
+        if (lighting.SunLight is { } sun &&
+            DynamicLightSampler.TryEvaluateSun(sun, out Vector3 sunToward, out Vector3 sunIrradiance))
+        {
+            _cameraData[14] = new Vector4(sunToward, 1f);
+            _cameraData[15] = new Vector4(sunIrradiance, 0f);
+        }
+        else
+        {
+            _cameraData[14] = Vector4.Zero;
+            _cameraData[15] = Vector4.Zero;
+        }
         int cameraBufferSlot = (int)(frameIndex % (uint)_cameraBuffers.Length);
         RhiBufferHandle cameraBuffer = _cameraBuffers[cameraBufferSlot];
         _device.UploadBufferData<Vector4>(cameraBuffer, _cameraData);
