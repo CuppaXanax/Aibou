@@ -61,6 +61,9 @@ public sealed class RenderGraph : IDisposable
     private int _lastPassProfileCount;
     private long _frameStartTimestamp;
     private int _parallelPassCount;
+    private int _gpuTimingOrdinal;
+    private ulong _lastFrameIndex;
+    private bool _hasCompletedGraphFrame;
 
     private int _resourceCount;
     private int _usageCount;
@@ -88,6 +91,112 @@ public sealed class RenderGraph : IDisposable
     /// <summary>Gets the number of pass callbacks recorded concurrently during the latest frame.</summary>
     public int LastFrameParallelPassCount => _parallelPassCount;
 
+    internal RenderGraphCapture Capture(
+        string backendName,
+        double frameCpuMilliseconds,
+        double frameGpuMilliseconds,
+        double cpuWarningThresholdMs,
+        double gpuWarningThresholdMs)
+    {
+        if (!_hasCompletedGraphFrame)
+        {
+            throw new InvalidOperationException("A render-graph capture is only available after a completed frame.");
+        }
+        if (!double.IsFinite(cpuWarningThresholdMs) || cpuWarningThresholdMs <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(cpuWarningThresholdMs));
+        }
+        if (!double.IsFinite(gpuWarningThresholdMs) || gpuWarningThresholdMs <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(gpuWarningThresholdMs));
+        }
+
+        var passes = new RenderGraphPassCapture[_lastPassProfileCount];
+        for (int i = 0; i < passes.Length; i++)
+        {
+            RenderPassProfileEntry profile = _lastPassProfiles[i];
+            if ((uint)profile.PassIndex >= (uint)_passes.Count)
+            {
+                throw new InvalidOperationException("The render pass profile no longer maps to the completed graph.");
+            }
+
+            IRenderPass pass = _passes[profile.PassIndex].Pass;
+            passes[i] = new RenderGraphPassCapture(
+                profile.PassIndex,
+                profile.PassName,
+                profile.ViewIndex,
+                pass.Stage,
+                pass.Order,
+                pass.Scope,
+                profile.Queue,
+                profile.CpuStartMs,
+                profile.CpuDurationMs,
+                profile.GpuStartMs,
+                profile.GpuDurationMs);
+        }
+
+        var resources = new RenderGraphResourceCapture[_resourceCount];
+        for (int i = 0; i < resources.Length; i++)
+        {
+            GraphTextureNode node = _resources[i];
+            RenderGraphResourceLifetime lifetime = _resourceLifetimes[i];
+            resources[i] = new RenderGraphResourceCapture(
+                i,
+                node.Name,
+                node.ViewIndex,
+                node.Desc,
+                lifetime.FirstPass,
+                lifetime.LastPass,
+                lifetime.PhysicalAllocationId,
+                lifetime.EstimatedBytes,
+                lifetime.IsAliased,
+                lifetime.IsExternal,
+                lifetime.IsHistory);
+        }
+
+        var usages = new RenderGraphUsageCapture[_usageCount];
+        for (int i = 0; i < usages.Length; i++)
+        {
+            ResourceUsageEntry usage = _usages[i];
+            usages[i] = new RenderGraphUsageCapture(
+                usage.PassIndex,
+                _passes[usage.PassIndex].Pass.Name,
+                usage.ViewIndex,
+                usage.ResourceIndex,
+                _resources[usage.ResourceIndex].Name,
+                usage.DesiredState);
+        }
+
+        var copies = new RenderGraphCopyCapture[_copyCount];
+        for (int i = 0; i < copies.Length; i++)
+        {
+            GraphCopyEntry copy = _copies[i];
+            copies[i] = new RenderGraphCopyCapture(
+                copy.PassIndex,
+                _passes[copy.PassIndex].Pass.Name,
+                copy.ViewIndex,
+                copy.SrcIndex,
+                _resources[copy.SrcIndex].Name,
+                copy.DstIndex,
+                _resources[copy.DstIndex].Name);
+        }
+
+        return new RenderGraphCapture(
+            backendName,
+            _lastFrameIndex,
+            DateTimeOffset.UtcNow,
+            frameCpuMilliseconds,
+            frameGpuMilliseconds,
+            cpuWarningThresholdMs,
+            gpuWarningThresholdMs,
+            LastFrameCost,
+            LastFrameTransientMemory,
+            passes,
+            resources,
+            usages,
+            copies);
+    }
+
     /// <summary>Initializes a new instance of <see cref="RenderGraph"/>.</summary>
     public RenderGraph(IRhiDevice device)
     {
@@ -111,6 +220,7 @@ public sealed class RenderGraph : IDisposable
         _passes.Add(new PassEntry(pass, ownsPass, _nextPassIndex++));
         _passView.Add(pass);
         _passesSorted = false;
+        _hasCompletedGraphFrame = false;
     }
 
     /// <summary>Removes a pass and disposes it when this graph owns it.</summary>
@@ -126,6 +236,7 @@ public sealed class RenderGraph : IDisposable
             PassEntry entry = _passes[i];
             _passes.RemoveAt(i);
             _passView.RemoveAt(i);
+            _hasCompletedGraphFrame = false;
             if (dispose && entry.OwnsPass && entry.Pass is IDisposable disposable)
             {
                 disposable.Dispose();
@@ -142,6 +253,7 @@ public sealed class RenderGraph : IDisposable
         EnsurePlannerCapacity(_resourceCount);
         _activeViewIndex = -1;
         _frameStartTimestamp = Stopwatch.GetTimestamp();
+        _hasCompletedGraphFrame = false;
         Array.Clear(_lastPassProfiles, 0, _lastPassProfileCount);
         Array.Clear(_resources, 0, _resourceCount);
         Array.Clear(_resourceLifetimes, 0, _resourceCount);
@@ -150,6 +262,7 @@ public sealed class RenderGraph : IDisposable
         Array.Clear(_resourceWasAliased, 0, _resourceCount);
         _lastPassProfileCount = 0;
         _parallelPassCount = 0;
+        _gpuTimingOrdinal = 0;
         _resourceCount = 0;
         _usageCount = 0;
         _copyCount = 0;
@@ -1322,7 +1435,13 @@ public sealed class RenderGraph : IDisposable
         }
     }
 
-    private void RecordPassProfile(IRenderPass pass, long startTimestamp, long endTimestamp, bool includeGpuTiming)
+    private void RecordPassProfile(
+        IRenderPass pass,
+        long startTimestamp,
+        long endTimestamp,
+        bool includeGpuTiming,
+        int passIndex,
+        RhiQueueType queue)
     {
         EnsureCapacity(ref _lastPassProfiles, _lastPassProfileCount + 1);
         double gpuStart = 0;
@@ -1330,10 +1449,22 @@ public sealed class RenderGraph : IDisposable
         if (includeGpuTiming)
         {
             ReadOnlySpan<GpuPassTiming> timings = _device.GetLastGpuPassTimings();
-            for (int i = 0; i < timings.Length; i++)
+            int expectedIndex = _gpuTimingOrdinal++;
+            if ((uint)expectedIndex < (uint)timings.Length &&
+                string.Equals(timings[expectedIndex].Name, pass.Name, StringComparison.Ordinal))
             {
-                if (string.Equals(timings[i].Name, pass.Name, StringComparison.Ordinal))
+                gpuStart = timings[expectedIndex].StartMs;
+                gpuDuration = timings[expectedIndex].DurationMs;
+            }
+            else
+            {
+                for (int i = 0; i < timings.Length; i++)
                 {
+                    if (!string.Equals(timings[i].Name, pass.Name, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
                     gpuStart = timings[i].StartMs;
                     gpuDuration = timings[i].DurationMs;
                     break;
@@ -1344,7 +1475,7 @@ public sealed class RenderGraph : IDisposable
             pass.Name,
             (startTimestamp - _frameStartTimestamp) * 1000.0 / Stopwatch.Frequency,
             (endTimestamp - startTimestamp) * 1000.0 / Stopwatch.Frequency,
-            gpuStart, gpuDuration);
+            gpuStart, gpuDuration, passIndex, _activeViewIndex, queue);
     }
 
     /// <summary>Runs pass setup and execution callbacks while recording into <paramref name="cmd"/>. The caller retains ownership of and must submit this command list; scheduling that replaces it is reserved for the renderer.</summary>
@@ -1417,6 +1548,7 @@ public sealed class RenderGraph : IDisposable
         bool allowScheduling)
     {
         _activeViewIndex = viewIndex;
+        _lastFrameIndex = frameIndex;
         _context.ViewIndex = viewIndex;
         _context.RenderWidth = renderWidth;
         _context.RenderHeight = renderHeight;
@@ -1576,7 +1708,9 @@ public sealed class RenderGraph : IDisposable
                 {
                     IRenderPass parallelPass = _parallelPasses[item]
                         ?? throw new InvalidOperationException("The parallel render pass was not initialized.");
-                    RecordPassProfile(parallelPass, _parallelStartTimes[item], _parallelEndTimes[item], includeGpuTiming: false);
+                    RecordPassProfile(
+                        parallelPass, _parallelStartTimes[item], _parallelEndTimes[item],
+                        false, p + item, RhiQueueType.Graphics);
                     _parallelPassCount++;
                 }
                 for (int item = 0; item < batchCount; item++)
@@ -1612,7 +1746,7 @@ public sealed class RenderGraph : IDisposable
             }
             computePending |= activeQueue == RhiQueueType.Compute;
             long t1 = Stopwatch.GetTimestamp();
-            RecordPassProfile(pass, t0, t1, includeGpuTiming: activeQueue == RhiQueueType.Graphics);
+            RecordPassProfile(pass, t0, t1, activeQueue == RhiQueueType.Graphics, p, activeQueue);
         }
 
         if (allowScheduling && computePending)
@@ -1710,6 +1844,7 @@ public sealed class RenderGraph : IDisposable
         UpdateResourceLifetimeEntries();
         LastFrameTransientMemory = CalculateTransientMemory();
         LastFrameCost = new RenderGraphCost(_lastPassProfileCount, _resourceCount, _usageCount, _copyCount, LastFrameBarrierCount);
+        _hasCompletedGraphFrame = true;
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1031:Do not catch general exception types",
@@ -1778,8 +1913,12 @@ public sealed class RenderGraph : IDisposable
             ExceptionDispatchInfo.Capture(batchFailure).Throw();
         }
 
-        RecordPassProfile(computePass, _parallelStartTimes[0], _parallelEndTimes[0], includeGpuTiming: false);
-        RecordPassProfile(graphicsPass, _parallelStartTimes[1], _parallelEndTimes[1], includeGpuTiming: false);
+        RecordPassProfile(
+            computePass, _parallelStartTimes[0], _parallelEndTimes[0],
+            false, computePassIndex, RhiQueueType.Compute);
+        RecordPassProfile(
+            graphicsPass, _parallelStartTimes[1], _parallelEndTimes[1],
+            true, graphicsPassIndex, RhiQueueType.Graphics);
         _parallelPassCount += 2;
         _device.Submit(computeCommandList);
         _device.Submit(graphicsCommandList);

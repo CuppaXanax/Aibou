@@ -256,6 +256,21 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public int ParallelPassesLastFrame => _renderGraph.LastFrameParallelPassCount;
     /// <summary>Gets CPU timings for the latest frame and GPU timings for the most recently completed GPU frame.</summary>
     public ReadOnlySpan<RenderPassProfileEntry> LastPassProfiles => _renderGraph.LastPassProfiles;
+    /// <summary>
+    /// Copies the latest completed render graph, pass timings, texture lifetimes, and diagnostics into a detached snapshot.
+    /// Call only when a diagnostic capture is needed; snapshot creation allocates and does not run on the rendering hot path.
+    /// </summary>
+    /// <param name="cpuPassWarningThresholdMs">CPU recording duration above which a pass warning is reported.</param>
+    /// <param name="gpuPassWarningThresholdMs">GPU execution duration above which a pass warning is reported.</param>
+    public RenderGraphCapture CaptureRenderGraph(
+        double cpuPassWarningThresholdMs = 8,
+        double gpuPassWarningThresholdMs = 8) =>
+        _renderGraph.Capture(
+            _device.BackendName,
+            _metrics.CpuFrameMilliseconds,
+            _metrics.GpuFrameMilliseconds,
+            cpuPassWarningThresholdMs,
+            gpuPassWarningThresholdMs);
     internal int GiParity { get; private set; }
     internal bool UpdateGiThisFrame { get; private set; }
     internal uint GiAtlasWidth => _lightingBuilder?.GiAtlasWidth ?? 0;

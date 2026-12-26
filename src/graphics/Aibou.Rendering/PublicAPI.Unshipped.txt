@@ -569,6 +569,7 @@ Aibou.Rendering.RendererSubsystem.ExecutionOrder.get -> int
 Aibou.Rendering.RendererSubsystem.GetOrUploadTexture(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle, bool generateMips = false) -> Aibou.Rendering.Sprites.SpriteTexture
 Aibou.Rendering.RendererSubsystem.Initialize(Aibou.Core.Hosting.IAibouServiceProvider! services) -> void
 Aibou.Rendering.RendererSubsystem.LastPassProfiles.get -> System.ReadOnlySpan<Aibou.Rendering.RenderGraph.RenderPassProfileEntry>
+Aibou.Rendering.RendererSubsystem.CaptureRenderGraph(double cpuPassWarningThresholdMs = 8, double gpuPassWarningThresholdMs = 8) -> Aibou.Rendering.RenderGraph.RenderGraphCapture!
 Aibou.Rendering.RendererSubsystem.Materials.get -> Aibou.Rendering.Materials.MaterialRegistry?
 Aibou.Rendering.RendererSubsystem.Name.get -> string!
 Aibou.Rendering.RendererSubsystem.Options.get -> Aibou.Rendering.RendererOptions!
@@ -637,6 +638,76 @@ Aibou.Rendering.RenderGraph.RenderGraph.PassCount.get -> int
 Aibou.Rendering.RenderGraph.RenderGraph.Passes.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.RenderGraph.IRenderPass!>!
 Aibou.Rendering.RenderGraph.RenderGraph.RenderGraph(Aibou.Rhi.IRhiDevice! device) -> void
 Aibou.Rendering.RenderGraph.RenderGraph.RemovePass(Aibou.Rendering.RenderGraph.IRenderPass! pass, bool dispose = true) -> bool
+Aibou.Rendering.RenderGraph.RenderGraphCapture
+Aibou.Rendering.RenderGraph.RenderGraphCapture.BackendName.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphCapture.CapturedAtUtc.get -> System.DateTimeOffset
+Aibou.Rendering.RenderGraph.RenderGraphCapture.Copies.get -> System.Collections.ObjectModel.ReadOnlyCollection<Aibou.Rendering.RenderGraph.RenderGraphCopyCapture>!
+Aibou.Rendering.RenderGraph.RenderGraphCapture.Cost.get -> Aibou.Rendering.RenderGraph.RenderGraphCost
+Aibou.Rendering.RenderGraph.RenderGraphCapture.CpuWarningThresholdMs.get -> double
+Aibou.Rendering.RenderGraph.RenderGraphCapture.Diagnostics.get -> System.Collections.ObjectModel.ReadOnlyCollection<Aibou.Rendering.RenderGraph.RenderGraphDiagnostic>!
+Aibou.Rendering.RenderGraph.RenderGraphCapture.FrameCpuMilliseconds.get -> double
+Aibou.Rendering.RenderGraph.RenderGraphCapture.FrameGpuMilliseconds.get -> double
+Aibou.Rendering.RenderGraph.RenderGraphCapture.FrameIndex.get -> ulong
+Aibou.Rendering.RenderGraph.RenderGraphCapture.GpuWarningThresholdMs.get -> double
+Aibou.Rendering.RenderGraph.RenderGraphCapture.Passes.get -> System.Collections.ObjectModel.ReadOnlyCollection<Aibou.Rendering.RenderGraph.RenderGraphPassCapture>!
+Aibou.Rendering.RenderGraph.RenderGraphCapture.ToHtml() -> string!
+Aibou.Rendering.RenderGraph.RenderGraphCapture.Resources.get -> System.Collections.ObjectModel.ReadOnlyCollection<Aibou.Rendering.RenderGraph.RenderGraphResourceCapture>!
+Aibou.Rendering.RenderGraph.RenderGraphCapture.TransientMemory.get -> Aibou.Rendering.RenderGraph.RenderGraphTransientMemory
+Aibou.Rendering.RenderGraph.RenderGraphCapture.Usages.get -> System.Collections.ObjectModel.ReadOnlyCollection<Aibou.Rendering.RenderGraph.RenderGraphUsageCapture>!
+Aibou.Rendering.RenderGraph.RenderGraphCapture.WriteHtml(string! path) -> void
+Aibou.Rendering.RenderGraph.RenderGraphCopyCapture
+Aibou.Rendering.RenderGraph.RenderGraphCopyCapture.RenderGraphCopyCapture() -> void
+Aibou.Rendering.RenderGraph.RenderGraphCopyCapture.DestinationIndex.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphCopyCapture.DestinationName.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphCopyCapture.PassIndex.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphCopyCapture.PassName.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphCopyCapture.SourceIndex.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphCopyCapture.SourceName.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphCopyCapture.ViewIndex.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphDiagnostic
+Aibou.Rendering.RenderGraph.RenderGraphDiagnostic.Code.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphDiagnostic.Message.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphDiagnostic.PassName.get -> string?
+Aibou.Rendering.RenderGraph.RenderGraphDiagnostic.Recommendation.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphDiagnostic.Severity.get -> Aibou.Rendering.RenderGraph.RenderGraphDiagnosticSeverity
+Aibou.Rendering.RenderGraph.RenderGraphDiagnostic.RenderGraphDiagnostic() -> void
+Aibou.Rendering.RenderGraph.RenderGraphDiagnosticSeverity
+Aibou.Rendering.RenderGraph.RenderGraphDiagnosticSeverity.Info = 0 -> Aibou.Rendering.RenderGraph.RenderGraphDiagnosticSeverity
+Aibou.Rendering.RenderGraph.RenderGraphDiagnosticSeverity.Warning = 1 -> Aibou.Rendering.RenderGraph.RenderGraphDiagnosticSeverity
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.CpuDurationMs.get -> double
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.CpuStartMs.get -> double
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.GpuDurationMs.get -> double
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.GpuStartMs.get -> double
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.Name.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.Order.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.PassIndex.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.RenderGraphPassCapture() -> void
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.Queue.get -> Aibou.Rhi.RhiQueueType
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.Scope.get -> Aibou.Rendering.RenderGraph.RenderPassScope
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.ViewIndex.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.Description.get -> Aibou.Rhi.RhiTextureDesc
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.EstimatedBytes.get -> ulong
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.FirstPass.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.Index.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.IsAliased.get -> bool
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.IsExternal.get -> bool
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.IsHistory.get -> bool
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.LastPass.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.Name.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.PhysicalAllocationId.get -> ulong
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.RenderGraphResourceCapture() -> void
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.ViewIndex.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphUsageCapture
+Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.PassIndex.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.PassName.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.ResourceIndex.get -> int
+Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.ResourceName.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.RenderGraphUsageCapture() -> void
+Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.State.get -> Aibou.Rhi.RhiResourceState
+Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.ViewIndex.get -> int
 Aibou.Rendering.RenderGraph.RenderGraphBuilder
 Aibou.Rendering.RenderGraph.RenderGraphBuilder.CopyTexture(Aibou.Rendering.RenderGraph.RenderGraphResourceId src, Aibou.Rendering.RenderGraph.RenderGraphResourceId dst) -> void
 Aibou.Rendering.RenderGraph.RenderGraphBuilder.DeclareHistoryTexture(string! name, in Aibou.Rhi.RhiTextureDesc desc) -> (Aibou.Rendering.RenderGraph.RenderGraphResourceId Current, Aibou.Rendering.RenderGraph.RenderGraphResourceId Previous)
@@ -688,6 +759,9 @@ Aibou.Rendering.RenderGraph.RenderPassProfileEntry.CpuStartMs.get -> double
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.GpuDurationMs.get -> double
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.GpuStartMs.get -> double
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.PassName.get -> string!
+Aibou.Rendering.RenderGraph.RenderPassProfileEntry.PassIndex.get -> int
+Aibou.Rendering.RenderGraph.RenderPassProfileEntry.Queue.get -> Aibou.Rhi.RhiQueueType
+Aibou.Rendering.RenderGraph.RenderPassProfileEntry.ViewIndex.get -> int
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.RenderPassProfileEntry() -> void
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.RenderPassProfileEntry(string! passName, double cpuStartMs, double cpuDurationMs, double gpuStartMs, double gpuDurationMs) -> void
 Aibou.Rendering.RenderGraph.RenderPassStage
