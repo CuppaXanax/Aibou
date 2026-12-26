@@ -97,6 +97,8 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         resources.EnsureScene(
             context, lighting, scene, lighting.PointLights, lighting.SpotLights,
             lighting.SceneRevision, lighting.GeometryRevision);
+        // TODO: Measure 1080p camera motion and disocclusion separately from steady-state
+        // quarter-tile refresh; invalidating history changes both cost and convergence.
         bool resized = resources.EnsureHistory(context);
         bool cut = resized ||
             _resetVersions[view] != context.Scene.MotionHistoryResetVersion ||

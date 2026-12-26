@@ -21,10 +21,6 @@ public sealed class AtmosphereProfileTests
         Assert.False(IncludesVisibility(options, tier, RhiShaderTarget.Hlsl6_6));
         options.EnableDepthPrePass = true;
         Assert.True(IncludesVisibility(options, tier, RhiShaderTarget.Hlsl6_6));
-        Assert.Equal("true", RendererShaderConfiguration.GetCookRelevantOptions(options)["enableGpuSceneVisibility"]);
-        options.EnableGpuSceneVisibility = false;
-        Assert.False(IncludesVisibility(options, tier, RhiShaderTarget.Hlsl6_6));
-        Assert.Equal("false", RendererShaderConfiguration.GetCookRelevantOptions(options)["enableGpuSceneVisibility"]);
         Assert.False(IncludesVisibility(options, tier, RhiShaderTarget.Wgsl));
         Assert.False(IncludesVisibility(options, new RendererShaderTier("baseline"), RhiShaderTarget.Hlsl6_6));
     }

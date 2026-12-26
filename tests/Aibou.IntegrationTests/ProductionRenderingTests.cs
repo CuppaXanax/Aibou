@@ -35,7 +35,7 @@ public sealed class ProductionRenderingTests(ITestOutputHelper output)
         {
             options.EnableSky = false;
             options.EnableDepthPrePass = depthPrePass;
-            options.EnableGpuSceneVisibility = hiZ;
+            options.ForceDepthOnlyBaselineForTests = depthPrePass && !hiZ;
             options.EnableGpuSceneVisibilityReadback = hiZ;
             options.MaxShadowedPointLights = 1;
         });

@@ -102,7 +102,7 @@ public static class RendererBuiltInShaderRequests
             requests.Add(SkinCacheComputeShader.Module.CreateShaderCompileRequest(
                 target, SkinCacheComputeShader.Entries.SkinCacheCS, "AibouSkinCacheCS"));
         }
-        if (options.EnableDepthPrePass && options.EnableGpuSceneVisibility && tier.ShaderModel66 && target.IsHlsl)
+        if (options.EnableDepthPrePass && tier.ShaderModel66 && target.IsHlsl)
         {
             requests.Add(SceneVisibilityShader.Module.CreateShaderCompileRequest(
                 target, SceneVisibilityShader.Entries.BuildHiZCS, "AibouSceneHiZ"));

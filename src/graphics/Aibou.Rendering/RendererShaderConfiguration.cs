@@ -24,7 +24,6 @@ public static class RendererShaderConfiguration
             ["enableProbeGi"] = Bool(options.EnableProbeGi),
             ["enableHairShadow"] = Bool(options.EnableHairShadow),
             ["enableDepthPrePass"] = Bool(options.EnableDepthPrePass),
-            ["enableGpuSceneVisibility"] = Bool(options.EnableGpuSceneVisibility),
             ["enableSsao"] = Bool(options.EnableSsao),
             ["enableRayTracedShadows"] = Bool(options.EnableRayTracedShadows),
             ["enableRayTracedReflections"] = Bool(options.EnableRayTracedReflections),

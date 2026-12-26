@@ -1701,6 +1701,9 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                     commandBufferInfoCount = 1,
                     pCommandBufferInfos = &commandInfo
                 };
+                // TODO: Correlate preceding graphics/compute submissions with this readback.
+                // Packaged M3Stock replay hit a Windows 0x141 timeout on Windows ARM64;
+                // the failing submit is not necessarily the source of the hang.
                 QueueSubmit(_queue, &submitInfo, 0, "vkQueueSubmit2(readback)");
                 lock (_queueSubmitSync)
                 {
@@ -1832,6 +1835,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 commandBufferInfoCount = 1,
                 pCommandBufferInfos = &commandInfo
             };
+            // TODO: Include initial HDR capture in the 0x141 investigation. A separate
+            // packaged replay failed here before the dynamic-emission probe ran.
             QueueSubmit(_queue, &submitInfo, 0, "vkQueueSubmit2(readback)");
             lock (_queueSubmitSync)
             {

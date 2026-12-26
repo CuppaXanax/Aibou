@@ -393,8 +393,6 @@ Aibou.Rendering.RendererOptions.EnableClusteredLighting.get -> bool
 Aibou.Rendering.RendererOptions.EnableClusteredLighting.set -> void
 Aibou.Rendering.RendererOptions.EnableDepthPrePass.get -> bool
 Aibou.Rendering.RendererOptions.EnableDepthPrePass.set -> void
-Aibou.Rendering.RendererOptions.EnableGpuSceneVisibility.get -> bool
-Aibou.Rendering.RendererOptions.EnableGpuSceneVisibility.set -> void
 Aibou.Rendering.RendererOptions.EnableGpuSceneVisibilityReadback.get -> bool
 Aibou.Rendering.RendererOptions.EnableGpuSceneVisibilityReadback.set -> void
 Aibou.Rendering.RendererOptions.EnableFxaa.get -> bool

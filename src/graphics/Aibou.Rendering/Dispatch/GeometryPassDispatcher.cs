@@ -86,7 +86,7 @@ internal sealed class GeometryPassDispatcher : IDisposable
         _encoder = encoder;
         _gpuVisibility = new GpuSceneVisibility(
             renderer.RhiDevice, checked(options.MaxSceneInstances * RenderScene.MaxViews), options.RenderWidth, options.RenderHeight,
-            options.EnableDepthPrePass && options.EnableGpuSceneVisibility, options.EnableGpuSceneVisibilityReadback);
+            options.EnableDepthPrePass && !options.ForceDepthOnlyBaselineForTests, options.EnableGpuSceneVisibilityReadback);
         _batchBoundsScratch = _gpuVisibility.IsEnabled ? new Vector4[options.MaxSceneInstances] : Array.Empty<Vector4>();
         _pendingVisibilityBatches = _gpuVisibility.IsEnabled
             ? new PendingVisibilityBatch[checked(options.MaxSceneInstances * RenderScene.MaxViews)]
@@ -221,6 +221,8 @@ internal sealed class GeometryPassDispatcher : IDisposable
     {
         if (!useCustomMainOverride && HasPotentialGpuVisibilityDraws(scene))
         {
+            // TODO: Re-measure early Hi-Z against depth-only on both APIs. Before rescheduling,
+            // pyramid and cull overhead outweighed the 107-to-86 draw reduction at 1080p.
             _gpuVisibility.BuildDepthPyramid(cmd, depth, width, height);
         }
     }

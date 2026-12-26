@@ -64,15 +64,17 @@ public sealed class ContentCookerTests : IDisposable
             .ToArray();
 
     [Fact]
-    public void ShaderArchiveCooker_MapsGpuSceneVisibilityProfileOption()
+    public void ShaderArchiveCooker_DepthPrePassIncludesVisibilityShaders()
     {
-        Assert.True(new ShaderCookRendererOptions().ToRendererOptions().EnableGpuSceneVisibility);
-
-        const string profile = """{"renderer":{"enableGpuSceneVisibility":false}}""";
+        const string profile = """{"renderer":{"enableDepthPrePass":true,"useDefault3DPasses":true}}""";
         ShaderCookConfiguration configuration = ShaderArchiveCooker.ParseConfiguration(
             System.Text.Encoding.UTF8.GetBytes(profile));
 
-        Assert.False(configuration.Renderer.ToRendererOptions().EnableGpuSceneVisibility);
+        var requests = Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.ForRenderer(
+            configuration.Renderer.ToRendererOptions(), new Aibou.Rendering.RendererShaderTier("desktop", shaderModel66: true),
+            Aibou.Rhi.RhiShaderTarget.Hlsl6_6).ToArray();
+        Assert.Contains(requests, request => request.EntryPoint == "BuildHiZCS");
+        Assert.Contains(requests, request => request.EntryPoint == "CullDrawsCS");
     }
 
     private static async Task<(int ExitCode, string Error)> VerifyPackageWithCliAsync(string packageDirectory)
