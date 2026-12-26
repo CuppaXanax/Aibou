@@ -28,6 +28,9 @@ public readonly record struct RhiDeviceCapabilities(
     /// <summary>Maximum simultaneous color attachments for pipelines and render-target binding, excluding depth. Zero means unspecified.</summary>
     public int MaxColorAttachments { get; init; }
 
+    /// <summary>Maximum supported color/depth attachment sample count. Defaults to 1 when not reported.</summary>
+    public uint MaxTextureSampleCount { get; init; } = 1;
+
     /// <summary>Gets the typed shader target selected for this device.</summary>
     public RhiShaderTarget ShaderTarget { get; init; }
 

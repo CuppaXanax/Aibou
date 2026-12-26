@@ -19,6 +19,41 @@ namespace Aibou.IntegrationTests;
 public sealed class CinematicPostE2ETests
 {
     [Fact]
+    public void MsaaForwardScene_ResolvesBeforePostProcessing()
+    {
+        using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost(o =>
+        {
+            o.MsaaSampleCount = 4;
+            o.EnableSsao = false;
+            o.EnableProbeGi = false;
+            o.EnableSky = false;
+        });
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0, 0, 3), Vector3.Zero);
+        var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(1.5f, 1.5f));
+        var material = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "MsaaForward",
+            ShaderTemplate = ShaderLibrary.UnlitTemplateName,
+            Vectors = new(StringComparer.OrdinalIgnoreCase)
+            {
+                [MaterialParameterNames.BaseColor] = new Vector4(0.8f, 0.35f, 0.2f, 1f)
+            }
+        });
+        renderer.Scene.AddInstance(mesh, material, Matrix4x4.Identity);
+        host.RunFrames(3);
+
+        Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "MainGeometryPass");
+        Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "TransparentForwardPass");
+        Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "MsaaResolvePass");
+        Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "PostProcessPass");
+        byte[] image = MaterialShaderE2ETests.ReadBackbuffer(host, out _, out _);
+        Assert.Contains(image, pixel => pixel != 0);
+    }
+
+    [Fact]
     public void ExplicitSpatialSamplesMoveGeometryEdgesAndRepeatWithoutTemporalJitter()
     {
         using var host = MaterialShaderE2ETests.CreateWarpHost(o =>

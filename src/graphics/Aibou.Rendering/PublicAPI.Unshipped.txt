@@ -420,6 +420,8 @@ Aibou.Rendering.RendererOptions.EnableTemporalJitter.get -> bool
 Aibou.Rendering.RendererOptions.EnableTemporalJitter.set -> void
 Aibou.Rendering.RendererOptions.Height.get -> uint
 Aibou.Rendering.RendererOptions.Height.set -> void
+Aibou.Rendering.RendererOptions.MsaaSampleCount.get -> uint
+Aibou.Rendering.RendererOptions.MsaaSampleCount.set -> void
 Aibou.Rendering.RendererOptions.VSync.get -> bool
 Aibou.Rendering.RendererOptions.VSync.set -> void
 Aibou.Rendering.RendererOptions.IncludeBuiltInShaders.get -> bool

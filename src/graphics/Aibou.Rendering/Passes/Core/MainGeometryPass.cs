@@ -46,22 +46,29 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
     {
         uint width = builder.RenderWidth;
         uint height = builder.RenderHeight;
-        RhiTextureUsage hdrUsage = RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc;
+        uint sampleCount = options.MsaaSampleCount;
+        string hdrName = sampleCount > 1 ? "HdrColorMsaa" : "HdrColor";
+        RhiTextureUsage sceneColorUsage = RhiTextureUsage.RenderTarget;
+        if (sampleCount == 1)
+        {
+            sceneColorUsage |= RhiTextureUsage.ShaderResource;
+        }
+        RhiTextureUsage hdrUsage = sceneColorUsage | RhiTextureUsage.CopySrc;
         if (enableHdrUav)
         {
             hdrUsage |= RhiTextureUsage.UnorderedAccess;
         }
-        _hdrColor = builder.DeclareTransientTexture("HdrColor", new RhiTextureDesc(
-            width, height, RhiFormat.R16G16B16A16_Float, hdrUsage, DebugName: "HdrColor"));
+        _hdrColor = builder.DeclareTransientTexture(hdrName, new RhiTextureDesc(
+            width, height, RhiFormat.R16G16B16A16_Float, hdrUsage, DebugName: hdrName, SampleCount: sampleCount));
         _motionVectors = builder.DeclareTransientTexture("MotionVectors", new RhiTextureDesc(
-            width, height, RhiFormat.R16G16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "MotionVectors"));
+            width, height, RhiFormat.R16G16_Float, sceneColorUsage, DebugName: "MotionVectors", SampleCount: sampleCount));
         _indirectColor = builder.DeclareTransientTexture("IndirectColor", new RhiTextureDesc(
-            width, height, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "IndirectColor"));
+            width, height, RhiFormat.R16G16B16A16_Float, sceneColorUsage, DebugName: "IndirectColor", SampleCount: sampleCount));
         _normalDepth = builder.DeclareTransientTexture("NormalDepth", new RhiTextureDesc(
-            width, height, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "NormalDepth"));
+            width, height, RhiFormat.R16G16B16A16_Float, sceneColorUsage, DebugName: "NormalDepth", SampleCount: sampleCount));
         _sceneDepth = options.EnableDepthPrePass ? builder.FindTexture("SceneDepth")
             : builder.DeclareTransientTexture("SceneDepth", new RhiTextureDesc(
-                width, height, RhiFormat.D24_UNorm_S8_UInt, RhiTextureUsage.DepthStencil, DebugName: "SceneDepth"));
+                width, height, RhiFormat.D24_UNorm_S8_UInt, RhiTextureUsage.DepthStencil, DebugName: "SceneDepth", SampleCount: sampleCount));
         _depthCopy = builder.FindTexture("SceneDepthCopy");
         if (_depthCopy.IsValid)
         {
@@ -269,6 +276,7 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             VertexLayout = [],
             ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
             DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
+            SampleCount = renderer.Options.MsaaSampleCount,
             DepthMode = RhiDepthMode.ReadOnlyLessEqual,
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Fullscreen,
@@ -387,6 +395,7 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
             ColorTargetFormats = mainFormats,
             DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
+            SampleCount = renderer.Options.MsaaSampleCount,
             CullMode = RhiCullMode.None,
             DepthMode = RhiDepthMode.ReadWriteLessEqual,
             Stencil = RhiStencilDesc.Disabled,
@@ -403,6 +412,7 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
             ColorTargetFormats = mainFormats,
             DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
+            SampleCount = renderer.Options.MsaaSampleCount,
             CullMode = RhiCullMode.None,
             DepthMode = RhiDepthMode.ReadWriteLessEqual,
             Stencil = new RhiStencilDesc

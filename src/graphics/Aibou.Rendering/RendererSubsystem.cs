@@ -301,6 +301,11 @@ public sealed class RendererSubsystem : IEngineSubsystem
         IShaderGraphEmitter? graphEmitter = null)
     {
         options.Validate();
+        if (options.MsaaSampleCount > device.Capabilities.MaxTextureSampleCount)
+        {
+            throw new NotSupportedException(
+                $"The active RHI supports at most {device.Capabilities.MaxTextureSampleCount} scene attachment samples, not {options.MsaaSampleCount}.");
+        }
         _localShadowSlotBudget = options.LocalShadowSlotBudget;
         // Capture archives record whatever is requested; only cooked archives carry settings to verify.
         if (compiler is ShaderVariantArchive { IsPackaged: true } archive)
@@ -344,6 +349,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         if (_compiler is not null)
         {
             _shaderLibrary = new ShaderLibrary(_device, _compiler, shaderSourceOverride, _options.IncludeBuiltInShaders, _graphEmitter);
+            _shaderLibrary.Pipelines.SampleCount = options.MsaaSampleCount;
             _materialRegistry = new MaterialRegistry(_shaderLibrary, _content);
         }
     }

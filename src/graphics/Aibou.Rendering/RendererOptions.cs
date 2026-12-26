@@ -10,6 +10,7 @@ namespace Aibou.Rendering;
 /// <summary>
 /// Configures initialization and runtime behavior of <see cref="RendererSubsystem"/>.
 /// Feature flags (<see cref="EnableSky"/>, <see cref="EnableSsao"/>, <see cref="EnableProbeGi"/>) are read once during initialization and are not dynamically toggled at runtime.
+/// Multisampling is opt-in through <see cref="MsaaSampleCount"/> and currently requires the compatible forward-only combination enforced by <see cref="Validate"/>.
 /// </summary>
 public sealed class RendererOptions
 {
@@ -20,6 +21,9 @@ public sealed class RendererOptions
     public uint Width { get; set; } = 1280;
     /// <summary>Gets or sets the height.</summary>
     public uint Height { get; set; } = 720;
+
+    /// <summary>Gets or sets the forward scene attachment sample count. One disables MSAA; supported values are 1, 2, 4, or 8.</summary>
+    public uint MsaaSampleCount { get; set; } = 1;
 
     /// <summary>Gets or sets whether the renderer requests vertical synchronization at presentation; the backend may ignore the request.</summary>
     public bool VSync { get; set; } = true;
@@ -356,6 +360,24 @@ public sealed class RendererOptions
     /// <summary>Validates dimensions and resource capacities before renderer creation.</summary>
     public void Validate()
     {
+        if (MsaaSampleCount is not (1 or 2 or 4 or 8))
+        {
+            throw new ArgumentOutOfRangeException(nameof(MsaaSampleCount), "MSAA sample count must be 1, 2, 4, or 8.");
+        }
+
+        if (MsaaSampleCount > 1)
+        {
+            if (!UseDefault3DPasses ||
+                EnableDepthPrePass || EnableSsao || EnableProbeGi || EnableHairShadow ||
+                EnableScreenSpaceOutlines || EnableSsr || EnableTaa || EnableDepthOfField ||
+                EnableMotionBlur || EnableRayTracedShadows || EnableRayTracedReflections ||
+                EnableDynamicLighting || EnableAtmosphere || EnablePathTracing || EnableRayQueries)
+            {
+                throw new ArgumentException(
+                    "MSAA currently supports the forward scene path only; disable depth prepass, SSAO, probe GI, hair/screen-space outlines, SSR, temporal reconstruction, depth of field, motion blur, ray tracing, ray queries/path tracing, dynamic lighting, and atmosphere.");
+            }
+        }
+
         if (Width == 0 || Height == 0)
         {
             throw new ArgumentOutOfRangeException(nameof(Width), "Output dimensions must be non-zero.");

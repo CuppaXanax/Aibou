@@ -378,6 +378,7 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         {
             ShaderTarget = new RhiShaderTarget(RhiShaderLanguage.Hlsl, $"{smMajor}_{smMinor}"),
             MaxColorAttachments = ColorAttachmentLimit,
+            MaxTextureSampleCount = GetMaxSceneSampleCount(),
             SupportsTextureCompressionBc = true,
             SupportsOutOfPassTextureClear = true
         };
@@ -1068,6 +1069,8 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
         RhiResourceState.IndirectArgument => D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT,
         RhiResourceState.CopyDest => D3D12_RESOURCE_STATE_COPY_DEST,
         RhiResourceState.CopySource => D3D12_RESOURCE_STATE_COPY_SOURCE,
+        RhiResourceState.ResolveSource => D3D12_RESOURCE_STATE_RESOLVE_SOURCE,
+        RhiResourceState.ResolveDest => D3D12_RESOURCE_STATE_RESOLVE_DEST,
         RhiResourceState.Present => D3D12_RESOURCE_STATE_PRESENT,
         _ => D3D12_RESOURCE_STATE_COMMON
     };

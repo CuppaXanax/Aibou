@@ -1258,7 +1258,7 @@ public sealed class RenderGraph : IDisposable
 
     private static bool IsReadOnlyState(RhiResourceState state) =>
         state is RhiResourceState.ShaderResource or RhiResourceState.CopySource or
-            RhiResourceState.DepthRead or RhiResourceState.Present;
+            RhiResourceState.ResolveSource or RhiResourceState.DepthRead or RhiResourceState.Present;
 
     private bool PassUsesHandle(int passIndex, int viewIndex, RhiTextureHandle handle)
     {

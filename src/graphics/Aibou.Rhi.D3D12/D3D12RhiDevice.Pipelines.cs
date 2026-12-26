@@ -51,6 +51,8 @@ public sealed unsafe partial class D3D12RhiDevice
         ArgumentNullException.ThrowIfNull(desc);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(desc.ColorTargetFormats.Length, ColorAttachmentLimit, nameof(desc));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(desc.TargetBlends?.Length ?? 0, ColorAttachmentLimit, nameof(desc));
+        ValidatePipelineSampleCount(desc.SampleCount, desc.ColorTargetFormats, desc.DepthTargetFormat,
+            desc.DepthMode != RhiDepthMode.Disabled || desc.Stencil.Enabled);
         ShaderBindingEntry[]? shaderBindings = null;
         ID3D12RootSignature* pipelineRootSignature = RootSignature;
         if (desc.ShaderLayout is { } shaderLayout)
@@ -110,7 +112,8 @@ public sealed unsafe partial class D3D12RhiDevice
                             _ => D3D12_CULL_MODE_BACK
                         },
                         FrontCounterClockwise = BOOL.TRUE,
-                        DepthClipEnable = BOOL.TRUE
+                        DepthClipEnable = BOOL.TRUE,
+                        MultisampleEnable = desc.SampleCount > 1 ? BOOL.TRUE : BOOL.FALSE
                     },
                     BlendState = CreateBlendDesc(desc.TargetBlends, desc.BlendState, desc.BlendMode, desc.ColorWriteEnabled, desc.ColorTargetFormats.Length),
                     DepthStencilState = CreateDepthStencilDesc(desc.DepthMode, desc.Stencil),
@@ -122,7 +125,7 @@ public sealed unsafe partial class D3D12RhiDevice
                     DSVFormat = (desc.DepthMode != RhiDepthMode.Disabled || desc.Stencil.Enabled)
                         ? ToDxgiFormat(desc.DepthTargetFormat)
                         : DXGI_FORMAT_UNKNOWN,
-                    SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 }
+                    SampleDesc = new DXGI_SAMPLE_DESC { Count = desc.SampleCount, Quality = 0 }
                 };
 
                 for (int i = 0; i < desc.ColorTargetFormats.Length; i++)
@@ -145,6 +148,7 @@ public sealed unsafe partial class D3D12RhiDevice
                     Topology = desc.Topology == RhiPrimitiveTopology.LineList
                         ? D3D_PRIMITIVE_TOPOLOGY_LINELIST
                         : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
+                    SampleCount = desc.SampleCount,
                     Active = true
                 };
             }
@@ -199,6 +203,7 @@ public sealed unsafe partial class D3D12RhiDevice
                     ShaderLayout = desc.ShaderLayout,
                     ShaderBindings = shaderBindings,
                     Kind = RhiPipelineKind.Compute,
+                    SampleCount = 1,
                     Active = true
                 };
                 return new RhiPipelineHandle(id);
@@ -315,6 +320,7 @@ public sealed unsafe partial class D3D12RhiDevice
                 ShaderBindings = shaderBindings,
                 Kind = RhiPipelineKind.Mesh,
                 Topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
+                SampleCount = 1,
                 Active = true
             };
             return new RhiPipelineHandle(id);

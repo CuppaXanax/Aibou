@@ -31,6 +31,87 @@ public sealed class VulkanRhiWave1Tests
         device.EndFrame();
     }
 
+    [Fact]
+    public void VulkanMultisampledColorAttachment_UsesMatchingPipelineAndExplicitResolve()
+    {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            return;
+        }
+
+        using var device = new VulkanRhiDevice(new VulkanRhiOptions());
+        if (device.Capabilities.MaxTextureSampleCount < 4)
+        {
+            return;
+        }
+
+        string cacheDirectory = Path.Combine(AppContext.BaseDirectory, "VulkanMsaaResolve", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(cacheDirectory);
+        RhiTextureHandle multisampled = default;
+        RhiTextureHandle resolved = default;
+        RhiPipelineHandle pipeline = default;
+        try
+        {
+            SpirvDxcShaderCompiler compiler = new(cacheDirectory: cacheDirectory);
+            byte[] vertex = compiler.Compile(new ShaderCompileRequest(
+                "Vulkan MSAA fixture", TriangleShader, "MainVS", ShaderStage.Vertex)).Bytecode;
+            byte[] pixel = compiler.Compile(new ShaderCompileRequest(
+                "Vulkan MSAA fixture", TriangleShader, "MainPS", ShaderStage.Pixel)).Bytecode;
+            pipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+            {
+                VertexShaderBytecode = vertex,
+                PixelShaderBytecode = pixel,
+                ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+                DepthMode = RhiDepthMode.Disabled,
+                SampleCount = 4
+            });
+            multisampled = device.CreateTexture(new RhiTextureDesc(
+                16, 16, RhiFormat.R16G16B16A16_Float,
+                RhiTextureUsage.RenderTarget | RhiTextureUsage.CopySrc,
+                DebugName: "VulkanMsaaSource",
+                SampleCount: 4));
+            resolved = device.CreateTexture(new RhiTextureDesc(
+                16, 16, RhiFormat.R16G16B16A16_Float,
+                RhiTextureUsage.RenderTarget | RhiTextureUsage.CopyDst,
+                DebugName: "VulkanMsaaResolved"));
+
+            device.BeginFrame();
+            using (var commands = (VulkanCommandList)device.AcquireCommandList())
+            {
+                RhiTextureHandle[] targets = [multisampled];
+                commands.SetRenderTargets(targets);
+                commands.SetPipeline(pipeline);
+                commands.ClearRenderTarget(multisampled, Color4.Black);
+                RhiResourceBarrier[] barriers =
+                [
+                    RhiResourceBarrier.Transition(multisampled, RhiResourceState.RenderTarget, RhiResourceState.ResolveSource),
+                    RhiResourceBarrier.Transition(resolved, RhiResourceState.Undefined, RhiResourceState.ResolveDest)
+                ];
+                commands.ResourceBarrier(barriers);
+                commands.ResolveTexture(resolved, multisampled);
+                device.Submit(commands);
+            }
+            device.EndFrame();
+        }
+        finally
+        {
+            if (multisampled.IsValid)
+            {
+                device.DestroyTexture(multisampled);
+            }
+            if (resolved.IsValid)
+            {
+                device.DestroyTexture(resolved);
+            }
+            if (pipeline.IsValid)
+            {
+                device.DestroyPipeline(pipeline);
+            }
+            device.WaitIdle();
+            Directory.Delete(cacheDirectory, recursive: true);
+        }
+    }
+
     private const string TriangleShader = """
         cbuffer DrawConstants : register(b0)
         {

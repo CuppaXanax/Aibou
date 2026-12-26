@@ -35,7 +35,7 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
     /// <inheritdoc />
     public void Setup(RenderGraphBuilder builder)
     {
-        _hdrColor = builder.FindTexture("HdrColor");
+        _hdrColor = builder.FindTexture(options.MsaaSampleCount > 1 ? "HdrColorMsaa" : "HdrColor");
         _sceneDepth = builder.FindTexture("SceneDepth");
         _sceneDepthNoHair = builder.FindTexture("SceneDepthNoHair");
         builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);

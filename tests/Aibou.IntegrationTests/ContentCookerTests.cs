@@ -84,7 +84,7 @@ public sealed class ContentCookerTests : IDisposable
         string outputPath = Path.Combine(Output, "Shaders", "smaa.bin");
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
         await File.WriteAllTextAsync(sourcePath,
-            """{"renderer":{"useDefault3DPasses":true,"enableSmaa":true,"enableSky":false,"enableSsao":false,"enableProbeGi":false}}""");
+            """{"renderer":{"useDefault3DPasses":true,"msaaSampleCount":4,"enableSmaa":true,"enableSky":false,"enableSsao":false,"enableProbeGi":false}}""");
         var compiler = new RecordingShaderCompiler("dxil");
         var cooker = new ShaderArchiveCooker(null, graphicsBackends: ["D3D12"],
             compilerFactory: _ => compiler);
@@ -102,6 +102,7 @@ public sealed class ContentCookerTests : IDisposable
         ShaderVariantArchive archive = ShaderVariantArchive.Open("dxil", await File.ReadAllBytesAsync(outputPath));
         Assert.NotEmpty(archive.VariantIdentities);
         Assert.Equal("true", archive.Metadata.RendererOptions["useSmaaPass"]);
+        Assert.Equal("4", archive.Metadata.RendererOptions["msaaSampleCount"]);
     }
 
     private static async Task<(int ExitCode, string Error)> VerifyPackageWithCliAsync(string packageDirectory)

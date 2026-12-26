@@ -78,6 +78,7 @@ public sealed class PipelineVariantCache
     private readonly Func<ushort, ShaderAsset?> _assetLookup;
     private Dictionary<PipelineVariantKey, RhiPipelineHandle> _pipelines = new();
     private readonly List<string> _lastReloadErrors = new();
+    internal uint SampleCount { get; set; } = 1;
 
     /// <summary>
     /// Gets the total number of GPU pipelines created by this cache across its lifetime.
@@ -522,6 +523,7 @@ public sealed class PipelineVariantCache
             VertexLayout = StandardVertexLayout,
             VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
             ColorTargetFormats = colorFormats,
+            SampleCount = key.TargetLayoutId is TargetLayoutForwardMain or TargetLayoutTransparent ? SampleCount : 1,
             DepthTargetFormat = depthFormat,
             CullMode = key.State.CullMode,
             BlendMode = key.State.BlendMode,

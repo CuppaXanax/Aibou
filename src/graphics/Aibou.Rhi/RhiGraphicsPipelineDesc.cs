@@ -19,6 +19,8 @@ public sealed record RhiGraphicsPipelineDesc
     public RhiFormat[] ColorTargetFormats { get; init; } = [RhiFormat.R8G8B8A8_UNorm];
     /// <summary>Gets or sets the depth target format.</summary>
     public RhiFormat DepthTargetFormat { get; init; } = RhiFormat.D32_Float;
+    /// <summary>Gets or sets the sample count of all color and depth attachments.</summary>
+    public uint SampleCount { get; init; } = 1;
     /// <summary>Gets or sets the cull mode.</summary>
     public RhiCullMode CullMode { get; init; } = RhiCullMode.Back;
     /// <summary>Gets or sets the blend mode.</summary>

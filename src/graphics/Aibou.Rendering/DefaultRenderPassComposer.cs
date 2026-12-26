@@ -125,6 +125,10 @@ internal static class DefaultRenderPassComposer
             {
                 recipe.Add(new TransparentForwardPass(options));
             }
+            if (options.MsaaSampleCount > 1)
+            {
+                recipe.Add(new MsaaResolvePass());
+            }
             if (plan.Contains(RendererPassFlags.Atmosphere))
             {
                 recipe.Add(new AtmospherePass());

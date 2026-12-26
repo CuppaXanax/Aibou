@@ -20,6 +20,8 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     internal bool IsOpen;
     private RhiPipelineKind? _boundKind;
     private RhiPipelineHandle _boundPipeline;
+    private uint _boundAttachmentSampleCount = 1;
+    private bool _hasBoundAttachments;
     private D3D_PRIMITIVE_TOPOLOGY _boundTopology;
     private RhiBufferHandle _boundVb;
     private uint _boundVbSlot = uint.MaxValue;
@@ -223,6 +225,22 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(colorTargets.Length, D3D12RhiDevice.ColorAttachmentLimit, nameof(colorTargets));
         _boundKind = RhiPipelineKind.Graphics;
+        uint sampleCount = colorTargets.IsEmpty
+            ? depthTarget.IsValid ? _device.GetTextureInfo(depthTarget).SampleCount : 1
+            : _device.GetTextureInfo(colorTargets[0]).SampleCount;
+        for (int i = 1; i < colorTargets.Length; i++)
+        {
+            if (_device.GetTextureInfo(colorTargets[i]).SampleCount != sampleCount)
+            {
+                throw new ArgumentException("All color attachments must have the same sample count.", nameof(colorTargets));
+            }
+        }
+        if (depthTarget.IsValid && _device.GetTextureInfo(depthTarget).SampleCount != sampleCount)
+        {
+            throw new ArgumentException("Color and depth attachments must have the same sample count.", nameof(depthTarget));
+        }
+        _boundAttachmentSampleCount = sampleCount;
+        _hasBoundAttachments = colorTargets.Length > 0 || depthTarget.IsValid;
         D3D12_CPU_DESCRIPTOR_HANDLE* rtvs = stackalloc D3D12_CPU_DESCRIPTOR_HANDLE[D3D12RhiDevice.ColorAttachmentLimit];
         uint count = (uint)colorTargets.Length;
         for (int i = 0; i < count; i++)
@@ -285,6 +303,17 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
     public void SetPipeline(RhiPipelineHandle pipeline)
     {
+        if (pipeline == _boundPipeline && !pipeline.IsValid)
+        {
+            return;
+        }
+
+        PipelineEntry entry = _device.GetPipeline(pipeline);
+        if (_hasBoundAttachments && entry.Kind == RhiPipelineKind.Graphics &&
+            entry.SampleCount != _boundAttachmentSampleCount)
+        {
+            throw new ArgumentException("The graphics pipeline sample count does not match the active attachments.", nameof(pipeline));
+        }
         if (pipeline == _boundPipeline)
         {
             return;
@@ -292,7 +321,6 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
 
         _boundPipeline = pipeline;
 
-        var entry = _device.GetPipeline(pipeline);
         Native->SetPipelineState(entry.Pso);
 
         bool isCompute = entry.Kind == RhiPipelineKind.Compute;
@@ -740,6 +768,29 @@ internal sealed unsafe class D3D12CommandList : IRhiCommandList
     public void CopyTexture(RhiTextureHandle dst, RhiTextureHandle src)
     {
         Native->CopyResource(_device.GetTextureResource(dst), _device.GetTextureResource(src));
+    }
+
+    public void ResolveTexture(RhiTextureHandle dst, RhiTextureHandle src)
+    {
+        ref readonly TextureEntry destination = ref _device.GetTextureInfo(dst);
+        ref readonly TextureEntry source = ref _device.GetTextureInfo(src);
+        if (source.SampleCount <= 1 || destination.SampleCount != 1 ||
+            source.Width != destination.Width || source.Height != destination.Height ||
+            source.Format != destination.Format ||
+            source.CurrentState != D3D12_RESOURCE_STATE_RESOLVE_SOURCE ||
+            destination.CurrentState != D3D12_RESOURCE_STATE_RESOLVE_DEST ||
+            (source.Usage & RhiTextureUsage.RenderTarget) == 0 ||
+            (destination.Usage & RhiTextureUsage.RenderTarget) == 0 ||
+            (source.Usage & RhiTextureUsage.DepthStencil) != 0 ||
+            (destination.Usage & RhiTextureUsage.DepthStencil) != 0)
+        {
+            throw new ArgumentException("Texture resolve requires a multisampled color source and a matching single-sample color destination.");
+        }
+
+        Native->ResolveSubresource(
+            _device.GetTextureResource(dst), 0,
+            _device.GetTextureResource(src), 0,
+            D3D12RhiDevice.ToDxgiFormat(source.Format));
     }
 
     public void CopyTextureRegion(RhiTextureHandle dst, uint dstX, uint dstY, RhiTextureHandle src, uint srcX, uint srcY, uint width, uint height)

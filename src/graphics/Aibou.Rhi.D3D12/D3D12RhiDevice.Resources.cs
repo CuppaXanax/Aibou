@@ -45,6 +45,66 @@ namespace Aibou.Rhi.D3D12;
 
 public sealed unsafe partial class D3D12RhiDevice
 {
+    private static void ValidateTextureSampleCount(uint sampleCount)
+    {
+        if (sampleCount is not (1 or 2 or 4 or 8))
+        {
+            throw new ArgumentOutOfRangeException(nameof(sampleCount), "Texture sample count must be 1, 2, 4, or 8.");
+        }
+    }
+
+    private bool SupportsSampleCount(RhiFormat format, uint sampleCount)
+    {
+        if (sampleCount == 1)
+        {
+            return true;
+        }
+
+        D3D12_FEATURE_DATA_MULTISAMPLE_QUALITY_LEVELS query = new()
+        {
+            Format = ToDxgiFormat(format),
+            SampleCount = sampleCount,
+            Flags = 0
+        };
+        return _device->CheckFeatureSupport(
+            D3D12_FEATURE_MULTISAMPLE_QUALITY_LEVELS,
+            &query,
+            (uint)sizeof(D3D12_FEATURE_DATA_MULTISAMPLE_QUALITY_LEVELS)) >= 0 &&
+            query.NumQualityLevels > 0;
+    }
+
+    private uint GetMaxSceneSampleCount()
+    {
+        foreach (uint sampleCount in new uint[] { 8, 4, 2 })
+        {
+            if (SupportsSampleCount(RhiFormat.R16G16B16A16_Float, sampleCount) &&
+                SupportsSampleCount(RhiFormat.R16G16_Float, sampleCount) &&
+                SupportsSampleCount(RhiFormat.D24_UNorm_S8_UInt, sampleCount))
+            {
+                return sampleCount;
+            }
+        }
+
+        return 1;
+    }
+
+    private void ValidatePipelineSampleCount(uint sampleCount, ReadOnlySpan<RhiFormat> colorFormats, RhiFormat depthFormat, bool usesDepth)
+    {
+        ValidateTextureSampleCount(sampleCount);
+        foreach (RhiFormat format in colorFormats)
+        {
+            if (!SupportsSampleCount(format, sampleCount))
+            {
+                throw new NotSupportedException($"The D3D12 device does not support {sampleCount} samples for color format {format}.");
+            }
+        }
+
+        if (usesDepth && !SupportsSampleCount(depthFormat, sampleCount))
+        {
+            throw new NotSupportedException($"The D3D12 device does not support {sampleCount} samples for depth format {depthFormat}.");
+        }
+    }
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "D3D12 resource creation populates the native output pointer.")]
     private ID3D12Resource* CreateRawBufferResource(ulong sizeBytes, D3D12_HEAP_TYPE heapType, D3D12_RESOURCE_STATES initialState, D3D12_RESOURCE_FLAGS flags)
     {
@@ -311,6 +371,19 @@ public sealed unsafe partial class D3D12RhiDevice
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "D3D12 resource creation populates the native output pointer.")]
     public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
     {
+        ValidateTextureSampleCount(desc.SampleCount);
+        if (desc.SampleCount > 1 &&
+            (desc.MipLevels != 1 || desc.ArraySize != 1 ||
+             (desc.Usage & RhiTextureUsage.UnorderedAccess) != 0 ||
+             (desc.Usage & (RhiTextureUsage.RenderTarget | RhiTextureUsage.DepthStencil)) == 0))
+        {
+            throw new ArgumentException("Multisampled textures require one mip, one slice, and cannot have unordered-access usage.", nameof(desc));
+        }
+        if (!SupportsSampleCount(desc.Format, desc.SampleCount))
+        {
+            throw new NotSupportedException($"The D3D12 device does not support {desc.SampleCount} samples for texture format {desc.Format}.");
+        }
+
         DXGI_FORMAT dxgiFormat = ToDxgiFormat(desc.Format);
         bool depthWithSrv = (desc.Format == RhiFormat.D32_Float || desc.Format == RhiFormat.D16_UNorm) &&
                             (desc.Usage & RhiTextureUsage.DepthStencil) != 0 &&
@@ -355,7 +428,7 @@ public sealed unsafe partial class D3D12RhiDevice
             DepthOrArraySize = (ushort)desc.ArraySize,
             MipLevels = (ushort)desc.MipLevels,
             Format = resourceFormat,
-            SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
+            SampleDesc = new DXGI_SAMPLE_DESC { Count = desc.SampleCount, Quality = 0 },
             Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN,
             Flags = flags
         };
@@ -415,7 +488,9 @@ public sealed unsafe partial class D3D12RhiDevice
                 var dsvDesc = new D3D12_DEPTH_STENCIL_VIEW_DESC
                 {
                     Format = dxgiFormat,
-                    ViewDimension = D3D12_DSV_DIMENSION.D3D12_DSV_DIMENSION_TEXTURE2D
+                    ViewDimension = desc.SampleCount > 1
+                        ? D3D12_DSV_DIMENSION.D3D12_DSV_DIMENSION_TEXTURE2DMS
+                        : D3D12_DSV_DIMENSION.D3D12_DSV_DIMENSION_TEXTURE2D
                 };
                 _device->CreateDepthStencilView(res, &dsvDesc, GetDsvCpuHandle(dsvIdx));
             }
@@ -428,7 +503,9 @@ public sealed unsafe partial class D3D12RhiDevice
                     Format = depthWithSrv
                         ? (desc.Format == RhiFormat.D16_UNorm ? DXGI_FORMAT_R16_UNORM : DXGI_FORMAT_R32_FLOAT)
                         : dxgiFormat,
-                    ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D,
+                    ViewDimension = desc.SampleCount > 1
+                        ? D3D12_SRV_DIMENSION.D3D12_SRV_DIMENSION_TEXTURE2DMS
+                        : D3D12_SRV_DIMENSION.D3D12_SRV_DIMENSION_TEXTURE2D,
                     Shader4ComponentMapping = TerraFX.Interop.DirectX.D3D12.D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
                     Texture2D = new D3D12_TEX2D_SRV { MipLevels = desc.MipLevels }
                 };
@@ -455,6 +532,7 @@ public sealed unsafe partial class D3D12RhiDevice
                 Width = desc.Width,
                 Height = desc.Height,
                 MipLevels = desc.MipLevels,
+                SampleCount = desc.SampleCount,
                 Format = desc.Format,
                 Usage = desc.Usage,
                 RtvIndex = rtvIdx,
