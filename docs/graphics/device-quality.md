@@ -54,4 +54,37 @@ For lower-capability path testing, `ConstrainDeviceCapabilities` accepts
 ceilings and the actual device: tier values and limits can only decrease, and
 boolean support can only be removed. A limit never adds hardware support.
 This setting affects renderer planning and emulation; direct calls to the RHI
-device continue to report and use its real capabilities.
+device continue to report and use its real capabilities. Shader descriptor
+layouts also remain those of the physical backend, not the emulated tier.
+
+## Reproduce a constrained frame
+
+In the existing `AddStandard3DRenderer` configuration callback, set the output
+size before applying a preset. This example deliberately budgets below the
+mobile preset's initial target traffic:
+
+```csharp
+builder.AddStandard3DRenderer(options =>
+{
+    options.Width = 640;
+    options.Height = 360;
+    options.GpuBandwidthBudgetBytesPerSecond = 800_000_000;
+    options.UseAutomaticQuality()
+        .ConstrainDeviceCapabilities(RhiDeviceCapabilityLimits.Mobile);
+});
+```
+
+After startup, inspect `renderer.QualitySelection.Features` and
+`renderer.QualitySelection.UnmetBudgetReasons`. The output stays 640 by 360;
+`renderer.Options.RenderWidth` and `RenderHeight` give the actual internal
+size. The budget model runs at selection time, not continuously. It does not
+cap uploaded content, custom passes or allocations made directly through the
+RHI. Use [multi-frame profiling](../rendering/render-graph-diagnostics.md#measuring-a-sequence-and-gating-regressions)
+to check timing, allocations and internal resolution independently.
+
+For the [paired acceptance runner](../rendering/frame-comparison.md#collect-paired-evidence-on-windows),
+select `-Cases ConstrainedAutomaticQuality,RenderGraphCaptureGpuTests,DataInterfaceGpuTests`.
+The first case checks actual constrained rendering and dynamic resolution;
+the others cover graph reports, texture previews and particle-buffer ranges.
+`RendererQualityProfileIntegrationTests` separately checks fallback decisions
+with a null WebGPU bridge, not a browser GPU.

@@ -57,39 +57,9 @@ internal static class PrismGpuFixture
         }
     }
 
-    internal static (bool Available, string Detail) ProbeMesaVulkanBackend()
-    {
-        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
-        {
-            return (false, "Vulkan runtime/device or SPIR-V DXC probe failed.");
-        }
-
-        try
-        {
-            using var device = new VulkanRhiDevice(new VulkanRhiOptions
-            {
-                InitialWidth = 16,
-                InitialHeight = 16,
-                AdapterPreference = RhiAdapterPreference.Software,
-                EnableValidation = true
-            });
-            string name = device.Capabilities.AdapterName;
-            bool mesaSoftware = name.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase) ||
-                name.Contains("lavapipe", StringComparison.OrdinalIgnoreCase);
-            return mesaSoftware
-                ? (true, $"Mesa software Vulkan adapter probe passed: {name}.")
-                : (false, $"Software-preferred Vulkan selected '{name}', not Mesa llvmpipe/lavapipe.");
-        }
-        catch (Exception exception)
-        {
-            return (false, $"Mesa Vulkan probe failed: {exception.GetType().Name}: {exception.Message}");
-        }
-    }
-
     internal static IAibouHost CreateHost(string backend, uint width, uint height,
         Action<RendererOptions>? configure = null,
-        Action<AibouHostBuilder>? configureBuilder = null,
-        RhiAdapterPreference adapterPreference = RhiAdapterPreference.Default)
+        Action<AibouHostBuilder>? configureBuilder = null)
     {
         AibouHostBuilder builder = AibouHostBuilder.Create();
         configureBuilder?.Invoke(builder);
@@ -99,7 +69,7 @@ internal static class PrismGpuFixture
             {
                 options.InitialWidth = width;
                 options.InitialHeight = height;
-                options.AdapterPreference = adapterPreference;
+                options.AdapterPreference = RhiAdapterPreference.Default;
             });
         }
         else if (backend == "vulkan")
@@ -108,7 +78,6 @@ internal static class PrismGpuFixture
             {
                 options.InitialWidth = width;
                 options.InitialHeight = height;
-                options.AdapterPreference = adapterPreference;
                 options.EnableValidation = true;
             });
         }

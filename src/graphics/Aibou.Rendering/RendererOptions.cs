@@ -58,6 +58,12 @@ public sealed class RendererOptions
     internal bool UseTemporalUpscaling => EnableTaa && UseInternalResolution && !EnableRetroPost;
     internal float QualityResolutionScaleCap { get; set; } = 1f;
 
+    internal RendererOptions ForQualitySelection() =>
+        QualityPreset == RendererQualityPreset.None && CapabilityLimits is null &&
+        GpuMemoryBudgetBytes == 0 && GpuBandwidthBudgetBytesPerSecond == 0
+            ? (RendererOptions)MemberwiseClone()
+            : this;
+
     /// <summary>Gets the active post-TAA HDR/LDR pass width.</summary>
     internal uint PostWidth => UseTemporalUpscaling ? Width : RenderWidth;
 

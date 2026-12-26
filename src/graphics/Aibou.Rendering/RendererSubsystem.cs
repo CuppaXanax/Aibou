@@ -364,7 +364,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             ? device.Capabilities.Constrain(limits)
             : device.Capabilities;
         _qualitySelection = RendererQualitySelector.Select(
-            options, _effectiveCapabilities, device is IRhiRayTracingCapability, compiler is not null);
+            options.ForQualitySelection(), _effectiveCapabilities, device is IRhiRayTracingCapability, compiler is not null);
         _resolution = new DynamicResolutionController(
             minimumScale: System.Math.Min(0.5, _qualitySelection.MaximumRenderScale),
             maximumScale: _qualitySelection.MaximumRenderScale);

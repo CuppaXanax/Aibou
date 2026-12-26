@@ -6,6 +6,18 @@ namespace Aibou.UnitTests;
 
 public sealed class RendererQualitySelectionTests
 {
+    [Theory]
+    [InlineData(240u, 480u)]
+    [InlineData(640u, 160u)]
+    public void ImpossibleBudgetAtOneDimensionFloorPreservesValidOutput(uint width, uint height)
+    {
+        var options = new RendererOptions { Width = width, Height = height, GpuMemoryBudgetBytes = 1 };
+        var selection = RendererQualitySelector.Select(options, default, false, false);
+        Assert.False(selection.BudgetsMet);
+        Assert.Equal((width, height), (options.RenderWidth, options.RenderHeight));
+        options.Validate();
+    }
+
     [Fact]
     public void CapabilityLimitsOnlyRemoveFeaturesAndReduceReportedTiers()
     {

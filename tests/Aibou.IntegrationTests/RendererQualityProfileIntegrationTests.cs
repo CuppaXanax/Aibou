@@ -8,6 +8,18 @@ namespace Aibou.IntegrationTests;
 public sealed class RendererQualityProfileIntegrationTests
 {
     [Fact]
+    public void UnprofiledWebGpuRetainsRequestedDynamicLightingAndReportsRasterFallback()
+    {
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+        var options = new RendererOptions { UseDefault3DPasses = false, EnableDynamicLighting = true };
+        using var renderer = new RendererSubsystem(options, device);
+
+        Assert.True(options.EnableDynamicLighting);
+        Assert.Equal(Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback,
+            renderer.DynamicLightingRuntimePath);
+    }
+
+    [Fact]
     public void ConstrainedWebGpuDesktopProfileUsesFallbacksAndBudgetedSettings()
     {
         using var device = new WebGpuRhiDevice(new WebGpuRhiOptions

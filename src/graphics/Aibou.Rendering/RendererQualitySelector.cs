@@ -105,7 +105,6 @@ internal static class RendererQualitySelector
             reasons["Hybrid reflections"] = "Fell back to screen-space reflections because the hybrid path requires HLSL Shader Model 6.6, bindless resources, and a shader compiler.";
         }
 
-        bool resolutionBudgetDowngrade = false;
         while ((budget > 0 && EstimateMemory(options) > budget) ||
                (bandwidthBudget > 0 && EstimateBandwidthPerSecond(options) > bandwidthBudget))
         {
@@ -114,7 +113,8 @@ internal static class RendererQualitySelector
             bool changed = false;
             foreach ((string name, Action downgrade) in GetBudgetDowngrades(options))
             {
-                if (reasons.ContainsKey(name) || !IsEnabled(options, name))
+                if (reasons.ContainsKey(name) || !IsEnabled(options, name) ||
+                    (!memoryExceeded && name is "Sky" or "Shadow map resolution" or "Local shadow atlas resolution" or "RSM resolution"))
                 {
                     continue;
                 }
@@ -136,17 +136,20 @@ internal static class RendererQualitySelector
 
             uint previousWidth = options.RenderWidth;
             uint previousHeight = options.RenderHeight;
-            uint minimumWidth = System.Math.Min(MinimumRenderWidth, options.Width);
-            uint minimumHeight = System.Math.Min(MinimumRenderHeight, options.Height);
-            uint nextWidth = System.Math.Max(System.Math.Min(previousWidth, minimumWidth), previousWidth * 3 / 4);
-            uint nextHeight = System.Math.Max(System.Math.Min(previousHeight, minimumHeight), previousHeight * 3 / 4);
-            if (nextWidth == previousWidth && nextHeight == previousHeight)
+            if (previousWidth <= MinimumRenderWidth || previousHeight <= MinimumRenderHeight)
+            {
+                break;
+            }
+            double scale = System.Math.Max(0.75, System.Math.Max(
+                (double)MinimumRenderWidth / previousWidth, (double)MinimumRenderHeight / previousHeight));
+            uint nextWidth = (uint)System.Math.Round(previousWidth * scale);
+            uint nextHeight = (uint)System.Math.Round(previousHeight * scale);
+            if (nextWidth >= previousWidth || nextHeight >= previousHeight)
             {
                 break;
             }
             options.InternalWidth = nextWidth;
             options.InternalHeight = nextHeight;
-            resolutionBudgetDowngrade = true;
             reasons["Render resolution"] = "Reduced in 75% steps from the configured output resolution to fit active GPU budgets.";
         }
 
@@ -164,13 +167,8 @@ internal static class RendererQualitySelector
         {
             unmetBudgets.Add($"Estimated bandwidth {estimatedBandwidthPerSecond:N0} bytes/second exceeds the {bandwidthBudget:N0}-byte/second budget.");
         }
-        if (options.QualityPreset != RendererQualityPreset.None && options.UseInternalResolution)
-        {
-            options.QualityResolutionScaleCap = System.Math.Min(
-                (float)options.RenderWidth / options.Width,
-                (float)options.RenderHeight / options.Height);
-        }
-        else if (resolutionBudgetDowngrade)
+        if (options.UseInternalResolution && (options.QualityPreset != RendererQualityPreset.None ||
+            budget > 0 || bandwidthBudget > 0))
         {
             options.QualityResolutionScaleCap = System.Math.Min(
                 (float)options.RenderWidth / options.Width,
@@ -234,10 +232,6 @@ internal static class RendererQualitySelector
         {
             bytesPerPixel += 32;
         }
-        if (options.EnableTaa)
-        {
-            bytesPerPixel += 32;
-        }
         if (options.EnableBloom)
         {
             bytesPerPixel += 24;
@@ -254,7 +248,10 @@ internal static class RendererQualitySelector
         {
             bytesPerPixel += 32;
         }
-        return SaturatingMultiply(SaturatingMultiply(pixels, bytesPerPixel), System.Math.Max(1u, options.MsaaSampleCount));
+        ulong traffic = SaturatingMultiply(SaturatingMultiply(pixels, bytesPerPixel), System.Math.Max(1u, options.MsaaSampleCount));
+        return options.EnableTaa
+            ? SaturatingAdd(traffic, SaturatingMultiply((ulong)options.PostWidth * options.PostHeight, 32))
+            : traffic;
     }
 
     private static ulong EstimateBandwidthPerSecond(RendererOptions options) =>
@@ -293,7 +290,7 @@ internal static class RendererQualitySelector
         }
         if (options.EnableTaa)
         {
-            bytes = SaturatingAdd(bytes, SaturatingMultiply(pixels, 16));
+            bytes = SaturatingAdd(bytes, SaturatingMultiply((ulong)options.PostWidth * options.PostHeight, 16));
         }
         if (options.EnableBloom)
         {
@@ -326,7 +323,7 @@ internal static class RendererQualitySelector
         });
         yield return ("Bloom", () => o.EnableBloom = false);
         yield return ("SSAO", () => o.EnableSsao = false);
-        yield return ("TAA", () => o.EnableTaa = false);
+        // Dynamic resolution requires TAA. Keep its output-sized history even when scaling down.
         yield return ("Sky", () => o.EnableSky = false);
         yield return ("Dynamic lighting", () => o.EnableDynamicLighting = false);
         yield return ("Shadow map resolution", () => o.ShadowMapSize = 256);
@@ -343,7 +340,6 @@ internal static class RendererQualitySelector
         "SSR" => o.EnableSsr || o.EnableHybridReflections,
         "Bloom" => o.EnableBloom,
         "SSAO" => o.EnableSsao,
-        "TAA" => o.EnableTaa,
         "Sky" => o.EnableSky,
         "Shadow map resolution" => o.ShadowMapSize > 256,
         "Local shadow atlas resolution" => o.LocalShadowAtlasSize > 512,

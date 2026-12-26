@@ -958,7 +958,8 @@ internal sealed class FrameObjectUploader : IDisposable
         cmd.SetTexture(LocalShadowAtlasTextureSlot, localShadowAtlas);
         cmd.SetTexture(BakedLightmapTextureSlot, bakedLightmap);
 
-        if (_renderer.EffectiveCapabilities.BindlessTier < 2)
+        // Emulation limits feature selection, not the compiled shader's physical binding layout.
+        if (_device.Capabilities.BindlessTier < 2)
         {
             int slot = _currentFrameSlot;
             if (_localLightBuffers[slot].IsValid)

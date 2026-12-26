@@ -64,7 +64,7 @@ public sealed class PrismGpuAcceptanceTests
 
     [Theory]
     [InlineData("d3d12")]
-    [InlineData("mesa")]
+    [InlineData("vulkan")]
     public void ConstrainedAutomaticQualityRendersBudgetedFrameAndKeepsResolutionCeiling(string backend)
     {
         const uint width = 640;
@@ -75,7 +75,7 @@ public sealed class PrismGpuAcceptanceTests
             height,
             options =>
             {
-                options.GpuBandwidthBudgetBytesPerSecond = 1_500_000_000;
+                options.GpuBandwidthBudgetBytesPerSecond = 800_000_000;
                 options.UseAutomaticQuality().ConstrainDeviceCapabilities(RhiDeviceCapabilityLimits.Mobile);
             });
         host.Start();
@@ -84,7 +84,8 @@ public sealed class PrismGpuAcceptanceTests
 
         Assert.Equal(RendererQualityPreset.Mobile, renderer.QualitySelection.Preset);
         Assert.True(renderer.QualitySelection.BandwidthBudgetMet);
-        Assert.True(renderer.QualitySelection.MaximumRenderScale < 1f);
+        Assert.True(renderer.Options.EnableTaa);
+        Assert.True(renderer.QualitySelection.MaximumRenderScale < 0.8f);
         Assert.True(renderer.Options.RenderWidth < renderer.Options.Width);
         Assert.Equal(width, renderer.Options.Width);
         Assert.Equal(height, renderer.Options.Height);
@@ -782,22 +783,13 @@ public sealed class PrismGpuAcceptanceTests
         uint height,
         Action<RendererOptions>? configure = null)
     {
-        bool mesa = backend == "mesa";
-        string actualBackend = mesa ? "vulkan" : backend;
-        (bool available, string detail) = mesa
-            ? PrismGpuFixture.ProbeMesaVulkanBackend()
-            : PrismGpuFixture.ProbeBackend(actualBackend);
+        (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
         _output.WriteLine($"Backend {backend}: {(available ? "available" : "unavailable")} — {detail}");
         if (!available)
         {
             throw Xunit.Sdk.SkipException.ForSkip($"{backend} unavailable: {detail}");
         }
 
-        return PrismGpuFixture.CreateHost(
-            actualBackend,
-            width,
-            height,
-            configure,
-            adapterPreference: mesa ? RhiAdapterPreference.Software : RhiAdapterPreference.Default);
+        return PrismGpuFixture.CreateHost(backend, width, height, configure);
     }
 }
