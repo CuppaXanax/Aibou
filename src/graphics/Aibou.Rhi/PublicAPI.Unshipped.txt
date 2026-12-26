@@ -30,6 +30,7 @@ Aibou.Rhi.IRhiCommandList.ClearDepthStencil(Aibou.Rhi.RhiTextureHandle target, f
 Aibou.Rhi.IRhiCommandList.ClearRenderTarget(Aibou.Rhi.RhiTextureHandle target, Aibou.Core.Math.Color4 color) -> void
 Aibou.Rhi.IRhiCommandList.CopyBuffer(Aibou.Rhi.RhiBufferHandle dst, ulong dstOffset, Aibou.Rhi.RhiBufferHandle src, ulong srcOffset, ulong sizeBytes) -> void
 Aibou.Rhi.IRhiCommandList.CopyTexture(Aibou.Rhi.RhiTextureHandle dst, Aibou.Rhi.RhiTextureHandle src) -> void
+Aibou.Rhi.IRhiCommandList.ResolveTexture(Aibou.Rhi.RhiTextureHandle dst, Aibou.Rhi.RhiTextureHandle src) -> void
 Aibou.Rhi.IRhiCommandList.CopyTextureRegion(Aibou.Rhi.RhiTextureHandle dst, uint dstX, uint dstY, Aibou.Rhi.RhiTextureHandle src, uint srcX, uint srcY, uint width, uint height) -> void
 Aibou.Rhi.IRhiCommandList.Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ) -> void
 Aibou.Rhi.IRhiCommandList.DispatchIndirect(Aibou.Rhi.RhiBufferHandle argsBuffer, uint argsOffsetBytes = 0) -> void
@@ -333,6 +334,8 @@ Aibou.Rhi.RhiDeviceCapabilities.BindlessTier.init -> void
 Aibou.Rhi.RhiDeviceCapabilities.DedicatedVideoMemoryBytes.get -> ulong
 Aibou.Rhi.RhiDeviceCapabilities.MaxColorAttachments.get -> int
 Aibou.Rhi.RhiDeviceCapabilities.MaxColorAttachments.init -> void
+Aibou.Rhi.RhiDeviceCapabilities.MaxTextureSampleCount.get -> uint
+Aibou.Rhi.RhiDeviceCapabilities.MaxTextureSampleCount.init -> void
 Aibou.Rhi.RhiDeviceCapabilities.DedicatedVideoMemoryBytes.init -> void
 Aibou.Rhi.RhiDeviceCapabilities.IsSoftwareAdapter.get -> bool
 Aibou.Rhi.RhiDeviceCapabilities.IsSoftwareAdapter.init -> void
@@ -425,6 +428,8 @@ Aibou.Rhi.RhiGraphicsPipelineDesc.PixelShaderBytecode.get -> System.ReadOnlyMemo
 Aibou.Rhi.RhiGraphicsPipelineDesc.PixelShaderBytecode.init -> void
 Aibou.Rhi.RhiGraphicsPipelineDesc.RootConstant32BitCount.get -> uint
 Aibou.Rhi.RhiGraphicsPipelineDesc.RootConstant32BitCount.init -> void
+Aibou.Rhi.RhiGraphicsPipelineDesc.SampleCount.get -> uint
+Aibou.Rhi.RhiGraphicsPipelineDesc.SampleCount.init -> void
 Aibou.Rhi.RhiGraphicsPipelineDesc.Stencil.get -> Aibou.Rhi.RhiStencilDesc
 Aibou.Rhi.RhiGraphicsPipelineDesc.Stencil.init -> void
 Aibou.Rhi.RhiGraphicsPipelineDesc.TargetBlends.get -> Aibou.Rhi.RhiBlendDesc[]?
@@ -505,6 +510,8 @@ Aibou.Rhi.RhiResourceState.IndexBuffer = 3 -> Aibou.Rhi.RhiResourceState
 Aibou.Rhi.RhiResourceState.IndirectArgument = 9 -> Aibou.Rhi.RhiResourceState
 Aibou.Rhi.RhiResourceState.Present = 12 -> Aibou.Rhi.RhiResourceState
 Aibou.Rhi.RhiResourceState.RenderTarget = 4 -> Aibou.Rhi.RhiResourceState
+Aibou.Rhi.RhiResourceState.ResolveDest = 14 -> Aibou.Rhi.RhiResourceState
+Aibou.Rhi.RhiResourceState.ResolveSource = 13 -> Aibou.Rhi.RhiResourceState
 Aibou.Rhi.RhiResourceState.ShaderResource = 8 -> Aibou.Rhi.RhiResourceState
 Aibou.Rhi.RhiResourceState.Undefined = 0 -> Aibou.Rhi.RhiResourceState
 Aibou.Rhi.RhiResourceState.UnorderedAccess = 5 -> Aibou.Rhi.RhiResourceState
@@ -562,8 +569,10 @@ Aibou.Rhi.RhiTextureDesc.Height.get -> uint
 Aibou.Rhi.RhiTextureDesc.Height.init -> void
 Aibou.Rhi.RhiTextureDesc.MipLevels.get -> uint
 Aibou.Rhi.RhiTextureDesc.MipLevels.init -> void
+Aibou.Rhi.RhiTextureDesc.SampleCount.get -> uint
+Aibou.Rhi.RhiTextureDesc.SampleCount.init -> void
 Aibou.Rhi.RhiTextureDesc.RhiTextureDesc() -> void
-Aibou.Rhi.RhiTextureDesc.RhiTextureDesc(uint Width, uint Height, Aibou.Rhi.RhiFormat Format, Aibou.Rhi.RhiTextureUsage Usage, uint MipLevels = 1, uint ArraySize = 1, string? DebugName = null) -> void
+Aibou.Rhi.RhiTextureDesc.RhiTextureDesc(uint Width, uint Height, Aibou.Rhi.RhiFormat Format, Aibou.Rhi.RhiTextureUsage Usage, uint MipLevels = 1, uint ArraySize = 1, string? DebugName = null, uint SampleCount = 1) -> void
 Aibou.Rhi.RhiTextureDesc.Usage.get -> Aibou.Rhi.RhiTextureUsage
 Aibou.Rhi.RhiTextureDesc.Usage.init -> void
 Aibou.Rhi.RhiTextureDesc.Width.get -> uint

@@ -18,6 +18,7 @@ public static class RendererShaderConfiguration
         {
             ["useDefault3DPasses"] = Bool(options.UseDefault3DPasses),
             ["includeBuiltInShaders"] = Bool(options.IncludeBuiltInShaders),
+            ["msaaSampleCount"] = Number(options.MsaaSampleCount),
             ["enableComputeSkinCache"] = Bool(options.EnableComputeSkinCache),
             ["enableSky"] = Bool(options.EnableSky),
             ["maxShadowedSpotLights"] = Number(options.MaxShadowedSpotLights),
@@ -71,4 +72,5 @@ public static class RendererShaderConfiguration
 
     private static string Bool(bool value) => value ? "true" : "false";
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+    private static string Number(uint value) => value.ToString(CultureInfo.InvariantCulture);
 }

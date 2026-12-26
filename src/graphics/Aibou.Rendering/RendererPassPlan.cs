@@ -65,15 +65,20 @@ internal sealed class RendererPassPlan
             return new(RendererPassFlags.None, Array.Empty<RendererShaderPassRequirement>());
         }
 
-        RendererPassFlags flags =
-            RendererPassFlags.ShadowMap |
-            RendererPassFlags.MainGeometry |
-            RendererPassFlags.Outline |
-            RendererPassFlags.IndirectComposite |
-            RendererPassFlags.EdgeOutline |
-            RendererPassFlags.TransparentForward |
-            RendererPassFlags.CustomPostProcessing |
-            RendererPassFlags.PostProcess;
+        RendererPassFlags flags = options.MsaaSampleCount > 1
+            ? RendererPassFlags.ShadowMap |
+                RendererPassFlags.MainGeometry |
+                RendererPassFlags.TransparentForward |
+                RendererPassFlags.CustomPostProcessing |
+                RendererPassFlags.PostProcess
+            : RendererPassFlags.ShadowMap |
+                RendererPassFlags.MainGeometry |
+                RendererPassFlags.Outline |
+                RendererPassFlags.IndirectComposite |
+                RendererPassFlags.EdgeOutline |
+                RendererPassFlags.TransparentForward |
+                RendererPassFlags.CustomPostProcessing |
+                RendererPassFlags.PostProcess;
         if (!target.IsWgsl)
         {
             flags |= RendererPassFlags.ClusterLightCull;
@@ -168,9 +173,12 @@ internal sealed class RendererPassPlan
             new(ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, RhiBlendMode.Opaque),
             new(ShaderPassId.Transparent, PipelineVariantCache.TargetLayoutTransparent, RhiBlendMode.AlphaBlend),
             new(ShaderPassId.Transparent, PipelineVariantCache.TargetLayoutTransparent, RhiBlendMode.Additive),
-            new(ShaderPassId.ShadowCaster, PipelineVariantCache.TargetLayoutShadowCaster),
-            new(ShaderPassId.Outline, PipelineVariantCache.TargetLayoutOutline)
+            new(ShaderPassId.ShadowCaster, PipelineVariantCache.TargetLayoutShadowCaster)
         ];
+        if (options.MsaaSampleCount == 1)
+        {
+            passes.Add(new(ShaderPassId.Outline, PipelineVariantCache.TargetLayoutOutline));
+        }
         if ((flags & RendererPassFlags.DepthPrePass) != 0)
         {
             passes.Add(new(ShaderPassId.DepthPrePass, PipelineVariantCache.TargetLayoutDepthPrePass));
@@ -179,7 +187,7 @@ internal sealed class RendererPassPlan
         {
             passes.Add(new(ShaderPassId.RsmCaster, PipelineVariantCache.TargetLayoutRsmCaster));
         }
-        if (tier.MeshShaders && tier.ShaderModel66)
+        if (tier.MeshShaders && tier.ShaderModel66 && options.MsaaSampleCount == 1)
         {
             passes.Add(new(ShaderPassId.MeshletForward, PipelineVariantCache.TargetLayoutForwardMain, RhiBlendMode.Opaque));
         }

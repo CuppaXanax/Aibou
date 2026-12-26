@@ -10,6 +10,7 @@ namespace Aibou.Rhi;
 /// <param name="MipLevels">The number of mipmap levels.</param>
 /// <param name="ArraySize">The number of array slices.</param>
 /// <param name="DebugName">An optional debug label for graphics diagnostics.</param>
+/// <param name="SampleCount">The number of samples per texel (1, 2, 4, or 8).</param>
 /// <remarks>
 /// Pass this descriptor to <see cref="IRhiDevice.CreateTexture"/> to allocate a texture and obtain its
 /// <see cref="RhiTextureHandle"/>. Shader declarations and graph expressions do not allocate textures.
@@ -22,4 +23,5 @@ public readonly record struct RhiTextureDesc(
     RhiTextureUsage Usage,
     uint MipLevels = 1,
     uint ArraySize = 1,
-    string? DebugName = null);
+    string? DebugName = null,
+    uint SampleCount = 1);

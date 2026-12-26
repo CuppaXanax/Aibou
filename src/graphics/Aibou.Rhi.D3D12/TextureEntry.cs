@@ -48,6 +48,7 @@ internal unsafe struct TextureEntry
     public uint Width;
     public uint Height;
     public uint MipLevels;
+    public uint SampleCount;
     public RhiFormat Format;
     public RhiTextureUsage Usage;
     public int RtvIndex;

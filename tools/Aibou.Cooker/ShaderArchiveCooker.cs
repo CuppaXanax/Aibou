@@ -76,13 +76,15 @@ internal sealed class ShaderCookRendererOptions
     public bool EnableFxaa { get; set; }
     public bool EnableSmaa { get; set; }
     public bool UseInternalResolution { get; set; }
+    public uint MsaaSampleCount { get; set; } = 1;
 
     public RendererOptions ToRendererOptions()
     {
         bool lowResolution = UseInternalResolution;
-        return new RendererOptions
+        RendererOptions options = new()
         {
             UseDefault3DPasses = UseDefault3DPasses,
+            MsaaSampleCount = MsaaSampleCount,
             IncludeBuiltInShaders = IncludeBuiltInShaders,
             EnableComputeSkinCache = EnableComputeSkinCache,
             EnableSky = EnableSky,
@@ -113,6 +115,8 @@ internal sealed class ShaderCookRendererOptions
             InternalWidth = lowResolution ? 1u : 0u,
             InternalHeight = lowResolution ? 1u : 0u
         };
+        options.Validate();
+        return options;
     }
 }
 
@@ -215,7 +219,7 @@ internal sealed class ShaderArchiveCooker :
 
     public string Name => nameof(ShaderArchiveCooker);
     public string AssetType => "shader-archive";
-    public int Version => 13;
+    public int Version => 14;
     public IReadOnlyCollection<string> AggregateAssetTypes => AggregateTypes;
     public string SyntheticSourcePath => DefaultSourcePath;
     public ReadOnlyMemory<byte> SyntheticSourceBytes => DefaultSource;

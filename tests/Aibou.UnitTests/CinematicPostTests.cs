@@ -18,6 +18,60 @@ namespace Aibou.UnitTests;
 public sealed class CinematicPostTests
 {
     [Fact]
+    public void RendererOptions_MsaaDefaultsToSingleSampleAndRejectsUnsupportedCombinations()
+    {
+        var defaults = new RendererOptions();
+        Assert.Equal(1u, defaults.MsaaSampleCount);
+        defaults.Validate();
+
+        var invalidCount = new RendererOptions { MsaaSampleCount = 3 };
+        Assert.Throws<ArgumentOutOfRangeException>(invalidCount.Validate);
+
+        var incompatible = new RendererOptions { MsaaSampleCount = 4 };
+        Assert.Throws<ArgumentException>(incompatible.Validate);
+
+        var compatibleForward = new RendererOptions
+        {
+            MsaaSampleCount = 4,
+            EnableSsao = false,
+            EnableProbeGi = false
+        };
+        compatibleForward.Validate();
+        RendererPassPlan plan = RendererPassPlan.Create(
+            compatibleForward,
+            new RendererShaderTier("msaa"),
+            compilerAvailable: false,
+            RhiShaderTarget.Hlsl6_6);
+        Assert.True(plan.Contains(RendererPassPlan.RendererPassFlags.MainGeometry));
+        Assert.True(plan.Contains(RendererPassPlan.RendererPassFlags.TransparentForward));
+        Assert.False(plan.Contains(RendererPassPlan.RendererPassFlags.IndirectComposite));
+        Assert.False(plan.Contains(RendererPassPlan.RendererPassFlags.Outline));
+        compatibleForward.EnableTaa = true;
+        Assert.Throws<ArgumentException>(compatibleForward.Validate);
+    }
+
+    [Fact]
+    public void WebGpuBackend_RejectsUnimplementedMultisampledTexturesAndPipelines()
+    {
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        {
+            Bridge = new NullWebGpuBridge()
+        });
+
+        Assert.Equal(1u, device.Capabilities.MaxTextureSampleCount);
+        Assert.Throws<NotSupportedException>(() => device.CreateTexture(new RhiTextureDesc(
+            8, 8, RhiFormat.R8G8B8A8_UNorm,
+            RhiTextureUsage.RenderTarget,
+            SampleCount: 4)));
+        Assert.Throws<NotSupportedException>(() => device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        {
+            VertexShaderBytecode = default,
+            PixelShaderBytecode = default,
+            SampleCount = 4
+        }));
+    }
+
+    [Fact]
     public void ExplicitPixelJitterOverridesTemporalSequenceWithoutChangingCameraPose()
     {
         var camera = CameraState.CreateDefault(3840, 2160);

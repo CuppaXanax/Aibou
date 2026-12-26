@@ -34,6 +34,7 @@ Aibou.Rhi.Vulkan.VulkanCommandList.ClearDepthStencil(Aibou.Rhi.RhiTextureHandle 
 Aibou.Rhi.Vulkan.VulkanCommandList.ClearRenderTarget(Aibou.Rhi.RhiTextureHandle target, Aibou.Core.Math.Color4 color) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.CopyBuffer(Aibou.Rhi.RhiBufferHandle dst, ulong dstOffset, Aibou.Rhi.RhiBufferHandle src, ulong srcOffset, ulong sizeBytes) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.CopyTexture(Aibou.Rhi.RhiTextureHandle dst, Aibou.Rhi.RhiTextureHandle src) -> void
+Aibou.Rhi.Vulkan.VulkanCommandList.ResolveTexture(Aibou.Rhi.RhiTextureHandle dst, Aibou.Rhi.RhiTextureHandle src) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.CopyTextureRegion(Aibou.Rhi.RhiTextureHandle dst, uint dstX, uint dstY, Aibou.Rhi.RhiTextureHandle src, uint srcX, uint srcY, uint width, uint height) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ) -> void
 Aibou.Rhi.Vulkan.VulkanCommandList.DispatchIndirect(Aibou.Rhi.RhiBufferHandle argsBuffer, uint argsOffsetBytes = 0) -> void

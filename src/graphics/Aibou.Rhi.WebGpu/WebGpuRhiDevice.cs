@@ -293,6 +293,11 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Bridge creation uses backend-specific failures; rollback then rethrow to preserve the original error.")]
     public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
     {
+        if (desc.SampleCount != 1)
+        {
+            throw new NotSupportedException("The WebGPU backend currently supports only single-sample textures.");
+        }
+
         if (IsBcFormat(desc.Format) && !Capabilities.SupportsTextureCompressionBc)
         {
             throw new NotSupportedException("The WebGPU adapter does not support texture-compression-bc.");
@@ -457,6 +462,11 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     /// <summary>Creates graphics pipeline.</summary>
     public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
     {
+        if (desc.SampleCount != 1)
+        {
+            throw new NotSupportedException("The WebGPU backend currently supports only single-sample graphics pipelines.");
+        }
+
         ValidateColorAttachments(desc);
         uint id = _nextPipelineId++;
         _bridge.CreateGraphicsPipeline(id, desc);

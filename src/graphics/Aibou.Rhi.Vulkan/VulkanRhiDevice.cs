@@ -334,7 +334,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             {
                 ShaderTarget = RhiShaderTarget.Hlsl6_6,
                 MaxColorAttachments = ColorAttachmentLimit,
-                SupportsTextureCompressionBc = supportsBcTextures
+                SupportsTextureCompressionBc = supportsBcTextures,
+                MaxTextureSampleCount = GetMaxSceneSampleCount()
             };
             _offscreenTexture = CreateTexture(new RhiTextureDesc(
                 options.InitialWidth,
@@ -483,6 +484,17 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1508", Justification = "The Vulkan API initializes native handles through output pointers.")]
     public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
     {
+        if (desc.SampleCount is not (1 or 2 or 4 or 8))
+        {
+            throw new ArgumentOutOfRangeException(nameof(desc), "Texture sample count must be 1, 2, 4, or 8.");
+        }
+        if (desc.SampleCount > 1 &&
+            (desc.MipLevels != 1 || desc.ArraySize != 1 || (desc.Usage & RhiTextureUsage.UnorderedAccess) != 0 ||
+             (desc.Usage & (RhiTextureUsage.RenderTarget | RhiTextureUsage.DepthStencil)) == 0))
+        {
+            throw new ArgumentException("Multisampled textures require one mip, one slice, attachment usage, and cannot have unordered-access usage.", nameof(desc));
+        }
+
         ThrowIfDisposed();
         if (desc.Width == 0 || desc.Height == 0 || desc.ArraySize == 0 || desc.MipLevels == 0)
         {
@@ -539,6 +551,20 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             usage = VulkanNative.ImageSampled;
         }
 
+        VulkanNative.VkImageFormatProperties formatProperties = default;
+        int formatSupport = _vk.GetPhysicalDeviceImageFormatProperties(
+            _vk.PhysicalDevice,
+            format,
+            VulkanNative.ImageType2D,
+            VulkanNative.ImageTilingOptimal,
+            usage,
+            desc.ArraySize == 6 ? VulkanNative.ImageCreateCubeCompatible : 0,
+            &formatProperties);
+        if (formatSupport != VulkanNative.Success || (formatProperties.sampleCounts & desc.SampleCount) == 0)
+        {
+            throw new NotSupportedException($"The Vulkan device does not support {desc.SampleCount} samples for texture format {desc.Format} and usage {desc.Usage}.");
+        }
+
         bool cube = desc.ArraySize == 6;
         VulkanNative.VkImageCreateInfo imageInfo = new()
         {
@@ -551,7 +577,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             extentDepth = 1,
             mipLevels = desc.MipLevels,
             arrayLayers = desc.ArraySize,
-            samples = VulkanNative.SampleCount1,
+            samples = desc.SampleCount,
             tiling = VulkanNative.ImageTilingOptimal,
             usage = usage,
             sharingMode = VulkanNative.SharingExclusive,
@@ -592,7 +618,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             viewInfo.subresourceRange.layerCount = 1;
             VulkanNative.Check(_vk.CreateImageView(_vk.Device, &viewInfo, null, &attachmentView), "vkCreateImageView(attachment)");
             uint id = _nextTextureId++;
-            _textures.Add(id, new TextureResource(image, allocation, view, attachmentView, desc.Width, desc.Height, desc.Format, usage, desc.MipLevels, desc.ArraySize));
+            _textures.Add(id, new TextureResource(image, allocation, view, attachmentView, desc.Width, desc.Height, desc.Format, usage, desc.MipLevels, desc.ArraySize, desc.SampleCount));
             allocation = null;
             return new RhiTextureHandle(id);
         }
@@ -803,6 +829,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         {
             throw new ArgumentException("TargetBlends must contain one entry per color target.", nameof(desc));
         }
+        ValidatePipelineSampleCount(desc);
 
         ShaderPipelineLayoutResource? shaderLayout = null;
         if (desc.ShaderLayout is not null)
@@ -829,7 +856,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 
             pipeline = CreateNativeGraphicsPipeline(desc, vertexModule, fragmentModule, shaderLayout?.PipelineLayout ?? _rootPipelineLayout);
             uint id = _nextPipelineId++;
-            _pipelines.Add(id, new PipelineResource(pipeline, RhiPipelineKind.Graphics, shaderLayout));
+            _pipelines.Add(id, new PipelineResource(pipeline, RhiPipelineKind.Graphics, shaderLayout, desc.SampleCount));
             shaderLayout = null;
             return new RhiPipelineHandle(id);
         }
@@ -4452,7 +4479,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         VulkanNative.VkPipelineMultisampleStateCreateInfo multisample = new()
         {
             sType = VulkanNative.StructurePipelineMultisampleStateCreateInfo,
-            rasterizationSamples = VulkanNative.SampleCount1
+            rasterizationSamples = desc.SampleCount
         };
         VulkanNative.VkPipelineColorBlendAttachmentState* colorAttachments =
             stackalloc VulkanNative.VkPipelineColorBlendAttachmentState[Math.Max(1, desc.ColorTargetFormats.Length)];
@@ -4689,6 +4716,72 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         flags = VulkanNative.CommandBufferOneTimeSubmit
     };
 
+    private uint QueryImageSampleCounts(RhiFormat format, uint usage)
+    {
+        VulkanNative.VkImageFormatProperties properties = default;
+        int result = _vk.GetPhysicalDeviceImageFormatProperties(
+            _vk.PhysicalDevice,
+            ToVkFormat(format),
+            VulkanNative.ImageType2D,
+            VulkanNative.ImageTilingOptimal,
+            usage,
+            0,
+            &properties);
+        return result == VulkanNative.Success ? properties.sampleCounts : VulkanNative.SampleCount1;
+    }
+
+    private uint GetMaxSceneSampleCount()
+    {
+        uint supported = QueryImageSampleCounts(
+            RhiFormat.R16G16B16A16_Float,
+            VulkanNative.ImageColorAttachment | VulkanNative.ImageTransferSrc);
+        supported &= QueryImageSampleCounts(
+            RhiFormat.R16G16_Float,
+            VulkanNative.ImageColorAttachment);
+        supported &= QueryImageSampleCounts(
+            RhiFormat.D24_UNorm_S8_UInt,
+            VulkanNative.ImageDepthStencilAttachment);
+        if ((supported & VulkanNative.SampleCount8) != 0)
+        {
+            return 8;
+        }
+        if ((supported & VulkanNative.SampleCount4) != 0)
+        {
+            return 4;
+        }
+        if ((supported & VulkanNative.SampleCount2) != 0)
+        {
+            return 2;
+        }
+        return 1;
+    }
+
+    private void ValidatePipelineSampleCount(RhiGraphicsPipelineDesc desc)
+    {
+        if (desc.SampleCount is not (1 or 2 or 4 or 8))
+        {
+            throw new ArgumentOutOfRangeException(nameof(desc), "Pipeline sample count must be 1, 2, 4, or 8.");
+        }
+
+        foreach (RhiFormat format in desc.ColorTargetFormats)
+        {
+            uint mask = QueryImageSampleCounts(format, VulkanNative.ImageColorAttachment);
+            if ((mask & desc.SampleCount) == 0)
+            {
+                throw new NotSupportedException($"The Vulkan device does not support {desc.SampleCount} samples for color format {format}.");
+            }
+        }
+
+        if (desc.DepthMode != RhiDepthMode.Disabled || desc.Stencil.Enabled)
+        {
+            uint mask = QueryImageSampleCounts(desc.DepthTargetFormat, VulkanNative.ImageDepthStencilAttachment);
+            if ((mask & desc.SampleCount) == 0)
+            {
+                throw new NotSupportedException($"The Vulkan device does not support {desc.SampleCount} samples for depth format {desc.DepthTargetFormat}.");
+            }
+        }
+    }
+
     private static uint ToVkFormat(RhiFormat format) => format switch
     {
         RhiFormat.R8G8B8A8_UNorm => VkFormatR8G8B8A8Unorm,
@@ -4812,7 +4905,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         RhiFormat format,
         uint usage,
         uint mipLevels,
-        uint arraySize)
+        uint arraySize,
+        uint sampleCount = 1)
     {
         internal ulong Image { get; } = image;
         internal VulkanMemoryAllocator.Allocation? Allocation { get; } = allocation;
@@ -4824,6 +4918,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         internal uint Usage { get; } = usage;
         internal uint MipLevels { get; } = mipLevels;
         internal uint ArraySize { get; } = arraySize;
+        internal uint SampleCount { get; } = sampleCount;
         internal uint Layout { get; set; }
         internal uint BindlessIndex { get; set; } = uint.MaxValue;
         internal uint BindlessUavIndex { get; set; } = uint.MaxValue;
@@ -4850,11 +4945,13 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     internal sealed class PipelineResource(
         ulong pipeline,
         RhiPipelineKind kind,
-        ShaderPipelineLayoutResource? shaderLayout = null)
+        ShaderPipelineLayoutResource? shaderLayout = null,
+        uint sampleCount = 1)
     {
         internal ulong Pipeline { get; } = pipeline;
         internal RhiPipelineKind Kind { get; } = kind;
         internal ShaderPipelineLayoutResource? ShaderLayout { get; } = shaderLayout;
+        internal uint SampleCount { get; } = sampleCount;
     }
 
     internal sealed class ShaderBindingScratch

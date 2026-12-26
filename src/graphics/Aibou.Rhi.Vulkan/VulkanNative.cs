@@ -151,6 +151,9 @@ internal sealed unsafe partial class VulkanNative : IDisposable
     internal const uint ComponentSwizzleIdentity = 0;
     internal const uint ImageTilingOptimal = 0;
     internal const uint SampleCount1 = 1;
+    internal const uint SampleCount2 = 2;
+    internal const uint SampleCount4 = 4;
+    internal const uint SampleCount8 = 8;
     internal const uint ImageCreateOptimal = 0;
     internal const uint AttachmentLoad = 0;
     internal const uint AttachmentClear = 1;
@@ -206,6 +209,7 @@ internal sealed unsafe partial class VulkanNative : IDisposable
     internal delegate* unmanaged<nint, void*, void> DestroyInstance;
     internal delegate* unmanaged<nint, uint*, nint*, int> EnumeratePhysicalDevices;
     internal delegate* unmanaged<nint, uint*, VkQueueFamilyProperties*, void> GetPhysicalDeviceQueueFamilyProperties;
+    internal delegate* unmanaged<nint, uint, uint, uint, uint, uint, VkImageFormatProperties*, int> GetPhysicalDeviceImageFormatProperties;
     internal delegate* unmanaged<nint, void*, void> GetPhysicalDeviceProperties;
     internal delegate* unmanaged<nint, VkPhysicalDeviceProperties2*, void> GetPhysicalDeviceProperties2;
     internal delegate* unmanaged<nint, VkPhysicalDeviceMemoryProperties*, void> GetPhysicalDeviceMemoryProperties;
@@ -300,6 +304,7 @@ internal sealed unsafe partial class VulkanNative : IDisposable
     internal delegate* unmanaged<nint, ulong, ulong, uint, VkBufferCopy*, void> CmdCopyBuffer;
     internal delegate* unmanaged<nint, ulong, ulong, uint, uint, VkBufferImageCopy*, void> CmdCopyBufferToImage;
     internal delegate* unmanaged<nint, ulong, uint, ulong, uint, uint, VkImageCopy*, void> CmdCopyImage;
+    internal delegate* unmanaged<nint, ulong, uint, ulong, uint, uint, VkImageResolve*, void> CmdResolveImage;
     internal delegate* unmanaged<nint, ulong, uint, ulong, uint, uint, VkImageBlit*, uint, void> CmdBlitImage;
     internal delegate* unmanaged<nint, ulong, ulong, uint, uint, void> CmdDrawIndirect;
     internal delegate* unmanaged<nint, ulong, ulong, uint, uint, void> CmdDrawIndexedIndirect;
@@ -362,6 +367,7 @@ internal sealed unsafe partial class VulkanNative : IDisposable
         DestroyInstance = (delegate* unmanaged<nint, void*, void>)GetInstance("vkDestroyInstance");
         EnumeratePhysicalDevices = (delegate* unmanaged<nint, uint*, nint*, int>)GetInstance("vkEnumeratePhysicalDevices");
         GetPhysicalDeviceQueueFamilyProperties = (delegate* unmanaged<nint, uint*, VkQueueFamilyProperties*, void>)GetInstance("vkGetPhysicalDeviceQueueFamilyProperties");
+        GetPhysicalDeviceImageFormatProperties = (delegate* unmanaged<nint, uint, uint, uint, uint, uint, VkImageFormatProperties*, int>)GetInstance("vkGetPhysicalDeviceImageFormatProperties");
         GetPhysicalDeviceProperties = (delegate* unmanaged<nint, void*, void>)GetInstance("vkGetPhysicalDeviceProperties");
         GetPhysicalDeviceProperties2 = (delegate* unmanaged<nint, VkPhysicalDeviceProperties2*, void>)GetInstance("vkGetPhysicalDeviceProperties2");
         GetPhysicalDeviceMemoryProperties = (delegate* unmanaged<nint, VkPhysicalDeviceMemoryProperties*, void>)GetInstance("vkGetPhysicalDeviceMemoryProperties");
@@ -459,6 +465,7 @@ internal sealed unsafe partial class VulkanNative : IDisposable
         CmdCopyBuffer = (delegate* unmanaged<nint, ulong, ulong, uint, VkBufferCopy*, void>)GetDevice("vkCmdCopyBuffer");
         CmdCopyBufferToImage = (delegate* unmanaged<nint, ulong, ulong, uint, uint, VkBufferImageCopy*, void>)GetDevice("vkCmdCopyBufferToImage");
         CmdCopyImage = (delegate* unmanaged<nint, ulong, uint, ulong, uint, uint, VkImageCopy*, void>)GetDevice("vkCmdCopyImage");
+        CmdResolveImage = (delegate* unmanaged<nint, ulong, uint, ulong, uint, uint, VkImageResolve*, void>)GetDevice("vkCmdResolveImage");
         CmdBlitImage = (delegate* unmanaged<nint, ulong, uint, ulong, uint, uint, VkImageBlit*, uint, void>)GetDevice("vkCmdBlitImage");
         CmdDrawIndirect = (delegate* unmanaged<nint, ulong, ulong, uint, uint, void>)GetDevice("vkCmdDrawIndirect");
         CmdDrawIndexedIndirect = (delegate* unmanaged<nint, ulong, ulong, uint, uint, void>)GetDevice("vkCmdDrawIndexedIndirect");
@@ -1089,6 +1096,18 @@ internal sealed unsafe partial class VulkanNative : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct VkImageFormatProperties
+    {
+        internal uint maxExtentWidth;
+        internal uint maxExtentHeight;
+        internal uint maxExtentDepth;
+        internal uint maxMipLevels;
+        internal uint maxArrayLayers;
+        internal uint sampleCounts;
+        internal ulong maxResourceSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct VkImageViewCreateInfo
     {
         internal uint sType;
@@ -1664,6 +1683,16 @@ internal sealed unsafe partial class VulkanNative : IDisposable
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct VkImageCopy
+    {
+        internal VkImageSubresourceLayers srcSubresource;
+        internal VkOffset3D srcOffset;
+        internal VkImageSubresourceLayers dstSubresource;
+        internal VkOffset3D dstOffset;
+        internal VkExtent3D extent;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkImageResolve
     {
         internal VkImageSubresourceLayers srcSubresource;
         internal VkOffset3D srcOffset;

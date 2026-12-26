@@ -30,5 +30,9 @@ public enum RhiResourceState : uint
     /// <summary>The copy source option.</summary>
     CopySource = 11,
     /// <summary>The present option.</summary>
-    Present = 12
+    Present = 12,
+    /// <summary>The multisampled resolve source option.</summary>
+    ResolveSource = 13,
+    /// <summary>The multisampled resolve destination option.</summary>
+    ResolveDest = 14
 }

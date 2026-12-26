@@ -103,6 +103,10 @@ public interface IRhiCommandList
     void CopyBuffer(RhiBufferHandle dst, ulong dstOffset, RhiBufferHandle src, ulong srcOffset, ulong sizeBytes);
     /// <summary>Records a copy of the source texture into the destination texture.</summary>
     void CopyTexture(RhiTextureHandle dst, RhiTextureHandle src);
+    /// <summary>Resolves a multisampled color texture into a single-sample texture of the same size and format.</summary>
+    /// <exception cref="NotSupportedException">The command list does not support multisample resolves.</exception>
+    void ResolveTexture(RhiTextureHandle dst, RhiTextureHandle src) =>
+        throw new NotSupportedException("This command list does not support multisample texture resolves.");
 
     /// <summary>
     /// Copies a rectangular 2D region from <paramref name="src"/> into <paramref name="dst"/>.

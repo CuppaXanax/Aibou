@@ -50,5 +50,6 @@ internal unsafe struct PipelineEntry
     public ShaderBindingEntry[]? ShaderBindings;
     public RhiPipelineKind Kind;
     public D3D_PRIMITIVE_TOPOLOGY Topology;
+    public uint SampleCount;
     public bool Active;
 }
