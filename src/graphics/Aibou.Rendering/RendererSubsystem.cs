@@ -290,7 +290,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             cpuPassWarningThresholdMs,
             gpuPassWarningThresholdMs);
 
-    /// <summary>Requests a bounded RGBA8 snapshot of a named graph texture in the next rendered frame.</summary>
+    /// <summary>Requests a bounded RGBA8 or RGBA16F snapshot of a named graph texture in the next rendered frame.</summary>
     /// <remarks>
     /// Request before the frame, then call <see cref="CaptureRenderGraphResourceInspection"/> after it completes.
     /// The graph adds copy-source usage to eligible transient textures as needed; pooled allocations may retain that

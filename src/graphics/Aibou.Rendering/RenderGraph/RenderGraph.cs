@@ -306,31 +306,35 @@ public sealed class RenderGraph : IDisposable
         }
 
         RhiTextureDesc desc = resource.Desc;
+        bool isRgba8 = desc.Format is RhiFormat.R8G8B8A8_UNorm or RhiFormat.R8G8B8A8_UNorm_Srgb;
+        bool isRgba16Float = desc.Format == RhiFormat.R16G16B16A16_Float;
         if (desc.Width == 0 || desc.Height == 0 || desc.SampleCount != 1 ||
-            desc.ArraySize != 1 ||
-            desc.Format is not (RhiFormat.R8G8B8A8_UNorm or RhiFormat.R8G8B8A8_UNorm_Srgb))
+            desc.ArraySize != 1 || (!isRgba8 && !isRgba16Float))
         {
             return RenderGraphResourceInspection.Failure(
                 RenderGraphInspectionStatus.UnsupportedResource,
                 name,
-                "Only single-sample, single-slice RGBA8 textures can be previewed.",
+                "Only single-sample, single-slice RGBA8 and RGBA16F textures can be previewed.",
                 _lastFrameIndex,
                 desc.Width,
                 desc.Height,
                 desc.Format);
         }
-        ulong byteCount = (ulong)desc.Width * desc.Height * 4;
-        if (byteCount > (uint)_inspectionMaxBytes || byteCount > int.MaxValue)
+        uint bytesPerPixel = isRgba16Float ? 8u : 4u;
+        ulong pixelCount = (ulong)desc.Width * desc.Height;
+        ulong maxPixels = (uint)_inspectionMaxBytes / bytesPerPixel;
+        if (pixelCount > maxPixels)
         {
             return RenderGraphResourceInspection.Failure(
                 RenderGraphInspectionStatus.ByteLimitExceeded,
                 name,
-                $"The texture requires {byteCount} bytes, exceeding the {_inspectionMaxBytes}-byte inspection limit.",
+                $"The texture exceeds the {_inspectionMaxBytes}-byte inspection limit.",
                 _lastFrameIndex,
                 desc.Width,
                 desc.Height,
                 desc.Format);
         }
+        ulong byteCount = pixelCount * bytesPerPixel;
         if ((desc.Usage & RhiTextureUsage.CopySrc) == 0)
         {
             return RenderGraphResourceInspection.Failure(
@@ -343,11 +347,31 @@ public sealed class RenderGraph : IDisposable
                 desc.Format);
         }
 
-        byte[] pixels = new byte[(int)byteCount];
         try
         {
-            if (!_device.TryReadbackTexture2D(resource.Handle, pixels, out uint width, out uint height) ||
-                width != desc.Width || height != desc.Height)
+            if (isRgba16Float)
+            {
+                var halfPixels = new Half[checked((int)(byteCount / 2))];
+                if (!_device.TryReadbackRgba16Float(resource.Handle, halfPixels, out uint width, out uint height) ||
+                    width != desc.Width || height != desc.Height)
+                {
+                    return RenderGraphResourceInspection.Failure(
+                        RenderGraphInspectionStatus.ReadbackUnavailable,
+                        name,
+                        $"Backend '{_device.BackendName}' cannot read back this RGBA16F texture.",
+                        _lastFrameIndex,
+                        desc.Width,
+                        desc.Height,
+                        desc.Format);
+                }
+
+                return RenderGraphResourceInspection.Rgba16FloatTexture(
+                    name, _lastFrameIndex, desc.Width, desc.Height, halfPixels);
+            }
+
+            byte[] pixels = new byte[(int)byteCount];
+            if (!_device.TryReadbackTexture2D(resource.Handle, pixels, out uint readWidth, out uint readHeight) ||
+                readWidth != desc.Width || readHeight != desc.Height)
             {
                 return RenderGraphResourceInspection.Failure(
                     RenderGraphInspectionStatus.ReadbackUnavailable,
@@ -358,6 +382,8 @@ public sealed class RenderGraph : IDisposable
                     desc.Height,
                     desc.Format);
             }
+
+            return RenderGraphResourceInspection.Texture(name, _lastFrameIndex, desc.Width, desc.Height, desc.Format, pixels);
         }
         catch (InvalidOperationException exception)
         {
@@ -382,7 +408,6 @@ public sealed class RenderGraph : IDisposable
                 desc.Format);
         }
 
-        return RenderGraphResourceInspection.Texture(name, _lastFrameIndex, desc.Width, desc.Height, desc.Format, pixels);
     }
 
     /// <summary>Adds pass.</summary>
@@ -423,6 +448,11 @@ public sealed class RenderGraph : IDisposable
         }
         return false;
     }
+
+    private bool IsInspectionResource(int index) =>
+        _inspectionResourceName is { } name &&
+        string.Equals(_resources[index].Name, name, StringComparison.Ordinal) &&
+        _resources[index].ViewIndex == _inspectionViewIndex;
 
     /// <summary>Resets per-frame graph state, advances history-texture slots, and sorts passes when needed; it does not wait for GPU work.</summary>
     public void BeginFrame()
@@ -772,25 +802,29 @@ public sealed class RenderGraph : IDisposable
         {
             _inspectionCopySrcResolved = true;
             ref GraphTextureNode resource = ref _resources[resourceIndex];
-            ulong byteCount = (ulong)resource.Desc.Width * resource.Desc.Height * 4;
-            if (resource.Desc.Format is not (RhiFormat.R8G8B8A8_UNorm or RhiFormat.R8G8B8A8_UNorm_Srgb) ||
+            bool isRgba8 = resource.Desc.Format is RhiFormat.R8G8B8A8_UNorm or RhiFormat.R8G8B8A8_UNorm_Srgb;
+            bool isRgba16Float = resource.Desc.Format == RhiFormat.R16G16B16A16_Float;
+            uint bytesPerPixel = isRgba16Float ? 8u : 4u;
+            ulong pixelCount = (ulong)resource.Desc.Width * resource.Desc.Height;
+            ulong maxPixels = (uint)_inspectionMaxBytes / bytesPerPixel;
+            if ((!isRgba8 && !isRgba16Float) ||
                 resource.Desc.SampleCount != 1 || resource.Desc.ArraySize != 1)
             {
                 _inspectionFailure = RenderGraphResourceInspection.Failure(
                     RenderGraphInspectionStatus.UnsupportedResource,
                     inspectionName,
-                    "Only single-sample, single-slice RGBA8 textures can be previewed.",
+                    "Only single-sample, single-slice RGBA8 and RGBA16F textures can be previewed.",
                     _device.CurrentFrameIndex,
                     resource.Desc.Width,
                     resource.Desc.Height,
                     resource.Desc.Format);
             }
-            else if (byteCount > (uint)_inspectionMaxBytes || byteCount > int.MaxValue)
+            else if (pixelCount > maxPixels)
             {
                 _inspectionFailure = RenderGraphResourceInspection.Failure(
                     RenderGraphInspectionStatus.ByteLimitExceeded,
                     inspectionName,
-                    $"The texture requires {byteCount} bytes, exceeding the {_inspectionMaxBytes}-byte inspection limit.",
+                    $"The texture exceeds the {_inspectionMaxBytes}-byte inspection limit.",
                     _device.CurrentFrameIndex,
                     resource.Desc.Width,
                     resource.Desc.Height,
@@ -913,7 +947,8 @@ public sealed class RenderGraph : IDisposable
     {
         clearState = default;
         ref GraphTextureNode node = ref _resources[index];
-        if (node.IsExternal || node.HistoryKey.HasValue ||
+        if (IsInspectionResource(index) ||
+            node.IsExternal || node.HistoryKey.HasValue ||
             node.Name is ProbeAtlasNames.A or ProbeAtlasNames.B || node.ViewIndex != viewIndex ||
             _firstUsePass[index] < 0 || !node.Handle.IsValid ||
             node.Desc.Width == 0 || node.Desc.Height == 0 || node.Desc.MipLevels != 1 || node.Desc.ArraySize != 1 ||

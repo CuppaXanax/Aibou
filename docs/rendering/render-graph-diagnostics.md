@@ -68,7 +68,7 @@ controlled runners, not by comparing software Vulkan to hardware D3D12.
 
 ## Inspecting live resource contents
 
-Content inspection is an explicit one-resource, one-frame request. Request a texture before rendering, then capture it immediately after that frame; a later frame expires the request. Only single-sample RGBA8 transient textures are previewed. The graph adds `CopySrc` usage to the selected transient resource as needed; its pooled allocation may retain that capability. Imported and history textures must already support copy-source usage. Resources sharing an allocation with a later graph lifetime are rejected rather than returning stale or overwritten data.
+Content inspection is an explicit one-resource, one-frame request. Request a texture before rendering, then capture it immediately after that frame; a later frame expires the request. Single-sample RGBA8 and RGBA16F transient textures are previewed. The graph adds `CopySrc` usage to the selected transient resource as needed and excludes it from transient alias reuse for that frame, preserving early intermediate contents. Its pooled allocation may retain the copy-source capability. Imported and history textures must already support copy-source usage. A final lifetime check rejects any unexpectedly reused allocation.
 
 ```csharp
 renderer.RequestRenderGraphResourceInspection(
@@ -91,7 +91,7 @@ else if (inspection is not null)
 }
 ```
 
-Texture readback uses the backend's synchronous readback operation and can wait for the GPU. It is performed only when explicitly captured, never on the normal render path. The default limit is 8 MiB and the hard limit is 16 MiB; over-limit textures fail without allocating pixel storage. The HTML preview is self-contained, supports clicking for exact RGBA8 values, and escapes resource names. `Data` contains tightly packed top-to-bottom RGBA bytes for programmatic pixel inspection.
+Texture readback uses the backend's synchronous readback operation and can wait for the GPU. It is performed only when explicitly captured, never on the normal render path. The default limit is 8 MiB and the hard limit is 16 MiB; RGBA16F snapshots count eight bytes per pixel and over-limit textures fail without allocating pixel storage. The self-contained HTML preview supports clicking for exact RGBA8 or RGBA16F values and escapes resource names. HDR previews use Reinhard tone mapping for display only. `Data` contains tightly packed top-to-bottom RGBA8 bytes; `HalfData` and `GetTexturePixelRgba16Float` preserve the original half-float channels without clamping or conversion.
 
 `RenderGraphResourceInspection.CaptureBufferRange(device, readbackBuffer, offset, length)` provides a similarly bounded byte snapshot for backend-supported readback buffers. It does not wait for completion; the caller must ensure the buffer's GPU writes are complete and the handle remains valid. Regular GPU buffers and render-graph resources are not implicitly copied into temporary staging buffers.
 

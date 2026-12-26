@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Text;
 using Aibou.Rhi;
 
@@ -13,6 +14,7 @@ public sealed class RenderGraphResourceInspection
 
     private const int MaxHexPreviewBytes = 4096;
     private readonly byte[] _data;
+    private readonly Half[] _halfData;
 
     internal RenderGraphResourceInspection(
         RenderGraphInspectionStatus status,
@@ -23,7 +25,8 @@ public sealed class RenderGraphResourceInspection
         uint height,
         RhiFormat format,
         ulong bufferOffset,
-        byte[]? data)
+        byte[]? data,
+        Half[]? halfData = null)
     {
         Status = status;
         ResourceName = resourceName;
@@ -34,7 +37,9 @@ public sealed class RenderGraphResourceInspection
         Format = format;
         BufferOffset = bufferOffset;
         _data = data ?? [];
+        _halfData = halfData ?? [];
         Data = _data;
+        HalfData = _halfData;
     }
 
     /// <summary>Gets whether the requested bytes were read successfully.</summary>
@@ -55,8 +60,10 @@ public sealed class RenderGraphResourceInspection
     public RhiFormat Format { get; }
     /// <summary>Gets the source byte offset for buffer-range snapshots, or zero for textures.</summary>
     public ulong BufferOffset { get; }
-    /// <summary>Gets tightly packed RGBA8 texture pixels or the requested buffer bytes.</summary>
+    /// <summary>Gets tightly packed RGBA8 texture pixels or the requested buffer bytes; empty for RGBA16F textures.</summary>
     public ReadOnlyMemory<byte> Data { get; }
+    /// <summary>Gets exact row-major RGBA half-float texture channels; empty unless the inspected texture is RGBA16F.</summary>
+    public ReadOnlyMemory<Half> HalfData { get; }
 
     /// <summary>Gets an individual RGBA8 texture pixel.</summary>
     /// <exception cref="InvalidOperationException">The snapshot is not a successful RGBA8 texture.</exception>
@@ -78,6 +85,33 @@ public sealed class RenderGraphResourceInspection
 
         int offset = checked((int)(((ulong)y * Width + x) * 4));
         return new RenderGraphRgba8Pixel(_data[offset], _data[offset + 1], _data[offset + 2], _data[offset + 3]);
+    }
+
+    /// <summary>Gets an individual RGBA16F texture pixel without clamping or conversion.</summary>
+    /// <exception cref="InvalidOperationException">The snapshot is not a successful RGBA16F texture.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The pixel coordinates are outside the texture.</exception>
+    public RenderGraphRgba16FloatPixel GetTexturePixelRgba16Float(uint x, uint y)
+    {
+        if (!Succeeded || Format != RhiFormat.R16G16B16A16_Float ||
+            (ulong)HalfData.Length != (ulong)Width * Height * 4)
+        {
+            throw new InvalidOperationException("This inspection does not contain a successful RGBA16F texture snapshot.");
+        }
+        if (x >= Width)
+        {
+            throw new ArgumentOutOfRangeException(nameof(x), "The pixel coordinate is outside the texture.");
+        }
+        if (y >= Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(y), "The pixel coordinate is outside the texture.");
+        }
+
+        int offset = checked((int)(((ulong)y * Width + x) * 4));
+        return new RenderGraphRgba16FloatPixel(
+            _halfData[offset],
+            _halfData[offset + 1],
+            _halfData[offset + 2],
+            _halfData[offset + 3]);
     }
 
     /// <summary>Reads a byte range from a backend readback buffer when supported.</summary>
@@ -145,6 +179,9 @@ public sealed class RenderGraphResourceInspection
         }
         else if (Width != 0 && Height != 0)
         {
+            bool isRgba16Float = Format == RhiFormat.R16G16B16A16_Float &&
+                (ulong)_halfData.Length == (ulong)Width * Height * 4;
+            byte[] previewPixels = isRgba16Float ? CreateRgba16FloatPreview() : _data;
             html.Append("<p>").Append(Width.ToString(CultureInfo.InvariantCulture)).Append(" × ")
                 .Append(Height.ToString(CultureInfo.InvariantCulture)).Append(" · ")
                 .Append(WebUtility.HtmlEncode(Format.ToString())).Append("</p><canvas id=\"preview\" width=\"")
@@ -152,11 +189,17 @@ public sealed class RenderGraphResourceInspection
                 .Append(Height.ToString(CultureInfo.InvariantCulture)).Append("\" aria-label=\"")
                 .Append(WebUtility.HtmlEncode(ResourceName)).Append(" texture preview\"></canvas>")
                 .Append("<output id=\"pixel\" aria-live=\"polite\">Click a pixel to inspect its RGBA values.</output><script>")
-                .Append("const b=atob('").Append(Convert.ToBase64String(_data)).Append("');const p=new Uint8ClampedArray(b.length);for(let i=0;i<b.length;i++)p[i]=b.charCodeAt(i);")
+                .Append("const b=atob('").Append(Convert.ToBase64String(previewPixels)).Append("');const p=new Uint8ClampedArray(b.length);for(let i=0;i<b.length;i++)p[i]=b.charCodeAt(i);")
                 .Append("const c=document.getElementById('preview'),x=c.getContext('2d');x.putImageData(new ImageData(p,c.width,c.height),0,0);")
                 .Append("c.addEventListener('click',e=>{const r=c.getBoundingClientRect(),a=Math.min(c.width-1,Math.floor((e.clientX-r.left)*c.width/r.width)),d=Math.min(c.height-1,Math.floor((e.clientY-r.top)*c.height/r.height)),i=(d*c.width+a)*4;")
-                .Append("document.getElementById('pixel').textContent=`(${a}, ${d}) RGBA: ${p[i]}, ${p[i+1]}, ${p[i+2]}, ${p[i+3]}`});")
-                .Append("</script>");
+                .Append(isRgba16Float
+                    ? "const hb=atob('" + Convert.ToBase64String(MemoryMarshal.AsBytes(_halfData.AsSpan())) +
+                      "');function h(j){const n=hb.charCodeAt(j*2)|(hb.charCodeAt(j*2+1)<<8),s=(n&32768)?-1:1,e=(n>>10)&31,f=n&1023;return e===0?s*Math.pow(2,-14)*(f/1024):e===31?(f?NaN:s*Infinity):s*Math.pow(2,e-15)*(1+f/1024)}"
+                        + "const v=[h(i),h(i+1),h(i+2),h(i+3)].map(q=>Number.isFinite(q)?q.toPrecision(7):String(q));"
+                        + "document.getElementById('pixel').textContent=`(${a}, ${d}) RGBA16F: ${v.join(', ')}`});"
+                    : "document.getElementById('pixel').textContent=`(${a}, ${d}) RGBA: ${p[i]}, ${p[i+1]}, ${p[i+2]}, ${p[i+3]}`});")
+                .Append("</script>")
+                .Append(isRgba16Float ? "<p class=\"muted\">Preview uses Reinhard tone mapping; clicked values are original RGBA16F channels.</p>" : string.Empty);
         }
         else
         {
@@ -209,4 +252,44 @@ public sealed class RenderGraphResourceInspection
         RhiFormat format,
         byte[] data) =>
         new(RenderGraphInspectionStatus.Success, name, null, frameIndex, width, height, format, 0, data);
+
+    internal static RenderGraphResourceInspection Rgba16FloatTexture(
+        string name,
+        ulong frameIndex,
+        uint width,
+        uint height,
+        Half[] data) =>
+        new(RenderGraphInspectionStatus.Success, name, null, frameIndex, width, height,
+            RhiFormat.R16G16B16A16_Float, 0, null, data);
+
+    private byte[] CreateRgba16FloatPreview()
+    {
+        var pixels = new byte[_halfData.Length];
+        for (int i = 0; i < _halfData.Length; i += 4)
+        {
+            pixels[i] = PreviewRgb((float)_halfData[i]);
+            pixels[i + 1] = PreviewRgb((float)_halfData[i + 1]);
+            pixels[i + 2] = PreviewRgb((float)_halfData[i + 2]);
+            float alpha = (float)_halfData[i + 3];
+            pixels[i + 3] = float.IsFinite(alpha)
+                ? (byte)MathF.Round(Math.Clamp(alpha, 0f, 1f) * byte.MaxValue)
+                : (byte)0;
+        }
+
+        return pixels;
+    }
+
+    private static byte PreviewRgb(float value)
+    {
+        if (!float.IsFinite(value) || value <= 0f)
+        {
+            return 0;
+        }
+
+        float mapped = value / (1f + value);
+        float encoded = mapped <= 0.0031308f
+            ? mapped * 12.92f
+            : 1.055f * MathF.Pow(mapped, 1f / 2.4f) - 0.055f;
+        return (byte)MathF.Round(Math.Clamp(encoded, 0f, 1f) * byte.MaxValue);
+    }
 }

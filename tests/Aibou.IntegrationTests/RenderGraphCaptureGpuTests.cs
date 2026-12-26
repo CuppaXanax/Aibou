@@ -37,6 +37,31 @@ public sealed class RenderGraphCaptureGpuTests
         }
     }
 
+    private sealed class InspectionHdrTargetPass : IRenderPass
+    {
+        private RenderGraphResourceId _target;
+
+        public string Name => "InspectionHdrTargetPass";
+        public RenderPassStage Stage => RenderPassStage.Overlay;
+        public int Order => int.MaxValue;
+
+        public void Setup(RenderGraphBuilder builder)
+        {
+            _target = builder.DeclareTransientTexture("InspectionHdrTarget", new RhiTextureDesc(
+                13, 7, RhiFormat.R16G16B16A16_Float,
+                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
+            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+        }
+
+        public void Execute(RenderGraphContext context)
+        {
+            context.CommandList.SetRenderTargets([context.GetTexture(_target)]);
+            context.CommandList.ClearRenderTarget(
+                context.GetTexture(_target),
+                new Color4(1.5f, -0.5f, 2f, 0.25f));
+        }
+    }
+
     [Theory]
     [InlineData("d3d12")]
     [InlineData("vulkan")]
@@ -261,5 +286,47 @@ public sealed class RenderGraphCaptureGpuTests
         string report = inspection.ToHtml();
         Assert.Contains("Click a pixel", report);
         Assert.Contains("putImageData", report);
+    }
+
+    [Theory]
+    [InlineData("d3d12")]
+    [InlineData("vulkan")]
+    public void InspectionRequest_ReadsExactRgba16FloatIntermediatePixels(string backend)
+    {
+        (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
+        if (!available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip(detail);
+        }
+
+        using IAibouHost host = PrismGpuFixture.CreateHost(
+            backend,
+            320,
+            180,
+            options =>
+            {
+                options.EnableSky = false;
+                options.EnableDepthPrePass = false;
+            },
+            builder => builder.AddRenderPass(_ => new InspectionHdrTargetPass()));
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        renderer.RequestRenderGraphResourceInspection("InspectionHdrTarget", maxBytes: 13 * 7 * 8);
+        host.RunFrames(1);
+
+        RenderGraphResourceInspection inspection = Assert.IsType<RenderGraphResourceInspection>(
+            renderer.CaptureRenderGraphResourceInspection());
+        Assert.True(inspection.Succeeded, inspection.Detail);
+        Assert.Equal(RhiFormat.R16G16B16A16_Float, inspection.Format);
+        Assert.True(inspection.Data.IsEmpty);
+        Assert.Equal(13 * 7 * 4, inspection.HalfData.Length);
+        RenderGraphRgba16FloatPixel pixel = inspection.GetTexturePixelRgba16Float(4, 3);
+        Assert.Equal((Half)1.5f, pixel.R);
+        Assert.Equal((Half)(-0.5f), pixel.G);
+        Assert.Equal((Half)2f, pixel.B);
+        Assert.Equal((Half)0.25f, pixel.A);
+        string report = inspection.ToHtml();
+        Assert.Contains("Preview uses Reinhard tone mapping", report);
+        Assert.Contains("RGBA16F", report);
     }
 }

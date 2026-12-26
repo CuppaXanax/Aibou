@@ -2851,7 +2851,9 @@ Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Detail.get -> string!
 Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Format.get -> Aibou.Rhi.RhiFormat
 Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.FrameIndex.get -> ulong
 Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.GetTexturePixel(uint x, uint y) -> Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.GetTexturePixelRgba16Float(uint x, uint y) -> Aibou.Rendering.RenderGraph.RenderGraphRgba16FloatPixel
 Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Height.get -> uint
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.HalfData.get -> System.ReadOnlyMemory<System.Half>
 const Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.MaximumDataBytes = 16777216 -> int
 Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.ResourceName.get -> string!
 Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Status.get -> Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus
@@ -2866,6 +2868,13 @@ Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel.G.get -> byte
 Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel.R.get -> byte
 Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel.RenderGraphRgba8Pixel() -> void
 Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel.RenderGraphRgba8Pixel(byte r, byte g, byte b, byte a) -> void
+Aibou.Rendering.RenderGraph.RenderGraphRgba16FloatPixel
+Aibou.Rendering.RenderGraph.RenderGraphRgba16FloatPixel.A.get -> System.Half
+Aibou.Rendering.RenderGraph.RenderGraphRgba16FloatPixel.B.get -> System.Half
+Aibou.Rendering.RenderGraph.RenderGraphRgba16FloatPixel.G.get -> System.Half
+Aibou.Rendering.RenderGraph.RenderGraphRgba16FloatPixel.R.get -> System.Half
+Aibou.Rendering.RenderGraph.RenderGraphRgba16FloatPixel.RenderGraphRgba16FloatPixel() -> void
+Aibou.Rendering.RenderGraph.RenderGraphRgba16FloatPixel.RenderGraphRgba16FloatPixel(System.Half r, System.Half g, System.Half b, System.Half a) -> void
 Aibou.Rendering.RendererSubsystem.CaptureRenderGraphResourceInspection() -> Aibou.Rendering.RenderGraph.RenderGraphResourceInspection?
 Aibou.Rendering.RendererSubsystem.RequestRenderGraphResourceInspection(string! resourceName, int viewIndex = -1, int maxBytes = 8388608) -> void
 Aibou.Rendering.RendererFeatureSelection

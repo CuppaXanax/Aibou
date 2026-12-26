@@ -192,6 +192,25 @@ public sealed class RenderGraphCaptureTests
         Assert.Contains(Convert.ToBase64String(inspection.Data.Span), report);
     }
 
+    [Fact]
+    public void Rgba16FloatInspection_PreservesHalfValuesAndProvidesToneMappedPreview()
+    {
+        RenderGraphResourceInspection inspection = RenderGraphResourceInspection.Rgba16FloatTexture(
+            "HdrIntermediate",
+            19,
+            1,
+            1,
+            [(Half)1.5f, (Half)(-0.5f), (Half)2f, (Half)0.25f]);
+
+        Assert.Equal(new RenderGraphRgba16FloatPixel((Half)1.5f, (Half)(-0.5f), (Half)2f, (Half)0.25f),
+            inspection.GetTexturePixelRgba16Float(0, 0));
+        Assert.Throws<InvalidOperationException>(() => inspection.GetTexturePixel(0, 0));
+        string report = inspection.ToHtml();
+        Assert.Contains("Reinhard tone mapping", report);
+        Assert.Contains("RGBA16F", report);
+        Assert.Contains("const hb=atob(", report);
+    }
+
     private static RenderGraphCapture CreateCapture(
         string passName,
         double cpuMs,

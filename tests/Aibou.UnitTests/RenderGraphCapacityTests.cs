@@ -60,6 +60,37 @@ public sealed class RenderGraphCapacityTests
         Assert.Equal(RenderGraphInspectionStatus.ReadbackUnavailable, inspection.Status);
     }
 
+    [Fact]
+    public void RequestedIntermediateTextureDoesNotAliasWithLaterCompatibleLifetime()
+    {
+        using var device = new WebGpuRhiDevice(new());
+        using var graph = new RenderGraph(device);
+        var cmd = new RecordingCommands();
+        RenderGraphResourceId target = default;
+        RenderGraphResourceId later = default;
+        var handles = new RhiTextureHandle[2];
+        var desc = new RhiTextureDesc(8, 4, RhiFormat.R16G16B16A16_Float,
+            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc);
+        graph.AddPass(new Pass("inspect-target", builder =>
+        {
+            target = builder.DeclareTransientTexture("InspectionTarget", desc);
+            builder.UseTexture(target, RhiResourceState.RenderTarget);
+        }, context => handles[0] = context.GetTexture(target)));
+        graph.AddPass(new Pass("later-compatible", builder =>
+        {
+            later = builder.DeclareTransientTexture("LaterTarget", desc);
+            builder.UseTexture(later, RhiResourceState.RenderTarget);
+        }, context => handles[1] = context.GetTexture(later)));
+
+        graph.RequestResourceInspection("InspectionTarget", -1, 1024);
+        graph.BeginFrame();
+        graph.CompileAndExecute(cmd, null!, null!, 3, 0);
+
+        Assert.NotEqual(handles[0], handles[1]);
+        Assert.False(graph.LastFrameResourceLifetimes[target.Index].IsAliased);
+        Assert.True(graph.LastFrameResourceLifetimes[later.Index].IsAliased);
+    }
+
     [Theory]
     [InlineData(255)]
     [InlineData(256)]
