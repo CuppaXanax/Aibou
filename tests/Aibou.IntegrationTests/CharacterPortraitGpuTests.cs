@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Numerics;
+using Aibou.Cinematics.Movie;
 using Aibou.Content;
 using Aibou.Core.Deformation;
 using Aibou.Core.Hosting;
@@ -282,11 +284,51 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
             Assert.True(silhouetteOutlinePixels >= 8,
                 $"{backend} stylized MToon OutlinePass silhouette must darken at least 8 rim pixels vs OutlineWidth=0 control (got {silhouetteOutlinePixels}).");
 
+            // 6. Steady animated GPU/CPU p95, allocation, and memory metrics (physical animated portrait)
+            renderer.Scene.SetMaterial(portrait.HeadInstanceId, portrait.PhysicalSkinMaterial);
+            renderer.Scene.SunLight.Direction = frontLeftKey;
+            renderer.Scene.SunLight.CastsShadows = true;
+            renderer.Scene.Sky.SkyIntensity = 0f;
+            renderer.Scene.Sky.IblIntensity = 0f;
+
+            SteadyAnimatedMetrics perf = MeasureSteadyAnimatedMetrics(host, renderer, device, portrait);
+            string metricsSummary =
+                $"{backend} steady-animated (30f): cpuP95={perf.CpuP95Ms:F3} ms, cpuMean={perf.CpuMeanMs:F3} ms, " +
+                $"gpuP95={(perf.HasGpuTimings ? $"{perf.GpuP95Ms:F3} ms" : "n/a")} (samples={perf.GpuSampleCount}), " +
+                $"allocTotal={perf.TotalAllocatedBytes} B, allocMaxFrame={perf.MaxFrameAllocatedBytes} B, " +
+                $"gpuResident={perf.GpuAssetResidentBytes} B ({perf.GpuAssetResidentResources} res), " +
+                $"gcHeap={perf.GcHeapBytes} B, workingSet={perf.WorkingSetBytes} B, " +
+                $"drawCalls={perf.DrawCallsLastFrame}, pipelineMisses={perf.SteadyPipelineMisses}.";
+
             output.WriteLine(
                 $"{backend} portrait: skin={Luminance(skinRgb):F4}, eye={Luminance(eyeRgb):F4}, hair={Luminance(hairRgb):F4}, " +
                 $"shadowBg={Luminance(shadowBgRgb):F4} (unshadowed={Luminance(shadowBgUnshadowedRgb):F4}), " +
                 $"cheekMv={actualCheekMv} (expected={expectedCheekMv}, stationary={stationaryCheekMv}, held={heldCheekMv}, bg={animatedBackdropMv}), " +
                 $"outlineRimPixels={silhouetteOutlinePixels}.");
+            output.WriteLine(metricsSummary);
+
+            // 7. Opt-in labeled multi-shot PNG contact sheet via AIBOU_CREATIVE_CAPTURES (consistent exposure)
+            string? captureDir = Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                Directory.CreateDirectory(captureDir);
+                string sheetPath = Path.Combine(captureDir, $"character-portrait-contact-sheet-{backend}.png");
+                WriteContactSheetPng(
+                    sheetPath,
+                    [
+                        ("1 PHYSICAL CLOSEUP", physicalCapture),
+                        ("2 ANIMATED MORPHED", animatedCapture),
+                        ("3 BACKLIGHT", backlightCapture),
+                        ("4 OUTDOOR SKY IBL", outdoorCapture),
+                        ("5 STYLIZED MTOON", stylizedCapture),
+                        ("6 MTOON NO OUTLINE", stylizedNoOutlineCapture)
+                    ],
+                    exposureScale: 1.0f);
+                File.WriteAllText(
+                    Path.Combine(captureDir, $"character-portrait-metrics-{backend}.txt"),
+                    metricsSummary + Environment.NewLine);
+                output.WriteLine($"{backend} wrote opt-in contact sheet: {sheetPath}");
+            }
 
             if (device is Aibou.Rhi.Vulkan.VulkanRhiDevice vulkan)
             {
@@ -298,6 +340,271 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
             host.Stop();
         }
     }
+
+    private readonly record struct SteadyAnimatedMetrics(
+        double CpuP95Ms,
+        double CpuMeanMs,
+        bool HasGpuTimings,
+        double GpuP95Ms,
+        int GpuSampleCount,
+        long TotalAllocatedBytes,
+        long MaxFrameAllocatedBytes,
+        long GpuAssetResidentBytes,
+        long GpuAssetResidentResources,
+        long GcHeapBytes,
+        long WorkingSetBytes,
+        long DrawCallsLastFrame,
+        long SteadyPipelineMisses);
+
+    private static SteadyAnimatedMetrics MeasureSteadyAnimatedMetrics(
+        IAibouHost host,
+        RendererSubsystem renderer,
+        IRhiDevice device,
+        AnimatedGpuPortraitFixture portrait)
+    {
+        const int warmupFrames = 30;
+        const int measuredFrames = 30;
+
+        for (int i = 0; i < warmupFrames; i++)
+        {
+            StepAnimatedPose(portrait, i);
+            host.RunFrames(1);
+        }
+
+        double[] cpuSamples = new double[measuredFrames];
+        var gpuSamples = new List<double>(measuredFrames);
+        long totalAllocatedBytes = 0;
+        long maxFrameAllocatedBytes = 0;
+        long steadyPipelineMisses = 0;
+
+        for (int i = 0; i < measuredFrames; i++)
+        {
+            StepAnimatedPose(portrait, warmupFrames + i);
+            long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+            long startTicks = Stopwatch.GetTimestamp();
+            host.RunFrames(1);
+            double elapsedMs = Stopwatch.GetElapsedTime(startTicks).TotalMilliseconds;
+            long allocDelta = Math.Max(0L, GC.GetAllocatedBytesForCurrentThread() - allocBefore);
+
+            cpuSamples[i] = elapsedMs;
+            totalAllocatedBytes += allocDelta;
+            if (allocDelta > maxFrameAllocatedBytes)
+            {
+                maxFrameAllocatedBytes = allocDelta;
+            }
+
+            double gpuMs = device.LastGpuFrameTimeMs;
+            if (gpuMs <= 0d)
+            {
+                gpuMs = renderer.RendererMetrics.GpuFrameMilliseconds;
+            }
+            if (gpuMs > 0d && double.IsFinite(gpuMs))
+            {
+                gpuSamples.Add(gpuMs);
+            }
+
+            steadyPipelineMisses += renderer.RendererMetrics.PipelineMissesLastFrame;
+        }
+
+        double cpuMean = 0d;
+        for (int i = 0; i < cpuSamples.Length; i++)
+        {
+            cpuMean += cpuSamples[i];
+        }
+        cpuMean /= cpuSamples.Length;
+
+        double cpuP95 = ComputePercentile(cpuSamples, 0.95d);
+        bool hasGpu = gpuSamples.Count > 0;
+        double gpuP95 = hasGpu ? ComputePercentile(gpuSamples.ToArray(), 0.95d) : 0d;
+
+        RendererMetrics metrics = renderer.RendererMetrics;
+        return new SteadyAnimatedMetrics(
+            CpuP95Ms: cpuP95,
+            CpuMeanMs: cpuMean,
+            HasGpuTimings: hasGpu,
+            GpuP95Ms: gpuP95,
+            GpuSampleCount: gpuSamples.Count,
+            TotalAllocatedBytes: totalAllocatedBytes,
+            MaxFrameAllocatedBytes: maxFrameAllocatedBytes,
+            GpuAssetResidentBytes: metrics.GpuAssetResidentBytes,
+            GpuAssetResidentResources: metrics.GpuAssetResidentResources,
+            GcHeapBytes: GC.GetTotalMemory(forceFullCollection: false),
+            WorkingSetBytes: Environment.WorkingSet,
+            DrawCallsLastFrame: metrics.DrawCallsLastFrame,
+            SteadyPipelineMisses: steadyPipelineMisses);
+    }
+
+    private static void StepAnimatedPose(AnimatedGpuPortraitFixture portrait, int frameIndex)
+    {
+        float phase = frameIndex * 0.16f;
+        float yaw = MathF.Sin(phase) * 0.28f;
+        float pitch = MathF.Cos(phase * 0.7f) * 0.06f;
+        float jawOpen = 0.5f + 0.45f * MathF.Sin(phase * 1.3f);
+        float smile = 0.45f + 0.40f * MathF.Cos(phase * 0.9f);
+        portrait.AdvancePose(yaw, pitch, jawOpen, smile);
+    }
+
+    private static double ComputePercentile(double[] samples, double percentile)
+    {
+        Array.Sort(samples);
+        if (samples.Length == 0)
+        {
+            return 0d;
+        }
+
+        int index = (int)Math.Ceiling(percentile * samples.Length) - 1;
+        return samples[Math.Clamp(index, 0, samples.Length - 1)];
+    }
+
+    private static void WriteContactSheetPng(
+        string outputPath,
+        ReadOnlySpan<(string Label, Half[] Pixels)> tiles,
+        float exposureScale)
+    {
+        const int cols = 3;
+        int rows = (tiles.Length + cols - 1) / cols;
+        const int pad = 8;
+        const int labelHeight = 18;
+        int cellW = Width;
+        int cellH = Height + labelHeight;
+        int sheetW = pad + cols * (cellW + pad);
+        int sheetH = pad + rows * (cellH + pad);
+
+        float[] rgba = new float[checked(sheetW * sheetH * 4)];
+        for (int i = 0; i < rgba.Length; i += 4)
+        {
+            rgba[i] = 0.015f;
+            rgba[i + 1] = 0.015f;
+            rgba[i + 2] = 0.018f;
+            rgba[i + 3] = 1f;
+        }
+
+        for (int t = 0; t < tiles.Length; t++)
+        {
+            int col = t % cols;
+            int row = t / cols;
+            int originX = pad + col * (cellW + pad);
+            int originY = pad + row * (cellH + pad);
+
+            // Label header bar
+            FillRect(rgba, sheetW, sheetH, originX, originY, cellW, labelHeight, 0.04f, 0.04f, 0.05f);
+            DrawLabel(rgba, sheetW, sheetH, originX + 4, originY + 5, tiles[t].Label, 0.85f, 0.88f, 0.92f);
+
+            // Tile pixels with consistent exposure across all shots (simple Reinhard rolloff in linear before sRGB)
+            Half[] src = tiles[t].Pixels;
+            int imgY0 = originY + labelHeight;
+            for (int y = 0; y < Height; y++)
+            {
+                for (int x = 0; x < Width; x++)
+                {
+                    int srcIdx = (y * Width + x) * 4;
+                    int dstIdx = ((imgY0 + y) * sheetW + (originX + x)) * 4;
+                    float r = MathF.Max(0f, (float)src[srcIdx] * exposureScale);
+                    float g = MathF.Max(0f, (float)src[srcIdx + 1] * exposureScale);
+                    float b = MathF.Max(0f, (float)src[srcIdx + 2] * exposureScale);
+                    rgba[dstIdx] = r / (1f + r);
+                    rgba[dstIdx + 1] = g / (1f + g);
+                    rgba[dstIdx + 2] = b / (1f + b);
+                    rgba[dstIdx + 3] = 1f;
+                }
+            }
+        }
+
+        using FileStream fs = File.Create(outputPath);
+        MovieImageWriter.WritePng(fs, rgba, sheetW, sheetH);
+    }
+
+    private static void FillRect(float[] rgba, int w, int h, int x0, int y0, int rw, int rh, float r, float g, float b)
+    {
+        int xMax = Math.Min(w, x0 + rw);
+        int yMax = Math.Min(h, y0 + rh);
+        for (int y = Math.Max(0, y0); y < yMax; y++)
+        {
+            for (int x = Math.Max(0, x0); x < xMax; x++)
+            {
+                int idx = (y * w + x) * 4;
+                rgba[idx] = r;
+                rgba[idx + 1] = g;
+                rgba[idx + 2] = b;
+                rgba[idx + 3] = 1f;
+            }
+        }
+    }
+
+    private static void DrawLabel(float[] rgba, int w, int h, int x0, int y0, string text, float r, float g, float b)
+    {
+        int cursorX = x0;
+        foreach (char raw in text.ToUpperInvariant())
+        {
+            ReadOnlySpan<byte> glyph = GetGlyph5x7(raw);
+            for (int gy = 0; gy < 7; gy++)
+            {
+                int py = y0 + gy;
+                if ((uint)py >= (uint)h)
+                {
+                    continue;
+                }
+                byte bits = glyph[gy];
+                for (int gx = 0; gx < 5; gx++)
+                {
+                    if ((bits & (1 << (4 - gx))) == 0)
+                    {
+                        continue;
+                    }
+                    int px = cursorX + gx;
+                    if ((uint)px >= (uint)w)
+                    {
+                        continue;
+                    }
+                    int idx = (py * w + px) * 4;
+                    rgba[idx] = r;
+                    rgba[idx + 1] = g;
+                    rgba[idx + 2] = b;
+                    rgba[idx + 3] = 1f;
+                }
+            }
+            cursorX += 6;
+        }
+    }
+
+    private static ReadOnlySpan<byte> GetGlyph5x7(char c) => c switch
+    {
+        '0' => [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E],
+        '1' => [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E],
+        '2' => [0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F],
+        '3' => [0x0E, 0x11, 0x01, 0x06, 0x01, 0x11, 0x0E],
+        '4' => [0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02],
+        '5' => [0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E],
+        '6' => [0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E],
+        '7' => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08],
+        '8' => [0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E],
+        '9' => [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
+        'A' => [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        'B' => [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E],
+        'C' => [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E],
+        'D' => [0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C],
+        'E' => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F],
+        'F' => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10],
+        'G' => [0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F],
+        'H' => [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        'I' => [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E],
+        'K' => [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11],
+        'L' => [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F],
+        'M' => [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11],
+        'N' => [0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11],
+        'O' => [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        'P' => [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10],
+        'R' => [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11],
+        'S' => [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E],
+        'T' => [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+        'U' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        'V' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04],
+        'W' => [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11],
+        'X' => [0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11],
+        'Y' => [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04],
+        'Z' => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F],
+        _ => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+    };
 
     private static void ReadMotionVectors(IRhiDevice device, MotionVectorCapturePass probe, byte[] destination)
     {
