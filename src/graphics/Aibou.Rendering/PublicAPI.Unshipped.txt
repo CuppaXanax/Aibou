@@ -2835,3 +2835,36 @@ Aibou.Rendering.Lighting.ReflectionProbe.Upper.init -> void
 Aibou.Rendering.Lighting.ReflectionProbe.Lower.get -> System.Numerics.Vector3
 Aibou.Rendering.Lighting.ReflectionProbe.Lower.init -> void
 const Aibou.Rendering.Lighting.ReflectionProbe.MaxCount = 16 -> int
+Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus
+Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus.ByteLimitExceeded = 4 -> Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus
+Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus.ReadbackUnavailable = 3 -> Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus
+Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus.ResourceNotFound = 1 -> Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus
+Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus.SnapshotExpired = 6 -> Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus
+Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus.Success = 0 -> Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus
+Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus.TransientAllocationReused = 5 -> Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus
+Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus.UnsupportedResource = 2 -> Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.BufferOffset.get -> ulong
+static Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.CaptureBufferRange(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.RhiBufferHandle buffer, ulong sourceOffsetBytes, int lengthBytes, string! resourceName = "Buffer") -> Aibou.Rendering.RenderGraph.RenderGraphResourceInspection!
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Data.get -> System.ReadOnlyMemory<byte>
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Detail.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Format.get -> Aibou.Rhi.RhiFormat
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.FrameIndex.get -> ulong
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.GetTexturePixel(uint x, uint y) -> Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Height.get -> uint
+const Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.MaximumDataBytes = 16777216 -> int
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.ResourceName.get -> string!
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Status.get -> Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Succeeded.get -> bool
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.ToHtml() -> string!
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Width.get -> uint
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.WriteHtml(string! path) -> void
+Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel
+Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel.A.get -> byte
+Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel.B.get -> byte
+Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel.G.get -> byte
+Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel.R.get -> byte
+Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel.RenderGraphRgba8Pixel() -> void
+Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel.RenderGraphRgba8Pixel(byte r, byte g, byte b, byte a) -> void
+Aibou.Rendering.RendererSubsystem.CaptureRenderGraphResourceInspection() -> Aibou.Rendering.RenderGraph.RenderGraphResourceInspection?
+Aibou.Rendering.RendererSubsystem.RequestRenderGraphResourceInspection(string! resourceName, int viewIndex = -1, int maxBytes = 8388608) -> void

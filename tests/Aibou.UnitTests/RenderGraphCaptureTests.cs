@@ -172,6 +172,26 @@ public sealed class RenderGraphCaptureTests
         device.EndFrame();
     }
 
+    [Fact]
+    public void ResourceInspection_ExposesActualPixelsAndEscapesNamesInPreview()
+    {
+        RenderGraphResourceInspection inspection = RenderGraphResourceInspection.Texture(
+            "<script>texture</script>",
+            17,
+            2,
+            1,
+            RhiFormat.R8G8B8A8_UNorm,
+            [10, 20, 30, 40, 50, 60, 70, 80]);
+
+        Assert.True(inspection.Succeeded);
+        Assert.Equal(new RenderGraphRgba8Pixel(50, 60, 70, 80), inspection.GetTexturePixel(1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inspection.GetTexturePixel(2, 0));
+        string report = inspection.ToHtml();
+        Assert.Contains("&lt;script&gt;texture&lt;/script&gt;", report);
+        Assert.DoesNotContain("<script>texture</script>", report);
+        Assert.Contains(Convert.ToBase64String(inspection.Data.Span), report);
+    }
+
     private static RenderGraphCapture CreateCapture(
         string passName,
         double cpuMs,

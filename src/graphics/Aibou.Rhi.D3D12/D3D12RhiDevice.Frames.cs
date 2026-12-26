@@ -597,9 +597,7 @@ public sealed unsafe partial class D3D12RhiDevice
         {
             ID3D12Resource* srcRes = entry.Resource;
             DXGI_FORMAT srcFmt = ToDxgiFormat(entry.Format);
-            D3D12_RESOURCE_STATES readbackState = (entry.Usage & RhiTextureUsage.RenderTarget) != 0
-                ? D3D12_RESOURCE_STATE_RENDER_TARGET
-                : entry.CurrentState;
+            D3D12_RESOURCE_STATES readbackState = entry.CurrentState;
             uint w = width;
             uint h = height;
             ExecuteImmediateUpload(cmd =>

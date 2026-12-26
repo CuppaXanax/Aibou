@@ -30,6 +30,8 @@ namespace Aibou.Rendering;
 /// <summary>Owns the render graph, GPU upload path, shader and material caches, and frame rendering lifecycle for the host.</summary>
 public sealed class RendererSubsystem : IEngineSubsystem
 {
+    private sealed record ResourceInspectionRequest(string ResourceName, int ViewIndex, int MaxBytes);
+
     private readonly RendererOptions _options;
     private readonly int _localShadowSlotBudget;
     private readonly IRhiDevice _device;
@@ -54,6 +56,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     private readonly DynamicResolutionController _resolution = new();
     private bool _hdrCapturePassAttached;
     private int _hdrCaptureRequested;
+    private ResourceInspectionRequest? _pendingResourceInspection;
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
         Justification = "Shutdown owns ordered teardown and attempts every resource-set release.")]
     private readonly RendererResourceSet _resources;
@@ -271,6 +274,32 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _metrics.GpuFrameMilliseconds,
             cpuPassWarningThresholdMs,
             gpuPassWarningThresholdMs);
+
+    /// <summary>Requests a bounded RGBA8 snapshot of a named graph texture in the next rendered frame.</summary>
+    /// <remarks>
+    /// Request before the frame, then call <see cref="CaptureRenderGraphResourceInspection"/> after it completes.
+    /// The graph adds copy-source usage to eligible transient textures as needed; pooled allocations may retain that
+    /// usage. Readback is synchronous, waits for GPU completion, and runs only when the requested snapshot is captured.
+    /// </remarks>
+    /// <param name="resourceName">Exact render-graph texture name.</param>
+    /// <param name="viewIndex">Screen-view index, or -1 for a shared resource.</param>
+    /// <param name="maxBytes">Maximum RGBA8 byte count, capped at 16 MiB.</param>
+    public void RequestRenderGraphResourceInspection(
+        string resourceName,
+        int viewIndex = -1,
+        int maxBytes = 8 * 1024 * 1024)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
+        ArgumentOutOfRangeException.ThrowIfLessThan(viewIndex, -1);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, RenderGraphResourceInspection.MaximumDataBytes);
+        Volatile.Write(ref _pendingResourceInspection, new ResourceInspectionRequest(resourceName, viewIndex, maxBytes));
+    }
+
+    /// <summary>Captures the requested graph texture after its frame has completed, or returns null when none was requested.</summary>
+    /// <remarks>Texture readback may synchronously wait for GPU completion; call only from a developer inspection path.</remarks>
+    public RenderGraphResourceInspection? CaptureRenderGraphResourceInspection() =>
+        _renderGraph.CaptureRequestedResourceInspection();
     internal int GiParity { get; private set; }
     internal bool UpdateGiThisFrame { get; private set; }
     internal uint GiAtlasWidth => _lightingBuilder?.GiAtlasWidth ?? 0;
@@ -933,6 +962,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
             GiParity ^= 1;
         }
 
+        if (Interlocked.Exchange(ref _pendingResourceInspection, null) is { } request)
+        {
+            _renderGraph.RequestResourceInspection(request.ResourceName, request.ViewIndex, request.MaxBytes);
+        }
         _renderGraph.BeginFrame();
         var backBuffer = _device.GetBackBufferTexture();
         _renderGraph.ImportExternalTexture(

@@ -73,6 +73,12 @@ public sealed class RenderGraph : IDisposable
     private bool _passesSorted;
     private int _activeViewIndex = -1;
     private bool _rgba16FloatReadbackEnabled;
+    private string? _inspectionResourceName;
+    private int _inspectionViewIndex;
+    private int _inspectionMaxBytes;
+    private bool _inspectionCopySrcResolved;
+    private bool _inspectionFrameStarted;
+    private RenderGraphResourceInspection? _inspectionFailure;
     internal IRhiCommandList LastCommandList { get; private set; } = null!;
 
     /// <summary>Gets the pass count.</summary>
@@ -210,6 +216,175 @@ public sealed class RenderGraph : IDisposable
     internal void SetRgba16FloatReadbackEnabled(bool enabled) =>
         _rgba16FloatReadbackEnabled = enabled;
 
+    internal void RequestResourceInspection(string resourceName, int viewIndex, int maxBytes)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
+        ArgumentOutOfRangeException.ThrowIfLessThan(viewIndex, -1);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, RenderGraphResourceInspection.MaximumDataBytes);
+        _inspectionResourceName = resourceName;
+        _inspectionViewIndex = viewIndex;
+        _inspectionMaxBytes = maxBytes;
+        _inspectionCopySrcResolved = false;
+        _inspectionFrameStarted = false;
+        _inspectionFailure = null;
+    }
+
+    internal RenderGraphResourceInspection? CaptureRequestedResourceInspection()
+    {
+        if (_inspectionFailure is { } failure && _inspectionResourceName is null)
+        {
+            _inspectionFailure = null;
+            return failure;
+        }
+        if (_inspectionResourceName is not { } requestedName)
+        {
+            return null;
+        }
+        if (!_hasCompletedGraphFrame)
+        {
+            throw new InvalidOperationException("A render-graph resource inspection is only available after a completed frame.");
+        }
+
+        string name = requestedName;
+        _inspectionResourceName = null;
+        _inspectionFrameStarted = false;
+        if (_inspectionFailure is { } resolvedFailure)
+        {
+            _inspectionFailure = null;
+            return resolvedFailure;
+        }
+
+        int index = -1;
+        for (int i = 0; i < _resourceCount; i++)
+        {
+            GraphTextureNode node = _resources[i];
+            if (string.Equals(node.Name, name, StringComparison.Ordinal) &&
+                node.ViewIndex == _inspectionViewIndex)
+            {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0)
+        {
+            return RenderGraphResourceInspection.Failure(
+                RenderGraphInspectionStatus.ResourceNotFound,
+                name,
+                $"No texture named '{name}' was declared for view {_inspectionViewIndex} in the completed graph frame.",
+                _lastFrameIndex);
+        }
+
+        GraphTextureNode resource = _resources[index];
+        RenderGraphResourceLifetime lifetime = _resourceLifetimes[index];
+        if (lifetime.LastPass < 0 || !resource.Handle.IsValid)
+        {
+            return RenderGraphResourceInspection.Failure(
+                RenderGraphInspectionStatus.ResourceNotFound,
+                name,
+                "The texture was not used by a render-graph pass in the completed frame.",
+                _lastFrameIndex);
+        }
+        if (lifetime.IsAliased)
+        {
+            for (int i = 0; i < _resourceCount; i++)
+            {
+                if (i != index &&
+                    _resources[i].Handle == resource.Handle &&
+                    _resourceLifetimes[i].LastPass >= lifetime.LastPass)
+                {
+                    return RenderGraphResourceInspection.Failure(
+                        RenderGraphInspectionStatus.TransientAllocationReused,
+                        name,
+                        "The transient allocation was reused by another graph resource before the frame completed.",
+                        _lastFrameIndex,
+                        resource.Desc.Width,
+                        resource.Desc.Height,
+                        resource.Desc.Format);
+                }
+            }
+        }
+
+        RhiTextureDesc desc = resource.Desc;
+        if (desc.Width == 0 || desc.Height == 0 || desc.SampleCount != 1 ||
+            desc.ArraySize != 1 ||
+            desc.Format is not (RhiFormat.R8G8B8A8_UNorm or RhiFormat.R8G8B8A8_UNorm_Srgb))
+        {
+            return RenderGraphResourceInspection.Failure(
+                RenderGraphInspectionStatus.UnsupportedResource,
+                name,
+                "Only single-sample, single-slice RGBA8 textures can be previewed.",
+                _lastFrameIndex,
+                desc.Width,
+                desc.Height,
+                desc.Format);
+        }
+        ulong byteCount = (ulong)desc.Width * desc.Height * 4;
+        if (byteCount > (uint)_inspectionMaxBytes || byteCount > int.MaxValue)
+        {
+            return RenderGraphResourceInspection.Failure(
+                RenderGraphInspectionStatus.ByteLimitExceeded,
+                name,
+                $"The texture requires {byteCount} bytes, exceeding the {_inspectionMaxBytes}-byte inspection limit.",
+                _lastFrameIndex,
+                desc.Width,
+                desc.Height,
+                desc.Format);
+        }
+        if ((desc.Usage & RhiTextureUsage.CopySrc) == 0)
+        {
+            return RenderGraphResourceInspection.Failure(
+                RenderGraphInspectionStatus.ReadbackUnavailable,
+                name,
+                "The graph texture was not created with copy-source usage.",
+                _lastFrameIndex,
+                desc.Width,
+                desc.Height,
+                desc.Format);
+        }
+
+        byte[] pixels = new byte[(int)byteCount];
+        try
+        {
+            if (!_device.TryReadbackTexture2D(resource.Handle, pixels, out uint width, out uint height) ||
+                width != desc.Width || height != desc.Height)
+            {
+                return RenderGraphResourceInspection.Failure(
+                    RenderGraphInspectionStatus.ReadbackUnavailable,
+                    name,
+                    $"Backend '{_device.BackendName}' cannot read back this texture.",
+                    _lastFrameIndex,
+                    desc.Width,
+                    desc.Height,
+                    desc.Format);
+            }
+        }
+        catch (InvalidOperationException exception)
+        {
+            return RenderGraphResourceInspection.Failure(
+                RenderGraphInspectionStatus.ReadbackUnavailable,
+                name,
+                exception.Message,
+                _lastFrameIndex,
+                desc.Width,
+                desc.Height,
+                desc.Format);
+        }
+        catch (NotSupportedException exception)
+        {
+            return RenderGraphResourceInspection.Failure(
+                RenderGraphInspectionStatus.ReadbackUnavailable,
+                name,
+                exception.Message,
+                _lastFrameIndex,
+                desc.Width,
+                desc.Height,
+                desc.Format);
+        }
+
+        return RenderGraphResourceInspection.Texture(name, _lastFrameIndex, desc.Width, desc.Height, desc.Format, pixels);
+    }
+
     /// <summary>Adds pass.</summary>
     public void AddPass(IRenderPass pass, bool ownsPass = true)
     {
@@ -252,10 +427,26 @@ public sealed class RenderGraph : IDisposable
     /// <summary>Resets per-frame graph state, advances history-texture slots, and sorts passes when needed; it does not wait for GPU work.</summary>
     public void BeginFrame()
     {
+        if (_inspectionFrameStarted && _inspectionResourceName is { } expiredName)
+        {
+            _inspectionFailure = RenderGraphResourceInspection.Failure(
+                RenderGraphInspectionStatus.SnapshotExpired,
+                expiredName,
+                "The next graph frame began before the requested snapshot was captured.",
+                _lastFrameIndex);
+            _inspectionResourceName = null;
+            _inspectionFrameStarted = false;
+        }
+        else if (_inspectionResourceName is not null)
+        {
+            _inspectionFrameStarted = true;
+        }
+
         EnsurePlannerCapacity(_resourceCount);
         _activeViewIndex = -1;
         _frameStartTimestamp = Stopwatch.GetTimestamp();
         _hasCompletedGraphFrame = false;
+        _inspectionCopySrcResolved = false;
         Array.Clear(_lastPassProfiles, 0, _lastPassProfileCount);
         Array.Clear(_gpuTimingConsumed);
         Array.Clear(_resources, 0, _resourceCount);
@@ -574,6 +765,70 @@ public sealed class RenderGraph : IDisposable
     {
         ValidateIndex(passIndex, _passes.Count, nameof(passIndex));
         ValidateIndex(resourceIndex, _resourceCount, nameof(resourceIndex));
+        if (!_inspectionCopySrcResolved &&
+            _inspectionResourceName is { } inspectionName &&
+            string.Equals(_resources[resourceIndex].Name, inspectionName, StringComparison.Ordinal) &&
+            _resources[resourceIndex].ViewIndex == _inspectionViewIndex)
+        {
+            _inspectionCopySrcResolved = true;
+            ref GraphTextureNode resource = ref _resources[resourceIndex];
+            ulong byteCount = (ulong)resource.Desc.Width * resource.Desc.Height * 4;
+            if (resource.Desc.Format is not (RhiFormat.R8G8B8A8_UNorm or RhiFormat.R8G8B8A8_UNorm_Srgb) ||
+                resource.Desc.SampleCount != 1 || resource.Desc.ArraySize != 1)
+            {
+                _inspectionFailure = RenderGraphResourceInspection.Failure(
+                    RenderGraphInspectionStatus.UnsupportedResource,
+                    inspectionName,
+                    "Only single-sample, single-slice RGBA8 textures can be previewed.",
+                    _device.CurrentFrameIndex,
+                    resource.Desc.Width,
+                    resource.Desc.Height,
+                    resource.Desc.Format);
+            }
+            else if (byteCount > (uint)_inspectionMaxBytes || byteCount > int.MaxValue)
+            {
+                _inspectionFailure = RenderGraphResourceInspection.Failure(
+                    RenderGraphInspectionStatus.ByteLimitExceeded,
+                    inspectionName,
+                    $"The texture requires {byteCount} bytes, exceeding the {_inspectionMaxBytes}-byte inspection limit.",
+                    _device.CurrentFrameIndex,
+                    resource.Desc.Width,
+                    resource.Desc.Height,
+                    resource.Desc.Format);
+            }
+            else if ((resource.Desc.Usage & RhiTextureUsage.CopySrc) == 0)
+            {
+                if (resource.IsExternal || resource.HistoryKey.HasValue)
+                {
+                    _inspectionFailure = RenderGraphResourceInspection.Failure(
+                        RenderGraphInspectionStatus.ReadbackUnavailable,
+                        inspectionName,
+                        "Imported and history textures must already include copy-source usage to be inspected.",
+                        _device.CurrentFrameIndex,
+                        resource.Desc.Width,
+                        resource.Desc.Height,
+                        resource.Desc.Format);
+                }
+                else
+                {
+                    try
+                    {
+                        RequireTextureUsage(resourceIndex, RhiTextureUsage.CopySrc);
+                    }
+                    catch (NotSupportedException exception)
+                    {
+                        _inspectionFailure = RenderGraphResourceInspection.Failure(
+                            RenderGraphInspectionStatus.ReadbackUnavailable,
+                            inspectionName,
+                            exception.Message,
+                            _device.CurrentFrameIndex,
+                            resource.Desc.Width,
+                            resource.Desc.Height,
+                            resource.Desc.Format);
+                    }
+                }
+            }
+        }
         EnsureCapacity(ref _usages, _usageCount + 1);
         _usages[_usageCount++] = new ResourceUsageEntry
         {

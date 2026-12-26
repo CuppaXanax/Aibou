@@ -66,6 +66,35 @@ misses over 32 warmed frames for `RenderGraphCaptureGpuTests`. Each backend
 gets `profile-<backend>.json` and `profile.txt`. Set timing thresholds on
 controlled runners, not by comparing software Vulkan to hardware D3D12.
 
+## Inspecting live resource contents
+
+Content inspection is an explicit one-resource, one-frame request. Request a texture before rendering, then capture it immediately after that frame; a later frame expires the request. Only single-sample RGBA8 transient textures are previewed. The graph adds `CopySrc` usage to the selected transient resource as needed; its pooled allocation may retain that capability. Imported and history textures must already support copy-source usage. Resources sharing an allocation with a later graph lifetime are rejected rather than returning stale or overwritten data.
+
+```csharp
+renderer.RequestRenderGraphResourceInspection(
+    "InspectionTarget",
+    viewIndex: -1,
+    maxBytes: 8 * 1024 * 1024);
+host.RunFrames(1);
+
+RenderGraphResourceInspection? inspection = renderer.CaptureRenderGraphResourceInspection();
+if (inspection is { Succeeded: true })
+{
+    inspection.WriteHtml(Path.Combine("captures", "resource.html"));
+    RenderGraphRgba8Pixel center = inspection.GetTexturePixel(
+        inspection.Width / 2,
+        inspection.Height / 2);
+}
+else if (inspection is not null)
+{
+    Console.WriteLine($"{inspection.Status}: {inspection.Detail}");
+}
+```
+
+Texture readback uses the backend's synchronous readback operation and can wait for the GPU. It is performed only when explicitly captured, never on the normal render path. The default limit is 8 MiB and the hard limit is 16 MiB; over-limit textures fail without allocating pixel storage. The HTML preview is self-contained, supports clicking for exact RGBA8 values, and escapes resource names. `Data` contains tightly packed top-to-bottom RGBA bytes for programmatic pixel inspection.
+
+`RenderGraphResourceInspection.CaptureBufferRange(device, readbackBuffer, offset, length)` provides a similarly bounded byte snapshot for backend-supported readback buffers. It does not wait for completion; the caller must ensure the buffer's GPU writes are complete and the handle remains valid. Regular GPU buffers and render-graph resources are not implicitly copied into temporary staging buffers.
+
 ## Preserving captures
 
 GPU integration tests write one HTML report per backend only when `AIBOU_CREATIVE_CAPTURES` is set. Point it at a developer-owned artifact directory before running the tests; the tests do not create capture output by default.
@@ -78,7 +107,7 @@ dotnet test tests\Aibou.IntegrationTests\Aibou.IntegrationTests.csproj --no-rest
 ## Focused selectors
 
 ```powershell
-dotnet test tests\Aibou.UnitTests\Aibou.UnitTests.csproj --no-restore -m:1 --filter "FullyQualifiedName~RenderGraphCaptureTests"
+dotnet test tests\Aibou.UnitTests\Aibou.UnitTests.csproj --no-restore -m:1 --filter "FullyQualifiedName~RenderGraphCaptureTests|FullyQualifiedName~RenderGraphCapacityTests"
 dotnet test tests\Aibou.IntegrationTests\Aibou.IntegrationTests.csproj --no-restore -m:1 --filter "FullyQualifiedName~RenderGraphCaptureGpuTests"
 ```
 

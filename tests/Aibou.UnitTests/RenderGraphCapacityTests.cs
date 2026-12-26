@@ -11,6 +11,34 @@ public sealed class RenderGraphCapacityTests
 {
     private static readonly RhiTextureDesc Target = new(1, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget);
 
+    [Fact]
+    public void RequestedInspectionAddsCopySourceUsageAndReportsUnsupportedBackendReadback()
+    {
+        using var device = new WebGpuRhiDevice(new());
+        using var graph = new RenderGraph(device);
+        var cmd = new RecordingCommands();
+        graph.AddPass(new Pass("inspect", builder =>
+        {
+            RenderGraphResourceId target = builder.DeclareTransientTexture(
+                "InspectionTarget",
+                new RhiTextureDesc(8, 4, RhiFormat.R8G8B8A8_UNorm,
+                    RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
+            builder.UseTexture(target, RhiResourceState.RenderTarget);
+        }));
+
+        graph.RequestResourceInspection("InspectionTarget", -1, 1024);
+        graph.BeginFrame();
+        graph.CompileAndExecute(cmd, null!, null!, 3, 0);
+
+        RenderGraphCapture capture = graph.Capture("test", 0, 0, 8, 8);
+        Assert.Contains(capture.Resources, resource =>
+            resource.Name == "InspectionTarget" &&
+            (resource.Description.Usage & RhiTextureUsage.CopySrc) != 0);
+        RenderGraphResourceInspection inspection = Assert.IsType<RenderGraphResourceInspection>(
+            graph.CaptureRequestedResourceInspection());
+        Assert.Equal(RenderGraphInspectionStatus.ReadbackUnavailable, inspection.Status);
+    }
+
     [Theory]
     [InlineData(255)]
     [InlineData(256)]

@@ -13,6 +13,30 @@ namespace Aibou.IntegrationTests;
 [Trait(TestCategory.Name, TestCategory.Gpu)]
 public sealed class RenderGraphCaptureGpuTests
 {
+    private sealed class InspectionTargetPass : IRenderPass
+    {
+        private RenderGraphResourceId _target;
+
+        public string Name => "InspectionTargetPass";
+        public RenderPassStage Stage => RenderPassStage.Overlay;
+        public int Order => int.MaxValue;
+
+        public void Setup(RenderGraphBuilder builder)
+        {
+            _target = builder.DeclareTransientTexture("InspectionTarget", new RhiTextureDesc(
+                13, 7, RhiFormat.R8G8B8A8_UNorm,
+                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
+            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+        }
+
+        public void Execute(RenderGraphContext context)
+        {
+            var target = context.GetTexture(_target);
+            context.CommandList.SetRenderTargets([target]);
+            context.CommandList.ClearRenderTarget(target, new Color4(1f, 0.25f, 0f, 1f));
+        }
+    }
+
     [Theory]
     [InlineData("d3d12")]
     [InlineData("vulkan")]
@@ -199,5 +223,43 @@ public sealed class RenderGraphCaptureGpuTests
             context.CommandList.SetRenderTargets([target]);
             context.CommandList.ClearRenderTarget(target, new Color4(0.1f, 0.2f, 0.3f, 1f));
         }
+    }
+
+    [Theory]
+    [InlineData("d3d12")]
+    [InlineData("vulkan")]
+    public void InspectionRequest_ReadsSelectedTransientTexturePixels(string backend)
+    {
+        (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
+        if (!available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip(detail);
+        }
+
+        using IAibouHost host = PrismGpuFixture.CreateHost(
+            backend,
+            320,
+            180,
+            options =>
+            {
+                options.EnableSky = false;
+                options.EnableDepthPrePass = false;
+            },
+            builder => builder.AddRenderPass(_ => new InspectionTargetPass()));
+        host.Start();
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        renderer.RequestRenderGraphResourceInspection("InspectionTarget");
+        host.RunFrames(1);
+
+        RenderGraphResourceInspection inspection = Assert.IsType<RenderGraphResourceInspection>(
+            renderer.CaptureRenderGraphResourceInspection());
+        Assert.True(inspection.Succeeded, inspection.Detail);
+        Assert.Equal((uint)13, inspection.Width);
+        Assert.Equal((uint)7, inspection.Height);
+        Assert.Equal(13 * 7 * 4, inspection.Data.Length);
+        Assert.Equal(new RenderGraphRgba8Pixel(255, 64, 0, 255), inspection.GetTexturePixel(4, 3));
+        string report = inspection.ToHtml();
+        Assert.Contains("Click a pixel", report);
+        Assert.Contains("putImageData", report);
     }
 }
