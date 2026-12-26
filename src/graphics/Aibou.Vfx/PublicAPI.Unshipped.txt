@@ -196,3 +196,56 @@ Aibou.Vfx.VfxUpdate
 static Aibou.Vfx.VfxShaders.SpritePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
 static Aibou.Vfx.VfxShaders.Sprites.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Vfx.VfxShaders.VortexKernel.get -> Aibou.Vfx.VfxKernel!
+Aibou.Vfx.VfxEffect
+Aibou.Vfx.VfxEffect.FixedDeltaTime.get -> float
+Aibou.Vfx.VfxEffectBuilder
+Aibou.Vfx.VfxEffectBuilder.Budget(int maxSpawns, int maxEvents) -> Aibou.Vfx.VfxEffectBuilder!
+Aibou.Vfx.VfxEffectBuilder.Build() -> Aibou.Vfx.VfxEffect!
+Aibou.Vfx.VfxEffectBuilder.Emitter(string! name, System.Action<Aibou.Vfx.VfxEmitterBuilder!>! configure) -> Aibou.Vfx.VfxEffectBuilder!
+Aibou.Vfx.VfxEffectBuilder.FixedStep(float seconds, int maxSteps = 8) -> Aibou.Vfx.VfxEffectBuilder!
+Aibou.Vfx.VfxEffectBuilder.Parameter<T>(T initialValue) -> Aibou.Vfx.VfxParameter<T>!
+Aibou.Vfx.VfxEffectBuilder.VfxEffectBuilder() -> void
+Aibou.Vfx.VfxEffectInstance
+Aibou.Vfx.VfxEffectInstance.DroppedEvents.get -> long
+Aibou.Vfx.VfxEffectInstance.DroppedSpawns.get -> long
+Aibou.Vfx.VfxEffectInstance.Effect.get -> Aibou.Vfx.VfxEffect!
+Aibou.Vfx.VfxEffectInstance.Emitters.get -> System.ReadOnlySpan<Aibou.Vfx.ParticleEmitter!>
+Aibou.Vfx.VfxEffectInstance.Get<T>(Aibou.Vfx.VfxParameter<T>! parameter) -> T
+Aibou.Vfx.VfxEffectInstance.GetEmitter(string! name) -> Aibou.Vfx.ParticleEmitter!
+Aibou.Vfx.VfxEffectInstance.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void
+Aibou.Vfx.VfxEffectInstance.Reset() -> void
+Aibou.Vfx.VfxEffectInstance.Set<T>(Aibou.Vfx.VfxParameter<T>! parameter, T value) -> void
+Aibou.Vfx.VfxEffectInstance.Step(float deltaTime, System.Action<Aibou.Vfx.VfxParticleEvent>? onEvent = null) -> void
+Aibou.Vfx.VfxEffectInstance.Tick.get -> long
+Aibou.Vfx.VfxEffectInstance.VfxEffectInstance(Aibou.Vfx.VfxEffect! effect, uint seed = 305419896) -> void
+Aibou.Vfx.VfxEmitterBuilder
+Aibou.Vfx.VfxEmitterBuilder.Accelerate(Aibou.Vfx.VfxParameter<System.Numerics.Vector3>! acceleration) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Accelerate(System.Numerics.Vector3 acceleration) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Burst(int count, float time = 0, int cycles = 1, float interval = 0) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Capacity(int count) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Color(Aibou.Animation.Curves.Vector4Curve! overLifetime) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Color(System.Numerics.Vector4 color) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Drag(float coefficient) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Duration(float seconds, bool looping = false) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Floor(float height, float restitution = 0.5) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Lifetime(float minimum, float maximum) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.On(Aibou.Vfx.VfxParticleEventKind kind, string! target, int count = 1, float inheritVelocity = 0) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Rate(float particlesPerSecond) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Rate(Aibou.Vfx.VfxParameter<float>! particlesPerSecond) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Shape(Aibou.Vfx.VfxEmitterShape shape, System.Numerics.Vector3 extents, float coneAngle = 0.5235988) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Size(float minimum, float maximum, Aibou.Animation.Curves.FloatCurve? overLifetime = null) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Spawn(Aibou.Vfx.VfxParticleModule! module) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Speed(float minimum, float maximum) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxEmitterBuilder.Update(Aibou.Vfx.VfxParticleModule! module) -> Aibou.Vfx.VfxEmitterBuilder!
+Aibou.Vfx.VfxModuleContext
+Aibou.Vfx.VfxModuleContext.BaseSize.get -> float
+Aibou.Vfx.VfxModuleContext.DeltaTime.get -> float
+Aibou.Vfx.VfxModuleContext.Get<T>(Aibou.Vfx.VfxParameter<T>! parameter) -> T
+Aibou.Vfx.VfxModuleContext.NextFloat() -> float
+Aibou.Vfx.VfxModuleContext.Source.get -> Aibou.Vfx.VfxParticleEvent?
+Aibou.Vfx.VfxModuleContext.Tick.get -> long
+Aibou.Vfx.VfxModuleContext.VfxModuleContext() -> void
+Aibou.Vfx.VfxParameter<T>
+Aibou.Vfx.VfxParticleModule
+Aibou.Vfx.VfxSystem.AddEffect(Aibou.Vfx.VfxEffect! effect, uint seed = 305419896) -> Aibou.Vfx.VfxEffectInstance!
+Aibou.Vfx.VfxSystem.RemoveEffect(Aibou.Vfx.VfxEffectInstance! instance) -> bool

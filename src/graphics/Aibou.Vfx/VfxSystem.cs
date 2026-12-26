@@ -10,10 +10,23 @@ namespace Aibou.Vfx;
 public sealed class VfxSystem : IWorldOriginShiftListener
 {
     private readonly List<ParticleEmitter> _emitters = [];
+    private readonly List<VfxEffectInstance> _effects = [];
     private readonly List<RibbonTrail> _ribbons = [];
 
     /// <summary>Gets the number of registered particle emitters.</summary>
-    public int EmitterCount => _emitters.Count;
+    public int EmitterCount
+    {
+        get
+        {
+            int count = _emitters.Count;
+            foreach (var effect in _effects)
+            {
+                count += effect.Emitters.Length;
+            }
+
+            return count;
+        }
+    }
 
     /// <summary>Gets the number of registered ribbon trails.</summary>
     public int RibbonCount => _ribbons.Count;
@@ -29,9 +42,28 @@ public sealed class VfxSystem : IWorldOriginShiftListener
                 total += _emitters[i].ActiveCount;
             }
 
+            foreach (var effect in _effects)
+            {
+                foreach (var emitter in effect.Emitters)
+                {
+                    total += emitter.ActiveCount;
+                }
+            }
+
             return total;
         }
     }
+
+    /// <summary>Creates and registers an independent instance of a compiled effect.</summary>
+    public VfxEffectInstance AddEffect(VfxEffect effect, uint seed = 0x12345678u)
+    {
+        var instance = new VfxEffectInstance(effect, seed);
+        _effects.Add(instance);
+        return instance;
+    }
+
+    /// <summary>Unregisters an effect without clearing its particles.</summary>
+    public bool RemoveEffect(VfxEffectInstance instance) => _effects.Remove(instance);
 
     /// <summary>
     /// Creates, registers, and returns a new <see cref="ParticleEmitter"/> from <paramref name="descriptor"/>.
@@ -51,6 +83,7 @@ public sealed class VfxSystem : IWorldOriginShiftListener
     public void AddEmitter(ParticleEmitter emitter)
     {
         ArgumentNullException.ThrowIfNull(emitter);
+        emitter.EnsureStandalone();
         _emitters.Add(emitter);
     }
 
@@ -88,6 +121,11 @@ public sealed class VfxSystem : IWorldOriginShiftListener
             _emitters[i].Step(deltaTime, onEvent);
         }
 
+        foreach (var effect in _effects)
+        {
+            effect.Step(deltaTime, onEvent);
+        }
+
         for (int i = 0; i < _ribbons.Count; i++)
         {
             _ribbons[i].Update(deltaTime);
@@ -103,12 +141,18 @@ public sealed class VfxSystem : IWorldOriginShiftListener
         {
             _emitters[i].OnOriginShifted(localShiftDelta, in newOrigin);
         }
+
+        foreach (var effect in _effects)
+        {
+            effect.OnOriginShifted(localShiftDelta, in newOrigin);
+        }
     }
 
     /// <summary>Removes all registered emitters and ribbon trails from this system.</summary>
     public void Clear()
     {
         _emitters.Clear();
+        _effects.Clear();
         _ribbons.Clear();
     }
 }

@@ -13,6 +13,9 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
     private readonly VfxParticle[] _particles;
     private readonly float[] _baseSizes;
     private readonly int[] _burstCyclesEmitted;
+    private readonly VfxEffectInstance? _owner;
+    private readonly EmitterPlan? _plan;
+    private readonly uint _seed;
     private uint _rngState;
     private float _emissionAccumulator;
 
@@ -30,7 +33,17 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
         _particles = new VfxParticle[capacity];
         _baseSizes = new float[capacity];
         _burstCyclesEmitted = descriptor.Bursts.Length > 0 ? new int[descriptor.Bursts.Length] : [];
-        _rngState = seed == 0u ? 0x9E3779B9u : seed;
+        _seed = _rngState = seed == 0u ? 0x9E3779B9u : seed;
+    }
+
+    internal ParticleEmitter(VfxEffectInstance owner, EmitterPlan plan, uint seed)
+        : this(plan.Descriptor.Snapshot(), seed)
+    {
+        _owner = owner;
+        _plan = plan;
+        EnableFloorCollision = plan.Floor.HasValue;
+        FloorY = plan.Floor.GetValueOrDefault();
+        BounceRestitution = plan.Restitution;
     }
 
     /// <summary>Gets the emitter configuration descriptor.</summary>
@@ -73,6 +86,12 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
     /// <param name="onEvent">Optional callback invoked on particle spawn, collision, and death events.</param>
     public void Step(float deltaTime, Action<VfxParticleEvent>? onEvent = null)
     {
+        EnsureStandalone();
+        StepCore(deltaTime, onEvent);
+    }
+
+    internal void StepCore(float deltaTime, Action<VfxParticleEvent>? onEvent)
+    {
         if (deltaTime <= 0f || !float.IsFinite(deltaTime))
         {
             return;
@@ -93,14 +112,31 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
     /// <param name="onEvent">Optional callback invoked for each spawned particle.</param>
     public void Emit(int count, Action<VfxParticleEvent>? onEvent = null)
     {
+        EnsureStandalone();
+        EmitCore(count, onEvent);
+    }
+
+    internal void EmitCore(long count, Action<VfxParticleEvent>? onEvent,
+        VfxParticleEvent? source = null, float inheritVelocity = 0f)
+    {
         if (count <= 0)
         {
             return;
         }
 
-        for (int i = 0; i < count && ActiveCount < _particles.Length; i++)
+        int available = (int)Math.Min(count, Capacity - ActiveCount);
+        int allowed = _owner?.Reserve(count, available) ?? available;
+        for (int i = 0; i < allowed; i++)
         {
-            SpawnParticle(onEvent);
+            SpawnParticle(onEvent, source, inheritVelocity);
+        }
+    }
+
+    internal void EnsureStandalone()
+    {
+        if (_owner is not null)
+        {
+            throw new InvalidOperationException("Advance effect emitters through their owning effect instance.");
         }
     }
 
@@ -109,6 +145,11 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
     /// </summary>
     public void Reset()
     {
+        if (_owner is not null)
+        {
+            _rngState = _seed;
+        }
+
         Array.Clear(_particles, 0, ActiveCount);
         ActiveCount = 0;
         ElapsedTime = 0f;
@@ -156,7 +197,30 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
             ref VfxParticle p = ref _particles[i];
             p.Age += deltaTime;
 
-            if (p.Age >= p.Lifetime)
+            if (p.Age < p.Lifetime)
+            {
+                float normalizedAge = p.NormalizedAge;
+                if (sizeCurve is not null)
+                {
+                    p.Size = _baseSizes[i] * sizeCurve.Evaluate(normalizedAge);
+                }
+
+                if (colorCurve is not null)
+                {
+                    p.Color = colorCurve.Evaluate(normalizedAge);
+                }
+
+                if (_plan is { Update.Length: > 0 })
+                {
+                    var context = new VfxModuleContext(_owner!, this, _baseSizes[i], null);
+                    foreach (var module in _plan.Update)
+                    {
+                        module(ref p, in context);
+                    }
+                }
+            }
+
+            if (p.Age >= p.Lifetime || p.Alive == 0)
             {
                 onEvent?.Invoke(new VfxParticleEvent(VfxParticleEventKind.Death, p.Position, p.Velocity));
 
@@ -203,17 +267,6 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
                     onEvent?.Invoke(new VfxParticleEvent(VfxParticleEventKind.Collision, p.Position, p.Velocity));
                 }
             }
-
-            float normalizedAge = p.NormalizedAge;
-            if (sizeCurve is not null)
-            {
-                p.Size = _baseSizes[i] * sizeCurve.Evaluate(normalizedAge);
-            }
-
-            if (colorCurve is not null)
-            {
-                p.Color = colorCurve.Evaluate(normalizedAge);
-            }
         }
     }
 
@@ -253,15 +306,15 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
 
         ElapsedTime = nextTime;
 
-        float rate = MathF.Max(0f, Descriptor.EmissionRate);
-        if (rate > 0f && emitDt > 0f)
+        float rate = _plan?.Rate is { } parameter ? _owner!.Get(parameter) : Descriptor.EmissionRate;
+        if (float.IsFinite(rate) && rate > 0f && emitDt > 0f)
         {
             _emissionAccumulator += rate * emitDt;
-            int toEmit = (int)_emissionAccumulator;
+            int toEmit = int.CreateSaturating(_emissionAccumulator);
             if (toEmit > 0)
             {
-                _emissionAccumulator -= toEmit;
-                Emit(toEmit, onEvent);
+                _emissionAccumulator = toEmit == int.MaxValue ? 0f : _emissionAccumulator - toEmit;
+                EmitCore(toEmit, onEvent);
             }
         }
 
@@ -277,23 +330,30 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
             VfxBurst burst = bursts[b];
             int maxCycles = Math.Max(1, burst.Cycles);
             float interval = MathF.Max(0f, burst.Interval);
-            while (_burstCyclesEmitted[b] < maxCycles)
+            int first = _burstCyclesEmitted[b];
+            int end = maxCycles;
+            // Find all due cycles at once so a large burst cannot defeat a small spawn budget.
+            while (first < end)
             {
-                float triggerTime = burst.Time + (_burstCyclesEmitted[b] * interval);
+                int mid = first + ((end - first) / 2);
+                float triggerTime = burst.Time + (mid * interval);
                 if (currentTime + 1e-6f >= triggerTime)
                 {
-                    _burstCyclesEmitted[b]++;
-                    Emit(burst.Count, onEvent);
+                    first = mid + 1;
                 }
                 else
                 {
-                    break;
+                    end = mid;
                 }
             }
+
+            int due = first - _burstCyclesEmitted[b];
+            _burstCyclesEmitted[b] = first;
+            EmitCore((long)due * burst.Count, onEvent);
         }
     }
 
-    private void SpawnParticle(Action<VfxParticleEvent>? onEvent)
+    private void SpawnParticle(Action<VfxParticleEvent>? onEvent, VfxParticleEvent? source, float inheritVelocity)
     {
         if (ActiveCount >= _particles.Length)
         {
@@ -303,7 +363,7 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
         SampleShape(out Vector3 localOffset, out Vector3 localDirection);
 
         Vector3 spawnPosition = Descriptor.WorldSpace
-            ? Position + Vector3.Transform(localOffset, Rotation)
+            ? (source?.Position ?? Position) + Vector3.Transform(localOffset, Rotation)
             : localOffset;
         Vector3 spawnDirection = Descriptor.WorldSpace
             ? Vector3.Transform(localDirection, Rotation)
@@ -326,7 +386,7 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
         {
             Position = spawnPosition,
             Age = 0f,
-            Velocity = spawnDirection * speed,
+            Velocity = (spawnDirection * speed) + ((source?.Velocity ?? Vector3.Zero) * inheritVelocity),
             Lifetime = lifetime,
             Color = initialColor,
             Size = initialSize,
@@ -335,7 +395,23 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
             Alive = 1u,
         };
 
-        onEvent?.Invoke(new VfxParticleEvent(VfxParticleEventKind.Spawn, spawnPosition, _particles[index].Velocity));
+        ref VfxParticle particle = ref _particles[index];
+        if (_plan is { Spawn.Length: > 0 })
+        {
+            var context = new VfxModuleContext(_owner!, this, baseSize, source);
+            foreach (var module in _plan.Spawn)
+            {
+                module(ref particle, in context);
+            }
+
+            if (particle.Alive == 0)
+            {
+                ActiveCount--;
+                return;
+            }
+        }
+
+        onEvent?.Invoke(new VfxParticleEvent(VfxParticleEventKind.Spawn, particle.Position, particle.Velocity));
     }
 
     private void SampleShape(out Vector3 offset, out Vector3 direction)
@@ -404,7 +480,7 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
         return min + ((max - min) * NextFloat());
     }
 
-    private float NextFloat()
+    internal float NextFloat()
     {
         uint x = _rngState;
         x ^= x << 13;

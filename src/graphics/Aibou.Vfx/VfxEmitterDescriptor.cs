@@ -9,6 +9,23 @@ namespace Aibou.Vfx;
 /// </summary>
 public sealed class VfxEmitterDescriptor
 {
+    internal VfxEmitterDescriptor Snapshot()
+    {
+        var copy = (VfxEmitterDescriptor)MemberwiseClone();
+        copy.Bursts = (VfxBurst[])Bursts.Clone();
+        if (SizeOverLifetime is { } size)
+        {
+            copy.SizeOverLifetime = new FloatCurve(size.Keys, size.PreWrap, size.PostWrap);
+        }
+
+        if (ColorOverLifetime is { } color)
+        {
+            copy.ColorOverLifetime = new Vector4Curve(color.Keys, color.PreWrap, color.PostWrap);
+        }
+
+        return copy;
+    }
+
     /// <summary>Gets or sets the logical name of the emitter.</summary>
     public string Name { get; set; } = "Emitter";
 
