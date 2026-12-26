@@ -8,6 +8,9 @@ namespace Aibou.Vfx;
 public sealed class GpuVfxGrid : IDisposable
 {
     private readonly IRhiDevice _device;
+    private readonly VfxMemoryBudget? _budget;
+    private readonly VfxMemoryBudgetReservation? _reservation;
+    private readonly VfxMemoryEstimate _estimate;
     private RhiBufferHandle _current;
     private RhiBufferHandle _next;
     private RhiResourceState _currentState = RhiResourceState.Common;
@@ -16,6 +19,13 @@ public sealed class GpuVfxGrid : IDisposable
 
     /// <summary>Allocate a double-buffered GPU grid with optional initial cell values (X fastest, <see cref="Float4"/> per cell).</summary>
     public GpuVfxGrid(IRhiDevice device, int width, int height, int depth, ReadOnlySpan<Float4> initial)
+        : this(device, width, height, depth, initial, null)
+    {
+    }
+
+    /// <summary>Reserve both buffers and charge each write pass for its estimated input reads and one output per cell.</summary>
+    public GpuVfxGrid(IRhiDevice device, int width, int height, int depth, ReadOnlySpan<Float4> initial,
+        VfxMemoryBudget? budget, int readsPerCell = 1)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -31,16 +41,18 @@ public sealed class GpuVfxGrid : IDisposable
         Width = width;
         Height = height;
         Depth = depth;
-        ulong byteSize = (ulong)cellCount * 16UL;
+        _estimate = VfxMemoryEstimate.ForGrid(width, height, depth, readsPerCell);
+        _budget = budget;
         var desc = new RhiBufferDesc(
-            byteSize,
+            _estimate.BytesWrittenPerDispatch,
             RhiBufferUsage.ShaderResource | RhiBufferUsage.UnorderedAccess | RhiBufferUsage.CopySrc | RhiBufferUsage.CopyDst,
             RhiHeapType.Default,
             16);
 
-        _current = device.CreateBuffer(desc);
+        _reservation = budget?.Reserve(_estimate);
         try
         {
+            _current = device.CreateBuffer(desc);
             _next = device.CreateBuffer(desc);
             if (!initial.IsEmpty)
             {
@@ -63,6 +75,7 @@ public sealed class GpuVfxGrid : IDisposable
                 device.DestroyBuffer(_current);
                 _current = default;
             }
+            _reservation?.Dispose();
             throw;
         }
     }
@@ -92,6 +105,7 @@ public sealed class GpuVfxGrid : IDisposable
             throw new InvalidOperationException("BeginWrite has already been called without a matching EndWrite.");
         }
 
+        _budget?.RecordDispatch(_estimate, _device.CurrentFrameIndex);
         if (_currentState != RhiResourceState.ShaderResource)
         {
             commands.ResourceBarrier([
@@ -176,6 +190,7 @@ public sealed class GpuVfxGrid : IDisposable
             _device.DestroyBuffer(_next);
             _next = default;
         }
+        _reservation?.Dispose();
         _writing = false;
     }
 

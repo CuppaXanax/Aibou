@@ -47,7 +47,10 @@ public sealed class GridComputeGpuTests
         }
 
         var cpuGrid = new VfxGrid(width, height, depth, initial);
-        using var gpuGrid = new GpuVfxGrid(device, width, height, depth, initial);
+        var estimate = VfxMemoryEstimate.ForGrid(width, height, depth, readsPerCell: 8);
+        var budget = new VfxMemoryBudget(estimate.ResidentBytes, estimate.DispatchBandwidthBytes * 5);
+        using var gpuGrid = new GpuVfxGrid(device, width, height, depth, initial, budget, readsPerCell: 8);
+        Assert.Equal(estimate.ResidentBytes, budget.ResidentBytesInUse);
         var diffusion = VfxShaders.GridDiffusionKernel;
         var diffusePipeline = ShaderPipelineFactory.CreateCompute(device, compiler, diffusion.Module, diffusion.Program);
         var advectPipeline = ShaderPipelineFactory.CreateCompute(device, compiler, GridAdvect.Module, GridAdvect.Pass);
@@ -75,6 +78,8 @@ public sealed class GridComputeGpuTests
             device.BeginFrame();
             var cmd = device.AcquireCommandList();
             stack.Dispatch(cmd, gpuGrid, frame);
+            Assert.Equal(budget.MaxBandwidthBytesPerFrame, budget.BandwidthBytesThisFrame);
+            Assert.Throws<InvalidOperationException>(() => gpuGrid.BeginWrite(cmd));
             stack.Run(cpuGrid, frame);
 
             cmd.ResourceBarrier([RhiResourceBarrier.Transition(gpuGrid.Current, RhiResourceState.ShaderResource, RhiResourceState.CopySource)]);

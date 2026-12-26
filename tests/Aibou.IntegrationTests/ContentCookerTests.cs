@@ -1520,7 +1520,7 @@ public sealed class ContentCookerTests : IDisposable
     }
 
     [Fact]
-    public async Task ShaderArchive_ReplaysLibraryAndGameParticleKernelsWithoutLiveCompilation()
+    public async Task ShaderArchive_ReplaysLibraryAndGameComputeKernelsWithoutLiveCompilation()
     {
         string sourcePath = Path.Combine(Source, "Shaders.aiboushaders");
         string outputPath = Path.Combine(Output, "Shaders", "shaders.bin");
@@ -1538,7 +1538,11 @@ public sealed class ContentCookerTests : IDisposable
             outputPath, ShaderArchiveCooker.ArchivePath, "windows"));
 
         byte[] bytes = await File.ReadAllBytesAsync(outputPath);
-        GeneratedShaderModule[] modules = [Vfx.VfxShaders.VortexKernel.Module, SparkBirth.Kernel.Module];
+        GeneratedShaderModule[] modules =
+        [
+            Vfx.VfxShaders.VortexKernel.Module, SparkBirth.Kernel.Module,
+            Vfx.VfxShaders.GridDiffusionKernel.Module, GridAdvect.Kernel.Module
+        ];
         foreach (string format in new[] { "dxil", "spirv" })
         {
             var archive = ShaderVariantArchive.Open(format, bytes);
