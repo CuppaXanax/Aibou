@@ -397,6 +397,8 @@ Aibou.Rendering.RendererOptions.EnableGpuSceneVisibilityReadback.get -> bool
 Aibou.Rendering.RendererOptions.EnableGpuSceneVisibilityReadback.set -> void
 Aibou.Rendering.RendererOptions.EnableFxaa.get -> bool
 Aibou.Rendering.RendererOptions.EnableFxaa.set -> void
+Aibou.Rendering.RendererOptions.EnableSmaa.get -> bool
+Aibou.Rendering.RendererOptions.EnableSmaa.set -> void
 Aibou.Rendering.RendererOptions.EnableHairShadow.get -> bool
 Aibou.Rendering.RendererOptions.EnableHairShadow.set -> void
 Aibou.Rendering.RendererOptions.EnableProbeGi.get -> bool

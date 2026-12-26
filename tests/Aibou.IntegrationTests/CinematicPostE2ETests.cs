@@ -195,4 +195,77 @@ public sealed class CinematicPostE2ETests
         var center = MaterialShaderE2ETests.Pixel(image, width, (int)(width / 2), (int)(height / 2));
         Assert.True(center.G > 40 && center.B > 40, $"Expected temporally upscaled cyan quad at center, got {center}.");
     }
+
+    [Fact]
+    public void LensArtifacts_D3D12Warp_FollowOffAxisHighlightsAndStayDarkWithoutEnergy()
+    {
+        using var host = MaterialShaderE2ETests.CreateWarpHost(o =>
+        {
+            o.EnableFxaa = false;
+            o.EnableTaa = false;
+            o.EnableBloom = false;
+            o.EnableSky = false;
+            o.EnableSsao = false;
+            o.EnableProbeGi = false;
+        });
+        host.Start();
+
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var content = host.Services.GetRequiredService<ContentManager>();
+        renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+        var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(0.65f, 0.65f));
+        var material = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "LensArtifactHighlight",
+            ShaderTemplate = ShaderLibrary.UnlitTemplateName,
+            Vectors = new(StringComparer.OrdinalIgnoreCase)
+            {
+                [MaterialParameterNames.BaseColor] = new Vector4(4f, 2f, 0.5f, 1f),
+                [MaterialParameterNames.Emissive] = new Vector4(8f, 4f, 1f, 0f)
+            }
+        });
+        uint highlight = renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(-0.8f, 0f, 0f));
+        host.RunFrames(3);
+
+        byte[] Capture(bool artifactsEnabled)
+        {
+            renderer.Scene.LensFlareIntensity = artifactsEnabled ? 2f : 0f;
+            host.Tick(0);
+            return MaterialShaderE2ETests.ReadBackbuffer(host, out _, out _);
+        }
+
+        byte[] leftBase = Capture(artifactsEnabled: false);
+        byte[] leftArtifacts = Capture(artifactsEnabled: true);
+        renderer.Scene.UpdateTransform(highlight, Matrix4x4.CreateTranslation(0.8f, 0f, 0f));
+        byte[] rightBase = Capture(artifactsEnabled: false);
+        byte[] rightArtifacts = Capture(artifactsEnabled: true);
+
+        byte[] leftResponse = DifferenceMask(leftBase, leftArtifacts);
+        byte[] rightResponse = DifferenceMask(rightBase, rightArtifacts);
+        Assert.Contains((byte)1, leftResponse);
+        Assert.Contains((byte)1, rightResponse);
+        Assert.False(leftResponse.AsSpan().SequenceEqual(rightResponse),
+            "The flare response should follow the highlight rather than remain fixed at screen center.");
+
+        renderer.Scene.RemoveInstance(highlight);
+        byte[] darkBase = Capture(artifactsEnabled: false);
+        byte[] darkArtifacts = Capture(artifactsEnabled: true);
+        Assert.True(darkBase.AsSpan().SequenceEqual(darkArtifacts),
+            "A dark frame must not generate a flare or dirt response.");
+    }
+
+    private static byte[] DifferenceMask(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+    {
+        Assert.Equal(a.Length, b.Length);
+        var result = new byte[a.Length / 4];
+        for (int pixel = 0, offset = 0; offset < a.Length; pixel++, offset += 4)
+        {
+            if (a[offset] != b[offset] || a[offset + 1] != b[offset + 1] || a[offset + 2] != b[offset + 2])
+            {
+                result[pixel] = 1;
+            }
+        }
+
+        return result;
+    }
 }

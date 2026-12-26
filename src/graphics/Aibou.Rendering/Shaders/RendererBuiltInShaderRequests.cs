@@ -178,6 +178,8 @@ public static class RendererBuiltInShaderRequests
             BuiltIn.RetroPostShader.Entries.RetroVS, BuiltIn.RetroPostShader.Entries.RetroPS, "AibouRetroPost"),
         (RendererPassFlags.Fxaa, BuiltIn.FxaaShader.Module,
             BuiltIn.FxaaShader.Entries.FxaaVS, BuiltIn.FxaaShader.Entries.FxaaPS, "AibouFxaa"),
+        (RendererPassFlags.Smaa, BuiltIn.SmaaShader.Module,
+            BuiltIn.SmaaShader.Entries.SmaaVS, BuiltIn.SmaaShader.Entries.SmaaPS, "AibouSmaa"),
         (RendererPassFlags.IntegerUpscale, BuiltIn.IntegerUpscaleShader.Module,
             BuiltIn.IntegerUpscaleShader.Entries.UpscaleVS, BuiltIn.IntegerUpscaleShader.Entries.UpscalePS,
             "AibouIntegerUpscale"),

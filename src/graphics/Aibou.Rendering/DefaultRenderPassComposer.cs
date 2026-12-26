@@ -181,6 +181,10 @@ internal static class DefaultRenderPassComposer
             {
                 recipe.Add(new FxaaPass(options, device.BackBufferFormat));
             }
+            if (plan.Contains(RendererPassFlags.Smaa))
+            {
+                recipe.Add(new SmaaPass(options, device.BackBufferFormat));
+            }
 
             if (plan.Contains(RendererPassFlags.IntegerUpscale))
             {

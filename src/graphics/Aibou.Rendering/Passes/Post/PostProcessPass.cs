@@ -90,7 +90,7 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         bool usePostTarget = options.UseInternalResolution && !options.UseTemporalUpscaling;
         bool hasAfterTonemappingMaterials = HasActiveMaterials(scene.PostProcessMaterials,
             PostProcessStage.AfterTonemapping);
-        _backBuffer = options.UseFxaaPass
+        _backBuffer = options.UseSpatialAaPass
             ? builder.DeclareTransientTexture("LdrTarget", new RhiTextureDesc(builder.PostWidth,
                 builder.PostHeight, RhiFormat.R8G8B8A8_UNorm,
                 RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "LdrTarget"))
@@ -170,7 +170,7 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             VertexShaderBytecode = postVs.Bytecode,
             PixelShaderBytecode = postPs.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [renderer.Options.UseFxaaPass ? RhiFormat.R8G8B8A8_UNorm : device.BackBufferFormat],
+            ColorTargetFormats = [renderer.Options.UseSpatialAaPass ? RhiFormat.R8G8B8A8_UNorm : device.BackBufferFormat],
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Post,

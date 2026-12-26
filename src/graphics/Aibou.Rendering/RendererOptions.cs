@@ -52,6 +52,12 @@ public sealed class RendererOptions
     /// <summary>Gets whether the display-space FXAA pass is scheduled (auto-skipped when TAA is active).</summary>
     internal bool UseFxaaPass => EnableFxaa && !EnableTaa;
 
+    /// <summary>Gets whether the single-pass spatial SMAA resolve is scheduled (TAA takes precedence).</summary>
+    internal bool UseSmaaPass => EnableSmaa && !EnableTaa;
+
+    /// <summary>Gets whether a spatial antialiasing pass requires an intermediate LDR target.</summary>
+    internal bool UseSpatialAaPass => UseFxaaPass || UseSmaaPass;
+
     /// <summary>
     /// Gets or sets the positive maximum number of unique skinned bone palettes uploaded per frame (defaults to <c>1024</c>).
     /// </summary>
@@ -159,6 +165,9 @@ public sealed class RendererOptions
 
     /// <summary>Enables the opt-in edge-aware FXAA post-process; disabled for pixel-identical legacy output.</summary>
     public bool EnableFxaa { get; set; }
+
+    /// <summary>Enables opt-in single-pass subpixel morphological antialiasing; TAA takes precedence.</summary>
+    public bool EnableSmaa { get; set; }
 
     /// <summary>Builds a linear scene-depth copy before opaque shading for depth-offset toon rims and shader graphs.</summary>
     public bool EnableDepthPrePass { get; set; }

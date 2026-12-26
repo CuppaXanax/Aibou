@@ -69,14 +69,14 @@ internal sealed class CustomPostProcessPass(RendererOptions options, RenderScene
         }
         else
         {
-            string sourceName = options.UseFxaaPass ? "LdrTarget"
+            string sourceName = options.UseSpatialAaPass ? "LdrTarget"
                 : options.UseInternalResolution && !options.UseTemporalUpscaling ? "PostTarget"
                 : "PostToneMapped";
             _source = builder.FindTexture(sourceName);
-            _format = options.UseFxaaPass || options.UseInternalResolution && !options.UseTemporalUpscaling
+            _format = options.UseSpatialAaPass || options.UseInternalResolution && !options.UseTemporalUpscaling
                 ? RhiFormat.R8G8B8A8_UNorm
                 : outputFormat;
-            _target = options.UseFxaaPass || options.UseInternalResolution && !options.UseTemporalUpscaling
+            _target = options.UseSpatialAaPass || options.UseInternalResolution && !options.UseTemporalUpscaling
                 ? builder.DeclareTransientTexture("CustomPostAfterTonemapping", CreateTargetDesc("CustomPostAfterTonemapping", builder.PostWidth, builder.PostHeight))
                 : builder.FindTexture("BackBuffer");
         }

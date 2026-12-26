@@ -5,6 +5,7 @@ using Aibou.Core.Hosting;
 using Aibou.Platform.Web;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Shaders.BuiltIn;
 using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rhi;
@@ -84,6 +85,7 @@ public sealed class CinematicPostTests
         Assert.False(defaults.EnableSsr);
         Assert.False(defaults.EnableMotionBlur);
         Assert.False(defaults.EnableDepthOfField);
+        Assert.False(defaults.EnableSmaa);
         Assert.Equal(0.9f, defaults.TaaHistoryWeight);
         Assert.Equal(0.15f, defaults.TaaSharpening);
         Assert.Equal(0.6f, defaults.SsrIntensity);
@@ -112,6 +114,7 @@ public sealed class CinematicPostTests
         AssertShaderPair(SsrShader.Hlsl, SsrShader.Wgsl, "SsrVS", "SsrPS");
         AssertShaderPair(MotionBlurShader.Hlsl, MotionBlurShader.Wgsl, "MotionBlurVS", "MotionBlurPS");
         AssertShaderPair(DepthOfFieldShader.Hlsl, DepthOfFieldShader.Wgsl, "DofVS", "DofPS");
+        AssertShaderPair(SmaaShader.Hlsl, SmaaShader.Wgsl, "SmaaVS", "SmaaPS");
     }
 
     [Fact]
@@ -138,6 +141,7 @@ public sealed class CinematicPostTests
                 o.Height = 128;
                 o.UseCinematicPostPreset();
                 o.EnableFxaa = true; // Must be auto-skipped because TAA is enabled.
+                o.EnableSmaa = true; // TAA also takes precedence over spatial SMAA.
                 o.EnableSky = false;
                 o.EnableSsao = false;
                 o.EnableProbeGi = false;
@@ -163,6 +167,45 @@ public sealed class CinematicPostTests
         Assert.True(mbIdx > dofIdx, "MotionBlurPass must execute after DepthOfFieldPass.");
         Assert.True(bloomIdx > mbIdx, "BloomPass must execute after MotionBlurPass.");
         Assert.True(postIdx > bloomIdx, "PostProcessPass must execute after BloomPass.");
+        Assert.DoesNotContain("FxaaPass", passNames);
+        Assert.DoesNotContain("SmaaPass", passNames);
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
+    public void RenderGraph_EnablesSmaaAsAnExclusiveSpatialResolve()
+    {
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        using var host = AibouHostBuilder.Create()
+            .UseWebPlatform(o =>
+            {
+                o.Width = 128;
+                o.Height = 128;
+            })
+            .UseWebGpuRhi(o =>
+            {
+                o.InitialWidth = 128;
+                o.InitialHeight = 128;
+                o.Bridge = bridge;
+            })
+            .AddContentSystem()
+            .AddStandard3DRenderer(o =>
+            {
+                o.Width = 128;
+                o.Height = 128;
+                o.EnableSmaa = true;
+                o.EnableSky = false;
+                o.EnableSsao = false;
+                o.EnableProbeGi = false;
+            })
+            .Build();
+
+        host.Start();
+        host.RunFrames(2);
+
+        var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        var passNames = renderer.RenderGraphPasses.Select(p => p.Name).ToList();
+        Assert.Contains("SmaaPass", passNames);
         Assert.DoesNotContain("FxaaPass", passNames);
     }
 
