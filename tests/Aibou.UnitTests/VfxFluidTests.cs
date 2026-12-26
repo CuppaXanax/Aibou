@@ -87,9 +87,9 @@ public sealed class VfxFluidTests
         fluid.Step(commands, in pipelines);
         Assert.Equal(1L, fluid.StepCount);
 
-        commands.Reset();
         AllocationGate.AssertZeroAllocation(() =>
         {
+            commands.Reset();
             fluid.Step(commands, in pipelines);
             fluid.Draw(commands, pipelines.Display);
         });
