@@ -363,6 +363,12 @@ Aibou.Rhi.RhiDeviceCapabilities.ShaderTarget.init -> void
 Aibou.Rhi.RhiDeviceCapabilities.SupportsTextureCompressionBc.get -> bool
 Aibou.Rhi.RhiDeviceCapabilities.SupportsTextureCompressionBc.init -> void
 Aibou.Rhi.RhiDeviceCapabilities.SupportsOutOfPassTextureClear.get -> bool
+Aibou.Rhi.RhiDeviceCapabilities.MemoryTopology.get -> Aibou.Rhi.RhiMemoryTopology
+Aibou.Rhi.RhiDeviceCapabilities.MemoryTopology.init -> void
+Aibou.Rhi.RhiMemoryTopology
+Aibou.Rhi.RhiMemoryTopology.Discrete = 2 -> Aibou.Rhi.RhiMemoryTopology
+Aibou.Rhi.RhiMemoryTopology.Unified = 1 -> Aibou.Rhi.RhiMemoryTopology
+Aibou.Rhi.RhiMemoryTopology.Unknown = 0 -> Aibou.Rhi.RhiMemoryTopology
 Aibou.Rhi.RhiDeviceCapabilities.SupportsOutOfPassTextureClear.init -> void
 Aibou.Rhi.RhiRayTracingInstance
 Aibou.Rhi.RhiRayTracingInstance.BlasHandle -> Aibou.Rhi.RhiAccelerationStructureHandle

@@ -169,6 +169,7 @@ Aibou.Vfx.GpuParticlePool.Dispatch(Aibou.Rhi.IRhiCommandList! commands, Aibou.Rh
 Aibou.Vfx.GpuParticlePool.Dispose() -> void
 Aibou.Vfx.GpuParticlePool.DrawSprites(Aibou.Rhi.IRhiCommandList! commands, Aibou.Rhi.RhiPipelineHandle pipeline, in System.Numerics.Matrix4x4 viewProjection, uint width, uint height, float aspect = 1) -> void
 Aibou.Vfx.GpuParticlePool.GpuParticlePool(Aibou.Rhi.IRhiDevice! device, System.ReadOnlySpan<Aibou.Vfx.VfxParticle> initial) -> void
+Aibou.Vfx.GpuParticlePool.GpuParticlePool(Aibou.Rhi.IRhiDevice! device, System.ReadOnlySpan<Aibou.Vfx.VfxParticle> initial, Aibou.Vfx.VfxMemoryBudget? memoryBudget) -> void
 Aibou.Vfx.VfxFrame
 Aibou.Vfx.VfxFrame.Control0 -> Aibou.Shaders.Float4
 Aibou.Vfx.VfxFrame.Control1 -> Aibou.Shaders.Float4
@@ -277,3 +278,25 @@ Aibou.Vfx.VfxVectorGrid.this[int x, int y, int z].set -> void
 Aibou.Vfx.VfxVectorGrid.VfxVectorGrid(int width, int height, int depth, System.Numerics.Vector3 origin, float spacing) -> void
 Aibou.Vfx.VfxVectorGrid.Width.get -> int
 static Aibou.Vfx.VfxDebugView.DrawSlice(Aibou.Vfx.VfxVectorGrid! grid, int z, float range, System.ReadOnlySpan<Aibou.Vfx.VfxParticle> particles, System.Span<byte> rgba, int width, int height) -> void
+Aibou.Vfx.VfxMemoryBudget
+Aibou.Vfx.VfxMemoryBudget.VfxMemoryBudget(ulong maxResidentBytes, ulong maxBandwidthBytesPerFrame) -> void
+Aibou.Vfx.VfxMemoryBudget.MaxBandwidthBytesPerFrame.get -> ulong
+Aibou.Vfx.VfxMemoryBudget.MaxResidentBytes.get -> ulong
+Aibou.Vfx.VfxMemoryBudget.ResidentBytesInUse.get -> ulong
+Aibou.Vfx.VfxMemoryBudget.BandwidthBytesThisFrame.get -> ulong
+Aibou.Vfx.VfxMemoryBudget.Reserve(in Aibou.Vfx.VfxMemoryEstimate estimate) -> Aibou.Vfx.VfxMemoryBudgetReservation!
+Aibou.Vfx.VfxMemoryBudget.RecordDispatch(in Aibou.Vfx.VfxMemoryEstimate estimate, ulong frameIndex) -> void
+Aibou.Vfx.VfxMemoryBudgetReservation
+Aibou.Vfx.VfxMemoryBudgetReservation.Dispose() -> void
+Aibou.Vfx.VfxMemoryEstimate
+Aibou.Vfx.VfxMemoryEstimate.VfxMemoryEstimate() -> void
+Aibou.Vfx.VfxMemoryEstimate.VfxMemoryEstimate(ulong ResidentBytes, ulong BytesReadPerDispatch, ulong BytesWrittenPerDispatch) -> void
+Aibou.Vfx.VfxMemoryEstimate.ResidentBytes.get -> ulong
+Aibou.Vfx.VfxMemoryEstimate.ResidentBytes.init -> void
+Aibou.Vfx.VfxMemoryEstimate.BytesReadPerDispatch.get -> ulong
+Aibou.Vfx.VfxMemoryEstimate.BytesReadPerDispatch.init -> void
+Aibou.Vfx.VfxMemoryEstimate.BytesWrittenPerDispatch.get -> ulong
+Aibou.Vfx.VfxMemoryEstimate.BytesWrittenPerDispatch.init -> void
+Aibou.Vfx.VfxMemoryEstimate.DispatchBandwidthBytes.get -> ulong
+static Aibou.Vfx.VfxMemoryEstimate.ForParticles(uint count) -> Aibou.Vfx.VfxMemoryEstimate
+static Aibou.Vfx.VfxMemoryEstimate.SelectBufferHeapType(Aibou.Rhi.RhiDeviceCapabilities capabilities, Aibou.Rhi.RhiBufferUsage usage) -> Aibou.Rhi.RhiHeapType

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Aibou.Rhi;
 
 namespace Aibou.Rhi.Vulkan;
 
@@ -921,6 +922,53 @@ internal sealed unsafe partial class VulkanNative : IDisposable
                 // VkMemoryHeap is a VkDeviceSize followed by flags and alignment padding.
                 return *(ulong*)(heaps + index * 16);
             }
+        }
+
+        internal uint GetHeapFlags(uint index)
+        {
+            fixed (byte* heaps = MemoryHeapsData)
+            {
+                return *(uint*)(heaps + index * 16 + sizeof(ulong));
+            }
+        }
+
+        internal uint GetMemoryTypeHeapIndex(uint index)
+        {
+            fixed (byte* types = MemoryTypesData)
+            {
+                return ((VkMemoryType*)types)[index].HeapIndex;
+            }
+        }
+
+        internal RhiMemoryTopology GetMemoryTopology()
+        {
+            bool hasDeviceLocalHeap = false;
+            for (uint heapIndex = 0; heapIndex < MemoryHeapCount; heapIndex++)
+            {
+                if ((GetHeapFlags(heapIndex) & MemoryDeviceLocal) == 0)
+                {
+                    continue;
+                }
+
+                hasDeviceLocalHeap = true;
+                bool hostVisible = false;
+                for (uint typeIndex = 0; typeIndex < MemoryTypeCount; typeIndex++)
+                {
+                    if (GetMemoryTypeHeapIndex(typeIndex) == heapIndex
+                        && (GetMemoryTypeFlags((int)typeIndex) & MemoryHostVisible) != 0)
+                    {
+                        hostVisible = true;
+                        break;
+                    }
+                }
+
+                if (!hostVisible)
+                {
+                    return RhiMemoryTopology.Discrete;
+                }
+            }
+
+            return hasDeviceLocalHeap ? RhiMemoryTopology.Unified : RhiMemoryTopology.Unknown;
         }
     }
 

@@ -40,6 +40,9 @@ public readonly record struct RhiDeviceCapabilities(
     /// <summary>Gets whether command lists can clear a texture without binding it as an active render target.</summary>
     public bool SupportsOutOfPassTextureClear { get; init; }
 
+    /// <summary>Gets the host-visible/device-local memory topology reported by the backend, or <see cref="RhiMemoryTopology.Unknown"/> when unavailable.</summary>
+    public RhiMemoryTopology MemoryTopology { get; init; }
+
     /// <summary>Gets a value indicating whether hardware inline ray-tracing queries and acceleration structures are supported.</summary>
     public bool SupportsRayTracing => RayTracingTier >= 1;
 }

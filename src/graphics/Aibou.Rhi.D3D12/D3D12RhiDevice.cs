@@ -57,6 +57,8 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
     private const uint MaxDsvDescriptors = 64;
     private const ulong UploadRingCapacityBytes = 16UL * 1024 * 1024; // 16 MiB persistent mapped upload ring
     private const int MaxDeferredReleases = 4096;
+    private const D3D12_FEATURE FeatureArchitecture = (D3D12_FEATURE)1;
+    private const D3D12_FEATURE FeatureArchitecture1 = (D3D12_FEATURE)16;
 
     private readonly MemoryBudgetTracker? _budgets;
     private readonly Dictionary<nint, (MemoryDomain Domain, long Bytes)> _gpuAllocations = [];
@@ -380,8 +382,43 @@ public sealed unsafe partial class D3D12RhiDevice : IRhiDevice, IRhiRayTracingCa
             MaxColorAttachments = ColorAttachmentLimit,
             MaxTextureSampleCount = GetMaxSceneSampleCount(),
             SupportsTextureCompressionBc = true,
-            SupportsOutOfPassTextureClear = true
+            SupportsOutOfPassTextureClear = true,
+            MemoryTopology = GetMemoryTopology(_device)
         };
+    }
+
+    private static RhiMemoryTopology GetMemoryTopology(ID3D12Device* device)
+    {
+        D3D12Architecture1 architecture1 = new() { NodeIndex = 0 };
+        if (device->CheckFeatureSupport(FeatureArchitecture1, &architecture1, (uint)sizeof(D3D12Architecture1)) >= 0)
+        {
+            return architecture1.UMA != 0 ? RhiMemoryTopology.Unified : RhiMemoryTopology.Discrete;
+        }
+
+        D3D12Architecture architecture = new() { NodeIndex = 0 };
+        if (device->CheckFeatureSupport(FeatureArchitecture, &architecture, (uint)sizeof(D3D12Architecture)) >= 0)
+        {
+            return architecture.UMA != 0 ? RhiMemoryTopology.Unified : RhiMemoryTopology.Discrete;
+        }
+
+        return RhiMemoryTopology.Unknown;
+    }
+
+    private struct D3D12Architecture
+    {
+        public uint NodeIndex;
+        public int TileBasedRenderer;
+        public int UMA;
+        public int CacheCoherentUMA;
+    }
+
+    private struct D3D12Architecture1
+    {
+        public uint NodeIndex;
+        public int TileBasedRenderer;
+        public int UMA;
+        public int CacheCoherentUMA;
+        public int IsolatedMMU;
     }
 
     private void InitializeQueuesAndSync()

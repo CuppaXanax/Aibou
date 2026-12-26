@@ -355,7 +355,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 ShaderTarget = RhiShaderTarget.Hlsl6_6,
                 MaxColorAttachments = ColorAttachmentLimit,
                 SupportsTextureCompressionBc = supportsBcTextures,
-                MaxTextureSampleCount = GetMaxSceneSampleCount()
+                MaxTextureSampleCount = GetMaxSceneSampleCount(),
+                MemoryTopology = _memoryProperties.GetMemoryTopology()
             };
             _offscreenTexture = CreateTexture(new RhiTextureDesc(
                 options.InitialWidth,

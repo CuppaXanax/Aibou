@@ -10,11 +10,20 @@ namespace Aibou.Vfx;
 public sealed class GpuParticlePool : IDisposable
 {
     private readonly IRhiDevice _device;
+    private readonly VfxMemoryBudget? _memoryBudget;
+    private readonly VfxMemoryBudgetReservation? _memoryReservation;
+    private readonly VfxMemoryEstimate _memoryEstimate;
     private RhiResourceState _state = RhiResourceState.Common;
     private RhiBufferHandle _buffer;
 
     /// <summary>Initialize all slots, including any reserved inactive particles, before frame recording.</summary>
     public GpuParticlePool(IRhiDevice device, ReadOnlySpan<VfxParticle> initial)
+        : this(device, initial, null)
+    {
+    }
+
+    /// <summary>Initialize all slots with optional VFX allocation and per-frame bandwidth admission.</summary>
+    public GpuParticlePool(IRhiDevice device, ReadOnlySpan<VfxParticle> initial, VfxMemoryBudget? memoryBudget)
     {
         ArgumentNullException.ThrowIfNull(device);
         if (initial.IsEmpty)
@@ -22,17 +31,26 @@ public sealed class GpuParticlePool : IDisposable
             throw new ArgumentException("Provide at least one particle slot.", nameof(initial));
         }
         _device = device;
+        _memoryBudget = memoryBudget;
         Count = (uint)initial.Length;
-        _buffer = device.CreateBuffer(new RhiBufferDesc(Count * 64UL,
-            RhiBufferUsage.ShaderResource | RhiBufferUsage.UnorderedAccess | RhiBufferUsage.CopySrc | RhiBufferUsage.CopyDst,
-            RhiHeapType.Default, 64));
+        _memoryEstimate = VfxMemoryEstimate.ForParticles(Count);
+        VfxMemoryBudgetReservation? reservation = memoryBudget?.Reserve(_memoryEstimate);
         try
         {
+            const RhiBufferUsage usage = RhiBufferUsage.ShaderResource | RhiBufferUsage.UnorderedAccess
+                | RhiBufferUsage.CopySrc | RhiBufferUsage.CopyDst;
+            _buffer = device.CreateBuffer(new RhiBufferDesc(_memoryEstimate.ResidentBytes, usage,
+                VfxMemoryEstimate.SelectBufferHeapType(device.Capabilities, usage), 64));
             device.UploadBufferData(_buffer, initial);
+            _memoryReservation = reservation;
         }
         catch
         {
-            device.DestroyBuffer(_buffer);
+            if (_buffer.IsValid)
+            {
+                device.DestroyBuffer(_buffer);
+            }
+            reservation?.Dispose();
             throw;
         }
     }
@@ -47,6 +65,7 @@ public sealed class GpuParticlePool : IDisposable
     public void Dispatch(IRhiCommandList commands, RhiPipelineHandle pipeline, VfxFrame frame)
     {
         ObjectDisposedException.ThrowIf(!_buffer.IsValid, this);
+        _memoryBudget?.RecordDispatch(_memoryEstimate, _device.CurrentFrameIndex);
         frame.Count = Count;
         commands.ResourceBarrier([RhiResourceBarrier.Transition(_buffer, _state, RhiResourceState.UnorderedAccess)]);
         commands.SetPipeline(pipeline);
@@ -88,8 +107,16 @@ public sealed class GpuParticlePool : IDisposable
     {
         if (_buffer.IsValid)
         {
-            _device.DestroyBuffer(_buffer);
+            RhiBufferHandle buffer = _buffer;
             _buffer = default;
+            try
+            {
+                _device.DestroyBuffer(buffer);
+            }
+            finally
+            {
+                _memoryReservation?.Dispose();
+            }
         }
     }
 }
