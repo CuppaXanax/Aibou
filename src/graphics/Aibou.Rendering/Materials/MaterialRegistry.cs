@@ -410,7 +410,7 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
             float weight = material.GetScalar(MaterialParameterNames.PrincipledWeight, 1f);
             float thickness = material.GetScalar(MaterialParameterNames.PrincipledThickness, 1f);
             float film = material.GetScalar(MaterialParameterNames.PrincipledFilmNm, 420f);
-            if (mode != MathF.Floor(mode) || mode is < 0 or > 9 ||
+            if (mode != MathF.Floor(mode) || mode is < 0 or 10 or > 11 ||
                 !(weight is >= 0 and <= 1 && thickness >= 0 && float.IsFinite(thickness) && film is >= 0 and <= 2000))
             {
                 throw new InvalidOperationException($"Material '{material.Name}' has invalid principled parameters.");
@@ -429,6 +429,7 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
             instance.EyeOptics = EyeOpticsProfile.FromMaterial(material);
             instance.HairFiber = HairFiberProfile.FromMaterial(material);
             instance.FabricProfile = FabricMaterialProfile.FromMaterial(material);
+            instance.PhysicalProfile = PhysicalMaterialProfile.FromMaterial(material);
             instance.CharacterLightControls = CharacterLightControls.FromMaterial(material);
         }
 
@@ -614,6 +615,15 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
         MaterialParameterNames.PrincipledWeight,
         MaterialParameterNames.PrincipledThickness,
         MaterialParameterNames.PrincipledFilmNm,
+        MaterialParameterNames.PhysicalCoat,
+        MaterialParameterNames.PhysicalCoatRoughness,
+        MaterialParameterNames.PhysicalCoatIor,
+        MaterialParameterNames.PhysicalAnisotropy,
+        MaterialParameterNames.PhysicalRotation,
+        MaterialParameterNames.PhysicalSheen,
+        MaterialParameterNames.PhysicalTransmission,
+        MaterialParameterNames.PhysicalIridescence,
+        MaterialParameterNames.PhysicalFilmIor,
         "waterWaveStrength",
         MaterialParameterNames.SkinProfile,
         MaterialParameterNames.SkinDualLobeRoughness,

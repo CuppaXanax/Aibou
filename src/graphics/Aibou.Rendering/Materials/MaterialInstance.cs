@@ -69,6 +69,7 @@ public sealed class MaterialInstance
     private EyeOpticsProfile _eyeOptics = EyeOpticsProfile.Default;
     private HairFiberProfile _hairFiber = HairFiberProfile.Default;
     private FabricMaterialProfile _fabricProfile = FabricMaterialProfile.Default;
+    private PhysicalMaterialProfile _physicalProfile = PhysicalMaterialProfile.Default;
     private CharacterLightControls _characterLightControls = CharacterLightControls.Neutral;
     internal Vector4 PrincipledProfile { get; set; }
     private float _toonUnlitExposure = 1f;
@@ -209,7 +210,7 @@ public sealed class MaterialInstance
         get
         {
             int raw = PrincipledProfile.W < 0f ? (int)(-PrincipledProfile.W) : 0;
-            return raw is >= 0 and <= 9 ? (CharacterSurfaceKind)raw : CharacterSurfaceKind.Standard;
+            return raw is >= 0 and <= 9 or 11 ? (CharacterSurfaceKind)raw : CharacterSurfaceKind.Standard;
         }
         set
         {
@@ -298,6 +299,17 @@ public sealed class MaterialInstance
         set
         {
             _hairFiber = value.Sanitized();
+            Version++;
+        }
+    }
+
+    /// <summary>Gets or sets the live layered physical response for <see cref="CharacterSurfaceKind.Layered"/>.</summary>
+    public PhysicalMaterialProfile PhysicalProfile
+    {
+        get => _physicalProfile;
+        set
+        {
+            _physicalProfile = value.Sanitized();
             Version++;
         }
     }

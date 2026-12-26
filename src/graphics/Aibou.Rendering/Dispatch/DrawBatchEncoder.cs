@@ -259,7 +259,8 @@ internal sealed class DrawBatchEncoder
         EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Ramp, matInst.RampTexture, generateMips: false);
         EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Ilm, matInst.IlmTexture, colorTexture: false);
         EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.SdfFace, matInst.SdfFaceTexture, colorTexture: false);
-        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Custom0, matInst.Custom0Texture);
+        EnsureMaterialTextureSlotBound(matInst, MaterialTextureSlot.Custom0, matInst.Custom0Texture,
+            colorTexture: matInst.PrincipledMode != CharacterSurfaceKind.Layered);
     }
 
     internal bool TryGetOrUploadMesh(AssetHandle<AibouMesh> handle, AibouMesh mesh, out GpuMeshRecord gpuMesh)

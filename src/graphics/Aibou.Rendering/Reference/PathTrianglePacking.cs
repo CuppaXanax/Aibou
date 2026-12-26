@@ -58,6 +58,34 @@ internal static class PathTrianglePacking
             | (PackUnorm8(desc.PrimaryRoughness) << PrimaryRoughnessShift)
             | (PackUnorm8(desc.SecondaryRoughness) << SecondaryRoughnessShift);
 
+        if (desc.Kind == CharacterSurfaceKind.Layered)
+        {
+            // The base roughness already lives in triangle slot 2. Reuse the two header roughness
+            // fields for tangent rotation and film thickness; quantize optical depth after integration.
+            var p = desc.PhysicalProfile.Sanitized();
+            header = (header & 0xfffu)
+                | ((uint)(127 + MathF.Round(MathF.IEEERemainder(p.Rotation, MathF.PI) * (254f / MathF.PI))) << 12)
+                | ((uint)MathF.Round(Math.Clamp(desc.FilmNm, 0f, 2000f) * 2f) << 20);
+            Vector3 depth = p.Absorption * desc.ThicknessMeters;
+            uint attenuation = PackUnorm8(MathF.Sqrt(depth.X) * 0.25f)
+                | (PackUnorm8(MathF.Sqrt(depth.Y) * 0.25f) << 8)
+                | (PackUnorm8(MathF.Sqrt(depth.Z) * 0.25f) << 16)
+                | (PackUnorm8(p.Transmission) << 24);
+            uint coat = PackUnorm8(p.Coat)
+                | (PackUnorm8(p.CoatRoughness) << 8)
+                | ((uint)(127 + MathF.Round(p.Anisotropy * 127f)) << 16)
+                | (PackUnorm8((p.FilmIor - 1f) * 0.5f) << 24);
+            uint sheen = (uint)MathF.Round(p.SheenColor.X * 15f)
+                | ((uint)MathF.Round(p.SheenColor.Y * 15f) << 4)
+                | ((uint)MathF.Round(p.SheenColor.Z * 15f) << 8)
+                | ((uint)MathF.Round(p.SheenRoughness * 15f) << 12)
+                | ((uint)MathF.Round(p.Sheen * 15f) << 16)
+                | ((uint)MathF.Round((p.CoatIor - 1f) * 31.5f) << 20)
+                | ((uint)MathF.Round(p.Iridescence * 63f) << 26);
+            return new Float4(BitConverter.UInt32BitsToSingle(header), BitConverter.UInt32BitsToSingle(attenuation),
+                BitConverter.UInt32BitsToSingle(coat), BitConverter.UInt32BitsToSingle(sheen));
+        }
+
         uint scatter = PackUnorm8(desc.SubsurfaceScatterColor.X)
             | (PackUnorm8(desc.SubsurfaceScatterColor.Y) << Channel1Shift)
             | (PackUnorm8(desc.SubsurfaceScatterColor.Z) << Channel2Shift)
@@ -70,6 +98,9 @@ internal static class PathTrianglePacking
 
         uint extra = desc.Kind switch
         {
+            CharacterSurfaceKind.Anisotropic => BitConverter.SingleToUInt32Bits(desc.PhysicalProfile.Rotation),
+            CharacterSurfaceKind.Iridescence => BitConverter.SingleToUInt32Bits(desc.FilmNm),
+            CharacterSurfaceKind.ThinTransmission => BitConverter.SingleToUInt32Bits(desc.ThicknessMeters),
             CharacterSurfaceKind.Skin => PackUnorm8(desc.SubsurfaceRadiusMillimeters.X / MaxSkinRadiusMm)
                 | (PackUnorm8(desc.SubsurfaceRadiusMillimeters.Y / MaxSkinRadiusMm) << Channel1Shift)
                 | (PackUnorm8(desc.SubsurfaceRadiusMillimeters.Z / MaxSkinRadiusMm) << Channel2Shift)

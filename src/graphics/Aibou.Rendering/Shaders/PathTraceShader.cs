@@ -319,6 +319,7 @@ internal static partial class PathTraceShader
                 baseColorData.w);
             float metallic = bPositionAndMetallic.w;
             float roughness = cPositionAndRoughness.w;
+            bool twoHemispheres = SheetProbability(packedCharacter, metallic) > 0.0f;
             if (bounce == 0u)
             {
                 firstRoughness = roughness;
@@ -376,11 +377,12 @@ internal static partial class PathTraceShader
 
             if (hasSun)
             {
-                float sunCosine = Max(Dot(normal, sunToward), 0.0f);
+                float sunDot = Dot(normal, sunToward);
+                float sunCosine = twoHemispheres ? Abs(sunDot) : Max(sunDot, 0.0f);
                 if (sunCosine > 0.0f)
                 {
                     RayQueryHit sunShadow = TraceFirstVisibleHit(
-                        position + normal * 0.0001f,
+                        position + normal * (sunDot < 0.0f ? -0.0001f : 0.0001f),
                         sunToward,
                         0.0001f,
                         3.4028234e38f);
@@ -422,7 +424,7 @@ internal static partial class PathTraceShader
                         {
                             float distance = Sqrt(distanceSquared);
                             Float3 lightDirection = toLight / distance;
-                            float surfaceCosine = Max(Dot(normal, lightDirection), 0.0f);
+                            float surfaceCosine = twoHemispheres ? Abs(Dot(normal, lightDirection)) : Max(Dot(normal, lightDirection), 0.0f);
                             bool lightTwoSided = lightAFlags.w > 0.5f;
                             float lightCosine = Dot(lightNormal, -lightDirection);
                             lightCosine = lightTwoSided ? Abs(lightCosine) : Max(lightCosine, 0.0f);
@@ -468,7 +470,7 @@ internal static partial class PathTraceShader
                     if (distance > 0.0002f && distance < pointPositionAndRange.w)
                     {
                         Float3 lightDirection = toLight / distance;
-                        float surfaceCosine = Max(Dot(normal, lightDirection), 0.0f);
+                        float surfaceCosine = twoHemispheres ? Abs(Dot(normal, lightDirection)) : Max(Dot(normal, lightDirection), 0.0f);
                         if (surfaceCosine > 0.0f)
                         {
                             RayQueryHit shadowHit = TraceFirstVisibleHit(
@@ -504,7 +506,7 @@ internal static partial class PathTraceShader
                 {
                     float distance = Sqrt(distanceSquared);
                     Float3 lightDirection = toLight / distance;
-                    float surfaceCosine = Max(Dot(normal, lightDirection), 0.0f);
+                    float surfaceCosine = twoHemispheres ? Abs(Dot(normal, lightDirection)) : Max(Dot(normal, lightDirection), 0.0f);
                     float coneCosine = Dot(-lightDirection, Normalize(spotDirectionAndInner.xyz));
                     float coneT = Saturate(
                         (coneCosine - outerCosAngle) / Max(spotDirectionAndInner.w - outerCosAngle, 1e-5f));
@@ -564,7 +566,8 @@ internal static partial class PathTraceShader
             float bsdfU = Value(seed, bounce * 12u + 6u);
             float bsdfW = Value(seed, bounce * 12u + 7u);
             Float3 outgoing = SampleCharacter(normal, viewDirection, baseColor, metallic, roughness, packedCharacter, bsdfSelect, bsdfU, bsdfW);
-            float outgoingCosine = Dot(normal, outgoing);
+            float outgoingDot = Dot(normal, outgoing);
+            float outgoingCosine = twoHemispheres ? Abs(outgoingDot) : outgoingDot;
             if (Dot(outgoing, outgoing) <= 1e-8f || outgoingCosine <= 0.0f)
             {
                 break;
@@ -578,7 +581,7 @@ internal static partial class PathTraceShader
 
             throughput *= sampledBsdf.xyz * (outgoingCosine / sampledBsdf.w);
             previousBsdfPdf = sampledBsdf.w;
-            rayOrigin = position + normal * 0.0001f;
+            rayOrigin = position + normal * (outgoingDot < 0.0f ? -0.0001f : 0.0001f);
             rayDirection = Normalize(outgoing);
             rayMin = 0.0001f;
             rayMax = 3.4028234e38f;

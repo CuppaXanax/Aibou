@@ -1,5 +1,6 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.Lighting.CharacterLobes;
+using static Aibou.Rendering.Shaders.Modules.Lighting.PrincipledLobes;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders.Modules;
@@ -19,6 +20,25 @@ internal static partial class PathBsdf
     private const uint KindSkin = 6u;
     private const uint KindEyeCornea = 7u;
     private const uint KindHairFiber = 8u;
+    private const uint KindLayered = 11u;
+
+    /// <summary>Importance mixture retains reflection support even for fully transmitting sheets.</summary>
+    internal static float SheetProbability(Float4 packedCharacter, float metallic)
+    {
+        uint header = AsUInt(packedCharacter.x);
+        uint kind = header & KindMask;
+        float weight = (float)((header >> 4) & ByteMask) * InvByteMax;
+        if (kind == 4u)
+        {
+            return weight * 0.75f;
+        }
+        if (kind == KindLayered)
+        {
+            float transmission = (float)(AsUInt(packedCharacter.y) >> 24) * InvByteMax;
+            return weight * transmission * (1.0f - Saturate(metallic)) * 0.75f;
+        }
+        return 0.0f;
+    }
 
     /// <summary>
     /// Evaluates the BRDF and the solid-angle PDF of its diffuse/GGX sampling mixture.
@@ -147,7 +167,8 @@ internal static partial class PathBsdf
         float blendWeight = (float)((header >> 4) & ByteMask) * InvByteMax;
         float samplingRoughness = CharacterSamplingRoughness(roughness, header, kind, blendWeight);
         Float4 baseEval = Evaluate(n, v, l, color, metallic, samplingRoughness);
-        if (header == 0u || kind == 0u || blendWeight <= 0.0f || baseEval.w <= 0.0f)
+        float sheetProbability = SheetProbability(packedCharacter, metallic);
+        if (header == 0u || kind == 0u || blendWeight <= 0.0f || (baseEval.w <= 0.0f && sheetProbability <= 0.0f))
         {
             return baseEval;
         }
@@ -155,7 +176,12 @@ internal static partial class PathBsdf
         Float3 nn = NormalizeOrZero(n);
         Float3 vv = NormalizeOrZero(v);
         Float3 ll = NormalizeOrZero(l);
-        float nDotL = Max(Dot(nn, ll), 1e-4f);
+        float cosine = Dot(nn, ll);
+        if (Dot(nn, vv) <= 0.0f || Abs(cosine) <= 1e-7f)
+        {
+            return new Float4(0.0f);
+        }
+        float nDotL = Abs(cosine);
         Float3 baseResponse = baseEval.xyz * nDotL;
 
         float primaryRoughness = (float)((header >> 12) & ByteMask) * InvByteMax;
@@ -176,7 +202,33 @@ internal static partial class PathBsdf
 
         uint extraBits = AsUInt(packedCharacter.w);
         Float3 charResponse = baseResponse;
-        if (kind == KindSkin)
+        if (kind == KindLayered)
+        {
+            float rotation = ((float)((header >> 12) & ByteMask) - 127.0f) * (Pi / 254.0f);
+            float filmNm = (float)(header >> 20) * 0.5f;
+            Float4 optical = new Float4(scatterColor * scatterColor * 16.0f, 1.0f + 2.0f * limbusDarkening);
+            Float4 coat = new Float4(secondaryLobeWeight, transmissionStrength * 0.5f,
+                1.0f + (float)((extraBits >> 20) & 63u) / 31.5f,
+                ((float)((lobeBits >> 16) & ByteMask) - 127.0f) / 127.0f);
+            Float4 layers = new Float4(rotation, subsurfaceStrength * 0.5f, (float)(extraBits >> 26) / 63.0f,
+                (float)((extraBits >> 16) & 15u) / 15.0f);
+            Float4 sheen = new Float4((float)(extraBits & 15u), (float)((extraBits >> 4) & 15u),
+                (float)((extraBits >> 8) & 15u), (float)((extraBits >> 12) & 15u)) / 15.0f;
+            charResponse = LayeredResponse(nn, StableCharacterTangent(nn), vv, ll, color, metallic, roughness,
+                new Float4(1.0f, 1.0f, filmNm, -11.0f), optical, coat, layers, sheen, new Float4(1.0f), baseResponse);
+        }
+        else if (kind == 1u || kind == 3u || kind == 4u || kind == 5u)
+        {
+            Float3 brush = StableCharacterTangent(nn);
+            if (kind == 3u)
+            {
+                brush = BrushingAxis(nn, brush, packedCharacter.w);
+            }
+            charResponse = EvaluateCharacterOrPrincipledResponse(nn, brush, Cross(nn, brush), vv, ll,
+                color, metallic, roughness, new Float4(1.0f, packedCharacter.w, packedCharacter.w, -(float)kind),
+                new Float4(0.0f), new Float4(0.0f), new Float4(0.0f), 0.0f, baseResponse);
+        }
+        else if (kind == KindSkin)
         {
             Float3 radiusMm = new Float3(
                 (float)(extraBits & ByteMask) * InvByteMax * 8.0f,
@@ -237,7 +289,8 @@ internal static partial class PathBsdf
 
         Float3 blendedResponse = Lerp(baseResponse, charResponse, Saturate(blendWeight));
         Float3 brdf = blendedResponse / nDotL;
-        return new Float4(brdf.x, brdf.y, brdf.z, baseEval.w);
+        float pdf = cosine < 0.0f ? sheetProbability * nDotL * InvPi : baseEval.w * (1.0f - sheetProbability);
+        return new Float4(brdf.x, brdf.y, brdf.z, pdf);
     }
 
     /// <summary>
@@ -259,7 +312,15 @@ internal static partial class PathBsdf
         uint kind = header & KindMask;
         float blendWeight = (float)((header >> 4) & ByteMask) * InvByteMax;
         float samplingRoughness = CharacterSamplingRoughness(roughness, header, kind, blendWeight);
-        return Sample(n, v, color, metallic, samplingRoughness, select, u, w);
+        float probability = SheetProbability(packedCharacter, metallic);
+        if (select < probability)
+        {
+            Float3 axis = StableCharacterTangent(n);
+            float angle = 2.0f * Pi * w;
+            return (axis * Cos(angle) + Cross(n, axis) * Sin(angle)) * Sqrt(Saturate(u))
+                - n * Sqrt(Saturate(1.0f - u));
+        }
+        return Sample(n, v, color, metallic, samplingRoughness, (select - probability) / (1.0f - probability), u, w);
     }
 
     private static float CharacterSamplingRoughness(
@@ -268,7 +329,7 @@ internal static partial class PathBsdf
         uint kind,
         float blendWeight)
     {
-        if (header == 0u || kind == 0u || blendWeight <= 0.0f)
+        if (header == 0u || kind == 0u || kind == KindLayered || blendWeight <= 0.0f)
         {
             return Clamp(roughness, 0.1f, 1.0f);
         }

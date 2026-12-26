@@ -36,6 +36,110 @@ public sealed class PrincipledGpuTests(ITestOutputHelper output)
     [Theory]
     [InlineData("d3d12")]
     [InlineData("vulkan")]
+    public void LayeredMaterials_MasksBrushingFilmAndAbsorptionChangeHdr(string backend)
+    {
+        (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);
+        if (!available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"{backend} unavailable: {detail}");
+        }
+
+        using IAibouHost host = PrismGpuFixture.CreateHost(backend, CellSize, CellSize);
+        host.Start();
+        RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        ContentManager content = host.Services.GetRequiredService<ContentManager>();
+        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        PrismGpuFixture.ConfigurePhysicalImaging(renderer);
+        PrismGpuFixture.ConfigureCamera(renderer, CellSize, CellSize, distance: 4.6f);
+        Vector3 key = Vector3.Normalize(new Vector3(-0.65f, -0.4f, -1f));
+        renderer.Scene.SunLight = new DirectionalLight
+        {
+            Direction = key, Color = Vector3.One, Intensity = 100f,
+            PhotometryMode = LightPhotometryMode.Physical, CastsShadows = false
+        };
+        var sphere = content.RegisterMesh(PrismGpuFixture.CreateSphere(0.9f, rings: 80, slices: 128));
+        var mask = content.RegisterTexture(new AibouTexture { Width = 1, Height = 1, IsSrgb = false, RgbaPixels = [0, 0, 0, 0] });
+        Half[] Render(string name, PhysicalMaterialProfile p, bool masked = false, bool backlit = false, float filmNm = 380f)
+        {
+            renderer.Scene.SunLight.Direction = backlit ? -key : key;
+            var asset = new AibouMaterial { Name = name };
+            asset.SetScalar(MaterialParameterNames.Roughness, 0.37f);
+            asset.SetScalar(MaterialParameterNames.PrincipledFilmNm, filmNm);
+            asset.SetVector(MaterialParameterNames.BaseColor, new Vector4(0.45f, 0.32f, 0.16f, 1f));
+            p.ApplyTo(asset);
+            if (masked)
+            {
+                asset.SetTexture(MaterialParameterNames.Custom0, mask);
+            }
+            uint id = renderer.Scene.AddInstance(sphere, content.RegisterMaterial(asset), Matrix4x4.Identity);
+            try
+            {
+                host.RunFrames(3);
+                Half[] pixels = PrismGpuFixture.Capture(renderer, host).ToArray();
+                Assert.True(Array.TrueForAll(pixels, Half.IsFinite), $"{name}: non-finite HDR output");
+                return pixels;
+            }
+            finally
+            {
+                renderer.Scene.RemoveInstance(id);
+            }
+        }
+
+        void Different(string label, Half[] a, Half[] b)
+        {
+            double difference = MeanCenterRgbDifference(a, b, CellSize, CellSize);
+            output.WriteLine($"{backend} {label}: mean central HDR difference {difference:F6}");
+            Assert.True(difference > 0.001, $"{label} did not change the rendered sphere.");
+        }
+
+        PhysicalMaterialProfile plain = PhysicalMaterialProfile.Default;
+        var lacquer = plain with { Coat = 1f, CoatIor = 1.7f, Sheen = 0.6f, SheenColor = new Vector3(0.9f, 0.3f, 0.1f) };
+        var brushed = lacquer with { Anisotropy = 0.93f };
+        var film = plain with { Iridescence = 1f, FilmIor = 2.2f };
+        var sheet = plain with { Transmission = 1f };
+        Half[] baseImage = Render("Substrate", plain);
+        Half[] coat = Render("Lacquer", lacquer);
+        Half[] horizontal = Render("Horizontal", brushed);
+        Half[] vertical = Render("Vertical", brushed with { Rotation = MathF.PI / 2f });
+        Half[] pearl = Render("Pearl", film);
+        Half[] amber = Render("Amber", sheet with { Absorption = new Vector3(0.05f, 1.2f, 4f) }, backlit: true);
+        AssertHdrEqual(baseImage, Render("Masked", lacquer, masked: true), "Black RGBA must remove the layers");
+        Different("coat and sheen", baseImage, coat);
+        Different("brushing axis", horizontal, vertical);
+        Different("film thickness", pearl, Render("Interference", film, filmNm: 555f));
+        Different("absorption", amber, Render("Clear", sheet, backlit: true));
+
+        if (Environment.GetEnvironmentVariable("AIBOU_CREATIVE_CAPTURES") is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+            Half[][] images = [baseImage, coat, horizontal, vertical, pearl, amber];
+            var display = new PhysicalImagingSettings
+            {
+                ExposureSource = PhysicalExposureSource.Manual, FNumber = 1.4, Iso = 100, ExposureTimeSeconds = 1d / 30d,
+                DisplayTransform = PhysicalDisplayTransform.AgX
+            };
+            const int rowSize = CellSize * 4;
+            byte[] pixels = new byte[CellSize * rowSize * images.Length];
+            for (int i = 0; i < images.Length; i++)
+            {
+                byte[] tile = display.TransformForPng(images[i], CellSize, CellSize);
+                for (int y = 0; y < CellSize; y++)
+                {
+                    tile.AsSpan(y * rowSize, rowSize).CopyTo(pixels.AsSpan(((i / 3 * CellSize + y) * 3 + i % 3) * rowSize));
+                }
+            }
+            new GameTestFrameCapture(CellSize * 3, CellSize * 2, pixels)
+                .SavePng(Path.Combine(directory, $"physical-materials-{backend}.png"));
+        }
+        if (device is Aibou.Rhi.Vulkan.VulkanRhiDevice vulkan)
+        {
+            Assert.Equal(0, vulkan.ValidationErrorCount);
+        }
+    }
+
+    [Theory]
+    [InlineData("d3d12")]
+    [InlineData("vulkan")]
     public void PrincipledSphereModes_ProduceControlledHdrResponses(string backend)
     {
         (bool available, string detail) = PrismGpuFixture.ProbeBackend(backend);

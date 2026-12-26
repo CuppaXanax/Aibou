@@ -26,6 +26,12 @@ internal static class CharacterPathBsdf
             return PathBsdf.Evaluate(n, v, l, color, material.Metallic, material.Roughness);
         }
 
+        if (UsesPackedPhysicalResponse(desc.Kind))
+        {
+            return PathBsdf.EvaluateCharacter(n, v, l, color, material.Metallic, material.Roughness,
+                PathTrianglePacking.PackCharacterData(desc));
+        }
+
         float samplingRoughness = Math.Clamp(desc.PrimaryRoughness, 0.1f, 1f);
         Float4 baseEval = PathBsdf.Evaluate(n, v, l, color, material.Metallic, samplingRoughness);
         if (baseEval.w <= 0f)
@@ -80,7 +86,7 @@ internal static class CharacterPathBsdf
             _ => CharacterLobes.EvaluateCharacterOrPrincipledResponse(
                 n, tangent, bitangent, v, l, color,
                 material.Metallic, material.Roughness,
-                new Float4(desc.BlendWeight, desc.ThicknessMeters, 420f, -(float)desc.Kind),
+                new Float4(1f, desc.ThicknessMeters, desc.FilmNm, -(float)desc.Kind),
                 new Float4(desc.SubsurfaceScatterColor.X, desc.SubsurfaceScatterColor.Y, desc.SubsurfaceScatterColor.Z, desc.SubsurfaceStrength),
                 new Float4(desc.SecondaryRoughness, desc.SecondaryLobeWeight, desc.TransmissionStrength, 1.25f),
                 new Float4(desc.SubsurfaceRadiusMillimeters.X, desc.SubsurfaceRadiusMillimeters.Y, desc.SubsurfaceRadiusMillimeters.Z, 0f),
@@ -102,6 +108,11 @@ internal static class CharacterPathBsdf
         float u,
         float w)
     {
+        if (material.CharacterSurface is { } surface && UsesPackedPhysicalResponse(surface.Kind))
+        {
+            return PathBsdf.SampleCharacter(n, v, color, material.Metallic, material.Roughness,
+                PathTrianglePacking.PackCharacterData(surface), select, u, w);
+        }
         float roughness = material.CharacterSurface is CharacterSurfaceTransportDescriptor desc &&
                           desc.Kind != CharacterSurfaceKind.Standard &&
                           desc.BlendWeight > 0f
@@ -109,6 +120,10 @@ internal static class CharacterPathBsdf
             : material.Roughness;
         return PathBsdf.Sample(n, v, color, material.Metallic, roughness, select, u, w);
     }
+
+    private static bool UsesPackedPhysicalResponse(CharacterSurfaceKind kind) =>
+        kind is CharacterSurfaceKind.Layered or CharacterSurfaceKind.Clearcoat or CharacterSurfaceKind.Anisotropic
+            or CharacterSurfaceKind.Iridescence or CharacterSurfaceKind.ThinTransmission;
 
     private static Float3 BuildStableTangent(Float3 n)
     {

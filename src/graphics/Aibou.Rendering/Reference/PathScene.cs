@@ -1,4 +1,5 @@
 using System.Numerics;
+using Aibou.Rendering.Materials;
 using Aibou.Rendering.Rays;
 
 namespace Aibou.Rendering.Reference;
@@ -47,6 +48,14 @@ public sealed class PathScene
                 throw new ArgumentException($"Missing path material {triangle.Surface.MaterialId}.", nameof(materials));
             }
 
+            if (material.CharacterSurface is { Kind: CharacterSurfaceKind.Layered or CharacterSurfaceKind.Anisotropic } surface)
+            {
+                // The compact GPU triangle has no tangent stream. Express the mean brush direction
+                // relative to the shared stable BSDF basis once, before CPU/GPU transport diverges.
+                var profile = surface.PhysicalProfile;
+                profile.Rotation = MathF.IEEERemainder(profile.Rotation + BrushRotation(triangle), MathF.PI);
+                material = material with { CharacterSurface = surface with { PhysicalProfile = profile } };
+            }
             _materials[i] = material;
             if (material.Emission != Vector3.Zero)
             {
@@ -91,6 +100,15 @@ public sealed class PathScene
             hash.Add(material.Metallic);
             hash.Add(material.Roughness);
             hash.Add(material.Emission);
+            if (material.CharacterSurface is { } descriptor)
+            {
+                var packed = PathTrianglePacking.PackCharacterData(descriptor);
+                hash.Add(packed.x);
+                hash.Add(packed.y);
+                hash.Add(packed.z);
+                hash.Add(packed.w);
+                hash.Add(descriptor.IndirectScale);
+            }
         }
 
         _emitters = emitters.ToArray();
@@ -107,6 +125,20 @@ public sealed class PathScene
     internal ReadOnlySpan<int> Emitters => _emitters;
     internal int IndexOf(uint instanceId, uint primitiveIndex) => _indices[(instanceId, primitiveIndex)];
     internal PathMaterial Material(int triangleIndex) => _materials[triangleIndex];
+
+    private static float BrushRotation(in RayTriangle triangle)
+    {
+        Vector3 normal = triangle.A.Normal + triangle.B.Normal + triangle.C.Normal;
+        if (normal.LengthSquared() < 1e-8f)
+        {
+            return 0f;
+        }
+        normal = Vector3.Normalize(normal);
+        Vector3 axis = Vector3.Normalize(Vector3.Cross(MathF.Abs(normal.Y) < 0.99f ? Vector3.UnitY : Vector3.UnitX, normal));
+        Vector4 sum = triangle.A.Tangent + triangle.B.Tangent + triangle.C.Tangent;
+        Vector3 tangent = new(sum.X, sum.Y, sum.Z);
+        return MathF.Atan2(Vector3.Dot(tangent, Vector3.Cross(normal, axis)), Vector3.Dot(tangent, axis));
+    }
 
     private static void ValidateColor(Vector3 color, float limit)
     {

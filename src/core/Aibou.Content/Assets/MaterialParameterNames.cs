@@ -161,7 +161,7 @@ public static class MaterialParameterNames
 
     /// <summary>
     /// Principled/character material response mode scalar (0 standard, 1 coat, 2 fabric, 3 anisotropy, 4 thin transmission,
-    /// 5 iridescence, 6 skin, 7 eye/cornea, 8 hair/fiber, 9 stylized ramp).
+    /// 5 iridescence, 6 skin, 7 eye/cornea, 8 hair/fiber, 9 stylized ramp, 11 layered physical).
     /// </summary>
     public const string PrincipledMode = "principledMode";
 
@@ -179,6 +179,27 @@ public static class MaterialParameterNames
     /// Thin-film thickness in nanometres for iridescence, in [0, 2000].
     /// </summary>
     public const string PrincipledFilmNm = "principledFilmNm";
+
+    /// <summary>Layered coat weight.</summary>
+    public const string PhysicalCoat = "physicalCoat";
+    /// <summary>Layered coat roughness.</summary>
+    public const string PhysicalCoatRoughness = "physicalCoatRoughness";
+    /// <summary>Layered coat IOR.</summary>
+    public const string PhysicalCoatIor = "physicalCoatIor";
+    /// <summary>Signed substrate anisotropy.</summary>
+    public const string PhysicalAnisotropy = "physicalAnisotropy";
+    /// <summary>Tangent rotation in radians.</summary>
+    public const string PhysicalRotation = "physicalRotation";
+    /// <summary>Charlie sheen weight.</summary>
+    public const string PhysicalSheen = "physicalSheen";
+    /// <summary>Dielectric transmission fraction.</summary>
+    public const string PhysicalTransmission = "physicalTransmission";
+    /// <summary>RGB attenuation coefficient per metre.</summary>
+    public const string PhysicalAbsorption = "physicalAbsorption";
+    /// <summary>Interference weight.</summary>
+    public const string PhysicalIridescence = "physicalIridescence";
+    /// <summary>Thin film IOR.</summary>
+    public const string PhysicalFilmIor = "physicalFilmIor";
 
     /// <summary>
     /// Skin diffusion profile preset scalar: 0 custom/default, 1 caucasian, 2 warm, 3 deep, 4 stylized.

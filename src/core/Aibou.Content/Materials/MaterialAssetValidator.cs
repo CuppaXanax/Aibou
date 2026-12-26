@@ -124,6 +124,11 @@ public static class MaterialAssetValidator
                 {
                     throw new InvalidDataException($"Material field 'vectors.{name}' must have 4 elements.");
                 }
+                if (string.Equals(name, MaterialParameterNames.PhysicalAbsorption, StringComparison.OrdinalIgnoreCase) &&
+                    value.Any(x => !float.IsFinite(x) || x is < 0f or > 10000f))
+                {
+                    throw new InvalidDataException($"Material field 'vectors.{name}' requires finite coefficients in [0, 10000].");
+                }
             }
         }
 
@@ -133,8 +138,17 @@ public static class MaterialAssetValidator
                 "0 (lit), 1 (unlit), 2 (subsurface) or 3 (subsurface profile)");
             ValidateModeScalar(dto.Scalars, MaterialParameterNames.SubsurfaceProfile, 3,
                 "0 (skin), 1 (wax), 2 (jade) or 3 (fur)");
-            ValidateModeScalar(dto.Scalars, MaterialParameterNames.PrincipledMode, 9,
-                "an integer in 0..9");
+            ValidateModeScalar(dto.Scalars, MaterialParameterNames.PrincipledMode, 11,
+                "an integer in 0..9 or 11", excluded: 10);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.PhysicalCoat, 0f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.PhysicalCoatRoughness, 0.04f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.PhysicalCoatIor, 1f, 3f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.PhysicalAnisotropy, -0.99f, 0.99f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.PhysicalRotation, -MathF.Tau, MathF.Tau);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.PhysicalSheen, 0f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.PhysicalTransmission, 0f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.PhysicalIridescence, 0f, 1f);
+            ValidateRangeScalar(dto.Scalars, MaterialParameterNames.PhysicalFilmIor, 1f, 3f);
             ValidateModeScalar(dto.Scalars, MaterialParameterNames.SkinProfile, 4,
                 "0 (default), 1 (caucasian), 2 (warm), 3 (deep) or 4 (stylized)");
             ValidateRangeScalar(dto.Scalars, MaterialParameterNames.PrincipledWeight, 0f, 1f);
@@ -179,12 +193,12 @@ public static class MaterialAssetValidator
         }
     }
 
-    private static void ValidateModeScalar(Dictionary<string, float> scalars, string name, int max, string allowed)
+    private static void ValidateModeScalar(Dictionary<string, float> scalars, string name, int max, string allowed, int excluded = -1)
     {
         foreach (var (key, value) in scalars)
         {
             if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase) &&
-                (value < 0f || value > max || value != MathF.Floor(value)))
+                (value < 0f || value > max || value == excluded || value != MathF.Floor(value)))
             {
                 throw new InvalidDataException($"Material field 'scalars.{name}' must be {allowed}, but was {value}.");
             }

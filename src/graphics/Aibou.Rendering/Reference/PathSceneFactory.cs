@@ -198,6 +198,7 @@ public static class PathSceneFactory
     }
 
     private static bool IsSupportedVectorParameter(string key) =>
+        string.Equals(key, MaterialParameterNames.PhysicalAbsorption, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(key, MaterialParameterNames.BaseColor, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(key, MaterialParameterNames.Emissive, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(key, MaterialParameterNames.SkinDiffusionRadius, StringComparison.OrdinalIgnoreCase) ||
@@ -209,6 +210,15 @@ public static class PathSceneFactory
         string.Equals(key, MaterialParameterNames.CharacterShadowTint, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSupportedScalarParameter(string key) =>
+        string.Equals(key, MaterialParameterNames.PhysicalCoat, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.PhysicalCoatRoughness, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.PhysicalCoatIor, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.PhysicalRotation, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.PhysicalAnisotropy, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.PhysicalSheen, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.PhysicalTransmission, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.PhysicalIridescence, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(key, MaterialParameterNames.PhysicalFilmIor, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(key, MaterialParameterNames.Metallic, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(key, MaterialParameterNames.Roughness, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(key, MaterialParameterNames.EmissiveStrength, StringComparison.OrdinalIgnoreCase) ||

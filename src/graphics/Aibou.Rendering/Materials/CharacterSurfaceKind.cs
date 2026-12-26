@@ -1,6 +1,8 @@
 namespace Aibou.Rendering.Materials;
 
 /// <summary>Identifies the principled/character surface response family for transport and reference consumers.</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1027:Mark enums with FlagsAttribute",
+    Justification = "Mutually exclusive shader tags. Value 10 is reserved for water.")]
 public enum CharacterSurfaceKind : byte
 {
     /// <summary>Standard metallic-roughness diffuse and GGX.</summary>
@@ -31,5 +33,8 @@ public enum CharacterSurfaceKind : byte
     HairFiber = 8,
 
     /// <summary>Stylized two-tone ramp with silhouette coverage.</summary>
-    StylizedRamp = 9
+    StylizedRamp = 9,
+
+    /// <summary>Coated, anisotropic substrate with sheen, thin transmission and thin-film interference.</summary>
+    Layered = 11
 }

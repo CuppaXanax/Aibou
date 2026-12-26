@@ -645,6 +645,10 @@ internal sealed class FrameObjectUploader : IDisposable
                 obj.HairSpecColor = new Vector4(material.HairSpecColor, material.OutlineLightingMix);
                 obj.OutlineColor = material.OutlineColor is Vector3 outline
                     ? new Vector4(outline, 1f) : Vector4.Zero;
+                if (material.PrincipledMode == CharacterSurfaceKind.Layered)
+                {
+                    PackCharacterPbrObjectData(ref obj, material, default);
+                }
             }
             obj.HeadForward = new Vector4(
                 Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, instance.WorldMatrix)), 0f);
@@ -752,6 +756,15 @@ internal sealed class FrameObjectUploader : IDisposable
 
         switch (matInst.PrincipledMode)
         {
+            case CharacterSurfaceKind.Layered:
+            {
+                PhysicalMaterialProfile p = matInst.PhysicalProfile;
+                obj.ToonSubsurfaceColor = new Vector4(p.Absorption, p.FilmIor);
+                obj.ToonSubsurfaceParams = new Vector4(p.Coat, p.CoatRoughness, p.CoatIor, p.Anisotropy);
+                obj.DepthRimParams = new Vector4(p.Rotation, p.Transmission, p.Iridescence, p.Sheen);
+                obj.FaceLightDirection = new Vector4(p.SheenColor, p.SheenRoughness);
+                break;
+            }
             case CharacterSurfaceKind.Skin:
             {
                 SkinDiffusionProfile skin = matInst.SkinProfile.Sanitized();

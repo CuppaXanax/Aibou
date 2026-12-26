@@ -1,4 +1,6 @@
 using System.Numerics;
+using Aibou.Content.Assets;
+using Aibou.Rendering.Materials;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
 using Xunit;
@@ -10,6 +12,35 @@ public sealed class PathTransportTests
     private const float SoftboxWidth = 2f;
     private const float SoftboxHeight = 1.4f;
     private const float SoftboxZ = 2f;
+
+    [Fact]
+    public void LayeredSheet_TransportsBacklitEmitterAndInvalidatesFilmAfterAbsorptionEdit()
+    {
+        RayTriangle[] triangles =
+        [
+            CreateTriangle(1, 1, new(-2, -2, 0), new(2, -2, 0), new(0, 2, 0), Vector3.UnitZ),
+            CreateTriangle(2, 2, new(-1, -1, -1), new(1, -1, -1), new(0, 1, -1), Vector3.UnitZ)
+        ];
+        PathScene Scene(float absorption)
+        {
+            var asset = new AibouMaterial { Name = "Sheet" };
+            var layers = PhysicalMaterialProfile.Default with
+            {
+                Transmission = 1f, Absorption = new Vector3(0f, absorption, 0f)
+            };
+            layers.ApplyTo(asset);
+            PathMaterial receiver = new(1, Vector3.One) { CharacterSurface = CharacterSurfaceTransportDescriptor.FromMaterial(asset) };
+            return new PathScene(triangles, [receiver, new PathMaterial(2, Vector3.Zero, Emission: Vector3.One)], Vector3.Zero);
+        }
+
+        PathScene clear = Scene(0f);
+        PathScene dyed = Scene(2f);
+        Assert.NotEqual(clear.Fingerprint, dyed.Fingerprint);
+        using var integrator = new CpuPathIntegrator(dyed);
+        Vector3 radiance = integrator.Trace(CreatePrimaryRay(), 42u, 1);
+        Assert.True(radiance.X > 0f);
+        Assert.InRange(radiance.Y / radiance.X, 0.13f, 0.14f);
+    }
 
     [Fact]
     public void ReceiverMaskAndSampledSoftboxAreIndependent()

@@ -120,7 +120,7 @@ internal sealed class CpuPathIntegrator : IDisposable
                 Random(seed, bounce, 4),
                 Random(seed, bounce, 5));
             Vector3 outgoing = new(sampled.x, sampled.y, sampled.z);
-            if (!TryNormalize(outgoing, out outgoing) || Vector3.Dot(normal, outgoing) <= 0f)
+            if (!TryNormalize(outgoing, out outgoing))
             {
                 break;
             }
@@ -131,7 +131,7 @@ internal sealed class CpuPathIntegrator : IDisposable
                 ToFloat3(outgoing),
                 ToFloat3(color),
                 in material);
-            float cosine = MathF.Max(0f, Vector3.Dot(normal, outgoing));
+            float cosine = MathF.Abs(Vector3.Dot(normal, outgoing));
             if (!(bsdf.w > 0f) || !float.IsFinite(bsdf.w) || cosine <= 0f)
             {
                 break;
@@ -154,7 +154,7 @@ internal sealed class CpuPathIntegrator : IDisposable
             previousBsdfPdf = bsdf.w;
 
             ray = new RaySegment(
-                hit.Position + normal * SurfaceBias,
+                hit.Position + normal * MathF.CopySign(SurfaceBias, Vector3.Dot(normal, outgoing)),
                 outgoing,
                 SurfaceBias,
                 float.MaxValue);
@@ -222,6 +222,10 @@ internal sealed class CpuPathIntegrator : IDisposable
         }
 
         float cosineSurface = Vector3.Dot(normal, direction);
+        if (material.CharacterSurface?.Kind is Materials.CharacterSurfaceKind.ThinTransmission or Materials.CharacterSurfaceKind.Layered)
+        {
+            cosineSurface = MathF.Abs(cosineSurface);
+        }
         if (cosineSurface <= 0f)
         {
             return;

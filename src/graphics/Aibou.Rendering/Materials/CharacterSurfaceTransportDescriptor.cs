@@ -28,6 +28,12 @@ public readonly record struct CharacterSurfaceTransportDescriptor(
     float IrisDepth,
     float LimbusDarkening)
 {
+    /// <summary>Layered physical response for transport integrators.</summary>
+    public PhysicalMaterialProfile PhysicalProfile { get; init; } = PhysicalMaterialProfile.Default;
+
+    /// <summary>Film thickness in nanometres.</summary>
+    public float FilmNm { get; init; } = 420f;
+
     /// <summary>Builds a transport descriptor from an authored <see cref="AibouMaterial"/>.</summary>
     public static CharacterSurfaceTransportDescriptor FromMaterial(AibouMaterial material)
     {
@@ -37,7 +43,7 @@ public readonly record struct CharacterSurfaceTransportDescriptor(
         float metallic = Math.Clamp(material.GetScalar(MaterialParameterNames.Metallic), 0f, 1f);
         float roughness = Math.Clamp(material.GetScalar(MaterialParameterNames.Roughness, 0.8f), 0.04f, 1f);
         int rawMode = (int)MathF.Floor(material.GetScalar(MaterialParameterNames.PrincipledMode));
-        CharacterSurfaceKind kind = rawMode is >= 0 and <= 9
+        CharacterSurfaceKind kind = rawMode is >= 0 and <= 9 or 11
             ? (CharacterSurfaceKind)rawMode
             : CharacterSurfaceKind.Standard;
         float weight = Math.Clamp(material.GetScalar(MaterialParameterNames.PrincipledWeight, 1f), 0f, 1f);
@@ -70,6 +76,10 @@ public readonly record struct CharacterSurfaceTransportDescriptor(
                 CorneaIor: 1.5f,
                 IrisDepth: 0f,
                 LimbusDarkening: 0f)
+            {
+                PhysicalProfile = PhysicalMaterialProfile.FromMaterial(material),
+                FilmNm = material.GetScalar(MaterialParameterNames.PrincipledFilmNm, 420f)
+            }
         };
     }
 
@@ -110,6 +120,10 @@ public readonly record struct CharacterSurfaceTransportDescriptor(
                 CorneaIor: 1.5f,
                 IrisDepth: 0f,
                 LimbusDarkening: 0f)
+            {
+                PhysicalProfile = instance.PhysicalProfile,
+                FilmNm = instance.PrincipledFilmNm
+            }
         };
     }
 

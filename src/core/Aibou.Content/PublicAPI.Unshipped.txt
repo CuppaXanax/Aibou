@@ -1183,6 +1183,34 @@ const Aibou.Content.Assets.MaterialParameterNames.HairSecondaryTint = "hairSecon
 const Aibou.Content.Assets.MaterialParameterNames.HairSelfShadowStrength = "hairSelfShadowStrength" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.HairTransmission = "hairTransmission" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.PrincipledFilmNm = "principledFilmNm" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PhysicalCoat = "physicalCoat" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PhysicalCoatIor = "physicalCoatIor" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PhysicalCoatRoughness = "physicalCoatRoughness" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PhysicalAnisotropy = "physicalAnisotropy" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PhysicalRotation = "physicalRotation" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PhysicalSheen = "physicalSheen" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PhysicalTransmission = "physicalTransmission" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PhysicalAbsorption = "physicalAbsorption" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PhysicalIridescence = "physicalIridescence" -> string!
+const Aibou.Content.Assets.MaterialParameterNames.PhysicalFilmIor = "physicalFilmIor" -> string!
+Aibou.Content.Assets.PhysicalMaterialProfile
+Aibou.Content.Assets.PhysicalMaterialProfile.PhysicalMaterialProfile() -> void
+Aibou.Content.Assets.PhysicalMaterialProfile.ApplyTo(Aibou.Content.Assets.AibouMaterial! material, float weight = 1) -> void
+Aibou.Content.Assets.PhysicalMaterialProfile.Sanitized() -> Aibou.Content.Assets.PhysicalMaterialProfile
+static Aibou.Content.Assets.PhysicalMaterialProfile.Default.get -> Aibou.Content.Assets.PhysicalMaterialProfile
+static Aibou.Content.Assets.PhysicalMaterialProfile.FromMaterial(Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Content.Assets.PhysicalMaterialProfile
+Aibou.Content.Assets.PhysicalMaterialProfile.Coat -> float
+Aibou.Content.Assets.PhysicalMaterialProfile.CoatRoughness -> float
+Aibou.Content.Assets.PhysicalMaterialProfile.CoatIor -> float
+Aibou.Content.Assets.PhysicalMaterialProfile.Anisotropy -> float
+Aibou.Content.Assets.PhysicalMaterialProfile.Rotation -> float
+Aibou.Content.Assets.PhysicalMaterialProfile.Sheen -> float
+Aibou.Content.Assets.PhysicalMaterialProfile.SheenColor -> System.Numerics.Vector3
+Aibou.Content.Assets.PhysicalMaterialProfile.SheenRoughness -> float
+Aibou.Content.Assets.PhysicalMaterialProfile.Transmission -> float
+Aibou.Content.Assets.PhysicalMaterialProfile.Absorption -> System.Numerics.Vector3
+Aibou.Content.Assets.PhysicalMaterialProfile.Iridescence -> float
+Aibou.Content.Assets.PhysicalMaterialProfile.FilmIor -> float
 const Aibou.Content.Assets.MaterialParameterNames.PrincipledMode = "principledMode" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.PrincipledThickness = "principledThickness" -> string!
 const Aibou.Content.Assets.MaterialParameterNames.PrincipledWeight = "principledWeight" -> string!

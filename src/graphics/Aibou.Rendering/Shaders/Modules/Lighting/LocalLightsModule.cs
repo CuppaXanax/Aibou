@@ -116,13 +116,17 @@ internal static partial class LocalLightsModule
         Float3 baseColor,
         float metallic,
         float roughness,
-        bool useLightEvaluator,
+        Float4 layerMask,
         uint objectIndex)
     {
-        Float3 baseResponse = useLightEvaluator
-            ? EvaluatePbrLight(n, v, l, baseColor, metallic, roughness)
-            : EvaluateBrdf(n, v, l, baseColor, metallic, roughness);
+        Float3 baseResponse = EvaluatePbrLight(n, v, l, baseColor, metallic, roughness);
         Float4 profile = objectData[objectIndex].ToonSubsurfaceProfile;
+        if (profile.w == -11.0f)
+        {
+            return PrincipledLobes.LayeredResponse(n, tangent, v, l, baseColor, metallic, roughness, profile,
+                objectData[objectIndex].ToonSubsurfaceColor, objectData[objectIndex].ToonSubsurfaceParams,
+                objectData[objectIndex].DepthRimParams, objectData[objectIndex].FaceLightDirection, layerMask, baseResponse);
+        }
         if (profile.w >= 0.0f || profile.w <= -10.0f || profile.x <= 0.0f)
         {
             return baseResponse;
@@ -315,6 +319,7 @@ internal static partial class LocalLightsModule
         Float3 baseColor,
         float metallic,
         float roughness,
+        Float4 layerMask,
         uint objectIndex)
     {
         if (!LightLinkModule.ReceivesLocalLight(light.Controls.x) &&
@@ -342,7 +347,7 @@ internal static partial class LocalLightsModule
             float emitterFacing = Dot(Normalize(light.DirectionAndType.xyz), -lLoc);
             att *= light.DirectionAndType.w == 7.0f ? Abs(emitterFacing) : Max(emitterFacing, 0.0f);
             att *= SampleAreaLightShadow(light, worldPos, n, lLoc);
-            Float3 areaResp = EvaluateCharacterPbrSample(n, tangent, v, lLoc, baseColor, metallic, roughness, true, objectIndex);
+            Float3 areaResp = EvaluateCharacterPbrSample(n, tangent, v, lLoc, baseColor, metallic, roughness, layerMask, objectIndex);
             return areaResp * light.ColorAndIntensity.xyz * light.ColorAndIntensity.w * att;
         }
 
@@ -362,7 +367,7 @@ internal static partial class LocalLightsModule
 
         Float3 radiance = light.ColorAndIntensity.xyz * light.ColorAndIntensity.w * att *
             LightProfileModule.SampleLightProfile(light, lLoc);
-        Float3 response = EvaluateCharacterPbrSample(n, tangent, v, lLoc, baseColor, metallic, roughness, true, objectIndex);
+        Float3 response = EvaluateCharacterPbrSample(n, tangent, v, lLoc, baseColor, metallic, roughness, layerMask, objectIndex);
         return response * radiance;
     }
 
@@ -378,10 +383,11 @@ internal static partial class LocalLightsModule
         Float3 baseColor,
         float metallic,
         float roughness,
+        Float4 layerMask,
         uint objectIndex)
     {
         Float4 profile = objectData[objectIndex].ToonSubsurfaceProfile;
-        if (profile.w >= 0.0f || profile.w <= -10.0f || profile.x <= 0.0f)
+        if (profile.w >= 0.0f || profile.w == -10.0f || profile.x <= 0.0f)
         {
             return EvaluateLocalLights(worldPos, n, v, baseColor, metallic, roughness, objectIndex);
         }
@@ -403,7 +409,7 @@ internal static partial class LocalLightsModule
             {
                 uint li = ReadPackedLightIndex(grid.x, i);
                 accum += EvaluateSingleLocalLightCharacter(
-                    localLights[li], worldPos, n, tangent, v, baseColor, metallic, roughness, objectIndex);
+                    localLights[li], worldPos, n, tangent, v, baseColor, metallic, roughness, layerMask, objectIndex);
             }
 
             return accum;
@@ -413,7 +419,7 @@ internal static partial class LocalLightsModule
         for (uint li = 0u; li < localCount; li++)
         {
             accum += EvaluateSingleLocalLightCharacter(
-                localLights[li], worldPos, n, tangent, v, baseColor, metallic, roughness, objectIndex);
+                localLights[li], worldPos, n, tangent, v, baseColor, metallic, roughness, layerMask, objectIndex);
         }
 
         return accum;

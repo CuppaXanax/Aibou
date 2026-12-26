@@ -2459,6 +2459,13 @@ Aibou.Rendering.Materials.CharacterSurfaceKind.Iridescence = 5 -> Aibou.Renderin
 Aibou.Rendering.Materials.CharacterSurfaceKind.Skin = 6 -> Aibou.Rendering.Materials.CharacterSurfaceKind
 Aibou.Rendering.Materials.CharacterSurfaceKind.Standard = 0 -> Aibou.Rendering.Materials.CharacterSurfaceKind
 Aibou.Rendering.Materials.CharacterSurfaceKind.StylizedRamp = 9 -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.CharacterSurfaceKind.Layered = 11 -> Aibou.Rendering.Materials.CharacterSurfaceKind
+Aibou.Rendering.Materials.MaterialInstance.PhysicalProfile.get -> Aibou.Content.Assets.PhysicalMaterialProfile
+Aibou.Rendering.Materials.MaterialInstance.PhysicalProfile.set -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.PhysicalProfile.get -> Aibou.Content.Assets.PhysicalMaterialProfile
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.PhysicalProfile.init -> void
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.FilmNm.get -> float
+Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.FilmNm.init -> void
 Aibou.Rendering.Materials.CharacterSurfaceKind.ThinTransmission = 4 -> Aibou.Rendering.Materials.CharacterSurfaceKind
 Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor
 Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor.BaseColor.get -> System.Numerics.Vector3

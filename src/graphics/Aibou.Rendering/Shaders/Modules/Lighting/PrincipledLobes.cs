@@ -11,6 +11,83 @@ internal static partial class PrincipledLobes
     private const float PrincipledPi = 3.14159265f;
     private const float Epsilon = 1e-6f;
 
+    /// <summary>Orthonormal brushing axis with a deterministic fallback for meshes without tangents.</summary>
+    internal static Float3 BrushingAxis(Float3 n, Float3 tangent, float rotation)
+    {
+        Float3 axis = tangent - n * Dot(tangent, n);
+        if (Dot(axis, axis) < Epsilon)
+        {
+            axis = Cross(Abs(n.y) < 0.99f ? new Float3(0.0f, 1.0f, 0.0f) : new Float3(1.0f, 0.0f, 0.0f), n);
+        }
+        axis = Normalize(axis);
+        return axis * Cos(rotation) + Cross(n, axis) * Sin(rotation);
+    }
+
+    internal static float CoatReflectance(float ior, float cosine)
+    {
+        float root = (ior - 1.0f) / (ior + 1.0f);
+        return root * root + (1.0f - root * root) * Pow(1.0f - Saturate(cosine), 5.0f);
+    }
+
+    internal static Float3 FilmReflectance(Float3 f0, float cosine, float ior, float nm, float weight)
+    {
+        if (weight <= 0.0f || nm <= 0.0f)
+        {
+            return f0;
+        }
+        return Lerp(f0, EvaluateIridescence(f0, cosine, ior, nm), weight);
+    }
+
+    /// <summary>
+    /// Reciprocal sheet response. Coat and sheen attenuate the lower lobes on entry and exit.
+    /// Optical contains RGB absorption and film IOR; coat contains weight, roughness, IOR and anisotropy;
+    /// layers contains rotation, transmission, film and sheen. Mask RGBA scales coat, sheen, transmission, film.
+    /// </summary>
+    internal static Float3 LayeredResponse(
+        Float3 n, Float3 tangent, Float3 v, Float3 l, Float3 color, float metallic, float roughness,
+        Float4 profile, Float4 optical, Float4 coat, Float4 layers, Float4 sheen, Float4 mask, Float3 baseResponse)
+    {
+        float coatWeight = coat.x * mask.x;
+        float sheenWeight = layers.w * mask.y;
+        float transmission = layers.y * mask.z;
+        float filmWeight = layers.z * mask.w;
+        float nv = Saturate(Dot(n, v));
+        float nl = Dot(n, l);
+        float mu = Saturate(Abs(nl));
+        float coatPass = (1.0f - coatWeight * CoatReflectance(coat.z, nv)) *
+                     (1.0f - coatWeight * CoatReflectance(coat.z, mu));
+        float sheenLoss = sheenWeight * (0.08f + 0.42f * Pow(1.0f - Min(nv, mu), 4.0f));
+        Float3 response = baseResponse;
+        if (nl < 0.0f)
+        {
+            Float3 tr = EvaluateAbsorption(optical.xyz, profile.y);
+            Float3 fBack = FilmReflectance(new Float3(0.04f), 0.5f * (nv + mu), optical.w, profile.z, filmWeight);
+            tr *= (1.0f - SchlickFresnel(fBack, nv)) * (1.0f - SchlickFresnel(fBack, mu));
+            response = EvaluateTransmission(n, v, l, tr) * (transmission * (1.0f - metallic));
+        }
+        else if (Abs(coat.w) > 0.0f || transmission > 0.0f || (filmWeight > 0.0f && profile.z > 0.0f))
+        {
+            Float3 t = BrushingAxis(n, tangent, layers.x);
+            float vh = Sqrt(Saturate(0.5f * (1.0f + Dot(v, l))));
+            Float3 f0 = FilmReflectance(Lerp(new Float3(0.04f), color, metallic), vh, optical.w, profile.z, filmWeight);
+            Float3 diffuse = (1.0f - SchlickFresnel(f0, vh)) * color *
+                ((1.0f - metallic) * (1.0f - transmission) * mu / PrincipledPi);
+            response = diffuse + EvaluateAnisotropicGgx(n, t, Cross(n, t), v, l, f0, roughness, coat.w);
+        }
+
+        response *= 1.0f - sheenLoss;
+        if (sheenWeight > 0.0f)
+        {
+            response += EvaluateFabric(n, v, l, sheen.xyz, sheenWeight, sheen.w);
+        }
+        response *= coatPass;
+        if (coatWeight > 0.0f)
+        {
+            response += EvaluateCoat(n, v, l, coatWeight, coat.y, coat.z);
+        }
+        return Lerp(baseResponse, response, Saturate(profile.x));
+    }
+
     /// <summary>Evaluates the existing metallic-roughness diffuse/GGX response, including the light-facing cosine.</summary>
     internal static Float3 EvaluateDiffuseGgx(
         Float3 n,
