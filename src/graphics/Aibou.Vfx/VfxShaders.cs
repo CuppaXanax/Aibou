@@ -15,6 +15,19 @@ public static class VfxShaders
     /// <summary>Billboard graphics program for a premultiplied blend pipeline.</summary>
     public static ShaderProgramReference SpritePass => VfxSpriteShader.Pass;
 
+    /// <summary>Generated shader module for camera-facing ribbon and trail strips.</summary>
+    public static GeneratedShaderModule Ribbons => VfxRibbonShader.Module;
+    /// <summary>Graphics program for premultiplied trail rendering.</summary>
+    public static ShaderProgramReference RibbonPass => VfxRibbonShader.Pass;
+    /// <summary>Generated scene-lit indexed mesh particle shader module.</summary>
+    public static GeneratedShaderModule LitMeshParticles => VfxMeshParticleShader.Module;
+    /// <summary>Graphics program for indexed instanced mesh particles.</summary>
+    public static ShaderProgramReference LitMeshParticlePass => VfxMeshParticleShader.Pass;
+    /// <summary>Generated GPU kernel for automatic screen-space scene-depth collision and bounce.</summary>
+    public static GeneratedShaderModule SceneDepthCollision => VfxDepthCollisionShader.Module;
+    /// <summary>Compute program consuming the standard particle pool and NormalDepth bindings.</summary>
+    public static ShaderProgramReference SceneDepthCollisionPass => VfxDepthCollisionShader.Pass;
+
     /// <summary>Gets the generated shader module for GPU-resident VFX diagnostics.</summary>
     public static GeneratedShaderModule DiagnosticsBackground => VfxDiagnosticsBackgroundShader.Module;
     /// <summary>Full-screen grid slice and event/spawn budget graphics program.</summary>

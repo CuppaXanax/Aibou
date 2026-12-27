@@ -81,6 +81,31 @@ public sealed class GpuParticlePool : IDisposable
         _state = target;
     }
 
+    internal void DispatchDepthCollision(IRhiCommandList commands, RhiPipelineHandle pipeline,
+        in VfxDepthCollisionFrame frame, RhiTextureHandle normalDepth)
+    {
+        ObjectDisposedException.ThrowIf(!_buffer.IsValid, this);
+        if (!pipeline.IsValid || !normalDepth.IsValid || frame.DimensionsCount.z == 0)
+        {
+            return;
+        }
+        if (_state != RhiResourceState.ShaderResource)
+        {
+            throw new InvalidOperationException("Dispatch particle simulation before depth collision.");
+        }
+        _memoryBudget?.RecordDispatch(_memoryEstimate, _device.CurrentFrameIndex);
+        commands.ResourceBarrier([RhiResourceBarrier.Transition(_buffer, _state, RhiResourceState.UnorderedAccess)]);
+        commands.SetPipeline(pipeline);
+        VfxDepthCollisionFrame frameCopy = frame;
+        commands.SetShaderConstants(0, 0,
+            MemoryMarshal.Cast<VfxDepthCollisionFrame, uint>(MemoryMarshal.CreateReadOnlySpan(ref frameCopy, 1)));
+        commands.SetShaderBuffer(0, 1, RhiBindingKind.ReadWriteStorageBuffer, _buffer);
+        commands.SetShaderTexture(1, 0, normalDepth);
+        commands.Dispatch((frame.DimensionsCount.z + 63u) / 64u, 1, 1);
+        commands.ResourceBarrier([RhiResourceBarrier.Transition(_buffer, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource)]);
+        _state = RhiResourceState.ShaderResource;
+    }
+
     /// <summary>Run a generated compute pipeline over all slots. May be chained for ordered simulation stages.</summary>
     public void Dispatch(IRhiCommandList commands, RhiPipelineHandle pipeline, VfxFrame frame)
         => Dispatch(commands, pipeline, frame, null);
@@ -88,16 +113,26 @@ public sealed class GpuParticlePool : IDisposable
     /// <summary>Run a compute pipeline over all slots, binding additional data interfaces before dispatch.</summary>
     public void Dispatch(IRhiCommandList commands, RhiPipelineHandle pipeline, VfxFrame frame,
         Action<IRhiCommandList>? bindResources)
+        => Dispatch(commands, pipeline, frame, Count, bindResources);
+
+    /// <summary>Run a compute pipeline over a bounded prefix of slots, binding optional data interfaces.</summary>
+    public void Dispatch(IRhiCommandList commands, RhiPipelineHandle pipeline, VfxFrame frame, uint activeCount,
+        Action<IRhiCommandList>? bindResources = null)
     {
         ObjectDisposedException.ThrowIf(!_buffer.IsValid, this);
+        activeCount = Math.Min(activeCount, Count);
+        if (activeCount == 0)
+        {
+            return;
+        }
         _memoryBudget?.RecordDispatch(_memoryEstimate, _device.CurrentFrameIndex);
-        frame.Count = Count;
+        frame.Count = activeCount;
         commands.ResourceBarrier([RhiResourceBarrier.Transition(_buffer, _state, RhiResourceState.UnorderedAccess)]);
         commands.SetPipeline(pipeline);
         commands.SetShaderConstants(0, 0, MemoryMarshal.Cast<VfxFrame, uint>(MemoryMarshal.CreateReadOnlySpan(ref frame, 1)));
         commands.SetShaderBuffer(0, 1, RhiBindingKind.ReadWriteStorageBuffer, _buffer);
         bindResources?.Invoke(commands);
-        commands.Dispatch((Count + 63u) / 64u, 1, 1);
+        commands.Dispatch((activeCount + 63u) / 64u, 1, 1);
         commands.ResourceBarrier([RhiResourceBarrier.Transition(_buffer, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource)]);
         _state = RhiResourceState.ShaderResource;
     }
@@ -116,7 +151,7 @@ public sealed class GpuParticlePool : IDisposable
 
     /// <summary>Draw rotated sprites after dispatch with the caller's targets and viewport. Size is pixel diameter.</summary>
     public void DrawSprites(IRhiCommandList commands, RhiPipelineHandle pipeline, in Matrix4x4 viewProjection,
-        uint width, uint height, float aspect = 1f)
+        uint width, uint height, float aspect = 1f, uint activeCount = uint.MaxValue, VfxSceneLighting? sceneLighting = null)
     {
         ObjectDisposedException.ThrowIf(!_buffer.IsValid, this);
         ArgumentOutOfRangeException.ThrowIfZero(width);
@@ -137,8 +172,32 @@ public sealed class GpuParticlePool : IDisposable
         commands.SetPipeline(pipeline);
         VfxSpriteShader.Bindings.SetView(commands, in view);
         VfxSpriteShader.Bindings.SetPoints(commands, _buffer);
-        commands.DrawInstanced(3, Count);
+        VfxSceneLighting scene = sceneLighting ?? new VfxSceneLighting { Ambient = Vector3.One };
+        var lights = new VfxSpriteShader.Lighting
+        {
+            SunDirection = Pack(scene.SunDirection),
+            SunColor = Pack(scene.SunColor),
+            Ambient = Pack(scene.Ambient),
+            PointPositionRange0 = PackPosition(scene.Point0),
+            PointColor0 = PackColor(scene.Point0),
+            PointPositionRange1 = PackPosition(scene.Point1),
+            PointColor1 = PackColor(scene.Point1),
+            PointPositionRange2 = PackPosition(scene.Point2),
+            PointColor2 = PackColor(scene.Point2),
+            PointPositionRange3 = PackPosition(scene.Point3),
+            PointColor3 = PackColor(scene.Point3)
+        };
+        VfxSpriteShader.Bindings.SetLights(commands, in lights);
+        commands.DrawInstanced(3, Math.Min(activeCount, Count));
     }
+
+    private static Float4 Pack(Vector3 value) => new(new Float3(value.X, value.Y, value.Z), 0f);
+
+    private static Float4 PackPosition(VfxPointLightData light) =>
+        new(new Float3(light.Position.X, light.Position.Y, light.Position.Z), light.Range);
+
+    private static Float4 PackColor(VfxPointLightData light) =>
+        new(new Float3(light.Color.X, light.Color.Y, light.Color.Z), 1f);
 
     /// <summary>Release after all recorded work using the pool has completed.</summary>
     public void Dispose()

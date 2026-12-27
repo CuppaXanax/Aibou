@@ -15,7 +15,7 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
     private readonly int[] _burstCyclesEmitted;
     private readonly VfxEffectInstance? _owner;
     private readonly EmitterPlan? _plan;
-    private readonly uint _seed;
+    private uint _seed;
     private uint _rngState;
     private float _emissionAccumulator;
 
@@ -90,7 +90,14 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
         StepCore(deltaTime, onEvent);
     }
 
-    internal void StepCore(float deltaTime, Action<VfxParticleEvent>? onEvent)
+    /// <summary>Advances simulation while scaling only continuous emission for the selected LOD tier.</summary>
+    public void Step(float deltaTime, float emissionRateScale, Action<VfxParticleEvent>? onEvent = null)
+    {
+        EnsureStandalone();
+        StepCore(deltaTime, onEvent, emissionRateScale);
+    }
+
+    internal void StepCore(float deltaTime, Action<VfxParticleEvent>? onEvent, float emissionRateScale = 1f)
     {
         if (deltaTime <= 0f || !float.IsFinite(deltaTime))
         {
@@ -101,7 +108,7 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
 
         if (IsPlaying)
         {
-            EmitForStep(deltaTime, onEvent);
+            EmitForStep(deltaTime, onEvent, Math.Clamp(float.IsFinite(emissionRateScale) ? emissionRateScale : 0f, 0f, 1f));
         }
     }
 
@@ -145,16 +152,69 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
     /// </summary>
     public void Reset()
     {
-        if (_owner is not null)
-        {
-            _rngState = _seed;
-        }
+        _rngState = _seed;
 
         Array.Clear(_particles, 0, ActiveCount);
         ActiveCount = 0;
         ElapsedTime = 0f;
         _emissionAccumulator = 0f;
         Array.Clear(_burstCyclesEmitted, 0, _burstCyclesEmitted.Length);
+    }
+
+    /// <summary>Restarts this emitter with a specific deterministic random seed.</summary>
+    public void Reset(uint seed)
+    {
+        EnsureStandalone();
+        _seed = seed == 0u ? 0x9E3779B9u : seed;
+        Reset();
+    }
+
+    internal void ResetSeed(uint seed)
+    {
+        _seed = seed == 0u ? 0x9E3779B9u : seed;
+        Reset();
+    }
+
+    /// <summary>Pre-rolls this emitter from its seed using a fixed integration step.</summary>
+    public void Warmup(float seconds, float fixedStep)
+    {
+        EnsureStandalone();
+        ValidateTimeline(seconds, fixedStep);
+        Reset();
+        int steps = (int)MathF.Floor(seconds / fixedStep + 1e-6f);
+        for (int i = 0; i < steps; i++)
+        {
+            StepCore(fixedStep, null);
+        }
+    }
+
+    /// <summary>Deterministically replays this emitter from its seed to the requested time.</summary>
+    public void ScrubTo(double targetTime, float fixedStep)
+    {
+        EnsureStandalone();
+        if (!double.IsFinite(targetTime) || targetTime < 0d)
+        {
+            throw new ArgumentOutOfRangeException(nameof(targetTime));
+        }
+        ValidateTimeline((float)Math.Min(targetTime, float.MaxValue), fixedStep);
+        Reset();
+        long steps = (long)Math.Floor(targetTime / fixedStep + 1e-6d);
+        for (long i = 0; i < steps; i++)
+        {
+            StepCore(fixedStep, null);
+        }
+    }
+
+    private static void ValidateTimeline(float seconds, float fixedStep)
+    {
+        if (!float.IsFinite(seconds) || seconds < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(seconds));
+        }
+        if (!float.IsFinite(fixedStep) || fixedStep <= 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(fixedStep));
+        }
     }
 
     /// <summary>
@@ -289,7 +349,7 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
         }
     }
 
-    private void EmitForStep(float deltaTime, Action<VfxParticleEvent>? onEvent)
+    private void EmitForStep(float deltaTime, Action<VfxParticleEvent>? onEvent, float emissionRateScale)
     {
         float duration = Descriptor.Duration;
         float prevTime = ElapsedTime;
@@ -326,6 +386,7 @@ public sealed class ParticleEmitter : IWorldOriginShiftListener
         ElapsedTime = nextTime;
 
         float rate = _plan?.Rate is { } parameter ? _owner!.Get(parameter) : Descriptor.EmissionRate;
+        rate *= emissionRateScale;
         if (float.IsFinite(rate) && rate > 0f && emitDt > 0f)
         {
             _emissionAccumulator += rate * emitDt;

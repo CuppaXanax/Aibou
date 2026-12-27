@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using Aibou.Animation.Curves;
 using Aibou.Core.Math;
+using Aibou.Rendering;
 using Aibou.Shaders;
 using Aibou.Vfx;
 using Xunit;
@@ -293,6 +294,107 @@ public sealed class VfxTests
         trail.Update(1.0f);
         Assert.Equal(0, trail.PointCount);
     }
+
+        [Fact]
+        public void RibbonTrail_UvTilingAndAlphaFadeFollowTrailDistanceAndAge()
+        {
+            var trail = new RibbonTrail(capacity: 4, lifetimeSeconds: 2f, baseWidth: 1f)
+            {
+                UvTileLength = 2f,
+                FadeAlphaOverLifetime = true,
+                BaseColor = Vector4.One
+            };
+            trail.PushPoint(Vector3.Zero, 0f);
+            trail.PushPoint(new Vector3(2f, 0f, 0f), 1f);
+            Span<RibbonVertex> vertices = stackalloc RibbonVertex[8];
+            Span<uint> indices = stackalloc uint[18];
+            trail.BuildMesh(new Vector3(0f, 0f, 4f), vertices, indices, out int vertexCount, out _);
+
+            Assert.Equal(4, vertexCount);
+            Assert.Equal(0f, vertices[0].Uv.X);
+            Assert.Equal(1f, vertices[2].Uv.X);
+            Assert.Equal(0.5f, vertices[2].Color.W, precision: 4);
+        }
+
+        [Fact]
+        public void VfxScalability_CullsByRangeAndSelectsDistanceTier()
+        {
+            var scalability = new VfxEmitterScalability
+            {
+                Center = Vector3.Zero,
+                Radius = 0.5f,
+                MaxDrawDistance = 20f,
+                LodDistances = [5f, 10f],
+                EmissionRateScales = [1f, 0.5f, 0.25f],
+                ParticleBudgetScales = [1f, 0.5f, 0.25f],
+                RibbonSegmentSteps = [1, 2, 4]
+            };
+
+            VfxScalabilityResult middle = scalability.Evaluate(new Vector3(7f, 0f, 0f), Matrix4x4.Identity);
+            Assert.True(middle.IsVisible);
+            Assert.Equal(1, middle.Tier);
+            Assert.Equal(0.5f, middle.ParticleBudgetScale);
+            Assert.Equal(2, middle.RibbonSegmentStep);
+            Assert.False(scalability.Evaluate(new Vector3(30f, 0f, 0f), Matrix4x4.Identity).IsVisible);
+            scalability.Center = new Vector3(3f, 0f, 0f);
+            Assert.False(scalability.Evaluate(Vector3.Zero, Matrix4x4.Identity).IsVisible);
+        }
+
+        [Fact]
+        public void MeshParticleLayout_PacksTransformsMaterialAndSceneLighting()
+        {
+            Assert.Equal(96, Unsafe.SizeOf<VfxMeshParticleInstance>());
+            var particle = new VfxParticle
+            {
+                Position = new Vector3(2f, 3f, 4f),
+                Velocity = Vector3.UnitZ,
+                Color = new Vector4(0.2f, 0.4f, 0.8f, 1f),
+                Size = 2f,
+                Alive = 1
+            };
+            Span<VfxMeshParticleInstance> instances = stackalloc VfxMeshParticleInstance[1];
+            Assert.Equal(1, VfxMeshParticleLayout.Build(new[] { particle }, instances, metallic: 0.7f, roughness: 0.2f));
+            Assert.Equal(2f, instances[0].World.M41, precision: 4);
+            Assert.Equal(0.7f, instances[0].Metallic, precision: 4);
+            Assert.Equal(0.2f, instances[0].Roughness, precision: 4);
+
+            var scene = new RenderScene(1);
+            scene.PointLights[0] = PointLight.Create(Vector3.One, 8f, new Vector3(1f, 0.5f, 0.25f), 2f);
+            scene.PointLightCount = 1;
+            VfxSceneLighting lighting = VfxSceneLighting.FromScene(scene);
+            Assert.Equal(1, lighting.PointLightCount);
+            Assert.Equal(Vector3.One, lighting.Point0.Position);
+            Assert.Equal(new Vector3(2f, 1f, 0.5f), lighting.Point0.Color);
+        }
+
+        [Fact]
+        public void ParticleEmitter_WarmupAndScrubReplayFromSeed()
+        {
+            var descriptor = new VfxEmitterDescriptor
+            {
+                MaxParticles = 32,
+                EmissionRate = 12f,
+                MinLifetime = 3f,
+                MaxLifetime = 3f,
+                Gravity = new Vector3(0f, -1f, 0f),
+                MinSpeed = 1f,
+                MaxSpeed = 2f
+            };
+            var warm = new ParticleEmitter(descriptor, seed: 71u);
+            var replay = new ParticleEmitter(descriptor, seed: 71u);
+            warm.Warmup(1f, 0.05f);
+            replay.ScrubTo(1d, 0.05f);
+
+            Assert.Equal(warm.ActiveCount, replay.ActiveCount);
+            for (int i = 0; i < warm.ActiveCount; i++)
+            {
+                Assert.Equal(warm.ActiveParticles[i].Position, replay.ActiveParticles[i].Position);
+                Assert.Equal(warm.ActiveParticles[i].Color, replay.ActiveParticles[i].Color);
+            }
+            replay.Reset(99u);
+            replay.Warmup(1f, 0.05f);
+            Assert.NotEqual(warm.ActiveParticles[0].Position, replay.ActiveParticles[0].Position);
+        }
 
     [Fact]
     public void VfxSystem_StepsEmittersAndRibbons_AndClears()

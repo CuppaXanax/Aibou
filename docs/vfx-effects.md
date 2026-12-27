@@ -5,6 +5,56 @@ Use `[AibouVfx]` for a per-slot function that must also execute on the GPU.
 Both work with the same 64-byte `VfxParticle` state.
 For GPU-resident visual fluids (smoke, ink, fire, and ripples), see [GPU Visual Fluids](vfx-fluids.md).
 
+## Ribbons, lit mesh particles and scalability
+
+`VfxRenderPass` can register reusable `VfxRibbonRenderer` and
+`VfxMeshParticleRenderer` instances in addition to sprite pools and fluids.
+Create the ribbon shader pipeline with `VfxShaders.Ribbons` /
+`VfxShaders.RibbonPass`, and the indexed mesh pipeline with
+`VfxShaders.LitMeshParticles` / `VfxShaders.LitMeshParticlePass`; both pipelines
+must target the renderer's single-sample HDR color format and use premultiplied
+alpha blending. `GpuVfxMesh` uploads indexed triangle geometry as structured
+buffers. Mesh particles read `GpuParticlePool` state directly and take their
+position, velocity alignment, spin, size and tint from each particle. The mesh
+renderer exposes shared metallic/roughness factors; `VfxMeshParticleLayout`
+also builds CPU-side per-instance transform/material records.
+
+Ribbons consume ordered `RibbonTrail` points (including points sourced from a
+history ring buffer). Set `UvTileLength` for distance-based UV tiling,
+`WidthOverLifetime` for taper, and `ColorOverLifetime` or
+`FadeAlphaOverLifetime` for fades. Interior joins use a capped miter to reduce
+gaps and spikes. `VfxEmitterScalability` can be attached to each pass
+registration: its bounding sphere is tested against the active camera and
+`MaxDrawDistance`; selected LOD bands scale pool particle budgets and ribbon
+segment step. Standalone CPU emitters can apply a selected tier's continuous
+emission multiplier through `Step(deltaTime, emissionRateScale)`.
+
+The pass snapshots the scene sun, ambient ground/IBL approximation, and the
+first four active point lights for ribbon and mesh shading. CPU emitters and
+effects support deterministic `Warmup(seconds, fixedStep)`, `Reset(seed)` and
+`ScrubTo(targetTime)` replay. Sprite, ribbon and mesh renderers receive the
+same scene light snapshot. To enable GPU screen-space collision, compile
+`VfxShaders.SceneDepthCollision` as a compute pipeline and register it alongside
+the simulation pipeline:
+
+```csharp
+var collision = ShaderPipelineFactory.CreateCompute(device, compiler,
+    VfxShaders.SceneDepthCollision, VfxShaders.SceneDepthCollisionPass);
+pass.AddParticles(pool, simulation, sprites,
+    depthCollision: collision,
+    collision: new VfxDepthCollisionSettings
+    {
+        Restitution = 0.55f,
+        Friction = 0.15f,
+        SurfaceThickness = 0.02f
+    });
+```
+
+The pass binds the active view's `NormalDepth` texture automatically when
+available; enable the renderer depth pre-pass. Collision is screen-space and
+only responds to surfaces represented in that view's depth buffer. If no
+`NormalDepth` resource exists, the optional collision stage is skipped.
+
 ## One function, two execution targets
 
 Reference `Aibou.Vfx` and the same shader generator analyzer used for

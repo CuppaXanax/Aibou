@@ -11,6 +11,7 @@ public sealed class VfxEffectInstance : IWorldOriginShiftListener
     private readonly ParticleEmitter[] _emitters;
     private readonly (EventRoute Route, VfxParticleEvent Source)[] _queue;
     private readonly Action<VfxParticleEvent> _route;
+    private uint _seed;
     private Action<VfxParticleEvent>? _observer;
     private int _source;
     private int _queued;
@@ -36,6 +37,7 @@ public sealed class VfxEffectInstance : IWorldOriginShiftListener
         {
             seed = 0x9E3779B9u;
         }
+        _seed = seed;
 
         for (int i = 0; i < _emitters.Length; i++)
         {
@@ -135,12 +137,79 @@ public sealed class VfxEffectInstance : IWorldOriginShiftListener
     /// <summary>Restarts the timeline and random streams, preserving parameters and emitter configuration.</summary>
     public void Reset()
     {
+        Reset(_seed);
+    }
+
+    /// <summary>Restarts the timeline and random streams with a specific seed.</summary>
+    public void Reset(uint seed)
+    {
         EnsureIdle();
         _accumulator = 0;
         Tick = DroppedSpawns = DroppedEvents = 0;
+        _seed = seed == 0u ? 0x9E3779B9u : seed;
+        uint emitterSeed = _seed;
         foreach (var emitter in _emitters)
         {
-            emitter.Reset();
+            emitter.ResetSeed(emitterSeed);
+            emitterSeed = unchecked(emitterSeed + 0x9E3779B9u);
+        }
+    }
+
+    /// <summary>Pre-rolls the effect deterministically from its seed using the effect's fixed step.</summary>
+    public void Warmup(float seconds, float fixedStep)
+    {
+        if (!float.IsFinite(seconds) || seconds < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(seconds));
+        }
+        if (!float.IsFinite(fixedStep) || fixedStep <= 0f || MathF.Abs(fixedStep - Effect.FixedDeltaTime) > 1e-6f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(fixedStep), "The warmup step must match the effect's compiled fixed step.");
+        }
+        ScrubTo(seconds);
+    }
+
+    /// <summary>Replays from the original seed to a deterministic fixed-step timeline position.</summary>
+    public void ScrubTo(double targetTime)
+    {
+        if (!double.IsFinite(targetTime) || targetTime < 0d)
+        {
+            throw new ArgumentOutOfRangeException(nameof(targetTime));
+        }
+        EnsureIdle();
+        Reset(_seed);
+        long steps = (long)Math.Floor(targetTime / Effect.FixedDeltaTime + 1e-9d);
+        if (steps > int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(targetTime), "The requested replay exceeds the supported tick count.");
+        }
+        _stepping = true;
+        try
+        {
+            for (long i = 0; i < steps; i++)
+            {
+                _remaining = Effect.MaxSpawns;
+                _queued = 0;
+                for (_source = 0; _source < _emitters.Length; _source++)
+                {
+                    _emitters[_source].StepCore(Effect.FixedDeltaTime, _route);
+                }
+                for (int queuedIndex = 0; queuedIndex < _queued; queuedIndex++)
+                {
+                    var (route, source) = _queue[queuedIndex];
+                    _source = route.Target;
+                    ParticleEmitter target = _emitters[_source];
+                    if (target.IsPlaying)
+                    {
+                        target.EmitCore(route.Count, _route, source, route.InheritVelocity);
+                    }
+                }
+                Tick++;
+            }
+        }
+        finally
+        {
+            _stepping = false;
         }
     }
 
