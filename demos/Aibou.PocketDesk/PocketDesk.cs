@@ -20,7 +20,7 @@ internal sealed class PocketDesk : IDisposable
     readonly Handheld handheld;
     readonly Cartridge[] carts;
     readonly Assembly[] models;
-    readonly CartPhysics physics;
+    readonly ICartPhysics physics;
     readonly DeskAudio audio;
     readonly Lcd lcd = new();
     Dmg? core;
@@ -37,15 +37,20 @@ internal sealed class PocketDesk : IDisposable
     public ReadOnlySpan<ushort> ColorPixels => core?.ColorPixels;
     public byte Buttons => previous;
 
-    public PocketDesk(IAibouServiceProvider services, Cartridge[] cartridges, bool purple)
+    public PocketDesk(
+        IAibouServiceProvider services,
+        Cartridge[] cartridges,
+        bool purple,
+        Func<Vector3[], ICartPhysics> createPhysics)
     {
         var renderer = services.GetRequiredService<RendererSubsystem>();
         options = renderer.Options;
         parts = new(renderer, services.GetRequiredService<ContentManager>(), services.GetRequiredService<IDrawingSurfaceFactory>());
         carts = cartridges;
-        physics = new(services, carts.Length == 2
+        Vector3[] starts = carts.Length == 2
             ? [new(8.39f, 1.25f, -3.79f), new(8.83f, 1.94f, 3.7f)]
-            : [new(8.39f, 1.25f, -3.79f), new(8.83f, 1.94f, 3.7f), new(-9.28f, 1.42f, 2.19f)]);
+            : [new(8.39f, 1.25f, -3.79f), new(8.83f, 1.94f, 3.7f), new(-9.28f, 1.42f, 2.19f)];
+        physics = createPhysics(starts);
         audio = new(services);
         Desk.Furnish(parts, renderer, carts.Length == 3);
         lcd.Scan(null);

@@ -13,6 +13,7 @@ public sealed unsafe class XAudio2Device : IAudioDevice
     private readonly AudioVoicePool _voices;
     private readonly List<PinnedSound?> _sounds = [];
     private readonly NativeVoiceSlot[] _nativeVoices;
+    private readonly List<XAudio2PcmStream> _pcmStreams = [];
 
     private nint _libraryHandle;
     private nint _xaudio2;
@@ -144,6 +145,11 @@ public sealed unsafe class XAudio2Device : IAudioDevice
                 XAudio2Native.SetVoiceVolume(voicePtr, gain);
                 SetSpatialOutputMatrix(voicePtr, listenerSpacePosition, _nativeVoices[i].Channels);
             }
+        }
+
+        foreach (XAudio2PcmStream stream in _pcmStreams)
+        {
+            stream.RefreshQueued();
         }
     }
 
@@ -294,6 +300,15 @@ public sealed unsafe class XAudio2Device : IAudioDevice
     }
 
     /// <inheritdoc />
+    public IPcmAudioStream CreatePcmStream(int sampleRate, int channels, int bufferSamples)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var stream = new XAudio2PcmStream(this, sampleRate, channels, bufferSamples);
+        _pcmStreams.Add(stream);
+        return stream;
+    }
+
+    /// <inheritdoc />
     public void Stop(VoiceHandle voice)
     {
         if (!_voices.Release(voice, out int slotIndex))
@@ -365,6 +380,11 @@ public sealed unsafe class XAudio2Device : IAudioDevice
     /// <inheritdoc />
     public void Shutdown()
     {
+        foreach (XAudio2PcmStream stream in _pcmStreams.ToArray())
+        {
+            stream.Dispose();
+        }
+        _pcmStreams.Clear();
         _voices.ReleaseAll();
         for (int i = 0; i < _nativeVoices.Length; i++)
         {
@@ -453,7 +473,6 @@ public sealed unsafe class XAudio2Device : IAudioDevice
             XAudio2Native.DestroyVoice(_masteringVoice);
             _masteringVoice = 0;
         }
-
         if (_xaudio2 != 0)
         {
             XAudio2Native.StopEngine(_xaudio2);
@@ -466,6 +485,199 @@ public sealed unsafe class XAudio2Device : IAudioDevice
             NativeLibrary.Free(_libraryHandle);
             _libraryHandle = 0;
         }
+    }
+
+    private unsafe sealed class XAudio2PcmStream : IPcmAudioStream
+    {
+            private readonly XAudio2Device _device;
+            private readonly Queue<PcmBuffer> _buffers = new();
+            private readonly int _capacity;
+            private nint _sourceVoice;
+            private int _queuedSamples;
+            private bool _disposed;
+            private float _volume = 1f;
+
+            public int SampleRate { get; }
+            public int Channels { get; }
+            public int QueuedSamples => _queuedSamples;
+            public float Volume
+            {
+                get => _volume;
+                set
+                {
+                    _volume = System.Math.Clamp(value, 0f, 4f);
+                    if (_sourceVoice != 0)
+                    {
+                        XAudio2Native.SetVoiceVolume(_sourceVoice, _volume);
+                    }
+                }
+            }
+
+            public XAudio2PcmStream(XAudio2Device device, int sampleRate, int channels, int bufferSamples)
+            {
+                if (sampleRate <= 0 || channels is < 1 or > 8 || bufferSamples < channels)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(bufferSamples));
+                }
+
+                _device = device;
+                SampleRate = sampleRate;
+                Channels = channels;
+                _capacity = bufferSamples - bufferSamples % channels;
+                if (device.HasAudioEndpoint && device._xaudio2 != 0)
+                {
+                    var format = new XAudio2Native.WaveFormatEx
+                    {
+                        FormatTag = XAudio2Native.WaveFormatPcm,
+                        Channels = (ushort)channels,
+                        SamplesPerSec = (uint)sampleRate,
+                        BitsPerSample = 16,
+                        BlockAlign = (ushort)(channels * sizeof(short)),
+                        AvgBytesPerSec = (uint)(sampleRate * channels * sizeof(short))
+                    };
+                    if (XAudio2Native.CreateSourceVoice(device._xaudio2, out _sourceVoice, in format) < 0)
+                    {
+                        _sourceVoice = 0;
+                    }
+                }
+            }
+
+            public int SubmitSamples(ReadOnlySpan<float> interleaved)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                int count = GetAcceptedCount(interleaved.Length);
+                if (count == 0)
+                {
+                    return 0;
+                }
+
+                int bytes = checked(count * sizeof(short));
+                nint memory = Marshal.AllocHGlobal(bytes);
+                try
+                {
+                    short* dst = (short*)memory;
+                    for (int i = 0; i < count; i++)
+                    {
+                        float sample = float.IsFinite(interleaved[i]) ? Math.Clamp(interleaved[i], -1f, 1f) : 0f;
+                        dst[i] = (short)(sample * short.MaxValue);
+                    }
+                    QueueBuffer(memory, bytes, count);
+                    return count;
+                }
+                catch
+                {
+                    Marshal.FreeHGlobal(memory);
+                    throw;
+                }
+            }
+
+            public int SubmitSamples(ReadOnlySpan<short> interleaved)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                int count = GetAcceptedCount(interleaved.Length);
+                if (count == 0)
+                {
+                    return 0;
+                }
+
+                int bytes = checked(count * sizeof(short));
+                nint memory = Marshal.AllocHGlobal(bytes);
+                try
+                {
+                    interleaved[..count].CopyTo(new Span<short>((void*)memory, count));
+                    QueueBuffer(memory, bytes, count);
+                    return count;
+                }
+                catch
+                {
+                    Marshal.FreeHGlobal(memory);
+                    throw;
+                }
+            }
+
+            private int GetAcceptedCount(int length)
+            {
+                int available = _capacity - _queuedSamples;
+                return Math.Min(length - length % Channels, available - available % Channels);
+            }
+
+            private void QueueBuffer(nint memory, int bytes, int samples)
+            {
+                if (_sourceVoice != 0)
+                {
+                    var buffer = new XAudio2Native.XAudio2Buffer
+                    {
+                        AudioBytes = (uint)bytes,
+                        AudioData = (byte*)memory
+                    };
+                    int hr = XAudio2Native.SubmitSourceBuffer(_sourceVoice, in buffer);
+                    if (hr < 0)
+                    {
+                        throw new InvalidOperationException($"XAudio2 rejected streaming PCM buffer (HRESULT 0x{hr:X8}).");
+                    }
+                    XAudio2Native.StartSourceVoice(_sourceVoice);
+                }
+
+                _buffers.Enqueue(new PcmBuffer(memory, samples));
+                _queuedSamples += samples;
+            }
+
+            public void RefreshQueued()
+            {
+                if (_disposed || _sourceVoice == 0)
+                {
+                    return;
+                }
+
+                XAudio2Native.GetVoiceState(_sourceVoice, out var state);
+                while (_buffers.Count > state.BuffersQueued)
+                {
+                    PcmBuffer completed = _buffers.Dequeue();
+                    Marshal.FreeHGlobal(completed.Memory);
+                    _queuedSamples -= completed.Samples;
+                }
+            }
+
+            public void Reset()
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                if (_sourceVoice != 0)
+                {
+                    XAudio2Native.StopSourceVoice(_sourceVoice);
+                    XAudio2Native.FlushSourceBuffers(_sourceVoice);
+                }
+                ReleaseBuffers();
+            }
+
+            private void ReleaseBuffers()
+            {
+                while (_buffers.TryDequeue(out PcmBuffer buffer))
+                {
+                    Marshal.FreeHGlobal(buffer.Memory);
+                }
+                _queuedSamples = 0;
+            }
+
+            public void Dispose()
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                if (_sourceVoice != 0)
+                {
+                    XAudio2Native.StopSourceVoice(_sourceVoice);
+                    XAudio2Native.FlushSourceBuffers(_sourceVoice);
+                    XAudio2Native.DestroyVoice(_sourceVoice);
+                    _sourceVoice = 0;
+                }
+                ReleaseBuffers();
+                _device._pcmStreams.Remove(this);
+            }
+
+            private readonly record struct PcmBuffer(nint Memory, int Samples);
     }
 
     private readonly struct PinnedSound(Wav16PcmData data, GCHandle pin, byte* pointer)

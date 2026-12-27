@@ -84,6 +84,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="GeneratedGlazeFixture\**\*.cs" />
+    <Compile Include="..\..\demos\Aibou.PocketDesk\Finishes.cs" Link="PocketDesk\Finishes.cs" />
+    <Compile Include="..\..\demos\Aibou.PocketDesk\Hardware\CartPhysics.cs" Link="PocketDesk\CartPhysics.cs" />
     <None Update="assets\generated-feature.asset" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\VectorLottieSubset.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\platform-accessibility-tree.json;Fixtures\platform-web-dom-tree.json" CopyToOutputDirectory="PreserveNewest" />

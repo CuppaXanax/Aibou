@@ -393,3 +393,13 @@ static Aibou.Audio.Wav16PcmDecoder.CreateSilentWav(int sampleRate = 44100, int c
 static Aibou.Audio.Wav16PcmDecoder.Decode(System.ReadOnlySpan<byte> wavBytes) -> Aibou.Audio.Wav16PcmData!
 Aibou.Audio.OpusOggDecoder
 static Aibou.Audio.OpusOggDecoder.Decode(System.ReadOnlySpan<byte> opusBytes) -> Aibou.Audio.Wav16PcmData!
+Aibou.Audio.IPcmAudioStream
+Aibou.Audio.IPcmAudioStream.SampleRate.get -> int
+Aibou.Audio.IPcmAudioStream.Channels.get -> int
+Aibou.Audio.IPcmAudioStream.QueuedSamples.get -> int
+Aibou.Audio.IPcmAudioStream.Volume.get -> float
+Aibou.Audio.IPcmAudioStream.Volume.set -> void
+Aibou.Audio.IPcmAudioStream.SubmitSamples(System.ReadOnlySpan<float> interleaved) -> int
+Aibou.Audio.IPcmAudioStream.SubmitSamples(System.ReadOnlySpan<short> interleaved) -> int
+Aibou.Audio.IPcmAudioStream.Reset() -> void
+Aibou.Audio.IAudioDevice.CreatePcmStream(int sampleRate, int channels, int bufferSamples) -> Aibou.Audio.IPcmAudioStream!

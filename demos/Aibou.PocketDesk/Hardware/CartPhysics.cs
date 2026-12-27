@@ -1,106 +1,132 @@
 using System.Numerics;
-using Aibou.Core.Hosting;
-using Aibou.Physics;
 
 namespace PocketDesk;
 
-public sealed class CartPhysics : IDisposable
+internal interface ICartPhysics : IDisposable
 {
-    private const float Tick = 1f / 120f;
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213", Justification = "The host owns the physics world.")]
-    private readonly IPhysicsWorld3D _world;
-    private readonly PhysicsBodyHandle _desk;
-    private readonly PhysicsBodyHandle[] _bodies;
-    private readonly RigidBody3DDesc[] _drops;
+    void Step(float dt);
+    Matrix4x4 Pose(int index);
+    void Enable(int index, bool enabled);
+}
+
+internal sealed class CartPhysics : ICartPhysics
+{
+    private const float FixedStep = 1f / 120f;
+    private const float Gravity = 9.81f * 6f;
+    private const float Restitution = .18f;
+    private const float SleepVelocity = .32f;
+    private readonly Body[] _bodies;
     private float _elapsed;
     private bool _disposed;
 
-    public CartPhysics(IAibouServiceProvider services, Vector3[] starts)
+    public CartPhysics(Vector3[] starts)
     {
-        _world = services.GetRequiredService<IPhysicsWorld3D>();
-        _bodies = new PhysicsBodyHandle[starts.Length];
-        _drops = new RigidBody3DDesc[starts.Length];
-        _desk = _world.CreateBody(RigidBody3DDesc.StaticBox(new(0, -1, 0), new(100, 1, 100)));
-        try
+        ArgumentNullException.ThrowIfNull(starts);
+        _bodies = new Body[starts.Length];
+        for (int i = 0; i < starts.Length; i++)
         {
-            for (int i = 0; i < starts.Length; i++)
-            {
-                float tilt = i % 2 == 0 ? .065f : -.065f;
-                _drops[i] = RigidBody3DDesc.DynamicBox(starts[i], new(2.85f, .325f, 3.2f), .18f, .75f)
-                    with
-                {
-                    Rotation = Quaternion.CreateFromYawPitchRoll(tilt, tilt, -.5f * tilt),
-                    GravityFactor = 6f,
-                    UseCcd = true
-                };
-                Enable(i, true);
-            }
-        }
-        catch
-        {
-            Dispose();
-            throw;
+            float tilt = i % 2 == 0 ? .065f : -.065f;
+            _bodies[i].StartPosition = starts[i];
+            _bodies[i].StartRotation = Quaternion.CreateFromYawPitchRoll(tilt, tilt, -.5f * tilt);
+            Enable(i, true);
         }
     }
 
     public void Step(float dt)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!float.IsFinite(dt) || dt <= 0)
+        if (!float.IsFinite(dt) || dt <= 0f)
         {
             return;
         }
 
         _elapsed += Math.Min(dt, .25f);
-        while (_elapsed >= Tick)
+        while (_elapsed >= FixedStep)
         {
-            _world.Step(Tick);
-            _elapsed -= Tick;
+            Simulate(FixedStep);
+            _elapsed -= FixedStep;
         }
-        _world.DrainContactEvents();
+    }
+
+    private void Simulate(float dt)
+    {
+        foreach (ref Body body in _bodies.AsSpan())
+        {
+            if (!body.Enabled || body.Sleeping)
+            {
+                continue;
+            }
+
+            body.Velocity.Y -= Gravity * dt;
+            body.Position += body.Velocity * dt;
+            float support = VerticalExtent(body.Rotation);
+            if (body.Position.Y < support)
+            {
+                body.Position.Y = support;
+                if (body.Velocity.Y < 0f)
+                {
+                    body.Velocity.Y = -body.Velocity.Y * Restitution;
+                    body.Velocity.X *= .76f;
+                    body.Velocity.Z *= .76f;
+                    if (body.Velocity.Y < SleepVelocity)
+                    {
+                        body.Velocity = Vector3.Zero;
+                        body.Sleeping = true;
+                    }
+                }
+            }
+        }
+    }
+
+    private static float VerticalExtent(Quaternion rotation)
+    {
+        Matrix4x4 matrix = Matrix4x4.CreateFromQuaternion(rotation);
+        return 2.85f * MathF.Abs(matrix.M12) +
+            .325f * MathF.Abs(matrix.M22) +
+            3.2f * MathF.Abs(matrix.M32);
     }
 
     public Matrix4x4 Pose(int index)
     {
-        PhysicsBodyHandle body = _bodies[index];
-        var pose = Matrix4x4.CreateFromQuaternion(body.IsValid ? _world.GetRotation(body) : _drops[index].Rotation);
-        pose.Translation = body.IsValid ? _world.GetPosition(body) : _drops[index].Position;
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ref Body body = ref _bodies[index];
+        Quaternion rotation = body.Enabled ? body.Rotation : body.StartRotation;
+        Vector3 position = body.Enabled ? body.Position : body.StartPosition;
+        Matrix4x4 pose = Matrix4x4.CreateFromQuaternion(rotation);
+        pose.Translation = position;
         return pose;
     }
 
     public void Enable(int index, bool enabled)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ref PhysicsBodyHandle body = ref _bodies[index];
-        if (enabled == body.IsValid)
+        ref Body body = ref _bodies[index];
+        if (body.Enabled == enabled)
         {
             return;
         }
 
-        if (enabled)
-        {
-            body = _world.CreateBody(_drops[index]);
-        }
-        else
-        {
-            _world.DestroyBody(body);
-            body = PhysicsBodyHandle.Invalid;
-        }
+        body.Enabled = enabled;
+        body.Position = body.StartPosition;
+        body.Rotation = body.StartRotation;
+        body.Velocity = Vector3.Zero;
+        body.Sleeping = false;
     }
 
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        for (int i = 0; i < _bodies.Length; i++)
-        {
-            Enable(i, false);
-        }
-
-        _world.DestroyBody(_desk);
         _disposed = true;
+        Array.Clear(_bodies);
+    }
+
+    private struct Body
+    {
+        public Vector3 StartPosition;
+        public Quaternion StartRotation;
+        public Vector3 Position;
+        public Quaternion Rotation;
+        public Vector3 Velocity;
+        public bool Enabled;
+        public bool Sleeping;
     }
 }

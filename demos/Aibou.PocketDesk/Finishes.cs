@@ -84,7 +84,9 @@ internal static class Finishes
 {
     public static string Register(RendererSubsystem renderer, ShaderGraphBuilder graph)
     {
-        var asset = renderer.ShaderLibrary!.RegisterShaderGraph(graph.Build(), ShadingModelId.Pbr);
+        var definition = graph.Build();
+        var graphAsset = ShaderGraphAsset.Create($"pocketdesk:{definition.Name}", definition);
+        var asset = renderer.ShaderLibrary!.RegisterShaderGraph(graphAsset, ShadingModelId.Pbr);
         renderer.Materials!.RegisterTemplate(new MaterialTemplate(graph.Name, asset, ShadingModelId.Pbr));
         return graph.Name;
     }

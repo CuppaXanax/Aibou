@@ -5,6 +5,8 @@ let masterVolumeValue = 1.0;
 let gestureHooked = false;
 const soundBuffers = new Map();
 const activeVoices = new Map();
+const pcmStreams = new Map();
+let nextPcmStreamId = 1;
 function ensureContext() {
     if (!audioCtx && typeof AudioContext !== 'undefined') {
         audioCtx = new AudioContext();
@@ -157,4 +159,92 @@ export function shutdownAudio() {
         stopVoice(slot);
     }
     soundBuffers.clear();
+    for (const streamId of Array.from(pcmStreams.keys())) {
+        destroyPcmStream(streamId);
+    }
+}
+
+export function createPcmStream(sampleRate, channels, bufferSamples) {
+    if (!Number.isSafeInteger(sampleRate) || sampleRate <= 0 ||
+        !Number.isSafeInteger(channels) || channels <= 0 ||
+        !Number.isSafeInteger(bufferSamples) || bufferSamples < channels) {
+        throw new RangeError('Invalid PCM stream format or capacity');
+    }
+    const id = nextPcmStreamId++;
+    pcmStreams.set(id, {
+        sampleRate,
+        channels,
+        capacity: bufferSamples - (bufferSamples % channels),
+        volume: 1,
+        nextTime: 0,
+        sources: new Set()
+    });
+    return id;
+}
+
+export function submitPcmStream(streamId, interleavedFloat32) {
+    const stream = pcmStreams.get(streamId);
+    const ctx = ensureContext();
+    if (!stream || !ctx || !masterGain) return 0;
+    const channels = stream.channels;
+    const available = Math.max(0, stream.capacity - getPcmStreamQueuedSamples(streamId));
+    const accepted = Math.min(
+        interleavedFloat32.length - (interleavedFloat32.length % channels),
+        available - (available % channels));
+    if (accepted === 0) return 0;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => { });
+
+    const frames = accepted / channels;
+    const audioBuffer = ctx.createBuffer(channels, frames, stream.sampleRate);
+    for (let channel = 0; channel < channels; channel++) {
+        const output = audioBuffer.getChannelData(channel);
+        for (let frame = 0; frame < frames; frame++) {
+            const value = interleavedFloat32[frame * channels + channel] ?? 0;
+            output[frame] = Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
+        }
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = audioBuffer;
+    const gain = ctx.createGain();
+    gain.gain.value = stream.volume;
+    source.connect(gain);
+    gain.connect(masterGain);
+    const startTime = Math.max(ctx.currentTime + 0.01, stream.nextTime);
+    stream.nextTime = startTime + frames / stream.sampleRate;
+    stream.sources.add(source);
+    source.onended = () => stream.sources.delete(source);
+    source.start(startTime);
+    return accepted;
+}
+
+export function getPcmStreamQueuedSamples(streamId) {
+    const stream = pcmStreams.get(streamId);
+    const ctx = ensureContext();
+    if (!stream || !ctx) return 0;
+    const remainingFrames = Math.max(0, Math.ceil((stream.nextTime - ctx.currentTime) * stream.sampleRate));
+    return Math.min(stream.capacity, remainingFrames * stream.channels);
+}
+
+export function setPcmStreamVolume(streamId, volume) {
+    const stream = pcmStreams.get(streamId);
+    if (stream) stream.volume = Math.max(0, Math.min(4, volume));
+}
+
+export function resetPcmStream(streamId) {
+    const stream = pcmStreams.get(streamId);
+    if (!stream) return;
+    for (const source of stream.sources) {
+        try {
+            source.onended = null;
+            source.stop();
+            source.disconnect();
+        } catch { }
+    }
+    stream.sources.clear();
+    stream.nextTime = 0;
+}
+
+export function destroyPcmStream(streamId) {
+    resetPcmStream(streamId);
+    pcmStreams.delete(streamId);
 }

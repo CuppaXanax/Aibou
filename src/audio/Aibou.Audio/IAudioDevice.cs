@@ -53,4 +53,8 @@ public interface IAudioDevice : IEngineSubsystem
     /// Gets or sets the master output gain scalar in the range <c>[0, 4]</c>.
     /// </summary>
     float MasterVolume { get; set; }
+
+    /// <summary>Creates a bounded streaming PCM output queue.</summary>
+    IPcmAudioStream CreatePcmStream(int sampleRate, int channels, int bufferSamples) =>
+        new SilentPcmAudioStream(sampleRate, channels, bufferSamples);
 }
