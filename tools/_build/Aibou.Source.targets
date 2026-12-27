@@ -2,7 +2,7 @@
   <Import Project="..\Aibou.Sdk\Sdk\Sdk.targets" />
 
   <Target Name="AibouResolveSourceCookerPath"
-          BeforeTargets="AibouWriteCookInputManifest"
+          BeforeTargets="AibouValidateCachedCookOutput;AibouWriteCookInputManifest"
           Condition="'$(AibouSourceMode)' == 'true' and '$(AibouCookerPath)' == ''">
     <MSBuild Projects="$(MSBuildThisFileDirectory)..\Aibou.Cooker\Aibou.Cooker.csproj"
              Targets="GetTargetPath"

@@ -99,6 +99,16 @@
     <Project Path="src/dev/Aibou.GameTest.World/Aibou.GameTest.World.csproj" />
     <Project Path="src/dev/Aibou.GameTest.Rendering/Aibou.GameTest.Rendering.csproj" />
   </Folder>
+  <Folder Name="/demos/">
+    <Project Path="demos/Aibou.ClayFace/Aibou.ClayFace.csproj" />
+    <Project Path="demos/Aibou.HeadLab/Aibou.HeadLab.csproj" />
+    <Project Path="demos/Aibou.Playground/Aibou.Playground.csproj" />
+    <Project Path="demos/Aibou.PocketDesk/Aibou.PocketDesk.csproj" />
+    <Project Path="demos/Aibou.PrismFilm/Aibou.PrismFilm.csproj" />
+    <Project Path="demos/Aibou.RendererShowcase/Aibou.RendererShowcase.csproj" />
+    <Project Path="demos/Bellhop/Bellhop.csproj" />
+    <Project Path="demos/Lamplighters/Lamplighters.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Aibou.Samples.Cartoon/Aibou.Samples.Cartoon.csproj" />
     <Project Path="samples/Aibou.Samples.Cinematics/Aibou.Samples.Cinematics.csproj" />

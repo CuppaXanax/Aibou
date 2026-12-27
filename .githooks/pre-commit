@@ -1,0 +1,34 @@
+#!/usr/bin/env sh
+set -eu
+
+if [ "${AIBOU_SKIP_PRECOMMIT:-0}" = "1" ]; then
+  exit 0
+fi
+
+branch="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
+if [ "$branch" != "main" ]; then
+  exit 0
+fi
+
+changed="$(git diff --cached --name-only --diff-filter=ACMR)"
+if [ -z "$changed" ]; then
+  exit 0
+fi
+
+needs_build=0
+for f in $changed; do
+  case "$f" in
+    *.cs|*.csproj|*.props|*.targets|*.slnx|*.json|*.hlsl|*.hlsli|*.wgsl|*.wgsli)
+      needs_build=1
+      break
+      ;;
+  esac
+done
+
+if [ "$needs_build" -eq 0 ]; then
+  exit 0
+fi
+
+echo "[pre-commit] Verifying Aibou.slnx (Release + Debug) before committing to main..."
+dotnet build Aibou.slnx -c Release -m:2 --nologo -v:minimal
+dotnet build Aibou.slnx -c Debug -m:2 --nologo -v:minimal
