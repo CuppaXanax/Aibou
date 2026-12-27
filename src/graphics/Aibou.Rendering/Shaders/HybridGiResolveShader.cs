@@ -44,13 +44,22 @@ internal static partial class HybridGiResolveShader
         Float2 frac = grid - first;
         Float3 sum = new Float3(0.0f);
         float total = 0.0f;
+        Float3 localMin = new Float3(65504.0f);
+        Float3 localMax = new Float3(0.0f);
+        Float3 centerColor = new Float3(0.0f);
+        float centerColorWeight = 0.0f;
         // At 1:1 the bilinear footprint collapses to one texel. Blend the
         // four axial neighbors with the center, rejecting other surfaces.
         bool fullSize = Constants.Width == Constants.RasterWidth && Constants.Height == Constants.RasterHeight;
         if (fullSize)
         {
-            sum = Color.Load(new Int3((int)id.x, (int)id.y, 0)).xyz;
+            Float4 centerSample = Color.Load(new Int3((int)id.x, (int)id.y, 0));
+            sum = centerSample.xyz;
             total = 1.0f;
+            centerColor = centerSample.xyz;
+            centerColorWeight = centerSample.w;
+            localMin = centerSample.xyz;
+            localMax = centerSample.xyz;
         }
         for (int y = 0; y < 2; y++)
         {
@@ -62,19 +71,42 @@ internal static partial class HybridGiResolveShader
                     Clamp(sy, 0, (int)Constants.Height - 1), 0);
                 float spatial = fullSize ? 0.5f
                     : (x == 0 ? 1.0f - frac.x : frac.x) * (y == 0 ? 1.0f - frac.y : frac.y);
-                float w = SurfaceAgreement(center, Geometry.Load(coord)) * spatial;
+                Float4 sampleGeometry = Geometry.Load(coord);
+                float agreement = SurfaceAgreement(center, sampleGeometry);
+                float planeDistance = Abs(sampleGeometry.w - center.w) *
+                    Max(Abs(Normalize(center.xyz).z), 0.1f);
+                float planeWeight = Exp(-planeDistance / Max(0.01f, center.w * 0.01f));
+                Float4 sampleColor = Color.Load(coord);
+                float varianceWeight = 1.0f;
+                if (centerColorWeight > 0.0f)
+                {
+                    float centerLuminance = Luminance(centerColor);
+                    float sampleLuminance = Luminance(sampleColor.xyz);
+                    float varianceScale = Max(0.03f, centerLuminance * 0.25f);
+                    varianceWeight = Exp(-Abs(sampleLuminance - centerLuminance) / varianceScale);
+                }
+                float w = agreement * planeWeight * varianceWeight * spatial;
                 total += w;
-                sum += w * Color.Load(coord).xyz;
+                sum += w * sampleColor.xyz;
+                if (w > 0.001f)
+                {
+                    localMin = Min(localMin, sampleColor.xyz);
+                    localMax = Max(localMax, sampleColor.xyz);
+                }
             }
         }
         if (total > 0.01f)
         {
+            Float3 reconstructed = Clamp(sum / total, localMin, localMax);
             UInt2 pixel = new UInt2(id.x, id.y);
             Float4 hdr = Hdr.Load(pixel);
             // Forward lighting already contains ambient and specular. Add only bounced scene radiance,
             // using the raster response as a bounded diffuse tint rather than replacing direct shading.
             Float3 tint = Saturate(hdr.xyz / (hdr.xyz + new Float3(0.35f)));
-            Hdr.Store(pixel, new Float4(hdr.xyz + tint * (sum / total), hdr.w));
+            Hdr.Store(pixel, new Float4(hdr.xyz + tint * reconstructed, hdr.w));
         }
     }
+
+    private static float Luminance(Float3 color) =>
+        color.x * 0.2126f + color.y * 0.7152f + color.z * 0.0722f;
 }

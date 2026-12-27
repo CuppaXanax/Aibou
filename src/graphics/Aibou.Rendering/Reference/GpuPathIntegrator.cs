@@ -12,7 +12,7 @@ internal sealed class GpuPathIntegrator : IDisposable
 {
     private const uint VertexStride = 3u * sizeof(float);
     private const uint GroupSize = 8u;
-    private const int RootConstantWordCount = 32;
+    private const int RootConstantWordCount = 36;
     private const int BarrierCapacity = 2;
     private const uint ComputeUav0 = 5u;
     private const uint ComputeUav1 = 6u;
@@ -47,8 +47,12 @@ internal sealed class GpuPathIntegrator : IDisposable
         public uint RadianceCacheReadIndex;
         public uint RadianceCacheStagingIndex;
         public uint EmitterOffset;
-        public uint Pad1;
-        public uint Pad2;
+        public uint PreviousPositionOffset;
+        public uint MotionIndex;
+        public uint WorldRadianceCacheReadIndex;
+        public uint WorldRadianceCacheStagingIndex;
+        public uint Padding0;
+        public uint Padding1;
     }
 
     private readonly IRhiDevice _device;
@@ -314,7 +318,9 @@ internal sealed class GpuPathIntegrator : IDisposable
             MaxBounces = checked((uint)maxBounces),
             Environment = new Vector4(_environment, 1f),
             RadianceCacheReadIndex = uint.MaxValue,
-            RadianceCacheStagingIndex = uint.MaxValue
+            RadianceCacheStagingIndex = uint.MaxValue,
+            WorldRadianceCacheReadIndex = uint.MaxValue,
+            WorldRadianceCacheStagingIndex = uint.MaxValue
         };
         MemoryMarshal.Cast<RootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref constants, 1))
             .CopyTo(_rootConstantScratch);

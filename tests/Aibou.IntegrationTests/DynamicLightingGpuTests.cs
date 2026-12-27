@@ -23,7 +23,8 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
     private const uint Height = 64;
     private const uint ProductionWidth = 1920;
     private const uint ProductionHeight = 1080;
-    private const ulong CameraBytes = 3UL * 16 * 16; // Three frame slots, 16 float4 records each.
+    private const ulong CameraBytes = 3UL * 17UL * 16UL; // Three frame slots, 17 float4 records each.
+    private const ulong HistoryBytesPerPixel = 2UL * (8UL + 16UL); // Two color and geometry history sets.
     private const uint ReceiverMaterial = 1;
     private const uint ForegroundMaterial = 2;
 
@@ -121,7 +122,9 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             host.RunFrames(122);
             device.WaitIdle();
             byte[] converged = ReadBackbuffer(device, out _, out _);
-            scene.PointLights[0] = CreateLight(1.8f);
+            PointLight movedLight = CreateLight(1.8f);
+            movedLight.Position += new Vector3(0.35f, 0f, 0f);
+            scene.PointLights[0] = movedLight;
             host.RunFrames(2);
             device.WaitIdle();
             byte[] brighter = ReadBackbuffer(device, out _, out _);
@@ -243,7 +246,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             })
             {
                 lighting.SetScene(CreateForegroundScene(emission));
-                host.RunFrames(2);
+                host.RunFrames(1);
                 renderer.RequestHdrCapture();
                 host.RunFrames(1);
                 device.WaitIdle();
@@ -255,6 +258,82 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             }
 
             Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "DynamicLightingPass");
+        }
+        finally
+        {
+            renderer.Scene.SetDynamicLighting(0, null);
+        }
+    }
+
+    [Fact]
+    public void HybridComputeTraversalAddsMultiBounceEnergyAndBlocksClosedWallLeak()
+    {
+        const uint width = 64;
+        const uint height = 64;
+        using IAibouHost host = CreateHost(
+            "d3d12", width, height, softwareAdapter: false, forceComputeTraversal: true,
+            hybridLighting: new HybridLightingBudget(width, height, Bounces: 2, Candidates: 2, RefreshPeriod: 1));
+        host.Start();
+        RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        ContentManager content = host.Services.GetRequiredService<ContentManager>();
+
+        Assert.Equal(DynamicLightingRuntimePath.GpuComputeTraversal, renderer.DynamicLightingRuntimePath);
+
+        renderer.Scene.Camera = CreateCamera(width, height);
+        renderer.Scene.SunLight.Intensity = 0f;
+        renderer.Scene.Sky.SkyIntensity = 0f;
+        renderer.Scene.Sky.IblIntensity = 0f;
+        renderer.Scene.Exposure = 1f;
+        renderer.Scene.VignetteStrength = 0f;
+        AssetHandle<AibouMaterial> receiverMaterial = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "HybridMultiBounceReceiver",
+            ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
+            Vectors =
+            {
+                [MaterialParameterNames.BaseColor] = new Vector4(0.7f, 0.7f, 0.7f, 1f)
+            }
+        });
+        AssetHandle<AibouMesh> receiverMesh = content.RegisterMesh(
+            MaterialShaderE2ETests.CreateVerticalQuad(2f, 2f));
+        renderer.Scene.AddInstance(receiverMesh, receiverMaterial, Matrix4x4.Identity);
+
+        using var lighting = new DynamicLightingRenderer((int)width, (int)height);
+        renderer.Scene.SetDynamicLighting(0, lighting);
+        try
+        {
+            PathScene bounceScene = CreateSecondaryBounceScene();
+            PointLight bounceLight = PointLight.Create(new Vector3(0.2f, 0f, 0.6f), 3f, Vector3.One, 8f);
+            renderer.Options.HybridLighting = new HybridLightingBudget(width, height, 1, 2, 1);
+            lighting.SetScene(bounceScene, [bounceLight]);
+            host.RunFrames(3);
+            Vector3 oneBounce = CaptureCenter();
+            renderer.Options.HybridLighting = new HybridLightingBudget(width, height, 2, 2, 1);
+            host.RunFrames(3);
+            Vector3 multiBounce = CaptureCenter();
+            Assert.True(multiBounce.Length() > oneBounce.Length() * 1.02f,
+                $"The second diffuse wave did not add indirect energy: one-bounce={oneBounce}, two-bounce={multiBounce}.");
+
+            PathScene closedWall = CreateClosedWallScene();
+            lighting.SetScene(closedWall);
+            host.RunFrames(2);
+            Vector3 darkRoom = CaptureCenter();
+            lighting.SetScene(closedWall, [CreateLight(12f) with { CastShadows = true }]);
+            host.RunFrames(2);
+            Vector3 occludedRoom = CaptureCenter();
+            Assert.True(Vector3.Distance(darkRoom, occludedRoom) <= 0.01f,
+                $"Closed-wall occlusion mismatch: darkRoom={darkRoom}, occludedRoom={occludedRoom}");
+
+            Vector3 CaptureCenter()
+            {
+                renderer.RequestHdrCapture();
+                host.RunFrames(1);
+                device.WaitIdle();
+                int center = checked(((int)height / 2 * (int)width + (int)width / 2) * 4);
+                ReadOnlySpan<Half> hdr = renderer.CapturedHdrRgba.Span;
+                return new Vector3((float)hdr[center], (float)hdr[center + 1], (float)hdr[center + 2]);
+            }
         }
         finally
         {
@@ -312,7 +391,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             host.RunFrames(1);
             device.WaitIdle();
             Assert.True(lighting.GpuHistoryAvailable);
-            ulong expectedResidentBytes = (ulong)width * (ulong)height * 48UL + CameraBytes + 1_638_400UL +
+            ulong expectedResidentBytes = (ulong)width * (ulong)height * HistoryBytesPerPixel + CameraBytes + 1_638_400UL +
                 ((ulong)referenceScene.Triangles.Length * 9UL + (ulong)referenceScene.MaterialEntries.Length * 8UL + (ulong)referenceScene.Emitters.Length) * 16UL +
                 (ulong)referenceScene.Triangles.Length * 3UL * 16UL;
             Assert.Equal(expectedResidentBytes, lighting.GpuResidentBytes);
@@ -526,7 +605,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
 
             Assert.True(lighting.GpuHistoryAvailable);
             Assert.False(lighting.HistoryAcceptanceCountAvailable);
-            ulong expectedResidentBytes = (ulong)ProductionWidth * ProductionHeight * 48UL + CameraBytes + 1_638_400UL +
+            ulong expectedResidentBytes = (ulong)ProductionWidth * ProductionHeight * HistoryBytesPerPixel + CameraBytes + 1_638_400UL +
                 ((ulong)extractedScene.Triangles.Length * 9UL + (ulong)extractedScene.MaterialEntries.Length * 8UL + (ulong)extractedScene.Emitters.Length) * 16UL +
                 (ulong)extractedScene.Triangles.Length * 3UL * 16UL;
             Assert.Equal(expectedResidentBytes, lighting.GpuResidentBytes);
@@ -633,7 +712,8 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         uint width = Width,
         uint height = Height,
         bool softwareAdapter = false,
-        bool forceComputeTraversal = false)
+        bool forceComputeTraversal = false,
+        HybridLightingBudget? hybridLighting = null)
     {
         AibouHostBuilder builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
@@ -674,6 +754,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
                 options.EnableClusteredLighting = false;
                 options.EnableDynamicLighting = true;
                 options.ForceDynamicLightingComputeTraversalForTests = forceComputeTraversal;
+                options.HybridLighting = hybridLighting;
                 options.MaxShadowedSpotLights = 0;
                 options.ClearColor = new Color4(0f, 0f, 0f);
             })
@@ -711,6 +792,38 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             new(ForegroundMaterial, new Vector3(0.8f), Roughness: 0.8f, Emission: foregroundEmission)
         ];
         return new PathScene(triangles.ToArray(), materials, new Vector3(0.01f));
+    }
+
+    private static PathScene CreateSecondaryBounceScene()
+    {
+        List<RayTriangle> triangles = [];
+        AddPlane(triangles, 1, ReceiverMaterial, z: 0f, halfWidth: 1f, halfHeight: 1f);
+        AddPlane(triangles, 2, ForegroundMaterial, z: 1f, halfWidth: 0.3f, halfHeight: 0.8f);
+        RayVertex a = Vertex(new Vector3(0.5f, -1f, 0.1f));
+        RayVertex b = Vertex(new Vector3(0.5f, -1f, 0.9f));
+        RayVertex c = Vertex(new Vector3(0.5f, 1f, 0.9f));
+        RayVertex d = Vertex(new Vector3(0.5f, 1f, 0.1f));
+        triangles.Add(new RayTriangle(3, 0, a, b, c, new RaySurface(ForegroundMaterial, TwoSided: true)));
+        triangles.Add(new RayTriangle(3, 1, a, c, d, new RaySurface(ForegroundMaterial, TwoSided: true)));
+        PathMaterial[] materials =
+        [
+            new(ReceiverMaterial, new Vector3(0.7f), Roughness: 0.9f),
+            new(ForegroundMaterial, new Vector3(0.8f), Roughness: 0.9f)
+        ];
+        return new PathScene(triangles.ToArray(), materials, Vector3.Zero);
+    }
+
+    private static PathScene CreateClosedWallScene()
+    {
+        List<RayTriangle> triangles = [];
+        AddPlane(triangles, 1, ReceiverMaterial, z: 0f, halfWidth: 1f, halfHeight: 1f);
+        AddPlane(triangles, 2, ForegroundMaterial, z: 0.5f, halfWidth: 20f, halfHeight: 20f);
+        PathMaterial[] materials =
+        [
+            new(ReceiverMaterial, new Vector3(0.7f), Roughness: 0.9f),
+            new(ForegroundMaterial, new Vector3(0.8f), Roughness: 0.9f)
+        ];
+        return new PathScene(triangles.ToArray(), materials, Vector3.Zero);
     }
 
     private static void AddPlane(

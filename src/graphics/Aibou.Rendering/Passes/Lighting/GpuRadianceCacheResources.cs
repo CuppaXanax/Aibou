@@ -190,6 +190,21 @@ internal sealed class GpuRadianceCacheResources : IDisposable
         cmd.ResourceBarrier(barriers[..count]);
     }
 
+    internal void PrepareForNextTraceWave(IRhiCommandList cmd)
+    {
+        if (!IsAllocated)
+        {
+            return;
+        }
+
+        Span<RhiResourceBarrier> barriers =
+        [
+            RhiResourceBarrier.Transition(_staging, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess),
+            RhiResourceBarrier.Transition(_claims, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess)
+        ];
+        cmd.ResourceBarrier(barriers);
+    }
+
     internal void CompleteResolve(IRhiCommandList cmd)
     {
         if (!IsAllocated)

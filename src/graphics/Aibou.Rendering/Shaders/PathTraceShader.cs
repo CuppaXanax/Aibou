@@ -181,6 +181,7 @@ internal static partial class PathTraceShader
         float firstDepth = 0.0f;
         float firstRoughness = 1.0f;
         uint mediumMaterialOffset = 0u;
+        bool cacheableDiffusePath = true;
         bool firstHit = false;
         bool usedScreenTrace = false;
         bool usedOffscreenFallback = false;
@@ -335,14 +336,17 @@ internal static partial class PathTraceShader
                 metallic = 0.0f;
                 roughness = 1.0f;
             }
+            cacheableDiffusePath = cacheableDiffusePath &&
+                transmission <= 0.0f && metallic <= 0.01f && roughness >= 0.45f && shadingModel != ToonModel;
             bool twoHemispheres = transmission > 0.0f || SheetProbability(packedCharacter, metallic) > 0.0f;
             if (bounce == 0u)
             {
                 firstRoughness = roughness;
             }
-            // Cached direct light and screen radiance are previews, not full path samples.
-            // Accumulate complete paths when the camera is stationary.
-            else if (Constants.AlternateSampling == 0u && roughness >= 0.45f &&
+            // Cache is a terminal diffuse-bounce fallback; glossy paths retain complete BSDF transport.
+            else if (bounce > 0u && bounce + 1u == Constants.MaxBounces &&
+                cacheableDiffusePath &&
+                Constants.AlternateSampling == 0u &&
                 Constants.RadianceCacheReadIndex != InvalidCacheDescriptorIndex)
             {
                 uint cacheCascade = SelectCascade(position, cameraPosition);

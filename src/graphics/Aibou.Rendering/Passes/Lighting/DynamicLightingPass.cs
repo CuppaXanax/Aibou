@@ -11,7 +11,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
 {
     private const uint GroupSize = 8u;
     private const uint ComputeUav0 = 5u;
-    private const int RootConstantWordCount = 32;
+    private const int RootConstantWordCount = 36;
     private const int CacheResolveRootConstantWordCount = 8;
     private const int DenoiseRootConstantWordCount = 8;
     private readonly DynamicLightingGpuResources?[] _views = new DynamicLightingGpuResources?[RenderScene.MaxViews];
@@ -27,6 +27,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
     private RhiPipelineHandle _pipeline;
     private RhiPipelineHandle _cacheResolvePipeline;
     private RhiPipelineHandle _denoisePipeline;
+    private RhiPipelineHandle _hybridResolvePipeline;
     private bool _useRayQueries;
 
     public string Name => nameof(DynamicLightingPass);
@@ -80,22 +81,36 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             RootConstant32BitCount = CacheResolveRootConstantWordCount,
             DebugName = "AibouRadianceCacheResolveCSO"
         });
-        ShaderCompileResult denoiseCompute = hybrid
-            ? HybridGiResolveShader.Module.CompileShader(device, compiler, HybridGiResolveShader.Entries.HybridGiResolveCS, "AibouHybridGiResolveCS")
-            : GiDenoiseShader.Module.CompileShader(device, compiler, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS");
-        RhiPipelineHandle denoisePipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        RhiPipelineHandle denoisePipeline = RhiPipelineHandle.Invalid;
+        RhiPipelineHandle hybridResolvePipeline = RhiPipelineHandle.Invalid;
+        if (hybrid)
         {
-            ComputeShaderBytecode = denoiseCompute.Bytecode,
-            EntryPoint = hybrid ? "HybridGiResolveCS" : "GiDenoiseCS",
-            RootConstant32BitCount = DenoiseRootConstantWordCount,
-            DebugName = "AibouGiDenoiseCSO"
-        });
+            ShaderCompileResult denoiseCompute = GiDenoiseShader.Module.CompileShader(
+                device, compiler, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS");
+            denoisePipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+            {
+                ComputeShaderBytecode = denoiseCompute.Bytecode,
+                EntryPoint = "GiDenoiseCS",
+                RootConstant32BitCount = DenoiseRootConstantWordCount,
+                DebugName = "AibouGiDenoiseCSO"
+            });
+            ShaderCompileResult resolveCompute = HybridGiResolveShader.Module.CompileShader(
+                device, compiler, HybridGiResolveShader.Entries.HybridGiResolveCS, "AibouHybridGiResolveCS");
+            hybridResolvePipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+            {
+                ComputeShaderBytecode = resolveCompute.Bytecode,
+                EntryPoint = "HybridGiResolveCS",
+                RootConstant32BitCount = DenoiseRootConstantWordCount,
+                DebugName = "AibouHybridGiResolveCSO"
+            });
+        }
 
         Dispose();
         _device = device;
         _pipeline = pipeline;
         _cacheResolvePipeline = cacheResolvePipeline;
         _denoisePipeline = denoisePipeline;
+        _hybridResolvePipeline = hybridResolvePipeline;
         _useRayQueries = rayQueries;
     }
 
@@ -146,7 +161,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         resources.TransitionHistoryIfNeeded(commandList);
         if (context.Renderer.Options.HybridLighting is not null)
         {
-            DispatchHybrid(context, resources, constants);
+            DispatchHybrid(context, resources, constants, cut);
         }
         else
         {
@@ -160,12 +175,21 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         _resetVersions[view] = context.Scene.MotionHistoryResetVersion;
     }
 
-    private void DispatchHybrid(RenderGraphContext context, DynamicLightingGpuResources resources, DynamicPathTraceConstants constants)
+    private void DispatchHybrid(
+        RenderGraphContext context,
+        DynamicLightingGpuResources resources,
+        DynamicPathTraceConstants constants,
+        bool cut)
     {
         IRhiCommandList commands = context.CommandList;
         uint hdr = constants.ResultIndex;
         constants.MotionIndex = context.Device.GetBindlessIndex(context.GetTexture(_motion)).Index;
+        resources.PrepareRadianceCacheForTrace(commands, cut);
         commands.SetPipeline(_pipeline);
+        if (resources.RadianceCacheClaimsBuffer.IsValid)
+        {
+            commands.SetUnorderedAccessBuffer(ComputeUav0, resources.RadianceCacheClaimsBuffer);
+        }
         for (uint wave = 0; wave < constants.MaxBounces; wave++)
         {
             resources.PrepareWave(commands, ref constants, wave);
@@ -175,19 +199,56 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             commands.Dispatch((constants.Width + 7) / 8, (constants.Height + 7) / 8, 1u);
         }
 
+        if (_cacheResolvePipeline.IsValid && resources.RadianceCacheClaimsBuffer.IsValid)
+        {
+            resources.PrepareRadianceCacheForResolve(commands);
+            RadianceCacheResolveShader.ConstantsData cacheConstants =
+                resources.BuildRadianceCacheResolveConstants(checked((uint)context.FrameIndex));
+            commands.SetPipeline(_cacheResolvePipeline);
+            commands.SetUnorderedAccessBuffer(ComputeUav0, resources.RadianceCacheClaimsBuffer);
+            MemoryMarshal.Cast<RadianceCacheResolveShader.ConstantsData, uint>(
+                MemoryMarshal.CreateReadOnlySpan(ref cacheConstants, 1)).CopyTo(_cacheResolveRootConstantScratch);
+            commands.SetRootConstants(0u, _cacheResolveRootConstantScratch);
+            commands.Dispatch(8u, 8u, 1u);
+            resources.CompleteRadianceCacheResolve(commands);
+        }
+
         resources.TransitionOutputForDenoise(commands);
+        uint colorIndex = resources.HistoryColorWriteSrvIndex;
+        uint geometryIndex = resources.HistoryGeometryWriteSrvIndex;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            GiDenoiseShader.ConstantsData denoise = new()
+            {
+                Width = constants.Width,
+                Height = constants.Height,
+                InputIndex = colorIndex,
+                OutputIndex = resources.HybridDenoiseDescriptor(commands, pass & 1, write: true),
+                NormalDepthIndex = geometryIndex,
+                HistoryGeometryIndex = geometryIndex,
+                StepSize = 1u << pass,
+                GeometryHasDepth = 1u
+            };
+            commands.SetPipeline(_denoisePipeline);
+            MemoryMarshal.Cast<GiDenoiseShader.ConstantsData, uint>(
+                MemoryMarshal.CreateReadOnlySpan(ref denoise, 1)).CopyTo(_denoiseRootConstantScratch);
+            commands.SetRootConstants(0u, _denoiseRootConstantScratch);
+            commands.Dispatch((constants.Width + 7) / 8, (constants.Height + 7) / 8, 1u);
+            colorIndex = resources.HybridDenoiseDescriptor(commands, pass & 1, write: false);
+        }
+
         HybridGiResolveShader.ConstantsData resolve = new()
         {
             Width = constants.Width,
             Height = constants.Height,
             RasterWidth = context.RenderWidth,
             RasterHeight = context.RenderHeight,
-            ColorIndex = resources.HistoryColorWriteSrvIndex,
-            GeometryIndex = resources.HistoryGeometryWriteSrvIndex,
+            ColorIndex = colorIndex,
+            GeometryIndex = geometryIndex,
             NormalDepthIndex = constants.NormalDepthIndex,
             HdrIndex = hdr
         };
-        commands.SetPipeline(_denoisePipeline);
+        commands.SetPipeline(_hybridResolvePipeline);
         MemoryMarshal.Cast<HybridGiResolveShader.ConstantsData, uint>(
             MemoryMarshal.CreateReadOnlySpan(ref resolve, 1)).CopyTo(_denoiseRootConstantScratch);
         commands.SetRootConstants(0u, _denoiseRootConstantScratch);
@@ -226,35 +287,6 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             resources.CompleteRadianceCacheResolve(commandList);
         }
 
-        if (_denoisePipeline.IsValid && context.Renderer.Options.DebugView == default)
-        {
-            resources.TransitionOutputForDenoise(commandList);
-            GiDenoiseShader.ConstantsData denoiseConstants = new()
-            {
-                Width = constants.Width,
-                Height = constants.Height,
-                InputIndex = resources.HistoryColorWriteSrvIndex,
-                NormalDepthIndex = constants.NormalDepthIndex,
-                HistoryGeometryIndex = resources.HistoryGeometryWriteSrvIndex
-            };
-            commandList.SetPipeline(_denoisePipeline);
-            // Keep the unfiltered history for reprojection; only the final pass touches the raster target.
-            for (int pass = 0; pass < 3; pass++)
-            {
-                denoiseConstants.StepSize = 1u << pass;
-                denoiseConstants.OutputIndex = pass == 2
-                    ? constants.ResultIndex : resources.FilterDescriptor(commandList, pass, write: true);
-                MemoryMarshal.Cast<GiDenoiseShader.ConstantsData, uint>(
-                    MemoryMarshal.CreateReadOnlySpan(ref denoiseConstants, 1)).CopyTo(_denoiseRootConstantScratch);
-                commandList.SetRootConstants(0u, _denoiseRootConstantScratch);
-                commandList.Dispatch(groupsX, groupsY, 1u);
-                if (pass < 2)
-                {
-                    denoiseConstants.InputIndex = resources.FilterDescriptor(commandList, pass, write: false);
-                }
-            }
-        }
-
     }
 
     public void Dispose()
@@ -281,11 +313,16 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             {
                 device.DestroyPipeline(_denoisePipeline);
             }
+            if (_hybridResolvePipeline.IsValid)
+            {
+                device.DestroyPipeline(_hybridResolvePipeline);
+            }
         }
 
         _pipeline = RhiPipelineHandle.Invalid;
         _cacheResolvePipeline = RhiPipelineHandle.Invalid;
         _denoisePipeline = RhiPipelineHandle.Invalid;
+        _hybridResolvePipeline = RhiPipelineHandle.Invalid;
         _device = null;
         _useRayQueries = false;
     }

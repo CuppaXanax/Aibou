@@ -22,6 +22,7 @@ public sealed class HybridLightingTests
             options.Validate();
             Assert.Equal(mode is HybridLightingMode.Performance or HybridLightingMode.Quality, options.UseTemporalUpscaling);
             var budget = Assert.IsType<HybridLightingBudget>(options.HybridLighting);
+            Assert.InRange(budget.Bounces, 2u, 4u);
             Assert.Equal(mode == HybridLightingMode.Cinematic, budget.Width == options.RenderWidth);
             options.HybridLighting = budget with { Width = options.RenderWidth + 1 };
             Assert.Throws<ArgumentException>(options.Validate);
@@ -123,6 +124,32 @@ public sealed class HybridLightingTests
     }
 
     [Fact]
+    public void ResolveRejectsBrightRadianceAcrossClosedDepthAndNormalEdges()
+    {
+        Float4 near = new(0, 0, 1, 2);
+        Float4 wall = new(0, 1, 0, 2);
+        Float4[] target = [new(1), new(1), new(1)];
+        try
+        {
+            HybridGiResolveShader.Constants = new() { Width = 3, Height = 1, RasterWidth = 3, RasterHeight = 1 };
+            HybridGiResolveShader.NormalDepth = new(new Float4[] { near, near, wall }, 3, 1);
+            HybridGiResolveShader.Geometry = HybridGiResolveShader.NormalDepth;
+            HybridGiResolveShader.Color = new(new Float4[] { default, default, new(100, 100, 100, 1) }, 3, 1);
+            HybridGiResolveShader.Hdr = new(target, 3);
+            HybridGiResolveShader.HybridGiResolveCS(new UInt3(1, 0, 0));
+            Assert.Equal(new Float4(1), target[1]);
+        }
+        finally
+        {
+            HybridGiResolveShader.Constants = default;
+            HybridGiResolveShader.NormalDepth = default;
+            HybridGiResolveShader.Geometry = default;
+            HybridGiResolveShader.Color = default;
+            HybridGiResolveShader.Hdr = default;
+        }
+    }
+
+    [Fact]
     public void HybridEntriesCompileOffline()
     {
         var requests = new List<ShaderCompileRequest>
@@ -132,8 +159,14 @@ public sealed class HybridLightingTests
         };
         foreach (var define in new[] { "AIBOU_RAY_QUERY", "AIBOU_COMPUTE_TRAVERSAL" })
         {
-            requests.Add(WavefrontShader.Module.CreateShaderCompileRequest(RhiShaderTarget.Hlsl6_6,
-                WavefrontShader.Entries.WavefrontCS, "HybridTrace", new Dictionary<string, string> { [define] = "1" }));
+            ShaderCompileRequest request = WavefrontShader.Module.CreateShaderCompileRequest(RhiShaderTarget.Hlsl6_6,
+                WavefrontShader.Entries.WavefrontCS, "HybridTrace", new Dictionary<string, string> { [define] = "1" });
+            string generated = WavefrontShader.Module.GetArtifact(ShaderLanguage.Hlsl)!.Source;
+            Assert.Contains("WorldRadianceCacheReadIndex", generated, StringComparison.Ordinal);
+            Assert.Contains("WorldRadianceCacheStagingIndex", generated, StringComparison.Ordinal);
+            Assert.Contains("IsCacheEntryCompatible", generated, StringComparison.Ordinal);
+            Assert.Contains("historyMin", generated, StringComparison.Ordinal);
+            requests.Add(request);
         }
         string cache = Path.Combine(AppContext.BaseDirectory, "hybrid-lighting-cache");
         try

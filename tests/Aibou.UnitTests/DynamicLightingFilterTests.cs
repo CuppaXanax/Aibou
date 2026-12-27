@@ -60,6 +60,7 @@ public sealed class DynamicLightingFilterTests
                 pixels = output;
                 error = filtered;
             }
+
         }
         finally
         {
@@ -72,5 +73,31 @@ public sealed class DynamicLightingFilterTests
 
         static float Error(Float4[] data) => data.Where((_, i) => i > 0 && i % size < 16)
             .Sum(p => (p.x - 0.5f) * (p.x - 0.5f));
+    }
+
+    [Fact]
+    public void HybridAtrousFinalPassClearsInvalidScratchInsteadOfReusingOldRadiance()
+    {
+        Float4[] output = [new Float4(9)];
+        try
+        {
+            GiDenoiseShader.Constants = new()
+            {
+                Width = 1,
+                Height = 1,
+                StepSize = 4,
+                GeometryHasDepth = 1
+            };
+            GiDenoiseShader.Input = new(new Float4[1], 1, 1);
+            GiDenoiseShader.Output = new(output, 1);
+            GiDenoiseShader.GiDenoiseCS(new UInt3(0, 0, 0));
+            Assert.Equal(default, output[0]);
+        }
+        finally
+        {
+            GiDenoiseShader.Constants = default;
+            GiDenoiseShader.Input = default;
+            GiDenoiseShader.Output = default;
+        }
     }
 }

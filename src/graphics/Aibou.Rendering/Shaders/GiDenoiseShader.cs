@@ -20,7 +20,7 @@ internal static partial class GiDenoiseShader
         public uint NormalDepthIndex;
         public uint HistoryGeometryIndex;
         public uint StepSize;
-        public uint Padding;
+        public uint GeometryHasDepth;
     }
 
     [ConstantBuffer]
@@ -56,7 +56,7 @@ internal static partial class GiDenoiseShader
         if (centerColor.w <= 0.0f)
         {
             // Invalidate reused scratch pixels, but leave raster-only receivers in HDR untouched.
-            if (!finalPass)
+            if (!finalPass || Constants.GeometryHasDepth != 0u)
             {
                 Output.Store(new UInt2(x, y), new Float4(0.0f));
             }
@@ -114,7 +114,8 @@ internal static partial class GiDenoiseShader
                 int ny = Min(Max((int)y + dy * step, 0), maxY);
                 Int3 sampleCoord = new Int3(nx, ny, 0);
                 Float4 sampleGeom = HistoryGeometry.Load(sampleCoord);
-                if (sampleGeom.w < 0.0f || (!firstPass && sampleGeom.w != centerGeom.w))
+                if (sampleGeom.w < 0.0f ||
+                    (!firstPass && Constants.GeometryHasDepth == 0u && sampleGeom.w != centerGeom.w))
                 {
                     continue;
                 }
