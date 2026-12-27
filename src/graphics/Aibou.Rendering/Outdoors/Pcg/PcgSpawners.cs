@@ -34,7 +34,7 @@ public static class PcgSceneSpawner
                     Matrix4x4.CreateTranslation(point.Position + tileTranslation);
                 ids[added++] = scene.AddInstance(mesh, material, transform);
             }
-            return new SpawnedInstances(scene, ids, added);
+            return new PcgSpawnedInstances(scene, ids, added);
         }
         catch
         {
@@ -47,22 +47,5 @@ public static class PcgSceneSpawner
         }
     }
 
-    private sealed class SpawnedInstances(RenderScene scene, uint[] ids, int count) : IDisposable
-    {
-        private RenderScene? _scene = scene;
-        public void Dispose()
-        {
-            RenderScene? target = Interlocked.Exchange(ref _scene, null);
-            if (target is null)
-            {
-                return;
-            }
-
-            for (int i = 0; i < count; i++)
-            {
-                target.RemoveInstance(ids[i]);
-            }
-        }
-    }
 }
 

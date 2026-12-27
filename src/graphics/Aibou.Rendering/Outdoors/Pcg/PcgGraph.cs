@@ -6,11 +6,11 @@ namespace Aibou.Rendering.Outdoors.Pcg;
 /// <summary>Composable deterministic point-cloud graph. Build once and reuse with pooled point buffers.</summary>
 public sealed class PcgGraph
 {
-    private delegate void Sampler(PcgPointBuffer points, PcgTileContext tile, uint seed);
-    private delegate void Operator(PcgPointBuffer points, PcgTileContext tile, uint seed);
+    private delegate void Stage(PcgPointBuffer points, PcgTileContext tile, uint seed);
     private delegate bool PointFilter(ref PcgPoint point);
-    private readonly List<Sampler> _samplers = [];
-    private readonly List<Operator> _operators = [];
+    private readonly List<Stage> _stages = [];
+    private float _maximumSampleBoundsRadius;
+    private float _pruneMargin;
 
     /// <summary>Creates an immutable-seed graph builder.</summary>
     public PcgGraph(uint seed) => Seed = seed;
@@ -36,16 +36,26 @@ public sealed class PcgGraph
             throw new ArgumentOutOfRangeException(nameof(boundsRadius));
         }
 
-        _samplers.Add((points, tile, seed) =>
+        _maximumSampleBoundsRadius = Math.Max(_maximumSampleBoundsRadius, boundsRadius);
+        _stages.Add((points, tile, seed) =>
         {
-            int side = checked((int)Math.Ceiling(tile.Size / spacing));
-            points.EnsureCapacity(checked(points.Count + side * side));
-            for (int iz = 0; iz < side; iz++)
+            double maxX = tile.X + tile.Size;
+            double maxZ = tile.Z + tile.Size;
+            long minCellX = checked((long)Math.Floor(tile.X / spacing));
+            long minCellZ = checked((long)Math.Floor(tile.Z / spacing));
+            long maxCellX = checked((long)Math.Floor(maxX / spacing));
+            long maxCellZ = checked((long)Math.Floor(maxZ / spacing));
+            long sideX = checked(maxCellX - minCellX + 1);
+            long sideZ = checked(maxCellZ - minCellZ + 1);
+            long candidateCapacity = checked(sideX * sideZ);
+            points.EnsureCapacity(checked(points.Count +
+                checked((int)Math.Min(candidateCapacity, int.MaxValue))));
+            for (long iz = minCellZ; iz <= maxCellZ; iz++)
             {
-                for (int ix = 0; ix < side; ix++)
+                for (long ix = minCellX; ix <= maxCellX; ix++)
                 {
                     uint pointSeed = unchecked((uint)OutdoorFoliage.SeedFor(
-                        tile.X + ix * (double)spacing, tile.Z + iz * (double)spacing, seed));
+                        ix * (double)spacing, iz * (double)spacing, seed));
                     float jx = mode == PcgSamplingMode.Jittered ? Unit(pointSeed) : 0.5f;
                     float jz = mode == PcgSamplingMode.Jittered ? Unit(Hash(pointSeed, 17, 31)) : 0.5f;
                     float accept = Unit(Hash(pointSeed, 43, 71));
@@ -54,10 +64,13 @@ public sealed class PcgGraph
                         continue;
                     }
 
-                    float extentX = Math.Min(spacing, tile.Size - ix * spacing);
-                    float extentZ = Math.Min(spacing, tile.Size - iz * spacing);
-                    double px = tile.X + ix * (double)spacing + jx * extentX;
-                    double pz = tile.Z + iz * (double)spacing + jz * extentZ;
+                    double px = ix * (double)spacing + jx * spacing;
+                    double pz = iz * (double)spacing + jz * spacing;
+                    if (px < tile.X || px >= maxX || pz < tile.Z || pz >= maxZ)
+                    {
+                        continue;
+                    }
+
                     PcgPoint point = tile.SamplePoint(px, pz, pointSeed);
                     point.Density = density;
                     point.BoundsRadius = boundsRadius;
@@ -83,15 +96,16 @@ public sealed class PcgGraph
             throw new ArgumentOutOfRangeException(nameof(boundsRadius));
         }
 
-        _samplers.Add((points, tile, seed) =>
+        _maximumSampleBoundsRadius = Math.Max(_maximumSampleBoundsRadius, boundsRadius);
+        _stages.Add((points, tile, seed) =>
         {
             int count = Math.Max(1, (int)Math.Ceiling(spline.Length / spacing));
             points.EnsureCapacity(checked(points.Count + count + 1));
             for (int i = 0; i <= count; i++)
             {
                 Vector3 location = spline.Sample(spline.Length * i / count);
-                if (location.X < tile.X || location.X > tile.X + tile.Size ||
-                    location.Z < tile.Z || location.Z > tile.Z + tile.Size)
+                if (location.X < tile.X || location.X >= tile.X + tile.Size ||
+                    location.Z < tile.Z || location.Z >= tile.Z + tile.Size)
                 {
                     continue;
                 }
@@ -123,7 +137,7 @@ public sealed class PcgGraph
             throw new ArgumentOutOfRangeException(nameof(falloff));
         }
 
-        _operators.Add((points, tile, seed) =>
+        _stages.Add((points, tile, seed) =>
         {
             Filter(points, (ref PcgPoint point) =>
             {
@@ -155,7 +169,7 @@ public sealed class PcgGraph
             throw new ArgumentOutOfRangeException(nameof(maxDepth));
         }
 
-        _operators.Add((points, tile, seed) =>
+        _stages.Add((points, tile, seed) =>
         {
             if (tile.WaterDepth is null)
             {
@@ -189,7 +203,7 @@ public sealed class PcgGraph
     public PcgGraph FilterBySlope(float minimum, float maximum)
     {
         ValidateInterval(minimum, maximum);
-        _operators.Add((points, _, _) => Filter(points, (ref PcgPoint p) => 1f - p.Normal.Y >= minimum && 1f - p.Normal.Y <= maximum));
+        _stages.Add((points, _, _) => Filter(points, (ref PcgPoint p) => 1f - p.Normal.Y >= minimum && 1f - p.Normal.Y <= maximum));
         return this;
     }
 
@@ -197,18 +211,18 @@ public sealed class PcgGraph
     public PcgGraph FilterByAltitude(float minimum, float maximum)
     {
         ValidateInterval(minimum, maximum);
-        _operators.Add((points, _, _) => Filter(points, (ref PcgPoint p) => p.Position.Y >= minimum && p.Position.Y <= maximum));
+        _stages.Add((points, _, _) => Filter(points, (ref PcgPoint p) => p.Position.Y >= minimum && p.Position.Y <= maximum));
         return this;
     }
 
     /// <summary>Retains points having any requested biome layer.</summary>
     public PcgGraph FilterByBiome(PcgLayerMask layers)
     {
-        _operators.Add((points, _, _) => Filter(points, (ref PcgPoint p) => (p.Layers & layers) != 0));
+        _stages.Add((points, _, _) => Filter(points, (ref PcgPoint p) => (p.Layers & layers) != 0));
         return this;
     }
 
-    /// <summary>Applies seeded fractal value noise to point density and stable acceptance.</summary>
+    /// <summary>Applies seeded world-space fractal gradient noise to point density and stable acceptance.</summary>
     public PcgGraph NoiseDensity(float frequency, float amplitude = 0.5f, int octaves = 4)
     {
         if (!float.IsFinite(frequency) || frequency <= 0f)
@@ -222,11 +236,13 @@ public sealed class PcgGraph
         }
 
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(octaves);
-        _operators.Add((points, _, seed) =>
+        _stages.Add((points, tile, seed) =>
         {
             Filter(points, (ref PcgPoint p) =>
             {
-                float n = FractalNoise(p.Position.X * frequency, p.Position.Z * frequency, seed ^ p.Seed, octaves);
+                double worldX = p.HasWorldPosition ? p.WorldX : tile.X + p.Position.X;
+                double worldZ = p.HasWorldPosition ? p.WorldZ : tile.Z + p.Position.Z;
+                float n = FractalNoise(worldX * frequency, worldZ * frequency, seed, octaves);
                 p.Density *= Math.Clamp(1f - amplitude + (n * 0.5f + 0.5f) * amplitude * 2f, 0f, 1f);
                 return Unit(Hash(p.Seed, 19, 97)) < p.Density;
             });
@@ -242,7 +258,13 @@ public sealed class PcgGraph
             throw new ArgumentOutOfRangeException(nameof(minimumDistance));
         }
 
-        _operators.Add((points, _, _) => Prune(points, minimumDistance, boundsAware));
+        float halo = boundsAware ? Math.Max(minimumDistance, _maximumSampleBoundsRadius * 2f) : minimumDistance;
+        _pruneMargin = Math.Max(_pruneMargin, halo);
+        _stages.Add((points, _, _) =>
+        {
+            points.Span.Sort(PcgPointSeedComparer.Instance);
+            Prune(points, minimumDistance, boundsAware);
+        });
         return this;
     }
 
@@ -255,7 +277,7 @@ public sealed class PcgGraph
             throw new ArgumentOutOfRangeException(nameof(padding));
         }
 
-        _operators.Add((points, _, _) => Filter(points, (ref PcgPoint point) =>
+        _stages.Add((points, _, _) => Filter(points, (ref PcgPoint point) =>
         {
             foreach (ref readonly PcgPoint blocker in higherPriority.Span)
             {
@@ -280,7 +302,7 @@ public sealed class PcgGraph
             throw new ArgumentOutOfRangeException(nameof(minimumScale));
         }
 
-        _operators.Add((points, _, _) =>
+        _stages.Add((points, _, _) =>
         {
             for (int i = 0; i < points.Count; i++)
             {
@@ -303,17 +325,112 @@ public sealed class PcgGraph
     {
         PcgPointBuffer result = destination ?? new PcgPointBuffer();
         result.Clear();
-        foreach (Sampler sampler in _samplers)
+        float margin = _pruneMargin;
+        PcgTileContext executionTile = margin > 0f
+            ? new PcgTileContext(tile.X - margin, tile.Z - margin, tile.Size + margin * 2f,
+                tile.Height, tile.Normal, tile.Biomes, tile.WaterDepth, tile.RenderTranslation)
+            : tile;
+        foreach (Stage stage in _stages)
         {
-            sampler(result, tile, Seed);
+            stage(result, executionTile, Seed);
         }
 
-        foreach (Operator op in _operators)
+        if (margin > 0f)
         {
-            op(result, tile, Seed);
+            CropToOwnedTile(result, tile, executionTile);
         }
 
         return result;
+    }
+
+    /// <summary>Retains points satisfying a predicate.</summary>
+    public PcgGraph Where(Func<PcgPoint, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        _stages.Add((points, _, _) => Filter(points, (ref PcgPoint point) => predicate(point)));
+        return this;
+    }
+
+    /// <summary>Retains points satisfying a predicate evaluated with the tile context.</summary>
+    public PcgGraph Where(Func<PcgPoint, PcgTileContext, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        _stages.Add((points, tile, _) => Filter(points, (ref PcgPoint point) => predicate(point, tile)));
+        return this;
+    }
+
+    /// <summary>Transforms each point.</summary>
+    public PcgGraph Select(Func<PcgPoint, PcgPoint> selector)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        _stages.Add((points, _, _) =>
+        {
+            for (int i = 0; i < points.Count; i++)
+            {
+                points.At(i) = selector(points.At(i));
+            }
+        });
+        return this;
+    }
+
+    /// <summary>Transforms each point with access to the tile context.</summary>
+    public PcgGraph Select(Func<PcgPoint, PcgTileContext, PcgPoint> selector)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        _stages.Add((points, tile, _) =>
+        {
+            for (int i = 0; i < points.Count; i++)
+            {
+                points.At(i) = selector(points.At(i), tile);
+            }
+        });
+        return this;
+    }
+
+    /// <summary>Adds a reusable custom point-processing operator.</summary>
+    public PcgGraph AddOperator(IPcgOperator op)
+    {
+        ArgumentNullException.ThrowIfNull(op);
+        _stages.Add((points, tile, _) => op.Execute(points, in tile));
+        return this;
+    }
+
+    /// <summary>Adds a custom stage action to this graph.</summary>
+    public PcgGraph Process(Action<PcgPointBuffer, PcgTileContext> stage)
+    {
+        ArgumentNullException.ThrowIfNull(stage);
+        _stages.Add((points, tile, _) => stage(points, tile));
+        return this;
+    }
+
+    private static void CropToOwnedTile(PcgPointBuffer points,
+        in PcgTileContext tile, in PcgTileContext executionTile)
+    {
+        double maxX = tile.X + tile.Size;
+        double maxZ = tile.Z + tile.Size;
+        int write = 0;
+        for (int read = 0; read < points.Count; read++)
+        {
+            PcgPoint point = points.At(read);
+            double worldX = point.HasWorldPosition
+                ? point.WorldX
+                : executionTile.X + point.Position.X;
+            double worldZ = point.HasWorldPosition
+                ? point.WorldZ
+                : executionTile.Z + point.Position.Z;
+            if (worldX < tile.X || worldX >= maxX || worldZ < tile.Z || worldZ >= maxZ)
+            {
+                continue;
+            }
+
+            Vector3 position = point.Position;
+            position.X = (float)(worldX - tile.X);
+            position.Z = (float)(worldZ - tile.Z);
+            point.Position = position;
+            point.SetWorldPosition(worldX, worldZ);
+            points.At(write++) = point;
+        }
+        points.Count = write;
     }
 
     private static void Filter(PcgPointBuffer points, PointFilter predicate)
@@ -380,27 +497,27 @@ public sealed class PcgGraph
                 for (int dz = -reach; dz <= reach && !overlap; dz++)
                 {
                     for (int dx = -reach; dx <= reach && !overlap; dx++)
-                {
-                    int bucket = HashCell(cx + dx, cz + dz) & (tableSize - 1);
-                    for (int previous = heads[bucket]; previous >= 0; previous = next[previous])
                     {
-                        if (cellX[previous] != cx + dx || cellZ[previous] != cz + dz)
+                            int bucket = HashCell(cx + dx, cz + dz) & (tableSize - 1);
+                            for (int previous = heads[bucket]; previous >= 0; previous = next[previous])
                             {
-                                continue;
-                            }
+                                if (cellX[previous] != cx + dx || cellZ[previous] != cz + dz)
+                                {
+                                    continue;
+                                }
 
                             PcgPoint accepted = points.At(previous);
-                        float required = boundsAware
-                            ? Math.Max(minimumDistance, candidate.BoundsRadius + accepted.BoundsRadius)
-                            : minimumDistance;
-                        if (Vector2.DistanceSquared(new(candidate.Position.X, candidate.Position.Z),
-                                new(accepted.Position.X, accepted.Position.Z)) < required * required)
-                        {
-                            overlap = true;
-                            break;
+                                float required = boundsAware
+                                    ? Math.Max(minimumDistance, candidate.BoundsRadius + accepted.BoundsRadius)
+                                    : minimumDistance;
+                                if (Vector2.DistanceSquared(new(candidate.Position.X, candidate.Position.Z),
+                                        new(accepted.Position.X, accepted.Position.Z)) < required * required)
+                                {
+                                    overlap = true;
+                                    break;
+                                }
                         }
                     }
-                }
                 }
 
                 if (overlap)
@@ -450,6 +567,23 @@ public sealed class PcgGraph
         unchecked((int)((uint)x * 0x8DA6B343u ^ (uint)z * 0xD8163841u));
     private static float Unit(uint value) => (value >> 8) * (1f / 16777216f);
 
+    private readonly struct PcgPointSeedComparer : IComparer<PcgPoint>
+    {
+        public static PcgPointSeedComparer Instance => default;
+
+        public int Compare(PcgPoint left, PcgPoint right)
+        {
+            int seed = left.Seed.CompareTo(right.Seed);
+            if (seed != 0)
+            {
+                return seed;
+            }
+
+            int x = left.Position.X.CompareTo(right.Position.X);
+            return x != 0 ? x : left.Position.Z.CompareTo(right.Position.Z);
+        }
+    }
+
     private static Quaternion AlignAndJitter(Vector3 normal, float yaw, float pitch)
     {
         float upDot = Math.Clamp(normal.Y, -1f, 1f);
@@ -485,12 +619,14 @@ public sealed class PcgGraph
         return new Vector3(pitch, yaw, roll);
     }
 
-    private static float FractalNoise(float x, float z, uint seed, int octaves)
+    private static float FractalNoise(double x, double z, uint seed, int octaves)
     {
-        float total = 0f, weight = 0f, amplitude = 1f, frequency = 1f;
+        float total = 0f, weight = 0f, amplitude = 1f;
+        double frequency = 1d;
         for (int i = 0; i < octaves; i++)
         {
-            total += ValueNoise(x * frequency, z * frequency, seed + (uint)i * 0x9E3779B9u) * amplitude;
+            total += GradientNoise(x * frequency, z * frequency,
+                seed + (uint)i * 0x9E3779B9u) * amplitude;
             weight += amplitude;
             amplitude *= 0.5f;
             frequency *= 2f;
@@ -498,15 +634,41 @@ public sealed class PcgGraph
         return total / weight;
     }
 
-    private static float ValueNoise(float x, float z, uint seed)
+    private static float GradientNoise(double x, double z, uint seed)
     {
-        int ix = (int)MathF.Floor(x), iz = (int)MathF.Floor(z);
-        float fx = x - ix, fz = z - iz;
-        fx *= fx * (3f - 2f * fx);
-        fz *= fz * (3f - 2f * fz);
-        float a = Lattice(ix, iz), b = Lattice(ix + 1, iz), c = Lattice(ix, iz + 1), d = Lattice(ix + 1, iz + 1);
-        return float.Lerp(float.Lerp(a, b, fx), float.Lerp(c, d, fx), fz);
+        long ix = checked((long)Math.Floor(x));
+        long iz = checked((long)Math.Floor(z));
+        float fx = (float)(x - ix), fz = (float)(z - iz);
+        float u = fx * fx * fx * (fx * (fx * 6f - 15f) + 10f);
+        float v = fz * fz * fz * (fz * (fz * 6f - 15f) + 10f);
+        float a = Dot(ix, iz, fx, fz);
+        float b = Dot(ix + 1, iz, fx - 1f, fz);
+        float c = Dot(ix, iz + 1, fx, fz - 1f);
+        float d = Dot(ix + 1, iz + 1, fx - 1f, fz - 1f);
+        return float.Lerp(float.Lerp(a, b, u), float.Lerp(c, d, u), v) * 1.41421356f;
 
-        float Lattice(int x, int z) => Unit(Hash(seed, x, z)) * 2f - 1f;
+        float Dot(long gx, long gz, float dx, float dz)
+        {
+            uint hash = HashLattice(seed, gx, gz);
+            return (hash & 7u) switch
+            {
+                0 => dx + dz,
+                1 => dx - dz,
+                2 => -dx + dz,
+                3 => -dx - dz,
+                4 => dx,
+                5 => -dx,
+                6 => dz,
+                _ => -dz
+            } * 0.70710678f;
+        }
+    }
+
+    private static uint HashLattice(uint seed, long x, long z)
+    {
+        uint xLow = unchecked((uint)x), zLow = unchecked((uint)z);
+        uint hash = Hash(seed ^ unchecked((uint)(x >> 32) * 0x9E3779B9u),
+            unchecked((int)xLow), unchecked((int)zLow));
+        return Hash(hash, unchecked((int)(z >> 32)), unchecked((int)xLow));
     }
 }

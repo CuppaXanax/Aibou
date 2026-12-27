@@ -15,6 +15,208 @@ public sealed class PcgOutdoorTests
     private static readonly AssetHandle<AibouMaterial> Material = new(1);
 
     [Fact]
+    public void FluentStagesRunInDeclaredOrderAndSupportCustomOperators()
+    {
+        using var points = new PcgPointBuffer();
+        var tile = new PcgTileContext(0, 0, 4, (_, _) => 3f);
+        var custom = new DensityOperator();
+        new PcgGraph(14)
+            .SampleTerrain(2f, PcgSamplingMode.Grid)
+            .Where(point => point.Position.X < 2f)
+            .Select(point =>
+            {
+                Vector3 position = point.Position;
+                position.X += 10f;
+                point.Position = position;
+                return point;
+            })
+            .SampleTerrain(4f, PcgSamplingMode.Grid)
+            .Where((point, context) => context.Size == 4f && point.Position.X < 20f)
+            .Select((point, context) =>
+            {
+                Vector3 position = point.Position;
+                position.Y += (float)context.X;
+                point.Position = position;
+                return point;
+            })
+            .AddOperator(custom)
+            .Process((buffer, _) =>
+            {
+                for (int i = 0; i < buffer.Count; i++)
+                {
+                    buffer.Span[i].Density *= 2f;
+                }
+            })
+            .Execute(tile, points);
+
+        Assert.Equal(3, points.Count);
+        Assert.Equal(new[] { 11f, 11f, 2f }, points.Span.ToArray().Select(p => p.Position.X));
+        Assert.All(points.Span.ToArray(), point => Assert.Equal(2f, point.Density));
+        Assert.Equal(1, custom.CallCount);
+    }
+
+    [Fact]
+    public void NoiseDensityUsesContinuousGlobalWorldCoordinatesAcrossTileEdges()
+    {
+        const float tileSize = 8f;
+        var graph = new PcgGraph(197).SampleTerrain(0.5f, PcgSamplingMode.Grid)
+            .NoiseDensity(0.37f, amplitude: 1f, octaves: 4);
+        var pointsBySeed = new Dictionary<uint, float>();
+        foreach ((double x, double z) in new[] { (0d, 0d), (tileSize, 0d), (0d, tileSize), (tileSize, tileSize) })
+        {
+            using var points = new PcgPointBuffer();
+            graph.Execute(new PcgTileContext(x, z, tileSize, (_, _) => 0f), points);
+            foreach (PcgPoint point in points.Span)
+            {
+                pointsBySeed.Add(point.Seed, point.Density);
+            }
+        }
+
+        using var whole = new PcgPointBuffer();
+        graph.Execute(new PcgTileContext(0, 0, tileSize * 2, (_, _) => 0f), whole);
+        Assert.Equal(whole.Count, pointsBySeed.Count);
+        foreach (PcgPoint point in whole.Span)
+        {
+            Assert.Equal(point.Density, pointsBySeed[point.Seed]);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    [InlineData(1, 1)]
+    public void OverlapPruningIsSeamSafeAcrossHorizontalVerticalAndDiagonalTiles(int neighborX, int neighborZ)
+    {
+        const float tileSize = 6f;
+        const float minimumDistance = 0.35f;
+        const float boundsRadius = 0.55f;
+        var graph = new PcgGraph(913)
+            .SampleTerrain(0.73f, PcgSamplingMode.Jittered, boundsRadius: boundsRadius)
+            .NoiseDensity(0.2f, 0.4f)
+            .PruneOverlap(minimumDistance);
+        List<(double X, double Z)> placements = [];
+        foreach ((int x, int z) in new[] { (0, 0), (neighborX, neighborZ) })
+        {
+            using var points = new PcgPointBuffer();
+            graph.Execute(new PcgTileContext(x * tileSize, z * tileSize, tileSize, (_, _) => 0f), points);
+            placements.AddRange(points.Span.ToArray().Select(point =>
+                ((double)x * tileSize + point.Position.X, (double)z * tileSize + point.Position.Z)));
+        }
+
+        Assert.True(placements.Count > 0);
+        float requiredDistance = MathF.Max(minimumDistance, boundsRadius * 2f);
+        for (int i = 0; i < placements.Count; i++)
+        {
+            for (int j = i + 1; j < placements.Count; j++)
+            {
+                double dx = placements[i].X - placements[j].X;
+                double dz = placements[i].Z - placements[j].Z;
+                Assert.True(dx * dx + dz * dz >= requiredDistance * requiredDistance,
+                    $"Overlapping placements at {placements[i]} and {placements[j]}.");
+            }
+        }
+    }
+
+    [Fact]
+    public void TileStreamSupportsCustomSpawnerAndEvictsItsBatch()
+    {
+        var spawner = new RecordingSpawner();
+        var stream = new PcgTileStream(4f, 0, new PcgGraph(2).SampleTerrain(2f, PcgSamplingMode.Grid),
+            spawner, (_, _) => 0f);
+        stream.Update(Vector3.Zero, default);
+
+        Assert.Equal(1, spawner.SpawnCount);
+        Assert.Equal(4, spawner.PointCount);
+        stream.Dispose();
+        Assert.Equal(1, spawner.EvictCount);
+        Assert.Equal(1, spawner.DisposeCount);
+    }
+
+    [Fact]
+    public void CustomOperatorCanChangeTheLivePointCount()
+    {
+        using var points = new PcgPointBuffer();
+        new PcgGraph(8).SampleTerrain(1f, PcgSamplingMode.Grid)
+            .AddOperator(new RemoveLastPointOperator())
+            .Execute(new PcgTileContext(0, 0, 2, (_, _) => 0f), points);
+
+        Assert.Equal(3, points.Count);
+    }
+
+    [Fact]
+    public void WeightedPrototypeSpawnerIsDeterministicAndFollowsWeights()
+    {
+        var meshA = new AssetHandle<AibouMesh>(21);
+        var meshB = new AssetHandle<AibouMesh>(22);
+        var points = Enumerable.Range(0, 1200)
+            .Select(i => new PcgPoint(new Vector3(i, 0, 0), Vector3.UnitY, Vector3.Zero, Vector3.One,
+                1f, 0f, PcgLayerMask.Tree, unchecked((uint)i * 7919u)))
+            .ToArray();
+        var prototypes = new[]
+        {
+            new PcgWeightedPrototype(meshA, Material, 1f),
+            new PcgWeightedPrototype(meshB, Material, 3f)
+        };
+        var sceneA = new RenderScene(points.Length);
+        var sceneB = new RenderScene(points.Length);
+        var spawnerA = new PcgWeightedPrototypeSpawner(sceneA, prototypes);
+        var spawnerB = new PcgWeightedPrototypeSpawner(sceneB, prototypes);
+        var tile = new PcgTileContext(0, 0, points.Length, (_, _) => 0f);
+        using IPcgSpawnBatch batchA = spawnerA.Spawn(points, in tile);
+        using IPcgSpawnBatch batchB = spawnerB.Spawn(points, in tile);
+        AssetHandle<AibouMesh>[] selectionA = sceneA.GetInstancesSpan().ToArray().Select(instance => instance.Mesh).ToArray();
+        AssetHandle<AibouMesh>[] selectionB = sceneB.GetInstancesSpan().ToArray().Select(instance => instance.Mesh).ToArray();
+
+        Assert.Equal(selectionA, selectionB);
+        double shareB = selectionA.Count(mesh => mesh == meshB) / (double)selectionA.Length;
+        Assert.InRange(shareB, 0.70, 0.80);
+        batchA.Evict();
+        batchB.Evict();
+        Assert.Equal(0, sceneA.ActiveInstanceCount);
+        Assert.Equal(0, sceneB.ActiveInstanceCount);
+    }
+
+    private sealed class DensityOperator : IPcgOperator
+    {
+        public int CallCount { get; private set; }
+
+        public void Execute(PcgPointBuffer points, in PcgTileContext context)
+        {
+            CallCount++;
+            for (int i = 0; i < points.Count; i++)
+            {
+                points.Span[i].Density = 1f;
+            }
+        }
+    }
+
+    private sealed class RemoveLastPointOperator : IPcgOperator
+    {
+        public void Execute(PcgPointBuffer points, in PcgTileContext context) => points.Count--;
+    }
+
+    private sealed class RecordingSpawner : IPcgSpawner
+    {
+        public int SpawnCount { get; private set; }
+        public int PointCount { get; private set; }
+        public int EvictCount { get; private set; }
+        public int DisposeCount { get; private set; }
+
+        public IPcgSpawnBatch Spawn(ReadOnlySpan<PcgPoint> points, in PcgTileContext context)
+        {
+            SpawnCount++;
+            PointCount = points.Length;
+            return new RecordingBatch(this);
+        }
+
+        private sealed class RecordingBatch(RecordingSpawner owner) : IPcgSpawnBatch
+        {
+            public void Evict() => owner.EvictCount++;
+            public void Dispose() => owner.DisposeCount++;
+        }
+    }
+
+    [Fact]
     public void TerrainSamplingIsSeededTileScopedAndReusable()
     {
         var graph = new PcgGraph(71).SampleTerrain(1f).NoiseDensity(0.15f, 0.4f, 3)

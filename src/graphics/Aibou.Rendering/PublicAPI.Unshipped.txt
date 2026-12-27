@@ -3058,7 +3058,7 @@ Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Sand.init -> void
 Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Wetland.init -> void
 static Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Evaluate(float slope, float altitude, float moisture, float riverbank = 0) -> Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights
 Aibou.Rendering.Outdoors.Pcg.PcgTileContext
-Aibou.Rendering.Outdoors.Pcg.PcgTileContext.PcgTileContext(double x, double z, float size, System.Func<double, double, float>! height, System.Func<double, double, System.Numerics.Vector3>? normal = null, System.Func<double, double, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>? biomes = null, System.Func<double, double, float>? waterDepth = null) -> void
+Aibou.Rendering.Outdoors.Pcg.PcgTileContext.PcgTileContext(double x, double z, float size, System.Func<double, double, float>! height, System.Func<double, double, System.Numerics.Vector3>? normal = null, System.Func<double, double, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>? biomes = null, System.Func<double, double, float>? waterDepth = null, System.Numerics.Vector3 renderTranslation = default(System.Numerics.Vector3)) -> void
 Aibou.Rendering.Outdoors.Pcg.PcgTileContext.PcgTileContext() -> void
 Aibou.Rendering.Outdoors.Pcg.PcgTileContext.X.get -> double
 Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Z.get -> double
@@ -3067,6 +3067,7 @@ Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Height.get -> System.Func<double, do
 Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Normal.get -> System.Func<double, double, System.Numerics.Vector3>?
 Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Biomes.get -> System.Func<double, double, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>?
 Aibou.Rendering.Outdoors.Pcg.PcgTileContext.WaterDepth.get -> System.Func<double, double, float>?
+Aibou.Rendering.Outdoors.Pcg.PcgTileContext.RenderTranslation.get -> System.Numerics.Vector3
 Aibou.Rendering.Outdoors.Pcg.PcgPoint
 Aibou.Rendering.Outdoors.Pcg.PcgPoint.PcgPoint(System.Numerics.Vector3 position, System.Numerics.Vector3 normal, System.Numerics.Vector3 rotation, System.Numerics.Vector3 scale, float density, float boundsRadius, Aibou.Rendering.Outdoors.Pcg.PcgLayerMask layers, uint seed) -> void
 Aibou.Rendering.Outdoors.Pcg.PcgPoint.PcgPoint() -> void
@@ -3091,6 +3092,7 @@ Aibou.Rendering.Outdoors.Pcg.PcgPoint.DistanceField.set -> void
 Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer
 Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.PcgPointBuffer(int capacity = 256) -> void
 Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Count.get -> int
+Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Count.set -> void
 Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Capacity.get -> int
 Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Span.get -> System.Span<Aibou.Rendering.Outdoors.Pcg.PcgPoint>
 Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Add(Aibou.Rendering.Outdoors.Pcg.PcgPoint point) -> void
@@ -3106,6 +3108,12 @@ Aibou.Rendering.Outdoors.Pcg.PcgGraph.ExcludeWater(float maxDepth = 0.05, float 
 Aibou.Rendering.Outdoors.Pcg.PcgGraph.FilterBySlope(float minimum, float maximum) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
 Aibou.Rendering.Outdoors.Pcg.PcgGraph.FilterByAltitude(float minimum, float maximum) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
 Aibou.Rendering.Outdoors.Pcg.PcgGraph.FilterByBiome(Aibou.Rendering.Outdoors.Pcg.PcgLayerMask layers) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.Where(System.Func<Aibou.Rendering.Outdoors.Pcg.PcgPoint, bool>! predicate) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.Where(System.Func<Aibou.Rendering.Outdoors.Pcg.PcgPoint, Aibou.Rendering.Outdoors.Pcg.PcgTileContext, bool>! predicate) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.Select(System.Func<Aibou.Rendering.Outdoors.Pcg.PcgPoint, Aibou.Rendering.Outdoors.Pcg.PcgPoint>! selector) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.Select(System.Func<Aibou.Rendering.Outdoors.Pcg.PcgPoint, Aibou.Rendering.Outdoors.Pcg.PcgTileContext, Aibou.Rendering.Outdoors.Pcg.PcgPoint>! selector) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.AddOperator(Aibou.Rendering.Outdoors.Pcg.IPcgOperator! op) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.Process(System.Action<Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer!, Aibou.Rendering.Outdoors.Pcg.PcgTileContext>! stage) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
 Aibou.Rendering.Outdoors.Pcg.PcgGraph.NoiseDensity(float frequency, float amplitude = 0.5, int octaves = 4) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
 Aibou.Rendering.Outdoors.Pcg.PcgGraph.PruneOverlap(float minimumDistance, bool boundsAware = true) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
 Aibou.Rendering.Outdoors.Pcg.PcgGraph.Difference(Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer! higherPriority, float padding = 0) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
@@ -3125,8 +3133,24 @@ Aibou.Rendering.Outdoors.Pcg.PcgSpline.Sample(float distance) -> System.Numerics
 Aibou.Rendering.Outdoors.Pcg.PcgSpline.Distance(double x, double z) -> float
 Aibou.Rendering.Outdoors.Pcg.PcgSceneSpawner
 static Aibou.Rendering.Outdoors.Pcg.PcgSceneSpawner.Spawn(Aibou.Rendering.RenderScene! scene, Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer! points, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Numerics.Vector3 tileTranslation) -> System.IDisposable!
+Aibou.Rendering.Outdoors.Pcg.IPcgOperator
+Aibou.Rendering.Outdoors.Pcg.IPcgOperator.Execute(Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer! points, in Aibou.Rendering.Outdoors.Pcg.PcgTileContext context) -> void
+Aibou.Rendering.Outdoors.Pcg.IPcgSpawner
+Aibou.Rendering.Outdoors.Pcg.IPcgSpawner.Spawn(System.ReadOnlySpan<Aibou.Rendering.Outdoors.Pcg.PcgPoint> points, in Aibou.Rendering.Outdoors.Pcg.PcgTileContext context) -> Aibou.Rendering.Outdoors.Pcg.IPcgSpawnBatch!
+Aibou.Rendering.Outdoors.Pcg.IPcgSpawnBatch
+Aibou.Rendering.Outdoors.Pcg.IPcgSpawnBatch.Evict() -> void
+Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype
+Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype.PcgWeightedPrototype() -> void
+Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype.PcgWeightedPrototype(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, float weight) -> void
+Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype.Mesh.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!>
+Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype.Material.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
+Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype.Weight.get -> float
+Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototypeSpawner
+Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototypeSpawner.PcgWeightedPrototypeSpawner(Aibou.Rendering.RenderScene! scene, params Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype[]! prototypes) -> void
+Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototypeSpawner.Spawn(System.ReadOnlySpan<Aibou.Rendering.Outdoors.Pcg.PcgPoint> points, in Aibou.Rendering.Outdoors.Pcg.PcgTileContext context) -> Aibou.Rendering.Outdoors.Pcg.IPcgSpawnBatch!
 Aibou.Rendering.Outdoors.Pcg.PcgTileStream
 Aibou.Rendering.Outdoors.Pcg.PcgTileStream.PcgTileStream(float tileSize, int radius, Aibou.Rendering.Outdoors.Pcg.PcgGraph! graph, Aibou.Rendering.RenderScene! scene, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Func<double, double, float>! height, System.Func<double, double, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>? biomes = null, System.Func<double, double, float>? waterDepth = null) -> void
+Aibou.Rendering.Outdoors.Pcg.PcgTileStream.PcgTileStream(float tileSize, int radius, Aibou.Rendering.Outdoors.Pcg.PcgGraph! graph, Aibou.Rendering.Outdoors.Pcg.IPcgSpawner! spawner, System.Func<double, double, float>! height, System.Func<double, double, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>? biomes = null, System.Func<double, double, float>? waterDepth = null) -> void
 Aibou.Rendering.Outdoors.Pcg.PcgTileStream.ResidentCount.get -> int
 Aibou.Rendering.Outdoors.Pcg.PcgTileStream.Update(System.Numerics.Vector3 localCamera, Aibou.Core.Math.WorldOrigin origin) -> void
 Aibou.Rendering.Outdoors.Pcg.PcgTileStream.Dispose() -> void
