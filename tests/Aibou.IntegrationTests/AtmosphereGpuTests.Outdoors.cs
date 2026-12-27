@@ -7,6 +7,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.Dynamic;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Outdoors;
+using Aibou.Rendering.Outdoors.Pcg;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
 using Aibou.Rhi;
@@ -18,6 +19,64 @@ namespace Aibou.IntegrationTests;
 
 public sealed partial class AtmosphereGpuTests
 {
+    [Fact]
+    public void D3D12_StreamedPcgCarvedRiverWaterAndFoliageTile()
+    {
+        (bool available, string detail) = PrismGpuFixture.ProbeBackend("d3d12");
+        if (!available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip(detail);
+        }
+
+        using IAibouHost host = CreateHost("d3d12");
+        host.Start();
+        RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        ContentManager content = host.Services.GetRequiredService<ContentManager>();
+        RenderScene scene = renderer.Scene;
+        scene.Camera = CameraState.CreateDefault(Width, Height);
+        scene.Camera.Position = new Vector3(8, 9, 23);
+        scene.Camera.Target = new Vector3(8, 0, 8);
+        scene.Camera.FarPlane = 100;
+        scene.SunLight.CastsShadows = false;
+        scene.Exposure = 1f;
+
+        AssetHandle<AibouMaterial> earth = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "PCG riverbank",
+            ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
+            Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.28f, 0.2f, 0.12f, 1f) }
+        });
+        AssetHandle<AibouMaterial> leaves = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "PCG foliage",
+            ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
+            Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.14f, 0.46f, 0.09f, 1f) }
+        });
+        var spline = new PcgSpline([new Vector3(0, 0, 8), new Vector3(16, 0, 8)], catmullRom: true);
+        var terrain = new TerrainRecipe((x, z) => (float)(Math.Sin(x * 0.2) * 0.3 + Math.Cos(z * 0.2) * 0.3), earth)
+            .CarveSpline(spline, 2f, 1.25f, 3f);
+        using var terrainStream = new TerrainStream(terrain, content, scene, 16, 16, 0, 0);
+        Assert.Equal(1, terrainStream.Update());
+
+        var waterRecipe = new WaterSurface().WithWaves(0.8f, 0.7f).WithFlow(new Vector2(0.3f, 0f));
+        AssetHandle<AibouMaterial> waterMaterial = content.RegisterMaterial(waterRecipe.CreateMaterial("PCG river water"));
+        AssetHandle<AibouMesh> waterMesh = content.RegisterMesh(waterRecipe.CreateTile(0, 0, 16, 16, 0, terrain.Height));
+        uint water = scene.AddInstance(waterMesh, waterMaterial, Matrix4x4.Identity);
+        AssetHandle<AibouMesh> plant = content.RegisterMesh(OutdoorFoliage.CreatePlant(77));
+        var graph = new PcgGraph(0xA1B0u).SampleTerrain(3f, PcgSamplingMode.Jittered, 0.65f, 0.4f)
+            .ExcludeSpline(spline, 2.5f, 1f).ExcludeWater(0f).PruneOverlap(1f)
+            .TransformPoints(alignToNormal: true, normalOffset: 0.025f, minimumScale: 0.8f, maximumScale: 1.4f);
+        using var pcgStream = new PcgTileStream(16, 0, graph, scene, plant, leaves, terrain.Height,
+            waterDepth: (x, z) => MathF.Max(0f, -terrain.Height(x, z)));
+        pcgStream.Update(scene.Camera.Position, scene.Origin);
+        Assert.Equal(1, pcgStream.ResidentCount);
+        Assert.True(scene.ActiveInstanceCount > 2);
+
+        Half[] image = CaptureAfterFrames(renderer, host, 2);
+        Assert.True(MeanLuminance(image) > 0f);
+        Assert.True(scene.RemoveInstance(water));
+    }
+
     private sealed class Tile(RenderScene scene, params uint[] ids) : IDisposable
     {
         public void Dispose()

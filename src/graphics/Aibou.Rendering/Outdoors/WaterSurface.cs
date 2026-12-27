@@ -16,6 +16,7 @@ public sealed record WaterSurface
     private float Roughness { get; init; } = 0.22f;
     private float FoamDepth { get; init; } = 0.45f;
     private Vector3 Foam { get; init; } = new(0.92f, 0.97f, 1f);
+    private Vector2 Flow { get; init; }
 
     /// <summary>Sets the two-swell amplitude scale (0.9 m peak per unit) and time multiplier.</summary>
     public WaterSurface WithWaves(float strength, float speed = 1f) => this with
@@ -40,6 +41,17 @@ public sealed record WaterSurface
         Foam = Color(color, nameof(color))
     };
 
+    /// <summary>Sets horizontal current velocity in metres per second.</summary>
+    public WaterSurface WithFlow(Vector2 flow)
+    {
+        if (!float.IsFinite(flow.X) || !float.IsFinite(flow.Y))
+        {
+            throw new ArgumentOutOfRangeException(nameof(flow));
+        }
+
+        return this with { Flow = flow };
+    }
+
     /// <summary>Samples vertical offset in metres and the unit surface normal at global coordinates.</summary>
     public (float Height, Vector3 Normal) Sample(double x, double z, float seconds)
     {
@@ -55,6 +67,48 @@ public sealed record WaterSurface
         var phase = WaterOpticsPhase.FromGlobalAnchor(x, z);
         var normal = WaterOptics.WaterNormal(default, phase, time, Strength);
         return (WaterOptics.WaterHeight(default, phase, time, Strength), new(normal.x, normal.y, normal.z));
+    }
+
+    /// <summary>Returns world water height, matching shader normal, flow, shoreline foam and underwater blend.</summary>
+    public WaterSurfaceSample SampleWaterSurface(double x, double z, float seconds, float? level = null,
+        float depth = 1000f, WaterBodyDescriptor? body = null, float? cameraHeight = null)
+    {
+        if (level.HasValue && !float.IsFinite(level.Value))
+        {
+            throw new ArgumentOutOfRangeException(nameof(level));
+        }
+
+        if (!(float.IsFinite(depth) || float.IsPositiveInfinity(depth)) || depth < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(depth));
+        }
+        if (cameraHeight.HasValue && !float.IsFinite(cameraHeight.Value))
+        {
+            throw new ArgumentOutOfRangeException(nameof(cameraHeight));
+        }
+        float waterLevel = level ?? body?.Level ?? 0f;
+        if (body is not null && !body.Contains(x, z))
+        {
+            return new(waterLevel, Vector3.UnitY, Vector3.Zero, 0f, 0f);
+        }
+
+        (float height, Vector3 normal) = Sample(x, z, seconds);
+        float time = seconds * Speed;
+        var phase = WaterOpticsPhase.FromGlobalAnchor(x, z);
+        float angleA = phase.x + time * 1.1f;
+        float angleB = phase.y - time * 0.83f;
+        float verticalVelocity = Strength * (0.55f * MathF.Cos(angleA) * 1.1f +
+            0.35f * MathF.Cos(angleB) * 0.83f) * Speed;
+        Vector2 flow = body?.Flow ?? Flow;
+        float surfaceHeight = waterLevel + height;
+        float underwaterBlend = 0f;
+        if (cameraHeight is float cameraY)
+        {
+            float t = Math.Clamp((surfaceHeight - cameraY + 0.2f) / 0.4f, 0f, 1f);
+            underwaterBlend = t * t * (3f - 2f * t);
+        }
+        return new(surfaceHeight, normal, new Vector3(flow.X, verticalVelocity, flow.Y),
+            WaterOptics.WaterFoam(depth, FoamDepth), underwaterBlend);
     }
 
     /// <summary>Creates the opaque PBR water material for this recipe.</summary>

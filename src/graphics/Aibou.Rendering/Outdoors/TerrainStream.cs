@@ -15,6 +15,7 @@ public sealed class TerrainStream : IDisposable
     private readonly int _radius;
     private readonly int _maxLod;
     private readonly Slot[] _slots;
+    private readonly HashSet<(long X, long Z)> _dirtyTiles = [];
     private (long X, long Z)? _center;
     private bool _disposed;
 
@@ -55,7 +56,7 @@ public sealed class TerrainStream : IDisposable
         var camera = _scene.Camera.Position;
         long cx = checked((long)Math.Floor((origin.X + camera.X) / _size));
         long cz = checked((long)Math.Floor((origin.Z + camera.Z) / _size));
-        if (_center == (cx, cz))
+        if (_center == (cx, cz) && _dirtyTiles.Count == 0)
         {
             return 0;
         }
@@ -72,7 +73,7 @@ public sealed class TerrainStream : IDisposable
                 int column = (int)((x % width + width) % width);
                 int row = (int)((z % width + width) % width);
                 Slot slot = _slots[row * width + column];
-                if (slot.Key == (x, z, lod))
+                if (slot.Key == (x, z, lod) && !_dirtyTiles.Contains((x, z)))
                 {
                     continue;
                 }
@@ -97,11 +98,28 @@ public sealed class TerrainStream : IDisposable
                         batch.Mesh.MorphTargets.Length > 0 ? TerrainWind.Handle : default));
                 }
                 slot.Key = (x, z, lod);
+                _dirtyTiles.Remove((x, z));
                 rebuilt++;
             }
         }
+        _dirtyTiles.RemoveWhere(tile =>
+            tile.X < cx - _radius || tile.X > cx + _radius ||
+            tile.Z < cz - _radius || tile.Z > cz + _radius);
         _center = (cx, cz);
         return rebuilt;
+    }
+
+    /// <summary>Invalidates a global tile so it and its LOD stitching neighbors remesh on the next update.</summary>
+    public void InvalidateTile(long x, long z)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        for (long dz = -1; dz <= 1; dz++)
+        {
+            for (long dx = -1; dx <= 1; dx++)
+        {
+            _dirtyTiles.Add((checked(x + dx), checked(z + dz)));
+        }
+        }
     }
 
     private void Clear(Slot slot)
@@ -129,6 +147,7 @@ public sealed class TerrainStream : IDisposable
             {
                 _content.Release(handle);
             }
+            _dirtyTiles.Clear();
         }
     }
 }

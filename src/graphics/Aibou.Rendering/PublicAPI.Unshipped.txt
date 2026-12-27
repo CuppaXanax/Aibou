@@ -3013,3 +3013,166 @@ static Aibou.Rendering.Domains.MaterialDomainDraws.CreateGraph(string! name, Aib
 Aibou.Rendering.Authoring.SurfaceInput.SurfaceInput(System.Numerics.Vector2 UV) -> void
 Aibou.Rendering.Authoring.Surface.Surface(System.Numerics.Vector4 BaseColor, float Metallic = 0, float Roughness = 0.8, System.Numerics.Vector3 Normal = default(System.Numerics.Vector3), System.Numerics.Vector3 Emissive = default(System.Numerics.Vector3)) -> void
 Aibou.Rendering.Authoring.MaterialSampler.MaterialSampler(bool Clamp = false, bool Point = false) -> void
+Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
+Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.None = 0 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
+Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Grass = 1 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
+Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Shrub = 2 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
+Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Tree = 4 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
+Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Rock = 8 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
+Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Sand = 16 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
+Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Wetland = 32 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
+Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Road = 64 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
+Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.River = 128 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
+Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode
+Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode.Grid = 0 -> Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode
+Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode.Jittered = 1 -> Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.TerrainBiomeWeights(float Grass, float Forest, float Rock, float Sand, float Wetland) -> void
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.TerrainBiomeWeights() -> void
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Layers.get -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Grass.get -> float
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Forest.get -> float
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Rock.get -> float
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Sand.get -> float
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Wetland.get -> float
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Grass.init -> void
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Forest.init -> void
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Rock.init -> void
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Sand.init -> void
+Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Wetland.init -> void
+static Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Evaluate(float slope, float altitude, float moisture, float riverbank = 0) -> Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights
+Aibou.Rendering.Outdoors.Pcg.PcgTileContext
+Aibou.Rendering.Outdoors.Pcg.PcgTileContext.PcgTileContext(double x, double z, float size, System.Func<double, double, float>! height, System.Func<double, double, System.Numerics.Vector3>? normal = null, System.Func<double, double, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>? biomes = null, System.Func<double, double, float>? waterDepth = null) -> void
+Aibou.Rendering.Outdoors.Pcg.PcgTileContext.PcgTileContext() -> void
+Aibou.Rendering.Outdoors.Pcg.PcgTileContext.X.get -> double
+Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Z.get -> double
+Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Size.get -> float
+Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Height.get -> System.Func<double, double, float>!
+Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Normal.get -> System.Func<double, double, System.Numerics.Vector3>?
+Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Biomes.get -> System.Func<double, double, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>?
+Aibou.Rendering.Outdoors.Pcg.PcgTileContext.WaterDepth.get -> System.Func<double, double, float>?
+Aibou.Rendering.Outdoors.Pcg.PcgPoint
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.PcgPoint(System.Numerics.Vector3 position, System.Numerics.Vector3 normal, System.Numerics.Vector3 rotation, System.Numerics.Vector3 scale, float density, float boundsRadius, Aibou.Rendering.Outdoors.Pcg.PcgLayerMask layers, uint seed) -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.PcgPoint() -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Position.get -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Position.set -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Normal.get -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Normal.set -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Rotation.get -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Rotation.set -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Scale.get -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Scale.set -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Density.get -> float
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Density.set -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.BoundsRadius.get -> float
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.BoundsRadius.set -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Layers.get -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Layers.set -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Seed.get -> uint
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.Seed.set -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.DistanceField.get -> float
+Aibou.Rendering.Outdoors.Pcg.PcgPoint.DistanceField.set -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer
+Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.PcgPointBuffer(int capacity = 256) -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Count.get -> int
+Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Capacity.get -> int
+Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Span.get -> System.Span<Aibou.Rendering.Outdoors.Pcg.PcgPoint>
+Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Add(Aibou.Rendering.Outdoors.Pcg.PcgPoint point) -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Clear() -> void
+Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Dispose() -> void
+Aibou.Rendering.Outdoors.Pcg.PcgGraph
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.PcgGraph(uint seed) -> void
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.Seed.get -> uint
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.SampleTerrain(float spacing, Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode mode = Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode.Jittered, float density = 1, float boundsRadius = 0) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.SampleSpline(Aibou.Rendering.Outdoors.Pcg.PcgSpline! spline, float spacing, Aibou.Rendering.Outdoors.Pcg.PcgLayerMask layers = Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Road, float boundsRadius = 0) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.ExcludeSpline(Aibou.Rendering.Outdoors.Pcg.PcgSpline! spline, float radius, float falloff = 0) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.ExcludeWater(float maxDepth = 0.05, float shorelineFalloff = 0) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.FilterBySlope(float minimum, float maximum) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.FilterByAltitude(float minimum, float maximum) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.FilterByBiome(Aibou.Rendering.Outdoors.Pcg.PcgLayerMask layers) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.NoiseDensity(float frequency, float amplitude = 0.5, int octaves = 4) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.PruneOverlap(float minimumDistance, bool boundsAware = true) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.Difference(Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer! higherPriority, float padding = 0) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.TransformPoints(bool alignToNormal = true, float normalOffset = 0, float yawJitter = 6.2831855, float pitchJitter = 0, float minimumScale = 1, float maximumScale = 1) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
+Aibou.Rendering.Outdoors.Pcg.PcgGraph.Execute(in Aibou.Rendering.Outdoors.Pcg.PcgTileContext tile, Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer? destination = null) -> Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer!
+Aibou.Rendering.Outdoors.Pcg.PcgSpline
+Aibou.Rendering.Outdoors.Pcg.PcgSpline.PcgSpline(System.Collections.Generic.IEnumerable<System.Numerics.Vector3>! points, bool catmullRom = false, int subdivisionsPerSegment = 12) -> void
+Aibou.Rendering.Outdoors.Pcg.PcgSpline.PointCount.get -> int
+Aibou.Rendering.Outdoors.Pcg.PcgSpline.IsCatmullRom.get -> bool
+Aibou.Rendering.Outdoors.Pcg.PcgSpline.SubdivisionsPerSegment.get -> int
+Aibou.Rendering.Outdoors.Pcg.PcgSpline.Length.get -> float
+Aibou.Rendering.Outdoors.Pcg.PcgSpline.BoundsMinX.get -> double
+Aibou.Rendering.Outdoors.Pcg.PcgSpline.BoundsMinZ.get -> double
+Aibou.Rendering.Outdoors.Pcg.PcgSpline.BoundsMaxX.get -> double
+Aibou.Rendering.Outdoors.Pcg.PcgSpline.BoundsMaxZ.get -> double
+Aibou.Rendering.Outdoors.Pcg.PcgSpline.Sample(float distance) -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.Pcg.PcgSpline.Distance(double x, double z) -> float
+Aibou.Rendering.Outdoors.Pcg.PcgSceneSpawner
+static Aibou.Rendering.Outdoors.Pcg.PcgSceneSpawner.Spawn(Aibou.Rendering.RenderScene! scene, Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer! points, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Numerics.Vector3 tileTranslation) -> System.IDisposable!
+Aibou.Rendering.Outdoors.Pcg.PcgTileStream
+Aibou.Rendering.Outdoors.Pcg.PcgTileStream.PcgTileStream(float tileSize, int radius, Aibou.Rendering.Outdoors.Pcg.PcgGraph! graph, Aibou.Rendering.RenderScene! scene, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Func<double, double, float>! height, System.Func<double, double, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>? biomes = null, System.Func<double, double, float>? waterDepth = null) -> void
+Aibou.Rendering.Outdoors.Pcg.PcgTileStream.ResidentCount.get -> int
+Aibou.Rendering.Outdoors.Pcg.PcgTileStream.Update(System.Numerics.Vector3 localCamera, Aibou.Core.Math.WorldOrigin origin) -> void
+Aibou.Rendering.Outdoors.Pcg.PcgTileStream.Dispose() -> void
+Aibou.Rendering.Outdoors.TerrainStampMode
+Aibou.Rendering.Outdoors.TerrainStampMode.Raise = 0 -> Aibou.Rendering.Outdoors.TerrainStampMode
+Aibou.Rendering.Outdoors.TerrainStampMode.Lower = 1 -> Aibou.Rendering.Outdoors.TerrainStampMode
+Aibou.Rendering.Outdoors.TerrainStampMode.Flatten = 2 -> Aibou.Rendering.Outdoors.TerrainStampMode
+Aibou.Rendering.Outdoors.TerrainStampMode.Smooth = 3 -> Aibou.Rendering.Outdoors.TerrainStampMode
+Aibou.Rendering.Outdoors.TerrainStamp
+Aibou.Rendering.Outdoors.TerrainStamp.TerrainStamp(double x, double z, float radius, Aibou.Rendering.Outdoors.TerrainStampMode mode, float strength, float targetHeight = 0, float falloff = 0, int smoothSamples = 4) -> void
+Aibou.Rendering.Outdoors.TerrainStamp.X.get -> double
+Aibou.Rendering.Outdoors.TerrainStamp.Z.get -> double
+Aibou.Rendering.Outdoors.TerrainStamp.Radius.get -> float
+Aibou.Rendering.Outdoors.TerrainStamp.Mode.get -> Aibou.Rendering.Outdoors.TerrainStampMode
+Aibou.Rendering.Outdoors.TerrainStamp.Strength.get -> float
+Aibou.Rendering.Outdoors.TerrainStamp.TargetHeight.get -> float
+Aibou.Rendering.Outdoors.TerrainStamp.Falloff.get -> float
+Aibou.Rendering.Outdoors.TerrainStamp.SmoothSamples.get -> int
+Aibou.Rendering.Outdoors.TerrainStamp.Apply(double x, double z, float currentHeight, System.Func<double, double, float>! sourceHeight) -> float
+Aibou.Rendering.Outdoors.TerrainLayerStack
+Aibou.Rendering.Outdoors.TerrainLayerStack.TerrainLayerStack(System.Func<double, double, float>! baseHeight, float tileSize) -> void
+Aibou.Rendering.Outdoors.TerrainLayerStack.TileSize.get -> float
+Aibou.Rendering.Outdoors.TerrainLayerStack.Revision.get -> int
+Aibou.Rendering.Outdoors.TerrainLayerStack.TileDirtied -> System.Action<long, long>?
+Aibou.Rendering.Outdoors.TerrainLayerStack.AddStamp(Aibou.Rendering.Outdoors.TerrainStamp! stamp) -> Aibou.Rendering.Outdoors.TerrainLayerStack!
+Aibou.Rendering.Outdoors.TerrainLayerStack.CarveSpline(Aibou.Rendering.Outdoors.Pcg.PcgSpline! spline, float width, float depth, float bankFalloff = 0) -> Aibou.Rendering.Outdoors.TerrainLayerStack!
+Aibou.Rendering.Outdoors.TerrainLayerStack.Height(double x, double z) -> float
+Aibou.Rendering.Outdoors.TerrainRecipe.CarveSpline(Aibou.Rendering.Outdoors.Pcg.PcgSpline! spline, float width, float depth, float bankFalloff = 0) -> Aibou.Rendering.Outdoors.TerrainRecipe!
+Aibou.Rendering.Outdoors.TerrainRecipe.Stamp(Aibou.Rendering.Outdoors.TerrainStamp! stamp) -> Aibou.Rendering.Outdoors.TerrainRecipe!
+Aibou.Rendering.Outdoors.TerrainRecipe.WithBiomes(System.Func<Aibou.Rendering.Outdoors.TerrainSample, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>! evaluate) -> Aibou.Rendering.Outdoors.TerrainRecipe!
+Aibou.Rendering.Outdoors.TerrainRecipe.PaintBiome(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, Aibou.Rendering.Outdoors.Pcg.PcgLayerMask layers, float minimumWeight = 0.25) -> Aibou.Rendering.Outdoors.TerrainRecipe!
+Aibou.Rendering.Outdoors.TerrainRecipe.BiomeWeight(Aibou.Rendering.Outdoors.TerrainSample sample, Aibou.Rendering.Outdoors.Pcg.PcgLayerMask layers) -> float
+Aibou.Rendering.Outdoors.TerrainRecipe.Sample(double x, double z) -> (Aibou.Rendering.Outdoors.TerrainSample Terrain, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights Biomes)
+Aibou.Rendering.Outdoors.TerrainStream.InvalidateTile(long x, long z) -> void
+Aibou.Rendering.Outdoors.WaterBodyKind
+Aibou.Rendering.Outdoors.WaterBodyKind.River = 0 -> Aibou.Rendering.Outdoors.WaterBodyKind
+Aibou.Rendering.Outdoors.WaterBodyKind.Lake = 1 -> Aibou.Rendering.Outdoors.WaterBodyKind
+Aibou.Rendering.Outdoors.WaterBodyKind.Ocean = 2 -> Aibou.Rendering.Outdoors.WaterBodyKind
+Aibou.Rendering.Outdoors.WaterBodyDescriptor
+Aibou.Rendering.Outdoors.WaterBodyDescriptor.Kind.get -> Aibou.Rendering.Outdoors.WaterBodyKind
+Aibou.Rendering.Outdoors.WaterBodyDescriptor.Level.get -> float
+Aibou.Rendering.Outdoors.WaterBodyDescriptor.Flow.get -> System.Numerics.Vector2
+Aibou.Rendering.Outdoors.WaterBodyDescriptor.Spline.get -> Aibou.Rendering.Outdoors.Pcg.PcgSpline?
+Aibou.Rendering.Outdoors.WaterBodyDescriptor.Width.get -> float
+Aibou.Rendering.Outdoors.WaterBodyDescriptor.Center.get -> System.Numerics.Vector2
+Aibou.Rendering.Outdoors.WaterBodyDescriptor.Radius.get -> float
+static Aibou.Rendering.Outdoors.WaterBodyDescriptor.River(Aibou.Rendering.Outdoors.Pcg.PcgSpline! spline, float width, float level, System.Numerics.Vector2 flow) -> Aibou.Rendering.Outdoors.WaterBodyDescriptor!
+static Aibou.Rendering.Outdoors.WaterBodyDescriptor.Lake(System.Numerics.Vector2 center, float radius, float level) -> Aibou.Rendering.Outdoors.WaterBodyDescriptor!
+static Aibou.Rendering.Outdoors.WaterBodyDescriptor.Ocean(float level, System.Numerics.Vector2 flow = default(System.Numerics.Vector2)) -> Aibou.Rendering.Outdoors.WaterBodyDescriptor!
+Aibou.Rendering.Outdoors.WaterBodyDescriptor.Contains(double x, double z) -> bool
+Aibou.Rendering.Outdoors.WaterSurfaceSample
+Aibou.Rendering.Outdoors.WaterSurfaceSample.WaterSurfaceSample(float Height, System.Numerics.Vector3 Normal, System.Numerics.Vector3 FlowVelocity, float ShorelineFoam, float UnderwaterBlend) -> void
+Aibou.Rendering.Outdoors.WaterSurfaceSample.WaterSurfaceSample() -> void
+Aibou.Rendering.Outdoors.WaterSurfaceSample.Height.get -> float
+Aibou.Rendering.Outdoors.WaterSurfaceSample.Normal.get -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.WaterSurfaceSample.FlowVelocity.get -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.WaterSurfaceSample.ShorelineFoam.get -> float
+Aibou.Rendering.Outdoors.WaterSurfaceSample.UnderwaterBlend.get -> float
+Aibou.Rendering.Outdoors.WaterSurfaceSample.Height.init -> void
+Aibou.Rendering.Outdoors.WaterSurfaceSample.Normal.init -> void
+Aibou.Rendering.Outdoors.WaterSurfaceSample.FlowVelocity.init -> void
+Aibou.Rendering.Outdoors.WaterSurfaceSample.ShorelineFoam.init -> void
+Aibou.Rendering.Outdoors.WaterSurfaceSample.UnderwaterBlend.init -> void
+Aibou.Rendering.Outdoors.WaterSurface.WithFlow(System.Numerics.Vector2 flow) -> Aibou.Rendering.Outdoors.WaterSurface!
+Aibou.Rendering.Outdoors.WaterSurface.SampleWaterSurface(double x, double z, float seconds, float? level = null, float depth = 1000, Aibou.Rendering.Outdoors.WaterBodyDescriptor? body = null, float? cameraHeight = null) -> Aibou.Rendering.Outdoors.WaterSurfaceSample
