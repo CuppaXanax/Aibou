@@ -8,6 +8,7 @@ Aibou.Vfx.VfxRenderPass.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
 Aibou.Vfx.VfxRenderPass.Order.get -> int
 Aibou.Vfx.VfxRenderPass.AddParticles(Aibou.Vfx.GpuParticlePool! pool, Aibou.Rhi.RhiPipelineHandle simulation, Aibou.Rhi.RhiPipelineHandle sprites = default(Aibou.Rhi.RhiPipelineHandle), Aibou.Vfx.VfxFrame controls = default(Aibou.Vfx.VfxFrame), Aibou.Vfx.VfxEmitterScalability? scalability = null, Aibou.Rhi.RhiPipelineHandle depthCollision = default(Aibou.Rhi.RhiPipelineHandle), Aibou.Vfx.VfxDepthCollisionSettings? collision = null, Aibou.Rhi.RhiTextureHandle texture = default(Aibou.Rhi.RhiTextureHandle)) -> void
 Aibou.Vfx.VfxRenderPass.AddFluid(Aibou.Vfx.GpuVfxFluid! fluid, Aibou.Vfx.VfxFluidPipelines pipelines, int slice = 0) -> void
+Aibou.Vfx.VfxRenderPass.AddFluidVolume(Aibou.Vfx.GpuVfxFluid! fluid, Aibou.Vfx.VfxFluidPipelines pipelines, System.Numerics.Vector3 boundsMin, System.Numerics.Vector3 boundsMax, int stepCount = 64, float extinction = 1, float densityScale = 1, float shadowDistance = 0.15) -> void
 Aibou.Vfx.VfxRenderPass.AddRouter(Aibou.Vfx.GpuParticleEventRouter! router) -> void
 Aibou.Vfx.VfxRenderPass.Setup(Aibou.Rendering.RenderGraph.RenderGraphBuilder! builder) -> void
 Aibou.Vfx.VfxRenderPass.Execute(Aibou.Rendering.RenderGraph.RenderGraphContext! context) -> void
@@ -50,6 +51,7 @@ Aibou.Vfx.VfxGrid3DInfo.VfxGrid3DInfo() -> void
 Aibou.Vfx.VfxMeshVertex
 Aibou.Vfx.VfxMeshVertex.Normal -> System.Numerics.Vector3
 Aibou.Vfx.VfxMeshVertex.Position -> System.Numerics.Vector3
+Aibou.Vfx.VfxMeshVertex.Uv -> System.Numerics.Vector2
 Aibou.Vfx.VfxMeshVertex.VfxMeshVertex() -> void
 Aibou.Vfx.VfxMeshInfo
 Aibou.Vfx.VfxMeshInfo.Counts -> Aibou.Shaders.UInt4
@@ -386,6 +388,14 @@ Aibou.Vfx.VfxMeshParticleRenderer.Metallic.get -> float
 Aibou.Vfx.VfxMeshParticleRenderer.Metallic.set -> void
 Aibou.Vfx.VfxMeshParticleRenderer.Roughness.get -> float
 Aibou.Vfx.VfxMeshParticleRenderer.Roughness.set -> void
+Aibou.Vfx.VfxMeshParticleRenderer.BaseColor.get -> System.Numerics.Vector4
+Aibou.Vfx.VfxMeshParticleRenderer.BaseColor.set -> void
+Aibou.Vfx.VfxMeshParticleRenderer.Emissive.get -> System.Numerics.Vector3
+Aibou.Vfx.VfxMeshParticleRenderer.Emissive.set -> void
+Aibou.Vfx.VfxMeshParticleRenderer.BaseColorTexture.get -> Aibou.Rhi.RhiTextureHandle
+Aibou.Vfx.VfxMeshParticleRenderer.BaseColorTexture.set -> void
+Aibou.Vfx.VfxMeshParticleRenderer.SetMaterial(Aibou.Content.Assets.AibouMaterial! material, Aibou.Rhi.RhiTextureHandle baseColorTexture = default(Aibou.Rhi.RhiTextureHandle)) -> void
+Aibou.Vfx.VfxMeshParticleRenderer.SetMaterial(Aibou.Rendering.Materials.MaterialInstance! material) -> void
 Aibou.Vfx.VfxMeshParticleRenderer.Draw(Aibou.Rhi.IRhiCommandList! commands, Aibou.Vfx.GpuParticlePool! particles, Aibou.Vfx.GpuVfxMesh! mesh, Aibou.Rhi.RhiPipelineHandle pipeline, in System.Numerics.Matrix4x4 viewProjection, Aibou.Vfx.VfxSceneLighting sceneLighting, uint activeCount = 4294967295, System.Numerics.Vector3 cameraPosition = default(System.Numerics.Vector3)) -> void
 Aibou.Vfx.VfxDepthCollisionSettings
 Aibou.Vfx.VfxDepthCollisionSettings.VfxDepthCollisionSettings() -> void
@@ -402,18 +412,22 @@ Aibou.Vfx.VfxRibbonRenderer.Draw(Aibou.Rhi.IRhiCommandList! commands, Aibou.Vfx.
 Aibou.Vfx.GpuVfxEffect
 Aibou.Vfx.GpuVfxEffect.AddParticles(Aibou.Vfx.GpuParticlePool! pool, Aibou.Rhi.RhiPipelineHandle simulation, Aibou.Rhi.RhiPipelineHandle sprites = default(Aibou.Rhi.RhiPipelineHandle), Aibou.Vfx.VfxFrame controls = default(Aibou.Vfx.VfxFrame), Aibou.Vfx.VfxEmitterScalability? scalability = null, Aibou.Rhi.RhiPipelineHandle depthCollision = default(Aibou.Rhi.RhiPipelineHandle), Aibou.Vfx.VfxDepthCollisionSettings? collision = null, Aibou.Rhi.RhiTextureHandle texture = default(Aibou.Rhi.RhiTextureHandle)) -> void
 Aibou.Vfx.GpuVfxEffect.AddFluid(Aibou.Vfx.GpuVfxFluid! fluid, Aibou.Vfx.VfxFluidPipelines pipelines, int slice = 0) -> void
+Aibou.Vfx.GpuVfxEffect.AddFluidVolume(Aibou.Vfx.GpuVfxFluid! fluid, Aibou.Vfx.VfxFluidPipelines pipelines, System.Numerics.Vector3 boundsMin, System.Numerics.Vector3 boundsMax, int stepCount = 64, float extinction = 1, float densityScale = 1, float shadowDistance = 0.15) -> void
 Aibou.Vfx.GpuVfxEffect.AddMeshParticles(Aibou.Vfx.GpuParticlePool! pool, Aibou.Vfx.GpuVfxMesh! mesh, Aibou.Vfx.VfxMeshParticleRenderer! renderer, Aibou.Rhi.RhiPipelineHandle pipeline, Aibou.Vfx.VfxEmitterScalability? scalability = null) -> void
 Aibou.Vfx.GpuVfxEffect.AddRibbon(Aibou.Vfx.RibbonTrail! trail, Aibou.Vfx.VfxRibbonRenderer! renderer, Aibou.Rhi.RhiPipelineHandle pipeline, Aibou.Vfx.VfxEmitterScalability? scalability = null, Aibou.Rhi.RhiTextureHandle texture = default(Aibou.Rhi.RhiTextureHandle)) -> void
 Aibou.Vfx.GpuVfxEffect.AddRouter(Aibou.Vfx.GpuParticleEventRouter! router) -> void
 Aibou.Vfx.GpuVfxEffect.Dispose() -> void
 Aibou.Vfx.GpuVfxEffect.GpuVfxEffect(Aibou.Vfx.VfxRenderPass! pass, Aibou.Rhi.IRhiDevice! device) -> void
+Aibou.Vfx.GpuVfxEffect.GpuVfxEffect(Aibou.Vfx.VfxRenderPass! pass, Aibou.Rhi.IRhiDevice! device, bool ownsPipelines) -> void
 Aibou.Vfx.VfxRenderPass.Clear() -> void
 Aibou.Vfx.VfxRenderPass.RegisterFluid(Aibou.Vfx.GpuVfxFluid! fluid, Aibou.Vfx.VfxFluidPipelines pipelines, int slice = 0) -> System.IDisposable!
+Aibou.Vfx.VfxRenderPass.RegisterFluidVolume(Aibou.Vfx.GpuVfxFluid! fluid, Aibou.Vfx.VfxFluidPipelines pipelines, System.Numerics.Vector3 boundsMin, System.Numerics.Vector3 boundsMax, int stepCount = 64, float extinction = 1, float densityScale = 1, float shadowDistance = 0.15) -> System.IDisposable!
 Aibou.Vfx.VfxRenderPass.RegisterMeshParticles(Aibou.Vfx.GpuParticlePool! pool, Aibou.Vfx.GpuVfxMesh! mesh, Aibou.Vfx.VfxMeshParticleRenderer! renderer, Aibou.Rhi.RhiPipelineHandle pipeline, Aibou.Vfx.VfxEmitterScalability? scalability = null) -> System.IDisposable!
 Aibou.Vfx.VfxRenderPass.RegisterParticles(Aibou.Vfx.GpuParticlePool! pool, Aibou.Rhi.RhiPipelineHandle simulation, Aibou.Rhi.RhiPipelineHandle sprites = default(Aibou.Rhi.RhiPipelineHandle), Aibou.Vfx.VfxFrame controls = default(Aibou.Vfx.VfxFrame), Aibou.Vfx.VfxEmitterScalability? scalability = null, Aibou.Rhi.RhiPipelineHandle depthCollision = default(Aibou.Rhi.RhiPipelineHandle), Aibou.Vfx.VfxDepthCollisionSettings? collision = null, Aibou.Rhi.RhiTextureHandle texture = default(Aibou.Rhi.RhiTextureHandle)) -> System.IDisposable!
 Aibou.Vfx.VfxRenderPass.RegisterRibbon(Aibou.Vfx.RibbonTrail! trail, Aibou.Vfx.VfxRibbonRenderer! renderer, Aibou.Rhi.RhiPipelineHandle pipeline, Aibou.Vfx.VfxEmitterScalability? scalability = null, Aibou.Rhi.RhiTextureHandle texture = default(Aibou.Rhi.RhiTextureHandle)) -> System.IDisposable!
 Aibou.Vfx.VfxRenderPass.RegisterRouter(Aibou.Vfx.GpuParticleEventRouter! router) -> System.IDisposable!
 Aibou.Vfx.VfxRenderPass.RemoveFluid(Aibou.Vfx.GpuVfxFluid! fluid) -> void
+Aibou.Vfx.VfxRenderPass.RemoveFluidVolume(Aibou.Vfx.GpuVfxFluid! fluid) -> void
 Aibou.Vfx.VfxRenderPass.RemoveMeshParticles(Aibou.Vfx.GpuParticlePool! pool) -> void
 Aibou.Vfx.VfxRenderPass.RemoveParticles(Aibou.Vfx.GpuParticlePool! pool) -> void
 Aibou.Vfx.VfxRenderPass.RemoveRibbon(Aibou.Vfx.RibbonTrail! trail) -> void
@@ -563,6 +577,7 @@ Aibou.Vfx.GpuVfxFluid.Depth.get -> int
 Aibou.Vfx.GpuVfxFluid.Descriptor.get -> Aibou.Vfx.VfxFluidDescriptor!
 Aibou.Vfx.GpuVfxFluid.Dispose() -> void
 Aibou.Vfx.GpuVfxFluid.Draw(Aibou.Rhi.IRhiCommandList! commands, Aibou.Rhi.RhiPipelineHandle displayPipeline, int sliceZ = 0, Aibou.Shaders.Float4? background = null, Aibou.Shaders.Float4? tint = null, float exposure = 1, float gain = 1) -> void
+Aibou.Vfx.GpuVfxFluid.DrawVolume(Aibou.Rhi.IRhiCommandList! commands, Aibou.Rhi.RhiPipelineHandle volumePipeline, System.Numerics.Vector3 boundsMin, System.Numerics.Vector3 boundsMax, in System.Numerics.Matrix4x4 viewProjection, System.Numerics.Vector3 cameraPosition, System.Numerics.Vector3 cameraForward, Aibou.Vfx.VfxSceneLighting lighting, uint targetWidth, uint targetHeight, Aibou.Rhi.RhiTextureHandle normalDepth = default(Aibou.Rhi.RhiTextureHandle), int stepCount = 64, float extinction = 1, float densityScale = 1, float shadowDistance = 0.15) -> void
 Aibou.Vfx.GpuVfxFluid.Field.get -> Aibou.Vfx.GpuVfxGrid!
 Aibou.Vfx.GpuVfxFluid.GpuVfxFluid(Aibou.Rhi.IRhiDevice! device, Aibou.Vfx.VfxFluidDescriptor! descriptor, System.ReadOnlySpan<Aibou.Shaders.Float4> initialField = default(System.ReadOnlySpan<Aibou.Shaders.Float4>), System.ReadOnlySpan<Aibou.Shaders.Float4> initialVelocity = default(System.ReadOnlySpan<Aibou.Shaders.Float4>)) -> void
 Aibou.Vfx.GpuVfxFluid.Height.get -> int
@@ -647,6 +662,8 @@ Aibou.Vfx.VfxFluidPipelines.AdvectVelocity.get -> Aibou.Rhi.RhiPipelineHandle
 Aibou.Vfx.VfxFluidPipelines.AdvectVelocity.init -> void
 Aibou.Vfx.VfxFluidPipelines.Display.get -> Aibou.Rhi.RhiPipelineHandle
 Aibou.Vfx.VfxFluidPipelines.Display.init -> void
+Aibou.Vfx.VfxFluidPipelines.Volume.get -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Vfx.VfxFluidPipelines.Volume.init -> void
 Aibou.Vfx.VfxFluidPipelines.Divergence.get -> Aibou.Rhi.RhiPipelineHandle
 Aibou.Vfx.VfxFluidPipelines.Divergence.init -> void
 Aibou.Vfx.VfxFluidPipelines.PressureJacobi.get -> Aibou.Rhi.RhiPipelineHandle
@@ -659,12 +676,17 @@ Aibou.Vfx.VfxFluidPipelines.Splat.get -> Aibou.Rhi.RhiPipelineHandle
 Aibou.Vfx.VfxFluidPipelines.Splat.init -> void
 Aibou.Vfx.VfxFluidPipelines.VfxFluidPipelines() -> void
 Aibou.Vfx.VfxFluidShaders
+Aibou.Vfx.VfxFluidVolumeRenderer
+static Aibou.Vfx.VfxFluidVolumeRenderer.Draw(Aibou.Rhi.IRhiCommandList! commands, Aibou.Vfx.GpuVfxFluid! fluid, Aibou.Rhi.RhiPipelineHandle pipeline, System.Numerics.Vector3 boundsMin, System.Numerics.Vector3 boundsMax, in System.Numerics.Matrix4x4 viewProjection, System.Numerics.Vector3 cameraPosition, System.Numerics.Vector3 cameraForward, Aibou.Vfx.VfxSceneLighting lighting, uint targetWidth, uint targetHeight, Aibou.Rhi.RhiTextureHandle normalDepth = default(Aibou.Rhi.RhiTextureHandle), int stepCount = 64, float extinction = 1, float densityScale = 1, float shadowDistance = 0.15) -> void
+static Aibou.Vfx.VfxFluidVolumeRenderer.ValidateBoundsAndSteps(System.Numerics.Vector3 boundsMin, System.Numerics.Vector3 boundsMax, int stepCount) -> void
 static Aibou.Vfx.VfxFluidShaders.AdvectField.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Vfx.VfxFluidShaders.AdvectFieldPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
 static Aibou.Vfx.VfxFluidShaders.AdvectVelocity.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Vfx.VfxFluidShaders.AdvectVelocityPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
 static Aibou.Vfx.VfxFluidShaders.Display.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Vfx.VfxFluidShaders.DisplayPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.Vfx.VfxFluidShaders.Volume.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Vfx.VfxFluidShaders.VolumePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
 static Aibou.Vfx.VfxFluidShaders.Divergence.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Vfx.VfxFluidShaders.DivergencePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
 static Aibou.Vfx.VfxFluidShaders.PressureJacobi.get -> Aibou.Shaders.GeneratedShaderModule!

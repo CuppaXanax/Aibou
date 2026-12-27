@@ -119,6 +119,18 @@ public sealed class GpuVfxGrid : IDisposable
         }, bufferGroup, bufferSlot, constantsGroup, constantsSlot);
     }
 
+    internal void BindCurrent(IRhiCommandList commands, uint group, uint slot)
+    {
+        ObjectDisposedException.ThrowIf(!_current.IsValid, this);
+        ArgumentNullException.ThrowIfNull(commands);
+        if (_currentState != RhiResourceState.ShaderResource)
+        {
+            commands.ResourceBarrier([RhiResourceBarrier.Transition(_current, _currentState, RhiResourceState.ShaderResource)]);
+            _currentState = RhiResourceState.ShaderResource;
+        }
+        commands.SetShaderBuffer(group, slot, RhiBindingKind.ReadOnlyStorageBuffer, _current);
+    }
+
     /// <summary>Transition <see cref="Next"/> to <see cref="RhiResourceState.UnorderedAccess"/> for compute writes while keeping <see cref="Current"/> readable.</summary>
     public void BeginWrite(IRhiCommandList commands)
     {

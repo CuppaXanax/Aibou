@@ -31,8 +31,8 @@ public sealed class GpuVfxMesh : IDisposable
         _device = device;
         VertexCount = (uint)vertices.Length;
         IndexCount = (uint)indices.Length;
-        _vertices = device.CreateBuffer(new RhiBufferDesc((ulong)vertices.Length * 24UL,
-            RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 24, "VfxMeshVertices"));
+        _vertices = device.CreateBuffer(new RhiBufferDesc((ulong)vertices.Length * 32UL,
+            RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 32, "VfxMeshVertices"));
         try
         {
             _indices = device.CreateBuffer(new RhiBufferDesc((ulong)indices.Length * sizeof(uint),

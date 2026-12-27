@@ -112,11 +112,48 @@ fluid.Draw(cmd, pipelines.Display, sliceZ: 0);
 leaving `Field.Current`, `Velocity.Current`, and `Pressure.Current` in
 `RhiResourceState.ShaderResource` for immediate sampling by `Draw` or custom renderers.
 
+### World-space 3D volume rendering
+
+Fluids with `Depth > 1` can be raymarched through an explicit world-space axis-aligned
+bounding box. The volume path samples the 3D field, applies Beer-Lambert extinction,
+directional sun scattering with a one-tap directional self-shadow, and fire emission.
+When the render graph provides `NormalDepth`, the raymarch is terminated softly at
+opaque scene geometry. 2D fluids and slice inspection continue to use `Display` and
+`GpuVfxFluid.Draw`.
+
+```csharp
+var volumePipeline = ShaderPipelineFactory.CreateGraphics(device, compiler,
+    VfxFluidShaders.Volume, VfxFluidShaders.VolumePass, state => state with
+    {
+        ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
+        DepthMode = RhiDepthMode.ReadOnlyLessEqual,
+        CullMode = RhiCullMode.None,
+        BlendMode = RhiBlendMode.PremultipliedAlpha
+    });
+
+var pipelines = new VfxFluidPipelines
+{
+    Splat = splat, AdvectVelocity = advectVelocity, Divergence = divergence,
+    PressureJacobi = pressure, Project = project, AdvectField = advectField,
+    Volume = volumePipeline
+};
+pass.AddFluidVolume(fluid, pipelines,
+    boundsMin: new Vector3(-2f, 0f, -2f),
+    boundsMax: new Vector3(2f, 5f, 2f),
+    stepCount: 64);
+```
+
+The bounds must be finite with positive extent on each axis, and raymarch steps
+must be between 8 and 128. `GpuVfxFluid.DrawVolume` exposes the same rendering
+path for callers managing their own command recording. Pipeline handles remain
+caller-owned unless wrapped in a `GpuVfxEffect` configured to own them.
+
 ## Verification & Creative Captures
 
 - **Offline unit tests** (`tests/Aibou.UnitTests/VfxFluidTests.cs`): fluent presets, validation,
+  shared pipeline lifetime, material factor extraction, volume bounds/step validation,
   command-list barrier/dispatch ordering, zero-allocation stepping, and offline DXIL + SPIR-V
-  compilation of all 8 `[AibouShader]` modules.
+  compilation of the `[AibouShader]` modules.
 - **Paired GPU tests** (`tests/Aibou.IntegrationTests/FluidComputeGpuTests.cs`): D3D12 & Vulkan
   readback assertions for smoke buoyancy/divergence, ink color mixing, fire combustion/cooling,
   and radial ripple propagation, with Vulkan validation (`ValidationErrorCount == 0`) and

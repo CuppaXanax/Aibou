@@ -1,3 +1,4 @@
+using System.Numerics;
 using Aibou.Rhi;
 using Aibou.Shaders;
 using Aibou.Vfx.Shaders;
@@ -14,7 +15,9 @@ public sealed class GpuVfxFluid : IDisposable
     private const int MaxTransientImpulses = 32;
 
     private readonly VfxFluidEmitter[] _impulses = new VfxFluidEmitter[MaxTransientImpulses];
+    private readonly IRhiDevice _device;
     private int _impulseCount;
+    private RhiTextureHandle _emptyNormalDepth;
     private bool _disposed;
 
     /// <summary>
@@ -41,6 +44,7 @@ public sealed class GpuVfxFluid : IDisposable
         }
 
         Descriptor = descriptor;
+        _device = device;
         Float4[]? zeros = null;
         ReadOnlySpan<Float4> fieldSpan;
         if (initialField.IsEmpty)
@@ -126,7 +130,7 @@ public sealed class GpuVfxFluid : IDisposable
     }
 
     /// <summary>
-    /// Records one simulation step onto <paramref name="commands"/> using caller-owned
+    /// Records one simulation step onto <paramref name="commands"/> using supplied
     /// <paramref name="pipelines"/> and clears queued transient impulses.
     /// </summary>
     public void Step(IRhiCommandList commands, in VfxFluidPipelines pipelines, float? deltaTime = null)
@@ -207,6 +211,35 @@ public sealed class GpuVfxFluid : IDisposable
         commands.DrawInstanced(3, 1);
     }
 
+    /// <summary>Raymarches a 3D fluid field through the supplied world-space bounding box.</summary>
+    public void DrawVolume(IRhiCommandList commands, RhiPipelineHandle volumePipeline,
+        Vector3 boundsMin, Vector3 boundsMax, in Matrix4x4 viewProjection, Vector3 cameraPosition,
+        Vector3 cameraForward, VfxSceneLighting lighting, uint targetWidth, uint targetHeight,
+        RhiTextureHandle normalDepth = default, int stepCount = 64, float extinction = 1f,
+        float densityScale = 1f, float shadowDistance = 0.15f)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (Depth <= 1)
+        {
+            throw new InvalidOperationException("DrawVolume requires a 3D fluid with Depth greater than one.");
+        }
+        VfxFluidVolumeRenderer.ValidateBoundsAndSteps(boundsMin, boundsMax, stepCount);
+        if (!normalDepth.IsValid)
+        {
+            if (!_emptyNormalDepth.IsValid)
+            {
+                _emptyNormalDepth = _device.CreateTexture(new RhiTextureDesc(1, 1, RhiFormat.R8G8B8A8_UNorm,
+                    RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst, DebugName: "VfxEmptyNormalDepth"));
+                _device.UploadTexture2D(_emptyNormalDepth, [0, 0, 0, 0], 1, 1);
+            }
+            normalDepth = _emptyNormalDepth;
+        }
+        VfxFluidVolumeRenderer.DrawCore(commands, this, volumePipeline, boundsMin, boundsMax,
+            viewProjection, cameraPosition, cameraForward, lighting, targetWidth, targetHeight, normalDepth,
+            stepCount, extinction, densityScale, shadowDistance);
+    }
+
     /// <summary>Releases all owned <see cref="GpuVfxGrid"/> buffers after GPU work has completed.</summary>
     public void Dispose()
     {
@@ -215,6 +248,11 @@ public sealed class GpuVfxFluid : IDisposable
             return;
         }
         _disposed = true;
+        if (_emptyNormalDepth.IsValid)
+        {
+            _device.DestroyTexture(_emptyNormalDepth);
+            _emptyNormalDepth = default;
+        }
         Pressure?.Dispose();
         Velocity?.Dispose();
         Field.Dispose();

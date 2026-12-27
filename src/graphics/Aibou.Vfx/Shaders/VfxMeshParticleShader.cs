@@ -15,6 +15,8 @@ internal static partial class VfxMeshParticleShader
     internal struct Lighting
     {
         public Float4 SunDirection, SunColor, Ambient, Material;
+        public Float4 BaseColor, Emissive;
+        public uint TextureEnabled, Pad0, Pad1, Pad2;
         public Float4 PointPositionRange0, PointColor0;
         public Float4 PointPositionRange1, PointColor1;
         public Float4 PointPositionRange2, PointColor2;
@@ -25,6 +27,7 @@ internal static partial class VfxMeshParticleShader
     {
         public Float3 Position;
         public Float3 Normal;
+        public Float2 Uv;
     }
 
     internal struct Varyings
@@ -33,6 +36,7 @@ internal static partial class VfxMeshParticleShader
         public Float3 WorldPosition;
         public Float3 Normal;
         public Float4 Color;
+        public Float2 Uv;
     }
 
     [ConstantBuffer, ShaderBinding(0, 0)]
@@ -47,6 +51,10 @@ internal static partial class VfxMeshParticleShader
     internal static GpuStructuredBuffer<uint> MeshIndices;
     [ConstantBuffer, ShaderBinding(0, 5)]
     internal static VfxMeshInfo MeshInfo;
+    [ShaderBinding(0, 6)]
+    internal static GpuTexture2D<Float4> BaseColorTexture;
+    [ShaderBinding(0, 7, SamplerType = ShaderBindingSamplerType.Filtering)]
+    internal static GpuSampler LinearSampler;
 
     [ShaderEntry(ShaderStageKind.Vertex)]
     internal static Varyings MeshVS([SvVertexId] uint vertexId, [SvInstanceId] uint instanceId)
@@ -84,6 +92,7 @@ internal static partial class VfxMeshParticleShader
         output.WorldPosition = worldPosition;
         output.Normal = worldNormal;
         output.Color = particle.Color;
+        output.Uv = vertex.Uv;
         return output;
     }
 
@@ -100,7 +109,10 @@ internal static partial class VfxMeshParticleShader
         float diffuse = Saturate(Dot(normal, sunDirection));
         float specularPower = 2.0f / (roughness * roughness) - 2.0f;
         float specular = Pow(Saturate(Dot(normal, halfVector)), Max(1.0f, specularPower));
-        Float3 baseColor = input.Color.xyz;
+        Float4 texel = Lights.TextureEnabled != 0u
+            ? BaseColorTexture.Sample(LinearSampler, input.Uv)
+            : new Float4(1.0f);
+        Float3 baseColor = input.Color.xyz * Lights.BaseColor.xyz * texel.xyz;
         Float3 direct = Lights.SunColor.xyz * (diffuse * baseColor * (1.0f - metallic)
             + specular * Lerp(new Float3(0.04f), baseColor, metallic));
         Float3 illumination = Lights.Ambient.xyz * baseColor * (1.0f - metallic) + direct;
@@ -112,8 +124,9 @@ internal static partial class VfxMeshParticleShader
             Lights.PointPositionRange2, Lights.PointColor2);
         illumination += PointContribution(input.WorldPosition, normal, baseColor, metallic, roughness,
             Lights.PointPositionRange3, Lights.PointColor3);
-        float alpha = Saturate(input.Color.w);
-        return new Float4(illumination * alpha, alpha);
+        Float3 emissive = Lights.Emissive.xyz;
+        float alpha = Saturate(input.Color.w * Lights.BaseColor.w * texel.w);
+        return new Float4((illumination + emissive) * alpha, alpha);
     }
 
     private static Float3 PointContribution(Float3 position, Float3 normal, Float3 baseColor,

@@ -23,8 +23,14 @@ that individual entry. The matching `Remove*` methods remove all entries for
 the supplied resource, and `Clear()` removes everything. `GpuVfxEffect` is an
 optional owner for dynamic effects: add resources and pipelines to it, then
 dispose it after recorded GPU work completes. It unregisters first, disposes
-its owned GPU resources, and destroys its owned pipelines. Do not share
-resources or pipelines with another owner.
+its owned GPU resources, and by default destroys its owned pipelines. GPU
+resources registered with an effect (particle pools, fluids, meshes, renderers,
+and routers) are exclusively owned and must not be shared with another owner.
+Pipelines are exclusive by default for backward compatibility; pass
+`ownsPipelines: false` when using cached/shared pipelines. In shared mode,
+disposing an effect unregisters it and disposes its effect resources but never
+destroys those pipelines. Their cache or other external owner must keep them
+alive until all effects and recorded GPU work have finished.
 
 The pass binds the graph's `SceneDepth` (or `Depth`) target alongside HDR
 color when available, so opaque geometry occludes VFX. Configure sprite,
@@ -37,8 +43,25 @@ texture. The generated shaders use linear filtering when one is supplied;
 untextured sprites retain their procedural soft circle and untextured ribbons
 retain their vertex color (white texture fallback). Mesh particles read `GpuParticlePool` state directly and take their
 position, velocity alignment, spin, size and tint from each particle. The mesh
-renderer exposes shared metallic/roughness factors; `VfxMeshParticleLayout`
-also builds CPU-side per-instance transform/material records.
+renderer exposes shared metallic/roughness factors and consumes the standard
+PBR factors from `AibouMaterial` or a render-side `MaterialInstance`. For an
+`AibouMaterial`, resolve its optional base-color texture through the content
+manager and provide the resulting RHI texture handle:
+
+```csharp
+meshRenderer.SetMaterial(material, resolvedBaseColorTexture);
+pass.AddMeshParticles(pool, mesh, meshRenderer, meshPipeline);
+```
+
+The shader multiplies the particle tint by base color and the optional texture,
+then applies metallic, roughness, and emissive factors. Without a texture it
+uses white, preserving vertex/particle color behavior.
+
+For a 3D fluid (`Depth > 1`), compile `VfxFluidShaders.Volume` /
+`VfxFluidShaders.VolumePass` and register it with world-space AABB bounds using
+`AddFluidVolume` or `RegisterFluidVolume`; the pass uses scene lighting and
+`NormalDepth` when available. Continue using `AddFluid` and `GpuVfxFluid.Draw`
+for 2D slice display and diagnostic inspection.
 
 Ribbons consume ordered `RibbonTrail` points (including points sourced from a
 history ring buffer). Set `UvTileLength` for distance-based UV tiling,

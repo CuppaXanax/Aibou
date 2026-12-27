@@ -158,6 +158,106 @@ public sealed class VfxRenderersGpuTests
         }
     }
 
+    [Fact]
+    public void StandardRendererDrawsVolumetricFluidAndMaterialTexturedMeshParticles()
+    {
+        var pass = new VfxRenderPass();
+        using var host = MaterialShaderE2ETests.CreateWarpHost(options => options.UseVfx(pass));
+        host.Start();
+        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        var compiler = new DxcShaderCompiler();
+        RhiPipelineHandle meshParticles = CreateGraphics(device, compiler,
+            VfxShaders.LitMeshParticles, VfxShaders.LitMeshParticlePass);
+        RhiPipelineHandle fluidSplat = ShaderPipelineFactory.CreateCompute(device, compiler,
+            VfxFluidShaders.Splat, VfxFluidShaders.SplatPass);
+        RhiPipelineHandle fluidVelocity = ShaderPipelineFactory.CreateCompute(device, compiler,
+            VfxFluidShaders.AdvectVelocity, VfxFluidShaders.AdvectVelocityPass);
+        RhiPipelineHandle fluidDivergence = ShaderPipelineFactory.CreateCompute(device, compiler,
+            VfxFluidShaders.Divergence, VfxFluidShaders.DivergencePass);
+        RhiPipelineHandle fluidPressure = ShaderPipelineFactory.CreateCompute(device, compiler,
+            VfxFluidShaders.PressureJacobi, VfxFluidShaders.PressureJacobiPass);
+        RhiPipelineHandle fluidProject = ShaderPipelineFactory.CreateCompute(device, compiler,
+            VfxFluidShaders.Project, VfxFluidShaders.ProjectPass);
+        RhiPipelineHandle fluidField = ShaderPipelineFactory.CreateCompute(device, compiler,
+            VfxFluidShaders.AdvectField, VfxFluidShaders.AdvectFieldPass);
+        RhiPipelineHandle fluidVolume = CreateGraphics(device, compiler,
+            VfxFluidShaders.Volume, VfxFluidShaders.VolumePass);
+        RhiTextureHandle baseColorTexture = device.CreateTexture(new RhiTextureDesc(1, 1,
+            RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+        device.UploadTexture2D(baseColorTexture, [220, 80, 30, 255], 1, 1);
+        var material = new AibouMaterial
+        {
+            Name = "VfxTexturedParticle",
+            ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
+            Vectors =
+            {
+                [MaterialParameterNames.BaseColor] = Vector4.One,
+                [MaterialParameterNames.Emissive] = new Vector4(0.05f, 0.02f, 0f, 1f)
+            },
+            Scalars =
+            {
+                [MaterialParameterNames.Metallic] = 0.15f,
+                [MaterialParameterNames.Roughness] = 0.4f
+            }
+        };
+        var initial = new[]
+        {
+            new VfxParticle
+            {
+                Position = new Vector3(0f, 0f, 0f),
+                Velocity = Vector3.UnitY,
+                Lifetime = 5f,
+                Color = Vector4.One,
+                Size = 0.2f,
+                Alive = 1
+            }
+        };
+        using var pool = new GpuParticlePool(device, initial);
+        using var mesh = new GpuVfxMesh(device,
+        [
+            new VfxMeshVertex { Position = new Vector3(-0.5f, 0f, 0f), Normal = Vector3.UnitZ, Uv = Vector2.Zero },
+            new VfxMeshVertex { Position = new Vector3(0.5f, 0f, 0f), Normal = Vector3.UnitZ, Uv = Vector2.UnitX },
+            new VfxMeshVertex { Position = new Vector3(0f, 1f, 0f), Normal = Vector3.UnitZ, Uv = Vector2.UnitY }
+        ], [0u, 1u, 2u]);
+        var meshRenderer = new VfxMeshParticleRenderer();
+        meshRenderer.SetMaterial(material, baseColorTexture);
+        VfxFluidDescriptor descriptor = VfxFluidBuilder.Smoke(8, 8, 8)
+            .PressureIterations(1)
+            .Build();
+        using var fluid = new GpuVfxFluid(device, descriptor);
+        var fluidPipelines = new VfxFluidPipelines
+        {
+            Splat = fluidSplat,
+            AdvectVelocity = fluidVelocity,
+            Divergence = fluidDivergence,
+            PressureJacobi = fluidPressure,
+            Project = fluidProject,
+            AdvectField = fluidField,
+            Volume = fluidVolume
+        };
+        pass.AddFluidVolume(fluid, fluidPipelines, new Vector3(-1f), Vector3.One);
+        pass.AddMeshParticles(pool, mesh, meshRenderer, meshParticles);
+
+        try
+        {
+            host.RunFrames(1);
+            Assert.Contains(pass, host.Services.GetRequiredService<RendererSubsystem>().RenderGraphPasses);
+        }
+        finally
+        {
+            device.WaitIdle();
+            device.DestroyTexture(baseColorTexture);
+            device.DestroyPipeline(fluidVolume);
+            device.DestroyPipeline(fluidField);
+            device.DestroyPipeline(fluidProject);
+            device.DestroyPipeline(fluidPressure);
+            device.DestroyPipeline(fluidDivergence);
+            device.DestroyPipeline(fluidVelocity);
+            device.DestroyPipeline(fluidSplat);
+            device.DestroyPipeline(meshParticles);
+        }
+    }
+
     private static RhiPipelineHandle CreateGraphics(IRhiDevice device, DxcShaderCompiler compiler,
         GeneratedShaderModule module, ShaderProgramReference pass) =>
         ShaderPipelineFactory.CreateGraphics(device, compiler, module, pass, state => state with

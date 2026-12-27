@@ -5,7 +5,7 @@ using Aibou.Vfx.Shaders;
 namespace Aibou.Vfx;
 
 /// <summary>
-/// Exposes the generated <see cref="AibouShaderAttribute"/> compute and display shader modules
+/// Exposes the generated <see cref="AibouShaderAttribute"/> compute, slice display, and volume shader modules
 /// used by <see cref="GpuVfxFluid"/>.
 /// </summary>
 public static class VfxFluidShaders
@@ -49,4 +49,9 @@ public static class VfxFluidShaders
     public static GeneratedShaderModule Display => VfxFluidDisplayShader.Module;
     /// <summary>Graphics program reference for <see cref="Display"/>.</summary>
     public static ShaderProgramReference DisplayPass => VfxFluidDisplayShader.Pass;
+
+    /// <summary>Fullscreen-triangle graphics shader module raymarching a 3D world-space fluid volume.</summary>
+    public static GeneratedShaderModule Volume => VfxFluidVolumeShader.Module;
+    /// <summary>Graphics program reference for <see cref="Volume"/>.</summary>
+    public static ShaderProgramReference VolumePass => VfxFluidVolumeShader.Pass;
 }

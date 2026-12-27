@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.Versioning;
+using Aibou.Content.Assets;
 using Aibou.Core.Math;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
@@ -64,6 +65,26 @@ public sealed class VfxFluidTests
     }
 
     [Fact]
+    public void FluidVolumeRegistrationHandlesAndRemovalStayScopedToVolumeEntries()
+    {
+        using var device = new FakeFluidRhiDevice();
+        using var fluid = new GpuVfxFluid(device, VfxFluidBuilder.Smoke(4, 4, 2)
+            .PressureIterations(1).Build());
+        var pass = new VfxRenderPass();
+        VfxFluidPipelines pipelines = CreateFakePipelines();
+
+        IDisposable registration = pass.RegisterFluidVolume(fluid, pipelines, new Vector3(-1f), Vector3.One);
+        Assert.Equal(1, RegistrationCount(pass, "_fluidVolumes"));
+        registration.Dispose();
+        registration.Dispose();
+        Assert.Equal(0, RegistrationCount(pass, "_fluidVolumes"));
+
+        pass.AddFluidVolume(fluid, pipelines, new Vector3(-1f), Vector3.One);
+        pass.RemoveFluidVolume(fluid);
+        Assert.Equal(0, RegistrationCount(pass, "_fluidVolumes"));
+    }
+
+    [Fact]
     public void GpuVfxEffectDisposalUnregistersAndReleasesOwnedResources()
     {
         using var device = new FakeFluidRhiDevice();
@@ -80,6 +101,66 @@ public sealed class VfxFluidTests
         Assert.Equal(0, RegistrationCount(pass, "_particles"));
         Assert.Equal(0, device.LiveBufferCount);
         Assert.Equal(1, device.DestroyedPipelineCount);
+    }
+
+    [Fact]
+    public void GpuVfxEffectDisposalPreservesSharedPipelines()
+    {
+        using var device = new FakeFluidRhiDevice();
+        using var pool = new GpuParticlePool(device, [new VfxParticle()]);
+        var pass = new VfxRenderPass();
+        using var effect = new GpuVfxEffect(pass, device, ownsPipelines: false);
+        effect.AddParticles(pool, new RhiPipelineHandle(12));
+
+        effect.Dispose();
+
+        Assert.Equal(0, RegistrationCount(pass, "_particles"));
+        Assert.Equal(0, device.LiveBufferCount);
+        Assert.Equal(0, device.DestroyedPipelineCount);
+    }
+
+    [Fact]
+    public void MeshParticleRendererExtractsAibouMaterialPbrFactors()
+    {
+        var material = new AibouMaterial
+        {
+            Vectors =
+            {
+                [MaterialParameterNames.BaseColor] = new Vector4(0.2f, 0.4f, 0.6f, 0.8f),
+                [MaterialParameterNames.Emissive] = new Vector4(1f, 0.5f, 0.25f, 1f)
+            },
+            Scalars =
+            {
+                [MaterialParameterNames.Metallic] = 0.7f,
+                [MaterialParameterNames.Roughness] = 0.3f,
+                [MaterialParameterNames.EmissiveStrength] = 2f
+            }
+        };
+        var renderer = new VfxMeshParticleRenderer();
+        var texture = new RhiTextureHandle(28);
+
+        renderer.SetMaterial(material, texture);
+
+        Assert.Equal(new Vector4(0.2f, 0.4f, 0.6f, 0.8f), renderer.BaseColor);
+        Assert.Equal(0.7f, renderer.Metallic);
+        Assert.Equal(0.3f, renderer.Roughness);
+        Assert.Equal(new Vector3(2f, 1f, 0.5f), renderer.Emissive);
+        Assert.Equal(texture, renderer.BaseColorTexture);
+    }
+
+    [Fact]
+    public void FluidVolumeRendererValidatesBoundsAndRaymarchStepCount()
+    {
+        VfxFluidVolumeRenderer.ValidateBoundsAndSteps(new Vector3(-1f), Vector3.One, 64);
+
+        Assert.Throws<ArgumentException>(() => VfxFluidVolumeRenderer.ValidateBoundsAndSteps(
+            Vector3.Zero, Vector3.Zero, 64));
+        Assert.Throws<ArgumentException>(() => VfxFluidVolumeRenderer.ValidateBoundsAndSteps(
+            new Vector3(float.NaN, 0f, 0f), Vector3.One, 64));
+        Assert.Throws<ArgumentOutOfRangeException>(() => VfxFluidVolumeRenderer.ValidateBoundsAndSteps(
+            Vector3.Zero, Vector3.One, 7));
+        Assert.Throws<ArgumentOutOfRangeException>(() => VfxFluidVolumeRenderer.ValidateBoundsAndSteps(
+            Vector3.Zero, Vector3.One, 129));
     }
 
     private static int RegistrationCount(VfxRenderPass pass, string name) =>
@@ -294,16 +375,24 @@ public sealed class VfxFluidTests
                 CompileAndVerify(spirv, module.Name, hlsl, entry.Name, ShaderStage.Compute, spirv: true);
             }
 
-            // Also verify the Display graphics shader compiles to both DXIL and SPIR-V.
-            var displayResolved = ShaderProgramContractResolver.ResolveProgram(VfxFluidShaders.Display, VfxFluidShaders.DisplayPass);
-            Assert.Equal(ShaderProgramKind.Graphics, displayResolved.Descriptor.Kind);
-            string displayHlsl = VfxFluidShaders.Display.GetArtifact(ShaderLanguage.Hlsl)?.Source ?? string.Empty;
-            Assert.False(string.IsNullOrWhiteSpace(displayHlsl));
-            foreach (var entry in displayResolved.Entries)
+            // Verify both slice display and world-space volume shaders compile for both backends.
+            (GeneratedShaderModule Module, ShaderProgramReference Program)[] graphicsShaders =
             {
-                ShaderStage stage = entry.Stage == ShaderStageKind.Vertex ? ShaderStage.Vertex : ShaderStage.Pixel;
-                CompileAndVerify(dxil, VfxFluidShaders.Display.Name, displayHlsl, entry.Name, stage, spirv: false);
-                CompileAndVerify(spirv, VfxFluidShaders.Display.Name, displayHlsl, entry.Name, stage, spirv: true);
+                (VfxFluidShaders.Display, VfxFluidShaders.DisplayPass),
+                (VfxFluidShaders.Volume, VfxFluidShaders.VolumePass)
+            };
+            foreach ((GeneratedShaderModule module, ShaderProgramReference program) in graphicsShaders)
+            {
+                var resolved = ShaderProgramContractResolver.ResolveProgram(module, program);
+                Assert.Equal(ShaderProgramKind.Graphics, resolved.Descriptor.Kind);
+                string hlsl = module.GetArtifact(ShaderLanguage.Hlsl)?.Source ?? string.Empty;
+                Assert.False(string.IsNullOrWhiteSpace(hlsl));
+                foreach (var entry in resolved.Entries)
+                {
+                    ShaderStage stage = entry.Stage == ShaderStageKind.Vertex ? ShaderStage.Vertex : ShaderStage.Pixel;
+                    CompileAndVerify(dxil, module.Name, hlsl, entry.Name, stage, spirv: false);
+                    CompileAndVerify(spirv, module.Name, hlsl, entry.Name, stage, spirv: true);
+                }
             }
         }
         finally
@@ -338,7 +427,8 @@ public sealed class VfxFluidTests
         Project = new RhiPipelineHandle(5),
         AdvectField = new RhiPipelineHandle(6),
         RippleStep = new RhiPipelineHandle(7),
-        Display = new RhiPipelineHandle(8)
+        Display = new RhiPipelineHandle(8),
+        Volume = new RhiPipelineHandle(9)
     };
 
     private sealed class FakeFluidRhiDevice : IRhiDevice

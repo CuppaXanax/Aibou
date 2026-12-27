@@ -3,9 +3,9 @@ using Aibou.Rhi;
 namespace Aibou.Vfx;
 
 /// <summary>
-/// Caller-owned compute and optional display pipeline handles required to step and draw a
-/// <see cref="GpuVfxFluid"/>. Compile once per device from <see cref="VfxFluidShaders"/> and
-/// destroy after GPU completion.
+/// Compute and optional display/volume pipeline handles required to step and draw a
+/// <see cref="GpuVfxFluid"/>. Compile once per device from <see cref="VfxFluidShaders"/>; the
+/// caller or a configured <see cref="GpuVfxEffect"/> owns their lifetime.
 /// </summary>
 public readonly struct VfxFluidPipelines
 {
@@ -32,6 +32,9 @@ public readonly struct VfxFluidPipelines
 
     /// <summary>Optional graphics pipeline compiled from <see cref="VfxFluidShaders.Display"/>.</summary>
     public RhiPipelineHandle Display { get; init; }
+
+    /// <summary>Optional graphics pipeline compiled from <see cref="VfxFluidShaders.Volume"/> for 3D volume raymarching.</summary>
+    public RhiPipelineHandle Volume { get; init; }
 
     internal void ValidateFor(VfxFluidKind kind, int pressureIterations)
     {

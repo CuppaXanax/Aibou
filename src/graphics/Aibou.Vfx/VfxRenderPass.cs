@@ -12,6 +12,8 @@ public sealed class VfxRenderPass : IRenderPass
         VfxEmitterScalability? Scalability, RhiPipelineHandle DepthCollision, VfxDepthCollisionSettings? Collision,
         RhiTextureHandle Texture)> _particles = [];
     private readonly List<(GpuVfxFluid Fluid, VfxFluidPipelines Pipelines, int Slice)> _fluids = [];
+    private readonly List<(GpuVfxFluid Fluid, VfxFluidPipelines Pipelines, Vector3 BoundsMin, Vector3 BoundsMax,
+        int StepCount, float Extinction, float DensityScale, float ShadowDistance)> _fluidVolumes = [];
     private readonly List<(RibbonTrail Trail, VfxRibbonRenderer Renderer, RhiPipelineHandle Pipeline,
         VfxEmitterScalability? Scalability, RhiTextureHandle Texture)> _ribbons = [];
     private readonly List<(GpuParticlePool Pool, GpuVfxMesh Mesh, VfxMeshParticleRenderer Renderer,
@@ -75,6 +77,47 @@ public sealed class VfxRenderPass : IRenderPass
         AddFluid(fluid, pipelines, slice);
         var registration = _fluids[^1];
         return new Registration(() => _fluids.Remove(registration));
+    }
+
+    /// <summary>Registers a 3D fluid for world-space volume raymarching into the HDR target.</summary>
+    public void AddFluidVolume(GpuVfxFluid fluid, VfxFluidPipelines pipelines,
+        Vector3 boundsMin, Vector3 boundsMax, int stepCount = 64, float extinction = 1f,
+        float densityScale = 1f, float shadowDistance = 0.15f)
+    {
+        ArgumentNullException.ThrowIfNull(fluid);
+        VfxFluidVolumeRenderer.ValidateBoundsAndSteps(boundsMin, boundsMax, stepCount);
+        if (fluid.Depth <= 1)
+        {
+            throw new ArgumentException("Volume rendering requires a fluid with Depth greater than one.", nameof(fluid));
+        }
+        pipelines.ValidateFor(fluid.Descriptor.Kind, fluid.Descriptor.PressureIterations);
+        if (!pipelines.Volume.IsValid)
+        {
+            throw new ArgumentException("A fluid volume graphics pipeline is required.", nameof(pipelines));
+        }
+        if (!float.IsFinite(extinction) || extinction <= 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(extinction), "Extinction must be finite and positive.");
+        }
+        if (!float.IsFinite(densityScale) || densityScale <= 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(densityScale), "Density scale must be finite and positive.");
+        }
+        if (!float.IsFinite(shadowDistance) || shadowDistance < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(shadowDistance), "Shadow distance must be finite and non-negative.");
+        }
+        _fluidVolumes.Add((fluid, pipelines, boundsMin, boundsMax, stepCount, extinction, densityScale, shadowDistance));
+    }
+
+    /// <summary>Registers a 3D fluid volume and returns a handle that removes this registration when disposed.</summary>
+    public IDisposable RegisterFluidVolume(GpuVfxFluid fluid, VfxFluidPipelines pipelines,
+        Vector3 boundsMin, Vector3 boundsMax, int stepCount = 64, float extinction = 1f,
+        float densityScale = 1f, float shadowDistance = 0.15f)
+    {
+        AddFluidVolume(fluid, pipelines, boundsMin, boundsMax, stepCount, extinction, densityScale, shadowDistance);
+        var registration = _fluidVolumes[^1];
+        return new Registration(() => _fluidVolumes.Remove(registration));
     }
 
     /// <summary>Registers an ordered camera-facing trail and its reusable GPU renderer.</summary>
@@ -149,6 +192,14 @@ public sealed class VfxRenderPass : IRenderPass
     {
         ArgumentNullException.ThrowIfNull(fluid);
         _fluids.RemoveAll(item => ReferenceEquals(item.Fluid, fluid));
+        _fluidVolumes.RemoveAll(item => ReferenceEquals(item.Fluid, fluid));
+    }
+
+    /// <summary>Removes all volumetric registrations for a fluid without affecting its slice registrations.</summary>
+    public void RemoveFluidVolume(GpuVfxFluid fluid)
+    {
+        ArgumentNullException.ThrowIfNull(fluid);
+        _fluidVolumes.RemoveAll(item => ReferenceEquals(item.Fluid, fluid));
     }
 
     /// <summary>Removes all registrations for a router.</summary>
@@ -177,6 +228,7 @@ public sealed class VfxRenderPass : IRenderPass
     {
         _particles.Clear();
         _fluids.Clear();
+        _fluidVolumes.Clear();
         _routers.Clear();
         _ribbons.Clear();
         _meshParticles.Clear();
@@ -197,7 +249,8 @@ public sealed class VfxRenderPass : IRenderPass
             builder.UseTexture(_depth, RhiResourceState.DepthRead);
         }
         _normalDepth = builder.FindTexture("NormalDepth");
-        if (_normalDepth.IsValid && _particles.Any(static p => p.Collision is not null))
+        if (_normalDepth.IsValid
+            && (_particles.Any(static p => p.Collision is not null) || _fluidVolumes.Count > 0))
         {
             builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
         }
@@ -206,7 +259,7 @@ public sealed class VfxRenderPass : IRenderPass
     /// <inheritdoc />
     public void Execute(RenderGraphContext context)
     {
-        if (_particles.Count == 0 && _fluids.Count == 0 && _routers.Count == 0
+        if (_particles.Count == 0 && _fluids.Count == 0 && _fluidVolumes.Count == 0 && _routers.Count == 0
             && _ribbons.Count == 0 && _meshParticles.Count == 0)
         {
             return;
@@ -262,6 +315,13 @@ public sealed class VfxRenderPass : IRenderPass
             {
                 fluid.Step(commands, in pipelines);
             }
+            foreach (var (fluid, pipelines, _, _, _, _, _, _) in _fluidVolumes)
+            {
+                if (!_fluids.Any(item => ReferenceEquals(item.Fluid, fluid)))
+                {
+                    fluid.Step(commands, in pipelines);
+                }
+            }
             _lastTime = context.TotalTimeSeconds;
             _frame = context.FrameIndex;
         }
@@ -280,7 +340,7 @@ public sealed class VfxRenderPass : IRenderPass
             }
         }
         VfxSceneLighting lighting = default;
-        bool hasLitRenderers = _ribbons.Count > 0 || _meshParticles.Count > 0;
+        bool hasLitRenderers = _ribbons.Count > 0 || _meshParticles.Count > 0 || _fluidVolumes.Count > 0;
         for (int i = 0; i < _particles.Count && !hasLitRenderers; i++)
         {
             hasLitRenderers = _particles[i].Sprites.IsValid;
@@ -288,6 +348,14 @@ public sealed class VfxRenderPass : IRenderPass
         if (hasLitRenderers)
         {
             lighting = VfxSceneLighting.FromScene(context.Scene);
+        }
+        foreach (var (fluid, pipelines, boundsMin, boundsMax, steps, extinction, densityScale, shadowDistance) in _fluidVolumes)
+        {
+            fluid.DrawVolume(commands, pipelines.Volume, boundsMin, boundsMax,
+                context.Scene.Camera.ViewProjectionMatrix, context.Scene.Camera.Position,
+                context.Scene.Camera.Target - context.Scene.Camera.Position, lighting,
+                width, height, _normalDepth.IsValid ? context.GetTexture(_normalDepth) : default,
+                steps, extinction, densityScale, shadowDistance);
         }
         foreach (var (pool, _, sprites, _, scalability, _, _, texture) in _particles)
         {

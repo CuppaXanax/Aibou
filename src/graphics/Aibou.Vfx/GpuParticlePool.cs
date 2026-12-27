@@ -71,6 +71,8 @@ public sealed class GpuParticlePool : IDisposable
     /// <summary>Particle SRV after dispatch, for custom mesh and trail renderers.</summary>
     public RhiBufferHandle Buffer => _buffer;
 
+    internal RhiTextureHandle WhiteTexture => _whiteTexture;
+
     /// <summary>Starts building a GPU-resident particle event router with this pool as the initial source.</summary>
     public GpuParticleEventRouterBuilder CreateEventRouter()
     {
