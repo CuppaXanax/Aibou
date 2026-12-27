@@ -54,5 +54,14 @@ public enum ShaderFeatureFlags : uint
     /// <summary>
     /// Enables sampling metallic and roughness channels from a packed metallic-roughness texture.
     /// </summary>
-    MetalRoughTex = 1u << 8
+    MetalRoughTex = 1u << 8,
+
+    /// <summary>Forward metallic-roughness lighting without extended material lobes.</summary>
+    StandardPbr = 1u << 9,
+
+    /// <summary>All local lights are unlinked, unprofiled, unshadowed legacy points.</summary>
+    SimplePoints = 1u << 10,
+
+    /// <summary>Lit toon shading without unlit or subsurface modes.</summary>
+    LitToon = 1u << 11
 }

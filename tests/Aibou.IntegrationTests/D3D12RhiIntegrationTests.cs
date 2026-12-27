@@ -31,6 +31,7 @@ public sealed class D3D12RhiIntegrationTests
                 options.Width = size;
                 options.Height = size;
                 options.EnableDepthPrePass = true;
+                options.EnableGpuSceneVisibility = true;
                 options.EnableTemporalJitter = false;
                 options.EnableSky = false;
                 options.EnableSsao = false;
@@ -61,7 +62,8 @@ public sealed class D3D12RhiIntegrationTests
 
         host.RunFrames(1);
 
-        Assert.Equal(7, renderer.GpuSceneHiZDispatchesLastFrame);
+        // 96px -> 48, 24, 12, 6, 3, 2, 1. Each fused dispatch writes two levels.
+        Assert.Equal(4, renderer.GpuSceneHiZDispatchesLastFrame);
         Assert.Equal(1, renderer.GpuSceneIndirectDrawsLastFrame);
     }
 

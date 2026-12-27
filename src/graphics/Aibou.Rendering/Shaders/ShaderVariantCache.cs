@@ -17,7 +17,10 @@ public sealed class ShaderVariantCache
         "AIBOU_EMISSIVE",
         "AIBOU_INSTANCED",
         "AIBOU_VERTEX_COLOR",
-        "AIBOU_METAL_ROUGH_TEX"
+        "AIBOU_METAL_ROUGH_TEX",
+        "AIBOU_STANDARD_PBR",
+        "AIBOU_SIMPLE_POINTS",
+        "AIBOU_LIT_TOON"
     ];
 
     private static readonly string[] ShadingModelDefineNames =

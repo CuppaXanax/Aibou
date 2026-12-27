@@ -89,17 +89,20 @@ public sealed class NprPipelineTests
 
         Assert.Equal(18u, records[0].ActiveMorphCount);
         Assert.Equal(19u, records[1].ActiveMorphCount);
-        Assert.Equal(1u, records[0].MorphIndices0.X);
-        Assert.Equal(8u, records[0].MorphIndices1.W);
-        ref var firstPage = ref records[records[0].MorphPageBase];
+        ref ObjectMorphBlock Page(int instance, int page) =>
+            ref System.Runtime.CompilerServices.Unsafe.As<ObjectDataBlock, ObjectMorphBlock>(
+                ref records[records[instance].MorphPageBase + page]);
+        Assert.Equal(1u, Page(0, 0).MorphIndices0.X);
+        Assert.Equal(8u, Page(0, 0).MorphIndices1.W);
+        ref var firstPage = ref Page(0, 1);
         Assert.Equal(9u, firstPage.MorphIndices0.X);
         Assert.Equal(16u, firstPage.MorphIndices1.W);
-        ref var lastPage = ref records[records[0].MorphPageBase + 1];
+        ref var lastPage = ref Page(0, 2);
         Assert.Equal(current[17], lastPage.MorphWeightsCurr0.X);
         Assert.Equal(29u, lastPage.MorphIndices0.Y);
         Assert.Equal(-0.9f, lastPage.MorphWeightsPrev0.Y);
         Assert.Equal(0f, lastPage.MorphWeightsCurr0.Y);
-        ref var secondInstance = ref records[records[1].MorphPageBase + 1];
+        ref var secondInstance = ref Page(1, 2);
         Assert.Equal(-0.9f, secondInstance.MorphWeightsCurr0.Y);
         Assert.Equal(31u, secondInstance.MorphIndices0.Z);
         Assert.Equal(1f, secondInstance.MorphWeightsPrev0.Z);
@@ -147,8 +150,8 @@ public sealed class NprPipelineTests
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Aibou/Lighting/MToon.hlsli", out string mtoon));
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Aibou/Bindings.hlsli", out string bindings));
         Assert.Contains("FaceLightDirection", mtoon, StringComparison.Ordinal);
-        Assert.Contains("DepthRimParams.x", mtoon, StringComparison.Ordinal);
-        Assert.Contains("DepthRimParams.y", mtoon, StringComparison.Ordinal);
+        Assert.Contains("LoadDepthRimParams(extra).x", mtoon, StringComparison.Ordinal);
+        Assert.Contains("LoadDepthRimParams(extra).y", mtoon, StringComparison.Ordinal);
         Assert.Contains("ViewportRect", bindings, StringComparison.Ordinal);
     }
 
@@ -252,7 +255,7 @@ public sealed class NprPipelineTests
         Assert.True(GeneratedShaderRegistry.TryGetSource("Wgsl/Passes/Outline.wgsl", out string wgsl));
         Assert.Contains("MinimumWidthOffset", hlsl, StringComparison.Ordinal);
         Assert.Contains("MinimumWidthOffset", wgsl, StringComparison.Ordinal);
-        Assert.Contains("HairOverlayParams.w", hlsl, StringComparison.Ordinal);
+        Assert.Contains("LoadHairOverlayParams(extra).w", hlsl, StringComparison.Ordinal);
     }
 
     private static Float3 ToFloat3(Vector3 v) => new Float3(v.X, v.Y, v.Z);

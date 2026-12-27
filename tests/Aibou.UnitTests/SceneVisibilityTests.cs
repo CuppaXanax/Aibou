@@ -1,4 +1,5 @@
 using Aibou.Rendering;
+using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Passes;
 using Aibou.Rhi;
@@ -11,6 +12,14 @@ namespace Aibou.UnitTests;
 
 public sealed class SceneVisibilityTests
 {
+    [Fact]
+    public void AutomaticVisibilityRequiresAmortizedPyramidAndIndirectSubmission()
+    {
+        Assert.False(FrameObjectUploader.ShouldCullOnGpu(1, 1));
+        Assert.False(FrameObjectUploader.ShouldCullOnGpu(8192, 1024));
+        Assert.True(FrameObjectUploader.ShouldCullOnGpu(2048, 2));
+    }
+
     [Theory]
     [InlineData(1, 1)]
     [InlineData(1, 65)]

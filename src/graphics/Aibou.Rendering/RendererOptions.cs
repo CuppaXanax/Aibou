@@ -195,6 +195,8 @@ public sealed class RendererOptions
 
     /// <summary>Builds a linear scene-depth copy before opaque shading for depth-offset toon rims and shader graphs.</summary>
     public bool EnableDepthPrePass { get; set; }
+    /// <summary>Forces GPU occlusion culling on or off with a depth prepass. Null selects dense instanced scenes automatically.</summary>
+    public bool? EnableGpuSceneVisibility { get; set; }
     internal bool ForceDepthOnlyBaselineForTests { get; set; }
     /// <summary>Reads back GPU visibility survivor counts for diagnostics; adds a small per-frame copy when enabled.</summary>
     public bool EnableGpuSceneVisibilityReadback { get; set; }

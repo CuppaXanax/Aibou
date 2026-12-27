@@ -98,7 +98,7 @@ internal static partial class SkinCacheComputeShader
                 + PreviousBoneMatrices[baseIdx + Min(v.BoneIndex1, last)] * v.Weight1
                 + PreviousBoneMatrices[baseIdx + Min(v.BoneIndex2, last)] * v.Weight2
                 + PreviousBoneMatrices[baseIdx + Min(v.BoneIndex3, last)] * v.Weight3;
-            if (obj.FaceLightDirection.w > 0.5f)
+            if ((obj.MotionHistoryPadding2 & 2u) != 0u)
             {
                 uint rangeOffset = vid * 2u;
                 uint influenceOffset = skinInfluenceData[rangeOffset];

@@ -45,14 +45,16 @@ public sealed class LightingTests
         Assert.Equal(352, Unsafe.SizeOf<FrameConstantBlock>());
         Assert.Equal(256, (int)Marshal.OffsetOf<FrameConstantBlock>(nameof(FrameConstantBlock.ScreenParams)));
         Assert.Equal(336, (int)Marshal.OffsetOf<FrameConstantBlock>(nameof(FrameConstantBlock.FrameOptions)));
-        Assert.Equal(496, Unsafe.SizeOf<ObjectDataBlock>());
-        Assert.Equal(480, (int)Marshal.OffsetOf<ObjectDataBlock>(nameof(ObjectDataBlock.HasMotionHistory)));
-        Assert.Equal(484, (int)Marshal.OffsetOf<ObjectDataBlock>(nameof(ObjectDataBlock.MotionHistoryPadding0)));
-        Assert.Equal(488, (int)Marshal.OffsetOf<ObjectDataBlock>(nameof(ObjectDataBlock.MotionHistoryPadding1)));
-        Assert.Equal(492, (int)Marshal.OffsetOf<ObjectDataBlock>(nameof(ObjectDataBlock.MotionHistoryPadding2)));
+        Assert.Equal(224, Unsafe.SizeOf<ObjectDataBlock>());
+        Assert.Equal(180, Unsafe.SizeOf<ObjectExtraBlock>());
+        Assert.Equal(96, Unsafe.SizeOf<ObjectMorphBlock>());
+        Assert.Equal(208, (int)Marshal.OffsetOf<ObjectDataBlock>(nameof(ObjectDataBlock.HasMotionHistory)));
+        Assert.Equal(212, (int)Marshal.OffsetOf<ObjectDataBlock>(nameof(ObjectDataBlock.MotionHistoryPadding0)));
+        Assert.Equal(216, (int)Marshal.OffsetOf<ObjectDataBlock>(nameof(ObjectDataBlock.ExtraIndex)));
+        Assert.Equal(220, (int)Marshal.OffsetOf<ObjectDataBlock>(nameof(ObjectDataBlock.MotionHistoryPadding2)));
         ObjectDataBlock[] objectRecords = new ObjectDataBlock[2];
-        Assert.Equal((nint)496, Unsafe.ByteOffset(ref objectRecords[0], ref objectRecords[1]));
-        Assert.Equal(992, MemoryMarshal.AsBytes(objectRecords.AsSpan()).Length);
+        Assert.Equal((nint)224, Unsafe.ByteOffset(ref objectRecords[0], ref objectRecords[1]));
+        Assert.Equal(448, MemoryMarshal.AsBytes(objectRecords.AsSpan()).Length);
         Assert.True(Unsafe.SizeOf<FrameConstantBlock>() <= 512,
             $"Expected per-view FrameConstantBlock <= 512 bytes, got {Unsafe.SizeOf<FrameConstantBlock>()}.");
 
@@ -125,13 +127,8 @@ public sealed class LightingTests
         AssertStructFields(mainWgsl, "ObjectData",
         [
             "World", "PrevWorld", "MaterialCustom",
-            "MorphWeightsCurr0", "MorphWeightsCurr1", "MorphWeightsPrev0", "MorphWeightsPrev1",
-            "MorphIndices0", "MorphIndices1",
-            "HeadForward", "HeadRight", "HairSpecColor", "OutlineColor",
-            "FaceLightDirection", "DepthRimParams", "HairOverlayParams",
-            "ToonSubsurfaceColor", "ToonSubsurfaceParams", "ToonSubsurfaceProfile", "ToonShadingParams",
             "ActiveMorphCount", "BoneBaseIndex", "BoneCount", "MorphPageBase",
-            "HasMotionHistory", "MotionHistoryPadding0", "MotionHistoryPadding1", "MotionHistoryPadding2"
+            "HasMotionHistory", "MotionHistoryPadding0", "ExtraIndex", "MotionHistoryPadding2"
         ]);
     }
 
@@ -142,7 +139,9 @@ public sealed class LightingTests
         Assert.Equal(1u, options.RsmUpdateInterval);
         Assert.Equal(768, Unsafe.SizeOf<LightingConstantBlock>());
         Assert.True(Unsafe.SizeOf<FrameConstantBlock>() <= 512);
-        Assert.Equal(496, Unsafe.SizeOf<ObjectDataBlock>());
+        Assert.Equal(224, Unsafe.SizeOf<ObjectDataBlock>());
+        Assert.Equal(180, Unsafe.SizeOf<ObjectExtraBlock>());
+        Assert.Equal(96, Unsafe.SizeOf<ObjectMorphBlock>());
     }
 
     private static void AssertStructFields(string wgsl, string structName, string[] expectedFields)

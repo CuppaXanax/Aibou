@@ -27,6 +27,7 @@ internal static partial class OutlineShader
     {
         uint objectIndex = drawConst.ObjectIndex + instanceId;
         ObjectData obj = objectData[objectIndex];
+        uint extra = obj.ExtraIndex;
         Float3 localPos = input.Position;
         Float3 prevLocalPos = localPos;
         Float3 modifierNormal = input.Normal;
@@ -70,7 +71,7 @@ internal static partial class OutlineShader
         Float4x4 skinCurr = default;
         uint boneCount = 0u;
         uint boneBase = 0u;
-        bool hasExtras = obj.FaceLightDirection.w > 0.5f;
+        bool hasExtras = (obj.MotionHistoryPadding2 & 2u) != 0u;
         if (ShaderDefines.IsDefined("AIBOU_SKINNED"))
         {
             boneCount = obj.BoneCount > 0u ? obj.BoneCount : drawConst.BoneCount;
@@ -88,7 +89,7 @@ internal static partial class OutlineShader
 
         Float4 currClip = Mul(new Float4(extruded, 1.0f), frameConst.ViewProj);
         Float2 widen = new Float2(0.0f);
-        float minPixels = obj.HairOverlayParams.w;
+        float minPixels = LoadHairOverlayParams(extra).w;
         if (minPixels > 0.0f && width > 0.0f)
         {
             Float4 baseClip = Mul(new Float4(worldPos.xyz, 1.0f), frameConst.ViewProj);
@@ -127,8 +128,8 @@ internal static partial class OutlineShader
         output.Position = currClip;
         output.CurrClip = currClip;
         output.PrevClip = prevClip;
-        output.Ink = (obj.OutlineColor.w > 0.5f
-            ? obj.OutlineColor.xyz : drawConst.ShadeColor.xyz * 0.25f) * input.Color.xyz;
+        output.Ink = (LoadOutlineColor(extra).w > 0.5f
+            ? LoadOutlineColor(extra).xyz : drawConst.ShadeColor.xyz * 0.25f) * input.Color.xyz;
         output.WorldNormal = worldNormal;
         output.WorldPos = extruded;
         output.TexCoord = input.TexCoord;
@@ -177,7 +178,7 @@ internal static partial class OutlineShader
     [ShaderEntry(ShaderStageKind.Pixel)]
     public static OutlinePSOutput OutlinePS(OutlineOutput input)
     {
-        ObjectData obj = objectData[input.ObjectIndex];
+        uint extra = objectData[input.ObjectIndex].ExtraIndex;
         if (ShaderDefines.IsDefined("AIBOU_ALPHA_TEST"))
         {
             ApplyBaseColorCoverageCutout(input.TexCoord);
@@ -188,7 +189,7 @@ internal static partial class OutlineShader
         }
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz,
             lightingConst.CameraForward.xyz), 0.001f);
-        float lightingMix = Saturate(obj.HairSpecColor.w);
+        float lightingMix = Saturate(LoadHairSpecColor(extra).w);
         Float3 ink = input.Ink;
         if (lightingMix > 0.001f)
         {

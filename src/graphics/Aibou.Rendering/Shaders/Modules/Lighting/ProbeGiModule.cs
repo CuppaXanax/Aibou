@@ -38,36 +38,29 @@ internal static partial class ProbeGiModule
         Float3 baseCell = Floor(clamped);
         Int3 baseIdx = new Int3((int)baseCell.x, (int)baseCell.y, (int)baseCell.z);
         Float3 f = clamped - baseCell;
-        Float3 totalIrr = new Float3(0.0f);
-        for (int dz = 0; dz < 2; dz++)
-        {
-            float wz = dz == 0 ? 1.0f - f.z : f.z;
-            int pk = Min(baseIdx.z + dz, dimZ - 1);
-            for (int dy = 0; dy < 2; dy++)
-            {
-                float wy = dy == 0 ? 1.0f - f.y : f.y;
-                int pj = Min(baseIdx.y + dy, dimY - 1);
-                int ty = pk * dimY + pj;
-                for (int dx = 0; dx < 2; dx++)
-                {
-                    float wx = dx == 0 ? 1.0f - f.x : f.x;
-                    float w = wx * wy * wz;
-                    int pi = Min(baseIdx.x + dx, dimX - 1);
-                    int txBase = pi * 3;
-                    Float4 shR = giProbesTex.Load(new Int3(txBase, ty, 0));
-                    Float4 shG = giProbesTex.Load(new Int3(txBase + 1, ty, 0));
-                    Float4 shB = giProbesTex.Load(new Int3(txBase + 2, ty, 0));
+        Float4 basis = new Float4(0.28209479f, n.y * 0.48860251f, n.z * 0.48860251f, n.x * 0.48860251f);
+        int x0 = baseIdx.x * 3;
+        int x1 = Min(baseIdx.x + 1, dimX - 1) * 3;
+        int y0 = baseIdx.y;
+        int y1 = Min(y0 + 1, dimY - 1);
+        int z0 = baseIdx.z * dimY;
+        int z1 = Min(baseIdx.z + 1, dimZ - 1) * dimY;
+        Float3 low = Lerp(ProbeRow(x0, x1, y0 + z0, basis, f.x), ProbeRow(x0, x1, y1 + z0, basis, f.x), f.y);
+        Float3 high = Lerp(ProbeRow(x0, x1, y0 + z1, basis, f.x), ProbeRow(x0, x1, y1 + z1, basis, f.x), f.y);
+        return Lerp(low, high, f.z);
+    }
 
-                    Float3 irr = new Float3(
-                        Max(0.0f, shR.x * 0.28209479f + (shR.y * n.y + shR.z * n.z + shR.w * n.x) * 0.48860251f),
-                        Max(0.0f, shG.x * 0.28209479f + (shG.y * n.y + shG.z * n.z + shG.w * n.x) * 0.48860251f),
-                        Max(0.0f, shB.x * 0.28209479f + (shB.y * n.y + shB.z * n.z + shB.w * n.x) * 0.48860251f));
-                    totalIrr += irr * w;
-                }
-            }
-        }
+    private static Float3 ProbeRow(int x0, int x1, int row, Float4 basis, float fraction)
+    {
+        return Lerp(ProbeIrradiance(x0, row, basis), ProbeIrradiance(x1, row, basis), fraction);
+    }
 
-        return totalIrr;
+    private static Float3 ProbeIrradiance(int x, int row, Float4 basis)
+    {
+        Float4 red = giProbesTex.Load(new Int3(x, row, 0));
+        Float4 green = giProbesTex.Load(new Int3(x + 1, row, 0));
+        Float4 blue = giProbesTex.Load(new Int3(x + 2, row, 0));
+        return Max(new Float3(0.0f), new Float3(Dot(red, basis), Dot(green, basis), Dot(blue, basis)));
     }
 
     /// <summary>

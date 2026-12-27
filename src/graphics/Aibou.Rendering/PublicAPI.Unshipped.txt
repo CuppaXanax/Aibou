@@ -463,6 +463,8 @@ Aibou.Rendering.RendererOptions.EnableClusteredLighting.get -> bool
 Aibou.Rendering.RendererOptions.EnableClusteredLighting.set -> void
 Aibou.Rendering.RendererOptions.EnableDepthPrePass.get -> bool
 Aibou.Rendering.RendererOptions.EnableDepthPrePass.set -> void
+Aibou.Rendering.RendererOptions.EnableGpuSceneVisibility.get -> bool?
+Aibou.Rendering.RendererOptions.EnableGpuSceneVisibility.set -> void
 Aibou.Rendering.RendererOptions.EnableGpuSceneVisibilityReadback.get -> bool
 Aibou.Rendering.RendererOptions.EnableGpuSceneVisibilityReadback.set -> void
 Aibou.Rendering.RendererOptions.EnableFxaa.get -> bool
@@ -997,6 +999,9 @@ Aibou.Rendering.Shaders.ShaderFeatureFlags.AlphaTest = 4 -> Aibou.Rendering.Shad
 Aibou.Rendering.Shaders.ShaderFeatureFlags.DoubleSided = 8 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Shaders.ShaderFeatureFlags.Emissive = 32 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Shaders.ShaderFeatureFlags.Instanced = 64 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
+Aibou.Rendering.Shaders.ShaderFeatureFlags.LitToon = 2048 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
+Aibou.Rendering.Shaders.ShaderFeatureFlags.StandardPbr = 512 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
+Aibou.Rendering.Shaders.ShaderFeatureFlags.SimplePoints = 1024 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Shaders.ShaderFeatureFlags.MetalRoughTex = 256 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Shaders.ShaderFeatureFlags.Morph = 2 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Shaders.ShaderFeatureFlags.None = 0 -> Aibou.Rendering.Shaders.ShaderFeatureFlags

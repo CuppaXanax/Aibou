@@ -43,7 +43,7 @@ internal sealed class FrameObjectUploader : IDisposable
     private readonly RendererSubsystem _renderer;
     private readonly IRhiDevice _device;
     private readonly int _frameCbCapacity;
-    private int _simplePointCount;
+    private bool _simplePoints;
     private readonly int _localShadowSlotBudget;
     private readonly RendererOptions _options;
     private readonly RenderScene _scene;
@@ -252,8 +252,35 @@ internal sealed class FrameObjectUploader : IDisposable
         _objectCapacities[slot] = _objectDataStaging.Length;
     }
 
-    // Keep object indices contiguous for instanced draws. Continuation pages follow the sorted
-    // objects, reusing t4 and the existing record layout on backends with no spare SRV slots.
+    // Keep sorted base records contiguous. Optional payloads occupy trailing records of
+    // the same t4 binding, including on backends with no additional storage-buffer slots.
+    private static int AppendPage(ref ObjectDataBlock[] records, ref int recordCount)
+    {
+        if (recordCount == records.Length)
+        {
+            int maxRecords = (128 * 1024 * 1024) / Unsafe.SizeOf<ObjectDataBlock>();
+            if (recordCount >= maxRecords)
+            {
+                throw new InvalidOperationException("Object data exceed the portable 128 MiB storage buffer binding limit.");
+            }
+            Array.Resize(ref records, System.Math.Min(maxRecords, records.Length * 2));
+        }
+        records[recordCount] = default;
+        return recordCount++;
+    }
+
+    private static bool NeedsExtra(MaterialInstance? material, in RenderInstance instance, byte flags)
+    {
+        if (material is null)
+        {
+            return false;
+        }
+        return material.Template.ShadingModel == ShadingModelId.MToon ||
+            (flags & (StageFlagOutline | StageFlagEyesOverlay)) != 0 ||
+            material.PrincipledProfile.W < 0f || instance.HasCharacterLightControlsOverride ||
+            !material.CharacterLightControls.IsNeutral || material.CharacterLightControls.IndirectScale != 1f;
+    }
+
     internal static void StageMorphs(ref ObjectDataBlock[] records, int objectIndex, ref int recordCount,
         ReadOnlySpan<float> current, ReadOnlySpan<float> previous, int targetCount)
     {
@@ -270,26 +297,16 @@ internal sealed class FrameObjectUploader : IDisposable
             }
 
             int lane = count & 7;
-            if (lane == 0 && count != 0)
+            if (lane == 0)
             {
-                if (recordCount == records.Length)
+                pageIndex = AppendPage(ref records, ref recordCount);
+                if (count == 0)
                 {
-                    int maxRecords = (128 * 1024 * 1024) / Unsafe.SizeOf<ObjectDataBlock>();
-                    if (recordCount >= maxRecords)
-                    {
-                        throw new InvalidOperationException("Object and morph data exceed the portable 128 MiB storage buffer binding limit.");
-                    }
-                    Array.Resize(ref records, System.Math.Min(maxRecords, records.Length * 2));
+                    records[objectIndex].MorphPageBase = (uint)pageIndex;
                 }
-                if (count == 8)
-                {
-                    records[objectIndex].MorphPageBase = (uint)recordCount;
-                }
-                pageIndex = recordCount++;
-                records[pageIndex] = default;
             }
 
-            ref ObjectDataBlock page = ref records[pageIndex];
+            ref ObjectMorphBlock page = ref Unsafe.As<ObjectDataBlock, ObjectMorphBlock>(ref records[pageIndex]);
             Unsafe.Add(ref page.MorphIndices0.X, lane) = (uint)target;
             Unsafe.Add(ref page.MorphWeightsCurr0.X, lane) = weight;
             Unsafe.Add(ref page.MorphWeightsPrev0.X, lane) = oldWeight;
@@ -306,7 +323,7 @@ internal sealed class FrameObjectUploader : IDisposable
             slot,
             _scene,
             LightingBuilder.LocalLightStaging.AsSpan(0, LightingBuilder.LocalLightCount));
-        _simplePointCount = CountSimplePoints(LightingBuilder.LocalLightStaging.AsSpan(0, LightingBuilder.LocalLightCount));
+        _simplePoints = HasOnlySimplePoints(LightingBuilder.LocalLightStaging.AsSpan(0, LightingBuilder.LocalLightCount));
         LightingBlock.LocalShadowTex = new UInt4(
             LightingBlock.LocalShadowTex.X,
             profileBuffer.IsValid ? _device.GetBindlessIndex(profileBuffer).Index : uint.MaxValue,
@@ -337,21 +354,47 @@ internal sealed class FrameObjectUploader : IDisposable
             shadowBuf.IsValid && LightingBuilder.ActiveLocalShadowCount > 0 ? _device.GetBindlessIndex(shadowBuf).Index : uint.MaxValue);
     }
 
-    // The cluster builder emits ascending indices. Classify after profile and shadow slots are final.
-    internal static int CountSimplePoints(ReadOnlySpan<LocalLightGpuData> lights)
+    // Classify the entire list after assigning shadow slots and light profiles.
+    internal static bool HasOnlySimplePoints(ReadOnlySpan<LocalLightGpuData> lights)
     {
-        int count = 0;
         foreach (ref readonly var light in lights)
         {
             if (light.DirectionAndType.W != 0f || light.SpotAngles.Z >= 0f ||
                 light.Controls != Vector4.Zero || light.ColorAndIntensity.W <= 0f)
             {
-                break;
+                return false;
             }
-            count++;
         }
-        return count;
+        return true;
     }
+
+    internal ShaderFeatureFlags ForwardFeatures(uint objectIndex, MaterialInstance material)
+    {
+        ShadingModelId model = material.Template.ShadingModel;
+        if (model == ShadingModelId.Pbr && _objectDataStaging[objectIndex].ExtraIndex == 0)
+        {
+            return ShaderFeatureFlags.StandardPbr | (_simplePoints ? ShaderFeatureFlags.SimplePoints : 0);
+        }
+        if (model != ShadingModelId.MToon)
+        {
+            return ShaderFeatureFlags.None;
+        }
+        ShaderFeatureFlags flags = _simplePoints ? ShaderFeatureFlags.SimplePoints : 0;
+        if (material.ToonLighting == MaterialToonLighting.Lit &&
+            material.Params.RampTex == uint.MaxValue && material.Params.IlmTex == uint.MaxValue &&
+            material.Params.SdfFaceTex == uint.MaxValue &&
+            (material.DrawFlags & (uint)(MaterialDrawFlags.HairAnisotropicHighlight | MaterialDrawFlags.ToonLocalLights |
+                MaterialDrawFlags.ReceiveHairShadow | MaterialDrawFlags.CrispRim)) == 0)
+        {
+            flags |= ShaderFeatureFlags.LitToon;
+        }
+        return flags;
+    }
+
+    // Amortize pyramid construction over a large population, and indirect submission over
+    // dense batches. Sparse scenes instead get CPU frustum rejection and early depth testing.
+    internal static bool ShouldCullOnGpu(int candidates, int batches) =>
+        candidates >= 1024 && batches > 0 && candidates / batches >= 128;
 
     private void EnsureLocalShadowSlotBudgetUnchanged() =>
         ValidateLocalShadowSlotBudget(_localShadowSlotBudget, _options.LocalShadowSlotBudget);
@@ -453,13 +496,6 @@ internal sealed class FrameObjectUploader : IDisposable
             byte batchGroup = !isOpaque
                 ? (byte)2
                 : (!inst.Deformation.IsValid && mesh.MorphTargets.Length == 0 ? (byte)0 : (byte)1);
-            if (batchGroup == 0 && matInst is not null && mesh.Indices.Length > 0 &&
-                matInst.Template.Shader.UsesVisibilityRemapVertexFactory &&
-                !DrawBatchEncoder.RequiresVertexModifier(matInst))
-            {
-                _hasPotentialGpuVisibilityDraws = true;
-            }
-
             byte flags = isOpaque ? StageFlagOpaque : StageFlagTransparent;
             if (matInst is not null)
             {
@@ -521,6 +557,8 @@ internal sealed class FrameObjectUploader : IDisposable
         }
         _opaqueStagedCount = opaqueEnd;
 
+        int visibilityCandidates = 0;
+        int visibilityBatches = 0;
         int recordCount = stageCount;
         for (int s = 0; s < stageCount; s++)
         {
@@ -529,6 +567,17 @@ internal sealed class FrameObjectUploader : IDisposable
             ResolvedStageData resolved = _resolvedStageScratch[i];
             AibouMesh mesh = resolved.Mesh;
             MaterialInstance? matInst = resolved.Material;
+            ref readonly var key = ref _stageSortScratch[s];
+            if (key.StaticGroup == 0 && matInst is not null && mesh.Indices.Length > 0 &&
+                matInst.Template.Shader.UsesVisibilityRemapVertexFactory && !DrawBatchEncoder.RequiresVertexModifier(matInst))
+            {
+                visibilityCandidates++;
+                if (s == 0 || _stageSortScratch[s - 1].MaterialId != key.MaterialId ||
+                    _stageSortScratch[s - 1].MeshId != key.MeshId || _stageSortScratch[s - 1].LodIdx != key.LodIdx)
+                {
+                    visibilityBatches++;
+                }
+            }
             _stageBounds[s] = DrawBatchEncoder.ComputeWorldBounds(mesh, in inst, matInst);
             inst.LastSelectedLod = _lodScratch[i];
 
@@ -542,11 +591,14 @@ internal sealed class FrameObjectUploader : IDisposable
                     defData.PreviousMorphWeights, mesh.MorphTargets.Length);
             }
 
+            int extraIndex = NeedsExtra(matInst, in inst, resolved.Flags)
+                ? AppendPage(ref _objectDataStaging, ref recordCount) : 0;
             ref ObjectDataBlock obj = ref _objectDataStaging[s];
             obj.World = Matrix4x4.Transpose(inst.WorldMatrix);
             obj.PrevWorld = Matrix4x4.Transpose(inst.HasMotionHistory ? inst.PreviousWorldMatrix : inst.WorldMatrix);
             obj.HasMotionHistory = inst.HasMotionHistory ? 1u : 0u;
-            obj.MotionHistoryPadding2 = inst.ReceiveBakedLightmap ? 1u : 0u;
+            obj.MotionHistoryPadding2 = (inst.ReceiveBakedLightmap ? 1u : 0u) |
+                (mesh.SkinInfluences.Length > 0 ? 2u : 0u) | (matInst?.PrincipledProfile.W == -10f ? 4u : 0u);
             obj.LightLinkMask = inst.LightLinkMask;
             if (hasDeform && defData.CurrentBoneMatrices.Length > 0)
             {
@@ -568,15 +620,22 @@ internal sealed class FrameObjectUploader : IDisposable
             }
             obj.MaterialCustom = ResolveMaterialCustomData(obj.MaterialCustom, in inst);
 
+            _instanceObjectIndices[i] = (uint)s;
+            if (extraIndex == 0)
+            {
+                continue;
+            }
+            obj.ExtraIndex = (uint)extraIndex;
+            ref ObjectExtraBlock extra = ref Unsafe.As<ObjectDataBlock, ObjectExtraBlock>(ref _objectDataStaging[extraIndex]);
             Vector3 faceLight = inst.FaceLightDirectionOverride;
-            obj.FaceLightDirection = faceLight.LengthSquared() > 1e-8f
-                ? new Vector4(Vector3.Normalize(faceLight), mesh.SkinInfluences.Length > 0 ? 1f : 0f)
-                : new Vector4(0f, 0f, 0f, mesh.SkinInfluences.Length > 0 ? 1f : 0f);
-            obj.DepthRimParams = matInst is not null
+            extra.FaceLightDirection = faceLight.LengthSquared() > 1e-8f
+                ? new Vector4(Vector3.Normalize(faceLight), 0f)
+                : Vector4.Zero;
+            extra.DepthRimParams = matInst is not null
                 ? new Vector4(matInst.DepthRimWidth, matInst.DepthRimThreshold,
                     matInst.HairShadowOffset, matInst.HairShadowStrength)
                 : Vector4.Zero;
-            obj.HairOverlayParams = matInst is not null
+            extra.HairOverlayParams = matInst is not null
                 ? new Vector4(matInst.MaxHairShadowDistance > 0f ? matInst.MaxHairShadowDistance : 0.15f,
                     matInst.ThroughHairAlpha, matInst.EyeOcclusionBias, matInst.OutlineMinPixelWidth)
                 : new Vector4(0.15f, 0.5f, 0.015f, 0f);
@@ -584,21 +643,21 @@ internal sealed class FrameObjectUploader : IDisposable
             {
                 if (matInst.Template.ShadingModel == ShadingModelId.Pbr)
                 {
-                    PackCharacterPbrObjectData(ref obj, matInst, in inst);
+                    PackCharacterPbrObjectData(ref extra, matInst, in inst);
                 }
                 else
                 {
                     ToonSubsurfaceSettings sss = matInst.Subsurface.Sanitized();
-                    obj.ToonSubsurfaceColor = new Vector4(sss.ScatterColor, sss.Strength);
-                    obj.ToonSubsurfaceParams = new Vector4(sss.Thickness, sss.Wrap, sss.Transmission, sss.TransmissionFocus);
-                    obj.ToonSubsurfaceProfile = new Vector4(sss.RadiusMillimeters, sss.Falloff);
-                    obj.ToonShadingParams = new Vector4(matInst.ToonUnlitExposure, matInst.ToonUnlitShade,
+                    extra.ToonSubsurfaceColor = new Vector4(sss.ScatterColor, sss.Strength);
+                    extra.ToonSubsurfaceParams = new Vector4(sss.Thickness, sss.Wrap, sss.Transmission, sss.TransmissionFocus);
+                    extra.ToonSubsurfaceProfile = new Vector4(sss.RadiusMillimeters, sss.Falloff);
+                    extra.ToonShadingParams = new Vector4(matInst.ToonUnlitExposure, matInst.ToonUnlitShade,
                         sss.EntryDepth, sss.TransmissionDistortion);
                 }
             }
             else
             {
-                obj.ToonShadingParams = new Vector4(1f, 0f, 0f, 0f);
+                extra.ToonShadingParams = new Vector4(1f, 0f, 0f, 0f);
             }
 
             Vector3 forward = inst.HeadForward == Vector3.Zero
@@ -615,25 +674,23 @@ internal sealed class FrameObjectUploader : IDisposable
                     right = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, headWorld));
                 }
             }
-            obj.HeadForward = new Vector4(forward, 0f);
-            obj.HeadRight = new Vector4(right, 0f);
+            extra.HeadForward = new Vector4(forward, 0f);
+            extra.HeadRight = new Vector4(right, 0f);
             if (matInst is not null)
             {
                 if (matInst.Template.ShadingModel != ShadingModelId.Pbr)
                 {
-                    obj.HairSpecColor = new Vector4(matInst.HairSpecColor, matInst.OutlineLightingMix);
+                    extra.HairSpecColor = new Vector4(matInst.HairSpecColor, matInst.OutlineLightingMix);
                 }
-                obj.OutlineColor = matInst.OutlineColor is Vector3 ink
+                extra.OutlineColor = matInst.OutlineColor is Vector3 ink
                     ? new Vector4(ink, 1f) : Vector4.Zero;
             }
 
-            _instanceObjectIndices[i] = (uint)s;
         }
 
-        if (stageCount > 0)
-        {
-            EnsureObjectBuffer(_currentFrameSlot, recordCount);
-        }
+        _hasPotentialGpuVisibilityDraws = visibilityCandidates > 0 &&
+            (_options.EnableGpuSceneVisibility ?? (_options.EnableGpuSceneVisibilityReadback ||
+                ShouldCullOnGpu(visibilityCandidates, visibilityBatches)));
         Array.Fill(_virtualGeometryObjectIndices, uint.MaxValue);
         var virtualInstances = scene.GetVirtualGeometryInstancesSpan();
         for (int i = 0; i < virtualInstances.Length; i++)
@@ -643,25 +700,13 @@ internal sealed class FrameObjectUploader : IDisposable
             {
                 continue;
             }
-            if (recordCount == _objectDataStaging.Length)
-            {
-                int maxRecords = (128 * 1024 * 1024) / Unsafe.SizeOf<ObjectDataBlock>();
-                if (recordCount >= maxRecords)
-                {
-                    throw new InvalidOperationException(
-                        "Object and morph data exceed the portable 128 MiB storage buffer binding limit.");
-                }
-                Array.Resize(ref _objectDataStaging, System.Math.Min(maxRecords, _objectDataStaging.Length * 2));
-            }
-
             MaterialInstance? material = null;
             if (_content.TryGetMaterial(instance.Material, out var assetMaterial) && assetMaterial is not null)
             {
                 material = MaterialRegistry?.Resolve(instance.Material, assetMaterial);
             }
 
-            int objectIndex = recordCount++;
-            _objectDataStaging[objectIndex] = default;
+            int objectIndex = AppendPage(ref _objectDataStaging, ref recordCount);
 
             DeformationFrameData defData = default;
             bool hasDeform = instance.Deformation.IsValid && _deformationProvider is not null &&
@@ -672,6 +717,7 @@ internal sealed class FrameObjectUploader : IDisposable
                     defData.PreviousMorphWeights, instance.Mesh.MorphTargets.Length);
             }
 
+            int extraIndex = NeedsExtra(material, default, 0) ? AppendPage(ref _objectDataStaging, ref recordCount) : 0;
             ref ObjectDataBlock obj = ref _objectDataStaging[objectIndex];
             obj.World = Matrix4x4.Transpose(instance.WorldMatrix);
             obj.PrevWorld = Matrix4x4.Transpose(instance.HasMotionHistory
@@ -692,28 +738,39 @@ internal sealed class FrameObjectUploader : IDisposable
                     obj.BoneBaseIndex = uint.MaxValue;
                 }
             }
-            obj.FaceLightDirection = new Vector4(0f, 0f, 0f, instance.Mesh.SkinInfluences.Length > 0 ? 1f : 0f);
+            _virtualGeometryObjectIndices[i] = (uint)objectIndex;
+            obj.MotionHistoryPadding2 = (instance.Mesh.SkinInfluences.Length > 0 ? 2u : 0u) |
+                (material?.PrincipledProfile.W == -10f ? 4u : 0u);
             if (material is not null)
             {
                 obj.MaterialCustom = material.CustomData;
-                obj.DepthRimParams = new Vector4(material.DepthRimWidth, material.DepthRimThreshold,
+            }
+            if (extraIndex == 0)
+            {
+                continue;
+            }
+            obj.ExtraIndex = (uint)extraIndex;
+            ref ObjectExtraBlock extra = ref Unsafe.As<ObjectDataBlock, ObjectExtraBlock>(ref _objectDataStaging[extraIndex]);
+            if (material is not null)
+            {
+                extra.DepthRimParams = new Vector4(material.DepthRimWidth, material.DepthRimThreshold,
                     material.HairShadowOffset, material.HairShadowStrength);
-                obj.HairOverlayParams = new Vector4(
+                extra.HairOverlayParams = new Vector4(
                     material.MaxHairShadowDistance > 0f ? material.MaxHairShadowDistance : 0.15f,
                     material.ThroughHairAlpha, material.EyeOcclusionBias, material.OutlineMinPixelWidth);
                 ToonSubsurfaceSettings sss = material.Subsurface.Sanitized();
-                obj.ToonSubsurfaceColor = new Vector4(sss.ScatterColor, sss.Strength);
-                obj.ToonSubsurfaceParams = new Vector4(sss.Thickness, sss.Wrap, sss.Transmission, sss.TransmissionFocus);
-                obj.ToonSubsurfaceProfile = material.PrincipledProfile.W < 0f
+                extra.ToonSubsurfaceColor = new Vector4(sss.ScatterColor, sss.Strength);
+                extra.ToonSubsurfaceParams = new Vector4(sss.Thickness, sss.Wrap, sss.Transmission, sss.TransmissionFocus);
+                extra.ToonSubsurfaceProfile = material.PrincipledProfile.W < 0f
                     ? material.PrincipledProfile : new Vector4(sss.RadiusMillimeters, sss.Falloff);
-                obj.ToonShadingParams = new Vector4(material.ToonUnlitExposure, material.ToonUnlitShade,
+                extra.ToonShadingParams = new Vector4(material.ToonUnlitExposure, material.ToonUnlitShade,
                     sss.EntryDepth, sss.TransmissionDistortion);
-                obj.HairSpecColor = new Vector4(material.HairSpecColor, material.OutlineLightingMix);
-                obj.OutlineColor = material.OutlineColor is Vector3 outline
+                extra.HairSpecColor = new Vector4(material.HairSpecColor, material.OutlineLightingMix);
+                extra.OutlineColor = material.OutlineColor is Vector3 outline
                     ? new Vector4(outline, 1f) : Vector4.Zero;
                 if (material.PrincipledMode == CharacterSurfaceKind.Layered)
                 {
-                    PackCharacterPbrObjectData(ref obj, material, default);
+                    PackCharacterPbrObjectData(ref extra, material, default);
                 }
             }
             Vector3 headForward = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, instance.WorldMatrix));
@@ -725,9 +782,8 @@ internal sealed class FrameObjectUploader : IDisposable
                 headForward = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, headWorld));
                 headRight = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, headWorld));
             }
-            obj.HeadForward = new Vector4(headForward, 0f);
-            obj.HeadRight = new Vector4(headRight, 0f);
-            _virtualGeometryObjectIndices[i] = (uint)objectIndex;
+            extra.HeadForward = new Vector4(headForward, 0f);
+            extra.HeadRight = new Vector4(headRight, 0f);
         }
 
         if (recordCount > 0)
@@ -752,7 +808,6 @@ internal sealed class FrameObjectUploader : IDisposable
         (Vector4 frameLocalLightCounts, Vector4 frameOptions) =
             BuildFrameParameterVectors(localLightCounts, in timeSample);
         frameOptions.Y = _renderer.PackReflectionRoughness ? 1f : 0f;
-        frameOptions.Z = _simplePointCount;
         var phase = WaterOpticsPhase.FromGlobalAnchor(_scene.Origin.X, _scene.Origin.Z);
         return new FrameConstantBlock
         {
@@ -818,7 +873,7 @@ internal sealed class FrameObjectUploader : IDisposable
     }
 
     internal static void PackCharacterPbrObjectData(
-        ref ObjectDataBlock obj, MaterialInstance matInst, in RenderInstance inst)
+        ref ObjectExtraBlock obj, MaterialInstance matInst, in RenderInstance inst)
     {
         // PBR and MToon are mutually exclusive; negative W in ToonSubsurfaceProfile tags PBR mode.
         obj.ToonSubsurfaceProfile = matInst.PrincipledProfile;
@@ -828,7 +883,7 @@ internal sealed class FrameObjectUploader : IDisposable
             : matInst.CharacterLightControls).Sanitized();
         obj.ToonShadingParams = new Vector4(controls.RimBoost, controls.BacklightBoost, controls.IndirectScale, 0f);
         obj.HairSpecColor = new Vector4(controls.RimColor, matInst.OutlineLightingMix);
-        obj.MotionHistoryPadding1 = controls.PackShadowTintRgba8();
+        obj.ShadowTint = controls.PackShadowTintRgba8();
 
         switch (matInst.PrincipledMode)
         {

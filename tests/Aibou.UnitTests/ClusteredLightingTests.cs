@@ -14,10 +14,10 @@ namespace Aibou.UnitTests;
 public sealed class ClusteredLightingTests
 {
     [Fact]
-    public void SimplePointPrefix_StopsAtFirstLightNeedingFullEvaluation()
+    public void SimplePointVariant_RequiresAllLightsToBeSimple()
     {
         var point = new LocalLightGpuData { ColorAndIntensity = Vector4.One, SpotAngles = -Vector4.UnitZ };
-        Assert.Equal(2, FrameObjectUploader.CountSimplePoints([point, point]));
+        Assert.True(FrameObjectUploader.HasOnlySimplePoints([point, point]));
         foreach (var special in new[]
         {
             point with { DirectionAndType = Vector4.UnitW },
@@ -28,7 +28,9 @@ public sealed class ClusteredLightingTests
             point with { ColorAndIntensity = -Vector4.One }
         })
         {
-            Assert.Equal(1, FrameObjectUploader.CountSimplePoints([point, special, point]));
+            Assert.False(FrameObjectUploader.HasOnlySimplePoints([point, special, point]));
+            Assert.False(FrameObjectUploader.HasOnlySimplePoints([special, point]));
+            Assert.False(FrameObjectUploader.HasOnlySimplePoints([point, special]));
         }
     }
 

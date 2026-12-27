@@ -1,4 +1,5 @@
 using Aibou.Shaders;
+using Aibou.Shaders.Contracts;
 using static Aibou.Rendering.Shaders.Modules.RetroShaderModule;
 using static Aibou.Rendering.Shaders.Modules.PhysicalColorShaderModule;
 using static Aibou.Shaders.ShaderMath;
@@ -9,6 +10,8 @@ namespace Aibou.Rendering.Shaders.BuiltIn;
 /// Full-screen HDR post-processing shader: exposure, ACES / AgX / NPR graphic tone mapping, vignette, and piecewise sRGB encode.
 /// </summary>
 [AibouShader("AibouPost", LogicalPath = "Passes/PostProcess")]
+[ShaderProgram("Full", ShaderProgramKind.Graphics, nameof(PostVS), nameof(PostPS))]
+[ShaderProgram("Standard", ShaderProgramKind.Graphics, nameof(PostVS), nameof(StandardPostPS))]
 internal static partial class PostProcessShader
 {
     [ConstantBuffer]
@@ -46,22 +49,56 @@ internal static partial class PostProcessShader
         return o;
     }
 
+    private static Float3 MapStandard(Float3 hdr, Float2 uv)
+    {
+        Float3 mapped;
+        Float3 exposed = hdr * Constants.Exposure;
+        if (Constants.TonemapMode == 1u)
+        {
+            mapped = AgX(exposed);
+        }
+        else if (Constants.TonemapMode == 2u)
+        {
+            mapped = NprGraphic(exposed);
+        }
+        else if (Constants.TonemapMode == 3u)
+        {
+            mapped = ShaderMath.Saturate(exposed);
+        }
+        else if (Constants.TonemapMode == 4u)
+        {
+            mapped = FilmicParametric(exposed);
+        }
+        else
+        {
+            mapped = AcesFilm(exposed);
+        }
+
+        if (Constants.OutputEncoding != 2u)
+        {
+            Float2 centered = uv - 0.5f;
+            float vig = 1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength;
+            mapped *= ShaderMath.Saturate(vig);
+        }
+        return mapped;
+    }
+
+    [ShaderEntry(ShaderStageKind.Pixel)]
+    [return: SvTarget]
+    public static Float4 StandardPostPS(VSOut input)
+    {
+        Float3 hdr = SampleHdr(input.UV);
+        if (Constants.BloomIntensity > 0.0f)
+        {
+            hdr += BloomTexture.Sample(LinearClamp, input.UV).xyz * Constants.BloomIntensity;
+        }
+        return new Float4(LinearToSrgb(ApplyTonemapGrade(MapStandard(hdr, input.UV))), 1.0f);
+    }
+
     [ShaderEntry(ShaderStageKind.Pixel)]
     [return: SvTarget]
     public static Float4 PostPS(VSOut input)
     {
-        if (Constants.Flags == 0u && Constants.ImagingFlags == 0u && Constants.TonemapMode == 0u &&
-            Constants.OutputEncoding == 0u && Constants.ColorBlindMode == 0u &&
-            Constants.ColorGradingLutIndex == uint.MaxValue && Constants.BloomIntensity == 0f &&
-            Constants.LensDistortion == 0f && Constants.ChromaticAberration == 0f &&
-            Constants.LensFlareIntensity == 0f && Constants.LensDirtIntensity == 0f && Constants.FilmGrainIntensity == 0f)
-        {
-            Float3 aces = AcesFilm(SampleHdr(input.UV) * Constants.Exposure);
-            Float2 offset = input.UV - 0.5f;
-            aces *= Saturate(1f - Dot(offset, offset) * Constants.VignetteStrength);
-            return new Float4(LinearToSrgb(ApplyTonemapGrade(aces)), 1f);
-        }
-
         Float3 hdr = SamplePostHdr(input.UV);
         hdr += SampleLensArtifacts(input.UV);
         if (Constants.BloomIntensity > 0.0f)
@@ -84,34 +121,7 @@ internal static partial class PostProcessShader
         }
         else
         {
-            Float3 exposed = hdr * Constants.Exposure;
-            if (Constants.TonemapMode == 1u)
-            {
-                mapped = AgX(exposed);
-            }
-            else if (Constants.TonemapMode == 2u)
-            {
-                mapped = NprGraphic(exposed);
-            }
-            else if (Constants.TonemapMode == 3u)
-            {
-                mapped = ShaderMath.Saturate(exposed);
-            }
-            else if (Constants.TonemapMode == 4u)
-            {
-                mapped = FilmicParametric(exposed);
-            }
-            else
-            {
-                mapped = AcesFilm(exposed);
-            }
-
-            if (Constants.OutputEncoding != 2u)
-            {
-                Float2 centered = input.UV - 0.5f;
-                float vig = 1.0f - ShaderMath.Dot(centered, centered) * Constants.VignetteStrength;
-                mapped *= ShaderMath.Saturate(vig);
-            }
+            mapped = MapStandard(hdr, input.UV);
         }
 
         bool physicalHdr = (Constants.ImagingFlags & 1u) != 0u && Constants.OutputEncoding != 0u;

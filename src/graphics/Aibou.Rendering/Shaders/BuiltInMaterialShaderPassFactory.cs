@@ -13,7 +13,10 @@ internal static class BuiltInMaterialShaderPassFactory
         ShaderFeatureFlags.DoubleSided |
         ShaderFeatureFlags.NormalMap |
         ShaderFeatureFlags.Emissive |
-        ShaderFeatureFlags.MetalRoughTex;
+        ShaderFeatureFlags.MetalRoughTex |
+        ShaderFeatureFlags.StandardPbr |
+        ShaderFeatureFlags.SimplePoints |
+        ShaderFeatureFlags.LitToon;
 
     private static readonly (ShaderPassId Id, ShaderPassSource Source, ShaderProgramReference Program)[] Definitions =
     [

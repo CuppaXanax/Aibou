@@ -261,8 +261,9 @@ public static class RendererBuiltInShaderRequests
     }
 
     internal static ShaderCompileRequest[] PostProcess(
-        RhiShaderTarget target, IShaderSourceProvider? overrides, IShaderSourceProvider? fallback = null) =>
-        Pair(
+        RhiShaderTarget target, IShaderSourceProvider? overrides, IShaderSourceProvider? fallback = null)
+    {
+        var pair = Pair(
             BuiltIn.PostProcessShader.Module,
             BuiltIn.PostProcessShader.Entries.PostVS,
             BuiltIn.PostProcessShader.Entries.PostPS,
@@ -270,6 +271,10 @@ public static class RendererBuiltInShaderRequests
             "AibouPost",
             overrides,
             fallback);
+        var module = BuiltIn.PostProcessShader.Module;
+        var standard = module.CreateShaderCompileRequest(target, BuiltIn.PostProcessShader.Entries.StandardPostPS, "AibouStandardPostPS");
+        return [.. pair, GeneratedShaderModuleCompilation.ApplySourceProviders(module, target, standard, overrides, fallback)];
+    }
 
     internal static IReadOnlyDictionary<string, string> ReflectionDefines(bool rays) =>
         new Dictionary<string, string>(StringComparer.Ordinal)

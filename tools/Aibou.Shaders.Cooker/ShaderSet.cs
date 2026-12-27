@@ -329,11 +329,38 @@ public sealed class ShaderSet
             qualities);
     }
 
+    // Forward shading depends on runtime light and per-instance material data. Include the
+    // fallback and every supported specialization even when the author declared just one material.
+    private static IEnumerable<ShaderSetMaterial> ForwardVariants(ShaderSetMaterial material)
+    {
+        yield return material;
+        ShaderFeatureFlags supported = material.Shader.SupportedFeatures;
+        if (material.ShadingModel == ShadingModelId.Pbr && supported.HasFlag(ShaderFeatureFlags.StandardPbr))
+        {
+            material = material with { Features = material.Features | ShaderFeatureFlags.StandardPbr };
+            yield return material;
+        }
+        if (material.ShadingModel is ShadingModelId.Pbr or ShadingModelId.MToon &&
+            supported.HasFlag(ShaderFeatureFlags.SimplePoints))
+        {
+            yield return material with { Features = material.Features | ShaderFeatureFlags.SimplePoints };
+        }
+        if (material.ShadingModel == ShadingModelId.MToon && supported.HasFlag(ShaderFeatureFlags.LitToon))
+        {
+            material = material with { Features = material.Features | ShaderFeatureFlags.LitToon };
+            yield return material;
+            if (supported.HasFlag(ShaderFeatureFlags.SimplePoints))
+            {
+                yield return material with { Features = material.Features | ShaderFeatureFlags.SimplePoints };
+            }
+        }
+    }
+
     /// <summary>Plans all declared finite quality/material/mesh/pass/hardware combinations.</summary>
     public ShaderVariantPlan PlanPipelineVariants()
     {
         ShaderSetQuality[] qualities = _qualities.OrderBy(static quality => quality.Name, StringComparer.Ordinal).ToArray();
-        ShaderSetMaterial[] materials = _materials.OrderBy(static material => material.Name, StringComparer.Ordinal).ToArray();
+        ShaderSetMaterial[] materials = _materials.SelectMany(ForwardVariants).OrderBy(static material => material.Name, StringComparer.Ordinal).ToArray();
         ShaderSetTier[] tiers = _tiers.OrderBy(static tier => tier.Name, StringComparer.Ordinal).ToArray();
         ShaderSetPass[] passes = tiers
             .SelectMany(static tier => tier.Passes)
@@ -414,6 +441,10 @@ public sealed class ShaderSet
             ShaderFeatureFlags materialFeatures = pass.Pass == ShaderPassId.Outline
                 ? material.Features & ShaderFeatureFlags.AlphaTest
                 : material.Features;
+            if (pass.Pass is not (ShaderPassId.ForwardMain or ShaderPassId.Transparent))
+            {
+                materialFeatures &= ~(ShaderFeatureFlags.StandardPbr | ShaderFeatureFlags.SimplePoints | ShaderFeatureFlags.LitToon);
+            }
             ShaderPermutationKey permutation = ShaderVariantPlanner.Normalize(
                 materialFeatures | quality.Features | mesh.Features,
                 material.ShadingModel,

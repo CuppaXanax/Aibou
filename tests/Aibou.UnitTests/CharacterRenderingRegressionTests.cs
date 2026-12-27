@@ -238,9 +238,11 @@ public sealed class CharacterRenderingRegressionTests
     }
 
     [Fact]
-    public void MaterialAuthoring_SerializationValidationLiveEditsAnd496BytePacking_WorkEndToEnd()
+    public void MaterialAuthoring_SerializationValidationLiveEditsAndSplitObjectPacking_WorkEndToEnd()
     {
-        Assert.Equal(496, Unsafe.SizeOf<ObjectDataBlock>());
+        Assert.Equal(224, Unsafe.SizeOf<ObjectDataBlock>());
+        Assert.Equal(180, Unsafe.SizeOf<ObjectExtraBlock>());
+        Assert.Equal(96, Unsafe.SizeOf<ObjectMorphBlock>());
 
         var fixture = new AnimatedCharacterPortraitFixture();
         AibouMaterial skin = fixture.PhysicalSkinMaterial;
@@ -314,12 +316,12 @@ public sealed class CharacterRenderingRegressionTests
         Assert.True(scene.SetCharacterLightControls(instId, overrideControls));
         ref readonly RenderInstance renderInst = ref scene.GetInstancesSpan()[0];
 
-        ObjectDataBlock block = default;
+        ObjectExtraBlock block = default;
         FrameObjectUploader.PackCharacterPbrObjectData(ref block, instance, in renderInst);
         Assert.Equal(0.6f, block.ToonShadingParams.X, 4);
         Assert.Equal(0.5f, block.ToonShadingParams.Y, 4);
         Assert.Equal(0.7f, block.ToonShadingParams.Z, 4);
-        Assert.NotEqual(0u, block.MotionHistoryPadding1);
+        Assert.NotEqual(0u, block.ShadowTint);
     }
 
     [Fact]
@@ -336,7 +338,7 @@ public sealed class CharacterRenderingRegressionTests
         Matrix4x4 identity = Matrix4x4.Identity;
         scene.AddInstance(new AssetHandle<AibouMesh>(1), new AssetHandle<AibouMaterial>(1), in identity);
         ref readonly RenderInstance renderInst = ref scene.GetInstancesSpan()[0];
-        ObjectDataBlock block = default;
+        ObjectExtraBlock block = default;
 
         FrameObjectUploader.PackCharacterPbrObjectData(ref block, instance, in renderInst);
         _ = instance.BuildTransportDescriptor();

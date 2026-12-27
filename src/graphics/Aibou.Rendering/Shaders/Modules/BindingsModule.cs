@@ -513,7 +513,7 @@ internal static partial class BindingsModule
         public Float4 FrameOptions;
     }
 
-    /// <summary>Per-object transform, custom material data, morph weights, and stylized rendering parameters.</summary>
+    /// <summary>Per-object transform, custom material data and optional page indices.</summary>
     internal struct ObjectData
     {
         /// <summary>The object-to-world matrix.</summary>
@@ -526,57 +526,6 @@ internal static partial class BindingsModule
         [ArrayLength(4)]
         public GpuArray<Float4> MaterialCustom;
 
-        /// <summary>Current morph weights 0-3.</summary>
-        public Float4 MorphWeightsCurr0;
-
-        /// <summary>Current morph weights 4-7.</summary>
-        public Float4 MorphWeightsCurr1;
-
-        /// <summary>Previous morph weights 0-3.</summary>
-        public Float4 MorphWeightsPrev0;
-
-        /// <summary>Previous morph weights 4-7.</summary>
-        public Float4 MorphWeightsPrev1;
-
-        /// <summary>Selected morph target indices 0-3.</summary>
-        public UInt4 MorphIndices0;
-
-        /// <summary>Selected morph target indices 4-7.</summary>
-        public UInt4 MorphIndices1;
-
-        /// <summary>Per-object head-bone forward direction.</summary>
-        public Float4 HeadForward;
-
-        /// <summary>Per-object head-bone right direction.</summary>
-        public Float4 HeadRight;
-
-        /// <summary>Hair highlight color (rgb) and outline lighting mix (w).</summary>
-        public Float4 HairSpecColor;
-
-        /// <summary>Outline ink color (rgb) and explicit-color indicator (w).</summary>
-        public Float4 OutlineColor;
-
-        /// <summary>Per-character SDF face light direction; zero uses sunlight. W marks an auxiliary skin stream.</summary>
-        public Float4 FaceLightDirection;
-
-        /// <summary>Depth-rim normal offset and threshold in XY, hair shadow offset and strength in ZW.</summary>
-        public Float4 DepthRimParams;
-
-        /// <summary>Maximum hair-shadow depth, eye-overlay opacity, eye occlusion bias, and minimum outline width in pixels.</summary>
-        public Float4 HairOverlayParams;
-
-        /// <summary>Toon subsurface scatter color (rgb) and band strength (w).</summary>
-        public Float4 ToonSubsurfaceColor;
-
-        /// <summary>Toon subsurface thickness, wrap, transmission strength, and transmission focus.</summary>
-        public Float4 ToonSubsurfaceParams;
-
-        /// <summary>Toon diffusion radii in millimetres (rgb) and profile falloff (w).</summary>
-        public Float4 ToonSubsurfaceProfile;
-
-        /// <summary>Toon unlit exposure and shade amount in XY, transmission entry depth and distortion in ZW.</summary>
-        public Float4 ToonShadingParams;
-
         /// <summary>Number of active morph targets selected for this object.</summary>
         public uint ActiveMorphCount;
 
@@ -586,7 +535,7 @@ internal static partial class BindingsModule
         /// <summary>Number of active bones for this object's skeleton (0 when unskinned).</summary>
         public uint BoneCount;
 
-        /// <summary>First continuation record after the eight inline morphs in the same object buffer.</summary>
+        /// <summary>First morph page in the object buffer.</summary>
         public uint MorphPageBase;
 
         /// <summary>Nonzero when the previous rendered frame contains valid motion history for this object.</summary>
@@ -595,12 +544,27 @@ internal static partial class BindingsModule
         /// <summary>Local-light link mask; zero receives all local lights.</summary>
         public uint MotionHistoryPadding0;
 
-        /// <summary>Character shadow tint and weight packed as RGBA8.</summary>
-        public uint MotionHistoryPadding1;
+        /// <summary>Optional character page index, or zero when absent.</summary>
+        public uint ExtraIndex;
 
-        /// <summary>Bit zero selects UV2 baked lightmap reception.</summary>
+        /// <summary>Bits 0, 1 and 2 select baked lightmap reception, auxiliary skin weights and water displacement.</summary>
         public uint MotionHistoryPadding2;
     }
+
+    // Optional t4 pages retain the base stride. Matrix columns are contiguous float4 lanes
+    // in both shader targets. Each accessor reads just the requested lane.
+    internal static Float4 LoadHeadForward(uint page) => ShaderMath.Transpose(objectData[page].World)[0];
+    internal static Float4 LoadHeadRight(uint page) => ShaderMath.Transpose(objectData[page].World)[1];
+    internal static Float4 LoadHairSpecColor(uint page) => ShaderMath.Transpose(objectData[page].World)[2];
+    internal static Float4 LoadOutlineColor(uint page) => ShaderMath.Transpose(objectData[page].World)[3];
+    internal static Float4 LoadFaceLightDirection(uint page) => ShaderMath.Transpose(objectData[page].PrevWorld)[0];
+    internal static Float4 LoadDepthRimParams(uint page) => ShaderMath.Transpose(objectData[page].PrevWorld)[1];
+    internal static Float4 LoadHairOverlayParams(uint page) => ShaderMath.Transpose(objectData[page].PrevWorld)[2];
+    internal static Float4 LoadToonSubsurfaceColor(uint page) => ShaderMath.Transpose(objectData[page].PrevWorld)[3];
+    internal static Float4 LoadToonSubsurfaceParams(uint page) => objectData[page].MaterialCustom[0];
+    internal static Float4 LoadToonSubsurfaceProfile(uint page) => objectData[page].MaterialCustom[1];
+    internal static Float4 LoadToonShadingParams(uint page) => objectData[page].MaterialCustom[2];
+    internal static uint LoadShadowTint(uint page) => ShaderMath.AsUInt(objectData[page].MaterialCustom[3].x);
 
     /// <summary>Cascaded shadow, sky, IBL, and probe GI constants.</summary>
     internal struct LightingConstants

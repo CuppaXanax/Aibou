@@ -56,7 +56,7 @@ public sealed class PhysicalMaterialTests
         ulong before = instance.Version;
         instance.PhysicalProfile = profile with { Rotation = float.NaN, Transmission = 5f };
         Assert.Equal(before + 1, instance.Version);
-        ObjectDataBlock block = default;
+        ObjectExtraBlock block = default;
         FrameObjectUploader.PackCharacterPbrObjectData(ref block, instance, default);
         Assert.Equal(new Vector4(0f, 1f, 0.7f, 0.65f), block.DepthRimParams);
         Assert.Equal(new Vector4(0.4f, 0.27f, 1.65f, -0.72f), block.ToonSubsurfaceParams);

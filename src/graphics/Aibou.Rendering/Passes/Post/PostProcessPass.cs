@@ -139,6 +139,7 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
     }
     private IRhiDevice? _pipelineDevice;
     private RhiPipelineHandle _postPipeline;
+    private RhiPipelineHandle _standardPipeline;
     private RhiTextureHandle _physicalGradeLut;
     private int _physicalGradeLutSignature;
     private bool _hasPhysicalGradeLutSignature;
@@ -169,20 +170,23 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         var requests = RendererBuiltInShaderRequests.PostProcess(device.ShaderTarget, renderer.ShaderLibrary?.SourceProvider);
         var postVs = compiler.Compile(requests[0]);
         var postPs = compiler.Compile(requests[1]);
-        InitializeOverride(renderer, postVs, postPs);
+        InitializePipelines(renderer, postVs, postPs, compiler.Compile(requests[2]));
     }
 
-    internal void InitializeOverride(RendererSubsystem renderer, ShaderCompileResult postVs, ShaderCompileResult postPs)
+    internal void InitializeOverride(RendererSubsystem renderer, ShaderCompileResult postVs, ShaderCompileResult postPs) =>
+        InitializePipelines(renderer, postVs, postPs, null);
+
+    private void InitializePipelines(RendererSubsystem renderer, ShaderCompileResult postVs,
+        ShaderCompileResult postPs, ShaderCompileResult? standard)
     {
         var device = renderer.RhiDevice;
         _outputFormat = device.BackBufferFormat;
         _actualOutputMode = device.ActualDisplayOutputMode;
         _pipelineDevice = device;
-        var old_postPipeline = _postPipeline;
-        _postPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        RhiPipelineHandle Create(ShaderCompileResult pixel, string entry) => device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
         {
             VertexShaderBytecode = postVs.Bytecode,
-            PixelShaderBytecode = postPs.Bytecode,
+            PixelShaderBytecode = pixel.Bytecode,
             VertexLayout = [],
             ColorTargetFormats = [renderer.Options.UseSpatialAaPass
                 ? _actualOutputMode == RhiDisplayOutputMode.SdrSrgb
@@ -193,14 +197,37 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
             CullMode = RhiCullMode.None,
             BindingModel = RhiBindingModel.Post,
             VertexEntryPoint = "PostVS",
-            PixelEntryPoint = "PostPS",
-            DebugName = "PostProcessAcesPSO"
+            PixelEntryPoint = entry,
+            DebugName = entry
         });
-        if (old_postPipeline.IsValid)
+        var full = Create(postPs, "PostPS");
+        RhiPipelineHandle lean;
+        try
         {
-            device.DestroyPipeline(old_postPipeline);
+            lean = standard is { } ps ? Create(ps, "StandardPostPS") : default;
         }
+        catch
+        {
+            device.DestroyPipeline(full);
+            throw;
+        }
+        if (_postPipeline.IsValid)
+        {
+            device.DestroyPipeline(_postPipeline);
+        }
+        if (_standardPipeline.IsValid)
+        {
+            device.DestroyPipeline(_standardPipeline);
+        }
+        _postPipeline = full;
+        _standardPipeline = lean;
     }
+
+    internal static bool IsStandardSdr(in PostRootConstants rc) =>
+        rc.Flags == 0 && rc.ImagingFlags == 0 && rc.OutputEncoding == 0 &&
+        rc.ColorBlindMode == 0 && rc.ColorGradingLutIndex == uint.MaxValue &&
+        rc.LensDistortion == 0 && rc.ChromaticAberration == 0 && rc.LensFlareIntensity == 0 &&
+        rc.LensDirtIntensity == 0 && rc.FilmGrainIntensity == 0;
 
     public void Dispose()
     {
@@ -212,6 +239,10 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         if (_postPipeline.IsValid)
         {
             device.DestroyPipeline(_postPipeline);
+        }
+        if (_standardPipeline.IsValid)
+        {
+            device.DestroyPipeline(_standardPipeline);
         }
         if (_physicalGradeLut.IsValid)
         {
@@ -247,42 +278,15 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
         cmd.SetViewport(new RhiViewport(0, 0, ctx.PostWidth, ctx.PostHeight));
         cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.PostWidth, (int)ctx.PostHeight));
-        cmd.SetPipeline(_postPipeline);
-        cmd.SetTexture(0, hdrTarget);
-        if (bloomTexture.IsValid)
-        {
-            cmd.SetTexture(1, bloomTexture);
-        }
-
-        if (ctx.Scene.ColorGradingLut.IsValid)
-        {
-            cmd.SetTexture(2, ctx.Scene.ColorGradingLut);
-        }
-
         RhiTextureHandle physicalGradeLut = usePhysicalImaging
             ? EnsurePhysicalGradeLut(ctx.Renderer.RhiDevice, imaging!.ColorGrade)
             : RhiTextureHandle.Invalid;
-        if (physicalGradeLut.IsValid)
-        {
-            cmd.SetTexture(3, physicalGradeLut);
-        }
-
-        if (ctx.Scene.LensDirtTexture.IsValid)
-        {
-            cmd.SetTexture(4, ctx.Scene.LensDirtTexture);
-        }
-
         PostProcessProfile? profile = ResolveViewProfile(ctx);
         var tone = profile?.TonemapSettings ?? ctx.Scene.TonemapSettings;
         RhiTextureHandle physicalDisplayViewLut = usePhysicalImaging &&
             ctx.Renderer.RhiDevice.ActualDisplayOutputMode == RhiDisplayOutputMode.SdrSrgb
                 ? EnsurePhysicalDisplayViewLut(ctx.Renderer.RhiDevice, imaging!)
                 : RhiTextureHandle.Invalid;
-        if (physicalDisplayViewLut.IsValid)
-        {
-            cmd.SetTexture(5, physicalDisplayViewLut);
-        }
-
         var rc = new PostRootConstants
         {
             HdrTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(hdrTarget).Index,
@@ -343,6 +347,33 @@ internal sealed class PostProcessPass(RendererOptions options, RhiFormat outputF
                 ? ctx.Renderer.RhiDevice.GetBindlessIndex(physicalDisplayViewLut).Index
                 : uint.MaxValue
         };
+        cmd.SetPipeline(_standardPipeline.IsValid && IsStandardSdr(in rc) ? _standardPipeline : _postPipeline);
+        cmd.SetTexture(0, hdrTarget);
+        if (bloomTexture.IsValid)
+        {
+            cmd.SetTexture(1, bloomTexture);
+        }
+
+        if (ctx.Scene.ColorGradingLut.IsValid)
+        {
+            cmd.SetTexture(2, ctx.Scene.ColorGradingLut);
+        }
+
+        if (physicalGradeLut.IsValid)
+        {
+            cmd.SetTexture(3, physicalGradeLut);
+        }
+
+        if (ctx.Scene.LensDirtTexture.IsValid)
+        {
+            cmd.SetTexture(4, ctx.Scene.LensDirtTexture);
+        }
+
+        if (physicalDisplayViewLut.IsValid)
+        {
+            cmd.SetTexture(5, physicalDisplayViewLut);
+        }
+
         MemoryMarshal.Cast<PostRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref rc, 1)).CopyTo(_rootConstScratch);
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, PostRootConstants.WordCount));
         cmd.DrawInstanced(3);

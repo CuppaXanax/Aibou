@@ -49,7 +49,10 @@ public sealed class BuiltInMaterialShaderCatalogTests
                 ShaderFeatureFlags.DoubleSided |
                 ShaderFeatureFlags.NormalMap |
                 ShaderFeatureFlags.Emissive |
-                ShaderFeatureFlags.MetalRoughTex,
+                ShaderFeatureFlags.MetalRoughTex |
+                ShaderFeatureFlags.StandardPbr |
+                ShaderFeatureFlags.SimplePoints |
+                ShaderFeatureFlags.LitToon,
                 runtimeAsset.SupportedFeatures);
             Assert.Equal(runtimeAsset.SupportedFeatures, catalogAsset.SupportedFeatures);
 

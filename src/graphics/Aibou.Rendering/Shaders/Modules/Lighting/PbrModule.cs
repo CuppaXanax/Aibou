@@ -104,7 +104,39 @@ internal static partial class PbrModule
         float roughness = Clamp(s.Roughness, 0.04f, 1.0f);
         Float3 f0 = Lerp(new Float3(0.04f), s.BaseColor, metallic);
         Float3 response = EvaluatePbrLight(n, v, l, s.BaseColor, metallic, roughness);
-        Float4 profile = objectData[objectIndex].ToonSubsurfaceProfile;
+        if (ShaderDefines.IsDefined("AIBOU_STANDARD_PBR"))
+        {
+            directColor = response * (frameConst.LightColor.xyz * frameConst.LightColor.w) * shadowFactor;
+            indirectColor = new Float3(0.0f);
+            if (!ShaderDefines.IsDefined("AIBOU_SUNLIGHT_ONLY"))
+            {
+                directColor += EvaluateLocalLights(worldPos, n, v, s.BaseColor, metallic, roughness, objectIndex);
+                directColor += s.Emissive;
+                Float3 irradiance = EvaluateReceiverIrradiance(worldPos, n, uv2, objectIndex);
+                Float3 kD = (1.0f - f0) * (1.0f - metallic);
+                Float3 indirect = kD * (s.BaseColor / 3.14159265f) * irradiance;
+                if ((lightingConst.TexIndices.w & 2u) != 0u && lightingConst.TexIndices.y != InvalidTextureIndex)
+                {
+                    Float3 env = SampleIblAtlas(Reflect(-v, n), roughness) * lightingConst.SkyParams.y;
+                    Float2 split = EnvBrdfApprox(roughness, nDotV);
+                    indirect += env * (f0 * split.x + split.y);
+                }
+                indirectColor = indirect * s.Occlusion;
+            }
+        }
+        else
+        {
+            ShadeExtendedPbr(s, worldPos, tangent, uv, uv2, objectIndex, v, l, shadowFactor,
+                n, nDotV, metallic, roughness, f0, response, out directColor, out indirectColor);
+        }
+    }
+
+    private static void ShadeExtendedPbr(SurfaceOutput s, Float3 worldPos, Float3 tangent, Float2 uv, Float2 uv2,
+        uint objectIndex, Float3 v, Float3 l, float shadowFactor, Float3 n, float nDotV, float metallic,
+        float roughness, Float3 f0, Float3 response, out Float3 directColor, out Float3 indirectColor)
+    {
+        uint extra = objectData[objectIndex].ExtraIndex;
+        Float4 profile = extra != 0u ? LoadToonSubsurfaceProfile(extra) : new Float4(0.0f);
         if (profile.w == -10.0f)
         {
             float seconds = frameConst.LocalLightCounts.z * profile.z;
@@ -133,20 +165,20 @@ internal static partial class PbrModule
             return;
         }
         float coverage = 1.0f;
-        Float4 charParams = objectData[objectIndex].ToonShadingParams;
+        Float4 charParams = extra != 0u ? LoadToonShadingParams(extra) : new Float4(0.0f);
         float rimBoost = charParams.x;
         float backlightBoost = charParams.y;
         float indirectScale = charParams.z > 0.0f ? charParams.z : 1.0f;
         int mode = profile.w < 0.0f ? (int)(-profile.w) : 0;
-        Float4 subColor = objectData[objectIndex].ToonSubsurfaceColor;
-        Float4 subParams = objectData[objectIndex].ToonSubsurfaceParams;
-        Float4 depthRim = objectData[objectIndex].DepthRimParams;
+        Float4 subColor = LoadToonSubsurfaceColor(extra);
+        Float4 subParams = LoadToonSubsurfaceParams(extra);
+        Float4 depthRim = LoadDepthRimParams(extra);
         Float4 layerMask = new Float4(1.0f);
         if (mode == 11 && profile.x > 0.0f)
         {
             layerMask = Saturate(AibouSampleCustom0Texture(uv));
             response = LayeredResponse(n, tangent, v, l, s.BaseColor, metallic, roughness, profile,
-                subColor, subParams, depthRim, objectData[objectIndex].FaceLightDirection, layerMask, response);
+                subColor, subParams, depthRim, LoadFaceLightDirection(extra), layerMask, response);
         }
         else if (profile.w < 0.0f && profile.x > 0.0f)
         {
@@ -167,10 +199,13 @@ internal static partial class PbrModule
         }
         Float3 sunRadiance = frameConst.LightColor.xyz * frameConst.LightColor.w;
         Float3 direct = response * sunRadiance * shadowFactor;
-        direct += EvaluateCharacterLightControlsDirect(
-            n, v, l, sunRadiance, s.BaseColor,
-            objectData[objectIndex].HairSpecColor.xyz, rimBoost, shadowFactor,
-            objectData[objectIndex].MotionHistoryPadding1);
+        if (extra != 0u)
+        {
+            direct += EvaluateCharacterLightControlsDirect(
+                n, v, l, sunRadiance, s.BaseColor,
+                LoadHairSpecColor(extra).xyz, rimBoost, shadowFactor,
+                LoadShadowTint(extra));
+        }
         if (ShaderDefines.IsDefined("AIBOU_SUNLIGHT_ONLY"))
         {
             directColor = direct * coverage;
@@ -245,7 +280,7 @@ internal static partial class PbrModule
             float sheenWeight = depthRim.w * layerMask.y;
             float transmission = depthRim.y * layerMask.z;
             float filmWeight = depthRim.z * layerMask.w;
-            Float4 sheen = objectData[objectIndex].FaceLightDirection;
+            Float4 sheen = LoadFaceLightDirection(extra);
             Float3 filmF0 = FilmReflectance(f0, nDotV, subColor.w, profile.z, filmWeight);
             Float3 sheetIrr = diffuseIrr * s.BaseColor * (1.0f - transmission);
             if (transmission > 0.0f)

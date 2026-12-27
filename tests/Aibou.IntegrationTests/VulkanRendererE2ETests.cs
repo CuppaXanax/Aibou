@@ -39,6 +39,7 @@ public sealed class VulkanRendererE2ETests
                 options.Width = width;
                 options.Height = height;
                 options.EnableDepthPrePass = true;
+                options.EnableGpuSceneVisibility = true;
                 options.EnableTemporalJitter = false;
                 options.EnableSky = false;
                 options.EnableSsao = false;
@@ -82,7 +83,8 @@ public sealed class VulkanRendererE2ETests
         host.RunFrames(1);
         device.WaitIdle();
 
-        Assert.Equal(7, renderer.GpuSceneHiZDispatchesLastFrame);
+        // The seven pyramid levels are built two per dispatch.
+        Assert.Equal(4, renderer.GpuSceneHiZDispatchesLastFrame);
         Assert.Equal(2, renderer.GpuSceneIndirectDrawsLastFrame);
         Assert.Equal(0, device.ValidationErrorCount);
         Assert.True(GameTestVisualCapture.TryCaptureBackBuffer(device, out GameTestFrameCapture? capture));

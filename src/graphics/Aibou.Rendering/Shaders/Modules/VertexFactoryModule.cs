@@ -23,27 +23,40 @@ internal static partial class VertexFactoryModule
     internal static MorphDelta EvaluateMorphs(ObjectData obj, uint vertexId, uint vertexCount)
     {
         MorphDelta delta = default;
-        if (vertexId < vertexCount)
+        if (vertexId < vertexCount && obj.ActiveMorphCount == 1u)
         {
-            ObjectData page = obj;
-            for (uint t = 0u; t < obj.ActiveMorphCount; t++)
+            uint page = obj.MorphPageBase;
+            uint target = AsUInt(Transpose(objectData[page].PrevWorld)[0].x);
+            float current = Transpose(objectData[page].World)[0].x;
+            float previous = Transpose(objectData[page].World)[2].x;
+            uint offset = (target * vertexCount + vertexId) * 2u;
+            Float3 position = morphDeltas[offset].xyz;
+            Float3 normal = morphDeltas[offset + 1u].xyz;
+            delta.Position = position * current;
+            delta.PreviousPosition = position * previous;
+            delta.Normal = normal * current;
+            delta.PreviousNormal = normal * previous;
+        }
+        else if (vertexId < vertexCount)
+        {
+            for (uint t = 0u; t < obj.ActiveMorphCount; t += 4u)
             {
-                uint lane = t & 7u;
-                if (lane == 0u && t != 0u)
+                uint page = obj.MorphPageBase + t / 8u;
+                int group = (int)((t & 7u) / 4u);
+                UInt4 indices = AsUInt(Transpose(objectData[page].PrevWorld)[group]);
+                Float4 currWeights = Transpose(objectData[page].World)[group];
+                Float4 prevWeights = Transpose(objectData[page].World)[group + 2];
+                int lanes = (int)Min(4u, obj.ActiveMorphCount - t);
+                for (int channelIndex = 0; channelIndex < lanes; channelIndex++)
                 {
-                    page = objectData[obj.MorphPageBase + t / 8u - 1u];
+                    uint offset = (indices[channelIndex] * vertexCount + vertexId) * 2u;
+                    Float3 positionDelta = morphDeltas[offset].xyz;
+                    Float3 normalDelta = morphDeltas[offset + 1u].xyz;
+                    delta.Position += positionDelta * currWeights[channelIndex];
+                    delta.PreviousPosition += positionDelta * prevWeights[channelIndex];
+                    delta.Normal += normalDelta * currWeights[channelIndex];
+                    delta.PreviousNormal += normalDelta * prevWeights[channelIndex];
                 }
-                UInt4 indices = lane < 4u ? page.MorphIndices0 : page.MorphIndices1;
-                Float4 currWeights = lane < 4u ? page.MorphWeightsCurr0 : page.MorphWeightsCurr1;
-                Float4 prevWeights = lane < 4u ? page.MorphWeightsPrev0 : page.MorphWeightsPrev1;
-                int channelIndex = (int)(lane & 3u);
-                uint offset = (indices[channelIndex] * vertexCount + vertexId) * 2u;
-                Float3 positionDelta = morphDeltas[offset].xyz;
-                Float3 normalDelta = morphDeltas[offset + 1u].xyz;
-                delta.Position += positionDelta * currWeights[channelIndex];
-                delta.PreviousPosition += positionDelta * prevWeights[channelIndex];
-                delta.Normal += normalDelta * currWeights[channelIndex];
-                delta.PreviousNormal += normalDelta * prevWeights[channelIndex];
             }
         }
         return delta;
@@ -196,7 +209,11 @@ internal static partial class VertexFactoryModule
 
     internal static VSOutput EvaluateVisibilityVertexFactory(VSInput input, uint vertexId, uint instanceId)
     {
-        uint objectIndex = visibleObjectIndices[drawConst.ObjectIndex + instanceId];
+        uint objectIndex = drawConst.ObjectIndex + instanceId;
+        if ((drawConst.DrawFlags & VisibilityRemapDrawFlag) != 0u)
+        {
+            objectIndex = visibleObjectIndices[objectIndex];
+        }
         return EvaluateVertexFactoryForObject(input, vertexId, objectIndex);
     }
 
@@ -240,7 +257,7 @@ internal static partial class VertexFactoryModule
             {
                 uint boneCount = obj.BoneCount > 0u ? obj.BoneCount : drawConst.BoneCount;
                 uint boneBase = obj.BoneCount > 0u ? obj.BoneBaseIndex : 0u;
-                bool hasExtras = obj.FaceLightDirection.w > 0.5f;
+                bool hasExtras = (obj.MotionHistoryPadding2 & 2u) != 0u;
                 skinCurr = ComputeSkinCurrWithExtras(input.Bones, input.Weights, boneBase, boneCount, vertexId, hasExtras);
                 if (hasMotionHistory)
                 {
@@ -258,20 +275,32 @@ internal static partial class VertexFactoryModule
         Float3 worldNormal = Normalize(Mul(new Float4(skinNormal, 0.0f), obj.World).xyz);
         Float3 skinTangent = Mul(skinCurr, new Float4(input.Tangent.xyz, 0.0f)).xyz;
         Float3 worldTangent = Normalize(Mul(new Float4(skinTangent, 0.0f), obj.World).xyz);
-        Float4 water = obj.ToonSubsurfaceProfile;
         Float2 texCoord = input.TexCoord;
-        if (water.w == -10.0f && water.y > 0.0f)
+        bool waterSurface = (obj.MotionHistoryPadding2 & 4u) != 0u;
+        if (ShaderDefines.IsDefined("AIBOU_STANDARD_PBR"))
         {
-            Float2 phase = frameConst.FogParams.zw;
-            float time = frameConst.LocalLightCounts.z * water.z;
-            float previousTime = hasMotionHistory ? frameConst.LocalLightCounts.w * water.z : time;
-            float height = WaterHeight(worldPos.xz, phase, time, water.x);
-            float previousHeight = WaterHeight(prevWorldPos.xz, phase, previousTime, water.x);
-            worldNormal = WaterNormal(worldPos.xz, phase, time, water.x);
-            worldTangent = Normalize(new Float3(worldNormal.y, -worldNormal.x, 0.0f));
-            worldPos.y += height;
-            prevWorldPos.y += previousHeight;
-            texCoord.x += height;
+            waterSurface = false;
+        }
+        if (ShaderDefines.IsDefined("AIBOU_SHADING_MTOON"))
+        {
+            waterSurface = false;
+        }
+        if (waterSurface)
+        {
+            Float4 water = LoadToonSubsurfaceProfile(obj.ExtraIndex);
+            if (water.y > 0.0f)
+            {
+                Float2 phase = frameConst.FogParams.zw;
+                float time = frameConst.LocalLightCounts.z * water.z;
+                float previousTime = hasMotionHistory ? frameConst.LocalLightCounts.w * water.z : time;
+                float height = WaterHeight(worldPos.xz, phase, time, water.x);
+                float previousHeight = WaterHeight(prevWorldPos.xz, phase, previousTime, water.x);
+                worldNormal = WaterNormal(worldPos.xz, phase, time, water.x);
+                worldTangent = Normalize(new Float3(worldNormal.y, -worldNormal.x, 0.0f));
+                worldPos.y += height;
+                prevWorldPos.y += previousHeight;
+                texCoord.x += height;
+            }
         }
         o.Position = Mul(worldPos, frameConst.ViewProj);
         if (frameConst.VertexSnapResolution.x > 0.0f && frameConst.VertexSnapResolution.y > 0.0f && o.Position.w > 0.0001f)

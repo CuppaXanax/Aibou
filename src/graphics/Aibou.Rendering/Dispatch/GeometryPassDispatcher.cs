@@ -223,8 +223,6 @@ internal sealed class GeometryPassDispatcher : IDisposable
     {
         if (!useCustomMainOverride && HasPotentialGpuVisibilityDraws(scene))
         {
-            // TODO: Re-measure early Hi-Z against depth-only on both APIs. Before rescheduling,
-            // pyramid and cull overhead outweighed the 107-to-86 draw reduction at 1080p.
             _gpuVisibility.BuildDepthPyramid(cmd, depth, width, height);
         }
     }
@@ -605,6 +603,10 @@ internal sealed class GeometryPassDispatcher : IDisposable
                         drawFlags |= ShaderFeatureFlags.Morph;
                     }
 
+                    if (!depthPrePass && !shadowOnly)
+                    {
+                        drawFlags |= _frameUploader.ForwardFeatures(objIdx, matInst);
+                    }
                     if (inst.Material.Id == cachedPsoMatId && inst.Mesh.Id == cachedPsoMeshId && drawFlags == cachedPsoFlags)
                     {
                         pipeline = cachedPso;
@@ -1337,7 +1339,7 @@ internal sealed class GeometryPassDispatcher : IDisposable
             uint objIdx = _frameUploader.GetObjectIndex(idx);
             uint activeMorphCount = _frameUploader.GetActiveMorphCount(objIdx);
 
-            ShaderFeatureFlags drawFlags = ShaderFeatureFlags.None;
+            ShaderFeatureFlags drawFlags = _frameUploader.ForwardFeatures(objIdx, matInst);
             if (boneCount > 0)
             {
                 drawFlags |= ShaderFeatureFlags.Skinned;

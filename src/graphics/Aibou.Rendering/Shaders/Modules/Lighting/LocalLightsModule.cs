@@ -120,12 +120,13 @@ internal static partial class LocalLightsModule
         uint objectIndex)
     {
         Float3 baseResponse = EvaluatePbrLight(n, v, l, baseColor, metallic, roughness);
-        Float4 profile = objectData[objectIndex].ToonSubsurfaceProfile;
+        uint extra = objectData[objectIndex].ExtraIndex;
+        Float4 profile = extra != 0u ? LoadToonSubsurfaceProfile(extra) : new Float4(0.0f);
         if (profile.w == -11.0f)
         {
             return PrincipledLobes.LayeredResponse(n, tangent, v, l, baseColor, metallic, roughness, profile,
-                objectData[objectIndex].ToonSubsurfaceColor, objectData[objectIndex].ToonSubsurfaceParams,
-                objectData[objectIndex].DepthRimParams, objectData[objectIndex].FaceLightDirection, layerMask, baseResponse);
+                LoadToonSubsurfaceColor(extra), LoadToonSubsurfaceParams(extra),
+                LoadDepthRimParams(extra), LoadFaceLightDirection(extra), layerMask, baseResponse);
         }
         if (profile.w >= 0.0f || profile.w <= -10.0f || profile.x <= 0.0f)
         {
@@ -142,10 +143,10 @@ internal static partial class LocalLightsModule
         return EvaluateCharacterOrPrincipledResponse(
             n, t, b, v, l, baseColor, metallic, roughness,
             profile,
-            objectData[objectIndex].ToonSubsurfaceColor,
-            objectData[objectIndex].ToonSubsurfaceParams,
-            objectData[objectIndex].DepthRimParams,
-            objectData[objectIndex].ToonShadingParams.y,
+            LoadToonSubsurfaceColor(extra),
+            LoadToonSubsurfaceParams(extra),
+            LoadDepthRimParams(extra),
+            LoadToonShadingParams(extra).y,
             baseResponse);
     }
 
@@ -386,7 +387,8 @@ internal static partial class LocalLightsModule
         Float4 layerMask,
         uint objectIndex)
     {
-        Float4 profile = objectData[objectIndex].ToonSubsurfaceProfile;
+        uint extra = objectData[objectIndex].ExtraIndex;
+        Float4 profile = extra != 0u ? LoadToonSubsurfaceProfile(extra) : new Float4(0.0f);
         if (profile.w >= 0.0f || profile.w == -10.0f || profile.x <= 0.0f)
         {
             return EvaluateLocalLights(worldPos, n, v, baseColor, metallic, roughness, objectIndex);
@@ -532,7 +534,6 @@ internal static partial class LocalLightsModule
         }
 
         Float3 accum = new Float3(0.0f);
-        uint simpleCount = (uint)frameConst.FrameOptions.z;
         if (!ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
         {
             if (frameConst.FrameOptions.x > 0.5f &&
@@ -542,32 +543,33 @@ internal static partial class LocalLightsModule
                 uint ci = ComputeClusterIndex(worldPos);
                 UInt2 grid = lightGrid[ci];
                 uint count = Min(grid.y, MaxLocalLights);
-                uint firstComplex = 0u;
-                // Each word contains two ascending indices. Keep the odd tail on the general path.
-                for (uint j = 0u; j < count / 2u; j++)
+                if (ShaderDefines.IsDefined("AIBOU_SIMPLE_POINTS"))
                 {
-                    uint pair = clusterLightIndices[grid.x + j];
-                    uint second = pair >> 16;
-                    if (second >= simpleCount)
+                    for (uint j = 0u; j < count; j += 2u)
                     {
-                        break;
+                        uint pair = clusterLightIndices[grid.x + j / 2u];
+                        accum += EvaluateSimplePoint(pair & 0x3FFu, worldPos, n, v, baseColor, metallic, roughness,
+                            useLightEvaluator, toonMode, shift, toony);
+                        if (j + 1u < count)
+                        {
+                            accum += EvaluateSimplePoint((pair >> 16) & 0x3FFu, worldPos, n, v, baseColor, metallic, roughness,
+                                useLightEvaluator, toonMode, shift, toony);
+                        }
                     }
-                    accum += EvaluateSimplePoint(pair & 0x3FFu, worldPos, n, v, baseColor, metallic, roughness,
-                        useLightEvaluator, toonMode, shift, toony);
-                    accum += EvaluateSimplePoint(second, worldPos, n, v, baseColor, metallic, roughness,
-                        useLightEvaluator, toonMode, shift, toony);
-                    firstComplex += 2u;
                 }
-                for (uint i = firstComplex; i < count; i++)
+                else
                 {
-                    uint li = ReadPackedLightIndex(grid.x, i);
-                    if (OutsideLightRange(localLights[li].PositionAndRange, worldPos))
+                    for (uint i = 0u; i < count; i++)
                     {
-                        continue;
+                        uint li = ReadPackedLightIndex(grid.x, i);
+                        if (OutsideLightRange(localLights[li].PositionAndRange, worldPos))
+                        {
+                            continue;
+                        }
+                        accum += EvaluateLocalLightForModel(
+                            localLights[li], worldPos, n, v, baseColor, metallic, roughness,
+                            useLightEvaluator: useLightEvaluator, toonMode: toonMode, shift: shift, toony: toony, objectIndex: objectIndex);
                     }
-                    accum += EvaluateLocalLightForModel(
-                        localLights[li], worldPos, n, v, baseColor, metallic, roughness,
-                        useLightEvaluator: useLightEvaluator, toonMode: toonMode, shift: shift, toony: toony, objectIndex: objectIndex);
                 }
 
                 return accum;
@@ -575,22 +577,20 @@ internal static partial class LocalLightsModule
         }
 
         uint localCount = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);
-        uint simpleEnd = Min(simpleCount, localCount);
-        for (uint j = 0u; j < simpleEnd; j++)
+        for (uint li = 0u; li < localCount; li++)
         {
-            accum += EvaluateSimplePoint(j, worldPos, n, v, baseColor, metallic, roughness,
-                useLightEvaluator, toonMode, shift, toony);
-        }
-        for (uint li = simpleEnd; li < localCount; li++)
-        {
-            if (OutsideLightRange(localLights[li].PositionAndRange, worldPos))
+            if (ShaderDefines.IsDefined("AIBOU_SIMPLE_POINTS"))
             {
-                continue;
+                accum += EvaluateSimplePoint(li, worldPos, n, v, baseColor, metallic, roughness,
+                    useLightEvaluator, toonMode, shift, toony);
             }
-            accum += EvaluateLocalLightForModel(
-                localLights[li], worldPos, n, v, baseColor, metallic, roughness,
-                useLightEvaluator: useLightEvaluator, toonMode: toonMode,
-                shift: shift, toony: toony, objectIndex: objectIndex);
+            else if (!OutsideLightRange(localLights[li].PositionAndRange, worldPos))
+            {
+                accum += EvaluateLocalLightForModel(
+                    localLights[li], worldPos, n, v, baseColor, metallic, roughness,
+                    useLightEvaluator: useLightEvaluator, toonMode: toonMode,
+                    shift: shift, toony: toony, objectIndex: objectIndex);
+            }
         }
 
         return accum;

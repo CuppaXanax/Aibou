@@ -2,6 +2,7 @@ using System.Numerics;
 using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
+using Aibou.Rendering.Passes;
 using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi.D3D12;
@@ -13,6 +14,21 @@ namespace Aibou.UnitTests;
 
 public sealed class PostProcessAndMaterialDomainTests
 {
+    [Fact]
+    public void StandardSdrIncludesBloomAndAllTonemappersButExcludesPhysicalAndLensEffects()
+    {
+        var rc = new PostRootConstants { ColorGradingLutIndex = uint.MaxValue, BloomIntensity = 0.7f, VignetteStrength = 1f };
+        for (uint mode = 0; mode <= 4; mode++)
+        {
+            rc.TonemapMode = mode;
+            Assert.True(PostProcessPass.IsStandardSdr(in rc));
+        }
+        Assert.False(PostProcessPass.IsStandardSdr(rc with { ImagingFlags = 1 }));
+        Assert.False(PostProcessPass.IsStandardSdr(rc with { Flags = 4 }));
+        Assert.False(PostProcessPass.IsStandardSdr(rc with { LensDistortion = 0.1f }));
+        Assert.False(PostProcessPass.IsStandardSdr(rc with { ColorGradingLutIndex = 0 }));
+    }
+
     [Fact]
     public void MaterialDomains_AndPostProcessGraphEmitForBothBackends()
     {

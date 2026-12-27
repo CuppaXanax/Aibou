@@ -1,8 +1,8 @@
 namespace Aibou.Rendering.Materials;
 
 /// <summary>
-/// Selects how an <c>Aibou/MToon</c> material responds to light. The mode is a draw flag, so every mode shares the
-/// MToon shader permutation and switching never compiles or cooks a new variant.
+/// Selects how an <c>Aibou/MToon</c> material responds to light. Lit draws can use a specialized
+/// forward pipeline; the general pipeline supports all modes, including ray surface shading.
 /// </summary>
 public enum MaterialToonLighting : uint
 {
