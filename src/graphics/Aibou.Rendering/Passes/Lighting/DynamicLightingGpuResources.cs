@@ -14,6 +14,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private const uint VertexStride = 3u * sizeof(float);
     private const uint MaximumHistorySamples = 32u;
     private const int HistoryBufferCount = 2;
+    private const int HybridDenoiseBufferCount = 2;
     private const int CameraDataVectorCount = 17;
     private HybridLightingBudget? _budget;
     private RhiTextureHandle _continuations;
@@ -45,7 +46,9 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private readonly RhiTextureHandle[] _historyColor = new RhiTextureHandle[HistoryBufferCount];
     private readonly RhiTextureHandle[] _historyGeometry = new RhiTextureHandle[HistoryBufferCount];
     private readonly RhiTextureHandle[] _filter = new RhiTextureHandle[HistoryBufferCount];
+    private readonly RhiTextureHandle[] _hybridDenoise = new RhiTextureHandle[HybridDenoiseBufferCount];
     private readonly RhiResourceState[] _filterStates = new RhiResourceState[HistoryBufferCount];
+    private readonly RhiResourceState[] _hybridDenoiseStates = new RhiResourceState[HybridDenoiseBufferCount];
     private readonly RhiResourceState[] _historyStates = new RhiResourceState[HistoryBufferCount];
     private RhiAccelerationStructureHandle _blas;
     private RhiAccelerationStructureHandle _tlas;
@@ -113,9 +116,10 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         bool motion = geometryChanged && !ownerOrSceneChanged && _historyRevision == owner.HistoryRevision &&
             _triangleCount > 0 && _triangleCount == scene.Triangles.Length;
         bool hybrid = context.Renderer.Options.HybridLighting is not null;
-        if (!hybrid)
+        _radianceCache.EnsureAllocated();
+        if (geometryChanged)
         {
-            _radianceCache.EnsureAllocated();
+            _radianceCache.Invalidate();
         }
         if (!motion)
         {
@@ -418,17 +422,34 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             _queueState = RhiResourceState.Common;
             _historyTextureBytes += (ulong)_width * _height * 48;
         }
+        if (budget is not null)
+        {
+            for (int i = 0; i < _hybridDenoise.Length; i++)
+            {
+                _hybridDenoise[i] = _device.CreateTexture(new RhiTextureDesc(
+                    _width, _height, RhiFormat.R16G16B16A16_Float,
+                    RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess,
+                    DebugName: $"HybridGiDenoise{i}"));
+                _hybridDenoiseStates[i] = RhiResourceState.Common;
+            }
+            _historyTextureBytes += (ulong)_width * _height * HybridDenoiseBufferCount * 8UL;
+        }
         return true;
     }
 
     internal void PrepareWave(IRhiCommandList commands, ref DynamicPathTraceConstants constants, uint wave)
     {
         constants.PreviousPositionOffset = wave;
+        if (wave > 0u)
+        {
+            _radianceCache.PrepareForNextTraceWave(commands);
+        }
         if (wave == 0)
         {
             constants.RadianceCacheReadIndex = FilterDescriptor(commands, (int)_historyIndex, false);
             constants.RadianceCacheStagingIndex = FilterDescriptor(commands, (int)(1u - _historyIndex), true);
         }
+
         if (_continuations.IsValid)
         {
             const RhiResourceState uav = RhiResourceState.UnorderedAccess;
@@ -439,6 +460,18 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             _queueState = uav;
             constants.ResultIndex = _device.GetBindlessUavIndex(_continuations).Index;
         }
+    }
+
+    internal uint HybridDenoiseDescriptor(IRhiCommandList commands, int index, bool write)
+    {
+        RhiTextureHandle texture = _hybridDenoise[index];
+        RhiResourceState target = write ? RhiResourceState.UnorderedAccess : RhiResourceState.ShaderResource;
+        if (_hybridDenoiseStates[index] != target)
+        {
+            commands.ResourceBarrier([RhiResourceBarrier.Transition(texture, _hybridDenoiseStates[index], target)]);
+            _hybridDenoiseStates[index] = target;
+        }
+        return write ? _device.GetBindlessUavIndex(texture).Index : _device.GetBindlessIndex(texture).Index;
     }
 
     internal DynamicPathTraceConstants BuildConstants(
@@ -521,7 +554,9 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             CameraDataIndex = _device.GetBindlessIndex(cameraBuffer).Index,
             AlternateSampling = stableView ? 1u : 0u,
             RadianceCacheReadIndex = cut ? GpuRadianceCacheResources.InvalidDescriptorIndex : _radianceCache.ReadSnapshotSrvIndex,
-            RadianceCacheStagingIndex = _radianceCache.StagingUavIndex
+            RadianceCacheStagingIndex = _radianceCache.StagingUavIndex,
+            WorldRadianceCacheReadIndex = cut ? GpuRadianceCacheResources.InvalidDescriptorIndex : _radianceCache.ReadSnapshotSrvIndex,
+            WorldRadianceCacheStagingIndex = _radianceCache.StagingUavIndex
         };
     }
 
@@ -824,6 +859,15 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             }
 
             _historyStates[i] = RhiResourceState.Common;
+        }
+        for (int i = 0; i < _hybridDenoise.Length; i++)
+        {
+            if (_hybridDenoise[i].IsValid)
+            {
+                _device.DestroyTexture(_hybridDenoise[i]);
+                _hybridDenoise[i] = RhiTextureHandle.Invalid;
+            }
+            _hybridDenoiseStates[i] = RhiResourceState.Common;
         }
         _historyIndex = 0;
         _historyTextureBytes = 0;

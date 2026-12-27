@@ -8,9 +8,9 @@ public sealed record HybridLightingBudget(uint Width, uint Height, uint Bounces,
     {
         (uint rasterWidth, uint rasterHeight, HybridLightingBudget budget, double target) = mode switch
         {
-            HybridLightingMode.Performance => (640u, 360u, new HybridLightingBudget(160, 90, 1, 2, 4), 16.67),
-            HybridLightingMode.Quality => (960u, 540u, new HybridLightingBudget(320, 180, 1, 4, 2), 33.33),
-            HybridLightingMode.Native => (0u, 0u, new HybridLightingBudget(480, 270, 1, 4, 2), 50.0),
+            HybridLightingMode.Performance => (640u, 360u, new HybridLightingBudget(160, 90, 2, 2, 4), 16.67),
+            HybridLightingMode.Quality => (960u, 540u, new HybridLightingBudget(320, 180, 2, 4, 2), 33.33),
+            HybridLightingMode.Native => (0u, 0u, new HybridLightingBudget(480, 270, 2, 4, 2), 50.0),
             HybridLightingMode.Cinematic => (0u, 0u, new HybridLightingBudget(1920, 1080, 4, 8, 1), 100.0),
             _ => throw new ArgumentOutOfRangeException(nameof(mode))
         };

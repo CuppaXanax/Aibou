@@ -15,6 +15,7 @@ using Aibou.Rendering.Shaders.Modules.Lighting;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Aibou.Rhi.Vulkan;
+using Aibou.Shaders;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -28,6 +29,26 @@ public sealed class GiCompletionContractTests
         Assert.True(GpuRadianceCacheModule.IsCacheFresh(63, 65535));
         Assert.False(GpuRadianceCacheModule.IsCacheFresh(64, 65535));
         Assert.False(GpuRadianceCacheModule.IsCacheFresh(12, 13));
+    }
+
+    [Fact]
+    public void PersistentCacheFeedsHigherBounceRadianceWithoutUnboundedAccumulation()
+    {
+        Float3 normal = new(0, 1, 0);
+        const uint frame = 42;
+        uint key = GpuRadianceCacheModule.ComputeCacheKeyTag(new Float3(1, 2, 3), normal, 0);
+        Float4 metadata = GpuRadianceCacheModule.PackCacheMeta(normal, key, frame);
+        Float4 first = GpuRadianceCacheModule.AccumulateCacheRadiance(default, new Float3(1));
+        Float4 second = GpuRadianceCacheModule.AccumulateCacheRadiance(first, new Float3(3));
+
+        Assert.True(GpuRadianceCacheModule.IsCacheEntryCompatible(
+            first, metadata, key, normal, frame));
+        Assert.Equal(new Float3(2), second.xyz);
+        Assert.InRange(second.w, 2f, 2f);
+        Assert.False(GpuRadianceCacheModule.IsCacheEntryCompatible(
+            first, metadata, key ^ 1u, normal, frame));
+        Assert.False(GpuRadianceCacheModule.IsCacheEntryCompatible(
+            first, metadata, key, new Float3(0, -1, 0), frame));
     }
 
     [Fact]

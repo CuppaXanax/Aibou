@@ -45,6 +45,10 @@ internal static partial class PathBindingsModule
         public uint EmitterOffset;
         public uint PreviousPositionOffset;
         public uint MotionIndex;
+        public uint WorldRadianceCacheReadIndex;
+        public uint WorldRadianceCacheStagingIndex;
+        public uint Padding0;
+        public uint Padding1;
     }
 
     [ConstantBuffer]
@@ -100,4 +104,10 @@ internal static partial class PathBindingsModule
 
     [ShaderBinding(1, 12, Space = 1, BindlessIndexField = "Constants.MotionIndex")]
     internal static GpuTexture2D<Float4> Motion;
+
+    [ShaderBinding(1, 13, Space = 1, BindlessIndexField = "Constants.WorldRadianceCacheReadIndex")]
+    internal static GpuTexture2D<Float4> WorldRadianceCachePrev;
+
+    [ShaderBinding(1, 14, Space = 2, BindlessIndexField = "Constants.WorldRadianceCacheStagingIndex")]
+    internal static GpuRwTexture2D<Float4> WorldRadianceCacheStaging;
 }

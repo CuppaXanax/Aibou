@@ -68,6 +68,30 @@ internal static partial class WavefrontShader
                 if (SurfaceAgreement(surface, HistoryGeometry.Load(coord)) > 0.8f)
                 {
                     prior = HistoryColor.Load(coord);
+                    Float3 historyMin = prior.xyz;
+                    Float3 historyMax = prior.xyz;
+                    for (int historyY = -1; historyY <= 1; historyY++)
+                    {
+                        for (int historyX = -1; historyX <= 1; historyX++)
+                        {
+                            int historySampleX = (int)coord.x + historyX;
+                            int historySampleY = (int)coord.y + historyY;
+                            if (historySampleX < 0 || historySampleY < 0 ||
+                                historySampleX >= (int)Constants.Width || historySampleY >= (int)Constants.Height)
+                            {
+                                continue;
+                            }
+                            Int3 historyCoord = new Int3(historySampleX, historySampleY, 0);
+                            if (SurfaceAgreement(surface, HistoryGeometry.Load(historyCoord)) > 0.8f)
+                            {
+                                Float3 historyColor = HistoryColor.Load(historyCoord).xyz;
+                                historyMin = Min(historyMin, historyColor);
+                                historyMax = Max(historyMax, historyColor);
+                            }
+                        }
+                    }
+                    Float3 clampMargin = Max((historyMax - historyMin) * 0.1f, new Float3(0.02f));
+                    prior = new Float4(Clamp(prior.xyz, historyMin - clampMargin, historyMax + clampMargin), prior.w);
                     reservoir = RadianceCachePrev.Load(coord);
                     if (!RefreshReceiver(index, Constants.FrameNumber, (uint)settings.w, prior.w, motionPixels, reservoir.w))
                     {
@@ -119,6 +143,7 @@ internal static partial class WavefrontShader
         RayQueryHit hit = TraceFirstVisibleHit(origin, direction, 0.0001f, CameraData[5u].w, seed, false);
         Float3 sample = new Float3(0.0f);
         Float4 selected = new Float4(0.0f);
+        bool cacheHit = false;
         if (hit.Hit && hit.PrimitiveIndex < Constants.TriangleCount)
         {
             uint tri = hit.PrimitiveIndex * TriangleStride;
@@ -186,8 +211,49 @@ internal static partial class WavefrontShader
                         }
                     }
                 }
+                if (wave > 0u && Constants.WorldRadianceCacheReadIndex != InvalidCacheDescriptorIndex)
+                {
+                    uint cascade = SelectCascade(point, CameraData[4u].xyz);
+                    uint cacheBase = HashCacheCell(point, n, cascade);
+                    uint keyTag = ComputeCacheKeyTag(point, n, cascade);
+                    float nowFrame = (float)(Constants.FrameNumber & 65535u);
+                    for (uint probe = 0u; probe < ProbeBucketLength; probe++)
+                    {
+                        uint entry = (cacheBase + probe) & CacheEntryMask;
+                        UInt2 c0 = CacheSlot0Coord(entry);
+                        UInt2 c1 = CacheSlot1Coord(entry);
+                        Float4 s0 = WorldRadianceCachePrev.Load(new Int3((int)c0.x, (int)c0.y, 0));
+                        Float4 s1 = WorldRadianceCachePrev.Load(new Int3((int)c1.x, (int)c1.y, 0));
+                        if (IsCacheEntryCompatible(s0, s1, keyTag, n, nowFrame))
+                        {
+                            sample = Max(s0.xyz, new Float3(0.0f));
+                            cacheHit = true;
+                            break;
+                        }
+                    }
+                }
+                if (wave > 0u && Constants.WorldRadianceCacheStagingIndex != InvalidCacheDescriptorIndex &&
+                    Dot(sample, sample) > 1e-8f)
+                {
+                    uint cascade = SelectCascade(point, CameraData[4u].xyz);
+                    uint cacheBase = HashCacheCell(point, n, cascade);
+                    uint keyTag = ComputeCacheKeyTag(point, n, cascade);
+                    float nowFrame = (float)(Constants.FrameNumber & 65535u);
+                    for (uint probe = 0u; probe < ProbeBucketLength; probe++)
+                    {
+                        uint entry = (cacheBase + probe) & CacheEntryMask;
+                        GpuInterlocked.CompareExchange(ref RadianceCacheClaims[entry], 0u, 1u, out uint previousClaim);
+                        if (previousClaim == 0u)
+                        {
+                            WorldRadianceCacheStaging.Store(CacheSlot0Coord(entry),
+                                new Float4(Clamp(sample, new Float3(0.0f), new Float3(16.0f)), 1.0f));
+                            WorldRadianceCacheStaging.Store(CacheSlot1Coord(entry), PackCacheMeta(n, keyTag, nowFrame));
+                            break;
+                        }
+                    }
+                }
                 Float3 nextWeight = throughput * Saturate(baseColor) * (1.0f - Saturate(response.x));
-                if (wave + 1u < Constants.MaxBounces && Dot(nextWeight, nextWeight) > 0.000001f)
+                if (!cacheHit && wave + 1u < Constants.MaxBounces && Dot(nextWeight, nextWeight) > 0.000001f)
                 {
                     Result.Store(pixel, new Float4(point + n * 0.0001f, 1.0f));
                     Result.Store(directionSlot, new Float4(DiffuseDirection(n, Value(seed, 19u), Value(seed, 20u)), 0.0f));

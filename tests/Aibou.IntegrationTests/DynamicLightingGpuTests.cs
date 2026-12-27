@@ -121,7 +121,9 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             host.RunFrames(122);
             device.WaitIdle();
             byte[] converged = ReadBackbuffer(device, out _, out _);
-            scene.PointLights[0] = CreateLight(1.8f);
+            PointLight movedLight = CreateLight(1.8f);
+            movedLight.Position += new Vector3(0.35f, 0f, 0f);
+            scene.PointLights[0] = movedLight;
             host.RunFrames(2);
             device.WaitIdle();
             byte[] brighter = ReadBackbuffer(device, out _, out _);
@@ -203,7 +205,8 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         const uint width = 64;
         const uint height = 64;
         using IAibouHost host = CreateHost(
-            "d3d12", width, height, softwareAdapter: true, forceComputeTraversal: true);
+            "d3d12", width, height, softwareAdapter: true, forceComputeTraversal: true,
+            hybridLighting: new HybridLightingBudget(width, height, Bounces: 2, Candidates: 2, RefreshPeriod: 1));
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
         IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
@@ -254,7 +257,38 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
                     $"Compute traversal did not reflect the {(expectRed ? "red" : "green")} emissive PathScene edit: {radiance}.");
             }
 
+            PathScene bounceScene = CreateSecondaryBounceScene();
+            PointLight bounceLight = PointLight.Create(new Vector3(0.2f, 0f, 0.6f), 3f, Vector3.One, 8f);
+            renderer.Options.HybridLighting = new HybridLightingBudget(width, height, 1, 2, 1);
+            lighting.SetScene(bounceScene, [bounceLight]);
+            host.RunFrames(12);
+            Vector3 oneBounce = CaptureCenter();
+            renderer.Options.HybridLighting = new HybridLightingBudget(width, height, 2, 2, 1);
+            host.RunFrames(12);
+            Vector3 multiBounce = CaptureCenter();
+            Assert.True(multiBounce.Length() > oneBounce.Length() * 1.02f,
+                $"The second diffuse wave did not add indirect energy: one-bounce={oneBounce}, two-bounce={multiBounce}.");
+
+            PathScene closedWall = CreateClosedWallScene();
+            lighting.SetScene(closedWall);
+            host.RunFrames(4);
+            Vector3 darkRoom = CaptureCenter();
+            lighting.SetScene(closedWall, [CreateLight(12f)]);
+            host.RunFrames(4);
+            Vector3 occludedRoom = CaptureCenter();
+            Assert.InRange(Vector3.Distance(darkRoom, occludedRoom), 0f, 0.01f);
+
             Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "DynamicLightingPass");
+
+            Vector3 CaptureCenter()
+            {
+                renderer.RequestHdrCapture();
+                host.RunFrames(1);
+                device.WaitIdle();
+                int center = checked(((int)height / 2 * (int)width + (int)width / 2) * 4);
+                ReadOnlySpan<Half> hdr = renderer.CapturedHdrRgba.Span;
+                return new Vector3((float)hdr[center], (float)hdr[center + 1], (float)hdr[center + 2]);
+            }
         }
         finally
         {
@@ -633,7 +667,8 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         uint width = Width,
         uint height = Height,
         bool softwareAdapter = false,
-        bool forceComputeTraversal = false)
+        bool forceComputeTraversal = false,
+        HybridLightingBudget? hybridLighting = null)
     {
         AibouHostBuilder builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
@@ -674,6 +709,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
                 options.EnableClusteredLighting = false;
                 options.EnableDynamicLighting = true;
                 options.ForceDynamicLightingComputeTraversalForTests = forceComputeTraversal;
+                options.HybridLighting = hybridLighting;
                 options.MaxShadowedSpotLights = 0;
                 options.ClearColor = new Color4(0f, 0f, 0f);
             })
@@ -711,6 +747,38 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             new(ForegroundMaterial, new Vector3(0.8f), Roughness: 0.8f, Emission: foregroundEmission)
         ];
         return new PathScene(triangles.ToArray(), materials, new Vector3(0.01f));
+    }
+
+    private static PathScene CreateSecondaryBounceScene()
+    {
+        List<RayTriangle> triangles = [];
+        AddPlane(triangles, 1, ReceiverMaterial, z: 0f, halfWidth: 1f, halfHeight: 1f);
+        AddPlane(triangles, 2, ForegroundMaterial, z: 1f, halfWidth: 0.3f, halfHeight: 0.8f);
+        RayVertex a = Vertex(new Vector3(0.5f, -1f, 0.1f));
+        RayVertex b = Vertex(new Vector3(0.5f, -1f, 0.9f));
+        RayVertex c = Vertex(new Vector3(0.5f, 1f, 0.9f));
+        RayVertex d = Vertex(new Vector3(0.5f, 1f, 0.1f));
+        triangles.Add(new RayTriangle(3, 0, a, b, c, new RaySurface(ForegroundMaterial, TwoSided: true)));
+        triangles.Add(new RayTriangle(3, 1, a, c, d, new RaySurface(ForegroundMaterial, TwoSided: true)));
+        PathMaterial[] materials =
+        [
+            new(ReceiverMaterial, new Vector3(0.7f), Roughness: 0.9f),
+            new(ForegroundMaterial, new Vector3(0.8f), Roughness: 0.9f)
+        ];
+        return new PathScene(triangles.ToArray(), materials, Vector3.Zero);
+    }
+
+    private static PathScene CreateClosedWallScene()
+    {
+        List<RayTriangle> triangles = [];
+        AddPlane(triangles, 1, ReceiverMaterial, z: 0f, halfWidth: 1f, halfHeight: 1f);
+        AddPlane(triangles, 2, ForegroundMaterial, z: 0.5f, halfWidth: 4f, halfHeight: 4f);
+        PathMaterial[] materials =
+        [
+            new(ReceiverMaterial, new Vector3(0.7f), Roughness: 0.9f),
+            new(ForegroundMaterial, new Vector3(0.8f), Roughness: 0.9f)
+        ];
+        return new PathScene(triangles.ToArray(), materials, Vector3.Zero);
     }
 
     private static void AddPlane(
