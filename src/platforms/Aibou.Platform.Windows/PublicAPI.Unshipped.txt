@@ -4,6 +4,8 @@ Aibou.Platform.Windows.Win32Window.CursorMode.get -> Aibou.Platform.CursorMode
 Aibou.Platform.Windows.Win32Window.CursorMode.set -> void
 Aibou.Platform.Windows.Win32Window.Dispose() -> void
 Aibou.Platform.Windows.Win32Window.DpiScale.get -> float
+Aibou.Platform.Windows.Win32Window.DropTarget.get -> Aibou.Platform.IDropTarget?
+Aibou.Platform.Windows.Win32Window.DropTarget.set -> void
 Aibou.Platform.Windows.Win32Window.HasFocus.get -> bool
 Aibou.Platform.Windows.Win32Window.Height.get -> uint
 Aibou.Platform.Windows.Win32Window.IsClosing.get -> bool

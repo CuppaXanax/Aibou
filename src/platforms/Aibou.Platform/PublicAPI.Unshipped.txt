@@ -66,6 +66,42 @@ Aibou.Platform.IWindow.NativeHandle.get -> nint
 Aibou.Platform.IWindow.PumpEvents() -> bool
 Aibou.Platform.IWindow.TryConsumeResize(out uint width, out uint height) -> bool
 Aibou.Platform.IWindow.Width.get -> uint
+Aibou.Platform.DropEffect
+Aibou.Platform.DropEffect.Copy = 1 -> Aibou.Platform.DropEffect
+Aibou.Platform.DropEffect.Link = 3 -> Aibou.Platform.DropEffect
+Aibou.Platform.DropEffect.Move = 2 -> Aibou.Platform.DropEffect
+Aibou.Platform.DropEffect.None = 0 -> Aibou.Platform.DropEffect
+Aibou.Platform.IDataItem
+Aibou.Platform.IDataItem.ContentType.get -> string!
+Aibou.Platform.IDataItem.Length.get -> long?
+Aibou.Platform.IDataItem.Name.get -> string!
+Aibou.Platform.IDataItem.OpenReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.IO.Stream!>
+Aibou.Platform.IDataOffer
+Aibou.Platform.IDataOffer.ContainsFormat(string! format) -> bool
+Aibou.Platform.IDataOffer.Formats.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Aibou.Platform.IDataOffer.Items.get -> System.Collections.Generic.IReadOnlyList<Aibou.Platform.IDataItem!>!
+Aibou.Platform.IDataOffer.TryOpenFormatAsync(string! format, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.IO.Stream?>
+Aibou.Platform.IDropTarget
+Aibou.Platform.IDropTarget.OnDragEnter(System.Numerics.Vector2 position, Aibou.Platform.IDataOffer! offer) -> Aibou.Platform.DropEffect
+Aibou.Platform.IDropTarget.OnDragLeave() -> void
+Aibou.Platform.IDropTarget.OnDragOver(System.Numerics.Vector2 position, Aibou.Platform.IDataOffer! offer) -> Aibou.Platform.DropEffect
+Aibou.Platform.IDropTarget.OnDrop(System.Numerics.Vector2 position, Aibou.Platform.IDataOffer! offer) -> void
+Aibou.Platform.IDropTargetHost
+Aibou.Platform.IDropTargetHost.DropTarget.get -> Aibou.Platform.IDropTarget?
+Aibou.Platform.IDropTargetHost.DropTarget.set -> void
+Aibou.Platform.MemoryDataOffer
+Aibou.Platform.MemoryDataOffer.ContainsFormat(string! format) -> bool
+Aibou.Platform.MemoryDataOffer.Dispose() -> void
+Aibou.Platform.MemoryDataOffer.Formats.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Aibou.Platform.MemoryDataOffer.Items.get -> System.Collections.Generic.IReadOnlyList<Aibou.Platform.IDataItem!>!
+Aibou.Platform.MemoryDataOffer.MemoryDataOffer(System.Collections.Generic.IEnumerable<Aibou.Platform.IDataItem!>? items = null, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, System.ReadOnlyMemory<byte>>>? formats = null) -> void
+Aibou.Platform.MemoryDataOffer.TryOpenFormatAsync(string! format, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.IO.Stream?>
+Aibou.Platform.StreamDataItem
+Aibou.Platform.StreamDataItem.ContentType.get -> string!
+Aibou.Platform.StreamDataItem.Length.get -> long?
+Aibou.Platform.StreamDataItem.Name.get -> string!
+Aibou.Platform.StreamDataItem.OpenReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.IO.Stream!>
+Aibou.Platform.StreamDataItem.StreamDataItem(string! name, string! contentType, long? length, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<System.IO.Stream!>>! openReadAsync) -> void
 Aibou.Platform.KeyCode
 Aibou.Platform.KeyCode.A = 65 -> Aibou.Platform.KeyCode
 Aibou.Platform.KeyCode.Alt = 18 -> Aibou.Platform.KeyCode

@@ -36,6 +36,8 @@ Aibou.Platform.Linux.LinuxWindow.CursorMode.get -> Aibou.Platform.CursorMode
 Aibou.Platform.Linux.LinuxWindow.CursorMode.set -> void
 Aibou.Platform.Linux.LinuxWindow.Dispose() -> void
 Aibou.Platform.Linux.LinuxWindow.DpiScale.get -> float
+Aibou.Platform.Linux.LinuxWindow.DropTarget.get -> Aibou.Platform.IDropTarget?
+Aibou.Platform.Linux.LinuxWindow.DropTarget.set -> void
 Aibou.Platform.Linux.LinuxWindow.GetRequiredVulkanInstanceExtensions() -> System.Collections.Generic.IReadOnlyList<string!>!
 Aibou.Platform.Linux.LinuxWindow.HasFocus.get -> bool
 Aibou.Platform.Linux.LinuxWindow.Height.get -> uint

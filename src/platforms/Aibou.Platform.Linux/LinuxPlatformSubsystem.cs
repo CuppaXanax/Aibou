@@ -132,7 +132,7 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         }
     }
 
-    private sealed class WindowlessWindow(WindowOptions options) : IWindow
+    private sealed class WindowlessWindow(WindowOptions options) : IWindow, IDropTargetHost
     {
         public nint NativeHandle => nint.Zero;
         public uint Width => options.Width;
@@ -142,6 +142,7 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         public CursorMode CursorMode { get; set; }
         public bool IsCursorCaptured => false;
         public bool HasFocus => false;
+        public IDropTarget? DropTarget { get; set; }
         public bool PumpEvents() => true;
         public bool TryConsumeResize(out uint width, out uint height)
         {

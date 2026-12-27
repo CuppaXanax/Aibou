@@ -7,7 +7,7 @@ namespace Aibou.Platform.Linux;
 /// <summary>
 /// Provides an SDL3-backed Linux window with resize/focus event handling and an opaque native window handle.
 /// </summary>
-public sealed unsafe class LinuxWindow : IWindow
+public sealed unsafe class LinuxWindow : IWindow, IDropTargetHost
 {
     private const ulong WindowResizable = 0x00000020;
     private const ulong WindowVulkan = 0x10000000;
@@ -59,6 +59,9 @@ public sealed unsafe class LinuxWindow : IWindow
 
     /// <inheritdoc />
     public bool HasFocus { get; private set; }
+
+    /// <inheritdoc />
+    public IDropTarget? DropTarget { get; set; }
 
     internal void SetAccessibilityTransport(LinuxAccessibilityTransport transport)
         => _accessibilityTransport = transport;

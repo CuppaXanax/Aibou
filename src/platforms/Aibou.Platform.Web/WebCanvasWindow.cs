@@ -1,15 +1,29 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+
 namespace Aibou.Platform.Web;
 
 /// <summary>
 /// Represents an HTML canvas presentation surface for browser WebAssembly and VS Code Webview Custom Editor hosts.
 /// </summary>
-public sealed class WebCanvasWindow : IWindow
+public sealed class WebCanvasWindow : IWindow, IDropTargetHost
 {
     private readonly WebInputState _input;
     private bool _resizePending;
     private uint _pendingWidth;
     private uint _pendingHeight;
     private CursorMode _cursorMode = CursorMode.Normal;
+    private readonly ConcurrentQueue<(Vector2 Position, DropEffect Effect, MemoryDataOffer Offer)> _pendingDrops = new();
+    private List<IDataItem>? _receivingItems;
+    private IDropTarget? _dropTarget;
+
+    /// <inheritdoc />
+    public IDropTarget? DropTarget
+    {
+        get => _dropTarget;
+        set => _dropTarget = value;
+    }
 
     /// <summary>Gets the canvas element ID.</summary>
     public string CanvasElementId { get; }
@@ -98,10 +112,71 @@ public sealed class WebCanvasWindow : IWindow
     /// <summary>Requests that the host close this window.</summary>
     public void RequestClose() => IsClosing = true;
 
+    internal int NotifyDragEnter(float x, float y)
+    {
+        if (DropTarget is null)
+        {
+            return (int)DropEffect.None;
+        }
+        using var offer = new MemoryDataOffer();
+        return (int)DropTarget.OnDragEnter(new Vector2(x, y), offer);
+    }
+
+    internal int NotifyDragOver(float x, float y)
+    {
+        if (DropTarget is null)
+        {
+            return (int)DropEffect.None;
+        }
+        using var offer = new MemoryDataOffer();
+        return (int)DropTarget.OnDragOver(new Vector2(x, y), offer);
+    }
+
+    internal void NotifyDragLeave() => DropTarget?.OnDragLeave();
+
+    internal void BeginDrop() => _receivingItems = [];
+
+    internal void AddDropItem(string name, string contentType, byte[] bytes)
+    {
+        _receivingItems?.Add(new StreamDataItem(
+            name,
+            string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType,
+            bytes.LongLength,
+            _ => ValueTask.FromResult<Stream>(new MemoryStream(bytes, writable: false))));
+    }
+
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "Ownership of the offer transfers to the pending-drop queue, which disposes it after dispatch.")]
+    internal void CompleteDrop(float x, float y, int effect)
+    {
+        List<IDataItem>? items = _receivingItems;
+        _receivingItems = null;
+        if (items is null || items.Count == 0)
+        {
+            return;
+        }
+        var formats = new[] { new KeyValuePair<string, ReadOnlyMemory<byte>>("Files", ReadOnlyMemory<byte>.Empty) };
+        DropEffect acceptedEffect = Enum.IsDefined(typeof(DropEffect), effect) ? (DropEffect)effect : DropEffect.None;
+        _pendingDrops.Enqueue((new Vector2(x, y), acceptedEffect, new MemoryDataOffer(items, formats)));
+    }
+
     /// <summary>Processes pending window-system events and updates input state.</summary>
     public bool PumpEvents()
     {
         _input.AdvanceFrame();
+        while (_pendingDrops.TryDequeue(out var drop))
+        {
+            using (drop.Offer)
+            {
+                IDropTarget? target = DropTarget;
+                if (target is not null && drop.Effect != DropEffect.None)
+                {
+                    target.OnDrop(drop.Position, drop.Offer);
+                }
+            }
+        }
         return !IsClosing;
     }
 
@@ -129,6 +204,10 @@ public sealed class WebCanvasWindow : IWindow
         if (OperatingSystem.IsBrowser())
         {
             WebPlatformInterop.Release(this);
+        }
+        while (_pendingDrops.TryDequeue(out var drop))
+        {
+            drop.Offer.Dispose();
         }
     }
 }

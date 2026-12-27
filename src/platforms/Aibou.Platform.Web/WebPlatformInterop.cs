@@ -247,6 +247,30 @@ public static partial class WebPlatformInterop
         _activeInput?.OnDomPointerMove(x, y, movementX, movementY);
 
     [JSExport]
+    internal static int OnDragEnter(float x, float y) =>
+        _activeWindow?.NotifyDragEnter(x, y) ?? (int)DropEffect.None;
+
+    [JSExport]
+    internal static int OnDragOver(float x, float y) =>
+        _activeWindow?.NotifyDragOver(x, y) ?? (int)DropEffect.None;
+
+    [JSExport]
+    internal static void OnDragLeave() => _activeWindow?.NotifyDragLeave();
+
+    [JSExport]
+    internal static void OnDropStart() => _activeWindow?.BeginDrop();
+
+    [JSExport]
+    internal static void OnDropFile(
+        string name,
+        string contentType,
+        [JSMarshalAs<JSType.Array<JSType.Number>>] byte[] bytes) =>
+        _activeWindow?.AddDropItem(name, contentType, bytes);
+
+    [JSExport]
+    internal static void OnDropComplete(float x, float y, int effect) => _activeWindow?.CompleteDrop(x, y, effect);
+
+    [JSExport]
     internal static bool OnAccessibilityAction(string json) =>
         _activeAccessibilityTransport?.HandleAction(json) ?? false;
 

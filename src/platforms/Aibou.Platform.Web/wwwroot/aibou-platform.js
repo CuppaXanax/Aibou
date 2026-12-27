@@ -155,6 +155,42 @@ export function attachPlatformCanvas(canvas, callbacks) {
             cachedInterop.OnPointerMove(e.clientX, e.clientY, e.movementX || 0, e.movementY || 0);
         }
     }, options);
+    const dragPosition = (event) => {
+        const bounds = canvas.getBoundingClientRect();
+        return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+    };
+    const effectName = (effect) => effect === 1 ? 'copy' : effect === 2 ? 'move' : effect === 3 ? 'link' : 'none';
+    const effectValue = (effect) => effect === 'copy' ? 1 : effect === 'move' ? 2 : effect === 'link' ? 3 : 0;
+    canvas.addEventListener('dragenter', event => {
+        event.preventDefault();
+        const position = dragPosition(event);
+        event.dataTransfer.dropEffect = effectName(cachedInterop?.OnDragEnter(position.x, position.y) ?? 0);
+    }, options);
+    canvas.addEventListener('dragover', event => {
+        event.preventDefault();
+        const position = dragPosition(event);
+        event.dataTransfer.dropEffect = effectName(cachedInterop?.OnDragOver(position.x, position.y) ?? 0);
+    }, options);
+    canvas.addEventListener('dragleave', event => {
+        event.preventDefault();
+        cachedInterop?.OnDragLeave();
+    }, options);
+    canvas.addEventListener('drop', event => {
+        event.preventDefault();
+        const position = dragPosition(event);
+        const files = Array.from(event.dataTransfer?.files ?? []);
+        const effect = effectValue(event.dataTransfer?.dropEffect ?? 'none');
+        resolveInterop().then(async interop => {
+            if (!interop)
+                return;
+            interop.OnDropStart();
+            for (const file of files) {
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                interop.OnDropFile(file.name, file.type || 'application/octet-stream', bytes);
+            }
+            interop.OnDropComplete(position.x, position.y, effect);
+        }).catch(error => console.error('Aibou file drop failed.', error));
+    }, options);
     document.addEventListener('pointerlockchange', () => {
         const locked = document.pointerLockElement === canvas;
         if (state.callbacks.onPointerLockChanged) {

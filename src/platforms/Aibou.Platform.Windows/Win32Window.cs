@@ -2,13 +2,15 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using System.Collections.Concurrent;
+using System.Numerics;
 
 namespace Aibou.Platform.Windows;
 
 /// <summary>
 /// Implements a DPI-aware Win32 presentation window with raw mouse input, cursor capture, focus handling, live resize notification, and input message forwarding.
 /// </summary>
-public sealed class Win32Window : IWindow
+public sealed class Win32Window : IWindow, IDropTargetHost
 {
     private const uint WS_OVERLAPPEDWINDOW = 0x00CF0000;
     private const uint WS_VISIBLE = 0x10000000;
@@ -56,6 +58,8 @@ public sealed class Win32Window : IWindow
     private readonly WndProcDelegate _wndProc;
     private readonly WindowsInputState _input;
     private readonly uint _uiThreadId;
+    private readonly ConcurrentQueue<(string[] Paths, Vector2 Position)> _pendingDrops = new();
+    private IDropTarget? _dropTarget;
 
     private bool _resizePending;
     private uint _pendingWidth;
@@ -79,6 +83,20 @@ public sealed class Win32Window : IWindow
     public bool IsCursorCaptured { get; private set; }
     /// <summary>Gets or sets the has focus.</summary>
     public bool HasFocus { get; private set; } = true;
+
+    /// <inheritdoc />
+    public IDropTarget? DropTarget
+    {
+        get => _dropTarget;
+        set
+        {
+            _dropTarget = value;
+            if (NativeHandle != nint.Zero)
+            {
+                DragAcceptFiles(NativeHandle, value is not null);
+            }
+        }
+    }
 
     /// <summary>The cursor mode.</summary>
     public CursorMode CursorMode
@@ -181,6 +199,7 @@ public sealed class Win32Window : IWindow
             TranslateMessage(ref msg);
             DispatchMessageW(ref msg);
         }
+        DispatchPendingDrops();
         _input.EndEventPump(IsCursorCaptured);
         return !IsClosing;
     }
@@ -277,6 +296,9 @@ public sealed class Win32Window : IWindow
         {
             case WM_AIBOU_DISPATCH:
                 return RunUiThreadCallback(lParam);
+            case WM_DROPFILES:
+                HandleFileDrop((nint)wParam);
+                return 0;
             case WM_GETOBJECT:
                 nint accessibilityResult = AccessibilityTransport?.HandleGetObject(wParam, lParam) ?? nint.Zero;
                 return accessibilityResult != nint.Zero
@@ -306,6 +328,7 @@ public sealed class Win32Window : IWindow
                     _pendingHeight = h;
                     _resizePending = true;
                 }
+
                 if (IsCursorCaptured)
                 {
                     ApplyClipCursor();
@@ -425,6 +448,77 @@ public sealed class Win32Window : IWindow
                 return DefWindowProcW(hwnd, msg, wParam, lParam);
         }
     }
+
+    private void HandleFileDrop(nint dropHandle)
+    {
+        try
+        {
+            uint rawCount = DragQueryFileW(dropHandle, uint.MaxValue, null, 0);
+            int count = checked((int)rawCount);
+            var paths = new string?[count];
+            for (uint i = 0; i < rawCount; i++)
+            {
+                uint length = DragQueryFileW(dropHandle, i, null, 0);
+                var buffer = new char[checked((int)length + 1)];
+                uint written = DragQueryFileW(dropHandle, i, buffer, (uint)buffer.Length);
+                if (written != 0)
+                {
+                    paths[i] = new string(buffer, 0, checked((int)written));
+                }
+            }
+
+            var point = new POINT();
+            DragQueryPoint(dropHandle, ref point);
+            if (paths.Length > 0)
+            {
+                _pendingDrops.Enqueue((
+                    paths.Where(static path => !string.IsNullOrEmpty(path)).Select(static path => path!).ToArray(),
+                    new Vector2(point.X, point.Y)));
+            }
+        }
+        finally
+        {
+            DragFinish(dropHandle);
+        }
+    }
+
+    private void DispatchPendingDrops()
+    {
+        while (_pendingDrops.TryDequeue(out var drop))
+        {
+            IDropTarget? target = DropTarget;
+            if (target is null || drop.Paths.Length == 0)
+            {
+                continue;
+            }
+
+            IDataItem[] items = drop.Paths.Select(path => (IDataItem)new StreamDataItem(
+                Path.GetFileName(path),
+                GetContentType(path),
+                length: null,
+                _ => ValueTask.FromResult<Stream>(
+                    new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan))))
+                .ToArray();
+            using var offer = new MemoryDataOffer(
+                items,
+                [new KeyValuePair<string, ReadOnlyMemory<byte>>("Files", ReadOnlyMemory<byte>.Empty)]);
+            if (target.OnDragEnter(drop.Position, offer) != DropEffect.None)
+            {
+                target.OnDrop(drop.Position, offer);
+            }
+        }
+    }
+
+    private static string GetContentType(string path) => Path.GetExtension(path).ToUpperInvariant() switch
+    {
+        ".TXT" => "text/plain",
+        ".JSON" => "application/json",
+        ".PNG" => "image/png",
+        ".JPG" or ".JPEG" => "image/jpeg",
+        ".GIF" => "image/gif",
+        ".PDF" => "application/pdf",
+        _ => "application/octet-stream"
+    };
 
     internal bool InvokeOnUiThread(Func<bool> callback)
     {
@@ -590,6 +684,7 @@ public sealed class Win32Window : IWindow
     public void Dispose()
     {
         AccessibilityTransport?.Detach();
+        DropTarget = null;
         ReleaseCaptureInternal();
         if (NativeHandle != nint.Zero)
         {
@@ -711,6 +806,23 @@ public sealed class Win32Window : IWindow
     private static extern bool TranslateMessage(ref MSG lpMsg);
 
     private const nint IDC_ARROW = 32512;
+    private const uint WM_DROPFILES = 0x0233;
+
+    [DllImport("shell32.dll", EntryPoint = "DragAcceptFiles")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern void DragAcceptFiles(nint hwnd, bool accept);
+
+    [DllImport("shell32.dll", EntryPoint = "DragQueryFileW", CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint DragQueryFileW(nint dropHandle, uint fileIndex, [Out] char[]? fileName, uint bufferLength);
+
+    [DllImport("shell32.dll", EntryPoint = "DragQueryPoint")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool DragQueryPoint(nint dropHandle, ref POINT point);
+
+    [DllImport("shell32.dll", EntryPoint = "DragFinish")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern void DragFinish(nint dropHandle);
 
     [DllImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

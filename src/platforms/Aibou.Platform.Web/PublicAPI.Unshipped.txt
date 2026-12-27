@@ -5,6 +5,8 @@ Aibou.Platform.Web.WebCanvasWindow.CursorMode.get -> Aibou.Platform.CursorMode
 Aibou.Platform.Web.WebCanvasWindow.CursorMode.set -> void
 Aibou.Platform.Web.WebCanvasWindow.Dispose() -> void
 Aibou.Platform.Web.WebCanvasWindow.DpiScale.get -> float
+Aibou.Platform.Web.WebCanvasWindow.DropTarget.get -> Aibou.Platform.IDropTarget?
+Aibou.Platform.Web.WebCanvasWindow.DropTarget.set -> void
 Aibou.Platform.Web.WebCanvasWindow.HasFocus.get -> bool
 Aibou.Platform.Web.WebCanvasWindow.Height.get -> uint
 Aibou.Platform.Web.WebCanvasWindow.IsClosing.get -> bool

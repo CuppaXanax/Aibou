@@ -8,6 +8,9 @@
     <ProjectReference Include="..\Aibou.Platform\Aibou.Platform.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Aibou.UnitTests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- TypeScript sources and tsconfig are engine build inputs, not package content. -->
     <Content Remove="ts\**" />
     <None Include="ts\**" Pack="false" />
