@@ -1,12 +1,13 @@
 name: Installed shader SDK package CI
 
+# TODO: Restore push/pull_request/schedule triggers when flipping this repository public
+# (public repositories get unlimited standard GitHub-hosted runner minutes).
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
-  schedule:
-    - cron: '35 5 * * 1'
+
+concurrency:
+  group: shader-sdk-package-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
