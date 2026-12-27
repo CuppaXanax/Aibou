@@ -72,7 +72,7 @@ public sealed class PathTracingParityTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void D3D12PathTracer_ReadsBackDenoiserAovs()
+    public void D3D12PathTracer_ReadsBackDenoiserAovsThroughGlassTransmission()
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -110,20 +110,30 @@ public sealed class PathTracingParityTests(ITestOutputHelper output)
                 throw Xunit.Sdk.SkipException.ForSkip($"D3D12 DXC compiler is unavailable: {exception.Message}");
             }
 
-            (PathScene scene, PathCamera camera) = CreateTestScene();
+            (PathScene scene, PathCamera camera) = CreateGlassScene();
             using var tracer = new PathTracer(device, compiler, scene, camera, Width, Height, maxBounces: 3, seed: Seed);
             PathFilm film = tracer.CreateFilm();
-            Assert.Equal(Width * Height, tracer.RenderSample(film));
+            for (int sample = 0; sample < 32; sample++)
+            {
+                Assert.Equal(Width * Height, tracer.RenderSample(film));
+            }
             Assert.Contains(film.Depth.ToArray(), depth => depth > 0f);
             Assert.Contains(film.WorldNormal.ToArray(), normal => normal.LengthSquared() > 0.5f);
             Assert.Contains(film.Albedo.ToArray(), albedo => albedo.LengthSquared() > 0.01f);
 
+            Vector3 averageRadiance = Vector3.Zero;
             for (int i = 0; i < film.Pixels.Length; i++)
             {
+                averageRadiance += film.Pixels[i];
                 Vector3 reconstructed = film.Direct[i] + film.Indirect[i];
                 float tolerance = 0.05f * MathF.Max(1f, film.Pixels[i].Length());
                 Assert.InRange(Vector3.Distance(film.Pixels[i], reconstructed), 0f, tolerance);
             }
+
+            averageRadiance /= film.Pixels.Length;
+            Assert.True(
+                averageRadiance.X < averageRadiance.Y && averageRadiance.Y < averageRadiance.Z,
+                $"Glass transmission did not apply Beer-Lambert tinting: {averageRadiance}.");
         }
     }
 
@@ -309,6 +319,53 @@ public sealed class PathTracingParityTests(ITestOutputHelper output)
         cameraState.ViewportWidth = Width;
         cameraState.ViewportHeight = Height;
         return (scene, new PathCamera(cameraState));
+    }
+
+    private static (PathScene Scene, PathCamera Camera) CreateGlassScene()
+    {
+        const uint glassId = 1;
+        var glass = new PathMaterial(glassId, Vector3.One, Roughness: 0.04f)
+        {
+            Transmission = 1f,
+            IndexOfRefraction = 1.5f,
+            Absorption = new Vector3(4f, 0.5f, 0.1f)
+        };
+        RayTriangle[] shell =
+        [
+            GlassPlane(0f, downward: false, primitive: 0, glassId),
+            GlassPlane(-1f, downward: true, primitive: 1, glassId)
+        ];
+
+        CameraState camera = CameraState.CreateDefault(Width, Height);
+        camera.Position = new Vector3(0f, 0f, 5f);
+        camera.Target = Vector3.Zero;
+        camera.Up = Vector3.UnitY;
+        camera.NearPlane = 0.05f;
+        camera.FarPlane = 30f;
+        camera.ViewportWidth = Width;
+        camera.ViewportHeight = Height;
+        return (new PathScene(shell, [glass], Vector3.One), new PathCamera(camera));
+    }
+
+    private static RayTriangle GlassPlane(float z, bool downward, uint primitive, uint materialId)
+    {
+        Vector3 normal = downward ? -Vector3.UnitZ : Vector3.UnitZ;
+        Vector3 a = new(-100f, -100f, z);
+        Vector3 b = new(100f, -100f, z);
+        Vector3 c = new(0f, 100f, z);
+        if (downward)
+        {
+            (b, c) = (c, b);
+        }
+
+        var tangent = new Vector4(Vector3.UnitX, 1f);
+        return new RayTriangle(
+            0,
+            primitive,
+            new RayVertex(a, normal, tangent, Vector2.Zero, Vector4.One),
+            new RayVertex(b, normal, tangent, Vector2.Zero, Vector4.One),
+            new RayVertex(c, normal, tangent, Vector2.Zero, Vector4.One),
+            new RaySurface(materialId, TwoSided: true));
     }
 
     private static void AddQuad(
