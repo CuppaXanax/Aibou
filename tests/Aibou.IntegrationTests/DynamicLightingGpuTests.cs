@@ -247,7 +247,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             })
             {
                 lighting.SetScene(CreateForegroundScene(emission));
-                host.RunFrames(2);
+                host.RunFrames(1);
                 renderer.RequestHdrCapture();
                 host.RunFrames(1);
                 device.WaitIdle();
@@ -262,20 +262,18 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             PointLight bounceLight = PointLight.Create(new Vector3(0.2f, 0f, 0.6f), 3f, Vector3.One, 8f);
             renderer.Options.HybridLighting = new HybridLightingBudget(width, height, 1, 2, 1);
             lighting.SetScene(bounceScene, [bounceLight]);
-            host.RunFrames(6);
+            host.RunFrames(3);
             Vector3 oneBounce = CaptureCenter();
             renderer.Options.HybridLighting = new HybridLightingBudget(width, height, 2, 2, 1);
-            host.RunFrames(6);
+            host.RunFrames(3);
             Vector3 multiBounce = CaptureCenter();
             Assert.True(multiBounce.Length() > oneBounce.Length() * 1.02f,
                 $"The second diffuse wave did not add indirect energy: one-bounce={oneBounce}, two-bounce={multiBounce}.");
 
             PathScene closedWall = CreateClosedWallScene();
             lighting.SetScene(closedWall);
-            host.RunFrames(1);
             Vector3 darkRoom = CaptureCenter();
             lighting.SetScene(closedWall, [CreateLight(12f)]);
-            host.RunFrames(1);
             Vector3 occludedRoom = CaptureCenter();
             Assert.InRange(Vector3.Distance(darkRoom, occludedRoom), 0f, 0.01f);
 

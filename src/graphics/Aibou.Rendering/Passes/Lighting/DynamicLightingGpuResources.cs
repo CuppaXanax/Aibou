@@ -845,6 +845,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             _device.DestroyTexture(_continuations);
             _continuations = RhiTextureHandle.Invalid;
         }
+        _queueState = RhiResourceState.Common;
         for (int i = 0; i < HistoryBufferCount; i++)
         {
             if (_filter[i].IsValid)
@@ -864,6 +865,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             }
 
             _historyStates[i] = RhiResourceState.Common;
+            _filterStates[i] = RhiResourceState.Common;
         }
         for (int i = 0; i < _hybridDenoise.Length; i++)
         {

@@ -70,9 +70,18 @@ internal static partial class PathTraversalModule
         }
 
         uint nodeIndex = 0u;
+        // Bound fallback traversal even if a stale escape link would otherwise cycle.
+        uint traversalLimit = Constants.TriangleCount > 0u
+            ? Min(Constants.BvhNodeCount, Constants.TriangleCount * 2u - 1u)
+            : 0u;
         float closestDistance = tMax;
-        while (nodeIndex < Constants.BvhNodeCount)
+        for (uint visitedNodes = 0u; visitedNodes < traversalLimit; visitedNodes++)
         {
+            if (nodeIndex >= Constants.BvhNodeCount)
+            {
+                break;
+            }
+
             uint nodeOffset = nodeIndex * 3u;
             Float4 boundsMinAndLeft = BvhNodes[nodeOffset];
             Float4 boundsMax = BvhNodes[nodeOffset + 1u];
