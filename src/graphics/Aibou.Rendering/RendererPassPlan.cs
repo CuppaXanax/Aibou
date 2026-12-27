@@ -87,7 +87,8 @@ internal sealed class RendererPassPlan
         {
             if (!target.IsHlsl || options.MsaaSampleCount != 1)
             {
-                throw new NotSupportedException("Deferred lighting requires a single-sample HLSL target.");
+                throw new NotSupportedException(
+                    "Deferred lighting requires a single-sample HLSL target with the seven-target G-buffer layout.");
             }
             flags |= RendererPassFlags.GBuffer | RendererPassFlags.DeferredLighting;
         }

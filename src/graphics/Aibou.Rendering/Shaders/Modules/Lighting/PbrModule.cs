@@ -103,17 +103,21 @@ internal static partial class PbrModule
         float metallic = Saturate(s.Metallic);
         float roughness = Clamp(s.Roughness, 0.04f, 1.0f);
         Float3 f0 = Lerp(new Float3(0.04f), s.BaseColor, metallic);
-        Float3 response = EvaluatePbrLight(n, v, l, s.BaseColor, metallic, roughness);
+        Float3 response = new Float3(0.0f);
         if (ShaderDefines.IsDefined("AIBOU_STANDARD_PBR"))
         {
-            directColor = response * (frameConst.LightColor.xyz * frameConst.LightColor.w) * shadowFactor;
             if (ShaderDefines.IsDefined("AIBOU_DEFERRED"))
             {
                 if (!ShaderDefines.IsDefined("AIBOU_LIGHT_EVALUATOR"))
                 {
                     directColor = new Float3(0.0f);
+                    indirectColor = new Float3(0.0f);
+                    return;
                 }
             }
+
+            response = EvaluatePbrLight(n, v, l, s.BaseColor, metallic, roughness);
+            directColor = response * (frameConst.LightColor.xyz * frameConst.LightColor.w) * shadowFactor;
             indirectColor = new Float3(0.0f);
             if (!ShaderDefines.IsDefined("AIBOU_SUNLIGHT_ONLY"))
             {
@@ -133,6 +137,7 @@ internal static partial class PbrModule
         }
         else
         {
+            response = EvaluatePbrLight(n, v, l, s.BaseColor, metallic, roughness);
             ShadeExtendedPbr(s, worldPos, tangent, uv, uv2, objectIndex, v, l, shadowFactor,
                 n, nDotV, metallic, roughness, f0, response, out directColor, out indirectColor);
         }

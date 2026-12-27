@@ -76,6 +76,7 @@ public static class RendererBuiltInShaderRequests
         if (plan.Contains(RendererPassFlags.DeferredLighting))
         {
             requests.AddRange(DeferredLighting(target));
+            requests.AddRange(DeferredLighting(target, simplePoints: true));
         }
         if (plan.Contains(RendererPassFlags.ClusterLightCull))
         {
@@ -284,8 +285,24 @@ public static class RendererBuiltInShaderRequests
     }
 
     internal static ShaderCompileRequest[] DeferredLighting(RhiShaderTarget target) =>
-        Pair(BuiltIn.DeferredLightingShader.Module, BuiltIn.DeferredLightingShader.Entries.DeferredVS,
-            BuiltIn.DeferredLightingShader.Entries.DeferredPS, target, "AibouDeferred", null, null);
+        DeferredLighting(target, simplePoints: false);
+
+    internal static ShaderCompileRequest[] DeferredLighting(RhiShaderTarget target, bool simplePoints)
+    {
+        IReadOnlyDictionary<string, string>? defines = simplePoints
+            ? new Dictionary<string, string>(StringComparer.Ordinal) { ["AIBOU_SIMPLE_POINTS"] = "1" }
+            : null;
+        string name = simplePoints ? "AibouDeferredSimplePoints" : "AibouDeferred";
+        var module = BuiltIn.DeferredLightingShader.Module;
+        var vs = module.CreateShaderCompileRequest(target,
+            BuiltIn.DeferredLightingShader.Entries.DeferredVS, name + "VS", defines);
+        var ps = module.CreateShaderCompileRequest(target,
+            BuiltIn.DeferredLightingShader.Entries.DeferredPS, name + "PS", defines);
+        return [
+            GeneratedShaderModuleCompilation.ApplySourceProviders(module, target, vs, null, null),
+            GeneratedShaderModuleCompilation.ApplySourceProviders(module, target, ps, null, null)
+        ];
+    }
 
     internal static ShaderCompileRequest[] Pair(
         GeneratedShaderModule module,

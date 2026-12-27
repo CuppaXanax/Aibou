@@ -254,19 +254,46 @@ public sealed class MaterialShaderE2ETests
     }
 
     [Fact]
-    public void DeferredGBufferLightingMatchesForwardPbr()
+    public void DeferredGBufferMultiLightLightingMatchesForwardPbr()
     {
         static (byte R, byte G, byte B, byte A) Render(RenderStrategy strategy, float intensity)
         {
-            using var host = CreateWarpHost(o => o.Strategy = strategy);
+            using var host = CreateWarpHost(o =>
+            {
+                o.Strategy = strategy;
+                o.EnableSky = true;
+                o.EnableProbeGi = true;
+                o.EnableClusteredLighting = true;
+                o.EnableSsao = true;
+                o.MaxShadowedSpotLights = 1;
+                o.MaxShadowedAreaLights = 1;
+            });
             host.Start();
             var content = host.Services.GetRequiredService<ContentManager>();
             var renderer = host.Services.GetRequiredService<RendererSubsystem>();
             renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
             renderer.Scene.SunLight = new DirectionalLight
             {
-                Direction = -Vector3.UnitZ, Color = Vector3.One, Intensity = intensity, CastsShadows = false
+                Direction = -Vector3.UnitZ, Color = Vector3.One, Intensity = intensity, CastsShadows = true
             };
+            renderer.Scene.Sky.SkyIntensity = 0.2f;
+            renderer.Scene.Sky.IblIntensity = 0.3f;
+            renderer.Scene.PointLights[0] = PointLight.Create(
+                new Vector3(-0.65f, -0.5f, 1.1f), 5f, new Vector3(1f, 0.7f, 0.5f), 1.2f);
+            renderer.Scene.PointLightCount = 1;
+            SpotLight spot = SpotLight.Create(
+                new Vector3(0.65f, 0.4f, 1.2f), -Vector3.UnitZ, 5f, 0.25f, 0.5f,
+                new Vector3(0.5f, 0.7f, 1f), 0.8f);
+            spot.CastShadows = true;
+            renderer.Scene.SpotLights[0] = spot;
+            renderer.Scene.SpotLightCount = 1;
+            AreaLight area = AreaLight.CreateRectangle(
+                new Vector3(0f, 0.7f, 1.4f),
+                Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI),
+                1.2f, 0.8f, 5f, 4f, new Vector3(0.7f, 0.8f, 1f), sampleCount: 1);
+            area.CastShadows = true;
+            renderer.Scene.AreaLights[0] = area;
+            renderer.Scene.AreaLightCount = 1;
             renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(2f, 2f)),
                 content.RegisterMaterial(new AibouMaterial
                 {
@@ -284,7 +311,7 @@ public sealed class MaterialShaderE2ETests
             return Pixel(ReadBackbuffer(host, out uint width, out _), width, 64, 64);
         }
 
-        var forward = Render(RenderStrategy.Hybrid, 1.5f);
+        var forward = Render(RenderStrategy.Forward, 1.5f);
         var deferred = Render(RenderStrategy.Deferred, 1.5f);
         var dark = Render(RenderStrategy.Deferred, 0f);
         Assert.True(deferred.R > dark.R + 10);

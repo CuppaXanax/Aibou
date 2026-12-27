@@ -15,7 +15,7 @@ using Aibou.Rhi;
 namespace Aibou.Rendering.Passes;
 
 /// <summary>
-/// Renders lit scene geometry into four render targets (direct HDR color, motion vectors, indirect lighting, and world normal/linear depth) and draws the physical sky background during <see cref="RenderPassStage.Geometry"/>.
+/// Renders scene geometry into the forward scene targets and, for deferred strategy, three compact material targets consumed by the fullscreen lighting pass. Also draws the physical sky background during <see cref="RenderPassStage.Geometry"/>.
 /// </summary>
 internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUav = false) : IRenderPass, IManagedPipelinePass, IAsyncComputeJoinPass
 {
