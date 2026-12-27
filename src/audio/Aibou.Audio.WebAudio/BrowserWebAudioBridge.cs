@@ -69,6 +69,26 @@ public sealed partial class BrowserWebAudioBridge : IWebAudioBridge
     /// <inheritdoc />
     public void ShutdownAudio() => JsShutdownAudio();
 
+    /// <inheritdoc />
+    public int CreatePcmStream(int sampleRate, int channels, int bufferSamples) =>
+        JsCreatePcmStream(sampleRate, channels, bufferSamples);
+
+    /// <inheritdoc />
+    public int SubmitPcmStream(int streamId, float[] interleavedFloat32) =>
+        JsSubmitPcmStream(streamId, interleavedFloat32);
+
+    /// <inheritdoc />
+    public int GetPcmStreamQueuedSamples(int streamId) => JsGetPcmStreamQueuedSamples(streamId);
+
+    /// <inheritdoc />
+    public void SetPcmStreamVolume(int streamId, float volume) => JsSetPcmStreamVolume(streamId, volume);
+
+    /// <inheritdoc />
+    public void ResetPcmStream(int streamId) => JsResetPcmStream(streamId);
+
+    /// <inheritdoc />
+    public void DestroyPcmStream(int streamId) => JsDestroyPcmStream(streamId);
+
     [JSImport("initAudio", "aibouAudio")]
     private static partial void JsInitAudio();
 
@@ -107,4 +127,22 @@ public sealed partial class BrowserWebAudioBridge : IWebAudioBridge
 
     [JSImport("shutdownAudio", "aibouAudio")]
     private static partial void JsShutdownAudio();
+
+    [JSImport("createPcmStream", "aibouAudio")]
+    private static partial int JsCreatePcmStream(int sampleRate, int channels, int bufferSamples);
+
+    [JSImport("submitPcmStream", "aibouAudio")]
+    private static partial int JsSubmitPcmStream(int streamId, [JSMarshalAs<JSType.Array<JSType.Number>>] float[] interleavedFloat32);
+
+    [JSImport("getPcmStreamQueuedSamples", "aibouAudio")]
+    private static partial int JsGetPcmStreamQueuedSamples(int streamId);
+
+    [JSImport("setPcmStreamVolume", "aibouAudio")]
+    private static partial void JsSetPcmStreamVolume(int streamId, float volume);
+
+    [JSImport("resetPcmStream", "aibouAudio")]
+    private static partial void JsResetPcmStream(int streamId);
+
+    [JSImport("destroyPcmStream", "aibouAudio")]
+    private static partial void JsDestroyPcmStream(int streamId);
 }

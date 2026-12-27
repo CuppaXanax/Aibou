@@ -1,6 +1,7 @@
 #nullable enable
 Aibou.Audio.XAudio2.XAudio2HostExtensions
 Aibou.Audio.XAudio2.XAudio2Device
+Aibou.Audio.XAudio2.XAudio2Device.CreatePcmStream(int sampleRate, int channels, int bufferSamples) -> Aibou.Audio.IPcmAudioStream!
 Aibou.Audio.XAudio2.XAudio2Device.ActiveVoiceCount.get -> int
 Aibou.Audio.XAudio2.XAudio2Device.Dispose() -> void
 Aibou.Audio.XAudio2.XAudio2Device.ExecutionOrder.get -> int

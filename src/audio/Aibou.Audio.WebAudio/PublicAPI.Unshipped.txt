@@ -1,5 +1,11 @@
 #nullable enable
 Aibou.Audio.WebAudio.BrowserWebAudioBridge
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.CreatePcmStream(int sampleRate, int channels, int bufferSamples) -> int
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.SubmitPcmStream(int streamId, float[]! interleavedFloat32) -> int
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.GetPcmStreamQueuedSamples(int streamId) -> int
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.SetPcmStreamVolume(int streamId, float volume) -> void
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.ResetPcmStream(int streamId) -> void
+Aibou.Audio.WebAudio.BrowserWebAudioBridge.DestroyPcmStream(int streamId) -> void
 Aibou.Audio.WebAudio.BrowserWebAudioBridge.UnloadSound(int soundId) -> void
 Aibou.Audio.WebAudio.BrowserWebAudioBridge.BrowserWebAudioBridge() -> void
 Aibou.Audio.WebAudio.BrowserWebAudioBridge.InitAudio() -> void
@@ -11,6 +17,12 @@ Aibou.Audio.WebAudio.BrowserWebAudioBridge.SetVoicePosition(int slot, float x, f
 Aibou.Audio.WebAudio.BrowserWebAudioBridge.ShutdownAudio() -> void
 Aibou.Audio.WebAudio.BrowserWebAudioBridge.StopVoice(int slot) -> void
 Aibou.Audio.WebAudio.IWebAudioBridge
+Aibou.Audio.WebAudio.IWebAudioBridge.CreatePcmStream(int sampleRate, int channels, int bufferSamples) -> int
+Aibou.Audio.WebAudio.IWebAudioBridge.SubmitPcmStream(int streamId, float[]! interleavedFloat32) -> int
+Aibou.Audio.WebAudio.IWebAudioBridge.GetPcmStreamQueuedSamples(int streamId) -> int
+Aibou.Audio.WebAudio.IWebAudioBridge.SetPcmStreamVolume(int streamId, float volume) -> void
+Aibou.Audio.WebAudio.IWebAudioBridge.ResetPcmStream(int streamId) -> void
+Aibou.Audio.WebAudio.IWebAudioBridge.DestroyPcmStream(int streamId) -> void
 Aibou.Audio.WebAudio.IWebAudioBridge.UnloadSound(int soundId) -> void
 Aibou.Audio.WebAudio.IWebAudioBridge.InitAudio() -> void
 Aibou.Audio.WebAudio.IWebAudioBridge.LoadSound(int soundId, int sampleRate, int channels, float[]! interleavedFloat32) -> void
@@ -32,6 +44,7 @@ Aibou.Audio.WebAudio.NullWebAudioBridge.SetVoicePosition(int slot, float x, floa
 Aibou.Audio.WebAudio.NullWebAudioBridge.ShutdownAudio() -> void
 Aibou.Audio.WebAudio.NullWebAudioBridge.StopVoice(int slot) -> void
 Aibou.Audio.WebAudio.WebAudioDevice
+Aibou.Audio.WebAudio.WebAudioDevice.CreatePcmStream(int sampleRate, int channels, int bufferSamples) -> Aibou.Audio.IPcmAudioStream!
 Aibou.Audio.WebAudio.WebAudioDevice.ActiveVoiceCount.get -> int
 Aibou.Audio.WebAudio.WebAudioDevice.Dispose() -> void
 Aibou.Audio.WebAudio.WebAudioDevice.ExecutionOrder.get -> int

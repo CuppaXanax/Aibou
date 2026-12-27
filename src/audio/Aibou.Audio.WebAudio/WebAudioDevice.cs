@@ -13,6 +13,7 @@ public sealed class WebAudioDevice : IAudioDevice
     private readonly AudioVoicePool _voices;
     private readonly List<double?> _soundDurations = [];
     private readonly double[] _slotEndTimes;
+    private readonly List<WebPcmStream> _pcmStreams = [];
     private double _elapsedSeconds;
     private int _soundCount;
     private float _masterVolume = 1.0f;
@@ -160,6 +161,20 @@ public sealed class WebAudioDevice : IAudioDevice
     }
 
     /// <inheritdoc />
+    public IPcmAudioStream CreatePcmStream(int sampleRate, int channels, int bufferSamples)
+    {
+        if (sampleRate <= 0 || channels is < 1 or > 8 || bufferSamples < channels)
+        {
+            throw new ArgumentOutOfRangeException(nameof(bufferSamples));
+        }
+
+        int streamId = _bridge.CreatePcmStream(sampleRate, channels, bufferSamples);
+        var stream = new WebPcmStream(this, _bridge, streamId, sampleRate, channels, bufferSamples);
+        _pcmStreams.Add(stream);
+        return stream;
+    }
+
+    /// <inheritdoc />
     public void Stop(VoiceHandle voice)
     {
         if (_voices.Release(voice, out int slotIndex))
@@ -211,9 +226,104 @@ public sealed class WebAudioDevice : IAudioDevice
     {
         Array.Clear(_slotEndTimes);
         _voices.ReleaseAll();
+        foreach (WebPcmStream stream in _pcmStreams.ToArray())
+        {
+            stream.Reset();
+        }
         _bridge.ShutdownAudio();
     }
 
     /// <inheritdoc />
-    public void Dispose() => Shutdown();
+    public void Dispose()
+    {
+        foreach (WebPcmStream stream in _pcmStreams.ToArray())
+        {
+            stream.Dispose();
+        }
+        Shutdown();
+    }
+
+    private sealed class WebPcmStream : IPcmAudioStream
+    {
+        private readonly WebAudioDevice _device;
+        private readonly IWebAudioBridge _bridge;
+        private readonly int _streamId;
+        private readonly int _capacity;
+        private bool _disposed;
+        private float _volume = 1f;
+
+        public int SampleRate { get; }
+        public int Channels { get; }
+        public int QueuedSamples => _disposed ? 0 : _bridge.GetPcmStreamQueuedSamples(_streamId);
+        public float Volume
+        {
+            get => _volume;
+            set
+            {
+                _volume = Math.Clamp(value, 0f, 4f);
+                if (!_disposed)
+                {
+                    _bridge.SetPcmStreamVolume(_streamId, _volume);
+                }
+            }
+        }
+
+        public WebPcmStream(WebAudioDevice device, IWebAudioBridge bridge, int streamId, int sampleRate, int channels, int bufferSamples)
+        {
+            _device = device;
+            _bridge = bridge;
+            _streamId = streamId;
+            SampleRate = sampleRate;
+            Channels = channels;
+            _capacity = bufferSamples - bufferSamples % channels;
+        }
+
+        public int SubmitSamples(ReadOnlySpan<float> interleaved)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            int count = GetAcceptedCount(interleaved.Length);
+            return count == 0 ? 0 : _bridge.SubmitPcmStream(_streamId, interleaved[..count].ToArray());
+        }
+
+        public int SubmitSamples(ReadOnlySpan<short> interleaved)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            int count = GetAcceptedCount(interleaved.Length);
+            if (count == 0)
+            {
+                return 0;
+            }
+
+            float[] samples = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                samples[i] = interleaved[i] / 32768f;
+            }
+            return _bridge.SubmitPcmStream(_streamId, samples);
+        }
+
+        private int GetAcceptedCount(int sampleCount)
+        {
+            int available = Math.Max(0, _capacity - QueuedSamples);
+            available -= available % Channels;
+            return Math.Min(sampleCount - sampleCount % Channels, available);
+        }
+
+        public void Reset()
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _bridge.ResetPcmStream(_streamId);
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _disposed = true;
+            _bridge.DestroyPcmStream(_streamId);
+            _device._pcmStreams.Remove(this);
+        }
+    }
 }

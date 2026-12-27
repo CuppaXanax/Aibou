@@ -59,4 +59,22 @@ public interface IWebAudioBridge
     /// Stops all active voices and releases decoded sound buffers.
     /// </summary>
     void ShutdownAudio();
+
+    /// <summary>Creates a bounded scheduled PCM stream, returning its bridge identifier.</summary>
+    int CreatePcmStream(int sampleRate, int channels, int bufferSamples) => 0;
+
+    /// <summary>Schedules interleaved float PCM samples and returns the number accepted.</summary>
+    int SubmitPcmStream(int streamId, float[] interleavedFloat32) => 0;
+
+    /// <summary>Gets the current queued interleaved sample count.</summary>
+    int GetPcmStreamQueuedSamples(int streamId) => 0;
+
+    /// <summary>Sets a PCM stream's output gain.</summary>
+    void SetPcmStreamVolume(int streamId, float volume) { }
+
+    /// <summary>Stops and clears a PCM stream.</summary>
+    void ResetPcmStream(int streamId) { }
+
+    /// <summary>Destroys a PCM stream.</summary>
+    void DestroyPcmStream(int streamId) { }
 }

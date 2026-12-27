@@ -108,7 +108,8 @@ internal static class Program
         {
             Console.WriteLine($"{i + 1}: {carts[i].Title} (type {carts[i].Type:X2})");
         }
-        using var desk = new PocketDesk(services, [.. carts], args.Contains("--purple"));
+        using var desk = new PocketDesk(services, [.. carts], args.Contains("--purple"),
+            starts => new JoltCartPhysics(services, starts));
         try
         {
             if (benchmark)

@@ -12,10 +12,8 @@ public sealed class DeskAudio : IDisposable
     private readonly IAudioDevice _audio;
     private readonly SoundHandle _tap;
     private readonly SoundHandle _latch;
-    private readonly byte[][] _buffers = new byte[4][];
-    private readonly SoundHandle[] _sounds = new SoundHandle[4];
-    private readonly VoiceHandle[] _voices = new VoiceHandle[4];
-    private int _slot;
+    private readonly IPcmAudioStream _stream;
+    private readonly float[] _samples = new float[BlockSamples];
     private int _offset;
     private float _dc;
     private bool _disposed;
@@ -25,13 +23,8 @@ public sealed class DeskAudio : IDisposable
         _audio = services.GetRequiredService<IAudioDevice>();
         _tap = _audio.LoadPcmSound(MakeClick(false));
         _latch = _audio.LoadPcmSound(MakeClick(true));
-        // Aibou's Windows backend pins PCM at load time. Reuse those buffers
-        // rather than allocating a new sound handle for every emulator frame.
-        for (int i = 0; i < _buffers.Length; i++)
-        {
-            _buffers[i] = new byte[BlockSamples * 2];
-            _sounds[i] = _audio.LoadPcmSound(new Wav16PcmData(Rate, 1, _buffers[i]));
-        }
+        _stream = _audio.CreatePcmStream(Rate, 1, BlockSamples * 4);
+        _stream.Volume = .65f;
     }
 
     public void Click(bool heavy)
@@ -42,14 +35,7 @@ public sealed class DeskAudio : IDisposable
 
     public void StopStream()
     {
-        for (int i = 0; i < _voices.Length; i++)
-        {
-            if (_voices[i].IsValid)
-            {
-                _audio.Stop(_voices[i]);
-                _voices[i] = default;
-            }
-        }
+        _stream.Reset();
         _offset = 0;
         _dc = 0;
     }
@@ -59,22 +45,16 @@ public sealed class DeskAudio : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         foreach (float sample in mono44100)
         {
-            if (_offset == 0 && _voices[_slot].IsValid)
-            {
-                _audio.Stop(_voices[_slot]);
-            }
-
             float value = float.IsFinite(sample) ? Math.Clamp(sample, -1f, 1f) : 0;
             _dc += .002f * (value - _dc);
             int edge = Math.Min(_offset, BlockSamples - 1 - _offset);
-            Write(_buffers[_slot], _offset++, (value - _dc) * Math.Min(1f, edge / 24f));
+            _samples[_offset++] = (value - _dc) * Math.Min(1f, edge / 24f);
             if (_offset < BlockSamples)
             {
                 continue;
             }
 
-            _voices[_slot] = _audio.Play(_sounds[_slot], new AudioPlayParams(Volume: .65f));
-            _slot = (_slot + 1) % _buffers.Length;
+            _stream.SubmitSamples(_samples);
             _offset = 0;
         }
     }
@@ -113,11 +93,7 @@ public sealed class DeskAudio : IDisposable
         StopStream();
         _audio.UnloadSound(_tap);
         _audio.UnloadSound(_latch);
-        foreach (SoundHandle sound in _sounds)
-        {
-            _audio.UnloadSound(sound);
-        }
-
+        _stream.Dispose();
         _disposed = true;
     }
 }

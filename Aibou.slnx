@@ -104,6 +104,7 @@
     <Project Path="demos/Aibou.HeadLab/Aibou.HeadLab.csproj" />
     <Project Path="demos/Aibou.Playground/Aibou.Playground.csproj" />
     <Project Path="demos/Aibou.PocketDesk/Aibou.PocketDesk.csproj" />
+    <Project Path="demos/Aibou.PocketDesk.Web/Aibou.PocketDesk.Web.csproj" />
     <Project Path="demos/Aibou.PrismFilm/Aibou.PrismFilm.csproj" />
     <Project Path="demos/Aibou.RendererShowcase/Aibou.RendererShowcase.csproj" />
     <Project Path="demos/Bellhop/Bellhop.csproj" />

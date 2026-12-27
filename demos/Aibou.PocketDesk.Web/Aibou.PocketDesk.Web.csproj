@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <WasmMainJSPath>wwwroot/main.js</WasmMainJSPath>
+    <WasmEnableSIMD>true</WasmEnableSIMD>
+    <WasmEnableThreads>true</WasmEnableThreads>
+    <WasmAllowUndefinedSymbols Condition="'$(IsPublishing)' != 'true'">true</WasmAllowUndefinedSymbols>
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+  </PropertyGroup>
+
+  <Import Project="..\..\tools\_build\Aibou.Source.props" />
+  <ItemGroup>
+    <Compile Include="..\Aibou.PocketDesk\**\*.cs"
+             Exclude="..\Aibou.PocketDesk\Program.cs;..\Aibou.PocketDesk\Hardware\JoltCartPhysics.cs;..\Aibou.PocketDesk\Games\**\*.cs;..\Aibou.PocketDesk\obj\**\*.cs;..\Aibou.PocketDesk\bin\**\*.cs"
+             Link="PocketDesk\%(RecursiveDir)%(Filename)%(Extension)" />
+    <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.RHI.WebGpu\Aibou.RHI.WebGpu.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\platforms\Aibou.Platform.Web\Aibou.Platform.Web.csproj" />
+    <ProjectReference Include="..\..\src\audio\Aibou.Audio.WebAudio\Aibou.Audio.WebAudio.csproj" />
+    <ProjectReference Include="..\..\src\ui\Aibou.UI\Aibou.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\Aibou.PocketDesk\Content\Cartridges\*.gb;..\Aibou.PocketDesk\Content\Cartridges\*.gbc"
+             Link="wwwroot\Cartridges\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="..\Aibou.PocketDesk\Emulation\DNMG\LICENSE;..\Aibou.PocketDesk\Emulation\DNMG\NOTICE.txt"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="..\..\tools\_build\Aibou.Source.targets" />
+</Project>
