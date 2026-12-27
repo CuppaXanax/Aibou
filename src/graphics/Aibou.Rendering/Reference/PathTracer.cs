@@ -121,7 +121,8 @@ public sealed class PathTracer : IDisposable
             RaySegment ray = Generate(i, sample, out uint pathSeed);
             if (_cpu is not null)
             {
-                film.AddSample(i, _cpu.Trace(in ray, pathSeed, _maxBounces));
+                Vector3 radiance = _cpu.Trace(in ray, pathSeed, _maxBounces, 0, 0, 0, out PathLayers layers);
+                film.AddSample(i, radiance, layers);
             }
             else
             {
@@ -199,6 +200,8 @@ public sealed class PathTracer : IDisposable
                     sum.LightGroup += (layer.LightGroup - sum.LightGroup) * weight;
                     sum.Albedo += (layer.Albedo - sum.Albedo) * weight;
                     sum.Normal += (layer.Normal - sum.Normal) * weight;
+                    sum.Direct += (layer.Direct - sum.Direct) * weight;
+                    sum.Indirect += (layer.Indirect - sum.Indirect) * weight;
                     sum.Depth += (layer.Depth - sum.Depth) * weight;
                     sum.Mask += (layer.Mask - sum.Mask) * weight;
                 }

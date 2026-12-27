@@ -98,6 +98,35 @@ public sealed class PathTracerTests
     }
 
     [Fact]
+    public void ProgressiveFilmAccumulatesAndResumesDenoiserAovs()
+    {
+        using var tracer = new PathTracer(CreateScene(2f), new PathCamera(CameraState.CreateDefault(8, 8)), 8, 8);
+        PathFilm film = tracer.CreateFilm();
+        for (int i = 0; i < 5; i++)
+        {
+            tracer.RenderSample(film);
+        }
+
+        Assert.Contains(film.Depth.ToArray(), depth => depth > 0f);
+        Assert.Contains(film.WorldNormal.ToArray(), normal => normal.LengthSquared() > 0.5f);
+        Assert.Contains(film.Direct.ToArray(), direct => direct.X > 0f);
+        for (int i = 0; i < film.Pixels.Length; i++)
+        {
+            Assert.InRange(Vector3.Distance(film.Pixels[i], film.Direct[i] + film.Indirect[i]), 0f, 1e-5f);
+        }
+
+        using var checkpoint = new MemoryStream();
+        film.Save(checkpoint);
+        checkpoint.Position = 0;
+        PathFilm resumed = PathFilm.Load(checkpoint, film.Fingerprint);
+        Assert.True(film.Albedo.SequenceEqual(resumed.Albedo));
+        Assert.True(film.WorldNormal.SequenceEqual(resumed.WorldNormal));
+        Assert.True(film.Direct.SequenceEqual(resumed.Direct));
+        Assert.True(film.Indirect.SequenceEqual(resumed.Indirect));
+        Assert.True(film.Depth.SequenceEqual(resumed.Depth));
+    }
+
+    [Fact]
     public void ShaderArchiveRequiresExplicitHardwareProfile()
     {
         var options = new RendererOptions { UseDefault3DPasses = false };

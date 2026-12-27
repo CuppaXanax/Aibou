@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Numerics;
+using System.Security.Cryptography;
 using Aibou.Rendering.Reference;
 using Xunit;
 
@@ -64,6 +66,33 @@ public sealed class PathFilmTests
         Assert.Equal(
             original.NeedsSample(0, 1, 20, 0.01f, 0.001f),
             resumed.NeedsSample(0, 1, 20, 0.01f, 0.001f));
+    }
+
+    [Fact]
+    public void SaveLoad_PreservesAovsAndReadsVersionOneCheckpoints()
+    {
+        const ulong fingerprint = 0x1020304050607080;
+        var film = new PathFilm(1, 1, fingerprint);
+        var layers = new PathLayers
+        {
+            Albedo = new Vector3(0.2f, 0.4f, 0.6f),
+            Normal = Vector3.UnitY,
+            Direct = new Vector3(1f, 2f, 3f),
+            Indirect = new Vector3(4f, 5f, 6f),
+            Depth = 7f
+        };
+        film.AddSample(0, new Vector3(5f, 7f, 9f), layers);
+        PathFilm resumed = Load(Save(film), fingerprint);
+        Assert.Equal(layers.Albedo, resumed.Albedo[0]);
+        Assert.Equal(layers.Normal, resumed.WorldNormal[0]);
+        Assert.Equal(layers.Direct, resumed.Direct[0]);
+        Assert.Equal(layers.Indirect, resumed.Indirect[0]);
+        Assert.Equal(layers.Depth, resumed.Depth[0]);
+
+        PathFilm legacy = Load(CreateVersionOneFilm(fingerprint), fingerprint);
+        Assert.Equal(new Vector3(1f, 2f, 3f), legacy.Pixels[0]);
+        Assert.Equal(Vector3.Zero, legacy.Albedo[0]);
+        Assert.Equal(Vector3.Zero, legacy.Direct[0]);
     }
 
     [Fact]
@@ -161,5 +190,22 @@ public sealed class PathFilmTests
     {
         using var stream = new MemoryStream(bytes, writable: false);
         return PathFilm.Load(stream, fingerprint);
+    }
+
+    private static byte[] CreateVersionOneFilm(ulong fingerprint)
+    {
+        byte[] header = new byte[28];
+        "AIBFILM1"u8.CopyTo(header);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(8), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(12), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(16), 1);
+        BinaryPrimitives.WriteUInt64LittleEndian(header.AsSpan(20), fingerprint);
+        byte[] record = new byte[36];
+        BinaryPrimitives.WriteInt32LittleEndian(record, 1);
+        BinaryPrimitives.WriteInt64LittleEndian(record.AsSpan(4), BitConverter.DoubleToInt64Bits(1d));
+        BinaryPrimitives.WriteInt64LittleEndian(record.AsSpan(12), BitConverter.DoubleToInt64Bits(2d));
+        BinaryPrimitives.WriteInt64LittleEndian(record.AsSpan(20), BitConverter.DoubleToInt64Bits(3d));
+        byte[] digest = SHA256.HashData([.. header, .. record]);
+        return [.. header, .. record, .. digest];
     }
 }

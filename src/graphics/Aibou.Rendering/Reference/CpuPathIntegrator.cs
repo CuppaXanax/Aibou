@@ -42,7 +42,16 @@ internal sealed class CpuPathIntegrator : IDisposable
         {
             if (!_rays.Trace(in ray, CoverageSeed(seed, bounce, 0), out RayHit hit))
             {
-                radiance += throughput * _scene.Environment;
+                Vector3 environment = throughput * _scene.Environment;
+                radiance += environment;
+                if (bounce == 0)
+                {
+                    layers.Direct += environment;
+                }
+                else
+                {
+                    layers.Indirect += environment;
+                }
                 break;
             }
 
@@ -77,6 +86,14 @@ internal sealed class CpuPathIntegrator : IDisposable
 
                 Vector3 emitted = throughput * material.Emission * misWeight;
                 radiance += emitted;
+                if (bounce == 0)
+                {
+                    layers.Direct += emitted;
+                }
+                else
+                {
+                    layers.Indirect += emitted;
+                }
                 if (material.MaterialId == lightMaterial)
                 {
                     layers.LightGroup += emitted;
@@ -109,7 +126,9 @@ internal sealed class CpuPathIntegrator : IDisposable
                     u,
                     w,
                     CoverageSeed(seed, bounce, 1),
-                    bounce + 1 == maxBounces);
+                    bounce + 1 == maxBounces,
+                    bounce == 0,
+                    ref layers);
             }
 
             if (bounce + 1 == maxBounces)
@@ -186,7 +205,9 @@ internal sealed class CpuPathIntegrator : IDisposable
         float u,
         float w,
         uint coverageSeed,
-        bool finalBounce)
+        bool finalBounce,
+        bool primaryBounce,
+        ref PathLayers layers)
     {
         int emitterSlot = Math.Min((int)(select * emitters.Length), emitters.Length - 1);
         int emitterIndex = emitters[emitterSlot];
@@ -282,6 +303,14 @@ internal sealed class CpuPathIntegrator : IDisposable
         Vector3 brdf = new(bsdf.x, bsdf.y, bsdf.z);
         Vector3 direct = throughput * emission * brdf * (cosineSurface * misWeight / lightPdf);
         radiance += direct;
+        if (primaryBounce)
+        {
+            layers.Direct += direct;
+        }
+        else
+        {
+            layers.Indirect += direct;
+        }
         if (emitter.Surface.MaterialId == lightMaterial)
         {
             group += direct;
