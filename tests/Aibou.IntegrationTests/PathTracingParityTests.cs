@@ -72,6 +72,62 @@ public sealed class PathTracingParityTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void D3D12PathTracer_ReadsBackDenoiserAovs()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("D3D12 path-tracing AOV validation requires Windows.");
+        }
+
+        D3D12RhiDevice device;
+        try
+        {
+            device = new D3D12RhiDevice(new D3D12RhiOptions
+            {
+                InitialWidth = Width,
+                InitialHeight = Height
+            });
+        }
+        catch (Exception exception)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"D3D12 device is unavailable: {exception.Message}");
+        }
+
+        using (device)
+        {
+            if (device.Capabilities.IsSoftwareAdapter || !device.Capabilities.SupportsRayTracing)
+            {
+                throw Xunit.Sdk.SkipException.ForSkip("D3D12 hardware inline ray queries are unavailable.");
+            }
+
+            IShaderCompiler compiler;
+            try
+            {
+                compiler = new DxcShaderCompiler();
+            }
+            catch (Exception exception)
+            {
+                throw Xunit.Sdk.SkipException.ForSkip($"D3D12 DXC compiler is unavailable: {exception.Message}");
+            }
+
+            (PathScene scene, PathCamera camera) = CreateTestScene();
+            using var tracer = new PathTracer(device, compiler, scene, camera, Width, Height, maxBounces: 3, seed: Seed);
+            PathFilm film = tracer.CreateFilm();
+            Assert.Equal(Width * Height, tracer.RenderSample(film));
+            Assert.Contains(film.Depth.ToArray(), depth => depth > 0f);
+            Assert.Contains(film.WorldNormal.ToArray(), normal => normal.LengthSquared() > 0.5f);
+            Assert.Contains(film.Albedo.ToArray(), albedo => albedo.LengthSquared() > 0.01f);
+
+            for (int i = 0; i < film.Pixels.Length; i++)
+            {
+                Vector3 reconstructed = film.Direct[i] + film.Indirect[i];
+                float tolerance = 0.05f * MathF.Max(1f, film.Pixels[i].Length());
+                Assert.InRange(Vector3.Distance(film.Pixels[i], reconstructed), 0f, tolerance);
+            }
+        }
+    }
+
+    [Fact]
     public void VulkanPathTracer_MatchesCpuReferenceAndResumesDeterministically()
     {
         if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)

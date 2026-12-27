@@ -86,6 +86,10 @@ internal static partial class PathBindingsModule
     [ShaderBinding(0, 1, Register = 0)]
     internal static GpuRwStructuredBuffer<uint> RadianceCacheClaims;
 
+    [IfDefined("AIBOU_PATH_AOVS")]
+    [ShaderBinding(0, 2, Register = 1)]
+    internal static GpuRwStructuredBuffer<Float4> PathAovOutput;
+
     [ShaderBinding(3, 0, Space = 1)]
     internal static GpuBindlessArray<GpuTexture2D<Float4>> MaterialTextures;
 

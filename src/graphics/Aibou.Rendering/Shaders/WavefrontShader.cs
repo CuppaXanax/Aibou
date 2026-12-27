@@ -40,6 +40,7 @@ internal static partial class WavefrontShader
         Float3 origin;
         Float3 direction;
         Float3 throughput;
+        uint mediumMaterialOffset = 0u;
         if (wave == 0u)
         {
             if (Constants.MaxBounces > 1u)
@@ -110,14 +111,21 @@ internal static partial class WavefrontShader
                 return;
             }
             origin = queued.xyz;
-            direction = Result.Load(directionSlot).xyz;
+            Float4 queuedDirection = Result.Load(directionSlot);
+            direction = queuedDirection.xyz;
+            mediumMaterialOffset = AsUInt(queuedDirection.w);
             throughput = Result.Load(weightSlot).xyz;
             prior = HistoryColorOutput.Load(pixel);
             Result.Store(pixel, new Float4(0.0f));
         }
 
         RayQueryHit hit = TraceFirstVisibleHit(origin, direction, 0.0001f, CameraData[5u].w, seed, false);
-        Float3 sample = new Float3(0.0f);
+        if (mediumMaterialOffset != 0u)
+        {
+            throughput *= Exp(-Data[mediumMaterialOffset + 5u].xyz *
+                (hit.Hit ? hit.Distance : CameraData[5u].w));
+        }
+        Float3 sample = hit.Hit ? new Float3(0.0f) : Constants.Environment.xyz;
         Float4 selected = new Float4(0.0f);
         if (hit.Hit && hit.PrimitiveIndex < Constants.TriangleCount)
         {
@@ -129,19 +137,45 @@ internal static partial class WavefrontShader
             float b = hit.Barycentrics.x;
             float c = hit.Barycentrics.y;
             Float3 baseColor = Data[material].xyz * (Data[tri + 6u].xyz * (1.0f - b - c) + Data[tri + 7u].xyz * b + Data[tri + 8u].xyz * c);
-            float texture = Data[material + 4u].x;
-            if (texture > 0.5f)
+            Float4 textures = Data[material + 4u];
+            Float2 surfaceUv = TriangleUv(tri, hit.Barycentrics);
+            if (textures.x > 0.5f)
             {
-                baseColor *= DecodeAuthoredColor(SampleMaterialTexture(texture, TriangleUv(tri, hit.Barycentrics)).xyz);
+                baseColor *= DecodeAuthoredColor(SampleMaterialTexture(textures.x, surfaceUv).xyz);
             }
             sample = EmittedRadiance(tri, hit.Barycentrics);
             Float4 response = Data[material + 2u];
+            float metallic = response.x;
+            float roughness = response.y;
+            if (textures.z > 0.5f)
+            {
+                Float4 metalRough = SampleMaterialTexture(textures.z, surfaceUv);
+                metallic = Saturate(metallic * metalRough.z);
+                roughness = Clamp(roughness * metalRough.y, 0.04f, 1.0f);
+            }
+            Float4 packedCharacter = Data[material + 3u];
+            Float4 dielectricData = Data[material + 6u];
+            float transmission = dielectricData.x;
+            bool exitingMedium = mediumMaterialOffset == material;
+            float etaIncident = mediumMaterialOffset != 0u
+                ? Data[mediumMaterialOffset + 6u].y
+                : 1.0f;
+            float etaTransmitted = exitingMedium ? 1.0f : dielectricData.y;
+            if (textures.y > 0.5f)
+            {
+                Float3 facing = Dot(n, -direction) < 0.0f ? -n : n;
+                Float3 summedNormal = Data[tri + 3u].xyz + Data[tri + 4u].xyz + Data[tri + 5u].xyz;
+                n = FaceViewer(ApplyNormalMap(
+                    facing, summedNormal, Data[tri + 8u].w,
+                    SampleMaterialTexture(textures.y, surfaceUv).xyz, response.z), -direction);
+            }
             if (((uint)response.w & ModelMask) == UnlitModel)
             {
                 sample += baseColor;
             }
             else
             {
+                bool twoHemispheres = transmission > 0.0f || SheetProbability(packedCharacter, metallic) > 0.0f;
                 uint locals = Constants.PointCount + Constants.SpotCount;
                 uint count = locals + (CameraData[14u].w > 0.5f ? 1u : 0u);
                 uint offset = Constants.EmitterOffset + Constants.EmitterCount;
@@ -168,7 +202,8 @@ internal static partial class WavefrontShader
                     if (weight > 0.0f && chosen < locals)
                     {
                         sample += weight * SampleLocalLight(offset + chosen * LightStride, point + n * 0.0001f,
-                            n, -direction, baseColor, response.x, response.y, Data[material + 3u], false, seed,
+                            n, -direction, baseColor, metallic, roughness, packedCharacter,
+                            transmission, etaIncident, etaTransmitted, twoHemispheres, seed,
                             (uint)Data[material + 6u].z);
                     }
                     else if (weight > 0.0f)
@@ -182,15 +217,40 @@ internal static partial class WavefrontShader
                         }
                         if (visible)
                         {
-                            sample += weight * CameraData[15u].xyz * baseColor * (Max(Dot(n, sun), 0.0f) * 0.318309886f);
+                            Float4 sunBsdf = EvaluatePathBsdf(
+                                n, -direction, sun, baseColor, metallic, roughness, packedCharacter,
+                                transmission, etaIncident, etaTransmitted);
+                            float sunCosine = twoHemispheres
+                                ? Abs(Dot(n, sun))
+                                : Max(Dot(n, sun), 0.0f);
+                            sample += weight * CameraData[15u].xyz * sunBsdf.xyz * sunCosine;
                         }
                     }
                 }
-                Float3 nextWeight = throughput * Saturate(baseColor) * (1.0f - Saturate(response.x));
+                float select = Value(seed, 19u);
+                float sampleU = Value(seed, 20u);
+                float sampleV = Value(seed, 22u);
+                Float3 outgoing = SamplePathBsdf(
+                    n, -direction, baseColor, metallic, roughness, packedCharacter,
+                    transmission, etaIncident, etaTransmitted, select, sampleU, sampleV);
+                float outgoingDot = Dot(n, outgoing);
+                float outgoingCosine = twoHemispheres || transmission > 0.0f
+                    ? Abs(outgoingDot)
+                    : outgoingDot;
+                Float4 sampledBsdf = EvaluatePathBsdf(
+                    n, -direction, outgoing, baseColor, metallic, roughness, packedCharacter,
+                    transmission, etaIncident, etaTransmitted);
+                Float3 nextWeight = outgoingCosine > 0.0f && sampledBsdf.w > 1e-8f
+                    ? throughput * sampledBsdf.xyz * (outgoingCosine / sampledBsdf.w)
+                    : new Float3(0.0f);
                 if (wave + 1u < Constants.MaxBounces && Dot(nextWeight, nextWeight) > 0.000001f)
                 {
-                    Result.Store(pixel, new Float4(point + n * 0.0001f, 1.0f));
-                    Result.Store(directionSlot, new Float4(DiffuseDirection(n, Value(seed, 19u), Value(seed, 20u)), 0.0f));
+                    if (transmission > 0.0f && outgoingDot < 0.0f)
+                    {
+                        mediumMaterialOffset = exitingMedium ? 0u : material;
+                    }
+                    Result.Store(pixel, new Float4(point + n * (outgoingDot < 0.0f ? -0.0001f : 0.0001f), 1.0f));
+                    Result.Store(directionSlot, new Float4(outgoing, AsFloat(mediumMaterialOffset)));
                     Result.Store(weightSlot, new Float4(nextWeight, 0.0f));
                 }
             }

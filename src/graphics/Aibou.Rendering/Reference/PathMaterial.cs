@@ -14,6 +14,15 @@ public readonly record struct PathMaterial(
     /// <summary>Optional character/principled surface descriptor for physical skin, eye, hair, and fabric evaluation.</summary>
     public CharacterSurfaceTransportDescriptor? CharacterSurface { get; init; }
 
+    /// <summary>Gets the dielectric transmission weight; one selects a fully transmissive rough glass surface.</summary>
+    public float Transmission { get; init; }
+
+    /// <summary>Gets the refractive index of a closed dielectric surface.</summary>
+    public float IndexOfRefraction { get; init; } = 1.5f;
+
+    /// <summary>Gets the non-negative RGB Beer-Lambert absorption coefficient per metre.</summary>
+    public Vector3 Absorption { get; init; }
+
     /// <summary>Gets whether this response stands in for shading that path transport cannot evaluate.</summary>
     internal bool Approximate { get; init; }
     internal PathShadingModel Model { get; init; }

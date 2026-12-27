@@ -127,6 +127,32 @@ public sealed class PathTracerTests
     }
 
     [Fact]
+    public void CpuPathTracer_TransmitsThroughGlassAndAppliesBeerLambertAbsorption()
+    {
+        RayTriangle[] glassShell =
+        [
+            GlassPlane(0f, downward: false, primitive: 0),
+            GlassPlane(-1f, downward: true, primitive: 1)
+        ];
+        var glass = new PathMaterial(1, Vector3.One, Roughness: 0.04f)
+        {
+            Transmission = 1f,
+            IndexOfRefraction = 1.5f,
+            Absorption = new Vector3(2f, 1f, 0.2f)
+        };
+        var scene = new PathScene(glassShell, [glass], Vector3.One);
+        using var tracer = new PathTracer(scene, new PathCamera(CameraState.CreateDefault(4, 4)), 4, 4, maxBounces: 8);
+        PathFilm film = tracer.CreateFilm();
+        for (int i = 0; i < 64; i++)
+        {
+            tracer.RenderSample(film);
+        }
+
+        Vector3 average = film.Pixels[5];
+        Assert.True(average.X < average.Y && average.Y < average.Z, $"Expected Beer-Lambert tinting, got {average}.");
+    }
+
+    [Fact]
     public void ShaderArchiveRequiresExplicitHardwareProfile()
     {
         var options = new RendererOptions { UseDefault3DPasses = false };
@@ -153,5 +179,24 @@ public sealed class PathTracerTests
             new(new Vector3(x, y, 0), Vector3.UnitZ, Vector4.UnitX, Vector2.Zero, Vector4.One);
         var triangle = new RayTriangle(1, 0, Vertex(-1, -1), Vertex(1, -1), Vertex(0, 1), new RaySurface(1));
         return new PathScene([triangle], [new PathMaterial(1, Vector3.Zero, Emission: new Vector3(emission))], Vector3.Zero);
+    }
+
+    private static RayTriangle GlassPlane(float z, bool downward, uint primitive)
+    {
+        Vector3 normal = downward ? -Vector3.UnitZ : Vector3.UnitZ;
+        Vector3 a = new(-100f, -100f, z);
+        Vector3 b = new(100f, -100f, z);
+        Vector3 c = new(0f, 100f, z);
+        if (downward)
+        {
+            (b, c) = (c, b);
+        }
+        var tangent = new Vector4(Vector3.UnitX, 1f);
+        var triangle = new RayTriangle(1, primitive,
+            new RayVertex(a, normal, tangent, Vector2.Zero, Vector4.One),
+            new RayVertex(b, normal, tangent, Vector2.Zero, Vector4.One),
+            new RayVertex(c, normal, tangent, Vector2.Zero, Vector4.One),
+            new RaySurface(1, TwoSided: true));
+        return triangle;
     }
 }

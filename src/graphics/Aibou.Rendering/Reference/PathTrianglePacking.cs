@@ -69,8 +69,12 @@ internal static class PathTrianglePacking
         data[2] = new Vector4(material.Metallic, material.Roughness, material.NormalScale, model);
         data[3] = new Vector4(packedCharacter.x, packedCharacter.y, packedCharacter.z, packedCharacter.w);
         data[4] = textures;
-        data[5] = new Vector4(material.ShadeColor, indirectScale);
-        data[6] = new Vector4(material.ShadeShift, material.Toony, entry.LightLinkMask, 0f);
+        data[5] = material.Transmission > 0f
+            ? new Vector4(material.Absorption, indirectScale)
+            : new Vector4(material.ShadeColor, indirectScale);
+        data[6] = material.Transmission > 0f
+            ? new Vector4(material.Transmission, material.IndexOfRefraction, entry.LightLinkMask, 0f)
+            : new Vector4(material.ShadeShift, material.Toony, entry.LightLinkMask, 0f);
         data[7] = new Vector4(material.RimColor, material.RimPower);
     }
 

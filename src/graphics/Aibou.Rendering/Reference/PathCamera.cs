@@ -11,6 +11,9 @@ public readonly record struct PathCamera(
     float FocusDistance = 1f,
     Vector3 ShutterTranslation = default)
 {
+    /// <summary>Optional camera pose at shutter open. Projection and lens settings use <see cref="Camera"/>.</summary>
+    public CameraState? PreviousCamera { get; init; }
+
     /// <summary>Validates the camera pose, projection, lens, and shutter settings.</summary>
     public void Validate()
     {
@@ -52,11 +55,19 @@ public readonly record struct PathCamera(
             ? (float)Camera.ViewportWidth / Camera.ViewportHeight
             : 16f / 9f;
         _ = Camera.CreateProjectionMatrix(aspect);
+        if (PreviousCamera is { } previous)
+        {
+            ValidatePose(previous);
+            if (previous.ProjectionType != Camera.ProjectionType)
+            {
+                throw new ArgumentException("The shutter-open and shutter-close cameras must use the same projection type.", nameof(PreviousCamera));
+            }
+        }
     }
 
     /// <summary>
     /// Generates a ray for a pixel and normalized sub-pixel, lens, and shutter samples.
-    /// Pixel coordinates use a top-left origin; each sample coordinate must be in [0, 1).
+    /// Pixel coordinates use a top-left origin; jitter and lens coordinates are in [0, 1), and time is in [0, 1].
     /// </summary>
     public RaySegment Generate(
         int x,
@@ -92,14 +103,22 @@ public readonly record struct PathCamera(
         Vector3 forward = Vector3.Normalize(Camera.Target - Camera.Position);
         Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Camera.Up));
         Vector3 up = Vector3.Normalize(Vector3.Cross(right, forward));
+        CameraState previousCamera = PreviousCamera ?? Camera;
+        Vector3 previousForward = Vector3.Normalize(previousCamera.Target - previousCamera.Position);
+        Vector3 previousRight = Vector3.Normalize(Vector3.Cross(previousForward, previousCamera.Up));
+        Vector3 previousUp = Vector3.Normalize(Vector3.Cross(previousRight, previousForward));
         return new Prepared(
             width,
             height,
             inverseProjection,
             Camera.Position,
+            previousCamera.Position,
             forward,
             right,
             up,
+            previousForward,
+            previousRight,
+            previousUp,
             Camera.NearPlane,
             Camera.FarPlane,
             ApertureRadius,
@@ -114,9 +133,13 @@ public readonly record struct PathCamera(
         private readonly int _height;
         private readonly Matrix4x4 _inverseProjection;
         private readonly Vector3 _position;
+        private readonly Vector3 _previousPosition;
         private readonly Vector3 _forward;
         private readonly Vector3 _right;
         private readonly Vector3 _up;
+        private readonly Vector3 _previousForward;
+        private readonly Vector3 _previousRight;
+        private readonly Vector3 _previousUp;
         private readonly float _nearPlane;
         private readonly float _farPlane;
         private readonly float _apertureRadius;
@@ -129,9 +152,13 @@ public readonly record struct PathCamera(
             int height,
             Matrix4x4 inverseProjection,
             Vector3 position,
+            Vector3 previousPosition,
             Vector3 forward,
             Vector3 right,
             Vector3 up,
+            Vector3 previousForward,
+            Vector3 previousRight,
+            Vector3 previousUp,
             float nearPlane,
             float farPlane,
             float apertureRadius,
@@ -143,9 +170,13 @@ public readonly record struct PathCamera(
             _height = height;
             _inverseProjection = inverseProjection;
             _position = position;
+            _previousPosition = previousPosition;
             _forward = forward;
             _right = right;
             _up = up;
+            _previousForward = previousForward;
+            _previousRight = previousRight;
+            _previousUp = previousUp;
             _nearPlane = nearPlane;
             _farPlane = farPlane;
             _apertureRadius = apertureRadius;
@@ -172,25 +203,31 @@ public readonly record struct PathCamera(
             ValidateSample(jitterY, nameof(jitterY));
             ValidateSample(lensU, nameof(lensU));
             ValidateSample(lensV, nameof(lensV));
-            ValidateSample(time, nameof(time));
+            if (!float.IsFinite(time) || time < 0f || time > 1f)
+            {
+                throw new ArgumentOutOfRangeException(nameof(time), time, "Shutter time must be finite and in [0, 1].");
+            }
 
             float ndcX = 2f * ((x + jitterX) / _width) - 1f;
             float ndcY = 1f - 2f * ((y + jitterY) / _height);
             Vector4 view = Vector4.Transform(new Vector4(ndcX, ndcY, 1f, 1f), _inverseProjection);
             Vector3 viewPoint = new(view.X / view.W, view.Y / view.W, view.Z / view.W);
-            Vector3 cameraPosition = _position + _shutterTranslation * time;
+            Vector3 cameraPosition = Vector3.Lerp(_previousPosition, _position, time) + _shutterTranslation * time;
+            Vector3 forward = Vector3.Normalize(Vector3.Lerp(_previousForward, _forward, time));
+            Vector3 right = Vector3.Normalize(Vector3.Lerp(_previousRight, _right, time));
+            Vector3 up = Vector3.Normalize(Vector3.Lerp(_previousUp, _up, time));
 
             Vector3 origin;
             Vector3 direction;
             if (_orthographic)
             {
-                origin = cameraPosition + _right * viewPoint.X + _up * viewPoint.Y;
-                direction = _forward;
+                origin = cameraPosition + right * viewPoint.X + up * viewPoint.Y;
+                direction = forward;
             }
             else
             {
                 Vector3 pinholeDirection = Vector3.Normalize(
-                    _right * viewPoint.X + _up * viewPoint.Y - _forward * viewPoint.Z);
+                    right * viewPoint.X + up * viewPoint.Y - forward * viewPoint.Z);
                 float lensX = 0f;
                 float lensY = 0f;
                 if (_apertureRadius > 0f)
@@ -200,14 +237,14 @@ public readonly record struct PathCamera(
                     lensY *= _apertureRadius;
                 }
 
-                origin = cameraPosition + _right * lensX + _up * lensY;
-                float forwardCosine = Vector3.Dot(pinholeDirection, _forward);
+                origin = cameraPosition + right * lensX + up * lensY;
+                float forwardCosine = Vector3.Dot(pinholeDirection, forward);
                 Vector3 focalPoint = cameraPosition +
                     pinholeDirection * (_focusDistance / forwardCosine);
                 direction = Vector3.Normalize(focalPoint - origin);
             }
 
-            float depthCosine = Vector3.Dot(direction, _forward);
+            float depthCosine = Vector3.Dot(direction, forward);
             if (!(depthCosine > 0f) || !float.IsFinite(depthCosine))
             {
                 throw new InvalidOperationException("Generated camera ray has an invalid depth interval.");
@@ -251,7 +288,23 @@ public readonly record struct PathCamera(
         Add(ref hash, ApertureRadius);
         Add(ref hash, FocusDistance);
         Add(ref hash, ShutterTranslation);
+        if (PreviousCamera is { } previous)
+        {
+            Add(ref hash, previous.Position);
+            Add(ref hash, previous.Target);
+            Add(ref hash, previous.Up);
+        }
         return hash;
+    }
+
+    private static void ValidatePose(CameraState camera)
+    {
+        if (!IsFinite(camera.Position) || !IsFinite(camera.Target) || !IsFinite(camera.Up) ||
+            (camera.Target - camera.Position).LengthSquared() <= 1e-12f ||
+            Vector3.Cross(camera.Target - camera.Position, camera.Up).LengthSquared() <= 1e-12f)
+        {
+            throw new ArgumentException("The shutter-open camera pose must be finite and non-degenerate.", nameof(camera));
+        }
     }
 
     private static void ValidateSample(float sample, string parameterName)

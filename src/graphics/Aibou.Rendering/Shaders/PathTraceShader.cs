@@ -172,12 +172,15 @@ internal static partial class PathTraceShader
         Float3 throughput = new Float3(1.0f);
         Float3 radiance = new Float3(0.0f);
         Float3 directBounce0 = new Float3(0.0f);
+        Float3 firstAlbedo = new Float3(0.0f);
+        Float3 firstWorldNormal = new Float3(0.0f);
         float previousBsdfPdf = 0.0f;
         Float3 firstPosition = new Float3(0.0f);
         Float3 previousPosition = new Float3(0.0f);
         uint firstPrimitive = 0u;
         float firstDepth = 0.0f;
         float firstRoughness = 1.0f;
+        uint mediumMaterialOffset = 0u;
         bool firstHit = false;
         bool usedScreenTrace = false;
         bool usedOffscreenFallback = false;
@@ -190,8 +193,21 @@ internal static partial class PathTraceShader
                 bounce == 0u && Constants.CameraDriven != 0u);
             if (!hit.Hit)
             {
-                radiance += throughput * Constants.Environment.xyz;
+                if (mediumMaterialOffset != 0u)
+                {
+                    throughput *= Exp(-Data[mediumMaterialOffset + 5u].xyz * rayMax);
+                }
+                Float3 environmentRadiance = throughput * Constants.Environment.xyz;
+                radiance += environmentRadiance;
+                if (bounce == 0u)
+                {
+                    directBounce0 = environmentRadiance;
+                }
                 break;
+            }
+            if (mediumMaterialOffset != 0u)
+            {
+                throughput *= Exp(-Data[mediumMaterialOffset + 5u].xyz * hit.Distance);
             }
 
             uint triangleOffset = hit.PrimitiveIndex * TriangleStride;
@@ -250,6 +266,13 @@ internal static partial class PathTraceShader
             uint materialOffset = MaterialOffset(surfaceFlags);
             Float4 responseData = Data[materialOffset + 2u];
             Float4 textures = Data[materialOffset + 4u];
+            Float4 dielectricData = Data[materialOffset + 6u];
+            float transmission = dielectricData.x;
+            bool exitingMedium = mediumMaterialOffset == materialOffset;
+            float etaIncident = mediumMaterialOffset != 0u
+                ? Data[mediumMaterialOffset + 6u].y
+                : 1.0f;
+            float etaTransmitted = exitingMedium ? 1.0f : dielectricData.y;
             uint shading = (uint)responseData.w;
             uint shadingModel = shading & ModelMask;
             if (bounce == 0u && Constants.CameraDriven != 0u && (shading & ApproximateFlag) != 0u)
@@ -293,6 +316,11 @@ internal static partial class PathTraceShader
                     SampleMaterialTexture(textures.y, surfaceUv).xyz,
                     responseData.z), viewDirection);
             }
+            if (bounce == 0u)
+            {
+                firstAlbedo = baseColor;
+                firstWorldNormal = normal;
+            }
             if (shadingModel == UnlitModel)
             {
                 radiance += throughput * (baseColor + emission);
@@ -307,7 +335,7 @@ internal static partial class PathTraceShader
                 metallic = 0.0f;
                 roughness = 1.0f;
             }
-            bool twoHemispheres = SheetProbability(packedCharacter, metallic) > 0.0f;
+            bool twoHemispheres = transmission > 0.0f || SheetProbability(packedCharacter, metallic) > 0.0f;
             if (bounce == 0u)
             {
                 firstRoughness = roughness;
@@ -410,7 +438,9 @@ internal static partial class PathTraceShader
                     }
                     if (!sunBlocked)
                     {
-                        Float4 sunBsdf = EvaluateCharacter(normal, viewDirection, sunToward, baseColor, metallic, roughness, packedCharacter);
+                        Float4 sunBsdf = EvaluatePathBsdf(
+                            normal, viewDirection, sunToward, baseColor, metallic, roughness,
+                            packedCharacter, transmission, etaIncident, etaTransmitted);
                         radiance += throughput * sunBsdf.xyz * sunIrradiance * sunCosine;
                     }
                 }
@@ -462,7 +492,9 @@ internal static partial class PathTraceShader
                                 if (!shadowHit.Hit)
                                 {
                                     Float3 lightEmission = EmittedRadiance(lightOffset, new Float2(lightBaryB, lightBaryC));
-                                    Float4 bsdf = EvaluateCharacter(normal, viewDirection, lightDirection, baseColor, metallic, roughness, packedCharacter);
+                                    Float4 bsdf = EvaluatePathBsdf(
+                                        normal, viewDirection, lightDirection, baseColor, metallic, roughness,
+                                        packedCharacter, transmission, etaIncident, etaTransmitted);
                                     float lightPdf = distanceSquared
                                         / (lightCosine * lightArea * (float)Constants.EmitterCount);
                                     float misWeight = bounce + 1u == Constants.MaxBounces
@@ -485,7 +517,8 @@ internal static partial class PathTraceShader
                     Constants.PointCount - 1u);
                 radiance += throughput * (float)Constants.PointCount * SampleLocalLight(
                     Constants.EmitterOffset + Constants.EmitterCount + pointIndex * LightStride,
-                    position, normal, viewDirection, baseColor, metallic, roughness, packedCharacter, twoHemispheres,
+                    position, normal, viewDirection, baseColor, metallic, roughness, packedCharacter,
+                    transmission, etaIncident, etaTransmitted, twoHemispheres,
                     CoverageSeed(seed, bounce, 3u), (uint)Data[materialOffset + 6u].z);
             }
 
@@ -496,7 +529,8 @@ internal static partial class PathTraceShader
                     Constants.SpotCount - 1u);
                 radiance += throughput * (float)Constants.SpotCount * SampleLocalLight(
                     Constants.EmitterOffset + Constants.EmitterCount + (Constants.PointCount + spotIndex) * LightStride,
-                    position, normal, viewDirection, baseColor, metallic, roughness, packedCharacter, twoHemispheres,
+                    position, normal, viewDirection, baseColor, metallic, roughness, packedCharacter,
+                    transmission, etaIncident, etaTransmitted, twoHemispheres,
                     CoverageSeed(seed, bounce, 4u), (uint)Data[materialOffset + 6u].z);
             }
             // Warm the moving-view cache sparsely even while refining a still view.
@@ -527,6 +561,11 @@ internal static partial class PathTraceShader
                 }
             }
 
+            if (bounce == 0u)
+            {
+                directBounce0 = radiance;
+            }
+
             if (bounce + 1u == Constants.MaxBounces)
             {
                 break;
@@ -535,21 +574,31 @@ internal static partial class PathTraceShader
             float bsdfSelect = Value(seed, bounce * 12u + 5u);
             float bsdfU = Value(seed, bounce * 12u + 6u);
             float bsdfW = Value(seed, bounce * 12u + 7u);
-            Float3 outgoing = SampleCharacter(normal, viewDirection, baseColor, metallic, roughness, packedCharacter, bsdfSelect, bsdfU, bsdfW);
+            Float3 outgoing = SamplePathBsdf(
+                normal, viewDirection, baseColor, metallic, roughness, packedCharacter,
+                transmission, etaIncident, etaTransmitted, bsdfSelect, bsdfU, bsdfW);
             float outgoingDot = Dot(normal, outgoing);
-            float outgoingCosine = twoHemispheres ? Abs(outgoingDot) : outgoingDot;
+            float outgoingCosine = twoHemispheres || transmission > 0.0f
+                ? Abs(outgoingDot)
+                : outgoingDot;
             if (Dot(outgoing, outgoing) <= 1e-8f || outgoingCosine <= 0.0f)
             {
                 break;
             }
 
-            Float4 sampledBsdf = EvaluateCharacter(normal, viewDirection, outgoing, baseColor, metallic, roughness, packedCharacter);
+            Float4 sampledBsdf = EvaluatePathBsdf(
+                normal, viewDirection, outgoing, baseColor, metallic, roughness,
+                packedCharacter, transmission, etaIncident, etaTransmitted);
             if (sampledBsdf.w <= 1e-8f)
             {
                 break;
             }
 
             throughput *= sampledBsdf.xyz * (outgoingCosine / sampledBsdf.w);
+            if (transmission > 0.0f && outgoingDot < 0.0f)
+            {
+                mediumMaterialOffset = exitingMedium ? 0u : materialOffset;
+            }
             previousBsdfPdf = sampledBsdf.w;
             rayOrigin = position + normal * (outgoingDot < 0.0f ? -0.0001f : 0.0001f);
             rayDirection = Normalize(outgoing);
@@ -620,10 +669,6 @@ internal static partial class PathTraceShader
                 {
                     usedOffscreenFallback = true;
                 }
-            }
-            if (bounce == 0u)
-            {
-                directBounce0 = radiance;
             }
         }
 
@@ -717,9 +762,32 @@ internal static partial class PathTraceShader
                 firstHit ? firstPosition : new Float3(0.0f),
                 firstHit ? (float)firstPrimitive : -1.0f));
             Result.Store(coord, new Float4(outputColor, 1.0f));
+            StorePathAovs(pixelIndex, firstAlbedo, firstWorldNormal, directBounce0,
+                Max(radiance - directBounce0, new Float3(0.0f)), firstHit ? firstDepth : 0.0f);
             return;
         }
 
         Result.Store(new UInt2(x, y), new Float4(radiance, 1.0f));
+        StorePathAovs(pixelIndex, firstAlbedo, firstWorldNormal, directBounce0,
+            Max(radiance - directBounce0, new Float3(0.0f)), firstHit ? firstDepth : 0.0f);
+    }
+
+    internal static void StorePathAovs(
+        uint pixelIndex,
+        Float3 albedo,
+        Float3 worldNormal,
+        Float3 direct,
+        Float3 indirect,
+        float depth)
+    {
+        if (ShaderDefines.IsDefined("AIBOU_PATH_AOVS"))
+        {
+            uint offset = pixelIndex * 5u;
+            PathAovOutput[offset] = new Float4(albedo, 0.0f);
+            PathAovOutput[offset + 1u] = new Float4(worldNormal, 0.0f);
+            PathAovOutput[offset + 2u] = new Float4(direct, 0.0f);
+            PathAovOutput[offset + 3u] = new Float4(indirect, 0.0f);
+            PathAovOutput[offset + 4u] = new Float4(depth, 0.0f, 0.0f, 0.0f);
+        }
     }
 }

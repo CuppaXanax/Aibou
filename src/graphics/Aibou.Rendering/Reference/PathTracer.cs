@@ -18,6 +18,7 @@ public sealed class PathTracer : IDisposable
     private readonly RaySegment[] _rays;
     private readonly uint[] _seeds;
     private readonly Vector3[] _samples;
+    private readonly PathLayers[] _aovSamples;
     private bool _disposed;
 
     /// <summary>Creates a CPU reference renderer with no graphics device dependency.</summary>
@@ -63,6 +64,7 @@ public sealed class PathTracer : IDisposable
             _rays = [];
             _seeds = [];
             _samples = [];
+            _aovSamples = [];
             _cpu = new CpuPathIntegrator(scene);
             return;
         }
@@ -82,6 +84,7 @@ public sealed class PathTracer : IDisposable
         _rays = new RaySegment[count];
         _seeds = new uint[count];
         _samples = new Vector3[count];
+        _aovSamples = new PathLayers[count];
         _gpu = new GpuPathIntegrator(device, compiler!, scene, width, height);
     }
 
@@ -135,12 +138,12 @@ public sealed class PathTracer : IDisposable
 
         if (_gpu is not null && active != 0)
         {
-            _gpu.Render(_rays, _seeds, _samples, _maxBounces);
+            _gpu.Render(_rays, _seeds, _samples, _aovSamples, _maxBounces);
             for (int i = 0; i < _rays.Length; i++)
             {
                 if (_rays[i].MaxDistance > 0f)
                 {
-                    film.AddSample(i, _samples[i]);
+                    film.AddSample(i, _samples[i], _aovSamples[i]);
                 }
             }
         }

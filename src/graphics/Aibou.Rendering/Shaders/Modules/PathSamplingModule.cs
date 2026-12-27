@@ -40,6 +40,9 @@ internal static partial class PathSamplingModule
         float metallic,
         float roughness,
         Float4 packedCharacter,
+        float transmission,
+        float etaIncident,
+        float etaTransmitted,
         bool twoHemispheres,
         uint coverageSeed,
         uint objectMask)
@@ -94,9 +97,54 @@ internal static partial class PathSamplingModule
             }
         }
 
-        Float4 bsdf = EvaluateCharacter(normal, viewDirection, lightDirection, baseColor, metallic, roughness, packedCharacter);
+        Float4 bsdf = EvaluatePathBsdf(
+            normal, viewDirection, lightDirection, baseColor, metallic, roughness,
+            packedCharacter, transmission, etaIncident, etaTransmitted);
         return bsdf.xyz * colorAndIntensity.xyz * (colorAndIntensity.w * attenuation * cosine);
     }
+
+    internal static Float4 EvaluatePathBsdf(
+        Float3 normal,
+        Float3 viewDirection,
+        Float3 outgoing,
+        Float3 baseColor,
+        float metallic,
+        float roughness,
+        Float4 packedCharacter,
+        float transmission,
+        float etaIncident,
+        float etaTransmitted)
+    {
+        if (transmission <= 0.0f)
+        {
+            return EvaluateCharacter(
+                normal, viewDirection, outgoing, baseColor, metallic, roughness, packedCharacter);
+        }
+        Float4 dielectric = PathBsdf.EvaluateDielectric(
+            normal, viewDirection, outgoing, roughness, etaIncident, etaTransmitted);
+        return new Float4(
+            dielectric.xyz * Saturate(transmission),
+            dielectric.w);
+    }
+
+    internal static Float3 SamplePathBsdf(
+        Float3 normal,
+        Float3 viewDirection,
+        Float3 baseColor,
+        float metallic,
+        float roughness,
+        Float4 packedCharacter,
+        float transmission,
+        float etaIncident,
+        float etaTransmitted,
+        float select,
+        float u,
+        float v) =>
+        transmission > 0.0f
+            ? PathBsdf.SampleDielectric(
+                normal, viewDirection, roughness, etaIncident, etaTransmitted, select, u, v)
+            : SampleCharacter(
+                normal, viewDirection, baseColor, metallic, roughness, packedCharacter, select, u, v);
 
     internal static float SampleProfile(uint offset, Float2 uv, bool wrapX)
     {
