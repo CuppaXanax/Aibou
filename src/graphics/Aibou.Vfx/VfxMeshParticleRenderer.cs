@@ -55,7 +55,7 @@ public sealed class VfxMeshParticleRenderer
         VfxMeshParticleShader.Bindings.SetView(commands, in camera);
         VfxMeshParticleShader.Bindings.SetLights(commands, in lighting);
         particles.BindReadOnly(commands, 0, 1);
-        mesh.Bind(commands, 1, 0, 1, 1, 2);
+        mesh.Bind(commands, 0, 3, 4, 0, 5);
         commands.DrawInstanced(mesh.IndexCount, Math.Min(activeCount, particles.Count));
     }
 

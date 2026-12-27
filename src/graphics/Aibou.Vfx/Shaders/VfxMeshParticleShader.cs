@@ -41,19 +41,19 @@ internal static partial class VfxMeshParticleShader
     internal static GpuStructuredBuffer<VfxPoint> Particles;
     [ConstantBuffer, ShaderBinding(0, 2)]
     internal static Lighting Lights;
-    [ShaderBinding(1, 0)]
+    [ShaderBinding(0, 3)]
     internal static GpuStructuredBuffer<MeshVertex> MeshVertices;
-    [ShaderBinding(1, 1)]
+    [ShaderBinding(0, 4)]
     internal static GpuStructuredBuffer<uint> MeshIndices;
-    [ConstantBuffer, ShaderBinding(1, 2)]
+    [ConstantBuffer, ShaderBinding(0, 5)]
     internal static VfxMeshInfo MeshInfo;
 
     [ShaderEntry(ShaderStageKind.Vertex)]
     internal static Varyings MeshVS([SvVertexId] uint vertexId, [SvInstanceId] uint instanceId)
     {
         VfxPoint particle = Particles[instanceId];
-        uint index = MeshIndices[vertexId];
-        MeshVertex vertex = MeshVertices[index];
+        uint index = MeshIndices[Min(vertexId, Max(MeshInfo.Counts.y, 1u) - 1u)];
+        MeshVertex vertex = MeshVertices[Min(index, Max(MeshInfo.Counts.x, 1u) - 1u)];
         Float3 local = vertex.Position;
         Float3 localNormal = vertex.Normal;
         float c = Cos(particle.Rotation);
