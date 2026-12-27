@@ -8,7 +8,7 @@ namespace Aibou.Rendering.Passes;
 
 /// <summary>
 /// Renders sprites queued in a <see cref="SpriteBatch"/> onto the swap-chain back buffer (or a custom virtual-resolution
-/// <see cref="RenderGraph"/> target) at stage <c>Overlay - 50</c> by default, allowing <see cref="UiOverlayPass"/> to composite HUD elements on top.
+/// <see cref="RenderGraph"/> target) at stage <c>Overlay - 50</c> by default, allowing the UI overlay to composite HUD elements on top.
 /// </summary>
 public sealed class SpriteBatchPass : IRenderPass, IDisposable
 {

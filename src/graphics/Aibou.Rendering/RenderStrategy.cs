@@ -10,7 +10,7 @@ public enum RenderStrategy : byte
 {
     /// <summary>Forward lighting without screen-space reflections, ray-traced lighting or dynamic path transport.</summary>
     Forward = 0,
-    /// <summary>Requests deferred lighting. Currently falls back to Hybrid, reported by the quality selection.</summary>
+    /// <summary>Deferred opaque PBR sunlight with forward specialty materials and transparency. Requires seven single-sample HLSL render targets.</summary>
     Deferred = 1,
     /// <summary>Forward geometry with optional screen-space, ray-traced and dynamic lighting passes.</summary>
     Hybrid = 2

@@ -296,7 +296,7 @@ public sealed class ShaderSet
         }
 
         List<ShaderSetTier> shaderTiers = new(tierArray.Length);
-        List<ShaderCompileRequest> builtInRequests = [];
+        List<ShaderCompileRequest> builtInRequests = [.. Aibou.Rendering.Shaders.UiOverlayShaders.Requests(target, sourceOverrides, sourceFallback)];
         foreach (RendererShaderTier tier in tierArray)
         {
             RendererShaderRequirements requirements = RendererShaderRequirements.Create(
@@ -444,6 +444,10 @@ public sealed class ShaderSet
             if (pass.Pass is not (ShaderPassId.ForwardMain or ShaderPassId.Transparent))
             {
                 materialFeatures &= ~(ShaderFeatureFlags.StandardPbr | ShaderFeatureFlags.SimplePoints | ShaderFeatureFlags.LitToon);
+            }
+            if (pass.TargetLayoutId == PipelineVariantCache.TargetLayoutGBuffer)
+            {
+                materialFeatures |= ShaderFeatureFlags.Deferred;
             }
             ShaderPermutationKey permutation = ShaderVariantPlanner.Normalize(
                 materialFeatures | quality.Features | mesh.Features,

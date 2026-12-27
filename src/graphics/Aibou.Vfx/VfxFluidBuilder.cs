@@ -152,10 +152,10 @@ public sealed class VfxFluidBuilder
         return this;
     }
 
-    /// <summary>Sets the Jacobi pressure projection iteration count.</summary>
+    /// <summary>Sets the Jacobi pressure projection iteration count. Only ripples can omit projection.</summary>
     public VfxFluidBuilder PressureIterations(int iterations)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(iterations);
+        ArgumentOutOfRangeException.ThrowIfLessThan(iterations, _kind == VfxFluidKind.Ripples ? 0 : 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(iterations, 128);
         _pressureIterations = iterations;
         return this;

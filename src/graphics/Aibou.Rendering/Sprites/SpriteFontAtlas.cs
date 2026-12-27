@@ -1,12 +1,12 @@
 using System.Numerics;
 
-namespace Aibou.Rendering.UI;
+namespace Aibou.Rendering.Sprites;
 
 /// <summary>
 /// Provides an embedded 8x8 monospace bitmap font covering printable ASCII characters (32 through 126)
 /// packed into a 128x64 RGBA8 atlas texture (16x8 glyph cells).
 /// </summary>
-public static class BitmapFont8x8
+internal static class SpriteFontAtlas
 {
     /// <summary>
     /// Gets the pixel width and height of each glyph cell.

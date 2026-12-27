@@ -51,8 +51,13 @@ internal static class RendererQualitySelector
         Dictionary<string, string> reasons = new(StringComparer.Ordinal);
         if (options.Strategy == RenderStrategy.Deferred)
         {
-            decisions.Add(new RendererFeatureSelection("Deferred lighting", false,
-                "Deferred lighting is unavailable; using the Hybrid forward geometry path."));
+            if (!capabilities.ShaderTarget.IsHlsl || !hasShaderCompiler || options.MsaaSampleCount != 1 ||
+                capabilities.MaxColorAttachments < Shaders.PipelineVariantCache.GBufferFormats.Length)
+            {
+                throw new NotSupportedException("Deferred lighting requires HLSL, a compiler, seven color targets and single-sample rendering.");
+            }
+            decisions.Add(new RendererFeatureSelection("Deferred lighting", true,
+                "Directional PBR lighting is evaluated from the material G-buffer."));
         }
         else if (options.Strategy == RenderStrategy.Forward)
         {

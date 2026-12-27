@@ -670,7 +670,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     case IntegerUpscalePass upscale:
                         upscale.InvalidateOutputPipeline();
                         break;
-                    case UiOverlayPass overlay:
+                    case IOutputFormatListener overlay:
                         overlay.InvalidateOutputPipelines(previousFormat);
                         break;
                     case SpriteBatchPass sprites:

@@ -62,6 +62,11 @@ public sealed class SpirvDxcShaderCompiler : IShaderCompiler
             startInfo.ArgumentList.Add("-spirv");
             startInfo.ArgumentList.Add("-fspv-target-env=vulkan1.3");
             startInfo.ArgumentList.Add("-fvk-use-dx-layout");
+            if (request.Stage is ShaderStage.Mesh or ShaderStage.Amplification)
+            {
+                startInfo.ArgumentList.Add("-fspv-extension=SPV_EXT_mesh_shader");
+                startInfo.ArgumentList.Add("-fspv-extension=SPV_EXT_descriptor_indexing");
+            }
             if (request.Source.Contains("RayQuery", StringComparison.Ordinal) ||
                 request.Source.Contains("RaytracingAccelerationStructure", StringComparison.Ordinal))
             {

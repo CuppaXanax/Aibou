@@ -1,4 +1,16 @@
 #nullable enable
+Aibou.Vfx.VfxRendererExtensions
+static Aibou.Vfx.VfxRendererExtensions.UseVfx(this Aibou.Rendering.RendererOptions! options, Aibou.Vfx.VfxRenderPass! pass) -> Aibou.Rendering.RendererOptions!
+Aibou.Vfx.VfxRenderPass
+Aibou.Vfx.VfxRenderPass.VfxRenderPass() -> void
+Aibou.Vfx.VfxRenderPass.Name.get -> string!
+Aibou.Vfx.VfxRenderPass.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
+Aibou.Vfx.VfxRenderPass.Order.get -> int
+Aibou.Vfx.VfxRenderPass.AddParticles(Aibou.Vfx.GpuParticlePool! pool, Aibou.Rhi.RhiPipelineHandle simulation, Aibou.Rhi.RhiPipelineHandle sprites = default(Aibou.Rhi.RhiPipelineHandle), Aibou.Vfx.VfxFrame controls = default(Aibou.Vfx.VfxFrame)) -> void
+Aibou.Vfx.VfxRenderPass.AddFluid(Aibou.Vfx.GpuVfxFluid! fluid, Aibou.Vfx.VfxFluidPipelines pipelines, int slice = 0) -> void
+Aibou.Vfx.VfxRenderPass.AddRouter(Aibou.Vfx.GpuParticleEventRouter! router) -> void
+Aibou.Vfx.VfxRenderPass.Setup(Aibou.Rendering.RenderGraph.RenderGraphBuilder! builder) -> void
+Aibou.Vfx.VfxRenderPass.Execute(Aibou.Rendering.RenderGraph.RenderGraphContext! context) -> void
 Aibou.Vfx.GpuVfxGrid.Bind(Aibou.Rhi.IRhiCommandList! commands, System.Numerics.Vector3 origin, float spacing, uint bufferGroup, uint bufferSlot, uint constantsGroup, uint constantsSlot) -> void
 Aibou.Vfx.GpuVfxGrid.GpuVfxGrid(Aibou.Rhi.IRhiDevice! device, int width, int height, int depth, System.ReadOnlySpan<Aibou.Shaders.Float4> initial, Aibou.Vfx.VfxMemoryBudget? budget, int readsPerCell = 1) -> void
 static Aibou.Vfx.VfxMemoryEstimate.ForGrid(int width, int height, int depth, int readsPerCell = 1) -> Aibou.Vfx.VfxMemoryEstimate

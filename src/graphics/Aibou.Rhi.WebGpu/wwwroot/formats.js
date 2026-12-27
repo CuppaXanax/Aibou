@@ -20,6 +20,7 @@ export const FORMAT_MAP = {
     18: 'bc7-rgba-unorm-srgb',
     19: 'etc2-rgba8unorm',
     20: 'astc-4x4-unorm',
+    21: 'rgb10a2unorm',
 };
 export const COMPARE_MAP = ['never', 'less', 'equal', 'less-equal', 'greater', 'not-equal', 'greater-equal', 'always'];
 export const STENCIL_OP_MAP = ['keep', 'zero', 'replace', 'increment-clamp', 'decrement-clamp', 'invert', 'increment-wrap', 'decrement-wrap'];

@@ -38,7 +38,10 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
     private bool _hasIbl;
     private bool _hasGi;
 
-    public string Name => "MainGeometryPass";
+    private readonly RenderGraphResourceId[] _materialTargets = options.Strategy == RenderStrategy.Deferred
+        ? new RenderGraphResourceId[DeferredLightingPass.MaterialTargets.Length] : [];
+
+    public string Name => _materialTargets.Length == 0 ? "MainGeometryPass" : "GBufferPass";
     public RenderPassStage Stage => RenderPassStage.Geometry;
     public int Order => 0;
 
@@ -85,6 +88,13 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         builder.UseTexture(_motionVectors, RhiResourceState.RenderTarget);
         builder.UseTexture(_indirectColor, RhiResourceState.RenderTarget);
         builder.UseTexture(_normalDepth, RhiResourceState.RenderTarget);
+        for (int i = 0; i < _materialTargets.Length; i++)
+        {
+            string name = DeferredLightingPass.MaterialTargets[i];
+            _materialTargets[i] = builder.DeclareTransientTexture(name, new RhiTextureDesc(
+                width, height, RhiFormat.R16G16B16A16_Float, sceneColorUsage, DebugName: name));
+            builder.UseTexture(_materialTargets[i], RhiResourceState.RenderTarget);
+        }
         builder.UseTexture(_sceneDepth, RhiResourceState.DepthWrite);
 
         _hasShadow = true;
@@ -164,7 +174,16 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
 
         ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
             ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow, bakedLightmap: bakedLightmap);
-        ctx.Renderer.Draws.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
+        Span<RhiTextureHandle> materialTargets = stackalloc RhiTextureHandle[_materialTargets.Length];
+        for (int i = 0; i < _materialTargets.Length; i++)
+        {
+            materialTargets[i] = ctx.GetTexture(_materialTargets[i]);
+        }
+        ctx.Renderer.Draws.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth, materialTargets);
+        foreach (var target in materialTargets)
+        {
+            ctx.CommandList.ClearRenderTarget(target, Color4.Transparent);
+        }
         ctx.CommandList.ClearRenderTarget(hdr, options.EnableSky ? Color4.Transparent : options.ClearColor ?? Color4.CornflowerBlue);
         ctx.CommandList.ClearRenderTarget(mv, Color4.Transparent);
         ctx.CommandList.ClearRenderTarget(indirect, Color4.Transparent);
@@ -212,7 +231,7 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             ctx.CommandList.SetScissor(in scissor);
             if (v > 0)
             {
-                ctx.Renderer.Draws.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth);
+                ctx.Renderer.Draws.SetMainRenderTargets(ctx.CommandList, hdr, mv, indirect, normalDepth, depth, materialTargets);
                 if (deferGpuVisibilityDraws)
                 {
                     ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,

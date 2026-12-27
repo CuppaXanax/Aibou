@@ -220,9 +220,14 @@ internal static partial class MToonModule
                 direct += EvaluateLocalLightsToon(si.WorldPos, n, localAlbedo, shift, toony, si.ObjectIndex);
             }
 
-            ambient = (drawConst.DrawFlags & FlatAmbientFlag) != 0u
-                ? EvaluateFlatDiffuseIrradiance(si.WorldPos) / 3.14159265f
-                : EvaluateDiffuseIrradiance(si.WorldPos, n) / 3.14159265f;
+            if ((drawConst.DrawFlags & FlatAmbientFlag) != 0u)
+            {
+                ambient = EvaluateFlatDiffuseIrradiance(si.WorldPos) / 3.14159265f;
+            }
+            else
+            {
+                ambient = EvaluateDiffuseIrradiance(si.WorldPos, n) / 3.14159265f;
+            }
         }
         float rimPower = Max(drawConst.Npr.z, 1.0f);
         float rim = Pow(1.0f - nDotV, rimPower);

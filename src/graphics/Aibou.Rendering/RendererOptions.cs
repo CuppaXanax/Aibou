@@ -90,8 +90,6 @@ public sealed class RendererOptions
     /// </summary>
     public int MaxBoneMatricesPerFrame { get; set; }
 
-    /// <summary>Maximum quads queued in the host UI overlay, including non-space text glyphs.</summary>
-    public int MaxUiQuadsPerFrame { get; set; } = Passes.UiOverlayPass.MaxQuads;
 
     /// <summary>Gets or sets the maximum distance for hull outlines; zero disables distance culling.</summary>
     public float OutlineMaxDistance { get; set; }
@@ -481,7 +479,6 @@ public sealed class RendererOptions
             throw new ArgumentOutOfRangeException(nameof(MaxBoneMatricesPerFrame));
         }
 
-        Passes.UiOverlayPass.ValidateCapacity(MaxUiQuadsPerFrame, nameof(MaxUiQuadsPerFrame));
 
         if (LocalShadowSlotBudget < 1 || LocalShadowSlotBudget > ClusterMath.MaxSupportedLocalShadowSlots)
         {

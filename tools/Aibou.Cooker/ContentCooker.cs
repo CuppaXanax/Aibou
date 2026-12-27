@@ -998,7 +998,7 @@ public static class ContentCooker
 
             File.Delete(stageOutput);
         }
-        catch (Exception exception) when (exception is not AssetCookException)
+        catch (Exception exception) when (exception is not (AssetCookException or OperationCanceledException))
         {
             activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
             CookDiagnostic diagnostic = CreateSourceDiagnostic(asset.SourcePath, exception);

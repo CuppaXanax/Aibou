@@ -304,3 +304,47 @@ Aibou.UI.UiTextBox.Select(int start, int length) -> void
 Aibou.UI.UiTextInput
 Aibou.UI.UiTextInput.UiTextInput() -> void
 Aibou.UI.UiTextInput.UiTextInput(string! text) -> void
+Aibou.Rendering.UiOverlayExtensions
+Aibou.Rendering.Shaders.UiOverlayShaders
+static Aibou.Rendering.Shaders.UiOverlayShaders.FindModule(string! name) -> Aibou.Shaders.GeneratedShaderModule?
+static Aibou.Rendering.Shaders.UiOverlayShaders.Requests(Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
+Aibou.Rendering.Passes.UiOverlayPass
+Aibou.Rendering.Passes.UiOverlayPass.Clear() -> void
+Aibou.Rendering.Passes.UiOverlayPass.Dispose() -> void
+Aibou.Rendering.Passes.UiOverlayPass.DpiScale.get -> float
+Aibou.Rendering.Passes.UiOverlayPass.DpiScale.set -> void
+Aibou.Rendering.Passes.UiOverlayPass.DrawRect(System.Numerics.Vector2 position, System.Numerics.Vector2 size, Aibou.Core.Math.Color4 color) -> void
+Aibou.Rendering.Passes.UiOverlayPass.DrawText(System.Numerics.Vector2 position, System.ReadOnlySpan<char> text, Aibou.Core.Math.Color4 color, float scale = 1) -> void
+Aibou.Rendering.Passes.UiOverlayPass.DrawTexturedRect(System.Numerics.Vector2 position, System.Numerics.Vector2 size, Aibou.Rhi.RhiTextureHandle texture, Aibou.Core.Math.Color4 tint, System.Numerics.Vector2 uvMin = default(System.Numerics.Vector2), System.Numerics.Vector2 uvMax = default(System.Numerics.Vector2)) -> void
+Aibou.Rendering.Passes.UiOverlayPass.DroppedQuadsLastFrame.get -> int
+Aibou.Rendering.Passes.UiOverlayPass.Execute(Aibou.Rendering.RenderGraph.RenderGraphContext! context) -> void
+Aibou.Rendering.Passes.UiOverlayPass.Name.get -> string!
+Aibou.Rendering.Passes.UiOverlayPass.QuadsDrawnLastFrame.get -> int
+Aibou.Rendering.Passes.UiOverlayPass.QuadCapacity.get -> int
+Aibou.Rendering.Passes.UiOverlayPass.QueuedQuadCount.get -> int
+Aibou.Rendering.Passes.UiOverlayPass.Setup(Aibou.Rendering.RenderGraph.RenderGraphBuilder! builder) -> void
+Aibou.Rendering.Passes.UiOverlayPass.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
+Aibou.Rendering.Passes.UiOverlayPass.UiOverlayPass(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler? compiler = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sources = null) -> void
+Aibou.Rendering.Passes.UiOverlayPass.UiOverlayPass(Aibou.Rhi.IRhiDevice! device, int quadCapacity, Aibou.Rhi.IShaderCompiler? compiler, Aibou.Rendering.Shaders.IShaderSourceProvider? sources = null) -> void
+Aibou.Rendering.Passes.UiOverlayPass.Warmup(Aibou.Rendering.RendererSubsystem! renderer) -> void
+Aibou.Rendering.UI.BitmapFont8x8
+Aibou.Rendering.UI.UiVertex
+Aibou.Rendering.UI.UiVertex.Color -> Aibou.Core.Math.Color4
+Aibou.Rendering.UI.UiVertex.Position -> System.Numerics.Vector2
+Aibou.Rendering.UI.UiVertex.TexCoord -> System.Numerics.Vector2
+Aibou.Rendering.UI.UiVertex.UiVertex() -> void
+Aibou.Rendering.UI.UiVertex.UiVertex(System.Numerics.Vector2 position, System.Numerics.Vector2 texCoord, Aibou.Core.Math.Color4 color) -> void
+const Aibou.Rendering.Passes.UiOverlayPass.MaxQuads = 4096 -> int
+const Aibou.Rendering.Shaders.UiOverlayShaders.UiOverlayLogicalPath = "Passes/UiOverlay" -> string!
+const Aibou.Rendering.UI.BitmapFont8x8.AtlasHeight = 64 -> uint
+const Aibou.Rendering.UI.BitmapFont8x8.AtlasWidth = 128 -> uint
+const Aibou.Rendering.UI.BitmapFont8x8.Columns = 16 -> int
+const Aibou.Rendering.UI.BitmapFont8x8.GlyphSize = 8 -> int
+const Aibou.Rendering.UI.BitmapFont8x8.Rows = 8 -> int
+static Aibou.Rendering.UiOverlayExtensions.AddUiOverlay(this Aibou.Core.Hosting.AibouHostBuilder! builder, int maxQuads = 4096) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.Rendering.Shaders.UiOverlayShaders.UiOverlay.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Rendering.UI.BitmapFont8x8.BuildAtlasRgba() -> byte[]!
+static Aibou.Rendering.UI.BitmapFont8x8.GetGlyphUv(char c, out System.Numerics.Vector2 uvMin, out System.Numerics.Vector2 uvMax) -> void
+Aibou.Rendering.Passes.UiOverlayPass.ClearClipRect() -> void
+Aibou.Rendering.Passes.UiOverlayPass.SetClipRect(System.Drawing.RectangleF? pixelRect) -> void
+Aibou.Rendering.Passes.UiOverlayPass.Scope.get -> Aibou.Rendering.RenderGraph.RenderPassScope

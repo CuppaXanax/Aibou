@@ -62,8 +62,8 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             [rayQueries ? "AIBOU_RAY_QUERY" : "AIBOU_COMPUTE_TRAVERSAL"] = "1"
         };
         bool hybrid = renderer.Options.HybridLighting is not null;
-        ShaderCompileResult compute = PathTraceShader.Module.CompileShader(
-            device, compiler, hybrid ? PathTraceShader.Entries.WavefrontCS : PathTraceShader.Entries.PathTraceCS, "AibouDynamicTransportCS", defines);
+        ShaderCompileResult compute = (hybrid ? WavefrontShader.Module : PathTraceShader.Module).CompileShader(
+            device, compiler, hybrid ? WavefrontShader.Entries.WavefrontCS : PathTraceShader.Entries.PathTraceCS, "AibouDynamicTransportCS", defines);
         RhiPipelineHandle pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
         {
             ComputeShaderBytecode = compute.Bytecode,

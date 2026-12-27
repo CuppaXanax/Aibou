@@ -31,12 +31,17 @@ public sealed class RendererQualitySelectionTests
     }
 
     [Fact]
-    public void DeferredReportsHybridFallback()
+    public void DeferredRequiresGBufferAndScreenSpaceLighting()
     {
-        var options = new RendererOptions { Strategy = RenderStrategy.Deferred };
-        var selection = RendererQualitySelector.Select(options, default, false, false);
-        Assert.Contains(selection.Features, f => f.Feature == "Deferred lighting" && !f.Enabled &&
-            f.Reason.Contains("Hybrid", StringComparison.Ordinal));
+        var options = new RendererOptions { Strategy = RenderStrategy.Deferred, UseDefault3DPasses = true };
+        var caps = default(RhiDeviceCapabilities) with { ShaderTarget = RhiShaderTarget.Hlsl6_6, MaxColorAttachments = 8 };
+        var selection = RendererQualitySelector.Select(options, caps, false, true);
+        Assert.Contains(selection.Features, f => f.Feature == "Deferred lighting" && f.Enabled);
+        var plan = RendererPassPlan.Create(options, new RendererShaderTier("test", false, false, true), true, caps.ShaderTarget);
+        Assert.True(plan.Contains(RendererPassPlan.RendererPassFlags.GBuffer));
+        Assert.True(plan.Contains(RendererPassPlan.RendererPassFlags.DeferredLighting));
+        Assert.Throws<NotSupportedException>(() => RendererQualitySelector.Select(options,
+            caps with { MaxColorAttachments = 4 }, false, true));
     }
 
     [Theory]

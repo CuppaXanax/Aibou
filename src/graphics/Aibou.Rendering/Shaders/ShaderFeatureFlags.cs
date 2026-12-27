@@ -63,5 +63,8 @@ public enum ShaderFeatureFlags : uint
     SimplePoints = 1u << 10,
 
     /// <summary>Lit toon shading without unlit or subsurface modes.</summary>
-    LitToon = 1u << 11
+    LitToon = 1u << 11,
+
+    /// <summary>Emit the opaque material G-buffer for screen-space directional lighting.</summary>
+    Deferred = 1u << 12
 }

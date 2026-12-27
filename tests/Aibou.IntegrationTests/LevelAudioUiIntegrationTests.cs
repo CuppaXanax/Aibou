@@ -319,9 +319,8 @@ public sealed partial class LevelAudioUiIntegrationTests
             {
                 o.Width = W;
                 o.Height = H;
-                o.MaxUiQuadsPerFrame = 12;
             })
-            .AddUiOverlay()
+            .AddUiOverlay(12)
             .Build();
 
         host.Start();

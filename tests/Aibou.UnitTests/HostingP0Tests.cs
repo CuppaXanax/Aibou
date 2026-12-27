@@ -194,7 +194,7 @@ public sealed class HostingP0Tests
     public void HostDisposesGraphicsPassesAndDevelopmentWatchersExactlyOnce()
     {
         var builder = AibouHostBuilder.Create()
-            .AddSingleton<IRhiDevice>(_ => new WebGpuRhiDevice(new WebGpuRhiOptions()))
+            .AddSingleton<IRhiDevice>(_ => new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() }))
             .AddRenderGraph()
             .AddRenderPass(static _ => new DisposablePass())
             .AddDevelopmentHotReload(options =>

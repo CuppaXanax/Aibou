@@ -497,11 +497,9 @@ internal static partial class LocalLightsModule
                 return new Float3(0.0f);
             }
         }
-        float dist = Sqrt(distanceSquared);
-        Float3 l = delta / Max(dist, 0.0001f);
-        float ratio = dist / range;
-        float fade = Saturate(1.0f - ratio * ratio);
-        float att = fade * fade / Max(dist * dist + 1.0f, 1.0f);
+        Float3 l = delta / Sqrt(Max(distanceSquared, 1e-8f));
+        float fade = Saturate(1.0f - distanceSquared / (range * range));
+        float att = fade * fade / (distanceSquared + 1.0f);
         Float4 color = localLights[index].ColorAndIntensity;
         if (toonMode)
         {

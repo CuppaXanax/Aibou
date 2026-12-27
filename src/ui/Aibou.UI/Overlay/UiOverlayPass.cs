@@ -13,7 +13,7 @@ namespace Aibou.Rendering.Passes;
 /// Renders an immediate-mode 2D UI overlay directly onto the swap-chain back buffer during <see cref="RenderPassStage.Overlay"/>
 /// using a preallocated quad ring, an embedded 8x8 bitmap font atlas, alpha blending, DPI scaling, and zero steady-state managed allocations.
 /// </summary>
-public sealed class UiOverlayPass : IRenderPass, IDisposable
+public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListener
 {
     private readonly IRhiDevice _device;
     /// <summary>
@@ -105,7 +105,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         _batcher = new QuadBatcher(device, resolvedCompiler, quadCapacity);
     }
 
-    internal void InvalidateOutputPipelines(RhiFormat previousFormat) =>
+    void IOutputFormatListener.InvalidateOutputPipelines(RhiFormat previousFormat) =>
         _batcher.InvalidatePipelinesForFormat(previousFormat);
 
     internal static void ValidateCapacity(int capacity, string parameterName)
@@ -218,7 +218,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
     {
         if (!_shaderInitialized)
         {
-            IReadOnlyList<ShaderCompileRequest> requests = RendererBuiltInShaderRequests.UiOverlay(
+            IReadOnlyList<ShaderCompileRequest> requests = UiOverlayShaders.Requests(
                 _device.ShaderTarget,
                 _sources,
                 renderer.ShaderLibrary?.SourceProvider);
@@ -251,7 +251,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable
         }
 
         IRhiCommandList cmd = context.CommandList;
-        _batcher.UploadAndBindFrame(cmd, context.FrameIndex, _vertices.AsSpan(0, quadCount * 4), backBuffer, width, height);
+        _batcher.UploadAndBindFrame(cmd, context.FrameIndex, System.Runtime.InteropServices.MemoryMarshal.Cast<UiVertex, QuadVertex>(_vertices.AsSpan(0, quadCount * 4)), backBuffer, width, height);
         cmd.SetPipeline(_batcher.GetOrCreatePipeline(RhiBlendMode.AlphaBlend));
 
         uint invWidthBits = BitConverter.SingleToUInt32Bits(1.0f / width);

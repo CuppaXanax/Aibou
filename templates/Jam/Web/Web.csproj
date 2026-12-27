@@ -11,6 +11,7 @@
   <ItemGroup>
     <Compile Include="..\*.cs;..\Shared\**\*.cs" />
     <PackageReference Include="Aibou.Rendering" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.UI" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Rhi.WebGpu" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Audio.WebAudio" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Platform.Web" Version="AIBOU_ENGINE_VERSION" />

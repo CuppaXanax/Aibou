@@ -260,7 +260,7 @@ public sealed class ShaderSetCookerTests
         ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", archiveBytes);
 
         Assert.Empty(set.EnumeratePipelineVariants());
-        foreach (var request in RendererBuiltInShaderRequests.UiOverlay(RhiShaderTarget.Wgsl)
+        foreach (var request in UiOverlayShaders.Requests(RhiShaderTarget.Wgsl)
             .Concat(RendererBuiltInShaderRequests.SpriteBatch(RhiShaderTarget.Wgsl))
             .Append(RendererBuiltInShaderRequests.SpriteBatchUInt(RhiShaderTarget.Wgsl)))
         {

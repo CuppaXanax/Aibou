@@ -132,8 +132,8 @@ public sealed class HybridLightingTests
         };
         foreach (var define in new[] { "AIBOU_RAY_QUERY", "AIBOU_COMPUTE_TRAVERSAL" })
         {
-            requests.Add(PathTraceShader.Module.CreateShaderCompileRequest(RhiShaderTarget.Hlsl6_6,
-                PathTraceShader.Entries.WavefrontCS, "HybridTrace", new Dictionary<string, string> { [define] = "1" }));
+            requests.Add(WavefrontShader.Module.CreateShaderCompileRequest(RhiShaderTarget.Hlsl6_6,
+                WavefrontShader.Entries.WavefrontCS, "HybridTrace", new Dictionary<string, string> { [define] = "1" }));
         }
         string cache = Path.Combine(AppContext.BaseDirectory, "hybrid-lighting-cache");
         try

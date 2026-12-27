@@ -39,7 +39,7 @@ public sealed class Wave1RhiAndVertexStreamTests
             AdapterPreference = RhiAdapterPreference.Software
         });
         var compiler = new DxcShaderCompiler();
-        GeneratedShaderModule uiOverlay = BuiltInShaders.UiOverlay;
+        GeneratedShaderModule uiOverlay = UiOverlayShaders.UiOverlay;
         byte[] vsBytecode = uiOverlay.CompileShader(device, compiler, EntryReference(uiOverlay, "UiVS")).Bytecode;
         byte[] psBytecode = uiOverlay.CompileShader(device, compiler, EntryReference(uiOverlay, "UiPS")).Bytecode;
         RhiTextureHandle whiteTex = device.CreateTexture(new RhiTextureDesc(1, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource));
@@ -171,7 +171,7 @@ public sealed class Wave1RhiAndVertexStreamTests
             AdapterPreference = RhiAdapterPreference.Software
         });
         var compiler = new DxcShaderCompiler();
-        GeneratedShaderModule uiOverlay = BuiltInShaders.UiOverlay;
+        GeneratedShaderModule uiOverlay = UiOverlayShaders.UiOverlay;
         var vs = uiOverlay.CompileShader(device, compiler, EntryReference(uiOverlay, "UiVS"));
         var ps = uiOverlay.CompileShader(device, compiler, EntryReference(uiOverlay, "UiPS"));
 

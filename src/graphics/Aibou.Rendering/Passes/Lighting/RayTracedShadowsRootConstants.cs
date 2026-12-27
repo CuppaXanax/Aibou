@@ -22,7 +22,7 @@ internal struct RayTracedShadowsRootConstants
     public uint RecordIndex;
     public uint IsOrthographic;
     public uint IndirectColorIndex;
-    public uint Pad0;
+    public uint OpaqueShadowCastersOnly;
     public uint Pad1;
     public uint Pad2;
 }

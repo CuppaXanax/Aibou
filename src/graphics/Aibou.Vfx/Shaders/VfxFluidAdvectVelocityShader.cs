@@ -83,6 +83,17 @@ internal static partial class VfxFluidAdvectVelocityShader
         return 0.5f * ((vyR - vyL) - (vxU - vxD));
     }
 
+    private static Float3 Curl(uint x, uint y, uint z, uint w, uint h, uint d)
+    {
+        Float3 dx = VelocityIn[CellIndex(Min(x + 1u, w - 1u), y, z, w, h)].xyz -
+            VelocityIn[CellIndex(x > 0u ? x - 1u : 0u, y, z, w, h)].xyz;
+        Float3 dy = VelocityIn[CellIndex(x, Min(y + 1u, h - 1u), z, w, h)].xyz -
+            VelocityIn[CellIndex(x, y > 0u ? y - 1u : 0u, z, w, h)].xyz;
+        Float3 dz = VelocityIn[CellIndex(x, y, Min(z + 1u, d - 1u), w, h)].xyz -
+            VelocityIn[CellIndex(x, y, z > 0u ? z - 1u : 0u, w, h)].xyz;
+        return new Float3(dy.z - dz.y, dz.x - dx.z, dx.y - dy.x) * 0.5f;
+    }
+
     [ShaderEntry(ShaderStageKind.Compute)]
     [NumThreads(8, 8, 1)]
     public static void FluidAdvectVelocityCS([SvDispatchThreadId] UInt3 dtid)
@@ -133,9 +144,20 @@ internal static partial class VfxFluidAdvectVelocityShader
 
         vel = vel + new Float3(Constants.Wind.x, Constants.Wind.y + fy, Constants.Wind.z) * dt;
 
-        // 2D-plane vorticity confinement for lush billowing curls.
         float vort = Constants.VorticityAndKind.x;
-        if (vort > 0.0f)
+        if (vort > 0.0f && d > 1u)
+        {
+            uint x = dtid.x;
+            uint y = dtid.y;
+            uint z = dtid.z;
+            Float3 gradient = new Float3(
+                Length(Curl(Min(x + 1u, w - 1u), y, z, w, h, d)) - Length(Curl(x > 0u ? x - 1u : 0u, y, z, w, h, d)),
+                Length(Curl(x, Min(y + 1u, h - 1u), z, w, h, d)) - Length(Curl(x, y > 0u ? y - 1u : 0u, z, w, h, d)),
+                Length(Curl(x, y, Min(z + 1u, d - 1u), w, h, d)) - Length(Curl(x, y, z > 0u ? z - 1u : 0u, w, h, d)));
+            Float3 direction = gradient / Sqrt(Dot(gradient, gradient) + 0.00001f);
+            vel += Cross(direction, Curl(x, y, z, w, h, d)) * (vort * dt);
+        }
+        else if (vort > 0.0f)
         {
             uint xm = dtid.x > 0u ? dtid.x - 1u : 0u;
             uint xp = Min(dtid.x + 1u, w - 1u);

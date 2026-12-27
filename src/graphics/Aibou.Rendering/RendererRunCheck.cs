@@ -1,11 +1,9 @@
 using Aibou.Core.Hosting;
-using Aibou.Rendering.Passes;
 
 namespace Aibou.Rendering;
 
 internal sealed class RendererRunCheck(
-    RendererSubsystem renderer,
-    UiOverlayPass? overlay) : IAibouRunCheck
+    RendererSubsystem renderer) : IAibouRunCheck
 {
     public string Name => "Aibou.Rendering";
 
@@ -29,14 +27,6 @@ internal sealed class RendererRunCheck(
             return new AibouRunCheckResult(
                 false,
                 $"renderer dropped {renderer.DrawsDroppedLastFrame} draw(s) in the final frame",
-                firstPixel);
-        }
-
-        if (overlay is not null && overlay.DroppedQuadsLastFrame > 0)
-        {
-            return new AibouRunCheckResult(
-                false,
-                $"UI overlay dropped {overlay.DroppedQuadsLastFrame} quad(s) in the final frame",
                 firstPixel);
         }
 

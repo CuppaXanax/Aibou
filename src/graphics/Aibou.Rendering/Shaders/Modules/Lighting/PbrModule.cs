@@ -107,6 +107,13 @@ internal static partial class PbrModule
         if (ShaderDefines.IsDefined("AIBOU_STANDARD_PBR"))
         {
             directColor = response * (frameConst.LightColor.xyz * frameConst.LightColor.w) * shadowFactor;
+            if (ShaderDefines.IsDefined("AIBOU_DEFERRED"))
+            {
+                if (!ShaderDefines.IsDefined("AIBOU_LIGHT_EVALUATOR"))
+                {
+                    directColor = new Float3(0.0f);
+                }
+            }
             indirectColor = new Float3(0.0f);
             if (!ShaderDefines.IsDefined("AIBOU_SUNLIGHT_ONLY"))
             {

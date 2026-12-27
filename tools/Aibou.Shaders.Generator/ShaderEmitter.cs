@@ -615,6 +615,15 @@ namespace Aibou.Shaders.Generator
 
                 string fieldName = ReservedNames.Mangle(field.Name, Language);
                 IoField? ioField = io is not null && io.TryGetValue(field, out IoField? f) ? f : null;
+                string targetGuard = TranslationContext.HasAttribute(field, "SvTargetAttribute") ? Ifdef(field) : string.Empty;
+                if (targetGuard.Length > 0)
+                {
+                    if (!UsesIfdef)
+                    {
+                        continue;
+                    }
+                    lines.Add("#ifdef " + targetGuard);
+                }
                 if (IsHlsl)
                 {
                     string prefix = ioField?.Flat == true
@@ -634,6 +643,10 @@ namespace Aibou.Shaders.Generator
                             : string.Empty;
                     string attribute = ioField is null ? string.Empty : ioField.WgslAttribute + interp + " ";
                     lines.Add(attribute + FieldDeclaration(field, fieldType, fieldName, fieldLocation) + ",");
+                }
+                if (targetGuard.Length > 0)
+                {
+                    lines.Add("#endif");
                 }
             }
 

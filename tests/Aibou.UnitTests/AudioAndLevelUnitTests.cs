@@ -307,9 +307,9 @@ public sealed partial class AudioAndLevelUnitTests
         }
         Assert.True(hasLitPixel);
 
-        string wgsl = BuiltInShaders.UiOverlayWgsl;
-        Assert.Contains("fn UiVS", wgsl, StringComparison.Ordinal);
-        Assert.Contains("fn UiPS", wgsl, StringComparison.Ordinal);
+        var requests = UiOverlayShaders.Requests(Aibou.Rhi.RhiShaderTarget.Wgsl);
+        Assert.Contains("fn UiVS", requests[0].Source, StringComparison.Ordinal);
+        Assert.Contains("fn UiPS", requests[1].Source, StringComparison.Ordinal);
     }
 
     [Fact]

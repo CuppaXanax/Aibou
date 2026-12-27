@@ -1,14 +1,13 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Rendering.Shaders;
-using Aibou.Rendering.UI;
 using Aibou.Rhi;
 using Aibou.Shaders.Generated;
 
 namespace Aibou.Rendering.Sprites;
 
 /// <summary>
-/// Shared GPU quad-batching resource owner used by both <see cref="Passes.UiOverlayPass"/> and <see cref="Passes.SpriteBatchPass"/>.
+/// Shared GPU quad-batching resource owner used by both the UI overlay and <see cref="Passes.SpriteBatchPass"/>.
 /// Manages the triple-buffered upload vertex ring, static quad index buffer, 1x1 white texture, 8x8 bitmap font atlas, and cached blend pipelines.
 /// </summary>
 internal sealed class QuadBatcher : IDisposable
@@ -61,7 +60,7 @@ internal sealed class QuadBatcher : IDisposable
             return;
         }
 
-        ulong vertexBufferSize = (ulong)(_capacity * 4 * Unsafe.SizeOf<UiVertex>());
+        ulong vertexBufferSize = (ulong)(_capacity * 4 * Unsafe.SizeOf<QuadVertex>());
         for (int i = 0; i < _vertexBuffers.Length; i++)
         {
             _vertexBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
@@ -97,12 +96,12 @@ internal sealed class QuadBatcher : IDisposable
         _device.UploadTexture2D(_whiteTexture, whitePixel, 1, 1);
 
         _fontTexture = _device.CreateTexture(new RhiTextureDesc(
-            BitmapFont8x8.AtlasWidth,
-            BitmapFont8x8.AtlasHeight,
+            SpriteFontAtlas.AtlasWidth,
+            SpriteFontAtlas.AtlasHeight,
             RhiFormat.R8G8B8A8_UNorm,
             RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
             DebugName: $"{pipelinePrefix}_FontAtlas8x8"));
-        _device.UploadTexture2D(_fontTexture, BitmapFont8x8.BuildAtlasRgba(), BitmapFont8x8.AtlasWidth, BitmapFont8x8.AtlasHeight);
+        _device.UploadTexture2D(_fontTexture, SpriteFontAtlas.BuildAtlasRgba(), SpriteFontAtlas.AtlasWidth, SpriteFontAtlas.AtlasHeight);
 
         ShaderCompileResult vs = _compiler.Compile(vertexRequest);
         ShaderCompileResult ps = _compiler.Compile(pixelRequest);
@@ -163,7 +162,7 @@ internal sealed class QuadBatcher : IDisposable
             VertexShaderBytecode = _vsBytecode!,
             PixelShaderBytecode = integerIndices ? _uintPsBytecode! : _psBytecode!,
             VertexLayout = layout,
-            VertexStrideBytes = (uint)Unsafe.SizeOf<UiVertex>(),
+            VertexStrideBytes = (uint)Unsafe.SizeOf<QuadVertex>(),
             ColorTargetFormats = [targetFormat],
             DepthTargetFormat = RhiFormat.Unknown,
             CullMode = RhiCullMode.None,
@@ -181,7 +180,7 @@ internal sealed class QuadBatcher : IDisposable
     public void UploadAndBindFrame(
         IRhiCommandList cmd,
         ulong frameIndex,
-        ReadOnlySpan<UiVertex> vertices,
+        ReadOnlySpan<QuadVertex> vertices,
         RhiTextureHandle backBuffer,
         uint width,
         uint height)
@@ -193,7 +192,7 @@ internal sealed class QuadBatcher : IDisposable
         cmd.SetRenderTargets(_rtScratch.AsSpan(0, 1));
         cmd.SetViewport(new RhiViewport(0, 0, width, height));
         cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
-        cmd.SetVertexBuffer(0, vb, (uint)Unsafe.SizeOf<UiVertex>());
+        cmd.SetVertexBuffer(0, vb, (uint)Unsafe.SizeOf<QuadVertex>());
         cmd.SetIndexBuffer(_indexBuffer, RhiFormat.R32_UInt);
     }
 

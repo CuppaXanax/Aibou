@@ -17,6 +17,17 @@ namespace Aibou.UnitTests;
 public sealed class VfxFluidTests
 {
     [Fact]
+    public void UseVfxRegistersConfiguredPassInDefaultRecipe()
+    {
+        var pass = new VfxRenderPass();
+        var options = new Aibou.Rendering.RendererOptions().UseVfx(pass);
+        using var recipe = new Aibou.Rendering.RenderGraph.RenderPassRecipe();
+        options.ApplyDefault3DRecipe(recipe);
+        Assert.Same(pass, Assert.Single(recipe.Passes));
+        Assert.Throws<ArgumentNullException>(() => options.UseVfx(null!));
+    }
+
+    [Fact]
     public void FluentPresetsAndValidationProduceExpectedDescriptors()
     {
         VfxFluidDescriptor smoke = VfxFluidBuilder.Smoke(64, 96, 1)
@@ -56,6 +67,9 @@ public sealed class VfxFluidTests
         Assert.Equal(VfxFluidKind.Ripples, ripples.Kind);
         Assert.Equal(1, ripples.Depth);
         Assert.Equal(0, ripples.PressureIterations);
+        Assert.Throws<ArgumentOutOfRangeException>(() => VfxFluidBuilder.Smoke().PressureIterations(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => VfxFluidBuilder.Fire().PressureIterations(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => VfxFluidBuilder.Ink().PressureIterations(0));
         Assert.Equal(32f, ripples.WaveSpeed);
         Assert.Equal(0.99f, ripples.WaveDamping);
 

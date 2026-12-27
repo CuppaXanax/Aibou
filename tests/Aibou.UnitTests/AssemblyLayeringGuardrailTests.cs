@@ -65,7 +65,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Drawing.Gpu"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
         ["Aibou.Drawing.Software"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.Surfaces"],
         ["Aibou.Shaders"] = [],
-        ["Aibou.Vfx"] = ["Aibou.Animation", "Aibou.Core", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator"],
+        ["Aibou.Vfx"] = ["Aibou.Animation", "Aibou.Core", "Aibou.Rendering", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator"],
         ["Aibou.Animation"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.Animation.Vector"] = ["Aibou.Animation", "Aibou.Drawing"],
         ["Aibou.Animation.Vector.Preview"] = ["Aibou.Animation.Vector", "Aibou.Cinematics.Movie", "Aibou.Drawing.Software"],
@@ -109,7 +109,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Plugin.HarfBuzz"] = ["Aibou.Drawing", "HarfBuzzSharp", "HarfBuzzSharp.NativeAssets.Linux", "HarfBuzzSharp.NativeAssets.MacOS", "HarfBuzzSharp.NativeAssets.WebAssembly", "HarfBuzzSharp.NativeAssets.Win32", "RecursiveAI.OneFont"],
         ["Aibou.Plugin.FreeType"] = ["Aibou.Drawing", "FreeTypeSharp"],
         ["Aibou.Surfaces"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.Input", "Aibou.Platform"],
-        ["Aibou.UI"] = ["Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Surfaces", "R3"],
+        ["Aibou.UI"] = ["Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Rendering", "Aibou.Shaders.Generator", "Aibou.Surfaces", "R3"],
         ["Aibou.Development"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.GameTest"] = ["Aibou.Core", "Aibou.Input", "Aibou.Platform"],
         ["Aibou.GameTest.Rendering"] = ["Aibou.Core", "Aibou.GameTest", "Aibou.Rendering", "Aibou.Rhi"],
@@ -190,8 +190,9 @@ public sealed class AssemblyLayeringGuardrailTests
 
         HashSet<string> uiClosure = ComputeClosure(graph, "Aibou.UI");
         Assert.DoesNotContain("Aibou.World", uiClosure);
-        Assert.DoesNotContain("Aibou.Rendering", uiClosure);
-        Assert.DoesNotContain("Aibou.Rhi", uiClosure);
+        Assert.Contains("Aibou.Rendering", uiClosure);
+        Assert.Contains("Aibou.Rhi", uiClosure);
+        Assert.DoesNotContain("Aibou.UI", ComputeClosure(graph, "Aibou.Rendering"));
 
         string[] production = ["Aibou.Media", "Aibou.Compositing", "Aibou.Plugin.FFmpeg", "Aibou.Cinematics.Movie",
             "Aibou.Cinematics", "Aibou.Animation.Vector", "Aibou.Animation.Vector.Preview", "Aibou.Cinematics.Vector.Movie",
@@ -234,6 +235,11 @@ public sealed class AssemblyLayeringGuardrailTests
             HashSet<string> closure = ComputeClosure(graph, project);
             foreach (string dep in closure)
             {
+                if (project == "Aibou.Vfx" && ComputeClosure(graph, "Aibou.Rendering").Contains(dep))
+                {
+                    Assert.NotEqual("Aibou.UI", dep);
+                    continue;
+                }
                 if (categories.TryGetValue(dep, out string? depCategory))
                 {
                     Assert.DoesNotContain(depCategory, forbidden);
@@ -397,7 +403,7 @@ public sealed class AssemblyLayeringGuardrailTests
     {
         Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.LightingHlsl));
         Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.PostProcessHlsl));
-        Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.UiOverlayHlsl));
+        Assert.False(string.IsNullOrWhiteSpace(UiOverlayShaders.Requests(RhiShaderTarget.Hlsl6_6)[0].Source));
         Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.SpriteBatchHlsl));
 
         var overrides = new InMemoryShaderSourceProvider();
@@ -405,7 +411,7 @@ public sealed class AssemblyLayeringGuardrailTests
         overrides.SetSource(postProcessPath, "// custom post override");
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .AddSingleton<IRhiDevice>(_ => new WebGpuRhiDevice(new WebGpuRhiOptions()))
+            .AddSingleton<IRhiDevice>(_ => new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() }))
             .AddSingleton<IShaderCompiler>(_ => new PrecompiledWgslShaderCompiler())
             .AddSingleton<IShaderGraphEmitter>(_ => new WgslGraphEmitter())
             .AddShaderSourceOverrides(overrides)

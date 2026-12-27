@@ -38,6 +38,7 @@ public sealed class PipelineVariantCache
 
     /// <summary>Single-channel linear depth and camera depth-stencil.</summary>
     public const byte TargetLayoutDepthPrePass = 5;
+    internal const byte TargetLayoutGBuffer = 6;
 
     private static readonly RhiVertexElement[] StandardVertexLayout =
     [
@@ -55,6 +56,14 @@ public sealed class PipelineVariantCache
     [
         RhiFormat.R16G16B16A16_Float,
         RhiFormat.R16G16_Float,
+        RhiFormat.R16G16B16A16_Float,
+        RhiFormat.R16G16B16A16_Float
+    ];
+
+    internal static readonly RhiFormat[] GBufferFormats =
+    [
+        .. ForwardMainFormats,
+        RhiFormat.R16G16B16A16_Float,
         RhiFormat.R16G16B16A16_Float,
         RhiFormat.R16G16B16A16_Float
     ];
@@ -601,6 +610,7 @@ public sealed class PipelineVariantCache
     private static (RhiFormat[] ColorFormats, RhiFormat DepthFormat) ResolveTargetFormats(byte targetLayoutId) => targetLayoutId switch
     {
         TargetLayoutForwardMain => (ForwardMainFormats, RhiFormat.D24_UNorm_S8_UInt),
+        TargetLayoutGBuffer => (GBufferFormats, RhiFormat.D24_UNorm_S8_UInt),
         TargetLayoutTransparent => (TransparentFormats, RhiFormat.D24_UNorm_S8_UInt),
         TargetLayoutShadowCaster => (Array.Empty<RhiFormat>(), RhiFormat.D32_Float),
         TargetLayoutRsmCaster => (RsmFormats, RhiFormat.D32_Float),

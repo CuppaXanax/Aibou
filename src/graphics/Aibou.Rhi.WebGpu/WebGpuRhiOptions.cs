@@ -17,6 +17,6 @@ public sealed class WebGpuRhiOptions
     public RhiAdapterPreference AdapterPreference { get; set; } = RhiAdapterPreference.Default;
     /// <summary>Gets or sets the root constant ring slots.</summary>
     public int RootConstantRingSlots { get; set; } = 8192;
-    /// <summary>Gets or sets the bridge.</summary>
+    /// <summary>Required device bridge. For headless validation explicitly assign a <see cref="NullWebGpuBridge"/>.</summary>
     public IWebGpuNativeBridge? Bridge { get; set; }
 }

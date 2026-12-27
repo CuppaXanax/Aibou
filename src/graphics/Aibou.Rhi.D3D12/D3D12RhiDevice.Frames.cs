@@ -613,7 +613,10 @@ public sealed unsafe partial class D3D12RhiDevice
                         StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE
                     }
                 };
-                cmd->ResourceBarrier(1, &toCopy);
+                if (readbackState != D3D12_RESOURCE_STATE_COPY_SOURCE)
+                {
+                    cmd->ResourceBarrier(1, &toCopy);
+                }
 
                 var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
                 {
@@ -643,7 +646,10 @@ public sealed unsafe partial class D3D12RhiDevice
                 var backToRt = toCopy;
                 backToRt.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE;
                 backToRt.Transition.StateAfter = readbackState;
-                cmd->ResourceBarrier(1, &backToRt);
+                if (readbackState != D3D12_RESOURCE_STATE_COPY_SOURCE)
+                {
+                    cmd->ResourceBarrier(1, &backToRt);
+                }
             });
 
             void* mapped = null;

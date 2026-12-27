@@ -19,7 +19,7 @@ public sealed class ShaderGraphTests
     [Fact]
     public void RhiHosts_RegisterTheirOwnGraphEmitters()
     {
-        using IAibouHost web = AibouHostBuilder.Create().UseWebGpuRhi().Build();
+        using IAibouHost web = AibouHostBuilder.Create().UseWebGpuRhi(o => o.Bridge = new NullWebGpuBridge()).Build();
         Assert.IsType<WgslGraphEmitter>(web.Services.GetRequiredService<IShaderGraphEmitter>());
 
         if (OperatingSystem.IsWindowsVersionAtLeast(10))

@@ -70,7 +70,7 @@ public sealed class PackagedShaderArchiveHostTests
     public void PackagedArchiveCompiler_DoesNotCompileMissingVariants()
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseWebGpuRhi()
+            .UseWebGpuRhi(o => o.Bridge = new NullWebGpuBridge())
             .UsePackagedShaderArchive(CreateArchive("wgsl"))
             .Build();
         var archive = Assert.IsType<ShaderVariantArchive>(host.Services.GetRequiredService<IShaderCompiler>());
@@ -98,7 +98,7 @@ public sealed class PackagedShaderArchiveHostTests
     private static AibouHostBuilder CreateBuilder(string backend) => backend switch
     {
         "Vulkan" => AibouHostBuilder.Create().UseVulkanRhi(),
-        "WebGPU" => AibouHostBuilder.Create().UseWebGpuRhi(),
+        "WebGPU" => AibouHostBuilder.Create().UseWebGpuRhi(o => o.Bridge = new NullWebGpuBridge()),
         _ => throw new ArgumentOutOfRangeException(nameof(backend))
     };
 

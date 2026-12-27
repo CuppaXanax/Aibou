@@ -560,6 +560,8 @@ internal sealed class FrameObjectUploader : IDisposable
         int visibilityCandidates = 0;
         int visibilityBatches = 0;
         int recordCount = stageCount;
+        MaterialInstance? sharedToonMaterial = null;
+        int sharedToonPage = 0;
         for (int s = 0; s < stageCount; s++)
         {
             int i = _stageSortScratch[s].InstanceIndex;
@@ -591,7 +593,11 @@ internal sealed class FrameObjectUploader : IDisposable
                     defData.PreviousMorphWeights, mesh.MorphTargets.Length);
             }
 
-            int extraIndex = NeedsExtra(matInst, in inst, resolved.Flags)
+            // Only SDF faces and through-hair eyes read the per-instance head axes in a toon page.
+            bool shareToon = matInst is not null && matInst.Template.ShadingModel == ShadingModelId.MToon &&
+                matInst.Params.SdfFaceTex == uint.MaxValue && (resolved.Flags & StageFlagEyesOverlay) == 0;
+            bool reusePage = shareToon && ReferenceEquals(matInst, sharedToonMaterial);
+            int extraIndex = reusePage ? sharedToonPage : NeedsExtra(matInst, in inst, resolved.Flags)
                 ? AppendPage(ref _objectDataStaging, ref recordCount) : 0;
             ref ObjectDataBlock obj = ref _objectDataStaging[s];
             obj.World = Matrix4x4.Transpose(inst.WorldMatrix);
@@ -621,11 +627,16 @@ internal sealed class FrameObjectUploader : IDisposable
             obj.MaterialCustom = ResolveMaterialCustomData(obj.MaterialCustom, in inst);
 
             _instanceObjectIndices[i] = (uint)s;
-            if (extraIndex == 0)
+            obj.ExtraIndex = (uint)extraIndex;
+            if (extraIndex == 0 || reusePage)
             {
                 continue;
             }
-            obj.ExtraIndex = (uint)extraIndex;
+            if (shareToon)
+            {
+                sharedToonMaterial = matInst;
+                sharedToonPage = extraIndex;
+            }
             ref ObjectExtraBlock extra = ref Unsafe.As<ObjectDataBlock, ObjectExtraBlock>(ref _objectDataStaging[extraIndex]);
             Vector3 faceLight = inst.FaceLightDirectionOverride;
             extra.FaceLightDirection = faceLight.LengthSquared() > 1e-8f

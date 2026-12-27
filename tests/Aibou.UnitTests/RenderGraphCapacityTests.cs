@@ -14,7 +14,7 @@ public sealed class RenderGraphCapacityTests
     [Fact]
     public void InspectionCannotReadPreviousFrameAndExpiresAfterRequestedFrame()
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         graph.AddPass(new Pass("inspect", builder =>
@@ -35,7 +35,7 @@ public sealed class RenderGraphCapacityTests
     [Fact]
     public void RequestedInspectionAddsCopySourceUsageAndReportsUnsupportedBackendReadback()
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         graph.AddPass(new Pass("inspect", builder =>
@@ -63,7 +63,7 @@ public sealed class RenderGraphCapacityTests
     [Fact]
     public void RequestedIntermediateTextureDoesNotAliasWithLaterCompatibleLifetime()
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         RenderGraphResourceId target = default;
@@ -107,7 +107,7 @@ public sealed class RenderGraphCapacityTests
     [InlineData(510)]
     public void Growth_PreservesExternalTransientAndPairedHistoryIds(int imports)
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         RhiTextureHandle lastCurrent = default;
         for (int frame = 0; frame < 2; frame++)
@@ -141,7 +141,7 @@ public sealed class RenderGraphCapacityTests
     [InlineData(1025)]
     public void UsageTransitions_FlushInOrderIncludingRemainderAndRepeatedUav(int count)
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         graph.AddPass(new Pass("transitions", b =>
@@ -175,7 +175,7 @@ public sealed class RenderGraphCapacityTests
     [InlineData(257)]
     public void LargeFrame_ReusesTablesAndExecutesCopiesAndProfilesInOrder(int imports)
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         graph.AddPass(new Pass("work", b =>
@@ -224,7 +224,7 @@ public sealed class RenderGraphCapacityTests
     [Fact]
     public void Cost_AccumulatesExecutedScopesWithoutExternalsAndResetsForEmptyFrame()
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         var pass = new Pass("view", b => b.UseTexture(b.DeclareTransientTexture("color", Target), RhiResourceState.ShaderResource));
@@ -247,7 +247,7 @@ public sealed class RenderGraphCapacityTests
     [InlineData(256)]
     public void ExternalBackBufferReturnsToPresentOnFirstFrameAndAfterResourceGrowth(int unrelatedTextures)
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         RenderGraphResourceId backBuffer = default;
@@ -319,7 +319,7 @@ public sealed class RenderGraphCapacityTests
     [Fact]
     public void OverlappingAndReadFirstTransientLifetimesFallBackToDistinctTextures()
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         RenderGraphResourceId first = default;
@@ -356,7 +356,7 @@ public sealed class RenderGraphCapacityTests
     [Fact]
     public void FullTextureCopyMayBeginAnAliasedLifetimeAndTransitionsFromPreviousOwnerState()
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         RenderGraphResourceId first = default;
@@ -400,7 +400,7 @@ public sealed class RenderGraphCapacityTests
     [Fact]
     public void SplitViewScopesPreserveFinalAliasStateAcrossLaterViewsAndFrames()
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         RenderGraphResourceId history = default;
@@ -454,7 +454,7 @@ public sealed class RenderGraphCapacityTests
     [Fact]
     public void SharedBeforeViewCopyTargetsDoNotAliasBeforeLaterPerViewSampling()
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         RenderGraphResourceId history = default;
@@ -499,7 +499,7 @@ public sealed class RenderGraphCapacityTests
     [Fact]
     public void PeakMemoryIncludesSharedResourcesThatOverlapPerViewLifetimes()
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         RenderGraphResourceId history = default;
@@ -533,7 +533,7 @@ public sealed class RenderGraphCapacityTests
     [Fact]
     public void BeforeViewsPassRunsOnceWhileTheFrameExecutesMultipleScreenViews()
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         int beforeViewsExecutions = 0;
@@ -631,7 +631,7 @@ public sealed class RenderGraphCapacityTests
     [Fact]
     public void GiProbePingPongTransientHandlesRemainDistinctAndStableAcrossFrames()
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         RenderGraphResourceId history = default;
@@ -679,7 +679,7 @@ public sealed class RenderGraphCapacityTests
     [Fact]
     public void ReadbackUpgradeSurvivesRepeatedTransientDeclarations()
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         var handles = new List<RhiTextureHandle>();
@@ -705,7 +705,7 @@ public sealed class RenderGraphCapacityTests
     [Fact]
     public void PerViewAndHistoryTexturesRemainDedicatedAndInspectable()
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         var cmd = new RecordingCommands();
         RenderGraphResourceId transient = default;
@@ -741,7 +741,7 @@ public sealed class RenderGraphCapacityTests
     [InlineData(1)]
     public void Recording_RejectsInvalidIndicesWhileLookupReturnsInvalid(int invalid)
     {
-        using var device = new WebGpuRhiDevice(new());
+        using var device = new WebGpuRhiDevice(new() { Bridge = new NullWebGpuBridge() });
         using var graph = new RenderGraph(device);
         graph.AddPass(new Pass("test"));
         graph.BeginFrame();

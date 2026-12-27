@@ -10,7 +10,7 @@ public sealed class RhiCapacityTests
     [Fact]
     public void WebGpuRejectsUnsupportedBindingsBeforeAndDuringRenderPass()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions());
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
         device.BeginFrame();
         var commands = device.AcquireCommandList();
         commands.SetRenderTargets([device.GetBackBufferTexture()]);
@@ -33,7 +33,7 @@ public sealed class RhiCapacityTests
     [Fact]
     public void WebGpuRejectsExcessAttachmentsBeforeAllocatingPipelineOrRecording()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions());
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
         Assert.Equal(4, device.Capabilities.MaxColorAttachments);
         var desc = new RhiGraphicsPipelineDesc
         {

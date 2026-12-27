@@ -15,6 +15,7 @@ internal static class BuiltInMaterialShaderPassFactory
         ShaderFeatureFlags.Emissive |
         ShaderFeatureFlags.MetalRoughTex |
         ShaderFeatureFlags.StandardPbr |
+        ShaderFeatureFlags.Deferred |
         ShaderFeatureFlags.SimplePoints |
         ShaderFeatureFlags.LitToon;
 

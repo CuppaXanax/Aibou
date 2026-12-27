@@ -1,6 +1,8 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Core.Math;
+using Aibou.Core.Hosting;
+using Aibou.Rendering;
 using Aibou.GameTest.Rendering;
 using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
@@ -19,6 +21,35 @@ public sealed class FluidComputeGpuTests
     private const int GridSize = 128;
     private const uint RenderWidth = 320;
     private const uint RenderHeight = 320;
+
+    [Fact]
+    public void StandardRendererStepsRegisteredGpuFluidOncePerFrame()
+    {
+        var pass = new VfxRenderPass();
+        using var host = MaterialShaderE2ETests.CreateWarpHost(options => options.UseVfx(pass));
+        host.Start();
+        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var compiler = new DxcShaderCompiler();
+        var pipelines = new VfxFluidPipelines
+        {
+            Splat = ShaderPipelineFactory.CreateCompute(device, compiler, VfxFluidShaders.Splat, VfxFluidShaders.SplatPass),
+            RippleStep = ShaderPipelineFactory.CreateCompute(device, compiler, VfxFluidShaders.RippleStep, VfxFluidShaders.RippleStepPass)
+        };
+        using var fluid = new GpuVfxFluid(device, VfxFluidBuilder.Ripples(16, 16).Build());
+        try
+        {
+            pass.AddFluid(fluid, pipelines);
+            host.RunFrames(2);
+            Assert.Equal(2, fluid.StepCount);
+            Assert.Contains(pass, host.Services.GetRequiredService<RendererSubsystem>().RenderGraphPasses);
+        }
+        finally
+        {
+            device.WaitIdle();
+            device.DestroyPipeline(pipelines.RippleStep);
+            device.DestroyPipeline(pipelines.Splat);
+        }
+    }
 
     [Theory]
     [InlineData("d3d12")]

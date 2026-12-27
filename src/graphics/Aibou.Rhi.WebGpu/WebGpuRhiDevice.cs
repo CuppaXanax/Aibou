@@ -91,7 +91,9 @@ public sealed class WebGpuRhiDevice : IRhiDevice
     /// <summary>Initializes a new instance of <see cref="WebGpuRhiDevice"/>.</summary>
     public WebGpuRhiDevice(WebGpuRhiOptions options, MemoryBudgetTracker? budgets = null)
     {
-        _bridge = options.Bridge ?? new NullWebGpuBridge();
+        ArgumentNullException.ThrowIfNull(options);
+        _bridge = options.Bridge ?? throw new InvalidOperationException(
+            "WebGpuRhiOptions.Bridge is required. Supply a native bridge or explicitly select NullWebGpuBridge for headless validation.");
         _budgets = budgets;
         _canvasId = options.CanvasElementId;
         _width = options.InitialWidth;

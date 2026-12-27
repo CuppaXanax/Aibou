@@ -64,6 +64,33 @@ public sealed class ContentCookerTests : IDisposable
             .ToArray();
 
     [Fact]
+    public async Task ShaderArchiveCooker_PropagatesCancellationWithoutReportingConfigurationFailure()
+    {
+        using var cancellation = new CancellationTokenSource();
+        string source = Path.Combine(Source, "Canceled.aiboushaders");
+        await File.WriteAllTextAsync(source, "{}");
+        var context = new AssetCookContext(source, "Canceled.aiboushaders", Path.Combine(Output, "canceled.bin"),
+            ShaderArchiveCooker.ArchivePath, "windows");
+        var cooker = new ShaderArchiveCooker(null, graphicsBackends: ["D3D12"]);
+        cancellation.Cancel();
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => cooker.CookAsync(context, cancellation.Token).AsTask());
+        Assert.Equal(cancellation.Token, error.CancellationToken);
+        Assert.False(File.Exists(context.OutputPath));
+    }
+
+    [Fact]
+    public void ShaderArchiveCooker_DeferredProfileIncludesGBufferAndLighting()
+    {
+        var config = ShaderArchiveCooker.ParseConfiguration(
+            """{"renderer":{"strategy":"Deferred","useDefault3DPasses":true}}"""u8.ToArray());
+        var requirements = Aibou.Rendering.RendererShaderRequirements.Create(config.Renderer.ToRendererOptions(),
+            new Aibou.Rendering.RendererShaderTier("desktop", shaderModel66: true), RhiShaderTarget.Hlsl6_6);
+        Assert.Contains(requirements.BuiltInRequests, request => request.EntryPoint == "DeferredPS");
+        Assert.Contains(requirements.MaterialPasses, pass => pass.TargetLayoutId == PipelineVariantCache.TargetLayoutGBuffer);
+    }
+
+    [Fact]
     public void ShaderArchiveCooker_DepthPrePassIncludesVisibilityShaders()
     {
         const string profile = """{"renderer":{"enableDepthPrePass":true,"useDefault3DPasses":true}}""";
@@ -746,6 +773,17 @@ public sealed class ContentCookerTests : IDisposable
             }
         }
         return glb.ToArray();
+    }
+
+    [Fact]
+    public async Task ContentCooker_PreservesAssetCookerCancellation()
+    {
+        File.WriteAllBytes(Path.Combine(Source, "data.blob"), [9, 8, 7]);
+        using var cancellation = new CancellationTokenSource();
+        var pipeline = new AssetCookingPipeline().Register(new BlobCooker(1, cancellation));
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => ContentCooker.BuildAsync(Source, Output, "windows", pipeline, "Release"));
+        Assert.Equal(cancellation.Token, error.CancellationToken);
     }
 
     [Fact]
@@ -2160,7 +2198,7 @@ public sealed class ContentCookerTests : IDisposable
         using AibouPakArchive secondArchive = OpenSingleBundle(Path.Combine(secondOutput, "package"));
 
         ShaderVariantArchive shaders = ShaderVariantArchive.Open("wgsl", firstArchive.ReadBytes("Shaders/shaders.bin"));
-        foreach (var request in RendererBuiltInShaderRequests.UiOverlay(RhiShaderTarget.Wgsl))
+        foreach (var request in UiOverlayShaders.Requests(RhiShaderTarget.Wgsl))
         {
             Assert.NotEmpty(shaders.Compile(request).Bytecode);
         }
@@ -2212,7 +2250,7 @@ public sealed class ContentCookerTests : IDisposable
         }
     }
 
-    private sealed class BlobCooker(int version) : IAssetCooker
+    private sealed class BlobCooker(int version, CancellationTokenSource? cancellation = null) : IAssetCooker
     {
         public string Name => nameof(BlobCooker);
         public string AssetType => "blob";
@@ -2225,6 +2263,11 @@ public sealed class ContentCookerTests : IDisposable
             AssetCookContext context,
             CancellationToken cancellationToken = default)
         {
+            if (cancellation is not null)
+            {
+                cancellation.Cancel();
+                cancellation.Token.ThrowIfCancellationRequested();
+            }
             byte[] bytes = await File.ReadAllBytesAsync(context.SourcePath, cancellationToken);
             await File.WriteAllBytesAsync(context.OutputPath, bytes, cancellationToken);
             return new AssetCookResult(context.SourceRelativePath, context.OutputRelativePath, bytes.Length, bytes.Length, false, Name);

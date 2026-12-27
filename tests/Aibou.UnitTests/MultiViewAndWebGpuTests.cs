@@ -18,6 +18,13 @@ namespace Aibou.UnitTests;
 public sealed class MultiViewAndWebGpuTests
 {
     [Fact]
+    public void WebGpuDeviceRequiresExplicitBridge()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => new WebGpuRhiDevice(new WebGpuRhiOptions()));
+        Assert.Contains("WebGpuRhiOptions.Bridge", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CameraMath_CreateObliqueProjection_MapsClipPlaneToNdcZeroAndClipsPointsBehind()
     {
         var proj = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 3f, 16f / 9f, 0.1f, 100f);
@@ -498,6 +505,7 @@ public sealed class MultiViewAndWebGpuTests
             [RhiFormat.BC7_UNorm_Srgb] = "bc7-rgba-unorm-srgb",
             [RhiFormat.ETC2_R8G8B8A8_UNorm] = "etc2-rgba8unorm",
             [RhiFormat.ASTC_4x4_UNorm] = "astc-4x4-unorm",
+            [RhiFormat.R10G10B10A2_UNorm] = "rgb10a2unorm",
         };
 
         var allEnumValues = Enum.GetValues<RhiFormat>();

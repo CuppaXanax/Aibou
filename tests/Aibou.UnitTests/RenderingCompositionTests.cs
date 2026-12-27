@@ -100,9 +100,9 @@ public sealed class RenderingCompositionTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new RendererOptions { MaxBoneMatricesPerFrame = int.MaxValue }.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new RendererOptions { MaxUiQuadsPerFrame = 0 }.Validate());
+            Aibou.Core.Hosting.AibouHostBuilder.Create().AddUiOverlay(0));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new RendererOptions { MaxUiQuadsPerFrame = int.MaxValue }.Validate());
+            Aibou.Core.Hosting.AibouHostBuilder.Create().AddUiOverlay(int.MaxValue));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new RendererOptions { SkinCacheVertexCapacity = uint.MaxValue }.Validate());
     }

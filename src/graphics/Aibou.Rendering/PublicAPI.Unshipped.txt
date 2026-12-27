@@ -115,7 +115,6 @@ Aibou.Rendering.Shaders.RendererBuiltInShaderRequests
 static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.ForRenderer(Aibou.Rendering.RendererOptions! options, Aibou.Rendering.RendererShaderTier tier, Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
 static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.SpriteBatch(Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
 static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.SpriteBatchUInt(Aibou.Rhi.RhiShaderTarget target) -> Aibou.Rhi.ShaderCompileRequest!
-static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.UiOverlay(Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
 Aibou.Rendering.RendererOptions.MaxContentUploadBytesPerFrame.get -> long
 Aibou.Rendering.RendererOptions.MaxContentUploadBytesPerFrame.set -> void
 Aibou.Rendering.RendererOptions.ContentUploadTimeBudget.get -> System.TimeSpan
@@ -410,25 +409,6 @@ Aibou.Rendering.Passes.SpriteBatchPass.Setup(Aibou.Rendering.RenderGraph.RenderG
 Aibou.Rendering.Passes.SpriteBatchPass.SpriteBatchPass(Aibou.Rhi.IRhiDevice! device, Aibou.Rendering.Sprites.SpriteBatch! spriteBatch, Aibou.Rhi.IShaderCompiler? compiler = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sources = null, string! targetTextureName = "BackBuffer", uint targetWidth = 0, uint targetHeight = 0, Aibou.Rhi.RhiFormat? targetFormat = null, Aibou.Core.Math.Color4? clearColor = null, Aibou.Rendering.RenderGraph.RenderPassStage? stage = null) -> void
 Aibou.Rendering.Passes.SpriteBatchPass.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
 Aibou.Rendering.Passes.SpriteBatchPass.TargetTextureName.get -> string!
-Aibou.Rendering.Passes.UiOverlayPass
-Aibou.Rendering.Passes.UiOverlayPass.Clear() -> void
-Aibou.Rendering.Passes.UiOverlayPass.Dispose() -> void
-Aibou.Rendering.Passes.UiOverlayPass.DpiScale.get -> float
-Aibou.Rendering.Passes.UiOverlayPass.DpiScale.set -> void
-Aibou.Rendering.Passes.UiOverlayPass.DrawRect(System.Numerics.Vector2 position, System.Numerics.Vector2 size, Aibou.Core.Math.Color4 color) -> void
-Aibou.Rendering.Passes.UiOverlayPass.DrawText(System.Numerics.Vector2 position, System.ReadOnlySpan<char> text, Aibou.Core.Math.Color4 color, float scale = 1) -> void
-Aibou.Rendering.Passes.UiOverlayPass.DrawTexturedRect(System.Numerics.Vector2 position, System.Numerics.Vector2 size, Aibou.Rhi.RhiTextureHandle texture, Aibou.Core.Math.Color4 tint, System.Numerics.Vector2 uvMin = default(System.Numerics.Vector2), System.Numerics.Vector2 uvMax = default(System.Numerics.Vector2)) -> void
-Aibou.Rendering.Passes.UiOverlayPass.DroppedQuadsLastFrame.get -> int
-Aibou.Rendering.Passes.UiOverlayPass.Execute(Aibou.Rendering.RenderGraph.RenderGraphContext! context) -> void
-Aibou.Rendering.Passes.UiOverlayPass.Name.get -> string!
-Aibou.Rendering.Passes.UiOverlayPass.QuadsDrawnLastFrame.get -> int
-Aibou.Rendering.Passes.UiOverlayPass.QuadCapacity.get -> int
-Aibou.Rendering.Passes.UiOverlayPass.QueuedQuadCount.get -> int
-Aibou.Rendering.Passes.UiOverlayPass.Setup(Aibou.Rendering.RenderGraph.RenderGraphBuilder! builder) -> void
-Aibou.Rendering.Passes.UiOverlayPass.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
-Aibou.Rendering.Passes.UiOverlayPass.UiOverlayPass(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler? compiler = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sources = null) -> void
-Aibou.Rendering.Passes.UiOverlayPass.UiOverlayPass(Aibou.Rhi.IRhiDevice! device, int quadCapacity, Aibou.Rhi.IShaderCompiler? compiler, Aibou.Rendering.Shaders.IShaderSourceProvider? sources = null) -> void
-Aibou.Rendering.Passes.UiOverlayPass.Warmup(Aibou.Rendering.RendererSubsystem! renderer) -> void
 Aibou.Rendering.PointLight
 Aibou.Rendering.PointLight.Color -> System.Numerics.Vector3
 Aibou.Rendering.PointLight.Intensity -> float
@@ -511,8 +491,6 @@ Aibou.Rendering.RendererOptions.MaxSkinnedPalettesPerFrame.get -> int
 Aibou.Rendering.RendererOptions.MaxSkinnedPalettesPerFrame.set -> void
 Aibou.Rendering.RendererOptions.MaxBoneMatricesPerFrame.get -> int
 Aibou.Rendering.RendererOptions.MaxBoneMatricesPerFrame.set -> void
-Aibou.Rendering.RendererOptions.MaxUiQuadsPerFrame.get -> int
-Aibou.Rendering.RendererOptions.MaxUiQuadsPerFrame.set -> void
 Aibou.Rendering.RendererOptions.MaxShadowedSpotLights.get -> int
 Aibou.Rendering.RendererOptions.MaxShadowedSpotLights.set -> void
 Aibou.Rendering.RendererOptions.RendererOptions() -> void
@@ -1000,6 +978,7 @@ Aibou.Rendering.Shaders.ShaderFeatureFlags.DoubleSided = 8 -> Aibou.Rendering.Sh
 Aibou.Rendering.Shaders.ShaderFeatureFlags.Emissive = 32 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Shaders.ShaderFeatureFlags.Instanced = 64 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Shaders.ShaderFeatureFlags.LitToon = 2048 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
+Aibou.Rendering.Shaders.ShaderFeatureFlags.Deferred = 4096 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Shaders.ShaderFeatureFlags.StandardPbr = 512 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Shaders.ShaderFeatureFlags.SimplePoints = 1024 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Shaders.ShaderFeatureFlags.MetalRoughTex = 256 -> Aibou.Rendering.Shaders.ShaderFeatureFlags
@@ -1167,13 +1146,6 @@ Aibou.Rendering.TonemapMode.Aces = 0 -> Aibou.Rendering.TonemapMode
 Aibou.Rendering.TonemapMode.AgX = 1 -> Aibou.Rendering.TonemapMode
 Aibou.Rendering.TonemapMode.None = 3 -> Aibou.Rendering.TonemapMode
 Aibou.Rendering.TonemapMode.NprGraphic = 2 -> Aibou.Rendering.TonemapMode
-Aibou.Rendering.UI.BitmapFont8x8
-Aibou.Rendering.UI.UiVertex
-Aibou.Rendering.UI.UiVertex.Color -> Aibou.Core.Math.Color4
-Aibou.Rendering.UI.UiVertex.Position -> System.Numerics.Vector2
-Aibou.Rendering.UI.UiVertex.TexCoord -> System.Numerics.Vector2
-Aibou.Rendering.UI.UiVertex.UiVertex() -> void
-Aibou.Rendering.UI.UiVertex.UiVertex(System.Numerics.Vector2 position, System.Numerics.Vector2 texCoord, Aibou.Core.Math.Color4 color) -> void
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.DesiredLod.get -> int
 Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.MeshOrigin.get -> Aibou.Core.Math.WorldOrigin
@@ -1247,7 +1219,6 @@ Aibou.Rhi.Shaders.Graph.BuiltInShaderGraphs
 const Aibou.Rendering.Lighting.IrradianceVolumeLayout.MaxDimX = 32 -> int
 const Aibou.Rendering.Lighting.IrradianceVolumeLayout.MaxDimY = 16 -> int
 const Aibou.Rendering.Lighting.IrradianceVolumeLayout.MaxDimZ = 32 -> int
-const Aibou.Rendering.Passes.UiOverlayPass.MaxQuads = 4096 -> int
 const Aibou.Rendering.RenderScene.DefaultMaxInstances = 8192 -> int
 const Aibou.Rendering.RenderScene.MaxInstances = 8192 -> int
 const Aibou.Rendering.RenderScene.MaxLocalLights = 1024 -> int
@@ -1261,7 +1232,6 @@ const Aibou.Rendering.Shaders.BuiltInShaders.IntegerUpscaleLogicalPath = "Passes
 const Aibou.Rendering.Shaders.BuiltInShaders.LightingLogicalPath = "Passes/Lighting" -> string!
 const Aibou.Rendering.Shaders.BuiltInShaders.PostProcessLogicalPath = "Passes/PostProcess" -> string!
 const Aibou.Rendering.Shaders.BuiltInShaders.SpriteBatchLogicalPath = "Passes/SpriteBatch" -> string!
-const Aibou.Rendering.Shaders.BuiltInShaders.UiOverlayLogicalPath = "Passes/UiOverlay" -> string!
 const Aibou.Rendering.Shaders.PipelineVariantCache.TargetLayoutDepthPrePass = 5 -> byte
 const Aibou.Rendering.Shaders.PipelineVariantCache.TargetLayoutForwardMain = 0 -> byte
 const Aibou.Rendering.Shaders.PipelineVariantCache.TargetLayoutOutline = 4 -> byte
@@ -1276,11 +1246,6 @@ const Aibou.Rendering.Shaders.ShaderLibrary.MToonTemplateName = "Aibou/MToon" ->
 const Aibou.Rendering.Shaders.ShaderLibrary.StandardTemplateName = "Aibou/Standard" -> string!
 const Aibou.Rendering.Shaders.ShaderLibrary.UnlitTemplateName = "Aibou/Unlit" -> string!
 const Aibou.Rendering.Sprites.SpriteBatch.DefaultMaxSprites = 16384 -> int
-const Aibou.Rendering.UI.BitmapFont8x8.AtlasHeight = 64 -> uint
-const Aibou.Rendering.UI.BitmapFont8x8.AtlasWidth = 128 -> uint
-const Aibou.Rendering.UI.BitmapFont8x8.Columns = 16 -> int
-const Aibou.Rendering.UI.BitmapFont8x8.GlyphSize = 8 -> int
-const Aibou.Rendering.UI.BitmapFont8x8.Rows = 8 -> int
 const Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.FlagAllChildrenResident = 2 -> uint
 const Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.FlagResident = 1 -> uint
 override Aibou.Rendering.Materials.MaterialParamId.Equals(object? obj) -> bool
@@ -1336,7 +1301,6 @@ static Aibou.Rendering.RendererHostExtensions.AddShaderSourceOverrides(this Aibo
 static Aibou.Rendering.RendererHostExtensions.AddShaderSourceOverrides(this Aibou.Core.Hosting.AibouHostBuilder! builder, Aibou.Rendering.Shaders.IShaderSourceProvider! provider) -> Aibou.Core.Hosting.AibouHostBuilder!
 static Aibou.Rendering.RendererHostExtensions.AddSpriteBatch(this Aibou.Core.Hosting.AibouHostBuilder! builder, int maxSprites = 16384) -> Aibou.Core.Hosting.AibouHostBuilder!
 static Aibou.Rendering.RendererHostExtensions.AddStandard3DRenderer(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Rendering.RendererOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
-static Aibou.Rendering.RendererHostExtensions.AddUiOverlay(this Aibou.Core.Hosting.AibouHostBuilder! builder) -> Aibou.Core.Hosting.AibouHostBuilder!
 Aibou.Rendering.PackagedShaderArchiveHostExtensions
 static Aibou.Rendering.PackagedShaderArchiveHostExtensions.UsePackagedShaderArchive(this Aibou.Core.Hosting.AibouHostBuilder! builder) -> Aibou.Core.Hosting.AibouHostBuilder!
 static Aibou.Rendering.PackagedShaderArchiveHostExtensions.UsePackagedShaderArchive(this Aibou.Core.Hosting.AibouHostBuilder! builder, byte[]! archiveData) -> Aibou.Core.Hosting.AibouHostBuilder!
@@ -1349,7 +1313,6 @@ static Aibou.Rendering.Shaders.BuiltInShaders.IntegerUpscale.get -> Aibou.Shader
 static Aibou.Rendering.Shaders.BuiltInShaders.Lighting.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Rendering.Shaders.BuiltInShaders.PostProcess.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Rendering.Shaders.BuiltInShaders.SpriteBatch.get -> Aibou.Shaders.GeneratedShaderModule!
-static Aibou.Rendering.Shaders.BuiltInShaders.UiOverlay.get -> Aibou.Shaders.GeneratedShaderModule!
 Aibou.Rendering.Shaders.BuiltInShaderSources
 Aibou.Rendering.Shaders.BuiltInShaderSources.BuiltInShaderSources(Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter! emitter) -> void
 Aibou.Rendering.Shaders.BuiltInShaderSources.MainScene.get -> string!
@@ -1377,8 +1340,6 @@ static Aibou.Rendering.Shaders.ShaderVariantKey.operator !=(Aibou.Rendering.Shad
 static Aibou.Rendering.Shaders.ShaderVariantKey.operator ==(Aibou.Rendering.Shaders.ShaderVariantKey left, Aibou.Rendering.Shaders.ShaderVariantKey right) -> bool
 static Aibou.Rendering.SpotLight.Create(System.Numerics.Vector3 position, System.Numerics.Vector3 direction, float range, float innerAngleRadians, float outerAngleRadians, System.Numerics.Vector3 color, float intensity = 1) -> Aibou.Rendering.SpotLight
 static Aibou.Rendering.Sprites.SpriteTexture.Invalid.get -> Aibou.Rendering.Sprites.SpriteTexture
-static Aibou.Rendering.UI.BitmapFont8x8.BuildAtlasRgba() -> byte[]!
-static Aibou.Rendering.UI.BitmapFont8x8.GetGlyphUv(char c, out System.Numerics.Vector2 uvMin, out System.Numerics.Vector2 uvMax) -> void
 static Aibou.Rhi.Shaders.Graph.BuiltInShaderGraphs.MToon() -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
 static Aibou.Rhi.Shaders.Graph.BuiltInShaderGraphs.StandardPbr() -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
 static Aibou.Rhi.Shaders.Graph.BuiltInShaderGraphs.Unlit() -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
@@ -1624,9 +1585,6 @@ Aibou.Rendering.RenderGraph.RenderGraphContext.RenderWidth.get -> uint
 Aibou.Rendering.RenderGraph.RenderGraphContext.RenderHeight.get -> uint
 Aibou.Rendering.RenderGraph.RenderGraphContext.PostWidth.get -> uint
 Aibou.Rendering.RenderGraph.RenderGraphContext.PostHeight.get -> uint
-Aibou.Rendering.Passes.UiOverlayPass.ClearClipRect() -> void
-Aibou.Rendering.Passes.UiOverlayPass.SetClipRect(System.Drawing.RectangleF? pixelRect) -> void
-Aibou.Rendering.Passes.UiOverlayPass.Scope.get -> Aibou.Rendering.RenderGraph.RenderPassScope
 Aibou.Rendering.Passes.BackBufferClearPass.Scope.get -> Aibou.Rendering.RenderGraph.RenderPassScope
 Aibou.Rendering.Materials.MaterialDrawFlags.ToonLightingMask = 12288 -> Aibou.Rendering.Materials.MaterialDrawFlags
 Aibou.Rendering.Materials.MaterialToonLighting

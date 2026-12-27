@@ -15,7 +15,7 @@ internal static partial class UiOverlayShader
     [ShaderBinding(1, 0, BindlessIndexField = "Constants.TextureIndex")]
     private static GpuTexture2D<Float4> UiTexture;
 
-    [ShaderBinding(1, 1, Register = 1)]
+    [ShaderBinding(1, 1)]
     private static GpuSampler LinearClamp;
 
     [ShaderEntry(ShaderStageKind.Vertex)]

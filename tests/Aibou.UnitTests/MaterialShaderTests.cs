@@ -86,7 +86,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void ShaderArchive_IsCanonicalAndSharesIdenticalStageModules()
     {
-        var vertex = new ShaderCompileRequest("UI", BuiltInShaders.UiOverlayWgsl, "UiVS", ShaderStage.Vertex,
+        var vertex = new ShaderCompileRequest("UI", UiOverlayShaders.Requests(RhiShaderTarget.Wgsl)[0].Source, "UiVS", ShaderStage.Vertex,
             new Dictionary<string, string> { ["B"] = "2", ["A"] = "1" });
         var pixel = vertex with { Stage = ShaderStage.Pixel, EntryPoint = "UiPS" };
         var first = ShaderVariantArchive.Capture("wgsl", new PrecompiledWgslShaderCompiler());
@@ -884,7 +884,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void WebGpuDevice_MeshPipeline_ThrowsNotSupported_TierZero()
     {
-        using var webGpu = new WebGpuRhiDevice(new WebGpuRhiOptions());
+        using var webGpu = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
         IRhiDevice rhi = webGpu;
         Assert.Equal(0, rhi.Capabilities.MeshShaderTier);
         var desc = new RhiMeshPipelineDesc { MeshShaderBytecode = new byte[] { 1, 2, 3, 4 } };

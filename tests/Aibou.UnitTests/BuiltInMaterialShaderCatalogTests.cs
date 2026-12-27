@@ -52,7 +52,8 @@ public sealed class BuiltInMaterialShaderCatalogTests
                 ShaderFeatureFlags.MetalRoughTex |
                 ShaderFeatureFlags.StandardPbr |
                 ShaderFeatureFlags.SimplePoints |
-                ShaderFeatureFlags.LitToon,
+                ShaderFeatureFlags.LitToon |
+                ShaderFeatureFlags.Deferred,
                 runtimeAsset.SupportedFeatures);
             Assert.Equal(runtimeAsset.SupportedFeatures, catalogAsset.SupportedFeatures);
 

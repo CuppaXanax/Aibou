@@ -10,22 +10,6 @@ namespace Aibou.Rendering.Shaders;
 /// <summary>Creates the exact direct compiler requests used by renderer-owned built-in passes.</summary>
 public static class RendererBuiltInShaderRequests
 {
-    /// <summary>Returns the vertex and pixel requests used by <see cref="Aibou.Rendering.Passes.UiOverlayPass"/>.</summary>
-    public static IReadOnlyList<ShaderCompileRequest> UiOverlay(
-        RhiShaderTarget target,
-        IShaderSourceProvider? overrides = null,
-        IShaderSourceProvider? fallback = null)
-    {
-        return Pair(
-            BuiltIn.UiOverlayShader.Module,
-            BuiltIn.UiOverlayShader.Entries.UiVS,
-            BuiltIn.UiOverlayShader.Entries.UiPS,
-            target,
-            "AibouUi",
-            overrides,
-            fallback);
-    }
-
     /// <summary>Returns the vertex and pixel requests used by <see cref="Aibou.Rendering.Passes.SpriteBatchPass"/>.</summary>
     public static IReadOnlyList<ShaderCompileRequest> SpriteBatch(
         RhiShaderTarget target,
@@ -62,7 +46,6 @@ public static class RendererBuiltInShaderRequests
         ArgumentException.ThrowIfNullOrWhiteSpace(tier.Name);
 
         List<ShaderCompileRequest> requests = [];
-        requests.AddRange(UiOverlay(target, overrides, fallback));
         requests.AddRange(SpriteBatch(target, overrides, fallback));
         requests.Add(SpriteBatchUInt(target));
         if (options.EnableRayQueries && tier.RayTracing && tier.ShaderModel66 && target.IsHlsl)
@@ -90,6 +73,10 @@ public static class RendererBuiltInShaderRequests
             AddLightingProgram(BuiltInShaders.LightingPrograms.GiUpdate);
         }
 
+        if (plan.Contains(RendererPassFlags.DeferredLighting))
+        {
+            requests.AddRange(DeferredLighting(target));
+        }
         if (plan.Contains(RendererPassFlags.ClusterLightCull))
         {
             requests.Add(ClusterBuildShader.Module.CreateShaderCompileRequest(
@@ -289,14 +276,18 @@ public static class RendererBuiltInShaderRequests
         bool hybrid = false)
     {
         string define = rayQueries ? "AIBOU_RAY_QUERY" : "AIBOU_COMPUTE_TRAVERSAL";
-        return PathTraceShader.Module.CreateShaderCompileRequest(
+        return (hybrid ? WavefrontShader.Module : PathTraceShader.Module).CreateShaderCompileRequest(
             target,
-            hybrid ? PathTraceShader.Entries.WavefrontCS : PathTraceShader.Entries.PathTraceCS,
+            hybrid ? WavefrontShader.Entries.WavefrontCS : PathTraceShader.Entries.PathTraceCS,
             name,
             new Dictionary<string, string>(StringComparer.Ordinal) { [define] = "1" });
     }
 
-    private static ShaderCompileRequest[] Pair(
+    internal static ShaderCompileRequest[] DeferredLighting(RhiShaderTarget target) =>
+        Pair(BuiltIn.DeferredLightingShader.Module, BuiltIn.DeferredLightingShader.Entries.DeferredVS,
+            BuiltIn.DeferredLightingShader.Entries.DeferredPS, target, "AibouDeferred", null, null);
+
+    internal static ShaderCompileRequest[] Pair(
         GeneratedShaderModule module,
         ShaderEntryReference vertex,
         ShaderEntryReference pixel,

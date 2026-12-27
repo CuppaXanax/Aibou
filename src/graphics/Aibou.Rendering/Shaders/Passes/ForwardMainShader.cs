@@ -60,6 +60,18 @@ internal static partial class ForwardMainShader
         float normalScale = (drawConst.DrawFlags & (1u << 6)) != 0u ? 2.0f : 1.0f;
         normalScale += frameConst.FrameOptions.y * Saturate(s.Roughness) * 0.25f;
         o.NormalDepth = new Float4(n * normalScale, viewDepth);
+        if (ShaderDefines.IsDefined("AIBOU_DEFERRED"))
+        {
+            if (ShaderDefines.IsDefined("AIBOU_STANDARD_PBR"))
+            {
+                if (!ShaderDefines.IsDefined("AIBOU_LIGHT_EVALUATOR"))
+                {
+                    o.BaseMetal = new Float4(s.BaseColor, Saturate(s.Metallic));
+                    o.ViewRoughness = new Float4(si.ViewDir, Clamp(s.Roughness, 0.04f, 1.0f));
+                    o.Incident = new Float4(frameConst.LightColor.xyz * frameConst.LightColor.w * shadowFactor * (1.0f - fog), 1.0f);
+                }
+            }
+        }
         if (frameConst.LocalLightCounts.y > 0.5f)
         {
             o.MotionVector = new Float2(0.0f);
@@ -92,5 +104,14 @@ internal static partial class ForwardMainShader
         /// <summary>The world-space normal (xyz) and linear view depth (w).</summary>
         [SvTarget(3)]
         public Float4 NormalDepth;
+
+        [IfDefined("AIBOU_DEFERRED"), SvTarget(4)]
+        public Float4 BaseMetal;
+
+        [IfDefined("AIBOU_DEFERRED"), SvTarget(5)]
+        public Float4 ViewRoughness;
+
+        [IfDefined("AIBOU_DEFERRED"), SvTarget(6)]
+        public Float4 Incident;
     }
 }

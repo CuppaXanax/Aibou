@@ -1,6 +1,5 @@
 using System.Numerics;
 using Aibou.Core.Math;
-using Aibou.Rendering.UI;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Sprites;
@@ -20,7 +19,7 @@ public sealed class SpriteBatch
 
     private readonly SpriteDrawCommand[] _commands;
     private readonly SpriteSortKey[] _sortKeys;
-    private readonly UiVertex[] _vertices;
+    private readonly QuadVertex[] _vertices;
     private readonly SpriteBatchSegment[] _segments;
     private readonly SpriteFlushGroup[] _groups = new SpriteFlushGroup[MaxFlushGroups];
 
@@ -73,7 +72,7 @@ public sealed class SpriteBatch
         MaxSprites = maxSprites;
         _commands = new SpriteDrawCommand[maxSprites];
         _sortKeys = new SpriteSortKey[maxSprites];
-        _vertices = new UiVertex[maxSprites * 4];
+        _vertices = new QuadVertex[maxSprites * 4];
         _segments = new SpriteBatchSegment[maxSprites];
     }
 
@@ -239,8 +238,8 @@ public sealed class SpriteBatch
             return;
         }
 
-        float advance = BitmapFont8x8.GlyphSize * scale;
-        float lineHeight = (BitmapFont8x8.GlyphSize + 2) * scale;
+        float advance = SpriteFontAtlas.GlyphSize * scale;
+        float lineHeight = (SpriteFontAtlas.GlyphSize + 2) * scale;
         float cursorX = position.X;
         float cursorY = position.Y;
 
@@ -261,7 +260,7 @@ public sealed class SpriteBatch
 
             if (c != ' ')
             {
-                BitmapFont8x8.GetGlyphUv(c, out Vector2 uvMin, out Vector2 uvMax);
+                SpriteFontAtlas.GetGlyphUv(c, out Vector2 uvMin, out Vector2 uvMax);
                 EnqueueQuad(
                     QuadBatcher.FontTextureSentinel,
                     new Vector2(cursorX, cursorY),
@@ -514,7 +513,7 @@ public sealed class SpriteBatch
 
     internal ReadOnlySpan<SpriteBatchSegment> GetBuiltSegments(int count) => _segments.AsSpan(0, count);
 
-    internal ReadOnlySpan<UiVertex> GetBuiltVertices(int quadCount) => _vertices.AsSpan(0, quadCount * 4);
+    internal ReadOnlySpan<QuadVertex> GetBuiltVertices(int quadCount) => _vertices.AsSpan(0, quadCount * 4);
 
     private void EmitQuad(in SpriteDrawCommand cmd, SpriteSortMode mode, ref int outQuad, ref int segmentCount)
     {
@@ -655,10 +654,10 @@ public sealed class SpriteBatch
 
         _commands[_commandCount++] = new SpriteDrawCommand
         {
-            V0 = new UiVertex(p0, new Vector2(uvMin.X, uvMin.Y), color),
-            V1 = new UiVertex(p1, new Vector2(uvMax.X, uvMin.Y), color),
-            V2 = new UiVertex(p2, new Vector2(uvMax.X, uvMax.Y), color),
-            V3 = new UiVertex(p3, new Vector2(uvMin.X, uvMax.Y), color),
+            V0 = new QuadVertex(p0, new Vector2(uvMin.X, uvMin.Y), color),
+            V1 = new QuadVertex(p1, new Vector2(uvMax.X, uvMin.Y), color),
+            V2 = new QuadVertex(p2, new Vector2(uvMax.X, uvMax.Y), color),
+            V3 = new QuadVertex(p3, new Vector2(uvMin.X, uvMax.Y), color),
             Texture = texture,
             PaletteTexture = paletteTexture,
             IntegerIndices = integerIndices,

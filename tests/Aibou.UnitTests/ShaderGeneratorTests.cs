@@ -601,7 +601,8 @@ public sealed class ShaderGeneratorTests
     [Fact]
     public void GeneratedRegistry_ExposesMigratedEngineShadersWithLegacyPaths()
     {
-        Assert.True(GeneratedShaderRegistry.TryGetModule("AibouUi", out GeneratedShaderModule? ui));
+        GeneratedShaderModule ui = Assert.IsType<GeneratedShaderModule>(UiOverlayShaders.FindModule("AibouUi"));
+        Assert.Equal("Aibou.UI", typeof(UiOverlayShaders).Assembly.GetName().Name);
         Assert.Equal(ShaderTargets.All, ui!.Targets);
         Assert.True(ui.TryGetArtifact(ShaderLanguage.Wgsl, out GeneratedShaderArtifact? uiWgsl));
         Assert.Null(uiWgsl.Profile);
@@ -611,8 +612,8 @@ public sealed class ShaderGeneratorTests
         Assert.Contains(uiWgsl.Bindings, b => b.Kind == ShaderBindingKind.UniformBuffer);
         Assert.Contains(uiWgsl.Bindings, b => b.Kind == ShaderBindingKind.Texture2D && b.SampleType == ShaderBindingSampleType.Float);
         Assert.Contains(uiWgsl.Bindings, b => b.Kind == ShaderBindingKind.Sampler);
-        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/UiOverlay.hlsl", out string uiHlsl));
-        Assert.Equal(ui.GetArtifact(ShaderLanguage.Hlsl)!.Source, uiHlsl);
+        var uiHlsl = Assert.Single(ui.Artifacts, a => a.LogicalPath == "Hlsl/Passes/UiOverlay.hlsl");
+        Assert.Equal(ui.GetArtifact(ShaderLanguage.Hlsl)!.Source, uiHlsl.Source);
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/SpriteBatch.hlsl", out _));
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/PostProcess.hlsl", out _));
 

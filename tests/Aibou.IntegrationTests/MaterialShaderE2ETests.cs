@@ -254,6 +254,46 @@ public sealed class MaterialShaderE2ETests
     }
 
     [Fact]
+    public void DeferredGBufferLightingMatchesForwardPbr()
+    {
+        static (byte R, byte G, byte B, byte A) Render(RenderStrategy strategy, float intensity)
+        {
+            using var host = CreateWarpHost(o => o.Strategy = strategy);
+            host.Start();
+            var content = host.Services.GetRequiredService<ContentManager>();
+            var renderer = host.Services.GetRequiredService<RendererSubsystem>();
+            renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
+            renderer.Scene.SunLight = new DirectionalLight
+            {
+                Direction = -Vector3.UnitZ, Color = Vector3.One, Intensity = intensity, CastsShadows = false
+            };
+            renderer.Scene.AddInstance(content.RegisterMesh(CreateVerticalQuad(2f, 2f)),
+                content.RegisterMaterial(new AibouMaterial
+                {
+                    Name = "DeferredPbr",
+                    Scalars = { ["roughness"] = 0.65f, ["metallic"] = 0.2f },
+                    Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.7f, 0.35f, 0.1f, 1f) }
+                }), Matrix4x4.Identity);
+            host.RunFrames(2);
+            Assert.Equal(0, renderer.DrawsDroppedLastFrame);
+            if (strategy == RenderStrategy.Deferred)
+            {
+                Assert.Contains(renderer.RenderGraphPasses, p => p.Name == "GBufferPass");
+                Assert.Contains(renderer.RenderGraphPasses, p => p.Name == "DeferredLightingPass");
+            }
+            return Pixel(ReadBackbuffer(host, out uint width, out _), width, 64, 64);
+        }
+
+        var forward = Render(RenderStrategy.Hybrid, 1.5f);
+        var deferred = Render(RenderStrategy.Deferred, 1.5f);
+        var dark = Render(RenderStrategy.Deferred, 0f);
+        Assert.True(deferred.R > dark.R + 10);
+        Assert.InRange(Math.Abs(deferred.R - forward.R), 0, 2);
+        Assert.InRange(Math.Abs(deferred.G - forward.G), 0, 2);
+        Assert.InRange(Math.Abs(deferred.B - forward.B), 0, 2);
+    }
+
+    [Fact]
     public void SkinnedPaletteOverflow_DropsExcessDrawsWithoutCrashing()
     {
         using IAibouHost host = AibouHostBuilder.Create()
@@ -1154,6 +1194,11 @@ public sealed class MaterialShaderE2ETests
             return;
         }
 
+        VerifyMeshDispatch(device, new DxcShaderCompiler());
+    }
+
+    internal static void VerifyMeshDispatch(IRhiDevice device, IShaderCompiler compiler)
+    {
         const string meshHlsl = """
             struct Payload
             {
@@ -1210,7 +1255,6 @@ public sealed class MaterialShaderE2ETests
             }
             """;
 
-        var compiler = new DxcShaderCompiler();
         byte[] asBytes = compiler.Compile(new ShaderCompileRequest("MeshTest_AS", meshHlsl, "MainAS", ShaderStage.Amplification, TargetProfile: "6_5")).Bytecode;
         byte[] msBytes = compiler.Compile(new ShaderCompileRequest("MeshTest_MS", meshHlsl, "MainMS", ShaderStage.Mesh, TargetProfile: "6_5")).Bytecode;
         byte[] psBytes = compiler.Compile(new ShaderCompileRequest("MeshTest_PS", meshHlsl, "MainPS", ShaderStage.Pixel, TargetProfile: "6_5")).Bytecode;
@@ -1224,6 +1268,7 @@ public sealed class MaterialShaderE2ETests
             MeshShaderBytecode = msBytes,
             PixelShaderBytecode = psBytes,
             ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm],
+            DepthTargetFormat = RhiFormat.Unknown,
             DepthMode = RhiDepthMode.Disabled,
             CullMode = RhiCullMode.None,
             BlendMode = RhiBlendMode.Opaque,

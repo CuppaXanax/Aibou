@@ -36,7 +36,7 @@ public sealed class RhiRgba16FloatReadbackTests
     [Fact]
     public void WebGpuExplicitlyDoesNotSupportRgba16FloatReadback()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { InitialWidth = Width, InitialHeight = Height });
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge(), InitialWidth = Width, InitialHeight = Height });
         Span<Half> destination = stackalloc Half[4];
 
         Assert.False(device.TryReadbackRgba16Float(device.GetBackBufferTexture(), destination, out uint width, out uint height));

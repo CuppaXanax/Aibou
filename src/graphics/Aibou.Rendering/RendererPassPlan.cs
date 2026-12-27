@@ -41,7 +41,9 @@ internal sealed class RendererPassPlan
         Atmosphere = 1UL << 29,
         Smaa = 1UL << 30,
         HybridReflections = 1UL << 31,
-        HybridReflectionRays = 1UL << 32
+        HybridReflectionRays = 1UL << 32,
+        GBuffer = 1UL << 33,
+        DeferredLighting = 1UL << 34
     }
 
     private RendererPassPlan(
@@ -81,6 +83,14 @@ internal sealed class RendererPassPlan
                 RendererPassFlags.TransparentForward |
                 RendererPassFlags.CustomPostProcessing |
                 RendererPassFlags.PostProcess;
+        if (options.Strategy == RenderStrategy.Deferred)
+        {
+            if (!target.IsHlsl || options.MsaaSampleCount != 1)
+            {
+                throw new NotSupportedException("Deferred lighting requires a single-sample HLSL target.");
+            }
+            flags |= RendererPassFlags.GBuffer | RendererPassFlags.DeferredLighting;
+        }
         if (options.EnableClusteredLighting && target.IsHlsl)
         {
             flags |= RendererPassFlags.ClusterLightCull;
@@ -181,7 +191,8 @@ internal sealed class RendererPassPlan
 
         List<RendererShaderPassRequirement> passes =
         [
-            new(ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, RhiBlendMode.Opaque),
+            new(ShaderPassId.ForwardMain, options.Strategy == RenderStrategy.Deferred
+                ? PipelineVariantCache.TargetLayoutGBuffer : PipelineVariantCache.TargetLayoutForwardMain, RhiBlendMode.Opaque),
             new(ShaderPassId.Transparent, PipelineVariantCache.TargetLayoutTransparent, RhiBlendMode.AlphaBlend),
             new(ShaderPassId.Transparent, PipelineVariantCache.TargetLayoutTransparent, RhiBlendMode.Additive),
             new(ShaderPassId.ShadowCaster, PipelineVariantCache.TargetLayoutShadowCaster)

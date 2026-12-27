@@ -88,6 +88,10 @@ internal static class DefaultRenderPassComposer
                 recipe.Add(new MainGeometryPass(options, enableHdrUav: rayTracingEnabled ||
                     plan.Contains(RendererPassFlags.DynamicLighting | RendererPassFlags.Atmosphere | RendererPassFlags.HybridReflections)));
             }
+            if (plan.Contains(RendererPassFlags.DeferredLighting))
+            {
+                recipe.Add(new DeferredLightingPass());
+            }
             if (plan.Contains(RendererPassFlags.Outline))
             {
                 recipe.Add(new OutlinePass());

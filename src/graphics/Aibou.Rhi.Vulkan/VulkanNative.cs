@@ -464,6 +464,7 @@ internal sealed unsafe partial class VulkanNative : IDisposable
         CmdPushConstants = (delegate* unmanaged<nint, ulong, uint, uint, uint, void*, void>)GetDevice("vkCmdPushConstants");
         CmdDraw = (delegate* unmanaged<nint, uint, uint, uint, uint, void>)GetDevice("vkCmdDraw");
         CmdDrawIndexed = (delegate* unmanaged<nint, uint, uint, uint, int, uint, void>)GetDevice("vkCmdDrawIndexed");
+        CmdDrawMeshTasks = (delegate* unmanaged<nint, uint, uint, uint, void>)GetDevice("vkCmdDrawMeshTasksEXT", required: false);
         CmdClearAttachments = (delegate* unmanaged<nint, uint, VkClearAttachment*, uint, VkClearRect*, void>)GetDevice("vkCmdClearAttachments");
         CmdCopyImageToBuffer = (delegate* unmanaged<nint, ulong, uint, ulong, uint, VkBufferImageCopy*, void>)GetDevice("vkCmdCopyImageToBuffer");
         CmdCopyBuffer = (delegate* unmanaged<nint, ulong, ulong, uint, VkBufferCopy*, void>)GetDevice("vkCmdCopyBuffer");

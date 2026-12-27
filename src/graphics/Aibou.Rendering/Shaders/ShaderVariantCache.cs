@@ -20,7 +20,8 @@ public sealed class ShaderVariantCache
         "AIBOU_METAL_ROUGH_TEX",
         "AIBOU_STANDARD_PBR",
         "AIBOU_SIMPLE_POINTS",
-        "AIBOU_LIT_TOON"
+        "AIBOU_LIT_TOON",
+        "AIBOU_DEFERRED"
     ];
 
     private static readonly string[] ShadingModelDefineNames =

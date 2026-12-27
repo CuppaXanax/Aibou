@@ -62,8 +62,7 @@ public static class RendererHostExtensions
             "Default",
             executionOrder: -99);
         builder.AddSingleton<IAibouRunCheck>(sp => new RendererRunCheck(
-            sp.GetRequiredService<RendererSubsystem>(),
-            sp.GetService<Passes.UiOverlayPass>()));
+            sp.GetRequiredService<RendererSubsystem>()));
         return builder;
     }
 
@@ -101,20 +100,6 @@ public static class RendererHostExtensions
         where TPass : class, IRenderPass
     {
         builder.AddSingleton<IRenderPass>(factory);
-        return builder;
-    }
-
-    /// <summary>
-    /// Registers <see cref="Passes.UiOverlayPass"/> both as an injectable singleton and as an <see cref="RenderPassStage.Overlay"/> render pass.
-    /// </summary>
-    public static AibouHostBuilder AddUiOverlay(this AibouHostBuilder builder)
-    {
-        builder.AddSingleton(sp => new Passes.UiOverlayPass(
-            sp.GetRequiredService<IRhiDevice>(),
-            sp.GetService<RendererOptions>()?.MaxUiQuadsPerFrame ?? Passes.UiOverlayPass.MaxQuads,
-            sp.GetService<IShaderCompiler>(),
-            sp.GetService<IShaderSourceProvider>()));
-        builder.AddSingleton<IRenderPass>(sp => sp.GetRequiredService<Passes.UiOverlayPass>());
         return builder;
     }
 

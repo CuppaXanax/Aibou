@@ -818,10 +818,15 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
     /// <inheritdoc />
     public void DispatchMesh(uint groupCountX, uint groupCountY, uint groupCountZ)
     {
-        _ = groupCountX;
-        _ = groupCountY;
-        _ = groupCountZ;
-        throw new NotSupportedException("Mesh shader dispatch is deferred to Wave 2.");
+        ThrowIfDisposed();
+        if (_owner.Capabilities.MeshShaderTier < 1)
+        {
+            throw new NotSupportedException("This Vulkan adapter does not support VK_EXT_mesh_shader.");
+        }
+        EnsureCanDraw(mesh: true);
+        _boundPipelineResource!.MeshLimits!.Value.Validate(groupCountX, groupCountY, groupCountZ);
+        EnsureSet0Bound();
+        _owner.Native.CmdDrawMeshTasks(_commandBuffer, groupCountX, groupCountY, groupCountZ);
     }
 
     /// <inheritdoc />
@@ -1053,8 +1058,12 @@ public sealed unsafe class VulkanCommandList : IRhiCommandList, IDisposable
         _submitted = true;
     }
 
-    private void EnsureCanDraw()
+    private void EnsureCanDraw(bool mesh = false)
     {
+        if (mesh != (_boundPipelineResource?.MeshLimits is not null))
+        {
+            throw new InvalidOperationException("The draw command must match the bound vertex or mesh pipeline.");
+        }
         if (!_rendering || !_boundPipeline.IsValid || _boundPipelineKind != RhiPipelineKind.Graphics
             || (_colorTargets.Count == 0 && !_depthTarget.IsValid))
         {

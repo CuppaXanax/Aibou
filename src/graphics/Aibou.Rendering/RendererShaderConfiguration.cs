@@ -38,6 +38,10 @@ public static class RendererShaderConfiguration
             ["useSmaaPass"] = Bool(options.UseSmaaPass),
             ["useInternalResolution"] = Bool(options.UseInternalResolution)
         };
+        if (options.Strategy == RenderStrategy.Deferred)
+        {
+            values["strategy"] = nameof(RenderStrategy.Deferred);
+        }
         if (options.EnableHybridReflections)
         {
             values["enableHybridReflections"] = "true";

@@ -49,6 +49,8 @@ internal sealed class ShaderCookConfiguration
 
 internal sealed class ShaderCookRendererOptions
 {
+    [JsonConverter(typeof(JsonStringEnumConverter<RenderStrategy>))]
+    public RenderStrategy Strategy { get; set; } = RenderStrategy.Hybrid;
     public bool UseDefault3DPasses { get; set; }
     public bool IncludeBuiltInShaders { get; set; } = true;
     public bool EnableComputeSkinCache { get; set; }
@@ -86,6 +88,7 @@ internal sealed class ShaderCookRendererOptions
         RendererOptions options = new()
         {
             UseDefault3DPasses = UseDefault3DPasses,
+            Strategy = Strategy,
             MsaaSampleCount = MsaaSampleCount,
             IncludeBuiltInShaders = IncludeBuiltInShaders,
             EnableComputeSkinCache = EnableComputeSkinCache,
@@ -281,7 +284,7 @@ internal sealed class ShaderArchiveCooker :
         {
             throw new InvalidOperationException(exception.Message, exception.InnerException);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             throw new ShaderCookConfigurationException(exception.Message, 1, 1, exception);
         }
@@ -681,7 +684,8 @@ internal sealed class ShaderArchiveCooker :
             ? "platform-default"
             : string.Join(';', _graphicsBackends);
         string nagaIdentity = new WgslSemanticShaderCompiler(_nagaExecutable).GetToolIdentity();
-        string inputs = $"{backends}:{nagaIdentity}:{BuiltInShaders.DependencyFingerprint}:{_gameShaders.Identity}";
+        string uiFingerprint = string.Join(":", UiOverlayShaders.UiOverlay.Artifacts.Select(static a => a.Fingerprint));
+        string inputs = $"{backends}:{nagaIdentity}:{BuiltInShaders.DependencyFingerprint}:{uiFingerprint}:{_gameShaders.Identity}";
         if (_dxcPath is null || !File.Exists(_dxcPath))
         {
             return $"missing:{inputs}";
@@ -1057,7 +1061,13 @@ internal sealed class ShaderArchiveCooker :
             }
         }
 
-        return new CompositeShaderSourceProvider(sourceOverrides, generatedGameModules, catalog.SourceProvider);
+        InMemoryShaderSourceProvider uiSources = new();
+        if (UiOverlayShaders.UiOverlay.GetArtifact(language) is { } ui)
+        {
+            string path = new ShaderPassSource { LogicalPath = UiOverlayShaders.UiOverlayLogicalPath }.ResolvePath(target);
+            uiSources.SetSource(path, ui.Source);
+        }
+        return new CompositeShaderSourceProvider(sourceOverrides, generatedGameModules, uiSources, catalog.SourceProvider);
     }
 
     private ShaderSetExtraRequest[] CreateExtraRequests(
@@ -1133,7 +1143,8 @@ internal sealed class ShaderArchiveCooker :
         List<ShaderSetExtraGeneratedShaderEntry> entries = [];
         foreach (ShaderCookGeneratedShaderEntry extra in configuration.ExtraGeneratedShaderEntries ?? [])
         {
-            if ((_gameShaders.Modules.GetValueOrDefault(extra.Module) ?? BuiltInShaders.FindModule(extra.Module)) is not GeneratedShaderModule module)
+            if ((_gameShaders.Modules.GetValueOrDefault(extra.Module) ?? UiOverlayShaders.FindModule(extra.Module) ??
+                BuiltInShaders.FindModule(extra.Module)) is not GeneratedShaderModule module)
             {
                 throw CreateConfigError(
                     "extraGeneratedShaderEntries",

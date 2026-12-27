@@ -118,6 +118,7 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
             HdrColorUavIndex = ctx.Renderer.RhiDevice.GetBindlessUavIndex(hdrColor).Index,
             TlasSrvIndex = rtCache.TlasSrvIndex,
             RecordIndex = rtCache.RecordSrvIndex,
+            OpaqueShadowCastersOnly = rtCache.OpaqueShadowCastersOnly ? 1u : 0u,
             IndirectColorIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(ctx.GetTexture(_indirectColor)).Index,
             Width = width,
             Height = height,

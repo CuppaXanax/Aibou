@@ -167,11 +167,11 @@ public sealed class GpuResourceUploaderFailureTests
         budgets.SetPolicy(MemoryDomain.GpuResident, new MemoryBudgetPolicy(0, 64));
         Assert.Throws<InvalidOperationException>(() =>
         {
-            using var rejected = new WebGpuRhiDevice(new WebGpuRhiOptions(), budgets);
+            using var rejected = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() }, budgets);
         });
         Assert.Equal(0, budgets.GetStats(MemoryDomain.GpuUpload).CurrentBytes);
 
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { InitialWidth = 2, InitialHeight = 2 }, budgets);
+        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge(), InitialWidth = 2, InitialHeight = 2 }, budgets);
         device.ResizeSwapChain(4, 4);
         Assert.Equal(64, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
         Assert.Throws<InvalidOperationException>(() => device.ResizeSwapChain(5, 4));

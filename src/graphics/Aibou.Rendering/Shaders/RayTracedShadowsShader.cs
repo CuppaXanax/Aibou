@@ -34,7 +34,7 @@ internal static partial class RayTracedShadowsShader
         public uint RecordIndex;
         public uint IsOrthographic;
         public uint IndirectColorIndex;
-        public uint Pad0, Pad1, Pad2;
+        public uint OpaqueShadowCastersOnly, Pad1, Pad2;
     }
 
     [ConstantBuffer]
@@ -103,8 +103,18 @@ internal static partial class RayTracedShadowsShader
 
         float encodedShadow = IndirectColorTexture.Load(new Int3((int)px, (int)py, 0)).w;
         float rasterShadow = encodedShadow < 0.0f ? Saturate(-encodedShadow - 0.001f) : Saturate(encodedShadow);
-        if (rasterShadow <= 0.0f ||
-            TraceVisibility(SceneTlas, Constants.RecordIndex, origin, toLight, bias, maxDist) > 0.0f)
+        if (rasterShadow <= 0.0f)
+        {
+            return;
+        }
+        if (Constants.OpaqueShadowCastersOnly != 0u)
+        {
+            if (!TraceShadowRay(SceneTlas, origin, toLight, bias, maxDist))
+            {
+                return;
+            }
+        }
+        else if (TraceVisibility(SceneTlas, Constants.RecordIndex, origin, toLight, bias, maxDist) > 0.0f)
         {
             return;
         }

@@ -144,9 +144,13 @@ public sealed partial class AtmosphereGpuTests
             lighting.SetScene(PathSceneFactory.Create(snapshot.Triangles, rayMaterials.ToArray(), [], new Vector3(0.01f)));
             scene.SetDynamicLighting(0, lighting);
             Half[] before = CaptureAfterFrames(renderer, host, 2);
+            // The GPU reports history availability; the CPU oracle counts accepted reprojections.
+            lighting.Render(scene.Camera);
             Assert.True(controller.TryRecenter(scene.Camera.Position, out _));
             tiles.Update(scene.Camera.Position, scene.Origin);
             Half[] after = CaptureFrame(renderer, host);
+            Assert.True(lighting.GpuHistoryAvailable);
+            lighting.Render(scene.Camera);
             Assert.True(lighting.HistoryAccepted > 0);
             Assert.True(MeanLuminance(before) > 0);
             worst = Math.Max(worst, TemporalDelta(before, after) / MeanLuminance(before));

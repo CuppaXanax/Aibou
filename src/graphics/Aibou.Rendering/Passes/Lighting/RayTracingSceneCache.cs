@@ -105,6 +105,7 @@ internal sealed class RayTracingSceneCache : IDisposable
 
     /// <summary>Gets the bindless SRV descriptor index of the instance records for the latest updated frame.</summary>
     public uint RecordSrvIndex { get; private set; }
+    internal bool OpaqueShadowCastersOnly { get; private set; }
 
     /// <summary>Gets how the latest updated frame represented the scene.</summary>
     public RaySceneDiagnostics Diagnostics { get; private set; }
@@ -134,6 +135,7 @@ internal sealed class RayTracingSceneCache : IDisposable
         FrameObjectUploader? objects = ctx.Renderer.FrameObjects;
         uint vertexStride = (uint)Unsafe.SizeOf<AibouVertex>();
         _refitCount = 0;
+        OpaqueShadowCastersOnly = true;
         _buildCount = 0;
         int count = 0;
         long triangles = 0;
@@ -299,6 +301,7 @@ internal sealed class RayTracingSceneCache : IDisposable
         record[1] = ctx.Device.GetBindlessIndex(indexBuffer).Index;
         record[2] = objectIndex;
         record[3] = GetFlags(material);
+        OpaqueShadowCastersOnly &= (record[3] & (RaySurfaceModule.AlphaTestFlag | RaySurfaceModule.BlendFlag)) == 0;
         record[4] = material?.DrawFlags ?? 0u;
         record[5..MaterialWordOffset].Clear();
         MaterialGpuParams parameters = material?.Params ?? MaterialGpuParams.CreateDefault();

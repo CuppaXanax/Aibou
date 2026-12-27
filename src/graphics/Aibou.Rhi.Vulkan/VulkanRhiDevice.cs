@@ -9,6 +9,8 @@ namespace Aibou.Rhi.Vulkan;
 /// <summary>Vulkan 1.3 implementation of the Aibou rendering hardware interface.</summary>
 public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
 {
+    private readonly VulkanNative.MeshDispatchLimits _meshLimits;
+    private readonly VulkanNative.MeshDispatchLimits _taskLimits;
     internal const int ColorAttachmentLimit = 4;
     private const int FrameSlotCount = 3;
     private const int CrossQueueWaitSemaphoreCount = 2;
@@ -270,6 +272,16 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                     physicalAccelerationStructureFeatures.pNext = &physicalRayQueryFeatures;
                 }
             }
+            bool meshExtension = HasDeviceExtension(physicalDevice, "VK_EXT_mesh_shader");
+            VulkanNative.VkPhysicalDeviceMeshShaderFeaturesEXT meshFeatures = new()
+            {
+                sType = VulkanNative.MeshFeatures,
+                pNext = physicalFeatures13.pNext
+            };
+            if (meshExtension)
+            {
+                physicalFeatures13.pNext = &meshFeatures;
+            }
             physicalFeatures.sType = VulkanNative.StructurePhysicalDeviceFeatures2;
             physicalFeatures.pNext = &physicalFeatures11;
             _vk.GetPhysicalDeviceFeatures2(physicalDevice, &physicalFeatures);
@@ -283,7 +295,19 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 accelerationStructureProperties.sType = VulkanNative.StructurePhysicalDeviceAccelerationStructurePropertiesKHR;
                 rayProperties.pNext = &accelerationStructureProperties;
             }
+            bool enableMesh = meshExtension && meshFeatures.meshShader != 0 && meshFeatures.taskShader != 0;
+            VulkanNative.VkPhysicalDeviceMeshShaderPropertiesEXT meshProperties = new()
+            {
+                sType = VulkanNative.MeshProperties,
+                pNext = rayProperties.pNext
+            };
+            if (enableMesh)
+            {
+                rayProperties.pNext = &meshProperties;
+            }
             _vk.GetPhysicalDeviceProperties2(physicalDevice, &rayProperties);
+            _meshLimits = meshProperties.mesh;
+            _taskLimits = meshProperties.task;
             SupportsDynamicRendering = physicalFeatures13.dynamicRendering != 0;
             SupportsSynchronization2 = physicalFeatures13.synchronization2 != 0;
             SupportsDescriptorIndexing = SupportsBindlessFeatures(physicalFeatures12) && _bindlessDescriptorCapacity != 0;
@@ -307,7 +331,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 properties.NonCoherentAtomSize, Math.Min(options.MaxMemoryBlocks, properties.MaxMemoryAllocationCount),
                 budgets, _rayQueryEnabled);
             CreateLogicalDevice(queueFamilyIndex, hasAsyncComputeQueue, physicalFeatures, physicalFeatures11, physicalFeatures12,
-                physicalAccelerationStructureFeatures, physicalRayQueryFeatures, _rayQueryEnabled);
+                physicalAccelerationStructureFeatures, physicalRayQueryFeatures, _rayQueryEnabled, enableMesh);
             _vk.LoadDeviceFunctions();
             nint deviceQueue = 0;
             _vk.GetDeviceQueue(_vk.Device, queueFamilyIndex, 0, &deviceQueue);
@@ -347,7 +371,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 ShaderModelMajor: 6,
                 ShaderModelMinor: 6,
                 BindlessTier: SupportsDescriptorIndexing && _bindlessDescriptorCapacity > 0 ? 2 : 0,
-                MeshShaderTier: 0,
+                MeshShaderTier: enableMesh && _vk.CmdDrawMeshTasks != null ? 1 : 0,
                 RayTracingTier: _rayQueryEnabled ? 1 : 0,
                 SupportsIndirectDraw: true,
                 SupportsWaveOps: false)
@@ -850,7 +874,9 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     }
 
     /// <inheritdoc />
-    public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
+    public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc) => CreateRasterPipeline(desc, null);
+
+    private RhiPipelineHandle CreateRasterPipeline(RhiGraphicsPipelineDesc desc, RhiMeshPipelineDesc? mesh)
     {
         ArgumentNullException.ThrowIfNull(desc);
         ThrowIfDisposed();
@@ -866,8 +892,12 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         if (desc.ShaderLayout is not null)
         {
             List<VulkanSpirvReflection.SpirvModuleReflection> modules = [
-                VulkanSpirvReflection.Inspect(desc.VertexShaderBytecode.Span, 0x00000001)
+                VulkanSpirvReflection.Inspect(desc.VertexShaderBytecode.Span, mesh is null ? 1u : VulkanNative.MeshStage)
             ];
+            if (mesh is not null && !mesh.AmplificationShaderBytecode.IsEmpty)
+            {
+                modules.Add(VulkanSpirvReflection.Inspect(mesh.AmplificationShaderBytecode.Span, VulkanNative.TaskStage));
+            }
             if (!desc.PixelShaderBytecode.IsEmpty)
             {
                 modules.Add(VulkanSpirvReflection.Inspect(desc.PixelShaderBytecode.Span, 0x00000010));
@@ -875,19 +905,26 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             shaderLayout = CreateShaderPipelineLayout(desc.ShaderLayout, modules.ToArray());
         }
         ulong vertexModule = 0;
+        ulong taskModule = 0;
         ulong fragmentModule = 0;
         ulong pipeline = 0;
         try
         {
             vertexModule = CreateShaderModule(desc.VertexShaderBytecode.Span);
+            if (mesh is not null && !mesh.AmplificationShaderBytecode.IsEmpty)
+            {
+                taskModule = CreateShaderModule(mesh.AmplificationShaderBytecode.Span);
+            }
             if (!desc.PixelShaderBytecode.IsEmpty)
             {
                 fragmentModule = CreateShaderModule(desc.PixelShaderBytecode.Span);
             }
 
-            pipeline = CreateNativeGraphicsPipeline(desc, vertexModule, fragmentModule, shaderLayout?.PipelineLayout ?? _rootPipelineLayout);
+            pipeline = CreateNativeGraphicsPipeline(desc, vertexModule, fragmentModule, shaderLayout?.PipelineLayout ?? _rootPipelineLayout,
+                mesh, taskModule);
             uint id = _nextPipelineId++;
-            _pipelines.Add(id, new PipelineResource(pipeline, RhiPipelineKind.Graphics, shaderLayout, desc.SampleCount));
+            _pipelines.Add(id, new PipelineResource(pipeline, RhiPipelineKind.Graphics, shaderLayout, desc.SampleCount,
+                mesh is null ? null : taskModule == 0 ? _meshLimits : _taskLimits));
             shaderLayout = null;
             return new RhiPipelineHandle(id);
         }
@@ -907,6 +944,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
         finally
         {
+            if (taskModule != 0)
+            {
+                _vk.DestroyShaderModule(_vk.Device, taskModule, null);
+            }
             if (fragmentModule != 0)
             {
                 _vk.DestroyShaderModule(_vk.Device, fragmentModule, null);
@@ -982,8 +1023,31 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
     /// <inheritdoc />
     public RhiPipelineHandle CreateMeshPipeline(RhiMeshPipelineDesc desc)
     {
-        _ = desc;
-        throw new NotSupportedException("Mesh shader pipeline creation is deferred to Wave 2.");
+        ArgumentNullException.ThrowIfNull(desc);
+        ThrowIfDisposed();
+        if (Capabilities.MeshShaderTier < 1)
+        {
+            throw new NotSupportedException("Vulkan mesh pipelines require VK_EXT_mesh_shader with mesh and task shaders.");
+        }
+        return CreateRasterPipeline(new RhiGraphicsPipelineDesc
+        {
+            ShaderLayout = desc.ShaderLayout,
+            VertexShaderBytecode = desc.MeshShaderBytecode,
+            VertexEntryPoint = desc.MeshEntryPoint,
+            VertexLayout = [],
+            PixelShaderBytecode = desc.PixelShaderBytecode,
+            PixelEntryPoint = desc.PixelEntryPoint,
+            ColorTargetFormats = desc.ColorTargetFormats,
+            DepthTargetFormat = desc.DepthTargetFormat,
+            CullMode = desc.CullMode,
+            BlendMode = desc.BlendMode,
+            BlendState = desc.BlendState,
+            TargetBlends = desc.TargetBlends,
+            DepthMode = desc.DepthMode,
+            Stencil = desc.Stencil,
+            ColorWriteEnabled = desc.ColorWriteEnabled,
+            DebugName = desc.DebugName
+        }, desc);
     }
 
     /// <inheritdoc />
@@ -4094,7 +4158,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         VulkanNative.VkPhysicalDeviceVulkan12Features supported12,
         VulkanNative.VkPhysicalDeviceAccelerationStructureFeaturesKHR supportedAccelerationStructure,
         VulkanNative.VkPhysicalDeviceRayQueryFeaturesKHR supportedRayQuery,
-        bool enableRayQuery)
+        bool enableRayQuery, bool enableMesh)
     {
         float* priorities = stackalloc float[(int)QueueCountWithAsyncCompute] { 1f, 1f };
         VulkanNative.VkDeviceQueueCreateInfo queueInfo = new()
@@ -4149,6 +4213,14 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         features11.pNext = &features12;
         features12.pNext = &features13;
         features13.pNext = enableRayQuery ? &accelerationStructureFeatures : null;
+        VulkanNative.VkPhysicalDeviceMeshShaderFeaturesEXT meshFeatures = new()
+        {
+            sType = VulkanNative.MeshFeatures, pNext = features13.pNext, meshShader = 1, taskShader = 1
+        };
+        if (enableMesh)
+        {
+            features13.pNext = &meshFeatures;
+        }
         accelerationStructureFeatures.pNext = enableRayQuery ? &rayQueryFeatures : null;
         VulkanNative.VkPhysicalDeviceFeatures2 coreFeatures = new()
         {
@@ -4173,7 +4245,8 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         byte* accelerationStructureExtensionName = enableRayQuery ? Utf8("VK_KHR_acceleration_structure") : null;
         byte* rayQueryExtensionName = enableRayQuery ? Utf8("VK_KHR_ray_query") : null;
         byte* deferredHostOperationsExtensionName = enableRayQuery ? Utf8("VK_KHR_deferred_host_operations") : null;
-        const int maxDeviceExtensions = 4;
+        byte* meshExtensionName = enableMesh ? Utf8("VK_EXT_mesh_shader") : null;
+        const int maxDeviceExtensions = 5;
         byte** deviceExtensions = stackalloc byte*[maxDeviceExtensions];
         uint extensionCount = 0;
         if (_wsiEnabled)
@@ -4188,6 +4261,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             deviceExtensions[extensionCount++] = deferredHostOperationsExtensionName;
         }
 
+        if (enableMesh)
+        {
+            deviceExtensions[extensionCount++] = meshExtensionName;
+        }
         createInfo.enabledExtensionCount = extensionCount;
         createInfo.ppEnabledExtensionNames = extensionCount == 0 ? null : deviceExtensions;
 
@@ -4203,6 +4280,7 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             NativeMemory.Free(accelerationStructureExtensionName);
             NativeMemory.Free(rayQueryExtensionName);
             NativeMemory.Free(deferredHostOperationsExtensionName);
+            NativeMemory.Free(meshExtensionName);
         }
     }
 
@@ -4692,22 +4770,22 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         }
     }
 
-    private ulong CreateNativeGraphicsPipeline(RhiGraphicsPipelineDesc desc, ulong vertexModule, ulong fragmentModule, ulong pipelineLayout)
+    private ulong CreateNativeGraphicsPipeline(RhiGraphicsPipelineDesc desc, ulong vertexModule, ulong fragmentModule,
+        ulong pipelineLayout, RhiMeshPipelineDesc? mesh, ulong taskModule)
     {
         if (desc.Topology is not (RhiPrimitiveTopology.TriangleList or RhiPrimitiveTopology.LineList))
         {
             throw new NotSupportedException($"Vulkan does not support primitive topology {desc.Topology}.");
         }
 
-        byte* vertexEntry = Utf8(desc.VertexEntryPoint);
-        byte* pixelEntry = Utf8(desc.PixelEntryPoint);
-        VulkanNative.VkPipelineShaderStageCreateInfo* stages = stackalloc VulkanNative.VkPipelineShaderStageCreateInfo[2];
+        const int maxRasterStages = 3;
+        VulkanNative.VkPipelineShaderStageCreateInfo* stages = stackalloc VulkanNative.VkPipelineShaderStageCreateInfo[maxRasterStages];
         stages[0] = new VulkanNative.VkPipelineShaderStageCreateInfo
         {
             sType = VulkanNative.StructurePipelineShaderStageCreateInfo,
-            stage = 1,
+            stage = mesh is null ? 1u : VulkanNative.MeshStage,
             module = vertexModule,
-            pName = vertexEntry
+            pName = null
         };
         if (fragmentModule != 0)
         {
@@ -4716,10 +4794,19 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
                 sType = VulkanNative.StructurePipelineShaderStageCreateInfo,
                 stage = 0x10,
                 module = fragmentModule,
-                pName = pixelEntry
+                pName = null
             };
         }
 
+        uint stageCount = fragmentModule == 0 ? 1u : 2u;
+        if (taskModule != 0)
+        {
+            stages[stageCount++] = new VulkanNative.VkPipelineShaderStageCreateInfo
+            {
+                sType = VulkanNative.StructurePipelineShaderStageCreateInfo,
+                stage = VulkanNative.TaskStage, module = taskModule
+            };
+        }
         VulkanNative.VkVertexInputAttributeDescription* attributes = stackalloc VulkanNative.VkVertexInputAttributeDescription[Math.Max(1, desc.VertexLayout.Length)];
         for (int index = 0; index < desc.VertexLayout.Length; index++)
         {
@@ -4832,10 +4919,10 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         {
             sType = VulkanNative.StructureGraphicsPipelineCreateInfo,
             pNext = &rendering,
-            stageCount = fragmentModule == 0 ? 1u : 2u,
+            stageCount = stageCount,
             pStages = stages,
-            pVertexInputState = &vertexInput,
-            pInputAssemblyState = &assembly,
+            pVertexInputState = mesh is null ? &vertexInput : null,
+            pInputAssemblyState = mesh is null ? &assembly : null,
             pViewportState = &viewport,
             pRasterizationState = &rasterization,
             pMultisampleState = &multisample,
@@ -4847,7 +4934,26 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
             basePipelineIndex = -1
         };
         ulong pipeline = 0;
-        VulkanNative.Check(_vk.CreateGraphicsPipelines(_vk.Device, 0, 1, &pipelineInfo, null, &pipeline), "vkCreateGraphicsPipelines");
+        try
+        {
+            stages[0].pName = Utf8(desc.VertexEntryPoint);
+            if (fragmentModule != 0)
+            {
+                stages[1].pName = Utf8(desc.PixelEntryPoint);
+            }
+            if (taskModule != 0)
+            {
+                stages[stageCount - 1].pName = Utf8(mesh!.AmplificationEntryPoint);
+            }
+            VulkanNative.Check(_vk.CreateGraphicsPipelines(_vk.Device, 0, 1, &pipelineInfo, null, &pipeline), "vkCreateGraphicsPipelines");
+        }
+        finally
+        {
+            for (int i = 0; i < stageCount; i++)
+            {
+                NativeMemory.Free(stages[i].pName);
+            }
+        }
         return pipeline;
     }
 
@@ -5238,9 +5344,11 @@ public sealed unsafe partial class VulkanRhiDevice : IRhiDevice
         ulong pipeline,
         RhiPipelineKind kind,
         ShaderPipelineLayoutResource? shaderLayout = null,
-        uint sampleCount = 1)
+        uint sampleCount = 1,
+        VulkanNative.MeshDispatchLimits? meshLimits = null)
     {
         internal ulong Pipeline { get; } = pipeline;
+        internal VulkanNative.MeshDispatchLimits? MeshLimits { get; } = meshLimits;
         internal RhiPipelineKind Kind { get; } = kind;
         internal ShaderPipelineLayoutResource? ShaderLayout { get; } = shaderLayout;
         internal uint SampleCount { get; } = sampleCount;

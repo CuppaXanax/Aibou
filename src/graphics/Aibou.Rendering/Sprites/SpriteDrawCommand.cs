@@ -1,14 +1,13 @@
-using Aibou.Rendering.UI;
 using Aibou.Rhi;
 
 namespace Aibou.Rendering.Sprites;
 
 internal struct SpriteDrawCommand
 {
-    public UiVertex V0;
-    public UiVertex V1;
-    public UiVertex V2;
-    public UiVertex V3;
+    public QuadVertex V0;
+    public QuadVertex V1;
+    public QuadVertex V2;
+    public QuadVertex V3;
     public RhiTextureHandle Texture;
     public RhiTextureHandle PaletteTexture;
     public bool IntegerIndices;

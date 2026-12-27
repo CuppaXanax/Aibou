@@ -19,6 +19,7 @@ namespace Aibou.Rendering;
 internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
 {
     private const int MainRenderTargetCount = 4;
+    private int _activeTargetCount;
     private readonly RendererSubsystem _renderer;
     private readonly FrameObjectUploader _frameUploader;
     private readonly DrawBatchEncoder _encoder;
@@ -30,7 +31,7 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     private MainGeometryPass? _mainPass;
     private ShadowMapPass? _shadowPass;
     private ReflectiveShadowMapPass? _rsmPass;
-    private readonly RhiTextureHandle[] _activeMainTargets = new RhiTextureHandle[MainRenderTargetCount];
+    private readonly RhiTextureHandle[] _activeMainTargets = new RhiTextureHandle[PipelineVariantCache.GBufferFormats.Length];
     private RhiTextureHandle _activeMainDepth;
 
     internal bool ClusteredLightingReady
@@ -141,19 +142,21 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         RhiTextureHandle motionVectors,
         RhiTextureHandle indirectColor,
         RhiTextureHandle normalDepth,
-        RhiTextureHandle depth)
+        RhiTextureHandle depth,
+        ReadOnlySpan<RhiTextureHandle> materialTargets)
     {
         _activeMainTargets[0] = hdrColor;
         _activeMainTargets[1] = motionVectors;
         _activeMainTargets[2] = indirectColor;
         _activeMainTargets[3] = normalDepth;
         _activeMainDepth = depth;
-        _encoder.SetMainRenderTargets(cmd, hdrColor, motionVectors, indirectColor, normalDepth, depth);
+        materialTargets.CopyTo(_activeMainTargets.AsSpan(MainRenderTargetCount));
+        _activeTargetCount = MainRenderTargetCount + materialTargets.Length;
+        RebindMainRenderTargets(cmd);
     }
 
     internal void RebindMainRenderTargets(IRhiCommandList cmd) =>
-        _encoder.SetMainRenderTargets(cmd, _activeMainTargets[0], _activeMainTargets[1],
-            _activeMainTargets[2], _activeMainTargets[3], _activeMainDepth);
+        cmd.SetRenderTargets(_activeMainTargets.AsSpan(0, _activeTargetCount), _activeMainDepth);
 
     internal void SetTransparentRenderTargets(IRhiCommandList cmd, RhiTextureHandle hdrColor, RhiTextureHandle depth) =>
         _encoder.SetTransparentRenderTargets(cmd, hdrColor, depth);

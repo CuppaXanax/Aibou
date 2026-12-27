@@ -9,6 +9,21 @@ namespace Aibou.IntegrationTests;
 [Trait(TestCategory.Name, TestCategory.Gpu)]
 public sealed class VulkanRhiWave2Tests
 {
+    [Fact]
+    public void MeshShaderCapabilityMatchesTaskMeshDispatch()
+    {
+        using var device = CreateValidatedDevice();
+        if (device.Capabilities.MeshShaderTier == 0)
+        {
+            Assert.Throws<NotSupportedException>(() => device.CreateMeshPipeline(new RhiMeshPipelineDesc { MeshShaderBytecode = default }));
+        }
+        else
+        {
+            MaterialShaderE2ETests.VerifyMeshDispatch(device, new SpirvDxcShaderCompiler());
+        }
+        AssertValidationClean(device);
+    }
+
     private const string BindlessTexturedQuadShader = """
         cbuffer DrawConstants : register(b0)
         {
