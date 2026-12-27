@@ -504,6 +504,9 @@ public sealed class ClusteredLightingE2ETests
                 renderer.Scene.PointLights[renderer.Scene.PointLightCount++] = new PointLight
                 {
                     Position = new Vector3(((i % 9) - 4) * 0.08f, 1.2f, (((i / 9) % 9) - 4) * 0.08f),
+                    // The unmasked receiver accepts either mask. Force the reference through
+                    // full evaluation and exercise the clustered prefix-to-general transition.
+                    LightLinkMask = clustered && i < RenderScene.MaxLocalLights - 1 ? (ushort)0 : (ushort)1,
                     Color = new Vector3(r, g, b),
                     Intensity = 0.05f,
                     Range = 6f

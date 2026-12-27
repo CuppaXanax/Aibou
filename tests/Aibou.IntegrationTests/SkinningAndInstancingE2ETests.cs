@@ -294,7 +294,6 @@ public sealed class SkinningAndInstancingE2ETests
             var moving = animation.CreateMorphStream(pose, targets.Length);
             var still = animation.CreateMorphStream(pose, targets.Length);
             renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(-2f, 0f, 0f), deformation: moving);
-            renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(2f, 0f, 0f), deformation: still);
             renderer.Scene.Camera.Position = new Vector3(0f, 0f, 6f);
             renderer.Scene.Camera.Target = Vector3.Zero;
             byte[] pixels = new byte[128 * 128 * 4];
@@ -302,6 +301,12 @@ public sealed class SkinningAndInstancingE2ETests
             host.RunFrames(3);
             Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), pixels, out _, out _));
             byte background = pixels[center];
+            int singleGeometryDraws = renderer.DrawCallsLastFrame - renderer.ShadowDrawsLastFrame;
+            renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(2f, 0f, 0f), deformation: still);
+            host.RunFrames(3);
+            Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), pixels, out _, out _));
+            int stationaryRightEdge = GetSilhouetteBounds(pixels).MaxX;
+            Assert.True(stationaryRightEdge > 64);
             for (int i = 0; i < targets.Length; i++)
             {
                 animation.SetMorphWeightOverride(moving, i, 1f);
@@ -309,6 +314,12 @@ public sealed class SkinningAndInstancingE2ETests
             host.RunFrames(3);
             Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), pixels, out _, out _));
             Assert.True(pixels[center] > background + 32);
+            Assert.Equal(stationaryRightEdge, GetSilhouetteBounds(pixels).MaxX);
+            Assert.Equal(0, renderer.DrawsDroppedLastFrame);
+            if (!cache)
+            {
+                Assert.Equal(singleGeometryDraws, renderer.DrawCallsLastFrame - renderer.ShadowDrawsLastFrame);
+            }
             Assert.Equal(1, renderer.UniqueSkinnedPalettesLastFrame);
             Assert.Equal(cache ? 2 : 0, renderer.SkinCacheMeshesLastFrame);
         }
@@ -350,6 +361,40 @@ public sealed class SkinningAndInstancingE2ETests
             Assert.Equal(tinyCache ? 0 : 2100, renderer.SkinCacheMeshesLastFrame);
             Assert.Equal(tinyCache ? 2100 : 0, renderer.SkinCacheCapacityFallbacksLastFrame);
             Assert.Equal(0, renderer.DrawsDroppedLastFrame);
+        }
+    }
+
+    [Fact]
+    public void Staging_ReordersChangedMaterialsAndRebuildsAfterSlotReuse()
+    {
+        var (host, renderer, _, animation) = CreateTestHost(false);
+        using (host)
+        {
+            var content = host.Services.GetRequiredService<ContentManager>();
+            var skeleton = content.RegisterSkeleton(new AibouSkeleton { Joints = [new()] });
+            var mesh = content.RegisterMesh(LightingTestMeshes.CreateBox(0.5f, 0.5f, 0.5f));
+            var a = content.RegisterMaterial(new AibouMaterial { ShadingModel = MaterialShadingModel.Unlit });
+            var b = content.RegisterMaterial(new AibouMaterial { ShadingModel = MaterialShadingModel.Unlit });
+            var scene = renderer.Scene;
+            scene.Camera.Position = new Vector3(0, 0, 6);
+            scene.Camera.Target = Vector3.Zero;
+            var first = scene.AddInstance(mesh, b, Matrix4x4.Identity, deformation: animation.CreateInstance(skeleton));
+            var middle = scene.AddInstance(mesh, a, Matrix4x4.Identity, deformation: animation.CreateInstance(skeleton));
+            scene.AddInstance(mesh, b, Matrix4x4.Identity, deformation: animation.CreateInstance(skeleton));
+            host.RunFrames(2);
+            Assert.Equal(3, renderer.UniqueSkinnedPalettesLastFrame);
+            int twoMaterials = renderer.DrawCallsLastFrame;
+            Assert.True(scene.SetMaterial(first, a));
+            Assert.True(scene.SetMaterial(middle, b));
+            host.RunFrames(1);
+            Assert.Equal(twoMaterials, renderer.DrawCallsLastFrame);
+            Assert.True(scene.RemoveInstance(middle));
+            host.RunFrames(1);
+            Assert.Equal(2, renderer.UniqueSkinnedPalettesLastFrame);
+            scene.AddInstance(mesh, a, Matrix4x4.Identity, deformation: animation.CreateInstance(skeleton));
+            host.RunFrames(1);
+            Assert.Equal(3, renderer.UniqueSkinnedPalettesLastFrame);
+            Assert.Equal(twoMaterials, renderer.DrawCallsLastFrame);
         }
     }
 

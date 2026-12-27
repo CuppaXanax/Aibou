@@ -341,10 +341,19 @@ internal sealed class DrawBatchEncoder
         in RenderInstance inst,
         MaterialInstance? material)
     {
+        return IntersectsBounds(in frustum, ComputeWorldBounds(mesh, in inst, material));
+    }
+
+    internal static bool IntersectsBounds(in FrustumPlanes frustum, Vector4 sphere) =>
+        sphere.W < 0f || frustum.IntersectsSphere(new Vector3(sphere.X, sphere.Y, sphere.Z), sphere.W);
+
+    internal static Vector4 ComputeWorldBounds(AibouMesh mesh, in RenderInstance inst, MaterialInstance? material)
+    {
+        Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
         float localRadius = GetExpandedLocalBoundsRadius(mesh, in inst, material);
         if (localRadius <= 0f)
         {
-            return true;
+            return new Vector4(center, -1f);
         }
 
         float scale = RequiresVertexModifier(material)
@@ -352,13 +361,7 @@ internal sealed class DrawBatchEncoder
             : ComputeMaxAxisScale(in inst.WorldMatrix);
         float margin = material is not null ? material.Params.Npr.W * scale : 0f;
         float worldRadius = localRadius * scale + margin;
-        if (!float.IsFinite(worldRadius))
-        {
-            return true;
-        }
-
-        Vector3 center = Vector3.Transform(mesh.Bounds.Center, inst.WorldMatrix);
-        return frustum.IntersectsSphere(center, worldRadius);
+        return new Vector4(center, float.IsFinite(worldRadius) && worldRadius >= 0f ? worldRadius : -1f);
     }
 
     internal static float GetExpandedLocalBoundsRadius(

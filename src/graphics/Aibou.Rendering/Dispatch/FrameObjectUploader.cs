@@ -43,6 +43,7 @@ internal sealed class FrameObjectUploader : IDisposable
     private readonly RendererSubsystem _renderer;
     private readonly IRhiDevice _device;
     private readonly int _frameCbCapacity;
+    private int _simplePointCount;
     private readonly int _localShadowSlotBudget;
     private readonly RendererOptions _options;
     private readonly RenderScene _scene;
@@ -52,6 +53,8 @@ internal sealed class FrameObjectUploader : IDisposable
     private readonly LightProfileGpuBuffer _lightProfiles;
 
     private readonly ObjectStageSortKey[] _stageSortScratch;
+    private readonly Vector4[] _stageBounds;
+    private int _denseOrderLength;
     private readonly ResolvedStageData[] _resolvedStageScratch;
     private readonly byte[] _lodScratch;
     private ObjectDataBlock[] _objectDataStaging;
@@ -134,6 +137,7 @@ internal sealed class FrameObjectUploader : IDisposable
             ? System.Math.Max(1, options.MaxSceneInstances + scene.VirtualGeometryInstanceCapacity)
             : 1;
         _stageSortScratch = new ObjectStageSortKey[objectCapacity];
+        _stageBounds = new Vector4[objectCapacity];
         _resolvedStageScratch = new ResolvedStageData[objectCapacity];
         _lodScratch = new byte[objectCapacity];
         _objectDataStaging = new ObjectDataBlock[objectCapacity];
@@ -203,6 +207,8 @@ internal sealed class FrameObjectUploader : IDisposable
     internal void SetViewIndex(int viewIndex) => _currentViewIndex = viewIndex;
 
     internal int GetStagedInstanceIndex(int stageSlot) => _stageSortScratch[stageSlot].InstanceIndex;
+    internal Vector4 GetStagedBounds(int stageSlot) => _stageBounds[stageSlot];
+
     internal static int GetViewConstantSlot(int screenViewIndex, int category, int localViewIndex) =>
         (screenViewIndex + 1) * ViewConstantSlotsPerCategory * ViewConstantCategoryCount +
         category * ViewConstantSlotsPerCategory + localViewIndex;
@@ -300,6 +306,7 @@ internal sealed class FrameObjectUploader : IDisposable
             slot,
             _scene,
             LightingBuilder.LocalLightStaging.AsSpan(0, LightingBuilder.LocalLightCount));
+        _simplePointCount = CountSimplePoints(LightingBuilder.LocalLightStaging.AsSpan(0, LightingBuilder.LocalLightCount));
         LightingBlock.LocalShadowTex = new UInt4(
             LightingBlock.LocalShadowTex.X,
             profileBuffer.IsValid ? _device.GetBindlessIndex(profileBuffer).Index : uint.MaxValue,
@@ -328,6 +335,22 @@ internal sealed class FrameObjectUploader : IDisposable
             _lightGridBuffer.IsValid ? _device.GetBindlessIndex(_lightGridBuffer).Index : uint.MaxValue,
             _clusterLightIndexBuffer.IsValid ? _device.GetBindlessIndex(_clusterLightIndexBuffer).Index : uint.MaxValue,
             shadowBuf.IsValid && LightingBuilder.ActiveLocalShadowCount > 0 ? _device.GetBindlessIndex(shadowBuf).Index : uint.MaxValue);
+    }
+
+    // The cluster builder emits ascending indices. Classify after profile and shadow slots are final.
+    internal static int CountSimplePoints(ReadOnlySpan<LocalLightGpuData> lights)
+    {
+        int count = 0;
+        foreach (ref readonly var light in lights)
+        {
+            if (light.DirectionAndType.W != 0f || light.SpotAngles.Z >= 0f ||
+                light.Controls != Vector4.Zero || light.ColorAndIntensity.W <= 0f)
+            {
+                break;
+            }
+            count++;
+        }
+        return count;
     }
 
     private void EnsureLocalShadowSlotBudgetUnchanged() =>
@@ -377,8 +400,15 @@ internal sealed class FrameObjectUploader : IDisposable
         uint lastMatId = 0;
         MaterialInstance? lastMatInst = null;
 
-        for (int i = 0; i < limit; i++)
+        // A dense previous frame supplies a complete permutation, not cached visibility.
+        // Rebuild every key in that order and sort only when the order changed.
+        bool reuseOrder = _denseOrderLength == limit;
+        _denseOrderLength = 0;
+        bool sorted = true;
+        var comparer = default(ObjectStageSortKeyComparer);
+        for (int slot = 0; slot < limit; slot++)
         {
+            int i = reuseOrder ? _stageSortScratch[slot].InstanceIndex : slot;
             ref readonly var inst = ref instances[i];
             if (!inst.Active)
             {
@@ -460,14 +490,19 @@ internal sealed class FrameObjectUploader : IDisposable
             byte lodIdx = (byte)System.Math.Clamp(selectedLod, 0, byte.MaxValue);
             _resolvedStageScratch[i] = new ResolvedStageData(mesh, matInst, flags);
             _lodScratch[i] = lodIdx;
-            _stageSortScratch[stageCount++] =
-                new ObjectStageSortKey(i, inst.Mesh.Id, inst.Material.Id, batchGroup, lodIdx);
+            var key = new ObjectStageSortKey(i, inst.Mesh.Id, inst.Material.Id, batchGroup, lodIdx);
+            if (sorted && stageCount > 0 && comparer.Compare(_stageSortScratch[stageCount - 1], key) > 0)
+            {
+                sorted = false;
+            }
+            _stageSortScratch[stageCount++] = key;
         }
 
-        if (stageCount > 1)
+        if (!sorted)
         {
-            MemoryExtensions.Sort(_stageSortScratch.AsSpan(0, stageCount), default(ObjectStageSortKeyComparer));
+            MemoryExtensions.Sort(_stageSortScratch.AsSpan(0, stageCount), comparer);
         }
+        _denseOrderLength = stageCount == limit ? limit : 0;
 
         _stagedInstanceCount = stageCount;
         _sceneStageFlagsMask = sceneMask;
@@ -494,6 +529,7 @@ internal sealed class FrameObjectUploader : IDisposable
             ResolvedStageData resolved = _resolvedStageScratch[i];
             AibouMesh mesh = resolved.Mesh;
             MaterialInstance? matInst = resolved.Material;
+            _stageBounds[s] = DrawBatchEncoder.ComputeWorldBounds(mesh, in inst, matInst);
             inst.LastSelectedLod = _lodScratch[i];
 
             DeformationFrameData defData = default;
@@ -716,6 +752,7 @@ internal sealed class FrameObjectUploader : IDisposable
         (Vector4 frameLocalLightCounts, Vector4 frameOptions) =
             BuildFrameParameterVectors(localLightCounts, in timeSample);
         frameOptions.Y = _renderer.PackReflectionRoughness ? 1f : 0f;
+        frameOptions.Z = _simplePointCount;
         var phase = WaterOpticsPhase.FromGlobalAnchor(_scene.Origin.X, _scene.Origin.Z);
         return new FrameConstantBlock
         {

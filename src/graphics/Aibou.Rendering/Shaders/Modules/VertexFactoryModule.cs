@@ -98,10 +98,17 @@ internal static partial class VertexFactoryModule
         }
 
         uint last = boneCount - 1u;
-        return currBones[boneBaseIndex + Min(b.x, last)] * w.x
-            + currBones[boneBaseIndex + Min(b.y, last)] * w.y
-            + currBones[boneBaseIndex + Min(b.z, last)] * w.z
-            + currBones[boneBaseIndex + Min(b.w, last)] * w.w;
+        Float4x4 skin = currBones[boneBaseIndex + Min(b.x, last)] * w.x;
+        if (w.y != 0f)
+        {
+            skin += currBones[boneBaseIndex + Min(b.y, last)] * w.y;
+        }
+        if (w.z != 0f || w.w != 0f)
+        {
+            skin += currBones[boneBaseIndex + Min(b.z, last)] * w.z;
+            skin += currBones[boneBaseIndex + Min(b.w, last)] * w.w;
+        }
+        return skin;
     }
 
     /// <summary>
@@ -120,10 +127,17 @@ internal static partial class VertexFactoryModule
         }
 
         uint last = boneCount - 1u;
-        return prevBones[boneBaseIndex + Min(b.x, last)] * w.x
-            + prevBones[boneBaseIndex + Min(b.y, last)] * w.y
-            + prevBones[boneBaseIndex + Min(b.z, last)] * w.z
-            + prevBones[boneBaseIndex + Min(b.w, last)] * w.w;
+        Float4x4 skin = prevBones[boneBaseIndex + Min(b.x, last)] * w.x;
+        if (w.y != 0f)
+        {
+            skin += prevBones[boneBaseIndex + Min(b.y, last)] * w.y;
+        }
+        if (w.z != 0f || w.w != 0f)
+        {
+            skin += prevBones[boneBaseIndex + Min(b.z, last)] * w.z;
+            skin += prevBones[boneBaseIndex + Min(b.w, last)] * w.w;
+        }
+        return skin;
     }
 
     internal static Float4x4 ComputeSkinCurrWithExtras(UInt4 b, Float4 w, uint boneBaseIndex, uint boneCount, uint vertexId, bool hasExtras)

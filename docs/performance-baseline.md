@@ -63,6 +63,45 @@ out-of-range lights before full shading let both paths finish:
 | 512 | 76.22 | 273.17 |
 | 1,024 | 140.32 | 521.67 |
 
+The legacy clustered shader at `e6047f4d` stopped after 128 matches per
+cluster. Its 11.72/20.21/25.88 ms measurements are historical references,
+not equivalent work when a cluster contains more than 128 lights. Compare
+against the full brute-force image before accepting a faster implementation.
+
+### Renderer and replication recovery (AC, D3D12 Release)
+
+Same device, full anime stack. The built-in vertex factory again batches
+skinned/morphed instances and skips unused bone reads. Custom vertex
+factories and pre-skinned draws retain their separate paths. No dropped
+draws or managed allocations were recorded for these tiers.
+
+| Animated VRMs at 1080p | Before FPS | After FPS (two runs) | Draws before / after |
+|---:|---:|---:|---:|
+| 100 | 84 | 133 / 132 | 3,697 / 317 |
+| 250 | 61 | 112 / 113 | 8,396 / 464 |
+| 500 | 45 | 87 / 88 | 15,632 / 756 |
+| 1,000 | 31 | 64 / 64 | 28,542 / 912 |
+
+The clustered sweep measured 17.97/27.37/45.05 ms GPU mean at 256/512/1,024
+lights, versus 46.27/82.62/144.74 ms before point-light specialization.
+The corresponding brute-force means were 45.80/78.73/139.13 ms.
+The 1,024-light PBR and toon image tests compare the optimized clustered
+path with full, linked brute-force evaluation, allowing one 8-bit step.
+
+The seven 720p scenes recorded no drops or managed allocations. Battle
+rose from 32.5 to 58.7/59.1 FPS with 1,000/1,000 palettes. Skyline rose from
+66.5 to 72.9/78.9 FPS. Reusing bounds across passes and checking the previous
+ordering reduced CPU time from 14.04 to 11.38/9.69 ms. GPU time averaged
+13.43/12.56 ms, with 7.45 ms in main geometry on the first sampled frame.
+
+For BR Island (50k entities), three runs each before and after moving
+poll cadence checks outside the component-store loop gave median isolated
+polls of 0.161 and 0.125 ms. The latter three runs averaged 3.559, 3.551
+and 3.772 ms per server tick, with no missed deadlines. This is still
+above the historical 3.16 ms. A final repeat reached 3.189 ms and 150.6
+client FPS. All seven HUD runs reported 0 B over 60 frames after switching
+numeric formatting to constrained span writes.
+
 The standalone GPU-driven
 stress shader's Hi-Z entry is empty, so those rows measure extra dispatch
 overhead, not occlusion culling.

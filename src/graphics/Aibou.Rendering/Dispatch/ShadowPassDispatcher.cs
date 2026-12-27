@@ -859,7 +859,10 @@ internal sealed class ShadowPassDispatcher
                 continue;
             }
 
-            if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst))
+            Vector4 bounds = matInst == resolved.Material
+                ? _frameUploader.GetStagedBounds(s)
+                : DrawBatchEncoder.ComputeWorldBounds(mesh, in inst, matInst);
+            if (!DrawBatchEncoder.IntersectsBounds(in frustum, bounds))
             {
                 continue;
             }

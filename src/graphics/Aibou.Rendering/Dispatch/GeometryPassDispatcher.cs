@@ -509,7 +509,10 @@ internal sealed class GeometryPassDispatcher : IDisposable
                 !inst.Deformation.IsValid &&
                 mesh.MorphTargets.Length == 0 &&
                 !DrawBatchEncoder.RequiresVertexModifier(matInst);
-            if (!canUseGpuVisibilityBounds && !DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst))
+            Vector4 bounds = matInst == resolved.Material
+                ? _frameUploader.GetStagedBounds(s)
+                : DrawBatchEncoder.ComputeWorldBounds(mesh, in inst, matInst);
+            if (!canUseGpuVisibilityBounds && !DrawBatchEncoder.IntersectsBounds(in frustum, bounds))
             {
                 continue;
             }
@@ -654,11 +657,13 @@ internal sealed class GeometryPassDispatcher : IDisposable
                 }
             }
 
+            // The built-in vertex factory reads palettes and morph pages by object index
+            // even on the direct path. Custom vertex passes may need per-draw constants.
             bool canBatch = _frameUploader.GetStagedStaticGroup(s) <= 1
                 && matInst is not null
                 && !preSkinned
-                && boneCount == 0
-                && activeMorphCount == 0
+                && ((boneCount == 0 && activeMorphCount == 0)
+                    || (ShaderLibrary is not null && matInst.Template.Shader.UsesVisibilityRemapVertexFactory))
                 && !useOverrideForDraw;
 
             if (canBatch)
@@ -674,7 +679,7 @@ internal sealed class GeometryPassDispatcher : IDisposable
                 {
                     if (canUseGpuVisibilityBounds)
                     {
-                        _batchBoundsScratch[batchCount] = GetWorldBounds(mesh, in inst, matInst);
+                        _batchBoundsScratch[batchCount] = GpuVisibilityBounds(bounds);
                     }
                     batchCount++;
                     continue;
@@ -703,7 +708,7 @@ internal sealed class GeometryPassDispatcher : IDisposable
                 batchSupportsGpuVisibility = canUseGpuVisibilityBounds;
                 if (batchSupportsGpuVisibility)
                 {
-                    _batchBoundsScratch[0] = GetWorldBounds(mesh, in inst, matInst);
+                    _batchBoundsScratch[0] = GpuVisibilityBounds(bounds);
                 }
                 batchHasStencil = hasStencil;
                 batchStencilRef = stencilRef;
@@ -985,7 +990,7 @@ internal sealed class GeometryPassDispatcher : IDisposable
 
                 MaterialInstance mat = resolved.Material;
                 AibouMesh mesh = resolved.Mesh;
-                if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, mat))
+                if (!DrawBatchEncoder.IntersectsBounds(in frustum, _frameUploader.GetStagedBounds(s)))
                 {
                     continue;
                 }
@@ -1243,7 +1248,7 @@ internal sealed class GeometryPassDispatcher : IDisposable
                 _transparentSortScratch[sortCount++] = new TransparentDrawSortKey(i, -1f - inst.Id);
                 continue;
             }
-            if (!DrawBatchEncoder.IntersectsMesh(in frustum, mesh, in inst, matInst))
+            if (!DrawBatchEncoder.IntersectsBounds(in frustum, _frameUploader.GetStagedBounds(s)))
             {
                 continue;
             }
@@ -1560,6 +1565,7 @@ internal sealed class GeometryPassDispatcher : IDisposable
                 },
                 Mesh = mesh,
                 Pipeline = pipeline,
+                BoundTexture = material.BaseColorTexture,
                 IndexStart = indexStart,
                 IndexCount = indexCount,
                 InstanceCount = instanceCount,
@@ -1628,9 +1634,13 @@ internal sealed class GeometryPassDispatcher : IDisposable
                 ObjectIndex = startObjectIndex
             }
         });
-        if (!shadowOnly)
+        if (!shadowOnly || matInst.Template.Shader.HasCoverage)
         {
             DrawBatchEncoder.BindMaterialTextures(cmd, matInst);
+        }
+        else if ((matInst.Features & ShaderFeatureFlags.AlphaTest) != 0)
+        {
+            cmd.SetTexture(0, matInst.BaseColorTexture);
         }
 
         _encoder.BindSkinningAndGeometryAndDraw(
@@ -1733,25 +1743,13 @@ internal sealed class GeometryPassDispatcher : IDisposable
         }
     }
 
-    private static Vector4 GetWorldBounds(AibouMesh mesh, in RenderInstance instance, MaterialInstance? material)
+    private static Vector4 GpuVisibilityBounds(Vector4 bounds)
     {
-        Vector3 center = Vector3.Transform(mesh.Bounds.Center, instance.WorldMatrix);
-        if (instance.Deformation.IsValid || mesh.MorphTargets.Length > 0 ||
-            DrawBatchEncoder.RequiresVertexModifier(material))
+        if (bounds.W <= 0f || !float.IsFinite(bounds.X) || !float.IsFinite(bounds.Y) || !float.IsFinite(bounds.Z))
         {
-            return new Vector4(center, -1f);
+            bounds.W = -1f;
         }
-
-        float localRadius = DrawBatchEncoder.GetExpandedLocalBoundsRadius(mesh, in instance, material);
-        float worldScale = DrawBatchEncoder.RequiresVertexModifier(material)
-            ? DrawBatchEncoder.GetConservativeWorldScale(in instance.WorldMatrix)
-            : DrawBatchEncoder.GetWorldScale(in instance.WorldMatrix);
-        float radius = localRadius * worldScale +
-            (material is not null ? material.Params.Npr.W * worldScale : 0f);
-        return float.IsFinite(radius) && radius > 0f && float.IsFinite(center.X) &&
-            float.IsFinite(center.Y) && float.IsFinite(center.Z)
-            ? new Vector4(center, radius)
-            : new Vector4(center, -1f);
+        return bounds;
     }
 
     private bool HasOptInMaterial(RenderScene scene, MaterialDrawFlags flag, bool opaqueOnly = true)

@@ -476,6 +476,43 @@ internal static partial class LocalLightsModule
             useLightEvaluator: useLightEvaluator, objectIndex: objectIndex);
     }
 
+    private static Float3 EvaluateSimplePoint(uint index, Float3 worldPos, Float3 n, Float3 v,
+        Float3 baseColor, float metallic, float roughness, bool useLightEvaluator, bool toonMode,
+        float shift, float toony)
+    {
+        Float4 position = localLights[index].PositionAndRange;
+        Float3 delta = position.xyz - worldPos;
+        float range = Max(position.w, 0.001f);
+        float distanceSquared = Dot(delta, delta);
+        if (distanceSquared > range * range)
+        {
+            return new Float3(0.0f);
+        }
+        if (!ShaderDefines.IsDefined("AIBOU_LIGHT_EVALUATOR"))
+        {
+            if (!toonMode && Dot(n, delta) <= 0.0f)
+            {
+                return new Float3(0.0f);
+            }
+        }
+        float dist = Sqrt(distanceSquared);
+        Float3 l = delta / Max(dist, 0.0001f);
+        float ratio = dist / range;
+        float fade = Saturate(1.0f - ratio * ratio);
+        float att = fade * fade / Max(dist * dist + 1.0f, 1.0f);
+        Float4 color = localLights[index].ColorAndIntensity;
+        if (toonMode)
+        {
+            float feather = Max(1.0f - toony, 0.01f);
+            float lit = Smoothstep(shift - feather, shift + feather, Dot(n, l));
+            return baseColor * lit * color.xyz * color.w * att / 3.14159265f;
+        }
+        Float3 response = useLightEvaluator
+            ? EvaluatePbrLight(n, v, l, baseColor, metallic, roughness)
+            : EvaluateBrdf(n, v, l, baseColor, metallic, roughness);
+        return response * (color.xyz * color.w * att);
+    }
+
     private static Float3 EvaluateLocalLightsCore(
         Float3 worldPos,
         Float3 n,
@@ -495,6 +532,7 @@ internal static partial class LocalLightsModule
         }
 
         Float3 accum = new Float3(0.0f);
+        uint simpleCount = (uint)frameConst.FrameOptions.z;
         if (!ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
         {
             if (frameConst.FrameOptions.x > 0.5f &&
@@ -504,7 +542,23 @@ internal static partial class LocalLightsModule
                 uint ci = ComputeClusterIndex(worldPos);
                 UInt2 grid = lightGrid[ci];
                 uint count = Min(grid.y, MaxLocalLights);
-                for (uint i = 0u; i < count; i++)
+                uint firstComplex = 0u;
+                // Each word contains two ascending indices. Keep the odd tail on the general path.
+                for (uint j = 0u; j < count / 2u; j++)
+                {
+                    uint pair = clusterLightIndices[grid.x + j];
+                    uint second = pair >> 16;
+                    if (second >= simpleCount)
+                    {
+                        break;
+                    }
+                    accum += EvaluateSimplePoint(pair & 0x3FFu, worldPos, n, v, baseColor, metallic, roughness,
+                        useLightEvaluator, toonMode, shift, toony);
+                    accum += EvaluateSimplePoint(second, worldPos, n, v, baseColor, metallic, roughness,
+                        useLightEvaluator, toonMode, shift, toony);
+                    firstComplex += 2u;
+                }
+                for (uint i = firstComplex; i < count; i++)
                 {
                     uint li = ReadPackedLightIndex(grid.x, i);
                     if (OutsideLightRange(localLights[li].PositionAndRange, worldPos))
@@ -521,7 +575,13 @@ internal static partial class LocalLightsModule
         }
 
         uint localCount = Min((uint)frameConst.LocalLightCounts.x, MaxLocalLights);
-        for (uint li = 0u; li < localCount; li++)
+        uint simpleEnd = Min(simpleCount, localCount);
+        for (uint j = 0u; j < simpleEnd; j++)
+        {
+            accum += EvaluateSimplePoint(j, worldPos, n, v, baseColor, metallic, roughness,
+                useLightEvaluator, toonMode, shift, toony);
+        }
+        for (uint li = simpleEnd; li < localCount; li++)
         {
             if (OutsideLightRange(localLights[li].PositionAndRange, worldPos))
             {

@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Rendering;
+using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Shaders.Modules.Lighting;
 using Aibou.Rendering.Shaders.Passes;
@@ -12,6 +13,25 @@ namespace Aibou.UnitTests;
 
 public sealed class ClusteredLightingTests
 {
+    [Fact]
+    public void SimplePointPrefix_StopsAtFirstLightNeedingFullEvaluation()
+    {
+        var point = new LocalLightGpuData { ColorAndIntensity = Vector4.One, SpotAngles = -Vector4.UnitZ };
+        Assert.Equal(2, FrameObjectUploader.CountSimplePoints([point, point]));
+        foreach (var special in new[]
+        {
+            point with { DirectionAndType = Vector4.UnitW },
+            point with { DirectionAndType = Vector4.UnitW * 2f },
+            point with { SpotAngles = Vector4.Zero },
+            point with { Controls = Vector4.UnitX },
+            point with { Controls = Vector4.UnitZ },
+            point with { ColorAndIntensity = -Vector4.One }
+        })
+        {
+            Assert.Equal(1, FrameObjectUploader.CountSimplePoints([point, special, point]));
+        }
+    }
+
     [Fact]
     public void ClusterMath_SliceBoundaries_AndMonotonicity()
     {
