@@ -23,7 +23,8 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
     private const uint Height = 64;
     private const uint ProductionWidth = 1920;
     private const uint ProductionHeight = 1080;
-    private const ulong CameraBytes = 3UL * 16 * 16; // Three frame slots, 16 float4 records each.
+    private const ulong CameraBytes = 3UL * 17UL * 16UL; // Three frame slots, 17 float4 records each.
+    private const ulong HistoryBytesPerPixel = 2UL * (8UL + 16UL + 8UL); // Two color, geometry, and filter sets.
     private const uint ReceiverMaterial = 1;
     private const uint ForegroundMaterial = 2;
 
@@ -346,7 +347,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             host.RunFrames(1);
             device.WaitIdle();
             Assert.True(lighting.GpuHistoryAvailable);
-            ulong expectedResidentBytes = (ulong)width * (ulong)height * 48UL + CameraBytes + 1_638_400UL +
+            ulong expectedResidentBytes = (ulong)width * (ulong)height * HistoryBytesPerPixel + CameraBytes + 1_638_400UL +
                 ((ulong)referenceScene.Triangles.Length * 9UL + (ulong)referenceScene.MaterialEntries.Length * 8UL + (ulong)referenceScene.Emitters.Length) * 16UL +
                 (ulong)referenceScene.Triangles.Length * 3UL * 16UL;
             Assert.Equal(expectedResidentBytes, lighting.GpuResidentBytes);
@@ -560,7 +561,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
 
             Assert.True(lighting.GpuHistoryAvailable);
             Assert.False(lighting.HistoryAcceptanceCountAvailable);
-            ulong expectedResidentBytes = (ulong)ProductionWidth * ProductionHeight * 48UL + CameraBytes + 1_638_400UL +
+            ulong expectedResidentBytes = (ulong)ProductionWidth * ProductionHeight * HistoryBytesPerPixel + CameraBytes + 1_638_400UL +
                 ((ulong)extractedScene.Triangles.Length * 9UL + (ulong)extractedScene.MaterialEntries.Length * 8UL + (ulong)extractedScene.Emitters.Length) * 16UL +
                 (ulong)extractedScene.Triangles.Length * 3UL * 16UL;
             Assert.Equal(expectedResidentBytes, lighting.GpuResidentBytes);
