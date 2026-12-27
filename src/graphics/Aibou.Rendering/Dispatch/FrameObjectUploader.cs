@@ -44,6 +44,7 @@ internal sealed class FrameObjectUploader : IDisposable
     private readonly IRhiDevice _device;
     private readonly int _frameCbCapacity;
     private bool _simplePoints;
+    internal bool HasOnlySimplePointLights => _simplePoints;
     private readonly int _localShadowSlotBudget;
     private readonly RendererOptions _options;
     private readonly RenderScene _scene;

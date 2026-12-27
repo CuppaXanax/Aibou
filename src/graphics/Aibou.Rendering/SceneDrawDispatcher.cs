@@ -188,6 +188,8 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         RhiTextureHandle bakedLightmap = default) =>
         _frameUploader.BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair, localShadowAtlas, bakedLightmap);
 
+    internal bool HasOnlySimplePointLights => _frameUploader.HasOnlySimplePointLights;
+
     internal void ExecuteSceneDraws(RenderGraphContext ctx, bool shadowOnly)
     {
         var view = RenderView.FromCamera(in ctx.Scene.Camera);

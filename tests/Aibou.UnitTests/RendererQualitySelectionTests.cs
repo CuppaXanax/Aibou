@@ -1,4 +1,5 @@
 using Aibou.Rendering;
+using Aibou.Rendering.Shaders;
 using Aibou.Rhi;
 using Xunit;
 
@@ -37,9 +38,15 @@ public sealed class RendererQualitySelectionTests
         var caps = default(RhiDeviceCapabilities) with { ShaderTarget = RhiShaderTarget.Hlsl6_6, MaxColorAttachments = 8 };
         var selection = RendererQualitySelector.Select(options, caps, false, true);
         Assert.Contains(selection.Features, f => f.Feature == "Deferred lighting" && f.Enabled);
+        Assert.Contains(selection.Features, f => f.Feature == "Deferred lighting" &&
+            f.Reason.Contains("clustered local lights", StringComparison.Ordinal));
         var plan = RendererPassPlan.Create(options, new RendererShaderTier("test", false, false, true), true, caps.ShaderTarget);
         Assert.True(plan.Contains(RendererPassPlan.RendererPassFlags.GBuffer));
         Assert.True(plan.Contains(RendererPassPlan.RendererPassFlags.DeferredLighting));
+        Assert.Equal(7, PipelineVariantCache.GBufferFormats.Length);
+        var forwardOptions = new RendererOptions { Strategy = RenderStrategy.Forward };
+        Assert.True(RendererQualitySelector.EstimateMemory(options) >
+            RendererQualitySelector.EstimateMemory(forwardOptions));
         Assert.Throws<NotSupportedException>(() => RendererQualitySelector.Select(options,
             caps with { MaxColorAttachments = 4 }, false, true));
     }

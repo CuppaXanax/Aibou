@@ -52,6 +52,22 @@ internal static partial class ForwardMainShader
         float viewDepth = Max(Dot(input.WorldPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz), 0.001f);
         float shadowFactor = SampleShadowCascade(input.WorldPos, n, viewDepth);
         ShadeSurface(s, si, si.ViewDir, l, shadowFactor, out Float3 directColor, out Float3 indirectColor);
+        bool deferredStandardPbr = false;
+        if (ShaderDefines.IsDefined("AIBOU_DEFERRED"))
+        {
+            if (ShaderDefines.IsDefined("AIBOU_STANDARD_PBR"))
+            {
+                if (!ShaderDefines.IsDefined("AIBOU_LIGHT_EVALUATOR"))
+                {
+                    deferredStandardPbr = true;
+                }
+            }
+        }
+        if (deferredStandardPbr)
+        {
+            directColor = s.Emissive;
+            indirectColor = new Float3(0.0f);
+        }
         PSOutput o = default;
         float fog = Saturate(input.FogFactor);
         o.HdrColor = new Float4(Lerp(directColor, frameConst.FogColor.xyz, fog), s.Alpha);
@@ -60,17 +76,11 @@ internal static partial class ForwardMainShader
         float normalScale = (drawConst.DrawFlags & (1u << 6)) != 0u ? 2.0f : 1.0f;
         normalScale += frameConst.FrameOptions.y * Saturate(s.Roughness) * 0.25f;
         o.NormalDepth = new Float4(n * normalScale, viewDepth);
-        if (ShaderDefines.IsDefined("AIBOU_DEFERRED"))
+        if (deferredStandardPbr)
         {
-            if (ShaderDefines.IsDefined("AIBOU_STANDARD_PBR"))
-            {
-                if (!ShaderDefines.IsDefined("AIBOU_LIGHT_EVALUATOR"))
-                {
-                    o.BaseMetal = new Float4(s.BaseColor, Saturate(s.Metallic));
-                    o.ViewRoughness = new Float4(si.ViewDir, Clamp(s.Roughness, 0.04f, 1.0f));
-                    o.Incident = new Float4(frameConst.LightColor.xyz * frameConst.LightColor.w * shadowFactor * (1.0f - fog), 1.0f);
-                }
-            }
+            o.BaseMetal = new Float4(s.BaseColor, Saturate(s.Metallic));
+            o.ViewRoughness = new Float4(si.TexCoord1, Clamp(s.Roughness, 0.04f, 1.0f), Saturate(s.Occlusion));
+            o.Incident = new Float4((float)si.ObjectIndex, fog, 0.0f, 1.0f);
         }
         if (frameConst.LocalLightCounts.y > 0.5f)
         {

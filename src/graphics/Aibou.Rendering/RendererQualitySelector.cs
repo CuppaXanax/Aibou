@@ -57,7 +57,7 @@ internal static class RendererQualitySelector
                 throw new NotSupportedException("Deferred lighting requires HLSL, a compiler, seven color targets and single-sample rendering.");
             }
             decisions.Add(new RendererFeatureSelection("Deferred lighting", true,
-                "Directional PBR lighting is evaluated from the material G-buffer."));
+                "Opaque standard PBR sun, clustered local lights, IBL and probe irradiance are evaluated from the G-buffer; specialty materials and transparency remain forward shaded."));
         }
         else if (options.Strategy == RenderStrategy.Forward)
         {
@@ -227,6 +227,10 @@ internal static class RendererQualitySelector
     {
         ulong pixels = SaturatingMultiply(options.RenderWidth, options.RenderHeight);
         ulong bytesPerPixel = 48;
+        if (options.Strategy == RenderStrategy.Deferred)
+        {
+            bytesPerPixel += 64;
+        }
         if (options.EnableSsao)
         {
             bytesPerPixel += 8;
@@ -279,6 +283,10 @@ internal static class RendererQualitySelector
         ulong pixels = SaturatingMultiply(width, height);
         ulong samples = System.Math.Max(1u, options.MsaaSampleCount);
         ulong bytes = SaturatingMultiply(SaturatingMultiply(pixels, 20), samples);
+        if (options.Strategy == RenderStrategy.Deferred)
+        {
+            bytes = SaturatingAdd(bytes, SaturatingMultiply(SaturatingMultiply(pixels, 24), samples));
+        }
         bytes = SaturatingAdd(bytes, SaturatingMultiply(SaturatingMultiply(options.ShadowMapSize, options.ShadowMapSize), 16));
         bytes = SaturatingAdd(bytes, SaturatingMultiply(SaturatingMultiply(options.LocalShadowAtlasSize, options.LocalShadowAtlasSize), 4));
         if (options.EnableProbeGi)

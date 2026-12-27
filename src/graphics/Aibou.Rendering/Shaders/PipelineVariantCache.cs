@@ -38,6 +38,7 @@ public sealed class PipelineVariantCache
 
     /// <summary>Single-channel linear depth and camera depth-stencil.</summary>
     public const byte TargetLayoutDepthPrePass = 5;
+    /// <summary>Four scene targets plus three compact material G-buffer targets and depth.</summary>
     internal const byte TargetLayoutGBuffer = 6;
 
     private static readonly RhiVertexElement[] StandardVertexLayout =

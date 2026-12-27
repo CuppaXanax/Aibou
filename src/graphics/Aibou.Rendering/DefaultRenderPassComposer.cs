@@ -90,6 +90,7 @@ internal static class DefaultRenderPassComposer
             }
             if (plan.Contains(RendererPassFlags.DeferredLighting))
             {
+                // Consume opaque material G-buffer data before outline, AO, and indirect-composite passes.
                 recipe.Add(new DeferredLightingPass());
             }
             if (plan.Contains(RendererPassFlags.Outline))

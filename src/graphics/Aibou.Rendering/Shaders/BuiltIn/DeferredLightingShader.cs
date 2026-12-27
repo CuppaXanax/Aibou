@@ -1,5 +1,10 @@
 using Aibou.Shaders;
+using static Aibou.Rendering.Shaders.Modules.BindingsModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.BrdfModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.CsmModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.IblModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.LocalLightsModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.PbrModule;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.Rendering.Shaders.BuiltIn;
@@ -13,18 +18,18 @@ internal static partial class DeferredLightingShader
         public uint BaseIndex;
         public uint ViewIndex;
         public uint IncidentIndex;
-        public Float4 Light;
+        public Float4x4 InverseViewProjection;
     }
 
-    [ConstantBuffer, ShaderBinding(0, 0, DynamicOffset = true)]
+    [ConstantBuffer, ShaderBinding(0, 9, DynamicOffset = true)]
     private static Parameters Constants;
-    [ShaderBinding(1, 0, BindlessIndexField = "Constants.NormalIndex")]
+    [ShaderBinding(1, 13, BindlessIndexField = "Constants.NormalIndex")]
     private static GpuTexture2D<Float4> NormalDepth;
-    [ShaderBinding(1, 1, BindlessIndexField = "Constants.BaseIndex")]
+    [ShaderBinding(1, 14, BindlessIndexField = "Constants.BaseIndex")]
     private static GpuTexture2D<Float4> BaseMetal;
-    [ShaderBinding(1, 2, BindlessIndexField = "Constants.ViewIndex")]
+    [ShaderBinding(1, 15, BindlessIndexField = "Constants.ViewIndex")]
     private static GpuTexture2D<Float4> ViewRoughness;
-    [ShaderBinding(1, 3, BindlessIndexField = "Constants.IncidentIndex")]
+    [ShaderBinding(1, 16, BindlessIndexField = "Constants.IncidentIndex")]
     private static GpuTexture2D<Float4> Incident;
 
     internal struct Vertex
@@ -42,20 +47,75 @@ internal static partial class DeferredLightingShader
     }
 
     [ShaderEntry(ShaderStageKind.Pixel)]
-    [return: SvTarget]
-    public static Float4 DeferredPS(Vertex input)
+    public static PSOutput DeferredPS(Vertex input)
     {
+        if (Constants.NormalIndex == InvalidTextureIndex ||
+            Constants.BaseIndex == InvalidTextureIndex ||
+            Constants.ViewIndex == InvalidTextureIndex ||
+            Constants.IncidentIndex == InvalidTextureIndex)
+        {
+            return default;
+        }
+
         Int3 pixel = new Int3((int)input.Position.x, (int)input.Position.y, 0);
         Float4 incident = Incident.Load(pixel);
         if (incident.w == 0.0f)
         {
-            return new Float4(0.0f);
+            return default;
         }
-        Float4 albedo = BaseMetal.Load(pixel);
-        Float4 view = ViewRoughness.Load(pixel);
-        Float3 normal = Normalize(NormalDepth.Load(pixel).xyz);
-        Float3 response = EvaluateBrdf(normal, Normalize(view.xyz), Normalize(Constants.Light.xyz),
-            albedo.xyz, albedo.w, view.w);
-        return new Float4(response * incident.xyz, 0.0f);
+
+        Float4 baseMetal = BaseMetal.Load(pixel);
+        Float4 viewRoughness = ViewRoughness.Load(pixel);
+        Float4 normalDepth = NormalDepth.Load(pixel);
+        Float3 normal = Normalize(normalDepth.xyz);
+        float roughness = Clamp(viewRoughness.z, 0.04f, 1.0f);
+        float viewDepth = Max(normalDepth.w, 0.001f);
+        Float2 ndc = new Float2(
+            input.Position.x * frameConst.ScreenParams.x * 2.0f - 1.0f,
+            1.0f - input.Position.y * frameConst.ScreenParams.y * 2.0f);
+        Float4 nearClip = Mul(new Float4(ndc, 0.0f, 1.0f), Constants.InverseViewProjection);
+        Float4 farClip = Mul(new Float4(ndc, 1.0f, 1.0f), Constants.InverseViewProjection);
+        Float3 nearPos = nearClip.xyz / Max(Abs(nearClip.w), 0.0001f);
+        Float3 farPos = farClip.xyz / Max(Abs(farClip.w), 0.0001f);
+        Float3 ray = Normalize(farPos - nearPos);
+        float rayDepth = Dot(ray, lightingConst.CameraForward.xyz);
+        float nearDepth = Dot(nearPos - frameConst.CameraPos.xyz, lightingConst.CameraForward.xyz);
+        Float3 worldPos = nearPos + ray * ((viewDepth - nearDepth) / Max(rayDepth, 0.0001f));
+        Float3 viewDir = Normalize(frameConst.CameraPos.xyz - worldPos);
+        uint objectIndex = (uint)Max(incident.x, 0.0f);
+        float fog = Saturate(incident.y);
+        float occlusion = Saturate(viewRoughness.w);
+        float metallic = Saturate(baseMetal.w);
+        Float3 baseColor = baseMetal.xyz;
+        Float3 lightDir = Normalize(-frameConst.LightDir.xyz);
+        float shadow = SampleShadowCascade(worldPos, normal, viewDepth);
+        Float3 direct = EvaluatePbrLight(normal, viewDir, lightDir, baseColor, metallic, roughness) *
+            (frameConst.LightColor.xyz * frameConst.LightColor.w * shadow);
+        direct += EvaluateLocalLights(worldPos, normal, viewDir, baseColor, metallic, roughness, objectIndex);
+
+        float nDotV = Max(Dot(normal, viewDir), 0.001f);
+        Float3 f0 = Lerp(new Float3(0.04f), baseColor, metallic);
+        Float3 kD = (1.0f - f0) * (1.0f - metallic);
+        Float3 irradiance = EvaluateReceiverIrradiance(
+            worldPos, normal, viewRoughness.xy, objectIndex);
+        Float3 indirect = kD * (baseColor / 3.14159265f) * irradiance;
+        if ((lightingConst.TexIndices.w & 2u) != 0u &&
+            lightingConst.TexIndices.y != InvalidTextureIndex)
+        {
+            Float3 environment = SampleIblAtlas(Reflect(-viewDir, normal), roughness) * lightingConst.SkyParams.y;
+            Float2 split = EnvBrdfApprox(roughness, nDotV);
+            indirect += environment * (f0 * split.x + split.y);
+        }
+
+        PSOutput output = default;
+        output.HdrColor = new Float4(direct * (1.0f - fog), 0.0f);
+        output.IndirectColor = new Float4(indirect * (occlusion * (1.0f - fog)), 0.0f);
+        return output;
+    }
+
+    internal struct PSOutput
+    {
+        [SvTarget(0)] public Float4 HdrColor;
+        [SvTarget(1)] public Float4 IndirectColor;
     }
 }
