@@ -12,24 +12,25 @@ namespace Aibou.Rendering.Shaders.BuiltIn;
 [AibouShader("AibouDeferred")]
 internal static partial class DeferredLightingShader
 {
+    // Overlays b0: the matrix occupies four draw constants, then padding aligns the texture indices.
     internal struct Parameters
     {
-        public uint NormalIndex;
-        public uint BaseIndex;
-        public uint ViewIndex;
-        public uint IncidentIndex;
         public Float4x4 InverseViewProjection;
+        public Float4 Padding0;
+        public Float4 Padding1;
+        public uint NormalDepthIndex;
+        public uint BaseMetalIndex;
+        public uint ViewRoughnessIndex;
+        public uint IncidentIndex;
     }
 
-    [ConstantBuffer, ShaderBinding(0, 9, DynamicOffset = true)]
-    private static Parameters Constants;
-    [ShaderBinding(1, 13, BindlessIndexField = "Constants.NormalIndex")]
+    [ShaderBinding(1, 13, BindlessIndexField = "BaseTex")]
     private static GpuTexture2D<Float4> NormalDepth;
-    [ShaderBinding(1, 14, BindlessIndexField = "Constants.BaseIndex")]
+    [ShaderBinding(1, 14, BindlessIndexField = "NormalTex")]
     private static GpuTexture2D<Float4> BaseMetal;
-    [ShaderBinding(1, 15, BindlessIndexField = "Constants.ViewIndex")]
+    [ShaderBinding(1, 15, BindlessIndexField = "EmissiveTex")]
     private static GpuTexture2D<Float4> ViewRoughness;
-    [ShaderBinding(1, 16, BindlessIndexField = "Constants.IncidentIndex")]
+    [ShaderBinding(1, 16, BindlessIndexField = "MetalRoughTex")]
     private static GpuTexture2D<Float4> Incident;
 
     internal struct Vertex
@@ -49,10 +50,10 @@ internal static partial class DeferredLightingShader
     [ShaderEntry(ShaderStageKind.Pixel)]
     public static PSOutput DeferredPS(Vertex input)
     {
-        if (Constants.NormalIndex == InvalidTextureIndex ||
-            Constants.BaseIndex == InvalidTextureIndex ||
-            Constants.ViewIndex == InvalidTextureIndex ||
-            Constants.IncidentIndex == InvalidTextureIndex)
+        if (drawConst.BaseTex == InvalidTextureIndex ||
+            drawConst.NormalTex == InvalidTextureIndex ||
+            drawConst.EmissiveTex == InvalidTextureIndex ||
+            drawConst.MetalRoughTex == InvalidTextureIndex)
         {
             return default;
         }
@@ -73,8 +74,10 @@ internal static partial class DeferredLightingShader
         Float2 ndc = new Float2(
             input.Position.x * frameConst.ScreenParams.x * 2.0f - 1.0f,
             1.0f - input.Position.y * frameConst.ScreenParams.y * 2.0f);
-        Float4 nearClip = Mul(new Float4(ndc, 0.0f, 1.0f), Constants.InverseViewProjection);
-        Float4 farClip = Mul(new Float4(ndc, 1.0f, 1.0f), Constants.InverseViewProjection);
+        Float4x4 inverseViewProjection = new Float4x4(
+            drawConst.BaseColor, drawConst.EmissiveCutoff, drawConst.Surface, drawConst.Npr);
+        Float4 nearClip = Mul(new Float4(ndc, 0.0f, 1.0f), inverseViewProjection);
+        Float4 farClip = Mul(new Float4(ndc, 1.0f, 1.0f), inverseViewProjection);
         Float3 nearPos = nearClip.xyz / Max(Abs(nearClip.w), 0.0001f);
         Float3 farPos = farClip.xyz / Max(Abs(farClip.w), 0.0001f);
         Float3 ray = Normalize(farPos - nearPos);

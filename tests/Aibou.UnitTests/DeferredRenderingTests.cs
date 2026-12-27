@@ -1,6 +1,9 @@
+using System.Runtime.InteropServices;
 using Aibou.Content.Assets;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Shaders.BuiltIn;
+using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rhi;
 using Aibou.Rhi.D3D12;
 using Xunit;
@@ -9,6 +12,26 @@ namespace Aibou.UnitTests;
 
 public sealed class DeferredRenderingTests
 {
+    [Fact]
+    public void DeferredLightingParameters_OverlaySharedRootConstants()
+    {
+        Assert.Equal(112, Marshal.SizeOf<DeferredLightingShader.Parameters>());
+        Assert.Equal(0, (int)Marshal.OffsetOf<DeferredLightingShader.Parameters>(nameof(DeferredLightingShader.Parameters.InverseViewProjection)));
+        Assert.Equal(64, (int)Marshal.OffsetOf<DeferredLightingShader.Parameters>(nameof(DeferredLightingShader.Parameters.Padding0)));
+        Assert.Equal(80, (int)Marshal.OffsetOf<DeferredLightingShader.Parameters>(nameof(DeferredLightingShader.Parameters.Padding1)));
+        Assert.Equal(96, (int)Marshal.OffsetOf<DeferredLightingShader.Parameters>(nameof(DeferredLightingShader.Parameters.NormalDepthIndex)));
+
+        Assert.Equal(0, (int)Marshal.OffsetOf<BindingsModule.DrawConstants>(nameof(BindingsModule.DrawConstants.BaseColor)));
+        Assert.Equal(16, (int)Marshal.OffsetOf<BindingsModule.DrawConstants>(nameof(BindingsModule.DrawConstants.EmissiveCutoff)));
+        Assert.Equal(32, (int)Marshal.OffsetOf<BindingsModule.DrawConstants>(nameof(BindingsModule.DrawConstants.Surface)));
+        Assert.Equal(48, (int)Marshal.OffsetOf<BindingsModule.DrawConstants>(nameof(BindingsModule.DrawConstants.Npr)));
+        Assert.Equal(96, (int)Marshal.OffsetOf<BindingsModule.DrawConstants>(nameof(BindingsModule.DrawConstants.BaseTex)));
+        Assert.Equal(100, (int)Marshal.OffsetOf<BindingsModule.DrawConstants>(nameof(BindingsModule.DrawConstants.NormalTex)));
+        Assert.Equal(104, (int)Marshal.OffsetOf<BindingsModule.DrawConstants>(nameof(BindingsModule.DrawConstants.EmissiveTex)));
+        Assert.Equal(108, (int)Marshal.OffsetOf<BindingsModule.DrawConstants>(nameof(BindingsModule.DrawConstants.MetalRoughTex)));
+        Assert.Equal(28, Marshal.SizeOf<DeferredLightingShader.Parameters>() / sizeof(uint));
+    }
+
     [Fact]
     public void DeferredLightingShadersCompileOffline()
     {

@@ -12,6 +12,7 @@ internal sealed class DeferredLightingPass : IRenderPass, IManagedPipelinePass
 {
     internal static readonly string[] MaterialTargets = ["GBufferBaseMetal", "GBufferViewRoughness", "GBufferIncident"];
     private readonly RenderGraphResourceId[] _inputs = new RenderGraphResourceId[MaterialTargets.Length + 1];
+    private readonly RhiTextureHandle[] _gbufferTextures = new RhiTextureHandle[MaterialTargets.Length + 1];
     private RenderGraphResourceId _hdr;
     private RenderGraphResourceId _indirect;
     private RenderGraphResourceId _shadow;
@@ -142,17 +143,21 @@ internal sealed class DeferredLightingPass : IRenderPass, IManagedPipelinePass
         {
             InverseViewProjection = InvertViewProjection(context.Scene.Camera.ViewProjectionMatrix)
         };
-        var constants = MemoryMarshal.Cast<DeferredLightingShader.Parameters, uint>(MemoryMarshal.CreateSpan(ref data, 1));
         for (int i = 0; i < _inputs.Length; i++)
         {
-            var texture = context.GetTexture(_inputs[i]);
-            constants[i] = context.Renderer.RhiDevice.GetBindlessIndex(texture).Index;
+            _gbufferTextures[i] = context.GetTexture(_inputs[i]);
         }
-        for (int i = 0; i < _inputs.Length; i++)
+        data.NormalDepthIndex = context.Renderer.RhiDevice.GetBindlessIndex(_gbufferTextures[0]).Index;
+        data.BaseMetalIndex = context.Renderer.RhiDevice.GetBindlessIndex(_gbufferTextures[1]).Index;
+        data.ViewRoughnessIndex = context.Renderer.RhiDevice.GetBindlessIndex(_gbufferTextures[2]).Index;
+        data.IncidentIndex = context.Renderer.RhiDevice.GetBindlessIndex(_gbufferTextures[3]).Index;
+        var constants = MemoryMarshal.Cast<DeferredLightingShader.Parameters, uint>(
+            MemoryMarshal.CreateSpan(ref data, 1));
+        for (int i = 0; i < _gbufferTextures.Length; i++)
         {
-            cmd.SetTexture((uint)(13 + i), context.GetTexture(_inputs[i]));
+            cmd.SetTexture((uint)(13 + i), _gbufferTextures[i]);
         }
-        cmd.SetRootConstants(9, constants);
+        cmd.SetRootConstants(0, constants);
         cmd.DrawInstanced(3);
         context.Renderer.IncrementDrawCalls();
     }
