@@ -76,11 +76,14 @@ internal static partial class ForwardMainShader
         float normalScale = (drawConst.DrawFlags & (1u << 6)) != 0u ? 2.0f : 1.0f;
         normalScale += frameConst.FrameOptions.y * Saturate(s.Roughness) * 0.25f;
         o.NormalDepth = new Float4(n * normalScale, viewDepth);
-        if (deferredStandardPbr)
+        if (ShaderDefines.IsDefined("AIBOU_DEFERRED"))
         {
-            o.BaseMetal = new Float4(s.BaseColor, Saturate(s.Metallic));
-            o.ViewRoughness = new Float4(si.TexCoord1, Clamp(s.Roughness, 0.04f, 1.0f), Saturate(s.Occlusion));
-            o.Incident = new Float4((float)si.ObjectIndex, fog, 0.0f, 1.0f);
+            if (deferredStandardPbr)
+            {
+                o.BaseMetal = new Float4(s.BaseColor, Saturate(s.Metallic));
+                o.ViewRoughness = new Float4(si.TexCoord1, Clamp(s.Roughness, 0.04f, 1.0f), Saturate(s.Occlusion));
+                o.Incident = new Float4((float)si.ObjectIndex, fog, 0.0f, 1.0f);
+            }
         }
         if (frameConst.LocalLightCounts.y > 0.5f)
         {
