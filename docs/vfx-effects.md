@@ -15,6 +15,27 @@ Create the ribbon shader pipeline with `VfxShaders.Ribbons` /
 must target the renderer's single-sample HDR color format and use premultiplied
 alpha blending. `GpuVfxMesh` uploads indexed triangle geometry as structured
 buffers. Mesh particles read `GpuParticlePool` state directly and take their
+
+Use `RegisterParticles`, `RegisterFluid`, `RegisterRibbon`,
+`RegisterMeshParticles`, or `RegisterRouter` when registrations need a
+shorter lifetime than the pass; disposing the returned handle unregisters
+that individual entry. The matching `Remove*` methods remove all entries for
+the supplied resource, and `Clear()` removes everything. `GpuVfxEffect` is an
+optional owner for dynamic effects: add resources and pipelines to it, then
+dispose it after recorded GPU work completes. It unregisters first, disposes
+its owned GPU resources, and destroys its owned pipelines. Do not share
+resources or pipelines with another owner.
+
+The pass binds the graph's `SceneDepth` (or `Depth`) target alongside HDR
+color when available, so opaque geometry occludes VFX. Configure sprite,
+ribbon, and lit-mesh pipelines with the graph's depth format and
+`RhiDepthMode.ReadOnlyLessEqual`; custom graphs without a depth target still
+render without depth testing.
+
+Sprite and ribbon registrations accept an optional caller-owned sampled
+texture. The generated shaders use linear filtering when one is supplied;
+untextured sprites retain their procedural soft circle and untextured ribbons
+retain their vertex color (white texture fallback). Mesh particles read `GpuParticlePool` state directly and take their
 position, velocity alignment, spin, size and tint from each particle. The mesh
 renderer exposes shared metallic/roughness factors; `VfxMeshParticleLayout`
 also builds CPU-side per-instance transform/material records.

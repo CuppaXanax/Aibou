@@ -22,6 +22,7 @@ internal static partial class VfxRibbonShader
     internal struct Lighting
     {
         public Float4 SunDirection, SunColor, Ambient;
+        public uint TextureEnabled, Pad0, Pad1, Pad2;
     }
 
     internal struct Varyings
@@ -40,6 +41,10 @@ internal static partial class VfxRibbonShader
     internal static GpuStructuredBuffer<uint> Indices;
     [ConstantBuffer, ShaderBinding(0, 3)]
     internal static Lighting Lights;
+    [ShaderBinding(0, 4)]
+    internal static GpuTexture2D<Float4> RibbonTexture;
+    [ShaderBinding(0, 5, SamplerType = ShaderBindingSamplerType.Filtering)]
+    internal static GpuSampler LinearSampler;
 
     [ShaderEntry(ShaderStageKind.Vertex)]
     internal static Varyings RibbonVS([SvVertexId] uint vertexId)
@@ -58,9 +63,12 @@ internal static partial class VfxRibbonShader
     [return: SvTarget]
     internal static Float4 RibbonPS(Varyings input)
     {
-        float alpha = Saturate(input.Color.w);
+        Float4 texel = Lights.TextureEnabled != 0u
+            ? RibbonTexture.Sample(LinearSampler, input.Uv)
+            : new Float4(1.0f);
+        float alpha = Saturate(input.Color.w * texel.w);
         float diffuse = Saturate(Dot(Normalize(input.Normal), Normalize(Lights.SunDirection.xyz)));
         Float3 illumination = Lights.Ambient.xyz + Lights.SunColor.xyz * diffuse;
-        return new Float4(input.Color.xyz * illumination * alpha, alpha);
+        return new Float4(input.Color.xyz * texel.xyz * illumination * alpha, alpha);
     }
 }

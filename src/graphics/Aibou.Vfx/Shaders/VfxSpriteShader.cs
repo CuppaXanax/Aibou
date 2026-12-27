@@ -10,6 +10,7 @@ internal static partial class VfxSpriteShader
     {
         public Float4 X, Y, Z, W;
         public Float4 Scale;
+        public uint TextureEnabled, Pad0, Pad1, Pad2;
     }
 
     internal struct Lighting
@@ -36,6 +37,10 @@ internal static partial class VfxSpriteShader
     internal static GpuStructuredBuffer<VfxPoint> Points;
     [ConstantBuffer, ShaderBinding(0, 2)]
     internal static Lighting Lights;
+    [ShaderBinding(0, 3)]
+    internal static GpuTexture2D<Float4> SpriteTexture;
+    [ShaderBinding(0, 4, SamplerType = ShaderBindingSamplerType.Filtering)]
+    internal static GpuSampler LinearSampler;
 
     [ShaderEntry(ShaderStageKind.Vertex)]
     internal static Varyings SpriteVS([SvVertexId] uint vertexId, [SvInstanceId] uint instanceId)
@@ -62,7 +67,10 @@ internal static partial class VfxSpriteShader
     internal static Float4 SpritePS(Varyings input)
     {
         float falloff = Saturate(1.0f - Dot(input.Local, input.Local));
-        float alpha = Saturate(input.Tint.w) * falloff * falloff;
+        Float4 texel = View.TextureEnabled != 0u
+            ? SpriteTexture.Sample(LinearSampler, input.Local * 0.5f + new Float2(0.5f, 0.5f))
+            : new Float4(1.0f);
+        float alpha = Saturate(input.Tint.w * texel.w) * falloff * falloff;
         Float3 normal = new Float3(0.0f, 0.0f, 1.0f);
         float sunDiffuse = Saturate(Dot(normal, Normalize(Lights.SunDirection.xyz)));
         Float3 illumination = Lights.Ambient.xyz + Lights.SunColor.xyz * sunDiffuse;
@@ -70,7 +78,7 @@ internal static partial class VfxSpriteShader
         illumination += PointContribution(input.WorldPosition, normal, Lights.PointPositionRange1, Lights.PointColor1);
         illumination += PointContribution(input.WorldPosition, normal, Lights.PointPositionRange2, Lights.PointColor2);
         illumination += PointContribution(input.WorldPosition, normal, Lights.PointPositionRange3, Lights.PointColor3);
-        return new Float4(input.Tint.xyz * illumination * alpha, alpha);
+        return new Float4(input.Tint.xyz * texel.xyz * illumination * alpha, alpha);
     }
 
     private static Float3 PointContribution(Float3 position, Float3 normal, Float4 lightPositionRange, Float4 color)

@@ -13,6 +13,7 @@ public sealed class VfxRibbonRenderer : IDisposable
     private readonly uint[] _indices;
     private RhiBufferHandle _vertexBuffer;
     private RhiBufferHandle _indexBuffer;
+    private RhiTextureHandle _whiteTexture;
 
     /// <summary>Creates reusable GPU storage for the given maximum trail point count.</summary>
     public VfxRibbonRenderer(IRhiDevice device, int maxPoints)
@@ -29,10 +30,26 @@ public sealed class VfxRibbonRenderer : IDisposable
         {
             _indexBuffer = device.CreateBuffer(new RhiBufferDesc((ulong)_indices.Length * sizeof(uint), usage,
                 RhiHeapType.Upload, sizeof(uint), "VfxRibbonIndices"));
+            _whiteTexture = device.CreateTexture(new RhiTextureDesc(1, 1, RhiFormat.R8G8B8A8_UNorm,
+                RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst, DebugName: "VfxRibbonWhite"));
+            device.UploadTexture2D(_whiteTexture, [255, 255, 255, 255], 1, 1);
         }
         catch
         {
-            device.DestroyBuffer(_vertexBuffer);
+            if (_whiteTexture.IsValid)
+            {
+                device.DestroyTexture(_whiteTexture);
+                _whiteTexture = default;
+            }
+            if (_indexBuffer.IsValid)
+            {
+                device.DestroyBuffer(_indexBuffer);
+                _indexBuffer = default;
+            }
+            if (_vertexBuffer.IsValid)
+            {
+                device.DestroyBuffer(_vertexBuffer);
+            }
             _vertexBuffer = default;
             throw;
         }
@@ -43,7 +60,8 @@ public sealed class VfxRibbonRenderer : IDisposable
 
     /// <summary>Builds and draws the active trail; returns false when fewer than two points are available.</summary>
     public bool Draw(IRhiCommandList commands, RibbonTrail trail, RhiPipelineHandle pipeline,
-        in Matrix4x4 viewProjection, Vector3 cameraPosition, VfxSceneLighting sceneLighting, int segmentStep = 1)
+        in Matrix4x4 viewProjection, Vector3 cameraPosition, VfxSceneLighting sceneLighting,
+        int segmentStep = 1, RhiTextureHandle texture = default)
     {
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(trail);
@@ -73,9 +91,12 @@ public sealed class VfxRibbonRenderer : IDisposable
         {
             SunDirection = Pack(scene.SunDirection),
             SunColor = Pack(scene.SunColor),
-            Ambient = Pack(scene.Ambient)
+            Ambient = Pack(scene.Ambient),
+            TextureEnabled = texture.IsValid ? 1u : 0u
         };
         VfxRibbonShader.Bindings.SetLights(commands, in lighting);
+        commands.SetShaderTexture(0, 4, texture.IsValid ? texture : _whiteTexture);
+        commands.SetShaderSampler(0, 5, RhiBindingSamplerType.Filtering);
         commands.DrawInstanced((uint)indexCount);
         return true;
     }
@@ -94,6 +115,11 @@ public sealed class VfxRibbonRenderer : IDisposable
         {
             _device.DestroyBuffer(_indexBuffer);
             _indexBuffer = default;
+        }
+        if (_whiteTexture.IsValid)
+        {
+            _device.DestroyTexture(_whiteTexture);
+            _whiteTexture = default;
         }
     }
 }

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Reflection;
 using System.Runtime.Versioning;
 using Aibou.Core.Math;
 using Aibou.Rendering.Shaders;
@@ -16,6 +17,75 @@ namespace Aibou.UnitTests;
 [Collection("AllocationGate")]
 public sealed class VfxFluidTests
 {
+    [Fact]
+    public void RenderPassRegistrationHandlesAndRemovalDoNotLeaveParticleEntries()
+    {
+        using var device = new FakeFluidRhiDevice();
+        using var pool = new GpuParticlePool(device, [new VfxParticle()]);
+        using var fluid = new GpuVfxFluid(device, VfxFluidBuilder.Ripples(4, 4).Build());
+        var trail = new RibbonTrail(4);
+        using var ribbonRenderer = new VfxRibbonRenderer(device, 4);
+        using var mesh = new GpuVfxMesh(device,
+        [
+            new VfxMeshVertex { Position = Vector3.Zero, Normal = Vector3.UnitZ },
+            new VfxMeshVertex { Position = Vector3.UnitX, Normal = Vector3.UnitZ },
+            new VfxMeshVertex { Position = Vector3.UnitY, Normal = Vector3.UnitZ }
+        ], [0u, 1u, 2u]);
+        var pass = new VfxRenderPass();
+        var simulation = new RhiPipelineHandle(1);
+
+        IDisposable registration = pass.RegisterParticles(pool, simulation);
+        Assert.Equal(1, RegistrationCount(pass, "_particles"));
+        registration.Dispose();
+        registration.Dispose();
+        Assert.Equal(0, RegistrationCount(pass, "_particles"));
+
+        pass.AddParticles(pool, simulation);
+        pass.RemoveParticles(pool);
+        Assert.Equal(0, RegistrationCount(pass, "_particles"));
+
+        pass.AddParticles(pool, simulation);
+        pass.Clear();
+        Assert.Equal(0, RegistrationCount(pass, "_particles"));
+
+        IDisposable fluidRegistration = pass.RegisterFluid(fluid, CreateFakePipelines());
+        IDisposable ribbonRegistration = pass.RegisterRibbon(trail, ribbonRenderer, new RhiPipelineHandle(2));
+        IDisposable meshRegistration = pass.RegisterMeshParticles(pool, mesh, new VfxMeshParticleRenderer(),
+            new RhiPipelineHandle(3));
+        Assert.Equal(1, RegistrationCount(pass, "_fluids"));
+        Assert.Equal(1, RegistrationCount(pass, "_ribbons"));
+        Assert.Equal(1, RegistrationCount(pass, "_meshParticles"));
+        fluidRegistration.Dispose();
+        ribbonRegistration.Dispose();
+        meshRegistration.Dispose();
+        Assert.Equal(0, RegistrationCount(pass, "_fluids"));
+        Assert.Equal(0, RegistrationCount(pass, "_ribbons"));
+        Assert.Equal(0, RegistrationCount(pass, "_meshParticles"));
+    }
+
+    [Fact]
+    public void GpuVfxEffectDisposalUnregistersAndReleasesOwnedResources()
+    {
+        using var device = new FakeFluidRhiDevice();
+        using var pool = new GpuParticlePool(device, [new VfxParticle()]);
+        var pass = new VfxRenderPass();
+        using var effect = new GpuVfxEffect(pass, device);
+        effect.AddParticles(pool, new RhiPipelineHandle(12));
+        Assert.Equal(1, RegistrationCount(pass, "_particles"));
+        Assert.Equal(1, device.LiveBufferCount);
+
+        effect.Dispose();
+        effect.Dispose();
+
+        Assert.Equal(0, RegistrationCount(pass, "_particles"));
+        Assert.Equal(0, device.LiveBufferCount);
+        Assert.Equal(1, device.DestroyedPipelineCount);
+    }
+
+    private static int RegistrationCount(VfxRenderPass pass, string name) =>
+        Assert.IsAssignableFrom<System.Collections.ICollection>(
+            typeof(VfxRenderPass).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(pass)).Count;
+
     [Fact]
     public void UseVfxRegistersConfiguredPassInDefaultRecipe()
     {
@@ -275,6 +345,7 @@ public sealed class VfxFluidTests
     {
         private uint _nextHandle = 1;
         public int LiveBufferCount { get; private set; }
+        public int DestroyedPipelineCount { get; private set; }
 
         public string BackendName => "FakeFluid";
         public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
@@ -302,14 +373,20 @@ public sealed class VfxFluidTests
         }
 
         public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged { }
-        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc) => throw new NotSupportedException();
-        public void DestroyTexture(RhiTextureHandle handle) => throw new NotSupportedException();
-        public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) => throw new NotSupportedException();
+        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc) => new(_nextHandle++);
+        public void DestroyTexture(RhiTextureHandle handle) { }
+        public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
         public void UploadTextureRegion2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) => throw new NotSupportedException();
         public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) => throw new NotSupportedException();
         public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc) => throw new NotSupportedException();
         public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc) => throw new NotSupportedException();
-        public void DestroyPipeline(RhiPipelineHandle handle) => throw new NotSupportedException();
+        public void DestroyPipeline(RhiPipelineHandle handle)
+        {
+            if (handle.IsValid)
+            {
+                DestroyedPipelineCount++;
+            }
+        }
         public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => default;
         public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) => default;
         public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) => default;

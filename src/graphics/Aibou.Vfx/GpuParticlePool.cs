@@ -16,6 +16,7 @@ public sealed class GpuParticlePool : IDisposable
     private readonly RhiResourceBarrier[] _barrier = new RhiResourceBarrier[1];
     private RhiResourceState _state = RhiResourceState.Common;
     private RhiBufferHandle _buffer;
+    private RhiTextureHandle _whiteTexture;
 
     /// <summary>Initialize all slots, including any reserved inactive particles, before frame recording.</summary>
     public GpuParticlePool(IRhiDevice device, ReadOnlySpan<VfxParticle> initial)
@@ -43,10 +44,18 @@ public sealed class GpuParticlePool : IDisposable
             _buffer = device.CreateBuffer(new RhiBufferDesc(_memoryEstimate.ResidentBytes, usage,
                 VfxMemoryEstimate.SelectBufferHeapType(device.Capabilities, usage), 64));
             device.UploadBufferData(_buffer, initial);
+            _whiteTexture = device.CreateTexture(new RhiTextureDesc(1, 1, RhiFormat.R8G8B8A8_UNorm,
+                RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst, DebugName: "VfxSpriteWhite"));
+            device.UploadTexture2D(_whiteTexture, [255, 255, 255, 255], 1, 1);
             _memoryReservation = reservation;
         }
         catch
         {
+            if (_whiteTexture.IsValid)
+            {
+                device.DestroyTexture(_whiteTexture);
+                _whiteTexture = default;
+            }
             if (_buffer.IsValid)
             {
                 device.DestroyBuffer(_buffer);
@@ -151,7 +160,8 @@ public sealed class GpuParticlePool : IDisposable
 
     /// <summary>Draw rotated sprites after dispatch with the caller's targets and viewport. Size is pixel diameter.</summary>
     public void DrawSprites(IRhiCommandList commands, RhiPipelineHandle pipeline, in Matrix4x4 viewProjection,
-        uint width, uint height, float aspect = 1f, uint activeCount = uint.MaxValue, VfxSceneLighting? sceneLighting = null)
+        uint width, uint height, float aspect = 1f, uint activeCount = uint.MaxValue,
+        VfxSceneLighting? sceneLighting = null, RhiTextureHandle texture = default)
     {
         ObjectDisposedException.ThrowIf(!_buffer.IsValid, this);
         ArgumentOutOfRangeException.ThrowIfZero(width);
@@ -167,11 +177,14 @@ public sealed class GpuParticlePool : IDisposable
             Y = new Float4(m.M12, m.M22, m.M32, m.M42),
             Z = new Float4(m.M13, m.M23, m.M33, m.M43),
             W = new Float4(m.M14, m.M24, m.M34, m.M44),
-            Scale = new Float4(1f / width, 1f / height, aspect, 0f)
+            Scale = new Float4(1f / width, 1f / height, aspect, 0f),
+            TextureEnabled = texture.IsValid ? 1u : 0u
         };
         commands.SetPipeline(pipeline);
         VfxSpriteShader.Bindings.SetView(commands, in view);
         VfxSpriteShader.Bindings.SetPoints(commands, _buffer);
+        commands.SetShaderTexture(0, 3, texture.IsValid ? texture : _whiteTexture);
+        commands.SetShaderSampler(0, 4, RhiBindingSamplerType.Filtering);
         VfxSceneLighting scene = sceneLighting ?? new VfxSceneLighting { Ambient = Vector3.One };
         var lights = new VfxSpriteShader.Lighting
         {
@@ -202,17 +215,28 @@ public sealed class GpuParticlePool : IDisposable
     /// <summary>Release after all recorded work using the pool has completed.</summary>
     public void Dispose()
     {
-        if (_buffer.IsValid)
+        try
         {
-            RhiBufferHandle buffer = _buffer;
-            _buffer = default;
-            try
+            if (_buffer.IsValid)
             {
-                _device.DestroyBuffer(buffer);
+                RhiBufferHandle buffer = _buffer;
+                _buffer = default;
+                try
+                {
+                    _device.DestroyBuffer(buffer);
+                }
+                finally
+                {
+                    _memoryReservation?.Dispose();
+                }
             }
-            finally
+        }
+        finally
+        {
+            if (_whiteTexture.IsValid)
             {
-                _memoryReservation?.Dispose();
+                _device.DestroyTexture(_whiteTexture);
+                _whiteTexture = default;
             }
         }
     }

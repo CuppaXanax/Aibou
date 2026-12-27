@@ -9,14 +9,16 @@ namespace Aibou.Vfx;
 public sealed class VfxRenderPass : IRenderPass
 {
     private readonly List<(GpuParticlePool Pool, RhiPipelineHandle Simulation, RhiPipelineHandle Sprites, VfxFrame Controls,
-        VfxEmitterScalability? Scalability, RhiPipelineHandle DepthCollision, VfxDepthCollisionSettings? Collision)> _particles = [];
+        VfxEmitterScalability? Scalability, RhiPipelineHandle DepthCollision, VfxDepthCollisionSettings? Collision,
+        RhiTextureHandle Texture)> _particles = [];
     private readonly List<(GpuVfxFluid Fluid, VfxFluidPipelines Pipelines, int Slice)> _fluids = [];
     private readonly List<(RibbonTrail Trail, VfxRibbonRenderer Renderer, RhiPipelineHandle Pipeline,
-        VfxEmitterScalability? Scalability)> _ribbons = [];
+        VfxEmitterScalability? Scalability, RhiTextureHandle Texture)> _ribbons = [];
     private readonly List<(GpuParticlePool Pool, GpuVfxMesh Mesh, VfxMeshParticleRenderer Renderer,
         RhiPipelineHandle Pipeline, VfxEmitterScalability? Scalability)> _meshParticles = [];
     private readonly List<GpuParticleEventRouter> _routers = [];
     private RenderGraphResourceId _target;
+    private RenderGraphResourceId _depth;
     private RenderGraphResourceId _normalDepth;
     private ulong _frame = ulong.MaxValue;
     private double _lastTime;
@@ -31,7 +33,8 @@ public sealed class VfxRenderPass : IRenderPass
     /// <summary>Registers a pool and its simulation pipeline, plus optional HDR sprite rendering.</summary>
     public void AddParticles(GpuParticlePool pool, RhiPipelineHandle simulation, RhiPipelineHandle sprites = default,
         VfxFrame controls = default, VfxEmitterScalability? scalability = null,
-        RhiPipelineHandle depthCollision = default, VfxDepthCollisionSettings? collision = null)
+        RhiPipelineHandle depthCollision = default, VfxDepthCollisionSettings? collision = null,
+        RhiTextureHandle texture = default)
     {
         ArgumentNullException.ThrowIfNull(pool);
         if (!simulation.IsValid)
@@ -42,7 +45,18 @@ public sealed class VfxRenderPass : IRenderPass
         {
             throw new ArgumentException("A depth-collision pipeline is required when collision is enabled.", nameof(depthCollision));
         }
-        _particles.Add((pool, simulation, sprites, controls, scalability, depthCollision, collision));
+        _particles.Add((pool, simulation, sprites, controls, scalability, depthCollision, collision, texture));
+    }
+
+    /// <summary>Registers particles and returns a handle that removes this registration when disposed.</summary>
+    public IDisposable RegisterParticles(GpuParticlePool pool, RhiPipelineHandle simulation,
+        RhiPipelineHandle sprites = default, VfxFrame controls = default,
+        VfxEmitterScalability? scalability = null, RhiPipelineHandle depthCollision = default,
+        VfxDepthCollisionSettings? collision = null, RhiTextureHandle texture = default)
+    {
+        AddParticles(pool, simulation, sprites, controls, scalability, depthCollision, collision, texture);
+        var registration = _particles[^1];
+        return new Registration(() => _particles.Remove(registration));
     }
 
     /// <summary>Registers a fluid. A valid Display pipeline composites the chosen slice.</summary>
@@ -55,9 +69,17 @@ public sealed class VfxRenderPass : IRenderPass
         _fluids.Add((fluid, pipelines, slice));
     }
 
+    /// <summary>Registers a fluid and returns a handle that removes this registration when disposed.</summary>
+    public IDisposable RegisterFluid(GpuVfxFluid fluid, VfxFluidPipelines pipelines, int slice = 0)
+    {
+        AddFluid(fluid, pipelines, slice);
+        var registration = _fluids[^1];
+        return new Registration(() => _fluids.Remove(registration));
+    }
+
     /// <summary>Registers an ordered camera-facing trail and its reusable GPU renderer.</summary>
     public void AddRibbon(RibbonTrail trail, VfxRibbonRenderer renderer, RhiPipelineHandle pipeline,
-        VfxEmitterScalability? scalability = null)
+        VfxEmitterScalability? scalability = null, RhiTextureHandle texture = default)
     {
         ArgumentNullException.ThrowIfNull(trail);
         ArgumentNullException.ThrowIfNull(renderer);
@@ -65,7 +87,16 @@ public sealed class VfxRenderPass : IRenderPass
         {
             throw new ArgumentException("A ribbon graphics pipeline is required.", nameof(pipeline));
         }
-        _ribbons.Add((trail, renderer, pipeline, scalability));
+        _ribbons.Add((trail, renderer, pipeline, scalability, texture));
+    }
+
+    /// <summary>Registers a ribbon and returns a handle that removes this registration when disposed.</summary>
+    public IDisposable RegisterRibbon(RibbonTrail trail, VfxRibbonRenderer renderer, RhiPipelineHandle pipeline,
+        VfxEmitterScalability? scalability = null, RhiTextureHandle texture = default)
+    {
+        AddRibbon(trail, renderer, pipeline, scalability, texture);
+        var registration = _ribbons[^1];
+        return new Registration(() => _ribbons.Remove(registration));
     }
 
     /// <summary>Registers an indexed mesh renderer driven by a GPU-resident particle pool.</summary>
@@ -82,6 +113,16 @@ public sealed class VfxRenderPass : IRenderPass
         _meshParticles.Add((pool, mesh, renderer, pipeline, scalability));
     }
 
+    /// <summary>Registers mesh particles and returns a handle that removes this registration when disposed.</summary>
+    public IDisposable RegisterMeshParticles(GpuParticlePool pool, GpuVfxMesh mesh,
+        VfxMeshParticleRenderer renderer, RhiPipelineHandle pipeline,
+        VfxEmitterScalability? scalability = null)
+    {
+        AddMeshParticles(pool, mesh, renderer, pipeline, scalability);
+        var registration = _meshParticles[^1];
+        return new Registration(() => _meshParticles.Remove(registration));
+    }
+
     /// <summary>Captures source state before simulation and routes events before drawing.</summary>
     public void AddRouter(GpuParticleEventRouter router)
     {
@@ -89,11 +130,72 @@ public sealed class VfxRenderPass : IRenderPass
         _routers.Add(router);
     }
 
+    /// <summary>Registers an event router and returns a handle that removes it when disposed.</summary>
+    public IDisposable RegisterRouter(GpuParticleEventRouter router)
+    {
+        AddRouter(router);
+        return new Registration(() => _routers.Remove(router));
+    }
+
+    /// <summary>Removes all registrations for a particle pool.</summary>
+    public void RemoveParticles(GpuParticlePool pool)
+    {
+        ArgumentNullException.ThrowIfNull(pool);
+        _particles.RemoveAll(item => ReferenceEquals(item.Pool, pool));
+    }
+
+    /// <summary>Removes all registrations for a fluid.</summary>
+    public void RemoveFluid(GpuVfxFluid fluid)
+    {
+        ArgumentNullException.ThrowIfNull(fluid);
+        _fluids.RemoveAll(item => ReferenceEquals(item.Fluid, fluid));
+    }
+
+    /// <summary>Removes all registrations for a router.</summary>
+    public void RemoveRouter(GpuParticleEventRouter router)
+    {
+        ArgumentNullException.ThrowIfNull(router);
+        _routers.RemoveAll(item => ReferenceEquals(item, router));
+    }
+
+    /// <summary>Removes all registrations for a trail.</summary>
+    public void RemoveRibbon(RibbonTrail trail)
+    {
+        ArgumentNullException.ThrowIfNull(trail);
+        _ribbons.RemoveAll(item => ReferenceEquals(item.Trail, trail));
+    }
+
+    /// <summary>Removes all mesh-particle registrations using a pool.</summary>
+    public void RemoveMeshParticles(GpuParticlePool pool)
+    {
+        ArgumentNullException.ThrowIfNull(pool);
+        _meshParticles.RemoveAll(item => ReferenceEquals(item.Pool, pool));
+    }
+
+    /// <summary>Removes every registered effect from this pass.</summary>
+    public void Clear()
+    {
+        _particles.Clear();
+        _fluids.Clear();
+        _routers.Clear();
+        _ribbons.Clear();
+        _meshParticles.Clear();
+    }
+
     /// <inheritdoc />
     public void Setup(RenderGraphBuilder builder)
     {
         _target = builder.FindTexture("HdrColor");
         builder.UseTexture(_target, RhiResourceState.RenderTarget);
+        _depth = builder.FindTexture("SceneDepth");
+        if (!_depth.IsValid)
+        {
+            _depth = builder.FindTexture("Depth");
+        }
+        if (_depth.IsValid)
+        {
+            builder.UseTexture(_depth, RhiResourceState.DepthRead);
+        }
         _normalDepth = builder.FindTexture("NormalDepth");
         if (_normalDepth.IsValid && _particles.Any(static p => p.Collision is not null))
         {
@@ -119,7 +221,7 @@ public sealed class VfxRenderPass : IRenderPass
             {
                 router.Capture(commands);
             }
-            foreach (var (pool, simulation, _, controls, scalability, depthCollision, collision) in _particles)
+            foreach (var (pool, simulation, _, controls, scalability, depthCollision, collision, _) in _particles)
             {
                 VfxScalabilityResult result = scalability?.Evaluate(context.Scene.Camera.Position,
                     context.Scene.Camera.ViewProjectionMatrix) ?? new VfxScalabilityResult(true, 0, 1f, 1f, 1, 0f);
@@ -166,7 +268,8 @@ public sealed class VfxRenderPass : IRenderPass
 
         uint width = context.RenderWidth;
         uint height = context.RenderHeight;
-        commands.SetRenderTargets([context.GetTexture(_target)]);
+        RhiTextureHandle depth = _depth.IsValid ? context.GetTexture(_depth) : RhiTextureHandle.Invalid;
+        commands.SetRenderTargets([context.GetTexture(_target)], depth);
         commands.SetViewport(new RhiViewport(0, 0, width, height));
         commands.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
         foreach (var (fluid, pipelines, slice) in _fluids)
@@ -186,7 +289,7 @@ public sealed class VfxRenderPass : IRenderPass
         {
             lighting = VfxSceneLighting.FromScene(context.Scene);
         }
-        foreach (var (pool, _, sprites, _, scalability, _, _) in _particles)
+        foreach (var (pool, _, sprites, _, scalability, _, _, texture) in _particles)
         {
             VfxScalabilityResult result = scalability?.Evaluate(context.Scene.Camera.Position,
                 context.Scene.Camera.ViewProjectionMatrix) ?? new VfxScalabilityResult(true, 0, 1f, 1f, 1, 0f);
@@ -194,17 +297,17 @@ public sealed class VfxRenderPass : IRenderPass
             {
                 uint activeCount = (uint)Math.Clamp((int)(pool.Count * result.ParticleBudgetScale), 0, (int)pool.Count);
                 pool.DrawSprites(commands, sprites, context.Scene.Camera.ViewProjectionMatrix, width, height,
-                    activeCount: activeCount, sceneLighting: lighting);
+                    activeCount: activeCount, sceneLighting: lighting, texture: texture);
             }
         }
-        foreach (var (trail, renderer, pipeline, scalability) in _ribbons)
+        foreach (var (trail, renderer, pipeline, scalability, texture) in _ribbons)
         {
             VfxScalabilityResult result = scalability?.Evaluate(context.Scene.Camera.Position,
                 context.Scene.Camera.ViewProjectionMatrix) ?? new VfxScalabilityResult(true, 0, 1f, 1f, 1, 0f);
             if (result.IsVisible)
             {
                 renderer.Draw(commands, trail, pipeline, context.Scene.Camera.ViewProjectionMatrix,
-                    context.Scene.Camera.Position, lighting, result.RibbonSegmentStep);
+                    context.Scene.Camera.Position, lighting, result.RibbonSegmentStep, texture);
             }
         }
         foreach (var (pool, mesh, renderer, pipeline, scalability) in _meshParticles)
@@ -222,4 +325,10 @@ public sealed class VfxRenderPass : IRenderPass
 
     private static Float4 Pack(Vector3 value, float w) =>
         new(new Float3(value.X, value.Y, value.Z), w);
+
+    private sealed class Registration(Action unregister) : IDisposable
+    {
+        private Action? _unregister = unregister;
+        public void Dispose() => Interlocked.Exchange(ref _unregister, null)?.Invoke();
+    }
 }
