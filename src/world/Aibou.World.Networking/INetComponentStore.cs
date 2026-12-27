@@ -31,11 +31,6 @@ internal interface INetComponentStore
         int[] activeNetIndices,
         EntityId[] slotEntities,
         bool[] slotPendingDestroy,
-        int[] pollFrequency,
-        uint[] lastPolledTick,
-        bool[] hasPolledOnce,
-        bool hasCustomPollFrequency,
-        uint tickVal,
         int start,
         int end);
     bool HasCurrent(int netIndex);

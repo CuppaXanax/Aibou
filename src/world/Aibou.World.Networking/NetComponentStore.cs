@@ -210,51 +210,14 @@ internal sealed class NetComponentStore<T> : INetComponentStore where T : unmana
         int[] activeNetIndices,
         EntityId[] slotEntities,
         bool[] slotPendingDestroy,
-        int[] pollFrequency,
-        uint[] lastPolledTick,
-        bool[] hasPolledOnce,
-        bool hasCustomPollFrequency,
-        uint tickVal,
         int start,
         int end)
     {
         ComponentTable<T> table = _cachedTable!;
-        if (!hasCustomPollFrequency)
-        {
-            for (int i = start; i < end; i++)
-            {
-                int netIndex = activeNetIndices[i];
-                if (slotPendingDestroy[netIndex])
-                {
-                    continue;
-                }
-
-                EntityId entityId = slotEntities[netIndex];
-                if (!entityId.IsValid)
-                {
-                    continue;
-                }
-
-                PollEntityFromTable(table, entityId, netIndex, out _);
-            }
-
-            return;
-        }
-
         for (int i = start; i < end; i++)
         {
             int netIndex = activeNetIndices[i];
             if (slotPendingDestroy[netIndex])
-            {
-                continue;
-            }
-
-            int freq = pollFrequency[netIndex];
-            if (!ReplicationFrequencyPolicy.IsPollDue(
-                    freq,
-                    hasPolledOnce[netIndex],
-                    lastPolledTick[netIndex],
-                    tickVal))
             {
                 continue;
             }

@@ -178,29 +178,17 @@ public sealed partial class ReplicationManager
     {
         _ = workerIndex;
         uint tickVal = _pollTickRef.Value;
-        bool hasCustomFreq = _hasCustomPollFrequency;
         int storeCount = _stores.Length;
-
-        for (int s = 0; s < storeCount; s++)
+        if (!_hasCustomPollFrequency)
         {
-            _stores[s].PollRange(
-                _activeNetIndices,
-                _slotEntities,
-                _slotPendingDestroy,
-                _pollFrequency,
-                _lastPolledTick,
-                _hasPolledOnce,
-                hasCustomFreq,
-                tickVal,
-                start,
-                end);
-        }
-
-        if (!hasCustomFreq)
-        {
+            for (int s = 0; s < storeCount; s++)
+            {
+                _stores[s].PollRange(_activeNetIndices, _slotEntities, _slotPendingDestroy, start, end);
+            }
             return;
         }
 
+        // Check sleeping objects once per range, not once per component store plus a timestamp pass.
         for (int i = start; i < end; i++)
         {
             int netIndex = _activeNetIndices[i];
@@ -219,6 +207,14 @@ public sealed partial class ReplicationManager
                 continue;
             }
 
+            EntityId entity = _slotEntities[netIndex];
+            if (entity.IsValid)
+            {
+                for (int s = 0; s < storeCount; s++)
+                {
+                    _stores[s].PollEntityPrepared(entity, netIndex, out _);
+                }
+            }
             _lastPolledTick[netIndex] = tickVal;
             _hasPolledOnce[netIndex] = true;
         }

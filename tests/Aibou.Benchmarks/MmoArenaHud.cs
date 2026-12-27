@@ -9,6 +9,14 @@ namespace Aibou.Benchmarks;
 
 internal static class MmoArenaHud
 {
+    // Constrained TryFormat avoids boxing numeric arguments while the HUD is still tiering.
+    private static ReadOnlySpan<char> Number<T>(Span<char> buffer, T value, ReadOnlySpan<char> format = default)
+        where T : struct, ISpanFormattable
+    {
+        return value.TryFormat(buffer, out int length, format, CultureInfo.InvariantCulture)
+            ? buffer[..length] : default;
+    }
+
     private static readonly Color4 Panel = new(.012f, .034f, .07f, .93f);
     private static readonly Color4 Cyan = new(.1f, .91f, 1);
     private static readonly Color4 Amber = new(1, .65f, .11f);
@@ -33,21 +41,22 @@ internal static class MmoArenaHud
         ui.DrawRect(new(0, 48), new(width, 2), Cyan);
         ui.DrawRect(new(16, 11), new(7, 26), Amber);
         ui.DrawText(new(36, 16), "LIVE", Amber, 2);
-        Span<char> stats = stackalloc char[128];
+        Span<char> stats = stackalloc char[192];
+        Span<char> num = stackalloc char[32];
         var layout = view.Layout;
         int players = layout.Players;
         if (layout.LargeWorld)
         {
-            stats.TryWrite(CultureInfo.InvariantCulture,
-                $"{players:N0} PLAYERS ({view.ScopedPlayers} IN AOI / {players - view.ScopedPlayers} CULLED) | {view.EntityCount:N0} ENTITIES | {layout.TickRate}Hz SERVER | {kbps:F1} KB/s | {fps:F0} FPS | {alloc} B/60f", out int length);
+            stats.TryWrite(
+                $"{Number(num, players, "N0")} PLAYERS ({Number(num, view.ScopedPlayers)} IN AOI / {Number(num, players - view.ScopedPlayers)} CULLED) | {Number(num, view.EntityCount, "N0")} ENTITIES | {Number(num, layout.TickRate)}Hz SERVER | {Number(num, kbps, "F1")} KB/s | {Number(num, fps, "F0")} FPS | {Number(num, alloc)} B/60f", out int length);
             ui.DrawText(new(122, 17), stats[..length], Color4.White, 1.33f);
             if (layout.IsIsland)
             {
                 ui.DrawRect(new(16, 65), new(295, 46), Panel);
                 ui.DrawRect(new(16, 65), new(3, 46), Amber);
-                stats.TryWrite(CultureInfo.InvariantCulture, $"LOCAL   {view.PropCount} DESTRUCTIBLES", out length);
+                stats.TryWrite($"LOCAL   {Number(num, view.PropCount)} DESTRUCTIBLES", out length);
                 ui.DrawText(new(28, 73), stats[..length], Cyan, 1.25f);
-                stats.TryWrite(CultureInfo.InvariantCulture, $"HEALTH DROPS SEEN   {view.DamageReceived:N0}", out length);
+                stats.TryWrite($"HEALTH DROPS SEEN   {Number(num, view.DamageReceived, "N0")}", out length);
                 ui.DrawText(new(28, 92), stats[..length], Color4.White, 1.25f);
             }
             WorldRadar(ui, view, width, height);
