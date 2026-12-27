@@ -10,9 +10,7 @@ public sealed class PcgTileStream : IDisposable
 {
     private readonly float _tileSize;
     private readonly PcgGraph _graph;
-    private readonly RenderScene _scene;
-    private readonly AssetHandle<AibouMesh> _mesh;
-    private readonly AssetHandle<AibouMaterial> _material;
+    private readonly IPcgSpawner _spawner;
     private readonly Func<double, double, float> _height;
     private readonly Func<double, double, TerrainBiomeWeights>? _biomes;
     private readonly Func<double, double, float>? _waterDepth;
@@ -33,6 +31,16 @@ public sealed class PcgTileStream : IDisposable
         Func<double, double, float> height,
         Func<double, double, TerrainBiomeWeights>? biomes = null,
         Func<double, double, float>? waterDepth = null)
+        : this(tileSize, radius, graph, CreateSinglePrototypeSpawner(scene, mesh, material),
+            height, biomes, waterDepth)
+    {
+    }
+
+    /// <summary>Creates a stream that delegates each resident tile to a custom spawner.</summary>
+    public PcgTileStream(float tileSize, int radius, PcgGraph graph, IPcgSpawner spawner,
+        Func<double, double, float> height,
+        Func<double, double, TerrainBiomeWeights>? biomes = null,
+        Func<double, double, float>? waterDepth = null)
     {
         if (!float.IsFinite(tileSize) || tileSize <= 0f)
         {
@@ -40,19 +48,19 @@ public sealed class PcgTileStream : IDisposable
         }
 
         _graph = graph ?? throw new ArgumentNullException(nameof(graph));
-        _scene = scene ?? throw new ArgumentNullException(nameof(scene));
-        if (!mesh.IsValid || !material.IsValid)
-        {
-            throw new ArgumentException("Spawn assets must be registered.");
-        }
-
-        _mesh = mesh;
-        _material = material;
+        _spawner = spawner ?? throw new ArgumentNullException(nameof(spawner));
         _height = height ?? throw new ArgumentNullException(nameof(height));
         _biomes = biomes;
         _waterDepth = waterDepth;
         _tileSize = tileSize;
         _stream = new OutdoorTileStream(tileSize, radius, LoadTile);
+    }
+
+    private static PcgWeightedPrototypeSpawner CreateSinglePrototypeSpawner(RenderScene scene,
+        AssetHandle<AibouMesh> mesh, AssetHandle<AibouMaterial> material)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        return new PcgWeightedPrototypeSpawner(scene, new PcgWeightedPrototype(mesh, material, 1f));
     }
 
     /// <summary>Number of currently resident generated tiles.</summary>
@@ -64,13 +72,39 @@ public sealed class PcgTileStream : IDisposable
     /// <summary>Evicts all owned tile instances.</summary>
     public void Dispose() => _stream.Dispose();
 
-    private IDisposable LoadTile(long tileX, long tileZ, Vector3 translation)
+    private SpawnBatchOwnership LoadTile(long tileX, long tileZ, Vector3 translation)
     {
         double x = tileX * (double)_tileSize;
         double z = tileZ * (double)_tileSize;
-        var tile = new PcgTileContext(x, z, _tileSize, _height, biomes: _biomes, waterDepth: _waterDepth);
+        var tile = new PcgTileContext(x, z, _tileSize, _height, biomes: _biomes,
+            waterDepth: _waterDepth, renderTranslation: translation);
         using var points = new PcgPointBuffer();
         _graph.Execute(tile, points);
-        return PcgSceneSpawner.Spawn(_scene, points, _mesh, _material, translation);
+        IPcgSpawnBatch batch = _spawner.Spawn(points.Span, in tile);
+        return new SpawnBatchOwnership(batch);
+    }
+
+    private sealed class SpawnBatchOwnership(IPcgSpawnBatch batch) : IDisposable
+    {
+        private readonly IPcgSpawnBatch _batch = batch;
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _disposed = true;
+
+            try
+            {
+                _batch.Evict();
+            }
+            finally
+            {
+                _batch.Dispose();
+            }
+        }
     }
 }

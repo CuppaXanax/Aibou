@@ -13,6 +13,7 @@ public readonly struct PcgTileContext
     /// <param name="normal">Optional global normal sampler.</param>
     /// <param name="biomes">Optional global biome-weight sampler.</param>
     /// <param name="waterDepth">Optional global water-depth sampler.</param>
+    /// <param name="renderTranslation">Tile-local-to-render-origin translation.</param>
     public PcgTileContext(
         double x,
         double z,
@@ -20,7 +21,8 @@ public readonly struct PcgTileContext
         Func<double, double, float> height,
         Func<double, double, Vector3>? normal = null,
         Func<double, double, TerrainBiomeWeights>? biomes = null,
-        Func<double, double, float>? waterDepth = null)
+        Func<double, double, float>? waterDepth = null,
+        Vector3 renderTranslation = default)
     {
         if (!double.IsFinite(x) || !double.IsFinite(z))
         {
@@ -39,6 +41,7 @@ public readonly struct PcgTileContext
         Normal = normal;
         Biomes = biomes;
         WaterDepth = waterDepth;
+        RenderTranslation = renderTranslation;
     }
 
     /// <summary>Global minimum X coordinate.</summary>
@@ -55,6 +58,8 @@ public readonly struct PcgTileContext
     public Func<double, double, TerrainBiomeWeights>? Biomes { get; }
     /// <summary>Optional global water-depth sampler.</summary>
     public Func<double, double, float>? WaterDepth { get; }
+    /// <summary>Tile-local-to-render-origin translation supplied by a tile stream.</summary>
+    public Vector3 RenderTranslation { get; }
 
     internal PcgPoint SamplePoint(double x, double z, uint seed)
     {
@@ -78,7 +83,7 @@ public readonly struct PcgTileContext
 
         TerrainBiomeWeights weights = Biomes?.Invoke(x, z) ?? TerrainBiomeWeights.Evaluate(
             1f - normal.Y, height, 0.5f, 0f);
-        return new PcgPoint(
+        var point = new PcgPoint(
             new Vector3((float)(x - X), height, (float)(z - Z)),
             normal,
             Vector3.Zero,
@@ -87,5 +92,7 @@ public readonly struct PcgTileContext
             0f,
             weights.Layers,
             seed);
+        point.SetWorldPosition(x, z);
+        return point;
     }
 }

@@ -6,6 +6,7 @@ namespace Aibou.Rendering.Outdoors.Pcg;
 public sealed class PcgPointBuffer : IDisposable
 {
     private PcgPoint[] _items;
+    private int _count;
     private bool _disposed;
 
     /// <summary>Rents reusable point storage.</summary>
@@ -17,7 +18,17 @@ public sealed class PcgPointBuffer : IDisposable
     }
 
     /// <summary>Number of live points.</summary>
-    public int Count { get; internal set; }
+    public int Count
+    {
+        get => _count;
+        set
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, _items.Length);
+            _count = value;
+        }
+    }
     /// <summary>Current rented capacity.</summary>
     public int Capacity => _items.Length;
     /// <summary>Live point span.</summary>
@@ -26,7 +37,7 @@ public sealed class PcgPointBuffer : IDisposable
         get
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return _items.AsSpan(0, Count);
+            return _items.AsSpan(0, _count);
         }
     }
 
@@ -47,14 +58,14 @@ public sealed class PcgPointBuffer : IDisposable
             return;
         }
 
-        _items = Grow(_items, Count, required);
+        _items = Grow(_items, _count, required);
     }
 
     /// <summary>Appends a point and grows pooled storage when necessary.</summary>
     public void Add(PcgPoint point)
     {
         EnsureCapacity(checked(Count + 1));
-        _items[Count++] = point;
+        _items[_count++] = point;
     }
 
     internal ref PcgPoint At(int index) => ref _items[index];
@@ -71,8 +82,8 @@ public sealed class PcgPointBuffer : IDisposable
     public void Clear()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _items.AsSpan(0, Count).Clear();
-        Count = 0;
+        _items.AsSpan(0, _count).Clear();
+        _count = 0;
     }
 
     /// <summary>Returns the backing array to the shared pool.</summary>
@@ -84,7 +95,7 @@ public sealed class PcgPointBuffer : IDisposable
         }
 
         _disposed = true;
-        Count = 0;
+        _count = 0;
         ArrayPool<PcgPoint>.Shared.Return(_items, clearArray: true);
         _items = [];
     }
