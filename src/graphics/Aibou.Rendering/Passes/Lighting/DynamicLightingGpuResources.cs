@@ -404,16 +404,11 @@ internal sealed class DynamicLightingGpuResources : IDisposable
                 RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess,
                 DebugName: $"DynamicLightingHistoryGeometry{i}"));
             _historyStates[i] = RhiResourceState.Common;
-            _filter[i] = _device.CreateTexture(new RhiTextureDesc(
-                _width, _height, RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess,
-                DebugName: budget is null ? $"DynamicLightingFilter{i}" : $"HybridReservoir{i}"));
-            _filterStates[i] = RhiResourceState.Common;
         }
         _historyIndex = 0;
         _historyCount = 0;
         _historyTextureBytes = checked((ulong)_width * _height * HistoryBufferCount *
-            (sizeof(ushort) * 8UL + sizeof(float) * 4UL));
+            (sizeof(ushort) * 4UL + sizeof(float) * 4UL));
         if (budget is { Bounces: > 1 })
         {
             _continuations = _device.CreateTexture(new RhiTextureDesc(
@@ -424,6 +419,16 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         }
         if (budget is not null)
         {
+            for (int i = 0; i < _filter.Length; i++)
+            {
+                _filter[i] = _device.CreateTexture(new RhiTextureDesc(
+                    _width, _height, RhiFormat.R16G16B16A16_Float,
+                    RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess,
+                    DebugName: $"HybridReservoir{i}"));
+                _filterStates[i] = RhiResourceState.Common;
+            }
+            _historyTextureBytes += (ulong)_width * _height * HistoryBufferCount * sizeof(ushort) * 4UL;
+
             for (int i = 0; i < _hybridDenoise.Length; i++)
             {
                 _hybridDenoise[i] = _device.CreateTexture(new RhiTextureDesc(

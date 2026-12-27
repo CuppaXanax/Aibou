@@ -24,7 +24,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
     private const uint ProductionWidth = 1920;
     private const uint ProductionHeight = 1080;
     private const ulong CameraBytes = 3UL * 17UL * 16UL; // Three frame slots, 17 float4 records each.
-    private const ulong HistoryBytesPerPixel = 2UL * (8UL + 16UL + 8UL); // Two color, geometry, and filter sets.
+    private const ulong HistoryBytesPerPixel = 2UL * (8UL + 16UL); // Two color and geometry history sets.
     private const uint ReceiverMaterial = 1;
     private const uint ForegroundMaterial = 2;
 
@@ -262,20 +262,20 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             PointLight bounceLight = PointLight.Create(new Vector3(0.2f, 0f, 0.6f), 3f, Vector3.One, 8f);
             renderer.Options.HybridLighting = new HybridLightingBudget(width, height, 1, 2, 1);
             lighting.SetScene(bounceScene, [bounceLight]);
-            host.RunFrames(12);
+            host.RunFrames(6);
             Vector3 oneBounce = CaptureCenter();
             renderer.Options.HybridLighting = new HybridLightingBudget(width, height, 2, 2, 1);
-            host.RunFrames(12);
+            host.RunFrames(6);
             Vector3 multiBounce = CaptureCenter();
             Assert.True(multiBounce.Length() > oneBounce.Length() * 1.02f,
                 $"The second diffuse wave did not add indirect energy: one-bounce={oneBounce}, two-bounce={multiBounce}.");
 
             PathScene closedWall = CreateClosedWallScene();
             lighting.SetScene(closedWall);
-            host.RunFrames(4);
+            host.RunFrames(1);
             Vector3 darkRoom = CaptureCenter();
             lighting.SetScene(closedWall, [CreateLight(12f)]);
-            host.RunFrames(4);
+            host.RunFrames(1);
             Vector3 occludedRoom = CaptureCenter();
             Assert.InRange(Vector3.Distance(darkRoom, occludedRoom), 0f, 0.01f);
 

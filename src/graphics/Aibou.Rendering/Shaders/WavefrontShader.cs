@@ -211,7 +211,8 @@ internal static partial class WavefrontShader
                         }
                     }
                 }
-                if (wave > 0u && Constants.WorldRadianceCacheReadIndex != InvalidCacheDescriptorIndex)
+                if (wave > 0u && wave + 1u == Constants.MaxBounces &&
+                    response.y >= 0.45f && Constants.WorldRadianceCacheReadIndex != InvalidCacheDescriptorIndex)
                 {
                     uint cascade = SelectCascade(point, CameraData[4u].xyz);
                     uint cacheBase = HashCacheCell(point, n, cascade);
@@ -232,7 +233,7 @@ internal static partial class WavefrontShader
                         }
                     }
                 }
-                if (wave > 0u && Constants.WorldRadianceCacheStagingIndex != InvalidCacheDescriptorIndex &&
+                if (wave > 0u && !cacheHit && Constants.WorldRadianceCacheStagingIndex != InvalidCacheDescriptorIndex &&
                     Dot(sample, sample) > 1e-8f)
                 {
                     uint cascade = SelectCascade(point, CameraData[4u].xyz);

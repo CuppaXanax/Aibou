@@ -81,18 +81,19 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             RootConstant32BitCount = CacheResolveRootConstantWordCount,
             DebugName = "AibouRadianceCacheResolveCSO"
         });
-        ShaderCompileResult denoiseCompute = GiDenoiseShader.Module.CompileShader(
-            device, compiler, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS");
-        RhiPipelineHandle denoisePipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
-        {
-            ComputeShaderBytecode = denoiseCompute.Bytecode,
-            EntryPoint = "GiDenoiseCS",
-            RootConstant32BitCount = DenoiseRootConstantWordCount,
-            DebugName = "AibouGiDenoiseCSO"
-        });
+        RhiPipelineHandle denoisePipeline = RhiPipelineHandle.Invalid;
         RhiPipelineHandle hybridResolvePipeline = RhiPipelineHandle.Invalid;
         if (hybrid)
         {
+            ShaderCompileResult denoiseCompute = GiDenoiseShader.Module.CompileShader(
+                device, compiler, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS");
+            denoisePipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+            {
+                ComputeShaderBytecode = denoiseCompute.Bytecode,
+                EntryPoint = "GiDenoiseCS",
+                RootConstant32BitCount = DenoiseRootConstantWordCount,
+                DebugName = "AibouGiDenoiseCSO"
+            });
             ShaderCompileResult resolveCompute = HybridGiResolveShader.Module.CompileShader(
                 device, compiler, HybridGiResolveShader.Entries.HybridGiResolveCS, "AibouHybridGiResolveCS");
             hybridResolvePipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
@@ -284,35 +285,6 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             // 128x128 entries / 16x16 threads per group = 8x8 groups (1 deterministic writer per entry).
             commandList.Dispatch(8u, 8u, 1u);
             resources.CompleteRadianceCacheResolve(commandList);
-        }
-
-        if (_denoisePipeline.IsValid && context.Renderer.Options.DebugView == default)
-        {
-            resources.TransitionOutputForDenoise(commandList);
-            GiDenoiseShader.ConstantsData denoiseConstants = new()
-            {
-                Width = constants.Width,
-                Height = constants.Height,
-                InputIndex = resources.HistoryColorWriteSrvIndex,
-                NormalDepthIndex = constants.NormalDepthIndex,
-                HistoryGeometryIndex = resources.HistoryGeometryWriteSrvIndex
-            };
-            commandList.SetPipeline(_denoisePipeline);
-            // Keep the unfiltered history for reprojection; only the final pass touches the raster target.
-            for (int pass = 0; pass < 3; pass++)
-            {
-                denoiseConstants.StepSize = 1u << pass;
-                denoiseConstants.OutputIndex = pass == 2
-                    ? constants.ResultIndex : resources.FilterDescriptor(commandList, pass, write: true);
-                MemoryMarshal.Cast<GiDenoiseShader.ConstantsData, uint>(
-                    MemoryMarshal.CreateReadOnlySpan(ref denoiseConstants, 1)).CopyTo(_denoiseRootConstantScratch);
-                commandList.SetRootConstants(0u, _denoiseRootConstantScratch);
-                commandList.Dispatch(groupsX, groupsY, 1u);
-                if (pass < 2)
-                {
-                    denoiseConstants.InputIndex = resources.FilterDescriptor(commandList, pass, write: false);
-                }
-            }
         }
 
     }
