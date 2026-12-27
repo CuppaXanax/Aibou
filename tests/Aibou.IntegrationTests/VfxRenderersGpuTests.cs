@@ -235,6 +235,9 @@ public sealed class VfxRenderersGpuTests
             AdvectField = fluidField,
             Volume = fluidVolume
         };
+        RhiPipelineHandle simulate = ShaderPipelineFactory.CreateCompute(device, compiler,
+            VfxRenderPassIdentity.Module, VfxRenderPassIdentity.Pass);
+        pass.AddParticles(pool, simulate);
         pass.AddFluidVolume(fluid, fluidPipelines, new Vector3(-1f), Vector3.One);
         pass.AddMeshParticles(pool, mesh, meshRenderer, meshParticles);
 
@@ -247,6 +250,7 @@ public sealed class VfxRenderersGpuTests
         {
             device.WaitIdle();
             device.DestroyTexture(baseColorTexture);
+            device.DestroyPipeline(simulate);
             device.DestroyPipeline(fluidVolume);
             device.DestroyPipeline(fluidField);
             device.DestroyPipeline(fluidProject);
