@@ -3,8 +3,8 @@ using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using System.Threading;
 using Xunit;
 
@@ -15,8 +15,8 @@ public sealed class RenderGraphE2ETests
 {
     private sealed class TransientAliasProbe
     {
-        public RhiTextureHandle First;
-        public RhiTextureHandle Second;
+        public RHITextureHandle First;
+        public RHITextureHandle Second;
     }
 
     private sealed class TransientTargetPass(string name, bool first, TransientAliasProbe probe) : IRenderPass
@@ -27,15 +27,15 @@ public sealed class RenderGraphE2ETests
 
         public void Setup(RenderGraphBuilder builder)
         {
-            _target = builder.DeclareTransientTexture(name, new RhiTextureDesc(
-                128, 128, RhiFormat.R8G8B8A8_UNorm,
-                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
-            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+            _target = builder.DeclareTransientTexture(name, new RHITextureDesc(
+                128, 128, RHIFormat.R8G8B8A8_UNorm,
+                RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource));
+            builder.UseTexture(_target, RHIResourceState.RenderTarget);
         }
 
         public void Execute(RenderGraphContext context)
         {
-            RhiTextureHandle handle = context.GetTexture(_target);
+            RHITextureHandle handle = context.GetTexture(_target);
             if (first)
             {
                 probe.First = handle;
@@ -57,7 +57,7 @@ public sealed class RenderGraphE2ETests
         public void Setup(RenderGraphBuilder builder)
         {
             _backBuffer = builder.FindTexture("BackBuffer");
-            builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
+            builder.UseTexture(_backBuffer, RHIResourceState.RenderTarget);
         }
 
         public void Execute(RenderGraphContext context)
@@ -97,14 +97,14 @@ public sealed class RenderGraphE2ETests
         public string Name => name;
         public RenderPassStage Stage => RenderPassStage.Geometry;
         public bool CanRecordConcurrently => true;
-        public RhiTextureHandle Target { get; private set; }
+        public RHITextureHandle Target { get; private set; }
 
         public void Setup(RenderGraphBuilder builder)
         {
-            _target = builder.DeclareTransientTexture(name, new RhiTextureDesc(
-                width, height, RhiFormat.R8G8B8A8_UNorm,
-                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc));
-            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+            _target = builder.DeclareTransientTexture(name, new RHITextureDesc(
+                width, height, RHIFormat.R8G8B8A8_UNorm,
+                RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource | RHITextureUsage.CopySrc));
+            builder.UseTexture(_target, RHIResourceState.RenderTarget);
         }
 
         public void Execute(RenderGraphContext context)
@@ -134,11 +134,11 @@ public sealed class RenderGraphE2ETests
         public void Setup(RenderGraphBuilder builder)
         {
             _target = declareResource
-                ? builder.DeclareTransientTexture("SharedHazardTarget", new RhiTextureDesc(
-                    64, 64, RhiFormat.R8G8B8A8_UNorm,
-                    RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource))
+                ? builder.DeclareTransientTexture("SharedHazardTarget", new RHITextureDesc(
+                    64, 64, RHIFormat.R8G8B8A8_UNorm,
+                    RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource))
                 : builder.FindTexture("SharedHazardTarget");
-            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+            builder.UseTexture(_target, RHIResourceState.RenderTarget);
         }
 
         public void Execute(RenderGraphContext context)
@@ -161,7 +161,7 @@ public sealed class RenderGraphE2ETests
         var profiler = new FrameProfiler(128);
         var transientProbe = new TransientAliasProbe();
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = 128;
                 o.InitialHeight = 128;
@@ -178,7 +178,7 @@ public sealed class RenderGraphE2ETests
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
         Assert.Equal(3, renderer.RenderGraphPassesCount);
@@ -214,7 +214,7 @@ public sealed class RenderGraphE2ETests
         var second = new ConcurrentClearPass(
             "ParallelClearB", 32, 32, new Color4(0f, 1f, 0f, 1f), probe);
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = 64;
                 o.InitialHeight = 64;
@@ -236,7 +236,7 @@ public sealed class RenderGraphE2ETests
 
         Assert.True(probe.MaximumActive > 1, "Independent opted-in passes should execute callbacks concurrently.");
         Assert.Equal(0L, steadyStateAllocated);
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         byte[] pixels = new byte[64 * 64 * 4];
         Assert.True(rhi.TryReadbackTexture2D(first.Target, pixels, out uint width, out uint height));
         Assert.Equal((64u, 64u), (width, height));
@@ -252,7 +252,7 @@ public sealed class RenderGraphE2ETests
     {
         var probe = new ConcurrentRecordingProbe();
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = 64;
                 o.InitialHeight = 64;
@@ -265,7 +265,7 @@ public sealed class RenderGraphE2ETests
             .Build();
 
         host.Start();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         using var graph = new RenderGraph(device);
         graph.AddPass(new ConcurrentClearPass(
@@ -275,7 +275,7 @@ public sealed class RenderGraphE2ETests
 
         device.BeginFrame();
         graph.BeginFrame();
-        IRhiCommandList callerCommandList = device.AcquireCommandList();
+        IRHICommandList callerCommandList = device.AcquireCommandList();
         graph.CompileAndExecute(callerCommandList, renderer.Scene, renderer, device.CurrentFrameIndex, 0d);
         Assert.Equal(0, graph.LastFrameParallelPassCount);
         Assert.Equal(1, probe.MaximumActive);
@@ -289,7 +289,7 @@ public sealed class RenderGraphE2ETests
     {
         var probe = new ConcurrentRecordingProbe();
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = 64;
                 o.InitialHeight = 64;

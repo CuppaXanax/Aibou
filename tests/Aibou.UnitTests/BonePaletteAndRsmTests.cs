@@ -7,8 +7,8 @@ using Aibou.Core.Math;
 using Aibou.Platform.Web;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -18,7 +18,7 @@ public sealed class BonePaletteAndRsmTests
     [Fact]
     public void BonePaletteAllocator_StagesEntireLargePoseOrRejectsWithoutConsumingSpace()
     {
-        using var device = new UploadCountingRhiDevice();
+        using var device = new UploadCountingRHIDevice();
         using var allocator = new BonePaletteAllocator(device, 8);
         var matrices = new Matrix4x4[513];
         var data = new DeformationFrameData(matrices, matrices, default, default, default, 1);
@@ -33,7 +33,7 @@ public sealed class BonePaletteAndRsmTests
     [Fact]
     public void BonePaletteAllocator_DeduplicatesWithinFrame_AndResetsOnBeginFrame()
     {
-        using var device = new UploadCountingRhiDevice();
+        using var device = new UploadCountingRHIDevice();
         using var allocator = new BonePaletteAllocator(device);
         allocator.Initialize();
         device.UploadCallCount = 0;
@@ -76,7 +76,7 @@ public sealed class BonePaletteAndRsmTests
     [Fact]
     public void BonePaletteAllocator_ReturnsMaxValue_WhenPaletteCapacityExceeded()
     {
-        using var device = new UploadCountingRhiDevice();
+        using var device = new UploadCountingRHIDevice();
         using var allocator = new BonePaletteAllocator(device);
         allocator.Initialize();
 
@@ -98,7 +98,7 @@ public sealed class BonePaletteAndRsmTests
     [Fact]
     public void BonePaletteAllocator_PacksVariableLengthPalettesAndBulkUploadsExactlyTwice()
     {
-        using var device = new UploadCountingRhiDevice();
+        using var device = new UploadCountingRHIDevice();
         using var allocator = new BonePaletteAllocator(device, maxPalettesPerFrame: 8);
         allocator.Initialize();
         device.UploadCallCount = 0;
@@ -202,14 +202,14 @@ public sealed class BonePaletteAndRsmTests
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void OutlineAndTransparentPasses_CullFrustumAndConfiguredThresholds()
     {
-        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RHIFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
             .UseWebPlatform(o =>
             {
                 o.Width = 64;
                 o.Height = 64;
             })
-            .UseWebGpuRhi(o =>
+            .UseWebGpuRHI(o =>
             {
                 o.InitialWidth = 64;
                 o.InitialHeight = 64;
@@ -274,14 +274,14 @@ public sealed class BonePaletteAndRsmTests
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void ExecuteRsmDraws_InstancingKeepsDrawCountFlatForCompatibleInstances()
     {
-        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RHIFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
             .UseWebPlatform(o =>
             {
                 o.Width = 64;
                 o.Height = 64;
             })
-            .UseWebGpuRhi(o =>
+            .UseWebGpuRHI(o =>
             {
                 o.InitialWidth = 64;
                 o.InitialHeight = 64;
@@ -328,47 +328,47 @@ public sealed class BonePaletteAndRsmTests
         Bounds = new BoundingBox(new Vector3(-0.5f), new Vector3(0.5f))
     };
 
-    private sealed class UploadCountingRhiDevice : IRhiDevice
+    private sealed class UploadCountingRHIDevice : IRHIDevice
     {
         private uint _nextBuffer = 1;
         public int UploadCallCount { get; set; }
         public string BackendName => "Fake";
-        public RhiDeviceCapabilities Capabilities { get; } = new("Fake", 0, true, 6, 6, 3, 0, 0, true, false);
+        public RHIDeviceCapabilities Capabilities { get; } = new("Fake", 0, true, 6, 6, 3, 0, 0, true, false);
         public ulong CurrentFrameIndex => 0;
         public int FrameLatency => 3;
         public bool HasSwapChain => false;
-        public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
+        public RHIFormat BackBufferFormat => RHIFormat.R8G8B8A8_UNorm;
         public double LastGpuFrameTimeMs => 0.0;
         public double LastFrameFenceWaitMs => 0.0;
         public ulong LastFrameUploadBytes => 0;
         public int PendingDeferredReleases => 0;
         public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => ReadOnlySpan<GpuPassTiming>.Empty;
 
-        public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc) => new(_nextBuffer++);
-        public void DestroyBuffer(RhiBufferHandle handle) { }
-        public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged =>
+        public RHIBufferHandle CreateBuffer(in RHIBufferDesc desc) => new(_nextBuffer++);
+        public void DestroyBuffer(RHIBufferHandle handle) { }
+        public void UploadBufferData<T>(RHIBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged =>
             UploadCallCount++;
-        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc) => new(1);
-        public void DestroyTexture(RhiTextureHandle handle) { }
-        public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
-        public void UploadTextureRegion2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
-        public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
-        public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc) => new(1);
-        public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc) => new(1);
-        public void DestroyPipeline(RhiPipelineHandle handle) { }
-        public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => new(0);
-        public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) => new(0);
-        public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) => new(0);
+        public RHITextureHandle CreateTexture(in RHITextureDesc desc) => new(1);
+        public void DestroyTexture(RHITextureHandle handle) { }
+        public void UploadTexture2D(RHITextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
+        public void UploadTextureRegion2D(RHITextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
+        public void UploadTextureMip(RHITextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
+        public RHIPipelineHandle CreateGraphicsPipeline(RHIGraphicsPipelineDesc desc) => new(1);
+        public RHIPipelineHandle CreateComputePipeline(RHIComputePipelineDesc desc) => new(1);
+        public void DestroyPipeline(RHIPipelineHandle handle) { }
+        public BindlessDescriptorIndex GetBindlessIndex(RHIBufferHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessIndex(RHITextureHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessUavIndex(RHITextureHandle handle) => new(0);
         public void BeginFrame() { }
-        public IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics) => throw new NotSupportedException();
-        public void Submit(IRhiCommandList commandList) { }
+        public IRHICommandList AcquireCommandList(RHIQueueType queueType = RHIQueueType.Graphics) => throw new NotSupportedException();
+        public void Submit(IRHICommandList commandList) { }
         public void EndFrame() { }
         public void WaitIdle() { }
         public void ConfigureSwapChain(nint windowHandle, uint width, uint height) { }
         public void ResizeSwapChain(uint width, uint height) { }
-        public RhiTextureHandle GetBackBufferTexture() => new(1);
+        public RHITextureHandle GetBackBufferTexture() => new(1);
         public void Present(bool vsync = true) { }
-        public bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
+        public bool TryReadbackTexture2D(RHITextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
         {
             width = 0;
             height = 0;

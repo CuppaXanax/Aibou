@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 
@@ -11,12 +11,12 @@ public static class ShaderPipelineFactory
     /// Compiles and creates a graphics pipeline from a typed program reference. The callback configures fixed-function
     /// state; shader bytecode and entry points are resolved from the contract and cannot be supplied by the caller.
     /// </summary>
-    public static RhiPipelineHandle CreateGraphics(
-        IRhiDevice device,
+    public static RHIPipelineHandle CreateGraphics(
+        IRHIDevice device,
         IShaderCompiler compiler,
         GeneratedShaderModule module,
         ShaderProgramReference program,
-        Func<RhiGraphicsPipelineDesc, RhiGraphicsPipelineDesc> configure)
+        Func<RHIGraphicsPipelineDesc, RHIGraphicsPipelineDesc> configure)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(compiler);
@@ -25,7 +25,7 @@ public static class ShaderPipelineFactory
 
         CompiledGraphicsShaderProgram compiled =
             module.CompileGraphicsProgram(device, compiler, program);
-        RhiGraphicsPipelineDesc state = configure(new RhiGraphicsPipelineDesc
+        RHIGraphicsPipelineDesc state = configure(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = ReadOnlyMemory<byte>.Empty,
             PixelShaderBytecode = ReadOnlyMemory<byte>.Empty
@@ -43,12 +43,12 @@ public static class ShaderPipelineFactory
     }
 
     /// <summary>Creates a compute pipeline from a generated program and its selected resource layout.</summary>
-    public static RhiPipelineHandle CreateCompute(
-        IRhiDevice device,
+    public static RHIPipelineHandle CreateCompute(
+        IRHIDevice device,
         IShaderCompiler compiler,
         GeneratedShaderModule module,
         ShaderProgramReference program,
-        Func<RhiComputePipelineDesc, RhiComputePipelineDesc>? configure = null)
+        Func<RHIComputePipelineDesc, RHIComputePipelineDesc>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(compiler);
@@ -62,7 +62,7 @@ public static class ShaderPipelineFactory
             device,
             new ShaderEntryReference(program.ContractAssetId, Guid.Parse(entry.AssetId), entry.Stage));
         var layout = module.CreateSelectedLayout(request.EntryPoint);
-        var state = new RhiComputePipelineDesc { ComputeShaderBytecode = ReadOnlyMemory<byte>.Empty };
+        var state = new RHIComputePipelineDesc { ComputeShaderBytecode = ReadOnlyMemory<byte>.Empty };
         if (configure is not null)
         {
             state = configure(state) ?? throw new InvalidOperationException("The pipeline configuration callback returned null.");

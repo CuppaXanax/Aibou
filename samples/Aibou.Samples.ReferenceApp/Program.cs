@@ -17,8 +17,8 @@ using Aibou.Plugin.Jolt;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.Samples.Shared;
 using Aibou.Samples.Shared.Showcase;
 using Aibou.World;
@@ -63,11 +63,11 @@ public static class Program
 #if DEBUG
             .AddDevelopmentHotReload(o => o.OnReloadError = Console.Error.WriteLine)
 #endif
-            .UseD3D12Rhi(opts =>
+            .UseD3D12RHI(opts =>
             {
                 opts.InitialWidth = 1280;
                 opts.InitialHeight = 720;
-                opts.AdapterPreference = preferSoftware ? RhiAdapterPreference.Software : RhiAdapterPreference.Default;
+                opts.AdapterPreference = preferSoftware ? RHIAdapterPreference.Software : RHIAdapterPreference.Default;
             })
             .AddContentSystem(opts =>
             {
@@ -89,7 +89,7 @@ public static class Program
 
         host.Start();
 
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var content = host.Services.GetRequiredService<IContentManager>();
         var animation = host.Services.GetRequiredService<IAnimationSystem>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
@@ -248,11 +248,11 @@ public static class Program
                 opts.Height = height;
                 opts.Resizable = true;
             })
-            .UseD3D12Rhi(opts =>
+            .UseD3D12RHI(opts =>
             {
                 opts.InitialWidth = width;
                 opts.InitialHeight = height;
-                opts.AdapterPreference = preferSoftware ? RhiAdapterPreference.Software : RhiAdapterPreference.Default;
+                opts.AdapterPreference = preferSoftware ? RHIAdapterPreference.Software : RHIAdapterPreference.Default;
             })
             .AddContentSystem(opts =>
             {
@@ -285,7 +285,7 @@ public static class Program
         host.Start();
 
         var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<ContentManager>();
         var world = host.Services.GetRequiredService<EntityWorld>();

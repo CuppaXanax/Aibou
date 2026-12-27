@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using Aibou.Core.Math;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -14,7 +14,7 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
 {
     RenderPassScope IRenderPass.Scope => RenderPassScope.PerView;
 
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly IShaderCompiler _compiler;
     private readonly string _sourceTextureName;
     private readonly string _targetTextureName;
@@ -25,12 +25,12 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
     private readonly Color4 _letterboxColor;
     private readonly RenderPassStage _stage;
     private readonly int _order;
-    private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
+    private readonly RHITextureHandle[] _rtScratch = new RHITextureHandle[1];
     private readonly uint[] _rootConstScratch = new uint[12];
 
     private RenderGraphResourceId _source;
     private RenderGraphResourceId _target;
-    private RhiPipelineHandle _pipeline;
+    private RHIPipelineHandle _pipeline;
     private bool _disposed;
 
     /// <inheritdoc />
@@ -57,7 +57,7 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
     /// <param name="targetWidth">Optional explicit destination width in pixels; <c>0</c> uses the renderer back-buffer width.</param>
     /// <param name="targetHeight">Optional explicit destination height in pixels; <c>0</c> uses the renderer back-buffer height.</param>
     public IntegerUpscalePass(
-        IRhiDevice device,
+        IRHIDevice device,
         string sourceTextureName,
         uint sourceWidth,
         uint sourceHeight,
@@ -102,11 +102,11 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
         _target = builder.FindTexture(_targetTextureName);
         if (_source.IsValid)
         {
-            builder.UseTexture(_source, RhiResourceState.ShaderResource);
+            builder.UseTexture(_source, RHIResourceState.ShaderResource);
         }
         if (_target.IsValid)
         {
-            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+            builder.UseTexture(_target, RHIResourceState.RenderTarget);
         }
     }
 
@@ -118,8 +118,8 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
             return;
         }
 
-        RhiTextureHandle srcHandle = context.GetTexture(_source);
-        RhiTextureHandle dstHandle = context.GetTexture(_target);
+        RHITextureHandle srcHandle = context.GetTexture(_source);
+        RHITextureHandle dstHandle = context.GetTexture(_target);
         uint targetW = context.ViewIndex >= 0 || _targetWidth == 0 ? context.Width : _targetWidth;
         uint targetH = context.ViewIndex >= 0 || _targetHeight == 0 ? context.Height : _targetHeight;
         if (!srcHandle.IsValid || !dstHandle.IsValid || targetW == 0 || targetH == 0)
@@ -142,8 +142,8 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
         var cmd = context.CommandList;
         _rtScratch[0] = dstHandle;
         cmd.SetRenderTargets(_rtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, targetW, targetH));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)targetW, (int)targetH));
+        cmd.SetViewport(new RHIViewport(0, 0, targetW, targetH));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)targetW, (int)targetH));
         cmd.SetPipeline(_pipeline);
         cmd.SetTexture(0, srcHandle);
 
@@ -178,15 +178,15 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
             _compiler,
             renderer?.ShaderLibrary?.SourceProvider);
 
-        _pipeline = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _pipeline = _device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs.Bytecode,
             PixelShaderBytecode = ps.Bytecode,
             VertexLayout = [],
             ColorTargetFormats = [_device.BackBufferFormat],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
-            BindingModel = RhiBindingModel.Post,
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
+            BindingModel = RHIBindingModel.Post,
             VertexEntryPoint = "UpscaleVS",
             PixelEntryPoint = "UpscalePS",
             DebugName = "IntegerUpscalePSO"
@@ -198,7 +198,7 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
         if (_pipeline.IsValid)
         {
             _device.DestroyPipeline(_pipeline);
-            _pipeline = RhiPipelineHandle.Invalid;
+            _pipeline = RHIPipelineHandle.Invalid;
         }
     }
 
@@ -214,7 +214,7 @@ public sealed class IntegerUpscalePass : IRenderPass, IDisposable
         if (_pipeline.IsValid)
         {
             _device.DestroyPipeline(_pipeline);
-            _pipeline = RhiPipelineHandle.Invalid;
+            _pipeline = RHIPipelineHandle.Invalid;
         }
     }
 }

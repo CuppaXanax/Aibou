@@ -4,8 +4,8 @@ using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.BuiltIn;
 using Aibou.Rendering.Shaders.Modules;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -46,8 +46,8 @@ public sealed class DeferredRenderingTests
             var compiler = new DxcShaderCompiler(cacheDirectory: cache);
             ShaderCompileRequest[][] variants =
             [
-                RendererBuiltInShaderRequests.DeferredLighting(RhiShaderTarget.Hlsl6_6),
-                RendererBuiltInShaderRequests.DeferredLighting(RhiShaderTarget.Hlsl6_6, simplePoints: true)
+                RendererBuiltInShaderRequests.DeferredLighting(RHIShaderTarget.Hlsl6_6),
+                RendererBuiltInShaderRequests.DeferredLighting(RHIShaderTarget.Hlsl6_6, simplePoints: true)
             ];
             foreach (ShaderCompileRequest request in variants.SelectMany(static requests => requests))
             {
@@ -74,7 +74,7 @@ public sealed class DeferredRenderingTests
         string cache = Path.Combine(AppContext.BaseDirectory, "forward-deferred-shader-compile");
         try
         {
-            using var device = new MaterialShaderTests.CountingFakeRhiDevice();
+            using var device = new MaterialShaderTests.CountingFakeRHIDevice();
             var compiler = new RecordingCompiler(new DxcShaderCompiler(cacheDirectory: cache));
             var library = new ShaderLibrary(
                 device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());

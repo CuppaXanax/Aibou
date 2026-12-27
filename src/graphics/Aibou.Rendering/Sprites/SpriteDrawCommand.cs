@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Sprites;
 
@@ -8,8 +8,8 @@ internal struct SpriteDrawCommand
     public QuadVertex V1;
     public QuadVertex V2;
     public QuadVertex V3;
-    public RhiTextureHandle Texture;
-    public RhiTextureHandle PaletteTexture;
+    public RHITextureHandle Texture;
+    public RHITextureHandle PaletteTexture;
     public bool IntegerIndices;
     public int PaletteRow;
     public byte PaletteIndexOffset;

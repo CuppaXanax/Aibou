@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Drawing.Gpu;
 
@@ -8,7 +8,7 @@ public sealed class GpuDrawingTarget : IDrawingTarget
     private readonly GpuDrawingDevice _owner;
     private bool _disposed;
 
-    internal GpuDrawingTarget(GpuDrawingDevice owner, RhiTextureHandle texture, int width, int height, bool ownsTexture,
+    internal GpuDrawingTarget(GpuDrawingDevice owner, RHITextureHandle texture, int width, int height, bool ownsTexture,
         DrawingPixelFormat pixelFormat, DrawingAlphaMode alphaMode)
     {
         _owner = owner;
@@ -18,11 +18,11 @@ public sealed class GpuDrawingTarget : IDrawingTarget
         OwnsTexture = ownsTexture;
         PixelFormat = pixelFormat;
         AlphaMode = alphaMode;
-        CurrentState = RhiResourceState.RenderTarget;
+        CurrentState = RHIResourceState.RenderTarget;
     }
 
     /// <summary>Gets the underlying texture handle.</summary>
-    public RhiTextureHandle TextureHandle { get; }
+    public RHITextureHandle TextureHandle { get; }
     /// <summary>Gets whether this target destroys its texture on disposal.</summary>
     public bool OwnsTexture { get; }
     /// <inheritdoc />
@@ -33,7 +33,7 @@ public sealed class GpuDrawingTarget : IDrawingTarget
     public DrawingPixelFormat PixelFormat { get; }
     /// <inheritdoc />
     public DrawingAlphaMode AlphaMode { get; }
-    internal RhiResourceState CurrentState { get; set; }
+    internal RHIResourceState CurrentState { get; set; }
     /// <inheritdoc />
     public DrawingTargetCapabilities Capabilities => DrawingTargetCapabilities.GpuRender |
         DrawingTargetCapabilities.GpuSample | DrawingTargetCapabilities.Readback | DrawingTargetCapabilities.RegionUpdate;
@@ -52,14 +52,14 @@ public sealed class GpuDrawingTarget : IDrawingTarget
             return false;
         }
 
-        if (CurrentState != RhiResourceState.RenderTarget)
+        if (CurrentState != RHIResourceState.RenderTarget)
         {
-            IRhiCommandList commands = _owner.Device.AcquireCommandList(RhiQueueType.Graphics);
-            Span<RhiResourceBarrier> barriers =
-                [RhiResourceBarrier.Transition(TextureHandle, CurrentState, RhiResourceState.RenderTarget)];
+            IRHICommandList commands = _owner.Device.AcquireCommandList(RHIQueueType.Graphics);
+            Span<RHIResourceBarrier> barriers =
+                [RHIResourceBarrier.Transition(TextureHandle, CurrentState, RHIResourceState.RenderTarget)];
             commands.ResourceBarrier(barriers);
             _owner.Device.Submit(commands);
-            CurrentState = RhiResourceState.RenderTarget;
+            CurrentState = RHIResourceState.RenderTarget;
         }
         int tightSize = checked(tightStride * Height);
         if (rowStrideBytes == tightStride)

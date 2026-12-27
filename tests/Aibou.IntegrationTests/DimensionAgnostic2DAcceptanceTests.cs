@@ -9,8 +9,8 @@ using Aibou.Plugin.Box2D;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.Sprites;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.UnitTests;
 using Aibou.World;
 using Aibou.World.Components;
@@ -449,7 +449,7 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
 
         using var physics2D = new Box2DPhysicsWorld2D(Vector2.Zero);
         using var host = new AibouHostBuilder()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -470,7 +470,7 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
         var world = host.Services.GetRequiredService<EntityWorld>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var spriteBatch = host.Services.GetRequiredService<SpriteBatch>();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
 
         Assert.False(world.HasTransforms3D);
         Assert.True(world.HasTransforms2D);
@@ -583,7 +583,7 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
 
         using var stubPhysics = new ZeroAllocStubPhysics2D();
         using var host = new AibouHostBuilder()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -649,7 +649,7 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
         const uint height = 128;
 
         using var host = new AibouHostBuilder()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -668,7 +668,7 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
         host.Start();
 
         var world = host.Services.GetRequiredService<EntityWorld>();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
 
         // 2x2 RGBA8 texture: top row (y=0) = pure RED, bottom row (y=1) = pure BLUE
         byte[] texBytes =
@@ -676,8 +676,8 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
             255, 0, 0, 255,  255, 0, 0, 255,
             0, 0, 255, 255,  0, 0, 255, 255
         ];
-        RhiTextureHandle texHandle = rhi.CreateTexture(new RhiTextureDesc(
-            2, 2, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst, DebugName: "TopRedBottomBlue"));
+        RHITextureHandle texHandle = rhi.CreateTexture(new RHITextureDesc(
+            2, 2, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst, DebugName: "TopRedBottomBlue"));
         rhi.UploadTexture2D(texHandle, texBytes, 2, 2);
 
         Entity cam = world.Spawn("Cam", Transform2D.Identity);
@@ -718,7 +718,7 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
         provider.Add("textures/red.png", png1x1Red);
 
         using var host = new AibouHostBuilder()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = 64;
                 o.InitialHeight = 64;

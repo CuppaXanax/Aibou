@@ -16,9 +16,9 @@ using Aibou.Rendering.Reference;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rendering.Shaders.Modules.Lighting;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Shaders;
 using Xunit;
 
@@ -543,12 +543,12 @@ public sealed class CharacterRenderingRegressionTests
     public void PathTraceShader_BothTraversalPermutationsCompileOfflineForDxcAndSpirv()
     {
         var rayQueryRequest = PathTraceShader.Module.CreateShaderCompileRequest(
-            RhiShaderTarget.Hlsl6_6,
+            RHIShaderTarget.Hlsl6_6,
             PathTraceShader.Entries.PathTraceCS,
             "CharacterPathTraceRayQuery",
             new Dictionary<string, string>(StringComparer.Ordinal) { ["AIBOU_RAY_QUERY"] = "1" });
         var computeTraversalRequest = PathTraceShader.Module.CreateShaderCompileRequest(
-            RhiShaderTarget.Hlsl6_6,
+            RHIShaderTarget.Hlsl6_6,
             PathTraceShader.Entries.PathTraceCS,
             "CharacterPathTraceCompute",
             new Dictionary<string, string>(StringComparer.Ordinal) { ["AIBOU_COMPUTE_TRAVERSAL"] = "1" });

@@ -6,9 +6,9 @@ using Aibou.Core.Hosting;
 using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Xunit;
@@ -75,7 +75,7 @@ public sealed class ReleaseEvidenceE2ETests
         host.Start();
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
         renderer.Scene.Tonemap = TonemapMode.None;
         renderer.Scene.Exposure = 1f;
         renderer.Scene.VignetteStrength = 0f;
@@ -156,12 +156,12 @@ public sealed class ReleaseEvidenceE2ETests
         }
 
         string root = ReleaseEvidenceProbeReports.FixtureRoot!;
-        using IRhiDevice d3d12 = new D3D12RhiDevice(new D3D12RhiOptions
+        using IRHIDevice d3d12 = new D3D12RHIDevice(new D3D12RHIOptions
         {
             InitialWidth = 16,
             InitialHeight = 16
         });
-        using IRhiDevice vulkan = new VulkanRhiDevice(new VulkanRhiOptions
+        using IRHIDevice vulkan = new VulkanRHIDevice(new VulkanRHIOptions
         {
             InitialWidth = 16,
             InitialHeight = 16,
@@ -201,14 +201,14 @@ public sealed class ReleaseEvidenceE2ETests
             });
     }
 
-    private static GameTestFrameCapture Capture(IAibouHost host, IRhiDevice device)
+    private static GameTestFrameCapture Capture(IAibouHost host, IRHIDevice device)
     {
         byte[] rgba = ReadBackbuffer(host, out uint width, out uint height);
         return new GameTestFrameCapture(width, height, rgba);
     }
 
     private static ComputeObservation DispatchCapabilitySelectedCompute(
-        IRhiDevice device,
+        IRHIDevice device,
         IShaderCompiler compiler,
         string archiveFormat)
     {
@@ -224,14 +224,14 @@ public sealed class ReleaseEvidenceE2ETests
         byte[] archiveBytes = archive.ToArray();
         cook.Stop();
 
-        RhiPipelineHandle pipeline = default;
-        RhiBufferHandle input = default;
-        RhiBufferHandle output = default;
+        RHIPipelineHandle pipeline = default;
+        RHIBufferHandle input = default;
+        RHIBufferHandle output = default;
         try
         {
             try
             {
-                pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+                pipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
                 {
                     EntryPoint = request.EntryPoint,
                     ComputeShaderBytecode = compiled.Bytecode
@@ -244,15 +244,15 @@ public sealed class ReleaseEvidenceE2ETests
                     $"(waveOps={device.Capabilities.SupportsWaveOps}).",
                     exception);
             }
-            input = device.CreateBuffer(new RhiBufferDesc(
+            input = device.CreateBuffer(new RHIBufferDesc(
                 8 * sizeof(uint),
-                RhiBufferUsage.ShaderResource,
-                RhiHeapType.Upload,
+                RHIBufferUsage.ShaderResource,
+                RHIHeapType.Upload,
                 sizeof(uint)));
-            output = device.CreateBuffer(new RhiBufferDesc(
+            output = device.CreateBuffer(new RHIBufferDesc(
                 sizeof(uint),
-                RhiBufferUsage.UnorderedAccess | RhiBufferUsage.CopySrc,
-                RhiHeapType.Default,
+                RHIBufferUsage.UnorderedAccess | RHIBufferUsage.CopySrc,
+                RHIHeapType.Default,
                 sizeof(uint)));
             device.UploadBufferData(input, new uint[] { 1, 2, 3, 4, 5, 6, 7, 8 });
             Dispatch(device, pipeline, input, output);
@@ -266,7 +266,7 @@ public sealed class ReleaseEvidenceE2ETests
             }
 
             uint? outputValue = null;
-            if (device is VulkanRhiDevice vulkan)
+            if (device is VulkanRHIDevice vulkan)
             {
                 Span<byte> bytes = stackalloc byte[sizeof(uint)];
                 Assert.True(vulkan.TryReadbackBuffer(output, bytes));
@@ -301,13 +301,13 @@ public sealed class ReleaseEvidenceE2ETests
     }
 
     private static void Dispatch(
-        IRhiDevice device,
-        RhiPipelineHandle pipeline,
-        RhiBufferHandle input,
-        RhiBufferHandle output)
+        IRHIDevice device,
+        RHIPipelineHandle pipeline,
+        RHIBufferHandle input,
+        RHIBufferHandle output)
     {
         device.BeginFrame();
-        IRhiCommandList commands = device.AcquireCommandList(RhiQueueType.Compute);
+        IRHICommandList commands = device.AcquireCommandList(RHIQueueType.Compute);
         commands.SetPipeline(pipeline);
         commands.SetShaderResourceBuffer(0, input);
         commands.SetUnorderedAccessBuffer(0, output);

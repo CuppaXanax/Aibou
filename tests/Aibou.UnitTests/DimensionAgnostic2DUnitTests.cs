@@ -4,8 +4,8 @@ using Aibou.Audio;
 using Aibou.Core.Math;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Sprites;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Aibou.World;
 using Aibou.World.Components;
 using Xunit;
@@ -47,8 +47,8 @@ public sealed class DimensionAgnostic2DUnitTests
     [Fact]
     public void SpriteBatch_SortModes_OrderAndCoalesceDeterministically()
     {
-        var texA = new SpriteTexture(new RhiTextureHandle(10), 16, 16);
-        var texB = new SpriteTexture(new RhiTextureHandle(20), 16, 16);
+        var texA = new SpriteTexture(new RHITextureHandle(10), 16, 16);
+        var texB = new SpriteTexture(new RHITextureHandle(20), 16, 16);
 
         // 1. Texture sort coalesces A, B, A -> 2 segments (A x2, B x1)
         var batch = new SpriteBatch(64);

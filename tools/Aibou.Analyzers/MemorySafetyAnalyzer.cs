@@ -312,7 +312,7 @@ public sealed class MemorySafetyAnalyzer : DiagnosticAnalyzer
             }
 
             if (current is IObjectCreationOperation creation
-                && creation.Constructor?.ContainingType.Name == "RhiBufferDesc")
+                && creation.Constructor?.ContainingType.Name == "RHIBufferDesc")
             {
                 return true;
             }

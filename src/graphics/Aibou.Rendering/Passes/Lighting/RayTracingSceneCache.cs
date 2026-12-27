@@ -11,7 +11,7 @@ using Aibou.Rendering.Rays;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -22,17 +22,17 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 internal sealed class RayTracingSceneCache : IDisposable
 {
-    private struct CachedBlas(RhiAccelerationStructureHandle handle, uint version, uint assetGeneration, ulong lastSeenFrame)
+    private struct CachedBlas(RHIAccelerationStructureHandle handle, uint version, uint assetGeneration, ulong lastSeenFrame)
     {
-        public RhiAccelerationStructureHandle Handle = handle;
+        public RHIAccelerationStructureHandle Handle = handle;
         public uint Version = version;
         public uint AssetGeneration = assetGeneration;
         public ulong LastSeenFrame = lastSeenFrame;
     }
 
     private sealed class AnimatedBlasEntry(
-        RhiAccelerationStructureHandle handle,
-        RhiBufferHandle vertexBuffer,
+        RHIAccelerationStructureHandle handle,
+        RHIBufferHandle vertexBuffer,
         uint meshVersion,
         uint assetGeneration,
         uint deformationId,
@@ -40,8 +40,8 @@ internal sealed class RayTracingSceneCache : IDisposable
         AibouVertex[] posedVertices,
         ulong lastSeenFrame)
     {
-        public RhiAccelerationStructureHandle Handle = handle;
-        public RhiBufferHandle VertexBuffer = vertexBuffer;
+        public RHIAccelerationStructureHandle Handle = handle;
+        public RHIBufferHandle VertexBuffer = vertexBuffer;
         public uint MeshVersion = meshVersion;
         public uint AssetGeneration = assetGeneration;
         public uint DeformationId = deformationId;
@@ -62,8 +62,8 @@ internal sealed class RayTracingSceneCache : IDisposable
     private const int MaterialWordOffset = 8;
     private const ulong VirtualIdBit = 1UL << 32;
 
-    private readonly IRhiRayTracingCapability _rt;
-    private readonly IRhiRayTracingRefitCapability? _refit;
+    private readonly IRHIRayTracingCapability _rt;
+    private readonly IRHIRayTracingRefitCapability? _refit;
     private readonly Dictionary<ulong, CachedBlas> _blasCache = [];
     private readonly Dictionary<(ulong InstanceId, ulong MeshId), AnimatedBlasEntry> _animatedBlasCache = [];
     private readonly Dictionary<VirtualGeometryMesh, VirtualGeometryEntry> _virtualGeometry = [];
@@ -71,13 +71,13 @@ internal sealed class RayTracingSceneCache : IDisposable
     private const int InitialRecordCapacity = 256;
     private readonly List<(ulong InstanceId, ulong MeshId)> _staleAnimatedKeys = [];
     private readonly List<VirtualGeometryMesh> _staleVirtualGeometry = [];
-    private readonly RhiBufferHandle[] _recordBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RHIBufferHandle[] _recordBuffers = new RHIBufferHandle[RendererResourceSet.FrameSlotCount];
     private readonly int[] _recordCapacities = new int[RendererResourceSet.FrameSlotCount];
-    private RhiRayTracingInstance[] _instanceScratch;
+    private RHIRayTracingInstance[] _instanceScratch;
     private uint[] _records;
     private int _tlasCapacity;
-    private RhiAccelerationStructureHandle _tlas;
-    private IRhiDevice? _device;
+    private RHIAccelerationStructureHandle _tlas;
+    private IRHIDevice? _device;
     private ulong _lastUpdatedFrame = ulong.MaxValue;
     private ulong _nextVirtualId;
     private int _lastInstanceCount;
@@ -86,12 +86,12 @@ internal sealed class RayTracingSceneCache : IDisposable
     private bool _warned;
     private bool _disposed;
 
-    public RayTracingSceneCache(IRhiRayTracingCapability rt, int maxInstances)
+    public RayTracingSceneCache(IRHIRayTracingCapability rt, int maxInstances)
     {
         _rt = rt;
-        _refit = rt as IRhiRayTracingRefitCapability;
+        _refit = rt as IRHIRayTracingRefitCapability;
         RenderScene.ValidateCapacity(maxInstances, nameof(maxInstances));
-        _instanceScratch = new RhiRayTracingInstance[maxInstances];
+        _instanceScratch = new RHIRayTracingInstance[maxInstances];
         _records = new uint[System.Math.Min(maxInstances, InitialRecordCapacity) * RecordWords];
         _tlasCapacity = maxInstances;
         _tlas = _rt.CreateTopLevelAS((uint)maxInstances);
@@ -161,9 +161,9 @@ internal sealed class RayTracingSceneCache : IDisposable
             ctx.Renderer.Uploader.TryGetMeshAsset(inst.Mesh, out AibouMesh? asset);
             // The index buffer concatenates every LOD; rays always trace the full-detail one, which comes first.
             uint indexCount = asset is { Lods.Length: > 0 } ? asset.Lods[0].IndexCount : mesh.IndexCount;
-            RhiAccelerationStructureHandle blas = GetBlas(
+            RHIAccelerationStructureHandle blas = GetBlas(
                 ctx, inst.Id, meshId, inst.Mesh.Generation, inst.Deformation, asset, in mesh, indexCount, vertexStride,
-                frameIndex, ref restPose, out RhiBufferHandle vertexBuffer);
+                frameIndex, ref restPose, out RHIBufferHandle vertexBuffer);
             if (!blas.IsValid)
             {
                 structureUnavailable++;
@@ -193,9 +193,9 @@ internal sealed class RayTracingSceneCache : IDisposable
                 continue;
             }
 
-            RhiAccelerationStructureHandle blas = GetBlas(
+            RHIAccelerationStructureHandle blas = GetBlas(
                 ctx, inst.Id | VirtualIdBit, entry.Id, 0u, inst.Deformation, entry.Proxy.Mesh, in entry.Mesh,
-                entry.Mesh.IndexCount, vertexStride, frameIndex, ref restPose, out RhiBufferHandle vertexBuffer);
+                entry.Mesh.IndexCount, vertexStride, frameIndex, ref restPose, out RHIBufferHandle vertexBuffer);
             if (!blas.IsValid)
             {
                 structureUnavailable++;
@@ -245,10 +245,10 @@ internal sealed class RayTracingSceneCache : IDisposable
         return count > 0;
     }
 
-    private RhiAccelerationStructureHandle GetBlas(
+    private RHIAccelerationStructureHandle GetBlas(
         RenderGraph.RenderGraphContext ctx, ulong instanceId, ulong meshId, uint assetGeneration,
         DeformationHandle deformationHandle, AibouMesh? asset, in GpuMeshRecord mesh, uint indexCount,
-        uint vertexStride, ulong frameIndex, ref int restPose, out RhiBufferHandle vertexBuffer)
+        uint vertexStride, ulong frameIndex, ref int restPose, out RHIBufferHandle vertexBuffer)
     {
         if (deformationHandle.IsValid)
         {
@@ -270,7 +270,7 @@ internal sealed class RayTracingSceneCache : IDisposable
 
     private void AddInstance(
         RenderGraph.RenderGraphContext ctx, int index, AssetHandle<AibouMaterial> materialHandle, in Matrix4x4 world,
-        RhiAccelerationStructureHandle blas, RhiBufferHandle vertexBuffer, RhiBufferHandle indexBuffer, uint objectIndex,
+        RHIAccelerationStructureHandle blas, RHIBufferHandle vertexBuffer, RHIBufferHandle indexBuffer, uint objectIndex,
         ref int approximated, ref int displaced)
     {
         if (index >= 1 << 24)
@@ -286,7 +286,7 @@ internal sealed class RayTracingSceneCache : IDisposable
             Array.Resize(ref _records, _records.Length * 2);
         }
 
-        _instanceScratch[index] = new RhiRayTracingInstance
+        _instanceScratch[index] = new RHIRayTracingInstance
         {
             Transform = world,
             InstanceId = (uint)index,
@@ -336,7 +336,7 @@ internal sealed class RayTracingSceneCache : IDisposable
         {
             flags |= RaySurfaceModule.AlphaTestFlag;
         }
-        if (state.BlendMode != RhiBlendMode.Opaque)
+        if (state.BlendMode != RHIBlendMode.Opaque)
         {
             flags |= RaySurfaceModule.BlendFlag;
         }
@@ -350,13 +350,13 @@ internal sealed class RayTracingSceneCache : IDisposable
         }
         return state.CullMode switch
         {
-            RhiCullMode.None => flags | RaySurfaceModule.CullNoneFlag,
-            RhiCullMode.Front => flags | RaySurfaceModule.CullFrontFlag,
+            RHICullMode.None => flags | RaySurfaceModule.CullNoneFlag,
+            RHICullMode.Front => flags | RaySurfaceModule.CullFrontFlag,
             _ => flags
         };
     }
 
-    private void UploadRecords(IRhiDevice device, int slot, int count)
+    private void UploadRecords(IRHIDevice device, int slot, int count)
     {
         if (_recordCapacities[slot] < count)
         {
@@ -365,8 +365,8 @@ internal sealed class RayTracingSceneCache : IDisposable
                 device.DestroyBuffer(_recordBuffers[slot]);
             }
             _recordCapacities[slot] = _records.Length / RecordWords;
-            _recordBuffers[slot] = device.CreateBuffer(new RhiBufferDesc(
-                (ulong)MemoryMarshal.AsBytes<uint>(_records).Length, RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
+            _recordBuffers[slot] = device.CreateBuffer(new RHIBufferDesc(
+                (ulong)MemoryMarshal.AsBytes<uint>(_records).Length, RHIBufferUsage.ShaderResource, RHIHeapType.Upload,
                 StructureStrideBytes: sizeof(uint), DebugName: $"RaySceneRecords_{slot}"));
         }
         device.UploadBufferData<uint>(_recordBuffers[slot], _records.AsSpan(0, checked(count * RecordWords)));
@@ -384,15 +384,15 @@ internal sealed class RayTracingSceneCache : IDisposable
         GpuMeshRecord mesh = default;
         if (proxy.Mesh.Indices.Length > 0)
         {
-            mesh.VertexBuffer = _device!.CreateBuffer(new RhiBufferDesc(
+            mesh.VertexBuffer = _device!.CreateBuffer(new RHIBufferDesc(
                 (ulong)proxy.Mesh.Vertices.Length * vertexStride,
-                RhiBufferUsage.Vertex | RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default, StructureStrideBytes: vertexStride, DebugName: $"RayVirtualVB_{source.Name}"));
+                RHIBufferUsage.Vertex | RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst,
+                RHIHeapType.Default, StructureStrideBytes: vertexStride, DebugName: $"RayVirtualVB_{source.Name}"));
             _device.UploadBufferData<AibouVertex>(mesh.VertexBuffer, proxy.Mesh.Vertices);
-            mesh.IndexBuffer = _device.CreateBuffer(new RhiBufferDesc(
+            mesh.IndexBuffer = _device.CreateBuffer(new RHIBufferDesc(
                 (ulong)proxy.Mesh.Indices.Length * sizeof(uint),
-                RhiBufferUsage.Index | RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default, StructureStrideBytes: sizeof(uint), DebugName: $"RayVirtualIB_{source.Name}"));
+                RHIBufferUsage.Index | RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst,
+                RHIHeapType.Default, StructureStrideBytes: sizeof(uint), DebugName: $"RayVirtualIB_{source.Name}"));
             _device.UploadBufferData<uint>(mesh.IndexBuffer, proxy.Mesh.Indices);
             mesh.VertexCount = (uint)proxy.Mesh.Vertices.Length;
             mesh.IndexCount = (uint)proxy.Mesh.Indices.Length;
@@ -431,7 +431,7 @@ internal sealed class RayTracingSceneCache : IDisposable
         return false;
     }
 
-    private RhiAccelerationStructureHandle GetOrBuildStaticBlas(
+    private RHIAccelerationStructureHandle GetOrBuildStaticBlas(
         ulong meshId,
         uint assetGeneration,
         in GpuMeshRecord mesh,
@@ -454,7 +454,7 @@ internal sealed class RayTracingSceneCache : IDisposable
             }
         }
 
-        RhiAccelerationStructureHandle handle = _rt.CreateBottomLevelAS(
+        RHIAccelerationStructureHandle handle = _rt.CreateBottomLevelAS(
             mesh.VertexBuffer,
             mesh.VertexCount,
             vertexStride,
@@ -465,7 +465,7 @@ internal sealed class RayTracingSceneCache : IDisposable
         return handle;
     }
 
-    private RhiAccelerationStructureHandle GetOrUpdateAnimatedBlas(
+    private RHIAccelerationStructureHandle GetOrUpdateAnimatedBlas(
         RenderGraph.RenderGraphContext ctx,
         (ulong InstanceId, ulong MeshId) key,
         uint assetGeneration,
@@ -476,12 +476,12 @@ internal sealed class RayTracingSceneCache : IDisposable
         uint indexCount,
         uint vertexStride,
         ulong frameIndex,
-        out RhiBufferHandle posedVertexBuffer)
+        out RHIBufferHandle posedVertexBuffer)
     {
-        posedVertexBuffer = RhiBufferHandle.Invalid;
+        posedVertexBuffer = RHIBufferHandle.Invalid;
         if (_device is null)
         {
-            return RhiAccelerationStructureHandle.Invalid;
+            return RHIAccelerationStructureHandle.Invalid;
         }
 
         if (_animatedBlasCache.TryGetValue(key, out AnimatedBlasEntry? cached) &&
@@ -497,20 +497,20 @@ internal sealed class RayTracingSceneCache : IDisposable
         {
             var posedVertices = new AibouVertex[checked((int)mesh.VertexCount)];
             RayGeometryPose.WritePosedVertices(meshAsset, in deformation, posedVertices);
-            RhiBufferHandle vertexBuffer = _device.CreateBuffer(new RhiBufferDesc(
+            RHIBufferHandle vertexBuffer = _device.CreateBuffer(new RHIBufferDesc(
                 (ulong)mesh.VertexCount * vertexStride,
-                RhiBufferUsage.Vertex | RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default,
+                RHIBufferUsage.Vertex | RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst,
+                RHIHeapType.Default,
                 StructureStrideBytes: vertexStride,
                 DebugName: $"RayTracingPose_{key.MeshId}_{key.InstanceId}"));
             if (!vertexBuffer.IsValid)
             {
-                return RhiAccelerationStructureHandle.Invalid;
+                return RHIAccelerationStructureHandle.Invalid;
             }
             try
             {
                 _device.UploadBufferData(vertexBuffer, posedVertices);
-                RhiAccelerationStructureHandle handle = _rt.CreateBottomLevelAS(
+                RHIAccelerationStructureHandle handle = _rt.CreateBottomLevelAS(
                     vertexBuffer,
                     mesh.VertexCount,
                     vertexStride,
@@ -519,7 +519,7 @@ internal sealed class RayTracingSceneCache : IDisposable
                 if (!handle.IsValid)
                 {
                     _device.DestroyBuffer(vertexBuffer);
-                    return RhiAccelerationStructureHandle.Invalid;
+                    return RHIAccelerationStructureHandle.Invalid;
                 }
                 cached = new AnimatedBlasEntry(
                     handle,
@@ -631,7 +631,7 @@ internal sealed class RayTracingSceneCache : IDisposable
         if (entry.VertexBuffer.IsValid)
         {
             _device?.DestroyBuffer(entry.VertexBuffer);
-            entry.VertexBuffer = RhiBufferHandle.Invalid;
+            entry.VertexBuffer = RHIBufferHandle.Invalid;
         }
     }
 
@@ -662,7 +662,7 @@ internal sealed class RayTracingSceneCache : IDisposable
             DestroyVirtualGeometry(entry);
         }
         _virtualGeometry.Clear();
-        foreach (RhiBufferHandle buffer in _recordBuffers)
+        foreach (RHIBufferHandle buffer in _recordBuffers)
         {
             if (buffer.IsValid)
             {
@@ -673,7 +673,7 @@ internal sealed class RayTracingSceneCache : IDisposable
         if (_tlas.IsValid)
         {
             _rt.DestroyAccelerationStructure(_tlas);
-            _tlas = RhiAccelerationStructureHandle.Invalid;
+            _tlas = RHIAccelerationStructureHandle.Invalid;
         }
     }
 }

@@ -5,8 +5,8 @@ using Aibou.Benchmarks.Core;
 using Aibou.Core.Hosting;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 
 namespace Aibou.Benchmarks;
 
@@ -51,7 +51,7 @@ internal static class SceneStressBenchmarkRunner
             });
         }
 
-        builder.UseD3D12Rhi(o =>
+        builder.UseD3D12RHI(o =>
         {
             o.InitialWidth = Width;
             o.InitialHeight = Height;
@@ -60,7 +60,7 @@ internal static class SceneStressBenchmarkRunner
         using var host = builder.Build();
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         if (rhi.Capabilities.IsSoftwareAdapter)
         {
             throw new InvalidOperationException("The scene suite requires a hardware D3D12 adapter.");

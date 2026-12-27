@@ -1,26 +1,26 @@
 # Authoring particle effects in C#
 
 Use a fluent effect for scheduling, forces, event routing and live controls.
-Use `[AibouVfx]` for a per-slot function that must also execute on the GPU.
-Both work with the same 64-byte `VfxParticle` state.
+Use `[AibouVFX]` for a per-slot function that must also execute on the GPU.
+Both work with the same 64-byte `VFXParticle` state.
 For GPU-resident visual fluids (smoke, ink, fire, and ripples), see [GPU Visual Fluids](vfx-fluids.md).
 
 ## Ribbons, lit mesh particles and scalability
 
-`VfxRenderPass` can register reusable `VfxRibbonRenderer` and
-`VfxMeshParticleRenderer` instances in addition to sprite pools and fluids.
-Create the ribbon shader pipeline with `VfxShaders.Ribbons` /
-`VfxShaders.RibbonPass`, and the indexed mesh pipeline with
-`VfxShaders.LitMeshParticles` / `VfxShaders.LitMeshParticlePass`; both pipelines
+`VFXRenderPass` can register reusable `VFXRibbonRenderer` and
+`VFXMeshParticleRenderer` instances in addition to sprite pools and fluids.
+Create the ribbon shader pipeline with `VFXShaders.Ribbons` /
+`VFXShaders.RibbonPass`, and the indexed mesh pipeline with
+`VFXShaders.LitMeshParticles` / `VFXShaders.LitMeshParticlePass`; both pipelines
 must target the renderer's single-sample HDR color format and use premultiplied
-alpha blending. `GpuVfxMesh` uploads indexed triangle geometry as structured
+alpha blending. `GpuVFXMesh` uploads indexed triangle geometry as structured
 buffers. Mesh particles read `GpuParticlePool` state directly and take their
 
 Use `RegisterParticles`, `RegisterFluid`, `RegisterRibbon`,
 `RegisterMeshParticles`, or `RegisterRouter` when registrations need a
 shorter lifetime than the pass; disposing the returned handle unregisters
 that individual entry. The matching `Remove*` methods remove all entries for
-the supplied resource, and `Clear()` removes everything. `GpuVfxEffect` is an
+the supplied resource, and `Clear()` removes everything. `GpuVFXEffect` is an
 optional owner for dynamic effects: add resources and pipelines to it, then
 dispose it after recorded GPU work completes. It unregisters first, disposes
 its owned GPU resources, and by default destroys its owned pipelines. GPU
@@ -35,7 +35,7 @@ alive until all effects and recorded GPU work have finished.
 The pass binds the graph's `SceneDepth` (or `Depth`) target alongside HDR
 color when available, so opaque geometry occludes VFX. Configure sprite,
 ribbon, and lit-mesh pipelines with the graph's depth format and
-`RhiDepthMode.ReadOnlyLessEqual`; custom graphs without a depth target still
+`RHIDepthMode.ReadOnlyLessEqual`; custom graphs without a depth target still
 render without depth testing.
 
 Sprite and ribbon registrations accept an optional caller-owned sampled
@@ -57,17 +57,17 @@ The shader multiplies the particle tint by base color and the optional texture,
 then applies metallic, roughness, and emissive factors. Without a texture it
 uses white, preserving vertex/particle color behavior.
 
-For a 3D fluid (`Depth > 1`), compile `VfxFluidShaders.Volume` /
-`VfxFluidShaders.VolumePass` and register it with world-space AABB bounds using
+For a 3D fluid (`Depth > 1`), compile `VFXFluidShaders.Volume` /
+`VFXFluidShaders.VolumePass` and register it with world-space AABB bounds using
 `AddFluidVolume` or `RegisterFluidVolume`; the pass uses scene lighting and
-`NormalDepth` when available. Continue using `AddFluid` and `GpuVfxFluid.Draw`
+`NormalDepth` when available. Continue using `AddFluid` and `GpuVFXFluid.Draw`
 for 2D slice display and diagnostic inspection.
 
 Ribbons consume ordered `RibbonTrail` points (including points sourced from a
 history ring buffer). Set `UvTileLength` for distance-based UV tiling,
 `WidthOverLifetime` for taper, and `ColorOverLifetime` or
 `FadeAlphaOverLifetime` for fades. Interior joins use a capped miter to reduce
-gaps and spikes. `VfxEmitterScalability` can be attached to each pass
+gaps and spikes. `VFXEmitterScalability` can be attached to each pass
 registration: its bounding sphere is tested against the active camera and
 `MaxDrawDistance`; selected LOD bands scale pool particle budgets and ribbon
 segment step. Standalone CPU emitters can apply a selected tier's continuous
@@ -78,15 +78,15 @@ first four active point lights for ribbon and mesh shading. CPU emitters and
 effects support deterministic `Warmup(seconds, fixedStep)`, `Reset(seed)` and
 `ScrubTo(targetTime)` replay. Sprite, ribbon and mesh renderers receive the
 same scene light snapshot. To enable GPU screen-space collision, compile
-`VfxShaders.SceneDepthCollision` as a compute pipeline and register it alongside
+`VFXShaders.SceneDepthCollision` as a compute pipeline and register it alongside
 the simulation pipeline:
 
 ```csharp
 var collision = ShaderPipelineFactory.CreateCompute(device, compiler,
-    VfxShaders.SceneDepthCollision, VfxShaders.SceneDepthCollisionPass);
+    VFXShaders.SceneDepthCollision, VFXShaders.SceneDepthCollisionPass);
 pass.AddParticles(pool, simulation, sprites,
     depthCollision: collision,
-    collision: new VfxDepthCollisionSettings
+    collision: new VFXDepthCollisionSettings
     {
         Restitution = 0.55f,
         Friction = 0.15f,
@@ -101,19 +101,19 @@ only responds to surfaces represented in that view's depth buffer. If no
 
 ## One function, two execution targets
 
-Reference `Aibou.Vfx` and the same shader generator analyzer used for
+Reference `Aibou.VFX` and the same shader generator analyzer used for
 `[AibouShader]`. Declare a top-level static partial class with a unique module
 name. The generator supplies the compute entry, slot bounds, resource bindings,
 shader registry entry and CPU delegate. Write only the particle math:
 
 ```csharp
 using Aibou.Shaders;
-using Aibou.Vfx;
+using Aibou.VFX;
 
-[AibouVfx("FireflyDrift")]
+[AibouVFX("FireflyDrift")]
 internal static partial class FireflyDrift
 {
-    private static VfxPoint Update(VfxPoint p, VfxFrame frame, uint slot)
+    private static VFXPoint Update(VFXPoint p, VFXFrame frame, uint slot)
     {
         if (p.Alive == 0u) { return p; }
         p.Age = p.Age + frame.DeltaTime;
@@ -129,11 +129,11 @@ internal static partial class FireflyDrift
 To use the kernel in a CPU emitter:
 
 ```csharp
-var builder = new VfxEffectBuilder();
-var controls = builder.Parameter(new VfxFrame { Control0 = new Float4(1, 1, 0, 2) });
+var builder = new VFXEffectBuilder();
+var controls = builder.Parameter(new VFXFrame { Control0 = new Float4(1, 1, 0, 2) });
 var flies = builder.Emitter("flies", e => e.Rate(20).Lifetime(2, 4)
     .Speed(0, 0).Integrate(FireflyDrift.Kernel, controls)).Build();
-var instance = new VfxEffectInstance(flies);
+var instance = new VFXEffectInstance(flies);
 instance.Step(1f / 60f);
 ```
 
@@ -143,19 +143,19 @@ the kernel; death and floor response follow it. The runtime supplies `Time`,
 `DeltaTime` and `Count`. Slots compact on death, so `slot` is not a permanent ID.
 
 For a fixed array, call `FireflyDrift.Kernel.Run(particles, frame)` or record
-the following with `Aibou.Rendering.Shaders` and `Aibou.Rhi`:
+the following with `Aibou.Rendering.Shaders` and `Aibou.RHI`:
 
 ```csharp
-// Once, with an initialized VfxParticle[] and the device's shader compiler:
+// Once, with an initialized VFXParticle[] and the device's shader compiler:
 var pool = new GpuParticlePool(device, particles);
 var simulate = ShaderPipelineFactory.CreateCompute(device, compiler,
     FireflyDrift.Module, FireflyDrift.Pass);
 var draw = ShaderPipelineFactory.CreateGraphics(device, compiler,
-    VfxShaders.Sprites, VfxShaders.SpritePass, state => state with
+    VFXShaders.Sprites, VFXShaders.SpritePass, state => state with
     {
         ColorTargetFormats = [device.BackBufferFormat],
-        DepthMode = RhiDepthMode.Disabled, CullMode = RhiCullMode.None,
-        BlendMode = RhiBlendMode.PremultipliedAlpha
+        DepthMode = RHIDepthMode.Disabled, CullMode = RHICullMode.None,
+        BlendMode = RHIBlendMode.PremultipliedAlpha
     });
 
 // Per frame, on a graphics command list before binding render targets:
@@ -169,7 +169,7 @@ birth kernel can recycle them. To author the same ordered stages for both
 targets, build a stack once and bind caller-owned pipelines from a cache:
 
 ```csharp
-var stages = new VfxKernelStack()
+var stages = new VFXKernelStack()
     .Then(birthKernel)
     .Then(FireflyDrift.Kernel, substeps: 4)
     .Bind(kernel => pipelines[kernel]);
@@ -185,7 +185,7 @@ returns the frame for each substep; it runs on the host, not per particle.
 Supply time and step explicitly. Sprite size is pixel
 diameter; `aspect` stretches the rotated local X axis. After GPU completion,
 dispose the pool and destroy both caller-owned pipelines. See `SparkBirth`
-and `VfxKernelGpuTests` for a complete spawn/update/draw and CPU comparison.
+and `VFXKernelGpuTests` for a complete spawn/update/draw and CPU comparison.
 The fixed-slot GPU path does not automatically port arbitrary delegates,
 compact slots, or run CPU event routes. Each kernel can only access its own
 slot and the uniform frame, using the `[AibouShader]` language subset.
@@ -204,11 +204,11 @@ var eventPipelines = GpuParticleEventPipelines.Bind((m, p) =>
 using var events = parentPool.CreateEventRouter()
     .Budget(maxEvents: 128, maxSpawns: 256)
     .Floor(height: 0f)
-    .On(VfxParticleEventKind.Spawn, trailPool, r => r
+    .On(VFXParticleEventKind.Spawn, trailPool, r => r
         .Count(1).Lifetime(0.4f, 0.8f).Color(new Vector4(0.2f, 0.9f, 1f, 1f)))
-    .On(VfxParticleEventKind.Collision, sparkPool, r => r
+    .On(VFXParticleEventKind.Collision, sparkPool, r => r
         .Count(3).Lifetime(0.2f, 0.5f).Speed(1f, 3f).InheritVelocity(0.5f))
-    .On(VfxParticleEventKind.Death, emberPool, count: 2, inheritVelocity: 0.25f)
+    .On(VFXParticleEventKind.Death, emberPool, count: 2, inheritVelocity: 0.25f)
     .Build(device, eventPipelines);
 
 // Frame 1 (captureBeforeSim snapshots pre-existing alive parent slots on GPU):
@@ -219,7 +219,7 @@ events.Step(cmd, c => parentStack.Dispatch(c, parentPool, frame), frame);
 
 - All six stages (`EventReset`, `EventCapture`, `EventGenerate`, `EventCollectFree`,
   `EventPrepareDispatch`, `EventSpawn`) are standalone `[AibouShader]` compute modules
-  exposed on `VfxShaders`. Caller owns pipeline lifetime (`eventPipelines.Destroy(device)`).
+  exposed on `VFXShaders`. Caller owns pipeline lifetime (`eventPipelines.Destroy(device)`).
 - Events beyond `MaxEvents` are discarded and counted in `droppedEvents`. Child spawns
   beyond `MaxSpawns` or available inactive (`Alive == 0`) slots in the target pool are
   discarded and counted in `droppedSpawns` without overwriting live particles.
@@ -227,10 +227,10 @@ events.Step(cmd, c => parentStack.Dispatch(c, parentPool, frame), frame);
   `MaxEvents` is limited to 65,535 groups of 64 events; each route's burst count
   times `MaxEvents` must fit the 32-bit per-step spawn counter.
 - **Debug ABI**: `router.Counters` is a `StructuredBuffer<uint>` exposed in
-  `RhiResourceState.ShaderResource` immediately after `Route`/`Step`. Its first four
+  `RHIResourceState.ShaderResource` immediately after `Route`/`Step`. Its first four
   `uint` words are `[eventCount, droppedEvents, spawnedCount, droppedSpawns]` (also
   mapped by `GpuParticleEventCounters`), followed by cumulative totals in words `4..7`.
-  All target `GpuParticlePool.Buffer` handles also finish in `RhiResourceState.ShaderResource`
+  All target `GpuParticlePool.Buffer` handles also finish in `RHIResourceState.ShaderResource`
   for immediate `DrawSprites` or custom rendering.
 
 ## CPU data sources, vector grids and debug slices
@@ -242,12 +242,12 @@ sources between steps. The caller owns their lifetime. `Reset()` preserves
 bindings and does not rewind external data.
 
 ```csharp
-var builder = new VfxEffectBuilder().FixedStep(1f / 60);
+var builder = new VFXEffectBuilder().FixedStep(1f / 60);
 var wind = builder.Data(static () =>
-    new VfxVectorGrid(33, 33, 1, new Vector3(-4, -4, 0), 0.25f));
+    new VFXVectorGrid(33, 33, 1, new Vector3(-4, -4, 0), 0.25f));
 var effect = builder.Emitter("dust", e => e.Rate(50).Lifetime(2, 2)
     .Speed(0.5f, 1).Accelerate(wind)).Build();
-var instance = new VfxEffectInstance(effect);
+var instance = new VFXEffectInstance(effect);
 var grid = instance.Get(wind);
 grid.Step(0, static (_, x, y, z, dt) => new Vector3(16 - y, x - 16, 0) / 16f);
 var rgba = new byte[256 * 256 * 4];
@@ -255,11 +255,11 @@ var rgba = new byte[256 * 256 * 4];
 // Once per fixed tick; the grid does not advance implicitly.
 grid.Step(1f / 60, static (g, x, y, z, dt) => g[x, y, z] * (1 - 0.1f * dt));
 instance.Step(1f / 60);
-VfxDebugView.DrawSlice(grid, 0, 1f, instance.GetEmitter("dust").ActiveParticles,
+VFXDebugView.DrawSlice(grid, 0, 1f, instance.GetEmitter("dust").ActiveParticles,
     rgba, 256, 256);
 ```
 
-`Accelerate` accepts any `IVfxField<Vector3>` data source. Grid coordinates
+`Accelerate` accepts any `IVFXField<Vector3>` data source. Grid coordinates
 start at `Origin`, with `Spacing` world units between samples. Sampling clamps
 to the edges; depth one gives a field constant along Z. Each grid step reads
 the previous cells and swaps buffers only after the entire update succeeds.
@@ -274,40 +274,40 @@ own texture upload or PNG writer. No GPU readback or editor is required.
 ## GPU-resident diagnostics
 
 For a render-time view of resources already on the GPU, create the two graphics
-pipelines from `VfxShaders.DiagnosticsBackground` and
-`VfxShaders.DiagnosticsParticles`. `VfxDiagnosticsGpu.Draw` consumes raw SRV
+pipelines from `VFXShaders.DiagnosticsBackground` and
+`VFXShaders.DiagnosticsParticles`. `VFXDiagnosticsGpu.Draw` consumes raw SRV
 handles, so the grid and four-word event-counter buffer can come from any
 producer; the particle handle can be `GpuParticlePool.Buffer`:
 
 ```csharp
 var background = ShaderPipelineFactory.CreateGraphics(device, compiler,
-    VfxShaders.DiagnosticsBackground, VfxShaders.DiagnosticsBackgroundPass,
+    VFXShaders.DiagnosticsBackground, VFXShaders.DiagnosticsBackgroundPass,
     state => state with
     {
         ColorTargetFormats = [targetFormat],
-        DepthMode = RhiDepthMode.Disabled,
-        CullMode = RhiCullMode.None
+        DepthMode = RHIDepthMode.Disabled,
+        CullMode = RHICullMode.None
     });
 var particles = ShaderPipelineFactory.CreateGraphics(device, compiler,
-    VfxShaders.DiagnosticsParticles, VfxShaders.DiagnosticsParticlesPass,
+    VFXShaders.DiagnosticsParticles, VFXShaders.DiagnosticsParticlesPass,
     state => state with
     {
         ColorTargetFormats = [targetFormat],
-        DepthMode = RhiDepthMode.Disabled,
-        CullMode = RhiCullMode.None,
-        BlendMode = RhiBlendMode.PremultipliedAlpha
+        DepthMode = RHIDepthMode.Disabled,
+        CullMode = RHICullMode.None,
+        BlendMode = RHIBlendMode.PremultipliedAlpha
     });
 
 // Bind the target, matching viewport/scissor, and transition inputs to ShaderResource.
-VfxDiagnosticsGpu.Draw(cmd, background, particles, gridSrv, pool.Buffer, eventCountersSrv,
-    new VfxDiagnosticsGpuView(
+VFXDiagnosticsGpu.Draw(cmd, background, particles, gridSrv, pool.Buffer, eventCountersSrv,
+    new VFXDiagnosticsGpuView(
         width, height, gridWidth, gridHeight, gridDepth, slice, pool.Count,
         gridOrigin, gridSpacing, valueRange, eventCapacity, spawnCapacity));
 ```
 
 The grid is a tightly indexed `StructuredBuffer<Float4>` with X varying fastest;
 the supplied origin and spacing map particle world positions into its cells.
-The particle buffer uses the 64-byte `VfxParticle` layout. The event buffer is a
+The particle buffer uses the 64-byte `VFXParticle` layout. The event buffer is a
 `StructuredBuffer<uint>` whose first four words are `[eventCount, droppedEvents,
 spawnedCount, droppedSpawns]`. The left three quarters of the view show the
 selected XY slice, with live particles overlaid as orange markers. The right
@@ -327,12 +327,12 @@ cell coordinates), resource bindings and CPU kernel:
 
 ```csharp
 using Aibou.Shaders;
-using Aibou.Vfx;
+using Aibou.VFX;
 
 [AibouGrid("HeatAdvect")]
 internal static partial class HeatAdvect
 {
-    private static Float4 Update(Int3 cell, VfxGridFrame frame)
+    private static Float4 Update(Int3 cell, VFXGridFrame frame)
     {
         Float3 pos = new Float3((float)cell.x, (float)cell.y, (float)cell.z);
         return Sample(pos - frame.Control0.xyz * frame.DeltaTime);
@@ -340,14 +340,14 @@ internal static partial class HeatAdvect
 }
 ```
 
-Use `VfxGrid` on the CPU and `GpuVfxGrid` on the GPU. Both support multi-step
-execution and shared multi-stage pipelines via `VfxGridKernelStack`:
+Use `VFXGrid` on the CPU and `GpuVFXGrid` on the GPU. Both support multi-step
+execution and shared multi-stage pipelines via `VFXGridKernelStack`:
 
 ```csharp
-var cpu = new VfxGrid(width, height, depth, initial);
-using var gpu = new GpuVfxGrid(device, width, height, depth, initial);
-var stack = new VfxGridKernelStack()
-    .Then(VfxShaders.GridDiffusionKernel, substeps: 3)
+var cpu = new VFXGrid(width, height, depth, initial);
+using var gpu = new GpuVFXGrid(device, width, height, depth, initial);
+var stack = new VFXGridKernelStack()
+    .Then(VFXShaders.GridDiffusionKernel, substeps: 3)
     .Then(HeatAdvect.Kernel, substeps: 2)
     .Bind(kernel => pipelines[kernel]);
 
@@ -355,8 +355,8 @@ stack.Run(cpu, frame);            // CPU; zero-allocation ping-pong
 stack.Dispatch(cmd, gpu, frame);  // GPU; no readback
 ```
 
-For custom compute passes sharing a `GpuVfxGrid` (such as fluid solvers or
-debug visualizers), `Current` and `Next` are `RhiResourceState.ShaderResource`
+For custom compute passes sharing a `GpuVFXGrid` (such as fluid solvers or
+debug visualizers), `Current` and `Next` are `RHIResourceState.ShaderResource`
 buffers outside writes. Call `BeginWrite(cmd)` to transition `Next` to
 `UnorderedAccess` while reading `Current`, record your dispatch, then call
 `EndWrite(cmd)` to transition `Next` back to `ShaderResource` and swap
@@ -364,40 +364,40 @@ buffers outside writes. Call `BeginWrite(cmd)` to transition `Next` to
 
 ## GPU data interfaces
 
-For a live `GpuVfxGrid`, call `grid.Bind(cmd, origin, spacing, 1, 0, 0, 2)`
+For a live `GpuVFXGrid`, call `grid.Bind(cmd, origin, spacing, 1, 0, 0, 2)`
 inside the particle resource callback after dispatching simulation. This binds the
-latest ping-pong buffer directly with the same metadata as an uploaded `GpuVfxGrid3D`.
+latest ping-pong buffer directly with the same metadata as an uploaded `GpuVFXGrid3D`.
 
 For custom GPU-only stages, author the compute shader in C# with `[AibouShader]`
-and declare the resources it consumes with `ShaderBinding`. `Aibou.Vfx` only
+and declare the resources it consumes with `ShaderBinding`. `Aibou.VFX` only
 depends on the RHI and shader contracts; it has no `Aibou.Rendering` dependency.
 `GpuParticlePool.Dispatch` binds the resident particle UAV and frame constants,
 then its optional callback binds caller-selected data interfaces before dispatch.
 `BindReadOnly` exposes the particle buffer as an SRV after a simulation dispatch.
 
-`VfxGrid3D` uploads tightly packed `Float4` data as a structured-buffer SRV.
+`VFXGrid3D` uploads tightly packed `Float4` data as a structured-buffer SRV.
 The layout is `(z * height + y) * width + x` (X fastest); its CPU `Sample`
 method and the shader-side trilinear lookup clamp to the same edge samples.
-`GpuVfxGrid3D.Bind` sets both the SRV and `VfxGrid3DInfo` constants. `GpuVfxMesh`
+`GpuVFXGrid3D.Bind` sets both the SRV and `VFXGrid3DInfo` constants. `GpuVFXMesh`
 uploads indexed triangle vertices and indices as read-only structured buffers,
-and binds vertex/index counts through `VfxMeshInfo`.
+and binds vertex/index counts through `VFXMeshInfo`.
 Color and depth textures remain caller-owned RHI textures and can be attached
-with `VfxTextureBindings`. The shader chooses the matching resource type and
+with `VFXTextureBindings`. The shader chooses the matching resource type and
 slot, for example `GpuTexture2D<Float4>` or `GpuDepthTexture2D`.
 
 ```csharp
 using var grid = field.Upload(device);
-using var mesh = new GpuVfxMesh(device, vertices, triangleIndices);
+using var mesh = new GpuVFXMesh(device, vertices, triangleIndices);
 pool.Dispatch(commands, customComputePipeline, frame, bindResources: cmd =>
 {
     grid.Bind(cmd, bufferGroup: 1, bufferSlot: 0, constantsGroup: 0, constantsSlot: 2);
-    VfxTextureBindings.BindTexture2D(cmd, 1, 1, colorTexture);
-    VfxTextureBindings.BindDepthTexture2D(cmd, 1, 2, depthTexture);
+    VFXTextureBindings.BindTexture2D(cmd, 1, 1, colorTexture);
+    VFXTextureBindings.BindDepthTexture2D(cmd, 1, 2, depthTexture);
     mesh.Bind(cmd, group: 1, vertexSlot: 3, indexSlot: 4, constantsGroup: 2, constantsSlot: 1);
 });
 ```
 
-`VfxShaders.DataInterfaceProbe` is a pure-C# reference compute stage that
+`VFXShaders.DataInterfaceProbe` is a pure-C# reference compute stage that
 samples a 3D field, color texture, depth texture, and indexed mesh into each
 particle slot. `DataInterfaceGpuTests` verifies known-input GPU readbacks on
 D3D12 and Vulkan; its source is also an example of explicit shader bindings.
@@ -412,40 +412,40 @@ wind on one instance without rebuilding the effect or touching other instances.
 ```csharp
 using System.Numerics;
 using Aibou.Animation.Curves;
-using Aibou.Vfx;
+using Aibou.VFX;
 
 var fade = new FloatCurve();
 fade.AddKey(0, 1);
 fade.AddKey(1, 0);
 
-var builder = new VfxEffectBuilder()
+var builder = new VFXEffectBuilder()
     .FixedStep(1f / 60, maxSteps: 8)
     .Budget(maxSpawns: 128, maxEvents: 64);
 var wind = builder.Parameter(Vector3.Zero);
 var intensity = builder.Parameter(40f);
 var heat = builder.Parameter(new Vector4(1, 0.4f, 0.1f, 1));
 
-VfxEffect sparks = builder
+VFXEffect sparks = builder
     .Emitter("jet", e => e.Capacity(256).Rate(intensity).Burst(12)
-        .Shape(VfxEmitterShape.Cone, Vector3.One, coneAngle: 0.4f)
+        .Shape(VFXEmitterShape.Cone, Vector3.One, coneAngle: 0.4f)
         .Speed(2, 4).Lifetime(1.2f, 1.8f).Size(0.04f, 0.09f, fade)
-        .Spawn((ref VfxParticle p, in VfxModuleContext c) => p.Color = c.Get(heat))
+        .Spawn((ref VFXParticle p, in VFXModuleContext c) => p.Color = c.Get(heat))
         .Accelerate(new Vector3(0, -10, 0)).Accelerate(wind).Drag(0.3f)
         .Floor(0, restitution: 0.25f)
-        .On(VfxParticleEventKind.Collision, "ember", count: 3, inheritVelocity: 0.5f))
+        .On(VFXParticleEventKind.Collision, "ember", count: 3, inheritVelocity: 0.5f))
     .Emitter("ember", e => e.Capacity(512).Speed(0.1f, 0.5f)
         .Lifetime(0.2f, 0.6f).Size(0.02f, 0.05f, fade)
         .Color(new Vector4(1, 0.2f, 0.05f, 1))
-        .Spawn(static (ref VfxParticle p, in VfxModuleContext c) =>
+        .Spawn(static (ref VFXParticle p, in VFXModuleContext c) =>
         {
             p.Velocity.Y = MathF.Abs(p.Velocity.Y);
             p.AngularVelocity = 8 * c.NextFloat();
         })
-        .Update(static (ref VfxParticle p, in VfxModuleContext c) =>
+        .Update(static (ref VFXParticle p, in VFXModuleContext c) =>
             p.Color.W = 1 - p.NormalizedAge))
     .Build();
 
-var system = new VfxSystem();
+var system = new VFXSystem();
 var fountain = system.AddEffect(sparks, seed: 42);
 fountain.GetEmitter("jet").Position = Vector3.UnitY;
 
@@ -478,7 +478,7 @@ system.Step(1f / 60);
   run forever. Normal emission gets first access to the shared spawn budget.
   Requests beyond the event budget and particles beyond spawn/pool limits
   are discarded, not delayed; see `DroppedEvents` and `DroppedSpawns`.
-- Step **either** the system **or** a standalone `new VfxEffectInstance(sparks)`,
+- Step **either** the system **or** a standalone `new VFXEffectInstance(sparks)`,
   not both. Excess whole steps above `maxSteps` are discarded; fractional time
   carries forward. `Reset()` rewinds time, pools and seeds, not live parameters
   or transforms. For replay, supply the same inputs at the same ticks.

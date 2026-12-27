@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using System.Numerics;
 using System.Text.Json.Nodes;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Shaders.Graph;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -48,8 +48,8 @@ public sealed class ShaderGraphAssetTests
             asset.Dependencies.Select(dependency => (dependency.AssetId, dependency.LogicalPath, dependency.ParameterName)),
             replay.Dependencies.Select(dependency => (dependency.AssetId, dependency.LogicalPath, dependency.ParameterName)));
 
-        ShaderGraphCompilation cooked = ShaderGraphCooker.Compile(asset, ShaderGraphTestEmitters.CreateHlslEmitter(), new Aibou.Rhi.WebGpu.WgslGraphEmitter());
-        ShaderGraphCompilation replayed = ShaderGraphCooker.Compile(encoded, ShaderGraphTestEmitters.CreateHlslEmitter(), new Aibou.Rhi.WebGpu.WgslGraphEmitter());
+        ShaderGraphCompilation cooked = ShaderGraphCooker.Compile(asset, ShaderGraphTestEmitters.CreateHlslEmitter(), new Aibou.RHI.WebGpu.WgslGraphEmitter());
+        ShaderGraphCompilation replayed = ShaderGraphCooker.Compile(encoded, ShaderGraphTestEmitters.CreateHlslEmitter(), new Aibou.RHI.WebGpu.WgslGraphEmitter());
         Assert.Equal(cooked.Hlsl, replayed.Hlsl);
         Assert.Equal(cooked.Wgsl, replayed.Wgsl);
     }

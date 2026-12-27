@@ -33,7 +33,7 @@ public sealed class ShowcaseRunner
             new PhysicsTowerShowcaseScene(),
             new AnimeMToonShowcaseScene(),
             new EcsSwarmShowcaseScene(),
-            new VfxShowcaseScene(),
+            new VFXShowcaseScene(),
             new DrawingShowcaseScene(),
             new SlimeShowcaseScene(),
             new StressShowcaseScene(),

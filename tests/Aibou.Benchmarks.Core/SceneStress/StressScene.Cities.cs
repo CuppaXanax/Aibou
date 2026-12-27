@@ -2,7 +2,7 @@ using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Rendering.UI;
-using Aibou.Vfx;
+using Aibou.VFX;
 using Material = Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial>;
 
 namespace Aibou.Benchmarks.Core;
@@ -428,9 +428,9 @@ public sealed partial class StressScene
         var drop = new SceneGeometry();
         drop.Box(Vector3.Zero, new(.024f, .58f, .024f));
         Particles(Mesh(drop), Mat(new(.29f, .46f, .64f), glow: .69f), new(0, 75, 74), Vector3.One,
-            new VfxEmitterDescriptor
+            new VFXEmitterDescriptor
             {
-                Shape = VfxEmitterShape.Box,
+                Shape = VFXEmitterShape.Box,
                 ShapeExtents = new(24, 9, 163),
                 MaxParticles = 2048,
                 MinSpeed = .04f,

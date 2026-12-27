@@ -1,7 +1,7 @@
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Aibou.Shaders.Cooker;
@@ -16,19 +16,19 @@ public sealed class ShaderVariantPlannerTests
     {
         var catalog = BuiltInMaterialShaderCatalog.Create(new WgslGraphEmitter());
         var shader = catalog.Shaders.Single(asset => asset.Name == ShaderLibrary.StandardTemplateName);
-        var state = RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual);
+        var state = RenderStateKey.Create(RHICullMode.Back, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual);
         const ShaderPassId pass = ShaderPassId.ShadowCaster;
         ShaderSet Set(params ShaderSetQuality[] qualities) => new(
             [shader], [new("stone", shader, ShaderFeatureFlags.None, ShadingModelId.Pbr, state)],
             [new("base", ShaderCapabilityFlags.None, [new(pass, 1)])], qualities: qualities);
         ShaderVariantArchive Cook(ShaderSet set) => ShaderVariantArchive.Open("wgsl", ShaderSetCooker.Cook(
-            set, "wgsl", RhiShaderTarget.Wgsl, catalog.SourceProvider, new PrecompiledWgslShaderCompiler()));
+            set, "wgsl", RHIShaderTarget.Wgsl, catalog.SourceProvider, new PrecompiledWgslShaderCompiler()));
         var set = Set(new("base"), new("cutout", ShaderFeatureFlags.AlphaTest));
         var complete = Cook(set);
         var incomplete = Cook(Set(new ShaderSetQuality("base")));
         var empty = new InMemoryShaderSourceProvider();
         ShaderVariantCache Replay(ShaderVariantArchive archive) =>
-            new(archive, new ShaderPreprocessor(empty), empty, _ => shader, RhiShaderTarget.Wgsl);
+            new(archive, new ShaderPreprocessor(empty), empty, _ => shader, RHIShaderTarget.Wgsl);
         var replay = Replay(complete);
         var omitted = Replay(incomplete);
         var expected = new HashSet<ShaderVariantKey>();
@@ -79,9 +79,9 @@ public sealed class ShaderVariantPlannerTests
             new("mesh", true)
         ];
         RenderStateKey state = RenderStateKey.Create(
-            RhiCullMode.Back,
-            RhiBlendMode.Opaque,
-            RhiDepthMode.ReadWriteLessEqual);
+            RHICullMode.Back,
+            RHIBlendMode.Opaque,
+            RHIDepthMode.ReadWriteLessEqual);
 
         ShaderVariantPlan plan = ShaderVariantPlanner.Plan(
             qualities,
@@ -176,9 +176,9 @@ public sealed class ShaderVariantPlannerTests
             PixelEntryPoint = "MainPS"
         });
         RenderStateKey state = RenderStateKey.Create(
-            RhiCullMode.Back,
-            RhiBlendMode.Opaque,
-            RhiDepthMode.ReadWriteLessEqual);
+            RHICullMode.Back,
+            RHIBlendMode.Opaque,
+            RHIDepthMode.ReadWriteLessEqual);
         ShaderSet set = new(
             [shader],
             [new ShaderSetMaterial("surface", shader, ShaderFeatureFlags.None, ShadingModelId.Pbr, state)],
@@ -219,9 +219,9 @@ public sealed class ShaderVariantPlannerTests
             PixelEntryPoint = "ShadowPS"
         });
         RenderStateKey state = RenderStateKey.Create(
-            RhiCullMode.Back,
-            RhiBlendMode.Opaque,
-            RhiDepthMode.ReadWriteLessEqual);
+            RHICullMode.Back,
+            RHIBlendMode.Opaque,
+            RHIDepthMode.ReadWriteLessEqual);
         ShaderSet set = new(
             [shader],
             [
@@ -295,7 +295,7 @@ public sealed class ShaderVariantPlannerTests
         byte[] bytes = ShaderSetCooker.Cook(
             set,
             "wgsl",
-            RhiShaderTarget.Wgsl,
+            RHIShaderTarget.Wgsl,
             new MemoryShaderSourceProvider(new Dictionary<string, string>()),
             new PrecompiledWgslShaderCompiler());
         ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", bytes);

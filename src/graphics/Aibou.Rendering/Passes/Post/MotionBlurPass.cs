@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -17,9 +17,9 @@ internal sealed class MotionBlurPass : IRenderPass, IManagedPipelinePass
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _target;
 
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _motionBlurPipeline;
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[1];
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _motionBlurPipeline;
+    private readonly RHITextureHandle[] _mrtScratch = new RHITextureHandle[1];
     private readonly uint[] _rootConstScratch = new uint[12];
 
     /// <summary>The graph pass name.</summary>
@@ -58,14 +58,14 @@ internal sealed class MotionBlurPass : IRenderPass, IManagedPipelinePass
         _motionVectors = builder.FindTexture("MotionVectors");
         _normalDepth = builder.FindTexture("NormalDepth");
         _target = builder.DeclareTransientTexture("MotionBlurColor",
-            new RhiTextureDesc(builder.PostWidth, builder.PostHeight, RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+            new RHITextureDesc(builder.PostWidth, builder.PostHeight, RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource,
                 DebugName: "MotionBlurColor"));
 
-        builder.UseTexture(_source, RhiResourceState.ShaderResource);
-        builder.UseTexture(_motionVectors, RhiResourceState.ShaderResource);
-        builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
-        builder.UseTexture(_target, RhiResourceState.RenderTarget);
+        builder.UseTexture(_source, RHIResourceState.ShaderResource);
+        builder.UseTexture(_motionVectors, RHIResourceState.ShaderResource);
+        builder.UseTexture(_normalDepth, RHIResourceState.ShaderResource);
+        builder.UseTexture(_target, RHIResourceState.RenderTarget);
     }
 
     /// <summary>Executes the per-object motion blur pass.</summary>
@@ -79,21 +79,21 @@ internal sealed class MotionBlurPass : IRenderPass, IManagedPipelinePass
     /// <inheritdoc />
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var oldPipeline = _motionBlurPipeline;
         var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(
             RendererPassPlan.RendererPassFlags.MotionBlur, device.ShaderTarget, compiler, renderer.ShaderLibrary?.SourceProvider);
-        _motionBlurPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _motionBlurPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs.Bytecode,
             PixelShaderBytecode = ps.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
-            BindingModel = RhiBindingModel.Post,
+            ColorTargetFormats = [RHIFormat.R16G16B16A16_Float],
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
+            BindingModel = RHIBindingModel.Post,
             VertexEntryPoint = "MotionBlurVS",
             PixelEntryPoint = "MotionBlurPS",
             DebugName = "MotionBlurPSO"
@@ -122,18 +122,18 @@ internal sealed class MotionBlurPass : IRenderPass, IManagedPipelinePass
 
     internal void ExecuteMotionBlur(
         RenderGraphContext ctx,
-        RhiTextureHandle source,
-        RhiTextureHandle motionVectors,
-        RhiTextureHandle normalDepth,
-        RhiTextureHandle target)
+        RHITextureHandle source,
+        RHITextureHandle motionVectors,
+        RHITextureHandle normalDepth,
+        RHITextureHandle target)
     {
         uint w = ctx.PostWidth;
         uint h = ctx.PostHeight;
         var cmd = ctx.CommandList;
         _mrtScratch[0] = target;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, w, h));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
+        cmd.SetViewport(new RHIViewport(0, 0, w, h));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)w, (int)h));
         cmd.SetPipeline(_motionBlurPipeline);
         cmd.SetTexture(0, source);
         cmd.SetTexture(1, motionVectors);
@@ -142,9 +142,9 @@ internal sealed class MotionBlurPass : IRenderPass, IManagedPipelinePass
         var jitterDelta = ctx.Scene.Camera.JitterOffset - ctx.Scene.Camera.PreviousJitterOffset;
         var rc = new MotionBlurRootConstants
         {
-            ColorTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(source).Index,
-            MotionTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(motionVectors).Index,
-            DepthTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
+            ColorTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(source).Index,
+            MotionTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(motionVectors).Index,
+            DepthTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(normalDepth).Index,
             Intensity = MathF.Max(0f, ctx.Renderer.Options.MotionBlurIntensity),
             MaxVelocity = Math.Clamp(ctx.Renderer.Options.MotionBlurMaxVelocity, 0f, 0.5f),
             JitterDeltaX = jitterDelta.X,

@@ -9,8 +9,8 @@ using Aibou.Development;
 #endif
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Aibou.Platform.Web;
 
 namespace Jam;
@@ -81,7 +81,7 @@ public static partial class Program
 #if DEBUG && !AIBOU_PACKAGED
             .AddDevelopmentHotReload(o => o.OnReloadError = Console.Error.WriteLine)
 #endif
-            .UseWebGpuRhi(options =>
+            .UseWebGpuRHI(options =>
             {
                 options.CanvasElementId = "game";
                 options.InitialWidth = (uint)width;

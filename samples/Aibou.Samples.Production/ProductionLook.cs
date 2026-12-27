@@ -1,7 +1,7 @@
 using System.Numerics;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Samples.Production;
 
@@ -82,7 +82,7 @@ internal static class ProductionLook
     }
 
     // Lift dark fabric toward indigo without raising black ink or tinting lit skin and fur.
-    public static RhiTextureHandle CreateShadowGrade(IRhiDevice device)
+    public static RHITextureHandle CreateShadowGrade(IRHIDevice device)
     {
         byte[] strip = new byte[256 * 16 * 4];
         for (int i = 0; i < strip.Length / 4; i++)
@@ -97,8 +97,8 @@ internal static class ProductionLook
             strip[i * 4 + 3] = 255;
         }
 
-        var lut = device.CreateTexture(new RhiTextureDesc(
-            256, 16, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+        var lut = device.CreateTexture(new RHITextureDesc(
+            256, 16, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst));
         device.UploadTexture2D(lut, strip, 256, 16);
         return lut;
     }

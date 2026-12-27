@@ -7,9 +7,9 @@ using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rendering.Outdoors;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -32,17 +32,17 @@ public sealed class PagedVisibilityTests(ITestOutputHelper output)
         var builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
         {
-            builder.UseD3D12Rhi(o => { o.InitialWidth = size; o.InitialHeight = size; });
+            builder.UseD3D12RHI(o => { o.InitialWidth = size; o.InitialHeight = size; });
         }
         else
         {
-            builder.UseVulkanRhi(o => { o.InitialWidth = size; o.InitialHeight = size; o.EnableValidation = true; });
+            builder.UseVulkanRHI(o => { o.InitialWidth = size; o.InitialHeight = size; o.EnableValidation = true; });
         }
         var pass = new VirtualizedGeometryPass(size, size) { ErrorThreshold = 1f };
         using var host = builder.AddRenderGraph(o => { o.Width = size; o.Height = size; o.EnableTemporalJitter = false; })
             .AddRenderPass(_ => pass).Build();
         host.Start();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var scene = renderer.Scene;
         scene.Camera = CameraState.CreateDefault(size, size);
@@ -87,7 +87,7 @@ public sealed class PagedVisibilityTests(ITestOutputHelper output)
             $"Selected coarse fallback must sample its own LOD texture mip; got {right}.");
         Assert.True(right.Y > left.Y + 15f,
             $"Coarse root shadow should attenuate the selected fine children; left={left}, right={right}.");
-        if (device is VulkanRhiDevice vulkan)
+        if (device is VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }
@@ -108,17 +108,17 @@ public sealed class PagedVisibilityTests(ITestOutputHelper output)
         var builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
         {
-            builder.UseD3D12Rhi(o => { o.InitialWidth = size; o.InitialHeight = size; });
+            builder.UseD3D12RHI(o => { o.InitialWidth = size; o.InitialHeight = size; });
         }
         else
         {
-            builder.UseVulkanRhi(o => { o.InitialWidth = size; o.InitialHeight = size; o.EnableValidation = true; });
+            builder.UseVulkanRHI(o => { o.InitialWidth = size; o.InitialHeight = size; o.EnableValidation = true; });
         }
         var pass = new VirtualizedGeometryPass(size, size) { ErrorThreshold = 25f };
         using var host = builder.AddRenderGraph(o => { o.Width = size; o.Height = size; o.EnableTemporalJitter = false; })
             .AddRenderPass(_ => pass).Build();
         host.Start();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
         var scene = host.Services.GetRequiredService<RendererSubsystem>().Scene;
         scene.Camera = CameraState.CreateDefault(size, size);
         scene.Camera.ProjectionType = CameraProjectionType.Perspective;
@@ -157,7 +157,7 @@ public sealed class PagedVisibilityTests(ITestOutputHelper output)
         Assert.Equal(4, pass.SubmittedTriangles);
         Assert.Equal(2, pool.ResidentPageCount);
         Assert.Equal(0, pool.PageFaultsLastFrame);
-        if (device is VulkanRhiDevice vulkan)
+        if (device is VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }
@@ -178,17 +178,17 @@ public sealed class PagedVisibilityTests(ITestOutputHelper output)
         var builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
         {
-            builder.UseD3D12Rhi(o => { o.InitialWidth = size; o.InitialHeight = size; });
+            builder.UseD3D12RHI(o => { o.InitialWidth = size; o.InitialHeight = size; });
         }
         else
         {
-            builder.UseVulkanRhi(o => { o.InitialWidth = size; o.InitialHeight = size; o.EnableValidation = true; });
+            builder.UseVulkanRHI(o => { o.InitialWidth = size; o.InitialHeight = size; o.EnableValidation = true; });
         }
         var pass = new VirtualizedGeometryPass(size, size) { ErrorThreshold = 10f };
         using var host = builder.AddRenderGraph(o => { o.Width = size; o.Height = size; o.EnableTemporalJitter = false; })
             .AddRenderPass(_ => pass).Build();
         host.Start();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
         var scene = host.Services.GetRequiredService<RendererSubsystem>().Scene;
         scene.Camera = CameraState.CreateDefault(size, size);
         scene.Camera.ProjectionType = CameraProjectionType.Perspective;
@@ -215,7 +215,7 @@ public sealed class PagedVisibilityTests(ITestOutputHelper output)
         device.WaitIdle();
         Assert.Equal(3, pass.SubmittedTriangles);
         Assert.Equal(0, pool.PageFaultsLastFrame);
-        if (device is VulkanRhiDevice vulkan)
+        if (device is VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }
@@ -236,18 +236,18 @@ public sealed class PagedVisibilityTests(ITestOutputHelper output)
         var builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
         {
-            builder.UseD3D12Rhi(o => { o.InitialWidth = size; o.InitialHeight = size; });
+            builder.UseD3D12RHI(o => { o.InitialWidth = size; o.InitialHeight = size; });
         }
         else
         {
-            builder.UseVulkanRhi(o => { o.InitialWidth = size; o.InitialHeight = size; o.EnableValidation = true; });
+            builder.UseVulkanRHI(o => { o.InitialWidth = size; o.InitialHeight = size; o.EnableValidation = true; });
         }
         var anchor = new WorldOrigin(1_000_000_000, 0, -1_000_000_000);
         var pass = new VirtualizedGeometryPass(size, size) { ErrorThreshold = 0, MeshOrigin = anchor };
         using var host = builder.AddRenderGraph(o => { o.Width = size; o.Height = size; o.EnableTemporalJitter = false; })
             .AddRenderPass(_ => pass).Build();
         host.Start();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
         var scene = host.Services.GetRequiredService<RendererSubsystem>().Scene;
         scene.ShiftOrigin(new Vector3(-1_000_000_000, 0, 1_000_000_000));
         scene.Camera = CameraState.CreateDefault(size, size);
@@ -398,7 +398,7 @@ public sealed class PagedVisibilityTests(ITestOutputHelper output)
         output.WriteLine($"{backend}: {budget}/{table.Pages.Length} pages, {pass.GeometryBufferBytes} GPU bytes, " +
             $"{coarse} -> {pass.SubmittedTriangles} triangles in {leaves} frames, {pool.TotalPagesEvicted} evictions, " +
             $"max coverage jump {maxJump}/{cold} pixels, peak RGB change {peakColorChange:P4}.");
-        if (device is VulkanRhiDevice vulkan)
+        if (device is VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }

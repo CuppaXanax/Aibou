@@ -33,7 +33,7 @@ public sealed class ShaderLanguageLeakAnalyzer : DiagnosticAnalyzer
         category: "Aibou.Architecture",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "Higher-level assemblies such as Aibou.Vfx, Aibou.UI, Aibou.World, and Aibou.Animation must expose language-agnostic GeneratedShaderModule rather than backend shader language properties like Hlsl or Wgsl.");
+        description: "Higher-level assemblies such as Aibou.VFX, Aibou.UI, Aibou.World, and Aibou.Animation must expose language-agnostic GeneratedShaderModule rather than backend shader language properties like Hlsl or Wgsl.");
 
     private static readonly string[] BannedTerms =
     {
@@ -61,8 +61,8 @@ public sealed class ShaderLanguageLeakAnalyzer : DiagnosticAnalyzer
 
             compilationContext.RegisterSyntaxTreeAction(treeContext => AnalyzeTree(treeContext, assemblyName));
             var shaderAttribute = compilationContext.Compilation.GetTypeByMetadataName("Aibou.Shaders.AibouShaderAttribute");
-            var particleAttribute = compilationContext.Compilation.GetTypeByMetadataName("Aibou.Vfx.AibouVfxAttribute");
-            var gridAttribute = compilationContext.Compilation.GetTypeByMetadataName("Aibou.Vfx.AibouGridAttribute");
+            var particleAttribute = compilationContext.Compilation.GetTypeByMetadataName("Aibou.VFX.AibouVFXAttribute");
+            var gridAttribute = compilationContext.Compilation.GetTypeByMetadataName("Aibou.VFX.AibouGridAttribute");
             if (shaderAttribute != null || particleAttribute != null || gridAttribute != null)
             {
                 compilationContext.RegisterOperationAction(operationContext =>
@@ -163,7 +163,7 @@ public sealed class ShaderLanguageLeakAnalyzer : DiagnosticAnalyzer
         }
 
         return string.Equals(assemblyName, "Aibou.Shaders", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(assemblyName, "Aibou.Rhi", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(assemblyName, "Aibou.RHI", StringComparison.OrdinalIgnoreCase)
             || string.Equals(assemblyName, "Aibou.Rendering", StringComparison.OrdinalIgnoreCase)
             || assemblyName.EndsWith(".D3D12", StringComparison.OrdinalIgnoreCase)
             || assemblyName.EndsWith(".Vulkan", StringComparison.OrdinalIgnoreCase)

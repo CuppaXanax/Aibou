@@ -359,8 +359,8 @@ namespace Aibou.Shaders.Generator
                 return Generic(ShaderTypeKind.Span, named);
             }
 
-            bool vfxAbi = named.ContainingAssembly?.Name == "Aibou.Vfx" &&
-                named.ToDisplayString() is "Aibou.Vfx.VfxPoint" or "Aibou.Vfx.VfxFrame" or "Aibou.Vfx.VfxGridFrame";
+            bool vfxAbi = named.ContainingAssembly?.Name == "Aibou.VFX" &&
+                named.ToDisplayString() is "Aibou.VFX.VFXPoint" or "Aibou.VFX.VFXFrame" or "Aibou.VFX.VFXGridFrame";
             if (named.TypeKind == TypeKind.Struct && !named.IsGenericType && named.SpecialType == SpecialType.None
                 && (named.DeclaringSyntaxReferences.Length > 0 || vfxAbi) && !named.IsRefLikeType)
             {

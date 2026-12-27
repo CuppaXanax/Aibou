@@ -40,7 +40,7 @@ public sealed class ShaderBoundaryAnalyzer : DiagnosticAnalyzer
     private const string GeneratedModule = "Aibou.Shaders.GeneratedShaderModule";
     private const string GeneratedArtifact = "Aibou.Shaders.GeneratedShaderArtifact";
     private const string ShaderBindingAttribute = "Aibou.Shaders.ShaderBindingAttribute";
-    private const string ShaderCompiler = "Aibou.Rhi.IShaderCompiler";
+    private const string ShaderCompiler = "Aibou.RHI.IShaderCompiler";
 
     private static readonly ImmutableHashSet<string> ArtifactProperties =
         ImmutableHashSet.Create(StringComparer.Ordinal, "Language", "Source", "LogicalPath", "Profile", "Bindings", "EntryIds");
@@ -49,9 +49,9 @@ public sealed class ShaderBoundaryAnalyzer : DiagnosticAnalyzer
         ImmutableHashSet.Create(
             StringComparer.Ordinal,
             "Aibou.Shaders.ShaderBindingEntry",
-            "Aibou.Rhi.RhiShaderBinding",
-            "Aibou.Rhi.RhiBindGroupLayoutEntry",
-            "Aibou.Rhi.RhiShaderLayout");
+            "Aibou.RHI.RHIShaderBinding",
+            "Aibou.RHI.RHIBindGroupLayoutEntry",
+            "Aibou.RHI.RHIShaderLayout");
 
     private static readonly ImmutableHashSet<string> VariantKeyTypes =
         ImmutableHashSet.Create(
@@ -281,10 +281,10 @@ public sealed class ShaderBoundaryAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        return assemblyName is "Aibou.Rhi" or "Aibou.Rendering" or "Aibou.Shaders" or
+        return assemblyName is "Aibou.RHI" or "Aibou.Rendering" or "Aibou.Shaders" or
                 "Aibou.Shaders.Cooker" or "Aibou.Shaders.Generator" or "Aibou.Drawing.Gpu" or
                 "Aibou.Production.Browser"
-            || assemblyName.StartsWith("Aibou.Rhi.", StringComparison.Ordinal)
+            || assemblyName.StartsWith("Aibou.RHI.", StringComparison.Ordinal)
             || assemblyName.EndsWith(".UnitTests", StringComparison.Ordinal)
             || assemblyName.EndsWith(".IntegrationTests", StringComparison.Ordinal)
             || assemblyName.EndsWith(".Tests", StringComparison.Ordinal);

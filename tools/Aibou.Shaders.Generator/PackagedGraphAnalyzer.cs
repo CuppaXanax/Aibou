@@ -33,7 +33,7 @@ namespace Aibou.Shaders.Generator
                 }
 
                 var library = start.Compilation.GetTypeByMetadataName("Aibou.Rendering.Shaders.ShaderLibrary");
-                var graph = start.Compilation.GetTypeByMetadataName("Aibou.Rhi.Shaders.Graph.ShaderGraph");
+                var graph = start.Compilation.GetTypeByMetadataName("Aibou.RHI.Shaders.Graph.ShaderGraph");
                 if (library is null || graph is null)
                 {
                     return;

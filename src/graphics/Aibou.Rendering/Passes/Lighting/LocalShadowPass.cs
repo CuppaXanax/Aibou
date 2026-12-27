@@ -1,6 +1,6 @@
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -36,26 +36,26 @@ internal sealed class LocalShadowPass(RendererOptions options, RenderScene scene
         }
 
         uint atlasSize = ClusterMath.NormalizeLocalShadowAtlasSize(options.LocalShadowAtlasSize);
-        var desc = new RhiTextureDesc(
+        var desc = new RHITextureDesc(
             atlasSize,
             atlasSize,
-            RhiFormat.D32_Float,
-            RhiTextureUsage.DepthStencil | RhiTextureUsage.ShaderResource |
-                (scene.CacheLocalShadows ? RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst : (RhiTextureUsage)0),
+            RHIFormat.D32_Float,
+            RHITextureUsage.DepthStencil | RHITextureUsage.ShaderResource |
+                (scene.CacheLocalShadows ? RHITextureUsage.CopySrc | RHITextureUsage.CopyDst : (RHITextureUsage)0),
             DebugName: "LocalShadowAtlas");
         _cacheAtlas = scene.CacheLocalShadows;
         if (_cacheAtlas)
         {
             (_localShadowAtlas, _previousLocalShadowAtlas) = builder.DeclareHistoryTexture("LocalShadowAtlas", desc);
             builder.CopyTexture(_previousLocalShadowAtlas, _localShadowAtlas);
-            builder.UseTexture(_previousLocalShadowAtlas, RhiResourceState.CopySource);
+            builder.UseTexture(_previousLocalShadowAtlas, RHIResourceState.CopySource);
         }
         else
         {
             _localShadowAtlas = builder.DeclareTransientTexture("LocalShadowAtlas", desc);
             _previousLocalShadowAtlas = RenderGraphResourceId.Invalid;
         }
-        builder.UseTexture(_localShadowAtlas, RhiResourceState.DepthWrite);
+        builder.UseTexture(_localShadowAtlas, RHIResourceState.DepthWrite);
     }
 
     /// <inheritdoc />
@@ -67,7 +67,7 @@ internal sealed class LocalShadowPass(RendererOptions options, RenderScene scene
         }
 
         var depth = ctx.GetTexture(_localShadowAtlas);
-        var previousDepth = _cacheAtlas ? ctx.GetTexture(_previousLocalShadowAtlas) : RhiTextureHandle.Invalid;
+        var previousDepth = _cacheAtlas ? ctx.GetTexture(_previousLocalShadowAtlas) : RHITextureHandle.Invalid;
         uint atlasSize = ClusterMath.NormalizeLocalShadowAtlasSize(options.LocalShadowAtlasSize);
         ctx.Renderer.Draws.ExecuteLocalShadowDraws(ctx, depth, previousDepth, atlasSize, _cacheAtlas);
     }

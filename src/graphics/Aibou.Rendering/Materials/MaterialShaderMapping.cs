@@ -1,8 +1,8 @@
 using Aibou.Content.Assets;
 using Aibou.Content.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering.Materials;
 
@@ -123,30 +123,30 @@ public readonly struct MaterialShaderMapping
             }
         }
 
-        RhiBlendMode blendMode = material.BlendMode switch
+        RHIBlendMode blendMode = material.BlendMode switch
         {
-            MaterialBlendMode.AlphaBlend => RhiBlendMode.AlphaBlend,
-            MaterialBlendMode.Additive => RhiBlendMode.Additive,
-            _ => RhiBlendMode.Opaque
+            MaterialBlendMode.AlphaBlend => RHIBlendMode.AlphaBlend,
+            MaterialBlendMode.Additive => RHIBlendMode.Additive,
+            _ => RHIBlendMode.Opaque
         };
-        RhiCullMode cullMode = material.CullMode switch
+        RHICullMode cullMode = material.CullMode switch
         {
-            MaterialCullMode.Back => RhiCullMode.Back,
-            MaterialCullMode.Front => RhiCullMode.Front,
-            MaterialCullMode.None => RhiCullMode.None,
-            _ => RhiCullMode.None
+            MaterialCullMode.Back => RHICullMode.Back,
+            MaterialCullMode.Front => RHICullMode.Front,
+            MaterialCullMode.None => RHICullMode.None,
+            _ => RHICullMode.None
         };
         if (domain is MaterialDomain.Decal or MaterialDomain.Volume or MaterialDomain.Canvas or MaterialDomain.Particle)
         {
-            cullMode = RhiCullMode.None;
-            if (blendMode == RhiBlendMode.Opaque)
+            cullMode = RHICullMode.None;
+            if (blendMode == RHIBlendMode.Opaque)
             {
-                blendMode = RhiBlendMode.AlphaBlend;
+                blendMode = RHIBlendMode.AlphaBlend;
             }
         }
-        RhiDepthMode depthMode = blendMode == RhiBlendMode.Opaque
-            ? RhiDepthMode.ReadWriteLessEqual
-            : RhiDepthMode.ReadOnlyLessEqual;
+        RHIDepthMode depthMode = blendMode == RHIBlendMode.Opaque
+            ? RHIDepthMode.ReadWriteLessEqual
+            : RHIDepthMode.ReadOnlyLessEqual;
 
         return new MaterialShaderMapping(
             features,

@@ -15,9 +15,9 @@ using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Surfaces;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
@@ -56,7 +56,7 @@ static partial class Program
         }
         if (args.Contains("--vulkan"))
         {
-            builder.UseVulkanRhi(o =>
+            builder.UseVulkanRHI(o =>
             {
                 o.InitialWidth = Width;
                 o.InitialHeight = Height;
@@ -64,7 +64,7 @@ static partial class Program
         }
         else
         {
-            builder.UseD3D12Rhi(o =>
+            builder.UseD3D12RHI(o =>
             {
                 o.InitialWidth = Width;
                 o.InitialHeight = Height;
@@ -83,14 +83,14 @@ static partial class Program
             })
             .AddRenderPass(sp =>
             {
-                var pass = new FacePass(sp.GetRequiredService<IRhiDevice>(), sp.GetRequiredService<IShaderCompiler>());
+                var pass = new FacePass(sp.GetRequiredService<IRHIDevice>(), sp.GetRequiredService<IShaderCompiler>());
                 facePipelines++;
                 return pass;
             })
             .AddUiOverlay().Build();
         host.Start();
         var services = host.Services;
-        var device = services.GetRequiredService<IRhiDevice>();
+        var device = services.GetRequiredService<IRHIDevice>();
         var platform = services.GetService<IPlatformSubsystem>();
         if (platform != null)
         {
@@ -139,7 +139,7 @@ static partial class Program
         }
     }
 
-    static void Capture(IAibouHost host, IRhiDevice device, Hud hud, Toy toy)
+    static void Capture(IAibouHost host, IRHIDevice device, Hud hud, Toy toy)
     {
         var test = new GameTestContext("ClayFace");
         var input = test.RawInput;

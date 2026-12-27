@@ -1,5 +1,5 @@
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI.Shaders.Graph;
 
 static void RegisterRuntimeGraph(ShaderLibrary library, ShaderGraph graph) =>
     library.RegisterShaderGraph(graph);

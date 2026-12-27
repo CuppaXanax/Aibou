@@ -7,9 +7,9 @@ using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.UnitTests;
 using Xunit;
 using static Aibou.IntegrationTests.MaterialShaderE2ETests;
@@ -49,11 +49,11 @@ public sealed class ShaderGraphE2ETests
     [Fact]
     public void BuiltInAndCustomGraphs_AllPassesAndFeatureCombos_CompileWithDxc()
     {
-        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        using var device = new D3D12RHIDevice(new D3D12RHIOptions
         {
             InitialWidth = 64,
             InitialHeight = 64,
-            AdapterPreference = RhiAdapterPreference.Software
+            AdapterPreference = RHIAdapterPreference.Software
         });
         var lib = new ShaderLibrary(device, new DxcShaderCompiler(), graphEmitter: new HlslGraphEmitter());
         ShaderAsset kitchenSink = lib.RegisterShaderGraph(ShaderGraphTestGraphs.BuildKitchenSink());

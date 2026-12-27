@@ -1,16 +1,16 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Drawing.Gpu;
 
 /// <summary>A drawing image backed by an RHI texture.</summary>
 public sealed class GpuDrawingImage : IDrawingImage
 {
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly bool _ownsTexture;
     private bool _disposed;
 
     /// <summary>Wraps a texture for drawing.</summary>
-    public GpuDrawingImage(IRhiDevice device, RhiTextureHandle texture, int width, int height, bool ownsTexture = false,
+    public GpuDrawingImage(IRHIDevice device, RHITextureHandle texture, int width, int height, bool ownsTexture = false,
         DrawingPixelFormat pixelFormat = DrawingPixelFormat.Rgba8Unorm, DrawingAlphaMode alphaMode = DrawingAlphaMode.Premultiplied)
     {
         ArgumentNullException.ThrowIfNull(device);
@@ -31,7 +31,7 @@ public sealed class GpuDrawingImage : IDrawingImage
     }
 
     /// <summary>Gets the underlying texture handle.</summary>
-    public RhiTextureHandle TextureHandle { get; }
+    public RHITextureHandle TextureHandle { get; }
     /// <summary>Gets whether this image destroys its texture on disposal.</summary>
     public bool OwnsTexture => _ownsTexture;
     /// <inheritdoc />

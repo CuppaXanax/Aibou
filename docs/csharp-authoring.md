@@ -14,10 +14,10 @@ have to be written twice?**
 | Task | Entry point | Execution |
 | --- | --- | --- |
 | Write a graphics or compute stage | `[AibouShader]` | Generated GPU program; ordinary math helpers can also run in C# |
-| Update one particle | `[AibouVfx]` | CPU delegate or GPU compute over particle slots |
+| Update one particle | `[AibouVFX]` | CPU delegate or GPU compute over particle slots |
 | Update one cell from its neighbors | `[AibouGrid]` | CPU or GPU over separate input and output grids |
-| Order stages and set controls | `VfxKernelStack`, `VfxGridKernelStack` | Host schedules CPU work or records GPU dispatches |
-| Configure smoke, ink, fire or ripples | `VfxFluidBuilder` | Host builds a recipe; GPU runs the visual solver |
+| Order stages and set controls | `VFXKernelStack`, `VFXGridKernelStack` | Host schedules CPU work or records GPU dispatches |
+| Configure smoke, ink, fire or ripples | `VFXFluidBuilder` | Host builds a recipe; GPU runs the visual solver |
 | Shape terrain and scatter plants | `TerrainRecipe` | Host builds tiles; a deformation provider drives wind |
 | Describe a shoreline | `WaterSurface` | Host builds tiles and samples waves; GPU displaces and shades them |
 
@@ -29,12 +29,12 @@ For example, move a field at a velocity supplied in cells per second:
 
 ```csharp
 using Aibou.Shaders;
-using Aibou.Vfx;
+using Aibou.VFX;
 
 [AibouGrid("DriftingMist")]
 internal static partial class DriftingMist
 {
-    private static Float4 Update(Int3 cell, VfxGridFrame frame)
+    private static Float4 Update(Int3 cell, VFXGridFrame frame)
     {
         Float3 here = new Float3((float)cell.x, (float)cell.y, (float)cell.z);
         return Sample(here - frame.Control0.xyz * frame.DeltaTime);
@@ -47,9 +47,9 @@ supplies the destination write, bounds check and bindings. Build the recipe
 once; the pipeline cache, grids and command list belong to the caller:
 
 ```csharp
-var mist = new VfxGridKernelStack()
+var mist = new VFXGridKernelStack()
     .Then(DriftingMist.Kernel)
-    .Then(VfxShaders.GridDiffusionKernel, substeps: 2, controls: static (step, _) =>
+    .Then(VFXShaders.GridDiffusionKernel, substeps: 2, controls: static (step, _) =>
     {
         step.Control0 = new Float4(0.4f, 0.01f, 0, 0); // diffusion and decay, not velocity
         return step;

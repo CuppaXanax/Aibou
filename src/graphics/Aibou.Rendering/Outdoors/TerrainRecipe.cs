@@ -1,7 +1,7 @@
 using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Assets;
-using Aibou.Rendering.Outdoors.Pcg;
+using Aibou.Rendering.Outdoors.PCG;
 
 namespace Aibou.Rendering.Outdoors;
 
@@ -43,7 +43,7 @@ public sealed class TerrainRecipe
     }
 
     /// <summary>Carves a smooth channel following a global river or road spline.</summary>
-    public TerrainRecipe CarveSpline(PcgSpline spline, float width, float depth, float bankFalloff = 0f)
+    public TerrainRecipe CarveSpline(PCGSpline spline, float width, float depth, float bankFalloff = 0f)
     {
         ArgumentNullException.ThrowIfNull(spline);
         if (!float.IsFinite(width) || width <= 0f)
@@ -87,7 +87,7 @@ public sealed class TerrainRecipe
     }
 
     /// <summary>Paints triangles whose shared biome weights meet a layer threshold.</summary>
-    public TerrainRecipe PaintBiome(AssetHandle<AibouMaterial> material, PcgLayerMask layers, float minimumWeight = 0.25f)
+    public TerrainRecipe PaintBiome(AssetHandle<AibouMaterial> material, PCGLayerMask layers, float minimumWeight = 0.25f)
     {
         CheckMaterial(material);
         if (!float.IsFinite(minimumWeight) || minimumWeight < 0f || minimumWeight > 1f)
@@ -103,32 +103,32 @@ public sealed class TerrainRecipe
     }
 
     /// <summary>Returns the combined weight for one or more biome layers at a terrain sample.</summary>
-    public float BiomeWeight(TerrainSample sample, PcgLayerMask layers)
+    public float BiomeWeight(TerrainSample sample, PCGLayerMask layers)
     {
         TerrainBiomeWeights weights = _biomes?.Invoke(sample) ??
             TerrainBiomeWeights.Evaluate(sample.Slope, sample.Height, 0.5f);
         float result = 0f;
-        if ((layers & (PcgLayerMask.Grass | PcgLayerMask.Road)) != 0)
+        if ((layers & (PCGLayerMask.Grass | PCGLayerMask.Road)) != 0)
         {
             result += weights.Grass;
         }
 
-        if ((layers & (PcgLayerMask.Tree | PcgLayerMask.Shrub)) != 0)
+        if ((layers & (PCGLayerMask.Tree | PCGLayerMask.Shrub)) != 0)
         {
             result += weights.Forest;
         }
 
-        if ((layers & PcgLayerMask.Rock) != 0)
+        if ((layers & PCGLayerMask.Rock) != 0)
         {
             result += weights.Rock;
         }
 
-        if ((layers & PcgLayerMask.Sand) != 0)
+        if ((layers & PCGLayerMask.Sand) != 0)
         {
             result += weights.Sand;
         }
 
-        if ((layers & (PcgLayerMask.Wetland | PcgLayerMask.River)) != 0)
+        if ((layers & (PCGLayerMask.Wetland | PCGLayerMask.River)) != 0)
         {
             result += weights.Wetland;
         }

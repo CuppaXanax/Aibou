@@ -11,10 +11,10 @@ using Aibou.Core.Memory;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Shaders.Graph;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Shaders.Graph;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Xunit;
@@ -28,28 +28,28 @@ public sealed class MaterialShaderTests
     public void ShaderPassSource_ResolvesLogicalPathsAndUsesRequiredFeaturesForLanguageAvailability()
     {
         var standard = new ShaderPassSource { LogicalPath = "Passes/ForwardMain" };
-        Assert.Equal("Hlsl/Passes/ForwardMain.hlsl", standard.ResolvePath(RhiShaderTarget.Hlsl6_6));
-        Assert.Equal("Wgsl/Passes/ForwardMain.wgsl", standard.ResolvePath(RhiShaderTarget.Wgsl));
-        Assert.True(standard.Supports(RhiShaderTarget.Hlsl6_6));
-        Assert.True(standard.Supports(RhiShaderTarget.Wgsl));
+        Assert.Equal("Hlsl/Passes/ForwardMain.hlsl", standard.ResolvePath(RHIShaderTarget.Hlsl6_6));
+        Assert.Equal("Wgsl/Passes/ForwardMain.wgsl", standard.ResolvePath(RHIShaderTarget.Wgsl));
+        Assert.True(standard.Supports(RHIShaderTarget.Hlsl6_6));
+        Assert.True(standard.Supports(RHIShaderTarget.Wgsl));
 
         var meshlet = new ShaderPassSource
         {
             LogicalPath = "Passes/MeshletForward",
             RequiredFeatures = ShaderFeature.MeshShaders
         };
-        Assert.True(meshlet.Supports(RhiShaderTarget.Hlsl6_6));
-        Assert.False(meshlet.Supports(new RhiShaderTarget(RhiShaderLanguage.Hlsl, "6_4")));
-        Assert.False(meshlet.Supports(RhiShaderTarget.Wgsl));
-        Assert.Throws<NotSupportedException>(() => meshlet.ResolvePath(RhiShaderTarget.Wgsl));
+        Assert.True(meshlet.Supports(RHIShaderTarget.Hlsl6_6));
+        Assert.False(meshlet.Supports(new RHIShaderTarget(RHIShaderLanguage.Hlsl, "6_4")));
+        Assert.False(meshlet.Supports(RHIShaderTarget.Wgsl));
+        Assert.Throws<NotSupportedException>(() => meshlet.ResolvePath(RHIShaderTarget.Wgsl));
         Assert.Throws<ArgumentException>(() =>
-            new ShaderPassSource { LogicalPath = "Passes/ForwardMain.hlsl" }.ResolvePath(RhiShaderTarget.Hlsl6_6));
+            new ShaderPassSource { LogicalPath = "Passes/ForwardMain.hlsl" }.ResolvePath(RHIShaderTarget.Hlsl6_6));
     }
 
     [Fact]
     public void MaterialPass_RejectsMissingDeviceFeatureBeforeReadingSources()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var library = new ShaderLibrary(device, new FakeShaderCompiler(), graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         ShaderAsset asset = library.FindByName(ShaderLibrary.StandardTemplateName)!;
         asset.AssignPass(ShaderPassId.ForwardMain, new ShaderPassSource
@@ -65,7 +65,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void ShaderArchive_ReplaysFlattenedWgslWithoutSourceOrFallback()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() });
         var capture = ShaderVariantArchive.Capture("wgsl", new PrecompiledWgslShaderCompiler());
         var source = new ShaderLibrary(device, capture, graphEmitter: new WgslGraphEmitter());
         var asset = source.FindByName(ShaderLibrary.StandardTemplateName)!;
@@ -86,7 +86,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void ShaderArchive_IsCanonicalAndSharesIdenticalStageModules()
     {
-        var vertex = new ShaderCompileRequest("UI", UiOverlayShaders.Requests(RhiShaderTarget.Wgsl)[0].Source, "UiVS", ShaderStage.Vertex,
+        var vertex = new ShaderCompileRequest("UI", UiOverlayShaders.Requests(RHIShaderTarget.Wgsl)[0].Source, "UiVS", ShaderStage.Vertex,
             new Dictionary<string, string> { ["B"] = "2", ["A"] = "1" });
         var pixel = vertex with { Stage = ShaderStage.Pixel, EntryPoint = "UiPS" };
         var first = ShaderVariantArchive.Capture("wgsl", new PrecompiledWgslShaderCompiler());
@@ -275,7 +275,7 @@ public sealed class MaterialShaderTests
     [InlineData(RetroTexturePolicy.Rgb555Stp1BitAlpha)]
     public void MaterialTexture_UploadsSevenQuantizedMips(RetroTexturePolicy policy)
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         using var content = new ContentManager(new ContentSystemOptions { RetroTexturePolicy = policy }, new MemoryBudgetTracker());
         var pixels = new byte[64 * 64 * 4];
         for (int p = 0; p < pixels.Length; p += 4)
@@ -316,7 +316,7 @@ public sealed class MaterialShaderTests
     [InlineData(RetroTexturePolicy.Rgb555Stp1BitAlphaNoMips)]
     public void Ps1Texture_AndSpriteAtlas_UploadOnlyBaseLevel(RetroTexturePolicy policy)
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         using var content = new ContentManager(new ContentSystemOptions { RetroTexturePolicy = policy }, new MemoryBudgetTracker());
         var texture = new AibouTexture { Width = 4, Height = 4, RgbaPixels = Enumerable.Repeat((byte)167, 64).ToArray() };
         var handle = content.RegisterTexture(texture);
@@ -330,7 +330,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void SpriteAtlas_DefaultsToOneMip_AndColorMipsAverageInLinearSpace()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
         var texture = content.RegisterTexture(new AibouTexture
         {
@@ -352,7 +352,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void LinearDataMips_AverageRawChannels_AndAlphaCoverageSurvivesReduction()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
         byte[] pixels = new byte[8 * 8 * 4];
         for (int i = 0; i < 64; i++)
@@ -377,21 +377,21 @@ public sealed class MaterialShaderTests
     [Fact]
     public void HairStencil_PreservesDoubleSidedPresetAndMaterialOpacity()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var lib = new ShaderLibrary(device, new FakeShaderCompiler(), graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var mat = new MaterialInstance(new MaterialTemplate("hair", lib.FindByName(ShaderLibrary.MToonTemplateName)!, ShadingModelId.MToon),
-            renderState: RenderStateKey.Create(RhiCullMode.None, RhiBlendMode.AlphaBlend,
-                RhiDepthMode.ReadWriteLessEqual, colorWrite: false));
+            renderState: RenderStateKey.Create(RHICullMode.None, RHIBlendMode.AlphaBlend,
+                RHIDepthMode.ReadWriteLessEqual, colorWrite: false));
         mat.Params.BaseColor.W = 0.75f;
         mat.ConfigureHairMask();
-        Assert.Equal(RhiCullMode.None, mat.RenderState.CullMode);
-        Assert.Equal(RhiBlendMode.AlphaBlend, mat.RenderState.BlendMode);
+        Assert.Equal(RHICullMode.None, mat.RenderState.CullMode);
+        Assert.Equal(RHIBlendMode.AlphaBlend, mat.RenderState.BlendMode);
         Assert.False(mat.RenderState.ColorWriteEnabled);
         Assert.Equal((byte)0x80, mat.RenderState.ToStencilDesc().WriteMask);
         Assert.Equal((byte)0x80, mat.StencilRef);
         mat.ConfigureEyesThroughHair(throughHairAlpha: 0.35f);
-        Assert.Equal(RhiCullMode.None, mat.RenderState.CullMode);
-        Assert.Equal(RhiBlendMode.AlphaBlend, mat.RenderState.BlendMode);
+        Assert.Equal(RHICullMode.None, mat.RenderState.CullMode);
+        Assert.Equal(RHIBlendMode.AlphaBlend, mat.RenderState.BlendMode);
         Assert.Equal((byte)0x80, mat.RenderState.ToStencilDesc().ReadMask);
         Assert.Equal(0.75f, mat.Params.BaseColor.W);
         Assert.Equal(0.35f, mat.ThroughHairAlpha);
@@ -399,62 +399,62 @@ public sealed class MaterialShaderTests
         Assert.Equal(0.15f, mat.MaxHairShadowDistance);
     }
 
-    internal sealed class CountingFakeRhiDevice : IRhiDevice
+    internal sealed class CountingFakeRHIDevice : IRHIDevice
     {
         private uint _nextPipeline = 1;
-        public RhiTextureDesc LastTextureDesc { get; private set; }
+        public RHITextureDesc LastTextureDesc { get; private set; }
         public List<(uint Width, uint Height, byte[] Pixels)> UploadedMips { get; } = [];
         public int GraphicsPipelineCreateCount { get; private set; }
         public int PipelineDestroyCount { get; private set; }
         public string BackendName => "Fake";
-        public RhiDeviceCapabilities Capabilities { get; } = new(
-            "Fake", 0, true, 6, 6, 3, 0, 0, true, false) { ShaderTarget = RhiShaderTarget.Hlsl6_6 };
+        public RHIDeviceCapabilities Capabilities { get; } = new(
+            "Fake", 0, true, 6, 6, 3, 0, 0, true, false) { ShaderTarget = RHIShaderTarget.Hlsl6_6 };
         public int PendingDeferredReleases => 0;
         public int FrameLatency => 2;
         public ulong CurrentFrameIndex => 0;
         public bool HasSwapChain => false;
-        public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
+        public RHIFormat BackBufferFormat => RHIFormat.R8G8B8A8_UNorm;
         public double LastGpuFrameTimeMs => 0.0;
         public double LastFrameFenceWaitMs => 0.0;
         public ulong LastFrameUploadBytes => 0;
         public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => ReadOnlySpan<GpuPassTiming>.Empty;
 
-        public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc) => new(1);
-        public void DestroyBuffer(RhiBufferHandle handle) { }
-        public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged { }
-        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
+        public RHIBufferHandle CreateBuffer(in RHIBufferDesc desc) => new(1);
+        public void DestroyBuffer(RHIBufferHandle handle) { }
+        public void UploadBufferData<T>(RHIBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged { }
+        public RHITextureHandle CreateTexture(in RHITextureDesc desc)
         {
             LastTextureDesc = desc;
             return new(1);
         }
-        public void DestroyTexture(RhiTextureHandle handle) { }
-        public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
-        public void UploadTextureRegion2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
-        public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
+        public void DestroyTexture(RHITextureHandle handle) { }
+        public void UploadTexture2D(RHITextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
+        public void UploadTextureRegion2D(RHITextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
+        public void UploadTextureMip(RHITextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel)
         {
             Assert.Equal((uint)UploadedMips.Count, mipLevel);
             UploadedMips.Add((width, height, rgbaPixels.ToArray()));
         }
-        public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
+        public RHIPipelineHandle CreateGraphicsPipeline(RHIGraphicsPipelineDesc desc)
         {
             GraphicsPipelineCreateCount++;
-            return new RhiPipelineHandle(_nextPipeline++);
+            return new RHIPipelineHandle(_nextPipeline++);
         }
-        public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc) => new(_nextPipeline++);
-        public void DestroyPipeline(RhiPipelineHandle handle) => PipelineDestroyCount++;
-        public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => new(0);
-        public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) => new(0);
-        public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) => new(0);
+        public RHIPipelineHandle CreateComputePipeline(RHIComputePipelineDesc desc) => new(_nextPipeline++);
+        public void DestroyPipeline(RHIPipelineHandle handle) => PipelineDestroyCount++;
+        public BindlessDescriptorIndex GetBindlessIndex(RHIBufferHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessIndex(RHITextureHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessUavIndex(RHITextureHandle handle) => new(0);
         public void BeginFrame() { }
         public void EndFrame() { }
         public void ConfigureSwapChain(nint windowHandle, uint width, uint height) { }
-        public IRhiCommandList AcquireCommandList(RhiQueueType queue = RhiQueueType.Graphics) => throw new NotSupportedException();
-        public void Submit(IRhiCommandList commandList) { }
+        public IRHICommandList AcquireCommandList(RHIQueueType queue = RHIQueueType.Graphics) => throw new NotSupportedException();
+        public void Submit(IRHICommandList commandList) { }
         public void Present(bool vsync = true) { }
         public void ResizeSwapChain(uint width, uint height) { }
         public void WaitIdle() { }
-        public RhiTextureHandle GetBackBufferTexture() => new(1);
-        public bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
+        public RHITextureHandle GetBackBufferTexture() => new(1);
+        public bool TryReadbackTexture2D(RHITextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
         {
             width = 0;
             height = 0;
@@ -504,7 +504,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void PipelineVariantKey_EqualityAndHash_NoBoxing()
     {
-        var state = RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual);
+        var state = RenderStateKey.Create(RHICullMode.Back, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual);
         var perm = new ShaderPermutationKey(ShaderFeatureFlags.Skinned | ShaderFeatureFlags.AlphaTest, ShadingModelId.Pbr);
         var keyA = new PipelineVariantKey(1, ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, state, perm);
         var keyB = new PipelineVariantKey(1, ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, state, perm);
@@ -665,7 +665,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void EightMaterialTexturesAndStencilFlags_AreAvailableWithoutChangingDefaults()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var lib = new ShaderLibrary(device, new FakeShaderCompiler(), graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var mat = new MaterialInstance(new MaterialTemplate("test", lib.FindByName(ShaderLibrary.MToonTemplateName)!, ShadingModelId.MToon));
         Assert.True(mat.ReceiveSsao);
@@ -688,14 +688,14 @@ public sealed class MaterialShaderTests
 
         for (int i = 0; i < 8; i++)
         {
-            mat.SetTexture((MaterialTextureSlot)i, new RhiTextureHandle((uint)i + 1), (uint)i + 10);
+            mat.SetTexture((MaterialTextureSlot)i, new RHITextureHandle((uint)i + 1), (uint)i + 10);
         }
 
         Assert.Equal(14u, mat.Params.RampTex);
         Assert.Equal(15u, mat.Params.IlmTex);
         Assert.Equal(16u, mat.Params.SdfFaceTex);
         Assert.Equal(17u, mat.Params.CustomTex0);
-        Assert.Equal(new RhiTextureHandle(8), mat.Custom0Texture);
+        Assert.Equal(new RHITextureHandle(8), mat.Custom0Texture);
 
         mat.ReceiveSsao = false;
         mat.HairAnisotropicHighlight = true;
@@ -718,12 +718,12 @@ public sealed class MaterialShaderTests
         Assert.Equal(0u, (uint)MaterialDrawFlags.IlmLayoutMask & mat.DrawFlags);
 
         RenderStateKey write = RenderStateKey.CreateStencilWrite(0x0F);
-        RenderStateKey test = RenderStateKey.CreateStencilTest(RhiCompareFunc.NotEqual, 0x0F);
+        RenderStateKey test = RenderStateKey.CreateStencilTest(RHICompareFunc.NotEqual, 0x0F);
         Assert.Equal((byte)0x0F, write.ToStencilDesc().WriteMask);
-        Assert.Equal(RhiStencilOp.Replace, write.ToStencilDesc().PassOp);
+        Assert.Equal(RHIStencilOp.Replace, write.ToStencilDesc().PassOp);
         Assert.Equal((byte)0x0F, test.ToStencilDesc().ReadMask);
-        Assert.Equal(RhiCompareFunc.NotEqual, test.ToStencilDesc().Compare);
-        Assert.NotEqual(test, RenderStateKey.CreateStencilTest(RhiCompareFunc.NotEqual, 0xF0));
+        Assert.Equal(RHICompareFunc.NotEqual, test.ToStencilDesc().Compare);
+        Assert.NotEqual(test, RenderStateKey.CreateStencilTest(RHICompareFunc.NotEqual, 0xF0));
     }
 
     [Fact]
@@ -753,7 +753,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void LegacyBridge_MapsShadingModelCutoffEmissive_PreservesCullNone()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var compiler = new FakeShaderCompiler();
         var shaderLib = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var registry = new MaterialRegistry(shaderLib);
@@ -763,7 +763,7 @@ public sealed class MaterialShaderTests
 
         MaterialInstance inst = registry.Resolve(new Aibou.Content.AssetHandle<AibouMaterial>(1), legacyPbr);
         Assert.Equal(ShadingModelId.Pbr, inst.Template.ShadingModel);
-        Assert.Equal(RhiCullMode.None, inst.RenderState.CullMode);
+        Assert.Equal(RHICullMode.None, inst.RenderState.CullMode);
         Assert.True((inst.Features & ShaderFeatureFlags.AlphaTest) != 0);
         Assert.True((inst.Features & ShaderFeatureFlags.Emissive) != 0);
 
@@ -775,13 +775,13 @@ public sealed class MaterialShaderTests
         };
         MaterialInstance unlitInst = registry.Resolve(new Aibou.Content.AssetHandle<AibouMaterial>(2), unlit);
         Assert.Equal(ShadingModelId.Unlit, unlitInst.Template.ShadingModel);
-        Assert.Equal(RhiCullMode.Back, unlitInst.RenderState.CullMode);
+        Assert.Equal(RHICullMode.Back, unlitInst.RenderState.CullMode);
     }
 
     [Fact]
     public void PipelineVariantCache_SecondLookupDoesNotCreate()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var compiler = new FakeShaderCompiler();
         var lib = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         ShaderAsset std = lib.FindByName(ShaderLibrary.StandardTemplateName)!;
@@ -790,11 +790,11 @@ public sealed class MaterialShaderTests
             std.Id,
             ShaderPassId.ForwardMain,
             PipelineVariantCache.TargetLayoutForwardMain,
-            RenderStateKey.Create(RhiCullMode.None, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual),
+            RenderStateKey.Create(RHICullMode.None, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual),
             ShaderPermutationKey.Normalize(ShaderFeatureFlags.None, ShadingModelId.Pbr, std.SupportedFeatures, ShaderPassId.ForwardMain));
 
-        RhiPipelineHandle first = lib.Pipelines.Get(in key);
-        RhiPipelineHandle second = lib.Pipelines.Get(in key);
+        RHIPipelineHandle first = lib.Pipelines.Get(in key);
+        RHIPipelineHandle second = lib.Pipelines.Get(in key);
 
         Assert.Equal(first, second);
         Assert.Equal(1, device.GraphicsPipelineCreateCount);
@@ -804,7 +804,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void PipelineVariantCache_SteadyStateLookup_ZeroAlloc()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var compiler = new FakeShaderCompiler();
         var lib = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         ShaderAsset std = lib.FindByName(ShaderLibrary.StandardTemplateName)!;
@@ -813,7 +813,7 @@ public sealed class MaterialShaderTests
             std.Id,
             ShaderPassId.ForwardMain,
             PipelineVariantCache.TargetLayoutForwardMain,
-            RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual),
+            RenderStateKey.Create(RHICullMode.Back, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual),
             ShaderPermutationKey.Normalize(ShaderFeatureFlags.Skinned, ShadingModelId.Pbr, std.SupportedFeatures, ShaderPassId.ForwardMain));
 
         _ = lib.Pipelines.Get(in key);
@@ -822,7 +822,7 @@ public sealed class MaterialShaderTests
         {
             for (int i = 0; i < 1000; i++)
             {
-                RhiPipelineHandle h = lib.Pipelines.Get(in key);
+                RHIPipelineHandle h = lib.Pipelines.Get(in key);
                 if (!h.IsValid)
                 {
                     throw new InvalidOperationException();
@@ -834,7 +834,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void MaterialInstance_SetScalar_ZeroAlloc()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var compiler = new FakeShaderCompiler();
         var lib = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var registry = new MaterialRegistry(lib);
@@ -859,7 +859,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void ReloadShaders_CompileFailure_KeepsOldPipelines()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var compiler = new FakeShaderCompiler();
         var lib = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         ShaderAsset std = lib.FindByName(ShaderLibrary.StandardTemplateName)!;
@@ -868,10 +868,10 @@ public sealed class MaterialShaderTests
             std.Id,
             ShaderPassId.ForwardMain,
             PipelineVariantCache.TargetLayoutForwardMain,
-            RenderStateKey.Create(RhiCullMode.None, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual),
+            RenderStateKey.Create(RHICullMode.None, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual),
             ShaderPermutationKey.Normalize(ShaderFeatureFlags.None, ShadingModelId.Pbr, std.SupportedFeatures, ShaderPassId.ForwardMain));
 
-        RhiPipelineHandle original = lib.Pipelines.Get(in key);
+        RHIPipelineHandle original = lib.Pipelines.Get(in key);
         compiler.FailNext = true;
 
         bool reloaded = lib.Pipelines.Reload();
@@ -884,17 +884,17 @@ public sealed class MaterialShaderTests
     [Fact]
     public void WebGpuDevice_MeshPipeline_ThrowsNotSupported_TierZero()
     {
-        using var webGpu = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
-        IRhiDevice rhi = webGpu;
+        using var webGpu = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() });
+        IRHIDevice rhi = webGpu;
         Assert.Equal(0, rhi.Capabilities.MeshShaderTier);
-        var desc = new RhiMeshPipelineDesc { MeshShaderBytecode = new byte[] { 1, 2, 3, 4 } };
+        var desc = new RHIMeshPipelineDesc { MeshShaderBytecode = new byte[] { 1, 2, 3, 4 } };
         Assert.Throws<NotSupportedException>(() => rhi.CreateMeshPipeline(desc));
     }
 
     [Fact]
     public void RegisterShaderGraph_MaterialTemplateExposesGraphParameters()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var lib = new ShaderLibrary(device, new FakeShaderCompiler(), graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var g = new ShaderGraphBuilder("Test/GraphParams");
         Expr<float> speed = g.Param("Speed", 0.75f);
@@ -979,7 +979,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void ShaderLibrary_IncludeBuiltInShadersFalse_And_RemoveBuiltIns_DisablesFallback()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() });
         var compiler = new PrecompiledWgslShaderCompiler();
 
         var stripped = new ShaderLibrary(device, compiler, extraProvider: null, includeBuiltInShaders: false, graphEmitter: new WgslGraphEmitter());
@@ -1012,7 +1012,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void ToonLighting_UsesDrawFlagBits12To13_AndDefaultsToLit()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var registry = new MaterialRegistry(new ShaderLibrary(device, new FakeShaderCompiler(),
             graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter()));
         MaterialInstance inst = registry.Resolve(new AssetHandle<AibouMaterial>(1),
@@ -1030,7 +1030,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void ToonSubsurfaceParameters_ApplyToInstance_WithoutConsumingCustomScalarSlots()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var registry = new MaterialRegistry(new ShaderLibrary(device, new FakeShaderCompiler(),
             graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter()));
         var material = new AibouMaterial { Name = "Fur", ShadingModel = MaterialShadingModel.MToon, ShaderTemplate = "Aibou/MToon" };
@@ -1057,7 +1057,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void OutlineMinPixelWidth_AppliesToInstanceClampedWithoutConsumingCustomScalarSlots()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var registry = new MaterialRegistry(new ShaderLibrary(device, new FakeShaderCompiler(),
             graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter()));
         var material = new AibouMaterial { Name = "Hair", ShadingModel = MaterialShadingModel.MToon, ShaderTemplate = "Aibou/MToon" };
@@ -1124,7 +1124,7 @@ public sealed class MaterialShaderTests
         Assert.Equal(source.AlphaCutoff, copy.AlphaCutoff);
         Assert.Equal(source.GetTexture(MaterialParameterNames.BaseColor).Id, copy.GetTexture(MaterialParameterNames.BaseColor).Id);
         Assert.Equal(source.GetVector(MaterialParameterNames.BaseColor), copy.GetVector(MaterialParameterNames.BaseColor));
-        Assert.Equal(RhiCullMode.None, derived.RenderState.CullMode);
+        Assert.Equal(RHICullMode.None, derived.RenderState.CullMode);
         Assert.True((derived.Features & ShaderFeatureFlags.AlphaTest) != 0);
 
         Assert.True(harness.Overrides.Clear(harness.AvatarA));
@@ -1287,7 +1287,7 @@ public sealed class MaterialShaderTests
     [Fact]
     public void SurfaceReload_UpdatesCompatibleDefaultsPreservesInstanceOverridesAndDestroysOldPipelines()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var compiler = new FakeShaderCompiler();
         var library = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var registry = new MaterialRegistry(library);
@@ -1319,7 +1319,7 @@ public sealed class MaterialShaderTests
             PipelineVariantCache.TargetLayoutOutline,
             default,
             default);
-        RhiPipelineHandle previousPipeline = library.Pipelines.Get(key);
+        RHIPipelineHandle previousPipeline = library.Pipelines.Get(key);
         int previousVersion = template.SurfaceLayoutVersion;
         Vector4 nextDefault = new(0.4f, 0.5f, 0.6f, 1f);
         (GeneratedShaderModule replacement, _) = CreateSurfaceModuleLike(
@@ -1345,14 +1345,14 @@ public sealed class MaterialShaderTests
     [Fact]
     public void SurfaceReload_CompilerFailureRetainsLastGoodStateAndCodeSinkIgnoresIdleChanges()
     {
-        using var device = new CountingFakeRhiDevice();
+        using var device = new CountingFakeRHIDevice();
         var compiler = new FakeShaderCompiler();
         var library = new ShaderLibrary(device, compiler, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var registry = new MaterialRegistry(library);
         (GeneratedShaderModule initial, ShaderSurfaceReference surface) = CreateSurfaceModule();
         MaterialTemplate template = registry.RegisterSurface(surface, initial);
         ShaderAsset shader = template.Shader;
-        string sourcePath = ShaderSourcePathResolver.Resolve("Game/Surface", RhiShaderTarget.Hlsl6_6);
+        string sourcePath = ShaderSourcePathResolver.Resolve("Game/Surface", RHIShaderTarget.Hlsl6_6);
         Assert.True(library.InMemorySources.TryReadSource(sourcePath, out string previousSource));
 
         PipelineVariantKey key = new(
@@ -1361,7 +1361,7 @@ public sealed class MaterialShaderTests
             PipelineVariantCache.TargetLayoutOutline,
             default,
             default);
-        RhiPipelineHandle previousPipeline = library.Pipelines.Get(key);
+        RHIPipelineHandle previousPipeline = library.Pipelines.Get(key);
         string? previousFingerprint = shader.HlslSurfaceFingerprint;
 
         (GeneratedShaderModule replacement, _) = CreateSurfaceModuleLike(
@@ -1441,11 +1441,11 @@ public sealed class MaterialShaderTests
 
         Assert.Equal("Surface", outline.LogicalPath);
         Assert.True(harness.Library.InMemorySources.TryReadSource(
-            outline.ResolvePath(RhiShaderTarget.Hlsl6_6),
+            outline.ResolvePath(RHIShaderTarget.Hlsl6_6),
             out string hlsl));
         Assert.Equal("hlsl source", hlsl);
         Assert.True(harness.Library.InMemorySources.TryReadSource(
-            outline.ResolvePath(RhiShaderTarget.Wgsl),
+            outline.ResolvePath(RHIShaderTarget.Wgsl),
             out string wgsl));
         Assert.Equal("wgsl source", wgsl);
     }
@@ -1477,7 +1477,7 @@ public sealed class MaterialShaderTests
 
     private sealed class ProfileHarness : IDisposable
     {
-        private readonly CountingFakeRhiDevice _device = new();
+        private readonly CountingFakeRHIDevice _device = new();
 
         public ProfileHarness()
         {

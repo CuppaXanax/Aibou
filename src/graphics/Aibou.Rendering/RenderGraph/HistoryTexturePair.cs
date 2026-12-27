@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.RenderGraph;
 
@@ -20,7 +20,7 @@ internal struct HistoryTexturePair
     /// <summary>
     /// Gets or sets the descriptor shared by both history slots.
     /// </summary>
-    public RhiTextureDesc Desc;
+    public RHITextureDesc Desc;
 
     /// <summary>
     /// Gets or sets the active slot index for the current frame (<c>0</c> or <c>1</c>).

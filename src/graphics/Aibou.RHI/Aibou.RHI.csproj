@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.RHI</AssemblyName>
+    <RootNamespace>Aibou.RHI</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <InternalsVisibleTo Include="Aibou.Rendering" />
+  </ItemGroup>
+</Project>

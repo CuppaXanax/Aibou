@@ -24,7 +24,7 @@ Aibou is a general-purpose, managed-first game engine written in modern C# and .
      |                                |
      v                                |
 +-------------------+                 |
-|     Aibou.Rhi     |                 |
+|     Aibou.RHI     |                 |
 | (Device, Queues,  |                 |
 |  Bindless, Shaders|                 |
 |  RT/Meshlet ABI)  |                 |
@@ -32,7 +32,7 @@ Aibou is a general-purpose, managed-first game engine written in modern C# and .
           ^                           |
           | (implements)              |
 +---------+---------+                 |
-|  Aibou.Rhi.D3D12  |                 |
+|  Aibou.RHI.D3D12  |                 |
 | (Direct3D 12 +    |                 |
 |  DXC Backend)     |                 |
 +---------+---------+                 |
@@ -69,9 +69,9 @@ Native Consumption Path (Same Engine Implementation):
 ## Layering Invariants
 
 1. **Zero circular dependencies.** `Aibou.Core` has no dependencies on rendering, content, or animation.
-2. **Backend isolation.** `Aibou.Rendering` depends only on `Aibou.Rhi` contracts, never on `Aibou.Rhi.D3D12`. Replacing D3D12 with Vulkan requires registering a different `IRhiDevice` implementation at host startup.
+2. **Backend isolation.** `Aibou.Rendering` depends only on `Aibou.RHI` contracts, never on `Aibou.RHI.D3D12`. Replacing D3D12 with Vulkan requires registering a different `IRHIDevice` implementation at host startup.
 
-3. **Animation independence.** `Aibou.Animation` has zero dependency on `Aibou.Rendering` or `Aibou.Rhi`. Rendering consumes evaluated bone palettes and morph weights exclusively through `IDeformationProvider` and `DeformationFrameData` (containing both current and previous frame poses for temporal motion vectors).
+3. **Animation independence.** `Aibou.Animation` has zero dependency on `Aibou.Rendering` or `Aibou.RHI`. Rendering consumes evaluated bone palettes and morph weights exclusively through `IDeformationProvider` and `DeformationFrameData` (containing both current and previous frame poses for temporal motion vectors).
    Use `IAnimationSystem.CreateMorphStream(pose, morphTargetCount)` for each primitive with its own morph indices. Assign the returned handle to the render instance and set its morph overrides before animation ticks. Streams occupy instance slots, share the parent's bone history and GPU palette, and keep independent current and previous weights. They do not inherit clip morph channels. Destroying the pose releases all its streams.
 4. **Source-to-runtime separation.** `Aibou.Content` isolates importers (`glTF 2.0`, `VRM 1.0`) from runtime representations (`AibouMesh`, `AibouMaterial`, `AibouSkeleton`, `AibouAnimationClip`). Runtime formats are binary-serializable (`.aiboubin`) and support offline cooking.
 
@@ -79,7 +79,7 @@ Material assets carry render state separately from case-insensitive `Scalars`, `
 5. **Unopinionated core, composable gameplay layers.** The core engine imposes no mandatory ECS, scene graph, node hierarchy, or editor; composable gameplay systems layer cleanly on top of `Aibou.Core`. Shared deformation contracts let rendering consume evaluated poses without depending on the animation runtime.
 6. **Single engine implementation.** `Aibou.Interop.Native` compiles the exact same managed engine assemblies with Native AOT into a shared library exposing COM-inspired vtables.
 
-Shader compilers are registered by their backend host extensions: `UseD3D12Rhi` supplies `DxcShaderCompiler`, and `UseWebGpuRhi` supplies `PrecompiledWgslShaderCompiler`. The rendering layer selects and passes the appropriate source in `ShaderCompileRequest.Source`; the WebGPU compiler only validates and UTF-8-encodes WGSL and does not resolve rendering assets. Shader graphs allocate texture parameters from a single eight-slot metadata table and walk a typed DAG before emitting HLSL and WGSL separately.
+Shader compilers are registered by their backend host extensions: `UseD3D12RHI` supplies `DxcShaderCompiler`, and `UseWebGpuRHI` supplies `PrecompiledWgslShaderCompiler`. The rendering layer selects and passes the appropriate source in `ShaderCompileRequest.Source`; the WebGPU compiler only validates and UTF-8-encodes WGSL and does not resolve rendering assets. Shader graphs allocate texture parameters from a single eight-slot metadata table and walk a typed DAG before emitting HLSL and WGSL separately.
 
 ## ECS queries and access declarations
 
@@ -110,7 +110,7 @@ Inspired by ASP.NET Core:
 
 ```csharp
 var host = AibouHost.CreateBuilder()
-    .UseD3D12Rhi(options => { options.EnableValidation = true; })
+    .UseD3D12RHI(options => { options.EnableValidation = true; })
     .AddContentSystem(options => { options.MemoryBudgetBytes = 512 * 1024 * 1024; })
     .AddAnimationSystem()
     .AddRenderer(options => { options.Strategy = RenderStrategy.ForwardPlus; })

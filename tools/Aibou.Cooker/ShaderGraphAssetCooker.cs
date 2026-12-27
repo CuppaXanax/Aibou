@@ -1,6 +1,6 @@
 using System.Text;
 using Aibou.Content.Cooking;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Cooker;
 

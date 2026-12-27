@@ -32,7 +32,7 @@ namespace Aibou.Shaders.Generator
                 static (ctx, ct) => Translate(ctx, ct));
 
             var particles = context.SyntaxProvider.ForAttributeWithMetadataName(
-                "Aibou.Vfx.AibouVfxAttribute",
+                "Aibou.VFX.AibouVFXAttribute",
                 static (node, _) => node is ClassDeclarationSyntax,
                 static (ctx, ct) => TranslateParticle(ctx, ct));
             context.RegisterSourceOutput(particles, static (spc, shader) =>
@@ -48,7 +48,7 @@ namespace Aibou.Shaders.Generator
             });
 
             var grids = context.SyntaxProvider.ForAttributeWithMetadataName(
-                "Aibou.Vfx.AibouGridAttribute",
+                "Aibou.VFX.AibouGridAttribute",
                 static (node, _) => node is ClassDeclarationSyntax,
                 static (ctx, ct) => TranslateGrid(ctx, ct));
             context.RegisterSourceOutput(grids, static (spc, shader) =>
@@ -134,23 +134,23 @@ namespace Aibou.Shaders.Generator
                 static class DispatchWrapper
                 {
                     [global::Aibou.Shaders.ConstantBuffer, global::Aibou.Shaders.ShaderBinding(0, 0)]
-                    private static global::Aibou.Vfx.VfxFrame VfxUniforms;
+                    private static global::Aibou.VFX.VFXFrame VFXUniforms;
                     [global::Aibou.Shaders.ShaderBinding(0, 1)]
-                    private static global::Aibou.Shaders.GpuRwStructuredBuffer<global::Aibou.Vfx.VfxPoint> VfxBuffer;
+                    private static global::Aibou.Shaders.GpuRwStructuredBuffer<global::Aibou.VFX.VFXPoint> VFXBuffer;
                     [global::Aibou.Shaders.ShaderEntry(global::Aibou.Shaders.ShaderStageKind.Compute)]
                     [global::Aibou.Shaders.NumThreads(64, 1, 1)]
-                    public static void VfxDispatch([global::Aibou.Shaders.SvDispatchThreadId] global::Aibou.Shaders.UInt3 threadId)
+                    public static void VFXDispatch([global::Aibou.Shaders.SvDispatchThreadId] global::Aibou.Shaders.UInt3 threadId)
                     {
                         uint slot = threadId.x;
-                        if (slot >= VfxUniforms.Count) { return; }
-                        global::Aibou.Vfx.VfxFrame inputFrame = default;
-                        inputFrame.Time = VfxUniforms.Time;
-                        inputFrame.DeltaTime = VfxUniforms.DeltaTime;
-                        inputFrame.Count = VfxUniforms.Count;
-                        inputFrame.Seed = VfxUniforms.Seed;
-                        inputFrame.Control0 = VfxUniforms.Control0;
-                        inputFrame.Control1 = VfxUniforms.Control1;
-                        VfxBuffer[slot] = Update(VfxBuffer[slot], inputFrame, slot);
+                        if (slot >= VFXUniforms.Count) { return; }
+                        global::Aibou.VFX.VFXFrame inputFrame = default;
+                        inputFrame.Time = VFXUniforms.Time;
+                        inputFrame.DeltaTime = VFXUniforms.DeltaTime;
+                        inputFrame.Count = VFXUniforms.Count;
+                        inputFrame.Seed = VFXUniforms.Seed;
+                        inputFrame.Control0 = VFXUniforms.Control0;
+                        inputFrame.Control1 = VFXUniforms.Control1;
+                        VFXBuffer[slot] = Update(VFXBuffer[slot], inputFrame, slot);
                     }
                 }
                 """)!;
@@ -160,18 +160,18 @@ namespace Aibou.Shaders.Generator
             var compilation = context.SemanticModel.Compilation.ReplaceSyntaxTree(tree, augmented);
             var node = (ClassDeclarationSyntax)augmented.GetRoot(ct).GetAnnotatedNodes(marker).Single();
             var type = compilation.GetSemanticModel(augmented).GetDeclaredSymbol(node, ct)!;
-            var attribute = type.GetAttributes().First(a => a.AttributeClass?.ToDisplayString() == "Aibou.Vfx.AibouVfxAttribute");
+            var attribute = type.GetAttributes().First(a => a.AttributeClass?.ToDisplayString() == "Aibou.VFX.AibouVFXAttribute");
             bool valid = type.GetMembers("Update").OfType<IMethodSymbol>().Any(m =>
                 m.IsStatic && !m.IsGenericMethod && !m.ReturnsByRef && !m.ReturnsByRefReadonly &&
-                m.ReturnType.ToDisplayString() == "Aibou.Vfx.VfxPoint" && m.Parameters.Length == 3 &&
+                m.ReturnType.ToDisplayString() == "Aibou.VFX.VFXPoint" && m.Parameters.Length == 3 &&
                 m.Parameters.All(p => p.RefKind == RefKind.None) &&
-                m.Parameters[0].Type.ToDisplayString() == "Aibou.Vfx.VfxPoint" &&
-                m.Parameters[1].Type.ToDisplayString() == "Aibou.Vfx.VfxFrame" &&
+                m.Parameters[0].Type.ToDisplayString() == "Aibou.VFX.VFXPoint" &&
+                m.Parameters[1].Type.ToDisplayString() == "Aibou.VFX.VFXFrame" &&
                 m.Parameters[2].Type.SpecialType == SpecialType.System_UInt32);
-            if (!valid || type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() is AibouShaderAttributeName or "Aibou.Vfx.AibouGridAttribute"))
+            if (!valid || type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() is AibouShaderAttributeName or "Aibou.VFX.AibouGridAttribute"))
             {
                 var diagnostic = DiagnosticInfo.Create("AIBOU001",
-                    "Use [AibouVfx] without [AibouShader] and declare static VfxPoint Update(VfxPoint particle, VfxFrame frame, uint slot)",
+                    "Use [AibouVFX] without [AibouShader] and declare static VFXPoint Update(VFXPoint particle, VFXFrame frame, uint slot)",
                     declaration.Identifier.GetLocation());
                 return new ShaderResult("", type.Name, "", "", 0, 0, null, null, null, null, "",
                     default, default, new EquatableArray<DiagnosticInfo>(ImmutableArray.Create(diagnostic)), false);
@@ -188,7 +188,7 @@ namespace Aibou.Shaders.Generator
                 static class DispatchWrapper
                 {
                     [global::Aibou.Shaders.ConstantBuffer, global::Aibou.Shaders.ShaderBinding(0, 0)]
-                    private static global::Aibou.Vfx.VfxGridFrame GridUniforms;
+                    private static global::Aibou.VFX.VFXGridFrame GridUniforms;
                     [global::Aibou.Shaders.ShaderBinding(0, 1)]
                     private static global::Aibou.Shaders.GpuStructuredBuffer<global::Aibou.Shaders.Float4> GridSource;
                     [global::Aibou.Shaders.ShaderBinding(0, 2, Register = 0)]
@@ -233,7 +233,7 @@ namespace Aibou.Shaders.Generator
                     public static void GridDispatch([global::Aibou.Shaders.SvDispatchThreadId] global::Aibou.Shaders.UInt3 threadId)
                     {
                         if (threadId.x >= GridUniforms.Width || threadId.y >= GridUniforms.Height || threadId.z >= GridUniforms.Depth) { return; }
-                        global::Aibou.Vfx.VfxGridFrame inputFrame = default;
+                        global::Aibou.VFX.VFXGridFrame inputFrame = default;
                         inputFrame.Width = GridUniforms.Width;
                         inputFrame.Height = GridUniforms.Height;
                         inputFrame.Depth = GridUniforms.Depth;
@@ -256,17 +256,17 @@ namespace Aibou.Shaders.Generator
             var compilation = context.SemanticModel.Compilation.ReplaceSyntaxTree(tree, augmented);
             var node = (ClassDeclarationSyntax)augmented.GetRoot(ct).GetAnnotatedNodes(marker).Single();
             var type = compilation.GetSemanticModel(augmented).GetDeclaredSymbol(node, ct)!;
-            var attribute = type.GetAttributes().First(a => a.AttributeClass?.ToDisplayString() == "Aibou.Vfx.AibouGridAttribute");
+            var attribute = type.GetAttributes().First(a => a.AttributeClass?.ToDisplayString() == "Aibou.VFX.AibouGridAttribute");
             bool valid = type.GetMembers("Update").OfType<IMethodSymbol>().Any(m =>
                 m.IsStatic && !m.IsGenericMethod && !m.ReturnsByRef && !m.ReturnsByRefReadonly &&
                 m.ReturnType.ToDisplayString() == "Aibou.Shaders.Float4" && m.Parameters.Length == 2 &&
                 m.Parameters.All(p => p.RefKind == RefKind.None) &&
                 m.Parameters[0].Type.ToDisplayString() == "Aibou.Shaders.Int3" &&
-                m.Parameters[1].Type.ToDisplayString() == "Aibou.Vfx.VfxGridFrame");
-            if (!valid || type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() is AibouShaderAttributeName or "Aibou.Vfx.AibouVfxAttribute"))
+                m.Parameters[1].Type.ToDisplayString() == "Aibou.VFX.VFXGridFrame");
+            if (!valid || type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() is AibouShaderAttributeName or "Aibou.VFX.AibouVFXAttribute"))
             {
                 var diagnostic = DiagnosticInfo.Create("AIBOU001",
-                    "Use [AibouGrid] without [AibouShader] or [AibouVfx] and declare static Float4 Update(Int3 cell, VfxGridFrame frame)",
+                    "Use [AibouGrid] without [AibouShader] or [AibouVFX] and declare static Float4 Update(Int3 cell, VFXGridFrame frame)",
                     declaration.Identifier.GetLocation());
                 return new ShaderResult("", type.Name, "", "", 0, 0, null, null, null, null, "",
                     default, default, new EquatableArray<DiagnosticInfo>(ImmutableArray.Create(diagnostic)), false);
@@ -367,7 +367,7 @@ namespace Aibou.Shaders.Generator
                 .Append("global::Aibou.Shaders.Contracts.ShaderContractCodec.Deserialize(__AibouShaderManifest);").AppendLine();
             sb.AppendLine();
             EmitTypedReferences(sb, shader, member);
-            if (shader.HasRhiBindings && !shader.BindingSetters.Items.IsEmpty)
+            if (shader.HasRHIBindings && !shader.BindingSetters.Items.IsEmpty)
             {
                 EmitBindingSetters(sb, shader.BindingSetters, member);
             }
@@ -380,14 +380,14 @@ namespace Aibou.Shaders.Generator
             if (kind == ShaderClassKind.Particle)
             {
                 sb.Append(member).AppendLine("/// <summary>CPU update and generated compute entry for this particle kernel.</summary>");
-                sb.Append(member).AppendLine("public static global::Aibou.Vfx.VfxKernel Kernel { get; } = new(Module, Pass, Update);");
+                sb.Append(member).AppendLine("public static global::Aibou.VFX.VFXKernel Kernel { get; } = new(Module, Pass, Update);");
             }
             else if (kind == ShaderClassKind.Grid)
             {
-                sb.Append(member).AppendLine("private static global::Aibou.Shaders.Float4 Read(int x, int y, int z) => global::Aibou.Vfx.VfxGridRuntime.Read(x, y, z);");
-                sb.Append(member).AppendLine("private static global::Aibou.Shaders.Float4 Sample(global::Aibou.Shaders.Float3 coord) => global::Aibou.Vfx.VfxGridRuntime.Sample(coord);");
+                sb.Append(member).AppendLine("private static global::Aibou.Shaders.Float4 Read(int x, int y, int z) => global::Aibou.VFX.VFXGridRuntime.Read(x, y, z);");
+                sb.Append(member).AppendLine("private static global::Aibou.Shaders.Float4 Sample(global::Aibou.Shaders.Float3 coord) => global::Aibou.VFX.VFXGridRuntime.Sample(coord);");
                 sb.Append(member).AppendLine("/// <summary>CPU update and generated compute entry for this grid kernel.</summary>");
-                sb.Append(member).AppendLine("public static global::Aibou.Vfx.VfxGridKernel Kernel { get; } = new(Module, Pass, Update);");
+                sb.Append(member).AppendLine("public static global::Aibou.VFX.VFXGridKernel Kernel { get; } = new(Module, Pass, Update);");
             }
             sb.Append(indent).AppendLine("}");
             if (shader.Namespace.Length > 0)
@@ -431,7 +431,7 @@ namespace Aibou.Shaders.Generator
                 {
                     case 0:
                         sb.Append(indent).Append("    ").Append(binding.IsPrivatePayload ? "private" : "public").Append(" static void Set").Append(name)
-                            .Append("(global::Aibou.Rhi.IRhiCommandList cmd, in ").Append(binding.Type).AppendLine(" value)");
+                            .Append("(global::Aibou.RHI.IRHICommandList cmd, in ").Append(binding.Type).AppendLine(" value)");
                         sb.Append(indent).AppendLine("    {");
                         sb.Append(indent).Append("        if (global::System.Runtime.CompilerServices.Unsafe.SizeOf<")
                             .Append(binding.Type).Append(">() != ").Append(binding.ByteSize)
@@ -444,19 +444,19 @@ namespace Aibou.Shaders.Generator
                         break;
                     case 1:
                         sb.Append(indent).Append("    public static void Set").Append(name)
-                            .Append("(global::Aibou.Rhi.IRhiCommandList cmd, global::Aibou.Rhi.RhiBufferHandle buffer, ulong offsetBytes = 0)")
+                            .Append("(global::Aibou.RHI.IRHICommandList cmd, global::Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0)")
                             .AppendLine();
                         sb.Append(indent).Append("        => cmd.SetShaderBuffer(").Append(binding.Group).Append("u, ")
-                            .Append(binding.Binding).Append("u, (global::Aibou.Rhi.RhiBindingKind)").Append(binding.RhiKind)
+                            .Append(binding.Binding).Append("u, (global::Aibou.RHI.RHIBindingKind)").Append(binding.RHIKind)
                             .AppendLine(", buffer, offsetBytes);");
                         break;
                     case 2:
                         sb.Append(indent).Append("    public static void Set").Append(name)
-                            .Append("(global::Aibou.Rhi.IRhiCommandList cmd, global::Aibou.Rhi.RhiTextureHandle texture)")
+                            .Append("(global::Aibou.RHI.IRHICommandList cmd, global::Aibou.RHI.RHITextureHandle texture)")
                             .AppendLine();
                         sb.Append(indent).Append("        => cmd.SetShaderTexture(").Append(binding.Group).Append("u, ")
                             .Append(binding.Binding).Append("u, texture");
-                        if (binding.RhiKind == 7)
+                        if (binding.RHIKind == 7)
                         {
                             sb.Append(", writable: true");
                         }
@@ -465,7 +465,7 @@ namespace Aibou.Shaders.Generator
                         break;
                     case 3:
                         sb.Append(indent).Append("    public static void Set").Append(name)
-                            .Append("(global::Aibou.Rhi.IRhiCommandList cmd, global::Aibou.Rhi.RhiBindingSamplerType sampler)")
+                            .Append("(global::Aibou.RHI.IRHICommandList cmd, global::Aibou.RHI.RHIBindingSamplerType sampler)")
                             .AppendLine();
                         sb.Append(indent).Append("        => cmd.SetShaderSampler(").Append(binding.Group).Append("u, ")
                             .Append(binding.Binding).AppendLine("u, sampler);");

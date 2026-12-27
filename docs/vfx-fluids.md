@@ -1,34 +1,34 @@
-# GPU Visual Fluids in C# (`Aibou.Vfx`)
+# GPU Visual Fluids in C# (`Aibou.VFX`)
 
-`GpuVfxFluid` provides purely visual GPU-resident fluid effects authored fluently in C#
-and executed with `[AibouShader]` compute shaders over double-buffered `GpuVfxGrid` storage.
+`GpuVFXFluid` provides purely visual GPU-resident fluid effects authored fluently in C#
+and executed with `[AibouShader]` compute shaders over double-buffered `GpuVFXGrid` storage.
 It supports four visual fluid presets — **Smoke**, **Ink**, **Fire**, and **Ripples** — with
 zero per-step managed allocations and no gameplay physics coupling.
 
 ## Scope and Layering
 
-- Lives strictly in `Aibou.Vfx` (`Aibou.Core`, `Aibou.Animation`, `Aibou.Shaders`, `Aibou.Rhi`).
+- Lives strictly in `Aibou.VFX` (`Aibou.Core`, `Aibou.Animation`, `Aibou.Shaders`, `Aibou.RHI`).
 - Visual effects only: no rigid-body interaction, buoyancy forces on gameplay entities, or
   physics world coupling.
-- Caller owns all compiled RHI compute/graphics pipelines (`VfxFluidPipelines`) and frame
-  recording, matching `GpuParticlePool` and `VfxKernelStack`.
-- Built directly on `GpuVfxGrid` (`Float4` cells, X fastest: `x + width * (y + height * z)`).
+- Caller owns all compiled RHI compute/graphics pipelines (`VFXFluidPipelines`) and frame
+  recording, matching `GpuParticlePool` and `VFXKernelStack`.
+- Built directly on `GpuVFXGrid` (`Float4` cells, X fastest: `x + width * (y + height * z)`).
 
 ## Fluent C# Authoring
 
-Build an immutable `VfxFluidDescriptor` once with `VfxFluidBuilder`:
+Build an immutable `VFXFluidDescriptor` once with `VFXFluidBuilder`:
 
 ```csharp
 using System.Numerics;
-using Aibou.Vfx;
+using Aibou.VFX;
 
 // Buoyant rising smoke with open-top outflow:
-var smokeDesc = VfxFluidBuilder.Smoke(128, 128)
-    .Boundary(VfxFluidBoundary.OpenTop)
+var smokeDesc = VFXFluidBuilder.Smoke(128, 128)
+    .Boundary(VFXFluidBoundary.OpenTop)
     .Buoyancy(thermalLift: 24f, gravity: 1f)
     .Vorticity(2.0f)
     .PressureIterations(24)
-    .Emit(VfxFluidEmitter.SmokeNozzle(
+    .Emit(VFXFluidEmitter.SmokeNozzle(
         new Vector3(0.5f, 0.12f, 0.5f),
         radius: 0.065f,
         velocity: new Vector3(4f, 45f, 0f),
@@ -38,21 +38,21 @@ var smokeDesc = VfxFluidBuilder.Smoke(128, 128)
     .Build();
 
 // Colliding cyan and magenta ink jets in a closed tank:
-var inkDesc = VfxFluidBuilder.Ink(128, 128)
-    .Boundary(VfxFluidBoundary.Closed)
+var inkDesc = VFXFluidBuilder.Ink(128, 128)
+    .Boundary(VFXFluidBoundary.Closed)
     .Vorticity(2.8f)
-    .Emit(VfxFluidEmitter.InkJet(new Vector3(0.22f, 0.44f, 0.5f), 0.055f, new Vector3(55f, 12f, 0f), new Vector3(0.05f, 0.92f, 1f)))
-    .Emit(VfxFluidEmitter.InkJet(new Vector3(0.78f, 0.56f, 0.5f), 0.055f, new Vector3(-55f, -12f, 0f), new Vector3(1f, 0.12f, 0.65f)))
+    .Emit(VFXFluidEmitter.InkJet(new Vector3(0.22f, 0.44f, 0.5f), 0.055f, new Vector3(55f, 12f, 0f), new Vector3(0.05f, 0.92f, 1f)))
+    .Emit(VFXFluidEmitter.InkJet(new Vector3(0.78f, 0.56f, 0.5f), 0.055f, new Vector3(-55f, -12f, 0f), new Vector3(1f, 0.12f, 0.65f)))
     .Build();
 
 // Combusting fire plume with fuel -> heat + rising smoke:
-var fireDesc = VfxFluidBuilder.Fire(128, 128)
+var fireDesc = VFXFluidBuilder.Fire(128, 128)
     .Combustion(burnRate: 2.5f, ignitionTemperature: 0.2f, smokeYield: 0.85f, coolingRate: 1.2f)
-    .Emit(VfxFluidEmitter.FireBurner(new Vector3(0.5f, 0.10f, 0.5f), 0.075f, new Vector3(0f, 40f, 0f)))
+    .Emit(VFXFluidEmitter.FireBurner(new Vector3(0.5f, 0.10f, 0.5f), 0.075f, new Vector3(0f, 40f, 0f)))
     .Build();
 
 // 2D damped surface ripples (no pressure solve needed):
-var ripplesDesc = VfxFluidBuilder.Ripples(128, 128)
+var ripplesDesc = VFXFluidBuilder.Ripples(128, 128)
     .Wave(speed: 36f, damping: 0.992f)
     .Build();
 ```
@@ -61,20 +61,20 @@ var ripplesDesc = VfxFluidBuilder.Ripples(128, 128)
 
 ### Incompressible Eulerian Fluids (Smoke, Ink, Fire)
 
-Allocates three double-buffered `GpuVfxGrid` grids (`Field`, `Velocity`, `Pressure`) supporting
+Allocates three double-buffered `GpuVFXGrid` grids (`Field`, `Velocity`, `Pressure`) supporting
 both 2D (`Depth == 1`) and 3D (`Depth > 1`):
 
-1. **Splat (`VfxFluidShaders.Splat`)**: Injects authored continuous emitters and queued one-shot
+1. **Splat (`VFXFluidShaders.Splat`)**: Injects authored continuous emitters and queued one-shot
    impulses (`AddImpulse`) as smooth Gaussians.
-2. **Velocity Advection (`VfxFluidShaders.AdvectVelocity`)**: Semi-Lagrangian backtrace with
+2. **Velocity Advection (`VFXFluidShaders.AdvectVelocity`)**: Semi-Lagrangian backtrace with
    velocity dissipation, thermal buoyancy / gravity, ambient wind, and vorticity confinement.
-3. **Divergence (`VfxFluidShaders.Divergence`)**: Central-difference velocity divergence with
+3. **Divergence (`VFXFluidShaders.Divergence`)**: Central-difference velocity divergence with
    pressure warm-start stored in `Pressure` (`X = pressure`, `Y = divergence`).
-4. **Pressure Jacobi (`VfxFluidShaders.PressureJacobi`)**: Iterative Poisson relaxation
+4. **Pressure Jacobi (`VFXFluidShaders.PressureJacobi`)**: Iterative Poisson relaxation
    (`PressureIterations` passes) with Neumann solid walls and Dirichlet `p = 0` on open edges.
-5. **Projection (`VfxFluidShaders.Project`)**: Subtracts the pressure gradient and enforces
+5. **Projection (`VFXFluidShaders.Project`)**: Subtracts the pressure gradient and enforces
    no-penetration solid wall boundaries.
-6. **Field Advection (`VfxFluidShaders.AdvectField`)**: Semi-Lagrangian advection of visual
+6. **Field Advection (`VFXFluidShaders.AdvectField`)**: Semi-Lagrangian advection of visual
    channels with per-kind dissipation and fire combustion/radiative cooling.
 
 Field channel packing (`Float4`):
@@ -86,20 +86,20 @@ Field channel packing (`Float4`):
 | `Fire` | Fuel | Temperature | Smoke / soot | Ember glow |
 | `Ripples` | Height `h(t)` | Previous `h(t-dt)` | Slope `dh/dx` | Slope `dh/dy` |
 
-### 2D Surface Ripples (`VfxFluidKind.Ripples`)
+### 2D Surface Ripples (`VFXFluidKind.Ripples`)
 
-Uses a single 2D `GpuVfxGrid` (`Field`, `Depth == 1`) with an 8-neighbor isotropic damped wave
-equation (`VfxFluidShaders.RippleStep`) and CFL clamping (`c^2 * dt^2 <= 0.45`) for unconditional
+Uses a single 2D `GpuVFXGrid` (`Field`, `Depth == 1`) with an 8-neighbor isotropic damped wave
+equation (`VFXFluidShaders.RippleStep`) and CFL clamping (`c^2 * dt^2 <= 0.45`) for unconditional
 stability. No velocity or pressure grids are allocated.
 
 ## Recording & Visualization
 
 Compile caller-owned pipelines once per device using `ShaderPipelineFactory.CreateCompute` /
-`CreateGraphics` with `VfxFluidShaders`:
+`CreateGraphics` with `VFXFluidShaders`:
 
 ```csharp
-using var fluid = new GpuVfxFluid(device, ripplesDesc);
-fluid.AddImpulse(VfxFluidEmitter.RippleDrop(new Vector2(0.5f, 0.5f), radius: 0.04f, amplitude: 1.2f));
+using var fluid = new GpuVFXFluid(device, ripplesDesc);
+fluid.AddImpulse(VFXFluidEmitter.RippleDrop(new Vector2(0.5f, 0.5f), radius: 0.04f, amplitude: 1.2f));
 
 // Per frame, on a graphics command list before binding render targets:
 fluid.Step(cmd, in pipelines);
@@ -108,9 +108,9 @@ fluid.Step(cmd, in pipelines);
 fluid.Draw(cmd, pipelines.Display, sliceZ: 0);
 ```
 
-`GpuVfxFluid.Step` wraps every compute pass in `GpuVfxGrid.BeginWrite(cmd)` / `EndWrite(cmd)`,
+`GpuVFXFluid.Step` wraps every compute pass in `GpuVFXGrid.BeginWrite(cmd)` / `EndWrite(cmd)`,
 leaving `Field.Current`, `Velocity.Current`, and `Pressure.Current` in
-`RhiResourceState.ShaderResource` for immediate sampling by `Draw` or custom renderers.
+`RHIResourceState.ShaderResource` for immediate sampling by `Draw` or custom renderers.
 
 ### World-space 3D volume rendering
 
@@ -119,19 +119,19 @@ bounding box. The volume path samples the 3D field, applies Beer-Lambert extinct
 directional sun scattering with a one-tap directional self-shadow, and fire emission.
 When the render graph provides `NormalDepth`, the raymarch is terminated softly at
 opaque scene geometry. 2D fluids and slice inspection continue to use `Display` and
-`GpuVfxFluid.Draw`.
+`GpuVFXFluid.Draw`.
 
 ```csharp
 var volumePipeline = ShaderPipelineFactory.CreateGraphics(device, compiler,
-    VfxFluidShaders.Volume, VfxFluidShaders.VolumePass, state => state with
+    VFXFluidShaders.Volume, VFXFluidShaders.VolumePass, state => state with
     {
-        ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-        DepthMode = RhiDepthMode.ReadOnlyLessEqual,
-        CullMode = RhiCullMode.None,
-        BlendMode = RhiBlendMode.PremultipliedAlpha
+        ColorTargetFormats = [RHIFormat.R16G16B16A16_Float],
+        DepthMode = RHIDepthMode.ReadOnlyLessEqual,
+        CullMode = RHICullMode.None,
+        BlendMode = RHIBlendMode.PremultipliedAlpha
     });
 
-var pipelines = new VfxFluidPipelines
+var pipelines = new VFXFluidPipelines
 {
     Splat = splat, AdvectVelocity = advectVelocity, Divergence = divergence,
     PressureJacobi = pressure, Project = project, AdvectField = advectField,
@@ -144,13 +144,13 @@ pass.AddFluidVolume(fluid, pipelines,
 ```
 
 The bounds must be finite with positive extent on each axis, and raymarch steps
-must be between 8 and 128. `GpuVfxFluid.DrawVolume` exposes the same rendering
+must be between 8 and 128. `GpuVFXFluid.DrawVolume` exposes the same rendering
 path for callers managing their own command recording. Pipeline handles remain
-caller-owned unless wrapped in a `GpuVfxEffect` configured to own them.
+caller-owned unless wrapped in a `GpuVFXEffect` configured to own them.
 
 ## Verification & Creative Captures
 
-- **Offline unit tests** (`tests/Aibou.UnitTests/VfxFluidTests.cs`): fluent presets, validation,
+- **Offline unit tests** (`tests/Aibou.UnitTests/VFXFluidTests.cs`): fluent presets, validation,
   shared pipeline lifetime, material factor extraction, volume bounds/step validation,
   command-list barrier/dispatch ordering, zero-allocation stepping, and offline DXIL + SPIR-V
   compilation of the `[AibouShader]` modules.

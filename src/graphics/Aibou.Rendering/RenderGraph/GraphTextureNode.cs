@@ -1,13 +1,13 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.RenderGraph;
 
 internal struct GraphTextureNode
 {
     public string Name;
-    public RhiTextureHandle Handle;
-    public RhiTextureDesc Desc;
-    public RhiResourceState CurrentState;
+    public RHITextureHandle Handle;
+    public RHITextureDesc Desc;
+    public RHIResourceState CurrentState;
     public bool IsExternal;
     public int ViewIndex;
     public RenderGraphTextureKey? HistoryKey;

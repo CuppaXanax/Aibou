@@ -5,7 +5,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Math;
 using Aibou.Rendering;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace PackagedSdkReplay;
 
@@ -147,7 +147,7 @@ public static class StandardScene
         if (!passes.Contains("MainGeometryPass", StringComparer.Ordinal))
         {
             throw new InvalidOperationException(
-                $"Standard acceptance rejected: MainGeometryPass is unavailable on {renderer.RhiDevice.BackendName}.");
+                $"Standard acceptance rejected: MainGeometryPass is unavailable on {renderer.RHIDevice.BackendName}.");
         }
         string[] rayPasses = passes
             .Where(static pass => pass.Contains("RayTraced", StringComparison.OrdinalIgnoreCase))
@@ -165,7 +165,7 @@ public static class StandardScene
             writer.WriteString("sceneId", SceneId);
             writer.WriteNumber("width", Width);
             writer.WriteNumber("height", Height);
-            writer.WriteString("backend", renderer.RhiDevice.BackendName);
+            writer.WriteString("backend", renderer.RHIDevice.BackendName);
             writer.WriteString("shaderFormat", archive.Format);
             writer.WriteBoolean("packagedArchive", archive.IsPackaged);
             writer.WriteNumber("archiveBytes", archiveBytes);

@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -10,8 +10,8 @@ internal sealed class LightProfileGpuBuffer : IDisposable
     internal const int SamplesPerProfile = BakeWidth * BakeHeight;
     private const int MaxProfileSlots = 2048;
 
-    private readonly IRhiDevice _device;
-    private readonly RhiBufferHandle[] _buffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly IRHIDevice _device;
+    private readonly RHIBufferHandle[] _buffers = new RHIBufferHandle[RendererResourceSet.FrameSlotCount];
     private readonly int[] _capacities = new int[RendererResourceSet.FrameSlotCount];
     private readonly long[][] _uploadedVersions = CreateUploadedVersions();
     private readonly Dictionary<LightProfile, int> _profileSlots = new();
@@ -24,19 +24,19 @@ internal sealed class LightProfileGpuBuffer : IDisposable
     private int _nextSlot;
     private bool _framePrepared;
 
-    internal LightProfileGpuBuffer(IRhiDevice device)
+    internal LightProfileGpuBuffer(IRHIDevice device)
     {
         _device = device;
         _activeProfiles.EnsureCapacity(MaxProfileSlots);
         _profileSlots.EnsureCapacity(MaxProfileSlots);
     }
 
-    internal RhiBufferHandle GetBuffer(int frameSlot) => _buffers[frameSlot];
+    internal RHIBufferHandle GetBuffer(int frameSlot) => _buffers[frameSlot];
 
     internal void BeginFrame() => _framePrepared = false;
 
     /// <summary>Assigns stable 1-based sample offsets and uploads newly registered profiles for this frame slot.</summary>
-    internal RhiBufferHandle PrepareFrame(int frameSlot, RenderScene scene, Span<LocalLightGpuData> lights)
+    internal RHIBufferHandle PrepareFrame(int frameSlot, RenderScene scene, Span<LocalLightGpuData> lights)
     {
         if (!_framePrepared)
         {
@@ -287,10 +287,10 @@ internal sealed class LightProfileGpuBuffer : IDisposable
         }
 
         int capacity = System.Math.Max(requiredSamples, System.Math.Max(SamplesPerProfile, _capacities[frameSlot] * 2));
-        RhiBufferHandle buffer = _device.CreateBuffer(new RhiBufferDesc(
+        RHIBufferHandle buffer = _device.CreateBuffer(new RHIBufferDesc(
             (ulong)capacity * sizeof(float),
-            RhiBufferUsage.ShaderResource,
-            RhiHeapType.Upload,
+            RHIBufferUsage.ShaderResource,
+            RHIHeapType.Upload,
             StructureStrideBytes: sizeof(float),
             DebugName: $"LightProfiles_{frameSlot}"));
         if (_buffers[frameSlot].IsValid)

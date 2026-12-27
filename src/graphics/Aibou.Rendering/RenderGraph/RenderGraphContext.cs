@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.RenderGraph;
 
@@ -6,9 +6,9 @@ namespace Aibou.Rendering.RenderGraph;
 public sealed class RenderGraphContext
 {
     /// <summary>Gets or sets the device.</summary>
-    public IRhiDevice Device { get; internal set; } = null!;
+    public IRHIDevice Device { get; internal set; } = null!;
     /// <summary>Gets or sets the command list.</summary>
-    public IRhiCommandList CommandList { get; internal set; } = null!;
+    public IRHICommandList CommandList { get; internal set; } = null!;
     /// <summary>Gets or sets the scene.</summary>
     public RenderScene Scene { get; internal set; } = null!;
     /// <summary>Gets or sets the renderer.</summary>
@@ -39,8 +39,8 @@ public sealed class RenderGraphContext
     private RenderGraph _graph = null!;
     internal void BindGraph(RenderGraph graph) => _graph = graph;
     /// <summary>Gets the device texture handle for a graph resource declared or imported into this graph.</summary>
-    public RhiTextureHandle GetTexture(RenderGraphResourceId id) => _graph.GetTextureHandle(id);
+    public RHITextureHandle GetTexture(RenderGraphResourceId id) => _graph.GetTextureHandle(id);
     /// <summary>Gets a named graph texture from a specific screen-view scope.</summary>
-    internal RhiTextureHandle GetTexture(string name, int viewIndex) =>
+    internal RHITextureHandle GetTexture(string name, int viewIndex) =>
         _graph.GetTextureHandle(_graph.FindTexture(name, viewIndex));
 }

@@ -8,8 +8,8 @@ using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 
 namespace Aibou.Samples.VirtualGeometry;
 
@@ -23,13 +23,13 @@ internal static class Program
     {
         int frameCount = ParseFrames(args);
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(options =>
+            .UseD3D12RHI(options =>
             {
                 options.InitialWidth = Width;
                 options.InitialHeight = Height;
                 options.AdapterPreference = args.Contains("--software")
-                    ? RhiAdapterPreference.Software
-                    : RhiAdapterPreference.Default;
+                    ? RHIAdapterPreference.Software
+                    : RHIAdapterPreference.Default;
             })
             .AddContentSystem()
             .AddStandard3DRenderer(options =>
@@ -44,7 +44,7 @@ internal static class Program
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<ContentManager>();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
         renderer.Scene.Camera.Position = new Vector3(0f, 2.5f, 5f);
         renderer.Scene.Camera.Target = Vector3.Zero;
         renderer.Scene.SunLight = new DirectionalLight

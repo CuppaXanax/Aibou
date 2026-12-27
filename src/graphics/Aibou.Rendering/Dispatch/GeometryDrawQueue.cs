@@ -6,9 +6,9 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering.Dispatch;
 
@@ -24,7 +24,7 @@ internal sealed class GeometryDrawQueue
         : base(renderer, options, content, frameUploader, encoder)
     {
         _gpuVisibility = new GpuSceneVisibility(
-            renderer.RhiDevice, renderer.EffectiveCapabilities,
+            renderer.RHIDevice, renderer.EffectiveCapabilities,
             checked(options.MaxSceneInstances * RenderScene.MaxViews), options.RenderWidth, options.RenderHeight,
             options.EnableDepthPrePass && !options.ForceDepthOnlyBaselineForTests, options.EnableGpuSceneVisibilityReadback);
         _batchBoundsScratch = _gpuVisibility.IsEnabled ? new Vector4[options.MaxSceneInstances] : Array.Empty<Vector4>();
@@ -44,11 +44,11 @@ internal sealed class GeometryDrawQueue
     private int _pendingDirectDrawCount;
     private readonly ulong[] _preparedViewCbOffsets = new ulong[RenderScene.MaxViews];
     private readonly ulong[] _preparedViewLightingOffsets = new ulong[RenderScene.MaxViews];
-    private RhiBufferHandle _preparedVisibilityArguments;
+    private RHIBufferHandle _preparedVisibilityArguments;
 
     private struct PendingVisibilityBatch
     {
-        public RhiPipelineHandle Pipeline;
+        public RHIPipelineHandle Pipeline;
         public MaterialInstance Material;
         public GpuMeshRecord Mesh;
         public uint IndexStart;
@@ -69,9 +69,9 @@ internal sealed class GeometryDrawQueue
         public DrawGpuParams Draw;
         public DrawRootConstants Fallback;
         public GpuMeshRecord Mesh;
-        public RhiPipelineHandle Pipeline;
-        public RhiTextureHandle BoundTexture;
-        public RhiBufferHandle VertexBuffer;
+        public RHIPipelineHandle Pipeline;
+        public RHITextureHandle BoundTexture;
+        public RHIBufferHandle VertexBuffer;
         public uint VertexBufferByteOffset;
         public ulong BoneByteOffset;
         public uint IndexStart;
@@ -96,14 +96,14 @@ internal sealed class GeometryDrawQueue
         _gpuVisibility.BeginFrame(slot);
         _pendingVisibilityBatchCount = 0;
         _pendingDirectDrawCount = 0;
-        _preparedVisibilityArguments = RhiBufferHandle.Invalid;
+        _preparedVisibilityArguments = RHIBufferHandle.Invalid;
     }
 
     internal void BeginVisibilityPreparation()
     {
         _pendingVisibilityBatchCount = 0;
         _pendingDirectDrawCount = 0;
-        _preparedVisibilityArguments = RhiBufferHandle.Invalid;
+        _preparedVisibilityArguments = RHIBufferHandle.Invalid;
     }
 
     internal void ExecuteDeferredVisibilityDraws(RenderGraphContext ctx, uint viewBit)
@@ -120,7 +120,7 @@ internal sealed class GeometryDrawQueue
         var frameCb = _frameUploader.CurrentFrameCb;
         var lightingCb = _frameUploader.LightingConstantBuffer;
         var objectBuf = _frameUploader.CurrentObjectBuffer;
-        RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle activePipeline = RHIPipelineHandle.Invalid;
 
         for (int i = 0; i < _pendingDirectDrawCount; i++)
         {
@@ -186,7 +186,7 @@ internal sealed class GeometryDrawQueue
     {
         _pendingVisibilityBatchCount = 0;
         _pendingDirectDrawCount = 0;
-        _preparedVisibilityArguments = RhiBufferHandle.Invalid;
+        _preparedVisibilityArguments = RHIBufferHandle.Invalid;
     }
 
     private static int GetViewSlot(uint viewBit)
@@ -196,8 +196,8 @@ internal sealed class GeometryDrawQueue
     }
 
     internal void BuildSceneDepthPyramid(
-        IRhiCommandList cmd,
-        RhiTextureHandle depth,
+        IRHICommandList cmd,
+        RHITextureHandle depth,
         uint width,
         uint height,
         RenderScene scene,
@@ -237,7 +237,7 @@ internal sealed class GeometryDrawQueue
     internal int GpuVisibilityCandidatesLastFrame => _gpuVisibility.CandidatesLastFrame;
     internal bool ShouldPrepareGpuVisibility => _gpuVisibility.HasDepthPyramid;
     internal void CompleteGpuVisibilityReadback(int slot) => _gpuVisibility.CompleteReadback(slot);
-    internal void FinalizeGpuVisibilityReadback(IRhiCommandList cmd) => _gpuVisibility.FinalizeReadback(cmd);
+    internal void FinalizeGpuVisibilityReadback(IRHICommandList cmd) => _gpuVisibility.FinalizeReadback(cmd);
 
     public void Dispose() => _gpuVisibility.Dispose();
 
@@ -275,8 +275,8 @@ internal sealed class GeometryDrawQueue
     }
 
     internal void DispatchVisibility(RenderGraphContext ctx, in RenderView view, uint viewBit,
-        int pendingVisibilityStart, bool deferDraws, RhiBufferHandle frameCb, ulong viewCbOffset,
-        RhiBufferHandle lightingCb, RhiBufferHandle objectBuf)
+        int pendingVisibilityStart, bool deferDraws, RHIBufferHandle frameCb, ulong viewCbOffset,
+        RHIBufferHandle lightingCb, RHIBufferHandle objectBuf)
     {
         var cmd = ctx.CommandList;
         bool indirectReady = _gpuVisibility.DispatchQueuedDraws(
@@ -302,15 +302,15 @@ internal sealed class GeometryDrawQueue
         _gpuVisibility.IsEnabled ? _batchBoundsScratch.AsSpan(0, count) : ReadOnlySpan<Vector4>.Empty;
 
     internal void FlushViewBatch(
-        IRhiCommandList cmd,
-        RhiBufferHandle frameCb,
+        IRHICommandList cmd,
+        RHIBufferHandle frameCb,
         ulong viewCbOffset,
-        RhiBufferHandle lightingCb,
-        RhiBufferHandle objectBuf,
+        RHIBufferHandle lightingCb,
+        RHIBufferHandle objectBuf,
         bool shadowOnly,
-        ref RhiPipelineHandle activePipeline,
+        ref RHIPipelineHandle activePipeline,
         ref bool graphicsRootBound,
-        RhiPipelineHandle pipeline,
+        RHIPipelineHandle pipeline,
         bool hasStencil,
         byte stencilRef,
         MaterialInstance matInst,
@@ -341,7 +341,7 @@ internal sealed class GeometryDrawQueue
                     IndexCount = indexCount,
                     ObjectIndex = startObjectIndex,
                     InstanceCount = instanceCount,
-                    ArgumentOffset = preparedBatchIndex * (uint)System.Runtime.CompilerServices.Unsafe.SizeOf<RhiDrawIndexedIndirectArgs>(),
+                    ArgumentOffset = preparedBatchIndex * (uint)System.Runtime.CompilerServices.Unsafe.SizeOf<RHIDrawIndexedIndirectArgs>(),
                     RemapOffset = preparedRemapOffset,
                     ViewBit = viewBit,
                     HasStencil = hasStencil,
@@ -371,7 +371,7 @@ internal sealed class GeometryDrawQueue
                     IndexCount = indexCount,
                     ObjectIndex = startObjectIndex,
                     InstanceCount = instanceCount,
-                    ArgumentOffset = batchIndex * (uint)System.Runtime.CompilerServices.Unsafe.SizeOf<RhiDrawIndexedIndirectArgs>(),
+                    ArgumentOffset = batchIndex * (uint)System.Runtime.CompilerServices.Unsafe.SizeOf<RHIDrawIndexedIndirectArgs>(),
                     RemapOffset = remapOffset,
                     ViewBit = viewBit,
                     HasStencil = hasStencil,
@@ -389,7 +389,7 @@ internal sealed class GeometryDrawQueue
     private void QueueDeferredDirectBatch(
         MaterialInstance material,
         GpuMeshRecord mesh,
-        RhiPipelineHandle pipeline,
+        RHIPipelineHandle pipeline,
         uint indexStart,
         uint indexCount,
         uint objectIndex,
@@ -426,15 +426,15 @@ internal sealed class GeometryDrawQueue
     }
 
     private void DrawViewBatch(
-        IRhiCommandList cmd,
-        RhiBufferHandle frameCb,
+        IRHICommandList cmd,
+        RHIBufferHandle frameCb,
         ulong viewCbOffset,
-        RhiBufferHandle lightingCb,
-        RhiBufferHandle objectBuf,
+        RHIBufferHandle lightingCb,
+        RHIBufferHandle objectBuf,
         bool shadowOnly,
-        ref RhiPipelineHandle activePipeline,
+        ref RHIPipelineHandle activePipeline,
         ref bool graphicsRootBound,
-        RhiPipelineHandle pipeline,
+        RHIPipelineHandle pipeline,
         bool hasStencil,
         byte stencilRef,
         MaterialInstance matInst,
@@ -497,15 +497,15 @@ internal sealed class GeometryDrawQueue
     }
 
     private void FlushQueuedVisibilityBatches(
-        IRhiCommandList cmd,
-        RhiBufferHandle frameCb,
+        IRHICommandList cmd,
+        RHIBufferHandle frameCb,
         ulong viewCbOffset,
         ulong lightingCbOffset,
-        RhiBufferHandle lightingCb,
-        RhiBufferHandle objectBuf,
+        RHIBufferHandle lightingCb,
+        RHIBufferHandle objectBuf,
         uint viewBit,
         RenderGraphContext ctx,
-        RhiBufferHandle args,
+        RHIBufferHandle args,
         bool deferDraws)
     {
         if (_pendingVisibilityBatchCount == 0)
@@ -527,7 +527,7 @@ internal sealed class GeometryDrawQueue
             ctx.Renderer.Draws.RebindMainRenderTargets(cmd);
         }
 
-        RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle activePipeline = RHIPipelineHandle.Invalid;
         for (int i = 0; i < _pendingVisibilityBatchCount; i++)
         {
             ref readonly var batch = ref _pendingVisibilityBatches[i];

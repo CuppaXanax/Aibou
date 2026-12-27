@@ -8,8 +8,8 @@ using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 
 namespace Aibou.Benchmarks;
 
@@ -36,7 +36,7 @@ public static class VirtualGeometryBenchmarkRunner
         };
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = profile.Width;
                 o.InitialHeight = profile.Height;
@@ -49,7 +49,7 @@ public static class VirtualGeometryBenchmarkRunner
             .AddRenderPass(_ => vgPass)
             .Build();
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         vgPass.Initialize(rhi, compiler, dag, profile.MaxResidentPages);
@@ -172,7 +172,7 @@ public static class VirtualGeometryBenchmarkRunner
         };
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -187,7 +187,7 @@ public static class VirtualGeometryBenchmarkRunner
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
@@ -284,7 +284,7 @@ public static class VirtualGeometryBenchmarkRunner
         var vgPass = new VirtualizedGeometryPass(width, height) { ErrorThreshold = errorThresholdPx };
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -300,7 +300,7 @@ public static class VirtualGeometryBenchmarkRunner
 
         using var passLifetime = vgPass;
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
@@ -395,7 +395,7 @@ public static class VirtualGeometryBenchmarkRunner
     {
         var vgPass = new VirtualizedGeometryPass(width, height) { ErrorThreshold = errorThresholdPx };
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -409,7 +409,7 @@ public static class VirtualGeometryBenchmarkRunner
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
@@ -454,7 +454,7 @@ public static class VirtualGeometryBenchmarkRunner
         }
     }
 
-    private static int CountRasterizedPixels(IRhiDevice rhi, uint width, uint height)
+    private static int CountRasterizedPixels(IRHIDevice rhi, uint width, uint height)
     {
         byte[] rgba = new byte[width * height * 4];
         if (!rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out _, out _))

@@ -42,7 +42,7 @@ Names omit `Aibou.`. Arrows point from the consumer to its inputs.
 |---|---|
 | `GameTest` → Core, Platform, Input | Existing scenario runner, virtual input, replay and CI results; no World required |
 | `GameTest.World` → GameTest, World, Levels, Networking, World.Networking | Existing world and conditioned multiplayer fixtures |
-| `GameTest.Rendering` → GameTest, Rhi, Rendering | Existing visual capture and filmstrips |
+| `GameTest.Rendering` → GameTest, RHI, Rendering | Existing visual capture and filmstrips |
 | `GameTest.Networking` → GameTest, Networking | Proposed split only if non-World fixtures need it; not an existing assembly |
 | Network Insights / replay viewer → artifact reader and optional diagnostic streams | Proposed editor and CLI consumers; no editor reference in a server |
 | Distributed runner → built applications and GameTest result contracts | Proposed process/device orchestration outside the player |

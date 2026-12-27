@@ -6,9 +6,9 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering.Dispatch;
 

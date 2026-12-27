@@ -31,7 +31,7 @@ public static class Program
         }
         if (args.Contains("--vfx"))
         {
-            VfxBenchmarkRunner.Run();
+            VFXBenchmarkRunner.Run();
             return;
         }
         if (args.Contains("--drawing"))

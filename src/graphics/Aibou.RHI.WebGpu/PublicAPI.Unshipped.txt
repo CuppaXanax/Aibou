@@ -1,0 +1,190 @@
+#nullable enable
+Aibou.RHI.WebGpu.BrowserWebGpuBridge
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.AdapterName.get -> string!
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.BeginFrame() -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.BrowserWebGpuBridge() -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.ConfigureSurface(string! canvasId, uint width, uint height) -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.CreateBuffer(uint handle, in Aibou.RHI.RHIBufferDesc desc) -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.CreateComputePipeline(uint handle, Aibou.RHI.RHIComputePipelineDesc! desc) -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.CreateGraphicsPipeline(uint handle, Aibou.RHI.RHIGraphicsPipelineDesc! desc) -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.CreateTexture(uint handle, in Aibou.RHI.RHITextureDesc desc) -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.DestroyBuffer(uint handle) -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.DestroyPipeline(uint handle) -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.DestroyTexture(uint handle) -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.Dispose() -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.IsSoftwareAdapter.get -> bool
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.PreferredCanvasFormat.get -> Aibou.RHI.RHIFormat
+static Aibou.RHI.WebGpu.BrowserWebGpuBridge.ReadTexturePixelAsync(uint handle, uint x, uint y) -> System.Threading.Tasks.Task<uint>!
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.SupportsTextureCompressionBc.get -> bool
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.SubmitAndPresent() -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.SubmitCommandStream(System.ReadOnlySpan<byte> commandStream) -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.WriteBuffer(uint handle, System.ReadOnlySpan<byte> data, ulong dstOffsetBytes) -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.WriteTexture2D(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.WriteTextureMip(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
+Aibou.RHI.WebGpu.BrowserWebGpuBridge.WriteTextureRegion2D(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.AdapterName.get -> string!
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.BeginFrame() -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.ConfigureSurface(string! canvasId, uint width, uint height) -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.CreateBuffer(uint handle, in Aibou.RHI.RHIBufferDesc desc) -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.CreateComputePipeline(uint handle, Aibou.RHI.RHIComputePipelineDesc! desc) -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.CreateGraphicsPipeline(uint handle, Aibou.RHI.RHIGraphicsPipelineDesc! desc) -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.CreateTexture(uint handle, in Aibou.RHI.RHITextureDesc desc) -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.DestroyBuffer(uint handle) -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.DestroyPipeline(uint handle) -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.DestroyTexture(uint handle) -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.IsSoftwareAdapter.get -> bool
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.PreferredCanvasFormat.get -> Aibou.RHI.RHIFormat
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.SupportsTextureCompressionBc.get -> bool
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.SubmitAndPresent() -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.SubmitCommandStream(System.ReadOnlySpan<byte> commandStream) -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.WriteBuffer(uint handle, System.ReadOnlySpan<byte> data, ulong dstOffsetBytes) -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.WriteTexture2D(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.WriteTextureMip(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
+Aibou.RHI.WebGpu.IWebGpuNativeBridge.WriteTextureRegion2D(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge
+Aibou.RHI.WebGpu.NullWebGpuBridge.AdapterName.get -> string!
+Aibou.RHI.WebGpu.NullWebGpuBridge.BeginFrame() -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.BuffersCreated.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.BufferWrites.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.ConfigureSurface(string! canvasId, uint width, uint height) -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.CreateBuffer(uint handle, in Aibou.RHI.RHIBufferDesc desc) -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.CreateComputePipeline(uint handle, Aibou.RHI.RHIComputePipelineDesc! desc) -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.CreateGraphicsPipeline(uint handle, Aibou.RHI.RHIGraphicsPipelineDesc! desc) -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.CreateTexture(uint handle, in Aibou.RHI.RHITextureDesc desc) -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.DestroyBuffer(uint handle) -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.DestroyPipeline(uint handle) -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.DestroyTexture(uint handle) -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.Dispose() -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.IsSoftwareAdapter.get -> bool
+Aibou.RHI.WebGpu.NullWebGpuBridge.LastBlendConstant.get -> Aibou.Core.Math.Color4
+Aibou.RHI.WebGpu.NullWebGpuBridge.LastBoundTextureHandle.get -> uint
+Aibou.RHI.WebGpu.NullWebGpuBridge.LastCommandStreamBytes.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.LastComputePipelineDesc.get -> Aibou.RHI.RHIComputePipelineDesc?
+Aibou.RHI.WebGpu.NullWebGpuBridge.LastGraphicsPipelineDesc.get -> Aibou.RHI.RHIGraphicsPipelineDesc?
+Aibou.RHI.WebGpu.NullWebGpuBridge.LastRootConstantRingOffset.get -> uint
+Aibou.RHI.WebGpu.NullWebGpuBridge.LastStencilRef.get -> uint
+Aibou.RHI.WebGpu.NullWebGpuBridge.NullWebGpuBridge() -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.PipelinesCreated.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.PreferredCanvasFormat.get -> Aibou.RHI.RHIFormat
+Aibou.RHI.WebGpu.NullWebGpuBridge.PreferredCanvasFormat.set -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.SupportsTextureCompressionBc.get -> bool
+Aibou.RHI.WebGpu.NullWebGpuBridge.SupportsTextureCompressionBc.set -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.RecordedBlendConstants.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.RecordedColorClears.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.RecordedCopies.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.RecordedDepthStencilClears.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.RecordedDispatches.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.RecordedDrawCalls.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.RecordedRenderPasses.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.RecordedRootConstantCalls.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.RecordedStencilRefs.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.RecordedTextureBinds.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.SubmitAndPresent() -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.SubmitCommandStream(System.ReadOnlySpan<byte> commandStream) -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.SubmittedCommandStreams.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.SubmittedFrames.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.SurfaceHeight.get -> uint
+Aibou.RHI.WebGpu.NullWebGpuBridge.SurfaceWidth.get -> uint
+Aibou.RHI.WebGpu.NullWebGpuBridge.TexturesCreated.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.TexturesDestroyed.get -> int
+Aibou.RHI.WebGpu.NullWebGpuBridge.WriteBuffer(uint handle, System.ReadOnlySpan<byte> data, ulong dstOffsetBytes) -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.WriteTexture2D(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.WriteTextureMip(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
+Aibou.RHI.WebGpu.NullWebGpuBridge.WriteTextureRegion2D(uint handle, System.ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) -> void
+Aibou.RHI.WebGpu.PrecompiledWgslShaderCompiler
+Aibou.RHI.WebGpu.PrecompiledWgslShaderCompiler.Compile(Aibou.RHI.ShaderCompileRequest! request) -> Aibou.RHI.ShaderCompileResult!
+Aibou.RHI.WebGpu.PrecompiledWgslShaderCompiler.PrecompiledWgslShaderCompiler() -> void
+Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.BeginRenderPass = 1 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.CopyBuffer = 20 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.CopyTexture = 21 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.CopyTextureRegion = 23 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.Dispatch = 18 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.DispatchIndirect = 19 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.DrawIndexedIndirect = 16 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.DrawIndexedInstanced = 14 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.DrawIndirect = 17 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.DrawInstanced = 15 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.EndRenderPass = 2 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.None = 0 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetBlendConstant = 22 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetConstantBuffer = 8 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetIndexBuffer = 13 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetPipeline = 5 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetRootConstants = 7 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetScissor = 4 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetShaderResourceBuffer = 9 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetShaderBuffer = 24 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetShaderTexture = 25 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetShaderSampler = 26 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetStencilReference = 6 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetTexture = 11 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetUnorderedAccessBuffer = 10 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetVertexBuffer = 12 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuCommandOpcode.SetViewport = 3 -> Aibou.RHI.WebGpu.WebGpuCommandOpcode
+Aibou.RHI.WebGpu.WebGpuHostExtensions
+Aibou.RHI.WebGpu.WebGpuRHIDevice
+Aibou.RHI.WebGpu.WebGpuRHIDevice.AcquireCommandList(Aibou.RHI.RHIQueueType queueType = Aibou.RHI.RHIQueueType.Graphics) -> Aibou.RHI.IRHICommandList!
+Aibou.RHI.WebGpu.WebGpuRHIDevice.BackBufferFormat.get -> Aibou.RHI.RHIFormat
+Aibou.RHI.WebGpu.WebGpuRHIDevice.BackendName.get -> string!
+Aibou.RHI.WebGpu.WebGpuRHIDevice.BeginFrame() -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.Capabilities.get -> Aibou.RHI.RHIDeviceCapabilities
+Aibou.RHI.WebGpu.WebGpuRHIDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height) -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.CreateBuffer(in Aibou.RHI.RHIBufferDesc desc) -> Aibou.RHI.RHIBufferHandle
+Aibou.RHI.WebGpu.WebGpuRHIDevice.CreateComputePipeline(Aibou.RHI.RHIComputePipelineDesc! desc) -> Aibou.RHI.RHIPipelineHandle
+Aibou.RHI.WebGpu.WebGpuRHIDevice.CreateGraphicsPipeline(Aibou.RHI.RHIGraphicsPipelineDesc! desc) -> Aibou.RHI.RHIPipelineHandle
+Aibou.RHI.WebGpu.WebGpuRHIDevice.CreateTexture(in Aibou.RHI.RHITextureDesc desc) -> Aibou.RHI.RHITextureHandle
+Aibou.RHI.WebGpu.WebGpuRHIDevice.CurrentFrameIndex.get -> ulong
+Aibou.RHI.WebGpu.WebGpuRHIDevice.DestroyBuffer(Aibou.RHI.RHIBufferHandle handle) -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.DestroyPipeline(Aibou.RHI.RHIPipelineHandle handle) -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.DestroyTexture(Aibou.RHI.RHITextureHandle handle) -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.Dispose() -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.EndFrame() -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.FrameLatency.get -> int
+Aibou.RHI.WebGpu.WebGpuRHIDevice.GetBackBufferTexture() -> Aibou.RHI.RHITextureHandle
+Aibou.RHI.WebGpu.WebGpuRHIDevice.GetBindlessIndex(Aibou.RHI.RHIBufferHandle handle) -> Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.WebGpu.WebGpuRHIDevice.GetBindlessIndex(Aibou.RHI.RHITextureHandle handle) -> Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.WebGpu.WebGpuRHIDevice.GetBindlessUavIndex(Aibou.RHI.RHITextureHandle handle) -> Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.WebGpu.WebGpuRHIDevice.GetLastGpuPassTimings() -> System.ReadOnlySpan<Aibou.RHI.GpuPassTiming>
+Aibou.RHI.WebGpu.WebGpuRHIDevice.HasSwapChain.get -> bool
+Aibou.RHI.WebGpu.WebGpuRHIDevice.LastFrameFenceWaitMs.get -> double
+Aibou.RHI.WebGpu.WebGpuRHIDevice.LastFrameUploadBytes.get -> ulong
+Aibou.RHI.WebGpu.WebGpuRHIDevice.LastGpuFrameTimeMs.get -> double
+Aibou.RHI.WebGpu.WebGpuRHIDevice.PendingDeferredReleases.get -> int
+Aibou.RHI.WebGpu.WebGpuRHIDevice.Present(bool vsync = true) -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.ResizeSwapChain(uint width, uint height) -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.RootConstantRingOverflows.get -> long
+Aibou.RHI.WebGpu.WebGpuRHIDevice.Submit(Aibou.RHI.IRHICommandList! commandList) -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.TryReadbackRgba16Float(Aibou.RHI.RHITextureHandle texture, System.Span<System.Half> destinationRgba, out uint width, out uint height) -> bool
+Aibou.RHI.WebGpu.WebGpuRHIDevice.TryReadbackTexture2D(Aibou.RHI.RHITextureHandle texture, System.Span<byte> destinationRgba, out uint width, out uint height) -> bool
+Aibou.RHI.WebGpu.WebGpuRHIDevice.UploadBufferData<T>(Aibou.RHI.RHIBufferHandle handle, System.ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.UploadTexture2D(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.UploadTextureMip(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.UploadTextureRegion2D(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.WaitIdle() -> void
+Aibou.RHI.WebGpu.WebGpuRHIDevice.WebGpuRHIDevice(Aibou.RHI.WebGpu.WebGpuRHIOptions! options, Aibou.Core.Memory.MemoryBudgetTracker? budgets = null) -> void
+Aibou.RHI.WebGpu.WebGpuRHIOptions
+Aibou.RHI.WebGpu.WebGpuRHIOptions.AdapterPreference.get -> Aibou.RHI.RHIAdapterPreference
+Aibou.RHI.WebGpu.WebGpuRHIOptions.AdapterPreference.set -> void
+Aibou.RHI.WebGpu.WebGpuRHIOptions.Bridge.get -> Aibou.RHI.WebGpu.IWebGpuNativeBridge?
+Aibou.RHI.WebGpu.WebGpuRHIOptions.Bridge.set -> void
+Aibou.RHI.WebGpu.WebGpuRHIOptions.CanvasElementId.get -> string!
+Aibou.RHI.WebGpu.WebGpuRHIOptions.CanvasElementId.set -> void
+Aibou.RHI.WebGpu.WebGpuRHIOptions.InitialHeight.get -> uint
+Aibou.RHI.WebGpu.WebGpuRHIOptions.InitialHeight.set -> void
+Aibou.RHI.WebGpu.WebGpuRHIOptions.ShaderCompiler.get -> Aibou.RHI.IShaderCompiler?
+Aibou.RHI.WebGpu.WebGpuRHIOptions.ShaderCompiler.set -> void
+Aibou.RHI.WebGpu.WebGpuRHIOptions.InitialWidth.get -> uint
+Aibou.RHI.WebGpu.WebGpuRHIOptions.InitialWidth.set -> void
+Aibou.RHI.WebGpu.WebGpuRHIOptions.RootConstantRingSlots.get -> int
+Aibou.RHI.WebGpu.WebGpuRHIOptions.RootConstantRingSlots.set -> void
+Aibou.RHI.WebGpu.WebGpuRHIOptions.WebGpuRHIOptions() -> void
+Aibou.RHI.WebGpu.WgslGraphEmitter
+Aibou.RHI.WebGpu.WgslGraphEmitter.WgslGraphEmitter() -> void
+override Aibou.RHI.WebGpu.WgslGraphEmitter.Begin(System.Text.StringBuilder! sb, Aibou.RHI.Shaders.Graph.ShaderGraph! graph, bool retro) -> void
+override Aibou.RHI.WebGpu.WgslGraphEmitter.BeginLighting(System.Text.StringBuilder! sb) -> void
+override Aibou.RHI.WebGpu.WgslGraphEmitter.EndLighting(System.Text.StringBuilder! sb) -> void
+override Aibou.RHI.WebGpu.WgslGraphEmitter.Language.get -> Aibou.RHI.Shaders.Graph.ShaderTargetLanguage
+override Aibou.RHI.WebGpu.WgslGraphEmitter.Lighting(System.Text.StringBuilder! sb, in Aibou.RHI.Shaders.Graph.ShaderNode node, string?[]! names) -> void
+static Aibou.RHI.WebGpu.WebGpuHostExtensions.UseWebGpuRHI(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.RHI.WebGpu.WebGpuRHIOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!

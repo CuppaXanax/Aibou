@@ -2,9 +2,9 @@ using Aibou.Rendering;
 using Aibou.Rendering.Dynamic;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Modules;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Shaders;
 using Xunit;
 
@@ -154,12 +154,12 @@ public sealed class HybridLightingTests
     {
         var requests = new List<ShaderCompileRequest>
         {
-            HybridGiResolveShader.Module.CreateShaderCompileRequest(RhiShaderTarget.Hlsl6_6,
+            HybridGiResolveShader.Module.CreateShaderCompileRequest(RHIShaderTarget.Hlsl6_6,
                 HybridGiResolveShader.Entries.HybridGiResolveCS, "HybridResolve")
         };
         foreach (var define in new[] { "AIBOU_RAY_QUERY", "AIBOU_COMPUTE_TRAVERSAL" })
         {
-            ShaderCompileRequest request = WavefrontShader.Module.CreateShaderCompileRequest(RhiShaderTarget.Hlsl6_6,
+            ShaderCompileRequest request = WavefrontShader.Module.CreateShaderCompileRequest(RHIShaderTarget.Hlsl6_6,
                 WavefrontShader.Entries.WavefrontCS, "HybridTrace", new Dictionary<string, string> { [define] = "1" });
             string generated = WavefrontShader.Module.GetArtifact(ShaderLanguage.Hlsl)!.Source;
             Assert.Contains("WorldRadianceCacheReadIndex", generated, StringComparison.Ordinal);

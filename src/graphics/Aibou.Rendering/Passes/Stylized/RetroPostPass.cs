@@ -10,7 +10,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -36,49 +36,49 @@ internal sealed class RetroPostPass(RenderScene scene) : IRenderPass, IManagedPi
     {
         _source = PostProcessPass.FindHdrColor(builder, includeRetro: false);
         (_current, _previous) = builder.DeclareHistoryTexture("RetroColor",
-            new RhiTextureDesc(builder.RenderWidth, builder.RenderHeight, RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.CopyDst | RhiTextureUsage.ShaderResource, DebugName: "RetroColor"));
+            new RHITextureDesc(builder.RenderWidth, builder.RenderHeight, RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.CopyDst | RHITextureUsage.ShaderResource, DebugName: "RetroColor"));
         _glow = builder.DeclareTransientTexture("RetroGlow",
-            new RhiTextureDesc(builder.RenderWidth, builder.RenderHeight, RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "RetroGlow"));
+            new RHITextureDesc(builder.RenderWidth, builder.RenderHeight, RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource, DebugName: "RetroGlow"));
         if (!scene.RetroFeedbackRecursive)
         {
             builder.CopyTexture(_source, _current);
         }
 
-        builder.UseTexture(_source, RhiResourceState.ShaderResource);
-        builder.UseTexture(_previous, RhiResourceState.ShaderResource);
-        builder.UseTexture(_glow, RhiResourceState.RenderTarget);
+        builder.UseTexture(_source, RHIResourceState.ShaderResource);
+        builder.UseTexture(_previous, RHIResourceState.ShaderResource);
+        builder.UseTexture(_glow, RHIResourceState.RenderTarget);
     }
 
     /// <summary>Writes the pre-quantized HDR history frame and applies the optional glow.</summary>
     public void Execute(RenderGraphContext ctx) =>
         ExecuteRetroPost(ctx, ctx.GetTexture(_source), ctx.GetTexture(_previous),
             ctx.GetTexture(_glow));
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _retroPostPipeline;
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _retroPostPipeline;
     private readonly bool[] _retroHistoryValid = new bool[ScreenViewCollection.MaxViews + 1];
     internal void ResetHistory() => Array.Clear(_retroHistoryValid);
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private readonly RHITextureHandle[] _mrtScratch = new RHITextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_retroPostPipeline = _retroPostPipeline;
         var (retroVs, retroPs) = RendererBuiltInShaderRequests.CompileEffect(
             RendererPassPlan.RendererPassFlags.RetroPost, device.ShaderTarget, compiler, renderer.ShaderLibrary?.SourceProvider);
-        _retroPostPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _retroPostPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = retroVs.Bytecode,
             PixelShaderBytecode = retroPs.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
-            BindingModel = RhiBindingModel.Post,
+            ColorTargetFormats = [RHIFormat.R16G16B16A16_Float],
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
+            BindingModel = RHIBindingModel.Post,
             VertexEntryPoint = "RetroVS",
             PixelEntryPoint = "RetroPS",
             DebugName = "RetroPostPSO"
@@ -104,22 +104,22 @@ internal sealed class RetroPostPass(RenderScene scene) : IRenderPass, IManagedPi
         _pipelineDevice = null;
     }
 
-    internal void ExecuteRetroPost(RenderGraphContext ctx, RhiTextureHandle source, RhiTextureHandle previous,
-        RhiTextureHandle target)
+    internal void ExecuteRetroPost(RenderGraphContext ctx, RHITextureHandle source, RHITextureHandle previous,
+        RHITextureHandle target)
     {
         int historySlot = ctx.ViewIndex + 1;
         var cmd = ctx.CommandList;
         _mrtScratch[0] = target;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, ctx.RenderWidth, ctx.RenderHeight));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.RenderWidth, (int)ctx.RenderHeight));
+        cmd.SetViewport(new RHIViewport(0, 0, ctx.RenderWidth, ctx.RenderHeight));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)ctx.RenderWidth, (int)ctx.RenderHeight));
         cmd.SetPipeline(_retroPostPipeline);
         cmd.SetTexture(0, source);
         cmd.SetTexture(1, previous);
         var rc = new RetroPostRootConstants
         {
-            SceneTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(source).Index,
-            HistoryTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(previous).Index,
+            SceneTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(source).Index,
+            HistoryTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(previous).Index,
             DitherLevels = ctx.Scene.RetroFeedbackThreshold,
             FeedbackStrength = _retroHistoryValid[historySlot] ? Math.Clamp(ctx.Scene.RetroFeedbackStrength, 0f,
                 ctx.Scene.RetroFeedbackRecursive ? 0.90f : 0.95f) : 0f,

@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 
 namespace Aibou.Cooker;
 

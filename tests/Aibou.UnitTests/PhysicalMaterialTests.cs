@@ -9,10 +9,10 @@ using Aibou.Rendering.Reference;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rendering.Shaders.Modules.Lighting;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Vulkan;
 using Aibou.Shaders;
 using Xunit;
 
@@ -45,7 +45,7 @@ public sealed class PhysicalMaterialTests
         Assert.Equal(profile, PhysicalMaterialProfile.FromMaterial(restored));
         var mask = new AssetHandle<AibouTexture>(7);
         restored.SetTexture(MaterialParameterNames.Custom0, mask);
-        using var device = new MaterialShaderTests.CountingFakeRhiDevice();
+        using var device = new MaterialShaderTests.CountingFakeRHIDevice();
         var registry = new MaterialRegistry(new ShaderLibrary(device, new MaterialShaderTests.FakeShaderCompiler(),
             graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter()));
         var instance = registry.Resolve(new AssetHandle<AibouMaterial>(1), restored);
@@ -118,7 +118,7 @@ public sealed class PhysicalMaterialTests
     [Fact]
     public void StandardForward_CompilesLayeredShaderOffline()
     {
-        using var device = new MaterialShaderTests.CountingFakeRhiDevice();
+        using var device = new MaterialShaderTests.CountingFakeRHIDevice();
         string cache = Path.Combine(AppContext.BaseDirectory, "physical-material-shaders");
         try
         {

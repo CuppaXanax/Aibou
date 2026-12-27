@@ -50,14 +50,14 @@ public sealed class ShaderBoundaryAnalyzerTests
                 public ShaderBindingEntry(uint group, uint binding) { }
             }
         }
-        namespace Aibou.Rhi
+        namespace Aibou.RHI
         {
             public interface IShaderCompiler { }
             public sealed class TestCompiler : IShaderCompiler { }
-            public sealed class D3D12RhiOptions { public IShaderCompiler ShaderCompiler { get; set; } = null!; }
-            public struct RhiShaderBinding { public RhiShaderBinding() { } }
-            public struct RhiBindGroupLayoutEntry { public RhiBindGroupLayoutEntry() { } }
-            public sealed class RhiShaderLayout(params RhiShaderBinding[] bindings) { }
+            public sealed class D3D12RHIOptions { public IShaderCompiler ShaderCompiler { get; set; } = null!; }
+            public struct RHIShaderBinding { public RHIShaderBinding() { } }
+            public struct RHIBindGroupLayoutEntry { public RHIBindGroupLayoutEntry() { } }
+            public sealed class RHIShaderLayout(params RHIShaderBinding[] bindings) { }
         }
         namespace Aibou.Rendering.Shaders
         {
@@ -114,10 +114,10 @@ public sealed class ShaderBoundaryAnalyzerTests
     }
 
     [Fact]
-    public async Task PhysicalBinding_RejectsRegisterSpaceAndManualRhiLayouts()
+    public async Task PhysicalBinding_RejectsRegisterSpaceAndManualRHILayouts()
     {
         const string source = """
-            using Aibou.Rhi;
+            using Aibou.RHI;
             using ShaderBinding = Aibou.Shaders.ShaderBindingAttribute;
             class Game
             {
@@ -125,9 +125,9 @@ public sealed class ShaderBoundaryAnalyzerTests
                 public int Resource;
                 void Build()
                 {
-                    _ = new RhiShaderBinding();
-                    _ = new RhiBindGroupLayoutEntry();
-                    _ = new RhiShaderLayout(new RhiShaderBinding());
+                    _ = new RHIShaderBinding();
+                    _ = new RHIBindGroupLayoutEntry();
+                    _ = new RHIShaderLayout(new RHIShaderBinding());
                     _ = new Aibou.Shaders.ShaderBindingEntry(0, 1);
                 }
             }
@@ -167,7 +167,7 @@ public sealed class ShaderBoundaryAnalyzerTests
     public async Task PackagedGame_RejectsCompilerRegistrationAndOptionsInjection()
     {
         const string source = """
-            using Aibou.Rhi;
+            using Aibou.RHI;
             using Aibou.Core.Hosting;
             using Microsoft.Extensions.DependencyInjection;
             class Game
@@ -175,8 +175,8 @@ public sealed class ShaderBoundaryAnalyzerTests
                 void Configure(object services)
                 {
                     services.AddSingleton<IShaderCompiler>(_ => new TestCompiler());
-                    _ = new D3D12RhiOptions { ShaderCompiler = new TestCompiler() };
-                    _ = new D3D12RhiOptions { ShaderCompiler = null };
+                    _ = new D3D12RHIOptions { ShaderCompiler = new TestCompiler() };
+                    _ = new D3D12RHIOptions { ShaderCompiler = null };
                     services.AddSingleton(typeof(IShaderCompiler), typeof(TestCompiler));
                     new AibouHostBuilder().AddSingleton<IShaderCompiler>(_ => new TestCompiler());
                 }
@@ -208,13 +208,13 @@ public sealed class ShaderBoundaryAnalyzerTests
         Assert.Empty(await RunAsync(source));
 
         const string lowLevelSource = """
-            using Aibou.Rhi;
+            using Aibou.RHI;
             class LowLevelFixture
             {
                 void Build()
                 {
-                    _ = new RhiShaderBinding();
-                    _ = new D3D12RhiOptions { ShaderCompiler = new TestCompiler() };
+                    _ = new RHIShaderBinding();
+                    _ = new D3D12RHIOptions { ShaderCompiler = new TestCompiler() };
                 }
             }
             """;
@@ -225,14 +225,14 @@ public sealed class ShaderBoundaryAnalyzerTests
     public async Task CompilerRegistration_IsAllowedOutsidePackagedMode()
     {
         const string source = """
-            using Aibou.Rhi;
+            using Aibou.RHI;
             using Microsoft.Extensions.DependencyInjection;
             class DevelopmentGame
             {
                 void Configure(object services)
                 {
                     services.AddSingleton<IShaderCompiler>(_ => new TestCompiler());
-                    _ = new D3D12RhiOptions { ShaderCompiler = new TestCompiler() };
+                    _ = new D3D12RHIOptions { ShaderCompiler = new TestCompiler() };
                 }
             }
             """;

@@ -3,7 +3,7 @@ using Aibou.Rendering.Dynamic;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -23,11 +23,11 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _motion;
     private RenderGraphResourceId _hdr;
-    private IRhiDevice? _device;
-    private RhiPipelineHandle _pipeline;
-    private RhiPipelineHandle _cacheResolvePipeline;
-    private RhiPipelineHandle _denoisePipeline;
-    private RhiPipelineHandle _hybridResolvePipeline;
+    private IRHIDevice? _device;
+    private RHIPipelineHandle _pipeline;
+    private RHIPipelineHandle _cacheResolvePipeline;
+    private RHIPipelineHandle _denoisePipeline;
+    private RHIPipelineHandle _hybridResolvePipeline;
     private bool _useRayQueries;
 
     public string Name => nameof(DynamicLightingPass);
@@ -39,15 +39,15 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
     {
         _normalDepth = builder.FindTexture("NormalDepth");
         _motion = builder.FindTexture("MotionVectors");
-        builder.UseTexture(_motion, RhiResourceState.ShaderResource);
+        builder.UseTexture(_motion, RHIResourceState.ShaderResource);
         _hdr = builder.FindTexture("HdrColor");
-        builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
-        builder.UseTexture(_hdr, RhiResourceState.UnorderedAccess);
+        builder.UseTexture(_normalDepth, RHIResourceState.ShaderResource);
+        builder.UseTexture(_hdr, RHIResourceState.UnorderedAccess);
     }
 
     public void Initialize(RendererSubsystem renderer)
     {
-        IRhiDevice device = renderer.RhiDevice;
+        IRHIDevice device = renderer.RHIDevice;
         bool rayQueries = renderer.DynamicLightingUsesRayQueries;
         if (!device.ShaderTarget.IsHlsl || device.Capabilities.BindlessTier < 1 ||
             device.Capabilities.ShaderModelMajor < 6 ||
@@ -65,7 +65,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         bool hybrid = renderer.Options.HybridLighting is not null;
         ShaderCompileResult compute = (hybrid ? WavefrontShader.Module : PathTraceShader.Module).CompileShader(
             device, compiler, hybrid ? WavefrontShader.Entries.WavefrontCS : PathTraceShader.Entries.PathTraceCS, "AibouDynamicTransportCS", defines);
-        RhiPipelineHandle pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        RHIPipelineHandle pipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
         {
             ComputeShaderBytecode = compute.Bytecode,
             EntryPoint = hybrid ? "WavefrontCS" : "PathTraceCS",
@@ -74,20 +74,20 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         });
         ShaderCompileResult cacheResolveCompute = RadianceCacheResolveShader.Module.CompileShader(
             device, compiler, RadianceCacheResolveShader.Entries.RadianceCacheResolveCS, "AibouRadianceCacheResolveCS");
-        RhiPipelineHandle cacheResolvePipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        RHIPipelineHandle cacheResolvePipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
         {
             ComputeShaderBytecode = cacheResolveCompute.Bytecode,
             EntryPoint = "RadianceCacheResolveCS",
             RootConstant32BitCount = CacheResolveRootConstantWordCount,
             DebugName = "AibouRadianceCacheResolveCSO"
         });
-        RhiPipelineHandle denoisePipeline = RhiPipelineHandle.Invalid;
-        RhiPipelineHandle hybridResolvePipeline = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle denoisePipeline = RHIPipelineHandle.Invalid;
+        RHIPipelineHandle hybridResolvePipeline = RHIPipelineHandle.Invalid;
         if (hybrid)
         {
             ShaderCompileResult denoiseCompute = GiDenoiseShader.Module.CompileShader(
                 device, compiler, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS");
-            denoisePipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+            denoisePipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
             {
                 ComputeShaderBytecode = denoiseCompute.Bytecode,
                 EntryPoint = "GiDenoiseCS",
@@ -96,7 +96,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             });
             ShaderCompileResult resolveCompute = HybridGiResolveShader.Module.CompileShader(
                 device, compiler, HybridGiResolveShader.Entries.HybridGiResolveCS, "AibouHybridGiResolveCS");
-            hybridResolvePipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+            hybridResolvePipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
             {
                 ComputeShaderBytecode = resolveCompute.Bytecode,
                 EntryPoint = "HybridGiResolveCS",
@@ -136,7 +136,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             resources = new DynamicLightingGpuResources(
                 context.Device,
                 _useRayQueries
-                    ? context.Device as IRhiRayTracingCapability
+                    ? context.Device as IRHIRayTracingCapability
                     : null);
             _views[view] = resources;
         }
@@ -157,7 +157,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         constants.ResultIndex = context.Device.GetBindlessUavIndex(context.GetTexture(_hdr)).Index;
         constants.NormalDepthIndex = context.Device.GetBindlessIndex(context.GetTexture(_normalDepth)).Index;
 
-        IRhiCommandList commandList = context.CommandList;
+        IRHICommandList commandList = context.CommandList;
         resources.TransitionHistoryIfNeeded(commandList);
         if (context.Renderer.Options.HybridLighting is not null)
         {
@@ -181,7 +181,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         DynamicPathTraceConstants constants,
         bool cut)
     {
-        IRhiCommandList commands = context.CommandList;
+        IRHICommandList commands = context.CommandList;
         uint hdr = constants.ResultIndex;
         constants.MotionIndex = context.Device.GetBindlessIndex(context.GetTexture(_motion)).Index;
         resources.PrepareRadianceCacheForTrace(commands, cut);
@@ -257,7 +257,7 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
 
     private void DispatchReference(RenderGraphContext context, DynamicLightingGpuResources resources, DynamicPathTraceConstants constants, bool cut)
     {
-        IRhiCommandList commandList = context.CommandList;
+        IRHICommandList commandList = context.CommandList;
         resources.PrepareRadianceCacheForTrace(commandList, cut);
         commandList.SetPipeline(_pipeline);
         if (resources.RadianceCacheClaimsBuffer.IsValid)
@@ -319,10 +319,10 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
             }
         }
 
-        _pipeline = RhiPipelineHandle.Invalid;
-        _cacheResolvePipeline = RhiPipelineHandle.Invalid;
-        _denoisePipeline = RhiPipelineHandle.Invalid;
-        _hybridResolvePipeline = RhiPipelineHandle.Invalid;
+        _pipeline = RHIPipelineHandle.Invalid;
+        _cacheResolvePipeline = RHIPipelineHandle.Invalid;
+        _denoisePipeline = RHIPipelineHandle.Invalid;
+        _hybridResolvePipeline = RHIPipelineHandle.Invalid;
         _device = null;
         _useRayQueries = false;
     }

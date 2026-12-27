@@ -1,5 +1,5 @@
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -11,7 +11,7 @@ public readonly struct RendererShaderPassRequirement
     /// <summary>Gets the pipeline target-layout identifier.</summary>
     public byte TargetLayoutId { get; }
     /// <summary>Gets the required blend mode, if the pass filters materials by blend mode.</summary>
-    public RhiBlendMode? BlendMode { get; }
+    public RHIBlendMode? BlendMode { get; }
 
     /// <summary>Initializes a renderer-owned material pipeline requirement.</summary>
     /// <param name="pass">The shader pass.</param>
@@ -20,7 +20,7 @@ public readonly struct RendererShaderPassRequirement
     public RendererShaderPassRequirement(
         ShaderPassId pass,
         byte targetLayoutId,
-        RhiBlendMode? blendMode = null)
+        RHIBlendMode? blendMode = null)
     {
         Pass = pass;
         TargetLayoutId = targetLayoutId;

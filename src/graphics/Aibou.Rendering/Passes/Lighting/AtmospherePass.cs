@@ -4,7 +4,7 @@ using Aibou.Rendering.Lighting;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Modules;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders;
 
 namespace Aibou.Rendering.Passes;
@@ -15,11 +15,11 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
     private const int Views = ScreenViewCollection.MaxViews + 1;
     private const int Header = 38;
     private readonly Vector4[] _data = new Vector4[Header + 4 * AtmosphereSettings.MaxVolumes];
-    private readonly RhiBufferHandle[] _uploads = new RhiBufferHandle[Views * Slots];
+    private readonly RHIBufferHandle[] _uploads = new RHIBufferHandle[Views * Slots];
     private readonly ViewState[] _views = new ViewState[Views];
     private RenderGraphResourceId _depth, _hdr, _shadow, _current, _previous;
-    private IRhiDevice? _device;
-    private RhiPipelineHandle _pipeline;
+    private IRHIDevice? _device;
+    private RHIPipelineHandle _pipeline;
 
     private struct ViewState
     {
@@ -47,22 +47,22 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
         _hdr = builder.FindTexture("HdrColor");
         _shadow = builder.FindTexture("ShadowMap");
         (_current, _previous) = builder.DeclareHistoryTexture("AtmosphereHistory",
-            new RhiTextureDesc(builder.RenderWidth, builder.RenderHeight, RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess, DebugName: "AtmosphereHistory"));
-        builder.UseTexture(_depth, RhiResourceState.ShaderResource);
-        builder.UseTexture(_shadow, RhiResourceState.ShaderResource);
-        builder.UseTexture(_previous, RhiResourceState.ShaderResource);
-        builder.UseTexture(_current, RhiResourceState.UnorderedAccess);
-        builder.UseTexture(_hdr, RhiResourceState.UnorderedAccess);
+            new RHITextureDesc(builder.RenderWidth, builder.RenderHeight, RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.ShaderResource | RHITextureUsage.UnorderedAccess, DebugName: "AtmosphereHistory"));
+        builder.UseTexture(_depth, RHIResourceState.ShaderResource);
+        builder.UseTexture(_shadow, RHIResourceState.ShaderResource);
+        builder.UseTexture(_previous, RHIResourceState.ShaderResource);
+        builder.UseTexture(_current, RHIResourceState.UnorderedAccess);
+        builder.UseTexture(_hdr, RHIResourceState.UnorderedAccess);
     }
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var cs = AtmosphereShader.Module.CompileShader(device, compiler,
             AtmosphereShader.Entries.AtmosphereCS, "AibouAtmosphereCS");
-        var pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        var pipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
         {
             ComputeShaderBytecode = cs.Bytecode,
             EntryPoint = "AtmosphereCS",
@@ -125,8 +125,8 @@ internal sealed class AtmospherePass : IRenderPass, IManagedPipelinePass
         ref var upload = ref _uploads[view * Slots + (int)(ctx.FrameIndex % Slots)];
         if (!upload.IsValid)
         {
-            upload = device.CreateBuffer(new RhiBufferDesc((ulong)_data.Length * 16, RhiBufferUsage.ShaderResource,
-                RhiHeapType.Upload, 16, "AtmosphereData"));
+            upload = device.CreateBuffer(new RHIBufferDesc((ulong)_data.Length * 16, RHIBufferUsage.ShaderResource,
+                RHIHeapType.Upload, 16, "AtmosphereData"));
         }
         device.UploadBufferData<Vector4>(upload, _data.AsSpan(0, checked(Header + settings.Volumes.Count * 4)));
         var constants = new AtmosphereShader.ConstantsData

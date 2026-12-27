@@ -7,10 +7,10 @@ using Aibou.Core.Reload;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Shaders.Graph;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -131,10 +131,10 @@ public sealed class HotReloadCoreTests
         content.RegisterProvider(provider);
 
         AssetHandle<AibouTexture> texHandle = await content.LoadTextureAsync("textures/tile.bmp");
-        using var device = new TrackingFakeRhiDevice();
+        using var device = new TrackingFakeRHIDevice();
         using var uploader = new GpuResourceUploader(device, content);
 
-        RhiTextureHandle gpuV1 = uploader.EnsureTextureUploaded(texHandle, generateMips: false);
+        RHITextureHandle gpuV1 = uploader.EnsureTextureUploaded(texHandle, generateMips: false);
         Assert.True(gpuV1.IsValid);
         Assert.Equal(1, device.TexturesCreated);
         Assert.Equal(0, device.TexturesDestroyed);
@@ -144,7 +144,7 @@ public sealed class HotReloadCoreTests
         int destroysBefore = device.TexturesDestroyed;
         AllocationGate.AssertZeroAllocation(() =>
         {
-            RhiTextureHandle cached = uploader.EnsureTextureUploaded(texHandle, generateMips: false);
+            RHITextureHandle cached = uploader.EnsureTextureUploaded(texHandle, generateMips: false);
             if (cached != gpuV1)
             {
                 throw new InvalidOperationException("Unexpected GPU handle change while version is unchanged.");
@@ -159,7 +159,7 @@ public sealed class HotReloadCoreTests
         Assert.Equal(2u, content.GetTextureVersion(texHandle));
 
         // Next EnsureTextureUploaded creates a new GPU texture and destroys the old one.
-        RhiTextureHandle gpuV2 = uploader.EnsureTextureUploaded(texHandle, generateMips: false);
+        RHITextureHandle gpuV2 = uploader.EnsureTextureUploaded(texHandle, generateMips: false);
         Assert.True(gpuV2.IsValid);
         Assert.NotEqual(gpuV1, gpuV2);
         Assert.Equal(2, device.TexturesCreated);
@@ -198,7 +198,7 @@ public sealed class HotReloadCoreTests
         AssetHandle<AibouMaterial> matHandle = await content.LoadMaterialAsync("materials/armor.mat.json");
         Assert.True(content.TryGetMaterial(matHandle, out AibouMaterial? loadedV1));
 
-        using var device = new TrackingFakeRhiDevice();
+        using var device = new TrackingFakeRHIDevice();
         var compiler = new ToggleableShaderCompiler();
         var shaderLibrary = new ShaderLibrary(device, compiler, includeBuiltInShaders: true, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var registry = new MaterialRegistry(shaderLibrary, content);
@@ -231,7 +231,7 @@ public sealed class HotReloadCoreTests
     [Fact]
     public void ShaderLibrary_UpdateShaderGraph_PreservesShaderId_SwapsOnlyThatShaderPso_AndRetainsLastKnownGoodOnError()
     {
-        using var device = new TrackingFakeRhiDevice();
+        using var device = new TrackingFakeRHIDevice();
         var compiler = new ToggleableShaderCompiler();
         var shaderLibrary = new ShaderLibrary(device, compiler, includeBuiltInShaders: true, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
 
@@ -245,7 +245,7 @@ public sealed class HotReloadCoreTests
         ushort originalShaderId = customAsset.Id;
 
         ShaderAsset standardAsset = shaderLibrary.FindByName(ShaderLibrary.StandardTemplateName)!;
-        var state = RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual);
+        var state = RenderStateKey.Create(RHICullMode.Back, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual);
 
         var customPsoKey = new PipelineVariantKey(
             originalShaderId,
@@ -261,8 +261,8 @@ public sealed class HotReloadCoreTests
             state,
             new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Pbr));
 
-        RhiPipelineHandle customPsoV1 = shaderLibrary.Pipelines.Get(in customPsoKey);
-        RhiPipelineHandle standardPsoV1 = shaderLibrary.Pipelines.Get(in standardPsoKey);
+        RHIPipelineHandle customPsoV1 = shaderLibrary.Pipelines.Get(in customPsoKey);
+        RHIPipelineHandle standardPsoV1 = shaderLibrary.Pipelines.Get(in standardPsoKey);
         Assert.True(customPsoV1.IsValid);
         Assert.True(standardPsoV1.IsValid);
 
@@ -280,8 +280,8 @@ public sealed class HotReloadCoreTests
         Assert.Equal("shaders/hot-reload-test.graph.json", shaderLibrary.FindByName("Custom/HotReloadTest")!.GraphAsset!.LogicalPath);
         Assert.Equal("library:new", shaderLibrary.FindByName("Custom/HotReloadTest")!.GraphAsset!.Dependencies[0].AssetId);
 
-        RhiPipelineHandle customPsoV2 = shaderLibrary.Pipelines.Get(in customPsoKey);
-        RhiPipelineHandle standardPsoAfter = shaderLibrary.Pipelines.Get(in standardPsoKey);
+        RHIPipelineHandle customPsoV2 = shaderLibrary.Pipelines.Get(in customPsoKey);
+        RHIPipelineHandle standardPsoAfter = shaderLibrary.Pipelines.Get(in standardPsoKey);
         Assert.NotEqual(customPsoV1, customPsoV2);
         Assert.Equal(standardPsoV1, standardPsoAfter);
         Assert.Contains(customPsoV1, device.DestroyedPipelines);
@@ -302,7 +302,7 @@ public sealed class HotReloadCoreTests
         Assert.Contains("Simulated shader compile error", shaderLibrary.Pipelines.LastReloadError, StringComparison.Ordinal);
 
         // Last-known-good PSO is still active and was NOT destroyed.
-        RhiPipelineHandle customPsoStillGood = shaderLibrary.Pipelines.Get(in customPsoKey);
+        RHIPipelineHandle customPsoStillGood = shaderLibrary.Pipelines.Get(in customPsoKey);
         Assert.Equal(customPsoV2, customPsoStillGood);
         Assert.DoesNotContain(customPsoV2, device.DestroyedPipelines);
     }
@@ -310,7 +310,7 @@ public sealed class HotReloadCoreTests
     [Fact]
     public void ShaderLibrary_SourceReloadTracksAnimatedCustomMaterialAndOutline_AndRollsBackRejectedEdit()
     {
-        using var device = new TrackingFakeRhiDevice();
+        using var device = new TrackingFakeRHIDevice();
         var compiler = new ToggleableShaderCompiler();
         var shaderLibrary = new ShaderLibrary(device, compiler, includeBuiltInShaders: true, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         const string graphName = "Custom/AnimatedReload";
@@ -342,7 +342,7 @@ public sealed class HotReloadCoreTests
             material.GetPermutationKey(ShaderPassId.Outline, animatedFeatures);
         ShaderPermutationKey aliasPermutation =
             aliasMaterial.GetPermutationKey(ShaderPassId.ForwardMain, animatedFeatures);
-        var state = RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual);
+        var state = RenderStateKey.Create(RHICullMode.Back, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual);
         var animatedForward = new PipelineVariantKey(
             customAsset.Id,
             ShaderPassId.ForwardMain,
@@ -368,20 +368,20 @@ public sealed class HotReloadCoreTests
             state,
             new ShaderPermutationKey(animatedFeatures, ShadingModelId.Pbr));
 
-        RhiPipelineHandle forwardV1 = shaderLibrary.Pipelines.Get(in animatedForward);
-        RhiPipelineHandle outlineV1 = shaderLibrary.Pipelines.Get(in animatedOutline);
-        RhiPipelineHandle aliasV1 = shaderLibrary.Pipelines.Get(in aliasForward);
-        RhiPipelineHandle standardV1 = shaderLibrary.Pipelines.Get(in standardForward);
+        RHIPipelineHandle forwardV1 = shaderLibrary.Pipelines.Get(in animatedForward);
+        RHIPipelineHandle outlineV1 = shaderLibrary.Pipelines.Get(in animatedOutline);
+        RHIPipelineHandle aliasV1 = shaderLibrary.Pipelines.Get(in aliasForward);
+        RHIPipelineHandle standardV1 = shaderLibrary.Pipelines.Get(in standardForward);
         string surfacePath = $"Hlsl/{ShaderLibrary.GetGeneratedSurfacePath(graphName)}.surface.hlsl";
         Assert.True(shaderLibrary.InMemorySources.TryReadSource(surfacePath, out string originalSource));
         string replacement = originalSource + "\n// accepted edit\n";
 
         Assert.True(shaderLibrary.TryReloadSource(surfacePath, replacement, out IReadOnlyList<string> errors));
         Assert.Empty(errors);
-        RhiPipelineHandle forwardV2 = shaderLibrary.Pipelines.Get(in animatedForward);
-        RhiPipelineHandle outlineV2 = shaderLibrary.Pipelines.Get(in animatedOutline);
-        RhiPipelineHandle aliasV2 = shaderLibrary.Pipelines.Get(in aliasForward);
-        RhiPipelineHandle standardAfterReload = shaderLibrary.Pipelines.Get(in standardForward);
+        RHIPipelineHandle forwardV2 = shaderLibrary.Pipelines.Get(in animatedForward);
+        RHIPipelineHandle outlineV2 = shaderLibrary.Pipelines.Get(in animatedOutline);
+        RHIPipelineHandle aliasV2 = shaderLibrary.Pipelines.Get(in aliasForward);
+        RHIPipelineHandle standardAfterReload = shaderLibrary.Pipelines.Get(in standardForward);
         Assert.NotEqual(forwardV1, forwardV2);
         Assert.NotEqual(outlineV1, outlineV2);
         Assert.NotEqual(aliasV1, aliasV2);
@@ -396,7 +396,7 @@ public sealed class HotReloadCoreTests
         Assert.False(shaderLibrary.TryReloadSource(surfacePath, rejected, out errors));
         Assert.NotEmpty(errors);
         Assert.Contains("Simulated shader compile error", errors[0], StringComparison.Ordinal);
-        RhiPipelineHandle abandonedPipeline = device.CreatedPipelines[^1];
+        RHIPipelineHandle abandonedPipeline = device.CreatedPipelines[^1];
         Assert.Contains(abandonedPipeline, device.DestroyedPipelines);
         Assert.True(shaderLibrary.InMemorySources.TryReadSource(surfacePath, out string retainedSource));
         Assert.Equal(replacement, retainedSource);
@@ -412,7 +412,7 @@ public sealed class HotReloadCoreTests
     [Fact]
     public void ShaderLibrary_UpdateShaderGraph_RejectsIncompatibleMaterialLayoutBeforeStaging()
     {
-        using var device = new TrackingFakeRhiDevice();
+        using var device = new TrackingFakeRHIDevice();
         var compiler = new ToggleableShaderCompiler();
         var shaderLibrary = new ShaderLibrary(device, compiler, includeBuiltInShaders: true, graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         const string graphName = "Custom/LayoutGuard";
@@ -426,9 +426,9 @@ public sealed class HotReloadCoreTests
             shader.Id,
             ShaderPassId.ForwardMain,
             PipelineVariantCache.TargetLayoutForwardMain,
-            RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual),
+            RenderStateKey.Create(RHICullMode.Back, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual),
             material.GetPermutationKey(ShaderPassId.ForwardMain));
-        RhiPipelineHandle lastKnownGood = shaderLibrary.Pipelines.Get(in key);
+        RHIPipelineHandle lastKnownGood = shaderLibrary.Pipelines.Get(in key);
         int compileCountBeforeUpdate = compiler.CompilationCount;
         compiler.ShouldFail = true;
 
@@ -463,7 +463,7 @@ public sealed class HotReloadCoreTests
             "VS",
             ShaderStage.Vertex));
         ShaderVariantArchive packagedArchive = ShaderVariantArchive.Open("hlsl", capture.ToArray());
-        using var device = new TrackingFakeRhiDevice();
+        using var device = new TrackingFakeRHIDevice();
         var library = new ShaderLibrary(
             device,
             packagedArchive,
@@ -577,7 +577,7 @@ public sealed class HotReloadCoreTests
         }
     }
 
-    private sealed class TrackingFakeRhiDevice : IRhiDevice
+    private sealed class TrackingFakeRHIDevice : IRHIDevice
     {
         private uint _nextBuffer = 1;
         private uint _nextTexture = 1;
@@ -585,72 +585,72 @@ public sealed class HotReloadCoreTests
 
         public int TexturesCreated { get; private set; }
         public int TexturesDestroyed { get; private set; }
-        public List<RhiTextureHandle> DestroyedTextures { get; } = new();
-        public List<RhiPipelineHandle> CreatedPipelines { get; } = new();
-        public List<RhiPipelineHandle> DestroyedPipelines { get; } = new();
+        public List<RHITextureHandle> DestroyedTextures { get; } = new();
+        public List<RHIPipelineHandle> CreatedPipelines { get; } = new();
+        public List<RHIPipelineHandle> DestroyedPipelines { get; } = new();
 
         public string BackendName => "Fake";
-        public RhiDeviceCapabilities Capabilities { get; } = new(
+        public RHIDeviceCapabilities Capabilities { get; } = new(
             "Fake", 0, true, 6, 6, 3, 0, 0, true, false);
         public int PendingDeferredReleases => 0;
         public int FrameLatency => 2;
         public ulong CurrentFrameIndex => 0;
         public bool HasSwapChain => false;
-        public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
+        public RHIFormat BackBufferFormat => RHIFormat.R8G8B8A8_UNorm;
         public double LastGpuFrameTimeMs => 0.0;
         public double LastFrameFenceWaitMs => 0.0;
         public ulong LastFrameUploadBytes => 0;
         public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => ReadOnlySpan<GpuPassTiming>.Empty;
 
-        public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc) => new(_nextBuffer++);
-        public void DestroyBuffer(RhiBufferHandle handle) { }
-        public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged { }
+        public RHIBufferHandle CreateBuffer(in RHIBufferDesc desc) => new(_nextBuffer++);
+        public void DestroyBuffer(RHIBufferHandle handle) { }
+        public void UploadBufferData<T>(RHIBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged { }
 
-        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc)
+        public RHITextureHandle CreateTexture(in RHITextureDesc desc)
         {
             TexturesCreated++;
-            return new RhiTextureHandle(_nextTexture++);
+            return new RHITextureHandle(_nextTexture++);
         }
 
-        public void DestroyTexture(RhiTextureHandle handle)
+        public void DestroyTexture(RHITextureHandle handle)
         {
             TexturesDestroyed++;
             DestroyedTextures.Add(handle);
         }
 
-        public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
-        public void UploadTextureRegion2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
-        public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
+        public void UploadTexture2D(RHITextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
+        public void UploadTextureRegion2D(RHITextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
+        public void UploadTextureMip(RHITextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
 
-        public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc)
+        public RHIPipelineHandle CreateGraphicsPipeline(RHIGraphicsPipelineDesc desc)
         {
-            var handle = new RhiPipelineHandle(_nextPipeline++);
+            var handle = new RHIPipelineHandle(_nextPipeline++);
             CreatedPipelines.Add(handle);
             return handle;
         }
 
-        public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc)
+        public RHIPipelineHandle CreateComputePipeline(RHIComputePipelineDesc desc)
         {
-            var handle = new RhiPipelineHandle(_nextPipeline++);
+            var handle = new RHIPipelineHandle(_nextPipeline++);
             CreatedPipelines.Add(handle);
             return handle;
         }
 
-        public void DestroyPipeline(RhiPipelineHandle handle) => DestroyedPipelines.Add(handle);
+        public void DestroyPipeline(RHIPipelineHandle handle) => DestroyedPipelines.Add(handle);
 
-        public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => new(0);
-        public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) => new(0);
-        public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessIndex(RHIBufferHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessIndex(RHITextureHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessUavIndex(RHITextureHandle handle) => new(0);
         public void BeginFrame() { }
         public void EndFrame() { }
         public void ConfigureSwapChain(nint windowHandle, uint width, uint height) { }
-        public IRhiCommandList AcquireCommandList(RhiQueueType queue = RhiQueueType.Graphics) => throw new NotSupportedException();
-        public void Submit(IRhiCommandList commandList) { }
+        public IRHICommandList AcquireCommandList(RHIQueueType queue = RHIQueueType.Graphics) => throw new NotSupportedException();
+        public void Submit(IRHICommandList commandList) { }
         public void Present(bool vsync = true) { }
         public void ResizeSwapChain(uint width, uint height) { }
         public void WaitIdle() { }
-        public RhiTextureHandle GetBackBufferTexture() => new(1);
-        public bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
+        public RHITextureHandle GetBackBufferTexture() => new(1);
+        public bool TryReadbackTexture2D(RHITextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
         {
             width = 0;
             height = 0;

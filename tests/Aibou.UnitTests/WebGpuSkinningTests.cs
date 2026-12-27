@@ -2,8 +2,8 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Tool;
 using Xunit;
 
@@ -23,7 +23,7 @@ public sealed class WebGpuSkinningTests
         var surface = BuiltInShaderGraphs.Unlit();
         var sources = new InMemoryShaderSourceProvider();
         string path = new ShaderPassSource { LogicalPath = ShaderLibrary.GetGeneratedSurfacePath(surface.Name) }
-            .ResolvePath(RhiShaderTarget.Wgsl);
+            .ResolvePath(RHIShaderTarget.Wgsl);
         sources.SetSource(path, ShaderGraphTestEmitters.Compile(surface).Wgsl);
         var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(sources, new Aibou.Shaders.Generated.GeneratedShaderSourceProvider()));
         string shader = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl", new HashSet<string> { "AIBOU_BACKEND_WGSL", "AIBOU_SKINNED" },

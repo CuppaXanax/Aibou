@@ -10,8 +10,8 @@ using Aibou.Plugin.FFmpeg;
 using Aibou.IntegrationTests;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
 
 [System.Runtime.Versioning.SupportedOSPlatform("browser")]
@@ -88,7 +88,7 @@ public static partial class ProductionProbe
     public static async Task CheckWebGpuShaderContracts()
     {
         var bridge = new BrowserWebGpuBridge();
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             Bridge = bridge,
             CanvasElementId = "aibou-gpu-canvas",
@@ -99,25 +99,25 @@ public static partial class ProductionProbe
         var compiler = new PrecompiledWgslShaderCompiler();
         CompiledGraphicsShaderProgram compiled = ShaderBindingProbe.Module.CompileGraphicsProgram(
             device, compiler, ShaderBindingProbe.Pass);
-        RhiGraphicsPipelineDesc pipelineDesc = new()
+        RHIGraphicsPipelineDesc pipelineDesc = new()
         {
             VertexShaderBytecode = compiled.VertexShader.Bytecode,
             PixelShaderBytecode = compiled.PixelShader.Bytecode,
             VertexEntryPoint = compiled.VertexEntryPoint,
             PixelEntryPoint = compiled.PixelEntryPoint,
             ShaderLayout = ShaderBindingProbe.Module.CreateShaderLayout(ShaderBindingProbe.Pass),
-            ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm],
-            DepthTargetFormat = RhiFormat.Unknown,
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
+            ColorTargetFormats = [RHIFormat.R8G8B8A8_UNorm],
+            DepthTargetFormat = RHIFormat.Unknown,
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
         };
         var pipeline = ShaderPipelineFactory.CreateGraphics(
             device, compiler, ShaderBindingProbe.Module, ShaderBindingProbe.Pass,
             state => state with
             {
-                ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm],
-                DepthMode = RhiDepthMode.Disabled,
-                CullMode = RhiCullMode.None,
+                ColorTargetFormats = [RHIFormat.R8G8B8A8_UNorm],
+                DepthMode = RHIDepthMode.Disabled,
+                CullMode = RHICullMode.None,
             });
 
         bool invalidLayoutRejected = false;
@@ -125,8 +125,8 @@ public static partial class ProductionProbe
         {
             device.CreateGraphicsPipeline(pipelineDesc with
             {
-                ShaderLayout = new RhiShaderLayout(new RhiShaderBinding(
-                    4, 0, RhiBindingKind.UniformBuffer, RhiBindingVisibility.Fragment, ByteSize: 16)),
+                ShaderLayout = new RHIShaderLayout(new RHIShaderBinding(
+                    4, 0, RHIBindingKind.UniformBuffer, RHIBindingVisibility.Fragment, ByteSize: 16)),
             });
         }
         catch (Exception)
@@ -138,10 +138,10 @@ public static partial class ProductionProbe
             throw new InvalidOperationException("WebGPU accepted an out-of-range bind group layout.");
         }
 
-        var target = device.CreateTexture(new RhiTextureDesc(
-            1, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget, DebugName: "ShaderContractReadback"));
+        var target = device.CreateTexture(new RHITextureDesc(
+            1, 1, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.RenderTarget, DebugName: "ShaderContractReadback"));
         device.BeginFrame();
-        IRhiCommandList commands = device.AcquireCommandList();
+        IRHICommandList commands = device.AcquireCommandList();
         commands.SetRenderTargets([target]);
         commands.SetPipeline(pipeline);
         var data = new ShaderBindingProbe.Payload

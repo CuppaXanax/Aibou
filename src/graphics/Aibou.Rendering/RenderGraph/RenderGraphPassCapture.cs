@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.RenderGraph;
 
@@ -12,7 +12,7 @@ public readonly struct RenderGraphPassCapture
         RenderPassStage stage,
         int order,
         RenderPassScope scope,
-        RhiQueueType queue,
+        RHIQueueType queue,
         double cpuStartMs,
         double cpuDurationMs,
         double gpuStartMs,
@@ -31,7 +31,7 @@ public readonly struct RenderGraphPassCapture
         RenderPassStage stage,
         int order,
         RenderPassScope scope,
-        RhiQueueType queue,
+        RHIQueueType queue,
         double cpuStartMs,
         double cpuDurationMs,
         double gpuStartMs,
@@ -65,7 +65,7 @@ public readonly struct RenderGraphPassCapture
     /// <summary>Gets the pass execution scope.</summary>
     public RenderPassScope Scope { get; }
     /// <summary>Gets the queue that recorded this pass.</summary>
-    public RhiQueueType Queue { get; }
+    public RHIQueueType Queue { get; }
     /// <summary>Gets the CPU start time relative to the frame start, in milliseconds.</summary>
     public double CpuStartMs { get; }
     /// <summary>Gets the CPU command-recording duration, in milliseconds.</summary>

@@ -10,9 +10,9 @@ using Aibou.Input;
 using Aibou.Platform;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
+using Aibou.RHI.WebGpu;
 using Aibou.UnitTests.Generated;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -269,7 +269,7 @@ public sealed partial class ContentGeneratorTests
     {
         [MaterialScalar("Tide")] public float Tide { get; }
         [MaterialVector("Pearl")] public Vector4 Pearl { get; }
-        [MaterialTexture("BaseColor")] public RhiTextureHandle BaseColor { get; }
+        [MaterialTexture("BaseColor")] public RHITextureHandle BaseColor { get; }
     }
 
     [AibouMaterialContract("Game/Ocean")]
@@ -288,7 +288,7 @@ public sealed partial class ContentGeneratorTests
     [Fact]
     public void MaterialContract_BindsGraphParametersAndSetsValuesWithoutAllocations()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() });
         var library = new ShaderLibrary(device, new PrecompiledWgslShaderCompiler(),
             includeBuiltInShaders: false, graphEmitter: new WgslGraphEmitter());
         var graph = new ShaderGraphBuilder("Game/Ocean");
@@ -299,7 +299,7 @@ public sealed partial class ContentGeneratorTests
         var instance = new MaterialInstance(template);
         AllocationGate.AssertZeroAllocation(() => Ocean.Bind(instance));
         var binding = Ocean.Bind(instance);
-        var texture = new RhiTextureHandle(123);
+        var texture = new RHITextureHandle(123);
         binding.SetTide(1);
         binding.SetPearl(Vector4.Zero);
         binding.SetBaseColor(texture, 10);

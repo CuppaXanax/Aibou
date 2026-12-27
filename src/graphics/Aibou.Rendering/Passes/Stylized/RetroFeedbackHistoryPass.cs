@@ -1,5 +1,5 @@
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 

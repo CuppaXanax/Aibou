@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { copyMemoryViewToScratch, createBuffer, initWebGpu, writeBuffer } from '../../src/graphics/Aibou.Rhi.WebGpu/wwwroot/resources.js';
+import { copyMemoryViewToScratch, createBuffer, initWebGpu, writeBuffer } from '../../src/graphics/Aibou.RHI.WebGpu/wwwroot/resources.js';
 import { loadSound } from '../../src/audio/Aibou.Audio.WebAudio/wwwroot/aibou-audio.js';
-import { state } from '../../src/graphics/Aibou.Rhi.WebGpu/wwwroot/state.js';
-import { getOrCreateLightingGroup2BindGroup } from '../../src/graphics/Aibou.Rhi.WebGpu/wwwroot/bind-groups.js';
-import { warmupPipelines } from '../../src/graphics/Aibou.Rhi.WebGpu/wwwroot/pipelines.js';
+import { state } from '../../src/graphics/Aibou.RHI.WebGpu/wwwroot/state.js';
+import { getOrCreateLightingGroup2BindGroup } from '../../src/graphics/Aibou.RHI.WebGpu/wwwroot/bind-groups.js';
+import { warmupPipelines } from '../../src/graphics/Aibou.RHI.WebGpu/wwwroot/pipelines.js';
 
 test('pipeline warmup propagates async initialization failures and permits retry', async () => {
     await assert.rejects(warmupPipelines(async () => {

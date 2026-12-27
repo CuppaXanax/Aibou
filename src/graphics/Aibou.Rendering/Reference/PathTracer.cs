@@ -1,7 +1,7 @@
 using System.Numerics;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Shaders.Modules;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Reference;
 
@@ -28,7 +28,7 @@ public sealed class PathTracer : IDisposable
     }
 
     /// <summary>Requires native inline ray queries. Compilation and missing archive errors never fall back.</summary>
-    public PathTracer(IRhiDevice device, IShaderCompiler compiler, PathScene scene, PathCamera camera,
+    public PathTracer(IRHIDevice device, IShaderCompiler compiler, PathScene scene, PathCamera camera,
         int width, int height, int maxBounces = 4, uint seed = 1)
         : this(scene, camera, width, height, maxBounces, seed,
             device ?? throw new ArgumentNullException(nameof(device)),
@@ -37,7 +37,7 @@ public sealed class PathTracer : IDisposable
     }
 
     private PathTracer(PathScene scene, PathCamera camera, int width, int height, int maxBounces, uint seed,
-        IRhiDevice? device, IShaderCompiler? compiler)
+        IRHIDevice? device, IShaderCompiler? compiler)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxBounces, 1);
@@ -70,7 +70,7 @@ public sealed class PathTracer : IDisposable
         }
 
         var caps = device.Capabilities;
-        if (!caps.SupportsRayTracing || device is not IRhiRayTracingCapability || caps.BindlessTier < 1 ||
+        if (!caps.SupportsRayTracing || device is not IRHIRayTracingCapability || caps.BindlessTier < 1 ||
             caps.ShaderModelMajor < 6 || (caps.ShaderModelMajor == 6 && caps.ShaderModelMinor < 6))
         {
             throw new NotSupportedException($"{device.BackendName} requires bindless SM 6.6 inline ray queries for GPU path tracing.");

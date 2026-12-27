@@ -9,9 +9,9 @@ using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Runtime;
 
 namespace Aibou.Benchmarks;
@@ -79,7 +79,7 @@ public static class ShaderShowcaseWindowRunner
                 o.Height = height;
                 o.Resizable = false;
             })
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -99,7 +99,7 @@ public static class ShaderShowcaseWindowRunner
 
         host.Start();
         var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var content = host.Services.GetRequiredService<ContentManager>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 

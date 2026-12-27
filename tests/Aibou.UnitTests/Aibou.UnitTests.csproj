@@ -49,11 +49,11 @@
     <ProjectReference Include="..\..\src\net\Aibou.Networking.Lockstep\Aibou.Networking.Lockstep.csproj" />
     <ProjectReference Include="..\..\src\net\Aibou.Networking.Physics\Aibou.Networking.Physics.csproj" />
     <ProjectReference Include="..\..\src\net\Aibou.Networking.Sharding\Aibou.Networking.Sharding.csproj" />
-    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />
-    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />
-    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.Vulkan\Aibou.Rhi.Vulkan.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.RHI\Aibou.RHI.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.RHI.D3D12\Aibou.RHI.D3D12.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.RHI.Vulkan\Aibou.RHI.Vulkan.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Tool\Aibou.Tool.csproj" />
-    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.WebGpu\Aibou.Rhi.WebGpu.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.RHI.WebGpu\Aibou.RHI.WebGpu.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Shaders.Cooker\Aibou.Shaders.Cooker.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing\Aibou.Drawing.csproj" />
@@ -62,7 +62,7 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
     <ProjectReference Include="..\..\src\production\Aibou.Compositing\Aibou.Compositing.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Shaders\Aibou.Shaders.csproj" />
-    <ProjectReference Include="..\..\src\graphics\Aibou.Vfx\Aibou.Vfx.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.VFX\Aibou.VFX.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Analyzers\Aibou.Analyzers.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Analyzers.CodeFixes\Aibou.Analyzers.CodeFixes.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" />

@@ -202,8 +202,8 @@ internal sealed class GameShaderManifest
                 continue;
             }
 
-            if (reader.StringComparer.Equals(typeNamespace, "Aibou.Vfx") &&
-                (reader.StringComparer.Equals(typeName, "AibouVfxAttribute") ||
+            if (reader.StringComparer.Equals(typeNamespace, "Aibou.VFX") &&
+                (reader.StringComparer.Equals(typeName, "AibouVFXAttribute") ||
                  reader.StringComparer.Equals(typeName, "AibouGridAttribute")))
             {
                 return ShaderDeclaration.AibouShader;

@@ -8,9 +8,9 @@ using Aibou.Rendering.Dynamic;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -45,7 +45,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
         RenderScene scene = renderer.Scene;
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
-        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
         scene.Camera = CreateCamera();
         CameraState originalCamera = scene.Camera;
         scene.SunLight.Intensity = 0f;
@@ -184,7 +184,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             Assert.Equal(0, CountChangedPixels(raster, occluded, 16, 47, 16, 47));
             Assert.True(MeanLuminance(occluded, 1, 5, 1, 5) > MeanLuminance(raster, 1, 5, 1, 5) + 20f);
 
-            if (device is VulkanRhiDevice vulkan)
+            if (device is VulkanRHIDevice vulkan)
             {
                 Assert.Equal(0, vulkan.ValidationErrorCount);
             }
@@ -209,7 +209,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             "d3d12", width, height, softwareAdapter: true, forceComputeTraversal: true);
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
 
         Assert.True(device.Capabilities.IsSoftwareAdapter,
@@ -275,7 +275,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             hybridLighting: new HybridLightingBudget(width, height, Bounces: 2, Candidates: 2, RefreshPeriod: 1));
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
 
         Assert.Equal(DynamicLightingRuntimePath.GpuComputeTraversal, renderer.DynamicLightingRuntimePath);
@@ -360,7 +360,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         using IAibouHost host = CreateHost(backend, width, height);
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
         if (!device.Capabilities.SupportsRayTracing)
         {
             throw Xunit.Sdk.SkipException.ForSkip($"{backend} device has no hardware ray-query support.");
@@ -488,7 +488,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
             Assert.True(wholeRgbRms < 0.25d,
                 $"Dense-room RGB RMS diverged from GPU Reference by {wholeRgbRms:P2}.");
 
-            if (device is VulkanRhiDevice vulkan)
+            if (device is VulkanRHIDevice vulkan)
             {
                 Assert.Equal(0, vulkan.ValidationErrorCount);
             }
@@ -513,7 +513,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         using IAibouHost host = CreateHost(backend, ProductionWidth, ProductionHeight);
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
         if (!device.Capabilities.SupportsRayTracing)
         {
             throw Xunit.Sdk.SkipException.ForSkip($"{backend} device has no hardware ray-query support.");
@@ -718,18 +718,18 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         AibouHostBuilder builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
         {
-            builder.UseD3D12Rhi(options =>
+            builder.UseD3D12RHI(options =>
             {
                 options.InitialWidth = width;
                 options.InitialHeight = height;
                 options.AdapterPreference = softwareAdapter
-                    ? RhiAdapterPreference.Software
-                    : RhiAdapterPreference.Default;
+                    ? RHIAdapterPreference.Software
+                    : RHIAdapterPreference.Default;
             });
         }
         else
         {
-            builder.UseVulkanRhi(options =>
+            builder.UseVulkanRHI(options =>
             {
                 options.InitialWidth = width;
                 options.InitialHeight = height;
@@ -845,7 +845,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
     private static RayVertex Vertex(Vector3 position) =>
         new(position, Vector3.UnitZ, new Vector4(1f, 0f, 0f, 1f), Vector2.Zero, Vector4.One);
 
-    private static byte[] ReadBackbuffer(IRhiDevice device, out uint width, out uint height)
+    private static byte[] ReadBackbuffer(IRHIDevice device, out uint width, out uint height)
     {
         byte[] pixels = new byte[checked((int)(Width * Height * 4))];
         Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), pixels, out width, out height));

@@ -2,8 +2,8 @@ using System.Numerics;
 using Aibou.Input;
 using Aibou.Platform;
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Aibou.Surfaces;
 using Aibou.UI;
 using R3;
@@ -420,16 +420,16 @@ public sealed class SurfacesAndUiTests
     public void SurfaceGpuUploader_DirtyRectPartialUpload_Resize_CleanSkip_AndZeroAlloc()
     {
         var bridge = new RecordingRegionWebGpuBridge();
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = bridge });
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = bridge });
         using var uploader = new SurfaceGpuUploader(device);
 
         var surface = new PixelSurface(new SurfaceId(77), "hud-dirty-test", 128, 64);
         surface.Clear(0x102030FF);
 
         // Initial sync allocates texture and uploads full 128x64 surface.
-        RhiTextureHandle tex1 = uploader.Sync(surface);
+        RHITextureHandle tex1 = uploader.Sync(surface);
         Assert.True(tex1.IsValid);
-        Assert.True(uploader.TryGetTexture(surface.Id, out RhiTextureHandle cached));
+        Assert.True(uploader.TryGetTexture(surface.Id, out RHITextureHandle cached));
         Assert.Equal(tex1, cached);
         Assert.Equal(1L, uploader.TotalRegionUploads);
         Assert.Equal(128L * 64 * 4, uploader.TotalUploadedBytes);
@@ -437,14 +437,14 @@ public sealed class SurfacesAndUiTests
         Assert.Equal((0u, 0u, 128u, 64u, 128u * 4u), bridge.RegionUploads[0]);
 
         // Clean surface triggers 0 uploads.
-        RhiTextureHandle texClean = uploader.Sync(surface);
+        RHITextureHandle texClean = uploader.Sync(surface);
         Assert.Equal(tex1, texClean);
         Assert.Equal(1L, uploader.TotalRegionUploads);
         Assert.Single(bridge.RegionUploads);
 
         // Partial dirty rect uploads ONLY (16, 24, 32, 12) with exact source stride (128 * 4).
         surface.FillRect(16, 24, 32, 12, 0xFF8844CC);
-        RhiTextureHandle texDirty = uploader.Sync(surface);
+        RHITextureHandle texDirty = uploader.Sync(surface);
         Assert.Equal(tex1, texDirty);
         Assert.Equal(2L, uploader.TotalRegionUploads);
         Assert.Equal((128L * 64 * 4) + (32L * 12 * 4), uploader.TotalUploadedBytes);
@@ -472,7 +472,7 @@ public sealed class SurfacesAndUiTests
         // Resizing destroys old texture and allocates a new one with updated dimensions.
         int destroyedBefore = bridge.DestroyedTextures.Count;
         surface.Resize(256, 128);
-        RhiTextureHandle tex2 = uploader.Sync(surface);
+        RHITextureHandle tex2 = uploader.Sync(surface);
         Assert.NotEqual(tex1, tex2);
         Assert.Equal(destroyedBefore + 1, bridge.DestroyedTextures.Count);
         Assert.Equal(tex1.Value, bridge.DestroyedTextures[^1]);
@@ -495,11 +495,11 @@ public sealed class SurfacesAndUiTests
 
         public string AdapterName => "RecordingRegionWebGpuBridge";
         public bool IsSoftwareAdapter => true;
-        public RhiFormat PreferredCanvasFormat => RhiFormat.R8G8B8A8_UNorm;
-        public void CreateBuffer(uint handle, in RhiBufferDesc desc) { }
+        public RHIFormat PreferredCanvasFormat => RHIFormat.R8G8B8A8_UNorm;
+        public void CreateBuffer(uint handle, in RHIBufferDesc desc) { }
         public void DestroyBuffer(uint handle) { }
         public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes) { }
-        public void CreateTexture(uint handle, in RhiTextureDesc desc) { }
+        public void CreateTexture(uint handle, in RHITextureDesc desc) { }
         public void DestroyTexture(uint handle) => DestroyedTextures.Add(handle);
         public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
         public void WriteTextureRegion2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0)
@@ -518,8 +518,8 @@ public sealed class SurfacesAndUiTests
             }
         }
         public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
-        public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc) { }
-        public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc) { }
+        public void CreateGraphicsPipeline(uint handle, RHIGraphicsPipelineDesc desc) { }
+        public void CreateComputePipeline(uint handle, RHIComputePipelineDesc desc) { }
         public void DestroyPipeline(uint handle) { }
         public void ConfigureSurface(string canvasId, uint width, uint height) { }
         public void BeginFrame() { }

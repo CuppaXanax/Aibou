@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Net;
 using System.Text;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.RenderGraph;
 
@@ -152,7 +152,7 @@ public sealed class RenderGraphCapture
             string allocation = resource.IsExternal ? "external"
                 : resource.IsHistory ? $"history · #{resource.PhysicalAllocationId}"
                 : $"{(resource.IsAliased ? "aliased" : "transient")} · #{resource.PhysicalAllocationId}";
-            RhiTextureDesc desc = resource.Description;
+            RHITextureDesc desc = resource.Description;
             html.Append("<tr><th scope=\"row\">").Append(E(resource.Name)).Append("</th><td>")
                 .Append(resource.ViewIndex.ToString(CultureInfo.InvariantCulture)).Append("</td><td>")
                 .Append(desc.Width.ToString(CultureInfo.InvariantCulture)).Append(" × ")

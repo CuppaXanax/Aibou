@@ -10,7 +10,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -37,8 +37,8 @@ internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
     {
         _hdrColor = builder.FindTexture("HdrColor");
         _normalDepth = builder.FindTexture("NormalDepth");
-        builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
-        builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
+        builder.UseTexture(_normalDepth, RHIResourceState.ShaderResource);
+        builder.UseTexture(_hdrColor, RHIResourceState.RenderTarget);
     }
 
     /// <summary>Composites ink when screen-space outlines are enabled.</summary>
@@ -50,14 +50,14 @@ internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
             ExecuteEdgeOutlines(ctx, ctx.GetTexture(_hdrColor), ctx.GetTexture(_normalDepth));
         }
     }
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _edgeOutlinePipeline;
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _edgeOutlinePipeline;
+    private readonly RHITextureHandle[] _mrtScratch = new RHITextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         if (_edgeOutlinePipeline.IsValid)
@@ -65,7 +65,7 @@ internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
             device.DestroyPipeline(_edgeOutlinePipeline);
         }
 
-        _edgeOutlinePipeline = RhiPipelineHandle.Invalid;
+        _edgeOutlinePipeline = RHIPipelineHandle.Invalid;
     }
 
     public void Dispose()
@@ -83,26 +83,26 @@ internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
         _pipelineDevice = null;
     }
 
-    internal void ExecuteEdgeOutlines(RenderGraphContext ctx, RhiTextureHandle hdr, RhiTextureHandle normalDepth)
+    internal void ExecuteEdgeOutlines(RenderGraphContext ctx, RHITextureHandle hdr, RHITextureHandle normalDepth)
     {
         if (!_edgeOutlinePipeline.IsValid)
         {
             var compiler = ctx.Renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
             var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(
                 RendererPassPlan.RendererPassFlags.EdgeOutline,
-                ctx.Renderer.RhiDevice.ShaderTarget,
+                ctx.Renderer.RHIDevice.ShaderTarget,
                 compiler,
                 ctx.Renderer.ShaderLibrary?.SourceProvider);
-            _edgeOutlinePipeline = ctx.Renderer.RhiDevice.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+            _edgeOutlinePipeline = ctx.Renderer.RHIDevice.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
             {
                 VertexShaderBytecode = vs.Bytecode,
                 PixelShaderBytecode = ps.Bytecode,
                 VertexLayout = [],
-                ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-                DepthMode = RhiDepthMode.Disabled,
-                CullMode = RhiCullMode.None,
-                BlendMode = RhiBlendMode.AlphaBlend,
-                BindingModel = RhiBindingModel.Fullscreen,
+                ColorTargetFormats = [RHIFormat.R16G16B16A16_Float],
+                DepthMode = RHIDepthMode.Disabled,
+                CullMode = RHICullMode.None,
+                BlendMode = RHIBlendMode.AlphaBlend,
+                BindingModel = RHIBindingModel.Fullscreen,
                 VertexEntryPoint = "EdgeOutlineVS",
                 PixelEntryPoint = "EdgeOutlinePS",
                 DebugName = "EdgeOutlinePSO"
@@ -112,8 +112,8 @@ internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
         var cmd = ctx.CommandList;
         _mrtScratch[0] = hdr;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, ctx.RenderWidth, ctx.RenderHeight));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.RenderWidth, (int)ctx.RenderHeight));
+        cmd.SetViewport(new RHIViewport(0, 0, ctx.RenderWidth, ctx.RenderHeight));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)ctx.RenderWidth, (int)ctx.RenderHeight));
         cmd.SetPipeline(_edgeOutlinePipeline);
         cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer, ctx.Renderer.LightingConstantBufferOffset);
         cmd.SetTexture(0, normalDepth);
@@ -124,7 +124,7 @@ internal sealed class EdgeOutlinePass : IRenderPass, IManagedPipelinePass
             InkAndStrength = new Vector4(ctx.Scene.ScreenSpaceOutlineColor, strength),
             Parameters = new Vector4(ctx.Renderer.Options.ScreenSpaceNormalThreshold,
                 ctx.Renderer.Options.ScreenSpaceDepthThreshold, 1.0f / ctx.RenderWidth, 1.0f / ctx.RenderHeight),
-            TextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
+            TextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(normalDepth).Index,
             PackedRoughness = ctx.Renderer.PackReflectionRoughness ? 1u : 0u,
             FogParams = new Vector4(ctx.Scene.FogStart, ctx.Scene.FogEnd, 0f, 0f),
             FogColor = new Vector4(ctx.Scene.FogColor, 0f)

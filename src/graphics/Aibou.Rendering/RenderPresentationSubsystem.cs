@@ -1,7 +1,7 @@
 using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
 using Aibou.Platform;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -23,8 +23,8 @@ internal sealed class RenderPresentationSubsystem(
 
         IWindow window = platform.Window;
         _configuredRequestedMode = GetRequestedOutputMode();
-        renderer.RhiDevice.ConfigureSwapChain(window.NativeHandle, window.Width, window.Height,
-            ToRhiOutputMode(_configuredRequestedMode));
+        renderer.RHIDevice.ConfigureSwapChain(window.NativeHandle, window.Width, window.Height,
+            ToRHIOutputMode(_configuredRequestedMode));
     }
 
     public void Tick(FrameContext context)
@@ -44,11 +44,11 @@ internal sealed class RenderPresentationSubsystem(
         PhysicalDisplayOutputMode requestedMode = GetRequestedOutputMode();
         if (requestedMode != _configuredRequestedMode)
         {
-            IRhiDevice device = renderer.RhiDevice;
-            RhiDisplayOutputMode previousMode = device.ActualDisplayOutputMode;
-            RhiFormat previousFormat = device.BackBufferFormat;
+            IRHIDevice device = renderer.RHIDevice;
+            RHIDisplayOutputMode previousMode = device.ActualDisplayOutputMode;
+            RHIFormat previousFormat = device.BackBufferFormat;
             device.ConfigureSwapChain(window.NativeHandle, window.Width, window.Height,
-                ToRhiOutputMode(requestedMode));
+                ToRHIOutputMode(requestedMode));
             _configuredRequestedMode = requestedMode;
             if (device.ActualDisplayOutputMode != previousMode || device.BackBufferFormat != previousFormat)
             {
@@ -70,11 +70,11 @@ internal sealed class RenderPresentationSubsystem(
             ? imaging.OutputMode
             : PhysicalDisplayOutputMode.SdrSrgb;
 
-    private static RhiDisplayOutputMode ToRhiOutputMode(PhysicalDisplayOutputMode mode) =>
+    private static RHIDisplayOutputMode ToRHIOutputMode(PhysicalDisplayOutputMode mode) =>
         mode switch
         {
-            PhysicalDisplayOutputMode.Hdr10Pq => RhiDisplayOutputMode.Hdr10Pq,
-            PhysicalDisplayOutputMode.ScRgb => RhiDisplayOutputMode.ScRgb,
-            _ => RhiDisplayOutputMode.SdrSrgb
+            PhysicalDisplayOutputMode.Hdr10Pq => RHIDisplayOutputMode.Hdr10Pq,
+            PhysicalDisplayOutputMode.ScRgb => RHIDisplayOutputMode.ScRgb,
+            _ => RHIDisplayOutputMode.SdrSrgb
         };
 }

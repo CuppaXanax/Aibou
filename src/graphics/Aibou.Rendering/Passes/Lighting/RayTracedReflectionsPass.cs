@@ -2,7 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -18,8 +18,8 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
 
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _hdrColor;
-    private IRhiDevice? _device;
-    private RhiPipelineHandle _pipeline;
+    private IRHIDevice? _device;
+    private RHIPipelineHandle _pipeline;
     private const int RootConstantCount = 36;
     private readonly uint[] _rootConstScratch = new uint[RootConstantCount];
 
@@ -37,17 +37,17 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
     {
         _normalDepth = builder.FindTexture("NormalDepth");
         _hdrColor = builder.FindTexture("HdrColor");
-        builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
-        builder.UseTexture(_hdrColor, RhiResourceState.UnorderedAccess);
+        builder.UseTexture(_normalDepth, RHIResourceState.ShaderResource);
+        builder.UseTexture(_hdrColor, RHIResourceState.UnorderedAccess);
         RaySurfaceInputs.Declare(builder, options);
     }
 
     /// <inheritdoc />
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         _device = device;
-        if (!device.Capabilities.SupportsRayTracing || device is not IRhiRayTracingCapability)
+        if (!device.Capabilities.SupportsRayTracing || device is not IRHIRayTracingCapability)
         {
             return;
         }
@@ -56,7 +56,7 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
         var oldPipeline = _pipeline;
         var cs = RayTracedReflectionsShader.Module.CompileShader(device, compiler,
             RayTracedReflectionsShader.Entries.RayTracedReflectionsCS, "AibouRayTracedReflectionsCS");
-        _pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        _pipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
         {
             ComputeShaderBytecode = cs.Bytecode,
             EntryPoint = "RayTracedReflectionsCS",
@@ -92,8 +92,8 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
         Vector3 camForward = cam.Target - cam.Position;
         camForward = camForward.LengthSquared() > 1e-6f ? Vector3.Normalize(camForward) : -Vector3.UnitZ;
 
-        RhiTextureHandle normalDepth = ctx.GetTexture(_normalDepth);
-        RhiTextureHandle hdrColor = ctx.GetTexture(_hdrColor);
+        RHITextureHandle normalDepth = ctx.GetTexture(_normalDepth);
+        RHITextureHandle hdrColor = ctx.GetTexture(_hdrColor);
         uint width = ctx.RenderWidth;
         uint height = ctx.RenderHeight;
 
@@ -105,8 +105,8 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
             Intensity = Math.Clamp(options.RtReflectionIntensity, 0f, 1f),
             SunShadows = ctx.Scene.SunLight.CastsShadows ? 1u : 0u,
             RecordIndex = rtCache.RecordSrvIndex,
-            NormalDepthIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
-            HdrColorUavIndex = ctx.Renderer.RhiDevice.GetBindlessUavIndex(hdrColor).Index,
+            NormalDepthIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(normalDepth).Index,
+            HdrColorUavIndex = ctx.Renderer.RHIDevice.GetBindlessUavIndex(hdrColor).Index,
             TlasSrvIndex = rtCache.TlasSrvIndex,
             Width = width,
             Height = height,
@@ -135,7 +135,7 @@ internal sealed class RayTracedReflectionsPass(RendererOptions options) : IRende
             device.DestroyPipeline(_pipeline);
         }
 
-        _pipeline = RhiPipelineHandle.Invalid;
+        _pipeline = RHIPipelineHandle.Invalid;
         _device = null;
     }
 }

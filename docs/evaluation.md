@@ -23,7 +23,7 @@
 | **C++20 Native Consumer (60 frames @ 640x360)** | CPU / GPU Frame Time | `0.291 ms` / `0.203 ms` |
 
 ### Notable Empirical Finding: Hidden C# Closure Hoisting
-During initial profiling of `D3D12RhiDevice.UploadBufferData<T>`, we observed an unexpected **288 B/frame** allocation (48 bytes × 6 upload calls/frame) despite taking the zero-allocation `UPLOAD` heap branch. Root cause: a capturing lambda in the cold `else` branch (staging upload for `DEFAULT` heaps) caused the C# compiler to hoist the closure display class allocation to the top of the method. Extracting the cold branch into a `[MethodImpl(MethodImplOptions.NoInlining)]` helper immediately dropped steady-state engine allocations to **0 bytes/frame**. This reinforces that zero-alloc managed engine code requires automated allocation regression tests (`GC.GetAllocatedBytesForCurrentThread()`), not visual inspection alone.
+During initial profiling of `D3D12RHIDevice.UploadBufferData<T>`, we observed an unexpected **288 B/frame** allocation (48 bytes × 6 upload calls/frame) despite taking the zero-allocation `UPLOAD` heap branch. Root cause: a capturing lambda in the cold `else` branch (staging upload for `DEFAULT` heaps) caused the C# compiler to hoist the closure display class allocation to the top of the method. Extracting the cold branch into a `[MethodImpl(MethodImplOptions.NoInlining)]` helper immediately dropped steady-state engine allocations to **0 bytes/frame**. This reinforces that zero-alloc managed engine code requires automated allocation regression tests (`GC.GetAllocatedBytesForCurrentThread()`), not visual inspection alone.
 
 ## 3. Evaluation Against Key Questions
 
@@ -50,6 +50,6 @@ During initial profiling of `D3D12RhiDevice.UploadBufferData<T>`, we observed an
 - **Where challenges remain:**
   1. **GC tail latency under pathological gameplay workloads:** While the engine allocates 0 bytes/frame, an undisciplined gameplay layer that pins objects or spikes Gen2 heap size (>100s of MB of long-lived object graphs) can still induce multi-millisecond background GC pauses. Mitigations include .NET Server/DATAS GC tuning, `GC.TryStartNoGCRegion` for latency-critical frames, and exposing engine arenas to advanced gameplay code.
   2. **Console & mobile platform certification:** Native AOT on Windows/Linux/macOS is mature, whereas proprietary console toolchains (PS5, Switch) still require custom LLVM/platform runtime integration.
-  3. **Debugging & GPU tooling:** RenderDoc / PIX work seamlessly with `Aibou.Rhi.D3D12`, but mixed C#/Native AOT debugging requires symbol discipline.
+  3. **Debugging & GPU tooling:** RenderDoc / PIX work seamlessly with `Aibou.RHI.D3D12`, but mixed C#/Native AOT debugging requires symbol discipline.
 
 **Bottom line:** The architectural thesis is **viable and compelling** for PC/cross-platform AA–AAA tooling and general-purpose managed game engines. C# in .NET 10 is genuinely capable of serving as the engine's systems programming language without sacrificing XNA-level developer ergonomics or native language interoperability.

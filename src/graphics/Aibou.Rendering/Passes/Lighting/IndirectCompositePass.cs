@@ -11,7 +11,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -39,15 +39,15 @@ internal sealed class IndirectCompositePass(RendererOptions options) : IRenderPa
         _normalDepth = builder.FindTexture("NormalDepth");
         _hasAo = options.EnableSsao;
 
-        builder.UseTexture(_indirectColor, RhiResourceState.ShaderResource);
-        builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
+        builder.UseTexture(_indirectColor, RHIResourceState.ShaderResource);
+        builder.UseTexture(_normalDepth, RHIResourceState.ShaderResource);
         if (_hasAo)
         {
             _aoFinal = builder.FindTexture("AoFinal");
-            builder.UseTexture(_aoFinal, RhiResourceState.ShaderResource);
+            builder.UseTexture(_aoFinal, RHIResourceState.ShaderResource);
         }
 
-        builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
+        builder.UseTexture(_hdrColor, RHIResourceState.RenderTarget);
     }
 
     public void Execute(RenderGraphContext ctx)
@@ -55,18 +55,18 @@ internal sealed class IndirectCompositePass(RendererOptions options) : IRenderPa
         var hdr = ctx.GetTexture(_hdrColor);
         var indirect = ctx.GetTexture(_indirectColor);
         var normalDepth = ctx.GetTexture(_normalDepth);
-        var aoFinal = _hasAo ? ctx.GetTexture(_aoFinal) : RhiTextureHandle.Invalid;
+        var aoFinal = _hasAo ? ctx.GetTexture(_aoFinal) : RHITextureHandle.Invalid;
         ExecuteIndirectComposite(ctx, hdr, indirect, normalDepth, aoFinal);
     }
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _compositeAddPipeline;
-    private RhiPipelineHandle _compositeDebugPipeline;
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _compositeAddPipeline;
+    private RHIPipelineHandle _compositeDebugPipeline;
+    private readonly RHITextureHandle[] _mrtScratch = new RHITextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_compositeAddPipeline = _compositeAddPipeline;
@@ -74,30 +74,30 @@ internal sealed class IndirectCompositePass(RendererOptions options) : IRenderPa
         CompiledGraphicsShaderProgram composite = BuiltInShaders.Lighting.CompileGraphicsProgram(
             device, compiler, BuiltInShaders.LightingPrograms.Composite,
             sourceProvider: renderer.ShaderLibrary?.SourceProvider);
-        _compositeAddPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _compositeAddPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = composite.VertexShader.Bytecode,
             PixelShaderBytecode = composite.PixelShader.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
-            BlendMode = RhiBlendMode.Additive,
-            BindingModel = RhiBindingModel.Fullscreen,
+            ColorTargetFormats = [RHIFormat.R16G16B16A16_Float],
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
+            BlendMode = RHIBlendMode.Additive,
+            BindingModel = RHIBindingModel.Fullscreen,
             VertexEntryPoint = composite.VertexEntryPoint,
             PixelEntryPoint = composite.PixelEntryPoint,
             DebugName = "IndirectCompositeAddPSO"
         });
-        _compositeDebugPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _compositeDebugPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = composite.VertexShader.Bytecode,
             PixelShaderBytecode = composite.PixelShader.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
-            BlendMode = RhiBlendMode.Opaque,
-            BindingModel = RhiBindingModel.Fullscreen,
+            ColorTargetFormats = [RHIFormat.R16G16B16A16_Float],
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
+            BlendMode = RHIBlendMode.Opaque,
+            BindingModel = RHIBindingModel.Fullscreen,
             VertexEntryPoint = composite.VertexEntryPoint,
             PixelEntryPoint = composite.PixelEntryPoint,
             DebugName = "IndirectCompositeDebugPSO"
@@ -135,10 +135,10 @@ internal sealed class IndirectCompositePass(RendererOptions options) : IRenderPa
 
     internal void ExecuteIndirectComposite(
         RenderGraphContext ctx,
-        RhiTextureHandle hdrColor,
-        RhiTextureHandle indirectColor,
-        RhiTextureHandle normalDepth,
-        RhiTextureHandle aoFinal)
+        RHITextureHandle hdrColor,
+        RHITextureHandle indirectColor,
+        RHITextureHandle normalDepth,
+        RHITextureHandle aoFinal)
     {
         uint w = ctx.RenderWidth;
         uint h = ctx.RenderHeight;
@@ -148,8 +148,8 @@ internal sealed class IndirectCompositePass(RendererOptions options) : IRenderPa
         var cmd = ctx.CommandList;
         _mrtScratch[0] = hdrColor;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, w, h));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
+        cmd.SetViewport(new RHIViewport(0, 0, w, h));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)w, (int)h));
 
         bool isDebug = ctx.Renderer.Options.DebugView != LightingDebugView.None;
         cmd.SetPipeline(isDebug ? _compositeDebugPipeline : _compositeAddPipeline);
@@ -164,9 +164,9 @@ internal sealed class IndirectCompositePass(RendererOptions options) : IRenderPa
 
         var rc = new CompositeRootConstants
         {
-            IndirectIdx = ctx.Renderer.RhiDevice.GetBindlessIndex(indirectColor).Index,
-            AoFinalIdx = aoFinal.IsValid ? ctx.Renderer.RhiDevice.GetBindlessIndex(aoFinal).Index : uint.MaxValue,
-            NormalDepthIdx = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
+            IndirectIdx = ctx.Renderer.RHIDevice.GetBindlessIndex(indirectColor).Index,
+            AoFinalIdx = aoFinal.IsValid ? ctx.Renderer.RHIDevice.GetBindlessIndex(aoFinal).Index : uint.MaxValue,
+            NormalDepthIdx = ctx.Renderer.RHIDevice.GetBindlessIndex(normalDepth).Index,
             DebugView = (uint)ctx.Renderer.Options.DebugView,
             InvFullRes = new Vector2(1.0f / w, 1.0f / h),
             InvHalfRes = new Vector2(1.0f / halfW, 1.0f / halfH),

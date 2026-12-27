@@ -6,9 +6,9 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering.Dispatch;
 
@@ -52,8 +52,8 @@ internal sealed class GeometryPassDispatcher : GeometryDispatchContext, IDisposa
         _queue.CompleteDeferredVisibilityDraws();
 
     internal void BuildSceneDepthPyramid(
-        IRhiCommandList cmd,
-        RhiTextureHandle depth,
+        IRHICommandList cmd,
+        RHITextureHandle depth,
         uint width,
         uint height,
         RenderScene scene,
@@ -78,7 +78,7 @@ internal sealed class GeometryPassDispatcher : GeometryDispatchContext, IDisposa
     internal void CompleteGpuVisibilityReadback(int slot) =>
         _queue.CompleteGpuVisibilityReadback(slot);
 
-    internal void FinalizeGpuVisibilityReadback(IRhiCommandList cmd) =>
+    internal void FinalizeGpuVisibilityReadback(IRHICommandList cmd) =>
         _queue.FinalizeGpuVisibilityReadback(cmd);
 
     public void Dispose() =>
@@ -90,9 +90,9 @@ internal sealed class GeometryPassDispatcher : GeometryDispatchContext, IDisposa
         uint viewBit,
         bool shadowOnly,
         bool useCustomMainOverride,
-        RhiPipelineHandle mainOverridePipeline,
-        RhiPipelineHandle mainOverrideStencilPipeline,
-        RhiPipelineHandle shadowOverridePipeline,
+        RHIPipelineHandle mainOverridePipeline,
+        RHIPipelineHandle mainOverrideStencilPipeline,
+        RHIPipelineHandle shadowOverridePipeline,
         bool depthPrePass = false,
         bool hairShadowOnly = false,
         bool excludeHairDepth = false,
@@ -102,11 +102,11 @@ internal sealed class GeometryPassDispatcher : GeometryDispatchContext, IDisposa
 
     internal void ExecuteOutlineDraws(
         RenderGraphContext ctx,
-        RhiTextureHandle hdrColor,
-        RhiTextureHandle motionVectors,
-        RhiTextureHandle indirectColor,
-        RhiTextureHandle normalDepth,
-        RhiTextureHandle depth) =>
+        RHITextureHandle hdrColor,
+        RHITextureHandle motionVectors,
+        RHITextureHandle indirectColor,
+        RHITextureHandle normalDepth,
+        RHITextureHandle depth) =>
         _outline.ExecuteOutlineDraws(ctx, hdrColor, motionVectors, indirectColor, normalDepth, depth);
 
     internal void ExecuteTransparentDraws(RenderGraphContext ctx, in RenderView view, uint viewBit) =>
@@ -137,7 +137,7 @@ internal sealed class GeometryPassDispatcher : GeometryDispatchContext, IDisposa
             }
 
             var matInst = MaterialRegistry.Resolve(inst.Material, mat);
-            if (inst.DrawDomain != default || matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
+            if (inst.DrawDomain != default || matInst.RenderState.BlendMode != RHIBlendMode.Opaque)
             {
                 return true;
             }
@@ -180,7 +180,7 @@ internal sealed class GeometryPassDispatcher : GeometryDispatchContext, IDisposa
             }
 
             var mat = MaterialRegistry.Resolve(inst.Material, material);
-            if (mat.RenderState.BlendMode == RhiBlendMode.Opaque && mat.Params.Npr.W > 0.0001f)
+            if (mat.RenderState.BlendMode == RHIBlendMode.Opaque && mat.Params.Npr.W > 0.0001f)
             {
                 return true;
             }
@@ -210,7 +210,7 @@ internal sealed class GeometryPassDispatcher : GeometryDispatchContext, IDisposa
             }
 
             var mat = MaterialRegistry.Resolve(inst.Material, material);
-            if ((!opaqueOnly || mat.RenderState.BlendMode == RhiBlendMode.Opaque) &&
+            if ((!opaqueOnly || mat.RenderState.BlendMode == RHIBlendMode.Opaque) &&
                 (mat.DrawFlags & (uint)flag) != 0)
             {
                 return true;

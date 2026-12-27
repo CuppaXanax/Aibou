@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Content.Assets;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Shaders;
 
@@ -41,52 +41,52 @@ public sealed class PipelineVariantCache
     /// <summary>Four scene targets plus three compact material G-buffer targets and depth.</summary>
     internal const byte TargetLayoutGBuffer = 6;
 
-    private static readonly RhiVertexElement[] StandardVertexLayout =
+    private static readonly RHIVertexElement[] StandardVertexLayout =
     [
-        new("POSITION", 0, RhiVertexFormat.Float3, 0, Location: 0),
-        new("NORMAL", 0, RhiVertexFormat.Float3, 12, Location: 1),
-        new("TEXCOORD", 0, RhiVertexFormat.Float2, 24, Location: 2),
-        new("TANGENT", 0, RhiVertexFormat.Float4, 32, Location: 3),
-        new("BLENDINDICES", 0, RhiVertexFormat.UInt4, 48, Location: 4),
-        new("BLENDWEIGHT", 0, RhiVertexFormat.Float4, 64, Location: 5),
-        new("COLOR", 0, RhiVertexFormat.Float4, 80, Location: 6),
-        new("TEXCOORD", 1, RhiVertexFormat.Float2, 96, Location: 7)
+        new("POSITION", 0, RHIVertexFormat.Float3, 0, Location: 0),
+        new("NORMAL", 0, RHIVertexFormat.Float3, 12, Location: 1),
+        new("TEXCOORD", 0, RHIVertexFormat.Float2, 24, Location: 2),
+        new("TANGENT", 0, RHIVertexFormat.Float4, 32, Location: 3),
+        new("BLENDINDICES", 0, RHIVertexFormat.UInt4, 48, Location: 4),
+        new("BLENDWEIGHT", 0, RHIVertexFormat.Float4, 64, Location: 5),
+        new("COLOR", 0, RHIVertexFormat.Float4, 80, Location: 6),
+        new("TEXCOORD", 1, RHIVertexFormat.Float2, 96, Location: 7)
     ];
 
-    private static readonly RhiFormat[] ForwardMainFormats =
+    private static readonly RHIFormat[] ForwardMainFormats =
     [
-        RhiFormat.R16G16B16A16_Float,
-        RhiFormat.R16G16_Float,
-        RhiFormat.R16G16B16A16_Float,
-        RhiFormat.R16G16B16A16_Float
+        RHIFormat.R16G16B16A16_Float,
+        RHIFormat.R16G16_Float,
+        RHIFormat.R16G16B16A16_Float,
+        RHIFormat.R16G16B16A16_Float
     ];
 
-    internal static readonly RhiFormat[] GBufferFormats =
+    internal static readonly RHIFormat[] GBufferFormats =
     [
         .. ForwardMainFormats,
-        RhiFormat.R16G16B16A16_Float,
-        RhiFormat.R16G16B16A16_Float,
-        RhiFormat.R16G16B16A16_Float
+        RHIFormat.R16G16B16A16_Float,
+        RHIFormat.R16G16B16A16_Float,
+        RHIFormat.R16G16B16A16_Float
     ];
 
-    private static readonly RhiFormat[] TransparentFormats =
+    private static readonly RHIFormat[] TransparentFormats =
     [
-        RhiFormat.R16G16B16A16_Float
+        RHIFormat.R16G16B16A16_Float
     ];
 
-    private static readonly RhiFormat[] DepthPrePassFormats = [RhiFormat.R32_Float];
+    private static readonly RHIFormat[] DepthPrePassFormats = [RHIFormat.R32_Float];
 
-    private static readonly RhiFormat[] RsmFormats =
+    private static readonly RHIFormat[] RsmFormats =
     [
-        RhiFormat.R8G8B8A8_UNorm,
-        RhiFormat.R8G8B8A8_UNorm,
-        RhiFormat.R16G16B16A16_Float
+        RHIFormat.R8G8B8A8_UNorm,
+        RHIFormat.R8G8B8A8_UNorm,
+        RHIFormat.R16G16B16A16_Float
     ];
 
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly ShaderVariantCache _shaderCache;
     private readonly Func<ushort, ShaderAsset?> _assetLookup;
-    private Dictionary<PipelineVariantKey, RhiPipelineHandle> _pipelines = new();
+    private Dictionary<PipelineVariantKey, RHIPipelineHandle> _pipelines = new();
     private readonly List<string> _lastReloadErrors = new();
     internal uint SampleCount { get; set; } = 1;
 
@@ -182,7 +182,7 @@ public sealed class PipelineVariantCache
     /// Initializes a new <see cref="PipelineVariantCache"/>.
     /// </summary>
     public PipelineVariantCache(
-        IRhiDevice device,
+        IRHIDevice device,
         ShaderVariantCache shaderCache,
         Func<ushort, ShaderAsset?> assetLookup)
     {
@@ -197,16 +197,16 @@ public sealed class PipelineVariantCache
     /// <summary>
     /// Looks up a compiled pipeline handle with zero managed allocations on a cache hit, compiling and inserting on a miss.
     /// </summary>
-    public RhiPipelineHandle Get(in PipelineVariantKey key)
+    public RHIPipelineHandle Get(in PipelineVariantKey key)
     {
-        ref RhiPipelineHandle existing = ref CollectionsMarshal.GetValueRefOrNullRef(_pipelines, key);
+        ref RHIPipelineHandle existing = ref CollectionsMarshal.GetValueRefOrNullRef(_pipelines, key);
         if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref existing))
         {
             return existing;
         }
 
         MissCount++;
-        RhiPipelineHandle created = CreatePipeline(in key, useCache: true);
+        RHIPipelineHandle created = CreatePipeline(in key, useCache: true);
         _pipelines[key] = created;
         return created;
     }
@@ -239,7 +239,7 @@ public sealed class PipelineVariantCache
             return true;
         }
 
-        var staged = new Dictionary<PipelineVariantKey, RhiPipelineHandle>(_pipelines.Count);
+        var staged = new Dictionary<PipelineVariantKey, RHIPipelineHandle>(_pipelines.Count);
         foreach (var kv in _pipelines)
         {
             try
@@ -311,7 +311,7 @@ public sealed class PipelineVariantCache
             return 0;
         }
 
-        var staged = new Dictionary<PipelineVariantKey, RhiPipelineHandle>(matchingKeys.Count);
+        var staged = new Dictionary<PipelineVariantKey, RHIPipelineHandle>(matchingKeys.Count);
         for (int i = 0; i < matchingKeys.Count; i++)
         {
             PipelineVariantKey key = matchingKeys[i];
@@ -339,8 +339,8 @@ public sealed class PipelineVariantCache
             return 0;
         }
 
-        Dictionary<PipelineVariantKey, RhiPipelineHandle> oldPipelines = _pipelines;
-        var replacements = new Dictionary<PipelineVariantKey, RhiPipelineHandle>(oldPipelines);
+        Dictionary<PipelineVariantKey, RHIPipelineHandle> oldPipelines = _pipelines;
+        var replacements = new Dictionary<PipelineVariantKey, RHIPipelineHandle>(oldPipelines);
         foreach (var kv in staged)
         {
             replacements[kv.Key] = kv.Value;
@@ -350,7 +350,7 @@ public sealed class PipelineVariantCache
 
         foreach (PipelineVariantKey key in staged.Keys)
         {
-            RhiPipelineHandle oldHandle = oldPipelines[key];
+            RHIPipelineHandle oldHandle = oldPipelines[key];
             if (oldHandle.IsValid)
             {
                 _device.DestroyPipeline(oldHandle);
@@ -402,7 +402,7 @@ public sealed class PipelineVariantCache
             return 0;
         }
 
-        var staged = new Dictionary<PipelineVariantKey, RhiPipelineHandle>(matchingKeys.Count);
+        var staged = new Dictionary<PipelineVariantKey, RHIPipelineHandle>(matchingKeys.Count);
         for (int i = 0; i < matchingKeys.Count; i++)
         {
             PipelineVariantKey key = matchingKeys[i];
@@ -419,7 +419,7 @@ public sealed class PipelineVariantCache
         if (_lastReloadErrors.Count > 0)
         {
             LastReloadError = _lastReloadErrors[0];
-            foreach (RhiPipelineHandle handle in staged.Values)
+            foreach (RHIPipelineHandle handle in staged.Values)
             {
                 if (handle.IsValid)
                 {
@@ -431,8 +431,8 @@ public sealed class PipelineVariantCache
             return 0;
         }
 
-        Dictionary<PipelineVariantKey, RhiPipelineHandle> oldPipelines = _pipelines;
-        var replacements = new Dictionary<PipelineVariantKey, RhiPipelineHandle>(oldPipelines);
+        Dictionary<PipelineVariantKey, RHIPipelineHandle> oldPipelines = _pipelines;
+        var replacements = new Dictionary<PipelineVariantKey, RHIPipelineHandle>(oldPipelines);
         foreach (var entry in staged)
         {
             replacements[entry.Key] = entry.Value;
@@ -445,7 +445,7 @@ public sealed class PipelineVariantCache
 
         foreach (PipelineVariantKey key in staged.Keys)
         {
-            RhiPipelineHandle oldHandle = oldPipelines[key];
+            RHIPipelineHandle oldHandle = oldPipelines[key];
             if (oldHandle.IsValid)
             {
                 _device.DestroyPipeline(oldHandle);
@@ -470,14 +470,14 @@ public sealed class PipelineVariantCache
         _pipelines.Clear();
     }
 
-    private RhiPipelineHandle CreatePipeline(in PipelineVariantKey key, bool useCache)
+    private RHIPipelineHandle CreatePipeline(in PipelineVariantKey key, bool useCache)
     {
         ShaderAsset asset = _assetLookup(key.ShaderId)
             ?? throw new InvalidOperationException($"ShaderAsset id {key.ShaderId} is not registered.");
         ShaderPassSource pass = asset.GetPass(key.Pass)
             ?? throw new InvalidOperationException($"ShaderAsset '{asset.Name}' does not define pass '{key.Pass}'.");
 
-        (RhiFormat[] colorFormats, RhiFormat depthFormat) = ResolveTargetFormats(key.TargetLayoutId);
+        (RHIFormat[] colorFormats, RHIFormat depthFormat) = ResolveTargetFormats(key.TargetLayoutId);
 
         ShaderStageRequest[] linkedStages = ShaderProgramLinker.ResolveStages(key.Pass, pass, in key.Permutation);
         if (FindStage(linkedStages, ShaderStage.Mesh) is { } mesh)
@@ -497,7 +497,7 @@ public sealed class PipelineVariantCache
             byte[] meshPsBytes = pixel is { } psRequest
                 ? CompileStage(key, psRequest.Stage, useCache)
                 : Array.Empty<byte>();
-            var meshDesc = new RhiMeshPipelineDesc
+            var meshDesc = new RHIMeshPipelineDesc
             {
                 AmplificationShaderBytecode = asBytes,
                 MeshShaderBytecode = msBytes,
@@ -526,7 +526,7 @@ public sealed class PipelineVariantCache
         byte[] psBytes = fragment is { } pixelRequest
             ? CompileStage(key, pixelRequest.Stage, useCache)
             : Array.Empty<byte>();
-        var desc = new RhiGraphicsPipelineDesc
+        var desc = new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = vsBytes,
             PixelShaderBytecode = psBytes,
@@ -541,7 +541,7 @@ public sealed class PipelineVariantCache
             Stencil = key.State.ToStencilDesc(),
             ColorWriteEnabled = key.State.ColorWriteEnabled,
             Topology = key.State.Topology,
-            BindingModel = RhiBindingModel.Main,
+            BindingModel = RHIBindingModel.Main,
             VertexEntryPoint = vertex.EntryPoint,
             PixelEntryPoint = fragment?.EntryPoint ?? string.Empty,
             DebugName = $"{asset.Name}_{key.Pass}_{key.Permutation.Features:X}"
@@ -608,15 +608,15 @@ public sealed class PipelineVariantCache
         return null;
     }
 
-    private static (RhiFormat[] ColorFormats, RhiFormat DepthFormat) ResolveTargetFormats(byte targetLayoutId) => targetLayoutId switch
+    private static (RHIFormat[] ColorFormats, RHIFormat DepthFormat) ResolveTargetFormats(byte targetLayoutId) => targetLayoutId switch
     {
-        TargetLayoutForwardMain => (ForwardMainFormats, RhiFormat.D24_UNorm_S8_UInt),
-        TargetLayoutGBuffer => (GBufferFormats, RhiFormat.D24_UNorm_S8_UInt),
-        TargetLayoutTransparent => (TransparentFormats, RhiFormat.D24_UNorm_S8_UInt),
-        TargetLayoutShadowCaster => (Array.Empty<RhiFormat>(), RhiFormat.D32_Float),
-        TargetLayoutRsmCaster => (RsmFormats, RhiFormat.D32_Float),
-        TargetLayoutOutline => (ForwardMainFormats, RhiFormat.D24_UNorm_S8_UInt),
-        TargetLayoutDepthPrePass => (DepthPrePassFormats, RhiFormat.D24_UNorm_S8_UInt),
-        _ => (ForwardMainFormats, RhiFormat.D24_UNorm_S8_UInt)
+        TargetLayoutForwardMain => (ForwardMainFormats, RHIFormat.D24_UNorm_S8_UInt),
+        TargetLayoutGBuffer => (GBufferFormats, RHIFormat.D24_UNorm_S8_UInt),
+        TargetLayoutTransparent => (TransparentFormats, RHIFormat.D24_UNorm_S8_UInt),
+        TargetLayoutShadowCaster => (Array.Empty<RHIFormat>(), RHIFormat.D32_Float),
+        TargetLayoutRsmCaster => (RsmFormats, RHIFormat.D32_Float),
+        TargetLayoutOutline => (ForwardMainFormats, RHIFormat.D24_UNorm_S8_UInt),
+        TargetLayoutDepthPrePass => (DepthPrePassFormats, RHIFormat.D24_UNorm_S8_UInt),
+        _ => (ForwardMainFormats, RHIFormat.D24_UNorm_S8_UInt)
     };
 }

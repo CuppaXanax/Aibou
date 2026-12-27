@@ -335,7 +335,7 @@ or source paths:
 
 | Removed API | Use instead |
 |---|---|
-| `GeneratedShaderModule.CreateShaderCompileRequest(..., "Entry")` and `CompileShader(..., "Entry")` | Pass the generated `ShaderEntryReference`, for example `VfxShaders.ParticleSimEntry`. |
+| `GeneratedShaderModule.CreateShaderCompileRequest(..., "Entry")` and `CompileShader(..., "Entry")` | Pass the generated `ShaderEntryReference`, for example `VFXShaders.ParticleSimEntry`. |
 | `ShaderAsset.SetPass(pass, ShaderPassSource)` | Use `SetPass(pass, Face.Module, Face.Programs.Outline)`; for a material override, use `template.WithPass(pass, Face.Module, Face.Programs.Outline)`. |
 | `ShaderLibrary.RegisterSurfaceShader` or `new ShaderAsset(..., surfacePath)` | Declare a `[ShaderSurface]` and pass its generated reference and module to `MaterialRegistry.RegisterSurface`. |
 | A guessed entry-name pairing | Declare a `[ShaderProgram]` and select `Face.Programs.<Name>`. |
@@ -352,7 +352,7 @@ field `C` of type `Face.Pose`. The same pose drives CPU picking and drawing:
 ```csharp
 var pipeline = ShaderPipelineFactory.CreateGraphics(device, compiler, Face.Module, Face.Pass,
     state => state with { ColorTargetFormats = [device.BackBufferFormat],
-                          DepthMode = RhiDepthMode.Disabled, CullMode = RhiCullMode.None });
+                          DepthMode = RHIDepthMode.Disabled, CullMode = RHICullMode.None });
 
 cmd.SetPipeline(pipeline);
 Face.Bindings.SetC(cmd, in Face.C);
@@ -859,7 +859,7 @@ renderer extension for non-standard geometry or render work. See
 boundaries.
 
 For a graph, export the definition from your authoring tool, not from the
-game's startup code. For example, using `Aibou.Rhi.Shaders.Graph`:
+game's startup code. For example, using `Aibou.RHI.Shaders.Graph`:
 
 ```csharp
 var builder = new ShaderGraphBuilder("Game/Ceramic");

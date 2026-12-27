@@ -3,7 +3,7 @@ using Aibou.Core.Math;
 using Aibou.Drawing;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Surfaces;
 
 namespace ClayFace;
@@ -15,16 +15,16 @@ sealed class Hud : IDisposable
     static readonly string[] LabFeatureLabels = ["MACRO SHAPE", "PRINTS", "VARIABLE ROUGHNESS", "GRAIN", "SPECULAR"];
     readonly UiOverlayPass ui;
     readonly SurfaceGpuUploader uploader;
-    readonly RhiTextureHandle hand, pinch;
+    readonly RHITextureHandle hand, pinch;
 
-    public Hud(UiOverlayPass ui, IRhiDevice device, IDrawingSurfaceFactory factory)
+    public Hud(UiOverlayPass ui, IRHIDevice device, IDrawingSurfaceFactory factory)
     {
         this.ui = ui;
         uploader = new(device);
         hand = Glove(false);
         pinch = Glove(true);
 
-        RhiTextureHandle Glove(bool closed)
+        RHITextureHandle Glove(bool closed)
         {
             using var surface = factory.CreateSurface(new SurfaceId(closed ? 2 : 1), "Mitten", 48, 48);
             surface.Render(c =>

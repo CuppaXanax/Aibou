@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders.Generated;
 
 namespace Aibou.Rendering.Sprites;
@@ -12,17 +12,17 @@ namespace Aibou.Rendering.Sprites;
 /// </summary>
 internal sealed class QuadBatcher : IDisposable
 {
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly IShaderCompiler _compiler;
     private readonly int _capacity;
-    private readonly RhiBufferHandle[] _vertexBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
-    private readonly Dictionary<(RhiFormat Format, RhiBlendDesc Blend, bool IntegerIndices), RhiPipelineHandle> _pipelines = new();
-    private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
+    private readonly RHIBufferHandle[] _vertexBuffers = new RHIBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly Dictionary<(RHIFormat Format, RHIBlendDesc Blend, bool IntegerIndices), RHIPipelineHandle> _pipelines = new();
+    private readonly RHITextureHandle[] _rtScratch = new RHITextureHandle[1];
     private readonly uint[] _rootConstScratch = new uint[8];
 
-    private RhiBufferHandle _indexBuffer;
-    private RhiTextureHandle _whiteTexture;
-    private RhiTextureHandle _fontTexture;
+    private RHIBufferHandle _indexBuffer;
+    private RHITextureHandle _whiteTexture;
+    private RHITextureHandle _fontTexture;
     private byte[]? _vsBytecode;
     private byte[]? _psBytecode;
     private byte[]? _uintPsBytecode;
@@ -32,15 +32,15 @@ internal sealed class QuadBatcher : IDisposable
     private bool _initialized;
     private bool _disposed;
 
-    public static readonly RhiTextureHandle FontTextureSentinel = new(uint.MaxValue - 1);
+    public static readonly RHITextureHandle FontTextureSentinel = new(uint.MaxValue - 1);
 
     public int Capacity => _capacity;
-    public RhiTextureHandle WhiteTexture => _whiteTexture;
-    public RhiTextureHandle FontTexture => _fontTexture;
+    public RHITextureHandle WhiteTexture => _whiteTexture;
+    public RHITextureHandle FontTexture => _fontTexture;
     /// <summary>Default backbuffer format for sprite pipelines.</summary>
-    public RhiFormat TargetFormat => _device.BackBufferFormat;
+    public RHIFormat TargetFormat => _device.BackBufferFormat;
 
-    public QuadBatcher(IRhiDevice device, IShaderCompiler compiler, int capacity)
+    public QuadBatcher(IRHIDevice device, IShaderCompiler compiler, int capacity)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(compiler);
@@ -63,10 +63,10 @@ internal sealed class QuadBatcher : IDisposable
         ulong vertexBufferSize = (ulong)(_capacity * 4 * Unsafe.SizeOf<QuadVertex>());
         for (int i = 0; i < _vertexBuffers.Length; i++)
         {
-            _vertexBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
+            _vertexBuffers[i] = _device.CreateBuffer(new RHIBufferDesc(
                 vertexBufferSize,
-                RhiBufferUsage.Vertex,
-                RhiHeapType.Upload,
+                RHIBufferUsage.Vertex,
+                RHIHeapType.Upload,
                 DebugName: $"{pipelinePrefix}_VB_{i}"));
         }
 
@@ -83,23 +83,23 @@ internal sealed class QuadBatcher : IDisposable
             indices[idx + 5] = v + 3;
         }
 
-        _indexBuffer = _device.CreateBuffer(new RhiBufferDesc(
+        _indexBuffer = _device.CreateBuffer(new RHIBufferDesc(
             (ulong)indices.Length * sizeof(uint),
-            RhiBufferUsage.Index | RhiBufferUsage.CopyDst,
-            RhiHeapType.Default,
+            RHIBufferUsage.Index | RHIBufferUsage.CopyDst,
+            RHIHeapType.Default,
             DebugName: $"{pipelinePrefix}_IB"));
         _device.UploadBufferData<uint>(_indexBuffer, indices);
 
-        _whiteTexture = _device.CreateTexture(new RhiTextureDesc(
-            1, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst, DebugName: $"{pipelinePrefix}_White1x1"));
+        _whiteTexture = _device.CreateTexture(new RHITextureDesc(
+            1, 1, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst, DebugName: $"{pipelinePrefix}_White1x1"));
         Span<byte> whitePixel = stackalloc byte[4] { 255, 255, 255, 255 };
         _device.UploadTexture2D(_whiteTexture, whitePixel, 1, 1);
 
-        _fontTexture = _device.CreateTexture(new RhiTextureDesc(
+        _fontTexture = _device.CreateTexture(new RHITextureDesc(
             SpriteFontAtlas.AtlasWidth,
             SpriteFontAtlas.AtlasHeight,
-            RhiFormat.R8G8B8A8_UNorm,
-            RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
+            RHIFormat.R8G8B8A8_UNorm,
+            RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst,
             DebugName: $"{pipelinePrefix}_FontAtlas8x8"));
         _device.UploadTexture2D(_fontTexture, SpriteFontAtlas.BuildAtlasRgba(), SpriteFontAtlas.AtlasWidth, SpriteFontAtlas.AtlasHeight);
 
@@ -114,13 +114,13 @@ internal sealed class QuadBatcher : IDisposable
         _initialized = true;
     }
 
-    public RhiPipelineHandle GetOrCreatePipeline(RhiBlendMode blendMode) =>
-        GetOrCreatePipeline(_device.BackBufferFormat, RhiBlendDesc.FromMode(blendMode));
+    public RHIPipelineHandle GetOrCreatePipeline(RHIBlendMode blendMode) =>
+        GetOrCreatePipeline(_device.BackBufferFormat, RHIBlendDesc.FromMode(blendMode));
 
-    public RhiPipelineHandle GetOrCreatePipeline(RhiBlendDesc blendDesc) =>
+    public RHIPipelineHandle GetOrCreatePipeline(RHIBlendDesc blendDesc) =>
         GetOrCreatePipeline(_device.BackBufferFormat, blendDesc);
 
-    public void InvalidatePipelinesForFormat(RhiFormat format)
+    public void InvalidatePipelinesForFormat(RHIFormat format)
     {
         foreach (var entry in _pipelines)
         {
@@ -135,11 +135,11 @@ internal sealed class QuadBatcher : IDisposable
         }
     }
 
-    public RhiPipelineHandle GetOrCreatePipeline(RhiFormat targetFormat, RhiBlendDesc blendDesc,
+    public RHIPipelineHandle GetOrCreatePipeline(RHIFormat targetFormat, RHIBlendDesc blendDesc,
         bool integerIndices = false)
     {
         var key = (targetFormat, blendDesc, integerIndices);
-        ref RhiPipelineHandle existing = ref CollectionsMarshal.GetValueRefOrNullRef(_pipelines, key);
+        ref RHIPipelineHandle existing = ref CollectionsMarshal.GetValueRefOrNullRef(_pipelines, key);
         if (!Unsafe.IsNullRef(ref existing) && existing.IsValid)
         {
             return existing;
@@ -150,25 +150,25 @@ internal sealed class QuadBatcher : IDisposable
             _uintPsBytecode = _compiler.Compile(
                 RendererBuiltInShaderRequests.SpriteBatchUInt(_device.ShaderTarget)).Bytecode;
         }
-        RhiVertexElement[] layout =
+        RHIVertexElement[] layout =
         [
-            new("POSITION", 0, RhiVertexFormat.Float2, 0),
-            new("TEXCOORD", 0, RhiVertexFormat.Float2, 8),
-            new("COLOR", 0, RhiVertexFormat.Float4, 16)
+            new("POSITION", 0, RHIVertexFormat.Float2, 0),
+            new("TEXCOORD", 0, RHIVertexFormat.Float2, 8),
+            new("COLOR", 0, RHIVertexFormat.Float4, 16)
         ];
 
-        RhiPipelineHandle pso = _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        RHIPipelineHandle pso = _device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = _vsBytecode!,
             PixelShaderBytecode = integerIndices ? _uintPsBytecode! : _psBytecode!,
             VertexLayout = layout,
             VertexStrideBytes = (uint)Unsafe.SizeOf<QuadVertex>(),
             ColorTargetFormats = [targetFormat],
-            DepthTargetFormat = RhiFormat.Unknown,
-            CullMode = RhiCullMode.None,
+            DepthTargetFormat = RHIFormat.Unknown,
+            CullMode = RHICullMode.None,
             BlendState = blendDesc,
-            DepthMode = RhiDepthMode.Disabled,
-            Stencil = RhiStencilDesc.Disabled,
+            DepthMode = RHIDepthMode.Disabled,
+            Stencil = RHIStencilDesc.Disabled,
             VertexEntryPoint = _vsEntry,
             PixelEntryPoint = integerIndices ? "SpriteUIntPS" : _psEntry,
             DebugName = $"{_pipelinePrefix}_PSO_{targetFormat}_{blendDesc.ColorOp}"
@@ -178,33 +178,33 @@ internal sealed class QuadBatcher : IDisposable
     }
 
     public void UploadAndBindFrame(
-        IRhiCommandList cmd,
+        IRHICommandList cmd,
         ulong frameIndex,
         ReadOnlySpan<QuadVertex> vertices,
-        RhiTextureHandle backBuffer,
+        RHITextureHandle backBuffer,
         uint width,
         uint height)
     {
-        RhiBufferHandle vb = _vertexBuffers[(int)(frameIndex % (ulong)_vertexBuffers.Length)];
+        RHIBufferHandle vb = _vertexBuffers[(int)(frameIndex % (ulong)_vertexBuffers.Length)];
         _device.UploadBufferData(vb, vertices);
 
         _rtScratch[0] = backBuffer;
         cmd.SetRenderTargets(_rtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, width, height));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
+        cmd.SetViewport(new RHIViewport(0, 0, width, height));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)width, (int)height));
         cmd.SetVertexBuffer(0, vb, (uint)Unsafe.SizeOf<QuadVertex>());
-        cmd.SetIndexBuffer(_indexBuffer, RhiFormat.R32_UInt);
+        cmd.SetIndexBuffer(_indexBuffer, RHIFormat.R32_UInt);
     }
 
     /// <summary>Draws a non-indexed sprite segment.</summary>
-    public void DrawSegment(IRhiCommandList cmd, RhiTextureHandle texture, uint invWidthBits,
+    public void DrawSegment(IRHICommandList cmd, RHITextureHandle texture, uint invWidthBits,
         uint invHeightBits, uint samplerMode, int startQuad, int quadCount) =>
         DrawSegment(cmd, texture, default, false, invWidthBits, invHeightBits, samplerMode, startQuad, quadCount);
 
     public void DrawSegment(
-        IRhiCommandList cmd,
-        RhiTextureHandle texture,
-        RhiTextureHandle palette,
+        IRHICommandList cmd,
+        RHITextureHandle texture,
+        RHITextureHandle palette,
         bool integerIndices,
         uint invWidthBits,
         uint invHeightBits,
@@ -217,7 +217,7 @@ internal sealed class QuadBatcher : IDisposable
         byte paletteCycleStart = 0,
         ushort paletteCycleLength = 256)
     {
-        RhiTextureHandle resolvedTex = texture == FontTextureSentinel
+        RHITextureHandle resolvedTex = texture == FontTextureSentinel
             ? _fontTexture
             : (texture.IsValid ? texture : _whiteTexture);
 
@@ -259,7 +259,7 @@ internal sealed class QuadBatcher : IDisposable
 
         _device.WaitIdle();
 
-        foreach (RhiPipelineHandle pso in _pipelines.Values)
+        foreach (RHIPipelineHandle pso in _pipelines.Values)
         {
             if (pso.IsValid)
             {

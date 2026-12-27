@@ -8,8 +8,8 @@ using Aibou.Core.Hosting;
 using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.Runtime;
 using Aibou.World;
 using Aibou.World.Components;
@@ -48,7 +48,7 @@ public static class ClusteredLightsDemoRunner
         var profiler = new FrameProfiler();
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -73,7 +73,7 @@ public static class ClusteredLightsDemoRunner
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<IContentManager>();
         var world = host.Services.GetRequiredService<EntityWorld>();
@@ -185,7 +185,7 @@ public static class ClusteredLightsDemoRunner
                 o.Height = height;
                 o.Resizable = false;
             })
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;

@@ -48,7 +48,7 @@ dotnet_naming_style.pascal_case.capitalization = pascal_case
 # ==============================================================================
 # Core .NET FDG, AOT/Trimming, Performance, Disposable, XML Doc & Public API rules
 # ==============================================================================
-dotnet_diagnostic.CA1709.severity = warning     # 2-letter acronyms must be uppercase (e.g. UI, IO)
+dotnet_diagnostic.CA1709.severity = none        # Public game-development acronyms use established ALL-CAPS forms (e.g. VFX, PCG, RHI)
 dotnet_diagnostic.CA1063.severity = warning     # Implement IDisposable correctly
 # Disposal, ValueTask consumption, stack allocation, rethrow and cancellation.
 dotnet_diagnostic.CA2000.severity = error
@@ -83,7 +83,7 @@ dotnet_diagnostic.CA1062.severity = none        # Nullable reference types (#nul
 dotnet_diagnostic.CA2225.severity = none        # Math and shader DSL operator overloads intentionally omit verbose named alternates
 dotnet_diagnostic.CA1819.severity = none        # Descriptor/bytecode/asset properties expose arrays for zero-copy GPU upload and serialization
 dotnet_diagnostic.CA1720.severity = none        # Shader DSL and RHI binding enums intentionally use GPU type names (Float, Uint)
-dotnet_diagnostic.CA1707.severity = none        # RhiFormat enum values follow standard DXGI/WebGPU underscore naming (e.g. R8G8B8A8_UNorm)
+dotnet_diagnostic.CA1707.severity = none        # RHIFormat enum values follow standard DXGI/WebGPU underscore naming (e.g. R8G8B8A8_UNorm)
 dotnet_diagnostic.CA1716.severity = none        # Engine interfaces use idiomatic domain verbs (Stop, Step, Handles, next, loop)
 dotnet_diagnostic.CA1054.severity = none        # Virtual asset/module paths are allocation-free relative string identifiers, not System.Uri
 dotnet_diagnostic.CA1056.severity = none        # Virtual asset/module URI properties are relative string identifiers, not System.Uri

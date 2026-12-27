@@ -53,7 +53,7 @@ existing projects unless marked **candidate**.
 | `Drawing` → Core, Abstractions | Paths, constructive geometry, measurement, brushes, masks, text, raster edits, immediate commands and reusable display lists |
 | `Surfaces` → Drawing, Input, Platform | Pixel and GPU targets, composition, dirty regions, focus and hit testing |
 | `Drawing.Software` → Drawing, Surfaces | Managed reference rasterization without a GPU |
-| `Drawing.Gpu` → Drawing, Surfaces, Rhi, Shaders | First-party accelerated drawing without Rendering or World |
+| `Drawing.Gpu` → Drawing, Surfaces, RHI, Shaders | First-party accelerated drawing without Rendering or World |
 | `Plugin.Skia` **candidate** → Drawing, optional Surfaces, Skia | Interoperability or comparison only; the revised brief supersedes Skia as the required reference backend |
 | `UI` and `Plugin.Avalonia` → Surfaces, Input, Platform | Peer consumers for HUDs and richer layouts, not dependencies of one another |
 | Viewport host **candidate** → chosen toolkit, Surfaces, Rendering | Embed a scene without making UI, Drawing or the Avalonia plugin depend on World |

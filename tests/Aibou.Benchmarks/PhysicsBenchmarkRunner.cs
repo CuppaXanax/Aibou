@@ -9,7 +9,7 @@ using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Plugin.Jolt;
 using Aibou.Rendering;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI.D3D12;
 using Aibou.Runtime;
 using Aibou.World;
 using Aibou.World.Components;
@@ -50,7 +50,7 @@ public static class PhysicsBenchmarkRunner
                 o.Height = height;
                 o.Resizable = true;
             })
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;

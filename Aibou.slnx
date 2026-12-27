@@ -15,13 +15,13 @@
     <Project Path="src/graphics/Aibou.Drawing.Fonts/Aibou.Drawing.Fonts.csproj" />
     <Project Path="src/graphics/Aibou.Drawing.Gpu/Aibou.Drawing.Gpu.csproj" />
     <Project Path="src/graphics/Aibou.Drawing.Software/Aibou.Drawing.Software.csproj" />
-    <Project Path="src/graphics/Aibou.Rhi/Aibou.Rhi.csproj" />
-    <Project Path="src/graphics/Aibou.Rhi.D3D12/Aibou.Rhi.D3D12.csproj" />
-    <Project Path="src/graphics/Aibou.Rhi.Vulkan/Aibou.Rhi.Vulkan.csproj" />
-    <Project Path="src/graphics/Aibou.Rhi.WebGpu/Aibou.Rhi.WebGpu.csproj" />
+    <Project Path="src/graphics/Aibou.RHI/Aibou.RHI.csproj" />
+    <Project Path="src/graphics/Aibou.RHI.D3D12/Aibou.RHI.D3D12.csproj" />
+    <Project Path="src/graphics/Aibou.RHI.Vulkan/Aibou.RHI.Vulkan.csproj" />
+    <Project Path="src/graphics/Aibou.RHI.WebGpu/Aibou.RHI.WebGpu.csproj" />
     <Project Path="src/graphics/Aibou.Rendering/Aibou.Rendering.csproj" />
     <Project Path="src/graphics/Aibou.Shaders/Aibou.Shaders.csproj" />
-    <Project Path="src/graphics/Aibou.Vfx/Aibou.Vfx.csproj" />
+    <Project Path="src/graphics/Aibou.VFX/Aibou.VFX.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Aibou.Components.Generator/Aibou.Components.Generator.csproj" />

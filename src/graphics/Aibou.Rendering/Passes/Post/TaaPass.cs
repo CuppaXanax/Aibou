@@ -4,7 +4,7 @@ using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Modules;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -23,11 +23,11 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
     private RenderGraphResourceId _previousHistory;
     private RenderGraphResourceId _resolved;
 
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _taaPipeline;
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _taaPipeline;
     private readonly HistoryState[] _history = new HistoryState[ScreenViewCollection.MaxViews + 1];
     private const int ResolveTargetCount = 2;
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[ResolveTargetCount];
+    private readonly RHITextureHandle[] _mrtScratch = new RHITextureHandle[ResolveTargetCount];
     private readonly uint[] _rootConstScratch = new uint[16];
     private readonly PostProcessProfile _sceneBaseProfile = new("Scene TAA");
     private readonly PostProcessProfile _viewProfileScratch = new("View TAA");
@@ -46,7 +46,7 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
 
     internal readonly record struct HistoryState(
         uint RenderWidth, uint RenderHeight, uint OutputWidth, uint OutputHeight,
-        uint ResetVersion, ulong Frame, RhiTextureHandle Texture)
+        uint ResetVersion, ulong Frame, RHITextureHandle Texture)
     {
         internal bool CanReuse(in HistoryState previous, bool cameraReset) =>
             Texture.IsValid && Texture == previous.Texture &&
@@ -86,20 +86,20 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
         uint outW = builder.PostWidth;
         uint outH = builder.PostHeight;
         (_currentHistory, _previousHistory) = builder.DeclareHistoryTexture("TaaColorDepth",
-            new RhiTextureDesc(outW, outH, RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+            new RHITextureDesc(outW, outH, RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource,
                 DebugName: "TaaColorDepth"));
         _resolved = builder.DeclareTransientTexture("TaaHistory",
-            new RhiTextureDesc(outW, outH, RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+            new RHITextureDesc(outW, outH, RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource,
                 DebugName: "TaaHistory"));
 
-        builder.UseTexture(_source, RhiResourceState.ShaderResource);
-        builder.UseTexture(_previousHistory, RhiResourceState.ShaderResource);
-        builder.UseTexture(_motionVectors, RhiResourceState.ShaderResource);
-        builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
-        builder.UseTexture(_currentHistory, RhiResourceState.RenderTarget);
-        builder.UseTexture(_resolved, RhiResourceState.RenderTarget);
+        builder.UseTexture(_source, RHIResourceState.ShaderResource);
+        builder.UseTexture(_previousHistory, RHIResourceState.ShaderResource);
+        builder.UseTexture(_motionVectors, RHIResourceState.ShaderResource);
+        builder.UseTexture(_normalDepth, RHIResourceState.ShaderResource);
+        builder.UseTexture(_currentHistory, RHIResourceState.RenderTarget);
+        builder.UseTexture(_resolved, RHIResourceState.RenderTarget);
     }
 
     /// <summary>Executes the TAA resolve into the current ping-pong history target.</summary>
@@ -114,21 +114,21 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
     /// <inheritdoc />
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var oldPipeline = _taaPipeline;
         var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(
             RendererPassPlan.RendererPassFlags.Taa, device.ShaderTarget, compiler, renderer.ShaderLibrary?.SourceProvider);
-        _taaPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _taaPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs.Bytecode,
             PixelShaderBytecode = ps.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float, RhiFormat.R16G16B16A16_Float],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
-            BindingModel = RhiBindingModel.Fullscreen,
+            ColorTargetFormats = [RHIFormat.R16G16B16A16_Float, RHIFormat.R16G16B16A16_Float],
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
+            BindingModel = RHIBindingModel.Fullscreen,
             VertexEntryPoint = "TaaVS",
             PixelEntryPoint = "TaaPS",
             DebugName = "TaaResolvePSO"
@@ -159,11 +159,11 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
 
     internal void ExecuteTaa(
         RenderGraphContext ctx,
-        RhiTextureHandle source,
-        RhiTextureHandle previousHistory,
-        RhiTextureHandle motionVectors,
-        RhiTextureHandle normalDepth,
-        RhiTextureHandle target)
+        RHITextureHandle source,
+        RHITextureHandle previousHistory,
+        RHITextureHandle motionVectors,
+        RHITextureHandle normalDepth,
+        RHITextureHandle target)
     {
         uint inW = ctx.RenderWidth;
         uint inH = ctx.RenderHeight;
@@ -178,8 +178,8 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
         _mrtScratch[0] = target;
         _mrtScratch[1] = ctx.GetTexture(_resolved);
         cmd.SetRenderTargets(_mrtScratch);
-        cmd.SetViewport(new RhiViewport(0, 0, outW, outH));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)outW, (int)outH));
+        cmd.SetViewport(new RHIViewport(0, 0, outW, outH));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)outW, (int)outH));
         cmd.SetPipeline(_taaPipeline);
         cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer, ctx.Renderer.LightingConstantBufferOffset);
         cmd.SetTexture(0, source);
@@ -191,10 +191,10 @@ internal sealed class TaaPass : IRenderPass, IManagedPipelinePass
         var jitterDelta = ctx.Scene.Camera.JitterOffset - ctx.Scene.Camera.PreviousJitterOffset;
         var rc = new TaaRootConstants
         {
-            ColorTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(source).Index,
-            HistoryTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(previousHistory).Index,
-            MotionTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(motionVectors).Index,
-            DepthTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
+            ColorTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(source).Index,
+            HistoryTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(previousHistory).Index,
+            MotionTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(motionVectors).Index,
+            DepthTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(normalDepth).Index,
             HistoryWeight = Math.Clamp(taaProfile?.TaaHistoryWeight ?? ctx.Renderer.Options.TaaHistoryWeight, 0f, 0.97f),
             Sharpening = Math.Clamp(taaProfile?.TaaSharpening ?? ctx.Renderer.Options.TaaSharpening, 0f, 1f),
             JitterDeltaX = jitterDelta.X,

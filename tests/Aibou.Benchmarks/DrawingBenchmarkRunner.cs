@@ -6,8 +6,8 @@ using Aibou.Drawing;
 using Aibou.Drawing.Gpu;
 using Aibou.Drawing.Software;
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.Surfaces;
 
 namespace Aibou.Benchmarks;
@@ -208,20 +208,20 @@ public static class DrawingBenchmarkRunner
         try
         {
             using IAibouHost host = AibouHostBuilder.Create()
-                .UseD3D12Rhi(options =>
+                .UseD3D12RHI(options =>
                 {
                     options.InitialWidth = Width;
                     options.InitialHeight = Height;
                     if (useWarp)
                     {
-                        options.AdapterPreference = RhiAdapterPreference.Software;
+                        options.AdapterPreference = RHIAdapterPreference.Software;
                         options.EnableDebugLayer = true;
                     }
                 })
                 .Build();
             host.Start();
 
-            IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+            IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
             using GpuDrawingDevice drawing = new(device, host.Services.GetRequiredService<IShaderCompiler>());
             using DrawingDisplayListCache gpuCache = new();
             drawing.DisplayListCache = gpuCache;
@@ -237,7 +237,7 @@ public static class DrawingBenchmarkRunner
                 allocatedBytes = 0;
                 try
                 {
-                    IRhiCommandList commands = device.AcquireCommandList(RhiQueueType.Graphics);
+                    IRHICommandList commands = device.AcquireCommandList(RHIQueueType.Graphics);
                     commands.BeginProfileScope("DrawingGpuReplay");
                     long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
                     long startCpu = Stopwatch.GetTimestamp();
@@ -322,7 +322,7 @@ public static class DrawingBenchmarkRunner
         }
     }
 
-    private static void RunSurfaceUploadBenchmark(IRhiDevice device)
+    private static void RunSurfaceUploadBenchmark(IRHIDevice device)
     {
         using SoftwareDrawingDevice software = new();
         using SoftwareDrawingSurface surface = new(software, new SurfaceId(9921), "DrawingUploadBench", 512, 512);
@@ -350,8 +350,8 @@ public static class DrawingBenchmarkRunner
         Print("Dirty-region surface upload", dirtyMs / iterations, 0, dirtyBandwidth,
             $"{dirtyBytes:N0} B uploaded", "MB/s");
 
-        RhiTextureHandle fullTexture = device.CreateTexture(new RhiTextureDesc(512, 512, RhiFormat.R8G8B8A8_UNorm,
-            RhiTextureUsage.ShaderResource, DebugName: "DrawingFullUploadBench"));
+        RHITextureHandle fullTexture = device.CreateTexture(new RHITextureDesc(512, 512, RHIFormat.R8G8B8A8_UNorm,
+            RHITextureUsage.ShaderResource, DebugName: "DrawingFullUploadBench"));
         try
         {
             start = Stopwatch.GetTimestamp();
@@ -374,7 +374,7 @@ public static class DrawingBenchmarkRunner
         }
     }
 
-    private static void RunUploadFrame(IRhiDevice device, Action upload)
+    private static void RunUploadFrame(IRHIDevice device, Action upload)
     {
         device.BeginFrame();
         bool frameEnded = false;

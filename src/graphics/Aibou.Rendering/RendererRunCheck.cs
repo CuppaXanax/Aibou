@@ -9,11 +9,11 @@ internal sealed class RendererRunCheck(
 
     public AibouRunCheckResult Verify()
     {
-        renderer.RhiDevice.WaitIdle();
+        renderer.RHIDevice.WaitIdle();
         int byteCount = checked((int)((long)renderer.Options.Width * renderer.Options.Height * 4));
         byte[] pixels = new byte[byteCount];
-        if (!renderer.RhiDevice.TryReadbackTexture2D(
-                renderer.RhiDevice.GetBackBufferTexture(),
+        if (!renderer.RHIDevice.TryReadbackTexture2D(
+                renderer.RHIDevice.GetBackBufferTexture(),
                 pixels,
                 out _,
                 out _))

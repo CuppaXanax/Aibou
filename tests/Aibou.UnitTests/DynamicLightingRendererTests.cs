@@ -7,9 +7,9 @@ using Aibou.Rendering.Passes;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -26,7 +26,7 @@ public sealed class DynamicLightingRendererTests
         var rayTier = new RendererShaderTier(
             "raytracing", meshShaders: false, rayTracing: true, shaderModel66: true, bindlessResources: true);
         bool Includes(RendererShaderTier shaderTier) =>
-            RendererBuiltInShaderRequests.ForRenderer(options, shaderTier, RhiShaderTarget.Hlsl6_6)
+            RendererBuiltInShaderRequests.ForRenderer(options, shaderTier, RHIShaderTarget.Hlsl6_6)
                 .Any(request => request.EntryPoint == "PathTraceCS");
         Assert.False(Includes(unsupportedTier));
         Assert.DoesNotContain("enableDynamicLighting", RendererShaderConfiguration.GetCookRelevantOptions(options).Keys);
@@ -35,30 +35,30 @@ public sealed class DynamicLightingRendererTests
         Assert.True(Includes(computeTier));
         Assert.True(Includes(rayTier));
         ShaderCompileRequest computeRequest = RendererBuiltInShaderRequests.ForRenderer(
-            options, computeTier, RhiShaderTarget.Hlsl6_6)
+            options, computeTier, RHIShaderTarget.Hlsl6_6)
             .Single(request => request.Name == "AibouDynamicTransportCS");
         Assert.Equal("1", computeRequest.Defines!["AIBOU_COMPUTE_TRAVERSAL"]);
         Assert.DoesNotContain("AIBOU_RAY_QUERY", computeRequest.Defines.Keys);
         Assert.Equal("true", RendererShaderConfiguration.GetCookRelevantOptions(options)["enableDynamicLighting"]);
         options.ForceDynamicLightingComputeTraversalForTests = true;
         ShaderCompileRequest packagedRayRequest = RendererBuiltInShaderRequests.ForRenderer(
-            options, rayTier, RhiShaderTarget.Hlsl6_6)
+            options, rayTier, RHIShaderTarget.Hlsl6_6)
             .Single(request => request.Name == "AibouDynamicTransportCS");
         Assert.Equal("1", packagedRayRequest.Defines!["AIBOU_RAY_QUERY"]);
         RendererPassPlan fallbackPlan = RendererPassPlan.Create(
-            options, unsupportedTier, true, RhiShaderTarget.Hlsl6_6);
+            options, unsupportedTier, true, RHIShaderTarget.Hlsl6_6);
         RendererPassPlan computePlan = RendererPassPlan.Create(
-            options, computeTier, true, RhiShaderTarget.Hlsl6_6);
+            options, computeTier, true, RHIShaderTarget.Hlsl6_6);
         Assert.False(fallbackPlan.Contains(RendererPassPlan.RendererPassFlags.DynamicLighting));
         Assert.True(computePlan.Contains(RendererPassPlan.RendererPassFlags.DynamicLighting),
             "Bindless Shader Model 6.6 HLSL tiers must retain GPU compute traversal without ray queries.");
         Assert.True(fallbackPlan.Contains(RendererPassPlan.RendererPassFlags.MainGeometry),
             "Unsupported ray-query devices must retain the standard raster-lighting path.");
-        Assert.False(RendererPassPlan.Create(options, computeTier, true, RhiShaderTarget.Wgsl)
+        Assert.False(RendererPassPlan.Create(options, computeTier, true, RHIShaderTarget.Wgsl)
             .Contains(RendererPassPlan.RendererPassFlags.DynamicLighting));
-        Assert.True(RendererPassPlan.Create(options, rayTier, true, RhiShaderTarget.Hlsl6_6)
+        Assert.True(RendererPassPlan.Create(options, rayTier, true, RHIShaderTarget.Hlsl6_6)
             .Contains(RendererPassPlan.RendererPassFlags.DynamicLighting));
-        Assert.False(RendererPassPlan.Create(options, rayTier, false, RhiShaderTarget.Hlsl6_6)
+        Assert.False(RendererPassPlan.Create(options, rayTier, false, RHIShaderTarget.Hlsl6_6)
             .Contains(RendererPassPlan.RendererPassFlags.DynamicLighting),
             "Without a shader compiler the renderer must retain raster lighting.");
         options.UseDefault3DPasses = false;
@@ -90,10 +90,10 @@ public sealed class DynamicLightingRendererTests
         }
 
         ShaderCompileRequest computeRequest = RendererBuiltInShaderRequests.ForRenderer(
-            options, computeTier, RhiShaderTarget.Hlsl6_6)
+            options, computeTier, RHIShaderTarget.Hlsl6_6)
             .Single(request => request.Name == "AibouDynamicTransportCS");
         ShaderCompileRequest rayRequest = RendererBuiltInShaderRequests.ForRenderer(
-            options, rayTier, RhiShaderTarget.Hlsl6_6)
+            options, rayTier, RHIShaderTarget.Hlsl6_6)
             .Single(request => request.Name == "AibouDynamicTransportCS");
 
         try
@@ -130,10 +130,10 @@ public sealed class DynamicLightingRendererTests
         }
 
         ShaderCompileRequest computeRequest = RendererBuiltInShaderRequests.ForRenderer(
-            options, computeTier, RhiShaderTarget.Hlsl6_6)
+            options, computeTier, RHIShaderTarget.Hlsl6_6)
             .Single(request => request.Name == "AibouDynamicTransportCS");
         ShaderCompileRequest rayRequest = RendererBuiltInShaderRequests.ForRenderer(
-            options, rayTier, RhiShaderTarget.Hlsl6_6)
+            options, rayTier, RHIShaderTarget.Hlsl6_6)
             .Single(request => request.Name == "AibouDynamicTransportCS");
 
         try

@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
 using System.Runtime.Versioning;
 using Aibou.Rendering.Shaders.BuiltIn;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.UnitTests;

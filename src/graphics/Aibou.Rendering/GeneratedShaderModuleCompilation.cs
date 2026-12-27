@@ -1,5 +1,5 @@
 using Aibou.Core.Hosting;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Rendering.Shaders;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
@@ -13,7 +13,7 @@ public static class GeneratedShaderModuleCompilation
     /// <summary>Creates a target-specific compile request for a stable generated shader entry reference.</summary>
     public static ShaderCompileRequest CreateShaderCompileRequest(
         this GeneratedShaderModule module,
-        IRhiDevice device,
+        IRHIDevice device,
         ShaderEntryReference entry,
         string? requestName = null,
         IReadOnlyDictionary<string, string>? defines = null,
@@ -30,7 +30,7 @@ public static class GeneratedShaderModuleCompilation
     /// <summary>Creates a target-specific compile request for a stable generated shader entry reference.</summary>
     public static ShaderCompileRequest CreateShaderCompileRequest(
         this GeneratedShaderModule module,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         ShaderEntryReference entry,
         string? requestName = null,
         IReadOnlyDictionary<string, string>? defines = null)
@@ -50,7 +50,7 @@ public static class GeneratedShaderModuleCompilation
     /// <exception cref="InvalidOperationException">No <see cref="IShaderCompiler"/> is registered.</exception>
     public static ShaderCompileResult CompileShader(
         this GeneratedShaderModule module,
-        IRhiDevice device,
+        IRHIDevice device,
         IAibouServiceProvider services,
         ShaderEntryReference entry,
         string? requestName = null,
@@ -69,7 +69,7 @@ public static class GeneratedShaderModuleCompilation
     /// <summary>Compiles a generated shader entry selected by its stable typed reference.</summary>
     public static ShaderCompileResult CompileShader(
         this GeneratedShaderModule module,
-        IRhiDevice device,
+        IRHIDevice device,
         IShaderCompiler compiler,
         ShaderEntryReference entry,
         string? requestName = null,
@@ -82,7 +82,7 @@ public static class GeneratedShaderModuleCompilation
     /// <summary>Compiles the vertex and pixel stages of a generated graphics program reference.</summary>
     public static CompiledGraphicsShaderProgram CompileGraphicsProgram(
         this GeneratedShaderModule module,
-        IRhiDevice device,
+        IRHIDevice device,
         IShaderCompiler compiler,
         ShaderProgramReference program,
         string? requestNamePrefix = null,
@@ -113,7 +113,7 @@ public static class GeneratedShaderModuleCompilation
     /// <summary>Creates target-specific compile requests for the vertex and pixel entries of a typed program.</summary>
     public static IReadOnlyList<ShaderCompileRequest> CreateGraphicsProgramRequests(
         this GeneratedShaderModule module,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         ShaderProgramReference program,
         string? requestNamePrefix = null,
         IReadOnlyDictionary<string, string>? defines = null,
@@ -123,13 +123,13 @@ public static class GeneratedShaderModuleCompilation
 
     private static System.Collections.ObjectModel.ReadOnlyCollection<ShaderCompileRequest> CreateGraphicsProgramRequestsCore(
         GeneratedShaderModule module,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         ShaderProgramReference program,
         string? requestNamePrefix,
         IReadOnlyDictionary<string, string>? defines,
         IShaderSourceProvider? overrides,
         IShaderSourceProvider? fallback,
-        IRhiDevice? device)
+        IRHIDevice? device)
     {
         ShaderProgramContractResolver.ResolvedShaderProgram resolved =
             ShaderProgramContractResolver.ResolveProgram(module, program);
@@ -178,7 +178,7 @@ public static class GeneratedShaderModuleCompilation
 
     internal static ShaderCompileRequest ApplySourceProviders(
         GeneratedShaderModule module,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         ShaderCompileRequest request,
         IShaderSourceProvider? overrides,
         IShaderSourceProvider? fallback)

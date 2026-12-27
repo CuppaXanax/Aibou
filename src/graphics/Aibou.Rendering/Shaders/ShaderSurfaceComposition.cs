@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Aibou.Shaders.Generated;
@@ -296,10 +296,10 @@ internal sealed class ShaderSurfaceComposition
                 .Select(static path => path!)
                 .Distinct(StringComparer.Ordinal)
                 .ToArray();
-            foreach ((ShaderLanguage language, RhiShaderTarget target) in new[]
+            foreach ((ShaderLanguage language, RHIShaderTarget target) in new[]
                      {
-                         (ShaderLanguage.Hlsl, RhiShaderTarget.Hlsl6_6),
-                         (ShaderLanguage.Wgsl, RhiShaderTarget.Wgsl)
+                         (ShaderLanguage.Hlsl, RHIShaderTarget.Hlsl6_6),
+                         (ShaderLanguage.Wgsl, RHIShaderTarget.Wgsl)
                      })
             {
                 if (module.GetArtifact(language) is not { } artifact)

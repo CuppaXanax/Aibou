@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders;
 
 namespace Aibou.Rendering.Shaders;
@@ -21,14 +21,14 @@ public sealed record ShaderPassSource
     /// <summary>
     /// Determines whether the pass's required shader features are supported by <paramref name="target"/>.
     /// </summary>
-    public bool Supports(RhiShaderTarget target) =>
+    public bool Supports(RHIShaderTarget target) =>
         Aibou.Shaders.ShaderEntryCompiler.SupportsFeatures(target, RequiredFeatures);
 
     /// <summary>
     /// Resolves the language-neutral pass path for <paramref name="target"/>.
     /// </summary>
     /// <exception cref="NotSupportedException">The pass has no implementation for the requested shader language.</exception>
-    public string ResolvePath(RhiShaderTarget target)
+    public string ResolvePath(RHIShaderTarget target)
     {
         if (!Supports(target))
         {
@@ -61,7 +61,7 @@ public sealed record ShaderPassSource
     /// <summary>
     /// Gets the pipeline kind produced by this pass.
     /// </summary>
-    public RhiPipelineKind PipelineKind { get; init; } = RhiPipelineKind.Graphics;
+    public RHIPipelineKind PipelineKind { get; init; } = RHIPipelineKind.Graphics;
 
     internal ShaderProgramKeyMetadata? ProgramKeyMetadata { get; init; }
 }

@@ -7,8 +7,8 @@ using Aibou.Core.Memory;
 using Aibou.Rendering;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
 using Xunit;
 
@@ -21,11 +21,11 @@ namespace Aibou.UnitTests;
 public sealed class RayTracingTests
 {
     [Fact]
-    public void RhiRayTracingInstance_HasValidBlittableLayout()
+    public void RHIRayTracingInstance_HasValidBlittableLayout()
     {
         var transform = Matrix4x4.CreateTranslation(1f, 2f, 3f);
-        var blas = new RhiAccelerationStructureHandle(42u);
-        var instance = new RhiRayTracingInstance
+        var blas = new RHIAccelerationStructureHandle(42u);
+        var instance = new RHIRayTracingInstance
         {
             Transform = transform,
             InstanceId = 7u,
@@ -33,7 +33,7 @@ public sealed class RayTracingTests
             BlasHandle = blas
         };
 
-        Assert.True(Unsafe.SizeOf<RhiRayTracingInstance>() >= Unsafe.SizeOf<Matrix4x4>() + sizeof(uint) + sizeof(byte) + Unsafe.SizeOf<RhiAccelerationStructureHandle>());
+        Assert.True(Unsafe.SizeOf<RHIRayTracingInstance>() >= Unsafe.SizeOf<Matrix4x4>() + sizeof(uint) + sizeof(byte) + Unsafe.SizeOf<RHIAccelerationStructureHandle>());
         Assert.Equal(transform, instance.Transform);
         Assert.Equal(7u, instance.InstanceId);
         Assert.Equal((byte)0xFF, instance.InstanceMask);
@@ -94,7 +94,7 @@ public sealed class RayTracingTests
     public void RendererSubsystem_SkipsRayTracingPassesGracefully_WhenDeviceDoesNotSupportRayTracing()
     {
         using var bridge = new NullWebGpuBridge();
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 64,
             InitialHeight = 64,
@@ -119,7 +119,7 @@ public sealed class RayTracingTests
             graphEmitter: new WgslGraphEmitter());
 
         var builder = new AibouHostBuilder();
-        builder.AddSingleton<IRhiDevice>(device);
+        builder.AddSingleton<IRHIDevice>(device);
         builder.AddSingleton(content);
         builder.AddSingleton<IContentManager>(content);
         builder.AddSingleton(options);
@@ -144,7 +144,7 @@ public sealed class RayTracingTests
         var hardware = new RendererShaderTier("ray", rayTracing: true, shaderModel66: true);
         var baseline = new RendererShaderTier("base", shaderModel66: true);
         bool IncludesQuery(RendererShaderTier tier) =>
-            RendererBuiltInShaderRequests.ForRenderer(options, tier, RhiShaderTarget.Hlsl6_6)
+            RendererBuiltInShaderRequests.ForRenderer(options, tier, RHIShaderTarget.Hlsl6_6)
                 .Any(request => request.EntryPoint == "HardwareRayQueryCS");
 
         Assert.False(IncludesQuery(hardware));

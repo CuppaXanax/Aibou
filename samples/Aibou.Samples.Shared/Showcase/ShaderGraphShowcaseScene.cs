@@ -4,7 +4,7 @@ using Aibou.Content.Assets;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Samples.Shared.Showcase;
 

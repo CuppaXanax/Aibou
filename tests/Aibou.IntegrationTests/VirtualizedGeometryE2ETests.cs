@@ -5,8 +5,8 @@ using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -52,13 +52,13 @@ public sealed class VirtualizedGeometryE2ETests
             BaseColor = new Vector4(0.65f, 0.75f, 0.85f, 1f)
         };
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o => { o.InitialWidth = width; o.InitialHeight = height; })
+            .UseD3D12RHI(o => { o.InitialWidth = width; o.InitialHeight = height; })
             .AddRenderGraph(o => { o.Width = width; o.Height = height; })
             .AddRenderPass(_ => pass)
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         pass.Initialize(rhi, host.Services.GetRequiredService<IShaderCompiler>(), mesh);
         renderer.Scene.Camera.Position = new Vector3(0, 0, 3);
@@ -113,7 +113,7 @@ public sealed class VirtualizedGeometryE2ETests
         var vgPass = new VirtualizedGeometryPass(w, h) { ErrorThreshold = 0.0f };
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = w;
                 o.InitialHeight = h;
@@ -128,7 +128,7 @@ public sealed class VirtualizedGeometryE2ETests
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
@@ -177,7 +177,7 @@ public sealed class VirtualizedGeometryE2ETests
         var vgPass = new VirtualizedGeometryPass(w, h) { ErrorThreshold = 0.5f };
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = w;
                 o.InitialHeight = h;
@@ -192,7 +192,7 @@ public sealed class VirtualizedGeometryE2ETests
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
@@ -242,7 +242,7 @@ public sealed class VirtualizedGeometryE2ETests
         var vgPass = new VirtualizedGeometryPass(w, h) { ErrorThreshold = 1.0f, HwRasterThresholdPx = 8.0f };
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = w;
                 o.InitialHeight = h;
@@ -256,7 +256,7 @@ public sealed class VirtualizedGeometryE2ETests
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 

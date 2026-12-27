@@ -11,14 +11,14 @@ using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.Rays;
-using Aibou.Rhi;
+using Aibou.RHI;
 using PackagedSdkReplay.Library;
 using PackagedSdkReplay.M3Library;
 #if REPLAY_D3D12
-using Aibou.Rhi.D3D12;
+using Aibou.RHI.D3D12;
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
 #else
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI.Vulkan;
 #endif
 
 const int size = 128;
@@ -61,14 +61,14 @@ if (!missingVariantRejected)
 }
 var builder = AibouHostBuilder.Create();
 #if REPLAY_D3D12
-builder.UseD3D12Rhi(o =>
+builder.UseD3D12RHI(o =>
 {
     o.InitialWidth = o.InitialHeight = size;
-    o.AdapterPreference = RhiAdapterPreference.Software;
+    o.AdapterPreference = RHIAdapterPreference.Software;
     o.ShaderCompiler = null;
 });
 #else
-builder.UseVulkanRhi(o =>
+builder.UseVulkanRHI(o =>
 {
     o.InitialWidth = o.InitialHeight = size;
     o.ShaderCompiler = null;
@@ -93,7 +93,7 @@ using var host = builder.UsePackagedShaderArchive(archiveBytes).AddContentSystem
 var content = host.Services.GetRequiredService<ContentManager>();
 content.RegisterProvider(package);
 host.Start();
-var device = host.Services.GetRequiredService<IRhiDevice>();
+var device = host.Services.GetRequiredService<IRHIDevice>();
 var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 #if REPLAY_PHYSICAL_ACCEPTANCE
 if (!renderer.RenderGraphPasses.Any(static pass => pass.Name == "SkyIblBakePass"))
@@ -520,7 +520,7 @@ using (physicalCpuRayScene)
     physicalRayHardwareInitialDistance = float.NaN;
     physicalRayHardwareMovedDistance = float.NaN;
     physicalRayHardwareAlphaRejected = false;
-    if (device.Capabilities.SupportsRayTracing && device is IRhiRayTracingRefitCapability)
+    if (device.Capabilities.SupportsRayTracing && device is IRHIRayTracingRefitCapability)
     {
         using var physicalHardwareRayScene = new HardwareRayScene(device, packagedArchive, physicalRayTriangles);
         bool physicalRayHardwareInitialHit = physicalHardwareRayScene.Trace(in physicalRay, out RayHit physicalRayHardwareInitial);
@@ -548,7 +548,7 @@ using (physicalCpuRayScene)
         physicalRayHardwareStatus = "unavailable";
         physicalRayHardwareUnavailableReason = !device.Capabilities.SupportsRayTracing
             ? "The active device does not report ray-tracing support."
-            : "The active device does not implement IRhiRayTracingRefitCapability.";
+            : "The active device does not implement IRHIRayTracingRefitCapability.";
     }
 
     physicalRayCpuStatus = "passed";
@@ -656,7 +656,7 @@ bool physicalPathGpuCheckpointResumed = false;
 var physicalPathCapabilities = device.Capabilities;
 bool physicalPathGpuSupported =
     physicalPathCapabilities.SupportsRayTracing &&
-    device is IRhiRayTracingCapability &&
+    device is IRHIRayTracingCapability &&
     physicalPathCapabilities.BindlessTier >= 1 &&
     (physicalPathCapabilities.ShaderModelMajor > 6 ||
      (physicalPathCapabilities.ShaderModelMajor == 6 && physicalPathCapabilities.ShaderModelMinor >= 6));
@@ -708,7 +708,7 @@ else
     physicalPathGpuStatus = "unavailable";
     physicalPathGpuUnavailableReason = !physicalPathCapabilities.SupportsRayTracing
         ? "The active device does not report ray-tracing support."
-        : device is not IRhiRayTracingCapability
+        : device is not IRHIRayTracingCapability
             ? "The active device does not implement native inline ray queries."
             : physicalPathCapabilities.BindlessTier < 1
                 ? "GPU path tracing requires bindless resources."

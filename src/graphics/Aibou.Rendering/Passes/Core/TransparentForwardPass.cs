@@ -1,5 +1,5 @@
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -41,32 +41,32 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
         _depthCopy = builder.FindTexture("SceneDepthCopy");
         if (_depthCopy.IsValid)
         {
-            builder.UseTexture(_depthCopy, RhiResourceState.ShaderResource);
+            builder.UseTexture(_depthCopy, RHIResourceState.ShaderResource);
         }
         _sceneDepthNoHair = builder.FindTexture("SceneDepthNoHair");
-        builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
-        builder.UseTexture(_sceneDepth, RhiResourceState.DepthWrite);
+        builder.UseTexture(_hdrColor, RHIResourceState.RenderTarget);
+        builder.UseTexture(_sceneDepth, RHIResourceState.DepthWrite);
         if (_sceneDepthNoHair.IsValid)
         {
-            builder.UseTexture(_sceneDepthNoHair, RhiResourceState.ShaderResource);
+            builder.UseTexture(_sceneDepthNoHair, RHIResourceState.ShaderResource);
         }
 
         _hasShadow = true;
         _shadowMap = builder.FindTexture("ShadowMap");
-        builder.UseTexture(_shadowMap, RhiResourceState.ShaderResource);
+        builder.UseTexture(_shadowMap, RHIResourceState.ShaderResource);
 
         _localShadowAtlas = builder.FindTexture("LocalShadowAtlas");
         _hasLocalShadow = _localShadowAtlas.IsValid;
         if (_hasLocalShadow)
         {
-            builder.UseTexture(_localShadowAtlas, RhiResourceState.ShaderResource);
+            builder.UseTexture(_localShadowAtlas, RHIResourceState.ShaderResource);
         }
 
         _hasIbl = options.EnableSky;
         if (_hasIbl)
         {
             _iblAtlas = builder.FindTexture("IblAtlas");
-            builder.UseTexture(_iblAtlas, RhiResourceState.ShaderResource);
+            builder.UseTexture(_iblAtlas, RHIResourceState.ShaderResource);
         }
 
         _hasGi = options.EnableProbeGi;
@@ -74,8 +74,8 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
         {
             _giProbesA = builder.FindTexture(ProbeAtlasNames.A);
             _giProbesB = builder.FindTexture(ProbeAtlasNames.B);
-            builder.UseTexture(_giProbesA, RhiResourceState.ShaderResource);
-            builder.UseTexture(_giProbesB, RhiResourceState.ShaderResource);
+            builder.UseTexture(_giProbesA, RHIResourceState.ShaderResource);
+            builder.UseTexture(_giProbesB, RHIResourceState.ShaderResource);
         }
     }
 
@@ -89,27 +89,27 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
 
         var hdr = ctx.GetTexture(_hdrColor);
         var depth = ctx.GetTexture(_sceneDepth);
-        var shadow = _hasShadow ? ctx.GetTexture(_shadowMap) : RhiTextureHandle.Invalid;
-        var localShadow = _hasLocalShadow ? ctx.GetTexture(_localShadowAtlas) : RhiTextureHandle.Invalid;
-        var ibl = _hasIbl ? ctx.GetTexture(_iblAtlas) : RhiTextureHandle.Invalid;
-        RhiTextureHandle bakedLightmap = ctx.Renderer.Draws.EnsureBakedLightmapTexture(ctx.Scene.BakedLightmap);
+        var shadow = _hasShadow ? ctx.GetTexture(_shadowMap) : RHITextureHandle.Invalid;
+        var localShadow = _hasLocalShadow ? ctx.GetTexture(_localShadowAtlas) : RHITextureHandle.Invalid;
+        var ibl = _hasIbl ? ctx.GetTexture(_iblAtlas) : RHITextureHandle.Invalid;
+        RHITextureHandle bakedLightmap = ctx.Renderer.Draws.EnsureBakedLightmapTexture(ctx.Scene.BakedLightmap);
         var gi = _hasGi
             ? (ctx.Renderer.GiParity == 0 ? ctx.GetTexture(_giProbesA) : ctx.GetTexture(_giProbesB))
-            : RhiTextureHandle.Invalid;
+            : RHITextureHandle.Invalid;
 
         uint w = ctx.RenderWidth;
         uint h = ctx.RenderHeight;
 
         ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
-            sceneDepthCopy: _depthCopy.IsValid ? ctx.GetTexture(_depthCopy) : RhiTextureHandle.Invalid,
+            sceneDepthCopy: _depthCopy.IsValid ? ctx.GetTexture(_depthCopy) : RHITextureHandle.Invalid,
             sceneDepthNoHair: ctx.GetTexture(_sceneDepthNoHair), localShadowAtlas: localShadow, bakedLightmap: bakedLightmap);
         ctx.Renderer.Draws.SetTransparentRenderTargets(ctx.CommandList, hdr, depth);
 
         if (ctx.Scene.ViewCount <= 0)
         {
             var defaultView = RenderView.FromCamera(in ctx.Scene.Camera);
-            ctx.CommandList.SetViewport(new RhiViewport(0, 0, w, h));
-            ctx.CommandList.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
+            ctx.CommandList.SetViewport(new RHIViewport(0, 0, w, h));
+            ctx.CommandList.SetScissor(new RHIScissorRect(0, 0, (int)w, (int)h));
             ctx.Renderer.Draws.ExecuteTransparentDraws(ctx, in defaultView, viewBit: 1u);
             return;
         }
@@ -120,8 +120,8 @@ internal sealed class TransparentForwardPass(RendererOptions options) : IRenderP
             ref readonly var view = ref ctx.Scene.Views[v];
             var vp = view.Viewport.Width > 0f && view.Viewport.Height > 0f
                 ? view.Viewport
-                : new RhiViewport(0, 0, w, h);
-            var scissor = new RhiScissorRect(
+                : new RHIViewport(0, 0, w, h);
+            var scissor = new RHIScissorRect(
                 (int)vp.X,
                 (int)vp.Y,
                 (int)(vp.X + vp.Width),

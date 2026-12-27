@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using Aibou.Core.Math;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Samples.Materials;
 using Aibou.Shaders;
 
@@ -13,10 +13,10 @@ sealed class StudyPass : IRenderPass, IDisposable
 {
     internal const string ColorTarget = "LabSupersampled";
     const int PanelSize = 2 * Program.Size;
-    readonly IRhiDevice device;
-    readonly RhiPipelineHandle pipeline;
-    readonly RhiBufferHandle original, rebuilt;
-    readonly RhiTextureHandle atlas, prints;
+    readonly IRHIDevice device;
+    readonly RHIPipelineHandle pipeline;
+    readonly RHIBufferHandle original, rebuilt;
+    readonly RHITextureHandle atlas, prints;
     readonly uint sourceCount, fitCount, headOriginal, headRebuilt;
     readonly float roughness;
     RenderGraphResourceId target, depth;
@@ -26,16 +26,16 @@ sealed class StudyPass : IRenderPass, IDisposable
     public RenderPassScope Scope => RenderPassScope.AfterViews;
     public int Order => -1;
 
-    public StudyPass(IRhiDevice device, IShaderCompiler compiler, Study study)
+    public StudyPass(IRHIDevice device, IShaderCompiler compiler, Study study)
     {
         this.device = device;
         pipeline = ShaderPipelineFactory.CreateGraphics(device, compiler, Studio.Module, Studio.Pass, desc => desc with
         {
             VertexLayout = [],
-            ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm],
-            DepthTargetFormat = RhiFormat.D32_Float,
-            DepthMode = RhiDepthMode.ReadWriteLessEqual,
-            CullMode = RhiCullMode.None,
+            ColorTargetFormats = [RHIFormat.R8G8B8A8_UNorm],
+            DepthTargetFormat = RHIFormat.D32_Float,
+            DepthMode = RHIDepthMode.ReadWriteLessEqual,
+            CullMode = RHICullMode.None,
             DebugName = Name
         });
         original = Upload(study.Original);
@@ -49,30 +49,30 @@ sealed class StudyPass : IRenderPass, IDisposable
         prints = Texture(ClayPrints.Size, ClayPrints.Size, ClayPrints.Generate());
     }
 
-    RhiBufferHandle Upload(List<Vector4> points)
+    RHIBufferHandle Upload(List<Vector4> points)
     {
-        var handle = device.CreateBuffer(new RhiBufferDesc((ulong)points.Count * 16, RhiBufferUsage.ShaderResource,
-            RhiHeapType.Upload, StructureStrideBytes: 16));
+        var handle = device.CreateBuffer(new RHIBufferDesc((ulong)points.Count * 16, RHIBufferUsage.ShaderResource,
+            RHIHeapType.Upload, StructureStrideBytes: 16));
         device.UploadBufferData<Vector4>(handle, CollectionsMarshal.AsSpan(points));
         return handle;
     }
 
-    RhiTextureHandle Texture(uint width, uint height, byte[] rgba)
+    RHITextureHandle Texture(uint width, uint height, byte[] rgba)
     {
-        var handle = device.CreateTexture(new RhiTextureDesc(width, height, RhiFormat.R8G8B8A8_UNorm,
-            RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+        var handle = device.CreateTexture(new RHITextureDesc(width, height, RHIFormat.R8G8B8A8_UNorm,
+            RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst));
         device.UploadTexture2D(handle, rgba, width, height);
         return handle;
     }
 
     public void Setup(RenderGraphBuilder builder)
     {
-        target = builder.DeclareTransientTexture(ColorTarget, new RhiTextureDesc(
-            PanelSize * 3, PanelSize, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
-        depth = builder.DeclareTransientTexture("LabDepth", new RhiTextureDesc(
-            PanelSize * 3, PanelSize, RhiFormat.D32_Float, RhiTextureUsage.DepthStencil));
-        builder.UseTexture(target, RhiResourceState.RenderTarget);
-        builder.UseTexture(depth, RhiResourceState.DepthWrite);
+        target = builder.DeclareTransientTexture(ColorTarget, new RHITextureDesc(
+            PanelSize * 3, PanelSize, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource));
+        depth = builder.DeclareTransientTexture("LabDepth", new RHITextureDesc(
+            PanelSize * 3, PanelSize, RHIFormat.D32_Float, RHITextureUsage.DepthStencil));
+        builder.UseTexture(target, RHIResourceState.RenderTarget);
+        builder.UseTexture(depth, RHIResourceState.DepthWrite);
     }
 
     public void Execute(RenderGraphContext context)
@@ -87,8 +87,8 @@ sealed class StudyPass : IRenderPass, IDisposable
         const int size = PanelSize;
         for (int i = 0; i < 3; i++)
         {
-            cmd.SetViewport(new RhiViewport(i * size, 0, size, size));
-            cmd.SetScissor(new RhiScissorRect(i * size, 0, (i + 1) * size, size));
+            cmd.SetViewport(new RHIViewport(i * size, 0, size, size));
+            cmd.SetScissor(new RHIScissorRect(i * size, 0, (i + 1) * size, size));
             var settings = Studio.C;
             settings.Mode = new Float4(i == 2 ? Studio.C.Mode.x : 0, roughness, Studio.C.Mode.z, 0);
             Studio.Bindings.SetC(cmd, in settings);

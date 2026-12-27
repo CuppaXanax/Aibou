@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Surfaces;
 
 namespace Aibou.Rendering;
@@ -10,18 +10,18 @@ public sealed class SurfaceGpuUploader : IDisposable
 {
     private struct SurfaceEntry
     {
-        public RhiTextureHandle Texture;
+        public RHITextureHandle Texture;
         public int Width;
         public int Height;
     }
 
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly Dictionary<SurfaceId, SurfaceEntry> _entries = new();
     private bool _disposed;
 
     /// <summary>Initializes a new instance of <see cref="SurfaceGpuUploader"/>.</summary>
     /// <param name="device">The RHI device used to allocate and update surface textures.</param>
-    public SurfaceGpuUploader(IRhiDevice device)
+    public SurfaceGpuUploader(IRHIDevice device)
     {
         ArgumentNullException.ThrowIfNull(device);
         _device = device;
@@ -38,7 +38,7 @@ public sealed class SurfaceGpuUploader : IDisposable
     /// </summary>
     /// <param name="surface">The surface to synchronize.</param>
     /// <returns>The GPU texture handle backing <paramref name="surface"/>.</returns>
-    public RhiTextureHandle Sync(ISurface surface)
+    public RHITextureHandle Sync(ISurface surface)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(surface);
@@ -60,7 +60,7 @@ public sealed class SurfaceGpuUploader : IDisposable
 
             Release(id);
             _ = gpuSurface.TryConsumeDirtyRect(out _);
-            return new RhiTextureHandle(gpuSurface.GpuTextureId);
+            return new RHITextureHandle(gpuSurface.GpuTextureId);
         }
 
         bool recreated = false;
@@ -71,11 +71,11 @@ public sealed class SurfaceGpuUploader : IDisposable
                 _device.DestroyTexture(entry.Texture);
             }
 
-            RhiTextureHandle created = _device.CreateTexture(new RhiTextureDesc(
+            RHITextureHandle created = _device.CreateTexture(new RHITextureDesc(
                 (uint)width,
                 (uint)height,
-                RhiFormat.R8G8B8A8_UNorm,
-                RhiTextureUsage.ShaderResource,
+                RHIFormat.R8G8B8A8_UNorm,
+                RHITextureUsage.ShaderResource,
                 DebugName: surface.Name));
 
             entry = new SurfaceEntry
@@ -132,7 +132,7 @@ public sealed class SurfaceGpuUploader : IDisposable
     /// <param name="id">The surface identifier.</param>
     /// <param name="handle">The associated GPU texture handle, if present.</param>
     /// <returns><see langword="true"/> if a texture is tracked for <paramref name="id"/>; otherwise <see langword="false"/>.</returns>
-    public bool TryGetTexture(SurfaceId id, out RhiTextureHandle handle)
+    public bool TryGetTexture(SurfaceId id, out RHITextureHandle handle)
     {
         if (_entries.TryGetValue(id, out SurfaceEntry entry))
         {
@@ -140,7 +140,7 @@ public sealed class SurfaceGpuUploader : IDisposable
             return true;
         }
 
-        handle = RhiTextureHandle.Invalid;
+        handle = RHITextureHandle.Invalid;
         return false;
     }
 

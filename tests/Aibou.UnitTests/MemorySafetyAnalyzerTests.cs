@@ -35,9 +35,9 @@ public sealed class MemorySafetyAnalyzerTests
             using System;
             using System.Buffers;
             using System.Runtime.InteropServices;
-            namespace Aibou.Rhi
+            namespace Aibou.RHI
             {
-                public sealed class RhiBufferDesc { public RhiBufferDesc(ulong size) { } }
+                public sealed class RHIBufferDesc { public RHIBufferDesc(ulong size) { } }
             }
             public struct Large { public long A, B, C, D, E, F, G, H; }
             public static unsafe class Cases
@@ -47,7 +47,7 @@ public sealed class MemorySafetyAnalyzerTests
                     Span<byte> large = stackalloc byte[2048];
                     Span<byte> variable = stackalloc byte[length];
                     byte[] overflow = new byte[count * 4];
-                    _ = new Aibou.Rhi.RhiBufferDesc((ulong)(count * 16));
+                    _ = new Aibou.RHI.RHIBufferDesc((ulong)(count * 16));
                     byte[] rented = ArrayPool<byte>.Shared.Rent(32);
                     IMemoryOwner<byte> owner = MemoryPool<byte>.Shared.Rent();
                     _ = NativeMemory.Alloc((nuint)32);

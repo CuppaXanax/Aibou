@@ -8,8 +8,8 @@ using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.Vulkan;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -48,7 +48,7 @@ public sealed class RaySceneMaterialGpuTests(ITestOutputHelper output)
 
         Vector3 left = Reflected(renderer, host, -8);
         Vector3 right = Reflected(renderer, host, 8);
-        if (!renderer.RhiDevice.Capabilities.SupportsRayTracing)
+        if (!renderer.RHIDevice.Capabilities.SupportsRayTracing)
         {
             Assert.Equal(0, renderer.RayScene.Instances);
             Assert.True(left.Length() + right.Length() < 0.2f, "Without ray queries an off-screen card cannot be reflected.");
@@ -120,7 +120,7 @@ public sealed class RaySceneMaterialGpuTests(ITestOutputHelper output)
         host.RunFrames(4);
         Vector3 empty = Reflected(renderer, host, 0);
         output.WriteLine($"{backend}: left={left} right={right} empty={empty}");
-        if (!renderer.RhiDevice.Capabilities.SupportsRayTracing)
+        if (!renderer.RHIDevice.Capabilities.SupportsRayTracing)
         {
             Assert.DoesNotContain(renderer.RenderGraphPasses, pass => pass.Name == "RayTracedReflectionsPass");
             return;
@@ -169,7 +169,7 @@ public sealed class RaySceneMaterialGpuTests(ITestOutputHelper output)
         host.RunFrames(4);
         (double left, double right) = ShadowPatches(renderer, host);
         output.WriteLine($"{backend}: open=({openLeft:F4}, {openRight:F4}) cutout=({left:F4}, {right:F4}) scene={renderer.RayScene}");
-        if (!renderer.RhiDevice.Capabilities.SupportsRayTracing)
+        if (!renderer.RHIDevice.Capabilities.SupportsRayTracing)
         {
             Assert.DoesNotContain(renderer.RenderGraphPasses, pass => pass.Name == "RayTracedShadowsPass");
             return;
@@ -217,7 +217,7 @@ public sealed class RaySceneMaterialGpuTests(ITestOutputHelper output)
 
     private static void AssertNoValidationErrors(RendererSubsystem renderer)
     {
-        if (renderer.RhiDevice is VulkanRhiDevice vulkan)
+        if (renderer.RHIDevice is VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }

@@ -1,10 +1,10 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Shaders;
 
 internal static class ShaderSourcePathResolver
 {
-    public static string Resolve(string logicalPath, RhiShaderTarget target)
+    public static string Resolve(string logicalPath, RHIShaderTarget target)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(logicalPath);
         if (logicalPath.StartsWith("Hlsl/", StringComparison.OrdinalIgnoreCase)

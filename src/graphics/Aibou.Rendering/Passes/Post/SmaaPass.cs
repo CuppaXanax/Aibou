@@ -2,17 +2,17 @@ using System.Runtime.InteropServices;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.BuiltIn;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
-internal sealed class SmaaPass(RendererOptions options, RhiFormat outputFormat) : IRenderPass, IManagedPipelinePass
+internal sealed class SmaaPass(RendererOptions options, RHIFormat outputFormat) : IRenderPass, IManagedPipelinePass
 {
     private const int RootConstantWordCount = 4;
-    private readonly RhiTextureHandle[] _targetScratch = new RhiTextureHandle[1];
+    private readonly RHITextureHandle[] _targetScratch = new RHITextureHandle[1];
     private readonly uint[] _constantScratch = new uint[RootConstantWordCount];
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _pipeline;
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _pipeline;
     private RenderGraphResourceId _source;
     private RenderGraphResourceId _weights;
     private RenderGraphResourceId _target;
@@ -32,13 +32,13 @@ internal sealed class SmaaPass(RendererOptions options, RhiFormat outputFormat) 
         _weights = builder.FindTexture("SmaaBlendWeights");
         bool usePostTarget = options.UseInternalResolution && !options.UseTemporalUpscaling;
         _target = usePostTarget
-            ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(builder.PostWidth,
-                builder.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+            ? builder.DeclareTransientTexture("PostTarget", new RHITextureDesc(builder.PostWidth,
+                builder.PostHeight, outputFormat, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource,
                 DebugName: "PostTarget"))
             : builder.FindTexture("BackBuffer");
-        builder.UseTexture(_source, RhiResourceState.ShaderResource);
-        builder.UseTexture(_weights, RhiResourceState.ShaderResource);
-        builder.UseTexture(_target, RhiResourceState.RenderTarget);
+        builder.UseTexture(_source, RHIResourceState.ShaderResource);
+        builder.UseTexture(_weights, RHIResourceState.ShaderResource);
+        builder.UseTexture(_target, RHIResourceState.RenderTarget);
     }
 
     public void Execute(RenderGraphContext ctx)
@@ -58,8 +58,8 @@ internal sealed class SmaaPass(RendererOptions options, RhiFormat outputFormat) 
         cmd.SetTexture(1, weights);
         var constants = new SmaaNeighborhoodShader.NeighborhoodConstants
         {
-            ColorTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(source).Index,
-            BlendTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(weights).Index,
+            ColorTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(source).Index,
+            BlendTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(weights).Index,
             Enabled = SmaaRenderPassUtilities.IsEnabled(ctx) ? 1u : 0u
         };
         MemoryMarshal.Cast<SmaaNeighborhoodShader.NeighborhoodConstants, uint>(
@@ -71,7 +71,7 @@ internal sealed class SmaaPass(RendererOptions options, RhiFormat outputFormat) 
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var (vs, ps) = RendererBuiltInShaderRequests.CompileSmaaNeighborhood(

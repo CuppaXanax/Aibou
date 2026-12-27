@@ -5,8 +5,8 @@ using Aibou.Content.Importers;
 using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.World;
 using Aibou.World.Components;
 using Xunit;
@@ -21,7 +21,7 @@ public sealed class FullStackE2ETests
     {
         var profiler = new FrameProfiler(256);
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = 320;
                 o.InitialHeight = 180;
@@ -40,7 +40,7 @@ public sealed class FullStackE2ETests
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var content = host.Services.GetRequiredService<IContentManager>();
         var world = host.Services.GetRequiredService<EntityWorld>();
 
@@ -91,7 +91,7 @@ public sealed class FullStackE2ETests
         }
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = 320;
                 o.InitialHeight = 180;
@@ -108,7 +108,7 @@ public sealed class FullStackE2ETests
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var content = host.Services.GetRequiredService<IContentManager>();
         var world = host.Services.GetRequiredService<EntityWorld>();
 

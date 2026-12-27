@@ -2,8 +2,8 @@ using Aibou.Content.Assets;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders;
 
 namespace Aibou.Shaders.Cooker;
@@ -27,7 +27,7 @@ public readonly record struct ShaderSetPass(
     ShaderPassId Pass,
     byte TargetLayoutId,
     ShaderCapabilityFlags RequiredCapabilities = ShaderCapabilityFlags.None,
-    RhiBlendMode? BlendMode = null);
+    RHIBlendMode? BlendMode = null);
 
 /// <summary>A named renderer capability tier and the passes/effects enabled in it.</summary>
 public sealed class ShaderSetTier
@@ -275,7 +275,7 @@ public sealed class ShaderSet
         IEnumerable<ShaderSetMaterial> materials,
         RendererOptions options,
         IEnumerable<RendererShaderTier> tiers,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         IShaderSourceProvider? sourceOverrides = null,
         IShaderSourceProvider? sourceFallback = null,
         IShaderGraphEmitter? graphEmitter = null,
@@ -405,7 +405,7 @@ public sealed class ShaderSet
                 throw new InvalidOperationException(
                     $"Shader '{material.Shader.Name}' has no '{pass.Pass}' pass requested by tier '{tier.Name}' for material '{material.Name}'.");
             }
-            if (passSource.PipelineKind == RhiPipelineKind.Compute)
+            if (passSource.PipelineKind == RHIPipelineKind.Compute)
             {
                 return ShaderVariantPlanCandidate.Exclude(
                     "pass",
@@ -647,7 +647,7 @@ public sealed class ShaderSet
         return result != 0 ? result : left.Permutation.ShadingModel.CompareTo(right.Permutation.ShadingModel);
     }
 
-    private static int CompareStencil(RhiStencilDesc left, RhiStencilDesc right)
+    private static int CompareStencil(RHIStencilDesc left, RHIStencilDesc right)
     {
         int result = left.Enabled.CompareTo(right.Enabled);
         if (result != 0)

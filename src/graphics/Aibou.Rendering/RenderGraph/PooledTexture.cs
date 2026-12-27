@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.RenderGraph;
 
@@ -10,15 +10,15 @@ internal struct PooledTexture
     /// <summary>
     /// Gets or sets the pooled GPU texture handle.
     /// </summary>
-    public RhiTextureHandle Handle;
+    public RHITextureHandle Handle;
 
     /// <summary>
     /// Gets or sets the resource state at the end of the previous frame.
     /// </summary>
-    public RhiResourceState LastState;
+    public RHIResourceState LastState;
 
     /// <summary>
     /// Gets or sets the descriptor used to create the pooled texture.
     /// </summary>
-    public RhiTextureDesc Desc;
+    public RHITextureDesc Desc;
 }

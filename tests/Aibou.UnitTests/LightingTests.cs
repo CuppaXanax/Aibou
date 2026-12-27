@@ -12,8 +12,8 @@ using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -713,10 +713,10 @@ public sealed class LightingTests
 
         public void Setup(RenderGraphBuilder builder)
         {
-            _tex = builder.DeclareTransientTexture("PersistentTex", new RhiTextureDesc(
-                16, 16, RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
-            builder.UseTexture(_tex, RhiResourceState.ShaderResource);
+            _tex = builder.DeclareTransientTexture("PersistentTex", new RHITextureDesc(
+                16, 16, RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource));
+            builder.UseTexture(_tex, RHIResourceState.ShaderResource);
         }
 
         public void Execute(RenderGraphContext context)
@@ -728,7 +728,7 @@ public sealed class LightingTests
     public void RenderGraph_PooledTextureState_PersistsAcrossFrames()
     {
         var bridge = new NullWebGpuBridge();
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { InitialWidth = 32, InitialHeight = 32, Bridge = bridge });
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { InitialWidth = 32, InitialHeight = 32, Bridge = bridge });
         using var graph = new RenderGraph(device);
         graph.AddPass(new StateCapturePass());
 
@@ -760,7 +760,7 @@ public sealed class LightingTests
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The WebGPU render graph owns and disposes the pass when the graph is disposed.")]
     public void RenderGraph_Dispose_DisposesOwnedPassesOnce()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 32,
             InitialHeight = 32,
@@ -790,7 +790,7 @@ public sealed class LightingTests
 
     private sealed class InspectingWebGpuBridge : IWebGpuNativeBridge
     {
-        private readonly NullWebGpuBridge _inner = new() { PreferredCanvasFormat = RhiFormat.B8G8R8A8_UNorm };
+        private readonly NullWebGpuBridge _inner = new() { PreferredCanvasFormat = RHIFormat.B8G8R8A8_UNorm };
         public int Slot8CbBindings { get; private set; }
         public int LightProfileSrvBindings { get; private set; }
         public int SetTexSlots1To3InRenderPass { get; private set; }
@@ -798,17 +798,17 @@ public sealed class LightingTests
 
         public string AdapterName => _inner.AdapterName;
         public bool IsSoftwareAdapter => _inner.IsSoftwareAdapter;
-        public RhiFormat PreferredCanvasFormat => _inner.PreferredCanvasFormat;
-        public void CreateBuffer(uint handle, in RhiBufferDesc desc) => _inner.CreateBuffer(handle, in desc);
+        public RHIFormat PreferredCanvasFormat => _inner.PreferredCanvasFormat;
+        public void CreateBuffer(uint handle, in RHIBufferDesc desc) => _inner.CreateBuffer(handle, in desc);
         public void DestroyBuffer(uint handle) => _inner.DestroyBuffer(handle);
         public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes) => _inner.WriteBuffer(handle, data, dstOffsetBytes);
-        public void CreateTexture(uint handle, in RhiTextureDesc desc) => _inner.CreateTexture(handle, in desc);
+        public void CreateTexture(uint handle, in RHITextureDesc desc) => _inner.CreateTexture(handle, in desc);
         public void DestroyTexture(uint handle) => _inner.DestroyTexture(handle);
         public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) => _inner.WriteTexture2D(handle, rgbaPixels, width, height);
         public void WriteTextureRegion2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) => _inner.WriteTextureRegion2D(handle, rgbaPixels, x, y, width, height, sourceRowStrideBytes);
         public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) => _inner.WriteTextureMip(handle, rgbaPixels, width, height, mipLevel);
-        public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc) => _inner.CreateGraphicsPipeline(handle, desc);
-        public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc) => _inner.CreateComputePipeline(handle, desc);
+        public void CreateGraphicsPipeline(uint handle, RHIGraphicsPipelineDesc desc) => _inner.CreateGraphicsPipeline(handle, desc);
+        public void CreateComputePipeline(uint handle, RHIComputePipelineDesc desc) => _inner.CreateComputePipeline(handle, desc);
         public void DestroyPipeline(uint handle) => _inner.DestroyPipeline(handle);
         public void ConfigureSurface(string canvasId, uint width, uint height) => _inner.ConfigureSurface(canvasId, width, height);
         public void BeginFrame() => _inner.BeginFrame();
@@ -941,7 +941,7 @@ public sealed class LightingTests
                 o.Width = 128;
                 o.Height = 128;
             })
-            .UseWebGpuRhi(o =>
+            .UseWebGpuRHI(o =>
             {
                 o.InitialWidth = 128;
                 o.InitialHeight = 128;
@@ -978,7 +978,7 @@ public sealed class LightingTests
 
         AllocationGate.AssertZeroTotalAllocations(() => host.RunFrames(1), warmupFrames: 15, measuredFrames: 30);
 
-        var rhi = (WebGpuRhiDevice)host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = (WebGpuRHIDevice)host.Services.GetRequiredService<IRHIDevice>();
         Assert.Equal(0, rhi.RootConstantRingOverflows);
         Assert.Equal(0, bridge.RecordedDispatches);
         Assert.True(bridge.Slot8CbBindings >= 1, $"Expected slot-8 CB bindings >= 1, got {bridge.Slot8CbBindings}.");
@@ -990,7 +990,7 @@ public sealed class LightingTests
     public void WebGpuJs_LightingLayouts_Present()
     {
         string root = FindRepoRoot();
-        string assets = Path.Combine(root, "src", "graphics", "Aibou.Rhi.WebGpu", "wwwroot");
+        string assets = Path.Combine(root, "src", "graphics", "Aibou.RHI.WebGpu", "wwwroot");
         string resources = File.ReadAllText(Path.Combine(assets, "resources.js"));
         string pipelines = File.ReadAllText(Path.Combine(assets, "pipelines.js"));
         string decoder = File.ReadAllText(Path.Combine(assets, "command-decoder.js"));

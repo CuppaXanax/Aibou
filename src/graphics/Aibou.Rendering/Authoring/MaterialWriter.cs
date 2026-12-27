@@ -3,23 +3,23 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aibou.Content.Assets;
 using Aibou.Rendering.Reference;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Authoring;
 
 /// <summary>Owns the GPU resources of one generated parameter block. Dispose after GPU use.</summary>
 public sealed class MaterialWriter : IDisposable
 {
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly PathTextureSet _textures;
-    private readonly List<RhiBufferHandle> _buffers = [];
+    private readonly List<RHIBufferHandle> _buffers = [];
     private const int InitialBlockBytes = 4 * 16;
     private byte[] _bytes = new byte[InitialBlockBytes];
     private int _length;
     private bool _sealed;
     private bool _disposed;
 
-    private MaterialWriter(IRhiDevice device)
+    private MaterialWriter(IRHIDevice device)
     {
         _device = device;
         _textures = new(device);
@@ -41,7 +41,7 @@ public sealed class MaterialWriter : IDisposable
     }
 
     /// <summary>Uploads an independent snapshot. The caller owns the returned block.</summary>
-    public static MaterialWriter Upload<T>(IRhiDevice device, in T parameters) where T : IMaterialParameters
+    public static MaterialWriter Upload<T>(IRHIDevice device, in T parameters) where T : IMaterialParameters
     {
         ArgumentNullException.ThrowIfNull(device);
         var writer = new MaterialWriter(device);
@@ -65,8 +65,8 @@ public sealed class MaterialWriter : IDisposable
         {
             throw new ArgumentException("A GPU material buffer cannot be empty.", nameof(bytes));
         }
-        var handle = _device.CreateBuffer(new RhiBufferDesc((ulong)bytes.Length,
-            RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 16, "MaterialRows"));
+        var handle = _device.CreateBuffer(new RHIBufferDesc((ulong)bytes.Length,
+            RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst, RHIHeapType.Default, 16, "MaterialRows"));
         _buffers.Add(handle);
         _device.UploadBufferData<Vector4>(handle, MemoryMarshal.Cast<byte, Vector4>(bytes));
         return _device.GetBindlessIndex(handle).Index;

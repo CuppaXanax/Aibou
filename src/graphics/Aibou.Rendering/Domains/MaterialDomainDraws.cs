@@ -2,7 +2,7 @@ using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Math;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering.Domains;
 

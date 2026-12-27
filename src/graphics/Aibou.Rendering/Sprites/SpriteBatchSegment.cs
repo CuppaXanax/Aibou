@@ -1,11 +1,11 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Sprites;
 
 internal struct SpriteBatchSegment
 {
-    public RhiTextureHandle Texture;
-    public RhiTextureHandle PaletteTexture;
+    public RHITextureHandle Texture;
+    public RHITextureHandle PaletteTexture;
     public int PaletteRow;
     public byte PaletteIndexOffset;
     public byte PaletteCycleStart;

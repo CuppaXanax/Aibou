@@ -3,10 +3,10 @@ using System.Security.Cryptography;
 using System.Text;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Shaders.Graph;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Shaders.Graph;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using PackagedSdkReplay.Library;
@@ -41,7 +41,7 @@ public sealed class ShaderSurfaceCompositionTests
 
         BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(new WgslGraphEmitter());
         ShaderAsset shader = catalog.RegisterSurface(surface, module);
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() });
         var library = new ShaderLibrary(device, new UnusedShaderCompiler(), graphEmitter: new WgslGraphEmitter());
         ShaderAsset live = new MaterialRegistry(library).RegisterSurface(surface, module).Shader;
 
@@ -95,7 +95,7 @@ public sealed class ShaderSurfaceCompositionTests
             ShaderProgramLinker.AddSurfaceHookDefines(
                 shader,
                 ShaderPassId.MeshletForward,
-                RhiShaderTarget.Wgsl,
+                RHIShaderTarget.Wgsl,
                 defines));
 
         Assert.Contains("MeshletForward", exception.Message, StringComparison.Ordinal);
@@ -109,7 +109,7 @@ public sealed class ShaderSurfaceCompositionTests
         (GeneratedShaderModule module, ShaderSurfaceReference surface) =
             CreateEvaluatorModule(contractId, surfaceId, "helper revision one");
 
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() });
         var library = new ShaderLibrary(device, new UnusedShaderCompiler(), graphEmitter: new WgslGraphEmitter());
         var registry = new MaterialRegistry(library);
         ShaderAsset live = registry.RegisterSurface(surface, module).Shader;
@@ -171,7 +171,7 @@ public sealed class ShaderSurfaceCompositionTests
             fullModule.RequiredFeatures,
             fullModule.Contract);
 
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() });
         var library = new ShaderLibrary(device, new UnusedShaderCompiler(), graphEmitter: new WgslGraphEmitter());
         var registry = new MaterialRegistry(library);
 
@@ -181,7 +181,7 @@ public sealed class ShaderSurfaceCompositionTests
 
         string path = ShaderSourcePathResolver.Resolve(
             $"Generated/Evaluator_{contractId:N}_{surfaceId:N}.surface",
-            RhiShaderTarget.Wgsl);
+            RHIShaderTarget.Wgsl);
         library.InMemorySources.SetSource(path, "existing source");
         InvalidOperationException conflict = Assert.Throws<InvalidOperationException>(() => registry.RegisterSurface(surface, fullModule));
         Assert.Contains("conflicts with an existing source", conflict.Message, StringComparison.Ordinal);
@@ -199,7 +199,7 @@ public sealed class ShaderSurfaceCompositionTests
             return;
         }
 
-        RhiShaderTarget target = RhiShaderTarget.Wgsl;
+        RHIShaderTarget target = RHIShaderTarget.Wgsl;
         BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(new WgslGraphEmitter());
         ShaderAsset shader = catalog.RegisterSurface(GlazeShader.Surface, GlazeShader.Module);
         string surfacePath = new ShaderPassSource { LogicalPath = $"{shader.SurfacePath}.surface" }.ResolvePath(target);
@@ -284,7 +284,7 @@ public sealed class ShaderSurfaceCompositionTests
         bool wgsl)
     {
         IShaderGraphEmitter emitter = wgsl ? new WgslGraphEmitter() : ShaderGraphTestEmitters.CreateHlslEmitter();
-        RhiShaderTarget target = wgsl ? RhiShaderTarget.Wgsl : RhiShaderTarget.Hlsl6_6;
+        RHIShaderTarget target = wgsl ? RHIShaderTarget.Wgsl : RHIShaderTarget.Hlsl6_6;
         BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(emitter);
         ShaderAsset shader = catalog.RegisterSurface(surface, module);
         ShaderPassSource pass = Assert.IsType<ShaderPassSource>(shader.GetPass(passId));
@@ -312,7 +312,7 @@ public sealed class ShaderSurfaceCompositionTests
     private static void AssertStockPbrFallbackLinked(ShaderPassId passId, bool wgsl)
     {
         IShaderGraphEmitter emitter = wgsl ? new WgslGraphEmitter() : ShaderGraphTestEmitters.CreateHlslEmitter();
-        RhiShaderTarget target = wgsl ? RhiShaderTarget.Wgsl : RhiShaderTarget.Hlsl6_6;
+        RHIShaderTarget target = wgsl ? RHIShaderTarget.Wgsl : RHIShaderTarget.Hlsl6_6;
         BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(emitter);
         ShaderAsset shader = Assert.Single(catalog.Shaders, asset => asset.Name == ShaderLibrary.StandardTemplateName);
         Assert.Null(shader.SurfaceModulePath);
@@ -506,7 +506,7 @@ public sealed class ShaderSurfaceCompositionTests
     private static string FlattenSurfaceHooks(bool wgsl, out ShaderAsset shader)
     {
         IShaderGraphEmitter emitter = wgsl ? new WgslGraphEmitter() : ShaderGraphTestEmitters.CreateHlslEmitter();
-        RhiShaderTarget target = wgsl ? RhiShaderTarget.Wgsl : RhiShaderTarget.Hlsl6_6;
+        RHIShaderTarget target = wgsl ? RHIShaderTarget.Wgsl : RHIShaderTarget.Hlsl6_6;
         BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(emitter);
         shader = catalog.RegisterSurface(SurfaceHooksShader.Surface, SurfaceHooksShader.Module);
         ShaderPassSource pass = shader.GetPass(ShaderPassId.ForwardMain)!;

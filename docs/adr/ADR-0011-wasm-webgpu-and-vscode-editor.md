@@ -11,8 +11,8 @@ Building a standalone monolithic game editor consumes years of engineering effor
 ### 1. Second Platform Target: `.NET 11` WASM + WebGPU
 Add two backend assemblies implementing existing Aibou contracts without modifying `Aibou.Core`, `Aibou.World`, `Aibou.Content`, `Aibou.Animation`, or `Aibou.Rendering`:
 - **`src/platforms/Aibou.Platform.Web`:** Implements `IWindow`, `IInputState` (DOM pointer/keyboard/Gamepad API + `requestAnimationFrame` loop), and `IAppLifecycle` (Page Visibility API → `Running`/`Suspended`).
-- **`src/graphics/Aibou.Rhi.WebGpu`:** Implements `IRhiDevice` and `IRhiCommandList` over WebGPU (WGSL shaders compiled from HLSL via DXC → SPIR-V → Naga/Tint, `drawIndexedIndirect`, compute pipelines, bindless emulation via storage-buffer/texture arrays).
-- **Feature-Tier Degradation:** `RhiDeviceCapabilities` reports WebGPU limits (no 64-bit texture atomics, no hardware DXR); `ADR-0010` virtualized geometry gracefully falls back to hardware rasterization / conventional LODs on WebGPU, while compute frustum/Hi-Z culling and `drawIndexedIndirect` remain active.
+- **`src/graphics/Aibou.RHI.WebGpu`:** Implements `IRHIDevice` and `IRHICommandList` over WebGPU (WGSL shaders compiled from HLSL via DXC → SPIR-V → Naga/Tint, `drawIndexedIndirect`, compute pipelines, bindless emulation via storage-buffer/texture arrays).
+- **Feature-Tier Degradation:** `RHIDeviceCapabilities` reports WebGPU limits (no 64-bit texture atomics, no hardware DXR); `ADR-0010` virtualized geometry gracefully falls back to hardware rasterization / conventional LODs on WebGPU, while compute frustum/Hi-Z culling and `drawIndexedIndirect` remain active.
 
 ### 2. VS Code Extension as the Primary Editor ("XNA + Visual Studio" Model)
 Avoid building a standalone Editor shell. Instead, ship a lightweight VS Code extension (`tools/aibou-vscode/`) providing:

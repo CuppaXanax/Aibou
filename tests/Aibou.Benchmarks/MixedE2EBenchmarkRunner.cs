@@ -13,8 +13,8 @@ using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.Runtime;
 using Aibou.World;
 using Aibou.World.Components;
@@ -89,7 +89,7 @@ public static class MixedE2EBenchmarkRunner
                 o.Height = height;
                 o.Resizable = true;
             })
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -111,7 +111,7 @@ public static class MixedE2EBenchmarkRunner
 
         host.Start();
         var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var content = host.Services.GetRequiredService<IContentManager>();
         var world = host.Services.GetRequiredService<EntityWorld>();
@@ -196,7 +196,7 @@ public static class MixedE2EBenchmarkRunner
         var propPass = new GpuDrivenPropsOverlayPass(10_000, width, height);
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -216,7 +216,7 @@ public static class MixedE2EBenchmarkRunner
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var content = host.Services.GetRequiredService<IContentManager>();
         var world = host.Services.GetRequiredService<EntityWorld>();
@@ -311,25 +311,25 @@ public static class MixedE2EBenchmarkRunner
 
         private RenderGraphResourceId _hdrColor;
         private RenderGraphResourceId _depth;
-        private RhiPipelineHandle _clearPso, _cullPso, _drawPso;
-        private RhiBufferHandle _vb, _ib, _allBuf, _visBuf, _argsBuf;
+        private RHIPipelineHandle _clearPso, _cullPso, _drawPso;
+        private RHIBufferHandle _vb, _ib, _allBuf, _visBuf, _argsBuf;
         private uint _indexCount;
-        private readonly RhiResourceBarrier[] _barriers = new RhiResourceBarrier[2];
-        private readonly RhiTextureHandle[] _rt = new RhiTextureHandle[1];
+        private readonly RHIResourceBarrier[] _barriers = new RHIResourceBarrier[2];
+        private readonly RHITextureHandle[] _rt = new RHITextureHandle[1];
 
         public string Name => "GpuDrivenPropsPass";
         public RenderPassStage Stage => RenderPassStage.Geometry;
         public int Order => 10; // Runs right after MainGeometryPass into the same HdrColor + SceneDepth!
 
-        public void Initialize(IRhiDevice rhi, IShaderCompiler compiler, AibouMesh mesh)
+        public void Initialize(IRHIDevice rhi, IShaderCompiler compiler, AibouMesh mesh)
         {
             var lod = mesh.Lods[^1];
             _indexCount = lod.IndexCount;
 
-            _vb = rhi.CreateBuffer(new RhiBufferDesc((ulong)mesh.Vertices.Length * (ulong)Unsafe.SizeOf<AibouVertex>(), RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst));
+            _vb = rhi.CreateBuffer(new RHIBufferDesc((ulong)mesh.Vertices.Length * (ulong)Unsafe.SizeOf<AibouVertex>(), RHIBufferUsage.Vertex | RHIBufferUsage.CopyDst));
             rhi.UploadBufferData<AibouVertex>(_vb, mesh.Vertices);
             var idxSpan = mesh.Indices.AsSpan((int)lod.IndexOffset, (int)lod.IndexCount);
-            _ib = rhi.CreateBuffer(new RhiBufferDesc((ulong)idxSpan.Length * sizeof(uint), RhiBufferUsage.Index | RhiBufferUsage.CopyDst));
+            _ib = rhi.CreateBuffer(new RHIBufferDesc((ulong)idxSpan.Length * sizeof(uint), RHIBufferUsage.Index | RHIBufferUsage.CopyDst));
             rhi.UploadBufferData<uint>(_ib, idxSpan);
 
             var props = new GpuInstanceData[instanceCount];
@@ -346,10 +346,10 @@ public static class MixedE2EBenchmarkRunner
             }
 
             ulong bytes = (ulong)instanceCount * (ulong)Unsafe.SizeOf<GpuInstanceData>();
-            _allBuf = rhi.CreateBuffer(new RhiBufferDesc(bytes, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, (uint)Unsafe.SizeOf<GpuInstanceData>()));
+            _allBuf = rhi.CreateBuffer(new RHIBufferDesc(bytes, RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst, RHIHeapType.Default, (uint)Unsafe.SizeOf<GpuInstanceData>()));
             rhi.UploadBufferData<GpuInstanceData>(_allBuf, props);
-            _visBuf = rhi.CreateBuffer(new RhiBufferDesc(bytes, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, (uint)Unsafe.SizeOf<GpuInstanceData>()));
-            _argsBuf = rhi.CreateBuffer(new RhiBufferDesc(64, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, 20));
+            _visBuf = rhi.CreateBuffer(new RHIBufferDesc(bytes, RHIBufferUsage.UnorderedAccess | RHIBufferUsage.ShaderResource, RHIHeapType.Default, (uint)Unsafe.SizeOf<GpuInstanceData>()));
+            _argsBuf = rhi.CreateBuffer(new RHIBufferDesc(64, RHIBufferUsage.UnorderedAccess | RHIBufferUsage.IndirectArgument, RHIHeapType.Default, 20));
 
             _clearPso = ShaderPipelineFactory.CreateCompute(rhi, compiler, GpuDrivenPropsShader.Module, GpuDrivenPropsShader.Programs.Clear);
             _cullPso = ShaderPipelineFactory.CreateCompute(rhi, compiler, GpuDrivenPropsShader.Module, GpuDrivenPropsShader.Programs.Cull);
@@ -357,17 +357,17 @@ public static class MixedE2EBenchmarkRunner
             {
                 VertexLayout =
                 [
-                    new("POSITION", 0, RhiVertexFormat.Float3, 0),
-                    new("NORMAL", 0, RhiVertexFormat.Float3, 12),
-                    new("TEXCOORD", 0, RhiVertexFormat.Float2, 24),
-                    new("TANGENT", 0, RhiVertexFormat.Float4, 32),
-                    new("BLENDINDICES", 0, RhiVertexFormat.UInt4, 48),
-                    new("BLENDWEIGHT", 0, RhiVertexFormat.Float4, 64)
+                    new("POSITION", 0, RHIVertexFormat.Float3, 0),
+                    new("NORMAL", 0, RHIVertexFormat.Float3, 12),
+                    new("TEXCOORD", 0, RHIVertexFormat.Float2, 24),
+                    new("TANGENT", 0, RHIVertexFormat.Float4, 32),
+                    new("BLENDINDICES", 0, RHIVertexFormat.UInt4, 48),
+                    new("BLENDWEIGHT", 0, RHIVertexFormat.Float4, 64)
                 ],
-                ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-                DepthTargetFormat = RhiFormat.D32_Float,
-                CullMode = RhiCullMode.Back,
-                DepthMode = RhiDepthMode.ReadWriteLessEqual
+                ColorTargetFormats = [RHIFormat.R16G16B16A16_Float],
+                DepthTargetFormat = RHIFormat.D32_Float,
+                CullMode = RHICullMode.Back,
+                DepthMode = RHIDepthMode.ReadWriteLessEqual
             });
         }
 
@@ -375,8 +375,8 @@ public static class MixedE2EBenchmarkRunner
         {
             _hdrColor = builder.FindTexture("HdrColor");
             _depth = builder.FindTexture("SceneDepth");
-            builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
-            builder.UseTexture(_depth, RhiResourceState.DepthWrite);
+            builder.UseTexture(_hdrColor, RHIResourceState.RenderTarget);
+            builder.UseTexture(_depth, RHIResourceState.DepthWrite);
         }
 
         public void Execute(RenderGraphContext ctx)
@@ -391,8 +391,8 @@ public static class MixedE2EBenchmarkRunner
 
             if (ctx.FrameIndex > 1)
             {
-                _barriers[0] = RhiResourceBarrier.Transition(_argsBuf, RhiResourceState.IndirectArgument, RhiResourceState.UnorderedAccess);
-                _barriers[1] = RhiResourceBarrier.Transition(_visBuf, RhiResourceState.ShaderResource, RhiResourceState.UnorderedAccess);
+                _barriers[0] = RHIResourceBarrier.Transition(_argsBuf, RHIResourceState.IndirectArgument, RHIResourceState.UnorderedAccess);
+                _barriers[1] = RHIResourceBarrier.Transition(_visBuf, RHIResourceState.ShaderResource, RHIResourceState.UnorderedAccess);
                 cmd.ResourceBarrier(_barriers);
             }
 
@@ -400,7 +400,7 @@ public static class MixedE2EBenchmarkRunner
             cmd.SetShaderConstants(0, 0, MemoryMarshal.Cast<PropCB, uint>(MemoryMarshal.CreateReadOnlySpan(ref cb, 1)));
             GpuDrivenPropsShader.Bindings.SetDrawArgs(cmd, _argsBuf);
             cmd.Dispatch(1, 1, 1);
-            _barriers[0] = RhiResourceBarrier.Transition(_argsBuf, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess);
+            _barriers[0] = RHIResourceBarrier.Transition(_argsBuf, RHIResourceState.UnorderedAccess, RHIResourceState.UnorderedAccess);
             cmd.ResourceBarrier(_barriers.AsSpan(0, 1));
 
             cmd.SetPipeline(_cullPso);
@@ -410,24 +410,24 @@ public static class MixedE2EBenchmarkRunner
             GpuDrivenPropsShader.Bindings.SetDrawArgs(cmd, _argsBuf);
             cmd.Dispatch((uint)((instanceCount + 63) / 64), 1, 1);
 
-            _barriers[0] = RhiResourceBarrier.Transition(_argsBuf, RhiResourceState.UnorderedAccess, RhiResourceState.IndirectArgument);
-            _barriers[1] = RhiResourceBarrier.Transition(_visBuf, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource);
+            _barriers[0] = RHIResourceBarrier.Transition(_argsBuf, RHIResourceState.UnorderedAccess, RHIResourceState.IndirectArgument);
+            _barriers[1] = RHIResourceBarrier.Transition(_visBuf, RHIResourceState.UnorderedAccess, RHIResourceState.ShaderResource);
             cmd.ResourceBarrier(_barriers);
 
             _rt[0] = ctx.GetTexture(_hdrColor);
             cmd.SetRenderTargets(_rt, ctx.GetTexture(_depth));
-            cmd.SetViewport(new RhiViewport(0, 0, width, height));
-            cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
+            cmd.SetViewport(new RHIViewport(0, 0, width, height));
+            cmd.SetScissor(new RHIScissorRect(0, 0, (int)width, (int)height));
 
             cmd.SetPipeline(_drawPso);
             cmd.SetShaderConstants(0, 0, MemoryMarshal.Cast<PropCB, uint>(MemoryMarshal.CreateReadOnlySpan(ref cb, 1)));
             GpuDrivenPropsShader.Bindings.SetAllProps(cmd, _visBuf);
             cmd.SetVertexBuffer(0, _vb, (uint)Unsafe.SizeOf<AibouVertex>());
-            cmd.SetIndexBuffer(_ib, RhiFormat.R32_UInt);
+            cmd.SetIndexBuffer(_ib, RHIFormat.R32_UInt);
             cmd.DrawIndexedIndirect(_argsBuf, 1);
         }
 
-        public void Dispose(IRhiDevice rhi)
+        public void Dispose(IRHIDevice rhi)
         {
             rhi.DestroyBuffer(_vb);
             rhi.DestroyBuffer(_ib);

@@ -7,7 +7,7 @@ using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -34,14 +34,14 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
         public string Name => "CharacterPortraitMotionVectorCapturePass";
         public RenderPassStage Stage => RenderPassStage.PostProcess;
         public int Order => 100;
-        public RhiTextureHandle Texture { get; private set; }
+        public RHITextureHandle Texture { get; private set; }
 
         public void Setup(RenderGraphBuilder builder)
         {
             _motionVectors = builder.FindTexture("MotionVectors");
             Assert.True(_motionVectors.IsValid, "The standard geometry pass must provide MotionVectors.");
-            builder.RequireTextureUsage(_motionVectors, RhiTextureUsage.CopySrc);
-            builder.UseTexture(_motionVectors, RhiResourceState.ShaderResource);
+            builder.RequireTextureUsage(_motionVectors, RHITextureUsage.CopySrc);
+            builder.UseTexture(_motionVectors, RHIResourceState.ShaderResource);
         }
 
         public void Execute(RenderGraphContext context) => Texture = context.GetTexture(_motionVectors);
@@ -74,7 +74,7 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
-        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
 
         Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "ShadowMapPass");
         Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "OutlinePass");
@@ -332,7 +332,7 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
                 output.WriteLine($"{backend} wrote opt-in contact sheet: {sheetPath}");
             }
 
-            if (device is Aibou.Rhi.Vulkan.VulkanRhiDevice vulkan)
+            if (device is Aibou.RHI.Vulkan.VulkanRHIDevice vulkan)
             {
                 Assert.Equal(0, vulkan.ValidationErrorCount);
             }
@@ -361,7 +361,7 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
     private static SteadyAnimatedMetrics MeasureSteadyAnimatedMetrics(
         IAibouHost host,
         RendererSubsystem renderer,
-        IRhiDevice device,
+        IRHIDevice device,
         AnimatedGpuPortraitFixture portrait)
     {
         const int warmupFrames = 30;
@@ -608,7 +608,7 @@ public sealed class CharacterPortraitGpuTests(ITestOutputHelper output)
         _ => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
     };
 
-    private static void ReadMotionVectors(IRhiDevice device, MotionVectorCapturePass probe, byte[] destination)
+    private static void ReadMotionVectors(IRHIDevice device, MotionVectorCapturePass probe, byte[] destination)
     {
         Assert.True(probe.Texture.IsValid, "MotionVectorCapturePass did not capture the MotionVectors attachment.");
         Assert.True(

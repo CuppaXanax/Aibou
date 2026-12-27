@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.RenderGraph;
 
@@ -9,7 +9,7 @@ public readonly struct RenderGraphResourceCapture
         int index,
         string name,
         int viewIndex,
-        RhiTextureDesc description,
+        RHITextureDesc description,
         int firstPass,
         int lastPass,
         ulong physicalAllocationId,
@@ -38,7 +38,7 @@ public readonly struct RenderGraphResourceCapture
     /// <summary>Gets the screen-view index, or -1 for a shared resource.</summary>
     public int ViewIndex { get; }
     /// <summary>Gets the texture description. Imported external textures can have a default description.</summary>
-    public RhiTextureDesc Description { get; }
+    public RHITextureDesc Description { get; }
     /// <summary>Gets the first using pass index, or -1 for unused textures.</summary>
     public int FirstPass { get; }
     /// <summary>Gets the last using pass index, or -1 for unused textures.</summary>

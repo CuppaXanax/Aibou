@@ -4,7 +4,7 @@ using Aibou.Animation;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Rendering;
-using Aibou.Vfx;
+using Aibou.VFX;
 using Material = Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial>;
 
 namespace Aibou.Benchmarks.Core;
@@ -221,7 +221,7 @@ public sealed partial class StressScene : IDisposable
     }
 
     // Pre-roll a full pool, then replace expired particles in-place to keep the rendered count fixed.
-    private void Particles(Shape shape, Material material, Vector3 origin, Vector3 scale, VfxEmitterDescriptor settings)
+    private void Particles(Shape shape, Material material, Vector3 origin, Vector3 scale, VFXEmitterDescriptor settings)
     {
         var emitter = new ParticleEmitter(settings, (uint)_random.Next()) { Position = origin };
         settings.EmissionRate = settings.MaxParticles / settings.MaxLifetime;

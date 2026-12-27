@@ -42,7 +42,7 @@ public sealed class ClusteredLightsShowcaseScene : IShowcaseScene
         _simTime = 0f;
         _speedBoost = 1f;
 
-        bool hasComputeClustering = ctx.Renderer.RhiDevice.Capabilities.ShaderModelMajor >= 6 &&
+        bool hasComputeClustering = ctx.Renderer.RHIDevice.Capabilities.ShaderModelMajor >= 6 &&
                                     ctx.Renderer.Options.EnableClusteredLighting;
         _pointLightCount = hasComputeClustering ? 192 : 48;
         int orbCount = System.Math.Min(64, _pointLightCount);

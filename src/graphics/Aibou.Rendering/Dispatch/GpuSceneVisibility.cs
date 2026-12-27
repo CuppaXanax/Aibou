@@ -5,7 +5,7 @@ using Aibou.Core.Math;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Passes;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders;
 
 namespace Aibou.Rendering.Dispatch;
@@ -21,17 +21,17 @@ internal sealed class GpuSceneVisibility : IDisposable
     private const int MaxHiZLevels = 16;
     private const uint HiZBaseScale = 2;
 
-    private readonly IRhiDevice _device;
-    private readonly RhiBufferHandle[] _bounds;
-    private readonly RhiBufferHandle[] _arguments;
-    private readonly RhiBufferHandle[] _argumentUploads;
-    private readonly RhiBufferHandle[] _visibilityReadback;
-    private readonly RhiBufferHandle[] _hiZ;
-    private readonly RhiBufferHandle[] _visibleObjectIndices;
+    private readonly IRHIDevice _device;
+    private readonly RHIBufferHandle[] _bounds;
+    private readonly RHIBufferHandle[] _arguments;
+    private readonly RHIBufferHandle[] _argumentUploads;
+    private readonly RHIBufferHandle[] _visibilityReadback;
+    private readonly RHIBufferHandle[] _hiZ;
+    private readonly RHIBufferHandle[] _visibleObjectIndices;
     private readonly bool[] _argumentIsIndirect;
-    private readonly RhiResourceState[] _visibleIndicesState;
+    private readonly RHIResourceState[] _visibleIndicesState;
     private readonly bool[] _hiZInitialized;
-    private readonly RhiResourceState[] _hiZState;
+    private readonly RHIResourceState[] _hiZState;
     [StructLayout(LayoutKind.Sequential)]
     private struct CullRootConstants
     {
@@ -68,7 +68,7 @@ internal sealed class GpuSceneVisibility : IDisposable
     private readonly CandidateRecord[] _candidateScratch;
     private readonly CandidateRecord[][] _candidateCache;
     private readonly bool[][] _candidateCacheInitialized;
-    private readonly RhiDrawIndexedIndirectArgs[] _argumentScratch;
+    private readonly RHIDrawIndexedIndirectArgs[] _argumentScratch;
     private readonly HiZLevelInfo[] _hiZLevelScratch;
     private readonly uint _maxDraws;
     private readonly uint _maxWidth;
@@ -76,8 +76,8 @@ internal sealed class GpuSceneVisibility : IDisposable
     private readonly int _frameSlots;
     private readonly bool _enabled;
     private readonly bool _readbackEnabled;
-    private RhiPipelineHandle _buildPipeline;
-    private RhiPipelineHandle _cullPipeline;
+    private RHIPipelineHandle _buildPipeline;
+    private RHIPipelineHandle _cullPipeline;
     private uint _levelCount;
     private uint _pixelCount;
     private int _cursor;
@@ -107,8 +107,8 @@ internal sealed class GpuSceneVisibility : IDisposable
         : 0u;
 
     internal GpuSceneVisibility(
-        IRhiDevice device,
-        RhiDeviceCapabilities capabilities,
+        IRHIDevice device,
+        RHIDeviceCapabilities capabilities,
         int maxDraws,
         uint width,
         uint height,
@@ -130,22 +130,22 @@ internal sealed class GpuSceneVisibility : IDisposable
             ? new uint[Unsafe.SizeOf<CullRootConstants>() / sizeof(uint)]
             : Array.Empty<uint>();
         _hiZLevelScratch = _enabled ? new HiZLevelInfo[MaxHiZLevels] : Array.Empty<HiZLevelInfo>();
-        _bounds = new RhiBufferHandle[_frameSlots];
-        _arguments = new RhiBufferHandle[_frameSlots];
-        _argumentUploads = new RhiBufferHandle[_frameSlots];
-        _visibilityReadback = new RhiBufferHandle[_frameSlots];
-        _hiZ = new RhiBufferHandle[_frameSlots];
-        _visibleObjectIndices = new RhiBufferHandle[_frameSlots];
+        _bounds = new RHIBufferHandle[_frameSlots];
+        _arguments = new RHIBufferHandle[_frameSlots];
+        _argumentUploads = new RHIBufferHandle[_frameSlots];
+        _visibilityReadback = new RHIBufferHandle[_frameSlots];
+        _hiZ = new RHIBufferHandle[_frameSlots];
+        _visibleObjectIndices = new RHIBufferHandle[_frameSlots];
         _argumentIsIndirect = new bool[_frameSlots];
-        _visibleIndicesState = new RhiResourceState[_frameSlots];
+        _visibleIndicesState = new RHIResourceState[_frameSlots];
         _hiZInitialized = new bool[_frameSlots];
-        _hiZState = new RhiResourceState[_frameSlots];
+        _hiZState = new RHIResourceState[_frameSlots];
         _candidateScratch = _enabled ? new CandidateRecord[checked((int)_maxDraws)] : Array.Empty<CandidateRecord>();
         _candidateCache = new CandidateRecord[_frameSlots][];
         _candidateCacheInitialized = new bool[_frameSlots][];
         _argumentScratch = _enabled
-            ? new RhiDrawIndexedIndirectArgs[checked((int)_maxDraws)]
-            : Array.Empty<RhiDrawIndexedIndirectArgs>();
+            ? new RHIDrawIndexedIndirectArgs[checked((int)_maxDraws)]
+            : Array.Empty<RHIDrawIndexedIndirectArgs>();
         _readbackBatchCounts = new uint[_frameSlots];
         _readbackCandidateCounts = new uint[_frameSlots];
         _readbackPending = new bool[_frameSlots];
@@ -177,46 +177,46 @@ internal sealed class GpuSceneVisibility : IDisposable
 
         for (int i = 0; i < _frameSlots; i++)
         {
-            _bounds[i] = device.CreateBuffer(new RhiBufferDesc(
+            _bounds[i] = device.CreateBuffer(new RHIBufferDesc(
                 (ulong)_maxDraws * (uint)Unsafe.SizeOf<CandidateRecord>(),
-                RhiBufferUsage.ShaderResource,
-                RhiHeapType.Upload,
+                RHIBufferUsage.ShaderResource,
+                RHIHeapType.Upload,
                 StructureStrideBytes: (uint)Unsafe.SizeOf<CandidateRecord>(),
                 DebugName: $"SceneVisibilityBounds_{i}"));
-            _arguments[i] = device.CreateBuffer(new RhiBufferDesc(
-                (ulong)_maxDraws * (uint)Unsafe.SizeOf<RhiDrawIndexedIndirectArgs>(),
-                RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default,
+            _arguments[i] = device.CreateBuffer(new RHIBufferDesc(
+                (ulong)_maxDraws * (uint)Unsafe.SizeOf<RHIDrawIndexedIndirectArgs>(),
+                RHIBufferUsage.UnorderedAccess | RHIBufferUsage.IndirectArgument | RHIBufferUsage.CopyDst,
+                RHIHeapType.Default,
                 DebugName: $"SceneVisibilityArguments_{i}"));
-            _argumentUploads[i] = device.CreateBuffer(new RhiBufferDesc(
-                (ulong)_maxDraws * (uint)Unsafe.SizeOf<RhiDrawIndexedIndirectArgs>(),
-                RhiBufferUsage.CopySrc,
-                RhiHeapType.Upload,
+            _argumentUploads[i] = device.CreateBuffer(new RHIBufferDesc(
+                (ulong)_maxDraws * (uint)Unsafe.SizeOf<RHIDrawIndexedIndirectArgs>(),
+                RHIBufferUsage.CopySrc,
+                RHIHeapType.Upload,
                 DebugName: $"SceneVisibilityArgumentUpload_{i}"));
             if (_readbackEnabled)
             {
-                _visibilityReadback[i] = device.CreateBuffer(new RhiBufferDesc(
-                    (ulong)_maxDraws * (uint)Unsafe.SizeOf<RhiDrawIndexedIndirectArgs>(),
-                    RhiBufferUsage.CopyDst,
-                    RhiHeapType.Readback,
+                _visibilityReadback[i] = device.CreateBuffer(new RHIBufferDesc(
+                    (ulong)_maxDraws * (uint)Unsafe.SizeOf<RHIDrawIndexedIndirectArgs>(),
+                    RHIBufferUsage.CopyDst,
+                    RHIHeapType.Readback,
                     DebugName: $"SceneVisibilityReadback_{i}"));
             }
-            _hiZ[i] = device.CreateBuffer(new RhiBufferDesc(
+            _hiZ[i] = device.CreateBuffer(new RHIBufferDesc(
                 hiZBytes,
-                RhiBufferUsage.ShaderResource | RhiBufferUsage.UnorderedAccess,
-                RhiHeapType.Default,
+                RHIBufferUsage.ShaderResource | RHIBufferUsage.UnorderedAccess,
+                RHIHeapType.Default,
                 StructureStrideBytes: sizeof(uint),
                 DebugName: $"SceneHiZ_{i}"));
-            _visibleObjectIndices[i] = device.CreateBuffer(new RhiBufferDesc(
+            _visibleObjectIndices[i] = device.CreateBuffer(new RHIBufferDesc(
                 (ulong)_maxDraws * sizeof(uint),
-                RhiBufferUsage.ShaderResource | RhiBufferUsage.UnorderedAccess,
-                RhiHeapType.Default,
+                RHIBufferUsage.ShaderResource | RHIBufferUsage.UnorderedAccess,
+                RHIHeapType.Default,
                 StructureStrideBytes: sizeof(uint),
                 DebugName: $"SceneVisibleObjectIndices_{i}"));
             _candidateCache[i] = new CandidateRecord[checked((int)_maxDraws)];
             _candidateCacheInitialized[i] = new bool[checked((int)_maxDraws)];
             _readbackScratch[i] = _readbackEnabled
-                ? new byte[checked((int)_maxDraws * Unsafe.SizeOf<RhiDrawIndexedIndirectArgs>())]
+                ? new byte[checked((int)_maxDraws * Unsafe.SizeOf<RHIDrawIndexedIndirectArgs>())]
                 : Array.Empty<byte>();
         }
     }
@@ -232,13 +232,13 @@ internal sealed class GpuSceneVisibility : IDisposable
             _device, compiler, SceneVisibilityShader.Entries.BuildHiZCS, "AibouSceneHiZ");
         var cull = SceneVisibilityShader.Module.CompileShader(
             _device, compiler, SceneVisibilityShader.Entries.CullDrawsCS, "AibouSceneCull");
-        _buildPipeline = _device.CreateComputePipeline(new RhiComputePipelineDesc
+        _buildPipeline = _device.CreateComputePipeline(new RHIComputePipelineDesc
         {
             ComputeShaderBytecode = build.Bytecode,
             EntryPoint = "BuildHiZCS",
             DebugName = "SceneHiZBuild"
         });
-        _cullPipeline = _device.CreateComputePipeline(new RhiComputePipelineDesc
+        _cullPipeline = _device.CreateComputePipeline(new RHIComputePipelineDesc
         {
             ComputeShaderBytecode = cull.Bytecode,
             EntryPoint = "CullDrawsCS",
@@ -258,7 +258,7 @@ internal sealed class GpuSceneVisibility : IDisposable
         _indirectDrawsLastFrame = 0;
     }
 
-    internal void BuildDepthPyramid(IRhiCommandList cmd, RhiTextureHandle depth, uint width, uint height)
+    internal void BuildDepthPyramid(IRHICommandList cmd, RHITextureHandle depth, uint width, uint height)
     {
         _depthPyramidReady = false;
         if (!IsSupported || width == 0 || height == 0 || width > _maxWidth || height > _maxHeight)
@@ -285,15 +285,15 @@ internal sealed class GpuSceneVisibility : IDisposable
         }
 
         var hiz = _hiZ[_activeSlot];
-        Span<RhiResourceBarrier> barriers = stackalloc RhiResourceBarrier[BarrierCount];
-        barriers[0] = RhiResourceBarrier.Transition(
-            hiz, _hiZInitialized[_activeSlot] ? _hiZState[_activeSlot] : RhiResourceState.Common,
-            RhiResourceState.UnorderedAccess);
+        Span<RHIResourceBarrier> barriers = stackalloc RHIResourceBarrier[BarrierCount];
+        barriers[0] = RHIResourceBarrier.Transition(
+            hiz, _hiZInitialized[_activeSlot] ? _hiZState[_activeSlot] : RHIResourceState.Common,
+            RHIResourceState.UnorderedAccess);
         cmd.ResourceBarrier(barriers[..1]);
 
         // The depth copy is produced as a render target by the depth pre-pass.
-        Span<RhiResourceBarrier> depthBarrier = stackalloc RhiResourceBarrier[1];
-        depthBarrier[0] = RhiResourceBarrier.Transition(depth, RhiResourceState.RenderTarget, RhiResourceState.ShaderResource);
+        Span<RHIResourceBarrier> depthBarrier = stackalloc RHIResourceBarrier[1];
+        depthBarrier[0] = RHIResourceBarrier.Transition(depth, RHIResourceState.RenderTarget, RHIResourceState.ShaderResource);
         cmd.ResourceBarrier(depthBarrier);
 
         cmd.SetPipeline(_buildPipeline);
@@ -305,8 +305,8 @@ internal sealed class GpuSceneVisibility : IDisposable
             bool levelZero = mip == 0;
             if (mip > 0)
             {
-                barriers[0] = RhiResourceBarrier.Transition(
-                    hiz, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess);
+                barriers[0] = RHIResourceBarrier.Transition(
+                    hiz, RHIResourceState.UnorderedAccess, RHIResourceState.UnorderedAccess);
                 cmd.ResourceBarrier(barriers[..1]);
             }
 
@@ -329,11 +329,11 @@ internal sealed class GpuSceneVisibility : IDisposable
             _hiZDispatchesLastFrame++;
         }
 
-        barriers[0] = RhiResourceBarrier.Transition(hiz, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource);
+        barriers[0] = RHIResourceBarrier.Transition(hiz, RHIResourceState.UnorderedAccess, RHIResourceState.ShaderResource);
         cmd.ResourceBarrier(barriers[..1]);
-        depthBarrier[0] = RhiResourceBarrier.Transition(depth, RhiResourceState.ShaderResource, RhiResourceState.RenderTarget);
+        depthBarrier[0] = RHIResourceBarrier.Transition(depth, RHIResourceState.ShaderResource, RHIResourceState.RenderTarget);
         cmd.ResourceBarrier(depthBarrier);
-        _hiZState[_activeSlot] = RhiResourceState.ShaderResource;
+        _hiZState[_activeSlot] = RHIResourceState.ShaderResource;
         _hiZInitialized[_activeSlot] = true;
         _depthPyramidReady = true;
     }
@@ -376,7 +376,7 @@ internal sealed class GpuSceneVisibility : IDisposable
             };
         }
 
-        _argumentScratch[batch] = new RhiDrawIndexedIndirectArgs
+        _argumentScratch[batch] = new RHIDrawIndexedIndirectArgs
         {
             IndexCountPerInstance = indexCount,
             InstanceCount = 0,
@@ -392,15 +392,15 @@ internal sealed class GpuSceneVisibility : IDisposable
     }
 
     internal bool DispatchQueuedDraws(
-        IRhiCommandList cmd,
+        IRHICommandList cmd,
         in RenderView view,
         in CameraState camera,
         uint renderWidth,
         uint renderHeight,
         float depthBias,
-        out RhiBufferHandle arguments)
+        out RHIBufferHandle arguments)
     {
-        arguments = RhiBufferHandle.Invalid;
+        arguments = RHIBufferHandle.Invalid;
         if (!IsSupported || !_depthPyramidReady || _cursor == 0 || _batchCursor == 0)
         {
             return false;
@@ -413,7 +413,7 @@ internal sealed class GpuSceneVisibility : IDisposable
         {
             return false;
         }
-        uint argsStride = (uint)Unsafe.SizeOf<RhiDrawIndexedIndirectArgs>();
+        uint argsStride = (uint)Unsafe.SizeOf<RHIDrawIndexedIndirectArgs>();
         ulong argumentOffsetBytes = (ulong)_viewBatchStart * argsStride;
         ulong argumentBytes = (ulong)batchCount * argsStride;
         UploadChangedCandidates(slot, _viewCandidateStart, candidateCount);
@@ -460,16 +460,16 @@ internal sealed class GpuSceneVisibility : IDisposable
         MemoryMarshal.Cast<CullRootConstants, uint>(
             MemoryMarshal.CreateReadOnlySpan(ref constants, 1)).CopyTo(_rootConstants);
 
-        Span<RhiResourceBarrier> barriers = stackalloc RhiResourceBarrier[BarrierCount];
-        barriers[0] = RhiResourceBarrier.Transition(_arguments[slot],
-            _argumentIsIndirect[slot] ? RhiResourceState.IndirectArgument : RhiResourceState.Common,
-            RhiResourceState.CopyDest);
-        barriers[1] = RhiResourceBarrier.Transition(_visibleObjectIndices[slot],
-            _visibleIndicesState[slot], RhiResourceState.UnorderedAccess);
+        Span<RHIResourceBarrier> barriers = stackalloc RHIResourceBarrier[BarrierCount];
+        barriers[0] = RHIResourceBarrier.Transition(_arguments[slot],
+            _argumentIsIndirect[slot] ? RHIResourceState.IndirectArgument : RHIResourceState.Common,
+            RHIResourceState.CopyDest);
+        barriers[1] = RHIResourceBarrier.Transition(_visibleObjectIndices[slot],
+            _visibleIndicesState[slot], RHIResourceState.UnorderedAccess);
         cmd.ResourceBarrier(barriers);
         cmd.CopyBuffer(_arguments[slot], argumentOffsetBytes, _argumentUploads[slot], argumentOffsetBytes, argumentBytes);
-        barriers[0] = RhiResourceBarrier.Transition(_arguments[slot],
-            RhiResourceState.CopyDest, RhiResourceState.UnorderedAccess);
+        barriers[0] = RHIResourceBarrier.Transition(_arguments[slot],
+            RHIResourceState.CopyDest, RHIResourceState.UnorderedAccess);
         cmd.ResourceBarrier(barriers[..1]);
 
         cmd.SetPipeline(_cullPipeline);
@@ -480,11 +480,11 @@ internal sealed class GpuSceneVisibility : IDisposable
         cmd.SetUnorderedAccessBuffer(VisibleIndicesUav, _visibleObjectIndices[slot]);
         cmd.Dispatch(((uint)candidateCount + 63u) / 64u, 1, 1);
 
-        barriers[0] = RhiResourceBarrier.Transition(_arguments[slot],
-            RhiResourceState.UnorderedAccess,
-            _readbackEnabled ? RhiResourceState.CopySource : RhiResourceState.IndirectArgument);
-        barriers[1] = RhiResourceBarrier.Transition(_visibleObjectIndices[slot],
-            RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource);
+        barriers[0] = RHIResourceBarrier.Transition(_arguments[slot],
+            RHIResourceState.UnorderedAccess,
+            _readbackEnabled ? RHIResourceState.CopySource : RHIResourceState.IndirectArgument);
+        barriers[1] = RHIResourceBarrier.Transition(_visibleObjectIndices[slot],
+            RHIResourceState.UnorderedAccess, RHIResourceState.ShaderResource);
         cmd.ResourceBarrier(barriers);
         if (_readbackEnabled)
         {
@@ -494,15 +494,15 @@ internal sealed class GpuSceneVisibility : IDisposable
                 _arguments[slot],
                 argumentOffsetBytes,
                 argumentBytes);
-            barriers[0] = RhiResourceBarrier.Transition(
-                _arguments[slot], RhiResourceState.CopySource, RhiResourceState.IndirectArgument);
+            barriers[0] = RHIResourceBarrier.Transition(
+                _arguments[slot], RHIResourceState.CopySource, RHIResourceState.IndirectArgument);
             cmd.ResourceBarrier(barriers[..1]);
             _readbackBatchCounts[slot] = (uint)_batchCursor;
             _readbackCandidateCounts[slot] = (uint)_cursor;
             _readbackPending[slot] = true;
         }
         _argumentIsIndirect[slot] = true;
-        _visibleIndicesState[slot] = RhiResourceState.ShaderResource;
+        _visibleIndicesState[slot] = RHIResourceState.ShaderResource;
         arguments = _arguments[slot];
         return true;
     }
@@ -517,14 +517,14 @@ internal sealed class GpuSceneVisibility : IDisposable
         }
 
         uint batchCount = _readbackBatchCounts[slot];
-        int argumentSize = Unsafe.SizeOf<RhiDrawIndexedIndirectArgs>();
+        int argumentSize = Unsafe.SizeOf<RHIDrawIndexedIndirectArgs>();
         Span<byte> bytes = _readbackScratch[slot].AsSpan(0, checked((int)batchCount * argumentSize));
         if (_device.TryCopyReadbackBuffer(_visibilityReadback[slot], bytes))
         {
             uint visibleCount = 0;
             for (int i = 0; i < batchCount; i++)
             {
-                visibleCount += MemoryMarshal.Read<RhiDrawIndexedIndirectArgs>(
+                visibleCount += MemoryMarshal.Read<RHIDrawIndexedIndirectArgs>(
                     bytes.Slice(i * argumentSize, argumentSize)).InstanceCount;
             }
 
@@ -534,7 +534,7 @@ internal sealed class GpuSceneVisibility : IDisposable
         _readbackPending[slot] = false;
     }
 
-    internal void FinalizeReadback(IRhiCommandList cmd)
+    internal void FinalizeReadback(IRHICommandList cmd)
     {
         if (_readbackEnabled && _readbackPending[_activeSlot])
         {

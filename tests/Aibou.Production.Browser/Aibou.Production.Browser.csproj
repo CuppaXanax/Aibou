@@ -10,8 +10,8 @@
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.Vector\Aibou.Animation.Vector.csproj" />
     <ProjectReference Include="..\..\src\animation\Aibou.Animation.MotionCapture.Core\Aibou.Animation.MotionCapture.Core.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
-    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />
-    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.WebGpu\Aibou.Rhi.WebGpu.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.RHI\Aibou.RHI.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.RHI.WebGpu\Aibou.RHI.WebGpu.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Shaders\Aibou.Shaders.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj"

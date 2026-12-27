@@ -11,14 +11,14 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
 /// <summary>Filters the display-encoded LDR target after HDR effects are applied once.</summary>
-internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) : IRenderPass, IManagedPipelinePass
+internal sealed class FxaaPass(RendererOptions options, RHIFormat outputFormat) : IRenderPass, IManagedPipelinePass
 {
-    private RhiDisplayOutputMode _actualOutputMode = RhiDisplayOutputMode.SdrSrgb;
+    private RHIDisplayOutputMode _actualOutputMode = RHIDisplayOutputMode.SdrSrgb;
     public RenderPassScope Scope => RenderPassScope.PerView;
 
     private RenderGraphResourceId _source;
@@ -48,12 +48,12 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
 
         bool usePostTarget = options.UseInternalResolution && !options.UseTemporalUpscaling;
         _target = usePostTarget
-            ? builder.DeclareTransientTexture("PostTarget", new RhiTextureDesc(builder.PostWidth,
-                builder.PostHeight, outputFormat, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+            ? builder.DeclareTransientTexture("PostTarget", new RHITextureDesc(builder.PostWidth,
+                builder.PostHeight, outputFormat, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource,
                 DebugName: "PostTarget"))
             : builder.FindTexture("BackBuffer");
-        builder.UseTexture(_source, RhiResourceState.ShaderResource);
-        builder.UseTexture(_target, RhiResourceState.RenderTarget);
+        builder.UseTexture(_source, RHIResourceState.ShaderResource);
+        builder.UseTexture(_target, RHIResourceState.RenderTarget);
     }
 
     /// <inheritdoc />
@@ -64,29 +64,29 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
             ExecuteFxaa(ctx, ctx.GetTexture(_source), ctx.GetTexture(_target));
         }
     }
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _fxaaPipeline;
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _fxaaPipeline;
+    private readonly RHITextureHandle[] _mrtScratch = new RHITextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         _actualOutputMode = device.ActualDisplayOutputMode;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_fxaaPipeline = _fxaaPipeline;
         var (fxaaVs, fxaaPs) = RendererBuiltInShaderRequests.CompileEffect(
             RendererPassPlan.RendererPassFlags.Fxaa, device.ShaderTarget, compiler, renderer.ShaderLibrary?.SourceProvider);
-        _fxaaPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _fxaaPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = fxaaVs.Bytecode,
             PixelShaderBytecode = fxaaPs.Bytecode,
             VertexLayout = [],
             ColorTargetFormats = [device.BackBufferFormat],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
-            BindingModel = RhiBindingModel.Post,
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
+            BindingModel = RHIBindingModel.Post,
             VertexEntryPoint = "FxaaVS",
             PixelEntryPoint = "FxaaPS",
             DebugName = "LdrFxaaPSO"
@@ -112,21 +112,21 @@ internal sealed class FxaaPass(RendererOptions options, RhiFormat outputFormat) 
         _pipelineDevice = null;
     }
 
-    internal void ExecuteFxaa(RenderGraphContext ctx, RhiTextureHandle ldr, RhiTextureHandle output)
+    internal void ExecuteFxaa(RenderGraphContext ctx, RHITextureHandle ldr, RHITextureHandle output)
     {
         var cmd = ctx.CommandList;
         _mrtScratch[0] = output;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, ctx.PostWidth, ctx.PostHeight));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)ctx.PostWidth, (int)ctx.PostHeight));
+        cmd.SetViewport(new RHIViewport(0, 0, ctx.PostWidth, ctx.PostHeight));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)ctx.PostWidth, (int)ctx.PostHeight));
         cmd.SetPipeline(_fxaaPipeline);
         cmd.SetTexture(0, ldr);
         var constants = new FxaaRootConstants
         {
-            LdrTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(ldr).Index,
+            LdrTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(ldr).Index,
             Enabled = ctx.Renderer.Options.DebugView == LightingDebugView.None && ctx.Scene.RetroDitherLevels <= 0f
                 && ctx.Scene.OutputEncoding == OutputEncoding.Srgb
-                && _actualOutputMode == RhiDisplayOutputMode.SdrSrgb ? 1u : 0u
+                && _actualOutputMode == RHIDisplayOutputMode.SdrSrgb ? 1u : 0u
         };
         MemoryMarshal.Cast<FxaaRootConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref constants, 1))
             .CopyTo(_rootConstScratch);

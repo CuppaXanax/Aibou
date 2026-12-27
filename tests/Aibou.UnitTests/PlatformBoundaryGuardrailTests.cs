@@ -8,8 +8,8 @@ using Aibou.Levels;
 using Aibou.Physics;
 using Aibou.Platform.Web;
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -22,7 +22,7 @@ public sealed class PlatformBoundaryGuardrailTests
     private static readonly string[] ForbiddenWindowsAssemblies =
     [
         "Aibou.Platform.Windows",
-        "Aibou.Rhi.D3D12",
+        "Aibou.RHI.D3D12",
         "Aibou.Audio.XAudio2",
         "TerraFX.Interop.Windows"
     ];
@@ -30,7 +30,7 @@ public sealed class PlatformBoundaryGuardrailTests
     [Theory]
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The test intentionally inspects compiled assembly references to enforce platform layering.")]
     [InlineData(typeof(AibouHostBuilder))]
-    [InlineData(typeof(IRhiDevice))]
+    [InlineData(typeof(IRHIDevice))]
     [InlineData(typeof(ClusterDagBuilder))]
     [InlineData(typeof(RendererSubsystem))]
     [InlineData(typeof(Aibou.Shaders.Float4))]
@@ -43,7 +43,7 @@ public sealed class PlatformBoundaryGuardrailTests
     [InlineData(typeof(IAudioDevice))]
     [InlineData(typeof(WebAudioDevice))]
     [InlineData(typeof(WebPlatformSubsystem))]
-    [InlineData(typeof(WebGpuRhiDevice))]
+    [InlineData(typeof(WebGpuRHIDevice))]
     public void PlatformNeutralAndWebAssemblies_MustNotReferenceWindowsOrD3D12(Type anchorType)
     {
         Assembly assembly = anchorType.Assembly;

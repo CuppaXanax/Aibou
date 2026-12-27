@@ -42,10 +42,10 @@ Names omit `Aibou.`. Arrows point to dependencies.
 | Deformation adapter → Physics snapshots, World.Rendering | Proposed bridge for cloth, soft bodies and damaged meshes |
 | Water query → Core math; water pass → shared wave parameters, Rendering, Shaders | Proposed independent consumers; no mandatory fluid or graphics package |
 | `Gameplay.Props`, `Gameplay.Abilities` → break events; `Gameplay.Buoyancy`, `Gameplay.Vehicles` → water and body queries | Proposed [sandbox](ADR-0020-sandbox-tools-and-constructions.md) and [movement](ADR-0021-locomotion-and-shared-control.md) integrations |
-| Presentation adapter → Vfx, Audio, Animation.Rigging as selected | Existing emitters, ribbons, curves, spatial mixing and rigging; integrate debris, collision sounds and reactions above them |
+| Presentation adapter → VFX, Audio, Animation.Rigging as selected | Existing emitters, ribbons, curves, spatial mixing and rigging; integrate debris, collision sounds and reactions above them |
 
-The early missing-subsystem list predates `Aibou.Vfx` → Animation, Shaders,
-Rhi and `Aibou.Audio` → Core. Verify GPU particle draw integration, trails,
+The early missing-subsystem list predates `Aibou.VFX` → Animation, Shaders,
+RHI and `Aibou.Audio` → Core. Verify GPU particle draw integration, trails,
 decals, streaming, DSP, voice budgets and sample-clock synchronization in
 actual workloads rather than proposing duplicate projects.
 

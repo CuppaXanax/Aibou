@@ -1,13 +1,13 @@
 using Aibou.Shaders;
-using Aibou.Vfx;
+using Aibou.VFX;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.IntegrationTests;
 
-[AibouVfx("TestSparkBirth")]
+[AibouVFX("TestSparkBirth")]
 internal static partial class SparkBirth
 {
-    private static VfxPoint Update(VfxPoint p, VfxFrame frame, uint slot)
+    private static VFXPoint Update(VFXPoint p, VFXFrame frame, uint slot)
     {
         if (p.Alive != 0u || slot == frame.Seed)
         {

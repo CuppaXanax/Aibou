@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI.D3D12;
 using Xunit;
 
 namespace Aibou.UnitTests;

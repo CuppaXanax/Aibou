@@ -1,0 +1,82 @@
+#nullable enable
+Aibou.RHI.D3D12.D3D12HostExtensions
+Aibou.RHI.D3D12.D3D12RHIDevice
+Aibou.RHI.D3D12.D3D12RHIDevice.AcquireCommandList(Aibou.RHI.RHIQueueType queueType = Aibou.RHI.RHIQueueType.Graphics) -> Aibou.RHI.IRHICommandList!
+Aibou.RHI.D3D12.D3D12RHIDevice.BackBufferFormat.get -> Aibou.RHI.RHIFormat
+Aibou.RHI.D3D12.D3D12RHIDevice.ActualDisplayOutputMode.get -> Aibou.RHI.RHIDisplayOutputMode
+Aibou.RHI.D3D12.D3D12RHIDevice.DisplayOutputCapabilities.get -> Aibou.RHI.RHIDisplayOutputCapabilities!
+Aibou.RHI.D3D12.D3D12RHIDevice.BackendName.get -> string!
+Aibou.RHI.D3D12.D3D12RHIDevice.BeginFrame() -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.Capabilities.get -> Aibou.RHI.RHIDeviceCapabilities
+Aibou.RHI.D3D12.D3D12RHIDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height, Aibou.RHI.RHIDisplayOutputMode requestedOutputMode) -> Aibou.RHI.RHIDisplayOutputMode
+Aibou.RHI.D3D12.D3D12RHIDevice.CreateBottomLevelAS(Aibou.RHI.RHIBufferHandle vertexBuffer, uint vertexCount, uint vertexStride, Aibou.RHI.RHIBufferHandle indexBuffer, uint indexCount) -> Aibou.RHI.RHIAccelerationStructureHandle
+Aibou.RHI.D3D12.D3D12RHIDevice.CreateBuffer(in Aibou.RHI.RHIBufferDesc desc) -> Aibou.RHI.RHIBufferHandle
+Aibou.RHI.D3D12.D3D12RHIDevice.TryCopyReadbackBuffer(Aibou.RHI.RHIBufferHandle handle, System.Span<byte> destination, ulong sourceOffsetBytes = 0) -> bool
+Aibou.RHI.D3D12.D3D12RHIDevice.CreateComputePipeline(Aibou.RHI.RHIComputePipelineDesc! desc) -> Aibou.RHI.RHIPipelineHandle
+Aibou.RHI.D3D12.D3D12RHIDevice.CreateGraphicsPipeline(Aibou.RHI.RHIGraphicsPipelineDesc! desc) -> Aibou.RHI.RHIPipelineHandle
+Aibou.RHI.D3D12.D3D12RHIDevice.CreateMeshPipeline(Aibou.RHI.RHIMeshPipelineDesc! desc) -> Aibou.RHI.RHIPipelineHandle
+Aibou.RHI.D3D12.D3D12RHIDevice.CreateTexture(in Aibou.RHI.RHITextureDesc desc) -> Aibou.RHI.RHITextureHandle
+Aibou.RHI.D3D12.D3D12RHIDevice.CreateTopLevelAS(uint maxInstances) -> Aibou.RHI.RHIAccelerationStructureHandle
+Aibou.RHI.D3D12.D3D12RHIDevice.CurrentFrameIndex.get -> ulong
+Aibou.RHI.D3D12.D3D12RHIDevice.D3D12RHIDevice(Aibou.RHI.D3D12.D3D12RHIOptions! options, Aibou.Core.Memory.MemoryBudgetTracker? budgets = null) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.DestroyAccelerationStructure(Aibou.RHI.RHIAccelerationStructureHandle handle) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.DestroyBuffer(Aibou.RHI.RHIBufferHandle handle) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.DestroyPipeline(Aibou.RHI.RHIPipelineHandle handle) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.DestroyTexture(Aibou.RHI.RHITextureHandle handle) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.Dispose() -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.EndFrame() -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.FrameLatency.get -> int
+Aibou.RHI.D3D12.D3D12RHIDevice.GetAccelerationStructureSrvIndex(Aibou.RHI.RHIAccelerationStructureHandle handle) -> uint
+Aibou.RHI.D3D12.D3D12RHIDevice.GetBackBufferTexture() -> Aibou.RHI.RHITextureHandle
+Aibou.RHI.D3D12.D3D12RHIDevice.GetBindlessIndex(Aibou.RHI.RHIBufferHandle handle) -> Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.D3D12.D3D12RHIDevice.GetBindlessIndex(Aibou.RHI.RHITextureHandle handle) -> Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.D3D12.D3D12RHIDevice.GetBindlessUavIndex(Aibou.RHI.RHITextureHandle handle) -> Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.D3D12.D3D12RHIDevice.GetLastGpuPassTimings() -> System.ReadOnlySpan<Aibou.RHI.GpuPassTiming>
+Aibou.RHI.D3D12.D3D12RHIDevice.SupportsTimestamps(Aibou.RHI.RHIQueueType queueType) -> bool
+Aibou.RHI.D3D12.D3D12RHIDevice.HasSwapChain.get -> bool
+Aibou.RHI.D3D12.D3D12RHIDevice.LastFrameFenceWaitMs.get -> double
+Aibou.RHI.D3D12.D3D12RHIDevice.LastFrameUploadBytes.get -> ulong
+Aibou.RHI.D3D12.D3D12RHIDevice.LastGpuFrameTimeMs.get -> double
+Aibou.RHI.D3D12.D3D12RHIDevice.PendingDeferredReleases.get -> int
+Aibou.RHI.D3D12.D3D12RHIDevice.Present(bool vsync = true) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.ResizeSwapChain(uint width, uint height) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.Submit(Aibou.RHI.IRHICommandList! commandList) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.TryReadbackRgba16Float(Aibou.RHI.RHITextureHandle texture, System.Span<System.Half> destinationRgba, out uint width, out uint height) -> bool
+Aibou.RHI.D3D12.D3D12RHIDevice.TryReadbackTexture2D(Aibou.RHI.RHITextureHandle texture, System.Span<byte> destinationRgba, out uint width, out uint height) -> bool
+Aibou.RHI.D3D12.D3D12RHIDevice.UpdateTopLevelAS(Aibou.RHI.IRHICommandList! commandList, Aibou.RHI.RHIAccelerationStructureHandle tlas, System.ReadOnlySpan<Aibou.RHI.RHIRayTracingInstance> instances) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.UploadBufferData<T>(Aibou.RHI.RHIBufferHandle handle, System.ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.UploadTexture2D(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.UploadTextureMip(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.UploadTextureRegion2D(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.WaitIdle() -> void
+Aibou.RHI.D3D12.D3D12RHIOptions
+Aibou.RHI.D3D12.D3D12RHIOptions.AdapterPreference.get -> Aibou.RHI.RHIAdapterPreference
+Aibou.RHI.D3D12.D3D12RHIOptions.AdapterPreference.set -> void
+Aibou.RHI.D3D12.D3D12RHIOptions.D3D12RHIOptions() -> void
+Aibou.RHI.D3D12.D3D12RHIOptions.EnableDebugLayer.get -> bool
+Aibou.RHI.D3D12.D3D12RHIOptions.EnableDebugLayer.set -> void
+Aibou.RHI.D3D12.D3D12RHIOptions.InitialHeight.get -> uint
+Aibou.RHI.D3D12.D3D12RHIOptions.InitialHeight.set -> void
+Aibou.RHI.D3D12.D3D12RHIOptions.ShaderTarget.get -> Aibou.RHI.RHIShaderTarget
+Aibou.RHI.D3D12.D3D12RHIOptions.ShaderTarget.set -> void
+Aibou.RHI.D3D12.D3D12RHIOptions.ShaderCompiler.get -> Aibou.RHI.IShaderCompiler?
+Aibou.RHI.D3D12.D3D12RHIOptions.ShaderCompiler.set -> void
+Aibou.RHI.D3D12.D3D12RHIOptions.InitialWidth.get -> uint
+Aibou.RHI.D3D12.D3D12RHIOptions.InitialWidth.set -> void
+Aibou.RHI.D3D12.D3D12RHIOptions.WindowHandle.get -> nint
+Aibou.RHI.D3D12.D3D12RHIOptions.WindowHandle.set -> void
+Aibou.RHI.D3D12.DxcShaderCompiler
+Aibou.RHI.D3D12.DxcShaderCompiler.Compile(Aibou.RHI.ShaderCompileRequest! request) -> Aibou.RHI.ShaderCompileResult!
+Aibou.RHI.D3D12.DxcShaderCompiler.DxcShaderCompiler(string? dxcPath = null, string? cacheDirectory = null, Aibou.RHI.RHIShaderTarget? defaultTarget = null) -> void
+Aibou.RHI.D3D12.HlslGraphEmitter
+Aibou.RHI.D3D12.HlslGraphEmitter.HlslGraphEmitter() -> void
+override Aibou.RHI.D3D12.HlslGraphEmitter.Begin(System.Text.StringBuilder! sb, Aibou.RHI.Shaders.Graph.ShaderGraph! graph, bool retro) -> void
+override Aibou.RHI.D3D12.HlslGraphEmitter.BeginLighting(System.Text.StringBuilder! sb) -> void
+override Aibou.RHI.D3D12.HlslGraphEmitter.EndLighting(System.Text.StringBuilder! sb) -> void
+override Aibou.RHI.D3D12.HlslGraphEmitter.Language.get -> Aibou.RHI.Shaders.Graph.ShaderTargetLanguage
+override Aibou.RHI.D3D12.HlslGraphEmitter.Lighting(System.Text.StringBuilder! sb, in Aibou.RHI.Shaders.Graph.ShaderNode node, string?[]! names) -> void
+static Aibou.RHI.D3D12.D3D12HostExtensions.UseD3D12RHI(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.RHI.D3D12.D3D12RHIOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.RHI.D3D12.D3D12RHIDevice.UploadCompressedTextureMip(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> blocks, uint width, uint height, uint mipLevel) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.RefitBottomLevelAS(Aibou.RHI.IRHICommandList! commandList, Aibou.RHI.RHIAccelerationStructureHandle blas, Aibou.RHI.RHIBufferHandle vertexBuffer, uint vertexCount, uint vertexStride) -> void
+Aibou.RHI.D3D12.D3D12RHIDevice.AsyncComputeSubmissionsLastFrame.get -> int

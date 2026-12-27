@@ -9,8 +9,8 @@ using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.Shaders;
 using Aibou.UnitTests;
 using PackagedSdkReplay.Library;
@@ -324,11 +324,11 @@ public sealed class MaterialShaderE2ETests
     public void SkinnedPaletteOverflow_DropsExcessDrawsWithoutCrashing()
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = Size;
                 o.InitialHeight = Size;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddSingleton<IDeformationProvider>(new SingleBoneProvider())
@@ -377,11 +377,11 @@ public sealed class MaterialShaderE2ETests
         var provider = new LastJointProvider(200);
         provider.Move(0f);
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = Size;
                 o.InitialHeight = Size;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddSingleton<IDeformationProvider>(provider)
@@ -454,11 +454,11 @@ public sealed class MaterialShaderE2ETests
     public void LargeBonePalette_UsesLastJointWithoutClamping(int count, bool cache)
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = Size;
                 o.InitialHeight = Size;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddSingleton<IDeformationProvider>(new LastJointProvider(count))
@@ -518,11 +518,11 @@ public sealed class MaterialShaderE2ETests
         Action<ContentManager>? configureContent = null)
     {
         IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = Size;
                 o.InitialHeight = Size;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
@@ -547,7 +547,7 @@ public sealed class MaterialShaderE2ETests
 
     internal static byte[] ReadBackbuffer(IAibouHost host, out uint w, out uint h)
     {
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         byte[] rgba = new byte[renderer.Options.Width * renderer.Options.Height * 4];
         Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out w, out h));
@@ -898,18 +898,18 @@ public sealed class MaterialShaderE2ETests
         }
 
         host.RunFrames(4);
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         Assert.Equal(0, rhi.PendingDeferredReleases);
     }
 
     [Fact]
     public void HlslDxc_AllBuiltInTemplatesAndPasses_CompileCleanly()
     {
-        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        using var device = new D3D12RHIDevice(new D3D12RHIOptions
         {
             InitialWidth = 64,
             InitialHeight = 64,
-            AdapterPreference = RhiAdapterPreference.Software
+            AdapterPreference = RHIAdapterPreference.Software
         });
         var compiler = new DxcShaderCompiler();
         var lib = new ShaderLibrary(device, compiler, graphEmitter: new HlslGraphEmitter());
@@ -1209,11 +1209,11 @@ public sealed class MaterialShaderE2ETests
     [Fact]
     public void MeshShader_AS_MS_PS_DispatchMesh_DrawsTwoColoredTriangles()
     {
-        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        using var device = new D3D12RHIDevice(new D3D12RHIOptions
         {
             InitialWidth = 64,
             InitialHeight = 64,
-            AdapterPreference = RhiAdapterPreference.HighPerformance
+            AdapterPreference = RHIAdapterPreference.HighPerformance
         });
 
         if (device.Capabilities.MeshShaderTier < 1)
@@ -1224,7 +1224,7 @@ public sealed class MaterialShaderE2ETests
         VerifyMeshDispatch(device, new DxcShaderCompiler());
     }
 
-    internal static void VerifyMeshDispatch(IRhiDevice device, IShaderCompiler compiler)
+    internal static void VerifyMeshDispatch(IRHIDevice device, IShaderCompiler compiler)
     {
         const string meshHlsl = """
             struct Payload
@@ -1286,28 +1286,28 @@ public sealed class MaterialShaderE2ETests
         byte[] msBytes = compiler.Compile(new ShaderCompileRequest("MeshTest_MS", meshHlsl, "MainMS", ShaderStage.Mesh, TargetProfile: "6_5")).Bytecode;
         byte[] psBytes = compiler.Compile(new ShaderCompileRequest("MeshTest_PS", meshHlsl, "MainPS", ShaderStage.Pixel, TargetProfile: "6_5")).Bytecode;
 
-        RhiTextureHandle rt = device.CreateTexture(new RhiTextureDesc(
-            64, 64, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget | RhiTextureUsage.CopySrc));
+        RHITextureHandle rt = device.CreateTexture(new RHITextureDesc(
+            64, 64, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.RenderTarget | RHITextureUsage.CopySrc));
 
-        RhiPipelineHandle pso = device.CreateMeshPipeline(new RhiMeshPipelineDesc
+        RHIPipelineHandle pso = device.CreateMeshPipeline(new RHIMeshPipelineDesc
         {
             AmplificationShaderBytecode = asBytes,
             MeshShaderBytecode = msBytes,
             PixelShaderBytecode = psBytes,
-            ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm],
-            DepthTargetFormat = RhiFormat.Unknown,
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
-            BlendMode = RhiBlendMode.Opaque,
+            ColorTargetFormats = [RHIFormat.R8G8B8A8_UNorm],
+            DepthTargetFormat = RHIFormat.Unknown,
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
+            BlendMode = RHIBlendMode.Opaque,
             DebugName = "MeshTest_PSO"
         });
 
         device.BeginFrame();
-        IRhiCommandList cmd = device.AcquireCommandList(RhiQueueType.Graphics);
-        cmd.ResourceBarrier([RhiResourceBarrier.Transition(rt, RhiResourceState.Common, RhiResourceState.RenderTarget)]);
-        cmd.SetRenderTargets([rt], RhiTextureHandle.Invalid);
-        cmd.SetViewport(new RhiViewport(0, 0, 64, 64));
-        cmd.SetScissor(new RhiScissorRect(0, 0, 64, 64));
+        IRHICommandList cmd = device.AcquireCommandList(RHIQueueType.Graphics);
+        cmd.ResourceBarrier([RHIResourceBarrier.Transition(rt, RHIResourceState.Common, RHIResourceState.RenderTarget)]);
+        cmd.SetRenderTargets([rt], RHITextureHandle.Invalid);
+        cmd.SetViewport(new RHIViewport(0, 0, 64, 64));
+        cmd.SetScissor(new RHIScissorRect(0, 0, 64, 64));
         cmd.ClearRenderTarget(rt, new Aibou.Core.Math.Color4(0f, 0f, 0.8f, 1f));
         cmd.SetPipeline(pso);
         cmd.DispatchMesh(2, 1, 1);

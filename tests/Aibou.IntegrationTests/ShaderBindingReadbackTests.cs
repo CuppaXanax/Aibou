@@ -2,9 +2,9 @@ using System.Diagnostics;
 using Aibou.Drawing;
 using Aibou.Drawing.Gpu;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Shaders;
 using Xunit;
 using Xunit.Abstractions;
@@ -24,14 +24,14 @@ public sealed class ShaderBindingReadbackTests(ITestOutputHelper output)
             return;
         }
 
-        using IRhiDevice device = vulkan
-            ? new VulkanRhiDevice(new VulkanRhiOptions
+        using IRHIDevice device = vulkan
+            ? new VulkanRHIDevice(new VulkanRHIOptions
             {
                 InitialWidth = 16, InitialHeight = 16, EnableValidation = true
             })
-            : new D3D12RhiDevice(new D3D12RhiOptions
+            : new D3D12RHIDevice(new D3D12RHIOptions
             {
-                InitialWidth = 16, InitialHeight = 16, AdapterPreference = RhiAdapterPreference.Software
+                InitialWidth = 16, InitialHeight = 16, AdapterPreference = RHIAdapterPreference.Software
             });
         IShaderCompiler compiler = vulkan ? new SpirvDxcShaderCompiler() : new DxcShaderCompiler();
         using GpuDrawingDevice drawing = new(device, compiler);
@@ -62,7 +62,7 @@ public sealed class ShaderBindingReadbackTests(ITestOutputHelper output)
         Assert.InRange(pixels[offset + 1], (byte)0, (byte)1);
         Assert.InRange(pixels[offset + 2], (byte)0, (byte)1);
         Assert.Equal((byte)255, pixels[offset + 3]);
-        if (device is VulkanRhiDevice vk)
+        if (device is VulkanRHIDevice vk)
         {
             Assert.True(vk.ValidationErrorCount == 0, string.Join(Environment.NewLine, vk.ValidationMessages));
         }
@@ -78,11 +78,11 @@ public sealed class ShaderBindingReadbackTests(ITestOutputHelper output)
             return;
         }
 
-        using IRhiDevice device = vulkan
-            ? new VulkanRhiDevice(new VulkanRhiOptions { InitialWidth = 32, InitialHeight = 32, EnableValidation = true })
-            : new D3D12RhiDevice(new D3D12RhiOptions
+        using IRHIDevice device = vulkan
+            ? new VulkanRHIDevice(new VulkanRHIOptions { InitialWidth = 32, InitialHeight = 32, EnableValidation = true })
+            : new D3D12RHIDevice(new D3D12RHIOptions
             {
-                InitialWidth = 32, InitialHeight = 32, AdapterPreference = RhiAdapterPreference.Software
+                InitialWidth = 32, InitialHeight = 32, AdapterPreference = RHIAdapterPreference.Software
             });
         IShaderCompiler compiler = vulkan ? new SpirvDxcShaderCompiler() : new DxcShaderCompiler();
         var layout = ShaderBindingProbe.Module.CreateShaderLayout(ShaderBindingProbe.Pass);
@@ -91,8 +91,8 @@ public sealed class ShaderBindingReadbackTests(ITestOutputHelper output)
             ShaderBindingProbe.Pass, state => state with
             {
                 ColorTargetFormats = [device.BackBufferFormat],
-                DepthMode = RhiDepthMode.Disabled,
-                CullMode = RhiCullMode.None
+                DepthMode = RHIDepthMode.Disabled,
+                CullMode = RHICullMode.None
             });
         try
         {
@@ -107,13 +107,13 @@ public sealed class ShaderBindingReadbackTests(ITestOutputHelper output)
             var target = device.GetBackBufferTexture();
             var cmd = device.AcquireCommandList();
             cmd.SetRenderTargets([target]);
-            cmd.SetViewport(new RhiViewport(0, 0, 32, 32));
+            cmd.SetViewport(new RHIViewport(0, 0, 32, 32));
             cmd.SetPipeline(pipeline);
             Assert.Throws<ArgumentException>(() => cmd.SetShaderConstants(0, 0, [1u]));
-            cmd.SetScissor(new RhiScissorRect(0, 0, 16, 32));
+            cmd.SetScissor(new RHIScissorRect(0, 0, 16, 32));
             ShaderBindingProbe.Bindings.SetData(cmd, in data);
             cmd.DrawInstanced(3);
-            cmd.SetScissor(new RhiScissorRect(16, 0, 32, 32));
+            cmd.SetScissor(new RHIScissorRect(16, 0, 32, 32));
             data.Last = new Float4(0f, 0f, 0.125f, 1f);
             const int samples = 256;
             long start = Stopwatch.GetTimestamp();
@@ -140,7 +140,7 @@ public sealed class ShaderBindingReadbackTests(ITestOutputHelper output)
                 Assert.Equal(x == 8 ? (byte)191 : (byte)32, pixels[offset + 2]);
                 Assert.Equal((byte)255, pixels[offset + 3]);
             }
-            if (device is VulkanRhiDevice vk)
+            if (device is VulkanRHIDevice vk)
             {
                 Assert.True(vk.ValidationErrorCount == 0, string.Join(Environment.NewLine, vk.ValidationMessages));
             }

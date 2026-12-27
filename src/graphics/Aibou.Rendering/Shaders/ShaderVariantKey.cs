@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Shaders;
 

@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Sprites;
 
@@ -16,8 +16,8 @@ namespace Aibou.Rendering.Sprites;
 /// <param name="PaletteCycleStart">First index of the palette cycling sub-range; null inherits the batch setting.</param>
 /// <param name="PaletteCycleLength">Length of the cycling sub-range; null inherits the batch setting and zero disables cycling.</param>
 public readonly record struct SpriteTexture(
-    RhiTextureHandle Handle, uint Width, uint Height,
-    RhiTextureHandle PaletteTexture = default, RhiFormat IndexFormat = RhiFormat.Unknown,
+    RHITextureHandle Handle, uint Width, uint Height,
+    RHITextureHandle PaletteTexture = default, RHIFormat IndexFormat = RHIFormat.Unknown,
     int PaletteRow = 0, byte PaletteIndexOffset = 0, bool Index0Transparent = true,
     byte? PaletteCycleStart = null, ushort? PaletteCycleLength = null)
 {

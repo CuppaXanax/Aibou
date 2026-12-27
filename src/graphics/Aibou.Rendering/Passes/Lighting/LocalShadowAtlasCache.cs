@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -6,14 +6,14 @@ internal sealed class LocalShadowAtlasCache
 {
     private int _signature;
     private bool _isValid;
-    private RhiTextureHandle _atlasA;
-    private RhiTextureHandle _atlasB;
+    private RHITextureHandle _atlasA;
+    private RHITextureHandle _atlasB;
 
     internal bool TryReuse(
         int signature,
         bool eligible,
-        RhiTextureHandle currentAtlas,
-        RhiTextureHandle previousAtlas)
+        RHITextureHandle currentAtlas,
+        RHITextureHandle previousAtlas)
     {
         bool sameHistoryPair =
             currentAtlas == _atlasA && previousAtlas == _atlasB ||
@@ -29,8 +29,8 @@ internal sealed class LocalShadowAtlasCache
 
     internal void MarkRendered(
         int signature,
-        RhiTextureHandle currentAtlas,
-        RhiTextureHandle previousAtlas)
+        RHITextureHandle currentAtlas,
+        RHITextureHandle previousAtlas)
     {
         _signature = signature;
         _atlasA = currentAtlas;

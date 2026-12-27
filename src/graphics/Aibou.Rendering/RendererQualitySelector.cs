@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -9,17 +9,17 @@ internal static class RendererQualitySelector
 
     internal static RendererQualitySelection Select(
         RendererOptions options,
-        RhiDeviceCapabilities capabilities,
+        RHIDeviceCapabilities capabilities,
         bool hasRayTracingInterface,
         bool hasShaderCompiler)
     {
-        RhiDeviceClassification device = capabilities.Classification;
+        RHIDeviceClassification device = capabilities.Classification;
         string presetReason = "The profile was selected explicitly.";
         if (options.QualityPreset == RendererQualityPreset.Automatic)
         {
             RendererQualityPreset selected = device.DeviceClass switch
             {
-                RhiDeviceClass.Discrete or RhiDeviceClass.HighPerformance => RendererQualityPreset.Desktop,
+                RHIDeviceClass.Discrete or RHIDeviceClass.HighPerformance => RendererQualityPreset.Desktop,
                 _ => RendererQualityPreset.Mobile
             };
             presetReason = selected == RendererQualityPreset.Desktop
@@ -401,6 +401,6 @@ internal static class RendererQualitySelector
         }
     }
 
-    private static bool SupportsShaderModel66(RhiDeviceCapabilities caps) =>
+    private static bool SupportsShaderModel66(RHIDeviceCapabilities caps) =>
         caps.ShaderModelMajor > 6 || caps.ShaderModelMajor == 6 && caps.ShaderModelMinor >= 6;
 }

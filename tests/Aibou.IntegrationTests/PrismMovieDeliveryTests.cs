@@ -13,8 +13,8 @@ using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -142,11 +142,11 @@ public sealed class PrismMovieDeliveryTests
 
     private static IAibouHost CreateWarpPortraitHost() =>
         AibouHostBuilder.Create()
-            .UseD3D12Rhi(options =>
+            .UseD3D12RHI(options =>
             {
                 options.InitialWidth = Width;
                 options.InitialHeight = Height;
-                options.AdapterPreference = RhiAdapterPreference.Software;
+                options.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddStandard3DRenderer(options =>

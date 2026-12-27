@@ -10,7 +10,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -33,13 +33,13 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
 
     public void Setup(RenderGraphBuilder builder)
     {
-        _iblAtlas = builder.DeclareTransientTexture("IblAtlas", new RhiTextureDesc(
+        _iblAtlas = builder.DeclareTransientTexture("IblAtlas", new RHITextureDesc(
             AtlasWidth,
             AtlasHeight,
-            RhiFormat.R16G16B16A16_Float,
-            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+            RHIFormat.R16G16B16A16_Float,
+            RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource,
             DebugName: "IblAtlas"));
-        builder.UseTexture(_iblAtlas, RhiResourceState.RenderTarget);
+        builder.UseTexture(_iblAtlas, RHIResourceState.RenderTarget);
     }
 
     public void Execute(RenderGraphContext ctx)
@@ -47,29 +47,29 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
         var atlas = ctx.GetTexture(_iblAtlas);
         ExecuteIblBake(ctx, atlas);
     }
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _iblBakePipeline;
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _iblBakePipeline;
+    private readonly RHITextureHandle[] _mrtScratch = new RHITextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_iblBakePipeline = _iblBakePipeline;
         CompiledGraphicsShaderProgram iblBake = BuiltInShaders.Lighting.CompileGraphicsProgram(
             device, compiler, BuiltInShaders.LightingPrograms.IblBake,
             sourceProvider: renderer.ShaderLibrary?.SourceProvider);
-        _iblBakePipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _iblBakePipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = iblBake.VertexShader.Bytecode,
             PixelShaderBytecode = iblBake.PixelShader.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
-            BindingModel = RhiBindingModel.Fullscreen,
+            ColorTargetFormats = [RHIFormat.R16G16B16A16_Float],
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
+            BindingModel = RHIBindingModel.Fullscreen,
             VertexEntryPoint = iblBake.VertexEntryPoint,
             PixelEntryPoint = iblBake.PixelEntryPoint,
             DebugName = "IblBakePSO"
@@ -95,7 +95,7 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
         _pipelineDevice = null;
     }
 
-    internal void ExecuteIblBake(RenderGraphContext ctx, RhiTextureHandle iblAtlas)
+    internal void ExecuteIblBake(RenderGraphContext ctx, RHITextureHandle iblAtlas)
     {
         var environmentPixels = ctx.Renderer.HdrEnvironmentGpu;
         if (!ctx.Renderer.LightingBuilder.IblDirty)
@@ -113,8 +113,8 @@ internal sealed class SkyIblBakePass : IRenderPass, IManagedPipelinePass
         for (uint level = 0; level < SkyIblBakePass.LevelCount; level++)
         {
             uint ox = level * tileSize;
-            cmd.SetViewport(new RhiViewport(ox, 0, tileSize, tileSize));
-            cmd.SetScissor(new RhiScissorRect((int)ox, 0, (int)(ox + tileSize), (int)tileSize));
+            cmd.SetViewport(new RHIViewport(ox, 0, tileSize, tileSize));
+            cmd.SetScissor(new RHIScissorRect((int)ox, 0, (int)(ox + tileSize), (int)tileSize));
 
             var rc = new IblBakeRootConstants
             {

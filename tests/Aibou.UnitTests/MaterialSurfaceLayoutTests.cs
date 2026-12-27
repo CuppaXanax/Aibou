@@ -5,7 +5,7 @@ using Aibou.Content.Materials;
 using Aibou.Content.Serialization;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi.Materials;
+using Aibou.RHI.Materials;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Xunit;

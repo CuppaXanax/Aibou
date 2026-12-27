@@ -13,9 +13,9 @@
     <PackageReference Include="Aibou.Rendering" Version="__AIBOU_VERSION__" />
     <PackageReference Include="Aibou.UI" Version="__AIBOU_VERSION__" />
     <PackageReference Include="Aibou.Content.Compression" Version="__AIBOU_VERSION__" />
-    <PackageReference Include="Aibou.Rhi.D3D12" Version="__AIBOU_VERSION__"
+    <PackageReference Include="Aibou.RHI.D3D12" Version="__AIBOU_VERSION__"
                       Condition="'$(ReplayBackend)' == 'D3D12'" />
-    <PackageReference Include="Aibou.Rhi.Vulkan" Version="__AIBOU_VERSION__"
+    <PackageReference Include="Aibou.RHI.Vulkan" Version="__AIBOU_VERSION__"
                       Condition="'$(ReplayBackend)' == 'Vulkan' or '$(ReplayPlatform)' == 'linux'" />
     <ProjectReference Include="../ShaderLibrary/ShaderLibrary.csproj" />
     <ProjectReference Include="../M3ShaderLibrary/M3ShaderLibrary.csproj"

@@ -2,8 +2,8 @@ using System.Text;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Aibou.Shaders.Cooker;
@@ -30,7 +30,7 @@ public sealed class GeneratedShaderModuleCompilationTests
             new("Fast", ShaderStageKind.Compute, RequiredFeatures: ShaderFeature.WaveOperations, AssetId: wave, FallbackEntryId: basic),
             new("Basic", ShaderStageKind.Compute, AssetId: basic)
         ], ShaderFeature.None, contract);
-        var target = RhiShaderTarget.Hlsl6_6;
+        var target = RHIShaderTarget.Hlsl6_6;
         var fast = new ShaderEntryReference(Guid.Parse(id), Guid.Parse(wave), ShaderStageKind.Compute);
         var portable = new ShaderEntryReference(Guid.Parse(id), Guid.Parse(basic), ShaderStageKind.Compute);
         using var device = CreateCapabilityTestDevice(target, new("Base", 0, false, 6, 0, 0, 0, 0, false, false));
@@ -61,8 +61,8 @@ public sealed class GeneratedShaderModuleCompilationTests
         GeneratedShaderModule module = CreateModule();
 
         ShaderEntryReference main = EntryReference(module, "Main");
-        ShaderCompileRequest hlsl = module.CreateShaderCompileRequest(RhiShaderTarget.Hlsl6_6, main);
-        ShaderCompileRequest wgsl = module.CreateShaderCompileRequest(RhiShaderTarget.Wgsl, main, "CustomModule");
+        ShaderCompileRequest hlsl = module.CreateShaderCompileRequest(RHIShaderTarget.Hlsl6_6, main);
+        ShaderCompileRequest wgsl = module.CreateShaderCompileRequest(RHIShaderTarget.Wgsl, main, "CustomModule");
 
         Assert.Equal("GeneratedModule", hlsl.Name);
         Assert.Equal("CustomModule", wgsl.Name);
@@ -77,8 +77,8 @@ public sealed class GeneratedShaderModuleCompilationTests
     public void CreateCompileRequest_UsesStableProfileAcrossDeviceShaderModels()
     {
         GeneratedShaderModule module = CreateModule();
-        RhiShaderTarget shaderModel66 = new(RhiShaderLanguage.Hlsl, "6_6");
-        RhiShaderTarget shaderModel67 = new(RhiShaderLanguage.Hlsl, "6_7");
+        RHIShaderTarget shaderModel66 = new(RHIShaderLanguage.Hlsl, "6_6");
+        RHIShaderTarget shaderModel67 = new(RHIShaderLanguage.Hlsl, "6_7");
         ShaderEntryReference main = EntryReference(module, "Main");
         ShaderCompileRequest request66 = module.CreateShaderCompileRequest(shaderModel66, main);
         ShaderCompileRequest request67 = module.CreateShaderCompileRequest(shaderModel67, main);
@@ -112,10 +112,10 @@ public sealed class GeneratedShaderModuleCompilationTests
 
         Assert.Throws<InvalidOperationException>(() =>
             module.CreateShaderCompileRequest(
-                RhiShaderTarget.Wgsl,
+                RHIShaderTarget.Wgsl,
                 new ShaderEntryReference(Guid.Parse(module.Contract!.AssetId), Guid.NewGuid(), ShaderStageKind.Vertex)));
         Assert.Throws<NotSupportedException>(() =>
-            CreateRequest(CreateWgslOnlyModule(), RhiShaderTarget.Hlsl6_6, "Main"));
+            CreateRequest(CreateWgslOnlyModule(), RHIShaderTarget.Hlsl6_6, "Main"));
     }
 
     [Fact]
@@ -125,16 +125,16 @@ public sealed class GeneratedShaderModuleCompilationTests
             new GeneratedShaderEntry("MeshMain", ShaderStageKind.Mesh, RequiredFeatures: ShaderFeature.MeshShaders));
         ShaderEntryReference meshEntry = EntryReference(meshModule, "MeshMain");
         Assert.Throws<NotSupportedException>(() =>
-            meshModule.CreateShaderCompileRequest(RhiShaderTarget.Wgsl, meshEntry));
+            meshModule.CreateShaderCompileRequest(RHIShaderTarget.Wgsl, meshEntry));
         Assert.Throws<NotSupportedException>(() =>
-            meshModule.CreateShaderCompileRequest(new RhiShaderTarget(RhiShaderLanguage.Hlsl, "6_4"), meshEntry));
+            meshModule.CreateShaderCompileRequest(new RHIShaderTarget(RHIShaderLanguage.Hlsl, "6_4"), meshEntry));
 
         GeneratedShaderModule rayTracingModule = CreateModule(
             new GeneratedShaderEntry("RayMain", ShaderStageKind.Vertex, RequiredFeatures: ShaderFeature.RayTracing));
         GeneratedShaderModule moduleRequirement = CreateModule(
             ShaderFeature.RayTracing,
             new GeneratedShaderEntry("Main", ShaderStageKind.Vertex));
-        RhiDeviceCapabilities noOptionalFeatures = new(
+        RHIDeviceCapabilities noOptionalFeatures = new(
             "Test device",
             DedicatedVideoMemoryBytes: 0,
             IsSoftwareAdapter: true,
@@ -146,9 +146,9 @@ public sealed class GeneratedShaderModuleCompilationTests
             SupportsIndirectDraw: false,
             SupportsWaveOps: false)
         {
-            ShaderTarget = RhiShaderTarget.Hlsl6_6
+            ShaderTarget = RHIShaderTarget.Hlsl6_6
         };
-        using IRhiDevice device = CreateCapabilityTestDevice(RhiShaderTarget.Hlsl6_6, noOptionalFeatures);
+        using IRHIDevice device = CreateCapabilityTestDevice(RHIShaderTarget.Hlsl6_6, noOptionalFeatures);
         GeneratedShaderModule waveModule = CreateModule(
             new GeneratedShaderEntry("WaveMain", ShaderStageKind.Compute, RequiredFeatures: ShaderFeature.WaveOperations));
         ShaderEntryReference rayEntry = EntryReference(rayTracingModule, "RayMain");
@@ -167,7 +167,7 @@ public sealed class GeneratedShaderModuleCompilationTests
     [Fact]
     public void CompileShader_ResolvesCompilerFromServicesAndPreservesArchiveIdentity()
     {
-        using WebGpuRhiDevice device = CreateDevice();
+        using WebGpuRHIDevice device = CreateDevice();
         GeneratedShaderModule module = CreateModule();
         ShaderVariantArchive archive = ShaderVariantArchive.Capture("wgsl", new SourceEchoCompiler());
         var services = new TestServiceProvider(archive);
@@ -262,15 +262,15 @@ public sealed class GeneratedShaderModuleCompilationTests
 
     private static ShaderCompileRequest CreateRequest(
         GeneratedShaderModule module,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         string entryName,
         string? requestName = null) =>
         module.CreateShaderCompileRequest(target, EntryReference(module, entryName), requestName);
 
-    private static WebGpuRhiDevice CreateDevice() =>
-        new(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+    private static WebGpuRHIDevice CreateDevice() =>
+        new(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() });
 
-    private static IRhiDevice CreateCapabilityTestDevice(RhiShaderTarget target, RhiDeviceCapabilities capabilities)
+    private static IRHIDevice CreateCapabilityTestDevice(RHIShaderTarget target, RHIDeviceCapabilities capabilities)
     {
         return new CapabilityTestDevice(capabilities with { ShaderTarget = target });
     }
@@ -293,30 +293,30 @@ public sealed class GeneratedShaderModuleCompilationTests
             GetService<T>() is { } service ? [service] : [];
     }
 
-    private sealed class CapabilityTestDevice(RhiDeviceCapabilities capabilities) : IRhiDevice
+    private sealed class CapabilityTestDevice(RHIDeviceCapabilities capabilities) : IRHIDevice
     {
         public string BackendName => "Test device";
-        public RhiDeviceCapabilities Capabilities => capabilities;
-        public RhiShaderTarget ShaderTarget => capabilities.ShaderTarget;
+        public RHIDeviceCapabilities Capabilities => capabilities;
+        public RHIShaderTarget ShaderTarget => capabilities.ShaderTarget;
         public ulong CurrentFrameIndex => 0;
         public int FrameLatency => 1;
         public bool HasSwapChain => false;
-        public RhiFormat BackBufferFormat => throw new NotSupportedException();
+        public RHIFormat BackBufferFormat => throw new NotSupportedException();
         public double LastGpuFrameTimeMs => 0;
         public double LastFrameFenceWaitMs => 0;
         public ulong LastFrameUploadBytes => 0;
         public int PendingDeferredReleases => 0;
 
-        public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc) => throw new NotSupportedException();
-        public void DestroyBuffer(RhiBufferHandle handle) => throw new NotSupportedException();
-        public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0)
+        public RHIBufferHandle CreateBuffer(in RHIBufferDesc desc) => throw new NotSupportedException();
+        public void DestroyBuffer(RHIBufferHandle handle) => throw new NotSupportedException();
+        public void UploadBufferData<T>(RHIBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0)
             where T : unmanaged => throw new NotSupportedException();
-        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc) => throw new NotSupportedException();
-        public void DestroyTexture(RhiTextureHandle handle) => throw new NotSupportedException();
-        public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) =>
+        public RHITextureHandle CreateTexture(in RHITextureDesc desc) => throw new NotSupportedException();
+        public void DestroyTexture(RHITextureHandle handle) => throw new NotSupportedException();
+        public void UploadTexture2D(RHITextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) =>
             throw new NotSupportedException();
         public void UploadTextureRegion2D(
-            RhiTextureHandle handle,
+            RHITextureHandle handle,
             ReadOnlySpan<byte> rgbaPixels,
             uint x,
             uint y,
@@ -324,36 +324,36 @@ public sealed class GeneratedShaderModuleCompilationTests
             uint height,
             uint sourceRowStrideBytes = 0) => throw new NotSupportedException();
         public void UploadTextureMip(
-            RhiTextureHandle handle,
+            RHITextureHandle handle,
             ReadOnlySpan<byte> rgbaPixels,
             uint width,
             uint height,
             uint mipLevel) => throw new NotSupportedException();
         public void UploadCompressedTextureMip(
-            RhiTextureHandle handle,
+            RHITextureHandle handle,
             ReadOnlySpan<byte> blocks,
             uint width,
             uint height,
             uint mipLevel) => throw new NotSupportedException();
-        public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc) => throw new NotSupportedException();
-        public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc) => throw new NotSupportedException();
-        public RhiPipelineHandle CreateMeshPipeline(RhiMeshPipelineDesc desc) => throw new NotSupportedException();
-        public void DestroyPipeline(RhiPipelineHandle handle) => throw new NotSupportedException();
-        public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => throw new NotSupportedException();
-        public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) => throw new NotSupportedException();
-        public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) => throw new NotSupportedException();
+        public RHIPipelineHandle CreateGraphicsPipeline(RHIGraphicsPipelineDesc desc) => throw new NotSupportedException();
+        public RHIPipelineHandle CreateComputePipeline(RHIComputePipelineDesc desc) => throw new NotSupportedException();
+        public RHIPipelineHandle CreateMeshPipeline(RHIMeshPipelineDesc desc) => throw new NotSupportedException();
+        public void DestroyPipeline(RHIPipelineHandle handle) => throw new NotSupportedException();
+        public BindlessDescriptorIndex GetBindlessIndex(RHIBufferHandle handle) => throw new NotSupportedException();
+        public BindlessDescriptorIndex GetBindlessIndex(RHITextureHandle handle) => throw new NotSupportedException();
+        public BindlessDescriptorIndex GetBindlessUavIndex(RHITextureHandle handle) => throw new NotSupportedException();
         public void BeginFrame() => throw new NotSupportedException();
-        public IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics) =>
+        public IRHICommandList AcquireCommandList(RHIQueueType queueType = RHIQueueType.Graphics) =>
             throw new NotSupportedException();
-        public void Submit(IRhiCommandList commandList) => throw new NotSupportedException();
+        public void Submit(IRHICommandList commandList) => throw new NotSupportedException();
         public void EndFrame() => throw new NotSupportedException();
         public void WaitIdle() => throw new NotSupportedException();
         public void ConfigureSwapChain(nint windowHandle, uint width, uint height) => throw new NotSupportedException();
         public void ResizeSwapChain(uint width, uint height) => throw new NotSupportedException();
-        public RhiTextureHandle GetBackBufferTexture() => throw new NotSupportedException();
+        public RHITextureHandle GetBackBufferTexture() => throw new NotSupportedException();
         public void Present(bool vsync = true) => throw new NotSupportedException();
         public bool TryReadbackTexture2D(
-            RhiTextureHandle texture,
+            RHITextureHandle texture,
             Span<byte> destinationRgba,
             out uint width,
             out uint height) => throw new NotSupportedException();

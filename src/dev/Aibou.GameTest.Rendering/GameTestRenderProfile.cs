@@ -40,7 +40,7 @@ public sealed class GameTestRenderProfile
     /// <summary>Records one completed frame. Rejects gaps, duplicates, resizes and truncated samples.</summary>
     public void RecordFrame()
     {
-        ulong index = _renderer.RhiDevice.CurrentFrameIndex;
+        ulong index = _renderer.RHIDevice.CurrentFrameIndex;
         RendererOptions options = _renderer.Options;
         RendererMetrics metrics = _renderer.RendererMetrics;
         ReadOnlySpan<RenderPassProfileEntry> passes = _renderer.LastPassProfiles;
@@ -71,7 +71,7 @@ public sealed class GameTestRenderProfile
         writer.WriteStartObject();
         writer.WriteNumber("version", 1);
         writer.WriteString("scenario", _scenario);
-        writer.WriteString("backend", _renderer.RhiDevice.BackendName);
+        writer.WriteString("backend", _renderer.RHIDevice.BackendName);
         writer.WriteNumber("width", _width);
         writer.WriteNumber("height", _height);
         writer.WriteStartArray("frames");

@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders;
 
 namespace Aibou.Rendering.Shaders;
@@ -22,13 +22,13 @@ public static class ShaderProgramLinker
     {
         ArgumentNullException.ThrowIfNull(pass);
 
-        if (pass.PipelineKind == RhiPipelineKind.Compute)
+        if (pass.PipelineKind == RHIPipelineKind.Compute)
         {
             throw new NotSupportedException(
                 $"Shader pass '{passId}' is a compute program, but a graphics pass was requested.");
         }
 
-        if (passId == ShaderPassId.MeshletForward || pass.PipelineKind == RhiPipelineKind.Mesh)
+        if (passId == ShaderPassId.MeshletForward || pass.PipelineKind == RHIPipelineKind.Mesh)
         {
             var stages = new List<ShaderStageRequest>(3);
             AddOptional(stages, ShaderStage.Amplification, pass.AmplificationEntryPoint);
@@ -58,7 +58,7 @@ public static class ShaderProgramLinker
     /// <param name="pass">The pass source.</param>
     /// <param name="target">The requested shader target.</param>
     /// <returns>The target-specific source path.</returns>
-    public static string ResolveSourcePath(ShaderPassSource pass, RhiShaderTarget target)
+    public static string ResolveSourcePath(ShaderPassSource pass, RHIShaderTarget target)
     {
         ArgumentNullException.ThrowIfNull(pass);
         return pass.ResolvePath(target);
@@ -72,18 +72,18 @@ public static class ShaderProgramLinker
     /// <returns>The virtual include map for the asset's declared surface.</returns>
     public static IReadOnlyDictionary<string, string> ResolveSurfaceIncludes(
         ShaderAsset asset,
-        RhiShaderTarget target)
+        RHIShaderTarget target)
         => ResolveSurfaceIncludes(asset, target, passId: null);
 
     internal static IReadOnlyDictionary<string, string> ResolveSurfaceIncludes(
         ShaderAsset asset,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         ShaderPassId passId)
         => ResolveSurfaceIncludes(asset, target, (ShaderPassId?)passId);
 
     private static Dictionary<string, string> ResolveSurfaceIncludes(
         ShaderAsset asset,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         ShaderPassId? passId)
     {
         ArgumentNullException.ThrowIfNull(asset);
@@ -126,7 +126,7 @@ public static class ShaderProgramLinker
     internal static void AddSurfaceHookDefines(
         ShaderAsset asset,
         ShaderPassId passId,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         HashSet<string> defines)
     {
         ArgumentNullException.ThrowIfNull(asset);
@@ -210,7 +210,7 @@ public static class ShaderProgramLinker
     /// <param name="requiredFeatures">Features required by the pass or selected stage.</param>
     /// <returns>The minimum stable compiler profile.</returns>
     public static string ResolveMinimumProfile(
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         ShaderStage stage,
         ShaderFeature requiredFeatures) =>
         Aibou.Shaders.ShaderEntryCompiler.GetStableCompileProfile(target, stage, requiredFeatures);
@@ -220,7 +220,7 @@ public static class ShaderProgramLinker
         ShaderPassId passId,
         ShaderPassSource pass,
         in ShaderPermutationKey permutation,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         string targetProfile)
     {
         ArgumentNullException.ThrowIfNull(asset);

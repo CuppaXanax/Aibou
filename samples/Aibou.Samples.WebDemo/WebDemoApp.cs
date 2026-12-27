@@ -11,7 +11,7 @@ using Aibou.Physics;
 using Aibou.Platform.Web;
 using Aibou.Plugin.Jolt;
 using Aibou.Rendering;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI.WebGpu;
 using Aibou.Samples.Shared.Showcase;
 using Aibou.World;
 
@@ -49,7 +49,7 @@ public static partial class WebDemoApp
                 o.Width = _width;
                 o.Height = _height;
             })
-            .UseWebGpuRhi(o =>
+            .UseWebGpuRHI(o =>
             {
                 o.CanvasElementId = "aibou-canvas";
                 o.InitialWidth = _width;

@@ -5,8 +5,8 @@ using Aibou.Drawing;
 using Aibou.Drawing.Software;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
 using Aibou.Surfaces;
 
 namespace Aibou.Samples.Shared.Showcase;
@@ -20,7 +20,7 @@ public sealed class DrawingShowcaseScene : IShowcaseScene
     private readonly SoftwareDrawingDevice _drawing = new();
     private SoftwareDrawingSurface? _surface;
     private SurfaceGpuUploader? _surfaceUploader;
-    private RhiTextureHandle _surfaceTexture;
+    private RHITextureHandle _surfaceTexture;
     private MaterialInstance? _panelMaterial;
     private DrawingDisplayList? _ornament;
     private DrawingPath? _animatedPath;
@@ -55,12 +55,12 @@ public sealed class DrawingShowcaseScene : IShowcaseScene
         scene.SpotLightCount = 0;
 
         _surface = new SoftwareDrawingSurface(_drawing, new SurfaceId(607), "DrawingShowcase", SurfaceWidth, SurfaceHeight);
-        _surfaceUploader = new SurfaceGpuUploader(ctx.Renderer.RhiDevice);
+        _surfaceUploader = new SurfaceGpuUploader(ctx.Renderer.RHIDevice);
         _surface.Render(DrawStaticArtwork);
         _surfaceTexture = _surfaceUploader.Sync(_surface);
         _staticPixels = _surface.ReadRgba8Pixels().ToArray();
         _panelMaterial!.SetTexture(MaterialTextureSlot.BaseColor, _surfaceTexture,
-            ctx.Renderer.RhiDevice.GetBindlessIndex(_surfaceTexture).Index);
+            ctx.Renderer.RHIDevice.GetBindlessIndex(_surfaceTexture).Index);
 
         var screen = ctx.Content.RegisterMesh(CreatePanelMesh());
         var stand = ctx.Content.RegisterMesh(ShowcaseMeshFactory.CreateCylinderMesh("DrawingShowcaseStand", 0.16f, 1.0f));

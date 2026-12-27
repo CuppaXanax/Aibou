@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using Aibou.Content.Assets;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -25,19 +25,19 @@ internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass, IDisposa
     public void Setup(RenderGraphBuilder builder)
     {
         uint res = System.Math.Max(32u, size);
-        _rsmAlbedo = builder.DeclareTransientTexture("RsmAlbedo", new RhiTextureDesc(
-            res, res, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "RsmAlbedo"));
-        _rsmNormal = builder.DeclareTransientTexture("RsmNormal", new RhiTextureDesc(
-            res, res, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "RsmNormal"));
-        _rsmPosition = builder.DeclareTransientTexture("RsmPosition", new RhiTextureDesc(
-            res, res, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "RsmPosition"));
-        _rsmDepth = builder.DeclareTransientTexture("RsmDepth", new RhiTextureDesc(
-            res, res, RhiFormat.D32_Float, RhiTextureUsage.DepthStencil | RhiTextureUsage.ShaderResource, DebugName: "RsmDepth"));
+        _rsmAlbedo = builder.DeclareTransientTexture("RsmAlbedo", new RHITextureDesc(
+            res, res, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource, DebugName: "RsmAlbedo"));
+        _rsmNormal = builder.DeclareTransientTexture("RsmNormal", new RHITextureDesc(
+            res, res, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource, DebugName: "RsmNormal"));
+        _rsmPosition = builder.DeclareTransientTexture("RsmPosition", new RHITextureDesc(
+            res, res, RHIFormat.R16G16B16A16_Float, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource, DebugName: "RsmPosition"));
+        _rsmDepth = builder.DeclareTransientTexture("RsmDepth", new RHITextureDesc(
+            res, res, RHIFormat.D32_Float, RHITextureUsage.DepthStencil | RHITextureUsage.ShaderResource, DebugName: "RsmDepth"));
 
-        builder.UseTexture(_rsmAlbedo, RhiResourceState.RenderTarget);
-        builder.UseTexture(_rsmNormal, RhiResourceState.RenderTarget);
-        builder.UseTexture(_rsmPosition, RhiResourceState.RenderTarget);
-        builder.UseTexture(_rsmDepth, RhiResourceState.DepthWrite);
+        builder.UseTexture(_rsmAlbedo, RHIResourceState.RenderTarget);
+        builder.UseTexture(_rsmNormal, RHIResourceState.RenderTarget);
+        builder.UseTexture(_rsmPosition, RHIResourceState.RenderTarget);
+        builder.UseTexture(_rsmDepth, RHIResourceState.DepthWrite);
     }
 
     public void Execute(RenderGraphContext ctx)
@@ -55,13 +55,13 @@ internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass, IDisposa
             ctx.GetTexture(_rsmDepth),
             System.Math.Max(32u, size));
     }
-    private IRhiDevice? _overrideDevice;
-    private RhiPipelineHandle _rsmPipeline;
-    internal RhiPipelineHandle RsmPipeline => _rsmPipeline;
+    private IRHIDevice? _overrideDevice;
+    private RHIPipelineHandle _rsmPipeline;
+    internal RHIPipelineHandle RsmPipeline => _rsmPipeline;
 
     internal void InitializeMainOverride(RendererSubsystem renderer, RendererSubsystem.MainOverride? source)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         _overrideDevice = device;
         if (source is null)
         {
@@ -70,24 +70,24 @@ internal sealed class ReflectiveShadowMapPass(uint size) : IRenderPass, IDisposa
                 device.DestroyPipeline(_rsmPipeline);
             }
 
-            _rsmPipeline = RhiPipelineHandle.Invalid;
+            _rsmPipeline = RHIPipelineHandle.Invalid;
             return;
         }
         var vertexLayout = ScenePipelineVertexLayout.Create();
         var rsmVs = source.RsmVS;
         var rsmPs = source.RsmPS;
         var old__rsmPipeline = _rsmPipeline;
-        _rsmPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _rsmPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = rsmVs.Bytecode,
             PixelShaderBytecode = rsmPs.Bytecode,
             VertexLayout = vertexLayout,
             VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
-            ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm, RhiFormat.R8G8B8A8_UNorm, RhiFormat.R16G16B16A16_Float],
-            DepthTargetFormat = RhiFormat.D32_Float,
-            CullMode = RhiCullMode.None,
-            DepthMode = RhiDepthMode.ReadWriteLessEqual,
-            BindingModel = RhiBindingModel.Main,
+            ColorTargetFormats = [RHIFormat.R8G8B8A8_UNorm, RHIFormat.R8G8B8A8_UNorm, RHIFormat.R16G16B16A16_Float],
+            DepthTargetFormat = RHIFormat.D32_Float,
+            CullMode = RHICullMode.None,
+            DepthMode = RHIDepthMode.ReadWriteLessEqual,
+            BindingModel = RHIBindingModel.Main,
             VertexEntryPoint = "RsmVS",
             PixelEntryPoint = "RsmPS",
             DebugName = "ReflectiveShadowMapPSO"

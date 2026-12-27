@@ -77,7 +77,7 @@ public sealed class ShaderGeneratorContractTests
     }
 
     [Fact]
-    public void RhiReferences_EmitTypedBindingsAndResourceLayoutMetadata()
+    public void RHIReferences_EmitTypedBindingsAndResourceLayoutMetadata()
     {
         GeneratorRun run = Run("""
             [AibouShader("Bindings")]
@@ -112,17 +112,17 @@ public sealed class ShaderGeneratorContractTests
                     public uint Padding2;
                 }
             }
-            """, withRhi: true);
+            """, withRHI: true);
 
         run.AssertNoErrors();
         string generated = run.Source("BindingsShader");
         Assert.Contains("public static class Bindings", generated);
         Assert.DoesNotContain("static Bindings()", generated);
-        Assert.Contains("public static void SetCb(global::Aibou.Rhi.IRhiCommandList cmd, in global::ContractTests.BindingsShader.Constants value)", generated);
+        Assert.Contains("public static void SetCb(global::Aibou.RHI.IRHICommandList cmd, in global::ContractTests.BindingsShader.Constants value)", generated);
         Assert.Contains("Unsafe.SizeOf<global::ContractTests.BindingsShader.Constants>() != 16u", generated);
         Assert.Contains("cmd.SetShaderConstants(2u, 4u", generated);
-        Assert.Contains("cmd.SetShaderBuffer(2u, 5u, (global::Aibou.Rhi.RhiBindingKind)1, buffer, offsetBytes)", generated);
-        Assert.Contains("cmd.SetShaderBuffer(2u, 6u, (global::Aibou.Rhi.RhiBindingKind)2, buffer, offsetBytes)", generated);
+        Assert.Contains("cmd.SetShaderBuffer(2u, 5u, (global::Aibou.RHI.RHIBindingKind)1, buffer, offsetBytes)", generated);
+        Assert.Contains("cmd.SetShaderBuffer(2u, 6u, (global::Aibou.RHI.RHIBindingKind)2, buffer, offsetBytes)", generated);
         Assert.Contains("cmd.SetShaderTexture(2u, 7u, texture);", generated);
         Assert.Contains("cmd.SetShaderSampler(2u, 8u, sampler)", generated);
 
@@ -165,10 +165,10 @@ public sealed class ShaderGeneratorContractTests
                     public uint Padding2;
                 }
             }
-            """, withRhi: true);
+            """, withRHI: true);
 
         run.AssertNoErrors();
-        Assert.Contains("private static void SetCb(global::Aibou.Rhi.IRhiCommandList cmd, in global::ContractTests.PrivateBindingsShader.Constants value)", run.Source("PrivateBindingsShader"));
+        Assert.Contains("private static void SetCb(global::Aibou.RHI.IRHICommandList cmd, in global::ContractTests.PrivateBindingsShader.Constants value)", run.Source("PrivateBindingsShader"));
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public sealed class ShaderGeneratorContractTests
                     public Float4 Value;
                 }
             }
-            """, withRhi: true);
+            """, withRHI: true);
 
         run.AssertNoErrors();
         ShaderResourceDescriptor constants = Assert.Single(
@@ -1226,7 +1226,7 @@ public sealed class ShaderGeneratorContractTests
             """).AssertDiagnostic("AIBOU092");
     }
 
-    private static GeneratorRun Run(string source, bool withRhi = false, bool withSurfaceHelpers = false)
+    private static GeneratorRun Run(string source, bool withRHI = false, bool withSurfaceHelpers = false)
     {
         CSharpParseOptions parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
         SyntaxTree tree = CSharpSyntaxTree.ParseText("using Aibou.Shaders;\nusing Aibou.Shaders.Contracts;\nnamespace ContractTests;\n" + source, parseOptions);
@@ -1246,16 +1246,16 @@ public sealed class ShaderGeneratorContractTests
             }
         }
 
-        if (withRhi)
+        if (withRHI)
         {
-            AddReference("Aibou.Rhi.dll");
+            AddReference("Aibou.RHI.dll");
             AddReference("Aibou.Core.dll");
         }
         if (withSurfaceHelpers)
         {
             AddReference("Aibou.Content.dll");
             AddReference("Aibou.Rendering.dll");
-            AddReference("Aibou.Rhi.dll");
+            AddReference("Aibou.RHI.dll");
             AddReference("Aibou.Core.dll");
         }
 

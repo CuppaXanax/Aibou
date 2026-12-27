@@ -7,8 +7,8 @@ using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Outdoors;
-using Aibou.Rhi;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -108,7 +108,7 @@ public sealed partial class AtmosphereGpuTests
         Assert.True(PrismGpuFixture.CountChangedPixels(breeze, nextTile, 0.1f) > width * height / 4);
         stream.Dispose();
         Assert.Equal(0, scene.ActiveInstanceCount);
-        if (host.Services.GetRequiredService<IRhiDevice>() is VulkanRhiDevice vulkan)
+        if (host.Services.GetRequiredService<IRHIDevice>() is VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }

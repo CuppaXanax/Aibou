@@ -4,7 +4,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Content.Importers;
 using Aibou.Core.Math;
-using Aibou.Vfx;
+using Aibou.VFX;
 
 namespace Aibou.Benchmarks.Core;
 
@@ -600,9 +600,9 @@ public sealed partial class StressScene
             uint flash = Add(puff, fire, Matrix4x4.Identity);
             var center = p + new Vector3(0, 1.2f, -side * 2.4f);
             int light = Point(center, new(1, .45f, .15f), 20, 7);
-            Particles(puff, haze, center, Vector3.One, new VfxEmitterDescriptor
+            Particles(puff, haze, center, Vector3.One, new VFXEmitterDescriptor
             {
-                Shape = VfxEmitterShape.Cone,
+                Shape = VFXEmitterShape.Cone,
                 ConeAngleRadians = .31f,
                 MaxParticles = 20,
                 MinLifetime = 3,

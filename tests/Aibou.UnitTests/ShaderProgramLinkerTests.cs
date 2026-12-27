@@ -1,5 +1,5 @@
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Xunit;
@@ -36,7 +36,7 @@ public sealed class ShaderProgramLinkerTests
         ShaderPassSource pass = new()
         {
             LogicalPath = "Passes/Mesh",
-            PipelineKind = RhiPipelineKind.Mesh,
+            PipelineKind = RHIPipelineKind.Mesh,
             MeshEntryPoint = "MeshMain",
             AmplificationEntryPoint = null,
             PixelEntryPoint = ""
@@ -56,7 +56,7 @@ public sealed class ShaderProgramLinkerTests
         ShaderPassSource pass = new()
         {
             LogicalPath = "Passes/Mesh",
-            PipelineKind = RhiPipelineKind.Mesh,
+            PipelineKind = RHIPipelineKind.Mesh,
             MeshEntryPoint = ""
         };
         ShaderPermutationKey permutation = new(ShaderFeatureFlags.None, ShadingModelId.Unlit);
@@ -73,7 +73,7 @@ public sealed class ShaderProgramLinkerTests
         ShaderPassSource pass = new()
         {
             LogicalPath = "Passes/Compute",
-            PipelineKind = RhiPipelineKind.Compute
+            PipelineKind = RHIPipelineKind.Compute
         };
         ShaderPermutationKey permutation = new(ShaderFeatureFlags.None, ShadingModelId.Unlit);
 
@@ -116,7 +116,7 @@ public sealed class ShaderProgramLinkerTests
             new ShaderPreprocessor(sources),
             sources,
             id => id == asset.Id ? asset : null,
-            RhiShaderTarget.Wgsl);
+            RHIShaderTarget.Wgsl);
         ShaderVariantKey key = new(
             asset.Id,
             ShaderPassId.ForwardMain,
@@ -133,13 +133,13 @@ public sealed class ShaderProgramLinkerTests
         Assert.Equal(
             "6_5",
             ShaderProgramLinker.ResolveMinimumProfile(
-                RhiShaderTarget.Hlsl6_6,
+                RHIShaderTarget.Hlsl6_6,
                 ShaderStage.Mesh,
                 ShaderFeature.None));
         Assert.Equal(
             "wgsl",
             ShaderProgramLinker.ResolveMinimumProfile(
-                RhiShaderTarget.Wgsl,
+                RHIShaderTarget.Wgsl,
                 ShaderStage.Vertex,
                 ShaderFeature.None));
     }
@@ -162,7 +162,7 @@ public sealed class ShaderProgramLinkerTests
             new ShaderPreprocessor(sources),
             sources,
             id => id == asset.Id ? asset : null,
-            RhiShaderTarget.Hlsl6_6);
+            RHIShaderTarget.Hlsl6_6);
         ShaderVariantKey key = new(
             asset.Id,
             ShaderPassId.ForwardMain,
@@ -229,7 +229,7 @@ public sealed class ShaderProgramLinkerTests
             new ShaderPreprocessor(sources),
             sources,
             id => id == asset.Id ? asset : null,
-            RhiShaderTarget.Hlsl6_6);
+            RHIShaderTarget.Hlsl6_6);
         ShaderVariantKey key = new(
             asset.Id,
             ShaderPassId.ForwardMain,

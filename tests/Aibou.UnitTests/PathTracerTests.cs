@@ -3,7 +3,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -158,7 +158,7 @@ public sealed class PathTracerTests
         var options = new RendererOptions { UseDefault3DPasses = false };
         bool Includes(bool rt, bool sm66) => RendererBuiltInShaderRequests.ForRenderer(options,
             new RendererShaderTier("test", rayTracing: rt, shaderModel66: sm66),
-            RhiShaderTarget.Hlsl6_6)
+            RHIShaderTarget.Hlsl6_6)
             .Any(request => request.EntryPoint == "PathTraceCS");
         Assert.False(Includes(true, true));
         options.EnablePathTracing = true;
@@ -168,7 +168,7 @@ public sealed class PathTracerTests
         ShaderCompileRequest pathTraceRequest = RendererBuiltInShaderRequests.ForRenderer(
             options,
             new RendererShaderTier("test", rayTracing: true, shaderModel66: true),
-            RhiShaderTarget.Hlsl6_6)
+            RHIShaderTarget.Hlsl6_6)
             .Single(request => request.Name == "AibouPathTraceCS");
         Assert.Equal("1", pathTraceRequest.Defines!["AIBOU_RAY_QUERY"]);
     }

@@ -1,4 +1,4 @@
-using Aibou.Rendering.Outdoors.Pcg;
+using Aibou.Rendering.Outdoors.PCG;
 
 namespace Aibou.Rendering.Outdoors;
 
@@ -38,7 +38,7 @@ public sealed class TerrainLayerStack
     }
 
     /// <summary>Adds a spline-aligned river or road channel.</summary>
-    public TerrainLayerStack CarveSpline(PcgSpline spline, float width, float depth, float bankFalloff = 0f)
+    public TerrainLayerStack CarveSpline(PCGSpline spline, float width, float depth, float bankFalloff = 0f)
     {
         ArgumentNullException.ThrowIfNull(spline);
         if (!float.IsFinite(width) || width <= 0f)

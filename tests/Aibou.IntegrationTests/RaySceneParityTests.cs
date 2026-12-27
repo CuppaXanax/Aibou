@@ -1,8 +1,8 @@
 using System.Numerics;
 using Aibou.Rendering.Rays;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -23,10 +23,10 @@ public sealed class RaySceneParityTests
             throw Xunit.Sdk.SkipException.ForSkip("D3D12 ray-scene acceptance requires Windows.");
         }
 
-        D3D12RhiDevice device;
+        D3D12RHIDevice device;
         try
         {
-            device = new D3D12RhiDevice(new D3D12RhiOptions
+            device = new D3D12RHIDevice(new D3D12RHIOptions
             {
                 InitialWidth = 16,
                 InitialHeight = 16
@@ -51,7 +51,7 @@ public sealed class RaySceneParityTests
                     $"D3D12 adapter '{device.Capabilities.AdapterName}' reports ray-tracing tier {device.Capabilities.RayTracingTier}.");
             }
 
-            if (device is not IRhiRayTracingRefitCapability)
+            if (device is not IRHIRayTracingRefitCapability)
             {
                 throw Xunit.Sdk.SkipException.ForSkip("D3D12 device does not expose bottom-level acceleration-structure refit.");
             }
@@ -73,10 +73,10 @@ public sealed class RaySceneParityTests
     [Fact]
     public void VulkanHardwareRayScene_MatchesIndependentReferenceAcrossRepeatedRefits()
     {
-        VulkanRhiDevice device;
+        VulkanRHIDevice device;
         try
         {
-            device = new VulkanRhiDevice(new VulkanRhiOptions
+            device = new VulkanRHIDevice(new VulkanRHIOptions
             {
                 EnableValidation = true,
                 RequireValidation = false,
@@ -103,7 +103,7 @@ public sealed class RaySceneParityTests
                     $"Vulkan adapter '{device.Capabilities.AdapterName}' does not support ray tracing.");
             }
 
-            if (device is not IRhiRayTracingRefitCapability)
+            if (device is not IRHIRayTracingRefitCapability)
             {
                 throw Xunit.Sdk.SkipException.ForSkip("Vulkan device does not expose bottom-level acceleration-structure refit.");
             }
@@ -123,7 +123,7 @@ public sealed class RaySceneParityTests
         }
     }
 
-    private static void RunAcceptance(IRhiDevice device, IShaderCompiler compiler)
+    private static void RunAcceptance(IRHIDevice device, IShaderCompiler compiler)
     {
         RayTriangle[] initialTriangles = CreateMovingMesh(1f, 2f);
         using var cpu = new CpuRayScene(initialTriangles);

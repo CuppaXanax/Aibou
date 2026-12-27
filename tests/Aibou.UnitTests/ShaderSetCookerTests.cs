@@ -2,8 +2,8 @@ using Aibou.Content.Assets;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Aibou.Shaders.Cooker;
@@ -22,23 +22,23 @@ public sealed class ShaderSetCookerTests
             shader,
             ShaderFeatureFlags.Skinned | ShaderFeatureFlags.NormalMap | ShaderFeatureFlags.Instanced,
             ShadingModelId.Pbr,
-            RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual));
+            RenderStateKey.Create(RHICullMode.Back, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual));
         ShaderSetMaterial transparent = new(
             "transparent",
             shader,
             ShaderFeatureFlags.AlphaTest | ShaderFeatureFlags.DoubleSided,
             ShadingModelId.MToon,
-            RenderStateKey.Create(RhiCullMode.None, RhiBlendMode.AlphaBlend, RhiDepthMode.ReadOnlyLessEqual));
+            RenderStateKey.Create(RHICullMode.None, RHIBlendMode.AlphaBlend, RHIDepthMode.ReadOnlyLessEqual));
         ShaderSetTier basic = new("basic", ShaderCapabilityFlags.None,
         [
-            new(ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, BlendMode: RhiBlendMode.Opaque),
-            new(ShaderPassId.Transparent, PipelineVariantCache.TargetLayoutTransparent, BlendMode: RhiBlendMode.AlphaBlend),
+            new(ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, BlendMode: RHIBlendMode.Opaque),
+            new(ShaderPassId.Transparent, PipelineVariantCache.TargetLayoutTransparent, BlendMode: RHIBlendMode.AlphaBlend),
             new(ShaderPassId.ShadowCaster, PipelineVariantCache.TargetLayoutShadowCaster)
         ]);
         ShaderSetTier mesh = new("mesh", ShaderCapabilityFlags.MeshShaders,
         [
             new(ShaderPassId.MeshletForward, PipelineVariantCache.TargetLayoutForwardMain,
-                ShaderCapabilityFlags.MeshShaders, RhiBlendMode.Opaque)
+                ShaderCapabilityFlags.MeshShaders, RHIBlendMode.Opaque)
         ]);
         ShaderSetExtraPipelineVariant extra = new(
             new PipelineVariantKey(
@@ -61,8 +61,8 @@ public sealed class ShaderSetCookerTests
             [basic, mesh],
             extraPipelines: [extra]);
         Assert.Equal(actual, reversed.EnumeratePipelineVariants());
-        Assert.Contains(actual, key => key.Pass == ShaderPassId.ForwardMain && key.State.BlendMode == RhiBlendMode.Opaque);
-        Assert.Contains(actual, key => key.Pass == ShaderPassId.Transparent && key.State.BlendMode == RhiBlendMode.AlphaBlend);
+        Assert.Contains(actual, key => key.Pass == ShaderPassId.ForwardMain && key.State.BlendMode == RHIBlendMode.Opaque);
+        Assert.Contains(actual, key => key.Pass == ShaderPassId.Transparent && key.State.BlendMode == RHIBlendMode.AlphaBlend);
         Assert.Contains(actual, key => key.Pass == ShaderPassId.ShadowCaster);
         Assert.Contains(actual, key => key.Pass == ShaderPassId.MeshletForward);
         Assert.Contains(actual, key => key.Pass == ShaderPassId.Outline);
@@ -82,7 +82,7 @@ public sealed class ShaderSetCookerTests
             ShaderFeatureFlags.AlphaTest | ShaderFeatureFlags.DoubleSided |
                 ShaderFeatureFlags.NormalMap | ShaderFeatureFlags.Instanced,
             ShadingModelId.MToon,
-            RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual));
+            RenderStateKey.Create(RHICullMode.Back, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual));
         ShaderPassId[] passes =
         [
             ShaderPassId.ForwardMain,
@@ -100,7 +100,7 @@ public sealed class ShaderSetCookerTests
         ];
         ShaderSetPass[] cookedPasses =
         [
-            new(ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, BlendMode: RhiBlendMode.Opaque),
+            new(ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, BlendMode: RHIBlendMode.Opaque),
             new(ShaderPassId.ShadowCaster, PipelineVariantCache.TargetLayoutShadowCaster),
             new(ShaderPassId.DepthPrePass, PipelineVariantCache.TargetLayoutDepthPrePass),
             new(ShaderPassId.Outline, PipelineVariantCache.TargetLayoutOutline)
@@ -146,7 +146,7 @@ public sealed class ShaderSetCookerTests
         byte[] bytes = ShaderSetCooker.Cook(
             set,
             "wgsl",
-            RhiShaderTarget.Wgsl,
+            RHIShaderTarget.Wgsl,
             sources,
             new PrecompiledWgslShaderCompiler());
         ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", bytes);
@@ -166,7 +166,7 @@ public sealed class ShaderSetCookerTests
             new ShaderPreprocessor(sources),
             sources,
             id => id == shader.Id ? shader : null,
-            RhiShaderTarget.Wgsl);
+            RHIShaderTarget.Wgsl);
         foreach (ShaderVariantKey key in enumerated.SelectMany(key => new[]
                  {
                      new ShaderVariantKey(key.ShaderId, key.Pass, ShaderStage.Vertex, key.Permutation),
@@ -203,7 +203,7 @@ public sealed class ShaderSetCookerTests
                 new ShaderSetTier("software", ShaderCapabilityFlags.None,
                 [
                     new(ShaderPassId.ForwardMain, 0, ShaderCapabilityFlags.MeshShaders),
-                    new(ShaderPassId.Transparent, 1, BlendMode: RhiBlendMode.Additive)
+                    new(ShaderPassId.Transparent, 1, BlendMode: RHIBlendMode.Additive)
                 ])
             ],
             extraPipelines:
@@ -219,8 +219,8 @@ public sealed class ShaderSetCookerTests
         PipelineVariantKey only = Assert.Single(variants, key =>
             (key.Permutation.FeatureFlags & (ShaderFeatureFlags.Skinned | ShaderFeatureFlags.Morph)) == 0);
         Assert.Equal(ShaderPassId.Transparent, only.Pass);
-        Assert.Equal(RhiBlendMode.Additive, only.State.BlendMode);
-        Assert.Equal(RhiCullMode.Front, only.State.CullMode);
+        Assert.Equal(RHIBlendMode.Additive, only.State.BlendMode);
+        Assert.Equal(RHICullMode.Front, only.State.CullMode);
         Assert.Equal(ShadingModelId.MToon, only.Permutation.ShadingModelId);
         Assert.True((only.Permutation.FeatureFlags & ShaderFeatureFlags.AlphaTest) != 0);
         Assert.True((only.Permutation.FeatureFlags & ShaderFeatureFlags.DoubleSided) != 0);
@@ -249,20 +249,20 @@ public sealed class ShaderSetCookerTests
             [ShaderSetMaterial.FromMaterial("surface", shader, material)],
             options,
             [new RendererShaderTier("webgpu")],
-            RhiShaderTarget.Wgsl);
+            RHIShaderTarget.Wgsl);
         IShaderSourceProvider sources = new MemoryShaderSourceProvider(new Dictionary<string, string>());
         byte[] archiveBytes = ShaderSetCooker.Cook(
             set,
             "wgsl",
-            RhiShaderTarget.Wgsl,
+            RHIShaderTarget.Wgsl,
             sources,
             new PrecompiledWgslShaderCompiler());
         ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", archiveBytes);
 
         Assert.Empty(set.EnumeratePipelineVariants());
-        foreach (var request in UiOverlayShaders.Requests(RhiShaderTarget.Wgsl)
-            .Concat(RendererBuiltInShaderRequests.SpriteBatch(RhiShaderTarget.Wgsl))
-            .Append(RendererBuiltInShaderRequests.SpriteBatchUInt(RhiShaderTarget.Wgsl)))
+        foreach (var request in UiOverlayShaders.Requests(RHIShaderTarget.Wgsl)
+            .Concat(RendererBuiltInShaderRequests.SpriteBatch(RHIShaderTarget.Wgsl))
+            .Append(RendererBuiltInShaderRequests.SpriteBatchUInt(RHIShaderTarget.Wgsl)))
         {
             Assert.NotEmpty(archive.Compile(request).Bytecode);
         }
@@ -277,13 +277,13 @@ public sealed class ShaderSetCookerTests
             shader,
             ShaderFeatureFlags.None,
             ShadingModelId.Pbr,
-            RenderStateKey.Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual));
+            RenderStateKey.Create(RHICullMode.Back, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual));
         ShaderSet set = new(
             [shader],
             [material],
             [new ShaderSetTier("desktop", ShaderCapabilityFlags.None,
             [
-                new(ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, BlendMode: RhiBlendMode.Opaque)
+                new(ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, BlendMode: RHIBlendMode.Opaque)
             ])],
             extraRequests:
             [
@@ -295,8 +295,8 @@ public sealed class ShaderSetCookerTests
             ["Wgsl/Passes/Forward.wgsl"] = "@vertex fn MainVS() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0); }\n@fragment fn MainPS() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }"
         });
 
-        byte[] first = ShaderSetCooker.Cook(set, "wgsl", RhiShaderTarget.Wgsl, sources, new PrecompiledWgslShaderCompiler());
-        byte[] second = ShaderSetCooker.Cook(set, "wgsl", RhiShaderTarget.Wgsl, sources, new PrecompiledWgslShaderCompiler());
+        byte[] first = ShaderSetCooker.Cook(set, "wgsl", RHIShaderTarget.Wgsl, sources, new PrecompiledWgslShaderCompiler());
+        byte[] second = ShaderSetCooker.Cook(set, "wgsl", RHIShaderTarget.Wgsl, sources, new PrecompiledWgslShaderCompiler());
 
         Assert.Equal(first, second);
         ShaderVariantArchive.Open("wgsl", first);
@@ -327,13 +327,13 @@ public sealed class ShaderSetCookerTests
         byte[] bytes = ShaderSetCooker.Cook(
             set,
             "wgsl",
-            RhiShaderTarget.Wgsl,
+            RHIShaderTarget.Wgsl,
             new MemoryShaderSourceProvider(new Dictionary<string, string>()),
             new PrecompiledWgslShaderCompiler());
         ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", bytes);
 
         ShaderCompileResult result = archive.Compile(module.CreateShaderCompileRequest(
-            RhiShaderTarget.Wgsl, EntryReference(module, "Extra"), "OtherDebugLabel", defines));
+            RHIShaderTarget.Wgsl, EntryReference(module, "Extra"), "OtherDebugLabel", defines));
         Assert.NotEmpty(result.Bytecode);
         Assert.Single(archive.VariantIdentities);
     }
@@ -355,7 +355,7 @@ public sealed class ShaderSetCookerTests
             ShaderSetCooker.Cook(
                 set,
                 "wgsl",
-                RhiShaderTarget.Wgsl,
+                RHIShaderTarget.Wgsl,
                 new MemoryShaderSourceProvider(new Dictionary<string, string>()),
                 new PrecompiledWgslShaderCompiler()));
 
@@ -383,7 +383,7 @@ public sealed class ShaderSetCookerTests
         byte[] bytes = ShaderSetCooker.Cook(
             set,
             "wgsl",
-            RhiShaderTarget.Wgsl,
+            RHIShaderTarget.Wgsl,
             new MemoryShaderSourceProvider(new Dictionary<string, string>()),
             new PrecompiledWgslShaderCompiler());
         ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", bytes);
@@ -400,7 +400,7 @@ public sealed class ShaderSetCookerTests
         NotSupportedException error = Assert.Throws<NotSupportedException>(() => ShaderSetCooker.Cook(
             sm66Set,
             "wgsl",
-            RhiShaderTarget.Wgsl,
+            RHIShaderTarget.Wgsl,
             new MemoryShaderSourceProvider(new Dictionary<string, string>()),
             new PrecompiledWgslShaderCompiler()));
         Assert.Contains(nameof(ShaderFeature.BindlessResources), error.Message, StringComparison.Ordinal);

@@ -5,7 +5,7 @@ using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Sprites;
 using Aibou.Rendering.UI;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -15,7 +15,7 @@ namespace Aibou.Rendering.Passes;
 /// </summary>
 public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListener
 {
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     /// <summary>
     /// Default maximum number of 2D quads queued in a single frame.
     /// </summary>
@@ -86,13 +86,13 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListe
     /// <summary>
     /// Initializes a new instance of the <see cref="UiOverlayPass"/> class.
     /// </summary>
-    public UiOverlayPass(IRhiDevice device, IShaderCompiler? compiler = null, IShaderSourceProvider? sources = null)
+    public UiOverlayPass(IRHIDevice device, IShaderCompiler? compiler = null, IShaderSourceProvider? sources = null)
         : this(device, MaxQuads, compiler, sources)
     {
     }
 
     /// <summary>Creates an overlay with an explicit per-frame quad capacity.</summary>
-    public UiOverlayPass(IRhiDevice device, int quadCapacity, IShaderCompiler? compiler, IShaderSourceProvider? sources = null)
+    public UiOverlayPass(IRHIDevice device, int quadCapacity, IShaderCompiler? compiler, IShaderSourceProvider? sources = null)
     {
         ArgumentNullException.ThrowIfNull(device);
         ValidateCapacity(quadCapacity, nameof(quadCapacity));
@@ -105,7 +105,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListe
         _batcher = new QuadBatcher(device, resolvedCompiler, quadCapacity);
     }
 
-    void IOutputFormatListener.InvalidateOutputPipelines(RhiFormat previousFormat) =>
+    void IOutputFormatListener.InvalidateOutputPipelines(RHIFormat previousFormat) =>
         _batcher.InvalidatePipelinesForFormat(previousFormat);
 
     internal static void ValidateCapacity(int capacity, string parameterName)
@@ -120,7 +120,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListe
     /// </summary>
     public void DrawRect(Vector2 position, Vector2 size, Color4 color)
     {
-        EnqueueQuad(position, size, RhiTextureHandle.Invalid, color, Vector2.Zero, Vector2.One);
+        EnqueueQuad(position, size, RHITextureHandle.Invalid, color, Vector2.Zero, Vector2.One);
     }
 
     /// <summary>
@@ -129,7 +129,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListe
     public void DrawTexturedRect(
         Vector2 position,
         Vector2 size,
-        RhiTextureHandle texture,
+        RHITextureHandle texture,
         Color4 tint,
         Vector2 uvMin = default,
         Vector2 uvMax = default)
@@ -203,7 +203,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListe
     public void Setup(RenderGraphBuilder builder)
     {
         _backBuffer = builder.FindTexture("BackBuffer");
-        builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
+        builder.UseTexture(_backBuffer, RHIResourceState.RenderTarget);
     }
 
     /// <summary>Prepares the overlay pipeline before the first frame, optionally during asynchronous browser warmup.</summary>
@@ -211,7 +211,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListe
     {
         ArgumentNullException.ThrowIfNull(renderer);
         InitializeShaders(renderer);
-        _batcher.GetOrCreatePipeline(RhiBlendMode.AlphaBlend);
+        _batcher.GetOrCreatePipeline(RHIBlendMode.AlphaBlend);
     }
 
     private void InitializeShaders(RendererSubsystem renderer)
@@ -242,7 +242,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListe
             return;
         }
 
-        RhiTextureHandle backBuffer = context.GetTexture(_backBuffer);
+        RHITextureHandle backBuffer = context.GetTexture(_backBuffer);
         uint width = context.Width;
         uint height = context.Height;
         if (!backBuffer.IsValid || width == 0 || height == 0)
@@ -250,9 +250,9 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListe
             return;
         }
 
-        IRhiCommandList cmd = context.CommandList;
+        IRHICommandList cmd = context.CommandList;
         _batcher.UploadAndBindFrame(cmd, context.FrameIndex, System.Runtime.InteropServices.MemoryMarshal.Cast<UiVertex, QuadVertex>(_vertices.AsSpan(0, quadCount * 4)), backBuffer, width, height);
-        cmd.SetPipeline(_batcher.GetOrCreatePipeline(RhiBlendMode.AlphaBlend));
+        cmd.SetPipeline(_batcher.GetOrCreatePipeline(RHIBlendMode.AlphaBlend));
 
         uint invWidthBits = BitConverter.SingleToUInt32Bits(1.0f / width);
         uint invHeightBits = BitConverter.SingleToUInt32Bits(1.0f / height);
@@ -263,13 +263,13 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListe
             ref readonly UiBatch batch = ref _batches[b];
             if (batch.ClipRect is { } clipRect)
             {
-                RhiScissorRect scissor = ToScissor(clipRect, width, height);
+                RHIScissorRect scissor = ToScissor(clipRect, width, height);
                 cmd.SetScissor(in scissor);
                 clipped = true;
             }
             else if (clipped)
             {
-                cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
+                cmd.SetScissor(new RHIScissorRect(0, 0, (int)width, (int)height));
             }
 
             _batcher.DrawSegment(cmd, batch.Texture, invWidthBits, invHeightBits, 0u, batch.StartQuad, batch.QuadCount);
@@ -277,7 +277,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListe
 
         if (clipped)
         {
-            cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
+            cmd.SetScissor(new RHIScissorRect(0, 0, (int)width, (int)height));
         }
 
         QuadsDrawnLastFrame = quadCount;
@@ -298,7 +298,7 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListe
     private void EnqueueQuad(
         Vector2 position,
         Vector2 size,
-        RhiTextureHandle texture,
+        RHITextureHandle texture,
         Color4 color,
         Vector2 uvMin,
         Vector2 uvMax)
@@ -340,18 +340,18 @@ public sealed class UiOverlayPass : IRenderPass, IDisposable, IOutputFormatListe
         _quadCount++;
     }
 
-    private static RhiScissorRect ToScissor(RectangleF rect, uint width, uint height)
+    private static RHIScissorRect ToScissor(RectangleF rect, uint width, uint height)
     {
         int left = (int)Math.Clamp(MathF.Floor(rect.Left), 0f, width);
         int top = (int)Math.Clamp(MathF.Floor(rect.Top), 0f, height);
         int right = (int)Math.Clamp(MathF.Ceiling(rect.Right), 0f, width);
         int bottom = (int)Math.Clamp(MathF.Ceiling(rect.Bottom), 0f, height);
-        return new RhiScissorRect(left, top, right, bottom);
+        return new RHIScissorRect(left, top, right, bottom);
     }
 
     private struct UiBatch
     {
-        public RhiTextureHandle Texture;
+        public RHITextureHandle Texture;
         public int StartQuad;
         public int QuadCount;
         public RectangleF? ClipRect;

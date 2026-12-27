@@ -1,7 +1,7 @@
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
 using Xunit;
 
@@ -23,7 +23,7 @@ public sealed class BuiltInMaterialShaderCatalogTests
     [Fact]
     public void RuntimeAndCatalogShareBuiltInPassesAndSurfaceSelection()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() });
         var runtime = new ShaderLibrary(device, new PrecompiledWgslShaderCompiler(), graphEmitter: new WgslGraphEmitter());
         BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(new WgslGraphEmitter());
         (string Name, ShadingModelId ShadingModel, string SurfacePath)[] expectedAssets =
@@ -70,17 +70,17 @@ public sealed class BuiltInMaterialShaderCatalogTests
                 Assert.Equal(expected.Amplification, runtimePass.AmplificationEntryPoint);
                 Assert.Equal(expected.RequiredFeature, runtimePass.RequiredFeatures);
 
-                Assert.True(runtimePass.Supports(RhiShaderTarget.Hlsl6_6));
-                Assert.Equal($"Hlsl/{expected.Path}.hlsl", runtimePass.ResolvePath(RhiShaderTarget.Hlsl6_6));
-                Assert.True(runtimePass.Supports(new RhiShaderTarget(RhiShaderLanguage.Hlsl, "6_4")) == (expected.RequiredFeature == ShaderFeature.None));
-                Assert.True(runtimePass.Supports(RhiShaderTarget.Wgsl) == (expected.RequiredFeature == ShaderFeature.None));
+                Assert.True(runtimePass.Supports(RHIShaderTarget.Hlsl6_6));
+                Assert.Equal($"Hlsl/{expected.Path}.hlsl", runtimePass.ResolvePath(RHIShaderTarget.Hlsl6_6));
+                Assert.True(runtimePass.Supports(new RHIShaderTarget(RHIShaderLanguage.Hlsl, "6_4")) == (expected.RequiredFeature == ShaderFeature.None));
+                Assert.True(runtimePass.Supports(RHIShaderTarget.Wgsl) == (expected.RequiredFeature == ShaderFeature.None));
                 if (expected.RequiredFeature != ShaderFeature.None)
                 {
-                    Assert.Throws<NotSupportedException>(() => runtimePass.ResolvePath(RhiShaderTarget.Wgsl));
+                    Assert.Throws<NotSupportedException>(() => runtimePass.ResolvePath(RHIShaderTarget.Wgsl));
                 }
                 else
                 {
-                    Assert.Equal($"Wgsl/{expected.Path}.wgsl", runtimePass.ResolvePath(RhiShaderTarget.Wgsl));
+                    Assert.Equal($"Wgsl/{expected.Path}.wgsl", runtimePass.ResolvePath(RHIShaderTarget.Wgsl));
                 }
             }
 

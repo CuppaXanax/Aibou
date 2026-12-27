@@ -6,7 +6,7 @@ using Aibou.GameTest.Rendering;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -62,7 +62,7 @@ public sealed class PhysicalColorGpuAcceptanceTests
             }));
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        IRhiDevice device = renderer.RhiDevice;
+        IRHIDevice device = renderer.RHIDevice;
         Assert.True(device.HasSwapChain);
         foreach (PhysicalDisplayOutputMode request in new[]
             { PhysicalDisplayOutputMode.Hdr10Pq, PhysicalDisplayOutputMode.ScRgb, PhysicalDisplayOutputMode.SdrSrgb })
@@ -74,22 +74,22 @@ public sealed class PhysicalColorGpuAcceptanceTests
             };
             host.RunFrames(4);
             device.WaitIdle();
-            RhiDisplayOutputCapabilities caps = device.DisplayOutputCapabilities;
+            RHIDisplayOutputCapabilities caps = device.DisplayOutputCapabilities;
             var selected = PhysicalDisplayOutput.SelectMode(request,
                 new PhysicalDisplayCapabilities(caps.SupportsSdrSrgb, caps.SupportsHdr10Pq, caps.SupportsScRgb, 600f));
             _output.WriteLine($"{backend}: requested {request}, actual {device.ActualDisplayOutputMode}, format {device.BackBufferFormat}");
-            Assert.Equal((RhiDisplayOutputMode)selected, device.ActualDisplayOutputMode);
+            Assert.Equal((RHIDisplayOutputMode)selected, device.ActualDisplayOutputMode);
             if (selected == PhysicalDisplayOutputMode.Hdr10Pq)
             {
-                Assert.Equal(RhiFormat.R10G10B10A2_UNorm, device.BackBufferFormat);
+                Assert.Equal(RHIFormat.R10G10B10A2_UNorm, device.BackBufferFormat);
             }
             else if (selected == PhysicalDisplayOutputMode.ScRgb)
             {
-                Assert.Equal(RhiFormat.R16G16B16A16_Float, device.BackBufferFormat);
+                Assert.Equal(RHIFormat.R16G16B16A16_Float, device.BackBufferFormat);
             }
         }
-        Assert.Equal(RhiDisplayOutputMode.SdrSrgb, device.ActualDisplayOutputMode);
-        if (device is Aibou.Rhi.Vulkan.VulkanRhiDevice vulkan)
+        Assert.Equal(RHIDisplayOutputMode.SdrSrgb, device.ActualDisplayOutputMode);
+        if (device is Aibou.RHI.Vulkan.VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }
@@ -113,7 +113,7 @@ public sealed class PhysicalColorGpuAcceptanceTests
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
-        IRhiDevice device = renderer.RhiDevice;
+        IRHIDevice device = renderer.RHIDevice;
 
         var imaging = new PhysicalImagingSettings
         {
@@ -130,7 +130,7 @@ public sealed class PhysicalColorGpuAcceptanceTests
         renderer.Scene.VignetteStrength = 0f;
         PrismGpuFixture.ConfigureCamera(renderer, Width, Height, distance: 5f);
 
-        RhiDisplayOutputCapabilities rhiCapabilities = device.DisplayOutputCapabilities;
+        RHIDisplayOutputCapabilities rhiCapabilities = device.DisplayOutputCapabilities;
         var physicalCapabilities = new PhysicalDisplayCapabilities(
             rhiCapabilities.SupportsSdrSrgb,
             rhiCapabilities.SupportsHdr10Pq,
@@ -140,7 +140,7 @@ public sealed class PhysicalColorGpuAcceptanceTests
         Assert.Equal(
             PhysicalDisplayOutputMode.SdrSrgb,
             PhysicalDisplayOutput.SelectMode(imaging.OutputMode, physicalCapabilities));
-        Assert.Equal(RhiDisplayOutputMode.SdrSrgb, device.ActualDisplayOutputMode);
+        Assert.Equal(RHIDisplayOutputMode.SdrSrgb, device.ActualDisplayOutputMode);
         Assert.True(rhiCapabilities.SupportsSdrSrgb);
         Assert.False(rhiCapabilities.SupportsHdr10Pq);
 

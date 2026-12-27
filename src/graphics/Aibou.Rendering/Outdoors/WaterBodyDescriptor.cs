@@ -1,12 +1,12 @@
 using System.Numerics;
-using Aibou.Rendering.Outdoors.Pcg;
+using Aibou.Rendering.Outdoors.PCG;
 
 namespace Aibou.Rendering.Outdoors;
 
 /// <summary>Authored water region and flow metadata for rivers, lakes, and oceans.</summary>
 public sealed record WaterBodyDescriptor
 {
-    private WaterBodyDescriptor(WaterBodyKind kind, float level, Vector2 flow, PcgSpline? spline,
+    private WaterBodyDescriptor(WaterBodyKind kind, float level, Vector2 flow, PCGSpline? spline,
         float width, Vector2 center, float radius)
     {
         if (!float.IsFinite(level) || !float.IsFinite(flow.X) || !float.IsFinite(flow.Y))
@@ -35,7 +35,7 @@ public sealed record WaterBodyDescriptor
     /// <summary>Horizontal current velocity in metres per second.</summary>
     public Vector2 Flow { get; }
     /// <summary>River centerline, or null for non-river bodies.</summary>
-    public PcgSpline? Spline { get; }
+    public PCGSpline? Spline { get; }
     /// <summary>River half-width.</summary>
     public float Width { get; }
     /// <summary>Lake center.</summary>
@@ -44,7 +44,7 @@ public sealed record WaterBodyDescriptor
     public float Radius { get; }
 
     /// <summary>Creates a spline-shaped river descriptor.</summary>
-    public static WaterBodyDescriptor River(PcgSpline spline, float width, float level, Vector2 flow)
+    public static WaterBodyDescriptor River(PCGSpline spline, float width, float level, Vector2 flow)
     {
         ArgumentNullException.ThrowIfNull(spline);
         if (!float.IsFinite(width) || width <= 0f)

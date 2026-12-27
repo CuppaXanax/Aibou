@@ -1,6 +1,6 @@
 using System.Numerics;
 using Aibou.Core.Math;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Sprites;
 
@@ -190,7 +190,7 @@ public sealed class SpriteBatch
             tint,
             depth,
             texture.PaletteTexture,
-            texture.IndexFormat == RhiFormat.R8_UInt,
+            texture.IndexFormat == RHIFormat.R8_UInt,
             paletteRow ?? texture.PaletteRow,
             paletteIndexOffset ?? texture.PaletteIndexOffset,
             index0Transparent ?? texture.Index0Transparent,
@@ -211,7 +211,7 @@ public sealed class SpriteBatch
     {
         EnsureInBegin();
         EnqueueQuad(
-            RhiTextureHandle.Invalid,
+            RHITextureHandle.Invalid,
             position,
             size,
             origin,
@@ -372,12 +372,12 @@ public sealed class SpriteBatch
 
     internal void Execute(
         QuadBatcher batcher,
-        IRhiCommandList cmd,
+        IRHICommandList cmd,
         ulong frameIndex,
-        RhiTextureHandle backBuffer,
+        RHITextureHandle backBuffer,
         uint width,
         uint height,
-        RhiFormat? targetFormat = null)
+        RHIFormat? targetFormat = null)
     {
         if (_inBeginEnd)
         {
@@ -441,9 +441,9 @@ public sealed class SpriteBatch
                 continue;
             }
 
-            RhiPipelineHandle pso = targetFormat.HasValue
-                ? batcher.GetOrCreatePipeline(targetFormat.Value, RhiBlendDesc.FromMode(ToRhiBlendMode(group.Blend)))
-                : batcher.GetOrCreatePipeline(ToRhiBlendMode(group.Blend));
+            RHIPipelineHandle pso = targetFormat.HasValue
+                ? batcher.GetOrCreatePipeline(targetFormat.Value, RHIBlendDesc.FromMode(ToRHIBlendMode(group.Blend)))
+                : batcher.GetOrCreatePipeline(ToRHIBlendMode(group.Blend));
             cmd.SetPipeline(pso);
             uint samplerMode = (uint)group.Sampler;
 
@@ -487,7 +487,7 @@ public sealed class SpriteBatch
                 if (seg.IntegerIndices)
                 {
                     cmd.SetPipeline(batcher.GetOrCreatePipeline(targetFormat ?? batcher.TargetFormat,
-                        RhiBlendDesc.FromMode(ToRhiBlendMode(group.Blend)), true));
+                        RHIBlendDesc.FromMode(ToRHIBlendMode(group.Blend)), true));
                 }
                 else if (s > 0 && _segments[s - 1].IntegerIndices)
                 {
@@ -548,7 +548,7 @@ public sealed class SpriteBatch
         outQuad++;
     }
 
-    private void AppendSegment(RhiTextureHandle tex, RhiTextureHandle palette, bool integerIndices,
+    private void AppendSegment(RHITextureHandle tex, RHITextureHandle palette, bool integerIndices,
         int paletteRow, byte paletteIndexOffset, bool index0Transparent,
         byte paletteCycleStart, ushort paletteCycleLength,
         int quadIndex, SpriteSortMode mode, ref int segStart, ref int segCount)
@@ -593,7 +593,7 @@ public sealed class SpriteBatch
     }
 
     private void EnqueueQuad(
-        RhiTextureHandle texture,
+        RHITextureHandle texture,
         Vector2 position,
         Vector2 size,
         Vector2 origin,
@@ -602,7 +602,7 @@ public sealed class SpriteBatch
         Vector2 uvMax,
         Color4 color,
         float depth,
-        RhiTextureHandle paletteTexture = default,
+        RHITextureHandle paletteTexture = default,
         bool integerIndices = false,
         int paletteRow = 0,
         byte paletteIndexOffset = 0,
@@ -679,12 +679,12 @@ public sealed class SpriteBatch
         }
     }
 
-    private static RhiBlendMode ToRhiBlendMode(SpriteBlend blend) => blend switch
+    private static RHIBlendMode ToRHIBlendMode(SpriteBlend blend) => blend switch
     {
-        SpriteBlend.AlphaBlend => RhiBlendMode.AlphaBlend,
-        SpriteBlend.PremultipliedAlpha => RhiBlendMode.PremultipliedAlpha,
-        SpriteBlend.Additive => RhiBlendMode.Additive,
-        SpriteBlend.Opaque => RhiBlendMode.Opaque,
-        _ => RhiBlendMode.AlphaBlend
+        SpriteBlend.AlphaBlend => RHIBlendMode.AlphaBlend,
+        SpriteBlend.PremultipliedAlpha => RHIBlendMode.PremultipliedAlpha,
+        SpriteBlend.Additive => RHIBlendMode.Additive,
+        SpriteBlend.Opaque => RHIBlendMode.Opaque,
+        _ => RHIBlendMode.AlphaBlend
     };
 }

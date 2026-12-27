@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -11,11 +11,11 @@ internal sealed class HybridReflectionTracePass(RendererOptions options, bool ra
 {
     private const int Header = 12;
     private const int Slots = RendererResourceSet.FrameSlotCount;
-    private readonly RhiBufferHandle[] _uploads = new RhiBufferHandle[Slots * (ScreenViewCollection.MaxViews + 1)];
+    private readonly RHIBufferHandle[] _uploads = new RHIBufferHandle[Slots * (ScreenViewCollection.MaxViews + 1)];
     private Vector4[] _data = [];
     private RenderGraphResourceId _depth, _hdr, _trace;
-    private IRhiDevice? _device;
-    private RhiPipelineHandle _pipeline;
+    private IRHIDevice? _device;
+    private RHIPipelineHandle _pipeline;
 
     public string Name => nameof(HybridReflectionTracePass);
     public RenderPassStage Stage => RenderPassStage.Lighting;
@@ -26,12 +26,12 @@ internal sealed class HybridReflectionTracePass(RendererOptions options, bool ra
     {
         _depth = builder.FindTexture("NormalDepth");
         _hdr = builder.FindTexture("HdrColor");
-        _trace = builder.DeclareTransientTexture("ReflectionTrace", new RhiTextureDesc(
-            builder.RenderWidth, builder.RenderHeight, RhiFormat.R16G16B16A16_Float,
-            RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess, DebugName: "ReflectionTrace"));
-        builder.UseTexture(_depth, RhiResourceState.ShaderResource);
-        builder.UseTexture(_hdr, RhiResourceState.ShaderResource);
-        builder.UseTexture(_trace, RhiResourceState.UnorderedAccess);
+        _trace = builder.DeclareTransientTexture("ReflectionTrace", new RHITextureDesc(
+            builder.RenderWidth, builder.RenderHeight, RHIFormat.R16G16B16A16_Float,
+            RHITextureUsage.ShaderResource | RHITextureUsage.UnorderedAccess, DebugName: "ReflectionTrace"));
+        builder.UseTexture(_depth, RHIResourceState.ShaderResource);
+        builder.UseTexture(_hdr, RHIResourceState.ShaderResource);
+        builder.UseTexture(_trace, RHIResourceState.UnorderedAccess);
         if (rays)
         {
             RaySurfaceInputs.Declare(builder, options);
@@ -40,12 +40,12 @@ internal sealed class HybridReflectionTracePass(RendererOptions options, bool ra
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var cs = HybridReflectionTraceShader.Module.CompileShader(device, compiler,
             HybridReflectionTraceShader.Entries.ReflectionTraceCS, "AibouReflectionTraceCS",
             RendererBuiltInShaderRequests.ReflectionDefines(rays));
-        var pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        var pipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
         {
             ComputeShaderBytecode = cs.Bytecode,
             EntryPoint = "ReflectionTraceCS",
@@ -88,8 +88,8 @@ internal sealed class HybridReflectionTracePass(RendererOptions options, bool ra
         ref var upload = ref _uploads[(ctx.ViewIndex + 1) * Slots + (int)(ctx.FrameIndex % Slots)];
         if (!upload.IsValid)
         {
-            upload = device.CreateBuffer(new RhiBufferDesc((ulong)_data.Length * 16, RhiBufferUsage.ShaderResource,
-                RhiHeapType.Upload, sizeof(float), "ReflectionData"));
+            upload = device.CreateBuffer(new RHIBufferDesc((ulong)_data.Length * 16, RHIBufferUsage.ShaderResource,
+                RHIHeapType.Upload, sizeof(float), "ReflectionData"));
         }
         device.UploadBufferData<Vector4>(upload, _data.AsSpan(0, count));
         var constants = new HybridReflectionTraceShader.ConstantsData

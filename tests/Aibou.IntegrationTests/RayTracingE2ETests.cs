@@ -5,7 +5,7 @@ using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.UnitTests;
 using Xunit;
 using Xunit.Abstractions;
@@ -111,7 +111,7 @@ public sealed class RayTracingE2ETests(ITestOutputHelper output)
         host.Start();
 
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         supportsRayTracing = device.Capabilities.SupportsRayTracing;
         rayTracingTier = device.Capabilities.RayTracingTier;
         hasShadowPass = renderer.RenderGraphPasses.Any(p => p.Name == "RayTracedShadowsPass");

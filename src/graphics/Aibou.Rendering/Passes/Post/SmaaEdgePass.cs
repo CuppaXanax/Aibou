@@ -2,17 +2,17 @@ using System.Runtime.InteropServices;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.BuiltIn;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
 internal sealed class SmaaEdgePass(RendererOptions options) : IRenderPass, IManagedPipelinePass
 {
     private const int RootConstantWordCount = 8;
-    private readonly RhiTextureHandle[] _targetScratch = new RhiTextureHandle[1];
+    private readonly RHITextureHandle[] _targetScratch = new RHITextureHandle[1];
     private readonly uint[] _constantScratch = new uint[RootConstantWordCount];
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _pipeline;
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _pipeline;
     private RenderGraphResourceId _source;
     private RenderGraphResourceId _target;
 
@@ -28,11 +28,11 @@ internal sealed class SmaaEdgePass(RendererOptions options) : IRenderPass, IMana
             return;
         }
         _source = SmaaRenderPassUtilities.FindLdrSource(builder);
-        _target = builder.DeclareTransientTexture("SmaaEdges", new RhiTextureDesc(
-            builder.PostWidth, builder.PostHeight, RhiFormat.R8G8B8A8_UNorm,
-            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "SmaaEdges"));
-        builder.UseTexture(_source, RhiResourceState.ShaderResource);
-        builder.UseTexture(_target, RhiResourceState.RenderTarget);
+        _target = builder.DeclareTransientTexture("SmaaEdges", new RHITextureDesc(
+            builder.PostWidth, builder.PostHeight, RHIFormat.R8G8B8A8_UNorm,
+            RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource, DebugName: "SmaaEdges"));
+        builder.UseTexture(_source, RHIResourceState.ShaderResource);
+        builder.UseTexture(_target, RHIResourceState.RenderTarget);
     }
 
     public void Execute(RenderGraphContext ctx)
@@ -50,7 +50,7 @@ internal sealed class SmaaEdgePass(RendererOptions options) : IRenderPass, IMana
         cmd.SetTexture(0, source);
         var constants = new SmaaEdgeShader.EdgeConstants
         {
-            ColorTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(source).Index,
+            ColorTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(source).Index,
             Enabled = SmaaRenderPassUtilities.IsEnabled(ctx) ? 1u : 0u,
             AbsoluteThreshold = 0.035f,
             RelativeThreshold = 0.08f,
@@ -65,12 +65,12 @@ internal sealed class SmaaEdgePass(RendererOptions options) : IRenderPass, IMana
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var (vs, ps) = RendererBuiltInShaderRequests.CompileSmaaEdges(
             device.ShaderTarget, compiler, renderer.ShaderLibrary?.SourceProvider);
-        _pipeline = SmaaRenderPassUtilities.CreatePipeline(device, vs, ps, RhiFormat.R8G8B8A8_UNorm,
+        _pipeline = SmaaRenderPassUtilities.CreatePipeline(device, vs, ps, RHIFormat.R8G8B8A8_UNorm,
             "SmaaEdgePSO", "EdgeVS", "EdgePS");
     }
 

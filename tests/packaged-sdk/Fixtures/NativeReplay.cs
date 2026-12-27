@@ -6,13 +6,13 @@ using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
+using Aibou.RHI;
 using PackagedSdkReplay.Library;
 #if REPLAY_D3D12
-using Aibou.Rhi.D3D12;
+using Aibou.RHI.D3D12;
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
 #elif REPLAY_VULKAN
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI.Vulkan;
 #else
 #error Set ReplayBackend to D3D12 or Vulkan.
 #endif
@@ -35,15 +35,15 @@ string format =
 var archive = ShaderVariantArchive.Open(format, archiveBytes);
 AibouHostBuilder builder = AibouHostBuilder.Create();
 #if REPLAY_D3D12
-builder.UseD3D12Rhi(options =>
+builder.UseD3D12RHI(options =>
 {
     options.InitialWidth = width;
     options.InitialHeight = height;
-    options.AdapterPreference = RhiAdapterPreference.Software;
+    options.AdapterPreference = RHIAdapterPreference.Software;
     options.ShaderCompiler = null;
 });
 #elif REPLAY_VULKAN
-builder.UseVulkanRhi(options =>
+builder.UseVulkanRHI(options =>
 {
     options.InitialWidth = width;
     options.InitialHeight = height;
@@ -63,7 +63,7 @@ builder.UsePackagedShaderArchive(archiveBytes)
 
 using IAibouHost host = builder.Build();
 host.Start();
-IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
 var ink = PaintedOutlineShader.Module.CompileGraphicsProgram(
     device, host.Services.GetRequiredService<IShaderCompiler>(), PaintedOutlineShader.Programs.Ink);
 if (ink.VertexShader.Bytecode.Length == 0 || ink.PixelShader.Bytecode.Length == 0)

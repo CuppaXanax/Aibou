@@ -10,8 +10,8 @@ using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Sprites;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Aibou.UnitTests;
@@ -41,7 +41,7 @@ public sealed class MultiViewStencilRendererTests
         public void Setup(RenderGraphBuilder builder)
         {
             _backBuffer = builder.FindTexture("BackBuffer");
-            builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
+            builder.UseTexture(_backBuffer, RHIResourceState.RenderTarget);
         }
 
         public void Execute(RenderGraphContext context)
@@ -126,11 +126,11 @@ public sealed class MultiViewStencilRendererTests
     {
         var deform = new MorphDeformationProvider();
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = MaterialShaderE2ETests.Size;
                 o.InitialHeight = MaterialShaderE2ETests.Size;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddSingleton<IDeformationProvider>(deform)
@@ -183,19 +183,19 @@ public sealed class MultiViewStencilRendererTests
         Assert.True(moved.R > moved.B + 40);
     }
 
-    private sealed class StencilMaskPrePass(IRhiDevice device, IShaderCompiler shaderCompiler, uint width, uint height) : IRenderPass
+    private sealed class StencilMaskPrePass(IRHIDevice device, IShaderCompiler shaderCompiler, uint width, uint height) : IRenderPass
     {
         private RenderGraphResourceId _depth;
-        private RhiPipelineHandle _maskPipeline;
+        private RHIPipelineHandle _maskPipeline;
 
         public string Name => "StencilMaskPrePass";
         public RenderPassStage Stage => (RenderPassStage)50;
 
         public void Setup(RenderGraphBuilder builder)
         {
-            _depth = builder.DeclareTransientTexture("SceneDepth", new RhiTextureDesc(
-                width, height, RhiFormat.D24_UNorm_S8_UInt, RhiTextureUsage.DepthStencil, DebugName: "SceneDepth"));
-            builder.UseTexture(_depth, RhiResourceState.DepthWrite);
+            _depth = builder.DeclareTransientTexture("SceneDepth", new RHITextureDesc(
+                width, height, RHIFormat.D24_UNorm_S8_UInt, RHITextureUsage.DepthStencil, DebugName: "SceneDepth"));
+            builder.UseTexture(_depth, RHIResourceState.DepthWrite);
         }
 
         public void Execute(RenderGraphContext context)
@@ -205,24 +205,24 @@ public sealed class MultiViewStencilRendererTests
                 GeneratedShaderModule postProcess = BuiltInShaders.PostProcess;
                 var vs = postProcess.CompileShader(device, shaderCompiler, EntryReference(postProcess, "PostVS"), "Mask_VS");
                 var ps = postProcess.CompileShader(device, shaderCompiler, EntryReference(postProcess, "PostPS"), "Mask_PS");
-                _maskPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+                _maskPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
                 {
                     VertexShaderBytecode = vs.Bytecode,
                     PixelShaderBytecode = ps.Bytecode,
                     ColorTargetFormats = [],
-                    DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
-                    CullMode = RhiCullMode.None,
-                    DepthMode = RhiDepthMode.Disabled,
+                    DepthTargetFormat = RHIFormat.D24_UNorm_S8_UInt,
+                    CullMode = RHICullMode.None,
+                    DepthMode = RHIDepthMode.Disabled,
                     ColorWriteEnabled = false,
-                    Stencil = new RhiStencilDesc
+                    Stencil = new RHIStencilDesc
                     {
                         Enabled = true,
                         ReadMask = 0xFF,
                         WriteMask = 0xFF,
-                        Compare = RhiCompareFunc.Always,
-                        PassOp = RhiStencilOp.Replace,
-                        FailOp = RhiStencilOp.Keep,
-                        DepthFailOp = RhiStencilOp.Keep
+                        Compare = RHICompareFunc.Always,
+                        PassOp = RHIStencilOp.Replace,
+                        FailOp = RHIStencilOp.Keep,
+                        DepthFailOp = RHIStencilOp.Keep
                     },
                     DebugName = "TestStencilMaskPipeline"
                 });
@@ -233,8 +233,8 @@ public sealed class MultiViewStencilRendererTests
             cmd.SetRenderTargets([], depthTex);
             cmd.ClearDepthStencil(depthTex, 1.0f, 0);
             // Write stencil = 1 strictly inside the central 64x64 rectangle of the 128x128 target
-            cmd.SetViewport(new RhiViewport(32, 32, 64, 64));
-            cmd.SetScissor(new RhiScissorRect(32, 32, 96, 96));
+            cmd.SetViewport(new RHIViewport(32, 32, 64, 64));
+            cmd.SetScissor(new RHIScissorRect(32, 32, 96, 96));
             cmd.SetPipeline(_maskPipeline);
             cmd.SetStencilReference(1);
             cmd.DrawInstanced(3);
@@ -250,11 +250,11 @@ public sealed class MultiViewStencilRendererTests
         const uint H = 128;
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = W;
                 o.InitialHeight = H;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
@@ -264,13 +264,13 @@ public sealed class MultiViewStencilRendererTests
                 o.EnableDepthPrePass = depthPrePass;
             })
             .AddRenderPass(sp => new StencilMaskPrePass(
-                sp.GetRequiredService<IRhiDevice>(),
+                sp.GetRequiredService<IRHIDevice>(),
                 sp.GetRequiredService<IShaderCompiler>(),
                 W, H))
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var content = host.Services.GetRequiredService<ContentManager>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
@@ -330,11 +330,11 @@ public sealed class MultiViewStencilRendererTests
     public void MultiViewRenderer_ThreeViewsAndShadowPass_ZeroSteadyStateManagedAllocations()
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = 128;
                 o.InitialHeight = 128;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
@@ -373,11 +373,11 @@ public sealed class MultiViewStencilRendererTests
 
         using IAibouHost host = AibouHostBuilder.Create()
             .AddSingleton<IDeformationProvider>(new DualPoseDeformationProvider())
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = W;
                 o.InitialHeight = H;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
@@ -388,7 +388,7 @@ public sealed class MultiViewStencilRendererTests
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var content = host.Services.GetRequiredService<ContentManager>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
@@ -436,11 +436,11 @@ public sealed class MultiViewStencilRendererTests
         const uint H = 128;
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = W;
                 o.InitialHeight = H;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
@@ -451,7 +451,7 @@ public sealed class MultiViewStencilRendererTests
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var content = host.Services.GetRequiredService<ContentManager>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
@@ -520,11 +520,11 @@ public sealed class MultiViewStencilRendererTests
         const uint width = 1279;
         const uint height = 719;
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddStandard3DRenderer(o =>
             {
@@ -538,7 +538,7 @@ public sealed class MultiViewStencilRendererTests
 
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         host.RunFrames(1);
         byte[] emptyFrame = ReadBackbuffer(rhi, width, height);
 
@@ -588,11 +588,11 @@ public sealed class MultiViewStencilRendererTests
         const uint height = 64;
         var clearColor = new Color4(0f, 0f, 0.25f, 1f);
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddStandard3DRenderer(o =>
             {
@@ -607,7 +607,7 @@ public sealed class MultiViewStencilRendererTests
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var sprites = host.Services.GetRequiredService<SpriteBatch>();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         renderer.ScreenViews.Add(
             CreateScreenCamera(width / 2, height),
             SplitScreenLayouts.GetViewport(SplitScreenLayout.TwoHorizontal, 0));
@@ -646,11 +646,11 @@ public sealed class MultiViewStencilRendererTests
         const uint width = 128;
         const uint height = 64;
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
@@ -668,7 +668,7 @@ public sealed class MultiViewStencilRendererTests
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<ContentManager>();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         renderer.Scene.Camera = CreateScreenCamera(width, height);
 
         var quad = content.RegisterMesh(CreateQuadMesh(1.2f, 0f));
@@ -713,11 +713,11 @@ public sealed class MultiViewStencilRendererTests
         const uint width = 64;
         const uint height = 64;
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddStandard3DRenderer(o =>
             {
@@ -730,7 +730,7 @@ public sealed class MultiViewStencilRendererTests
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var ui = host.Services.GetRequiredService<UiOverlayPass>();
         ui.SetClipRect(new RectangleF(24f, 24f, 16f, 16f));
         ui.DrawRect(Vector2.Zero, new Vector2(width, height), new Color4(1f, 0f, 0f, 1f));
@@ -760,7 +760,7 @@ public sealed class MultiViewStencilRendererTests
         return camera;
     }
 
-    private static byte[] ReadBackbuffer(IRhiDevice rhi, uint width, uint height)
+    private static byte[] ReadBackbuffer(IRHIDevice rhi, uint width, uint height)
     {
         byte[] rgba = new byte[width * height * 4];
         Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out uint actualWidth, out uint actualHeight));

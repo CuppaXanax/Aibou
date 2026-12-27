@@ -12,7 +12,7 @@ Establish the **Standalone-Floor Invariant** across Aibou's `AibouHostBuilder` c
 > Every architectural layer in Aibou must be a self-contained floor a game can build on using only public APIs, without paying CPU/GPU/memory cost for or fighting any layer above it.
 
 Specifically:
-1. **Floor 0 — Platform & Explicit RHI (`Aibou.Platform`, `Aibou.Rhi`, `Aibou.Core`):** Windowing, DPI, zero-alloc keyboard/mouse/gamepad input, memory arenas, and explicit GPU queues/resources.
+1. **Floor 0 — Platform & Explicit RHI (`Aibou.Platform`, `Aibou.RHI`, `Aibou.Core`):** Windowing, DPI, zero-alloc keyboard/mouse/gamepad input, memory arenas, and explicit GPU queues/resources.
 2. **Floor 1 — Bare RenderGraph & Content (`.AddRenderGraph()`, `.AddContentSystem()`):** Drives `BeginFrame → CompileAndExecute(IRenderPass[]) → Submit → Present` with **zero 3D shaders compiled and zero 3D buffers allocated**. Ideal for 2D sprite/tilemap renderers, custom voxel chunk renderers, or bespoke compute pipelines.
 3. **Floor 2 — Standard 3D PBR/NPR Renderer & Animation (`.AddStandard3DRenderer()`, `.AddAnimationSystem()`):** Opts into built-in shadow, geometry, and post-process passes plus skeletal/morph animation.
 4. **Floor 3 — World Simulation & Application Runtime (`.AddWorld()`, `.AddRuntime()`):** Opts into ECS + `Actor` simulation and stack-based `IGameScene` mode/lifetime management (`Title → Gameplay → PauseOverlay`), `GameClock`, and console-ready `IAppLifecycle` (`Running`, `Constrained`, `Suspended`, `Terminating`).

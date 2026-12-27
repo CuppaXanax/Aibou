@@ -8,13 +8,13 @@ using Aibou.Content.Pak;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering;
-using Aibou.Rhi;
+using Aibou.RHI;
 using PackagedSdkReplay;
 #if REPLAY_D3D12
-using Aibou.Rhi.D3D12;
+using Aibou.RHI.D3D12;
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
 #elif REPLAY_VULKAN
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI.Vulkan;
 #else
 #error Set ReplayBackend to D3D12 or Vulkan.
 #endif
@@ -40,15 +40,15 @@ if (!archive.IsPackaged || archive.VariantIdentities.Count == 0)
 
 var builder = AibouHostBuilder.Create();
 #if REPLAY_D3D12
-builder.UseD3D12Rhi(options =>
+builder.UseD3D12RHI(options =>
 {
     options.InitialWidth = width;
     options.InitialHeight = height;
-    options.AdapterPreference = RhiAdapterPreference.Default;
+    options.AdapterPreference = RHIAdapterPreference.Default;
     options.ShaderCompiler = null;
 });
 #else
-builder.UseVulkanRhi(options =>
+builder.UseVulkanRHI(options =>
 {
     options.InitialWidth = width;
     options.InitialHeight = height;
@@ -79,7 +79,7 @@ using IAibouHost host = builder
 host.Start();
 RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
 var content = host.Services.GetRequiredService<Aibou.Content.IContentManager>();
-var device = host.Services.GetRequiredService<IRhiDevice>();
+var device = host.Services.GetRequiredService<IRHIDevice>();
 if (device.Capabilities.IsSoftwareAdapter || string.IsNullOrWhiteSpace(device.Capabilities.AdapterName))
 {
     throw new InvalidOperationException($"Standard acceptance requires identifiable hardware, got '{device.Capabilities.AdapterName}'.");
@@ -167,7 +167,7 @@ Console.WriteLine(
     $"R12 Standard package replay passed: {device.BackendName}; " +
     $"{difference.ChangedPixelCount} changed pixels; mean submit {timingMetrics.GetProperty("mean").GetDouble():F4} ms.");
 
-static byte[] ReadFrame(IRhiDevice device)
+static byte[] ReadFrame(IRHIDevice device)
 {
     var pixels = new byte[StandardScene.Width * StandardScene.Height * 4];
     if (!device.TryReadbackTexture2D(device.GetBackBufferTexture(), pixels, out uint width, out uint height) ||

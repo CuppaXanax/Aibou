@@ -1,9 +1,9 @@
 using System.Numerics;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using PackagedSdkReplay.Library;
@@ -16,7 +16,7 @@ public sealed class ShaderSurfaceDiagnosticsTests
     [Fact]
     public void Create_ReportsRegisteredSurfaceAndActualCachedVariantWithLiveMaterialData()
     {
-        using var device = new MaterialShaderTests.CountingFakeRhiDevice();
+        using var device = new MaterialShaderTests.CountingFakeRHIDevice();
         var library = new ShaderLibrary(
             device,
             new MaterialShaderTests.FakeShaderCompiler(),
@@ -64,7 +64,7 @@ public sealed class ShaderSurfaceDiagnosticsTests
         var material = new MaterialInstance(template);
         Assert.True(template.TryGetParameterId("Pigment", out MaterialParamId pigment));
         material.SetColor(pigment, new Vector4(0.8f, 0.7f, 0.6f, 1f));
-        material.SetTexture(MaterialTextureSlot.Custom0, new RhiTextureHandle(24), 8);
+        material.SetTexture(MaterialTextureSlot.Custom0, new RHITextureHandle(24), 8);
 
         PipelineVariantKey key = new(
             asset.Id,

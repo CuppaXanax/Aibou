@@ -1,8 +1,8 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
 internal interface IOutputFormatListener
 {
-    void InvalidateOutputPipelines(RhiFormat previousFormat);
+    void InvalidateOutputPipelines(RHIFormat previousFormat);
 }

@@ -15,8 +15,8 @@ using Aibou.Core.Math;
 using Aibou.Core.Memory;
 using Aibou.Rendering;
 using Aibou.Rendering.Sprites;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.World;
 using Aibou.World.Components;
 
@@ -129,7 +129,7 @@ internal static class Epic12PerformanceRunner
         provider.Add(textureUri, imageBytes);
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(ConfigureRhi)
+            .UseD3D12RHI(ConfigureRHI)
             .AddContentSystem()
             .AddContentProvider(_ => provider)
             .AddRenderGraph(o =>
@@ -201,7 +201,7 @@ internal static class Epic12PerformanceRunner
         provider.Add(uri, assetBytes);
 
         var builder = AibouHostBuilder.Create()
-            .UseD3D12Rhi(ConfigureRhi)
+            .UseD3D12RHI(ConfigureRHI)
             .AddContentSystem()
             .AddContentProvider(_ => provider);
         if (vrm)
@@ -287,7 +287,7 @@ internal static class Epic12PerformanceRunner
         provider.Add(modelUri, modelBytes);
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(ConfigureRhi)
+            .UseD3D12RHI(ConfigureRHI)
             .AddContentSystem()
             .AddContentProvider(_ => provider)
             .AddAnimationSystem()
@@ -403,13 +403,13 @@ internal static class Epic12PerformanceRunner
         }
     }
 
-    private static void ConfigureRhi(D3D12RhiOptions options)
+    private static void ConfigureRHI(D3D12RHIOptions options)
     {
         options.InitialWidth = Width;
         options.InitialHeight = Height;
         if (Environment.GetEnvironmentVariable("AIBOU_PERF_WARP") == "1")
         {
-            options.AdapterPreference = RhiAdapterPreference.Software;
+            options.AdapterPreference = RHIAdapterPreference.Software;
         }
     }
 

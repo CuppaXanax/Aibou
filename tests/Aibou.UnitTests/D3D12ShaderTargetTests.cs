@@ -1,5 +1,5 @@
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -9,7 +9,7 @@ public sealed class D3D12ShaderTargetTests
     [Fact]
     public void ShaderTarget_UsesTypedStageProfiles()
     {
-        RhiShaderTarget target = RhiShaderTarget.Hlsl6_6;
+        RHIShaderTarget target = RHIShaderTarget.Hlsl6_6;
 
         Assert.True(target.IsHlsl);
         Assert.False(target.IsWgsl);
@@ -25,13 +25,13 @@ public sealed class D3D12ShaderTargetTests
         }
 
         Assert.Equal(
-            [RhiDisplayOutputMode.SdrSrgb],
-            D3D12RhiDevice.GetOutputModePreference(RhiDisplayOutputMode.SdrSrgb));
+            [RHIDisplayOutputMode.SdrSrgb],
+            D3D12RHIDevice.GetOutputModePreference(RHIDisplayOutputMode.SdrSrgb));
         Assert.Equal(
-            [RhiDisplayOutputMode.Hdr10Pq, RhiDisplayOutputMode.ScRgb, RhiDisplayOutputMode.SdrSrgb],
-            D3D12RhiDevice.GetOutputModePreference(RhiDisplayOutputMode.Hdr10Pq));
+            [RHIDisplayOutputMode.Hdr10Pq, RHIDisplayOutputMode.ScRgb, RHIDisplayOutputMode.SdrSrgb],
+            D3D12RHIDevice.GetOutputModePreference(RHIDisplayOutputMode.Hdr10Pq));
         Assert.Equal(
-            [RhiDisplayOutputMode.ScRgb, RhiDisplayOutputMode.Hdr10Pq, RhiDisplayOutputMode.SdrSrgb],
-            D3D12RhiDevice.GetOutputModePreference(RhiDisplayOutputMode.ScRgb));
+            [RHIDisplayOutputMode.ScRgb, RHIDisplayOutputMode.Hdr10Pq, RHIDisplayOutputMode.SdrSrgb],
+            D3D12RHIDevice.GetOutputModePreference(RHIDisplayOutputMode.ScRgb));
     }
 }

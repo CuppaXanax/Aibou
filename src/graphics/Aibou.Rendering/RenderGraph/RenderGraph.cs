@@ -3,7 +3,7 @@ using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Aibou.Core.Math;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.RenderGraph;
 
@@ -19,11 +19,11 @@ public sealed class RenderGraph : IDisposable
     private const int BarrierBatchSize = 32;
     private const int MaxParallelBatchPassCount = 8;
     private const int MaxParallelWorkerCount = MaxParallelBatchPassCount - 1;
-    private const RhiTextureUsage SupportedTransientUsages =
-        RhiTextureUsage.ShaderResource | RhiTextureUsage.RenderTarget | RhiTextureUsage.DepthStencil |
-        RhiTextureUsage.UnorderedAccess | RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst;
+    private const RHITextureUsage SupportedTransientUsages =
+        RHITextureUsage.ShaderResource | RHITextureUsage.RenderTarget | RHITextureUsage.DepthStencil |
+        RHITextureUsage.UnorderedAccess | RHITextureUsage.CopySrc | RHITextureUsage.CopyDst;
 
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly List<PassEntry> _passes = [];
     private readonly List<IRenderPass> _passView = [];
     private GraphTextureNode[] _resources = new GraphTextureNode[InitialResourceCapacity];
@@ -33,19 +33,19 @@ public sealed class RenderGraph : IDisposable
     private int[] _lastUsePass = new int[InitialResourceCapacity];
     private int[] _firstUseOrder = new int[InitialResourceCapacity];
     private byte[] _firstUseKind = new byte[InitialResourceCapacity];
-    private RhiResourceState[] _firstUseState = new RhiResourceState[InitialResourceCapacity];
+    private RHIResourceState[] _firstUseState = new RHIResourceState[InitialResourceCapacity];
     private int[] _aliasPredecessor = new int[InitialResourceCapacity];
     private int[] _aliasSlotForResource = new int[InitialResourceCapacity];
-    private RhiResourceState[] _aliasClearState = new RhiResourceState[InitialResourceCapacity];
+    private RHIResourceState[] _aliasClearState = new RHIResourceState[InitialResourceCapacity];
     private bool[] _resourceWasAliased = new bool[InitialResourceCapacity];
     private bool[] _aliasProcessed = new bool[InitialResourceCapacity];
     private RenderGraphResourceLifetime[] _resourceLifetimes = new RenderGraphResourceLifetime[InitialResourceCapacity];
     private AliasSlot[] _aliasSlots = new AliasSlot[InitialResourceCapacity];
     private int _aliasSlotCount;
     private readonly List<RenderGraphTextureKey> _staleTransientKeys = [];
-    private readonly List<RhiTextureHandle> _releasedTextureHandles = [];
-    private readonly List<RhiTextureHandle> _pendingTransientDestroy = [];
-    private readonly RhiResourceBarrier[] _barrierScratch = new RhiResourceBarrier[BarrierBatchSize];
+    private readonly List<RHITextureHandle> _releasedTextureHandles = [];
+    private readonly List<RHITextureHandle> _pendingTransientDestroy = [];
+    private readonly RHIResourceBarrier[] _barrierScratch = new RHIResourceBarrier[BarrierBatchSize];
     private readonly Dictionary<RenderGraphTextureKey, PooledTexture> _transientPool = [];
     private readonly Dictionary<RenderGraphTextureKey, HistoryTexturePair> _historyPool = [];
     private readonly List<RenderGraphTextureKey> _historyKeys = [];
@@ -53,7 +53,7 @@ public sealed class RenderGraph : IDisposable
     private readonly RenderGraphContext _context = new();
     private RenderPassProfileEntry[] _lastPassProfiles = new RenderPassProfileEntry[InitialProfileCapacity];
     private bool[] _gpuTimingConsumed = new bool[InitialProfileCapacity];
-    private readonly IRhiCommandList?[] _parallelCommandLists = new IRhiCommandList?[MaxParallelBatchPassCount];
+    private readonly IRHICommandList?[] _parallelCommandLists = new IRHICommandList?[MaxParallelBatchPassCount];
     private readonly IRenderPass?[] _parallelPasses = new IRenderPass?[MaxParallelBatchPassCount];
     private readonly RenderGraphContext[] _parallelContexts = new RenderGraphContext[MaxParallelBatchPassCount];
     private readonly long[] _parallelStartTimes = new long[MaxParallelBatchPassCount];
@@ -79,7 +79,7 @@ public sealed class RenderGraph : IDisposable
     private bool _inspectionCopySrcResolved;
     private bool _inspectionFrameStarted;
     private RenderGraphResourceInspection? _inspectionFailure;
-    internal IRhiCommandList LastCommandList { get; private set; } = null!;
+    internal IRHICommandList LastCommandList { get; private set; } = null!;
 
     /// <summary>Gets the pass count.</summary>
     public int PassCount => _passes.Count;
@@ -206,7 +206,7 @@ public sealed class RenderGraph : IDisposable
     }
 
     /// <summary>Initializes a new instance of <see cref="RenderGraph"/>.</summary>
-    public RenderGraph(IRhiDevice device)
+    public RenderGraph(IRHIDevice device)
     {
         _device = device;
         _builder = new RenderGraphBuilder(this);
@@ -305,9 +305,9 @@ public sealed class RenderGraph : IDisposable
             }
         }
 
-        RhiTextureDesc desc = resource.Desc;
-        bool isRgba8 = desc.Format is RhiFormat.R8G8B8A8_UNorm or RhiFormat.R8G8B8A8_UNorm_Srgb;
-        bool isRgba16Float = desc.Format == RhiFormat.R16G16B16A16_Float;
+        RHITextureDesc desc = resource.Desc;
+        bool isRgba8 = desc.Format is RHIFormat.R8G8B8A8_UNorm or RHIFormat.R8G8B8A8_UNorm_Srgb;
+        bool isRgba16Float = desc.Format == RHIFormat.R16G16B16A16_Float;
         if (desc.Width == 0 || desc.Height == 0 || desc.SampleCount != 1 ||
             desc.ArraySize != 1 || (!isRgba8 && !isRgba16Float))
         {
@@ -335,7 +335,7 @@ public sealed class RenderGraph : IDisposable
                 desc.Format);
         }
         ulong byteCount = pixelCount * bytesPerPixel;
-        if ((desc.Usage & RhiTextureUsage.CopySrc) == 0)
+        if ((desc.Usage & RHITextureUsage.CopySrc) == 0)
         {
             return RenderGraphResourceInspection.Failure(
                 RenderGraphInspectionStatus.ReadbackUnavailable,
@@ -533,10 +533,10 @@ public sealed class RenderGraph : IDisposable
     }
 
     /// <summary>Imports an external texture resource and returns its frame-local identifier.</summary>
-    public RenderGraphResourceId ImportExternalTexture(string name, RhiTextureHandle handle, RhiResourceState initialState) =>
+    public RenderGraphResourceId ImportExternalTexture(string name, RHITextureHandle handle, RHIResourceState initialState) =>
         ImportExternalTexture(name, handle, initialState, -1);
 
-    internal RenderGraphResourceId ImportExternalTexture(string name, RhiTextureHandle handle, RhiResourceState initialState, int viewIndex)
+    internal RenderGraphResourceId ImportExternalTexture(string name, RHITextureHandle handle, RHIResourceState initialState, int viewIndex)
     {
         EnsureCapacity(ref _resources, _resourceCount + 1);
         int idx = _resourceCount++;
@@ -578,12 +578,12 @@ public sealed class RenderGraph : IDisposable
         return shared;
     }
 
-    internal RenderGraphResourceId DeclareTransientTexture(string name, in RhiTextureDesc desc)
+    internal RenderGraphResourceId DeclareTransientTexture(string name, in RHITextureDesc desc)
     {
-        RhiTextureDesc effectiveDesc = _rgba16FloatReadbackEnabled &&
+        RHITextureDesc effectiveDesc = _rgba16FloatReadbackEnabled &&
             IsHdrCaptureTextureName(name) &&
-            desc.Format == RhiFormat.R16G16B16A16_Float
-                ? desc with { Usage = desc.Usage | RhiTextureUsage.CopySrc }
+            desc.Format == RHIFormat.R16G16B16A16_Float
+                ? desc with { Usage = desc.Usage | RHITextureUsage.CopySrc }
                 : desc;
         var existing = FindTexture(name);
         if (existing.IsValid)
@@ -592,13 +592,13 @@ public sealed class RenderGraph : IDisposable
         }
 
         EnsureCapacity(ref _resources, _resourceCount + 1);
-        RhiTextureHandle handle;
-        RhiResourceState initialState;
+        RHITextureHandle handle;
+        RHIResourceState initialState;
         var key = new RenderGraphTextureKey(name, _activeViewIndex);
         bool hasPooled = _transientPool.TryGetValue(key, out var pooled) && pooled.Handle.IsValid;
         // A later pass may have upgraded this attachment for readback on the previous frame.
-        if (hasPooled && (pooled.Desc.Usage & RhiTextureUsage.CopySrc) != 0 &&
-            CompatibleTextureDescs(pooled.Desc, effectiveDesc with { Usage = effectiveDesc.Usage | RhiTextureUsage.CopySrc }))
+        if (hasPooled && (pooled.Desc.Usage & RHITextureUsage.CopySrc) != 0 &&
+            CompatibleTextureDescs(pooled.Desc, effectiveDesc with { Usage = effectiveDesc.Usage | RHITextureUsage.CopySrc }))
         {
             effectiveDesc = pooled.Desc;
         }
@@ -615,11 +615,11 @@ public sealed class RenderGraph : IDisposable
             }
 
             handle = _device.CreateTexture(effectiveDesc);
-            initialState = (effectiveDesc.Usage & RhiTextureUsage.DepthStencil) != 0
-                ? RhiResourceState.DepthWrite
-                : (effectiveDesc.Usage & RhiTextureUsage.RenderTarget) != 0
-                    ? RhiResourceState.RenderTarget
-                    : RhiResourceState.Common;
+            initialState = (effectiveDesc.Usage & RHITextureUsage.DepthStencil) != 0
+                ? RHIResourceState.DepthWrite
+                : (effectiveDesc.Usage & RHITextureUsage.RenderTarget) != 0
+                    ? RHIResourceState.RenderTarget
+                    : RHIResourceState.Common;
             _transientPool[key] = new PooledTexture { Handle = handle, LastState = initialState, Desc = effectiveDesc };
         }
 
@@ -637,10 +637,10 @@ public sealed class RenderGraph : IDisposable
         return new RenderGraphResourceId(idx);
     }
 
-    internal (RenderGraphResourceId Current, RenderGraphResourceId Previous) DeclareHistoryTexture(string name, in RhiTextureDesc desc)
+    internal (RenderGraphResourceId Current, RenderGraphResourceId Previous) DeclareHistoryTexture(string name, in RHITextureDesc desc)
     {
-        RhiTextureDesc effectiveDesc = desc.Format == RhiFormat.R16G16B16A16_Float
-            ? desc with { Usage = desc.Usage | RhiTextureUsage.CopySrc }
+        RHITextureDesc effectiveDesc = desc.Format == RHIFormat.R16G16B16A16_Float
+            ? desc with { Usage = desc.Usage | RHITextureUsage.CopySrc }
             : desc;
         var key = new RenderGraphTextureKey(name, _activeViewIndex);
         ref var pair = ref CollectionsMarshal.GetValueRefOrNullRef(_historyPool, key);
@@ -677,14 +677,14 @@ public sealed class RenderGraph : IDisposable
                 _historyKeys.Add(key);
             }
 
-            RhiResourceState initialState = (effectiveDesc.Usage & RhiTextureUsage.DepthStencil) != 0
-                ? RhiResourceState.DepthWrite
-                : (effectiveDesc.Usage & RhiTextureUsage.RenderTarget) != 0
-                    ? RhiResourceState.RenderTarget
-                    : RhiResourceState.Common;
+            RHIResourceState initialState = (effectiveDesc.Usage & RHITextureUsage.DepthStencil) != 0
+                ? RHIResourceState.DepthWrite
+                : (effectiveDesc.Usage & RHITextureUsage.RenderTarget) != 0
+                    ? RHIResourceState.RenderTarget
+                    : RHIResourceState.Common;
 
-            RhiTextureDesc desc0 = effectiveDesc with { DebugName = effectiveDesc.DebugName is not null ? effectiveDesc.DebugName + "_0" : name + "_0" };
-            RhiTextureDesc desc1 = effectiveDesc with { DebugName = effectiveDesc.DebugName is not null ? effectiveDesc.DebugName + "_1" : name + "_1" };
+            RHITextureDesc desc0 = effectiveDesc with { DebugName = effectiveDesc.DebugName is not null ? effectiveDesc.DebugName + "_0" : name + "_0" };
+            RHITextureDesc desc1 = effectiveDesc with { DebugName = effectiveDesc.DebugName is not null ? effectiveDesc.DebugName + "_1" : name + "_1" };
 
             var newPair = new HistoryTexturePair
             {
@@ -734,7 +734,7 @@ public sealed class RenderGraph : IDisposable
         return (new RenderGraphResourceId(currentIdx), new RenderGraphResourceId(prevIdx));
     }
 
-    internal void RequireTextureUsage(int resourceIndex, RhiTextureUsage usage)
+    internal void RequireTextureUsage(int resourceIndex, RHITextureUsage usage)
     {
         ValidateIndex(resourceIndex, _resourceCount, nameof(resourceIndex));
         ref GraphTextureNode node = ref _resources[resourceIndex];
@@ -754,16 +754,16 @@ public sealed class RenderGraph : IDisposable
                 $"History texture '{node.Name}' was not created with the required usage '{usage}'.");
         }
 
-        RhiTextureDesc desc = node.Desc with { Usage = node.Desc.Usage | usage };
+        RHITextureDesc desc = node.Desc with { Usage = node.Desc.Usage | usage };
         var key = new RenderGraphTextureKey(node.Name, node.ViewIndex);
         _transientPool.TryGetValue(key, out PooledTexture pooled);
-        RhiTextureHandle upgradedHandle = _device.CreateTexture(desc);
+        RHITextureHandle upgradedHandle = _device.CreateTexture(desc);
         if (pooled.Handle.IsValid && !IsTransientHandleShared(key, pooled.Handle))
         {
             _device.DestroyTexture(pooled.Handle);
         }
 
-        RhiResourceState state = InitialState(desc);
+        RHIResourceState state = InitialState(desc);
         _transientPool[key] = new PooledTexture { Handle = upgradedHandle, LastState = state, Desc = desc };
         node.Handle = upgradedHandle;
         node.Desc = desc;
@@ -791,7 +791,7 @@ public sealed class RenderGraph : IDisposable
         };
     }
 
-    internal void RecordUsage(int passIndex, int resourceIndex, RhiResourceState state)
+    internal void RecordUsage(int passIndex, int resourceIndex, RHIResourceState state)
     {
         ValidateIndex(passIndex, _passes.Count, nameof(passIndex));
         ValidateIndex(resourceIndex, _resourceCount, nameof(resourceIndex));
@@ -802,8 +802,8 @@ public sealed class RenderGraph : IDisposable
         {
             _inspectionCopySrcResolved = true;
             ref GraphTextureNode resource = ref _resources[resourceIndex];
-            bool isRgba8 = resource.Desc.Format is RhiFormat.R8G8B8A8_UNorm or RhiFormat.R8G8B8A8_UNorm_Srgb;
-            bool isRgba16Float = resource.Desc.Format == RhiFormat.R16G16B16A16_Float;
+            bool isRgba8 = resource.Desc.Format is RHIFormat.R8G8B8A8_UNorm or RHIFormat.R8G8B8A8_UNorm_Srgb;
+            bool isRgba16Float = resource.Desc.Format == RHIFormat.R16G16B16A16_Float;
             uint bytesPerPixel = isRgba16Float ? 8u : 4u;
             ulong pixelCount = (ulong)resource.Desc.Width * resource.Desc.Height;
             ulong maxPixels = (uint)_inspectionMaxBytes / bytesPerPixel;
@@ -830,7 +830,7 @@ public sealed class RenderGraph : IDisposable
                     resource.Desc.Height,
                     resource.Desc.Format);
             }
-            else if ((resource.Desc.Usage & RhiTextureUsage.CopySrc) == 0)
+            else if ((resource.Desc.Usage & RHITextureUsage.CopySrc) == 0)
             {
                 if (resource.IsExternal || resource.HistoryKey.HasValue)
                 {
@@ -847,7 +847,7 @@ public sealed class RenderGraph : IDisposable
                 {
                     try
                     {
-                        RequireTextureUsage(resourceIndex, RhiTextureUsage.CopySrc);
+                        RequireTextureUsage(resourceIndex, RHITextureUsage.CopySrc);
                     }
                     catch (NotSupportedException exception)
                     {
@@ -873,8 +873,8 @@ public sealed class RenderGraph : IDisposable
         };
     }
 
-    internal RhiTextureHandle GetTextureHandle(RenderGraphResourceId id) =>
-        id.IsValid && id.Index < _resourceCount ? _resources[id.Index].Handle : RhiTextureHandle.Invalid;
+    internal RHITextureHandle GetTextureHandle(RenderGraphResourceId id) =>
+        id.IsValid && id.Index < _resourceCount ? _resources[id.Index].Handle : RHITextureHandle.Invalid;
 
     internal uint GetRenderWidth(int viewIndex) => viewIndex >= 0 ? _context.RenderWidth : _context.Renderer.Options.RenderWidth;
     internal uint GetRenderHeight(int viewIndex) => viewIndex >= 0 ? _context.RenderHeight : _context.Renderer.Options.RenderHeight;
@@ -903,14 +903,14 @@ public sealed class RenderGraph : IDisposable
         _aliasSlotForResource[resourceIndex] = -1;
     }
 
-    private static RhiResourceState InitialState(in RhiTextureDesc desc) =>
-        (desc.Usage & RhiTextureUsage.DepthStencil) != 0
-            ? RhiResourceState.DepthWrite
-            : (desc.Usage & RhiTextureUsage.RenderTarget) != 0
-                ? RhiResourceState.RenderTarget
-                : RhiResourceState.Common;
+    private static RHIResourceState InitialState(in RHITextureDesc desc) =>
+        (desc.Usage & RHITextureUsage.DepthStencil) != 0
+            ? RHIResourceState.DepthWrite
+            : (desc.Usage & RHITextureUsage.RenderTarget) != 0
+                ? RHIResourceState.RenderTarget
+                : RHIResourceState.Common;
 
-    private static bool CompatibleTextureDescs(in RhiTextureDesc left, in RhiTextureDesc right) =>
+    private static bool CompatibleTextureDescs(in RHITextureDesc left, in RHITextureDesc right) =>
         left.Width == right.Width &&
         left.Height == right.Height &&
         left.Format == right.Format &&
@@ -923,7 +923,7 @@ public sealed class RenderGraph : IDisposable
         name is "CustomPostBeforeTonemapping" or "RetroGlow" or "MotionBlurColor" or
             "DofColor" or "CustomPostBeforeTemporal" or "SsrColor" or "HdrColor";
 
-    private static bool TextureCopyCompatible(in RhiTextureDesc source, in RhiTextureDesc destination) =>
+    private static bool TextureCopyCompatible(in RHITextureDesc source, in RHITextureDesc destination) =>
         source.Width == destination.Width &&
         source.Height == destination.Height &&
         source.Format == destination.Format &&
@@ -931,7 +931,7 @@ public sealed class RenderGraph : IDisposable
         source.MipLevels == destination.MipLevels &&
         source.ArraySize == destination.ArraySize;
 
-    private bool IsTransientHandleShared(RenderGraphTextureKey key, RhiTextureHandle handle)
+    private bool IsTransientHandleShared(RenderGraphTextureKey key, RHITextureHandle handle)
     {
         foreach (var pair in _transientPool)
         {
@@ -943,7 +943,7 @@ public sealed class RenderGraph : IDisposable
         return false;
     }
 
-    private bool IsResourceAliasable(int index, int viewIndex, out RhiResourceState clearState)
+    private bool IsResourceAliasable(int index, int viewIndex, out RHIResourceState clearState)
     {
         clearState = default;
         ref GraphTextureNode node = ref _resources[index];
@@ -952,15 +952,15 @@ public sealed class RenderGraph : IDisposable
             node.Name is ProbeAtlasNames.A or ProbeAtlasNames.B || node.ViewIndex != viewIndex ||
             _firstUsePass[index] < 0 || !node.Handle.IsValid ||
             node.Desc.Width == 0 || node.Desc.Height == 0 || node.Desc.MipLevels != 1 || node.Desc.ArraySize != 1 ||
-            node.Desc.Format is <= RhiFormat.Unknown or > RhiFormat.ASTC_4x4_UNorm ||
-            node.Desc.Usage == RhiTextureUsage.None ||
+            node.Desc.Format is <= RHIFormat.Unknown or > RHIFormat.ASTC_4x4_UNorm ||
+            node.Desc.Usage == RHITextureUsage.None ||
             (node.Desc.Usage & ~SupportedTransientUsages) != 0 ||
-            (node.Desc.Usage & RhiTextureUsage.UnorderedAccess) != 0)
+            (node.Desc.Usage & RHITextureUsage.UnorderedAccess) != 0)
         {
             return false;
         }
 
-        if (_firstUseKind[index] == 2 && (node.Desc.Usage & RhiTextureUsage.CopyDst) != 0)
+        if (_firstUseKind[index] == 2 && (node.Desc.Usage & RHITextureUsage.CopyDst) != 0)
         {
             int copyIndex = _firstUseOrder[index] / 2;
             GraphCopyEntry firstCopy = _copies[copyIndex];
@@ -973,32 +973,32 @@ public sealed class RenderGraph : IDisposable
             return false;
         }
 
-        RhiResourceState firstState = _firstUseState[index];
-        if (firstState == RhiResourceState.RenderTarget &&
+        RHIResourceState firstState = _firstUseState[index];
+        if (firstState == RHIResourceState.RenderTarget &&
             _device.Capabilities.SupportsOutOfPassTextureClear &&
-            (node.Desc.Usage & RhiTextureUsage.RenderTarget) != 0 &&
-            (node.Desc.Usage & RhiTextureUsage.DepthStencil) == 0)
+            (node.Desc.Usage & RHITextureUsage.RenderTarget) != 0 &&
+            (node.Desc.Usage & RHITextureUsage.DepthStencil) == 0)
         {
-            clearState = RhiResourceState.RenderTarget;
+            clearState = RHIResourceState.RenderTarget;
             return true;
         }
 
-        if (firstState == RhiResourceState.DepthWrite &&
+        if (firstState == RHIResourceState.DepthWrite &&
             _device.Capabilities.SupportsOutOfPassTextureClear &&
-            (node.Desc.Usage & RhiTextureUsage.DepthStencil) != 0 &&
+            (node.Desc.Usage & RHITextureUsage.DepthStencil) != 0 &&
             IsDepthFormat(node.Desc.Format))
         {
-            clearState = RhiResourceState.DepthWrite;
+            clearState = RHIResourceState.DepthWrite;
             return true;
         }
 
         return false;
     }
 
-    private static bool IsDepthFormat(RhiFormat format) =>
-        format is RhiFormat.D32_Float or RhiFormat.D24_UNorm_S8_UInt or RhiFormat.D16_UNorm;
+    private static bool IsDepthFormat(RHIFormat format) =>
+        format is RHIFormat.D32_Float or RHIFormat.D24_UNorm_S8_UInt or RHIFormat.D16_UNorm;
 
-    private void TrackLifetime(int resourceIndex, int passIndex, int order, byte kind, RhiResourceState state)
+    private void TrackLifetime(int resourceIndex, int passIndex, int order, byte kind, RHIResourceState state)
     {
         if (_firstUsePass[resourceIndex] < 0 || passIndex < _firstUsePass[resourceIndex] ||
             (passIndex == _firstUsePass[resourceIndex] && order < _firstUseOrder[resourceIndex]))
@@ -1030,7 +1030,7 @@ public sealed class RenderGraph : IDisposable
         {
             GraphCopyEntry copy = _copies[c];
             TrackLifetime(copy.SrcIndex, copy.PassIndex, c * 2, 1, default);
-            TrackLifetime(copy.DstIndex, copy.PassIndex, c * 2 + 1, 2, RhiResourceState.CopyDest);
+            TrackLifetime(copy.DstIndex, copy.PassIndex, c * 2 + 1, 2, RHIResourceState.CopyDest);
         }
         int copyOrderOffset = _copyCount * 2;
         for (int u = 0; u < _usageCount; u++)
@@ -1089,8 +1089,8 @@ public sealed class RenderGraph : IDisposable
             if (slotIndex < 0)
             {
                 var key = new RenderGraphTextureKey(node.Name, node.ViewIndex);
-                RhiTextureHandle handle = node.Handle;
-                RhiResourceState state = node.CurrentState;
+                RHITextureHandle handle = node.Handle;
+                RHIResourceState state = node.CurrentState;
                 if (IsHandleAssignedToAliasSlot(handle) ||
                     HasIncompatibleOrUntrackedPeer(index, handle, viewIndex, scopeResourceStart))
                 {
@@ -1117,7 +1117,7 @@ public sealed class RenderGraph : IDisposable
                 ref AliasSlot slot = ref _aliasSlots[slotIndex];
                 slot.RequiresInitialization = true;
                 _aliasPredecessor[index] = slot.LastResource;
-                if (IsResourceAliasable(index, viewIndex, out RhiResourceState clearState))
+                if (IsResourceAliasable(index, viewIndex, out RHIResourceState clearState))
                 {
                     _aliasClearState[index] = clearState;
                 }
@@ -1136,7 +1136,7 @@ public sealed class RenderGraph : IDisposable
         {
             AliasSlot slot = _aliasSlots[s];
             if (slot.RequiresInitialization &&
-                IsResourceAliasable(slot.FirstResource, viewIndex, out RhiResourceState clearState))
+                IsResourceAliasable(slot.FirstResource, viewIndex, out RHIResourceState clearState))
             {
                 _aliasClearState[slot.FirstResource] = clearState;
             }
@@ -1196,7 +1196,7 @@ public sealed class RenderGraph : IDisposable
         UpdateResourceLifetimeEntries();
     }
 
-    private bool IsHandleAssignedToAliasSlot(RhiTextureHandle handle)
+    private bool IsHandleAssignedToAliasSlot(RHITextureHandle handle)
     {
         for (int i = 0; i < _aliasSlotCount; i++)
         {
@@ -1210,7 +1210,7 @@ public sealed class RenderGraph : IDisposable
 
     private bool HasIncompatibleOrUntrackedPeer(
         int resourceIndex,
-        RhiTextureHandle handle,
+        RHITextureHandle handle,
         int viewIndex,
         int scopeResourceStart)
     {
@@ -1239,7 +1239,7 @@ public sealed class RenderGraph : IDisposable
         return false;
     }
 
-    private bool HasTransientHandlePeer(int resourceIndex, RhiTextureHandle handle, int scopeResourceStart)
+    private bool HasTransientHandlePeer(int resourceIndex, RHITextureHandle handle, int scopeResourceStart)
     {
         for (int i = 0; i < _resourceCount; i++)
         {
@@ -1252,7 +1252,7 @@ public sealed class RenderGraph : IDisposable
         return false;
     }
 
-    private bool IsTransientHandleUsedByResource(RhiTextureHandle handle)
+    private bool IsTransientHandleUsedByResource(RHITextureHandle handle)
     {
         for (int i = 0; i < _resourceCount; i++)
         {
@@ -1291,7 +1291,7 @@ public sealed class RenderGraph : IDisposable
         }
     }
 
-    private void AddPendingTransientDestroy(RhiTextureHandle handle)
+    private void AddPendingTransientDestroy(RHITextureHandle handle)
     {
         if (handle.IsValid && !_pendingTransientDestroy.Contains(handle))
         {
@@ -1299,7 +1299,7 @@ public sealed class RenderGraph : IDisposable
         }
     }
 
-    private bool IsTransientHandlePooled(RhiTextureHandle handle)
+    private bool IsTransientHandlePooled(RHITextureHandle handle)
     {
         foreach (PooledTexture pooled in _transientPool.Values)
         {
@@ -1316,7 +1316,7 @@ public sealed class RenderGraph : IDisposable
         _releasedTextureHandles.Clear();
         for (int i = _pendingTransientDestroy.Count - 1; i >= 0; i--)
         {
-            RhiTextureHandle handle = _pendingTransientDestroy[i];
+            RHITextureHandle handle = _pendingTransientDestroy[i];
             if (IsTransientHandlePooled(handle) || IsTransientHandleUsedByResource(handle))
             {
                 continue;
@@ -1351,7 +1351,7 @@ public sealed class RenderGraph : IDisposable
         }
     }
 
-    private static ulong EstimateTextureBytes(in RhiTextureDesc desc)
+    private static ulong EstimateTextureBytes(in RHITextureDesc desc)
     {
         ulong total = 0;
         uint width = desc.Width;
@@ -1360,9 +1360,9 @@ public sealed class RenderGraph : IDisposable
         {
             ulong levelBytes = desc.Format switch
             {
-                RhiFormat.BC4_UNorm => ((width + 3UL) / 4) * ((height + 3UL) / 4) * 8,
-                RhiFormat.BC5_UNorm or RhiFormat.BC7_UNorm or RhiFormat.BC7_UNorm_Srgb or
-                    RhiFormat.ETC2_R8G8B8A8_UNorm or RhiFormat.ASTC_4x4_UNorm =>
+                RHIFormat.BC4_UNorm => ((width + 3UL) / 4) * ((height + 3UL) / 4) * 8,
+                RHIFormat.BC5_UNorm or RHIFormat.BC7_UNorm or RHIFormat.BC7_UNorm_Srgb or
+                    RHIFormat.ETC2_R8G8B8A8_UNorm or RHIFormat.ASTC_4x4_UNorm =>
                     ((width + 3UL) / 4) * ((height + 3UL) / 4) * 16,
                 _ => (ulong)width * height * BytesPerPixel(desc.Format)
             };
@@ -1373,15 +1373,15 @@ public sealed class RenderGraph : IDisposable
         return total;
     }
 
-    private static uint BytesPerPixel(RhiFormat format) => format switch
+    private static uint BytesPerPixel(RHIFormat format) => format switch
     {
-        RhiFormat.R8G8B8A8_UNorm or RhiFormat.R8G8B8A8_UNorm_Srgb or RhiFormat.B8G8R8A8_UNorm or
-            RhiFormat.R16G16_Float or RhiFormat.R32_Float or RhiFormat.D32_Float or RhiFormat.R32_UInt or
-            RhiFormat.D24_UNorm_S8_UInt => 4,
-        RhiFormat.R16G16B16A16_Float => 8,
-        RhiFormat.R32G32B32A32_Float => 16,
-        RhiFormat.R16_UInt or RhiFormat.D16_UNorm => 2,
-        RhiFormat.R8_UNorm or RhiFormat.R8_UInt => 1,
+        RHIFormat.R8G8B8A8_UNorm or RHIFormat.R8G8B8A8_UNorm_Srgb or RHIFormat.B8G8R8A8_UNorm or
+            RHIFormat.R16G16_Float or RHIFormat.R32_Float or RHIFormat.D32_Float or RHIFormat.R32_UInt or
+            RHIFormat.D24_UNorm_S8_UInt => 4,
+        RHIFormat.R16G16B16A16_Float => 8,
+        RHIFormat.R32G32B32A32_Float => 16,
+        RHIFormat.R16_UInt or RHIFormat.D16_UNorm => 2,
+        RHIFormat.R8_UNorm or RHIFormat.R8_UInt => 1,
         _ => 0
     };
 
@@ -1455,35 +1455,35 @@ public sealed class RenderGraph : IDisposable
         return new RenderGraphTransientMemory(logical, peak, physical, physicalCount);
     }
 
-    private void PreparePassCommands(int passIndex, int scopeResourceStart, int viewIndex, IRhiCommandList cmd)
+    private void PreparePassCommands(int passIndex, int scopeResourceStart, int viewIndex, IRHICommandList cmd)
     {
         for (int r = scopeResourceStart; r < _resourceCount; r++)
         {
             if (_firstUsePass[r] != passIndex ||
-                (_aliasPredecessor[r] < 0 && _aliasClearState[r] == RhiResourceState.Undefined))
+                (_aliasPredecessor[r] < 0 && _aliasClearState[r] == RHIResourceState.Undefined))
             {
                 continue;
             }
 
             ref GraphTextureNode node = ref _resources[r];
-            RhiResourceState inheritedState = _aliasPredecessor[r] >= 0
+            RHIResourceState inheritedState = _aliasPredecessor[r] >= 0
                 ? _resources[_aliasPredecessor[r]].CurrentState
                 : node.CurrentState;
             node.CurrentState = inheritedState;
-            RhiResourceState clearState = _aliasClearState[r];
-            if (clearState == RhiResourceState.Undefined)
+            RHIResourceState clearState = _aliasClearState[r];
+            if (clearState == RHIResourceState.Undefined)
             {
                 continue;
             }
 
             if (inheritedState != clearState)
             {
-                _barrierScratch[0] = RhiResourceBarrier.Transition(node.Handle, inheritedState, clearState);
+                _barrierScratch[0] = RHIResourceBarrier.Transition(node.Handle, inheritedState, clearState);
                 cmd.ResourceBarrier(_barrierScratch.AsSpan(0, 1));
                 LastFrameBarrierCount++;
             }
 
-            if (clearState == RhiResourceState.DepthWrite)
+            if (clearState == RHIResourceState.DepthWrite)
             {
                 cmd.ClearDepthStencil(node.Handle, 1f, 0);
             }
@@ -1504,17 +1504,17 @@ public sealed class RenderGraph : IDisposable
             int srcIdx = _copies[c].SrcIndex;
             int dstIdx = _copies[c].DstIndex;
             int copyBarrierCount = 0;
-            if (_resources[srcIdx].CurrentState != RhiResourceState.CopySource)
+            if (_resources[srcIdx].CurrentState != RHIResourceState.CopySource)
             {
-                _barrierScratch[copyBarrierCount++] = RhiResourceBarrier.Transition(
-                    _resources[srcIdx].Handle, _resources[srcIdx].CurrentState, RhiResourceState.CopySource);
-                _resources[srcIdx].CurrentState = RhiResourceState.CopySource;
+                _barrierScratch[copyBarrierCount++] = RHIResourceBarrier.Transition(
+                    _resources[srcIdx].Handle, _resources[srcIdx].CurrentState, RHIResourceState.CopySource);
+                _resources[srcIdx].CurrentState = RHIResourceState.CopySource;
             }
-            if (_resources[dstIdx].CurrentState != RhiResourceState.CopyDest)
+            if (_resources[dstIdx].CurrentState != RHIResourceState.CopyDest)
             {
-                _barrierScratch[copyBarrierCount++] = RhiResourceBarrier.Transition(
-                    _resources[dstIdx].Handle, _resources[dstIdx].CurrentState, RhiResourceState.CopyDest);
-                _resources[dstIdx].CurrentState = RhiResourceState.CopyDest;
+                _barrierScratch[copyBarrierCount++] = RHIResourceBarrier.Transition(
+                    _resources[dstIdx].Handle, _resources[dstIdx].CurrentState, RHIResourceState.CopyDest);
+                _resources[dstIdx].CurrentState = RHIResourceState.CopyDest;
             }
             if (copyBarrierCount > 0)
             {
@@ -1533,11 +1533,11 @@ public sealed class RenderGraph : IDisposable
             }
 
             int resourceIndex = _usages[u].ResourceIndex;
-            RhiResourceState desired = _usages[u].DesiredState;
-            RhiResourceState current = _resources[resourceIndex].CurrentState;
-            if (current != desired || desired == RhiResourceState.UnorderedAccess)
+            RHIResourceState desired = _usages[u].DesiredState;
+            RHIResourceState current = _resources[resourceIndex].CurrentState;
+            if (current != desired || desired == RHIResourceState.UnorderedAccess)
             {
-                _barrierScratch[barrierCount++] = RhiResourceBarrier.Transition(
+                _barrierScratch[barrierCount++] = RHIResourceBarrier.Transition(
                     _resources[resourceIndex].Handle, current, desired);
                 _resources[resourceIndex].CurrentState = desired;
                 if (barrierCount == _barrierScratch.Length)
@@ -1634,7 +1634,7 @@ public sealed class RenderGraph : IDisposable
             {
                 continue;
             }
-            RhiTextureHandle handle = _resources[first.ResourceIndex].Handle;
+            RHITextureHandle handle = _resources[first.ResourceIndex].Handle;
             for (int secondUsage = 0; secondUsage < _usageCount; secondUsage++)
             {
                 ResourceUsageEntry second = _usages[secondUsage];
@@ -1669,11 +1669,11 @@ public sealed class RenderGraph : IDisposable
         return false;
     }
 
-    private static bool IsReadOnlyState(RhiResourceState state) =>
-        state is RhiResourceState.ShaderResource or RhiResourceState.CopySource or
-            RhiResourceState.ResolveSource or RhiResourceState.DepthRead or RhiResourceState.Present;
+    private static bool IsReadOnlyState(RHIResourceState state) =>
+        state is RHIResourceState.ShaderResource or RHIResourceState.CopySource or
+            RHIResourceState.ResolveSource or RHIResourceState.DepthRead or RHIResourceState.Present;
 
-    private bool PassUsesHandle(int passIndex, int viewIndex, RhiTextureHandle handle)
+    private bool PassUsesHandle(int passIndex, int viewIndex, RHITextureHandle handle)
     {
         for (int usageIndex = 0; usageIndex < _usageCount; usageIndex++)
         {
@@ -1687,7 +1687,7 @@ public sealed class RenderGraph : IDisposable
         return false;
     }
 
-    private bool PassCopiesHandle(int passIndex, int viewIndex, RhiTextureHandle handle)
+    private bool PassCopiesHandle(int passIndex, int viewIndex, RHITextureHandle handle)
     {
         for (int copyIndex = 0; copyIndex < _copyCount; copyIndex++)
         {
@@ -1701,7 +1701,7 @@ public sealed class RenderGraph : IDisposable
         return false;
     }
 
-    private void ConfigurePassContext(RenderGraphContext context, IRhiCommandList cmd)
+    private void ConfigurePassContext(RenderGraphContext context, IRHICommandList cmd)
     {
         context.Device = _device;
         context.CommandList = cmd;
@@ -1734,7 +1734,7 @@ public sealed class RenderGraph : IDisposable
         long endTimestamp,
         bool includeGpuTiming,
         int passIndex,
-        RhiQueueType queue)
+        RHIQueueType queue)
     {
         EnsureCapacity(ref _lastPassProfiles, _lastPassProfileCount + 1);
         double gpuStart = 0;
@@ -1782,7 +1782,7 @@ public sealed class RenderGraph : IDisposable
     }
 
     /// <summary>Runs pass setup and execution callbacks while recording into <paramref name="cmd"/>. The caller retains ownership of and must submit this command list; scheduling that replaces it is reserved for the renderer.</summary>
-    public void CompileAndExecute(IRhiCommandList cmd, RenderScene scene, RendererSubsystem renderer, ulong frameIndex, double totalTime)
+    public void CompileAndExecute(IRHICommandList cmd, RenderScene scene, RendererSubsystem renderer, ulong frameIndex, double totalTime)
     {
         RendererOptions? options = renderer?.Options;
         CompileAndExecuteCore(cmd, scene, renderer!, frameIndex, totalTime, null, -1,
@@ -1791,7 +1791,7 @@ public sealed class RenderGraph : IDisposable
     }
 
     internal void CompileAndExecuteForRenderer(
-        IRhiCommandList cmd,
+        IRHICommandList cmd,
         RenderScene scene,
         RendererSubsystem renderer,
         ulong frameIndex,
@@ -1805,7 +1805,7 @@ public sealed class RenderGraph : IDisposable
 
     /// <summary>Sets up and executes passes in one split-screen scope.</summary>
     internal void CompileAndExecuteScoped(
-        IRhiCommandList cmd,
+        IRHICommandList cmd,
         RenderScene scene,
         RendererSubsystem renderer,
         ulong frameIndex,
@@ -1834,7 +1834,7 @@ public sealed class RenderGraph : IDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1031:Do not catch general exception types",
         Justification = "Parallel pass failures must be captured while all other worker callbacks are joined.")]
     private void CompileAndExecuteCore(
-        IRhiCommandList cmd,
+        IRHICommandList cmd,
         RenderScene scene,
         RendererSubsystem renderer,
         ulong frameIndex,
@@ -1887,7 +1887,7 @@ public sealed class RenderGraph : IDisposable
         PlanTransientLifetimes(scopeResourceStart, viewIndex, scope);
 
         // Phase 2: Execute passes with automatic barrier synthesis
-        RhiQueueType activeQueue = cmd.QueueType;
+        RHIQueueType activeQueue = cmd.QueueType;
         bool computePending = false;
         for (int p = 0; p < _passes.Count; p++)
         {
@@ -1900,28 +1900,28 @@ public sealed class RenderGraph : IDisposable
             if (allowScheduling && currentPass is IAsyncComputeJoinPass && computePending)
             {
                 _device.Submit(cmd);
-                _device.SynchronizeQueues(RhiQueueType.Compute, RhiQueueType.Graphics);
-                cmd = _device.AcquireCommandList(RhiQueueType.Graphics);
-                activeQueue = RhiQueueType.Graphics;
+                _device.SynchronizeQueues(RHIQueueType.Compute, RHIQueueType.Graphics);
+                cmd = _device.AcquireCommandList(RHIQueueType.Graphics);
+                activeQueue = RHIQueueType.Graphics;
                 computePending = false;
             }
 
-            RhiQueueType requiredQueue = allowScheduling && RunsOnAsyncCompute(currentPass)
-                ? RhiQueueType.Compute
-                : RhiQueueType.Graphics;
+            RHIQueueType requiredQueue = allowScheduling && RunsOnAsyncCompute(currentPass)
+                ? RHIQueueType.Compute
+                : RHIQueueType.Graphics;
             if (requiredQueue != activeQueue)
             {
                 _device.Submit(cmd);
-                if (requiredQueue == RhiQueueType.Compute)
+                if (requiredQueue == RHIQueueType.Compute)
                 {
-                    _device.SynchronizeQueues(RhiQueueType.Graphics, RhiQueueType.Compute);
+                    _device.SynchronizeQueues(RHIQueueType.Graphics, RHIQueueType.Compute);
                 }
                 cmd = _device.AcquireCommandList(requiredQueue);
                 activeQueue = requiredQueue;
             }
 
             int independentGraphicsPass = allowScheduling &&
-                requiredQueue == RhiQueueType.Compute &&
+                requiredQueue == RHIQueueType.Compute &&
                 !computePending
                     ? FindAsyncComputeGraphicsPass(p, viewIndex, scope)
                     : -1;
@@ -1936,7 +1936,7 @@ public sealed class RenderGraph : IDisposable
 
             int batchEnd = !allowScheduling ||
                 computePending && currentPass is not IAsyncComputeIndependentPass ||
-                activeQueue != RhiQueueType.Graphics
+                activeQueue != RHIQueueType.Graphics
                 ? p + 1
                 : FindParallelBatchEnd(p, viewIndex, scope, computePending);
             int batchCount = batchEnd - p;
@@ -1947,7 +1947,7 @@ public sealed class RenderGraph : IDisposable
                 for (int item = 0; item < batchCount; item++)
                 {
                     int passIndex = p + item;
-                    IRhiCommandList commandList = _device.AcquireCommandList(RhiQueueType.Graphics);
+                    IRHICommandList commandList = _device.AcquireCommandList(RHIQueueType.Graphics);
                     IRenderPass parallelPass = _passes[passIndex].Pass;
                     _parallelCommandLists[item] = commandList;
                     _parallelPasses[item] = parallelPass;
@@ -1978,7 +1978,7 @@ public sealed class RenderGraph : IDisposable
                             _parallelStartTimes[item] = Stopwatch.GetTimestamp();
                             IRenderPass parallelPass = _parallelPasses[item]
                                 ?? throw new InvalidOperationException("The parallel render pass was not initialized.");
-                            IRhiCommandList parallelCommandList = _parallelCommandLists[item]
+                            IRHICommandList parallelCommandList = _parallelCommandLists[item]
                                 ?? throw new InvalidOperationException("The parallel command list was not initialized.");
                             parallelCommandList.BeginProfileScope(parallelPass.Name);
                             try
@@ -2023,24 +2023,24 @@ public sealed class RenderGraph : IDisposable
                         ?? throw new InvalidOperationException("The parallel render pass was not initialized.");
                     RecordPassProfile(
                         parallelPass, _parallelStartTimes[item], _parallelEndTimes[item],
-                        true, p + item, RhiQueueType.Graphics);
+                        true, p + item, RHIQueueType.Graphics);
                     _parallelPassCount++;
                 }
                 for (int item = 0; item < batchCount; item++)
                 {
-                    IRhiCommandList commandList = _parallelCommandLists[item]
+                    IRHICommandList commandList = _parallelCommandLists[item]
                         ?? throw new InvalidOperationException("The parallel command list was not initialized.");
                     _device.Submit(commandList);
                 }
-                cmd = _device.AcquireCommandList(RhiQueueType.Graphics);
-                activeQueue = RhiQueueType.Graphics;
+                cmd = _device.AcquireCommandList(RHIQueueType.Graphics);
+                activeQueue = RHIQueueType.Graphics;
                 p = batchEnd - 1;
                 continue;
             }
 
             PreparePassCommands(p, scopeResourceStart, viewIndex, cmd);
             IRenderPass pass = currentPass;
-            bool recordGpuScope = activeQueue is RhiQueueType.Graphics or RhiQueueType.Compute;
+            bool recordGpuScope = activeQueue is RHIQueueType.Graphics or RHIQueueType.Compute;
             long t0 = Stopwatch.GetTimestamp();
             if (recordGpuScope)
             {
@@ -2058,7 +2058,7 @@ public sealed class RenderGraph : IDisposable
                     cmd.EndProfileScope();
                 }
             }
-            computePending |= activeQueue == RhiQueueType.Compute;
+            computePending |= activeQueue == RHIQueueType.Compute;
             long t1 = Stopwatch.GetTimestamp();
             RecordPassProfile(pass, t0, t1, recordGpuScope, p, activeQueue);
         }
@@ -2066,9 +2066,9 @@ public sealed class RenderGraph : IDisposable
         if (allowScheduling && computePending)
         {
             _device.Submit(cmd);
-            _device.SynchronizeQueues(RhiQueueType.Compute, RhiQueueType.Graphics);
-            cmd = _device.AcquireCommandList(RhiQueueType.Graphics);
-            activeQueue = RhiQueueType.Graphics;
+            _device.SynchronizeQueues(RHIQueueType.Compute, RHIQueueType.Graphics);
+            cmd = _device.AcquireCommandList(RHIQueueType.Graphics);
+            activeQueue = RHIQueueType.Graphics;
         }
 
         LastCommandList = cmd;
@@ -2090,20 +2090,20 @@ public sealed class RenderGraph : IDisposable
             if (_resources[r].IsExternal)
             {
                 if (_resources[r].Name == "BackBuffer" && _resources[r].ViewIndex >= 0 &&
-                    _resources[r].CurrentState != RhiResourceState.RenderTarget)
+                    _resources[r].CurrentState != RHIResourceState.RenderTarget)
                 {
-                    _barrierScratch[0] = RhiResourceBarrier.Transition(
-                        _resources[r].Handle, _resources[r].CurrentState, RhiResourceState.RenderTarget);
+                    _barrierScratch[0] = RHIResourceBarrier.Transition(
+                        _resources[r].Handle, _resources[r].CurrentState, RHIResourceState.RenderTarget);
                     cmd.ResourceBarrier(_barrierScratch.AsSpan(0, 1));
-                    _resources[r].CurrentState = RhiResourceState.RenderTarget;
+                    _resources[r].CurrentState = RHIResourceState.RenderTarget;
                     LastFrameBarrierCount++;
                 }
                 else if (_resources[r].Name == "BackBuffer" && _resources[r].ViewIndex == -1 &&
-                    _resources[r].CurrentState != RhiResourceState.Present)
+                    _resources[r].CurrentState != RHIResourceState.Present)
                 {
-                    _barrierScratch[0] = RhiResourceBarrier.Transition(_resources[r].Handle, _resources[r].CurrentState, RhiResourceState.Present);
+                    _barrierScratch[0] = RHIResourceBarrier.Transition(_resources[r].Handle, _resources[r].CurrentState, RHIResourceState.Present);
                     cmd.ResourceBarrier(_barrierScratch.AsSpan(0, 1));
-                    _resources[r].CurrentState = RhiResourceState.Present;
+                    _resources[r].CurrentState = RHIResourceState.Present;
                     LastFrameBarrierCount++;
                 }
             }
@@ -2136,7 +2136,7 @@ public sealed class RenderGraph : IDisposable
         for (int s = 0; s < _aliasSlotCount; s++)
         {
             AliasSlot slot = _aliasSlots[s];
-            RhiResourceState finalState = _resources[slot.FinalResource].CurrentState;
+            RHIResourceState finalState = _resources[slot.FinalResource].CurrentState;
             for (int r = scopeResourceStart; r < _resourceCount; r++)
             {
                 if (_aliasSlotForResource[r] != s)
@@ -2168,11 +2168,11 @@ public sealed class RenderGraph : IDisposable
         int graphicsPassIndex,
         int scopeResourceStart,
         int viewIndex,
-        ref IRhiCommandList computeCommandList,
-        ref RhiQueueType activeQueue)
+        ref IRHICommandList computeCommandList,
+        ref RHIQueueType activeQueue)
     {
         EnsureParallelWorkers(1);
-        IRhiCommandList graphicsCommandList = _device.AcquireCommandList(RhiQueueType.Graphics);
+        IRHICommandList graphicsCommandList = _device.AcquireCommandList(RHIQueueType.Graphics);
         IRenderPass computePass = _passes[computePassIndex].Pass;
         IRenderPass graphicsPass = _passes[graphicsPassIndex].Pass;
         _parallelCommandLists[0] = computeCommandList;
@@ -2229,15 +2229,15 @@ public sealed class RenderGraph : IDisposable
 
         RecordPassProfile(
             computePass, _parallelStartTimes[0], _parallelEndTimes[0],
-            true, computePassIndex, RhiQueueType.Compute);
+            true, computePassIndex, RHIQueueType.Compute);
         RecordPassProfile(
             graphicsPass, _parallelStartTimes[1], _parallelEndTimes[1],
-            true, graphicsPassIndex, RhiQueueType.Graphics);
+            true, graphicsPassIndex, RHIQueueType.Graphics);
         _parallelPassCount += 2;
         _device.Submit(computeCommandList);
         _device.Submit(graphicsCommandList);
-        computeCommandList = _device.AcquireCommandList(RhiQueueType.Graphics);
-        activeQueue = RhiQueueType.Graphics;
+        computeCommandList = _device.AcquireCommandList(RHIQueueType.Graphics);
+        activeQueue = RHIQueueType.Graphics;
     }
 
     private bool IsResourceReferencedInScope(int resourceIndex, int usageStart, int copyStart)
@@ -2273,7 +2273,7 @@ public sealed class RenderGraph : IDisposable
         }
         _transientPool.Clear();
 
-        foreach (RhiTextureHandle handle in _pendingTransientDestroy)
+        foreach (RHITextureHandle handle in _pendingTransientDestroy)
         {
             if (handle.IsValid && !_releasedTextureHandles.Contains(handle))
             {
@@ -2372,7 +2372,7 @@ public sealed class RenderGraph : IDisposable
                 StartTimestamp = Stopwatch.GetTimestamp();
                 try
                 {
-                    IRhiCommandList commandList = _context!.CommandList;
+                    IRHICommandList commandList = _context!.CommandList;
                     commandList.BeginProfileScope(_pass!.Name);
                     try
                     {
@@ -2408,14 +2408,14 @@ public sealed class RenderGraph : IDisposable
 
     private struct AliasSlot
     {
-        public RhiTextureDesc Desc;
+        public RHITextureDesc Desc;
         public int ViewIndex;
         public int FirstPass;
         public int LastPass;
         public int LastResource;
         public int FinalResource;
-        public RhiTextureHandle Handle;
-        public RhiResourceState InitialState;
+        public RHITextureHandle Handle;
+        public RHIResourceState InitialState;
         public int FirstResource;
         public bool RequiresInitialization;
     }

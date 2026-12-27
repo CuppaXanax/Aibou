@@ -1,5 +1,5 @@
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -26,11 +26,11 @@ public interface ISceneDrawList
     /// <param name="context">Active render graph execution context.</param>
     /// <param name="shadowDepth">Destination shadow depth atlas texture.</param>
     /// <param name="tileSize">Width and height of each cascade tile in texels.</param>
-    void DrawShadowCascades(RenderGraphContext context, RhiTextureHandle shadowDepth, uint tileSize);
+    void DrawShadowCascades(RenderGraphContext context, RHITextureHandle shadowDepth, uint tileSize);
 
     /// <summary>Draws active local spot-light shadow maps into <paramref name="localShadowAtlas"/>.</summary>
     /// <param name="context">Active render graph execution context.</param>
     /// <param name="localShadowAtlas">Destination local shadow atlas texture.</param>
     /// <param name="atlasSize">Full atlas width and height in texels.</param>
-    void DrawLocalShadows(RenderGraphContext context, RhiTextureHandle localShadowAtlas, uint atlasSize);
+    void DrawLocalShadows(RenderGraphContext context, RHITextureHandle localShadowAtlas, uint atlasSize);
 }

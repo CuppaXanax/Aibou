@@ -12,9 +12,9 @@ using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Modules.Lighting;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Shaders;
 using Xunit;
 
@@ -553,7 +553,7 @@ public sealed class GiCompletionContractTests
     public void PathTraceAndResolveShaders_EnforcePhaseSeparatedRaceFreeGpuRadianceCache()
     {
         ShaderCompileRequest traceReq = PathTraceShader.Module.CreateShaderCompileRequest(
-            RhiShaderTarget.Hlsl6_6,
+            RHIShaderTarget.Hlsl6_6,
             PathTraceShader.Entries.PathTraceCS,
             "AibouDynamicTransportCS");
 
@@ -568,7 +568,7 @@ public sealed class GiCompletionContractTests
 
         // Deterministic single-writer resolve pass compiles cleanly to HLSL6.6 and resets claims + clears on edits.
         ShaderCompileRequest resolveReq = RadianceCacheResolveShader.Module.CreateShaderCompileRequest(
-            RhiShaderTarget.Hlsl6_6,
+            RHIShaderTarget.Hlsl6_6,
             RadianceCacheResolveShader.Entries.RadianceCacheResolveCS,
             "AibouRadianceCacheResolveCS");
         Assert.Contains("RadianceCacheResolveCS", resolveReq.Source, StringComparison.Ordinal);
@@ -634,7 +634,7 @@ public sealed class GiCompletionContractTests
         foreach (RendererShaderTier tier in new[] { computeTier, rayTier })
         {
             IReadOnlyList<ShaderCompileRequest> requests =
-                RendererBuiltInShaderRequests.ForRenderer(options, tier, RhiShaderTarget.Hlsl6_6);
+                RendererBuiltInShaderRequests.ForRenderer(options, tier, RHIShaderTarget.Hlsl6_6);
             Assert.Contains(requests, r => r.Name == "AibouDynamicTransportCS");
             Assert.Contains(requests, r => r.Name == "AibouRadianceCacheResolveCS");
             Assert.Contains(requests, r => r.Name == "AibouGiDenoiseCS");
@@ -650,7 +650,7 @@ public sealed class GiCompletionContractTests
 
         // Compile GiDenoiseShader offline to both DXIL SM6.6 (D3D12) and SPIR-V (Vulkan).
         ShaderCompileRequest denoiseRequest = GiDenoiseShader.Module.CreateShaderCompileRequest(
-            RhiShaderTarget.Hlsl6_6, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS");
+            RHIShaderTarget.Hlsl6_6, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS");
         Assert.NotEmpty(d3dCompiler.Compile(denoiseRequest).Bytecode);
         Assert.NotEmpty(vkCompiler.Compile(denoiseRequest).Bytecode);
 
@@ -662,7 +662,7 @@ public sealed class GiCompletionContractTests
                 [define] = "1"
             };
             ShaderCompileRequest ptRequest = PathTraceShader.Module.CreateShaderCompileRequest(
-                RhiShaderTarget.Hlsl6_6, PathTraceShader.Entries.PathTraceCS, "AibouDynamicTransportCS", defs);
+                RHIShaderTarget.Hlsl6_6, PathTraceShader.Entries.PathTraceCS, "AibouDynamicTransportCS", defs);
             Assert.NotEmpty(d3dCompiler.Compile(ptRequest).Bytecode);
             Assert.NotEmpty(vkCompiler.Compile(ptRequest).Bytecode);
         }

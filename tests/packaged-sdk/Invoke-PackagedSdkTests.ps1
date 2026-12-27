@@ -501,8 +501,8 @@ using Aibou.Content;
 using Aibou.Content.Pak;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Aibou.Platform.Web;
 using PackagedSdkReplay;
 
@@ -562,7 +562,7 @@ public static partial class Program
     public static Task Initialize(int width, int height)
     {
         var builder = AibouHostBuilder.Create()
-            .UseWebGpuRhi(options =>
+            .UseWebGpuRHI(options =>
             {
                 options.CanvasElementId = "game";
                 options.InitialWidth = (uint)width;

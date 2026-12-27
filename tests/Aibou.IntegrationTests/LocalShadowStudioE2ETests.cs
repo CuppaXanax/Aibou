@@ -4,9 +4,9 @@ using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -239,7 +239,7 @@ public sealed class LocalShadowStudioE2ETests(ITestOutputHelper output)
         AibouHostBuilder builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
         {
-            builder.UseD3D12Rhi(options =>
+            builder.UseD3D12RHI(options =>
             {
                 options.InitialWidth = Size;
                 options.InitialHeight = Size;
@@ -247,7 +247,7 @@ public sealed class LocalShadowStudioE2ETests(ITestOutputHelper output)
         }
         else if (backend == "vulkan")
         {
-            builder.UseVulkanRhi(options =>
+            builder.UseVulkanRHI(options =>
             {
                 options.InitialWidth = Size;
                 options.InitialHeight = Size;

@@ -9,7 +9,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders.Modules.Lighting;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Dispatch;
 
@@ -41,7 +41,7 @@ internal sealed class FrameObjectUploader : IDisposable
     private const byte StageFlagEyesOverlay = 1 << 5;
 
     private readonly RendererSubsystem _renderer;
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly int _frameCbCapacity;
     private bool _simplePoints;
     internal bool HasOnlySimplePointLights => _simplePoints;
@@ -67,20 +67,20 @@ internal sealed class FrameObjectUploader : IDisposable
     private byte _sceneStageFlagsMask;
     private bool _hasPotentialGpuVisibilityDraws;
 
-    private readonly RhiBufferHandle[] _frameCbSlots = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
-    private readonly RhiBufferHandle[] _lightingCbSlots = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RHIBufferHandle[] _frameCbSlots = new RHIBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RHIBufferHandle[] _lightingCbSlots = new RHIBufferHandle[RendererResourceSet.FrameSlotCount];
     private int _objectRecordCount;
-    private readonly RhiBufferHandle[] _objectBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
-    private RhiTextureHandle _bakedLightmapTexture;
+    private readonly RHIBufferHandle[] _objectBuffers = new RHIBufferHandle[RendererResourceSet.FrameSlotCount];
+    private RHITextureHandle _bakedLightmapTexture;
     private Baking.BakedLightmap? _uploadedBakedLightmap;
     private int _uploadedBakedLightmapWidth;
     private int _uploadedBakedLightmapHeight;
     private Half[] _bakedLightmapUploadScratch = [];
-    private readonly RhiBufferHandle[] _localLightBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
-    private readonly RhiBufferHandle[] _localShadowBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
-    private RhiBufferHandle _clusterAabbsBuffer;
-    private RhiBufferHandle _lightGridBuffer;
-    private RhiBufferHandle _clusterLightIndexBuffer;
+    private readonly RHIBufferHandle[] _localLightBuffers = new RHIBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RHIBufferHandle[] _localShadowBuffers = new RHIBufferHandle[RendererResourceSet.FrameSlotCount];
+    private RHIBufferHandle _clusterAabbsBuffer;
+    private RHIBufferHandle _lightGridBuffer;
+    private RHIBufferHandle _clusterLightIndexBuffer;
 
     private int _frameViewCursor;
     private int _currentFrameSlot;
@@ -95,16 +95,16 @@ internal sealed class FrameObjectUploader : IDisposable
     internal bool HasStagedOutline => (_sceneStageFlagsMask & StageFlagOutline) != 0;
     internal bool HasStagedEyesOverlay => (_sceneStageFlagsMask & StageFlagEyesOverlay) != 0;
     internal bool HasPotentialGpuVisibilityDraws => _hasPotentialGpuVisibilityDraws;
-    internal RhiBufferHandle CurrentFrameCb => _frameCbSlots[_currentFrameSlot];
-    internal RhiBufferHandle LightingConstantBuffer => _lightingCbSlots[_currentFrameSlot];
+    internal RHIBufferHandle CurrentFrameCb => _frameCbSlots[_currentFrameSlot];
+    internal RHIBufferHandle LightingConstantBuffer => _lightingCbSlots[_currentFrameSlot];
     internal ulong LightingConstantBufferOffset => _currentViewIndex >= 0
         ? (ulong)(_currentViewIndex + 1) * LightingCbStride
         : 0;
-    internal RhiBufferHandle CurrentObjectBuffer => _objectBuffers[_currentFrameSlot];
-    internal RhiBufferHandle CurrentLocalLightsBuffer => _localLightBuffers[_currentFrameSlot];
-    internal RhiBufferHandle ClusterAabbsBuffer => _clusterAabbsBuffer;
-    internal RhiBufferHandle LightGridBuffer => _lightGridBuffer;
-    internal RhiBufferHandle ClusterLightIndexBuffer => _clusterLightIndexBuffer;
+    internal RHIBufferHandle CurrentObjectBuffer => _objectBuffers[_currentFrameSlot];
+    internal RHIBufferHandle CurrentLocalLightsBuffer => _localLightBuffers[_currentFrameSlot];
+    internal RHIBufferHandle ClusterAabbsBuffer => _clusterAabbsBuffer;
+    internal RHIBufferHandle LightGridBuffer => _lightGridBuffer;
+    internal RHIBufferHandle ClusterLightIndexBuffer => _clusterLightIndexBuffer;
 
     private ulong _raySurfaceFrame = ulong.MaxValue;
     private int _raySurfaceView;
@@ -116,7 +116,7 @@ internal sealed class FrameObjectUploader : IDisposable
 
     internal FrameObjectUploader(
         RendererSubsystem renderer,
-        IRhiDevice device,
+        IRHIDevice device,
         RendererOptions options,
         RenderScene scene,
         IContentManager? content,
@@ -156,38 +156,38 @@ internal sealed class FrameObjectUploader : IDisposable
 
         for (int i = 0; i < _objectBuffers.Length; i++)
         {
-            _frameCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
+            _frameCbSlots[i] = _device.CreateBuffer(new RHIBufferDesc(
                 FrameCbStride * (ulong)_frameCbCapacity,
-                RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"FrameCB_{i}"));
-            _lightingCbSlots[i] = _device.CreateBuffer(new RhiBufferDesc(
-                LightingCbStride * (ScreenViewCollection.MaxViews + 1), RhiBufferUsage.Constant, RhiHeapType.Upload, DebugName: $"LightingCB_{i}"));
+                RHIBufferUsage.Constant, RHIHeapType.Upload, DebugName: $"FrameCB_{i}"));
+            _lightingCbSlots[i] = _device.CreateBuffer(new RHIBufferDesc(
+                LightingCbStride * (ScreenViewCollection.MaxViews + 1), RHIBufferUsage.Constant, RHIHeapType.Upload, DebugName: $"LightingCB_{i}"));
             EnsureObjectBuffer(i, _objectDataStaging.Length);
-            _localLightBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
-                localLightBytes, RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
+            _localLightBuffers[i] = _device.CreateBuffer(new RHIBufferDesc(
+                localLightBytes, RHIBufferUsage.ShaderResource, RHIHeapType.Upload,
                 StructureStrideBytes: localLightStride, DebugName: $"LocalLights_{i}"));
-            _localShadowBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
-                localShadowBytes, RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
+            _localShadowBuffers[i] = _device.CreateBuffer(new RHIBufferDesc(
+                localShadowBytes, RHIBufferUsage.ShaderResource, RHIHeapType.Upload,
                 StructureStrideBytes: localShadowStride, DebugName: $"LocalShadowData_{i}"));
         }
 
         if (_renderer.EffectiveCapabilities.ShaderModelMajor >= 6)
         {
-            _clusterAabbsBuffer = _device.CreateBuffer(new RhiBufferDesc(
+            _clusterAabbsBuffer = _device.CreateBuffer(new RHIBufferDesc(
                 (ulong)ClusterMath.TotalClusters * 32UL,
-                RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource,
-                RhiHeapType.Default,
+                RHIBufferUsage.UnorderedAccess | RHIBufferUsage.ShaderResource,
+                RHIHeapType.Default,
                 StructureStrideBytes: 32u,
                 DebugName: "ClusterAabbs"));
-            _lightGridBuffer = _device.CreateBuffer(new RhiBufferDesc(
+            _lightGridBuffer = _device.CreateBuffer(new RHIBufferDesc(
                 (ulong)ClusterMath.TotalClusters * 8UL,
-                RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource,
-                RhiHeapType.Default,
+                RHIBufferUsage.UnorderedAccess | RHIBufferUsage.ShaderResource,
+                RHIHeapType.Default,
                 StructureStrideBytes: 8u,
                 DebugName: "LightGrid"));
-            _clusterLightIndexBuffer = _device.CreateBuffer(new RhiBufferDesc(
+            _clusterLightIndexBuffer = _device.CreateBuffer(new RHIBufferDesc(
                 ClusterMath.PackedClusterLightIndexBufferBytes,
-                RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource,
-                RhiHeapType.Default,
+                RHIBufferUsage.UnorderedAccess | RHIBufferUsage.ShaderResource,
+                RHIHeapType.Default,
                 StructureStrideBytes: 4u,
                 DebugName: "ClusterLightIndices"));
         }
@@ -242,8 +242,8 @@ internal sealed class FrameObjectUploader : IDisposable
         }
 
         uint stride = (uint)Unsafe.SizeOf<ObjectDataBlock>();
-        var buffer = _device.CreateBuffer(new RhiBufferDesc(
-            (ulong)_objectDataStaging.Length * stride, RhiBufferUsage.ShaderResource, RhiHeapType.Upload,
+        var buffer = _device.CreateBuffer(new RHIBufferDesc(
+            (ulong)_objectDataStaging.Length * stride, RHIBufferUsage.ShaderResource, RHIHeapType.Upload,
             StructureStrideBytes: stride, DebugName: $"ObjectData_{slot}"));
         if (_objectBuffers[slot].IsValid)
         {
@@ -320,7 +320,7 @@ internal sealed class FrameObjectUploader : IDisposable
     {
         EnsureLocalShadowSlotBudgetUnchanged();
         int slot = _currentFrameSlot;
-        RhiBufferHandle profileBuffer = _lightProfiles.PrepareFrame(
+        RHIBufferHandle profileBuffer = _lightProfiles.PrepareFrame(
             slot,
             _scene,
             LightingBuilder.LocalLightStaging.AsSpan(0, LightingBuilder.LocalLightCount));
@@ -493,7 +493,7 @@ internal sealed class FrameObjectUploader : IDisposable
             }
 
             // Group 0 = unskinned opaque, Group 1 = skinned/morphed opaque (both auto-instanced by Mesh+Material), Group 2 = transparent
-            bool isOpaque = inst.DrawDomain == default && (matInst is null || matInst.RenderState.BlendMode == RhiBlendMode.Opaque);
+            bool isOpaque = inst.DrawDomain == default && (matInst is null || matInst.RenderState.BlendMode == RHIBlendMode.Opaque);
             byte batchGroup = !isOpaque
                 ? (byte)2
                 : (!inst.Deformation.IsValid && mesh.MorphTargets.Length == 0 ? (byte)0 : (byte)1);
@@ -810,7 +810,7 @@ internal sealed class FrameObjectUploader : IDisposable
 
     internal FrameConstantBlock BuildViewConstants(
         in Matrix4x4 viewProj, in Matrix4x4 prevViewProj, in Matrix4x4 lightViewProj,
-        Vector3 cameraPos, in DirectionalLight sun, Vector4 localLightCounts, RhiViewport viewport,
+        Vector3 cameraPos, in DirectionalLight sun, Vector4 localLightCounts, RHIViewport viewport,
         uint renderWidth, uint renderHeight)
     {
         var timeSample = new FrameTimeSample(
@@ -999,11 +999,11 @@ internal sealed class FrameObjectUploader : IDisposable
         return cbOffset;
     }
 
-    internal RhiTextureHandle EnsureBakedLightmapTexture(Baking.BakedLightmap? lightmap)
+    internal RHITextureHandle EnsureBakedLightmapTexture(Baking.BakedLightmap? lightmap)
     {
         if (lightmap is null)
         {
-            return RhiTextureHandle.Invalid;
+            return RHITextureHandle.Invalid;
         }
 
         bool needsRecreate = !_bakedLightmapTexture.IsValid
@@ -1021,11 +1021,11 @@ internal sealed class FrameObjectUploader : IDisposable
                 _device.DestroyTexture(_bakedLightmapTexture);
             }
 
-            _bakedLightmapTexture = _device.CreateTexture(new RhiTextureDesc(
+            _bakedLightmapTexture = _device.CreateTexture(new RHITextureDesc(
                 (uint)lightmap.Width,
                 (uint)lightmap.Height,
-                RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.ShaderResource,
+                RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.ShaderResource,
                 DebugName: "BakedLightmap"));
             _uploadedBakedLightmapWidth = lightmap.Width;
             _uploadedBakedLightmapHeight = lightmap.Height;
@@ -1047,10 +1047,10 @@ internal sealed class FrameObjectUploader : IDisposable
         return _bakedLightmapTexture;
     }
 
-    internal void BindMainLightingResources(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi,
-        RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default,
-        RhiTextureHandle sceneDepthNoHair = default, RhiTextureHandle localShadowAtlas = default,
-        RhiTextureHandle bakedLightmap = default)
+    internal void BindMainLightingResources(IRHICommandList cmd, RHITextureHandle shadow, RHITextureHandle ibl, RHITextureHandle gi,
+        RHITextureHandle sceneDepthCopy = default, RHITextureHandle hairShadowMask = default,
+        RHITextureHandle sceneDepthNoHair = default, RHITextureHandle localShadowAtlas = default,
+        RHITextureHandle bakedLightmap = default)
     {
         LightingBlock.TexIndices = new UInt4(
             shadow.IsValid ? _device.GetBindlessIndex(shadow).Index : uint.MaxValue,
@@ -1071,10 +1071,10 @@ internal sealed class FrameObjectUploader : IDisposable
         BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair, localShadowAtlas, bakedLightmap);
     }
 
-    internal void BindMainLightingTextures(IRhiCommandList cmd, RhiTextureHandle shadow, RhiTextureHandle ibl, RhiTextureHandle gi,
-        RhiTextureHandle sceneDepthCopy = default, RhiTextureHandle hairShadowMask = default,
-        RhiTextureHandle sceneDepthNoHair = default, RhiTextureHandle localShadowAtlas = default,
-        RhiTextureHandle bakedLightmap = default)
+    internal void BindMainLightingTextures(IRHICommandList cmd, RHITextureHandle shadow, RHITextureHandle ibl, RHITextureHandle gi,
+        RHITextureHandle sceneDepthCopy = default, RHITextureHandle hairShadowMask = default,
+        RHITextureHandle sceneDepthNoHair = default, RHITextureHandle localShadowAtlas = default,
+        RHITextureHandle bakedLightmap = default)
     {
         cmd.SetConstantBuffer(RootSlots.LightingCb, _lightingCbSlots[_currentFrameSlot], LightingConstantBufferOffset);
         if (shadow.IsValid)
@@ -1177,7 +1177,7 @@ internal sealed class FrameObjectUploader : IDisposable
         if (_bakedLightmapTexture.IsValid)
         {
             _device.DestroyTexture(_bakedLightmapTexture);
-            _bakedLightmapTexture = RhiTextureHandle.Invalid;
+            _bakedLightmapTexture = RHITextureHandle.Invalid;
             _uploadedBakedLightmap = null;
         }
 

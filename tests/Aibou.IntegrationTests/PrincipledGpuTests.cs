@@ -5,7 +5,7 @@ using Aibou.Core.Hosting;
 using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -48,7 +48,7 @@ public sealed class PrincipledGpuTests(ITestOutputHelper output)
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
-        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
         PrismGpuFixture.ConfigurePhysicalImaging(renderer);
         PrismGpuFixture.ConfigureCamera(renderer, CellSize, CellSize, distance: 4.6f);
         Vector3 key = Vector3.Normalize(new Vector3(-0.65f, -0.4f, -1f));
@@ -131,7 +131,7 @@ public sealed class PrincipledGpuTests(ITestOutputHelper output)
             new GameTestFrameCapture(CellSize * 3, CellSize * 2, pixels)
                 .SavePng(Path.Combine(directory, $"physical-materials-{backend}.png"));
         }
-        if (device is Aibou.Rhi.Vulkan.VulkanRhiDevice vulkan)
+        if (device is Aibou.RHI.Vulkan.VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }
@@ -152,7 +152,7 @@ public sealed class PrincipledGpuTests(ITestOutputHelper output)
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
-        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
         PrismGpuFixture.ConfigureCamera(renderer, (uint)Width, (uint)Height, distance: 4.6f);
         PrismGpuFixture.ConfigurePhysicalImaging(renderer);
         Vector3 key = Vector3.Normalize(new Vector3(-0.65f, -0.4f, -1f));
@@ -244,7 +244,7 @@ public sealed class PrincipledGpuTests(ITestOutputHelper output)
                     $"{backend} mode {mode} ({ModeNames[mode]}) did not change the captured HDR response.");
             }
 
-            if (device is Aibou.Rhi.Vulkan.VulkanRhiDevice vulkan)
+            if (device is Aibou.RHI.Vulkan.VulkanRHIDevice vulkan)
             {
                 Assert.Equal(0, vulkan.ValidationErrorCount);
             }

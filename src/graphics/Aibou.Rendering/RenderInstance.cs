@@ -4,7 +4,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Rendering.Materials;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering;
 

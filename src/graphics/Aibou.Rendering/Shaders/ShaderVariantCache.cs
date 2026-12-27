@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Shaders;
 
@@ -36,8 +36,8 @@ public sealed class ShaderVariantCache
     private readonly ShaderPreprocessor _preprocessor;
     private readonly IShaderSourceProvider _sourceProvider;
     private readonly Func<ushort, ShaderAsset?> _assetLookup;
-    private readonly RhiShaderTarget _target;
-    private readonly IRhiDevice? _device;
+    private readonly RHIShaderTarget _target;
+    private readonly IRHIDevice? _device;
     private readonly bool _useWgsl;
     private readonly Dictionary<ShaderVariantKey, byte[]> _cache = new();
     private readonly Dictionary<ShaderVariantKey, HashSet<string>> _dependencies = new();
@@ -52,7 +52,7 @@ public sealed class ShaderVariantCache
         ShaderPreprocessor preprocessor,
         IShaderSourceProvider sourceProvider,
         Func<ushort, ShaderAsset?> assetLookup,
-        IRhiDevice device)
+        IRHIDevice device)
         : this(compiler, preprocessor, sourceProvider, assetLookup, device.ShaderTarget)
     {
         _device = device;
@@ -66,7 +66,7 @@ public sealed class ShaderVariantCache
         ShaderPreprocessor preprocessor,
         IShaderSourceProvider sourceProvider,
         Func<ushort, ShaderAsset?> assetLookup,
-        RhiShaderTarget target)
+        RHIShaderTarget target)
     {
         _compiler = compiler ?? throw new ArgumentNullException(nameof(compiler));
         _preprocessor = preprocessor ?? throw new ArgumentNullException(nameof(preprocessor));
@@ -434,7 +434,7 @@ public sealed class ShaderVariantCache
     /// <summary>
     /// Builds the set of preprocessor macro names active for the given <paramref name="permutation"/>.
     /// </summary>
-    public static HashSet<string> BuildDefineSet(in ShaderPermutationKey permutation, RhiShaderTarget target)
+    public static HashSet<string> BuildDefineSet(in ShaderPermutationKey permutation, RHIShaderTarget target)
     {
         var set = new HashSet<string>(StringComparer.Ordinal);
         if (target.IsWgsl)

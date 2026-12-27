@@ -7,8 +7,8 @@ using Aibou.Rendering.Authoring;
 using Aibou.Rendering.Dynamic;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.Vulkan;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -49,10 +49,10 @@ public sealed class DynamicLightingMaterialGpuTests(ITestOutputHelper output)
             Palette = new([new Vector4(1, 0, 0, 1)]),
             Weathering = 0.75f
         };
-        using var block = MaterialWriter.Upload(renderer.RhiDevice!, p);
+        using var block = MaterialWriter.Upload(renderer.RHIDevice!, p);
         Assert.Equal(WeatheredMetal.GpuSizeInBytes, block.Bytes.Length);
         Assert.True(WeatheredMetal.WeatheringOffset >= 64);
-        VerifyBlock(host, renderer.RhiDevice!, block);
+        VerifyBlock(host, renderer.RHIDevice!, block);
 
         var parent = Material.Create("Steel", p)
             .Layer(static (parameters, input) => new Surface(parameters.Palette.Data[0]),
@@ -93,29 +93,29 @@ public sealed class DynamicLightingMaterialGpuTests(ITestOutputHelper output)
         }
     }
 
-    private static void VerifyBlock(IAibouHost host, IRhiDevice device, MaterialWriter block)
+    private static void VerifyBlock(IAibouHost host, IRHIDevice device, MaterialWriter block)
     {
         var compiled = MaterialBlockShader.Module.CompileShader(device, host.Services, MaterialBlockShader.Entries.MaterialCS);
-        var pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        var pipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
         {
             ComputeShaderBytecode = compiled.Bytecode, EntryPoint = "MaterialCS", RootConstant32BitCount = 8
         });
-        var target = RhiTextureHandle.Invalid;
+        var target = RHITextureHandle.Invalid;
         try
         {
-            target = device.CreateTexture(new RhiTextureDesc(1, 1, RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.UnorderedAccess | RhiTextureUsage.CopySrc));
+            target = device.CreateTexture(new RHITextureDesc(1, 1, RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.UnorderedAccess | RHITextureUsage.CopySrc));
             device.BeginFrame();
             try
             {
                 var cmd = device.AcquireCommandList();
-                cmd.ResourceBarrier([RhiResourceBarrier.Transition(target, RhiResourceState.Common, RhiResourceState.UnorderedAccess)]);
+                cmd.ResourceBarrier([RHIResourceBarrier.Transition(target, RHIResourceState.Common, RHIResourceState.UnorderedAccess)]);
                 cmd.SetPipeline(pipeline);
                 cmd.SetRootConstants(0, [block.Index, device.GetBindlessUavIndex(target).Index,
                     WeatheredMetal.AlbedoOffset, WeatheredMetal.RustMaskOffset, WeatheredMetal.SamplerOffset,
                     WeatheredMetal.PaletteOffset, WeatheredMetal.WeatheringOffset, 0]);
                 cmd.Dispatch(1, 1, 1);
-                cmd.ResourceBarrier([RhiResourceBarrier.Transition(target, RhiResourceState.UnorderedAccess, RhiResourceState.Common)]);
+                cmd.ResourceBarrier([RHIResourceBarrier.Transition(target, RHIResourceState.UnorderedAccess, RHIResourceState.Common)]);
                 device.Submit(cmd);
             }
             finally
@@ -230,7 +230,7 @@ public sealed class DynamicLightingMaterialGpuTests(ITestOutputHelper output)
         host.RunFrames(1);
         Assert.Equal(0, lighting.Diagnostics.ApproximateInstanceCount);
         Assert.Equal(1u, lighting.Diagnostics.GpuHistoryFrames);
-        if (renderer.RhiDevice is VulkanRhiDevice vulkan)
+        if (renderer.RHIDevice is VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }

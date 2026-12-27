@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.RenderGraph;
 
@@ -15,7 +15,7 @@ public readonly struct RenderPassProfileEntry
     public int ViewIndex { get; }
 
     /// <summary>Gets the command queue that recorded the pass.</summary>
-    public RhiQueueType Queue { get; }
+    public RHIQueueType Queue { get; }
 
     /// <summary>Gets the CPU start in milliseconds relative to the frame start.</summary>
     public double CpuStartMs { get; }
@@ -34,7 +34,7 @@ public readonly struct RenderPassProfileEntry
 
     /// <summary>Creates a render pass profile entry.</summary>
     public RenderPassProfileEntry(string passName, double cpuStartMs, double cpuDurationMs, double gpuStartMs, double gpuDurationMs)
-        : this(passName, cpuStartMs, cpuDurationMs, gpuStartMs, gpuDurationMs, -1, -1, RhiQueueType.Graphics, gpuDurationMs > 0 || gpuStartMs > 0)
+        : this(passName, cpuStartMs, cpuDurationMs, gpuStartMs, gpuDurationMs, -1, -1, RHIQueueType.Graphics, gpuDurationMs > 0 || gpuStartMs > 0)
     {
     }
 
@@ -46,7 +46,7 @@ public readonly struct RenderPassProfileEntry
         double gpuDurationMs,
         int passIndex,
         int viewIndex,
-        RhiQueueType queue,
+        RHIQueueType queue,
         bool hasGpuTiming)
     {
         PassName = passName;

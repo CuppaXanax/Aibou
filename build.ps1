@@ -319,7 +319,7 @@ function Invoke-Rehearse {
 }
 
 function Invoke-LinuxBuild {
-    Invoke-Native 'dotnet' @('build', 'src/graphics/Aibou.Rhi.Vulkan/Aibou.Rhi.Vulkan.csproj', '-c', 'Release')
+    Invoke-Native 'dotnet' @('build', 'src/graphics/Aibou.RHI.Vulkan/Aibou.RHI.Vulkan.csproj', '-c', 'Release')
     Invoke-Native 'dotnet' @('build', 'src/platforms/Aibou.Platform.Linux/Aibou.Platform.Linux.csproj', '-c', 'Release')
     Invoke-Native 'dotnet' @('build', 'src/audio/Aibou.Audio.Sdl3/Aibou.Audio.Sdl3.csproj', '-c', 'Release')
 }

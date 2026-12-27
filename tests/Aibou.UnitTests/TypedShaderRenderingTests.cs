@@ -1,8 +1,8 @@
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Xunit;
@@ -15,9 +15,9 @@ public sealed class TypedShaderRenderingTests
     public void BuiltInLightingPrograms_ResolveSharedVertexThroughDeclaredTypedPairs()
     {
         IReadOnlyList<ShaderCompileRequest> sky = BuiltInShaders.Lighting.CreateGraphicsProgramRequests(
-            RhiShaderTarget.Hlsl6_6, BuiltInShaders.LightingPrograms.Sky);
+            RHIShaderTarget.Hlsl6_6, BuiltInShaders.LightingPrograms.Sky);
         IReadOnlyList<ShaderCompileRequest> gtao = BuiltInShaders.Lighting.CreateGraphicsProgramRequests(
-            RhiShaderTarget.Hlsl6_6, BuiltInShaders.LightingPrograms.Gtao);
+            RHIShaderTarget.Hlsl6_6, BuiltInShaders.LightingPrograms.Gtao);
 
         Assert.Equal(["LightingVS", "SkyPS"], sky.Select(static request => request.EntryPoint));
         Assert.Equal(["LightingVS", "GtaoPS"], gtao.Select(static request => request.EntryPoint));
@@ -27,7 +27,7 @@ public sealed class TypedShaderRenderingTests
     [Fact]
     public void CompileGraphicsProgram_UsesTypedCompositionAndCreatesPipeline()
     {
-        using WebGpuRhiDevice device = CreateDevice();
+        using WebGpuRHIDevice device = CreateDevice();
         (GeneratedShaderModule module, ShaderProgramReference program) = CreateTypedModule();
         var compiler = new RecordingCompiler();
 
@@ -38,16 +38,16 @@ public sealed class TypedShaderRenderingTests
         Assert.Equal(["VertexMain", "PixelMain"], compiler.Requests.Select(static request => request.EntryPoint));
         Assert.All(compiler.Requests, static request => Assert.Equal("wgsl", request.TargetProfile));
 
-        RhiPipelineHandle pipeline = ShaderPipelineFactory.CreateGraphics(
+        RHIPipelineHandle pipeline = ShaderPipelineFactory.CreateGraphics(
             device,
             compiler,
             module,
             program,
             desc => desc with
             {
-                ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm],
-                DepthMode = RhiDepthMode.Disabled,
-                CullMode = RhiCullMode.None
+                ColorTargetFormats = [RHIFormat.R8G8B8A8_UNorm],
+                DepthMode = RHIDepthMode.Disabled,
+                CullMode = RHICullMode.None
             });
         Assert.True(pipeline.IsValid);
         device.DestroyPipeline(pipeline);
@@ -56,7 +56,7 @@ public sealed class TypedShaderRenderingTests
     [Fact]
     public void TypedProgramAndEntryReferences_RejectForeignContractsAndInvalidStages()
     {
-        using WebGpuRhiDevice device = CreateDevice();
+        using WebGpuRHIDevice device = CreateDevice();
         (GeneratedShaderModule module, ShaderProgramReference program) = CreateTypedModule();
         Guid pixelId = Guid.Parse(Assert.Single(module.Contract!.Entries, entry => entry.Stage == ShaderContractStage.Pixel).AssetId);
 
@@ -146,13 +146,13 @@ public sealed class TypedShaderRenderingTests
         var unused = new ShaderResourceDescriptor(Guid.NewGuid().ToString("D"), "Other", ShaderResourceKind.Texture,
             ShaderResourceAccess.ReadOnly, "Float4", binding: 2);
         var (module, program) = CreateTypedModule([shared, texture, unused], [shared.AssetId], [shared.AssetId, texture.AssetId]);
-        RhiShaderLayout layout = module.CreateShaderLayout(program);
+        RHIShaderLayout layout = module.CreateShaderLayout(program);
 
         Assert.Equal(2, layout.Bindings.Count);
-        Assert.Equal(new RhiShaderBinding(1, 4, RhiBindingKind.UniformBuffer, RhiBindingVisibility.AllGraphics,
+        Assert.Equal(new RHIShaderBinding(1, 4, RHIBindingKind.UniformBuffer, RHIBindingVisibility.AllGraphics,
             Register: 0, Space: 2, ByteSize: 160), layout.GetBinding(1, 4));
-        Assert.Equal(RhiBindingVisibility.Fragment, layout.GetBinding(0, 2).Visibility);
-        Assert.Equal(RhiBindingSampleType.Float, layout.ToBindGroupLayout()[0].SampleType);
+        Assert.Equal(RHIBindingVisibility.Fragment, layout.GetBinding(0, 2).Visibility);
+        Assert.Equal(RHIBindingSampleType.Float, layout.ToBindGroupLayout()[0].SampleType);
     }
 
     [Fact]
@@ -162,8 +162,8 @@ public sealed class TypedShaderRenderingTests
             ShaderResourceAccess.ReadWrite, "Float4", format: "rgba16float");
         var (module, program) = CreateTypedModule([image], [], [image.AssetId]);
         var binding = Assert.Single(module.CreateShaderLayout(program).Bindings);
-        Assert.Equal(RhiBindingKind.StorageTexture2D, binding.Kind);
-        Assert.Equal(RhiFormat.R16G16B16A16_Float, binding.StorageFormat);
+        Assert.Equal(RHIBindingKind.StorageTexture2D, binding.Kind);
+        Assert.Equal(RHIFormat.R16G16B16A16_Float, binding.StorageFormat);
         Assert.True(binding.StorageReadWrite);
     }
 
@@ -184,14 +184,14 @@ public sealed class TypedShaderRenderingTests
     [Fact]
     public void Layout_RejectsLogicalAndNativeAliasesBeforePipelineCreation()
     {
-        var texture = new RhiShaderBinding(0, 1, RhiBindingKind.Texture2D, RhiBindingVisibility.Fragment);
-        Assert.Throws<ArgumentException>(() => new RhiShaderLayout(texture, texture with { Register = 1 }));
-        Assert.Throws<ArgumentException>(() => new RhiShaderLayout(texture,
-            texture with { Group = 1, Kind = RhiBindingKind.ReadOnlyStorageBuffer }));
-        Assert.Throws<ArgumentException>(() => new RhiShaderLayout(texture with { HasDynamicOffset = true }));
-        Assert.Throws<ArgumentException>(() => new RhiShaderLayout(texture with { SamplerType = RhiBindingSamplerType.Filtering }));
-        Assert.Throws<ArgumentException>(() => new RhiShaderLayout(texture with { Visibility = RhiBindingVisibility.None }));
-        Assert.Throws<ArgumentException>(() => new RhiShaderLayout(texture with { Kind = RhiBindingKind.UniformBuffer, ByteSize = 7 }));
+        var texture = new RHIShaderBinding(0, 1, RHIBindingKind.Texture2D, RHIBindingVisibility.Fragment);
+        Assert.Throws<ArgumentException>(() => new RHIShaderLayout(texture, texture with { Register = 1 }));
+        Assert.Throws<ArgumentException>(() => new RHIShaderLayout(texture,
+            texture with { Group = 1, Kind = RHIBindingKind.ReadOnlyStorageBuffer }));
+        Assert.Throws<ArgumentException>(() => new RHIShaderLayout(texture with { HasDynamicOffset = true }));
+        Assert.Throws<ArgumentException>(() => new RHIShaderLayout(texture with { SamplerType = RHIBindingSamplerType.Filtering }));
+        Assert.Throws<ArgumentException>(() => new RHIShaderLayout(texture with { Visibility = RHIBindingVisibility.None }));
+        Assert.Throws<ArgumentException>(() => new RHIShaderLayout(texture with { Kind = RHIBindingKind.UniformBuffer, ByteSize = 7 }));
     }
 
     private static (GeneratedShaderModule Module, ShaderProgramReference Program) CreateTypedModule(
@@ -237,8 +237,8 @@ public sealed class TypedShaderRenderingTests
         return (module, new ShaderProgramReference(contractId, programId));
     }
 
-    private static WebGpuRhiDevice CreateDevice() =>
-        new(new WebGpuRhiOptions
+    private static WebGpuRHIDevice CreateDevice() =>
+        new(new WebGpuRHIOptions
         {
             InitialWidth = 32,
             InitialHeight = 32,

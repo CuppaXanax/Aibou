@@ -4,8 +4,8 @@ using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.UnitTests;
 using Xunit;
 
@@ -20,11 +20,11 @@ public sealed class LightingGiE2ETests
     private static IAibouHost CreateWarpHost(Action<RendererOptions>? configure = null)
     {
         return AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = Size;
                 o.InitialHeight = Size;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
@@ -39,7 +39,7 @@ public sealed class LightingGiE2ETests
 
     private static byte[] ReadBackbuffer(IAibouHost host, out uint w, out uint h)
     {
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         byte[] rgba = new byte[renderer.Options.Width * renderer.Options.Height * 4];
         Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out w, out h));

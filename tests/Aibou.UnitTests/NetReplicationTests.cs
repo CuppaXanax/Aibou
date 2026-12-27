@@ -860,7 +860,7 @@ public sealed class NetReplicationTests
             .ToArray();
 
         Assert.DoesNotContain("Aibou.Rendering", netRefs);
-        Assert.DoesNotContain("Aibou.Rhi", netRefs);
+        Assert.DoesNotContain("Aibou.RHI", netRefs);
         Assert.DoesNotContain("Aibou.Platform", netRefs);
         Assert.DoesNotContain("Aibou.Platform.Windows", netRefs);
         Assert.DoesNotContain("Aibou.Platform.Web", netRefs);

@@ -1,14 +1,14 @@
 using System.Numerics;
 using Aibou.Content.Assets;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Reference;
 
 /// <summary>Resolves material textures to bindless indices, sharing the renderer's uploads where they exist.</summary>
 /// <param name="device">The device that owns the textures.</param>
-internal sealed class PathTextureSet(IRhiDevice device) : IDisposable
+internal sealed class PathTextureSet(IRHIDevice device) : IDisposable
 {
-    private readonly Dictionary<PathTexture, (RhiTextureHandle Handle, ulong Bytes)> _owned = [];
+    private readonly Dictionary<PathTexture, (RHITextureHandle Handle, ulong Bytes)> _owned = [];
 
     /// <summary>Gets the size of textures that no renderer upload provided.</summary>
     internal ulong ResidentBytes { get; private set; }
@@ -40,7 +40,7 @@ internal sealed class PathTextureSet(IRhiDevice device) : IDisposable
         }
         foreach (PathTexture texture in _owned.Keys.Where(texture => !used.Contains(texture)).ToArray())
         {
-            (RhiTextureHandle handle, ulong bytes) = _owned[texture];
+            (RHITextureHandle handle, ulong bytes) = _owned[texture];
             _owned.Remove(texture);
             ResidentBytes -= bytes;
             device.DestroyTexture(handle);
@@ -62,7 +62,7 @@ internal sealed class PathTextureSet(IRhiDevice device) : IDisposable
             return 0f;
         }
 
-        RhiTextureHandle handle = RhiTextureHandle.Invalid;
+        RHITextureHandle handle = RHITextureHandle.Invalid;
         if (uploader is not null && texture.Handle.IsValid)
         {
             handle = uploader.EnsureTextureUploaded(texture.Handle, colorTexture: colorTexture);
@@ -74,7 +74,7 @@ internal sealed class PathTextureSet(IRhiDevice device) : IDisposable
         return device.GetBindlessIndex(handle).Index + 1f;
     }
 
-    private RhiTextureHandle Upload(PathTexture texture)
+    private RHITextureHandle Upload(PathTexture texture)
     {
         if (_owned.TryGetValue(texture, out var existing))
         {
@@ -83,11 +83,11 @@ internal sealed class PathTextureSet(IRhiDevice device) : IDisposable
 
         AibouTexture source = texture.Source;
         byte[] pixels = source.MipLevels.Length > 0 ? source.MipLevels[0].Data : source.RgbaPixels;
-        RhiTextureHandle handle = device.CreateTexture(new RhiTextureDesc(
+        RHITextureHandle handle = device.CreateTexture(new RHITextureDesc(
             source.Width,
             source.Height,
-            GpuResourceUploader.ToRhiFormat(source.Format),
-            RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
+            GpuResourceUploader.ToRHIFormat(source.Format),
+            RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst,
             MipLevels: 1,
             DebugName: source.Name));
         _owned.Add(texture, (handle, (ulong)pixels.Length));
@@ -105,7 +105,7 @@ internal sealed class PathTextureSet(IRhiDevice device) : IDisposable
 
     public void Dispose()
     {
-        foreach ((RhiTextureHandle handle, _) in _owned.Values)
+        foreach ((RHITextureHandle handle, _) in _owned.Values)
         {
             device.DestroyTexture(handle);
         }

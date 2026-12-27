@@ -67,14 +67,14 @@ public sealed class AibouAnalyzersTests
             {
                 public class AibouShaderAttribute : System.Attribute { }
             }
-            namespace Aibou.Vfx
+            namespace Aibou.VFX
             {
-                public class AibouVfxAttribute : System.Attribute { }
+                public class AibouVFXAttribute : System.Attribute { }
                 public class AibouGridAttribute : System.Attribute { }
             }
-            [Aibou.Vfx.AibouVfx]
+            [Aibou.VFX.AibouVFX]
             static class Mist { public const string Wgsl = "d"; }
-            [Aibou.Vfx.AibouGrid]
+            [Aibou.VFX.AibouGrid]
             static class Wind { public const string Hlsl = "e"; }
             [Aibou.Shaders.AibouShader]
             static class Water
@@ -280,9 +280,9 @@ public sealed class AibouAnalyzersTests
     }
 
     [Theory]
-    [InlineData("Aibou.Rhi.D3D12")]
-    [InlineData("Aibou.Rhi.Vulkan")]
-    [InlineData("Aibou.Rhi.WebGpu")]
+    [InlineData("Aibou.RHI.D3D12")]
+    [InlineData("Aibou.RHI.Vulkan")]
+    [InlineData("Aibou.RHI.WebGpu")]
     [InlineData("Aibou.Platform.Windows")]
     [InlineData("Aibou.Platform.Linux")]
     [InlineData("Aibou.Platform.Web")]
@@ -313,9 +313,9 @@ public sealed class AibouAnalyzersTests
     public async Task VendorLeakAnalyzer_AllowsExemptBackendDiscriminatorEnumsAndNonVendorIdentifiers()
     {
         const string source = """
-            namespace Aibou.Rhi;
+            namespace Aibou.RHI;
 
-            public enum RhiBackend
+            public enum RHIBackend
             {
                 /// <summary>Direct3D 12 backend.</summary>
                 D3D12 = 0,
@@ -326,7 +326,7 @@ public sealed class AibouAnalyzersTests
 
         ImmutableArray<Diagnostic> diagnostics = await RunAnalyzerAsync(
             new VendorLeakAnalyzer(),
-            "Aibou.Rhi",
+            "Aibou.RHI",
             source);
 
         Assert.Empty(diagnostics);
@@ -488,7 +488,7 @@ public sealed class AibouAnalyzersTests
 
     [Theory]
     [InlineData(@"tools\Aibou.Shaders.Generator\FunctionEmitter.cs")]
-    [InlineData(@"src\graphics\Aibou.Rhi\Shaders\Graph\ShaderGraphCompiler.cs")]
+    [InlineData(@"src\graphics\Aibou.RHI\Shaders\Graph\ShaderGraphCompiler.cs")]
     public async Task SemanticAuditAnalyzer_ExemptsPlatformShaderEmittersFromRawLiteralRule(string filePath)
     {
         const string source = """"
@@ -982,10 +982,10 @@ public sealed class AibouAnalyzersTests
     public async Task SemanticAuditAnalyzer_UsesSymbolIdentityForBackendAliases()
     {
         const string source = """
-            using Device = Aibou.Rhi.IRhiDevice;
-            namespace Aibou.Rhi
+            using Device = Aibou.RHI.IRHIDevice;
+            namespace Aibou.RHI
             {
-                public interface IRhiDevice { string BackendName { get; } }
+                public interface IRHIDevice { string BackendName { get; } }
             }
 
             public static class Dispatch

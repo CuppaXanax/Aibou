@@ -3,8 +3,8 @@ using Aibou.Content;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
-using Aibou.Rhi;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.Vulkan;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -50,7 +50,7 @@ public sealed class ProductionRenderingTests(ITestOutputHelper output)
         });
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
         if (device.Capabilities.IsSoftwareAdapter)
         {
             throw Xunit.Sdk.SkipException.ForSkip("Requires a native GPU.");
@@ -112,7 +112,7 @@ public sealed class ProductionRenderingTests(ITestOutputHelper output)
             Assert.InRange(renderer.GpuSceneIndirectDrawsLastFrame, 1, 2);
             Assert.InRange(closedCount, 1, openCount - 1);
             Assert.InRange(openCount, closedCount + 1, candidates - 1);
-            if (device is VulkanRhiDevice diagnosticVk)
+            if (device is VulkanRHIDevice diagnosticVk)
             {
                 Assert.Equal(0, diagnosticVk.ValidationErrorCount);
             }
@@ -138,7 +138,7 @@ public sealed class ProductionRenderingTests(ITestOutputHelper output)
         Assert.InRange(difference, 0, .0001);
         Assert.True(scene.TeleportInstance(door, Matrix4x4.CreateTranslation(0, 0, 2)));
         Assert.InRange(CenterGreen(Capture()), 0, closed + .01);
-        if (device is VulkanRhiDevice vk)
+        if (device is VulkanRHIDevice vk)
         {
             Assert.Equal(0, vk.ValidationErrorCount);
         }

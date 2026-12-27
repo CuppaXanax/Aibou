@@ -51,7 +51,7 @@ dotnet build tests\Aibou.IntegrationTests -c Release
 if ($LASTEXITCODE) { throw 'Build failed' }
 $out = Join-Path $env:TEMP "aibou-$([guid]::NewGuid())"
 .\scripts\Test-RendererPair.ps1 -Icd C:\mesa\lvp_icd.x86_64.json `
-    -Cases VfxDiagnosticsGpuTests,GridComputeGpuTests -OutputDirectory $out
+    -Cases VFXDiagnosticsGpuTests,GridComputeGpuTests -OutputDirectory $out
 dotnet run --file scripts\Compare-RenderFrames.cs -c Release -- `
     "$out\d3d12\vfx-diagnostics-d3d12.png" "$out\vulkan\vfx-diagnostics-vulkan.png" `
     "$out\diagnostics.html" --max-rmse 0

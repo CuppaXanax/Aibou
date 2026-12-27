@@ -1,6 +1,6 @@
 using Aibou.Core.Math;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -34,13 +34,13 @@ public sealed class BackBufferClearPass : IRenderPass
     public void Setup(RenderGraphBuilder builder)
     {
         _backBuffer = builder.FindTexture("BackBuffer");
-        builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
+        builder.UseTexture(_backBuffer, RHIResourceState.RenderTarget);
     }
 
     /// <inheritdoc />
     public void Execute(RenderGraphContext context)
     {
-        RhiTextureHandle backBuffer = context.GetTexture(_backBuffer);
+        RHITextureHandle backBuffer = context.GetTexture(_backBuffer);
         if (!backBuffer.IsValid)
         {
             return;

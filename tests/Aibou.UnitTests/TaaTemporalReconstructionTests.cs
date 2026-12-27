@@ -3,9 +3,9 @@ using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Shaders;
 using Xunit;
 
@@ -30,7 +30,7 @@ public sealed class TaaTemporalReconstructionTests
                 ? new SpirvDxcShaderCompiler(cacheDirectory: cache)
                 : new DxcShaderCompiler(cacheDirectory: cache);
             var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(
-                RendererPassPlan.RendererPassFlags.Taa, RhiShaderTarget.Hlsl6_6, compiler);
+                RendererPassPlan.RendererPassFlags.Taa, RHIShaderTarget.Hlsl6_6, compiler);
             Assert.NotEmpty(vs.Bytecode);
             Assert.NotEmpty(ps.Bytecode);
         }
@@ -123,7 +123,7 @@ public sealed class TaaTemporalReconstructionTests
     [Fact]
     public void HistoryRequiresMatchingRasterOutputTextureAndCameraContinuity()
     {
-        var previous = new TaaPass.HistoryState(640, 360, 1280, 720, 1, 10, new RhiTextureHandle(5));
+        var previous = new TaaPass.HistoryState(640, 360, 1280, 720, 1, 10, new RHITextureHandle(5));
         var current = previous with { Frame = 11 };
         var camera = CameraState.CreateDefault();
         camera.UpdateMatrices(10, true);
@@ -131,7 +131,7 @@ public sealed class TaaTemporalReconstructionTests
         Assert.True(current.CanReuse(previous, camera.HistorySeededThisUpdate));
         Assert.False(current.CanReuse(previous with { RenderWidth = 800 }, false));
         Assert.False(current.CanReuse(previous with { OutputHeight = 1080 }, false));
-        Assert.False(current.CanReuse(previous with { Texture = new RhiTextureHandle(8) }, false));
+        Assert.False(current.CanReuse(previous with { Texture = new RHITextureHandle(8) }, false));
         camera.ResetHistory();
         camera.UpdateMatrices(12, true);
         Assert.False(current.CanReuse(previous, camera.HistorySeededThisUpdate));

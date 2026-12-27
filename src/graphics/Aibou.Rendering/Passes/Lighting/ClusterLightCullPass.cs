@@ -4,7 +4,7 @@ using Aibou.Rendering.Lighting;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Passes;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -23,13 +23,13 @@ internal sealed class ClusterLightCullPass(RendererOptions options) :
     private const uint ComputeUav0 = 5u;
     private const uint ComputeUav1 = 6u;
 
-    private IRhiDevice? _device;
-    private RhiPipelineHandle _buildPipeline;
-    private RhiPipelineHandle _cullPipeline;
+    private IRHIDevice? _device;
+    private RHIPipelineHandle _buildPipeline;
+    private RHIPipelineHandle _cullPipeline;
     private readonly uint[] _rootConstScratch = new uint[28];
-    private RhiResourceState _clusterAabbsState = RhiResourceState.Common;
-    private RhiResourceState _lightGridState = RhiResourceState.Common;
-    private RhiResourceState _lightIndexListState = RhiResourceState.Common;
+    private RHIResourceState _clusterAabbsState = RHIResourceState.Common;
+    private RHIResourceState _lightGridState = RHIResourceState.Common;
+    private RHIResourceState _lightIndexListState = RHIResourceState.Common;
 
     /// <inheritdoc />
     public string Name => "ClusterLightCullPass";
@@ -50,7 +50,7 @@ internal sealed class ClusterLightCullPass(RendererOptions options) :
     /// <inheritdoc />
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         _device = device;
 
         if (renderer.EffectiveCapabilities.ShaderModelMajor < 6)
@@ -64,7 +64,7 @@ internal sealed class ClusterLightCullPass(RendererOptions options) :
 
         var buildCs = ClusterBuildShader.Module.CompileShader(
             device, compiler, ClusterBuildShader.Entries.ClusterBuildCS, "AibouClusterBuildCS");
-        _buildPipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        _buildPipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
         {
             ComputeShaderBytecode = buildCs.Bytecode,
             EntryPoint = "ClusterBuildCS",
@@ -73,7 +73,7 @@ internal sealed class ClusterLightCullPass(RendererOptions options) :
 
         var cullCs = ClusterCullShader.Module.CompileShader(
             device, compiler, ClusterCullShader.Entries.ClusterCullCS, "AibouClusterCullCS");
-        _cullPipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        _cullPipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
         {
             ComputeShaderBytecode = cullCs.Bytecode,
             EntryPoint = "ClusterCullCS",
@@ -124,16 +124,16 @@ internal sealed class ClusterLightCullPass(RendererOptions options) :
             out float sliceBias);
 
         var cmd = ctx.CommandList;
-        Span<RhiResourceBarrier> preBarriers =
+        Span<RHIResourceBarrier> preBarriers =
         [
-            RhiResourceBarrier.Transition(draws.ClusterAabbsBuffer, _clusterAabbsState, RhiResourceState.UnorderedAccess),
-            RhiResourceBarrier.Transition(draws.LightGridBuffer, _lightGridState, RhiResourceState.UnorderedAccess),
-            RhiResourceBarrier.Transition(draws.ClusterLightIndexBuffer, _lightIndexListState, RhiResourceState.UnorderedAccess)
+            RHIResourceBarrier.Transition(draws.ClusterAabbsBuffer, _clusterAabbsState, RHIResourceState.UnorderedAccess),
+            RHIResourceBarrier.Transition(draws.LightGridBuffer, _lightGridState, RHIResourceState.UnorderedAccess),
+            RHIResourceBarrier.Transition(draws.ClusterLightIndexBuffer, _lightIndexListState, RHIResourceState.UnorderedAccess)
         ];
         cmd.ResourceBarrier(preBarriers);
-        _clusterAabbsState = RhiResourceState.UnorderedAccess;
-        _lightGridState = RhiResourceState.UnorderedAccess;
-        _lightIndexListState = RhiResourceState.UnorderedAccess;
+        _clusterAabbsState = RHIResourceState.UnorderedAccess;
+        _lightGridState = RHIResourceState.UnorderedAccess;
+        _lightIndexListState = RHIResourceState.UnorderedAccess;
 
         // 1. Build view-space cluster AABBs
         cmd.SetPipeline(_buildPipeline);
@@ -150,12 +150,12 @@ internal sealed class ClusterLightCullPass(RendererOptions options) :
         cmd.SetUnorderedAccessBuffer(ComputeUav0, draws.ClusterAabbsBuffer);
         cmd.Dispatch(DispatchGroups, 1u, 1u);
 
-        Span<RhiResourceBarrier> midBarriers =
+        Span<RHIResourceBarrier> midBarriers =
         [
-            RhiResourceBarrier.Transition(draws.ClusterAabbsBuffer, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource)
+            RHIResourceBarrier.Transition(draws.ClusterAabbsBuffer, RHIResourceState.UnorderedAccess, RHIResourceState.ShaderResource)
         ];
         cmd.ResourceBarrier(midBarriers);
-        _clusterAabbsState = RhiResourceState.ShaderResource;
+        _clusterAabbsState = RHIResourceState.ShaderResource;
 
         // 2. Deterministically cull active local lights into the cluster grid and packed index list
         cmd.SetPipeline(_cullPipeline);
@@ -172,14 +172,14 @@ internal sealed class ClusterLightCullPass(RendererOptions options) :
         cmd.SetUnorderedAccessBuffer(ComputeUav1, draws.ClusterLightIndexBuffer);
         cmd.Dispatch(DispatchGroups, 1u, 1u);
 
-        Span<RhiResourceBarrier> postBarriers =
+        Span<RHIResourceBarrier> postBarriers =
         [
-            RhiResourceBarrier.Transition(draws.LightGridBuffer, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource),
-            RhiResourceBarrier.Transition(draws.ClusterLightIndexBuffer, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource)
+            RHIResourceBarrier.Transition(draws.LightGridBuffer, RHIResourceState.UnorderedAccess, RHIResourceState.ShaderResource),
+            RHIResourceBarrier.Transition(draws.ClusterLightIndexBuffer, RHIResourceState.UnorderedAccess, RHIResourceState.ShaderResource)
         ];
         cmd.ResourceBarrier(postBarriers);
-        _lightGridState = RhiResourceState.ShaderResource;
-        _lightIndexListState = RhiResourceState.ShaderResource;
+        _lightGridState = RHIResourceState.ShaderResource;
+        _lightIndexListState = RHIResourceState.ShaderResource;
 
         draws.ClusteredLightingReady = true;
     }
@@ -202,8 +202,8 @@ internal sealed class ClusterLightCullPass(RendererOptions options) :
             device.DestroyPipeline(_cullPipeline);
         }
 
-        _buildPipeline = RhiPipelineHandle.Invalid;
-        _cullPipeline = RhiPipelineHandle.Invalid;
+        _buildPipeline = RHIPipelineHandle.Invalid;
+        _cullPipeline = RHIPipelineHandle.Invalid;
         _device = null;
     }
 }

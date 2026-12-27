@@ -2,8 +2,8 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Generated;
 using Xunit;
@@ -54,7 +54,7 @@ public sealed class ScenePassShaderValidationTests
         string dxc = TryResolveDxc() ?? throw Xunit.Sdk.SkipException.ForSkip("DXC is unavailable.");
         var preprocessor = CreatePreprocessor(BuiltInShaderGraphs.StandardPbr(), false, out var includes);
         var defines = ShaderVariantCache.BuildDefineSet(
-            new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Pbr), RhiShaderTarget.Hlsl6_6);
+            new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Pbr), RHIShaderTarget.Hlsl6_6);
         string source = preprocessor.Preprocess("Hlsl/Passes/ForwardMain.hlsl", defines, includes, emitLineDirectives: false);
         Assert.Contains("WaterHeight(", source, StringComparison.Ordinal);
         Assert.Contains("WaterPath(", source, StringComparison.Ordinal);
@@ -95,7 +95,7 @@ public sealed class ScenePassShaderValidationTests
             ShaderPreprocessor preprocessor = CreatePreprocessor(graph, wgsl: false, out Dictionary<string, string> virtualIncludes);
             foreach (ShaderFeatureFlags features in Permutations)
             {
-                HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(features, model), RhiShaderTarget.Hlsl6_6);
+                HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(features, model), RHIShaderTarget.Hlsl6_6);
                 foreach ((string path, string[] entries) in HlslPasses)
                 {
                     string flattened = preprocessor.Preprocess(path, defines, virtualIncludes, emitLineDirectives: false);
@@ -147,7 +147,7 @@ public sealed class ScenePassShaderValidationTests
             ShaderPreprocessor preprocessor = CreatePreprocessor(graph, wgsl: true, out Dictionary<string, string> virtualIncludes);
             foreach (ShaderFeatureFlags features in Permutations)
             {
-                HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(features, model), RhiShaderTarget.Wgsl);
+                HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(features, model), RHIShaderTarget.Wgsl);
                 foreach (string path in WgslPasses)
                 {
                     string flattened = preprocessor.Preprocess(path, defines, virtualIncludes, emitLineDirectives: false);
@@ -206,8 +206,8 @@ public sealed class ScenePassShaderValidationTests
         var pedestal = BuildPedestalGraph();
 
         // Verify both register and compile cleanly via WebGPU ShaderLibrary + PrecompiledWgslShaderCompiler
-        var bridge = new Aibou.Rhi.WebGpu.NullWebGpuBridge { PreferredCanvasFormat = Aibou.Rhi.RhiFormat.R8G8B8A8_UNorm };
-        using var device = new Aibou.Rhi.WebGpu.WebGpuRhiDevice(new Aibou.Rhi.WebGpu.WebGpuRhiOptions
+        var bridge = new Aibou.RHI.WebGpu.NullWebGpuBridge { PreferredCanvasFormat = Aibou.RHI.RHIFormat.R8G8B8A8_UNorm };
+        using var device = new Aibou.RHI.WebGpu.WebGpuRHIDevice(new Aibou.RHI.WebGpu.WebGpuRHIOptions
         {
             InitialWidth = 128,
             InitialHeight = 128,
@@ -215,8 +215,8 @@ public sealed class ScenePassShaderValidationTests
         });
         var shaderLibrary = new ShaderLibrary(
             device,
-            new Aibou.Rhi.WebGpu.PrecompiledWgslShaderCompiler(),
-            graphEmitter: new Aibou.Rhi.WebGpu.WgslGraphEmitter());
+            new Aibou.RHI.WebGpu.PrecompiledWgslShaderCompiler(),
+            graphEmitter: new Aibou.RHI.WebGpu.WgslGraphEmitter());
         var orbAsset = shaderLibrary.RegisterShaderGraph(orb, ShadingModelId.Pbr);
         var pedAsset = shaderLibrary.RegisterShaderGraph(pedestal, ShadingModelId.Pbr);
         Assert.NotNull(orbAsset);
@@ -227,7 +227,7 @@ public sealed class ScenePassShaderValidationTests
         Directory.CreateDirectory(tempDir);
         try
         {
-            HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Pbr), RhiShaderTarget.Wgsl);
+            HashSet<string> defines = ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Pbr), RHIShaderTarget.Wgsl);
             foreach (ShaderGraph graph in new[] { orb, pedestal })
             {
                 ShaderPreprocessor preprocessor = CreatePreprocessor(graph, wgsl: true, out Dictionary<string, string> virtualIncludes);

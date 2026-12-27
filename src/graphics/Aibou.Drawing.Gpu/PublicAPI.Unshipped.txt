@@ -53,10 +53,10 @@ Aibou.Drawing.Gpu.GpuDrawingCanvas.Transform(System.Numerics.Matrix3x2 transform
 Aibou.Drawing.Gpu.GpuDrawingCanvas.Translate(float x, float y) -> void
 Aibou.Drawing.Gpu.GpuDrawingDevice
 Aibou.Drawing.Gpu.GpuDrawingDevice.BeginDraw(Aibou.Drawing.IDrawingTarget! target) -> Aibou.Drawing.Gpu.GpuDrawingCanvas!
-Aibou.Drawing.Gpu.GpuDrawingDevice.BeginDraw(Aibou.Drawing.IDrawingTarget! target, Aibou.Rhi.IRhiCommandList! externalCommandList) -> Aibou.Drawing.Gpu.GpuDrawingCanvas!
+Aibou.Drawing.Gpu.GpuDrawingDevice.BeginDraw(Aibou.Drawing.IDrawingTarget! target, Aibou.RHI.IRHICommandList! externalCommandList) -> Aibou.Drawing.Gpu.GpuDrawingCanvas!
 Aibou.Drawing.Gpu.GpuDrawingDevice.CreateImage(int width, int height, Aibou.Drawing.DrawingPixelFormat format, Aibou.Drawing.DrawingAlphaMode alphaMode, System.ReadOnlySpan<byte> pixels = default(System.ReadOnlySpan<byte>), int rowStrideBytes = 0) -> Aibou.Drawing.IDrawingImage!
 Aibou.Drawing.Gpu.GpuDrawingDevice.CreateTarget(int width, int height, Aibou.Drawing.DrawingPixelFormat format = Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied) -> Aibou.Drawing.IDrawingTarget!
-Aibou.Drawing.Gpu.GpuDrawingDevice.Device.get -> Aibou.Rhi.IRhiDevice!
+Aibou.Drawing.Gpu.GpuDrawingDevice.Device.get -> Aibou.RHI.IRHIDevice!
 Aibou.Drawing.Gpu.GpuDrawingDevice.DisplayListCache.get -> Aibou.Drawing.DrawingDisplayListCache?
 Aibou.Drawing.Gpu.GpuDrawingDevice.DisplayListCache.set -> void
 Aibou.Drawing.Gpu.GpuDrawingDevice.GlyphCache.get -> Aibou.Drawing.DrawingGlyphCache!
@@ -64,16 +64,16 @@ Aibou.Drawing.Gpu.GpuDrawingDevice.MsdfGenerator.get -> System.Func<Aibou.Drawin
 Aibou.Drawing.Gpu.GpuDrawingDevice.MsdfGenerator.set -> void
 Aibou.Drawing.Gpu.GpuDrawingDevice.Dispose() -> void
 Aibou.Drawing.Gpu.GpuDrawingDevice.DrawDisplayList(Aibou.Drawing.IDrawingTarget! target, Aibou.Drawing.DrawingDisplayList! displayList) -> void
-Aibou.Drawing.Gpu.GpuDrawingDevice.GpuDrawingDevice(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler) -> void
-Aibou.Drawing.Gpu.GpuDrawingDevice.WrapTexture(Aibou.Rhi.RhiTextureHandle texture, int width, int height, Aibou.Drawing.DrawingPixelFormat format = Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied) -> Aibou.Drawing.Gpu.GpuDrawingTarget!
+Aibou.Drawing.Gpu.GpuDrawingDevice.GpuDrawingDevice(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler) -> void
+Aibou.Drawing.Gpu.GpuDrawingDevice.WrapTexture(Aibou.RHI.RHITextureHandle texture, int width, int height, Aibou.Drawing.DrawingPixelFormat format = Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied) -> Aibou.Drawing.Gpu.GpuDrawingTarget!
 Aibou.Drawing.Gpu.GpuDrawingImage
 Aibou.Drawing.Gpu.GpuDrawingImage.AlphaMode.get -> Aibou.Drawing.DrawingAlphaMode
 Aibou.Drawing.Gpu.GpuDrawingImage.Dispose() -> void
-Aibou.Drawing.Gpu.GpuDrawingImage.GpuDrawingImage(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.RhiTextureHandle texture, int width, int height, bool ownsTexture = false, Aibou.Drawing.DrawingPixelFormat pixelFormat = Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied) -> void
+Aibou.Drawing.Gpu.GpuDrawingImage.GpuDrawingImage(Aibou.RHI.IRHIDevice! device, Aibou.RHI.RHITextureHandle texture, int width, int height, bool ownsTexture = false, Aibou.Drawing.DrawingPixelFormat pixelFormat = Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied) -> void
 Aibou.Drawing.Gpu.GpuDrawingImage.Height.get -> int
 Aibou.Drawing.Gpu.GpuDrawingImage.OwnsTexture.get -> bool
 Aibou.Drawing.Gpu.GpuDrawingImage.PixelFormat.get -> Aibou.Drawing.DrawingPixelFormat
-Aibou.Drawing.Gpu.GpuDrawingImage.TextureHandle.get -> Aibou.Rhi.RhiTextureHandle
+Aibou.Drawing.Gpu.GpuDrawingImage.TextureHandle.get -> Aibou.RHI.RHITextureHandle
 Aibou.Drawing.Gpu.GpuDrawingImage.UploadRegion(System.ReadOnlySpan<byte> pixels, int x, int y, int width, int height, int rowStrideBytes = 0) -> void
 Aibou.Drawing.Gpu.GpuDrawingImage.Width.get -> int
 Aibou.Drawing.Gpu.GpuDrawingTarget
@@ -84,7 +84,7 @@ Aibou.Drawing.Gpu.GpuDrawingTarget.Dispose() -> void
 Aibou.Drawing.Gpu.GpuDrawingTarget.Height.get -> int
 Aibou.Drawing.Gpu.GpuDrawingTarget.OwnsTexture.get -> bool
 Aibou.Drawing.Gpu.GpuDrawingTarget.PixelFormat.get -> Aibou.Drawing.DrawingPixelFormat
-Aibou.Drawing.Gpu.GpuDrawingTarget.TextureHandle.get -> Aibou.Rhi.RhiTextureHandle
+Aibou.Drawing.Gpu.GpuDrawingTarget.TextureHandle.get -> Aibou.RHI.RHITextureHandle
 Aibou.Drawing.Gpu.GpuDrawingTarget.TryReadPixels(System.Span<byte> destination, int rowStrideBytes) -> bool
 Aibou.Drawing.Gpu.GpuDrawingTarget.Width.get -> int
 Aibou.Drawing.Gpu.GpuDrawingSurface

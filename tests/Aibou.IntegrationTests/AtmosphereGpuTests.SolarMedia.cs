@@ -4,8 +4,8 @@ using Aibou.Content.Assets;
 using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
-using Aibou.Rhi;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -109,7 +109,7 @@ public sealed partial class AtmosphereGpuTests
         air.SkyScatterStrength = 1f;
         Assert.True(Red() > dark + 1f);
         output.WriteLine($"{backend}: cloud pixels={changed}, T={absorbed / card:G4}, cloud shadow ratio={shadowed / open:G4}");
-        if (host.Services.GetRequiredService<IRhiDevice>() is VulkanRhiDevice vulkan)
+        if (host.Services.GetRequiredService<IRHIDevice>() is VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }

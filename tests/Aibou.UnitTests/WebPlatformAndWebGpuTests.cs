@@ -4,8 +4,8 @@ using Aibou.Platform;
 using Aibou.Platform.Web;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -21,7 +21,7 @@ public sealed class WebPlatformAndWebGpuTests
         public void Setup(RenderGraphBuilder builder)
         {
             _bb = builder.FindTexture("BackBuffer");
-            builder.UseTexture(_bb, RhiResourceState.RenderTarget);
+            builder.UseTexture(_bb, RHIResourceState.RenderTarget);
         }
 
         public void Execute(RenderGraphContext context)
@@ -33,7 +33,7 @@ public sealed class WebPlatformAndWebGpuTests
 
     [Fact]
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
-    public void WebPlatformAndWebGpuRhi_RunRenderGraphAndHandleDomEventsWithoutWindowsDependencies()
+    public void WebPlatformAndWebGpuRHI_RunRenderGraphAndHandleDomEventsWithoutWindowsDependencies()
     {
         var bridge = new NullWebGpuBridge();
         using var host = AibouHostBuilder.Create()
@@ -42,7 +42,7 @@ public sealed class WebPlatformAndWebGpuTests
                 o.Width = 800;
                 o.Height = 600;
             })
-            .UseWebGpuRhi(o =>
+            .UseWebGpuRHI(o =>
             {
                 o.InitialWidth = 800;
                 o.InitialHeight = 600;
@@ -58,7 +58,7 @@ public sealed class WebPlatformAndWebGpuTests
 
         host.Start();
         var webPlatform = host.Services.GetRequiredService<WebPlatformSubsystem>();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
         Assert.Equal("WebGPU", rhi.BackendName);

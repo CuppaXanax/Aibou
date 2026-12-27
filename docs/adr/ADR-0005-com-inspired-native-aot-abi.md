@@ -9,7 +9,7 @@ Aibou's vision includes language-neutral consumption: native C++ and Rust applic
 ## Decision
 
 ### 1. Single Implementation via .NET Native AOT
-- `Aibou.Interop.Native` references the exact same managed engine assemblies (`Aibou.Core`, `Aibou.Rhi`, `Aibou.Rhi.D3D12`, `Aibou.Rendering`, `Aibou.Content`, `Aibou.Animation`) and compiles with `<PublishAot>true</PublishAot>` into a standalone native shared library (`Aibou.Native.dll` / `.so` / `.dylib`).
+- `Aibou.Interop.Native` references the exact same managed engine assemblies (`Aibou.Core`, `Aibou.RHI`, `Aibou.RHI.D3D12`, `Aibou.Rendering`, `Aibou.Content`, `Aibou.Animation`) and compiles with `<PublishAot>true</PublishAot>` into a standalone native shared library (`Aibou.Native.dll` / `.so` / `.dylib`).
 - Entry points and interface methods are exported via `[UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]` and static function pointer tables (`delegate* unmanaged[Stdcall]<...>`).
 
 ### 2. COM-Inspired Binary Contract (`aibou_abi.h`)

@@ -1,10 +1,10 @@
 using System.Globalization;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.GameTest.Rendering;
 
 /// <summary>
-/// Backend-agnostic visual capture and assertion helpers built on <see cref="IRhiDevice.TryReadbackTexture2D"/>
+/// Backend-agnostic visual capture and assertion helpers built on <see cref="IRHIDevice.TryReadbackTexture2D"/>
 /// for CI/CD and agentic visual verification across graphics backends.
 /// </summary>
 public static class GameTestVisualCapture
@@ -12,7 +12,7 @@ public static class GameTestVisualCapture
     /// <summary>
     /// Reads back the current backbuffer from <paramref name="device"/> into a <see cref="GameTestFrameCapture"/>.
     /// </summary>
-    public static bool TryCaptureBackBuffer(IRhiDevice device, out GameTestFrameCapture? capture)
+    public static bool TryCaptureBackBuffer(IRHIDevice device, out GameTestFrameCapture? capture)
     {
         ArgumentNullException.ThrowIfNull(device);
         return TryCaptureTexture(device, device.GetBackBufferTexture(), out capture);
@@ -21,7 +21,7 @@ public static class GameTestVisualCapture
     /// <summary>
     /// Reads back <paramref name="texture"/> from <paramref name="device"/> into a <see cref="GameTestFrameCapture"/>.
     /// </summary>
-    public static bool TryCaptureTexture(IRhiDevice device, RhiTextureHandle texture, out GameTestFrameCapture? capture)
+    public static bool TryCaptureTexture(IRHIDevice device, RHITextureHandle texture, out GameTestFrameCapture? capture)
     {
         ArgumentNullException.ThrowIfNull(device);
         capture = null;
@@ -50,7 +50,7 @@ public static class GameTestVisualCapture
     /// <summary>
     /// Captures the current backbuffer from <paramref name="device"/> and writes it directly to a PNG file at <paramref name="outputPath"/>.
     /// </summary>
-    public static bool TryCapturePng(IRhiDevice device, string outputPath, bool forceOpaqueAlpha = true)
+    public static bool TryCapturePng(IRHIDevice device, string outputPath, bool forceOpaqueAlpha = true)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);

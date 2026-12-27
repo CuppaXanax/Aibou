@@ -2,7 +2,7 @@ using Aibou.Core.Deformation;
 using Aibou.Content;
 using Aibou.Core;
 using Aibou.Rendering.Skinning;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -10,7 +10,7 @@ internal sealed class RendererResourceSet : IDisposable
 {
     internal const int FrameSlotCount = 3;
 
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly RendererOptions _options;
     private readonly RendererSubsystem _renderer;
     private bool _disposed;
@@ -22,7 +22,7 @@ internal sealed class RendererResourceSet : IDisposable
 
     internal RendererResourceSet(
         RendererSubsystem renderer,
-        IRhiDevice device,
+        IRHIDevice device,
         RendererOptions options,
         RenderScene scene,
         IContentManager? content,

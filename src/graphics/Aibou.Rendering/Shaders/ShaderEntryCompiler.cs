@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders.Contracts;
 
 namespace Aibou.Shaders;
@@ -13,18 +13,18 @@ internal static class ShaderEntryCompiler
 
     internal static ShaderCompileRequest CreateTypedCompileRequest(
         GeneratedShaderModule module,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         GeneratedShaderEntry entry,
         string? requestName,
         IReadOnlyDictionary<string, string>? defines,
-        IRhiDevice? device = null)
+        IRHIDevice? device = null)
     {
         ArgumentNullException.ThrowIfNull(module);
         ArgumentException.ThrowIfNullOrWhiteSpace(target.Profile);
         ShaderLanguage language = target.Language switch
         {
-            RhiShaderLanguage.Hlsl => ShaderLanguage.Hlsl,
-            RhiShaderLanguage.Wgsl => ShaderLanguage.Wgsl,
+            RHIShaderLanguage.Hlsl => ShaderLanguage.Hlsl,
+            RHIShaderLanguage.Wgsl => ShaderLanguage.Wgsl,
             _ => throw new NotSupportedException($"Shader target language '{target.Language}' is not supported.")
         };
         GeneratedShaderArtifact? artifact;
@@ -59,7 +59,7 @@ internal static class ShaderEntryCompiler
 
         string name = requestName ?? module.Name;
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ShaderStage stage = ToRhiStage(entry.Stage);
+        ShaderStage stage = ToRHIStage(entry.Stage);
         if (device is not null)
         {
             ValidateDeviceCapabilities(entry.Name, stage, requiredFeatures, device);
@@ -79,7 +79,7 @@ internal static class ShaderEntryCompiler
     internal static string Fingerprint(string text) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    private static ShaderFeature AvailableFeatures(RhiShaderTarget target, IRhiDevice? device)
+    private static ShaderFeature AvailableFeatures(RHIShaderTarget target, IRHIDevice? device)
     {
         if (!target.IsHlsl)
         {
@@ -115,7 +115,7 @@ internal static class ShaderEntryCompiler
         return new ShaderEntryReference(contractId, entryId, entry.Stage);
     }
 
-    private static ShaderStage ToRhiStage(ShaderStageKind stage) => stage switch
+    private static ShaderStage ToRHIStage(ShaderStageKind stage) => stage switch
     {
         ShaderStageKind.Vertex => ShaderStage.Vertex,
         ShaderStageKind.Pixel => ShaderStage.Pixel,
@@ -125,7 +125,7 @@ internal static class ShaderEntryCompiler
         _ => throw new NotSupportedException($"Shader stage '{stage}' is not supported.")
     };
 
-    internal static bool SupportsFeatures(RhiShaderTarget target, ShaderFeature required)
+    internal static bool SupportsFeatures(RHIShaderTarget target, ShaderFeature required)
     {
         const ShaderFeature known = ShaderFeature.Int64 | ShaderFeature.RayTracing | ShaderFeature.MeshShaders |
             ShaderFeature.BindlessResources | ShaderFeature.WaveOperations;
@@ -145,13 +145,13 @@ internal static class ShaderEntryCompiler
             SupportsShaderModel(major, minor, 6, MinimumMinor(required));
     }
 
-    internal static void ValidateDeviceCapabilities(string entry, ShaderStage stage, ShaderFeature required, IRhiDevice device)
+    internal static void ValidateDeviceCapabilities(string entry, ShaderStage stage, ShaderFeature required, IRHIDevice device)
     {
         if (stage is ShaderStage.Mesh or ShaderStage.Amplification)
         {
             required |= ShaderFeature.MeshShaders;
         }
-        RhiDeviceCapabilities capabilities = device.Capabilities;
+        RHIDeviceCapabilities capabilities = device.Capabilities;
         int minimum = MinimumMinor(required);
         if (device.ShaderTarget.IsHlsl &&
             !SupportsShaderModel(capabilities.ShaderModelMajor, capabilities.ShaderModelMinor, 6, minimum))
@@ -186,7 +186,7 @@ internal static class ShaderEntryCompiler
         (required & (ShaderFeature.RayTracing | ShaderFeature.MeshShaders)) != 0 ? 5 : 0;
 
     internal static string GetStableCompileProfile(
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         ShaderStage stage,
         ShaderFeature required)
     {
@@ -207,6 +207,6 @@ internal static class ShaderEntryCompiler
     private static NotSupportedException MissingCapability(
         string entry,
         ShaderFeature feature,
-        IRhiDevice device) =>
+        IRHIDevice device) =>
         new($"Shader entry point '{entry}' requires {feature}, which is unavailable on device '{device.BackendName}'.");
 }

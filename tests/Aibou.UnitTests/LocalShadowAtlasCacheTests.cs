@@ -1,5 +1,5 @@
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -7,9 +7,9 @@ namespace Aibou.UnitTests;
 /// <summary>Validates opt-in local shadow atlas cache invalidation.</summary>
 public sealed class LocalShadowAtlasCacheTests
 {
-    private static readonly RhiTextureHandle AtlasA = new(1);
-    private static readonly RhiTextureHandle AtlasB = new(2);
-    private static readonly RhiTextureHandle AtlasC = new(3);
+    private static readonly RHITextureHandle AtlasA = new(1);
+    private static readonly RHITextureHandle AtlasB = new(2);
+    private static readonly RHITextureHandle AtlasC = new(3);
 
     /// <summary>Checks that reuse requires eligibility and an unchanged signature.</summary>
     [Fact]

@@ -9,8 +9,8 @@ using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
 
 namespace Aibou.Rendering.Dispatch;
 
@@ -20,7 +20,7 @@ namespace Aibou.Rendering.Dispatch;
 internal sealed class ShadowPassDispatcher
 {
     private readonly RendererSubsystem _renderer;
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly IContentManager? _content;
     private readonly FrameObjectUploader _frameUploader;
     private readonly DrawBatchEncoder _encoder;
@@ -34,7 +34,7 @@ internal sealed class ShadowPassDispatcher
 
     internal ShadowPassDispatcher(
         RendererSubsystem renderer,
-        IRhiDevice device,
+        IRHIDevice device,
         IContentManager? content,
         FrameObjectUploader frameUploader,
         DrawBatchEncoder encoder,
@@ -50,15 +50,15 @@ internal sealed class ShadowPassDispatcher
 
     internal void ExecuteLocalShadowDraws(
         RenderGraphContext ctx,
-        RhiTextureHandle localShadowAtlas,
-        RhiTextureHandle previousLocalShadowAtlas,
+        RHITextureHandle localShadowAtlas,
+        RHITextureHandle previousLocalShadowAtlas,
         uint atlasSize,
         bool cacheEnabled,
         bool useCustomMainOverride,
-        RhiPipelineHandle shadowOverridePipeline)
+        RHIPipelineHandle shadowOverridePipeline)
     {
         var cmd = ctx.CommandList;
-        cmd.SetRenderTargets(ReadOnlySpan<RhiTextureHandle>.Empty, localShadowAtlas);
+        cmd.SetRenderTargets(ReadOnlySpan<RHITextureHandle>.Empty, localShadowAtlas);
 
         int activeCount = LightingBuilder.ActiveLocalShadowCount;
         uint normalizedAtlasSize = ClusterMath.NormalizeLocalShadowAtlasSize(atlasSize);
@@ -85,7 +85,7 @@ internal sealed class ShadowPassDispatcher
         }
 
         uint tileSize = System.Math.Max(1u, normalizedAtlasSize / (uint)LightingBuilder.LocalShadowGridSize);
-        RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle activePipeline = RHIPipelineHandle.Invalid;
         if (useCustomMainOverride)
         {
             activePipeline = shadowOverridePipeline;
@@ -101,8 +101,8 @@ internal sealed class ShadowPassDispatcher
         {
             uint ox = (uint)(s % LightingBuilder.LocalShadowGridSize) * tileSize;
             uint oy = (uint)(s / LightingBuilder.LocalShadowGridSize) * tileSize;
-            cmd.SetViewport(new RhiViewport(ox, oy, tileSize, tileSize));
-            cmd.SetScissor(new RhiScissorRect((int)ox, (int)oy, (int)(ox + tileSize), (int)(oy + tileSize)));
+            cmd.SetViewport(new RHIViewport(ox, oy, tileSize, tileSize));
+            cmd.SetScissor(new RHIScissorRect((int)ox, (int)oy, (int)(ox + tileSize), (int)(oy + tileSize)));
 
             Matrix4x4 tileVp = LightingBuilder.LocalShadowViewProj[s];
             FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in tileVp);
@@ -399,13 +399,13 @@ internal sealed class ShadowPassDispatcher
 
     internal void ExecuteShadowCascadeDraws(
         RenderGraphContext ctx,
-        RhiTextureHandle shadowDepth,
+        RHITextureHandle shadowDepth,
         uint tileSize,
         bool useCustomMainOverride,
-        RhiPipelineHandle shadowOverridePipeline)
+        RHIPipelineHandle shadowOverridePipeline)
     {
         var cmd = ctx.CommandList;
-        cmd.SetRenderTargets(ReadOnlySpan<RhiTextureHandle>.Empty, shadowDepth);
+        cmd.SetRenderTargets(ReadOnlySpan<RHITextureHandle>.Empty, shadowDepth);
         cmd.ClearDepthStencil(shadowDepth, 1.0f, 0);
 
         if (!ctx.Scene.SunLight.CastsShadows || _content is null)
@@ -413,7 +413,7 @@ internal sealed class ShadowPassDispatcher
             return;
         }
 
-        RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle activePipeline = RHIPipelineHandle.Invalid;
         if (useCustomMainOverride)
         {
             activePipeline = shadowOverridePipeline;
@@ -430,8 +430,8 @@ internal sealed class ShadowPassDispatcher
         {
             uint ox = (uint)(c & 1) * tileSize;
             uint oy = (uint)(c >> 1) * tileSize;
-            cmd.SetViewport(new RhiViewport(ox, oy, tileSize, tileSize));
-            cmd.SetScissor(new RhiScissorRect((int)ox, (int)oy, (int)(ox + tileSize), (int)(oy + tileSize)));
+            cmd.SetViewport(new RHIViewport(ox, oy, tileSize, tileSize));
+            cmd.SetScissor(new RHIScissorRect((int)ox, (int)oy, (int)(ox + tileSize), (int)(oy + tileSize)));
 
             Matrix4x4 cascadeVp = c switch
             {
@@ -455,13 +455,13 @@ internal sealed class ShadowPassDispatcher
 
     internal void ExecuteRsmDraws(
         RenderGraphContext ctx,
-        RhiTextureHandle rsmAlbedo,
-        RhiTextureHandle rsmNormal,
-        RhiTextureHandle rsmPosition,
-        RhiTextureHandle rsmDepth,
+        RHITextureHandle rsmAlbedo,
+        RHITextureHandle rsmNormal,
+        RHITextureHandle rsmPosition,
+        RHITextureHandle rsmDepth,
         uint size,
         bool useCustomMainOverride,
-        RhiPipelineHandle rsmOverridePipeline)
+        RHIPipelineHandle rsmOverridePipeline)
     {
         var cmd = ctx.CommandList;
         _encoder.SetRsmRenderTargets(cmd, rsmAlbedo, rsmNormal, rsmPosition, rsmDepth);
@@ -469,8 +469,8 @@ internal sealed class ShadowPassDispatcher
         cmd.ClearRenderTarget(rsmNormal, Color4.Transparent);
         cmd.ClearRenderTarget(rsmPosition, Color4.Transparent);
         cmd.ClearDepthStencil(rsmDepth, 1.0f, 0);
-        cmd.SetViewport(new RhiViewport(0, 0, size, size));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)size, (int)size));
+        cmd.SetViewport(new RHIViewport(0, 0, size, size));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)size, (int)size));
 
         LightingBlock.RsmTexIndices = new UInt4(
             _device.GetBindlessIndex(rsmAlbedo).Index,
@@ -484,7 +484,7 @@ internal sealed class ShadowPassDispatcher
             return;
         }
 
-        RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle activePipeline = RHIPipelineHandle.Invalid;
         if (useCustomMainOverride)
         {
             activePipeline = rsmOverridePipeline;
@@ -507,7 +507,7 @@ internal sealed class ShadowPassDispatcher
         bool hasPendingBatch = false;
         uint batchMeshId = 0;
         uint batchMaterialId = 0;
-        RhiPipelineHandle batchPipeline = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle batchPipeline = RHIPipelineHandle.Invalid;
         uint batchIndexStart = 0;
         uint batchIndexCount = 0;
         uint batchStartObjIdx = 0;
@@ -535,7 +535,7 @@ internal sealed class ShadowPassDispatcher
             }
 
             MaterialInstance? matInst = MaterialRegistry?.Resolve(inst.Material, mat);
-            if (matInst is not null && matInst.RenderState.BlendMode != RhiBlendMode.Opaque)
+            if (matInst is not null && matInst.RenderState.BlendMode != RHIBlendMode.Opaque)
             {
                 continue;
             }
@@ -552,7 +552,7 @@ internal sealed class ShadowPassDispatcher
                 continue;
             }
 
-            bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, matInst, out RhiBufferHandle cachedVb, out uint cachedVbOffset);
+            bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, matInst, out RHIBufferHandle cachedVb, out uint cachedVbOffset);
             uint boneCount = 0;
             ulong boneByteOffset = 0;
             float morph0 = 0f;
@@ -575,7 +575,7 @@ internal sealed class ShadowPassDispatcher
 
             uint objIdx = _frameUploader.GetObjectIndex(i);
             uint activeMorphCount = _frameUploader.GetActiveMorphCount(objIdx);
-            RhiTextureHandle boundTex = matInst?.BaseColorTexture ?? RhiTextureHandle.Invalid;
+            RHITextureHandle boundTex = matInst?.BaseColorTexture ?? RHITextureHandle.Invalid;
 
             if (matInst is not null && !useOverrideForDraw && ShaderLibrary is not null)
             {
@@ -592,8 +592,8 @@ internal sealed class ShadowPassDispatcher
 
                 var rsmState = RenderStateKey.Create(
                     matInst.RenderState.CullMode,
-                    RhiBlendMode.Opaque,
-                    RhiDepthMode.ReadWriteLessEqual);
+                    RHIBlendMode.Opaque,
+                    RHIDepthMode.ReadWriteLessEqual);
 
                 var psoKey = new PipelineVariantKey(
                     matInst.Template.Shader.Id,
@@ -602,7 +602,7 @@ internal sealed class ShadowPassDispatcher
                     rsmState,
                     matInst.GetPermutationKey(ShaderPassId.RsmCaster, drawFlags));
 
-                RhiPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
+                RHIPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
 
                 bool canBatch = _frameUploader.GetStagedStaticGroup(s) <= 1
                     && !preSkinned
@@ -668,15 +668,15 @@ internal sealed class ShadowPassDispatcher
 
                 var rsmState = RenderStateKey.Create(
                     matInst.RenderState.CullMode,
-                    RhiBlendMode.Opaque,
-                    RhiDepthMode.ReadWriteLessEqual);
+                    RHIBlendMode.Opaque,
+                    RHIDepthMode.ReadWriteLessEqual);
                 var psoKey = new PipelineVariantKey(
                     matInst.Template.Shader.Id,
                     ShaderPassId.RsmCaster,
                     PipelineVariantCache.TargetLayoutRsmCaster,
                     rsmState,
                     matInst.GetPermutationKey(ShaderPassId.RsmCaster, drawFlags));
-                RhiPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
+                RHIPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
                 if (pipeline != activePipeline)
                 {
                     cmd.SetPipeline(pipeline);
@@ -742,9 +742,9 @@ internal sealed class ShadowPassDispatcher
     }
 
     private void FlushRsmBatch(
-        IRhiCommandList cmd,
-        ref RhiPipelineHandle activePipeline,
-        RhiPipelineHandle pipeline,
+        IRHICommandList cmd,
+        ref RHIPipelineHandle activePipeline,
+        RHIPipelineHandle pipeline,
         MaterialInstance matInst,
         GpuMeshRecord gpuMesh,
         uint indexStart,
@@ -793,13 +793,13 @@ internal sealed class ShadowPassDispatcher
 
     private void ExecuteShadowFrustumDraws(
         RenderGraphContext ctx,
-        IRhiCommandList cmd,
+        IRHICommandList cmd,
         Span<RenderInstance> instances,
         in FrustumPlanes frustum,
         int cascadeIndex,
         bool useCustomMainOverride,
-        RhiPipelineHandle shadowOverridePipeline,
-        ref RhiPipelineHandle activePipeline)
+        RHIPipelineHandle shadowOverridePipeline,
+        ref RHIPipelineHandle activePipeline)
     {
         if (_content is null)
         {
@@ -809,7 +809,7 @@ internal sealed class ShadowPassDispatcher
         bool hasPendingBatch = false;
         uint batchMeshId = 0;
         uint batchMaterialId = 0;
-        RhiPipelineHandle batchPipeline = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle batchPipeline = RHIPipelineHandle.Invalid;
         uint batchIndexStart = 0;
         uint batchIndexCount = 0;
         uint batchStartObjIdx = 0;
@@ -825,7 +825,7 @@ internal sealed class ShadowPassDispatcher
         uint cachedPsoMeshId = 0;
         uint cachedPsoMatId = 0;
         ShaderFeatureFlags cachedPsoFlags = (ShaderFeatureFlags)uint.MaxValue;
-        RhiPipelineHandle cachedPso = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle cachedPso = RHIPipelineHandle.Invalid;
         uint cachedTexMatId = 0;
 
         for (int s = 0; s < opaqueCount; s++)
@@ -895,7 +895,7 @@ internal sealed class ShadowPassDispatcher
                 indexCount = lod.IndexCount;
             }
 
-            bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, matInst, out RhiBufferHandle cachedVb, out uint cachedVbOffset);
+            bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, matInst, out RHIBufferHandle cachedVb, out uint cachedVbOffset);
             uint boneCount = 0;
             ulong boneByteOffset = 0;
             float morph0 = 0f;
@@ -918,7 +918,7 @@ internal sealed class ShadowPassDispatcher
             uint objIdx = _frameUploader.GetObjectIndex(i);
             uint activeMorphCount = preSkinned ? 0u : _frameUploader.GetActiveMorphCount(objIdx);
 
-            RhiPipelineHandle pipeline = useOverrideForDraw ? shadowOverridePipeline : activePipeline;
+            RHIPipelineHandle pipeline = useOverrideForDraw ? shadowOverridePipeline : activePipeline;
             if (matInst is not null && !useOverrideForDraw && ShaderLibrary is not null)
             {
                 ShaderFeatureFlags drawFlags = ShaderFeatureFlags.None;
@@ -940,8 +940,8 @@ internal sealed class ShadowPassDispatcher
                 {
                     var shadowState = RenderStateKey.Create(
                         matInst.RenderState.CullMode,
-                        RhiBlendMode.Opaque,
-                        RhiDepthMode.ReadWriteLessEqual);
+                        RHIBlendMode.Opaque,
+                        RHIDepthMode.ReadWriteLessEqual);
 
                     var psoKey = new PipelineVariantKey(
                         matInst.Template.Shader.Id,
@@ -1072,13 +1072,13 @@ internal sealed class ShadowPassDispatcher
                 batchIndexStart, batchIndexCount, batchStartObjIdx, batchCount);
         }
         _virtualGeometry.DrawShadowFrustum(ctx, cmd, in frustum);
-        activePipeline = RhiPipelineHandle.Invalid;
+        activePipeline = RHIPipelineHandle.Invalid;
     }
 
     private void FlushShadowBatch(
-        IRhiCommandList cmd,
-        ref RhiPipelineHandle activePipeline,
-        RhiPipelineHandle pipeline,
+        IRHICommandList cmd,
+        ref RHIPipelineHandle activePipeline,
+        RHIPipelineHandle pipeline,
         MaterialInstance matInst,
         bool alphaTest,
         bool hasCoverage,

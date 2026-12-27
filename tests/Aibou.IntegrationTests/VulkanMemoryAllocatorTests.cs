@@ -1,5 +1,5 @@
-using Aibou.Rhi;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -9,7 +9,7 @@ public sealed class VulkanMemoryAllocatorTests
     [Fact]
     public static unsafe void DeviceDiscoveryConsidersGraphicsQueuesBeyondFirst64Families()
     {
-        Assert.Equal((64u, 48u), VulkanRhiDevice.FindGraphicsQueue(0, &EnumerateFamilies));
+        Assert.Equal((64u, 48u), VulkanRHIDevice.FindGraphicsQueue(0, &EnumerateFamilies));
     }
 
     [System.Runtime.InteropServices.UnmanagedCallersOnly]
@@ -114,8 +114,8 @@ public sealed class VulkanMemoryAllocatorTests
             return;
         }
 
-        using VulkanRhiDevice device = new(new VulkanRhiOptions { EnableValidation = true, RequireValidation = requireValidation });
-        RhiBufferDesc desc = new(256, RhiBufferUsage.CopySrc, RhiHeapType.Upload);
+        using VulkanRHIDevice device = new(new VulkanRHIOptions { EnableValidation = true, RequireValidation = requireValidation });
+        RHIBufferDesc desc = new(256, RHIBufferUsage.CopySrc, RHIHeapType.Upload);
         var a = device.CreateBuffer(desc);
         var b = device.CreateBuffer(desc);
         device.UploadBufferData<byte>(b, [1, 2, 3, 4]);
@@ -138,9 +138,9 @@ public sealed class VulkanMemoryAllocatorTests
             return;
         }
 
-        using VulkanRhiDevice device = new(new VulkanRhiOptions { EnableValidation = true });
+        using VulkanRHIDevice device = new(new VulkanRHIOptions { EnableValidation = true });
         const int ringSize = 16 * 1024 * 1024;
-        var buffer = device.CreateBuffer(new RhiBufferDesc(ringSize + 4, RhiBufferUsage.CopyDst, RhiHeapType.Default));
+        var buffer = device.CreateBuffer(new RHIBufferDesc(ringSize + 4, RHIBufferUsage.CopyDst, RHIHeapType.Default));
         var bytes = new byte[ringSize];
         bytes[0] = 17;
         device.UploadBufferData<byte>(buffer, bytes);

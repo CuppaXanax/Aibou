@@ -2,7 +2,7 @@ using Aibou.Core.Math;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Sprites;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -14,17 +14,17 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
 {
     RenderPassScope IRenderPass.Scope => RenderPassScope.PerView;
 
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly QuadBatcher _batcher;
     private readonly SpriteBatch _spriteBatch;
     private readonly IShaderSourceProvider? _sources;
     private readonly string _targetTextureName;
     private readonly uint _targetWidth;
     private readonly uint _targetHeight;
-    private readonly RhiFormat? _targetFormat;
+    private readonly RHIFormat? _targetFormat;
     private readonly Color4? _clearColor;
     private readonly RenderPassStage _stage;
-    private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
+    private readonly RHITextureHandle[] _rtScratch = new RHITextureHandle[1];
     private RenderGraphResourceId _target;
     private bool _shaderInitialized;
     private bool _disposed;
@@ -55,18 +55,18 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
     /// <param name="targetTextureName">Logical <see cref="RenderGraph"/> texture name to render into (default <c>"BackBuffer"</c>).</param>
     /// <param name="targetWidth">Optional virtual render target width in pixels (0 uses the renderer backbuffer width).</param>
     /// <param name="targetHeight">Optional virtual render target height in pixels (0 uses the renderer backbuffer height).</param>
-    /// <param name="targetFormat">Optional format for a custom virtual render target (defaults to <see cref="RhiFormat.R8G8B8A8_UNorm"/> when creating a transient target).</param>
+    /// <param name="targetFormat">Optional format for a custom virtual render target (defaults to <see cref="RHIFormat.R8G8B8A8_UNorm"/> when creating a transient target).</param>
     /// <param name="clearColor">Optional clear color applied to the target before drawing sprites.</param>
     /// <param name="stage">Optional render pass stage (defaults to <c>Overlay - 50</c>).</param>
     public SpriteBatchPass(
-        IRhiDevice device,
+        IRHIDevice device,
         SpriteBatch spriteBatch,
         IShaderCompiler? compiler = null,
         IShaderSourceProvider? sources = null,
         string targetTextureName = "BackBuffer",
         uint targetWidth = 0,
         uint targetHeight = 0,
-        RhiFormat? targetFormat = null,
+        RHIFormat? targetFormat = null,
         Color4? clearColor = null,
         RenderPassStage? stage = null)
     {
@@ -87,7 +87,7 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
         _batcher = new QuadBatcher(device, resolvedCompiler, spriteBatch.MaxSprites);
     }
 
-    internal void InvalidateOutputPipelines(RhiFormat previousFormat) =>
+    internal void InvalidateOutputPipelines(RHIFormat previousFormat) =>
         _batcher.InvalidatePipelinesForFormat(previousFormat);
 
     /// <inheritdoc />
@@ -102,21 +102,21 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
             _target = builder.FindTexture(_targetTextureName);
             if (!_target.IsValid && _targetWidth > 0 && _targetHeight > 0)
             {
-                RhiFormat fmt = _targetFormat ?? RhiFormat.R8G8B8A8_UNorm;
+                RHIFormat fmt = _targetFormat ?? RHIFormat.R8G8B8A8_UNorm;
                 _target = builder.DeclareTransientTexture(
                     _targetTextureName,
-                    new RhiTextureDesc(
+                    new RHITextureDesc(
                         _targetWidth,
                         _targetHeight,
                         fmt,
-                        RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+                        RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource,
                         DebugName: _targetTextureName));
             }
         }
 
         if (_target.IsValid)
         {
-            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+            builder.UseTexture(_target, RHIResourceState.RenderTarget);
         }
     }
 
@@ -128,7 +128,7 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
             return;
         }
 
-        RhiTextureHandle target = context.GetTexture(_target);
+        RHITextureHandle target = context.GetTexture(_target);
         uint width = _targetWidth > 0 ? _targetWidth : context.Width;
         uint height = _targetHeight > 0 ? _targetHeight : context.Height;
         if (!target.IsValid || width == 0 || height == 0)
@@ -154,9 +154,9 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
             _shaderInitialized = true;
         }
 
-        RhiFormat? effectiveFormat = string.Equals(_targetTextureName, "BackBuffer", StringComparison.Ordinal)
+        RHIFormat? effectiveFormat = string.Equals(_targetTextureName, "BackBuffer", StringComparison.Ordinal)
             ? _targetFormat
-            : (_targetFormat ?? RhiFormat.R8G8B8A8_UNorm);
+            : (_targetFormat ?? RHIFormat.R8G8B8A8_UNorm);
 
         _spriteBatch.Execute(
             _batcher,

@@ -1,5 +1,5 @@
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.PostProcess;
 
@@ -13,7 +13,7 @@ namespace Aibou.Rendering.PostProcess;
 public interface IPostProcessReconstructionExtension
 {
     /// <summary>Returns whether this extension supports the active device.</summary>
-    bool IsSupported(IRhiDevice device);
+    bool IsSupported(IRHIDevice device);
 
     /// <summary>Creates the reconstruction pass for the active renderer options.</summary>
     IRenderPass CreatePass(RendererOptions options);

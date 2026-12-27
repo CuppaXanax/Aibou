@@ -6,8 +6,8 @@ using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Sprites;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.World;
 using Aibou.World.Components;
 using Xunit;
@@ -113,11 +113,11 @@ public sealed class MipChainE2ETests
     {
         const uint size = 128;
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = size;
                 o.InitialHeight = size;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddRenderGraph(o =>
@@ -131,7 +131,7 @@ public sealed class MipChainE2ETests
         var world = host.Services.GetRequiredService<EntityWorld>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<ContentManager>();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
         byte[] atlas = new byte[16 * 8 * 4];
         for (int y = 0; y < 8; y++)
         {

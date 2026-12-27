@@ -5,9 +5,9 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Reload;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 
@@ -536,7 +536,7 @@ public sealed partial class MaterialRegistry : IShaderSurfaceResolver
                 if (prevHandle != nextHandle)
                 {
                     instance.SetAssetTexture(slot, nextHandle);
-                    instance.SetTexture(slot, RhiTextureHandle.Invalid, uint.MaxValue);
+                    instance.SetTexture(slot, RHITextureHandle.Invalid, uint.MaxValue);
                     instance.SetBoundTextureVersion(slot, 0u);
                 }
             }

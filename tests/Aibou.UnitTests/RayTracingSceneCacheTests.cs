@@ -6,7 +6,7 @@ using Aibou.Core.Memory;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -95,7 +95,7 @@ public sealed class RayTracingSceneCacheTests
         };
         using var cache = new RayTracingSceneCache(device, maxInstances: 4);
         Assert.True(cache.EnsureUpdated(context));
-        RhiAccelerationStructureHandle originalBlas = device.BlasHandles[0];
+        RHIAccelerationStructureHandle originalBlas = device.BlasHandles[0];
 
         GpuMeshRecord gpuMesh = renderer.Uploader.MeshCache[meshHandle.Id];
         gpuMesh.Version++;
@@ -222,61 +222,61 @@ public sealed class RayTracingSceneCacheTests
         }
     }
 
-    private sealed class RayTracingTestDevice : IRhiDevice, IRhiRayTracingRefitCapability
+    private sealed class RayTracingTestDevice : IRHIDevice, IRHIRayTracingRefitCapability
     {
         private uint _nextBuffer = 1;
         private uint _nextAccelerationStructure = 1;
 
         public string BackendName => "RayTracingTest";
-        public RhiDeviceCapabilities Capabilities { get; } = new("RayTracingTest", 0, true, 6, 6, 3, 0, 1, true, false);
+        public RHIDeviceCapabilities Capabilities { get; } = new("RayTracingTest", 0, true, 6, 6, 3, 0, 1, true, false);
         public ulong CurrentFrameIndex => 0;
         public int FrameLatency => 3;
         public bool HasSwapChain => false;
-        public RhiFormat BackBufferFormat => RhiFormat.R8G8B8A8_UNorm;
+        public RHIFormat BackBufferFormat => RHIFormat.R8G8B8A8_UNorm;
         public double LastGpuFrameTimeMs => 0;
         public double LastFrameFenceWaitMs => 0;
         public ulong LastFrameUploadBytes => 0;
         public int PendingDeferredReleases => 0;
-        public List<(RhiBufferHandle VertexBuffer, uint VertexCount)> BlasBuilds { get; } = [];
+        public List<(RHIBufferHandle VertexBuffer, uint VertexCount)> BlasBuilds { get; } = [];
         public List<uint> BlasIndexCounts { get; } = [];
-        public List<(RhiBufferHandle VertexBuffer, uint VertexCount)> RefitCalls { get; } = [];
-        public List<RhiAccelerationStructureHandle> BlasHandles { get; } = [];
-        public List<RhiAccelerationStructureHandle> DestroyedAccelerationStructures { get; } = [];
-        public List<RhiBufferHandle> DestroyedBuffers { get; } = [];
-        public Dictionary<RhiBufferHandle, AibouVertex[]> VertexUploads { get; } = [];
-        public RhiRayTracingInstance[] LastTlasInstances { get; private set; } = [];
+        public List<(RHIBufferHandle VertexBuffer, uint VertexCount)> RefitCalls { get; } = [];
+        public List<RHIAccelerationStructureHandle> BlasHandles { get; } = [];
+        public List<RHIAccelerationStructureHandle> DestroyedAccelerationStructures { get; } = [];
+        public List<RHIBufferHandle> DestroyedBuffers { get; } = [];
+        public Dictionary<RHIBufferHandle, AibouVertex[]> VertexUploads { get; } = [];
+        public RHIRayTracingInstance[] LastTlasInstances { get; private set; } = [];
 
         public ReadOnlySpan<GpuPassTiming> GetLastGpuPassTimings() => [];
-        public RhiBufferHandle CreateBuffer(in RhiBufferDesc desc) => new(_nextBuffer++);
-        public void DestroyBuffer(RhiBufferHandle handle) => DestroyedBuffers.Add(handle);
-        public void UploadBufferData<T>(RhiBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged
+        public RHIBufferHandle CreateBuffer(in RHIBufferDesc desc) => new(_nextBuffer++);
+        public void DestroyBuffer(RHIBufferHandle handle) => DestroyedBuffers.Add(handle);
+        public void UploadBufferData<T>(RHIBufferHandle handle, ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) where T : unmanaged
         {
             if (typeof(T) == typeof(AibouVertex))
             {
                 VertexUploads[handle] = (AibouVertex[])(object)data.ToArray();
             }
         }
-        public RhiTextureHandle CreateTexture(in RhiTextureDesc desc) => new(1);
-        public void DestroyTexture(RhiTextureHandle handle) { }
-        public void UploadTexture2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
-        public void UploadTextureRegion2D(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
-        public void UploadTextureMip(RhiTextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
-        public RhiPipelineHandle CreateGraphicsPipeline(RhiGraphicsPipelineDesc desc) => new(1);
-        public RhiPipelineHandle CreateComputePipeline(RhiComputePipelineDesc desc) => new(1);
-        public void DestroyPipeline(RhiPipelineHandle handle) { }
-        public BindlessDescriptorIndex GetBindlessIndex(RhiBufferHandle handle) => new(0);
-        public BindlessDescriptorIndex GetBindlessIndex(RhiTextureHandle handle) => new(0);
-        public BindlessDescriptorIndex GetBindlessUavIndex(RhiTextureHandle handle) => new(0);
+        public RHITextureHandle CreateTexture(in RHITextureDesc desc) => new(1);
+        public void DestroyTexture(RHITextureHandle handle) { }
+        public void UploadTexture2D(RHITextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) { }
+        public void UploadTextureRegion2D(RHITextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) { }
+        public void UploadTextureMip(RHITextureHandle handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) { }
+        public RHIPipelineHandle CreateGraphicsPipeline(RHIGraphicsPipelineDesc desc) => new(1);
+        public RHIPipelineHandle CreateComputePipeline(RHIComputePipelineDesc desc) => new(1);
+        public void DestroyPipeline(RHIPipelineHandle handle) { }
+        public BindlessDescriptorIndex GetBindlessIndex(RHIBufferHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessIndex(RHITextureHandle handle) => new(0);
+        public BindlessDescriptorIndex GetBindlessUavIndex(RHITextureHandle handle) => new(0);
         public void BeginFrame() { }
-        public IRhiCommandList AcquireCommandList(RhiQueueType queueType = RhiQueueType.Graphics) => throw new NotSupportedException();
-        public void Submit(IRhiCommandList commandList) { }
+        public IRHICommandList AcquireCommandList(RHIQueueType queueType = RHIQueueType.Graphics) => throw new NotSupportedException();
+        public void Submit(IRHICommandList commandList) { }
         public void EndFrame() { }
         public void WaitIdle() { }
         public void ConfigureSwapChain(nint windowHandle, uint width, uint height) { }
         public void ResizeSwapChain(uint width, uint height) { }
-        public RhiTextureHandle GetBackBufferTexture() => new(1);
+        public RHITextureHandle GetBackBufferTexture() => new(1);
         public void Present(bool vsync = true) { }
-        public bool TryReadbackTexture2D(RhiTextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
+        public bool TryReadbackTexture2D(RHITextureHandle texture, Span<byte> destinationRgba, out uint width, out uint height)
         {
             width = 0;
             height = 0;
@@ -284,27 +284,27 @@ public sealed class RayTracingSceneCacheTests
         }
         public void Dispose() { }
 
-        public RhiAccelerationStructureHandle CreateBottomLevelAS(
-            RhiBufferHandle vertexBuffer,
+        public RHIAccelerationStructureHandle CreateBottomLevelAS(
+            RHIBufferHandle vertexBuffer,
             uint vertexCount,
             uint vertexStride,
-            RhiBufferHandle indexBuffer,
+            RHIBufferHandle indexBuffer,
             uint indexCount)
         {
             BlasBuilds.Add((vertexBuffer, vertexCount));
             BlasIndexCounts.Add(indexCount);
-            var handle = new RhiAccelerationStructureHandle(_nextAccelerationStructure++);
+            var handle = new RHIAccelerationStructureHandle(_nextAccelerationStructure++);
             BlasHandles.Add(handle);
             return handle;
         }
 
-        public RhiAccelerationStructureHandle CreateTopLevelAS(uint maxInstances)
+        public RHIAccelerationStructureHandle CreateTopLevelAS(uint maxInstances)
             => new(_nextAccelerationStructure++);
 
         public void UpdateTopLevelAS(
-            IRhiCommandList commandList,
-            RhiAccelerationStructureHandle tlas,
-            ReadOnlySpan<RhiRayTracingInstance> instances)
+            IRHICommandList commandList,
+            RHIAccelerationStructureHandle tlas,
+            ReadOnlySpan<RHIRayTracingInstance> instances)
         {
             if (LastTlasInstances.Length == 0)
             {
@@ -312,14 +312,14 @@ public sealed class RayTracingSceneCacheTests
             }
         }
 
-        public uint GetAccelerationStructureSrvIndex(RhiAccelerationStructureHandle handle) => handle.Value;
-        public void DestroyAccelerationStructure(RhiAccelerationStructureHandle handle) =>
+        public uint GetAccelerationStructureSrvIndex(RHIAccelerationStructureHandle handle) => handle.Value;
+        public void DestroyAccelerationStructure(RHIAccelerationStructureHandle handle) =>
             DestroyedAccelerationStructures.Add(handle);
 
         public void RefitBottomLevelAS(
-            IRhiCommandList commandList,
-            RhiAccelerationStructureHandle blas,
-            RhiBufferHandle vertexBuffer,
+            IRHICommandList commandList,
+            RHIAccelerationStructureHandle blas,
+            RHIBufferHandle vertexBuffer,
             uint vertexCount,
             uint vertexStride) =>
             RefitCalls.Add((vertexBuffer, vertexCount));

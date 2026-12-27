@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.RenderGraph;
 
@@ -19,7 +19,7 @@ public sealed class RenderGraphBuilder
     internal RenderGraphResourceId FindTexture(string name, int viewIndex) => _graph.FindTexture(name, viewIndex);
 
     /// <summary>Declares a transient texture resource for use by the render graph.</summary>
-    public RenderGraphResourceId DeclareTransientTexture(string name, in RhiTextureDesc desc) =>
+    public RenderGraphResourceId DeclareTransientTexture(string name, in RHITextureDesc desc) =>
         _graph.DeclareTransientTexture(name, desc);
 
     /// <summary>Gets the render dimensions active for this setup callback.</summary>
@@ -37,19 +37,19 @@ public sealed class RenderGraphBuilder
     /// <param name="name">Stable logical name for the history texture pair.</param>
     /// <param name="desc">Descriptor for both ping-pong textures.</param>
     /// <returns>A tuple containing the current frame's target (<c>Current</c>) and the previous frame's texture (<c>Previous</c>).</returns>
-    public (RenderGraphResourceId Current, RenderGraphResourceId Previous) DeclareHistoryTexture(string name, in RhiTextureDesc desc) =>
+    public (RenderGraphResourceId Current, RenderGraphResourceId Previous) DeclareHistoryTexture(string name, in RHITextureDesc desc) =>
         _graph.DeclareHistoryTexture(name, desc);
 
     /// <summary>Declares a texture dependency for this render-graph pass.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The resource index is outside this frame's declared textures.</exception>
-    public void UseTexture(RenderGraphResourceId resource, RhiResourceState requiredState) =>
+    public void UseTexture(RenderGraphResourceId resource, RHIResourceState requiredState) =>
         _graph.RecordUsage(_currentPassIndex, resource.Index, requiredState);
 
-    internal void RequireTextureUsage(RenderGraphResourceId resource, RhiTextureUsage usage) =>
+    internal void RequireTextureUsage(RenderGraphResourceId resource, RHITextureUsage usage) =>
         _graph.RequireTextureUsage(resource.Index, usage);
 
     /// <summary>
-    /// Schedules a texture copy from <paramref name="src"/> to <paramref name="dst"/> with automatic <see cref="RhiResourceState.CopySource"/> and <see cref="RhiResourceState.CopyDest"/> barrier synthesis.
+    /// Schedules a texture copy from <paramref name="src"/> to <paramref name="dst"/> with automatic <see cref="RHIResourceState.CopySource"/> and <see cref="RHIResourceState.CopyDest"/> barrier synthesis.
     /// </summary>
     /// <param name="src">Source texture resource identifier.</param>
     /// <param name="dst">Destination texture resource identifier.</param>

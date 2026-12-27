@@ -1,6 +1,6 @@
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -18,38 +18,38 @@ internal static class SmaaRenderPassUtilities
 
     internal static void SetViewport(RenderGraphContext ctx)
     {
-        ctx.CommandList.SetViewport(new RhiViewport(0, 0, ctx.PostWidth, ctx.PostHeight));
-        ctx.CommandList.SetScissor(new RhiScissorRect(0, 0, (int)ctx.PostWidth, (int)ctx.PostHeight));
+        ctx.CommandList.SetViewport(new RHIViewport(0, 0, ctx.PostWidth, ctx.PostHeight));
+        ctx.CommandList.SetScissor(new RHIScissorRect(0, 0, (int)ctx.PostWidth, (int)ctx.PostHeight));
     }
 
-    internal static RhiPipelineHandle CreatePipeline(
-        IRhiDevice device,
+    internal static RHIPipelineHandle CreatePipeline(
+        IRHIDevice device,
         ShaderCompileResult vs,
         ShaderCompileResult ps,
-        RhiFormat targetFormat,
+        RHIFormat targetFormat,
         string name,
         string vsEntry,
-        string psEntry) => device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        string psEntry) => device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
     {
         VertexShaderBytecode = vs.Bytecode,
         PixelShaderBytecode = ps.Bytecode,
         VertexLayout = [],
         ColorTargetFormats = [targetFormat],
-        DepthMode = RhiDepthMode.Disabled,
-        CullMode = RhiCullMode.None,
-        BindingModel = RhiBindingModel.Post,
+        DepthMode = RHIDepthMode.Disabled,
+        CullMode = RHICullMode.None,
+        BindingModel = RHIBindingModel.Post,
         VertexEntryPoint = vsEntry,
         PixelEntryPoint = psEntry,
         DebugName = name
     });
 
-    internal static void DestroyPipeline(ref RhiPipelineHandle pipeline, ref IRhiDevice? device)
+    internal static void DestroyPipeline(ref RHIPipelineHandle pipeline, ref IRHIDevice? device)
     {
         if (device is not null && pipeline.IsValid)
         {
             device.DestroyPipeline(pipeline);
         }
-        pipeline = RhiPipelineHandle.Invalid;
+        pipeline = RHIPipelineHandle.Invalid;
         device = null;
     }
 }

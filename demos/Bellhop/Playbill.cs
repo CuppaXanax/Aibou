@@ -3,7 +3,7 @@ using Aibou.Core.Math;
 using Aibou.Drawing;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Surfaces;
 using static System.MathF;
 
@@ -15,10 +15,10 @@ sealed class Playbill : IDisposable
         Coral = new(1, .22f, .36f), Honey = new(1, .76f, .24f), Aqua = new(.34f, 1, .86f);
     readonly UiOverlayPass ui;
     readonly SurfaceGpuUploader upload;
-    readonly RhiTextureHandle sign, heart, badge;
+    readonly RHITextureHandle sign, heart, badge;
     bool pad;
 
-    public Playbill(UiOverlayPass ui, IRhiDevice device, IDrawingSurfaceFactory surfaces)
+    public Playbill(UiOverlayPass ui, IRHIDevice device, IDrawingSurfaceFactory surfaces)
     {
         this.ui = ui;
         upload = new(device);

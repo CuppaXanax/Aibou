@@ -1,5 +1,5 @@
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -26,7 +26,7 @@ internal static class RaySurfaceInputs
         RenderGraphResourceId texture = builder.FindTexture(name);
         if (texture.IsValid)
         {
-            builder.UseTexture(texture, RhiResourceState.ShaderResource);
+            builder.UseTexture(texture, RHIResourceState.ShaderResource);
         }
     }
 }

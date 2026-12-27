@@ -62,9 +62,9 @@ async function boot() {
 
     const [{ dotnet }, gpu, audio, { state }] = await Promise.all([
         import('./_framework/dotnet.js'),
-        import('./_content/Aibou.Rhi.WebGpu/aibou-webgpu.js'),
+        import('./_content/Aibou.RHI.WebGpu/aibou-webgpu.js'),
         import('./_content/Aibou.Audio.WebAudio/aibou-audio.js'),
-        import('./_content/Aibou.Rhi.WebGpu/state.js')
+        import('./_content/Aibou.RHI.WebGpu/state.js')
     ]);
     fitCanvas();
     await gpu.initWebGpu(canvas);

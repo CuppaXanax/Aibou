@@ -1,6 +1,6 @@
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -10,7 +10,7 @@ public sealed class RendererQualityProfileIntegrationTests
     [Fact]
     public void UnprofiledWebGpuRetainsRequestedDynamicLightingAndReportsRasterFallback()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() });
         var options = new RendererOptions { UseDefault3DPasses = false, EnableDynamicLighting = true };
         using var renderer = new RendererSubsystem(options, device);
 
@@ -22,7 +22,7 @@ public sealed class RendererQualityProfileIntegrationTests
     [Fact]
     public void ConstrainedWebGpuDesktopProfileUsesFallbacksAndBudgetedSettings()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 64,
             InitialHeight = 64,
@@ -36,13 +36,13 @@ public sealed class RendererQualityProfileIntegrationTests
             GpuMemoryBudgetBytes = 8UL * 1024 * 1024
         }
             .UseDesktopQuality()
-            .ConstrainDeviceCapabilities(RhiDeviceCapabilityLimits.Mobile);
+            .ConstrainDeviceCapabilities(RHIDeviceCapabilityLimits.Mobile);
 
         using var renderer = new RendererSubsystem(options, device);
 
         Assert.Equal(0, renderer.EffectiveCapabilities.RayTracingTier);
         Assert.Equal(0, renderer.EffectiveCapabilities.MeshShaderTier);
-        Assert.Equal(RhiShaderLanguage.Wgsl, renderer.EffectiveCapabilities.ShaderTarget.Language);
+        Assert.Equal(RHIShaderLanguage.Wgsl, renderer.EffectiveCapabilities.ShaderTarget.Language);
         Assert.False(renderer.Options.EnableRayTracedShadows);
         Assert.False(renderer.Options.EnableRayTracedReflections);
         Assert.False(renderer.Options.EnableDynamicLighting);

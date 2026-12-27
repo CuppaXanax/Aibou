@@ -6,8 +6,8 @@ using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 
 namespace Aibou.Benchmarks;
 
@@ -46,7 +46,7 @@ public static class VirtualGeometryWindowRunner
                 o.Height = height;
                 o.Resizable = false;
             })
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -62,7 +62,7 @@ public static class VirtualGeometryWindowRunner
         using var passLifetime = vgPass;
         host.Start();
         var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 

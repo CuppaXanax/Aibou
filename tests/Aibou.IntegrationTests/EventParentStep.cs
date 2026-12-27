@@ -1,13 +1,13 @@
 using Aibou.Shaders;
-using Aibou.Vfx;
+using Aibou.VFX;
 
 namespace Aibou.IntegrationTests;
 
-[AibouVfx("TestEventParentStep")]
+[AibouVFX("TestEventParentStep")]
 internal static partial class EventParentStep
 {
     // Control0.x = birthSlotCount, Control0.y = gravityY, Control0.z = floorY, Control0.w = bounceRestitution
-    private static VfxPoint Update(VfxPoint p, VfxFrame frame, uint slot)
+    private static VFXPoint Update(VFXPoint p, VFXFrame frame, uint slot)
     {
         if (p.Alive == 0u)
         {

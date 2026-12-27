@@ -8,9 +8,9 @@ using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -92,11 +92,11 @@ public sealed class TemporalReconstructionGpuTests(ITestOutputHelper output)
 
         Assert.Equal(cutControl, cutTemporal);
 
-        if (temporal.Device is VulkanRhiDevice temporalVulkan)
+        if (temporal.Device is VulkanRHIDevice temporalVulkan)
         {
             Assert.Equal(0, temporalVulkan.ValidationErrorCount);
         }
-        if (currentFrame.Device is VulkanRhiDevice controlVulkan)
+        if (currentFrame.Device is VulkanRHIDevice controlVulkan)
         {
             Assert.Equal(0, controlVulkan.ValidationErrorCount);
         }
@@ -181,11 +181,11 @@ public sealed class TemporalReconstructionGpuTests(ITestOutputHelper output)
         Assert.Equal(reset.Control, reset.Temporal);
         _ = CapturePair(temporal, control);
         ChangeScale(300, 8, Width);
-        if (temporal.Device is VulkanRhiDevice temporalVulkan)
+        if (temporal.Device is VulkanRHIDevice temporalVulkan)
         {
             Assert.Equal(0, temporalVulkan.ValidationErrorCount);
         }
-        if (control.Device is VulkanRhiDevice controlVulkan)
+        if (control.Device is VulkanRHIDevice controlVulkan)
         {
             Assert.Equal(0, controlVulkan.ValidationErrorCount);
         }
@@ -196,16 +196,16 @@ public sealed class TemporalReconstructionGpuTests(ITestOutputHelper output)
         AibouHostBuilder builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
         {
-            builder.UseD3D12Rhi(options =>
+            builder.UseD3D12RHI(options =>
             {
                 options.InitialWidth = Width;
                 options.InitialHeight = Height;
-                options.AdapterPreference = RhiAdapterPreference.Default;
+                options.AdapterPreference = RHIAdapterPreference.Default;
             });
         }
         else
         {
-            builder.UseVulkanRhi(options =>
+            builder.UseVulkanRHI(options =>
             {
                 options.InitialWidth = Width;
                 options.InitialHeight = Height;
@@ -283,7 +283,7 @@ public sealed class TemporalReconstructionGpuTests(ITestOutputHelper output)
         renderer.Scene.AddInstance(
             sphereMesh, polishedMaterial, Matrix4x4.CreateTranslation(0.85f, 0.45f, 0f));
 
-        return new Rig(host, renderer, host.Services.GetRequiredService<IRhiDevice>(), edgeId);
+        return new Rig(host, renderer, host.Services.GetRequiredService<IRHIDevice>(), edgeId);
     }
 
     private static uint AddParticle(Rig rig)
@@ -361,11 +361,11 @@ public sealed class TemporalReconstructionGpuTests(ITestOutputHelper output)
         return ratio;
     }
 
-    private sealed class Rig(IAibouHost host, RendererSubsystem renderer, IRhiDevice device, uint edgeId) : IDisposable
+    private sealed class Rig(IAibouHost host, RendererSubsystem renderer, IRHIDevice device, uint edgeId) : IDisposable
     {
         public IAibouHost Host { get; } = host;
         public RendererSubsystem Renderer { get; } = renderer;
-        public IRhiDevice Device { get; } = device;
+        public IRHIDevice Device { get; } = device;
         public RenderScene Scene => Renderer.Scene;
         public uint EdgeId { get; } = edgeId;
 

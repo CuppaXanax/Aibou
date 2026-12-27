@@ -1,6 +1,6 @@
 using Aibou.Drawing;
 using Aibou.Drawing.Gpu;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Surfaces;
 
 namespace Aibou.Compositing;
@@ -92,7 +92,7 @@ public static class GpuCompositor
         }
 
         using GpuDrawingTarget target = device.WrapTexture(
-            new RhiTextureHandle(surface.GpuTextureId),
+            new RHITextureHandle(surface.GpuTextureId),
             surface.Width,
             surface.Height,
             DrawingPixelFormat.Rgba8Unorm,
@@ -147,7 +147,7 @@ public static class GpuCompositor
         }
 
         using GpuDrawingTarget target = device.WrapTexture(
-            new RhiTextureHandle(surface.GpuTextureId),
+            new RHITextureHandle(surface.GpuTextureId),
             surface.Width,
             surface.Height,
             DrawingPixelFormat.Rgba8Unorm,

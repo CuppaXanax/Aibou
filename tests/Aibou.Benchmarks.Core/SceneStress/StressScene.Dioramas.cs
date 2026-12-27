@@ -1,5 +1,5 @@
 using System.Numerics;
-using Aibou.Vfx;
+using Aibou.VFX;
 
 namespace Aibou.Benchmarks.Core;
 
@@ -98,9 +98,9 @@ public sealed partial class StressScene
         var droplet = new SceneGeometry();
         droplet.Oval(Vector3.Zero, Vector3.One, 8, 5);
         var spray = Mesh(droplet);
-        Particles(spray, foam, new(-21.51f, .6f, River(-20)), new(.1f, .56f, .14f), new VfxEmitterDescriptor
+        Particles(spray, foam, new(-21.51f, .6f, River(-20)), new(.1f, .56f, .14f), new VFXEmitterDescriptor
         {
-            Shape = VfxEmitterShape.Box,
+            Shape = VFXEmitterShape.Box,
             ShapeExtents = new(.1f, .21f, 1.84f),
             MaxParticles = 512,
             MinLifetime = 1.5f,

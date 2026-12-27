@@ -10,7 +10,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -51,68 +51,68 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         uint height = builder.RenderHeight;
         uint sampleCount = options.MsaaSampleCount;
         string hdrName = sampleCount > 1 ? "HdrColorMsaa" : "HdrColor";
-        RhiTextureUsage sceneColorUsage = RhiTextureUsage.RenderTarget;
+        RHITextureUsage sceneColorUsage = RHITextureUsage.RenderTarget;
         if (sampleCount == 1)
         {
-            sceneColorUsage |= RhiTextureUsage.ShaderResource;
+            sceneColorUsage |= RHITextureUsage.ShaderResource;
         }
-        RhiTextureUsage hdrUsage = sceneColorUsage | RhiTextureUsage.CopySrc;
+        RHITextureUsage hdrUsage = sceneColorUsage | RHITextureUsage.CopySrc;
         if (enableHdrUav)
         {
-            hdrUsage |= RhiTextureUsage.UnorderedAccess;
+            hdrUsage |= RHITextureUsage.UnorderedAccess;
         }
-        _hdrColor = builder.DeclareTransientTexture(hdrName, new RhiTextureDesc(
-            width, height, RhiFormat.R16G16B16A16_Float, hdrUsage, DebugName: hdrName, SampleCount: sampleCount));
-        _motionVectors = builder.DeclareTransientTexture("MotionVectors", new RhiTextureDesc(
-            width, height, RhiFormat.R16G16_Float, sceneColorUsage, DebugName: "MotionVectors", SampleCount: sampleCount));
-        _indirectColor = builder.DeclareTransientTexture("IndirectColor", new RhiTextureDesc(
-            width, height, RhiFormat.R16G16B16A16_Float, sceneColorUsage, DebugName: "IndirectColor", SampleCount: sampleCount));
-        _normalDepth = builder.DeclareTransientTexture("NormalDepth", new RhiTextureDesc(
-            width, height, RhiFormat.R16G16B16A16_Float, sceneColorUsage, DebugName: "NormalDepth", SampleCount: sampleCount));
+        _hdrColor = builder.DeclareTransientTexture(hdrName, new RHITextureDesc(
+            width, height, RHIFormat.R16G16B16A16_Float, hdrUsage, DebugName: hdrName, SampleCount: sampleCount));
+        _motionVectors = builder.DeclareTransientTexture("MotionVectors", new RHITextureDesc(
+            width, height, RHIFormat.R16G16_Float, sceneColorUsage, DebugName: "MotionVectors", SampleCount: sampleCount));
+        _indirectColor = builder.DeclareTransientTexture("IndirectColor", new RHITextureDesc(
+            width, height, RHIFormat.R16G16B16A16_Float, sceneColorUsage, DebugName: "IndirectColor", SampleCount: sampleCount));
+        _normalDepth = builder.DeclareTransientTexture("NormalDepth", new RHITextureDesc(
+            width, height, RHIFormat.R16G16B16A16_Float, sceneColorUsage, DebugName: "NormalDepth", SampleCount: sampleCount));
         _sceneDepth = options.EnableDepthPrePass ? builder.FindTexture("SceneDepth")
-            : builder.DeclareTransientTexture("SceneDepth", new RhiTextureDesc(
-                width, height, RhiFormat.D24_UNorm_S8_UInt, RhiTextureUsage.DepthStencil, DebugName: "SceneDepth", SampleCount: sampleCount));
+            : builder.DeclareTransientTexture("SceneDepth", new RHITextureDesc(
+                width, height, RHIFormat.D24_UNorm_S8_UInt, RHITextureUsage.DepthStencil, DebugName: "SceneDepth", SampleCount: sampleCount));
         _depthCopy = builder.FindTexture("SceneDepthCopy");
         if (_depthCopy.IsValid)
         {
-            builder.UseTexture(_depthCopy, RhiResourceState.ShaderResource);
+            builder.UseTexture(_depthCopy, RHIResourceState.ShaderResource);
         }
 
         _hairShadowMask = builder.FindTexture("HairShadowMask");
         if (_hairShadowMask.IsValid)
         {
-            builder.UseTexture(_hairShadowMask, RhiResourceState.ShaderResource);
+            builder.UseTexture(_hairShadowMask, RHIResourceState.ShaderResource);
         }
 
-        builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
-        builder.UseTexture(_motionVectors, RhiResourceState.RenderTarget);
-        builder.UseTexture(_indirectColor, RhiResourceState.RenderTarget);
-        builder.UseTexture(_normalDepth, RhiResourceState.RenderTarget);
+        builder.UseTexture(_hdrColor, RHIResourceState.RenderTarget);
+        builder.UseTexture(_motionVectors, RHIResourceState.RenderTarget);
+        builder.UseTexture(_indirectColor, RHIResourceState.RenderTarget);
+        builder.UseTexture(_normalDepth, RHIResourceState.RenderTarget);
         for (int i = 0; i < _materialTargets.Length; i++)
         {
             string name = DeferredLightingPass.MaterialTargets[i];
-            _materialTargets[i] = builder.DeclareTransientTexture(name, new RhiTextureDesc(
-                width, height, RhiFormat.R16G16B16A16_Float, sceneColorUsage, DebugName: name));
-            builder.UseTexture(_materialTargets[i], RhiResourceState.RenderTarget);
+            _materialTargets[i] = builder.DeclareTransientTexture(name, new RHITextureDesc(
+                width, height, RHIFormat.R16G16B16A16_Float, sceneColorUsage, DebugName: name));
+            builder.UseTexture(_materialTargets[i], RHIResourceState.RenderTarget);
         }
-        builder.UseTexture(_sceneDepth, RhiResourceState.DepthWrite);
+        builder.UseTexture(_sceneDepth, RHIResourceState.DepthWrite);
 
         _hasShadow = true;
         _shadowMap = builder.FindTexture("ShadowMap");
-        builder.UseTexture(_shadowMap, RhiResourceState.ShaderResource);
+        builder.UseTexture(_shadowMap, RHIResourceState.ShaderResource);
 
         _localShadowAtlas = builder.FindTexture("LocalShadowAtlas");
         _hasLocalShadow = _localShadowAtlas.IsValid;
         if (_hasLocalShadow)
         {
-            builder.UseTexture(_localShadowAtlas, RhiResourceState.ShaderResource);
+            builder.UseTexture(_localShadowAtlas, RHIResourceState.ShaderResource);
         }
 
         _hasIbl = options.EnableSky;
         if (_hasIbl)
         {
             _iblAtlas = builder.FindTexture("IblAtlas");
-            builder.UseTexture(_iblAtlas, RhiResourceState.ShaderResource);
+            builder.UseTexture(_iblAtlas, RHIResourceState.ShaderResource);
         }
 
         _hasGi = options.EnableProbeGi;
@@ -120,8 +120,8 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         {
             _giProbesA = builder.FindTexture(ProbeAtlasNames.A);
             _giProbesB = builder.FindTexture(ProbeAtlasNames.B);
-            builder.UseTexture(_giProbesA, RhiResourceState.ShaderResource);
-            builder.UseTexture(_giProbesB, RhiResourceState.ShaderResource);
+            builder.UseTexture(_giProbesA, RHIResourceState.ShaderResource);
+            builder.UseTexture(_giProbesB, RHIResourceState.ShaderResource);
         }
     }
 
@@ -132,13 +132,13 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         var indirect = ctx.GetTexture(_indirectColor);
         var normalDepth = ctx.GetTexture(_normalDepth);
         var depth = ctx.GetTexture(_sceneDepth);
-        var shadow = _hasShadow ? ctx.GetTexture(_shadowMap) : RhiTextureHandle.Invalid;
-        var localShadow = _hasLocalShadow ? ctx.GetTexture(_localShadowAtlas) : RhiTextureHandle.Invalid;
-        var ibl = _hasIbl ? ctx.GetTexture(_iblAtlas) : RhiTextureHandle.Invalid;
-        RhiTextureHandle bakedLightmap = ctx.Renderer.Draws.EnsureBakedLightmapTexture(ctx.Scene.BakedLightmap);
+        var shadow = _hasShadow ? ctx.GetTexture(_shadowMap) : RHITextureHandle.Invalid;
+        var localShadow = _hasLocalShadow ? ctx.GetTexture(_localShadowAtlas) : RHITextureHandle.Invalid;
+        var ibl = _hasIbl ? ctx.GetTexture(_iblAtlas) : RHITextureHandle.Invalid;
+        RHITextureHandle bakedLightmap = ctx.Renderer.Draws.EnsureBakedLightmapTexture(ctx.Scene.BakedLightmap);
         var gi = _hasGi
             ? (ctx.Renderer.GiParity == 0 ? ctx.GetTexture(_giProbesA) : ctx.GetTexture(_giProbesB))
-            : RhiTextureHandle.Invalid;
+            : RHITextureHandle.Invalid;
 
         uint w = ctx.RenderWidth;
         uint h = ctx.RenderHeight;
@@ -150,8 +150,8 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             if (ctx.Scene.ViewCount == 0)
             {
                 var defaultView = RenderView.FromCamera(in ctx.Scene.Camera);
-                ctx.CommandList.SetViewport(new RhiViewport(0, 0, w, h));
-                ctx.CommandList.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
+                ctx.CommandList.SetViewport(new RHIViewport(0, 0, w, h));
+                ctx.CommandList.SetScissor(new RHIScissorRect(0, 0, (int)w, (int)h));
                 ctx.Renderer.Draws.ExecuteViewDraws(
                     ctx, in defaultView, viewBit: 1u, shadowOnly: false, deferDraws: true);
             }
@@ -162,9 +162,9 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
                     ref readonly var view = ref ctx.Scene.Views[v];
                     var vp = view.Viewport.Width > 0f && view.Viewport.Height > 0f
                         ? view.Viewport
-                        : new RhiViewport(0, 0, w, h);
+                        : new RHIViewport(0, 0, w, h);
                     ctx.CommandList.SetViewport(in vp);
-                    ctx.CommandList.SetScissor(new RhiScissorRect(
+                    ctx.CommandList.SetScissor(new RHIScissorRect(
                         (int)vp.X, (int)vp.Y, (int)(vp.X + vp.Width), (int)(vp.Y + vp.Height)));
                     ctx.Renderer.Draws.ExecuteViewDraws(
                         ctx, in view, viewBit: 1u << v, shadowOnly: false, deferDraws: true);
@@ -174,7 +174,7 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
 
         ctx.Renderer.Draws.BindMainLightingResources(ctx.CommandList, shadow, ibl, gi,
             ctx.GetTexture(_depthCopy), ctx.GetTexture(_hairShadowMask), localShadowAtlas: localShadow, bakedLightmap: bakedLightmap);
-        Span<RhiTextureHandle> materialTargets = stackalloc RhiTextureHandle[_materialTargets.Length];
+        Span<RHITextureHandle> materialTargets = stackalloc RHITextureHandle[_materialTargets.Length];
         for (int i = 0; i < _materialTargets.Length; i++)
         {
             materialTargets[i] = ctx.GetTexture(_materialTargets[i]);
@@ -196,8 +196,8 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         if (ctx.Scene.ViewCount == 0)
         {
             var defaultView = RenderView.FromCamera(in ctx.Scene.Camera);
-            ctx.CommandList.SetViewport(new RhiViewport(0, 0, w, h));
-            ctx.CommandList.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
+            ctx.CommandList.SetViewport(new RHIViewport(0, 0, w, h));
+            ctx.CommandList.SetScissor(new RHIScissorRect(0, 0, (int)w, (int)h));
             if (deferGpuVisibilityDraws)
             {
                 ctx.Renderer.Draws.ExecuteDeferredVisibilityDraws(ctx, in defaultView, viewBit: 1u);
@@ -220,8 +220,8 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             ref readonly var view = ref ctx.Scene.Views[v];
             var vp = view.Viewport.Width > 0f && view.Viewport.Height > 0f
                 ? view.Viewport
-                : new RhiViewport(0, 0, w, h);
-            var scissor = new RhiScissorRect(
+                : new RHIViewport(0, 0, w, h);
+            var scissor = new RHIScissorRect(
                 (int)vp.X,
                 (int)vp.Y,
                 (int)(vp.X + vp.Width),
@@ -263,14 +263,14 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
             ctx.Renderer.Draws.CompleteDeferredVisibilityDraws();
         }
     }
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _skyPipeline;
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _skyPipeline;
+    private readonly RHITextureHandle[] _mrtScratch = new RHITextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_skyPipeline = _skyPipeline;
@@ -286,17 +286,17 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         CompiledGraphicsShaderProgram sky = BuiltInShaders.Lighting.CompileGraphicsProgram(
             device, compiler, BuiltInShaders.LightingPrograms.Sky,
             sourceProvider: renderer.ShaderLibrary?.SourceProvider);
-        _skyPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _skyPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = sky.VertexShader.Bytecode,
             PixelShaderBytecode = sky.PixelShader.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-            DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
+            ColorTargetFormats = [RHIFormat.R16G16B16A16_Float],
+            DepthTargetFormat = RHIFormat.D24_UNorm_S8_UInt,
             SampleCount = renderer.Options.MsaaSampleCount,
-            DepthMode = RhiDepthMode.ReadOnlyLessEqual,
-            CullMode = RhiCullMode.None,
-            BindingModel = RhiBindingModel.Fullscreen,
+            DepthMode = RHIDepthMode.ReadOnlyLessEqual,
+            CullMode = RHICullMode.None,
+            BindingModel = RHIBindingModel.Fullscreen,
             VertexEntryPoint = sky.VertexEntryPoint,
             PixelEntryPoint = sky.PixelEntryPoint,
             DebugName = "PhysicalSkyPSO"
@@ -332,7 +332,7 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         _pipelineDevice = null;
     }
 
-    internal void ExecuteSkyDraw(RenderGraphContext ctx, RhiTextureHandle hdrColor, RhiTextureHandle depth, in RenderView view, uint width, uint height)
+    internal void ExecuteSkyDraw(RenderGraphContext ctx, RHITextureHandle hdrColor, RHITextureHandle depth, in RenderView view, uint width, uint height)
     {
         var environmentPixels = ctx.Renderer.HdrEnvironmentGpu;
         var cmd = ctx.CommandList;
@@ -368,14 +368,14 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
         ctx.Renderer.IncrementDrawCalls();
     }
 
-    private RhiPipelineHandle _mainPipeline;
-    internal RhiPipelineHandle MainPipeline => _mainPipeline;
-    private RhiPipelineHandle _mainStencilPipeline;
-    internal RhiPipelineHandle MainStencilPipeline => _mainStencilPipeline;
+    private RHIPipelineHandle _mainPipeline;
+    internal RHIPipelineHandle MainPipeline => _mainPipeline;
+    private RHIPipelineHandle _mainStencilPipeline;
+    internal RHIPipelineHandle MainStencilPipeline => _mainStencilPipeline;
 
     internal void InitializeMainOverride(RendererSubsystem renderer, RendererSubsystem.MainOverride? source)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         if (source is null)
         {
             if (_mainPipeline.IsValid)
@@ -383,66 +383,66 @@ internal sealed class MainGeometryPass(RendererOptions options, bool enableHdrUa
                 device.DestroyPipeline(_mainPipeline);
             }
 
-            _mainPipeline = RhiPipelineHandle.Invalid;
+            _mainPipeline = RHIPipelineHandle.Invalid;
             if (_mainStencilPipeline.IsValid)
             {
                 device.DestroyPipeline(_mainStencilPipeline);
             }
 
-            _mainStencilPipeline = RhiPipelineHandle.Invalid;
+            _mainStencilPipeline = RHIPipelineHandle.Invalid;
             return;
         }
         var vertexLayout = ScenePipelineVertexLayout.Create();
         var mainVs = source.MainVS;
         var mainPs = source.MainPS;
-        RhiFormat[] mainFormats =
+        RHIFormat[] mainFormats =
         [
-            RhiFormat.R16G16B16A16_Float,
-            RhiFormat.R16G16_Float,
-            RhiFormat.R16G16B16A16_Float,
-            RhiFormat.R16G16B16A16_Float
+            RHIFormat.R16G16B16A16_Float,
+            RHIFormat.R16G16_Float,
+            RHIFormat.R16G16B16A16_Float,
+            RHIFormat.R16G16B16A16_Float
         ];
         var old__mainPipeline = _mainPipeline;
         var old__mainStencilPipeline = _mainStencilPipeline;
-        _mainPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _mainPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = mainVs.Bytecode,
             PixelShaderBytecode = mainPs.Bytecode,
             VertexLayout = vertexLayout,
             VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
             ColorTargetFormats = mainFormats,
-            DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
+            DepthTargetFormat = RHIFormat.D24_UNorm_S8_UInt,
             SampleCount = renderer.Options.MsaaSampleCount,
-            CullMode = RhiCullMode.None,
-            DepthMode = RhiDepthMode.ReadWriteLessEqual,
-            Stencil = RhiStencilDesc.Disabled,
-            BindingModel = RhiBindingModel.Main,
+            CullMode = RHICullMode.None,
+            DepthMode = RHIDepthMode.ReadWriteLessEqual,
+            Stencil = RHIStencilDesc.Disabled,
+            BindingModel = RHIBindingModel.Main,
             VertexEntryPoint = "MainVS",
             PixelEntryPoint = "MainPS",
             DebugName = "MainPbrMToonPSO"
         });
-        _mainStencilPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _mainStencilPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = mainVs.Bytecode,
             PixelShaderBytecode = mainPs.Bytecode,
             VertexLayout = vertexLayout,
             VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
             ColorTargetFormats = mainFormats,
-            DepthTargetFormat = RhiFormat.D24_UNorm_S8_UInt,
+            DepthTargetFormat = RHIFormat.D24_UNorm_S8_UInt,
             SampleCount = renderer.Options.MsaaSampleCount,
-            CullMode = RhiCullMode.None,
-            DepthMode = RhiDepthMode.ReadWriteLessEqual,
-            Stencil = new RhiStencilDesc
+            CullMode = RHICullMode.None,
+            DepthMode = RHIDepthMode.ReadWriteLessEqual,
+            Stencil = new RHIStencilDesc
             {
                 Enabled = true,
                 ReadMask = 0xFF,
                 WriteMask = 0x00,
-                Compare = RhiCompareFunc.Equal,
-                PassOp = RhiStencilOp.Keep,
-                FailOp = RhiStencilOp.Keep,
-                DepthFailOp = RhiStencilOp.Keep
+                Compare = RHICompareFunc.Equal,
+                PassOp = RHIStencilOp.Keep,
+                FailOp = RHIStencilOp.Keep,
+                DepthFailOp = RHIStencilOp.Keep
             },
-            BindingModel = RhiBindingModel.Main,
+            BindingModel = RHIBindingModel.Main,
             VertexEntryPoint = "MainVS",
             PixelEntryPoint = "MainPS",
             DebugName = "MainPbrMToonStencilPSO"

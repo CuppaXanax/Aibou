@@ -1,7 +1,7 @@
 using Aibou.Core.Memory;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -11,8 +11,8 @@ public sealed class GpuBudgetIntegrationTests
 {
     private const int Side = 256;
     private const long Rgba16Bytes = Side * Side * 8;
-    private static readonly RhiTextureDesc Hdr = new(
-        Side, Side, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource);
+    private static readonly RHITextureDesc Hdr = new(
+        Side, Side, RHIFormat.R16G16B16A16_Float, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource);
 
     [Theory]
     [InlineData(false)]
@@ -25,19 +25,19 @@ public sealed class GpuBudgetIntegrationTests
         }
 
         var budgets = new MemoryBudgetTracker();
-        using (IRhiDevice device = vulkan
-            ? new VulkanRhiDevice(new VulkanRhiOptions
+        using (IRHIDevice device = vulkan
+            ? new VulkanRHIDevice(new VulkanRHIOptions
             {
                 InitialWidth = 64,
                 InitialHeight = 64,
                 MemoryBlockBytes = 64 * 1024,
                 EnableValidation = true
             }, budgets)
-            : new D3D12RhiDevice(new D3D12RhiOptions
+            : new D3D12RHIDevice(new D3D12RHIOptions
             {
                 InitialWidth = 64,
                 InitialHeight = 64,
-                AdapterPreference = RhiAdapterPreference.Software
+                AdapterPreference = RHIAdapterPreference.Software
             }, budgets))
         {
             long Resident() => budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes;
@@ -74,7 +74,7 @@ public sealed class GpuBudgetIntegrationTests
     public void RejectedTlasInstanceUploadReleasesResultAndScratchBuffers()
     {
         var budgets = new MemoryBudgetTracker();
-        using var device = new D3D12RhiDevice(new D3D12RhiOptions(), budgets);
+        using var device = new D3D12RHIDevice(new D3D12RHIOptions(), budgets);
         if (!device.Capabilities.SupportsRayTracing)
         {
             return;
@@ -98,9 +98,9 @@ public sealed class GpuBudgetIntegrationTests
         budgets.SetPolicy(MemoryDomain.GpuResident, new MemoryBudgetPolicy(0, 1));
         Assert.Throws<InvalidOperationException>(() =>
         {
-            using var device = new D3D12RhiDevice(new D3D12RhiOptions
+            using var device = new D3D12RHIDevice(new D3D12RHIOptions
             {
-                AdapterPreference = RhiAdapterPreference.Software
+                AdapterPreference = RHIAdapterPreference.Software
             }, budgets);
         });
         Assert.Equal(0, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);

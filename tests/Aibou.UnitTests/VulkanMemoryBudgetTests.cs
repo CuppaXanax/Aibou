@@ -1,5 +1,5 @@
 using Aibou.Core.Memory;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.UnitTests;

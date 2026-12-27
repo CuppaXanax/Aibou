@@ -9,9 +9,9 @@ using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Sprites;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.UnitTests;
 using Xunit;
 
@@ -20,10 +20,10 @@ namespace Aibou.IntegrationTests;
 /// <summary>
 /// D3D12 WARP integration tests covering Wave 2 primitives:
 /// <list type="bullet">
-/// <item><see cref="RenderGraphBuilder.DeclareHistoryTexture"/> ping-pong + <see cref="RenderGraphBuilder.CopyTexture"/> + <see cref="IRhiCommandList.CopyTextureRegion"/>.</item>
+/// <item><see cref="RenderGraphBuilder.DeclareHistoryTexture"/> ping-pong + <see cref="RenderGraphBuilder.CopyTexture"/> + <see cref="IRHICommandList.CopyTextureRegion"/>.</item>
 /// <item><see cref="TonemapMode.None"/> + <see cref="OutputEncoding.Passthrough"/> exact hex color readback.</item>
 /// <item><see cref="SpriteBatchPass"/> targeting a virtual <c>64×48</c> RT + <see cref="IntegerUpscalePass"/> exact 3× upscale to <c>192×144</c>.</item>
-/// <item><see cref="RhiFormat.R8_UNorm"/>, <see cref="RhiFormat.R8_UInt"/>, and <see cref="RhiFormat.D16_UNorm"/> upload and sampling.</item>
+/// <item><see cref="RHIFormat.R8_UNorm"/>, <see cref="RHIFormat.R8_UInt"/>, and <see cref="RHIFormat.D16_UNorm"/> upload and sampling.</item>
 /// </list>
 /// </summary>
 [Trait(TestCategory.Name, TestCategory.Gpu)]
@@ -115,7 +115,7 @@ public sealed class Wave2RenderGraphAndRetroTests
         byte[] texels = [255, 0, 0, 255, 0, 255, 0, 255];
         var texture = content.RegisterTexture(new AibouTexture { Width = 2, Height = 1, RgbaPixels = texels });
         var mesh = content.RegisterMesh(MaterialShaderE2ETests.CreateVerticalQuad(0.45f, 0.45f));
-        foreach (RhiAddressMode mode in new[] { RhiAddressMode.Wrap, RhiAddressMode.Clamp })
+        foreach (RHIAddressMode mode in new[] { RHIAddressMode.Wrap, RHIAddressMode.Clamp })
         {
             string name = $"Test/N64ThreePoint_{mode}";
             var g = new ShaderGraphBuilder(name);
@@ -125,7 +125,7 @@ public sealed class Wave2RenderGraphAndRetroTests
             var material = content.RegisterMaterial(new AibouMaterial
             { Name = name, ShaderTemplate = name, ShadingModel = MaterialShadingModel.Unlit, Textures = new(StringComparer.OrdinalIgnoreCase) { [MaterialParameterNames.BaseColor] = texture } });
             renderer.Scene.AddInstance(mesh, material, Matrix4x4.CreateTranslation(
-                mode == RhiAddressMode.Wrap ? -0.65f : 0.65f, 0f, 0f));
+                mode == RHIAddressMode.Wrap ? -0.65f : 0.65f, 0f, 0f));
         }
 
         host.RunFrames(2);
@@ -158,7 +158,7 @@ public sealed class Wave2RenderGraphAndRetroTests
         }
         var texture = content.RegisterTexture(new AibouTexture { Width = 64, Height = 64, RgbaPixels = texels });
         var graph = new ShaderGraphBuilder("Test/DistantN64Mip");
-        graph.Surface(albedo: graph.SampleThreePoint("BaseColor", graph.Uv0(), RhiAddressMode.Clamp).Rgb);
+        graph.Surface(albedo: graph.SampleThreePoint("BaseColor", graph.Uv0(), RHIAddressMode.Clamp).Rgb);
         ShaderAsset shader = renderer.ShaderLibrary!.RegisterShaderGraph(graph.Build(), ShadingModelId.Unlit);
         renderer.Materials!.RegisterTemplate(new MaterialTemplate("Test/DistantN64Mip", shader, ShadingModelId.Unlit));
         var material = content.RegisterMaterial(new AibouMaterial
@@ -232,9 +232,9 @@ public sealed class Wave2RenderGraphAndRetroTests
         using IAibouHost host = MaterialShaderE2ETests.CreateWarpHost();
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
-        RhiTextureHandle lut = device.CreateTexture(new RhiTextureDesc(
-            256, 16, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+        var device = host.Services.GetRequiredService<IRHIDevice>();
+        RHITextureHandle lut = device.CreateTexture(new RHITextureDesc(
+            256, 16, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst));
         byte[] strip = new byte[256 * 16 * 4];
         for (int i = 0; i < strip.Length; i += 4)
         {
@@ -249,7 +249,7 @@ public sealed class Wave2RenderGraphAndRetroTests
         byte[] pixels = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out _);
         var center = MaterialShaderE2ETests.Pixel(pixels, width, (int)width / 2, (int)width / 2);
         Assert.True(center.R > 250 && center.G < 5 && center.B < 5);
-        renderer.Scene.ColorGradingLut = RhiTextureHandle.Invalid;
+        renderer.Scene.ColorGradingLut = RHITextureHandle.Invalid;
         device.DestroyTexture(lut);
     }
 
@@ -324,22 +324,22 @@ public sealed class Wave2RenderGraphAndRetroTests
         public uint Width = 32;
         public uint Height = 32;
         public Color4 ClearColor = new(1f, 0f, 0f, 1f);
-        public RhiTextureHandle LastCurrentHandle { get; private set; }
-        public RhiTextureHandle LastPreviousHandle { get; private set; }
+        public RHITextureHandle LastCurrentHandle { get; private set; }
+        public RHITextureHandle LastPreviousHandle { get; private set; }
 
         private RenderGraphResourceId _current;
         private RenderGraphResourceId _previous;
 
         public void Setup(RenderGraphBuilder builder)
         {
-            var desc = new RhiTextureDesc(
+            var desc = new RHITextureDesc(
                 Width,
                 Height,
-                RhiFormat.R8G8B8A8_UNorm,
-                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+                RHIFormat.R8G8B8A8_UNorm,
+                RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource,
                 DebugName: "HistoryTrail");
             (_current, _previous) = builder.DeclareHistoryTexture("HistoryTrail", desc);
-            builder.UseTexture(_current, RhiResourceState.RenderTarget);
+            builder.UseTexture(_current, RHIResourceState.RenderTarget);
         }
 
         public void Execute(RenderGraphContext ctx)
@@ -347,7 +347,7 @@ public sealed class Wave2RenderGraphAndRetroTests
             LastCurrentHandle = ctx.GetTexture(_current);
             LastPreviousHandle = ctx.GetTexture(_previous);
 
-            Span<RhiTextureHandle> rts = [LastCurrentHandle];
+            Span<RHITextureHandle> rts = [LastCurrentHandle];
             ctx.CommandList.SetRenderTargets(rts);
             ctx.CommandList.ClearRenderTarget(LastCurrentHandle, ClearColor);
         }
@@ -356,11 +356,11 @@ public sealed class Wave2RenderGraphAndRetroTests
     [Fact]
     public void RenderGraph_HistoryPingPong_And_CopyTextureRegion_ReadbackExactPixelsOnD3D12()
     {
-        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        using var device = new D3D12RHIDevice(new D3D12RHIOptions
         {
             InitialWidth = 32,
             InitialHeight = 32,
-            AdapterPreference = RhiAdapterPreference.Software
+            AdapterPreference = RHIAdapterPreference.Software
         });
 
         using var graph = new RenderGraph(device);
@@ -375,15 +375,15 @@ public sealed class Wave2RenderGraphAndRetroTests
         // Frame 0: clear HistoryTrail Current to red (255, 0, 0), copy to BackBuffer
         historyPass.ClearColor = new Color4(1f, 0f, 0f, 1f);
         device.BeginFrame();
-        var cmd0 = device.AcquireCommandList(RhiQueueType.Graphics);
+        var cmd0 = device.AcquireCommandList(RHIQueueType.Graphics);
         graph.BeginFrame();
-        graph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RhiResourceState.RenderTarget);
+        graph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RHIResourceState.RenderTarget);
         graph.CompileAndExecute(cmd0, scene, null!, 0, 0.0);
         device.Submit(cmd0);
         device.WaitIdle();
 
-        RhiTextureHandle frame0Current = historyPass.LastCurrentHandle;
-        RhiTextureHandle frame0Prev = historyPass.LastPreviousHandle;
+        RHITextureHandle frame0Current = historyPass.LastCurrentHandle;
+        RHITextureHandle frame0Prev = historyPass.LastPreviousHandle;
         Assert.NotEqual(frame0Current, frame0Prev);
         Assert.True(graph.LastFrameBarrierCount >= 2);
 
@@ -397,9 +397,9 @@ public sealed class Wave2RenderGraphAndRetroTests
         // Frame 1: ping-pong swaps! Previous must now be Frame 0's Current, and Current must be Frame 0's Previous.
         historyPass.ClearColor = new Color4(0f, 0f, 1f, 1f);
         device.BeginFrame();
-        var cmd1 = device.AcquireCommandList(RhiQueueType.Graphics);
+        var cmd1 = device.AcquireCommandList(RHIQueueType.Graphics);
         graph.BeginFrame();
-        graph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RhiResourceState.Present);
+        graph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RHIResourceState.Present);
         graph.CompileAndExecute(cmd1, scene, null!, 1, 0.016);
         device.Submit(cmd1);
         device.WaitIdle();
@@ -421,50 +421,50 @@ public sealed class Wave2RenderGraphAndRetroTests
         var resizePass = new HistoryWriteAndCopyPass { Width = 32, Height = 32 };
         resizeGraph.AddPass(resizePass);
         device.BeginFrame();
-        var cmd2a = device.AcquireCommandList(RhiQueueType.Graphics);
+        var cmd2a = device.AcquireCommandList(RHIQueueType.Graphics);
         resizeGraph.BeginFrame();
-        resizeGraph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RhiResourceState.Present);
+        resizeGraph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RHIResourceState.Present);
         resizeGraph.CompileAndExecute(cmd2a, scene, null!, 2, 0.032);
         device.Submit(cmd2a);
         device.WaitIdle();
-        RhiTextureHandle beforeResizeCurrent = resizePass.LastCurrentHandle;
-        RhiTextureHandle beforeResizePrev = resizePass.LastPreviousHandle;
+        RHITextureHandle beforeResizeCurrent = resizePass.LastCurrentHandle;
+        RHITextureHandle beforeResizePrev = resizePass.LastPreviousHandle;
 
         resizePass.Width = 16;
         resizePass.Height = 16;
         device.BeginFrame();
-        var cmd2b = device.AcquireCommandList(RhiQueueType.Graphics);
+        var cmd2b = device.AcquireCommandList(RHIQueueType.Graphics);
         resizeGraph.BeginFrame();
-        resizeGraph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RhiResourceState.Present);
+        resizeGraph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RHIResourceState.Present);
         resizeGraph.CompileAndExecute(cmd2b, scene, null!, 3, 0.048);
         device.Submit(cmd2b);
         device.WaitIdle();
         Assert.NotEqual(beforeResizeCurrent, resizePass.LastCurrentHandle);
         Assert.NotEqual(beforeResizePrev, resizePass.LastCurrentHandle);
 
-        // Now test IRhiCommandList.CopyTextureRegion: copy an 8x8 subrect from src (green) into dst (black) at offset (10, 12)
-        RhiTextureHandle srcTex = device.CreateTexture(new RhiTextureDesc(16, 16, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
-        RhiTextureHandle dstTex = device.CreateTexture(new RhiTextureDesc(32, 32, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
+        // Now test IRHICommandList.CopyTextureRegion: copy an 8x8 subrect from src (green) into dst (black) at offset (10, 12)
+        RHITextureHandle srcTex = device.CreateTexture(new RHITextureDesc(16, 16, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource));
+        RHITextureHandle dstTex = device.CreateTexture(new RHITextureDesc(32, 32, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource));
 
         device.BeginFrame();
-        var cmd3 = device.AcquireCommandList(RhiQueueType.Graphics);
-        Span<RhiTextureHandle> rtSrc = [srcTex];
+        var cmd3 = device.AcquireCommandList(RHIQueueType.Graphics);
+        Span<RHITextureHandle> rtSrc = [srcTex];
         cmd3.SetRenderTargets(rtSrc);
         cmd3.ClearRenderTarget(srcTex, new Color4(0f, 1f, 0f, 1f));
-        Span<RhiTextureHandle> rtDst = [dstTex];
+        Span<RHITextureHandle> rtDst = [dstTex];
         cmd3.SetRenderTargets(rtDst);
         cmd3.ClearRenderTarget(dstTex, new Color4(0f, 0f, 0f, 1f));
 
-        Span<RhiResourceBarrier> barriers =
+        Span<RHIResourceBarrier> barriers =
         [
-            RhiResourceBarrier.Transition(srcTex, RhiResourceState.RenderTarget, RhiResourceState.CopySource),
-            RhiResourceBarrier.Transition(dstTex, RhiResourceState.RenderTarget, RhiResourceState.CopyDest)
+            RHIResourceBarrier.Transition(srcTex, RHIResourceState.RenderTarget, RHIResourceState.CopySource),
+            RHIResourceBarrier.Transition(dstTex, RHIResourceState.RenderTarget, RHIResourceState.CopyDest)
         ];
         cmd3.ResourceBarrier(barriers);
         cmd3.CopyTextureRegion(dstTex, 10, 12, srcTex, 2, 2, 8, 8);
-        Span<RhiResourceBarrier> backToRt =
+        Span<RHIResourceBarrier> backToRt =
         [
-            RhiResourceBarrier.Transition(dstTex, RhiResourceState.CopyDest, RhiResourceState.RenderTarget)
+            RHIResourceBarrier.Transition(dstTex, RHIResourceState.CopyDest, RHIResourceState.RenderTarget)
         ];
         cmd3.ResourceBarrier(backToRt);
         device.Submit(cmd3);
@@ -498,7 +498,7 @@ public sealed class Wave2RenderGraphAndRetroTests
 
         var content = host.Services.GetRequiredService<ContentManager>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
 
         // Exact hex color #3A7BD5 => R=58, G=123, B=213
         const byte expectedR = 0x3A;
@@ -547,11 +547,11 @@ public sealed class Wave2RenderGraphAndRetroTests
         const uint virtW = 64;
         const uint virtH = 48;
 
-        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        using var device = new D3D12RHIDevice(new D3D12RHIOptions
         {
             InitialWidth = backW,
             InitialHeight = backH,
-            AdapterPreference = RhiAdapterPreference.Software
+            AdapterPreference = RHIAdapterPreference.Software
         });
         var compiler = new DxcShaderCompiler();
         using var graph = new RenderGraph(device);
@@ -586,9 +586,9 @@ public sealed class Wave2RenderGraphAndRetroTests
         spriteBatch.End();
 
         device.BeginFrame();
-        var cmd = device.AcquireCommandList(RhiQueueType.Graphics);
+        var cmd = device.AcquireCommandList(RHIQueueType.Graphics);
         graph.BeginFrame();
-        graph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RhiResourceState.RenderTarget);
+        graph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RHIResourceState.RenderTarget);
         graph.CompileAndExecute(cmd, scene, null!, 0, 0.0);
         device.Submit(cmd);
         device.WaitIdle();
@@ -634,11 +634,11 @@ public sealed class Wave2RenderGraphAndRetroTests
     [Fact]
     public void IndexedSprites_UseR8UnormAndUintPaletteWithoutDuplicatingIndexTextures()
     {
-        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        using var device = new D3D12RHIDevice(new D3D12RHIOptions
         {
             InitialWidth = 32,
             InitialHeight = 16,
-            AdapterPreference = RhiAdapterPreference.Software
+            AdapterPreference = RHIAdapterPreference.Software
         });
         using var graph = new RenderGraph(device);
         var batch = new SpriteBatch(4);
@@ -646,12 +646,12 @@ public sealed class Wave2RenderGraphAndRetroTests
             targetWidth: 32, targetHeight: 16, clearColor: new Color4(0f, 0f, 0f, 1f));
         graph.AddPass(pass);
         var indices = new byte[] { 1, 2 };
-        RhiTextureHandle unorm = device.CreateTexture(new RhiTextureDesc(
-            2, 1, RhiFormat.R8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
-        RhiTextureHandle integer = device.CreateTexture(new RhiTextureDesc(
-            2, 1, RhiFormat.R8_UInt, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
-        RhiTextureHandle palette = device.CreateTexture(new RhiTextureDesc(
-            256, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+        RHITextureHandle unorm = device.CreateTexture(new RHITextureDesc(
+            2, 1, RHIFormat.R8_UNorm, RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst));
+        RHITextureHandle integer = device.CreateTexture(new RHITextureDesc(
+            2, 1, RHIFormat.R8_UInt, RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst));
+        RHITextureHandle palette = device.CreateTexture(new RHITextureDesc(
+            256, 1, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst));
         device.UploadTexture2D(unorm, indices, 2, 1);
         device.UploadTexture2D(integer, indices, 2, 1);
         byte[] palettePixels = new byte[256 * 4];
@@ -659,14 +659,14 @@ public sealed class Wave2RenderGraphAndRetroTests
         palettePixels[9] = 255;
         device.UploadTexture2D(palette, palettePixels, 256, 1);
         batch.Begin(SpriteSortMode.Deferred, SpriteBlend.Opaque, SpriteSampler.PointClamp);
-        batch.Draw(new SpriteTexture(unorm, 2, 1, palette, RhiFormat.R8_UNorm), new Vector2(2, 2));
-        batch.Draw(new SpriteTexture(integer, 2, 1, palette, RhiFormat.R8_UInt), new Vector2(8, 2));
+        batch.Draw(new SpriteTexture(unorm, 2, 1, palette, RHIFormat.R8_UNorm), new Vector2(2, 2));
+        batch.Draw(new SpriteTexture(integer, 2, 1, palette, RHIFormat.R8_UInt), new Vector2(8, 2));
         batch.End();
 
         device.BeginFrame();
-        var cmd = device.AcquireCommandList(RhiQueueType.Graphics);
+        var cmd = device.AcquireCommandList(RHIQueueType.Graphics);
         graph.BeginFrame();
-        graph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RhiResourceState.RenderTarget);
+        graph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RHIResourceState.RenderTarget);
         graph.CompileAndExecute(cmd, new RenderScene(), null!, 0, 0.0);
         device.Submit(cmd);
         device.WaitIdle();
@@ -683,25 +683,25 @@ public sealed class Wave2RenderGraphAndRetroTests
     }
 
     [Theory]
-    [InlineData(RhiFormat.R8_UNorm)]
-    [InlineData(RhiFormat.R8_UInt)]
-    public void IndexedSprites_CycleOnlySubrangeAndClampToPaletteWidth(RhiFormat format)
+    [InlineData(RHIFormat.R8_UNorm)]
+    [InlineData(RHIFormat.R8_UInt)]
+    public void IndexedSprites_CycleOnlySubrangeAndClampToPaletteWidth(RHIFormat format)
     {
-        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        using var device = new D3D12RHIDevice(new D3D12RHIOptions
         {
             InitialWidth = 16,
             InitialHeight = 8,
-            AdapterPreference = RhiAdapterPreference.Software
+            AdapterPreference = RHIAdapterPreference.Software
         });
         using var graph = new RenderGraph(device);
         var batch = new SpriteBatch(4);
         using var pass = new SpriteBatchPass(device, batch, new DxcShaderCompiler(),
             targetWidth: 16, targetHeight: 8, clearColor: new Color4(0f, 0f, 0f, 1f));
         graph.AddPass(pass);
-        RhiTextureHandle indices = device.CreateTexture(new RhiTextureDesc(
-            4, 1, format, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
-        RhiTextureHandle palette = device.CreateTexture(new RhiTextureDesc(
-            16, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
+        RHITextureHandle indices = device.CreateTexture(new RHITextureDesc(
+            4, 1, format, RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst));
+        RHITextureHandle palette = device.CreateTexture(new RHITextureDesc(
+            16, 1, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst));
         device.UploadTexture2D(indices, new byte[] { 3, 4, 5, 200 }, 4, 1);
         byte[] palettePixels = new byte[16 * 4];
         palettePixels[3 * 4] = 255;
@@ -720,9 +720,9 @@ public sealed class Wave2RenderGraphAndRetroTests
         batch.End();
 
         device.BeginFrame();
-        var cmd = device.AcquireCommandList(RhiQueueType.Graphics);
+        var cmd = device.AcquireCommandList(RHIQueueType.Graphics);
         graph.BeginFrame();
-        graph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RhiResourceState.RenderTarget);
+        graph.ImportExternalTexture("BackBuffer", device.GetBackBufferTexture(), RHIResourceState.RenderTarget);
         graph.CompileAndExecute(cmd, new RenderScene(), null!, 0, 0.0);
         device.Submit(cmd);
         device.WaitIdle();
@@ -742,18 +742,18 @@ public sealed class Wave2RenderGraphAndRetroTests
     [Fact]
     public void SingleChannelFormats_R8UNorm_R8UInt_And_D16UNorm_UploadAndSampleOnD3D12()
     {
-        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        using var device = new D3D12RHIDevice(new D3D12RHIOptions
         {
             InitialWidth = 16,
             InitialHeight = 16,
-            AdapterPreference = RhiAdapterPreference.Software
+            AdapterPreference = RHIAdapterPreference.Software
         });
         var compiler = new DxcShaderCompiler();
 
         // 1) Create R8_UNorm, R8_UInt, and D16_UNorm textures
-        RhiTextureHandle r8Unorm = device.CreateTexture(new RhiTextureDesc(4, 4, RhiFormat.R8_UNorm, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
-        RhiTextureHandle r8Uint = device.CreateTexture(new RhiTextureDesc(4, 4, RhiFormat.R8_UInt, RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst));
-        RhiTextureHandle d16 = device.CreateTexture(new RhiTextureDesc(16, 16, RhiFormat.D16_UNorm, RhiTextureUsage.DepthStencil | RhiTextureUsage.ShaderResource));
+        RHITextureHandle r8Unorm = device.CreateTexture(new RHITextureDesc(4, 4, RHIFormat.R8_UNorm, RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst));
+        RHITextureHandle r8Uint = device.CreateTexture(new RHITextureDesc(4, 4, RHIFormat.R8_UInt, RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst));
+        RHITextureHandle d16 = device.CreateTexture(new RHITextureDesc(16, 16, RHIFormat.D16_UNorm, RHITextureUsage.DepthStencil | RHITextureUsage.ShaderResource));
         Assert.True(d16.IsValid);
 
         // Upload 4x4 1-byte-per-pixel data (16 bytes total each!)
@@ -808,45 +808,45 @@ public sealed class Wave2RenderGraphAndRetroTests
         byte[] psUnorm = compiler.Compile(new ShaderCompileRequest("R8UnormPS", unormHlsl, "PSMain", ShaderStage.Pixel)).Bytecode;
         byte[] psUint = compiler.Compile(new ShaderCompileRequest("R8UintPS", uintHlsl, "PSMain", ShaderStage.Pixel)).Bytecode;
 
-        RhiPipelineHandle psoUnorm = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        RHIPipelineHandle psoUnorm = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs,
             PixelShaderBytecode = psUnorm,
             VertexLayout = [],
             ColorTargetFormats = [device.BackBufferFormat],
-            DepthTargetFormat = RhiFormat.D16_UNorm,
-            DepthMode = RhiDepthMode.ReadWriteLessEqual,
-            CullMode = RhiCullMode.None,
+            DepthTargetFormat = RHIFormat.D16_UNorm,
+            DepthMode = RHIDepthMode.ReadWriteLessEqual,
+            CullMode = RHICullMode.None,
             DebugName = "R8UnormSampleTestPSO"
         });
-        RhiPipelineHandle psoUint = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        RHIPipelineHandle psoUint = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs,
             PixelShaderBytecode = psUint,
             VertexLayout = [],
             ColorTargetFormats = [device.BackBufferFormat],
-            DepthTargetFormat = RhiFormat.D16_UNorm,
-            DepthMode = RhiDepthMode.ReadWriteLessEqual,
-            CullMode = RhiCullMode.None,
+            DepthTargetFormat = RHIFormat.D16_UNorm,
+            DepthMode = RHIDepthMode.ReadWriteLessEqual,
+            CullMode = RHICullMode.None,
             DebugName = "R8UintSampleTestPSO"
         });
 
         // Draw left half (x < 8) with R8_UNorm, right half (x >= 8) with R8_UInt
         device.BeginFrame();
-        var cmd = device.AcquireCommandList(RhiQueueType.Graphics);
-        Span<RhiTextureHandle> rts = [device.GetBackBufferTexture()];
+        var cmd = device.AcquireCommandList(RHIQueueType.Graphics);
+        Span<RHITextureHandle> rts = [device.GetBackBufferTexture()];
         cmd.SetRenderTargets(rts, d16);
         cmd.ClearRenderTarget(device.GetBackBufferTexture(), new Color4(0f, 0f, 0f, 1f));
         cmd.ClearDepthStencil(d16, 1.0f, 0);
-        cmd.SetViewport(new RhiViewport(0, 0, 16, 16));
+        cmd.SetViewport(new RHIViewport(0, 0, 16, 16));
 
-        cmd.SetScissor(new RhiScissorRect(0, 0, 8, 16));
+        cmd.SetScissor(new RHIScissorRect(0, 0, 8, 16));
         cmd.SetPipeline(psoUnorm);
         Span<uint> rcUnorm = [device.GetBindlessIndex(r8Unorm).Index];
         cmd.SetRootConstants(0, rcUnorm);
         cmd.DrawInstanced(3);
 
-        cmd.SetScissor(new RhiScissorRect(8, 0, 16, 16));
+        cmd.SetScissor(new RHIScissorRect(8, 0, 16, 16));
         cmd.SetPipeline(psoUint);
         Span<uint> rcUint = [device.GetBindlessIndex(r8Uint).Index];
         cmd.SetRootConstants(0, rcUint);

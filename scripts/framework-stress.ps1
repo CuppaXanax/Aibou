@@ -13,7 +13,7 @@ $scenarios = @{
     )
     Integration = @(
         'EntityOwnedLifetimes_100Resets_', 'DisposingOneHostKeepsOtherPhysicsWorldUsable', 'ProductionHosts_',
-        'PreparedGpuLayersReuseUploadsRenderPixelsAndRetireThroughRhiFence', 'FixedStepReplayRestoresCheckpointAndMatchesSequentialEvaluation',
+        'PreparedGpuLayersReuseUploadsRenderPixelsAndRetireThroughRHIFence', 'FixedStepReplayRestoresCheckpointAndMatchesSequentialEvaluation',
         'StereoDialogueWindowsStayAlignedAcrossFractionalCutsAndSeeks'
     )
 }

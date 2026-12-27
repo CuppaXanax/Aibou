@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -17,7 +17,7 @@ public sealed class VulkanRayQueryCompilationTests
     {
         var options = new RendererOptions { EnableHybridReflections = true };
         var tier = new RendererShaderTier("reflection", rayTracing: rays, shaderModel66: true);
-        var requests = RendererBuiltInShaderRequests.ForRenderer(options, tier, RhiShaderTarget.Hlsl6_6)
+        var requests = RendererBuiltInShaderRequests.ForRenderer(options, tier, RHIShaderTarget.Hlsl6_6)
             .Where(request => request.EntryPoint is "ReflectionTraceCS" or "ReflectionResolveCS").ToArray();
         Assert.Equal(2, requests.Length);
         foreach (var request in requests)
@@ -49,7 +49,7 @@ public sealed class VulkanRayQueryCompilationTests
         SpirvDxcShaderCompiler compiler = new();
         var options = new RendererOptions { UseDefault3DPasses = false, EnableRayQueries = true };
         var tier = new RendererShaderTier("ray", rayTracing: true, shaderModel66: true);
-        ShaderCompileRequest request = RendererBuiltInShaderRequests.ForRenderer(options, tier, RhiShaderTarget.Hlsl6_6)
+        ShaderCompileRequest request = RendererBuiltInShaderRequests.ForRenderer(options, tier, RHIShaderTarget.Hlsl6_6)
             .Single(request => request.EntryPoint == "HardwareRayQueryCS");
         byte[] bytecode = compiler.Compile(request).Bytecode;
 

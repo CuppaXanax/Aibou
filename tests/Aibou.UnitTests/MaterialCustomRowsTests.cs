@@ -3,9 +3,9 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Shaders.Graph;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -15,7 +15,7 @@ public sealed class MaterialCustomRowsTests
     [Fact]
     public void MaterialRegistry_ResolvesAllCustomRowsAndCustom0Texture()
     {
-        using var device = new MaterialShaderTests.CountingFakeRhiDevice();
+        using var device = new MaterialShaderTests.CountingFakeRHIDevice();
         var library = new ShaderLibrary(device, new MaterialShaderTests.FakeShaderCompiler(),
             graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var registry = new MaterialRegistry(library);
@@ -48,7 +48,7 @@ public sealed class MaterialCustomRowsTests
     [Fact]
     public void MaterialRegistry_GraphAliasesKeepTheirDeclaredCustomOffsets()
     {
-        using var device = new MaterialShaderTests.CountingFakeRhiDevice();
+        using var device = new MaterialShaderTests.CountingFakeRHIDevice();
         var library = new ShaderLibrary(device, new MaterialShaderTests.FakeShaderCompiler(),
             graphEmitter: ShaderGraphTestEmitters.CreateHlslEmitter());
         var registry = new MaterialRegistry(library);

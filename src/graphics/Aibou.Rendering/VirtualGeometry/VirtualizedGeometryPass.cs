@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using Aibou.Content.VirtualGeometry;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.VirtualGeometry;
 
@@ -14,36 +14,36 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
 {
     private readonly uint _width;
     private readonly uint _height;
-    private IRhiDevice? _device;
+    private IRHIDevice? _device;
     private RenderGraphResourceId _backBuffer;
 
-    private RhiPipelineHandle _clearPso;
-    private RhiPipelineHandle _cullPso;
-    private RhiPipelineHandle _rasterPso;
-    private RhiPipelineHandle _hwRasterPso;
-    private RhiPipelineHandle _resolvePso;
+    private RHIPipelineHandle _clearPso;
+    private RHIPipelineHandle _cullPso;
+    private RHIPipelineHandle _rasterPso;
+    private RHIPipelineHandle _hwRasterPso;
+    private RHIPipelineHandle _resolvePso;
 
     private const int FrameSlots = 3;
-    private RhiBufferHandle _clusterBuf;
-    private RhiBufferHandle _vertexPosBuf;
-    private RhiBufferHandle _vertexNormBuf;
-    private RhiBufferHandle _vertexColorBuf;
+    private RHIBufferHandle _clusterBuf;
+    private RHIBufferHandle _vertexPosBuf;
+    private RHIBufferHandle _vertexNormBuf;
+    private RHIBufferHandle _vertexColorBuf;
     private Vector4[] _sourceVertexColors = [];
     private Vector4[] _effectiveVertexColors = [];
     private Vector4 _uploadedBaseColor = new(float.NaN);
-    private RhiBufferHandle _indexBuf;
-    private RhiBufferHandle _visBuf;
-    private RhiBufferHandle _visibleClustersBuf;
-    private RhiBufferHandle _indirectArgsBuf;
-    private readonly RhiBufferHandle[] _cbs = new RhiBufferHandle[FrameSlots];
+    private RHIBufferHandle _indexBuf;
+    private RHIBufferHandle _visBuf;
+    private RHIBufferHandle _visibleClustersBuf;
+    private RHIBufferHandle _indirectArgsBuf;
+    private readonly RHIBufferHandle[] _cbs = new RHIBufferHandle[FrameSlots];
     private PagedVisibility? _paged;
     private RenderGraphResourceId _visibility;
     private RenderGraphResourceId _pageDepth;
     private uint _clusterCount;
 
-    private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
-    private readonly RhiResourceBarrier[] _barriers1 = new RhiResourceBarrier[1];
-    private readonly RhiResourceBarrier[] _barriers2 = new RhiResourceBarrier[2];
+    private readonly RHITextureHandle[] _rtScratch = new RHITextureHandle[1];
+    private readonly RHIResourceBarrier[] _barriers1 = new RHIResourceBarrier[1];
+    private readonly RHIResourceBarrier[] _barriers2 = new RHIResourceBarrier[2];
 
     /// <summary>Gets the pass name used in render-graph diagnostics and GPU timing scopes.</summary>
     public string Name => "VirtualizedGeometryVisBufferPass";
@@ -86,14 +86,14 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     }
 
     /// <summary>Initializes this subsystem with the host services before its first tick.</summary>
-    public void Initialize(IRhiDevice device, IShaderCompiler compiler, VirtualGeometryMesh dagMesh, int maxResidentPages = 0) =>
+    public void Initialize(IRHIDevice device, IShaderCompiler compiler, VirtualGeometryMesh dagMesh, int maxResidentPages = 0) =>
         Initialize(device, compiler, dagMesh, maxResidentPages, materialShader: null);
 
     /// <summary>
     /// Initializes this pass for a material shader, rejecting surface hooks that the visibility-buffer path cannot evaluate.
     /// </summary>
     public void Initialize(
-        IRhiDevice device,
+        IRHIDevice device,
         IShaderCompiler compiler,
         VirtualGeometryMesh dagMesh,
         int maxResidentPages,
@@ -140,27 +140,27 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         }
         _uploadedBaseColor = BaseColor;
 
-        _clusterBuf = device.CreateBuffer(new RhiBufferDesc((ulong)dagMesh.Clusters.Length * 64UL, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 64));
+        _clusterBuf = device.CreateBuffer(new RHIBufferDesc((ulong)dagMesh.Clusters.Length * 64UL, RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst, RHIHeapType.Default, 64));
         device.UploadBufferData<VirtualClusterNode>(_clusterBuf, dagMesh.Clusters);
 
-        _vertexPosBuf = device.CreateBuffer(new RhiBufferDesc((ulong)positions.Length * 16UL, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 4));
+        _vertexPosBuf = device.CreateBuffer(new RHIBufferDesc((ulong)positions.Length * 16UL, RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst, RHIHeapType.Default, 4));
         device.UploadBufferData<Vector4>(_vertexPosBuf, positions);
 
-        _vertexNormBuf = device.CreateBuffer(new RhiBufferDesc((ulong)normals.Length * 16UL, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 4));
+        _vertexNormBuf = device.CreateBuffer(new RHIBufferDesc((ulong)normals.Length * 16UL, RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst, RHIHeapType.Default, 4));
         device.UploadBufferData<Vector4>(_vertexNormBuf, normals);
 
-        _vertexColorBuf = device.CreateBuffer(new RhiBufferDesc((ulong)colors.Length * 16UL, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 4));
+        _vertexColorBuf = device.CreateBuffer(new RHIBufferDesc((ulong)colors.Length * 16UL, RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst, RHIHeapType.Default, 4));
         device.UploadBufferData<Vector4>(_vertexColorBuf, colors);
 
-        _indexBuf = device.CreateBuffer(new RhiBufferDesc((ulong)dagMesh.Indices.Length * sizeof(uint), RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, 4));
+        _indexBuf = device.CreateBuffer(new RHIBufferDesc((ulong)dagMesh.Indices.Length * sizeof(uint), RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst, RHIHeapType.Default, 4));
         device.UploadBufferData<uint>(_indexBuf, dagMesh.Indices);
 
-        _visBuf = device.CreateBuffer(new RhiBufferDesc((ulong)_width * _height * sizeof(ulong), RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, 8));
-        _visibleClustersBuf = device.CreateBuffer(new RhiBufferDesc((ulong)System.Math.Max(1u, _clusterCount) * 2UL * sizeof(uint), RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, 4));
-        _indirectArgsBuf = device.CreateBuffer(new RhiBufferDesc(32, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, 4));
+        _visBuf = device.CreateBuffer(new RHIBufferDesc((ulong)_width * _height * sizeof(ulong), RHIBufferUsage.UnorderedAccess | RHIBufferUsage.ShaderResource, RHIHeapType.Default, 8));
+        _visibleClustersBuf = device.CreateBuffer(new RHIBufferDesc((ulong)System.Math.Max(1u, _clusterCount) * 2UL * sizeof(uint), RHIBufferUsage.UnorderedAccess | RHIBufferUsage.ShaderResource, RHIHeapType.Default, 4));
+        _indirectArgsBuf = device.CreateBuffer(new RHIBufferDesc(32, RHIBufferUsage.UnorderedAccess | RHIBufferUsage.IndirectArgument, RHIHeapType.Default, 4));
         for (int i = 0; i < FrameSlots; i++)
         {
-            _cbs[i] = device.CreateBuffer(new RhiBufferDesc(256, RhiBufferUsage.Constant, RhiHeapType.Upload));
+            _cbs[i] = device.CreateBuffer(new RHIBufferDesc(256, RHIBufferUsage.Constant, RHIHeapType.Upload));
         }
 
         var clearCs = compiler.Compile(new ShaderCompileRequest("ClearVisCS", VisBufferShader.Hlsl, "ClearVisCS", ShaderStage.Compute, TargetProfile: "6_6"));
@@ -171,26 +171,26 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         var resVs = compiler.Compile(new ShaderCompileRequest("VisResolveVS", VisBufferShader.Hlsl, "ResolveVS", ShaderStage.Vertex, TargetProfile: "6_6"));
         var resPs = compiler.Compile(new ShaderCompileRequest("VisResolvePS", VisBufferShader.Hlsl, "ResolvePS", ShaderStage.Pixel, TargetProfile: "6_6"));
 
-        _clearPso = device.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });
-        _cullPso = device.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = cullCs.Bytecode });
-        _rasterPso = device.CreateComputePipeline(new RhiComputePipelineDesc { ComputeShaderBytecode = rasterCs.Bytecode });
-        _hwRasterPso = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _clearPso = device.CreateComputePipeline(new RHIComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });
+        _cullPso = device.CreateComputePipeline(new RHIComputePipelineDesc { ComputeShaderBytecode = cullCs.Bytecode });
+        _rasterPso = device.CreateComputePipeline(new RHIComputePipelineDesc { ComputeShaderBytecode = rasterCs.Bytecode });
+        _hwRasterPso = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = hwVs.Bytecode,
             PixelShaderBytecode = hwPs.Bytecode,
             VertexLayout = [],
             ColorTargetFormats = [],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None
         });
-        _resolvePso = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _resolvePso = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = resVs.Bytecode,
             PixelShaderBytecode = resPs.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None
+            ColorTargetFormats = [RHIFormat.R8G8B8A8_UNorm],
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None
         });
     }
 
@@ -198,13 +198,13 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     public void Setup(RenderGraphBuilder builder)
     {
         _backBuffer = builder.FindTexture("BackBuffer");
-        builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
-        _visibility = builder.DeclareTransientTexture("PagedVisibility", new RhiTextureDesc(_width, _height,
-            RhiFormat.R16G16B16A16_Float, RhiTextureUsage.ShaderResource | RhiTextureUsage.RenderTarget));
-        _pageDepth = builder.DeclareTransientTexture("PagedDepth", new RhiTextureDesc(_width, _height,
-            RhiFormat.D32_Float, RhiTextureUsage.DepthStencil));
-        builder.UseTexture(_visibility, RhiResourceState.ShaderResource);
-        builder.UseTexture(_pageDepth, RhiResourceState.DepthWrite);
+        builder.UseTexture(_backBuffer, RHIResourceState.RenderTarget);
+        _visibility = builder.DeclareTransientTexture("PagedVisibility", new RHITextureDesc(_width, _height,
+            RHIFormat.R16G16B16A16_Float, RHITextureUsage.ShaderResource | RHITextureUsage.RenderTarget));
+        _pageDepth = builder.DeclareTransientTexture("PagedDepth", new RHITextureDesc(_width, _height,
+            RHIFormat.D32_Float, RHITextureUsage.DepthStencil));
+        builder.UseTexture(_visibility, RHIResourceState.ShaderResource);
+        builder.UseTexture(_pageDepth, RHIResourceState.DepthWrite);
     }
 
     internal void RebuildOutputPipeline() => _paged?.RebuildOutputPipeline();
@@ -276,8 +276,8 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         cmd.Dispatch((_width + 7) / 8, (_height + 7) / 8, 1);
 
         // UAV barrier so IndirectArgs reset completes before DagCullCS atomic increments
-        _barriers2[0] = RhiResourceBarrier.Transition(_visBuf, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess);
-        _barriers2[1] = RhiResourceBarrier.Transition(_indirectArgsBuf, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess);
+        _barriers2[0] = RHIResourceBarrier.Transition(_visBuf, RHIResourceState.UnorderedAccess, RHIResourceState.UnorderedAccess);
+        _barriers2[1] = RHIResourceBarrier.Transition(_indirectArgsBuf, RHIResourceState.UnorderedAccess, RHIResourceState.UnorderedAccess);
         cmd.ResourceBarrier(_barriers2);
 
         // 2. Compact GPU Cluster DAG LOD-cut + frustum cull + HW/SW split (1 thread per cluster)
@@ -289,8 +289,8 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         cmd.Dispatch((_clusterCount + 63) / 64, 1, 1);
 
         // Transition culled cluster lists & indirect args for SW DispatchIndirect + HW DrawIndirect
-        _barriers2[0] = RhiResourceBarrier.Transition(_visibleClustersBuf, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource);
-        _barriers2[1] = RhiResourceBarrier.Transition(_indirectArgsBuf, RhiResourceState.UnorderedAccess, RhiResourceState.IndirectArgument);
+        _barriers2[0] = RHIResourceBarrier.Transition(_visibleClustersBuf, RHIResourceState.UnorderedAccess, RHIResourceState.ShaderResource);
+        _barriers2[1] = RHIResourceBarrier.Transition(_indirectArgsBuf, RHIResourceState.UnorderedAccess, RHIResourceState.IndirectArgument);
         cmd.ResourceBarrier(_barriers2);
 
         // 3a. SW Compute Rasterize micro-triangle clusters into 64-bit VisBuffer
@@ -301,13 +301,13 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         cmd.DispatchIndirect(_indirectArgsBuf, argsOffsetBytes: 0);
 
         // UAV barrier between compute SW raster and graphics HW raster writes to VisBuffer
-        _barriers1[0] = RhiResourceBarrier.Transition(_visBuf, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess);
+        _barriers1[0] = RHIResourceBarrier.Transition(_visBuf, RHIResourceState.UnorderedAccess, RHIResourceState.UnorderedAccess);
         cmd.ResourceBarrier(_barriers1);
 
         // 3b. HW Graphics Rasterize large/near-plane clusters into the exact same 64-bit VisBuffer
         cmd.SetRenderTargets([]);
-        cmd.SetViewport(new RhiViewport(0, 0, _width, _height));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)_width, (int)_height));
+        cmd.SetViewport(new RHIViewport(0, 0, _width, _height));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)_width, (int)_height));
         cmd.SetPipeline(_hwRasterPso);
         cmd.SetConstantBuffer(1, cbBuf);
         cmd.SetShaderResourceBuffer(2, _clusterBuf);
@@ -315,13 +315,13 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
         cmd.DrawIndirect(_indirectArgsBuf, maxCommandCount: 1, argsOffsetBytes: 16);
 
         // 4. Transition VisBuffer UAV -> SRV and resolve to BackBuffer
-        _barriers1[0] = RhiResourceBarrier.Transition(_visBuf, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource);
+        _barriers1[0] = RHIResourceBarrier.Transition(_visBuf, RHIResourceState.UnorderedAccess, RHIResourceState.ShaderResource);
         cmd.ResourceBarrier(_barriers1);
 
         _rtScratch[0] = context.GetTexture(_backBuffer);
         cmd.SetRenderTargets(_rtScratch);
-        cmd.SetViewport(new RhiViewport(0, 0, _width, _height));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)_width, (int)_height));
+        cmd.SetViewport(new RHIViewport(0, 0, _width, _height));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)_width, (int)_height));
         cmd.SetPipeline(_resolvePso);
         cmd.SetConstantBuffer(1, cbBuf);
         cmd.SetShaderResourceBuffer(2, _clusterBuf);

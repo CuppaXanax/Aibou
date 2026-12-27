@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 

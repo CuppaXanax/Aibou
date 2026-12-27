@@ -6,7 +6,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering.Rays;
 

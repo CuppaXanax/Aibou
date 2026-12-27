@@ -10,7 +10,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -39,8 +39,8 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
 
         uint atlasW = System.Math.Max(6u, renderer.GiAtlasWidth);
         uint atlasH = System.Math.Max(4u, renderer.GiAtlasHeight);
-        var descA = new RhiTextureDesc(atlasW, atlasH, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: ProbeAtlasNames.A);
-        var descB = new RhiTextureDesc(atlasW, atlasH, RhiFormat.R16G16B16A16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: ProbeAtlasNames.B);
+        var descA = new RHITextureDesc(atlasW, atlasH, RHIFormat.R16G16B16A16_Float, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource, DebugName: ProbeAtlasNames.A);
+        var descB = new RHITextureDesc(atlasW, atlasH, RHIFormat.R16G16B16A16_Float, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource, DebugName: ProbeAtlasNames.B);
 
         _probesA = builder.DeclareTransientTexture(ProbeAtlasNames.A, descA);
         _probesB = builder.DeclareTransientTexture(ProbeAtlasNames.B, descB);
@@ -50,19 +50,19 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
             return;
         }
 
-        builder.UseTexture(_rsmAlbedo, RhiResourceState.ShaderResource);
-        builder.UseTexture(_rsmNormal, RhiResourceState.ShaderResource);
-        builder.UseTexture(_rsmPosition, RhiResourceState.ShaderResource);
+        builder.UseTexture(_rsmAlbedo, RHIResourceState.ShaderResource);
+        builder.UseTexture(_rsmNormal, RHIResourceState.ShaderResource);
+        builder.UseTexture(_rsmPosition, RHIResourceState.ShaderResource);
 
         if (renderer.GiParity == 0)
         {
-            builder.UseTexture(_probesB, RhiResourceState.ShaderResource);
-            builder.UseTexture(_probesA, RhiResourceState.RenderTarget);
+            builder.UseTexture(_probesB, RHIResourceState.ShaderResource);
+            builder.UseTexture(_probesA, RHIResourceState.RenderTarget);
         }
         else
         {
-            builder.UseTexture(_probesA, RhiResourceState.ShaderResource);
-            builder.UseTexture(_probesB, RhiResourceState.RenderTarget);
+            builder.UseTexture(_probesA, RHIResourceState.ShaderResource);
+            builder.UseTexture(_probesB, RHIResourceState.RenderTarget);
         }
     }
 
@@ -81,30 +81,30 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
 
         ExecuteProbeGiUpdate(ctx, rsmAlbedo, rsmNormal, rsmPosition, prev, curr);
     }
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _giUpdatePipeline;
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _giUpdatePipeline;
+    private readonly RHITextureHandle[] _mrtScratch = new RHITextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
     private Half[] _bakedUploadScratch = [];
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_giUpdatePipeline = _giUpdatePipeline;
         CompiledGraphicsShaderProgram giUpdate = BuiltInShaders.Lighting.CompileGraphicsProgram(
             device, compiler, BuiltInShaders.LightingPrograms.GiUpdate,
             sourceProvider: renderer.ShaderLibrary?.SourceProvider);
-        _giUpdatePipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _giUpdatePipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = giUpdate.VertexShader.Bytecode,
             PixelShaderBytecode = giUpdate.PixelShader.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
-            BindingModel = RhiBindingModel.Fullscreen,
+            ColorTargetFormats = [RHIFormat.R16G16B16A16_Float],
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
+            BindingModel = RHIBindingModel.Fullscreen,
             VertexEntryPoint = giUpdate.VertexEntryPoint,
             PixelEntryPoint = giUpdate.PixelEntryPoint,
             DebugName = "ProbeGiUpdatePSO"
@@ -132,11 +132,11 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
 
     internal void ExecuteProbeGiUpdate(
         RenderGraphContext ctx,
-        RhiTextureHandle rsmAlbedo,
-        RhiTextureHandle rsmNormal,
-        RhiTextureHandle rsmPosition,
-        RhiTextureHandle prevAtlas,
-        RhiTextureHandle currAtlas)
+        RHITextureHandle rsmAlbedo,
+        RHITextureHandle rsmNormal,
+        RHITextureHandle rsmPosition,
+        RHITextureHandle prevAtlas,
+        RHITextureHandle currAtlas)
     {
         uint atlasW = System.Math.Max(6u, ctx.Renderer.LightingBuilder.GiAtlasWidth);
         uint atlasH = System.Math.Max(4u, ctx.Renderer.LightingBuilder.GiAtlasHeight);
@@ -161,8 +161,8 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
         var cmd = ctx.CommandList;
         _mrtScratch[0] = currAtlas;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, atlasW, atlasH));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)atlasW, (int)atlasH));
+        cmd.SetViewport(new RHIViewport(0, 0, atlasW, atlasH));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)atlasW, (int)atlasH));
         cmd.SetPipeline(_giUpdatePipeline);
         cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer, ctx.Renderer.LightingConstantBufferOffset);
         cmd.SetTexture(0, rsmAlbedo);
@@ -176,7 +176,7 @@ internal sealed class ProbeGiUpdatePass(RendererSubsystem renderer) : IRenderPas
 
         var rc = new GiUpdateRootConstants
         {
-            PrevAtlasIdx = firstFrame ? uint.MaxValue : ctx.Renderer.RhiDevice.GetBindlessIndex(prevAtlas).Index,
+            PrevAtlasIdx = firstFrame ? uint.MaxValue : ctx.Renderer.RHIDevice.GetBindlessIndex(prevAtlas).Index,
             FrameIndex = (uint)ctx.FrameIndex,
             SamplesPerProbe = samplesPerProbe,
             Flags = firstFrame ? 1u : 0u,

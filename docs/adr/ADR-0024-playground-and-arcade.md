@@ -52,7 +52,7 @@ Names omit `Aibou.`. Arrows point to dependencies.
 | Playground helpers → GameApplication, Runtime, Content, Input and selected World, Physics, Drawing or Rendering services | Proposed reusable surface, not a reference to the demo executable |
 | Inspector and REPL → helpers, Development, chosen UI; desktop REPL → Roslyn | Proposed tool hosts; existing Development → Core, Content supplies development infrastructure |
 | CLI and notebook → GameTest fixtures, diagnostics and selected capture providers | Proposed front ends over [replay evidence](ADR-0025-playable-test-failures.md) and [movie output](ADR-0018-virtual-production.md) |
-| Arcade publisher → release build, Cooker, Platform.Web and Rhi.WebGpu where needed | Proposed publishing tool; `Aibou.Cooker` already exists under `tools` |
+| Arcade publisher → release build, Cooker, Platform.Web and RHI.WebGpu where needed | Proposed publishing tool; `Aibou.Cooker` already exists under `tools` |
 
 Use `Aibou.Analyzers` and `Aibou.Shaders.Generator` as build tooling, not
 runtime services. The suggestion to replace LINQ globally or ban it through

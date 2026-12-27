@@ -4,8 +4,8 @@ using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
-using Aibou.Rhi;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.Vulkan;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -231,7 +231,7 @@ public sealed class PrismFidelityCertificationTests(ITestOutputHelper output)
 
     private static void AssertNoVulkanValidationErrors(IAibouHost host, string backend)
     {
-        if (backend == "vulkan" && host.Services.GetRequiredService<IRhiDevice>() is VulkanRhiDevice device)
+        if (backend == "vulkan" && host.Services.GetRequiredService<IRHIDevice>() is VulkanRHIDevice device)
         {
             Assert.Equal(0, device.ValidationErrorCount);
         }

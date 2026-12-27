@@ -3,7 +3,7 @@ using System.Numerics;
 using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -18,9 +18,9 @@ internal sealed class DepthOfFieldPass : IRenderPass, IManagedPipelinePass
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _target;
 
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _dofPipeline;
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[1];
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _dofPipeline;
+    private readonly RHITextureHandle[] _mrtScratch = new RHITextureHandle[1];
     private const int RootConstantWordCount = 16;
     private const int MaximumBokehBladeCount = 11;
     private readonly uint[] _rootConstScratch = new uint[RootConstantWordCount];
@@ -67,13 +67,13 @@ internal sealed class DepthOfFieldPass : IRenderPass, IManagedPipelinePass
 
         _normalDepth = builder.FindTexture("NormalDepth");
         _target = builder.DeclareTransientTexture("DofColor",
-            new RhiTextureDesc(builder.PostWidth, builder.PostHeight, RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource,
+            new RHITextureDesc(builder.PostWidth, builder.PostHeight, RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource,
                 DebugName: "DofColor"));
 
-        builder.UseTexture(_source, RhiResourceState.ShaderResource);
-        builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
-        builder.UseTexture(_target, RhiResourceState.RenderTarget);
+        builder.UseTexture(_source, RHIResourceState.ShaderResource);
+        builder.UseTexture(_normalDepth, RHIResourceState.ShaderResource);
+        builder.UseTexture(_target, RHIResourceState.RenderTarget);
     }
 
     /// <summary>Executes the HDR bokeh depth-of-field pass.</summary>
@@ -83,21 +83,21 @@ internal sealed class DepthOfFieldPass : IRenderPass, IManagedPipelinePass
     /// <inheritdoc />
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var oldPipeline = _dofPipeline;
         var (vs, ps) = RendererBuiltInShaderRequests.CompileEffect(
             RendererPassPlan.RendererPassFlags.DepthOfField, device.ShaderTarget, compiler, renderer.ShaderLibrary?.SourceProvider);
-        _dofPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _dofPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = vs.Bytecode,
             PixelShaderBytecode = ps.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
-            BindingModel = RhiBindingModel.Post,
+            ColorTargetFormats = [RHIFormat.R16G16B16A16_Float],
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
+            BindingModel = RHIBindingModel.Post,
             VertexEntryPoint = "DofVS",
             PixelEntryPoint = "DofPS",
             DebugName = "DepthOfFieldPSO"
@@ -124,15 +124,15 @@ internal sealed class DepthOfFieldPass : IRenderPass, IManagedPipelinePass
         _pipelineDevice = null;
     }
 
-    internal void ExecuteDepthOfField(RenderGraphContext ctx, RhiTextureHandle source, RhiTextureHandle normalDepth, RhiTextureHandle target)
+    internal void ExecuteDepthOfField(RenderGraphContext ctx, RHITextureHandle source, RHITextureHandle normalDepth, RHITextureHandle target)
     {
         uint w = ctx.PostWidth;
         uint h = ctx.PostHeight;
         var cmd = ctx.CommandList;
         _mrtScratch[0] = target;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, w, h));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)w, (int)h));
+        cmd.SetViewport(new RHIViewport(0, 0, w, h));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)w, (int)h));
         cmd.SetPipeline(_dofPipeline);
         cmd.SetTexture(0, source);
         cmd.SetTexture(1, normalDepth);
@@ -140,8 +140,8 @@ internal sealed class DepthOfFieldPass : IRenderPass, IManagedPipelinePass
         PostProcessProfile? profile = ResolveViewProfile(ctx);
         var rc = new DepthOfFieldRootConstants
         {
-            ColorTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(source).Index,
-            DepthTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
+            ColorTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(source).Index,
+            DepthTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(normalDepth).Index,
             FocusDistance = FiniteClamp(profile?.DofFocusDistance ?? ctx.Renderer.Options.DofFocusDistance,
                 10f, 0.05f, 100_000f),
             FocalRange = FiniteClamp(profile?.DofFocalRange ?? ctx.Renderer.Options.DofFocalRange,

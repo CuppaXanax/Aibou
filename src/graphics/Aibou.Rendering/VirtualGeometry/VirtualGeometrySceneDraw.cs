@@ -9,8 +9,8 @@ using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
 
 namespace Aibou.Rendering.VirtualGeometry;
 
@@ -20,7 +20,7 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
     private const ulong MaxVertexBufferBytes = 128UL * 1024 * 1024;
     private const ulong MaxStorageBufferBytes = 128UL * 1024 * 1024;
     private readonly RendererSubsystem _renderer;
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly IContentManager? _content;
     private readonly IDeformationProvider? _deformationProvider;
     private readonly FrameObjectUploader _frameUploader;
@@ -38,7 +38,7 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
 
     internal VirtualGeometrySceneDraw(
         RendererSubsystem renderer,
-        IRhiDevice device,
+        IRHIDevice device,
         IContentManager? content,
         IDeformationProvider? deformationProvider,
         FrameObjectUploader frameUploader,
@@ -140,7 +140,7 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
 
             ResidentBuffers buffers = GetBuffers(instance.Mesh, instance.PagePool, ctx.FrameIndex);
             if (!TryResolveMaterial(instance.Material, out MaterialInstance? material) ||
-                material is null || material.RenderState.BlendMode != RhiBlendMode.Opaque)
+                material is null || material.RenderState.BlendMode != RHIBlendMode.Opaque)
             {
                 continue;
             }
@@ -164,7 +164,7 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
 
     internal void DrawShadowFrustum(
         RenderGraphContext ctx,
-        IRhiCommandList cmd,
+        IRHICommandList cmd,
         in FrustumPlanes frustum)
     {
         ResetFrameStats(ctx.FrameIndex);
@@ -185,7 +185,7 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             ref readonly VirtualGeometrySceneInstance instance = ref instances[i];
             if (!instance.Active ||
                 !TryResolveMaterial(instance.Material, out MaterialInstance? material) ||
-                material is null || material.RenderState.BlendMode != RhiBlendMode.Opaque)
+                material is null || material.RenderState.BlendMode != RHIBlendMode.Opaque)
             {
                 continue;
             }
@@ -526,12 +526,12 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
         byte layout = shadowOnly ? PipelineVariantCache.TargetLayoutShadowCaster
             : depthPrePass ? PipelineVariantCache.TargetLayoutDepthPrePass : PipelineVariantCache.TargetLayoutForwardMain;
         RenderStateKey state = shadowOnly || depthPrePass
-            ? RenderStateKey.Create(material.RenderState.CullMode, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual)
+            ? RenderStateKey.Create(material.RenderState.CullMode, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual)
             : material.RenderState;
         var pipelineKey = new PipelineVariantKey(
             material.Template.Shader.Id, pass, layout, state,
             material.GetPermutationKey(pass, drawFeatures));
-        RhiPipelineHandle pipeline = library.Pipelines.Get(in pipelineKey);
+        RHIPipelineHandle pipeline = library.Pipelines.Get(in pipelineKey);
         ctx.CommandList.SetPipeline(pipeline);
 
         if (!shadowOnly)
@@ -611,7 +611,7 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
     }
 
     private void DrawRun(
-        IRhiCommandList cmd,
+        IRHICommandList cmd,
         ResidentBuffers buffers,
         int frameSlot,
         uint firstIndex,
@@ -716,22 +716,22 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
         private readonly Vector4[] _morphScratch;
         private readonly uint[] _skinRangeScratch;
         private readonly uint[] _skinInfluenceScratch;
-        private readonly RhiBufferHandle[] _vertexBuffers = new RhiBufferHandle[FrameSlots];
-        private readonly RhiBufferHandle[] _morphDeltaBuffers = new RhiBufferHandle[FrameSlots];
-        private readonly RhiBufferHandle[] _skinInfluenceBuffers = new RhiBufferHandle[FrameSlots];
+        private readonly RHIBufferHandle[] _vertexBuffers = new RHIBufferHandle[FrameSlots];
+        private readonly RHIBufferHandle[] _morphDeltaBuffers = new RHIBufferHandle[FrameSlots];
+        private readonly RHIBufferHandle[] _skinInfluenceBuffers = new RHIBufferHandle[FrameSlots];
         private readonly long _totalCorners;
 
         internal VirtualGeometryMesh Mesh { get; }
         internal int CornersPerPage { get; }
         internal uint MorphVertexCount => (uint)_totalCorners;
-        internal RhiBufferHandle IndexBuffer { get; }
-        internal RhiBufferHandle[] VertexBuffers => _vertexBuffers;
+        internal RHIBufferHandle IndexBuffer { get; }
+        internal RHIBufferHandle[] VertexBuffers => _vertexBuffers;
         internal ulong LastUsedFrame { get; set; }
 
-        private readonly IRhiDevice _device;
+        private readonly IRHIDevice _device;
         private readonly VirtualGeometryPagePool _pool;
 
-        internal ResidentBuffers(IRhiDevice device, VirtualGeometryMesh mesh, VirtualGeometryPagePool pool)
+        internal ResidentBuffers(IRHIDevice device, VirtualGeometryMesh mesh, VirtualGeometryPagePool pool)
         {
             Mesh = mesh;
             _device = device;
@@ -794,25 +794,25 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             {
                 for (int i = 0; i < FrameSlots; i++)
                 {
-                    _vertexBuffers[i] = device.CreateBuffer(new RhiBufferDesc(
-                        vertexBytes, RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst, RhiHeapType.Default,
+                    _vertexBuffers[i] = device.CreateBuffer(new RHIBufferDesc(
+                        vertexBytes, RHIBufferUsage.Vertex | RHIBufferUsage.CopyDst, RHIHeapType.Default,
                         StructureStrideBytes: (uint)Unsafe.SizeOf<AibouVertex>(), DebugName: $"VirtualGeometryResidentVB_{i}"));
                     if (morphBytes > 0)
                     {
-                        _morphDeltaBuffers[i] = device.CreateBuffer(new RhiBufferDesc(
-                            morphBytes, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default,
+                        _morphDeltaBuffers[i] = device.CreateBuffer(new RHIBufferDesc(
+                            morphBytes, RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst, RHIHeapType.Default,
                             StructureStrideBytes: 16, DebugName: $"VirtualGeometryResidentMorph_{i}"));
                     }
                     if (skinBytes > 0)
                     {
-                        _skinInfluenceBuffers[i] = device.CreateBuffer(new RhiBufferDesc(
-                            skinBytes, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default,
+                        _skinInfluenceBuffers[i] = device.CreateBuffer(new RHIBufferDesc(
+                            skinBytes, RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst, RHIHeapType.Default,
                             StructureStrideBytes: sizeof(uint), DebugName: $"VirtualGeometryResidentSkin_{i}"));
                     }
                 }
-                IndexBuffer = device.CreateBuffer(new RhiBufferDesc(
-                    checked((ulong)_totalCorners * sizeof(uint)), RhiBufferUsage.Index | RhiBufferUsage.CopyDst,
-                    RhiHeapType.Default, StructureStrideBytes: sizeof(uint), DebugName: "VirtualGeometryResidentIB"));
+                IndexBuffer = device.CreateBuffer(new RHIBufferDesc(
+                    checked((ulong)_totalCorners * sizeof(uint)), RHIBufferUsage.Index | RHIBufferUsage.CopyDst,
+                    RHIHeapType.Default, StructureStrideBytes: sizeof(uint), DebugName: "VirtualGeometryResidentIB"));
                 var indices = new uint[checked((int)_totalCorners)];
                 for (uint i = 0; i < indices.Length; i++)
                 {
@@ -827,8 +827,8 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             }
         }
 
-        internal RhiBufferHandle GetMorphDeltaBuffer(int frameSlot) => _morphDeltaBuffers[frameSlot];
-        internal RhiBufferHandle GetSkinInfluenceBuffer(int frameSlot) => _skinInfluenceBuffers[frameSlot];
+        internal RHIBufferHandle GetMorphDeltaBuffer(int frameSlot) => _morphDeltaBuffers[frameSlot];
+        internal RHIBufferHandle GetSkinInfluenceBuffer(int frameSlot) => _skinInfluenceBuffers[frameSlot];
 
         internal int UploadResidentPages(int frameSlot)
         {
@@ -933,7 +933,7 @@ internal sealed class VirtualGeometrySceneDraw : IDisposable
             return uploadedBytes;
         }
 
-        internal void Dispose(IRhiDevice device)
+        internal void Dispose(IRHIDevice device)
         {
             foreach (var buffer in _vertexBuffers)
             {

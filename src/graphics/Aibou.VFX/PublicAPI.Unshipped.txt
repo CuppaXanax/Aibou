@@ -1,0 +1,764 @@
+#nullable enable
+Aibou.VFX.VFXRendererExtensions
+static Aibou.VFX.VFXRendererExtensions.UseVFX(this Aibou.Rendering.RendererOptions! options, Aibou.VFX.VFXRenderPass! pass) -> Aibou.Rendering.RendererOptions!
+Aibou.VFX.VFXRenderPass
+Aibou.VFX.VFXRenderPass.VFXRenderPass() -> void
+Aibou.VFX.VFXRenderPass.Name.get -> string!
+Aibou.VFX.VFXRenderPass.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
+Aibou.VFX.VFXRenderPass.Order.get -> int
+Aibou.VFX.VFXRenderPass.AddParticles(Aibou.VFX.GpuParticlePool! pool, Aibou.RHI.RHIPipelineHandle simulation, Aibou.RHI.RHIPipelineHandle sprites = default(Aibou.RHI.RHIPipelineHandle), Aibou.VFX.VFXFrame controls = default(Aibou.VFX.VFXFrame), Aibou.VFX.VFXEmitterScalability? scalability = null, Aibou.RHI.RHIPipelineHandle depthCollision = default(Aibou.RHI.RHIPipelineHandle), Aibou.VFX.VFXDepthCollisionSettings? collision = null, Aibou.RHI.RHITextureHandle texture = default(Aibou.RHI.RHITextureHandle)) -> void
+Aibou.VFX.VFXRenderPass.AddFluid(Aibou.VFX.GpuVFXFluid! fluid, Aibou.VFX.VFXFluidPipelines pipelines, int slice = 0) -> void
+Aibou.VFX.VFXRenderPass.AddFluidVolume(Aibou.VFX.GpuVFXFluid! fluid, Aibou.VFX.VFXFluidPipelines pipelines, System.Numerics.Vector3 boundsMin, System.Numerics.Vector3 boundsMax, int stepCount = 64, float extinction = 1, float densityScale = 1, float shadowDistance = 0.15) -> void
+Aibou.VFX.VFXRenderPass.AddRouter(Aibou.VFX.GpuParticleEventRouter! router) -> void
+Aibou.VFX.VFXRenderPass.Setup(Aibou.Rendering.RenderGraph.RenderGraphBuilder! builder) -> void
+Aibou.VFX.VFXRenderPass.Execute(Aibou.Rendering.RenderGraph.RenderGraphContext! context) -> void
+Aibou.VFX.GpuVFXGrid.Bind(Aibou.RHI.IRHICommandList! commands, System.Numerics.Vector3 origin, float spacing, uint bufferGroup, uint bufferSlot, uint constantsGroup, uint constantsSlot) -> void
+Aibou.VFX.GpuVFXGrid.GpuVFXGrid(Aibou.RHI.IRHIDevice! device, int width, int height, int depth, System.ReadOnlySpan<Aibou.Shaders.Float4> initial, Aibou.VFX.VFXMemoryBudget? budget, int readsPerCell = 1) -> void
+static Aibou.VFX.VFXMemoryEstimate.ForGrid(int width, int height, int depth, int readsPerCell = 1) -> Aibou.VFX.VFXMemoryEstimate
+Aibou.VFX.GpuVFXGrid3D
+Aibou.VFX.GpuVFXGrid3D.Bind(Aibou.RHI.IRHICommandList! commands, uint bufferGroup, uint bufferSlot, uint constantsGroup, uint constantsSlot) -> void
+Aibou.VFX.GpuVFXGrid3D.Buffer.get -> Aibou.RHI.RHIBufferHandle
+Aibou.VFX.GpuVFXGrid3D.Depth.get -> uint
+Aibou.VFX.GpuVFXGrid3D.Dispose() -> void
+Aibou.VFX.GpuVFXGrid3D.Height.get -> uint
+Aibou.VFX.GpuVFXGrid3D.Origin.get -> System.Numerics.Vector3
+Aibou.VFX.GpuVFXGrid3D.Spacing.get -> float
+Aibou.VFX.GpuVFXGrid3D.Width.get -> uint
+Aibou.VFX.GpuVFXMesh
+Aibou.VFX.GpuVFXMesh.Bind(Aibou.RHI.IRHICommandList! commands, uint group, uint vertexSlot, uint indexSlot, uint constantsGroup, uint constantsSlot) -> void
+Aibou.VFX.GpuVFXMesh.Dispose() -> void
+Aibou.VFX.GpuVFXMesh.GpuVFXMesh(Aibou.RHI.IRHIDevice! device, System.ReadOnlySpan<Aibou.VFX.VFXMeshVertex> vertices, System.ReadOnlySpan<uint> indices) -> void
+Aibou.VFX.GpuVFXMesh.IndexBuffer.get -> Aibou.RHI.RHIBufferHandle
+Aibou.VFX.GpuVFXMesh.IndexCount.get -> uint
+Aibou.VFX.GpuVFXMesh.VertexBuffer.get -> Aibou.RHI.RHIBufferHandle
+Aibou.VFX.GpuVFXMesh.VertexCount.get -> uint
+Aibou.VFX.GpuParticlePool.BindReadOnly(Aibou.RHI.IRHICommandList! commands, uint group, uint slot) -> void
+Aibou.VFX.GpuParticlePool.Dispatch(Aibou.RHI.IRHICommandList! commands, Aibou.RHI.RHIPipelineHandle pipeline, Aibou.VFX.VFXFrame frame, System.Action<Aibou.RHI.IRHICommandList!>? bindResources) -> void
+Aibou.VFX.VFXGrid3D
+Aibou.VFX.VFXGrid3D.Depth.get -> int
+Aibou.VFX.VFXGrid3D.Height.get -> int
+Aibou.VFX.VFXGrid3D.Origin.get -> System.Numerics.Vector3
+Aibou.VFX.VFXGrid3D.Sample(System.Numerics.Vector3 worldPosition) -> Aibou.Shaders.Float4
+Aibou.VFX.VFXGrid3D.Spacing.get -> float
+Aibou.VFX.VFXGrid3D.this[int x, int y, int z].get -> Aibou.Shaders.Float4
+Aibou.VFX.VFXGrid3D.Upload(Aibou.RHI.IRHIDevice! device) -> Aibou.VFX.GpuVFXGrid3D!
+Aibou.VFX.VFXGrid3D.VFXGrid3D(int width, int height, int depth, System.Numerics.Vector3 origin, float spacing, System.ReadOnlySpan<Aibou.Shaders.Float4> values) -> void
+Aibou.VFX.VFXGrid3D.Width.get -> int
+Aibou.VFX.VFXGrid3DInfo
+Aibou.VFX.VFXGrid3DInfo.Dimensions -> Aibou.Shaders.UInt4
+Aibou.VFX.VFXGrid3DInfo.OriginSpacing -> Aibou.Shaders.Float4
+Aibou.VFX.VFXGrid3DInfo.VFXGrid3DInfo() -> void
+Aibou.VFX.VFXMeshVertex
+Aibou.VFX.VFXMeshVertex.Normal -> System.Numerics.Vector3
+Aibou.VFX.VFXMeshVertex.Position -> System.Numerics.Vector3
+Aibou.VFX.VFXMeshVertex.Uv -> System.Numerics.Vector2
+Aibou.VFX.VFXMeshVertex.VFXMeshVertex() -> void
+Aibou.VFX.VFXMeshInfo
+Aibou.VFX.VFXMeshInfo.Counts -> Aibou.Shaders.UInt4
+Aibou.VFX.VFXMeshInfo.VFXMeshInfo() -> void
+Aibou.VFX.VFXTextureBindings
+static Aibou.VFX.VFXTextureBindings.BindDepthTexture2D(Aibou.RHI.IRHICommandList! commands, uint group, uint slot, Aibou.RHI.RHITextureHandle texture) -> void
+static Aibou.VFX.VFXTextureBindings.BindTexture2D(Aibou.RHI.IRHICommandList! commands, uint group, uint slot, Aibou.RHI.RHITextureHandle texture) -> void
+static Aibou.VFX.VFXShaders.DataInterfaceProbe.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.DataInterfaceProbeEntry.get -> Aibou.Shaders.Contracts.ShaderEntryReference
+static Aibou.VFX.VFXShaders.DataInterfaceProbeProgram.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+Aibou.VFX.ParticleEmitter.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void
+Aibou.VFX.VFXSystem.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void
+Aibou.VFX.GpuParticleSimConstants
+Aibou.VFX.VFXShaders
+static Aibou.VFX.VFXShaders.ParticleSim.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.ParticleSimEntry.get -> Aibou.Shaders.Contracts.ShaderEntryReference
+static Aibou.VFX.VFXShaders.ParticleSimProgram.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXShaders.BindParticleSim(Aibou.RHI.IRHICommandList! cmd, in Aibou.VFX.GpuParticleSimConstants constants, Aibou.RHI.RHIBufferHandle particles) -> void
+Aibou.VFX.GpuParticleSimConstants.DragFloorBounceAndTime -> Aibou.Shaders.Float4
+Aibou.VFX.GpuParticleSimConstants.EnableFloorCollision -> uint
+Aibou.VFX.GpuParticleSimConstants.GpuParticleSimConstants() -> void
+Aibou.VFX.GpuParticleSimConstants.GravityAndDeltaTime -> Aibou.Shaders.Float4
+Aibou.VFX.GpuParticleSimConstants.Pad0 -> uint
+Aibou.VFX.GpuParticleSimConstants.Pad1 -> uint
+Aibou.VFX.GpuParticleSimConstants.ParticleCount -> uint
+Aibou.VFX.GpuParticleSimConstants.TurbulenceAndPad -> Aibou.Shaders.Float4
+Aibou.VFX.ParticleEmitter
+Aibou.VFX.ParticleEmitter.ActiveCount.get -> int
+Aibou.VFX.ParticleEmitter.ActiveParticles.get -> System.ReadOnlySpan<Aibou.VFX.VFXParticle>
+Aibou.VFX.ParticleEmitter.BounceRestitution.get -> float
+Aibou.VFX.ParticleEmitter.BounceRestitution.set -> void
+Aibou.VFX.ParticleEmitter.Capacity.get -> int
+Aibou.VFX.ParticleEmitter.Descriptor.get -> Aibou.VFX.VFXEmitterDescriptor!
+Aibou.VFX.ParticleEmitter.ElapsedTime.get -> float
+Aibou.VFX.ParticleEmitter.Emit(int count, System.Action<Aibou.VFX.VFXParticleEvent>? onEvent = null) -> void
+Aibou.VFX.ParticleEmitter.EnableFloorCollision.get -> bool
+Aibou.VFX.ParticleEmitter.EnableFloorCollision.set -> void
+Aibou.VFX.ParticleEmitter.FloorY.get -> float
+Aibou.VFX.ParticleEmitter.FloorY.set -> void
+Aibou.VFX.ParticleEmitter.IsPlaying.get -> bool
+Aibou.VFX.ParticleEmitter.IsPlaying.set -> void
+Aibou.VFX.ParticleEmitter.ParticleEmitter(Aibou.VFX.VFXEmitterDescriptor! descriptor, uint seed = 305419896) -> void
+Aibou.VFX.ParticleEmitter.Position.get -> System.Numerics.Vector3
+Aibou.VFX.ParticleEmitter.Position.set -> void
+Aibou.VFX.ParticleEmitter.Reset() -> void
+Aibou.VFX.ParticleEmitter.Rotation.get -> System.Numerics.Quaternion
+Aibou.VFX.ParticleEmitter.Rotation.set -> void
+Aibou.VFX.ParticleEmitter.Step(float deltaTime, System.Action<Aibou.VFX.VFXParticleEvent>? onEvent = null) -> void
+Aibou.VFX.RibbonTrail
+Aibou.VFX.RibbonTrail.BaseColor.get -> System.Numerics.Vector4
+Aibou.VFX.RibbonTrail.BaseColor.set -> void
+Aibou.VFX.RibbonTrail.BaseWidth.get -> float
+Aibou.VFX.RibbonTrail.BaseWidth.set -> void
+Aibou.VFX.RibbonTrail.BuildMesh(System.Numerics.Vector3 cameraPosition, System.Span<Aibou.VFX.RibbonVertex> outVertices, System.Span<uint> outIndices, out int vertexCount, out int indexCount, int segmentStep = 1) -> void
+Aibou.VFX.RibbonTrail.Capacity.get -> int
+Aibou.VFX.RibbonTrail.Clear() -> void
+Aibou.VFX.RibbonTrail.ColorOverLifetime.get -> Aibou.Animation.Curves.Vector4Curve?
+Aibou.VFX.RibbonTrail.ColorOverLifetime.set -> void
+Aibou.VFX.RibbonTrail.LifetimeSeconds.get -> float
+Aibou.VFX.RibbonTrail.LifetimeSeconds.set -> void
+Aibou.VFX.RibbonTrail.PointCount.get -> int
+Aibou.VFX.RibbonTrail.PushPoint(System.Numerics.Vector3 position, float ageSeconds = 0) -> void
+Aibou.VFX.RibbonTrail.RibbonTrail(int capacity = 64, float lifetimeSeconds = 1, float baseWidth = 0.25) -> void
+Aibou.VFX.RibbonTrail.Update(float deltaTime) -> void
+Aibou.VFX.RibbonTrail.WidthOverLifetime.get -> Aibou.Animation.Curves.FloatCurve?
+Aibou.VFX.RibbonTrail.WidthOverLifetime.set -> void
+Aibou.VFX.RibbonVertex
+Aibou.VFX.RibbonVertex.Color -> System.Numerics.Vector4
+Aibou.VFX.RibbonVertex.Normal -> System.Numerics.Vector3
+Aibou.VFX.RibbonVertex.Position -> System.Numerics.Vector3
+Aibou.VFX.RibbonVertex.RibbonVertex() -> void
+Aibou.VFX.RibbonVertex.Uv -> System.Numerics.Vector2
+Aibou.VFX.VFXBurst
+Aibou.VFX.VFXBurst.Count.get -> int
+Aibou.VFX.VFXBurst.Count.init -> void
+Aibou.VFX.VFXBurst.Cycles.get -> int
+Aibou.VFX.VFXBurst.Cycles.init -> void
+Aibou.VFX.VFXBurst.Interval.get -> float
+Aibou.VFX.VFXBurst.Interval.init -> void
+Aibou.VFX.VFXBurst.Time.get -> float
+Aibou.VFX.VFXBurst.Time.init -> void
+Aibou.VFX.VFXBurst.VFXBurst() -> void
+Aibou.VFX.VFXBurst.VFXBurst(float Time, int Count, int Cycles = 1, float Interval = 0) -> void
+Aibou.VFX.VFXEmitterDescriptor
+Aibou.VFX.VFXEmitterDescriptor.Bursts.get -> Aibou.VFX.VFXBurst[]!
+Aibou.VFX.VFXEmitterDescriptor.Bursts.set -> void
+Aibou.VFX.VFXEmitterDescriptor.ColorOverLifetime.get -> Aibou.Animation.Curves.Vector4Curve?
+Aibou.VFX.VFXEmitterDescriptor.ColorOverLifetime.set -> void
+Aibou.VFX.VFXEmitterDescriptor.ConeAngleRadians.get -> float
+Aibou.VFX.VFXEmitterDescriptor.ConeAngleRadians.set -> void
+Aibou.VFX.VFXEmitterDescriptor.Drag.get -> float
+Aibou.VFX.VFXEmitterDescriptor.Drag.set -> void
+Aibou.VFX.VFXEmitterDescriptor.Duration.get -> float
+Aibou.VFX.VFXEmitterDescriptor.Duration.set -> void
+Aibou.VFX.VFXEmitterDescriptor.EmissionRate.get -> float
+Aibou.VFX.VFXEmitterDescriptor.EmissionRate.set -> void
+Aibou.VFX.VFXEmitterDescriptor.Gravity.get -> System.Numerics.Vector3
+Aibou.VFX.VFXEmitterDescriptor.Gravity.set -> void
+Aibou.VFX.VFXEmitterDescriptor.InitialColor.get -> System.Numerics.Vector4
+Aibou.VFX.VFXEmitterDescriptor.InitialColor.set -> void
+Aibou.VFX.VFXEmitterDescriptor.Looping.get -> bool
+Aibou.VFX.VFXEmitterDescriptor.Looping.set -> void
+Aibou.VFX.VFXEmitterDescriptor.MaxLifetime.get -> float
+Aibou.VFX.VFXEmitterDescriptor.MaxLifetime.set -> void
+Aibou.VFX.VFXEmitterDescriptor.MaxParticles.get -> int
+Aibou.VFX.VFXEmitterDescriptor.MaxParticles.set -> void
+Aibou.VFX.VFXEmitterDescriptor.MaxSize.get -> float
+Aibou.VFX.VFXEmitterDescriptor.MaxSize.set -> void
+Aibou.VFX.VFXEmitterDescriptor.MaxSpeed.get -> float
+Aibou.VFX.VFXEmitterDescriptor.MaxSpeed.set -> void
+Aibou.VFX.VFXEmitterDescriptor.MinLifetime.get -> float
+Aibou.VFX.VFXEmitterDescriptor.MinLifetime.set -> void
+Aibou.VFX.VFXEmitterDescriptor.MinSize.get -> float
+Aibou.VFX.VFXEmitterDescriptor.MinSize.set -> void
+Aibou.VFX.VFXEmitterDescriptor.MinSpeed.get -> float
+Aibou.VFX.VFXEmitterDescriptor.MinSpeed.set -> void
+Aibou.VFX.VFXEmitterDescriptor.Name.get -> string!
+Aibou.VFX.VFXEmitterDescriptor.Name.set -> void
+Aibou.VFX.VFXEmitterDescriptor.Shape.get -> Aibou.VFX.VFXEmitterShape
+Aibou.VFX.VFXEmitterDescriptor.Shape.set -> void
+Aibou.VFX.VFXEmitterDescriptor.ShapeExtents.get -> System.Numerics.Vector3
+Aibou.VFX.VFXEmitterDescriptor.ShapeExtents.set -> void
+Aibou.VFX.VFXEmitterDescriptor.SizeOverLifetime.get -> Aibou.Animation.Curves.FloatCurve?
+Aibou.VFX.VFXEmitterDescriptor.SizeOverLifetime.set -> void
+Aibou.VFX.VFXEmitterDescriptor.TurbulenceStrength.get -> float
+Aibou.VFX.VFXEmitterDescriptor.TurbulenceStrength.set -> void
+Aibou.VFX.VFXEmitterDescriptor.VFXEmitterDescriptor() -> void
+Aibou.VFX.VFXEmitterDescriptor.WorldSpace.get -> bool
+Aibou.VFX.VFXEmitterDescriptor.WorldSpace.set -> void
+Aibou.VFX.VFXEmitterShape
+Aibou.VFX.VFXEmitterShape.Box = 3 -> Aibou.VFX.VFXEmitterShape
+Aibou.VFX.VFXEmitterShape.Cone = 2 -> Aibou.VFX.VFXEmitterShape
+Aibou.VFX.VFXEmitterShape.Point = 0 -> Aibou.VFX.VFXEmitterShape
+Aibou.VFX.VFXEmitterShape.Sphere = 1 -> Aibou.VFX.VFXEmitterShape
+Aibou.VFX.VFXParticle
+Aibou.VFX.VFXParticle.Age -> float
+Aibou.VFX.VFXParticle.Alive -> uint
+Aibou.VFX.VFXParticle.AngularVelocity -> float
+Aibou.VFX.VFXParticle.Color -> System.Numerics.Vector4
+Aibou.VFX.VFXParticle.Lifetime -> float
+Aibou.VFX.VFXParticle.NormalizedAge.get -> float
+Aibou.VFX.VFXParticle.Position -> System.Numerics.Vector3
+Aibou.VFX.VFXParticle.Rotation -> float
+Aibou.VFX.VFXParticle.Size -> float
+Aibou.VFX.VFXParticle.Velocity -> System.Numerics.Vector3
+Aibou.VFX.VFXParticle.VFXParticle() -> void
+Aibou.VFX.VFXParticleEvent
+Aibou.VFX.VFXParticleEvent.Kind.get -> Aibou.VFX.VFXParticleEventKind
+Aibou.VFX.VFXParticleEvent.Kind.init -> void
+Aibou.VFX.VFXParticleEvent.Position.get -> System.Numerics.Vector3
+Aibou.VFX.VFXParticleEvent.Position.init -> void
+Aibou.VFX.VFXParticleEvent.Velocity.get -> System.Numerics.Vector3
+Aibou.VFX.VFXParticleEvent.Velocity.init -> void
+Aibou.VFX.VFXParticleEvent.VFXParticleEvent() -> void
+Aibou.VFX.VFXParticleEvent.VFXParticleEvent(Aibou.VFX.VFXParticleEventKind Kind, System.Numerics.Vector3 Position, System.Numerics.Vector3 Velocity) -> void
+Aibou.VFX.VFXParticleEventKind
+Aibou.VFX.VFXParticleEventKind.Collision = 2 -> Aibou.VFX.VFXParticleEventKind
+Aibou.VFX.VFXParticleEventKind.Death = 1 -> Aibou.VFX.VFXParticleEventKind
+Aibou.VFX.VFXParticleEventKind.Spawn = 0 -> Aibou.VFX.VFXParticleEventKind
+Aibou.VFX.VFXSystem
+Aibou.VFX.VFXSystem.AddEmitter(Aibou.VFX.ParticleEmitter! emitter) -> void
+Aibou.VFX.VFXSystem.AddEmitter(Aibou.VFX.VFXEmitterDescriptor! descriptor, uint seed = 305419896) -> Aibou.VFX.ParticleEmitter!
+Aibou.VFX.VFXSystem.AddRibbon(Aibou.VFX.RibbonTrail! ribbon) -> void
+Aibou.VFX.VFXSystem.AddRibbon(int capacity = 64, float lifetimeSeconds = 1, float baseWidth = 0.25) -> Aibou.VFX.RibbonTrail!
+Aibou.VFX.VFXSystem.Clear() -> void
+Aibou.VFX.VFXSystem.EmitterCount.get -> int
+Aibou.VFX.VFXSystem.RibbonCount.get -> int
+Aibou.VFX.VFXSystem.Step(float deltaTime, System.Action<Aibou.VFX.VFXParticleEvent>? onEvent = null) -> void
+Aibou.VFX.VFXSystem.TotalActiveParticles.get -> int
+Aibou.VFX.VFXSystem.VFXSystem() -> void
+
+Aibou.VFX.AibouVFXAttribute
+Aibou.VFX.VFXEmitterBuilder.Integrate(Aibou.VFX.VFXKernel! kernel, Aibou.VFX.VFXParameter<Aibou.VFX.VFXFrame>? controls = null) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.AibouVFXAttribute.AibouVFXAttribute(string! name) -> void
+Aibou.VFX.AibouVFXAttribute.Name.get -> string!
+Aibou.VFX.GpuParticlePool
+Aibou.VFX.GpuParticlePool.Buffer.get -> Aibou.RHI.RHIBufferHandle
+Aibou.VFX.GpuParticlePool.Count.get -> uint
+Aibou.VFX.GpuParticlePool.Dispatch(Aibou.RHI.IRHICommandList! commands, Aibou.RHI.RHIPipelineHandle pipeline, Aibou.VFX.VFXFrame frame) -> void
+Aibou.VFX.GpuParticlePool.Dispose() -> void
+Aibou.VFX.GpuParticlePool.DrawSprites(Aibou.RHI.IRHICommandList! commands, Aibou.RHI.RHIPipelineHandle pipeline, in System.Numerics.Matrix4x4 viewProjection, uint width, uint height, float aspect = 1, uint activeCount = 4294967295, Aibou.VFX.VFXSceneLighting? sceneLighting = null, Aibou.RHI.RHITextureHandle texture = default(Aibou.RHI.RHITextureHandle)) -> void
+Aibou.VFX.GpuParticlePool.GpuParticlePool(Aibou.RHI.IRHIDevice! device, System.ReadOnlySpan<Aibou.VFX.VFXParticle> initial) -> void
+Aibou.VFX.GpuParticlePool.GpuParticlePool(Aibou.RHI.IRHIDevice! device, System.ReadOnlySpan<Aibou.VFX.VFXParticle> initial, Aibou.VFX.VFXMemoryBudget? memoryBudget) -> void
+Aibou.VFX.VFXDiagnosticsGpu
+static Aibou.VFX.VFXDiagnosticsGpu.Draw(Aibou.RHI.IRHICommandList! commands, Aibou.RHI.RHIPipelineHandle backgroundPipeline, Aibou.RHI.RHIPipelineHandle particlesPipeline, Aibou.RHI.RHIBufferHandle grid, Aibou.RHI.RHIBufferHandle particles, Aibou.RHI.RHIBufferHandle eventCounters, in Aibou.VFX.VFXDiagnosticsGpuView view) -> void
+Aibou.VFX.VFXDiagnosticsGpuView
+Aibou.VFX.VFXDiagnosticsGpuView.VFXDiagnosticsGpuView() -> void
+Aibou.VFX.VFXDiagnosticsGpuView.VFXDiagnosticsGpuView(uint outputWidth, uint outputHeight, uint gridWidth, uint gridHeight, uint gridDepth, uint slice, uint particleCount, System.Numerics.Vector3 gridOrigin, float gridSpacing, float valueRange, uint eventCapacity, uint spawnCapacity) -> void
+Aibou.VFX.VFXDiagnosticsGpuView.EventCapacity.get -> uint
+Aibou.VFX.VFXDiagnosticsGpuView.GridDepth.get -> uint
+Aibou.VFX.VFXDiagnosticsGpuView.GridHeight.get -> uint
+Aibou.VFX.VFXDiagnosticsGpuView.GridOrigin.get -> System.Numerics.Vector3
+Aibou.VFX.VFXDiagnosticsGpuView.GridSpacing.get -> float
+Aibou.VFX.VFXDiagnosticsGpuView.GridWidth.get -> uint
+Aibou.VFX.VFXDiagnosticsGpuView.OutputHeight.get -> uint
+Aibou.VFX.VFXDiagnosticsGpuView.OutputWidth.get -> uint
+Aibou.VFX.VFXDiagnosticsGpuView.ParticleCount.get -> uint
+Aibou.VFX.VFXDiagnosticsGpuView.Slice.get -> uint
+Aibou.VFX.VFXDiagnosticsGpuView.SpawnCapacity.get -> uint
+Aibou.VFX.VFXDiagnosticsGpuView.ValueRange.get -> float
+static Aibou.VFX.VFXShaders.DiagnosticsBackground.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.DiagnosticsBackgroundPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXShaders.DiagnosticsParticles.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.DiagnosticsParticlesPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+Aibou.VFX.VFXFrame
+Aibou.VFX.VFXFrame.Control0 -> Aibou.Shaders.Float4
+Aibou.VFX.VFXFrame.Control1 -> Aibou.Shaders.Float4
+Aibou.VFX.VFXFrame.Count -> uint
+Aibou.VFX.VFXFrame.DeltaTime -> float
+Aibou.VFX.VFXFrame.Seed -> uint
+Aibou.VFX.VFXFrame.Time -> float
+Aibou.VFX.VFXFrame.VFXFrame() -> void
+Aibou.VFX.VFXKernel
+Aibou.VFX.VFXKernelStack
+Aibou.VFX.VFXKernelStack.VFXKernelStack() -> void
+Aibou.VFX.VFXKernelStack.Then(Aibou.VFX.VFXKernel! kernel, int substeps = 1, System.Func<Aibou.VFX.VFXFrame, int, Aibou.VFX.VFXFrame>? controls = null) -> Aibou.VFX.VFXKernelStack!
+Aibou.VFX.VFXKernelStack.Bind(System.Func<Aibou.VFX.VFXKernel!, Aibou.RHI.RHIPipelineHandle>! resolve) -> Aibou.VFX.VFXKernelStack!
+Aibou.VFX.VFXKernelStack.Run(System.Span<Aibou.VFX.VFXParticle> particles, Aibou.VFX.VFXFrame frame) -> void
+Aibou.VFX.VFXKernelStack.Dispatch(Aibou.RHI.IRHICommandList! commands, Aibou.VFX.GpuParticlePool! pool, Aibou.VFX.VFXFrame frame) -> void
+Aibou.VFX.VFXKernel.VFXKernel(Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program, Aibou.VFX.VFXUpdate! update) -> void
+Aibou.VFX.VFXKernel.Module.get -> Aibou.Shaders.GeneratedShaderModule!
+Aibou.VFX.VFXKernel.Program.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+Aibou.VFX.VFXKernel.Run(System.Span<Aibou.VFX.VFXParticle> particles, Aibou.VFX.VFXFrame frame) -> void
+Aibou.VFX.VFXPoint
+Aibou.VFX.VFXPoint.Age -> float
+Aibou.VFX.VFXPoint.Alive -> uint
+Aibou.VFX.VFXPoint.AngularVelocity -> float
+Aibou.VFX.VFXPoint.Color -> Aibou.Shaders.Float4
+Aibou.VFX.VFXPoint.Lifetime -> float
+Aibou.VFX.VFXPoint.Position -> Aibou.Shaders.Float3
+Aibou.VFX.VFXPoint.Rotation -> float
+Aibou.VFX.VFXPoint.Size -> float
+Aibou.VFX.VFXPoint.Velocity -> Aibou.Shaders.Float3
+Aibou.VFX.VFXPoint.VFXPoint() -> void
+Aibou.VFX.VFXUpdate
+static Aibou.VFX.VFXShaders.SpritePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXShaders.Sprites.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.VortexKernel.get -> Aibou.VFX.VFXKernel!
+static Aibou.VFX.VFXShaders.GridDiffusionKernel.get -> Aibou.VFX.VFXGridKernel!
+Aibou.VFX.VFXEffect
+Aibou.VFX.VFXEffect.FixedDeltaTime.get -> float
+Aibou.VFX.VFXEffectBuilder
+Aibou.VFX.VFXEffectBuilder.Budget(int maxSpawns, int maxEvents) -> Aibou.VFX.VFXEffectBuilder!
+Aibou.VFX.VFXEffectBuilder.Build() -> Aibou.VFX.VFXEffect!
+Aibou.VFX.VFXEffectBuilder.Emitter(string! name, System.Action<Aibou.VFX.VFXEmitterBuilder!>! configure) -> Aibou.VFX.VFXEffectBuilder!
+Aibou.VFX.VFXEffectBuilder.FixedStep(float seconds, int maxSteps = 8) -> Aibou.VFX.VFXEffectBuilder!
+Aibou.VFX.VFXEffectBuilder.Parameter<T>(T initialValue) -> Aibou.VFX.VFXParameter<T>!
+Aibou.VFX.VFXEffectBuilder.VFXEffectBuilder() -> void
+Aibou.VFX.VFXEffectInstance
+Aibou.VFX.VFXEffectInstance.DroppedEvents.get -> long
+Aibou.VFX.VFXEffectInstance.DroppedSpawns.get -> long
+Aibou.VFX.VFXEffectInstance.Effect.get -> Aibou.VFX.VFXEffect!
+Aibou.VFX.VFXEffectInstance.Emitters.get -> System.ReadOnlySpan<Aibou.VFX.ParticleEmitter!>
+Aibou.VFX.VFXEffectInstance.Get<T>(Aibou.VFX.VFXParameter<T>! parameter) -> T
+Aibou.VFX.VFXEffectInstance.GetEmitter(string! name) -> Aibou.VFX.ParticleEmitter!
+Aibou.VFX.VFXEffectInstance.OnOriginShifted(System.Numerics.Vector3 localShiftDelta, in Aibou.Core.Math.WorldOrigin newOrigin) -> void
+Aibou.VFX.VFXEffectInstance.Reset() -> void
+Aibou.VFX.VFXEffectInstance.Reset(uint seed) -> void
+Aibou.VFX.VFXEffectInstance.ScrubTo(double targetTime) -> void
+Aibou.VFX.VFXEffectInstance.Warmup(float seconds, float fixedStep) -> void
+Aibou.VFX.ParticleEmitter.Reset(uint seed) -> void
+Aibou.VFX.ParticleEmitter.ScrubTo(double targetTime, float fixedStep) -> void
+Aibou.VFX.ParticleEmitter.Step(float deltaTime, float emissionRateScale, System.Action<Aibou.VFX.VFXParticleEvent>? onEvent = null) -> void
+Aibou.VFX.ParticleEmitter.Warmup(float seconds, float fixedStep) -> void
+Aibou.VFX.GpuParticlePool.Dispatch(Aibou.RHI.IRHICommandList! commands, Aibou.RHI.RHIPipelineHandle pipeline, Aibou.VFX.VFXFrame frame, uint activeCount, System.Action<Aibou.RHI.IRHICommandList!>? bindResources = null) -> void
+Aibou.VFX.VFXRenderPass.AddRibbon(Aibou.VFX.RibbonTrail! trail, Aibou.VFX.VFXRibbonRenderer! renderer, Aibou.RHI.RHIPipelineHandle pipeline, Aibou.VFX.VFXEmitterScalability? scalability = null, Aibou.RHI.RHITextureHandle texture = default(Aibou.RHI.RHITextureHandle)) -> void
+Aibou.VFX.VFXRenderPass.AddMeshParticles(Aibou.VFX.GpuParticlePool! pool, Aibou.VFX.GpuVFXMesh! mesh, Aibou.VFX.VFXMeshParticleRenderer! renderer, Aibou.RHI.RHIPipelineHandle pipeline, Aibou.VFX.VFXEmitterScalability? scalability = null) -> void
+Aibou.VFX.RibbonTrail.FadeAlphaOverLifetime.get -> bool
+Aibou.VFX.RibbonTrail.FadeAlphaOverLifetime.set -> void
+Aibou.VFX.RibbonTrail.UvTileLength.get -> float
+Aibou.VFX.RibbonTrail.UvTileLength.set -> void
+Aibou.VFX.VFXEmitterScalability
+Aibou.VFX.VFXEmitterScalability.VFXEmitterScalability() -> void
+Aibou.VFX.VFXEmitterScalability.Center.get -> System.Numerics.Vector3
+Aibou.VFX.VFXEmitterScalability.Center.set -> void
+Aibou.VFX.VFXEmitterScalability.Radius.get -> float
+Aibou.VFX.VFXEmitterScalability.Radius.set -> void
+Aibou.VFX.VFXEmitterScalability.MaxDrawDistance.get -> float
+Aibou.VFX.VFXEmitterScalability.MaxDrawDistance.set -> void
+Aibou.VFX.VFXEmitterScalability.LodDistances.get -> float[]!
+Aibou.VFX.VFXEmitterScalability.LodDistances.set -> void
+Aibou.VFX.VFXEmitterScalability.EmissionRateScales.get -> float[]!
+Aibou.VFX.VFXEmitterScalability.EmissionRateScales.set -> void
+Aibou.VFX.VFXEmitterScalability.ParticleBudgetScales.get -> float[]!
+Aibou.VFX.VFXEmitterScalability.ParticleBudgetScales.set -> void
+Aibou.VFX.VFXEmitterScalability.RibbonSegmentSteps.get -> int[]!
+Aibou.VFX.VFXEmitterScalability.RibbonSegmentSteps.set -> void
+Aibou.VFX.VFXEmitterScalability.Evaluate(System.Numerics.Vector3 cameraPosition, in System.Numerics.Matrix4x4 viewProjection) -> Aibou.VFX.VFXScalabilityResult
+Aibou.VFX.VFXScalabilityResult
+Aibou.VFX.VFXScalabilityResult.VFXScalabilityResult() -> void
+Aibou.VFX.VFXScalabilityResult.VFXScalabilityResult(bool IsVisible, int Tier, float EmissionRateScale, float ParticleBudgetScale, int RibbonSegmentStep, float Distance) -> void
+Aibou.VFX.VFXScalabilityResult.IsVisible.get -> bool
+Aibou.VFX.VFXScalabilityResult.IsVisible.init -> void
+Aibou.VFX.VFXScalabilityResult.Tier.get -> int
+Aibou.VFX.VFXScalabilityResult.Tier.init -> void
+Aibou.VFX.VFXScalabilityResult.EmissionRateScale.get -> float
+Aibou.VFX.VFXScalabilityResult.EmissionRateScale.init -> void
+Aibou.VFX.VFXScalabilityResult.ParticleBudgetScale.get -> float
+Aibou.VFX.VFXScalabilityResult.ParticleBudgetScale.init -> void
+Aibou.VFX.VFXScalabilityResult.RibbonSegmentStep.get -> int
+Aibou.VFX.VFXScalabilityResult.RibbonSegmentStep.init -> void
+Aibou.VFX.VFXScalabilityResult.Distance.get -> float
+Aibou.VFX.VFXScalabilityResult.Distance.init -> void
+Aibou.VFX.VFXMeshParticleInstance
+Aibou.VFX.VFXMeshParticleInstance.VFXMeshParticleInstance() -> void
+Aibou.VFX.VFXMeshParticleInstance.World -> System.Numerics.Matrix4x4
+Aibou.VFX.VFXMeshParticleInstance.Color -> System.Numerics.Vector4
+Aibou.VFX.VFXMeshParticleInstance.Metallic -> float
+Aibou.VFX.VFXMeshParticleInstance.Roughness -> float
+Aibou.VFX.VFXMeshParticleInstance.Padding -> System.Numerics.Vector2
+Aibou.VFX.VFXMeshParticleLayout
+static Aibou.VFX.VFXMeshParticleLayout.Build(System.ReadOnlySpan<Aibou.VFX.VFXParticle> particles, System.Span<Aibou.VFX.VFXMeshParticleInstance> destination, float metallic = 0, float roughness = 0.5, bool alignToVelocity = true) -> int
+Aibou.VFX.VFXSceneLighting
+Aibou.VFX.VFXSceneLighting.VFXSceneLighting() -> void
+Aibou.VFX.VFXSceneLighting.SunDirection -> System.Numerics.Vector3
+Aibou.VFX.VFXSceneLighting.SunColor -> System.Numerics.Vector3
+Aibou.VFX.VFXSceneLighting.Ambient -> System.Numerics.Vector3
+Aibou.VFX.VFXSceneLighting.PointLightCount -> int
+Aibou.VFX.VFXSceneLighting.Point0 -> Aibou.VFX.VFXPointLightData
+Aibou.VFX.VFXSceneLighting.Point1 -> Aibou.VFX.VFXPointLightData
+Aibou.VFX.VFXSceneLighting.Point2 -> Aibou.VFX.VFXPointLightData
+Aibou.VFX.VFXSceneLighting.Point3 -> Aibou.VFX.VFXPointLightData
+static Aibou.VFX.VFXSceneLighting.FromScene(Aibou.Rendering.RenderScene! scene) -> Aibou.VFX.VFXSceneLighting
+Aibou.VFX.VFXPointLightData
+Aibou.VFX.VFXPointLightData.VFXPointLightData() -> void
+Aibou.VFX.VFXPointLightData.VFXPointLightData(System.Numerics.Vector3 position, float range, System.Numerics.Vector3 color) -> void
+Aibou.VFX.VFXPointLightData.Position -> System.Numerics.Vector3
+Aibou.VFX.VFXPointLightData.Range -> float
+Aibou.VFX.VFXPointLightData.Color -> System.Numerics.Vector3
+Aibou.VFX.VFXPointLightData.Padding -> float
+Aibou.VFX.VFXMeshParticleRenderer
+Aibou.VFX.VFXMeshParticleRenderer.VFXMeshParticleRenderer() -> void
+Aibou.VFX.VFXMeshParticleRenderer.Metallic.get -> float
+Aibou.VFX.VFXMeshParticleRenderer.Metallic.set -> void
+Aibou.VFX.VFXMeshParticleRenderer.Roughness.get -> float
+Aibou.VFX.VFXMeshParticleRenderer.Roughness.set -> void
+Aibou.VFX.VFXMeshParticleRenderer.BaseColor.get -> System.Numerics.Vector4
+Aibou.VFX.VFXMeshParticleRenderer.BaseColor.set -> void
+Aibou.VFX.VFXMeshParticleRenderer.Emissive.get -> System.Numerics.Vector3
+Aibou.VFX.VFXMeshParticleRenderer.Emissive.set -> void
+Aibou.VFX.VFXMeshParticleRenderer.BaseColorTexture.get -> Aibou.RHI.RHITextureHandle
+Aibou.VFX.VFXMeshParticleRenderer.BaseColorTexture.set -> void
+Aibou.VFX.VFXMeshParticleRenderer.SetMaterial(Aibou.Content.Assets.AibouMaterial! material, Aibou.RHI.RHITextureHandle baseColorTexture = default(Aibou.RHI.RHITextureHandle)) -> void
+Aibou.VFX.VFXMeshParticleRenderer.SetMaterial(Aibou.Rendering.Materials.MaterialInstance! material) -> void
+Aibou.VFX.VFXMeshParticleRenderer.Draw(Aibou.RHI.IRHICommandList! commands, Aibou.VFX.GpuParticlePool! particles, Aibou.VFX.GpuVFXMesh! mesh, Aibou.RHI.RHIPipelineHandle pipeline, in System.Numerics.Matrix4x4 viewProjection, Aibou.VFX.VFXSceneLighting sceneLighting, uint activeCount = 4294967295, System.Numerics.Vector3 cameraPosition = default(System.Numerics.Vector3)) -> void
+Aibou.VFX.VFXDepthCollisionSettings
+Aibou.VFX.VFXDepthCollisionSettings.VFXDepthCollisionSettings() -> void
+Aibou.VFX.VFXDepthCollisionSettings.Restitution.get -> float
+Aibou.VFX.VFXDepthCollisionSettings.Restitution.set -> void
+Aibou.VFX.VFXDepthCollisionSettings.Friction.get -> float
+Aibou.VFX.VFXDepthCollisionSettings.Friction.set -> void
+Aibou.VFX.VFXDepthCollisionSettings.SurfaceThickness.get -> float
+Aibou.VFX.VFXDepthCollisionSettings.SurfaceThickness.set -> void
+Aibou.VFX.VFXRibbonRenderer
+Aibou.VFX.VFXRibbonRenderer.VFXRibbonRenderer(Aibou.RHI.IRHIDevice! device, int maxPoints) -> void
+Aibou.VFX.VFXRibbonRenderer.MaxPoints.get -> int
+Aibou.VFX.VFXRibbonRenderer.Draw(Aibou.RHI.IRHICommandList! commands, Aibou.VFX.RibbonTrail! trail, Aibou.RHI.RHIPipelineHandle pipeline, in System.Numerics.Matrix4x4 viewProjection, System.Numerics.Vector3 cameraPosition, Aibou.VFX.VFXSceneLighting sceneLighting, int segmentStep = 1, Aibou.RHI.RHITextureHandle texture = default(Aibou.RHI.RHITextureHandle)) -> bool
+Aibou.VFX.GpuVFXEffect
+Aibou.VFX.GpuVFXEffect.AddParticles(Aibou.VFX.GpuParticlePool! pool, Aibou.RHI.RHIPipelineHandle simulation, Aibou.RHI.RHIPipelineHandle sprites = default(Aibou.RHI.RHIPipelineHandle), Aibou.VFX.VFXFrame controls = default(Aibou.VFX.VFXFrame), Aibou.VFX.VFXEmitterScalability? scalability = null, Aibou.RHI.RHIPipelineHandle depthCollision = default(Aibou.RHI.RHIPipelineHandle), Aibou.VFX.VFXDepthCollisionSettings? collision = null, Aibou.RHI.RHITextureHandle texture = default(Aibou.RHI.RHITextureHandle)) -> void
+Aibou.VFX.GpuVFXEffect.AddFluid(Aibou.VFX.GpuVFXFluid! fluid, Aibou.VFX.VFXFluidPipelines pipelines, int slice = 0) -> void
+Aibou.VFX.GpuVFXEffect.AddFluidVolume(Aibou.VFX.GpuVFXFluid! fluid, Aibou.VFX.VFXFluidPipelines pipelines, System.Numerics.Vector3 boundsMin, System.Numerics.Vector3 boundsMax, int stepCount = 64, float extinction = 1, float densityScale = 1, float shadowDistance = 0.15) -> void
+Aibou.VFX.GpuVFXEffect.AddMeshParticles(Aibou.VFX.GpuParticlePool! pool, Aibou.VFX.GpuVFXMesh! mesh, Aibou.VFX.VFXMeshParticleRenderer! renderer, Aibou.RHI.RHIPipelineHandle pipeline, Aibou.VFX.VFXEmitterScalability? scalability = null) -> void
+Aibou.VFX.GpuVFXEffect.AddRibbon(Aibou.VFX.RibbonTrail! trail, Aibou.VFX.VFXRibbonRenderer! renderer, Aibou.RHI.RHIPipelineHandle pipeline, Aibou.VFX.VFXEmitterScalability? scalability = null, Aibou.RHI.RHITextureHandle texture = default(Aibou.RHI.RHITextureHandle)) -> void
+Aibou.VFX.GpuVFXEffect.AddRouter(Aibou.VFX.GpuParticleEventRouter! router) -> void
+Aibou.VFX.GpuVFXEffect.Dispose() -> void
+Aibou.VFX.GpuVFXEffect.GpuVFXEffect(Aibou.VFX.VFXRenderPass! pass, Aibou.RHI.IRHIDevice! device) -> void
+Aibou.VFX.GpuVFXEffect.GpuVFXEffect(Aibou.VFX.VFXRenderPass! pass, Aibou.RHI.IRHIDevice! device, bool ownsPipelines) -> void
+Aibou.VFX.VFXRenderPass.Clear() -> void
+Aibou.VFX.VFXRenderPass.RegisterFluid(Aibou.VFX.GpuVFXFluid! fluid, Aibou.VFX.VFXFluidPipelines pipelines, int slice = 0) -> System.IDisposable!
+Aibou.VFX.VFXRenderPass.RegisterFluidVolume(Aibou.VFX.GpuVFXFluid! fluid, Aibou.VFX.VFXFluidPipelines pipelines, System.Numerics.Vector3 boundsMin, System.Numerics.Vector3 boundsMax, int stepCount = 64, float extinction = 1, float densityScale = 1, float shadowDistance = 0.15) -> System.IDisposable!
+Aibou.VFX.VFXRenderPass.RegisterMeshParticles(Aibou.VFX.GpuParticlePool! pool, Aibou.VFX.GpuVFXMesh! mesh, Aibou.VFX.VFXMeshParticleRenderer! renderer, Aibou.RHI.RHIPipelineHandle pipeline, Aibou.VFX.VFXEmitterScalability? scalability = null) -> System.IDisposable!
+Aibou.VFX.VFXRenderPass.RegisterParticles(Aibou.VFX.GpuParticlePool! pool, Aibou.RHI.RHIPipelineHandle simulation, Aibou.RHI.RHIPipelineHandle sprites = default(Aibou.RHI.RHIPipelineHandle), Aibou.VFX.VFXFrame controls = default(Aibou.VFX.VFXFrame), Aibou.VFX.VFXEmitterScalability? scalability = null, Aibou.RHI.RHIPipelineHandle depthCollision = default(Aibou.RHI.RHIPipelineHandle), Aibou.VFX.VFXDepthCollisionSettings? collision = null, Aibou.RHI.RHITextureHandle texture = default(Aibou.RHI.RHITextureHandle)) -> System.IDisposable!
+Aibou.VFX.VFXRenderPass.RegisterRibbon(Aibou.VFX.RibbonTrail! trail, Aibou.VFX.VFXRibbonRenderer! renderer, Aibou.RHI.RHIPipelineHandle pipeline, Aibou.VFX.VFXEmitterScalability? scalability = null, Aibou.RHI.RHITextureHandle texture = default(Aibou.RHI.RHITextureHandle)) -> System.IDisposable!
+Aibou.VFX.VFXRenderPass.RegisterRouter(Aibou.VFX.GpuParticleEventRouter! router) -> System.IDisposable!
+Aibou.VFX.VFXRenderPass.RemoveFluid(Aibou.VFX.GpuVFXFluid! fluid) -> void
+Aibou.VFX.VFXRenderPass.RemoveFluidVolume(Aibou.VFX.GpuVFXFluid! fluid) -> void
+Aibou.VFX.VFXRenderPass.RemoveMeshParticles(Aibou.VFX.GpuParticlePool! pool) -> void
+Aibou.VFX.VFXRenderPass.RemoveParticles(Aibou.VFX.GpuParticlePool! pool) -> void
+Aibou.VFX.VFXRenderPass.RemoveRibbon(Aibou.VFX.RibbonTrail! trail) -> void
+Aibou.VFX.VFXRenderPass.RemoveRouter(Aibou.VFX.GpuParticleEventRouter! router) -> void
+Aibou.VFX.VFXRibbonRenderer.Dispose() -> void
+static Aibou.VFX.VFXShaders.Ribbons.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.RibbonPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXShaders.LitMeshParticles.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.LitMeshParticlePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXShaders.SceneDepthCollision.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.SceneDepthCollisionPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+Aibou.VFX.VFXEffectInstance.Set<T>(Aibou.VFX.VFXParameter<T>! parameter, T value) -> void
+Aibou.VFX.VFXEffectInstance.Step(float deltaTime, System.Action<Aibou.VFX.VFXParticleEvent>? onEvent = null) -> void
+Aibou.VFX.VFXEffectInstance.Tick.get -> long
+Aibou.VFX.VFXEffectInstance.VFXEffectInstance(Aibou.VFX.VFXEffect! effect, uint seed = 305419896) -> void
+Aibou.VFX.VFXEmitterBuilder
+Aibou.VFX.VFXEmitterBuilder.Accelerate(Aibou.VFX.VFXParameter<System.Numerics.Vector3>! acceleration) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Accelerate(System.Numerics.Vector3 acceleration) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Burst(int count, float time = 0, int cycles = 1, float interval = 0) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Capacity(int count) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Color(Aibou.Animation.Curves.Vector4Curve! overLifetime) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Color(System.Numerics.Vector4 color) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Drag(float coefficient) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Duration(float seconds, bool looping = false) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Floor(float height, float restitution = 0.5) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Lifetime(float minimum, float maximum) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.On(Aibou.VFX.VFXParticleEventKind kind, string! target, int count = 1, float inheritVelocity = 0) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Rate(float particlesPerSecond) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Rate(Aibou.VFX.VFXParameter<float>! particlesPerSecond) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Shape(Aibou.VFX.VFXEmitterShape shape, System.Numerics.Vector3 extents, float coneAngle = 0.5235988) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Size(float minimum, float maximum, Aibou.Animation.Curves.FloatCurve? overLifetime = null) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Spawn(Aibou.VFX.VFXParticleModule! module) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Speed(float minimum, float maximum) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXEmitterBuilder.Update(Aibou.VFX.VFXParticleModule! module) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXModuleContext
+Aibou.VFX.VFXModuleContext.BaseSize.get -> float
+Aibou.VFX.VFXModuleContext.DeltaTime.get -> float
+Aibou.VFX.VFXModuleContext.Get<T>(Aibou.VFX.VFXParameter<T>! parameter) -> T
+Aibou.VFX.VFXModuleContext.NextFloat() -> float
+Aibou.VFX.VFXModuleContext.Source.get -> Aibou.VFX.VFXParticleEvent?
+Aibou.VFX.VFXModuleContext.Tick.get -> long
+Aibou.VFX.VFXModuleContext.VFXModuleContext() -> void
+Aibou.VFX.VFXParameter<T>
+Aibou.VFX.VFXParticleModule
+Aibou.VFX.VFXSystem.AddEffect(Aibou.VFX.VFXEffect! effect, uint seed = 305419896) -> Aibou.VFX.VFXEffectInstance!
+Aibou.VFX.VFXSystem.RemoveEffect(Aibou.VFX.VFXEffectInstance! instance) -> bool
+Aibou.VFX.IVFXField<T>
+Aibou.VFX.IVFXField<T>.Sample(System.Numerics.Vector3 position, float time) -> T
+Aibou.VFX.VFXData<T>
+Aibou.VFX.VFXDebugView
+Aibou.VFX.VFXEffectBuilder.Data<T>(System.Func<T!>! create) -> Aibou.VFX.VFXData<T!>!
+Aibou.VFX.VFXEffectInstance.Bind<T>(Aibou.VFX.VFXData<T!>! data, T! source) -> void
+Aibou.VFX.VFXEffectInstance.Get<T>(Aibou.VFX.VFXData<T!>! data) -> T!
+Aibou.VFX.VFXEmitterBuilder.Accelerate<T>(Aibou.VFX.VFXData<T!>! field) -> Aibou.VFX.VFXEmitterBuilder!
+Aibou.VFX.VFXModuleContext.Get<T>(Aibou.VFX.VFXData<T!>! data) -> T!
+Aibou.VFX.VFXVectorGrid
+Aibou.VFX.VFXVectorGrid.Depth.get -> int
+Aibou.VFX.VFXVectorGrid.Height.get -> int
+Aibou.VFX.VFXVectorGrid.Origin.get -> System.Numerics.Vector3
+Aibou.VFX.VFXVectorGrid.Sample(System.Numerics.Vector3 position, float time = 0) -> System.Numerics.Vector3
+Aibou.VFX.VFXVectorGrid.Spacing.get -> float
+Aibou.VFX.VFXVectorGrid.Step(float deltaTime, System.Func<Aibou.VFX.VFXVectorGrid!, int, int, int, float, System.Numerics.Vector3>! update) -> void
+Aibou.VFX.VFXVectorGrid.this[int x, int y, int z].get -> System.Numerics.Vector3
+Aibou.VFX.VFXVectorGrid.this[int x, int y, int z].set -> void
+Aibou.VFX.VFXVectorGrid.VFXVectorGrid(int width, int height, int depth, System.Numerics.Vector3 origin, float spacing) -> void
+Aibou.VFX.VFXVectorGrid.Width.get -> int
+static Aibou.VFX.VFXDebugView.DrawSlice(Aibou.VFX.VFXVectorGrid! grid, int z, float range, System.ReadOnlySpan<Aibou.VFX.VFXParticle> particles, System.Span<byte> rgba, int width, int height) -> void
+Aibou.VFX.VFXMemoryBudget
+Aibou.VFX.VFXMemoryBudget.VFXMemoryBudget(ulong maxResidentBytes, ulong maxBandwidthBytesPerFrame) -> void
+Aibou.VFX.VFXMemoryBudget.MaxBandwidthBytesPerFrame.get -> ulong
+Aibou.VFX.VFXMemoryBudget.MaxResidentBytes.get -> ulong
+Aibou.VFX.VFXMemoryBudget.ResidentBytesInUse.get -> ulong
+Aibou.VFX.VFXMemoryBudget.BandwidthBytesThisFrame.get -> ulong
+Aibou.VFX.VFXMemoryBudget.Reserve(in Aibou.VFX.VFXMemoryEstimate estimate) -> Aibou.VFX.VFXMemoryBudgetReservation!
+Aibou.VFX.VFXMemoryBudget.RecordDispatch(in Aibou.VFX.VFXMemoryEstimate estimate, ulong frameIndex) -> void
+Aibou.VFX.VFXMemoryBudgetReservation
+Aibou.VFX.VFXMemoryBudgetReservation.Dispose() -> void
+Aibou.VFX.VFXMemoryEstimate
+Aibou.VFX.VFXMemoryEstimate.VFXMemoryEstimate() -> void
+Aibou.VFX.VFXMemoryEstimate.VFXMemoryEstimate(ulong ResidentBytes, ulong BytesReadPerDispatch, ulong BytesWrittenPerDispatch) -> void
+Aibou.VFX.VFXMemoryEstimate.ResidentBytes.get -> ulong
+Aibou.VFX.VFXMemoryEstimate.ResidentBytes.init -> void
+Aibou.VFX.VFXMemoryEstimate.BytesReadPerDispatch.get -> ulong
+Aibou.VFX.VFXMemoryEstimate.BytesReadPerDispatch.init -> void
+Aibou.VFX.VFXMemoryEstimate.BytesWrittenPerDispatch.get -> ulong
+Aibou.VFX.VFXMemoryEstimate.BytesWrittenPerDispatch.init -> void
+Aibou.VFX.VFXMemoryEstimate.DispatchBandwidthBytes.get -> ulong
+static Aibou.VFX.VFXMemoryEstimate.ForParticles(uint count) -> Aibou.VFX.VFXMemoryEstimate
+static Aibou.VFX.VFXMemoryEstimate.SelectBufferHeapType(Aibou.RHI.RHIDeviceCapabilities capabilities, Aibou.RHI.RHIBufferUsage usage) -> Aibou.RHI.RHIHeapType
+Aibou.VFX.AibouGridAttribute
+Aibou.VFX.AibouGridAttribute.AibouGridAttribute(string! name) -> void
+Aibou.VFX.AibouGridAttribute.Name.get -> string!
+Aibou.VFX.GpuVFXGrid
+Aibou.VFX.GpuVFXGrid.BeginWrite(Aibou.RHI.IRHICommandList! commands) -> void
+Aibou.VFX.GpuVFXGrid.Current.get -> Aibou.RHI.RHIBufferHandle
+Aibou.VFX.GpuVFXGrid.Depth.get -> int
+Aibou.VFX.GpuVFXGrid.Dispatch(Aibou.RHI.IRHICommandList! commands, Aibou.RHI.RHIPipelineHandle pipeline, Aibou.VFX.VFXGridFrame frame, int steps = 1) -> void
+Aibou.VFX.GpuVFXGrid.Dispose() -> void
+Aibou.VFX.GpuVFXGrid.EndWrite(Aibou.RHI.IRHICommandList! commands) -> void
+Aibou.VFX.GpuVFXGrid.GpuVFXGrid(Aibou.RHI.IRHIDevice! device, int width, int height, int depth, System.ReadOnlySpan<Aibou.Shaders.Float4> initial) -> void
+Aibou.VFX.GpuVFXGrid.Height.get -> int
+Aibou.VFX.GpuVFXGrid.Next.get -> Aibou.RHI.RHIBufferHandle
+Aibou.VFX.GpuVFXGrid.Width.get -> int
+Aibou.VFX.VFXGrid
+Aibou.VFX.VFXGrid.Count.get -> int
+Aibou.VFX.VFXGrid.Current.get -> System.ReadOnlySpan<Aibou.Shaders.Float4>
+Aibou.VFX.VFXGrid.Depth.get -> int
+Aibou.VFX.VFXGrid.Height.get -> int
+Aibou.VFX.VFXGrid.Sample(Aibou.Shaders.Float3 coord) -> Aibou.Shaders.Float4
+Aibou.VFX.VFXGrid.Step(Aibou.VFX.VFXGridKernel! kernel, Aibou.VFX.VFXGridFrame frame, int steps = 1) -> void
+Aibou.VFX.VFXGrid.this[int x, int y, int z = 0].get -> Aibou.Shaders.Float4
+Aibou.VFX.VFXGrid.this[int x, int y, int z = 0].set -> void
+Aibou.VFX.VFXGrid.VFXGrid(int width, int height, int depth = 1) -> void
+Aibou.VFX.VFXGrid.VFXGrid(int width, int height, int depth, System.ReadOnlySpan<Aibou.Shaders.Float4> initial) -> void
+Aibou.VFX.VFXGrid.Width.get -> int
+Aibou.VFX.VFXGridFrame
+Aibou.VFX.VFXGridFrame.Control0 -> Aibou.Shaders.Float4
+Aibou.VFX.VFXGridFrame.Control1 -> Aibou.Shaders.Float4
+Aibou.VFX.VFXGridFrame.DeltaTime -> float
+Aibou.VFX.VFXGridFrame.Depth -> uint
+Aibou.VFX.VFXGridFrame.Height -> uint
+Aibou.VFX.VFXGridFrame.Pad0 -> float
+Aibou.VFX.VFXGridFrame.Pad1 -> float
+Aibou.VFX.VFXGridFrame.Seed -> uint
+Aibou.VFX.VFXGridFrame.Time -> float
+Aibou.VFX.VFXGridFrame.VFXGridFrame() -> void
+Aibou.VFX.VFXGridFrame.Width -> uint
+Aibou.VFX.VFXGridKernel
+Aibou.VFX.VFXGridKernel.Module.get -> Aibou.Shaders.GeneratedShaderModule!
+Aibou.VFX.VFXGridKernel.Program.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+Aibou.VFX.VFXGridKernel.Run(System.ReadOnlySpan<Aibou.Shaders.Float4> source, System.Span<Aibou.Shaders.Float4> destination, int width, int height, int depth, Aibou.VFX.VFXGridFrame frame) -> void
+Aibou.VFX.VFXGridKernel.VFXGridKernel(Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program, Aibou.VFX.VFXGridUpdate! update) -> void
+Aibou.VFX.VFXGridKernelStack
+Aibou.VFX.VFXGridKernelStack.Bind(System.Func<Aibou.VFX.VFXGridKernel!, Aibou.RHI.RHIPipelineHandle>! resolve) -> Aibou.VFX.VFXGridKernelStack!
+Aibou.VFX.VFXGridKernelStack.Dispatch(Aibou.RHI.IRHICommandList! commands, Aibou.VFX.GpuVFXGrid! grid, Aibou.VFX.VFXGridFrame frame) -> void
+Aibou.VFX.VFXGridKernelStack.Run(Aibou.VFX.VFXGrid! grid, Aibou.VFX.VFXGridFrame frame) -> void
+Aibou.VFX.VFXGridKernelStack.Then(Aibou.VFX.VFXGridKernel! kernel, int substeps = 1, System.Func<Aibou.VFX.VFXGridFrame, int, Aibou.VFX.VFXGridFrame>? controls = null) -> Aibou.VFX.VFXGridKernelStack!
+Aibou.VFX.VFXGridKernelStack.VFXGridKernelStack() -> void
+Aibou.VFX.VFXGridRuntime
+static Aibou.VFX.VFXGridRuntime.Read(int x, int y, int z) -> Aibou.Shaders.Float4
+static Aibou.VFX.VFXGridRuntime.Sample(Aibou.Shaders.Float3 coord) -> Aibou.Shaders.Float4
+Aibou.VFX.VFXGridUpdate
+Aibou.VFX.GpuVFXFluid
+Aibou.VFX.GpuVFXFluid.AddImpulse(Aibou.VFX.VFXFluidEmitter impulse) -> void
+Aibou.VFX.GpuVFXFluid.ClearImpulses() -> void
+Aibou.VFX.GpuVFXFluid.Depth.get -> int
+Aibou.VFX.GpuVFXFluid.Descriptor.get -> Aibou.VFX.VFXFluidDescriptor!
+Aibou.VFX.GpuVFXFluid.Dispose() -> void
+Aibou.VFX.GpuVFXFluid.Draw(Aibou.RHI.IRHICommandList! commands, Aibou.RHI.RHIPipelineHandle displayPipeline, int sliceZ = 0, Aibou.Shaders.Float4? background = null, Aibou.Shaders.Float4? tint = null, float exposure = 1, float gain = 1) -> void
+Aibou.VFX.GpuVFXFluid.DrawVolume(Aibou.RHI.IRHICommandList! commands, Aibou.RHI.RHIPipelineHandle volumePipeline, System.Numerics.Vector3 boundsMin, System.Numerics.Vector3 boundsMax, in System.Numerics.Matrix4x4 viewProjection, System.Numerics.Vector3 cameraPosition, System.Numerics.Vector3 cameraForward, Aibou.VFX.VFXSceneLighting lighting, uint targetWidth, uint targetHeight, Aibou.RHI.RHITextureHandle normalDepth = default(Aibou.RHI.RHITextureHandle), int stepCount = 64, float extinction = 1, float densityScale = 1, float shadowDistance = 0.15) -> void
+Aibou.VFX.GpuVFXFluid.Field.get -> Aibou.VFX.GpuVFXGrid!
+Aibou.VFX.GpuVFXFluid.GpuVFXFluid(Aibou.RHI.IRHIDevice! device, Aibou.VFX.VFXFluidDescriptor! descriptor, System.ReadOnlySpan<Aibou.Shaders.Float4> initialField = default(System.ReadOnlySpan<Aibou.Shaders.Float4>), System.ReadOnlySpan<Aibou.Shaders.Float4> initialVelocity = default(System.ReadOnlySpan<Aibou.Shaders.Float4>)) -> void
+Aibou.VFX.GpuVFXFluid.Height.get -> int
+Aibou.VFX.GpuVFXFluid.Kind.get -> Aibou.VFX.VFXFluidKind
+Aibou.VFX.GpuVFXFluid.PendingImpulseCount.get -> int
+Aibou.VFX.GpuVFXFluid.Pressure.get -> Aibou.VFX.GpuVFXGrid?
+Aibou.VFX.GpuVFXFluid.Step(Aibou.RHI.IRHICommandList! commands, in Aibou.VFX.VFXFluidPipelines pipelines, float? deltaTime = null) -> void
+Aibou.VFX.GpuVFXFluid.StepCount.get -> long
+Aibou.VFX.GpuVFXFluid.Velocity.get -> Aibou.VFX.GpuVFXGrid?
+Aibou.VFX.GpuVFXFluid.Width.get -> int
+Aibou.VFX.VFXFluidBoundary
+Aibou.VFX.VFXFluidBoundary.Closed = 0 -> Aibou.VFX.VFXFluidBoundary
+Aibou.VFX.VFXFluidBoundary.Open = 2 -> Aibou.VFX.VFXFluidBoundary
+Aibou.VFX.VFXFluidBoundary.OpenTop = 1 -> Aibou.VFX.VFXFluidBoundary
+Aibou.VFX.VFXFluidBuilder
+Aibou.VFX.VFXFluidBuilder.Boundary(Aibou.VFX.VFXFluidBoundary boundary) -> Aibou.VFX.VFXFluidBuilder!
+Aibou.VFX.VFXFluidBuilder.Build() -> Aibou.VFX.VFXFluidDescriptor!
+Aibou.VFX.VFXFluidBuilder.Buoyancy(float thermalLift, float gravity = 0) -> Aibou.VFX.VFXFluidBuilder!
+Aibou.VFX.VFXFluidBuilder.Combustion(float burnRate, float ignitionTemperature = 0.2, float smokeYield = 0.7, float coolingRate = 1.4) -> Aibou.VFX.VFXFluidBuilder!
+Aibou.VFX.VFXFluidBuilder.Dissipation(float velocity, float field, float temperature = 0.5) -> Aibou.VFX.VFXFluidBuilder!
+Aibou.VFX.VFXFluidBuilder.Drop(System.Numerics.Vector2 normalizedPosition, float radius, float amplitude = 1) -> Aibou.VFX.VFXFluidBuilder!
+Aibou.VFX.VFXFluidBuilder.Emit(Aibou.VFX.VFXFluidEmitter emitter) -> Aibou.VFX.VFXFluidBuilder!
+Aibou.VFX.VFXFluidBuilder.FixedStep(float seconds) -> Aibou.VFX.VFXFluidBuilder!
+Aibou.VFX.VFXFluidBuilder.Nozzle(System.Numerics.Vector3 normalizedPosition, float radius, System.Numerics.Vector3 velocity, System.Numerics.Vector4 value, float strength = 1) -> Aibou.VFX.VFXFluidBuilder!
+Aibou.VFX.VFXFluidBuilder.PressureIterations(int iterations) -> Aibou.VFX.VFXFluidBuilder!
+Aibou.VFX.VFXFluidBuilder.Size(int width, int height, int depth = 1) -> Aibou.VFX.VFXFluidBuilder!
+Aibou.VFX.VFXFluidBuilder.Vorticity(float strength) -> Aibou.VFX.VFXFluidBuilder!
+Aibou.VFX.VFXFluidBuilder.Wave(float speed, float damping = 0.985) -> Aibou.VFX.VFXFluidBuilder!
+Aibou.VFX.VFXFluidBuilder.Wind(System.Numerics.Vector3 acceleration) -> Aibou.VFX.VFXFluidBuilder!
+static Aibou.VFX.VFXFluidBuilder.Fire(int width = 128, int height = 128, int depth = 1) -> Aibou.VFX.VFXFluidBuilder!
+static Aibou.VFX.VFXFluidBuilder.Ink(int width = 128, int height = 128, int depth = 1) -> Aibou.VFX.VFXFluidBuilder!
+static Aibou.VFX.VFXFluidBuilder.Ripples(int width = 128, int height = 128) -> Aibou.VFX.VFXFluidBuilder!
+static Aibou.VFX.VFXFluidBuilder.Smoke(int width = 128, int height = 128, int depth = 1) -> Aibou.VFX.VFXFluidBuilder!
+Aibou.VFX.VFXFluidDescriptor
+Aibou.VFX.VFXFluidDescriptor.Boundary.get -> Aibou.VFX.VFXFluidBoundary
+Aibou.VFX.VFXFluidDescriptor.Buoyancy.get -> float
+Aibou.VFX.VFXFluidDescriptor.CellCount.get -> int
+Aibou.VFX.VFXFluidDescriptor.CoolingRate.get -> float
+Aibou.VFX.VFXFluidDescriptor.Depth.get -> int
+Aibou.VFX.VFXFluidDescriptor.Emitters.get -> System.ReadOnlySpan<Aibou.VFX.VFXFluidEmitter>
+Aibou.VFX.VFXFluidDescriptor.FieldDissipation.get -> float
+Aibou.VFX.VFXFluidDescriptor.FixedDeltaTime.get -> float
+Aibou.VFX.VFXFluidDescriptor.FuelBurnRate.get -> float
+Aibou.VFX.VFXFluidDescriptor.Gravity.get -> float
+Aibou.VFX.VFXFluidDescriptor.Height.get -> int
+Aibou.VFX.VFXFluidDescriptor.IgnitionTemperature.get -> float
+Aibou.VFX.VFXFluidDescriptor.Kind.get -> Aibou.VFX.VFXFluidKind
+Aibou.VFX.VFXFluidDescriptor.PressureIterations.get -> int
+Aibou.VFX.VFXFluidDescriptor.SmokeYield.get -> float
+Aibou.VFX.VFXFluidDescriptor.TemperatureDissipation.get -> float
+Aibou.VFX.VFXFluidDescriptor.VelocityDissipation.get -> float
+Aibou.VFX.VFXFluidDescriptor.Vorticity.get -> float
+Aibou.VFX.VFXFluidDescriptor.WaveDamping.get -> float
+Aibou.VFX.VFXFluidDescriptor.WaveSpeed.get -> float
+Aibou.VFX.VFXFluidDescriptor.Width.get -> int
+Aibou.VFX.VFXFluidDescriptor.Wind.get -> System.Numerics.Vector3
+Aibou.VFX.VFXFluidEmitter
+Aibou.VFX.VFXFluidEmitter.Position.get -> System.Numerics.Vector3
+Aibou.VFX.VFXFluidEmitter.Position.init -> void
+Aibou.VFX.VFXFluidEmitter.Radius.get -> float
+Aibou.VFX.VFXFluidEmitter.Radius.init -> void
+Aibou.VFX.VFXFluidEmitter.Strength.get -> float
+Aibou.VFX.VFXFluidEmitter.Strength.init -> void
+Aibou.VFX.VFXFluidEmitter.Value.get -> System.Numerics.Vector4
+Aibou.VFX.VFXFluidEmitter.Value.init -> void
+Aibou.VFX.VFXFluidEmitter.Velocity.get -> System.Numerics.Vector3
+Aibou.VFX.VFXFluidEmitter.Velocity.init -> void
+Aibou.VFX.VFXFluidEmitter.VFXFluidEmitter() -> void
+static Aibou.VFX.VFXFluidEmitter.FireBurner(System.Numerics.Vector3 position, float radius, System.Numerics.Vector3 velocity, float fuel = 1, float temperature = 1.6, float smoke = 0.25, float strength = 1) -> Aibou.VFX.VFXFluidEmitter
+static Aibou.VFX.VFXFluidEmitter.InkJet(System.Numerics.Vector3 position, float radius, System.Numerics.Vector3 velocity, System.Numerics.Vector3 color, float density = 1, float strength = 1) -> Aibou.VFX.VFXFluidEmitter
+static Aibou.VFX.VFXFluidEmitter.RippleDrop(System.Numerics.Vector2 position, float radius, float amplitude = 1) -> Aibou.VFX.VFXFluidEmitter
+static Aibou.VFX.VFXFluidEmitter.SmokeNozzle(System.Numerics.Vector3 position, float radius, System.Numerics.Vector3 velocity, System.Numerics.Vector3 tint, float temperature = 1.2, float strength = 1) -> Aibou.VFX.VFXFluidEmitter
+Aibou.VFX.VFXFluidKind
+Aibou.VFX.VFXFluidKind.Fire = 2 -> Aibou.VFX.VFXFluidKind
+Aibou.VFX.VFXFluidKind.Ink = 1 -> Aibou.VFX.VFXFluidKind
+Aibou.VFX.VFXFluidKind.Ripples = 3 -> Aibou.VFX.VFXFluidKind
+Aibou.VFX.VFXFluidKind.Smoke = 0 -> Aibou.VFX.VFXFluidKind
+Aibou.VFX.VFXFluidPipelines
+Aibou.VFX.VFXFluidPipelines.AdvectField.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.VFXFluidPipelines.AdvectField.init -> void
+Aibou.VFX.VFXFluidPipelines.AdvectVelocity.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.VFXFluidPipelines.AdvectVelocity.init -> void
+Aibou.VFX.VFXFluidPipelines.Display.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.VFXFluidPipelines.Display.init -> void
+Aibou.VFX.VFXFluidPipelines.Volume.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.VFXFluidPipelines.Volume.init -> void
+Aibou.VFX.VFXFluidPipelines.Divergence.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.VFXFluidPipelines.Divergence.init -> void
+Aibou.VFX.VFXFluidPipelines.PressureJacobi.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.VFXFluidPipelines.PressureJacobi.init -> void
+Aibou.VFX.VFXFluidPipelines.Project.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.VFXFluidPipelines.Project.init -> void
+Aibou.VFX.VFXFluidPipelines.RippleStep.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.VFXFluidPipelines.RippleStep.init -> void
+Aibou.VFX.VFXFluidPipelines.Splat.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.VFXFluidPipelines.Splat.init -> void
+Aibou.VFX.VFXFluidPipelines.VFXFluidPipelines() -> void
+Aibou.VFX.VFXFluidShaders
+Aibou.VFX.VFXFluidVolumeRenderer
+static Aibou.VFX.VFXFluidVolumeRenderer.Draw(Aibou.RHI.IRHICommandList! commands, Aibou.VFX.GpuVFXFluid! fluid, Aibou.RHI.RHIPipelineHandle pipeline, System.Numerics.Vector3 boundsMin, System.Numerics.Vector3 boundsMax, in System.Numerics.Matrix4x4 viewProjection, System.Numerics.Vector3 cameraPosition, System.Numerics.Vector3 cameraForward, Aibou.VFX.VFXSceneLighting lighting, uint targetWidth, uint targetHeight, Aibou.RHI.RHITextureHandle normalDepth = default(Aibou.RHI.RHITextureHandle), int stepCount = 64, float extinction = 1, float densityScale = 1, float shadowDistance = 0.15) -> void
+static Aibou.VFX.VFXFluidVolumeRenderer.ValidateBoundsAndSteps(System.Numerics.Vector3 boundsMin, System.Numerics.Vector3 boundsMax, int stepCount) -> void
+static Aibou.VFX.VFXFluidShaders.AdvectField.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXFluidShaders.AdvectFieldPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXFluidShaders.AdvectVelocity.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXFluidShaders.AdvectVelocityPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXFluidShaders.Display.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXFluidShaders.DisplayPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXFluidShaders.Volume.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXFluidShaders.VolumePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXFluidShaders.Divergence.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXFluidShaders.DivergencePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXFluidShaders.PressureJacobi.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXFluidShaders.PressureJacobiPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXFluidShaders.Project.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXFluidShaders.ProjectPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXFluidShaders.RippleStep.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXFluidShaders.RippleStepPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXFluidShaders.Splat.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXFluidShaders.SplatPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+Aibou.VFX.GpuParticleEventCounters
+Aibou.VFX.GpuParticleEventCounters.DroppedEvents -> uint
+Aibou.VFX.GpuParticleEventCounters.DroppedSpawns -> uint
+Aibou.VFX.GpuParticleEventCounters.EventCount -> uint
+Aibou.VFX.GpuParticleEventCounters.GpuParticleEventCounters() -> void
+Aibou.VFX.GpuParticleEventCounters.SpawnedCount -> uint
+Aibou.VFX.GpuParticleEventPipelines
+Aibou.VFX.GpuParticleEventPipelines.Capture.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.GpuParticleEventPipelines.Capture.init -> void
+Aibou.VFX.GpuParticleEventPipelines.CollectFree.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.GpuParticleEventPipelines.CollectFree.init -> void
+Aibou.VFX.GpuParticleEventPipelines.Destroy(Aibou.RHI.IRHIDevice! device) -> void
+Aibou.VFX.GpuParticleEventPipelines.Generate.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.GpuParticleEventPipelines.Generate.init -> void
+Aibou.VFX.GpuParticleEventPipelines.GpuParticleEventPipelines() -> void
+Aibou.VFX.GpuParticleEventPipelines.GpuParticleEventPipelines(Aibou.RHI.RHIPipelineHandle Reset, Aibou.RHI.RHIPipelineHandle Capture, Aibou.RHI.RHIPipelineHandle Generate, Aibou.RHI.RHIPipelineHandle CollectFree, Aibou.RHI.RHIPipelineHandle PrepareDispatch, Aibou.RHI.RHIPipelineHandle Spawn) -> void
+Aibou.VFX.GpuParticleEventPipelines.PrepareDispatch.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.GpuParticleEventPipelines.PrepareDispatch.init -> void
+Aibou.VFX.GpuParticleEventPipelines.Reset.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.GpuParticleEventPipelines.Reset.init -> void
+Aibou.VFX.GpuParticleEventPipelines.Spawn.get -> Aibou.RHI.RHIPipelineHandle
+Aibou.VFX.GpuParticleEventPipelines.Spawn.init -> void
+static Aibou.VFX.GpuParticleEventPipelines.Bind(System.Func<Aibou.Shaders.GeneratedShaderModule!, Aibou.Shaders.Contracts.ShaderProgramReference, Aibou.RHI.RHIPipelineHandle>! resolve) -> Aibou.VFX.GpuParticleEventPipelines
+Aibou.VFX.GpuParticleEventRouteBuilder
+Aibou.VFX.GpuParticleEventRouteBuilder.AngularVelocity(float minimum, float maximum) -> Aibou.VFX.GpuParticleEventRouteBuilder!
+Aibou.VFX.GpuParticleEventRouteBuilder.Color(System.Numerics.Vector4 color) -> Aibou.VFX.GpuParticleEventRouteBuilder!
+Aibou.VFX.GpuParticleEventRouteBuilder.Count(uint count) -> Aibou.VFX.GpuParticleEventRouteBuilder!
+Aibou.VFX.GpuParticleEventRouteBuilder.InheritVelocity(float factor) -> Aibou.VFX.GpuParticleEventRouteBuilder!
+Aibou.VFX.GpuParticleEventRouteBuilder.Lifetime(float minimum, float maximum) -> Aibou.VFX.GpuParticleEventRouteBuilder!
+Aibou.VFX.GpuParticleEventRouteBuilder.Size(float minimum, float maximum) -> Aibou.VFX.GpuParticleEventRouteBuilder!
+Aibou.VFX.GpuParticleEventRouteBuilder.Speed(float minimum, float maximum) -> Aibou.VFX.GpuParticleEventRouteBuilder!
+Aibou.VFX.GpuParticleEventRouter
+Aibou.VFX.GpuParticleEventRouter.Capture(Aibou.RHI.IRHICommandList! commands) -> void
+Aibou.VFX.GpuParticleEventRouter.Counters.get -> Aibou.RHI.RHIBufferHandle
+Aibou.VFX.GpuParticleEventRouter.Dispose() -> void
+Aibou.VFX.GpuParticleEventRouter.Events.get -> Aibou.RHI.RHIBufferHandle
+Aibou.VFX.GpuParticleEventRouter.IndirectDispatchArgs.get -> Aibou.RHI.RHIBufferHandle
+Aibou.VFX.GpuParticleEventRouter.MaxEvents.get -> uint
+Aibou.VFX.GpuParticleEventRouter.MaxSpawns.get -> uint
+Aibou.VFX.GpuParticleEventRouter.Route(Aibou.RHI.IRHICommandList! commands, Aibou.VFX.VFXFrame frame, bool resetCumulativeCounters = false) -> void
+Aibou.VFX.GpuParticleEventRouter.RouteCount.get -> int
+Aibou.VFX.GpuParticleEventRouter.Step(Aibou.RHI.IRHICommandList! commands, System.Action<Aibou.RHI.IRHICommandList!>! simulateSources, Aibou.VFX.VFXFrame frame, bool captureBeforeSim = false, bool resetCumulativeCounters = false) -> void
+Aibou.VFX.GpuParticleEventRouterBuilder
+Aibou.VFX.GpuParticleEventRouterBuilder.Budget(uint maxEvents, uint maxSpawns) -> Aibou.VFX.GpuParticleEventRouterBuilder!
+Aibou.VFX.GpuParticleEventRouterBuilder.Build(Aibou.RHI.IRHIDevice! device, Aibou.VFX.GpuParticleEventPipelines pipelines) -> Aibou.VFX.GpuParticleEventRouter!
+Aibou.VFX.GpuParticleEventRouterBuilder.Floor(Aibou.VFX.GpuParticlePool! source, float height, float epsilon = 0.0001) -> Aibou.VFX.GpuParticleEventRouterBuilder!
+Aibou.VFX.GpuParticleEventRouterBuilder.Floor(float height, float epsilon = 0.0001) -> Aibou.VFX.GpuParticleEventRouterBuilder!
+Aibou.VFX.GpuParticleEventRouterBuilder.From(Aibou.VFX.GpuParticlePool! source) -> Aibou.VFX.GpuParticleEventRouterBuilder!
+Aibou.VFX.GpuParticleEventRouterBuilder.GpuParticleEventRouterBuilder() -> void
+Aibou.VFX.GpuParticleEventRouterBuilder.On(Aibou.VFX.GpuParticlePool! source, Aibou.VFX.VFXParticleEventKind kind, Aibou.VFX.GpuParticlePool! target, System.Action<Aibou.VFX.GpuParticleEventRouteBuilder!>? configure = null) -> Aibou.VFX.GpuParticleEventRouterBuilder!
+Aibou.VFX.GpuParticleEventRouterBuilder.On(Aibou.VFX.VFXParticleEventKind kind, Aibou.VFX.GpuParticlePool! target, System.Action<Aibou.VFX.GpuParticleEventRouteBuilder!>? configure) -> Aibou.VFX.GpuParticleEventRouterBuilder!
+Aibou.VFX.GpuParticleEventRouterBuilder.On(Aibou.VFX.VFXParticleEventKind kind, Aibou.VFX.GpuParticlePool! target, int count = 1, float inheritVelocity = 0) -> Aibou.VFX.GpuParticleEventRouterBuilder!
+Aibou.VFX.GpuParticlePool.CreateEventRouter() -> Aibou.VFX.GpuParticleEventRouterBuilder!
+static Aibou.VFX.VFXShaders.EventCapture.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.EventCapturePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXShaders.EventCollectFree.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.EventCollectFreePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXShaders.EventGenerate.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.EventGeneratePass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXShaders.EventPrepareDispatch.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.EventPrepareDispatchPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXShaders.EventReset.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.EventResetPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference
+static Aibou.VFX.VFXShaders.EventSpawn.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.VFX.VFXShaders.EventSpawnPass.get -> Aibou.Shaders.Contracts.ShaderProgramReference

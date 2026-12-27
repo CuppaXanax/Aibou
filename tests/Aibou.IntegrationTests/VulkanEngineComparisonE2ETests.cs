@@ -7,8 +7,8 @@ using Aibou.Content.Assets;
 using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
-using Aibou.Rhi;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -27,7 +27,7 @@ public sealed class VulkanEngineComparisonE2ETests
         }
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseVulkanRhi(options =>
+            .UseVulkanRHI(options =>
             {
                 options.InitialWidth = Size * 2;
                 options.InitialHeight = Size * 2;
@@ -56,7 +56,7 @@ public sealed class VulkanEngineComparisonE2ETests
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<ContentManager>();
         var animation = host.Services.GetRequiredService<AnimationSubsystem>();
-        var device = Assert.IsType<VulkanRhiDevice>(host.Services.GetRequiredService<IRhiDevice>());
+        var device = Assert.IsType<VulkanRHIDevice>(host.Services.GetRequiredService<IRHIDevice>());
         MaterialRegistry materials = renderer.Materials
             ?? throw new InvalidOperationException("Renderer has no material registry.");
 
@@ -125,7 +125,7 @@ public sealed class VulkanEngineComparisonE2ETests
         }
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseVulkanRhi(options =>
+            .UseVulkanRHI(options =>
             {
                 options.InitialWidth = Size;
                 options.InitialHeight = Size;
@@ -151,7 +151,7 @@ public sealed class VulkanEngineComparisonE2ETests
         host.Start();
         var content = host.Services.GetRequiredService<ContentManager>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var device = Assert.IsType<VulkanRhiDevice>(host.Services.GetRequiredService<IRhiDevice>());
+        var device = Assert.IsType<VulkanRHIDevice>(host.Services.GetRequiredService<IRHIDevice>());
         renderer.Materials!.RegisterSurface(WaveCutoutShader.Surface, WaveCutoutShader.Module);
         renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 5f), Vector3.Zero);
         renderer.Scene.Tonemap = TonemapMode.None;

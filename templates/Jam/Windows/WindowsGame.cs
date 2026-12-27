@@ -12,8 +12,8 @@ using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
 
@@ -61,7 +61,7 @@ public static class WindowsGame
                 options.Width = 1280;
                 options.Height = 720;
             })
-            .UseD3D12Rhi()
+            .UseD3D12RHI()
 #if AIBOU_PACKAGED
             .UsePackagedShaderArchive()
 #endif

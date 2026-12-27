@@ -1,5 +1,5 @@
 using Aibou.Shaders;
-using Aibou.Vfx;
+using Aibou.VFX;
 using static Aibou.Shaders.ShaderMath;
 
 namespace Aibou.IntegrationTests;
@@ -7,7 +7,7 @@ namespace Aibou.IntegrationTests;
 [AibouGrid("TestGridAdvect")]
 internal static partial class GridAdvect
 {
-    private static Float4 Update(Int3 cell, VfxGridFrame frame)
+    private static Float4 Update(Int3 cell, VFXGridFrame frame)
     {
         Float3 pos = new Float3((float)cell.x, (float)cell.y, (float)cell.z);
         Float3 vel = new Float3(frame.Control0.x, frame.Control0.y, frame.Control0.z);

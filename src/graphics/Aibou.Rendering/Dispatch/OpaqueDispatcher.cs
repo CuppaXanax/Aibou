@@ -6,9 +6,9 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering.Dispatch;
 
@@ -35,9 +35,9 @@ internal sealed class OpaqueDispatcher
         uint viewBit,
         bool shadowOnly,
         bool useCustomMainOverride,
-        RhiPipelineHandle mainOverridePipeline,
-        RhiPipelineHandle mainOverrideStencilPipeline,
-        RhiPipelineHandle shadowOverridePipeline,
+        RHIPipelineHandle mainOverridePipeline,
+        RHIPipelineHandle mainOverrideStencilPipeline,
+        RHIPipelineHandle shadowOverridePipeline,
         bool depthPrePass = false,
         bool hairShadowOnly = false,
         bool excludeHairDepth = false,
@@ -92,8 +92,8 @@ internal sealed class OpaqueDispatcher
             _queue.SaveView(viewBit, viewCbOffset);
         }
 
-        RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
-        RhiPipelineHandle customOverridePipeline = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle activePipeline = RHIPipelineHandle.Invalid;
+        RHIPipelineHandle customOverridePipeline = RHIPipelineHandle.Invalid;
         bool graphicsRootBound = false;
 
         if (useCustomMainOverride && !depthPrePass)
@@ -110,7 +110,7 @@ internal sealed class OpaqueDispatcher
         bool hasPendingBatch = false;
         uint batchMeshId = 0;
         uint batchMaterialId = 0;
-        RhiPipelineHandle batchPipeline = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle batchPipeline = RHIPipelineHandle.Invalid;
         uint batchIndexStart = 0;
         uint batchIndexCount = 0;
         uint batchStartObjIdx = 0;
@@ -127,7 +127,7 @@ internal sealed class OpaqueDispatcher
         uint cachedPsoMeshId = 0;
         uint cachedPsoMatId = 0;
         ShaderFeatureFlags cachedPsoFlags = (ShaderFeatureFlags)uint.MaxValue;
-        RhiPipelineHandle cachedPso = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle cachedPso = RHIPipelineHandle.Invalid;
         bool cachedPsoHasStencil = false;
         byte cachedPsoStencilRef = 0;
         uint cachedTexMatId = 0;
@@ -240,7 +240,7 @@ internal sealed class OpaqueDispatcher
                 indexCount = lod.IndexCount;
             }
 
-            bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, matInst, out RhiBufferHandle cachedVb, out uint cachedVbOffset);
+            bool preSkinned = _encoder.TryGetPreSkinnedVertexBuffer(in inst, matInst, out RHIBufferHandle cachedVb, out uint cachedVbOffset);
             uint boneCount = 0;
             ulong boneByteOffset = 0;
             float morph0 = 0f;
@@ -255,8 +255,8 @@ internal sealed class OpaqueDispatcher
             uint objIdx = _frameUploader.GetObjectIndex(i);
             uint activeMorphCount = _frameUploader.GetActiveMorphCount(objIdx);
 
-            RhiTextureHandle boundTex = RhiTextureHandle.Invalid;
-            RhiPipelineHandle pipeline = useOverrideForDraw ? customOverridePipeline : activePipeline;
+            RHITextureHandle boundTex = RHITextureHandle.Invalid;
+            RHIPipelineHandle pipeline = useOverrideForDraw ? customOverridePipeline : activePipeline;
             bool hasStencil = false;
             byte stencilRef = 0;
             if (matInst is not null)
@@ -310,8 +310,8 @@ internal sealed class OpaqueDispatcher
                             : PipelineVariantCache.TargetLayoutForwardMain;
 
                         var state = depthPrePass
-                            ? RenderStateKey.Create(matInst.RenderState.CullMode, RhiBlendMode.Opaque,
-                                RhiDepthMode.ReadWriteLessEqual,
+                            ? RenderStateKey.Create(matInst.RenderState.CullMode, RHIBlendMode.Opaque,
+                                RHIDepthMode.ReadWriteLessEqual,
                                 useStencil ? RenderStateKey.StencilPresetTestEqual : RenderStateKey.StencilPresetDisabled)
                             : useStencil
                             ? RenderStateKey.Create(

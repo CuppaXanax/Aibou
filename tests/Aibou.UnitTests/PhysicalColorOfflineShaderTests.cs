@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Text;
 using Aibou.Rendering.Shaders.BuiltIn;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
 using Xunit;
 

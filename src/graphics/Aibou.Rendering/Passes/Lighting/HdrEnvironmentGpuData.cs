@@ -1,14 +1,14 @@
 using System.Numerics;
 using Aibou.Rendering.Lighting;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
 internal sealed class HdrEnvironmentGpuData : IDisposable
 {
-    private IRhiDevice? _device;
+    private IRHIDevice? _device;
     private HdrEnvironment? _environment;
-    private RhiBufferHandle _pixels = RhiBufferHandle.Invalid;
+    private RHIBufferHandle _pixels = RHIBufferHandle.Invalid;
     private Vector4[] _pixelStaging = [];
 
     internal uint Width => (uint)(_environment?.Width ?? 0);
@@ -19,12 +19,12 @@ internal sealed class HdrEnvironmentGpuData : IDisposable
         : uint.MaxValue;
 
     internal void Update(
-        IRhiDevice device,
+        IRHIDevice device,
         HdrEnvironment? environment,
-        RhiDeviceCapabilities? capabilities = null)
+        RHIDeviceCapabilities? capabilities = null)
     {
         ArgumentNullException.ThrowIfNull(device);
-        RhiDeviceCapabilities effectiveCapabilities = capabilities ?? device.Capabilities;
+        RHIDeviceCapabilities effectiveCapabilities = capabilities ?? device.Capabilities;
         if (environment is not null && effectiveCapabilities.BindlessTier < 2)
         {
             throw new NotSupportedException(
@@ -58,10 +58,10 @@ internal sealed class HdrEnvironmentGpuData : IDisposable
         }
 
         ulong sizeBytes = checked((ulong)source.Length * (ulong)sizeof(float) * 4UL);
-        RhiBufferHandle pixelsBuffer = device.CreateBuffer(new RhiBufferDesc(
+        RHIBufferHandle pixelsBuffer = device.CreateBuffer(new RHIBufferDesc(
             sizeBytes,
-            RhiBufferUsage.ShaderResource,
-            RhiHeapType.Upload,
+            RHIBufferUsage.ShaderResource,
+            RHIHeapType.Upload,
             StructureStrideBytes: 16,
             DebugName: "HdrEnvironmentPixels"));
         try
@@ -88,7 +88,7 @@ internal sealed class HdrEnvironmentGpuData : IDisposable
             _device.DestroyBuffer(_pixels);
         }
 
-        _pixels = RhiBufferHandle.Invalid;
+        _pixels = RHIBufferHandle.Invalid;
         _environment = null;
         _device = null;
     }

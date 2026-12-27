@@ -6,9 +6,9 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering.Dispatch;
 
@@ -27,11 +27,11 @@ internal sealed class OutlineDispatcher
 
     internal void ExecuteOutlineDraws(
         RenderGraphContext ctx,
-        RhiTextureHandle hdrColor,
-        RhiTextureHandle motionVectors,
-        RhiTextureHandle indirectColor,
-        RhiTextureHandle normalDepth,
-        RhiTextureHandle depth)
+        RHITextureHandle hdrColor,
+        RHITextureHandle motionVectors,
+        RHITextureHandle indirectColor,
+        RHITextureHandle normalDepth,
+        RHITextureHandle depth)
     {
         int viewCount = System.Math.Max(1, ctx.Scene.ViewCount);
         if (_content is null || MaterialRegistry is null || ShaderLibrary is null)
@@ -42,7 +42,7 @@ internal sealed class OutlineDispatcher
         var cmd = ctx.CommandList;
         _encoder.SetMainRenderTargets(cmd, hdrColor, motionVectors, indirectColor, normalDepth, depth);
         var instances = ctx.Scene.GetInstancesSpan();
-        RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle activePipeline = RHIPipelineHandle.Invalid;
         var frameCb = _frameUploader.CurrentFrameCb;
         cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _frameUploader.CurrentObjectBuffer);
 
@@ -58,10 +58,10 @@ internal sealed class OutlineDispatcher
 
             Matrix4x4 cullingViewProj = view.UnjitteredViewProj != default ? view.UnjitteredViewProj : view.ViewProj;
             FrustumPlanes frustum = FrustumPlanes.FromViewProjection(in cullingViewProj, view.CullingJitterMarginNdc);
-            RhiViewport viewport = view.Viewport.Width > 0 && view.Viewport.Height > 0
-                ? view.Viewport : new RhiViewport(0, 0, _options.RenderWidth, _options.RenderHeight);
+            RHIViewport viewport = view.Viewport.Width > 0 && view.Viewport.Height > 0
+                ? view.Viewport : new RHIViewport(0, 0, _options.RenderWidth, _options.RenderHeight);
             cmd.SetViewport(in viewport);
-            cmd.SetScissor(new RhiScissorRect((int)viewport.X, (int)viewport.Y,
+            cmd.SetScissor(new RHIScissorRect((int)viewport.X, (int)viewport.Y,
                 (int)(viewport.X + viewport.Width), (int)(viewport.Y + viewport.Height)));
             ulong viewCbOffset = _frameUploader.UploadViewConstants(_frameUploader.BuildViewConstants(
                 Matrix4x4.Transpose(view.ViewProj),
@@ -83,7 +83,7 @@ internal sealed class OutlineDispatcher
             bool hasPendingBatch = false;
             uint batchMeshId = 0;
             uint batchMaterialId = 0;
-            RhiPipelineHandle batchPipeline = RhiPipelineHandle.Invalid;
+            RHIPipelineHandle batchPipeline = RHIPipelineHandle.Invalid;
             uint batchIndexStart = 0;
             uint batchIndexCount = 0;
             uint batchStartObjIdx = 0;
@@ -172,7 +172,7 @@ internal sealed class OutlineDispatcher
                     features |= ShaderFeatureFlags.AlphaTest;
                 }
 
-                var state = RenderStateKey.Create(RhiCullMode.Front, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual,
+                var state = RenderStateKey.Create(RHICullMode.Front, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual,
                     useStencil ? RenderStateKey.StencilPresetTestEqual : RenderStateKey.StencilPresetDisabled);
                 ShaderAsset? outlineAsset = mat.Template.Shader.GetPass(ShaderPassId.Outline) is not null
                     ? mat.Template.Shader
@@ -192,7 +192,7 @@ internal sealed class OutlineDispatcher
                     outlineAsset.SupportedFeatures, ShaderPassId.Outline);
                 var key = new PipelineVariantKey(outlineAsset.Id, ShaderPassId.Outline,
                     PipelineVariantCache.TargetLayoutOutline, state, permutation);
-                RhiPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in key);
+                RHIPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in key);
 
                 bool canBatch = _frameUploader.GetStagedStaticGroup(s) <= 1;
                 if (canBatch)
@@ -275,9 +275,9 @@ internal sealed class OutlineDispatcher
     }
 
     private void FlushOutlineBatch(
-        IRhiCommandList cmd,
-        ref RhiPipelineHandle activePipeline,
-        RhiPipelineHandle pipeline,
+        IRHICommandList cmd,
+        ref RHIPipelineHandle activePipeline,
+        RHIPipelineHandle pipeline,
         MaterialInstance mat,
         GpuMeshRecord gpuMesh,
         uint indexStart,

@@ -3,9 +3,9 @@ using System.Numerics;
 using Aibou.Rendering;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -29,10 +29,10 @@ public sealed class PathTracingParityTests(ITestOutputHelper output)
             throw Xunit.Sdk.SkipException.ForSkip("D3D12 path-tracing parity requires Windows.");
         }
 
-        D3D12RhiDevice device;
+        D3D12RHIDevice device;
         try
         {
-            device = new D3D12RhiDevice(new D3D12RhiOptions
+            device = new D3D12RHIDevice(new D3D12RHIOptions
             {
                 InitialWidth = Width,
                 InitialHeight = Height
@@ -79,10 +79,10 @@ public sealed class PathTracingParityTests(ITestOutputHelper output)
             throw Xunit.Sdk.SkipException.ForSkip("D3D12 path-tracing AOV validation requires Windows.");
         }
 
-        D3D12RhiDevice device;
+        D3D12RHIDevice device;
         try
         {
-            device = new D3D12RhiDevice(new D3D12RhiOptions
+            device = new D3D12RHIDevice(new D3D12RHIOptions
             {
                 InitialWidth = Width,
                 InitialHeight = Height
@@ -145,10 +145,10 @@ public sealed class PathTracingParityTests(ITestOutputHelper output)
             throw Xunit.Sdk.SkipException.ForSkip("Vulkan runtime or SPIR-V DXC compiler is unavailable.");
         }
 
-        VulkanRhiDevice device;
+        VulkanRHIDevice device;
         try
         {
-            device = new VulkanRhiDevice(new VulkanRhiOptions
+            device = new VulkanRHIDevice(new VulkanRHIOptions
             {
                 InitialWidth = Width,
                 InitialHeight = Height,
@@ -192,7 +192,7 @@ public sealed class PathTracingParityTests(ITestOutputHelper output)
         }
     }
 
-    private void RunParity(IRhiDevice device, IShaderCompiler compiler)
+    private void RunParity(IRHIDevice device, IShaderCompiler compiler)
     {
         (PathScene scene, PathCamera camera) = CreateTestScene();
 

@@ -1,6 +1,6 @@
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders.Contracts;
 
 namespace Aibou.Shaders.Cooker;
@@ -10,13 +10,13 @@ public static class ShaderSetCooker
 {
     /// <summary>
     /// Compiles all enumerated pipeline stages, declared extras and generated module entries using the supplied backend compiler.
-    /// The caller chooses <c>dxil</c>/<see cref="RhiShaderTarget.Hlsl6_6"/>,
-    /// <c>spirv</c>/<see cref="RhiShaderTarget.Hlsl6_6"/>, or <c>wgsl</c>/<see cref="RhiShaderTarget.Wgsl"/>.
+    /// The caller chooses <c>dxil</c>/<see cref="RHIShaderTarget.Hlsl6_6"/>,
+    /// <c>spirv</c>/<see cref="RHIShaderTarget.Hlsl6_6"/>, or <c>wgsl</c>/<see cref="RHIShaderTarget.Wgsl"/>.
     /// </summary>
     public static byte[] Cook(
         ShaderSet shaderSet,
         string format,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         IShaderSourceProvider sources,
         IShaderCompiler compiler,
         ShaderVariantArchiveMetadata? metadata = null)

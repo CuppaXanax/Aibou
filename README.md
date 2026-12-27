@@ -58,8 +58,8 @@ and the [refactor checklist](M1.REFACTOR.PLAN.MD).
 | Project | Role |
 |---|---|
 | `src/core/Aibou.Core` | Spatial primitives (`Aibou.Core.Math`), shared deformation contracts (`Aibou.Core.Deformation`), hosting/DI (`AibouHostBuilder`), static memory provisioning (`LinearArena`, `UnmanagedPool<T>`, `FixedRingQueue<T>`, `MemoryBudgetTracker`), and zero-alloc `FrameProfiler`. |
-| `src/graphics/Aibou.Rhi` | Backend-independent Rendering Hardware Interface contracts (explicit barriers, Graphics/Compute/Transfer queues, bindless descriptor indices, indirect execution, RT/MeshShader capability tiers). |
-| `src/graphics/Aibou.Rhi.D3D12` | Direct3D 12 backend (`TerraFX.Interop.Windows` + `DxcShaderCompiler`) with hardware adapter selection, software fallback, GPU timestamp queries, and bindless SRV heap. |
+| `src/graphics/Aibou.RHI` | Backend-independent Rendering Hardware Interface contracts (explicit barriers, Graphics/Compute/Transfer queues, bindless descriptor indices, indirect execution, RT/MeshShader capability tiers). |
+| `src/graphics/Aibou.RHI.D3D12` | Direct3D 12 backend (`TerraFX.Interop.Windows` + `DxcShaderCompiler`) with hardware adapter selection, software fallback, GPU timestamp queries, and bindless SRV heap. |
 | `src/graphics/Aibou.Rendering` | Extensible zero-alloc `RenderGraph` with automatic barrier synthesis, PBR + VRM 1.0 MToon shading, shadows, motion vectors, ACES HDR post-processing, and conventional LOD selection. |
 | `src/core/Aibou.Content` | Decoupled asset & content pipeline: typed `AssetHandle<T>`, async loading, LRU eviction, `.aiboubin` binary codec, LOD + meshlet preprocessing, rigid GLB/glTF baking, and Native AOT-safe glTF 2.0 + VRM 1.0 importers. |
 | `src/animation/Aibou.Animation` | Independent skeletal & morph-target animation subsystem (zero renderer dependency) exposing double-buffered prev/curr poses via `IDeformationProvider`. |
@@ -132,7 +132,7 @@ camel-case fields and named enum values. Duplicate actions produce `AIBOUCFG002`
 
 ```csharp
 using Aibou.Rendering.Materials;
-using Aibou.Rhi;
+using Aibou.RHI;
 using System.Numerics;
 
 namespace Game;
@@ -142,7 +142,7 @@ public readonly partial struct Ocean
 {
     [MaterialScalar("Tide")] public float Tide { get; }
     [MaterialVector("Pearl")] public Vector4 Pearl { get; }
-    [MaterialTexture("BaseColor")] public RhiTextureHandle BaseColor { get; }
+    [MaterialTexture("BaseColor")] public RHITextureHandle BaseColor { get; }
 }
 ```
 

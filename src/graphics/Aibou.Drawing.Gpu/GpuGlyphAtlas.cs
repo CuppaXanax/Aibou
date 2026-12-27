@@ -1,6 +1,6 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Drawing.Gpu;
 
@@ -12,7 +12,7 @@ internal sealed class GpuGlyphAtlas : IDisposable
     internal const int MaximumEntries = 4096;
     private const int MaximumRasterFailures = 1024;
     private const int Padding = 1;
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly Dictionary<GlyphKey, LinkedListNode<Entry>> _entries = [];
     private readonly LinkedList<Entry> _lru = [];
     private readonly Dictionary<GlyphKey, byte> _rasterFailures = [];
@@ -20,7 +20,7 @@ internal sealed class GpuGlyphAtlas : IDisposable
     private readonly AtlasPage?[] _pages = new AtlasPage[Enum.GetValues<GpuGlyphAtlasKind>().Length];
     private bool _disposed;
 
-    internal GpuGlyphAtlas(IRhiDevice device) => _device = device;
+    internal GpuGlyphAtlas(IRHIDevice device) => _device = device;
 
     internal int Count => _entries.Count;
     internal long UploadCount { get; private set; }
@@ -334,7 +334,7 @@ internal sealed class GpuGlyphAtlas : IDisposable
         internal int Width => _rasterInfo.Width;
         internal int Height => _rasterInfo.Height;
         internal DrawingGlyphRasterInfo RasterInfo => _rasterInfo;
-        internal RhiTextureHandle Texture => Page.Texture;
+        internal RHITextureHandle Texture => Page.Texture;
         internal int PinCount { get; set; }
     }
 
@@ -381,23 +381,23 @@ internal sealed class GpuGlyphAtlas : IDisposable
 
     internal sealed class AtlasPage : IDisposable
     {
-        private readonly IRhiDevice _device;
+        private readonly IRHIDevice _device;
         private readonly List<AtlasRect> _freeRects = [new AtlasRect(0, 0, Width, Height)];
         private bool _disposed;
 
-        internal AtlasPage(IRhiDevice device, GpuGlyphAtlasKind kind)
+        internal AtlasPage(IRHIDevice device, GpuGlyphAtlasKind kind)
         {
             _device = device;
             DrawingPixelFormat format = kind == GpuGlyphAtlasKind.Coverage
                 ? DrawingPixelFormat.A8Unorm
                 : DrawingPixelFormat.Rgba8Unorm;
-            Texture = device.CreateTexture(new RhiTextureDesc(
-                Width, Height, GpuDrawingDevice.ToRhiFormat(format),
-                RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
+            Texture = device.CreateTexture(new RHITextureDesc(
+                Width, Height, GpuDrawingDevice.ToRHIFormat(format),
+                RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst,
                 DebugName: $"DrawingGlyphAtlas{kind}"));
         }
 
-        internal RhiTextureHandle Texture { get; }
+        internal RHITextureHandle Texture { get; }
         internal bool TryAllocate(int width, int height, out AtlasRect rect)
         {
             int bestIndex = -1;

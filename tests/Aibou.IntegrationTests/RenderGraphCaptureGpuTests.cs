@@ -4,8 +4,8 @@ using Aibou.Core.Math;
 using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -23,10 +23,10 @@ public sealed class RenderGraphCaptureGpuTests
 
         public void Setup(RenderGraphBuilder builder)
         {
-            _target = builder.DeclareTransientTexture("InspectionTarget", new RhiTextureDesc(
-                13, 7, RhiFormat.R8G8B8A8_UNorm,
-                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
-            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+            _target = builder.DeclareTransientTexture("InspectionTarget", new RHITextureDesc(
+                13, 7, RHIFormat.R8G8B8A8_UNorm,
+                RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource));
+            builder.UseTexture(_target, RHIResourceState.RenderTarget);
         }
 
         public void Execute(RenderGraphContext context)
@@ -47,10 +47,10 @@ public sealed class RenderGraphCaptureGpuTests
 
         public void Setup(RenderGraphBuilder builder)
         {
-            _target = builder.DeclareTransientTexture("InspectionHdrTarget", new RhiTextureDesc(
-                13, 7, RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
-            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+            _target = builder.DeclareTransientTexture("InspectionHdrTarget", new RHITextureDesc(
+                13, 7, RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource));
+            builder.UseTexture(_target, RHIResourceState.RenderTarget);
         }
 
         public void Execute(RenderGraphContext context)
@@ -80,7 +80,7 @@ public sealed class RenderGraphCaptureGpuTests
         });
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
         Assert.Throws<InvalidOperationException>(() => renderer.CaptureRenderGraph());
         host.RunFrames(device.FrameLatency + 6);
         RenderGraphCapture capture = renderer.CaptureRenderGraph();
@@ -147,7 +147,7 @@ public sealed class RenderGraphCaptureGpuTests
             capture.WriteHtml(reportPath);
             Assert.Equal(report, File.ReadAllText(reportPath));
         }
-        if (device is VulkanRhiDevice vk)
+        if (device is VulkanRHIDevice vk)
         {
             Assert.True(vk.ValidationErrorCount == 0, string.Join(Environment.NewLine, vk.ValidationMessages));
         }
@@ -178,7 +178,7 @@ public sealed class RenderGraphCaptureGpuTests
                 .AddSingleton<IRenderPass>(new ParallelClearGpuTimingPass("ParallelTimingB", order: 101)));
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
 
         host.RunFrames(device.FrameLatency + 6);
         RenderGraphCapture capture = renderer.CaptureRenderGraph();
@@ -187,9 +187,9 @@ public sealed class RenderGraphCaptureGpuTests
         RenderGraphPassCapture parallelA = Assert.Single(capture.Passes, p => p.Name == "ParallelTimingA");
         RenderGraphPassCapture parallelB = Assert.Single(capture.Passes, p => p.Name == "ParallelTimingB");
 
-        Assert.Equal(RhiQueueType.Graphics, parallelA.Queue);
-        Assert.Equal(RhiQueueType.Graphics, parallelB.Queue);
-        if (device.SupportsTimestamps(RhiQueueType.Graphics))
+        Assert.Equal(RHIQueueType.Graphics, parallelA.Queue);
+        Assert.Equal(RHIQueueType.Graphics, parallelB.Queue);
+        if (device.SupportsTimestamps(RHIQueueType.Graphics))
         {
             Assert.True(parallelA.HasGpuTiming);
             Assert.True(parallelB.HasGpuTiming);
@@ -207,7 +207,7 @@ public sealed class RenderGraphCaptureGpuTests
         }
 
         RenderGraphPassCapture clusterPass = Assert.Single(capture.Passes, p => p.Name == "ClusterLightCullPass");
-        RhiQueueType expectedQueue = device.SupportsAsyncCompute ? RhiQueueType.Compute : RhiQueueType.Graphics;
+        RHIQueueType expectedQueue = device.SupportsAsyncCompute ? RHIQueueType.Compute : RHIQueueType.Graphics;
         Assert.Equal(expectedQueue, clusterPass.Queue);
         if (device.SupportsTimestamps(expectedQueue))
         {
@@ -221,7 +221,7 @@ public sealed class RenderGraphCaptureGpuTests
             Assert.Equal(0, clusterPass.GpuDurationMs);
         }
 
-        if (device is VulkanRhiDevice vk)
+        if (device is VulkanRHIDevice vk)
         {
             Assert.True(vk.ValidationErrorCount == 0, string.Join(Environment.NewLine, vk.ValidationMessages));
         }
@@ -237,9 +237,9 @@ public sealed class RenderGraphCaptureGpuTests
 
         public void Setup(RenderGraphBuilder builder)
         {
-            _target = builder.DeclareTransientTexture(name + "_Target", new RhiTextureDesc(
-                32u + (uint)(order % 2), 32, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource));
-            builder.UseTexture(_target, RhiResourceState.RenderTarget);
+            _target = builder.DeclareTransientTexture(name + "_Target", new RHITextureDesc(
+                32u + (uint)(order % 2), 32, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource));
+            builder.UseTexture(_target, RHIResourceState.RenderTarget);
         }
 
         public void Execute(RenderGraphContext context)
@@ -318,7 +318,7 @@ public sealed class RenderGraphCaptureGpuTests
         RenderGraphResourceInspection inspection = Assert.IsType<RenderGraphResourceInspection>(
             renderer.CaptureRenderGraphResourceInspection());
         Assert.True(inspection.Succeeded, inspection.Detail);
-        Assert.Equal(RhiFormat.R16G16B16A16_Float, inspection.Format);
+        Assert.Equal(RHIFormat.R16G16B16A16_Float, inspection.Format);
         Assert.True(inspection.Data.IsEmpty);
         Assert.Equal(13 * 7 * 4, inspection.HalfData.Length);
         RenderGraphRgba16FloatPixel pixel = inspection.GetTexturePixelRgba16Float(4, 3);

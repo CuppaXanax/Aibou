@@ -1,6 +1,6 @@
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering;
 
@@ -35,7 +35,7 @@ public sealed class RendererShaderRequirements
     public static RendererShaderRequirements Create(
         RendererOptions options,
         RendererShaderTier tier,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         IShaderSourceProvider? sourceOverrides = null,
         IShaderSourceProvider? sourceFallback = null,
         IShaderGraphEmitter? graphEmitter = null)

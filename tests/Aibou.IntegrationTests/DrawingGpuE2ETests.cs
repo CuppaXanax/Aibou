@@ -2,8 +2,8 @@ using System.Numerics;
 using Aibou.Drawing;
 using Aibou.Drawing.Gpu;
 using Aibou.Drawing.Software;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.Shaders;
 using Xunit;
 
@@ -22,7 +22,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache))
             {
                 MsdfGenerator = DrawingMsdfGenerator.Generate
@@ -82,7 +82,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache))
             {
                 MsdfGenerator = DrawingMsdfGenerator.Generate
@@ -151,7 +151,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             MixedGlyphFace mixed = new();
@@ -240,7 +240,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             DxcShaderCompiler compiler = new(cacheDirectory: cache);
             using GpuDrawingDevice gpu = new(rhi, compiler);
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
@@ -270,8 +270,8 @@ public sealed class DrawingGpuE2ETests
             Assert.True(softwareTarget.TryReadPixels(softwarePixels, TargetSize * 4));
             AssertPixelsClose(softwarePixels, gpuPixels);
 
-            RhiTextureHandle external = rhi.CreateTexture(new RhiTextureDesc(TargetSize, TargetSize,
-                RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc));
+            RHITextureHandle external = rhi.CreateTexture(new RHITextureDesc(TargetSize, TargetSize,
+                RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource | RHITextureUsage.CopySrc));
             using (GpuDrawingTarget wrapped = gpu.WrapTexture(external, TargetSize, TargetSize))
             {
                 rhi.BeginFrame();
@@ -307,7 +307,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             rhi.BeginFrame();
@@ -342,7 +342,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             rhi.BeginFrame();
@@ -384,7 +384,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             rhi.BeginFrame();
@@ -424,7 +424,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             DrawingGradientStop[] stops = [new(0, DrawingColor.Red), new(1, DrawingColor.Blue)];
@@ -472,7 +472,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             byte[] bluePixels = [0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255];
@@ -510,7 +510,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             using GpuDrawingTarget mask = (GpuDrawingTarget)gpu.CreateTarget(4, 4, DrawingPixelFormat.A8Unorm);
@@ -557,7 +557,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             RasterAtlasGlyphFace face = new();
@@ -630,7 +630,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             WhitespaceAtlasGlyphFace face = new();
@@ -697,7 +697,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             MissedMsdfFontFace face = new();
@@ -789,7 +789,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             VariableOutlineGlyphFace face = new();
@@ -825,7 +825,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             StaleGutterGlyphFace face = new();
@@ -874,7 +874,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             LargeCoverageAtlasFace face = new();
@@ -913,7 +913,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             using GpuDrawingTarget externalTarget = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
@@ -926,7 +926,7 @@ public sealed class DrawingGpuE2ETests
                 new DrawingPositionedGlyph(4, Vector2.Zero, default)
             ];
             DrawingGlyphRun externalRun = new(face, 8, externalGlyphs);
-            IRhiCommandList externalCommands = rhi.AcquireCommandList(RhiQueueType.Graphics);
+            IRHICommandList externalCommands = rhi.AcquireCommandList(RHIQueueType.Graphics);
 
             rhi.BeginFrame();
             using (GpuDrawingCanvas canvas = gpu.BeginDraw(externalTarget, externalCommands))
@@ -986,7 +986,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             rhi.BeginFrame();
@@ -1025,7 +1025,7 @@ public sealed class DrawingGpuE2ETests
         string cache = CreateShaderCacheDirectory();
         try
         {
-            using D3D12RhiDevice rhi = CreateWarpDevice();
+            using D3D12RHIDevice rhi = CreateWarpDevice();
             using GpuDrawingDevice gpu = new(rhi, new DxcShaderCompiler(cacheDirectory: cache));
             using GpuDrawingTarget target = (GpuDrawingTarget)gpu.CreateTarget(TargetSize, TargetSize);
             rhi.BeginFrame();
@@ -1107,11 +1107,11 @@ public sealed class DrawingGpuE2ETests
         return $"{pixels[offset]},{pixels[offset + 1]},{pixels[offset + 2]},{pixels[offset + 3]}";
     }
 
-    private static D3D12RhiDevice CreateWarpDevice() => new(new D3D12RhiOptions
+    private static D3D12RHIDevice CreateWarpDevice() => new(new D3D12RHIOptions
     {
         InitialWidth = TargetSize,
         InitialHeight = TargetSize,
-        AdapterPreference = RhiAdapterPreference.Software
+        AdapterPreference = RHIAdapterPreference.Software
     });
 
     private static string CreateShaderCacheDirectory()

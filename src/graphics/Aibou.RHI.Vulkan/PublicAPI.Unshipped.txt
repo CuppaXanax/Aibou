@@ -1,0 +1,166 @@
+﻿#nullable enable
+Aibou.RHI.Vulkan.SpirvDxcShaderCompiler
+Aibou.RHI.Vulkan.SpirvDxcShaderCompiler.Compile(Aibou.RHI.ShaderCompileRequest! request) -> Aibou.RHI.ShaderCompileResult!
+Aibou.RHI.Vulkan.SpirvDxcShaderCompiler.SpirvDxcShaderCompiler(string? dxcPath = null, string? cacheDirectory = null, string! shaderModel = "6_6") -> void
+Aibou.RHI.Vulkan.VulkanHlslGraphEmitter
+Aibou.RHI.Vulkan.VulkanHlslGraphEmitter.VulkanHlslGraphEmitter() -> void
+override Aibou.RHI.Vulkan.VulkanHlslGraphEmitter.Begin(System.Text.StringBuilder! sb, Aibou.RHI.Shaders.Graph.ShaderGraph! graph, bool retro) -> void
+override Aibou.RHI.Vulkan.VulkanHlslGraphEmitter.BeginLighting(System.Text.StringBuilder! sb) -> void
+override Aibou.RHI.Vulkan.VulkanHlslGraphEmitter.EndLighting(System.Text.StringBuilder! sb) -> void
+override Aibou.RHI.Vulkan.VulkanHlslGraphEmitter.Language.get -> Aibou.RHI.Shaders.Graph.ShaderTargetLanguage
+override Aibou.RHI.Vulkan.VulkanHlslGraphEmitter.Lighting(System.Text.StringBuilder! sb, in Aibou.RHI.Shaders.Graph.ShaderNode node, string?[]! names) -> void
+Aibou.RHI.Vulkan.VulkanBindingAbi
+static Aibou.RHI.Vulkan.VulkanBindingAbi.AlignDynamicOffset(ulong cursor, ulong minimumOffsetAlignment) -> ulong
+const Aibou.RHI.Vulkan.VulkanBindingAbi.BindlessSampledImageSet = 1 -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.BindlessFloatTextureBinding = 0 -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.BindlessStructuredBufferBinding = 2 -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.BindlessUintTextureBinding = 1 -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.BindlessUavBinding = 0 -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.BindlessUavSet = 2 -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.ConstantBufferBindingBase = 0 -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.ExplicitSet = 0 -> uint
+static Aibou.RHI.Vulkan.VulkanBindingAbi.GetDescriptorBinding(char registerClass, uint registerIndex) -> uint
+static Aibou.RHI.Vulkan.VulkanBindingAbi.GetDescriptorSet(uint registerSpace) -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.MaxBindlessDescriptors = 4096 -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.RootConstantsBinding = 0 -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.RootConstantsSizeBytes = 160 -> int
+const Aibou.RHI.Vulkan.VulkanBindingAbi.SamplerBindingBase = 48 -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.ShaderResourceBindingBase = 16 -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.UnorderedAccessBindingBase = 32 -> uint
+Aibou.RHI.Vulkan.VulkanCommandList
+Aibou.RHI.Vulkan.VulkanCommandList.BeginProfileScope(string! name) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.BarrierBufferForHostRead(Aibou.RHI.RHIBufferHandle handle) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.ClearDepthStencil(Aibou.RHI.RHITextureHandle target, float depth = 1, byte stencil = 0) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.ClearRenderTarget(Aibou.RHI.RHITextureHandle target, Aibou.Core.Math.Color4 color) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.CopyBuffer(Aibou.RHI.RHIBufferHandle dst, ulong dstOffset, Aibou.RHI.RHIBufferHandle src, ulong srcOffset, ulong sizeBytes) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.CopyTexture(Aibou.RHI.RHITextureHandle dst, Aibou.RHI.RHITextureHandle src) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.ResolveTexture(Aibou.RHI.RHITextureHandle dst, Aibou.RHI.RHITextureHandle src) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.CopyTextureRegion(Aibou.RHI.RHITextureHandle dst, uint dstX, uint dstY, Aibou.RHI.RHITextureHandle src, uint srcX, uint srcY, uint width, uint height) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.DispatchIndirect(Aibou.RHI.RHIBufferHandle argsBuffer, uint argsOffsetBytes = 0) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.DispatchMesh(uint groupCountX, uint groupCountY, uint groupCountZ) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.Dispose() -> void
+Aibou.RHI.Vulkan.VulkanCommandList.DrawIndexedIndirect(Aibou.RHI.RHIBufferHandle argsBuffer, uint maxCommandCount, uint argsOffsetBytes = 0) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.DrawIndexedInstanced(uint indexCount, uint instanceCount = 1, uint startIndex = 0, int baseVertex = 0, uint startInstance = 0) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.DrawIndirect(Aibou.RHI.RHIBufferHandle argsBuffer, uint maxCommandCount = 1, uint argsOffsetBytes = 0) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.DrawInstanced(uint vertexCount, uint instanceCount = 1, uint startVertex = 0, uint startInstance = 0) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.EndProfileScope() -> void
+Aibou.RHI.Vulkan.VulkanCommandList.QueueType.get -> Aibou.RHI.RHIQueueType
+Aibou.RHI.Vulkan.VulkanCommandList.ResourceBarrier(System.ReadOnlySpan<Aibou.RHI.RHIResourceBarrier> barriers) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetBlendConstant(Aibou.Core.Math.Color4 factor) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetConstantBuffer(uint rootSlot, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetIndexBuffer(Aibou.RHI.RHIBufferHandle buffer, Aibou.RHI.RHIFormat format = Aibou.RHI.RHIFormat.R32_UInt, uint offsetBytes = 0) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetPipeline(Aibou.RHI.RHIPipelineHandle pipeline) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetRenderTargets(System.ReadOnlySpan<Aibou.RHI.RHITextureHandle> colorTargets, Aibou.RHI.RHITextureHandle depthTarget = default(Aibou.RHI.RHITextureHandle)) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetRootConstants(uint rootSlot, System.ReadOnlySpan<uint> values) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetScissor(in Aibou.RHI.RHIScissorRect scissor) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetShaderBuffer(uint group, uint binding, Aibou.RHI.RHIBindingKind kind, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetShaderConstants(uint group, uint binding, System.ReadOnlySpan<uint> values) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetShaderResourceBuffer(uint rootSlot, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetShaderSampler(uint group, uint binding, Aibou.RHI.RHIBindingSamplerType sampler) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetShaderTexture(uint group, uint binding, Aibou.RHI.RHITextureHandle texture, bool writable = false) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetStencilReference(uint reference) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetTexture(uint slot, Aibou.RHI.RHITextureHandle texture) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetUnorderedAccessBuffer(uint rootSlot, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetVertexBuffer(uint slot, Aibou.RHI.RHIBufferHandle buffer, uint strideBytes, uint offsetBytes = 0) -> void
+Aibou.RHI.Vulkan.VulkanCommandList.SetViewport(in Aibou.RHI.RHIViewport viewport) -> void
+Aibou.RHI.Vulkan.VulkanHostExtensions
+static Aibou.RHI.Vulkan.VulkanHostExtensions.UseVulkanRHI(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.RHI.Vulkan.VulkanRHIOptions!>? configure = null) -> Aibou.Core.Hosting.AibouHostBuilder!
+static Aibou.RHI.Vulkan.VulkanHostExtensions.UseVulkanRHI(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.RHI.Vulkan.VulkanRHIOptions!, Aibou.Core.Hosting.IAibouServiceProvider!>? configure) -> Aibou.Core.Hosting.AibouHostBuilder!
+Aibou.RHI.Vulkan.VulkanRHIDevice
+Aibou.RHI.Vulkan.VulkanRHIDevice.AcquireCommandList(Aibou.RHI.RHIQueueType queueType = Aibou.RHI.RHIQueueType.Graphics) -> Aibou.RHI.IRHICommandList!
+Aibou.RHI.Vulkan.VulkanRHIDevice.BackBufferFormat.get -> Aibou.RHI.RHIFormat
+Aibou.RHI.Vulkan.VulkanRHIDevice.ActualDisplayOutputMode.get -> Aibou.RHI.RHIDisplayOutputMode
+Aibou.RHI.Vulkan.VulkanRHIDevice.DisplayOutputCapabilities.get -> Aibou.RHI.RHIDisplayOutputCapabilities!
+Aibou.RHI.Vulkan.VulkanRHIDevice.BackendName.get -> string!
+Aibou.RHI.Vulkan.VulkanRHIDevice.BeginFrame() -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.Capabilities.get -> Aibou.RHI.RHIDeviceCapabilities
+Aibou.RHI.Vulkan.VulkanRHIDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height, Aibou.RHI.RHIDisplayOutputMode requestedOutputMode) -> Aibou.RHI.RHIDisplayOutputMode
+Aibou.RHI.Vulkan.VulkanRHIDevice.CreateBuffer(in Aibou.RHI.RHIBufferDesc desc) -> Aibou.RHI.RHIBufferHandle
+Aibou.RHI.Vulkan.VulkanRHIDevice.CreateComputePipeline(Aibou.RHI.RHIComputePipelineDesc! desc) -> Aibou.RHI.RHIPipelineHandle
+Aibou.RHI.Vulkan.VulkanRHIDevice.CreateGraphicsPipeline(Aibou.RHI.RHIGraphicsPipelineDesc! desc) -> Aibou.RHI.RHIPipelineHandle
+Aibou.RHI.Vulkan.VulkanRHIDevice.CreateMeshPipeline(Aibou.RHI.RHIMeshPipelineDesc! desc) -> Aibou.RHI.RHIPipelineHandle
+Aibou.RHI.Vulkan.VulkanRHIDevice.CreateTexture(in Aibou.RHI.RHITextureDesc desc) -> Aibou.RHI.RHITextureHandle
+Aibou.RHI.Vulkan.VulkanRHIDevice.CreateTextureView(Aibou.RHI.RHITextureHandle texture, uint mipLevel = 0, uint firstArraySlice = 0, uint arraySize = 1) -> Aibou.RHI.Vulkan.VulkanTextureViewHandle
+Aibou.RHI.Vulkan.VulkanRHIDevice.CurrentFrameIndex.get -> ulong
+Aibou.RHI.Vulkan.VulkanRHIDevice.DestroyBuffer(Aibou.RHI.RHIBufferHandle handle) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.DestroyPipeline(Aibou.RHI.RHIPipelineHandle handle) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.DestroyTexture(Aibou.RHI.RHITextureHandle handle) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.DestroyTextureView(Aibou.RHI.Vulkan.VulkanTextureViewHandle handle) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.Dispose() -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.EndFrame() -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.FrameLatency.get -> int
+Aibou.RHI.Vulkan.VulkanRHIDevice.FlushTextureUploads() -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.GetBackBufferTexture() -> Aibou.RHI.RHITextureHandle
+Aibou.RHI.Vulkan.VulkanRHIDevice.GetBindlessIndex(Aibou.RHI.RHIBufferHandle handle) -> Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.Vulkan.VulkanRHIDevice.GetBindlessIndex(Aibou.RHI.RHITextureHandle handle) -> Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.Vulkan.VulkanRHIDevice.GetBindlessIndex(Aibou.RHI.Vulkan.VulkanTextureViewHandle handle) -> Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.Vulkan.VulkanRHIDevice.GetBindlessUavIndex(Aibou.RHI.RHITextureHandle handle) -> Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.Vulkan.VulkanRHIDevice.GetLastGpuPassTimings() -> System.ReadOnlySpan<Aibou.RHI.GpuPassTiming>
+Aibou.RHI.Vulkan.VulkanRHIDevice.SupportsTimestamps(Aibou.RHI.RHIQueueType queueType) -> bool
+Aibou.RHI.Vulkan.VulkanRHIDevice.HasSwapChain.get -> bool
+Aibou.RHI.Vulkan.VulkanRHIDevice.LastFrameFenceWaitMs.get -> double
+Aibou.RHI.Vulkan.VulkanRHIDevice.LastFrameUploadBytes.get -> ulong
+Aibou.RHI.Vulkan.VulkanRHIDevice.AsyncComputeSubmissionsLastFrame.get -> int
+Aibou.RHI.Vulkan.VulkanRHIDevice.LastGpuFrameTimeMs.get -> double
+Aibou.RHI.Vulkan.VulkanRHIDevice.PendingDeferredReleases.get -> int
+Aibou.RHI.Vulkan.VulkanRHIDevice.Present(bool vsync = true) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.ResizeSwapChain(uint width, uint height) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.Submit(Aibou.RHI.IRHICommandList! commandList) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.TryReadbackRgba16Float(Aibou.RHI.RHITextureHandle texture, System.Span<System.Half> destinationRgba, out uint width, out uint height) -> bool
+Aibou.RHI.Vulkan.VulkanRHIDevice.TryReadbackTexture2D(Aibou.RHI.RHITextureHandle texture, System.Span<byte> destinationRgba, out uint width, out uint height) -> bool
+Aibou.RHI.Vulkan.VulkanRHIDevice.TryReadbackBuffer(Aibou.RHI.RHIBufferHandle buffer, System.Span<byte> destination, ulong sourceOffsetBytes = 0) -> bool
+Aibou.RHI.Vulkan.VulkanRHIDevice.TryCopyReadbackBuffer(Aibou.RHI.RHIBufferHandle handle, System.Span<byte> destination, ulong sourceOffsetBytes = 0) -> bool
+Aibou.RHI.Vulkan.VulkanRHIDevice.UploadBufferData<T>(Aibou.RHI.RHIBufferHandle handle, System.ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.UploadTexture2D(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.UploadTextureMip(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.UploadTextureRegion2D(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.VulkanRHIDevice(Aibou.RHI.Vulkan.VulkanRHIOptions! options, Aibou.Core.Memory.MemoryBudgetTracker? budgets = null) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.WaitIdle() -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.ValidationErrorCount.get -> int
+Aibou.RHI.Vulkan.VulkanRHIDevice.ValidationMessages.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Aibou.RHI.Vulkan.VulkanRHIDevice.SupportsDynamicRendering.get -> bool
+Aibou.RHI.Vulkan.VulkanRHIDevice.SupportsSynchronization2.get -> bool
+Aibou.RHI.Vulkan.VulkanRHIDevice.SupportsDescriptorIndexing.get -> bool
+Aibou.RHI.Vulkan.VulkanRHIOptions
+Aibou.RHI.Vulkan.VulkanRHIOptions.AdapterPreference.get -> Aibou.RHI.RHIAdapterPreference
+Aibou.RHI.Vulkan.VulkanRHIOptions.AdapterPreference.set -> void
+Aibou.RHI.Vulkan.VulkanRHIOptions.MaxMemoryBlocks.get -> uint
+Aibou.RHI.Vulkan.VulkanRHIOptions.MaxMemoryBlocks.set -> void
+Aibou.RHI.Vulkan.VulkanRHIOptions.MemoryBlockBytes.get -> ulong
+Aibou.RHI.Vulkan.VulkanRHIOptions.MemoryBlockBytes.set -> void
+Aibou.RHI.Vulkan.VulkanRHIOptions.AdditionalInstanceExtensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Aibou.RHI.Vulkan.VulkanRHIOptions.AdditionalInstanceExtensions.set -> void
+Aibou.RHI.Vulkan.VulkanRHIOptions.EnableValidation.get -> bool
+Aibou.RHI.Vulkan.VulkanRHIOptions.EnableValidation.set -> void
+Aibou.RHI.Vulkan.VulkanRHIOptions.InitialHeight.get -> uint
+Aibou.RHI.Vulkan.VulkanRHIOptions.InitialHeight.set -> void
+Aibou.RHI.Vulkan.VulkanRHIOptions.InitialWidth.get -> uint
+Aibou.RHI.Vulkan.VulkanRHIOptions.InitialWidth.set -> void
+Aibou.RHI.Vulkan.VulkanRHIOptions.RequireValidation.get -> bool
+Aibou.RHI.Vulkan.VulkanRHIOptions.RequireValidation.set -> void
+Aibou.RHI.Vulkan.VulkanRHIOptions.RootConstantRingBytes.get -> int
+Aibou.RHI.Vulkan.VulkanRHIOptions.RootConstantRingBytes.set -> void
+Aibou.RHI.Vulkan.VulkanRHIOptions.ShaderCompiler.get -> Aibou.RHI.IShaderCompiler?
+Aibou.RHI.Vulkan.VulkanRHIOptions.ShaderCompiler.set -> void
+Aibou.RHI.Vulkan.VulkanRHIOptions.SurfaceFactory.get -> System.Func<nint, nint>?
+Aibou.RHI.Vulkan.VulkanRHIOptions.SurfaceFactory.set -> void
+Aibou.RHI.Vulkan.VulkanRHIOptions.VulkanRHIOptions() -> void
+Aibou.RHI.Vulkan.VulkanTextureViewHandle
+Aibou.RHI.Vulkan.VulkanTextureViewHandle.IsValid.get -> bool
+Aibou.RHI.Vulkan.VulkanTextureViewHandle.Value.get -> uint
+Aibou.RHI.Vulkan.VulkanTextureViewHandle.Value.init -> void
+static Aibou.RHI.Vulkan.VulkanTextureViewHandle.Invalid.get -> Aibou.RHI.Vulkan.VulkanTextureViewHandle
+Aibou.RHI.Vulkan.VulkanTextureViewHandle.VulkanTextureViewHandle() -> void
+Aibou.RHI.Vulkan.VulkanTextureViewHandle.VulkanTextureViewHandle(uint Value) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.UploadCompressedTextureMip(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> blocks, uint width, uint height, uint mipLevel) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.CreateBottomLevelAS(Aibou.RHI.RHIBufferHandle vertexBuffer, uint vertexCount, uint vertexStride, Aibou.RHI.RHIBufferHandle indexBuffer, uint indexCount) -> Aibou.RHI.RHIAccelerationStructureHandle
+Aibou.RHI.Vulkan.VulkanRHIDevice.CreateTopLevelAS(uint maxInstances) -> Aibou.RHI.RHIAccelerationStructureHandle
+Aibou.RHI.Vulkan.VulkanRHIDevice.DestroyAccelerationStructure(Aibou.RHI.RHIAccelerationStructureHandle handle) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.GetAccelerationStructureSrvIndex(Aibou.RHI.RHIAccelerationStructureHandle handle) -> uint
+Aibou.RHI.Vulkan.VulkanRHIDevice.RefitBottomLevelAS(Aibou.RHI.IRHICommandList! commandList, Aibou.RHI.RHIAccelerationStructureHandle blas, Aibou.RHI.RHIBufferHandle vertexBuffer, uint vertexCount, uint vertexStride) -> void
+Aibou.RHI.Vulkan.VulkanRHIDevice.UpdateTopLevelAS(Aibou.RHI.IRHICommandList! commandList, Aibou.RHI.RHIAccelerationStructureHandle tlas, System.ReadOnlySpan<Aibou.RHI.RHIRayTracingInstance> instances) -> void
+const Aibou.RHI.Vulkan.VulkanBindingAbi.BindlessAccelerationStructureBinding = 3 -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.RayTracingDescriptorCount = 16 -> uint
+const Aibou.RHI.Vulkan.VulkanBindingAbi.Version = 3 -> int

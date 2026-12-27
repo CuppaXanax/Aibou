@@ -1,5 +1,5 @@
 using System.Collections.ObjectModel;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Generated;
 using Aibou.Shaders.Contracts;

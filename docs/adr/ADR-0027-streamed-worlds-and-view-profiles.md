@@ -48,7 +48,7 @@ Names omit `Aibou.`. Arrows point from consumer to dependency.
 | `Levels` → World, Content, Core | Existing prefabs and streaming; consume cooked cells and layer selections |
 | `Levels.Rendering` → Levels, World.Rendering; `Levels.Physics` → Levels, Physics | Existing bridges for visual and collision activation |
 | Geospatial import → Content, Core math; terrain and foliage adapters → Levels, Rendering | Proposed optional GIS tiles, terrain LOD, vegetation placement and wind, below gameplay |
-| `Rendering` → Rhi, Shaders, Content, Surfaces | Existing material and post-process infrastructure; no separate post-processing assembly |
+| `Rendering` → RHI, Shaders, Content, Surfaces | Existing material and post-process infrastructure; no separate post-processing assembly |
 | View host → Rendering, selected residency sources and Input | Proposed camera, split-screen, portal or stereo requests; not another simulation driver |
 
 The material pitch **amends [ADR-0008](ADR-0008-unified-pbr-and-npr-rendering.md)**.

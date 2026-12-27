@@ -214,7 +214,7 @@ public sealed class CoreTests
     }
 
     [Fact]
-    public void MemoryBudgetTracker_AcceptsGpuHardLimitsForReservationBasedRhis()
+    public void MemoryBudgetTracker_AcceptsGpuHardLimitsForReservationBasedRHIs()
     {
         var tracker = new MemoryBudgetTracker();
 

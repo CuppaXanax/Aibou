@@ -3,8 +3,8 @@ using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Core.Memory;
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -79,7 +79,7 @@ public sealed class GpuResourceUploaderFailureTests
         var uploader = new GpuResourceUploader(device, content);
         uploader.Initialize();
         var handle = new AssetHandle<AibouTexture>(7);
-        RhiTextureHandle oldHandle = uploader.EnsureTextureUploaded(handle, generateMips: false);
+        RHITextureHandle oldHandle = uploader.EnsureTextureUploaded(handle, generateMips: false);
         long originalBytes = uploader.ResidentBytes;
         long originalResources = uploader.ResidentResources;
 
@@ -87,7 +87,7 @@ public sealed class GpuResourceUploaderFailureTests
         bridge.FailTextureDestroyHandles.Add(oldHandle.Value);
         Assert.Throws<AggregateException>(() => uploader.EnsureTextureUploaded(handle, generateMips: false));
 
-        Assert.True(uploader.TryGetTextureHandle((handle.Id, false, content.Texture!.IsSrgb), out RhiTextureHandle replacement));
+        Assert.True(uploader.TryGetTextureHandle((handle.Id, false, content.Texture!.IsSrgb), out RHITextureHandle replacement));
         Assert.NotEqual(oldHandle, replacement);
         Assert.Equal(originalBytes + 16, uploader.ResidentBytes);
         Assert.Equal(originalResources + 1, uploader.ResidentResources);
@@ -124,7 +124,7 @@ public sealed class GpuResourceUploaderFailureTests
         budgets.SetPolicy(MemoryDomain.GpuResident, new MemoryBudgetPolicy(0, 1024));
         budgets.SetPolicy(MemoryDomain.GpuUpload, new MemoryBudgetPolicy(0, 2 * 1024 * 1024 + 256));
         var bridge = new FailingBridge();
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 1,
             InitialHeight = 1,
@@ -136,25 +136,25 @@ public sealed class GpuResourceUploaderFailureTests
 
         bridge.BufferCreatesUntilFailure = 1;
         Assert.Throws<InvalidOperationException>(() =>
-            device.CreateBuffer(new RhiBufferDesc(128, RhiBufferUsage.Vertex)));
+            device.CreateBuffer(new RHIBufferDesc(128, RHIBufferUsage.Vertex)));
         Assert.Equal(before.CurrentBytes, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
 
-        RhiBufferHandle handle = device.CreateBuffer(new RhiBufferDesc(128, RhiBufferUsage.Vertex));
+        RHIBufferHandle handle = device.CreateBuffer(new RHIBufferDesc(128, RHIBufferUsage.Vertex));
         Assert.Equal(before.CurrentBytes + 256, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
         int attemptsBeforeLimit = bridge.BufferCreateAttempts;
         Assert.Throws<InvalidOperationException>(() =>
-            device.CreateBuffer(new RhiBufferDesc(1024, RhiBufferUsage.Vertex)));
+            device.CreateBuffer(new RHIBufferDesc(1024, RHIBufferUsage.Vertex)));
         Assert.Equal(attemptsBeforeLimit, bridge.BufferCreateAttempts);
         device.DestroyBuffer(handle);
         Assert.Equal(before.CurrentBytes, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
 
-        RhiBufferHandle upload = device.CreateBuffer(new RhiBufferDesc(128, RhiBufferUsage.CopyDst, RhiHeapType.Upload));
+        RHIBufferHandle upload = device.CreateBuffer(new RHIBufferDesc(128, RHIBufferUsage.CopyDst, RHIHeapType.Upload));
         Assert.Equal(2 * 1024 * 1024 + 256, budgets.GetStats(MemoryDomain.GpuUpload).CurrentBytes);
         device.DestroyBuffer(upload);
         Assert.Equal(2 * 1024 * 1024, budgets.GetStats(MemoryDomain.GpuUpload).CurrentBytes);
 
-        RhiTextureHandle texture = device.CreateTexture(new RhiTextureDesc(
-            2, 2, RhiFormat.R8_UNorm, RhiTextureUsage.ShaderResource, MipLevels: 2));
+        RHITextureHandle texture = device.CreateTexture(new RHITextureDesc(
+            2, 2, RHIFormat.R8_UNorm, RHITextureUsage.ShaderResource, MipLevels: 2));
         Assert.Equal(before.CurrentBytes + 5, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
         device.DestroyTexture(texture);
         Assert.Equal(before.CurrentBytes, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
@@ -167,11 +167,11 @@ public sealed class GpuResourceUploaderFailureTests
         budgets.SetPolicy(MemoryDomain.GpuResident, new MemoryBudgetPolicy(0, 64));
         Assert.Throws<InvalidOperationException>(() =>
         {
-            using var rejected = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() }, budgets);
+            using var rejected = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() }, budgets);
         });
         Assert.Equal(0, budgets.GetStats(MemoryDomain.GpuUpload).CurrentBytes);
 
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge(), InitialWidth = 2, InitialHeight = 2 }, budgets);
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge(), InitialWidth = 2, InitialHeight = 2 }, budgets);
         device.ResizeSwapChain(4, 4);
         Assert.Equal(64, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
         Assert.Throws<InvalidOperationException>(() => device.ResizeSwapChain(5, 4));
@@ -180,7 +180,7 @@ public sealed class GpuResourceUploaderFailureTests
         Assert.Equal(4, budgets.GetStats(MemoryDomain.GpuResident).CurrentBytes);
     }
 
-    private static WebGpuRhiDevice CreateDevice(FailingBridge bridge) => new(new WebGpuRhiOptions
+    private static WebGpuRHIDevice CreateDevice(FailingBridge bridge) => new(new WebGpuRHIOptions
     {
         InitialWidth = 32,
         InitialHeight = 32,
@@ -304,9 +304,9 @@ public sealed class GpuResourceUploaderFailureTests
         internal Dictionary<uint, int> TextureDestroyAttempts { get; } = [];
         public string AdapterName => _inner.AdapterName;
         public bool IsSoftwareAdapter => _inner.IsSoftwareAdapter;
-        public RhiFormat PreferredCanvasFormat => _inner.PreferredCanvasFormat;
+        public RHIFormat PreferredCanvasFormat => _inner.PreferredCanvasFormat;
 
-        public void CreateBuffer(uint handle, in RhiBufferDesc desc)
+        public void CreateBuffer(uint handle, in RHIBufferDesc desc)
         {
             BufferCreateAttempts++;
             if (BufferCreatesUntilFailure > 0 && --BufferCreatesUntilFailure == 0)
@@ -329,7 +329,7 @@ public sealed class GpuResourceUploaderFailureTests
         }
 
         public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes) => _inner.WriteBuffer(handle, data, dstOffsetBytes);
-        public void CreateTexture(uint handle, in RhiTextureDesc desc) => _inner.CreateTexture(handle, in desc);
+        public void CreateTexture(uint handle, in RHITextureDesc desc) => _inner.CreateTexture(handle, in desc);
 
         public void DestroyTexture(uint handle)
         {
@@ -347,8 +347,8 @@ public sealed class GpuResourceUploaderFailureTests
             _inner.WriteTextureRegion2D(handle, rgbaPixels, x, y, width, height, sourceRowStrideBytes);
         public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) =>
             _inner.WriteTextureMip(handle, rgbaPixels, width, height, mipLevel);
-        public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc) => _inner.CreateGraphicsPipeline(handle, desc);
-        public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc) => _inner.CreateComputePipeline(handle, desc);
+        public void CreateGraphicsPipeline(uint handle, RHIGraphicsPipelineDesc desc) => _inner.CreateGraphicsPipeline(handle, desc);
+        public void CreateComputePipeline(uint handle, RHIComputePipelineDesc desc) => _inner.CreateComputePipeline(handle, desc);
         public void DestroyPipeline(uint handle) => _inner.DestroyPipeline(handle);
         public void ConfigureSurface(string canvasId, uint width, uint height) => _inner.ConfigureSurface(canvasId, width, height);
         public void BeginFrame() => _inner.BeginFrame();

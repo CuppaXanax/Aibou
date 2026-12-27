@@ -119,6 +119,6 @@ public sealed partial class TestCategoryGuardrailTests
     [GeneratedRegex(@"\[\s*(Fact|Theory)\b", RegexOptions.CultureInvariant)]
     private static partial Regex TestMethodPattern();
 
-    [GeneratedRegex(@"\b(D3D12RhiDevice|VulkanRhiDevice)\b(?!\.GetOutputModePreference\b)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(D3D12RHIDevice|VulkanRHIDevice)\b(?!\.GetOutputModePreference\b)", RegexOptions.CultureInvariant)]
     private static partial Regex GpuDevicePattern();
 }

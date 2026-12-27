@@ -14,9 +14,9 @@ using Aibou.Platform.Windows;
 using Aibou.Plugin.Jolt;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Surfaces;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
@@ -68,13 +68,13 @@ static class Program
             ShadowDistance = 64
         };
         var avatars = new Avatars();
-        using var host = builder.UseD3D12Rhi(o =>
+        using var host = builder.UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
                 if (args.Contains("--software"))
                 {
-                    o.AdapterPreference = RhiAdapterPreference.Software;
+                    o.AdapterPreference = RHIAdapterPreference.Software;
                 }
             })
             .UseXAudio2(48)
@@ -82,14 +82,14 @@ static class Program
             .AddContentSystem(o => o.ContentRoot = Avatars.AssetRoot)
             .AddSingleton<IDeformationProvider>(avatars)
             .AddSingleton(options)
-            .AddSingleton(sp => new Presentation(sp.GetRequiredService<IRhiDevice>()))
+            .AddSingleton(sp => new Presentation(sp.GetRequiredService<IRHIDevice>()))
             .AddSubsystem(sp => new RendererSubsystem(options, sp.GetRequiredService<Presentation>(),
                 sp.GetService<IShaderCompiler>(), sp.GetService<IContentManager>(), sp.GetService<IDeformationProvider>(),
                 graphEmitter: sp.GetService<IShaderGraphEmitter>()))
             .AddUiOverlay().Build();
         host.Start();
         var services = host.Services;
-        var rhi = services.GetRequiredService<IRhiDevice>();
+        var rhi = services.GetRequiredService<IRHIDevice>();
         var renderer = services.GetRequiredService<RendererSubsystem>();
         var presentation = services.GetRequiredService<Presentation>();
         var platform = services.GetService<IPlatformSubsystem>();
@@ -191,7 +191,7 @@ static class Program
                 last = now;
                 if (platform.Window.TryConsumeResize(out uint w, out uint h) && w > 0 && h > 0)
                 {
-                    renderer.Resize(w, h); // Renderer also calls IRhiDevice.ResizeSwapChain, once.
+                    renderer.Resize(w, h); // Renderer also calls IRHIDevice.ResizeSwapChain, once.
                 }
 
                 if (platform.Input.WasKeyPressed(KeyCode.F4) && platform.Window.HasFocus)

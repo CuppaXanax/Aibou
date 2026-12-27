@@ -8,8 +8,8 @@ using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Dynamic;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using RendererShowcase;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
@@ -50,7 +50,7 @@ if (windowed)
     });
 }
 var rig = new Firefly();
-using var host = builder.UseD3D12Rhi(o =>
+using var host = builder.UseD3D12RHI(o =>
     {
         o.InitialWidth = width;
         o.InitialHeight = height;
@@ -84,7 +84,7 @@ using var host = builder.UseD3D12Rhi(o =>
     }).Build();
 host.Start();
 var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-var device = host.Services.GetRequiredService<IRhiDevice>();
+var device = host.Services.GetRequiredService<IRHIDevice>();
 var content = host.Services.GetRequiredService<ContentManager>();
 var scene = renderer.Scene;
 scene.Camera = CameraState.CreateDefault(width, height);

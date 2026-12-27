@@ -1,5 +1,5 @@
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -62,7 +62,7 @@ internal sealed class RendererPassPlan
         RendererOptions options,
         RendererShaderTier tier,
         bool compilerAvailable,
-        RhiShaderTarget target)
+        RHIShaderTarget target)
     {
         if (!options.UseDefault3DPasses)
         {
@@ -193,9 +193,9 @@ internal sealed class RendererPassPlan
         List<RendererShaderPassRequirement> passes =
         [
             new(ShaderPassId.ForwardMain, options.Strategy == RenderStrategy.Deferred
-                ? PipelineVariantCache.TargetLayoutGBuffer : PipelineVariantCache.TargetLayoutForwardMain, RhiBlendMode.Opaque),
-            new(ShaderPassId.Transparent, PipelineVariantCache.TargetLayoutTransparent, RhiBlendMode.AlphaBlend),
-            new(ShaderPassId.Transparent, PipelineVariantCache.TargetLayoutTransparent, RhiBlendMode.Additive),
+                ? PipelineVariantCache.TargetLayoutGBuffer : PipelineVariantCache.TargetLayoutForwardMain, RHIBlendMode.Opaque),
+            new(ShaderPassId.Transparent, PipelineVariantCache.TargetLayoutTransparent, RHIBlendMode.AlphaBlend),
+            new(ShaderPassId.Transparent, PipelineVariantCache.TargetLayoutTransparent, RHIBlendMode.Additive),
             new(ShaderPassId.ShadowCaster, PipelineVariantCache.TargetLayoutShadowCaster)
         ];
         if (options.MsaaSampleCount == 1)
@@ -212,7 +212,7 @@ internal sealed class RendererPassPlan
         }
         if (tier.MeshShaders && tier.ShaderModel66 && options.MsaaSampleCount == 1)
         {
-            passes.Add(new(ShaderPassId.MeshletForward, PipelineVariantCache.TargetLayoutForwardMain, RhiBlendMode.Opaque));
+            passes.Add(new(ShaderPassId.MeshletForward, PipelineVariantCache.TargetLayoutForwardMain, RHIBlendMode.Opaque));
         }
 
         return new(flags, Array.AsReadOnly(passes.ToArray()));

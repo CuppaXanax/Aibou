@@ -1,6 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -28,19 +28,19 @@ internal sealed class GpuRadianceCacheResources : IDisposable
 
     private static readonly Vector4[] ZeroSnapshotData = new Vector4[TextureWidth * TextureHeight];
 
-    private readonly IRhiDevice _device;
-    private readonly RhiTextureHandle[] _snapshots = new RhiTextureHandle[SnapshotBufferCount];
-    private readonly RhiResourceState[] _snapshotStates = new RhiResourceState[SnapshotBufferCount];
-    private RhiTextureHandle _staging;
-    private RhiResourceState _stagingState;
-    private RhiBufferHandle _claims;
-    private RhiResourceState _claimsState;
+    private readonly IRHIDevice _device;
+    private readonly RHITextureHandle[] _snapshots = new RHITextureHandle[SnapshotBufferCount];
+    private readonly RHIResourceState[] _snapshotStates = new RHIResourceState[SnapshotBufferCount];
+    private RHITextureHandle _staging;
+    private RHIResourceState _stagingState;
+    private RHIBufferHandle _claims;
+    private RHIResourceState _claimsState;
     private uint _readIndex;
     private bool _hasValidSnapshot;
     private bool _claimsInitialized;
     private bool _needsClear;
 
-    internal GpuRadianceCacheResources(IRhiDevice device)
+    internal GpuRadianceCacheResources(IRHIDevice device)
     {
         _device = device;
     }
@@ -70,7 +70,7 @@ internal sealed class GpuRadianceCacheResources : IDisposable
     internal uint StagingSrvIndex =>
         IsAllocated ? _device.GetBindlessIndex(_staging).Index : InvalidDescriptorIndex;
 
-    internal RhiBufferHandle ClaimsBuffer => _claims;
+    internal RHIBufferHandle ClaimsBuffer => _claims;
 
     internal ulong ResidentBytes => IsAllocated ? TotalSizeBytes : 0UL;
 
@@ -83,39 +83,39 @@ internal sealed class GpuRadianceCacheResources : IDisposable
 
         for (int i = 0; i < SnapshotBufferCount; i++)
         {
-            _snapshots[i] = _device.CreateTexture(new RhiTextureDesc(
+            _snapshots[i] = _device.CreateTexture(new RHITextureDesc(
                 TextureWidth,
                 TextureHeight,
-                RhiFormat.R32G32B32A32_Float,
-                RhiTextureUsage.UnorderedAccess | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
+                RHIFormat.R32G32B32A32_Float,
+                RHITextureUsage.UnorderedAccess | RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst,
                 DebugName: i == 0 ? "DynamicLightingRadianceCacheSnap0" : "DynamicLightingRadianceCacheSnap1"));
             _device.UploadTexture2D(
                 _snapshots[i],
                 MemoryMarshal.AsBytes(ZeroSnapshotData.AsSpan()),
                 TextureWidth,
                 TextureHeight);
-            _snapshotStates[i] = RhiResourceState.ShaderResource;
+            _snapshotStates[i] = RHIResourceState.ShaderResource;
         }
 
-        _staging = _device.CreateTexture(new RhiTextureDesc(
+        _staging = _device.CreateTexture(new RHITextureDesc(
             TextureWidth,
             TextureHeight,
-            RhiFormat.R32G32B32A32_Float,
-            RhiTextureUsage.UnorderedAccess | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
+            RHIFormat.R32G32B32A32_Float,
+            RHITextureUsage.UnorderedAccess | RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst,
             DebugName: "DynamicLightingRadianceCacheStaging"));
         _device.UploadTexture2D(
             _staging,
             MemoryMarshal.AsBytes(ZeroSnapshotData.AsSpan()),
             TextureWidth,
             TextureHeight);
-        _stagingState = RhiResourceState.ShaderResource;
+        _stagingState = RHIResourceState.ShaderResource;
 
-        _claims = _device.CreateBuffer(new RhiBufferDesc(
+        _claims = _device.CreateBuffer(new RHIBufferDesc(
             ClaimSizeBytes,
-            RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource,
-            RhiHeapType.Default,
+            RHIBufferUsage.UnorderedAccess | RHIBufferUsage.ShaderResource,
+            RHIHeapType.Default,
             sizeof(uint)));
-        _claimsState = RhiResourceState.Common;
+        _claimsState = RHIResourceState.Common;
 
         _readIndex = 0u;
         _hasValidSnapshot = false;
@@ -129,31 +129,31 @@ internal sealed class GpuRadianceCacheResources : IDisposable
         _hasValidSnapshot = false;
     }
 
-    internal void PrepareForTrace(IRhiCommandList cmd)
+    internal void PrepareForTrace(IRHICommandList cmd)
     {
         if (!IsAllocated)
         {
             return;
         }
 
-        Span<RhiResourceBarrier> barriers = stackalloc RhiResourceBarrier[MaxTraceBarriers];
+        Span<RHIResourceBarrier> barriers = stackalloc RHIResourceBarrier[MaxTraceBarriers];
         int count = 0;
-        if (_snapshotStates[_readIndex] != RhiResourceState.ShaderResource)
+        if (_snapshotStates[_readIndex] != RHIResourceState.ShaderResource)
         {
-            barriers[count++] = RhiResourceBarrier.Transition(_snapshots[_readIndex], _snapshotStates[_readIndex], RhiResourceState.ShaderResource);
-            _snapshotStates[_readIndex] = RhiResourceState.ShaderResource;
+            barriers[count++] = RHIResourceBarrier.Transition(_snapshots[_readIndex], _snapshotStates[_readIndex], RHIResourceState.ShaderResource);
+            _snapshotStates[_readIndex] = RHIResourceState.ShaderResource;
         }
 
-        if (_stagingState != RhiResourceState.UnorderedAccess)
+        if (_stagingState != RHIResourceState.UnorderedAccess)
         {
-            barriers[count++] = RhiResourceBarrier.Transition(_staging, _stagingState, RhiResourceState.UnorderedAccess);
-            _stagingState = RhiResourceState.UnorderedAccess;
+            barriers[count++] = RHIResourceBarrier.Transition(_staging, _stagingState, RHIResourceState.UnorderedAccess);
+            _stagingState = RHIResourceState.UnorderedAccess;
         }
 
-        if (_claimsState != RhiResourceState.UnorderedAccess)
+        if (_claimsState != RHIResourceState.UnorderedAccess)
         {
-            barriers[count++] = RhiResourceBarrier.Transition(_claims, _claimsState, RhiResourceState.UnorderedAccess);
-            _claimsState = RhiResourceState.UnorderedAccess;
+            barriers[count++] = RHIResourceBarrier.Transition(_claims, _claimsState, RHIResourceState.UnorderedAccess);
+            _claimsState = RHIResourceState.UnorderedAccess;
         }
 
         if (count > 0)
@@ -162,7 +162,7 @@ internal sealed class GpuRadianceCacheResources : IDisposable
         }
     }
 
-    internal void PrepareForResolve(IRhiCommandList cmd)
+    internal void PrepareForResolve(IRHICommandList cmd)
     {
         if (!IsAllocated)
         {
@@ -170,42 +170,42 @@ internal sealed class GpuRadianceCacheResources : IDisposable
         }
 
         uint writeIndex = 1u - _readIndex;
-        Span<RhiResourceBarrier> barriers = stackalloc RhiResourceBarrier[MaxTraceBarriers];
+        Span<RHIResourceBarrier> barriers = stackalloc RHIResourceBarrier[MaxTraceBarriers];
         int count = 0;
-        if (_stagingState != RhiResourceState.ShaderResource)
+        if (_stagingState != RHIResourceState.ShaderResource)
         {
-            barriers[count++] = RhiResourceBarrier.Transition(_staging, _stagingState, RhiResourceState.ShaderResource);
-            _stagingState = RhiResourceState.ShaderResource;
+            barriers[count++] = RHIResourceBarrier.Transition(_staging, _stagingState, RHIResourceState.ShaderResource);
+            _stagingState = RHIResourceState.ShaderResource;
         }
 
-        if (_snapshotStates[writeIndex] != RhiResourceState.UnorderedAccess)
+        if (_snapshotStates[writeIndex] != RHIResourceState.UnorderedAccess)
         {
-            barriers[count++] = RhiResourceBarrier.Transition(_snapshots[writeIndex], _snapshotStates[writeIndex], RhiResourceState.UnorderedAccess);
-            _snapshotStates[writeIndex] = RhiResourceState.UnorderedAccess;
+            barriers[count++] = RHIResourceBarrier.Transition(_snapshots[writeIndex], _snapshotStates[writeIndex], RHIResourceState.UnorderedAccess);
+            _snapshotStates[writeIndex] = RHIResourceState.UnorderedAccess;
         }
 
         // Claims stays UnorderedAccess across PathTraceCS -> RadianceCacheResolveCS; emit explicit UAV barrier.
-        barriers[count++] = RhiResourceBarrier.Transition(_claims, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess);
+        barriers[count++] = RHIResourceBarrier.Transition(_claims, RHIResourceState.UnorderedAccess, RHIResourceState.UnorderedAccess);
 
         cmd.ResourceBarrier(barriers[..count]);
     }
 
-    internal void PrepareForNextTraceWave(IRhiCommandList cmd)
+    internal void PrepareForNextTraceWave(IRHICommandList cmd)
     {
         if (!IsAllocated)
         {
             return;
         }
 
-        Span<RhiResourceBarrier> barriers =
+        Span<RHIResourceBarrier> barriers =
         [
-            RhiResourceBarrier.Transition(_staging, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess),
-            RhiResourceBarrier.Transition(_claims, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess)
+            RHIResourceBarrier.Transition(_staging, RHIResourceState.UnorderedAccess, RHIResourceState.UnorderedAccess),
+            RHIResourceBarrier.Transition(_claims, RHIResourceState.UnorderedAccess, RHIResourceState.UnorderedAccess)
         ];
         cmd.ResourceBarrier(barriers);
     }
 
-    internal void CompleteResolve(IRhiCommandList cmd)
+    internal void CompleteResolve(IRHICommandList cmd)
     {
         if (!IsAllocated)
         {
@@ -213,10 +213,10 @@ internal sealed class GpuRadianceCacheResources : IDisposable
         }
 
         uint writeIndex = 1u - _readIndex;
-        Span<RhiResourceBarrier> barriers = stackalloc RhiResourceBarrier[ResolveCompleteBarriers];
-        barriers[0] = RhiResourceBarrier.Transition(_snapshots[writeIndex], RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource);
-        barriers[1] = RhiResourceBarrier.Transition(_claims, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess);
-        _snapshotStates[writeIndex] = RhiResourceState.ShaderResource;
+        Span<RHIResourceBarrier> barriers = stackalloc RHIResourceBarrier[ResolveCompleteBarriers];
+        barriers[0] = RHIResourceBarrier.Transition(_snapshots[writeIndex], RHIResourceState.UnorderedAccess, RHIResourceState.ShaderResource);
+        barriers[1] = RHIResourceBarrier.Transition(_claims, RHIResourceState.UnorderedAccess, RHIResourceState.UnorderedAccess);
+        _snapshotStates[writeIndex] = RHIResourceState.ShaderResource;
         cmd.ResourceBarrier(barriers);
 
         _readIndex = writeIndex;
@@ -232,20 +232,20 @@ internal sealed class GpuRadianceCacheResources : IDisposable
             if (_snapshots[i].IsValid)
             {
                 _device.DestroyTexture(_snapshots[i]);
-                _snapshots[i] = RhiTextureHandle.Invalid;
+                _snapshots[i] = RHITextureHandle.Invalid;
             }
         }
 
         if (_staging.IsValid)
         {
             _device.DestroyTexture(_staging);
-            _staging = RhiTextureHandle.Invalid;
+            _staging = RHITextureHandle.Invalid;
         }
 
         if (_claims.IsValid)
         {
             _device.DestroyBuffer(_claims);
-            _claims = RhiBufferHandle.Invalid;
+            _claims = RHIBufferHandle.Invalid;
         }
 
         _claimsInitialized = false;

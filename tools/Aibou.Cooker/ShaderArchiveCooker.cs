@@ -9,11 +9,11 @@ using Aibou.Content.Materials;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Shaders.Graph;
-using Aibou.Rhi.Vulkan;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Shaders.Graph;
+using Aibou.RHI.Vulkan;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Aibou.Shaders.Cooker;
@@ -318,7 +318,7 @@ internal sealed class ShaderArchiveCooker :
             "web" => new WgslGraphEmitter(),
             _ => throw new InvalidDataException($"Unsupported shader cook target '{target}'.")
         };
-        RhiShaderTarget shaderTarget = isWeb ? RhiShaderTarget.Wgsl : RhiShaderTarget.Hlsl6_6;
+        RHIShaderTarget shaderTarget = isWeb ? RHIShaderTarget.Wgsl : RHIShaderTarget.Hlsl6_6;
         string[] formats = ResolveGraphicsBackends(target);
         BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(emitter);
         List<ShaderGraphAsset> graphAssets = context.AggregateInputs
@@ -1019,7 +1019,7 @@ internal sealed class ShaderArchiveCooker :
         AssetCookContext context,
         ShaderCookConfiguration configuration,
         BuiltInMaterialShaderCatalog catalog,
-        RhiShaderTarget target)
+        RHIShaderTarget target)
     {
         InMemoryShaderSourceProvider sourceOverrides = new();
         if (configuration.SourceOverrides is not null)
@@ -1074,7 +1074,7 @@ internal sealed class ShaderArchiveCooker :
         IShaderSourceProvider sources,
         ShaderCookConfiguration configuration,
         RendererShaderTier[] tiers,
-        RhiShaderTarget target)
+        RHIShaderTarget target)
     {
         List<ShaderSetExtraRequest> requests = [];
         // Every standalone game entry is mandatory. Do not let optional renderer tier filters
@@ -1231,7 +1231,7 @@ internal sealed class ShaderArchiveCooker :
         return format switch
         {
             "dxil" when OperatingSystem.IsWindowsVersionAtLeast(10) =>
-                new DxcShaderCompiler(path, cache, RhiShaderTarget.Hlsl6_6),
+                new DxcShaderCompiler(path, cache, RHIShaderTarget.Hlsl6_6),
             "dxil" => throw new ShaderCookConfigurationException(
                 "DXIL shaders must be cooked on Windows 10 or later.",
                 1,

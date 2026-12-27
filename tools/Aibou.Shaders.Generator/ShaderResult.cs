@@ -72,7 +72,7 @@ namespace Aibou.Shaders.Generator
         uint Group,
         uint Binding,
         int SetterKind,
-        int RhiKind,
+        int RHIKind,
         int SamplerType,
         uint ByteSize,
         bool IsPrivatePayload = false);
@@ -105,7 +105,7 @@ namespace Aibou.Shaders.Generator
         EquatableArray<string> StableIds = default,
         EquatableArray<EntryArtifactInfo> EntryArtifacts = default,
         EquatableArray<BindingSetterInfo> BindingSetters = default,
-        bool HasRhiBindings = false,
+        bool HasRHIBindings = false,
         bool HasRenderScene = false,
         bool HasAibouMaterial = false);
 }

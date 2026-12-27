@@ -1,8 +1,8 @@
 using Aibou.Compositing;
 using Aibou.Drawing;
 using Aibou.Drawing.Gpu;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.Shaders;
 using Xunit;
 
@@ -29,13 +29,13 @@ public sealed class CompositingIntegrationTests
     }
 
     [Fact]
-    public void PreparedGpuLayersReuseUploadsRenderPixelsAndRetireThroughRhiFence()
+    public void PreparedGpuLayersReuseUploadsRenderPixelsAndRetireThroughRHIFence()
     {
-        using D3D12RhiDevice device = new(new D3D12RhiOptions
+        using D3D12RHIDevice device = new(new D3D12RHIOptions
         {
             InitialWidth = 8,
             InitialHeight = 8,
-            AdapterPreference = RhiAdapterPreference.Software
+            AdapterPreference = RHIAdapterPreference.Software
         });
         using GpuDrawingDevice drawing = new(device, new DxcShaderCompiler());
         using GpuDrawingTarget target = (GpuDrawingTarget)drawing.CreateTarget(4, 4);

@@ -6,8 +6,8 @@ using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.Vulkan;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -48,8 +48,8 @@ public sealed class HybridReflectionGpuTests(ITestOutputHelper output)
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<ContentManager>();
-        var device = renderer.RhiDevice;
-        bool rays = requestRays && device.Capabilities.SupportsRayTracing && device is IRhiRayTracingCapability;
+        var device = renderer.RHIDevice;
+        bool rays = requestRays && device.Capabilities.SupportsRayTracing && device is IRHIRayTracingCapability;
         Assert.Contains(renderer.RenderGraphPasses, p => p.Name == "HybridReflectionResolvePass");
         var scene = renderer.Scene;
         PrismGpuFixture.ConfigureCamera(renderer, Width, Height, 4f);
@@ -101,7 +101,7 @@ public sealed class HybridReflectionGpuTests(ITestOutputHelper output)
         float ambient = RedMinusBlue(PrismGpuFixture.Capture(renderer, host).Span, 0.855f);
         Assert.True(ambient > probe + 0.05f, "Removing the local environment must remove its blue reflection.");
         output.WriteLine($"{backend}: rays={rays}, screen={screen}, offscreen={offscreen}, probe={probe}, empty={ambient}");
-        if (device is VulkanRhiDevice vulkan)
+        if (device is VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }

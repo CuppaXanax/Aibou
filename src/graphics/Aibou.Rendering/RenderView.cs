@@ -1,6 +1,6 @@
 using System.Numerics;
 using Aibou.Core.Math;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -24,7 +24,7 @@ public struct RenderView
     /// <summary>The position.</summary>
     public Vector3 Position;
     /// <summary>The viewport.</summary>
-    public RhiViewport Viewport;
+    public RHIViewport Viewport;
     /// <summary>The stencil ref.</summary>
     public byte StencilRef;
     /// <summary>The cull mask.</summary>
@@ -55,7 +55,7 @@ public struct RenderView
             CullingJitterMarginNdc = new Vector2(MathF.Abs(camera.JitterOffset.X) * 2f, MathF.Abs(camera.JitterOffset.Y) * 2f),
             PrevViewProj = camera.PreviousViewProjectionMatrix,
             Position = camera.Position,
-            Viewport = new RhiViewport(0f, 0f, camera.ViewportWidth, camera.ViewportHeight),
+            Viewport = new RHIViewport(0f, 0f, camera.ViewportWidth, camera.ViewportHeight),
             StencilRef = 0,
             CullMask = uint.MaxValue,
             Flags = RenderViewFlags.None,

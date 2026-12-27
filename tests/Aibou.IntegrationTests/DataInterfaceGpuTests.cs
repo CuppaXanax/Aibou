@@ -3,11 +3,11 @@ using System.Runtime.InteropServices;
 using Aibou.Core.Math;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Shaders;
-using Aibou.Vfx;
+using Aibou.VFX;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -29,11 +29,11 @@ public sealed class DataInterfaceGpuTests
             throw Xunit.Sdk.SkipException.ForSkip(probe.Detail);
         }
 
-        using IRhiDevice device = backend == "vulkan"
-            ? new VulkanRhiDevice(new VulkanRhiOptions { InitialWidth = 64, InitialHeight = 64, EnableValidation = true })
-            : new D3D12RhiDevice(new D3D12RhiOptions { InitialWidth = 64, InitialHeight = 64 });
+        using IRHIDevice device = backend == "vulkan"
+            ? new VulkanRHIDevice(new VulkanRHIOptions { InitialWidth = 64, InitialHeight = 64, EnableValidation = true })
+            : new D3D12RHIDevice(new D3D12RHIOptions { InitialWidth = 64, InitialHeight = 64 });
         IShaderCompiler compiler = backend == "vulkan" ? new SpirvDxcShaderCompiler() : new DxcShaderCompiler();
-        var initial = new VfxParticle
+        var initial = new VFXParticle
         {
             Alive = 1,
             Position = new Vector3(0.5f),
@@ -44,23 +44,23 @@ public sealed class DataInterfaceGpuTests
         var gridValues = Enumerable.Range(0, 8)
             .Select(static i => new Float4(i, i * 2, i * 3, i * 4))
             .ToArray();
-        using var grid = new VfxGrid3D(2, 2, 2, Vector3.Zero, 1, gridValues).Upload(device);
-        using var live = simulate ? new GpuVfxGrid(device, 2, 2, 2, gridValues) : null;
-        VfxMeshVertex[] vertices =
+        using var grid = new VFXGrid3D(2, 2, 2, Vector3.Zero, 1, gridValues).Upload(device);
+        using var live = simulate ? new GpuVFXGrid(device, 2, 2, 2, gridValues) : null;
+        VFXMeshVertex[] vertices =
         [
             new() { Position = new Vector3(0, 0, 0), Normal = Vector3.Zero },
             new() { Position = new Vector3(1, 2, 3), Normal = Vector3.One },
             new() { Position = new Vector3(2, 3, 4), Normal = new Vector3(0, 0.75f, 0) }
         ];
-        using var mesh = new GpuVfxMesh(device, vertices, [2, 1, 0]);
+        using var mesh = new GpuVFXMesh(device, vertices, [2, 1, 0]);
 
-        var color = device.CreateTexture(new RhiTextureDesc(1, 1, RhiFormat.R8G8B8A8_UNorm,
-            RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst, DebugName: "VfxColorInput"));
-        var depth = device.CreateTexture(new RhiTextureDesc(1, 1, RhiFormat.D32_Float,
-            RhiTextureUsage.DepthStencil | RhiTextureUsage.ShaderResource, DebugName: "VfxDepthInput"));
-        var pipeline = ShaderPipelineFactory.CreateCompute(device, compiler, VfxShaders.DataInterfaceProbe,
-            VfxShaders.DataInterfaceProbeProgram);
-        var readback = device.CreateBuffer(new RhiBufferDesc(64, RhiBufferUsage.CopyDst, RhiHeapType.Readback));
+        var color = device.CreateTexture(new RHITextureDesc(1, 1, RHIFormat.R8G8B8A8_UNorm,
+            RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst, DebugName: "VFXColorInput"));
+        var depth = device.CreateTexture(new RHITextureDesc(1, 1, RHIFormat.D32_Float,
+            RHITextureUsage.DepthStencil | RHITextureUsage.ShaderResource, DebugName: "VFXDepthInput"));
+        var pipeline = ShaderPipelineFactory.CreateCompute(device, compiler, VFXShaders.DataInterfaceProbe,
+            VFXShaders.DataInterfaceProbeProgram);
+        var readback = device.CreateBuffer(new RHIBufferDesc(64, RHIBufferUsage.CopyDst, RHIHeapType.Readback));
         var advect = simulate ? ShaderPipelineFactory.CreateCompute(device, compiler, GridAdvect.Module, GridAdvect.Pass) : default;
         try
         {
@@ -68,10 +68,10 @@ public sealed class DataInterfaceGpuTests
             device.FlushTextureUploads();
             device.BeginFrame();
             var commands = device.AcquireCommandList();
-            live?.Dispatch(commands, advect, new VfxGridFrame { DeltaTime = 1, Control0 = new Float4(1, 0, 0, 0) });
+            live?.Dispatch(commands, advect, new VFXGridFrame { DeltaTime = 1, Control0 = new Float4(1, 0, 0, 0) });
             commands.SetRenderTargets([], depth);
             commands.ClearDepthStencil(depth, 0.375f);
-            commands.ResourceBarrier([RhiResourceBarrier.Transition(depth, RhiResourceState.DepthWrite, RhiResourceState.ShaderResource)]);
+            commands.ResourceBarrier([RHIResourceBarrier.Transition(depth, RHIResourceState.DepthWrite, RHIResourceState.ShaderResource)]);
             pool.Dispatch(commands, pipeline, default, bindResources: cmd =>
             {
                 if (live is null)
@@ -82,19 +82,19 @@ public sealed class DataInterfaceGpuTests
                 {
                     live.Bind(cmd, Vector3.Zero, 1, 1, 0, 0, 2);
                 }
-                VfxTextureBindings.BindTexture2D(cmd, 1, 1, color);
-                VfxTextureBindings.BindDepthTexture2D(cmd, 1, 2, depth);
+                VFXTextureBindings.BindTexture2D(cmd, 1, 1, color);
+                VFXTextureBindings.BindDepthTexture2D(cmd, 1, 2, depth);
                 mesh.Bind(cmd, 1, 3, 4, 2, 1);
             });
-            commands.ResourceBarrier([RhiResourceBarrier.Transition(pool.Buffer, RhiResourceState.ShaderResource, RhiResourceState.CopySource)]);
+            commands.ResourceBarrier([RHIResourceBarrier.Transition(pool.Buffer, RHIResourceState.ShaderResource, RHIResourceState.CopySource)]);
             commands.CopyBuffer(readback, 0, pool.Buffer, 0, 64);
             commands.BarrierBufferForHostRead(readback);
-            commands.ResourceBarrier([RhiResourceBarrier.Transition(pool.Buffer, RhiResourceState.CopySource, RhiResourceState.ShaderResource)]);
+            commands.ResourceBarrier([RHIResourceBarrier.Transition(pool.Buffer, RHIResourceState.CopySource, RHIResourceState.ShaderResource)]);
             device.Submit(commands);
             device.EndFrame();
             device.WaitIdle();
 
-            Span<VfxParticle> actual = stackalloc VfxParticle[1];
+            Span<VFXParticle> actual = stackalloc VFXParticle[1];
             Assert.True(device.TryCopyReadbackBuffer(readback, MemoryMarshal.AsBytes(actual)));
             var snapshot = RenderGraphResourceInspection.CaptureBufferRange(device, readback, 16, 12, "Particle");
             Assert.True(snapshot.Succeeded, snapshot.Detail);
@@ -112,7 +112,7 @@ public sealed class DataInterfaceGpuTests
             Assert.Equal(0.375f, actual[0].Size, 4);
             Assert.Equal(4f, actual[0].Rotation, 4);
             Assert.Equal(1u, actual[0].Alive);
-            if (device is VulkanRhiDevice vk)
+            if (device is VulkanRHIDevice vk)
             {
                 Assert.True(vk.ValidationErrorCount == 0, string.Join(Environment.NewLine, vk.ValidationMessages));
             }

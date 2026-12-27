@@ -6,7 +6,7 @@ using Aibou.Core.Hosting;
 using Aibou.Levels;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.UI;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI.WebGpu;
 using Aibou.World;
 using MemoryPack;
 using Xunit;
@@ -307,7 +307,7 @@ public sealed partial class AudioAndLevelUnitTests
         }
         Assert.True(hasLitPixel);
 
-        var requests = UiOverlayShaders.Requests(Aibou.Rhi.RhiShaderTarget.Wgsl);
+        var requests = UiOverlayShaders.Requests(Aibou.RHI.RHIShaderTarget.Wgsl);
         Assert.Contains("fn UiVS", requests[0].Source, StringComparison.Ordinal);
         Assert.Contains("fn UiPS", requests[1].Source, StringComparison.Ordinal);
     }

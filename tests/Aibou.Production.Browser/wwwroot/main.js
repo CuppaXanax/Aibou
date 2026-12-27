@@ -1,5 +1,5 @@
 import { dotnet } from './_framework/dotnet.js';
-import * as aibouWebGpu from './_content/Aibou.Rhi.WebGpu/aibou-webgpu.js';
+import * as aibouWebGpu from './_content/Aibou.RHI.WebGpu/aibou-webgpu.js';
 
 const status = document.querySelector('#status');
 try {

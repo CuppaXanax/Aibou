@@ -1,6 +1,6 @@
 using System.Numerics;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi.Materials;
+using Aibou.RHI.Materials;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 

@@ -1,5 +1,5 @@
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Aibou.Shaders.Generated;
@@ -60,19 +60,19 @@ public static class BuiltInShaders
     /// <param name="hlsl">The HLSL shader source.</param>
     /// <param name="wgsl">The WGSL shader source.</param>
     /// <returns>The source for the active graphics device.</returns>
-    internal static string SelectSource(IRhiDevice device, string hlsl, string wgsl) =>
+    internal static string SelectSource(IRHIDevice device, string hlsl, string wgsl) =>
         device.ShaderTarget.IsWgsl ? wgsl : hlsl;
 
     /// <summary>Selects a source while evaluating only the active target's value.</summary>
-    internal static string SelectSource(IRhiDevice device, string hlsl, Func<string> wgsl) =>
+    internal static string SelectSource(IRHIDevice device, string hlsl, Func<string> wgsl) =>
         device.ShaderTarget.IsWgsl ? wgsl() : hlsl;
 
-    internal static string ResolvePath(string logicalPath, RhiShaderTarget target) =>
+    internal static string ResolvePath(string logicalPath, RHIShaderTarget target) =>
         ShaderSourcePathResolver.Resolve(logicalPath, target);
 
     internal static string ResolveSource(
         string logicalPath,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         string hlsl,
         string wgsl,
         IShaderSourceProvider? overrides = null,

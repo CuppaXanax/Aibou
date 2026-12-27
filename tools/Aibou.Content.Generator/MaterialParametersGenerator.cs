@@ -78,7 +78,7 @@ public sealed class MaterialParametersGenerator : IIncrementalGenerator
         };
         return kind switch
         {
-            "texture" => type?.ToDisplayString() is "Aibou.Rhi.RhiTextureHandle" or "Aibou.Rhi.Materials.MaterialTextureSlot",
+            "texture" => type?.ToDisplayString() is "Aibou.RHI.RHITextureHandle" or "Aibou.RHI.Materials.MaterialTextureSlot",
             "vector" => type?.ToDisplayString() is "System.Numerics.Vector4" or Materials + "MaterialParamId",
             _ => type?.SpecialType == SpecialType.System_Single || type?.ToDisplayString() == Materials + "MaterialParamId"
         };
@@ -161,9 +161,9 @@ public sealed class MaterialParametersGenerator : IIncrementalGenerator
                 string setter = $"        public void Set{member.Name}";
                 if (kind == "texture")
                 {
-                    source.AppendLine($"        private readonly global::Aibou.Rhi.Materials.MaterialTextureSlot {id};");
+                    source.AppendLine($"        private readonly global::Aibou.RHI.Materials.MaterialTextureSlot {id};");
                     condition = $"!template.TryGetTextureSlot({key}, out {id})";
-                    setters.AppendLine($"{setter}(global::Aibou.Rhi.RhiTextureHandle value, uint bindlessIndex) => _instance.SetTexture({id}, value, bindlessIndex);");
+                    setters.AppendLine($"{setter}(global::Aibou.RHI.RHITextureHandle value, uint bindlessIndex) => _instance.SetTexture({id}, value, bindlessIndex);");
                 }
                 else
                 {

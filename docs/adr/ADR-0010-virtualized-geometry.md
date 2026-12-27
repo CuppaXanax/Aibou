@@ -38,7 +38,7 @@ This blueprint defines **ADR-0010** for Aibou (C#/.NET 11, Direct3D 12 SM 6.6, d
 - **Nanite Persistent Threads (Karis, SIGGRAPH 2021):** Single compute dispatch with a self-managed GPU ring queue; saves 10–60% on PC/console by eliminating barrier drains, *but* relies on forward-progress scheduling across active threadgroups—**undefined in D3D12/HLSL and prone to deadlocks on mobile TBDR GPUs**.
 - **Aibou Decision (Multi-Pass BVH8 Baseline):** Build an 8-wide BVH over DAG groups (`BvhNode` with 8 child AABBs, 8 LOD spheres, 8 `child_counts` where `255` = internal BVH node and `< 255` = leaf cluster count, matching `bevyengine/bevy:crates/bevy_pbr/src/meshlet/asset.rs:58-70`).
   - Dispatch `cull_bvh` (`[numthreads(128,1,1)]`, 8 threads/node, 16 nodes/group) via `ExecuteIndirect` once per BVH depth level (`maxDepth` typically 4–6), ping-ponging a double-ended queue buffer (`bevyengine/bevy:crates/bevy_pbr/src/meshlet/cull_bvh.wesl:26-98`).
-  - Optional **Persistent Threads fast path** can be enabled later strictly on verified desktop PC vendors (AMD/NVIDIA/Intel) via `RhiDeviceCapabilities`, disabled by default on tile-based GPUs.
+  - Optional **Persistent Threads fast path** can be enabled later strictly on verified desktop PC vendors (AMD/NVIDIA/Intel) via `RHIDeviceCapabilities`, disabled by default on tile-based GPUs.
 
 ### 2.2 Culling Pipeline & Two-Phase Hi-Z Occlusion
 1. **Frustum Culling:** Extract 5/6 planes from `transpose(clipFromLocal)` and test local-space AABBs (`cull_shared.wesl:46-66`).
@@ -68,7 +68,7 @@ Bit 63                             Bit 32 Bit 31                  Bit 7 Bit 6   
 ```
 - **25-bit `visibleClusterIdx`** supports up to 33.5M visible clusters/frame; **7-bit `triId`** indexes `0..123` triangles per cluster.
 - **CRITICAL D3D12 SM 6.6 Portability Rule:** Per Microsoft DirectX Specs (`HLSL_SM_6_6_Int64_and_Float_Atomics.md`), SM 6.6 **mandates** 64-bit integer atomics (`InterlockedMax`) on `RWByteAddressBuffer` / `RWStructuredBuffer` root descriptors (when `Int64ShaderOps` is true), whereas `RWTexture2D<uint64_t>` (`D3D12_FEATURE_D3D12_OPTIONS9::AtomicInt64OnTypedResourceSupported`) is **optional**.
-  - **Extend `RhiDeviceCapabilities`** (`D:\gamedev\aibou\src\graphics\Aibou.Rhi\RhiDeviceCapabilities.cs:5-15`) with `SupportsAtomicInt64OnTypedResource` and `SupportsInt64ShaderOps`.
+  - **Extend `RHIDeviceCapabilities`** (`D:\gamedev\aibou\src\graphics\Aibou.RHI\RHIDeviceCapabilities.cs:5-15`) with `SupportsAtomicInt64OnTypedResource` and `SupportsInt64ShaderOps`.
   - **Fast path:** `RWTexture2D<uint64_t>` with `InterlockedMax(visBuffer[px], packedVis)`.
   - **Universal SM 6.6 fallback:** `RWStructuredBuffer<uint64_t>` addressed via 8×8 Morton/swizzled tile index `((y >> 3) * tilesX + (x >> 3)) * 64 + morton8x8(x & 7, y & 7)` to preserve 2D cache locality without requiring typed 64-bit texture atomics.
 
@@ -174,4 +174,4 @@ public struct VirtualBvh8Node // 256 bytes (cache-line aligned)
 3. **Arseny Kapoulkine (`zeux/meshoptimizer`):**
    - Cluster-LOD DAG builder, monotonic bounds, boundary locking, regularization, and hierarchy builder: `zeux/meshoptimizer:demo/clusterlod.h:16-143,459-495,703-920`
 4. **Microsoft DirectX Specs:** *HLSL Shader Model 6.6 Atomic Operations* (`HLSL_SM_6_6_Int64_and_Float_Atomics.md` — mandatory `RWByteAddressBuffer`/`RWStructuredBuffer` 64-bit atomics vs. optional `AtomicInt64OnTypedResourceSupported`).
-5. **Aibou Codebase:** `D:\gamedev\aibou\docs\adr\ADR-0008-unified-pbr-and-npr-rendering.md:1-60`, `D:\gamedev\aibou\src\core\Aibou.Content\Serialization\AibouBinaryCodec.cs:11-50`, `D:\gamedev\aibou\src\core\Aibou.Content\Assets\MeshletCluster.cs:10-22`, `D:\gamedev\aibou\src\graphics\Aibou.Rhi\RhiDeviceCapabilities.cs:5-15`.
+5. **Aibou Codebase:** `D:\gamedev\aibou\docs\adr\ADR-0008-unified-pbr-and-npr-rendering.md:1-60`, `D:\gamedev\aibou\src\core\Aibou.Content\Serialization\AibouBinaryCodec.cs:11-50`, `D:\gamedev\aibou\src\core\Aibou.Content\Assets\MeshletCluster.cs:10-22`, `D:\gamedev\aibou\src\graphics\Aibou.RHI\RHIDeviceCapabilities.cs:5-15`.

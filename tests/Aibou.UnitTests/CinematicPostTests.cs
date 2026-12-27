@@ -9,8 +9,8 @@ using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.BuiltIn;
 using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -41,7 +41,7 @@ public sealed class CinematicPostTests
             compatibleForward,
             new RendererShaderTier("msaa"),
             compilerAvailable: false,
-            RhiShaderTarget.Hlsl6_6);
+            RHIShaderTarget.Hlsl6_6);
         Assert.True(plan.Contains(RendererPassPlan.RendererPassFlags.MainGeometry));
         Assert.True(plan.Contains(RendererPassPlan.RendererPassFlags.TransparentForward));
         Assert.False(plan.Contains(RendererPassPlan.RendererPassFlags.IndirectComposite));
@@ -53,17 +53,17 @@ public sealed class CinematicPostTests
     [Fact]
     public void WebGpuBackend_RejectsUnimplementedMultisampledTexturesAndPipelines()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             Bridge = new NullWebGpuBridge()
         });
 
         Assert.Equal(1u, device.Capabilities.MaxTextureSampleCount);
-        Assert.Throws<NotSupportedException>(() => device.CreateTexture(new RhiTextureDesc(
-            8, 8, RhiFormat.R8G8B8A8_UNorm,
-            RhiTextureUsage.RenderTarget,
+        Assert.Throws<NotSupportedException>(() => device.CreateTexture(new RHITextureDesc(
+            8, 8, RHIFormat.R8G8B8A8_UNorm,
+            RHITextureUsage.RenderTarget,
             SampleCount: 4)));
-        Assert.Throws<NotSupportedException>(() => device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        Assert.Throws<NotSupportedException>(() => device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = default,
             PixelShaderBytecode = default,
@@ -267,14 +267,14 @@ public sealed class CinematicPostTests
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void RenderGraph_WiresCinematicPostPassesInExactOrder_AndAutoSkipsFxaaWhenTaaActive()
     {
-        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RHIFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
             .UseWebPlatform(o =>
             {
                 o.Width = 128;
                 o.Height = 128;
             })
-            .UseWebGpuRhi(o =>
+            .UseWebGpuRHI(o =>
             {
                 o.InitialWidth = 128;
                 o.InitialHeight = 128;
@@ -323,14 +323,14 @@ public sealed class CinematicPostTests
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void RenderGraph_EnablesSmaaAsAnExclusiveSpatialResolve()
     {
-        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RHIFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
             .UseWebPlatform(o =>
             {
                 o.Width = 128;
                 o.Height = 128;
             })
-            .UseWebGpuRhi(o =>
+            .UseWebGpuRHI(o =>
             {
                 o.InitialWidth = 128;
                 o.InitialHeight = 128;
@@ -366,14 +366,14 @@ public sealed class CinematicPostTests
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void RenderGraph_TemporalUpscaling_SkipsIntegerUpscaleWhenTaaEnabled()
     {
-        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RHIFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
             .UseWebPlatform(o =>
             {
                 o.Width = 128;
                 o.Height = 128;
             })
-            .UseWebGpuRhi(o =>
+            .UseWebGpuRHI(o =>
             {
                 o.InitialWidth = 128;
                 o.InitialHeight = 128;
@@ -407,7 +407,7 @@ public sealed class CinematicPostTests
 
     private sealed class UnsupportedReconstructionExtension : IPostProcessReconstructionExtension
     {
-        public bool IsSupported(IRhiDevice device) => false;
+        public bool IsSupported(IRHIDevice device) => false;
 
         public IRenderPass CreatePass(RendererOptions options) =>
             throw new InvalidOperationException("Unsupported extensions must not create render passes.");

@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Shaders;
 
@@ -56,7 +56,7 @@ public readonly struct RenderStateKey : IEquatable<RenderStateKey>
     /// <param name="writeMask">Bits written to the stencil buffer.</param>
     /// <returns>The stencil-writing render state.</returns>
     public static RenderStateKey CreateStencilWrite(byte writeMask) =>
-        new(Create(RhiCullMode.Back, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual,
+        new(Create(RHICullMode.Back, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual,
             StencilPresetWrite).Packed, (uint)writeMask << 8);
 
     /// <summary>
@@ -67,9 +67,9 @@ public readonly struct RenderStateKey : IEquatable<RenderStateKey>
     /// <param name="blend">Blend mode for the stencil-tested overlay.</param>
     /// <param name="depth">Depth mode for the stencil-tested overlay.</param>
     /// <returns>The stencil-testing render state.</returns>
-    public static RenderStateKey CreateStencilTest(RhiCompareFunc func, byte readMask,
-        RhiBlendMode blend = RhiBlendMode.Opaque, RhiDepthMode depth = RhiDepthMode.Disabled) =>
-        new(Create(RhiCullMode.Back, blend, depth,
+    public static RenderStateKey CreateStencilTest(RHICompareFunc func, byte readMask,
+        RHIBlendMode blend = RHIBlendMode.Opaque, RHIDepthMode depth = RHIDepthMode.Disabled) =>
+        new(Create(RHICullMode.Back, blend, depth,
             StencilPresetTest).Packed, (uint)readMask | ((uint)func << 16));
 
     /// <summary>
@@ -81,7 +81,7 @@ public readonly struct RenderStateKey : IEquatable<RenderStateKey>
     /// <param name="compare">The comparison used by a stencil test.</param>
     /// <returns>A render state with unchanged non-stencil settings.</returns>
     public RenderStateKey WithStencil(byte preset, byte readMask = 0xFF, byte writeMask = 0xFF,
-        RhiCompareFunc compare = RhiCompareFunc.Equal) =>
+        RHICompareFunc compare = RHICompareFunc.Equal) =>
         new((Packed & ~(0xFu << 8)) | ((uint)(preset & 0xFu) << 8),
             preset switch
             {
@@ -94,12 +94,12 @@ public readonly struct RenderStateKey : IEquatable<RenderStateKey>
     /// Creates a <see cref="RenderStateKey"/> from individual fixed-function pipeline state values.
     /// </summary>
     public static RenderStateKey Create(
-        RhiCullMode cull,
-        RhiBlendMode blend,
-        RhiDepthMode depth,
+        RHICullMode cull,
+        RHIBlendMode blend,
+        RHIDepthMode depth,
         byte stencilPreset = StencilPresetDisabled,
         bool colorWrite = true,
-        RhiPrimitiveTopology topology = RhiPrimitiveTopology.TriangleList)
+        RHIPrimitiveTopology topology = RHIPrimitiveTopology.TriangleList)
     {
         uint packed = ((uint)cull & 0x3u)
             | (((uint)blend & 0x7u) << 2)
@@ -113,17 +113,17 @@ public readonly struct RenderStateKey : IEquatable<RenderStateKey>
     /// <summary>
     /// Gets the packed face-culling mode.
     /// </summary>
-    public RhiCullMode CullMode => (RhiCullMode)(Packed & 0x3u);
+    public RHICullMode CullMode => (RHICullMode)(Packed & 0x3u);
 
     /// <summary>
     /// Gets the packed color-blending mode.
     /// </summary>
-    public RhiBlendMode BlendMode => (RhiBlendMode)((Packed >> 2) & 0x7u);
+    public RHIBlendMode BlendMode => (RHIBlendMode)((Packed >> 2) & 0x7u);
 
     /// <summary>
     /// Gets the packed depth-testing mode.
     /// </summary>
-    public RhiDepthMode DepthMode => (RhiDepthMode)((Packed >> 5) & 0x7u);
+    public RHIDepthMode DepthMode => (RHIDepthMode)((Packed >> 5) & 0x7u);
 
     /// <summary>
     /// Gets the packed stencil preset identifier.
@@ -138,44 +138,44 @@ public readonly struct RenderStateKey : IEquatable<RenderStateKey>
     /// <summary>
     /// Gets the packed primitive topology.
     /// </summary>
-    public RhiPrimitiveTopology Topology => (RhiPrimitiveTopology)((Packed >> 13) & 0x3u);
+    public RHIPrimitiveTopology Topology => (RHIPrimitiveTopology)((Packed >> 13) & 0x3u);
 
     /// <summary>
-    /// Resolves the <see cref="StencilPreset"/> into an <see cref="RhiStencilDesc"/>.
+    /// Resolves the <see cref="StencilPreset"/> into an <see cref="RHIStencilDesc"/>.
     /// </summary>
-    public RhiStencilDesc ToStencilDesc() => StencilPreset switch
+    public RHIStencilDesc ToStencilDesc() => StencilPreset switch
     {
-        StencilPresetTestEqual => new RhiStencilDesc
+        StencilPresetTestEqual => new RHIStencilDesc
         {
             Enabled = true,
             ReadMask = 0xFF,
             WriteMask = 0x00,
-            Compare = RhiCompareFunc.Equal,
-            PassOp = RhiStencilOp.Keep,
-            FailOp = RhiStencilOp.Keep,
-            DepthFailOp = RhiStencilOp.Keep
+            Compare = RHICompareFunc.Equal,
+            PassOp = RHIStencilOp.Keep,
+            FailOp = RHIStencilOp.Keep,
+            DepthFailOp = RHIStencilOp.Keep
         },
-        StencilPresetWrite => new RhiStencilDesc
+        StencilPresetWrite => new RHIStencilDesc
         {
             Enabled = true,
             ReadMask = 0xFF,
             WriteMask = (byte)(_stencilOptions >> 8),
-            Compare = RhiCompareFunc.Always,
-            PassOp = RhiStencilOp.Replace,
-            FailOp = RhiStencilOp.Keep,
-            DepthFailOp = RhiStencilOp.Keep
+            Compare = RHICompareFunc.Always,
+            PassOp = RHIStencilOp.Replace,
+            FailOp = RHIStencilOp.Keep,
+            DepthFailOp = RHIStencilOp.Keep
         },
-        StencilPresetTest => new RhiStencilDesc
+        StencilPresetTest => new RHIStencilDesc
         {
             Enabled = true,
             ReadMask = (byte)_stencilOptions,
             WriteMask = 0,
-            Compare = (RhiCompareFunc)((_stencilOptions >> 16) & 7u),
-            PassOp = RhiStencilOp.Keep,
-            FailOp = RhiStencilOp.Keep,
-            DepthFailOp = RhiStencilOp.Keep
+            Compare = (RHICompareFunc)((_stencilOptions >> 16) & 7u),
+            PassOp = RHIStencilOp.Keep,
+            FailOp = RHIStencilOp.Keep,
+            DepthFailOp = RHIStencilOp.Keep
         },
-        _ => RhiStencilDesc.Disabled
+        _ => RHIStencilDesc.Disabled
     };
 
     /// <inheritdoc />

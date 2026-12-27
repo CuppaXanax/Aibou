@@ -6,8 +6,8 @@ using Aibou.Core.Hosting;
 using Aibou.Networking;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.World;
 using Aibou.World.Networking;
 
@@ -37,7 +37,7 @@ internal sealed class GameplayRaidScene : IGameplayFrameHost
     private readonly NetEntityId[] _netIds;
     private readonly IAibouHost _host;
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213", Justification = "Owned and disposed by the host.")]
-    private readonly IRhiDevice _rhi;
+    private readonly IRHIDevice _rhi;
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213", Justification = "Owned and disposed by the host.")]
     private readonly RendererSubsystem _renderer;
     private readonly RenderScene _scene;
@@ -130,7 +130,7 @@ internal sealed class GameplayRaidScene : IGameplayFrameHost
             }
 
             host = AibouHostBuilder.Create()
-                .UseD3D12Rhi(o =>
+                .UseD3D12RHI(o =>
                 {
                     o.InitialWidth = RenderWidth;
                     o.InitialHeight = RenderHeight;
@@ -149,7 +149,7 @@ internal sealed class GameplayRaidScene : IGameplayFrameHost
                 .Build();
             host.Start();
 
-            IRhiDevice rhi = host.Services.GetRequiredService<IRhiDevice>();
+            IRHIDevice rhi = host.Services.GetRequiredService<IRHIDevice>();
             RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
             IContentManager content = host.Services.GetRequiredService<IContentManager>();
             RenderScene scene = renderer.Scene;

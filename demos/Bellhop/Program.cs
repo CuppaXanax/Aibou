@@ -15,9 +15,9 @@ using Aibou.Platform.Linux;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Surfaces;
 using static Aibou.Input.InputBinding;
 
@@ -104,7 +104,7 @@ static class Program
 
         if (useVulkan)
         {
-            builder.UseVulkanRhi((o, sp) =>
+            builder.UseVulkanRHI((o, sp) =>
             {
 #if !AIBOU_PACKAGED
                 o.ShaderCompiler = shaders;
@@ -118,13 +118,13 @@ static class Program
                 }
                 if (args.Contains("--software"))
                 {
-                    o.AdapterPreference = RhiAdapterPreference.Software;
+                    o.AdapterPreference = RHIAdapterPreference.Software;
                 }
             });
         }
         else if (OperatingSystem.IsWindowsVersionAtLeast(10))
         {
-            builder.UseD3D12Rhi(o =>
+            builder.UseD3D12RHI(o =>
             {
                 if (!OperatingSystem.IsWindowsVersionAtLeast(10))
                 {
@@ -137,7 +137,7 @@ static class Program
                 o.InitialHeight = height;
                 if (args.Contains("--software"))
                 {
-                    o.AdapterPreference = RhiAdapterPreference.Software;
+                    o.AdapterPreference = RHIAdapterPreference.Software;
                 }
             });
         }
@@ -175,7 +175,7 @@ static class Program
             .AddUiOverlay()
             .Build();
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var platform = host.Services.GetService<IPlatformSubsystem>();
         if (platform != null)

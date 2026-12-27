@@ -5,9 +5,9 @@ using Aibou.Core.Hosting;
 using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
+using Aibou.RHI.Vulkan;
 using Xunit;
 using static Aibou.IntegrationTests.MaterialShaderE2ETests;
 
@@ -27,7 +27,7 @@ public sealed class VulkanRendererE2ETests
         const uint width = 96;
         const uint height = 96;
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseVulkanRhi(options =>
+            .UseVulkanRHI(options =>
             {
                 options.InitialWidth = width;
                 options.InitialHeight = height;
@@ -54,7 +54,7 @@ public sealed class VulkanRendererE2ETests
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<ContentManager>();
-        var device = Assert.IsType<VulkanRhiDevice>(host.Services.GetRequiredService<IRhiDevice>());
+        var device = Assert.IsType<VulkanRHIDevice>(host.Services.GetRequiredService<IRHIDevice>());
         renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);
         renderer.Scene.SunLight.CastsShadows = false;
         renderer.Scene.Sky.SkyIntensity = 0f;
@@ -104,7 +104,7 @@ public sealed class VulkanRendererE2ETests
         const uint height = 96;
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseVulkanRhi(options =>
+            .UseVulkanRHI(options =>
             {
                 options.InitialWidth = width;
                 options.InitialHeight = height;
@@ -132,8 +132,8 @@ public sealed class VulkanRendererE2ETests
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<ContentManager>();
         var ui = host.Services.GetRequiredService<UiOverlayPass>();
-        var device = Assert.IsType<VulkanRhiDevice>(host.Services.GetRequiredService<IRhiDevice>());
-        IRhiDevice capabilities = device;
+        var device = Assert.IsType<VulkanRHIDevice>(host.Services.GetRequiredService<IRHIDevice>());
+        IRHIDevice capabilities = device;
         Assert.True(capabilities.SupportsParallelCommandRecording);
 
         renderer.Scene.Camera = MakeCamera(new Vector3(0f, 0f, 3f), Vector3.Zero);

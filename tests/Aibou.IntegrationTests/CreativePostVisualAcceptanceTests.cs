@@ -8,7 +8,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -177,11 +177,11 @@ public sealed class CreativePostVisualAcceptanceTests(ITestOutputHelper output)
         _ = PrismGpuFixture.Capture(renderer, host);
         byte[] rgba = MaterialShaderE2ETests.ReadBackbuffer(host, out uint width, out uint height);
         GameTestFrameCapture display = new(width, height, rgba);
-        FrameMetrics metrics = MeasureFrames(host, host.Services.GetRequiredService<IRhiDevice>());
+        FrameMetrics metrics = MeasureFrames(host, host.Services.GetRequiredService<IRHIDevice>());
         return new ScenarioCapture(
             display,
             renderer.RenderGraphPasses.Select(static pass => pass.Name).ToArray(),
-            renderer.RhiDevice.Capabilities.MaxTextureSampleCount,
+            renderer.RHIDevice.Capabilities.MaxTextureSampleCount,
             metrics);
     }
 
@@ -201,7 +201,7 @@ public sealed class CreativePostVisualAcceptanceTests(ITestOutputHelper output)
             }
         });
 
-    private static FrameMetrics MeasureFrames(IAibouHost host, IRhiDevice device)
+    private static FrameMetrics MeasureFrames(IAibouHost host, IRHIDevice device)
     {
         for (int i = 0; i < WarmupFrames; i++)
         {

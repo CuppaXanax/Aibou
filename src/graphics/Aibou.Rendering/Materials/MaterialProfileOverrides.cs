@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using Aibou.Content;
 using Aibou.Content.Assets;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders.Contracts;
 
 namespace Aibou.Rendering.Materials;

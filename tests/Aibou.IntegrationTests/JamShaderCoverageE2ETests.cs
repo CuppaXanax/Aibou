@@ -10,8 +10,8 @@ using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.Shaders.Cooker;
 using Xunit;
 
@@ -43,9 +43,9 @@ public sealed class JamShaderCoverageE2ETests
         var compiler = new DxcShaderCompiler();
         ShaderVariantArchive capture = ShaderVariantArchive.Capture("dxil", compiler);
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(options =>
+            .UseD3D12RHI(options =>
             {
-                options.AdapterPreference = RhiAdapterPreference.Software;
+                options.AdapterPreference = RHIAdapterPreference.Software;
                 options.ShaderCompiler = capture;
             })
             .AddRenderGraph(options =>
@@ -59,7 +59,7 @@ public sealed class JamShaderCoverageE2ETests
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var ui = host.Services.GetRequiredService<UiOverlayPass>();
         ui.Warmup(renderer);
@@ -81,11 +81,11 @@ public sealed class JamShaderCoverageE2ETests
             [ShaderSetMaterial.FromMaterial("Player", shader, material)],
             renderer.Options,
             [new RendererShaderTier("warp")],
-            RhiShaderTarget.Hlsl6_6);
+            RHIShaderTarget.Hlsl6_6);
         byte[] cookedBytes = ShaderSetCooker.Cook(
             shaderSet,
             "dxil",
-            RhiShaderTarget.Hlsl6_6,
+            RHIShaderTarget.Hlsl6_6,
             new EmptyShaderSourceProvider(),
             compiler);
         ShaderVariantArchive cooked = ShaderVariantArchive.Open("dxil", cookedBytes);

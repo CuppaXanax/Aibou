@@ -5,9 +5,9 @@ using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -194,7 +194,7 @@ public sealed partial class AtmosphereGpuTests(ITestOutputHelper output)
         Half[] shadow = CaptureFrame(renderer, host);
         double shaftRatio = (float)shadow[center] / (float)open[center];
         Assert.InRange(shaftRatio, 0d, 0.92d);
-        if (host.Services.GetRequiredService<IRhiDevice>() is VulkanRhiDevice vulkan)
+        if (host.Services.GetRequiredService<IRHIDevice>() is VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }
@@ -211,16 +211,16 @@ public sealed partial class AtmosphereGpuTests(ITestOutputHelper output)
         AibouHostBuilder builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
         {
-            builder.UseD3D12Rhi(options =>
+            builder.UseD3D12RHI(options =>
             {
                 options.InitialWidth = Width;
                 options.InitialHeight = Height;
-                options.AdapterPreference = RhiAdapterPreference.Default;
+                options.AdapterPreference = RHIAdapterPreference.Default;
             });
         }
         else
         {
-            builder.UseVulkanRhi(options =>
+            builder.UseVulkanRHI(options =>
             {
                 options.InitialWidth = Width;
                 options.InitialHeight = Height;

@@ -1,11 +1,11 @@
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
 internal sealed class HdrCapturePass : IRenderPass
 {
-    private readonly RhiTextureHandle[] _textures = new RhiTextureHandle[ScreenViewCollection.MaxViews];
+    private readonly RHITextureHandle[] _textures = new RHITextureHandle[ScreenViewCollection.MaxViews];
     private readonly uint[] _widths = new uint[ScreenViewCollection.MaxViews];
     private readonly uint[] _heights = new uint[ScreenViewCollection.MaxViews];
     private readonly Half[]?[] _readbackBuffers = new Half[]?[ScreenViewCollection.MaxViews];
@@ -43,8 +43,8 @@ internal sealed class HdrCapturePass : IRenderPass
             throw new NotSupportedException("HDR capture requires a per-view HDR color texture in the render graph.");
         }
 
-        builder.RequireTextureUsage(_hdrColor, RhiTextureUsage.CopySrc);
-        builder.UseTexture(_hdrColor, RhiResourceState.ShaderResource);
+        builder.RequireTextureUsage(_hdrColor, RHITextureUsage.CopySrc);
+        builder.UseTexture(_hdrColor, RHIResourceState.ShaderResource);
     }
 
     public void Execute(RenderGraphContext context)
@@ -60,7 +60,7 @@ internal sealed class HdrCapturePass : IRenderPass
             throw new NotSupportedException($"HDR capture does not support screen view index {viewIndex}.");
         }
 
-        RhiTextureHandle texture = context.GetTexture(_hdrColor);
+        RHITextureHandle texture = context.GetTexture(_hdrColor);
         if (!texture.IsValid || context.PostWidth == 0 || context.PostHeight == 0)
         {
             throw new NotSupportedException("HDR capture requires a valid, non-empty per-view HDR color texture.");
@@ -71,7 +71,7 @@ internal sealed class HdrCapturePass : IRenderPass
         _heights[viewIndex] = context.PostHeight;
     }
 
-    internal bool TryGetCapture(int viewIndex, out RhiTextureHandle texture, out uint width, out uint height)
+    internal bool TryGetCapture(int viewIndex, out RHITextureHandle texture, out uint width, out uint height)
     {
         texture = _textures[viewIndex];
         width = _widths[viewIndex];

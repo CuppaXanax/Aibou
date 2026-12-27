@@ -91,13 +91,13 @@ Aibou.Rendering.Materials.MaterialShaderMapping.ShadingModel.get -> Aibou.Render
 Aibou.Rendering.Materials.MaterialShaderMapping.State.get -> Aibou.Rendering.Shaders.RenderStateKey
 Aibou.Rendering.RendererShaderPassRequirement
 Aibou.Rendering.RendererShaderPassRequirement.RendererShaderPassRequirement() -> void
-Aibou.Rendering.RendererShaderPassRequirement.BlendMode.get -> Aibou.Rhi.RhiBlendMode?
+Aibou.Rendering.RendererShaderPassRequirement.BlendMode.get -> Aibou.RHI.RHIBlendMode?
 Aibou.Rendering.RendererShaderPassRequirement.Pass.get -> Aibou.Rendering.Shaders.ShaderPassId
-Aibou.Rendering.RendererShaderPassRequirement.RendererShaderPassRequirement(Aibou.Rendering.Shaders.ShaderPassId pass, byte targetLayoutId, Aibou.Rhi.RhiBlendMode? blendMode = null) -> void
+Aibou.Rendering.RendererShaderPassRequirement.RendererShaderPassRequirement(Aibou.Rendering.Shaders.ShaderPassId pass, byte targetLayoutId, Aibou.RHI.RHIBlendMode? blendMode = null) -> void
 Aibou.Rendering.RendererShaderPassRequirement.TargetLayoutId.get -> byte
 Aibou.Rendering.RendererShaderRequirements
-Aibou.Rendering.RendererShaderRequirements.BuiltInRequests.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
-static Aibou.Rendering.RendererShaderRequirements.Create(Aibou.Rendering.RendererOptions! options, Aibou.Rendering.RendererShaderTier tier, Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? sourceOverrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sourceFallback = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> Aibou.Rendering.RendererShaderRequirements!
+Aibou.Rendering.RendererShaderRequirements.BuiltInRequests.get -> System.Collections.Generic.IReadOnlyList<Aibou.RHI.ShaderCompileRequest!>!
+static Aibou.Rendering.RendererShaderRequirements.Create(Aibou.Rendering.RendererOptions! options, Aibou.Rendering.RendererShaderTier tier, Aibou.RHI.RHIShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? sourceOverrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sourceFallback = null, Aibou.RHI.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> Aibou.Rendering.RendererShaderRequirements!
 Aibou.Rendering.RendererShaderRequirements.MaterialPasses.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.RendererShaderPassRequirement>!
 Aibou.Rendering.RendererShaderRequirements.Tier.get -> Aibou.Rendering.RendererShaderTier
 Aibou.Rendering.RendererShaderTier
@@ -112,9 +112,9 @@ Aibou.Rendering.RendererShaderTier.ShaderModel66.get -> bool
 Aibou.Rendering.RendererShaderConfiguration
 static Aibou.Rendering.RendererShaderConfiguration.GetCookRelevantOptions(Aibou.Rendering.RendererOptions! options) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 Aibou.Rendering.Shaders.RendererBuiltInShaderRequests
-static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.ForRenderer(Aibou.Rendering.RendererOptions! options, Aibou.Rendering.RendererShaderTier tier, Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
-static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.SpriteBatch(Aibou.Rhi.RhiShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
-static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.SpriteBatchUInt(Aibou.Rhi.RhiShaderTarget target) -> Aibou.Rhi.ShaderCompileRequest!
+static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.ForRenderer(Aibou.Rendering.RendererOptions! options, Aibou.Rendering.RendererShaderTier tier, Aibou.RHI.RHIShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null, Aibou.RHI.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> System.Collections.Generic.IReadOnlyList<Aibou.RHI.ShaderCompileRequest!>!
+static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.SpriteBatch(Aibou.RHI.RHIShaderTarget target, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> System.Collections.Generic.IReadOnlyList<Aibou.RHI.ShaderCompileRequest!>!
+static Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.SpriteBatchUInt(Aibou.RHI.RHIShaderTarget target) -> Aibou.RHI.ShaderCompileRequest!
 Aibou.Rendering.RendererOptions.MaxContentUploadBytesPerFrame.get -> long
 Aibou.Rendering.RendererOptions.MaxContentUploadBytesPerFrame.set -> void
 Aibou.Rendering.RendererOptions.ContentUploadTimeBudget.get -> System.TimeSpan
@@ -259,14 +259,14 @@ Aibou.Rendering.Materials.MaterialGpuParams.SdfFaceTex -> uint
 Aibou.Rendering.Materials.MaterialGpuParams.ShadeColor -> System.Numerics.Vector4
 Aibou.Rendering.Materials.MaterialGpuParams.Surface -> System.Numerics.Vector4
 Aibou.Rendering.Materials.MaterialInstance
-Aibou.Rendering.Materials.MaterialInstance.BaseColorTexture.get -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.Materials.MaterialInstance.BaseColorTexture.get -> Aibou.RHI.RHITextureHandle
 Aibou.Rendering.Materials.MaterialInstance.CastsHairShadow.get -> bool
 Aibou.Rendering.Materials.MaterialInstance.CastsHairShadow.set -> void
 Aibou.Rendering.Materials.MaterialInstance.ConfigureEyesThroughHair(byte stencilRef = 128, float throughHairAlpha = 0.5) -> void
 Aibou.Rendering.Materials.MaterialInstance.ConfigureHairMask(byte stencilRef = 128) -> void
 Aibou.Rendering.Materials.MaterialInstance.CrispRim.get -> bool
 Aibou.Rendering.Materials.MaterialInstance.CrispRim.set -> void
-Aibou.Rendering.Materials.MaterialInstance.Custom0Texture.get -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.Materials.MaterialInstance.Custom0Texture.get -> Aibou.RHI.RHITextureHandle
 Aibou.Rendering.Materials.MaterialInstance.CustomData -> Aibou.Rendering.Materials.MaterialCustomArray
 Aibou.Rendering.Materials.MaterialInstance.DepthRimThreshold.get -> float
 Aibou.Rendering.Materials.MaterialInstance.DepthRimThreshold.set -> void
@@ -275,14 +275,14 @@ Aibou.Rendering.Materials.MaterialInstance.DepthRimWidth.set -> void
 Aibou.Rendering.Materials.MaterialInstance.DisableScreenSpaceOutline.get -> bool
 Aibou.Rendering.Materials.MaterialInstance.DisableScreenSpaceOutline.set -> void
 Aibou.Rendering.Materials.MaterialInstance.DrawFlags.get -> uint
-Aibou.Rendering.Materials.MaterialInstance.EmissiveTexture.get -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.Materials.MaterialInstance.EmissiveTexture.get -> Aibou.RHI.RHITextureHandle
 Aibou.Rendering.Materials.MaterialInstance.EyeOcclusionBias.get -> float
 Aibou.Rendering.Materials.MaterialInstance.EyeOcclusionBias.set -> void
 Aibou.Rendering.Materials.MaterialInstance.Features.get -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Materials.MaterialInstance.FlatAmbient.get -> bool
 Aibou.Rendering.Materials.MaterialInstance.FlatAmbient.set -> void
-Aibou.Rendering.Materials.MaterialInstance.GetAssetTexture(Aibou.Rhi.Materials.MaterialTextureSlot slot) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>
-Aibou.Rendering.Materials.MaterialInstance.GetBoundTextureVersion(Aibou.Rhi.Materials.MaterialTextureSlot slot) -> uint
+Aibou.Rendering.Materials.MaterialInstance.GetAssetTexture(Aibou.RHI.Materials.MaterialTextureSlot slot) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!>
+Aibou.Rendering.Materials.MaterialInstance.GetBoundTextureVersion(Aibou.RHI.Materials.MaterialTextureSlot slot) -> uint
 Aibou.Rendering.Materials.MaterialInstance.GetPermutationKey(Aibou.Rendering.Shaders.ShaderPassId pass, Aibou.Rendering.Shaders.ShaderFeatureFlags drawFeatures = Aibou.Rendering.Shaders.ShaderFeatureFlags.None) -> Aibou.Rendering.Shaders.ShaderPermutationKey
 Aibou.Rendering.Materials.MaterialInstance.HairAnisotropicHighlight.get -> bool
 Aibou.Rendering.Materials.MaterialInstance.HairAnisotropicHighlight.set -> void
@@ -294,12 +294,12 @@ Aibou.Rendering.Materials.MaterialInstance.HairSpecColor.get -> System.Numerics.
 Aibou.Rendering.Materials.MaterialInstance.HairSpecColor.set -> void
 Aibou.Rendering.Materials.MaterialInstance.IlmChannelLayout.get -> Aibou.Rendering.Materials.IlmChannelLayout
 Aibou.Rendering.Materials.MaterialInstance.IlmChannelLayout.set -> void
-Aibou.Rendering.Materials.MaterialInstance.IlmTexture.get -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.Materials.MaterialInstance.IlmTexture.get -> Aibou.RHI.RHITextureHandle
 Aibou.Rendering.Materials.MaterialInstance.MaterialInstance(Aibou.Rendering.Materials.MaterialTemplate! template, Aibou.Rendering.Shaders.ShaderFeatureFlags features = Aibou.Rendering.Shaders.ShaderFeatureFlags.None, Aibou.Rendering.Shaders.RenderStateKey? renderState = null) -> void
 Aibou.Rendering.Materials.MaterialInstance.MaxHairShadowDistance.get -> float
 Aibou.Rendering.Materials.MaterialInstance.MaxHairShadowDistance.set -> void
-Aibou.Rendering.Materials.MaterialInstance.MetalRoughTexture.get -> Aibou.Rhi.RhiTextureHandle
-Aibou.Rendering.Materials.MaterialInstance.NormalTexture.get -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.Materials.MaterialInstance.MetalRoughTexture.get -> Aibou.RHI.RHITextureHandle
+Aibou.Rendering.Materials.MaterialInstance.NormalTexture.get -> Aibou.RHI.RHITextureHandle
 Aibou.Rendering.Materials.MaterialInstance.OutlineColor.get -> System.Numerics.Vector3?
 Aibou.Rendering.Materials.MaterialInstance.OutlineColor.set -> void
 Aibou.Rendering.Materials.MaterialInstance.OutlineLightingMix.get -> float
@@ -309,20 +309,20 @@ Aibou.Rendering.Materials.MaterialInstance.OutlineMinPixelWidth.set -> void
 Aibou.Rendering.Materials.MaterialInstance.OutlineWidth.get -> float
 Aibou.Rendering.Materials.MaterialInstance.OutlineWidth.set -> void
 Aibou.Rendering.Materials.MaterialInstance.Params -> Aibou.Rendering.Materials.MaterialGpuParams
-Aibou.Rendering.Materials.MaterialInstance.RampTexture.get -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.Materials.MaterialInstance.RampTexture.get -> Aibou.RHI.RHITextureHandle
 Aibou.Rendering.Materials.MaterialInstance.ReceivesHairShadow.get -> bool
 Aibou.Rendering.Materials.MaterialInstance.ReceivesHairShadow.set -> void
 Aibou.Rendering.Materials.MaterialInstance.ReceiveSsao.get -> bool
 Aibou.Rendering.Materials.MaterialInstance.ReceiveSsao.set -> void
 Aibou.Rendering.Materials.MaterialInstance.RenderState.get -> Aibou.Rendering.Shaders.RenderStateKey
 Aibou.Rendering.Materials.MaterialInstance.RenderState.set -> void
-Aibou.Rendering.Materials.MaterialInstance.SdfFaceTexture.get -> Aibou.Rhi.RhiTextureHandle
-Aibou.Rendering.Materials.MaterialInstance.SetAssetTexture(Aibou.Rhi.Materials.MaterialTextureSlot slot, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle) -> void
-Aibou.Rendering.Materials.MaterialInstance.SetBoundTextureVersion(Aibou.Rhi.Materials.MaterialTextureSlot slot, uint version) -> void
+Aibou.Rendering.Materials.MaterialInstance.SdfFaceTexture.get -> Aibou.RHI.RHITextureHandle
+Aibou.Rendering.Materials.MaterialInstance.SetAssetTexture(Aibou.RHI.Materials.MaterialTextureSlot slot, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle) -> void
+Aibou.Rendering.Materials.MaterialInstance.SetBoundTextureVersion(Aibou.RHI.Materials.MaterialTextureSlot slot, uint version) -> void
 Aibou.Rendering.Materials.MaterialInstance.SetColor(Aibou.Rendering.Materials.MaterialParamId id, System.Numerics.Vector4 value) -> void
 Aibou.Rendering.Materials.MaterialInstance.SetFeature(Aibou.Rendering.Shaders.ShaderFeatureFlags feature, bool enabled) -> void
 Aibou.Rendering.Materials.MaterialInstance.SetScalar(Aibou.Rendering.Materials.MaterialParamId id, float value) -> void
-Aibou.Rendering.Materials.MaterialInstance.SetTexture(Aibou.Rhi.Materials.MaterialTextureSlot slot, Aibou.Rhi.RhiTextureHandle texture, uint bindlessIndex) -> void
+Aibou.Rendering.Materials.MaterialInstance.SetTexture(Aibou.RHI.Materials.MaterialTextureSlot slot, Aibou.RHI.RHITextureHandle texture, uint bindlessIndex) -> void
 Aibou.Rendering.Materials.MaterialInstance.StencilRef.get -> byte
 Aibou.Rendering.Materials.MaterialInstance.StencilRef.set -> void
 Aibou.Rendering.Materials.MaterialInstance.Template.get -> Aibou.Rendering.Materials.MaterialTemplate!
@@ -354,7 +354,7 @@ Aibou.Rendering.Materials.MaterialRegistry.MaterialRegistry(Aibou.Rendering.Shad
 Aibou.Rendering.Materials.MaterialRegistry.RegisterInstance(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle, Aibou.Rendering.Materials.MaterialInstance! instance) -> void
 Aibou.Rendering.Materials.MaterialRegistry.RegisterTemplate(Aibou.Rendering.Materials.MaterialTemplate! template) -> void
 Aibou.Rendering.Materials.MaterialRegistry.RegisterSurface(Aibou.Shaders.Contracts.ShaderSurfaceReference surface, Aibou.Shaders.GeneratedShaderModule! module) -> Aibou.Rendering.Materials.MaterialTemplate!
-Aibou.Rendering.Materials.MaterialRegistry.RegisterGraph(Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! asset, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel = Aibou.Rendering.Shaders.ShadingModelId.Pbr, Aibou.Rendering.Shaders.ShaderFeatureFlags? supportedFeatures = null) -> Aibou.Rendering.Materials.MaterialTemplate!
+Aibou.Rendering.Materials.MaterialRegistry.RegisterGraph(Aibou.RHI.Shaders.Graph.ShaderGraphAsset! asset, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel = Aibou.Rendering.Shaders.ShadingModelId.Pbr, Aibou.Rendering.Shaders.ShaderFeatureFlags? supportedFeatures = null) -> Aibou.Rendering.Materials.MaterialTemplate!
 Aibou.Rendering.Materials.MaterialRegistry.Resolve(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle, Aibou.Content.Assets.AibouMaterial! material) -> Aibou.Rendering.Materials.MaterialInstance!
 Aibou.Rendering.Materials.MaterialRegistry.Resolve(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> handle, Aibou.Content.Assets.AibouMaterial! material, uint contentVersion) -> Aibou.Rendering.Materials.MaterialInstance!
 Aibou.Rendering.Materials.MaterialRegistry.ResolveSurfaceDescriptor(Aibou.Shaders.Contracts.ShaderSurfaceReference surface) -> Aibou.Shaders.Contracts.ShaderSurfaceDescriptor!
@@ -373,7 +373,7 @@ Aibou.Rendering.Materials.MaterialTemplate.Shader.get -> Aibou.Rendering.Shaders
 Aibou.Rendering.Materials.MaterialTemplate.ShadingModel.get -> Aibou.Rendering.Shaders.ShadingModelId
 Aibou.Rendering.Materials.MaterialTemplate.SupportedFeatures.get -> Aibou.Rendering.Shaders.ShaderFeatureFlags
 Aibou.Rendering.Materials.MaterialTemplate.TryGetParameterId(string! name, out Aibou.Rendering.Materials.MaterialParamId id) -> bool
-Aibou.Rendering.Materials.MaterialTemplate.TryGetTextureSlot(string! name, out Aibou.Rhi.Materials.MaterialTextureSlot slot) -> bool
+Aibou.Rendering.Materials.MaterialTemplate.TryGetTextureSlot(string! name, out Aibou.RHI.Materials.MaterialTextureSlot slot) -> bool
 Aibou.Rendering.MorphDeltaBufferBuilder
 Aibou.Rendering.OutputEncoding
 Aibou.Rendering.OutputEncoding.Linear = 1 -> Aibou.Rendering.OutputEncoding
@@ -395,7 +395,7 @@ Aibou.Rendering.Passes.CopyTexturePass.Stage.get -> Aibou.Rendering.RenderGraph.
 Aibou.Rendering.Passes.IntegerUpscalePass
 Aibou.Rendering.Passes.IntegerUpscalePass.Dispose() -> void
 Aibou.Rendering.Passes.IntegerUpscalePass.Execute(Aibou.Rendering.RenderGraph.RenderGraphContext! context) -> void
-Aibou.Rendering.Passes.IntegerUpscalePass.IntegerUpscalePass(Aibou.Rhi.IRhiDevice! device, string! sourceTextureName, uint sourceWidth, uint sourceHeight, Aibou.Rhi.IShaderCompiler? compiler = null, string! targetTextureName = "BackBuffer", Aibou.Core.Math.Color4? letterboxColor = null, Aibou.Rendering.RenderGraph.RenderPassStage? stage = null, int order = 0, uint targetWidth = 0, uint targetHeight = 0) -> void
+Aibou.Rendering.Passes.IntegerUpscalePass.IntegerUpscalePass(Aibou.RHI.IRHIDevice! device, string! sourceTextureName, uint sourceWidth, uint sourceHeight, Aibou.RHI.IShaderCompiler? compiler = null, string! targetTextureName = "BackBuffer", Aibou.Core.Math.Color4? letterboxColor = null, Aibou.Rendering.RenderGraph.RenderPassStage? stage = null, int order = 0, uint targetWidth = 0, uint targetHeight = 0) -> void
 Aibou.Rendering.Passes.IntegerUpscalePass.Name.get -> string!
 Aibou.Rendering.Passes.IntegerUpscalePass.Order.get -> int
 Aibou.Rendering.Passes.IntegerUpscalePass.Setup(Aibou.Rendering.RenderGraph.RenderGraphBuilder! builder) -> void
@@ -406,7 +406,7 @@ Aibou.Rendering.Passes.SpriteBatchPass.Dispose() -> void
 Aibou.Rendering.Passes.SpriteBatchPass.Execute(Aibou.Rendering.RenderGraph.RenderGraphContext! context) -> void
 Aibou.Rendering.Passes.SpriteBatchPass.Name.get -> string!
 Aibou.Rendering.Passes.SpriteBatchPass.Setup(Aibou.Rendering.RenderGraph.RenderGraphBuilder! builder) -> void
-Aibou.Rendering.Passes.SpriteBatchPass.SpriteBatchPass(Aibou.Rhi.IRhiDevice! device, Aibou.Rendering.Sprites.SpriteBatch! spriteBatch, Aibou.Rhi.IShaderCompiler? compiler = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sources = null, string! targetTextureName = "BackBuffer", uint targetWidth = 0, uint targetHeight = 0, Aibou.Rhi.RhiFormat? targetFormat = null, Aibou.Core.Math.Color4? clearColor = null, Aibou.Rendering.RenderGraph.RenderPassStage? stage = null) -> void
+Aibou.Rendering.Passes.SpriteBatchPass.SpriteBatchPass(Aibou.RHI.IRHIDevice! device, Aibou.Rendering.Sprites.SpriteBatch! spriteBatch, Aibou.RHI.IShaderCompiler? compiler = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sources = null, string! targetTextureName = "BackBuffer", uint targetWidth = 0, uint targetHeight = 0, Aibou.RHI.RHIFormat? targetFormat = null, Aibou.Core.Math.Color4? clearColor = null, Aibou.Rendering.RenderGraph.RenderPassStage? stage = null) -> void
 Aibou.Rendering.Passes.SpriteBatchPass.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
 Aibou.Rendering.Passes.SpriteBatchPass.TargetTextureName.get -> string!
 Aibou.Rendering.PointLight
@@ -579,13 +579,13 @@ Aibou.Rendering.RendererSubsystem.DynamicLightingRuntimePath.get -> Aibou.Render
 Aibou.Rendering.RendererSubsystem.Presentation.get -> Aibou.Rendering.RenderPresentation
 Aibou.Rendering.RendererSubsystem.ReloadShaders(Aibou.Shaders.GeneratedShaderModule? customMain = null, Aibou.Shaders.GeneratedShaderModule? customPost = null) -> void
 Aibou.Rendering.RendererSubsystem.ReloadShadersAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
-Aibou.Rendering.RendererSubsystem.RendererSubsystem(Aibou.Rendering.RendererOptions! options, Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler? compiler = null, Aibou.Content.IContentManager? content = null, Aibou.Core.Deformation.IDeformationProvider? deformationProvider = null, Aibou.Rendering.Shaders.IShaderSourceProvider? shaderSourceOverride = null, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> void
+Aibou.Rendering.RendererSubsystem.RendererSubsystem(Aibou.Rendering.RendererOptions! options, Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler? compiler = null, Aibou.Content.IContentManager? content = null, Aibou.Core.Deformation.IDeformationProvider? deformationProvider = null, Aibou.Rendering.Shaders.IShaderSourceProvider? shaderSourceOverride = null, Aibou.RHI.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> void
 Aibou.Rendering.RendererSubsystem.RenderGraphBarriersLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.ParallelPassesLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.RenderGraphPasses.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.RenderGraph.IRenderPass!>!
 Aibou.Rendering.RendererSubsystem.RenderGraphPassesCount.get -> int
 Aibou.Rendering.RendererSubsystem.Resize(uint width, uint height) -> void
-Aibou.Rendering.RendererSubsystem.RhiDevice.get -> Aibou.Rhi.IRhiDevice!
+Aibou.Rendering.RendererSubsystem.RHIDevice.get -> Aibou.RHI.IRHIDevice!
 Aibou.Rendering.RendererSubsystem.Scene.get -> Aibou.Rendering.RenderScene!
 Aibou.Rendering.RendererSubsystem.ShaderLibrary.get -> Aibou.Rendering.Shaders.ShaderLibrary?
 Aibou.Rendering.RendererSubsystem.ShadowDrawsLastFrame.get -> int
@@ -627,9 +627,9 @@ Aibou.Rendering.RenderGraph.RenderGraph
 Aibou.Rendering.RenderGraph.RenderGraph.AddPass(Aibou.Rendering.RenderGraph.IRenderPass! pass, bool ownsPass = true) -> void
 Aibou.Rendering.RenderGraph.RenderGraph.BeginFrame() -> void
 Aibou.Rendering.RenderGraph.RenderGraph.ClearTransientPool() -> void
-Aibou.Rendering.RenderGraph.RenderGraph.CompileAndExecute(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rendering.RenderScene! scene, Aibou.Rendering.RendererSubsystem! renderer, ulong frameIndex, double totalTime) -> void
+Aibou.Rendering.RenderGraph.RenderGraph.CompileAndExecute(Aibou.RHI.IRHICommandList! cmd, Aibou.Rendering.RenderScene! scene, Aibou.Rendering.RendererSubsystem! renderer, ulong frameIndex, double totalTime) -> void
 Aibou.Rendering.RenderGraph.RenderGraph.Dispose() -> void
-Aibou.Rendering.RenderGraph.RenderGraph.ImportExternalTexture(string! name, Aibou.Rhi.RhiTextureHandle handle, Aibou.Rhi.RhiResourceState initialState) -> Aibou.Rendering.RenderGraph.RenderGraphResourceId
+Aibou.Rendering.RenderGraph.RenderGraph.ImportExternalTexture(string! name, Aibou.RHI.RHITextureHandle handle, Aibou.RHI.RHIResourceState initialState) -> Aibou.Rendering.RenderGraph.RenderGraphResourceId
 Aibou.Rendering.RenderGraph.RenderGraph.LastFrameBarrierCount.get -> int
 Aibou.Rendering.RenderGraph.RenderGraph.LastFrameParallelPassCount.get -> int
 Aibou.Rendering.RenderGraph.RenderGraph.LastFrameCost.get -> Aibou.Rendering.RenderGraph.RenderGraphCost
@@ -638,7 +638,7 @@ Aibou.Rendering.RenderGraph.RenderGraph.LastFrameTransientMemory.get -> Aibou.Re
 Aibou.Rendering.RenderGraph.RenderGraph.LastPassProfiles.get -> System.ReadOnlySpan<Aibou.Rendering.RenderGraph.RenderPassProfileEntry>
 Aibou.Rendering.RenderGraph.RenderGraph.PassCount.get -> int
 Aibou.Rendering.RenderGraph.RenderGraph.Passes.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.RenderGraph.IRenderPass!>!
-Aibou.Rendering.RenderGraph.RenderGraph.RenderGraph(Aibou.Rhi.IRhiDevice! device) -> void
+Aibou.Rendering.RenderGraph.RenderGraph.RenderGraph(Aibou.RHI.IRHIDevice! device) -> void
 Aibou.Rendering.RenderGraph.RenderGraph.RemovePass(Aibou.Rendering.RenderGraph.IRenderPass! pass, bool dispose = true) -> bool
 Aibou.Rendering.RenderGraph.RenderGraphCapture
 Aibou.Rendering.RenderGraph.RenderGraphCapture.BackendName.get -> string!
@@ -686,12 +686,12 @@ Aibou.Rendering.RenderGraph.RenderGraphPassCapture.Name.get -> string!
 Aibou.Rendering.RenderGraph.RenderGraphPassCapture.Order.get -> int
 Aibou.Rendering.RenderGraph.RenderGraphPassCapture.PassIndex.get -> int
 Aibou.Rendering.RenderGraph.RenderGraphPassCapture.RenderGraphPassCapture() -> void
-Aibou.Rendering.RenderGraph.RenderGraphPassCapture.Queue.get -> Aibou.Rhi.RhiQueueType
+Aibou.Rendering.RenderGraph.RenderGraphPassCapture.Queue.get -> Aibou.RHI.RHIQueueType
 Aibou.Rendering.RenderGraph.RenderGraphPassCapture.Scope.get -> Aibou.Rendering.RenderGraph.RenderPassScope
 Aibou.Rendering.RenderGraph.RenderGraphPassCapture.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
 Aibou.Rendering.RenderGraph.RenderGraphPassCapture.ViewIndex.get -> int
 Aibou.Rendering.RenderGraph.RenderGraphResourceCapture
-Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.Description.get -> Aibou.Rhi.RhiTextureDesc
+Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.Description.get -> Aibou.RHI.RHITextureDesc
 Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.EstimatedBytes.get -> ulong
 Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.FirstPass.get -> int
 Aibou.Rendering.RenderGraph.RenderGraphResourceCapture.Index.get -> int
@@ -709,22 +709,22 @@ Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.PassName.get -> string!
 Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.ResourceIndex.get -> int
 Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.ResourceName.get -> string!
 Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.RenderGraphUsageCapture() -> void
-Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.State.get -> Aibou.Rhi.RhiResourceState
+Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.State.get -> Aibou.RHI.RHIResourceState
 Aibou.Rendering.RenderGraph.RenderGraphUsageCapture.ViewIndex.get -> int
 Aibou.Rendering.RenderGraph.RenderGraphBuilder
 Aibou.Rendering.RenderGraph.RenderGraphBuilder.CopyTexture(Aibou.Rendering.RenderGraph.RenderGraphResourceId src, Aibou.Rendering.RenderGraph.RenderGraphResourceId dst) -> void
-Aibou.Rendering.RenderGraph.RenderGraphBuilder.DeclareHistoryTexture(string! name, in Aibou.Rhi.RhiTextureDesc desc) -> (Aibou.Rendering.RenderGraph.RenderGraphResourceId Current, Aibou.Rendering.RenderGraph.RenderGraphResourceId Previous)
-Aibou.Rendering.RenderGraph.RenderGraphBuilder.DeclareTransientTexture(string! name, in Aibou.Rhi.RhiTextureDesc desc) -> Aibou.Rendering.RenderGraph.RenderGraphResourceId
+Aibou.Rendering.RenderGraph.RenderGraphBuilder.DeclareHistoryTexture(string! name, in Aibou.RHI.RHITextureDesc desc) -> (Aibou.Rendering.RenderGraph.RenderGraphResourceId Current, Aibou.Rendering.RenderGraph.RenderGraphResourceId Previous)
+Aibou.Rendering.RenderGraph.RenderGraphBuilder.DeclareTransientTexture(string! name, in Aibou.RHI.RHITextureDesc desc) -> Aibou.Rendering.RenderGraph.RenderGraphResourceId
 Aibou.Rendering.RenderGraph.RenderGraphBuilder.FindTexture(string! name) -> Aibou.Rendering.RenderGraph.RenderGraphResourceId
-Aibou.Rendering.RenderGraph.RenderGraphBuilder.UseTexture(Aibou.Rendering.RenderGraph.RenderGraphResourceId resource, Aibou.Rhi.RhiResourceState requiredState) -> void
+Aibou.Rendering.RenderGraph.RenderGraphBuilder.UseTexture(Aibou.Rendering.RenderGraph.RenderGraphResourceId resource, Aibou.RHI.RHIResourceState requiredState) -> void
 Aibou.Rendering.RenderGraph.RenderGraphContext
-Aibou.Rendering.RenderGraph.RenderGraphContext.CommandList.get -> Aibou.Rhi.IRhiCommandList!
-Aibou.Rendering.RenderGraph.RenderGraphContext.Device.get -> Aibou.Rhi.IRhiDevice!
+Aibou.Rendering.RenderGraph.RenderGraphContext.CommandList.get -> Aibou.RHI.IRHICommandList!
+Aibou.Rendering.RenderGraph.RenderGraphContext.Device.get -> Aibou.RHI.IRHIDevice!
 Aibou.Rendering.RenderGraph.RenderGraphContext.FrameIndex.get -> ulong
-Aibou.Rendering.RenderGraph.RenderGraphContext.GetTexture(Aibou.Rendering.RenderGraph.RenderGraphResourceId id) -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.RenderGraph.RenderGraphContext.GetTexture(Aibou.Rendering.RenderGraph.RenderGraphResourceId id) -> Aibou.RHI.RHITextureHandle
 Aibou.Rendering.ISceneDrawList
-Aibou.Rendering.ISceneDrawList.DrawLocalShadows(Aibou.Rendering.RenderGraph.RenderGraphContext! context, Aibou.Rhi.RhiTextureHandle localShadowAtlas, uint atlasSize) -> void
-Aibou.Rendering.ISceneDrawList.DrawShadowCascades(Aibou.Rendering.RenderGraph.RenderGraphContext! context, Aibou.Rhi.RhiTextureHandle shadowDepth, uint tileSize) -> void
+Aibou.Rendering.ISceneDrawList.DrawLocalShadows(Aibou.Rendering.RenderGraph.RenderGraphContext! context, Aibou.RHI.RHITextureHandle localShadowAtlas, uint atlasSize) -> void
+Aibou.Rendering.ISceneDrawList.DrawShadowCascades(Aibou.Rendering.RenderGraph.RenderGraphContext! context, Aibou.RHI.RHITextureHandle shadowDepth, uint tileSize) -> void
 Aibou.Rendering.ISceneDrawList.DrawTransparent(Aibou.Rendering.RenderGraph.RenderGraphContext! context, in Aibou.Rendering.RenderView view, uint viewBit = 1) -> void
 Aibou.Rendering.ISceneDrawList.DrawView(Aibou.Rendering.RenderGraph.RenderGraphContext! context, in Aibou.Rendering.RenderView view, in Aibou.Rendering.SceneDrawFilter filter) -> void
 Aibou.Rendering.SceneDrawFilter
@@ -764,7 +764,7 @@ Aibou.Rendering.RenderGraph.RenderPassProfileEntry.GpuStartMs.get -> double
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.HasGpuTiming.get -> bool
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.PassName.get -> string!
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.PassIndex.get -> int
-Aibou.Rendering.RenderGraph.RenderPassProfileEntry.Queue.get -> Aibou.Rhi.RhiQueueType
+Aibou.Rendering.RenderGraph.RenderPassProfileEntry.Queue.get -> Aibou.RHI.RHIQueueType
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.ViewIndex.get -> int
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.RenderPassProfileEntry() -> void
 Aibou.Rendering.RenderGraph.RenderPassProfileEntry.RenderPassProfileEntry(string! passName, double cpuStartMs, double cpuDurationMs, double gpuStartMs, double gpuDurationMs) -> void
@@ -805,7 +805,7 @@ Aibou.Rendering.RenderScene.Camera -> Aibou.Rendering.CameraState
 Aibou.Rendering.RenderScene.Capacity.get -> int
 Aibou.Rendering.RenderScene.VirtualGeometryInstanceCapacity.get -> int
 Aibou.Rendering.RenderScene.ClearMaterialCustomOverride(uint instanceId, string! parameterName) -> bool
-Aibou.Rendering.RenderScene.ColorGradingLut -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.RenderScene.ColorGradingLut -> Aibou.RHI.RHITextureHandle
 Aibou.Rendering.RenderScene.ColorGradingLutIntensity -> float
 Aibou.Rendering.RenderScene.Exposure -> float
 Aibou.Rendering.RenderScene.FogColor -> System.Numerics.Vector3
@@ -862,7 +862,7 @@ Aibou.Rendering.RenderScene.ChromaticAberration -> float
 Aibou.Rendering.RenderScene.LensDistortion -> float
 Aibou.Rendering.RenderScene.LensFlareIntensity -> float
 Aibou.Rendering.RenderScene.LensDirtIntensity -> float
-Aibou.Rendering.RenderScene.LensDirtTexture -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.RenderScene.LensDirtTexture -> Aibou.RHI.RHITextureHandle
 Aibou.Rendering.RenderStrategy
 Aibou.Rendering.RenderStrategy.Deferred = 1 -> Aibou.Rendering.RenderStrategy
 Aibou.Rendering.RenderStrategy.Forward = 0 -> Aibou.Rendering.RenderStrategy
@@ -876,7 +876,7 @@ Aibou.Rendering.RenderView.Proj -> System.Numerics.Matrix4x4
 Aibou.Rendering.RenderView.RenderView() -> void
 Aibou.Rendering.RenderView.StencilRef -> byte
 Aibou.Rendering.RenderView.View -> System.Numerics.Matrix4x4
-Aibou.Rendering.RenderView.Viewport -> Aibou.Rhi.RhiViewport
+Aibou.Rendering.RenderView.Viewport -> Aibou.RHI.RHIViewport
 Aibou.Rendering.RenderView.ViewBounds -> Aibou.Core.Math.BoundingBox
 Aibou.Rendering.RenderView.Presentation.get -> Aibou.Rendering.RenderPresentation
 Aibou.Rendering.RenderView.ViewProj -> System.Numerics.Matrix4x4
@@ -887,9 +887,9 @@ Aibou.Rendering.RenderViewFlags.ObliqueProjection = 2 -> Aibou.Rendering.RenderV
 Aibou.Rendering.RenderViewFlags.StencilTestEqual = 4 -> Aibou.Rendering.RenderViewFlags
 Aibou.Rendering.RootSlots
 Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog
-Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.RegisterGraph(Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! graph, Aibou.Rhi.Shaders.Graph.ShaderGraphCompilation! compilation) -> Aibou.Rendering.Shaders.ShaderAsset!
+Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.RegisterGraph(Aibou.RHI.Shaders.Graph.ShaderGraphAsset! graph, Aibou.RHI.Shaders.Graph.ShaderGraphCompilation! compilation) -> Aibou.Rendering.Shaders.ShaderAsset!
 Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.RegisterSurface(Aibou.Shaders.Contracts.ShaderSurfaceReference surface, Aibou.Shaders.GeneratedShaderModule! module) -> Aibou.Rendering.Shaders.ShaderAsset!
-static Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.Create(Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter! emitter) -> Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog!
+static Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.Create(Aibou.RHI.Shaders.Graph.IShaderGraphEmitter! emitter) -> Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog!
 Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.Shaders.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.Shaders.ShaderAsset!>!
 Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.SourceProvider.get -> Aibou.Rendering.Shaders.IShaderSourceProvider!
 Aibou.Rendering.Shaders.BuiltInMaterialShaderCatalog.TryResolveGraph(string! assetId, out Aibou.Rendering.Shaders.ShaderAsset? shader) -> bool
@@ -928,13 +928,13 @@ Aibou.Rendering.Shaders.PipelineVariantCache.Clear() -> void
 Aibou.Rendering.Shaders.PipelineVariantCache.CreatedCount.get -> int
 Aibou.Rendering.Shaders.PipelineVariantCache.Generation.get -> int
 Aibou.Rendering.Shaders.PipelineVariantCache.GetCachedSurfaceVariants(Aibou.Rendering.Shaders.ShaderAsset! asset) -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.Shaders.ShaderSurfaceVariantDiagnostic!>!
-Aibou.Rendering.Shaders.PipelineVariantCache.Get(in Aibou.Rendering.Shaders.PipelineVariantKey key) -> Aibou.Rhi.RhiPipelineHandle
+Aibou.Rendering.Shaders.PipelineVariantCache.Get(in Aibou.Rendering.Shaders.PipelineVariantKey key) -> Aibou.RHI.RHIPipelineHandle
 Aibou.Rendering.Shaders.PipelineVariantCache.InvalidateShader(ushort shaderId) -> int
 Aibou.Rendering.Shaders.PipelineVariantCache.InvalidateDependencies(System.Collections.Generic.IEnumerable<string!>! logicalPaths) -> int
 Aibou.Rendering.Shaders.PipelineVariantCache.LastReloadError.get -> string?
 Aibou.Rendering.Shaders.PipelineVariantCache.LastReloadErrors.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Aibou.Rendering.Shaders.PipelineVariantCache.MissCount.get -> int
-Aibou.Rendering.Shaders.PipelineVariantCache.PipelineVariantCache(Aibou.Rhi.IRhiDevice! device, Aibou.Rendering.Shaders.ShaderVariantCache! shaderCache, System.Func<ushort, Aibou.Rendering.Shaders.ShaderAsset?>! assetLookup) -> void
+Aibou.Rendering.Shaders.PipelineVariantCache.PipelineVariantCache(Aibou.RHI.IRHIDevice! device, Aibou.Rendering.Shaders.ShaderVariantCache! shaderCache, System.Func<ushort, Aibou.Rendering.Shaders.ShaderAsset?>! assetLookup) -> void
 Aibou.Rendering.Shaders.PipelineVariantCache.Reload() -> bool
 Aibou.Rendering.Shaders.PipelineVariantCache.Warmup(System.ReadOnlySpan<Aibou.Rendering.Shaders.PipelineVariantKey> keys) -> void
 Aibou.Rendering.Shaders.PipelineVariantKey
@@ -942,23 +942,23 @@ Aibou.Rendering.Shaders.PipelineVariantKey.Equals(Aibou.Rendering.Shaders.Pipeli
 Aibou.Rendering.Shaders.PipelineVariantKey.PipelineVariantKey() -> void
 Aibou.Rendering.Shaders.PipelineVariantKey.PipelineVariantKey(ushort shaderId, Aibou.Rendering.Shaders.ShaderPassId pass, byte targetLayoutId, Aibou.Rendering.Shaders.RenderStateKey state, Aibou.Rendering.Shaders.ShaderPermutationKey permutation) -> void
 Aibou.Rendering.Shaders.RenderStateKey
-Aibou.Rendering.Shaders.RenderStateKey.BlendMode.get -> Aibou.Rhi.RhiBlendMode
+Aibou.Rendering.Shaders.RenderStateKey.BlendMode.get -> Aibou.RHI.RHIBlendMode
 Aibou.Rendering.Shaders.RenderStateKey.ColorWriteEnabled.get -> bool
-Aibou.Rendering.Shaders.RenderStateKey.CullMode.get -> Aibou.Rhi.RhiCullMode
-Aibou.Rendering.Shaders.RenderStateKey.DepthMode.get -> Aibou.Rhi.RhiDepthMode
+Aibou.Rendering.Shaders.RenderStateKey.CullMode.get -> Aibou.RHI.RHICullMode
+Aibou.Rendering.Shaders.RenderStateKey.DepthMode.get -> Aibou.RHI.RHIDepthMode
 Aibou.Rendering.Shaders.RenderStateKey.Equals(Aibou.Rendering.Shaders.RenderStateKey other) -> bool
 Aibou.Rendering.Shaders.RenderStateKey.RenderStateKey() -> void
 Aibou.Rendering.Shaders.RenderStateKey.RenderStateKey(uint packed) -> void
 Aibou.Rendering.Shaders.RenderStateKey.StencilPreset.get -> byte
-Aibou.Rendering.Shaders.RenderStateKey.Topology.get -> Aibou.Rhi.RhiPrimitiveTopology
-Aibou.Rendering.Shaders.RenderStateKey.ToStencilDesc() -> Aibou.Rhi.RhiStencilDesc
-Aibou.Rendering.Shaders.RenderStateKey.WithStencil(byte preset, byte readMask = 255, byte writeMask = 255, Aibou.Rhi.RhiCompareFunc compare = Aibou.Rhi.RhiCompareFunc.Equal) -> Aibou.Rendering.Shaders.RenderStateKey
+Aibou.Rendering.Shaders.RenderStateKey.Topology.get -> Aibou.RHI.RHIPrimitiveTopology
+Aibou.Rendering.Shaders.RenderStateKey.ToStencilDesc() -> Aibou.RHI.RHIStencilDesc
+Aibou.Rendering.Shaders.RenderStateKey.WithStencil(byte preset, byte readMask = 255, byte writeMask = 255, Aibou.RHI.RHICompareFunc compare = Aibou.RHI.RHICompareFunc.Equal) -> Aibou.Rendering.Shaders.RenderStateKey
 Aibou.Rendering.Shaders.ShaderAsset
 Aibou.Rendering.Shaders.ShaderAsset.DefaultShadingModel.get -> Aibou.Rendering.Shaders.ShadingModelId
 Aibou.Rendering.Shaders.ShaderAsset.GetPass(Aibou.Rendering.Shaders.ShaderPassId pass) -> Aibou.Rendering.Shaders.ShaderPassSource?
-Aibou.Rendering.Shaders.ShaderAsset.Graph.get -> Aibou.Rhi.Shaders.Graph.ShaderGraph?
-Aibou.Rendering.Shaders.ShaderAsset.GraphAsset.get -> Aibou.Rhi.Shaders.Graph.ShaderGraphAsset?
-Aibou.Rendering.Shaders.ShaderAsset.GraphCompilation.get -> Aibou.Rhi.Shaders.Graph.ShaderGraphCompilation?
+Aibou.Rendering.Shaders.ShaderAsset.Graph.get -> Aibou.RHI.Shaders.Graph.ShaderGraph?
+Aibou.Rendering.Shaders.ShaderAsset.GraphAsset.get -> Aibou.RHI.Shaders.Graph.ShaderGraphAsset?
+Aibou.Rendering.Shaders.ShaderAsset.GraphCompilation.get -> Aibou.RHI.Shaders.Graph.ShaderGraphCompilation?
 Aibou.Rendering.Shaders.ShaderAsset.HasCoverage.get -> bool
 Aibou.Rendering.Shaders.ShaderAsset.HasEvaluator.get -> bool
 Aibou.Rendering.Shaders.ShaderAsset.HasLightEvaluator.get -> bool
@@ -995,12 +995,12 @@ Aibou.Rendering.Shaders.ShaderLibrary.GetAsset(ushort id) -> Aibou.Rendering.Sha
 Aibou.Rendering.Shaders.ShaderLibrary.InMemorySources.get -> Aibou.Rendering.Shaders.InMemoryShaderSourceProvider!
 Aibou.Rendering.Shaders.ShaderLibrary.Pipelines.get -> Aibou.Rendering.Shaders.PipelineVariantCache!
 Aibou.Rendering.Shaders.ShaderLibrary.Preprocessor.get -> Aibou.Rendering.Shaders.ShaderPreprocessor!
-Aibou.Rendering.Shaders.ShaderLibrary.RegisterShaderGraph(Aibou.Rhi.Shaders.Graph.ShaderGraph! graph, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel = Aibou.Rendering.Shaders.ShadingModelId.Pbr, Aibou.Rendering.Shaders.ShaderFeatureFlags? supportedFeatures = null) -> Aibou.Rendering.Shaders.ShaderAsset!
-Aibou.Rendering.Shaders.ShaderLibrary.RegisterShaderGraph(Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! asset, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel = Aibou.Rendering.Shaders.ShadingModelId.Pbr, Aibou.Rendering.Shaders.ShaderFeatureFlags? supportedFeatures = null) -> Aibou.Rendering.Shaders.ShaderAsset!
-Aibou.Rendering.Shaders.ShaderLibrary.ShaderLibrary(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Rendering.Shaders.IShaderSourceProvider? extraProvider = null, bool includeBuiltInShaders = true, Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> void
+Aibou.Rendering.Shaders.ShaderLibrary.RegisterShaderGraph(Aibou.RHI.Shaders.Graph.ShaderGraph! graph, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel = Aibou.Rendering.Shaders.ShadingModelId.Pbr, Aibou.Rendering.Shaders.ShaderFeatureFlags? supportedFeatures = null) -> Aibou.Rendering.Shaders.ShaderAsset!
+Aibou.Rendering.Shaders.ShaderLibrary.RegisterShaderGraph(Aibou.RHI.Shaders.Graph.ShaderGraphAsset! asset, Aibou.Rendering.Shaders.ShadingModelId defaultShadingModel = Aibou.Rendering.Shaders.ShadingModelId.Pbr, Aibou.Rendering.Shaders.ShaderFeatureFlags? supportedFeatures = null) -> Aibou.Rendering.Shaders.ShaderAsset!
+Aibou.Rendering.Shaders.ShaderLibrary.ShaderLibrary(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, Aibou.Rendering.Shaders.IShaderSourceProvider? extraProvider = null, bool includeBuiltInShaders = true, Aibou.RHI.Shaders.Graph.IShaderGraphEmitter? graphEmitter = null) -> void
 Aibou.Rendering.Shaders.ShaderLibrary.SourceProvider.get -> Aibou.Rendering.Shaders.CompositeShaderSourceProvider!
-Aibou.Rendering.Shaders.ShaderLibrary.UpdateShaderGraph(Aibou.Rhi.Shaders.Graph.ShaderGraph! graph) -> bool
-Aibou.Rendering.Shaders.ShaderLibrary.UpdateShaderGraph(Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! asset) -> bool
+Aibou.Rendering.Shaders.ShaderLibrary.UpdateShaderGraph(Aibou.RHI.Shaders.Graph.ShaderGraph! graph) -> bool
+Aibou.Rendering.Shaders.ShaderLibrary.UpdateShaderGraph(Aibou.RHI.Shaders.Graph.ShaderGraphAsset! asset) -> bool
 Aibou.Rendering.Shaders.ShaderLibrary.TryReloadSource(string! logicalPath, string! source, out System.Collections.Generic.IReadOnlyList<string!>! errors) -> bool
 Aibou.Rendering.Shaders.ShaderLibrary.TryRemoveSource(string! logicalPath, out System.Collections.Generic.IReadOnlyList<string!>! errors) -> bool
 Aibou.Rendering.Shaders.ShaderLibrary.VariantCache.get -> Aibou.Rendering.Shaders.ShaderVariantCache!
@@ -1020,14 +1020,14 @@ Aibou.Rendering.Shaders.ShaderPassSource.LogicalPath.get -> string!
 Aibou.Rendering.Shaders.ShaderPassSource.LogicalPath.init -> void
 Aibou.Rendering.Shaders.ShaderPassSource.MeshEntryPoint.get -> string!
 Aibou.Rendering.Shaders.ShaderPassSource.MeshEntryPoint.init -> void
-Aibou.Rendering.Shaders.ShaderPassSource.PipelineKind.get -> Aibou.Rhi.RhiPipelineKind
+Aibou.Rendering.Shaders.ShaderPassSource.PipelineKind.get -> Aibou.RHI.RHIPipelineKind
 Aibou.Rendering.Shaders.ShaderPassSource.PipelineKind.init -> void
 Aibou.Rendering.Shaders.ShaderPassSource.PixelEntryPoint.get -> string!
 Aibou.Rendering.Shaders.ShaderPassSource.PixelEntryPoint.init -> void
 Aibou.Rendering.Shaders.ShaderPassSource.RequiredFeatures.get -> Aibou.Shaders.ShaderFeature
 Aibou.Rendering.Shaders.ShaderPassSource.RequiredFeatures.init -> void
-Aibou.Rendering.Shaders.ShaderPassSource.ResolvePath(Aibou.Rhi.RhiShaderTarget target) -> string!
-Aibou.Rendering.Shaders.ShaderPassSource.Supports(Aibou.Rhi.RhiShaderTarget target) -> bool
+Aibou.Rendering.Shaders.ShaderPassSource.ResolvePath(Aibou.RHI.RHIShaderTarget target) -> string!
+Aibou.Rendering.Shaders.ShaderPassSource.Supports(Aibou.RHI.RHIShaderTarget target) -> bool
 Aibou.Rendering.Shaders.ShaderPassSource.VertexEntryPoint.get -> string!
 Aibou.Rendering.Shaders.ShaderPassSource.VertexEntryPoint.init -> void
 Aibou.Rendering.Shaders.ShaderPermutationKey
@@ -1047,11 +1047,11 @@ Aibou.Rendering.Shaders.ShaderVariantCache.CompiledCount.get -> int
 Aibou.Rendering.Shaders.ShaderVariantCache.CompileFresh(in Aibou.Rendering.Shaders.ShaderVariantKey key) -> byte[]!
 Aibou.Rendering.Shaders.ShaderVariantCache.GetOrCompile(in Aibou.Rendering.Shaders.ShaderVariantKey key) -> byte[]!
 Aibou.Rendering.Shaders.ShaderVariantCache.InvalidateShader(ushort shaderId) -> int
-Aibou.Rendering.Shaders.ShaderVariantCache.ShaderVariantCache(Aibou.Rhi.IShaderCompiler! compiler, Aibou.Rendering.Shaders.ShaderPreprocessor! preprocessor, Aibou.Rendering.Shaders.IShaderSourceProvider! sourceProvider, System.Func<ushort, Aibou.Rendering.Shaders.ShaderAsset?>! assetLookup, Aibou.Rhi.RhiShaderTarget target) -> void
+Aibou.Rendering.Shaders.ShaderVariantCache.ShaderVariantCache(Aibou.RHI.IShaderCompiler! compiler, Aibou.Rendering.Shaders.ShaderPreprocessor! preprocessor, Aibou.Rendering.Shaders.IShaderSourceProvider! sourceProvider, System.Func<ushort, Aibou.Rendering.Shaders.ShaderAsset?>! assetLookup, Aibou.RHI.RHIShaderTarget target) -> void
 Aibou.Rendering.Shaders.ShaderVariantKey
 Aibou.Rendering.Shaders.ShaderVariantKey.Equals(Aibou.Rendering.Shaders.ShaderVariantKey other) -> bool
 Aibou.Rendering.Shaders.ShaderVariantKey.ShaderVariantKey() -> void
-Aibou.Rendering.Shaders.ShaderVariantKey.ShaderVariantKey(ushort shaderId, Aibou.Rendering.Shaders.ShaderPassId pass, Aibou.Rhi.ShaderStage stage, Aibou.Rendering.Shaders.ShaderPermutationKey permutation) -> void
+Aibou.Rendering.Shaders.ShaderVariantKey.ShaderVariantKey(ushort shaderId, Aibou.Rendering.Shaders.ShaderPassId pass, Aibou.RHI.ShaderStage stage, Aibou.Rendering.Shaders.ShaderPermutationKey permutation) -> void
 Aibou.Rendering.Shaders.ShadingModelId
 Aibou.Rendering.Shaders.ShadingModelId.Custom = 3 -> Aibou.Rendering.Shaders.ShadingModelId
 Aibou.Rendering.Shaders.ShadingModelId.MToon = 1 -> Aibou.Rendering.Shaders.ShadingModelId
@@ -1118,13 +1118,13 @@ Aibou.Rendering.Sprites.SpriteSortMode.FrontToBack = 4 -> Aibou.Rendering.Sprite
 Aibou.Rendering.Sprites.SpriteSortMode.Immediate = 1 -> Aibou.Rendering.Sprites.SpriteSortMode
 Aibou.Rendering.Sprites.SpriteSortMode.Texture = 2 -> Aibou.Rendering.Sprites.SpriteSortMode
 Aibou.Rendering.Sprites.SpriteTexture
-Aibou.Rendering.Sprites.SpriteTexture.Handle.get -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.Sprites.SpriteTexture.Handle.get -> Aibou.RHI.RHITextureHandle
 Aibou.Rendering.Sprites.SpriteTexture.Handle.init -> void
 Aibou.Rendering.Sprites.SpriteTexture.Height.get -> uint
 Aibou.Rendering.Sprites.SpriteTexture.Height.init -> void
 Aibou.Rendering.Sprites.SpriteTexture.Index0Transparent.get -> bool
 Aibou.Rendering.Sprites.SpriteTexture.Index0Transparent.init -> void
-Aibou.Rendering.Sprites.SpriteTexture.IndexFormat.get -> Aibou.Rhi.RhiFormat
+Aibou.Rendering.Sprites.SpriteTexture.IndexFormat.get -> Aibou.RHI.RHIFormat
 Aibou.Rendering.Sprites.SpriteTexture.IndexFormat.init -> void
 Aibou.Rendering.Sprites.SpriteTexture.IsValid.get -> bool
 Aibou.Rendering.Sprites.SpriteTexture.PaletteCycleLength.get -> ushort?
@@ -1135,10 +1135,10 @@ Aibou.Rendering.Sprites.SpriteTexture.PaletteIndexOffset.get -> byte
 Aibou.Rendering.Sprites.SpriteTexture.PaletteIndexOffset.init -> void
 Aibou.Rendering.Sprites.SpriteTexture.PaletteRow.get -> int
 Aibou.Rendering.Sprites.SpriteTexture.PaletteRow.init -> void
-Aibou.Rendering.Sprites.SpriteTexture.PaletteTexture.get -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.Sprites.SpriteTexture.PaletteTexture.get -> Aibou.RHI.RHITextureHandle
 Aibou.Rendering.Sprites.SpriteTexture.PaletteTexture.init -> void
 Aibou.Rendering.Sprites.SpriteTexture.SpriteTexture() -> void
-Aibou.Rendering.Sprites.SpriteTexture.SpriteTexture(Aibou.Rhi.RhiTextureHandle Handle, uint Width, uint Height, Aibou.Rhi.RhiTextureHandle PaletteTexture = default(Aibou.Rhi.RhiTextureHandle), Aibou.Rhi.RhiFormat IndexFormat = Aibou.Rhi.RhiFormat.Unknown, int PaletteRow = 0, byte PaletteIndexOffset = 0, bool Index0Transparent = true, byte? PaletteCycleStart = null, ushort? PaletteCycleLength = null) -> void
+Aibou.Rendering.Sprites.SpriteTexture.SpriteTexture(Aibou.RHI.RHITextureHandle Handle, uint Width, uint Height, Aibou.RHI.RHITextureHandle PaletteTexture = default(Aibou.RHI.RHITextureHandle), Aibou.RHI.RHIFormat IndexFormat = Aibou.RHI.RHIFormat.Unknown, int PaletteRow = 0, byte PaletteIndexOffset = 0, bool Index0Transparent = true, byte? PaletteCycleStart = null, ushort? PaletteCycleLength = null) -> void
 Aibou.Rendering.Sprites.SpriteTexture.Width.get -> uint
 Aibou.Rendering.Sprites.SpriteTexture.Width.init -> void
 Aibou.Rendering.TonemapMode
@@ -1186,8 +1186,8 @@ Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.ErrorThreshold.set -> vo
 Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Execute(Aibou.Rendering.RenderGraph.RenderGraphContext! context) -> void
 Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.HwRasterThresholdPx.get -> float
 Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.HwRasterThresholdPx.set -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Initialize(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Content.VirtualGeometry.VirtualGeometryMesh! dagMesh, int maxResidentPages = 0) -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Initialize(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Content.VirtualGeometry.VirtualGeometryMesh! dagMesh, int maxResidentPages, Aibou.Rendering.Shaders.ShaderAsset? materialShader) -> void
+Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Initialize(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, Aibou.Content.VirtualGeometry.VirtualGeometryMesh! dagMesh, int maxResidentPages = 0) -> void
+Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Initialize(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, Aibou.Content.VirtualGeometry.VirtualGeometryMesh! dagMesh, int maxResidentPages, Aibou.Rendering.Shaders.ShaderAsset? materialShader) -> void
 Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Name.get -> string!
 Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.PagePool.get -> Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool?
 Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Setup(Aibou.Rendering.RenderGraph.RenderGraphBuilder! builder) -> void
@@ -1215,7 +1215,7 @@ Aibou.Rendering.VirtualGeometry.VisBufferConstants.ViewportWidth -> uint
 Aibou.Rendering.VirtualGeometry.VisBufferConstants.ViewProj -> System.Numerics.Matrix4x4
 Aibou.Rendering.VirtualGeometry.VisBufferConstants.VisBufferConstants() -> void
 Aibou.Rendering.VirtualGeometry.VisBufferConstants.VisibleClustersBindlessIdx -> uint
-Aibou.Rhi.Shaders.Graph.BuiltInShaderGraphs
+Aibou.RHI.Shaders.Graph.BuiltInShaderGraphs
 const Aibou.Rendering.Lighting.IrradianceVolumeLayout.MaxDimX = 32 -> int
 const Aibou.Rendering.Lighting.IrradianceVolumeLayout.MaxDimY = 16 -> int
 const Aibou.Rendering.Lighting.IrradianceVolumeLayout.MaxDimZ = 32 -> int
@@ -1272,7 +1272,7 @@ readonly Aibou.Rendering.Shaders.ShaderPermutationKey.ShadingModel -> byte
 readonly Aibou.Rendering.Shaders.ShaderVariantKey.Pass -> Aibou.Rendering.Shaders.ShaderPassId
 readonly Aibou.Rendering.Shaders.ShaderVariantKey.Permutation -> Aibou.Rendering.Shaders.ShaderPermutationKey
 readonly Aibou.Rendering.Shaders.ShaderVariantKey.ShaderId -> ushort
-readonly Aibou.Rendering.Shaders.ShaderVariantKey.Stage -> Aibou.Rhi.ShaderStage
+readonly Aibou.Rendering.Shaders.ShaderVariantKey.Stage -> Aibou.RHI.ShaderStage
 static Aibou.Rendering.CameraMath.ComputeHaltonJitter(ulong frameIndex) -> System.Numerics.Vector2
 static Aibou.Rendering.CameraMath.CreateObliqueProjection(in System.Numerics.Matrix4x4 proj, System.Numerics.Vector4 viewSpaceClipPlane) -> System.Numerics.Matrix4x4
 static Aibou.Rendering.CameraState.CreateDefault(uint width = 1280, uint height = 720) -> Aibou.Rendering.CameraState
@@ -1307,14 +1307,14 @@ static Aibou.Rendering.PackagedShaderArchiveHostExtensions.UsePackagedShaderArch
 static Aibou.Rendering.RenderGraph.RenderGraphResourceId.Invalid.get -> Aibou.Rendering.RenderGraph.RenderGraphResourceId
 static Aibou.Rendering.RenderScene.SelectLod(Aibou.Content.Assets.AibouMesh! mesh, in System.Numerics.Matrix4x4 worldMatrix, in Aibou.Rendering.CameraState camera, float lodBias) -> int
 static Aibou.Rendering.RenderView.FromCamera(in Aibou.Rendering.CameraState camera) -> Aibou.Rendering.RenderView
-static Aibou.Rendering.Shaders.BuiltInShaders.CreateSources(Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter! emitter) -> Aibou.Rendering.Shaders.BuiltInShaderSources!
+static Aibou.Rendering.Shaders.BuiltInShaders.CreateSources(Aibou.RHI.Shaders.Graph.IShaderGraphEmitter! emitter) -> Aibou.Rendering.Shaders.BuiltInShaderSources!
 static Aibou.Rendering.Shaders.BuiltInShaders.FindModule(string! name) -> Aibou.Shaders.GeneratedShaderModule?
 static Aibou.Rendering.Shaders.BuiltInShaders.IntegerUpscale.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Rendering.Shaders.BuiltInShaders.Lighting.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Rendering.Shaders.BuiltInShaders.PostProcess.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Rendering.Shaders.BuiltInShaders.SpriteBatch.get -> Aibou.Shaders.GeneratedShaderModule!
 Aibou.Rendering.Shaders.BuiltInShaderSources
-Aibou.Rendering.Shaders.BuiltInShaderSources.BuiltInShaderSources(Aibou.Rhi.Shaders.Graph.IShaderGraphEmitter! emitter) -> void
+Aibou.Rendering.Shaders.BuiltInShaderSources.BuiltInShaderSources(Aibou.RHI.Shaders.Graph.IShaderGraphEmitter! emitter) -> void
 Aibou.Rendering.Shaders.BuiltInShaderSources.MainScene.get -> string!
 Aibou.Rendering.Shaders.BuiltInShaderSources.RsmCaster.get -> string!
 Aibou.Rendering.Shaders.BuiltInShaderSources.ShadowCaster.get -> string!
@@ -1325,8 +1325,8 @@ static Aibou.Rendering.Shaders.Modules.RetroShaderModule.SampleThreePoint(Aibou.
 static Aibou.Rendering.Shaders.Modules.RetroShaderModule.SampleThreePointLod(Aibou.Shaders.GpuTexture2D<Aibou.Shaders.Float4> texture, Aibou.Shaders.GpuSampler pointSampler, Aibou.Shaders.Float2 uv, float lod) -> Aibou.Shaders.Float4
 static Aibou.Rendering.Shaders.PipelineVariantKey.operator !=(Aibou.Rendering.Shaders.PipelineVariantKey left, Aibou.Rendering.Shaders.PipelineVariantKey right) -> bool
 static Aibou.Rendering.Shaders.PipelineVariantKey.operator ==(Aibou.Rendering.Shaders.PipelineVariantKey left, Aibou.Rendering.Shaders.PipelineVariantKey right) -> bool
-static Aibou.Rendering.Shaders.RenderStateKey.Create(Aibou.Rhi.RhiCullMode cull, Aibou.Rhi.RhiBlendMode blend, Aibou.Rhi.RhiDepthMode depth, byte stencilPreset = 0, bool colorWrite = true, Aibou.Rhi.RhiPrimitiveTopology topology = Aibou.Rhi.RhiPrimitiveTopology.TriangleList) -> Aibou.Rendering.Shaders.RenderStateKey
-static Aibou.Rendering.Shaders.RenderStateKey.CreateStencilTest(Aibou.Rhi.RhiCompareFunc func, byte readMask, Aibou.Rhi.RhiBlendMode blend = Aibou.Rhi.RhiBlendMode.Opaque, Aibou.Rhi.RhiDepthMode depth = Aibou.Rhi.RhiDepthMode.Disabled) -> Aibou.Rendering.Shaders.RenderStateKey
+static Aibou.Rendering.Shaders.RenderStateKey.Create(Aibou.RHI.RHICullMode cull, Aibou.RHI.RHIBlendMode blend, Aibou.RHI.RHIDepthMode depth, byte stencilPreset = 0, bool colorWrite = true, Aibou.RHI.RHIPrimitiveTopology topology = Aibou.RHI.RHIPrimitiveTopology.TriangleList) -> Aibou.Rendering.Shaders.RenderStateKey
+static Aibou.Rendering.Shaders.RenderStateKey.CreateStencilTest(Aibou.RHI.RHICompareFunc func, byte readMask, Aibou.RHI.RHIBlendMode blend = Aibou.RHI.RHIBlendMode.Opaque, Aibou.RHI.RHIDepthMode depth = Aibou.RHI.RHIDepthMode.Disabled) -> Aibou.Rendering.Shaders.RenderStateKey
 static Aibou.Rendering.Shaders.RenderStateKey.CreateStencilWrite(byte writeMask) -> Aibou.Rendering.Shaders.RenderStateKey
 static Aibou.Rendering.Shaders.RenderStateKey.operator !=(Aibou.Rendering.Shaders.RenderStateKey left, Aibou.Rendering.Shaders.RenderStateKey right) -> bool
 static Aibou.Rendering.Shaders.RenderStateKey.operator ==(Aibou.Rendering.Shaders.RenderStateKey left, Aibou.Rendering.Shaders.RenderStateKey right) -> bool
@@ -1335,27 +1335,27 @@ static Aibou.Rendering.Shaders.ShaderPermutationKey.GetPassRelevantFeatures(Aibo
 static Aibou.Rendering.Shaders.ShaderPermutationKey.Normalize(Aibou.Rendering.Shaders.ShaderFeatureFlags features, Aibou.Rendering.Shaders.ShadingModelId shadingModel, Aibou.Rendering.Shaders.ShaderFeatureFlags templateSupportedFeatures, Aibou.Rendering.Shaders.ShaderPassId pass) -> Aibou.Rendering.Shaders.ShaderPermutationKey
 static Aibou.Rendering.Shaders.ShaderPermutationKey.operator !=(Aibou.Rendering.Shaders.ShaderPermutationKey left, Aibou.Rendering.Shaders.ShaderPermutationKey right) -> bool
 static Aibou.Rendering.Shaders.ShaderPermutationKey.operator ==(Aibou.Rendering.Shaders.ShaderPermutationKey left, Aibou.Rendering.Shaders.ShaderPermutationKey right) -> bool
-static Aibou.Rendering.Shaders.ShaderVariantCache.BuildDefineSet(in Aibou.Rendering.Shaders.ShaderPermutationKey permutation, Aibou.Rhi.RhiShaderTarget target) -> System.Collections.Generic.HashSet<string!>!
+static Aibou.Rendering.Shaders.ShaderVariantCache.BuildDefineSet(in Aibou.Rendering.Shaders.ShaderPermutationKey permutation, Aibou.RHI.RHIShaderTarget target) -> System.Collections.Generic.HashSet<string!>!
 static Aibou.Rendering.Shaders.ShaderVariantKey.operator !=(Aibou.Rendering.Shaders.ShaderVariantKey left, Aibou.Rendering.Shaders.ShaderVariantKey right) -> bool
 static Aibou.Rendering.Shaders.ShaderVariantKey.operator ==(Aibou.Rendering.Shaders.ShaderVariantKey left, Aibou.Rendering.Shaders.ShaderVariantKey right) -> bool
 static Aibou.Rendering.SpotLight.Create(System.Numerics.Vector3 position, System.Numerics.Vector3 direction, float range, float innerAngleRadians, float outerAngleRadians, System.Numerics.Vector3 color, float intensity = 1) -> Aibou.Rendering.SpotLight
 static Aibou.Rendering.Sprites.SpriteTexture.Invalid.get -> Aibou.Rendering.Sprites.SpriteTexture
-static Aibou.Rhi.Shaders.Graph.BuiltInShaderGraphs.MToon() -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
-static Aibou.Rhi.Shaders.Graph.BuiltInShaderGraphs.StandardPbr() -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
-static Aibou.Rhi.Shaders.Graph.BuiltInShaderGraphs.Unlit() -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
+static Aibou.RHI.Shaders.Graph.BuiltInShaderGraphs.MToon() -> Aibou.RHI.Shaders.Graph.ShaderGraph!
+static Aibou.RHI.Shaders.Graph.BuiltInShaderGraphs.StandardPbr() -> Aibou.RHI.Shaders.Graph.ShaderGraph!
+static Aibou.RHI.Shaders.Graph.BuiltInShaderGraphs.Unlit() -> Aibou.RHI.Shaders.Graph.ShaderGraph!
 static readonly Aibou.Rendering.Materials.MaterialParamId.Invalid -> Aibou.Rendering.Materials.MaterialParamId
 Aibou.Rendering.SurfaceGpuUploader
 Aibou.Rendering.SurfaceGpuUploader.Dispose() -> void
 Aibou.Rendering.SurfaceGpuUploader.Release(Aibou.Surfaces.SurfaceId id) -> void
-Aibou.Rendering.SurfaceGpuUploader.SurfaceGpuUploader(Aibou.Rhi.IRhiDevice! device) -> void
-Aibou.Rendering.SurfaceGpuUploader.Sync(Aibou.Surfaces.ISurface! surface) -> Aibou.Rhi.RhiTextureHandle
+Aibou.Rendering.SurfaceGpuUploader.SurfaceGpuUploader(Aibou.RHI.IRHIDevice! device) -> void
+Aibou.Rendering.SurfaceGpuUploader.Sync(Aibou.Surfaces.ISurface! surface) -> Aibou.RHI.RHITextureHandle
 Aibou.Rendering.SurfaceGpuUploader.TotalRegionUploads.get -> long
 Aibou.Rendering.SurfaceGpuUploader.TotalUploadedBytes.get -> long
-Aibou.Rendering.SurfaceGpuUploader.TryGetTexture(Aibou.Surfaces.SurfaceId id, out Aibou.Rhi.RhiTextureHandle handle) -> bool
+Aibou.Rendering.SurfaceGpuUploader.TryGetTexture(Aibou.Surfaces.SurfaceId id, out Aibou.RHI.RHITextureHandle handle) -> bool
 Aibou.Rendering.RenderScene.ApplyPostProcessProfile(Aibou.Rendering.PostProcess.PostProcessProfile! profile) -> void
 Aibou.Rendering.RenderScene.PostProcessMaterials.get -> System.Collections.Generic.List<Aibou.Rendering.PostProcess.PostProcessMaterialEntry>!
 Aibou.Rendering.RenderScene.TonemapSettings -> Aibou.Rendering.TonemapSettings
-Aibou.Rendering.Materials.MaterialTemplate.Domain.get -> Aibou.Rhi.Shaders.Graph.MaterialDomain
+Aibou.Rendering.Materials.MaterialTemplate.Domain.get -> Aibou.RHI.Shaders.Graph.MaterialDomain
 Aibou.Rendering.TonemapMode.FilmicParametric = 4 -> Aibou.Rendering.TonemapMode
 Aibou.Rendering.TonemapSettings
 Aibou.Rendering.TonemapSettings.BlackClip -> float
@@ -1466,7 +1466,7 @@ Aibou.Rendering.PostProcess.PostProcessCameraOverride.Enabled.set -> void
 Aibou.Rendering.PostProcess.PostProcessVolumeBlender
 static Aibou.Rendering.PostProcess.PostProcessVolumeBlender.Evaluate(System.Numerics.Vector3 cameraPos, System.ReadOnlySpan<Aibou.Rendering.PostProcess.PostProcessVolume> volumes, Aibou.Rendering.PostProcess.PostProcessProfile! baseProfile, Aibou.Rendering.PostProcess.PostProcessProfile! output) -> void
 Aibou.Rendering.PostProcess.IPostProcessReconstructionExtension
-Aibou.Rendering.PostProcess.IPostProcessReconstructionExtension.IsSupported(Aibou.Rhi.IRhiDevice! device) -> bool
+Aibou.Rendering.PostProcess.IPostProcessReconstructionExtension.IsSupported(Aibou.RHI.IRHIDevice! device) -> bool
 Aibou.Rendering.PostProcess.IPostProcessReconstructionExtension.CreatePass(Aibou.Rendering.RendererOptions! options) -> Aibou.Rendering.RenderGraph.IRenderPass!
 Aibou.Rendering.RendererOptions.ReconstructionExtension.get -> Aibou.Rendering.PostProcess.IPostProcessReconstructionExtension?
 Aibou.Rendering.RendererOptions.ReconstructionExtension.set -> void
@@ -1478,8 +1478,8 @@ Aibou.Rendering.RenderPresentation.OutputHeight.get -> uint
 Aibou.Rendering.RenderPresentation.RenderWidth.get -> uint
 Aibou.Rendering.RenderPresentation.RenderHeight.get -> uint
 Aibou.Rendering.RenderPresentation.OutputAspectRatio.get -> float
-Aibou.Rendering.RenderPresentation.OutputViewport.get -> Aibou.Rhi.RhiViewport
-Aibou.Rendering.RenderPresentation.RenderViewport.get -> Aibou.Rhi.RhiViewport
+Aibou.Rendering.RenderPresentation.OutputViewport.get -> Aibou.RHI.RHIViewport
+Aibou.Rendering.RenderPresentation.RenderViewport.get -> Aibou.RHI.RHIViewport
 Aibou.Rendering.GeometryDecomposition
 Aibou.Rendering.GeometryDecomposition.GeometryDecomposition() -> void
 Aibou.Rendering.GeometryDecomposition.GeometryDecomposition(Aibou.Core.Math.BoundingBox bounds) -> void
@@ -1640,7 +1640,7 @@ Aibou.Rendering.Materials.MaterialProfileOverrides.MaterialProfileOverrides(Aibo
 Aibou.Rendering.Materials.MaterialProfileOverrides.ActiveCount.get -> int
 Aibou.Rendering.Materials.MaterialProfileOverrides.Apply(uint instanceId, Aibou.Rendering.Materials.MaterialRenderProfile profile, Aibou.Rendering.Materials.ToonSubsurfaceSettings? subsurface = null, string? customTemplate = null) -> Aibou.Rendering.Materials.MaterialInstance!
 Aibou.Rendering.Materials.MaterialProfileOverrides.Apply(uint instanceId, Aibou.Rendering.Materials.MaterialRenderProfile profile, Aibou.Shaders.Contracts.ShaderSurfaceReference customSurface, Aibou.Rendering.Materials.ToonSubsurfaceSettings? subsurface = null) -> Aibou.Rendering.Materials.MaterialInstance!
-Aibou.Rendering.Materials.MaterialProfileOverrides.Apply(uint instanceId, Aibou.Rendering.Materials.MaterialRenderProfile profile, Aibou.Rhi.Shaders.Graph.ShaderGraphAsset! customGraph, Aibou.Rendering.Materials.ToonSubsurfaceSettings? subsurface = null) -> Aibou.Rendering.Materials.MaterialInstance!
+Aibou.Rendering.Materials.MaterialProfileOverrides.Apply(uint instanceId, Aibou.Rendering.Materials.MaterialRenderProfile profile, Aibou.RHI.Shaders.Graph.ShaderGraphAsset! customGraph, Aibou.Rendering.Materials.ToonSubsurfaceSettings? subsurface = null) -> Aibou.Rendering.Materials.MaterialInstance!
 Aibou.Rendering.Materials.MaterialProfileOverrides.Clear(uint instanceId) -> bool
 Aibou.Rendering.Materials.MaterialProfileOverrides.ClearAll() -> void
 Aibou.Rendering.Materials.MaterialProfileOverrides.Dispose() -> void
@@ -1650,14 +1650,14 @@ Aibou.Rendering.Materials.MaterialProfileOverrides.TryGetMaterialInstance(uint i
 Aibou.Rendering.RenderScene.SetMaterial(uint instanceId, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material) -> bool
 Aibou.Rendering.GeneratedShaderModuleCompilation
 Aibou.Rendering.CompiledGraphicsShaderProgram
-Aibou.Rendering.CompiledGraphicsShaderProgram.CompiledGraphicsShaderProgram(string! VertexEntryPoint, string! PixelEntryPoint, Aibou.Rhi.ShaderCompileResult! VertexShader, Aibou.Rhi.ShaderCompileResult! PixelShader) -> void
+Aibou.Rendering.CompiledGraphicsShaderProgram.CompiledGraphicsShaderProgram(string! VertexEntryPoint, string! PixelEntryPoint, Aibou.RHI.ShaderCompileResult! VertexShader, Aibou.RHI.ShaderCompileResult! PixelShader) -> void
 Aibou.Rendering.CompiledGraphicsShaderProgram.PixelEntryPoint.get -> string!
 Aibou.Rendering.CompiledGraphicsShaderProgram.PixelEntryPoint.init -> void
-Aibou.Rendering.CompiledGraphicsShaderProgram.PixelShader.get -> Aibou.Rhi.ShaderCompileResult!
+Aibou.Rendering.CompiledGraphicsShaderProgram.PixelShader.get -> Aibou.RHI.ShaderCompileResult!
 Aibou.Rendering.CompiledGraphicsShaderProgram.PixelShader.init -> void
 Aibou.Rendering.CompiledGraphicsShaderProgram.VertexEntryPoint.get -> string!
 Aibou.Rendering.CompiledGraphicsShaderProgram.VertexEntryPoint.init -> void
-Aibou.Rendering.CompiledGraphicsShaderProgram.VertexShader.get -> Aibou.Rhi.ShaderCompileResult!
+Aibou.Rendering.CompiledGraphicsShaderProgram.VertexShader.get -> Aibou.RHI.ShaderCompileResult!
 Aibou.Rendering.CompiledGraphicsShaderProgram.VertexShader.init -> void
 Aibou.Rendering.Materials.IShaderSurfaceResolver
 Aibou.Rendering.Materials.IShaderSurfaceResolver.ResolveSurface(Aibou.Shaders.Contracts.ShaderSurfaceReference surface) -> Aibou.Rendering.Shaders.ShaderAsset!
@@ -1669,21 +1669,21 @@ Aibou.Rendering.Materials.MaterialTemplate.WithPass(Aibou.Shaders.Contracts.Shad
 Aibou.Rendering.Shaders.ShaderAsset.GetProgramReference(Aibou.Rendering.Shaders.ShaderPassId pass) -> Aibou.Shaders.Contracts.ShaderProgramReference?
 Aibou.Rendering.Shaders.ShaderAsset.SetPass(Aibou.Rendering.Shaders.ShaderPassId pass, Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program) -> void
 Aibou.Rendering.Shaders.ShaderPipelineFactory
-static Aibou.Rendering.GeneratedShaderModuleCompilation.CompileGraphicsProgram(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Shaders.Contracts.ShaderProgramReference program, string? requestNamePrefix = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sourceProvider = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> Aibou.Rendering.CompiledGraphicsShaderProgram!
-static Aibou.Rendering.GeneratedShaderModuleCompilation.CompileShader(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Shaders.Contracts.ShaderEntryReference entry, string? requestName = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null) -> Aibou.Rhi.ShaderCompileResult!
-static Aibou.Rendering.GeneratedShaderModuleCompilation.CompileShader(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Rhi.IRhiDevice! device, Aibou.Core.Hosting.IAibouServiceProvider! services, Aibou.Shaders.Contracts.ShaderEntryReference entry, string? requestName = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null) -> Aibou.Rhi.ShaderCompileResult!
-static Aibou.Rendering.GeneratedShaderModuleCompilation.CreateGraphicsProgramRequests(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Rhi.RhiShaderTarget target, Aibou.Shaders.Contracts.ShaderProgramReference program, string? requestNamePrefix = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> System.Collections.Generic.IReadOnlyList<Aibou.Rhi.ShaderCompileRequest!>!
-static Aibou.Rendering.GeneratedShaderModuleCompilation.CreateShaderCompileRequest(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Rhi.IRhiDevice! device, Aibou.Shaders.Contracts.ShaderEntryReference entry, string? requestName = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> Aibou.Rhi.ShaderCompileRequest!
-static Aibou.Rendering.GeneratedShaderModuleCompilation.CreateShaderCompileRequest(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Rhi.RhiShaderTarget target, Aibou.Shaders.Contracts.ShaderEntryReference entry, string? requestName = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null) -> Aibou.Rhi.ShaderCompileRequest!
+static Aibou.Rendering.GeneratedShaderModuleCompilation.CompileGraphicsProgram(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, Aibou.Shaders.Contracts.ShaderProgramReference program, string? requestNamePrefix = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sourceProvider = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> Aibou.Rendering.CompiledGraphicsShaderProgram!
+static Aibou.Rendering.GeneratedShaderModuleCompilation.CompileShader(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, Aibou.Shaders.Contracts.ShaderEntryReference entry, string? requestName = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null) -> Aibou.RHI.ShaderCompileResult!
+static Aibou.Rendering.GeneratedShaderModuleCompilation.CompileShader(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.RHI.IRHIDevice! device, Aibou.Core.Hosting.IAibouServiceProvider! services, Aibou.Shaders.Contracts.ShaderEntryReference entry, string? requestName = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null) -> Aibou.RHI.ShaderCompileResult!
+static Aibou.Rendering.GeneratedShaderModuleCompilation.CreateGraphicsProgramRequests(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.RHI.RHIShaderTarget target, Aibou.Shaders.Contracts.ShaderProgramReference program, string? requestNamePrefix = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> System.Collections.Generic.IReadOnlyList<Aibou.RHI.ShaderCompileRequest!>!
+static Aibou.Rendering.GeneratedShaderModuleCompilation.CreateShaderCompileRequest(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.RHI.IRHIDevice! device, Aibou.Shaders.Contracts.ShaderEntryReference entry, string? requestName = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null, Aibou.Rendering.Shaders.IShaderSourceProvider? overrides = null, Aibou.Rendering.Shaders.IShaderSourceProvider? fallback = null) -> Aibou.RHI.ShaderCompileRequest!
+static Aibou.Rendering.GeneratedShaderModuleCompilation.CreateShaderCompileRequest(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.RHI.RHIShaderTarget target, Aibou.Shaders.Contracts.ShaderEntryReference entry, string? requestName = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines = null) -> Aibou.RHI.ShaderCompileRequest!
 static Aibou.Rendering.Materials.MaterialTemplate.From(Aibou.Shaders.Contracts.ShaderSurfaceReference surface, Aibou.Rendering.Materials.IShaderSurfaceResolver! resolver) -> Aibou.Rendering.Materials.MaterialTemplate!
 static Aibou.Rendering.Shaders.Modules.RetroShaderModule.Contract.get -> Aibou.Shaders.Contracts.ShaderContract!
-static Aibou.Rendering.Shaders.ShaderPipelineFactory.CreateGraphics(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program, System.Func<Aibou.Rhi.RhiGraphicsPipelineDesc!, Aibou.Rhi.RhiGraphicsPipelineDesc!>! configure) -> Aibou.Rhi.RhiPipelineHandle
+static Aibou.Rendering.Shaders.ShaderPipelineFactory.CreateGraphics(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program, System.Func<Aibou.RHI.RHIGraphicsPipelineDesc!, Aibou.RHI.RHIGraphicsPipelineDesc!>! configure) -> Aibou.RHI.RHIPipelineHandle
 Aibou.Rendering.Shaders.ShaderProgramLinker
 Aibou.Rendering.Shaders.ShaderStageRequest
 Aibou.Rendering.Shaders.ShaderStageRequest.EntryPoint.get -> string!
 Aibou.Rendering.Shaders.ShaderStageRequest.EntryPoint.init -> void
 Aibou.Rendering.Shaders.ShaderStageRequest.ShaderStageRequest() -> void
-Aibou.Rendering.Shaders.ShaderStageRequest.Stage.get -> Aibou.Rhi.ShaderStage
+Aibou.Rendering.Shaders.ShaderStageRequest.Stage.get -> Aibou.RHI.ShaderStage
 Aibou.Rendering.Shaders.ShaderStageRequest.Stage.init -> void
 Aibou.Rendering.Shaders.ShaderVariantPlan
 Aibou.Rendering.Shaders.ShaderVariantPlan.AxisCounts.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.Shaders.ShaderVariantPlanAxisCount!>!
@@ -1807,21 +1807,21 @@ Aibou.Rendering.Shaders.ShaderVariantPlanRejection.Reason.init -> void
 const Aibou.Rendering.Shaders.Modules.RetroShaderModule.Hlsl = "// Generated by Aibou.Shaders.Generator from Aibou.Rendering.Shaders.Modules.RetroShaderModule. Do not edit.\n#pragma once\n\nuint2 __aibou_tex_dims_float4(Texture2D<float4> tex, uint mip)\n{\n    uint w, h, levels;\n    tex.GetDimensions(mip, w, h, levels);\n    return uint2(w, h);\n}\n\nuint __aibou_tex_mip_count_float4(Texture2D<float4> tex)\n{\n    uint w, h, levels;\n    tex.GetDimensions(0u, w, h, levels);\n    return levels;\n}\n\nfloat4 SampleThreePointLod(Texture2D<float4> texture_, SamplerState pointSampler, float2 uv, float lod)\n{\n    float mip = min(floor(max(lod, 0.0)), max(float(__aibou_tex_mip_count_float4(texture_)) - 1.0, 0.0));\n    uint2 dimensions = __aibou_tex_dims_float4(texture_, (uint)(int(mip)));\n    float2 size = max(float2(float(dimensions.x), float(dimensions.y)), ((float2)1.0));\n    float2 position_ = (uv * size) - ((float2)0.5);\n    float2 baseTexel = floor(position_);\n    float2 fraction = position_ - baseTexel;\n    float2 center = (baseTexel + ((float2)0.5)) / size;\n    float2 dx = float2(1.0 / size.x, 0.0);\n    float2 dy = float2(0.0, 1.0 / size.y);\n    float4 xTexel = texture_.SampleLevel(pointSampler, center + dx, mip);\n    float4 yTexel = texture_.SampleLevel(pointSampler, center + dy, mip);\n    if ((fraction.x + fraction.y) <= 1.0)\n    {\n        float4 origin = texture_.SampleLevel(pointSampler, center, mip);\n        return ((origin * ((1.0 - fraction.x) - fraction.y)) + (xTexel * fraction.x)) + (yTexel * fraction.y);\n    }\n    float4 corner = texture_.SampleLevel(pointSampler, (center + dx) + dy, mip);\n    return ((corner * ((fraction.x + fraction.y) - 1.0)) + (xTexel * (1.0 - fraction.y))) + (yTexel * (1.0 - fraction.x));\n}\n\nfloat4 SampleThreePoint(Texture2D<float4> texture_, SamplerState pointSampler, float2 uv)\n{\n    uint2 dimensions = __aibou_tex_dims_float4(texture_, (uint)(0));\n    float2 size = float2(float(dimensions.x), float(dimensions.y));\n    float2 dx = ddx(uv * size);\n    float2 dy = ddy(uv * size);\n    float rho = max(dot(dx, dx), dot(dy, dy));\n    return SampleThreePointLod(texture_, pointSampler, uv, max(0.0, 0.5 * log2(max(rho, 1.0))));\n}\n\nfloat3 ApplyOrderedBayer2x2Dither(float3 color, float2 pixelPos, float levels)\n{\n    uint x = uint(floor(pixelPos.x)) & 1u;\n    uint y = uint(floor(pixelPos.y)) & 1u;\n    float threshold = (float(((x * 2u) + (y * 3u)) - ((x * y) * 4u)) * 0.25) + 0.125;\n    float scale = max(levels, 1.0);\n    float3 rgb565 = float3(scale, (scale * 2.0) + 1.0, scale);\n    return saturate(floor((saturate(color) * rgb565) + ((float3)threshold)) / rgb565);\n}\n\nfloat3 Apply3dfx22BitDacFilter(float3 farLeft, float3 left, float3 center, float3 right, float3 farRight)\n{\n    const float threshold = 0.09677419;\n    float3 a = abs(farLeft - center);\n    float3 b = abs(left - center);\n    float3 c = abs(right - center);\n    float3 d = abs(farRight - center);\n    return ((((center * 0.375) + (float3(((a.x < threshold) ? farLeft.x : center.x), ((a.y < threshold) ? farLeft.y : center.y), ((a.z < threshold) ? farLeft.z : center.z)) * 0.0625)) + (float3(((b.x < threshold) ? left.x : center.x), ((b.y < threshold) ? left.y : center.y), ((b.z < threshold) ? left.z : center.z)) * 0.25)) + (float3(((c.x < threshold) ? right.x : center.x), ((c.y < threshold) ? right.y : center.y), ((c.z < threshold) ? right.z : center.z)) * 0.25)) + (float3(((d.x < threshold) ? farRight.x : center.x), ((d.y < threshold) ? farRight.y : center.y), ((d.z < threshold) ? farRight.z : center.z)) * 0.0625);\n}\n\nfloat3 ApplyOrderedBayer4x4Dither(float3 color, float2 pixelPos, float levels)\n{\n    uint x = uint(floor(pixelPos.x)) & 3u;\n    uint y = uint(floor(pixelPos.y)) & 3u;\n    uint x0 = x & 1u;\n    uint y0 = y & 1u;\n    uint x1 = (x >> 1) & 1u;\n    uint y1 = (y >> 1) & 1u;\n    float bayer = float((((4u * (((2u * x0) + (3u * y0)) - ((4u * x0) * y0))) + (2u * x1)) + (3u * y1)) - ((4u * x1) * y1));\n    float threshold = ((bayer + 0.5) / 16.0) - 0.5;\n    float scale = max(levels, 1.0);\n    return saturate(floor((saturate(color) * scale) + ((float3)(threshold + 0.5))) / scale);\n}\n\n" -> string!
 const Aibou.Rendering.Shaders.Modules.RetroShaderModule.Wgsl = "// Generated by Aibou.Shaders.Generator from Aibou.Rendering.Shaders.Modules.RetroShaderModule. Do not edit.\n#pragma once\nfn SampleThreePointLod(texture_ : texture_2d<f32>, pointSampler : sampler, uv : vec2<f32>, lod : f32) -> vec4<f32>\n{\n    var mip : f32 = min(floor(max(lod, 0.0)), max(f32(textureNumLevels(texture_)) - 1.0, 0.0));\n    var dimensions : vec2<u32> = textureDimensions(texture_, i32(mip));\n    var size : vec2<f32> = max(vec2<f32>(f32(dimensions.x), f32(dimensions.y)), vec2<f32>(1.0));\n    var position_ : vec2<f32> = (uv * size) - vec2<f32>(0.5);\n    var baseTexel : vec2<f32> = floor(position_);\n    var fraction : vec2<f32> = position_ - baseTexel;\n    var center : vec2<f32> = (baseTexel + vec2<f32>(0.5)) / size;\n    var dx : vec2<f32> = vec2<f32>(1.0 / size.x, 0.0);\n    var dy : vec2<f32> = vec2<f32>(0.0, 1.0 / size.y);\n    var xTexel : vec4<f32> = textureSampleLevel(texture_, pointSampler, center + dx, mip);\n    var yTexel : vec4<f32> = textureSampleLevel(texture_, pointSampler, center + dy, mip);\n    if ((fraction.x + fraction.y) <= 1.0)\n    {\n        var origin : vec4<f32> = textureSampleLevel(texture_, pointSampler, center, mip);\n        return ((origin * ((1.0 - fraction.x) - fraction.y)) + (xTexel * fraction.x)) + (yTexel * fraction.y);\n    }\n    var corner : vec4<f32> = textureSampleLevel(texture_, pointSampler, (center + dx) + dy, mip);\n    return ((corner * ((fraction.x + fraction.y) - 1.0)) + (xTexel * (1.0 - fraction.y))) + (yTexel * (1.0 - fraction.x));\n}\n\nfn SampleThreePoint(texture_ : texture_2d<f32>, pointSampler : sampler, uv : vec2<f32>) -> vec4<f32>\n{\n    var dimensions : vec2<u32> = textureDimensions(texture_, 0);\n    var size : vec2<f32> = vec2<f32>(f32(dimensions.x), f32(dimensions.y));\n    var dx : vec2<f32> = dpdx(uv * size);\n    var dy : vec2<f32> = dpdy(uv * size);\n    var rho : f32 = max(dot(dx, dx), dot(dy, dy));\n    return SampleThreePointLod(texture_, pointSampler, uv, max(0.0, 0.5 * log2(max(rho, 1.0))));\n}\n\nfn ApplyOrderedBayer2x2Dither(color : vec3<f32>, pixelPos : vec2<f32>, levels : f32) -> vec3<f32>\n{\n    var x : u32 = u32(floor(pixelPos.x)) & 1u;\n    var y : u32 = u32(floor(pixelPos.y)) & 1u;\n    var threshold : f32 = (f32(((x * 2u) + (y * 3u)) - ((x * y) * 4u)) * 0.25) + 0.125;\n    var scale : f32 = max(levels, 1.0);\n    var rgb565 : vec3<f32> = vec3<f32>(scale, (scale * 2.0) + 1.0, scale);\n    return saturate(floor((saturate(color) * rgb565) + vec3<f32>(threshold)) / rgb565);\n}\n\nfn Apply3dfx22BitDacFilter(farLeft : vec3<f32>, left : vec3<f32>, center : vec3<f32>, right : vec3<f32>, farRight : vec3<f32>) -> vec3<f32>\n{\n    const threshold : f32 = 0.09677419;\n    var a : vec3<f32> = abs(farLeft - center);\n    var b : vec3<f32> = abs(left - center);\n    var c : vec3<f32> = abs(right - center);\n    var d : vec3<f32> = abs(farRight - center);\n    return ((((center * 0.375) + (vec3<f32>(select(center.x, farLeft.x, a.x < threshold), select(center.y, farLeft.y, a.y < threshold), select(center.z, farLeft.z, a.z < threshold)) * 0.0625)) + (vec3<f32>(select(center.x, left.x, b.x < threshold), select(center.y, left.y, b.y < threshold), select(center.z, left.z, b.z < threshold)) * 0.25)) + (vec3<f32>(select(center.x, right.x, c.x < threshold), select(center.y, right.y, c.y < threshold), select(center.z, right.z, c.z < threshold)) * 0.25)) + (vec3<f32>(select(center.x, farRight.x, d.x < threshold), select(center.y, farRight.y, d.y < threshold), select(center.z, farRight.z, d.z < threshold)) * 0.0625);\n}\n\nfn ApplyOrderedBayer4x4Dither(color : vec3<f32>, pixelPos : vec2<f32>, levels : f32) -> vec3<f32>\n{\n    var x : u32 = u32(floor(pixelPos.x)) & 3u;\n    var y : u32 = u32(floor(pixelPos.y)) & 3u;\n    var x0 : u32 = x & 1u;\n    var y0 : u32 = y & 1u;\n    var x1 : u32 = (x >> 1u) & 1u;\n    var y1 : u32 = (y >> 1u) & 1u;\n    var bayer : f32 = f32((((4u * (((2u * x0) + (3u * y0)) - ((4u * x0) * y0))) + (2u * x1)) + (3u * y1)) - ((4u * x1) * y1));\n    var threshold : f32 = ((bayer + 0.5) / 16.0) - 0.5;\n    var scale : f32 = max(levels, 1.0);\n    return saturate(floor((saturate(color) * scale) + vec3<f32>(threshold + 0.5)) / scale);\n}\n\n" -> string!
 const Aibou.Rendering.Shaders.ShaderVariantPlanner.MaximumCandidates = 1000000 -> int
-static Aibou.Rendering.Shaders.ShaderProgramLinker.ResolveMinimumProfile(Aibou.Rhi.RhiShaderTarget target, Aibou.Rhi.ShaderStage stage, Aibou.Shaders.ShaderFeature requiredFeatures) -> string!
-static Aibou.Rendering.Shaders.ShaderProgramLinker.ResolveSourcePath(Aibou.Rendering.Shaders.ShaderPassSource! pass, Aibou.Rhi.RhiShaderTarget target) -> string!
-static Aibou.Rendering.Shaders.ShaderProgramLinker.ResolveStage(Aibou.Rendering.Shaders.ShaderPassId passId, Aibou.Rendering.Shaders.ShaderPassSource! pass, in Aibou.Rendering.Shaders.ShaderPermutationKey permutation, Aibou.Rhi.ShaderStage stage) -> Aibou.Rendering.Shaders.ShaderStageRequest
+static Aibou.Rendering.Shaders.ShaderProgramLinker.ResolveMinimumProfile(Aibou.RHI.RHIShaderTarget target, Aibou.RHI.ShaderStage stage, Aibou.Shaders.ShaderFeature requiredFeatures) -> string!
+static Aibou.Rendering.Shaders.ShaderProgramLinker.ResolveSourcePath(Aibou.Rendering.Shaders.ShaderPassSource! pass, Aibou.RHI.RHIShaderTarget target) -> string!
+static Aibou.Rendering.Shaders.ShaderProgramLinker.ResolveStage(Aibou.Rendering.Shaders.ShaderPassId passId, Aibou.Rendering.Shaders.ShaderPassSource! pass, in Aibou.Rendering.Shaders.ShaderPermutationKey permutation, Aibou.RHI.ShaderStage stage) -> Aibou.Rendering.Shaders.ShaderStageRequest
 static Aibou.Rendering.Shaders.ShaderProgramLinker.ResolveStages(Aibou.Rendering.Shaders.ShaderPassId passId, Aibou.Rendering.Shaders.ShaderPassSource! pass, in Aibou.Rendering.Shaders.ShaderPermutationKey permutation) -> Aibou.Rendering.Shaders.ShaderStageRequest[]!
-static Aibou.Rendering.Shaders.ShaderProgramLinker.ResolveSurfaceIncludes(Aibou.Rendering.Shaders.ShaderAsset! asset, Aibou.Rhi.RhiShaderTarget target) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+static Aibou.Rendering.Shaders.ShaderProgramLinker.ResolveSurfaceIncludes(Aibou.Rendering.Shaders.ShaderAsset! asset, Aibou.RHI.RHIShaderTarget target) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 static Aibou.Rendering.Shaders.ShaderVariantPlanner.Normalize(Aibou.Rendering.Shaders.ShaderFeatureFlags features, Aibou.Rendering.Shaders.ShadingModelId shadingModel, Aibou.Rendering.Shaders.ShaderFeatureFlags templateSupportedFeatures, Aibou.Rendering.Shaders.ShaderPassId pass) -> Aibou.Rendering.Shaders.ShaderPermutationKey
-Aibou.Rendering.Shaders.ShaderStageRequest.ShaderStageRequest(Aibou.Rhi.ShaderStage Stage, string! EntryPoint) -> void
+Aibou.Rendering.Shaders.ShaderStageRequest.ShaderStageRequest(Aibou.RHI.ShaderStage Stage, string! EntryPoint) -> void
 Aibou.Rendering.Shaders.ShaderVariantPlanAxisCount.ShaderVariantPlanAxisCount(string! Axis, int ChoiceCount, long CandidateCount, long RejectedCandidateCount, string! Reason) -> void
 Aibou.Rendering.Shaders.ShaderVariantPlanEntry.ShaderVariantPlanEntry(Aibou.Rendering.Shaders.PipelineVariantKey Key, System.Collections.Generic.IReadOnlyList<Aibou.Rendering.Shaders.ShaderStageRequest>! Stages) -> void
 Aibou.Rendering.Shaders.ShaderVariantPlanRejection.ShaderVariantPlanRejection(string! Axis, string! Choice, string! Reason) -> void
 static Aibou.Rendering.Shaders.BuiltInShaders.DependencyFingerprint.get -> string!
 Aibou.Rendering.Shaders.ShaderVariantPlanAxisCount.IncludedCandidateCount.get -> long
 Aibou.Rendering.Shaders.ShaderLayoutLinker
-static Aibou.Rendering.Shaders.ShaderLayoutLinker.CreateShaderLayout(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program) -> Aibou.Rhi.RhiShaderLayout!
-static Aibou.Rendering.Shaders.ShaderPipelineFactory.CreateCompute(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program, System.Func<Aibou.Rhi.RhiComputePipelineDesc!, Aibou.Rhi.RhiComputePipelineDesc!>? configure = null) -> Aibou.Rhi.RhiPipelineHandle
+static Aibou.Rendering.Shaders.ShaderLayoutLinker.CreateShaderLayout(this Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program) -> Aibou.RHI.RHIShaderLayout!
+static Aibou.Rendering.Shaders.ShaderPipelineFactory.CreateCompute(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, Aibou.Shaders.GeneratedShaderModule! module, Aibou.Shaders.Contracts.ShaderProgramReference program, System.Func<Aibou.RHI.RHIComputePipelineDesc!, Aibou.RHI.RHIComputePipelineDesc!>? configure = null) -> Aibou.RHI.RHIPipelineHandle
 Aibou.Rendering.CameraProjectionType
 Aibou.Rendering.CameraProjectionType.Orthographic = 1 -> Aibou.Rendering.CameraProjectionType
 Aibou.Rendering.CameraProjectionType.Perspective = 0 -> Aibou.Rendering.CameraProjectionType
@@ -2063,7 +2063,7 @@ Aibou.Rendering.Rays.CpuRayScene.Refit(System.ReadOnlySpan<Aibou.Rendering.Rays.
 Aibou.Rendering.Rays.CpuRayScene.Trace(in Aibou.Rendering.Rays.RaySegment ray, out Aibou.Rendering.Rays.RayHit hit) -> bool
 Aibou.Rendering.Rays.HardwareRayScene
 Aibou.Rendering.Rays.HardwareRayScene.Dispose() -> void
-Aibou.Rendering.Rays.HardwareRayScene.HardwareRayScene(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles) -> void
+Aibou.Rendering.Rays.HardwareRayScene.HardwareRayScene(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles) -> void
 Aibou.Rendering.Rays.HardwareRayScene.Occluded(in Aibou.Rendering.Rays.RaySegment ray) -> bool
 Aibou.Rendering.Rays.HardwareRayScene.Refit(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles) -> void
 Aibou.Rendering.Rays.HardwareRayScene.Trace(in Aibou.Rendering.Rays.RaySegment ray, out Aibou.Rendering.Rays.RayHit hit) -> bool
@@ -2279,7 +2279,7 @@ Aibou.Rendering.RendererSubsystem.UpdateDynamicResolution(double frameTimeMillis
 Aibou.Rendering.Reference.PathTracer.Dispose() -> void
 Aibou.Rendering.Reference.PathTracer.Fingerprint.get -> ulong
 Aibou.Rendering.Reference.PathTracer.PathTracer(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Reference.PathCamera camera, int width, int height, int maxBounces = 4, uint seed = 1) -> void
-Aibou.Rendering.Reference.PathTracer.PathTracer(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.IShaderCompiler! compiler, Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Reference.PathCamera camera, int width, int height, int maxBounces = 4, uint seed = 1) -> void
+Aibou.Rendering.Reference.PathTracer.PathTracer(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Reference.PathCamera camera, int width, int height, int maxBounces = 4, uint seed = 1) -> void
 Aibou.Rendering.Reference.PathTracer.RenderSample(Aibou.Rendering.Reference.PathFilm! film, int minimum = 16, int maximum = 2147483647, float relativeError = 0, float absoluteError = 0) -> int
 Aibou.Rendering.RendererOptions.EnablePathTracing.get -> bool
 Aibou.Rendering.RendererOptions.EnablePathTracing.set -> void
@@ -2846,10 +2846,10 @@ Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus.TransientAllocationReuse
 Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus.UnsupportedResource = 2 -> Aibou.Rendering.RenderGraph.RenderGraphInspectionStatus
 Aibou.Rendering.RenderGraph.RenderGraphResourceInspection
 Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.BufferOffset.get -> ulong
-static Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.CaptureBufferRange(Aibou.Rhi.IRhiDevice! device, Aibou.Rhi.RhiBufferHandle buffer, ulong sourceOffsetBytes, int lengthBytes, string! resourceName = "Buffer") -> Aibou.Rendering.RenderGraph.RenderGraphResourceInspection!
+static Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.CaptureBufferRange(Aibou.RHI.IRHIDevice! device, Aibou.RHI.RHIBufferHandle buffer, ulong sourceOffsetBytes, int lengthBytes, string! resourceName = "Buffer") -> Aibou.Rendering.RenderGraph.RenderGraphResourceInspection!
 Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Data.get -> System.ReadOnlyMemory<byte>
 Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Detail.get -> string!
-Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Format.get -> Aibou.Rhi.RhiFormat
+Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.Format.get -> Aibou.RHI.RHIFormat
 Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.FrameIndex.get -> ulong
 Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.GetTexturePixel(uint x, uint y) -> Aibou.Rendering.RenderGraph.RenderGraphRgba8Pixel
 Aibou.Rendering.RenderGraph.RenderGraphResourceInspection.GetTexturePixelRgba16Float(uint x, uint y) -> Aibou.Rendering.RenderGraph.RenderGraphRgba16FloatPixel
@@ -2882,8 +2882,8 @@ Aibou.Rendering.RendererFeatureSelection
 Aibou.Rendering.RendererFeatureSelection.Enabled.get -> bool
 Aibou.Rendering.RendererFeatureSelection.Feature.get -> string!
 Aibou.Rendering.RendererFeatureSelection.Reason.get -> string!
-Aibou.Rendering.RendererOptions.CapabilityLimits.get -> Aibou.Rhi.RhiDeviceCapabilityLimits?
-Aibou.Rendering.RendererOptions.ConstrainDeviceCapabilities(Aibou.Rhi.RhiDeviceCapabilityLimits limits) -> Aibou.Rendering.RendererOptions!
+Aibou.Rendering.RendererOptions.CapabilityLimits.get -> Aibou.RHI.RHIDeviceCapabilityLimits?
+Aibou.Rendering.RendererOptions.ConstrainDeviceCapabilities(Aibou.RHI.RHIDeviceCapabilityLimits limits) -> Aibou.Rendering.RendererOptions!
 Aibou.Rendering.RendererOptions.GpuMemoryBudgetBytes.get -> ulong
 Aibou.Rendering.RendererOptions.GpuMemoryBudgetBytes.set -> void
 Aibou.Rendering.RendererOptions.GpuBandwidthBudgetBytesPerSecond.get -> ulong
@@ -2898,7 +2898,7 @@ Aibou.Rendering.RendererQualityPreset.Automatic = 3 -> Aibou.Rendering.RendererQ
 Aibou.Rendering.RendererQualityPreset.Mobile = 1 -> Aibou.Rendering.RendererQualityPreset
 Aibou.Rendering.RendererQualityPreset.None = 0 -> Aibou.Rendering.RendererQualityPreset
 Aibou.Rendering.RendererQualitySelection
-Aibou.Rendering.RendererQualitySelection.Device.get -> Aibou.Rhi.RhiDeviceClassification
+Aibou.Rendering.RendererQualitySelection.Device.get -> Aibou.RHI.RHIDeviceClassification
 Aibou.Rendering.RendererQualitySelection.EstimatedBandwidthBytesPerFrame.get -> ulong
 Aibou.Rendering.RendererQualitySelection.EstimatedBandwidthBytesPerSecond.get -> ulong
 Aibou.Rendering.RendererQualitySelection.EstimatedMemoryBytes.get -> ulong
@@ -2912,7 +2912,7 @@ Aibou.Rendering.RendererQualitySelection.MaximumRenderScale.get -> float
 Aibou.Rendering.RendererQualitySelection.PresetSelectionReason.get -> string!
 Aibou.Rendering.RendererQualitySelection.UnmetBudgetReasons.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Aibou.Rendering.RendererQualitySelection.Preset.get -> Aibou.Rendering.RendererQualityPreset
-Aibou.Rendering.RendererSubsystem.EffectiveCapabilities.get -> Aibou.Rhi.RhiDeviceCapabilities
+Aibou.Rendering.RendererSubsystem.EffectiveCapabilities.get -> Aibou.RHI.RHIDeviceCapabilities
 Aibou.Rendering.RendererSubsystem.QualitySelection.get -> Aibou.Rendering.RendererQualitySelection!
 Aibou.Rendering.RendererSubsystem.RayScene.get -> Aibou.Rendering.Rays.RaySceneDiagnostics
 Aibou.Rendering.Rays.RaySceneDiagnostics
@@ -3012,148 +3012,148 @@ Aibou.Rendering.Domains.MaterialDomainDraws.AddParticle(Aibou.Content.AssetHandl
 Aibou.Rendering.Domains.MaterialDomainDraws.AddVolume(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Numerics.Matrix4x4 boxToWorld) -> uint
 Aibou.Rendering.Domains.MaterialDomainDraws.MaterialDomainDraws(Aibou.Rendering.RendererSubsystem! renderer, Aibou.Content.IContentManager! content) -> void
 static Aibou.Rendering.Authoring.Material.Create<T>(string! name, T parameters) -> Aibou.Rendering.Authoring.Material<T>!
-static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialLinearClamp(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rhi.RhiBindingSamplerType sampler) -> void
-static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialLinearWrap(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rhi.RhiBindingSamplerType sampler) -> void
-static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialPointClamp(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rhi.RhiBindingSamplerType sampler) -> void
-static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialPointWrap(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rhi.RhiBindingSamplerType sampler) -> void
-static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetParameterRows(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rhi.RhiBufferHandle buffer, ulong offsetBytes = 0) -> void
-static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetParameterTextures(Aibou.Rhi.IRhiCommandList! cmd, Aibou.Rhi.RhiBufferHandle buffer, ulong offsetBytes = 0) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialLinearClamp(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBindingSamplerType sampler) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialLinearWrap(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBindingSamplerType sampler) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialPointClamp(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBindingSamplerType sampler) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialPointWrap(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBindingSamplerType sampler) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetParameterRows(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetParameterTextures(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
 static Aibou.Rendering.Authoring.MaterialResources.Contract.get -> Aibou.Shaders.Contracts.ShaderContract!
 static Aibou.Rendering.Authoring.MaterialResources.Module.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Rendering.Authoring.MaterialResources.ReadBufferRow(uint block, int offset, uint row) -> Aibou.Shaders.Float4
 static Aibou.Rendering.Authoring.MaterialResources.ReadRow(uint block, int offset) -> Aibou.Shaders.Float4
 static Aibou.Rendering.Authoring.MaterialResources.SampleTexture(uint block, int textureOffset, int samplerOffset, Aibou.Shaders.Float2 uv, float lod) -> Aibou.Shaders.Float4
-static Aibou.Rendering.Authoring.MaterialWriter.Upload<T>(Aibou.Rhi.IRhiDevice! device, in T parameters) -> Aibou.Rendering.Authoring.MaterialWriter!
+static Aibou.Rendering.Authoring.MaterialWriter.Upload<T>(Aibou.RHI.IRHIDevice! device, in T parameters) -> Aibou.Rendering.Authoring.MaterialWriter!
 static Aibou.Rendering.Authoring.Surface.Blend(Aibou.Rendering.Authoring.Surface a, Aibou.Rendering.Authoring.Surface b, float mask) -> Aibou.Rendering.Authoring.Surface
-static Aibou.Rendering.Domains.MaterialDomainDraws.CreateGraph(string! name, Aibou.Rhi.Shaders.Graph.MaterialDomain domain) -> Aibou.Rhi.Shaders.Graph.ShaderGraph!
+static Aibou.Rendering.Domains.MaterialDomainDraws.CreateGraph(string! name, Aibou.RHI.Shaders.Graph.MaterialDomain domain) -> Aibou.RHI.Shaders.Graph.ShaderGraph!
 Aibou.Rendering.Authoring.SurfaceInput.SurfaceInput(System.Numerics.Vector2 UV) -> void
 Aibou.Rendering.Authoring.Surface.Surface(System.Numerics.Vector4 BaseColor, float Metallic = 0, float Roughness = 0.8, System.Numerics.Vector3 Normal = default(System.Numerics.Vector3), System.Numerics.Vector3 Emissive = default(System.Numerics.Vector3)) -> void
 Aibou.Rendering.Authoring.MaterialSampler.MaterialSampler(bool Clamp = false, bool Point = false) -> void
-Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
-Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.None = 0 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
-Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Grass = 1 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
-Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Shrub = 2 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
-Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Tree = 4 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
-Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Rock = 8 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
-Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Sand = 16 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
-Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Wetland = 32 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
-Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Road = 64 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
-Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.River = 128 -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
-Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode
-Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode.Grid = 0 -> Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode
-Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode.Jittered = 1 -> Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.TerrainBiomeWeights(float Grass, float Forest, float Rock, float Sand, float Wetland) -> void
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.TerrainBiomeWeights() -> void
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Layers.get -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Grass.get -> float
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Forest.get -> float
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Rock.get -> float
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Sand.get -> float
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Wetland.get -> float
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Grass.init -> void
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Forest.init -> void
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Rock.init -> void
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Sand.init -> void
-Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Wetland.init -> void
-static Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights.Evaluate(float slope, float altitude, float moisture, float riverbank = 0) -> Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights
-Aibou.Rendering.Outdoors.Pcg.PcgTileContext
-Aibou.Rendering.Outdoors.Pcg.PcgTileContext.PcgTileContext(double x, double z, float size, System.Func<double, double, float>! height, System.Func<double, double, System.Numerics.Vector3>? normal = null, System.Func<double, double, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>? biomes = null, System.Func<double, double, float>? waterDepth = null, System.Numerics.Vector3 renderTranslation = default(System.Numerics.Vector3)) -> void
-Aibou.Rendering.Outdoors.Pcg.PcgTileContext.PcgTileContext() -> void
-Aibou.Rendering.Outdoors.Pcg.PcgTileContext.X.get -> double
-Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Z.get -> double
-Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Size.get -> float
-Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Height.get -> System.Func<double, double, float>!
-Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Normal.get -> System.Func<double, double, System.Numerics.Vector3>?
-Aibou.Rendering.Outdoors.Pcg.PcgTileContext.Biomes.get -> System.Func<double, double, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>?
-Aibou.Rendering.Outdoors.Pcg.PcgTileContext.WaterDepth.get -> System.Func<double, double, float>?
-Aibou.Rendering.Outdoors.Pcg.PcgTileContext.RenderTranslation.get -> System.Numerics.Vector3
-Aibou.Rendering.Outdoors.Pcg.PcgPoint
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.PcgPoint(System.Numerics.Vector3 position, System.Numerics.Vector3 normal, System.Numerics.Vector3 rotation, System.Numerics.Vector3 scale, float density, float boundsRadius, Aibou.Rendering.Outdoors.Pcg.PcgLayerMask layers, uint seed) -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.PcgPoint() -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Position.get -> System.Numerics.Vector3
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Position.set -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Normal.get -> System.Numerics.Vector3
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Normal.set -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Rotation.get -> System.Numerics.Vector3
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Rotation.set -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Scale.get -> System.Numerics.Vector3
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Scale.set -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Density.get -> float
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Density.set -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.BoundsRadius.get -> float
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.BoundsRadius.set -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Layers.get -> Aibou.Rendering.Outdoors.Pcg.PcgLayerMask
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Layers.set -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Seed.get -> uint
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.Seed.set -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.DistanceField.get -> float
-Aibou.Rendering.Outdoors.Pcg.PcgPoint.DistanceField.set -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer
-Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.PcgPointBuffer(int capacity = 256) -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Count.get -> int
-Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Count.set -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Capacity.get -> int
-Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Span.get -> System.Span<Aibou.Rendering.Outdoors.Pcg.PcgPoint>
-Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Add(Aibou.Rendering.Outdoors.Pcg.PcgPoint point) -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Clear() -> void
-Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer.Dispose() -> void
-Aibou.Rendering.Outdoors.Pcg.PcgGraph
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.PcgGraph(uint seed) -> void
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.Seed.get -> uint
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.SampleTerrain(float spacing, Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode mode = Aibou.Rendering.Outdoors.Pcg.PcgSamplingMode.Jittered, float density = 1, float boundsRadius = 0) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.SampleSpline(Aibou.Rendering.Outdoors.Pcg.PcgSpline! spline, float spacing, Aibou.Rendering.Outdoors.Pcg.PcgLayerMask layers = Aibou.Rendering.Outdoors.Pcg.PcgLayerMask.Road, float boundsRadius = 0) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.ExcludeSpline(Aibou.Rendering.Outdoors.Pcg.PcgSpline! spline, float radius, float falloff = 0) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.ExcludeWater(float maxDepth = 0.05, float shorelineFalloff = 0) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.FilterBySlope(float minimum, float maximum) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.FilterByAltitude(float minimum, float maximum) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.FilterByBiome(Aibou.Rendering.Outdoors.Pcg.PcgLayerMask layers) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.Where(System.Func<Aibou.Rendering.Outdoors.Pcg.PcgPoint, bool>! predicate) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.Where(System.Func<Aibou.Rendering.Outdoors.Pcg.PcgPoint, Aibou.Rendering.Outdoors.Pcg.PcgTileContext, bool>! predicate) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.Select(System.Func<Aibou.Rendering.Outdoors.Pcg.PcgPoint, Aibou.Rendering.Outdoors.Pcg.PcgPoint>! selector) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.Select(System.Func<Aibou.Rendering.Outdoors.Pcg.PcgPoint, Aibou.Rendering.Outdoors.Pcg.PcgTileContext, Aibou.Rendering.Outdoors.Pcg.PcgPoint>! selector) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.AddOperator(Aibou.Rendering.Outdoors.Pcg.IPcgOperator! op) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.Process(System.Action<Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer!, Aibou.Rendering.Outdoors.Pcg.PcgTileContext>! stage) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.NoiseDensity(float frequency, float amplitude = 0.5, int octaves = 4) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.PruneOverlap(float minimumDistance, bool boundsAware = true) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.Difference(Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer! higherPriority, float padding = 0) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.TransformPoints(bool alignToNormal = true, float normalOffset = 0, float yawJitter = 6.2831855, float pitchJitter = 0, float minimumScale = 1, float maximumScale = 1) -> Aibou.Rendering.Outdoors.Pcg.PcgGraph!
-Aibou.Rendering.Outdoors.Pcg.PcgGraph.Execute(in Aibou.Rendering.Outdoors.Pcg.PcgTileContext tile, Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer? destination = null) -> Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer!
-Aibou.Rendering.Outdoors.Pcg.PcgSpline
-Aibou.Rendering.Outdoors.Pcg.PcgSpline.PcgSpline(System.Collections.Generic.IEnumerable<System.Numerics.Vector3>! points, bool catmullRom = false, int subdivisionsPerSegment = 12) -> void
-Aibou.Rendering.Outdoors.Pcg.PcgSpline.PointCount.get -> int
-Aibou.Rendering.Outdoors.Pcg.PcgSpline.IsCatmullRom.get -> bool
-Aibou.Rendering.Outdoors.Pcg.PcgSpline.SubdivisionsPerSegment.get -> int
-Aibou.Rendering.Outdoors.Pcg.PcgSpline.Length.get -> float
-Aibou.Rendering.Outdoors.Pcg.PcgSpline.BoundsMinX.get -> double
-Aibou.Rendering.Outdoors.Pcg.PcgSpline.BoundsMinZ.get -> double
-Aibou.Rendering.Outdoors.Pcg.PcgSpline.BoundsMaxX.get -> double
-Aibou.Rendering.Outdoors.Pcg.PcgSpline.BoundsMaxZ.get -> double
-Aibou.Rendering.Outdoors.Pcg.PcgSpline.Sample(float distance) -> System.Numerics.Vector3
-Aibou.Rendering.Outdoors.Pcg.PcgSpline.Distance(double x, double z) -> float
-Aibou.Rendering.Outdoors.Pcg.PcgSceneSpawner
-static Aibou.Rendering.Outdoors.Pcg.PcgSceneSpawner.Spawn(Aibou.Rendering.RenderScene! scene, Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer! points, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Numerics.Vector3 tileTranslation) -> System.IDisposable!
-Aibou.Rendering.Outdoors.Pcg.IPcgOperator
-Aibou.Rendering.Outdoors.Pcg.IPcgOperator.Execute(Aibou.Rendering.Outdoors.Pcg.PcgPointBuffer! points, in Aibou.Rendering.Outdoors.Pcg.PcgTileContext context) -> void
-Aibou.Rendering.Outdoors.Pcg.IPcgSpawner
-Aibou.Rendering.Outdoors.Pcg.IPcgSpawner.Spawn(System.ReadOnlySpan<Aibou.Rendering.Outdoors.Pcg.PcgPoint> points, in Aibou.Rendering.Outdoors.Pcg.PcgTileContext context) -> Aibou.Rendering.Outdoors.Pcg.IPcgSpawnBatch!
-Aibou.Rendering.Outdoors.Pcg.IPcgSpawnBatch
-Aibou.Rendering.Outdoors.Pcg.IPcgSpawnBatch.Evict() -> void
-Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype
-Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype.PcgWeightedPrototype() -> void
-Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype.PcgWeightedPrototype(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, float weight) -> void
-Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype.Mesh.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!>
-Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype.Material.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
-Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype.Weight.get -> float
-Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototypeSpawner
-Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototypeSpawner.PcgWeightedPrototypeSpawner(Aibou.Rendering.RenderScene! scene, params Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototype[]! prototypes) -> void
-Aibou.Rendering.Outdoors.Pcg.PcgWeightedPrototypeSpawner.Spawn(System.ReadOnlySpan<Aibou.Rendering.Outdoors.Pcg.PcgPoint> points, in Aibou.Rendering.Outdoors.Pcg.PcgTileContext context) -> Aibou.Rendering.Outdoors.Pcg.IPcgSpawnBatch!
-Aibou.Rendering.Outdoors.Pcg.PcgTileStream
-Aibou.Rendering.Outdoors.Pcg.PcgTileStream.PcgTileStream(float tileSize, int radius, Aibou.Rendering.Outdoors.Pcg.PcgGraph! graph, Aibou.Rendering.RenderScene! scene, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Func<double, double, float>! height, System.Func<double, double, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>? biomes = null, System.Func<double, double, float>? waterDepth = null) -> void
-Aibou.Rendering.Outdoors.Pcg.PcgTileStream.PcgTileStream(float tileSize, int radius, Aibou.Rendering.Outdoors.Pcg.PcgGraph! graph, Aibou.Rendering.Outdoors.Pcg.IPcgSpawner! spawner, System.Func<double, double, float>! height, System.Func<double, double, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>? biomes = null, System.Func<double, double, float>? waterDepth = null) -> void
-Aibou.Rendering.Outdoors.Pcg.PcgTileStream.ResidentCount.get -> int
-Aibou.Rendering.Outdoors.Pcg.PcgTileStream.Update(System.Numerics.Vector3 localCamera, Aibou.Core.Math.WorldOrigin origin) -> void
-Aibou.Rendering.Outdoors.Pcg.PcgTileStream.Dispose() -> void
+Aibou.Rendering.Outdoors.PCG.PCGLayerMask
+Aibou.Rendering.Outdoors.PCG.PCGLayerMask.None = 0 -> Aibou.Rendering.Outdoors.PCG.PCGLayerMask
+Aibou.Rendering.Outdoors.PCG.PCGLayerMask.Grass = 1 -> Aibou.Rendering.Outdoors.PCG.PCGLayerMask
+Aibou.Rendering.Outdoors.PCG.PCGLayerMask.Shrub = 2 -> Aibou.Rendering.Outdoors.PCG.PCGLayerMask
+Aibou.Rendering.Outdoors.PCG.PCGLayerMask.Tree = 4 -> Aibou.Rendering.Outdoors.PCG.PCGLayerMask
+Aibou.Rendering.Outdoors.PCG.PCGLayerMask.Rock = 8 -> Aibou.Rendering.Outdoors.PCG.PCGLayerMask
+Aibou.Rendering.Outdoors.PCG.PCGLayerMask.Sand = 16 -> Aibou.Rendering.Outdoors.PCG.PCGLayerMask
+Aibou.Rendering.Outdoors.PCG.PCGLayerMask.Wetland = 32 -> Aibou.Rendering.Outdoors.PCG.PCGLayerMask
+Aibou.Rendering.Outdoors.PCG.PCGLayerMask.Road = 64 -> Aibou.Rendering.Outdoors.PCG.PCGLayerMask
+Aibou.Rendering.Outdoors.PCG.PCGLayerMask.River = 128 -> Aibou.Rendering.Outdoors.PCG.PCGLayerMask
+Aibou.Rendering.Outdoors.PCG.PCGSamplingMode
+Aibou.Rendering.Outdoors.PCG.PCGSamplingMode.Grid = 0 -> Aibou.Rendering.Outdoors.PCG.PCGSamplingMode
+Aibou.Rendering.Outdoors.PCG.PCGSamplingMode.Jittered = 1 -> Aibou.Rendering.Outdoors.PCG.PCGSamplingMode
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.TerrainBiomeWeights(float Grass, float Forest, float Rock, float Sand, float Wetland) -> void
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.TerrainBiomeWeights() -> void
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.Layers.get -> Aibou.Rendering.Outdoors.PCG.PCGLayerMask
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.Grass.get -> float
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.Forest.get -> float
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.Rock.get -> float
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.Sand.get -> float
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.Wetland.get -> float
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.Grass.init -> void
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.Forest.init -> void
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.Rock.init -> void
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.Sand.init -> void
+Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.Wetland.init -> void
+static Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights.Evaluate(float slope, float altitude, float moisture, float riverbank = 0) -> Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights
+Aibou.Rendering.Outdoors.PCG.PCGTileContext
+Aibou.Rendering.Outdoors.PCG.PCGTileContext.PCGTileContext(double x, double z, float size, System.Func<double, double, float>! height, System.Func<double, double, System.Numerics.Vector3>? normal = null, System.Func<double, double, Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights>? biomes = null, System.Func<double, double, float>? waterDepth = null, System.Numerics.Vector3 renderTranslation = default(System.Numerics.Vector3)) -> void
+Aibou.Rendering.Outdoors.PCG.PCGTileContext.PCGTileContext() -> void
+Aibou.Rendering.Outdoors.PCG.PCGTileContext.X.get -> double
+Aibou.Rendering.Outdoors.PCG.PCGTileContext.Z.get -> double
+Aibou.Rendering.Outdoors.PCG.PCGTileContext.Size.get -> float
+Aibou.Rendering.Outdoors.PCG.PCGTileContext.Height.get -> System.Func<double, double, float>!
+Aibou.Rendering.Outdoors.PCG.PCGTileContext.Normal.get -> System.Func<double, double, System.Numerics.Vector3>?
+Aibou.Rendering.Outdoors.PCG.PCGTileContext.Biomes.get -> System.Func<double, double, Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights>?
+Aibou.Rendering.Outdoors.PCG.PCGTileContext.WaterDepth.get -> System.Func<double, double, float>?
+Aibou.Rendering.Outdoors.PCG.PCGTileContext.RenderTranslation.get -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.PCG.PCGPoint
+Aibou.Rendering.Outdoors.PCG.PCGPoint.PCGPoint(System.Numerics.Vector3 position, System.Numerics.Vector3 normal, System.Numerics.Vector3 rotation, System.Numerics.Vector3 scale, float density, float boundsRadius, Aibou.Rendering.Outdoors.PCG.PCGLayerMask layers, uint seed) -> void
+Aibou.Rendering.Outdoors.PCG.PCGPoint.PCGPoint() -> void
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Position.get -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Position.set -> void
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Normal.get -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Normal.set -> void
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Rotation.get -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Rotation.set -> void
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Scale.get -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Scale.set -> void
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Density.get -> float
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Density.set -> void
+Aibou.Rendering.Outdoors.PCG.PCGPoint.BoundsRadius.get -> float
+Aibou.Rendering.Outdoors.PCG.PCGPoint.BoundsRadius.set -> void
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Layers.get -> Aibou.Rendering.Outdoors.PCG.PCGLayerMask
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Layers.set -> void
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Seed.get -> uint
+Aibou.Rendering.Outdoors.PCG.PCGPoint.Seed.set -> void
+Aibou.Rendering.Outdoors.PCG.PCGPoint.DistanceField.get -> float
+Aibou.Rendering.Outdoors.PCG.PCGPoint.DistanceField.set -> void
+Aibou.Rendering.Outdoors.PCG.PCGPointBuffer
+Aibou.Rendering.Outdoors.PCG.PCGPointBuffer.PCGPointBuffer(int capacity = 256) -> void
+Aibou.Rendering.Outdoors.PCG.PCGPointBuffer.Count.get -> int
+Aibou.Rendering.Outdoors.PCG.PCGPointBuffer.Count.set -> void
+Aibou.Rendering.Outdoors.PCG.PCGPointBuffer.Capacity.get -> int
+Aibou.Rendering.Outdoors.PCG.PCGPointBuffer.Span.get -> System.Span<Aibou.Rendering.Outdoors.PCG.PCGPoint>
+Aibou.Rendering.Outdoors.PCG.PCGPointBuffer.Add(Aibou.Rendering.Outdoors.PCG.PCGPoint point) -> void
+Aibou.Rendering.Outdoors.PCG.PCGPointBuffer.Clear() -> void
+Aibou.Rendering.Outdoors.PCG.PCGPointBuffer.Dispose() -> void
+Aibou.Rendering.Outdoors.PCG.PCGGraph
+Aibou.Rendering.Outdoors.PCG.PCGGraph.PCGGraph(uint seed) -> void
+Aibou.Rendering.Outdoors.PCG.PCGGraph.Seed.get -> uint
+Aibou.Rendering.Outdoors.PCG.PCGGraph.SampleTerrain(float spacing, Aibou.Rendering.Outdoors.PCG.PCGSamplingMode mode = Aibou.Rendering.Outdoors.PCG.PCGSamplingMode.Jittered, float density = 1, float boundsRadius = 0) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.SampleSpline(Aibou.Rendering.Outdoors.PCG.PCGSpline! spline, float spacing, Aibou.Rendering.Outdoors.PCG.PCGLayerMask layers = Aibou.Rendering.Outdoors.PCG.PCGLayerMask.Road, float boundsRadius = 0) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.ExcludeSpline(Aibou.Rendering.Outdoors.PCG.PCGSpline! spline, float radius, float falloff = 0) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.ExcludeWater(float maxDepth = 0.05, float shorelineFalloff = 0) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.FilterBySlope(float minimum, float maximum) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.FilterByAltitude(float minimum, float maximum) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.FilterByBiome(Aibou.Rendering.Outdoors.PCG.PCGLayerMask layers) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.Where(System.Func<Aibou.Rendering.Outdoors.PCG.PCGPoint, bool>! predicate) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.Where(System.Func<Aibou.Rendering.Outdoors.PCG.PCGPoint, Aibou.Rendering.Outdoors.PCG.PCGTileContext, bool>! predicate) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.Select(System.Func<Aibou.Rendering.Outdoors.PCG.PCGPoint, Aibou.Rendering.Outdoors.PCG.PCGPoint>! selector) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.Select(System.Func<Aibou.Rendering.Outdoors.PCG.PCGPoint, Aibou.Rendering.Outdoors.PCG.PCGTileContext, Aibou.Rendering.Outdoors.PCG.PCGPoint>! selector) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.AddOperator(Aibou.Rendering.Outdoors.PCG.IPCGOperator! op) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.Process(System.Action<Aibou.Rendering.Outdoors.PCG.PCGPointBuffer!, Aibou.Rendering.Outdoors.PCG.PCGTileContext>! stage) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.NoiseDensity(float frequency, float amplitude = 0.5, int octaves = 4) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.PruneOverlap(float minimumDistance, bool boundsAware = true) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.Difference(Aibou.Rendering.Outdoors.PCG.PCGPointBuffer! higherPriority, float padding = 0) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.TransformPoints(bool alignToNormal = true, float normalOffset = 0, float yawJitter = 6.2831855, float pitchJitter = 0, float minimumScale = 1, float maximumScale = 1) -> Aibou.Rendering.Outdoors.PCG.PCGGraph!
+Aibou.Rendering.Outdoors.PCG.PCGGraph.Execute(in Aibou.Rendering.Outdoors.PCG.PCGTileContext tile, Aibou.Rendering.Outdoors.PCG.PCGPointBuffer? destination = null) -> Aibou.Rendering.Outdoors.PCG.PCGPointBuffer!
+Aibou.Rendering.Outdoors.PCG.PCGSpline
+Aibou.Rendering.Outdoors.PCG.PCGSpline.PCGSpline(System.Collections.Generic.IEnumerable<System.Numerics.Vector3>! points, bool catmullRom = false, int subdivisionsPerSegment = 12) -> void
+Aibou.Rendering.Outdoors.PCG.PCGSpline.PointCount.get -> int
+Aibou.Rendering.Outdoors.PCG.PCGSpline.IsCatmullRom.get -> bool
+Aibou.Rendering.Outdoors.PCG.PCGSpline.SubdivisionsPerSegment.get -> int
+Aibou.Rendering.Outdoors.PCG.PCGSpline.Length.get -> float
+Aibou.Rendering.Outdoors.PCG.PCGSpline.BoundsMinX.get -> double
+Aibou.Rendering.Outdoors.PCG.PCGSpline.BoundsMinZ.get -> double
+Aibou.Rendering.Outdoors.PCG.PCGSpline.BoundsMaxX.get -> double
+Aibou.Rendering.Outdoors.PCG.PCGSpline.BoundsMaxZ.get -> double
+Aibou.Rendering.Outdoors.PCG.PCGSpline.Sample(float distance) -> System.Numerics.Vector3
+Aibou.Rendering.Outdoors.PCG.PCGSpline.Distance(double x, double z) -> float
+Aibou.Rendering.Outdoors.PCG.PCGSceneSpawner
+static Aibou.Rendering.Outdoors.PCG.PCGSceneSpawner.Spawn(Aibou.Rendering.RenderScene! scene, Aibou.Rendering.Outdoors.PCG.PCGPointBuffer! points, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Numerics.Vector3 tileTranslation) -> System.IDisposable!
+Aibou.Rendering.Outdoors.PCG.IPCGOperator
+Aibou.Rendering.Outdoors.PCG.IPCGOperator.Execute(Aibou.Rendering.Outdoors.PCG.PCGPointBuffer! points, in Aibou.Rendering.Outdoors.PCG.PCGTileContext context) -> void
+Aibou.Rendering.Outdoors.PCG.IPCGSpawner
+Aibou.Rendering.Outdoors.PCG.IPCGSpawner.Spawn(System.ReadOnlySpan<Aibou.Rendering.Outdoors.PCG.PCGPoint> points, in Aibou.Rendering.Outdoors.PCG.PCGTileContext context) -> Aibou.Rendering.Outdoors.PCG.IPCGSpawnBatch!
+Aibou.Rendering.Outdoors.PCG.IPCGSpawnBatch
+Aibou.Rendering.Outdoors.PCG.IPCGSpawnBatch.Evict() -> void
+Aibou.Rendering.Outdoors.PCG.PCGWeightedPrototype
+Aibou.Rendering.Outdoors.PCG.PCGWeightedPrototype.PCGWeightedPrototype() -> void
+Aibou.Rendering.Outdoors.PCG.PCGWeightedPrototype.PCGWeightedPrototype(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, float weight) -> void
+Aibou.Rendering.Outdoors.PCG.PCGWeightedPrototype.Mesh.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!>
+Aibou.Rendering.Outdoors.PCG.PCGWeightedPrototype.Material.get -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
+Aibou.Rendering.Outdoors.PCG.PCGWeightedPrototype.Weight.get -> float
+Aibou.Rendering.Outdoors.PCG.PCGWeightedPrototypeSpawner
+Aibou.Rendering.Outdoors.PCG.PCGWeightedPrototypeSpawner.PCGWeightedPrototypeSpawner(Aibou.Rendering.RenderScene! scene, params Aibou.Rendering.Outdoors.PCG.PCGWeightedPrototype[]! prototypes) -> void
+Aibou.Rendering.Outdoors.PCG.PCGWeightedPrototypeSpawner.Spawn(System.ReadOnlySpan<Aibou.Rendering.Outdoors.PCG.PCGPoint> points, in Aibou.Rendering.Outdoors.PCG.PCGTileContext context) -> Aibou.Rendering.Outdoors.PCG.IPCGSpawnBatch!
+Aibou.Rendering.Outdoors.PCG.PCGTileStream
+Aibou.Rendering.Outdoors.PCG.PCGTileStream.PCGTileStream(float tileSize, int radius, Aibou.Rendering.Outdoors.PCG.PCGGraph! graph, Aibou.Rendering.RenderScene! scene, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMesh!> mesh, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, System.Func<double, double, float>! height, System.Func<double, double, Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights>? biomes = null, System.Func<double, double, float>? waterDepth = null) -> void
+Aibou.Rendering.Outdoors.PCG.PCGTileStream.PCGTileStream(float tileSize, int radius, Aibou.Rendering.Outdoors.PCG.PCGGraph! graph, Aibou.Rendering.Outdoors.PCG.IPCGSpawner! spawner, System.Func<double, double, float>! height, System.Func<double, double, Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights>? biomes = null, System.Func<double, double, float>? waterDepth = null) -> void
+Aibou.Rendering.Outdoors.PCG.PCGTileStream.ResidentCount.get -> int
+Aibou.Rendering.Outdoors.PCG.PCGTileStream.Update(System.Numerics.Vector3 localCamera, Aibou.Core.Math.WorldOrigin origin) -> void
+Aibou.Rendering.Outdoors.PCG.PCGTileStream.Dispose() -> void
 Aibou.Rendering.Outdoors.TerrainStampMode
 Aibou.Rendering.Outdoors.TerrainStampMode.Raise = 0 -> Aibou.Rendering.Outdoors.TerrainStampMode
 Aibou.Rendering.Outdoors.TerrainStampMode.Lower = 1 -> Aibou.Rendering.Outdoors.TerrainStampMode
@@ -3176,14 +3176,14 @@ Aibou.Rendering.Outdoors.TerrainLayerStack.TileSize.get -> float
 Aibou.Rendering.Outdoors.TerrainLayerStack.Revision.get -> int
 Aibou.Rendering.Outdoors.TerrainLayerStack.TileDirtied -> System.Action<long, long>?
 Aibou.Rendering.Outdoors.TerrainLayerStack.AddStamp(Aibou.Rendering.Outdoors.TerrainStamp! stamp) -> Aibou.Rendering.Outdoors.TerrainLayerStack!
-Aibou.Rendering.Outdoors.TerrainLayerStack.CarveSpline(Aibou.Rendering.Outdoors.Pcg.PcgSpline! spline, float width, float depth, float bankFalloff = 0) -> Aibou.Rendering.Outdoors.TerrainLayerStack!
+Aibou.Rendering.Outdoors.TerrainLayerStack.CarveSpline(Aibou.Rendering.Outdoors.PCG.PCGSpline! spline, float width, float depth, float bankFalloff = 0) -> Aibou.Rendering.Outdoors.TerrainLayerStack!
 Aibou.Rendering.Outdoors.TerrainLayerStack.Height(double x, double z) -> float
-Aibou.Rendering.Outdoors.TerrainRecipe.CarveSpline(Aibou.Rendering.Outdoors.Pcg.PcgSpline! spline, float width, float depth, float bankFalloff = 0) -> Aibou.Rendering.Outdoors.TerrainRecipe!
+Aibou.Rendering.Outdoors.TerrainRecipe.CarveSpline(Aibou.Rendering.Outdoors.PCG.PCGSpline! spline, float width, float depth, float bankFalloff = 0) -> Aibou.Rendering.Outdoors.TerrainRecipe!
 Aibou.Rendering.Outdoors.TerrainRecipe.Stamp(Aibou.Rendering.Outdoors.TerrainStamp! stamp) -> Aibou.Rendering.Outdoors.TerrainRecipe!
-Aibou.Rendering.Outdoors.TerrainRecipe.WithBiomes(System.Func<Aibou.Rendering.Outdoors.TerrainSample, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights>! evaluate) -> Aibou.Rendering.Outdoors.TerrainRecipe!
-Aibou.Rendering.Outdoors.TerrainRecipe.PaintBiome(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, Aibou.Rendering.Outdoors.Pcg.PcgLayerMask layers, float minimumWeight = 0.25) -> Aibou.Rendering.Outdoors.TerrainRecipe!
-Aibou.Rendering.Outdoors.TerrainRecipe.BiomeWeight(Aibou.Rendering.Outdoors.TerrainSample sample, Aibou.Rendering.Outdoors.Pcg.PcgLayerMask layers) -> float
-Aibou.Rendering.Outdoors.TerrainRecipe.Sample(double x, double z) -> (Aibou.Rendering.Outdoors.TerrainSample Terrain, Aibou.Rendering.Outdoors.Pcg.TerrainBiomeWeights Biomes)
+Aibou.Rendering.Outdoors.TerrainRecipe.WithBiomes(System.Func<Aibou.Rendering.Outdoors.TerrainSample, Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights>! evaluate) -> Aibou.Rendering.Outdoors.TerrainRecipe!
+Aibou.Rendering.Outdoors.TerrainRecipe.PaintBiome(Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!> material, Aibou.Rendering.Outdoors.PCG.PCGLayerMask layers, float minimumWeight = 0.25) -> Aibou.Rendering.Outdoors.TerrainRecipe!
+Aibou.Rendering.Outdoors.TerrainRecipe.BiomeWeight(Aibou.Rendering.Outdoors.TerrainSample sample, Aibou.Rendering.Outdoors.PCG.PCGLayerMask layers) -> float
+Aibou.Rendering.Outdoors.TerrainRecipe.Sample(double x, double z) -> (Aibou.Rendering.Outdoors.TerrainSample Terrain, Aibou.Rendering.Outdoors.PCG.TerrainBiomeWeights Biomes)
 Aibou.Rendering.Outdoors.TerrainStream.InvalidateTile(long x, long z) -> void
 Aibou.Rendering.Outdoors.WaterBodyKind
 Aibou.Rendering.Outdoors.WaterBodyKind.River = 0 -> Aibou.Rendering.Outdoors.WaterBodyKind
@@ -3193,11 +3193,11 @@ Aibou.Rendering.Outdoors.WaterBodyDescriptor
 Aibou.Rendering.Outdoors.WaterBodyDescriptor.Kind.get -> Aibou.Rendering.Outdoors.WaterBodyKind
 Aibou.Rendering.Outdoors.WaterBodyDescriptor.Level.get -> float
 Aibou.Rendering.Outdoors.WaterBodyDescriptor.Flow.get -> System.Numerics.Vector2
-Aibou.Rendering.Outdoors.WaterBodyDescriptor.Spline.get -> Aibou.Rendering.Outdoors.Pcg.PcgSpline?
+Aibou.Rendering.Outdoors.WaterBodyDescriptor.Spline.get -> Aibou.Rendering.Outdoors.PCG.PCGSpline?
 Aibou.Rendering.Outdoors.WaterBodyDescriptor.Width.get -> float
 Aibou.Rendering.Outdoors.WaterBodyDescriptor.Center.get -> System.Numerics.Vector2
 Aibou.Rendering.Outdoors.WaterBodyDescriptor.Radius.get -> float
-static Aibou.Rendering.Outdoors.WaterBodyDescriptor.River(Aibou.Rendering.Outdoors.Pcg.PcgSpline! spline, float width, float level, System.Numerics.Vector2 flow) -> Aibou.Rendering.Outdoors.WaterBodyDescriptor!
+static Aibou.Rendering.Outdoors.WaterBodyDescriptor.River(Aibou.Rendering.Outdoors.PCG.PCGSpline! spline, float width, float level, System.Numerics.Vector2 flow) -> Aibou.Rendering.Outdoors.WaterBodyDescriptor!
 static Aibou.Rendering.Outdoors.WaterBodyDescriptor.Lake(System.Numerics.Vector2 center, float radius, float level) -> Aibou.Rendering.Outdoors.WaterBodyDescriptor!
 static Aibou.Rendering.Outdoors.WaterBodyDescriptor.Ocean(float level, System.Numerics.Vector2 flow = default(System.Numerics.Vector2)) -> Aibou.Rendering.Outdoors.WaterBodyDescriptor!
 Aibou.Rendering.Outdoors.WaterBodyDescriptor.Contains(double x, double z) -> bool

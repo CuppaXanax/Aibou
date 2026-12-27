@@ -15,7 +15,7 @@ Many game engines leak source asset schemas (such as glTF node trees or FBX scen
 - **Replaceable providers:** `IContentProvider` abstracts asset byte streams (filesystem, cooked archive, virtual/procedural). Applications register custom providers via `AibouHostBuilder.AddContentProvider<T>()`.
 
 ### 2. Independent Animation Subsystem (`Aibou.Animation`)
-- `Aibou.Animation` references only `Aibou.Core` (and shared immutable data contracts) — it has **zero** dependency on `Aibou.Rendering` or `Aibou.Rhi`.
+- `Aibou.Animation` references only `Aibou.Core` (and shared immutable data contracts) — it has **zero** dependency on `Aibou.Rendering` or `Aibou.RHI`.
 - Supports skeletal hierarchy evaluation, keyframe interpolation (linear translation/scale, slerp rotation), cross-fade/layered pose blending, and morph target weight evaluation (including VRM 1.0 expression presets).
 - **Double-buffered pose history:** `AnimationInstance` maintains both `CurrentBoneMatrices` and `PreviousBoneMatrices` (as well as current/previous morph weights) in unmanaged/pooled buffers.
 - **Explicit renderer contract:** The renderer consumes `IDeformationProvider` (`TryGetDeformation(DeformationHandle, out DeformationFrameData)`) to fetch current/previous skinning palettes, morph weights, and animated world-space bounding spheres without owning animation state or dictating gameplay entities.

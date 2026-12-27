@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -23,9 +23,9 @@ public readonly struct RenderPresentation
     /// <summary>Gets the render height.</summary>
     public uint RenderHeight { get; }
     /// <summary>Gets the output viewport.</summary>
-    public RhiViewport OutputViewport => new(0, 0, OutputWidth, OutputHeight);
+    public RHIViewport OutputViewport => new(0, 0, OutputWidth, OutputHeight);
     /// <summary>Gets the active 3D viewport.</summary>
-    public RhiViewport RenderViewport => new(0, 0, RenderWidth, RenderHeight);
+    public RHIViewport RenderViewport => new(0, 0, RenderWidth, RenderHeight);
     /// <summary>Gets the output aspect ratio.</summary>
     public float OutputAspectRatio => OutputHeight == 0 ? 0f : (float)OutputWidth / OutputHeight;
 }

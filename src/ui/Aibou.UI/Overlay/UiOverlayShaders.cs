@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders;
 
 namespace Aibou.Rendering.Shaders;
@@ -20,7 +20,7 @@ public static class UiOverlayShaders
 
     /// <summary>Returns the vertex and pixel requests used by <see cref="Aibou.Rendering.Passes.UiOverlayPass"/>.</summary>
     public static IReadOnlyList<ShaderCompileRequest> Requests(
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         IShaderSourceProvider? overrides = null,
         IShaderSourceProvider? fallback = null)
     {

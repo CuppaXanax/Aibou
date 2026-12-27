@@ -490,7 +490,7 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
 
     private static bool IsBackendName(IPropertySymbol property)
         => string.Equals(property.Name, "BackendName", StringComparison.Ordinal)
-            && string.Equals(property.ContainingType.ToDisplayString(), "Aibou.Rhi.IRhiDevice", StringComparison.Ordinal);
+            && string.Equals(property.ContainingType.ToDisplayString(), "Aibou.RHI.IRHIDevice", StringComparison.Ordinal);
 
     private static bool IsServiceResolution(IMethodSymbol method)
         => (method.Name is "GetService" or "GetRequiredService" or "GetServices")
@@ -618,8 +618,8 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
     private static bool IsPlatformSymbol(ISymbol symbol)
     {
         string ns = symbol.ContainingNamespace?.ToDisplayString() ?? string.Empty;
-        return ns.StartsWith("Aibou.Rhi.D3D12", StringComparison.Ordinal)
-            || ns.StartsWith("Aibou.Rhi.WebGpu", StringComparison.Ordinal)
+        return ns.StartsWith("Aibou.RHI.D3D12", StringComparison.Ordinal)
+            || ns.StartsWith("Aibou.RHI.WebGpu", StringComparison.Ordinal)
             || ns.StartsWith("Aibou.Platform.Windows", StringComparison.Ordinal)
             || ns.StartsWith("Aibou.Platform.Web", StringComparison.Ordinal)
             || ns.StartsWith("Aibou.Audio.XAudio2", StringComparison.Ordinal)
@@ -791,5 +791,5 @@ public sealed class SemanticAuditAnalyzer : DiagnosticAnalyzer
     private static bool IsRawShaderExempt(string? path)
         => !string.IsNullOrEmpty(path)
             && (path!.Replace('\\', '/').IndexOf("tools/Aibou.Shaders.Generator/", StringComparison.OrdinalIgnoreCase) >= 0
-                || path.Replace('\\', '/').EndsWith("src/graphics/Aibou.Rhi/Shaders/Graph/ShaderGraphCompiler.cs", StringComparison.OrdinalIgnoreCase));
+                || path.Replace('\\', '/').EndsWith("src/graphics/Aibou.RHI/Shaders/Graph/ShaderGraphCompiler.cs", StringComparison.OrdinalIgnoreCase));
 }

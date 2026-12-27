@@ -1,5 +1,5 @@
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -13,7 +13,7 @@ internal sealed class ScreenViewCompositePass(RendererSubsystem renderer) : IRen
     public void Setup(RenderGraphBuilder builder)
     {
         RenderGraphResourceId backBuffer = builder.FindTexture("BackBuffer", -1);
-        builder.UseTexture(backBuffer, RhiResourceState.CopyDest);
+        builder.UseTexture(backBuffer, RHIResourceState.CopyDest);
         for (int i = 0; i < renderer.ScreenViews.Count; i++)
         {
             if (!renderer.ScreenViews[i].Enabled)
@@ -22,13 +22,13 @@ internal sealed class ScreenViewCompositePass(RendererSubsystem renderer) : IRen
             }
 
             RenderGraphResourceId viewTarget = builder.FindTexture("BackBuffer", i);
-            builder.UseTexture(viewTarget, RhiResourceState.CopySource);
+            builder.UseTexture(viewTarget, RHIResourceState.CopySource);
         }
     }
 
     public void Execute(RenderGraphContext context)
     {
-        RhiTextureHandle backBuffer = context.GetTexture("BackBuffer", -1);
+        RHITextureHandle backBuffer = context.GetTexture("BackBuffer", -1);
         if (!backBuffer.IsValid)
         {
             return;
@@ -48,7 +48,7 @@ internal sealed class ScreenViewCompositePass(RendererSubsystem renderer) : IRen
                 continue;
             }
 
-            RhiTextureHandle source = context.GetTexture("BackBuffer", i);
+            RHITextureHandle source = context.GetTexture("BackBuffer", i);
             if (!source.IsValid)
             {
                 continue;

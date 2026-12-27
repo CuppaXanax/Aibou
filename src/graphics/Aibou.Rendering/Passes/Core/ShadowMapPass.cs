@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using Aibou.Content.Assets;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -24,13 +24,13 @@ internal sealed class ShadowMapPass(uint cascadeSize) : IRenderPass, IAsyncCompu
     {
         uint tile = System.Math.Max(64u, cascadeSize);
         uint atlas = tile * 2u;
-        _shadowDepth = builder.DeclareTransientTexture("ShadowMap", new RhiTextureDesc(
+        _shadowDepth = builder.DeclareTransientTexture("ShadowMap", new RHITextureDesc(
             atlas,
             atlas,
-            RhiFormat.D32_Float,
-            RhiTextureUsage.DepthStencil | RhiTextureUsage.ShaderResource,
+            RHIFormat.D32_Float,
+            RHITextureUsage.DepthStencil | RHITextureUsage.ShaderResource,
             DebugName: "ShadowMap"));
-        builder.UseTexture(_shadowDepth, RhiResourceState.DepthWrite);
+        builder.UseTexture(_shadowDepth, RHIResourceState.DepthWrite);
     }
 
     public void Execute(RenderGraphContext ctx)
@@ -39,13 +39,13 @@ internal sealed class ShadowMapPass(uint cascadeSize) : IRenderPass, IAsyncCompu
         uint tile = System.Math.Max(64u, cascadeSize);
         ctx.Renderer.Draws.ExecuteShadowCascadeDraws(ctx, depth, tile);
     }
-    private IRhiDevice? _overrideDevice;
-    private RhiPipelineHandle _shadowPipeline;
-    internal RhiPipelineHandle ShadowPipeline => _shadowPipeline;
+    private IRHIDevice? _overrideDevice;
+    private RHIPipelineHandle _shadowPipeline;
+    internal RHIPipelineHandle ShadowPipeline => _shadowPipeline;
 
     internal void InitializeMainOverride(RendererSubsystem renderer, RendererSubsystem.MainOverride? source)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         _overrideDevice = device;
         if (source is null)
         {
@@ -54,23 +54,23 @@ internal sealed class ShadowMapPass(uint cascadeSize) : IRenderPass, IAsyncCompu
                 device.DestroyPipeline(_shadowPipeline);
             }
 
-            _shadowPipeline = RhiPipelineHandle.Invalid;
+            _shadowPipeline = RHIPipelineHandle.Invalid;
             return;
         }
         var vertexLayout = ScenePipelineVertexLayout.Create();
         var shadowVs = source.ShadowVS;
         var old__shadowPipeline = _shadowPipeline;
-        _shadowPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _shadowPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = shadowVs.Bytecode,
             PixelShaderBytecode = ReadOnlyMemory<byte>.Empty,
             VertexLayout = vertexLayout,
             VertexStrideBytes = (uint)Unsafe.SizeOf<AibouVertex>(),
             ColorTargetFormats = [],
-            DepthTargetFormat = RhiFormat.D32_Float,
-            CullMode = RhiCullMode.None,
-            DepthMode = RhiDepthMode.ReadWriteLessEqual,
-            BindingModel = RhiBindingModel.Main,
+            DepthTargetFormat = RHIFormat.D32_Float,
+            CullMode = RHICullMode.None,
+            DepthMode = RHIDepthMode.ReadWriteLessEqual,
+            BindingModel = RHIBindingModel.Main,
             VertexEntryPoint = "ShadowVS",
             PixelEntryPoint = string.Empty,
             DebugName = "ShadowDepthPSO"

@@ -1,8 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Shaders.Graph;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Shaders.Graph;
+using Aibou.RHI.WebGpu;
 
 namespace Aibou.UnitTests;
 

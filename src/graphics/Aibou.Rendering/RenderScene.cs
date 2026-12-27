@@ -12,8 +12,8 @@ using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering;
 
@@ -171,10 +171,10 @@ public sealed class RenderScene : IWorldOriginShiftListener
     public float LensDirtIntensity;
 
     /// <summary>Optional lens-dirt texture; invalid selects the procedural flare response.</summary>
-    public RhiTextureHandle LensDirtTexture = RhiTextureHandle.Invalid;
+    public RHITextureHandle LensDirtTexture = RHITextureHandle.Invalid;
 
     /// <summary>Optional 256-by-16 RGBA color grading strip containing a 16-cubed LUT.</summary>
-    public RhiTextureHandle ColorGradingLut = RhiTextureHandle.Invalid;
+    public RHITextureHandle ColorGradingLut = RHITextureHandle.Invalid;
 
     /// <summary>Blend between ungraded and graded output.</summary>
     public float ColorGradingLutIntensity = 1.0f;

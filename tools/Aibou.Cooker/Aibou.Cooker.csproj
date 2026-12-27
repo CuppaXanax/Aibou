@@ -15,9 +15,9 @@
     <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
     <ProjectReference Include="..\..\src\core\Aibou.Content.Compression\Aibou.Content.Compression.csproj" />
     <ProjectReference Include="..\..\src\world\Aibou.Levels\Aibou.Levels.csproj" />
-    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.D3D12\Aibou.Rhi.D3D12.csproj" />
-    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.Vulkan\Aibou.Rhi.Vulkan.csproj" />
-    <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.WebGpu\Aibou.Rhi.WebGpu.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.RHI.D3D12\Aibou.RHI.D3D12.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.RHI.Vulkan\Aibou.RHI.Vulkan.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.RHI.WebGpu\Aibou.RHI.WebGpu.csproj" />
     <ProjectReference Include="..\Aibou.Shaders.Cooker\Aibou.Shaders.Cooker.csproj" />
   </ItemGroup>
 </Project>

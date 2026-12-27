@@ -4,8 +4,8 @@ using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.UnitTests;
 using Xunit;
 
@@ -20,11 +20,11 @@ public sealed class ClusteredLightingE2ETests
     private static IAibouHost CreateWarpHost(Action<RendererOptions>? configure = null)
     {
         return AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = Size;
                 o.InitialHeight = Size;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
@@ -44,7 +44,7 @@ public sealed class ClusteredLightingE2ETests
 
     private static byte[] ReadBackbuffer(IAibouHost host, out uint w, out uint h)
     {
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         byte[] rgba = new byte[renderer.Options.Width * renderer.Options.Height * 4];
         Assert.True(rhi.TryReadbackTexture2D(rhi.GetBackBufferTexture(), rgba, out w, out h));
@@ -139,8 +139,8 @@ public sealed class ClusteredLightingE2ETests
         }
 
         host.RunFrames(2);
-        var device = Assert.IsType<D3D12RhiDevice>(host.Services.GetRequiredService<IRhiDevice>());
-        Assert.False(((IRhiDevice)device).SupportsAsyncCompute);
+        var device = Assert.IsType<D3D12RHIDevice>(host.Services.GetRequiredService<IRHIDevice>());
+        Assert.False(((IRHIDevice)device).SupportsAsyncCompute);
         Assert.Equal(0, device.AsyncComputeSubmissionsLastFrame);
         byte[] rgba = ReadBackbuffer(host, out uint w, out uint h);
 
@@ -164,7 +164,7 @@ public sealed class ClusteredLightingE2ETests
     public void ClusteredLighting_NativeAdapter_UsesAsyncComputeWithGraphicsJoin()
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = Size;
                 o.InitialHeight = Size;
@@ -186,8 +186,8 @@ public sealed class ClusteredLightingE2ETests
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
-        var device = Assert.IsType<D3D12RhiDevice>(rhi);
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
+        var device = Assert.IsType<D3D12RHIDevice>(rhi);
         bool supportsAsyncCompute = rhi.SupportsAsyncCompute;
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<ContentManager>();
@@ -613,7 +613,7 @@ public sealed class ClusteredLightingE2ETests
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var content = host.Services.GetRequiredService<ContentManager>();
-        var device = Assert.IsType<D3D12RhiDevice>(host.Services.GetRequiredService<IRhiDevice>());
+        var device = Assert.IsType<D3D12RHIDevice>(host.Services.GetRequiredService<IRHIDevice>());
         renderer.Scene.Camera = MakeTopDownCamera();
         renderer.Scene.SunLight = new DirectionalLight
         {

@@ -5,8 +5,8 @@ using Aibou.Core.Time;
 using Aibou.Development;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -194,7 +194,7 @@ public sealed class HostingP0Tests
     public void HostDisposesGraphicsPassesAndDevelopmentWatchersExactlyOnce()
     {
         var builder = AibouHostBuilder.Create()
-            .AddSingleton<IRhiDevice>(_ => new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() }))
+            .AddSingleton<IRHIDevice>(_ => new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() }))
             .AddRenderGraph()
             .AddRenderPass(static _ => new DisposablePass())
             .AddDevelopmentHotReload(options =>

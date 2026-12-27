@@ -1,10 +1,10 @@
 using System.Runtime.InteropServices;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Shaders;
-using Aibou.Vfx;
+using Aibou.VFX;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -26,9 +26,9 @@ public sealed class GridComputeGpuTests
             throw Xunit.Sdk.SkipException.ForSkip(probe.Detail);
         }
 
-        using IRhiDevice device = backend == "vulkan"
-            ? new VulkanRhiDevice(new VulkanRhiOptions { InitialWidth = 64, InitialHeight = 64, EnableValidation = true })
-            : new D3D12RhiDevice(new D3D12RhiOptions { InitialWidth = 64, InitialHeight = 64 });
+        using IRHIDevice device = backend == "vulkan"
+            ? new VulkanRHIDevice(new VulkanRHIOptions { InitialWidth = 64, InitialHeight = 64, EnableValidation = true })
+            : new D3D12RHIDevice(new D3D12RHIOptions { InitialWidth = 64, InitialHeight = 64 });
         IShaderCompiler compiler = backend == "vulkan" ? new SpirvDxcShaderCompiler() : new DxcShaderCompiler();
 
         int cellCount = width * height * depth;
@@ -46,19 +46,19 @@ public sealed class GridComputeGpuTests
             }
         }
 
-        var cpuGrid = new VfxGrid(width, height, depth, initial);
-        var estimate = VfxMemoryEstimate.ForGrid(width, height, depth, readsPerCell: 8);
-        var budget = new VfxMemoryBudget(estimate.ResidentBytes, estimate.DispatchBandwidthBytes * 5);
-        using var gpuGrid = new GpuVfxGrid(device, width, height, depth, initial, budget, readsPerCell: 8);
+        var cpuGrid = new VFXGrid(width, height, depth, initial);
+        var estimate = VFXMemoryEstimate.ForGrid(width, height, depth, readsPerCell: 8);
+        var budget = new VFXMemoryBudget(estimate.ResidentBytes, estimate.DispatchBandwidthBytes * 5);
+        using var gpuGrid = new GpuVFXGrid(device, width, height, depth, initial, budget, readsPerCell: 8);
         Assert.Equal(estimate.ResidentBytes, budget.ResidentBytesInUse);
-        var diffusion = VfxShaders.GridDiffusionKernel;
+        var diffusion = VFXShaders.GridDiffusionKernel;
         var diffusePipeline = ShaderPipelineFactory.CreateCompute(device, compiler, diffusion.Module, diffusion.Program);
         var advectPipeline = ShaderPipelineFactory.CreateCompute(device, compiler, GridAdvect.Module, GridAdvect.Pass);
         ulong bytes = (ulong)cellCount * 16UL;
-        var readback = device.CreateBuffer(new RhiBufferDesc(bytes, RhiBufferUsage.CopyDst, RhiHeapType.Readback));
+        var readback = device.CreateBuffer(new RHIBufferDesc(bytes, RHIBufferUsage.CopyDst, RHIHeapType.Readback));
         try
         {
-            var frame = new VfxGridFrame
+            var frame = new VFXGridFrame
             {
                 Time = 0.25f,
                 DeltaTime = 0.12f,
@@ -66,7 +66,7 @@ public sealed class GridComputeGpuTests
                 Control1 = new Float4(0.05f, 0.0f, 0.0f, 0.0f)
             };
 
-            var stack = new VfxGridKernelStack()
+            var stack = new VFXGridKernelStack()
                 .Then(diffusion, substeps: 3)
                 .Then(GridAdvect.Kernel, substeps: 2, controls: static (input, step) =>
                 {
@@ -82,10 +82,10 @@ public sealed class GridComputeGpuTests
             Assert.Throws<InvalidOperationException>(() => gpuGrid.BeginWrite(cmd));
             stack.Run(cpuGrid, frame);
 
-            cmd.ResourceBarrier([RhiResourceBarrier.Transition(gpuGrid.Current, RhiResourceState.ShaderResource, RhiResourceState.CopySource)]);
+            cmd.ResourceBarrier([RHIResourceBarrier.Transition(gpuGrid.Current, RHIResourceState.ShaderResource, RHIResourceState.CopySource)]);
             cmd.CopyBuffer(readback, 0, gpuGrid.Current, 0, bytes);
             cmd.BarrierBufferForHostRead(readback);
-            cmd.ResourceBarrier([RhiResourceBarrier.Transition(gpuGrid.Current, RhiResourceState.CopySource, RhiResourceState.ShaderResource)]);
+            cmd.ResourceBarrier([RHIResourceBarrier.Transition(gpuGrid.Current, RHIResourceState.CopySource, RHIResourceState.ShaderResource)]);
             device.Submit(cmd);
             device.EndFrame();
             device.WaitIdle();
@@ -101,7 +101,7 @@ public sealed class GridComputeGpuTests
                 Assert.InRange(MathF.Abs(expected[i].w - actual[i].w), 0f, 0.001f);
             }
 
-            if (device is VulkanRhiDevice vk)
+            if (device is VulkanRHIDevice vk)
             {
                 Assert.True(vk.ValidationErrorCount == 0, string.Join(Environment.NewLine, vk.ValidationMessages));
             }

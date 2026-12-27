@@ -1,5 +1,5 @@
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders.Cooker;
 using Xunit;
 

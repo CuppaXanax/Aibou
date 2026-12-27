@@ -10,8 +10,8 @@ using Aibou.Core.Math;
 using Aibou.Core.Time;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 
 namespace Aibou.Samples.Production;
 
@@ -19,7 +19,7 @@ internal sealed class AvatarStage : IDisposable
 {
     private readonly IAibouHost _host;
     private AnimationSubsystem Animation { get; }
-    private IRhiDevice Device { get; }
+    private IRHIDevice Device { get; }
     private readonly AvatarRuntime _avatar;
     private readonly SkeletonPose _pose;
     private readonly int _head;
@@ -59,11 +59,11 @@ internal sealed class AvatarStage : IDisposable
         _width = width;
         _height = height;
         _host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem(o => o.ContentRoot = Path.GetDirectoryName(Path.GetFullPath(path))!)
             .AddAnimationSystem()
@@ -91,7 +91,7 @@ internal sealed class AvatarStage : IDisposable
         try
         {
             _host.Start();
-            Device = _host.Services.GetRequiredService<IRhiDevice>();
+            Device = _host.Services.GetRequiredService<IRHIDevice>();
             Animation = _host.Services.GetRequiredService<AnimationSubsystem>();
             Scene = _host.Services.GetRequiredService<RendererSubsystem>().Scene;
             if (cinematic)
@@ -503,7 +503,7 @@ internal sealed class AvatarStage : IDisposable
         if (_production && Scene.ColorGradingLut.IsValid)
         {
             Device.DestroyTexture(Scene.ColorGradingLut);
-            Scene.ColorGradingLut = RhiTextureHandle.Invalid;
+            Scene.ColorGradingLut = RHITextureHandle.Invalid;
         }
         _overrides.Dispose();
         _avatar.Detach();

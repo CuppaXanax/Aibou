@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 using static Aibou.Rendering.RendererPassPlan;
 
 namespace Aibou.Rendering;
@@ -14,7 +14,7 @@ internal static class DefaultRenderPassComposer
     internal static RenderPassComposition Compose(
         RendererSubsystem renderer,
         RendererOptions options,
-        IRhiDevice device)
+        IRHIDevice device)
     {
         var recipe = new RenderPassRecipe();
         RayTracingSceneCache? rayTracingScene = null;
@@ -22,7 +22,7 @@ internal static class DefaultRenderPassComposer
         var tier = new RendererShaderTier(
             "runtime",
             capabilities.MeshShaderTier > 0,
-            capabilities.SupportsRayTracing && device is IRhiRayTracingCapability,
+            capabilities.SupportsRayTracing && device is IRHIRayTracingCapability,
             capabilities.ShaderModelMajor > 6 ||
                 capabilities.ShaderModelMajor == 6 && capabilities.ShaderModelMinor >= 6,
             capabilities.BindlessTier > 0);
@@ -106,7 +106,7 @@ internal static class DefaultRenderPassComposer
             {
                 recipe.Add(new IndirectCompositePass(options));
             }
-            if (rayTracingEnabled && device is IRhiRayTracingCapability rayTracing)
+            if (rayTracingEnabled && device is IRHIRayTracingCapability rayTracing)
             {
                 rayTracingScene = new RayTracingSceneCache(rayTracing, options.MaxSceneInstances);
                 if (plan.Contains(RendererPassFlags.RayTracedShadows))
@@ -182,9 +182,9 @@ internal static class DefaultRenderPassComposer
             if (plan.Contains(RendererPassFlags.CustomPostProcessing))
             {
                 recipe.Add(new CustomPostProcessPass(options, renderer.Scene,
-                    PostProcessStage.BeforeTemporal, RhiFormat.R16G16B16A16_Float));
+                    PostProcessStage.BeforeTemporal, RHIFormat.R16G16B16A16_Float));
                 recipe.Add(new CustomPostProcessPass(options, renderer.Scene,
-                    PostProcessStage.BeforeTonemapping, RhiFormat.R16G16B16A16_Float));
+                    PostProcessStage.BeforeTonemapping, RHIFormat.R16G16B16A16_Float));
             }
             if (plan.Contains(RendererPassFlags.PostProcess))
             {

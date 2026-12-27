@@ -8,9 +8,9 @@ using Aibou.Core.Math;
 using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -33,16 +33,16 @@ public sealed class VirtualGeometrySceneE2ETests
         var builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
         {
-            builder.UseD3D12Rhi(o =>
+            builder.UseD3D12RHI(o =>
             {
                 o.InitialWidth = size;
                 o.InitialHeight = size;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             });
         }
         else
         {
-            builder.UseVulkanRhi(o =>
+            builder.UseVulkanRHI(o =>
             {
                 o.InitialWidth = size;
                 o.InitialHeight = size;
@@ -68,7 +68,7 @@ public sealed class VirtualGeometrySceneE2ETests
 
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
         var content = host.Services.GetRequiredService<ContentManager>();
         renderer.Scene.Camera.Position = new Vector3(0f, 0f, 3f);
         renderer.Scene.Camera.Target = Vector3.Zero;
@@ -209,7 +209,7 @@ public sealed class VirtualGeometrySceneE2ETests
             "Re-adding after the deferred pool cleanup must rebuild the resident page cache.");
         Assert.True(renderer.Scene.RemoveVirtualGeometryInstance(replacement));
 
-        if (device is VulkanRhiDevice vulkan)
+        if (device is VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }
@@ -231,7 +231,7 @@ public sealed class VirtualGeometrySceneE2ETests
         var builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
         {
-            builder.UseD3D12Rhi(o =>
+            builder.UseD3D12RHI(o =>
             {
                 o.InitialWidth = size;
                 o.InitialHeight = size;
@@ -239,7 +239,7 @@ public sealed class VirtualGeometrySceneE2ETests
         }
         else
         {
-            builder.UseVulkanRhi(o =>
+            builder.UseVulkanRHI(o =>
             {
                 o.InitialWidth = size;
                 o.InitialHeight = size;
@@ -266,7 +266,7 @@ public sealed class VirtualGeometrySceneE2ETests
 
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
         var content = host.Services.GetRequiredService<ContentManager>();
         renderer.Scene.Camera.Position = new Vector3(0f, 0f, 4.2f);
         renderer.Scene.Camera.Target = Vector3.Zero;
@@ -387,7 +387,7 @@ public sealed class VirtualGeometrySceneE2ETests
         Assert.True(renderer.Scene.RemoveVirtualGeometryInstance(instA));
         Assert.True(renderer.Scene.RemoveVirtualGeometryInstance(instB));
 
-        if (device is VulkanRhiDevice vulkan)
+        if (device is VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }

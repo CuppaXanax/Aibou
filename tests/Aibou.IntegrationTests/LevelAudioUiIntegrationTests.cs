@@ -10,8 +10,8 @@ using Aibou.Physics;
 using Aibou.Plugin.Jolt;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.UnitTests;
 using Aibou.World;
 using MemoryPack;
@@ -112,11 +112,11 @@ public sealed partial class LevelAudioUiIntegrationTests
         provider.Add("models/chamber_prop.glb", SampleAssetGenerator.GeneratePbrGltf2Glb());
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = 64;
                 o.InitialHeight = 64;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddSingleton<IContentProvider>(provider)
@@ -239,11 +239,11 @@ public sealed partial class LevelAudioUiIntegrationTests
         const uint H = 128;
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = W;
                 o.InitialHeight = H;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>
@@ -256,7 +256,7 @@ public sealed partial class LevelAudioUiIntegrationTests
 
         host.Start();
 
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var ui = host.Services.GetRequiredService<UiOverlayPass>();
 
         // Queue solid green rect (top-left), bright red crosshair at center, and white bitmap text
@@ -308,11 +308,11 @@ public sealed partial class LevelAudioUiIntegrationTests
         const uint H = 64;
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = W;
                 o.InitialHeight = H;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddStandard3DRenderer(o =>

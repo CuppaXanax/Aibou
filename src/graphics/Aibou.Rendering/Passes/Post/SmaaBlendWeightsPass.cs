@@ -2,17 +2,17 @@ using System.Runtime.InteropServices;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.BuiltIn;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
 internal sealed class SmaaBlendWeightsPass(RendererOptions options) : IRenderPass, IManagedPipelinePass
 {
     private const int RootConstantWordCount = 4;
-    private readonly RhiTextureHandle[] _targetScratch = new RhiTextureHandle[1];
+    private readonly RHITextureHandle[] _targetScratch = new RHITextureHandle[1];
     private readonly uint[] _constantScratch = new uint[RootConstantWordCount];
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _pipeline;
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _pipeline;
     private RenderGraphResourceId _edges;
     private RenderGraphResourceId _target;
 
@@ -28,11 +28,11 @@ internal sealed class SmaaBlendWeightsPass(RendererOptions options) : IRenderPas
             return;
         }
         _edges = builder.FindTexture("SmaaEdges");
-        _target = builder.DeclareTransientTexture("SmaaBlendWeights", new RhiTextureDesc(
-            builder.PostWidth, builder.PostHeight, RhiFormat.R8G8B8A8_UNorm,
-            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "SmaaBlendWeights"));
-        builder.UseTexture(_edges, RhiResourceState.ShaderResource);
-        builder.UseTexture(_target, RhiResourceState.RenderTarget);
+        _target = builder.DeclareTransientTexture("SmaaBlendWeights", new RHITextureDesc(
+            builder.PostWidth, builder.PostHeight, RHIFormat.R8G8B8A8_UNorm,
+            RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource, DebugName: "SmaaBlendWeights"));
+        builder.UseTexture(_edges, RHIResourceState.ShaderResource);
+        builder.UseTexture(_target, RHIResourceState.RenderTarget);
     }
 
     public void Execute(RenderGraphContext ctx)
@@ -50,7 +50,7 @@ internal sealed class SmaaBlendWeightsPass(RendererOptions options) : IRenderPas
         cmd.SetTexture(0, edges);
         var constants = new SmaaBlendWeightShader.BlendConstants
         {
-            EdgeTextureIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(edges).Index,
+            EdgeTextureIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(edges).Index,
             Enabled = SmaaRenderPassUtilities.IsEnabled(ctx) ? 1u : 0u
         };
         MemoryMarshal.Cast<SmaaBlendWeightShader.BlendConstants, uint>(
@@ -62,12 +62,12 @@ internal sealed class SmaaBlendWeightsPass(RendererOptions options) : IRenderPas
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var (vs, ps) = RendererBuiltInShaderRequests.CompileSmaaBlendWeights(
             device.ShaderTarget, compiler, renderer.ShaderLibrary?.SourceProvider);
-        _pipeline = SmaaRenderPassUtilities.CreatePipeline(device, vs, ps, RhiFormat.R8G8B8A8_UNorm,
+        _pipeline = SmaaRenderPassUtilities.CreatePipeline(device, vs, ps, RHIFormat.R8G8B8A8_UNorm,
             "SmaaBlendWeightsPSO", "BlendVS", "BlendPS");
     }
 

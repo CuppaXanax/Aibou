@@ -1,5 +1,5 @@
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Aibou.Rendering.Shaders.Passes;
@@ -12,7 +12,7 @@ public static class RendererBuiltInShaderRequests
 {
     /// <summary>Returns the vertex and pixel requests used by <see cref="Aibou.Rendering.Passes.SpriteBatchPass"/>.</summary>
     public static IReadOnlyList<ShaderCompileRequest> SpriteBatch(
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         IShaderSourceProvider? overrides = null,
         IShaderSourceProvider? fallback = null)
     {
@@ -27,7 +27,7 @@ public static class RendererBuiltInShaderRequests
     }
 
     /// <summary>Returns the pixel request used for unsigned-index sprite batches.</summary>
-    public static ShaderCompileRequest SpriteBatchUInt(RhiShaderTarget target)
+    public static ShaderCompileRequest SpriteBatchUInt(RHIShaderTarget target)
     {
         return BuiltIn.SpriteBatchUIntShader.Module.CreateShaderCompileRequest(
             target, BuiltIn.SpriteBatchUIntShader.Entries.SpriteUIntPS, "AibouSpriteUIntPS");
@@ -37,7 +37,7 @@ public static class RendererBuiltInShaderRequests
     public static IReadOnlyList<ShaderCompileRequest> ForRenderer(
         RendererOptions options,
         RendererShaderTier tier,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         IShaderSourceProvider? overrides = null,
         IShaderSourceProvider? fallback = null,
         IShaderGraphEmitter? graphEmitter = null)
@@ -198,7 +198,7 @@ public static class RendererBuiltInShaderRequests
 
     internal static (ShaderCompileResult Vertex, ShaderCompileResult Pixel) CompileEffect(
         RendererPassFlags flag,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         IShaderCompiler compiler,
         IShaderSourceProvider? overrides = null)
     {
@@ -215,21 +215,21 @@ public static class RendererBuiltInShaderRequests
     }
 
     internal static (ShaderCompileResult Vertex, ShaderCompileResult Pixel) CompileSmaaEdges(
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         IShaderCompiler compiler,
         IShaderSourceProvider? overrides = null) =>
         CompilePair(BuiltIn.SmaaEdgeShader.Module, BuiltIn.SmaaEdgeShader.Entries.EdgeVS,
             BuiltIn.SmaaEdgeShader.Entries.EdgePS, target, compiler, "AibouSmaaEdge", overrides);
 
     internal static (ShaderCompileResult Vertex, ShaderCompileResult Pixel) CompileSmaaBlendWeights(
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         IShaderCompiler compiler,
         IShaderSourceProvider? overrides = null) =>
         CompilePair(BuiltIn.SmaaBlendWeightShader.Module, BuiltIn.SmaaBlendWeightShader.Entries.BlendVS,
             BuiltIn.SmaaBlendWeightShader.Entries.BlendPS, target, compiler, "AibouSmaaBlendWeights", overrides);
 
     internal static (ShaderCompileResult Vertex, ShaderCompileResult Pixel) CompileSmaaNeighborhood(
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         IShaderCompiler compiler,
         IShaderSourceProvider? overrides = null) =>
         CompilePair(BuiltIn.SmaaNeighborhoodShader.Module, BuiltIn.SmaaNeighborhoodShader.Entries.NeighborhoodVS,
@@ -239,7 +239,7 @@ public static class RendererBuiltInShaderRequests
         GeneratedShaderModule module,
         ShaderEntryReference vertex,
         ShaderEntryReference pixel,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         IShaderCompiler compiler,
         string name,
         IShaderSourceProvider? overrides)
@@ -249,7 +249,7 @@ public static class RendererBuiltInShaderRequests
     }
 
     internal static ShaderCompileRequest[] PostProcess(
-        RhiShaderTarget target, IShaderSourceProvider? overrides, IShaderSourceProvider? fallback = null)
+        RHIShaderTarget target, IShaderSourceProvider? overrides, IShaderSourceProvider? fallback = null)
     {
         var pair = Pair(
             BuiltIn.PostProcessShader.Module,
@@ -271,7 +271,7 @@ public static class RendererBuiltInShaderRequests
         };
 
     private static ShaderCompileRequest CreatePathTraceRequest(
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         string name,
         bool rayQueries,
         bool hybrid = false)
@@ -284,10 +284,10 @@ public static class RendererBuiltInShaderRequests
             new Dictionary<string, string>(StringComparer.Ordinal) { [define] = "1" });
     }
 
-    internal static ShaderCompileRequest[] DeferredLighting(RhiShaderTarget target) =>
+    internal static ShaderCompileRequest[] DeferredLighting(RHIShaderTarget target) =>
         DeferredLighting(target, simplePoints: false);
 
-    internal static ShaderCompileRequest[] DeferredLighting(RhiShaderTarget target, bool simplePoints)
+    internal static ShaderCompileRequest[] DeferredLighting(RHIShaderTarget target, bool simplePoints)
     {
         IReadOnlyDictionary<string, string>? defines = simplePoints
             ? new Dictionary<string, string>(StringComparer.Ordinal) { ["AIBOU_SIMPLE_POINTS"] = "1" }
@@ -308,7 +308,7 @@ public static class RendererBuiltInShaderRequests
         GeneratedShaderModule module,
         ShaderEntryReference vertex,
         ShaderEntryReference pixel,
-        RhiShaderTarget target,
+        RHIShaderTarget target,
         string name,
         IShaderSourceProvider? overrides,
         IShaderSourceProvider? fallback)

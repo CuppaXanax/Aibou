@@ -4,7 +4,7 @@ using Aibou.Content.Assets;
 using Aibou.Platform;
 using Aibou.Rendering;
 using Aibou.Rendering.Outdoors;
-using Aibou.Vfx;
+using Aibou.VFX;
 using static System.MathF;
 using Material = Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial>;
 
@@ -17,9 +17,9 @@ internal sealed class Court
     private readonly AssetHandle<AibouMesh> _cube;
     private readonly Material _gold, _jade, _amber, _mint;
     private readonly uint[] _sparks = new uint[14];
-    private readonly ParticleEmitter _motes = new(new VfxEmitterDescriptor
+    private readonly ParticleEmitter _motes = new(new VFXEmitterDescriptor
     {
-        MaxParticles = 14, EmissionRate = 0, WorldSpace = false, Shape = VfxEmitterShape.Box,
+        MaxParticles = 14, EmissionRate = 0, WorldSpace = false, Shape = VFXEmitterShape.Box,
         ShapeExtents = new(1.65f, .65f, 1.2f), Gravity = new(0, .16f, 0), TurbulenceStrength = .14f,
         MinLifetime = 1.4f, MaxLifetime = 3f, MinSpeed = .05f, MaxSpeed = .24f,
         MinSize = .022f, MaxSize = .048f

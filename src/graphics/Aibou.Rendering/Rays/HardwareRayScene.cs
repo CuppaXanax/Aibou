@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders;
 
 namespace Aibou.Rendering.Rays;
@@ -26,15 +26,15 @@ public sealed class HardwareRayScene : IRayScene
         public uint Padding1;
     }
 
-    private readonly IRhiDevice _device;
-    private readonly IRhiRayTracingCapability _rayTracing;
-    private readonly IRhiRayTracingRefitCapability _refit;
-    private readonly RhiBufferHandle _vertexBuffer;
-    private readonly RhiBufferHandle _indexBuffer;
-    private readonly RhiTextureHandle _resultTexture;
-    private readonly RhiPipelineHandle _pipeline;
-    private readonly RhiAccelerationStructureHandle _tlas;
-    private readonly RhiAccelerationStructureHandle _blas;
+    private readonly IRHIDevice _device;
+    private readonly IRHIRayTracingCapability _rayTracing;
+    private readonly IRHIRayTracingRefitCapability _refit;
+    private readonly RHIBufferHandle _vertexBuffer;
+    private readonly RHIBufferHandle _indexBuffer;
+    private readonly RHITextureHandle _resultTexture;
+    private readonly RHIPipelineHandle _pipeline;
+    private readonly RHIAccelerationStructureHandle _tlas;
+    private readonly RHIAccelerationStructureHandle _blas;
     private readonly uint _vertexCount;
     private readonly uint _indexCount;
     private readonly uint[] _rootConstantScratch = new uint[RootConstantWordCount];
@@ -43,13 +43,13 @@ public sealed class HardwareRayScene : IRayScene
     private bool _disposed;
 
     /// <summary>Creates a hardware-query scene from posed world-space triangles.</summary>
-    public HardwareRayScene(IRhiDevice device, IShaderCompiler compiler, ReadOnlySpan<RayTriangle> triangles)
+    public HardwareRayScene(IRHIDevice device, IShaderCompiler compiler, ReadOnlySpan<RayTriangle> triangles)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(compiler);
         if (!device.Capabilities.SupportsRayTracing ||
-            device is not IRhiRayTracingCapability rayTracing ||
-            device is not IRhiRayTracingRefitCapability refit)
+            device is not IRHIRayTracingCapability rayTracing ||
+            device is not IRHIRayTracingRefitCapability refit)
         {
             throw new NotSupportedException($"Backend '{device.BackendName}' does not support hardware ray queries and BLAS refits.");
         }
@@ -62,12 +62,12 @@ public sealed class HardwareRayScene : IRayScene
         _vertexCount = checked((uint)_triangles.Length * 3u);
         _indexCount = _vertexCount;
 
-        RhiBufferHandle vertexBuffer = RhiBufferHandle.Invalid;
-        RhiBufferHandle indexBuffer = RhiBufferHandle.Invalid;
-        RhiTextureHandle resultTexture = RhiTextureHandle.Invalid;
-        RhiPipelineHandle pipeline = RhiPipelineHandle.Invalid;
-        RhiAccelerationStructureHandle tlas = RhiAccelerationStructureHandle.Invalid;
-        RhiAccelerationStructureHandle blas = RhiAccelerationStructureHandle.Invalid;
+        RHIBufferHandle vertexBuffer = RHIBufferHandle.Invalid;
+        RHIBufferHandle indexBuffer = RHIBufferHandle.Invalid;
+        RHITextureHandle resultTexture = RHITextureHandle.Invalid;
+        RHIPipelineHandle pipeline = RHIPipelineHandle.Invalid;
+        RHIAccelerationStructureHandle tlas = RHIAccelerationStructureHandle.Invalid;
+        RHIAccelerationStructureHandle blas = RHIAccelerationStructureHandle.Invalid;
         try
         {
             ShaderCompileResult compute = HardwareRayQueryShader.Module.CompileShader(
@@ -75,7 +75,7 @@ public sealed class HardwareRayScene : IRayScene
                 compiler,
                 HardwareRayQueryShader.Entries.HardwareRayQueryCS,
                 "AibouHardwareRayQueryCS");
-            pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+            pipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
             {
                 ComputeShaderBytecode = compute.Bytecode,
                 EntryPoint = "HardwareRayQueryCS",
@@ -83,23 +83,23 @@ public sealed class HardwareRayScene : IRayScene
                 DebugName = "AibouHardwareRayQueryCSO"
             });
 
-            resultTexture = device.CreateTexture(new RhiTextureDesc(
+            resultTexture = device.CreateTexture(new RHITextureDesc(
                 ResultTexelCount,
                 1,
-                RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.UnorderedAccess | RhiTextureUsage.CopySrc,
+                RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.UnorderedAccess | RHITextureUsage.CopySrc,
                 DebugName: "AibouHardwareRayQueryResult"));
             tlas = rayTracing.CreateTopLevelAS(1);
 
             if (_triangles.Length > 0)
             {
-                vertexBuffer = device.CreateBuffer(new RhiBufferDesc(
+                vertexBuffer = device.CreateBuffer(new RHIBufferDesc(
                     checked((ulong)_vertexCount * VertexStride),
-                    RhiBufferUsage.Vertex,
+                    RHIBufferUsage.Vertex,
                     DebugName: "AibouHardwareRaySceneVertices"));
-                indexBuffer = device.CreateBuffer(new RhiBufferDesc(
+                indexBuffer = device.CreateBuffer(new RHIBufferDesc(
                     checked((ulong)_indexCount * sizeof(uint)),
-                    RhiBufferUsage.Index,
+                    RHIBufferUsage.Index,
                     DebugName: "AibouHardwareRaySceneIndices"));
 
                 UploadGeometry(device, _triangles, vertexBuffer, indexBuffer);
@@ -252,18 +252,18 @@ public sealed class HardwareRayScene : IRayScene
 
         RunFrame(commandList =>
         {
-            Span<RhiResourceBarrier> toUav = [RhiResourceBarrier.Transition(
+            Span<RHIResourceBarrier> toUav = [RHIResourceBarrier.Transition(
                 _resultTexture,
-                RhiResourceState.Common,
-                RhiResourceState.UnorderedAccess)];
+                RHIResourceState.Common,
+                RHIResourceState.UnorderedAccess)];
             commandList.ResourceBarrier(toUav);
             commandList.SetPipeline(_pipeline);
             commandList.SetRootConstants(0, _rootConstantScratch);
             commandList.Dispatch(1, 1, 1);
-            Span<RhiResourceBarrier> toCommon = [RhiResourceBarrier.Transition(
+            Span<RHIResourceBarrier> toCommon = [RHIResourceBarrier.Transition(
                 _resultTexture,
-                RhiResourceState.UnorderedAccess,
-                RhiResourceState.Common)];
+                RHIResourceState.UnorderedAccess,
+                RHIResourceState.Common)];
             commandList.ResourceBarrier(toCommon);
         });
 
@@ -290,7 +290,7 @@ public sealed class HardwareRayScene : IRayScene
             ((uint)(byte)(float)data[offset + 3] << 24);
     }
 
-    private void UpdateTlas(RhiAccelerationStructureHandle tlas, RhiAccelerationStructureHandle blas)
+    private void UpdateTlas(RHIAccelerationStructureHandle tlas, RHIAccelerationStructureHandle blas)
     {
         RunFrame(commandList =>
         {
@@ -298,9 +298,9 @@ public sealed class HardwareRayScene : IRayScene
         });
     }
 
-    private static ReadOnlySpan<RhiRayTracingInstance> GetInstance(RhiAccelerationStructureHandle blas)
+    private static ReadOnlySpan<RHIRayTracingInstance> GetInstance(RHIAccelerationStructureHandle blas)
     {
-        return new RhiRayTracingInstance[]
+        return new RHIRayTracingInstance[]
         {
             new()
             {
@@ -313,10 +313,10 @@ public sealed class HardwareRayScene : IRayScene
     }
 
     private static void UploadGeometry(
-        IRhiDevice device,
+        IRHIDevice device,
         RayTriangle[] triangles,
-        RhiBufferHandle vertexBuffer,
-        RhiBufferHandle indexBuffer)
+        RHIBufferHandle vertexBuffer,
+        RHIBufferHandle indexBuffer)
     {
         UploadVertices(device, triangles, vertexBuffer);
         uint[] indices = new uint[checked(triangles.Length * 3)];
@@ -330,7 +330,7 @@ public sealed class HardwareRayScene : IRayScene
         device.UploadBufferData(indexBuffer, indices);
     }
 
-    private static void UploadVertices(IRhiDevice device, RayTriangle[] triangles, RhiBufferHandle vertexBuffer)
+    private static void UploadVertices(IRHIDevice device, RayTriangle[] triangles, RHIBufferHandle vertexBuffer)
     {
         Vector3[] positions = new Vector3[checked(triangles.Length * 3)];
         for (int i = 0, vertex = 0; i < triangles.Length; i++)
@@ -351,12 +351,12 @@ public sealed class HardwareRayScene : IRayScene
         }
     }
 
-    private void RunFrame(Action<IRhiCommandList> record)
+    private void RunFrame(Action<IRHICommandList> record)
     {
         _device.BeginFrame();
         try
         {
-            IRhiCommandList commandList = _device.AcquireCommandList();
+            IRHICommandList commandList = _device.AcquireCommandList();
             record(commandList);
             _device.Submit(commandList);
         }

@@ -1,6 +1,6 @@
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders;
 using static Aibou.Shaders.ShaderMath;
 
@@ -8,8 +8,8 @@ namespace HeadLab;
 
 sealed class ResolvePass : IRenderPass, IDisposable
 {
-    readonly IRhiDevice device;
-    readonly RhiPipelineHandle pipeline;
+    readonly IRHIDevice device;
+    readonly RHIPipelineHandle pipeline;
     RenderGraphResourceId source, target;
 
     public string Name => "Head comparison SSAA";
@@ -17,15 +17,15 @@ sealed class ResolvePass : IRenderPass, IDisposable
     public RenderPassScope Scope => RenderPassScope.AfterViews;
     public int Order => 0;
 
-    public ResolvePass(IRhiDevice device, IShaderCompiler compiler)
+    public ResolvePass(IRHIDevice device, IShaderCompiler compiler)
     {
         this.device = device;
         pipeline = ShaderPipelineFactory.CreateGraphics(device, compiler, Resolve.Module, Resolve.Pass, desc => desc with
         {
             VertexLayout = [],
             ColorTargetFormats = [device.BackBufferFormat],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
             DebugName = Name
         });
     }
@@ -34,16 +34,16 @@ sealed class ResolvePass : IRenderPass, IDisposable
     {
         source = builder.FindTexture(StudyPass.ColorTarget);
         target = builder.FindTexture("BackBuffer");
-        builder.UseTexture(source, RhiResourceState.ShaderResource);
-        builder.UseTexture(target, RhiResourceState.RenderTarget);
+        builder.UseTexture(source, RHIResourceState.ShaderResource);
+        builder.UseTexture(target, RHIResourceState.RenderTarget);
     }
 
     public void Execute(RenderGraphContext context)
     {
         var cmd = context.CommandList;
         cmd.SetRenderTargets([context.GetTexture(target)]);
-        cmd.SetViewport(new RhiViewport(0, 0, Program.Size * 3, Program.Size));
-        cmd.SetScissor(new RhiScissorRect(0, 0, Program.Size * 3, Program.Size));
+        cmd.SetViewport(new RHIViewport(0, 0, Program.Size * 3, Program.Size));
+        cmd.SetScissor(new RHIScissorRect(0, 0, Program.Size * 3, Program.Size));
         cmd.SetPipeline(pipeline);
         Resolve.Bindings.SetSource(cmd, context.GetTexture(source));
         cmd.DrawInstanced(3);

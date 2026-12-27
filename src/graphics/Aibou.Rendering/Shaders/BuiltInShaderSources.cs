@@ -1,5 +1,5 @@
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders.Generated;
 
 namespace Aibou.Rendering.Shaders;
@@ -22,8 +22,8 @@ public sealed class BuiltInShaderSources
         ArgumentNullException.ThrowIfNull(emitter);
         var target = emitter.Language switch
         {
-            ShaderTargetLanguage.Hlsl => RhiShaderTarget.Hlsl6_6,
-            ShaderTargetLanguage.Wgsl => RhiShaderTarget.Wgsl,
+            ShaderTargetLanguage.Hlsl => RHIShaderTarget.Hlsl6_6,
+            ShaderTargetLanguage.Wgsl => RHIShaderTarget.Wgsl,
             _ => throw new NotSupportedException($"Unsupported graph emitter: {emitter.Language}.")
         };
         var surface = new Lazy<ShaderGraphCompilation>(() => ShaderGraphCompiler.Compile(BuiltInShaderGraphs.StandardPbr(), emitter));

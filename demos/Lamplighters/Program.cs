@@ -9,8 +9,8 @@ using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Lamplighters.Game;
 using Lamplighters.Players;
 using Lamplighters.Presentation;
@@ -57,13 +57,13 @@ static class Program
                 options.Height = Height;
                 options.Resizable = true;
             })
-            .UseD3D12Rhi(options =>
+            .UseD3D12RHI(options =>
             {
                 options.InitialWidth = Width;
                 options.InitialHeight = Height;
                 if (args.Contains("--software") || args.Contains("--aibou-software"))
                 {
-                    options.AdapterPreference = RhiAdapterPreference.Software;
+                    options.AdapterPreference = RHIAdapterPreference.Software;
                 }
             })
             .UseXAudio2(48)
@@ -87,7 +87,7 @@ static class Program
         host.Start();
         IAibouServiceProvider services = host.Services;
         IPlatformSubsystem platform = services.GetRequiredService<IPlatformSubsystem>();
-        IRhiDevice rhi = services.GetRequiredService<IRhiDevice>();
+        IRHIDevice rhi = services.GetRequiredService<IRHIDevice>();
         RendererSubsystem renderer = services.GetRequiredService<RendererSubsystem>();
         rhi.ConfigureSwapChain(platform.Window.NativeHandle, platform.Window.Width, platform.Window.Height);
 

@@ -3,8 +3,8 @@ using System.Runtime.CompilerServices;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
 
 namespace Aibou.Rendering.Materials;
 
@@ -113,42 +113,42 @@ public sealed class MaterialInstance
     /// <summary>
     /// Gets the bound base color texture handle.
     /// </summary>
-    public RhiTextureHandle BaseColorTexture { get; private set; }
+    public RHITextureHandle BaseColorTexture { get; private set; }
 
     /// <summary>
     /// Gets the bound tangent-space normal map texture handle.
     /// </summary>
-    public RhiTextureHandle NormalTexture { get; private set; }
+    public RHITextureHandle NormalTexture { get; private set; }
 
     /// <summary>
     /// Gets the bound emissive texture handle.
     /// </summary>
-    public RhiTextureHandle EmissiveTexture { get; private set; }
+    public RHITextureHandle EmissiveTexture { get; private set; }
 
     /// <summary>
     /// Gets the bound metallic-roughness texture handle.
     /// </summary>
-    public RhiTextureHandle MetalRoughTexture { get; private set; }
+    public RHITextureHandle MetalRoughTexture { get; private set; }
 
     /// <summary>
     /// Gets the bound toon ramp texture.
     /// </summary>
-    public RhiTextureHandle RampTexture { get; private set; }
+    public RHITextureHandle RampTexture { get; private set; }
 
     /// <summary>
     /// Gets the bound illustration lighting map.
     /// </summary>
-    public RhiTextureHandle IlmTexture { get; private set; }
+    public RHITextureHandle IlmTexture { get; private set; }
 
     /// <summary>
     /// Gets the bound face shadow distance field.
     /// </summary>
-    public RhiTextureHandle SdfFaceTexture { get; private set; }
+    public RHITextureHandle SdfFaceTexture { get; private set; }
 
     /// <summary>
     /// Gets the bound custom material texture.
     /// </summary>
-    public RhiTextureHandle Custom0Texture { get; private set; }
+    public RHITextureHandle Custom0Texture { get; private set; }
 
     /// <summary>
     /// Gets the material's packed draw flags.
@@ -518,10 +518,10 @@ public sealed class MaterialInstance
     /// <remarks>Enable the depth pre-pass for occlusion against opaque surfaces other than hair; without it, the stencil mask still limits the overlay.</remarks>
     public void ConfigureEyesThroughHair(byte stencilRef = 0x80, float throughHairAlpha = 0.5f)
     {
-        RenderState = RenderStateKey.Create(RenderState.CullMode, RhiBlendMode.AlphaBlend,
-            RhiDepthMode.Disabled, colorWrite: RenderState.ColorWriteEnabled,
+        RenderState = RenderStateKey.Create(RenderState.CullMode, RHIBlendMode.AlphaBlend,
+            RHIDepthMode.Disabled, colorWrite: RenderState.ColorWriteEnabled,
             topology: RenderState.Topology).WithStencil(RenderStateKey.StencilPresetTest,
-                readMask: stencilRef, compare: RhiCompareFunc.Equal);
+                readMask: stencilRef, compare: RHICompareFunc.Equal);
         StencilRef = stencilRef;
         ThroughHairAlpha = Math.Clamp(throughHairAlpha, 0f, 1f);
         SetDrawFlag(MaterialDrawFlags.EyesThroughHairOverlay, true);
@@ -575,9 +575,9 @@ public sealed class MaterialInstance
         CustomData = template.DefaultCustomData;
         Features = features & template.SupportedFeatures;
         RenderState = renderState ?? RenderStateKey.Create(
-            RhiCullMode.None,
-            RhiBlendMode.Opaque,
-            RhiDepthMode.ReadWriteLessEqual);
+            RHICullMode.None,
+            RHIBlendMode.Opaque,
+            RHIDepthMode.ReadWriteLessEqual);
         RecomputePassKeys();
     }
 
@@ -652,7 +652,7 @@ public sealed class MaterialInstance
     /// <param name="texture">The RHI texture handle.</param>
     /// <param name="bindlessIndex">The bindless SRV index, or <see cref="uint.MaxValue"/> when unbound.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void SetTexture(MaterialTextureSlot slot, RhiTextureHandle texture, uint bindlessIndex)
+    public void SetTexture(MaterialTextureSlot slot, RHITextureHandle texture, uint bindlessIndex)
     {
         switch (slot)
         {

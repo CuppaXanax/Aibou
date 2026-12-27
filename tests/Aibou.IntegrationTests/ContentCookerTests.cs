@@ -21,10 +21,10 @@ using Aibou.Levels.Streaming;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Shaders.Graph;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Shaders.Graph;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Aibou.Shaders.Cooker;
@@ -85,7 +85,7 @@ public sealed class ContentCookerTests : IDisposable
         var config = ShaderArchiveCooker.ParseConfiguration(
             """{"renderer":{"strategy":"Deferred","useDefault3DPasses":true}}"""u8.ToArray());
         var requirements = Aibou.Rendering.RendererShaderRequirements.Create(config.Renderer.ToRendererOptions(),
-            new Aibou.Rendering.RendererShaderTier("desktop", shaderModel66: true), RhiShaderTarget.Hlsl6_6);
+            new Aibou.Rendering.RendererShaderTier("desktop", shaderModel66: true), RHIShaderTarget.Hlsl6_6);
         Assert.Contains(requirements.BuiltInRequests, request => request.EntryPoint == "DeferredPS");
         Assert.Contains(requirements.MaterialPasses, pass => pass.TargetLayoutId == PipelineVariantCache.TargetLayoutGBuffer);
     }
@@ -99,7 +99,7 @@ public sealed class ContentCookerTests : IDisposable
 
         var requests = Aibou.Rendering.Shaders.RendererBuiltInShaderRequests.ForRenderer(
             configuration.Renderer.ToRendererOptions(), new Aibou.Rendering.RendererShaderTier("desktop", shaderModel66: true),
-            Aibou.Rhi.RhiShaderTarget.Hlsl6_6).ToArray();
+            Aibou.RHI.RHIShaderTarget.Hlsl6_6).ToArray();
         Assert.Contains(requests, request => request.EntryPoint == "BuildHiZCS");
         Assert.Contains(requests, request => request.EntryPoint == "CullDrawsCS");
     }
@@ -258,7 +258,7 @@ public sealed class ContentCookerTests : IDisposable
             options,
             new RendererShaderTier("desktop"),
             compilerAvailable: true,
-            RhiShaderTarget.Hlsl6_6);
+            RHIShaderTarget.Hlsl6_6);
         IReadOnlyDictionary<string, string> cookedOptions = RendererShaderConfiguration.GetCookRelevantOptions(options);
 
         Assert.Equal(0, options.MaxShadowedSpotLights);
@@ -1270,9 +1270,9 @@ public sealed class ContentCookerTests : IDisposable
         var replay = ShaderGraphRuntime.Load(System.Text.Encoding.UTF8.GetString(package.ReadBytes("Ceramic.aibougraph")));
         Assert.Equal(graph.Graph.ContentHash, replay.Graph.ContentHash);
         var archive = ShaderVariantArchive.Open("dxil", package.ReadBytes("Shaders/shaders.bin"));
-        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        using var device = new D3D12RHIDevice(new D3D12RHIOptions
         {
-            AdapterPreference = RhiAdapterPreference.Software, InitialWidth = 16, InitialHeight = 16
+            AdapterPreference = RHIAdapterPreference.Software, InitialWidth = 16, InitialHeight = 16
         });
         var library = new ShaderLibrary(device, archive, graphEmitter: new HlslGraphEmitter());
         var materials = new MaterialRegistry(library);
@@ -1538,7 +1538,7 @@ public sealed class ContentCookerTests : IDisposable
             foreach (var entry in DrawingShaders.Fill.Entries)
             {
                 ShaderCompileRequest request = DrawingShaders.Fill.CreateShaderCompileRequest(
-                    RhiShaderTarget.Wgsl, EntryReference(DrawingShaders.Fill, entry));
+                    RHIShaderTarget.Wgsl, EntryReference(DrawingShaders.Fill, entry));
                 Assert.NotEmpty(archive.Compile(request).Bytecode);
             }
         }
@@ -1552,7 +1552,7 @@ public sealed class ContentCookerTests : IDisposable
         foreach (var entry in DrawingShaders.Fill.Entries)
         {
             var request = DrawingShaders.Fill.CreateShaderCompileRequest(
-                RhiShaderTarget.Wgsl, EntryReference(DrawingShaders.Fill, entry));
+                RHIShaderTarget.Wgsl, EntryReference(DrawingShaders.Fill, entry));
             Assert.Throws<InvalidOperationException>(() => stripped.Compile(request));
         }
     }
@@ -1567,7 +1567,7 @@ public sealed class ContentCookerTests : IDisposable
         var cooker = new ShaderArchiveCooker(null,
             shaderAssemblies:
             [
-                Path.Combine(AppContext.BaseDirectory, "Aibou.Vfx.dll"),
+                Path.Combine(AppContext.BaseDirectory, "Aibou.VFX.dll"),
                 Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll")
             ],
             graphicsBackends: ["D3D12", "Vulkan"],
@@ -1578,8 +1578,8 @@ public sealed class ContentCookerTests : IDisposable
         byte[] bytes = await File.ReadAllBytesAsync(outputPath);
         GeneratedShaderModule[] modules =
         [
-            Vfx.VfxShaders.VortexKernel.Module, SparkBirth.Kernel.Module,
-            Vfx.VfxShaders.GridDiffusionKernel.Module, GridAdvect.Kernel.Module
+            VFX.VFXShaders.VortexKernel.Module, SparkBirth.Kernel.Module,
+            VFX.VFXShaders.GridDiffusionKernel.Module, GridAdvect.Kernel.Module
         ];
         foreach (string format in new[] { "dxil", "spirv" })
         {
@@ -1587,7 +1587,7 @@ public sealed class ContentCookerTests : IDisposable
             foreach (var module in modules)
             {
                 var entry = Assert.Single(module.Entries);
-                var request = module.CreateShaderCompileRequest(RhiShaderTarget.Hlsl6_6, EntryReference(module, entry));
+                var request = module.CreateShaderCompileRequest(RHIShaderTarget.Hlsl6_6, EntryReference(module, entry));
                 Assert.Equal($"{format}:{entry.Name}", System.Text.Encoding.UTF8.GetString(archive.Compile(request).Bytecode));
             }
         }
@@ -1635,7 +1635,7 @@ public sealed class ContentCookerTests : IDisposable
             bool wgsl)
         {
             IShaderGraphEmitter emitter = wgsl ? new WgslGraphEmitter() : new HlslGraphEmitter();
-            RhiShaderTarget target = wgsl ? RhiShaderTarget.Wgsl : RhiShaderTarget.Hlsl6_6;
+            RHIShaderTarget target = wgsl ? RHIShaderTarget.Wgsl : RHIShaderTarget.Hlsl6_6;
             BuiltInMaterialShaderCatalog catalog = BuiltInMaterialShaderCatalog.Create(emitter);
             ShaderAsset shader = catalog.RegisterSurface(surface, module);
             MaterialShaderMapping mapping = MaterialShaderMapping.FromTemplate(
@@ -1890,7 +1890,7 @@ public sealed class ContentCookerTests : IDisposable
             [shaderMaterial],
             options,
             tiers,
-            RhiShaderTarget.Wgsl,
+            RHIShaderTarget.Wgsl,
             sourceOverrides: catalog.SourceProvider,
             sourceFallback: catalog.SourceProvider,
             graphEmitter: emitter);
@@ -1898,7 +1898,7 @@ public sealed class ContentCookerTests : IDisposable
         byte[] bytes = ShaderSetCooker.Cook(
             set,
             "wgsl",
-            RhiShaderTarget.Wgsl,
+            RHIShaderTarget.Wgsl,
             catalog.SourceProvider,
             compiler);
         ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", bytes);
@@ -1972,7 +1972,7 @@ public sealed class ContentCookerTests : IDisposable
                 changedMapping.State)],
             options,
             tiers,
-            RhiShaderTarget.Wgsl,
+            RHIShaderTarget.Wgsl,
             sourceOverrides: changedCatalog.SourceProvider,
             sourceFallback: changedCatalog.SourceProvider,
             graphEmitter: new WgslGraphEmitter());
@@ -1980,7 +1980,7 @@ public sealed class ContentCookerTests : IDisposable
         _ = ShaderSetCooker.Cook(
             changedSet,
             "wgsl",
-            RhiShaderTarget.Wgsl,
+            RHIShaderTarget.Wgsl,
             changedCatalog.SourceProvider,
             changedCompiler);
         string[] changedProgramIdentities = changedCompiler.Requests
@@ -2043,7 +2043,7 @@ public sealed class ContentCookerTests : IDisposable
                 identityMapping.State)],
             options,
             tiers,
-            RhiShaderTarget.Wgsl,
+            RHIShaderTarget.Wgsl,
             sourceOverrides: identityCatalog.SourceProvider,
             sourceFallback: identityCatalog.SourceProvider,
             graphEmitter: new WgslGraphEmitter());
@@ -2051,7 +2051,7 @@ public sealed class ContentCookerTests : IDisposable
         _ = ShaderSetCooker.Cook(
             identitySet,
             "wgsl",
-            RhiShaderTarget.Wgsl,
+            RHIShaderTarget.Wgsl,
             identityCatalog.SourceProvider,
             identityCompiler);
         string[] otherProgramIdentities = identityCompiler.Requests
@@ -2070,7 +2070,7 @@ public sealed class ContentCookerTests : IDisposable
             new ShaderPreprocessor(replayCatalog.SourceProvider),
             replayCatalog.SourceProvider,
             id => replayCatalog.Shaders.FirstOrDefault(asset => asset.Id == id),
-            RhiShaderTarget.Wgsl);
+            RHIShaderTarget.Wgsl);
         foreach (ShaderVariantPlanEntry variant in surfaceVariants)
         {
             foreach (ShaderStageRequest stage in variant.Stages)
@@ -2117,7 +2117,7 @@ public sealed class ContentCookerTests : IDisposable
                 mapping.State)],
             new RendererOptions { UseDefault3DPasses = true },
             [new RendererShaderTier("meshlet", meshShaders: true, shaderModel66: true)],
-            RhiShaderTarget.Hlsl6_6,
+            RHIShaderTarget.Hlsl6_6,
             sourceOverrides: catalog.SourceProvider,
             sourceFallback: catalog.SourceProvider,
             graphEmitter: emitter,
@@ -2127,7 +2127,7 @@ public sealed class ContentCookerTests : IDisposable
             ShaderSetCooker.Cook(
                 set,
                 "dxil",
-                RhiShaderTarget.Hlsl6_6,
+                RHIShaderTarget.Hlsl6_6,
                 catalog.SourceProvider,
                 new TestShaderCompiler("dxil")));
 
@@ -2198,7 +2198,7 @@ public sealed class ContentCookerTests : IDisposable
         using AibouPakArchive secondArchive = OpenSingleBundle(Path.Combine(secondOutput, "package"));
 
         ShaderVariantArchive shaders = ShaderVariantArchive.Open("wgsl", firstArchive.ReadBytes("Shaders/shaders.bin"));
-        foreach (var request in UiOverlayShaders.Requests(RhiShaderTarget.Wgsl))
+        foreach (var request in UiOverlayShaders.Requests(RHIShaderTarget.Wgsl))
         {
             Assert.NotEmpty(shaders.Compile(request).Bytecode);
         }

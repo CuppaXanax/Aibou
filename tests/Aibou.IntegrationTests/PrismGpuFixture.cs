@@ -5,9 +5,9 @@ using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 
 namespace Aibou.IntegrationTests;
 
@@ -43,11 +43,11 @@ internal static class PrismGpuFixture
 
         try
         {
-            using var device = new D3D12RhiDevice(new D3D12RhiOptions
+            using var device = new D3D12RHIDevice(new D3D12RHIOptions
             {
                 InitialWidth = 16,
                 InitialHeight = 16,
-                AdapterPreference = RhiAdapterPreference.Default
+                AdapterPreference = RHIAdapterPreference.Default
             });
             return (true, "A hardware-preferred D3D12 device probe passed.");
         }
@@ -65,16 +65,16 @@ internal static class PrismGpuFixture
         configureBuilder?.Invoke(builder);
         if (backend == "d3d12")
         {
-            builder.UseD3D12Rhi(options =>
+            builder.UseD3D12RHI(options =>
             {
                 options.InitialWidth = width;
                 options.InitialHeight = height;
-                options.AdapterPreference = RhiAdapterPreference.Default;
+                options.AdapterPreference = RHIAdapterPreference.Default;
             });
         }
         else if (backend == "vulkan")
         {
-            builder.UseVulkanRhi(options =>
+            builder.UseVulkanRHI(options =>
             {
                 options.InitialWidth = width;
                 options.InitialHeight = height;

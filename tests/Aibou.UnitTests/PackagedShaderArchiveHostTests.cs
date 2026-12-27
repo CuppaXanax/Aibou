@@ -2,10 +2,10 @@ using System.Text;
 using Aibou.Content;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
+using Aibou.RHI.WebGpu;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -25,7 +25,7 @@ public sealed class PackagedShaderArchiveHostTests
     {
         if (OperatingSystem.IsWindowsVersionAtLeast(10))
         {
-            VerifyArchiveSelection(AibouHostBuilder.Create().UseD3D12Rhi(), "dxil");
+            VerifyArchiveSelection(AibouHostBuilder.Create().UseD3D12RHI(), "dxil");
         }
     }
 
@@ -56,7 +56,7 @@ public sealed class PackagedShaderArchiveHostTests
             ["wgsl"] = CreateArchive("wgsl")
         });
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseVulkanRhi()
+            .UseVulkanRHI()
             .UsePackagedShaderArchive(archiveBytes)
             .Build();
 
@@ -70,7 +70,7 @@ public sealed class PackagedShaderArchiveHostTests
     public void PackagedArchiveCompiler_DoesNotCompileMissingVariants()
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseWebGpuRhi(o => o.Bridge = new NullWebGpuBridge())
+            .UseWebGpuRHI(o => o.Bridge = new NullWebGpuBridge())
             .UsePackagedShaderArchive(CreateArchive("wgsl"))
             .Build();
         var archive = Assert.IsType<ShaderVariantArchive>(host.Services.GetRequiredService<IShaderCompiler>());
@@ -97,8 +97,8 @@ public sealed class PackagedShaderArchiveHostTests
 
     private static AibouHostBuilder CreateBuilder(string backend) => backend switch
     {
-        "Vulkan" => AibouHostBuilder.Create().UseVulkanRhi(),
-        "WebGPU" => AibouHostBuilder.Create().UseWebGpuRhi(o => o.Bridge = new NullWebGpuBridge()),
+        "Vulkan" => AibouHostBuilder.Create().UseVulkanRHI(),
+        "WebGPU" => AibouHostBuilder.Create().UseWebGpuRHI(o => o.Bridge = new NullWebGpuBridge()),
         _ => throw new ArgumentOutOfRangeException(nameof(backend))
     };
 

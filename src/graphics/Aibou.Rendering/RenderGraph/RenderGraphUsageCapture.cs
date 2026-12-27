@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.RenderGraph;
 
@@ -11,7 +11,7 @@ public readonly struct RenderGraphUsageCapture
         int viewIndex,
         int resourceIndex,
         string resourceName,
-        RhiResourceState state)
+        RHIResourceState state)
     {
         PassIndex = passIndex;
         PassName = passName;
@@ -32,5 +32,5 @@ public readonly struct RenderGraphUsageCapture
     /// <summary>Gets the resource name.</summary>
     public string ResourceName { get; }
     /// <summary>Gets the required state.</summary>
-    public RhiResourceState State { get; }
+    public RHIResourceState State { get; }
 }

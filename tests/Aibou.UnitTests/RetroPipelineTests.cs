@@ -4,8 +4,8 @@ using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Modules;
 using Aibou.Rendering.Sprites;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
 using Xunit;
 
@@ -98,12 +98,12 @@ public sealed class RetroPipelineTests
         Assert.False(options.EnableBloom);
         Assert.False(options.EnableFxaa);
         Assert.False(options.EnableRetroPost);
-        Assert.Equal(2, (int)RhiAddressMode.Mirror);
+        Assert.Equal(2, (int)RHIAddressMode.Mirror);
         Assert.Equal(4, (int)SpriteSampler.LinearMirror);
         Assert.Equal(5, (int)SpriteSampler.PointMirror);
 
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
-        Assert.Equal(RhiShaderTarget.Wgsl, device.Capabilities.ShaderTarget);
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() });
+        Assert.Equal(RHIShaderTarget.Wgsl, device.Capabilities.ShaderTarget);
         Assert.Equal("wgsl", BuiltInShaders.SelectSource(device, "hlsl", "wgsl"));
     }
 }

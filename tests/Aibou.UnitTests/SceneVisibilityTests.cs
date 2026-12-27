@@ -2,9 +2,9 @@ using Aibou.Rendering;
 using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Passes;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Shaders;
 using Xunit;
 
@@ -125,7 +125,7 @@ public sealed class SceneVisibilityTests
             {
                 throw Xunit.Sdk.SkipException.ForSkip(exception.Message);
             }
-            var requests = RendererBuiltInShaderRequests.ForRenderer(options, tier, RhiShaderTarget.Hlsl6_6);
+            var requests = RendererBuiltInShaderRequests.ForRenderer(options, tier, RHIShaderTarget.Hlsl6_6);
             foreach (string entry in new[] { "BuildHiZCS", "CullDrawsCS" })
             {
                 Assert.NotEmpty(compiler.Compile(requests.Single(r => r.EntryPoint == entry)).Bytecode);

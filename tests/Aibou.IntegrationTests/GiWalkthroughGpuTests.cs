@@ -10,9 +10,9 @@ using Aibou.Rendering.Baking;
 using Aibou.Rendering.Dynamic;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -51,7 +51,7 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
         RenderScene scene = renderer.Scene;
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
-        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
 
         void SaveShot(string shot)
         {
@@ -186,7 +186,7 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
                 $"{backend} (computeFallback={forceComputeTraversal}): closed={closedLuma:F4}, open={openLuma:F4}, " +
                 $"lamp={lampLuma:F4}, outdoor={outdoorLuma:F4}, gpuResidentBytes={lighting.GpuResidentBytes}, steadyAlloc={steadyAlloc}B");
             Assert.Equal(0L, steadyAlloc);
-            if (device is VulkanRhiDevice vulkan)
+            if (device is VulkanRHIDevice vulkan)
             {
                 device.WaitIdle();
                 Assert.True(vulkan.ValidationErrorCount == 0, string.Join(Environment.NewLine, vulkan.ValidationMessages));
@@ -215,7 +215,7 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
         RenderScene scene = renderer.Scene;
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
-        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
 
         scene.Camera = CreateCamera(new Vector3(0f, 0f, 2.5f), Vector3.Zero);
         scene.SunLight.Intensity = 0f;
@@ -271,7 +271,7 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
         AibouHostBuilder builder = AibouHostBuilder.Create();
         if (backend == "d3d12")
         {
-            builder.UseD3D12Rhi(options =>
+            builder.UseD3D12RHI(options =>
             {
                 options.InitialWidth = Width;
                 options.InitialHeight = Height;
@@ -279,7 +279,7 @@ public sealed class GiWalkthroughGpuTests(ITestOutputHelper output)
         }
         else
         {
-            builder.UseVulkanRhi(options =>
+            builder.UseVulkanRHI(options =>
             {
                 options.InitialWidth = Width;
                 options.InitialHeight = Height;

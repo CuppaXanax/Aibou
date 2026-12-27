@@ -9,8 +9,8 @@ using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.World;
 
 namespace Aibou.Benchmarks;
@@ -22,7 +22,7 @@ internal sealed class MmoArenaBenchmarkRunner
     private readonly MmoArenaScene _scene;
     private readonly RendererSubsystem _renderer;
     private readonly UiOverlayPass _hud;
-    private readonly IRhiDevice _rhi;
+    private readonly IRHIDevice _rhi;
     private double _accumulator, _fps, _kbps;
     private long _lastBytes, _lastAlloc, _alloc, _lastTime;
     private int _frames;
@@ -46,7 +46,7 @@ internal sealed class MmoArenaBenchmarkRunner
                 o.Resizable = true;
             });
         }
-        using var host = builder.UseD3D12Rhi(o =>
+        using var host = builder.UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -93,7 +93,7 @@ internal sealed class MmoArenaBenchmarkRunner
         _host = host;
         _renderer = host.Services.GetRequiredService<RendererSubsystem>();
         _hud = host.Services.GetRequiredService<UiOverlayPass>();
-        _rhi = host.Services.GetRequiredService<IRhiDevice>();
+        _rhi = host.Services.GetRequiredService<IRHIDevice>();
         _scene = new MmoArenaScene(host, _renderer, avatar, game.Layout);
         _lastTime = Stopwatch.GetTimestamp();
         _lastAlloc = GC.GetTotalAllocatedBytes(precise: true);

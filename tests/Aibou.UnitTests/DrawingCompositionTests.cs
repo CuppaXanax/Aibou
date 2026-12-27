@@ -6,8 +6,8 @@ using Aibou.Drawing.Gpu;
 using Aibou.Drawing.Software;
 using Aibou.Platform;
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Aibou.Surfaces;
 using Xunit;
 using Xunit.Abstractions;
@@ -25,7 +25,7 @@ public sealed class DrawingCompositionTests
     public void GpuDrawing_UsesTypedResourceLayoutAndWarmsWithoutBindingAllocations()
     {
         var bridge = new NullWebGpuBridge();
-        using WebGpuRhiDevice rhi = new(new WebGpuRhiOptions { Bridge = bridge });
+        using WebGpuRHIDevice rhi = new(new WebGpuRHIOptions { Bridge = bridge });
         using GpuDrawingDevice drawingDevice = new(rhi, new PrecompiledWgslShaderCompiler());
         using GpuDrawingTarget target = (GpuDrawingTarget)drawingDevice.CreateTarget(32, 32);
         using IDrawingImage image = drawingDevice.CreateImage(
@@ -45,11 +45,11 @@ public sealed class DrawingCompositionTests
         DrawFrame();
         Assert.Equal(1, bridge.PipelinesCreated - pipelinesBeforeDraw);
 
-        RhiGraphicsPipelineDesc desc = Assert.IsType<RhiGraphicsPipelineDesc>(bridge.LastGraphicsPipelineDesc);
-        RhiShaderLayout layout = Assert.IsType<RhiShaderLayout>(desc.ShaderLayout);
+        RHIGraphicsPipelineDesc desc = Assert.IsType<RHIGraphicsPipelineDesc>(bridge.LastGraphicsPipelineDesc);
+        RHIShaderLayout layout = Assert.IsType<RHIShaderLayout>(desc.ShaderLayout);
         Assert.Equal(160u, layout.GetBinding(0, 0).ByteSize);
-        Assert.Equal(RhiBindingKind.Texture2D, layout.GetBinding(1, 0).Kind);
-        Assert.Equal(RhiBindingSamplerType.Filtering, layout.GetBinding(1, 1).SamplerType);
+        Assert.Equal(RHIBindingKind.Texture2D, layout.GetBinding(1, 0).Kind);
+        Assert.Equal(RHIBindingSamplerType.Filtering, layout.GetBinding(1, 1).SamplerType);
 
         AllocationGate.AssertZeroAllocation(DrawFrame, warmupFrames: 20, measuredFrames: 60);
         Assert.Equal(1, bridge.PipelinesCreated - pipelinesBeforeDraw);
@@ -120,7 +120,7 @@ public sealed class DrawingCompositionTests
     public void SoftwareDrawingSurfaceRendersInPlaceSkipsCleanFramesAndUploadsOnlyDirtyBounds()
     {
         var bridge = new NullWebGpuBridge();
-        using WebGpuRhiDevice rhi = new(new WebGpuRhiOptions { Bridge = bridge });
+        using WebGpuRHIDevice rhi = new(new WebGpuRHIOptions { Bridge = bridge });
         using SurfaceGpuUploader uploader = new(rhi);
         using SoftwareDrawingDevice device = new();
         using SoftwareDrawingSurface surface = new(device, new SurfaceId(501), "drawing-cpu", 64, 32);
@@ -157,7 +157,7 @@ public sealed class DrawingCompositionTests
     public void GpuDrawingSurfaceRoutesInputAndUploaderUsesTextureWithoutCpuReadback()
     {
         var bridge = new NullWebGpuBridge();
-        using WebGpuRhiDevice rhi = new(new WebGpuRhiOptions { Bridge = bridge });
+        using WebGpuRHIDevice rhi = new(new WebGpuRHIOptions { Bridge = bridge });
         using GpuDrawingDevice drawingDevice = new(rhi, new PrecompiledWgslShaderCompiler());
         using GpuDrawingSurface surface = new(drawingDevice, new SurfaceId(502), "drawing-gpu", 48, 24);
         using SurfaceGpuUploader uploader = new(rhi);
@@ -183,8 +183,8 @@ public sealed class DrawingCompositionTests
         Assert.False(surface.Render(_ => throw new InvalidOperationException("A clean surface must skip drawing.")));
         Assert.True(surface.HasGpuTexture);
         Assert.True(surface.ReadRgba8Pixels().IsEmpty);
-        RhiTextureHandle texture = uploader.Sync(surface);
-        Assert.Equal(new RhiTextureHandle(surface.GpuTextureId), texture);
+        RHITextureHandle texture = uploader.Sync(surface);
+        Assert.Equal(new RHITextureHandle(surface.GpuTextureId), texture);
         Assert.Equal(0L, uploader.TotalRegionUploads);
         Assert.Equal(0L, uploader.TotalUploadedBytes);
         Assert.False(uploader.TryGetTexture(surface.Id, out _));
@@ -213,7 +213,7 @@ public sealed class DrawingCompositionTests
 
         var bridge = new NullWebGpuBridge();
         using var gpuHost = Aibou.Core.Hosting.AibouHostBuilder.Create()
-            .AddSingleton<IRhiDevice>(_ => new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = bridge }))
+            .AddSingleton<IRHIDevice>(_ => new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = bridge }))
             .AddSingleton<IShaderCompiler>(_ => new PrecompiledWgslShaderCompiler())
             .UseGpuDrawing()
             .Build();

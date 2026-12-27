@@ -1,5 +1,5 @@
-using Aibou.Rhi;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.Vulkan;
 
 namespace Aibou.IntegrationTests;
 
@@ -33,7 +33,7 @@ internal static class VulkanTestEnvironment
     {
         try
         {
-            using var device = new VulkanRhiDevice(new VulkanRhiOptions
+            using var device = new VulkanRHIDevice(new VulkanRHIOptions
             {
                 EnableValidation = false,
                 RequireValidation = false,

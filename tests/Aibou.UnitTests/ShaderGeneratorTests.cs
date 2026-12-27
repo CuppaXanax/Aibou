@@ -2,8 +2,8 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using Aibou.Shaders.Generated;
@@ -738,7 +738,7 @@ public sealed class ShaderGeneratorTests
     {
         ShaderGraph graph = BuiltInShaderGraphs.MToon();
         string surfacePath = new ShaderPassSource { LogicalPath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name) }
-            .ResolvePath(RhiShaderTarget.Wgsl);
+            .ResolvePath(RHIShaderTarget.Wgsl);
         var source = new InMemoryShaderSourceProvider();
         source.SetSource(surfacePath, ShaderGraphTestEmitters.Compile(graph).Wgsl);
         var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(
@@ -784,7 +784,7 @@ public sealed class ShaderGeneratorTests
             g.AmbientIrradiance() * g.SurfaceOcclusion());
         ShaderGraph graph = g.Build();
         string surfacePath = new ShaderPassSource { LogicalPath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name) }
-            .ResolvePath(RhiShaderTarget.Wgsl);
+            .ResolvePath(RHIShaderTarget.Wgsl);
         ShaderGraphCompilation compiled = ShaderGraphTestEmitters.Compile(graph);
         const string localLightsPbrCall =
             "EvaluateLocalLights(i.WorldPos, normalize(s.Normal), v, s.BaseColor, s.Metallic, s.Roughness, i.ObjectIndex)";
@@ -797,7 +797,7 @@ public sealed class ShaderGeneratorTests
             "EvaluateLocalLightsToon(i.WorldPos, normalize(s.Normal), s.BaseColor, drawConst.Npr.x, drawConst.Npr.y, i.ObjectIndex)",
             compiled.Wgsl, StringComparison.Ordinal);
         ShaderGraphCompilation vulkanCompiled = ShaderGraphCompiler.Compile(
-            graph, new Aibou.Rhi.Vulkan.VulkanHlslGraphEmitter());
+            graph, new Aibou.RHI.Vulkan.VulkanHlslGraphEmitter());
         Assert.Contains(localLightsPbrCall, vulkanCompiled.Hlsl, StringComparison.Ordinal);
         Assert.Contains(
             "EvaluateLocalLightsToon(i.WorldPos, normalize(s.Normal), s.BaseColor, Npr.x, Npr.y, i.ObjectIndex)",
@@ -842,13 +842,13 @@ public sealed class ShaderGeneratorTests
         ShaderGraphCompilation compiled = ShaderGraphTestEmitters.Compile(graph);
         var source = new InMemoryShaderSourceProvider();
         var surfaceSource = new ShaderPassSource { LogicalPath = ShaderLibrary.GetGeneratedSurfacePath(graph.Name) };
-        source.SetSource(surfaceSource.ResolvePath(RhiShaderTarget.Hlsl6_6), compiled.Hlsl);
-        source.SetSource(surfaceSource.ResolvePath(RhiShaderTarget.Wgsl), compiled.Wgsl);
+        source.SetSource(surfaceSource.ResolvePath(RHIShaderTarget.Hlsl6_6), compiled.Hlsl);
+        source.SetSource(surfaceSource.ResolvePath(RHIShaderTarget.Wgsl), compiled.Wgsl);
         var pp = new ShaderPreprocessor(new CompositeShaderSourceProvider(source, new GeneratedShaderSourceProvider()));
         string hlsl = pp.Preprocess("Hlsl/Passes/ForwardMain.hlsl", new HashSet<string>(),
             new Dictionary<string, string>
             {
-                ["AibouSurface"] = surfaceSource.ResolvePath(RhiShaderTarget.Hlsl6_6),
+                ["AibouSurface"] = surfaceSource.ResolvePath(RHIShaderTarget.Hlsl6_6),
                 ["AibouSurfaceModule"] = string.Empty
             },
             emitLineDirectives: false);
@@ -877,7 +877,7 @@ public sealed class ShaderGeneratorTests
         string wgsl = pp.Preprocess("Wgsl/Passes/ForwardMain.wgsl", new HashSet<string> { "AIBOU_WEBGPU" },
             new Dictionary<string, string>
             {
-                ["AibouSurface"] = surfaceSource.ResolvePath(RhiShaderTarget.Wgsl),
+                ["AibouSurface"] = surfaceSource.ResolvePath(RHIShaderTarget.Wgsl),
                 ["AibouSurfaceModule"] = string.Empty
             },
             emitLineDirectives: false);
@@ -1289,21 +1289,21 @@ public sealed class ShaderGeneratorTests
     public void ParticleKernel_RequiresSlotAndFrameAndRegistersValidProgram()
     {
         const string source = """
-            [Aibou.Vfx.AibouVfx("Fireflies")]
+            [Aibou.VFX.AibouVFX("Fireflies")]
             internal static partial class Fireflies
             {
-                static Aibou.Vfx.VfxPoint Update(Aibou.Vfx.VfxPoint p, Aibou.Vfx.VfxFrame frame, uint slot)
+                static Aibou.VFX.VFXPoint Update(Aibou.VFX.VFXPoint p, Aibou.VFX.VFXFrame frame, uint slot)
                 {
                     p.Age = p.Age + frame.DeltaTime;
                     return p;
                 }
             }
             """;
-        var valid = Run(source, includeVfx: true);
+        var valid = Run(source, includeVFX: true);
         valid.AssertNoDiagnostics();
-        Assert.Contains("VfxDispatch", valid.Const("Hlsl"));
-        Assert.Contains("VfxDispatch", valid.Const("Wgsl"));
-        Run(source.Replace("uint slot", "int slot", StringComparison.Ordinal), includeVfx: true)
+        Assert.Contains("VFXDispatch", valid.Const("Hlsl"));
+        Assert.Contains("VFXDispatch", valid.Const("Wgsl"));
+        Run(source.Replace("uint slot", "int slot", StringComparison.Ordinal), includeVFX: true)
             .AssertDiagnostic("AIBOU001");
     }
 
@@ -1311,10 +1311,10 @@ public sealed class ShaderGeneratorTests
     public void GridKernel_RequiresCellAndFrameAndRegistersValidProgram()
     {
         const string source = """
-            [Aibou.Vfx.AibouGrid("HeatGrid")]
+            [Aibou.VFX.AibouGrid("HeatGrid")]
             internal static partial class HeatGrid
             {
-                static Float4 Update(Int3 cell, Aibou.Vfx.VfxGridFrame frame)
+                static Float4 Update(Int3 cell, Aibou.VFX.VFXGridFrame frame)
                 {
                     Float4 c = Read(cell.x, cell.y, cell.z);
                     Float4 adv = Sample(new Float3((float)cell.x - frame.Control0.x, (float)cell.y, (float)cell.z));
@@ -1322,7 +1322,7 @@ public sealed class ShaderGeneratorTests
                 }
             }
             """;
-        var valid = Run(source, includeVfx: true);
+        var valid = Run(source, includeVFX: true);
         valid.AssertNoDiagnostics();
         string hlsl = valid.Const("Hlsl");
         string wgsl = valid.Const("Wgsl");
@@ -1332,13 +1332,13 @@ public sealed class ShaderGeneratorTests
         Assert.Contains("GridDispatch", wgsl);
         Assert.Contains("GridSource", wgsl);
         Assert.Contains("GridTarget", wgsl);
-        Run(source.Replace("Int3 cell", "UInt3 cell", StringComparison.Ordinal), allowCompileErrors: true, includeVfx: true)
+        Run(source.Replace("Int3 cell", "UInt3 cell", StringComparison.Ordinal), allowCompileErrors: true, includeVFX: true)
             .AssertDiagnostic("AIBOU001");
-        Run(source.Replace("[Aibou.Vfx.AibouGrid(\"HeatGrid\")]", "[Aibou.Vfx.AibouGrid(\"HeatGrid\"), Aibou.Vfx.AibouVfx(\"Dup\")]", StringComparison.Ordinal), allowCompileErrors: true, includeVfx: true)
+        Run(source.Replace("[Aibou.VFX.AibouGrid(\"HeatGrid\")]", "[Aibou.VFX.AibouGrid(\"HeatGrid\"), Aibou.VFX.AibouVFX(\"Dup\")]", StringComparison.Ordinal), allowCompileErrors: true, includeVFX: true)
             .AssertDiagnostic("AIBOU001");
     }
 
-    private static GeneratorRun Run(string shaderSource, bool allowCompileErrors = false, bool includeVfx = false)
+    private static GeneratorRun Run(string shaderSource, bool allowCompileErrors = false, bool includeVFX = false)
     {
         CSharpParseOptions parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
         SyntaxTree tree = CSharpSyntaxTree.ParseText(Prelude + shaderSource, parseOptions);
@@ -1350,9 +1350,9 @@ public sealed class ShaderGeneratorTests
             .Append(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, typeof(Float4).Assembly.GetName().Name + ".dll")))
             .ToList();
 
-        if (includeVfx)
+        if (includeVFX)
         {
-            references.Add(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "Aibou.Vfx.dll")));
+            references.Add(MetadataReference.CreateFromFile(Path.Combine(AppContext.BaseDirectory, "Aibou.VFX.dll")));
         }
 
         CSharpCompilation compilation = CSharpCompilation.Create(

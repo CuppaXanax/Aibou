@@ -1,0 +1,1233 @@
+#nullable enable
+Aibou.RHI.ShaderVariantArchive.Format.get -> string
+Aibou.RHI.ShaderVariantArchive.VariantIdentities.get -> System.Collections.Generic.IReadOnlyList<string>
+abstract Aibou.RHI.Shaders.Graph.GraphEmitterBase.Begin(System.Text.StringBuilder! sb, Aibou.RHI.Shaders.Graph.ShaderGraph! graph, bool retro) -> void
+abstract Aibou.RHI.Shaders.Graph.GraphEmitterBase.BeginLighting(System.Text.StringBuilder! sb) -> void
+abstract Aibou.RHI.Shaders.Graph.GraphEmitterBase.EmitMissingThreePoint(System.Text.StringBuilder! sb, in Aibou.RHI.Shaders.Graph.ShaderNode node, string! name, string! index, string! fallback, string! value) -> void
+abstract Aibou.RHI.Shaders.Graph.GraphEmitterBase.EndLighting(System.Text.StringBuilder! sb) -> void
+abstract Aibou.RHI.Shaders.Graph.GraphEmitterBase.Language.get -> Aibou.RHI.Shaders.Graph.ShaderTargetLanguage
+abstract Aibou.RHI.Shaders.Graph.GraphEmitterBase.Lighting(System.Text.StringBuilder! sb, in Aibou.RHI.Shaders.Graph.ShaderNode node, string?[]! names) -> void
+abstract Aibou.RHI.Shaders.Graph.GraphEmitterBase.SampleTexture(Aibou.RHI.Materials.MaterialTextureSlotInfo metadata, string! uv) -> string!
+abstract Aibou.RHI.Shaders.Graph.GraphEmitterBase.SampleThreePointTexture(Aibou.RHI.Materials.MaterialTextureSlotInfo metadata, string! sampler, string! uv) -> string!
+abstract Aibou.RHI.Shaders.Graph.GraphEmitterBase.TextureIndex(Aibou.RHI.Materials.MaterialTextureSlotInfo metadata) -> string!
+abstract Aibou.RHI.Shaders.Graph.GraphEmitterBase.WhiteSample.get -> string!
+Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.BindlessDescriptorIndex.BindlessDescriptorIndex() -> void
+Aibou.RHI.BindlessDescriptorIndex.BindlessDescriptorIndex(uint Index) -> void
+Aibou.RHI.BindlessDescriptorIndex.Index.get -> uint
+Aibou.RHI.BindlessDescriptorIndex.Index.init -> void
+Aibou.RHI.BindlessDescriptorIndex.IsValid.get -> bool
+Aibou.RHI.GpuPassTiming
+Aibou.RHI.GpuPassTiming.DurationMs.get -> double
+Aibou.RHI.GpuPassTiming.GpuPassTiming() -> void
+Aibou.RHI.GpuPassTiming.GpuPassTiming(string! name, Aibou.RHI.RHIQueueType queue, double startMs, double durationMs) -> void
+Aibou.RHI.GpuPassTiming.GpuPassTiming(string! name, double startMs, double durationMs) -> void
+Aibou.RHI.GpuPassTiming.Name.get -> string!
+Aibou.RHI.GpuPassTiming.Queue.get -> Aibou.RHI.RHIQueueType
+Aibou.RHI.GpuPassTiming.StartMs.get -> double
+Aibou.RHI.IRHICommandList
+Aibou.RHI.IRHICommandList.BarrierBufferForHostRead(Aibou.RHI.RHIBufferHandle handle) -> void
+Aibou.RHI.IRHICommandList.BeginProfileScope(string! name) -> void
+Aibou.RHI.IRHICommandList.ClearDepthStencil(Aibou.RHI.RHITextureHandle target, float depth = 1, byte stencil = 0) -> void
+Aibou.RHI.IRHICommandList.ClearRenderTarget(Aibou.RHI.RHITextureHandle target, Aibou.Core.Math.Color4 color) -> void
+Aibou.RHI.IRHICommandList.CopyBuffer(Aibou.RHI.RHIBufferHandle dst, ulong dstOffset, Aibou.RHI.RHIBufferHandle src, ulong srcOffset, ulong sizeBytes) -> void
+Aibou.RHI.IRHICommandList.CopyTexture(Aibou.RHI.RHITextureHandle dst, Aibou.RHI.RHITextureHandle src) -> void
+Aibou.RHI.IRHICommandList.ResolveTexture(Aibou.RHI.RHITextureHandle dst, Aibou.RHI.RHITextureHandle src) -> void
+Aibou.RHI.IRHICommandList.CopyTextureRegion(Aibou.RHI.RHITextureHandle dst, uint dstX, uint dstY, Aibou.RHI.RHITextureHandle src, uint srcX, uint srcY, uint width, uint height) -> void
+Aibou.RHI.IRHICommandList.Dispatch(uint groupCountX, uint groupCountY, uint groupCountZ) -> void
+Aibou.RHI.IRHICommandList.DispatchIndirect(Aibou.RHI.RHIBufferHandle argsBuffer, uint argsOffsetBytes = 0) -> void
+Aibou.RHI.IRHICommandList.DispatchMesh(uint groupCountX, uint groupCountY, uint groupCountZ) -> void
+Aibou.RHI.IRHICommandList.DrawIndexedIndirect(Aibou.RHI.RHIBufferHandle argsBuffer, uint maxCommandCount, uint argsOffsetBytes = 0) -> void
+Aibou.RHI.IRHICommandList.DrawIndexedInstanced(uint indexCount, uint instanceCount = 1, uint startIndex = 0, int baseVertex = 0, uint startInstance = 0) -> void
+Aibou.RHI.IRHICommandList.DrawIndirect(Aibou.RHI.RHIBufferHandle argsBuffer, uint maxCommandCount = 1, uint argsOffsetBytes = 0) -> void
+Aibou.RHI.IRHICommandList.DrawInstanced(uint vertexCount, uint instanceCount = 1, uint startVertex = 0, uint startInstance = 0) -> void
+Aibou.RHI.IRHICommandList.EndProfileScope() -> void
+Aibou.RHI.IRHICommandList.QueueType.get -> Aibou.RHI.RHIQueueType
+Aibou.RHI.IRHICommandList.ResourceBarrier(System.ReadOnlySpan<Aibou.RHI.RHIResourceBarrier> barriers) -> void
+Aibou.RHI.IRHICommandList.SetBlendConstant(Aibou.Core.Math.Color4 factor) -> void
+Aibou.RHI.IRHICommandList.SetConstantBuffer(uint rootSlot, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
+Aibou.RHI.IRHICommandList.SetIndexBuffer(Aibou.RHI.RHIBufferHandle buffer, Aibou.RHI.RHIFormat format = Aibou.RHI.RHIFormat.R32_UInt, uint offsetBytes = 0) -> void
+Aibou.RHI.IRHICommandList.SetPipeline(Aibou.RHI.RHIPipelineHandle pipeline) -> void
+Aibou.RHI.IRHICommandList.SetRenderTargets(System.ReadOnlySpan<Aibou.RHI.RHITextureHandle> colorTargets, Aibou.RHI.RHITextureHandle depthTarget = default(Aibou.RHI.RHITextureHandle)) -> void
+Aibou.RHI.IRHICommandList.SetRootConstants(uint rootSlot, System.ReadOnlySpan<uint> values) -> void
+Aibou.RHI.IRHICommandList.SetScissor(in Aibou.RHI.RHIScissorRect scissor) -> void
+Aibou.RHI.IRHICommandList.SetShaderResourceBuffer(uint rootSlot, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
+Aibou.RHI.IRHICommandList.SetStencilReference(uint reference) -> void
+Aibou.RHI.IRHICommandList.SetTexture(uint slot, Aibou.RHI.RHITextureHandle texture) -> void
+Aibou.RHI.IRHICommandList.SetUnorderedAccessBuffer(uint rootSlot, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
+Aibou.RHI.IRHICommandList.SetVertexBuffer(uint slot, Aibou.RHI.RHIBufferHandle buffer, uint strideBytes, uint offsetBytes = 0) -> void
+Aibou.RHI.IRHICommandList.SetViewport(in Aibou.RHI.RHIViewport viewport) -> void
+Aibou.RHI.IRHIDevice
+Aibou.RHI.IRHIDevice.AcquireCommandList(Aibou.RHI.RHIQueueType queueType = Aibou.RHI.RHIQueueType.Graphics) -> Aibou.RHI.IRHICommandList!
+Aibou.RHI.IRHIDevice.BackBufferFormat.get -> Aibou.RHI.RHIFormat
+Aibou.RHI.IRHIDevice.ActualDisplayOutputMode.get -> Aibou.RHI.RHIDisplayOutputMode
+Aibou.RHI.IRHIDevice.DisplayOutputCapabilities.get -> Aibou.RHI.RHIDisplayOutputCapabilities!
+Aibou.RHI.IRHIDevice.BackendName.get -> string!
+Aibou.RHI.IRHIDevice.BeginFrame() -> void
+Aibou.RHI.IRHIDevice.Capabilities.get -> Aibou.RHI.RHIDeviceCapabilities
+Aibou.RHI.IRHIDevice.ShaderTarget.get -> Aibou.RHI.RHIShaderTarget
+Aibou.RHI.IRHIDevice.SupportsAsyncCompute.get -> bool
+Aibou.RHI.IRHIDevice.SupportsParallelCommandRecording.get -> bool
+Aibou.RHI.IRHIDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height) -> void
+Aibou.RHI.IRHIDevice.ConfigureSwapChain(nint windowHandle, uint width, uint height, Aibou.RHI.RHIDisplayOutputMode requestedOutputMode) -> Aibou.RHI.RHIDisplayOutputMode
+Aibou.RHI.IRHIDevice.CreateBuffer(in Aibou.RHI.RHIBufferDesc desc) -> Aibou.RHI.RHIBufferHandle
+Aibou.RHI.IRHIDevice.CreateComputePipeline(Aibou.RHI.RHIComputePipelineDesc! desc) -> Aibou.RHI.RHIPipelineHandle
+Aibou.RHI.IRHIDevice.CreateGraphicsPipeline(Aibou.RHI.RHIGraphicsPipelineDesc! desc) -> Aibou.RHI.RHIPipelineHandle
+Aibou.RHI.IRHIDevice.CreateMeshPipeline(Aibou.RHI.RHIMeshPipelineDesc! desc) -> Aibou.RHI.RHIPipelineHandle
+Aibou.RHI.IRHIDevice.CreateTexture(in Aibou.RHI.RHITextureDesc desc) -> Aibou.RHI.RHITextureHandle
+Aibou.RHI.IRHIDevice.CurrentFrameIndex.get -> ulong
+Aibou.RHI.IRHIDevice.DestroyBuffer(Aibou.RHI.RHIBufferHandle handle) -> void
+Aibou.RHI.IRHIDevice.DestroyPipeline(Aibou.RHI.RHIPipelineHandle handle) -> void
+Aibou.RHI.IRHIDevice.DestroyTexture(Aibou.RHI.RHITextureHandle handle) -> void
+Aibou.RHI.IRHIDevice.EndFrame() -> void
+Aibou.RHI.IRHIDevice.FrameLatency.get -> int
+Aibou.RHI.IRHIDevice.FlushTextureUploads() -> void
+Aibou.RHI.IRHIDevice.GetBackBufferTexture() -> Aibou.RHI.RHITextureHandle
+Aibou.RHI.IRHIDevice.GetBindlessIndex(Aibou.RHI.RHIBufferHandle handle) -> Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.IRHIDevice.GetBindlessIndex(Aibou.RHI.RHITextureHandle handle) -> Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.IRHIDevice.GetBindlessUavIndex(Aibou.RHI.RHITextureHandle handle) -> Aibou.RHI.BindlessDescriptorIndex
+Aibou.RHI.IRHIDevice.GetLastGpuPassTimings() -> System.ReadOnlySpan<Aibou.RHI.GpuPassTiming>
+Aibou.RHI.IRHIDevice.SupportsTimestamps(Aibou.RHI.RHIQueueType queueType) -> bool
+Aibou.RHI.IRHIDevice.HasSwapChain.get -> bool
+Aibou.RHI.IRHIDevice.LastFrameFenceWaitMs.get -> double
+Aibou.RHI.IRHIDevice.LastFrameUploadBytes.get -> ulong
+Aibou.RHI.IRHIDevice.LastGpuFrameTimeMs.get -> double
+Aibou.RHI.IRHIDevice.PendingDeferredReleases.get -> int
+Aibou.RHI.IRHIDevice.Present(bool vsync = true) -> void
+Aibou.RHI.IRHIDevice.ResizeSwapChain(uint width, uint height) -> void
+Aibou.RHI.IRHIDevice.Submit(Aibou.RHI.IRHICommandList! commandList) -> void
+Aibou.RHI.IRHIDevice.SynchronizeQueues(Aibou.RHI.RHIQueueType producer, Aibou.RHI.RHIQueueType consumer) -> void
+Aibou.RHI.IRHIDevice.TryReadbackRgba16Float(Aibou.RHI.RHITextureHandle texture, System.Span<System.Half> destinationRgba, out uint width, out uint height) -> bool
+Aibou.RHI.IRHIDevice.TryCopyReadbackBuffer(Aibou.RHI.RHIBufferHandle handle, System.Span<byte> destination, ulong sourceOffsetBytes = 0) -> bool
+Aibou.RHI.IRHIDevice.TryReadbackTexture2D(Aibou.RHI.RHITextureHandle texture, System.Span<byte> destinationRgba, out uint width, out uint height) -> bool
+Aibou.RHI.IRHIDevice.UploadBufferData<T>(Aibou.RHI.RHIBufferHandle handle, System.ReadOnlySpan<T> data, ulong dstOffsetBytes = 0) -> void
+Aibou.RHI.IRHIDevice.UploadTexture2D(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height) -> void
+Aibou.RHI.IRHIDevice.UploadTextureMip(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) -> void
+Aibou.RHI.IRHIDevice.UploadCompressedTextureMip(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> blocks, uint width, uint height, uint mipLevel) -> void
+Aibou.RHI.IRHIDevice.UploadTextureRegion2D(Aibou.RHI.RHITextureHandle handle, System.ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) -> void
+Aibou.RHI.IRHIDevice.WaitIdle() -> void
+Aibou.RHI.IRHIRayTracingCapability
+Aibou.RHI.IRHIRayTracingCapability.CreateBottomLevelAS(Aibou.RHI.RHIBufferHandle vertexBuffer, uint vertexCount, uint vertexStride, Aibou.RHI.RHIBufferHandle indexBuffer, uint indexCount) -> Aibou.RHI.RHIAccelerationStructureHandle
+Aibou.RHI.IRHIRayTracingCapability.CreateTopLevelAS(uint maxInstances) -> Aibou.RHI.RHIAccelerationStructureHandle
+Aibou.RHI.IRHIRayTracingCapability.DestroyAccelerationStructure(Aibou.RHI.RHIAccelerationStructureHandle handle) -> void
+Aibou.RHI.IRHIRayTracingCapability.GetAccelerationStructureSrvIndex(Aibou.RHI.RHIAccelerationStructureHandle handle) -> uint
+Aibou.RHI.IRHIRayTracingCapability.UpdateTopLevelAS(Aibou.RHI.IRHICommandList! commandList, Aibou.RHI.RHIAccelerationStructureHandle tlas, System.ReadOnlySpan<Aibou.RHI.RHIRayTracingInstance> instances) -> void
+Aibou.RHI.IRHIRayTracingRefitCapability
+Aibou.RHI.IRHIRayTracingRefitCapability.RefitBottomLevelAS(Aibou.RHI.IRHICommandList! commandList, Aibou.RHI.RHIAccelerationStructureHandle blas, Aibou.RHI.RHIBufferHandle vertexBuffer, uint vertexCount, uint vertexStride) -> void
+Aibou.RHI.IShaderCompiler
+Aibou.RHI.IShaderCompiler.Compile(Aibou.RHI.ShaderCompileRequest! request) -> Aibou.RHI.ShaderCompileResult!
+Aibou.RHI.ShaderVariantArchive
+Aibou.RHI.ShaderArchiveTarget
+Aibou.RHI.ShaderArchiveTarget.Format.get -> string!
+Aibou.RHI.ShaderArchiveTarget.ShaderArchiveTarget(string! format) -> void
+Aibou.RHI.ShaderVariantArchive.Metadata.get -> Aibou.RHI.ShaderVariantArchiveMetadata!
+Aibou.RHI.ShaderVariantArchive.IsPackaged.get -> bool
+Aibou.RHI.ShaderVariantArchive.Format.get -> string!
+Aibou.RHI.ShaderVariantArchive.VariantIdentities.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Aibou.RHI.ShaderVariantArchive.Compile(Aibou.RHI.ShaderCompileRequest! request) -> Aibou.RHI.ShaderCompileResult!
+Aibou.RHI.ShaderVariantArchive.Resolve(string! variant, System.Func<Aibou.RHI.ShaderCompileRequest!>! prepare) -> Aibou.RHI.ShaderCompileResult!
+Aibou.RHI.ShaderVariantArchive.ToArray() -> byte[]!
+static Aibou.RHI.ShaderVariantArchive.Bundle(System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>! archives) -> byte[]!
+static Aibou.RHI.ShaderVariantArchive.Capture(string! format, Aibou.RHI.IShaderCompiler! compiler, Aibou.RHI.ShaderVariantArchiveMetadata? metadata = null) -> Aibou.RHI.ShaderVariantArchive!
+static Aibou.RHI.ShaderVariantArchive.Open(string! format, byte[]! data) -> Aibou.RHI.ShaderVariantArchive!
+Aibou.RHI.ShaderVariantArchive.VerifyRuntimeConfiguration(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! rendererOptions, Aibou.RHI.ShaderVariantCapabilityTier runtimeTier) -> void
+Aibou.RHI.ShaderVariantArchiveMetadata
+Aibou.RHI.ShaderVariantArchiveMetadata.ConfigurationPath.get -> string!
+Aibou.RHI.ShaderVariantArchiveMetadata.Fingerprint.get -> string!
+Aibou.RHI.ShaderVariantArchiveMetadata.RendererOptions.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Aibou.RHI.ShaderVariantArchiveMetadata.Tiers.get -> System.Collections.Generic.IReadOnlyList<Aibou.RHI.ShaderVariantCapabilityTier>!
+Aibou.RHI.ShaderVariantArchiveMetadata.ShaderVariantArchiveMetadata(string! configurationPath, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! rendererOptions, System.Collections.Generic.IEnumerable<Aibou.RHI.ShaderVariantCapabilityTier>! tiers) -> void
+Aibou.RHI.ShaderVariantCapabilityTier
+Aibou.RHI.ShaderVariantCapabilityTier.ShaderVariantCapabilityTier() -> void
+Aibou.RHI.ShaderVariantCapabilityTier.Name.get -> string!
+Aibou.RHI.ShaderVariantCapabilityTier.MeshShaders.get -> bool
+Aibou.RHI.ShaderVariantCapabilityTier.RayTracing.get -> bool
+Aibou.RHI.ShaderVariantCapabilityTier.ShaderModel66.get -> bool
+Aibou.RHI.ShaderVariantCapabilityTier.ShaderVariantCapabilityTier(string! name, bool meshShaders, bool rayTracing, bool shaderModel66) -> void
+Aibou.RHI.Materials.MaterialTextureSlot
+Aibou.RHI.Materials.MaterialTextureSlot.BaseColor = 0 -> Aibou.RHI.Materials.MaterialTextureSlot
+Aibou.RHI.Materials.MaterialTextureSlot.Custom0 = 7 -> Aibou.RHI.Materials.MaterialTextureSlot
+Aibou.RHI.Materials.MaterialTextureSlot.Emissive = 2 -> Aibou.RHI.Materials.MaterialTextureSlot
+Aibou.RHI.Materials.MaterialTextureSlot.Ilm = 5 -> Aibou.RHI.Materials.MaterialTextureSlot
+Aibou.RHI.Materials.MaterialTextureSlot.MetalRough = 3 -> Aibou.RHI.Materials.MaterialTextureSlot
+Aibou.RHI.Materials.MaterialTextureSlot.Normal = 1 -> Aibou.RHI.Materials.MaterialTextureSlot
+Aibou.RHI.Materials.MaterialTextureSlot.Ramp = 4 -> Aibou.RHI.Materials.MaterialTextureSlot
+Aibou.RHI.Materials.MaterialTextureSlot.SdfFace = 6 -> Aibou.RHI.Materials.MaterialTextureSlot
+Aibou.RHI.Materials.MaterialTextureSlotInfo
+Aibou.RHI.Materials.MaterialTextureSlotInfo.Alias.get -> string?
+Aibou.RHI.Materials.MaterialTextureSlotInfo.FeatureGateDefine.get -> string?
+Aibou.RHI.Materials.MaterialTextureSlotInfo.IndexFieldName.get -> string!
+Aibou.RHI.Materials.MaterialTextureSlotInfo.MaterialTextureSlotInfo() -> void
+Aibou.RHI.Materials.MaterialTextureSlotInfo.Name.get -> string!
+Aibou.RHI.Materials.MaterialTextureSlotInfo.Slot.get -> Aibou.RHI.Materials.MaterialTextureSlot
+Aibou.RHI.Materials.MaterialTextureSlotInfo.WgslBindingName.get -> string!
+Aibou.RHI.Materials.MaterialTextureSlotInfo.WgslSampleHelper.get -> string!
+Aibou.RHI.RHIAccelerationStructureHandle
+Aibou.RHI.RHIAccelerationStructureHandle.IsValid.get -> bool
+Aibou.RHI.RHIAccelerationStructureHandle.RHIAccelerationStructureHandle() -> void
+Aibou.RHI.RHIAccelerationStructureHandle.RHIAccelerationStructureHandle(uint Value) -> void
+Aibou.RHI.RHIAccelerationStructureHandle.Value.get -> uint
+Aibou.RHI.RHIAccelerationStructureHandle.Value.init -> void
+Aibou.RHI.RHIAdapterPreference
+Aibou.RHI.RHIAdapterPreference.Default = 0 -> Aibou.RHI.RHIAdapterPreference
+Aibou.RHI.RHIAdapterPreference.HighPerformance = 1 -> Aibou.RHI.RHIAdapterPreference
+Aibou.RHI.RHIAdapterPreference.Software = 2 -> Aibou.RHI.RHIAdapterPreference
+Aibou.RHI.RHIAddressMode
+Aibou.RHI.RHIAddressMode.Clamp = 1 -> Aibou.RHI.RHIAddressMode
+Aibou.RHI.RHIAddressMode.Mirror = 2 -> Aibou.RHI.RHIAddressMode
+Aibou.RHI.RHIAddressMode.Wrap = 0 -> Aibou.RHI.RHIAddressMode
+Aibou.RHI.RHIBindGroupLayoutEntry
+Aibou.RHI.RHIBindGroupLayoutEntry.Binding.get -> uint
+Aibou.RHI.RHIBindGroupLayoutEntry.Binding.init -> void
+Aibou.RHI.RHIBindGroupLayoutEntry.Group.get -> uint
+Aibou.RHI.RHIBindGroupLayoutEntry.Group.init -> void
+Aibou.RHI.RHIBindGroupLayoutEntry.HasDynamicOffset.get -> bool
+Aibou.RHI.RHIBindGroupLayoutEntry.HasDynamicOffset.init -> void
+Aibou.RHI.RHIBindGroupLayoutEntry.Kind.get -> Aibou.RHI.RHIBindingKind
+Aibou.RHI.RHIBindGroupLayoutEntry.Kind.init -> void
+Aibou.RHI.RHIBindGroupLayoutEntry.RHIBindGroupLayoutEntry() -> void
+Aibou.RHI.RHIBindGroupLayoutEntry.RHIBindGroupLayoutEntry(uint Group, uint Binding, Aibou.RHI.RHIBindingKind Kind, Aibou.RHI.RHIBindingSampleType SampleType = Aibou.RHI.RHIBindingSampleType.None, Aibou.RHI.RHIBindingVisibility Visibility = Aibou.RHI.RHIBindingVisibility.AllGraphics, bool HasDynamicOffset = false, Aibou.RHI.RHIBindingSamplerType SamplerType = Aibou.RHI.RHIBindingSamplerType.None) -> void
+Aibou.RHI.RHIBindGroupLayoutEntry.SamplerType.get -> Aibou.RHI.RHIBindingSamplerType
+Aibou.RHI.RHIBindGroupLayoutEntry.SamplerType.init -> void
+Aibou.RHI.RHIBindGroupLayoutEntry.SampleType.get -> Aibou.RHI.RHIBindingSampleType
+Aibou.RHI.RHIBindGroupLayoutEntry.SampleType.init -> void
+Aibou.RHI.RHIBindGroupLayoutEntry.Visibility.get -> Aibou.RHI.RHIBindingVisibility
+Aibou.RHI.RHIBindGroupLayoutEntry.Visibility.init -> void
+Aibou.RHI.RHIBindingKind
+Aibou.RHI.RHIBindingKind.ComparisonSampler = 6 -> Aibou.RHI.RHIBindingKind
+Aibou.RHI.RHIBindingKind.DepthTexture2D = 4 -> Aibou.RHI.RHIBindingKind
+Aibou.RHI.RHIBindingKind.ReadOnlyStorageBuffer = 1 -> Aibou.RHI.RHIBindingKind
+Aibou.RHI.RHIBindingKind.ReadWriteStorageBuffer = 2 -> Aibou.RHI.RHIBindingKind
+Aibou.RHI.RHIBindingKind.Sampler = 5 -> Aibou.RHI.RHIBindingKind
+Aibou.RHI.RHIBindingKind.Texture2D = 3 -> Aibou.RHI.RHIBindingKind
+Aibou.RHI.RHIBindingKind.UniformBuffer = 0 -> Aibou.RHI.RHIBindingKind
+Aibou.RHI.RHIBindingModel
+Aibou.RHI.RHIBindingModel.Auto = 0 -> Aibou.RHI.RHIBindingModel
+Aibou.RHI.RHIBindingModel.Fullscreen = 3 -> Aibou.RHI.RHIBindingModel
+Aibou.RHI.RHIBindingModel.Main = 1 -> Aibou.RHI.RHIBindingModel
+Aibou.RHI.RHIBindingModel.Post = 2 -> Aibou.RHI.RHIBindingModel
+Aibou.RHI.RHIBindingSamplerType
+Aibou.RHI.RHIBindingSamplerType.Comparison = 3 -> Aibou.RHI.RHIBindingSamplerType
+Aibou.RHI.RHIBindingSamplerType.Filtering = 1 -> Aibou.RHI.RHIBindingSamplerType
+Aibou.RHI.RHIBindingSamplerType.None = 0 -> Aibou.RHI.RHIBindingSamplerType
+Aibou.RHI.RHIBindingSamplerType.NonFiltering = 2 -> Aibou.RHI.RHIBindingSamplerType
+Aibou.RHI.RHIBindingSampleType
+Aibou.RHI.RHIBindingSampleType.Depth = 3 -> Aibou.RHI.RHIBindingSampleType
+Aibou.RHI.RHIBindingSampleType.Float = 1 -> Aibou.RHI.RHIBindingSampleType
+Aibou.RHI.RHIBindingSampleType.None = 0 -> Aibou.RHI.RHIBindingSampleType
+Aibou.RHI.RHIBindingSampleType.Sint = 4 -> Aibou.RHI.RHIBindingSampleType
+Aibou.RHI.RHIBindingSampleType.Uint = 5 -> Aibou.RHI.RHIBindingSampleType
+Aibou.RHI.RHIBindingSampleType.UnfilterableFloat = 2 -> Aibou.RHI.RHIBindingSampleType
+Aibou.RHI.RHIBindingVisibility
+Aibou.RHI.RHIBindingVisibility.All = Aibou.RHI.RHIBindingVisibility.AllGraphics | Aibou.RHI.RHIBindingVisibility.Compute -> Aibou.RHI.RHIBindingVisibility
+Aibou.RHI.RHIBindingVisibility.AllGraphics = Aibou.RHI.RHIBindingVisibility.Vertex | Aibou.RHI.RHIBindingVisibility.Fragment -> Aibou.RHI.RHIBindingVisibility
+Aibou.RHI.RHIBindingVisibility.Compute = 4 -> Aibou.RHI.RHIBindingVisibility
+Aibou.RHI.RHIBindingVisibility.Fragment = 2 -> Aibou.RHI.RHIBindingVisibility
+Aibou.RHI.RHIBindingVisibility.None = 0 -> Aibou.RHI.RHIBindingVisibility
+Aibou.RHI.RHIBindingVisibility.Vertex = 1 -> Aibou.RHI.RHIBindingVisibility
+Aibou.RHI.RHIBlendDesc
+Aibou.RHI.RHIBlendDesc.AlphaOp.get -> Aibou.RHI.RHIBlendOp
+Aibou.RHI.RHIBlendDesc.AlphaOp.init -> void
+Aibou.RHI.RHIBlendDesc.ColorOp.get -> Aibou.RHI.RHIBlendOp
+Aibou.RHI.RHIBlendDesc.ColorOp.init -> void
+Aibou.RHI.RHIBlendDesc.DstAlpha.get -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendDesc.DstAlpha.init -> void
+Aibou.RHI.RHIBlendDesc.DstColor.get -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendDesc.DstColor.init -> void
+Aibou.RHI.RHIBlendDesc.Enabled.get -> bool
+Aibou.RHI.RHIBlendDesc.Enabled.init -> void
+Aibou.RHI.RHIBlendDesc.RHIBlendDesc() -> void
+Aibou.RHI.RHIBlendDesc.SrcAlpha.get -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendDesc.SrcAlpha.init -> void
+Aibou.RHI.RHIBlendDesc.SrcColor.get -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendDesc.SrcColor.init -> void
+Aibou.RHI.RHIBlendDesc.WriteMask.get -> Aibou.RHI.RHIColorWriteMask
+Aibou.RHI.RHIBlendDesc.WriteMask.init -> void
+Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendFactor.BlendFactor = 10 -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendFactor.DstAlpha = 8 -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendFactor.DstColor = 6 -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendFactor.InvBlendFactor = 11 -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendFactor.InvDstAlpha = 9 -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendFactor.InvDstColor = 7 -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendFactor.InvSrcAlpha = 5 -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendFactor.InvSrcColor = 3 -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendFactor.One = 1 -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendFactor.SrcAlpha = 4 -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendFactor.SrcColor = 2 -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendFactor.Zero = 0 -> Aibou.RHI.RHIBlendFactor
+Aibou.RHI.RHIBlendMode
+Aibou.RHI.RHIBlendMode.Additive = 2 -> Aibou.RHI.RHIBlendMode
+Aibou.RHI.RHIBlendMode.AlphaBlend = 1 -> Aibou.RHI.RHIBlendMode
+Aibou.RHI.RHIBlendMode.Opaque = 0 -> Aibou.RHI.RHIBlendMode
+Aibou.RHI.RHIBlendMode.PremultipliedAlpha = 3 -> Aibou.RHI.RHIBlendMode
+Aibou.RHI.RHIBlendOp
+Aibou.RHI.RHIBlendOp.Add = 0 -> Aibou.RHI.RHIBlendOp
+Aibou.RHI.RHIBlendOp.Max = 4 -> Aibou.RHI.RHIBlendOp
+Aibou.RHI.RHIBlendOp.Min = 3 -> Aibou.RHI.RHIBlendOp
+Aibou.RHI.RHIBlendOp.RevSubtract = 2 -> Aibou.RHI.RHIBlendOp
+Aibou.RHI.RHIBlendOp.Subtract = 1 -> Aibou.RHI.RHIBlendOp
+Aibou.RHI.RHIBufferDesc
+Aibou.RHI.RHIBufferDesc.DebugName.get -> string?
+Aibou.RHI.RHIBufferDesc.DebugName.init -> void
+Aibou.RHI.RHIBufferDesc.HeapType.get -> Aibou.RHI.RHIHeapType
+Aibou.RHI.RHIBufferDesc.HeapType.init -> void
+Aibou.RHI.RHIBufferDesc.RHIBufferDesc() -> void
+Aibou.RHI.RHIBufferDesc.RHIBufferDesc(ulong SizeBytes, Aibou.RHI.RHIBufferUsage Usage, Aibou.RHI.RHIHeapType HeapType = Aibou.RHI.RHIHeapType.Default, uint StructureStrideBytes = 0, string? DebugName = null) -> void
+Aibou.RHI.RHIBufferDesc.SizeBytes.get -> ulong
+Aibou.RHI.RHIBufferDesc.SizeBytes.init -> void
+Aibou.RHI.RHIBufferDesc.StructureStrideBytes.get -> uint
+Aibou.RHI.RHIBufferDesc.StructureStrideBytes.init -> void
+Aibou.RHI.RHIBufferDesc.Usage.get -> Aibou.RHI.RHIBufferUsage
+Aibou.RHI.RHIBufferDesc.Usage.init -> void
+Aibou.RHI.RHIBufferHandle
+Aibou.RHI.RHIBufferHandle.IsValid.get -> bool
+Aibou.RHI.RHIBufferHandle.RHIBufferHandle() -> void
+Aibou.RHI.RHIBufferHandle.RHIBufferHandle(uint Value) -> void
+Aibou.RHI.RHIBufferHandle.Value.get -> uint
+Aibou.RHI.RHIBufferHandle.Value.init -> void
+Aibou.RHI.RHIBufferUsage
+Aibou.RHI.RHIBufferUsage.AccelerationStructure = 256 -> Aibou.RHI.RHIBufferUsage
+Aibou.RHI.RHIBufferUsage.Constant = 4 -> Aibou.RHI.RHIBufferUsage
+Aibou.RHI.RHIBufferUsage.CopyDst = 128 -> Aibou.RHI.RHIBufferUsage
+Aibou.RHI.RHIBufferUsage.CopySrc = 64 -> Aibou.RHI.RHIBufferUsage
+Aibou.RHI.RHIBufferUsage.Index = 2 -> Aibou.RHI.RHIBufferUsage
+Aibou.RHI.RHIBufferUsage.IndirectArgument = 32 -> Aibou.RHI.RHIBufferUsage
+Aibou.RHI.RHIBufferUsage.None = 0 -> Aibou.RHI.RHIBufferUsage
+Aibou.RHI.RHIBufferUsage.ShaderResource = 8 -> Aibou.RHI.RHIBufferUsage
+Aibou.RHI.RHIBufferUsage.UnorderedAccess = 16 -> Aibou.RHI.RHIBufferUsage
+Aibou.RHI.RHIBufferUsage.Vertex = 1 -> Aibou.RHI.RHIBufferUsage
+Aibou.RHI.RHIColorWriteMask
+Aibou.RHI.RHIColorWriteMask.All = Aibou.RHI.RHIColorWriteMask.Red | Aibou.RHI.RHIColorWriteMask.Green | Aibou.RHI.RHIColorWriteMask.Blue | Aibou.RHI.RHIColorWriteMask.Alpha -> Aibou.RHI.RHIColorWriteMask
+Aibou.RHI.RHIColorWriteMask.Alpha = 8 -> Aibou.RHI.RHIColorWriteMask
+Aibou.RHI.RHIColorWriteMask.Blue = 4 -> Aibou.RHI.RHIColorWriteMask
+Aibou.RHI.RHIColorWriteMask.Green = 2 -> Aibou.RHI.RHIColorWriteMask
+Aibou.RHI.RHIColorWriteMask.None = 0 -> Aibou.RHI.RHIColorWriteMask
+Aibou.RHI.RHIColorWriteMask.Red = 1 -> Aibou.RHI.RHIColorWriteMask
+Aibou.RHI.RHICompareFunc
+Aibou.RHI.RHICompareFunc.Always = 7 -> Aibou.RHI.RHICompareFunc
+Aibou.RHI.RHICompareFunc.Equal = 2 -> Aibou.RHI.RHICompareFunc
+Aibou.RHI.RHICompareFunc.Greater = 4 -> Aibou.RHI.RHICompareFunc
+Aibou.RHI.RHICompareFunc.GreaterEqual = 6 -> Aibou.RHI.RHICompareFunc
+Aibou.RHI.RHICompareFunc.Less = 1 -> Aibou.RHI.RHICompareFunc
+Aibou.RHI.RHICompareFunc.LessEqual = 3 -> Aibou.RHI.RHICompareFunc
+Aibou.RHI.RHICompareFunc.Never = 0 -> Aibou.RHI.RHICompareFunc
+Aibou.RHI.RHICompareFunc.NotEqual = 5 -> Aibou.RHI.RHICompareFunc
+Aibou.RHI.RHIComputePipelineDesc
+Aibou.RHI.RHIComputePipelineDesc.Bindings.get -> Aibou.RHI.RHIBindGroupLayoutEntry[]?
+Aibou.RHI.RHIComputePipelineDesc.Bindings.init -> void
+Aibou.RHI.RHIComputePipelineDesc.ComputeShaderBytecode.get -> System.ReadOnlyMemory<byte>
+Aibou.RHI.RHIComputePipelineDesc.ComputeShaderBytecode.init -> void
+Aibou.RHI.RHIComputePipelineDesc.DebugName.get -> string?
+Aibou.RHI.RHIComputePipelineDesc.DebugName.init -> void
+Aibou.RHI.RHIComputePipelineDesc.EntryPoint.get -> string!
+Aibou.RHI.RHIComputePipelineDesc.EntryPoint.init -> void
+Aibou.RHI.RHIComputePipelineDesc.RootConstant32BitCount.get -> uint
+Aibou.RHI.RHIComputePipelineDesc.RootConstant32BitCount.init -> void
+Aibou.RHI.RHICullMode
+Aibou.RHI.RHICullMode.Back = 2 -> Aibou.RHI.RHICullMode
+Aibou.RHI.RHICullMode.Front = 1 -> Aibou.RHI.RHICullMode
+Aibou.RHI.RHICullMode.None = 0 -> Aibou.RHI.RHICullMode
+Aibou.RHI.RHIDepthMode
+Aibou.RHI.RHIDepthMode.Disabled = 0 -> Aibou.RHI.RHIDepthMode
+Aibou.RHI.RHIDepthMode.ReadOnlyLessEqual = 2 -> Aibou.RHI.RHIDepthMode
+Aibou.RHI.RHIDepthMode.ReadWriteLessEqual = 1 -> Aibou.RHI.RHIDepthMode
+Aibou.RHI.RHIDepthMode.WriteAlways = 3 -> Aibou.RHI.RHIDepthMode
+Aibou.RHI.RHIDeviceCapabilities
+Aibou.RHI.RHIDeviceCapabilities.AdapterName.get -> string!
+Aibou.RHI.RHIDeviceCapabilities.AdapterName.init -> void
+Aibou.RHI.RHIDeviceCapabilities.BindlessTier.get -> int
+Aibou.RHI.RHIDeviceCapabilities.BindlessTier.init -> void
+Aibou.RHI.RHIDeviceCapabilities.DedicatedVideoMemoryBytes.get -> ulong
+Aibou.RHI.RHIDeviceCapabilities.MaxColorAttachments.get -> int
+Aibou.RHI.RHIDeviceCapabilities.MaxColorAttachments.init -> void
+Aibou.RHI.RHIDeviceCapabilities.MaxTextureSampleCount.get -> uint
+Aibou.RHI.RHIDeviceCapabilities.MaxTextureSampleCount.init -> void
+Aibou.RHI.RHIDeviceCapabilities.DedicatedVideoMemoryBytes.init -> void
+Aibou.RHI.RHIDeviceCapabilities.IsSoftwareAdapter.get -> bool
+Aibou.RHI.RHIDeviceCapabilities.IsSoftwareAdapter.init -> void
+Aibou.RHI.RHIDeviceCapabilities.MeshShaderTier.get -> int
+Aibou.RHI.RHIDeviceCapabilities.MeshShaderTier.init -> void
+Aibou.RHI.RHIDeviceCapabilities.RayTracingTier.get -> int
+Aibou.RHI.RHIDeviceCapabilities.RayTracingTier.init -> void
+Aibou.RHI.RHIDeviceCapabilities.RHIDeviceCapabilities() -> void
+Aibou.RHI.RHIDeviceCapabilities.RHIDeviceCapabilities(string! AdapterName, ulong DedicatedVideoMemoryBytes, bool IsSoftwareAdapter, int ShaderModelMajor, int ShaderModelMinor, int BindlessTier, int MeshShaderTier, int RayTracingTier, bool SupportsIndirectDraw, bool SupportsWaveOps) -> void
+Aibou.RHI.RHIDeviceCapabilities.ShaderModelMajor.get -> int
+Aibou.RHI.RHIDeviceCapabilities.ShaderModelMajor.init -> void
+Aibou.RHI.RHIDeviceCapabilities.ShaderModelMinor.get -> int
+Aibou.RHI.RHIDeviceCapabilities.ShaderModelMinor.init -> void
+Aibou.RHI.RHIDeviceCapabilities.SupportsIndirectDraw.get -> bool
+Aibou.RHI.RHIDeviceCapabilities.SupportsIndirectDraw.init -> void
+Aibou.RHI.RHIDeviceCapabilities.SupportsRayTracing.get -> bool
+Aibou.RHI.RHIDeviceCapabilities.SupportsWaveOps.get -> bool
+Aibou.RHI.RHIDeviceCapabilities.SupportsWaveOps.init -> void
+Aibou.RHI.RHIDeviceCapabilities.ShaderTarget.get -> Aibou.RHI.RHIShaderTarget
+Aibou.RHI.RHIDeviceCapabilities.ShaderTarget.init -> void
+Aibou.RHI.RHIDeviceCapabilities.SupportsTextureCompressionBc.get -> bool
+Aibou.RHI.RHIDeviceCapabilities.SupportsTextureCompressionBc.init -> void
+Aibou.RHI.RHIDeviceCapabilities.SupportsOutOfPassTextureClear.get -> bool
+Aibou.RHI.RHIDeviceCapabilities.MemoryTopology.get -> Aibou.RHI.RHIMemoryTopology
+Aibou.RHI.RHIDeviceCapabilities.MemoryTopology.init -> void
+Aibou.RHI.RHIDeviceCapabilities.MaximumClassification.get -> Aibou.RHI.RHIDeviceClass?
+Aibou.RHI.RHIDeviceCapabilities.MaximumClassification.init -> void
+Aibou.RHI.RHIMemoryTopology
+Aibou.RHI.RHIMemoryTopology.Discrete = 2 -> Aibou.RHI.RHIMemoryTopology
+Aibou.RHI.RHIMemoryTopology.Unified = 1 -> Aibou.RHI.RHIMemoryTopology
+Aibou.RHI.RHIMemoryTopology.Unknown = 0 -> Aibou.RHI.RHIMemoryTopology
+Aibou.RHI.RHIDeviceCapabilities.SupportsOutOfPassTextureClear.init -> void
+Aibou.RHI.RHIRayTracingInstance
+Aibou.RHI.RHIRayTracingInstance.BlasHandle -> Aibou.RHI.RHIAccelerationStructureHandle
+Aibou.RHI.RHIRayTracingInstance.InstanceId -> uint
+Aibou.RHI.RHIRayTracingInstance.InstanceMask -> byte
+Aibou.RHI.RHIRayTracingInstance.RHIRayTracingInstance() -> void
+Aibou.RHI.RHIRayTracingInstance.Transform -> System.Numerics.Matrix4x4
+Aibou.RHI.RHIDrawIndexedIndirectArgs
+Aibou.RHI.RHIDrawIndexedIndirectArgs.BaseVertexLocation -> int
+Aibou.RHI.RHIDrawIndexedIndirectArgs.IndexCountPerInstance -> uint
+Aibou.RHI.RHIDrawIndexedIndirectArgs.InstanceCount -> uint
+Aibou.RHI.RHIDrawIndexedIndirectArgs.RHIDrawIndexedIndirectArgs() -> void
+Aibou.RHI.RHIDrawIndexedIndirectArgs.StartIndexLocation -> uint
+Aibou.RHI.RHIDrawIndexedIndirectArgs.StartInstanceLocation -> uint
+Aibou.RHI.RHIFenceHandle
+Aibou.RHI.RHIFenceHandle.IsValid.get -> bool
+Aibou.RHI.RHIFenceHandle.RHIFenceHandle() -> void
+Aibou.RHI.RHIFenceHandle.RHIFenceHandle(uint Value) -> void
+Aibou.RHI.RHIFenceHandle.Value.get -> uint
+Aibou.RHI.RHIFenceHandle.Value.init -> void
+Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.B8G8R8A8_UNorm = 3 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.BC4_UNorm = 15 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.BC5_UNorm = 16 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.BC7_UNorm = 17 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.BC7_UNorm_Srgb = 18 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.D16_UNorm = 14 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.D24_UNorm_S8_UInt = 9 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.D32_Float = 8 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.R16G16B16A16_Float = 4 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.R16G16_Float = 5 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.R16_UInt = 10 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.R32G32B32A32_Float = 6 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.R32_Float = 7 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.R32_UInt = 11 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.R8G8B8A8_UNorm = 1 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.R8G8B8A8_UNorm_Srgb = 2 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.R8_UInt = 13 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.R8_UNorm = 12 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.ETC2_R8G8B8A8_UNorm = 19 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.ASTC_4x4_UNorm = 20 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIFormat.R10G10B10A2_UNorm = 21 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIDisplayOutputMode
+Aibou.RHI.RHIDisplayOutputMode.SdrSrgb = 0 -> Aibou.RHI.RHIDisplayOutputMode
+Aibou.RHI.RHIDisplayOutputMode.Hdr10Pq = 1 -> Aibou.RHI.RHIDisplayOutputMode
+Aibou.RHI.RHIDisplayOutputMode.ScRgb = 2 -> Aibou.RHI.RHIDisplayOutputMode
+Aibou.RHI.RHIDisplayOutputCapabilities
+Aibou.RHI.RHIDisplayOutputCapabilities.RHIDisplayOutputCapabilities(bool supportsSdrSrgb, bool supportsHdr10Pq, bool supportsScRgb) -> void
+Aibou.RHI.RHIDisplayOutputCapabilities.SupportsSdrSrgb.get -> bool
+Aibou.RHI.RHIDisplayOutputCapabilities.SupportsHdr10Pq.get -> bool
+Aibou.RHI.RHIDisplayOutputCapabilities.SupportsScRgb.get -> bool
+Aibou.RHI.RHIFormat.Unknown = 0 -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIGraphicsPipelineDesc
+Aibou.RHI.RHIGraphicsPipelineDesc.BindingModel.get -> Aibou.RHI.RHIBindingModel
+Aibou.RHI.RHIGraphicsPipelineDesc.BindingModel.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.Bindings.get -> Aibou.RHI.RHIBindGroupLayoutEntry[]?
+Aibou.RHI.RHIGraphicsPipelineDesc.Bindings.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.BlendMode.get -> Aibou.RHI.RHIBlendMode
+Aibou.RHI.RHIGraphicsPipelineDesc.BlendMode.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.BlendState.get -> Aibou.RHI.RHIBlendDesc?
+Aibou.RHI.RHIGraphicsPipelineDesc.BlendState.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.ColorTargetFormats.get -> Aibou.RHI.RHIFormat[]!
+Aibou.RHI.RHIGraphicsPipelineDesc.ColorTargetFormats.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.ColorWriteEnabled.get -> bool
+Aibou.RHI.RHIGraphicsPipelineDesc.ColorWriteEnabled.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.CullMode.get -> Aibou.RHI.RHICullMode
+Aibou.RHI.RHIGraphicsPipelineDesc.CullMode.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.DebugName.get -> string?
+Aibou.RHI.RHIGraphicsPipelineDesc.DebugName.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.DepthMode.get -> Aibou.RHI.RHIDepthMode
+Aibou.RHI.RHIGraphicsPipelineDesc.DepthMode.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.DepthTargetFormat.get -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIGraphicsPipelineDesc.DepthTargetFormat.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.PixelEntryPoint.get -> string!
+Aibou.RHI.RHIGraphicsPipelineDesc.PixelEntryPoint.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.PixelShaderBytecode.get -> System.ReadOnlyMemory<byte>
+Aibou.RHI.RHIGraphicsPipelineDesc.PixelShaderBytecode.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.RootConstant32BitCount.get -> uint
+Aibou.RHI.RHIGraphicsPipelineDesc.RootConstant32BitCount.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.SampleCount.get -> uint
+Aibou.RHI.RHIGraphicsPipelineDesc.SampleCount.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.Stencil.get -> Aibou.RHI.RHIStencilDesc
+Aibou.RHI.RHIGraphicsPipelineDesc.Stencil.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.TargetBlends.get -> Aibou.RHI.RHIBlendDesc[]?
+Aibou.RHI.RHIGraphicsPipelineDesc.TargetBlends.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.Topology.get -> Aibou.RHI.RHIPrimitiveTopology
+Aibou.RHI.RHIGraphicsPipelineDesc.Topology.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.VertexEntryPoint.get -> string!
+Aibou.RHI.RHIGraphicsPipelineDesc.VertexEntryPoint.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.VertexLayout.get -> Aibou.RHI.RHIVertexElement[]!
+Aibou.RHI.RHIGraphicsPipelineDesc.VertexLayout.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.VertexShaderBytecode.get -> System.ReadOnlyMemory<byte>
+Aibou.RHI.RHIGraphicsPipelineDesc.VertexShaderBytecode.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.VertexStrideBytes.get -> uint
+Aibou.RHI.RHIGraphicsPipelineDesc.VertexStrideBytes.init -> void
+Aibou.RHI.RHIHeapType
+Aibou.RHI.RHIHeapType.Default = 0 -> Aibou.RHI.RHIHeapType
+Aibou.RHI.RHIHeapType.Readback = 2 -> Aibou.RHI.RHIHeapType
+Aibou.RHI.RHIHeapType.Upload = 1 -> Aibou.RHI.RHIHeapType
+Aibou.RHI.RHIMeshPipelineDesc
+Aibou.RHI.RHIMeshPipelineDesc.AmplificationEntryPoint.get -> string!
+Aibou.RHI.RHIMeshPipelineDesc.AmplificationEntryPoint.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.AmplificationShaderBytecode.get -> System.ReadOnlyMemory<byte>
+Aibou.RHI.RHIMeshPipelineDesc.AmplificationShaderBytecode.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.BlendMode.get -> Aibou.RHI.RHIBlendMode
+Aibou.RHI.RHIMeshPipelineDesc.BlendMode.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.BlendState.get -> Aibou.RHI.RHIBlendDesc?
+Aibou.RHI.RHIMeshPipelineDesc.BlendState.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.ColorTargetFormats.get -> Aibou.RHI.RHIFormat[]!
+Aibou.RHI.RHIMeshPipelineDesc.ColorTargetFormats.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.ColorWriteEnabled.get -> bool
+Aibou.RHI.RHIMeshPipelineDesc.ColorWriteEnabled.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.CullMode.get -> Aibou.RHI.RHICullMode
+Aibou.RHI.RHIMeshPipelineDesc.CullMode.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.DebugName.get -> string?
+Aibou.RHI.RHIMeshPipelineDesc.DebugName.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.DepthMode.get -> Aibou.RHI.RHIDepthMode
+Aibou.RHI.RHIMeshPipelineDesc.DepthMode.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.DepthTargetFormat.get -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIMeshPipelineDesc.DepthTargetFormat.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.MeshEntryPoint.get -> string!
+Aibou.RHI.RHIMeshPipelineDesc.MeshEntryPoint.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.MeshShaderBytecode.get -> System.ReadOnlyMemory<byte>
+Aibou.RHI.RHIMeshPipelineDesc.MeshShaderBytecode.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.PixelEntryPoint.get -> string!
+Aibou.RHI.RHIMeshPipelineDesc.PixelEntryPoint.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.PixelShaderBytecode.get -> System.ReadOnlyMemory<byte>
+Aibou.RHI.RHIMeshPipelineDesc.PixelShaderBytecode.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.Stencil.get -> Aibou.RHI.RHIStencilDesc
+Aibou.RHI.RHIMeshPipelineDesc.Stencil.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.TargetBlends.get -> Aibou.RHI.RHIBlendDesc[]?
+Aibou.RHI.RHIMeshPipelineDesc.TargetBlends.init -> void
+Aibou.RHI.RHIPipelineHandle
+Aibou.RHI.RHIPipelineHandle.IsValid.get -> bool
+Aibou.RHI.RHIPipelineHandle.RHIPipelineHandle() -> void
+Aibou.RHI.RHIPipelineHandle.RHIPipelineHandle(uint Value) -> void
+Aibou.RHI.RHIPipelineHandle.Value.get -> uint
+Aibou.RHI.RHIPipelineHandle.Value.init -> void
+Aibou.RHI.RHIPipelineKind
+Aibou.RHI.RHIPipelineKind.Compute = 1 -> Aibou.RHI.RHIPipelineKind
+Aibou.RHI.RHIPipelineKind.Graphics = 0 -> Aibou.RHI.RHIPipelineKind
+Aibou.RHI.RHIPipelineKind.Mesh = 2 -> Aibou.RHI.RHIPipelineKind
+Aibou.RHI.RHIPrimitiveTopology
+Aibou.RHI.RHIPrimitiveTopology.LineList = 1 -> Aibou.RHI.RHIPrimitiveTopology
+Aibou.RHI.RHIPrimitiveTopology.TriangleList = 0 -> Aibou.RHI.RHIPrimitiveTopology
+Aibou.RHI.RHIQueueType
+Aibou.RHI.RHIQueueType.Compute = 1 -> Aibou.RHI.RHIQueueType
+Aibou.RHI.RHIQueueType.Graphics = 0 -> Aibou.RHI.RHIQueueType
+Aibou.RHI.RHIQueueType.Transfer = 2 -> Aibou.RHI.RHIQueueType
+Aibou.RHI.RHIResourceBarrier
+Aibou.RHI.RHIResourceBarrier.RHIResourceBarrier() -> void
+Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.Common = 1 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.CopyDest = 10 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.CopySource = 11 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.DepthRead = 7 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.DepthWrite = 6 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.IndexBuffer = 3 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.IndirectArgument = 9 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.Present = 12 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.RenderTarget = 4 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.ResolveDest = 14 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.ResolveSource = 13 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.ShaderResource = 8 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.Undefined = 0 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.UnorderedAccess = 5 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHIResourceState.VertexAndConstantBuffer = 2 -> Aibou.RHI.RHIResourceState
+Aibou.RHI.RHISamplerHandle
+Aibou.RHI.RHISamplerHandle.IsValid.get -> bool
+Aibou.RHI.RHISamplerHandle.RHISamplerHandle() -> void
+Aibou.RHI.RHISamplerHandle.RHISamplerHandle(uint Value) -> void
+Aibou.RHI.RHISamplerHandle.Value.get -> uint
+Aibou.RHI.RHISamplerHandle.Value.init -> void
+Aibou.RHI.RHIScissorRect
+Aibou.RHI.RHIScissorRect.Bottom.get -> int
+Aibou.RHI.RHIScissorRect.Bottom.init -> void
+Aibou.RHI.RHIScissorRect.Left.get -> int
+Aibou.RHI.RHIScissorRect.Left.init -> void
+Aibou.RHI.RHIScissorRect.RHIScissorRect() -> void
+Aibou.RHI.RHIScissorRect.RHIScissorRect(int Left, int Top, int Right, int Bottom) -> void
+Aibou.RHI.RHIScissorRect.Right.get -> int
+Aibou.RHI.RHIScissorRect.Right.init -> void
+Aibou.RHI.RHIScissorRect.Top.get -> int
+Aibou.RHI.RHIScissorRect.Top.init -> void
+Aibou.RHI.RHIStencilDesc
+Aibou.RHI.RHIStencilDesc.Compare.get -> Aibou.RHI.RHICompareFunc
+Aibou.RHI.RHIStencilDesc.Compare.init -> void
+Aibou.RHI.RHIStencilDesc.DepthFailOp.get -> Aibou.RHI.RHIStencilOp
+Aibou.RHI.RHIStencilDesc.DepthFailOp.init -> void
+Aibou.RHI.RHIStencilDesc.Enabled.get -> bool
+Aibou.RHI.RHIStencilDesc.Enabled.init -> void
+Aibou.RHI.RHIStencilDesc.FailOp.get -> Aibou.RHI.RHIStencilOp
+Aibou.RHI.RHIStencilDesc.FailOp.init -> void
+Aibou.RHI.RHIStencilDesc.PassOp.get -> Aibou.RHI.RHIStencilOp
+Aibou.RHI.RHIStencilDesc.PassOp.init -> void
+Aibou.RHI.RHIStencilDesc.ReadMask.get -> byte
+Aibou.RHI.RHIStencilDesc.ReadMask.init -> void
+Aibou.RHI.RHIStencilDesc.RHIStencilDesc() -> void
+Aibou.RHI.RHIStencilDesc.WriteMask.get -> byte
+Aibou.RHI.RHIStencilDesc.WriteMask.init -> void
+Aibou.RHI.RHIStencilOp
+Aibou.RHI.RHIStencilOp.DecrementClamp = 4 -> Aibou.RHI.RHIStencilOp
+Aibou.RHI.RHIStencilOp.DecrementWrap = 7 -> Aibou.RHI.RHIStencilOp
+Aibou.RHI.RHIStencilOp.IncrementClamp = 3 -> Aibou.RHI.RHIStencilOp
+Aibou.RHI.RHIStencilOp.IncrementWrap = 6 -> Aibou.RHI.RHIStencilOp
+Aibou.RHI.RHIStencilOp.Invert = 5 -> Aibou.RHI.RHIStencilOp
+Aibou.RHI.RHIStencilOp.Keep = 0 -> Aibou.RHI.RHIStencilOp
+Aibou.RHI.RHIStencilOp.Replace = 2 -> Aibou.RHI.RHIStencilOp
+Aibou.RHI.RHIStencilOp.Zero = 1 -> Aibou.RHI.RHIStencilOp
+Aibou.RHI.RHITextureDesc
+Aibou.RHI.RHITextureDesc.ArraySize.get -> uint
+Aibou.RHI.RHITextureDesc.ArraySize.init -> void
+Aibou.RHI.RHITextureDesc.DebugName.get -> string?
+Aibou.RHI.RHITextureDesc.DebugName.init -> void
+Aibou.RHI.RHITextureDesc.Format.get -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHITextureDesc.Format.init -> void
+Aibou.RHI.RHITextureDesc.Height.get -> uint
+Aibou.RHI.RHITextureDesc.Height.init -> void
+Aibou.RHI.RHITextureDesc.MipLevels.get -> uint
+Aibou.RHI.RHITextureDesc.MipLevels.init -> void
+Aibou.RHI.RHITextureDesc.SampleCount.get -> uint
+Aibou.RHI.RHITextureDesc.SampleCount.init -> void
+Aibou.RHI.RHITextureDesc.RHITextureDesc() -> void
+Aibou.RHI.RHITextureDesc.RHITextureDesc(uint Width, uint Height, Aibou.RHI.RHIFormat Format, Aibou.RHI.RHITextureUsage Usage, uint MipLevels = 1, uint ArraySize = 1, string? DebugName = null, uint SampleCount = 1) -> void
+Aibou.RHI.RHITextureDesc.Usage.get -> Aibou.RHI.RHITextureUsage
+Aibou.RHI.RHITextureDesc.Usage.init -> void
+Aibou.RHI.RHITextureDesc.Width.get -> uint
+Aibou.RHI.RHITextureDesc.Width.init -> void
+Aibou.RHI.RHITextureHandle
+Aibou.RHI.RHITextureHandle.IsValid.get -> bool
+Aibou.RHI.RHITextureHandle.RHITextureHandle() -> void
+Aibou.RHI.RHITextureHandle.RHITextureHandle(uint Value) -> void
+Aibou.RHI.RHITextureHandle.Value.get -> uint
+Aibou.RHI.RHITextureHandle.Value.init -> void
+Aibou.RHI.RHITextureUsage
+Aibou.RHI.RHITextureUsage.CopyDst = 32 -> Aibou.RHI.RHITextureUsage
+Aibou.RHI.RHITextureUsage.CopySrc = 16 -> Aibou.RHI.RHITextureUsage
+Aibou.RHI.RHITextureUsage.DepthStencil = 4 -> Aibou.RHI.RHITextureUsage
+Aibou.RHI.RHITextureUsage.None = 0 -> Aibou.RHI.RHITextureUsage
+Aibou.RHI.RHITextureUsage.RenderTarget = 2 -> Aibou.RHI.RHITextureUsage
+Aibou.RHI.RHITextureUsage.ShaderResource = 1 -> Aibou.RHI.RHITextureUsage
+Aibou.RHI.RHITextureUsage.UnorderedAccess = 8 -> Aibou.RHI.RHITextureUsage
+Aibou.RHI.RHIVertexElement
+Aibou.RHI.RHIVertexElement.Format.get -> Aibou.RHI.RHIVertexFormat
+Aibou.RHI.RHIVertexElement.Format.init -> void
+Aibou.RHI.RHIVertexElement.Location.get -> int
+Aibou.RHI.RHIVertexElement.Location.init -> void
+Aibou.RHI.RHIVertexElement.OffsetBytes.get -> uint
+Aibou.RHI.RHIVertexElement.OffsetBytes.init -> void
+Aibou.RHI.RHIVertexElement.RHIVertexElement() -> void
+Aibou.RHI.RHIVertexElement.RHIVertexElement(string! SemanticName, uint SemanticIndex, Aibou.RHI.RHIVertexFormat Format, uint OffsetBytes, int Location = -1) -> void
+Aibou.RHI.RHIVertexElement.SemanticIndex.get -> uint
+Aibou.RHI.RHIVertexElement.SemanticIndex.init -> void
+Aibou.RHI.RHIVertexElement.SemanticName.get -> string!
+Aibou.RHI.RHIVertexElement.SemanticName.init -> void
+Aibou.RHI.RHIVertexFormat
+Aibou.RHI.RHIVertexFormat.Float2 = 0 -> Aibou.RHI.RHIVertexFormat
+Aibou.RHI.RHIVertexFormat.Float3 = 1 -> Aibou.RHI.RHIVertexFormat
+Aibou.RHI.RHIVertexFormat.Float4 = 2 -> Aibou.RHI.RHIVertexFormat
+Aibou.RHI.RHIVertexFormat.UInt4 = 3 -> Aibou.RHI.RHIVertexFormat
+Aibou.RHI.RHIVertexFormat.UNorm16x2 = 5 -> Aibou.RHI.RHIVertexFormat
+Aibou.RHI.RHIVertexFormat.UNorm8x4 = 4 -> Aibou.RHI.RHIVertexFormat
+Aibou.RHI.RHIViewport
+Aibou.RHI.RHIViewport.Height.get -> float
+Aibou.RHI.RHIViewport.Height.init -> void
+Aibou.RHI.RHIViewport.MaxDepth.get -> float
+Aibou.RHI.RHIViewport.MaxDepth.init -> void
+Aibou.RHI.RHIViewport.MinDepth.get -> float
+Aibou.RHI.RHIViewport.MinDepth.init -> void
+Aibou.RHI.RHIViewport.RHIViewport() -> void
+Aibou.RHI.RHIViewport.RHIViewport(float X, float Y, float Width, float Height, float MinDepth = 0, float MaxDepth = 1) -> void
+Aibou.RHI.RHIViewport.Width.get -> float
+Aibou.RHI.RHIViewport.Width.init -> void
+Aibou.RHI.RHIViewport.X.get -> float
+Aibou.RHI.RHIViewport.X.init -> void
+Aibou.RHI.RHIViewport.Y.get -> float
+Aibou.RHI.RHIViewport.Y.init -> void
+Aibou.RHI.ShaderCompileRequest
+Aibou.RHI.ShaderCompileRequest.Defines.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Aibou.RHI.ShaderCompileRequest.Defines.init -> void
+Aibou.RHI.ShaderCompileRequest.EntryPoint.get -> string!
+Aibou.RHI.ShaderCompileRequest.EntryPoint.init -> void
+Aibou.RHI.ShaderCompileRequest.Name.get -> string!
+Aibou.RHI.ShaderCompileRequest.Name.init -> void
+Aibou.RHI.ShaderCompileRequest.Source.get -> string!
+Aibou.RHI.ShaderCompileRequest.Source.init -> void
+Aibou.RHI.ShaderCompileRequest.Stage.get -> Aibou.RHI.ShaderStage
+Aibou.RHI.ShaderCompileRequest.Stage.init -> void
+Aibou.RHI.ShaderCompileRequest.TargetProfile.get -> string!
+Aibou.RHI.ShaderCompileRequest.TargetProfile.init -> void
+Aibou.RHI.ShaderCompileResult
+Aibou.RHI.ShaderCompileResult.Bytecode.get -> byte[]!
+Aibou.RHI.ShaderCompileResult.Bytecode.init -> void
+Aibou.RHI.ShaderCompileResult.FromCache.get -> bool
+Aibou.RHI.ShaderCompileResult.FromCache.init -> void
+Aibou.RHI.ShaderCompileResult.PermutationKey.get -> string!
+Aibou.RHI.ShaderCompileResult.PermutationKey.init -> void
+Aibou.RHI.ShaderCompileResult.ShaderCompileResult(byte[]! Bytecode, string! PermutationKey, bool FromCache) -> void
+Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.Expr<T>.Equals(Aibou.RHI.Shaders.Graph.Expr<T> other) -> bool
+Aibou.RHI.Shaders.Graph.Expr<T>.Expr() -> void
+Aibou.RHI.Shaders.Graph.Expr<T>.IsLiteral.get -> bool
+Aibou.RHI.Shaders.Graph.Expr<T>.IsUnset.get -> bool
+Aibou.RHI.Shaders.Graph.Expr<T>.Port.get -> Aibou.RHI.Shaders.Graph.ShaderPort
+Aibou.RHI.Shaders.Graph.ExprExtensions
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>)
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>).X.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>).Y.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>).Yx.get -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>)
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>).B.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>).G.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>).R.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>).X.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>).Xy.get -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>).Xz.get -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>).Y.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>).Z.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>)
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>).A.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>).B.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>).G.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>).R.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>).Rgb.get -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>).W.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>).X.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>).Xy.get -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>).Xyz.get -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>).Y.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>).Z.get -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ExprExtensions.extension<T>(Aibou.RHI.Shaders.Graph.Expr<T>)
+Aibou.RHI.Shaders.Graph.GraphEmitterBase
+Aibou.RHI.Shaders.Graph.GraphEmitterBase.EndSurface(System.Text.StringBuilder! sb) -> void
+Aibou.RHI.Shaders.Graph.GraphEmitterBase.GraphEmitterBase() -> void
+Aibou.RHI.Shaders.Graph.GraphEmitterBase.Literal(Aibou.RHI.Shaders.Graph.ShaderValueType type, System.Numerics.Vector4 value) -> string!
+Aibou.RHI.Shaders.Graph.GraphEmitterBase.Surface(System.Text.StringBuilder! sb, Aibou.RHI.Shaders.Graph.ShaderGraph! graph, in Aibou.RHI.Shaders.Graph.ShaderNode node, string?[]! names) -> void
+Aibou.RHI.Shaders.Graph.GraphEmitterBase.Texture(System.Text.StringBuilder! sb, in Aibou.RHI.Shaders.Graph.ShaderNode node, Aibou.RHI.Materials.MaterialTextureSlot slot, string! name, string?[]! names) -> void
+Aibou.RHI.Shaders.Graph.GraphEmitterBase.Value(System.Text.StringBuilder! sb, Aibou.RHI.Shaders.Graph.ShaderGraph! graph, in Aibou.RHI.Shaders.Graph.ShaderNode node, string! name, string?[]! names, bool lighting) -> void
+Aibou.RHI.Shaders.Graph.IShaderGraphEmitter
+Aibou.RHI.Shaders.Graph.IShaderGraphEmitter.Begin(System.Text.StringBuilder! sb, Aibou.RHI.Shaders.Graph.ShaderGraph! graph, bool retro) -> void
+Aibou.RHI.Shaders.Graph.IShaderGraphEmitter.BeginLighting(System.Text.StringBuilder! sb) -> void
+Aibou.RHI.Shaders.Graph.IShaderGraphEmitter.EndLighting(System.Text.StringBuilder! sb) -> void
+Aibou.RHI.Shaders.Graph.IShaderGraphEmitter.EndSurface(System.Text.StringBuilder! sb) -> void
+Aibou.RHI.Shaders.Graph.IShaderGraphEmitter.Language.get -> Aibou.RHI.Shaders.Graph.ShaderTargetLanguage
+Aibou.RHI.Shaders.Graph.IShaderGraphEmitter.Lighting(System.Text.StringBuilder! sb, in Aibou.RHI.Shaders.Graph.ShaderNode node, string?[]! names) -> void
+Aibou.RHI.Shaders.Graph.IShaderGraphEmitter.Literal(Aibou.RHI.Shaders.Graph.ShaderValueType type, System.Numerics.Vector4 value) -> string!
+Aibou.RHI.Shaders.Graph.IShaderGraphEmitter.Surface(System.Text.StringBuilder! sb, Aibou.RHI.Shaders.Graph.ShaderGraph! graph, in Aibou.RHI.Shaders.Graph.ShaderNode node, string?[]! names) -> void
+Aibou.RHI.Shaders.Graph.IShaderGraphEmitter.Texture(System.Text.StringBuilder! sb, in Aibou.RHI.Shaders.Graph.ShaderNode node, Aibou.RHI.Materials.MaterialTextureSlot slot, string! name, string?[]! names) -> void
+Aibou.RHI.Shaders.Graph.IShaderGraphEmitter.Value(System.Text.StringBuilder! sb, Aibou.RHI.Shaders.Graph.ShaderGraph! graph, in Aibou.RHI.Shaders.Graph.ShaderNode node, string! name, string?[]! names, bool lighting) -> void
+Aibou.RHI.Shaders.Graph.ShaderGraph
+Aibou.RHI.Shaders.Graph.ShaderGraph.ContentHash.get -> ulong
+Aibou.RHI.Shaders.Graph.ShaderGraph.HasCustomLighting.get -> bool
+Aibou.RHI.Shaders.Graph.ShaderGraph.LightingOutput.get -> Aibou.RHI.Shaders.Graph.ShaderNodeId
+Aibou.RHI.Shaders.Graph.ShaderGraph.Name.get -> string!
+Aibou.RHI.Shaders.Graph.ShaderGraph.Nodes.get -> System.Collections.Immutable.ImmutableArray<Aibou.RHI.Shaders.Graph.ShaderNode>
+Aibou.RHI.Shaders.Graph.ShaderGraph.Output.get -> Aibou.RHI.Shaders.Graph.ShaderNodeId
+Aibou.RHI.Shaders.Graph.ShaderGraph.Parameters.get -> System.Collections.Immutable.ImmutableArray<Aibou.RHI.Shaders.Graph.ShaderGraphParameter!>
+Aibou.RHI.Shaders.Graph.ShaderGraph.this[Aibou.RHI.Shaders.Graph.ShaderNodeId id].get -> Aibou.RHI.Shaders.Graph.ShaderNode
+Aibou.RHI.Shaders.Graph.ShaderGraph.TryGetParameter(string! name, out Aibou.RHI.Shaders.Graph.ShaderGraphParameter? parameter) -> bool
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Abs<T>(Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.AffineUv0() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.AmbientIrradiance() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Build() -> Aibou.RHI.Shaders.Graph.ShaderGraph!
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Clamp<T>(Aibou.RHI.Shaders.Graph.Expr<T> x, Aibou.RHI.Shaders.Graph.Expr<float> min, Aibou.RHI.Shaders.Graph.Expr<float> max) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Clamp<T>(Aibou.RHI.Shaders.Graph.Expr<T> x, Aibou.RHI.Shaders.Graph.Expr<T> min, Aibou.RHI.Shaders.Graph.Expr<T> max) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Constant<T>(T value) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Cos<T>(Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Cross(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> a, Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> b) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.CustomLighting(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> directColor, Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> indirectColor) -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Dot<T>(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<T> b) -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Fbm3D(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> position, int octaves = 4) -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Float2(Aibou.RHI.Shaders.Graph.Expr<float> x, Aibou.RHI.Shaders.Graph.Expr<float> y) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Float3(Aibou.RHI.Shaders.Graph.Expr<float> x, Aibou.RHI.Shaders.Graph.Expr<float> y, Aibou.RHI.Shaders.Graph.Expr<float> z) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Float3(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2> xy, Aibou.RHI.Shaders.Graph.Expr<float> z) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Float4(Aibou.RHI.Shaders.Graph.Expr<float> x, Aibou.RHI.Shaders.Graph.Expr<float> y, Aibou.RHI.Shaders.Graph.Expr<float> z, Aibou.RHI.Shaders.Graph.Expr<float> w) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Float4(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> xyz, Aibou.RHI.Shaders.Graph.Expr<float> w) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Floor<T>(Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Frac<T>(Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.FragmentDepth() -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Fresnel(Aibou.RHI.Shaders.Graph.Expr<float> power) -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Fresnel(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> normal, Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> viewDir, Aibou.RHI.Shaders.Graph.Expr<float> power) -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Length<T>(Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Lerp<T>(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<T> b, Aibou.RHI.Shaders.Graph.Expr<float> t) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Lerp<T>(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<T> b, Aibou.RHI.Shaders.Graph.Expr<T> t) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.LightColor() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.LightDir() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.LocalLightsPbr() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.LocalLightsToon() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.MaterialBaseColor() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.MaterialEmissive() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.MaterialMetallic() -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.MaterialNormalScale() -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.MaterialOcclusion() -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.MaterialRimColor() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.MaterialRoughness() -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.MaterialScalar(Aibou.RHI.Shaders.Graph.ShaderMaterialInput input) -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.MaterialShadeColor() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Max<T>(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<float> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Max<T>(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<T> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Min<T>(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<float> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Min<T>(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<T> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Name.get -> string!
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.NodeCount.get -> int
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Noise3D(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> position) -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Normalize<T>(Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.NormalMap(string! textureName, Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2> uv, Aibou.RHI.Shaders.Graph.Expr<float> strength) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.OneMinus<T>(Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Param(string! name, Aibou.Core.Math.Color4 defaultValue) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Param(string! name, float defaultValue) -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Param(string! name, System.Numerics.Vector2 defaultValue) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Param(string! name, System.Numerics.Vector3 defaultValue) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Param(string! name, System.Numerics.Vector4 defaultValue) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Pow<T>(Aibou.RHI.Shaders.Graph.Expr<T> x, Aibou.RHI.Shaders.Graph.Expr<float> exponent) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Pow<T>(Aibou.RHI.Shaders.Graph.Expr<T> x, Aibou.RHI.Shaders.Graph.Expr<T> exponent) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Reflect(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> incident, Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> normal) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Refract(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> incident, Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> normal, Aibou.RHI.Shaders.Graph.Expr<float> eta) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Sample(Aibou.RHI.Shaders.Graph.Expr<Aibou.RHI.Shaders.Graph.ShaderTexture2D> texture, Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2> uv) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Sample(string! textureName, Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2> uv) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.SampleSceneDepth(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2> uv) -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.SampleThreePoint(Aibou.RHI.Shaders.Graph.Expr<Aibou.RHI.Shaders.Graph.ShaderTexture2D> texture, Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2> uv, Aibou.RHI.RHIAddressMode addressMode = Aibou.RHI.RHIAddressMode.Wrap) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.SampleThreePoint(string! textureName, Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2> uv, Aibou.RHI.RHIAddressMode addressMode = Aibou.RHI.RHIAddressMode.Wrap) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Saturate<T>(Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.SceneDepth() -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.ScreenUv() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.ShaderGraphBuilder(string! name) -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.ShadowFactor() -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Sin<T>(Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Smoothstep<T>(Aibou.RHI.Shaders.Graph.Expr<float> edge0, Aibou.RHI.Shaders.Graph.Expr<float> edge1, Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Smoothstep<T>(Aibou.RHI.Shaders.Graph.Expr<T> edge0, Aibou.RHI.Shaders.Graph.Expr<T> edge1, Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Sqrt<T>(Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Step<T>(Aibou.RHI.Shaders.Graph.Expr<float> edge, Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Step<T>(Aibou.RHI.Shaders.Graph.Expr<T> edge, Aibou.RHI.Shaders.Graph.Expr<T> x) -> Aibou.RHI.Shaders.Graph.Expr<T>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Surface(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> albedo = default(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>), Aibou.RHI.Shaders.Graph.Expr<float> alpha = default(Aibou.RHI.Shaders.Graph.Expr<float>), Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> normal = default(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>), Aibou.RHI.Shaders.Graph.Expr<float> metallic = default(Aibou.RHI.Shaders.Graph.Expr<float>), Aibou.RHI.Shaders.Graph.Expr<float> roughness = default(Aibou.RHI.Shaders.Graph.Expr<float>), Aibou.RHI.Shaders.Graph.Expr<float> occlusion = default(Aibou.RHI.Shaders.Graph.Expr<float>), Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> emissive = default(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>), Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> shadeColor = default(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>), Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> rimColor = default(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>)) -> Aibou.RHI.Shaders.Graph.ShaderNodeId
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.SurfaceBaseColor() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.SurfaceEmissive() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.SurfaceMetallic() -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.SurfaceNormal() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.SurfaceOcclusion() -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.SurfaceRimColor() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.SurfaceRoughness() -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.SurfaceShadeColor() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Swizzle<TIn, TOut>(Aibou.RHI.Shaders.Graph.Expr<TIn> value, string! mask) -> Aibou.RHI.Shaders.Graph.Expr<TOut>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Texture(string! name) -> Aibou.RHI.Shaders.Graph.Expr<Aibou.RHI.Shaders.Graph.ShaderTexture2D>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.ThinFilm(Aibou.RHI.Shaders.Graph.Expr<float> thickness, Aibou.RHI.Shaders.Graph.Expr<float> cosTheta) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Time() -> Aibou.RHI.Shaders.Graph.Expr<float>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Uv0() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Uv1() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.VertexColor() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector4>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.ViewDir() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.WorldNormal() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.WorldPos() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphCompilation
+Aibou.RHI.Shaders.Graph.ShaderGraphCompilation.Graph.get -> Aibou.RHI.Shaders.Graph.ShaderGraph!
+Aibou.RHI.Shaders.Graph.ShaderGraphCompilation.Hlsl.get -> string!
+Aibou.RHI.Shaders.Graph.ShaderGraphCompilation.LiveNodes.get -> System.Collections.Immutable.ImmutableArray<Aibou.RHI.Shaders.Graph.ShaderNodeId>
+Aibou.RHI.Shaders.Graph.ShaderGraphCompilation.Wgsl.get -> string!
+Aibou.RHI.Shaders.Graph.ShaderGraphCompiler
+Aibou.RHI.Shaders.Graph.ShaderGraphException
+Aibou.RHI.Shaders.Graph.ShaderGraphException.Node.get -> Aibou.RHI.Shaders.Graph.ShaderNodeId
+Aibou.RHI.Shaders.Graph.ShaderGraphException.ShaderGraphException() -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphException.ShaderGraphException(Aibou.RHI.Shaders.Graph.ShaderNodeId node, string! message) -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphException.ShaderGraphException(string! message) -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphException.ShaderGraphException(string! message, System.Exception! innerException) -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphParameter
+Aibou.RHI.Shaders.Graph.ShaderGraphParameter.CustomOffset.get -> int
+Aibou.RHI.Shaders.Graph.ShaderGraphParameter.DefaultValue.get -> System.Numerics.Vector4
+Aibou.RHI.Shaders.Graph.ShaderGraphParameter.IsTexture.get -> bool
+Aibou.RHI.Shaders.Graph.ShaderGraphParameter.Name.get -> string!
+Aibou.RHI.Shaders.Graph.ShaderGraphParameter.ShaderGraphParameter(string! name, Aibou.RHI.Shaders.Graph.ShaderValueType valueType, System.Numerics.Vector4 defaultValue, int customOffset, Aibou.RHI.Materials.MaterialTextureSlot? textureSlot) -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphParameter.TextureSlot.get -> Aibou.RHI.Materials.MaterialTextureSlot?
+Aibou.RHI.Shaders.Graph.ShaderGraphParameter.ValueType.get -> Aibou.RHI.Shaders.Graph.ShaderValueType
+Aibou.RHI.Shaders.Graph.ShaderLightingInput
+Aibou.RHI.Shaders.Graph.ShaderLightingInput.AmbientIrradiance = 3 -> Aibou.RHI.Shaders.Graph.ShaderLightingInput
+Aibou.RHI.Shaders.Graph.ShaderLightingInput.LightColor = 1 -> Aibou.RHI.Shaders.Graph.ShaderLightingInput
+Aibou.RHI.Shaders.Graph.ShaderLightingInput.LightDir = 0 -> Aibou.RHI.Shaders.Graph.ShaderLightingInput
+Aibou.RHI.Shaders.Graph.ShaderLightingInput.ShadowFactor = 2 -> Aibou.RHI.Shaders.Graph.ShaderLightingInput
+Aibou.RHI.Shaders.Graph.ShaderLightingInput.SurfaceBaseColor = 4 -> Aibou.RHI.Shaders.Graph.ShaderLightingInput
+Aibou.RHI.Shaders.Graph.ShaderLightingInput.SurfaceEmissive = 11 -> Aibou.RHI.Shaders.Graph.ShaderLightingInput
+Aibou.RHI.Shaders.Graph.ShaderLightingInput.SurfaceMetallic = 8 -> Aibou.RHI.Shaders.Graph.ShaderLightingInput
+Aibou.RHI.Shaders.Graph.ShaderLightingInput.SurfaceNormal = 6 -> Aibou.RHI.Shaders.Graph.ShaderLightingInput
+Aibou.RHI.Shaders.Graph.ShaderLightingInput.SurfaceOcclusion = 9 -> Aibou.RHI.Shaders.Graph.ShaderLightingInput
+Aibou.RHI.Shaders.Graph.ShaderLightingInput.SurfaceRimColor = 10 -> Aibou.RHI.Shaders.Graph.ShaderLightingInput
+Aibou.RHI.Shaders.Graph.ShaderLightingInput.SurfaceRoughness = 7 -> Aibou.RHI.Shaders.Graph.ShaderLightingInput
+Aibou.RHI.Shaders.Graph.ShaderLightingInput.SurfaceShadeColor = 5 -> Aibou.RHI.Shaders.Graph.ShaderLightingInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput.AlphaCutoff = 2 -> Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput.BaseColor = 0 -> Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput.Emissive = 1 -> Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput.Metallic = 3 -> Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput.NormalScale = 5 -> Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput.Occlusion = 6 -> Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput.OutlineWidth = 12 -> Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput.RimColor = 8 -> Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput.RimPower = 11 -> Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput.Roughness = 4 -> Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput.ShadeColor = 7 -> Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput.ShadeShift = 9 -> Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderMaterialInput.Toony = 10 -> Aibou.RHI.Shaders.Graph.ShaderMaterialInput
+Aibou.RHI.Shaders.Graph.ShaderNode
+Aibou.RHI.Shaders.Graph.ShaderNode.Id.get -> Aibou.RHI.Shaders.Graph.ShaderNodeId
+Aibou.RHI.Shaders.Graph.ShaderNode.InlineConstant.get -> System.Numerics.Vector4
+Aibou.RHI.Shaders.Graph.ShaderNode.Inputs.get -> System.Collections.Immutable.ImmutableArray<Aibou.RHI.Shaders.Graph.ShaderPort>
+Aibou.RHI.Shaders.Graph.ShaderNode.Kind.get -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNode.Output.get -> Aibou.RHI.Shaders.Graph.ShaderPort
+Aibou.RHI.Shaders.Graph.ShaderNode.ParameterName.get -> string?
+Aibou.RHI.Shaders.Graph.ShaderNode.Payload.get -> uint
+Aibou.RHI.Shaders.Graph.ShaderNode.ShaderNode() -> void
+Aibou.RHI.Shaders.Graph.ShaderNode.ShaderNode(Aibou.RHI.Shaders.Graph.ShaderNodeId id, Aibou.RHI.Shaders.Graph.ShaderNodeKind kind, Aibou.RHI.Shaders.Graph.ShaderValueType valueType, System.Collections.Immutable.ImmutableArray<Aibou.RHI.Shaders.Graph.ShaderPort> inputs = default(System.Collections.Immutable.ImmutableArray<Aibou.RHI.Shaders.Graph.ShaderPort>), System.Numerics.Vector4 inlineConstant = default(System.Numerics.Vector4), string? parameterName = null, uint payload = 0) -> void
+Aibou.RHI.Shaders.Graph.ShaderNode.ValueType.get -> Aibou.RHI.Shaders.Graph.ShaderValueType
+Aibou.RHI.Shaders.Graph.ShaderNodeId
+Aibou.RHI.Shaders.Graph.ShaderNodeId.IsValid.get -> bool
+Aibou.RHI.Shaders.Graph.ShaderNodeId.ShaderNodeId() -> void
+Aibou.RHI.Shaders.Graph.ShaderNodeId.ShaderNodeId(int Value) -> void
+Aibou.RHI.Shaders.Graph.ShaderNodeId.Value.get -> int
+Aibou.RHI.Shaders.Graph.ShaderNodeId.Value.init -> void
+Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Abs = 18 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Add = 4 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.AffineUv0 = 51 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Clamp = 11 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Constant = 0 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Construct = 36 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Cos = 17 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Cross = 25 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Div = 7 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Dot = 24 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Fbm3D = 33 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Floor = 19 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Frac = 20 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.FragmentDepth = 48 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Fresnel = 30 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Length = 29 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Lerp = 10 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.LightingInput = 44 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.LocalLightsPbr = 49 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.LocalLightsToon = 50 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.MaterialInput = 2 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Max = 9 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Min = 8 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Mul = 6 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Negate = 21 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Noise3D = 32 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Normalize = 26 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.NormalMap = 34 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.OneMinus = 22 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.OutputLighting = 45 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.OutputSurface = 43 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Parameter = 1 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Pow = 15 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Reflect = 27 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Refract = 28 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.SampleSceneDepth = 53 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.SampleTexture = 3 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.SampleThreePoint = 52 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Saturate = 12 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.ScreenUv = 47 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Sin = 16 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Smoothstep = 14 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Sqrt = 23 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Step = 13 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Sub = 5 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Swizzle = 35 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.ThinFilm = 31 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Time = 37 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Uv0 = 41 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Uv1 = 46 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.VertexColor = 42 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.ViewDir = 40 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.WorldNormal = 39 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.WorldPos = 38 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderPort
+Aibou.RHI.Shaders.Graph.ShaderPort.IsConnected.get -> bool
+Aibou.RHI.Shaders.Graph.ShaderPort.Node.get -> Aibou.RHI.Shaders.Graph.ShaderNodeId
+Aibou.RHI.Shaders.Graph.ShaderPort.Node.init -> void
+Aibou.RHI.Shaders.Graph.ShaderPort.OutputSlot.get -> byte
+Aibou.RHI.Shaders.Graph.ShaderPort.OutputSlot.init -> void
+Aibou.RHI.Shaders.Graph.ShaderPort.ShaderPort() -> void
+Aibou.RHI.Shaders.Graph.ShaderPort.ShaderPort(Aibou.RHI.Shaders.Graph.ShaderNodeId Node, byte OutputSlot = 0) -> void
+Aibou.RHI.Shaders.Graph.ShaderSurfaceField
+Aibou.RHI.Shaders.Graph.ShaderSurfaceField.Alpha = 1 -> Aibou.RHI.Shaders.Graph.ShaderSurfaceField
+Aibou.RHI.Shaders.Graph.ShaderSurfaceField.BaseColor = 0 -> Aibou.RHI.Shaders.Graph.ShaderSurfaceField
+Aibou.RHI.Shaders.Graph.ShaderSurfaceField.Emissive = 6 -> Aibou.RHI.Shaders.Graph.ShaderSurfaceField
+Aibou.RHI.Shaders.Graph.ShaderSurfaceField.Metallic = 3 -> Aibou.RHI.Shaders.Graph.ShaderSurfaceField
+Aibou.RHI.Shaders.Graph.ShaderSurfaceField.Normal = 2 -> Aibou.RHI.Shaders.Graph.ShaderSurfaceField
+Aibou.RHI.Shaders.Graph.ShaderSurfaceField.Occlusion = 5 -> Aibou.RHI.Shaders.Graph.ShaderSurfaceField
+Aibou.RHI.Shaders.Graph.ShaderSurfaceField.RimColor = 8 -> Aibou.RHI.Shaders.Graph.ShaderSurfaceField
+Aibou.RHI.Shaders.Graph.ShaderSurfaceField.Roughness = 4 -> Aibou.RHI.Shaders.Graph.ShaderSurfaceField
+Aibou.RHI.Shaders.Graph.ShaderSurfaceField.ShadeColor = 7 -> Aibou.RHI.Shaders.Graph.ShaderSurfaceField
+Aibou.RHI.Shaders.Graph.ShaderTargetLanguage
+Aibou.RHI.Shaders.Graph.ShaderTargetLanguage.Hlsl = 0 -> Aibou.RHI.Shaders.Graph.ShaderTargetLanguage
+Aibou.RHI.Shaders.Graph.ShaderTargetLanguage.Wgsl = 1 -> Aibou.RHI.Shaders.Graph.ShaderTargetLanguage
+Aibou.RHI.Shaders.Graph.ShaderTexture2D
+Aibou.RHI.Shaders.Graph.ShaderTexture2D.ShaderTexture2D() -> void
+Aibou.RHI.Shaders.Graph.ShaderValueType
+Aibou.RHI.Shaders.Graph.ShaderValueType.Float = 1 -> Aibou.RHI.Shaders.Graph.ShaderValueType
+Aibou.RHI.Shaders.Graph.ShaderValueType.Float2 = 2 -> Aibou.RHI.Shaders.Graph.ShaderValueType
+Aibou.RHI.Shaders.Graph.ShaderValueType.Float3 = 3 -> Aibou.RHI.Shaders.Graph.ShaderValueType
+Aibou.RHI.Shaders.Graph.ShaderValueType.Float4 = 4 -> Aibou.RHI.Shaders.Graph.ShaderValueType
+Aibou.RHI.Shaders.Graph.ShaderValueType.Sampler = 6 -> Aibou.RHI.Shaders.Graph.ShaderValueType
+Aibou.RHI.Shaders.Graph.ShaderValueType.Texture2D = 5 -> Aibou.RHI.Shaders.Graph.ShaderValueType
+Aibou.RHI.Shaders.Graph.ShaderValueType.Void = 0 -> Aibou.RHI.Shaders.Graph.ShaderValueType
+Aibou.RHI.ShaderStage
+Aibou.RHI.ShaderStage.Amplification = 4 -> Aibou.RHI.ShaderStage
+Aibou.RHI.ShaderStage.Compute = 2 -> Aibou.RHI.ShaderStage
+Aibou.RHI.ShaderStage.Mesh = 3 -> Aibou.RHI.ShaderStage
+Aibou.RHI.ShaderStage.Pixel = 1 -> Aibou.RHI.ShaderStage
+Aibou.RHI.ShaderStage.Vertex = 0 -> Aibou.RHI.ShaderStage
+const Aibou.RHI.Shaders.Graph.ShaderGraph.MaxCustomScalars = 16 -> int
+const Aibou.RHI.Shaders.Graph.ShaderGraph.SurfaceFieldCount = 9 -> int
+override Aibou.RHI.Shaders.Graph.Expr<T>.Equals(object? obj) -> bool
+override Aibou.RHI.Shaders.Graph.Expr<T>.GetHashCode() -> int
+override Aibou.RHI.Shaders.Graph.Expr<T>.ToString() -> string!
+override Aibou.RHI.Shaders.Graph.ShaderNode.ToString() -> string!
+override Aibou.RHI.Shaders.Graph.ShaderNodeId.ToString() -> string!
+override Aibou.RHI.Shaders.Graph.ShaderPort.ToString() -> string!
+readonly Aibou.RHI.RHIResourceBarrier.After -> Aibou.RHI.RHIResourceState
+readonly Aibou.RHI.RHIResourceBarrier.Before -> Aibou.RHI.RHIResourceState
+readonly Aibou.RHI.RHIResourceBarrier.Buffer -> Aibou.RHI.RHIBufferHandle
+readonly Aibou.RHI.RHIResourceBarrier.Texture -> Aibou.RHI.RHITextureHandle
+static Aibou.RHI.BindlessDescriptorIndex.Invalid.get -> Aibou.RHI.BindlessDescriptorIndex
+static Aibou.RHI.RHIAccelerationStructureHandle.Invalid.get -> Aibou.RHI.RHIAccelerationStructureHandle
+static Aibou.RHI.RHIBlendDesc.Additive.get -> Aibou.RHI.RHIBlendDesc
+static Aibou.RHI.RHIBlendDesc.AlphaBlend.get -> Aibou.RHI.RHIBlendDesc
+static Aibou.RHI.RHIBlendDesc.ConstantAlpha.get -> Aibou.RHI.RHIBlendDesc
+static Aibou.RHI.RHIBlendDesc.FromMode(Aibou.RHI.RHIBlendMode mode, bool colorWriteEnabled = true) -> Aibou.RHI.RHIBlendDesc
+static Aibou.RHI.RHIBlendDesc.Multiply.get -> Aibou.RHI.RHIBlendDesc
+static Aibou.RHI.RHIBlendDesc.Opaque.get -> Aibou.RHI.RHIBlendDesc
+static Aibou.RHI.RHIBlendDesc.PremultipliedAlpha.get -> Aibou.RHI.RHIBlendDesc
+static Aibou.RHI.RHIBlendDesc.RevSubtract.get -> Aibou.RHI.RHIBlendDesc
+static Aibou.RHI.RHIBlendDesc.Subtract.get -> Aibou.RHI.RHIBlendDesc
+static Aibou.RHI.RHIBufferHandle.Invalid.get -> Aibou.RHI.RHIBufferHandle
+static Aibou.RHI.RHIFenceHandle.Invalid.get -> Aibou.RHI.RHIFenceHandle
+static Aibou.RHI.RHIPipelineHandle.Invalid.get -> Aibou.RHI.RHIPipelineHandle
+static Aibou.RHI.RHIResourceBarrier.Transition(Aibou.RHI.RHIBufferHandle buffer, Aibou.RHI.RHIResourceState before, Aibou.RHI.RHIResourceState after) -> Aibou.RHI.RHIResourceBarrier
+static Aibou.RHI.RHIResourceBarrier.Transition(Aibou.RHI.RHITextureHandle texture, Aibou.RHI.RHIResourceState before, Aibou.RHI.RHIResourceState after) -> Aibou.RHI.RHIResourceBarrier
+static Aibou.RHI.RHISamplerHandle.Invalid.get -> Aibou.RHI.RHISamplerHandle
+static Aibou.RHI.RHIStencilDesc.Disabled.get -> Aibou.RHI.RHIStencilDesc
+static Aibou.RHI.RHITextureHandle.Invalid.get -> Aibou.RHI.RHITextureHandle
+static Aibou.RHI.Shaders.Graph.Expr<T>.implicit operator Aibou.RHI.Shaders.Graph.Expr<T>(T value) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.Expr<T>.operator !=(Aibou.RHI.Shaders.Graph.Expr<T> left, Aibou.RHI.Shaders.Graph.Expr<T> right) -> bool
+static Aibou.RHI.Shaders.Graph.Expr<T>.operator *(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<T> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.Expr<T>.operator +(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<T> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.Expr<T>.operator -(Aibou.RHI.Shaders.Graph.Expr<T> a) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.Expr<T>.operator -(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<T> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.Expr<T>.operator /(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<T> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.Expr<T>.operator ==(Aibou.RHI.Shaders.Graph.Expr<T> left, Aibou.RHI.Shaders.Graph.Expr<T> right) -> bool
+static Aibou.RHI.Shaders.Graph.Expr<T>.ValueType.get -> Aibou.RHI.Shaders.Graph.ShaderValueType
+static Aibou.RHI.Shaders.Graph.ExprExtensions.extension<T>(Aibou.RHI.Shaders.Graph.Expr<T>).operator *(Aibou.RHI.Shaders.Graph.Expr<float> a, Aibou.RHI.Shaders.Graph.Expr<T> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.ExprExtensions.extension<T>(Aibou.RHI.Shaders.Graph.Expr<T>).operator *(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<float> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.ExprExtensions.extension<T>(Aibou.RHI.Shaders.Graph.Expr<T>).operator +(Aibou.RHI.Shaders.Graph.Expr<float> a, Aibou.RHI.Shaders.Graph.Expr<T> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.ExprExtensions.extension<T>(Aibou.RHI.Shaders.Graph.Expr<T>).operator +(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<float> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.ExprExtensions.extension<T>(Aibou.RHI.Shaders.Graph.Expr<T>).operator -(Aibou.RHI.Shaders.Graph.Expr<float> a, Aibou.RHI.Shaders.Graph.Expr<T> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.ExprExtensions.extension<T>(Aibou.RHI.Shaders.Graph.Expr<T>).operator -(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<float> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.ExprExtensions.extension<T>(Aibou.RHI.Shaders.Graph.Expr<T>).operator /(Aibou.RHI.Shaders.Graph.Expr<float> a, Aibou.RHI.Shaders.Graph.Expr<T> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.ExprExtensions.extension<T>(Aibou.RHI.Shaders.Graph.Expr<T>).operator /(Aibou.RHI.Shaders.Graph.Expr<T> a, Aibou.RHI.Shaders.Graph.Expr<float> b) -> Aibou.RHI.Shaders.Graph.Expr<T>
+static Aibou.RHI.Shaders.Graph.GraphEmitterBase.AppendDeclaration(System.Text.StringBuilder! sb, string! name, Aibou.RHI.Shaders.Graph.ShaderValueType type, Aibou.RHI.Shaders.Graph.ShaderTargetLanguage lang, bool isMutable) -> System.Text.StringBuilder!
+static Aibou.RHI.Shaders.Graph.GraphEmitterBase.SanitizeComment(string! text) -> string!
+static Aibou.RHI.Shaders.Graph.ShaderGraph.Create(string! name, System.ReadOnlySpan<Aibou.RHI.Shaders.Graph.ShaderNode> nodes) -> Aibou.RHI.Shaders.Graph.ShaderGraph!
+static Aibou.RHI.Shaders.Graph.ShaderGraphCompiler.BuildPostProcessPassSources(Aibou.RHI.Shaders.Graph.ShaderGraphCompilation! compilation) -> (string! Hlsl, string! Wgsl)
+static Aibou.RHI.Shaders.Graph.ShaderGraphCompiler.Compile(Aibou.RHI.Shaders.Graph.ShaderGraph! graph, params Aibou.RHI.Shaders.Graph.IShaderGraphEmitter![]! emitters) -> Aibou.RHI.Shaders.Graph.ShaderGraphCompilation!
+static Aibou.RHI.Shaders.Graph.ShaderNode.EncodeSwizzle(System.ReadOnlySpan<byte> components) -> uint
+static Aibou.RHI.Shaders.Graph.ShaderNode.GetSwizzleComponent(uint payload, int position) -> int
+static Aibou.RHI.Shaders.Graph.ShaderNode.GetSwizzleLength(uint payload) -> int
+static Aibou.RHI.Shaders.Graph.ShaderNodeId.None.get -> Aibou.RHI.Shaders.Graph.ShaderNodeId
+static Aibou.RHI.Shaders.Graph.ShaderPort.None.get -> Aibou.RHI.Shaders.Graph.ShaderPort
+Aibou.RHI.Shaders.Graph.MaterialDomain
+Aibou.RHI.Shaders.Graph.MaterialDomain.Canvas = 4 -> Aibou.RHI.Shaders.Graph.MaterialDomain
+Aibou.RHI.Shaders.Graph.MaterialDomain.Decal = 2 -> Aibou.RHI.Shaders.Graph.MaterialDomain
+Aibou.RHI.Shaders.Graph.MaterialDomain.Particle = 5 -> Aibou.RHI.Shaders.Graph.MaterialDomain
+Aibou.RHI.Shaders.Graph.MaterialDomain.PostProcess = 1 -> Aibou.RHI.Shaders.Graph.MaterialDomain
+Aibou.RHI.Shaders.Graph.MaterialDomain.Surface = 0 -> Aibou.RHI.Shaders.Graph.MaterialDomain
+Aibou.RHI.Shaders.Graph.MaterialDomain.Volume = 3 -> Aibou.RHI.Shaders.Graph.MaterialDomain
+Aibou.RHI.Shaders.Graph.ShaderGraph.Domain.get -> Aibou.RHI.Shaders.Graph.MaterialDomain
+static Aibou.RHI.Shaders.Graph.ShaderGraph.Create(string! name, System.ReadOnlySpan<Aibou.RHI.Shaders.Graph.ShaderNode> nodes, Aibou.RHI.Shaders.Graph.MaterialDomain domain) -> Aibou.RHI.Shaders.Graph.ShaderGraph!
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Domain.get -> Aibou.RHI.Shaders.Graph.MaterialDomain
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.OutputColor(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> color) -> Aibou.RHI.Shaders.Graph.ShaderNodeId
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Saturation(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> color, Aibou.RHI.Shaders.Graph.Expr<float> amount) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.Contrast(Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3> color, Aibou.RHI.Shaders.Graph.Expr<float> amount) -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.SceneColor() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector3>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.ScreenResolution() -> Aibou.RHI.Shaders.Graph.Expr<System.Numerics.Vector2>
+Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.ShaderGraphBuilder(string! name, Aibou.RHI.Shaders.Graph.MaterialDomain domain) -> void
+Aibou.RHI.Shaders.Graph.GraphEmitterBase.EndPostProcess(System.Text.StringBuilder! sb) -> void
+Aibou.RHI.Shaders.Graph.GraphEmitterBase.OutputColor(System.Text.StringBuilder! sb, in Aibou.RHI.Shaders.Graph.ShaderNode node, string?[]! names) -> void
+Aibou.RHI.Shaders.Graph.IShaderGraphEmitter.EndPostProcess(System.Text.StringBuilder! sb) -> void
+Aibou.RHI.Shaders.Graph.IShaderGraphEmitter.OutputColor(System.Text.StringBuilder! sb, in Aibou.RHI.Shaders.Graph.ShaderNode node, string?[]! names) -> void
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.SceneColor = 54 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.SceneDepth = 55 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.ScreenResolution = 56 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Saturation = 57 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.Contrast = 58 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.Shaders.Graph.ShaderNodeKind.OutputColor = 59 -> Aibou.RHI.Shaders.Graph.ShaderNodeKind
+Aibou.RHI.RHIShaderLanguage
+Aibou.RHI.RHIShaderLanguage.Hlsl = 0 -> Aibou.RHI.RHIShaderLanguage
+Aibou.RHI.RHIShaderLanguage.Wgsl = 1 -> Aibou.RHI.RHIShaderLanguage
+Aibou.RHI.RHIShaderTarget
+Aibou.RHI.RHIShaderTarget.RHIShaderTarget() -> void
+Aibou.RHI.RHIShaderTarget.RHIShaderTarget(Aibou.RHI.RHIShaderLanguage language, string! profile) -> void
+Aibou.RHI.RHIShaderTarget.Language.get -> Aibou.RHI.RHIShaderLanguage
+Aibou.RHI.RHIShaderTarget.Profile.get -> string!
+Aibou.RHI.RHIShaderTarget.IsHlsl.get -> bool
+Aibou.RHI.RHIShaderTarget.IsWgsl.get -> bool
+static Aibou.RHI.RHIShaderTarget.Hlsl6_6.get -> Aibou.RHI.RHIShaderTarget
+static Aibou.RHI.RHIShaderTarget.Wgsl.get -> Aibou.RHI.RHIShaderTarget
+Aibou.RHI.ShaderCompileRequest.ProgramKey.get -> Aibou.RHI.ShaderProgramKey?
+Aibou.RHI.ShaderCompileRequest.ProgramKey.init -> void
+Aibou.RHI.ShaderCompileRequest.ShaderCompileRequest(string! Name, string! Source, string! EntryPoint, Aibou.RHI.ShaderStage Stage, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Defines = null, string! TargetProfile = "6_0", Aibou.RHI.ShaderProgramKey? ProgramKey = null) -> void
+Aibou.RHI.ShaderProgramKey
+Aibou.RHI.ShaderProgramKey.DependencyFingerprint.get -> string!
+Aibou.RHI.ShaderProgramKey.Equals(Aibou.RHI.ShaderProgramKey? other) -> bool
+Aibou.RHI.ShaderProgramKey.Identity.get -> string!
+Aibou.RHI.ShaderProgramKey.LayoutFingerprint.get -> string!
+Aibou.RHI.ShaderProgramKey.NormalizedChoices.get -> string!
+Aibou.RHI.ShaderProgramKey.ProgramIdentity.get -> string!
+Aibou.RHI.ShaderProgramKey.SchemaVersion.get -> int
+Aibou.RHI.ShaderProgramKey.ShaderProgramKey(string! programIdentity, string! normalizedChoices, string! target, string! targetProfile, string! layoutFingerprint, int schemaVersion, string! dependencyFingerprint) -> void
+Aibou.RHI.ShaderProgramKey.Target.get -> string!
+Aibou.RHI.ShaderProgramKey.TargetProfile.get -> string!
+Aibou.RHI.ShaderVariantArchive.Resolve(Aibou.RHI.ShaderProgramKey! programKey, Aibou.RHI.ShaderStage stage, string! entryPoint, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? defines, System.Func<Aibou.RHI.ShaderCompileRequest!>! prepare) -> Aibou.RHI.ShaderCompileResult!
+override Aibou.RHI.ShaderProgramKey.Equals(object? obj) -> bool
+override Aibou.RHI.ShaderProgramKey.GetHashCode() -> int
+Aibou.RHI.ShaderCompileRequest.Deconstruct(out string! Name, out string! Source, out string! EntryPoint, out Aibou.RHI.ShaderStage Stage, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Defines, out string! TargetProfile) -> void
+Aibou.RHI.ShaderCompileRequest.ShaderCompileRequest(string! Name, string! Source, string! EntryPoint, Aibou.RHI.ShaderStage Stage, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Defines, string! TargetProfile) -> void
+Aibou.RHI.IRHICommandList.SetShaderBuffer(uint group, uint binding, Aibou.RHI.RHIBindingKind kind, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
+Aibou.RHI.IRHICommandList.SetShaderConstants(uint group, uint binding, System.ReadOnlySpan<uint> values) -> void
+Aibou.RHI.IRHICommandList.SetShaderSampler(uint group, uint binding, Aibou.RHI.RHIBindingSamplerType sampler) -> void
+Aibou.RHI.IRHICommandList.SetShaderTexture(uint group, uint binding, Aibou.RHI.RHITextureHandle texture, bool writable = false) -> void
+Aibou.RHI.RHIBindingKind.StorageTexture2D = 7 -> Aibou.RHI.RHIBindingKind
+Aibou.RHI.RHIBindingVisibility.Amplification = 16 -> Aibou.RHI.RHIBindingVisibility
+Aibou.RHI.RHIBindingVisibility.Mesh = 8 -> Aibou.RHI.RHIBindingVisibility
+Aibou.RHI.RHIComputePipelineDesc.ShaderLayout.get -> Aibou.RHI.RHIShaderLayout?
+Aibou.RHI.RHIComputePipelineDesc.ShaderLayout.init -> void
+Aibou.RHI.RHIGraphicsPipelineDesc.ShaderLayout.get -> Aibou.RHI.RHIShaderLayout?
+Aibou.RHI.RHIGraphicsPipelineDesc.ShaderLayout.init -> void
+Aibou.RHI.RHIMeshPipelineDesc.ShaderLayout.get -> Aibou.RHI.RHIShaderLayout?
+Aibou.RHI.RHIMeshPipelineDesc.ShaderLayout.init -> void
+Aibou.RHI.RHIShaderBinding
+Aibou.RHI.RHIShaderBinding.Binding.get -> uint
+Aibou.RHI.RHIShaderBinding.Binding.init -> void
+Aibou.RHI.RHIShaderBinding.ByteSize.get -> uint
+Aibou.RHI.RHIShaderBinding.ByteSize.init -> void
+Aibou.RHI.RHIShaderBinding.Group.get -> uint
+Aibou.RHI.RHIShaderBinding.Group.init -> void
+Aibou.RHI.RHIShaderBinding.HasDynamicOffset.get -> bool
+Aibou.RHI.RHIShaderBinding.HasDynamicOffset.init -> void
+Aibou.RHI.RHIShaderBinding.Kind.get -> Aibou.RHI.RHIBindingKind
+Aibou.RHI.RHIShaderBinding.Kind.init -> void
+Aibou.RHI.RHIShaderBinding.Register.get -> uint
+Aibou.RHI.RHIShaderBinding.Register.init -> void
+Aibou.RHI.RHIShaderBinding.RHIShaderBinding() -> void
+Aibou.RHI.RHIShaderBinding.SamplerType.get -> Aibou.RHI.RHIBindingSamplerType
+Aibou.RHI.RHIShaderBinding.SamplerType.init -> void
+Aibou.RHI.RHIShaderBinding.SampleType.get -> Aibou.RHI.RHIBindingSampleType
+Aibou.RHI.RHIShaderBinding.SampleType.init -> void
+Aibou.RHI.RHIShaderBinding.Space.get -> uint
+Aibou.RHI.RHIShaderBinding.Space.init -> void
+Aibou.RHI.RHIShaderBinding.Visibility.get -> Aibou.RHI.RHIBindingVisibility
+Aibou.RHI.RHIShaderBinding.Visibility.init -> void
+Aibou.RHI.RHIShaderLayout
+Aibou.RHI.RHIShaderLayout.Bindings.get -> System.Collections.Generic.IReadOnlyList<Aibou.RHI.RHIShaderBinding>!
+Aibou.RHI.RHIShaderLayout.GetBinding(uint group, uint binding) -> Aibou.RHI.RHIShaderBinding
+Aibou.RHI.RHIShaderLayout.RHIShaderLayout(params Aibou.RHI.RHIShaderBinding[]! bindings) -> void
+Aibou.RHI.RHIShaderLayout.ToBindGroupLayout() -> Aibou.RHI.RHIBindGroupLayoutEntry[]!
+Aibou.RHI.RHIShaderBinding.RHIShaderBinding(uint Group, uint Binding, Aibou.RHI.RHIBindingKind Kind, Aibou.RHI.RHIBindingVisibility Visibility, uint Register = 0, uint Space = 0, uint ByteSize = 0, Aibou.RHI.RHIBindingSampleType SampleType = Aibou.RHI.RHIBindingSampleType.None, Aibou.RHI.RHIBindingSamplerType SamplerType = Aibou.RHI.RHIBindingSamplerType.None, bool HasDynamicOffset = false, Aibou.RHI.RHIFormat StorageFormat = Aibou.RHI.RHIFormat.Unknown, bool StorageReadWrite = false) -> void
+Aibou.RHI.RHIShaderBinding.StorageFormat.get -> Aibou.RHI.RHIFormat
+Aibou.RHI.RHIShaderBinding.StorageFormat.init -> void
+Aibou.RHI.RHIShaderBinding.StorageReadWrite.get -> bool
+Aibou.RHI.RHIShaderBinding.StorageReadWrite.init -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphAsset
+Aibou.RHI.Shaders.Graph.ShaderGraphAsset.AssetId.get -> string!
+static Aibou.RHI.Shaders.Graph.ShaderGraphAsset.Create(string! assetId, Aibou.RHI.Shaders.Graph.ShaderGraph! graph, System.Collections.Generic.IEnumerable<Aibou.RHI.Shaders.Graph.ShaderGraphDependency!>? dependencies = null, string? logicalPath = null) -> Aibou.RHI.Shaders.Graph.ShaderGraphAsset!
+Aibou.RHI.Shaders.Graph.ShaderGraphAsset.Dependencies.get -> System.Collections.Immutable.ImmutableArray<Aibou.RHI.Shaders.Graph.ShaderGraphDependency!>
+Aibou.RHI.Shaders.Graph.ShaderGraphAsset.Graph.get -> Aibou.RHI.Shaders.Graph.ShaderGraph!
+Aibou.RHI.Shaders.Graph.ShaderGraphAsset.LogicalPath.get -> string?
+Aibou.RHI.Shaders.Graph.ShaderGraphAsset.Parameters.get -> System.Collections.Immutable.ImmutableArray<Aibou.RHI.Shaders.Graph.ShaderGraphParameter!>
+Aibou.RHI.Shaders.Graph.ShaderGraphAssetCodec
+const Aibou.RHI.Shaders.Graph.ShaderGraphAssetCodec.CurrentSchemaVersion = 1 -> int
+const Aibou.RHI.Shaders.Graph.ShaderGraphAssetCodec.MaxDependencyCount = 256 -> int
+const Aibou.RHI.Shaders.Graph.ShaderGraphAssetCodec.MaxNodeCount = 4096 -> int
+const Aibou.RHI.Shaders.Graph.ShaderGraphAssetCodec.MaxSerializedBytes = 1048576 -> int
+static Aibou.RHI.Shaders.Graph.ShaderGraphAssetCodec.Deserialize(string! json) -> Aibou.RHI.Shaders.Graph.ShaderGraphAsset!
+static Aibou.RHI.Shaders.Graph.ShaderGraphAssetCodec.Serialize(Aibou.RHI.Shaders.Graph.ShaderGraphAsset! asset) -> string!
+static Aibou.RHI.Shaders.Graph.ShaderGraphAssetCodec.TryCreate(string! assetId, Aibou.RHI.Shaders.Graph.ShaderGraph! graph, out Aibou.RHI.Shaders.Graph.ShaderGraphAsset? asset, out Aibou.RHI.Shaders.Graph.ShaderGraphAssetDiagnostic? diagnostic, System.Collections.Generic.IEnumerable<Aibou.RHI.Shaders.Graph.ShaderGraphDependency!>? dependencies = null, string? logicalPath = null) -> bool
+Aibou.RHI.Shaders.Graph.ShaderGraphAssetDiagnostic
+Aibou.RHI.Shaders.Graph.ShaderGraphAssetDiagnostic.Code.get -> string!
+Aibou.RHI.Shaders.Graph.ShaderGraphAssetDiagnostic.IsRuntimeOnly.get -> bool
+Aibou.RHI.Shaders.Graph.ShaderGraphAssetDiagnostic.Message.get -> string!
+Aibou.RHI.Shaders.Graph.ShaderGraphAssetDiagnostic.ShaderGraphAssetDiagnostic(string! code, string! message, bool isRuntimeOnly = false) -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphAssetException
+Aibou.RHI.Shaders.Graph.ShaderGraphAssetException.Code.get -> string!
+Aibou.RHI.Shaders.Graph.ShaderGraphAssetException.ShaderGraphAssetException() -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphAssetException.ShaderGraphAssetException(string! message) -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphAssetException.ShaderGraphAssetException(string! message, System.Exception! innerException) -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphAssetException.ShaderGraphAssetException(string! code, string! message) -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphAssetException.ShaderGraphAssetException(string! code, string! message, System.Exception! innerException) -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphCooker
+static Aibou.RHI.Shaders.Graph.ShaderGraphCooker.Compile(Aibou.RHI.Shaders.Graph.ShaderGraphAsset! asset, params Aibou.RHI.Shaders.Graph.IShaderGraphEmitter![]! emitters) -> Aibou.RHI.Shaders.Graph.ShaderGraphCompilation!
+static Aibou.RHI.Shaders.Graph.ShaderGraphCooker.Compile(string! serializedAsset, params Aibou.RHI.Shaders.Graph.IShaderGraphEmitter![]! emitters) -> Aibou.RHI.Shaders.Graph.ShaderGraphCompilation!
+Aibou.RHI.Shaders.Graph.ShaderGraphDependency
+Aibou.RHI.Shaders.Graph.ShaderGraphDependency.AssetId.get -> string!
+Aibou.RHI.Shaders.Graph.ShaderGraphDependency.LogicalPath.get -> string!
+Aibou.RHI.Shaders.Graph.ShaderGraphDependency.ParameterName.get -> string?
+Aibou.RHI.Shaders.Graph.ShaderGraphDependency.ShaderGraphDependency(string! assetId, string! logicalPath, string? parameterName = null) -> void
+Aibou.RHI.Shaders.Graph.ShaderGraphRuntime
+static Aibou.RHI.Shaders.Graph.ShaderGraphRuntime.Load(string! serializedAsset) -> Aibou.RHI.Shaders.Graph.ShaderGraphAsset!
+static Aibou.RHI.Shaders.Graph.ShaderGraphRuntime.Reconstruct(Aibou.RHI.Shaders.Graph.ShaderGraphAsset! asset) -> Aibou.RHI.Shaders.Graph.ShaderGraph!
+Aibou.RHI.RHIDeviceCapabilityLimits
+static Aibou.RHI.RHIDeviceCapabilityLimits.Baseline.get -> Aibou.RHI.RHIDeviceCapabilityLimits
+Aibou.RHI.RHIDeviceCapabilityLimits.BindlessTier.get -> int
+Aibou.RHI.RHIDeviceCapabilityLimits.BindlessTier.init -> void
+Aibou.RHI.RHIDeviceCapabilityLimits.DedicatedVideoMemoryBytes.get -> ulong
+Aibou.RHI.RHIDeviceCapabilityLimits.DedicatedVideoMemoryBytes.init -> void
+Aibou.RHI.RHIDeviceCapabilityLimits.MaximumDeviceClass.get -> Aibou.RHI.RHIDeviceClass?
+Aibou.RHI.RHIDeviceCapabilityLimits.MaximumDeviceClass.init -> void
+Aibou.RHI.RHIDeviceCapabilityLimits.MaxColorAttachments.get -> int
+Aibou.RHI.RHIDeviceCapabilityLimits.MaxColorAttachments.init -> void
+Aibou.RHI.RHIDeviceCapabilityLimits.MaxTextureSampleCount.get -> uint
+Aibou.RHI.RHIDeviceCapabilityLimits.MaxTextureSampleCount.init -> void
+Aibou.RHI.RHIDeviceCapabilityLimits.MeshShaderTier.get -> int
+Aibou.RHI.RHIDeviceCapabilityLimits.MeshShaderTier.init -> void
+static Aibou.RHI.RHIDeviceCapabilityLimits.Mobile.get -> Aibou.RHI.RHIDeviceCapabilityLimits
+Aibou.RHI.RHIDeviceCapabilityLimits.RayTracingTier.get -> int
+Aibou.RHI.RHIDeviceCapabilityLimits.RayTracingTier.init -> void
+Aibou.RHI.RHIDeviceCapabilityLimits.RHIDeviceCapabilityLimits() -> void
+Aibou.RHI.RHIDeviceCapabilityLimits.ShaderModelMajor.get -> int
+Aibou.RHI.RHIDeviceCapabilityLimits.ShaderModelMajor.init -> void
+Aibou.RHI.RHIDeviceCapabilityLimits.ShaderModelMinor.get -> int
+Aibou.RHI.RHIDeviceCapabilityLimits.ShaderModelMinor.init -> void
+Aibou.RHI.RHIDeviceCapabilityLimits.SupportsIndirectDraw.get -> bool
+Aibou.RHI.RHIDeviceCapabilityLimits.SupportsIndirectDraw.init -> void
+Aibou.RHI.RHIDeviceCapabilityLimits.SupportsOutOfPassTextureClear.get -> bool
+Aibou.RHI.RHIDeviceCapabilityLimits.SupportsOutOfPassTextureClear.init -> void
+Aibou.RHI.RHIDeviceCapabilityLimits.SupportsTextureCompressionBc.get -> bool
+Aibou.RHI.RHIDeviceCapabilityLimits.SupportsTextureCompressionBc.init -> void
+Aibou.RHI.RHIDeviceCapabilityLimits.SupportsWaveOps.get -> bool
+Aibou.RHI.RHIDeviceCapabilityLimits.SupportsWaveOps.init -> void
+Aibou.RHI.RHIDeviceClassification
+Aibou.RHI.RHIDeviceClassification.DeviceClass.get -> Aibou.RHI.RHIDeviceClass
+Aibou.RHI.RHIDeviceClassification.DeviceClass.init -> void
+Aibou.RHI.RHIDeviceClassification.EstimatedMemoryBandwidthBytesPerSecond.get -> ulong
+Aibou.RHI.RHIDeviceClassification.EstimatedMemoryBandwidthBytesPerSecond.init -> void
+Aibou.RHI.RHIDeviceClassification.MemoryEstimateIsHeuristic.get -> bool
+Aibou.RHI.RHIDeviceClassification.MemoryEstimateIsHeuristic.init -> void
+Aibou.RHI.RHIDeviceClassification.RecommendedGpuMemoryBudgetBytes.get -> ulong
+Aibou.RHI.RHIDeviceClassification.RecommendedGpuMemoryBudgetBytes.init -> void
+Aibou.RHI.RHIDeviceClassification.RHIDeviceClassification() -> void
+Aibou.RHI.RHIDeviceClassification.RHIDeviceClassification(Aibou.RHI.RHIDeviceClass DeviceClass, ulong RecommendedGpuMemoryBudgetBytes, ulong EstimatedMemoryBandwidthBytesPerSecond, bool MemoryEstimateIsHeuristic) -> void
+Aibou.RHI.RHIDeviceClass
+Aibou.RHI.RHIDeviceClass.Discrete = 4 -> Aibou.RHI.RHIDeviceClass
+Aibou.RHI.RHIDeviceClass.HighPerformance = 5 -> Aibou.RHI.RHIDeviceClass
+Aibou.RHI.RHIDeviceClass.Integrated = 3 -> Aibou.RHI.RHIDeviceClass
+Aibou.RHI.RHIDeviceClass.Mobile = 2 -> Aibou.RHI.RHIDeviceClass
+Aibou.RHI.RHIDeviceClass.Software = 1 -> Aibou.RHI.RHIDeviceClass
+Aibou.RHI.RHIDeviceClass.Unknown = 0 -> Aibou.RHI.RHIDeviceClass
+static Aibou.RHI.RHIDeviceClassification.From(Aibou.RHI.RHIDeviceCapabilities capabilities) -> Aibou.RHI.RHIDeviceClassification
+Aibou.RHI.RHIDeviceCapabilities.Classification.get -> Aibou.RHI.RHIDeviceClassification
+Aibou.RHI.RHIDeviceCapabilities.Constrain(Aibou.RHI.RHIDeviceCapabilityLimits limits) -> Aibou.RHI.RHIDeviceCapabilities

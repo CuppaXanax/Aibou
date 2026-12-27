@@ -340,7 +340,7 @@ namespace Aibou.Shaders.Generator
                 case ShaderResourceKind.ConstantBuffer:
                     if (ContainsShaderArray(context, field.Type))
                     {
-                        if (context.Compilation.GetTypeByMetadataName("Aibou.Rhi.IRhiCommandList") is not null)
+                        if (context.Compilation.GetTypeByMetadataName("Aibou.RHI.IRHICommandList") is not null)
                         {
                             context.Report("AIBOU097",
                                 "No Bindings.Set" + resource.Name + " setter is emitted because constant buffer '" + resource.Name +

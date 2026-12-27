@@ -2,7 +2,7 @@ using System.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Platform;
 using Aibou.Rendering;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Benchmarks;
 
@@ -12,13 +12,13 @@ namespace Aibou.Benchmarks;
 internal static class BenchmarkWindowHostExtensions
 {
     /// <summary>
-    /// Binds the active <see cref="IRhiDevice"/> swapchain to the registered <see cref="IWindow"/> and runs the main loop on the calling OS thread until the window closes.
+    /// Binds the active <see cref="IRHIDevice"/> swapchain to the registered <see cref="IWindow"/> and runs the main loop on the calling OS thread until the window closes.
     /// </summary>
     public static void RunWithWindow(this IAibouHost host, Action<double>? onBeforeTick = null)
     {
         host.Start();
         var platform = host.Services.GetRequiredService<IPlatformSubsystem>();
-        var rhi = host.Services.GetService<IRhiDevice>();
+        var rhi = host.Services.GetService<IRHIDevice>();
         var renderer = host.Services.GetService<RendererSubsystem>();
 
         rhi?.ConfigureSwapChain(platform.Window.NativeHandle, platform.Window.Width, platform.Window.Height);

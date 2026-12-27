@@ -3,9 +3,9 @@ using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -24,7 +24,7 @@ public sealed class AtmosphereProfileTests
         var options = new RendererOptions { UseDefault3DPasses = true, EnableAtmosphere = true };
         var tier = new RendererShaderTier("desktop", meshShaders: false, rayTracing: false,
             shaderModel66: true, bindlessResources: true);
-        var request = RendererBuiltInShaderRequests.ForRenderer(options, tier, RhiShaderTarget.Hlsl6_6)
+        var request = RendererBuiltInShaderRequests.ForRenderer(options, tier, RHIShaderTarget.Hlsl6_6)
             .Single(request => request.EntryPoint == "AtmosphereCS");
         string cache = Path.Combine(AppContext.BaseDirectory, $"atmosphere-{backend}-{Guid.NewGuid():N}");
         try
@@ -81,15 +81,15 @@ public sealed class AtmosphereProfileTests
     {
         var options = new RendererOptions { UseDefault3DPasses = true, EnableDepthPrePass = false };
         var tier = new RendererShaderTier("desktop", shaderModel66: true);
-        static bool IncludesVisibility(RendererOptions options, RendererShaderTier tier, RhiShaderTarget target) =>
+        static bool IncludesVisibility(RendererOptions options, RendererShaderTier tier, RHIShaderTarget target) =>
             RendererBuiltInShaderRequests.ForRenderer(options, tier, target)
                 .Any(request => request.EntryPoint is "BuildHiZCS" or "CullDrawsCS");
 
-        Assert.False(IncludesVisibility(options, tier, RhiShaderTarget.Hlsl6_6));
+        Assert.False(IncludesVisibility(options, tier, RHIShaderTarget.Hlsl6_6));
         options.EnableDepthPrePass = true;
-        Assert.True(IncludesVisibility(options, tier, RhiShaderTarget.Hlsl6_6));
-        Assert.False(IncludesVisibility(options, tier, RhiShaderTarget.Wgsl));
-        Assert.False(IncludesVisibility(options, new RendererShaderTier("baseline"), RhiShaderTarget.Hlsl6_6));
+        Assert.True(IncludesVisibility(options, tier, RHIShaderTarget.Hlsl6_6));
+        Assert.False(IncludesVisibility(options, tier, RHIShaderTarget.Wgsl));
+        Assert.False(IncludesVisibility(options, new RendererShaderTier("baseline"), RHIShaderTarget.Hlsl6_6));
     }
 
     [Fact]
@@ -97,14 +97,14 @@ public sealed class AtmosphereProfileTests
     {
         var options = new RendererOptions { UseDefault3DPasses = true };
         var tier = new RendererShaderTier("desktop", rayTracing: false);
-        bool Includes() => RendererBuiltInShaderRequests.ForRenderer(options, tier, RhiShaderTarget.Hlsl6_6)
+        bool Includes() => RendererBuiltInShaderRequests.ForRenderer(options, tier, RHIShaderTarget.Hlsl6_6)
             .Any(request => request.EntryPoint == "AtmosphereCS");
         Assert.False(Includes());
         Assert.DoesNotContain("enableAtmosphere", RendererShaderConfiguration.GetCookRelevantOptions(options).Keys);
         options.EnableAtmosphere = true;
         Assert.True(Includes());
         Assert.Equal("true", RendererShaderConfiguration.GetCookRelevantOptions(options)["enableAtmosphere"]);
-        Assert.False(RendererPassPlan.Create(options, tier, true, RhiShaderTarget.Wgsl)
+        Assert.False(RendererPassPlan.Create(options, tier, true, RHIShaderTarget.Wgsl)
             .Contains(RendererPassPlan.RendererPassFlags.Atmosphere));
         options.UseDefault3DPasses = false;
         Assert.False(Includes());

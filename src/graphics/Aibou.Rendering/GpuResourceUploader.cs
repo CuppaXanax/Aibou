@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Reload;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -12,37 +12,37 @@ internal sealed class GpuResourceUploader : IDisposable
     private const int SkinRecordWords = 2;
     private const int SkinRecordBytes = SkinRecordWords * sizeof(uint);
     private const int MorphDeltaBytes = 4 * sizeof(float);
-    private readonly record struct GpuTextureRecord(RhiTextureHandle Handle, uint Version, long ResidentBytes);
-    private readonly record struct RetiredBuffer(RhiBufferHandle Handle, long ResidentBytes);
-    private readonly record struct RetiredTexture(RhiTextureHandle Handle, long ResidentBytes);
+    private readonly record struct GpuTextureRecord(RHITextureHandle Handle, uint Version, long ResidentBytes);
+    private readonly record struct RetiredBuffer(RHIBufferHandle Handle, long ResidentBytes);
+    private readonly record struct RetiredTexture(RHITextureHandle Handle, long ResidentBytes);
 
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly IContentManager? _content;
     private readonly Dictionary<uint, GpuMeshRecord> _meshCache = new();
     private readonly Dictionary<(uint Id, bool Mips, bool Srgb), GpuTextureRecord> _textureCache = new();
     private readonly List<RetiredBuffer> _retiredBuffers = [];
     private readonly List<RetiredTexture> _retiredTextures = [];
-    private RhiBufferHandle _zeroMorphDeltaBuffer;
-    private RhiBufferHandle _zeroSkinStreamBuffer;
+    private RHIBufferHandle _zeroMorphDeltaBuffer;
+    private RHIBufferHandle _zeroSkinStreamBuffer;
     private long _residentBytes;
     private long _residentResources;
 
     internal Dictionary<uint, GpuMeshRecord> MeshCache => _meshCache;
-    internal RhiBufferHandle ZeroMorphDeltaBuffer => _zeroMorphDeltaBuffer;
-    internal RhiBufferHandle ZeroSkinStreamBuffer => _zeroSkinStreamBuffer;
+    internal RHIBufferHandle ZeroMorphDeltaBuffer => _zeroMorphDeltaBuffer;
+    internal RHIBufferHandle ZeroSkinStreamBuffer => _zeroSkinStreamBuffer;
     internal long ResidentBytes => _residentBytes;
     internal long ResidentResources => _residentResources;
-    internal bool TryGetTextureHandle((uint Id, bool Mips, bool Srgb) key, out RhiTextureHandle handle)
+    internal bool TryGetTextureHandle((uint Id, bool Mips, bool Srgb) key, out RHITextureHandle handle)
     {
         if (_textureCache.TryGetValue(key, out GpuTextureRecord record))
         {
             handle = record.Handle;
             return true;
         }
-        handle = RhiTextureHandle.Invalid;
+        handle = RHITextureHandle.Invalid;
         return false;
     }
-    internal GpuResourceUploader(IRhiDevice device, IContentManager? content)
+    internal GpuResourceUploader(IRHIDevice device, IContentManager? content)
     {
         _device = device;
         _content = content;
@@ -50,15 +50,15 @@ internal sealed class GpuResourceUploader : IDisposable
 
     internal void Initialize()
     {
-        _zeroMorphDeltaBuffer = _device.CreateBuffer(new RhiBufferDesc(
-            MorphDeltaBytes, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-            RhiHeapType.Default, StructureStrideBytes: MorphDeltaBytes, DebugName: "ZeroMorphDelta"));
+        _zeroMorphDeltaBuffer = _device.CreateBuffer(new RHIBufferDesc(
+            MorphDeltaBytes, RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst,
+            RHIHeapType.Default, StructureStrideBytes: MorphDeltaBytes, DebugName: "ZeroMorphDelta"));
         try
         {
             _device.UploadBufferData(_zeroMorphDeltaBuffer, new Vector4[1]);
-            _zeroSkinStreamBuffer = _device.CreateBuffer(new RhiBufferDesc(
-                SkinRecordBytes, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default, StructureStrideBytes: SkinRecordBytes, DebugName: "ZeroSkinInfluence"));
+            _zeroSkinStreamBuffer = _device.CreateBuffer(new RHIBufferDesc(
+                SkinRecordBytes, RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst,
+                RHIHeapType.Default, StructureStrideBytes: SkinRecordBytes, DebugName: "ZeroSkinInfluence"));
             _device.UploadBufferData(_zeroSkinStreamBuffer, new uint[SkinRecordWords]);
             AddResident(MorphDeltaBytes + SkinRecordBytes, 2);
         }
@@ -68,12 +68,12 @@ internal sealed class GpuResourceUploader : IDisposable
             if (_zeroSkinStreamBuffer.IsValid)
             {
                 AddFailure(ref cleanupFailures, TryReleaseBuffer(_zeroSkinStreamBuffer, SkinRecordBytes, alreadyCounted: false));
-                _zeroSkinStreamBuffer = RhiBufferHandle.Invalid;
+                _zeroSkinStreamBuffer = RHIBufferHandle.Invalid;
             }
             if (_zeroMorphDeltaBuffer.IsValid)
             {
                 AddFailure(ref cleanupFailures, TryReleaseBuffer(_zeroMorphDeltaBuffer, MorphDeltaBytes, alreadyCounted: false));
-                _zeroMorphDeltaBuffer = RhiBufferHandle.Invalid;
+                _zeroMorphDeltaBuffer = RHIBufferHandle.Invalid;
             }
             if (cleanupFailures is not null)
             {
@@ -118,7 +118,7 @@ internal sealed class GpuResourceUploader : IDisposable
         return false;
     }
 
-    internal RhiTextureHandle EnsureTextureUploaded(AssetHandle<AibouTexture> handle,
+    internal RHITextureHandle EnsureTextureUploaded(AssetHandle<AibouTexture> handle,
         bool generateMips = true, bool colorTexture = true) =>
         EnsureTextureUploadedCore(handle, generateMips, colorTexture);
 
@@ -130,7 +130,7 @@ internal sealed class GpuResourceUploader : IDisposable
     /// <returns>A valid <see cref="Sprites.SpriteTexture"/> if the texture exists; otherwise <see cref="Sprites.SpriteTexture.Invalid"/>.</returns>
     internal Sprites.SpriteTexture GetOrUploadTexture(AssetHandle<AibouTexture> handle, bool generateMips = false)
     {
-        RhiTextureHandle gpuTex = EnsureTextureUploaded(handle, generateMips);
+        RHITextureHandle gpuTex = EnsureTextureUploaded(handle, generateMips);
         if (!gpuTex.IsValid || _content is null)
         {
             return Sprites.SpriteTexture.Invalid;
@@ -166,25 +166,25 @@ internal sealed class GpuResourceUploader : IDisposable
         long normalBytes = mesh.Vertices.Length > 0 ? (long)mesh.Vertices.Length * 16 : 0;
         long influenceBytes = mesh.SkinInfluenceRanges.Length == 0 ? 0
             : checked((mesh.Vertices.LongLength + mesh.SkinInfluences.LongLength) * SkinRecordBytes);
-        RhiBufferHandle vb = RhiBufferHandle.Invalid;
-        RhiBufferHandle ib = RhiBufferHandle.Invalid;
-        RhiBufferHandle morphBuffer = _zeroMorphDeltaBuffer;
-        RhiBufferHandle normalBuffer = _zeroMorphDeltaBuffer;
-        RhiBufferHandle influenceBuffer = _zeroSkinStreamBuffer;
+        RHIBufferHandle vb = RHIBufferHandle.Invalid;
+        RHIBufferHandle ib = RHIBufferHandle.Invalid;
+        RHIBufferHandle morphBuffer = _zeroMorphDeltaBuffer;
+        RHIBufferHandle normalBuffer = _zeroMorphDeltaBuffer;
+        RHIBufferHandle influenceBuffer = _zeroSkinStreamBuffer;
         try
         {
-            vb = _device.CreateBuffer(new RhiBufferDesc(
+            vb = _device.CreateBuffer(new RHIBufferDesc(
                 (ulong)vertexBytes,
-                RhiBufferUsage.Vertex | RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default,
+                RHIBufferUsage.Vertex | RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst,
+                RHIHeapType.Default,
                 StructureStrideBytes: vertexStride,
                 DebugName: $"VB_{mesh.Name}"));
             _device.UploadBufferData<AibouVertex>(vb, mesh.Vertices);
 
-            ib = _device.CreateBuffer(new RhiBufferDesc(
+            ib = _device.CreateBuffer(new RHIBufferDesc(
                 (ulong)indexBytes,
-                RhiBufferUsage.Index | RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default,
+                RHIBufferUsage.Index | RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst,
+                RHIHeapType.Default,
                 StructureStrideBytes: sizeof(uint),
                 DebugName: $"IB_{mesh.Name}"));
             _device.UploadBufferData<uint>(ib, mesh.Indices);
@@ -193,10 +193,10 @@ internal sealed class GpuResourceUploader : IDisposable
             {
                 Vector4[] deltas = MorphDeltaBufferBuilder.Pack(mesh);
                 morphBytes = deltas.LongLength * Unsafe.SizeOf<Vector4>();
-                morphBuffer = _device.CreateBuffer(new RhiBufferDesc(
+                morphBuffer = _device.CreateBuffer(new RHIBufferDesc(
                     (ulong)morphBytes,
-                    RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                    RhiHeapType.Default, StructureStrideBytes: 16, DebugName: $"Morph_{mesh.Name}"));
+                    RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst,
+                    RHIHeapType.Default, StructureStrideBytes: 16, DebugName: $"Morph_{mesh.Name}"));
                 _device.UploadBufferData(morphBuffer, deltas);
             }
 
@@ -211,10 +211,10 @@ internal sealed class GpuResourceUploader : IDisposable
                     packedNormals[i] = new Vector4(normals[i], 0f);
                 }
 
-                normalBuffer = _device.CreateBuffer(new RhiBufferDesc(
+                normalBuffer = _device.CreateBuffer(new RHIBufferDesc(
                     (ulong)normalBytes,
-                    RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                    RhiHeapType.Default, StructureStrideBytes: 16, DebugName: $"OutlineNormals_{mesh.Name}"));
+                    RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst,
+                    RHIHeapType.Default, StructureStrideBytes: 16, DebugName: $"OutlineNormals_{mesh.Name}"));
                 _device.UploadBufferData(normalBuffer, packedNormals);
             }
             if (influenceBytes > 0)
@@ -234,10 +234,10 @@ internal sealed class GpuResourceUploader : IDisposable
                     packedSkinData[wordOffset] = influence.BoneIndex;
                     packedSkinData[wordOffset + 1] = BitConverter.SingleToUInt32Bits(influence.Weight);
                 }
-                influenceBuffer = _device.CreateBuffer(new RhiBufferDesc(
+                influenceBuffer = _device.CreateBuffer(new RHIBufferDesc(
                     (ulong)influenceBytes,
-                    RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                    RhiHeapType.Default, StructureStrideBytes: sizeof(uint),
+                    RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst,
+                    RHIHeapType.Default, StructureStrideBytes: sizeof(uint),
                     DebugName: $"SkinInfluenceData_{mesh.Name}"));
                 _device.UploadBufferData<uint>(influenceBuffer, packedSkinData);
             }
@@ -323,11 +323,11 @@ internal sealed class GpuResourceUploader : IDisposable
         return true;
     }
 
-    private RhiTextureHandle EnsureTextureUploadedCore(AssetHandle<AibouTexture> texHandle, bool generateMips = true, bool colorTexture = true)
+    private RHITextureHandle EnsureTextureUploadedCore(AssetHandle<AibouTexture> texHandle, bool generateMips = true, bool colorTexture = true)
     {
         if (!texHandle.IsValid || _content is null)
         {
-            return RhiTextureHandle.Invalid;
+            return RHITextureHandle.Invalid;
         }
 
         if (_content.TryGetTexture(texHandle, out var cpuTex) && cpuTex is not null && cpuTex.Width > 0 && cpuTex.Height > 0)
@@ -353,7 +353,7 @@ internal sealed class GpuResourceUploader : IDisposable
             long textureResidentBytes = cpuTex.MipLevels.Length > 0
                 ? cpuTex.MipLevels.Take((int)mipLevels).Sum(static mip => (long)mip.Data.Length)
                 : TextureResidentBytes(cpuTex.Width, cpuTex.Height, mipLevels);
-            RhiTextureHandle gpuTex = RhiTextureHandle.Invalid;
+            RHITextureHandle gpuTex = RHITextureHandle.Invalid;
             ReadOnlySpan<byte> pixels = cpuTex.RgbaPixels;
             uint width = cpuTex.Width;
             uint height = cpuTex.Height;
@@ -364,10 +364,10 @@ internal sealed class GpuResourceUploader : IDisposable
             float baseCoverage = preserveCoverage ? AlphaCoverage(pixels, cutoff, 1f) : 0f;
             try
             {
-                gpuTex = _device.CreateTexture(new RhiTextureDesc(
+                gpuTex = _device.CreateTexture(new RHITextureDesc(
                     cpuTex.Width, cpuTex.Height,
-                    ToRhiFormat(cpuTex.Format),
-                    RhiTextureUsage.ShaderResource | RhiTextureUsage.CopyDst,
+                    ToRHIFormat(cpuTex.Format),
+                    RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst,
                     MipLevels: mipLevels,
                     DebugName: cpuTex.Name));
                 if (cpuTex.MipLevels.Length > 0)
@@ -473,19 +473,19 @@ internal sealed class GpuResourceUploader : IDisposable
             }
             return gpuTex;
         }
-        return RhiTextureHandle.Invalid;
+        return RHITextureHandle.Invalid;
     }
 
-    internal static RhiFormat ToRhiFormat(AibouTextureFormat format) => format switch
+    internal static RHIFormat ToRHIFormat(AibouTextureFormat format) => format switch
     {
-        AibouTextureFormat.Rgba8Unorm => RhiFormat.R8G8B8A8_UNorm,
-        AibouTextureFormat.Rgba8Srgb => RhiFormat.R8G8B8A8_UNorm_Srgb,
-        AibouTextureFormat.Bc4Unorm => RhiFormat.BC4_UNorm,
-        AibouTextureFormat.Bc5Unorm => RhiFormat.BC5_UNorm,
-        AibouTextureFormat.Bc7Unorm => RhiFormat.BC7_UNorm,
-        AibouTextureFormat.Bc7Srgb => RhiFormat.BC7_UNorm_Srgb,
-        AibouTextureFormat.Etc2 => RhiFormat.ETC2_R8G8B8A8_UNorm,
-        AibouTextureFormat.Astc => RhiFormat.ASTC_4x4_UNorm,
+        AibouTextureFormat.Rgba8Unorm => RHIFormat.R8G8B8A8_UNorm,
+        AibouTextureFormat.Rgba8Srgb => RHIFormat.R8G8B8A8_UNorm_Srgb,
+        AibouTextureFormat.Bc4Unorm => RHIFormat.BC4_UNorm,
+        AibouTextureFormat.Bc5Unorm => RHIFormat.BC5_UNorm,
+        AibouTextureFormat.Bc7Unorm => RHIFormat.BC7_UNorm,
+        AibouTextureFormat.Bc7Srgb => RHIFormat.BC7_UNorm_Srgb,
+        AibouTextureFormat.Etc2 => RHIFormat.ETC2_R8G8B8A8_UNorm,
+        AibouTextureFormat.Astc => RHIFormat.ASTC_4x4_UNorm,
         _ => throw new ArgumentOutOfRangeException(nameof(format))
     };
 
@@ -525,7 +525,7 @@ internal sealed class GpuResourceUploader : IDisposable
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1031:Do not catch general exception types",
         Justification = "Failed GPU releases are retained for retry and reported to the caller.")]
-    private Exception? TryReleaseBuffer(RhiBufferHandle handle, long bytes, bool alreadyCounted)
+    private Exception? TryReleaseBuffer(RHIBufferHandle handle, long bytes, bool alreadyCounted)
     {
         if (!handle.IsValid)
         {
@@ -556,7 +556,7 @@ internal sealed class GpuResourceUploader : IDisposable
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1031:Do not catch general exception types",
         Justification = "Failed GPU releases are retained for retry and reported to the caller.")]
-    private Exception? TryReleaseTexture(RhiTextureHandle handle, long bytes, bool alreadyCounted)
+    private Exception? TryReleaseTexture(RHITextureHandle handle, long bytes, bool alreadyCounted)
     {
         if (!handle.IsValid)
         {
@@ -718,14 +718,14 @@ internal sealed class GpuResourceUploader : IDisposable
         _textureCache.Clear();
         if (_zeroMorphDeltaBuffer.IsValid)
         {
-            RhiBufferHandle zeroBuffer = _zeroMorphDeltaBuffer;
-            _zeroMorphDeltaBuffer = RhiBufferHandle.Invalid;
+            RHIBufferHandle zeroBuffer = _zeroMorphDeltaBuffer;
+            _zeroMorphDeltaBuffer = RHIBufferHandle.Invalid;
             AddFailure(ref failures, TryReleaseBuffer(zeroBuffer, MorphDeltaBytes, alreadyCounted: true));
         }
         if (_zeroSkinStreamBuffer.IsValid)
         {
-            RhiBufferHandle zeroBuffer = _zeroSkinStreamBuffer;
-            _zeroSkinStreamBuffer = RhiBufferHandle.Invalid;
+            RHIBufferHandle zeroBuffer = _zeroSkinStreamBuffer;
+            _zeroSkinStreamBuffer = RHIBufferHandle.Invalid;
             AddFailure(ref failures, TryReleaseBuffer(zeroBuffer, SkinRecordBytes, alreadyCounted: true));
         }
         if (failures is not null)

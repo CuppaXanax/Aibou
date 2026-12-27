@@ -15,7 +15,7 @@ public sealed class PackagedGraphAnalyzerTests
     {
         var tree = CSharpSyntaxTree.ParseText("""
             using Aibou.Rendering.Shaders;
-            using Aibou.Rhi.Shaders.Graph;
+            using Aibou.RHI.Shaders.Graph;
             class Game
             {
                 void Register(ShaderLibrary library, ShaderGraph graph, ShaderGraphAsset asset)
@@ -28,7 +28,7 @@ public sealed class PackagedGraphAnalyzerTests
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
             .Where(path => Path.GetFileName(path) is "System.Private.CoreLib.dll" or "System.Runtime.dll" or
-                "Aibou.Rendering.dll" or "Aibou.Rhi.dll" or "Aibou.Core.dll" or "Aibou.Shaders.dll")
+                "Aibou.Rendering.dll" or "Aibou.RHI.dll" or "Aibou.Core.dll" or "Aibou.Shaders.dll")
             .Select(path => MetadataReference.CreateFromFile(path));
         var compilation = CSharpCompilation.Create("Game", [tree], references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));

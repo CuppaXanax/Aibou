@@ -5,7 +5,7 @@ using System.IO.Compression;
 namespace Aibou.GameTest.Rendering;
 
 /// <summary>
-/// Represents an immutable RGBA8 frame captured from an <see cref="Aibou.Rhi.IRhiDevice"/> backbuffer or render texture,
+/// Represents an immutable RGBA8 frame captured from an <see cref="Aibou.RHI.IRHIDevice"/> backbuffer or render texture,
 /// with zero-dependency PNG export and image-comparison metrics for CI and agentic visual verification.
 /// </summary>
 public sealed class GameTestFrameCapture

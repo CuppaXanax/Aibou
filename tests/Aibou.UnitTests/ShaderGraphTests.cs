@@ -4,11 +4,11 @@ using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Shaders.Graph;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Shaders.Graph;
+using Aibou.RHI.WebGpu;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -17,14 +17,14 @@ namespace Aibou.UnitTests;
 public sealed class ShaderGraphTests
 {
     [Fact]
-    public void RhiHosts_RegisterTheirOwnGraphEmitters()
+    public void RHIHosts_RegisterTheirOwnGraphEmitters()
     {
-        using IAibouHost web = AibouHostBuilder.Create().UseWebGpuRhi(o => o.Bridge = new NullWebGpuBridge()).Build();
+        using IAibouHost web = AibouHostBuilder.Create().UseWebGpuRHI(o => o.Bridge = new NullWebGpuBridge()).Build();
         Assert.IsType<WgslGraphEmitter>(web.Services.GetRequiredService<IShaderGraphEmitter>());
 
         if (OperatingSystem.IsWindowsVersionAtLeast(10))
         {
-            using IAibouHost windows = AibouHostBuilder.Create().UseD3D12Rhi().Build();
+            using IAibouHost windows = AibouHostBuilder.Create().UseD3D12RHI().Build();
             Assert.IsType<HlslGraphEmitter>(windows.Services.GetRequiredService<IShaderGraphEmitter>());
         }
     }
@@ -239,7 +239,7 @@ public sealed class ShaderGraphTests
         Assert.Contains("result.IndirectColor =", compiled.Wgsl, StringComparison.Ordinal);
         Assert.Equal(ShadingModelId.Custom, new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Custom).ShadingModelId);
         Assert.Contains("AIBOU_SHADING_CUSTOM",
-            ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Custom), RhiShaderTarget.Hlsl6_6));
+            ShaderVariantCache.BuildDefineSet(new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Custom), RHIShaderTarget.Hlsl6_6));
     }
 
     [Fact]
@@ -257,10 +257,10 @@ public sealed class ShaderGraphTests
     }
 
     [Theory]
-    [InlineData(RhiAddressMode.Wrap, "pointWrap")]
-    [InlineData(RhiAddressMode.Clamp, "pointClamp")]
-    [InlineData(RhiAddressMode.Mirror, "pointMirror")]
-    public void RetroGraph_RespectsN64AddressMode(RhiAddressMode mode, string sampler)
+    [InlineData(RHIAddressMode.Wrap, "pointWrap")]
+    [InlineData(RHIAddressMode.Clamp, "pointClamp")]
+    [InlineData(RHIAddressMode.Mirror, "pointMirror")]
+    public void RetroGraph_RespectsN64AddressMode(RHIAddressMode mode, string sampler)
     {
         var g = new ShaderGraphBuilder("Test/RetroAddressMode");
         g.Surface(albedo: g.SampleThreePoint("BaseColor", g.Uv0(), mode).Rgb);

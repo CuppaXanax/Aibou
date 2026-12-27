@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -9,11 +9,11 @@ internal sealed class HybridReflectionResolvePass : IRenderPass, IManagedPipelin
 {
     private readonly ViewState[] _views = new ViewState[ScreenViewCollection.MaxViews + 1];
     private RenderGraphResourceId _trace, _depth, _motion, _hdr, _current, _previous, _surface, _geometry;
-    private IRhiDevice? _device;
-    private RhiPipelineHandle _pipeline;
+    private IRHIDevice? _device;
+    private RHIPipelineHandle _pipeline;
 
     private readonly record struct ViewState(ulong Frame, uint Width, uint Height, uint Reset,
-        CameraProjectionType Projection, Aibou.Core.Math.WorldOrigin Origin, RhiTextureHandle Written);
+        CameraProjectionType Projection, Aibou.Core.Math.WorldOrigin Origin, RHITextureHandle Written);
 
     public string Name => nameof(HybridReflectionResolvePass);
     public RenderPassStage Stage => RenderPassStage.Lighting;
@@ -28,27 +28,27 @@ internal sealed class HybridReflectionResolvePass : IRenderPass, IManagedPipelin
         _depth = builder.FindTexture("NormalDepth");
         _motion = builder.FindTexture("MotionVectors");
         _hdr = builder.FindTexture("HdrColor");
-        var desc = new RhiTextureDesc(builder.RenderWidth, builder.RenderHeight, RhiFormat.R16G16B16A16_Float,
-            RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess, DebugName: "ReflectionHistory");
+        var desc = new RHITextureDesc(builder.RenderWidth, builder.RenderHeight, RHIFormat.R16G16B16A16_Float,
+            RHITextureUsage.ShaderResource | RHITextureUsage.UnorderedAccess, DebugName: "ReflectionHistory");
         (_current, _previous) = builder.DeclareHistoryTexture("ReflectionHistory", desc);
         (_surface, _geometry) = builder.DeclareHistoryTexture("ReflectionSurface", desc with { DebugName = "ReflectionSurface" });
-        builder.UseTexture(_trace, RhiResourceState.ShaderResource);
-        builder.UseTexture(_depth, RhiResourceState.ShaderResource);
-        builder.UseTexture(_motion, RhiResourceState.ShaderResource);
-        builder.UseTexture(_previous, RhiResourceState.ShaderResource);
-        builder.UseTexture(_geometry, RhiResourceState.ShaderResource);
-        builder.UseTexture(_current, RhiResourceState.UnorderedAccess);
-        builder.UseTexture(_surface, RhiResourceState.UnorderedAccess);
-        builder.UseTexture(_hdr, RhiResourceState.UnorderedAccess);
+        builder.UseTexture(_trace, RHIResourceState.ShaderResource);
+        builder.UseTexture(_depth, RHIResourceState.ShaderResource);
+        builder.UseTexture(_motion, RHIResourceState.ShaderResource);
+        builder.UseTexture(_previous, RHIResourceState.ShaderResource);
+        builder.UseTexture(_geometry, RHIResourceState.ShaderResource);
+        builder.UseTexture(_current, RHIResourceState.UnorderedAccess);
+        builder.UseTexture(_surface, RHIResourceState.UnorderedAccess);
+        builder.UseTexture(_hdr, RHIResourceState.UnorderedAccess);
     }
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         var cs = HybridReflectionResolveShader.Module.CompileShader(device, compiler,
             HybridReflectionResolveShader.Entries.ReflectionResolveCS, "AibouReflectionResolveCS");
-        var pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        var pipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
         {
             ComputeShaderBytecode = cs.Bytecode,
             EntryPoint = "ReflectionResolveCS",

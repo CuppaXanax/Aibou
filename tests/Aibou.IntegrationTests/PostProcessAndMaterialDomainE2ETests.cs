@@ -6,7 +6,7 @@ using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.PostProcess;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.UnitTests;
 using Xunit;
 using static Aibou.IntegrationTests.MaterialShaderE2ETests;

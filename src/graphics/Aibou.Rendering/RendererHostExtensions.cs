@@ -10,8 +10,8 @@ using Aibou.Core.Math;
 using Aibou.Platform;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering;
 
@@ -49,7 +49,7 @@ public static class RendererHostExtensions
         builder.AddSingleton(opts);
         builder.AddSubsystem(sp => new RendererSubsystem(
             opts,
-            sp.GetRequiredService<IRhiDevice>(),
+            sp.GetRequiredService<IRHIDevice>(),
             sp.GetService<IShaderCompiler>(),
             sp.GetService<IContentManager>(),
             sp.GetService<IDeformationProvider>(),
@@ -113,7 +113,7 @@ public static class RendererHostExtensions
         var batch = new Sprites.SpriteBatch(maxSprites);
         builder.AddSingleton(batch);
         builder.AddSingleton(sp => new Passes.SpriteBatchPass(
-            sp.GetRequiredService<IRhiDevice>(),
+            sp.GetRequiredService<IRHIDevice>(),
             sp.GetRequiredService<Sprites.SpriteBatch>(),
             sp.GetService<IShaderCompiler>(),
             sp.GetService<IShaderSourceProvider>()));

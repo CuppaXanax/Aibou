@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -7,7 +7,7 @@ public sealed class RendererQualitySelection
 {
     internal RendererQualitySelection(
         RendererQualityPreset preset,
-        RhiDeviceClassification device,
+        RHIDeviceClassification device,
         ulong estimatedMemoryBytes,
         ulong estimatedBandwidthBytesPerFrame,
         ulong memoryBudgetBytes,
@@ -39,7 +39,7 @@ public sealed class RendererQualitySelection
     /// <summary>Gets the effective quality preset selected explicitly or automatically.</summary>
     public RendererQualityPreset Preset { get; }
     /// <summary>Gets the classified device and its performance estimates.</summary>
-    public RhiDeviceClassification Device { get; }
+    public RHIDeviceClassification Device { get; }
     /// <summary>Gets the estimated resident bytes for the selected renderer targets and effects.</summary>
     public ulong EstimatedMemoryBytes { get; }
     /// <summary>Gets an estimate of render-target read/write traffic per frame at the selected resolution.</summary>

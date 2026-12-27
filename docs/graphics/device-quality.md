@@ -1,6 +1,6 @@
 # Device-aware renderer quality
 
-The RHI reports adapter capabilities through `RhiDeviceCapabilities`. Its
+The RHI reports adapter capabilities through `RHIDeviceCapabilities`. Its
 `Classification` summarizes the reported memory topology and dedicated-memory
 size into a coarse device class, a conservative recommended GPU-memory budget,
 and a heuristic bandwidth estimate. These are planning estimates, not live
@@ -50,7 +50,7 @@ so recovery cannot undo profile- or budget-driven scaling. If no profile or
 explicit budget is selected, the renderer preserves existing settings.
 
 For lower-capability path testing, `ConstrainDeviceCapabilities` accepts
-`RhiDeviceCapabilityLimits`. The renderer uses the intersection of those
+`RHIDeviceCapabilityLimits`. The renderer uses the intersection of those
 ceilings and the actual device: tier values and limits can only decrease, and
 boolean support can only be removed. A limit never adds hardware support.
 This setting affects renderer planning and emulation; direct calls to the RHI
@@ -70,7 +70,7 @@ builder.AddStandard3DRenderer(options =>
     options.Height = 360;
     options.GpuBandwidthBudgetBytesPerSecond = 800_000_000;
     options.UseAutomaticQuality()
-        .ConstrainDeviceCapabilities(RhiDeviceCapabilityLimits.Mobile);
+        .ConstrainDeviceCapabilities(RHIDeviceCapabilityLimits.Mobile);
 });
 ```
 

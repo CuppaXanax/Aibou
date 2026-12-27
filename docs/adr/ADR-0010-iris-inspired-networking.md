@@ -63,7 +63,7 @@ Changes to `AssemblyLayeringGuardrailTests` (the exact allow-list will fail unti
 
 New transitive invariants:
 - The `Aibou.World` and `Aibou.Runtime` closures must not contain `Aibou.Networking*`.
-- The `Aibou.Networking*` closure must not contain Rendering, Rhi, Physics, Platform, Audio, Levels or Animation. Physics state is replicated through components. Lag compensation uses its own hitbox history, not the physics engine.
+- The `Aibou.Networking*` closure must not contain Rendering, RHI, Physics, Platform, Audio, Levels or Animation. Physics state is replicated through components. Lag compensation uses its own hitbox history, not the physics engine.
 - No `Aibou.Networking*` assembly may reference `Aibou.Plugin.*`.
 
 Upstream additions (allowed because they're lower layers and don't break the invariants):

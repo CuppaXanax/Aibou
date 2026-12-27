@@ -1,11 +1,11 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Shaders;
-using Aibou.Vfx;
+using Aibou.VFX;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -29,17 +29,17 @@ public sealed class ParticleEventsGpuTests
             throw Xunit.Sdk.SkipException.ForSkip(probe.Detail);
         }
 
-        using IRhiDevice device = CreateDevice(backend);
+        using IRHIDevice device = CreateDevice(backend);
         IShaderCompiler compiler = CreateCompiler(backend);
 
         // Parent slots:
         // [0..1]: dead -> born in step 1 (Spawn x2)
         // [2..4]: alive with short lifetime -> die in step 1 (Death x3)
         // [5..6]: alive above floor moving down -> collide with floor y=0 in step 1 (Collision x2)
-        var parentInitial = new VfxParticle[8];
+        var parentInitial = new VFXParticle[8];
         for (int i = 2; i <= 4; i++)
         {
-            parentInitial[i] = new VfxParticle
+            parentInitial[i] = new VFXParticle
             {
                 Position = new Vector3(10f + i, 3f, 0f),
                 Velocity = new Vector3(2f, 0f, 0f),
@@ -52,7 +52,7 @@ public sealed class ParticleEventsGpuTests
         }
         for (int i = 5; i <= 6; i++)
         {
-            parentInitial[i] = new VfxParticle
+            parentInitial[i] = new VFXParticle
             {
                 Position = new Vector3(20f + i, 0.05f, 0f),
                 Velocity = new Vector3(0f, -4f, 0f),
@@ -65,32 +65,32 @@ public sealed class ParticleEventsGpuTests
         }
 
         using var parentPool = new GpuParticlePool(device, parentInitial);
-        using var birthPool = new GpuParticlePool(device, new VfxParticle[8]);
-        using var deathPool = new GpuParticlePool(device, new VfxParticle[16]);
-        using var collisionPool = new GpuParticlePool(device, new VfxParticle[16]);
+        using var birthPool = new GpuParticlePool(device, new VFXParticle[8]);
+        using var deathPool = new GpuParticlePool(device, new VFXParticle[16]);
+        using var collisionPool = new GpuParticlePool(device, new VFXParticle[16]);
 
         var eventPipelines = GpuParticleEventPipelines.Bind((m, p) => ShaderPipelineFactory.CreateCompute(device, compiler, m, p));
-        RhiPipelineHandle simPipeline = ShaderPipelineFactory.CreateCompute(device, compiler, EventParentStep.Module, EventParentStep.Pass);
-        RhiPipelineHandle debugReadPipeline = ShaderPipelineFactory.CreateCompute(device, compiler, CounterDebugReadShader.Module, CounterDebugReadShader.Pass);
+        RHIPipelineHandle simPipeline = ShaderPipelineFactory.CreateCompute(device, compiler, EventParentStep.Module, EventParentStep.Pass);
+        RHIPipelineHandle debugReadPipeline = ShaderPipelineFactory.CreateCompute(device, compiler, CounterDebugReadShader.Module, CounterDebugReadShader.Pass);
 
         using var router = parentPool.CreateEventRouter()
             .Budget(maxEvents: 32u, maxSpawns: 64u)
             .Floor(height: 0f)
-            .On(VfxParticleEventKind.Spawn, birthPool, r => r
+            .On(VFXParticleEventKind.Spawn, birthPool, r => r
                 .Count(1)
                 .Lifetime(0.5f, 0.5f)
                 .Speed(0f, 0f)
                 .Size(6f, 6f)
                 .Color(new Vector4(0.1f, 0.9f, 1f, 1f))
                 .InheritVelocity(1f))
-            .On(VfxParticleEventKind.Death, deathPool, r => r
+            .On(VFXParticleEventKind.Death, deathPool, r => r
                 .Count(2)
                 .Lifetime(0.75f, 0.75f)
                 .Speed(0f, 0f)
                 .Size(5f, 5f)
                 .Color(new Vector4(1f, 0.2f, 0.1f, 1f))
                 .InheritVelocity(0.5f))
-            .On(VfxParticleEventKind.Collision, collisionPool, r => r
+            .On(VFXParticleEventKind.Collision, collisionPool, r => r
                 .Count(3)
                 .Lifetime(0.4f, 0.4f)
                 .Speed(0.5f, 1.5f)
@@ -99,19 +99,19 @@ public sealed class ParticleEventsGpuTests
                 .InheritVelocity(0.5f))
             .Build(device, eventPipelines);
 
-        var debugOut = device.CreateBuffer(new RhiBufferDesc(
+        var debugOut = device.CreateBuffer(new RHIBufferDesc(
             16UL,
-            RhiBufferUsage.UnorderedAccess | RhiBufferUsage.CopySrc,
-            RhiHeapType.Default,
+            RHIBufferUsage.UnorderedAccess | RHIBufferUsage.CopySrc,
+            RHIHeapType.Default,
             sizeof(uint)));
-        var counterReadback = device.CreateBuffer(new RhiBufferDesc(16UL, RhiBufferUsage.CopyDst, RhiHeapType.Readback));
-        var birthReadback = device.CreateBuffer(new RhiBufferDesc(birthPool.Count * 64UL, RhiBufferUsage.CopyDst, RhiHeapType.Readback));
-        var deathReadback = device.CreateBuffer(new RhiBufferDesc(deathPool.Count * 64UL, RhiBufferUsage.CopyDst, RhiHeapType.Readback));
-        var collisionReadback = device.CreateBuffer(new RhiBufferDesc(collisionPool.Count * 64UL, RhiBufferUsage.CopyDst, RhiHeapType.Readback));
+        var counterReadback = device.CreateBuffer(new RHIBufferDesc(16UL, RHIBufferUsage.CopyDst, RHIHeapType.Readback));
+        var birthReadback = device.CreateBuffer(new RHIBufferDesc(birthPool.Count * 64UL, RHIBufferUsage.CopyDst, RHIHeapType.Readback));
+        var deathReadback = device.CreateBuffer(new RHIBufferDesc(deathPool.Count * 64UL, RHIBufferUsage.CopyDst, RHIHeapType.Readback));
+        var collisionReadback = device.CreateBuffer(new RHIBufferDesc(collisionPool.Count * 64UL, RHIBufferUsage.CopyDst, RHIHeapType.Readback));
 
         try
         {
-            var frame = new VfxFrame
+            var frame = new VFXFrame
             {
                 DeltaTime = 0.05f,
                 Time = 0.05f,
@@ -124,17 +124,17 @@ public sealed class ParticleEventsGpuTests
             router.Step(cmd, c => parentPool.Dispatch(c, simPipeline, frame), frame, captureBeforeSim: true);
 
             // Verify Debug ABI: router.Counters is already in ShaderResource state and readable as StructuredBuffer<uint>.
-            cmd.ResourceBarrier([RhiResourceBarrier.Transition(debugOut, RhiResourceState.Common, RhiResourceState.UnorderedAccess)]);
+            cmd.ResourceBarrier([RHIResourceBarrier.Transition(debugOut, RHIResourceState.Common, RHIResourceState.UnorderedAccess)]);
             cmd.SetPipeline(debugReadPipeline);
             CounterDebugReadShader.Bindings.SetCountersSrv(cmd, router.Counters);
             CounterDebugReadShader.Bindings.SetOutputUav(cmd, debugOut);
             cmd.Dispatch(1u, 1u, 1u);
 
             cmd.ResourceBarrier([
-                RhiResourceBarrier.Transition(debugOut, RhiResourceState.UnorderedAccess, RhiResourceState.CopySource),
-                RhiResourceBarrier.Transition(birthPool.Buffer, RhiResourceState.ShaderResource, RhiResourceState.CopySource),
-                RhiResourceBarrier.Transition(deathPool.Buffer, RhiResourceState.ShaderResource, RhiResourceState.CopySource),
-                RhiResourceBarrier.Transition(collisionPool.Buffer, RhiResourceState.ShaderResource, RhiResourceState.CopySource)
+                RHIResourceBarrier.Transition(debugOut, RHIResourceState.UnorderedAccess, RHIResourceState.CopySource),
+                RHIResourceBarrier.Transition(birthPool.Buffer, RHIResourceState.ShaderResource, RHIResourceState.CopySource),
+                RHIResourceBarrier.Transition(deathPool.Buffer, RHIResourceState.ShaderResource, RHIResourceState.CopySource),
+                RHIResourceBarrier.Transition(collisionPool.Buffer, RHIResourceState.ShaderResource, RHIResourceState.CopySource)
             ]);
             cmd.CopyBuffer(counterReadback, 0, debugOut, 0, 16UL);
             cmd.CopyBuffer(birthReadback, 0, birthPool.Buffer, 0, birthPool.Count * 64UL);
@@ -224,14 +224,14 @@ public sealed class ParticleEventsGpuTests
             throw Xunit.Sdk.SkipException.ForSkip(probe.Detail);
         }
 
-        using IRhiDevice device = CreateDevice(backend);
+        using IRHIDevice device = CreateDevice(backend);
         IShaderCompiler compiler = CreateCompiler(backend);
 
         // 10 parent particles all die on step 1 -> 10 death events generated.
-        var parentInitial = new VfxParticle[10];
+        var parentInitial = new VFXParticle[10];
         for (int i = 0; i < parentInitial.Length; i++)
         {
-            parentInitial[i] = new VfxParticle
+            parentInitial[i] = new VFXParticle
             {
                 Position = new Vector3(i, 1f, 0f),
                 Age = 0.09f,
@@ -243,28 +243,28 @@ public sealed class ParticleEventsGpuTests
         }
 
         // Child pool has 6 total slots: 2 already alive (must be preserved!), 4 free.
-        var childInitial = new VfxParticle[6];
-        childInitial[0] = new VfxParticle { Position = new Vector3(99f, 99f, 99f), Lifetime = 5f, Color = Vector4.One, Size = 9f, Alive = 1u };
-        childInitial[3] = new VfxParticle { Position = new Vector3(88f, 88f, 88f), Lifetime = 5f, Color = Vector4.One, Size = 8f, Alive = 1u };
+        var childInitial = new VFXParticle[6];
+        childInitial[0] = new VFXParticle { Position = new Vector3(99f, 99f, 99f), Lifetime = 5f, Color = Vector4.One, Size = 9f, Alive = 1u };
+        childInitial[3] = new VFXParticle { Position = new Vector3(88f, 88f, 88f), Lifetime = 5f, Color = Vector4.One, Size = 8f, Alive = 1u };
 
         using var parentPool = new GpuParticlePool(device, parentInitial);
         using var childPool = new GpuParticlePool(device, childInitial);
 
         var eventPipelines = GpuParticleEventPipelines.Bind((m, p) => ShaderPipelineFactory.CreateCompute(device, compiler, m, p));
-        RhiPipelineHandle simPipeline = ShaderPipelineFactory.CreateCompute(device, compiler, EventParentStep.Module, EventParentStep.Pass);
+        RHIPipelineHandle simPipeline = ShaderPipelineFactory.CreateCompute(device, compiler, EventParentStep.Module, EventParentStep.Pass);
 
         // Four accepted events compete for six budget tickets and four free slots.
         using var router = parentPool.CreateEventRouter()
             .Budget(maxEvents: 4u, maxSpawns: 6u)
-            .On(VfxParticleEventKind.Death, childPool, r => r.Count((uint)burst).Lifetime(1f, 1f).Color(new Vector4(0.5f, 0.5f, 1f, 1f)))
+            .On(VFXParticleEventKind.Death, childPool, r => r.Count((uint)burst).Lifetime(1f, 1f).Color(new Vector4(0.5f, 0.5f, 1f, 1f)))
             .Build(device, eventPipelines);
 
-        var counterReadback = device.CreateBuffer(new RhiBufferDesc(16UL, RhiBufferUsage.CopyDst, RhiHeapType.Readback));
-        var childReadback = device.CreateBuffer(new RhiBufferDesc(childPool.Count * 64UL, RhiBufferUsage.CopyDst, RhiHeapType.Readback));
+        var counterReadback = device.CreateBuffer(new RHIBufferDesc(16UL, RHIBufferUsage.CopyDst, RHIHeapType.Readback));
+        var childReadback = device.CreateBuffer(new RHIBufferDesc(childPool.Count * 64UL, RHIBufferUsage.CopyDst, RHIHeapType.Readback));
 
         try
         {
-            var frame = new VfxFrame { DeltaTime = 0.05f, Time = 0.05f, Seed = 77u };
+            var frame = new VFXFrame { DeltaTime = 0.05f, Time = 0.05f, Seed = 77u };
 
             // Step 1: overflow step.
             device.BeginFrame();
@@ -272,16 +272,16 @@ public sealed class ParticleEventsGpuTests
             router.Step(cmd, c => parentPool.Dispatch(c, simPipeline, frame), frame, captureBeforeSim: true);
 
             cmd.ResourceBarrier([
-                RhiResourceBarrier.Transition(router.Counters, RhiResourceState.ShaderResource, RhiResourceState.CopySource),
-                RhiResourceBarrier.Transition(childPool.Buffer, RhiResourceState.ShaderResource, RhiResourceState.CopySource)
+                RHIResourceBarrier.Transition(router.Counters, RHIResourceState.ShaderResource, RHIResourceState.CopySource),
+                RHIResourceBarrier.Transition(childPool.Buffer, RHIResourceState.ShaderResource, RHIResourceState.CopySource)
             ]);
             cmd.CopyBuffer(counterReadback, 0, router.Counters, 0, 16UL);
             cmd.CopyBuffer(childReadback, 0, childPool.Buffer, 0, childPool.Count * 64UL);
             cmd.BarrierBufferForHostRead(counterReadback);
             cmd.BarrierBufferForHostRead(childReadback);
             cmd.ResourceBarrier([
-                RhiResourceBarrier.Transition(router.Counters, RhiResourceState.CopySource, RhiResourceState.ShaderResource),
-                RhiResourceBarrier.Transition(childPool.Buffer, RhiResourceState.CopySource, RhiResourceState.ShaderResource)
+                RHIResourceBarrier.Transition(router.Counters, RHIResourceState.CopySource, RHIResourceState.ShaderResource),
+                RHIResourceBarrier.Transition(childPool.Buffer, RHIResourceState.CopySource, RHIResourceState.ShaderResource)
             ]);
             device.Submit(cmd);
             device.EndFrame();
@@ -304,10 +304,10 @@ public sealed class ParticleEventsGpuTests
             device.BeginFrame();
             var cmd2 = device.AcquireCommandList();
             router.Step(cmd2, c => parentPool.Dispatch(c, simPipeline, frame), frame, captureBeforeSim: false);
-            cmd2.ResourceBarrier([RhiResourceBarrier.Transition(router.Counters, RhiResourceState.ShaderResource, RhiResourceState.CopySource)]);
+            cmd2.ResourceBarrier([RHIResourceBarrier.Transition(router.Counters, RHIResourceState.ShaderResource, RHIResourceState.CopySource)]);
             cmd2.CopyBuffer(counterReadback, 0, router.Counters, 0, 16UL);
             cmd2.BarrierBufferForHostRead(counterReadback);
-            cmd2.ResourceBarrier([RhiResourceBarrier.Transition(router.Counters, RhiResourceState.CopySource, RhiResourceState.ShaderResource)]);
+            cmd2.ResourceBarrier([RHIResourceBarrier.Transition(router.Counters, RHIResourceState.CopySource, RHIResourceState.ShaderResource)]);
             device.Submit(cmd2);
             device.EndFrame();
             device.WaitIdle();
@@ -330,24 +330,24 @@ public sealed class ParticleEventsGpuTests
         }
     }
 
-    private static IRhiDevice CreateDevice(string backend) => backend == "vulkan"
-        ? new VulkanRhiDevice(new VulkanRhiOptions { InitialWidth = 64, InitialHeight = 64, EnableValidation = true })
-        : new D3D12RhiDevice(new D3D12RhiOptions { InitialWidth = 64, InitialHeight = 64 });
+    private static IRHIDevice CreateDevice(string backend) => backend == "vulkan"
+        ? new VulkanRHIDevice(new VulkanRHIOptions { InitialWidth = 64, InitialHeight = 64, EnableValidation = true })
+        : new D3D12RHIDevice(new D3D12RHIOptions { InitialWidth = 64, InitialHeight = 64 });
 
     private static IShaderCompiler CreateCompiler(string backend) => backend == "vulkan"
         ? new SpirvDxcShaderCompiler()
         : new DxcShaderCompiler();
 
-    private static VfxParticle[] ReadParticles(IRhiDevice device, RhiBufferHandle readback, int count)
+    private static VFXParticle[] ReadParticles(IRHIDevice device, RHIBufferHandle readback, int count)
     {
-        var particles = new VfxParticle[count];
+        var particles = new VFXParticle[count];
         Assert.True(device.TryCopyReadbackBuffer(readback, MemoryMarshal.AsBytes(particles.AsSpan())));
         return particles;
     }
 
-    private static void AssertNoValidationErrors(IRhiDevice device)
+    private static void AssertNoValidationErrors(IRHIDevice device)
     {
-        if (device is VulkanRhiDevice vk)
+        if (device is VulkanRHIDevice vk)
         {
             Assert.True(vk.ValidationErrorCount == 0, string.Join(Environment.NewLine, vk.ValidationMessages));
         }

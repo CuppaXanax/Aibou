@@ -5,8 +5,8 @@ using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Outdoors;
-using Aibou.Rhi;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -95,7 +95,7 @@ public sealed partial class AtmosphereGpuTests
             byte[] pixels = display.TransformForPng(swell, (int)width, (int)height);
             new GameTestFrameCapture(width, height, pixels).SavePng(Path.Combine(directory, $"water-{backend}-shore.png"));
         }
-        if (host.Services.GetRequiredService<IRhiDevice>() is VulkanRhiDevice vulkan)
+        if (host.Services.GetRequiredService<IRHIDevice>() is VulkanRHIDevice vulkan)
         {
             Assert.Equal(0, vulkan.ValidationErrorCount);
         }

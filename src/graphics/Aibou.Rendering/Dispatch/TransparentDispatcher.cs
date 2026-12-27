@@ -6,9 +6,9 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering.Dispatch;
 
@@ -124,7 +124,7 @@ internal sealed class TransparentDispatcher
                 : -1);
         cmd.SetConstantBuffer(1, frameCb, viewCbOffset);
         cmd.SetShaderResourceBuffer(RootSlots.ObjectData, _frameUploader.CurrentObjectBuffer);
-        RhiPipelineHandle activePipeline = RhiPipelineHandle.Invalid;
+        RHIPipelineHandle activePipeline = RHIPipelineHandle.Invalid;
 
         for (int sIdx = 0; sIdx < sortCount; sIdx++)
         {
@@ -183,14 +183,14 @@ internal sealed class TransparentDispatcher
             }
 
             var state = inst.DrawDomain != default
-                ? RenderStateKey.Create(RhiCullMode.None,
-                    matInst.RenderState.BlendMode == RhiBlendMode.Additive ? RhiBlendMode.Additive : RhiBlendMode.AlphaBlend,
-                    RhiDepthMode.ReadOnlyLessEqual, useStencil ? RenderStateKey.StencilPresetTestEqual : RenderStateKey.StencilPresetDisabled)
+                ? RenderStateKey.Create(RHICullMode.None,
+                    matInst.RenderState.BlendMode == RHIBlendMode.Additive ? RHIBlendMode.Additive : RHIBlendMode.AlphaBlend,
+                    RHIDepthMode.ReadOnlyLessEqual, useStencil ? RenderStateKey.StencilPresetTestEqual : RenderStateKey.StencilPresetDisabled)
                 : useStencil
                 ? RenderStateKey.Create(
                     matInst.RenderState.CullMode,
                     matInst.RenderState.BlendMode,
-                    RhiDepthMode.ReadOnlyLessEqual,
+                    RHIDepthMode.ReadOnlyLessEqual,
                     RenderStateKey.StencilPresetTestEqual,
                     colorWrite: true,
                     topology: matInst.RenderState.Topology)
@@ -198,7 +198,7 @@ internal sealed class TransparentDispatcher
                     ? RenderStateKey.Create(
                         matInst.RenderState.CullMode,
                         matInst.RenderState.BlendMode,
-                        RhiDepthMode.ReadOnlyLessEqual,
+                        RHIDepthMode.ReadOnlyLessEqual,
                         colorWrite: true,
                         topology: matInst.RenderState.Topology)
                     : matInst.RenderState;
@@ -215,7 +215,7 @@ internal sealed class TransparentDispatcher
                 state,
                 matInst.GetPermutationKey(ShaderPassId.Transparent, drawFlags));
 
-            RhiPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
+            RHIPipelineHandle pipeline = ShaderLibrary.Pipelines.Get(in psoKey);
             if (pipeline != activePipeline)
             {
                 cmd.SetPipeline(pipeline);

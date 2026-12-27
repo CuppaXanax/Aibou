@@ -1,6 +1,6 @@
 # Engine & Frame Lifecycle
 
-This guide covers how an Aibou application starts, runs a frame and shuts down. It starts at `AibouHostBuilder.Build()`, follows one `AibouHost.Tick` through the middleware pipeline, every `IEngineSubsystem`, the `EntityWorld` phases and the `RenderGraph` stages, and ends at `IRhiDevice.Present`. The last sections cover `Stop()` and `Dispose()`.
+This guide covers how an Aibou application starts, runs a frame and shuts down. It starts at `AibouHostBuilder.Build()`, follows one `AibouHost.Tick` through the middleware pipeline, every `IEngineSubsystem`, the `EntityWorld` phases and the `RenderGraph` stages, and ends at `IRHIDevice.Present`. The last sections cover `Stop()` and `Dispose()`.
 
 Every type, member and number here comes from the code under `src/`. File references are relative to the repository root.
 
@@ -79,7 +79,7 @@ flowchart TD
         T6 --> T7["80 IAudioDevice.Tick"]
         T7 --> R0["100 RendererSubsystem.Tick"]
         R0 --> R1["FrameObjectUploader.BeginFrame(slot)<br/>content uploads · lighting build"]
-        R1 --> R2["IRhiDevice.BeginFrame → PrepareFrameObjects"]
+        R1 --> R2["IRHIDevice.BeginFrame → PrepareFrameObjects"]
         R2 --> R3["RenderGraph: Shadow → Geometry → Lighting<br/>→ PostProcess → Overlay"]
         R3 --> R4["Submit → EndFrame → Present(vsync)"]
         R4 --> M3["Unwind middleware 'after' code"]
@@ -329,13 +329,13 @@ public enum TickPhase { PrePhysics = 0, FixedPhysics = 1, PostPhysics = 2, Rende
 | 2 | `frameSlot = FrameIndex % 3` (`RendererResourceSet.FrameSlotCount = 3`). Bone, skin-cache and draw `FrameObjectUploader`s call `BeginFrame(slot)`, which resets their staging for that slot. |
 | 3 | Content mesh uploads. Each frame is limited by `MaxContentUploadsPerFrame` (default 4), `ContentUploadTimeBudget` and `MaxContentUploadBytesPerFrame`. |
 | 4 | `Camera.UpdateMatrices()`; `LightingFrameBuilder.Build`. |
-| 5 | `IRhiDevice.BeginFrame()`. |
+| 5 | `IRHIDevice.BeginFrame()`. |
 | 6 | Upload cluster-lighting buffers and lighting constants, then `FrameObjectUploader.PrepareFrameObjects(Scene)`, which streams per-object constants into the slot's upload ring. |
 | 7 | `AcquireCommandList(Graphics)`. |
 | 8 | `RenderGraph.BeginFrame()`. If passes changed, they are re-sorted by **`Stage` → `Order` → registration index**. |
 | 9 | `ImportExternalTexture("BackBuffer")`. |
 | 10 | `CompileAndExecute`, or with screen views: `BeforeViews` passes once, `PerView` passes × views, then `AfterViews` passes once. |
-| 11 | `IRhiDevice.Submit(cmd)` → `EndFrame()` → **`Present(vsync: RendererOptions.VSync)`**. |
+| 11 | `IRHIDevice.Submit(cmd)` → `EndFrame()` → **`Present(vsync: RendererOptions.VSync)`**. |
 | 12 | `RendererMetrics.RecordFrame(...)`, including the frame's managed allocation bytes. |
 
 **`RenderPassStage`** (`src/graphics/Aibou.Rendering/RenderGraph/`) has these values:
@@ -348,7 +348,7 @@ public enum TickPhase { PrePhysics = 0, FixedPhysics = 1, PostPhysics = 2, Rende
 | `PostProcess` | 300 | `Ssr` (-60), `CustomPostProcess`/BeforeTemporal (-55), `Taa` (-50), `DepthOfField` (-40), `MotionBlur` (-30), `Bloom` (-20), `RetroPost` (-10), `RetroFeedbackHistory` (-9), `CustomPostProcess`/BeforeTonemapping (-5), `PostProcessPass` tonemap (-1), `CustomPostProcess`/AfterTonemapping (0), `Fxaa` (1), `IntegerUpscale` (10) |
 | `Overlay` | 400 | `SpriteBatchPass` (stage `Overlay - 50` = **350**, so it sorts before every `Overlay` pass), `ScreenViewOutputClear` (-101, AfterViews), `ScreenViewComposite` (-100, AfterViews), **`UiOverlayPass` (0, AfterViews)** |
 
-> **Note on naming:** there is no separate "depth pre-pass", "UI" or "present" stage. `DepthPrePass` is `Geometry` / `Order = -1`. UI is `Overlay` / `AfterViews`. Present is not a pass: it is the `IRhiDevice.Present` call at the end of `RendererSubsystem.Tick`.
+> **Note on naming:** there is no separate "depth pre-pass", "UI" or "present" stage. `DepthPrePass` is `Geometry` / `Order = -1`. UI is `Overlay` / `AfterViews`. Present is not a pass: it is the `IRHIDevice.Present` call at the end of `RendererSubsystem.Tick`.
 
 `IRenderPass` members: `Name`, `Stage`, `Order => 0`, `Scope` (`PerView` = 0 by default, `BeforeViews` = 1, `AfterViews` = 2), `Setup(RenderGraphBuilder)`, `Execute(RenderGraphContext)`.
 
@@ -406,7 +406,7 @@ Gameplay code may still use the GC (see [`architecture.md`](architecture.md), *M
 | 4 | **Let the clock clamp; do not clamp twice.** Tune `MaxDeltaTime` (`Aibou:MaxDeltaTimeSeconds`) and `MaxCatchUpSteps` rather than hand-rolling an accumulator. Monitor `DroppedFixedTime`. | `BeginFrame` already caps the frame delta and the accumulator (4 × `FixedDeltaTime`). A second accumulator would double-count. `Validate()` enforces `MaxDeltaTimeSeconds >= FixedDeltaTimeSeconds`. |
 | 5 | **Read interpolation alpha from `SimulationClock.FixedInterpolationAlpha` *after* the fixed loop** (`PostPhysics` or later), not from `FrameContext.FixedInterpolationAlpha`. | `FrameContext`'s value is a snapshot taken in the frame prologue, before `TryConsumeFixedStep` drains the accumulator. `Character3DInterpolationSystem` reads `world.Clock.FixedInterpolationAlpha` for this reason. |
 | 6 | **Only one fixed-step driver.** Do not drain `TryConsumeFixedStep()` from your own subsystem when a world or net driver exists. Check `HasFixedStepDriver` or `TryClaimFixedStepDriver(owner)`. | `NetTickDriver` throws if the driver is already claimed. `EntityWorld` silently skips its loop if it loses the claim. `SceneStack` drains the clock only when `!HasFixedStepDriver`. |
-| 7 | **Do not rely on `WaitIdle` in your own `Shutdown`** to protect GPU resources owned by the renderer. Release your GPU resources in your own `Shutdown` or `Dispose`. | `RendererSubsystem` (100) shuts down first, because shutdown runs in reverse order. Its `Shutdown` begins with `IRhiDevice.WaitIdle()` before disposing the graph and resources. |
+| 7 | **Do not rely on `WaitIdle` in your own `Shutdown`** to protect GPU resources owned by the renderer. Release your GPU resources in your own `Shutdown` or `Dispose`. | `RendererSubsystem` (100) shuts down first, because shutdown runs in reverse order. Its `Shutdown` begins with `IRHIDevice.WaitIdle()` before disposing the graph and resources. |
 | 8 | **Always dispose the host or application** (`using var app = builder.Build();`). | `GameApplication.Run` does not call `Stop()`. Only `Dispose()` runs `Shutdown` (reverse) → provider dispose → arena free. Platform windows are destroyed only at provider dispose. |
 | 9 | **Know what the host owns.** `AddSingleton(instance)` is *borrowed* and never disposed by the host. Factory registrations, including `AddSubsystem`, are host-owned and disposed in reverse construction order. | `AibouServiceProvider.Dispose` skips borrowed instances. Audio devices registered by `AddNullAudio` and its equivalents are borrowed. |
 | 10 | **Never keep arena memory across frames**, and never capture the `FrameContext` in a lambda or field. | `LinearArena.Reset()` is the first statement of the next `Tick`. `FrameContext` is reused and its `context` parameter is `[FrameScoped]`. |

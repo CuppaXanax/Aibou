@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using Aibou.Content.VirtualGeometry;
 using Aibou.Core.Math;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.VirtualGeometry;
 
@@ -11,24 +11,24 @@ internal sealed class PagedVisibility : IDisposable
 {
     private const int RootWords = 20;
     private const int RgbaBytes = 4;
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly VirtualGeometryMesh _mesh;
     private readonly VirtualGeometryPagePool _pool;
-    private readonly RhiBufferHandle[] _buffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RHIBufferHandle[] _buffers = new RHIBufferHandle[RendererResourceSet.FrameSlotCount];
     private readonly Vector4[] _packed;
     private readonly int[] _uploadedPages;
     private readonly Vector4[] _uploadedBaseColors;
     private readonly int _cornersPerPage;
-    private readonly RhiPipelineHandle _raster;
+    private readonly RHIPipelineHandle _raster;
     private readonly byte[] _resolveVertexShader;
     private readonly byte[] _resolvePixelShader;
-    private RhiPipelineHandle _resolve;
+    private RHIPipelineHandle _resolve;
 
     internal long GeometryBufferBytes => (long)_packed.Length * 16 * _pool.MaxResidentPages * _buffers.Length;
     internal int UploadedBytes { get; private set; }
     internal int SubmittedTriangles { get; private set; }
 
-    internal PagedVisibility(IRhiDevice device, IShaderCompiler compiler, VirtualGeometryMesh mesh, VirtualGeometryPagePool pool)
+    internal PagedVisibility(IRHIDevice device, IShaderCompiler compiler, VirtualGeometryMesh mesh, VirtualGeometryPagePool pool)
     {
         _device = device;
         _mesh = mesh;
@@ -53,19 +53,19 @@ internal sealed class PagedVisibility : IDisposable
         _resolvePixelShader = resolvePs.Bytecode;
         try
         {
-            _raster = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+            _raster = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
             {
                 VertexShaderBytecode = vs.Bytecode, PixelShaderBytecode = ps.Bytecode,
                 VertexEntryPoint = "PageVS", PixelEntryPoint = "PagePS",
-                ColorTargetFormats = [RhiFormat.R16G16B16A16_Float],
-                DepthTargetFormat = RhiFormat.D32_Float, DepthMode = RhiDepthMode.ReadWriteLessEqual,
-                BindingModel = RhiBindingModel.Post, CullMode = RhiCullMode.None
+                ColorTargetFormats = [RHIFormat.R16G16B16A16_Float],
+                DepthTargetFormat = RHIFormat.D32_Float, DepthMode = RHIDepthMode.ReadWriteLessEqual,
+                BindingModel = RHIBindingModel.Post, CullMode = RHICullMode.None
             });
             _resolve = CreateResolvePipeline();
             for (int i = 0; i < _buffers.Length; i++)
             {
-                _buffers[i] = device.CreateBuffer(new RhiBufferDesc((ulong)corners * 32,
-                    RhiBufferUsage.ShaderResource, RhiHeapType.Upload, 16, "ResidentGeometry"));
+                _buffers[i] = device.CreateBuffer(new RHIBufferDesc((ulong)corners * 32,
+                    RHIBufferUsage.ShaderResource, RHIHeapType.Upload, 16, "ResidentGeometry"));
             }
         }
         catch
@@ -77,7 +77,7 @@ internal sealed class PagedVisibility : IDisposable
 
     internal void RebuildOutputPipeline()
     {
-        RhiPipelineHandle oldResolve = _resolve;
+        RHIPipelineHandle oldResolve = _resolve;
         _resolve = CreateResolvePipeline();
         if (oldResolve.IsValid)
         {
@@ -85,21 +85,21 @@ internal sealed class PagedVisibility : IDisposable
         }
     }
 
-    private RhiPipelineHandle CreateResolvePipeline() =>
-        _device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+    private RHIPipelineHandle CreateResolvePipeline() =>
+        _device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = _resolveVertexShader,
             PixelShaderBytecode = _resolvePixelShader,
             VertexEntryPoint = "ShadeVS",
             PixelEntryPoint = "ShadePS",
             ColorTargetFormats = [_device.BackBufferFormat],
-            DepthMode = RhiDepthMode.Disabled,
-            BindingModel = RhiBindingModel.Post,
-            CullMode = RhiCullMode.None
+            DepthMode = RHIDepthMode.Disabled,
+            BindingModel = RHIBindingModel.Post,
+            CullMode = RHICullMode.None
         });
 
-    internal void Draw(RenderGraphContext ctx, VirtualizedGeometryPass pass, RhiTextureHandle visibility,
-        RhiTextureHandle depth, RhiTextureHandle output, uint width, uint height)
+    internal void Draw(RenderGraphContext ctx, VirtualizedGeometryPass pass, RHITextureHandle visibility,
+        RHITextureHandle depth, RHITextureHandle output, uint width, uint height)
     {
         CameraState camera = ctx.Scene.Camera;
         var origin = ctx.Scene.Origin;
@@ -122,17 +122,17 @@ internal sealed class PagedVisibility : IDisposable
         constants[17] = _device.GetBindlessIndex(visibility).Index;
         constants[18] = pass.VisualizationMode;
         var cmd = ctx.CommandList;
-        Span<RhiResourceBarrier> barrier = stackalloc RhiResourceBarrier[1];
-        barrier[0] = RhiResourceBarrier.Transition(visibility, RhiResourceState.ShaderResource, RhiResourceState.RenderTarget);
+        Span<RHIResourceBarrier> barrier = stackalloc RHIResourceBarrier[1];
+        barrier[0] = RHIResourceBarrier.Transition(visibility, RHIResourceState.ShaderResource, RHIResourceState.RenderTarget);
         cmd.ResourceBarrier(barrier);
         cmd.SetRenderTargets([visibility], depth);
         cmd.ClearDepthStencil(depth, 1f, 0);
         cmd.ClearRenderTarget(visibility, new Color4(0, 0, 0, 0));
-        cmd.SetViewport(new RhiViewport(0, 0, width, height));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
+        cmd.SetViewport(new RHIViewport(0, 0, width, height));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)width, (int)height));
         cmd.SetPipeline(_raster);
         DrawVisible(cmd, frustum, constants);
-        barrier[0] = RhiResourceBarrier.Transition(visibility, RhiResourceState.RenderTarget, RhiResourceState.ShaderResource);
+        barrier[0] = RHIResourceBarrier.Transition(visibility, RHIResourceState.RenderTarget, RHIResourceState.ShaderResource);
         cmd.ResourceBarrier(barrier);
         cmd.SetRenderTargets([output]);
         cmd.SetPipeline(_resolve);
@@ -141,7 +141,7 @@ internal sealed class PagedVisibility : IDisposable
         cmd.DrawInstanced(3);
     }
 
-    private void DrawVisible(IRhiCommandList cmd, in FrustumPlanes frustum, Span<uint> constants)
+    private void DrawVisible(IRHICommandList cmd, in FrustumPlanes frustum, Span<uint> constants)
     {
         SubmittedTriangles = 0;
         foreach (var page in _pool.PageTable.Pages)
@@ -175,7 +175,7 @@ internal sealed class PagedVisibility : IDisposable
         }
     }
 
-    private static void DrawRun(IRhiCommandList cmd, Span<uint> constants, uint first, uint count)
+    private static void DrawRun(IRHICommandList cmd, Span<uint> constants, uint first, uint count)
     {
         // Shader vertex IDs are not consistently relative to the first vertex across targets.
         constants[19] = first;

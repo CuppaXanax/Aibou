@@ -1,6 +1,6 @@
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -18,7 +18,7 @@ public sealed class RendererQualitySelectionTests
         };
         var tier = new RendererShaderTier("rt", meshShaders: false, rayTracing: true,
             shaderModel66: true, bindlessResources: true);
-        RendererPassPlan Plan() => RendererPassPlan.Create(options, tier, true, RhiShaderTarget.Hlsl6_6);
+        RendererPassPlan Plan() => RendererPassPlan.Create(options, tier, true, RHIShaderTarget.Hlsl6_6);
         var forward = Plan();
         Assert.True(forward.Contains(RendererPassPlan.RendererPassFlags.MainGeometry));
         Assert.False(forward.Contains(RendererPassPlan.RendererPassFlags.RayTracedShadows |
@@ -35,7 +35,7 @@ public sealed class RendererQualitySelectionTests
     public void DeferredRequiresGBufferAndScreenSpaceLighting()
     {
         var options = new RendererOptions { Strategy = RenderStrategy.Deferred, UseDefault3DPasses = true };
-        var caps = default(RhiDeviceCapabilities) with { ShaderTarget = RhiShaderTarget.Hlsl6_6, MaxColorAttachments = 8 };
+        var caps = default(RHIDeviceCapabilities) with { ShaderTarget = RHIShaderTarget.Hlsl6_6, MaxColorAttachments = 8 };
         var selection = RendererQualitySelector.Select(options, caps, false, true);
         Assert.Contains(selection.Features, f => f.Feature == "Deferred lighting" && f.Enabled);
         Assert.Contains(selection.Features, f => f.Feature == "Deferred lighting" &&
@@ -66,16 +66,16 @@ public sealed class RendererQualitySelectionTests
     [Fact]
     public void CapabilityLimitsOnlyRemoveFeaturesAndReduceReportedTiers()
     {
-        var hardware = new RhiDeviceCapabilities(
+        var hardware = new RHIDeviceCapabilities(
             "Discrete test adapter", 8UL * 1024 * 1024 * 1024, false, 6, 6, 2, 1, 1, true, true)
         {
-            ShaderTarget = RhiShaderTarget.Hlsl6_6,
+            ShaderTarget = RHIShaderTarget.Hlsl6_6,
             MaxTextureSampleCount = 8,
             SupportsTextureCompressionBc = true,
             SupportsOutOfPassTextureClear = true
         };
 
-        RhiDeviceCapabilities constrained = hardware.Constrain(RhiDeviceCapabilityLimits.Mobile);
+        RHIDeviceCapabilities constrained = hardware.Constrain(RHIDeviceCapabilityLimits.Mobile);
 
         Assert.Equal(1, constrained.BindlessTier);
         Assert.Equal(0, constrained.MeshShaderTier);
@@ -86,18 +86,18 @@ public sealed class RendererQualitySelectionTests
         Assert.Equal("6_6", constrained.ShaderTarget.Profile);
 
         var unsupported = hardware with { RayTracingTier = 0, MeshShaderTier = 0, SupportsWaveOps = false };
-        var permissiveLimits = RhiDeviceCapabilityLimits.Mobile with
+        var permissiveLimits = RHIDeviceCapabilityLimits.Mobile with
         {
             RayTracingTier = 99,
             MeshShaderTier = 99,
             SupportsWaveOps = true
         };
-        RhiDeviceCapabilities stillUnsupported = unsupported.Constrain(permissiveLimits);
+        RHIDeviceCapabilities stillUnsupported = unsupported.Constrain(permissiveLimits);
         Assert.Equal(0, stillUnsupported.RayTracingTier);
         Assert.Equal(0, stillUnsupported.MeshShaderTier);
         Assert.False(stillUnsupported.SupportsWaveOps);
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            hardware.Constrain(RhiDeviceCapabilityLimits.Mobile with { BindlessTier = -1 }));
+            hardware.Constrain(RHIDeviceCapabilityLimits.Mobile with { BindlessTier = -1 }));
     }
 
     [Fact]
@@ -121,35 +121,35 @@ public sealed class RendererQualitySelectionTests
     }
 
     [Theory]
-    [InlineData(RhiDeviceClass.Unknown, RendererQualityPreset.Mobile)]
-    [InlineData(RhiDeviceClass.Software, RendererQualityPreset.Mobile)]
-    [InlineData(RhiDeviceClass.Mobile, RendererQualityPreset.Mobile)]
-    [InlineData(RhiDeviceClass.Integrated, RendererQualityPreset.Mobile)]
-    [InlineData(RhiDeviceClass.Discrete, RendererQualityPreset.Desktop)]
-    [InlineData(RhiDeviceClass.HighPerformance, RendererQualityPreset.Desktop)]
+    [InlineData(RHIDeviceClass.Unknown, RendererQualityPreset.Mobile)]
+    [InlineData(RHIDeviceClass.Software, RendererQualityPreset.Mobile)]
+    [InlineData(RHIDeviceClass.Mobile, RendererQualityPreset.Mobile)]
+    [InlineData(RHIDeviceClass.Integrated, RendererQualityPreset.Mobile)]
+    [InlineData(RHIDeviceClass.Discrete, RendererQualityPreset.Desktop)]
+    [InlineData(RHIDeviceClass.HighPerformance, RendererQualityPreset.Desktop)]
     public void AutomaticProfileUsesConservativeClassificationFallback(
-        RhiDeviceClass deviceClass,
+        RHIDeviceClass deviceClass,
         RendererQualityPreset expectedPreset)
     {
         var capabilities = deviceClass switch
         {
-            RhiDeviceClass.Unknown => new RhiDeviceCapabilities("Unknown", 0, false, 0, 0, 0, 0, 0, false, false),
-            RhiDeviceClass.Software => new RhiDeviceCapabilities("Software", 0, true, 6, 6, 0, 0, 0, true, false),
-            RhiDeviceClass.Mobile => new RhiDeviceCapabilities("Mobile", 2UL * 1024 * 1024 * 1024, false, 6, 6, 0, 0, 0, true, false)
+            RHIDeviceClass.Unknown => new RHIDeviceCapabilities("Unknown", 0, false, 0, 0, 0, 0, 0, false, false),
+            RHIDeviceClass.Software => new RHIDeviceCapabilities("Software", 0, true, 6, 6, 0, 0, 0, true, false),
+            RHIDeviceClass.Mobile => new RHIDeviceCapabilities("Mobile", 2UL * 1024 * 1024 * 1024, false, 6, 6, 0, 0, 0, true, false)
             {
-                MemoryTopology = RhiMemoryTopology.Unified
+                MemoryTopology = RHIMemoryTopology.Unified
             },
-            RhiDeviceClass.Integrated => new RhiDeviceCapabilities("Integrated", 8UL * 1024 * 1024 * 1024, false, 6, 6, 0, 0, 0, true, false)
+            RHIDeviceClass.Integrated => new RHIDeviceCapabilities("Integrated", 8UL * 1024 * 1024 * 1024, false, 6, 6, 0, 0, 0, true, false)
             {
-                MemoryTopology = RhiMemoryTopology.Unified
+                MemoryTopology = RHIMemoryTopology.Unified
             },
-            RhiDeviceClass.Discrete => new RhiDeviceCapabilities("Discrete", 4UL * 1024 * 1024 * 1024, false, 6, 6, 0, 0, 0, true, false)
+            RHIDeviceClass.Discrete => new RHIDeviceCapabilities("Discrete", 4UL * 1024 * 1024 * 1024, false, 6, 6, 0, 0, 0, true, false)
             {
-                MemoryTopology = RhiMemoryTopology.Discrete
+                MemoryTopology = RHIMemoryTopology.Discrete
             },
-            _ => new RhiDeviceCapabilities("High performance", 8UL * 1024 * 1024 * 1024, false, 6, 6, 0, 0, 0, true, false)
+            _ => new RHIDeviceCapabilities("High performance", 8UL * 1024 * 1024 * 1024, false, 6, 6, 0, 0, 0, true, false)
             {
-                MemoryTopology = RhiMemoryTopology.Discrete
+                MemoryTopology = RHIMemoryTopology.Discrete
             }
         };
         var options = new RendererOptions { Width = 640, Height = 360 }.UseAutomaticQuality();
@@ -164,21 +164,21 @@ public sealed class RendererQualitySelectionTests
     [Fact]
     public void MobileClassificationCeilingDrivesAutomaticPresetWithoutChangingHardwareFacts()
     {
-        var hardware = new RhiDeviceCapabilities(
+        var hardware = new RHIDeviceCapabilities(
             "Discrete", 8UL * 1024 * 1024 * 1024, false, 6, 6, 2, 1, 1, true, true)
         {
-            MemoryTopology = RhiMemoryTopology.Discrete
+            MemoryTopology = RHIMemoryTopology.Discrete
         };
-        RhiDeviceCapabilities constrained = hardware.Constrain(RhiDeviceCapabilityLimits.Mobile);
+        RHIDeviceCapabilities constrained = hardware.Constrain(RHIDeviceCapabilityLimits.Mobile);
         var options = new RendererOptions().UseAutomaticQuality();
 
         RendererQualitySelection selection = RendererQualitySelector.Select(
             options, constrained, hasRayTracingInterface: true, hasShaderCompiler: true);
 
-        Assert.Equal(RhiDeviceClass.Mobile, selection.Device.DeviceClass);
+        Assert.Equal(RHIDeviceClass.Mobile, selection.Device.DeviceClass);
         Assert.True(selection.Device.RecommendedGpuMemoryBudgetBytes <= 512UL * 1024 * 1024);
         Assert.Equal(RendererQualityPreset.Mobile, selection.Preset);
-        Assert.Equal(RhiMemoryTopology.Discrete, constrained.MemoryTopology);
+        Assert.Equal(RHIMemoryTopology.Discrete, constrained.MemoryTopology);
         Assert.False(constrained.SupportsRayTracing);
     }
 
@@ -203,7 +203,7 @@ public sealed class RendererQualitySelectionTests
             EnableDynamicLighting = false,
             GpuBandwidthBudgetBytesPerSecond = budget
         };
-        var capabilities = new RhiDeviceCapabilities("Budget test", 0, false, 6, 6, 0, 0, 0, true, false);
+        var capabilities = new RHIDeviceCapabilities("Budget test", 0, false, 6, 6, 0, 0, 0, true, false);
 
         var feasibleOptions = MinimalOptions(250_000_000);
         RendererQualitySelection feasible = RendererQualitySelector.Select(
@@ -225,11 +225,11 @@ public sealed class RendererQualitySelectionTests
     [Fact]
     public void DesktopProfileFallsBackAndDowngradesAgainstAnExplicitMemoryBudget()
     {
-        var capabilities = new RhiDeviceCapabilities(
+        var capabilities = new RHIDeviceCapabilities(
             "Integrated test adapter", 4UL * 1024 * 1024 * 1024, false, 6, 6, 1, 0, 0, true, false)
         {
-            ShaderTarget = RhiShaderTarget.Hlsl6_6,
-            MemoryTopology = RhiMemoryTopology.Unified,
+            ShaderTarget = RHIShaderTarget.Hlsl6_6,
+            MemoryTopology = RHIMemoryTopology.Unified,
             MaxTextureSampleCount = 1
         };
         var options = new RendererOptions
@@ -256,15 +256,15 @@ public sealed class RendererQualitySelectionTests
     [Fact]
     public void DeviceClassificationUsesMemoryTopologyAndConservativeBudgets()
     {
-        var integrated = new RhiDeviceCapabilities(
+        var integrated = new RHIDeviceCapabilities(
             "Integrated", 8UL * 1024 * 1024 * 1024, false, 6, 6, 1, 0, 0, true, false)
         {
-            MemoryTopology = RhiMemoryTopology.Unified
+            MemoryTopology = RHIMemoryTopology.Unified
         };
-        var discrete = integrated with { MemoryTopology = RhiMemoryTopology.Discrete };
+        var discrete = integrated with { MemoryTopology = RHIMemoryTopology.Discrete };
 
-        Assert.Equal(RhiDeviceClass.Integrated, integrated.Classification.DeviceClass);
-        Assert.Equal(RhiDeviceClass.HighPerformance, discrete.Classification.DeviceClass);
+        Assert.Equal(RHIDeviceClass.Integrated, integrated.Classification.DeviceClass);
+        Assert.Equal(RHIDeviceClass.HighPerformance, discrete.Classification.DeviceClass);
         Assert.True(integrated.Classification.RecommendedGpuMemoryBudgetBytes <
             integrated.DedicatedVideoMemoryBytes);
         Assert.True(discrete.Classification.EstimatedMemoryBandwidthBytesPerSecond >
@@ -275,10 +275,10 @@ public sealed class RendererQualitySelectionTests
     [Fact]
     public void UnsupportedRequestsFallBackAndExposeReasons()
     {
-        var capabilities = new RhiDeviceCapabilities(
+        var capabilities = new RHIDeviceCapabilities(
             "Web shader device", 0, false, 1, 0, 0, 0, 0, true, false)
         {
-            ShaderTarget = RhiShaderTarget.Wgsl,
+            ShaderTarget = RHIShaderTarget.Wgsl,
             MaxTextureSampleCount = 1
         };
         var options = new RendererOptions

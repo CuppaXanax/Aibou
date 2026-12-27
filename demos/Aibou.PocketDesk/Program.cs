@@ -10,9 +10,9 @@ using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Plugin.Jolt;
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Surfaces;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
@@ -39,7 +39,7 @@ internal static class Program
         }
         if (args.Contains("--vulkan"))
         {
-            builder.UseVulkanRhi(o =>
+            builder.UseVulkanRHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -47,13 +47,13 @@ internal static class Program
         }
         else
         {
-            builder.UseD3D12Rhi(o =>
+            builder.UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
                 if (args.Contains("--software"))
                 {
-                    o.AdapterPreference = RhiAdapterPreference.Software;
+                    o.AdapterPreference = RHIAdapterPreference.Software;
                 }
             });
         }
@@ -78,7 +78,7 @@ internal static class Program
             }).Build();
         host.Start();
         var services = host.Services;
-        var device = services.GetRequiredService<IRhiDevice>();
+        var device = services.GetRequiredService<IRHIDevice>();
         Console.WriteLine($"{device.BackendName}: {device.Capabilities.AdapterName}");
         var importer = services.GetRequiredService<GameBoyCartridgeImporter>();
         var provider = services.GetRequiredService<IContentProvider>();
@@ -139,7 +139,7 @@ internal static class Program
         }
     }
 
-    static void Benchmark(IAibouHost host, IRhiDevice device, PocketDesk desk, Cartridge cartridge)
+    static void Benchmark(IAibouHost host, IRHIDevice device, PocketDesk desk, Cartridge cartridge)
     {
         using var emulator = new Dmg(cartridge.Rom);
         const int frames = 180;
@@ -174,7 +174,7 @@ internal static class Program
         Console.WriteLine($"Full desk, including DMG: {ms:F2} ms/frame ({1000/ms:F1} fps, VSync off)");
     }
 
-    static void Capture(IAibouHost host, IRhiDevice device, PocketDesk desk, int count)
+    static void Capture(IAibouHost host, IRHIDevice device, PocketDesk desk, int count)
     {
         var context = new GameTestContext("PocketDesk");
         context.OnTick += dt => desk.Tick(context.RawInput, dt);

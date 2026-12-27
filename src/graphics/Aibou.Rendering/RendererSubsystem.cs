@@ -20,8 +20,8 @@ using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Sprites;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 
@@ -34,8 +34,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
     private readonly RendererOptions _options;
     private readonly int _localShadowSlotBudget;
-    private readonly IRhiDevice _device;
-    private readonly RhiDeviceCapabilities _effectiveCapabilities;
+    private readonly IRHIDevice _device;
+    private readonly RHIDeviceCapabilities _effectiveCapabilities;
     private readonly RendererQualitySelection _qualitySelection;
     private readonly IShaderCompiler? _compiler;
     private readonly IShaderGraphEmitter? _graphEmitter;
@@ -48,8 +48,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
         Justification = "Shutdown owns ordered teardown and attempts every graph release.")]
     private readonly RenderGraph.RenderGraph _renderGraph;
-    private readonly RhiTextureHandle[] _screenViewTargets = new RhiTextureHandle[ScreenViewCollection.MaxViews];
-    private readonly RhiTextureDesc[] _screenViewTargetDescs = new RhiTextureDesc[ScreenViewCollection.MaxViews];
+    private readonly RHITextureHandle[] _screenViewTargets = new RHITextureHandle[ScreenViewCollection.MaxViews];
+    private readonly RHITextureDesc[] _screenViewTargetDescs = new RHITextureDesc[ScreenViewCollection.MaxViews];
     private BackBufferClearPass? _backBufferClearPass;
     private ScreenViewTargetClearPass? _screenViewTargetClearPass;
     private ScreenViewOutputClearPass? _screenViewOutputClearPass;
@@ -71,7 +71,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         ?? throw new InvalidOperationException("Lighting is unavailable for a bare render graph.");
     internal HdrEnvironmentGpuData HdrEnvironmentGpu { get; } = new();
     internal ref LightingConstantBlock LightingBlock => ref _lightingBlock;
-    internal RhiBufferHandle LightingConstantBuffer => _resources.Draws?.LightingConstantBuffer ?? RhiBufferHandle.Invalid;
+    internal RHIBufferHandle LightingConstantBuffer => _resources.Draws?.LightingConstantBuffer ?? RHIBufferHandle.Invalid;
     internal ulong LightingConstantBufferOffset => _resources.Draws?.LightingConstantBufferOffset ?? 0;
     internal void SetScreenViewIndex(int viewIndex) => _resources.Draws?.SetViewIndex(viewIndex);
     internal void IncrementDrawCalls() => Interlocked.Increment(ref _drawCallsLastFrame);
@@ -147,13 +147,13 @@ public sealed class RendererSubsystem : IEngineSubsystem
     /// <summary>Gets the renderer configuration used to create frame resources and select rendering paths.</summary>
     public RendererOptions Options => _options;
     /// <summary>Gets the real device capabilities intersected with any configured emulation limits.</summary>
-    public RhiDeviceCapabilities EffectiveCapabilities => _effectiveCapabilities;
+    public RHIDeviceCapabilities EffectiveCapabilities => _effectiveCapabilities;
     /// <summary>Gets effective feature decisions, memory estimates, and fallback reasons.</summary>
     public RendererQualitySelection QualitySelection => _qualitySelection;
     internal bool DynamicLightingUsesRayQueries =>
         !_options.ForceDynamicLightingComputeTraversalForTests &&
         _effectiveCapabilities.SupportsRayTracing &&
-        _device is IRhiRayTracingCapability;
+        _device is IRHIRayTracingCapability;
     /// <summary>
     /// Gets the selected dynamic-lighting path. Bindless HLSL Shader Model 6.6 devices without ray queries
     /// use GPU compute traversal; the raster fallback preserves ordinary forward lighting only.
@@ -173,7 +173,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     /// <summary>Gets the current output and render-space presentation.</summary>
     public RenderPresentation Presentation => new(_options.Width, _options.Height, _options.RenderWidth, _options.RenderHeight);
     /// <summary>Gets the RHI device.</summary>
-    public IRhiDevice RhiDevice => _device;
+    public IRHIDevice RHIDevice => _device;
 
     /// <summary>
     /// Creates a caller-owned acceleration structure. Hardware queries use synchronous device frames;
@@ -193,7 +193,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
 
         var caps = _effectiveCapabilities;
-        if (!caps.SupportsRayTracing || _device is not IRhiRayTracingRefitCapability)
+        if (!caps.SupportsRayTracing || _device is not IRHIRayTracingRefitCapability)
         {
             fallbackReason = $"{_device.BackendName} on {caps.AdapterName} does not support refittable inline ray queries.";
         }
@@ -223,7 +223,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         int maxBounces = 4, uint seed = 1)
     {
         if (!_effectiveCapabilities.SupportsRayTracing ||
-            _device is not IRhiRayTracingCapability ||
+            _device is not IRHIRayTracingCapability ||
             _effectiveCapabilities.BindlessTier < 1 ||
             _effectiveCapabilities.ShaderModelMajor < 6 ||
             _effectiveCapabilities.ShaderModelMajor == 6 && _effectiveCapabilities.ShaderModelMinor < 6)
@@ -359,7 +359,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
     /// <param name="graphEmitter">The active RHI backend's graph emitter.</param>
     public RendererSubsystem(
         RendererOptions options,
-        IRhiDevice device,
+        IRHIDevice device,
         IShaderCompiler? compiler = null,
         IContentManager? content = null,
         IDeformationProvider? deformationProvider = null,
@@ -370,7 +370,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             ? device.Capabilities.Constrain(limits)
             : device.Capabilities;
         _qualitySelection = RendererQualitySelector.Select(
-            options.ForQualitySelection(), _effectiveCapabilities, device is IRhiRayTracingCapability, compiler is not null);
+            options.ForQualitySelection(), _effectiveCapabilities, device is IRHIRayTracingCapability, compiler is not null);
         _resolution = new DynamicResolutionController(
             minimumScale: System.Math.Min(0.5, _qualitySelection.MaximumRenderScale),
             maximumScale: _qualitySelection.MaximumRenderScale);
@@ -384,13 +384,13 @@ public sealed class RendererSubsystem : IEngineSubsystem
         // Capture archives record whatever is requested; only cooked archives carry settings to verify.
         if (compiler is ShaderVariantArchive { IsPackaged: true } archive)
         {
-            RhiDeviceCapabilities capabilities = _effectiveCapabilities;
+            RHIDeviceCapabilities capabilities = _effectiveCapabilities;
             archive.VerifyRuntimeConfiguration(
                 RendererShaderConfiguration.GetCookRelevantOptions(options),
                 new ShaderVariantCapabilityTier(
                     "runtime",
                     capabilities.MeshShaderTier > 0,
-                    capabilities.SupportsRayTracing && device is IRhiRayTracingCapability,
+                    capabilities.SupportsRayTracing && device is IRHIRayTracingCapability,
                     capabilities.ShaderModelMajor > 6 ||
                         capabilities.ShaderModelMajor == 6 && capabilities.ShaderModelMinor >= 6));
         }
@@ -651,7 +651,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
     }
 
-    internal void RebuildDisplayOutputPipelines(RhiFormat previousFormat)
+    internal void RebuildDisplayOutputPipelines(RHIFormat previousFormat)
     {
         if (!_initialized)
         {
@@ -743,13 +743,13 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
     }
 
-    private RhiTextureHandle GetScreenViewTarget(int viewIndex, uint width, uint height)
+    private RHITextureHandle GetScreenViewTarget(int viewIndex, uint width, uint height)
     {
-        var desc = new RhiTextureDesc(
+        var desc = new RHITextureDesc(
             width,
             height,
             _device.BackBufferFormat,
-            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc,
+            RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource | RHITextureUsage.CopySrc,
             DebugName: $"ScreenView_{viewIndex}");
         if (_screenViewTargets[viewIndex].IsValid &&
             _screenViewTargetDescs[viewIndex].Width == desc.Width &&
@@ -777,7 +777,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             if (_screenViewTargets[i].IsValid)
             {
                 _device.DestroyTexture(_screenViewTargets[i]);
-                _screenViewTargets[i] = RhiTextureHandle.Invalid;
+                _screenViewTargets[i] = RHITextureHandle.Invalid;
                 _screenViewTargetDescs[i] = default;
             }
         }
@@ -979,7 +979,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _resources.Draws.PrepareFrameObjects(Scene);
             _resources.Draws.PrepareVirtualGeometryFrame(Scene, context.FrameIndex);
         }
-        var cmd = _device.AcquireCommandList(RhiQueueType.Graphics);
+        var cmd = _device.AcquireCommandList(RHIQueueType.Graphics);
 
         bool updateGi = _options.UseDefault3DPasses && _options.EnableProbeGi
             && (_giFrameCount == 0 || context.FrameIndex == 0
@@ -1000,7 +1000,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _renderGraph.ImportExternalTexture(
             "BackBuffer",
             backBuffer,
-            _device.HasSwapChain ? RhiResourceState.Present : RhiResourceState.RenderTarget);
+            _device.HasSwapChain ? RHIResourceState.Present : RHIResourceState.RenderTarget);
 
         if (enabledViewCount == 0)
         {
@@ -1056,8 +1056,8 @@ public sealed class RendererSubsystem : IEngineSubsystem
 
                     uint postWidth = _options.UseTemporalUpscaling ? outputWidth : renderWidth;
                     uint postHeight = _options.UseTemporalUpscaling ? outputHeight : renderHeight;
-                    RhiTextureHandle viewTarget = GetScreenViewTarget(i, outputWidth, outputHeight);
-                    _renderGraph.ImportExternalTexture("BackBuffer", viewTarget, RhiResourceState.RenderTarget, i);
+                    RHITextureHandle viewTarget = GetScreenViewTarget(i, outputWidth, outputHeight);
+                    _renderGraph.ImportExternalTexture("BackBuffer", viewTarget, RHIResourceState.RenderTarget, i);
                     _renderGraph.CompileAndExecuteScoped(
                         cmd, Scene, this, context.FrameIndex, context.TotalTimeSeconds,
                         RenderPassScope.PerView, i, renderWidth, renderHeight, postWidth, postHeight,
@@ -1137,7 +1137,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         {
             for (int viewIndex = 0; viewIndex < ScreenViewCollection.MaxViews; viewIndex++)
             {
-                if (!_hdrCapturePass.TryGetCapture(viewIndex, out RhiTextureHandle texture, out uint expectedWidth, out uint expectedHeight))
+                if (!_hdrCapturePass.TryGetCapture(viewIndex, out RHITextureHandle texture, out uint expectedWidth, out uint expectedHeight))
                 {
                     continue;
                 }
@@ -1205,7 +1205,7 @@ public sealed class RendererSubsystem : IEngineSubsystem
         return texture;
     }
 
-    internal void ExecuteSkinCache(IRhiCommandList cmd)
+    internal void ExecuteSkinCache(IRHICommandList cmd)
     {
         if (SkinCache is not null && _resources.Bones is not null)
         {

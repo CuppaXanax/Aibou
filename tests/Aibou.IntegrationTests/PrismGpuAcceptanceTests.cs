@@ -8,7 +8,7 @@ using Aibou.Core.Time;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Xunit.Abstractions;
 using Xunit;
 
@@ -76,7 +76,7 @@ public sealed class PrismGpuAcceptanceTests
             options =>
             {
                 options.GpuBandwidthBudgetBytesPerSecond = 800_000_000;
-                options.UseAutomaticQuality().ConstrainDeviceCapabilities(RhiDeviceCapabilityLimits.Mobile);
+                options.UseAutomaticQuality().ConstrainDeviceCapabilities(RHIDeviceCapabilityLimits.Mobile);
             });
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
@@ -637,9 +637,9 @@ public sealed class PrismGpuAcceptanceTests
             $"cachedSurfacePipelineVariants={cachedSurfaceVariants}, pipelinesCreatedTotal={pipelinesCreated}, " +
             $"pipelineMissesTotal={pipelineMisses}, framePipelineMisses={metrics.PipelineMissesLastFrame}, " +
             $"drawCalls={metrics.DrawCallsLastFrame}, entities={metrics.EntitiesLastFrame}, " +
-            $"contentUploads={renderer.ContentUploadsLastFrame}, uploadBytes={renderer.RhiDevice.LastFrameUploadBytes}; " +
+            $"contentUploads={renderer.ContentUploadsLastFrame}, uploadBytes={renderer.RHIDevice.LastFrameUploadBytes}; " +
             $"frameCPU={metrics.CpuFrameMilliseconds:F3}ms, frameGPU={metrics.GpuFrameMilliseconds:F3}ms, " +
-            $"fenceWait={renderer.RhiDevice.LastFrameFenceWaitMs:F3}ms, " +
+            $"fenceWait={renderer.RHIDevice.LastFrameFenceWaitMs:F3}ms, " +
             $"graphPasses={renderer.RenderGraphPassesCount}, graphBarriers={renderer.RenderGraphBarriersLastFrame}; " +
             $"managedFrameBytes={metrics.ManagedAllocatedBytesLastFrame}, " +
             $"gpuAssetMemory={metrics.GpuAssetResidentBytes}B/{metrics.GpuAssetResidentResources} resources.");
@@ -696,7 +696,7 @@ public sealed class PrismGpuAcceptanceTests
 
     private static byte[] ReadBackBuffer(IAibouHost host, int width, int height)
     {
-        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
         byte[] rgba = new byte[checked(width * height * 4)];
         Assert.True(device.TryReadbackTexture2D(
             device.GetBackBufferTexture(), rgba, out uint actualWidth, out uint actualHeight));

@@ -2,7 +2,7 @@ using Aibou.Core.Diagnostics;
 using Aibou.Core.Hosting;
 using Aibou.Rendering;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Benchmarks;
 
@@ -29,7 +29,7 @@ internal static class BenchmarkPassReport
     internal static PerfettoTraceRecorder? RunMeasuredFrames(
         IAibouHost host,
         RendererSubsystem renderer,
-        IRhiDevice rhi,
+        IRHIDevice rhi,
         string? tracePath,
         out BenchmarkWindowMetrics metrics)
     {
@@ -111,7 +111,7 @@ internal static class BenchmarkPassReport
         return recorder;
     }
 
-    internal static void CompleteTrace(IAibouHost host, IRhiDevice rhi, PerfettoTraceRecorder recorder, string path)
+    internal static void CompleteTrace(IAibouHost host, IRHIDevice rhi, PerfettoTraceRecorder recorder, string path)
     {
         // Timestamp readback is delayed by the device's frame latency; drain the outstanding slots.
         for (int i = 60; i < 60 + rhi.FrameLatency; i++)
@@ -128,13 +128,13 @@ internal static class BenchmarkPassReport
         Console.WriteLine($"Perfetto trace: {path}");
     }
 
-    private static void RecordUploads(PerfettoTraceRecorder recorder, IRhiDevice rhi, int frame)
+    private static void RecordUploads(PerfettoTraceRecorder recorder, IRHIDevice rhi, int frame)
     {
         recorder.BeginFrame(frame * FrameStepMs);
         recorder.RecordCounter("UploadMB", rhi.LastFrameUploadBytes / (1024.0 * 1024.0));
     }
 
-    private static void RecordGpuPasses(PerfettoTraceRecorder recorder, IRhiDevice rhi, int frame)
+    private static void RecordGpuPasses(PerfettoTraceRecorder recorder, IRHIDevice rhi, int frame)
     {
         recorder.BeginFrame(frame * FrameStepMs);
         ReadOnlySpan<GpuPassTiming> passes = rhi.GetLastGpuPassTimings();

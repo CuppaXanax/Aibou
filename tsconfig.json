@@ -2,7 +2,7 @@
   "extends": "./tsconfig.base.json",
   "files": [],
   "references": [
-    { "path": "./src/graphics/Aibou.Rhi.WebGpu/ts" },
+    { "path": "./src/graphics/Aibou.RHI.WebGpu/ts" },
     { "path": "./src/platforms/Aibou.Platform.Web/ts" },
     { "path": "./src/audio/Aibou.Audio.WebAudio/ts" }
   ]

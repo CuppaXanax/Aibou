@@ -1,4 +1,4 @@
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.GameTest.Rendering;
 
@@ -26,7 +26,7 @@ public sealed class GameTestFilmstripRecorder
     public int Capacity => _ring.Length;
 
     /// <summary>Captures the current backbuffer from <paramref name="device"/> and appends it to the ring.</summary>
-    public bool RecordBackBuffer(IRhiDevice device)
+    public bool RecordBackBuffer(IRHIDevice device)
     {
         if (!GameTestVisualCapture.TryCaptureBackBuffer(device, out GameTestFrameCapture? frame) || frame is null)
         {

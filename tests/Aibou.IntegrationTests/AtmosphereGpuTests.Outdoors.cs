@@ -7,12 +7,12 @@ using Aibou.Rendering;
 using Aibou.Rendering.Dynamic;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Outdoors;
-using Aibou.Rendering.Outdoors.Pcg;
+using Aibou.Rendering.Outdoors.PCG;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
-using Aibou.Rhi;
-using Aibou.Rhi.Vulkan;
-using Aibou.Vfx;
+using Aibou.RHI;
+using Aibou.RHI.Vulkan;
+using Aibou.VFX;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -20,7 +20,7 @@ namespace Aibou.IntegrationTests;
 public sealed partial class AtmosphereGpuTests
 {
     [Fact]
-    public void D3D12_StreamedPcgCarvedRiverWaterAndFoliageTile()
+    public void D3D12_StreamedPCGCarvedRiverWaterAndFoliageTile()
     {
         (bool available, string detail) = PrismGpuFixture.ProbeBackend("d3d12");
         if (!available)
@@ -52,7 +52,7 @@ public sealed partial class AtmosphereGpuTests
             ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
             Vectors = { [MaterialParameterNames.BaseColor] = new Vector4(0.14f, 0.46f, 0.09f, 1f) }
         });
-        var spline = new PcgSpline([new Vector3(0, 0, 8), new Vector3(16, 0, 8)], catmullRom: true);
+        var spline = new PCGSpline([new Vector3(0, 0, 8), new Vector3(16, 0, 8)], catmullRom: true);
         var terrain = new TerrainRecipe((x, z) => (float)(Math.Sin(x * 0.2) * 0.3 + Math.Cos(z * 0.2) * 0.3), earth)
             .CarveSpline(spline, 2f, 1.25f, 3f);
         using var terrainStream = new TerrainStream(terrain, content, scene, 16, 16, 0, 0);
@@ -63,10 +63,10 @@ public sealed partial class AtmosphereGpuTests
         AssetHandle<AibouMesh> waterMesh = content.RegisterMesh(waterRecipe.CreateTile(0, 0, 16, 16, 0, terrain.Height));
         uint water = scene.AddInstance(waterMesh, waterMaterial, Matrix4x4.Identity);
         AssetHandle<AibouMesh> plant = content.RegisterMesh(OutdoorFoliage.CreatePlant(77));
-        var graph = new PcgGraph(0xA1B0u).SampleTerrain(3f, PcgSamplingMode.Jittered, 0.65f, 0.4f)
+        var graph = new PCGGraph(0xA1B0u).SampleTerrain(3f, PCGSamplingMode.Jittered, 0.65f, 0.4f)
             .ExcludeSpline(spline, 2.5f, 1f).ExcludeWater(0f).PruneOverlap(1f)
             .TransformPoints(alignToNormal: true, normalOffset: 0.025f, minimumScale: 0.8f, maximumScale: 1.4f);
-        using var pcgStream = new PcgTileStream(16, 0, graph, scene, plant, leaves, terrain.Height,
+        using var pcgStream = new PCGTileStream(16, 0, graph, scene, plant, leaves, terrain.Height,
             waterDepth: (x, z) => MathF.Max(0f, -terrain.Height(x, z)));
         pcgStream.Update(scene.Camera.Position, scene.Origin);
         Assert.Equal(1, pcgStream.ResidentCount);
@@ -159,7 +159,7 @@ public sealed partial class AtmosphereGpuTests
                 scene.AddInstance(patch, sand, Matrix4x4.CreateTranslation(p + new Vector3(2, 0, 8))));
         });
 
-        var emitter = new ParticleEmitter(new VfxEmitterDescriptor
+        var emitter = new ParticleEmitter(new VFXEmitterDescriptor
         {
             MaxParticles = 4, EmissionRate = 0, Gravity = Vector3.Zero, MinLifetime = 10, MaxLifetime = 10
         });
@@ -241,7 +241,7 @@ public sealed partial class AtmosphereGpuTests
         double ratio = (float)wet[center] / (float)clear[center];
         Assert.InRange(ratio, 0.366, 0.369);
         output.WriteLine($"{backend}: peak relative shift delta {worst:P4}, underwater transmission {ratio:F5}");
-        if (host.Services.GetRequiredService<IRhiDevice>() is VulkanRhiDevice device)
+        if (host.Services.GetRequiredService<IRHIDevice>() is VulkanRHIDevice device)
         {
             Assert.Equal(0, device.ValidationErrorCount);
         }

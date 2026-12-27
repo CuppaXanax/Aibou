@@ -9,8 +9,8 @@ using Aibou.Core.Math;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 
 namespace Aibou.Benchmarks;
 
@@ -62,7 +62,7 @@ public static class GpuDrivenStressRunner
         var pass = new GpuDrivenCullAndDrawPass(instanceCount, width, height, enableHiZ);
 
         using var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -77,7 +77,7 @@ public static class GpuDrivenStressRunner
             .Build();
 
         host.Start();
-        var rhi = host.Services.GetRequiredService<IRhiDevice>();
+        var rhi = host.Services.GetRequiredService<IRHIDevice>();
         var compiler = host.Services.GetRequiredService<IShaderCompiler>();
 
         // Extract a low-poly LOD2 mesh (from our glTF PBR sphere) for instanced rendering
@@ -109,34 +109,34 @@ public static class GpuDrivenStressRunner
         private RenderGraphResourceId _backBuffer;
         private RenderGraphResourceId _depth;
 
-        private RhiPipelineHandle _buildHiZPso;
-        private RhiPipelineHandle _clearArgsPso;
-        private RhiPipelineHandle _cullPso;
-        private RhiPipelineHandle _drawPso;
+        private RHIPipelineHandle _buildHiZPso;
+        private RHIPipelineHandle _clearArgsPso;
+        private RHIPipelineHandle _cullPso;
+        private RHIPipelineHandle _drawPso;
 
-        private RhiTextureHandle _hiZTex;
-        private RhiBufferHandle _vb;
-        private RhiBufferHandle _ib;
-        private RhiBufferHandle _allInstancesBuf;
-        private RhiBufferHandle _visibleInstancesBuf;
-        private RhiBufferHandle _indirectArgsBuf;
+        private RHITextureHandle _hiZTex;
+        private RHIBufferHandle _vb;
+        private RHIBufferHandle _ib;
+        private RHIBufferHandle _allInstancesBuf;
+        private RHIBufferHandle _visibleInstancesBuf;
+        private RHIBufferHandle _indirectArgsBuf;
         private uint _indexCount;
-        private readonly RhiResourceBarrier[] _barriers = new RhiResourceBarrier[3];
-        private readonly RhiTextureHandle[] _rtScratch = new RhiTextureHandle[1];
+        private readonly RHIResourceBarrier[] _barriers = new RHIResourceBarrier[3];
+        private readonly RHITextureHandle[] _rtScratch = new RHITextureHandle[1];
 
         public string Name => "GpuDrivenCullAndDrawPass";
         public RenderPassStage Stage => RenderPassStage.Geometry;
 
-        public void InitializeGpuResources(IRhiDevice rhi, IShaderCompiler compiler, AibouMesh mesh)
+        public void InitializeGpuResources(IRHIDevice rhi, IShaderCompiler compiler, AibouMesh mesh)
         {
             var lod = mesh.Lods[^1]; // Coarse LOD2 (~128 tris/instance -> 1M instances = 128M tris submitted to culler!)
             _indexCount = lod.IndexCount;
 
-            _vb = rhi.CreateBuffer(new RhiBufferDesc((ulong)mesh.Vertices.Length * (ulong)Unsafe.SizeOf<AibouVertex>(), RhiBufferUsage.Vertex | RhiBufferUsage.CopyDst));
+            _vb = rhi.CreateBuffer(new RHIBufferDesc((ulong)mesh.Vertices.Length * (ulong)Unsafe.SizeOf<AibouVertex>(), RHIBufferUsage.Vertex | RHIBufferUsage.CopyDst));
             rhi.UploadBufferData<AibouVertex>(_vb, mesh.Vertices);
 
             var lodIndices = mesh.Indices.AsSpan((int)lod.IndexOffset, (int)lod.IndexCount);
-            _ib = rhi.CreateBuffer(new RhiBufferDesc((ulong)lodIndices.Length * sizeof(uint), RhiBufferUsage.Index | RhiBufferUsage.CopyDst));
+            _ib = rhi.CreateBuffer(new RHIBufferDesc((ulong)lodIndices.Length * sizeof(uint), RHIBufferUsage.Index | RHIBufferUsage.CopyDst));
             rhi.UploadBufferData<uint>(_ib, lodIndices);
 
             // Populate 3D world grid of instances (spread across wide open-world volume so frustum culler culls ~85%)
@@ -155,12 +155,12 @@ public static class GpuDrivenStressRunner
             }
 
             ulong instBytes = (ulong)instanceCount * (ulong)Unsafe.SizeOf<GpuInstanceData>();
-            _allInstancesBuf = rhi.CreateBuffer(new RhiBufferDesc(instBytes, RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst, RhiHeapType.Default, (uint)Unsafe.SizeOf<GpuInstanceData>()));
+            _allInstancesBuf = rhi.CreateBuffer(new RHIBufferDesc(instBytes, RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst, RHIHeapType.Default, (uint)Unsafe.SizeOf<GpuInstanceData>()));
             rhi.UploadBufferData<GpuInstanceData>(_allInstancesBuf, instances);
 
-            _visibleInstancesBuf = rhi.CreateBuffer(new RhiBufferDesc(instBytes, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource, RhiHeapType.Default, (uint)Unsafe.SizeOf<GpuInstanceData>()));
-            _indirectArgsBuf = rhi.CreateBuffer(new RhiBufferDesc(64, RhiBufferUsage.UnorderedAccess | RhiBufferUsage.IndirectArgument, RhiHeapType.Default, 20));
-            _hiZTex = rhi.CreateTexture(new RhiTextureDesc(HiZW, HiZH, RhiFormat.R32_Float, RhiTextureUsage.UnorderedAccess | RhiTextureUsage.ShaderResource, DebugName: "HiZPyramid"));
+            _visibleInstancesBuf = rhi.CreateBuffer(new RHIBufferDesc(instBytes, RHIBufferUsage.UnorderedAccess | RHIBufferUsage.ShaderResource, RHIHeapType.Default, (uint)Unsafe.SizeOf<GpuInstanceData>()));
+            _indirectArgsBuf = rhi.CreateBuffer(new RHIBufferDesc(64, RHIBufferUsage.UnorderedAccess | RHIBufferUsage.IndirectArgument, RHIHeapType.Default, 20));
+            _hiZTex = rhi.CreateTexture(new RHITextureDesc(HiZW, HiZH, RHIFormat.R32_Float, RHITextureUsage.UnorderedAccess | RHITextureUsage.ShaderResource, DebugName: "HiZPyramid"));
 
             _buildHiZPso = ShaderPipelineFactory.CreateCompute(rhi, compiler, GpuDrivenStressShader.Module, GpuDrivenStressShader.Programs.BuildHiZ);
             _clearArgsPso = ShaderPipelineFactory.CreateCompute(rhi, compiler, GpuDrivenStressShader.Module, GpuDrivenStressShader.Programs.ClearArgs);
@@ -169,27 +169,27 @@ public static class GpuDrivenStressRunner
             {
                 VertexLayout =
                 [
-                    new("POSITION", 0, RhiVertexFormat.Float3, 0),
-                    new("NORMAL", 0, RhiVertexFormat.Float3, 12),
-                    new("TEXCOORD", 0, RhiVertexFormat.Float2, 24),
-                    new("TANGENT", 0, RhiVertexFormat.Float4, 32),
-                    new("BLENDINDICES", 0, RhiVertexFormat.UInt4, 48),
-                    new("BLENDWEIGHT", 0, RhiVertexFormat.Float4, 64)
+                    new("POSITION", 0, RHIVertexFormat.Float3, 0),
+                    new("NORMAL", 0, RHIVertexFormat.Float3, 12),
+                    new("TEXCOORD", 0, RHIVertexFormat.Float2, 24),
+                    new("TANGENT", 0, RHIVertexFormat.Float4, 32),
+                    new("BLENDINDICES", 0, RHIVertexFormat.UInt4, 48),
+                    new("BLENDWEIGHT", 0, RHIVertexFormat.Float4, 64)
                 ],
-                ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm],
-                DepthTargetFormat = RhiFormat.D32_Float,
-                CullMode = RhiCullMode.Back,
-                DepthMode = RhiDepthMode.ReadWriteLessEqual
+                ColorTargetFormats = [RHIFormat.R8G8B8A8_UNorm],
+                DepthTargetFormat = RHIFormat.D32_Float,
+                CullMode = RHICullMode.Back,
+                DepthMode = RHIDepthMode.ReadWriteLessEqual
             });
         }
 
         public void Setup(RenderGraphBuilder builder)
         {
             _backBuffer = builder.FindTexture("BackBuffer");
-            _depth = builder.DeclareTransientTexture("GpuDrivenDepth", new RhiTextureDesc(
-                width, height, RhiFormat.D32_Float, RhiTextureUsage.DepthStencil | RhiTextureUsage.ShaderResource));
-            builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
-            builder.UseTexture(_depth, RhiResourceState.DepthWrite);
+            _depth = builder.DeclareTransientTexture("GpuDrivenDepth", new RHITextureDesc(
+                width, height, RHIFormat.D32_Float, RHITextureUsage.DepthStencil | RHITextureUsage.ShaderResource));
+            builder.UseTexture(_backBuffer, RHIResourceState.RenderTarget);
+            builder.UseTexture(_depth, RHIResourceState.DepthWrite);
         }
 
         public void Execute(RenderGraphContext ctx)
@@ -218,23 +218,23 @@ public static class GpuDrivenStressRunner
             // BuildHiZCS is a placeholder; this measures dispatch and barrier overhead only.
             if (runHiZThisFrame)
             {
-                _barriers[0] = RhiResourceBarrier.Transition(depth, RhiResourceState.DepthWrite, RhiResourceState.ShaderResource);
-                _barriers[1] = RhiResourceBarrier.Transition(_hiZTex, ctx.FrameIndex == 2 ? RhiResourceState.Common : RhiResourceState.ShaderResource, RhiResourceState.UnorderedAccess);
+                _barriers[0] = RHIResourceBarrier.Transition(depth, RHIResourceState.DepthWrite, RHIResourceState.ShaderResource);
+                _barriers[1] = RHIResourceBarrier.Transition(_hiZTex, ctx.FrameIndex == 2 ? RHIResourceState.Common : RHIResourceState.ShaderResource, RHIResourceState.UnorderedAccess);
                 cmd.ResourceBarrier(_barriers.AsSpan(0, 2));
 
                 cmd.SetPipeline(_buildHiZPso);
                 cmd.Dispatch((HiZW + 7) / 8, (HiZH + 7) / 8, 1);
 
-                _barriers[0] = RhiResourceBarrier.Transition(depth, RhiResourceState.ShaderResource, RhiResourceState.DepthWrite);
-                _barriers[1] = RhiResourceBarrier.Transition(_hiZTex, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource);
+                _barriers[0] = RHIResourceBarrier.Transition(depth, RHIResourceState.ShaderResource, RHIResourceState.DepthWrite);
+                _barriers[1] = RHIResourceBarrier.Transition(_hiZTex, RHIResourceState.UnorderedAccess, RHIResourceState.ShaderResource);
                 cmd.ResourceBarrier(_barriers.AsSpan(0, 2));
             }
 
             // 1. Transition IndirectArgs + VisibleInstances to UAV
             if (ctx.FrameIndex > 1)
             {
-                _barriers[0] = RhiResourceBarrier.Transition(_indirectArgsBuf, RhiResourceState.IndirectArgument, RhiResourceState.UnorderedAccess);
-                _barriers[1] = RhiResourceBarrier.Transition(_visibleInstancesBuf, RhiResourceState.ShaderResource, RhiResourceState.UnorderedAccess);
+                _barriers[0] = RHIResourceBarrier.Transition(_indirectArgsBuf, RHIResourceState.IndirectArgument, RHIResourceState.UnorderedAccess);
+                _barriers[1] = RHIResourceBarrier.Transition(_visibleInstancesBuf, RHIResourceState.ShaderResource, RHIResourceState.UnorderedAccess);
                 cmd.ResourceBarrier(_barriers.AsSpan(0, 2));
             }
 
@@ -244,7 +244,7 @@ public static class GpuDrivenStressRunner
             GpuDrivenStressShader.Bindings.SetIndirectArgs(cmd, _indirectArgsBuf);
             cmd.Dispatch(1, 1, 1);
 
-            _barriers[0] = RhiResourceBarrier.Transition(_indirectArgsBuf, RhiResourceState.UnorderedAccess, RhiResourceState.UnorderedAccess);
+            _barriers[0] = RHIResourceBarrier.Transition(_indirectArgsBuf, RHIResourceState.UnorderedAccess, RHIResourceState.UnorderedAccess);
             cmd.ResourceBarrier(_barriers.AsSpan(0, 1));
 
             // 3. GPU frustum cull all instances in parallel (64 threads/group)
@@ -256,8 +256,8 @@ public static class GpuDrivenStressRunner
             cmd.Dispatch((uint)((instanceCount + 63) / 64), 1, 1);
 
             // 4. Transition UAV -> IndirectArgument & ShaderResource
-            _barriers[0] = RhiResourceBarrier.Transition(_indirectArgsBuf, RhiResourceState.UnorderedAccess, RhiResourceState.IndirectArgument);
-            _barriers[1] = RhiResourceBarrier.Transition(_visibleInstancesBuf, RhiResourceState.UnorderedAccess, RhiResourceState.ShaderResource);
+            _barriers[0] = RHIResourceBarrier.Transition(_indirectArgsBuf, RHIResourceState.UnorderedAccess, RHIResourceState.IndirectArgument);
+            _barriers[1] = RHIResourceBarrier.Transition(_visibleInstancesBuf, RHIResourceState.UnorderedAccess, RHIResourceState.ShaderResource);
             cmd.ResourceBarrier(_barriers.AsSpan(0, 2));
 
             // 5. Execute ONE DrawIndexedIndirect call for all visible, non-occluded instances!
@@ -266,18 +266,18 @@ public static class GpuDrivenStressRunner
             cmd.SetRenderTargets(_rtScratch, depth);
             cmd.ClearRenderTarget(bb, Color4.CornflowerBlue);
             cmd.ClearDepthStencil(depth);
-            cmd.SetViewport(new RhiViewport(0, 0, width, height));
-            cmd.SetScissor(new RhiScissorRect(0, 0, (int)width, (int)height));
+            cmd.SetViewport(new RHIViewport(0, 0, width, height));
+            cmd.SetScissor(new RHIScissorRect(0, 0, (int)width, (int)height));
 
             cmd.SetPipeline(_drawPso);
             cmd.SetShaderConstants(0, 0, MemoryMarshal.Cast<CullConstants, uint>(MemoryMarshal.CreateReadOnlySpan(ref cb, 1)));
             GpuDrivenStressShader.Bindings.SetAllInstances(cmd, _visibleInstancesBuf);
             cmd.SetVertexBuffer(0, _vb, (uint)Unsafe.SizeOf<AibouVertex>());
-            cmd.SetIndexBuffer(_ib, RhiFormat.R32_UInt);
+            cmd.SetIndexBuffer(_ib, RHIFormat.R32_UInt);
             cmd.DrawIndexedIndirect(_indirectArgsBuf, 1);
         }
 
-        public void ReleaseGpuResources(IRhiDevice rhi)
+        public void ReleaseGpuResources(IRHIDevice rhi)
         {
             rhi.DestroyTexture(_hiZTex);
             rhi.DestroyBuffer(_vb);

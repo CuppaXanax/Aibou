@@ -6,9 +6,9 @@ using Aibou.Platform;
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Samples.Materials;
 using Aibou.Shaders;
 using static System.MathF;
@@ -73,7 +73,7 @@ static class Program
         }
         if (args.Contains("--vulkan"))
         {
-            builder.UseVulkanRhi(o =>
+            builder.UseVulkanRHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -81,7 +81,7 @@ static class Program
         }
         else
         {
-            builder.UseD3D12Rhi(o =>
+            builder.UseD3D12RHI(o =>
             {
                 o.InitialWidth = width;
                 o.InitialHeight = height;
@@ -94,9 +94,9 @@ static class Program
                 o.Width = width;
                 o.Height = height;
                 o.VSync = true;
-            }).AddRenderPass(sp => new StudyPass(sp.GetRequiredService<IRhiDevice>(),
+            }).AddRenderPass(sp => new StudyPass(sp.GetRequiredService<IRHIDevice>(),
                 sp.GetRequiredService<IShaderCompiler>(), study))
-                .AddRenderPass(sp => new ResolvePass(sp.GetRequiredService<IRhiDevice>(),
+                .AddRenderPass(sp => new ResolvePass(sp.GetRequiredService<IRHIDevice>(),
                     sp.GetRequiredService<IShaderCompiler>()));
         }
         else
@@ -119,7 +119,7 @@ static class Program
         }
         using var host = builder.Build();
         host.Start();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
         uint layers = ClaySurface.All;
         try
         {

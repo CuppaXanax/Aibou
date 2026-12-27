@@ -8,7 +8,7 @@ using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -31,8 +31,8 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     private MainGeometryPass? _mainPass;
     private ShadowMapPass? _shadowPass;
     private ReflectiveShadowMapPass? _rsmPass;
-    private readonly RhiTextureHandle[] _activeMainTargets = new RhiTextureHandle[PipelineVariantCache.GBufferFormats.Length];
-    private RhiTextureHandle _activeMainDepth;
+    private readonly RHITextureHandle[] _activeMainTargets = new RHITextureHandle[PipelineVariantCache.GBufferFormats.Length];
+    private RHITextureHandle _activeMainDepth;
 
     internal bool ClusteredLightingReady
     {
@@ -40,29 +40,29 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         set => _frameUploader.ClusteredLightingReady = value;
     }
 
-    internal RhiBufferHandle LightingConstantBuffer => _frameUploader.LightingConstantBuffer;
+    internal RHIBufferHandle LightingConstantBuffer => _frameUploader.LightingConstantBuffer;
     internal FrameObjectUploader FrameUploader => _frameUploader;
     internal ulong LightingConstantBufferOffset => _frameUploader.LightingConstantBufferOffset;
-    internal RhiBufferHandle CurrentLocalLightsBuffer => _frameUploader.CurrentLocalLightsBuffer;
-    internal RhiBufferHandle ClusterAabbsBuffer => _frameUploader.ClusterAabbsBuffer;
-    internal RhiBufferHandle LightGridBuffer => _frameUploader.LightGridBuffer;
-    internal RhiBufferHandle ClusterLightIndexBuffer => _frameUploader.ClusterLightIndexBuffer;
+    internal RHIBufferHandle CurrentLocalLightsBuffer => _frameUploader.CurrentLocalLightsBuffer;
+    internal RHIBufferHandle ClusterAabbsBuffer => _frameUploader.ClusterAabbsBuffer;
+    internal RHIBufferHandle LightGridBuffer => _frameUploader.LightGridBuffer;
+    internal RHIBufferHandle ClusterLightIndexBuffer => _frameUploader.ClusterLightIndexBuffer;
     internal int VirtualGeometryUploadedBytesLastFrame => _virtualGeometry.UploadedBytesLastFrame;
     internal int GpuHiZDispatchesLastFrame => _geometry.GpuHiZDispatchesLastFrame;
     internal int GpuIndirectDrawsLastFrame => _geometry.GpuIndirectDrawsLastFrame;
     internal int GpuVisibleObjectsLastFrame => _geometry.GpuVisibleObjectsLastFrame;
     internal int GpuVisibilityCandidatesLastFrame => _geometry.GpuVisibilityCandidatesLastFrame;
     internal void CompleteGpuVisibilityReadback(int slot) => _geometry.CompleteGpuVisibilityReadback(slot);
-    internal void FinalizeGpuVisibilityReadback(IRhiCommandList cmd) => _geometry.FinalizeGpuVisibilityReadback(cmd);
+    internal void FinalizeGpuVisibilityReadback(IRHICommandList cmd) => _geometry.FinalizeGpuVisibilityReadback(cmd);
 
-    private RhiPipelineHandle MainOverridePipeline => _mainPass?.MainPipeline ?? RhiPipelineHandle.Invalid;
-    private RhiPipelineHandle MainOverrideStencilPipeline => _mainPass?.MainStencilPipeline ?? RhiPipelineHandle.Invalid;
-    private RhiPipelineHandle ShadowOverridePipeline => _shadowPass?.ShadowPipeline ?? RhiPipelineHandle.Invalid;
-    private RhiPipelineHandle RsmOverridePipeline => _rsmPass?.RsmPipeline ?? RhiPipelineHandle.Invalid;
+    private RHIPipelineHandle MainOverridePipeline => _mainPass?.MainPipeline ?? RHIPipelineHandle.Invalid;
+    private RHIPipelineHandle MainOverrideStencilPipeline => _mainPass?.MainStencilPipeline ?? RHIPipelineHandle.Invalid;
+    private RHIPipelineHandle ShadowOverridePipeline => _shadowPass?.ShadowPipeline ?? RHIPipelineHandle.Invalid;
+    private RHIPipelineHandle RsmOverridePipeline => _rsmPass?.RsmPipeline ?? RHIPipelineHandle.Invalid;
 
     internal SceneDrawDispatcher(
         RendererSubsystem renderer,
-        IRhiDevice device,
+        IRHIDevice device,
         RendererOptions options,
         RenderScene scene,
         IContentManager? content,
@@ -110,7 +110,7 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     }
 
     internal void BuildSceneDepthPyramid(
-        IRhiCommandList cmd, RhiTextureHandle depth, uint width, uint height, RenderScene scene) =>
+        IRHICommandList cmd, RHITextureHandle depth, uint width, uint height, RenderScene scene) =>
         _geometry.BuildSceneDepthPyramid(cmd, depth, width, height, scene, _useCustomMainOverride);
 
     internal bool ShouldPrepareGpuVisibility => _geometry.ShouldPrepareGpuVisibility;
@@ -137,13 +137,13 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     internal bool HasOutlines(RenderScene scene) => _geometry.HasOutlines(scene);
 
     internal void SetMainRenderTargets(
-        IRhiCommandList cmd,
-        RhiTextureHandle hdrColor,
-        RhiTextureHandle motionVectors,
-        RhiTextureHandle indirectColor,
-        RhiTextureHandle normalDepth,
-        RhiTextureHandle depth,
-        ReadOnlySpan<RhiTextureHandle> materialTargets)
+        IRHICommandList cmd,
+        RHITextureHandle hdrColor,
+        RHITextureHandle motionVectors,
+        RHITextureHandle indirectColor,
+        RHITextureHandle normalDepth,
+        RHITextureHandle depth,
+        ReadOnlySpan<RHITextureHandle> materialTargets)
     {
         _activeMainTargets[0] = hdrColor;
         _activeMainTargets[1] = motionVectors;
@@ -155,37 +155,37 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
         RebindMainRenderTargets(cmd);
     }
 
-    internal void RebindMainRenderTargets(IRhiCommandList cmd) =>
+    internal void RebindMainRenderTargets(IRHICommandList cmd) =>
         cmd.SetRenderTargets(_activeMainTargets.AsSpan(0, _activeTargetCount), _activeMainDepth);
 
-    internal void SetTransparentRenderTargets(IRhiCommandList cmd, RhiTextureHandle hdrColor, RhiTextureHandle depth) =>
+    internal void SetTransparentRenderTargets(IRHICommandList cmd, RHITextureHandle hdrColor, RHITextureHandle depth) =>
         _encoder.SetTransparentRenderTargets(cmd, hdrColor, depth);
 
-    internal RhiTextureHandle EnsureBakedLightmapTexture(Baking.BakedLightmap? lightmap) =>
+    internal RHITextureHandle EnsureBakedLightmapTexture(Baking.BakedLightmap? lightmap) =>
         _frameUploader.EnsureBakedLightmapTexture(lightmap);
 
     internal void BindMainLightingResources(
-        IRhiCommandList cmd,
-        RhiTextureHandle shadow,
-        RhiTextureHandle ibl,
-        RhiTextureHandle gi,
-        RhiTextureHandle sceneDepthCopy = default,
-        RhiTextureHandle hairShadowMask = default,
-        RhiTextureHandle sceneDepthNoHair = default,
-        RhiTextureHandle localShadowAtlas = default,
-        RhiTextureHandle bakedLightmap = default) =>
+        IRHICommandList cmd,
+        RHITextureHandle shadow,
+        RHITextureHandle ibl,
+        RHITextureHandle gi,
+        RHITextureHandle sceneDepthCopy = default,
+        RHITextureHandle hairShadowMask = default,
+        RHITextureHandle sceneDepthNoHair = default,
+        RHITextureHandle localShadowAtlas = default,
+        RHITextureHandle bakedLightmap = default) =>
         _frameUploader.BindMainLightingResources(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair, localShadowAtlas, bakedLightmap);
 
     internal void BindMainLightingTextures(
-        IRhiCommandList cmd,
-        RhiTextureHandle shadow,
-        RhiTextureHandle ibl,
-        RhiTextureHandle gi,
-        RhiTextureHandle sceneDepthCopy = default,
-        RhiTextureHandle hairShadowMask = default,
-        RhiTextureHandle sceneDepthNoHair = default,
-        RhiTextureHandle localShadowAtlas = default,
-        RhiTextureHandle bakedLightmap = default) =>
+        IRHICommandList cmd,
+        RHITextureHandle shadow,
+        RHITextureHandle ibl,
+        RHITextureHandle gi,
+        RHITextureHandle sceneDepthCopy = default,
+        RHITextureHandle hairShadowMask = default,
+        RHITextureHandle sceneDepthNoHair = default,
+        RHITextureHandle localShadowAtlas = default,
+        RHITextureHandle bakedLightmap = default) =>
         _frameUploader.BindMainLightingTextures(cmd, shadow, ibl, gi, sceneDepthCopy, hairShadowMask, sceneDepthNoHair, localShadowAtlas, bakedLightmap);
 
     internal bool HasOnlySimplePointLights => _frameUploader.HasOnlySimplePointLights;
@@ -229,11 +229,11 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
 
     internal void ExecuteOutlineDraws(
         RenderGraphContext ctx,
-        RhiTextureHandle hdrColor,
-        RhiTextureHandle motionVectors,
-        RhiTextureHandle indirectColor,
-        RhiTextureHandle normalDepth,
-        RhiTextureHandle depth) =>
+        RHITextureHandle hdrColor,
+        RHITextureHandle motionVectors,
+        RHITextureHandle indirectColor,
+        RHITextureHandle normalDepth,
+        RHITextureHandle depth) =>
         _geometry.ExecuteOutlineDraws(ctx, hdrColor, motionVectors, indirectColor, normalDepth, depth);
 
     internal void ExecuteTransparentDraws(RenderGraphContext ctx, in RenderView view, uint viewBit) =>
@@ -241,23 +241,23 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
 
     internal void ExecuteLocalShadowDraws(
         RenderGraphContext ctx,
-        RhiTextureHandle localShadowAtlas,
-        RhiTextureHandle previousLocalShadowAtlas,
+        RHITextureHandle localShadowAtlas,
+        RHITextureHandle previousLocalShadowAtlas,
         uint atlasSize,
         bool cacheEnabled = false) =>
         _shadows.ExecuteLocalShadowDraws(
             ctx, localShadowAtlas, previousLocalShadowAtlas, atlasSize,
             cacheEnabled, _useCustomMainOverride, ShadowOverridePipeline);
 
-    internal void ExecuteShadowCascadeDraws(RenderGraphContext ctx, RhiTextureHandle shadowDepth, uint tileSize) =>
+    internal void ExecuteShadowCascadeDraws(RenderGraphContext ctx, RHITextureHandle shadowDepth, uint tileSize) =>
         _shadows.ExecuteShadowCascadeDraws(ctx, shadowDepth, tileSize, _useCustomMainOverride, ShadowOverridePipeline);
 
     internal void ExecuteRsmDraws(
         RenderGraphContext ctx,
-        RhiTextureHandle rsmAlbedo,
-        RhiTextureHandle rsmNormal,
-        RhiTextureHandle rsmPosition,
-        RhiTextureHandle rsmDepth,
+        RHITextureHandle rsmAlbedo,
+        RHITextureHandle rsmNormal,
+        RHITextureHandle rsmPosition,
+        RHITextureHandle rsmDepth,
         uint size) =>
         _shadows.ExecuteRsmDraws(ctx, rsmAlbedo, rsmNormal, rsmPosition, rsmDepth, size, _useCustomMainOverride, RsmOverridePipeline);
 
@@ -275,7 +275,7 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
             return;
         }
 
-        var defaultState = RenderStateKey.Create(RhiCullMode.None, RhiBlendMode.Opaque, RhiDepthMode.ReadWriteLessEqual);
+        var defaultState = RenderStateKey.Create(RHICullMode.None, RHIBlendMode.Opaque, RHIDepthMode.ReadWriteLessEqual);
         ReadOnlySpan<PipelineVariantKey> warmupKeys =
         [
             new PipelineVariantKey(std.Id, ShaderPassId.ForwardMain, PipelineVariantCache.TargetLayoutForwardMain, defaultState, new ShaderPermutationKey(ShaderFeatureFlags.None, ShadingModelId.Pbr)),
@@ -308,11 +308,11 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     public void DrawTransparent(RenderGraphContext context, in RenderView view, uint viewBit = 1u) =>
         ExecuteTransparentDraws(context, in view, viewBit);
 
-    public void DrawShadowCascades(RenderGraphContext context, RhiTextureHandle shadowDepth, uint tileSize) =>
+    public void DrawShadowCascades(RenderGraphContext context, RHITextureHandle shadowDepth, uint tileSize) =>
         ExecuteShadowCascadeDraws(context, shadowDepth, tileSize);
 
-    public void DrawLocalShadows(RenderGraphContext context, RhiTextureHandle localShadowAtlas, uint atlasSize) =>
-        ExecuteLocalShadowDraws(context, localShadowAtlas, RhiTextureHandle.Invalid, atlasSize);
+    public void DrawLocalShadows(RenderGraphContext context, RHITextureHandle localShadowAtlas, uint atlasSize) =>
+        ExecuteLocalShadowDraws(context, localShadowAtlas, RHITextureHandle.Invalid, atlasSize);
 
     public void Dispose()
     {

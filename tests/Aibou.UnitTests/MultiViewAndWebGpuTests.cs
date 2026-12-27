@@ -8,8 +8,8 @@ using Aibou.Core.Math;
 using Aibou.Platform.Web;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Xunit;
 
 namespace Aibou.UnitTests;
@@ -20,8 +20,8 @@ public sealed class MultiViewAndWebGpuTests
     [Fact]
     public void WebGpuDeviceRequiresExplicitBridge()
     {
-        var error = Assert.Throws<InvalidOperationException>(() => new WebGpuRhiDevice(new WebGpuRhiOptions()));
-        Assert.Contains("WebGpuRhiOptions.Bridge", error.Message, StringComparison.Ordinal);
+        var error = Assert.Throws<InvalidOperationException>(() => new WebGpuRHIDevice(new WebGpuRHIOptions()));
+        Assert.Contains("WebGpuRHIOptions.Bridge", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -92,21 +92,21 @@ public sealed class MultiViewAndWebGpuTests
     [Fact]
     public void WebGpuCommandList_DeferredRenderPassDynamicRingStencilAndTextureBindings_EncodeAndDecodeCleanly()
     {
-        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RHIFormat.R8G8B8A8_UNorm };
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 320,
             InitialHeight = 180,
             Bridge = bridge
         });
 
-        Assert.Equal(RhiFormat.R8G8B8A8_UNorm, device.BackBufferFormat);
+        Assert.Equal(RHIFormat.R8G8B8A8_UNorm, device.BackBufferFormat);
 
-        var depthTex = device.CreateTexture(new RhiTextureDesc(320, 180, RhiFormat.D24_UNorm_S8_UInt, RhiTextureUsage.DepthStencil));
-        var sampleTex = device.CreateTexture(new RhiTextureDesc(64, 64, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource));
+        var depthTex = device.CreateTexture(new RHITextureDesc(320, 180, RHIFormat.D24_UNorm_S8_UInt, RHITextureUsage.DepthStencil));
+        var sampleTex = device.CreateTexture(new RHITextureDesc(64, 64, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.ShaderResource));
 
         device.BeginFrame();
-        var cmd = device.AcquireCommandList(RhiQueueType.Graphics);
+        var cmd = device.AcquireCommandList(RHIQueueType.Graphics);
 
         cmd.SetRenderTargets([device.GetBackBufferTexture()], depthTex);
         cmd.ClearRenderTarget(device.GetBackBufferTexture(), Color4.CornflowerBlue);
@@ -157,14 +157,14 @@ public sealed class MultiViewAndWebGpuTests
         Assert.Contains("fn PostVS", postWgsl);
         Assert.Contains("fn PostPS", postWgsl);
 
-        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RHIFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
             .UseWebPlatform(o =>
             {
                 o.Width = 320;
                 o.Height = 180;
             })
-            .UseWebGpuRhi(o =>
+            .UseWebGpuRHI(o =>
             {
                 o.InitialWidth = 320;
                 o.InitialHeight = 180;
@@ -182,9 +182,9 @@ public sealed class MultiViewAndWebGpuTests
         var content = host.Services.GetRequiredService<ContentManager>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
 
-        // Post pipeline must target IRhiDevice.BackBufferFormat (B8 fix)
+        // Post pipeline must target IRHIDevice.BackBufferFormat (B8 fix)
         Assert.NotNull(bridge.LastGraphicsPipelineDesc);
-        Assert.Equal(RhiFormat.R8G8B8A8_UNorm, bridge.LastGraphicsPipelineDesc!.ColorTargetFormats[0]);
+        Assert.Equal(RHIFormat.R8G8B8A8_UNorm, bridge.LastGraphicsPipelineDesc!.ColorTargetFormats[0]);
 
         var mesh = content.RegisterMesh(new AibouMesh
         {
@@ -210,14 +210,14 @@ public sealed class MultiViewAndWebGpuTests
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void SceneDrawDispatcher_Batches100IdenticalStaticInstances_IntoSingleDrawIndexedInstancedAtZeroAlloc()
     {
-        var bridge = new InstancingRecordingWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        var bridge = new InstancingRecordingWebGpuBridge { PreferredCanvasFormat = RHIFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
             .UseWebPlatform(o =>
             {
                 o.Width = 320;
                 o.Height = 180;
             })
-            .UseWebGpuRhi(o =>
+            .UseWebGpuRHI(o =>
             {
                 o.InitialWidth = 320;
                 o.InitialHeight = 180;
@@ -287,7 +287,7 @@ public sealed class MultiViewAndWebGpuTests
         private readonly NullWebGpuBridge _inner = new();
         public string AdapterName => _inner.AdapterName;
         public bool IsSoftwareAdapter => _inner.IsSoftwareAdapter;
-        public RhiFormat PreferredCanvasFormat
+        public RHIFormat PreferredCanvasFormat
         {
             get => _inner.PreferredCanvasFormat;
             set => _inner.PreferredCanvasFormat = value;
@@ -303,22 +303,22 @@ public sealed class MultiViewAndWebGpuTests
             LastIndexedIndexCount = 0;
         }
 
-        public void CreateBuffer(uint handle, in RhiBufferDesc desc) => _inner.CreateBuffer(handle, in desc);
+        public void CreateBuffer(uint handle, in RHIBufferDesc desc) => _inner.CreateBuffer(handle, in desc);
         public void DestroyBuffer(uint handle) => _inner.DestroyBuffer(handle);
         public void WriteBuffer(uint handle, ReadOnlySpan<byte> data, ulong dstOffsetBytes) => _inner.WriteBuffer(handle, data, dstOffsetBytes);
-        public void CreateTexture(uint handle, in RhiTextureDesc desc) => _inner.CreateTexture(handle, in desc);
+        public void CreateTexture(uint handle, in RHITextureDesc desc) => _inner.CreateTexture(handle, in desc);
         public void DestroyTexture(uint handle) => _inner.DestroyTexture(handle);
         public void WriteTexture2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height) => _inner.WriteTexture2D(handle, rgbaPixels, width, height);
         public void WriteTextureRegion2D(uint handle, ReadOnlySpan<byte> rgbaPixels, uint x, uint y, uint width, uint height, uint sourceRowStrideBytes = 0) => _inner.WriteTextureRegion2D(handle, rgbaPixels, x, y, width, height, sourceRowStrideBytes);
         public void WriteTextureMip(uint handle, ReadOnlySpan<byte> rgbaPixels, uint width, uint height, uint mipLevel) => _inner.WriteTextureMip(handle, rgbaPixels, width, height, mipLevel);
         public bool CreatedSkyPipeline { get; private set; }
 
-        public void CreateGraphicsPipeline(uint handle, RhiGraphicsPipelineDesc desc)
+        public void CreateGraphicsPipeline(uint handle, RHIGraphicsPipelineDesc desc)
         {
             CreatedSkyPipeline |= desc.PixelEntryPoint == "SkyPS";
             _inner.CreateGraphicsPipeline(handle, desc);
         }
-        public void CreateComputePipeline(uint handle, RhiComputePipelineDesc desc) => _inner.CreateComputePipeline(handle, desc);
+        public void CreateComputePipeline(uint handle, RHIComputePipelineDesc desc) => _inner.CreateComputePipeline(handle, desc);
         public void DestroyPipeline(uint handle) => _inner.DestroyPipeline(handle);
         public void ConfigureSurface(string canvasId, uint width, uint height) => _inner.ConfigureSurface(canvasId, width, height);
         public void BeginFrame() => _inner.BeginFrame();
@@ -416,14 +416,14 @@ public sealed class MultiViewAndWebGpuTests
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The host-owned WebGPU device disposes its bridge during host shutdown.")]
     public void OptionalPostEffects_RunOnWebGpuWithoutFrameAllocations()
     {
-        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RhiFormat.R8G8B8A8_UNorm };
+        var bridge = new NullWebGpuBridge { PreferredCanvasFormat = RHIFormat.R8G8B8A8_UNorm };
         using var host = AibouHostBuilder.Create()
             .UseWebPlatform(o =>
             {
                 o.Width = 128;
                 o.Height = 128;
             })
-            .UseWebGpuRhi(o =>
+            .UseWebGpuRHI(o =>
             {
                 o.InitialWidth = 128;
                 o.InitialHeight = 128;
@@ -453,13 +453,13 @@ public sealed class MultiViewAndWebGpuTests
     }
 
     [Fact]
-    public void WebGpuJs_FormatMap_MatchesRhiFormatEnumOneToOne()
+    public void WebGpuJs_FormatMap_MatchesRHIFormatEnumOneToOne()
     {
         string? dir = AppContext.BaseDirectory;
         string? jsPath = null;
         while (!string.IsNullOrEmpty(dir))
         {
-            string candidate = Path.Combine(dir, "src", "graphics", "Aibou.Rhi.WebGpu", "wwwroot", "formats.js");
+            string candidate = Path.Combine(dir, "src", "graphics", "Aibou.RHI.WebGpu", "wwwroot", "formats.js");
             if (File.Exists(candidate))
             {
                 jsPath = candidate;
@@ -482,47 +482,47 @@ public sealed class MultiViewAndWebGpuTests
             actual[key] = val;
         }
 
-        var expected = new Dictionary<RhiFormat, string>
+        var expected = new Dictionary<RHIFormat, string>
         {
-            [RhiFormat.Unknown] = "null",
-            [RhiFormat.R8G8B8A8_UNorm] = "rgba8unorm",
-            [RhiFormat.R8G8B8A8_UNorm_Srgb] = "rgba8unorm-srgb",
-            [RhiFormat.B8G8R8A8_UNorm] = "bgra8unorm",
-            [RhiFormat.R16G16B16A16_Float] = "rgba16float",
-            [RhiFormat.R16G16_Float] = "rg16float",
-            [RhiFormat.R32G32B32A32_Float] = "rgba32float",
-            [RhiFormat.R32_Float] = "r32float",
-            [RhiFormat.D32_Float] = "depth32float",
-            [RhiFormat.D24_UNorm_S8_UInt] = "depth24plus-stencil8",
-            [RhiFormat.R16_UInt] = "r16uint",
-            [RhiFormat.R32_UInt] = "r32uint",
-            [RhiFormat.R8_UNorm] = "r8unorm",
-            [RhiFormat.R8_UInt] = "r8uint",
-            [RhiFormat.D16_UNorm] = "depth16unorm",
-            [RhiFormat.BC4_UNorm] = "bc4-r-unorm",
-            [RhiFormat.BC5_UNorm] = "bc5-rg-unorm",
-            [RhiFormat.BC7_UNorm] = "bc7-rgba-unorm",
-            [RhiFormat.BC7_UNorm_Srgb] = "bc7-rgba-unorm-srgb",
-            [RhiFormat.ETC2_R8G8B8A8_UNorm] = "etc2-rgba8unorm",
-            [RhiFormat.ASTC_4x4_UNorm] = "astc-4x4-unorm",
-            [RhiFormat.R10G10B10A2_UNorm] = "rgb10a2unorm",
+            [RHIFormat.Unknown] = "null",
+            [RHIFormat.R8G8B8A8_UNorm] = "rgba8unorm",
+            [RHIFormat.R8G8B8A8_UNorm_Srgb] = "rgba8unorm-srgb",
+            [RHIFormat.B8G8R8A8_UNorm] = "bgra8unorm",
+            [RHIFormat.R16G16B16A16_Float] = "rgba16float",
+            [RHIFormat.R16G16_Float] = "rg16float",
+            [RHIFormat.R32G32B32A32_Float] = "rgba32float",
+            [RHIFormat.R32_Float] = "r32float",
+            [RHIFormat.D32_Float] = "depth32float",
+            [RHIFormat.D24_UNorm_S8_UInt] = "depth24plus-stencil8",
+            [RHIFormat.R16_UInt] = "r16uint",
+            [RHIFormat.R32_UInt] = "r32uint",
+            [RHIFormat.R8_UNorm] = "r8unorm",
+            [RHIFormat.R8_UInt] = "r8uint",
+            [RHIFormat.D16_UNorm] = "depth16unorm",
+            [RHIFormat.BC4_UNorm] = "bc4-r-unorm",
+            [RHIFormat.BC5_UNorm] = "bc5-rg-unorm",
+            [RHIFormat.BC7_UNorm] = "bc7-rgba-unorm",
+            [RHIFormat.BC7_UNorm_Srgb] = "bc7-rgba-unorm-srgb",
+            [RHIFormat.ETC2_R8G8B8A8_UNorm] = "etc2-rgba8unorm",
+            [RHIFormat.ASTC_4x4_UNorm] = "astc-4x4-unorm",
+            [RHIFormat.R10G10B10A2_UNorm] = "rgb10a2unorm",
         };
 
-        var allEnumValues = Enum.GetValues<RhiFormat>();
+        var allEnumValues = Enum.GetValues<RHIFormat>();
         Assert.Equal(allEnumValues.Length, actual.Count);
-        foreach (RhiFormat fmt in allEnumValues)
+        foreach (RHIFormat fmt in allEnumValues)
         {
             int id = (int)fmt;
-            Assert.True(actual.TryGetValue(id, out string? jsFormat), $"Missing FORMAT_MAP entry for RhiFormat.{fmt} ({id})");
+            Assert.True(actual.TryGetValue(id, out string? jsFormat), $"Missing FORMAT_MAP entry for RHIFormat.{fmt} ({id})");
             Assert.Equal(expected[fmt], jsFormat);
         }
     }
 
     [Fact]
-    public void WebGpuRhiDevice_ReportsBridgeBcCompressionCapability()
+    public void WebGpuRHIDevice_ReportsBridgeBcCompressionCapability()
     {
         var bridge = new NullWebGpuBridge { SupportsTextureCompressionBc = true };
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = bridge });
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = bridge });
 
         Assert.True(device.Capabilities.SupportsTextureCompressionBc);
     }
@@ -531,11 +531,11 @@ public sealed class MultiViewAndWebGpuTests
     public void WebGpuCommandList_EncodesCopyTexture_And_CopyTextureRegion()
     {
         var bridge = new NullWebGpuBridge();
-        using var dev = new WebGpuRhiDevice(new WebGpuRhiOptions { InitialWidth = 32, InitialHeight = 32, Bridge = bridge });
-        var src = dev.CreateTexture(new RhiTextureDesc(16, 16, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource));
-        var dst = dev.CreateTexture(new RhiTextureDesc(16, 16, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.RenderTarget));
+        using var dev = new WebGpuRHIDevice(new WebGpuRHIOptions { InitialWidth = 32, InitialHeight = 32, Bridge = bridge });
+        var src = dev.CreateTexture(new RHITextureDesc(16, 16, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.ShaderResource));
+        var dst = dev.CreateTexture(new RHITextureDesc(16, 16, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.RenderTarget));
         dev.BeginFrame();
-        var cmd = dev.AcquireCommandList(RhiQueueType.Graphics);
+        var cmd = dev.AcquireCommandList(RHIQueueType.Graphics);
         cmd.CopyTexture(dst, src);
         cmd.CopyTextureRegion(dst, 4, 4, src, 0, 0, 8, 8);
         dev.Submit(cmd);
@@ -543,11 +543,11 @@ public sealed class MultiViewAndWebGpuTests
     }
 
     [Fact]
-    public void WebGpuRhiDevice_ReportsPreviousFrameUploadBytes()
+    public void WebGpuRHIDevice_ReportsPreviousFrameUploadBytes()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() });
-        var buffer = device.CreateBuffer(new RhiBufferDesc(64, RhiBufferUsage.Constant, RhiHeapType.Upload));
-        var texture = device.CreateTexture(new RhiTextureDesc(1, 1, RhiFormat.R8G8B8A8_UNorm, RhiTextureUsage.ShaderResource));
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() });
+        var buffer = device.CreateBuffer(new RHIBufferDesc(64, RHIBufferUsage.Constant, RHIHeapType.Upload));
+        var texture = device.CreateTexture(new RHITextureDesc(1, 1, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.ShaderResource));
         device.BeginFrame();
         device.UploadBufferData<uint>(buffer, [1u, 2u]);
         device.UploadTexture2D(texture, [1, 2, 3, 4], 1, 1);
@@ -564,19 +564,19 @@ public sealed class MultiViewAndWebGpuTests
     }
 
     [Fact]
-    public void WebGpuRhiDevice_UploadBufferData_CoalescesDirtyWritesPerBufferUntilSubmit()
+    public void WebGpuRHIDevice_UploadBufferData_CoalescesDirtyWritesPerBufferUntilSubmit()
     {
         var bridge = new NullWebGpuBridge();
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 320,
             InitialHeight = 180,
             Bridge = bridge
         });
 
-        var buf = device.CreateBuffer(new RhiBufferDesc(4096, RhiBufferUsage.Constant, RhiHeapType.Upload));
+        var buf = device.CreateBuffer(new RHIBufferDesc(4096, RHIBufferUsage.Constant, RHIHeapType.Upload));
         device.BeginFrame();
-        var cmd = device.AcquireCommandList(RhiQueueType.Graphics);
+        var cmd = device.AcquireCommandList(RHIQueueType.Graphics);
 
         Span<uint> chunk = [1u, 2u, 3u, 4u];
         device.UploadBufferData<uint>(buf, chunk, 0);
@@ -594,35 +594,35 @@ public sealed class MultiViewAndWebGpuTests
     public void WebGpuCommandList_SetBlendConstant_AndExplicitLayoutsAndBindings_RoundTrip()
     {
         var bridge = new NullWebGpuBridge();
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 320,
             InitialHeight = 180,
             Bridge = bridge
         });
 
-        RhiBindGroupLayoutEntry[] bindings =
+        RHIBindGroupLayoutEntry[] bindings =
         [
-            new(0, 0, RhiBindingKind.UniformBuffer, RhiBindingSampleType.None, RhiBindingVisibility.AllGraphics, HasDynamicOffset: true),
-            new(1, 0, RhiBindingKind.Texture2D, RhiBindingSampleType.Float, RhiBindingVisibility.Fragment),
-            new(1, 1, RhiBindingKind.Sampler, RhiBindingSampleType.None, RhiBindingVisibility.Fragment),
+            new(0, 0, RHIBindingKind.UniformBuffer, RHIBindingSampleType.None, RHIBindingVisibility.AllGraphics, HasDynamicOffset: true),
+            new(1, 0, RHIBindingKind.Texture2D, RHIBindingSampleType.Float, RHIBindingVisibility.Fragment),
+            new(1, 1, RHIBindingKind.Sampler, RHIBindingSampleType.None, RHIBindingVisibility.Fragment),
         ];
 
-        RhiVertexElement[] customLayout =
+        RHIVertexElement[] customLayout =
         [
-            new("POSITION", 0, RhiVertexFormat.Float3, 0, Location: 0),
-            new("COLOR", 0, RhiVertexFormat.UNorm8x4, 12, Location: 1),
-            new("TEXCOORD", 0, RhiVertexFormat.UNorm16x2, 16, Location: 2),
+            new("POSITION", 0, RHIVertexFormat.Float3, 0, Location: 0),
+            new("COLOR", 0, RHIVertexFormat.UNorm8x4, 12, Location: 1),
+            new("TEXCOORD", 0, RHIVertexFormat.UNorm16x2, 16, Location: 2),
         ];
 
-        RhiPipelineHandle pso = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        RHIPipelineHandle pso = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = Encoding.UTF8.GetBytes("/* wgsl */"),
             PixelShaderBytecode = Encoding.UTF8.GetBytes("/* wgsl */"),
             VertexLayout = customLayout,
             VertexStrideBytes = 20,
-            ColorTargetFormats = [RhiFormat.R8G8B8A8_UNorm],
-            BlendState = RhiBlendDesc.ConstantAlpha,
+            ColorTargetFormats = [RHIFormat.R8G8B8A8_UNorm],
+            BlendState = RHIBlendDesc.ConstantAlpha,
             Bindings = bindings,
             DebugName = "Wave1CustomWebGpuPso"
         });
@@ -631,15 +631,15 @@ public sealed class MultiViewAndWebGpuTests
         Assert.NotNull(bridge.LastGraphicsPipelineDesc);
         Assert.Equal(20u, bridge.LastGraphicsPipelineDesc!.VertexStrideBytes);
         Assert.Equal(3, bridge.LastGraphicsPipelineDesc.VertexLayout.Length);
-        Assert.Equal(RhiVertexFormat.UNorm8x4, bridge.LastGraphicsPipelineDesc.VertexLayout[1].Format);
-        Assert.Equal(RhiVertexFormat.UNorm16x2, bridge.LastGraphicsPipelineDesc.VertexLayout[2].Format);
-        Assert.Equal(RhiBlendDesc.ConstantAlpha, bridge.LastGraphicsPipelineDesc.BlendState);
+        Assert.Equal(RHIVertexFormat.UNorm8x4, bridge.LastGraphicsPipelineDesc.VertexLayout[1].Format);
+        Assert.Equal(RHIVertexFormat.UNorm16x2, bridge.LastGraphicsPipelineDesc.VertexLayout[2].Format);
+        Assert.Equal(RHIBlendDesc.ConstantAlpha, bridge.LastGraphicsPipelineDesc.BlendState);
         Assert.Equal(3, bridge.LastGraphicsPipelineDesc.Bindings!.Length);
 
         device.BeginFrame();
-        var cmd = device.AcquireCommandList(RhiQueueType.Graphics);
-        RhiTextureHandle back = device.GetBackBufferTexture();
-        cmd.SetRenderTargets([back], RhiTextureHandle.Invalid);
+        var cmd = device.AcquireCommandList(RHIQueueType.Graphics);
+        RHITextureHandle back = device.GetBackBufferTexture();
+        cmd.SetRenderTargets([back], RHITextureHandle.Invalid);
         cmd.ClearRenderTarget(back, new Color4(0, 0, 0, 1));
         cmd.SetPipeline(pso);
         var expectedFactor = new Color4(0.25f, 0.5f, 0.75f, 0.5f);

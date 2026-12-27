@@ -1,7 +1,7 @@
 using Aibou.Core.Hosting;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -15,7 +15,7 @@ public static class UiOverlayExtensions
     {
         Passes.UiOverlayPass.ValidateCapacity(maxQuads, nameof(maxQuads));
         builder.AddSingleton(sp => new Passes.UiOverlayPass(
-            sp.GetRequiredService<IRhiDevice>(),
+            sp.GetRequiredService<IRHIDevice>(),
             maxQuads,
             sp.GetService<IShaderCompiler>(),
             sp.GetService<IShaderSourceProvider>()));

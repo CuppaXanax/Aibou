@@ -2,7 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -19,8 +19,8 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
     private RenderGraphResourceId _normalDepth;
     private RenderGraphResourceId _hdrColor;
     private RenderGraphResourceId _indirectColor;
-    private IRhiDevice? _device;
-    private RhiPipelineHandle _pipeline;
+    private IRHIDevice? _device;
+    private RHIPipelineHandle _pipeline;
     private const int RootConstantCount = 40;
     private readonly uint[] _rootConstScratch = new uint[RootConstantCount];
 
@@ -38,10 +38,10 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
     {
         _normalDepth = builder.FindTexture("NormalDepth");
         _hdrColor = builder.FindTexture("HdrColor");
-        builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
+        builder.UseTexture(_normalDepth, RHIResourceState.ShaderResource);
         _indirectColor = builder.FindTexture("IndirectColor");
-        builder.UseTexture(_hdrColor, RhiResourceState.UnorderedAccess);
-        builder.UseTexture(_indirectColor, RhiResourceState.ShaderResource);
+        builder.UseTexture(_hdrColor, RHIResourceState.UnorderedAccess);
+        builder.UseTexture(_indirectColor, RHIResourceState.ShaderResource);
         RaySurfaceInputs.Declare(builder, options);
         RaySurfaceInputs.Use(builder, "HairShadowMask");
     }
@@ -49,9 +49,9 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
     /// <inheritdoc />
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         _device = device;
-        if (!device.Capabilities.SupportsRayTracing || device is not IRhiRayTracingCapability)
+        if (!device.Capabilities.SupportsRayTracing || device is not IRHIRayTracingCapability)
         {
             return;
         }
@@ -60,7 +60,7 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
         var oldPipeline = _pipeline;
         var cs = RayTracedShadowsShader.Module.CompileShader(device, compiler,
             RayTracedShadowsShader.Entries.RayTracedShadowsCS, "AibouRayTracedShadowsCS");
-        _pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+        _pipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
         {
             ComputeShaderBytecode = cs.Bytecode,
             EntryPoint = "RayTracedShadowsCS",
@@ -103,8 +103,8 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
         Vector3 camForward = cam.Target - cam.Position;
         camForward = camForward.LengthSquared() > 1e-6f ? Vector3.Normalize(camForward) : -Vector3.UnitZ;
 
-        RhiTextureHandle normalDepth = ctx.GetTexture(_normalDepth);
-        RhiTextureHandle hdrColor = ctx.GetTexture(_hdrColor);
+        RHITextureHandle normalDepth = ctx.GetTexture(_normalDepth);
+        RHITextureHandle hdrColor = ctx.GetTexture(_hdrColor);
         uint width = ctx.RenderWidth;
         uint height = ctx.RenderHeight;
 
@@ -114,12 +114,12 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
             CameraPosAndBias = new Vector4(cam.Position, MathF.Max(0.001f, options.RtShadowBias)),
             CameraForwardAndMaxDist = new Vector4(camForward, MathF.Max(0.1f, options.RtShadowMaxDistance)),
             ToLight = new Vector4(toLight, 0f),
-            NormalDepthIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
-            HdrColorUavIndex = ctx.Renderer.RhiDevice.GetBindlessUavIndex(hdrColor).Index,
+            NormalDepthIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(normalDepth).Index,
+            HdrColorUavIndex = ctx.Renderer.RHIDevice.GetBindlessUavIndex(hdrColor).Index,
             TlasSrvIndex = rtCache.TlasSrvIndex,
             RecordIndex = rtCache.RecordSrvIndex,
             OpaqueShadowCastersOnly = rtCache.OpaqueShadowCastersOnly ? 1u : 0u,
-            IndirectColorIndex = ctx.Renderer.RhiDevice.GetBindlessIndex(ctx.GetTexture(_indirectColor)).Index,
+            IndirectColorIndex = ctx.Renderer.RHIDevice.GetBindlessIndex(ctx.GetTexture(_indirectColor)).Index,
             Width = width,
             Height = height,
             NearPlane = cam.NearPlane,
@@ -147,7 +147,7 @@ internal sealed class RayTracedShadowsPass(RendererOptions options) : IRenderPas
             device.DestroyPipeline(_pipeline);
         }
 
-        _pipeline = RhiPipelineHandle.Invalid;
+        _pipeline = RHIPipelineHandle.Invalid;
         _device = null;
     }
 }

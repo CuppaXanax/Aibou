@@ -13,7 +13,7 @@ Fly the clockwork firefly with **WASD**, hold **Space** to rise, use **Left/Righ
 
 Lighting reprojects the previous pose per hit, shortening history for moving surfaces rather than the entire scene. Three edge-aware à-trous passes at 1, 2 and 4 pixel spacing use local luminance variance to limit wider filtering. The filtered result goes to presentation, not back into the lighting history.
 
-The three-bone character shares its pose between rasterization and dynamic lighting. The court combines toon enamel, textured PBR tiles, hybrid reflections, sun shadows, atmospheric fog, water over planted terrain, and a seeded `Aibou.Vfx` particle emitter driving emissive mesh instances. The lamp follows the character.
+The three-bone character shares its pose between rasterization and dynamic lighting. The court combines toon enamel, textured PBR tiles, hybrid reflections, sun shadows, atmospheric fog, water over planted terrain, and a seeded `Aibou.VFX` particle emitter driving emissive mesh instances. The lamp follows the character.
 
 `--benchmark` runs offscreen at 480×270 with VSync off. Each case warms up for 12 frames before collecting 60 frames by default. The camera first orbits a frozen pose; then the character, motes and light animate with the camera fixed; finally both move among 480 additional garden instances. Simulation steps at 1/60 s. Nearest-rank p50/p95 measure wall time including scene updates, host tick and a GPU idle wait each frame, not GPU-only time or pipelined throughput. Check the printed device, pass list and GI path for hardware fallbacks.
 

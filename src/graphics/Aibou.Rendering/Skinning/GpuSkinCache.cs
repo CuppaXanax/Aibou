@@ -5,7 +5,7 @@ using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Passes;
 using Aibou.Rendering.Shaders.Modules;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders;
 
 namespace Aibou.Rendering.Skinning;
@@ -19,16 +19,16 @@ internal sealed class GpuSkinCache : IDisposable
     private const uint VerticesPerGroup = 64u;
     private const uint MaxVerticesPerDispatch = 65_535u * VerticesPerGroup;
     internal static uint MaxVertexCapacity => uint.MaxValue / (uint)Unsafe.SizeOf<AibouVertex>();
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly IShaderCompiler _compiler;
     private readonly uint _vertexCapacity;
-    private readonly RhiDeviceCapabilities _capabilities;
+    private readonly RHIDeviceCapabilities _capabilities;
     private readonly MeshFirstUsePolicy _meshFirstUse;
-    private readonly RhiBufferHandle[] _cacheBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
-    private readonly RhiResourceState[] _bufferStates = new RhiResourceState[RendererResourceSet.FrameSlotCount];
+    private readonly RHIBufferHandle[] _cacheBuffers = new RHIBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RHIResourceState[] _bufferStates = new RHIResourceState[RendererResourceSet.FrameSlotCount];
     private readonly Dictionary<(uint DeformationId, uint MeshId), uint> _vertexOffsets;
 
-    private RhiPipelineHandle _pipeline;
+    private RHIPipelineHandle _pipeline;
     private int _currentSlot;
     private uint _vertexCursor;
     private bool _initialized;
@@ -39,8 +39,8 @@ internal sealed class GpuSkinCache : IDisposable
     internal int CapacityFallbacksLastFrame { get; private set; }
 
     internal GpuSkinCache(
-        IRhiDevice device,
-        RhiDeviceCapabilities capabilities,
+        IRHIDevice device,
+        RHIDeviceCapabilities capabilities,
         IShaderCompiler compiler,
         uint vertexCapacity,
         MeshFirstUsePolicy meshFirstUse,
@@ -73,13 +73,13 @@ internal sealed class GpuSkinCache : IDisposable
         ulong bufferBytes = (ulong)_vertexCapacity * stride;
         for (int i = 0; i < _cacheBuffers.Length; i++)
         {
-            _cacheBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
+            _cacheBuffers[i] = _device.CreateBuffer(new RHIBufferDesc(
                 bufferBytes,
-                RhiBufferUsage.Vertex | RhiBufferUsage.UnorderedAccess | RhiBufferUsage.ShaderResource,
-                RhiHeapType.Default,
+                RHIBufferUsage.Vertex | RHIBufferUsage.UnorderedAccess | RHIBufferUsage.ShaderResource,
+                RHIHeapType.Default,
                 StructureStrideBytes: stride,
                 DebugName: $"GpuSkinCache_{i}"));
-            _bufferStates[i] = RhiResourceState.Common;
+            _bufferStates[i] = RHIResourceState.Common;
         }
 
         _initialized = true;
@@ -95,7 +95,7 @@ internal sealed class GpuSkinCache : IDisposable
     }
 
     internal void DispatchFrame(
-        IRhiCommandList cmd,
+        IRHICommandList cmd,
         RenderScene scene,
         FrameObjectUploader frame,
         BonePaletteAllocator bones,
@@ -106,7 +106,7 @@ internal sealed class GpuSkinCache : IDisposable
             return;
         }
 
-        RhiBufferHandle dstBuf = _cacheBuffers[_currentSlot];
+        RHIBufferHandle dstBuf = _cacheBuffers[_currentSlot];
         if (!dstBuf.IsValid)
         {
             return;
@@ -169,12 +169,12 @@ internal sealed class GpuSkinCache : IDisposable
 
             if (!transitionedToUav)
             {
-                RhiResourceState prev = _bufferStates[_currentSlot];
-                if (prev != RhiResourceState.UnorderedAccess)
+                RHIResourceState prev = _bufferStates[_currentSlot];
+                if (prev != RHIResourceState.UnorderedAccess)
                 {
-                    Span<RhiResourceBarrier> toUav = [RhiResourceBarrier.Transition(dstBuf, prev, RhiResourceState.UnorderedAccess)];
+                    Span<RHIResourceBarrier> toUav = [RHIResourceBarrier.Transition(dstBuf, prev, RHIResourceState.UnorderedAccess)];
                     cmd.ResourceBarrier(toUav);
-                    _bufferStates[_currentSlot] = RhiResourceState.UnorderedAccess;
+                    _bufferStates[_currentSlot] = RHIResourceState.UnorderedAccess;
                 }
                 cmd.SetPipeline(_pipeline);
                 SkinCacheComputeShader.Bindings.SetBoneMatrices(cmd, bones.CurrentBuffer);
@@ -205,9 +205,9 @@ internal sealed class GpuSkinCache : IDisposable
 
         if (transitionedToUav)
         {
-            Span<RhiResourceBarrier> toVb = [RhiResourceBarrier.Transition(dstBuf, RhiResourceState.UnorderedAccess, RhiResourceState.VertexAndConstantBuffer)];
+            Span<RHIResourceBarrier> toVb = [RHIResourceBarrier.Transition(dstBuf, RHIResourceState.UnorderedAccess, RHIResourceState.VertexAndConstantBuffer)];
             cmd.ResourceBarrier(toVb);
-            _bufferStates[_currentSlot] = RhiResourceState.VertexAndConstantBuffer;
+            _bufferStates[_currentSlot] = RHIResourceState.VertexAndConstantBuffer;
         }
 
         CachedVertexCountLastFrame = _vertexCursor;
@@ -216,12 +216,12 @@ internal sealed class GpuSkinCache : IDisposable
     internal bool TryGetCachedVertexBuffer(
         DeformationHandle deformation,
         uint meshId,
-        out RhiBufferHandle vertexBuffer,
+        out RHIBufferHandle vertexBuffer,
         out uint byteOffset)
     {
         if (!IsEnabled || !deformation.IsValid || !_vertexOffsets.TryGetValue((deformation.Value, meshId), out uint offset))
         {
-            vertexBuffer = RhiBufferHandle.Invalid;
+            vertexBuffer = RHIBufferHandle.Invalid;
             byteOffset = 0;
             return false;
         }
@@ -236,7 +236,7 @@ internal sealed class GpuSkinCache : IDisposable
         if (_pipeline.IsValid)
         {
             _device.DestroyPipeline(_pipeline);
-            _pipeline = RhiPipelineHandle.Invalid;
+            _pipeline = RHIPipelineHandle.Invalid;
         }
 
         for (int i = 0; i < _cacheBuffers.Length; i++)
@@ -244,7 +244,7 @@ internal sealed class GpuSkinCache : IDisposable
             if (_cacheBuffers[i].IsValid)
             {
                 _device.DestroyBuffer(_cacheBuffers[i]);
-                _cacheBuffers[i] = RhiBufferHandle.Invalid;
+                _cacheBuffers[i] = RHIBufferHandle.Invalid;
             }
         }
 

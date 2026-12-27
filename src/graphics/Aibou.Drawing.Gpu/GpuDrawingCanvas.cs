@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Aibou.Core.Math;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Drawing.Gpu;
 
@@ -12,7 +12,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
 {
     private const int InitialGlyphPinCapacity = 64;
     private readonly GpuDrawingDevice _device;
-    private IRhiCommandList _commands;
+    private IRHICommandList _commands;
     private readonly bool _ownsCommandList;
     private readonly DrawingQuadVertex[] _vertices;
     private readonly uint[] _indices;
@@ -25,8 +25,8 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     private GpuGlyphAtlas.Entry[]? _glyphPins;
     private int _glyphPinCount;
     private GpuDrawingTarget _target;
-    private RhiBufferHandle _vertexBuffer;
-    private RhiBufferHandle _indexBuffer;
+    private RHIBufferHandle _vertexBuffer;
+    private RHIBufferHandle _indexBuffer;
     private Matrix3x2 _transform = Matrix3x2.Identity;
     private float _opacity = 1;
     private DrawingBlendMode _blendMode = DrawingBlendMode.SourceOver;
@@ -39,11 +39,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     private int _uploadedVertexCount;
     private int _uploadedIndexCount;
     private int _brushKind;
-    private RhiTextureHandle _boundTexture;
+    private RHITextureHandle _boundTexture;
     private DrawingBrush? _activeBrush;
     private bool _disposed;
 
-    internal GpuDrawingCanvas(GpuDrawingDevice device, GpuDrawingTarget target, IRhiCommandList commands, bool ownsCommandList)
+    internal GpuDrawingCanvas(GpuDrawingDevice device, GpuDrawingTarget target, IRHICommandList commands, bool ownsCommandList)
     {
         _device = device;
         _target = target;
@@ -57,7 +57,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     internal void RestartReplay(GpuDrawingTarget target)
     {
         _target = target;
-        _commands = _device.Device.AcquireCommandList(RhiQueueType.Graphics);
+        _commands = _device.Device.AcquireCommandList(RHIQueueType.Graphics);
         (_, _, _vertexBuffer, _indexBuffer) = _device.AcquireUploadBuffers();
         _uploadedVertexCount = _uploadedIndexCount = 0;
         _states.Clear();
@@ -222,7 +222,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         Flush();
         GpuDrawingTarget layer = _target;
         LayerFrame frame = _layers.Pop();
-        TransitionTarget(layer, RhiResourceState.ShaderResource);
+        TransitionTarget(layer, RHIResourceState.ShaderResource);
 
         _target = frame.Parent;
         _transform = Matrix3x2.Identity;
@@ -355,7 +355,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
             return;
         }
 
-        RhiTextureHandle texture = GetTexture(image);
+        RHITextureHandle texture = GetTexture(image);
         EndGlyphAtlasBatch();
         Flush();
         TransitionImageToShaderResource(image);
@@ -748,7 +748,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         }
 
         IDrawingImage image = brush.ImageSource!;
-        RhiTextureHandle texture = GetTexture(image);
+        RHITextureHandle texture = GetTexture(image);
         Flush();
         TransitionImageToShaderResource(image);
         _brushKind = image.PixelFormat == DrawingPixelFormat.A8Unorm ? 4 : 3;
@@ -987,14 +987,14 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         ulong ibOffsetBytes = (ulong)_uploadedIndexCount * sizeof(uint);
         _device.Device.UploadBufferData(_vertexBuffer, _vertices.AsSpan(0, _vertexCount), vbOffsetBytes);
         _device.Device.UploadBufferData(_indexBuffer, _indices.AsSpan(0, _indexCount), ibOffsetBytes);
-        _commands.SetPipeline(_device.GetPipeline(GpuDrawingDevice.ToRhiFormat(_target.PixelFormat), _blendMode));
+        _commands.SetPipeline(_device.GetPipeline(GpuDrawingDevice.ToRHIFormat(_target.PixelFormat), _blendMode));
         _commands.SetVertexBuffer(0, _vertexBuffer, vertexStride);
         SetBindings(_brushKind);
         DrawingFillShader.Bindings.SetImageTexture(_commands,
             _boundTexture.IsValid ? _boundTexture : _device.FallbackTexture);
-        DrawingFillShader.Bindings.SetLinearClamp(_commands, RhiBindingSamplerType.Filtering);
+        DrawingFillShader.Bindings.SetLinearClamp(_commands, RHIBindingSamplerType.Filtering);
 
-        _commands.SetIndexBuffer(_indexBuffer, RhiFormat.R32_UInt);
+        _commands.SetIndexBuffer(_indexBuffer, RHIFormat.R32_UInt);
         _commands.DrawIndexedInstanced((uint)_indexCount, 1u, (uint)_uploadedIndexCount, _uploadedVertexCount, 0u);
         _uploadedVertexCount += _vertexCount;
         _uploadedIndexCount += _indexCount;
@@ -1079,13 +1079,13 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     private void BindTarget(GpuDrawingTarget target)
     {
         target.ThrowIfDisposed();
-        if (target.CurrentState != RhiResourceState.RenderTarget)
+        if (target.CurrentState != RHIResourceState.RenderTarget)
         {
-            TransitionTarget(target, RhiResourceState.RenderTarget);
+            TransitionTarget(target, RHIResourceState.RenderTarget);
         }
 
         _commands.SetRenderTargets([target.TextureHandle]);
-        _commands.SetViewport(new RhiViewport(0, 0, target.Width, target.Height));
+        _commands.SetViewport(new RHIViewport(0, 0, target.Width, target.Height));
         ApplyScissor();
     }
 
@@ -1093,17 +1093,17 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     {
         if (!_hasClip)
         {
-            _commands.SetScissor(new RhiScissorRect(0, 0, _target.Width, _target.Height));
+            _commands.SetScissor(new RHIScissorRect(0, 0, _target.Width, _target.Height));
             return;
         }
         int left = Math.Clamp((int)MathF.Floor(_clip.X), 0, _target.Width);
         int top = Math.Clamp((int)MathF.Floor(_clip.Y), 0, _target.Height);
         int right = Math.Clamp((int)MathF.Ceiling(_clip.X + _clip.Width), left, _target.Width);
         int bottom = Math.Clamp((int)MathF.Ceiling(_clip.Y + _clip.Height), top, _target.Height);
-        _commands.SetScissor(new RhiScissorRect(left, top, right, bottom));
+        _commands.SetScissor(new RHIScissorRect(left, top, right, bottom));
     }
 
-    private static RhiTextureHandle GetTexture(IDrawingImage image) => image switch
+    private static RHITextureHandle GetTexture(IDrawingImage image) => image switch
     {
         GpuDrawingImage gpuImage => gpuImage.TextureHandle,
         GpuDrawingTarget target => target.TextureHandle,
@@ -1114,26 +1114,26 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     {
         if (image is GpuDrawingTarget target)
         {
-            if (target.CurrentState == RhiResourceState.ShaderResource)
+            if (target.CurrentState == RHIResourceState.ShaderResource)
             {
                 return;
             }
 
-            Span<RhiResourceBarrier> barriers = [RhiResourceBarrier.Transition(target.TextureHandle,
-                target.CurrentState, RhiResourceState.ShaderResource)];
+            Span<RHIResourceBarrier> barriers = [RHIResourceBarrier.Transition(target.TextureHandle,
+                target.CurrentState, RHIResourceState.ShaderResource)];
             _commands.ResourceBarrier(barriers);
-            target.CurrentState = RhiResourceState.ShaderResource;
+            target.CurrentState = RHIResourceState.ShaderResource;
         }
     }
 
-    private void TransitionTarget(GpuDrawingTarget target, RhiResourceState state)
+    private void TransitionTarget(GpuDrawingTarget target, RHIResourceState state)
     {
         if (target.CurrentState == state)
         {
             return;
         }
 
-        Span<RhiResourceBarrier> barriers = [RhiResourceBarrier.Transition(target.TextureHandle, target.CurrentState, state)];
+        Span<RHIResourceBarrier> barriers = [RHIResourceBarrier.Transition(target.TextureHandle, target.CurrentState, state)];
         _commands.ResourceBarrier(barriers);
         target.CurrentState = state;
     }
@@ -1191,14 +1191,14 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         }
 
         Flush();
-        if (_target.CurrentState != RhiResourceState.ShaderResource)
+        if (_target.CurrentState != RHIResourceState.ShaderResource)
         {
-            Span<RhiResourceBarrier> barrier =
+            Span<RHIResourceBarrier> barrier =
             [
-                RhiResourceBarrier.Transition(_target.TextureHandle, _target.CurrentState, RhiResourceState.ShaderResource)
+                RHIResourceBarrier.Transition(_target.TextureHandle, _target.CurrentState, RHIResourceState.ShaderResource)
             ];
             _commands.ResourceBarrier(barrier);
-            _target.CurrentState = RhiResourceState.ShaderResource;
+            _target.CurrentState = RHIResourceState.ShaderResource;
         }
     }
 

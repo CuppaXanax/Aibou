@@ -1,5 +1,5 @@
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -34,12 +34,12 @@ internal sealed class OutlinePass : IRenderPass
         _normalDepth = builder.FindTexture("NormalDepth");
         _sceneDepth = builder.FindTexture("SceneDepth");
         _shadowMap = builder.FindTexture("ShadowMap");
-        builder.UseTexture(_hdrColor, RhiResourceState.RenderTarget);
-        builder.UseTexture(_motionVectors, RhiResourceState.RenderTarget);
-        builder.UseTexture(_indirectColor, RhiResourceState.RenderTarget);
-        builder.UseTexture(_normalDepth, RhiResourceState.RenderTarget);
-        builder.UseTexture(_sceneDepth, RhiResourceState.DepthWrite);
-        builder.UseTexture(_shadowMap, RhiResourceState.ShaderResource);
+        builder.UseTexture(_hdrColor, RHIResourceState.RenderTarget);
+        builder.UseTexture(_motionVectors, RHIResourceState.RenderTarget);
+        builder.UseTexture(_indirectColor, RHIResourceState.RenderTarget);
+        builder.UseTexture(_normalDepth, RHIResourceState.RenderTarget);
+        builder.UseTexture(_sceneDepth, RHIResourceState.DepthWrite);
+        builder.UseTexture(_shadowMap, RHIResourceState.ShaderResource);
     }
 
     /// <summary>Draws opted-in opaque meshes into the HDR target.</summary>

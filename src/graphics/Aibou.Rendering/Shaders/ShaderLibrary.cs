@@ -1,6 +1,6 @@
 using System.Text;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
 
 namespace Aibou.Rendering.Shaders;
 
@@ -71,7 +71,7 @@ public sealed class ShaderLibrary
     /// <param name="includeBuiltInShaders">Whether to register built-in sources and graph assets.</param>
     /// <param name="graphEmitter">The active RHI backend's graph emitter, required when built-in shaders are enabled.</param>
     public ShaderLibrary(
-        IRhiDevice device,
+        IRHIDevice device,
         IShaderCompiler compiler,
         IShaderSourceProvider? extraProvider = null,
         bool includeBuiltInShaders = true,
@@ -446,7 +446,7 @@ public sealed class ShaderLibrary
 
     internal static string ResolveSurfacePath(string surfacePath, bool wgsl)
     {
-        RhiShaderTarget target = wgsl ? RhiShaderTarget.Wgsl : RhiShaderTarget.Hlsl6_6;
+        RHIShaderTarget target = wgsl ? RHIShaderTarget.Wgsl : RHIShaderTarget.Hlsl6_6;
         _ = ShaderSourcePathResolver.Resolve(surfacePath, target);
         return ShaderSourcePathResolver.Resolve($"{surfacePath}.surface", target);
     }

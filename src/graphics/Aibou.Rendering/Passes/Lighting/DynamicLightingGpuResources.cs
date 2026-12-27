@@ -5,7 +5,7 @@ using Aibou.Rendering.Reference;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Shaders.Modules;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -17,24 +17,24 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private const int HybridDenoiseBufferCount = 2;
     private const int CameraDataVectorCount = 17;
     private HybridLightingBudget? _budget;
-    private RhiTextureHandle _continuations;
-    private RhiResourceState _queueState;
-    private readonly IRhiDevice _device;
-    private readonly IRhiRayTracingCapability? _rayTracing;
+    private RHITextureHandle _continuations;
+    private RHIResourceState _queueState;
+    private readonly IRHIDevice _device;
+    private readonly IRHIRayTracingCapability? _rayTracing;
     private readonly GpuRadianceCacheResources _radianceCache;
     private readonly PathTextureSet _textures;
     private readonly List<PathLight> _lights = [];
     private readonly List<LightProfile> _profiles = [];
     private readonly Vector4[] _cameraData = new Vector4[checked((int)CameraDataVectorCount)];
-    private readonly RhiBufferHandle[] _cameraBuffers = new RhiBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RHIBufferHandle[] _cameraBuffers = new RHIBufferHandle[RendererResourceSet.FrameSlotCount];
     private Vector4[] _lightDataScratch = [];
     private Vector4[] _uploadDataScratch = [];
     private Vector3[] _positionsScratch = [];
     private uint[] _indicesScratch = [];
-    private RhiBufferHandle _vertices;
-    private RhiBufferHandle _indices;
-    private RhiBufferHandle _data;
-    private RhiBufferHandle _bvhData;
+    private RHIBufferHandle _vertices;
+    private RHIBufferHandle _indices;
+    private RHIBufferHandle _data;
+    private RHIBufferHandle _bvhData;
     private int _bvhVectorCapacity;
     private DynamicLightingRenderer? _owner;
     private PathScene? _scene;
@@ -43,15 +43,15 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private uint _previousPositionOffset;
     private ulong _historyRevision;
     private int _dataVectorCapacity;
-    private readonly RhiTextureHandle[] _historyColor = new RhiTextureHandle[HistoryBufferCount];
-    private readonly RhiTextureHandle[] _historyGeometry = new RhiTextureHandle[HistoryBufferCount];
-    private readonly RhiTextureHandle[] _filter = new RhiTextureHandle[HistoryBufferCount];
-    private readonly RhiTextureHandle[] _hybridDenoise = new RhiTextureHandle[HybridDenoiseBufferCount];
-    private readonly RhiResourceState[] _filterStates = new RhiResourceState[HistoryBufferCount];
-    private readonly RhiResourceState[] _hybridDenoiseStates = new RhiResourceState[HybridDenoiseBufferCount];
-    private readonly RhiResourceState[] _historyStates = new RhiResourceState[HistoryBufferCount];
-    private RhiAccelerationStructureHandle _blas;
-    private RhiAccelerationStructureHandle _tlas;
+    private readonly RHITextureHandle[] _historyColor = new RHITextureHandle[HistoryBufferCount];
+    private readonly RHITextureHandle[] _historyGeometry = new RHITextureHandle[HistoryBufferCount];
+    private readonly RHITextureHandle[] _filter = new RHITextureHandle[HistoryBufferCount];
+    private readonly RHITextureHandle[] _hybridDenoise = new RHITextureHandle[HybridDenoiseBufferCount];
+    private readonly RHIResourceState[] _filterStates = new RHIResourceState[HistoryBufferCount];
+    private readonly RHIResourceState[] _hybridDenoiseStates = new RHIResourceState[HybridDenoiseBufferCount];
+    private readonly RHIResourceState[] _historyStates = new RHIResourceState[HistoryBufferCount];
+    private RHIAccelerationStructureHandle _blas;
+    private RHIAccelerationStructureHandle _tlas;
     private ulong _sceneRevision = ulong.MaxValue;
     private ulong _geometryRevision = ulong.MaxValue;
     private uint _triangleCount;
@@ -70,7 +70,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
     private Matrix4x4 _currentViewProjection;
     private uint _historyIndex;
 
-    internal DynamicLightingGpuResources(IRhiDevice device, IRhiRayTracingCapability? rayTracing)
+    internal DynamicLightingGpuResources(IRHIDevice device, IRHIRayTracingCapability? rayTracing)
     {
         _device = device;
         _rayTracing = rayTracing;
@@ -243,10 +243,10 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             if (!_data.IsValid || _dataVectorCapacity < dataCount)
             {
                 DestroySceneData();
-                _data = _device.CreateBuffer(new RhiBufferDesc(
+                _data = _device.CreateBuffer(new RHIBufferDesc(
                     checked((ulong)dataCount * 16UL),
-                    RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                    RhiHeapType.Default,
+                    RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst,
+                    RHIHeapType.Default,
                     16u,
                     "DynamicLightingSceneData"));
                 _dataVectorCapacity = dataCount;
@@ -267,10 +267,10 @@ internal sealed class DynamicLightingGpuResources : IDisposable
                     _device.DestroyBuffer(_bvhData);
                 }
 
-                _bvhData = _device.CreateBuffer(new RhiBufferDesc(
+                _bvhData = _device.CreateBuffer(new RHIBufferDesc(
                     checked((ulong)bvhData.Length * 16UL),
-                    RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                    RhiHeapType.Default,
+                    RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst,
+                    RHIHeapType.Default,
                     16u,
                     "DynamicLightingBvh"));
                 _bvhVectorCapacity = bvhData.Length;
@@ -283,7 +283,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         else if (geometryChanged && buildHardwareGeometry && triangles.Length > 0 &&
             _rayTracing is { } rayTracing)
         {
-            if (motion && rayTracing is IRhiRayTracingRefitCapability refit && _blas.IsValid)
+            if (motion && rayTracing is IRHIRayTracingRefitCapability refit && _blas.IsValid)
             {
                 _device.UploadBufferData<Vector3>(_vertices, positions);
                 refit.RefitBottomLevelAS(context.CommandList, _blas, _vertices, checked((uint)positions.Length), VertexStride);
@@ -292,13 +292,13 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             else
             {
                 DestroyGeometryResources();
-                _vertices = _device.CreateBuffer(new RhiBufferDesc(
+                _vertices = _device.CreateBuffer(new RHIBufferDesc(
                     checked((ulong)positions.Length * VertexStride),
-                    RhiBufferUsage.Vertex,
+                    RHIBufferUsage.Vertex,
                     DebugName: "DynamicLightingVertices"));
-                _indices = _device.CreateBuffer(new RhiBufferDesc(
+                _indices = _device.CreateBuffer(new RHIBufferDesc(
                     checked((ulong)indices.Length * sizeof(uint)),
-                    RhiBufferUsage.Index,
+                    RHIBufferUsage.Index,
                     DebugName: "DynamicLightingIndices"));
                 _geometryBufferBytes = checked((ulong)positions.Length * VertexStride +
                     (ulong)indices.Length * sizeof(uint));
@@ -308,7 +308,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
                     _vertices, checked((uint)positions.Length), VertexStride, _indices, checked((uint)indices.Length));
                 _tlas = rayTracing.CreateTopLevelAS(1u);
             }
-            RhiRayTracingInstance instance = new()
+            RHIRayTracingInstance instance = new()
             {
                 Transform = Matrix4x4.Identity,
                 InstanceId = 0u,
@@ -395,15 +395,15 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         _cameraData[16] = new Vector4(context.RenderWidth, context.RenderHeight, budget?.Candidates ?? 0, budget?.RefreshPeriod ?? 0);
         for (int i = 0; i < HistoryBufferCount; i++)
         {
-            _historyColor[i] = _device.CreateTexture(new RhiTextureDesc(
-                _width, _height, RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess,
+            _historyColor[i] = _device.CreateTexture(new RHITextureDesc(
+                _width, _height, RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.ShaderResource | RHITextureUsage.UnorderedAccess,
                 DebugName: $"DynamicLightingHistoryColor{i}"));
-            _historyGeometry[i] = _device.CreateTexture(new RhiTextureDesc(
-                _width, _height, RhiFormat.R32G32B32A32_Float,
-                RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess,
+            _historyGeometry[i] = _device.CreateTexture(new RHITextureDesc(
+                _width, _height, RHIFormat.R32G32B32A32_Float,
+                RHITextureUsage.ShaderResource | RHITextureUsage.UnorderedAccess,
                 DebugName: $"DynamicLightingHistoryGeometry{i}"));
-            _historyStates[i] = RhiResourceState.Common;
+            _historyStates[i] = RHIResourceState.Common;
         }
         _historyIndex = 0;
         _historyCount = 0;
@@ -411,38 +411,38 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             (sizeof(ushort) * 4UL + sizeof(float) * 4UL));
         if (budget is { Bounces: > 1 })
         {
-            _continuations = _device.CreateTexture(new RhiTextureDesc(
-                checked(_width * 3), _height, RhiFormat.R32G32B32A32_Float,
-                RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess, DebugName: "HybridContinuationQueue"));
-            _queueState = RhiResourceState.Common;
+            _continuations = _device.CreateTexture(new RHITextureDesc(
+                checked(_width * 3), _height, RHIFormat.R32G32B32A32_Float,
+                RHITextureUsage.ShaderResource | RHITextureUsage.UnorderedAccess, DebugName: "HybridContinuationQueue"));
+            _queueState = RHIResourceState.Common;
             _historyTextureBytes += (ulong)_width * _height * 48;
         }
         if (budget is not null)
         {
             for (int i = 0; i < _filter.Length; i++)
             {
-                _filter[i] = _device.CreateTexture(new RhiTextureDesc(
-                    _width, _height, RhiFormat.R16G16B16A16_Float,
-                    RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess,
+                _filter[i] = _device.CreateTexture(new RHITextureDesc(
+                    _width, _height, RHIFormat.R16G16B16A16_Float,
+                    RHITextureUsage.ShaderResource | RHITextureUsage.UnorderedAccess,
                     DebugName: $"HybridReservoir{i}"));
-                _filterStates[i] = RhiResourceState.Common;
+                _filterStates[i] = RHIResourceState.Common;
             }
             _historyTextureBytes += (ulong)_width * _height * HistoryBufferCount * sizeof(ushort) * 4UL;
 
             for (int i = 0; i < _hybridDenoise.Length; i++)
             {
-                _hybridDenoise[i] = _device.CreateTexture(new RhiTextureDesc(
-                    _width, _height, RhiFormat.R16G16B16A16_Float,
-                    RhiTextureUsage.ShaderResource | RhiTextureUsage.UnorderedAccess,
+                _hybridDenoise[i] = _device.CreateTexture(new RHITextureDesc(
+                    _width, _height, RHIFormat.R16G16B16A16_Float,
+                    RHITextureUsage.ShaderResource | RHITextureUsage.UnorderedAccess,
                     DebugName: $"HybridGiDenoise{i}"));
-                _hybridDenoiseStates[i] = RhiResourceState.Common;
+                _hybridDenoiseStates[i] = RHIResourceState.Common;
             }
             _historyTextureBytes += (ulong)_width * _height * HybridDenoiseBufferCount * 8UL;
         }
         return true;
     }
 
-    internal void PrepareWave(IRhiCommandList commands, ref DynamicPathTraceConstants constants, uint wave)
+    internal void PrepareWave(IRHICommandList commands, ref DynamicPathTraceConstants constants, uint wave)
     {
         constants.PreviousPositionOffset = wave;
         if (wave > 0u)
@@ -457,23 +457,23 @@ internal sealed class DynamicLightingGpuResources : IDisposable
 
         if (_continuations.IsValid)
         {
-            const RhiResourceState uav = RhiResourceState.UnorderedAccess;
+            const RHIResourceState uav = RHIResourceState.UnorderedAccess;
             commands.ResourceBarrier([
-                RhiResourceBarrier.Transition(_continuations, _queueState, uav),
-                RhiResourceBarrier.Transition(_historyColor[1u - _historyIndex], uav, uav)
+                RHIResourceBarrier.Transition(_continuations, _queueState, uav),
+                RHIResourceBarrier.Transition(_historyColor[1u - _historyIndex], uav, uav)
             ]);
             _queueState = uav;
             constants.ResultIndex = _device.GetBindlessUavIndex(_continuations).Index;
         }
     }
 
-    internal uint HybridDenoiseDescriptor(IRhiCommandList commands, int index, bool write)
+    internal uint HybridDenoiseDescriptor(IRHICommandList commands, int index, bool write)
     {
-        RhiTextureHandle texture = _hybridDenoise[index];
-        RhiResourceState target = write ? RhiResourceState.UnorderedAccess : RhiResourceState.ShaderResource;
+        RHITextureHandle texture = _hybridDenoise[index];
+        RHIResourceState target = write ? RHIResourceState.UnorderedAccess : RHIResourceState.ShaderResource;
         if (_hybridDenoiseStates[index] != target)
         {
-            commands.ResourceBarrier([RhiResourceBarrier.Transition(texture, _hybridDenoiseStates[index], target)]);
+            commands.ResourceBarrier([RHIResourceBarrier.Transition(texture, _hybridDenoiseStates[index], target)]);
             _hybridDenoiseStates[index] = target;
         }
         return write ? _device.GetBindlessUavIndex(texture).Index : _device.GetBindlessIndex(texture).Index;
@@ -528,7 +528,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             _cameraData[15] = new Vector4(0f, 0f, 0f, debugMode);
         }
         int cameraBufferSlot = (int)(frameIndex % (uint)_cameraBuffers.Length);
-        RhiBufferHandle cameraBuffer = _cameraBuffers[cameraBufferSlot];
+        RHIBufferHandle cameraBuffer = _cameraBuffers[cameraBufferSlot];
         _device.UploadBufferData<Vector4>(cameraBuffer, _cameraData);
         return new DynamicPathTraceConstants
         {
@@ -565,9 +565,9 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         };
     }
 
-    internal RhiBufferHandle RadianceCacheClaimsBuffer => _radianceCache.ClaimsBuffer;
+    internal RHIBufferHandle RadianceCacheClaimsBuffer => _radianceCache.ClaimsBuffer;
 
-    internal void PrepareRadianceCacheForTrace(IRhiCommandList commandList, bool cut)
+    internal void PrepareRadianceCacheForTrace(IRHICommandList commandList, bool cut)
     {
         if (cut)
         {
@@ -577,7 +577,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         _radianceCache.PrepareForTrace(commandList);
     }
 
-    internal void PrepareRadianceCacheForResolve(IRhiCommandList commandList) =>
+    internal void PrepareRadianceCacheForResolve(IRHICommandList commandList) =>
         _radianceCache.PrepareForResolve(commandList);
 
     internal Shaders.RadianceCacheResolveShader.ConstantsData BuildRadianceCacheResolveConstants(uint frameNumber) =>
@@ -590,58 +590,58 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             ClearMode = _radianceCache.ResolveClearMode
         };
 
-    internal void CompleteRadianceCacheResolve(IRhiCommandList commandList) =>
+    internal void CompleteRadianceCacheResolve(IRHICommandList commandList) =>
         _radianceCache.CompleteResolve(commandList);
 
     internal uint HistoryColorWriteSrvIndex => _device.GetBindlessIndex(_historyColor[1u - _historyIndex]).Index;
     internal uint HistoryGeometryWriteSrvIndex => _device.GetBindlessIndex(_historyGeometry[1u - _historyIndex]).Index;
 
-    internal uint FilterDescriptor(IRhiCommandList commands, int index, bool write)
+    internal uint FilterDescriptor(IRHICommandList commands, int index, bool write)
     {
-        RhiTextureHandle texture = _filter[index];
-        var target = write ? RhiResourceState.UnorderedAccess : RhiResourceState.ShaderResource;
+        RHITextureHandle texture = _filter[index];
+        var target = write ? RHIResourceState.UnorderedAccess : RHIResourceState.ShaderResource;
         if (_filterStates[index] != target)
         {
-            commands.ResourceBarrier([RhiResourceBarrier.Transition(texture, _filterStates[index], target)]);
+            commands.ResourceBarrier([RHIResourceBarrier.Transition(texture, _filterStates[index], target)]);
             _filterStates[index] = target;
         }
         return write ? _device.GetBindlessUavIndex(texture).Index : _device.GetBindlessIndex(texture).Index;
     }
 
-    internal void TransitionOutputForDenoise(IRhiCommandList commandList)
+    internal void TransitionOutputForDenoise(IRHICommandList commandList)
     {
         uint writeIndex = 1u - _historyIndex;
-        if (_historyStates[writeIndex] == RhiResourceState.ShaderResource)
+        if (_historyStates[writeIndex] == RHIResourceState.ShaderResource)
         {
             return;
         }
 
-        Span<RhiResourceBarrier> barriers =
+        Span<RHIResourceBarrier> barriers =
         [
-            RhiResourceBarrier.Transition(_historyColor[writeIndex], _historyStates[writeIndex], RhiResourceState.ShaderResource),
-            RhiResourceBarrier.Transition(_historyGeometry[writeIndex], _historyStates[writeIndex], RhiResourceState.ShaderResource)
+            RHIResourceBarrier.Transition(_historyColor[writeIndex], _historyStates[writeIndex], RHIResourceState.ShaderResource),
+            RHIResourceBarrier.Transition(_historyGeometry[writeIndex], _historyStates[writeIndex], RHIResourceState.ShaderResource)
         ];
-        _historyStates[writeIndex] = RhiResourceState.ShaderResource;
+        _historyStates[writeIndex] = RHIResourceState.ShaderResource;
         commandList.ResourceBarrier(barriers);
     }
 
-    internal void TransitionHistoryIfNeeded(IRhiCommandList commandList)
+    internal void TransitionHistoryIfNeeded(IRHICommandList commandList)
     {
-        Span<RhiResourceBarrier> barriers = stackalloc RhiResourceBarrier[HistoryBufferCount * 2];
+        Span<RHIResourceBarrier> barriers = stackalloc RHIResourceBarrier[HistoryBufferCount * 2];
         int barrierCount = 0;
         for (uint i = 0; i < HistoryBufferCount; i++)
         {
-            RhiResourceState targetState = i == _historyIndex
-                ? RhiResourceState.ShaderResource
-                : RhiResourceState.UnorderedAccess;
+            RHIResourceState targetState = i == _historyIndex
+                ? RHIResourceState.ShaderResource
+                : RHIResourceState.UnorderedAccess;
             if (_historyStates[i] == targetState)
             {
                 continue;
             }
 
-            barriers[barrierCount++] = RhiResourceBarrier.Transition(
+            barriers[barrierCount++] = RHIResourceBarrier.Transition(
                 _historyColor[i], _historyStates[i], targetState);
-            barriers[barrierCount++] = RhiResourceBarrier.Transition(
+            barriers[barrierCount++] = RHIResourceBarrier.Transition(
                 _historyGeometry[i], _historyStates[i], targetState);
             _historyStates[i] = targetState;
         }
@@ -666,7 +666,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         if (_data.IsValid)
         {
             _device.DestroyBuffer(_data);
-            _data = RhiBufferHandle.Invalid;
+            _data = RHIBufferHandle.Invalid;
         }
         _sceneDataBytes = 0;
         _dataVectorCapacity = 0;
@@ -677,28 +677,28 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         if (_tlas.IsValid && _rayTracing is { } rayTracing)
         {
             rayTracing.DestroyAccelerationStructure(_tlas);
-            _tlas = RhiAccelerationStructureHandle.Invalid;
+            _tlas = RHIAccelerationStructureHandle.Invalid;
         }
         if (_blas.IsValid && _rayTracing is { } blasRayTracing)
         {
             blasRayTracing.DestroyAccelerationStructure(_blas);
-            _blas = RhiAccelerationStructureHandle.Invalid;
+            _blas = RHIAccelerationStructureHandle.Invalid;
         }
         if (_indices.IsValid)
         {
             _device.DestroyBuffer(_indices);
-            _indices = RhiBufferHandle.Invalid;
+            _indices = RHIBufferHandle.Invalid;
         }
         if (_vertices.IsValid)
         {
             _device.DestroyBuffer(_vertices);
-            _vertices = RhiBufferHandle.Invalid;
+            _vertices = RHIBufferHandle.Invalid;
         }
         _geometryBufferBytes = 0;
         if (_bvhData.IsValid)
         {
             _device.DestroyBuffer(_bvhData);
-            _bvhData = RhiBufferHandle.Invalid;
+            _bvhData = RHIBufferHandle.Invalid;
         }
         _bvhVectorCapacity = 0;
         _bvhBufferBytes = 0;
@@ -843,38 +843,38 @@ internal sealed class DynamicLightingGpuResources : IDisposable
         if (_continuations.IsValid)
         {
             _device.DestroyTexture(_continuations);
-            _continuations = RhiTextureHandle.Invalid;
+            _continuations = RHITextureHandle.Invalid;
         }
-        _queueState = RhiResourceState.Common;
+        _queueState = RHIResourceState.Common;
         for (int i = 0; i < HistoryBufferCount; i++)
         {
             if (_filter[i].IsValid)
             {
                 _device.DestroyTexture(_filter[i]);
-                _filter[i] = RhiTextureHandle.Invalid;
+                _filter[i] = RHITextureHandle.Invalid;
             }
             if (_historyColor[i].IsValid)
             {
                 _device.DestroyTexture(_historyColor[i]);
-                _historyColor[i] = RhiTextureHandle.Invalid;
+                _historyColor[i] = RHITextureHandle.Invalid;
             }
             if (_historyGeometry[i].IsValid)
             {
                 _device.DestroyTexture(_historyGeometry[i]);
-                _historyGeometry[i] = RhiTextureHandle.Invalid;
+                _historyGeometry[i] = RHITextureHandle.Invalid;
             }
 
-            _historyStates[i] = RhiResourceState.Common;
-            _filterStates[i] = RhiResourceState.Common;
+            _historyStates[i] = RHIResourceState.Common;
+            _filterStates[i] = RHIResourceState.Common;
         }
         for (int i = 0; i < _hybridDenoise.Length; i++)
         {
             if (_hybridDenoise[i].IsValid)
             {
                 _device.DestroyTexture(_hybridDenoise[i]);
-                _hybridDenoise[i] = RhiTextureHandle.Invalid;
+                _hybridDenoise[i] = RHITextureHandle.Invalid;
             }
-            _hybridDenoiseStates[i] = RhiResourceState.Common;
+            _hybridDenoiseStates[i] = RHIResourceState.Common;
         }
         _historyIndex = 0;
         _historyTextureBytes = 0;
@@ -889,10 +889,10 @@ internal sealed class DynamicLightingGpuResources : IDisposable
                 continue;
             }
 
-            _cameraBuffers[i] = _device.CreateBuffer(new RhiBufferDesc(
+            _cameraBuffers[i] = _device.CreateBuffer(new RHIBufferDesc(
                 checked((ulong)_cameraData.Length * 4UL * sizeof(float)),
-                RhiBufferUsage.ShaderResource,
-                RhiHeapType.Upload,
+                RHIBufferUsage.ShaderResource,
+                RHIHeapType.Upload,
                 16u,
                 $"DynamicLightingCameraData{i}"));
             _cameraBufferBytes = checked(_cameraBufferBytes + (ulong)_cameraData.Length * 4UL * sizeof(float));
@@ -919,7 +919,7 @@ internal sealed class DynamicLightingGpuResources : IDisposable
             if (_cameraBuffers[i].IsValid)
             {
                 _device.DestroyBuffer(_cameraBuffers[i]);
-                _cameraBuffers[i] = RhiBufferHandle.Invalid;
+                _cameraBuffers[i] = RHIBufferHandle.Invalid;
             }
         }
     }

@@ -1,6 +1,6 @@
 using Aibou.Core.Math;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -16,12 +16,12 @@ internal sealed class ScreenViewOutputClearPass(Color4 clearColor) : IRenderPass
     public void Setup(RenderGraphBuilder builder)
     {
         _backBuffer = builder.FindTexture("BackBuffer", -1);
-        builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
+        builder.UseTexture(_backBuffer, RHIResourceState.RenderTarget);
     }
 
     public void Execute(RenderGraphContext context)
     {
-        RhiTextureHandle target = context.GetTexture(_backBuffer);
+        RHITextureHandle target = context.GetTexture(_backBuffer);
         if (target.IsValid)
         {
             context.CommandList.SetRenderTargets([target]);

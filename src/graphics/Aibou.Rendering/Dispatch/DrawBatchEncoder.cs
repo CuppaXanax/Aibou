@@ -8,8 +8,8 @@ using Aibou.Core.Math;
 using Aibou.Core.Reload;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Materials;
+using Aibou.RHI;
+using Aibou.RHI.Materials;
 
 namespace Aibou.Rendering.Dispatch;
 
@@ -28,14 +28,14 @@ internal sealed class DrawBatchEncoder
     internal const uint Custom0TextureBindingSlot = 10;
 
     private readonly RendererSubsystem _renderer;
-    private readonly IRhiDevice _device;
+    private readonly IRHIDevice _device;
     private readonly IContentManager? _content;
     private readonly IDeformationProvider? _deformationProvider;
     private readonly GpuResourceUploader _uploader;
     private readonly BonePaletteAllocator _bones;
     private readonly int _maxDrawsPerFrame;
     private readonly MeshFirstUsePolicy _meshFirstUse;
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private readonly RHITextureHandle[] _mrtScratch = new RHITextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
     private int _frameDrawCursor;
@@ -44,7 +44,7 @@ internal sealed class DrawBatchEncoder
 
     internal DrawBatchEncoder(
         RendererSubsystem renderer,
-        IRhiDevice device,
+        IRHIDevice device,
         IContentManager? content,
         IDeformationProvider? deformationProvider,
         GpuResourceUploader uploader,
@@ -122,14 +122,14 @@ internal sealed class DrawBatchEncoder
         return true;
     }
 
-    internal void WriteDrawConstants(IRhiCommandList cmd, in DrawConstantBlock dcb)
+    internal void WriteDrawConstants(IRHICommandList cmd, in DrawConstantBlock dcb)
     {
         DrawConstantBlock copy = dcb;
         MemoryMarshal.Cast<DrawConstantBlock, uint>(MemoryMarshal.CreateReadOnlySpan(ref copy, 1)).CopyTo(_rootConstScratch);
         cmd.SetRootConstants(0, _rootConstScratch.AsSpan(0, 40));
     }
 
-    internal void WriteFallbackConstants(IRhiCommandList cmd, in DrawRootConstants rc)
+    internal void WriteFallbackConstants(IRHICommandList cmd, in DrawRootConstants rc)
     {
         PackFallbackConstants(in rc, _rootConstScratch);
         cmd.SetRootConstants(0, _rootConstScratch);
@@ -151,12 +151,12 @@ internal sealed class DrawBatchEncoder
     internal bool TryGetPreSkinnedVertexBuffer(
         in RenderInstance inst,
         MaterialInstance? material,
-        out RhiBufferHandle vertexBuffer,
+        out RHIBufferHandle vertexBuffer,
         out uint byteOffset)
     {
         if (RequiresVertexModifier(material) || material?.Template.Shader.HasEvaluator == true)
         {
-            vertexBuffer = RhiBufferHandle.Invalid;
+            vertexBuffer = RHIBufferHandle.Invalid;
             byteOffset = 0;
             return false;
         }
@@ -167,20 +167,20 @@ internal sealed class DrawBatchEncoder
             return true;
         }
 
-        vertexBuffer = RhiBufferHandle.Invalid;
+        vertexBuffer = RHIBufferHandle.Invalid;
         byteOffset = 0;
         return false;
     }
 
     internal void BindSkinningAndGeometryAndDraw(
-        IRhiCommandList cmd,
+        IRHICommandList cmd,
         in GpuMeshRecord gpuMesh,
         ulong boneByteOffset,
         bool bindSmoothedNormals,
         uint indexStart,
         uint indexCount,
         uint instanceCount,
-        RhiBufferHandle vertexBufferOverride = default,
+        RHIBufferHandle vertexBufferOverride = default,
         uint vertexBufferByteOffset = 0)
     {
         cmd.SetShaderResourceBuffer(2, _bones.CurrentBuffer, boneByteOffset);
@@ -192,20 +192,20 @@ internal sealed class DrawBatchEncoder
             cmd.SetShaderResourceBuffer(RootSlots.SmoothedNormals, gpuMesh.SmoothedNormalBuffer);
         }
 
-        RhiBufferHandle vb = vertexBufferOverride.IsValid ? vertexBufferOverride : gpuMesh.VertexBuffer;
+        RHIBufferHandle vb = vertexBufferOverride.IsValid ? vertexBufferOverride : gpuMesh.VertexBuffer;
         cmd.SetVertexBuffer(0, vb, (uint)Unsafe.SizeOf<AibouVertex>(), vertexBufferByteOffset);
-        cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RhiFormat.R32_UInt);
+        cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RHIFormat.R32_UInt);
         cmd.DrawIndexedInstanced(indexCount, instanceCount, indexStart, 0, 0);
     }
 
     internal void BindVirtualGeometryAndDraw(
-        IRhiCommandList cmd,
-        RhiBufferHandle vertexBuffer,
-        RhiBufferHandle indexBuffer,
+        IRHICommandList cmd,
+        RHIBufferHandle vertexBuffer,
+        RHIBufferHandle indexBuffer,
         uint indexStart,
         uint indexCount,
-        RhiBufferHandle morphDeltaBuffer = default,
-        RhiBufferHandle skinInfluenceBuffer = default)
+        RHIBufferHandle morphDeltaBuffer = default,
+        RHIBufferHandle skinInfluenceBuffer = default)
     {
         cmd.SetShaderResourceBuffer(2, _bones.CurrentBuffer);
         cmd.SetShaderResourceBuffer(3, _bones.PreviousBuffer);
@@ -215,16 +215,16 @@ internal sealed class DrawBatchEncoder
             skinInfluenceBuffer.IsValid ? skinInfluenceBuffer : _uploader.ZeroSkinStreamBuffer);
         cmd.SetShaderResourceBuffer(RootSlots.SmoothedNormals, _uploader.ZeroMorphDeltaBuffer);
         cmd.SetVertexBuffer(0, vertexBuffer, (uint)Unsafe.SizeOf<AibouVertex>());
-        cmd.SetIndexBuffer(indexBuffer, RhiFormat.R32_UInt);
+        cmd.SetIndexBuffer(indexBuffer, RHIFormat.R32_UInt);
         cmd.DrawIndexedInstanced(indexCount, 1, indexStart, 0, 0);
     }
 
     internal void BindSkinningAndGeometry(
-        IRhiCommandList cmd,
+        IRHICommandList cmd,
         in GpuMeshRecord gpuMesh,
         ulong boneByteOffset,
         bool bindSmoothedNormals,
-        RhiBufferHandle vertexBufferOverride = default,
+        RHIBufferHandle vertexBufferOverride = default,
         uint vertexBufferByteOffset = 0)
     {
         cmd.SetShaderResourceBuffer(2, _bones.CurrentBuffer, boneByteOffset);
@@ -236,13 +236,13 @@ internal sealed class DrawBatchEncoder
             cmd.SetShaderResourceBuffer(RootSlots.SmoothedNormals, gpuMesh.SmoothedNormalBuffer);
         }
 
-        RhiBufferHandle vb = vertexBufferOverride.IsValid ? vertexBufferOverride : gpuMesh.VertexBuffer;
+        RHIBufferHandle vb = vertexBufferOverride.IsValid ? vertexBufferOverride : gpuMesh.VertexBuffer;
         cmd.SetVertexBuffer(0, vb, (uint)Unsafe.SizeOf<AibouVertex>(), vertexBufferByteOffset);
-        cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RhiFormat.R32_UInt);
+        cmd.SetIndexBuffer(gpuMesh.IndexBuffer, RHIFormat.R32_UInt);
     }
 
     // Bindless backends ignore fixed texture bindings; explicit-binding backends use slots 0 and 4-10.
-    internal static void BindMaterialTextures(IRhiCommandList cmd, MaterialInstance matInst)
+    internal static void BindMaterialTextures(IRHICommandList cmd, MaterialInstance matInst)
     {
         cmd.SetTexture(0, matInst.BaseColorTexture);
         cmd.SetTexture(NormalTextureBindingSlot, matInst.NormalTexture);
@@ -291,12 +291,12 @@ internal sealed class DrawBatchEncoder
     }
 
     internal void SetMainRenderTargets(
-        IRhiCommandList cmd,
-        RhiTextureHandle hdrColor,
-        RhiTextureHandle motionVectors,
-        RhiTextureHandle indirectColor,
-        RhiTextureHandle normalDepth,
-        RhiTextureHandle depth)
+        IRHICommandList cmd,
+        RHITextureHandle hdrColor,
+        RHITextureHandle motionVectors,
+        RHITextureHandle indirectColor,
+        RHITextureHandle normalDepth,
+        RHITextureHandle depth)
     {
         _mrtScratch[0] = hdrColor;
         _mrtScratch[1] = motionVectors;
@@ -305,18 +305,18 @@ internal sealed class DrawBatchEncoder
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 4), depth);
     }
 
-    internal void SetTransparentRenderTargets(IRhiCommandList cmd, RhiTextureHandle hdrColor, RhiTextureHandle depth)
+    internal void SetTransparentRenderTargets(IRHICommandList cmd, RHITextureHandle hdrColor, RHITextureHandle depth)
     {
         _mrtScratch[0] = hdrColor;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1), depth);
     }
 
     internal void SetRsmRenderTargets(
-        IRhiCommandList cmd,
-        RhiTextureHandle rsmAlbedo,
-        RhiTextureHandle rsmNormal,
-        RhiTextureHandle rsmPosition,
-        RhiTextureHandle rsmDepth)
+        IRHICommandList cmd,
+        RHITextureHandle rsmAlbedo,
+        RHITextureHandle rsmNormal,
+        RHITextureHandle rsmPosition,
+        RHITextureHandle rsmDepth)
     {
         _mrtScratch[0] = rsmAlbedo;
         _mrtScratch[1] = rsmNormal;
@@ -417,7 +417,7 @@ internal sealed class DrawBatchEncoder
     private void EnsureMaterialTextureSlotBound(
         MaterialInstance matInst,
         MaterialTextureSlot slot,
-        RhiTextureHandle boundHandle,
+        RHITextureHandle boundHandle,
         bool generateMips = true,
         bool colorTexture = true)
     {

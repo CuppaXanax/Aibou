@@ -1,8 +1,8 @@
 using System.Numerics;
 using Aibou.Plugin.Avalonia;
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Aibou.Surfaces;
 using Avalonia;
 using Avalonia.Controls;
@@ -139,9 +139,9 @@ public sealed class AvaloniaSurfaceE2ETests
         using var host = new AvaloniaSurfaceHost();
         AvaloniaSurface surface = host.CreateSurface(new SurfaceId(200), "avalonia-d3d12-warp", 256, 128, root);
 
-        using var device = new D3D12RhiDevice(new D3D12RhiOptions
+        using var device = new D3D12RHIDevice(new D3D12RHIOptions
         {
-            AdapterPreference = RhiAdapterPreference.Software,
+            AdapterPreference = RHIAdapterPreference.Software,
             EnableDebugLayer = false,
             InitialWidth = 256,
             InitialHeight = 128
@@ -150,7 +150,7 @@ public sealed class AvaloniaSurfaceE2ETests
 
         // Frame 1: Skia rasterization -> initial D3D12 texture creation & full upload.
         surface.RenderFrame();
-        RhiTextureHandle tex = uploader.Sync(surface);
+        RHITextureHandle tex = uploader.Sync(surface);
         Assert.True(tex.IsValid);
         Assert.Equal(1L, uploader.TotalRegionUploads);
         Assert.Equal(256L * 128 * 4, uploader.TotalUploadedBytes);
@@ -162,14 +162,14 @@ public sealed class AvaloniaSurfaceE2ETests
         Assert.True(surface.ReadRgba8Pixels().SequenceEqual(gpuReadback1));
 
         // Clean frame: Sync skips GPU upload completely.
-        RhiTextureHandle texClean = uploader.Sync(surface);
+        RHITextureHandle texClean = uploader.Sync(surface);
         Assert.Equal(tex, texClean);
         Assert.Equal(1L, uploader.TotalRegionUploads);
 
         // Mutate R3 state -> re-render Avalonia -> dirty-rect upload updates the existing D3D12 texture.
         labelText.Value = "UPDATED 42";
         surface.RenderFrame();
-        RhiTextureHandle texDirty = uploader.Sync(surface);
+        RHITextureHandle texDirty = uploader.Sync(surface);
         Assert.Equal(tex, texDirty);
         Assert.Equal(2L, uploader.TotalRegionUploads);
 

@@ -7,9 +7,9 @@ using Aibou.Content.Importers;
 using Aibou.Core.Hosting;
 using Aibou.Core.Math;
 using Aibou.Rendering;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
-using Aibou.Rhi.Vulkan;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -31,7 +31,7 @@ public sealed class SkinningAndInstancingE2ETests
         var builder = AibouHostBuilder.Create();
         if (vulkan)
         {
-            builder.UseVulkanRhi(o =>
+            builder.UseVulkanRHI(o =>
             {
                 o.InitialWidth = 128;
                 o.InitialHeight = 128;
@@ -40,11 +40,11 @@ public sealed class SkinningAndInstancingE2ETests
         }
         else
         {
-            builder.UseD3D12Rhi(o =>
+            builder.UseD3D12RHI(o =>
             {
                 o.InitialWidth = 128;
                 o.InitialHeight = 128;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             });
         }
         var host = builder
@@ -132,7 +132,7 @@ public sealed class SkinningAndInstancingE2ETests
         using (host)
         {
             var content = host.Services.GetRequiredService<ContentManager>();
-            var device = host.Services.GetRequiredService<IRhiDevice>();
+            var device = host.Services.GetRequiredService<IRHIDevice>();
             const int movingJointIndex = 256;
             SkeletonJoint[] joints = Enumerable.Range(0, movingJointIndex + 1)
                 .Select(i => new SkeletonJoint { Name = $"joint{i}" }).ToArray();
@@ -267,7 +267,7 @@ public sealed class SkinningAndInstancingE2ETests
         using (host)
         {
             var content = host.Services.GetRequiredService<ContentManager>();
-            var device = host.Services.GetRequiredService<IRhiDevice>();
+            var device = host.Services.GetRequiredService<IRHIDevice>();
             var pose = animation.CreateInstance(content.RegisterSkeleton(new AibouSkeleton { Joints = [new()] }));
             var box = LightingTestMeshes.CreateBox(0.5f, 0.5f, 0.5f);
             var displacement = new Vector3[box.Vertices.Length];

@@ -6,9 +6,9 @@ using Aibou.Core.Hosting;
 using Aibou.Levels;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
-using Aibou.Rhi.Shaders.Graph;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.Shaders.Graph;
+using Aibou.RHI.WebGpu;
 using Aibou.Runtime;
 using Aibou.Shaders;
 using Aibou.World;
@@ -55,17 +55,17 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Content"] = ["Aibou.ComponentModel", "Aibou.Core", "StbImageSharp"],
         ["Aibou.Content.Compression"] = ["Aibou.Content", "NativeCompressions"],
         ["Aibou.Runtime"] = ["Aibou.Core"],
-        ["Aibou.Rhi"] = ["Aibou.Core"],
-        ["Aibou.Rhi.D3D12"] = ["Aibou.Core", "Aibou.Rhi", "TerraFX.Interop.Windows"],
-        ["Aibou.Rhi.Vulkan"] = ["Aibou.Core", "Aibou.Rhi"],
-        ["Aibou.Rhi.WebGpu"] = ["Aibou.Core", "Aibou.Rhi"],
-        ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Platform", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
+        ["Aibou.RHI"] = ["Aibou.Core"],
+        ["Aibou.RHI.D3D12"] = ["Aibou.Core", "Aibou.RHI", "TerraFX.Interop.Windows"],
+        ["Aibou.RHI.Vulkan"] = ["Aibou.Core", "Aibou.RHI"],
+        ["Aibou.RHI.WebGpu"] = ["Aibou.Core", "Aibou.RHI"],
+        ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Platform", "Aibou.RHI", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
         ["Aibou.Drawing"] = ["Aibou.Core"],
         ["Aibou.Drawing.Fonts"] = ["Aibou.Content", "Aibou.Drawing"],
-        ["Aibou.Drawing.Gpu"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
+        ["Aibou.Drawing.Gpu"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.RHI", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
         ["Aibou.Drawing.Software"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.Surfaces"],
         ["Aibou.Shaders"] = [],
-        ["Aibou.Vfx"] = ["Aibou.Animation", "Aibou.Core", "Aibou.Rendering", "Aibou.Rhi", "Aibou.Shaders", "Aibou.Shaders.Generator"],
+        ["Aibou.VFX"] = ["Aibou.Animation", "Aibou.Core", "Aibou.Rendering", "Aibou.RHI", "Aibou.Shaders", "Aibou.Shaders.Generator"],
         ["Aibou.Animation"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.Animation.Vector"] = ["Aibou.Animation", "Aibou.Drawing"],
         ["Aibou.Animation.Vector.Preview"] = ["Aibou.Animation.Vector", "Aibou.Cinematics.Movie", "Aibou.Drawing.Software"],
@@ -87,7 +87,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Cinematics.Vector.Movie"] = ["Aibou.Animation.Vector", "Aibou.Drawing.Software", "Aibou.Cinematics.Movie", "Aibou.Plugin.FFmpeg"],
         ["Aibou.Cinematics"] = ["Aibou.Animation"],
         ["Aibou.Plugin.FFmpeg"] = ["Aibou.Media"],
-        ["Aibou.Compositing"] = ["Aibou.Drawing", "Aibou.Drawing.Gpu", "Aibou.Rhi", "Aibou.Surfaces", "Aibou.Media"],
+        ["Aibou.Compositing"] = ["Aibou.Drawing", "Aibou.Drawing.Gpu", "Aibou.RHI", "Aibou.Surfaces", "Aibou.Media"],
         ["Aibou.Audio.WebAudio"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Audio.XAudio2"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Audio.Sdl3"] = ["Aibou.Audio", "Aibou.Core"],
@@ -112,7 +112,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.UI"] = ["Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Rendering", "Aibou.Shaders.Generator", "Aibou.Surfaces", "R3"],
         ["Aibou.Development"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.GameTest"] = ["Aibou.Core", "Aibou.Input", "Aibou.Platform"],
-        ["Aibou.GameTest.Rendering"] = ["Aibou.Core", "Aibou.GameTest", "Aibou.Rendering", "Aibou.Rhi"],
+        ["Aibou.GameTest.Rendering"] = ["Aibou.Core", "Aibou.GameTest", "Aibou.Rendering", "Aibou.RHI"],
         ["Aibou.GameTest.World"] = ["Aibou.Content", "Aibou.Core", "Aibou.GameTest", "Aibou.Input", "Aibou.Levels", "Aibou.Networking", "Aibou.Platform", "Aibou.World", "Aibou.World.Networking"],
     };
 
@@ -158,7 +158,7 @@ public sealed class AssemblyLayeringGuardrailTests
         HashSet<string> networkingClosure = ComputeClosure(graph, "Aibou.Networking");
         Assert.DoesNotContain("Aibou.World", networkingClosure);
         Assert.DoesNotContain("Aibou.Rendering", networkingClosure);
-        Assert.DoesNotContain("Aibou.Rhi", networkingClosure);
+        Assert.DoesNotContain("Aibou.RHI", networkingClosure);
         Assert.DoesNotContain("Aibou.Physics", networkingClosure);
         Assert.DoesNotContain("Aibou.Platform", networkingClosure);
         Assert.DoesNotContain("Aibou.Audio", networkingClosure);
@@ -167,14 +167,14 @@ public sealed class AssemblyLayeringGuardrailTests
 
         HashSet<string> physicsClosure = ComputeClosure(graph, "Aibou.Physics");
         Assert.DoesNotContain("Aibou.Rendering", physicsClosure);
-        Assert.DoesNotContain("Aibou.Rhi", physicsClosure);
+        Assert.DoesNotContain("Aibou.RHI", physicsClosure);
         Assert.DoesNotContain("Aibou.Animation", physicsClosure);
         Assert.DoesNotContain("Aibou.Levels", physicsClosure);
 
         HashSet<string> levelsClosure = ComputeClosure(graph, "Aibou.Levels");
         Assert.DoesNotContain("Aibou.Physics", levelsClosure);
         Assert.DoesNotContain("Aibou.Rendering", levelsClosure);
-        Assert.DoesNotContain("Aibou.Rhi", levelsClosure);
+        Assert.DoesNotContain("Aibou.RHI", levelsClosure);
         Assert.DoesNotContain("Aibou.Animation", levelsClosure);
 
         HashSet<string> gameTestClosure = ComputeClosure(graph, "Aibou.GameTest");
@@ -186,12 +186,12 @@ public sealed class AssemblyLayeringGuardrailTests
         HashSet<string> surfacesClosure = ComputeClosure(graph, "Aibou.Surfaces");
         Assert.DoesNotContain("Aibou.World", surfacesClosure);
         Assert.DoesNotContain("Aibou.Rendering", surfacesClosure);
-        Assert.DoesNotContain("Aibou.Rhi", surfacesClosure);
+        Assert.DoesNotContain("Aibou.RHI", surfacesClosure);
 
         HashSet<string> uiClosure = ComputeClosure(graph, "Aibou.UI");
         Assert.DoesNotContain("Aibou.World", uiClosure);
         Assert.Contains("Aibou.Rendering", uiClosure);
-        Assert.Contains("Aibou.Rhi", uiClosure);
+        Assert.Contains("Aibou.RHI", uiClosure);
         Assert.DoesNotContain("Aibou.UI", ComputeClosure(graph, "Aibou.Rendering"));
 
         string[] production = ["Aibou.Media", "Aibou.Compositing", "Aibou.Plugin.FFmpeg", "Aibou.Cinematics.Movie",
@@ -202,21 +202,21 @@ public sealed class AssemblyLayeringGuardrailTests
             var closure = ComputeClosure(graph, name);
             Assert.DoesNotContain("Aibou.World", closure);
             Assert.DoesNotContain("Aibou.Rendering", closure);
-            Assert.DoesNotContain("Aibou.Rhi.D3D12", closure);
-            Assert.DoesNotContain("Aibou.Rhi.WebGpu", closure);
+            Assert.DoesNotContain("Aibou.RHI.D3D12", closure);
+            Assert.DoesNotContain("Aibou.RHI.WebGpu", closure);
             if (name != "Aibou.Cinematics.Vector.Movie")
             {
                 Assert.DoesNotContain("Aibou.Plugin.FFmpeg", closure);
             }
             if (name != "Aibou.Compositing")
             {
-                Assert.DoesNotContain("Aibou.Rhi", closure);
+                Assert.DoesNotContain("Aibou.RHI", closure);
             }
         }
 
         string[] forbiddenCategoriesForCoreAndGraphics = ["production", "animation", "world", "audio", "net", "plugins", "platforms", "dev", "ui"];
         string[] forbiddenCategoriesForRendering = ["animation", "world", "audio", "net", "plugins", "dev"];
-        string[] forbiddenCategoriesForVfx = ["world", "audio", "net", "plugins", "platforms", "dev", "ui"];
+        string[] forbiddenCategoriesForVFX = ["world", "audio", "net", "plugins", "platforms", "dev", "ui"];
         string[] forbiddenCategoriesForDrawingSurfaceAdapters = ["animation", "world", "audio", "net", "plugins", "dev"];
         foreach (var (project, category) in categories)
         {
@@ -228,14 +228,14 @@ public sealed class AssemblyLayeringGuardrailTests
             string[] forbidden = project switch
             {
                 "Aibou.Rendering" => forbiddenCategoriesForRendering,
-                "Aibou.Vfx" => forbiddenCategoriesForVfx,
+                "Aibou.VFX" => forbiddenCategoriesForVFX,
                 "Aibou.Drawing.Gpu" or "Aibou.Drawing.Software" => forbiddenCategoriesForDrawingSurfaceAdapters,
                 _ => forbiddenCategoriesForCoreAndGraphics,
             };
             HashSet<string> closure = ComputeClosure(graph, project);
             foreach (string dep in closure)
             {
-                if (project == "Aibou.Vfx" && ComputeClosure(graph, "Aibou.Rendering").Contains(dep))
+                if (project == "Aibou.VFX" && ComputeClosure(graph, "Aibou.Rendering").Contains(dep))
                 {
                     Assert.NotEqual("Aibou.UI", dep);
                     continue;
@@ -264,9 +264,9 @@ public sealed class AssemblyLayeringGuardrailTests
         {
             graph["Aibou.Samples.Shared"] = SampleDependencies(sharedSamplesCsproj);
             HashSet<string> sharedClosure = ComputeClosure(graph, "Aibou.Samples.Shared");
-            Assert.DoesNotContain("Aibou.Rhi.D3D12", sharedClosure);
+            Assert.DoesNotContain("Aibou.RHI.D3D12", sharedClosure);
             Assert.DoesNotContain("Aibou.Platform.Windows", sharedClosure);
-            Assert.DoesNotContain("Aibou.Rhi.WebGpu", sharedClosure);
+            Assert.DoesNotContain("Aibou.RHI.WebGpu", sharedClosure);
             Assert.DoesNotContain("Aibou.Platform.Web", sharedClosure);
             Assert.DoesNotContain("Aibou.Development", sharedClosure);
         }
@@ -277,7 +277,7 @@ public sealed class AssemblyLayeringGuardrailTests
             graph["Aibou.Samples.WebDemo"] = SampleDependencies(webDemoCsproj);
             HashSet<string> webDemoClosure = ComputeClosure(graph, "Aibou.Samples.WebDemo");
             Assert.Contains("Aibou.Rendering", webDemoClosure);
-            Assert.DoesNotContain("Aibou.Rhi.D3D12", webDemoClosure);
+            Assert.DoesNotContain("Aibou.RHI.D3D12", webDemoClosure);
             Assert.DoesNotContain("Aibou.Platform.Windows", webDemoClosure);
             Assert.DoesNotContain("Aibou.Development", webDemoClosure);
 
@@ -297,7 +297,7 @@ public sealed class AssemblyLayeringGuardrailTests
 
         string[] runtimeRefs = typeof(RuntimeHostExtensions).Assembly.GetReferencedAssemblies().Select(a => a.Name ?? string.Empty).ToArray();
         Assert.DoesNotContain("Aibou.Rendering", runtimeRefs);
-        Assert.DoesNotContain("Aibou.Rhi", runtimeRefs);
+        Assert.DoesNotContain("Aibou.RHI", runtimeRefs);
         Assert.DoesNotContain("Aibou.Platform", runtimeRefs);
 
         string[] levelsRefs = typeof(LevelLoader).Assembly.GetReferencedAssemblies().Select(a => a.Name ?? string.Empty).ToArray();
@@ -314,46 +314,46 @@ public sealed class AssemblyLayeringGuardrailTests
 
         HashSet<string> contracts = ComputeClosure(graph, "Aibou.Shaders");
         Assert.DoesNotContain("Aibou.Rendering", contracts);
-        Assert.DoesNotContain("Aibou.Rhi", contracts);
+        Assert.DoesNotContain("Aibou.RHI", contracts);
 
-        HashSet<string> rhi = ComputeClosure(graph, "Aibou.Rhi");
+        HashSet<string> rhi = ComputeClosure(graph, "Aibou.RHI");
         Assert.DoesNotContain("Aibou.Rendering", rhi);
-        Assert.DoesNotContain("Aibou.Rhi.D3D12", rhi);
-        Assert.DoesNotContain("Aibou.Rhi.Vulkan", rhi);
-        Assert.DoesNotContain("Aibou.Rhi.WebGpu", rhi);
+        Assert.DoesNotContain("Aibou.RHI.D3D12", rhi);
+        Assert.DoesNotContain("Aibou.RHI.Vulkan", rhi);
+        Assert.DoesNotContain("Aibou.RHI.WebGpu", rhi);
 
         HashSet<string> rendering = ComputeClosure(graph, "Aibou.Rendering");
-        Assert.Contains("Aibou.Rhi", rendering);
+        Assert.Contains("Aibou.RHI", rendering);
         Assert.Contains("Aibou.Shaders", rendering);
-        Assert.DoesNotContain("Aibou.Rhi.D3D12", rendering);
-        Assert.DoesNotContain("Aibou.Rhi.Vulkan", rendering);
-        Assert.DoesNotContain("Aibou.Rhi.WebGpu", rendering);
+        Assert.DoesNotContain("Aibou.RHI.D3D12", rendering);
+        Assert.DoesNotContain("Aibou.RHI.Vulkan", rendering);
+        Assert.DoesNotContain("Aibou.RHI.WebGpu", rendering);
 
-        foreach (string backend in new[] { "Aibou.Rhi.D3D12", "Aibou.Rhi.Vulkan", "Aibou.Rhi.WebGpu" })
+        foreach (string backend in new[] { "Aibou.RHI.D3D12", "Aibou.RHI.Vulkan", "Aibou.RHI.WebGpu" })
         {
             HashSet<string> backendClosure = ComputeClosure(graph, backend);
-            Assert.Contains("Aibou.Rhi", backendClosure);
+            Assert.Contains("Aibou.RHI", backendClosure);
             Assert.DoesNotContain("Aibou.Rendering", backendClosure);
         }
 
         string[] shaderRefs = typeof(GeneratedShaderModule).Assembly.GetReferencedAssemblies()
             .Select(assembly => assembly.Name ?? string.Empty).ToArray();
         Assert.DoesNotContain("Aibou.Rendering", shaderRefs);
-        Assert.DoesNotContain("Aibou.Rhi", shaderRefs);
+        Assert.DoesNotContain("Aibou.RHI", shaderRefs);
 
-        string[] rhiRefs = typeof(IRhiDevice).Assembly.GetReferencedAssemblies()
+        string[] rhiRefs = typeof(IRHIDevice).Assembly.GetReferencedAssemblies()
             .Select(assembly => assembly.Name ?? string.Empty).ToArray();
         Assert.DoesNotContain("Aibou.Rendering", rhiRefs);
 
         string[] renderingRefs = typeof(ShaderLibrary).Assembly.GetReferencedAssemblies()
             .Select(assembly => assembly.Name ?? string.Empty).ToArray();
-        Assert.DoesNotContain("Aibou.Rhi.D3D12", renderingRefs);
-        Assert.DoesNotContain("Aibou.Rhi.Vulkan", renderingRefs);
-        Assert.DoesNotContain("Aibou.Rhi.WebGpu", renderingRefs);
+        Assert.DoesNotContain("Aibou.RHI.D3D12", renderingRefs);
+        Assert.DoesNotContain("Aibou.RHI.Vulkan", renderingRefs);
+        Assert.DoesNotContain("Aibou.RHI.WebGpu", renderingRefs);
 
-        Type dxcCompiler = typeof(Aibou.Rhi.D3D12.DxcShaderCompiler);
-        Type spirvCompiler = typeof(Aibou.Rhi.Vulkan.SpirvDxcShaderCompiler);
-        Type wgslCompiler = typeof(Aibou.Rhi.WebGpu.PrecompiledWgslShaderCompiler);
+        Type dxcCompiler = typeof(Aibou.RHI.D3D12.DxcShaderCompiler);
+        Type spirvCompiler = typeof(Aibou.RHI.Vulkan.SpirvDxcShaderCompiler);
+        Type wgslCompiler = typeof(Aibou.RHI.WebGpu.PrecompiledWgslShaderCompiler);
         Assert.True(typeof(IShaderCompiler).IsAssignableFrom(dxcCompiler));
         Assert.True(typeof(IShaderCompiler).IsAssignableFrom(spirvCompiler));
         Assert.True(typeof(IShaderCompiler).IsAssignableFrom(wgslCompiler));
@@ -403,7 +403,7 @@ public sealed class AssemblyLayeringGuardrailTests
     {
         Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.LightingHlsl));
         Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.PostProcessHlsl));
-        Assert.False(string.IsNullOrWhiteSpace(UiOverlayShaders.Requests(RhiShaderTarget.Hlsl6_6)[0].Source));
+        Assert.False(string.IsNullOrWhiteSpace(UiOverlayShaders.Requests(RHIShaderTarget.Hlsl6_6)[0].Source));
         Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.SpriteBatchHlsl));
 
         var overrides = new InMemoryShaderSourceProvider();
@@ -411,7 +411,7 @@ public sealed class AssemblyLayeringGuardrailTests
         overrides.SetSource(postProcessPath, "// custom post override");
 
         using IAibouHost host = AibouHostBuilder.Create()
-            .AddSingleton<IRhiDevice>(_ => new WebGpuRhiDevice(new WebGpuRhiOptions { Bridge = new NullWebGpuBridge() }))
+            .AddSingleton<IRHIDevice>(_ => new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() }))
             .AddSingleton<IShaderCompiler>(_ => new PrecompiledWgslShaderCompiler())
             .AddSingleton<IShaderGraphEmitter>(_ => new WgslGraphEmitter())
             .AddShaderSourceOverrides(overrides)

@@ -4,7 +4,7 @@ using Aibou.Core.Math;
 using Aibou.Drawing;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Surfaces;
 
 namespace Aibou.Playground;
@@ -24,7 +24,7 @@ sealed class Hud : IDisposable
         Cyan = new(.13f, .9f, .97f), Amber = new(1, .68f, .16f);
     readonly UiOverlayPass ui;
     readonly SurfaceGpuUploader upload;
-    readonly RhiTextureHandle board;
+    readonly RHITextureHandle board;
     readonly Stopwatch time = Stopwatch.StartNew();
     readonly bool[] missing = Item.Catalog.Select(toy => toy is IRagdollSpawner { Avatar: not Avatar.Mannequin } doll &&
         !Avatars.Available(doll.Avatar)).ToArray();
@@ -51,7 +51,7 @@ sealed class Hud : IDisposable
         return -1;
     }
 
-    public Hud(UiOverlayPass overlay, IRhiDevice device, IDrawingSurfaceFactory factory)
+    public Hud(UiOverlayPass overlay, IRHIDevice device, IDrawingSurfaceFactory factory)
     {
         ui = overlay;
         upload = new(device);

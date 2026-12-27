@@ -1,5 +1,5 @@
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -16,14 +16,14 @@ internal sealed class MsaaResolvePass : IRenderPass
     public void Setup(RenderGraphBuilder builder)
     {
         _source = builder.FindTexture("HdrColorMsaa");
-        builder.UseTexture(_source, RhiResourceState.ResolveSource);
-        _destination = builder.DeclareTransientTexture("HdrColor", new RhiTextureDesc(
+        builder.UseTexture(_source, RHIResourceState.ResolveSource);
+        _destination = builder.DeclareTransientTexture("HdrColor", new RHITextureDesc(
             builder.RenderWidth,
             builder.RenderHeight,
-            RhiFormat.R16G16B16A16_Float,
-            RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource | RhiTextureUsage.CopySrc | RhiTextureUsage.CopyDst,
+            RHIFormat.R16G16B16A16_Float,
+            RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource | RHITextureUsage.CopySrc | RHITextureUsage.CopyDst,
             DebugName: "HdrColor"));
-        builder.UseTexture(_destination, RhiResourceState.ResolveDest);
+        builder.UseTexture(_destination, RHIResourceState.ResolveDest);
     }
 
     public void Execute(RenderGraphContext ctx) =>

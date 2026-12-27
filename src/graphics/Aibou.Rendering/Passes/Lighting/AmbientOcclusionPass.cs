@@ -10,7 +10,7 @@ using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.Passes;
 
@@ -33,40 +33,40 @@ internal sealed class AmbientOcclusionPass : IRenderPass, IManagedPipelinePass
         uint halfW = System.Math.Max(1u, builder.RenderWidth / 2u);
         uint halfH = System.Math.Max(1u, builder.RenderHeight / 2u);
         _normalDepth = builder.FindTexture("NormalDepth");
-        _aoRaw = builder.DeclareTransientTexture("AoRaw", new RhiTextureDesc(
-            halfW, halfH, RhiFormat.R16G16_Float, RhiTextureUsage.RenderTarget | RhiTextureUsage.ShaderResource, DebugName: "AoRaw"));
+        _aoRaw = builder.DeclareTransientTexture("AoRaw", new RHITextureDesc(
+            halfW, halfH, RHIFormat.R16G16_Float, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource, DebugName: "AoRaw"));
 
-        builder.UseTexture(_normalDepth, RhiResourceState.ShaderResource);
-        builder.UseTexture(_aoRaw, RhiResourceState.RenderTarget);
+        builder.UseTexture(_normalDepth, RHIResourceState.ShaderResource);
+        builder.UseTexture(_aoRaw, RHIResourceState.RenderTarget);
     }
 
     public void Execute(RenderGraphContext ctx)
     {
         ExecuteGtao(ctx, ctx.GetTexture(_normalDepth), ctx.GetTexture(_aoRaw));
     }
-    private IRhiDevice? _pipelineDevice;
-    private RhiPipelineHandle _gtaoPipeline;
-    private readonly RhiTextureHandle[] _mrtScratch = new RhiTextureHandle[4];
+    private IRHIDevice? _pipelineDevice;
+    private RHIPipelineHandle _gtaoPipeline;
+    private readonly RHITextureHandle[] _mrtScratch = new RHITextureHandle[4];
     private readonly uint[] _rootConstScratch = new uint[40];
 
     public void Initialize(RendererSubsystem renderer)
     {
-        var device = renderer.RhiDevice;
+        var device = renderer.RHIDevice;
         var compiler = renderer.Compiler ?? throw new InvalidOperationException("A shader compiler is required.");
         _pipelineDevice = device;
         var old_gtaoPipeline = _gtaoPipeline;
         CompiledGraphicsShaderProgram gtao = BuiltInShaders.Lighting.CompileGraphicsProgram(
             device, compiler, BuiltInShaders.LightingPrograms.Gtao,
             sourceProvider: renderer.ShaderLibrary?.SourceProvider);
-        _gtaoPipeline = device.CreateGraphicsPipeline(new RhiGraphicsPipelineDesc
+        _gtaoPipeline = device.CreateGraphicsPipeline(new RHIGraphicsPipelineDesc
         {
             VertexShaderBytecode = gtao.VertexShader.Bytecode,
             PixelShaderBytecode = gtao.PixelShader.Bytecode,
             VertexLayout = [],
-            ColorTargetFormats = [RhiFormat.R16G16_Float],
-            DepthMode = RhiDepthMode.Disabled,
-            CullMode = RhiCullMode.None,
-            BindingModel = RhiBindingModel.Fullscreen,
+            ColorTargetFormats = [RHIFormat.R16G16_Float],
+            DepthMode = RHIDepthMode.Disabled,
+            CullMode = RHICullMode.None,
+            BindingModel = RHIBindingModel.Fullscreen,
             VertexEntryPoint = gtao.VertexEntryPoint,
             PixelEntryPoint = gtao.PixelEntryPoint,
             DebugName = "GtaoPSO"
@@ -92,7 +92,7 @@ internal sealed class AmbientOcclusionPass : IRenderPass, IManagedPipelinePass
         _pipelineDevice = null;
     }
 
-    internal void ExecuteGtao(RenderGraphContext ctx, RhiTextureHandle normalDepth, RhiTextureHandle aoRaw)
+    internal void ExecuteGtao(RenderGraphContext ctx, RHITextureHandle normalDepth, RHITextureHandle aoRaw)
     {
         uint halfW = System.Math.Max(1u, ctx.RenderWidth / 2u);
         uint halfH = System.Math.Max(1u, ctx.RenderHeight / 2u);
@@ -100,8 +100,8 @@ internal sealed class AmbientOcclusionPass : IRenderPass, IManagedPipelinePass
         var cmd = ctx.CommandList;
         _mrtScratch[0] = aoRaw;
         cmd.SetRenderTargets(_mrtScratch.AsSpan(0, 1));
-        cmd.SetViewport(new RhiViewport(0, 0, halfW, halfH));
-        cmd.SetScissor(new RhiScissorRect(0, 0, (int)halfW, (int)halfH));
+        cmd.SetViewport(new RHIViewport(0, 0, halfW, halfH));
+        cmd.SetScissor(new RHIScissorRect(0, 0, (int)halfW, (int)halfH));
         cmd.SetPipeline(_gtaoPipeline);
         cmd.SetConstantBuffer(RootSlots.LightingCb, ctx.Renderer.LightingConstantBuffer, ctx.Renderer.LightingConstantBufferOffset);
         cmd.SetTexture(0, normalDepth);
@@ -118,7 +118,7 @@ internal sealed class AmbientOcclusionPass : IRenderPass, IManagedPipelinePass
         bool isOrthographic = cam.ProjectionType == CameraProjectionType.Orthographic;
         var rc = new GtaoRootConstants
         {
-            NormalDepthIdx = ctx.Renderer.RhiDevice.GetBindlessIndex(normalDepth).Index,
+            NormalDepthIdx = ctx.Renderer.RHIDevice.GetBindlessIndex(normalDepth).Index,
             FrameIndex = (uint)ctx.FrameIndex,
             InvHalfRes = new Vector2(1.0f / halfW, 1.0f / halfH),
             ProjInfo = new Vector4(

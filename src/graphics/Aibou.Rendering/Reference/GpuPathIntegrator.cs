@@ -2,7 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Rendering.Rays;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders;
 
 namespace Aibou.Rendering.Reference;
@@ -55,14 +55,14 @@ internal sealed class GpuPathIntegrator : IDisposable
         public uint Padding1;
     }
 
-    private readonly IRhiDevice _device;
-    private readonly IRhiRayTracingCapability _rayTracing;
+    private readonly IRHIDevice _device;
+    private readonly IRHIRayTracingCapability _rayTracing;
     private readonly RayTriangle[] _triangles;
     private readonly Vector4[] _data;
     private readonly uint[] _rootConstantScratch = new uint[RootConstantWordCount];
     private readonly Half[] _readback;
     private readonly Vector4[] _aovReadback;
-    private readonly RhiResourceBarrier[] _barrier = new RhiResourceBarrier[BarrierCapacity];
+    private readonly RHIResourceBarrier[] _barrier = new RHIResourceBarrier[BarrierCapacity];
     private readonly uint _width;
     private readonly uint _height;
     private readonly int _pixelCount;
@@ -72,20 +72,20 @@ internal sealed class GpuPathIntegrator : IDisposable
     private readonly int _inputDataOffset;
     private readonly PathTextureSet _textures;
     private readonly Vector3 _environment;
-    private readonly RhiBufferHandle _vertexBuffer;
-    private readonly RhiBufferHandle _indexBuffer;
-    private readonly RhiBufferHandle _dataBuffer;
-    private readonly RhiBufferHandle _unusedCacheClaims;
-    private readonly RhiBufferHandle _aovOutputBuffer;
-    private readonly RhiBufferHandle _aovReadbackBuffer;
+    private readonly RHIBufferHandle _vertexBuffer;
+    private readonly RHIBufferHandle _indexBuffer;
+    private readonly RHIBufferHandle _dataBuffer;
+    private readonly RHIBufferHandle _unusedCacheClaims;
+    private readonly RHIBufferHandle _aovOutputBuffer;
+    private readonly RHIBufferHandle _aovReadbackBuffer;
     private readonly ulong _aovBufferBytes;
-    private readonly RhiTextureHandle _resultTexture;
-    private readonly RhiPipelineHandle _pipeline;
-    private readonly RhiAccelerationStructureHandle _tlas;
-    private readonly RhiAccelerationStructureHandle _blas;
+    private readonly RHITextureHandle _resultTexture;
+    private readonly RHIPipelineHandle _pipeline;
+    private readonly RHIAccelerationStructureHandle _tlas;
+    private readonly RHIAccelerationStructureHandle _blas;
     private bool _disposed;
 
-    internal GpuPathIntegrator(IRhiDevice device, IShaderCompiler compiler, PathScene scene, int width, int height)
+    internal GpuPathIntegrator(IRHIDevice device, IShaderCompiler compiler, PathScene scene, int width, int height)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(compiler);
@@ -95,7 +95,7 @@ internal sealed class GpuPathIntegrator : IDisposable
             throw new ArgumentOutOfRangeException(nameof(width), "The output dimensions must be positive.");
         }
 
-        if (!device.Capabilities.SupportsRayTracing || device is not IRhiRayTracingCapability rayTracing)
+        if (!device.Capabilities.SupportsRayTracing || device is not IRHIRayTracingCapability rayTracing)
         {
             throw new NotSupportedException($"Backend '{device.BackendName}' does not support hardware ray tracing.");
         }
@@ -126,16 +126,16 @@ internal sealed class GpuPathIntegrator : IDisposable
         PathSceneData.WriteTriangles(_data, scene);
         _textures = new PathTextureSet(device);
 
-        RhiBufferHandle vertexBuffer = RhiBufferHandle.Invalid;
-        RhiBufferHandle indexBuffer = RhiBufferHandle.Invalid;
-        RhiBufferHandle dataBuffer = RhiBufferHandle.Invalid;
-        RhiBufferHandle unusedCacheClaims = RhiBufferHandle.Invalid;
-        RhiBufferHandle aovOutputBuffer = RhiBufferHandle.Invalid;
-        RhiBufferHandle aovReadbackBuffer = RhiBufferHandle.Invalid;
-        RhiTextureHandle resultTexture = RhiTextureHandle.Invalid;
-        RhiPipelineHandle pipeline = RhiPipelineHandle.Invalid;
-        RhiAccelerationStructureHandle tlas = RhiAccelerationStructureHandle.Invalid;
-        RhiAccelerationStructureHandle blas = RhiAccelerationStructureHandle.Invalid;
+        RHIBufferHandle vertexBuffer = RHIBufferHandle.Invalid;
+        RHIBufferHandle indexBuffer = RHIBufferHandle.Invalid;
+        RHIBufferHandle dataBuffer = RHIBufferHandle.Invalid;
+        RHIBufferHandle unusedCacheClaims = RHIBufferHandle.Invalid;
+        RHIBufferHandle aovOutputBuffer = RHIBufferHandle.Invalid;
+        RHIBufferHandle aovReadbackBuffer = RHIBufferHandle.Invalid;
+        RHITextureHandle resultTexture = RHITextureHandle.Invalid;
+        RHIPipelineHandle pipeline = RHIPipelineHandle.Invalid;
+        RHIAccelerationStructureHandle tlas = RHIAccelerationStructureHandle.Invalid;
+        RHIAccelerationStructureHandle blas = RHIAccelerationStructureHandle.Invalid;
         try
         {
             ShaderCompileResult compute = PathTraceShader.Module.CompileShader(
@@ -148,7 +148,7 @@ internal sealed class GpuPathIntegrator : IDisposable
                     ["AIBOU_RAY_QUERY"] = "1",
                     ["AIBOU_PATH_AOVS"] = "1"
                 });
-            pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
+            pipeline = device.CreateComputePipeline(new RHIComputePipelineDesc
             {
                 ComputeShaderBytecode = compute.Bytecode,
                 EntryPoint = "PathTraceCS",
@@ -156,48 +156,48 @@ internal sealed class GpuPathIntegrator : IDisposable
                 DebugName = "AibouPathTraceCSO"
             });
 
-            resultTexture = device.CreateTexture(new RhiTextureDesc(
+            resultTexture = device.CreateTexture(new RHITextureDesc(
                 _width,
                 _height,
-                RhiFormat.R16G16B16A16_Float,
-                RhiTextureUsage.UnorderedAccess | RhiTextureUsage.CopySrc,
+                RHIFormat.R16G16B16A16_Float,
+                RHITextureUsage.UnorderedAccess | RHITextureUsage.CopySrc,
                 DebugName: "AibouPathTraceResult"));
-            dataBuffer = device.CreateBuffer(new RhiBufferDesc(
+            dataBuffer = device.CreateBuffer(new RHIBufferDesc(
                 checked((ulong)_data.Length * 16UL),
-                RhiBufferUsage.ShaderResource | RhiBufferUsage.CopyDst,
-                RhiHeapType.Default,
+                RHIBufferUsage.ShaderResource | RHIBufferUsage.CopyDst,
+                RHIHeapType.Default,
                 16u,
                 "AibouPathTraceData"));
             PathSceneData.WriteMaterials(_data, scene, _textures, uploader: null);
             device.UploadBufferData<Vector4>(dataBuffer, _data.AsSpan(0, _inputDataOffset));
             // Reference rays disable the cache via constants, but the shared shader
             // still statically uses u0 and requires a valid descriptor.
-            unusedCacheClaims = device.CreateBuffer(new RhiBufferDesc(
-                sizeof(uint), RhiBufferUsage.UnorderedAccess, RhiHeapType.Default,
+            unusedCacheClaims = device.CreateBuffer(new RHIBufferDesc(
+                sizeof(uint), RHIBufferUsage.UnorderedAccess, RHIHeapType.Default,
                 sizeof(uint), "AibouPathTraceUnusedCacheClaims"));
-            aovOutputBuffer = device.CreateBuffer(new RhiBufferDesc(
+            aovOutputBuffer = device.CreateBuffer(new RHIBufferDesc(
                 _aovBufferBytes,
-                RhiBufferUsage.UnorderedAccess | RhiBufferUsage.CopySrc,
-                RhiHeapType.Default,
+                RHIBufferUsage.UnorderedAccess | RHIBufferUsage.CopySrc,
+                RHIHeapType.Default,
                 (uint)Marshal.SizeOf<Vector4>(),
                 "AibouPathTraceAovs"));
-            aovReadbackBuffer = device.CreateBuffer(new RhiBufferDesc(
+            aovReadbackBuffer = device.CreateBuffer(new RHIBufferDesc(
                 _aovBufferBytes,
-                RhiBufferUsage.CopyDst,
-                RhiHeapType.Readback,
+                RHIBufferUsage.CopyDst,
+                RHIHeapType.Readback,
                 DebugName: "AibouPathTraceAovReadback"));
 
             tlas = rayTracing.CreateTopLevelAS(1u);
             if (_triangles.Length > 0)
             {
                 uint vertexCount = checked(_triangleCount * 3u);
-                vertexBuffer = device.CreateBuffer(new RhiBufferDesc(
+                vertexBuffer = device.CreateBuffer(new RHIBufferDesc(
                     checked((ulong)vertexCount * VertexStride),
-                    RhiBufferUsage.Vertex,
+                    RHIBufferUsage.Vertex,
                     DebugName: "AibouPathTraceVertices"));
-                indexBuffer = device.CreateBuffer(new RhiBufferDesc(
+                indexBuffer = device.CreateBuffer(new RHIBufferDesc(
                     checked((ulong)vertexCount * sizeof(uint)),
-                    RhiBufferUsage.Index,
+                    RHIBufferUsage.Index,
                     DebugName: "AibouPathTraceIndices"));
                 UploadGeometry(device, _triangles, vertexBuffer, indexBuffer);
                 blas = rayTracing.CreateBottomLevelAS(vertexBuffer, vertexCount, VertexStride, indexBuffer, vertexCount);
@@ -328,15 +328,15 @@ internal sealed class GpuPathIntegrator : IDisposable
         _device.BeginFrame();
         try
         {
-            IRhiCommandList commandList = _device.AcquireCommandList();
-            _barrier[0] = RhiResourceBarrier.Transition(
+            IRHICommandList commandList = _device.AcquireCommandList();
+            _barrier[0] = RHIResourceBarrier.Transition(
                 _resultTexture,
-                RhiResourceState.Common,
-                RhiResourceState.UnorderedAccess);
-            _barrier[1] = RhiResourceBarrier.Transition(
+                RHIResourceState.Common,
+                RHIResourceState.UnorderedAccess);
+            _barrier[1] = RHIResourceBarrier.Transition(
                 _aovOutputBuffer,
-                RhiResourceState.Common,
-                RhiResourceState.UnorderedAccess);
+                RHIResourceState.Common,
+                RHIResourceState.UnorderedAccess);
             commandList.ResourceBarrier(_barrier);
             commandList.SetPipeline(_pipeline);
             commandList.SetRootConstants(0u, _rootConstantScratch);
@@ -346,21 +346,21 @@ internal sealed class GpuPathIntegrator : IDisposable
                 (_width + GroupSize - 1u) / GroupSize,
                 (_height + GroupSize - 1u) / GroupSize,
                 1u);
-            _barrier[0] = RhiResourceBarrier.Transition(
+            _barrier[0] = RHIResourceBarrier.Transition(
                 _resultTexture,
-                RhiResourceState.UnorderedAccess,
-                RhiResourceState.Common);
-            _barrier[1] = RhiResourceBarrier.Transition(
+                RHIResourceState.UnorderedAccess,
+                RHIResourceState.Common);
+            _barrier[1] = RHIResourceBarrier.Transition(
                 _aovOutputBuffer,
-                RhiResourceState.UnorderedAccess,
-                RhiResourceState.CopySource);
+                RHIResourceState.UnorderedAccess,
+                RHIResourceState.CopySource);
             commandList.ResourceBarrier(_barrier);
             commandList.CopyBuffer(_aovReadbackBuffer, 0, _aovOutputBuffer, 0, _aovBufferBytes);
             commandList.BarrierBufferForHostRead(_aovReadbackBuffer);
-            _barrier[0] = RhiResourceBarrier.Transition(
+            _barrier[0] = RHIResourceBarrier.Transition(
                 _aovOutputBuffer,
-                RhiResourceState.CopySource,
-                RhiResourceState.Common);
+                RHIResourceState.CopySource,
+                RHIResourceState.Common);
             commandList.ResourceBarrier(_barrier.AsSpan(0, 1));
             _device.Submit(commandList);
         }
@@ -399,13 +399,13 @@ internal sealed class GpuPathIntegrator : IDisposable
         }
     }
 
-    private void BuildTlas(RhiAccelerationStructureHandle tlas, RhiAccelerationStructureHandle blas)
+    private void BuildTlas(RHIAccelerationStructureHandle tlas, RHIAccelerationStructureHandle blas)
     {
         _device.BeginFrame();
         try
         {
-            IRhiCommandList commandList = _device.AcquireCommandList();
-            RhiRayTracingInstance instance = new()
+            IRHICommandList commandList = _device.AcquireCommandList();
+            RHIRayTracingInstance instance = new()
             {
                 Transform = Matrix4x4.Identity,
                 InstanceId = 0u,
@@ -422,10 +422,10 @@ internal sealed class GpuPathIntegrator : IDisposable
     }
 
     private static void UploadGeometry(
-        IRhiDevice device,
+        IRHIDevice device,
         RayTriangle[] triangles,
-        RhiBufferHandle vertexBuffer,
-        RhiBufferHandle indexBuffer)
+        RHIBufferHandle vertexBuffer,
+        RHIBufferHandle indexBuffer)
     {
         Vector3[] positions = new Vector3[checked(triangles.Length * 3)];
         uint[] indices = new uint[positions.Length];

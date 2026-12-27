@@ -4,7 +4,7 @@ using Aibou.Content.Assets;
 using Aibou.Drawing;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
-using Aibou.Rhi.Materials;
+using Aibou.RHI.Materials;
 using Aibou.Surfaces;
 using static System.Numerics.Matrix4x4;
 using static Aibou.Content.Assets.MaterialParameterNames;
@@ -28,7 +28,7 @@ internal sealed class Assembly(RenderScene scene)
 internal sealed class Parts(RendererSubsystem renderer, ContentManager content, IDrawingSurfaceFactory drawing) : IDisposable
 {
     readonly Dictionary<Mould, AssetHandle<AibouMesh>> meshes = [];
-    readonly SurfaceGpuUploader gpu = new(renderer.RhiDevice);
+    readonly SurfaceGpuUploader gpu = new(renderer.RHIDevice);
     int serial = 100;
     public RenderScene Scene => renderer.Scene;
     public Assembly? Parent { get; set; }
@@ -55,7 +55,7 @@ internal sealed class Parts(RendererSubsystem renderer, ContentManager content, 
         {
             var texture = gpu.Sync(surface);
             renderer.Materials!.Resolve(handle, material).SetTexture(MaterialTextureSlot.BaseColor, texture,
-                renderer.RhiDevice.GetBindlessIndex(texture).Index);
+                renderer.RHIDevice.GetBindlessIndex(texture).Index);
         }
         return handle;
     }

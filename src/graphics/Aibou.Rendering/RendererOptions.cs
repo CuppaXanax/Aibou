@@ -4,7 +4,7 @@ using Aibou.Content.Assets;
 using Aibou.Core;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 
@@ -26,7 +26,7 @@ public sealed class RendererOptions
     /// <summary>Gets or sets an explicit estimated render-target bandwidth budget in bytes per second; zero uses the profile estimate.</summary>
     public ulong GpuBandwidthBudgetBytesPerSecond { get; set; }
     /// <summary>Optional upper bounds used to exercise lower-capability renderer paths without claiming unsupported device features.</summary>
-    public RhiDeviceCapabilityLimits? CapabilityLimits { get; private set; }
+    public RHIDeviceCapabilityLimits? CapabilityLimits { get; private set; }
     /// <summary>Gets or sets the width.</summary>
     public uint Width { get; set; } = 1280;
     /// <summary>Gets or sets the height.</summary>
@@ -681,7 +681,7 @@ public sealed class RendererOptions
     /// Limits renderer feature selection to the intersection of the active device's real capabilities and <paramref name="limits"/>.
     /// This is a planning/emulation limit; it never adds support to the underlying RHI device.
     /// </summary>
-    public RendererOptions ConstrainDeviceCapabilities(RhiDeviceCapabilityLimits limits)
+    public RendererOptions ConstrainDeviceCapabilities(RHIDeviceCapabilityLimits limits)
     {
         CapabilityLimits = limits;
         return this;

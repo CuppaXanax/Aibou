@@ -7,8 +7,8 @@ using Aibou.Content.Assets;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -57,13 +57,13 @@ public sealed class WaveCutoutSurfaceE2ETests
         public string Name => "WaveCutoutMotionVectorProbe";
         public RenderPassStage Stage => RenderPassStage.PostProcess;
         public int Order => 100;
-        public RhiTextureHandle Texture { get; private set; }
+        public RHITextureHandle Texture { get; private set; }
 
         public void Setup(RenderGraphBuilder builder)
         {
             _motionVectors = builder.FindTexture("MotionVectors");
             Assert.True(_motionVectors.IsValid, "The standard geometry pass must provide motion vectors.");
-            builder.UseTexture(_motionVectors, RhiResourceState.ShaderResource);
+            builder.UseTexture(_motionVectors, RHIResourceState.ShaderResource);
         }
 
         public void Execute(RenderGraphContext context) => Texture = context.GetTexture(_motionVectors);
@@ -85,11 +85,11 @@ public sealed class WaveCutoutSurfaceE2ETests
     public void WaveSurface_CutoutMatchesColorAndDepthAcrossStaticSkinnedMorphedAndCombinedMeshes()
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(options =>
+            .UseD3D12RHI(options =>
             {
                 options.InitialWidth = Size;
                 options.InitialHeight = Size;
-                options.AdapterPreference = RhiAdapterPreference.Software;
+                options.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddSingleton<IDeformationProvider>(new WaveDeformationProvider())
             .AddContentSystem()
@@ -242,11 +242,11 @@ public sealed class WaveCutoutSurfaceE2ETests
         var motionProbe = new MotionVectorProbe();
         using var frameTime = new FrameTimeProbe();
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(options =>
+            .UseD3D12RHI(options =>
             {
                 options.InitialWidth = Size;
                 options.InitialHeight = Size;
-                options.AdapterPreference = RhiAdapterPreference.Software;
+                options.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddSubsystem(_ => frameTime)
             .AddSingleton<IRenderPass>(motionProbe)
@@ -269,7 +269,7 @@ public sealed class WaveCutoutSurfaceE2ETests
 
         host.Start();
         var content = host.Services.GetRequiredService<ContentManager>();
-        var device = host.Services.GetRequiredService<IRhiDevice>();
+        var device = host.Services.GetRequiredService<IRHIDevice>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         renderer.Materials!.RegisterSurface(WaveCutoutShader.Surface, WaveCutoutShader.Module);
         renderer.Scene.Camera = MaterialShaderE2ETests.MakeCamera(new Vector3(0f, 0f, 5f), Vector3.Zero);
@@ -359,11 +359,11 @@ public sealed class WaveCutoutSurfaceE2ETests
     public void WaveSurface_CoverageChangesTheLiveShadowSilhouette()
     {
         using IAibouHost host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(options =>
+            .UseD3D12RHI(options =>
             {
                 options.InitialWidth = Size;
                 options.InitialHeight = Size;
-                options.AdapterPreference = RhiAdapterPreference.Software;
+                options.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddSingleton<IDeformationProvider>(new WaveDeformationProvider())
             .AddContentSystem()

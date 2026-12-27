@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders.Contracts;
 
 namespace Aibou.Shaders;
@@ -8,9 +8,9 @@ namespace Aibou.Shaders;
 // Shared with Drawing.Gpu, which must not pull the renderer into media and UI hosts.
 internal static class ShaderResourceLayout
 {
-    internal static RhiShaderLayout Link(ShaderContract contract, IReadOnlyList<GeneratedShaderEntry> entries)
+    internal static RHIShaderLayout Link(ShaderContract contract, IReadOnlyList<GeneratedShaderEntry> entries)
     {
-        List<RhiShaderBinding> bindings = [];
+        List<RHIShaderBinding> bindings = [];
         foreach (var (resource, stages) in ResolveResources(contract, entries))
         {
             if ((resource.Visibility & stages) != stages)
@@ -21,37 +21,37 @@ internal static class ShaderResourceLayout
             {
                 throw new NotSupportedException($"Resource '{resource.Name}' requires a descriptor array.");
             }
-            var sample = (RhiBindingSampleType)resource.SampleType;
-            var sampler = (RhiBindingSamplerType)resource.SamplerType;
+            var sample = (RHIBindingSampleType)resource.SampleType;
+            var sampler = (RHIBindingSamplerType)resource.SamplerType;
             var kind = (resource.Kind, resource.Access) switch
             {
                 (ShaderResourceKind.ConstantBuffer or ShaderResourceKind.UniformBuffer, ShaderResourceAccess.ReadOnly) =>
-                    RhiBindingKind.UniformBuffer,
-                (ShaderResourceKind.StorageBuffer, ShaderResourceAccess.ReadOnly) => RhiBindingKind.ReadOnlyStorageBuffer,
+                    RHIBindingKind.UniformBuffer,
+                (ShaderResourceKind.StorageBuffer, ShaderResourceAccess.ReadOnly) => RHIBindingKind.ReadOnlyStorageBuffer,
                 (ShaderResourceKind.StorageBuffer, ShaderResourceAccess.ReadWrite or ShaderResourceAccess.WriteOnly) =>
-                    RhiBindingKind.ReadWriteStorageBuffer,
+                    RHIBindingKind.ReadWriteStorageBuffer,
                 (ShaderResourceKind.Texture, ShaderResourceAccess.ReadOnly) =>
-                    sample == RhiBindingSampleType.Depth ? RhiBindingKind.DepthTexture2D : RhiBindingKind.Texture2D,
+                    sample == RHIBindingSampleType.Depth ? RHIBindingKind.DepthTexture2D : RHIBindingKind.Texture2D,
                 (ShaderResourceKind.StorageTexture, ShaderResourceAccess.ReadWrite or ShaderResourceAccess.WriteOnly) =>
-                    RhiBindingKind.StorageTexture2D,
+                    RHIBindingKind.StorageTexture2D,
                 (ShaderResourceKind.Sampler, ShaderResourceAccess.ReadOnly) =>
-                    sampler == RhiBindingSamplerType.Comparison ? RhiBindingKind.ComparisonSampler : RhiBindingKind.Sampler,
+                    sampler == RHIBindingSamplerType.Comparison ? RHIBindingKind.ComparisonSampler : RHIBindingKind.Sampler,
                 _ => throw new NotSupportedException(
                     $"Unsupported resource '{resource.Name}' ({resource.Kind}, {resource.Access}).")
             };
-            RhiFormat storageFormat = kind != RhiBindingKind.StorageTexture2D ? RhiFormat.Unknown : resource.Format switch
+            RHIFormat storageFormat = kind != RHIBindingKind.StorageTexture2D ? RHIFormat.Unknown : resource.Format switch
             {
-                "rgba16float" => RhiFormat.R16G16B16A16_Float,
-                "rgba8unorm" => RhiFormat.R8G8B8A8_UNorm,
-                "r32float" => RhiFormat.R32_Float,
-                "r32uint" => RhiFormat.R32_UInt,
+                "rgba16float" => RHIFormat.R16G16B16A16_Float,
+                "rgba8unorm" => RHIFormat.R8G8B8A8_UNorm,
+                "r32float" => RHIFormat.R32_Float,
+                "r32uint" => RHIFormat.R32_UInt,
                 _ => throw new NotSupportedException($"Unsupported storage texture format '{resource.Format}' on '{resource.Name}'.")
             };
-            bindings.Add(new RhiShaderBinding(resource.Group, resource.Binding, kind, (RhiBindingVisibility)stages,
+            bindings.Add(new RHIShaderBinding(resource.Group, resource.Binding, kind, (RHIBindingVisibility)stages,
                 resource.Register, resource.Space, resource.ByteSize, sample, sampler, resource.HasDynamicOffset,
-                storageFormat, kind == RhiBindingKind.StorageTexture2D && resource.Access == ShaderResourceAccess.ReadWrite));
+                storageFormat, kind == RHIBindingKind.StorageTexture2D && resource.Access == ShaderResourceAccess.ReadWrite));
         }
-        return new RhiShaderLayout([.. bindings]);
+        return new RHIShaderLayout([.. bindings]);
     }
 
     private static IEnumerable<(ShaderResourceDescriptor Resource, ShaderContractStageMask Stages)> ResolveResources(

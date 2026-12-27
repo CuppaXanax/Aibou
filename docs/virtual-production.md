@@ -15,7 +15,7 @@ in `AssemblyLayeringGuardrailTests`; `src/Directory.Build.props` applies analyze
 | Animation | AnimationTimeline, TimelinePlayer, curves, Animation.Rigging ControlRig, procedural feet, IK, SpringBoneSolver; AnimationAdvanced, ControlRig, SkinningAndInstancing | Shot composition, checkpoint replay, VRM bindings and take baking; float cue playback alone is not an exact clock |
 | Motion capture | `Aibou.Animation.MotionCapture.Core` exact source/session mappings, bounded pose queue, OSC/VMC decoder, desktop UDP receiver and jitter/reorder diagnostics, versioned take codec; `Aibou.Animation.MotionCapture` prepared humanoid/ARKit mapping, pose replay, and actor-isolated session-tick audio reads; loopback, unit and integration fixtures | Browser UDP relay, trim/bake and render packaging, production-grade audio codec/mixer integration, and application/world bridge remain host-owned |
 | Physics | Physics, Plugin.Jolt CreateSoftBodyCloth builds pinned grid, faces and compliance constraints and retains shared settings; JoltPortalPhysics | Verify garment attachment, deformation transfer and reset/replay before changing solver. Box2D, DotRecast and Navigation are not capture dependencies |
-| Graphics | Rendering CameraState/RenderView, RenderGraph recipes, Shaders and generator, Rhi, D3D12/WebGpu readback, Vfx; cinematic post, multi-view, recipe and material E2E | Lens rigs, cut-aware accumulation, layer graph, fenced pass extraction. Post effects are not a sequencer |
+| Graphics | Rendering CameraState/RenderView, RenderGraph recipes, Shaders and generator, RHI, D3D12/WebGpu readback, VFX; cinematic post, multi-view, recipe and material E2E | Lens rigs, cut-aware accumulation, layer graph, fenced pass extraction. Post effects are not a sequencer |
 | Drawing | Drawing, Drawing.Software/Gpu, Surfaces, UI, Plugin.Avalonia; W3 `Aibou.Animation.Vector` supplies nested symbols, path morph/trim, dash and glyph animation, rigs, scripts, SVG/Lottie subsets and parallax. Software SVG seek runs in WASM. | Mesh deformation, full authoring-format coverage and identical desktop-window/WebGPU/texture playback are not certified |
 | Sound | AudioMixer, Audio.Windows/Web, LevelAudioUiIntegration | PTS, bounded transport, stems and offline mux; no implied browser codec |
 | Scene | World, World.Rendering, Levels, Levels.Physics/Rendering; streaming and prefab tests | Optional prepared spawn, restore and camera adapters only |
@@ -37,14 +37,14 @@ owns Core time, solution, evaluated graph, common smoke/perf gates and final CLI
 ```text
 W1 Cinematics -> Animation -> Core
 W2 Media -> Core                     Plugin.FFmpeg -> Media
-W2 Compositing -> Media + Surfaces + Drawing + Drawing.Gpu + Rhi
+W2 Compositing -> Media + Surfaces + Drawing + Drawing.Gpu + RHI
 W2 Cinematics.Movie -> Core + Audio
 Production sample -> Cinematics + Cinematics.Movie + Compositing + Plugin.FFmpeg
                   + Animation.Vector + Animation.MotionCapture + Drawing.Software
                   + D3D12 + GameTest.Rendering
 W3 Animation.Vector -> Animation + Drawing
 W4 Animation.MotionCapture -> Animation + Animation.MotionCapture.Core -> Core
-optional application bridges -> above + Rigging / Rendering / World / Levels / Vfx
+optional application bridges -> above + Rigging / Rendering / World / Levels / VFX
 ```
 
 ## Stages and exit evidence

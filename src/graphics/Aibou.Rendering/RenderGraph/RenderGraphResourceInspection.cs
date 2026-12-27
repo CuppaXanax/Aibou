@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering.RenderGraph;
 
@@ -23,7 +23,7 @@ public sealed class RenderGraphResourceInspection
         ulong frameIndex,
         uint width,
         uint height,
-        RhiFormat format,
+        RHIFormat format,
         ulong bufferOffset,
         byte[]? data,
         Half[]? halfData = null)
@@ -57,7 +57,7 @@ public sealed class RenderGraphResourceInspection
     /// <summary>Gets the texture height, or zero for buffers and unsuccessful inspections.</summary>
     public uint Height { get; }
     /// <summary>Gets the texture format, or the default format for buffers.</summary>
-    public RhiFormat Format { get; }
+    public RHIFormat Format { get; }
     /// <summary>Gets the source byte offset for buffer-range snapshots, or zero for textures.</summary>
     public ulong BufferOffset { get; }
     /// <summary>Gets tightly packed RGBA8 texture pixels or the requested buffer bytes; empty for RGBA16F textures.</summary>
@@ -92,7 +92,7 @@ public sealed class RenderGraphResourceInspection
     /// <exception cref="ArgumentOutOfRangeException">The pixel coordinates are outside the texture.</exception>
     public RenderGraphRgba16FloatPixel GetTexturePixelRgba16Float(uint x, uint y)
     {
-        if (!Succeeded || Format != RhiFormat.R16G16B16A16_Float ||
+        if (!Succeeded || Format != RHIFormat.R16G16B16A16_Float ||
             (ulong)HalfData.Length != (ulong)Width * Height * 4)
         {
             throw new InvalidOperationException("This inspection does not contain a successful RGBA16F texture snapshot.");
@@ -123,8 +123,8 @@ public sealed class RenderGraphResourceInspection
     /// <param name="resourceName">A label for the returned snapshot.</param>
     /// <returns>A detached range snapshot or a failure result if the backend does not support the range.</returns>
     public static RenderGraphResourceInspection CaptureBufferRange(
-        IRhiDevice device,
-        RhiBufferHandle buffer,
+        IRHIDevice device,
+        RHIBufferHandle buffer,
         ulong sourceOffsetBytes,
         int lengthBytes,
         string resourceName = "Buffer")
@@ -179,7 +179,7 @@ public sealed class RenderGraphResourceInspection
         }
         else if (Width != 0 && Height != 0)
         {
-            bool isRgba16Float = Format == RhiFormat.R16G16B16A16_Float &&
+            bool isRgba16Float = Format == RHIFormat.R16G16B16A16_Float &&
                 (ulong)_halfData.Length == (ulong)Width * Height * 4;
             byte[] previewPixels = isRgba16Float ? CreateRgba16FloatPreview() : _data;
             html.Append("<p>").Append(Width.ToString(CultureInfo.InvariantCulture)).Append(" × ")
@@ -245,7 +245,7 @@ public sealed class RenderGraphResourceInspection
         ulong frameIndex,
         uint width = 0,
         uint height = 0,
-        RhiFormat format = default) =>
+        RHIFormat format = default) =>
         new(status, resourceName, detail, frameIndex, width, height, format, 0, null);
 
     internal static RenderGraphResourceInspection Texture(
@@ -253,7 +253,7 @@ public sealed class RenderGraphResourceInspection
         ulong frameIndex,
         uint width,
         uint height,
-        RhiFormat format,
+        RHIFormat format,
         byte[] data) =>
         new(RenderGraphInspectionStatus.Success, name, null, frameIndex, width, height, format, 0, data);
 
@@ -264,7 +264,7 @@ public sealed class RenderGraphResourceInspection
         uint height,
         Half[] data) =>
         new(RenderGraphInspectionStatus.Success, name, null, frameIndex, width, height,
-            RhiFormat.R16G16B16A16_Float, 0, null, data);
+            RHIFormat.R16G16B16A16_Float, 0, null, data);
 
     private byte[] CreateRgba16FloatPreview()
     {

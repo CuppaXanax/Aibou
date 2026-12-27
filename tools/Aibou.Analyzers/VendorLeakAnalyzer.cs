@@ -235,7 +235,7 @@ public sealed class VendorLeakAnalyzer : DiagnosticAnalyzer
         if (enumMember.Parent is EnumDeclarationSyntax enumDecl)
         {
             string enumName = enumDecl.Identifier.ValueText;
-            return string.Equals(enumName, "RhiBackend", StringComparison.Ordinal)
+            return string.Equals(enumName, "RHIBackend", StringComparison.Ordinal)
                 || string.Equals(enumName, "ShaderLanguage", StringComparison.Ordinal)
                 || string.Equals(enumName, "ShaderTargets", StringComparison.Ordinal);
         }

@@ -15,8 +15,8 @@ using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Skinning;
 using Aibou.Rendering.VirtualGeometry;
-using Aibou.Rhi;
-using Aibou.Rhi.WebGpu;
+using Aibou.RHI;
+using Aibou.RHI.WebGpu;
 using Aibou.Content.VirtualGeometry;
 using Xunit;
 
@@ -114,7 +114,7 @@ public sealed class RenderingCompositionTests
             new RendererOptions { MeshFirstUse = MeshFirstUsePolicy.QueuedOnly, MaxContentUploadsPerFrame = 0 }.Validate());
         Assert.Throws<ArgumentException>(() =>
             new RendererOptions { MeshFirstUse = MeshFirstUsePolicy.QueuedOnly, UseDefault3DPasses = false }.Validate());
-        using (var noContentDevice = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using (var noContentDevice = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 32,
             InitialHeight = 32,
@@ -126,7 +126,7 @@ public sealed class RenderingCompositionTests
         }
 
         var bridge = new NullWebGpuBridge();
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 32,
             InitialHeight = 32,
@@ -234,7 +234,7 @@ public sealed class RenderingCompositionTests
     public void BareRenderer_AllocatesNoThreeDimensionalGpuResourcesOrLargeStaging()
     {
         var bridge = new NullWebGpuBridge();
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 32,
             InitialHeight = 32,
@@ -280,7 +280,7 @@ public sealed class RenderingCompositionTests
     [Fact]
     public void DefaultRenderPassComposition_IsCustomizableBeforeGraphOwnership()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 32,
             InitialHeight = 32,
@@ -315,7 +315,7 @@ public sealed class RenderingCompositionTests
     [Fact]
     public void DefaultComposition_SeparatesSkyBakeScopeAndEnablesDirectionalShadowRecording()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 32,
             InitialHeight = 32,
@@ -347,7 +347,7 @@ public sealed class RenderingCompositionTests
     [Fact]
     public void GpuAssetResidency_TracksMeshBuffersAndReturnsToZeroOnDispose()
     {
-        using var device = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 32,
             InitialHeight = 32,
@@ -393,13 +393,13 @@ public sealed class RenderingCompositionTests
     [Fact]
     public void RendererMetrics_AreIsolatedAcrossSeparateHosts()
     {
-        using var firstDevice = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var firstDevice = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 32,
             InitialHeight = 32,
             Bridge = new NullWebGpuBridge()
         });
-        using var secondDevice = new WebGpuRhiDevice(new WebGpuRhiOptions
+        using var secondDevice = new WebGpuRHIDevice(new WebGpuRHIOptions
         {
             InitialWidth = 32,
             InitialHeight = 32,

@@ -1,5 +1,5 @@
 using Aibou.Rendering.RenderGraph;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Samples.Shared;
 
@@ -17,7 +17,7 @@ public sealed class CustomOverlayRenderPass : IRenderPass
     public void Setup(RenderGraphBuilder builder)
     {
         _backBuffer = builder.FindTexture("BackBuffer");
-        builder.UseTexture(_backBuffer, RhiResourceState.RenderTarget);
+        builder.UseTexture(_backBuffer, RHIResourceState.RenderTarget);
     }
 
     public void Execute(RenderGraphContext context)

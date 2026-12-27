@@ -8,8 +8,8 @@ using Aibou.Core.Hosting;
 using Aibou.GameTest.Rendering;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
-using Aibou.Rhi;
-using Aibou.Rhi.D3D12;
+using Aibou.RHI;
+using Aibou.RHI.D3D12;
 using Xunit;
 
 namespace Aibou.IntegrationTests;
@@ -43,11 +43,11 @@ public sealed class NprGoldenE2ETests
         }
 
         var host = AibouHostBuilder.Create()
-            .UseD3D12Rhi(o =>
+            .UseD3D12RHI(o =>
             {
                 o.InitialWidth = RenderSize;
                 o.InitialHeight = RenderSize;
-                o.AdapterPreference = RhiAdapterPreference.Software;
+                o.AdapterPreference = RHIAdapterPreference.Software;
             })
             .AddContentSystem()
             .AddAnimationSystem(maxInstances: 4)
@@ -73,7 +73,7 @@ public sealed class NprGoldenE2ETests
             var renderer = host.Services.GetRequiredService<RendererSubsystem>();
             var content = host.Services.GetRequiredService<ContentManager>();
             var animation = host.Services.GetRequiredService<AnimationSubsystem>();
-            var device = host.Services.GetRequiredService<IRhiDevice>();
+            var device = host.Services.GetRequiredService<IRHIDevice>();
             MaterialRegistry materials = renderer.Materials ?? throw new InvalidOperationException("Renderer has no material registry.");
 
             DeformationHandle pose = animation.CreateInstance(content.RegisterSkeleton(NprGoldenFixture.CreateSkeleton()));
@@ -158,7 +158,7 @@ public sealed class NprGoldenE2ETests
         }
     }
 
-    private static GameTestFrameCapture Capture(IAibouHost host, IRhiDevice device)
+    private static GameTestFrameCapture Capture(IAibouHost host, IRHIDevice device)
     {
         // Shadows, skinning, and history settle in two frames; four keeps margin without temporal effects enabled.
         host.RunFrames(4);

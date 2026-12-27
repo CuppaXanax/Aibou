@@ -2,7 +2,7 @@ using System.Numerics;
 using Aibou.Rendering;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Shaders.Modules;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders;
 using Xunit;
 using static Aibou.Rendering.RendererPassPlan;
@@ -16,21 +16,21 @@ public sealed class HybridReflectionPipelineTests
     {
         var options = new RendererOptions { EnableSsr = true, EnableRayTracedReflections = true };
         var rt = new RendererShaderTier("rt", rayTracing: true, shaderModel66: true);
-        var legacy = Create(options, rt, true, RhiShaderTarget.Hlsl6_6);
+        var legacy = Create(options, rt, true, RHIShaderTarget.Hlsl6_6);
         Assert.True(legacy.Contains(RendererPassFlags.Ssr));
         Assert.True(legacy.Contains(RendererPassFlags.RayTracedReflections));
         options.EnableHybridReflections = true;
-        var hybrid = Create(options, rt, true, RhiShaderTarget.Hlsl6_6);
+        var hybrid = Create(options, rt, true, RHIShaderTarget.Hlsl6_6);
         Assert.True(hybrid.Contains(RendererPassFlags.HybridReflectionRays));
         Assert.False(hybrid.Contains(RendererPassFlags.Ssr | RendererPassFlags.RayTracedReflections));
 
-        var raster = Create(options, new RendererShaderTier("raster", shaderModel66: true), true, RhiShaderTarget.Hlsl6_6);
+        var raster = Create(options, new RendererShaderTier("raster", shaderModel66: true), true, RHIShaderTarget.Hlsl6_6);
         Assert.True(raster.Contains(RendererPassFlags.HybridReflections));
         Assert.False(raster.Contains(RendererPassFlags.HybridReflectionRays));
         options.HybridReflectionRayQueries = false;
-        Assert.False(Create(options, rt, true, RhiShaderTarget.Hlsl6_6).Contains(RendererPassFlags.HybridReflectionRays));
+        Assert.False(Create(options, rt, true, RHIShaderTarget.Hlsl6_6).Contains(RendererPassFlags.HybridReflectionRays));
         options.EnableSsr = false;
-        var web = Create(options, new RendererShaderTier("web"), true, RhiShaderTarget.Wgsl);
+        var web = Create(options, new RendererShaderTier("web"), true, RHIShaderTarget.Wgsl);
         Assert.True(web.Contains(RendererPassFlags.Ssr));
         Assert.False(web.Contains(RendererPassFlags.HybridReflections));
     }

@@ -1,6 +1,6 @@
 using Aibou.Content;
 using Aibou.Core.Hosting;
-using Aibou.Rhi;
+using Aibou.RHI;
 
 namespace Aibou.Rendering;
 

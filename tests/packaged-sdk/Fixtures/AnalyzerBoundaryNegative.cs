@@ -1,12 +1,12 @@
 using Aibou.Core.Hosting;
 using Aibou.Rendering.Shaders;
-using Aibou.Rhi;
+using Aibou.RHI;
 using Aibou.Shaders;
 
 static string? ReadSource(GeneratedShaderModule module) =>
     module.GetArtifact(ShaderLanguage.Hlsl)?.Source;
 
-static RhiShaderBinding DuplicatePhysicalBinding() => new();
+static RHIShaderBinding DuplicatePhysicalBinding() => new();
 
 static ShaderPermutationKey ChooseRuntimeVariant() => new(0u, 0);
 

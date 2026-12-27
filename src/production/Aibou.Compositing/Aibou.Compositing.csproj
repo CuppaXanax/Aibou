@@ -7,7 +7,7 @@
     <ProjectReference Include="..\Aibou.Media\Aibou.Media.csproj" />
     <ProjectReference Include="..\..\graphics\Aibou.Drawing\Aibou.Drawing.csproj" />
     <ProjectReference Include="..\..\graphics\Aibou.Drawing.Gpu\Aibou.Drawing.Gpu.csproj" />
-    <ProjectReference Include="..\..\graphics\Aibou.Rhi\Aibou.Rhi.csproj" />
+    <ProjectReference Include="..\..\graphics\Aibou.RHI\Aibou.RHI.csproj" />
     <ProjectReference Include="..\..\ui\Aibou.Surfaces\Aibou.Surfaces.csproj" />
   </ItemGroup>
 </Project>
