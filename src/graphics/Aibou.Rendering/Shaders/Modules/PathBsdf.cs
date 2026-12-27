@@ -323,6 +323,156 @@ internal static partial class PathBsdf
         return Sample(n, v, color, metallic, samplingRoughness, (select - probability) / (1.0f - probability), u, w);
     }
 
+    /// <summary>Evaluates a rough dielectric reflection/transmission BSDF and its Fresnel-mixture PDF.</summary>
+    public static Float4 EvaluateDielectric(
+        Float3 n,
+        Float3 v,
+        Float3 l,
+        float roughness,
+        float etaIncident,
+        float etaTransmitted)
+    {
+        n = NormalizeOrZero(n);
+        v = NormalizeOrZero(v);
+        l = NormalizeOrZero(l);
+        float nDotV = Dot(n, v);
+        float nDotL = Dot(n, l);
+        if (nDotV <= 0.0f || Abs(nDotL) <= 1e-7f ||
+            etaIncident <= 0.0f || etaTransmitted <= 0.0f)
+        {
+            return new Float4(0.0f);
+        }
+
+        bool reflection = nDotL > 0.0f;
+        float eta = etaTransmitted / etaIncident;
+        Float3 halfSum = reflection ? v + l : v + l * eta;
+        if (Dot(halfSum, halfSum) <= 1e-10f)
+        {
+            return new Float4(0.0f);
+        }
+        Float3 h = Normalize(halfSum);
+        if (Dot(n, h) < 0.0f)
+        {
+            h = -h;
+        }
+
+        float nDotH = Max(Dot(n, h), 0.0f);
+        float vDotH = Dot(v, h);
+        float lDotH = Dot(l, h);
+        if (nDotH <= 1e-7f || vDotH <= 1e-7f ||
+            (reflection && lDotH <= 0.0f) || (!reflection && lDotH >= 0.0f))
+        {
+            return new Float4(0.0f);
+        }
+
+        float fresnel = DielectricFresnel(vDotH, etaIncident, etaTransmitted);
+        float r = Clamp(roughness, 0.04f, 1.0f);
+        float alpha = r * r;
+        float alphaSquared = alpha * alpha;
+        float denominator = nDotH * nDotH * (alphaSquared - 1.0f) + 1.0f;
+        float distribution = alphaSquared / (Pi * denominator * denominator);
+        float geometry = SmithGgx(Abs(nDotV), alphaSquared) * SmithGgx(Abs(nDotL), alphaSquared);
+        if (reflection)
+        {
+            float pdf = fresnel * distribution * nDotH / (4.0f * Abs(vDotH));
+            float value = fresnel * distribution * geometry /
+                (4.0f * Abs(nDotV * nDotL));
+            return new Float4(value, value, value, pdf);
+        }
+
+        float transmissionDenominator = vDotH + eta * lDotH;
+        float denominatorSquared = transmissionDenominator * transmissionDenominator;
+        if (denominatorSquared <= 1e-12f)
+        {
+            return new Float4(0.0f);
+        }
+        float etaSquared = eta * eta;
+        float jacobian = Abs(etaSquared * lDotH / denominatorSquared);
+        float pdfTransmission = (1.0f - fresnel) * distribution * nDotH * jacobian;
+        float valueTransmission = (1.0f - fresnel) * distribution * geometry *
+            Abs(vDotH * lDotH) * etaSquared /
+            (Abs(nDotV * nDotL) * denominatorSquared);
+        return new Float4(valueTransmission, valueTransmission, valueTransmission, pdfTransmission);
+    }
+
+    /// <summary>Samples a GGX microfacet normal and chooses its reflection or Snell refraction by exact Fresnel.</summary>
+    public static Float3 SampleDielectric(
+        Float3 n,
+        Float3 v,
+        float roughness,
+        float etaIncident,
+        float etaTransmitted,
+        float select,
+        float u,
+        float w)
+    {
+        n = NormalizeOrZero(n);
+        v = NormalizeOrZero(v);
+        if (Dot(n, n) <= 0.0f || Dot(n, v) <= 0.0f ||
+            etaIncident <= 0.0f || etaTransmitted <= 0.0f)
+        {
+            return new Float3(0.0f);
+        }
+
+        float r = Clamp(roughness, 0.04f, 1.0f);
+        float alpha = r * r;
+        float alphaSquared = alpha * alpha;
+        float sampleU = Clamp(u, 0.0f, 1.0f);
+        float sampleW = Clamp(w, 0.0f, 1.0f);
+        float cosTheta = Sqrt((1.0f - sampleU) / (1.0f + (alphaSquared - 1.0f) * sampleU));
+        float sinTheta = Sqrt(Max(1.0f - cosTheta * cosTheta, 0.0f));
+        float phi = 2.0f * Pi * sampleW;
+        BuildBasis(n, out Float3 tangent, out Float3 bitangent);
+        Float3 h = Normalize(
+            tangent * (sinTheta * Cos(phi)) +
+            bitangent * (sinTheta * Sin(phi)) +
+            n * cosTheta);
+        if (Dot(v, h) < 0.0f)
+        {
+            h = -h;
+        }
+
+        float fresnel = DielectricFresnel(Dot(v, h), etaIncident, etaTransmitted);
+        Float3 refracted = Refract(-v, h, etaIncident / etaTransmitted);
+        if (Dot(refracted, refracted) <= 1e-8f || select < fresnel)
+        {
+            Float3 reflected = Normalize(Reflect(-v, h));
+            return Dot(n, reflected) > 0.0f ? reflected : new Float3(0.0f);
+        }
+        return refracted;
+    }
+
+    /// <summary>Exact unpolarized dielectric Fresnel, including total internal reflection.</summary>
+    public static float DielectricFresnel(float cosineIncident, float etaIncident, float etaTransmitted)
+    {
+        float cosine = Clamp(Abs(cosineIncident), 0.0f, 1.0f);
+        float sinTransmittedSquared = (etaIncident / etaTransmitted) * (etaIncident / etaTransmitted) *
+            Max(1.0f - cosine * cosine, 0.0f);
+        if (sinTransmittedSquared >= 1.0f)
+        {
+            return 1.0f;
+        }
+        float cosineTransmitted = Sqrt(Max(1.0f - sinTransmittedSquared, 0.0f));
+        float sNumerator = etaIncident * cosine - etaTransmitted * cosineTransmitted;
+        float sDenominator = etaIncident * cosine + etaTransmitted * cosineTransmitted;
+        float pNumerator = etaTransmitted * cosine - etaIncident * cosineTransmitted;
+        float pDenominator = etaTransmitted * cosine + etaIncident * cosineTransmitted;
+        float s = sNumerator / Max(Abs(sDenominator), 1e-8f);
+        float p = pNumerator / Max(Abs(pDenominator), 1e-8f);
+        return Saturate(0.5f * (s * s + p * p));
+    }
+
+    private static Float3 Refract(Float3 incident, Float3 normal, float eta)
+    {
+        float cosine = -Dot(normal, incident);
+        float discriminant = 1.0f - eta * eta * (1.0f - cosine * cosine);
+        if (discriminant <= 0.0f)
+        {
+            return new Float3(0.0f);
+        }
+        return Normalize(incident * eta + normal * (eta * cosine - Sqrt(discriminant)));
+    }
+
     private static float CharacterSamplingRoughness(
         float roughness,
         uint header,

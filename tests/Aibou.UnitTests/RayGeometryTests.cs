@@ -144,8 +144,12 @@ public sealed class RayGeometryTests
         return new AibouMesh
         {
             Vertices = vertices,
-            Indices = [0u, 1u, 2u, 2u, 3u, 0u],
-            Lods = [new MeshLod { IndexOffset = 0, IndexCount = 3 }]
+            Indices = [0u, 1u, 2u, 2u, 3u, 0u, 0u, 1u, 2u],
+            Lods =
+            [
+                new MeshLod { IndexOffset = 0, IndexCount = 6 },
+                new MeshLod { IndexOffset = 6, IndexCount = 3 }
+            ]
         };
     }
 }

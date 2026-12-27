@@ -35,6 +35,26 @@ public sealed class PathCameraTests
     }
 
     [Fact]
+    public void ShutterPoseInterpolatesCameraPositionAndOrientation()
+    {
+        PathCamera camera = CreateCamera() with
+        {
+            Camera = CreateCamera().Camera with { Position = new Vector3(4f, 0f, 0f), Target = new Vector3(4.5f, 0f, -0.8660254f) },
+            PreviousCamera = CreateCamera().Camera
+        };
+
+        RaySegment open = camera.Generate(50, 40, 100, 80, 0.5f, 0.5f, 0f, 0f, 0f);
+        RaySegment middle = camera.Generate(50, 40, 100, 80, 0.5f, 0.5f, 0f, 0f, 0.5f);
+        RaySegment close = camera.Generate(50, 40, 100, 80, 0.5f, 0.5f, 0f, 0f, 1f);
+
+        Assert.Equal(Vector3.Zero, open.Origin);
+        Assert.Equal(new Vector3(2f, 0f, 0f), middle.Origin);
+        Assert.Equal(new Vector3(4f, 0f, 0f), close.Origin);
+        Assert.True(close.Direction.X > open.Direction.X);
+        Assert.True(middle.Direction.X > open.Direction.X && middle.Direction.X < close.Direction.X);
+    }
+
+    [Fact]
     public void PreparedCameraGeneratesTheSameRaysAsPublicGenerate()
     {
         PathCamera camera = CreateCamera() with { ApertureRadius = 0.2f, FocusDistance = 4f };

@@ -97,6 +97,26 @@ public sealed class PathBsdfTests
         Assert.Equal(new Float3(0.0f), PathBsdf.Sample(n, n, new Float3(0.5f), 1.0f, 1.0f, 0.999f, 0.999f, 0.5f));
     }
 
+    [Fact]
+    public void Dielectric_UsesExactFresnelSnellRefractionAndRoughPdf()
+    {
+        Float3 normal = new(0f, 0f, 1f);
+        Assert.InRange(MathF.Abs(PathBsdf.DielectricFresnel(1f, 1f, 1.5f) - 0.04f), 0f, 0.0001f);
+        Assert.Equal(1f, PathBsdf.DielectricFresnel(0.5f, 1.5f, 1f));
+
+        Float3 view = new(Sin(Pi / 6f), 0f, Cos(Pi / 6f));
+        Float3 refracted = PathBsdf.SampleDielectric(normal, view, 0.04f, 1f, 1.5f, 0.99f, 0f, 0f);
+        Assert.True(Dot(normal, refracted) < 0f);
+        Assert.InRange(MathF.Abs(MathF.Abs(refracted.x) - (1f / 3f)), 0f, 0.001f);
+        Float4 transmitted = PathBsdf.EvaluateDielectric(normal, view, refracted, 0.2f, 1f, 1.5f);
+        Assert.True(transmitted.w > 0f);
+        Assert.True(transmitted.x > 0f);
+
+        Float3 reflected = PathBsdf.SampleDielectric(normal, normal, 0.2f, 1f, 1.5f, 0f, 0f, 0f);
+        Assert.True(Dot(normal, reflected) > 0f);
+        Assert.True(PathBsdf.EvaluateDielectric(normal, normal, reflected, 0.2f, 1f, 1.5f).w > 0f);
+    }
+
     private static void AssertPdfMatchesIndependentMixture(
         Float3 n,
         Float3 v,

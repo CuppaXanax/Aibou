@@ -98,6 +98,61 @@ public sealed class PathTracerTests
     }
 
     [Fact]
+    public void ProgressiveFilmAccumulatesAndResumesDenoiserAovs()
+    {
+        using var tracer = new PathTracer(CreateScene(2f), new PathCamera(CameraState.CreateDefault(8, 8)), 8, 8);
+        PathFilm film = tracer.CreateFilm();
+        for (int i = 0; i < 5; i++)
+        {
+            tracer.RenderSample(film);
+        }
+
+        Assert.Contains(film.Depth.ToArray(), depth => depth > 0f);
+        Assert.Contains(film.WorldNormal.ToArray(), normal => normal.LengthSquared() > 0.5f);
+        Assert.Contains(film.Direct.ToArray(), direct => direct.X > 0f);
+        for (int i = 0; i < film.Pixels.Length; i++)
+        {
+            Assert.InRange(Vector3.Distance(film.Pixels[i], film.Direct[i] + film.Indirect[i]), 0f, 1e-5f);
+        }
+
+        using var checkpoint = new MemoryStream();
+        film.Save(checkpoint);
+        checkpoint.Position = 0;
+        PathFilm resumed = PathFilm.Load(checkpoint, film.Fingerprint);
+        Assert.True(film.Albedo.SequenceEqual(resumed.Albedo));
+        Assert.True(film.WorldNormal.SequenceEqual(resumed.WorldNormal));
+        Assert.True(film.Direct.SequenceEqual(resumed.Direct));
+        Assert.True(film.Indirect.SequenceEqual(resumed.Indirect));
+        Assert.True(film.Depth.SequenceEqual(resumed.Depth));
+    }
+
+    [Fact]
+    public void CpuPathTracer_TransmitsThroughGlassAndAppliesBeerLambertAbsorption()
+    {
+        RayTriangle[] glassShell =
+        [
+            GlassPlane(0f, downward: false, primitive: 0),
+            GlassPlane(-1f, downward: true, primitive: 1)
+        ];
+        var glass = new PathMaterial(1, Vector3.One, Roughness: 0.04f)
+        {
+            Transmission = 1f,
+            IndexOfRefraction = 1.5f,
+            Absorption = new Vector3(2f, 1f, 0.2f)
+        };
+        var scene = new PathScene(glassShell, [glass], Vector3.One);
+        using var tracer = new PathTracer(scene, new PathCamera(CameraState.CreateDefault(4, 4)), 4, 4, maxBounces: 8);
+        PathFilm film = tracer.CreateFilm();
+        for (int i = 0; i < 64; i++)
+        {
+            tracer.RenderSample(film);
+        }
+
+        Vector3 average = film.Pixels[5];
+        Assert.True(average.X < average.Y && average.Y < average.Z, $"Expected Beer-Lambert tinting, got {average}.");
+    }
+
+    [Fact]
     public void ShaderArchiveRequiresExplicitHardwareProfile()
     {
         var options = new RendererOptions { UseDefault3DPasses = false };
@@ -124,5 +179,24 @@ public sealed class PathTracerTests
             new(new Vector3(x, y, 0), Vector3.UnitZ, Vector4.UnitX, Vector2.Zero, Vector4.One);
         var triangle = new RayTriangle(1, 0, Vertex(-1, -1), Vertex(1, -1), Vertex(0, 1), new RaySurface(1));
         return new PathScene([triangle], [new PathMaterial(1, Vector3.Zero, Emission: new Vector3(emission))], Vector3.Zero);
+    }
+
+    private static RayTriangle GlassPlane(float z, bool downward, uint primitive)
+    {
+        Vector3 normal = downward ? -Vector3.UnitZ : Vector3.UnitZ;
+        Vector3 a = new(-100f, -100f, z);
+        Vector3 b = new(100f, -100f, z);
+        Vector3 c = new(0f, 100f, z);
+        if (downward)
+        {
+            (b, c) = (c, b);
+        }
+        var tangent = new Vector4(Vector3.UnitX, 1f);
+        var triangle = new RayTriangle(1, primitive,
+            new RayVertex(a, normal, tangent, Vector2.Zero, Vector4.One),
+            new RayVertex(b, normal, tangent, Vector2.Zero, Vector4.One),
+            new RayVertex(c, normal, tangent, Vector2.Zero, Vector4.One),
+            new RaySurface(1, TwoSided: true));
+        return triangle;
     }
 }

@@ -28,6 +28,13 @@ public sealed class PathScene
             {
                 throw new ArgumentException("Roughness must be in [0.04, 1] and metallic in [0, 1].", nameof(materials));
             }
+            if (!float.IsFinite(material.Transmission) || material.Transmission is < 0f or > 1f ||
+                !float.IsFinite(material.IndexOfRefraction) || material.IndexOfRefraction is < 1f or > 3f ||
+                !IsFiniteNonNegative(material.Absorption) ||
+                (material.Transmission > 0f && (material.Model != PathShadingModel.Physical || material.CharacterSurface is not null)))
+            {
+                throw new ArgumentException("Dielectric transmission requires a standard, non-character surface with a valid IOR and absorption.", nameof(materials));
+            }
 
             table.Add(material.MaterialId, material);
         }
@@ -200,6 +207,9 @@ public sealed class PathScene
             hash.Add(material.Metallic);
             hash.Add(material.Roughness);
             hash.Add(material.Emission);
+            hash.Add(material.Transmission);
+            hash.Add(material.IndexOfRefraction);
+            hash.Add(material.Absorption);
             hash.Add((uint)material.Model);
             hash.Add(material.NormalScale);
             hash.Add(material.ShadeColor);
@@ -271,4 +281,7 @@ public sealed class PathScene
             throw new ArgumentOutOfRangeException(nameof(color), "Expected finite nonnegative linear RGB in the supported range.");
         }
     }
+
+    private static bool IsFiniteNonNegative(Vector3 value) =>
+        value.X >= 0f && value.Y >= 0f && value.Z >= 0f && float.IsFinite(value.X + value.Y + value.Z);
 }

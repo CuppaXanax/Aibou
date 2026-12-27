@@ -15,6 +15,10 @@ public struct PathLayers
     public Vector3 Albedo;
     /// <summary>First-hit world-space shading normal.</summary>
     public Vector3 Normal;
+    /// <summary>Radiance from the first surface, including direct illumination and emission.</summary>
+    public Vector3 Direct;
+    /// <summary>Radiance arriving through one or more secondary surface interactions.</summary>
+    public Vector3 Indirect;
     /// <summary>First-hit distance in metres.</summary>
     public float Depth;
     /// <summary>Fraction of samples whose first material is in the selected inclusive ID range.</summary>

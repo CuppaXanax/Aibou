@@ -37,12 +37,26 @@ internal sealed class CpuPathIntegrator : IDisposable
         bool hasPreviousBsdfSample = false;
         Vector3 previousPosition = default;
         float previousBsdfPdf = 0f;
+        PathMaterial? currentMedium = null;
 
         for (int bounce = 0; bounce < maxBounces; bounce++)
         {
             if (!_rays.Trace(in ray, CoverageSeed(seed, bounce, 0), out RayHit hit))
             {
-                radiance += throughput * _scene.Environment;
+                if (currentMedium is { } medium)
+                {
+                    throughput *= BeerLambert(medium.Absorption, ray.MaxDistance);
+                }
+                Vector3 environment = throughput * _scene.Environment;
+                radiance += environment;
+                if (bounce == 0)
+                {
+                    layers.Direct += environment;
+                }
+                else
+                {
+                    layers.Indirect += environment;
+                }
                 break;
             }
 
@@ -55,6 +69,10 @@ internal sealed class CpuPathIntegrator : IDisposable
             ReadOnlySpan<RayTriangle> triangles = _scene.Triangles;
             ref readonly RayTriangle triangle = ref triangles[triangleIndex];
             PathMaterial material = _scene.Resolve(triangleIndex, hit.TexCoord, hit.Color);
+            if (currentMedium is { } active)
+            {
+                throughput *= BeerLambert(active.Absorption, hit.Distance);
+            }
             Vector3 normal = FaceForward(hit.Normal, hit.GeometricNormal, ray.Direction);
             Vector3 view = -ray.Direction;
             Vector3 color = material.BaseColor * new Vector3(hit.Color.X, hit.Color.Y, hit.Color.Z);
@@ -77,6 +95,14 @@ internal sealed class CpuPathIntegrator : IDisposable
 
                 Vector3 emitted = throughput * material.Emission * misWeight;
                 radiance += emitted;
+                if (bounce == 0)
+                {
+                    layers.Direct += emitted;
+                }
+                else
+                {
+                    layers.Indirect += emitted;
+                }
                 if (material.MaterialId == lightMaterial)
                 {
                     layers.LightGroup += emitted;
@@ -87,6 +113,9 @@ internal sealed class CpuPathIntegrator : IDisposable
             {
                 break;
             }
+            bool exitingMedium = currentMedium is { } inMedium && inMedium.MaterialId == material.MaterialId;
+            float etaIncident = currentMedium?.IndexOfRefraction ?? 1f;
+            float etaTransmitted = exitingMedium ? 1f : material.IndexOfRefraction;
 
             ReadOnlySpan<int> emitters = _scene.Emitters;
             if (emitters.Length > 0)
@@ -109,7 +138,11 @@ internal sealed class CpuPathIntegrator : IDisposable
                     u,
                     w,
                     CoverageSeed(seed, bounce, 1),
-                    bounce + 1 == maxBounces);
+                    bounce + 1 == maxBounces,
+                    bounce == 0,
+                    etaIncident,
+                    etaTransmitted,
+                    ref layers);
             }
 
             if (bounce + 1 == maxBounces)
@@ -117,26 +150,28 @@ internal sealed class CpuPathIntegrator : IDisposable
                 break;
             }
 
-            Float3 sampled = CharacterPathBsdf.Sample(
-                ToFloat3(normal),
-                ToFloat3(view),
-                ToFloat3(color),
-                in material,
-                Random(seed, bounce, 3),
-                Random(seed, bounce, 4),
-                Random(seed, bounce, 5));
+            float sampleSelect = Random(seed, bounce, 3);
+            float sampleU = Random(seed, bounce, 4);
+            float sampleW = Random(seed, bounce, 5);
+            Float3 sampled = material.Transmission > 0f
+                ? PathBsdf.SampleDielectric(ToFloat3(normal), ToFloat3(view), material.Roughness,
+                    etaIncident, etaTransmitted, sampleSelect, sampleU, sampleW)
+                : CharacterPathBsdf.Sample(ToFloat3(normal), ToFloat3(view), ToFloat3(color),
+                    in material, sampleSelect, sampleU, sampleW);
             Vector3 outgoing = new(sampled.x, sampled.y, sampled.z);
             if (!TryNormalize(outgoing, out outgoing))
             {
                 break;
             }
 
-            Float4 bsdf = CharacterPathBsdf.Evaluate(
+            Float4 bsdf = EvaluatePathBsdf(
                 ToFloat3(normal),
                 ToFloat3(view),
                 ToFloat3(outgoing),
                 ToFloat3(color),
-                in material);
+                in material,
+                etaIncident,
+                etaTransmitted);
             float cosine = MathF.Abs(Vector3.Dot(normal, outgoing));
             if (!(bsdf.w > 0f) || !float.IsFinite(bsdf.w) || cosine <= 0f)
             {
@@ -158,6 +193,10 @@ internal sealed class CpuPathIntegrator : IDisposable
             hasPreviousBsdfSample = true;
             previousPosition = hit.Position;
             previousBsdfPdf = bsdf.w;
+            if (material.Transmission > 0f && Vector3.Dot(normal, outgoing) < 0f)
+            {
+                currentMedium = exitingMedium ? null : material;
+            }
 
             ray = new RaySegment(
                 hit.Position + normal * MathF.CopySign(SurfaceBias, Vector3.Dot(normal, outgoing)),
@@ -186,7 +225,11 @@ internal sealed class CpuPathIntegrator : IDisposable
         float u,
         float w,
         uint coverageSeed,
-        bool finalBounce)
+        bool finalBounce,
+        bool primaryBounce,
+        float etaIncident,
+        float etaTransmitted,
+        ref PathLayers layers)
     {
         int emitterSlot = Math.Min((int)(select * emitters.Length), emitters.Length - 1);
         int emitterIndex = emitters[emitterSlot];
@@ -229,7 +272,8 @@ internal sealed class CpuPathIntegrator : IDisposable
         }
 
         float cosineSurface = Vector3.Dot(normal, direction);
-        if (material.CharacterSurface?.Kind is Materials.CharacterSurfaceKind.ThinTransmission or Materials.CharacterSurfaceKind.Layered)
+        if (material.Transmission > 0f ||
+            material.CharacterSurface?.Kind is Materials.CharacterSurfaceKind.ThinTransmission or Materials.CharacterSurfaceKind.Layered)
         {
             cosineSurface = MathF.Abs(cosineSurface);
         }
@@ -249,12 +293,14 @@ internal sealed class CpuPathIntegrator : IDisposable
             return;
         }
 
-        Float4 bsdf = CharacterPathBsdf.Evaluate(
+        Float4 bsdf = EvaluatePathBsdf(
             ToFloat3(normal),
             ToFloat3(view),
             ToFloat3(direction),
             ToFloat3(color),
-            in material);
+            in material,
+            etaIncident,
+            etaTransmitted);
         if (!(bsdf.w > 0f) || !float.IsFinite(bsdf.w))
         {
             return;
@@ -282,6 +328,14 @@ internal sealed class CpuPathIntegrator : IDisposable
         Vector3 brdf = new(bsdf.x, bsdf.y, bsdf.z);
         Vector3 direct = throughput * emission * brdf * (cosineSurface * misWeight / lightPdf);
         radiance += direct;
+        if (primaryBounce)
+        {
+            layers.Direct += direct;
+        }
+        else
+        {
+            layers.Indirect += direct;
+        }
         if (emitter.Surface.MaterialId == lightMaterial)
         {
             group += direct;
@@ -364,6 +418,41 @@ internal sealed class CpuPathIntegrator : IDisposable
 
     private static bool IsEmissive(Vector3 emission) =>
         emission.X > 0f || emission.Y > 0f || emission.Z > 0f;
+
+    private static Float4 EvaluatePathBsdf(
+        Float3 normal,
+        Float3 view,
+        Float3 outgoing,
+        Float3 color,
+        in PathMaterial material,
+        float etaIncident,
+        float etaTransmitted)
+    {
+        if (material.Transmission <= 0f)
+        {
+            return CharacterPathBsdf.Evaluate(normal, view, outgoing, color, in material);
+        }
+
+        Float4 dielectric = PathBsdf.EvaluateDielectric(
+            normal, view, outgoing, material.Roughness, etaIncident, etaTransmitted);
+        float transmission = material.Transmission;
+        return new Float4(
+            dielectric.x * transmission,
+            dielectric.y * transmission,
+            dielectric.z * transmission,
+            dielectric.w);
+    }
+
+    private static Vector3 BeerLambert(Vector3 absorption, float distance)
+    {
+        static float Attenuation(float coefficient, float pathLength) =>
+            coefficient <= 0f ? 1f : MathF.Exp(-coefficient * pathLength);
+
+        return new Vector3(
+            Attenuation(absorption.X, distance),
+            Attenuation(absorption.Y, distance),
+            Attenuation(absorption.Z, distance));
+    }
 
     private static Float3 ToFloat3(Vector3 value) => new(value.X, value.Y, value.Z);
 

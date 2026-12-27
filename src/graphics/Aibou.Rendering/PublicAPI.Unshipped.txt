@@ -2211,6 +2211,8 @@ Aibou.Rendering.Reference.PathCamera.Camera.get -> Aibou.Rendering.CameraState
 Aibou.Rendering.Reference.PathCamera.Camera.init -> void
 Aibou.Rendering.Reference.PathCamera.FocusDistance.get -> float
 Aibou.Rendering.Reference.PathCamera.FocusDistance.init -> void
+Aibou.Rendering.Reference.PathCamera.PreviousCamera.get -> Aibou.Rendering.CameraState?
+Aibou.Rendering.Reference.PathCamera.PreviousCamera.init -> void
 Aibou.Rendering.Reference.PathCamera.Generate(int x, int y, int width, int height, float jitterX, float jitterY, float lensU, float lensV, float time) -> Aibou.Rendering.Rays.RaySegment
 Aibou.Rendering.Reference.PathCamera.PathCamera() -> void
 Aibou.Rendering.Reference.PathCamera.ShutterTranslation.get -> System.Numerics.Vector3
@@ -2218,26 +2220,38 @@ Aibou.Rendering.Reference.PathCamera.ShutterTranslation.init -> void
 Aibou.Rendering.Reference.PathCamera.Validate() -> void
 Aibou.Rendering.Reference.PathFilm
 Aibou.Rendering.Reference.PathFilm.AddSample(int pixel, System.Numerics.Vector3 radiance) -> void
+Aibou.Rendering.Reference.PathFilm.AddSample(int pixel, System.Numerics.Vector3 radiance, in Aibou.Rendering.Reference.PathLayers layers) -> void
+Aibou.Rendering.Reference.PathFilm.Albedo.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Reference.PathFilm.Direct.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Reference.PathFilm.Depth.get -> System.ReadOnlySpan<float>
 Aibou.Rendering.Reference.PathFilm.Fingerprint.get -> ulong
 Aibou.Rendering.Reference.PathFilm.Height.get -> int
+Aibou.Rendering.Reference.PathFilm.Indirect.get -> System.ReadOnlySpan<System.Numerics.Vector3>
 Aibou.Rendering.Reference.PathFilm.NeedsSample(int pixel, int minimum, int maximum, float relativeError, float absoluteError) -> bool
 Aibou.Rendering.Reference.PathFilm.PathFilm(int width, int height, ulong fingerprint) -> void
 Aibou.Rendering.Reference.PathFilm.Pixels.get -> System.ReadOnlySpan<System.Numerics.Vector3>
 Aibou.Rendering.Reference.PathFilm.SampleCount(int pixel) -> int
 Aibou.Rendering.Reference.PathFilm.Save(System.IO.Stream! stream) -> void
 Aibou.Rendering.Reference.PathFilm.Width.get -> int
+Aibou.Rendering.Reference.PathFilm.WorldNormal.get -> System.ReadOnlySpan<System.Numerics.Vector3>
 Aibou.Rendering.Reference.PathMaterial
 Aibou.Rendering.Reference.PathMaterial.BaseColor.get -> System.Numerics.Vector3
 Aibou.Rendering.Reference.PathMaterial.BaseColor.init -> void
+Aibou.Rendering.Reference.PathMaterial.Absorption.get -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathMaterial.Absorption.init -> void
 Aibou.Rendering.Reference.PathMaterial.Emission.get -> System.Numerics.Vector3
 Aibou.Rendering.Reference.PathMaterial.Emission.init -> void
 Aibou.Rendering.Reference.PathMaterial.MaterialId.get -> uint
 Aibou.Rendering.Reference.PathMaterial.MaterialId.init -> void
+Aibou.Rendering.Reference.PathMaterial.IndexOfRefraction.get -> float
+Aibou.Rendering.Reference.PathMaterial.IndexOfRefraction.init -> void
 Aibou.Rendering.Reference.PathMaterial.Metallic.get -> float
 Aibou.Rendering.Reference.PathMaterial.Metallic.init -> void
 Aibou.Rendering.Reference.PathMaterial.PathMaterial() -> void
 Aibou.Rendering.Reference.PathMaterial.Roughness.get -> float
 Aibou.Rendering.Reference.PathMaterial.Roughness.init -> void
+Aibou.Rendering.Reference.PathMaterial.Transmission.get -> float
+Aibou.Rendering.Reference.PathMaterial.Transmission.init -> void
 Aibou.Rendering.Reference.PathScene
 Aibou.Rendering.Reference.PathScene.Environment.get -> System.Numerics.Vector3
 Aibou.Rendering.Reference.PathScene.PathScene(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles, System.ReadOnlySpan<Aibou.Rendering.Reference.PathMaterial> materials, System.Numerics.Vector3 environment) -> void
@@ -2248,7 +2262,9 @@ Aibou.Rendering.Reference.PathLayers
 Aibou.Rendering.Reference.PathLayers.PathLayers() -> void
 Aibou.Rendering.Reference.PathLayers.Albedo -> System.Numerics.Vector3
 Aibou.Rendering.Reference.PathLayers.Beauty -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathLayers.Direct -> System.Numerics.Vector3
 Aibou.Rendering.Reference.PathLayers.Depth -> float
+Aibou.Rendering.Reference.PathLayers.Indirect -> System.Numerics.Vector3
 Aibou.Rendering.Reference.PathLayers.LightGroup -> System.Numerics.Vector3
 Aibou.Rendering.Reference.PathLayers.Mask -> float
 Aibou.Rendering.Reference.PathLayers.Normal -> System.Numerics.Vector3

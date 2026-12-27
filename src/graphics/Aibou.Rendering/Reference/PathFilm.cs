@@ -7,9 +7,11 @@ namespace Aibou.Rendering.Reference;
 /// <summary>Stores per-pixel radiance means and variance for an adaptive path-traced image.</summary>
 public sealed class PathFilm
 {
-    private const int Version = 1;
+    private const int Version = 2;
     private const int HeaderSize = 28;
-    private const int RecordSize = sizeof(int) + (sizeof(double) * 4);
+    private const int AovFloatCount = 13;
+    private const int RecordSize = sizeof(int) + (sizeof(double) * 4) + (sizeof(float) * AovFloatCount);
+    private const int LegacyRecordSize = sizeof(int) + (sizeof(double) * 4);
     private const int ChecksumSize = 32;
     private const int MaximumWidth = 3840;
     private const int MaximumHeight = 3840;
@@ -22,6 +24,11 @@ public sealed class PathFilm
     private readonly double[] _meanBlue;
     private readonly double[] _luminanceM2;
     private readonly Vector3[] _pixels;
+    private readonly Vector3[] _albedo;
+    private readonly Vector3[] _worldNormal;
+    private readonly Vector3[] _direct;
+    private readonly Vector3[] _indirect;
+    private readonly float[] _depth;
 
     /// <summary>Creates a film for the specified image dimensions and scene fingerprint.</summary>
     /// <param name="width">The image width, up to 3840 pixels.</param>
@@ -40,6 +47,11 @@ public sealed class PathFilm
         _meanBlue = new double[pixelCount];
         _luminanceM2 = new double[pixelCount];
         _pixels = new Vector3[pixelCount];
+        _albedo = new Vector3[pixelCount];
+        _worldNormal = new Vector3[pixelCount];
+        _direct = new Vector3[pixelCount];
+        _indirect = new Vector3[pixelCount];
+        _depth = new float[pixelCount];
     }
 
     /// <summary>Gets the image width in pixels.</summary>
@@ -53,6 +65,21 @@ public sealed class PathFilm
 
     /// <summary>Gets the current per-pixel arithmetic mean in linear RGB.</summary>
     public ReadOnlySpan<Vector3> Pixels => _pixels;
+
+    /// <summary>Gets the per-pixel mean first-hit base reflectance.</summary>
+    public ReadOnlySpan<Vector3> Albedo => _albedo;
+
+    /// <summary>Gets the per-pixel mean first-hit world-space shading normal.</summary>
+    public ReadOnlySpan<Vector3> WorldNormal => _worldNormal;
+
+    /// <summary>Gets the per-pixel mean first-bounce direct radiance.</summary>
+    public ReadOnlySpan<Vector3> Direct => _direct;
+
+    /// <summary>Gets the per-pixel mean radiance from secondary interactions.</summary>
+    public ReadOnlySpan<Vector3> Indirect => _indirect;
+
+    /// <summary>Gets the per-pixel mean first-hit ray distance in metres.</summary>
+    public ReadOnlySpan<float> Depth => _depth;
 
     /// <summary>Gets the number of observations accumulated at a row-major pixel index.</summary>
     public int SampleCount(int pixel) => _sampleCounts[ValidatePixel(pixel)];
@@ -107,11 +134,21 @@ public sealed class PathFilm
 
     /// <summary>Adds one finite, non-negative linear-radiance observation to a pixel.</summary>
     public void AddSample(int pixel, Vector3 radiance)
+        => AddSample(pixel, radiance, default);
+
+    /// <summary>Adds one radiance observation and its denoiser-ready first-hit and lighting AOVs.</summary>
+    public void AddSample(int pixel, Vector3 radiance, in PathLayers layers)
     {
         int index = ValidatePixel(pixel);
         if (!IsValidRadiance(radiance))
         {
             throw new ArgumentOutOfRangeException(nameof(radiance), "Radiance components must be finite and non-negative.");
+        }
+        if (!IsFinite(layers.Albedo) || !IsFinite(layers.Normal) ||
+            !IsValidRadiance(layers.Direct) || !IsValidRadiance(layers.Indirect) ||
+            !float.IsFinite(layers.Depth) || layers.Depth < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(layers), "AOV values must be finite and radiance channels non-negative.");
         }
 
         int oldCount = _sampleCounts[index];
@@ -141,6 +178,12 @@ public sealed class PathFilm
             _luminanceM2[index] + ((luminance - previousMean) * (luminance - nextMean)));
         _sampleCounts[index] = count;
         _pixels[index] = new Vector3((float)_meanRed[index], (float)_meanGreen[index], (float)_meanBlue[index]);
+        float weight = 1f / count;
+        _albedo[index] += (layers.Albedo - _albedo[index]) * weight;
+        _worldNormal[index] += (layers.Normal - _worldNormal[index]) * weight;
+        _direct[index] += (layers.Direct - _direct[index]) * weight;
+        _indirect[index] += (layers.Indirect - _indirect[index]) * weight;
+        _depth[index] += (layers.Depth - _depth[index]) * weight;
     }
 
     /// <summary>Writes a deterministic, versioned checkpoint followed by its SHA-256 integrity digest.</summary>
@@ -171,6 +214,12 @@ public sealed class PathFilm
             BinaryPrimitives.WriteInt64LittleEndian(record[12..], BitConverter.DoubleToInt64Bits(_meanGreen[i]));
             BinaryPrimitives.WriteInt64LittleEndian(record[20..], BitConverter.DoubleToInt64Bits(_meanBlue[i]));
             BinaryPrimitives.WriteInt64LittleEndian(record[28..], BitConverter.DoubleToInt64Bits(_luminanceM2[i]));
+            int aovOffset = 36;
+            WriteVector3(record, ref aovOffset, _albedo[i]);
+            WriteVector3(record, ref aovOffset, _worldNormal[i]);
+            WriteVector3(record, ref aovOffset, _direct[i]);
+            WriteVector3(record, ref aovOffset, _indirect[i]);
+            WriteSingle(record, ref aovOffset, _depth[i]);
             hash.AppendData(record);
             stream.Write(record);
         }
@@ -197,7 +246,7 @@ public sealed class PathFilm
             }
 
             int version = BinaryPrimitives.ReadInt32LittleEndian(header[8..]);
-            if (version != Version)
+            if (version is not (1 or Version))
             {
                 throw new InvalidDataException($"Unsupported path film version {version}.");
             }
@@ -211,7 +260,8 @@ public sealed class PathFilm
                 throw new InvalidDataException("Path film fingerprint does not match the expected value.");
             }
 
-            long expectedLength = checked(((long)pixelCount * RecordSize) + ChecksumSize);
+            int recordSize = version == 1 ? LegacyRecordSize : RecordSize;
+            long expectedLength = checked(((long)pixelCount * recordSize) + ChecksumSize);
             if (stream.CanSeek && stream.Length - stream.Position != expectedLength)
             {
                 throw new InvalidDataException("Path film checkpoint has an invalid length.");
@@ -224,21 +274,39 @@ public sealed class PathFilm
             Span<byte> record = stackalloc byte[RecordSize];
             for (int i = 0; i < pixelCount; i++)
             {
-                stream.ReadExactly(record);
-                hash.AppendData(record);
+                Span<byte> currentRecord = record[..recordSize];
+                stream.ReadExactly(currentRecord);
+                hash.AppendData(currentRecord);
 
                 int count = BinaryPrimitives.ReadInt32LittleEndian(record);
                 double red = BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(record[4..]));
                 double green = BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(record[12..]));
                 double blue = BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(record[20..]));
                 double m2 = BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(record[28..]));
+                Vector3 albedo = default;
+                Vector3 normal = default;
+                Vector3 direct = default;
+                Vector3 indirect = default;
+                float depth = 0f;
+                if (version >= 2)
+                {
+                    int aovOffset = LegacyRecordSize;
+                    albedo = ReadVector3(currentRecord, ref aovOffset);
+                    normal = ReadVector3(currentRecord, ref aovOffset);
+                    direct = ReadVector3(currentRecord, ref aovOffset);
+                    indirect = ReadVector3(currentRecord, ref aovOffset);
+                    depth = ReadSingle(currentRecord, ref aovOffset);
+                }
                 if (count < 0
                     || !double.IsFinite(red) || red < 0d || red > float.MaxValue
                     || !double.IsFinite(green) || green < 0d || green > float.MaxValue
                     || !double.IsFinite(blue) || blue < 0d || blue > float.MaxValue
                     || !double.IsFinite(m2) || m2 < 0d
                     || (count == 0 && (red != 0d || green != 0d || blue != 0d || m2 != 0d))
-                    || (count < 2 && m2 != 0d))
+                    || (count < 2 && m2 != 0d)
+                    || !IsValidRadiance(albedo) || !IsFinite(normal)
+                    || !IsValidRadiance(direct) || !IsValidRadiance(indirect)
+                    || !float.IsFinite(depth) || depth < 0f)
                 {
                     throw new InvalidDataException($"Invalid path film statistics at pixel {i}.");
                 }
@@ -249,6 +317,11 @@ public sealed class PathFilm
                 film._meanBlue[i] = blue;
                 film._luminanceM2[i] = m2;
                 film._pixels[i] = new Vector3((float)red, (float)green, (float)blue);
+                film._albedo[i] = albedo;
+                film._worldNormal[i] = normal;
+                film._direct[i] = direct;
+                film._indirect[i] = indirect;
+                film._depth[i] = depth;
             }
 
             Span<byte> storedChecksum = stackalloc byte[ChecksumSize];
@@ -293,6 +366,32 @@ public sealed class PathFilm
         float.IsFinite(radiance.X) && radiance.X >= 0f
         && float.IsFinite(radiance.Y) && radiance.Y >= 0f
         && float.IsFinite(radiance.Z) && radiance.Z >= 0f;
+
+    private static bool IsFinite(Vector3 value) =>
+        float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
+
+    private static void WriteVector3(Span<byte> destination, ref int offset, Vector3 value)
+    {
+        WriteSingle(destination, ref offset, value.X);
+        WriteSingle(destination, ref offset, value.Y);
+        WriteSingle(destination, ref offset, value.Z);
+    }
+
+    private static Vector3 ReadVector3(ReadOnlySpan<byte> source, ref int offset) =>
+        new(ReadSingle(source, ref offset), ReadSingle(source, ref offset), ReadSingle(source, ref offset));
+
+    private static void WriteSingle(Span<byte> destination, ref int offset, float value)
+    {
+        BinaryPrimitives.WriteInt32LittleEndian(destination[offset..], BitConverter.SingleToInt32Bits(value));
+        offset += sizeof(float);
+    }
+
+    private static float ReadSingle(ReadOnlySpan<byte> source, ref int offset)
+    {
+        float value = BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(source[offset..]));
+        offset += sizeof(float);
+        return value;
+    }
 
     internal static int ValidateDimensions(int width, int height)
     {

@@ -13,7 +13,9 @@ internal sealed class GpuPathIntegrator : IDisposable
     private const uint VertexStride = 3u * sizeof(float);
     private const uint GroupSize = 8u;
     private const int RootConstantWordCount = 32;
+    private const int BarrierCapacity = 2;
     private const uint ComputeUav0 = 5u;
+    private const uint ComputeUav1 = 6u;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RootConstants
@@ -55,7 +57,8 @@ internal sealed class GpuPathIntegrator : IDisposable
     private readonly Vector4[] _data;
     private readonly uint[] _rootConstantScratch = new uint[RootConstantWordCount];
     private readonly Half[] _readback;
-    private readonly RhiResourceBarrier[] _barrier = new RhiResourceBarrier[1];
+    private readonly Vector4[] _aovReadback;
+    private readonly RhiResourceBarrier[] _barrier = new RhiResourceBarrier[BarrierCapacity];
     private readonly uint _width;
     private readonly uint _height;
     private readonly int _pixelCount;
@@ -69,6 +72,9 @@ internal sealed class GpuPathIntegrator : IDisposable
     private readonly RhiBufferHandle _indexBuffer;
     private readonly RhiBufferHandle _dataBuffer;
     private readonly RhiBufferHandle _unusedCacheClaims;
+    private readonly RhiBufferHandle _aovOutputBuffer;
+    private readonly RhiBufferHandle _aovReadbackBuffer;
+    private readonly ulong _aovBufferBytes;
     private readonly RhiTextureHandle _resultTexture;
     private readonly RhiPipelineHandle _pipeline;
     private readonly RhiAccelerationStructureHandle _tlas;
@@ -104,6 +110,8 @@ internal sealed class GpuPathIntegrator : IDisposable
         _inputDataOffset = PathSceneData.VectorCount(scene);
         _data = new Vector4[checked(_inputDataOffset + _pixelCount * 3)];
         _readback = new Half[checked(_pixelCount * 4)];
+        _aovReadback = new Vector4[checked(_pixelCount * 5)];
+        _aovBufferBytes = checked((ulong)_aovReadback.Length * (ulong)Marshal.SizeOf<Vector4>());
 
         if (!float.IsFinite(_environment.X) || !float.IsFinite(_environment.Y) || !float.IsFinite(_environment.Z))
         {
@@ -118,6 +126,8 @@ internal sealed class GpuPathIntegrator : IDisposable
         RhiBufferHandle indexBuffer = RhiBufferHandle.Invalid;
         RhiBufferHandle dataBuffer = RhiBufferHandle.Invalid;
         RhiBufferHandle unusedCacheClaims = RhiBufferHandle.Invalid;
+        RhiBufferHandle aovOutputBuffer = RhiBufferHandle.Invalid;
+        RhiBufferHandle aovReadbackBuffer = RhiBufferHandle.Invalid;
         RhiTextureHandle resultTexture = RhiTextureHandle.Invalid;
         RhiPipelineHandle pipeline = RhiPipelineHandle.Invalid;
         RhiAccelerationStructureHandle tlas = RhiAccelerationStructureHandle.Invalid;
@@ -129,7 +139,11 @@ internal sealed class GpuPathIntegrator : IDisposable
                 compiler,
                 PathTraceShader.Entries.PathTraceCS,
                 "AibouPathTraceCS",
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["AIBOU_RAY_QUERY"] = "1" });
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["AIBOU_RAY_QUERY"] = "1",
+                    ["AIBOU_PATH_AOVS"] = "1"
+                });
             pipeline = device.CreateComputePipeline(new RhiComputePipelineDesc
             {
                 ComputeShaderBytecode = compute.Bytecode,
@@ -157,6 +171,17 @@ internal sealed class GpuPathIntegrator : IDisposable
             unusedCacheClaims = device.CreateBuffer(new RhiBufferDesc(
                 sizeof(uint), RhiBufferUsage.UnorderedAccess, RhiHeapType.Default,
                 sizeof(uint), "AibouPathTraceUnusedCacheClaims"));
+            aovOutputBuffer = device.CreateBuffer(new RhiBufferDesc(
+                _aovBufferBytes,
+                RhiBufferUsage.UnorderedAccess | RhiBufferUsage.CopySrc,
+                RhiHeapType.Default,
+                (uint)Marshal.SizeOf<Vector4>(),
+                "AibouPathTraceAovs"));
+            aovReadbackBuffer = device.CreateBuffer(new RhiBufferDesc(
+                _aovBufferBytes,
+                RhiBufferUsage.CopyDst,
+                RhiHeapType.Readback,
+                DebugName: "AibouPathTraceAovReadback"));
 
             tlas = rayTracing.CreateTopLevelAS(1u);
             if (_triangles.Length > 0)
@@ -179,6 +204,8 @@ internal sealed class GpuPathIntegrator : IDisposable
             _indexBuffer = indexBuffer;
             _dataBuffer = dataBuffer;
             _unusedCacheClaims = unusedCacheClaims;
+            _aovOutputBuffer = aovOutputBuffer;
+            _aovReadbackBuffer = aovReadbackBuffer;
             _resultTexture = resultTexture;
             _pipeline = pipeline;
             _tlas = tlas;
@@ -207,6 +234,14 @@ internal sealed class GpuPathIntegrator : IDisposable
             {
                 device.DestroyBuffer(unusedCacheClaims);
             }
+            if (aovReadbackBuffer.IsValid)
+            {
+                device.DestroyBuffer(aovReadbackBuffer);
+            }
+            if (aovOutputBuffer.IsValid)
+            {
+                device.DestroyBuffer(aovOutputBuffer);
+            }
             if (dataBuffer.IsValid)
             {
                 device.DestroyBuffer(dataBuffer);
@@ -223,7 +258,12 @@ internal sealed class GpuPathIntegrator : IDisposable
         }
     }
 
-    internal void Render(ReadOnlySpan<RaySegment> rays, ReadOnlySpan<uint> seeds, Span<Vector3> output, int maxBounces)
+    internal void Render(
+        ReadOnlySpan<RaySegment> rays,
+        ReadOnlySpan<uint> seeds,
+        Span<Vector3> output,
+        Span<PathLayers> aovs,
+        int maxBounces)
     {
         ThrowIfDisposed();
         if (rays.Length != _pixelCount)
@@ -237,6 +277,10 @@ internal sealed class GpuPathIntegrator : IDisposable
         if (output.Length != _pixelCount)
         {
             throw new ArgumentException("The output length must match the configured dimensions.", nameof(output));
+        }
+        if (aovs.Length != _pixelCount)
+        {
+            throw new ArgumentException("The AOV output length must match the configured dimensions.", nameof(aovs));
         }
         ArgumentOutOfRangeException.ThrowIfNegative(maxBounces);
 
@@ -283,10 +327,15 @@ internal sealed class GpuPathIntegrator : IDisposable
                 _resultTexture,
                 RhiResourceState.Common,
                 RhiResourceState.UnorderedAccess);
+            _barrier[1] = RhiResourceBarrier.Transition(
+                _aovOutputBuffer,
+                RhiResourceState.Common,
+                RhiResourceState.UnorderedAccess);
             commandList.ResourceBarrier(_barrier);
             commandList.SetPipeline(_pipeline);
             commandList.SetRootConstants(0u, _rootConstantScratch);
             commandList.SetUnorderedAccessBuffer(ComputeUav0, _unusedCacheClaims);
+            commandList.SetUnorderedAccessBuffer(ComputeUav1, _aovOutputBuffer);
             commandList.Dispatch(
                 (_width + GroupSize - 1u) / GroupSize,
                 (_height + GroupSize - 1u) / GroupSize,
@@ -295,7 +344,18 @@ internal sealed class GpuPathIntegrator : IDisposable
                 _resultTexture,
                 RhiResourceState.UnorderedAccess,
                 RhiResourceState.Common);
+            _barrier[1] = RhiResourceBarrier.Transition(
+                _aovOutputBuffer,
+                RhiResourceState.UnorderedAccess,
+                RhiResourceState.CopySource);
             commandList.ResourceBarrier(_barrier);
+            commandList.CopyBuffer(_aovReadbackBuffer, 0, _aovOutputBuffer, 0, _aovBufferBytes);
+            commandList.BarrierBufferForHostRead(_aovReadbackBuffer);
+            _barrier[0] = RhiResourceBarrier.Transition(
+                _aovOutputBuffer,
+                RhiResourceState.CopySource,
+                RhiResourceState.Common);
+            commandList.ResourceBarrier(_barrier.AsSpan(0, 1));
             _device.Submit(commandList);
         }
         finally
@@ -308,6 +368,11 @@ internal sealed class GpuPathIntegrator : IDisposable
         {
             throw new InvalidOperationException("The backend could not read back the path-tracing result.");
         }
+        _device.WaitIdle();
+        if (!_device.TryCopyReadbackBuffer(_aovReadbackBuffer, MemoryMarshal.AsBytes(_aovReadback.AsSpan())))
+        {
+            throw new InvalidOperationException("The backend could not read back the path-tracing AOV buffer.");
+        }
 
         for (int i = 0; i < _pixelCount; i++)
         {
@@ -315,6 +380,16 @@ internal sealed class GpuPathIntegrator : IDisposable
             output[i] = rays[i].MaxDistance == 0f
                 ? Vector3.Zero
                 : new Vector3((float)_readback[rgba], (float)_readback[rgba + 1], (float)_readback[rgba + 2]);
+            int aov = i * 5;
+            aovs[i] = new PathLayers
+            {
+                Beauty = output[i],
+                Albedo = new Vector3(_aovReadback[aov].X, _aovReadback[aov].Y, _aovReadback[aov].Z),
+                Normal = new Vector3(_aovReadback[aov + 1].X, _aovReadback[aov + 1].Y, _aovReadback[aov + 1].Z),
+                Direct = new Vector3(_aovReadback[aov + 2].X, _aovReadback[aov + 2].Y, _aovReadback[aov + 2].Z),
+                Indirect = new Vector3(_aovReadback[aov + 3].X, _aovReadback[aov + 3].Y, _aovReadback[aov + 3].Z),
+                Depth = _aovReadback[aov + 4].X
+            };
         }
     }
 
@@ -395,6 +470,14 @@ internal sealed class GpuPathIntegrator : IDisposable
         if (_unusedCacheClaims.IsValid)
         {
             _device.DestroyBuffer(_unusedCacheClaims);
+        }
+        if (_aovReadbackBuffer.IsValid)
+        {
+            _device.DestroyBuffer(_aovReadbackBuffer);
+        }
+        if (_aovOutputBuffer.IsValid)
+        {
+            _device.DestroyBuffer(_aovOutputBuffer);
         }
         if (_dataBuffer.IsValid)
         {
