@@ -185,11 +185,11 @@ internal sealed class DynamicLightingPass : IRenderPass, IManagedPipelinePass
         uint hdr = constants.ResultIndex;
         constants.MotionIndex = context.Device.GetBindlessIndex(context.GetTexture(_motion)).Index;
         resources.PrepareRadianceCacheForTrace(commands, cut);
+        commands.SetPipeline(_pipeline);
         if (resources.RadianceCacheClaimsBuffer.IsValid)
         {
             commands.SetUnorderedAccessBuffer(ComputeUav0, resources.RadianceCacheClaimsBuffer);
         }
-        commands.SetPipeline(_pipeline);
         for (uint wave = 0; wave < constants.MaxBounces; wave++)
         {
             resources.PrepareWave(commands, ref constants, wave);

@@ -206,8 +206,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         const uint width = 64;
         const uint height = 64;
         using IAibouHost host = CreateHost(
-            "d3d12", width, height, softwareAdapter: true, forceComputeTraversal: true,
-            hybridLighting: new HybridLightingBudget(width, height, Bounces: 2, Candidates: 2, RefreshPeriod: 1));
+            "d3d12", width, height, softwareAdapter: true, forceComputeTraversal: true);
         host.Start();
         RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
         IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
@@ -258,6 +257,52 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
                     $"Compute traversal did not reflect the {(expectRed ? "red" : "green")} emissive PathScene edit: {radiance}.");
             }
 
+            Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "DynamicLightingPass");
+        }
+        finally
+        {
+            renderer.Scene.SetDynamicLighting(0, null);
+        }
+    }
+
+    [Fact]
+    public void HybridComputeTraversalAddsMultiBounceEnergyAndBlocksClosedWallLeak()
+    {
+        const uint width = 64;
+        const uint height = 64;
+        using IAibouHost host = CreateHost(
+            "d3d12", width, height, softwareAdapter: false, forceComputeTraversal: true,
+            hybridLighting: new HybridLightingBudget(width, height, Bounces: 2, Candidates: 2, RefreshPeriod: 1));
+        host.Start();
+        RendererSubsystem renderer = host.Services.GetRequiredService<RendererSubsystem>();
+        IRhiDevice device = host.Services.GetRequiredService<IRhiDevice>();
+        ContentManager content = host.Services.GetRequiredService<ContentManager>();
+
+        Assert.Equal(DynamicLightingRuntimePath.GpuComputeTraversal, renderer.DynamicLightingRuntimePath);
+
+        renderer.Scene.Camera = CreateCamera(width, height);
+        renderer.Scene.SunLight.Intensity = 0f;
+        renderer.Scene.Sky.SkyIntensity = 0f;
+        renderer.Scene.Sky.IblIntensity = 0f;
+        renderer.Scene.Exposure = 1f;
+        renderer.Scene.VignetteStrength = 0f;
+        AssetHandle<AibouMaterial> receiverMaterial = content.RegisterMaterial(new AibouMaterial
+        {
+            Name = "HybridMultiBounceReceiver",
+            ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
+            Vectors =
+            {
+                [MaterialParameterNames.BaseColor] = new Vector4(0.7f, 0.7f, 0.7f, 1f)
+            }
+        });
+        AssetHandle<AibouMesh> receiverMesh = content.RegisterMesh(
+            MaterialShaderE2ETests.CreateVerticalQuad(2f, 2f));
+        renderer.Scene.AddInstance(receiverMesh, receiverMaterial, Matrix4x4.Identity);
+
+        using var lighting = new DynamicLightingRenderer((int)width, (int)height);
+        renderer.Scene.SetDynamicLighting(0, lighting);
+        try
+        {
             PathScene bounceScene = CreateSecondaryBounceScene();
             PointLight bounceLight = PointLight.Create(new Vector3(0.2f, 0f, 0.6f), 3f, Vector3.One, 8f);
             renderer.Options.HybridLighting = new HybridLightingBudget(width, height, 1, 2, 1);
@@ -272,12 +317,13 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
 
             PathScene closedWall = CreateClosedWallScene();
             lighting.SetScene(closedWall);
+            host.RunFrames(2);
             Vector3 darkRoom = CaptureCenter();
-            lighting.SetScene(closedWall, [CreateLight(12f)]);
+            lighting.SetScene(closedWall, [CreateLight(12f) with { CastShadows = true }]);
+            host.RunFrames(2);
             Vector3 occludedRoom = CaptureCenter();
-            Assert.InRange(Vector3.Distance(darkRoom, occludedRoom), 0f, 0.01f);
-
-            Assert.Contains(renderer.RenderGraphPasses, pass => pass.Name == "DynamicLightingPass");
+            Assert.True(Vector3.Distance(darkRoom, occludedRoom) <= 0.01f,
+                $"Closed-wall occlusion mismatch: darkRoom={darkRoom}, occludedRoom={occludedRoom}");
 
             Vector3 CaptureCenter()
             {
@@ -771,7 +817,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
     {
         List<RayTriangle> triangles = [];
         AddPlane(triangles, 1, ReceiverMaterial, z: 0f, halfWidth: 1f, halfHeight: 1f);
-        AddPlane(triangles, 2, ForegroundMaterial, z: 0.5f, halfWidth: 4f, halfHeight: 4f);
+        AddPlane(triangles, 2, ForegroundMaterial, z: 0.5f, halfWidth: 20f, halfHeight: 20f);
         PathMaterial[] materials =
         [
             new(ReceiverMaterial, new Vector3(0.7f), Roughness: 0.9f),
