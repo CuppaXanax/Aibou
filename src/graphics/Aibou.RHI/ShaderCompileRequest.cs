@@ -16,6 +16,9 @@ public sealed record ShaderCompileRequest(
     string TargetProfile = "6_0",
     ShaderProgramKey? ProgramKey = null)
 {
+    /// <summary>Gets the optional device capabilities required to select this request.</summary>
+    public ShaderCompileRequirements Requirements { get; init; }
+
     /// <summary>Preserves the original low-level compile request constructor signature.</summary>
     public ShaderCompileRequest(
         string Name,

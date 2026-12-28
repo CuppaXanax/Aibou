@@ -5,6 +5,7 @@ using Aibou.Content.Materials;
 using Aibou.Rendering;
 using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Materials;
+using Aibou.Rendering.PathTracing.Shaders.Modules;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Shaders.Modules;

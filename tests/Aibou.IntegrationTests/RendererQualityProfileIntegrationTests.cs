@@ -12,11 +12,12 @@ public sealed class RendererQualityProfileIntegrationTests
     {
         using var device = new WebGpuRHIDevice(new WebGpuRHIOptions { Bridge = new NullWebGpuBridge() });
         var options = new RendererOptions { UseDefault3DPasses = false, EnableDynamicLighting = true };
+        options.AddPathTracing();
         using var renderer = new RendererSubsystem(options, device);
 
         Assert.True(options.EnableDynamicLighting);
         Assert.Equal(Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback,
-            renderer.DynamicLightingRuntimePath);
+            renderer.GetDynamicLightingRuntimePath());
     }
 
     [Fact]

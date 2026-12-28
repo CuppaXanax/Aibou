@@ -132,6 +132,11 @@ internal sealed class ShaderCookRendererOptions
         {
             options.AddVirtualGeometry();
         }
+        if (EnablePathTracing || EnableRayQueries || EnableDynamicLighting || EnableRayTracedShadows ||
+            EnableRayTracedReflections || EnableHybridReflections)
+        {
+            options.AddPathTracing();
+        }
         options.Validate();
         return options;
     }

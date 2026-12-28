@@ -16,6 +16,7 @@ public sealed class VulkanRayQueryCompilationTests
     public void HybridReflectionVariantsCompileOffline(bool rays)
     {
         var options = new RendererOptions { EnableHybridReflections = true };
+        options.AddPathTracing();
         var tier = new RendererShaderTier("reflection", rayTracing: rays, shaderModel66: true);
         var requests = RendererBuiltInShaderRequests.ForRenderer(options, tier, RHIShaderTarget.Hlsl6_6)
             .Where(request => request.EntryPoint is "ReflectionTraceCS" or "ReflectionResolveCS").ToArray();

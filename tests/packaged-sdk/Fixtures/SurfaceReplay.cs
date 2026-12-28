@@ -86,6 +86,7 @@ using var host = builder.UsePackagedShaderArchive(archiveBytes).AddContentSystem
     o.EnableRayQueries = true;
     o.EnablePathTracing = true;
     o.EnableDynamicLighting = true;
+    o.AddPathTracing();
 #else
     o.EnableSky = false;
 #endif

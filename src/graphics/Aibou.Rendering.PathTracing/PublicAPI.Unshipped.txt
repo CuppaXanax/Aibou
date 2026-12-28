@@ -1,0 +1,443 @@
+#nullable enable
+Aibou.Rendering.PathTracingRendererFeature
+Aibou.Rendering.PathTracingRendererFeature.CollectShaderRequests(Aibou.RHI.RHIShaderTarget target, System.Collections.Generic.IList<Aibou.RHI.ShaderCompileRequest!>! requests) -> void
+Aibou.Rendering.PathTracingRendererFeature.ConfigurePasses(Aibou.Rendering.RendererFeaturePassContext! context) -> void
+Aibou.Rendering.PathTracingRendererFeature.Dispose() -> void
+Aibou.Rendering.PathTracingRendererFeature.Name.get -> string!
+Aibou.Rendering.PathTracingRendererFeature.OnBeforeFrame(Aibou.Rendering.RendererSubsystem! renderer, Aibou.Rendering.RenderScene! scene, ulong frameIndex) -> void
+Aibou.Rendering.PathTracingRendererFeature.PathTracingRendererFeature(Aibou.Rendering.RendererOptions! options, params Aibou.Rendering.RenderGraph.IRenderPass![]! passes) -> void
+Aibou.Rendering.PathTracingRendererFeature.RaySceneDiagnostics.get -> Aibou.Rendering.Rays.RaySceneDiagnostics
+Aibou.Rendering.RendererOptionsExtensions
+Aibou.Rendering.RendererSubsystemExtensions
+static Aibou.Rendering.RendererOptionsExtensions.AddPathTracing(this Aibou.Rendering.RendererOptions! options, params Aibou.Rendering.RenderGraph.IRenderPass![]! passes) -> Aibou.Rendering.RendererOptions!
+static Aibou.Rendering.RendererSubsystemExtensions.CreateGpuPathTracer(this Aibou.Rendering.RendererSubsystem! renderer, Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Reference.PathCamera camera, int width, int height, int maxBounces = 4, uint seed = 1) -> Aibou.Rendering.Reference.PathTracer!
+static Aibou.Rendering.RendererSubsystemExtensions.CreateRayScene(this Aibou.Rendering.RendererSubsystem! renderer, System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles, Aibou.Rendering.Rays.RayBackend requested, out string? fallbackReason) -> Aibou.Rendering.Rays.IRayScene!
+static Aibou.Rendering.RendererSubsystemExtensions.GetDynamicLightingRuntimePath(this Aibou.Rendering.RendererSubsystem! renderer) -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
+static Aibou.Rendering.RendererSubsystemExtensions.GetRaySceneDiagnostics(this Aibou.Rendering.RendererSubsystem! renderer) -> Aibou.Rendering.Rays.RaySceneDiagnostics
+Aibou.Rendering.Authoring.AibouMaterialAttribute
+Aibou.Rendering.Authoring.AibouMaterialAttribute.AibouMaterialAttribute() -> void
+Aibou.Rendering.Authoring.IMaterialParameters
+Aibou.Rendering.Authoring.IMaterialParameters.WriteParameters(Aibou.Rendering.Authoring.MaterialWriter! writer) -> void
+Aibou.Rendering.Authoring.IMaterialSurface
+Aibou.Rendering.Authoring.IMaterialSurface.Evaluate(Aibou.Rendering.Authoring.SurfaceInput input) -> Aibou.Rendering.Authoring.Surface
+Aibou.Rendering.Authoring.Material
+Aibou.Rendering.Authoring.Material<T>
+Aibou.Rendering.Authoring.Material<T>.Build(Aibou.Content.IContentManager! content, int width, int height, Aibou.Content.Assets.MaterialBlendMode blend = Aibou.Content.Assets.MaterialBlendMode.Opaque, float alphaCutoff = 0, string? shaderTemplate = null, bool doubleSided = false) -> Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouMaterial!>
+Aibou.Rendering.Authoring.Material<T>.Derive(string! name, System.Func<T, T>! overrides) -> Aibou.Rendering.Authoring.Material<T>!
+Aibou.Rendering.Authoring.Material<T>.Evaluate(Aibou.Rendering.Authoring.SurfaceInput input) -> Aibou.Rendering.Authoring.Surface
+Aibou.Rendering.Authoring.Material<T>.Layer(System.Func<T, Aibou.Rendering.Authoring.SurfaceInput, Aibou.Rendering.Authoring.Surface, Aibou.Rendering.Authoring.Surface>! function) -> Aibou.Rendering.Authoring.Material<T>!
+Aibou.Rendering.Authoring.Material<T>.Layer(System.Func<T, Aibou.Rendering.Authoring.SurfaceInput, Aibou.Rendering.Authoring.Surface>! function, System.Func<T, Aibou.Rendering.Authoring.SurfaceInput, float>! mask) -> Aibou.Rendering.Authoring.Material<T>!
+Aibou.Rendering.Authoring.Material<T>.Name.get -> string!
+Aibou.Rendering.Authoring.Material<T>.Parameters.get -> T
+Aibou.Rendering.Authoring.MaterialBuffer<T>
+Aibou.Rendering.Authoring.MaterialBuffer<T>.Data.get -> System.ReadOnlySpan<T>
+Aibou.Rendering.Authoring.MaterialBuffer<T>.MaterialBuffer() -> void
+Aibou.Rendering.Authoring.MaterialBuffer<T>.MaterialBuffer(System.ReadOnlySpan<T> source) -> void
+Aibou.Rendering.Authoring.MaterialResources
+Aibou.Rendering.Authoring.MaterialResources.Bindings
+Aibou.Rendering.Authoring.MaterialSampler
+Aibou.Rendering.Authoring.MaterialSampler.Clamp.get -> bool
+Aibou.Rendering.Authoring.MaterialSampler.Clamp.init -> void
+Aibou.Rendering.Authoring.MaterialSampler.MaterialSampler() -> void
+Aibou.Rendering.Authoring.MaterialSampler.MaterialSampler(bool Clamp = false, bool Point = false) -> void
+Aibou.Rendering.Authoring.MaterialSampler.Point.get -> bool
+Aibou.Rendering.Authoring.MaterialSampler.Point.init -> void
+Aibou.Rendering.Authoring.MaterialWriter
+Aibou.Rendering.Authoring.MaterialWriter.Bind(Aibou.Rendering.RenderScene! scene, uint instanceId, string! row = "custom3") -> bool
+Aibou.Rendering.Authoring.MaterialWriter.Bytes.get -> System.ReadOnlySpan<byte>
+Aibou.Rendering.Authoring.MaterialWriter.Dispose() -> void
+Aibou.Rendering.Authoring.MaterialWriter.Index.get -> uint
+Aibou.Rendering.Authoring.MaterialWriter.Write(string! name, int offset, Aibou.Rendering.Authoring.MaterialSampler value) -> void
+Aibou.Rendering.Authoring.MaterialWriter.Write(string! name, int offset, Aibou.Rendering.Authoring.Texture2D value) -> void
+Aibou.Rendering.Authoring.MaterialWriter.Write<T>(string! name, int offset, Aibou.Rendering.Authoring.MaterialBuffer<T> value) -> void
+Aibou.Rendering.Authoring.MaterialWriter.Write<T>(string! name, int offset, T value) -> void
+Aibou.Rendering.Authoring.Surface
+Aibou.Rendering.Authoring.Surface.BaseColor.get -> System.Numerics.Vector4
+Aibou.Rendering.Authoring.Surface.BaseColor.init -> void
+Aibou.Rendering.Authoring.Surface.Emissive.get -> System.Numerics.Vector3
+Aibou.Rendering.Authoring.Surface.Emissive.init -> void
+Aibou.Rendering.Authoring.Surface.Metallic.get -> float
+Aibou.Rendering.Authoring.Surface.Metallic.init -> void
+Aibou.Rendering.Authoring.Surface.Normal.get -> System.Numerics.Vector3
+Aibou.Rendering.Authoring.Surface.Normal.init -> void
+Aibou.Rendering.Authoring.Surface.Roughness.get -> float
+Aibou.Rendering.Authoring.Surface.Roughness.init -> void
+Aibou.Rendering.Authoring.Surface.Surface() -> void
+Aibou.Rendering.Authoring.Surface.Surface(System.Numerics.Vector4 BaseColor, float Metallic = 0, float Roughness = 0.8, System.Numerics.Vector3 Normal = default(System.Numerics.Vector3), System.Numerics.Vector3 Emissive = default(System.Numerics.Vector3)) -> void
+Aibou.Rendering.Authoring.SurfaceInput
+Aibou.Rendering.Authoring.SurfaceInput.SurfaceInput() -> void
+Aibou.Rendering.Authoring.SurfaceInput.SurfaceInput(System.Numerics.Vector2 UV) -> void
+Aibou.Rendering.Authoring.SurfaceInput.UV.get -> System.Numerics.Vector2
+Aibou.Rendering.Authoring.SurfaceInput.UV.init -> void
+Aibou.Rendering.Authoring.Texture2D
+Aibou.Rendering.Authoring.Texture2D.Sample(System.Numerics.Vector2 uv, Aibou.Rendering.Authoring.MaterialSampler sampler = default(Aibou.Rendering.Authoring.MaterialSampler)) -> System.Numerics.Vector4
+Aibou.Rendering.Authoring.Texture2D.Texture2D() -> void
+Aibou.Rendering.Authoring.Texture2D.Texture2D(Aibou.Content.IContentManager! content, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle) -> void
+Aibou.Rendering.Baking.GiBaker
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ActiveProbes.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ActiveProbes.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.AnimatedTriangleCount.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.AnimatedTriangleCount.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ApproximateInstanceCount.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ApproximateInstanceCount.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade0Hits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade0Hits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade1Hits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade1Hits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade2Hits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.Cascade2Hits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.CoarseVirtualGeometryCount.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.CoarseVirtualGeometryCount.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.DynamicLightingDiagnostics() -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.DynamicLightingDiagnostics(int ActiveProbes, int ProbeHits, int ProbeUpdates, int ProbeEvictions, int MultiBounceHits, int Cascade0Hits, int Cascade1Hits, int Cascade2Hits, int HistoryAccepted, int HistoryRejected, int ScreenHits, int PlanarHits, int TracedHits, int ReflectionMisses, int AnimatedTriangleCount, int UnsupportedInstanceCount, ulong GpuResidentBytes, ulong SceneRevision, ulong GeometryRevision) -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GeometryRefits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GeometryRefits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GeometryRevision.get -> ulong
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GeometryRevision.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuHistoryFrames.get -> uint
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuHistoryFrames.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuRefits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuRefits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuResidentBytes.get -> ulong
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.GpuResidentBytes.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.HistoryAccepted.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.HistoryAccepted.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.HistoryRejected.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.HistoryRejected.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.MultiBounceHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.MultiBounceHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.PlanarHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.PlanarHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeEvictions.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeEvictions.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeUpdates.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ProbeUpdates.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ReflectionMisses.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ReflectionMisses.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.SceneRevision.get -> ulong
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.SceneRevision.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ScreenHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.ScreenHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.TracedHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.TracedHits.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.UnsupportedInstanceCount.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingDiagnostics.UnsupportedInstanceCount.init -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.ShiftOrigin(System.Numerics.Vector3 localShiftDelta) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.BindScene(Aibou.Rendering.RenderScene! scene, Aibou.Content.IContentManager! content, System.Numerics.Vector3 environment = default(System.Numerics.Vector3)) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.BindScene(Aibou.Rendering.RenderScene! scene, Aibou.Content.IContentManager! content, System.Numerics.Vector3 environment, Aibou.Core.Deformation.IDeformationProvider? deformationProvider) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Diagnostics.get -> Aibou.Rendering.Dynamic.DynamicLightingDiagnostics
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Dispose() -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.DynamicLightingRenderer(int width, int height, int lightSamples = 8, int probeRays = 16, int probeCapacity = 4096, float probeSpacing = 0.2, int historyFrames = 8) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Fallbacks.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.GpuHistoryAvailable.get -> bool
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.GpuResidentBytes.get -> ulong
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Height.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.HistoryAcceptanceCountAvailable.get -> bool
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.HistoryAccepted.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.HistoryRejected.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Indirect.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Pixels.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.PlanarHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.ProbeHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.ProbeUpdates.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.ReflectionMisses.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Render(Aibou.Rendering.CameraState camera, bool cut = false) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.RenderDebugView(Aibou.Rendering.CameraState camera, Aibou.Rendering.Lighting.LightingDebugView view, System.Span<System.Numerics.Vector3> destination) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.ScreenHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.SetScene(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.PointLight[]? points = null, Aibou.Rendering.SpotLight[]? spots = null, Aibou.Rendering.Dynamic.DynamicSurface[]? surfaces = null) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.SetScene(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.PointLight[]? points, Aibou.Rendering.SpotLight[]? spots, Aibou.Rendering.Dynamic.DynamicSurface[]? surfaces, Aibou.Rendering.DirectionalLight? sunLight) -> void
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.TracedHits.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRenderer.Width.get -> int
+Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
+Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.Disabled = 0 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
+Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuComputeTraversal = 3 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
+Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuPathTracing = 1 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
+Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback = 2 -> Aibou.Rendering.Dynamic.DynamicLightingRuntimePath
+Aibou.Rendering.Dynamic.DynamicSurface
+Aibou.Rendering.Dynamic.DynamicSurface.Absorption.get -> System.Numerics.Vector3
+Aibou.Rendering.Dynamic.DynamicSurface.Absorption.init -> void
+Aibou.Rendering.Dynamic.DynamicSurface.DynamicSurface() -> void
+Aibou.Rendering.Dynamic.DynamicSurface.DynamicSurface(uint MaterialId, float Opacity = 1, float IndexOfRefraction = 1, System.Numerics.Vector3 Absorption = default(System.Numerics.Vector3), bool Planar = false) -> void
+Aibou.Rendering.Dynamic.DynamicSurface.IndexOfRefraction.get -> float
+Aibou.Rendering.Dynamic.DynamicSurface.IndexOfRefraction.init -> void
+Aibou.Rendering.Dynamic.DynamicSurface.MaterialId.get -> uint
+Aibou.Rendering.Dynamic.DynamicSurface.MaterialId.init -> void
+Aibou.Rendering.Dynamic.DynamicSurface.Opacity.get -> float
+Aibou.Rendering.Dynamic.DynamicSurface.Opacity.init -> void
+Aibou.Rendering.Dynamic.DynamicSurface.Planar.get -> bool
+Aibou.Rendering.Dynamic.DynamicSurface.Planar.init -> void
+Aibou.Rendering.Rays.CpuRayScene
+Aibou.Rendering.Rays.CpuRayScene.CpuRayScene(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles) -> void
+Aibou.Rendering.Rays.CpuRayScene.Dispose() -> void
+Aibou.Rendering.Rays.CpuRayScene.Occluded(in Aibou.Rendering.Rays.RaySegment ray) -> bool
+Aibou.Rendering.Rays.CpuRayScene.Refit(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles) -> void
+Aibou.Rendering.Rays.CpuRayScene.Trace(in Aibou.Rendering.Rays.RaySegment ray, out Aibou.Rendering.Rays.RayHit hit) -> bool
+Aibou.Rendering.Rays.HardwareRayScene
+Aibou.Rendering.Rays.HardwareRayScene.Dispose() -> void
+Aibou.Rendering.Rays.HardwareRayScene.HardwareRayScene(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles) -> void
+Aibou.Rendering.Rays.HardwareRayScene.Occluded(in Aibou.Rendering.Rays.RaySegment ray) -> bool
+Aibou.Rendering.Rays.HardwareRayScene.Refit(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles) -> void
+Aibou.Rendering.Rays.HardwareRayScene.Trace(in Aibou.Rendering.Rays.RaySegment ray, out Aibou.Rendering.Rays.RayHit hit) -> bool
+Aibou.Rendering.Rays.IRayScene
+Aibou.Rendering.Rays.IRayScene.Occluded(in Aibou.Rendering.Rays.RaySegment ray) -> bool
+Aibou.Rendering.Rays.IRayScene.Refit(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles) -> void
+Aibou.Rendering.Rays.IRayScene.Trace(in Aibou.Rendering.Rays.RaySegment ray, out Aibou.Rendering.Rays.RayHit hit) -> bool
+Aibou.Rendering.Rays.RayAlphaTexture
+Aibou.Rendering.Rays.RayAlphaTexture.Height.get -> int
+Aibou.Rendering.Rays.RayAlphaTexture.MipCount.get -> int
+Aibou.Rendering.Rays.RayAlphaTexture.RayAlphaTexture(int width, int height, System.ReadOnlySpan<float> alpha) -> void
+Aibou.Rendering.Rays.RayAlphaTexture.Sample(System.Numerics.Vector2 uv, float lod) -> float
+Aibou.Rendering.Rays.RayAlphaTexture.Width.get -> int
+Aibou.Rendering.Rays.RayBackend
+Aibou.Rendering.Rays.RayBackend.Cpu = 0 -> Aibou.Rendering.Rays.RayBackend
+Aibou.Rendering.Rays.RayBackend.Hardware = 2 -> Aibou.Rendering.Rays.RayBackend
+Aibou.Rendering.Rays.RayBackend.PreferHardware = 1 -> Aibou.Rendering.Rays.RayBackend
+Aibou.Rendering.Rays.RayGeometry
+Aibou.Rendering.Rays.RayGeometryPose
+Aibou.Rendering.Rays.RayHit
+Aibou.Rendering.Rays.RayHit.Alpha.get -> float
+Aibou.Rendering.Rays.RayHit.Alpha.init -> void
+Aibou.Rendering.Rays.RayHit.Barycentrics.get -> System.Numerics.Vector2
+Aibou.Rendering.Rays.RayHit.Barycentrics.init -> void
+Aibou.Rendering.Rays.RayHit.Color.get -> System.Numerics.Vector4
+Aibou.Rendering.Rays.RayHit.Color.init -> void
+Aibou.Rendering.Rays.RayHit.Distance.get -> float
+Aibou.Rendering.Rays.RayHit.Distance.init -> void
+Aibou.Rendering.Rays.RayHit.FrontFace.get -> bool
+Aibou.Rendering.Rays.RayHit.FrontFace.init -> void
+Aibou.Rendering.Rays.RayHit.GeometricNormal.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RayHit.GeometricNormal.init -> void
+Aibou.Rendering.Rays.RayHit.InstanceId.get -> uint
+Aibou.Rendering.Rays.RayHit.InstanceId.init -> void
+Aibou.Rendering.Rays.RayHit.MaterialId.get -> uint
+Aibou.Rendering.Rays.RayHit.MaterialId.init -> void
+Aibou.Rendering.Rays.RayHit.Normal.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RayHit.Normal.init -> void
+Aibou.Rendering.Rays.RayHit.Position.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RayHit.Position.init -> void
+Aibou.Rendering.Rays.RayHit.PrimitiveIndex.get -> uint
+Aibou.Rendering.Rays.RayHit.PrimitiveIndex.init -> void
+Aibou.Rendering.Rays.RayHit.RayHit() -> void
+Aibou.Rendering.Rays.RayHit.RayHit(uint InstanceId, uint PrimitiveIndex, uint MaterialId, float Distance, System.Numerics.Vector2 Barycentrics, System.Numerics.Vector3 Position, System.Numerics.Vector3 GeometricNormal, System.Numerics.Vector3 Normal, System.Numerics.Vector4 Tangent, System.Numerics.Vector2 TexCoord, System.Numerics.Vector4 Color, bool FrontFace, float TextureLod, float Alpha) -> void
+Aibou.Rendering.Rays.RayHit.Tangent.get -> System.Numerics.Vector4
+Aibou.Rendering.Rays.RayHit.Tangent.init -> void
+Aibou.Rendering.Rays.RayHit.TexCoord.get -> System.Numerics.Vector2
+Aibou.Rendering.Rays.RayHit.TexCoord.init -> void
+Aibou.Rendering.Rays.RayHit.TextureLod.get -> float
+Aibou.Rendering.Rays.RayHit.TextureLod.init -> void
+Aibou.Rendering.Rays.RayHitResolver
+Aibou.Rendering.Rays.RaySceneDiagnostics
+Aibou.Rendering.Rays.RaySceneDiagnostics.ApproximatedSurfaces.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.ApproximatedSurfaces.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.BuildCount.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.BuildCount.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.CoarseVirtualGeometry.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.CoarseVirtualGeometry.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.IgnoredVertexModifiers.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.IgnoredVertexModifiers.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.Instances.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.Instances.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.IsExact.get -> bool
+Aibou.Rendering.Rays.RaySceneDiagnostics.OmittedAccelerationStructureUnavailable.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.OmittedAccelerationStructureUnavailable.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.OmittedMeshUnavailable.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.OmittedMeshUnavailable.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.RaySceneDiagnostics() -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.RefitCount.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.RefitCount.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.RestPoseInstances.get -> int
+Aibou.Rendering.Rays.RaySceneDiagnostics.RestPoseInstances.init -> void
+Aibou.Rendering.Rays.RaySceneDiagnostics.Triangles.get -> long
+Aibou.Rendering.Rays.RaySceneDiagnostics.Triangles.init -> void
+Aibou.Rendering.Rays.RaySceneSnapshot
+Aibou.Rendering.Rays.RaySceneSnapshot.Extract(Aibou.Rendering.RenderScene! scene, Aibou.Content.IContentManager! content, Aibou.Core.Deformation.IDeformationProvider? deformationProvider = null, Aibou.Rendering.Materials.MaterialRegistry? materialRegistry = null) -> void
+Aibou.Rendering.Rays.RaySceneSnapshot.RaySceneSnapshot(int triangleCapacity = 0, int unsupportedCapacity = 0) -> void
+Aibou.Rendering.Rays.RaySceneSnapshot.Triangles.get -> System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle>
+Aibou.Rendering.Rays.RaySceneSnapshot.UnsupportedInstances.get -> System.ReadOnlySpan<Aibou.Rendering.Rays.RaySceneUnsupportedInstance>
+Aibou.Rendering.Rays.RaySceneSnapshot.Version.get -> ulong
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.InstanceId.get -> uint
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.InstanceId.init -> void
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.MaterialId.get -> uint
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.MaterialId.init -> void
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.RaySceneUnsupportedInstance() -> void
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.RaySceneUnsupportedInstance(uint InstanceId, uint MaterialId, Aibou.Rendering.Rays.RaySceneUnsupportedReason Reason) -> void
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.Reason.get -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedInstance.Reason.init -> void
+Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.CustomShader = 4 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.InvalidMaterialHandle = 2 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.InvalidMeshHandle = 0 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.MissingBaseColorTexture = 8 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.MissingDeformation = 10 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.MissingMaterial = 3 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.MissingMesh = 1 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.TransparentBlendMode = 6 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.UnsupportedBaseColorTexture = 9 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.UnsupportedCullMode = 7 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySceneUnsupportedReason.VertexDisplacement = 5 -> Aibou.Rendering.Rays.RaySceneUnsupportedReason
+Aibou.Rendering.Rays.RaySegment
+Aibou.Rendering.Rays.RaySegment.ConeSpread.get -> float
+Aibou.Rendering.Rays.RaySegment.ConeSpread.init -> void
+Aibou.Rendering.Rays.RaySegment.ConeWidth.get -> float
+Aibou.Rendering.Rays.RaySegment.ConeWidth.init -> void
+Aibou.Rendering.Rays.RaySegment.Direction.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RaySegment.Direction.init -> void
+Aibou.Rendering.Rays.RaySegment.MaxDistance.get -> float
+Aibou.Rendering.Rays.RaySegment.MaxDistance.init -> void
+Aibou.Rendering.Rays.RaySegment.MinDistance.get -> float
+Aibou.Rendering.Rays.RaySegment.MinDistance.init -> void
+Aibou.Rendering.Rays.RaySegment.Origin.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RaySegment.Origin.init -> void
+Aibou.Rendering.Rays.RaySegment.RaySegment() -> void
+Aibou.Rendering.Rays.RaySegment.RaySegment(System.Numerics.Vector3 Origin, System.Numerics.Vector3 Direction, float MinDistance, float MaxDistance, float ConeWidth = 0, float ConeSpread = 0) -> void
+Aibou.Rendering.Rays.RaySegment.Validate() -> void
+Aibou.Rendering.Rays.RaySurface
+Aibou.Rendering.Rays.RaySurface.Alpha.get -> float
+Aibou.Rendering.Rays.RaySurface.Alpha.init -> void
+Aibou.Rendering.Rays.RaySurface.AlphaCutoff.get -> float
+Aibou.Rendering.Rays.RaySurface.AlphaCutoff.init -> void
+Aibou.Rendering.Rays.RaySurface.MaterialId.get -> uint
+Aibou.Rendering.Rays.RaySurface.MaterialId.init -> void
+Aibou.Rendering.Rays.RaySurface.RaySurface() -> void
+Aibou.Rendering.Rays.RaySurface.RaySurface(uint MaterialId, float Alpha = 1, float AlphaCutoff = 0, bool TwoSided = false, Aibou.Rendering.Rays.RayAlphaTexture? Texture = null) -> void
+Aibou.Rendering.Rays.RaySurface.Texture.get -> Aibou.Rendering.Rays.RayAlphaTexture?
+Aibou.Rendering.Rays.RaySurface.Texture.init -> void
+Aibou.Rendering.Rays.RaySurface.TwoSided.get -> bool
+Aibou.Rendering.Rays.RaySurface.TwoSided.init -> void
+Aibou.Rendering.Rays.RayTriangle
+Aibou.Rendering.Rays.RayTriangle.A.get -> Aibou.Rendering.Rays.RayVertex
+Aibou.Rendering.Rays.RayTriangle.A.init -> void
+Aibou.Rendering.Rays.RayTriangle.B.get -> Aibou.Rendering.Rays.RayVertex
+Aibou.Rendering.Rays.RayTriangle.B.init -> void
+Aibou.Rendering.Rays.RayTriangle.C.get -> Aibou.Rendering.Rays.RayVertex
+Aibou.Rendering.Rays.RayTriangle.C.init -> void
+Aibou.Rendering.Rays.RayTriangle.InstanceId.get -> uint
+Aibou.Rendering.Rays.RayTriangle.InstanceId.init -> void
+Aibou.Rendering.Rays.RayTriangle.PrimitiveIndex.get -> uint
+Aibou.Rendering.Rays.RayTriangle.PrimitiveIndex.init -> void
+Aibou.Rendering.Rays.RayTriangle.RayTriangle() -> void
+Aibou.Rendering.Rays.RayTriangle.RayTriangle(uint InstanceId, uint PrimitiveIndex, Aibou.Rendering.Rays.RayVertex A, Aibou.Rendering.Rays.RayVertex B, Aibou.Rendering.Rays.RayVertex C, Aibou.Rendering.Rays.RaySurface Surface) -> void
+Aibou.Rendering.Rays.RayTriangle.Surface.get -> Aibou.Rendering.Rays.RaySurface
+Aibou.Rendering.Rays.RayTriangle.Surface.init -> void
+Aibou.Rendering.Rays.RayTriangle.Validate() -> void
+Aibou.Rendering.Rays.RayVertex
+Aibou.Rendering.Rays.RayVertex.Color.get -> System.Numerics.Vector4
+Aibou.Rendering.Rays.RayVertex.Color.init -> void
+Aibou.Rendering.Rays.RayVertex.Normal.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RayVertex.Normal.init -> void
+Aibou.Rendering.Rays.RayVertex.Position.get -> System.Numerics.Vector3
+Aibou.Rendering.Rays.RayVertex.Position.init -> void
+Aibou.Rendering.Rays.RayVertex.RayVertex() -> void
+Aibou.Rendering.Rays.RayVertex.RayVertex(System.Numerics.Vector3 Position, System.Numerics.Vector3 Normal, System.Numerics.Vector4 Tangent, System.Numerics.Vector2 TexCoord, System.Numerics.Vector4 Color) -> void
+Aibou.Rendering.Rays.RayVertex.Tangent.get -> System.Numerics.Vector4
+Aibou.Rendering.Rays.RayVertex.Tangent.init -> void
+Aibou.Rendering.Rays.RayVertex.TexCoord.get -> System.Numerics.Vector2
+Aibou.Rendering.Rays.RayVertex.TexCoord.init -> void
+Aibou.Rendering.Reference.PathCamera
+Aibou.Rendering.Reference.PathCamera.ApertureRadius.get -> float
+Aibou.Rendering.Reference.PathCamera.ApertureRadius.init -> void
+Aibou.Rendering.Reference.PathCamera.Camera.get -> Aibou.Rendering.CameraState
+Aibou.Rendering.Reference.PathCamera.Camera.init -> void
+Aibou.Rendering.Reference.PathCamera.FocusDistance.get -> float
+Aibou.Rendering.Reference.PathCamera.FocusDistance.init -> void
+Aibou.Rendering.Reference.PathCamera.Generate(int x, int y, int width, int height, float jitterX, float jitterY, float lensU, float lensV, float time) -> Aibou.Rendering.Rays.RaySegment
+Aibou.Rendering.Reference.PathCamera.PathCamera() -> void
+Aibou.Rendering.Reference.PathCamera.PathCamera(Aibou.Rendering.CameraState Camera, float ApertureRadius = 0, float FocusDistance = 1, System.Numerics.Vector3 ShutterTranslation = default(System.Numerics.Vector3)) -> void
+Aibou.Rendering.Reference.PathCamera.PreviousCamera.get -> Aibou.Rendering.CameraState?
+Aibou.Rendering.Reference.PathCamera.PreviousCamera.init -> void
+Aibou.Rendering.Reference.PathCamera.ShutterTranslation.get -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathCamera.ShutterTranslation.init -> void
+Aibou.Rendering.Reference.PathCamera.Validate() -> void
+Aibou.Rendering.Reference.PathFilm
+Aibou.Rendering.Reference.PathFilm.AddSample(int pixel, System.Numerics.Vector3 radiance) -> void
+Aibou.Rendering.Reference.PathFilm.AddSample(int pixel, System.Numerics.Vector3 radiance, in Aibou.Rendering.Reference.PathLayers layers) -> void
+Aibou.Rendering.Reference.PathFilm.Albedo.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Reference.PathFilm.Depth.get -> System.ReadOnlySpan<float>
+Aibou.Rendering.Reference.PathFilm.Direct.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Reference.PathFilm.Fingerprint.get -> ulong
+Aibou.Rendering.Reference.PathFilm.Height.get -> int
+Aibou.Rendering.Reference.PathFilm.Indirect.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Reference.PathFilm.NeedsSample(int pixel, int minimum, int maximum, float relativeError, float absoluteError) -> bool
+Aibou.Rendering.Reference.PathFilm.PathFilm(int width, int height, ulong fingerprint) -> void
+Aibou.Rendering.Reference.PathFilm.Pixels.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Reference.PathFilm.SampleCount(int pixel) -> int
+Aibou.Rendering.Reference.PathFilm.Save(System.IO.Stream! stream) -> void
+Aibou.Rendering.Reference.PathFilm.Width.get -> int
+Aibou.Rendering.Reference.PathFilm.WorldNormal.get -> System.ReadOnlySpan<System.Numerics.Vector3>
+Aibou.Rendering.Reference.PathFilmDenoiser
+Aibou.Rendering.Reference.PathLayers
+Aibou.Rendering.Reference.PathLayers.Albedo -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathLayers.Beauty -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathLayers.Depth -> float
+Aibou.Rendering.Reference.PathLayers.Direct -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathLayers.Indirect -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathLayers.LightGroup -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathLayers.Mask -> float
+Aibou.Rendering.Reference.PathLayers.Normal -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathLayers.OtherLights.get -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathLayers.PathLayers() -> void
+Aibou.Rendering.Reference.PathMaterial
+Aibou.Rendering.Reference.PathMaterial.Absorption.get -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathMaterial.Absorption.init -> void
+Aibou.Rendering.Reference.PathMaterial.BaseColor.get -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathMaterial.BaseColor.init -> void
+Aibou.Rendering.Reference.PathMaterial.CharacterSurface.get -> Aibou.Rendering.Materials.CharacterSurfaceTransportDescriptor?
+Aibou.Rendering.Reference.PathMaterial.CharacterSurface.init -> void
+Aibou.Rendering.Reference.PathMaterial.Emission.get -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathMaterial.Emission.init -> void
+Aibou.Rendering.Reference.PathMaterial.IndexOfRefraction.get -> float
+Aibou.Rendering.Reference.PathMaterial.IndexOfRefraction.init -> void
+Aibou.Rendering.Reference.PathMaterial.MaterialId.get -> uint
+Aibou.Rendering.Reference.PathMaterial.MaterialId.init -> void
+Aibou.Rendering.Reference.PathMaterial.Metallic.get -> float
+Aibou.Rendering.Reference.PathMaterial.Metallic.init -> void
+Aibou.Rendering.Reference.PathMaterial.PathMaterial() -> void
+Aibou.Rendering.Reference.PathMaterial.PathMaterial(uint MaterialId, System.Numerics.Vector3 BaseColor, float Metallic = 0, float Roughness = 0.5, System.Numerics.Vector3 Emission = default(System.Numerics.Vector3)) -> void
+Aibou.Rendering.Reference.PathMaterial.Roughness.get -> float
+Aibou.Rendering.Reference.PathMaterial.Roughness.init -> void
+Aibou.Rendering.Reference.PathMaterial.Transmission.get -> float
+Aibou.Rendering.Reference.PathMaterial.Transmission.init -> void
+Aibou.Rendering.Reference.PathScene
+Aibou.Rendering.Reference.PathScene.Environment.get -> System.Numerics.Vector3
+Aibou.Rendering.Reference.PathScene.PathScene(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles, System.ReadOnlySpan<Aibou.Rendering.Reference.PathMaterial> materials, System.Numerics.Vector3 environment) -> void
+Aibou.Rendering.Reference.PathScene.Triangles.get -> System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle>
+Aibou.Rendering.Reference.PathSceneFactory
+Aibou.Rendering.Reference.PathTracer
+Aibou.Rendering.Reference.PathTracer.AccumulateTile(int x, int y, int width, int height, int previousSamples, int totalSamples, uint lightMaterial, uint maskFirst, uint maskLast, System.Span<Aibou.Rendering.Reference.PathLayers> destination) -> void
+Aibou.Rendering.Reference.PathTracer.CreateFilm() -> Aibou.Rendering.Reference.PathFilm!
+Aibou.Rendering.Reference.PathTracer.Dispose() -> void
+Aibou.Rendering.Reference.PathTracer.Fingerprint.get -> ulong
+Aibou.Rendering.Reference.PathTracer.PathTracer(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Reference.PathCamera camera, int width, int height, int maxBounces = 4, uint seed = 1) -> void
+Aibou.Rendering.Reference.PathTracer.PathTracer(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Reference.PathCamera camera, int width, int height, int maxBounces = 4, uint seed = 1) -> void
+Aibou.Rendering.Reference.PathTracer.RenderSample(Aibou.Rendering.Reference.PathFilm! film, int minimum = 16, int maximum = 2147483647, float relativeError = 0, float absoluteError = 0) -> int
+Aibou.Rendering.Reference.PathTracer.RenderTile(int x, int y, int width, int height, int samples, uint lightMaterial, uint maskFirst, uint maskLast, System.Span<Aibou.Rendering.Reference.PathLayers> destination) -> void
+static Aibou.Rendering.Authoring.Material.Create<T>(string! name, T parameters) -> Aibou.Rendering.Authoring.Material<T>!
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialLinearClamp(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBindingSamplerType sampler) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialLinearWrap(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBindingSamplerType sampler) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialPointClamp(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBindingSamplerType sampler) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialPointWrap(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBindingSamplerType sampler) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetParameterRows(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetParameterTextures(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
+static Aibou.Rendering.Authoring.MaterialResources.Contract.get -> Aibou.Shaders.Contracts.ShaderContract!
+static Aibou.Rendering.Authoring.MaterialResources.Module.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Rendering.Authoring.MaterialResources.ReadBufferRow(uint block, int offset, uint row) -> Aibou.Shaders.Float4
+static Aibou.Rendering.Authoring.MaterialResources.ReadRow(uint block, int offset) -> Aibou.Shaders.Float4
+static Aibou.Rendering.Authoring.MaterialResources.SampleTexture(uint block, int textureOffset, int samplerOffset, Aibou.Shaders.Float2 uv, float lod) -> Aibou.Shaders.Float4
+static Aibou.Rendering.Authoring.MaterialWriter.Upload<T>(Aibou.RHI.IRHIDevice! device, in T parameters) -> Aibou.Rendering.Authoring.MaterialWriter!
+static Aibou.Rendering.Authoring.Surface.Blend(Aibou.Rendering.Authoring.Surface a, Aibou.Rendering.Authoring.Surface b, float mask) -> Aibou.Rendering.Authoring.Surface
+static Aibou.Rendering.Baking.GiBaker.BakeLightmap(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Baking.LightmapChartDesc chart, Aibou.Rendering.Baking.GiBakeOptions options = default(Aibou.Rendering.Baking.GiBakeOptions), System.ReadOnlySpan<Aibou.Rendering.PointLight> pointLights = default(System.ReadOnlySpan<Aibou.Rendering.PointLight>), System.ReadOnlySpan<Aibou.Rendering.SpotLight> spotLights = default(System.ReadOnlySpan<Aibou.Rendering.SpotLight>)) -> Aibou.Rendering.Baking.BakedLightmap!
+static Aibou.Rendering.Baking.GiBaker.BakeProbeVolume(Aibou.Rendering.Reference.PathScene! scene, Aibou.Rendering.Lighting.IrradianceVolumeDesc volume, Aibou.Rendering.Baking.GiBakeOptions options = default(Aibou.Rendering.Baking.GiBakeOptions), System.ReadOnlySpan<Aibou.Rendering.PointLight> pointLights = default(System.ReadOnlySpan<Aibou.Rendering.PointLight>), System.ReadOnlySpan<Aibou.Rendering.SpotLight> spotLights = default(System.ReadOnlySpan<Aibou.Rendering.SpotLight>)) -> Aibou.Rendering.Baking.BakedProbeVolume!
+static Aibou.Rendering.Rays.RayAlphaTexture.TryCreateFromTexture(Aibou.Content.Assets.AibouTexture! texture, out Aibou.Rendering.Rays.RayAlphaTexture? alphaTexture) -> bool
+static Aibou.Rendering.Rays.RayGeometry.WriteTriangles(Aibou.Content.Assets.AibouMesh! mesh, in System.Numerics.Matrix4x4 world, uint instanceId, in Aibou.Rendering.Rays.RaySurface surface, System.Span<Aibou.Rendering.Rays.RayTriangle> destination, System.ReadOnlySpan<Aibou.Content.Assets.AibouVertex> posedVertices = default(System.ReadOnlySpan<Aibou.Content.Assets.AibouVertex>)) -> int
+static Aibou.Rendering.Rays.RayGeometryPose.WritePosedVertices(Aibou.Content.Assets.AibouMesh! mesh, in Aibou.Core.Deformation.DeformationFrameData deformation, System.Span<Aibou.Content.Assets.AibouVertex> destination) -> void
+static Aibou.Rendering.Rays.RayHitResolver.TryResolve(in Aibou.Rendering.Rays.RayTriangle triangle, in Aibou.Rendering.Rays.RaySegment ray, float distance, System.Numerics.Vector2 barycentrics, out Aibou.Rendering.Rays.RayHit hit) -> bool
+static Aibou.Rendering.Reference.PathFilm.Load(System.IO.Stream! stream, ulong expectedFingerprint) -> Aibou.Rendering.Reference.PathFilm!
+static Aibou.Rendering.Reference.PathFilmDenoiser.Denoise(Aibou.Rendering.Reference.PathFilm! film, int radius = 2, float spatialSigma = 1.5, float relativeColorSigma = 0.25) -> System.Numerics.Vector3[]!
+static Aibou.Rendering.Reference.PathFilmDenoiser.DenoiseLayers(Aibou.Rendering.Reference.PathLayers[]! layers, int width, int height, int passes = 4) -> System.Numerics.Vector3[]!
+static Aibou.Rendering.Reference.PathSceneFactory.Create(System.ReadOnlySpan<Aibou.Rendering.Rays.RayTriangle> triangles, System.ReadOnlySpan<Aibou.Rendering.Reference.PathMaterial> materials, System.ReadOnlySpan<Aibou.Rendering.AreaLight> lights, System.Numerics.Vector3 environment) -> Aibou.Rendering.Reference.PathScene!
+static Aibou.Rendering.Reference.PathSceneFactory.FromSnapshot(Aibou.Rendering.Rays.RaySceneSnapshot! snapshot, Aibou.Content.IContentManager! content, System.ReadOnlySpan<Aibou.Rendering.AreaLight> lights, System.Numerics.Vector3 environment) -> Aibou.Rendering.Reference.PathScene!

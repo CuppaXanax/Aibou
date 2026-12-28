@@ -73,6 +73,7 @@ using var host = builder.UseD3D12RHI(o =>
         o.EnableFxaa = o.EnableFxaaAfterTaa = true;
         o.EnableBloom = true;
         o.EnableDynamicLighting = o.EnableHybridReflections = true;
+        o.AddPathTracing();
         o.EnableAtmosphere = true;
         o.ShadowMapSize = benchmark || upscale ? 512u : 1024u;
         o.ShadowDistance = 24;
@@ -92,7 +93,7 @@ var court = new Court(scene, content, rig);
 using var lighting = new DynamicLightingRenderer((int)renderer.Options.RenderWidth, (int)renderer.Options.RenderHeight);
 lighting.BindScene(scene, content, new Vector3(.12f, .19f, .36f), rig);
 scene.SetDynamicLighting(0, lighting);
-Console.WriteLine($"{device.BackendName} / {device.Capabilities.AdapterName} | {width}x{height} | GI {renderer.DynamicLightingRuntimePath}");
+Console.WriteLine($"{device.BackendName} / {device.Capabilities.AdapterName} | {width}x{height} | GI {renderer.GetDynamicLightingRuntimePath()}");
 if (renderer.Options.HybridLighting is { } budget)
 {
     Console.WriteLine($"{mode} target={targetMs:F2} ms raster={renderer.Options.RenderWidth}x{renderer.Options.RenderHeight} GI={budget.Width}x{budget.Height} bounces={budget.Bounces} candidates={budget.Candidates} refresh={budget.RefreshPeriod} reflectionRayQueries={renderer.Options.HybridReflectionRayQueries}");
@@ -205,7 +206,7 @@ void Measure(string name, bool move, bool animate)
     }
     Console.WriteLine($"instances={scene.ActiveInstanceCount} pointLights={scene.PointLightCount} sun=1 draws={renderer.DrawCallsLastFrame} shadows={renderer.ShadowDrawsLastFrame} dropped={renderer.DrawsDroppedLastFrame} skinnedDropped={renderer.SkinnedDrawsDroppedLastFrame} pose={rig.Version}");
     var end = lighting.Diagnostics;
-    Console.WriteLine($"GI={renderer.DynamicLightingRuntimePath} historyFrames={end.GpuHistoryFrames} animatedTriangles={end.AnimatedTriangleCount} snapshotApproximations={end.ApproximateInstanceCount} omitted={end.UnsupportedInstanceCount} residentBytes={end.GpuResidentBytes}");
+    Console.WriteLine($"GI={renderer.GetDynamicLightingRuntimePath()} historyFrames={end.GpuHistoryFrames} animatedTriangles={end.AnimatedTriangleCount} snapshotApproximations={end.ApproximateInstanceCount} omitted={end.UnsupportedInstanceCount} residentBytes={end.GpuResidentBytes}");
     foreach (string fallback in lighting.Fallbacks)
     {
         Console.WriteLine($"GI fallback: {fallback}");

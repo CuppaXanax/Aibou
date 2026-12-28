@@ -281,7 +281,7 @@ public sealed class ShaderBoundaryAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        return assemblyName is "Aibou.RHI" or "Aibou.Rendering" or "Aibou.Shaders" or
+        return assemblyName is "Aibou.RHI" or "Aibou.Rendering" or "Aibou.Rendering.PathTracing" or "Aibou.Shaders" or
                 "Aibou.Shaders.Cooker" or "Aibou.Shaders.Generator" or "Aibou.Drawing.Gpu" or
                 "Aibou.Production.Browser"
             || assemblyName.StartsWith("Aibou.RHI.", StringComparison.Ordinal)

@@ -40,6 +40,7 @@ public sealed class HybridReflectionGpuTests(ITestOutputHelper output)
         {
             options.EnableSky = false;
             options.EnableHybridReflections = true;
+            options.AddPathTracing();
             options.HybridReflectionRayQueries = requestRays;
             options.SsrIntensity = 1f;
             options.SsrMaxDistance = 10f;

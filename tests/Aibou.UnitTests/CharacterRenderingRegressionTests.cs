@@ -8,6 +8,7 @@ using Aibou.Content.Materials;
 using Aibou.Core.Deformation;
 using Aibou.Core.Memory;
 using Aibou.Rendering;
+using Aibou.Rendering.PathTracing.Shaders.Modules;
 using Aibou.Rendering.Dispatch;
 using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;

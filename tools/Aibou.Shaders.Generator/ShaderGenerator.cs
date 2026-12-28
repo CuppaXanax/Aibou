@@ -119,6 +119,7 @@ namespace Aibou.Shaders.Generator
                 {
                     "Aibou.Rendering.Sprites" => "SpriteGeneratedShaderRegistry",
                     "Aibou.Rendering.VirtualGeometry" => "VirtualGeometryGeneratedShaderRegistry",
+                    "Aibou.Rendering.PathTracing" => "PathTracingGeneratedShaderRegistry",
                     _ => "GeneratedShaderRegistry"
                 };
                 spc.AddSource("Aibou.Shaders.Generated.GeneratedShaderRegistry.g.cs",

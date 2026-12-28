@@ -214,7 +214,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
 
         Assert.True(device.Capabilities.IsSoftwareAdapter,
             "The compute-traversal regression must run on the D3D12 software adapter.");
-        Assert.Equal(DynamicLightingRuntimePath.GpuComputeTraversal, renderer.DynamicLightingRuntimePath);
+        Assert.Equal(DynamicLightingRuntimePath.GpuComputeTraversal, renderer.GetDynamicLightingRuntimePath());
 
         renderer.Scene.Camera = CreateCamera(width, height);
         renderer.Scene.SunLight.Intensity = 0f;
@@ -278,7 +278,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
         IRHIDevice device = host.Services.GetRequiredService<IRHIDevice>();
         ContentManager content = host.Services.GetRequiredService<ContentManager>();
 
-        Assert.Equal(DynamicLightingRuntimePath.GpuComputeTraversal, renderer.DynamicLightingRuntimePath);
+        Assert.Equal(DynamicLightingRuntimePath.GpuComputeTraversal, renderer.GetDynamicLightingRuntimePath());
 
         renderer.Scene.Camera = CreateCamera(width, height);
         renderer.Scene.SunLight.Intensity = 0f;
@@ -753,6 +753,7 @@ public sealed class DynamicLightingGpuTests(ITestOutputHelper output)
                 options.EnableScreenSpaceOutlines = false;
                 options.EnableClusteredLighting = false;
                 options.EnableDynamicLighting = true;
+                options.AddPathTracing();
                 options.ForceDynamicLightingComputeTraversalForTests = forceComputeTraversal;
                 options.HybridLighting = hybridLighting;
                 options.MaxShadowedSpotLights = 0;

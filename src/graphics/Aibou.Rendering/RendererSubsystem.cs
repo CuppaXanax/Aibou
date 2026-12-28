@@ -14,8 +14,6 @@ using Aibou.Rendering.Lighting;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Passes;
 using Aibou.Rendering.PostProcess;
-using Aibou.Rendering.Rays;
-using Aibou.Rendering.Reference;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.RHI;
@@ -165,90 +163,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public RHIDeviceCapabilities EffectiveCapabilities => _effectiveCapabilities;
     /// <summary>Gets effective feature decisions, memory estimates, and fallback reasons.</summary>
     public RendererQualitySelection QualitySelection => _qualitySelection;
-    internal bool DynamicLightingUsesRayQueries =>
-        !_options.ForceDynamicLightingComputeTraversalForTests &&
-        _effectiveCapabilities.SupportsRayTracing &&
-        _device is IRHIRayTracingCapability;
-    /// <summary>
-    /// Gets the selected dynamic-lighting path. Bindless HLSL Shader Model 6.6 devices without ray queries
-    /// use GPU compute traversal; the raster fallback preserves ordinary forward lighting only.
-    /// </summary>
-    public Aibou.Rendering.Dynamic.DynamicLightingRuntimePath DynamicLightingRuntimePath =>
-        !_options.EnableDynamicLighting
-            ? Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.Disabled
-            : _effectiveCapabilities.ShaderTarget.IsHlsl &&
-                _effectiveCapabilities.BindlessTier > 0 &&
-                (_effectiveCapabilities.ShaderModelMajor > 6 ||
-                 _effectiveCapabilities.ShaderModelMajor == 6 && _effectiveCapabilities.ShaderModelMinor >= 6) &&
-                _compiler is not null
-                ? DynamicLightingUsesRayQueries
-                    ? Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuPathTracing
-                    : Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.GpuComputeTraversal
-                : Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback;
     /// <summary>Gets the current output and render-space presentation.</summary>
     public RenderPresentation Presentation => new(_options.Width, _options.Height, _options.RenderWidth, _options.RenderHeight);
     /// <summary>Gets the RHI device.</summary>
     public IRHIDevice RHIDevice => _device;
-
-    /// <summary>
-    /// Creates a caller-owned acceleration structure. Hardware queries use synchronous device frames;
-    /// issue them between rendered frames, not inside render passes. Missing archive entries never fall back.
-    /// </summary>
-    public IRayScene CreateRayScene(ReadOnlySpan<RayTriangle> triangles, RayBackend requested, out string? fallbackReason)
-    {
-        fallbackReason = null;
-        if (requested == RayBackend.Cpu)
-        {
-            return new CpuRayScene(triangles);
-        }
-
-        if (requested is not (RayBackend.PreferHardware or RayBackend.Hardware))
-        {
-            throw new ArgumentOutOfRangeException(nameof(requested));
-        }
-
-        var caps = _effectiveCapabilities;
-        if (!caps.SupportsRayTracing || _device is not IRHIRayTracingRefitCapability)
-        {
-            fallbackReason = $"{_device.BackendName} on {caps.AdapterName} does not support refittable inline ray queries.";
-        }
-        else if (caps.BindlessTier < 1 || caps.ShaderModelMajor < 6 || (caps.ShaderModelMajor == 6 && caps.ShaderModelMinor < 6))
-        {
-            fallbackReason = "Hardware ray queries require bindless resources and Shader Model 6.6.";
-        }
-        else if (_compiler is null)
-        {
-            fallbackReason = "Hardware ray queries require a shader compiler or archive.";
-        }
-        else
-        {
-            return new HardwareRayScene(_device, _compiler, triangles);
-        }
-
-        if (requested == RayBackend.Hardware)
-        {
-            throw new NotSupportedException(fallbackReason);
-        }
-
-        return new CpuRayScene(triangles);
-    }
-
-    /// <summary>Creates a caller-owned GPU reference renderer using this device and its live or packaged shaders.</summary>
-    public PathTracer CreateGpuPathTracer(PathScene scene, PathCamera camera, int width, int height,
-        int maxBounces = 4, uint seed = 1)
-    {
-        if (!_effectiveCapabilities.SupportsRayTracing ||
-            _device is not IRHIRayTracingCapability ||
-            _effectiveCapabilities.BindlessTier < 1 ||
-            _effectiveCapabilities.ShaderModelMajor < 6 ||
-            _effectiveCapabilities.ShaderModelMajor == 6 && _effectiveCapabilities.ShaderModelMinor < 6)
-        {
-            throw new NotSupportedException("The effective renderer capabilities do not support GPU path tracing.");
-        }
-
-        return new PathTracer(_device, _compiler ?? throw new NotSupportedException("A shader compiler or archive is required."),
-            scene, camera, width, height, maxBounces, seed);
-    }
 
     /// <summary>Gets per-instance frame timing, allocation, draw, pipeline, and GPU residency metrics.</summary>
     public RendererMetrics RendererMetrics => _metrics;
@@ -334,12 +252,6 @@ public sealed class RendererSubsystem : IEngineSubsystem
     internal bool UpdateGiThisFrame { get; private set; }
     internal uint GiAtlasWidth => _lightingBuilder?.GiAtlasWidth ?? 0;
     internal uint GiAtlasHeight => _lightingBuilder?.GiAtlasHeight ?? 0;
-    internal RayTracingSceneCache? RayTracingScene { get; private set; }
-    /// <summary>
-    /// Gets how the ray-tracing scene represented the render scene in the latest frame that traced rays, or the default
-    /// value when no ray effect is active.
-    /// </summary>
-    public Rays.RaySceneDiagnostics RayScene => RayTracingScene?.Diagnostics ?? default;
     internal Dispatch.FrameObjectUploader? FrameObjects => _resources.Draws?.FrameUploader;
     internal bool PackReflectionRoughness { get; set; }
     internal GpuResourceUploader Uploader => _uploader;
@@ -479,7 +391,6 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _resources.Initialize();
             _metrics.UpdateGpuResidency(_uploader.ResidentBytes, _uploader.ResidentResources);
             RenderPassComposition composition = DefaultRenderPassComposer.Compose(this, _options, _device);
-            RayTracingScene = composition.RayTracingScene;
             using (composition.Recipe)
             {
                 ConfigureFeatures(composition.Recipe);
@@ -1257,12 +1168,6 @@ public sealed class RendererSubsystem : IEngineSubsystem
         Cleanup(_renderGraph.Dispose);
         Cleanup(ReleaseScreenViewTargets);
         Cleanup(HdrEnvironmentGpu.Dispose);
-        if (RayTracingScene is not null)
-        {
-            Cleanup(RayTracingScene.Dispose);
-        }
-
-        RayTracingScene = null;
         Cleanup(_resources.Dispose);
         if (_shaderLibrary is not null)
         {

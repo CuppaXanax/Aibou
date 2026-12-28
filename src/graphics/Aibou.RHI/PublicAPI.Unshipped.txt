@@ -658,6 +658,8 @@ Aibou.RHI.ShaderCompileRequest.EntryPoint.get -> string!
 Aibou.RHI.ShaderCompileRequest.EntryPoint.init -> void
 Aibou.RHI.ShaderCompileRequest.Name.get -> string!
 Aibou.RHI.ShaderCompileRequest.Name.init -> void
+Aibou.RHI.ShaderCompileRequest.Requirements.get -> Aibou.RHI.ShaderCompileRequirements
+Aibou.RHI.ShaderCompileRequest.Requirements.init -> void
 Aibou.RHI.ShaderCompileRequest.Source.get -> string!
 Aibou.RHI.ShaderCompileRequest.Source.init -> void
 Aibou.RHI.ShaderCompileRequest.Stage.get -> Aibou.RHI.ShaderStage
@@ -672,6 +674,11 @@ Aibou.RHI.ShaderCompileResult.FromCache.init -> void
 Aibou.RHI.ShaderCompileResult.PermutationKey.get -> string!
 Aibou.RHI.ShaderCompileResult.PermutationKey.init -> void
 Aibou.RHI.ShaderCompileResult.ShaderCompileResult(byte[]! Bytecode, string! PermutationKey, bool FromCache) -> void
+Aibou.RHI.ShaderCompileRequirements
+Aibou.RHI.ShaderCompileRequirements.BindlessResources = 4 -> Aibou.RHI.ShaderCompileRequirements
+Aibou.RHI.ShaderCompileRequirements.None = 0 -> Aibou.RHI.ShaderCompileRequirements
+Aibou.RHI.ShaderCompileRequirements.RayTracing = 2 -> Aibou.RHI.ShaderCompileRequirements
+Aibou.RHI.ShaderCompileRequirements.ShaderModel66 = 1 -> Aibou.RHI.ShaderCompileRequirements
 Aibou.RHI.Shaders.Graph.Expr<T>
 Aibou.RHI.Shaders.Graph.Expr<T>.Equals(Aibou.RHI.Shaders.Graph.Expr<T> other) -> bool
 Aibou.RHI.Shaders.Graph.Expr<T>.Expr() -> void

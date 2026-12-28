@@ -75,6 +75,7 @@ public sealed class RayTracingE2ETests(ITestOutputHelper output)
             o.EnableProbeGi = false;
             o.EnableRayTracedShadows = true;
             o.EnableRayTracedReflections = true;
+            o.AddPathTracing();
             o.RtReflectionIntensity = 0.5f;
         });
         combinedHost.Start();

@@ -36,6 +36,7 @@ public sealed class RaySceneMaterialGpuTests(ITestOutputHelper output)
         {
             options.EnableSky = false;
             options.EnableHybridReflections = true;
+            options.AddPathTracing();
             options.HybridReflectionRayQueries = true;
             options.SsrIntensity = 1f;
             options.SsrMaxDistance = 10f;
@@ -50,16 +51,16 @@ public sealed class RaySceneMaterialGpuTests(ITestOutputHelper output)
         Vector3 right = Reflected(renderer, host, 8);
         if (!renderer.RHIDevice.Capabilities.SupportsRayTracing)
         {
-            Assert.Equal(0, renderer.RayScene.Instances);
+            Assert.Equal(0, renderer.GetRaySceneDiagnostics().Instances);
             Assert.True(left.Length() + right.Length() < 0.2f, "Without ray queries an off-screen card cannot be reflected.");
             output.WriteLine($"{backend}: ray queries unavailable, screen-space reflections only");
             return;
         }
 
-        output.WriteLine($"{backend}: texture left={left} right={right} scene={renderer.RayScene}");
+        output.WriteLine($"{backend}: texture left={left} right={right} scene={renderer.GetRaySceneDiagnostics()}");
         Assert.True(left.Y > left.Z + 0.1f, $"The left half must reflect green texels, got {left}.");
         Assert.True(right.Z > right.Y + 0.1f, $"The right half must reflect blue texels, got {right}.");
-        Assert.True(renderer.RayScene.IsExact);
+        Assert.True(renderer.GetRaySceneDiagnostics().IsExact);
 
         Vector3 WithMaterial(AssetHandle<AibouMaterial> material)
         {
@@ -93,9 +94,9 @@ public sealed class RaySceneMaterialGpuTests(ITestOutputHelper output)
         scene.AddVirtualGeometryInstance(dag, pool, Material(content, ShaderLibrary.UnlitTemplateName, red), CardTransform);
         host.RunFrames(4);
         Vector3 virtualCard = Reflected(renderer, host, 0);
-        output.WriteLine($"{backend}: virtual={virtualCard} scene={renderer.RayScene}");
+        output.WriteLine($"{backend}: virtual={virtualCard} scene={renderer.GetRaySceneDiagnostics()}");
         Assert.InRange(virtualCard.X, opaque.X * 0.9f, opaque.X * 1.1f);
-        Assert.Equal(2, renderer.RayScene.Instances);
+        Assert.Equal(2, renderer.GetRaySceneDiagnostics().Instances);
         AssertNoValidationErrors(renderer);
     }
 
@@ -109,6 +110,7 @@ public sealed class RaySceneMaterialGpuTests(ITestOutputHelper output)
         {
             options.EnableSky = false;
             options.EnableRayTracedReflections = true;
+            options.AddPathTracing();
             options.RtReflectionIntensity = 1f;
         });
         host.Start();
@@ -141,6 +143,7 @@ public sealed class RaySceneMaterialGpuTests(ITestOutputHelper output)
         {
             options.EnableSky = false;
             options.EnableRayTracedShadows = true;
+            options.AddPathTracing();
             // The ground lies beyond the cascades, so only ray-traced shadows can darken it.
             options.ShadowDistance = 3f;
         });
@@ -168,7 +171,7 @@ public sealed class RaySceneMaterialGpuTests(ITestOutputHelper output)
             flat * Matrix4x4.CreateTranslation(0f, 4.5f, 0f));
         host.RunFrames(4);
         (double left, double right) = ShadowPatches(renderer, host);
-        output.WriteLine($"{backend}: open=({openLeft:F4}, {openRight:F4}) cutout=({left:F4}, {right:F4}) scene={renderer.RayScene}");
+        output.WriteLine($"{backend}: open=({openLeft:F4}, {openRight:F4}) cutout=({left:F4}, {right:F4}) scene={renderer.GetRaySceneDiagnostics()}");
         if (!renderer.RHIDevice.Capabilities.SupportsRayTracing)
         {
             Assert.DoesNotContain(renderer.RenderGraphPasses, pass => pass.Name == "RayTracedShadowsPass");

@@ -30,6 +30,7 @@ public sealed class DynamicLightingMaterialGpuTests(ITestOutputHelper output)
         {
             options.EnableSky = false;
             options.EnableDynamicLighting = true;
+            options.AddPathTracing();
         });
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
@@ -153,6 +154,7 @@ public sealed class DynamicLightingMaterialGpuTests(ITestOutputHelper output)
         {
             options.EnableSky = false;
             options.EnableDynamicLighting = true;
+            options.AddPathTracing();
         });
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();

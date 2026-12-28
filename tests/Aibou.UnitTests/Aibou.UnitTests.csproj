@@ -58,6 +58,7 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering.Sprites\Aibou.Rendering.Sprites.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering.VirtualGeometry\Aibou.Rendering.VirtualGeometry.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering.PathTracing\Aibou.Rendering.PathTracing.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering.Outdoors\Aibou.Rendering.Outdoors.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Shaders.Cooker\Aibou.Shaders.Cooker.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing\Aibou.Drawing.csproj" />

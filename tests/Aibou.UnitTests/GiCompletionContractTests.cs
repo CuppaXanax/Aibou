@@ -626,6 +626,7 @@ public sealed class GiCompletionContractTests
     public void GiDenoiseAndDynamicTransportShadersCompileOfflineForDxilAndSpirVAndPackagedProfiles()
     {
         var options = new RendererOptions { UseDefault3DPasses = true, EnableDynamicLighting = true };
+        options.AddPathTracing();
         var computeTier = new RendererShaderTier(
             "compute", meshShaders: false, rayTracing: false, shaderModel66: true, bindlessResources: true);
         var rayTier = new RendererShaderTier(
@@ -635,7 +636,11 @@ public sealed class GiCompletionContractTests
         {
             IReadOnlyList<ShaderCompileRequest> requests =
                 RendererBuiltInShaderRequests.ForRenderer(options, tier, RHIShaderTarget.Hlsl6_6);
-            Assert.Contains(requests, r => r.Name == "AibouDynamicTransportCS");
+            Assert.Contains(requests, r => r.Name == "AibouDynamicTransportComputeCS");
+            if (tier.RayTracing)
+            {
+                Assert.Contains(requests, r => r.Name == "AibouDynamicTransportRayQueryCS");
+            }
             Assert.Contains(requests, r => r.Name == "AibouRadianceCacheResolveCS");
             Assert.Contains(requests, r => r.Name == "AibouGiDenoiseCS");
         }
@@ -662,7 +667,12 @@ public sealed class GiCompletionContractTests
                 [define] = "1"
             };
             ShaderCompileRequest ptRequest = PathTraceShader.Module.CreateShaderCompileRequest(
-                RHIShaderTarget.Hlsl6_6, PathTraceShader.Entries.PathTraceCS, "AibouDynamicTransportCS", defs);
+                RHIShaderTarget.Hlsl6_6,
+                PathTraceShader.Entries.PathTraceCS,
+                define == "AIBOU_RAY_QUERY"
+                    ? "AibouDynamicTransportRayQueryCS"
+                    : "AibouDynamicTransportComputeCS",
+                defs);
             Assert.NotEmpty(d3dCompiler.Compile(ptRequest).Bytecode);
             Assert.NotEmpty(vkCompiler.Compile(ptRequest).Bytecode);
         }

@@ -27,15 +27,11 @@ public static class RendererBuiltInShaderRequests
         {
             feature.CollectShaderRequests(target, requests);
         }
+        requests.RemoveAll(request => !Supports(request.Requirements));
         if (options.EnableRayQueries && tier.RayTracing && tier.ShaderModel66 && target.IsHlsl)
         {
             requests.Add(HardwareRayQueryShader.Module.CreateShaderCompileRequest(
                 target, HardwareRayQueryShader.Entries.HardwareRayQueryCS, "AibouHardwareRayQueryCS"));
-        }
-        if (options.EnablePathTracing && tier.RayTracing && tier.ShaderModel66 &&
-            tier.BindlessResources && target.IsHlsl)
-        {
-            requests.Add(CreatePathTraceRequest(target, "AibouPathTraceCS", rayQueries: true));
         }
         RendererPassPlan plan = RendererPassPlan.Create(options, tier, compilerAvailable: true, target);
         if (!plan.Contains(RendererPassFlags.MainGeometry))
@@ -87,35 +83,10 @@ public static class RendererBuiltInShaderRequests
             AddLightingProgram(BuiltInShaders.LightingPrograms.Gtao);
             AddLightingProgram(BuiltInShaders.LightingPrograms.AoBlur);
         }
-        if (plan.Contains(RendererPassFlags.RayTracedShadows))
-        {
-            requests.Add(RayTracedShadowsShader.Module.CreateShaderCompileRequest(
-                target, RayTracedShadowsShader.Entries.RayTracedShadowsCS, "AibouRayTracedShadowsCS"));
-        }
-        if (plan.Contains(RendererPassFlags.RayTracedReflections))
-        {
-            requests.Add(RayTracedReflectionsShader.Module.CreateShaderCompileRequest(
-                target, RayTracedReflectionsShader.Entries.RayTracedReflectionsCS, "AibouRayTracedReflectionsCS"));
-        }
         if (plan.Contains(RendererPassFlags.HybridReflections))
         {
-            requests.Add(HybridReflectionTraceShader.Module.CreateShaderCompileRequest(
-                target, HybridReflectionTraceShader.Entries.ReflectionTraceCS, "AibouReflectionTraceCS",
-                ReflectionDefines(plan.Contains(RendererPassFlags.HybridReflectionRays))));
             requests.Add(HybridReflectionResolveShader.Module.CreateShaderCompileRequest(
                 target, HybridReflectionResolveShader.Entries.ReflectionResolveCS, "AibouReflectionResolveCS"));
-        }
-        if (plan.Contains(RendererPassFlags.DynamicLighting))
-        {
-            requests.Add(CreatePathTraceRequest(
-                target, "AibouDynamicTransportCS", rayQueries: tier.RayTracing, hybrid: options.HybridLighting is not null));
-            requests.Add(RadianceCacheResolveShader.Module.CreateShaderCompileRequest(
-                target, RadianceCacheResolveShader.Entries.RadianceCacheResolveCS, "AibouRadianceCacheResolveCS"));
-            requests.Add(options.HybridLighting is not null
-                ? HybridGiResolveShader.Module.CreateShaderCompileRequest(
-                    target, HybridGiResolveShader.Entries.HybridGiResolveCS, "AibouHybridGiResolveCS")
-                : GiDenoiseShader.Module.CreateShaderCompileRequest(
-                    target, GiDenoiseShader.Entries.GiDenoiseCS, "AibouGiDenoiseCS"));
         }
         if (plan.Contains(RendererPassFlags.Atmosphere))
         {
@@ -139,6 +110,11 @@ public static class RendererBuiltInShaderRequests
         void AddLightingProgram(ShaderProgramReference program) =>
             requests.AddRange(BuiltInShaders.Lighting.CreateGraphicsProgramRequests(
                 target, program, "AibouLighting", overrides: overrides, fallback: fallback));
+
+        bool Supports(ShaderCompileRequirements requirements) =>
+            (!requirements.HasFlag(ShaderCompileRequirements.ShaderModel66) || tier.ShaderModel66) &&
+            (!requirements.HasFlag(ShaderCompileRequirements.RayTracing) || tier.RayTracing) &&
+            (!requirements.HasFlag(ShaderCompileRequirements.BindlessResources) || tier.BindlessResources);
     }
 
     private static readonly (
@@ -248,20 +224,6 @@ public static class RendererBuiltInShaderRequests
         {
             [rays ? "AIBOU_RAY_QUERY" : "AIBOU_SCREEN_ONLY"] = "1"
         };
-
-    private static ShaderCompileRequest CreatePathTraceRequest(
-        RHIShaderTarget target,
-        string name,
-        bool rayQueries,
-        bool hybrid = false)
-    {
-        string define = rayQueries ? "AIBOU_RAY_QUERY" : "AIBOU_COMPUTE_TRAVERSAL";
-        return (hybrid ? WavefrontShader.Module : PathTraceShader.Module).CreateShaderCompileRequest(
-            target,
-            hybrid ? WavefrontShader.Entries.WavefrontCS : PathTraceShader.Entries.PathTraceCS,
-            name,
-            new Dictionary<string, string>(StringComparer.Ordinal) { [define] = "1" });
-    }
 
     internal static ShaderCompileRequest[] DeferredLighting(RHIShaderTarget target) =>
         DeferredLighting(target, simplePoints: false);

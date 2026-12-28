@@ -7,6 +7,7 @@
     <ProjectReference Include="..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
     <ProjectReference Include="..\..\src\dev\Aibou.GameTest.Rendering\Aibou.GameTest.Rendering.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering.PathTracing\Aibou.Rendering.PathTracing.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering.Outdoors\Aibou.Rendering.Outdoors.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.RHI.D3D12\Aibou.RHI.D3D12.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.VFX\Aibou.VFX.csproj" />

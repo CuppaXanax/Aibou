@@ -109,6 +109,7 @@ public sealed class RayTracingTests
             EnableRayTracedShadows = true,
             EnableRayTracedReflections = true
         };
+        options.AddPathTracing();
 
         using var content = new ContentManager(new ContentSystemOptions(), new MemoryBudgetTracker());
         using var renderer = new RendererSubsystem(
@@ -149,6 +150,7 @@ public sealed class RayTracingTests
 
         Assert.False(IncludesQuery(hardware));
         options.EnableRayQueries = true;
+        options.AddPathTracing();
         Assert.True(IncludesQuery(hardware));
         Assert.False(IncludesQuery(baseline));
     }

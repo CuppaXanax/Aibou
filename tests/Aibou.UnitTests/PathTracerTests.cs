@@ -162,6 +162,7 @@ public sealed class PathTracerTests
             .Any(request => request.EntryPoint == "PathTraceCS");
         Assert.False(Includes(true, true));
         options.EnablePathTracing = true;
+        options.AddPathTracing();
         Assert.False(Includes(false, true));
         Assert.False(Includes(true, false));
         Assert.True(Includes(true, true));

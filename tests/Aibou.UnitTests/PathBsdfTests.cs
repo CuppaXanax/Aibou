@@ -1,4 +1,5 @@
 using Aibou.Rendering.Shaders.Modules;
+using Aibou.Rendering.PathTracing.Shaders.Modules;
 using Aibou.Shaders;
 using static Aibou.Shaders.ShaderMath;
 using Xunit;

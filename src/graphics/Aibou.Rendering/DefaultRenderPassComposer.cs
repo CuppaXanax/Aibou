@@ -17,7 +17,6 @@ internal static class DefaultRenderPassComposer
         IRHIDevice device)
     {
         var recipe = new RenderPassRecipe();
-        RayTracingSceneCache? rayTracingScene = null;
         var capabilities = renderer.EffectiveCapabilities;
         var tier = new RendererShaderTier(
             "runtime",
@@ -28,14 +27,6 @@ internal static class DefaultRenderPassComposer
             capabilities.BindlessTier > 0);
         RendererPassPlan plan = RendererPassPlan.Create(options, tier, renderer.Compiler is not null, capabilities.ShaderTarget);
         renderer.PackReflectionRoughness = plan.Contains(RendererPassFlags.HybridReflections);
-        if (renderer.DynamicLightingRuntimePath ==
-            Aibou.Rendering.Dynamic.DynamicLightingRuntimePath.RasterLightingFallback)
-        {
-            System.Diagnostics.Trace.TraceWarning(
-                "[Aibou.Rendering] Dynamic lighting was requested, but GPU transport is unavailable; " +
-                "using standard raster lighting without dynamic GI or ray-traced reflections.");
-        }
-
         try
         {
             if (plan.Contains(RendererPassFlags.SkinCache))
@@ -106,26 +97,8 @@ internal static class DefaultRenderPassComposer
             {
                 recipe.Add(new IndirectCompositePass(options));
             }
-            if (rayTracingEnabled && device is IRHIRayTracingCapability rayTracing)
-            {
-                rayTracingScene = new RayTracingSceneCache(rayTracing, options.MaxSceneInstances);
-                if (plan.Contains(RendererPassFlags.RayTracedShadows))
-                {
-                    recipe.Add(new RayTracedShadowsPass(options));
-                }
-
-                if (plan.Contains(RendererPassFlags.RayTracedReflections))
-                {
-                    recipe.Add(new RayTracedReflectionsPass(options));
-                }
-            }
-            if (plan.Contains(RendererPassFlags.DynamicLighting))
-            {
-                recipe.Add(new DynamicLightingPass());
-            }
             if (plan.Contains(RendererPassFlags.HybridReflections))
             {
-                recipe.Add(new HybridReflectionTracePass(options, plan.Contains(RendererPassFlags.HybridReflectionRays)));
                 recipe.Add(new HybridReflectionResolvePass());
             }
             if (plan.Contains(RendererPassFlags.EdgeOutline))
@@ -210,12 +183,11 @@ internal static class DefaultRenderPassComposer
                     stage: RenderPassStage.PostProcess, order: 10));
             }
             options.ApplyDefault3DRecipe(recipe);
-            return new RenderPassComposition(recipe, rayTracingScene);
+            return new RenderPassComposition(recipe);
         }
         catch
         {
             recipe.Dispose();
-            rayTracingScene?.Dispose();
             throw;
         }
     }
