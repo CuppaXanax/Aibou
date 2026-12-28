@@ -24,6 +24,19 @@ The [jam workflow](docs/jam.md) covers local package feeds, cooking, browser
 prerequisites, publishing and deployment. Use `dotnet tool run aibou -- publish`
 to create a local ZIP; publishing never uploads.
 
+## Build from source (Windows 11)
+
+Engine contributors building `Aibou.slnx` from source (including from-source `JoltPhysics` and `browser-wasm` demos) need .NET 11, CMake, Ninja, Visual Studio C++ Build Tools, and the `wasm-tools` workload:
+
+```powershell
+winget configure -f tools\dev-toolchain.dsc.yaml
+dotnet workload install wasm-tools
+git config core.hooksPath .githooks
+dotnet build Aibou.slnx -c Release -m:1
+```
+
+See [developer onboarding](docs/dev-onboarding.md) for individual `winget` commands and details.
+
 ## Compose a host
 
 Use `AibouHostBuilder` directly for a platform-owned loop, or reference

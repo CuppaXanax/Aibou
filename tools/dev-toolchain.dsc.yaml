@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+# Windows 11 WinGet Configuration for building Aibou (including from-source JoltPhysics & browser-wasm).
+# Run: winget configure -f tools/dev-toolchain.dsc.yaml
+properties:
+  configurationVersion: 0.2.0
+  resources:
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: dotnet-sdk-11
+      directives:
+        description: Install .NET 11 SDK
+      settings:
+        id: Microsoft.DotNet.SDK.11
+        source: winget
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: cmake
+      directives:
+        description: Install CMake for native plugin builds (JoltPhysics, FreeType, Box2D)
+      settings:
+        id: Kitware.CMake
+        source: winget
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: ninja
+      directives:
+        description: Install Ninja build system
+      settings:
+        id: Ninja-build.Ninja
+        source: winget
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: vs-build-tools
+      directives:
+        description: Install Visual Studio Build Tools (MSVC / C++ toolchain)
+      settings:
+        id: Microsoft.VisualStudio.2022.BuildTools
+        source: winget
