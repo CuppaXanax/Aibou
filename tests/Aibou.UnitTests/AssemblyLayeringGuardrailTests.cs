@@ -60,6 +60,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.RHI.Vulkan"] = ["Aibou.Core", "Aibou.RHI"],
         ["Aibou.RHI.WebGpu"] = ["Aibou.Core", "Aibou.RHI"],
         ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Platform", "Aibou.RHI", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
+        ["Aibou.Rendering.Outdoors"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rendering"],
         ["Aibou.Drawing"] = ["Aibou.Core"],
         ["Aibou.Drawing.Fonts"] = ["Aibou.Content", "Aibou.Drawing"],
         ["Aibou.Drawing.Gpu"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.RHI", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
@@ -227,7 +228,7 @@ public sealed class AssemblyLayeringGuardrailTests
 
             string[] forbidden = project switch
             {
-                "Aibou.Rendering" => forbiddenCategoriesForRendering,
+                "Aibou.Rendering" or "Aibou.Rendering.Outdoors" => forbiddenCategoriesForRendering,
                 "Aibou.VFX" => forbiddenCategoriesForVFX,
                 "Aibou.Drawing.Gpu" or "Aibou.Drawing.Software" => forbiddenCategoriesForDrawingSurfaceAdapters,
                 _ => forbiddenCategoriesForCoreAndGraphics,
