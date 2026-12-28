@@ -48,14 +48,15 @@ constexpr uint32_t kLayerCount = 16;
 constexpr uint32_t kEventCapacity = 4096;
 constexpr uint32_t kBodyCapacity = 65536;
 constexpr uint32_t kBodyPairCapacity = 65536;
-constexpr uint32_t kContactCapacity = 65536;
+constexpr uint32_t kContactCapacity = 10240;
 
 int JobThreadCount()
 {
 #if defined(__EMSCRIPTEN__)
     return 0;
 #else
-    return -1;
+    const unsigned int hardware_threads = std::thread::hardware_concurrency();
+    return hardware_threads > 1 ? int(std::min(hardware_threads - 1, 8u)) : 0;
 #endif
 }
 

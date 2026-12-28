@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet("win-arm64", "browser-wasm")]
+    [ValidateSet("win-x64", "win-arm64", "browser-wasm")]
     [string]$Target,
 
     [Parameter(Mandatory)]
@@ -16,7 +16,7 @@ $outputRoot = [IO.Path]::GetFullPath($OutputPath)
 $buildRoot = Join-Path $outputRoot "cmake"
 New-Item -ItemType Directory -Force -Path $buildRoot | Out-Null
 
-if ($Target -eq "win-arm64") {
+if ($Target -in @("win-x64", "win-arm64")) {
     $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
     $vsRoot = Join-Path $programFilesX86 "Microsoft Visual Studio\2022"
     $vcvars = Get-ChildItem $vsRoot -Filter "vcvarsall.bat" -Recurse -ErrorAction SilentlyContinue |
@@ -29,7 +29,8 @@ if ($Target -eq "win-arm64") {
     $ninjaDirectory = Split-Path (Get-Command ninja -ErrorAction Stop).Source
     $vsInstallerDirectory = Join-Path $programFilesX86 "Microsoft Visual Studio\Installer"
     $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;$vsInstallerDirectory;$cmakeDirectory;$ninjaDirectory"
-    $command = 'call "' + $vcvars + '" x64_arm64 >nul && cd /d "' + $repoRoot +
+    $architecture = if ($Target -eq "win-arm64") { "x64_arm64" } else { "x64" }
+    $command = 'call "' + $vcvars + '" ' + $architecture + ' >nul && cd /d "' + $repoRoot +
         '" && cmake -S "' + $nativeRoot + '" -B "' + $buildRoot +
         '" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl && cmake --build "' +
         $buildRoot + '" --target aibou_jolt --parallel 8'

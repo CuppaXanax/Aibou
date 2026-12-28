@@ -530,7 +530,7 @@ public interface IPhysicsWorldSnapshot { int SaveState(Span<byte> dst, PhysicsSt
 
 The Jolt backend maps `SetJointDrive` onto swing-twist constraint motors (target orientation in constraint space, with swing/twist motor state set to Position). `IPhysicsWorldSnapshot` maps onto Jolt's state recorder.
 
-⚠️ **Verify first** that the `JoltPhysicsSharp` binding exposes swing-twist motor settings, the target-orientation API and `SaveState`. If it doesn't, the fallback for drives is a PD controller that calls `AddAngularImpulse` per limb per tick. That works with today's API, but it's less stable at low tick rates and with stiff drives.
+The source-built Jolt C ABI exposes swing-twist motor settings and target orientation. It does not currently expose `SaveState`, so full-world rollback remains a later experiment rather than a current capability.
 
 Box2D needs the same 2D subset: batched state, sleep, and revolute motors.
 
@@ -668,4 +668,4 @@ Cost is N × step(scene). Gate it with a benchmark (S13). It requires **same-bin
 | S12 | 60-player co-op: 60 active ragdolls × 16 limbs + 1,500 props, 60 Hz server tick, 30 Hz send | Server tick ≤ 8 ms on 8 cores (Jolt step included). Mean ≤ 200 kbit/s per client. Client apply plus decay ≤ 1 ms. |
 | S13 | Optional rollback: 64 bodies, `SaveState` + restore + 8-tick re-step | Report it. Go/no-go threshold ≤ 2 ms. |
 
-**Biggest new risk:** whether the `JoltPhysicsSharp` binding exposes motors, `SaveState` and batched state access. Spike it in the first week of Wave 2. If the binding lacks them, the options are to upstream them or keep a thin native shim in `Aibou.Plugin.Jolt`. The `IPhysicsWorld3D` contract above stays the same either way.
+**Biggest new risk:** keeping the source-built Jolt C ABI and its managed bindings aligned as physics features evolve. Native tests cover stepping and batched transforms; save/restore remains outside the current `IPhysicsWorld3D` contract.

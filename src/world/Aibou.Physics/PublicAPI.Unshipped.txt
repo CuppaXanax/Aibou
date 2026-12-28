@@ -161,6 +161,7 @@ Aibou.Physics.IPhysicsWorld3D
 Aibou.Physics.IPhysicsWorld3D.ActivateBody(Aibou.Physics.PhysicsBodyHandle handle) -> void
 Aibou.Physics.IPhysicsWorld3D.DeactivateBody(Aibou.Physics.PhysicsBodyHandle handle) -> void
 Aibou.Physics.IPhysicsWorld3D.ReadBodyStates(System.ReadOnlySpan<Aibou.Physics.PhysicsBodyHandle> bodies, System.Span<Aibou.Physics.BodyState> states) -> void
+Aibou.Physics.IPhysicsWorld3D.ReadDynamicBodyTransforms(System.ReadOnlySpan<Aibou.Physics.PhysicsBodyHandle> bodies, System.Span<Aibou.Physics.PhysicsBodyTransform3D> transforms) -> void
 Aibou.Physics.IPhysicsWorld3D.WriteBodyStates(System.ReadOnlySpan<Aibou.Physics.PhysicsBodyHandle> bodies, System.ReadOnlySpan<Aibou.Physics.BodyState> states) -> void
 Aibou.Physics.IPhysicsWorld3D.ActiveBodyCount.get -> int
 Aibou.Physics.IPhysicsWorld3D.ActiveSoftBodyCount.get -> int
@@ -241,6 +242,15 @@ Aibou.Physics.PhysicsBodyHandle.PhysicsBodyHandle() -> void
 Aibou.Physics.PhysicsBodyHandle.PhysicsBodyHandle(ulong Value) -> void
 Aibou.Physics.PhysicsBodyHandle.Value.get -> ulong
 Aibou.Physics.PhysicsBodyHandle.Value.init -> void
+Aibou.Physics.PhysicsBodyTransform3D
+Aibou.Physics.PhysicsBodyTransform3D.IsAwake.get -> bool
+Aibou.Physics.PhysicsBodyTransform3D.IsAwake.init -> void
+Aibou.Physics.PhysicsBodyTransform3D.PhysicsBodyTransform3D() -> void
+Aibou.Physics.PhysicsBodyTransform3D.PhysicsBodyTransform3D(System.Numerics.Vector3 Position, System.Numerics.Quaternion Rotation, bool IsAwake) -> void
+Aibou.Physics.PhysicsBodyTransform3D.Position.get -> System.Numerics.Vector3
+Aibou.Physics.PhysicsBodyTransform3D.Position.init -> void
+Aibou.Physics.PhysicsBodyTransform3D.Rotation.get -> System.Numerics.Quaternion
+Aibou.Physics.PhysicsBodyTransform3D.Rotation.init -> void
 Aibou.Physics.PhysicsCharacterHandle
 Aibou.Physics.PhysicsCharacterHandle.IsValid.get -> bool
 Aibou.Physics.PhysicsCharacterHandle.PhysicsCharacterHandle() -> void

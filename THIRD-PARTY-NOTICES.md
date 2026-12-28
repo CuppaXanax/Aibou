@@ -48,8 +48,7 @@ ships these binaries carries their notice obligations.
 | RecursiveAI.OneFont | 1.10.0 | MIT OR Apache-2.0 | Aibou.Plugin.HarfBuzz | https://github.com/recursive-ai-oss/onefont-csharp |
 | Box2D.NET | 3.1.654 | MIT | Aibou.Plugin.Box2D | https://github.com/ikpil/Box2D.NET |
 | DotRecast (Recast, Detour, Detour.Crowd) | 2026.3.1 | Zlib | Aibou.Plugin.DotRecast | https://github.com/ikpil/DotRecast |
-| JoltPhysicsSharp (+ JoltPhysics.Native) | 2.30.0 | MIT | Aibou.Plugin.Jolt | https://github.com/amerkoleci/JoltPhysicsSharp |
-| JoltPhysics | 5.3.0 | MIT | Aibou.Plugin.Jolt native build | https://github.com/jrouwe/JoltPhysics |
+| JoltPhysics | 5.3.0 | MIT | Aibou.Plugin.Jolt | https://github.com/jrouwe/JoltPhysics |
 | Avalonia, Avalonia.Skia, Avalonia.Headless, Avalonia.Themes.Fluent (+ SkiaSharp, HarfBuzzSharp) | 11.2.3 | MIT (Skia: BSD-3-Clause; HarfBuzz: MIT-style) | Aibou.Plugin.Avalonia | https://github.com/AvaloniaUI/Avalonia |
 | HarfBuzzSharp (+ Win32, Linux, macOS, WebAssembly native assets) | 14.2.1.1 | MIT | Aibou.Plugin.HarfBuzz | https://github.com/mono/SkiaSharp |
 | FreeTypeSharp (+ FreeType 2.13.2 native assets) | 3.1.0 | MIT (FreeType: FTL) | Aibou.Plugin.FreeType | https://github.com/ryancheung/FreeTypeSharp |
