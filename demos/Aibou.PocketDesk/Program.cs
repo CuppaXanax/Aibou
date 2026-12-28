@@ -123,14 +123,33 @@ internal static class Program
                 return 0;
             }
             var platform = services.GetRequiredService<IPlatformSubsystem>();
-            var clock = Stopwatch.StartNew();
-            while (!platform.Window.IsClosing && !platform.Input.WasKeyPressed(KeyCode.Escape))
+            IDropTargetHost? dropHost = platform.Window as IDropTargetHost;
+            using var dropTarget = new CartridgeDropTarget(
+                importer,
+                desk.QueueCartridge,
+                desk.SetDropHover);
+            if (dropHost is not null)
             {
-                float dt = Math.Clamp((float)clock.Elapsed.TotalSeconds, .00001f, .1f);
-                clock.Restart();
-                desk.Tick(platform.Input, dt);
-                desk.Present();
-                host.Tick(dt);
+                dropHost.DropTarget = dropTarget;
+            }
+            var clock = Stopwatch.StartNew();
+            try
+            {
+                while (!platform.Window.IsClosing && !platform.Input.WasKeyPressed(KeyCode.Escape))
+                {
+                    float dt = Math.Clamp((float)clock.Elapsed.TotalSeconds, .00001f, .1f);
+                    clock.Restart();
+                    desk.Tick(platform.Input, dt);
+                    desk.Present();
+                    host.Tick(dt);
+                }
+            }
+            finally
+            {
+                if (dropHost?.DropTarget == dropTarget)
+                {
+                    dropHost.DropTarget = null;
+                }
             }
             return 0;
         }

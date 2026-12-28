@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Collections.Concurrent;
 using Aibou.Content;
 using Aibou.Core.Hosting;
 using Aibou.Platform;
@@ -18,9 +19,11 @@ internal sealed class PocketDesk : IDisposable
     readonly RendererOptions options;
     readonly Parts parts;
     readonly Handheld handheld;
-    readonly Cartridge[] carts;
-    readonly Assembly[] models;
-    readonly ICartPhysics physics;
+    readonly List<Cartridge> carts;
+    readonly List<Assembly> models;
+    readonly Func<Vector3[], ICartPhysics> createPhysics;
+    ICartPhysics physics;
+    readonly ConcurrentQueue<Cartridge> pendingCartridges = new();
     readonly DeskAudio audio;
     readonly Lcd lcd = new();
     Dmg? core;
@@ -29,6 +32,7 @@ internal sealed class PocketDesk : IDisposable
     int selected = -1, queued = -1;
     float time, yaw = -.22f, elevation = 1.13f, distance = 32, focus;
     bool play, cycling, dirty, ejecting, pressing, powered;
+    bool dropHover;
     byte previous, pendingPress;
     public int Active => core == null ? -1 : selected;
     public bool IsTrayEmpty => selected == -1;
@@ -46,16 +50,14 @@ internal sealed class PocketDesk : IDisposable
         var renderer = services.GetRequiredService<RendererSubsystem>();
         options = renderer.Options;
         parts = new(renderer, services.GetRequiredService<ContentManager>(), services.GetRequiredService<IDrawingSurfaceFactory>());
-        carts = cartridges;
-        Vector3[] starts = carts.Length == 2
-            ? [new(8.39f, 1.25f, -3.79f), new(8.83f, 1.94f, 3.7f)]
-            : [new(8.39f, 1.25f, -3.79f), new(8.83f, 1.94f, 3.7f), new(-9.28f, 1.42f, 2.19f)];
-        physics = createPhysics(starts);
+        carts = [.. cartridges];
+        this.createPhysics = createPhysics;
+        physics = createPhysics(PhysicsStarts(carts.Count));
         audio = new(services);
-        Desk.Furnish(parts, renderer, carts.Length == 3);
+        Desk.Furnish(parts, renderer, carts.Count == 3);
         lcd.Scan(null);
         handheld = new(parts, renderer, lcd, purple);
-        models = carts.Select(cart => Desk.CartridgeModel(parts, cart)).ToArray();
+        models = carts.Select(cart => Desk.CartridgeModel(parts, cart)).ToList();
         Camera(1);
     }
 
@@ -64,7 +66,60 @@ internal sealed class PocketDesk : IDisposable
         core?.Dispose();
         audio.Dispose();
         physics.Dispose();
+        foreach (Assembly model in models)
+        {
+            model.Dispose(parts);
+        }
         parts.Dispose();
+    }
+
+    private static Vector3[] PhysicsStarts(int count) => count == 2
+        ? [new(8.39f, 1.25f, -3.79f), new(8.83f, 1.94f, 3.7f)]
+        : [new(8.39f, 1.25f, -3.79f), new(8.83f, 1.94f, 3.7f), new(-9.28f, 1.42f, 2.19f)];
+
+    public void QueueCartridge(Cartridge cartridge)
+    {
+        ArgumentNullException.ThrowIfNull(cartridge);
+        pendingCartridges.Enqueue(cartridge);
+    }
+
+    public void SetDropHover(bool hovering)
+    {
+        if (dropHover == hovering)
+        {
+            return;
+        }
+        dropHover = hovering;
+        parts.Scene.Exposure = hovering ? .9f : .83f;
+    }
+
+    private void ApplyPendingCartridge()
+    {
+        if (Moving || !pendingCartridges.TryDequeue(out Cartridge? cartridge))
+        {
+            return;
+        }
+
+        int index = selected >= 0 ? selected : 0;
+        SetPower(false);
+        core?.Dispose();
+        core = null;
+        audio.StopStream();
+        lcd.Scan(null);
+        dirty = true;
+        play = false;
+        queued = -1;
+        ejecting = false;
+        models[index].Dispose(parts);
+        carts[index] = cartridge;
+        models[index] = Desk.CartridgeModel(parts, cartridge);
+        physics.Dispose();
+        physics = createPhysics(PhysicsStarts(carts.Count));
+        selected = index;
+        time = 0;
+        pickup = physics.Pose(index);
+        physics.Enable(index, false);
+        Console.WriteLine($"Loading {cartridge.Title}");
     }
 
     static float Ease(float t)
@@ -120,7 +175,7 @@ internal sealed class PocketDesk : IDisposable
             }
             return 0;
         }
-        for (int i = 0; i < carts.Length; i++)
+        for (int i = 0; i < carts.Count; i++)
         {
             if (i == selected || !Invert(physics.Pose(i), out var inv))
             {
@@ -165,7 +220,7 @@ internal sealed class PocketDesk : IDisposable
 
     void Select(int index)
     {
-        if (index < 0 || index >= carts.Length || Moving)
+        if (index < 0 || index >= carts.Count || Moving)
         {
             return;
         }
@@ -224,6 +279,7 @@ internal sealed class PocketDesk : IDisposable
 
     public void Tick(IInputState input, float dt)
     {
+        ApplyPendingCartridge();
         physics.Step(dt);
         var pad = input.GetGamepad();
         bool click = input.WasMouseButtonPressed(MouseButton.Left);
@@ -231,11 +287,11 @@ internal sealed class PocketDesk : IDisposable
         bool cycle = pad.IsPressed(Pad.RightShoulder);
         if (input.WasKeyPressed(Key.E) || (cycle && !cycling))
         {
-            Select((selected + 1) % carts.Length);
+            Select((selected + 1) % carts.Count);
         }
         else if (!click)
         {
-            for (int i = 0; i < carts.Length; i++)
+            for (int i = 0; i < carts.Count; i++)
             {
                 if (input.WasKeyPressed((Key)((int)Key.D1 + i)))
                 {
@@ -288,7 +344,7 @@ internal sealed class PocketDesk : IDisposable
         }
 
         previous = buttons;
-        for (int i = 0; i < carts.Length; i++)
+        for (int i = 0; i < carts.Count; i++)
         {
             if (i != selected)
             {

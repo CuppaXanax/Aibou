@@ -112,38 +112,71 @@ public sealed class WebCanvasWindow : IWindow, IDropTargetHost
     /// <summary>Requests that the host close this window.</summary>
     public void RequestClose() => IsClosing = true;
 
-    internal int NotifyDragEnter(float x, float y)
+    internal int NotifyDragEnter(float x, float y, string itemsJson)
     {
         if (DropTarget is null)
         {
             return (int)DropEffect.None;
         }
-        using var offer = new MemoryDataOffer();
+        using var offer = CreateDragOffer(itemsJson);
         return (int)DropTarget.OnDragEnter(new Vector2(x, y), offer);
     }
 
-    internal int NotifyDragOver(float x, float y)
+    internal int NotifyDragEnter(float x, float y) => NotifyDragEnter(x, y, "[]");
+
+    internal int NotifyDragOver(float x, float y, string itemsJson)
     {
         if (DropTarget is null)
         {
             return (int)DropEffect.None;
         }
-        using var offer = new MemoryDataOffer();
+        using var offer = CreateDragOffer(itemsJson);
         return (int)DropTarget.OnDragOver(new Vector2(x, y), offer);
+    }
+
+    internal int NotifyDragOver(float x, float y) => NotifyDragOver(x, y, "[]");
+
+    private static MemoryDataOffer CreateDragOffer(string itemsJson)
+    {
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(itemsJson);
+            var items = new List<IDataItem>();
+            foreach (System.Text.Json.JsonElement item in document.RootElement.EnumerateArray())
+            {
+                string? name = item.TryGetProperty("name", out var nameValue) ? nameValue.GetString() : null;
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    continue;
+                }
+                string type = item.TryGetProperty("type", out var typeValue) ? typeValue.GetString() ?? "application/octet-stream" : "application/octet-stream";
+                long? length = item.TryGetProperty("size", out var sizeValue) && sizeValue.TryGetInt64(out long size) ? size : null;
+                items.Add(new StreamDataItem(name, type, length,
+                    _ => ValueTask.FromException<Stream>(new InvalidOperationException("Drag metadata has no content stream."))));
+            }
+            return new MemoryDataOffer(items);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return new MemoryDataOffer();
+        }
     }
 
     internal void NotifyDragLeave() => DropTarget?.OnDragLeave();
 
     internal void BeginDrop() => _receivingItems = [];
 
-    internal void AddDropItem(string name, string contentType, byte[] bytes)
+    internal void AddDropItem(string name, string contentType, int length, byte[] bytes)
     {
         _receivingItems?.Add(new StreamDataItem(
             name,
             string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType,
-            bytes.LongLength,
+            Math.Max(length, bytes.Length),
             _ => ValueTask.FromResult<Stream>(new MemoryStream(bytes, writable: false))));
     }
+
+    internal void AddDropItem(string name, string contentType, byte[] bytes) =>
+        AddDropItem(name, contentType, bytes.Length, bytes);
 
     [SuppressMessage(
         "Reliability",

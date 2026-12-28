@@ -15,6 +15,8 @@ toggles the LCD close-up, **P** cycles olive, Pocket and backlit palettes for
 monochrome games, and **Esc** exits. Hold the left mouse button on A, B,
 Start, Select or a D-pad arm. Drag across the D-pad to change directions.
 Right-drag to orbit and scroll to zoom.
+Drop a `.gb` or `.gbc` ROM onto the window to validate and hot-swap the seated
+cartridge; files larger than 8 MiB and unsupported mapper types are rejected.
 
 | Control | Keyboard | XInput |
 | --- | --- | --- |

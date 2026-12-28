@@ -38,10 +38,20 @@ public sealed class GameBoyCartridgeImporter(IDrawingSurfaceFactory factory)
     public Cartridge Import(byte[] rom)
     {
         ArgumentNullException.ThrowIfNull(rom);
+        if (rom.Length > 8 * 1024 * 1024)
+        {
+            throw new InvalidDataException("Cartridges larger than 8 MiB are not supported.");
+        }
         if (rom.Length < 0x150)
         {
             throw new InvalidDataException("Missing Game Boy cartridge header.");
         }
+
+        _ = rom[0x147] switch
+        {
+            0 or 8 or 9 or 1 or 2 or 3 or 0x11 or 0x12 or 0x13 or >= 0x19 and <= 0x1e => true,
+            _ => throw new NotSupportedException($"Unsupported cartridge type 0x{rom[0x147]:X2}.")
+        };
 
         int bytes = rom[0x148] switch
         {

@@ -86,6 +86,10 @@
     <Compile Remove="GeneratedGlazeFixture\**\*.cs" />
     <Compile Include="..\..\demos\Aibou.PocketDesk\Finishes.cs" Link="PocketDesk\Finishes.cs" />
     <Compile Include="..\..\demos\Aibou.PocketDesk\Hardware\CartPhysics.cs" Link="PocketDesk\CartPhysics.cs" />
+    <Compile Include="..\..\demos\Aibou.PocketDesk\Hardware\GameBoyCartridgeImporter.cs" Link="PocketDesk\GameBoyCartridgeImporter.cs" />
+    <Compile Include="..\..\demos\Aibou.PocketDesk\CartridgeDropTarget.cs" Link="PocketDesk\CartridgeDropTarget.cs" />
+    <Compile Include="..\..\demos\Aibou.PocketDesk\Parts.cs" Link="PocketDesk\Parts.cs" />
+    <Compile Include="..\..\demos\Aibou.PocketDesk\Mould.cs" Link="PocketDesk\Mould.cs" />
     <None Update="assets\generated-feature.asset" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\VectorLottieSubset.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\platform-accessibility-tree.json;Fixtures\platform-web-dom-tree.json" CopyToOutputDirectory="PreserveNewest" />

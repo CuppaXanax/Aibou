@@ -161,15 +161,27 @@ export function attachPlatformCanvas(canvas, callbacks) {
     };
     const effectName = (effect) => effect === 1 ? 'copy' : effect === 2 ? 'move' : effect === 3 ? 'link' : 'none';
     const effectValue = (effect) => effect === 'copy' ? 1 : effect === 'move' ? 2 : effect === 'link' ? 3 : 0;
+    const dragFiles = event => {
+        const files = Array.from(event.dataTransfer?.files ?? []);
+        return files.length > 0 ? files : Array.from(event.dataTransfer?.items ?? [])
+            .filter(item => item.kind === 'file')
+            .map(item => item.getAsFile())
+            .filter(file => file !== null);
+    };
+    const dragItemsJson = event => JSON.stringify(dragFiles(event).map(file => ({
+        name: file.name,
+        type: file.type || 'application/octet-stream',
+        size: file.size
+    })));
     canvas.addEventListener('dragenter', event => {
         event.preventDefault();
         const position = dragPosition(event);
-        event.dataTransfer.dropEffect = effectName(cachedInterop?.OnDragEnter(position.x, position.y) ?? 0);
+        event.dataTransfer.dropEffect = effectName(cachedInterop?.OnDragEnter(position.x, position.y, dragItemsJson(event)) ?? 0);
     }, options);
     canvas.addEventListener('dragover', event => {
         event.preventDefault();
         const position = dragPosition(event);
-        event.dataTransfer.dropEffect = effectName(cachedInterop?.OnDragOver(position.x, position.y) ?? 0);
+        event.dataTransfer.dropEffect = effectName(cachedInterop?.OnDragOver(position.x, position.y, dragItemsJson(event)) ?? 0);
     }, options);
     canvas.addEventListener('dragleave', event => {
         event.preventDefault();
@@ -178,15 +190,16 @@ export function attachPlatformCanvas(canvas, callbacks) {
     canvas.addEventListener('drop', event => {
         event.preventDefault();
         const position = dragPosition(event);
-        const files = Array.from(event.dataTransfer?.files ?? []);
+        const files = dragFiles(event);
         const effect = effectValue(event.dataTransfer?.dropEffect ?? 'none');
         resolveInterop().then(async interop => {
             if (!interop)
                 return;
             interop.OnDropStart();
             for (const file of files) {
-                const bytes = new Uint8Array(await file.arrayBuffer());
-                interop.OnDropFile(file.name, file.type || 'application/octet-stream', bytes);
+                const supported = /\.(gb|gbc)$/i.test(file.name) && file.size <= 8 * 1024 * 1024;
+                const bytes = supported ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array();
+                interop.OnDropFile(file.name, file.type || 'application/octet-stream', Math.min(file.size, 0x7fffffff), bytes);
             }
             interop.OnDropComplete(position.x, position.y, effect);
         }).catch(error => console.error('Aibou file drop failed.', error));

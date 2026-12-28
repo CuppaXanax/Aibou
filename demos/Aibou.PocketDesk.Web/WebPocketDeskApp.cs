@@ -22,6 +22,8 @@ public static partial class WebPocketDeskApp
     private static RendererSubsystem? _renderer;
     private static global::PocketDesk.PocketDesk? _desk;
     private static IPlatformSubsystem? _platform;
+    private static IDropTargetHost? _dropHost;
+    private static CartridgeDropTarget? _dropTarget;
     private static uint _width;
     private static uint _height;
 
@@ -67,6 +69,15 @@ public static partial class WebPocketDeskApp
         _host.Start();
         _renderer = _host.Services.GetRequiredService<RendererSubsystem>();
         _platform = _host.Services.GetRequiredService<IPlatformSubsystem>();
+        _dropHost = _platform.Window as IDropTargetHost;
+        _dropTarget = new CartridgeDropTarget(
+            _host.Services.GetRequiredService<GameBoyCartridgeImporter>(),
+            cartridge => _desk?.QueueCartridge(cartridge),
+            hovering => _desk?.SetDropHover(hovering));
+        if (_dropHost is not null)
+        {
+            _dropHost.DropTarget = _dropTarget;
+        }
         await _host.Services.GetRequiredService<WebPlatformSubsystem>()
             .InitializeBrowserAsync("./_content/Aibou.Platform.Web/aibou-platform.js");
     }
@@ -118,6 +129,25 @@ public static partial class WebPocketDeskApp
 
     [JSExport]
     public static Task<int> GetActiveCartridge() => Task.FromResult(_desk?.Active ?? -1);
+
+    [JSExport]
+    public static void Shutdown()
+    {
+        if (_dropHost is IDropTargetHost dropHost && dropHost.DropTarget == _dropTarget)
+        {
+            dropHost.DropTarget = null;
+        }
+        _dropTarget?.Dispose();
+        _desk?.Dispose();
+        _host?.Dispose();
+        _dropTarget = null;
+        _dropHost = null;
+        _desk = null;
+        _renderer = null;
+        _platform = null;
+        _host = null;
+        Cartridges.Clear();
+    }
 }
 
 internal sealed class CartridgeHttpContentProvider : IContentProvider

@@ -11,6 +11,8 @@ standard cross-origin isolation headers (`Cross-Origin-Opener-Policy: same-origi
 and `Cross-Origin-Embedder-Policy: require-corp`). The browser loads the default
 cartridges as loose HTTP assets. A third cartridge can be loaded from the same
 origin with `?cart=Cartridges/YourGame.gb` (or `.gbc`).
+Drop a `.gb` or `.gbc` ROM onto the canvas to validate and hot-swap the seated
+cartridge; files larger than 8 MiB and unsupported mapper types are rejected.
 
 The Web host shares PocketDesk's game and emulator sources, uses WebGPU and
 WebAudio, and selects the managed table-bounce implementation instead of Jolt.

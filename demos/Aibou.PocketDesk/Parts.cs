@@ -15,13 +15,45 @@ namespace PocketDesk;
 internal sealed class Assembly(RenderScene scene)
 {
     readonly List<(uint Id, Matrix4x4 Local)> pieces = [];
-    public void Add(uint id, Matrix4x4 local) => pieces.Add((id, local));
+    readonly HashSet<Paint> materials = [];
+    readonly List<SurfaceId> surfaces = [];
+    public void Add(uint id, Matrix4x4 local, Paint material)
+    {
+        pieces.Add((id, local));
+        materials.Add(material);
+    }
+    public void AddSurface(SurfaceId surface) => surfaces.Add(surface);
     public void Move(Matrix4x4 parent)
     {
         foreach (var (id, local) in pieces)
         {
             scene.UpdateTransform(id, local * parent);
         }
+    }
+
+    public void Dispose(Parts parts)
+        => Dispose(
+            id => scene.RemoveInstance(id),
+            parts.ReleaseMaterial,
+            parts.ReleaseSurface);
+
+    internal void Dispose(Action<uint> removeInstance, Action<Paint> releaseMaterial, Action<SurfaceId> releaseSurface)
+    {
+        foreach (var (id, _) in pieces)
+        {
+            removeInstance(id);
+        }
+        foreach (Paint material in materials)
+        {
+            releaseMaterial(material);
+        }
+        foreach (SurfaceId surface in surfaces)
+        {
+            releaseSurface(surface);
+        }
+        pieces.Clear();
+        materials.Clear();
+        surfaces.Clear();
     }
 }
 
@@ -35,6 +67,8 @@ internal sealed class Parts(RendererSubsystem renderer, ContentManager content, 
     public Matrix4x4 Local { get; set; } = Identity;
 
     public void Dispose() => gpu.Dispose();
+    public void ReleaseMaterial(Paint material) => renderer.Materials?.RemoveInstance(material);
+    public void ReleaseSurface(SurfaceId surface) => gpu.Release(surface);
     public void Refresh(PixelSurface surface) => gpu.Sync(surface);
 
     public Paint Finish(Vector3 color, float rough = .58f, float metal = 0, float glow = 0,
@@ -62,9 +96,11 @@ internal sealed class Parts(RendererSubsystem renderer, ContentManager content, 
 
     public Paint Sticker(byte[] rgba)
     {
-        var surface = new PixelSurface(new(++serial), "Cartridge label", 512, 512);
+        var id = new SurfaceId(++serial);
+        var surface = new PixelSurface(id, "Cartridge label", 512, 512);
         rgba.CopyTo(surface.WriteRgba8Pixels());
         surface.MarkDirty(new(0, 0, 512, 512));
+        Parent?.AddSurface(id);
         return Finish(Vector3.One, .49f, surface: surface);
     }
 
@@ -97,6 +133,6 @@ internal sealed class Parts(RendererSubsystem renderer, ContentManager content, 
 
         var world = CreateRotationY(yaw) * CreateTranslation(x, y, z) * Local;
         var id = Scene.AddInstance(mesh, paint, world);
-        Parent?.Add(id, world);
+        Parent?.Add(id, world, paint);
     }
 }
