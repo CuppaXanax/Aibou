@@ -1,0 +1,86 @@
+name: Jolt Native Matrix (From Source)
+
+# TODO: Restore push/pull_request path triggers on `src/plugins/Aibou.Plugin.Jolt/native/**`
+# and `scripts/build-aibou-jolt.ps1` when flipping this repository public
+# (public repositories get unlimited standard GitHub-hosted runner minutes).
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: jolt-native-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-native:
+    name: Build aibou_jolt (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            os: ubuntu-latest
+          - target: linux-arm64
+            os: ubuntu-latest
+          - target: browser-wasm
+            os: ubuntu-latest
+          - target: win-x64
+            os: windows-latest
+          - target: win-arm64
+            os: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Linux C++ & cross-compile toolchain
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ g++-aarch64-linux-gnu
+
+      - name: Setup .NET 11 & wasm-tools (Emscripten SDK)
+        if: matrix.target == 'browser-wasm'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Install wasm-tools workload
+        if: matrix.target == 'browser-wasm'
+        run: dotnet workload install wasm-tools
+
+      - name: Install Ninja on Windows
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Build aibou_jolt from jrouwe/JoltPhysics v5.3.0
+        shell: pwsh
+        run: |
+          $outDir = Join-Path $env:GITHUB_WORKSPACE "artifacts/jolt-native/${{ matrix.target }}"
+          ./scripts/build-aibou-jolt.ps1 -Target ${{ matrix.target }} -OutputPath $outDir
+          Get-ChildItem $outDir -File | Where-Object { $_.Extension -in @('.dll', '.so', '.a') } |
+            ForEach-Object {
+              $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              "$h  $($_.Name)"
+            } | Set-Content (Join-Path $outDir "SHA256SUMS.txt") -Encoding Ascii
+
+      - name: Upload native artifact (${{ matrix.target }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: aibou-jolt-${{ matrix.target }}
+          path: |
+            artifacts/jolt-native/${{ matrix.target }}/*.dll
+            artifacts/jolt-native/${{ matrix.target }}/*.so
+            artifacts/jolt-native/${{ matrix.target }}/*.a
+            artifacts/jolt-native/${{ matrix.target }}/SHA256SUMS.txt
+          if-no-files-found: error
