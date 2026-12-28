@@ -115,9 +115,12 @@ namespace Aibou.Shaders.Generator
                     return;
                 }
                 CSharpEmitter.ValidateUniqueStableIds(spc, all);
-                string registryName = input.Right == "Aibou.Rendering.Sprites"
-                    ? "SpriteGeneratedShaderRegistry"
-                    : "GeneratedShaderRegistry";
+                string registryName = input.Right switch
+                {
+                    "Aibou.Rendering.Sprites" => "SpriteGeneratedShaderRegistry",
+                    "Aibou.Rendering.VirtualGeometry" => "VirtualGeometryGeneratedShaderRegistry",
+                    _ => "GeneratedShaderRegistry"
+                };
                 spc.AddSource("Aibou.Shaders.Generated.GeneratedShaderRegistry.g.cs",
                     CSharpEmitter.EmitRegistry(all, input.Left.HasProvider, registryName));
             });

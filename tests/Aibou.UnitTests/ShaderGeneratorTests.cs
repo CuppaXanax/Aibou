@@ -622,7 +622,7 @@ public sealed class ShaderGeneratorTests
             RHIShaderTarget.Hlsl6_6).BuiltInRequests.Single(request => request.Name == "AibouSpriteVS").Source);
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/PostProcess.hlsl", out _));
 
-        Assert.True(GeneratedShaderRegistry.TryGetModule("AibouVisBuffer", out GeneratedShaderModule? vis));
+        Assert.True(VirtualGeometryGeneratedShaderRegistry.TryGetModule("AibouVisBuffer", out GeneratedShaderModule? vis));
         Assert.Equal(ShaderTargets.Hlsl, vis!.Targets);
         Assert.False(vis.TryGetArtifact(ShaderLanguage.Wgsl, out GeneratedShaderArtifact? missing));
         Assert.Null(missing);
@@ -1117,7 +1117,12 @@ public sealed class ShaderGeneratorTests
         // Validate built-in and optional post-process WGSL with naga.
         foreach (string modName in new[] { "AibouIntegerUpscale", "AibouSprite", "AibouSpriteUInt", "AibouPost", "EdgeOutline", "AibouBloom", "AibouRetroPost", "AibouFxaa" })
         {
-            Assert.True(Aibou.Shaders.Generated.GeneratedShaderRegistry.TryGetModule(modName, out GeneratedShaderModule? mod));
+            bool spriteModule = modName is "AibouSprite" or "AibouSpriteUInt";
+            GeneratedShaderModule? mod;
+            bool found = spriteModule
+                ? SpriteGeneratedShaderRegistry.TryGetModule(modName, out mod)
+                : GeneratedShaderRegistry.TryGetModule(modName, out mod);
+            Assert.True(found);
             Assert.True(mod!.TryGetArtifact(ShaderLanguage.Wgsl, out GeneratedShaderArtifact? artifact));
             string modFile = Path.Combine(workDir, $"{modName}.wgsl");
             File.WriteAllText(modFile, artifact.Source);
@@ -1201,7 +1206,7 @@ public sealed class ShaderGeneratorTests
         Assert.Contains("new global::Aibou.Shaders.ShaderBindingEntry(2u, 0u, (global::Aibou.Shaders.ShaderBindingKind)1, (global::Aibou.Shaders.ShaderBindingSampleType)0, (global::Aibou.Shaders.ShaderBindingVisibility)3, (global::Aibou.Shaders.ShaderBindingSamplerType)0, false)", generatedGraphics);
 
         // Verify built-in shaders emit exact WebGPU runtime bind-group metadata (HasDynamicOffset, NonFiltering, UnfilterableFloat).
-        Assert.True(Aibou.Shaders.Generated.GeneratedShaderRegistry.TryGetModule("AibouSprite", out GeneratedShaderModule? spriteMod));
+        Assert.True(SpriteGeneratedShaderRegistry.TryGetModule("AibouSprite", out GeneratedShaderModule? spriteMod));
         Assert.Contains(spriteMod!.GetArtifact(ShaderLanguage.Wgsl)!.Bindings!, b => b.Group == 0 && b.Binding == 0 && b.Kind == ShaderBindingKind.UniformBuffer && b.HasDynamicOffset);
         Assert.Contains(spriteMod.GetArtifact(ShaderLanguage.Wgsl)!.Bindings!, b => b.Group == 1 && b.Binding == 1 && b.Kind == ShaderBindingKind.Sampler && b.SamplerType == ShaderBindingSamplerType.Filtering);
         Assert.Contains(spriteMod.GetArtifact(ShaderLanguage.Wgsl)!.Bindings!, b => b.Group == 1 && b.Binding == 2 && b.Kind == ShaderBindingKind.Sampler && b.SamplerType == ShaderBindingSamplerType.NonFiltering);

@@ -63,6 +63,7 @@ public sealed class VirtualGeometrySceneE2ETests
                 o.EnableFxaa = false;
                 o.EnableTemporalJitter = false;
                 o.EnableDepthPrePass = true;
+                o.AddVirtualGeometry();
             })
             .Build();
 
@@ -123,10 +124,10 @@ public sealed class VirtualGeometrySceneE2ETests
             Matrix4x4.CreateScale(0.42f) * Matrix4x4.CreateTranslation(0.72f, 0f, 0.2f));
 
         host.RunFrames(1);
-        Assert.True(renderer.VirtualGeometryUploadedBytesLastFrame > 0,
+        Assert.True(renderer.Draws.VirtualGeometryUploadedBytesLastFrame > 0,
             "Cold virtual geometry pages should upload into the bounded resident buffers.");
         host.RunFrames(3);
-        Assert.Equal(0, renderer.VirtualGeometryUploadedBytesLastFrame);
+        Assert.Equal(0, renderer.Draws.VirtualGeometryUploadedBytesLastFrame);
         device.WaitIdle();
         byte[] beforeMove = new byte[size * size * 4];
         Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), beforeMove, out _, out _));
@@ -155,7 +156,7 @@ public sealed class VirtualGeometrySceneE2ETests
         host.RunFrames(1);
         Assert.True(pool.TotalPagesLoaded - pagesLoadedBeforePressure == 1,
             "Multiple shadow, depth, color, and view passes must share one per-pool page-admission budget per frame.");
-        Assert.True(renderer.VirtualGeometryUploadedBytesLastFrame > 0,
+        Assert.True(renderer.Draws.VirtualGeometryUploadedBytesLastFrame > 0,
             "Newly admitted pages must invalidate their GPU slot cache and upload.");
         pool.MaxLoadsPerFrame = 64;
         host.RunFrames(7);
@@ -171,11 +172,11 @@ public sealed class VirtualGeometrySceneE2ETests
         renderer.Scene.ViewCount = 0;
         pool.MaxLoadsPerFrame = 0;
         host.RunFrames(3);
-        Assert.Equal(0, renderer.VirtualGeometryUploadedBytesLastFrame);
+        Assert.Equal(0, renderer.Draws.VirtualGeometryUploadedBytesLastFrame);
 
         renderer.Scene.Camera.Position = new Vector3(0.1f, 0f, 3.1f);
         host.RunFrames(1);
-        Assert.True(renderer.VirtualGeometryUploadedBytesLastFrame == 0,
+        Assert.True(renderer.Draws.VirtualGeometryUploadedBytesLastFrame == 0,
             "A warm camera transform should not cause page-buffer re-uploads.");
 
         Assert.True(renderer.Scene.UpdateVirtualGeometryTransform(
@@ -205,7 +206,7 @@ public sealed class VirtualGeometrySceneE2ETests
         uint replacement = renderer.Scene.AddVirtualGeometryInstance(
             dag, pool, red, Matrix4x4.CreateTranslation(-0.72f, 0f, 0f));
         host.RunFrames(1);
-        Assert.True(renderer.VirtualGeometryUploadedBytesLastFrame > 0,
+        Assert.True(renderer.Draws.VirtualGeometryUploadedBytesLastFrame > 0,
             "Re-adding after the deferred pool cleanup must rebuild the resident page cache.");
         Assert.True(renderer.Scene.RemoveVirtualGeometryInstance(replacement));
 
@@ -261,6 +262,7 @@ public sealed class VirtualGeometrySceneE2ETests
                 o.EnableFxaa = false;
                 o.EnableTemporalJitter = false;
                 o.EnableDepthPrePass = true;
+                o.AddVirtualGeometry();
             })
             .Build();
 
@@ -326,10 +328,10 @@ public sealed class VirtualGeometrySceneE2ETests
             dag, pool, cyan, Matrix4x4.Identity, deformation: handleB);
 
         host.RunFrames(1);
-        Assert.True(renderer.VirtualGeometryUploadedBytesLastFrame > 0,
+        Assert.True(renderer.Draws.VirtualGeometryUploadedBytesLastFrame > 0,
             "Cold deformable virtual geometry pages should upload into bounded resident buffers.");
         host.RunFrames(3);
-        Assert.Equal(0, renderer.VirtualGeometryUploadedBytesLastFrame);
+        Assert.Equal(0, renderer.Draws.VirtualGeometryUploadedBytesLastFrame);
         Assert.True(renderer.ShadowDrawsLastFrame > 0,
             "Deforming virtual geometry must participate in scene shadow cascades.");
 
@@ -354,13 +356,13 @@ public sealed class VirtualGeometrySceneE2ETests
         Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), extraPose, out _, out _));
         float extraX = MeanPixelX(extraPose, size, static (r, g, b) => r > 120 && r > b * 2);
         Assert.True(extraX > orangeCentroidX0 + 2f, $"Fifth influence did not move the mesh: {orangeCentroidX0} -> {extraX}.");
-        Assert.Equal(0, renderer.VirtualGeometryUploadedBytesLastFrame);
+        Assert.Equal(0, renderer.Draws.VirtualGeometryUploadedBytesLastFrame);
 
         // Pose 1: advance skeletal pose (preserving previous pose for motion history) with warm paging.
         provider.SetPose(handleA, xOffset: 0.15f, yShear: 0.35f, morphStretch: 0f, resetHistory: false);
         provider.SetPose(handleB, xOffset: 1.05f, yShear: -0.25f, morphStretch: 0f, resetHistory: false);
         host.RunFrames(1);
-        Assert.Equal(0, renderer.VirtualGeometryUploadedBytesLastFrame);
+        Assert.Equal(0, renderer.Draws.VirtualGeometryUploadedBytesLastFrame);
         device.WaitIdle();
         byte[] pose1 = new byte[size * size * 4];
         Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), pose1, out _, out _));
@@ -372,7 +374,7 @@ public sealed class VirtualGeometrySceneE2ETests
         // Pose 2: drive morph target strongly (vertical + horizontal expansion) while keeping paging warm.
         provider.SetPose(handleA, xOffset: 0.15f, yShear: 0.35f, morphStretch: 1.0f, resetHistory: false);
         host.RunFrames(1);
-        Assert.Equal(0, renderer.VirtualGeometryUploadedBytesLastFrame);
+        Assert.Equal(0, renderer.Draws.VirtualGeometryUploadedBytesLastFrame);
         device.WaitIdle();
         byte[] pose2 = new byte[size * size * 4];
         Assert.True(device.TryReadbackTexture2D(device.GetBackBufferTexture(), pose2, out _, out _));

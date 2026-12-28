@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Aibou.Content.VirtualGeometry;
 using Aibou.Rendering.RenderGraph;
+using Aibou.Rendering.Passes;
 using Aibou.Rendering.Shaders;
 using Aibou.RHI;
 
@@ -10,7 +11,7 @@ namespace Aibou.Rendering.VirtualGeometry;
 /// <summary>
 /// Implements a GPU-driven virtualized geometry pass executing per-cluster DAG LOD-cut selection, compute software rasterization into a packed atomic Visibility Buffer, and fullscreen cluster-shaded resolve.
 /// </summary>
-public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
+public sealed class VirtualizedGeometryPass : IRenderPass, IOutputFormatListener, IDisposable
 {
     private readonly uint _width;
     private readonly uint _height;
@@ -24,6 +25,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     private RHIPipelineHandle _resolvePso;
 
     private const int FrameSlots = 3;
+    private const int BarrierCapacity = 2;
     private RHIBufferHandle _clusterBuf;
     private RHIBufferHandle _vertexPosBuf;
     private RHIBufferHandle _vertexNormBuf;
@@ -43,7 +45,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
 
     private readonly RHITextureHandle[] _rtScratch = new RHITextureHandle[1];
     private readonly RHIResourceBarrier[] _barriers1 = new RHIResourceBarrier[1];
-    private readonly RHIResourceBarrier[] _barriers2 = new RHIResourceBarrier[2];
+    private readonly RHIResourceBarrier[] _barriers2 = new RHIResourceBarrier[BarrierCapacity];
 
     /// <summary>Gets the pass name used in render-graph diagnostics and GPU timing scopes.</summary>
     public string Name => "VirtualizedGeometryVisBufferPass";
@@ -163,13 +165,13 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
             _cbs[i] = device.CreateBuffer(new RHIBufferDesc(256, RHIBufferUsage.Constant, RHIHeapType.Upload));
         }
 
-        var clearCs = compiler.Compile(new ShaderCompileRequest("ClearVisCS", VisBufferShader.Hlsl, "ClearVisCS", ShaderStage.Compute, TargetProfile: "6_6"));
-        var cullCs = compiler.Compile(new ShaderCompileRequest("DagCullCS", DagCullShader.Hlsl, "DagCullCS", ShaderStage.Compute, TargetProfile: "6_6"));
-        var rasterCs = compiler.Compile(new ShaderCompileRequest("DagSwRasterCS", VisBufferShader.Hlsl, "DagSwRasterCS", ShaderStage.Compute, TargetProfile: "6_6"));
-        var hwVs = compiler.Compile(new ShaderCompileRequest("HwVisVS", VisBufferShader.Hlsl, "HwVisVS", ShaderStage.Vertex, TargetProfile: "6_6"));
-        var hwPs = compiler.Compile(new ShaderCompileRequest("HwVisPS", VisBufferShader.Hlsl, "HwVisPS", ShaderStage.Pixel, TargetProfile: "6_6"));
-        var resVs = compiler.Compile(new ShaderCompileRequest("VisResolveVS", VisBufferShader.Hlsl, "ResolveVS", ShaderStage.Vertex, TargetProfile: "6_6"));
-        var resPs = compiler.Compile(new ShaderCompileRequest("VisResolvePS", VisBufferShader.Hlsl, "ResolvePS", ShaderStage.Pixel, TargetProfile: "6_6"));
+        var clearCs = VisBufferShader.Module.CompileShader(device, compiler, VisBufferShader.Entries.ClearVisCS);
+        var cullCs = DagCullShader.Module.CompileShader(device, compiler, DagCullShader.Entries.DagCullCS);
+        var rasterCs = VisBufferShader.Module.CompileShader(device, compiler, VisBufferShader.Entries.DagSwRasterCS);
+        var hwVs = VisBufferShader.Module.CompileShader(device, compiler, VisBufferShader.Entries.HwVisVS);
+        var hwPs = VisBufferShader.Module.CompileShader(device, compiler, VisBufferShader.Entries.HwVisPS);
+        var resVs = VisBufferShader.Module.CompileShader(device, compiler, VisBufferShader.Entries.ResolveVS);
+        var resPs = VisBufferShader.Module.CompileShader(device, compiler, VisBufferShader.Entries.ResolvePS);
 
         _clearPso = device.CreateComputePipeline(new RHIComputePipelineDesc { ComputeShaderBytecode = clearCs.Bytecode });
         _cullPso = device.CreateComputePipeline(new RHIComputePipelineDesc { ComputeShaderBytecode = cullCs.Bytecode });
@@ -208,6 +210,8 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IDisposable
     }
 
     internal void RebuildOutputPipeline() => _paged?.RebuildOutputPipeline();
+
+    void IOutputFormatListener.InvalidateOutputPipelines(RHIFormat previousFormat) => RebuildOutputPipeline();
 
     /// <summary>Runs this system for its scheduled world phase.</summary>
     public void Execute(RenderGraphContext context)

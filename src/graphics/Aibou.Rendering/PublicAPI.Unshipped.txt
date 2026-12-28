@@ -549,7 +549,6 @@ Aibou.Rendering.RendererSubsystem.ShadowDrawsLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.SkinCacheMeshesLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.SkinCacheCapacityFallbacksLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.SkinCacheVerticesLastFrame.get -> uint
-Aibou.Rendering.RendererSubsystem.VirtualGeometryUploadedBytesLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.GpuSceneHiZDispatchesLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.GpuSceneIndirectDrawsLastFrame.get -> int
 Aibou.Rendering.RendererSubsystem.GpuSceneVisibleObjectsLastFrame.get -> int
@@ -1032,17 +1031,8 @@ Aibou.Rendering.TonemapMode.None = 3 -> Aibou.Rendering.TonemapMode
 Aibou.Rendering.TonemapMode.NprGraphic = 2 -> Aibou.Rendering.TonemapMode
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.DesiredLod.get -> int
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.MeshOrigin.get -> Aibou.Core.Math.WorldOrigin
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.MeshOrigin.set -> void
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.SelectedLod.get -> int
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.SelectedErrorPixels.get -> float
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.SubmittedTriangles.get -> int
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.GeometryBufferBytes.get -> long
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.UploadedBytesLastFrame.get -> int
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.TextureCache.get -> Aibou.Rendering.VirtualGeometry.VirtualTextureResidency?
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.TextureCache.set -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.ShadowCache.get -> Aibou.Rendering.VirtualGeometry.VirtualShadowCache?
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.ShadowCache.set -> void
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.GpuPageFlags.get -> System.ReadOnlySpan<uint>
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.IsDirty.get -> bool
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.MarkUploaded() -> void
@@ -1059,46 +1049,6 @@ Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.TotalPagesEvicted.get ->
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.TotalPagesLoaded.get -> long
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.UpdateStreaming(System.Numerics.Vector3 cameraPosition, float errorThresholdPixels, float projScaleY) -> void
 Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool.VirtualGeometryPagePool(Aibou.Content.VirtualGeometry.VirtualGeometryMesh! mesh, Aibou.Content.VirtualGeometry.VirtualGeometryPageTable! pageTable, int maxResidentPages) -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.BaseColor.get -> System.Numerics.Vector4
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.BaseColor.set -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.DebugClusterColors.get -> bool
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.DebugClusterColors.set -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Dispose() -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.ErrorThreshold.get -> float
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.ErrorThreshold.set -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Execute(Aibou.Rendering.RenderGraph.RenderGraphContext! context) -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.HwRasterThresholdPx.get -> float
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.HwRasterThresholdPx.set -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Initialize(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, Aibou.Content.VirtualGeometry.VirtualGeometryMesh! dagMesh, int maxResidentPages = 0) -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Initialize(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, Aibou.Content.VirtualGeometry.VirtualGeometryMesh! dagMesh, int maxResidentPages, Aibou.Rendering.Shaders.ShaderAsset? materialShader) -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Name.get -> string!
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.PagePool.get -> Aibou.Rendering.VirtualGeometry.VirtualGeometryPagePool?
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Setup(Aibou.Rendering.RenderGraph.RenderGraphBuilder! builder) -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.VirtualizedGeometryPass(uint width, uint height) -> void
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.VisualizationMode.get -> uint
-Aibou.Rendering.VirtualGeometry.VirtualizedGeometryPass.VisualizationMode.set -> void
-Aibou.Rendering.VirtualGeometry.VisBufferConstants
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.CameraPos -> System.Numerics.Vector4
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.ClusterCount -> uint
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.ClustersBindlessIdx -> uint
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.DebugMode -> uint
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.ErrorThresholdPixels -> float
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.FrustumScaleX -> float
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.FrustumScaleY -> float
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.HwRasterThresholdPx -> float
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.IndicesBindlessIdx -> uint
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.PageFlagsBindlessIdx -> uint
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.ProjScaleY -> float
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.UsePageStreaming -> uint
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.VertexNormalsBindlessIdx -> uint
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.VertexPositionsBindlessIdx -> uint
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.ViewportHeight -> uint
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.ViewportWidth -> uint
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.ViewProj -> System.Numerics.Matrix4x4
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.VisBufferConstants() -> void
-Aibou.Rendering.VirtualGeometry.VisBufferConstants.VisibleClustersBindlessIdx -> uint
 Aibou.RHI.Shaders.Graph.BuiltInShaderGraphs
 const Aibou.Rendering.Lighting.IrradianceVolumeLayout.MaxDimX = 32 -> int
 const Aibou.Rendering.Lighting.IrradianceVolumeLayout.MaxDimY = 16 -> int
@@ -1455,6 +1405,8 @@ static Aibou.Rendering.SplitScreenLayouts.ForPlayerCount(int count, bool preferV
 static Aibou.Rendering.SplitScreenLayouts.GetViewCount(Aibou.Rendering.SplitScreenLayout layout) -> int
 static Aibou.Rendering.SplitScreenLayouts.GetViewport(Aibou.Rendering.SplitScreenLayout layout, int index) -> System.Drawing.RectangleF
 Aibou.Rendering.RenderGraph.RenderPassScope
+Aibou.Rendering.Passes.IOutputFormatListener
+Aibou.Rendering.Passes.IOutputFormatListener.InvalidateOutputPipelines(Aibou.RHI.RHIFormat previousFormat) -> void
 Aibou.Rendering.RenderGraph.RenderPassScope.AfterViews = 2 -> Aibou.Rendering.RenderGraph.RenderPassScope
 Aibou.Rendering.RenderGraph.RenderPassScope.BeforeViews = 1 -> Aibou.Rendering.RenderGraph.RenderPassScope
 Aibou.Rendering.RenderGraph.RenderPassScope.PerView = 0 -> Aibou.Rendering.RenderGraph.RenderPassScope

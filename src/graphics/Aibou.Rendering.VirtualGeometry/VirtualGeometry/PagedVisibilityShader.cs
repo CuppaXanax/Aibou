@@ -1,3 +1,4 @@
+#pragma warning disable AIBOU084 // Fixed shader bindings form the contract between this built-in visibility pass and its root constants.
 using Aibou.Shaders;
 using Aibou.Shaders.Contracts;
 using static Aibou.Shaders.ShaderMath;

@@ -18,7 +18,6 @@ using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rendering.VirtualGeometry;
 using Aibou.RHI;
 using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders;
@@ -102,8 +101,6 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public int SkinCacheMeshesLastFrame => SkinCache?.CachedMeshCountLastFrame ?? 0;
     /// <summary>Gets the total number of pre-skinned vertices written to the GPU compute skin cache during the most recent frame.</summary>
     public uint SkinCacheVerticesLastFrame => SkinCache?.CachedVertexCountLastFrame ?? 0;
-    /// <summary>Gets the virtual-geometry page bytes uploaded during the most recent frame.</summary>
-    public int VirtualGeometryUploadedBytesLastFrame => _resources.Draws?.VirtualGeometryUploadedBytesLastFrame ?? 0;
     /// <summary>Gets the Hi-Z reduction dispatches recorded for ordinary scene visibility during the most recent frame.</summary>
     public int GpuSceneHiZDispatchesLastFrame => _resources.Draws?.GpuHiZDispatchesLastFrame ?? 0;
     /// <summary>Gets ordinary scene indexed indirect draws recorded after GPU visibility during the most recent frame.</summary>
@@ -154,6 +151,15 @@ public sealed class RendererSubsystem : IEngineSubsystem
     {
         feature = GetFeature<T>();
         return feature is not null;
+    }
+
+    internal void PrepareFeatureFrameData(RenderScene scene, ulong frameIndex)
+    {
+        if (!ReferenceEquals(scene, Scene))
+        {
+            throw new ArgumentException("The frame scene must belong to this renderer.", nameof(scene));
+        }
+        _resources.Draws?.PrepareFeatureFrameData(scene, frameIndex);
     }
     /// <summary>Gets the real device capabilities intersected with any configured emulation limits.</summary>
     public RHIDeviceCapabilities EffectiveCapabilities => _effectiveCapabilities;
@@ -698,9 +704,6 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     case IOutputFormatListener overlay:
                         overlay.InvalidateOutputPipelines(previousFormat);
                         break;
-                    case VirtualizedGeometryPass virtualizedGeometry:
-                        virtualizedGeometry.RebuildOutputPipeline();
-                        break;
                 }
             }
             InitializeBuiltInPass(pass);
@@ -1003,7 +1006,6 @@ public sealed class RendererSubsystem : IEngineSubsystem
             _resources.Draws!.UploadClusterLightingBuffers();
             _resources.Draws.UploadLightingConstants();
             _resources.Draws.PrepareFrameObjects(Scene);
-            _resources.Draws.PrepareVirtualGeometryFrame(Scene, context.FrameIndex);
         }
         var cmd = _device.AcquireCommandList(RHIQueueType.Graphics);
 

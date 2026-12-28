@@ -10,7 +10,7 @@ namespace Aibou.Rendering.Passes;
 /// Renders sprites queued in a <see cref="SpriteBatch"/> onto the swap-chain back buffer (or a custom virtual-resolution
 /// <see cref="RenderGraph"/> target) at stage <c>Overlay - 50</c> by default, allowing the UI overlay to composite HUD elements on top.
 /// </summary>
-public sealed class SpriteBatchPass : IRenderPass, IDisposable
+public sealed class SpriteBatchPass : IRenderPass, IOutputFormatListener, IDisposable
 {
     RenderPassScope IRenderPass.Scope => RenderPassScope.PerView;
 
@@ -87,7 +87,7 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
         _batcher = new QuadBatcher(device, resolvedCompiler, spriteBatch.MaxSprites);
     }
 
-    internal void InvalidateOutputPipelines(RHIFormat previousFormat) =>
+    void IOutputFormatListener.InvalidateOutputPipelines(RHIFormat previousFormat) =>
         _batcher.InvalidatePipelinesForFormat(previousFormat);
 
     /// <inheritdoc />

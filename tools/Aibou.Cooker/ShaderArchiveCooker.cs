@@ -70,6 +70,7 @@ internal sealed class ShaderCookRendererOptions
     public bool EnableRayQueries { get; set; }
     public bool EnablePathTracing { get; set; }
     public bool EnableSprites { get; set; }
+    public bool EnableVirtualGeometry { get; set; }
     public bool EnableDynamicLighting { get; set; }
     public bool EnableAtmosphere { get; set; }
     public bool EnableSsr { get; set; }
@@ -126,6 +127,10 @@ internal sealed class ShaderCookRendererOptions
         if (EnableSprites)
         {
             options.AddSprites();
+        }
+        if (EnableVirtualGeometry)
+        {
+            options.AddVirtualGeometry();
         }
         options.Validate();
         return options;

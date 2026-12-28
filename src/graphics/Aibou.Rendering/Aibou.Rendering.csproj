@@ -15,6 +15,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Aibou.UI" />
     <InternalsVisibleTo Include="Aibou.Rendering.Outdoors" />
+    <InternalsVisibleTo Include="Aibou.Rendering.VirtualGeometry" />
     <InternalsVisibleTo Include="Aibou.UnitTests" />
     <InternalsVisibleTo Include="Aibou.IntegrationTests" />
     <InternalsVisibleTo Include="Aibou.Shaders.Cooker" />

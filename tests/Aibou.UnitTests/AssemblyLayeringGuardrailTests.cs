@@ -62,6 +62,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.RHI.WebGpu"] = ["Aibou.Core", "Aibou.RHI"],
         ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Platform", "Aibou.RHI", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
         ["Aibou.Rendering.Sprites"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.RHI", "Aibou.Shaders", "Aibou.Shaders.Generator"],
+        ["Aibou.Rendering.VirtualGeometry"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.RHI", "Aibou.Shaders", "Aibou.Shaders.Generator"],
         ["Aibou.Rendering.Outdoors"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rendering"],
         ["Aibou.Drawing"] = ["Aibou.Core"],
         ["Aibou.Drawing.Fonts"] = ["Aibou.Content", "Aibou.Drawing"],
@@ -230,7 +231,7 @@ public sealed class AssemblyLayeringGuardrailTests
 
             string[] forbidden = project switch
             {
-                "Aibou.Rendering" or "Aibou.Rendering.Outdoors" or "Aibou.Rendering.Sprites" => forbiddenCategoriesForRendering,
+                "Aibou.Rendering" or "Aibou.Rendering.Outdoors" or "Aibou.Rendering.Sprites" or "Aibou.Rendering.VirtualGeometry" => forbiddenCategoriesForRendering,
                 "Aibou.VFX" => forbiddenCategoriesForVFX,
                 "Aibou.Drawing.Gpu" or "Aibou.Drawing.Software" => forbiddenCategoriesForDrawingSurfaceAdapters,
                 _ => forbiddenCategoriesForCoreAndGraphics,

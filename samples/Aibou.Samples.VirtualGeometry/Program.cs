@@ -38,6 +38,7 @@ internal static class Program
                 options.Height = Height;
                 options.EnableSky = false;
                 options.EnableTemporalJitter = false;
+                options.AddVirtualGeometry();
             })
             .Build();
 
@@ -87,7 +88,7 @@ internal static class Program
         Console.WriteLine(
             $"Virtual geometry scene: backend={device.BackendName}, clusters={mesh.Clusters.Length}, " +
             $"residentPages={pagePool.ResidentPageCount}/{pagePool.MaxResidentPages}, " +
-            $"loaded={pagePool.TotalPagesLoaded}, uploadedBytesLastFrame={renderer.VirtualGeometryUploadedBytesLastFrame}");
+            $"loaded={pagePool.TotalPagesLoaded}");
         return 0;
     }
 

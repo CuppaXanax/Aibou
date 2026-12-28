@@ -128,7 +128,7 @@ internal sealed class SceneDrawDispatcher : ISceneDrawList, IDisposable
     internal void UploadClusterLightingBuffers() => _frameUploader.UploadClusterLightingBuffers();
     internal void UploadLightingConstants() => _frameUploader.UploadLightingConstants();
     internal void PrepareFrameObjects(RenderScene scene) => _frameUploader.PrepareFrameObjects(scene);
-    internal void PrepareVirtualGeometryFrame(RenderScene scene, ulong frameIndex) =>
+    internal void PrepareFeatureFrameData(RenderScene scene, ulong frameIndex) =>
         _virtualGeometry.BeginFrame(scene, frameIndex);
 
     internal bool HasTransparentDrawsInScene(RenderScene scene) => _geometry.HasTransparentDrawsInScene(scene);

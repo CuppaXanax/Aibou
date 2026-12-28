@@ -120,6 +120,21 @@ public sealed class ContentCookerTests : IDisposable
     }
 
     [Fact]
+    public void ShaderArchiveCooker_VirtualGeometryFeatureAddsItsShaderRequests()
+    {
+        ShaderCookConfiguration configuration = ShaderArchiveCooker.ParseConfiguration(
+            """{"renderer":{"enableVirtualGeometry":true}}"""u8.ToArray());
+        var requirements = Aibou.Rendering.RendererShaderRequirements.Create(
+            configuration.Renderer.ToRendererOptions(),
+            new Aibou.Rendering.RendererShaderTier("desktop"),
+            Aibou.RHI.RHIShaderTarget.Hlsl6_6);
+
+        Assert.Contains(requirements.BuiltInRequests, request => request.EntryPoint == "ClearVisCS");
+        Assert.Contains(requirements.BuiltInRequests, request => request.EntryPoint == "DagCullCS");
+        Assert.Contains(requirements.BuiltInRequests, request => request.Name == "PagedVisibilityShadePS");
+    }
+
+    [Fact]
     public async Task ShaderArchiveCooker_SmaaProfileCompilesAllMorphologicalStagesIntoArchive()
     {
         string sourcePath = Path.Combine(Source, "Smaa.aiboushaders");
