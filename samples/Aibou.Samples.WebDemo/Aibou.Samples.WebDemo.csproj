@@ -6,7 +6,6 @@
     <WasmEnableSIMD>true</WasmEnableSIMD>
     <WasmEnableThreads>true</WasmEnableThreads>
     <WasmAllowUndefinedSymbols Condition="'$(IsPublishing)' != 'true'">true</WasmAllowUndefinedSymbols>
-    <!-- Keep this development sample buildable until its threaded Jolt WASM libraries are available for AOT validation. -->
     <RunAOTCompilation>false</RunAOTCompilation>
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
   </PropertyGroup>
@@ -29,38 +28,6 @@
     <ProjectReference Include="..\..\src\audio\Aibou.Audio\Aibou.Audio.csproj" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio.WebAudio\Aibou.Audio.WebAudio.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Jolt\Aibou.Plugin.Jolt.csproj" />
-  </ItemGroup>
-
-  <PropertyGroup>
-    <JoltCWasmLibDir Condition="'$(WasmEnableThreads)' == 'true'">$(MSBuildThisFileDirectory)..\..\external\joltc\build-wasm-mt\lib</JoltCWasmLibDir>
-    <JoltCWasmLibDir Condition="'$(WasmEnableThreads)' != 'true'">$(MSBuildThisFileDirectory)..\..\external\joltc\build-wasm\lib</JoltCWasmLibDir>
-    <JoltCWasmThreadFlag Condition="'$(WasmEnableThreads)' == 'true'">-EnableThreads</JoltCWasmThreadFlag>
-  </PropertyGroup>
-
-  <Target Name="EnsureJoltCWasm" BeforeTargets="BeforeBuild" Condition="!Exists('$(JoltCWasmLibDir)\joltc.a') or !Exists('$(JoltCWasmLibDir)\libJolt.a')">
-    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\scripts\build-joltc-wasm.ps1&quot; $(JoltCWasmThreadFlag)" />
-  </Target>
-
-  <!-- Workaround for JoltPhysicsSharp 2.30.0 declaring both void and nint P/Invoke overloads of JPH_ContactListener_SetProcs -->
-  <Target Name="FixJoltPinvokeTable"
-          AfterTargets="_GenerateManagedToNative"
-          BeforeTargets="_WasmCompileNativeSourceFiles"
-          Condition="Exists('$(_WasmIntermediateOutputPath)pinvoke-table.h')">
-    <ReadLinesFromFile File="$(_WasmIntermediateOutputPath)pinvoke-table.h">
-      <Output TaskParameter="Lines" ItemName="_JoltPinvokeTableLine" />
-    </ReadLinesFromFile>
-    <ItemGroup>
-      <_JoltPinvokeTableFilteredLine Include="@(_JoltPinvokeTableLine)"
-                                     Condition="'%(_JoltPinvokeTableLine.Identity)' != 'void * JPH_ContactListener_SetProcs (void *);'" />
-    </ItemGroup>
-    <WriteLinesToFile File="$(_WasmIntermediateOutputPath)pinvoke-table.h"
-                      Lines="@(_JoltPinvokeTableFilteredLine)"
-                      Overwrite="true" />
-  </Target>
-
-  <ItemGroup>
-    <NativeFileReference Include="$(JoltCWasmLibDir)\joltc.a" />
-    <NativeFileReference Include="$(JoltCWasmLibDir)\libJolt.a" />
   </ItemGroup>
 
   <ItemGroup>

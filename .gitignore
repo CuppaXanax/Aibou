@@ -20,3 +20,5 @@ TestResults/
 # External native source dependencies & built WASM static archives (built via scripts/)
 external/
 **/native/browser-wasm/*.a
+src/plugins/Aibou.Plugin.Jolt/native/build*/
+src/plugins/Aibou.Plugin.Jolt/native/win-*/

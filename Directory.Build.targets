@@ -5,6 +5,11 @@
     <_AibouFreeTypeProjectArchive Include="@(_AibouFreeTypeProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\browser-wasm\native\browser-wasm\libpng.a')" />
     <_AibouFreeTypeProjectArchive Include="@(_AibouFreeTypeProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\browser-wasm\native\browser-wasm\libz.a')" />
     <NativeFileReference Include="@(_AibouFreeTypeProjectArchive)" />
+
+    <_AibouJoltProjectReference Include="@(ProjectReference->WithMetadataValue('Filename', 'Aibou.Plugin.Jolt'))" />
+    <_AibouJoltProjectArchive Include="@(_AibouJoltProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\native\browser-wasm\libaibou_jolt.a')" />
+    <_AibouJoltProjectArchive Include="@(_AibouJoltProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\native\browser-wasm\libJolt.a')" />
+    <NativeFileReference Include="@(_AibouJoltProjectArchive)" />
   </ItemGroup>
 
   <Target Name="BuildAibouFreeTypeProjectWasmArchives"
@@ -21,5 +26,21 @@
           Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '@(_AibouFreeTypeProjectReference)' != ''">
     <Error Condition="!Exists('%(_AibouFreeTypeProjectArchive.Identity)')"
            Text="Aibou.Plugin.FreeType project references require all browser-WASM native archives. Build the FreeType project with -r browser-wasm." />
+  </Target>
+
+  <Target Name="BuildAibouJoltProjectWasmArchives"
+          BeforeTargets="VerifyAibouJoltProjectWasmArchives;_PrepareForBrowserWasmBuildNative"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '@(_AibouJoltProjectReference)' != ''">
+    <MSBuild Projects="@(_AibouJoltProjectReference)"
+             Targets="BuildAibouJoltBrowserWasmArchives"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework);RuntimeIdentifier=browser-wasm"
+             BuildInParallel="false" />
+  </Target>
+
+  <Target Name="VerifyAibouJoltProjectWasmArchives"
+          BeforeTargets="_PrepareForBrowserWasmBuildNative;_WasmCompileNativeSourceFiles"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '@(_AibouJoltProjectReference)' != ''">
+    <Error Condition="!Exists('%(_AibouJoltProjectArchive.Identity)')"
+           Text="Aibou.Plugin.Jolt project references require both browser-WASM native archives. Build the Jolt project with -r browser-wasm." />
   </Target>
 </Project>

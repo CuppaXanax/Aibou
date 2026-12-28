@@ -7,6 +7,9 @@ namespace Aibou.Physics;
 /// </summary>
 public sealed class Physics3DSyncSystem(IPhysicsWorld3D physics) : IWorldSystem
 {
+    private PhysicsBodyHandle[] _dynamicBodyHandles = Array.Empty<PhysicsBodyHandle>();
+    private PhysicsBodyTransform3D[] _dynamicBodyTransforms = Array.Empty<PhysicsBodyTransform3D>();
+
     /// <inheritdoc />
     public TickPhase Phase => TickPhase.FixedPhysics;
     /// <inheritdoc />
@@ -42,8 +45,36 @@ public sealed class Physics3DSyncSystem(IPhysicsWorld3D physics) : IWorldSystem
 
         physics.Step(deltaTime);
 
-        // Synchronize awake dynamic bodies back from physics into ECS transforms.
+        int dynamicCount = 0;
+        for (int i = 0; i < bodies.Length; i++)
+        {
+            if (bodies[i].MotionType == BodyMotionType.Dynamic && bodies[i].Body.IsValid)
+            {
+                dynamicCount++;
+            }
+        }
+
+        if (_dynamicBodyHandles.Length < dynamicCount)
+        {
+            Array.Resize(ref _dynamicBodyHandles, dynamicCount);
+            Array.Resize(ref _dynamicBodyTransforms, dynamicCount);
+        }
+
+        int dynamicIndex = 0;
+        for (int i = 0; i < bodies.Length; i++)
+        {
+            if (bodies[i].MotionType == BodyMotionType.Dynamic && bodies[i].Body.IsValid)
+            {
+                _dynamicBodyHandles[dynamicIndex++] = bodies[i].Body;
+            }
+        }
+
+        physics.ReadDynamicBodyTransforms(
+            _dynamicBodyHandles.AsSpan(0, dynamicCount),
+            _dynamicBodyTransforms.AsSpan(0, dynamicCount));
+
         int synced = 0;
+        dynamicIndex = 0;
         for (int i = 0; i < bodies.Length; i++)
         {
             if (bodies[i].MotionType != BodyMotionType.Dynamic || !bodies[i].Body.IsValid)
@@ -51,14 +82,15 @@ public sealed class Physics3DSyncSystem(IPhysicsWorld3D physics) : IWorldSystem
                 continue;
             }
 
-            if (!physics.IsAwake(bodies[i].Body))
+            PhysicsBodyTransform3D bodyTransform = _dynamicBodyTransforms[dynamicIndex++];
+            if (!bodyTransform.IsAwake)
             {
                 continue;
             }
 
             int slot = entities[i].SlotIndex;
-            transforms.GetPositionRef(slot) = physics.GetPosition(bodies[i].Body);
-            transforms.GetRotationRef(slot) = physics.GetRotation(bodies[i].Body);
+            transforms.GetPositionRef(slot) = bodyTransform.Position;
+            transforms.GetRotationRef(slot) = bodyTransform.Rotation;
             transforms.MarkDirty(slot);
             synced++;
         }

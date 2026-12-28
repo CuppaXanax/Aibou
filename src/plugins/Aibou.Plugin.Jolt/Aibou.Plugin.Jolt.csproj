@@ -3,12 +3,57 @@
     <AssemblyName>Aibou.Plugin.Jolt</AssemblyName>
     <RootNamespace>Aibou.Plugin.Jolt</RootNamespace>
   </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="JoltPhysicsSharp" Version="2.30.0" />
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <DefineConstants>$(DefineConstants);BROWSER_WASM</DefineConstants>
+    <_AibouJoltNativeTarget>browser-wasm</_AibouJoltNativeTarget>
+    <_AibouJoltNativeOutputDirectory>$(BaseIntermediateOutputPath)$(Configuration)\$(TargetFramework)\native\browser-wasm</_AibouJoltNativeOutputDirectory>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(OS)' == 'Windows_NT' and '$(RuntimeIdentifier)' == 'win-arm64'">
+    <_AibouJoltNativeTarget>win-arm64</_AibouJoltNativeTarget>
+    <_AibouJoltNativeOutputDirectory>$(BaseIntermediateOutputPath)$(Configuration)\$(TargetFramework)\native\win-arm64</_AibouJoltNativeOutputDirectory>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(OS)' == 'Windows_NT' and '$(RuntimeIdentifier)' == '' and '$(NETCoreSdkRuntimeIdentifier)' == 'win-arm64'">
+    <_AibouJoltNativeTarget>win-arm64</_AibouJoltNativeTarget>
+    <_AibouJoltNativeOutputDirectory>$(BaseIntermediateOutputPath)$(Configuration)\$(TargetFramework)\native\win-arm64</_AibouJoltNativeOutputDirectory>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(OS)' == 'Windows_NT' and ('$(RuntimeIdentifier)' == 'win-x64' or ('$(RuntimeIdentifier)' == '' and '$(NETCoreSdkRuntimeIdentifier)' != 'win-arm64'))">
+    <_AibouJoltNativeTarget>win-x64</_AibouJoltNativeTarget>
+    <_AibouJoltNativeOutputDirectory>$(BaseIntermediateOutputPath)$(Configuration)\$(TargetFramework)\native\win-x64</_AibouJoltNativeOutputDirectory>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <NativeFileReference Include="$(_AibouJoltNativeOutputDirectory)\libaibou_jolt.a" />
+    <NativeFileReference Include="$(_AibouJoltNativeOutputDirectory)\libJolt.a" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(_AibouJoltNativeTarget)' != '' and '$(RuntimeIdentifier)' != 'browser-wasm'">
+    <Content Include="$(_AibouJoltNativeOutputDirectory)\aibou_jolt.dll"
+          Link="aibou_jolt.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          Visible="false" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
     <ProjectReference Include="..\..\world\Aibou.World\Aibou.World.csproj" />
     <ProjectReference Include="..\..\world\Aibou.Physics\Aibou.Physics.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <_AibouJoltNativeInput Include="$(MSBuildThisFileDirectory)native\aibou_jolt.cpp" />
+    <_AibouJoltNativeInput Include="$(MSBuildThisFileDirectory)native\aibou_jolt.h" />
+    <_AibouJoltNativeInput Include="$(MSBuildThisFileDirectory)native\CMakeLists.txt" />
+    <_AibouJoltNativeInput Include="$(MSBuildThisFileDirectory)..\..\..\scripts\build-aibou-jolt.ps1" />
+  </ItemGroup>
+  <Target Name="BuildAibouJoltNative"
+          BeforeTargets="PrepareForBuild;Build"
+          Inputs="@(_AibouJoltNativeInput)"
+          Outputs="$(_AibouJoltNativeOutputDirectory)\aibou_jolt.dll"
+          Condition="'$(_AibouJoltNativeTarget)' != '' and '$(RuntimeIdentifier)' != 'browser-wasm' and '$(DesignTimeBuild)' != 'true'">
+    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\..\scripts\build-aibou-jolt.ps1&quot; -Target $(_AibouJoltNativeTarget) -OutputPath &quot;$(_AibouJoltNativeOutputDirectory)&quot;" />
+  </Target>
+  <Target Name="BuildAibouJoltBrowserWasmArchives"
+          BeforeTargets="PrepareForBuild;Build"
+          Inputs="@(_AibouJoltNativeInput)"
+          Outputs="$(_AibouJoltNativeOutputDirectory)\libaibou_jolt.a;$(_AibouJoltNativeOutputDirectory)\libJolt.a"
+          Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(DesignTimeBuild)' != 'true'">
+    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\..\scripts\build-aibou-jolt.ps1&quot; -Target browser-wasm -OutputPath &quot;$(_AibouJoltNativeOutputDirectory)&quot;" />
+  </Target>
 </Project>

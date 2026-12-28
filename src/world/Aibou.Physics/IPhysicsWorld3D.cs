@@ -58,6 +58,22 @@ public interface IPhysicsWorld3D : IDisposable
     void DeactivateBody(PhysicsBodyHandle handle);
     /// <summary>Reads the position, rotation, velocities, and sleep state of a batch of bodies without allocating.</summary>
     void ReadBodyStates(ReadOnlySpan<PhysicsBodyHandle> bodies, Span<BodyState> states);
+    /// <summary>Reads poses for a batch of bodies without allocating; results are aligned with <paramref name="bodies"/>.</summary>
+    void ReadDynamicBodyTransforms(ReadOnlySpan<PhysicsBodyHandle> bodies, Span<PhysicsBodyTransform3D> transforms)
+    {
+        if (transforms.Length < bodies.Length)
+        {
+            throw new ArgumentException("Destination transforms span must be at least as long as bodies span.", nameof(transforms));
+        }
+
+        for (int i = 0; i < bodies.Length; i++)
+        {
+            PhysicsBodyHandle handle = bodies[i];
+            transforms[i] = handle.IsValid && IsAwake(handle)
+                ? new PhysicsBodyTransform3D(GetPosition(handle), GetRotation(handle), true)
+                : default;
+        }
+    }
     /// <summary>Writes the position, rotation, velocities, and sleep state of a batch of bodies without allocating.</summary>
     void WriteBodyStates(ReadOnlySpan<PhysicsBodyHandle> bodies, ReadOnlySpan<BodyState> states);
     /// <summary>Gets the application-defined user data stored with the body.</summary>

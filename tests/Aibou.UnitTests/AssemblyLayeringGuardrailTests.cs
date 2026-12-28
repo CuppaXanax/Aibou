@@ -104,7 +104,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Plugin.Avalonia"] = ["Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Surfaces", "Avalonia", "Avalonia.Headless", "Avalonia.Skia", "Avalonia.Themes.Fluent", "R3"],
         ["Aibou.Plugin.Box2D"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "Box2D.NET"],
         ["Aibou.Plugin.DotRecast"] = ["Aibou.Core", "Aibou.Navigation", "DotRecast.Detour", "DotRecast.Detour.Crowd", "DotRecast.Recast"],
-        ["Aibou.Plugin.Jolt"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World", "JoltPhysicsSharp"],
+        ["Aibou.Plugin.Jolt"] = ["Aibou.Core", "Aibou.Physics", "Aibou.World"],
         ["Aibou.Plugin.LibDataChannel"] = ["Aibou.Networking"],
         ["Aibou.Plugin.HarfBuzz"] = ["Aibou.Drawing", "HarfBuzzSharp", "HarfBuzzSharp.NativeAssets.Linux", "HarfBuzzSharp.NativeAssets.MacOS", "HarfBuzzSharp.NativeAssets.WebAssembly", "HarfBuzzSharp.NativeAssets.Win32", "RecursiveAI.OneFont"],
         ["Aibou.Plugin.FreeType"] = ["Aibou.Drawing", "FreeTypeSharp"],
