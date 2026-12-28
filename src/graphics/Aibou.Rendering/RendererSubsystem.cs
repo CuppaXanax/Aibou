@@ -18,7 +18,6 @@ using Aibou.Rendering.Rays;
 using Aibou.Rendering.Reference;
 using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
-using Aibou.Rendering.Sprites;
 using Aibou.Rendering.VirtualGeometry;
 using Aibou.RHI;
 using Aibou.RHI.Shaders.Graph;
@@ -699,9 +698,6 @@ public sealed class RendererSubsystem : IEngineSubsystem
                     case IOutputFormatListener overlay:
                         overlay.InvalidateOutputPipelines(previousFormat);
                         break;
-                    case SpriteBatchPass sprites:
-                        sprites.InvalidateOutputPipelines(previousFormat);
-                        break;
                     case VirtualizedGeometryPass virtualizedGeometry:
                         virtualizedGeometry.RebuildOutputPipeline();
                         break;
@@ -1227,10 +1223,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
         }
     }
 
-    /// <summary>Uploads a content texture to the GPU if necessary.</summary>
-    public Sprites.SpriteTexture GetOrUploadTexture(AssetHandle<AibouTexture> handle, bool generateMips = false)
+    /// <summary>Uploads a content texture to the GPU if necessary and returns its dimensions.</summary>
+    public RendererTexture GetOrUploadTextureResource(AssetHandle<AibouTexture> handle, bool generateMips = false)
     {
-        Sprites.SpriteTexture texture = _uploader.GetOrUploadTexture(handle, generateMips);
+        RendererTexture texture = _uploader.GetOrUploadTexture(handle, generateMips);
         _metrics.UpdateGpuResidency(_uploader.ResidentBytes, _uploader.ResidentResources);
         return texture;
     }

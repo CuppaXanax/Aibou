@@ -1,3 +1,4 @@
+#pragma warning disable AIBOU084 // Built-in sprite shader annotations define stable resource binding contracts.
 using Aibou.Shaders;
 
 namespace Aibou.Rendering.Shaders.BuiltIn;

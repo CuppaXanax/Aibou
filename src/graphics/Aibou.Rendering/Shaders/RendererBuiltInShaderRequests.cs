@@ -10,29 +10,6 @@ namespace Aibou.Rendering.Shaders;
 /// <summary>Creates the exact direct compiler requests used by renderer-owned built-in passes.</summary>
 public static class RendererBuiltInShaderRequests
 {
-    /// <summary>Returns the vertex and pixel requests used by <see cref="Aibou.Rendering.Passes.SpriteBatchPass"/>.</summary>
-    public static IReadOnlyList<ShaderCompileRequest> SpriteBatch(
-        RHIShaderTarget target,
-        IShaderSourceProvider? overrides = null,
-        IShaderSourceProvider? fallback = null)
-    {
-        return Pair(
-            BuiltIn.SpriteBatchShader.Module,
-            BuiltIn.SpriteBatchShader.Entries.SpriteVS,
-            BuiltIn.SpriteBatchShader.Entries.SpritePS,
-            target,
-            "AibouSprite",
-            overrides,
-            fallback);
-    }
-
-    /// <summary>Returns the pixel request used for unsigned-index sprite batches.</summary>
-    public static ShaderCompileRequest SpriteBatchUInt(RHIShaderTarget target)
-    {
-        return BuiltIn.SpriteBatchUIntShader.Module.CreateShaderCompileRequest(
-            target, BuiltIn.SpriteBatchUIntShader.Entries.SpriteUIntPS, "AibouSpriteUIntPS");
-    }
-
     /// <summary>Returns compiler requests for the built-in shaders selected by renderer options and capabilities.</summary>
     public static IReadOnlyList<ShaderCompileRequest> ForRenderer(
         RendererOptions options,
@@ -46,8 +23,6 @@ public static class RendererBuiltInShaderRequests
         ArgumentException.ThrowIfNullOrWhiteSpace(tier.Name);
 
         List<ShaderCompileRequest> requests = [];
-        requests.AddRange(SpriteBatch(target, overrides, fallback));
-        requests.Add(SpriteBatchUInt(target));
         foreach (IRendererFeature feature in options.Features)
         {
             feature.CollectShaderRequests(target, requests);

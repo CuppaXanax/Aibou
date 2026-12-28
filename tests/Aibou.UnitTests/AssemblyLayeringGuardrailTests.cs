@@ -6,6 +6,7 @@ using Aibou.Core.Hosting;
 using Aibou.Levels;
 using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Sprites;
 using Aibou.RHI;
 using Aibou.RHI.Shaders.Graph;
 using Aibou.RHI.WebGpu;
@@ -60,6 +61,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.RHI.Vulkan"] = ["Aibou.Core", "Aibou.RHI"],
         ["Aibou.RHI.WebGpu"] = ["Aibou.Core", "Aibou.RHI"],
         ["Aibou.Rendering"] = ["Aibou.Content", "Aibou.Core", "Aibou.Platform", "Aibou.RHI", "Aibou.Shaders", "Aibou.Shaders.Generator", "Aibou.Surfaces"],
+        ["Aibou.Rendering.Sprites"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.RHI", "Aibou.Shaders", "Aibou.Shaders.Generator"],
         ["Aibou.Rendering.Outdoors"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rendering"],
         ["Aibou.Drawing"] = ["Aibou.Core"],
         ["Aibou.Drawing.Fonts"] = ["Aibou.Content", "Aibou.Drawing"],
@@ -75,7 +77,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Animation.Rigging"] = ["Aibou.Animation", "Aibou.Content", "Aibou.Core"],
         ["Aibou.World"] = ["Aibou.Core"],
         ["Aibou.World.Networking"] = ["Aibou.Core", "Aibou.Networking", "Aibou.World"],
-        ["Aibou.World.Rendering"] = ["Aibou.Animation", "Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.World"],
+        ["Aibou.World.Rendering"] = ["Aibou.Animation", "Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.Rendering.Sprites", "Aibou.World"],
         ["Aibou.Physics"] = ["Aibou.Core", "Aibou.World"],
         ["Aibou.Navigation"] = ["Aibou.Core", "Aibou.World"],
         ["Aibou.Levels"] = ["Aibou.Content", "Aibou.Core", "Aibou.World", "MemoryPack"],
@@ -110,7 +112,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Plugin.HarfBuzz"] = ["Aibou.Drawing", "HarfBuzzSharp", "HarfBuzzSharp.NativeAssets.Linux", "HarfBuzzSharp.NativeAssets.MacOS", "HarfBuzzSharp.NativeAssets.WebAssembly", "HarfBuzzSharp.NativeAssets.Win32", "RecursiveAI.OneFont"],
         ["Aibou.Plugin.FreeType"] = ["Aibou.Drawing", "FreeTypeSharp"],
         ["Aibou.Surfaces"] = ["Aibou.Core", "Aibou.Drawing", "Aibou.Input", "Aibou.Platform"],
-        ["Aibou.UI"] = ["Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Rendering", "Aibou.Shaders.Generator", "Aibou.Surfaces", "R3"],
+        ["Aibou.UI"] = ["Aibou.Core", "Aibou.Input", "Aibou.Platform", "Aibou.Rendering", "Aibou.Rendering.Sprites", "Aibou.Shaders.Generator", "Aibou.Surfaces", "R3"],
         ["Aibou.Development"] = ["Aibou.Content", "Aibou.Core"],
         ["Aibou.GameTest"] = ["Aibou.Core", "Aibou.Input", "Aibou.Platform"],
         ["Aibou.GameTest.Rendering"] = ["Aibou.Core", "Aibou.GameTest", "Aibou.Rendering", "Aibou.RHI"],
@@ -228,7 +230,7 @@ public sealed class AssemblyLayeringGuardrailTests
 
             string[] forbidden = project switch
             {
-                "Aibou.Rendering" or "Aibou.Rendering.Outdoors" => forbiddenCategoriesForRendering,
+                "Aibou.Rendering" or "Aibou.Rendering.Outdoors" or "Aibou.Rendering.Sprites" => forbiddenCategoriesForRendering,
                 "Aibou.VFX" => forbiddenCategoriesForVFX,
                 "Aibou.Drawing.Gpu" or "Aibou.Drawing.Software" => forbiddenCategoriesForDrawingSurfaceAdapters,
                 _ => forbiddenCategoriesForCoreAndGraphics,
@@ -405,7 +407,10 @@ public sealed class AssemblyLayeringGuardrailTests
         Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.LightingHlsl));
         Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.PostProcessHlsl));
         Assert.False(string.IsNullOrWhiteSpace(UiOverlayShaders.Requests(RHIShaderTarget.Hlsl6_6)[0].Source));
-        Assert.False(string.IsNullOrWhiteSpace(BuiltInShaders.SpriteBatchHlsl));
+        Assert.False(string.IsNullOrWhiteSpace(RendererShaderRequirements.Create(
+            new RendererOptions().AddSprites(),
+            new RendererShaderTier("test"),
+            RHIShaderTarget.Hlsl6_6).BuiltInRequests.Single(request => request.Name == "AibouSpriteVS").Source));
 
         var overrides = new InMemoryShaderSourceProvider();
         const string postProcessPath = "Wgsl/Passes/PostProcess.wgsl";

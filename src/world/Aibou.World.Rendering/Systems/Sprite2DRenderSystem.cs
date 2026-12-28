@@ -30,7 +30,10 @@ public sealed class Sprite2DRenderSystem : IWorldSystem
             return;
         }
 
-        var spriteBatch = world.Services?.GetService<SpriteBatch>();
+        SpriteBatch? spriteBatch = world.Services?
+            .GetService<RendererSubsystem>()?
+            .GetFeature<SpriteRendererFeature>()?
+            .Batch;
         if (spriteBatch is null)
         {
             return;

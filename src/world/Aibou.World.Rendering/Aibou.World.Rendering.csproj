@@ -8,6 +8,7 @@
     <ProjectReference Include="..\..\core\Aibou.Content\Aibou.Content.csproj" />
     <ProjectReference Include="..\..\animation\Aibou.Animation\Aibou.Animation.csproj" />
     <ProjectReference Include="..\..\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\..\graphics\Aibou.Rendering.Sprites\Aibou.Rendering.Sprites.csproj" />
     <ProjectReference Include="..\Aibou.World\Aibou.World.csproj" />
   </ItemGroup>
 </Project>

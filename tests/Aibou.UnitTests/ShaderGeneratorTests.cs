@@ -2,6 +2,8 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering;
+using Aibou.Rendering.Sprites;
 using Aibou.RHI;
 using Aibou.RHI.Shaders.Graph;
 using Aibou.Shaders;
@@ -614,7 +616,10 @@ public sealed class ShaderGeneratorTests
         Assert.Contains(uiWgsl.Bindings, b => b.Kind == ShaderBindingKind.Sampler);
         var uiHlsl = Assert.Single(ui.Artifacts, a => a.LogicalPath == "Hlsl/Passes/UiOverlay.hlsl");
         Assert.Equal(ui.GetArtifact(ShaderLanguage.Hlsl)!.Source, uiHlsl.Source);
-        Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/SpriteBatch.hlsl", out _));
+        Assert.NotEmpty(RendererShaderRequirements.Create(
+            new RendererOptions().AddSprites(),
+            new RendererShaderTier("test"),
+            RHIShaderTarget.Hlsl6_6).BuiltInRequests.Single(request => request.Name == "AibouSpriteVS").Source);
         Assert.True(GeneratedShaderRegistry.TryGetSource("Hlsl/Passes/PostProcess.hlsl", out _));
 
         Assert.True(GeneratedShaderRegistry.TryGetModule("AibouVisBuffer", out GeneratedShaderModule? vis));

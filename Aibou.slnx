@@ -20,6 +20,7 @@
     <Project Path="src/graphics/Aibou.RHI.Vulkan/Aibou.RHI.Vulkan.csproj" />
     <Project Path="src/graphics/Aibou.RHI.WebGpu/Aibou.RHI.WebGpu.csproj" />
     <Project Path="src/graphics/Aibou.Rendering/Aibou.Rendering.csproj" />
+    <Project Path="src/graphics/Aibou.Rendering.Sprites/Aibou.Rendering.Sprites.csproj" />
     <Project Path="src/graphics/Aibou.Rendering.Outdoors/Aibou.Rendering.Outdoors.csproj" />
     <Project Path="src/graphics/Aibou.Shaders/Aibou.Shaders.csproj" />
     <Project Path="src/graphics/Aibou.VFX/Aibou.VFX.csproj" />

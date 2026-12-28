@@ -600,13 +600,13 @@ public sealed class MultiViewStencilRendererTests
                 o.Height = height;
                 o.UseDefault3DPasses = false;
                 o.ClearColor = clearColor;
+                o.AddSprites();
             })
-            .AddSpriteBatch()
             .Build();
 
         host.Start();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var sprites = host.Services.GetRequiredService<SpriteBatch>();
+        SpriteBatch sprites = renderer.GetFeature<SpriteRendererFeature>()!.Batch;
         var rhi = host.Services.GetRequiredService<IRHIDevice>();
         renderer.ScreenViews.Add(
             CreateScreenCamera(width / 2, height),

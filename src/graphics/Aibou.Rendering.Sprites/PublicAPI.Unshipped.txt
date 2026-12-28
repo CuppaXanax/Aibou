@@ -1,0 +1,99 @@
+#nullable enable
+Aibou.Rendering.RendererOptionsExtensions
+static Aibou.Rendering.RendererOptionsExtensions.AddSprites(this Aibou.Rendering.RendererOptions! options, int maxSprites = 16384) -> Aibou.Rendering.RendererOptions!
+static Aibou.Rendering.RendererOptionsExtensions.AddSprites(this Aibou.Rendering.RendererOptions! options, Aibou.Rendering.Sprites.SpriteBatch! batch) -> Aibou.Rendering.RendererOptions!
+Aibou.Rendering.SpriteRendererExtensions
+static Aibou.Rendering.SpriteRendererExtensions.GetOrUploadTexture(this Aibou.Rendering.RendererSubsystem! renderer, Aibou.Content.AssetHandle<Aibou.Content.Assets.AibouTexture!> handle, bool generateMips = false) -> Aibou.Rendering.Sprites.SpriteTexture
+Aibou.Rendering.SpriteRendererFeature
+Aibou.Rendering.SpriteRendererFeature.Batch.get -> Aibou.Rendering.Sprites.SpriteBatch!
+Aibou.Rendering.SpriteRendererFeature.CollectShaderRequests(Aibou.RHI.RHIShaderTarget target, System.Collections.Generic.IList<Aibou.RHI.ShaderCompileRequest!>! requests) -> void
+Aibou.Rendering.SpriteRendererFeature.ConfigurePasses(Aibou.Rendering.RendererFeaturePassContext! context) -> void
+Aibou.Rendering.SpriteRendererFeature.Dispose() -> void
+Aibou.Rendering.SpriteRendererFeature.Name.get -> string!
+Aibou.Rendering.SpriteRendererFeature.OnBeforeFrame(Aibou.Rendering.RendererSubsystem! renderer, Aibou.Rendering.RenderScene! scene, ulong frameIndex) -> void
+Aibou.Rendering.SpriteRendererFeature.SpriteRendererFeature(int maxSprites = 16384) -> void
+Aibou.Rendering.SpriteRendererFeature.SpriteRendererFeature(Aibou.Rendering.Sprites.SpriteBatch! batch) -> void
+Aibou.Rendering.Passes.SpriteBatchPass
+Aibou.Rendering.Passes.SpriteBatchPass.Batch.get -> Aibou.Rendering.Sprites.SpriteBatch!
+Aibou.Rendering.Passes.SpriteBatchPass.Dispose() -> void
+Aibou.Rendering.Passes.SpriteBatchPass.Execute(Aibou.Rendering.RenderGraph.RenderGraphContext! context) -> void
+Aibou.Rendering.Passes.SpriteBatchPass.Name.get -> string!
+Aibou.Rendering.Passes.SpriteBatchPass.Setup(Aibou.Rendering.RenderGraph.RenderGraphBuilder! builder) -> void
+Aibou.Rendering.Passes.SpriteBatchPass.SpriteBatchPass(Aibou.RHI.IRHIDevice! device, Aibou.Rendering.Sprites.SpriteBatch! spriteBatch, Aibou.RHI.IShaderCompiler? compiler = null, Aibou.Rendering.Shaders.IShaderSourceProvider? sources = null, string! targetTextureName = "BackBuffer", uint targetWidth = 0, uint targetHeight = 0, Aibou.RHI.RHIFormat? targetFormat = null, Aibou.Core.Math.Color4? clearColor = null, Aibou.Rendering.RenderGraph.RenderPassStage? stage = null) -> void
+Aibou.Rendering.Passes.SpriteBatchPass.Stage.get -> Aibou.Rendering.RenderGraph.RenderPassStage
+Aibou.Rendering.Passes.SpriteBatchPass.TargetTextureName.get -> string!
+Aibou.Rendering.Sprites.IntRect
+Aibou.Rendering.Sprites.IntRect.Height.get -> int
+Aibou.Rendering.Sprites.IntRect.Height.init -> void
+Aibou.Rendering.Sprites.IntRect.IntRect() -> void
+Aibou.Rendering.Sprites.IntRect.IntRect(int X, int Y, int Width, int Height) -> void
+Aibou.Rendering.Sprites.IntRect.Width.get -> int
+Aibou.Rendering.Sprites.IntRect.Width.init -> void
+Aibou.Rendering.Sprites.IntRect.X.get -> int
+Aibou.Rendering.Sprites.IntRect.X.init -> void
+Aibou.Rendering.Sprites.IntRect.Y.get -> int
+Aibou.Rendering.Sprites.IntRect.Y.init -> void
+Aibou.Rendering.Sprites.SpriteBatch
+Aibou.Rendering.Sprites.SpriteBatch.Begin(Aibou.Rendering.Sprites.SpriteSortMode sortMode = Aibou.Rendering.Sprites.SpriteSortMode.Deferred, Aibou.Rendering.Sprites.SpriteBlend blend = Aibou.Rendering.Sprites.SpriteBlend.AlphaBlend, Aibou.Rendering.Sprites.SpriteSampler sampler = Aibou.Rendering.Sprites.SpriteSampler.LinearClamp, in System.Numerics.Matrix3x2? transform = null) -> void
+Aibou.Rendering.Sprites.SpriteBatch.Clear() -> void
+Aibou.Rendering.Sprites.SpriteBatch.Draw(Aibou.Rendering.Sprites.SpriteTexture texture, System.Numerics.Vector2 position, Aibou.Rendering.Sprites.IntRect? source = null, Aibou.Core.Math.Color4? color = null, float rotation = 0, System.Numerics.Vector2 origin = default(System.Numerics.Vector2), System.Numerics.Vector2? scale = null, Aibou.Rendering.Sprites.SpriteFlip flip = Aibou.Rendering.Sprites.SpriteFlip.None, float depth = 0, int? paletteRow = null, byte? paletteIndexOffset = null, bool? index0Transparent = null, byte? paletteCycleStart = null, ushort? paletteCycleLength = null) -> void
+Aibou.Rendering.Sprites.SpriteBatch.DrawRect(System.Numerics.Vector2 position, System.Numerics.Vector2 size, Aibou.Core.Math.Color4 color, float rotation = 0, System.Numerics.Vector2 origin = default(System.Numerics.Vector2), float depth = 0) -> void
+Aibou.Rendering.Sprites.SpriteBatch.DrawString(System.Numerics.Vector2 position, System.ReadOnlySpan<char> text, Aibou.Core.Math.Color4 color, float scale = 1, float depth = 0) -> void
+Aibou.Rendering.Sprites.SpriteBatch.DroppedSpritesLastFrame.get -> int
+Aibou.Rendering.Sprites.SpriteBatch.End() -> void
+Aibou.Rendering.Sprites.SpriteBatch.MaxSprites.get -> int
+Aibou.Rendering.Sprites.SpriteBatch.PaletteCycleLength.get -> ushort
+Aibou.Rendering.Sprites.SpriteBatch.PaletteCycleLength.set -> void
+Aibou.Rendering.Sprites.SpriteBatch.PaletteCycleStart.get -> byte
+Aibou.Rendering.Sprites.SpriteBatch.PaletteCycleStart.set -> void
+Aibou.Rendering.Sprites.SpriteBatch.QueuedSpriteCount.get -> int
+Aibou.Rendering.Sprites.SpriteBatch.SpriteBatch(int maxSprites = 16384) -> void
+Aibou.Rendering.Sprites.SpriteBatch.SpritesDrawnLastFrame.get -> int
+Aibou.Rendering.Sprites.SpriteBlend
+Aibou.Rendering.Sprites.SpriteBlend.Additive = 2 -> Aibou.Rendering.Sprites.SpriteBlend
+Aibou.Rendering.Sprites.SpriteBlend.AlphaBlend = 0 -> Aibou.Rendering.Sprites.SpriteBlend
+Aibou.Rendering.Sprites.SpriteBlend.Opaque = 3 -> Aibou.Rendering.Sprites.SpriteBlend
+Aibou.Rendering.Sprites.SpriteBlend.PremultipliedAlpha = 1 -> Aibou.Rendering.Sprites.SpriteBlend
+Aibou.Rendering.Sprites.SpriteFlip
+Aibou.Rendering.Sprites.SpriteFlip.Horizontal = 1 -> Aibou.Rendering.Sprites.SpriteFlip
+Aibou.Rendering.Sprites.SpriteFlip.None = 0 -> Aibou.Rendering.Sprites.SpriteFlip
+Aibou.Rendering.Sprites.SpriteFlip.Vertical = 2 -> Aibou.Rendering.Sprites.SpriteFlip
+Aibou.Rendering.Sprites.SpriteSampler
+Aibou.Rendering.Sprites.SpriteSampler.LinearClamp = 0 -> Aibou.Rendering.Sprites.SpriteSampler
+Aibou.Rendering.Sprites.SpriteSampler.LinearMirror = 4 -> Aibou.Rendering.Sprites.SpriteSampler
+Aibou.Rendering.Sprites.SpriteSampler.LinearWrap = 2 -> Aibou.Rendering.Sprites.SpriteSampler
+Aibou.Rendering.Sprites.SpriteSampler.PointClamp = 1 -> Aibou.Rendering.Sprites.SpriteSampler
+Aibou.Rendering.Sprites.SpriteSampler.PointMirror = 5 -> Aibou.Rendering.Sprites.SpriteSampler
+Aibou.Rendering.Sprites.SpriteSampler.PointWrap = 3 -> Aibou.Rendering.Sprites.SpriteSampler
+Aibou.Rendering.Sprites.SpriteSortMode
+Aibou.Rendering.Sprites.SpriteSortMode.BackToFront = 3 -> Aibou.Rendering.Sprites.SpriteSortMode
+Aibou.Rendering.Sprites.SpriteSortMode.Deferred = 0 -> Aibou.Rendering.Sprites.SpriteSortMode
+Aibou.Rendering.Sprites.SpriteSortMode.FrontToBack = 4 -> Aibou.Rendering.Sprites.SpriteSortMode
+Aibou.Rendering.Sprites.SpriteSortMode.Immediate = 1 -> Aibou.Rendering.Sprites.SpriteSortMode
+Aibou.Rendering.Sprites.SpriteSortMode.Texture = 2 -> Aibou.Rendering.Sprites.SpriteSortMode
+Aibou.Rendering.Sprites.SpriteTexture
+Aibou.Rendering.Sprites.SpriteTexture.Handle.get -> Aibou.RHI.RHITextureHandle
+Aibou.Rendering.Sprites.SpriteTexture.Handle.init -> void
+Aibou.Rendering.Sprites.SpriteTexture.Height.get -> uint
+Aibou.Rendering.Sprites.SpriteTexture.Height.init -> void
+Aibou.Rendering.Sprites.SpriteTexture.Index0Transparent.get -> bool
+Aibou.Rendering.Sprites.SpriteTexture.Index0Transparent.init -> void
+Aibou.Rendering.Sprites.SpriteTexture.IndexFormat.get -> Aibou.RHI.RHIFormat
+Aibou.Rendering.Sprites.SpriteTexture.IndexFormat.init -> void
+Aibou.Rendering.Sprites.SpriteTexture.IsValid.get -> bool
+Aibou.Rendering.Sprites.SpriteTexture.PaletteCycleLength.get -> ushort?
+Aibou.Rendering.Sprites.SpriteTexture.PaletteCycleLength.init -> void
+Aibou.Rendering.Sprites.SpriteTexture.PaletteCycleStart.get -> byte?
+Aibou.Rendering.Sprites.SpriteTexture.PaletteCycleStart.init -> void
+Aibou.Rendering.Sprites.SpriteTexture.PaletteIndexOffset.get -> byte
+Aibou.Rendering.Sprites.SpriteTexture.PaletteIndexOffset.init -> void
+Aibou.Rendering.Sprites.SpriteTexture.PaletteRow.get -> int
+Aibou.Rendering.Sprites.SpriteTexture.PaletteRow.init -> void
+Aibou.Rendering.Sprites.SpriteTexture.PaletteTexture.get -> Aibou.RHI.RHITextureHandle
+Aibou.Rendering.Sprites.SpriteTexture.PaletteTexture.init -> void
+Aibou.Rendering.Sprites.SpriteTexture.SpriteTexture() -> void
+Aibou.Rendering.Sprites.SpriteTexture.SpriteTexture(Aibou.RHI.RHITextureHandle Handle, uint Width, uint Height, Aibou.RHI.RHITextureHandle PaletteTexture = default(Aibou.RHI.RHITextureHandle), Aibou.RHI.RHIFormat IndexFormat = Aibou.RHI.RHIFormat.Unknown, int PaletteRow = 0, byte PaletteIndexOffset = 0, bool Index0Transparent = true, byte? PaletteCycleStart = null, ushort? PaletteCycleLength = null) -> void
+Aibou.Rendering.Sprites.SpriteTexture.Width.get -> uint
+Aibou.Rendering.Sprites.SpriteTexture.Width.init -> void
+const Aibou.Rendering.Sprites.SpriteBatch.DefaultMaxSprites = 16384 -> int
+static Aibou.Rendering.Sprites.SpriteTexture.Invalid.get -> Aibou.Rendering.Sprites.SpriteTexture

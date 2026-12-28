@@ -459,8 +459,8 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
                 o.Width = width;
                 o.Height = height;
                 o.ClearColor = clearColor;
+                o.AddSprites();
             })
-            .AddSpriteBatch()
             .AddWorld2D()
             .AddWorldRendering()
             .Build();
@@ -469,7 +469,7 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
 
         var world = host.Services.GetRequiredService<EntityWorld>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
-        var spriteBatch = host.Services.GetRequiredService<SpriteBatch>();
+        SpriteBatch spriteBatch = renderer.GetFeature<SpriteRendererFeature>()!.Batch;
         var rhi = host.Services.GetRequiredService<IRHIDevice>();
 
         Assert.False(world.HasTransforms3D);
@@ -593,8 +593,8 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
                 o.Width = width;
                 o.Height = height;
                 o.ClearColor = new Color4(0.05f, 0.05f, 0.1f, 1f);
+                o.AddSprites();
             })
-            .AddSpriteBatch()
             .AddWorld2D()
             .AddWorldRendering()
             .Build();
@@ -602,7 +602,8 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
         host.Start();
 
         var world = host.Services.GetRequiredService<EntityWorld>();
-        var spriteBatch = host.Services.GetRequiredService<SpriteBatch>();
+        SpriteBatch spriteBatch = host.Services.GetRequiredService<RendererSubsystem>()
+            .GetFeature<SpriteRendererFeature>()!.Batch;
         world.UsePhysics2D(stubPhysics);
 
         Entity cam = world.Spawn("Cam", Transform2D.Identity);
@@ -659,8 +660,8 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
                 o.Width = width;
                 o.Height = height;
                 o.ClearColor = Color4.Black;
+                o.AddSprites();
             })
-            .AddSpriteBatch()
             .AddWorld2D()
             .AddWorldRendering()
             .Build();
@@ -729,8 +730,8 @@ public sealed partial class DimensionAgnostic2DAcceptanceTests
                 o.Width = 64;
                 o.Height = 64;
                 o.ClearColor = Color4.Black;
+                o.AddSprites();
             })
-            .AddSpriteBatch()
             .Build();
 
         host.Start();

@@ -30,6 +30,10 @@ public sealed class RenderGraphContext
     /// <summary>Gets the active view's post-process height.</summary>
     public uint PostHeight { get; internal set; }
     /// <summary>Gets the current rendering target's width in output pixels.</summary>
+    public uint OutputWidth => Width;
+    /// <summary>Gets the current rendering target's height in output pixels.</summary>
+    public uint OutputHeight => Height;
+    /// <summary>Gets the current rendering target's width in output pixels.</summary>
     internal uint Width { get; set; }
     /// <summary>Gets the current rendering target's height in output pixels.</summary>
     internal uint Height { get; set; }

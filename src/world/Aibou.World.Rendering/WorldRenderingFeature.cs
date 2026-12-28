@@ -39,7 +39,8 @@ internal sealed class WorldRenderingFeature : IWorldFeature
             world.AddSystem(renderSync);
         }
 
-        if (world.HasTransforms2D && services.GetService<SpriteBatch>() is not null)
+        if (world.HasTransforms2D &&
+            services.GetService<RendererSubsystem>()?.GetFeature<SpriteRendererFeature>() is not null)
         {
             world.Table<SpriteRenderer2D>();
             world.Table<Camera2D>();

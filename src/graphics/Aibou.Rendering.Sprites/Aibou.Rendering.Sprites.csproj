@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Aibou.Rendering.Sprites</AssemblyName>
+    <RootNamespace>Aibou.Rendering</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Core\Aibou.Core.csproj" />
+    <ProjectReference Include="..\..\core\Aibou.Content\Aibou.Content.csproj" />
+    <ProjectReference Include="..\Aibou.RHI\Aibou.RHI.csproj" />
+    <ProjectReference Include="..\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\Aibou.Shaders\Aibou.Shaders.csproj" />
+    <ProjectReference Include="..\..\..\tools\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aibou.UI" />
+    <InternalsVisibleTo Include="Aibou.UnitTests" />
+  </ItemGroup>
+</Project>

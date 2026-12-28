@@ -12,13 +12,17 @@ namespace Aibou.Rendering.Sprites;
 /// </summary>
 internal sealed class QuadBatcher : IDisposable
 {
+    private const int VertexUploadBufferCount = 3;
+    private const int RootConstantWordCount = 8;
+    private const int WhitePixelBytes = 4;
+
     private readonly IRHIDevice _device;
     private readonly IShaderCompiler _compiler;
     private readonly int _capacity;
-    private readonly RHIBufferHandle[] _vertexBuffers = new RHIBufferHandle[RendererResourceSet.FrameSlotCount];
+    private readonly RHIBufferHandle[] _vertexBuffers = new RHIBufferHandle[VertexUploadBufferCount];
     private readonly Dictionary<(RHIFormat Format, RHIBlendDesc Blend, bool IntegerIndices), RHIPipelineHandle> _pipelines = new();
     private readonly RHITextureHandle[] _rtScratch = new RHITextureHandle[1];
-    private readonly uint[] _rootConstScratch = new uint[8];
+    private readonly uint[] _rootConstScratch = new uint[RootConstantWordCount];
 
     private RHIBufferHandle _indexBuffer;
     private RHITextureHandle _whiteTexture;
@@ -92,7 +96,7 @@ internal sealed class QuadBatcher : IDisposable
 
         _whiteTexture = _device.CreateTexture(new RHITextureDesc(
             1, 1, RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.ShaderResource | RHITextureUsage.CopyDst, DebugName: $"{pipelinePrefix}_White1x1"));
-        Span<byte> whitePixel = stackalloc byte[4] { 255, 255, 255, 255 };
+        Span<byte> whitePixel = stackalloc byte[WhitePixelBytes] { 255, 255, 255, 255 };
         _device.UploadTexture2D(_whiteTexture, whitePixel, 1, 1);
 
         _fontTexture = _device.CreateTexture(new RHITextureDesc(
@@ -148,7 +152,7 @@ internal sealed class QuadBatcher : IDisposable
         if (integerIndices && _uintPsBytecode is null)
         {
             _uintPsBytecode = _compiler.Compile(
-                RendererBuiltInShaderRequests.SpriteBatchUInt(_device.ShaderTarget)).Bytecode;
+                SpriteShaderRequests.SpriteBatchUInt(_device.ShaderTarget)).Bytecode;
         }
         RHIVertexElement[] layout =
         [

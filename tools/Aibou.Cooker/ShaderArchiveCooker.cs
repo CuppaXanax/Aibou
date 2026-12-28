@@ -69,6 +69,7 @@ internal sealed class ShaderCookRendererOptions
     public bool HybridReflectionRayQueries { get; set; } = true;
     public bool EnableRayQueries { get; set; }
     public bool EnablePathTracing { get; set; }
+    public bool EnableSprites { get; set; }
     public bool EnableDynamicLighting { get; set; }
     public bool EnableAtmosphere { get; set; }
     public bool EnableSsr { get; set; }
@@ -122,6 +123,10 @@ internal sealed class ShaderCookRendererOptions
             InternalWidth = lowResolution ? 1u : 0u,
             InternalHeight = lowResolution ? 1u : 0u
         };
+        if (EnableSprites)
+        {
+            options.AddSprites();
+        }
         options.Validate();
         return options;
     }

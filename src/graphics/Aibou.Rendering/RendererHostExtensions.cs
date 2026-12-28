@@ -103,21 +103,4 @@ public static class RendererHostExtensions
         return builder;
     }
 
-    /// <summary>
-    /// Registers a <see cref="Sprites.SpriteBatch"/> singleton and its <see cref="Passes.SpriteBatchPass"/> render pass at stage <c>Overlay - 50</c>.
-    /// </summary>
-    /// <param name="builder">The host builder.</param>
-    /// <param name="maxSprites">The maximum number of sprites that may be queued per frame.</param>
-    public static AibouHostBuilder AddSpriteBatch(this AibouHostBuilder builder, int maxSprites = Sprites.SpriteBatch.DefaultMaxSprites)
-    {
-        var batch = new Sprites.SpriteBatch(maxSprites);
-        builder.AddSingleton(batch);
-        builder.AddSingleton(sp => new Passes.SpriteBatchPass(
-            sp.GetRequiredService<IRHIDevice>(),
-            sp.GetRequiredService<Sprites.SpriteBatch>(),
-            sp.GetService<IShaderCompiler>(),
-            sp.GetService<IShaderSourceProvider>()));
-        builder.AddSingleton<IRenderPass>(sp => sp.GetRequiredService<Passes.SpriteBatchPass>());
-        return builder;
-    }
 }

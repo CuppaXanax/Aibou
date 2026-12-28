@@ -129,8 +129,8 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
         }
 
         RHITextureHandle target = context.GetTexture(_target);
-        uint width = _targetWidth > 0 ? _targetWidth : context.Width;
-        uint height = _targetHeight > 0 ? _targetHeight : context.Height;
+        uint width = _targetWidth > 0 ? _targetWidth : context.OutputWidth;
+        uint height = _targetHeight > 0 ? _targetHeight : context.OutputHeight;
         if (!target.IsValid || width == 0 || height == 0)
         {
             _spriteBatch.Clear();
@@ -146,7 +146,7 @@ public sealed class SpriteBatchPass : IRenderPass, IDisposable
 
         if (!_shaderInitialized)
         {
-            IReadOnlyList<ShaderCompileRequest> requests = RendererBuiltInShaderRequests.SpriteBatch(
+            IReadOnlyList<ShaderCompileRequest> requests = SpriteShaderRequests.SpriteBatch(
                 _device.ShaderTarget,
                 _sources,
                 context.Renderer?.ShaderLibrary?.SourceProvider);

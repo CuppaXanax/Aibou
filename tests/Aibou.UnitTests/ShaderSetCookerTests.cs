@@ -2,6 +2,7 @@ using Aibou.Content.Assets;
 using Aibou.Rendering;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
+using Aibou.Rendering.Sprites;
 using Aibou.RHI;
 using Aibou.RHI.WebGpu;
 using Aibou.Shaders;
@@ -243,7 +244,7 @@ public sealed class ShaderSetCookerTests
             FeatureOverrides = ["MetalRoughMap"],
             BlendMode = MaterialBlendMode.AlphaBlend
         };
-        RendererOptions options = new() { UseDefault3DPasses = false };
+        RendererOptions options = new RendererOptions { UseDefault3DPasses = false }.AddSprites();
         ShaderSet set = ShaderSet.ForRenderer(
             [shader],
             [ShaderSetMaterial.FromMaterial("surface", shader, material)],
@@ -260,9 +261,9 @@ public sealed class ShaderSetCookerTests
         ShaderVariantArchive archive = ShaderVariantArchive.Open("wgsl", archiveBytes);
 
         Assert.Empty(set.EnumeratePipelineVariants());
-        foreach (var request in UiOverlayShaders.Requests(RHIShaderTarget.Wgsl)
-            .Concat(RendererBuiltInShaderRequests.SpriteBatch(RHIShaderTarget.Wgsl))
-            .Append(RendererBuiltInShaderRequests.SpriteBatchUInt(RHIShaderTarget.Wgsl)))
+        foreach (var request in UiOverlayShaders.Requests(RHIShaderTarget.Wgsl).Concat(
+            RendererShaderRequirements.Create(
+                options, new RendererShaderTier("webgpu"), RHIShaderTarget.Wgsl).BuiltInRequests))
         {
             Assert.NotEmpty(archive.Compile(request).Bytecode);
         }

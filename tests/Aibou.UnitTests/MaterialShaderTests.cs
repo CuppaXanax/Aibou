@@ -9,6 +9,7 @@ using Aibou.Content.Serialization;
 using Aibou.Core.Reload;
 using Aibou.Core.Memory;
 using Aibou.Rendering;
+using Aibou.Rendering.Sprites;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.RHI;

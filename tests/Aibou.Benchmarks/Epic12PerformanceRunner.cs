@@ -137,8 +137,8 @@ internal static class Epic12PerformanceRunner
                 o.Width = Width;
                 o.Height = Height;
                 o.ClearColor = Color4.Black;
+                o.AddSprites(SpriteCount);
             })
-            .AddSpriteBatch(SpriteCount)
             .AddWorld2D(maxEntities: SpriteCount + 4)
             .AddWorldRendering()
             .Build();
@@ -147,7 +147,7 @@ internal static class Epic12PerformanceRunner
         var content = host.Services.GetRequiredService<ContentManager>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();
         var world = host.Services.GetRequiredService<EntityWorld>();
-        var batch = host.Services.GetRequiredService<SpriteBatch>();
+        SpriteBatch batch = renderer.GetFeature<SpriteRendererFeature>()!.Batch;
 
         AssetHandle<AibouTexture> texture = default;
         telemetry.MeasureStage("sprites.content-cold-texture-load", 1, 0,

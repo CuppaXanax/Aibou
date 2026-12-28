@@ -104,16 +104,22 @@ namespace Aibou.Shaders.Generator
                 shaders.Collect().Combine(particles.Collect()).Select(static (pair, _) =>
                     pair.Left.AddRange(pair.Right)).Combine(grids.Collect()).Select(static (pair, _) =>
                     pair.Left.AddRange(pair.Right)).Combine(sourceModules.Collect()).Combine(hasSourceProvider);
+            var registryWithAssemblyName = registry.Combine(context.CompilationProvider.Select(
+                static (compilation, _) => compilation.AssemblyName));
 
-            context.RegisterSourceOutput(registry, static (spc, input) =>
+            context.RegisterSourceOutput(registryWithAssemblyName, static (spc, input) =>
             {
-                ImmutableArray<ShaderResult> all = input.All.Shaders.AddRange(input.All.SourceModules);
+                ImmutableArray<ShaderResult> all = input.Left.All.Shaders.AddRange(input.Left.All.SourceModules);
                 if (all.IsEmpty)
                 {
                     return;
                 }
                 CSharpEmitter.ValidateUniqueStableIds(spc, all);
-                spc.AddSource("Aibou.Shaders.Generated.GeneratedShaderRegistry.g.cs", CSharpEmitter.EmitRegistry(all, input.HasProvider));
+                string registryName = input.Right == "Aibou.Rendering.Sprites"
+                    ? "SpriteGeneratedShaderRegistry"
+                    : "GeneratedShaderRegistry";
+                spc.AddSource("Aibou.Shaders.Generated.GeneratedShaderRegistry.g.cs",
+                    CSharpEmitter.EmitRegistry(all, input.Left.HasProvider, registryName));
             });
         }
 
@@ -712,7 +718,10 @@ namespace Aibou.Shaders.Generator
             }
         }
 
-        public static string EmitRegistry(ImmutableArray<ShaderResult> shaders, bool hasProvider)
+        public static string EmitRegistry(
+            ImmutableArray<ShaderResult> shaders,
+            bool hasProvider,
+            string registryName = "GeneratedShaderRegistry")
         {
             List<ShaderResult> ordered = shaders.Where(s => s.CanEmit).OrderBy(s => s.HintName, System.StringComparer.Ordinal).ToList();
             var sb = new StringBuilder();
@@ -724,7 +733,7 @@ namespace Aibou.Shaders.Generator
             sb.AppendLine("namespace Aibou.Shaders.Generated");
             sb.AppendLine("{");
             sb.AppendLine("    /// <summary>Lists the shader modules generated from <c>[AibouShader]</c> classes in this assembly.</summary>");
-            sb.AppendLine("    internal static class GeneratedShaderRegistry");
+            sb.Append("    internal static class ").AppendLine(registryName);
             sb.AppendLine("    {");
             var fingerprints = ordered.SelectMany(shader => new[]
             {
@@ -819,7 +828,8 @@ namespace Aibou.Shaders.Generator
                 sb.AppendLine("    internal sealed class GeneratedShaderSourceProvider : global::Aibou.Rendering.Shaders.IShaderSourceProvider");
                 sb.AppendLine("    {");
                 sb.AppendLine("        /// <inheritdoc />");
-                sb.AppendLine("        public bool TryReadSource(string logicalPath, out string source) => GeneratedShaderRegistry.TryGetSource(logicalPath, out source);");
+                sb.Append("        public bool TryReadSource(string logicalPath, out string source) => ")
+                    .Append(registryName).AppendLine(".TryGetSource(logicalPath, out source);");
                 sb.AppendLine("    }");
             }
 

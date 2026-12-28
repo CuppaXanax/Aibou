@@ -39,6 +39,21 @@ public static class GeneratedShaderModuleCompilation
         return CreateTypedCompileRequest(module, target, resolved, requestName, defines);
     }
 
+    /// <summary>Creates a generated shader request after applying optional source providers.</summary>
+    public static ShaderCompileRequest CreateShaderCompileRequest(
+        this GeneratedShaderModule module,
+        RHIShaderTarget target,
+        ShaderEntryReference entry,
+        string? requestName,
+        IReadOnlyDictionary<string, string>? defines,
+        IShaderSourceProvider? overrides,
+        IShaderSourceProvider? fallback)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        ShaderCompileRequest request = module.CreateShaderCompileRequest(target, entry, requestName, defines);
+        return ApplySourceProviders(module, target, request, overrides, fallback);
+    }
+
     /// <summary>Compiles a generated shader entry with the compiler registered in <paramref name="services"/>.</summary>
     /// <param name="module">The generated shader module.</param>
     /// <param name="device">The device whose target and capabilities select the compile request.</param>

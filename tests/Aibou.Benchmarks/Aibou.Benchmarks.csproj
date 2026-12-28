@@ -19,6 +19,7 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.RHI\Aibou.RHI.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.RHI.D3D12\Aibou.RHI.D3D12.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering.Sprites\Aibou.Rendering.Sprites.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.VFX\Aibou.VFX.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing\Aibou.Drawing.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Fonts\Aibou.Drawing.Fonts.csproj" />

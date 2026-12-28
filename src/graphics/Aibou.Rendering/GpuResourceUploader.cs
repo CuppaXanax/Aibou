@@ -123,24 +123,24 @@ internal sealed class GpuResourceUploader : IDisposable
         EnsureTextureUploadedCore(handle, generateMips, colorTexture);
 
     /// <summary>
-    /// Ensures a CPU texture loaded through <see cref="IContentManager"/> is uploaded to the GPU and returns a <see cref="Sprites.SpriteTexture"/> descriptor.
+    /// Ensures a CPU texture loaded through <see cref="IContentManager"/> is uploaded to the GPU and returns its renderer descriptor.
     /// </summary>
     /// <param name="handle">The content texture asset handle.</param>
     /// <param name="generateMips">Whether to generate mips; sprite atlases default to level zero only.</param>
-    /// <returns>A valid <see cref="Sprites.SpriteTexture"/> if the texture exists; otherwise <see cref="Sprites.SpriteTexture.Invalid"/>.</returns>
-    internal Sprites.SpriteTexture GetOrUploadTexture(AssetHandle<AibouTexture> handle, bool generateMips = false)
+    /// <returns>A valid renderer texture if the asset exists; otherwise <see cref="RendererTexture.Invalid"/>.</returns>
+    internal RendererTexture GetOrUploadTexture(AssetHandle<AibouTexture> handle, bool generateMips = false)
     {
         RHITextureHandle gpuTex = EnsureTextureUploaded(handle, generateMips);
         if (!gpuTex.IsValid || _content is null)
         {
-            return Sprites.SpriteTexture.Invalid;
+            return RendererTexture.Invalid;
         }
 
         if (_content.TryGetTexture(handle, out var cpuTex) && cpuTex is not null && cpuTex.Width > 0 && cpuTex.Height > 0)
         {
-            return new Sprites.SpriteTexture(gpuTex, cpuTex.Width, cpuTex.Height);
+            return new RendererTexture(gpuTex, cpuTex.Width, cpuTex.Height);
         }
-        return Sprites.SpriteTexture.Invalid;
+        return RendererTexture.Invalid;
     }
 
     private bool EnsureMeshUploadedCore(uint meshId, AibouMesh mesh)

@@ -14,6 +14,8 @@ public sealed class RendererFeaturePassContext
     public RendererOptions Options => Renderer.Options;
     /// <summary>Gets the renderer's RHI device.</summary>
     public IRHIDevice Device => Renderer.RHIDevice;
+    /// <summary>Gets the renderer's shader compiler, or null when shader compilation is unavailable.</summary>
+    public IShaderCompiler? ShaderCompiler => Renderer.Compiler;
 
     internal RendererFeaturePassContext(RendererSubsystem renderer, RenderPassRecipe recipe)
     {

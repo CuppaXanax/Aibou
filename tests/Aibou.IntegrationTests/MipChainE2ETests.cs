@@ -125,8 +125,9 @@ public sealed class MipChainE2ETests
                 o.Width = size;
                 o.Height = size;
                 o.ClearColor = Color4.Black;
+                o.AddSprites();
             })
-            .AddSpriteBatch().AddWorld2D().AddWorldRendering().Build();
+            .AddWorld2D().AddWorldRendering().Build();
         host.Start();
         var world = host.Services.GetRequiredService<EntityWorld>();
         var renderer = host.Services.GetRequiredService<RendererSubsystem>();

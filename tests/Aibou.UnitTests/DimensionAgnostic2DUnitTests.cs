@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text;
 using Aibou.Audio;
 using Aibou.Core.Math;
+using Aibou.Rendering;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering.Sprites;
 using Aibou.RHI;
@@ -145,20 +146,27 @@ public sealed class DimensionAgnostic2DUnitTests
     public void PrecompiledWgslShaderCompiler_EncodesProvidedSpriteWgsl()
     {
         var compiler = new PrecompiledWgslShaderCompiler();
-        ShaderCompileResult vs = compiler.Compile(new ShaderCompileRequest("AibouSpriteVS", BuiltInShaders.SpriteBatchWgsl, "SpriteVS", ShaderStage.Vertex));
-        ShaderCompileResult ps = compiler.Compile(new ShaderCompileRequest("AibouSpritePS", BuiltInShaders.SpriteBatchWgsl, "SpritePS", ShaderStage.Pixel));
+        RendererOptions options = new RendererOptions().AddSprites();
+        IReadOnlyList<ShaderCompileRequest> wgslRequests = RendererShaderRequirements.Create(
+            options, new RendererShaderTier("test"), RHIShaderTarget.Wgsl).BuiltInRequests;
+        ShaderCompileResult vs = compiler.Compile(wgslRequests.Single(request => request.Name == "AibouSpriteVS"));
+        ShaderCompileResult ps = compiler.Compile(wgslRequests.Single(request => request.Name == "AibouSpritePS"));
         Assert.Throws<ArgumentException>(() => compiler.Compile(new ShaderCompileRequest("Empty", "", "Main", ShaderStage.Vertex)));
-        Assert.Throws<ArgumentException>(() => compiler.Compile(new ShaderCompileRequest("WrongLanguage", BuiltInShaders.SpriteBatchHlsl, "SpriteVS", ShaderStage.Vertex)));
+        string hlsl = RendererShaderRequirements.Create(
+            options, new RendererShaderTier("test"), RHIShaderTarget.Hlsl6_6).BuiltInRequests
+            .Single(request => request.Name == "AibouSpriteVS").Source;
+        Assert.Throws<ArgumentException>(() => compiler.Compile(new ShaderCompileRequest("WrongLanguage", hlsl, "SpriteVS", ShaderStage.Vertex)));
 
         Assert.NotEmpty(vs.Bytecode);
         Assert.NotEmpty(ps.Bytecode);
 
-        string wgsl = Encoding.UTF8.GetString(vs.Bytecode);
-        Assert.Contains("fn SpriteVS", wgsl);
-        Assert.Contains("fn SpritePS", wgsl);
-        Assert.Contains("PointClamp", wgsl);
-        Assert.Contains("LinearWrap", wgsl);
-        Assert.Contains("PointWrap", wgsl);
+        string wgslVertex = Encoding.UTF8.GetString(vs.Bytecode);
+        string wgslPixel = Encoding.UTF8.GetString(ps.Bytecode);
+        Assert.Contains("fn SpriteVS", wgslVertex);
+        Assert.Contains("fn SpritePS", wgslPixel);
+        Assert.Contains("PointClamp", wgslPixel);
+        Assert.Contains("LinearWrap", wgslPixel);
+        Assert.Contains("PointWrap", wgslPixel);
     }
 
     [Fact]
