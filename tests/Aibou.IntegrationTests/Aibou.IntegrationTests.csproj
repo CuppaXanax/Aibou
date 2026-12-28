@@ -39,6 +39,7 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
     <ProjectReference Include="..\..\src\production\Aibou.Compositing\Aibou.Compositing.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering.Outdoors\Aibou.Rendering.Outdoors.csproj" />
     <ProjectReference Include="..\..\src\ui\Aibou.UI\Aibou.UI.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.VFX\Aibou.VFX.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Shaders.Cooker\Aibou.Shaders.Cooker.csproj" />
