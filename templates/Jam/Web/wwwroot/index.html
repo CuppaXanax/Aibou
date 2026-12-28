@@ -3,17 +3,59 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101322">
     <title>JamStarter</title>
+    <link rel="manifest" href="./manifest.webmanifest">
+    <script>
+        const pathParts = location.pathname.split('/').filter(Boolean);
+        const appBasePath = pathParts.length ? `/${pathParts[0]}/` : '/';
+        const appBase = document.createElement('base');
+        appBase.href = new URL(appBasePath, location.origin).href;
+        document.head.prepend(appBase);
+        const redirectPath = new URLSearchParams(location.search).get('p');
+        if (redirectPath) {
+            const target = new URL(redirectPath, location.origin);
+            if (target.origin === location.origin) {
+                history.replaceState(null, '', `${target.pathname}${target.search}${target.hash}`);
+            }
+        }
+    </script>
     <style>
         html, body, canvas { margin: 0; width: 100%; height: 100%; display: block; }
-        body { background: #6495ed; color: #142047; font: 16px system-ui; }
+        body { overflow: hidden; background: #101322; color: #eef2ff; font: 16px system-ui, sans-serif; }
         canvas { touch-action: none; }
-        #status { position: absolute; inset: 0; padding: 1rem; overflow-wrap: anywhere; pointer-events: none; }
+        #boot-splash { position: fixed; z-index: 2; inset: 0; display: grid; place-items: center; padding: 2rem; background: radial-gradient(ellipse at 50% 42%, #202b49 0, #101322 62%); opacity: 1; transition: opacity 500ms ease; }
+        #boot-splash[hidden] { display: none; }
+        #boot-splash.is-leaving { opacity: 0; pointer-events: none; }
+        .boot-card { width: min(26rem, 100%); text-align: center; }
+        .boot-mark { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; margin: 0 auto 1.25rem; border: 1px solid #7286ff; border-radius: 1.1rem; color: #b9c5ff; font-weight: 800; letter-spacing: .08em; box-shadow: 0 0 2.5rem #6478ff40; }
+        #boot-title { margin: 0 0 .5rem; font-size: 1.4rem; letter-spacing: .02em; }
+        #boot-message, #boot-detail { color: #aab4d1; }
+        #boot-detail { min-height: 1.5em; margin: .3rem 0 1.5rem; font-size: .9rem; overflow-wrap: anywhere; }
+        .progress-track { height: .42rem; overflow: hidden; border-radius: 1rem; background: #28314b; }
+        #boot-progress { width: 4%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #7889ff, #72e1d1); transition: width 280ms ease; }
+        #boot-splash.is-loading #boot-progress { animation: progress-glow 1.4s ease-in-out infinite alternate; }
+        #boot-splash.is-failed #boot-progress { background: #ff8c8c; }
+        #boot-error { display: none; margin-top: 1rem; color: #ffb5b5; font-size: .9rem; overflow-wrap: anywhere; }
+        #boot-splash.is-failed #boot-error { display: block; }
+        @keyframes progress-glow { from { filter: brightness(.85); } to { filter: brightness(1.3); } }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
     </style>
 </head>
 <body>
     <canvas id="game" tabindex="0" aria-label="JamStarter: move with A/D, jump with Space, or touch either side to hop toward a star"></canvas>
-    <div id="status" role="status">Loading…</div>
+    <div id="boot-splash" class="is-loading" role="status" aria-live="polite">
+        <div class="boot-card">
+            <div class="boot-mark" aria-hidden="true">A</div>
+            <h1 id="boot-title">JamStarter</h1>
+            <p id="boot-message">Preparing your game…</p>
+            <p id="boot-detail">Starting WebAssembly</p>
+            <div class="progress-track" role="progressbar" aria-label="Loading game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="4">
+                <div id="boot-progress"></div>
+            </div>
+            <p id="boot-error"></p>
+        </div>
+    </div>
     <script type="module" src="./main.js"></script>
 </body>
 </html>

@@ -103,6 +103,7 @@ export function attachPlatformCanvas(canvas, callbacks) {
         return;
     const state = {
         mode: 0,
+        cursor: 'default',
         listeners: new AbortController(),
         callbacks: callbacks || {}
     };
@@ -228,6 +229,9 @@ export function attachPlatformCanvas(canvas, callbacks) {
         else if (cachedInterop) {
             cachedInterop.OnFocusChanged(false);
         }
+    }, options);
+    window.addEventListener('popstate', () => {
+        void resolveInterop().then(interop => interop?.OnLocationChanged(currentPath()));
     }, options);
 }
 export function detach(canvasElementId) {
@@ -835,7 +839,7 @@ export function setCursorMode(canvasElementId, cursorMode) {
     if (!(canvas instanceof HTMLCanvasElement))
         return;
     if (cursorMode === 0) {
-        canvas.style.cursor = 'default';
+        canvas.style.cursor = state?.cursor ?? 'default';
         if (document.pointerLockElement === canvas && document.exitPointerLock) {
             document.exitPointerLock();
         }
@@ -849,6 +853,37 @@ export function setCursorMode(canvasElementId, cursorMode) {
     else if (cursorMode === 2) {
         canvas.style.cursor = 'none';
     }
+}
+export function setPlatformCursor(canvasElementId, cursor) {
+    const canvas = document.getElementById(canvasElementId);
+    let state = armedCanvases.get(canvasElementId);
+    if (!state && canvas instanceof HTMLCanvasElement) {
+        attachPlatformCanvas(canvas, {});
+        state = armedCanvases.get(canvasElementId);
+    }
+    if (!state || !(canvas instanceof HTMLCanvasElement))
+        return;
+    const supportedCursors = new Set(['default', 'pointer', 'text', 'grab', 'grabbing', 'crosshair', 'wait', 'none']);
+    state.cursor = supportedCursors.has(cursor) ? cursor : 'default';
+    canvas.style.cursor = state.mode === 0 ? state.cursor : 'none';
+}
+export function currentPath() {
+    return `${location.pathname}${location.search}${location.hash}`;
+}
+export function navigate(path, replace) {
+    const target = new URL(path, location.href);
+    if (target.origin !== location.origin)
+        throw new Error('Navigation must stay within the application origin.');
+    if (replace)
+        history.replaceState(null, '', target);
+    else
+        history.pushState(null, '', target);
+}
+export function openExternalUrl(url) {
+    const target = new URL(url);
+    if (target.protocol !== 'http:' && target.protocol !== 'https:')
+        throw new Error('External URLs must use the http or https scheme.');
+    window.open(target.href, '_blank', 'noopener,noreferrer');
 }
 export async function readClipboardText() {
     if (!navigator.clipboard?.readText)

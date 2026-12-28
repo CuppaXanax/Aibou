@@ -12,6 +12,7 @@ public sealed class WebPlatformSubsystem : IPlatformSubsystem
     private readonly WebAccessibilitySettings _accessibilitySettings;
     private readonly IPlatformAccessibilityTransport _accessibilityTransport;
     private readonly IClipboard _clipboard;
+    private readonly WebNavigationService _navigation;
 
     /// <inheritdoc />
     public string Name => "Aibou.Platform.Web";
@@ -28,6 +29,8 @@ public sealed class WebPlatformSubsystem : IPlatformSubsystem
     public IPlatformAccessibilityTransport AccessibilityTransport => _accessibilityTransport;
     /// <inheritdoc />
     public IClipboard Clipboard => _clipboard;
+    /// <summary>Gets the browser navigation service.</summary>
+    public WebNavigationService Navigation => _navigation;
     /// <summary>Gets the canvas window.</summary>
     public WebCanvasWindow CanvasWindow => _window;
     /// <summary>Gets the dom input.</summary>
@@ -41,6 +44,7 @@ public sealed class WebPlatformSubsystem : IPlatformSubsystem
             throw new PlatformNotSupportedException("Browser initialization is available only in WebAssembly browser hosts.");
         }
 
+        WebPlatformInterop.RegisterNavigationService(_navigation);
         return WebPlatformInterop.InitializeAsync(_window.CanvasElementId, _window, _input, _accessibilitySettings, moduleUrl);
     }
 
@@ -50,6 +54,7 @@ public sealed class WebPlatformSubsystem : IPlatformSubsystem
         _input = new WebInputState();
         _accessibilitySettings = new WebAccessibilitySettings();
         _clipboard = new WebClipboard();
+        _navigation = new WebNavigationService();
         _accessibilityTransport = new WebPlatformAccessibilityTransport(canvasElementId);
         _window = new WebCanvasWindow(options, _input, canvasElementId);
     }

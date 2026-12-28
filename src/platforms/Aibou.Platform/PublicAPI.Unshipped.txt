@@ -1,4 +1,20 @@
 #nullable enable
+Aibou.Platform.IPlatformNavigation
+Aibou.Platform.IPlatformNavigation.CurrentPath.get -> string!
+Aibou.Platform.IPlatformNavigation.LocationChanged -> System.Action<string!>?
+Aibou.Platform.IPlatformNavigation.Navigate(string! path, bool replace = false) -> void
+Aibou.Platform.IPlatformNavigation.OpenExternalUrl(string! url) -> void
+Aibou.Platform.IWindow.Cursor.get -> Aibou.Platform.PlatformCursor
+Aibou.Platform.IWindow.Cursor.set -> void
+Aibou.Platform.PlatformCursor
+Aibou.Platform.PlatformCursor.Crosshair = 5 -> Aibou.Platform.PlatformCursor
+Aibou.Platform.PlatformCursor.Default = 0 -> Aibou.Platform.PlatformCursor
+Aibou.Platform.PlatformCursor.Grab = 3 -> Aibou.Platform.PlatformCursor
+Aibou.Platform.PlatformCursor.Grabbing = 4 -> Aibou.Platform.PlatformCursor
+Aibou.Platform.PlatformCursor.None = 7 -> Aibou.Platform.PlatformCursor
+Aibou.Platform.PlatformCursor.Pointer = 1 -> Aibou.Platform.PlatformCursor
+Aibou.Platform.PlatformCursor.Text = 2 -> Aibou.Platform.PlatformCursor
+Aibou.Platform.PlatformCursor.Wait = 6 -> Aibou.Platform.PlatformCursor
 Aibou.Platform.CursorMode
 Aibou.Platform.CursorMode.Captured = 2 -> Aibou.Platform.CursorMode
 Aibou.Platform.CursorMode.Hidden = 1 -> Aibou.Platform.CursorMode

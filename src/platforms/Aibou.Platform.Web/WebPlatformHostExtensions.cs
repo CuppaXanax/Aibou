@@ -24,6 +24,8 @@ public static class WebPlatformHostExtensions
         builder.AddSingleton<IPlatformAccessibilityTransport>(
             sp => sp.GetRequiredService<WebPlatformSubsystem>().AccessibilityTransport);
         builder.AddSingleton<IClipboard>(sp => sp.GetRequiredService<WebPlatformSubsystem>().Clipboard);
+        builder.AddSingleton<IPlatformNavigation>(sp => sp.GetRequiredService<WebPlatformSubsystem>().Navigation);
+        builder.AddSingleton<WebNavigationService>(sp => sp.GetRequiredService<WebPlatformSubsystem>().Navigation);
         return builder;
     }
 }

@@ -22,6 +22,15 @@ public interface IWindow : IDisposable
     CursorMode CursorMode { get; set; }
 
     /// <summary>
+    /// Gets or sets the requested cursor shape. Platforms without a shape cursor use the default cursor.
+    /// </summary>
+    PlatformCursor Cursor
+    {
+        get => PlatformCursor.Default;
+        set { }
+    }
+
+    /// <summary>
     /// Gets a value indicating whether the cursor is currently captured by the platform (asynchronous and revocable on Web).
     /// </summary>
     bool IsCursorCaptured { get; }

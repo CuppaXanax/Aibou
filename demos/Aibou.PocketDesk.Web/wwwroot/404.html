@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Redirecting…</title>
+</head>
+<body>
+  <script>
+    const parts = location.pathname.split('/').filter(Boolean);
+    const basePath = parts.length ? `/${parts[0]}/` : '/';
+    const route = `${location.pathname}${location.search}${location.hash}`;
+    location.replace(`${basePath}?p=${encodeURIComponent(route)}`);
+  </script>
+</body>
+</html>

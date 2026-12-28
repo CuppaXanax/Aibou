@@ -1,0 +1,10 @@
+{
+  "name": "Aibou PocketDesk",
+  "short_name": "PocketDesk",
+  "description": "A WebGPU-powered Aibou desktop and cartridge playground.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101018",
+  "theme_color": "#101018"
+}

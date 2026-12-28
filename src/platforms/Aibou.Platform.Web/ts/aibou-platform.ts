@@ -18,6 +18,7 @@ interface PlatformInterop {
     OnDropComplete(x: number, y: number, effect: number): void;
     OnPointerLockChanged(locked: boolean): void;
     OnFocusChanged(focused: boolean): void;
+    OnLocationChanged(path: string): void;
     OnAccessibilitySettingsChanged(dpiScale: number, textScaleFactor: number, prefersReducedMotion: boolean, highContrast: boolean, colorBlindFilterMode: number): void;
     OnAccessibilityAction(json: string): boolean;
     OnAccessibilityTextEdit(json: string): boolean;
@@ -184,6 +185,7 @@ export function attachPlatformCanvas(canvas: HTMLCanvasElement, callbacks: Platf
     if (!canvas || armedCanvases.has(canvas.id)) return;
     const state = {
         mode: 0,
+        cursor: 'default',
         listeners: new AbortController(),
         callbacks: callbacks || {}
     };
@@ -319,6 +321,10 @@ export function attachPlatformCanvas(canvas: HTMLCanvasElement, callbacks: Platf
         } else if (cachedInterop) {
             cachedInterop.OnFocusChanged(false);
         }
+    }, options);
+
+    window.addEventListener('popstate', () => {
+        void resolveInterop().then(interop => interop?.OnLocationChanged(currentPath()));
     }, options);
 }
 
@@ -938,7 +944,7 @@ export function setCursorMode(canvasElementId: string, cursorMode: number) {
     if (!(canvas instanceof HTMLCanvasElement)) return;
 
     if (cursorMode === 0) {
-        canvas.style.cursor = 'default';
+        canvas.style.cursor = state?.cursor ?? 'default';
         if (document.pointerLockElement === canvas && document.exitPointerLock) {
             document.exitPointerLock();
         }
@@ -950,6 +956,39 @@ export function setCursorMode(canvasElementId: string, cursorMode: number) {
     } else if (cursorMode === 2) {
         canvas.style.cursor = 'none';
     }
+}
+
+export function setPlatformCursor(canvasElementId: string, cursor: string) {
+    const canvas = document.getElementById(canvasElementId);
+    let state = armedCanvases.get(canvasElementId);
+    if (!state && canvas instanceof HTMLCanvasElement) {
+        attachPlatformCanvas(canvas, {});
+        state = armedCanvases.get(canvasElementId);
+    }
+
+    if (!state || !(canvas instanceof HTMLCanvasElement)) return;
+    const supportedCursors = new Set(['default', 'pointer', 'text', 'grab', 'grabbing', 'crosshair', 'wait', 'none']);
+    state.cursor = supportedCursors.has(cursor) ? cursor : 'default';
+    canvas.style.cursor = state.mode === 0 ? state.cursor : 'none';
+}
+
+export function currentPath() {
+    return `${location.pathname}${location.search}${location.hash}`;
+}
+
+export function navigate(path: string, replace: boolean) {
+    const target = new URL(path, location.href);
+    if (target.origin !== location.origin) throw new Error('Navigation must stay within the application origin.');
+    if (replace) history.replaceState(null, '', target);
+    else history.pushState(null, '', target);
+}
+
+export function openExternalUrl(url: string) {
+    const target = new URL(url);
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+        throw new Error('External URLs must use the http or https scheme.');
+    }
+    window.open(target.href, '_blank', 'noopener,noreferrer');
 }
 
 export async function readClipboardText() {

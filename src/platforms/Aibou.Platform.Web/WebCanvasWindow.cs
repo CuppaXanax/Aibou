@@ -14,6 +14,7 @@ public sealed class WebCanvasWindow : IWindow, IDropTargetHost
     private uint _pendingWidth;
     private uint _pendingHeight;
     private CursorMode _cursorMode = CursorMode.Normal;
+    private PlatformCursor _cursor = PlatformCursor.Default;
     private readonly ConcurrentQueue<(Vector2 Position, DropEffect Effect, MemoryDataOffer Offer)> _pendingDrops = new();
     private List<IDataItem>? _receivingItems;
     private IDropTarget? _dropTarget;
@@ -61,6 +62,20 @@ public sealed class WebCanvasWindow : IWindow, IDropTargetHost
             if (value != CursorMode.Captured && IsCursorCaptured)
             {
                 NotifyPointerLockChanged(false);
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the requested CSS cursor shape.</summary>
+    public PlatformCursor Cursor
+    {
+        get => _cursor;
+        set
+        {
+            _cursor = value;
+            if (OperatingSystem.IsBrowser() && WebPlatformInterop.IsActive(this))
+            {
+                WebPlatformInterop.SetPlatformCursor(CanvasElementId, PlatformCursorCss.ToCssValue(value));
             }
         }
     }

@@ -1,9 +1,45 @@
 const canvas = document.getElementById('game');
-const status = document.getElementById('status');
+const splash = document.getElementById('boot-splash');
+const bootTitle = document.getElementById('boot-title');
+const bootMessage = document.getElementById('boot-message');
+const bootDetail = document.getElementById('boot-detail');
+const bootProgress = document.getElementById('boot-progress');
+const progressBar = document.querySelector('[role="progressbar"]');
+const bootError = document.getElementById('boot-error');
 const pointers = new Map();
 const keys = new Set();
 const controls = ['Space', 'KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'];
 let failed = false;
+let progress = 4;
+const progressTimers = new Set();
+function setProgress(value, detail) {
+    progress = Math.max(progress, Math.min(value, 96));
+    bootProgress.style.width = `${progress}%`;
+    progressBar.setAttribute('aria-valuenow', String(Math.round(progress)));
+    bootDetail.textContent = detail;
+}
+function startProgress(message, detail, ceiling) {
+    bootMessage.textContent = message;
+    bootDetail.textContent = detail;
+    const timer = setInterval(() => setProgress(progress + 1.2, detail), 320);
+    progressTimers.add(timer);
+    return () => {
+        clearInterval(timer);
+        progressTimers.delete(timer);
+        setProgress(ceiling, detail);
+    };
+}
+function hideSplash() {
+    if (splash.classList.contains('is-leaving')) return;
+    splash.classList.remove('is-loading');
+    splash.classList.add('is-leaving');
+    setTimeout(() => splash.remove(), 520);
+}
+function registerServiceWorker() {
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./service-worker.js').catch(error => console.warn('Offline startup is unavailable.', error));
+    }
+}
 let readGamepads = navigator.getGamepads?.bind(navigator);
 try {
     readGamepads?.();
@@ -16,9 +52,22 @@ try {
 function fail(error) {
     if (failed) return;
     failed = true;
+    for (const timer of progressTimers) clearInterval(timer);
+    progressTimers.clear();
     console.error(error);
-    status.textContent = error.message || String(error);
+    splash.classList.remove('is-loading');
+    splash.classList.add('is-failed');
+    const webGpuUnavailable = !window.isSecureContext || !navigator.gpu;
+    bootTitle.textContent = webGpuUnavailable ? 'WebGPU is required' : 'Unable to start the game';
+    bootMessage.textContent = webGpuUnavailable
+        ? 'This Aibou game needs a browser with WebGPU enabled.'
+        : 'The game could not finish loading.';
+    bootDetail.textContent = webGpuUnavailable
+        ? 'Use a current WebGPU-capable browser over HTTPS or localhost.'
+        : 'Reload the page to try again.';
+    bootError.textContent = webGpuUnavailable ? '' : (error.message || String(error));
 }
+registerServiceWorker();
 
 canvas.addEventListener('pointerdown', event => {
     canvas.focus();
@@ -58,8 +107,9 @@ async function loadBytes(path, cache = 'default') {
 async function boot() {
     performance.mark('aibou.boot');
     if (!window.isSecureContext || !navigator.gpu)
-        throw new Error('Open this game in a WebGPU browser over HTTPS or localhost.');
+        throw new Error('WebGPU is unavailable.');
 
+    setProgress(12, 'Loading WebGPU and .NET startup modules');
     const [{ dotnet }, gpu, audio, { state }] = await Promise.all([
         import('./_framework/dotnet.js'),
         import('./_content/Aibou.RHI.WebGpu/aibou-webgpu.js'),
@@ -67,6 +117,7 @@ async function boot() {
         import('./_content/Aibou.RHI.WebGpu/state.js')
     ]);
     fitCanvas();
+    setProgress(24, 'Requesting a WebGPU device');
     await gpu.initWebGpu(canvas);
     performance.mark('aibou.gpu');
     state.gpuDevice.addEventListener('uncapturederror', event => fail(event.error));
@@ -75,7 +126,9 @@ async function boot() {
     const runtimeBuilder = window.crossOriginIsolated
         ? dotnet.withConfig({ pthreadPoolInitialSize: Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 12)) })
         : dotnet;
+    const finishRuntimeProgress = startProgress('Starting the Aibou runtime…', 'Downloading and initializing .NET WebAssembly', 50);
     const runtime = await runtimeBuilder.create();
+    finishRuntimeProgress();
     performance.mark('aibou.runtime');
     runtime.setModuleImports('aibouWebGpu', gpu);
     runtime.setModuleImports('aibouAudio', audio);
@@ -92,6 +145,7 @@ async function boot() {
     }
     const packaged = await Jam.Program.IsPackaged();
     const materialPath = './Content/Player.aiboumat';
+    const finishAssetProgress = startProgress('Loading game assets…', 'Preparing content and materials', 80);
     const [manifest, looseMaterial] = await Promise.all([
         packaged ? loadBytes('./Content/manifest.json', 'no-cache') : null,
         packaged ? null : loadBytes(materialPath, 'no-store')
@@ -104,8 +158,10 @@ async function boot() {
     }
     performance.mark('aibou.assets');
     await Jam.Program.PrepareContent(manifest);
+    setProgress(88, 'Preparing WebGPU rendering pipelines');
     await gpu.warmupPipelines(() => Jam.Program.Initialize(canvas.width, canvas.height));
     await Jam.Program.LoadContent(looseMaterial);
+    finishAssetProgress();
     if (Jam.Program.ReloadMaterial) {
         window.addEventListener('focus', async () => {
             try {
@@ -141,7 +197,10 @@ async function boot() {
             }
             if (now === start && !failed) {
                 performance.mark('aibou.first-frame');
-                status.textContent = '';
+                bootMessage.textContent = 'Ready';
+                bootProgress.style.width = '100%';
+                progressBar.setAttribute('aria-valuenow', '100');
+                hideSplash();
             }
             requestAnimationFrame(frame);
         } catch (error) {

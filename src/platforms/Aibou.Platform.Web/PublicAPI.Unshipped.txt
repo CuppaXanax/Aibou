@@ -3,6 +3,8 @@ Aibou.Platform.Web.WebCanvasWindow
 Aibou.Platform.Web.WebCanvasWindow.CanvasElementId.get -> string!
 Aibou.Platform.Web.WebCanvasWindow.CursorMode.get -> Aibou.Platform.CursorMode
 Aibou.Platform.Web.WebCanvasWindow.CursorMode.set -> void
+Aibou.Platform.Web.WebCanvasWindow.Cursor.get -> Aibou.Platform.PlatformCursor
+Aibou.Platform.Web.WebCanvasWindow.Cursor.set -> void
 Aibou.Platform.Web.WebCanvasWindow.Dispose() -> void
 Aibou.Platform.Web.WebCanvasWindow.DpiScale.get -> float
 Aibou.Platform.Web.WebCanvasWindow.DropTarget.get -> Aibou.Platform.IDropTarget?
@@ -43,6 +45,7 @@ Aibou.Platform.Web.WebPlatformSubsystem
 Aibou.Platform.Web.WebPlatformSubsystem.AccessibilitySettings.get -> Aibou.Platform.IAccessibilitySettings!
 Aibou.Platform.Web.WebPlatformSubsystem.AccessibilityTransport.get -> Aibou.Platform.IPlatformAccessibilityTransport!
 Aibou.Platform.Web.WebPlatformSubsystem.Clipboard.get -> Aibou.Platform.IClipboard!
+Aibou.Platform.Web.WebPlatformSubsystem.Navigation.get -> Aibou.Platform.Web.WebNavigationService!
 Aibou.Platform.Web.WebPlatformSubsystem.CanvasWindow.get -> Aibou.Platform.Web.WebCanvasWindow!
 Aibou.Platform.Web.WebPlatformSubsystem.Dispose() -> void
 Aibou.Platform.Web.WebPlatformSubsystem.DomInput.get -> Aibou.Platform.Web.WebInputState!
@@ -54,6 +57,12 @@ Aibou.Platform.Web.WebPlatformSubsystem.Name.get -> string!
 Aibou.Platform.Web.WebPlatformSubsystem.Shutdown() -> void
 Aibou.Platform.Web.WebPlatformSubsystem.Tick(Aibou.Core.Hosting.FrameContext! context) -> void
 Aibou.Platform.Web.WebPlatformSubsystem.WebPlatformSubsystem(Aibou.Platform.WindowOptions! options, string! canvasElementId = "aibou-canvas") -> void
+Aibou.Platform.Web.WebNavigationService
+Aibou.Platform.Web.WebNavigationService.CurrentPath.get -> string!
+Aibou.Platform.Web.WebNavigationService.LocationChanged -> System.Action<string!>?
+Aibou.Platform.Web.WebNavigationService.Navigate(string! path, bool replace = false) -> void
+Aibou.Platform.Web.WebNavigationService.OpenExternalUrl(string! url) -> void
+Aibou.Platform.Web.WebNavigationService.WebNavigationService() -> void
 Aibou.Platform.Web.WebPlatformSubsystem.Window.get -> Aibou.Platform.IWindow!
 static Aibou.Platform.Web.WebPlatformHostExtensions.UseWebPlatform(this Aibou.Core.Hosting.AibouHostBuilder! builder, System.Action<Aibou.Platform.WindowOptions!>? configure = null, string! canvasElementId = "aibou-canvas") -> Aibou.Core.Hosting.AibouHostBuilder!
 static Aibou.Platform.Web.WebPlatformInterop.InitializeAsync(string! canvasElementId, Aibou.Platform.Web.WebCanvasWindow! window, Aibou.Platform.Web.WebInputState! input, string! moduleUrl = "../_content/Aibou.Platform.Web/aibou-platform.js") -> System.Threading.Tasks.Task!

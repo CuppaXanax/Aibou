@@ -1,0 +1,10 @@
+{
+  "name": "Aibou JamStarter",
+  "short_name": "JamStarter",
+  "description": "A WebGPU-powered Aibou game.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101322",
+  "theme_color": "#101322"
+}

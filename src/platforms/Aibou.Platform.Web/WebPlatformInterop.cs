@@ -15,11 +15,24 @@ public static partial class WebPlatformInterop
     private static WebInputState? _activeInput;
     private static WebAccessibilitySettings? _activeAccessibilitySettings;
     private static WebPlatformAccessibilityTransport? _activeAccessibilityTransport;
+    private static WebNavigationService? _activeNavigation;
     private const int DefaultBundleTimeoutMilliseconds = 60_000;
     private static int _nextBundleRequestId;
     private static readonly ConcurrentDictionary<int, TaskCompletionSource<byte[]>> BundleRequests = new();
 
     internal static bool IsActive(WebCanvasWindow window) => _initialized && ReferenceEquals(_activeWindow, window);
+    internal static bool IsInitialized => _initialized;
+
+    internal static void RegisterNavigationService(WebNavigationService navigation) =>
+        _activeNavigation = navigation;
+
+    internal static void UnregisterNavigationService(WebNavigationService navigation)
+    {
+        if (ReferenceEquals(_activeNavigation, navigation))
+        {
+            _activeNavigation = null;
+        }
+    }
 
     internal static bool TryRegisterAccessibilityTransport(WebPlatformAccessibilityTransport transport)
     {
@@ -86,6 +99,8 @@ public static partial class WebPlatformInterop
             ObjectDisposedException.ThrowIf(!ReferenceEquals(window, _activeWindow), window);
             Attach(canvasElementId);
             _activeInput = input;
+            SetPlatformCursor(canvasElementId, PlatformCursorCss.ToCssValue(window.Cursor));
+            _activeNavigation?.NotifyLocationChanged(CurrentPath());
         }
         catch
         {
@@ -93,6 +108,7 @@ public static partial class WebPlatformInterop
             {
                 _activeWindow = null;
                 _activeAccessibilitySettings = null;
+                _activeNavigation = null;
             }
 
             throw;
@@ -149,6 +165,7 @@ public static partial class WebPlatformInterop
         _activeInput = null;
         _activeAccessibilitySettings = null;
         _activeAccessibilityTransport = null;
+        _activeNavigation = null;
         if (_initialized)
         {
             Detach(window.CanvasElementId);
@@ -163,6 +180,18 @@ public static partial class WebPlatformInterop
 
     [JSImport("setCursorMode", "aibouPlatform")]
     internal static partial void SetCursorMode(string canvasElementId, int cursorMode);
+
+    [JSImport("setPlatformCursor", "aibouPlatform")]
+    internal static partial void SetPlatformCursor(string canvasElementId, string cursor);
+
+    [JSImport("currentPath", "aibouPlatform")]
+    internal static partial string CurrentPath();
+
+    [JSImport("navigate", "aibouPlatform")]
+    internal static partial void Navigate(string path, bool replace);
+
+    [JSImport("openExternalUrl", "aibouPlatform")]
+    internal static partial void OpenExternalUrl(string url);
 
     [JSImport("readClipboardText", "aibouPlatform")]
     internal static partial Task<string> ReadClipboardTextAsync();
@@ -227,6 +256,10 @@ public static partial class WebPlatformInterop
     [JSExport]
     internal static void OnFocusChanged(bool hasFocus) =>
         _activeWindow?.NotifyFocusChanged(hasFocus);
+
+    [JSExport]
+    internal static void OnLocationChanged(string path) =>
+        _activeNavigation?.NotifyLocationChanged(path);
 
     [JSExport]
     internal static void OnAccessibilitySettingsChanged(
