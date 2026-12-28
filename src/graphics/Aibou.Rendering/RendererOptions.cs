@@ -17,6 +17,21 @@ public sealed class RendererOptions
 {
     private const int MobileMaxShadowedSpotLights = 2;
     private readonly List<Action<RenderPassRecipe>> _recipeConfigurators = [];
+    private readonly List<IRendererFeature> _features = [];
+    /// <summary>Gets the registered renderer features.</summary>
+    public IReadOnlyList<IRendererFeature> Features => _features;
+
+    /// <summary>Registers an optional renderer feature.</summary>
+    public RendererOptions AddFeature(IRendererFeature feature)
+    {
+        ArgumentNullException.ThrowIfNull(feature);
+        if (!_features.Any(existing => ReferenceEquals(existing, feature)))
+        {
+            _features.Add(feature);
+        }
+        return this;
+    }
+
     /// <summary>Chooses the lighting strategy. Forward masks hybrid lighting settings without clearing them.</summary>
     public RenderStrategy Strategy { get; set; } = RenderStrategy.Hybrid;
     /// <summary>Gets the optional capability-aware quality profile. The default preserves all existing settings.</summary>

@@ -146,6 +146,16 @@ public sealed class RendererSubsystem : IEngineSubsystem
     public ScreenViewCollection ScreenViews { get; } = new();
     /// <summary>Gets the renderer configuration used to create frame resources and select rendering paths.</summary>
     public RendererOptions Options => _options;
+    /// <summary>Gets a registered renderer feature by its concrete or interface type, or null when none matches.</summary>
+    public T? GetFeature<T>() where T : class, IRendererFeature =>
+        _options.Features.OfType<T>().FirstOrDefault();
+
+    /// <summary>Tries to get a registered renderer feature by its concrete or interface type.</summary>
+    public bool TryGetFeature<T>(out T? feature) where T : class, IRendererFeature
+    {
+        feature = GetFeature<T>();
+        return feature is not null;
+    }
     /// <summary>Gets the real device capabilities intersected with any configured emulation limits.</summary>
     public RHIDeviceCapabilities EffectiveCapabilities => _effectiveCapabilities;
     /// <summary>Gets effective feature decisions, memory estimates, and fallback reasons.</summary>
@@ -467,13 +477,20 @@ public sealed class RendererSubsystem : IEngineSubsystem
             RayTracingScene = composition.RayTracingScene;
             using (composition.Recipe)
             {
+                ConfigureFeatures(composition.Recipe);
                 composition.Recipe.AddTo(_renderGraph);
             }
         }
-        else if (_options.ClearColor.HasValue)
+        else
         {
-            _backBufferClearPass = new BackBufferClearPass(_options.ClearColor.Value);
-            _renderGraph.AddPass(_backBufferClearPass);
+            using var recipe = new RenderPassRecipe();
+            if (_options.ClearColor.HasValue)
+            {
+                _backBufferClearPass = new BackBufferClearPass(_options.ClearColor.Value);
+                recipe.Add(_backBufferClearPass);
+            }
+            ConfigureFeatures(recipe);
+            recipe.AddTo(_renderGraph);
         }
 
         // Discover externally registered custom passes (2D, voxel, or custom 3D passes)
@@ -496,6 +513,15 @@ public sealed class RendererSubsystem : IEngineSubsystem
             }
         }
         _initialized = true;
+    }
+
+    private void ConfigureFeatures(RenderPassRecipe recipe)
+    {
+        var context = new RendererFeaturePassContext(this, recipe);
+        foreach (IRendererFeature feature in _options.Features)
+        {
+            feature.ConfigurePasses(context);
+        }
     }
 
     /// <summary>Applies a completed frame's timing between frames, keeping the TAA output at display resolution.</summary>
@@ -827,6 +853,10 @@ public sealed class RendererSubsystem : IEngineSubsystem
         if (!_initialized)
         {
             return;
+        }
+        foreach (IRendererFeature feature in _options.Features)
+        {
+            feature.OnBeforeFrame(this, Scene, context.FrameIndex);
         }
         FrameObjectUploader.ValidateLocalShadowSlotBudget(_localShadowSlotBudget, _options.LocalShadowSlotBudget);
 
@@ -1244,6 +1274,14 @@ public sealed class RendererSubsystem : IEngineSubsystem
         _metrics.UpdateGpuResidency(0, 0);
         _initialized = false;
         Cleanup(_metrics.Shutdown);
+        var disposedFeatures = new HashSet<IRendererFeature>(ReferenceEqualityComparer.Instance);
+        foreach (IRendererFeature feature in _options.Features)
+        {
+            if (disposedFeatures.Add(feature))
+            {
+                Cleanup(feature.Dispose);
+            }
+        }
         if (firstFailure is not null)
         {
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstFailure).Throw();

@@ -48,6 +48,10 @@ public static class RendererBuiltInShaderRequests
         List<ShaderCompileRequest> requests = [];
         requests.AddRange(SpriteBatch(target, overrides, fallback));
         requests.Add(SpriteBatchUInt(target));
+        foreach (IRendererFeature feature in options.Features)
+        {
+            feature.CollectShaderRequests(target, requests);
+        }
         if (options.EnableRayQueries && tier.RayTracing && tier.ShaderModel66 && target.IsHlsl)
         {
             requests.Add(HardwareRayQueryShader.Module.CreateShaderCompileRequest(

@@ -1,4 +1,19 @@
 #nullable enable
+Aibou.Rendering.IRendererFeature
+Aibou.Rendering.IRendererFeature.CollectShaderRequests(Aibou.RHI.RHIShaderTarget target, System.Collections.Generic.IList<Aibou.RHI.ShaderCompileRequest!>! requests) -> void
+Aibou.Rendering.IRendererFeature.ConfigurePasses(Aibou.Rendering.RendererFeaturePassContext! context) -> void
+Aibou.Rendering.IRendererFeature.Name.get -> string!
+Aibou.Rendering.IRendererFeature.OnBeforeFrame(Aibou.Rendering.RendererSubsystem! renderer, Aibou.Rendering.RenderScene! scene, ulong frameIndex) -> void
+Aibou.Rendering.RendererFeaturePassContext
+Aibou.Rendering.RendererFeaturePassContext.AddPass(string! phase, Aibou.Rendering.RenderGraph.IRenderPass! pass) -> void
+Aibou.Rendering.RendererFeaturePassContext.AddPass(Aibou.Rendering.RenderGraph.IRenderPass! pass) -> void
+Aibou.Rendering.RendererFeaturePassContext.Device.get -> Aibou.RHI.IRHIDevice!
+Aibou.Rendering.RendererFeaturePassContext.Options.get -> Aibou.Rendering.RendererOptions!
+Aibou.Rendering.RendererFeaturePassContext.Renderer.get -> Aibou.Rendering.RendererSubsystem!
+Aibou.Rendering.RendererOptions.AddFeature(Aibou.Rendering.IRendererFeature! feature) -> Aibou.Rendering.RendererOptions!
+Aibou.Rendering.RendererOptions.Features.get -> System.Collections.Generic.IReadOnlyList<Aibou.Rendering.IRendererFeature!>!
+Aibou.Rendering.RendererSubsystem.GetFeature<T>() -> T?
+Aibou.Rendering.RendererSubsystem.TryGetFeature<T>(out T? feature) -> bool
 Aibou.Rendering.RendererOptions.HybridLighting.get -> Aibou.Rendering.Dynamic.HybridLightingBudget?
 Aibou.Rendering.RendererOptions.HybridLighting.set -> void
 Aibou.Rendering.Dynamic.HybridLightingMode
