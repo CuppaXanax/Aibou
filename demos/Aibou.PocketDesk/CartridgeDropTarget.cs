@@ -67,14 +67,33 @@ internal sealed class CartridgeDropTarget : IDropTarget, IDisposable
             cancellation = new CancellationTokenSource();
             _dropCancellation = cancellation;
         }
-        _ = ProcessDropAsync(item, cancellation);
+        ValueTask<Stream> openTask;
+        try
+        {
+            openTask = item.OpenReadAsync(cancellation.Token);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ObjectDisposedException
+            or InvalidOperationException or NotSupportedException)
+        {
+            Report($"Cartridge drop rejected: {error.Message}");
+            lock (_gate)
+            {
+                if (ReferenceEquals(_dropCancellation, cancellation))
+                {
+                    _dropCancellation = null;
+                }
+            }
+            cancellation.Dispose();
+            return;
+        }
+        _ = ProcessDropAsync(openTask, cancellation);
     }
 
-    private async Task ProcessDropAsync(IDataItem item, CancellationTokenSource cancellation)
+    private async Task ProcessDropAsync(ValueTask<Stream> openTask, CancellationTokenSource cancellation)
     {
         try
         {
-            using Stream source = await item.OpenReadAsync(cancellation.Token).ConfigureAwait(false);
+            using Stream source = await openTask.ConfigureAwait(false);
             using var data = new MemoryStream();
             byte[] buffer = new byte[32 * 1024];
             while (true)

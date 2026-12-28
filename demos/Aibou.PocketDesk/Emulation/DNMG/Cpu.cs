@@ -97,7 +97,7 @@ internal sealed class Cpu
         {
             0 or 8 or 9 => 0,
             1 or 2 or 3 => 1,
-            0x11 or 0x12 or 0x13 => 3,
+            0x0f or 0x10 or 0x11 or 0x12 or 0x13 => 3,
             >= 0x19 and <= 0x1e => 5,
             _ => throw new NotSupportedException($"Unsupported cartridge type 0x{rom[0x147]:X2}.")
         };

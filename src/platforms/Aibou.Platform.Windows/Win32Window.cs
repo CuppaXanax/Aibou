@@ -94,6 +94,11 @@ public sealed class Win32Window : IWindow, IDropTargetHost
             if (NativeHandle != nint.Zero)
             {
                 DragAcceptFiles(NativeHandle, value is not null);
+                if (value is not null)
+                {
+                    ChangeWindowMessageFilterEx(NativeHandle, WM_DROPFILES, MSGFLT_ALLOW, nint.Zero);
+                    ChangeWindowMessageFilterEx(NativeHandle, WM_COPYGLOBALDATA, MSGFLT_ALLOW, nint.Zero);
+                }
             }
         }
     }
@@ -807,6 +812,12 @@ public sealed class Win32Window : IWindow, IDropTargetHost
 
     private const nint IDC_ARROW = 32512;
     private const uint WM_DROPFILES = 0x0233;
+    private const uint WM_COPYGLOBALDATA = 0x0049;
+    private const uint MSGFLT_ALLOW = 1;
+
+    [DllImport("user32.dll", EntryPoint = "ChangeWindowMessageFilterEx")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool ChangeWindowMessageFilterEx(nint hwnd, uint message, uint action, nint changeFilterStruct);
 
     [DllImport("shell32.dll", EntryPoint = "DragAcceptFiles")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
