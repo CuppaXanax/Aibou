@@ -24,7 +24,10 @@ namespace Aibou.Shaders.Generator
         string? Profile,
         string Fingerprint,
         string EntryId,
-        EquatableArray<BindingInfo> Bindings);
+        EquatableArray<BindingInfo> Bindings,
+        EquatableArray<ShaderSourceReference> SourceReferences = default);
+
+    internal sealed record ShaderSourceReference(string Marker, string ModuleType, string PropertyName);
 
     internal static class ShaderArtifactFingerprint
     {
@@ -107,5 +110,7 @@ namespace Aibou.Shaders.Generator
         EquatableArray<BindingSetterInfo> BindingSetters = default,
         bool HasRHIBindings = false,
         bool HasRenderScene = false,
-        bool HasAibouMaterial = false);
+        bool HasAibouMaterial = false,
+        EquatableArray<ShaderSourceReference> HlslSourceReferences = default,
+        EquatableArray<ShaderSourceReference> WgslSourceReferences = default);
 }

@@ -47,8 +47,8 @@ public sealed class SpirvDxcShaderCompiler : IShaderCompiler
         }
 
         string uniqueId = Guid.NewGuid().ToString("N");
-        string sourcePath = Path.Combine(_cacheDirectory, $"{key}.{uniqueId}.hlsl");
-        string temporaryOutputPath = Path.Combine(_cacheDirectory, $"{key}.{uniqueId}.spv.tmp");
+        string sourcePath = Path.Combine(_cacheDirectory, $"{uniqueId}.hlsl");
+        string temporaryOutputPath = Path.Combine(_cacheDirectory, $"{uniqueId}.spv.tmp");
         File.WriteAllText(sourcePath, request.Source, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         try
         {

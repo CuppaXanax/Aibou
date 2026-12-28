@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -349,26 +350,32 @@ namespace Aibou.Shaders.Generator
             foreach (EntryArtifactInfo artifact in shader.EntryArtifacts)
             {
                 string field = EntryField(artifact);
-                sb.Append(member).Append("internal const string ").Append(field).Append(" = ")
-                    .Append(Verbatim(artifact.Source)).AppendLine(";");
+                EmitCompressedSource(sb, member, field, artifact.Source, "internal", artifact.SourceReferences);
                 sb.Append(member).Append("internal const string ").Append(field).Append("Path = ")
                     .Append(Literal(artifact.LogicalPath)).AppendLine(";");
                 sb.Append(member).Append("internal const string ").Append(field).Append("Profile = ")
                     .Append(Literal(artifact.Profile ?? string.Empty)).AppendLine(";");
-                sb.Append(member).Append("internal const string ").Append(field).Append("Fingerprint = ")
-                    .Append(Literal(artifact.Fingerprint)).AppendLine(";");
+                if (artifact.SourceReferences.Count == 0)
+                {
+                    sb.Append(member).Append("internal const string ").Append(field).Append("Fingerprint = ")
+                        .Append(Literal(artifact.Fingerprint)).AppendLine(";");
+                }
+                else
+                {
+                    sb.Append(member).Append("internal static string ").Append(field).Append("Fingerprint => ")
+                        .Append(RuntimeFingerprint(artifact.Language, artifact.Profile, field, new[] { artifact.EntryId }))
+                        .AppendLine(";");
+                }
             }
             if (shader.Hlsl is not null)
             {
-                sb.Append(member).AppendLine("/// <summary>The generated HLSL source of this shader.</summary>");
-                sb.Append(member).Append("public const string Hlsl = ").Append(Verbatim(shader.Hlsl)).AppendLine(";");
+                EmitCompressedSource(sb, member, "Hlsl", shader.Hlsl, "public", shader.HlslSourceReferences);
                 sb.AppendLine();
             }
 
             if (shader.Wgsl is not null)
             {
-                sb.Append(member).AppendLine("/// <summary>The generated WGSL source of this shader.</summary>");
-                sb.Append(member).Append("public const string Wgsl = ").Append(Verbatim(shader.Wgsl)).AppendLine(";");
+                EmitCompressedSource(sb, member, "Wgsl", shader.Wgsl, "public", shader.WgslSourceReferences);
                 sb.AppendLine();
             }
 
@@ -406,6 +413,67 @@ namespace Aibou.Shaders.Generator
             }
 
             return sb.ToString();
+        }
+
+        private static void EmitCompressedSource(
+            StringBuilder sb,
+            string member,
+            string name,
+            string source,
+            string accessibility,
+            EquatableArray<ShaderSourceReference> sourceReferences = default)
+        {
+            byte[] sourceBytes = Encoding.UTF8.GetBytes(source);
+            byte[] compressedBytes;
+            using (var compressedStream = new MemoryStream())
+            {
+                using (var deflateStream = new DeflateStream(compressedStream, CompressionLevel.Optimal, leaveOpen: true))
+                {
+                    deflateStream.Write(sourceBytes, 0, sourceBytes.Length);
+                }
+
+                compressedBytes = compressedStream.ToArray();
+            }
+
+            string compressedName = name + "Compressed";
+            string cacheName = name + "Cache";
+            sb.Append(member).Append("private static global::System.ReadOnlySpan<byte> ").Append(compressedName).AppendLine(" => new byte[]");
+            sb.Append(member).AppendLine("{");
+            for (int i = 0; i < compressedBytes.Length; i++)
+            {
+                if (i % 16 == 0)
+                {
+                    sb.Append(member).Append("    ");
+                }
+
+                sb.Append("0x").Append(compressedBytes[i].ToString("X2", System.Globalization.CultureInfo.InvariantCulture)).Append(", ");
+                if (i % 16 == 15 || i == compressedBytes.Length - 1)
+                {
+                    sb.AppendLine();
+                }
+            }
+
+            sb.Append(member).AppendLine("};");
+            sb.Append(member).Append("private static readonly global::System.Lazy<string> ").Append(cacheName)
+                .Append(" = new global::System.Lazy<string>(() => global::Aibou.Shaders.GeneratedShaderSourceCodec.Decode(")
+                .Append(compressedName).Append(", ").Append(sourceBytes.Length)
+                .Append(")");
+            foreach (ShaderSourceReference reference in sourceReferences)
+            {
+                sb.Append(".Replace(").Append(Literal(reference.Marker)).Append(", ")
+                    .Append(reference.ModuleType).Append('.').Append(reference.PropertyName)
+                    .Append(".Replace(\"#pragma once\", global::System.String.Empty, global::System.StringComparison.Ordinal), global::System.StringComparison.Ordinal)");
+            }
+
+            sb.AppendLine(");");
+            if (accessibility == "public")
+            {
+                string language = name == "Hlsl" ? "HLSL" : "WGSL";
+                sb.Append(member).Append("/// <summary>The generated ").Append(language).AppendLine(" source of this shader.</summary>");
+            }
+
+            sb.Append(member).Append(accessibility).Append(" static string ").Append(name)
+                .Append(" => ").Append(cacheName).AppendLine(".Value;");
         }
 
         private static void EmitBindings(StringBuilder sb, EquatableArray<BindingInfo> bindings, string indent)
@@ -564,8 +632,10 @@ namespace Aibou.Shaders.Generator
             {
                 sb.Append(arg).Append("        new global::Aibou.Shaders.GeneratedShaderArtifact(global::Aibou.Shaders.ShaderLanguage.Hlsl, Hlsl, ")
                     .Append(Literal(shader.HlslPath)).Append(", ").Append(Literal(shader.MinimumHlslShaderModel))
-                    .Append(", fingerprint: ").Append(Literal(ShaderArtifactFingerprint.Compute(
-                        (int)ShaderLanguage.Hlsl, shader.MinimumHlslShaderModel, shader.Hlsl!, shader.Entries.Select(entry => entry.AssetId))))
+                    .Append(", fingerprint: ").Append(shader.HlslSourceReferences.Count == 0
+                        ? Literal(ShaderArtifactFingerprint.Compute(
+                            (int)ShaderLanguage.Hlsl, shader.MinimumHlslShaderModel, shader.Hlsl!, shader.Entries.Select(entry => entry.AssetId)))
+                        : RuntimeFingerprint((int)ShaderLanguage.Hlsl, shader.MinimumHlslShaderModel, "Hlsl", shader.Entries.Select(entry => entry.AssetId)))
                     .AppendLine("),");
             }
 
@@ -575,8 +645,10 @@ namespace Aibou.Shaders.Generator
                     .Append(Literal(shader.WgslPath)).AppendLine(", bindings: new global::Aibou.Shaders.ShaderBindingEntry[]");
                 EmitBindings(sb, shader.Bindings, arg);
                 sb.Append(arg).AppendLine("        },");
-                sb.Append(arg).Append("            fingerprint: ").Append(Literal(ShaderArtifactFingerprint.Compute(
-                        (int)ShaderLanguage.Wgsl, null, shader.Wgsl!, shader.Entries.Select(entry => entry.AssetId))))
+                sb.Append(arg).Append("            fingerprint: ").Append(shader.WgslSourceReferences.Count == 0
+                        ? Literal(ShaderArtifactFingerprint.Compute(
+                            (int)ShaderLanguage.Wgsl, null, shader.Wgsl!, shader.Entries.Select(entry => entry.AssetId)))
+                        : RuntimeFingerprint((int)ShaderLanguage.Wgsl, null, "Wgsl", shader.Entries.Select(entry => entry.AssetId)))
                     .AppendLine("),");
             }
 
@@ -597,7 +669,9 @@ namespace Aibou.Shaders.Generator
                     sb.Append(", fingerprint: ");
                 }
 
-                sb.Append(Literal(artifact.Fingerprint))
+                sb.Append(artifact.SourceReferences.Count == 0
+                        ? Literal(artifact.Fingerprint)
+                        : RuntimeFingerprint(artifact.Language, artifact.Profile, EntryField(artifact), new[] { artifact.EntryId }))
                     .Append(", entryIds: new string[] { ").Append(Literal(artifact.EntryId)).AppendLine(" }),");
             }
 
@@ -739,15 +813,38 @@ namespace Aibou.Shaders.Generator
             sb.AppendLine("    /// <summary>Lists the shader modules generated from <c>[AibouShader]</c> classes in this assembly.</summary>");
             sb.Append("    internal static class ").AppendLine(registryName);
             sb.AppendLine("    {");
-            var fingerprints = ordered.SelectMany(shader => new[]
+            sb.AppendLine("        internal static string DependencyFingerprint { get; } = ComputeDependencyFingerprint();");
+            sb.AppendLine();
+            sb.AppendLine("        private static string ComputeDependencyFingerprint()");
+            sb.AppendLine("        {");
+            sb.AppendLine("            string[] fingerprints = new string[]");
+            sb.AppendLine("            {");
+            foreach (ShaderResult shader in ordered)
             {
-                ShaderArtifactFingerprint.Compute((int)ShaderLanguage.Hlsl, shader.MinimumHlslShaderModel,
-                    shader.Hlsl ?? string.Empty, new[] { shader.ContractJson }),
-                ShaderArtifactFingerprint.Compute((int)ShaderLanguage.Wgsl, null,
-                    shader.Wgsl ?? string.Empty, new[] { shader.ContractJson })
-            }.Concat(shader.EntryArtifacts.Select(artifact => artifact.Fingerprint)));
-            sb.Append("        internal const string DependencyFingerprint = ")
-                .Append(Literal(ShaderArtifactFingerprint.Compute(0, "registry", string.Empty, fingerprints))).AppendLine(";");
+                string qualifiedName = QualifiedName(shader);
+                sb.Append("                ")
+                    .Append(shader.Hlsl is null
+                        ? Literal(ShaderArtifactFingerprint.Compute(
+                            (int)ShaderLanguage.Hlsl, shader.MinimumHlslShaderModel, string.Empty, new[] { shader.ContractJson }))
+                        : RuntimeFingerprint(
+                            (int)ShaderLanguage.Hlsl, shader.MinimumHlslShaderModel, qualifiedName + ".Hlsl", new[] { shader.ContractJson }))
+                    .AppendLine(",");
+                sb.Append("                ")
+                    .Append(shader.Wgsl is null
+                        ? Literal(ShaderArtifactFingerprint.Compute(
+                            (int)ShaderLanguage.Wgsl, null, string.Empty, new[] { shader.ContractJson }))
+                        : RuntimeFingerprint(
+                            (int)ShaderLanguage.Wgsl, null, qualifiedName + ".Wgsl", new[] { shader.ContractJson }))
+                    .AppendLine(",");
+                foreach (EntryArtifactInfo artifact in shader.EntryArtifacts)
+                {
+                    sb.Append("                ").Append(qualifiedName).Append('.').Append(EntryField(artifact)).AppendLine("Fingerprint,");
+                }
+            }
+
+            sb.AppendLine("            };");
+            sb.AppendLine("            return global::Aibou.Shaders.GeneratedShaderSourceCodec.ComputeFingerprint(0, \"registry\", string.Empty, fingerprints);");
+            sb.AppendLine("        }");
             sb.AppendLine("        private static readonly global::System.Collections.Generic.Dictionary<string, string> s_sources = CreateSources();");
             sb.AppendLine();
             sb.AppendLine("        /// <summary>Gets every generated shader module in this assembly.</summary>");
@@ -843,6 +940,12 @@ namespace Aibou.Shaders.Generator
 
         private static string EntryField(EntryArtifactInfo artifact) =>
             "__AibouShaderEntry" + (ShaderLanguage)artifact.Language + "_" + artifact.EntryId.Replace("-", "");
+
+        private static string RuntimeFingerprint(int language, string? profile, string source, IEnumerable<string> entryIds) =>
+            "global::Aibou.Shaders.GeneratedShaderSourceCodec.ComputeFingerprint(" +
+            language.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", " +
+            Literal(profile) + ", " + source + ", new string[] { " +
+            string.Join(", ", entryIds.Select(Literal)) + " })";
 
         private static string QualifiedName(ShaderResult shader) =>
             shader.Namespace.Length > 0 ? "global::" + shader.Namespace + "." + shader.ClassName : "global::" + shader.ClassName;

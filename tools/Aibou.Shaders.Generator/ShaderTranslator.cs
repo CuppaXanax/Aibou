@@ -254,6 +254,10 @@ namespace Aibou.Shaders.Generator
             string? wgsl = null;
             var bindingInfos = new List<BindingInfo>();
             var entryHlslSources = new string?[entries.Count];
+            var entryHlslSourceReferences = new EquatableArray<ShaderSourceReference>[entries.Count];
+            var entryWgslSourceReferences = new EquatableArray<ShaderSourceReference>[entries.Count];
+            EquatableArray<ShaderSourceReference> hlslSourceReferences = default;
+            EquatableArray<ShaderSourceReference> wgslSourceReferences = default;
             ShaderEmitter? hlslEmitter = null;
             if (hlslPath is not null)
             {
@@ -265,6 +269,7 @@ namespace Aibou.Shaders.Generator
                     mode,
                     hlslPath);
                 hlsl = hlslEmitter.Emit(entries, evaluator, surfaceFunctions, vertexModifier);
+                hlslSourceReferences = new EquatableArray<ShaderSourceReference>(hlslEmitter.SourceReferences.ToImmutableArray());
                 context.AddRange(hlslEmitter.Diagnostics);
             }
 
@@ -281,6 +286,7 @@ namespace Aibou.Shaders.Generator
                     mode,
                     entryPath);
                 entryHlslSources[i] = entryEmitter.Emit(new[] { entries[i] });
+                entryHlslSourceReferences[i] = new EquatableArray<ShaderSourceReference>(entryEmitter.SourceReferences.ToImmutableArray());
                 entryInfos[i] = entryInfos[i] with
                 {
                     RequiredFeatures = entryInfos[i].RequiredFeatures | EmitterFeatures(entryEmitter),
@@ -323,6 +329,7 @@ namespace Aibou.Shaders.Generator
                 if (wgslCompatible)
                 {
                     context.AddRange(emitter.Diagnostics);
+                    wgslSourceReferences = new EquatableArray<ShaderSourceReference>(emitter.SourceReferences.ToImmutableArray());
                 }
 
                 int stageMask = 0;
@@ -386,6 +393,7 @@ namespace Aibou.Shaders.Generator
                     }
 
                     entryWgslSources[i] = emittedEntry;
+                    entryWgslSourceReferences[i] = new EquatableArray<ShaderSourceReference>(entryEmitter.SourceReferences.ToImmutableArray());
                     context.AddRange(entryEmitter.Diagnostics);
                     int entryStageMask = entryInfos[i].Stage switch
                     {
@@ -460,7 +468,8 @@ namespace Aibou.Shaders.Generator
                         entryProfile,
                         ShaderArtifactFingerprint.Compute((int)ShaderLanguage.Hlsl, entryProfile, entryHlsl, new[] { entry.AssetId }),
                         entry.AssetId,
-                        default));
+                        default,
+                        entryHlslSourceReferences[i]));
                 }
 
                 if (entryWgslSources[i] is { } entryWgsl)
@@ -476,7 +485,8 @@ namespace Aibou.Shaders.Generator
                         null,
                         ShaderArtifactFingerprint.Compute((int)ShaderLanguage.Wgsl, null, entryWgsl, new[] { entry.AssetId }),
                         entry.AssetId,
-                        new EquatableArray<BindingInfo>(entryBindings.ToImmutableArray())));
+                        new EquatableArray<BindingInfo>(entryBindings.ToImmutableArray()),
+                        entryWgslSourceReferences[i]));
                 }
             }
             canEmit &= contractBuild.CanEmit && !HasInvalidContractId(context);
@@ -509,7 +519,9 @@ namespace Aibou.Shaders.Generator
                 contractBuild.BindingSetters,
                 HasRHIBindingReferences(compilation),
                 compilation.GetTypeByMetadataName("Aibou.Rendering.RenderScene") is not null,
-                compilation.GetTypeByMetadataName("Aibou.Content.Assets.AibouMaterial") is not null);
+                compilation.GetTypeByMetadataName("Aibou.Content.Assets.AibouMaterial") is not null,
+                hlslSourceReferences,
+                wgslSourceReferences);
         }
 
         /// <summary>

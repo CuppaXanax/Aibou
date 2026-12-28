@@ -2,8 +2,8 @@ using System.Diagnostics.CodeAnalysis;
 using Aibou.Shaders;
 using static Aibou.Shaders.ShaderMath;
 
-[assembly: SuppressMessage("ApiDesign", "RS0016", Scope = "member", Target = "~F:Aibou.Rendering.Authoring.MaterialResources.Hlsl", Justification = "Generated multiline module source.")]
-[assembly: SuppressMessage("ApiDesign", "RS0016", Scope = "member", Target = "~F:Aibou.Rendering.Authoring.MaterialResources.Wgsl", Justification = "Generated multiline module source.")]
+[assembly: SuppressMessage("ApiDesign", "RS0016", Scope = "member", Target = "~P:Aibou.Rendering.Authoring.MaterialResources.Hlsl", Justification = "Generated multiline module source.")]
+[assembly: SuppressMessage("ApiDesign", "RS0016", Scope = "member", Target = "~P:Aibou.Rendering.Authoring.MaterialResources.Wgsl", Justification = "Generated multiline module source.")]
 
 namespace Aibou.Rendering.Authoring;
 

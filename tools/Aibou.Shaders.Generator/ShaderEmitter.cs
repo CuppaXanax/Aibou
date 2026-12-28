@@ -301,6 +301,9 @@ namespace Aibou.Shaders.Generator
             TranslationContext.HasAttribute(field, "ConstantBufferAttribute") || TranslationContext.HasAttribute(field.Type, "ConstantBufferAttribute");
 
         private readonly SortedDictionary<string, string> _referencedModules = new(StringComparer.Ordinal);
+        private readonly List<ShaderSourceReference> _sourceReferences = new();
+
+        public IReadOnlyList<ShaderSourceReference> SourceReferences => _sourceReferences;
 
         private string Compose()
         {
@@ -1652,18 +1655,53 @@ namespace Aibou.Shaders.Generator
                 return "error";
             }
 
-            // Referenced assemblies expose generated source constants, not Roslyn method bodies.
+            // Referenced assemblies expose generated source properties, not Roslyn method bodies.
             if (method.DeclaringSyntaxReferences.Length == 0)
             {
-                if (TranslationContext.SourceModulePath(method.ContainingType, Language) is not { } path ||
-                    method.ContainingType.GetMembers(IsHlsl ? "Hlsl" : "Wgsl").OfType<IFieldSymbol>()
-                        .FirstOrDefault()?.ConstantValue is not string { Length: > 0 } source ||
-                    source.IndexOf("#include", StringComparison.Ordinal) >= 0)
+                string sourcePropertyName = IsHlsl ? "Hlsl" : "Wgsl";
+                if (TranslationContext.SourceModulePath(method.ContainingType, Language) is not { } path)
                 {
                     Unsupported("Referenced shader module must publish self-contained source for this target", location);
                     return "error";
                 }
-                _referencedModules[path] = source.Replace("#pragma once", string.Empty);
+
+                IFieldSymbol? sourceField = method.ContainingType.GetMembers(sourcePropertyName)
+                    .OfType<IFieldSymbol>()
+                    .FirstOrDefault();
+                if (sourceField?.ConstantValue is string { Length: > 0 } source)
+                {
+                    if (source.IndexOf("#include", StringComparison.Ordinal) >= 0)
+                    {
+                        Unsupported("Referenced shader module must publish self-contained source for this target", location);
+                        return "error";
+                    }
+
+                    _referencedModules[path] = source.Replace("#pragma once", string.Empty);
+                }
+                else
+                {
+                    IPropertySymbol? sourceProperty = method.ContainingType.GetMembers(sourcePropertyName)
+                        .OfType<IPropertySymbol>()
+                        .FirstOrDefault(property =>
+                            property.IsStatic &&
+                            property.GetMethod is { DeclaredAccessibility: Accessibility.Public });
+                    if (sourceProperty is null)
+                    {
+                        Unsupported("Referenced shader module must publish self-contained source for this target", location);
+                        return "error";
+                    }
+
+                    if (!_referencedModules.ContainsKey(path))
+                    {
+                        string marker = "__AIBOU_SHADER_MODULE_SOURCE_" + _sourceReferences.Count.ToString(CultureInfo.InvariantCulture) + "__";
+                        _referencedModules[path] = marker;
+                        _sourceReferences.Add(new ShaderSourceReference(
+                            marker,
+                            method.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                            sourcePropertyName));
+                    }
+                }
+
                 return _functionNames[method] = ReservedNames.Mangle(method.Name, Language);
             }
 

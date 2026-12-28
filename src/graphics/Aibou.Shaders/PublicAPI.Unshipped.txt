@@ -3468,6 +3468,9 @@ Aibou.Shaders.Contracts.ShaderContractEntry.ShaderContractEntry(string! assetId,
 Aibou.Shaders.GeneratedShaderArtifact.EntryIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Aibou.Shaders.GeneratedShaderArtifact.Fingerprint.get -> string?
 Aibou.Shaders.GeneratedShaderArtifact.GeneratedShaderArtifact(Aibou.Shaders.ShaderLanguage language, string! source, string! logicalPath, string? profile = null, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.ShaderBindingEntry>? bindings = null, string? fingerprint = null, System.Collections.Generic.IReadOnlyList<string!>? entryIds = null) -> void
+Aibou.Shaders.GeneratedShaderSourceCodec
+static Aibou.Shaders.GeneratedShaderSourceCodec.Decode(System.ReadOnlySpan<byte> compressedUtf8, int uncompressedLength) -> string!
+static Aibou.Shaders.GeneratedShaderSourceCodec.ComputeFingerprint(int language, string? profile, string! source, System.Collections.Generic.IReadOnlyList<string!>! entryIds) -> string!
 Aibou.Shaders.GeneratedShaderEntry.AssetId.get -> string!
 Aibou.Shaders.GeneratedShaderEntry.AssetId.init -> void
 Aibou.Shaders.GeneratedShaderEntry.FallbackEntryId.get -> string?

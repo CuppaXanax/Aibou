@@ -1,5 +1,8 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using Aibou.Rendering.Shaders;
@@ -8,9 +11,11 @@ using Aibou.Shaders.Contracts;
 
 namespace Aibou.Cooker;
 
-/// <summary>Reads generated shader contracts from untrimmed assemblies without loading them.</summary>
+/// <summary>Reads generated shader contracts and source properties from untrimmed assemblies.</summary>
 internal sealed class GameShaderManifest
 {
+    private readonly Dictionary<string, LoadedShaderAssembly> _loadedAssemblies = new(StringComparer.OrdinalIgnoreCase);
+
     public SortedDictionary<string, ShaderContract> Contracts { get; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, GeneratedShaderModule> Modules { get; } = new(StringComparer.Ordinal);
     public string Identity { get; }
@@ -79,7 +84,9 @@ internal sealed class GameShaderManifest
                 ShaderContract contract = ParseContractDescriptor(descriptor, typeName, assemblyName);
 
                 ValidateAssetId(contract.AssetId, typeName, assemblyName);
-                SortedDictionary<string, string> sources = ReadArtifactSources(reader, type, contract, typeName, assemblyName);
+                string fullTypeName = GetFullTypeName(reader, handle);
+                SortedDictionary<string, string> sources = ReadArtifactSources(
+                    reader, type, contract, typeName, assemblyName, path, fullTypeName);
                 if (Contracts.TryGetValue(contract.AssetId, out ShaderContract? existing))
                 {
                     string previousDescriptor = contractDescriptors[contract.AssetId];
@@ -350,12 +357,14 @@ internal sealed class GameShaderManifest
     private static string EntryField(ShaderLanguage language, string entryId) =>
         $"__AibouShaderEntry{language}_{Guid.Parse(entryId):N}";
 
-    private static SortedDictionary<string, string> ReadArtifactSources(
+    private SortedDictionary<string, string> ReadArtifactSources(
         MetadataReader reader,
         TypeDefinition type,
         ShaderContract contract,
         string typeName,
-        string assemblyName)
+        string assemblyName,
+        string assemblyPath,
+        string fullTypeName)
     {
         var sources = new SortedDictionary<string, string>(StringComparer.Ordinal);
         ReadArtifact("Hlsl", "__AibouShaderHlslPath", "__AibouShaderHlslProfile");
@@ -365,12 +374,13 @@ internal sealed class GameShaderManifest
             foreach (var language in Enum.GetValues<ShaderLanguage>())
             {
                 string field = EntryField(language, entry.AssetId);
-                if (ReadOptionalConstant(reader, type, field).Length == 0)
+                if (ReadOptionalConstant(reader, type, field + "Path").Length == 0)
                 {
                     continue;
                 }
                 ReadArtifact(field, field + "Path", language == ShaderLanguage.Hlsl ? field + "Profile" : null);
-                sources.Add(field + "Fingerprint", ReadConstant(reader, type, field + "Fingerprint", typeName, assemblyName));
+                sources.Add(field + "Fingerprint", ReadGeneratedString(
+                    assemblyPath, fullTypeName, field + "Fingerprint", typeName, assemblyName));
             }
         }
         return sources;
@@ -383,7 +393,7 @@ internal sealed class GameShaderManifest
                 return;
             }
 
-            string source = ReadConstant(reader, type, sourceField, typeName, assemblyName);
+            string source = ReadGeneratedString(assemblyPath, fullTypeName, sourceField, typeName, assemblyName);
             string profile = profileField is null
                 ? string.Empty
                 : ReadOptionalConstant(reader, type, profileField);
@@ -492,6 +502,61 @@ internal sealed class GameShaderManifest
             right.TryGetValue(pair.Key, out string? value) &&
             string.Equals(pair.Value, value, StringComparison.Ordinal));
 
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2026",
+        Justification = "Shader assemblies are produced untrimmed, and their generated source members are discovered from those assemblies' metadata.")]
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2075",
+        Justification = "Shader assemblies are produced untrimmed, and their generated source members are discovered from those assemblies' metadata.")]
+    private string ReadGeneratedString(
+        string assemblyPath,
+        string fullTypeName,
+        string memberName,
+        string typeName,
+        string assemblyName)
+    {
+        string fullPath = Path.GetFullPath(assemblyPath);
+        if (!_loadedAssemblies.TryGetValue(fullPath, out LoadedShaderAssembly? loaded))
+        {
+            var context = new ShaderAssemblyLoadContext(Path.GetDirectoryName(fullPath)!);
+            Assembly assembly = context.LoadFromAssemblyPath(fullPath);
+            loaded = new LoadedShaderAssembly(context, assembly);
+            _loadedAssemblies.Add(fullPath, loaded);
+        }
+
+        Type? type = loaded.Assembly.GetType(fullTypeName, throwOnError: false, ignoreCase: false);
+        if (type is null)
+        {
+            throw InvalidManifest(typeName, assemblyName, $"cannot load generated shader type '{fullTypeName}'.");
+        }
+
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        string? value = type.GetProperty(memberName, flags)?.GetValue(null) as string ??
+                        type.GetField(memberName, flags)?.GetValue(null) as string;
+        if (value is null)
+        {
+            throw InvalidManifest(typeName, assemblyName, $"is missing generated '{memberName}'.");
+        }
+
+        return value;
+    }
+
+    private static string GetFullTypeName(MetadataReader reader, TypeDefinitionHandle handle)
+    {
+        TypeDefinition type = reader.GetTypeDefinition(handle);
+        string name = reader.GetString(type.Name);
+        TypeDefinitionHandle declaringType = type.GetDeclaringType();
+        if (!declaringType.IsNil)
+        {
+            return GetFullTypeName(reader, declaringType) + "+" + name;
+        }
+
+        string ns = reader.GetString(type.Namespace);
+        return ns.Length == 0 ? name : ns + "." + name;
+    }
+
     private static string ReadOptionalConstant(MetadataReader reader, TypeDefinition type, string name)
     {
         foreach (FieldDefinitionHandle handle in type.GetFields())
@@ -544,5 +609,25 @@ internal sealed class GameShaderManifest
         AibouShader,
         SourceModule,
         LibraryModule
+    }
+
+    private sealed record LoadedShaderAssembly(ShaderAssemblyLoadContext Context, Assembly Assembly);
+
+    private sealed class ShaderAssemblyLoadContext(string directory) : AssemblyLoadContext(isCollectible: true)
+    {
+        [UnconditionalSuppressMessage(
+            "Trimming",
+            "IL2026",
+            Justification = "Shader assemblies are produced untrimmed and loaded only by the content cooker.")]
+        protected override Assembly? Load(AssemblyName assemblyName)
+        {
+            if (assemblyName.Name is not { } name)
+            {
+                return null;
+            }
+
+            string path = Path.Combine(directory, name + ".dll");
+            return File.Exists(path) ? LoadFromAssemblyPath(path) : null;
+        }
     }
 }

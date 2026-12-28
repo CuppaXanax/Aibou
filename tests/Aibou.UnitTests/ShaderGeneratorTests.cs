@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using Aibou.Rendering.Shaders;
 using Aibou.Rendering;
@@ -77,8 +78,8 @@ public sealed class ShaderGeneratorTests
             """);
 
         run.AssertNoDiagnostics();
-        Assert.Contains("../Aibou/Test.hlsli", run.Source("CustomShader"));
-        Assert.Contains("../Aibou/Test.wgsli", run.Source("CustomShader"));
+        Assert.Contains("../Aibou/Test.hlsli", run.GeneratedSource("Hlsl", "CustomShader"));
+        Assert.Contains("../Aibou/Test.wgsli", run.GeneratedSource("Wgsl", "CustomShader"));
     }
 
     [Fact]
@@ -257,9 +258,9 @@ public sealed class ShaderGeneratorTests
             """);
 
         run.AssertNoDiagnostics();
-        string csmSource = run.Source("CsmModule");
+        string csmSource = run.GeneratedSource("Wgsl", "CsmModule");
         Assert.Contains("Bindings.wgsli", csmSource);
-        Assert.Contains("ShaderLanguage.Wgsl, Wgsl, \"Wgsl/Aibou/Lighting/Csm.wgsli\"", csmSource);
+        Assert.Contains("ShaderLanguage.Wgsl, Wgsl, \"Wgsl/Aibou/Lighting/Csm.wgsli\"", run.Source("CsmModule"));
     }
 
     [Fact]
@@ -1399,11 +1400,16 @@ public sealed class ShaderGeneratorTests
 
         public string Const(string name) => TryConst(name) ?? throw new Xunit.Sdk.XunitException($"Generated constant '{name}' was not found.");
 
-        public string? TryConst(string name)
+        public string GeneratedSource(string language, string typeName) =>
+            TryConst(language, typeName) ?? throw new Xunit.Sdk.XunitException($"Generated shader source '{language}' on '{typeName}' was not found.");
+
+        public string? TryConst(string name, string? typeName = null)
         {
             foreach (SyntaxTree tree in Output.SyntaxTrees)
             {
-                if (!tree.FilePath.Contains("Aibou.Shaders.Generator", StringComparison.Ordinal) || tree.FilePath.Contains("Registry", StringComparison.Ordinal))
+                if (!tree.FilePath.Contains("Aibou.Shaders.Generator", StringComparison.Ordinal) ||
+                    tree.FilePath.Contains("Registry", StringComparison.Ordinal) ||
+                    (typeName is not null && !tree.FilePath.Contains("." + typeName + ".", StringComparison.Ordinal)))
                 {
                     continue;
                 }
@@ -1415,6 +1421,39 @@ public sealed class ShaderGeneratorTests
                     {
                         return value;
                     }
+                }
+
+                if (name is "Hlsl" or "Wgsl")
+                {
+                    SyntaxNode root = tree.GetRoot();
+                    PropertyDeclarationSyntax? compressedProperty = root.DescendantNodes().OfType<PropertyDeclarationSyntax>()
+                        .FirstOrDefault(property => property.Identifier.ValueText == name + "Compressed");
+                    if (compressedProperty?.ExpressionBody?.Expression is not ArrayCreationExpressionSyntax { Initializer: { } initializer })
+                    {
+                        continue;
+                    }
+
+                    ObjectCreationExpressionSyntax? cache = root.DescendantNodes().OfType<ObjectCreationExpressionSyntax>()
+                        .FirstOrDefault(creation =>
+                            creation.Parent is EqualsValueClauseSyntax value &&
+                            value.Parent is VariableDeclaratorSyntax variable &&
+                            variable.Identifier.ValueText == name + "Cache");
+                    InvocationExpressionSyntax? decodeCall = cache?.DescendantNodes().OfType<InvocationExpressionSyntax>()
+                        .FirstOrDefault(invocation =>
+                            invocation.Expression is MemberAccessExpressionSyntax access &&
+                            access.Name.Identifier.ValueText == "Decode");
+                    if (decodeCall is null)
+                    {
+                        continue;
+                    }
+
+                    byte[] compressed = initializer.Expressions
+                        .Select(expression => Convert.ToByte(((LiteralExpressionSyntax)expression).Token.Value, CultureInfo.InvariantCulture))
+                        .ToArray();
+                    int length = Convert.ToInt32(
+                        ((LiteralExpressionSyntax)decodeCall.ArgumentList.Arguments[1].Expression).Token.Value,
+                        CultureInfo.InvariantCulture);
+                    return GeneratedShaderSourceCodec.Decode(compressed, length);
                 }
             }
 

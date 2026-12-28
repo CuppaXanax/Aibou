@@ -424,6 +424,7 @@ static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetMaterialPointWrap
 static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetParameterRows(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
 static Aibou.Rendering.Authoring.MaterialResources.Bindings.SetParameterTextures(Aibou.RHI.IRHICommandList! cmd, Aibou.RHI.RHIBufferHandle buffer, ulong offsetBytes = 0) -> void
 static Aibou.Rendering.Authoring.MaterialResources.Contract.get -> Aibou.Shaders.Contracts.ShaderContract!
+static Aibou.Rendering.Authoring.MaterialResources.Hlsl.get -> string!
 static Aibou.Rendering.Authoring.MaterialResources.Module.get -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Rendering.Authoring.MaterialResources.ReadBufferRow(uint block, int offset, uint row) -> Aibou.Shaders.Float4
 static Aibou.Rendering.Authoring.MaterialResources.ReadRow(uint block, int offset) -> Aibou.Shaders.Float4

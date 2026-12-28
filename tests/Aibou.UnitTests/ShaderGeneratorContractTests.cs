@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Aibou.Shaders;
@@ -540,8 +541,8 @@ public sealed class ShaderGeneratorContractTests
         ShaderContractEntry portable = contract.Entries.Single(entry => entry.Name == "PortableCS");
         ShaderContractEntry wave = contract.Entries.Single(entry => entry.Name == "WaveCS");
         Assert.Equal(portable.AssetId, wave.FallbackEntryId);
-        Assert.DoesNotContain("WaveActiveCountBits", run.Constant($"__AibouShaderEntryHlsl_{Guid.Parse(portable.AssetId):N}"));
-        Assert.Contains("WaveActiveCountBits", run.Constant($"__AibouShaderEntryHlsl_{Guid.Parse(wave.AssetId):N}"));
+        Assert.DoesNotContain("WaveActiveCountBits", run.GeneratedSource($"__AibouShaderEntryHlsl_{Guid.Parse(portable.AssetId):N}"));
+        Assert.Contains("WaveActiveCountBits", run.GeneratedSource($"__AibouShaderEntryHlsl_{Guid.Parse(wave.AssetId):N}"));
     }
 
     [Fact]
@@ -824,7 +825,7 @@ public sealed class ShaderGeneratorContractTests
             """);
 
         run.AssertNoErrors();
-        string source = run.ConstantFor("Pass", "Hlsl");
+        string source = run.GeneratedSource("Hlsl", "Pass");
         int moduleHook = source.IndexOf("#include <AibouSurfaceModule>", StringComparison.Ordinal);
         int shaderModule = source.IndexOf("#include \"Tests/Helpers.hlsli\"", StringComparison.Ordinal);
         int surfaceHook = source.IndexOf("#include <AibouSurface>", StringComparison.Ordinal);
@@ -864,7 +865,7 @@ public sealed class ShaderGeneratorContractTests
             ("Wgsl", "Aibou/Bindings.wgsli")
         })
         {
-            string source = run.ConstantFor("Pass", language);
+            string source = run.GeneratedSource(language, "Pass");
             int bindingsInclude = source.IndexOf(bindingsFile, StringComparison.Ordinal);
             int surfaceModuleInclude = source.IndexOf("#include <AibouSurfaceModule>", StringComparison.Ordinal);
             Assert.True(bindingsInclude >= 0 && bindingsInclude < surfaceModuleInclude, $"{language} must include Bindings before AibouSurfaceModule.");
@@ -906,11 +907,11 @@ public sealed class ShaderGeneratorContractTests
         changed.AssertNoErrors();
         foreach (string language in new[] { "Hlsl", "Wgsl" })
         {
-            string code = run.ConstantFor("Glaze", language);
+            string code = run.GeneratedSource(language, "Glaze");
             Assert.Contains("Evaluate(", code);
             Assert.Contains("Grain(", code);
             Assert.Contains("struct SurfaceValues", code);
-            Assert.NotEqual(code, changed.ConstantFor("Glaze", language));
+            Assert.NotEqual(code, changed.GeneratedSource(language, "Glaze"));
         }
     }
 
@@ -953,7 +954,7 @@ public sealed class ShaderGeneratorContractTests
 
         foreach (string language in new[] { "Hlsl", "Wgsl" })
         {
-            string source = run.ConstantFor("MovingGlaze", language);
+            string source = run.GeneratedSource(language, "MovingGlaze");
             Assert.Contains("#ifdef AIBOU_SURFACE_EVALUATOR", source);
             Assert.Contains("Evaluate(", source);
             Assert.Contains("Displace(", source);
@@ -998,7 +999,7 @@ public sealed class ShaderGeneratorContractTests
         Assert.Equal(0.35f, Assert.Single(contract.Surfaces).MaxDisplacement);
         foreach (string language in new[] { "Hlsl", "Wgsl" })
         {
-            string source = run.ConstantFor("CustomDisplacement", language);
+            string source = run.GeneratedSource(language, "CustomDisplacement");
             Assert.Contains("AibouDisplace(", source, StringComparison.Ordinal);
             Assert.Contains("custom0", source, StringComparison.Ordinal);
             Assert.Contains("custom3", source, StringComparison.Ordinal);
@@ -1293,6 +1294,54 @@ public sealed class ShaderGeneratorContractTests
             GeneratedSources.Single(result => result.HintName.Contains("." + typeName + ".", StringComparison.Ordinal)).SourceText.ToString();
 
         public string Constant(string name) => ConstantFor(null, name);
+
+        public string GeneratedSource(string name, string? typeName = null)
+        {
+            foreach (SyntaxTree tree in Output.SyntaxTrees)
+            {
+                if (!tree.FilePath.Contains("Aibou.Shaders.Generator", StringComparison.Ordinal) ||
+                    tree.FilePath.Contains("Registry", StringComparison.Ordinal) ||
+                    (typeName is not null && !tree.FilePath.Contains("." + typeName + ".", StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+
+                SyntaxNode root = tree.GetRoot();
+                PropertyDeclarationSyntax? sourceProperty = root.DescendantNodes().OfType<PropertyDeclarationSyntax>()
+                    .FirstOrDefault(property => property.Identifier.ValueText == name);
+                PropertyDeclarationSyntax? compressedProperty = root.DescendantNodes().OfType<PropertyDeclarationSyntax>()
+                    .FirstOrDefault(property => property.Identifier.ValueText == name + "Compressed");
+                if (sourceProperty is null ||
+                    compressedProperty?.ExpressionBody?.Expression is not ArrayCreationExpressionSyntax { Initializer: { } initializer })
+                {
+                    continue;
+                }
+
+                ObjectCreationExpressionSyntax? cache = root.DescendantNodes().OfType<ObjectCreationExpressionSyntax>()
+                    .FirstOrDefault(creation =>
+                        creation.Parent is EqualsValueClauseSyntax value &&
+                        value.Parent is VariableDeclaratorSyntax variable &&
+                        variable.Identifier.ValueText == name + "Cache");
+                InvocationExpressionSyntax? decodeCall = cache?.DescendantNodes().OfType<InvocationExpressionSyntax>()
+                    .FirstOrDefault(invocation =>
+                        invocation.Expression is MemberAccessExpressionSyntax access &&
+                        access.Name.Identifier.ValueText == "Decode");
+                if (decodeCall is null)
+                {
+                    continue;
+                }
+
+                byte[] compressed = initializer.Expressions
+                    .Select(expression => Convert.ToByte(((LiteralExpressionSyntax)expression).Token.Value, CultureInfo.InvariantCulture))
+                    .ToArray();
+                int uncompressedLength = Convert.ToInt32(
+                    ((LiteralExpressionSyntax)decodeCall.ArgumentList.Arguments[1].Expression).Token.Value,
+                    CultureInfo.InvariantCulture);
+                return GeneratedShaderSourceCodec.Decode(compressed, uncompressedLength);
+            }
+
+            throw new InvalidOperationException($"Generated shader source '{name}' was not found.");
+        }
 
         public string ConstantFor(string? typeName, string name)
         {
