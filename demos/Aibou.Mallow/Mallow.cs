@@ -13,6 +13,9 @@ internal static partial class Mallow
         public Float4 Build;  // radius, rounding, details, reveal
         public Float4 Pointer;
         public Float4 Lens;
+        public Float4 Rig; // body growth, controls, expression, jump
+        public Float4 LeftRoot, LeftElbow, LeftHand;
+        public Float4 RightRoot, RightElbow, RightHand;
     }
 
     [ConstantBuffer]
@@ -56,6 +59,128 @@ internal static partial class Mallow
         return Length(Max(q, new Float3(0f))) - C.Build.x;
     }
 
+    static float Capsule(Float3 p, Float3 a, Float3 b, float radius)
+    {
+        Float3 axis = b - a;
+        float t = Saturate(Dot(p - a, axis) / Max(.00001f, Dot(axis, axis)));
+        return Length(p - a - axis * t) - radius;
+    }
+
+    static float Blend(float a, float b, float k)
+    {
+        float h = Max(k - Abs(a - b), 0f);
+        return Min(a, b) - h * h / (4f * k);
+    }
+
+    static float ArmDistance(Float3 p, Float3 root, Float3 elbow, Float3 hand)
+    {
+        // Sweep one constant-radius section along a quadratic spine. The IK elbow
+        // steers the tangent without putting a ball or a seam in the surface.
+        Float3 axis = hand - root;
+        Float3 a = elbow - root;
+        Float3 bend = axis - 2f * a;
+        float t = Saturate(Dot(p - root, axis) / Max(.0001f, Dot(axis, axis)));
+        for (int i = 0; i < 4; i++)
+        {
+            Float3 offset = root + t * (2f * a + t * bend) - p;
+            Float3 tangent = 2f * (a + t * bend);
+            float slope = Dot(tangent, tangent) + 2f * Dot(offset, bend);
+            t = Saturate(t - Dot(offset, tangent) / Max(.05f, slope));
+        }
+        return Length(root + t * (2f * a + t * bend) - p) - .174f;
+    }
+
+    static float LegDistance(Float3 p)
+    {
+        // A straight cylinder with a small rolled edge and a nearly flat sole.
+        Float3 hip = new Float3(.292f, -1.62f, 0f);
+        Float3 sole = new Float3(.292f + .13f * C.Rig.w, -2.52f + .09f * C.Rig.w, .04f);
+        Float3 axis = Normalize(sole - hip);
+        Float3 v = p - (hip + sole) * .5f;
+        float along = Dot(v, axis);
+        float radial = Length(v - axis * along);
+        Float2 q = new Float2(radial - .19f, Abs(along) - .5f * Length(sole - hip)) + new Float2(.092f);
+        return Min(Max(q.x, q.y), 0f) + Length(Max(q, new Float2(0f))) - .092f;
+    }
+
+    static float Figure(Float3 p)
+    {
+        float head = Body(p);
+        if (C.Rig.x <= 0f)
+        {
+            return head;
+        }
+        float grow = C.Rig.x;
+        Float3 q = (p + new Float3(0f, .63f, 0f)) / Max(.001f, grow) - new Float3(0f, .63f, 0f);
+        float belly = Capsule(q, new Float3(0f, -.94f, 0f), new Float3(0f, -1.47f, 0f), .454f - .056f * Smoothstep(-1.53f, -.85f, q.y));
+        float leg = LegDistance(new Float3(Abs(q.x), q.y, q.z));
+        float left = ArmDistance(q, C.LeftRoot.xyz, C.LeftElbow.xyz, C.LeftHand.xyz);
+        float right = ArmDistance(q, C.RightRoot.xyz, C.RightElbow.xyz, C.RightHand.xyz);
+        float hips = Blend(belly, leg, .153f);
+        float seam = Abs(q.x) - .482f - .13f * C.Rig.w;
+        float lower = -Blend(-hips, -seam, .07f);
+        float trunk = Blend(Lerp(hips, lower, Smoothstep(-2.04f, -1.82f, q.y)), Min(left, right), .105f);
+        return Blend(head, trunk * grow, .048f);
+    }
+
+    static Float3 FigureNormal(Float3 p)
+    {
+        Float2 k = new Float2(.002f, -.002f);
+        return Normalize(k.xyy * Figure(p + k.xyy) + k.yyx * Figure(p + k.yyx)
+            + k.yxy * Figure(p + k.yxy) + k.xxx * Figure(p + k.xxx));
+    }
+
+    // Orthographic projection in the same space as the ray origins.
+    static Float2 Project(Float3 p)
+    {
+        float x = p.x * Cos(C.Motion.z) + p.z * Sin(C.Motion.z);
+        return new Float2(x / Sqrt(C.Motion.y), p.y * C.Motion.y + C.Motion.x - .26f);
+    }
+
+    static float Link(Float2 p, Float2 a, Float2 b)
+    {
+        Float2 v = b - a;
+        return Length(p - a - v * Saturate(Dot(p - a, v) / Max(.0001f, Dot(v, v))));
+    }
+
+    static Float3 Chain(Float3 color, Float2 p, Float2 a, Float2 b, Float2 c, Float3 accent)
+    {
+        float line = Min(Link(p, a, b), Link(p, b, c));
+        float joint = Min(Length(p - a), Length(p - b));
+        float handle = Length(p - c);
+        Float3 dark = new Float3(.11f, .07f, .24f);
+        Float3 layer = Lerp(color, dark, Ink(line - .018f));
+        layer = Lerp(layer, accent, Ink(line - .008f));
+        layer = Lerp(layer, dark, Ink(joint - .045f));
+        layer = Lerp(layer, accent, Ink(joint - .031f));
+        layer = Lerp(layer, dark, Ink(Abs(handle - .111f) - .022f));
+        layer = Lerp(layer, accent, Ink(Abs(handle - .111f) - .012f));
+        return Lerp(layer, accent, Ink(handle - .033f));
+    }
+
+    static Float3 Controls(Float3 color, Float2 p)
+    {
+        Float3 cyan = new Float3(.23f, .92f, 1f);
+        Float3 coral = new Float3(1f, .48f, .26f);
+        Float3 gold = new Float3(1f, .85f, .29f);
+        Float2 neck = Project(new Float3(0f, -.92f, 0f));
+        Float2 hip = Project(new Float3(0f, -1.63f, 0f));
+        Float2 ls = Project(C.LeftRoot.xyz);
+        Float2 rs = Project(C.RightRoot.xyz);
+        float spine = Min(Link(p, neck, hip), Link(p, ls, rs));
+        Float3 overlay = Lerp(color, new Float3(.12f, .09f, .2f), Ink(spine - .018f));
+        overlay = Lerp(overlay, gold, Ink(spine - .009f));
+        overlay = Chain(overlay, p, hip, Project(new Float3(-.292f, -1.62f, 0f)), Project(new Float3(-.292f, -2.315f, .04f)), cyan);
+        overlay = Chain(overlay, p, hip, Project(new Float3(.292f, -1.62f, 0f)), Project(new Float3(.292f, -2.315f, .04f)), coral);
+        overlay = Chain(overlay, p, ls, Project(C.LeftElbow.xyz), Project(C.LeftHand.xyz), cyan);
+        overlay = Chain(overlay, p, rs, Project(C.RightElbow.xyz), Project(C.RightHand.xyz), coral);
+        float center = Length((p - hip) * new Float2(.55f, 1f));
+        overlay = Lerp(overlay, new Float3(.12f, .09f, .2f), Ink(Abs(center - .11f) - .019f));
+        overlay = Lerp(overlay, gold, Ink(Abs(center - .11f) - .009f));
+        return Lerp(color, overlay, C.Rig.y);
+    }
+
+
     internal static float Trace(Float3 origin)
     {
         float depth = 0f;
@@ -63,7 +188,7 @@ internal static partial class Mallow
         {
             Float3 p = origin - new Float3(0f, 0f, depth);
             Float3 pos = Local(p);
-            float d = Body(pos);
+            float d = Figure(pos);
             if (Abs(d) < .065f)
             {
                 d -= Displacement(pos, Soft(), All);
@@ -95,7 +220,13 @@ internal static partial class Mallow
         col = Lerp(col, new Float3(1f), C.Motion.w * Ink(Length(eye - new Float2(.007f, .045f)) - .032f));
         float smile = Length(new Float2(Max(f.x - .091f, 0f), f.y + .291f - 3.2f * Min(.0083f, f.x * f.x)));
         col = Lerp(col, ink, Ink(smile - .017f));
-        return Lerp(cream, col, C.Build.z * Smoothstep(.28f, .36f, p.z));
+        float arc = Length(new Float2(Max(Abs(eye.x) - .108f, 0f), eye.y - .04f + 5.5f * Min(eye.x * eye.x, .012f)));
+        Float3 joy = Lerp(cream, ink, Ink(arc - .022f));
+        float mouth = Length((p.xy + new Float2(0f, .265f)) * new Float2(1f, 1.36f));
+        joy = Lerp(joy, ink, Ink(mouth - .14f));
+        joy = Lerp(joy, new Float3(1f, .45f, .43f), Ink(mouth - .119f) * Smoothstep(.26f, .32f, -p.y));
+        col = Lerp(col, joy, C.Rig.z);
+        return Lerp(cream, col, C.Build.z * Smoothstep(.28f, .36f, p.z) * Smoothstep(-.66f, -.48f, p.y));
     }
 
     [ShaderEntry(ShaderStageKind.Pixel)]
@@ -111,22 +242,27 @@ internal static partial class Mallow
         float rad = Length(screen);
         float wash = Pow(Saturate(1f - rad * .64f), 2f);
         Float3 col = bg + new Float3(.39f, .25f, .77f) * wash;
-        float shadow = Length((uv + new Float2(0f, 1.055f)) * new Float2(1f, 8f));
-        col *= 1f - .76f * (1f - Smoothstep(.02f, .96f, shadow)) / (1f + C.Motion.x * 3f);
+        float shadow = Length((uv + new Float2(0f, 1.055f + 1.735f * C.Rig.x)) * new Float2(1f, 8f));
+        col *= 1f - .76f * (1f - Smoothstep(.02f, .96f, shadow)) / (1f + Max(0f, C.Motion.x) * 3f);
         if (t >= 0f)
         {
             Float3 p = Local(new Float3(uv, 3f - t));
-            Float3 q = Abs(p) - C.Build.y;
-            Float3 n = Normalize(Max(q, new Float3(0f)) * p / (Abs(p) + new Float3(.00001f)));
+            Float3 n = FigureNormal(p);
             Float3 view = new Float3(-Sin(C.Motion.z), 0f, Cos(C.Motion.z));
             Float3 key = Normalize(new Float3(-1f, .36f, .28f));
             Float3 fill = Normalize(new Float3(.85f, .31f, .46f));
             Float3 back = Normalize(new Float3(.91f, .17f, -.21f));
             Float4 finish = Finish(Prints, LinearWrap, p * .82f, n, Saturate(Dot(n, view)), .003f * C.Lens.x, Soft(), All);
             Float3 lit = Shade(p, Paint(p) * .945f, Soft(), All, finish, view, key, fill, back, .5f, 1f);
+            float chin = Smoothstep(-1.15f, -.77f, p.y) * (1f - Smoothstep(-.77f, -.66f, p.y));
+            lit *= 1f - .28f * C.Rig.x * chin;
             float grid = Min(Abs(Frac(p.x * 6f) - .5f), Abs(Frac(p.y * 6f) - .5f));
             Float3 mesh = new Float3(.18f, .12f, .38f) + new Float3(.49f, .45f, .58f) * (1f - Smoothstep(.012f, .026f, grid));
-            col = Lerp(mesh, lit, Smoothstep(p.y - .04f, p.y + .04f, C.Build.w));
+            col = Lerp(mesh, lit, Smoothstep(p.y - .04f, p.y + .04f, C.Build.w + 2f * C.Rig.x));
+        }
+        if (C.Rig.y > 0f)
+        {
+            col = Controls(col, uv);
         }
         float cursor = Length(uv - C.Pointer.xy);
         float ring = Abs(cursor - C.Pointer.z);
@@ -134,4 +270,3 @@ internal static partial class Mallow
         return new Float4(Saturate(col), 1f);
     }
 }
-

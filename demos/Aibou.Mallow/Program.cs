@@ -28,12 +28,17 @@ static class Program
     static void Main(string[] args)
     {
         bool capture = args.Contains("--capture");
+        bool clean = args.Contains("--clean");
+        if (capture)
+        {
+            Puppet.Verify();
+        }
         var builder = AibouHostBuilder.Create();
         if (!capture)
         {
             builder.UseWindowsPlatform(o =>
             {
-                o.Title = "Mallow | Click to bounce";
+                o.Title = "Mallow | Click to bounce | B body | R rig";
                 o.Width = Width;
                 o.Height = Height;
                 o.Resizable = false;
@@ -52,9 +57,10 @@ static class Program
         host.Start();
         var device = host.Services.GetRequiredService<IRHIDevice>();
         var platform = host.Services.GetService<IPlatformSubsystem>();
+        string folder = clean ? Take + "-clean" : Take;
         if (capture)
         {
-            Directory.CreateDirectory(Take);
+            Directory.CreateDirectory(folder);
         }
         else
         {
@@ -63,10 +69,19 @@ static class Program
         var timer = Stopwatch.StartNew();
         float last = 0, bounce = -10;
         int hits = 0;
+        bool rig = false, body = true;
         try
         {
-            for (int f = 0; capture ? f < 197 : !platform!.Window.IsClosing && !platform.Input.WasKeyPressed(KeyCode.Escape); f++)
+            for (int f = 0; capture ? f < Puppet.Frames : !platform!.Window.IsClosing && !platform.Input.WasKeyPressed(KeyCode.Escape); f++)
             {
+                if (!capture && platform!.Input.WasKeyPressed(KeyCode.Space))
+                {
+                    timer.Restart();
+                    last = 0;
+                    bounce = -10;
+                    body = true;
+                    rig = false;
+                }
                 float t = capture ? f / 30f : (float)timer.Elapsed.TotalSeconds;
                 float dt = capture ? 1f / 30 : Math.Clamp(t - last, .001f, .05f);
                 last = t;
@@ -92,7 +107,23 @@ static class Program
                 float macro = capture ? Ease((t - 1.52f) * 1.85f) * (1 - Ease((t - 2.55f) * 1.36f)) : 0;
                 Mallow.C.Lens = new(1f - .68f * macro, -.17f * macro, -.29f * macro, 0f);
                 bool click = capture ? f == 126 || f == 165 : platform!.Input.WasMouseButtonPressed(MouseButton.Left);
-                if (click && Pick(x, y))
+                if (!capture && platform!.Input.WasKeyPressed(KeyCode.B))
+                {
+                    body = !body;
+                    rig = false;
+                }
+                if (!capture && body && platform!.Input.WasKeyPressed(KeyCode.R))
+                {
+                    rig = !rig;
+                }
+                Puppet.Animate(t, capture, body, rig, !capture && platform!.Input.IsMouseButtonDown(MouseButton.Left), x, y);
+                float pointerX = x * Mallow.C.Lens.x + Mallow.C.Lens.y;
+                float pointerY = y * Mallow.C.Lens.x + Mallow.C.Lens.z;
+                if (clean && capture)
+                {
+                    Mallow.C.Rig.y = 0;
+                }
+                if (click && !rig && Pick(pointerX, pointerY))
                 {
                     hits++;
                     bounce = t;
@@ -109,7 +140,7 @@ static class Program
                 {
                     throw new InvalidOperationException();
                 }
-                File.WriteAllBytes($"{Take}/{f:D3}.rgba", shot.RgbaPixels);
+                File.WriteAllBytes($"{folder}/{f:D3}.rgba", shot.RgbaPixels);
             }
             if (capture && (hits != 2 || Pick(1.5f, 1.5f)))
             {

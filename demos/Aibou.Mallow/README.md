@@ -1,16 +1,28 @@
 # Mallow
 
-Click the marshmallow to make it jump. Move the pointer to turn it and watch the light catch the fingerprints. Escape closes the window.
-
-From the Aibou root on Windows with Direct3D 12 and the repository SDK installed, run
+Run the demo from the Aibou root on Windows with Direct3D 12 and the repository SDK installed.
 
 ```powershell
 dotnet run -c Release --project demos/Aibou.Mallow
 ```
 
+The head builds first. After the clay reveal Mallow grows a body, waves and jumps.
+
+| Control | Action |
+| --- | --- |
+| **B** | Switch between the original head and full body. Hiding the body also hides the rig. |
+| **R** | Toggle the rig overlay in full-body mode. |
+| **Left drag** with rig visible | Guide the orange hand on the right side of the screen. The target stays within the arm's reach. |
+| **Left click** with rig hidden | Bounce Mallow by hitting his surface. |
+| **Move pointer** | Turn Mallow to see how the light catches the fingerprints. |
+| **Space** | Replay the reveal and wave from the beginning. |
+| **Escape** | Close the demo. |
+
 ## One surface, two callers
 
-[Mallow.cs](Mallow.cs) defines a rounded box with a signed distance function. The pixel shader marches along an orthographic ray until it hits the surface. [Program.cs](Program.cs) calls the same C# `Mallow.Trace` function at the clicked position, with the current pose. Changing the shape changes both the rendered silhouette and the clickable area. There is no separate picking mesh or depth readback.
+[Mallow.cs](Mallow.cs) defines the head, torso and limbs as a signed distance field. The pixel shader marches an orthographic ray through the field. [Program.cs](Program.cs) calls the same C# `Mallow.Trace` function for pointer picking with the current pose. Changing the shape changes both the silhouette and the clickable area.
+
+[Puppet.cs](Puppet.cs) uses Aibou's two-bone IK solver for both arms. Each solved elbow controls a quadratic curve between the shoulder and hand. Sweeping a constant radius along the curve keeps the clay continuous as it bends. The legs are cylinders with rounded edges. The shader projects the rig over the character for inspection. The right-hand target is interactive. The rest of the controls visualize the pose.
 
 The shader uses [ClaySurface](../../samples/Materials/Clay/ClaySurface.cs) and [ClayPrints](../../samples/Materials/Clay/ClayPrints.cs) with the soft profile. The ray uses the displaced shape. Fine fingerprint ridges, pores, polish and highlights affect shading.
 
@@ -18,6 +30,7 @@ The shader uses [ClaySurface](../../samples/Materials/Clay/ClaySurface.cs) and [
 
 ```powershell
 dotnet run -c Release --project demos/Aibou.Mallow -- --capture
+dotnet run -c Release --project demos/Aibou.Mallow -- --capture --clean
 ```
 
-This generates 197 square RGBA frames at 30 fps under `artifacts/Reveal/Mallow`. It sweeps from a grid to the clay finish, moves in for a close-up and tests two scripted hits and one miss. The grid wipe illustrates the shape and material stages. The actual GPU program compiles before the first frame.
+Each pass produces 422 square 1080 × 1080 RGBA frames at 30 fps. The first writes to `artifacts/Reveal/Mallow`. The second omits the rig overlay and writes to `artifacts/Reveal/Mallow-clean`. Capture checks wrist placement, picking, head-only mode and two scripted hits. The grid wipe illustrates the shape and material stages. The GPU program compiles before the first frame.

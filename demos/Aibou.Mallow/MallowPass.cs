@@ -60,5 +60,3 @@ sealed class MallowPass : IRenderPass, IDisposable
         device.DestroyTexture(prints);
     }
 }
-
-
