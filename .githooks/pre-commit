@@ -30,5 +30,5 @@ if [ "$needs_build" -eq 0 ]; then
 fi
 
 echo "[pre-commit] Verifying Aibou.slnx (Release + Debug) before committing to main..."
-dotnet build Aibou.slnx -c Release -m:2 --nologo -v:minimal
-dotnet build Aibou.slnx -c Debug -m:2 --nologo -v:minimal
+dotnet build Aibou.slnx -c Release --nologo -v:minimal
+dotnet build Aibou.slnx -c Debug --no-restore --nologo -v:minimal

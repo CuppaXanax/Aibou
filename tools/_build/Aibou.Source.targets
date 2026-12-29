@@ -6,7 +6,7 @@
           Condition="'$(AibouSourceMode)' == 'true' and '$(AibouCookerPath)' == ''">
     <MSBuild Projects="$(MSBuildThisFileDirectory)..\Aibou.Cooker\Aibou.Cooker.csproj"
              Targets="GetTargetPath"
-             Properties="Configuration=$(Configuration);TargetFramework=net11.0;SelfContained=false;PublishAot=false;PublishTrimmed=false;UseAppHost=false"
+             Properties="Configuration=$(Configuration)"
              RemoveProperties="$(AibouCookerGlobalPropertiesToRemove)"
              BuildInParallel="false">
       <Output TaskParameter="TargetOutputs" ItemName="_AibouSourceCookerTargetPath" />
