@@ -4,9 +4,7 @@ using Aibou.Content.Compression;
 using Aibou.Content.Pak;
 using Aibou.Core.Hosting;
 using Aibou.GameApplication;
-#if DEBUG && !AIBOU_PACKAGED
 using Aibou.Development;
-#endif
 using Aibou.Platform.Windows;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
@@ -29,14 +27,15 @@ public static class WindowsGame
     {
         var builder = app.HostBuilder;
         var settings = app.GetConfigurationSnapshot();
-        string contentRoot = Path.Combine(AppContext.BaseDirectory, "Content");
-        string prefix = "";
-#if DEBUG && !AIBOU_PACKAGED
-        contentRoot = SourceContentRoot();
-        builder.AddDevelopmentHotReload(o => o.OnReloadError = Console.Error.WriteLine);
-#elif AIBOU_PACKAGED
-        prefix = "pak://";
-#endif
+        GameApplicationEnvironment environment = app.Environment;
+        string contentRoot = environment.IsDevelopment
+            ? SourceContentRoot()
+            : Path.Combine(AppContext.BaseDirectory, "Content");
+        string prefix = environment.ContentPrefix;
+        if (environment.IsDevelopment)
+        {
+            builder.AddDevelopmentHotReload(o => o.OnReloadError = Console.Error.WriteLine);
+        }
         builder.AddContentSystem(o => o.ContentRoot = contentRoot);
         string packageDirectory = Path.Combine(AppContext.BaseDirectory, "Content");
         bool hasPackage = File.Exists(Path.Combine(packageDirectory, "manifest.json"));
@@ -46,12 +45,10 @@ public static class WindowsGame
                 new MultiPakContentProvider(packageDirectory, PakCompressionCodecs.CreateRegistry()));
         }
 
-#if AIBOU_PACKAGED
-        if (!hasPackage)
+        if (environment.IsPackaged && !hasPackage)
         {
             throw new InvalidDataException("Packaged game is missing Content\\manifest.json.");
         }
-#endif
         builder
             .UseWindowsPlatform(options =>
             {
@@ -59,11 +56,12 @@ public static class WindowsGame
                 options.Width = 1280;
                 options.Height = 720;
             })
-            .UseD3D12RHI()
-#if AIBOU_PACKAGED
-            .UsePackagedShaderArchive()
-#endif
-            .UseXAudio2()
+            .UseD3D12RHI();
+        if (environment.IsPackaged)
+        {
+            builder.UsePackagedShaderArchive();
+        }
+        builder.UseXAudio2()
             .AddRenderGraph(options =>
             {
                 options.ClearColor = Game.CornflowerBlue;
@@ -75,10 +73,8 @@ public static class WindowsGame
         return app.Build();
     }
 
-#if DEBUG && !AIBOU_PACKAGED
     private static string SourceContentRoot([System.Runtime.CompilerServices.CallerFilePath] string source = "")
         => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "Content"));
-#endif
 
     private sealed class GameStartupSubsystem(Game game, IAibouServiceProvider services, string contentPrefix) : IEngineSubsystem
     {

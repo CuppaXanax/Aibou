@@ -28,12 +28,16 @@ public sealed class GameApplicationBuilder
 
         Args = AibouRunOptions.RemoveReservedArguments(args);
         HostBuilder.AddSingleton(RunOptions);
+        Environment = GameApplicationEnvironment.CreateForEntryAssembly();
+        HostBuilder.AddSingleton(Environment);
     }
 
     /// <summary>Gets the command-line arguments supplied to the application.</summary>
     public string[] Args { get; }
     /// <summary>Gets the parsed Aibou run options.</summary>
     public AibouRunOptions RunOptions { get; }
+    /// <summary>Gets the build environment for the entry assembly.</summary>
+    public GameApplicationEnvironment Environment { get; }
     /// <summary>Gets the underlying Aibou host builder.</summary>
     public AibouHostBuilder HostBuilder { get; } = AibouHostBuilder.Create();
 

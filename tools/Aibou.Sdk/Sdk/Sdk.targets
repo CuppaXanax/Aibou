@@ -20,6 +20,12 @@
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" Condition="'$(UsingMicrosoftNETSdkWebAssembly)' != 'true'" />
 
+  <ItemGroup>
+    <AssemblyMetadata Include="Aibou.Configuration" Value="$(Configuration)" />
+    <AssemblyMetadata Include="Aibou.Packaged" Value="true"
+                      Condition="'$(AibouPackagedProject)' == '$(MSBuildProjectName)'" />
+  </ItemGroup>
+
   <ItemGroup Condition="Exists('$(AibouContentRoot)')">
     <AibouSourceContent Include="$(AibouContentRoot)\**\*"
                         Exclude="$(AibouContentRoot)\**\bin\**;$(AibouContentRoot)\**\obj\**" />

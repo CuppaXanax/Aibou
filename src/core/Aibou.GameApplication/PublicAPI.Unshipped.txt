@@ -20,6 +20,7 @@ Aibou.GameApplication.GameApplicationBuilder.Build() -> Aibou.GameApplication.Ga
 Aibou.GameApplication.GameApplicationBuilder.Build(Aibou.GameApplication.GameApplicationConfiguration! effectiveConfiguration) -> Aibou.GameApplication.GameApplication!
 Aibou.GameApplication.GameApplicationBuilder.Configure(System.Action<Aibou.GameApplication.GameApplicationConfiguration!>! configure) -> Aibou.GameApplication.GameApplicationBuilder!
 Aibou.GameApplication.GameApplicationBuilder.ConfigureHost(System.Action<Aibou.Core.Hosting.AibouHostBuilder!>! configure) -> Aibou.GameApplication.GameApplicationBuilder!
+Aibou.GameApplication.GameApplicationBuilder.Environment.get -> Aibou.GameApplication.GameApplicationEnvironment!
 Aibou.GameApplication.GameApplicationBuilder.GetConfigurationSnapshot() -> Aibou.GameApplication.GameApplicationConfiguration!
 Aibou.GameApplication.GameApplicationBuilder.HostBuilder.get -> Aibou.Core.Hosting.AibouHostBuilder!
 Aibou.GameApplication.GameApplicationConfiguration
@@ -38,4 +39,8 @@ Aibou.GameApplication.GameApplicationConfigLayer.Engine = 0 -> Aibou.GameApplica
 Aibou.GameApplication.GameApplicationConfigLayer.Game = 1 -> Aibou.GameApplication.GameApplicationConfigLayer
 Aibou.GameApplication.GameApplicationConfigLayer.Platform = 2 -> Aibou.GameApplication.GameApplicationConfigLayer
 Aibou.GameApplication.GameApplicationConfigLayer.Player = 4 -> Aibou.GameApplication.GameApplicationConfigLayer
+Aibou.GameApplication.GameApplicationEnvironment
+Aibou.GameApplication.GameApplicationEnvironment.ContentPrefix.get -> string!
+Aibou.GameApplication.GameApplicationEnvironment.IsDevelopment.get -> bool
+Aibou.GameApplication.GameApplicationEnvironment.IsPackaged.get -> bool
 static Aibou.GameApplication.GameApplicationBuilder.Create(string![]? args = null) -> Aibou.GameApplication.GameApplicationBuilder!

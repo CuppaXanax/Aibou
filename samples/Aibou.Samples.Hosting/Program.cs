@@ -21,8 +21,7 @@ builder.AddAibouGameApplication(game => game
 #if DEBUG
     .ConfigureHost(host => host.AddDevelopmentHotReload())
 #endif
-    .AddConfigurationLayer(GameApplicationConfigLayer.Engine, options => options.Name = "Engine default")
-    .AddConfigurationLayer(GameApplicationConfigLayer.Game, options => options.Name = "Hosting sample"));
+    .Configure(options => options.Name = "Hosting sample"));
 
 using var host = builder.Build();
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));

@@ -14,6 +14,6 @@
     <PackageReference Include="Aibou.UI" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.RHI.D3D12" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Platform.Windows" Version="AIBOU_ENGINE_VERSION" />
-    <PackageReference Include="Aibou.Development" Version="AIBOU_ENGINE_VERSION" Condition="'$(Configuration)' == 'Debug'" />
+    <PackageReference Include="Aibou.Development" Version="AIBOU_ENGINE_VERSION" />
   </ItemGroup>
 </Project>

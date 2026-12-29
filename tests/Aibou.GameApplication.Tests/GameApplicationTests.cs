@@ -15,6 +15,34 @@ namespace Aibou.GameApplication.Tests;
 
 public sealed class GameApplicationTests
 {
+    [Theory]
+    [InlineData(false, "Debug", true, "")]
+    [InlineData(false, "Release", false, "")]
+    [InlineData(true, "Debug", false, "pak://")]
+    [InlineData(true, "Release", false, "pak://")]
+    public void Application_environment_describes_packaging_and_configuration(
+        bool isPackaged,
+        string configuration,
+        bool isDevelopment,
+        string contentPrefix)
+    {
+        var environment = new GameApplicationEnvironment(isPackaged, configuration);
+
+        Assert.Equal(isPackaged, environment.IsPackaged);
+        Assert.Equal(isDevelopment, environment.IsDevelopment);
+        Assert.Equal(contentPrefix, environment.ContentPrefix);
+    }
+
+    [Fact]
+    public void Builder_environment_is_registered_as_a_singleton()
+    {
+        GameApplicationBuilder builder = GameApplicationBuilder.Create();
+        GameApplicationEnvironment environment = builder.Environment;
+        using GameApplication app = builder.Build();
+
+        Assert.Same(environment, app.Host.Services.GetRequiredService<GameApplicationEnvironment>());
+    }
+
     [Fact]
     public async Task GenericHostStartsWhileGameRunsAndStopsBeforeDisposal()
     {

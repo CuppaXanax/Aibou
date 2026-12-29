@@ -6,4 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Aibou.Core\Aibou.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aibou.GameApplication.Tests" />
+  </ItemGroup>
 </Project>
