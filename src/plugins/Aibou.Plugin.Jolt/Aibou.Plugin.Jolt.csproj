@@ -50,6 +50,9 @@
           Visible="false" />
   </ItemGroup>
   <!-- Optional multi-RID NuGet packaging when CI stages prebuilt native binaries under AibouJoltPrebuiltRoot/<rid>/. -->
+  <ItemGroup>
+    <None Include="buildTransitive\Aibou.Plugin.Jolt.targets" Pack="true" PackagePath="buildTransitive\" />
+  </ItemGroup>
   <ItemGroup Condition="'$(AibouJoltPrebuiltRoot)' != '' and Exists('$(AibouJoltPrebuiltRoot)')">
     <None Include="$(AibouJoltPrebuiltRoot)/win-x64/aibou_jolt.dll" Pack="true" PackagePath="runtimes/win-x64/native/" Condition="Exists('$(AibouJoltPrebuiltRoot)/win-x64/aibou_jolt.dll')" />
     <None Include="$(AibouJoltPrebuiltRoot)/win-arm64/aibou_jolt.dll" Pack="true" PackagePath="runtimes/win-arm64/native/" Condition="Exists('$(AibouJoltPrebuiltRoot)/win-arm64/aibou_jolt.dll')" />
