@@ -56,8 +56,8 @@ above when using workspace packages.
 Start in `Game.cs`. `LoadContentAsync` loads the player material once, `Update`
 advances gameplay at a fixed step, and `Draw` renders the stage and score.
 `GameLoop.cs` keeps jump presses across frames without a simulation step.
-Windows and Web hosts are separate projects, with shared gameplay code and
-content at the game root.
+Windows, Linux and Web hosts are separate projects, with shared gameplay code
+and content at the game root.
 
 Open the generated game folder in VS Code with the C# debugger installed.
 F5 builds the Windows project with `dotnet build` and launches it; the task does
@@ -223,12 +223,17 @@ shared dependencies.
 dotnet tool run aibou -- doctor
 dotnet tool run aibou -- publish --project Windows\Moonlight.csproj --rid win-x64
 dotnet tool run aibou -- publish --project Windows\Moonlight.csproj --rid win-arm64
+dotnet tool run aibou -- publish --project Linux\Linux.csproj --rid linux-x64
+dotnet tool run aibou -- publish --project Linux\Linux.csproj --rid linux-arm64
 dotnet tool run aibou -- publish --project Web\Web.csproj --rid browser-wasm
 ```
 
-Windows publish is self-contained and Native AOT. The tool builds to a fresh
-staging folder, then runs the packaged host with
+Native Windows and Linux publishes are self-contained. The tool builds to a
+fresh staging folder, then runs the packaged host when the current OS and
+architecture match the target with
 `--aibou-run verify --aibou-software` for three frames before writing a ZIP.
+Cross-published native targets are packaged without trying to execute an
+incompatible host binary.
 The renderer check waits for GPU work, reads back the first pixel, and fails
 on dropped draws or overlay quads. A missing shader variant fails with its
 shader coverage diagnostic; the software device does not compile or capture
@@ -943,11 +948,19 @@ Projects that never switch profiles cook an identical archive.
 ```text
 dotnet tool run aibou -- deploy itch --project Web\Web.csproj --rid browser-wasm --itch studio/moonlight
 dotnet tool run aibou -- deploy itch --project Windows\Moonlight.csproj --rid win-x64 --itch studio/moonlight
+dotnet tool run aibou -- deploy itch --project Linux\Linux.csproj --rid linux-x64 --itch studio/moonlight
 dotnet tool run aibou -- deploy steam --project Windows\Moonlight.csproj --rid win-x64 --app-id 123456 --depot-id 123457 --steam-user studio_build
+dotnet tool run aibou -- deploy steam --project Linux\Linux.csproj --rid linux-x64 --app-id 123456 --depot-id 123458 --steam-user studio_build
 ```
 
 Install and authenticate butler or SteamCMD separately. itch channels are
-`html5`, `windows-x64` and `windows-arm64`. Steam deploy generates a SteamPipe
-VDF and stages a build only; it does not set a live branch. Passwords and
-credentials are never written to the project, manifest, VDF or command-line
-configuration.
+`html5`, `windows-x64`, `windows-arm64`, `linux-x64` and `linux-arm64`. Steam
+deploy supports Windows and Linux native RIDs; browser-WASM is rejected. It
+generates a SteamPipe VDF and stages a build only; it does not set a live branch.
+For CI, set `STEAM_USERNAME` and provide a password-free cached Steam
+`config.vdf` as base64 in `STEAM_CONFIG_VDF_B64`. Complete Steam Guard
+authentication once outside CI, then protect that cached config as a GitHub
+Actions secret. Steam deployment never accepts or saves a password; do not put
+one in the cached config. The jam starter's release workflow also supports
+optional itch.io and Steam uploads when the matching Actions secrets and
+repository variables are configured.

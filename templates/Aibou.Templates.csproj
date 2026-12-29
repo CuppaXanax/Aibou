@@ -32,6 +32,7 @@
     <ItemGroup>
       <_TemplatePackFile Include="$(_TemplateStageRoot)Jam\**\*" />
       <TfmSpecificPackageFile Include="@(_TemplatePackFile)" PackagePath="content\Jam\%(RecursiveDir)%(Filename)%(Extension)" />
+      <TfmSpecificPackageFile Update="$(_TemplateStageRoot)Jam\Web\wwwroot\_headers" PackagePath="content\Jam" />
     </ItemGroup>
   </Target>
 </Project>

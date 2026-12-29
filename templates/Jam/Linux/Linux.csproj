@@ -1,0 +1,18 @@
+<Project Sdk="Aibou.Sdk/AIBOU_ENGINE_VERSION">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Jam</RootNamespace>
+    <AibouContentRoot>..\Content</AibouContentRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\*.cs;..\Shared\**\*.cs" />
+    <PackageReference Include="Aibou.GameApplication" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Content.Compression" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Audio.Sdl3" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Rendering" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.UI" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.RHI.Vulkan" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Platform.Linux" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Development" Version="AIBOU_ENGINE_VERSION" Condition="'$(Configuration)' == 'Debug'" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,162 @@
+name: Game release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to create or publish (for example v1.0.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Publish Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - run: dotnet tool restore
+      - name: Publish and verify win-x64
+        shell: pwsh
+        run: |
+          $project = (Get-ChildItem Windows -Filter *.csproj | Select-Object -First 1).FullName
+          dotnet tool run aibou -- publish --project $project --rid win-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: published-win-x64
+          path: Windows/artifacts/publish/win-x64/*.zip
+          if-no-files-found: error
+
+  linux:
+    name: Publish Linux / SteamOS (Sniper)
+    runs-on: ubuntu-latest
+    container:
+      image: registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - run: dotnet tool restore
+      - run: dotnet tool run aibou -- publish --project Linux/Linux.csproj --rid linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: published-linux-x64
+          path: Linux/artifacts/publish/linux-x64/*.zip
+          if-no-files-found: error
+
+  web:
+    name: Publish WebGPU
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - uses: browser-actions/setup-chrome@v1
+      - run: dotnet workload install wasm-tools
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Naga WGSL validator
+        run: cargo install naga-cli --version 31.0.1 --locked
+      - run: dotnet tool restore
+      - name: Publish and browser-verify
+        env:
+          AIBOU_BROWSER: chrome
+        run: dotnet tool run aibou -- publish --project Web/Web.csproj --rid browser-wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: published-browser-wasm
+          path: Web/artifacts/publish/browser-wasm/*.zip
+          if-no-files-found: error
+
+  github-release:
+    name: Create GitHub Release
+    needs: [windows, linux, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: published-*
+          path: release-artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: release-artifacts/*.zip
+          generate_release_notes: true
+
+  itch:
+    name: Push builds to itch.io (optional)
+    needs: [windows, linux, web]
+    if: vars.ITCH_TARGET != ''
+    runs-on: ubuntu-latest
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: published-*
+          path: release-artifacts
+          merge-multiple: true
+      - name: Install butler and upload configured channels
+        if: env.BUTLER_API_KEY != ''
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        shell: bash
+        run: |
+          curl -fsSL https://broth.itch.ovh/butler/linux-amd64/LATEST/archive/default -o butler.zip
+          unzip -q butler.zip -d butler-bin
+          chmod +x butler-bin/butler
+          export BUTLER_API_KEY
+          for target in "win-x64 windows-x64" "linux-x64 linux-x64" "browser-wasm html5"; do
+            read -r rid channel <<< "$target"
+            zip_file="$(find release-artifacts -maxdepth 1 -name "*-${rid}.zip" -print -quit)"
+            test -n "$zip_file"
+            mkdir -p "payload/${rid}"
+            unzip -q "$zip_file" -d "payload/${rid}"
+            ./butler-bin/butler push "payload/${rid}" "${ITCH_TARGET}:${channel}"
+          done
+
+  steam:
+    name: Push Windows and Linux depots to Steam (optional)
+    needs: [windows, linux]
+    if: vars.STEAM_APP_ID != '' && vars.STEAM_WIN_DEPOT_ID != '' && vars.STEAM_LINUX_DEPOT_ID != ''
+    runs-on: ubuntu-latest
+    container:
+      image: registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest
+    env:
+      STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+      STEAM_CONFIG_VDF_B64: ${{ secrets.STEAM_CONFIG_VDF_B64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - run: dotnet tool restore
+      - name: Install SteamCMD
+        run: |
+          mkdir -p "$HOME/steamcmd"
+          curl -fsSL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar -xz -C "$HOME/steamcmd"
+          chmod +x "$HOME/steamcmd/steamcmd.sh"
+          ln -sf "$HOME/steamcmd/steamcmd.sh" "$HOME/steamcmd/steamcmd"
+          echo "$HOME/steamcmd" >> "$GITHUB_PATH"
+      - name: Upload configured Windows and Linux depots
+        env:
+          STEAM_APP_ID: ${{ vars.STEAM_APP_ID }}
+          STEAM_WIN_DEPOT_ID: ${{ vars.STEAM_WIN_DEPOT_ID }}
+          STEAM_LINUX_DEPOT_ID: ${{ vars.STEAM_LINUX_DEPOT_ID }}
+        run: |
+          test -n "$STEAM_USERNAME" || (echo "Set STEAM_USERNAME secret." && exit 1)
+          test -n "$STEAM_CONFIG_VDF_B64" || (echo "Set a password-free cached STEAM_CONFIG_VDF_B64 secret after completing Steam Guard once." && exit 1)
+          win_project="$(find Windows -maxdepth 1 -name '*.csproj' -print -quit)"
+          dotnet tool run aibou -- deploy steam --project "$win_project" --rid win-x64 --app-id "$STEAM_APP_ID" --depot-id "$STEAM_WIN_DEPOT_ID" --steam-user "$STEAM_USERNAME"
+          dotnet tool run aibou -- deploy steam --project Linux/Linux.csproj --rid linux-x64 --app-id "$STEAM_APP_ID" --depot-id "$STEAM_LINUX_DEPOT_ID" --steam-user "$STEAM_USERNAME"

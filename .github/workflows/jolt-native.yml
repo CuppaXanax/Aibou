@@ -14,6 +14,43 @@ permissions:
   contents: read
 
 jobs:
+  build-linux-x64-sniper:
+    name: Build aibou_jolt (linux-x64 / Steam Linux Runtime 3.0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build with Sniper's CMake, Ninja, and Clang
+        shell: bash
+        run: |
+          command -v cmake
+          command -v ninja
+          command -v clang
+          command -v clang++
+          out_dir="$GITHUB_WORKSPACE/artifacts/jolt-native/linux-x64"
+          mkdir -p "$out_dir"
+          cmake -S src/plugins/Aibou.Plugin.Jolt/native -B "$out_dir/cmake" \
+            -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          cmake --build "$out_dir/cmake" --target aibou_jolt --parallel "$(nproc)"
+          cp "$out_dir/cmake/libaibou_jolt.so" "$out_dir/libaibou_jolt.so"
+          sha256sum "$out_dir/libaibou_jolt.so" | awk '{print tolower($0)}' > "$out_dir/SHA256SUMS.txt"
+
+      - name: Upload native artifact (linux-x64)
+        uses: actions/upload-artifact@v4
+        with:
+          name: aibou-jolt-linux-x64
+          path: |
+            artifacts/jolt-native/linux-x64/*.so
+            artifacts/jolt-native/linux-x64/SHA256SUMS.txt
+          if-no-files-found: error
+
   build-native:
     name: Build aibou_jolt (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
@@ -22,8 +59,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: linux-x64
-            os: ubuntu-latest
           - target: linux-arm64
             os: ubuntu-latest
           - target: browser-wasm

@@ -1,12 +1,15 @@
 using System.CommandLine;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace Aibou.Tool;
 
 internal static class PublishCommand
 {
-    private static readonly string[] SupportedRids = ["win-x64", "win-arm64", "browser-wasm"];
+    private static readonly string[] SupportedRids = ["win-x64", "win-arm64", "linux-x64", "linux-arm64", "browser-wasm"];
+
+    internal static bool IsSupportedRid(string rid) => SupportedRids.Contains(rid, StringComparer.Ordinal);
 
     public static Command Create()
     {
@@ -32,9 +35,9 @@ internal static class PublishCommand
         string? expectedPixel = null,
         CancellationToken cancellationToken = default)
     {
-        if (!SupportedRids.Contains(rid, StringComparer.Ordinal))
+        if (!IsSupportedRid(rid))
         {
-            throw new ArgumentException($"Unsupported RID '{rid}'. Use win-x64, win-arm64, or browser-wasm.");
+            throw new ArgumentException($"Unsupported RID '{rid}'. Use win-x64, win-arm64, linux-x64, linux-arm64, or browser-wasm.");
         }
 
         if (expectedPixel is not null)
@@ -90,8 +93,15 @@ internal static class PublishCommand
         }
         else
         {
-            string executable = ResolvePublishedHost(payload, projectName);
-            await RunStrictHostVerifyAsync(executable, payload, releaseRoot, expectedPixel, cancellationToken);
+            string executable = ResolvePublishedHost(payload, projectName, rid);
+            if (ShouldRunStrictHostVerify(rid))
+            {
+                await RunStrictHostVerifyAsync(executable, payload, releaseRoot, expectedPixel, cancellationToken);
+            }
+            else
+            {
+                Console.WriteLine($"Skipping native host verification for {rid}: it cannot run on this OS/architecture.");
+            }
             StoreSymbols(payload, Path.Combine(releaseRoot, "symbols"));
         }
 
@@ -104,9 +114,9 @@ internal static class PublishCommand
         return 0;
     }
 
-    private static string ResolvePublishedHost(string payload, string projectName)
+    internal static string ResolvePublishedHost(string payload, string projectName, string rid)
     {
-        string executable = Path.Combine(payload, projectName + ".exe");
+        string executable = Path.Combine(payload, rid.StartsWith("win-", StringComparison.Ordinal) ? projectName + ".exe" : projectName);
         if (File.Exists(executable))
         {
             return executable;
@@ -120,6 +130,21 @@ internal static class PublishCommand
 
         return dll;
     }
+
+    internal static bool ShouldRunStrictHostVerify(string rid) => IsHostCompatible(
+        rid,
+        OperatingSystem.IsWindows(),
+        OperatingSystem.IsLinux(),
+        RuntimeInformation.ProcessArchitecture);
+
+    internal static bool IsHostCompatible(string rid, bool isWindows, bool isLinux, Architecture architecture) => rid switch
+    {
+        "win-x64" => isWindows && architecture == Architecture.X64,
+        "win-arm64" => isWindows && architecture == Architecture.Arm64,
+        "linux-x64" => isLinux && architecture == Architecture.X64,
+        "linux-arm64" => isLinux && architecture == Architecture.Arm64,
+        _ => false
+    };
 
     private static async Task RunStrictHostVerifyAsync(
         string executable,

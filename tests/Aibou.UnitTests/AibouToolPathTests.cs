@@ -78,4 +78,87 @@ public sealed class AibouToolPathTests
         Assert.Empty(threaded.Errors);
         Assert.NotEmpty(invalid.Errors);
     }
+
+    [Theory]
+    [InlineData("win-x64")]
+    [InlineData("win-arm64")]
+    [InlineData("linux-x64")]
+    [InlineData("linux-arm64")]
+    [InlineData("browser-wasm")]
+    public void PublishCommand_AcceptsSupportedRids(string rid)
+    {
+        Assert.True(PublishCommand.IsSupportedRid(rid));
+    }
+
+    [Fact]
+    public void ResolvePublishedHost_FindsLinuxExtensionlessAppHost()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "AibouToolPathTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string host = Path.Combine(directory, "Game");
+        File.WriteAllText(host, "");
+        try
+        {
+            Assert.Equal(host, PublishCommand.ResolvePublishedHost(directory, "Game", "linux-x64"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ResolvePublishedHost_FindsWindowsAppHost()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "AibouToolPathTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string host = Path.Combine(directory, "Game.exe");
+        File.WriteAllText(host, "");
+        try
+        {
+            Assert.Equal(host, PublishCommand.ResolvePublishedHost(directory, "Game", "win-x64"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("linux-x64", false, true, System.Runtime.InteropServices.Architecture.X64, true)]
+    [InlineData("linux-x64", true, false, System.Runtime.InteropServices.Architecture.X64, false)]
+    [InlineData("win-x64", true, false, System.Runtime.InteropServices.Architecture.X64, true)]
+    [InlineData("win-x64", false, true, System.Runtime.InteropServices.Architecture.X64, false)]
+    [InlineData("linux-arm64", false, true, System.Runtime.InteropServices.Architecture.X64, false)]
+    public void PublishCommand_RunsNativeVerificationOnlyOnMatchingHost(
+        string rid,
+        bool isWindows,
+        bool isLinux,
+        System.Runtime.InteropServices.Architecture architecture,
+        bool expected)
+    {
+        Assert.Equal(expected, PublishCommand.IsHostCompatible(rid, isWindows, isLinux, architecture));
+    }
+
+    [Theory]
+    [InlineData("win-x64", "windows-x64")]
+    [InlineData("win-arm64", "windows-arm64")]
+    [InlineData("linux-x64", "linux-x64")]
+    [InlineData("linux-arm64", "linux-arm64")]
+    [InlineData("browser-wasm", "html5")]
+    public void ItchDeployment_MapsEachRidToItsChannel(string rid, string channel)
+    {
+        Assert.Equal(channel, DeployCommand.GetItchChannel(rid));
+    }
+
+    [Theory]
+    [InlineData("win-x64", true)]
+    [InlineData("win-arm64", true)]
+    [InlineData("linux-x64", true)]
+    [InlineData("linux-arm64", true)]
+    [InlineData("browser-wasm", false)]
+    public void SteamDeployment_OnlyAcceptsNativeWindowsAndLinuxRids(string rid, bool supported)
+    {
+        Assert.Equal(supported, DeployCommand.IsSupportedSteamRid(rid));
+    }
 }
