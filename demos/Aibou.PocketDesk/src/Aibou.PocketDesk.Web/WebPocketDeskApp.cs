@@ -33,7 +33,7 @@ public static partial class WebPocketDeskApp
     {
         _width = (uint)Math.Max(1, width);
         _height = (uint)Math.Max(1, height);
-        BrowserWebAudioBridge audioBridge = await BrowserWebAudioBridge.InitializeAsync("./_content/Aibou.Audio.WebAudio/aibou-audio.js");
+        BrowserWebAudioBridge audioBridge = await BrowserWebAudioBridge.InitializeAsync("../_content/Aibou.Audio.WebAudio/aibou-audio.js");
         _host = AibouHostBuilder.Create()
             .UsePlugin<JoltPhysicsPlugin>()
             .UseWebPlatform(o =>
@@ -81,7 +81,7 @@ public static partial class WebPocketDeskApp
             _dropHost.DropTarget = _dropTarget;
         }
         await _host.Services.GetRequiredService<WebPlatformSubsystem>()
-            .InitializeBrowserAsync("./_content/Aibou.Platform.Web/aibou-platform.js");
+            .InitializeBrowserAsync("../_content/Aibou.Platform.Web/aibou-platform.js");
     }
 
     [JSExport]
