@@ -1,10 +1,22 @@
-# Aibou Rendering & Engine Capability Matrix
+# Aibou Capability Matrix
 
-This matrix distinguishes **demonstrated (implemented & verified)** capabilities in the prototype from **partially implemented**, **architected / planned**, and **architecturally blocked** features.
+## Overview
+
+This matrix summarizes the engine capabilities present on `main` and their verification status. Each row states what the capability is, where it lives, and its principal limits. API details are documented in the C# XML documentation of the named types and in the linked guides; this page does not repeat them.
+
+### Status values
+
+| Status | Meaning |
+|---|---|
+| **Implemented** | The capability exists and is covered by automated tests. |
+| **Implemented (opt-in)** | Implemented, but disabled unless the application enables or references it. |
+| **Validated (bounded)** | Implemented and accepted against a documented evidence record, within the limits stated in that record. |
+| **Partially implemented** | A usable subset exists; the remaining scope is listed in the row. |
+| **Planned** | Not implemented. See the [Roadmap](roadmap.md). |
 
 **Renderer push: 21/22 objectives met.** [Animated virtual geometry](rendering/r10.md) and [frame inspection](rendering/render-graph-diagnostics.md) passed on Windows D3D12 and Mesa software Vulkan. Cross-platform validation remains open: software Vulkan does not establish native Android GPU support.
 
-### Renderer review: reproducing the results
+### Reproducing renderer results
 
 | Question | Evidence and limits |
 |---|---|
@@ -13,53 +25,144 @@ This matrix distinguishes **demonstrated (implemented & verified)** capabilities
 | What did the GPU write? | [Live inspection](rendering/render-graph-diagnostics.md#inspecting-live-resource-contents) reads a selected texture or completed readback-buffer range. [Image comparison](rendering/frame-comparison.md) checks visual regressions. |
 | What happens on a constrained device? | [Quality selection](graphics/device-quality.md) reports capability ceilings, fallback reasons and estimated target costs. Emulation exercises renderer decisions, not driver behavior, thermal limits or actual bandwidth. |
 
-### Capability inventory
+## Core and memory
 
-| Domain | Capability | Status | Notes & Evidence |
-|---|---|---|---|
-| **Core & Memory** | ASP.NET Core-style hosting, DI, lifecycle, middleware | **Implemented** | `AibouHostBuilder`, `IEngineSubsystem`, `IFrameMiddleware`; cold-path resolution, zero hot-path DI lookup. |
-| **Core & Memory** | Statically provisioned arenas, pools, fixed ring queues | **Implemented** | `LinearArena`, `UnmanagedPool<T>`, `FixedRingQueue<T>`, `MemoryBudgetTracker`. |
-| **Core & Memory** | Zero steady-state engine managed allocations | **Implemented** | Verified via `GC.GetAllocatedBytesForCurrentThread()` in benchmark suite. |
-| **RHI** | Direct3D 12 backend (HW adapter + WARP fallback) | **Implemented** | `Aibou.RHI.D3D12` using `TerraFX.Interop.Windows` + `dxc.exe` shader compilation. |
-| **RHI** | Graphics, Compute, and Transfer queues + fences | **Implemented** | Separate D3D12 Direct, Compute, and Copy queues with fence synchronization. |
-| **RHI** | Explicit resource barriers & lifetime management | **Implemented** | `RHIResourceBarrier` + deferred deletion ring retired by GPU fence values. |
-| **RHI** | Bindless descriptor heap & root constants | **Implemented** | Global shader-visible CBV/SRV/UAV heap with `BindlessIndex` handles. |
-| **RHI** | Indirect draw / dispatch (`DrawIndexedIndirect`, `DispatchIndirect`) | **Implemented** | Exposed in `IRHICommandList` and backed by D3D12 `ExecuteIndirect` command signatures. |
-| **RHI** | Hardware capability discovery & feature tiers | **Implemented** | `RHIDeviceCapabilities` queries D3D12 feature levels, SM, RT tier, Mesh Shader tier, VRAM. |
-| **RHI** | Shader compilation, caching, and reflection | **Partially Implemented** | DXC HLSL→DXIL compilation + on-disk bytecode cache + permutation key hashing; full SPIR-V cross-compilation planned. |
-| **RHI** | Vulkan backend | **Planned** | `Aibou.RHI` is backend-agnostic; Vulkan 1.3 implementation deferred per Non-Goals. |
-| **Render Graph** | Extensible Render Graph with transient resources & barriers | **Implemented** | `RenderGraph`, `IRenderPass`, automatic barrier synthesis, transient texture pooling. Built-in passes own their pipelines and draw execution; the graph disposes disposable passes on shutdown. `RendererSubsystem` coordinates frames, `SceneDrawDispatcher` submits shared scene draws, `GpuResourceUploader` caches uploads, and `BonePaletteAllocator` reuses per-frame palettes. |
-| **Render Graph** | Independently authored custom rendering passes | **Implemented** | Demonstrated in ReferenceApp without modifying core engine assemblies. |
-| **Render Graph** | Forward, Deferred, and Hybrid strategies | **Implemented** | Forward and Hybrid retain forward geometry. `RenderStrategy.Deferred` writes compact material data for opaque standard PBR, then evaluates directional CSM-shadowed and clustered local lighting (including supported area LTC, cookies, IES, local shadows and light linking), SH9/probe diffuse irradiance and IBL specular in screen space. Baked receiver lightmaps, material AO, fog and emissive feed the existing indirect/GTAO and HDR composites. NPR/MToon, custom-lighting materials and transparency remain forward shaded. Requires seven single-sample HLSL color attachments; unsupported configurations fail explicitly. |
-| **Materials & Lighting** | PBR (metallic-roughness), HDR, shadows, post-processing | **Implemented** | Directional shadow map, PBR shading, HDR ACES tone mapping + post-FX pass. |
-| **Materials & Lighting** | NPR MToon shading model (VRM 1.0) | **Implemented** | Shade color/shift/toony, rim lighting, matcap hook, outline support. |
-| **Materials & Lighting** | Hair-on-face shadows and eyes through hair | **Implemented (opt-in)** | `RendererOptions.EnableHairShadow` builds a linear hair-depth mask for `MaterialInstance.CastsHairShadow` / `ReceivesHairShadow`; `HairShadowOffset` (metres), `MaxHairShadowDistance` (metres, default 0.15), and `HairShadowStrength` control four-tap feathered face shading. `ConfigureHairMask` preserves culling/blending and writes stencil bit `0x80`; `ConfigureEyesThroughHair` uses independent `ThroughHairAlpha` and suppresses rear-facing overlays. Enable `EnableDepthPrePass` for eye occlusion: the full-scene `SceneDepthCopy` includes hair for crisp rims, while the separate `SceneDepthNoHair` excludes hair for eyes; `EyeOcclusionBias` defaults to 0.015 metres. Without the pre-pass, eye overlays remain stencil-limited but cannot test occlusion against other opaque surfaces. |
-| **Materials & Lighting** | Shader-graph custom lighting | **Implemented** | `Aibou.RHI.Shaders.Graph.ShaderGraphBuilder.CustomLighting` compiles separate surface and lighting stages through the active RHI's `IShaderGraphEmitter` (`UseD3D12RHI` or `UseWebGpuRHI`); registering the graph selects `ShadingModelId.Custom`. Shared texture slots live in `Aibou.RHI.Materials`. Shader attributes use backend-independent logical paths, with virtual HLSL/WGSL source paths derived by the generator. |
-| **Post-Processing** | Opt-in bloom, FXAA, color grading, and retro feedback | **Implemented** | `RendererOptions.EnableBloom`, `EnableFxaa`, and `EnableRetroPost` default to false. `RenderScene` configures bloom threshold/intensity/soft knee, vignette strength, a 256×16 RGBA color-grading strip (`ColorGradingLut`/`ColorGradingLutIntensity`), and retro dithering/feedback. Bloom uses a five-level, soft-knee 13-tap HDR pyramid with first-level Karis weighting. FXAA operates on tonemapped sRGB color and is bypassed when dithering is active; PS2 feedback glow extracts bright HDR history before final quantization. |
-| **Retro Rendering** | Mip-aware N64 filtering, affine UVs, vertex snapping, ordered dithering | **Implemented** | `g.SampleThreePoint(texture, uv)` and `g.AffineUv0()` compile to C#-generated HLSL/WGSL; material textures upload a complete mip chain by default on D3D12 and WebGPU, and N64 filtering clamps its LOD to the available mip range. sRGB color mips average in linear light, linear data textures average raw channels, and alpha-tested mips retain base-level coverage. `AibouTexture.GenerateMips = false` disables mips; `Rgb555NoMips` and `Rgb555Stp1BitAlphaNoMips` apply that PS1/Saturn policy at registration, while `Rgb555`, `Rgb555Dithered`, and `Rgb555Stp1BitAlpha` quantize each mip for N64/3dfx. `RendererSubsystem.GetOrUploadTexture` defaults sprite atlases to one mip; toon ramps also use one mip and explicit level-zero sampling. `RenderScene.VertexSnapResolution` snaps geometry to a virtual screen grid, and `FogColor`/`FogStart`/`FogEnd` enable interpolated PS1-style depth cueing, including both outline passes. `RetroPostMode` selects PS1 RGB555, 3dfx RGB565 2×2 ordered dither (optional `RetroDedither` or centered, edge-thresholded `Retro3dfx22BitFilter` DAC filter), or PS2 interlacing. `RetroTextureQuantizer.QuantizeRgb555(span, width, dither: true)` uses each mip's actual row width. `RendererOptions.InternalWidth`/`InternalHeight` automatically route low-resolution 3D through `IntegerUpscalePass`. |
-| **Retro Rendering** | Indexed-palette 2D sprites | **Implemented** | `SpriteTexture` accepts an `R8_UNorm` or `R8_UInt` index texture plus an optional 256×1 RGBA8 `PaletteTexture`; `SpriteBatch` selects the palette without duplicating index textures. |
-| **Retro Rendering** | Per-texture palette cycle overrides | **Implemented** | Nullable `SpriteTexture.PaletteCycleStart` and `PaletteCycleLength` inherit from `SpriteBatch` when omitted; explicit `0` or `256` overrides batch defaults. |
-| **Materials & Lighting** | Image-based lighting (IBL) & multi-light clustering | **Implemented on native tiers** | Procedural or imported linear latlong environments drive SH9 diffuse irradiance and a GGX-filtered octahedral specular atlas. Imported maps require bindless structured buffers. Points, spots and area samples share `RenderScene.MaxLocalLights` (1,024); higher totals are rejected. Each cluster stores matching IDs in an ascending 16-bit packed list and shades only those matches, up to all 1,024 lights, for PBR and toon materials. |
-| **Materials & Lighting** | Studio lights and local shadows | **Implemented (opt-in)** | [R2](rendering/r2.md) adds rectangle, disk and tube emitters, opt-in sampled area-light shadows, monochrome spot cookies, Type C IES profiles and receiver masks. Spot maps, six-face point cubes and area samples share a configurable 1-1,024-tile atlas (default 16), with optional contact refinement, variable penumbra and static reuse. Native acceptance covers Windows D3D12 and Vulkan. |
-| **Materials & Lighting** | Physical lighting and imaging | **Implemented (opt-in)** | [R1](rendering/r1.md) adds lux, candela, Kelvin, physical sensor fit, shifted and orthographic projection, manual EV100, per-view metering, white balance and false color. Native D3D12 and Vulkan support linear HALF capture; browser WebGPU does not. The movie exporter supports ungraded EXR and a post-accumulation PNG display transform. |
-| **Temporal & Upscaling** | Motion vectors, reactive TAA, dynamic resolution and film denoising | **Validated (bounded)** | [R7](rendering/r7.md) uses per-view color/depth history and timing-driven internal scaling on Windows D3D12/Vulkan. No vendor adapter. Prev/curr world matrices & bone palettes plumbed through Animation→Renderer; shared poses upload once across passes. `MaxSkinnedPalettesPerFrame` defaults to 1,024; `MaxBoneMatricesPerFrame` defaults to zero (128 slots per palette, pooled). Each pose consumes a multiple of four slots. `PaletteLimitDropsLastFrame` and `MatrixLimitDropsLastFrame` count skipped draws by cause. Duplicate inverse-bind slots follow their primary joint's local pose; use `IAnimationSystem.SetJointLocalOverride` for gameplay pose overrides. |
-| **UI** | Overlay batching | **Implemented** | Reference `Aibou.UI` and call `AddUiOverlay(maxQuads: 4096)` to configure preallocated capacity. `UiOverlayPass.QuadCapacity` reports the effective limit. `DroppedQuadsLastFrame` reports rejected quads after execution, including text glyphs. |
-| **VFX** | Standard renderer | **Implemented (bounded)** | Pass a `VFXRenderPass` to `RendererOptions.UseVFX`. Register GPU pools, fluids, ribbons and indexed lit-mesh particles; simulations dispatch once per frame, trail uploads reuse bounded buffers, and emitter scalability applies frustum/range culling plus distance-selected particle budgets. Ribbons support mitered camera-facing joins, distance-tiled UVs, lifetime width/color and alpha fade. Sprite, ribbon and mesh renderers receive scene sun, ambient-ground irradiance and up to four point lights. The opt-in `VFXShaders.SceneDepthCollision` stage binds `NormalDepth` automatically when available and applies thickness, restitution and friction; enable the depth pre-pass. CPU emitters/effects support seeded warmup and replay scrubbing. Caller owns GPU resources and pipelines. |
-| **Virtualized Geometry** | Conventional LOD selection (screen-space error) | **Implemented** | Multi-LOD mesh representation + camera-distance/SSE LOD selector demonstrated in ReferenceApp. |
-| **Aibou Virtual Geometry** | Cluster cooking, bounded residency and animated scene instances | **Validated (bounded)** | [R10](rendering/r10.md) supports skeletal and morph deformation on the scene-material path with shared page pools. The standalone visibility resolve is rest-pose only. The separate unpaged D3D12 path supports GPU culling and hybrid rasterization. |
-| **Ray Tracing** | CPU BVH, DXR 1.1 and Vulkan KHR inline queries | **Implemented (opt-in)** | [R3](rendering/r3.md) supports posed mesh refits and synchronous closest-hit and occlusion probes. CPU material resolution covers cutouts and ray-cone LOD. Hardware validation covers Windows D3D12 and Vulkan, not WebGPU or a path tracer. |
-| **Aibou Reference** | Resumable movie delivery | **Validated (bounded)** | [R11](rendering/r11.md#acceptance) covers CPU film tiles, masks, light groups, linear EXR, compositing and shared-directory workers. 720-frame review and separate native cut frames; speech and encoding require Windows and FFmpeg. |
-| **Aibou Reference** | Progressive CPU and GPU path tracing | **Validated (bounded)** | [R4](rendering/r4.md) adds diffuse/GGX and packed character transport, emissive triangles, rectangular softboxes, MIS, sampled lens/camera pose and translation, adaptive film, checkpoints and linear EXR. Standalone CPU/GPU paths sample base-color, normal, metallic-roughness and emissive textures and honor alpha cutouts; standard materials support rough dielectric transmission with single-medium absorption. GPU vertex alpha must be opaque; nested dielectrics and mixed opaque/transmissive BSDFs remain unsupported. CPU/GPU film checkpoints expose Albedo, World Normal, Direct, Indirect and Depth AOVs. Geometry is static during the shutter. |
-| **Aibou Dynamic Lighting** | Real-time diffuse GI, radiance cache and screen-space reflections | **Partially Implemented** | [R5](rendering/r5.md) retains the CPU reference and adds opt-in HLSL 6.6 GPU transport on bindless tiers, including compute-BVH fallback, multi-wave diffuse transport, a persistent world-space radiance cache, temporal history clamping and three À-Trous denoise passes for hybrid reconstruction. Hardware ray queries are optional. The cache is bounded and view-sampled; this is not Lumen-equivalent surface-cache/SDF GI, and WebGPU/unsupported shader tiers retain raster lighting. |
-| **Aibou High Fidelity** | Solar sky, fog, local volumes, shafts and clouds | **Validated (bounded)** | [R6](rendering/r6.md) integrates media to opaque depth on D3D12/Vulkan with per-view history and cascaded sun shadows. No WebGPU, transparent-layer fog or path-traced media. |
-| **Aibou High Fidelity** | Principled and character material presets | **Validated (bounded)** | [R8](rendering/r8.md) includes nine presets plus opt-in layered PBR with packed masks, local lighting and approximate IBL. Reference uses untextured, quantized layers and thin-sheet transmission. |
-| **Aibou Standard** | Streamed outdoor scenes | **Validated (bounded)** | [R9](rendering/r9.md) traverses a tiled river with foliage, terrain decals, particles, raster water, dynamic lighting and underwater media on D3D12 and Vulkan. Synchronous mesh residency, not virtual geometry. |
-| **Outdoors** | Landscape layers, spline carving, biome weights, water queries and tile-scoped PCG | **Implemented (CPU)** | `TerrainRecipe` composes spline cuts, sculpt stamps and shared biome weights; `TerrainLayerStack` emits dirty-tile notifications and `TerrainStream.InvalidateTile` remeshes affected tiles with existing stitched LOD boundaries. `PCGGraph` provides seeded pooled terrain/spline sampling, slope/altitude/biome/water filters, density noise, overlap pruning, differences and point transforms; `PCGTileStream` spawns and evicts per-tile `RenderScene` instances. `WaterSurface.SampleWaterSurface` shares generated wave height/normal math and returns current, foam and underwater metadata. CPU unit coverage verifies determinism, carving, exclusions, filtering, pruning and stream eviction. The D3D12 streamed scene integration test is added but was not run; no async terrain residency, GPU PCG, or full UE Landscape editor parity is claimed. |
-| **Content** | Decoupled runtime formats (`.aiboubin`), typed handles, dep graph | **Implemented** | `AibouMesh`, `AibouMaterial`, `AibouSkeleton`, `AibouAnimationClip`, `AssetHandle<T>`. |
-| **Content** | Async loading, streaming, caching, eviction, custom providers | **Implemented** | Demonstrated live async loading during rendering + custom `IContentProvider` in ReferenceApp. |
-| **Content** | glTF 2.0 and VRM 1.0 importers | **Implemented** | Native AOT-safe `System.Text.Json` + binary chunk importers into canonical Aibou runtime assets. |
-| **Content** | Multi-skin VRM and prototype binary format | **Implemented** | The importer unions all skin joints into a parent-before-child skeleton, retains distinct inverse-bind palette slots across skins, and remaps mesh vertices, head joints, and animation channels. The renderer stages complete poses subject to the frame budgets; animation providers may enforce separate joint limits. `.aiboubin` writes all current mesh fields under schema v1. |
-| **Animation** | Independent skeletal playback, interpolation, blending, morph targets | **Implemented** | `Aibou.Animation` with zero renderer dependency; double-buffered poses via `IDeformationProvider`. |
-| **Animation** | Animation graphs, IK, retargeting, VRM spring bones, variable-influence mesh skinning | **Implemented** | glTF/VRM `JOINTS_n`/`WEIGHTS_n` import, configurable limits or full preservation, reduction diagnostics, cooked round-trip and CPU reference evaluation. D3D12 and Vulkan test current and previous poses through vertex and compute rendering. The opt-in WebGPU pixel test exercises the generated vertex functions, not the full scene pipeline. See [variable-influence skinning](skinning.md). |
-| **Native Interop** | Single-implementation Native AOT COM-inspired ABI | **Implemented** | `Aibou.Interop.Native` (`Aibou.Native.dll`) with `IAibouUnknown` vtables, GUID versioning, Rust & C++ consumers. |
-| **Blocked Features** | None identified | **None Blocked** | No fundamental architectural blockers identified in C#/.NET 10 + Native AOT + D3D12. Key risk area is Gen2 GC tail latency under extreme gameplay allocation spikes (measured in evaluation). |
+| Capability | Status | Notes |
+|---|---|---|
+| Hosting, dependency injection, lifecycle, and frame middleware | **Implemented** | `AibouHostBuilder`, `IEngineSubsystem`, `IFrameMiddleware`. Services resolve on the cold path; the frame path performs no container lookups. See [Engine & Frame Lifecycle](frame-lifecycle.md). |
+| Arenas, pools, fixed ring queues, and memory budgets | **Implemented** | `LinearArena`, `UnmanagedPool<T>`, `FixedRingQueue<T>`, `MemoryBudgetTracker`. See [Architecture](architecture.md#memory-domains-and-static-provisioning). |
+| Zero steady-state engine managed allocations | **Implemented** | Enforced by allocation tests using `GC.GetAllocatedBytesForCurrentThread()`. See [Gameplay GC](gameplay-gc.md). |
+| Persistent jobs and compiled dependency graphs | **Implemented** | `JobScheduler`, `JobGraph`; `EntityWorld` compiles per-phase dependency graphs from system access declarations. |
+
+## RHI
+
+| Capability | Status | Notes |
+|---|---|---|
+| Direct3D 12 backend | **Implemented** | `Aibou.RHI.D3D12`: hardware adapters and WARP; Direct, Compute, and Copy queues; bindless descriptors; indirect draw and dispatch; DXR 1.1 inline ray queries; HLSL compiled to DXIL with DXC. |
+| Vulkan backend | **Implemented** | `Aibou.RHI.Vulkan` (`UseVulkanRHI`): HLSL compiled to SPIR-V with DXC, SPIR-V reflection, sub-allocated device memory, mesh-shader and KHR ray-query paths. The Linux platform renders through this backend. Native acceptance covers Windows Vulkan drivers and Mesa software Vulkan; native Android and mobile GPU drivers are not validated. |
+| WebGPU backend | **Implemented** | `Aibou.RHI.WebGpu` (`UseWebGpuRHI`) for `browser-wasm`, using generated WGSL. Ray tracing, R6 volumetric media, and linear HALF capture are not available on this backend. |
+| Explicit barriers, resource lifetime, and capability discovery | **Implemented** | `RHIResourceBarrier`, fence-retired deferred deletion, `RHIDeviceCapabilities` (shader model, ray-tracing and mesh-shader tiers, memory). GPU hard limits are enforced before backend allocation. |
+| Metal backend | **Planned** | No macOS or iOS backend exists. |
+
+## Shaders
+
+| Capability | Status | Notes |
+|---|---|---|
+| C# shader authoring | **Implemented** | `[AibouShader]` and `[ShaderModule]` in `Aibou.Shaders`; `Aibou.Shaders.Generator` emits HLSL and WGSL. Repository guardrails reject raw shader sources in engine and sample code. See [Typed materials](rendering/typed-materials.md). |
+| Compressed generated shader sources | **Implemented** | Generated HLSL and WGSL are embedded as Deflate-compressed UTF-8 data and decoded lazily on first use by `GeneratedShaderSourceCodec`, which also validates declared lengths and computes source fingerprints. |
+| Shader-graph custom lighting | **Implemented** | `ShaderGraphBuilder.CustomLighting` compiles separate surface and lighting stages through the active backend's graph emitter and selects `ShadingModelId.Custom`. See [Material domains](rendering/material-domains.md). |
+| Compilation caching and precompilation | **Implemented** | Compiled bytecode is cached by permutation key. `RendererBuiltInShaderRequests.ForRenderer` returns the exact compile requests for a renderer configuration, including those contributed by registered `IRendererFeature` instances, for offline precompilation. |
+
+## Render graph and renderer
+
+| Capability | Status | Notes |
+|---|---|---|
+| Render graph with transient resources and automatic barriers | **Implemented** | `RenderGraph`, `IRenderPass`. Built-in passes own their pipelines; the graph disposes disposable passes on shutdown. |
+| Custom render passes | **Implemented** | `AddRenderPass` registers application passes without modifying engine assemblies. |
+| Opt-in renderer features | **Implemented** | `IRendererFeature` satellites registered through `RendererOptions.AddFeature`: `Aibou.Rendering.Sprites` (`AddSprites`), `Aibou.Rendering.VirtualGeometry` (`AddVirtualGeometry`), `Aibou.Rendering.PathTracing` (`AddPathTracing`). See [Architecture](architecture.md#rendering-features). |
+| Forward, Deferred, and Hybrid strategies | **Implemented** | `RenderStrategy` (default `Hybrid`). Deferred shades opaque standard PBR from a compact G-buffer with shadowed directional, clustered local, probe, and IBL lighting. NPR/MToon, custom-lighting, and transparent materials remain forward shaded. Unsupported configurations fail explicitly. |
+| Multithreaded command recording | **Planned** | See the [Roadmap](roadmap.md). |
+
+## Materials and lighting
+
+| Capability | Status | Notes |
+|---|---|---|
+| PBR, HDR, shadows, and post-processing | **Implemented** | Metallic-roughness PBR, cascaded directional shadows, ACES tone mapping. Opt-in bloom, FXAA, color grading, and retro feedback (`RendererOptions.UsePostProcessing`, `UseRetroPipeline`). |
+| NPR and MToon (VRM 1.0) | **Implemented** | Shade color, toony shift, rim lighting, matcap, and outlines. See [Toon profiles](toon-profiles.md) and [Cartoon rendering](cartoon.md). |
+| Hair-on-face shadows and eyes through hair | **Implemented (opt-in)** | `RendererOptions.EnableHairShadow` with per-material cast and receive flags. Eye occlusion against other opaque surfaces requires the depth pre-pass. |
+| Image-based lighting and clustered local lights | **Implemented** | SH9 diffuse and GGX-filtered specular from procedural or imported environments. Up to 1,024 point, spot, and area lights per scene (`RenderScene.MaxLocalLights`). |
+| Studio lights and local shadows | **Validated (bounded)** | Area emitters, cookies, IES profiles, light linking, and a shared shadow atlas. See [R2](rendering/r2.md). |
+| Physical lighting and imaging | **Validated (bounded)** | Photometric units, physical camera, exposure, and white balance. See [R1](rendering/r1.md). |
+| Material presets and layered PBR | **Validated (bounded)** | See [R8](rendering/r8.md). |
+| Retro rendering | **Implemented** | PS1, PS2, N64, Saturn, and 3dfx texture policies; affine UVs; vertex snapping; ordered dithering; indexed-palette sprites with palette cycling; integer upscaling. |
+
+## Global illumination, ray tracing, and path tracing
+
+| Capability | Status | Notes |
+|---|---|---|
+| Dynamic diffuse GI, radiance cache, and screen-space reflections | **Partially implemented** | Opt-in multi-bounce GPU transport on bindless HLSL 6.6 tiers with a persistent world-space radiance cache and denoising. Not a surface-cache or SDF GI equivalent; WebGPU retains raster lighting. See [R5](rendering/r5.md). |
+| Hardware ray queries | **Implemented (opt-in)** | DXR 1.1 and Vulkan KHR ray queries with posed-mesh refits; CPU BVH reference. Not available on WebGPU. See [R3](rendering/r3.md) and [Hybrid reflections](rendering/hybrid-reflections.md). |
+| Progressive path tracing | **Validated (bounded)** | `Aibou.Rendering.PathTracing`: CPU and GPU paths, MIS, rough dielectric transmission (glass), adaptive film, checkpoints, and Albedo, World Normal, Direct, Indirect, and Depth AOVs. Nested dielectrics are unsupported; geometry is static during the shutter. See [R4](rendering/r4.md). |
+| Resumable movie delivery | **Validated (bounded)** | See [R11](rendering/r11.md#acceptance) and [Movie export](movie-export.md). Encoding requires FFmpeg. |
+
+## Temporal, atmosphere, and outdoor rendering
+
+| Capability | Status | Notes |
+|---|---|---|
+| Motion vectors, TAA, dynamic resolution, and denoising | **Validated (bounded)** | Per-view history on D3D12 and Vulkan; no vendor upscaler integration. See [R7](rendering/r7.md). |
+| Sky atmosphere, volumetric fog, local fog volumes, light shafts, and clouds | **Validated (bounded)** | D3D12 and Vulkan. Not available on WebGPU; transparent surfaces do not receive volumetric fog. See [R6](rendering/r6.md). |
+| Deferred decals | **Implemented** | Decal material domain. See [Material domains](rendering/material-domains.md). |
+| Landscape, water, and PCG | **Implemented** | `Aibou.Rendering.Outdoors`: layered terrain recipes with spline carving and stamps, tile streaming with stitched LOD, outdoor decals and foliage, water surfaces with shared wave evaluation, and seeded tile-scoped PCG (`Aibou.Rendering.Outdoors.PCG`). Terrain and PCG generation run on the CPU; no landscape editor is provided. |
+| Streamed outdoor scenes | **Validated (bounded)** | See [R9](rendering/r9.md). Uses synchronous mesh residency, not virtual geometry. |
+
+## Geometry and animation
+
+| Capability | Status | Notes |
+|---|---|---|
+| Screen-space-error LOD selection | **Implemented** | Multi-LOD meshes with camera-distance and SSE selection. |
+| Virtual geometry | **Validated (bounded)** | `Aibou.Rendering.VirtualGeometry`: cluster cooking, bounded page residency, and skeletal and morph deformation. See [R10](rendering/r10.md). |
+| Skeletal playback, blending, and morph targets | **Implemented** | `Aibou.Animation` has no renderer dependency; poses reach rendering through `IDeformationProvider`. |
+| Animation graphs, IK, retargeting, spring bones, and variable-influence skinning | **Implemented** | See [Variable-influence skinning](skinning.md) and [Motion capture](animation-motion-capture.md). |
+| Compute skin cache | **Implemented (opt-in)** | `RendererOptions.EnableComputeSkinCache`. |
+| 2D vector animation | **Partially implemented** | See [Vector animation](animation-vector.md). |
+
+## Visual effects
+
+| Capability | Status | Notes |
+|---|---|---|
+| GPU and CPU particle effects | **Implemented (bounded)** | `Aibou.VFX`. `GpuVFXEffect` runs simulation once per frame; `VFXRenderPass`, registered with `RendererOptions.UseVFX`, draws sprites, ribbons, and lit mesh particles with scene lighting, emitter scalability, and optional scene-depth collision. The application owns GPU resources. See [VFX effects](vfx-effects.md) and [VFX memory](vfx-memory.md). |
+| Visual fluids | **Implemented** | 2D and 3D grid fluids; 3D fluids render by world-space volume raymarching into the HDR target. See [VFX fluids](vfx-fluids.md). |
+
+## Content
+
+| Capability | Status | Notes |
+|---|---|---|
+| Runtime formats, typed handles, and dependency graph | **Implemented** | `AibouMesh`, `AibouMaterial`, `AibouSkeleton`, `AibouAnimationClip`, `AssetHandle<T>`, `.aiboubin`. |
+| Asynchronous loading, streaming, caching, and custom providers | **Implemented** | `ContentManager`, `IContentProvider`. |
+| glTF 2.0, VRM 1.0, and PMX import | **Implemented** | AOT-safe importers into canonical runtime assets, including multi-skin skeleton normalization. |
+| Cooking and packaging | **Partially implemented** | `Aibou.Cooker` produces content-addressed cooked objects and indexed packages. See [Make and publish a game](jam.md#content-cooking). |
+
+## Media and production
+
+| Capability | Status | Notes |
+|---|---|---|
+| Timed media | **Implemented** | `Aibou.Media`: rational-rate timestamps, owned media buffers, and bounded queues; FFmpeg-backed decode through `Aibou.Plugin.FFmpeg`. See [Timed media](media.md). |
+| Cinematic sequences | **Implemented** | `Aibou.Cinematics`: timecode, deterministic sequences, typed clips, camera shots, and events. See [Cinematics Wave 1](cinematics-wave1.md) and [Virtual production](virtual-production.md). |
+| Compositing | **Implemented** | `Aibou.Compositing`. See [Compositing](compositing.md). |
+
+## Platform, input, and web
+
+| Capability | Status | Notes |
+|---|---|---|
+| Windows, Linux, and browser platforms | **Implemented** | `Aibou.Platform.Windows` (D3D12 or Vulkan), `Aibou.Platform.Linux` (Vulkan), `Aibou.Platform.Web` (`browser-wasm`, WebGPU). |
+| Drag and drop | **Implemented** | Capability-based `IDataOffer` and `IDropTarget` in `Aibou.Platform`. An offer exposes formats and items only for the duration of the operation and is revoked afterward. |
+| Navigation and cursors | **Implemented** | `IPlatformNavigation` maps application paths to the browser History API and opens external URLs; `PlatformCursor` selects the window cursor shape. |
+| Progressive web app shell | **Implemented** | The Jam template's web head (`templates/Jam/Web/wwwroot`) ships a web app manifest, service worker, and default WebGPU boot splash. See [Make and publish a game](jam.md). |
+| Unified input | **Implemented** | `Aibou.Input`: action maps, context stack, rebinding, and up to four local users. |
+
+## UI, text, and accessibility
+
+| Capability | Status | Notes |
+|---|---|---|
+| UI overlay batching | **Implemented** | `AddUiOverlay` with preallocated quad capacity; dropped quads are reported per frame. |
+| Retained UI and surfaces | **Implemented** | `Aibou.UI`, `Aibou.Surfaces`, optional `Aibou.Plugin.Avalonia`. See [UI accessibility](ui-accessibility.md). |
+| Text shaping and fonts | **Implemented** | `Aibou.Drawing.Fonts` with HarfBuzz and FreeType plugins. See [Typography](typography.md) and [Localization](localization.md). |
+
+## Physics and networking
+
+| Capability | Status | Notes |
+|---|---|---|
+| 3D physics (Jolt) | **Implemented** | `Aibou.Plugin.Jolt`. The native library is built from source against `jrouwe/JoltPhysics` `v5.3.0` by `scripts/build-aibou-jolt.ps1` (`aibou_jolt.dll`, `libaibou_jolt.so`, and `libaibou_jolt.a` for `browser-wasm`). See [Architecture](architecture.md#physics). |
+| 2D physics (Box2D) | **Implemented** | `Aibou.Plugin.Box2D`. |
+| Networking | **Partially implemented** | UDP, WebSocket, and WebRTC transports; replication, lockstep, and sharding. See [UDP transport](udp-network-transport.md) and [WebRTC and listen-server migration](webrtc-and-listen-server-migration.md). |
+
+## Architectural risks
+
+No architectural blockers are known for the current targets (.NET 11, Native AOT, D3D12, Vulkan, and WebGPU). The principal risk is Gen2 GC tail latency under unbounded gameplay allocation; see [Gameplay GC](gameplay-gc.md) and the historical measurements in [Evaluation](evaluation.md).
+
+## See also
+
+- [Architecture](architecture.md)
+- [Roadmap](roadmap.md)
+- [Diagnostics](diagnostics.md)
+- [Performance baseline](performance-baseline.md)

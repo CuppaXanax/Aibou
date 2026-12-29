@@ -96,51 +96,36 @@ flowchart TD
     M3 -->|"ShouldExit / IsExitRequested / cancellation"| SHUT
 ```
 
-### Phase-by-phase reference
+### Lifecycle stages
 
-| Phase | Entry point | What happens (source of truth) |
-|---|---|---|
-| **Build** | `AibouHostBuilder.Build()` (`src/core/Aibou.Core/Hosting/AibouHostBuilder.cs`) | Freezes the builder; a builder can be built or configured only once, and a failed build cannot be retried. Registers `MemoryBudgetTracker` and a default `SimulationClock` if absent. **Constructs every subsystem now**, in registration order. Sorts by phase rank, then `ExecutionOrder`, then registration index. Constructs middleware and allocates the frame arena. |
-| **Start** | `AibouHost.Start()` | Calls `IEngineSubsystem.Initialize(IAibouServiceProvider)` in sorted order. On failure, only the subsystems that already initialized are shut down, in reverse, before rethrowing (an `AggregateException` if cleanup also fails). A stopped host cannot be restarted. `Tick` calls `Start()` automatically if you have not. |
-| **Frame** | `AibouHost.Tick(double deltaTimeSeconds)` | Resets the arena, advances counters and the `SimulationClock`, then invokes the compiled pipeline. The terminal of the pipeline is `ExecuteSubsystems`, which calls `Tick(FrameContext)` on each subsystem in sorted order. |
-| **Loop** | `AibouHost.RunFrames(int, double fixedDt = 1/60)`, `GameApplication.Run(CancellationToken)` | Calls `Tick` repeatedly until `FrameContext.ShouldExit` is set (or the token is cancelled). |
-| **Stop** | `AibouHost.Stop()` | Calls `Shutdown()` in **reverse** sorted order and aggregates failures. Services stay alive. |
-| **Dispose** | `AibouHost.Dispose()` / `DisposeAsync()` | Calls `Stop()`. Then `AibouServiceProvider.Dispose()` disposes **host-owned** instances in reverse resolution order. Finally the frame arena is freed. |
+A host passes through five stages in order: **Build**, **Start**, **Frame**, **Stop**, and **Dispose**. Every stage except Frame occurs at most once.
 
-### How `Aibou.GameApplication` wraps the host
+- **Build is construction, not initialization.** `AibouHostBuilder.Build()` freezes the builder, adds a `MemoryBudgetTracker` and a default `SimulationClock` when the application has not registered them, constructs every subsystem and middleware instance, fixes the subsystem order, and allocates the frame arena. No subsystem has been initialized yet. A builder can be built only once, and a failed build cannot be retried.
+- **Start is all-or-nothing.** Subsystems are initialized in sorted order. If one fails, only the subsystems that already initialized are shut down, in reverse order, before the exception propagates. A stopped host cannot be restarted. The first `Tick` starts the host implicitly if the application has not.
+- **A frame is one pipeline invocation.** Each `Tick` runs the fixed prologue described in [§4.0](#40-frame-prologue-before-any-user-code), enters the middleware chain, and ends at the innermost delegate, which ticks every subsystem in sorted order. Loops (`AibouHost.RunFrames`, `GameApplication.Run`) repeat `Tick` until the frame requests exit or the caller cancels.
+- **Stop and Dispose are distinct.** Stopping shuts subsystems down in reverse sorted order and aggregates failures, but leaves services alive. Disposing stops the host if necessary, then disposes host-owned service instances in reverse resolution order, and finally frees the frame arena.
 
-`GameApplicationBuilder` (`src/core/Aibou.GameApplication/`) layers typed configuration on top of an `AibouHostBuilder`:
+### Ownership
 
-- **Configuration layers.** `GameApplicationConfigLayer` defines `Engine` → `Game` → `Platform` → `Development` → `Player` → `CommandLine`; higher layers override lower ones. Command-line overrides use `--Aibou:Key=value`, for example `--Aibou:FixedDeltaTimeSeconds=0.0166`.
-- **Configuration defaults.** `GameApplicationConfiguration` defaults to `Name = "Aibou Game"`, `FixedDeltaTimeSeconds = 1/60` and `MaxDeltaTimeSeconds = 0.1`. `Validate()` requires `MaxDeltaTimeSeconds >= FixedDeltaTimeSeconds`.
-- **Clock and host.** `GameApplicationBuilder.Build()` calls `TryAddSingleton(new SimulationClock { FixedDeltaTime, MaxDeltaTime })` from the configuration, then `HostBuilder.Build()`. Use `ConfigureHost(Action<AibouHostBuilder>)` to register subsystems and middleware.
+The host disposes only the instances it created from factories. Instances registered as existing objects, such as audio devices added with `AddSingleton(instance)`, are borrowed: the host calls `Shutdown` on them but never disposes them, and the application remains responsible for their lifetime.
 
-`GameApplication` members:
+### Using `Aibou.GameApplication`
 
-| Member | Behaviour |
-|---|---|
-| `Start()` | Calls `host.Start()` inside an `Aibou.Application.Startup` `Activity`. |
-| `RunFrames(n)` | Calls `host.RunFrames(n, FixedDeltaTimeSeconds)`. This is deterministic: every frame uses exactly the fixed delta. |
-| `Run(CancellationToken)` | A `Stopwatch`-driven variable-step loop. It calls `host.Tick(delta > 0 ? Math.Min(delta, 0.25) : FixedDeltaTimeSeconds)` while `!IsExitRequested` and the token is not cancelled. **`Run` does not call `Stop()`**; disposing the application does. |
-| `RunMain(CancellationToken)` | Process entry helper. Returns exit code `2` for invalid arguments. In `AibouRunMode.Verify` it runs `RunFrames` followed by every registered `IAibouRunCheck`, and can write a result JSON. Otherwise it returns `0`, or `1` on an unhandled exception. |
-| `Dispose()` | Calls `host.Dispose()`, which runs the shutdown sequence above. |
+`GameApplicationBuilder` wraps an `AibouHostBuilder` with layered, typed configuration. Layers apply in the order `Engine`, `Game`, `Platform`, `Development`, `Player`, `CommandLine`; later layers override earlier ones, and command-line overrides use the form `--Aibou:Key=value`. Building the application registers a `SimulationClock` configured from `FixedDeltaTimeSeconds` and `MaxDeltaTimeSeconds` before building the host. Use `ConfigureHost` to register subsystems and middleware.
+
+`GameApplication` chooses the loop policy:
+
+- `RunFrames` advances a fixed number of frames with the configured fixed delta, which makes runs deterministic. Use it for tests and verification.
+- `Run` measures wall-clock time and advances with a clamped variable delta until exit is requested or the token is cancelled. `Run` does not stop the host; disposing the application does.
+- `RunMain` is a process entry helper that maps argument errors, verification runs (`AibouRunMode.Verify` with registered `IAibouRunCheck` instances), and unhandled exceptions to exit codes.
+
+For signatures, defaults, and exceptions, see the XML documentation for `AibouHostBuilder`, `AibouHost`, `GameApplicationBuilder`, and `GameApplication`.
 
 ---
 
 ## 3. Subsystem `ExecutionOrder` reference
 
-`IEngineSubsystem` (`src/core/Aibou.Core/Hosting/IEngineSubsystem.cs`):
-
-```csharp
-public interface IEngineSubsystem : IDisposable
-{
-    string Name { get; }
-    int ExecutionOrder => 0;
-    void Initialize(IAibouServiceProvider services);
-    void Tick(FrameContext context);
-    void Shutdown();
-}
-```
+An `IEngineSubsystem` (`Aibou.Core.Hosting`) participates in all lifecycle stages: it is initialized once with the frozen service provider, ticked once per frame with the shared `FrameContext`, and shut down once in reverse order. Its `ExecutionOrder` positions it within its phase. For the member contract, see the XML documentation for `IEngineSubsystem` in `Aibou.Core`.
 
 The table lists every `IEngineSubsystem` implementation in `src/`, in tick order. Lower values tick earlier and shut down later.
 
