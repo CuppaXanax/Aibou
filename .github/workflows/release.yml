@@ -1,26 +1,82 @@
 name: Release to NuGet.org
 
 on:
+  schedule:
+    # Nightly at 04:00 UTC — only publishes if main has new commits since the last v* tag.
+    - cron: '0 4 * * *'
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       version:
-        description: Package version to publish (e.g. 0.1.0-preview.1)
-        required: true
+        description: Explicit version (e.g. 0.1.0-preview.1). Leave blank to auto-generate 0.1.0-preview.YYYYMMDD.<run>.
+        required: false
         type: string
+        default: ''
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
+  packages: write
   id-token: write
 
 jobs:
+  plan:
+    name: Determine release version & check changes
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.check.outputs.should_release }}
+      package_version: ${{ steps.check.outputs.package_version }}
+      create_github_release: ${{ steps.check.outputs.create_github_release }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: check
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            LAST_TAG="$(git tag --list 'v*' --sort=-creatordate | head -n 1 || true)"
+            if [ -n "$LAST_TAG" ] && [ "$(git rev-list --count "${LAST_TAG}..HEAD")" -eq 0 ]; then
+              echo "No new commits since ${LAST_TAG}; skipping nightly release."
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            VERSION="0.1.0-preview.$(date -u +%Y%m%d).${RUN_NUMBER}"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "package_version=${VERSION}" >> "$GITHUB_OUTPUT"
+            echo "create_github_release=true" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT_NAME" = "release" ]; then
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "package_version=${REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            echo "create_github_release=false" >> "$GITHUB_OUTPUT"
+          else
+            if [ -n "$INPUT_VERSION" ]; then
+              VERSION="${INPUT_VERSION#v}"
+            else
+              VERSION="0.1.0-preview.$(date -u +%Y%m%d).${RUN_NUMBER}"
+            fi
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "package_version=${VERSION}" >> "$GITHUB_OUTPUT"
+            echo "create_github_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   release:
+    needs: [plan]
+    if: needs.plan.outputs.should_release == 'true'
     uses: ./.github/workflows/build-and-pack.yml
     with:
-      package_version: ${{ inputs.version || github.ref_name }}
+      package_version: ${{ needs.plan.outputs.package_version }}
+      publish_github_packages: false
       publish_nuget: true
+      create_github_release: ${{ needs.plan.outputs.create_github_release == 'true' }}

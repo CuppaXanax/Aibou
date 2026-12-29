@@ -12,10 +12,12 @@ concurrency:
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
   ci:
     uses: ./.github/workflows/build-and-pack.yml
     with:
       package_version: 0.1.0-preview.0-ci.${{ github.run_number }}
+      publish_github_packages: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       publish_nuget: false
