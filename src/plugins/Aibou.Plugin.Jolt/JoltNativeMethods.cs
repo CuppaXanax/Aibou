@@ -7,10 +7,12 @@ namespace Aibou.Plugin.Jolt;
 
 internal static unsafe partial class JoltNativeMethods
 {
-#if !BROWSER_WASM
     static JoltNativeMethods()
     {
-        NativeLibrary.SetDllImportResolver(typeof(JoltNativeMethods).Assembly, ResolveNativeLibrary);
+        if (!OperatingSystem.IsBrowser())
+        {
+            NativeLibrary.SetDllImportResolver(typeof(JoltNativeMethods).Assembly, ResolveNativeLibrary);
+        }
     }
 
     private static nint ResolveNativeLibrary(string libraryName, System.Reflection.Assembly assembly, DllImportSearchPath? searchPath)
@@ -26,7 +28,6 @@ internal static unsafe partial class JoltNativeMethods
         string path = Path.Combine(AppContext.BaseDirectory, fileName);
         return NativeLibrary.TryLoad(path, out nint handle) ? handle : nint.Zero;
     }
-#endif
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct JoltVec3

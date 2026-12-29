@@ -19,19 +19,4 @@
       <AibouCookerAssembly Include="$(AibouCookerPath)" />
     </ItemGroup>
   </Target>
-
-  <!-- Automatically link browser-wasm Jolt static archives for any in-repo WebAssembly host referencing Aibou.Plugin.Jolt -->
-  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
-    <_AibouHasJoltProjectReference>@(ProjectReference->AnyHaveMetadataValue('Filename', 'Aibou.Plugin.Jolt'))</_AibouHasJoltProjectReference>
-    <_AibouJoltWasmOutputDirectory>$(MSBuildThisFileDirectory)..\..\src\plugins\Aibou.Plugin.Jolt\obj\$(Configuration)\net11.0\native\browser-wasm</_AibouJoltWasmOutputDirectory>
-  </PropertyGroup>
-  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(_AibouHasJoltProjectReference)' == 'true'">
-    <NativeFileReference Include="$(_AibouJoltWasmOutputDirectory)\libaibou_jolt.a" />
-    <NativeFileReference Include="$(_AibouJoltWasmOutputDirectory)\libJolt.a" />
-  </ItemGroup>
-  <Target Name="AibouEnsureJoltBrowserWasmArchives"
-          BeforeTargets="ResolveProjectReferences;WasmBuildApp"
-          Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(_AibouHasJoltProjectReference)' == 'true' and '$(DesignTimeBuild)' != 'true' and (!Exists('$(_AibouJoltWasmOutputDirectory)\libaibou_jolt.a') or !Exists('$(_AibouJoltWasmOutputDirectory)\libJolt.a'))">
-    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\scripts\build-aibou-jolt.ps1&quot; -Target browser-wasm -OutputPath &quot;$(_AibouJoltWasmOutputDirectory)&quot;" />
-  </Target>
 </Project>
