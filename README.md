@@ -1,10 +1,13 @@
-<h1 align="center"><img src="docs/brand/aibou.png" width="390" alt="aibou"></h1>
+<h1 align="center">
+  <img src="docs/brand/aibou.png" width="390" alt="aibou"><br>
+  <sub><em>Your partner for making games.</em></sub>
+</h1>
 
-<p align="center"><strong>A C# game engine for .NET 11.</strong><br>
-Write the game, build the models and animate the characters in the same language.</p>
+<p align="center"><strong>A .NET 11 game engine focused on performance and end-to-end authoring in C#</strong><br>
+Code-first: modern rendering, shaders, physics, animation, VFX, networking, and cinematics as composable <code>dotnet</code> libraries.</p>
 
 <p align="center"><img src="docs/brand/tea.gif" width="800" alt="Sweet Roll watches a butterfly land on their head during tea in the rose garden."><br>
-<sub>Animated on twos (12 drawings per second) in C# with <a href="src/animation/Aibou.Animation.Vector">Aibou</a>.</sub></p>
+<sub>Animated in C# using <a href="src/animation/Aibou.Animation.Vector">Aibou.Animated.Vector</a></sub></p>
 
 <p align="center"><a href="#run-the-starter-game">Try the starter</a> · <a href="docs/jam.md">Make a game</a> · <a href="#benchmarks">Benchmarks</a> · <a href="docs/roadmap.md">Roadmap</a></p>
 
@@ -56,6 +59,6 @@ Aibou is in development. Check the [capability matrix](docs/capability-matrix.md
 
 ## Licence
 
-Aibou is licensed under [Apache 2.0](LICENSE). You can ship commercial, closed-source games with it. [Third-party components](THIRD-PARTY-NOTICES.md) retain their own licences.
+Aibou is licensed under [Apache 2.0](LICENSE). [Third-party components](THIRD-PARTY-NOTICES.md) retain their own licences.
 
-<img align="right" width="112" src="docs/brand/marshmallow-seal.png" alt="Official Marshmallow Person Seal of Authenticity">
+<img align="center" width="400" src="docs/brand/marshmallow-seal.png" alt="Official Marshmallow Person Seal of Authenticity">
