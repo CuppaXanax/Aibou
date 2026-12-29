@@ -75,8 +75,11 @@ public sealed class WebNavigationService : IPlatformNavigation
     internal static string NormalizePath(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        if (path.Contains('\\', StringComparison.Ordinal) ||
-            Uri.TryCreate(path, UriKind.Absolute, out _))
+        bool isAbsoluteUrl =
+            path.StartsWith("//", StringComparison.Ordinal) ||
+            path.StartsWith("file:", StringComparison.OrdinalIgnoreCase) ||
+            (!path.StartsWith('/', StringComparison.Ordinal) && Uri.TryCreate(path, UriKind.Absolute, out _));
+        if (path.Contains('\\', StringComparison.Ordinal) || isAbsoluteUrl)
         {
             throw new ArgumentException("Navigation must use an application-relative path.", nameof(path));
         }
