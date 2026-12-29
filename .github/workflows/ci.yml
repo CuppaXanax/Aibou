@@ -3,7 +3,33 @@ name: Aibou CI
 on:
   push:
     branches: [main]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'samples/**'
+      - 'demos/**'
+      - 'tools/**'
+      - 'templates/**'
+      - 'scripts/**'
+      - 'Aibou.slnx'
+      - 'Directory.Build.*'
+      - 'global.json'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/build-and-pack.yml'
   pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'samples/**'
+      - 'demos/**'
+      - 'tools/**'
+      - 'templates/**'
+      - 'scripts/**'
+      - 'Aibou.slnx'
+      - 'Directory.Build.*'
+      - 'global.json'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/build-and-pack.yml'
   workflow_dispatch:
 
 concurrency:
