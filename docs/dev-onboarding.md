@@ -1,6 +1,6 @@
 # Developer Onboarding (Building Aibou from Source)
 
-This guide covers setting up a machine to build the full `Aibou.slnx` solution from source, including native C++ plugins (`jrouwe/JoltPhysics v5.3.0`) and `browser-wasm` WebAssembly demos (`Aibou.PocketDesk.Web`).
+This guide covers setting up a machine to build the full `Aibou.slnx` solution from source across all first-class targets — Windows (D3D12), Linux (Vulkan), and Web (WebGPU / `browser-wasm`) — including native C++ plugins (`jrouwe/JoltPhysics v5.3.0`).
 
 ## Windows 11 Prerequisites (WinGet)
 
@@ -21,9 +21,9 @@ winget install --id Microsoft.VisualStudio.2022.BuildTools --exact
 
 > **Visual Studio C++ workload:** Ensure the **Desktop development with C++** workload (MSVC `cl.exe` or `clang-cl` + Windows 11 SDK) is installed in Visual Studio Installer so `src/plugins/Aibou.Plugin.Jolt` can compile `jrouwe/JoltPhysics` from source.
 
-## .NET WebAssembly / Emscripten Workload
+## .NET WebAssembly / Emscripten Workload (Required)
 
-Required for `browser-wasm` hosts (`demos/Aibou.PocketDesk.Web`, `samples/Aibou.Samples.WebDemo`) and building the WASM `libaibou_jolt.a` static archive:
+WebGPU / `browser-wasm` is a first-class engine target, and `Aibou.slnx` builds `browser-wasm` hosts and the static `aibou_jolt.a` WebAssembly archive by default. Installing `wasm-tools` is a **hard requirement** before your first solution build:
 
 ```powershell
 dotnet workload install wasm-tools
@@ -42,7 +42,7 @@ git config core.hooksPath .githooks
 ## First Build & Verification
 
 ```powershell
-dotnet build Aibou.slnx -c Release -m:1
+dotnet build Aibou.slnx -c Release
 dotnet test tests\Aibou.UnitTests\Aibou.UnitTests.csproj -c Release --no-build
 ```
 

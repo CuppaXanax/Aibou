@@ -152,7 +152,7 @@ This matrix summarizes the engine capabilities present on `main` and their verif
 
 | Capability | Status | Notes |
 |---|---|---|
-| 3D physics (Jolt) | **Implemented** | `Aibou.Plugin.Jolt`. The native library is built from source against `jrouwe/JoltPhysics` `v5.3.0` by `scripts/build-aibou-jolt.ps1` (`aibou_jolt.dll`, `libaibou_jolt.so`, and `libaibou_jolt.a` for `browser-wasm`). See [Architecture](architecture.md#physics). |
+| 3D physics (Jolt) | **Implemented** | `Aibou.Plugin.Jolt`. The native library is built from source against `jrouwe/JoltPhysics` `v5.3.0` by `scripts/build-aibou-jolt.ps1` (`aibou_jolt.dll`, `libaibou_jolt.so`, and `aibou_jolt.a` for `browser-wasm`). See [Architecture](architecture.md#physics). |
 | 2D physics (Box2D) | **Implemented** | `Aibou.Plugin.Box2D`. |
 | Networking | **Partially implemented** | UDP, WebSocket, and WebRTC transports; replication, lockstep, and sharding. See [UDP transport](udp-network-transport.md) and [WebRTC and listen-server migration](webrtc-and-listen-server-migration.md). |
 

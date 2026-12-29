@@ -35,6 +35,9 @@ jobs:
         with:
           dotnet-version: 11.0.x
 
+      - name: Install .NET WebAssembly workload (wasm-tools)
+        run: dotnet workload install wasm-tools
+
       - name: Verify analyzer baseline against all source findings
         shell: pwsh
         run: ./scripts/verify-analyzer-policy.ps1

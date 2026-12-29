@@ -77,7 +77,7 @@ Shaders are authored in C# with `[AibouShader]` and `[ShaderModule]`. `Aibou.Sha
 
 ### Physics
 
-`Aibou.Physics` defines backend-neutral physics contracts on top of `Aibou.World`. Backends are plugins. `Aibou.Plugin.Jolt` binds to a native library that is built entirely from source against `jrouwe/JoltPhysics` `v5.3.0` by `scripts/build-aibou-jolt.ps1`. The script produces `aibou_jolt.dll` on Windows, `libaibou_jolt.so` on Linux, and the static library `libaibou_jolt.a`, which is linked into `browser-wasm` builds. `Aibou.Plugin.Box2D` provides 2D physics.
+`Aibou.Physics` defines backend-neutral physics contracts on top of `Aibou.World`. Backends are plugins. `Aibou.Plugin.Jolt` binds to a native library that is built entirely from source against `jrouwe/JoltPhysics` `v5.3.0` by `scripts/build-aibou-jolt.ps1`. The script produces `aibou_jolt.dll` on Windows, `libaibou_jolt.so` on Linux, and the static library `aibou_jolt.a` (with `libJolt.a`), which is linked into `browser-wasm` builds. `Aibou.Plugin.Box2D` provides 2D physics.
 
 ## Layering invariants
 
