@@ -7,6 +7,7 @@ using Aibou.Core.Hosting;
 using Aibou.Drawing.Software;
 using Aibou.Platform;
 using Aibou.Platform.Web;
+using Aibou.Plugin.Jolt;
 using Aibou.Rendering;
 using Aibou.RHI.WebGpu;
 using Aibou.Surfaces;
@@ -34,6 +35,7 @@ public static partial class WebPocketDeskApp
         _height = (uint)Math.Max(1, height);
         BrowserWebAudioBridge audioBridge = await BrowserWebAudioBridge.InitializeAsync("./_content/Aibou.Audio.WebAudio/aibou-audio.js");
         _host = AibouHostBuilder.Create()
+            .UsePlugin<JoltPhysicsPlugin>()
             .UseWebPlatform(o =>
             {
                 o.Title = "AIBOU / POCKET DESK";
@@ -101,7 +103,7 @@ public static partial class WebPocketDeskApp
                 _host.Services,
                 [.. Cartridges],
                 purple: false,
-                starts => new global::PocketDesk.CartPhysics(starts));
+                starts => new global::PocketDesk.JoltCartPhysics(_host.Services, starts));
         }
     }
 

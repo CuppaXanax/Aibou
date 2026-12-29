@@ -52,6 +52,7 @@ internal sealed class Dmg : IDisposable
             // A frame can end halfway through a normal-speed cycle after switching back.
             int cycles = dots == pendingDots ? (dots + dotsPerCycle - 1) / dotsPerCycle : dots / dotsPerCycle;
             pendingDots -= dots;
+            cpu.TickRtc(dots);
             timer.ExecuteSingleStep(cycles);
             ppu.ExecuteSingleStep(dots);
             apu.ExecuteSingleStep(dots);

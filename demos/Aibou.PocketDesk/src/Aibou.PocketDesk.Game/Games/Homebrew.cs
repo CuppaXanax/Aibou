@@ -1,4 +1,4 @@
-// Rebuild from the demo directory: dotnet run --file Games\Homebrew.cs
+// Rebuild from the repository root with: dotnet run --file demos\Aibou.PocketDesk\src\Aibou.PocketDesk.Game\Games\Homebrew.cs
 #:property PublishAot=false
 #:property NuGetAudit=false
 
@@ -15,7 +15,7 @@ internal static class Homebrew
     private static void Main()
     {
         static string Source([CallerFilePath] string path = "") => path;
-        string output = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Source())!, "..", "Content", "Cartridges"));
+        string output = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Source())!, "..", "..", "Content", "Cartridges"));
         Directory.CreateDirectory(output);
         File.WriteAllBytes(Path.Combine(output, "MoonHaul.gb"), Build(false));
         File.WriteAllBytes(Path.Combine(output, "TideRun.gbc"), Build(true));

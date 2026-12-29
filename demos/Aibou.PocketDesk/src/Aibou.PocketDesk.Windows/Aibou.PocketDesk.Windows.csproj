@@ -1,0 +1,25 @@
+<Project>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Aibou.PocketDesk</AssemblyName>
+    <RootNamespace>PocketDesk</RootNamespace>
+    <AibouContentRoot>..\..\Content</AibouContentRoot>
+  </PropertyGroup>
+  <Import Project="..\..\..\..\tools\_build\Aibou.Source.props" />
+  <ItemGroup>
+    <None Include="..\..\Content\Cartridges\*.gb;..\..\Content\Cartridges\*.gbc"
+          Link="Content\Cartridges\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="..\..\..\..\src\audio\Aibou.Audio.XAudio2\Aibou.Audio.XAudio2.csproj" />
+    <ProjectReference Include="..\..\..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
+    <ProjectReference Include="..\..\..\..\src\dev\Aibou.GameTest.Rendering\Aibou.GameTest.Rendering.csproj" />
+    <ProjectReference Include="..\..\..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
+    <ProjectReference Include="..\..\..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\..\..\..\src\graphics\Aibou.RHI.D3D12\Aibou.RHI.D3D12.csproj" />
+    <ProjectReference Include="..\..\..\..\src\graphics\Aibou.RHI.Vulkan\Aibou.RHI.Vulkan.csproj" />
+    <ProjectReference Include="..\..\..\..\src\platforms\Aibou.Platform.Windows\Aibou.Platform.Windows.csproj" />
+    <ProjectReference Include="..\..\..\..\src\plugins\Aibou.Plugin.Jolt\Aibou.Plugin.Jolt.csproj" />
+    <ProjectReference Include="..\Aibou.PocketDesk.Game\Aibou.PocketDesk.Game.csproj" />
+    <ProjectReference Include="..\..\..\..\src\ui\Aibou.UI\Aibou.UI.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\..\..\tools\_build\Aibou.Source.targets" />
+</Project>

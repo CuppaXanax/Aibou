@@ -23,11 +23,16 @@ internal sealed class Cpu
 
     private readonly byte[] _rom;
     private readonly int _mapper;
+    private readonly bool _hasRtc;
     private int _romBank = 1;
     private int _bankSelect;
     private bool _advancedMode;
     private int _romBankOneOffset;
     private readonly byte[] _ram;
+    private readonly byte[] _rtc = new byte[5];
+    private readonly byte[] _latchedRtc = new byte[5];
+    private long _rtcSubsecondDots;
+    private byte _rtcLatchValue;
     private bool _ramEnabled;
     private byte _openBus = 0xff;
     private bool _isHalted;
@@ -101,6 +106,7 @@ internal sealed class Cpu
             >= 0x19 and <= 0x1e => 5,
             _ => throw new NotSupportedException($"Unsupported cartridge type 0x{rom[0x147]:X2}.")
         };
+        _hasRtc = rom[0x147] is 0x0f or 0x10;
         Array.Copy(rom, Memory, 0x4000); // load first ROM bank at 0x0000-0x3FFF
 
         // initialize RAM
@@ -1036,6 +1042,12 @@ internal sealed class Cpu
         }
         if (addr is >= 0xa000 and < 0xc000)
         {
+            if (_ramEnabled && _hasRtc && _bankSelect is >= 0x08 and <= 0x0c)
+            {
+                WriteRtcRegister(_bankSelect - 0x08, value);
+                return;
+            }
+
             if (_ramEnabled && _ram.Length != 0)
             {
                 ReadMemRef((ushort)addr) = value;
@@ -1090,11 +1102,24 @@ internal sealed class Cpu
         }
         else if (address < 0x6000)
         {
-            _bankSelect = value & (_mapper != 5 ? 3 : _rom[0x147] >= 0x1c ? 7 : 15);
+            _bankSelect = _mapper switch
+            {
+                3 => value,
+                5 => value & (_rom[0x147] >= 0x1c ? 7 : 15),
+                _ => value & 3
+            };
         }
         else if (_mapper == 1)
         {
             _advancedMode = (value & 1) != 0;
+        }
+        else if (_mapper == 3 && _hasRtc)
+        {
+            if (_rtcLatchValue == 0 && value == 1)
+            {
+                Array.Copy(_rtc, _latchedRtc, _rtc.Length);
+            }
+            _rtcLatchValue = value;
         }
 
 
@@ -1127,6 +1152,64 @@ internal sealed class Cpu
 
     internal byte ReadMem(ushort address) => ReadMemRef(address);
 
+    internal void TickRtc(int dots)
+    {
+        if (!_hasRtc || dots <= 0 || (_rtc[4] & 0x40) != 0)
+        {
+            return;
+        }
+
+        _rtcSubsecondDots += dots;
+        while (_rtcSubsecondDots >= 4_194_304)
+        {
+            _rtcSubsecondDots -= 4_194_304;
+            IncrementRtcSecond();
+        }
+    }
+
+    private void WriteRtcRegister(int register, byte value)
+    {
+        _rtc[register] = register switch
+        {
+            0 => (byte)(value & 0x3f),
+            1 => (byte)(value & 0x3f),
+            2 => (byte)(value & 0x1f),
+            4 => (byte)(value & 0xc1),
+            _ => value
+        };
+    }
+
+    private void IncrementRtcSecond()
+    {
+        if (++_rtc[0] < 60)
+        {
+            return;
+        }
+
+        _rtc[0] = 0;
+        if (++_rtc[1] < 60)
+        {
+            return;
+        }
+
+        _rtc[1] = 0;
+        if (++_rtc[2] < 24)
+        {
+            return;
+        }
+
+        _rtc[2] = 0;
+        int day = _rtc[3] | ((_rtc[4] & 1) << 8);
+        day++;
+        if (day > 0x1ff)
+        {
+            day = 0;
+            _rtc[4] |= 0x80;
+        }
+        _rtc[3] = (byte)day;
+        _rtc[4] = (byte)((_rtc[4] & 0xfe) | ((day >> 8) & 1));
+    }
+
     private ref byte ReadMemRef(ushort address)
     {
         if (address >> 14 == 1)
@@ -1136,7 +1219,17 @@ internal sealed class Cpu
 
         if (address is >= 0xa000 and < 0xc000)
         {
-            if (!_ramEnabled || _ram.Length == 0)
+            if (!_ramEnabled)
+            {
+                return ref _openBus;
+            }
+
+            if (_mapper == 3 && _hasRtc && _bankSelect is >= 0x08 and <= 0x0c)
+            {
+                return ref _latchedRtc[_bankSelect - 0x08];
+            }
+
+            if (_ram.Length == 0 || (_mapper == 3 && _bankSelect > 3))
             {
                 return ref _openBus;
             }

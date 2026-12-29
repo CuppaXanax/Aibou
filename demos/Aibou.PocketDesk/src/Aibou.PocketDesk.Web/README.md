@@ -3,7 +3,7 @@
 Build and publish the browser-WASM host with:
 
 ```powershell
-dotnet publish demos\Aibou.PocketDesk.Web\Aibou.PocketDesk.Web.csproj -c Release
+dotnet publish demos\Aibou.PocketDesk\src\Aibou.PocketDesk.Web\Aibou.PocketDesk.Web.csproj -c Release
 ```
 
 Serve the published `wwwroot` over HTTP with WebAssembly threading enabled and the
@@ -14,6 +14,6 @@ origin with `?cart=Cartridges/YourGame.gb` (or `.gbc`).
 Drop a `.gb` or `.gbc` ROM onto the canvas to validate and hot-swap the seated
 cartridge; files larger than 8 MiB and unsupported mapper types are rejected.
 
-The Web host shares PocketDesk's game and emulator sources, uses WebGPU and
-WebAudio, and selects the managed table-bounce implementation instead of Jolt.
-The Windows host continues to use XAudio2 and Jolt.
+The Web host references the shared PocketDesk game library, uses WebGPU and
+WebAudio, and registers Jolt physics. The Windows host uses XAudio2 and the
+Linux host uses SDL3; both also use Jolt physics.

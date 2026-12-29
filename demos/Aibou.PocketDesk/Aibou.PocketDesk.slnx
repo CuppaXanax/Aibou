@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Aibou.PocketDesk.Game/Aibou.PocketDesk.Game.csproj" />
+    <Project Path="src/Aibou.PocketDesk.Windows/Aibou.PocketDesk.Windows.csproj" />
+    <Project Path="src/Aibou.PocketDesk.Linux/Aibou.PocketDesk.Linux.csproj" />
+    <Project Path="src/Aibou.PocketDesk.Web/Aibou.PocketDesk.Web.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/Aibou.PocketDesk.UnitTests/Aibou.PocketDesk.UnitTests.csproj" />
+    <Project Path="test/Aibou.PocketDesk.GameTests/Aibou.PocketDesk.GameTests.csproj" />
+  </Folder>
+</Solution>

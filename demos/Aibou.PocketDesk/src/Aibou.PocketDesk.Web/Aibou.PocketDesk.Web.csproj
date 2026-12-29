@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <WasmMainJSPath>wwwroot\main.js</WasmMainJSPath>
+    <WasmEnableSIMD>true</WasmEnableSIMD>
+    <WasmEnableThreads>true</WasmEnableThreads>
+    <WasmAllowUndefinedSymbols Condition="'$(IsPublishing)' != 'true'">true</WasmAllowUndefinedSymbols>
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <AibouContentRoot>..\..\Content</AibouContentRoot>
+  </PropertyGroup>
+  <Import Project="..\..\..\..\tools\_build\Aibou.Source.props" />
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\audio\Aibou.Audio.WebAudio\Aibou.Audio.WebAudio.csproj" />
+    <ProjectReference Include="..\..\..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
+    <ProjectReference Include="..\..\..\..\src\graphics\Aibou.RHI.WebGpu\Aibou.RHI.WebGpu.csproj" />
+    <ProjectReference Include="..\..\..\..\src\platforms\Aibou.Platform.Web\Aibou.Platform.Web.csproj" />
+    <ProjectReference Include="..\..\..\..\src\plugins\Aibou.Plugin.Jolt\Aibou.Plugin.Jolt.csproj" />
+    <ProjectReference Include="..\Aibou.PocketDesk.Game\Aibou.PocketDesk.Game.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\..\..\tools\_build\Aibou.Source.targets" />
+  <ItemGroup>
+    <Content Update="..\..\Content\Cartridges\*.gb;..\..\Content\Cartridges\*.gbc"
+             Link="wwwroot\Cartridges\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

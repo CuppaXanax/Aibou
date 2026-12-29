@@ -107,8 +107,12 @@
     <Project Path="demos/Aibou.ClayFace/Aibou.ClayFace.csproj" />
     <Project Path="demos/Aibou.HeadLab/Aibou.HeadLab.csproj" />
     <Project Path="demos/Aibou.Playground/Aibou.Playground.csproj" />
-    <Project Path="demos/Aibou.PocketDesk/Aibou.PocketDesk.csproj" />
-    <Project Path="demos/Aibou.PocketDesk.Web/Aibou.PocketDesk.Web.csproj" />
+    <Project Path="demos/Aibou.PocketDesk/src/Aibou.PocketDesk.Game/Aibou.PocketDesk.Game.csproj" />
+    <Project Path="demos/Aibou.PocketDesk/src/Aibou.PocketDesk.Windows/Aibou.PocketDesk.Windows.csproj" />
+    <Project Path="demos/Aibou.PocketDesk/src/Aibou.PocketDesk.Linux/Aibou.PocketDesk.Linux.csproj" />
+    <Project Path="demos/Aibou.PocketDesk/src/Aibou.PocketDesk.Web/Aibou.PocketDesk.Web.csproj" />
+    <Project Path="demos/Aibou.PocketDesk/test/Aibou.PocketDesk.UnitTests/Aibou.PocketDesk.UnitTests.csproj" />
+    <Project Path="demos/Aibou.PocketDesk/test/Aibou.PocketDesk.GameTests/Aibou.PocketDesk.GameTests.csproj" />
     <Project Path="demos/Aibou.PrismFilm/Aibou.PrismFilm.csproj" />
     <Project Path="demos/Aibou.RendererShowcase/Aibou.RendererShowcase.csproj" />
     <Project Path="demos/Bellhop/Bellhop.csproj" />

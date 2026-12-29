@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <Import Project="..\..\..\..\tools\_build\Aibou.Source.props" />
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <ProjectReference Include="..\..\..\..\src\dev\Aibou.GameTest\Aibou.GameTest.csproj" />
+    <ProjectReference Include="..\..\src\Aibou.PocketDesk.Game\Aibou.PocketDesk.Game.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\Content\Cartridges\MoonHaul.gb" Link="Content\Cartridges\MoonHaul.gb" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="..\..\..\..\tools\_build\Aibou.Source.targets" />
+</Project>

@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <RootNamespace>PocketDesk</RootNamespace>
+  </PropertyGroup>
+  <Import Project="..\..\..\..\tools\_build\Aibou.Source.props" />
+  <ItemGroup>
+    <Compile Remove="Games\**\*.cs" />
+    <None Update="Emulation\DNMG\LICENSE;Emulation\DNMG\NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\..\..\..\src\audio\Aibou.Audio\Aibou.Audio.csproj" />
+    <ProjectReference Include="..\..\..\..\src\core\Aibou.Content\Aibou.Content.csproj" />
+    <ProjectReference Include="..\..\..\..\src\graphics\Aibou.Drawing.Software\Aibou.Drawing.Software.csproj" />
+    <ProjectReference Include="..\..\..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
+    <ProjectReference Include="..\..\..\..\src\platforms\Aibou.Platform\Aibou.Platform.csproj" />
+    <ProjectReference Include="..\..\..\..\src\plugins\Aibou.Plugin.Jolt\Aibou.Plugin.Jolt.csproj" />
+    <ProjectReference Include="..\..\..\..\src\ui\Aibou.UI\Aibou.UI.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\..\..\tools\_build\Aibou.Source.targets" />
+</Project>
