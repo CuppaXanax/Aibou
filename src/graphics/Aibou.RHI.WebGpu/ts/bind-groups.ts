@@ -117,6 +117,7 @@ export function getOrCreateLightingGroup2BindGroup(
             { binding: 11, resource: { buffer: requireResource(localShadowDataBuf) } },
             { binding: 12, resource: requireResource(localShadowAtlasView) },
             { binding: 13, resource: { buffer: requireResource(lightProfileBuf) } },
+            { binding: 14, resource: { buffer: requireResource(state.defaultClusterStorageBuffer) } },
             { binding: 15, resource: requireResource(bakedLightmapView) },
         ],
     });

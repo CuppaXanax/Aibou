@@ -357,7 +357,7 @@ internal static partial class PostProcessShader
         return display;
     }
 
-    private static Float3 SampleHdr(Float2 uv) => HdrTexture.Sample(LinearClamp, uv).xyz;
+    private static Float3 SampleHdr(Float2 uv) => HdrTexture.SampleLevel(LinearClamp, uv, 0.0f).xyz;
 
     private static Float3 SamplePostHdr(Float2 uv)
     {
