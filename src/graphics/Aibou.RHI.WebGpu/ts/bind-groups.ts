@@ -176,6 +176,7 @@ export function getOrCreateFullscreenGroup1BindGroup(t0: number, t1: number, t2:
             { binding: 3, resource: requireResource(v3) },
             { binding: 4, resource: requireResource(state.pointClampSampler) },
             { binding: 5, resource: requireResource(state.linearClampSampler) },
+            { binding: 6, resource: { buffer: requireResource(state.defaultClusterStorageBuffer) } },
         ],
     });
     m3.set(k3, bg);

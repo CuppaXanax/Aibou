@@ -4,7 +4,7 @@
     <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
     <WasmMainJSPath>wwwroot\main.js</WasmMainJSPath>
     <WasmEnableSIMD>true</WasmEnableSIMD>
-    <WasmEnableThreads>true</WasmEnableThreads>
+    <WasmEnableThreads>false</WasmEnableThreads>
     <WasmAllowUndefinedSymbols Condition="'$(IsPublishing)' != 'true'">true</WasmAllowUndefinedSymbols>
     <RunAOTCompilation>false</RunAOTCompilation>
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>

@@ -7,7 +7,7 @@
     <NativeFileReference Include="@(_AibouFreeTypeProjectArchive)" />
 
     <_AibouJoltProjectReference Include="@(ProjectReference->WithMetadataValue('Filename', 'Aibou.Plugin.Jolt'))" />
-    <_AibouJoltProjectArchive Include="@(_AibouJoltProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\native\browser-wasm\libaibou_jolt.a')" />
+    <_AibouJoltProjectArchive Include="@(_AibouJoltProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\native\browser-wasm\aibou_jolt.a')" />
     <_AibouJoltProjectArchive Include="@(_AibouJoltProjectReference->'%(RootDir)%(Directory)obj\$(Configuration)\$(TargetFramework)\native\browser-wasm\libJolt.a')" />
     <NativeFileReference Include="@(_AibouJoltProjectArchive)" />
   </ItemGroup>

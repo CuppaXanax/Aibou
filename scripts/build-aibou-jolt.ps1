@@ -254,7 +254,7 @@ $joltArchive = Join-Path $buildRoot "_deps" "joltphysics-build" "libJolt.a"
 if (-not (Test-Path $builtArchive) -or -not (Test-Path $joltArchive)) {
     throw "CMake did not produce both libaibou_jolt.a and libJolt.a."
 }
-$destAibou = Join-Path $outputRoot "libaibou_jolt.a"
+$destAibou = Join-Path $outputRoot "aibou_jolt.a"
 $destJolt = Join-Path $outputRoot "libJolt.a"
 Copy-Item $builtArchive -Destination $destAibou -Force
 Copy-Item $joltArchive -Destination $destJolt -Force

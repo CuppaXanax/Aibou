@@ -39,7 +39,7 @@
     <_AibouJoltNativeOutputDirectory>$(BaseIntermediateOutputPath)$(Configuration)/$(TargetFramework)/native/linux-x64</_AibouJoltNativeOutputDirectory>
   </PropertyGroup>
   <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
-    <NativeFileReference Include="$(_AibouJoltNativeOutputDirectory)/libaibou_jolt.a" />
+    <NativeFileReference Include="$(_AibouJoltNativeOutputDirectory)/aibou_jolt.a" />
     <NativeFileReference Include="$(_AibouJoltNativeOutputDirectory)/libJolt.a" />
   </ItemGroup>
   <ItemGroup Condition="'$(_AibouJoltNativeTarget)' != '' and '$(RuntimeIdentifier)' != 'browser-wasm'">
@@ -58,7 +58,7 @@
     <None Include="$(AibouJoltPrebuiltRoot)/win-arm64/aibou_jolt.dll" Pack="true" PackagePath="runtimes/win-arm64/native/" Condition="Exists('$(AibouJoltPrebuiltRoot)/win-arm64/aibou_jolt.dll')" />
     <None Include="$(AibouJoltPrebuiltRoot)/linux-x64/libaibou_jolt.so" Pack="true" PackagePath="runtimes/linux-x64/native/" Condition="Exists('$(AibouJoltPrebuiltRoot)/linux-x64/libaibou_jolt.so')" />
     <None Include="$(AibouJoltPrebuiltRoot)/linux-arm64/libaibou_jolt.so" Pack="true" PackagePath="runtimes/linux-arm64/native/" Condition="Exists('$(AibouJoltPrebuiltRoot)/linux-arm64/libaibou_jolt.so')" />
-    <None Include="$(AibouJoltPrebuiltRoot)/browser-wasm/libaibou_jolt.a" Pack="true" PackagePath="buildTransitive/native/browser-wasm/" Condition="Exists('$(AibouJoltPrebuiltRoot)/browser-wasm/libaibou_jolt.a')" />
+    <None Include="$(AibouJoltPrebuiltRoot)/browser-wasm/aibou_jolt.a" Pack="true" PackagePath="buildTransitive/native/browser-wasm/" Condition="Exists('$(AibouJoltPrebuiltRoot)/browser-wasm/aibou_jolt.a')" />
     <None Include="$(AibouJoltPrebuiltRoot)/browser-wasm/libJolt.a" Pack="true" PackagePath="buildTransitive/native/browser-wasm/" Condition="Exists('$(AibouJoltPrebuiltRoot)/browser-wasm/libJolt.a')" />
   </ItemGroup>
   <ItemGroup>
@@ -82,7 +82,7 @@
   <Target Name="BuildAibouJoltBrowserWasmArchives"
           BeforeTargets="PrepareForBuild;Build"
           Inputs="@(_AibouJoltNativeInput)"
-          Outputs="$(_AibouJoltNativeOutputDirectory)/libaibou_jolt.a;$(_AibouJoltNativeOutputDirectory)/libJolt.a"
+          Outputs="$(_AibouJoltNativeOutputDirectory)/aibou_jolt.a;$(_AibouJoltNativeOutputDirectory)/libJolt.a"
           Condition="'$(RuntimeIdentifier)' == 'browser-wasm' and '$(DesignTimeBuild)' != 'true'">
     <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)../../../scripts/build-aibou-jolt.ps1&quot; -Target browser-wasm -OutputPath &quot;$(_AibouJoltNativeOutputDirectory)&quot;" />
   </Target>

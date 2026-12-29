@@ -353,14 +353,7 @@ internal static partial class BindingsModule
             return new Float4(1.0f);
         }
 
-        if (ShaderDefines.IsDefined("AIBOU_RAY_SURFACE"))
-        {
-            return custom0Tex.SampleLevel(linearWrap, uv, 0.0f);
-        }
-        else
-        {
-            return custom0Tex.Sample(linearWrap, uv);
-        }
+        return custom0Tex.SampleLevel(linearWrap, uv, 0.0f);
     }
     /// <summary>One point, spot, or area light in the per-frame local light buffer.</summary>
     internal struct LocalLightData
