@@ -8,21 +8,6 @@ on:
         required: false
         type: string
         default: '0.1.0-preview.0'
-      publish_github_packages:
-        description: Push packed NuGet packages to GitHub Packages via GITHUB_TOKEN
-        required: false
-        type: boolean
-        default: false
-      publish_nuget:
-        description: Push packed NuGet packages to NuGet.org via OIDC Trusted Publishing
-        required: false
-        type: boolean
-        default: false
-      create_github_release:
-        description: Create a GitHub Release and tag for this version after publishing
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -267,81 +252,3 @@ jobs:
           dotnet build src/SmokeGame.Linux/SmokeGame.Linux.csproj -c Release --nologo -v:minimal
           dotnet build src/SmokeGame.Windows/SmokeGame.Windows.csproj -c Release --nologo -v:minimal
           dotnet build src/SmokeGame.Web/SmokeGame.Web.csproj -c Release --nologo -v:minimal
-
-  publish-github-packages:
-    name: Publish rolling build to GitHub Packages
-    needs: [build-test-pack, verify-template]
-    if: inputs.publish_github_packages == true
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '11.0.x'
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: aibou-nuget-feed
-          path: feed
-
-      - name: Push packages to GitHub Packages
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          dotnet nuget push "feed/*.nupkg" \
-            --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
-            --api-key "$GITHUB_TOKEN" \
-            --skip-duplicate
-
-  publish-nuget:
-    name: Publish to NuGet.org (OIDC)
-    needs: [build-test-pack, verify-template]
-    if: inputs.publish_nuget == true
-    runs-on: ubuntu-latest
-    environment: nuget
-    permissions:
-      contents: write
-      id-token: write
-    steps:
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '11.0.x'
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: aibou-nuget-feed
-          path: feed
-
-      - name: Authenticate to NuGet.org via OIDC Trusted Publishing
-        id: nuget_login
-        uses: NuGet/login@v1
-        with:
-          user: ${{ vars.NUGET_USER }}
-
-      - name: Push packages to NuGet.org
-        env:
-          NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
-        run: |
-          dotnet nuget push "feed/*.nupkg" \
-            --source https://api.nuget.org/v3/index.json \
-            --api-key "$NUGET_API_KEY" \
-            --skip-duplicate
-
-      - name: Create GitHub Release & tag
-        if: inputs.create_github_release == true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RAW_VERSION: ${{ inputs.package_version }}
-        run: |
-          PKG_VERSION="${RAW_VERSION#v}"
-          TAG="v${PKG_VERSION}"
-          if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --repo "${{ github.repository }}" \
-              --target "${{ github.sha }}" \
-              --title "Aibou ${TAG}" \
-              --prerelease \
-              --generate-notes
-          fi

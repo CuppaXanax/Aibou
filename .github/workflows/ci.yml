@@ -12,12 +12,36 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   ci:
     uses: ./.github/workflows/build-and-pack.yml
     with:
       package_version: 0.1.0-preview.0-ci.${{ github.run_number }}
-      publish_github_packages: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      publish_nuget: false
+
+  publish-github-packages:
+    name: Publish rolling build to GitHub Packages
+    needs: [ci]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aibou-nuget-feed
+          path: feed
+
+      - name: Push packages to GitHub Packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          dotnet nuget push "feed/*.nupkg" \
+            --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
+            --api-key "$GITHUB_TOKEN" \
+            --skip-duplicate
