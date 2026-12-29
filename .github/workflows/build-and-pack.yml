@@ -142,6 +142,31 @@ jobs:
       - name: Install .NET WebAssembly workload (wasm-tools)
         run: dotnet workload install wasm-tools
 
+      - name: Cache shader tools (naga + Linux dxc)
+        id: shader-tools-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.aibou-shader-tools
+          key: aibou-shader-tools-linux-x64-naga31.0.1-dxc1.8.2505
+
+      - name: Install naga & Linux dxc
+        if: steps.shader-tools-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.aibou-shader-tools/bin" "$HOME/.aibou-shader-tools/dxc"
+          curl -fsSL https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2505/linux_dxc_2025_05_24.x86_64.tar.gz \
+            | tar -xz -C "$HOME/.aibou-shader-tools/dxc"
+          cargo install naga-cli --version 31.0.1 --locked --root "$HOME/.aibou-shader-tools"
+
+      - name: Expose naga & Linux dxc on PATH
+        shell: bash
+        run: |
+          echo "$HOME/.aibou-shader-tools/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.aibou-shader-tools/dxc/bin" >> "$GITHUB_PATH"
+          echo "AIBOU_DXC_PATH=$HOME/.aibou-shader-tools/dxc/bin/dxc" >> "$GITHUB_ENV"
+          echo "AIBOU_NAGA_EXECUTABLE=$HOME/.aibou-shader-tools/bin/naga" >> "$GITHUB_ENV"
+
       - name: Download 5-target Jolt native binaries
         uses: actions/download-artifact@v4
         with:
@@ -224,6 +249,31 @@ jobs:
 
       - name: Install .NET WebAssembly workload (wasm-tools)
         run: dotnet workload install wasm-tools
+
+      - name: Cache shader tools (naga + Linux dxc)
+        id: shader-tools-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.aibou-shader-tools
+          key: aibou-shader-tools-linux-x64-naga31.0.1-dxc1.8.2505
+
+      - name: Install naga & Linux dxc
+        if: steps.shader-tools-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.aibou-shader-tools/bin" "$HOME/.aibou-shader-tools/dxc"
+          curl -fsSL https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2505/linux_dxc_2025_05_24.x86_64.tar.gz \
+            | tar -xz -C "$HOME/.aibou-shader-tools/dxc"
+          cargo install naga-cli --version 31.0.1 --locked --root "$HOME/.aibou-shader-tools"
+
+      - name: Expose naga & Linux dxc on PATH
+        shell: bash
+        run: |
+          echo "$HOME/.aibou-shader-tools/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.aibou-shader-tools/dxc/bin" >> "$GITHUB_PATH"
+          echo "AIBOU_DXC_PATH=$HOME/.aibou-shader-tools/dxc/bin/dxc" >> "$GITHUB_ENV"
+          echo "AIBOU_NAGA_EXECUTABLE=$HOME/.aibou-shader-tools/bin/naga" >> "$GITHUB_ENV"
 
       - uses: actions/download-artifact@v4
         with:

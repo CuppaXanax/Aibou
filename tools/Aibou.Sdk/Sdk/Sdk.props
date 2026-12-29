@@ -13,7 +13,9 @@
     <AibouDxcToolsDirectory Condition="'$(AibouDxcToolsDirectory)' == '' and '$(PkgMicrosoft_Direct3D_DXC)' != ''">$(PkgMicrosoft_Direct3D_DXC)\build\native\bin\</AibouDxcToolsDirectory>
     <AibouDxcArchitecture Condition="'$(PROCESSOR_ARCHITECTURE)' == 'ARM64'">arm64</AibouDxcArchitecture>
     <AibouDxcArchitecture Condition="'$(AibouDxcArchitecture)' == ''">x64</AibouDxcArchitecture>
-    <AibouDxcExecutable Condition="'$(AibouDxcExecutable)' == ''">$(AibouDxcToolsDirectory)$(AibouDxcArchitecture)\dxc.exe</AibouDxcExecutable>
+    <AibouDxcExecutable Condition="'$(AibouDxcExecutable)' == '' and '$(AIBOU_DXC_PATH)' != ''">$(AIBOU_DXC_PATH)</AibouDxcExecutable>
+    <AibouDxcExecutable Condition="'$(AibouDxcExecutable)' == '' and '$(OS)' == 'Windows_NT'">$(AibouDxcToolsDirectory)$(AibouDxcArchitecture)\dxc.exe</AibouDxcExecutable>
+    <AibouDxcExecutable Condition="'$(AibouDxcExecutable)' == '' and '$(OS)' != 'Windows_NT'">dxc</AibouDxcExecutable>
     <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
     <LangVersion Condition="'$(LangVersion)' == ''">latest</LangVersion>
     <Nullable Condition="'$(Nullable)' == ''">enable</Nullable>

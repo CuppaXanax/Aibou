@@ -48,7 +48,7 @@
 
   <Target Name="AibouCookForBuild"
           BeforeTargets="CopyFilesToOutputDirectory;ComputeFilesToPublish"
-          Condition="'$(DesignTimeBuild)' != 'true' and (Exists('$(AibouContentRoot)') or '$(AibouPackagedProject)' == '$(MSBuildProjectName)')"
+          Condition="'$(DesignTimeBuild)' != 'true' and !('$(AibouCookTarget)' == 'windows' and '$(OS)' != 'Windows_NT' and '$(_IsPublishing)' != 'true') and (Exists('$(AibouContentRoot)') or '$(AibouPackagedProject)' == '$(MSBuildProjectName)')"
           DependsOnTargets="AibouCookContent" />
 
   <Target Name="AibouEnsureCookOutput"

@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>Aibou.PocketDesk</AssemblyName>
     <RootNamespace>PocketDesk</RootNamespace>
+    <AibouCookTarget>linux</AibouCookTarget>
     <AibouContentRoot>..\..\Content</AibouContentRoot>
   </PropertyGroup>
   <Import Project="..\..\..\..\tools\_build\Aibou.Source.props" />

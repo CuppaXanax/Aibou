@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>JamStarter</AssemblyName>
     <RootNamespace>JamStarter</RootNamespace>
+    <AibouCookTarget>linux</AibouCookTarget>
     <AibouContentRoot>..\..\Content</AibouContentRoot>
   </PropertyGroup>
   <ItemGroup>
