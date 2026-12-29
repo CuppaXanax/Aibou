@@ -6,7 +6,7 @@
 <p align="center"><strong>A .NET 11 game engine focused on performance and end-to-end authoring in C#</strong><br>
 Code-first: modern rendering, shaders, physics, animation, VFX, networking, and cinematics as composable <code>dotnet</code> libraries.</p>
 
-<p align="center"><img src="docs/brand/tea.gif" width="800" alt="Sweet Roll watches a butterfly land on their head during tea in the rose garden."><br>
+<p align="center"><img src="docs/brand/tea.webp" width="800" alt="Sweet Roll watches a butterfly land on their head during tea in the rose garden."><br>
 <sub>Animated in C# using <a href="src/animation/Aibou.Animation.Vector">Aibou.Animated.Vector</a></sub></p>
 
 <p align="center"><a href="#run-the-starter-game">Try the starter</a> · <a href="docs/jam.md">Make a game</a> · <a href="#benchmarks">Benchmarks</a> · <a href="docs/roadmap.md">Roadmap</a></p>
