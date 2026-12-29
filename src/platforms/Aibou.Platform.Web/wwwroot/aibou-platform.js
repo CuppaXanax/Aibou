@@ -143,18 +143,51 @@ export function attachPlatformCanvas(canvas, callbacks) {
     else {
         resolveInterop().then(reportAccessibilitySettings);
     }
-    canvas.addEventListener('pointerdown', () => {
+    const canvasPoint = (e) => {
+        const bounds = canvas.getBoundingClientRect();
+        const sx = bounds.width > 0 ? canvas.width / bounds.width : 1;
+        const sy = bounds.height > 0 ? canvas.height / bounds.height : 1;
+        return {
+            x: (e.clientX - bounds.left) * sx,
+            y: (e.clientY - bounds.top) * sy,
+            dx: (e.movementX || 0) * sx,
+            dy: (e.movementY || 0) * sy
+        };
+    };
+    canvas.addEventListener('contextmenu', e => e.preventDefault(), options);
+    canvas.addEventListener('pointerdown', (e) => {
         if (state.mode === 2 && document.pointerLockElement !== canvas) {
             requestLockWithFallback(canvas);
         }
+        const pt = canvasPoint(e);
+        if (cachedInterop) {
+            cachedInterop.OnPointerMove(pt.x, pt.y, 0, 0);
+            cachedInterop.OnPointerButton(e.button, true);
+        }
+    }, options);
+    window.addEventListener('pointerup', (e) => {
+        cachedInterop?.OnPointerButton(e.button, false);
     }, options);
     canvas.addEventListener('pointermove', (e) => {
+        const pt = canvasPoint(e);
         if (state.callbacks.onPointerMove) {
-            state.callbacks.onPointerMove(e.clientX, e.clientY, e.movementX || 0, e.movementY || 0);
+            state.callbacks.onPointerMove(pt.x, pt.y, pt.dx, pt.dy);
         }
         else if (cachedInterop) {
-            cachedInterop.OnPointerMove(e.clientX, e.clientY, e.movementX || 0, e.movementY || 0);
+            cachedInterop.OnPointerMove(pt.x, pt.y, pt.dx, pt.dy);
         }
+    }, options);
+    canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        cachedInterop?.OnWheel(-(e.deltaY || 0) / 120);
+    }, { ...options, passive: false });
+    const preventKeys = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+    window.addEventListener('keydown', (e) => {
+        if (preventKeys.has(e.code)) e.preventDefault();
+        cachedInterop?.OnKey(e.code, true);
+    }, options);
+    window.addEventListener('keyup', (e) => {
+        cachedInterop?.OnKey(e.code, false);
     }, options);
     const dragPosition = (event) => {
         const bounds = canvas.getBoundingClientRect();

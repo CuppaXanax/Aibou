@@ -110,6 +110,7 @@ export async function initWebGpu(canvas) {
             { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
             { binding: 8, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
             { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'uint' } },
+            { binding: 10, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
         ],
     });
     state.materialBindGroupLayout = state.gpuDevice.createBindGroupLayout({
@@ -199,6 +200,7 @@ export async function initWebGpu(canvas) {
             { binding: 7, resource: state.defaultWhiteTexture.createView() },
             { binding: 8, resource: state.defaultWhiteTexture.createView() },
             { binding: 9, resource: state.defaultIntegerTexture.createView() },
+            { binding: 10, resource: state.defaultWhiteTexture.createView() },
         ],
     });
     state.defaultDepthTexture = state.gpuDevice.createTexture({

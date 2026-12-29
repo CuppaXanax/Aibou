@@ -262,6 +262,81 @@ public static partial class WebPlatformInterop
         _activeNavigation?.NotifyLocationChanged(path);
 
     [JSExport]
+    internal static void OnKey(string code, bool down)
+    {
+        KeyCode key = MapDomCode(code);
+        if (key != KeyCode.None)
+        {
+            _activeInput?.OnDomKey(key, down);
+        }
+    }
+
+    [JSExport]
+    internal static void OnPointerButton(int domButton, bool down)
+    {
+        MouseButton? button = domButton switch
+        {
+            0 => MouseButton.Left,
+            1 => MouseButton.Middle,
+            2 => MouseButton.Right,
+            _ => null
+        };
+        if (button is { } b)
+        {
+            _activeInput?.OnDomPointerButton(b, down);
+        }
+    }
+
+    [JSExport]
+    internal static void OnWheel(float deltaY) =>
+        _activeInput?.OnDomWheel(deltaY);
+
+    private static KeyCode MapDomCode(string code)
+    {
+        if (string.IsNullOrEmpty(code))
+        {
+            return KeyCode.None;
+        }
+
+        if (code.Length == 4 && code.StartsWith("Key", StringComparison.Ordinal))
+        {
+            char c = code[3];
+            if (c is >= 'A' and <= 'Z')
+            {
+                return (KeyCode)c;
+            }
+        }
+        else if (code.Length == 6 && code.StartsWith("Digit", StringComparison.Ordinal))
+        {
+            char d = code[5];
+            if (d is >= '0' and <= '9')
+            {
+                return (KeyCode)d;
+            }
+        }
+
+        return code switch
+        {
+            "ArrowLeft" => KeyCode.Left,
+            "ArrowUp" => KeyCode.Up,
+            "ArrowRight" => KeyCode.Right,
+            "ArrowDown" => KeyCode.Down,
+            "Space" => KeyCode.Space,
+            "Enter" or "NumpadEnter" => KeyCode.Enter,
+            "Tab" => KeyCode.Tab,
+            "Backspace" => KeyCode.Backspace,
+            "Escape" => KeyCode.Escape,
+            "ShiftLeft" or "ShiftRight" => KeyCode.Shift,
+            "ControlLeft" or "ControlRight" => KeyCode.Control,
+            "AltLeft" or "AltRight" => KeyCode.Alt,
+            "Delete" => KeyCode.Delete,
+            "Home" => KeyCode.Home,
+            "End" => KeyCode.End,
+            _ => KeyCode.None
+        };
+    }
+
+    [JSExport]
     internal static void OnAccessibilitySettingsChanged(
         float dpiScale,
         float textScaleFactor,

@@ -224,6 +224,7 @@ export function getOrCreateTextureBindGroup(texHandle: number, secondaryHandle: 
             { binding: 7, resource: requireResource(secondaryView || state.defaultZeroRgba16fView) },
             { binding: 8, resource: requireResource(paletteView || requireResource(state.defaultWhiteTexture).createView()) },
             { binding: 9, resource: state.textureFormats.get(texHandle) === 'r8uint' ? view : requireResource(state.defaultIntegerTexture).createView() },
+            { binding: 10, resource: requireResource(state.defaultZeroRgba16fView) },
         ],
     });
     state.textureBindGroups.set(key, bg);

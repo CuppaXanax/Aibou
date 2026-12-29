@@ -10,6 +10,9 @@ interface PlatformCallbacks {
 
 interface PlatformInterop {
     OnPointerMove(x: number, y: number, dx: number, dy: number): void;
+    OnPointerButton(button: number, down: boolean): void;
+    OnKey(code: string, down: boolean): void;
+    OnWheel(deltaY: number): void;
     OnDragEnter(x: number, y: number, itemsJson: string): number;
     OnDragOver(x: number, y: number, itemsJson: string): number;
     OnDragLeave(): void;
@@ -233,18 +236,57 @@ export function attachPlatformCanvas(canvas: HTMLCanvasElement, callbacks: Platf
         resolveInterop().then(reportAccessibilitySettings);
     }
 
-    canvas.addEventListener('pointerdown', () => {
+    const canvasPoint = (e: PointerEvent) => {
+        const bounds = canvas.getBoundingClientRect();
+        const sx = bounds.width > 0 ? canvas.width / bounds.width : 1;
+        const sy = bounds.height > 0 ? canvas.height / bounds.height : 1;
+        return {
+            x: (e.clientX - bounds.left) * sx,
+            y: (e.clientY - bounds.top) * sy,
+            dx: (e.movementX || 0) * sx,
+            dy: (e.movementY || 0) * sy
+        };
+    };
+
+    canvas.addEventListener('contextmenu', e => e.preventDefault(), options);
+
+    canvas.addEventListener('pointerdown', (e: PointerEvent) => {
         if (state.mode === 2 && document.pointerLockElement !== canvas) {
             requestLockWithFallback(canvas);
         }
+        const pt = canvasPoint(e);
+        if (cachedInterop) {
+            cachedInterop.OnPointerMove(pt.x, pt.y, 0, 0);
+            cachedInterop.OnPointerButton(e.button, true);
+        }
+    }, options);
+
+    window.addEventListener('pointerup', (e: PointerEvent) => {
+        cachedInterop?.OnPointerButton(e.button, false);
     }, options);
 
     canvas.addEventListener('pointermove', (e: PointerEvent) => {
+        const pt = canvasPoint(e);
         if (state.callbacks.onPointerMove) {
-            state.callbacks.onPointerMove(e.clientX, e.clientY, e.movementX || 0, e.movementY || 0);
+            state.callbacks.onPointerMove(pt.x, pt.y, pt.dx, pt.dy);
         } else if (cachedInterop) {
-            cachedInterop.OnPointerMove(e.clientX, e.clientY, e.movementX || 0, e.movementY || 0);
+            cachedInterop.OnPointerMove(pt.x, pt.y, pt.dx, pt.dy);
         }
+    }, options);
+
+    canvas.addEventListener('wheel', (e: WheelEvent) => {
+        e.preventDefault();
+        cachedInterop?.OnWheel(-(e.deltaY || 0) / 120);
+    }, { ...options, passive: false });
+
+    const preventKeys = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+    window.addEventListener('keydown', (e: KeyboardEvent) => {
+        if (preventKeys.has(e.code)) e.preventDefault();
+        cachedInterop?.OnKey(e.code, true);
+    }, options);
+
+    window.addEventListener('keyup', (e: KeyboardEvent) => {
+        cachedInterop?.OnKey(e.code, false);
     }, options);
 
     const dragPosition = (event: DragEvent) => {
