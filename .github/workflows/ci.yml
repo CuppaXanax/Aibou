@@ -1,47 +1,21 @@
-name: Aibou CI (Linux)
+name: Aibou CI
 
-# TODO: Restore push/pull_request triggers when flipping this repository public
-# (public repositories get unlimited standard GitHub-hosted runner minutes).
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: ci-linux-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  linux:
-    name: Linux (Vulkan, SDL3, Unit Tests, ARM64 Publish)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout (SHA-256)
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          git init --object-format=sha256
-          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
-          git fetch --depth 1 origin "${{ github.ref }}"
-          git checkout FETCH_HEAD
-
-      - name: Install Vulkan (Mesa Lavapipe), Validation Layers & Native Jolt Toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y mesa-vulkan-drivers vulkan-validationlayers vulkan-tools libvulkan1 cmake ninja-build g++ g++-aarch64-linux-gnu
-          sudo apt-get install -y libsdl3-0 || true
-          vulkaninfo --summary || true
-
-      - name: Setup .NET 11
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 11.0.x
-
-      - name: Install .NET WebAssembly workload (wasm-tools)
-        run: dotnet workload install wasm-tools
-
-      - name: Verify analyzer baseline against all source findings
-        shell: pwsh
-        run: ./scripts/verify-analyzer-policy.ps1
-
-      - name: Run Linux CI stages
-        shell: pwsh
-        run: ./build.ps1 linux-build linux-test linux-rehearse linux-publish
+  ci:
+    uses: ./.github/workflows/build-and-pack.yml
+    with:
+      package_version: 0.1.0-preview.0-ci.${{ github.run_number }}
+      publish_nuget: false

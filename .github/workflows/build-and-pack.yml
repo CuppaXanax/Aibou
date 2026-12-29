@@ -1,0 +1,291 @@
+name: Build, Test, Pack & Publish
+
+on:
+  workflow_call:
+    inputs:
+      package_version:
+        description: NuGet package version (e.g. 0.1.0-preview.1)
+        required: false
+        type: string
+        default: '0.1.0-preview.0'
+      publish_nuget:
+        description: Push packed NuGet packages to NuGet.org via OIDC Trusted Publishing
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  jolt-native-linux-x64:
+    name: Jolt Native (linux-x64 / Steam Linux Runtime 3.0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: artifacts/jolt-native/linux-x64
+          key: aibou-jolt-sniper-linux-x64-${{ hashFiles('src/plugins/Aibou.Plugin.Jolt/native/**', 'scripts/build-aibou-jolt.ps1') }}
+
+      - name: Build libaibou_jolt.so in Sniper
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          out_dir="$GITHUB_WORKSPACE/artifacts/jolt-native/linux-x64"
+          mkdir -p "$out_dir"
+          cmake -S src/plugins/Aibou.Plugin.Jolt/native -B "$out_dir/cmake" \
+            -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          cmake --build "$out_dir/cmake" --target aibou_jolt --parallel "$(nproc)"
+          cp "$out_dir/cmake/libaibou_jolt.so" "$out_dir/libaibou_jolt.so"
+          rm -rf "$out_dir/cmake"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aibou-jolt-linux-x64
+          path: artifacts/jolt-native/linux-x64/libaibou_jolt.so
+          if-no-files-found: error
+
+  jolt-native:
+    name: Jolt Native (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-arm64
+            os: ubuntu-22.04
+          - target: browser-wasm
+            os: ubuntu-latest
+          - target: win-x64
+            os: windows-latest
+          - target: win-arm64
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: artifacts/jolt-native/${{ matrix.target }}
+          key: aibou-jolt-${{ matrix.target }}-${{ matrix.os }}-${{ hashFiles('src/plugins/Aibou.Plugin.Jolt/native/**', 'scripts/build-aibou-jolt.ps1') }}
+
+      - name: Install Linux C++ toolchain
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++ g++-aarch64-linux-gnu
+
+      - name: Setup .NET 11 & wasm-tools
+        if: steps.cache.outputs.cache-hit != 'true' && matrix.target == 'browser-wasm'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Install wasm-tools workload
+        if: steps.cache.outputs.cache-hit != 'true' && matrix.target == 'browser-wasm'
+        run: dotnet workload install wasm-tools
+
+      - name: Install Ninja on Windows
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Build aibou_jolt (${{ matrix.target }})
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $outDir = Join-Path $env:GITHUB_WORKSPACE "artifacts/jolt-native/${{ matrix.target }}"
+          ./scripts/build-aibou-jolt.ps1 -Target ${{ matrix.target }} -OutputPath $outDir
+          $cmakeDir = Join-Path $outDir "cmake"
+          if (Test-Path $cmakeDir) { Remove-Item $cmakeDir -Recurse -Force }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aibou-jolt-${{ matrix.target }}
+          path: |
+            artifacts/jolt-native/${{ matrix.target }}/*.dll
+            artifacts/jolt-native/${{ matrix.target }}/*.so
+            artifacts/jolt-native/${{ matrix.target }}/*.a
+          if-no-files-found: error
+
+  build-test-pack:
+    name: Build, Test & Pack All NuGet Packages
+    needs: [jolt-native-linux-x64, jolt-native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Linux Vulkan (Lavapipe), SDL3 & Native Build Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers vulkan-validationlayers vulkan-tools libvulkan1 cmake ninja-build g++
+          sudo apt-get install -y libsdl3-0 || true
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Install .NET WebAssembly workload (wasm-tools)
+        run: dotnet workload install wasm-tools
+
+      - name: Download 5-target Jolt native binaries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: aibou-jolt-*
+          path: artifacts/jolt-native
+
+      - name: Organize prebuilt Jolt layout
+        shell: pwsh
+        run: |
+          foreach ($rid in @('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64', 'browser-wasm')) {
+            $src = Join-Path "artifacts/jolt-native" "aibou-jolt-$rid"
+            $dst = Join-Path "artifacts/jolt-native" $rid
+            if (Test-Path $src) { Move-Item $src $dst -Force }
+          }
+          Get-ChildItem artifacts/jolt-native -Recurse -File | Select-Object FullName, Length
+
+      - name: Restore & Build Aibou.slnx (Release)
+        run: dotnet build Aibou.slnx -c Release --nologo -v:minimal
+
+      - name: Run Unit & Game Tests
+        run: |
+          dotnet test tests/Aibou.UnitTests/Aibou.UnitTests.csproj -c Release --no-build --nologo -v:minimal
+          dotnet test tests/Aibou.GameApplication.Tests/Aibou.GameApplication.Tests.csproj -c Release --no-build --nologo -v:minimal
+          dotnet test demos/Aibou.PocketDesk/test/Aibou.PocketDesk.UnitTests/Aibou.PocketDesk.UnitTests.csproj -c Release --no-build --nologo -v:minimal
+          dotnet test demos/Aibou.PocketDesk/test/Aibou.PocketDesk.GameTests/Aibou.PocketDesk.GameTests.csproj -c Release --no-build --nologo -v:minimal
+
+      - name: Pack all engine, plugin, SDK, tool, and template NuGet packages
+        env:
+          RAW_VERSION: ${{ inputs.package_version }}
+        run: |
+          PKG_VERSION="${RAW_VERSION#v}"
+          echo "Packing Aibou NuGet packages at version: $PKG_VERSION"
+          dotnet restore templates/Aibou.Templates.csproj
+          dotnet msbuild tools/Aibou.Packages.proj -t:PackAll \
+            -p:Configuration=Release \
+            -p:Version="$PKG_VERSION" \
+            -p:AibouJoltPrebuiltRoot="$GITHUB_WORKSPACE/artifacts/jolt-native"
+
+      - name: Verify Aibou.Plugin.Jolt.nupkg contains all 5 native targets
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $pkg = Get-ChildItem artifacts/packages/Aibou.Plugin.Jolt.*.nupkg | Select-Object -First 1
+          if (-not $pkg) { throw "Aibou.Plugin.Jolt.nupkg was not produced." }
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
+          try {
+            $entries = $zip.Entries | ForEach-Object { $_.FullName }
+            $required = @(
+              'runtimes/win-x64/native/aibou_jolt.dll',
+              'runtimes/win-arm64/native/aibou_jolt.dll',
+              'runtimes/linux-x64/native/libaibou_jolt.so',
+              'runtimes/linux-arm64/native/libaibou_jolt.so',
+              'buildTransitive/Aibou.Plugin.Jolt.targets',
+              'buildTransitive/native/browser-wasm/aibou_jolt.a',
+              'buildTransitive/native/browser-wasm/libJolt.a'
+            )
+            foreach ($req in $required) {
+              if ($entries -notcontains $req) { throw "Missing '$req' in $($pkg.Name)" }
+            }
+            Write-Host "Verified all 5 native targets in $($pkg.Name)"
+          } finally {
+            $zip.Dispose()
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aibou-nuget-feed
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+
+  verify-template:
+    name: Verify dotnet new aibou-jam (Linux + Windows + WebGPU + TDD)
+    needs: [build-test-pack]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Install .NET WebAssembly workload (wasm-tools)
+        run: dotnet workload install wasm-tools
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aibou-nuget-feed
+          path: feed
+
+      - name: Instantiate & verify dotnet new aibou-jam against packed NuGet feed
+        shell: bash
+        run: |
+          set -euo pipefail
+          FEED_DIR="$(pwd)/feed"
+          WORK_DIR="$(mktemp -d)"
+          dotnet new install "$FEED_DIR"/Aibou.Templates.*.nupkg
+          dotnet new aibou-jam -n SmokeGame -o "$WORK_DIR/SmokeGame"
+          cat > "$WORK_DIR/SmokeGame/nuget.config" <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <add key="local-aibou" value="$FEED_DIR" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+          </configuration>
+          EOF
+          cd "$WORK_DIR/SmokeGame"
+          dotnet test SmokeGame.slnx -c Release --nologo -v:minimal
+          dotnet build src/SmokeGame.Linux/SmokeGame.Linux.csproj -c Release --nologo -v:minimal
+          dotnet build src/SmokeGame.Windows/SmokeGame.Windows.csproj -c Release --nologo -v:minimal
+          dotnet build src/SmokeGame.Web/SmokeGame.Web.csproj -c Release --nologo -v:minimal
+
+  publish-nuget:
+    name: Publish to NuGet.org (OIDC)
+    needs: [build-test-pack, verify-template]
+    if: inputs.publish_nuget == true
+    runs-on: ubuntu-latest
+    environment: nuget
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aibou-nuget-feed
+          path: feed
+
+      - name: Authenticate to NuGet.org via OIDC Trusted Publishing
+        id: nuget_login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Push packages to NuGet.org
+        env:
+          NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "feed/*.nupkg" \
+            --source https://api.nuget.org/v3/index.json \
+            --api-key "$NUGET_API_KEY" \
+            --skip-duplicate

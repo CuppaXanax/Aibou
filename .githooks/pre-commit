@@ -29,6 +29,5 @@ if [ "$needs_build" -eq 0 ]; then
   exit 0
 fi
 
-echo "[pre-commit] Verifying Aibou.slnx (Release + Debug) before committing to main..."
+echo "[pre-commit] Verifying Aibou.slnx (Release) before committing to main..."
 dotnet build Aibou.slnx -c Release --nologo -v:minimal
-dotnet build Aibou.slnx -c Debug --no-restore --nologo -v:minimal

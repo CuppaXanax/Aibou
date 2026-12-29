@@ -1,0 +1,26 @@
+name: Release to NuGet.org
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Package version to publish (e.g. 0.1.0-preview.1)
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  release:
+    uses: ./.github/workflows/build-and-pack.yml
+    with:
+      package_version: ${{ inputs.version || github.ref_name }}
+      publish_nuget: true

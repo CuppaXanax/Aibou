@@ -11,9 +11,14 @@
   </ItemGroup>
   <Target Name="PackAll">
     <MakeDir Directories="$(PackageOutputPath)" />
+    <PropertyGroup>
+      <_PackProperties>Configuration=$(Configuration);PackageOutputPath=$(PackageOutputPath)</_PackProperties>
+      <_PackProperties Condition="'$(Version)' != ''">$(_PackProperties);Version=$(Version)</_PackProperties>
+      <_PackProperties Condition="'$(AibouJoltPrebuiltRoot)' != ''">$(_PackProperties);AibouJoltPrebuiltRoot=$(AibouJoltPrebuiltRoot)</_PackProperties>
+    </PropertyGroup>
     <MSBuild Projects="@(PackageProject)"
              Targets="Pack"
-             Properties="Configuration=$(Configuration);PackageOutputPath=$(PackageOutputPath)"
+             Properties="$(_PackProperties)"
              BuildInParallel="false" />
   </Target>
 </Project>
