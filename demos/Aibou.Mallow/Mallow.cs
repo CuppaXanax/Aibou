@@ -143,43 +143,60 @@ internal static partial class Mallow
         return Length(p - a - v * Saturate(Dot(p - a, v) / Max(.0001f, Dot(v, v))));
     }
 
-    static Float3 Chain(Float3 color, Float2 p, Float2 a, Float2 b, Float2 c, Float3 accent)
+    // First-order distance to an ellipse keeps the projected wire thickness uniform.
+    static float Hoop(Float2 p, Float2 radii)
     {
-        float line = Min(Link(p, a, b), Link(p, b, c));
-        float joint = Min(Length(p - a), Length(p - b));
-        float handle = Length(p - c);
-        Float3 dark = new Float3(.11f, .07f, .24f);
-        Float3 layer = Lerp(color, dark, Ink(line - .018f));
-        layer = Lerp(layer, accent, Ink(line - .008f));
-        layer = Lerp(layer, dark, Ink(joint - .045f));
-        layer = Lerp(layer, accent, Ink(joint - .031f));
-        layer = Lerp(layer, dark, Ink(Abs(handle - .111f) - .022f));
-        layer = Lerp(layer, accent, Ink(Abs(handle - .111f) - .012f));
-        return Lerp(layer, accent, Ink(handle - .033f));
+        Float2 u = p / radii;
+        return Abs(Length(u) - 1f) * Length(u) / Max(.001f, Length(u / radii)) + Max(0f, .3f - Length(u));
+    }
+
+    static float Cuff(Float2 p, Float2 axis)
+    {
+        Float2 v = axis / Max(.001f, Length(axis));
+        return Hoop(new Float2(Dot(p, v), p.x * v.y - p.y * v.x), new Float2(.081f, .235f));
+    }
+
+    static float Octagon(Float2 p, Float2 size, Float2 bevel)
+    {
+        Float2 q = Abs(p) - size;
+        return Abs(Max(Max(q.x, q.y), Dot(q + bevel * .5f, new Float2(bevel.y, bevel.x)) / Length(bevel)));
+    }
+
+    static Float3 Wire(Float3 color, float distance, Float3 tint)
+    {
+        Float3 edge = Lerp(color, tint * .22f, .8f * Ink(distance - .014f));
+        return Lerp(edge, tint, Ink(distance - .0085f));
+    }
+
+    static float SideControls(Float2 p, Float2 root, Float2 elbow, Float2 hand, float side)
+    {
+        Float2 wrist = Lerp(hand, elbow, .14f);
+        float arm = Min(Cuff(p - wrist, hand - elbow), Cuff(p - elbow, hand - root));
+        Float2 foot = Project(new Float3(side * (.292f + .13f * C.Rig.w), -2.47f + .09f * C.Rig.w, .04f));
+        Float2 local = p - foot;
+        local.x += side * local.y * .42f;
+        return Min(arm, Octagon(local, new Float2(.261f, .114f), new Float2(.079f, .043f)));
     }
 
     static Float3 Controls(Float3 color, Float2 p)
     {
-        Float3 cyan = new Float3(.23f, .92f, 1f);
-        Float3 coral = new Float3(1f, .48f, .26f);
-        Float3 gold = new Float3(1f, .85f, .29f);
-        Float2 neck = Project(new Float3(0f, -.92f, 0f));
-        Float2 hip = Project(new Float3(0f, -1.63f, 0f));
-        Float2 ls = Project(C.LeftRoot.xyz);
-        Float2 rs = Project(C.RightRoot.xyz);
-        float spine = Min(Link(p, neck, hip), Link(p, ls, rs));
-        Float3 overlay = Lerp(color, new Float3(.12f, .09f, .2f), Ink(spine - .018f));
-        overlay = Lerp(overlay, gold, Ink(spine - .009f));
-        overlay = Chain(overlay, p, hip, Project(new Float3(-.292f, -1.62f, 0f)), Project(new Float3(-.292f, -2.315f, .04f)), cyan);
-        overlay = Chain(overlay, p, hip, Project(new Float3(.292f, -1.62f, 0f)), Project(new Float3(.292f, -2.315f, .04f)), coral);
-        overlay = Chain(overlay, p, ls, Project(C.LeftElbow.xyz), Project(C.LeftHand.xyz), cyan);
-        overlay = Chain(overlay, p, rs, Project(C.RightElbow.xyz), Project(C.RightHand.xyz), coral);
-        float center = Length((p - hip) * new Float2(.55f, 1f));
-        overlay = Lerp(overlay, new Float3(.12f, .09f, .2f), Ink(Abs(center - .11f) - .019f));
-        overlay = Lerp(overlay, gold, Ink(Abs(center - .11f) - .009f));
+        Float3 gold = new Float3(1f, .84f, .11f);
+        Float2 floorPos = p + new Float2(0f, 2.79f);
+        float stage = Octagon(floorPos, new Float2(1.08f, .31f), new Float2(.36f, .16f));
+        Float2 tip = new Float2(0f, -.246f);
+        float arrow = Min(Link(floorPos, tip, new Float2(0f, -.08f)), Link(new Float2(Abs(floorPos.x), floorPos.y), tip, new Float2(.105f, -.175f)));
+        float halo = Hoop(p - Project(new Float3(0f, .89f, 0f)), new Float2(.46f, .074f));
+        float neck = Hoop(p - Project(new Float3(0f, -.79f, 0f)), new Float2(.4f, .087f));
+        float waist = Hoop(p - Project(new Float3(0f, -1.31f, 0f)), new Float2(.547f, .113f));
+        float hips = Octagon(p - Project(new Float3(0f, -1.64f, 0f)), new Float2(.61f, .127f), new Float2(.192f, .088f));
+        Float3 overlay = Wire(color, Min(Min(stage, arrow), Min(halo, Min(neck, waist))), gold);
+        overlay = Wire(overlay, hips, new Float3(1f, .48f, .065f));
+        float left = SideControls(p, Project(C.LeftRoot.xyz), Project(C.LeftElbow.xyz), Project(C.LeftHand.xyz), -1f);
+        float right = SideControls(p, Project(C.RightRoot.xyz), Project(C.RightElbow.xyz), Project(C.RightHand.xyz), 1f);
+        overlay = Wire(overlay, left, new Float3(1f, .13f, .25f));
+        overlay = Wire(overlay, right, new Float3(.13f, .47f, 1f));
         return Lerp(color, overlay, C.Rig.y);
     }
-
 
     internal static float Trace(Float3 origin)
     {

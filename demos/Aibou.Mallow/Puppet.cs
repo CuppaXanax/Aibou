@@ -10,8 +10,13 @@ internal static class Puppet
 {
     internal const int HeadFrames = 197;
     internal const int Frames = HeadFrames + 225;
-    internal static readonly Vector3 Left = new(-.36f, -.92f, 0);
-    internal static readonly Vector3 Right = new(.36f, -.92f, 0);
+    readonly record struct ArmRig(float ShoulderX, float BoneLength)
+    {
+        public Vector3 Root => new(ShoulderX, -.92f, 0);
+    }
+
+    static readonly ArmRig Left = new(-.36f, .435f);
+    static readonly ArmRig Right = new(.36f, .435f);
 
     static float Ramp(float x)
     {
@@ -19,9 +24,10 @@ internal static class Puppet
         return x * x * (3 - 2 * x);
     }
 
-    static void Arm(Vector3 root, Vector3 goal, out Float4 elbow, out Float4 hand)
+    static void Arm(ArmRig rig, Vector3 goal, out Float4 elbow, out Float4 hand)
     {
-        Vector3 bone = new(CopySign(.435f, root.X), 0f, 0f);
+        Vector3 root = rig.Root;
+        Vector3 bone = new(CopySign(rig.BoneLength, root.X), 0f, 0f);
         Vector3 pole = root + new Vector3(Sign(root.X), -.62f, -.35f);
         TwoBoneIKSolver.Solve(root, root + bone, root + 2 * bone, goal, pole, 1f, out var shoulderRotation, out var elbowRotation);
         Vector3 upper = Vector3.Transform(bone, shoulderRotation);
@@ -68,12 +74,12 @@ internal static class Puppet
         {
             float y = (mouseY * pose.Lens.x + pose.Lens.z - pose.Motion.x + .26f) / pose.Motion.y;
             float x = mouseX * pose.Lens.x * Sqrt(pose.Motion.y) / Cos(pose.Motion.z);
-            Vector3 offset = new Vector3(Math.Clamp(x, .48f, 1.45f), Math.Clamp(y, -1.85f, .18f), 0) - Right;
+            Vector3 offset = new Vector3(Math.Clamp(x, .48f, 1.45f), Math.Clamp(y, -1.85f, .18f), 0) - Right.Root;
             // Respect the tube thickness when folding the arm back on itself.
-            right = Right + Vector3.Normalize(offset) * Max(.69f, offset.Length());
+            right = Right.Root + Vector3.Normalize(offset) * Max(.69f, offset.Length());
         }
-        pose.LeftRoot = new(Left.X, Left.Y, Left.Z, 0);
-        pose.RightRoot = new(Right.X, Right.Y, Right.Z, 0);
+        pose.LeftRoot = new(Left.Root.X, Left.Root.Y, Left.Root.Z, 0);
+        pose.RightRoot = new(Right.Root.X, Right.Root.Y, Right.Root.Z, 0);
         Arm(Left, left, out pose.LeftElbow, out pose.LeftHand);
         Arm(Right, right, out pose.RightElbow, out pose.RightHand);
     }

@@ -12,7 +12,7 @@ The head builds first. After the clay reveal Mallow grows a body, waves and jump
 | --- | --- |
 | **B** | Switch between the original head and full body. Hiding the body also hides the rig. |
 | **R** | Toggle the rig overlay in full-body mode. |
-| **Left drag** with rig visible | Guide the orange hand on the right side of the screen. The target stays within the arm's reach. |
+| **Left drag** with rig visible | Guide the blue wrist control on the right side of the screen. The target stays within the arm's reach. |
 | **Left click** with rig hidden | Bounce Mallow by hitting his surface. |
 | **Move pointer** | Turn Mallow to see how the light catches the fingerprints. |
 | **Space** | Replay the reveal and wave from the beginning. |
