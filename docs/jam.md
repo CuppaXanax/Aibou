@@ -1,8 +1,6 @@
 # Make and publish a game
 
-Aibou games are ordinary .NET projects. The template, engine packages, MSBuild
-SDK, cooker and `aibou` tool are installed from NuGet; a game does not need an
-Aibou checkout, Node.js or PowerShell.
+Aibou games are ordinary .NET projects. This guide uses a local NuGet feed built from an Aibou checkout. Once the packages are installed, your game can live anywhere.
 
 ## Install and generate
 
@@ -19,19 +17,21 @@ user/machine sources:
 dotnet msbuild tools\Aibou.Packages.proj -t:PackAll
 ```
 
-This writes packages to `artifacts\packages`. A generated project has no
-repository-specific NuGet configuration. To use the workspace packages from an
-external game folder, add the source to that game's config:
+This writes packages to `artifacts\packages`. From the repository root, install
+the newest local template package and register the feed for projects outside
+the checkout. The feed registration persists in your user NuGet configuration.
+Skip the last command if you already registered it.
 
-```text
-dotnet nuget add source "C:\path\to\aibou\artifacts\packages" --name AibouWorkspace
+```powershell
+$feed = (Resolve-Path artifacts\packages).Path
+$template = Get-ChildItem $feed -Filter 'Aibou.Templates.*.nupkg' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+dotnet new install $template.FullName
+dotnet nuget add source $feed --name AibouWorkspace
 ```
 
-To consume released packages instead, no local source is required. Install the
-template package and create a game anywhere:
+Create a game anywhere:
 
 ```text
-dotnet new install Aibou.Templates
 dotnet new aibou-jam -n Moonlight -o C:\Games\Moonlight
 cd C:\Games\Moonlight
 dotnet tool restore
