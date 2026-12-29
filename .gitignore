@@ -9,8 +9,11 @@ node_modules/
 *.cache
 .vs/
 
-# Downloaded third-party sample assets & frame dumps
-/assets/
+# Downloaded third-party sample assets & frame dumps (first-party procedural fleet GLBs are tracked)
+/assets/*
+!/assets/fleet/
+/assets/fleet/*
+!/assets/fleet/*.glb
 *.ppm
 
 # Benchmark & code coverage outputs
