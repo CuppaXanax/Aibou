@@ -72,6 +72,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\samples\Aibou.Samples.VectorAnimation\GoldenPath.svg" Link="Fixtures\GoldenPath.svg" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\templates\Jam\Content\Player.aiboumat" Link="Fixtures\Jam\Player.aiboumat" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\templates\Jam\Content\Player.aiboumat" Link="Fixtures\JamStarter\Player.aiboumat" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

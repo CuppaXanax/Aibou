@@ -25,14 +25,11 @@ jobs:
           dotnet-version: 11.0.x
       - run: dotnet tool restore
       - name: Publish and verify win-x64
-        shell: pwsh
-        run: |
-          $project = (Get-ChildItem Windows -Filter *.csproj | Select-Object -First 1).FullName
-          dotnet tool run aibou -- publish --project $project --rid win-x64
+        run: dotnet tool run aibou -- publish --project src/JamStarter.Windows/JamStarter.Windows.csproj --rid win-x64
       - uses: actions/upload-artifact@v4
         with:
           name: published-win-x64
-          path: Windows/artifacts/publish/win-x64/*.zip
+          path: src/JamStarter.Windows/artifacts/publish/win-x64/*.zip
           if-no-files-found: error
 
   linux:
@@ -46,11 +43,11 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - run: dotnet tool restore
-      - run: dotnet tool run aibou -- publish --project Linux/Linux.csproj --rid linux-x64
+      - run: dotnet tool run aibou -- publish --project src/JamStarter.Linux/JamStarter.Linux.csproj --rid linux-x64
       - uses: actions/upload-artifact@v4
         with:
           name: published-linux-x64
-          path: Linux/artifacts/publish/linux-x64/*.zip
+          path: src/JamStarter.Linux/artifacts/publish/linux-x64/*.zip
           if-no-files-found: error
 
   web:
@@ -70,11 +67,11 @@ jobs:
       - name: Publish and browser-verify
         env:
           AIBOU_BROWSER: chrome
-        run: dotnet tool run aibou -- publish --project Web/Web.csproj --rid browser-wasm
+        run: dotnet tool run aibou -- publish --project src/JamStarter.Web/JamStarter.Web.csproj --rid browser-wasm
       - uses: actions/upload-artifact@v4
         with:
           name: published-browser-wasm
-          path: Web/artifacts/publish/browser-wasm/*.zip
+          path: src/JamStarter.Web/artifacts/publish/browser-wasm/*.zip
           if-no-files-found: error
 
   github-release:
@@ -157,6 +154,5 @@ jobs:
         run: |
           test -n "$STEAM_USERNAME" || (echo "Set STEAM_USERNAME secret." && exit 1)
           test -n "$STEAM_CONFIG_VDF_B64" || (echo "Set a password-free cached STEAM_CONFIG_VDF_B64 secret after completing Steam Guard once." && exit 1)
-          win_project="$(find Windows -maxdepth 1 -name '*.csproj' -print -quit)"
-          dotnet tool run aibou -- deploy steam --project "$win_project" --rid win-x64 --app-id "$STEAM_APP_ID" --depot-id "$STEAM_WIN_DEPOT_ID" --steam-user "$STEAM_USERNAME"
-          dotnet tool run aibou -- deploy steam --project Linux/Linux.csproj --rid linux-x64 --app-id "$STEAM_APP_ID" --depot-id "$STEAM_LINUX_DEPOT_ID" --steam-user "$STEAM_USERNAME"
+          dotnet tool run aibou -- deploy steam --project src/JamStarter.Windows/JamStarter.Windows.csproj --rid win-x64 --app-id "$STEAM_APP_ID" --depot-id "$STEAM_WIN_DEPOT_ID" --steam-user "$STEAM_USERNAME"
+          dotnet tool run aibou -- deploy steam --project src/JamStarter.Linux/JamStarter.Linux.csproj --rid linux-x64 --app-id "$STEAM_APP_ID" --depot-id "$STEAM_LINUX_DEPOT_ID" --steam-user "$STEAM_USERNAME"

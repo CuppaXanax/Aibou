@@ -1,5 +1,5 @@
 using Aibou.GameApplication;
-using Jam;
+using JamStarter;
 
 var builder = GameApplicationBuilder.Create(args)
     .AddConfigurationLayer(GameApplicationConfigLayer.Engine, options => options.Name = "Engine default")

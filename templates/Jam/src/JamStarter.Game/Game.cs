@@ -4,12 +4,16 @@ using Aibou.Content.Assets;
 using Aibou.Core.Math;
 using Aibou.Rendering.Passes;
 
-namespace Jam;
+namespace JamStarter;
 
 public sealed class Game
 {
     public const string Title = "JamStarter";
     public static readonly Color4 CornflowerBlue = new(100f / 255, 149f / 255, 237f / 255);
+
+    public Vector2 Position => _position;
+    public float StarPosition => _star;
+    public int Score => _score;
 
     private AssetHandle<AibouMaterial> _paint;
     private Vector2 _position;

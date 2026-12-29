@@ -25,7 +25,7 @@ public sealed class JamShaderCoverageE2ETests
     [Fact]
     public void JamTemplateOptionsAndContent_CookEveryShaderRequestedByWarpCapture()
     {
-        string materialPath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Jam", "Player.aiboumat");
+        string materialPath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "JamStarter", "Player.aiboumat");
         MaterialAssetDto materialDto = JsonSerializer.Deserialize(
             File.ReadAllText(materialPath),
             MaterialJsonContext.Default.MaterialAssetDto)!;

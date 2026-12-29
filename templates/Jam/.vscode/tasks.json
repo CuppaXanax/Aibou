@@ -5,7 +5,7 @@
       "label": "Aibou: build",
       "type": "process",
       "command": "dotnet",
-      "args": ["build", "${workspaceFolder}\\Windows\\JamStarter.csproj", "-c", "Debug"],
+      "args": ["build", "${workspaceFolder}\\src\\JamStarter.Windows\\JamStarter.Windows.csproj", "-c", "Debug"],
       "problemMatcher": "$msCompile",
       "group": { "kind": "build", "isDefault": true }
     },
@@ -13,7 +13,7 @@
       "label": "Aibou: publish ZIP",
       "type": "process",
       "command": "dotnet",
-      "args": ["tool", "run", "aibou", "--", "publish", "--project", "${workspaceFolder}\\Windows\\JamStarter.csproj", "--rid", "${input:target}"],
+      "args": ["tool", "run", "aibou", "--", "publish", "--project", "${workspaceFolder}\\src\\JamStarter.Windows\\JamStarter.Windows.csproj", "--rid", "${input:target}"],
       "problemMatcher": "$msCompile",
       "dependsOn": "Aibou: restore tools"
     },
@@ -21,7 +21,7 @@
       "label": "Aibou: deploy to itch.io",
       "type": "process",
       "command": "dotnet",
-      "args": ["tool", "run", "aibou", "--", "deploy", "itch", "--project", "${workspaceFolder}\\Windows\\JamStarter.csproj", "--rid", "${input:target}", "--itch", "${input:itch}"],
+      "args": ["tool", "run", "aibou", "--", "deploy", "itch", "--project", "${workspaceFolder}\\src\\JamStarter.Windows\\JamStarter.Windows.csproj", "--rid", "${input:target}", "--itch", "${input:itch}"],
       "problemMatcher": "$msCompile",
       "dependsOn": "Aibou: restore tools"
     },

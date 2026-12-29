@@ -134,16 +134,16 @@ async function boot() {
     runtime.setModuleImports('aibouAudio', audio);
     const platform = await import('./_content/Aibou.Platform.Web/aibou-platform.js');
     runtime.setModuleImports('aibouPlatform', platform);
-    const { Jam } = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
+    const { JamStarter } = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
     if (new URLSearchParams(location.search).has('aibou-thread-smoke')) {
-        const threadProbe = await Jam.Program.WorkerThreadProbe();
+        const threadProbe = await JamStarter.Program.WorkerThreadProbe();
         const [mainThreadId, workerThreadId] = threadProbe.split(':').map(Number);
         document.documentElement.dataset.aibouThreadSmokeProbe = threadProbe;
         document.documentElement.dataset.aibouThreadSmokePassed = String(mainThreadId !== workerThreadId);
         if (document.documentElement.dataset.aibouThreadSmokePassed !== 'true')
             throw new Error(`Task.Run did not execute on a separate managed worker thread (${threadProbe}).`);
     }
-    const packaged = await Jam.Program.IsPackaged();
+    const packaged = await JamStarter.Program.IsPackaged();
     const materialPath = './Content/Player.aiboumat';
     const finishAssetProgress = startProgress('Loading game assets…', 'Preparing content and materials', 80);
     const [manifest, looseMaterial] = await Promise.all([
@@ -157,15 +157,15 @@ async function boot() {
         await platform.pruneContentCache(bundles);
     }
     performance.mark('aibou.assets');
-    await Jam.Program.PrepareContent(manifest);
+    await JamStarter.Program.PrepareContent(manifest);
     setProgress(88, 'Preparing WebGPU rendering pipelines');
-    await gpu.warmupPipelines(() => Jam.Program.Initialize(canvas.width, canvas.height));
-    await Jam.Program.LoadContent(looseMaterial);
+    await gpu.warmupPipelines(() => JamStarter.Program.Initialize(canvas.width, canvas.height));
+    await JamStarter.Program.LoadContent(looseMaterial);
     finishAssetProgress();
-    if (Jam.Program.ReloadMaterial) {
+    if (JamStarter.Program.ReloadMaterial) {
         window.addEventListener('focus', async () => {
             try {
-                await Jam.Program.ReloadMaterial(await loadBytes(materialPath, 'no-store'));
+                await JamStarter.Program.ReloadMaterial(await loadBytes(materialPath, 'no-store'));
             } catch (error) {
                 console.warn('Keeping the last good material.', error);
             }
@@ -190,7 +190,7 @@ async function boot() {
                  Number(keys.has('KeyA') || keys.has('ArrowLeft')) +
                  (Math.abs(axis) > 0.15 ? axis : 0));
             const pressed = keys.has('Space') || pointers.size > 0 || !!pad?.buttons[0]?.pressed;
-            await Jam.Program.Frame(delta, move, pressed, canvas.width, canvas.height);
+            await JamStarter.Program.Frame(delta, move, pressed, canvas.width, canvas.height);
             if (firstInput && pressed) {
                 performance.mark('aibou.input-frame');
                 firstInput = false;

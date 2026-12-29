@@ -5,7 +5,7 @@ using Aibou.Platform;
 using Aibou.Rendering;
 using Aibou.Rendering.Passes;
 
-namespace Jam;
+namespace JamStarter;
 
 public sealed class GameLoop(Game game, IAibouServiceProvider services) : IFrameMiddleware
 {

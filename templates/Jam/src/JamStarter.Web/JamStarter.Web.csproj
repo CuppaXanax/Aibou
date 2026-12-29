@@ -6,10 +6,10 @@
     <WasmMainJSPath>wwwroot\main.js</WasmMainJSPath>
     <WasmEnableThreads Condition="'$(WasmEnableThreads)' == '' and ('$(Configuration)' == 'Debug' or '$(AibouThreadSmoke)' == 'true')">true</WasmEnableThreads>
     <DefineConstants Condition="'$(AibouThreadSmoke)' == 'true'">$(DefineConstants);AIBOU_THREAD_SMOKE</DefineConstants>
-    <AibouContentRoot>..\Content</AibouContentRoot>
+    <AibouContentRoot>..\..\Content</AibouContentRoot>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\*.cs;..\Shared\**\*.cs" />
+    <ProjectReference Include="..\JamStarter.Game\JamStarter.Game.csproj" />
     <PackageReference Include="Aibou.Rendering" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.UI" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.RHI.WebGpu" Version="AIBOU_ENGINE_VERSION" />

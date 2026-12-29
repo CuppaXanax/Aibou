@@ -5,13 +5,15 @@ in plain language, keep edits focused, and never invent APIs or Unity workflows.
 
 ## Where things live
 
-- `Game.cs` owns game state, content loading, updates, and drawing.
-- `GameLoop.cs` connects input, fixed-step updates, and rendering.
+- `src/<Game>.Game/Game.cs` owns game state, content loading, updates, and drawing.
+- `src/<Game>.Game/GameLoop.cs` connects input, fixed-step updates, and rendering.
 - `Content/` is the drop-in asset folder. Keep subfolders and use forward slashes
   in runtime asset paths. PNG images, GLB models, PCM16 WAV audio, `.aiboumat`
   materials, and `.aiboulvl.json` levels are supported content inputs.
-- `Windows/`, `Linux/`, and `Web/` are separate platform entrypoints; shared
-  gameplay belongs in the root or `Shared/`, not in a platform host.
+- `src/<Game>.Windows/`, `src/<Game>.Linux/`, and `src/<Game>.Web/` are separate
+  platform entrypoints. Shared gameplay belongs in `<Game>.Game`.
+- `test/<Game>.UnitTests/` contains fast gameplay logic tests, and
+  `test/<Game>.GameTests/` contains deterministic Aibou gameplay scenarios.
 
 ## Aibou patterns
 
@@ -29,8 +31,11 @@ in plain language, keep edits focused, and never invent APIs or Unity workflows.
 
 ## Verify changes
 
-Run `dotnet build Windows/<Game>.csproj -c Debug` after gameplay or desktop
-changes. Use `dotnet tool run aibou -- publish --project <project> --rid
+Use test-driven development: add a focused unit test or Given/When/Then
+`GameScenario`, implement the gameplay change, then run
+`dotnet test <Game>.slnx -c Release` to execute both UnitTests and GameTests.
+Run `dotnet build src/<Game>.Windows/<Game>.Windows.csproj -c Debug` after
+desktop-host changes. Use `dotnet tool run aibou -- publish --project <project> --rid
 <win-x64|linux-x64|browser-wasm>` to create and verify a distributable build.
 The Web publish also runs a browser smoke test. Pushes and pull requests run the
 GitHub Actions preview; after a push, open the `GitHub Pages` deployment URL in

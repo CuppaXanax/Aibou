@@ -1,0 +1,11 @@
+<Project Sdk="Aibou.Sdk/AIBOU_ENGINE_VERSION">
+  <PropertyGroup>
+    <RootNamespace>JamStarter</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aibou.Core" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Content" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Platform" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.Rendering" Version="AIBOU_ENGINE_VERSION" />
+  </ItemGroup>
+</Project>

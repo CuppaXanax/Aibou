@@ -17,6 +17,7 @@
     <PropertyGroup>
       <_TemplateStageRoot>$(IntermediateOutputPath)template-content\</_TemplateStageRoot>
     </PropertyGroup>
+    <RemoveDir Directories="$(_TemplateStageRoot)" />
     <ItemGroup>
       <_TemplateSource Include="@(_TemplateJamFile)" />
     </ItemGroup>
@@ -24,7 +25,7 @@
           DestinationFiles="@(_TemplateSource->'$(_TemplateStageRoot)%(Identity)')"
           SkipUnchangedFiles="false" />
     <ItemGroup>
-      <_TemplateVersionFile Include="$(_TemplateStageRoot)Jam\**\*.csproj;$(_TemplateStageRoot)Jam\.config\dotnet-tools.json" />
+      <_TemplateVersionFile Include="$(_TemplateStageRoot)Jam\src\**\*.csproj;$(_TemplateStageRoot)Jam\test\**\*.csproj;$(_TemplateStageRoot)Jam\.config\dotnet-tools.json" />
     </ItemGroup>
     <WriteLinesToFile File="%(_TemplateVersionFile.Identity)"
                       Lines="$([System.IO.File]::ReadAllText('%(_TemplateVersionFile.Identity)').Replace('AIBOU_ENGINE_VERSION', '$(Version)'))"

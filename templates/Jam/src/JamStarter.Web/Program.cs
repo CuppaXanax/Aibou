@@ -13,7 +13,7 @@ using Aibou.RHI;
 using Aibou.RHI.WebGpu;
 using Aibou.Platform.Web;
 
-namespace Jam;
+namespace JamStarter;
 
 [SupportedOSPlatform("browser")]
 public static partial class Program

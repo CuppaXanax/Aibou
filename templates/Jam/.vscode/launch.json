@@ -6,7 +6,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Aibou: build",
-      "program": "${workspaceFolder}\\Windows\\bin\\Debug\\net11.0\\JamStarter.dll",
+      "program": "${workspaceFolder}\\src\\JamStarter.Windows\\bin\\Debug\\net11.0\\JamStarter.dll",
       "cwd": "${workspaceFolder}"
     }
   ]

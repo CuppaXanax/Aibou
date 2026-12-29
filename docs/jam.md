@@ -36,8 +36,9 @@ dotnet new aibou-jam -n Moonlight -o C:\Games\Moonlight
 cd C:\Games\Moonlight
 dotnet tool restore
 dotnet restore
-dotnet build Windows\Moonlight.csproj -c Debug
-dotnet run --project Windows\Moonlight.csproj -c Debug
+dotnet test Moonlight.slnx -c Release
+dotnet build src\Moonlight.Windows\Moonlight.Windows.csproj -c Debug
+dotnet run --project src\Moonlight.Windows\Moonlight.Windows.csproj -c Debug
 ```
 
 With the local feed, install the template `.nupkg` from `artifacts\packages` directly:
@@ -53,18 +54,23 @@ above when using workspace packages.
 
 ## Edit and run
 
-Start in `Game.cs`. `LoadContentAsync` loads the player material once, `Update`
-advances gameplay at a fixed step, and `Draw` renders the stage and score.
-`GameLoop.cs` keeps jump presses across frames without a simulation step.
-Windows, Linux and Web hosts are separate projects, with shared gameplay code
-and content at the game root.
+Start in `src\Moonlight.Game\Game.cs`. `LoadContentAsync` loads the player
+material once, `Update` advances gameplay at a fixed step, and `Draw` renders
+the stage and score. `GameLoop.cs` keeps jump presses across frames without a
+simulation step. Windows, Linux and Web hosts are separate projects, with
+shared gameplay code in `src\Moonlight.Game/` and content in `Content/`.
+
+Use TDD as gameplay grows: add fast logic coverage under
+`test\Moonlight.UnitTests\`, and deterministic Given/When/Then play scenarios
+under `test\Moonlight.GameTests\`. Run both with
+`dotnet test Moonlight.slnx -c Release`.
 
 Open the generated game folder in VS Code with the C# debugger installed.
 F5 builds the Windows project with `dotnet build` and launches it; the task does
 not invoke a shell script. For a fixed-frame offscreen run:
 
 ```text
-dotnet run --project Windows\Moonlight.csproj -c Debug -- --aibou-run verify --aibou-software
+dotnet run --project src\Moonlight.Windows\Moonlight.Windows.csproj -c Debug -- --aibou-run verify --aibou-software
 ```
 
 The engine consumes reserved `--aibou-*` arguments before game code sees them.
@@ -78,11 +84,11 @@ form is supported.
 For desktop code Hot Reload and Debug content hot reload:
 
 ```text
-dotnet tool run aibou -- watch --project Windows\Moonlight.csproj
+dotnet tool run aibou -- watch --project src\Moonlight.Windows\Moonlight.Windows.csproj
 ```
 
 Ctrl+C stops the desktop watched process. For the browser host, use
-`aibou watch --project Web\Web.csproj --port 8081`. The tool serves on loopback,
+`aibou watch --project src\Moonlight.Web\Moonlight.Web.csproj --port 8081`. The tool serves on loopback,
 rebuilds after game or content changes and reloads the open browser tab. Build
 errors arrive as `build-error` events and appear in an overlay while the last
 successful build keeps serving.
@@ -122,8 +128,8 @@ adding an input rebuilds the package.
 Use the tool for an explicit cook without building the game:
 
 ```text
-dotnet tool run aibou -- cook --project Windows\Moonlight.csproj --configuration Debug
-dotnet tool run aibou -- cook --project Windows\Moonlight.csproj --rid win-x64 --force
+dotnet tool run aibou -- cook --project src\Moonlight.Windows\Moonlight.Windows.csproj --configuration Debug
+dotnet tool run aibou -- cook --project src\Moonlight.Windows\Moonlight.Windows.csproj --rid win-x64 --force
 ```
 
 `aibou cook` invokes the SDK's `AibouCookContent` target and prints its package
@@ -221,11 +227,11 @@ shared dependencies.
 
 ```text
 dotnet tool run aibou -- doctor
-dotnet tool run aibou -- publish --project Windows\Moonlight.csproj --rid win-x64
-dotnet tool run aibou -- publish --project Windows\Moonlight.csproj --rid win-arm64
-dotnet tool run aibou -- publish --project Linux\Linux.csproj --rid linux-x64
-dotnet tool run aibou -- publish --project Linux\Linux.csproj --rid linux-arm64
-dotnet tool run aibou -- publish --project Web\Web.csproj --rid browser-wasm
+dotnet tool run aibou -- publish --project src\Moonlight.Windows\Moonlight.Windows.csproj --rid win-x64
+dotnet tool run aibou -- publish --project src\Moonlight.Windows\Moonlight.Windows.csproj --rid win-arm64
+dotnet tool run aibou -- publish --project src\Moonlight.Linux\Moonlight.Linux.csproj --rid linux-x64
+dotnet tool run aibou -- publish --project src\Moonlight.Linux\Moonlight.Linux.csproj --rid linux-arm64
+dotnet tool run aibou -- publish --project src\Moonlight.Web\Moonlight.Web.csproj --rid browser-wasm
 ```
 
 Native Windows and Linux publishes are self-contained. The tool builds to a
@@ -281,7 +287,7 @@ Release defaults to single-threaded WebAssembly for hosts that embed games
 without isolation. For an isolated deployment, publish and smoke it with:
 
 ```text
-dotnet publish Web\Web.csproj -c Release -p:WasmEnableThreads=true -p:AibouThreadSmoke=true -p:AibouPackagedProject=Web -o artifacts\jam-threaded
+dotnet publish src\Moonlight.Web\Moonlight.Web.csproj -c Release -p:WasmEnableThreads=true -p:AibouThreadSmoke=true -p:AibouPackagedProject=Moonlight.Web -o artifacts\jam-threaded
 dotnet tool run aibou -- browser smoke artifacts\jam-threaded\wwwroot --mode threaded
 dotnet tool run aibou -- serve artifacts\jam-threaded\wwwroot --cross-origin-isolated
 ```
@@ -946,11 +952,11 @@ Projects that never switch profiles cook an identical archive.
 ## Deploy explicitly
 
 ```text
-dotnet tool run aibou -- deploy itch --project Web\Web.csproj --rid browser-wasm --itch studio/moonlight
-dotnet tool run aibou -- deploy itch --project Windows\Moonlight.csproj --rid win-x64 --itch studio/moonlight
-dotnet tool run aibou -- deploy itch --project Linux\Linux.csproj --rid linux-x64 --itch studio/moonlight
-dotnet tool run aibou -- deploy steam --project Windows\Moonlight.csproj --rid win-x64 --app-id 123456 --depot-id 123457 --steam-user studio_build
-dotnet tool run aibou -- deploy steam --project Linux\Linux.csproj --rid linux-x64 --app-id 123456 --depot-id 123458 --steam-user studio_build
+dotnet tool run aibou -- deploy itch --project src\Moonlight.Web\Moonlight.Web.csproj --rid browser-wasm --itch studio/moonlight
+dotnet tool run aibou -- deploy itch --project src\Moonlight.Windows\Moonlight.Windows.csproj --rid win-x64 --itch studio/moonlight
+dotnet tool run aibou -- deploy itch --project src\Moonlight.Linux\Moonlight.Linux.csproj --rid linux-x64 --itch studio/moonlight
+dotnet tool run aibou -- deploy steam --project src\Moonlight.Windows\Moonlight.Windows.csproj --rid win-x64 --app-id 123456 --depot-id 123457 --steam-user studio_build
+dotnet tool run aibou -- deploy steam --project src\Moonlight.Linux\Moonlight.Linux.csproj --rid linux-x64 --app-id 123456 --depot-id 123458 --steam-user studio_build
 ```
 
 Install and authenticate butler or SteamCMD separately. itch channels are

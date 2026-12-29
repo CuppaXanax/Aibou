@@ -5,7 +5,7 @@
     <RootNamespace>Aibou.Samples.GameApplication</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\templates\Jam\*.cs;..\..\templates\Jam\Windows\WindowsGame.cs" />
+    <Compile Include="..\..\templates\Jam\src\JamStarter.Game\*.cs;..\..\templates\Jam\src\JamStarter.Windows\WindowsGame.cs" />
     <Content Include="..\..\templates\Jam\Content\Player.aiboumat" Link="Content\Player.aiboumat" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\..\src\audio\Aibou.Audio.XAudio2\Aibou.Audio.XAudio2.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />

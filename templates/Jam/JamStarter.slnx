@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="src/JamStarter.Game/JamStarter.Game.csproj" />
+  <Project Path="src/JamStarter.Windows/JamStarter.Windows.csproj" />
+  <Project Path="src/JamStarter.Linux/JamStarter.Linux.csproj" />
+  <Project Path="src/JamStarter.Web/JamStarter.Web.csproj" />
+  <Project Path="test/JamStarter.UnitTests/JamStarter.UnitTests.csproj" />
+  <Project Path="test/JamStarter.GameTests/JamStarter.GameTests.csproj" />
+</Solution>

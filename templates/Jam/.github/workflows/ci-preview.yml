@@ -24,11 +24,12 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - run: dotnet tool restore
+      - run: dotnet workload install wasm-tools
+      - name: Run unit and gameplay tests
+        run: dotnet test JamStarter.slnx -c Release
       - name: Build and verify win-x64
         shell: pwsh
-        run: |
-          $project = (Get-ChildItem Windows -Filter *.csproj | Select-Object -First 1).FullName
-          dotnet tool run aibou -- publish --project $project --rid win-x64
+        run: dotnet tool run aibou -- publish --project src/JamStarter.Windows/JamStarter.Windows.csproj --rid win-x64
 
   linux:
     name: Verify Linux / SteamOS (Sniper)
@@ -42,7 +43,7 @@ jobs:
           dotnet-version: 11.0.x
       - run: dotnet tool restore
       - name: Build and verify linux-x64
-        run: dotnet tool run aibou -- publish --project Linux/Linux.csproj --rid linux-x64
+        run: dotnet tool run aibou -- publish --project src/JamStarter.Linux/JamStarter.Linux.csproj --rid linux-x64
 
   web:
     name: Verify and publish WebGPU preview
@@ -61,10 +62,10 @@ jobs:
       - name: Build and browser-verify browser-wasm
         env:
           AIBOU_BROWSER: chrome
-        run: dotnet tool run aibou -- publish --project Web/Web.csproj --rid browser-wasm
+        run: dotnet tool run aibou -- publish --project src/JamStarter.Web/JamStarter.Web.csproj --rid browser-wasm
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: Web/artifacts/publish/browser-wasm/wwwroot
+          path: src/JamStarter.Web/artifacts/publish/browser-wasm/wwwroot
 
   deploy-preview:
     name: Deploy playable preview
