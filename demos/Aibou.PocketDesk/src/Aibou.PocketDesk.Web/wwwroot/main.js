@@ -68,6 +68,8 @@ canvas.addEventListener('drop', event => {
 });
 const fileTooLarge = file => file.size > 8 * 1024 * 1024;
 
+let aibouWebGpu = null;
+
 function resize() {
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.max(320, Math.floor(window.innerWidth * ratio));
@@ -75,7 +77,7 @@ function resize() {
     if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
-        aibouWebGpu.resizeWebGpu(width, height);
+        aibouWebGpu?.resizeWebGpu(width, height);
     }
 }
 
@@ -84,10 +86,11 @@ async function boot() {
         registerServiceWorker();
         if (!window.isSecureContext || !navigator.gpu) throw new Error('WebGPU is unavailable.');
         setProgress(12, 'Loading WebGPU and .NET startup modules');
-        const [{ dotnet }, aibouWebGpu] = await Promise.all([
+        const [{ dotnet }, webGpuModule] = await Promise.all([
             import('./_framework/dotnet.js'),
             import('./_content/Aibou.RHI.WebGpu/aibou-webgpu.js')
         ]);
+        aibouWebGpu = webGpuModule;
         resize();
         window.addEventListener('resize', resize);
         setProgress(24, 'Requesting a WebGPU device');
