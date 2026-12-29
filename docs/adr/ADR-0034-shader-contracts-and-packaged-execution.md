@@ -388,7 +388,7 @@ in the release backlog.
 **S6 evidence and remaining gates.** The [migration map](../jam.md#s61-api-migration-map)
 distinguishes generated entry and program references from diagnostic labels.
 The SDK ships [AIBOU083-AIBOU086](../diagnostics.md) alongside the shader
-generator. The [installed consumer](../../tests/packaged-sdk/README.md)
+generator. The [installed consumer](../../tests/_packaged-sdk/README.md)
 exercises these diagnostics and AIBOU099 outside the engine checkout.
 
 The [package workflow](../../.github/workflows/shader-sdk-package-ci.yml)
@@ -398,7 +398,7 @@ library from the cooked package, not a compiler on the host. A clean
 Vulkan case exercises a UI-only render graph: its clear pass must bind the
 back buffer before clearing it.
 
-For [release evidence](../../tests/release-evidence/probes.json), compare
+For [release evidence](../../tests/_release-evidence/probes.json), compare
 each ClayFace pose with its development capture on the same backend. Count
 the variants in both slices but the shared archive bytes only once. The
 allocation budget measures the toy and HUD; the observations also retain
@@ -413,7 +413,7 @@ normal, no-build, trimmed and NativeAOT players without a compiler or a
 hand-authored shader manifest. Hardware WebGPU in Edge rendered 2,304
 fixture pixels in each of the three browser publishes. All eight ClayFace
 captures matched the pre-migration PNGs byte-for-byte. The seven measured
-scenarios seeded [proposals](../../tests/release-evidence/budgets.json),
+scenarios seeded [proposals](../../tests/_release-evidence/budgets.json),
 not approved limits. Native Linux Vulkan and review of repeat measurements
 on the release runners remain open.
 

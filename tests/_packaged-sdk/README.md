@@ -9,19 +9,19 @@ checkout.
 Examples:
 
 ```powershell
-pwsh -NoProfile -File tests\packaged-sdk\Invoke-PackagedSdkTests.ps1 `
+pwsh -NoProfile -File tests\_packaged-sdk\Invoke-PackagedSdkTests.ps1 `
   -Platform windows -Backend D3D12 `
   -PackageFeed artifacts/packages `
   -FixtureRoot ..\aibou-sdk-d3d12 `
   -DxcPath C:\VulkanSDK\Bin\dxc.exe
 
-pwsh -NoProfile -File tests\packaged-sdk\Invoke-PackagedSdkTests.ps1 `
+pwsh -NoProfile -File tests\_packaged-sdk\Invoke-PackagedSdkTests.ps1 `
   -Platform linux -Backend Vulkan `
   -PackageFeed artifacts/packages `
   -FixtureRoot ../aibou-sdk-linux-vulkan `
   -DxcPath /opt/vulkan-sdk/bin/dxc -NagaPath ~/.cargo/bin/naga
 
-pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+pwsh -NoProfile -File tests/_packaged-sdk/Invoke-PackagedSdkTests.ps1 `
   -Platform browser -Backend WebGPU `
   -PackageFeed artifacts/packages `
   -FixtureRoot ..\aibou-sdk-webgpu `
@@ -131,11 +131,11 @@ $feed = Join-Path $HOME "aibou-sdk-r1-r2-r3-r4-feed-$runId"
 $dependencies = "$HOME\.nuget\packages"
 dotnet msbuild tools\Aibou.Packages.proj -t:PackAll `
   -p:Configuration=Release -p:PackageOutputPath=$feed
-pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+pwsh -NoProfile -File tests/_packaged-sdk/Invoke-PackagedSdkTests.ps1 `
   -Platform windows -Backend D3D12 -PackageFeed $feed `
   -FixtureRoot (Join-Path $HOME "aibou-sdk-r1-r2-r3-r4-d3d12-$runId") `
   -DependencySource $dependencies -PhysicalAcceptance
-pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+pwsh -NoProfile -File tests/_packaged-sdk/Invoke-PackagedSdkTests.ps1 `
   -Platform windows -Backend Vulkan -PackageFeed $feed `
   -FixtureRoot (Join-Path $HOME "aibou-sdk-r1-r2-r3-r4-vulkan-$runId") `
   -DependencySource $dependencies -PhysicalAcceptance
@@ -181,11 +181,11 @@ $feed = Join-Path $HOME "aibou-sdk-surface-feed-$runId"
 $dependencies = "$HOME\.nuget\packages"
 dotnet msbuild tools\Aibou.Packages.proj -t:PackAll `
   -p:Configuration=Release -p:PackageOutputPath=$feed
-pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+pwsh -NoProfile -File tests/_packaged-sdk/Invoke-PackagedSdkTests.ps1 `
   -Platform windows -Backend D3D12 -PackageFeed $feed `
   -FixtureRoot (Join-Path $HOME "aibou-sdk-surface-d3d12-$runId") `
   -DependencySource $dependencies -SurfaceReplay
-pwsh -NoProfile -File tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+pwsh -NoProfile -File tests/_packaged-sdk/Invoke-PackagedSdkTests.ps1 `
   -Platform windows -Backend Vulkan -PackageFeed $feed `
   -FixtureRoot (Join-Path $HOME "aibou-sdk-surface-vulkan-$runId") `
   -DependencySource $dependencies -SurfaceReplay
@@ -219,7 +219,7 @@ pairs. Run native backends serially. Example, with a fresh package feed:
 ```powershell
 $runId = [guid]::NewGuid().ToString('N')
 $feed = (Resolve-Path $env:AIBOU_R12_STANDARD_PACKAGE_FEED).Path
-pwsh -NoProfile -File tests\packaged-sdk\Invoke-PackagedSdkTests.ps1 `
+pwsh -NoProfile -File tests\_packaged-sdk\Invoke-PackagedSdkTests.ps1 `
   -Platform windows -Backend D3D12 -PackageFeed $feed `
   -FixtureRoot (Join-Path $HOME "aibou-r12-standard-d3d12-$runId") `
   -DependencySource "$HOME\.nuget\packages" -DxcPath C:\VulkanSDK\Bin\dxc.exe `

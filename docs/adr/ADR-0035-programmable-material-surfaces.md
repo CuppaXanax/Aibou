@@ -439,7 +439,7 @@ each backend**. The cook took 4,456.7 ms versus a proposed 5,613.5 ms.
 The player used one face pipeline and seven variants per backend, matching
 the proposed counts. The archive was **887,454 bytes** versus **189,014**
 proposed (4.70x). This comparison does not isolate the cause of the size
-difference. The [budgets](../../tests/release-evidence/budgets.json) remain
+difference. The [budgets](../../tests/_release-evidence/budgets.json) remain
 unapproved; the capture run does not establish a frame-time budget.
 
 ## Consequences and sustain boundary

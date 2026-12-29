@@ -116,7 +116,6 @@
     <Project Path="demos/Aibou.PrismFilm/Aibou.PrismFilm.csproj" />
     <Project Path="demos/Aibou.RendererShowcase/Aibou.RendererShowcase.csproj" />
     <Project Path="demos/Bellhop/Bellhop.csproj" />
-    <Project Path="demos/Lamplighters/Lamplighters.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Aibou.Samples.Cartoon/Aibou.Samples.Cartoon.csproj" />

@@ -467,7 +467,7 @@ $scenarioPrefix = "sdk-$Platform-$($Backend.ToLowerInvariant())"
 $scenarioRoot = Join-Path (Join-Path $fixturePath 'artifacts') $scenarioPrefix
 Remove-Item -LiteralPath $scenarioRoot -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $scenarioRoot | Out-Null
-$fixtureSource = Join-Path $repoRoot 'tests/packaged-sdk/Fixtures'
+$fixtureSource = Join-Path $repoRoot 'tests/_packaged-sdk/Fixtures'
 if (!$StandardAcceptance) {
     foreach ($libraryName in @('ShaderLibrary', 'M3ShaderLibrary')) {
         $libraryRoot = Join-Path $fixturePath $libraryName
@@ -806,7 +806,7 @@ public sealed class Game
         }
     }
 
-    $browserReplay = Join-Path $repoRoot 'tests/packaged-sdk/Fixtures/browser-replay.mjs'
+    $browserReplay = Join-Path $repoRoot 'tests/_packaged-sdk/Fixtures/browser-replay.mjs'
     $browserProbeRoot = Join-Path $fixturePath 'artifacts/browser-fixtures'
     Remove-Item -LiteralPath $browserProbeRoot -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $browserProbeRoot | Out-Null

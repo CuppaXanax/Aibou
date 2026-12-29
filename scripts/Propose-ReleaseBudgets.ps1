@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)]
     [string] $FixtureRoot,
 
-    [string] $OutputPath = (Join-Path $PSScriptRoot '..\tests\release-evidence\budgets.json')
+    [string] $OutputPath = (Join-Path $PSScriptRoot '..\tests\_release-evidence\budgets.json')
 )
 
 $ErrorActionPreference = 'Stop'

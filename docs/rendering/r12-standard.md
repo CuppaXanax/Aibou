@@ -80,7 +80,7 @@ on public NuGet TLS:
 ```powershell
 $runId = [guid]::NewGuid().ToString('N')
 $fixture = Join-Path $HOME "aibou-r12-standard-d3d12-$runId"
-pwsh -NoProfile -File tests\packaged-sdk\Invoke-PackagedSdkTests.ps1 `
+pwsh -NoProfile -File tests\_packaged-sdk\Invoke-PackagedSdkTests.ps1 `
   -Platform windows -Backend D3D12 -PackageFeed $feed -FixtureRoot $fixture `
   -DependencySource "$HOME\.nuget\packages" `
   -DxcPath 'C:\VulkanSDK\Bin\dxc.exe' -StandardAcceptance
@@ -89,7 +89,7 @@ pwsh -NoProfile -File tests\packaged-sdk\Invoke-PackagedSdkTests.ps1 `
 ```powershell
 $runId = [guid]::NewGuid().ToString('N')
 $fixture = Join-Path $HOME "aibou-r12-standard-vulkan-$runId"
-pwsh -NoProfile -File tests\packaged-sdk\Invoke-PackagedSdkTests.ps1 `
+pwsh -NoProfile -File tests\_packaged-sdk\Invoke-PackagedSdkTests.ps1 `
   -Platform windows -Backend Vulkan -PackageFeed $feed -FixtureRoot $fixture `
   -DependencySource "$HOME\.nuget\packages" `
   -DxcPath 'C:\VulkanSDK\Bin\dxc.exe' -StandardAcceptance
@@ -102,7 +102,7 @@ Browser execution uses the same package feed and scene. Ensure
 $runId = [guid]::NewGuid().ToString('N')
 $fixture = Join-Path $HOME "aibou-r12-standard-webgpu-$runId"
 npm install --prefix $fixture playwright
-pwsh -NoProfile -File tests\packaged-sdk\Invoke-PackagedSdkTests.ps1 `
+pwsh -NoProfile -File tests\_packaged-sdk\Invoke-PackagedSdkTests.ps1 `
   -Platform browser -Backend WebGPU -PackageFeed $feed -FixtureRoot $fixture `
   -DependencySource "$HOME\.nuget\packages" `
   -DxcPath 'C:\VulkanSDK\Bin\dxc.exe' `

@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory)]
     [string] $FixtureRoot,
 
-    [string] $BudgetPath = (Join-Path $PSScriptRoot '..\tests\release-evidence\budgets.json')
+    [string] $BudgetPath = (Join-Path $PSScriptRoot '..\tests\_release-evidence\budgets.json')
 )
 
 $ErrorActionPreference = 'Stop'

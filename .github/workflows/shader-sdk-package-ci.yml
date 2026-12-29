@@ -66,7 +66,7 @@ jobs:
         run: |
           $fixtureRoot = Join-Path (Split-Path $env:GITHUB_WORKSPACE -Parent) "aibou-sdk-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT-windows-d3d12"
           "FIXTURE_ROOT=$fixtureRoot" >> $env:GITHUB_ENV
-          ./tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+          ./tests/_packaged-sdk/Invoke-PackagedSdkTests.ps1 `
             -Platform windows -Backend D3D12 `
             -PackageFeed "$env:GITHUB_WORKSPACE\artifacts\packages" `
             -FixtureRoot $fixtureRoot -DxcPath $env:AIBOU_DXC_PATH
@@ -117,7 +117,7 @@ jobs:
         run: |
           $fixtureRoot = Join-Path (Split-Path $env:GITHUB_WORKSPACE -Parent) "aibou-sdk-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT-windows-vulkan"
           "FIXTURE_ROOT=$fixtureRoot" >> $env:GITHUB_ENV
-          ./tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+          ./tests/_packaged-sdk/Invoke-PackagedSdkTests.ps1 `
             -Platform windows -Backend Vulkan `
             -PackageFeed "$env:GITHUB_WORKSPACE\artifacts\packages" `
             -FixtureRoot $fixtureRoot -DxcPath $env:AIBOU_DXC_PATH
@@ -173,7 +173,7 @@ jobs:
         run: |
           $fixtureRoot = Join-Path (Split-Path $env:GITHUB_WORKSPACE -Parent) "aibou-sdk-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT-linux-vulkan"
           "FIXTURE_ROOT=$fixtureRoot" >> $env:GITHUB_ENV
-          ./tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+          ./tests/_packaged-sdk/Invoke-PackagedSdkTests.ps1 `
             -Platform linux -Backend Vulkan `
             -PackageFeed (Join-Path $env:GITHUB_WORKSPACE 'artifacts/packages') `
             -FixtureRoot $fixtureRoot -DxcPath $env:AIBOU_DXC_PATH
@@ -226,7 +226,7 @@ jobs:
       - name: Replay from the installed SDK package
         shell: pwsh
         run: |
-          ./tests/packaged-sdk/Invoke-PackagedSdkTests.ps1 `
+          ./tests/_packaged-sdk/Invoke-PackagedSdkTests.ps1 `
             -Platform browser -Backend WebGPU `
             -PackageFeed "$env:GITHUB_WORKSPACE\artifacts\packages" `
             -FixtureRoot $env:FIXTURE_ROOT -DxcPath $env:AIBOU_DXC_PATH -NagaPath $env:AIBOU_NAGA_EXECUTABLE
@@ -281,7 +281,7 @@ jobs:
           if (!(Test-Path (Join-Path $packageRoot 'aibou.sdk.nuspec'))) { throw "SDK package is not installed: $packageRoot" }
           "FIXTURE_ROOT=$fixtureRoot" >> $env:GITHUB_ENV
           "SDK_PACKAGE_ROOT=$packageRoot" >> $env:GITHUB_ENV
-          Copy-Item tests\release-evidence\probes.json (Join-Path $fixtureRoot 'probes.json')
+          Copy-Item tests\_release-evidence\probes.json (Join-Path $fixtureRoot 'probes.json')
           $targetArtifacts = Join-Path $fixtureRoot 'artifacts'
           New-Item -ItemType Directory -Force -Path $targetArtifacts | Out-Null
           foreach ($job in @('windows-d3d12', 'windows-vulkan')) {
@@ -302,7 +302,7 @@ jobs:
           if (Test-Path $clayfaceMetrics) { Copy-Item $clayfaceMetrics $fixtureRoot }
       - name: Check release metrics tool
         shell: pwsh
-        run: pwsh -NoProfile -File tests\release-evidence\Check-ReleaseMetrics.Tests.ps1
+        run: pwsh -NoProfile -File tests\_release-evidence\Check-ReleaseMetrics.Tests.ps1
       - name: Merge and enforce reviewed release budgets
         shell: pwsh
         run: |

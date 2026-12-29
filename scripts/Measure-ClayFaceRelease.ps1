@@ -27,7 +27,7 @@ $shots = Join-Path $work 'shots'
 if (Test-Path $work) { throw "Use a fresh fixture directory for a cold cook: $work" }
 New-Item -ItemType Directory -Path $game,$shots | Out-Null
 $demo = Join-Path $repo 'demos\Aibou.ClayFace'
-Copy-Item "$demo\*.cs","$repo\tests\release-evidence\ClayFaceProbe.cs","$repo\tests\release-evidence\ClayFaceTiming.targets" $game
+Copy-Item "$demo\*.cs","$repo\tests\_release-evidence\ClayFaceProbe.cs","$repo\tests\_release-evidence\ClayFaceTiming.targets" $game
 New-Item -ItemType Directory -Path (Join-Path $game 'Materials') | Out-Null
 Copy-Item "$repo\samples\Materials\Clay\ClaySurface.cs","$repo\samples\Materials\Clay\ClayPrints.cs" (Join-Path $game 'Materials')
 [xml]$project = Get-Content "$demo\Aibou.ClayFace.csproj" -Raw

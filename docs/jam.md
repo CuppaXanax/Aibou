@@ -799,8 +799,8 @@ edit them normally and rebuild or cook. The SDK's dependency tracking
 invalidates the affected generated output when one changes; unrelated content
 remains incremental. Runtime playback uses the packaged archive and needs
 neither library source nor a compiler. The
-[packaged SDK consumer](../tests/packaged-sdk/README.md) and its
-[M3 surface library](../tests/packaged-sdk/Fixtures/M3ShaderLibrary/SurfaceReplayM3Shader.cs)
+[packaged SDK consumer](../tests/_packaged-sdk/README.md) and its
+[M3 surface library](../tests/_packaged-sdk/Fixtures/M3ShaderLibrary/SurfaceReplayM3Shader.cs)
 are reference examples for the external-library and typed-parameter APIs.
 
 For code hot reload, construct a fresh generated module and ask the registry

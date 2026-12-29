@@ -143,7 +143,7 @@ function Invoke-Bridges {
         Invoke-Native 'npm' @('ci')
     }
     Invoke-Native 'npm' @('run', 'build:ts')
-    Invoke-Native 'node' @('--test', 'tests\browser\platform.test.mjs', 'tests\browser\bindings.test.mjs')
+    Invoke-Native 'node' @('--test', 'tests\_browser\platform.test.mjs', 'tests\_browser\bindings.test.mjs')
     Invoke-Native 'git' @('diff', '--exit-code', '--', 'src')
 }
 
