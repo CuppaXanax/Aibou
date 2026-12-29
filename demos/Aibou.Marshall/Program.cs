@@ -11,19 +11,19 @@ using Aibou.Shaders;
 using static System.MathF;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
-namespace MallowDemo;
+namespace MarshallDemo;
 
 static class Program
 {
     public const int Width = 1080, Height = 1080;
-    const string Take = "artifacts/Reveal/Mallow";
+    const string Take = "artifacts/Reveal/Marshall";
     static float Ease(float x)
     {
         x = Math.Clamp(x, 0, 1);
         return x * x * (3 - 2 * x);
     }
 
-    static bool Pick(float x, float y) => Mallow.Trace(new Float3(x, y, 3f)) >= 0f;
+    static bool Pick(float x, float y) => Marshall.Trace(new Float3(x, y, 3f)) >= 0f;
 
     static void Main(string[] args)
     {
@@ -38,7 +38,7 @@ static class Program
         {
             builder.UseWindowsPlatform(o =>
             {
-                o.Title = "Mallow | Click to bounce | B body | R rig";
+                o.Title = "Marshall the Marshmallow | Click to bounce | B body | R rig";
                 o.Width = Width;
                 o.Height = Height;
                 o.Resizable = false;
@@ -53,7 +53,7 @@ static class Program
             o.Width = Width;
             o.Height = Height;
             o.VSync = !capture;
-        }).AddRenderPass(sp => new MallowPass(sp.GetRequiredService<IRHIDevice>(), sp.GetRequiredService<IShaderCompiler>())).Build();
+        }).AddRenderPass(sp => new MarshallPass(sp.GetRequiredService<IRHIDevice>(), sp.GetRequiredService<IShaderCompiler>())).Build();
         host.Start();
         var device = host.Services.GetRequiredService<IRHIDevice>();
         var platform = host.Services.GetService<IPlatformSubsystem>();
@@ -102,10 +102,10 @@ static class Program
                     y = (.5f - platform.Input.MousePosition.Y / Height) * 3.18f;
                     turn = Math.Clamp(x * .42f, -.56f, .56f);
                 }
-                Mallow.C.Motion = new(height, stretch, turn, Math.Clamp(eyes, .02f, 1));
-                Mallow.C.Build = new(.01f + .77f * size - round, round, Ease((t - 2.13f) * 3), -1f + 2 * Ease((t - 1.33f) * 1.45f));
+                Marshall.C.Motion = new(height, stretch, turn, Math.Clamp(eyes, .02f, 1));
+                Marshall.C.Build = new(.01f + .77f * size - round, round, Ease((t - 2.13f) * 3), -1f + 2 * Ease((t - 1.33f) * 1.45f));
                 float macro = capture ? Ease((t - 1.52f) * 1.85f) * (1 - Ease((t - 2.55f) * 1.36f)) : 0;
-                Mallow.C.Lens = new(1f - .68f * macro, -.17f * macro, -.29f * macro, 0f);
+                Marshall.C.Lens = new(1f - .68f * macro, -.17f * macro, -.29f * macro, 0f);
                 bool click = capture ? f == 126 || f == 165 : platform!.Input.WasMouseButtonPressed(MouseButton.Left);
                 if (!capture && platform!.Input.WasKeyPressed(KeyCode.B))
                 {
@@ -117,11 +117,11 @@ static class Program
                     rig = !rig;
                 }
                 Puppet.Animate(t, capture, body, rig, !capture && platform!.Input.IsMouseButtonDown(MouseButton.Left), x, y);
-                float pointerX = x * Mallow.C.Lens.x + Mallow.C.Lens.y;
-                float pointerY = y * Mallow.C.Lens.x + Mallow.C.Lens.z;
+                float pointerX = x * Marshall.C.Lens.x + Marshall.C.Lens.y;
+                float pointerY = y * Marshall.C.Lens.x + Marshall.C.Lens.z;
                 if (clean && capture)
                 {
-                    Mallow.C.Rig.y = 0;
+                    Marshall.C.Rig.y = 0;
                 }
                 if (click && !rig && Pick(pointerX, pointerY))
                 {
@@ -130,7 +130,7 @@ static class Program
                     at = 0;
                 }
                 float opacity = capture ? Ease((t - 3.48f) * 5) * (1 - Ease((t - 5.55f) * 4)) : 0;
-                Mallow.C.Pointer = new(x, y, .065f + .22f * Ease(at * 5) * (1 - Ease((at - .2f) * 5)), opacity);
+                Marshall.C.Pointer = new(x, y, .065f + .22f * Ease(at * 5) * (1 - Ease((at - .2f) * 5)), opacity);
                 host.Tick(dt);
                 if (!capture)
                 {

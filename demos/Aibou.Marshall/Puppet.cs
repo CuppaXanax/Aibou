@@ -3,7 +3,7 @@ using Aibou.Animation.IK;
 using Aibou.Shaders;
 using static System.MathF;
 
-namespace MallowDemo;
+namespace MarshallDemo;
 
 // Joint positions are in head space. The SDF and the debug overlay consume the same solved pose.
 internal static class Puppet
@@ -42,11 +42,11 @@ internal static class Puppet
         float t = time - HeadFrames / 30f;
         if (t < 0 || !body)
         {
-            Mallow.C.Rig = new(0f);
+            Marshall.C.Rig = new(0f);
             return;
         }
 
-        ref var pose = ref Mallow.C;
+        ref var pose = ref Marshall.C;
         float grow = Ramp(t / 1.05f);
         float controls = capture ? Ramp((t - 1.05f) * 2.8f) * Ramp((5.6f - t) * 2.8f) : show ? 1 : 0;
         float wave = Ramp((t - 2.1f) * 1.34f) * Ramp((5.9f - t) * 1.8f);
@@ -87,30 +87,30 @@ internal static class Puppet
     // Check both mode changes and the inverse projection used to drag the hand.
     public static void Verify()
     {
-        var saved = Mallow.C;
+        var saved = Marshall.C;
         const float x = .66f, y = .23f;
         try
         {
-            Mallow.C.Motion = new(0, 1, .22f, 1);
-            Mallow.C.Build = new(.594f, .186f, 1, 1);
+            Marshall.C.Motion = new(0, 1, .22f, 1);
+            Marshall.C.Build = new(.594f, .186f, 1, 1);
             Animate(16, capture: false, body: true, show: true, drag: true, x, y);
-            var p = Mallow.C;
+            var p = Marshall.C;
             float projectedX = (p.RightHand.x * Cos(p.Motion.z) + p.RightHand.z * Sin(p.Motion.z)) / Sqrt(p.Motion.y);
             float projectedY = p.RightHand.y * p.Motion.y + p.Motion.x - .26f;
             if (!(Abs(projectedX - x * p.Lens.x) < .001f && Abs(projectedY - y * p.Lens.x - p.Lens.z) < .001f)
-                || p.Rig.y != 1f || Mallow.Trace(new Float3(projectedX, projectedY, 3f)) < 0)
+                || p.Rig.y != 1f || Marshall.Trace(new Float3(projectedX, projectedY, 3f)) < 0)
             {
                 throw new InvalidOperationException($"Wrist ({projectedX}, {projectedY}) missed target ({x * p.Lens.x}, {y * p.Lens.x + p.Lens.z}).");
             }
             Animate(16, capture: false, body: false, show: false, drag: false, 0, 0);
-            if (Mallow.C.Rig.x != 0f || Mallow.C.Rig.y != 0f || Mallow.Trace(new Float3(0f, -1.64f, 3f)) >= 0)
+            if (Marshall.C.Rig.x != 0f || Marshall.C.Rig.y != 0f || Marshall.Trace(new Float3(0f, -1.64f, 3f)) >= 0)
             {
                 throw new InvalidOperationException("Head mode left the body active.");
             }
         }
         finally
         {
-            Mallow.C = saved;
+            Marshall.C = saved;
         }
     }
 }

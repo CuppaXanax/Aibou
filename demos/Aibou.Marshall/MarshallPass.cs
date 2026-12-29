@@ -4,24 +4,24 @@ using Aibou.Rendering.RenderGraph;
 using Aibou.Rendering.Shaders;
 using Aibou.RHI;
 
-namespace MallowDemo;
+namespace MarshallDemo;
 
-sealed class MallowPass : IRenderPass, IDisposable
+sealed class MarshallPass : IRenderPass, IDisposable
 {
     readonly IRHIDevice device;
     readonly RHIPipelineHandle pipeline;
     readonly RHITextureHandle prints;
     RenderGraphResourceId target;
 
-    public string Name => "Mallow";
+    public string Name => "Marshall";
     public RenderPassStage Stage => RenderPassStage.Overlay;
     public RenderPassScope Scope => RenderPassScope.AfterViews;
     public int Order => -1;
 
-    public MallowPass(IRHIDevice device, IShaderCompiler compiler)
+    public MarshallPass(IRHIDevice device, IShaderCompiler compiler)
     {
         this.device = device;
-        pipeline = ShaderPipelineFactory.CreateGraphics(device, compiler, Mallow.Module, Mallow.Pass, desc => desc with
+        pipeline = ShaderPipelineFactory.CreateGraphics(device, compiler, Marshall.Module, Marshall.Pass, desc => desc with
         {
             VertexLayout = [],
             ColorTargetFormats = [device.BackBufferFormat],
@@ -48,9 +48,9 @@ sealed class MallowPass : IRenderPass, IDisposable
         cmd.SetViewport(new RHIViewport(0, 0, Program.Width, Program.Height));
         cmd.SetScissor(new RHIScissorRect(0, 0, Program.Width, Program.Height));
         cmd.SetPipeline(pipeline);
-        Mallow.Pose pose = Mallow.C;
-        Mallow.Bindings.SetC(cmd, in pose);
-        Mallow.Bindings.SetPrints(cmd, prints);
+        Marshall.Pose pose = Marshall.C;
+        Marshall.Bindings.SetC(cmd, in pose);
+        Marshall.Bindings.SetPrints(cmd, prints);
         cmd.DrawInstanced(3);
     }
 

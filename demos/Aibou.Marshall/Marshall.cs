@@ -2,10 +2,10 @@ using static Aibou.Samples.Materials.ClaySurface;
 using Aibou.Shaders;
 using static Aibou.Shaders.ShaderMath;
 
-namespace MallowDemo;
+namespace MarshallDemo;
 
-[AibouShader("Mallow")]
-internal static partial class Mallow
+[AibouShader("Marshall")]
+internal static partial class Marshall
 {
     internal struct Pose
     {
