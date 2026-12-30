@@ -7,5 +7,6 @@
     <PackageReference Include="Aibou.Content" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Platform" Version="AIBOU_ENGINE_VERSION" />
     <PackageReference Include="Aibou.Rendering" Version="AIBOU_ENGINE_VERSION" />
+    <PackageReference Include="Aibou.UI" Version="AIBOU_ENGINE_VERSION" />
   </ItemGroup>
 </Project>
