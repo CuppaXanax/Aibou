@@ -6,6 +6,7 @@
     <Description>MSBuild SDK and content-cooking targets for Aibou games.</Description>
     <PackageTags>aibou;game-engine;project-sdk</PackageTags>
     <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <NoDefaultExcludes>true</NoDefaultExcludes>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AibouStageCookerForPack</TargetsForTfmSpecificContentInPackage>
