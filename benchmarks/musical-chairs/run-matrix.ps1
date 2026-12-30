@@ -1,0 +1,271 @@
+param(
+    [string]$CsharpcExe
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$root = $PSScriptRoot
+$resultsPath = Join-Path $root 'RESULTS.md'
+$csproj = Join-Path $root 'csharp-aibou\MusicalChairs.Aibou.csproj'
+$csOutput = Join-Path $root 'csharp-aibou\bin\Release\net11.0'
+$aotOutput = Join-Path $csOutput 'win-arm64\publish\MusicalChairs.Aibou.exe'
+$dodManifest = Join-Path $root 'rust-dod\Cargo.toml'
+$bevyManifest = Join-Path $root 'rust-bevy\Cargo.toml'
+$dodExe = Join-Path $root 'rust-dod\target\release\musical-chairs-rust-dod.exe'
+$bevyExe = Join-Path $root 'rust-bevy\target\release\musical-chairs-rust-bevy.exe'
+$script:Invariant = [Globalization.CultureInfo]::InvariantCulture
+
+function Invoke-Checked {
+    param([string]$File, [string[]]$Arguments)
+    Write-Host ('> ' + $File + ' ' + ($Arguments -join ' '))
+    & $File @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Command failed with exit code $LASTEXITCODE`: $File"
+    }
+}
+
+function Invoke-Captured {
+    param([string]$File, [string[]]$Arguments)
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $output = @(& $File @Arguments 2>&1)
+    $exitCode = $LASTEXITCODE
+    $watch.Stop()
+    if ($exitCode -ne 0) {
+        $details = $output -join [Environment]::NewLine
+        throw "Process failed with exit code $exitCode`: $File`n$details"
+    }
+    [pscustomobject]@{ Output = $output; ElapsedMs = $watch.Elapsed.TotalMilliseconds }
+}
+
+function Get-Results {
+    param([string]$Name, [object[]]$Output)
+    $rows = [Collections.Generic.List[object]]::new()
+    foreach ($entry in $Output) {
+        $line = [string]$entry
+        if (-not $line.StartsWith('RESULT|', [StringComparison]::Ordinal)) {
+            continue
+        }
+        $parts = $line.Split('|')
+        if ($parts.Length -ne 9) {
+            throw "Malformed result row from $Name`: $line"
+        }
+        $rows.Add([pscustomobject]@{
+            Name = $Name
+            Version = [int]$parts[1]
+            P50 = [double]::Parse($parts[2], $script:Invariant)
+            P99 = [double]::Parse($parts[3], $script:Invariant)
+            Tps = [double]::Parse($parts[4], $script:Invariant)
+            Alloc = [double]::Parse($parts[5], $script:Invariant)
+            Checksum = $parts[6].ToUpperInvariant()
+            Replay = $parts[7].ToUpperInvariant()
+            Rss = [double]::Parse($parts[8], $script:Invariant)
+        })
+        Write-Host $line
+    }
+    if ($rows.Count -ne 8) {
+        throw "$Name produced $($rows.Count) revisions; expected 8."
+    }
+    return ,$rows.ToArray()
+}
+
+function Invoke-Contender {
+    param(
+        [string]$Name,
+        [string]$File,
+        [string[]]$PrefixArguments,
+        [string]$BinaryPath
+    )
+    Write-Host "`n=== $Name ==="
+    $startup = Invoke-Captured $File (@($PrefixArguments) + @('--startup-probe'))
+    if (($startup.Output -join "`n") -notmatch 'STARTUP_OK') {
+        throw "$Name startup probe failed."
+    }
+    $full = Invoke-Captured $File $PrefixArguments
+    $rows = Get-Results $Name $full.Output
+    $binary = Get-Item $BinaryPath
+    [pscustomobject]@{
+        Name = $Name
+        Rows = $rows
+        StartupMs = $startup.ElapsedMs
+        BinaryBytes = $binary.Length
+        Loc = 0
+    }
+}
+
+function Get-Loc {
+    param([string[]]$Paths)
+    $count = 0
+    foreach ($path in $Paths) {
+        foreach ($line in [IO.File]::ReadAllLines($path)) {
+            $text = $line.Trim()
+            if ($text.Length -gt 0 -and
+                -not $text.StartsWith('//') -and
+                -not $text.StartsWith('/*') -and
+                -not $text.StartsWith('*') -and
+                -not $text.StartsWith('#!')) {
+                $count++
+            }
+        }
+    }
+    return $count
+}
+
+function Compile-Csharpc {
+    param([string]$Compiler)
+    if (-not (Test-Path -LiteralPath $Compiler -PathType Leaf)) {
+        throw "C# compiler not found: $Compiler"
+    }
+    $outputDirectory = Join-Path $root 'csharpc\bin'
+    New-Item -ItemType Directory -Force $outputDirectory | Out-Null
+    $outputExe = Join-Path $outputDirectory 'MusicalChairs.Csharpc.exe'
+    $sourceFiles = @(
+        (Join-Path $root 'csharpc\Program.cs'),
+        (Join-Path $root 'csharp-aibou\Simulation.cs')
+    )
+    Invoke-Checked $Compiler ($sourceFiles + @('-O2', '-o', $outputExe)) | Out-Null
+    return $outputExe
+}
+
+function Get-BinaryMegabytes {
+    param([long]$Bytes)
+    return $Bytes / 1MB
+}
+
+$batteryStatus = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction SilentlyContinue)
+$acVerified = $batteryStatus.Count -gt 0 -and @($batteryStatus | Where-Object { $_.PowerOnline -eq $true }).Count -gt 0
+if (-not $acVerified) {
+    throw 'AC power is not verified (Windows BatteryStatus.PowerOnline is not true); refusing to report benchmark timings.'
+}
+$powerNote = 'Windows BatteryStatus.PowerOnline=True'
+
+$env:DOTNET_TieredCompilation = '1'
+$env:DOTNET_TieredPGO = '1'
+
+Write-Host 'Building contenders serially...'
+Invoke-Checked 'dotnet' @('build', $csproj, '-c', 'Release')
+
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+$installation = if (Test-Path $vswhere) {
+    (& $vswhere -latest -products '*' -property installationPath | Select-Object -First 1)
+}
+if ($installation) {
+    $msvcRoots = Get-ChildItem (Join-Path $installation 'VC\Tools\MSVC') -Directory -ErrorAction SilentlyContinue
+    $msvcRoot = $msvcRoots | Sort-Object Name -Descending | Select-Object -First 1
+    $hostArch = if ([Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq [Runtime.InteropServices.Architecture]::Arm64) { 'Hostarm64' } else { 'Hostx64' }
+    $linkDirectory = Join-Path $msvcRoot.FullName "bin\$hostArch\arm64"
+    if (Test-Path (Join-Path $linkDirectory 'link.exe')) {
+        $env:PATH = "$linkDirectory;$env:PATH"
+        $sdkLibRoot = 'C:\Program Files (x86)\Windows Kits\10\Lib'
+        $sdkVersion = Get-ChildItem $sdkLibRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1
+        if ($null -ne $sdkVersion) {
+            $libPaths = @(
+                (Join-Path $msvcRoot.FullName 'lib\arm64'),
+                (Join-Path $sdkVersion.FullName 'ucrt\arm64'),
+                (Join-Path $sdkVersion.FullName 'um\arm64')
+            )
+            $env:LIB = ($libPaths -join ';') + ';' + $env:LIB
+        }
+    }
+}
+Invoke-Checked 'dotnet' @('publish', $csproj, '-c', 'Release', '-r', 'win-arm64', '-p:PublishAot=true')
+Invoke-Checked 'cargo' @('build', '--release', '--manifest-path', $dodManifest)
+Invoke-Checked 'cargo' @('build', '--release', '--manifest-path', $bevyManifest)
+
+$contenders = [Collections.Generic.List[object]]::new()
+$coreDll = Join-Path $csOutput 'MusicalChairs.Aibou.dll'
+$contenders.Add((Invoke-Contender 'Aibou CoreCLR' 'dotnet' @($coreDll) $coreDll))
+$contenders.Add((Invoke-Contender 'Aibou NativeAOT' $aotOutput @() $aotOutput))
+$contenders.Add((Invoke-Contender 'Rust DOD' $dodExe @() $dodExe))
+$contenders.Add((Invoke-Contender 'Rust Bevy ECS' $bevyExe @() $bevyExe))
+
+if (-not [string]::IsNullOrWhiteSpace($CsharpcExe)) {
+    $csharpcNative = Compile-Csharpc $CsharpcExe
+    $contenders.Add((Invoke-Contender 'C# csharpc (LLVM 20)' $csharpcNative @() $csharpcNative))
+}
+
+$locs = @{
+    'Aibou CoreCLR' = Get-Loc @((Join-Path $root 'csharp-aibou\Program.cs'), (Join-Path $root 'csharp-aibou\Simulation.cs'))
+    'Aibou NativeAOT' = Get-Loc @((Join-Path $root 'csharp-aibou\Program.cs'), (Join-Path $root 'csharp-aibou\Simulation.cs'))
+    'Rust DOD' = Get-Loc @((Join-Path $root 'rust-dod\src\main.rs'))
+    'Rust Bevy ECS' = Get-Loc @((Join-Path $root 'rust-bevy\src\main.rs'), (Join-Path $root 'rust-dod\src\main.rs'))
+    'C# csharpc (LLVM 20)' = Get-Loc @((Join-Path $root 'csharpc\Program.cs'), (Join-Path $root 'csharp-aibou\Simulation.cs'))
+}
+foreach ($contender in $contenders) {
+    $contender.Loc = $locs[$contender.Name]
+}
+
+foreach ($version in 1..8) {
+    $digests = @(
+        foreach ($contender in $contenders) {
+            ($contender.Rows | Where-Object Version -eq $version).Checksum
+        }
+    ) | Select-Object -Unique
+    if ($digests.Count -ne 1) {
+        throw "V$version digest mismatch: $($digests -join ', ')"
+    }
+}
+$v8Replays = @(
+    foreach ($contender in $contenders) {
+        ($contender.Rows | Where-Object Version -eq 8).Replay
+    }
+) | Select-Object -Unique
+if ($v8Replays.Count -ne 1 -or $v8Replays[0] -eq '0000000000000000') {
+    throw "V8 replay digest mismatch: $($v8Replays -join ', ')"
+}
+foreach ($contender in $contenders) {
+    $v8 = $contender.Rows | Where-Object Version -eq 8
+    if ($v8.Checksum -ne ($contenders[0].Rows | Where-Object Version -eq 8).Checksum) {
+        throw "V8 final checksum mismatch for $($contender.Name)."
+    }
+}
+
+$scoreRows = [Collections.Generic.List[string]]::new()
+$scoreRows.Add('| Contender | p50 tick (ms) | p99 tick (ms) | Throughput (ticks/s) | Peak RSS (MB) | Managed alloc/tick (B) | Binary (MB) | Cold startup (ms) | Gameplay LOC | V8 digest |')
+$scoreRows.Add('|---|---:|---:|---:|---:|---:|---:|---:|---:|---|')
+foreach ($contender in $contenders) {
+    $v8 = $contender.Rows | Where-Object Version -eq 8
+    $alloc = if ($contender.Name -like 'Aibou*' -or $contender.Name -eq 'C# standalone') {
+        $v8.Alloc.ToString('F2', $script:Invariant)
+    } else { 'n/a' }
+    $scoreRows.Add(('| {0} | {1:F3} | {2:F3} | {3:F2} | {4:F2} | {5} | {6:F2} | {7:F2} | {8} | `{9}` |' -f
+        $contender.Name, $v8.P50, $v8.P99, $v8.Tps, $v8.Rss, $alloc,
+        (Get-BinaryMegabytes $contender.BinaryBytes), $contender.StartupMs, $contender.Loc, $v8.Checksum))
+}
+
+$digestRows = [Collections.Generic.List[string]]::new()
+$digestRows.Add('| Revision | Final FNV-1a digest |')
+$digestRows.Add('|---:|---|')
+for ($version = 1; $version -le 8; $version++) {
+    $digest = ($contenders[0].Rows | Where-Object Version -eq $version).Checksum
+    $digestRows.Add("| V$version | ``$digest`` |")
+}
+
+$allNames = ($contenders | ForEach-Object Name) -join ', '
+$document = @(
+    '# Hawthorne Memorial Institute for Applied Musical Chairs'
+    ''
+    "> Generated $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz') on Windows ARM64. Power: $powerNote. Contenders ran serially."
+    ''
+    'Workload: 100,000 participants, 100,000 chairs, SplitMix64 seed `0x484D494D43483101`, 20 warmup ticks and 120 measured ticks/revision. Timings include a per-tick FNV-1a digest. See [SPEC.md](SPEC.md) for the shared rules and [run-matrix.ps1](run-matrix.ps1) for the build/run procedure.'
+    ''
+    "Compared: $allNames."
+    ''
+    '## V8 scorecard'
+    ''
+    'Each row is V8 (the complete V1–V8 feature set); p50/p99 are per measured tick. Cold startup is a separate process invocation of the startup probe. Binary size is the main executable/module only, not a complete framework deployment.'
+    ''
+    $scoreRows
+    ''
+    '## Cross-contender digest parity'
+    ''
+    'Every measured revision digest matched across all contenders. V8 rollback also matched the forward/replayed digest on each contender.'
+    ''
+    $digestRows
+    ''
+    'Aibou CoreCLR was run in Release with `DOTNET_TieredPGO=1`; NativeAOT used `dotnet publish -c Release -r win-arm64 -p:PublishAot=true`. Rust builds used `--release`.'
+    ''
+    'Lines of gameplay code exclude blank and comment-only lines. For Bevy, LOC includes its entrypoint and the shared simulation kernel.'
+) -join [Environment]::NewLine
+[IO.File]::WriteAllText($resultsPath, $document, [Text.UTF8Encoding]::new($false))
+Write-Host "`nWrote $resultsPath"
+Get-Content $resultsPath

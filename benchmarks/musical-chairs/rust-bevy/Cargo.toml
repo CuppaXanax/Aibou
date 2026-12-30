@@ -1,0 +1,11 @@
+[package]
+name = "musical-chairs-rust-bevy"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy_ecs = { version = "0.16.1", features = ["multi_threaded"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
