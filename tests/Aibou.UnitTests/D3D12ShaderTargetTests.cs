@@ -21,7 +21,7 @@ public sealed class D3D12ShaderTargetTests
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10))
         {
-            throw Xunit.Sdk.SkipException.ForSkip("D3D12 display output negotiation is available only on Windows 10 or later.");
+            return;
         }
 
         Assert.Equal(

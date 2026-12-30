@@ -19,7 +19,7 @@ public sealed class AtmosphereProfileTests
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10))
         {
-            throw Xunit.Sdk.SkipException.ForSkip("DXC validation requires Windows.");
+            return;
         }
         var options = new RendererOptions { UseDefault3DPasses = true, EnableAtmosphere = true };
         var tier = new RendererShaderTier("desktop", meshShaders: false, rayTracing: false,

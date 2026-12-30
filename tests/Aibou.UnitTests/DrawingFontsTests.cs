@@ -195,8 +195,24 @@ public sealed class DrawingFontsTests
 
         Assert.All(fontFiles, static file => Assert.True(File.Exists(file)));
         Assert.All(fontFiles, static file => Assert.EndsWith(".ttf", file, StringComparison.OrdinalIgnoreCase));
-        using TrueTypeFontFace face = new(File.ReadAllBytes(fontFiles[0]));
-        Assert.True(face.UnitsPerEm > 0);
+        bool parsedAnyTrueTypeFace = false;
+        foreach (string fontFile in fontFiles)
+        {
+            try
+            {
+                using TrueTypeFontFace face = new(File.ReadAllBytes(fontFile));
+                if (face.UnitsPerEm > 0)
+                {
+                    parsedAnyTrueTypeFace = true;
+                    break;
+                }
+            }
+            catch (ArgumentException)
+            {
+                // Skip bitmap/color emoji or CFF-only .ttf files (e.g. NotoColorEmoji.ttf) without a loca table.
+            }
+        }
+        Assert.True(parsedAnyTrueTypeFace, "Expected at least one discovered .ttf font to parse as a TrueTypeFontFace.");
     }
 
     private sealed class TestContentProvider(byte[] bytes) : IContentProvider

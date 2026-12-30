@@ -187,6 +187,8 @@ jobs:
         run: dotnet build Aibou.slnx -c Release --nologo -v:minimal
 
       - name: Run Unit & Game Tests
+        env:
+          SDL_VIDEODRIVER: dummy
         run: |
           dotnet test tests/Aibou.UnitTests/Aibou.UnitTests.csproj -c Release --no-build --nologo -v:minimal
           dotnet test tests/Aibou.GameApplication.Tests/Aibou.GameApplication.Tests.csproj -c Release --no-build --nologo -v:minimal

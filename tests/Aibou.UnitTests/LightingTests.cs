@@ -999,11 +999,11 @@ public sealed class LightingTests
         Assert.Contains("'fullscreen'", pipelines, StringComparison.Ordinal);
         Assert.Contains("case 8:", decoder, StringComparison.Ordinal);
 
-        // Verify lightingGroup2Layout includes bindings 0..13 and 15 (shadow, IBL, GI, hair, depth, clustered lights, local shadows, profiles, baked lightmap).
+        // Verify lightingGroup2Layout includes bindings 0..15 (shadow, IBL, GI, hair, depth, clustered lights, local shadows, profiles, visible objects, baked lightmap).
         var layoutMatch = Regex.Match(resources, @"lightingGroup2Layout\s*=\s*state\.gpuDevice\.createBindGroupLayout\(\{\s*entries:\s*\[(?<body>.*?)\],?\s*\}\);", RegexOptions.Singleline);
         Assert.True(layoutMatch.Success, "lightingGroup2Layout definition not found in resources.js.");
         int entryCount = Regex.Matches(layoutMatch.Groups["body"].Value, @"binding:\s*\d+").Count;
-        Assert.Equal(15, entryCount);
+        Assert.Equal(16, entryCount);
         Assert.Contains("binding: 13, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' }", resources, StringComparison.Ordinal);
         Assert.Contains("binding: 15, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' }", resources, StringComparison.Ordinal);
         string bindGroups = File.ReadAllText(Path.Combine(assets, "bind-groups.js"));
