@@ -28,6 +28,9 @@ internal sealed class Simulation
     private readonly int[] _candidateChairA, _candidateChairB, _candidatePartnerTarget, _candidatePartnerSeated;
     private readonly long[] _candidateScoreA, _candidateScoreB;
     private readonly ParallelRange _parallelRange;
+    private readonly Action<int, int> _moveChairsRange;
+    private readonly Action<int, int> _prepareParticipantMovementRange;
+    private readonly Action<int, int> _prepareHauntingRange;
     private int _tick;
     private ulong _rngState;
 
@@ -37,6 +40,9 @@ internal sealed class Simulation
         _version = version;
         _rngState = seed;
         _parallelRange = parallelRange ?? RunSequential;
+        _moveChairsRange = MoveChairsRange;
+        _prepareParticipantMovementRange = PrepareParticipantMovementRange;
+        _prepareHauntingRange = PrepareHauntingRange;
         EntitySerials = new ulong[count];
         _x = new int[count]; _y = new int[count]; _vx = new int[count]; _vy = new int[count];
         _speed = new int[count]; _boldness = new int[count]; _loyalty = new int[count];
@@ -106,9 +112,9 @@ internal sealed class Simulation
         int tick = _tick;
         if (_version >= 4)
         {
-            _parallelRange(_count, MoveChairsRange);
+            _parallelRange(_count, _moveChairsRange);
         }
-        _parallelRange(_count, PrepareParticipantMovementRange);
+        _parallelRange(_count, _prepareParticipantMovementRange);
         Span<int> stateById = _state, targetById = _target, possessedBy = _possessedBy;
         ReadOnlySpan<int> possessUntil = _possessUntil;
         Span<int> x = _x, y = _y, vx = _vx, vy = _vy;
@@ -151,7 +157,7 @@ internal sealed class Simulation
         }
         if (_version >= 6)
         {
-            _parallelRange(_count, PrepareHauntingRange);
+            _parallelRange(_count, _prepareHauntingRange);
             ApplyHaunting(tick);
         }
         _tick = tick + 1;

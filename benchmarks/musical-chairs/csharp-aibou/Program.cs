@@ -57,9 +57,34 @@ internal static class Program
 
     private static ParallelRange CreateParallelRange(JobScheduler scheduler, int threads)
     {
-        return (count, body) => scheduler.Complete(scheduler.DispatchParallelFor(
-            count, Math.Max(1, count / (threads * 4)),
-            (start, end, _) => body(start, end), adaptiveInlineThreshold: 1));
+        var runner = new JobSchedulerRangeRunner(scheduler, threads);
+        return runner.Run;
+    }
+
+    private sealed class JobSchedulerRangeRunner
+    {
+        private readonly JobScheduler _scheduler;
+        private readonly int _threads;
+        private readonly JobRangeDelegate _dispatchBody;
+        private Action<int, int>? _currentBody;
+
+        public JobSchedulerRangeRunner(JobScheduler scheduler, int threads)
+        {
+            _scheduler = scheduler;
+            _threads = threads;
+            _dispatchBody = InvokeCurrent;
+        }
+
+        public void Run(int count, Action<int, int> body)
+        {
+            _currentBody = body;
+            _scheduler.Complete(_scheduler.DispatchParallelFor(
+                count, Math.Max(1, count / (_threads * 4)),
+                _dispatchBody, adaptiveInlineThreshold: 1));
+            _currentBody = null;
+        }
+
+        private void InvokeCurrent(int start, int end, int workerIndex) => _currentBody!(start, end);
     }
 
     private static void RunVersion(int version, int threads)
