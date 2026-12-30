@@ -149,6 +149,34 @@ public sealed class CoreTests
     }
 
     [Fact]
+    public void UnmanagedPool_RejectsForgedFreeSlotHandlesAndPreventsSlotAliasing()
+    {
+        using var pool = new UnmanagedPool<int>(2);
+
+        // Forged handle targeting an unallocated slot with initial generation 1 must be rejected.
+        var forgedInitial = new Handle<int>(0, 1);
+        Assert.False(pool.IsValid(forgedInitial));
+        Assert.False(pool.Free(forgedInitial));
+        Assert.Throws<InvalidOperationException>(() => pool.GetRef(forgedInitial));
+
+        var h0 = pool.Allocate(42);
+        Assert.True(pool.Free(h0));
+
+        // Forged gen+1 handle targeting the just-freed slot before reallocation must also be rejected.
+        byte nextGen = (byte)(h0.Generation + 1 == 0 ? 1 : h0.Generation + 1);
+        var forgedNext = new Handle<int>(h0.Index, nextGen);
+        Assert.False(pool.IsValid(forgedNext));
+        Assert.False(pool.Free(forgedNext));
+
+        // Allocating full capacity must never alias two live handles onto the same slot.
+        var a = pool.Allocate(1);
+        var b = pool.Allocate(2);
+        Assert.NotEqual(a.Index, b.Index);
+        Assert.Equal(1, pool.GetRef(a));
+        Assert.Equal(2, pool.GetRef(b));
+    }
+
+    [Fact]
     public void FixedRingQueue_EnforcesPowerOfTwoAndFifoOrder()
     {
         Assert.Throws<ArgumentException>(() => new FixedRingQueue<int>(3));

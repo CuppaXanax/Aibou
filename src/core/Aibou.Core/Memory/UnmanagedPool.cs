@@ -15,6 +15,7 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
     private T* _items;
     private byte* _generations;
     private uint* _freeList;
+    private ulong* _activeBits;
     private readonly int _capacity;
     private int _freeCount;
     private int _activeCount;
@@ -31,7 +32,8 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         nuint itemsBytes = checked((nuint)capacity * (nuint)sizeof(T));
         nuint genBytes = (nuint)capacity;
         nuint freeBytes = checked((nuint)capacity * (nuint)sizeof(uint));
-        _allocatedBytes = checked((long)(itemsBytes + genBytes + freeBytes));
+        nuint activeBytes = checked((nuint)((capacity + 63) >> 6) * (nuint)sizeof(ulong));
+        _allocatedBytes = checked((long)(itemsBytes + genBytes + freeBytes + activeBytes));
 
         _tracker = tracker;
         if (tracker is not null && !tracker.TryReserveHard(MemoryDomain.UnmanagedPool, _allocatedBytes))
@@ -45,12 +47,14 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
             _items = (T*)NativeMemory.AlignedAlloc(itemsBytes, 64);
             _generations = (byte*)NativeMemory.AlignedAlloc(genBytes, 16);
             _freeList = (uint*)NativeMemory.AlignedAlloc(freeBytes, 16);
-            if (_items is null || _generations is null || _freeList is null)
+            _activeBits = (ulong*)NativeMemory.AlignedAlloc(activeBytes, 16);
+            if (_items is null || _generations is null || _freeList is null || _activeBits is null)
             {
                 throw new OutOfMemoryException("Native memory allocation for UnmanagedPool failed.");
             }
 
             NativeMemory.Clear(_items, itemsBytes);
+            NativeMemory.Clear(_activeBits, activeBytes);
             for (int i = 0; i < capacity; i++)
             {
                 _generations[i] = 1;
@@ -74,10 +78,15 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
             {
                 NativeMemory.AlignedFree(_freeList);
             }
+            if (_activeBits is not null)
+            {
+                NativeMemory.AlignedFree(_activeBits);
+            }
 
             _items = null;
             _generations = null;
             _freeList = null;
+            _activeBits = null;
             tracker?.RecordRelease(MemoryDomain.UnmanagedPool, _allocatedBytes);
             _trackerReserved = false;
             throw;
@@ -99,6 +108,7 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
 
         uint index = _freeList[--_freeCount];
         byte gen = _generations[index];
+        _activeBits[index >> 6] |= 1UL << (int)(index & 63);
         _items[index] = initialValue;
         _activeCount++;
         return new Handle<T>(index, gen);
@@ -108,13 +118,15 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool IsValid(Handle<T> handle)
     {
-        if (!handle.IsValid)
+        if (!handle.IsValid || _activeBits is null)
         {
             return false;
         }
 
         uint index = handle.Index;
-        return index < (uint)_capacity && _generations[index] == handle.Generation;
+        return index < (uint)_capacity
+            && (_activeBits[index >> 6] & (1UL << (int)(index & 63))) != 0
+            && _generations[index] == handle.Generation;
     }
 
     /// <summary>Returns a mutable reference to the value for a live handle; throws <see cref="InvalidOperationException"/> for stale or invalid handles.</summary>
@@ -137,6 +149,7 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         }
 
         uint index = handle.Index;
+        _activeBits[index >> 6] &= ~(1UL << (int)(index & 63));
         byte nextGen = (byte)(_generations[index] + 1);
         if (nextGen == 0)
         {
@@ -172,6 +185,11 @@ public sealed unsafe class UnmanagedPool<T> : IDisposable where T : unmanaged
         {
             NativeMemory.AlignedFree(_freeList);
             _freeList = null;
+        }
+        if (_activeBits != null)
+        {
+            NativeMemory.AlignedFree(_activeBits);
+            _activeBits = null;
         }
         if (_trackerReserved)
         {

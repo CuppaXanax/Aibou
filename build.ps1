@@ -29,7 +29,7 @@ $stageTable = [ordered]@{
     demos = 'Compile shader authoring in demos and the web sample.'
     stress = 'Repeat resource, streaming, replay, and loopback scenarios.'
     perf = 'Run performance floors, contracts, worker, and upload-query checks.'
-    rehearse = 'Run the Bellhop, Playground, and Lamplighters Windows rehearsals.'
+    rehearse = 'Run the Bellhop and Playground Windows rehearsals.'
     'linux-build' = 'Build Vulkan, Linux platform, and Linux audio projects.'
     'linux-test' = 'Run Linux unit and architecture guardrails.'
     'linux-rehearse' = 'Run the Bellhop Linux rehearsal.'
@@ -280,7 +280,7 @@ function Invoke-NativeCapture([string]$Command, [string[]]$Arguments, [string]$W
 }
 
 function Invoke-Demos {
-    foreach ($project in @('demos\Aibou.Playground', 'demos\Bellhop', 'demos\Lamplighters', 'samples\Aibou.Samples.WebDemo')) {
+    foreach ($project in @('demos\Aibou.Playground', 'demos\Bellhop', 'samples\Aibou.Samples.WebDemo')) {
         Invoke-Native 'dotnet' @('build', $project, '-c', 'Release', '-t:Compile', '-warnaserror')
     }
 }
@@ -315,7 +315,6 @@ function Invoke-Perf {
 function Invoke-Rehearse {
     Invoke-Native 'dotnet' @('run', '-c', 'Release', '--project', 'demos/Bellhop/Bellhop.csproj', '--', '--rehearse')
     Invoke-Native 'dotnet' @('run', '-c', 'Release', '--project', 'demos/Aibou.Playground/Aibou.Playground.csproj', '--', '--rehearse')
-    Invoke-Native 'dotnet' @('run', '-c', 'Release', '--project', 'demos/Lamplighters/Lamplighters.csproj', '--', '--rehearse')
 }
 
 function Invoke-LinuxBuild {
