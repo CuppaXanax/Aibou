@@ -21,7 +21,7 @@ public sealed class JoltNativePhysicsTests
         ];
         var transforms = new PhysicsBodyTransform3D[handles.Length];
 
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < 64; i++)
         {
             world.Step(1f / 60f);
             physics.ReadDynamicBodyTransforms(handles, transforms);
