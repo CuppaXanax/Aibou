@@ -244,6 +244,8 @@ Aibou.Animation.Curves.QuaternionCurve.PreWrap.set -> void
 Aibou.Animation.Curves.QuaternionCurve.QuaternionCurve() -> void
 Aibou.Animation.Curves.QuaternionCurve.QuaternionCurve(System.ReadOnlySpan<Aibou.Animation.Curves.Keyframe<System.Numerics.Quaternion>> keys, Aibou.Animation.Curves.CurveWrapMode preWrap = Aibou.Animation.Curves.CurveWrapMode.Clamp, Aibou.Animation.Curves.CurveWrapMode postWrap = Aibou.Animation.Curves.CurveWrapMode.Clamp) -> void
 Aibou.Animation.Curves.TimelinePlayer
+Aibou.Animation.Curves.TimelinePlayer.Generation.get -> ulong
+Aibou.Animation.Curves.TimelinePlayer.WaitForCueAsync(string! cueName, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Aibou.Animation.Curves.TimelinePlayer.Advance(float deltaTime, System.Action<Aibou.Animation.Curves.AnimationCue>? onCueFired = null) -> void
 Aibou.Animation.Curves.TimelinePlayer.CurrentTime.get -> float
 Aibou.Animation.Curves.TimelinePlayer.IsFinished.get -> bool

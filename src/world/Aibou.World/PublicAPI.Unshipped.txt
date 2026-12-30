@@ -163,6 +163,17 @@ Aibou.World.EntityId.Generation.get -> byte
 Aibou.World.EntityId.IsValid.get -> bool
 Aibou.World.EntityId.SlotIndex.get -> int
 Aibou.World.EntityRegistry
+Aibou.World.EntityWorld.Frames.get -> Aibou.Core.Time.FrameScheduler!
+Aibou.World.EntityWorld.ScriptsFor(Aibou.World.EntityLifetime lifetime) -> Aibou.Core.Time.FrameScriptScope!
+Aibou.World.EntityLifetime
+Aibou.World.EntityLifetime.EntityLifetime() -> void
+Aibou.World.EntityLifetime.EntityLifetime(Aibou.World.EntityId Id, ulong Serial) -> void
+Aibou.World.EntityLifetime.Id.get -> Aibou.World.EntityId
+Aibou.World.EntityLifetime.Id.init -> void
+Aibou.World.EntityLifetime.Serial.get -> ulong
+Aibou.World.EntityLifetime.Serial.init -> void
+Aibou.World.EntityRegistry.GetLifetime(Aibou.World.EntityId id) -> Aibou.World.EntityLifetime
+Aibou.World.EntityRegistry.IsAlive(Aibou.World.EntityLifetime lifetime) -> bool
 Aibou.World.EntityRegistry.ActiveCount.get -> int
 Aibou.World.EntityRegistry.Allocate() -> Aibou.World.EntityId
 Aibou.World.EntityRegistry.Capacity.get -> int

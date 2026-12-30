@@ -276,7 +276,9 @@ public sealed class LevelStreamer : IWorldOriginShiftListener, IDisposable
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
+#pragma warning disable AIBOU088 // Startup-only pump owns the stopped simulation; CommitCommands acquires the exclusive mutation lane.
             _world.CommitCommands();
+#pragma warning restore AIBOU088
             List<Task>? pending = null;
             lock (_stateLock)
             {

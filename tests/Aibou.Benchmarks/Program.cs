@@ -6,6 +6,11 @@ public static class Program
 {
     public static async Task Main(string[] args)
     {
+        if (args.Contains("--aegis-arena"))
+        {
+            Core.AegisArenaBenchmark.Run(args.Contains("--quick"), Console.Out);
+            return;
+        }
         if (args is ["--gameplay-gc", ..])
         {
             Environment.ExitCode = GameplayGc.GameplayRunner.Run(args[1..], static o => new GameplayRaidScene(o.Actors, o.Hz));

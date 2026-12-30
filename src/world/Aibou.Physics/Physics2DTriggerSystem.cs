@@ -20,7 +20,7 @@ public sealed class Physics2DTriggerSystem(IPhysicsWorld2D physics) : IWorldSyst
     /// <inheritdoc />
     public TickPhase Phase => TickPhase.PostPhysics;
     /// <inheritdoc />
-    public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Read<RigidBody2DData>();
+    public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Read<RigidBody2DData>().Write<IPhysicsWorld2D>();
 
     /// <summary>Runs this system for its scheduled world phase.</summary>
     public void Execute(EntityWorld world, float deltaTime)

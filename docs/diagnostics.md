@@ -4,7 +4,9 @@ Aibou exposes diagnostics through .NET `Meter`, `ActivitySource`, and `EventSour
 
 ## Source analyzer checks
 
-`AIBOU081` flags direct component-table reads or writes missing from a simple `IWorldSystem.Access` declaration. The ECS development guard also verifies runtime touches, including indirect calls. Prefer declaring access rather than suppressing these checks.
+`AIBOU081` flags direct component-table reads or writes missing from a simple `IWorldSystem.Access` declaration. The ECS access guard also verifies runtime touches, including indirect calls. Prefer declaring access rather than suppressing these checks.
+
+`AIBOU087` rejects asynchronous suspension and blocking operations in `IWorldSystem.Execute`, including nested lambdas and reachable same-type methods. Move long-lived work to an owner-scoped frame script. `AIBOU088` identifies mutation paths that have crossed an external await. Await `world.Frames.NextAsync()` or `NextFixedUpdateAsync()` and validate the target lifetime before writing. See [ADR-0016](adr/ADR-0016-frame-aware-async.md).
 
 `AIBOU082` flags reads of a generated shader's `Hlsl` or `Wgsl` constant outside the rendering and backend layers. Pass the generated program or entry to the renderer instead. This check applies to game code even where the identifier naming rule (`AIBOU004`) is disabled to allow backend setup.
 `AIBOU083` rejects game-side selection or inspection of backend-specific shader artifacts; use the generated program reference and let the renderer select the packaged artifact. `AIBOU084` rejects duplicate physical binding declarations in game code, including explicit register/space assignments; declare logical bindings once in the shader contract. `AIBOU085` rejects constructing permutation keys or directly invoking variant compilation/planning APIs outside engine and test assemblies; declare the finite legal choices in shader contracts. `AIBOU086` rejects source compiler registration when the SDK builds a packaged game (`AIBOU_PACKAGED`); packaged execution must resolve the cooked shader archive without a compiler fallback. Explicit low-level RHI/compiler tests remain supported.

@@ -11,6 +11,7 @@ public sealed class Character3DSystem(IPhysicsWorld3D physics) : IWorldSystem
     public TickPhase Phase => TickPhase.FixedPhysics;
     /// <inheritdoc />
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor()
+        .Write<IPhysicsWorld3D>()
         .Write<CharacterController3DData>()
         .Write<RigidBody3DData>()
         .Write<Transform3DAccess>();

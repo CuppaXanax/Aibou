@@ -15,6 +15,61 @@ namespace Aibou.UnitTests;
 /// </summary>
 public sealed class AibouAnalyzersTests
 {
+    [Fact]
+    public async Task SystemSuspensionTraversesLambdasAndRecursiveHelpers()
+    {
+        const string source = """
+            using System.Threading.Tasks;
+            namespace Aibou.World;
+            interface IWorldSystem { void Execute(); }
+            sealed class SystemUnderTest : IWorldSystem
+            {
+                public void Execute() { Helper(); Helper(); }
+                void Helper()
+                {
+                    System.Action action = async () => await Task.Delay(1);
+                    Task.CompletedTask.Wait();
+                    Task.CompletedTask.GetAwaiter().GetResult();
+                    _ = Task.FromResult(42).Result;
+                    System.Threading.Thread.Sleep(1);
+                    Helper();
+                }
+                void Unrelated() => Task.CompletedTask.Wait();
+            }
+            """;
+        var diagnostics = await RunAnalyzerAsync(new SystemSuspensionAnalyzer(), "Game", source);
+        Assert.Equal(6, diagnostics.Length);
+        Assert.All(diagnostics, d => Assert.Equal("AIBOU087", d.Id));
+    }
+
+    [Fact]
+    public async Task ReentryIsRequiredOnAllPathsAfterExternalAwait()
+    {
+        const string source = """
+            using System.Threading.Tasks;
+            namespace Aibou.Core.Time { class FrameScheduler { public Task NextAsync() => Task.CompletedTask; } }
+            namespace Aibou.World
+            {
+                class EntityWorld { public void Spawn() {} public void Set() {} }
+                class Script
+                {
+                    async Task Run(EntityWorld world, Aibou.Core.Time.FrameScheduler frames, bool branch)
+                    {
+                        world.Spawn();
+                        await Task.Delay(1).ConfigureAwait(false);
+                        if (branch) await frames.NextAsync();
+                        world.Set();
+                        await frames.NextAsync();
+                        world.Spawn();
+                    }
+                }
+            }
+            """;
+        var diagnostic = Assert.Single(await RunAnalyzerAsync(new WorldReentryAnalyzer(), "Game", source));
+        Assert.Equal("AIBOU088", diagnostic.Id);
+        Assert.Contains("Set", diagnostic.GetMessage());
+    }
+
     private static readonly MetadataReference CoreLibReference =
         MetadataReference.CreateFromFile(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "System.Private.CoreLib.dll"));
 

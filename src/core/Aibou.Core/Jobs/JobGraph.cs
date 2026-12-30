@@ -9,8 +9,9 @@ public sealed class JobGraph
     internal readonly int[] SuccessorOffsets;
     internal readonly int[] Successors;
     internal readonly int[] RemainingPrerequisites;
-    internal readonly byte[] NodeStates;
+    internal int RunningNodes;
     internal JobScheduler? Owner;
+    internal JobPriority Priority;
     internal ulong Generation;
     internal int UnfinishedNodes;
     internal int CompletedNodes;
@@ -27,7 +28,6 @@ public sealed class JobGraph
         SuccessorOffsets = successorOffsets;
         Successors = successors;
         RemainingPrerequisites = new int[callbacks.Length];
-        NodeStates = new byte[callbacks.Length];
     }
 
     /// <summary>Gets the number of callback nodes in this graph.</summary>

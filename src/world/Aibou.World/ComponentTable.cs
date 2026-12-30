@@ -150,8 +150,8 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
             throw new InvalidOperationException($"Cannot assign a component to invalid entity {id}.");
         }
 
-        var page = _pages[slot >> PageShift] ??= new int[PageSize];
-        int denseIdx = page[slot & PageMask] - 1;
+        using var lane = SystemOutput.Current?.Access is null ? _world?.EnterMutation() : null;
+        int denseIdx = Find(slot);
         if (denseIdx >= 0)
         {
             if (_denseEntities[denseIdx] != id)
@@ -162,6 +162,8 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
             return;
         }
 
+        using var structure = _world?.EnterMutation();
+        var page = _pages[slot >> PageShift] ??= new int[PageSize];
         if (_count == _denseValues.Length)
         {
             int newCap = System.Math.Min(_capacity, _denseValues.Length * 2);
@@ -180,6 +182,7 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
     public bool Remove(EntityId id)
     {
         WorldAccessGuard.CheckWrite(_world, typeof(T));
+        using var lane = _world?.EnterMutation();
         int slot = id.SlotIndex;
         int denseIdx = Find(slot);
         if (denseIdx < 0 || _denseEntities[denseIdx] != id)

@@ -8,6 +8,7 @@ internal sealed class SystemPhasePlan
 
     private readonly EntityWorld _world;
     private readonly IWorldSystem[] _systems;
+    private readonly SystemOutput[] _outputs;
     private readonly Segment[] _segments;
     private float _deltaTime;
 
@@ -15,6 +16,11 @@ internal sealed class SystemPhasePlan
     {
         _world = world;
         _systems = systems.ToArray();
+        _outputs = new SystemOutput[_systems.Length];
+        for (int i = 0; i < _systems.Length; i++)
+        {
+            _outputs[i] = new(world, _systems[i], world.RegisteredAccess(_systems[i]));
+        }
         if (!parallel || _systems.Length < 2)
         {
             _segments = [];
@@ -73,7 +79,8 @@ internal sealed class SystemPhasePlan
             }
 
             dependencies.CopyTo(predecessors);
-            var node = builder.Add(() => _world.ExecuteSystem(system, _deltaTime), predecessors.AsSpan(0, dependencies.Count));
+            var output = _outputs[i];
+            var node = builder.Add(() => output.Execute(_deltaTime), predecessors.AsSpan(0, dependencies.Count));
             foreach (var type in access.Reads)
             {
                 if (!readers.TryGetValue(type, out var group))
@@ -92,6 +99,23 @@ internal sealed class SystemPhasePlan
     }
 
     internal void Run(JobScheduler? scheduler, float deltaTime)
+    {
+        bool success = false;
+        try
+        {
+            RunSystems(scheduler, deltaTime);
+            success = true;
+        }
+        finally
+        {
+            foreach (var output in _outputs)
+            {
+                output.Flush(success);
+            }
+        }
+    }
+
+    private void RunSystems(JobScheduler? scheduler, float deltaTime)
     {
         if (_segments.Length == 0 || scheduler is null || scheduler.IsExecutingOnCurrentThread)
         {
@@ -117,7 +141,7 @@ internal sealed class SystemPhasePlan
     {
         for (int i = start; i < end; i++)
         {
-            _world.ExecuteSystem(_systems[i], deltaTime);
+            _outputs[i].Execute(deltaTime);
         }
     }
 }

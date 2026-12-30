@@ -12,6 +12,7 @@ public sealed class Physics2DSyncSystem(IPhysicsWorld2D physics) : IWorldSystem
     public TickPhase Phase => TickPhase.FixedPhysics;
     /// <inheritdoc />
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor()
+        .Write<IPhysicsWorld2D>()
         .Read<RigidBody2DData>()
         .Write<Transform2DAccess>();
 

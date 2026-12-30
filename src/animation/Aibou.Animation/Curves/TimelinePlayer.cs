@@ -1,4 +1,5 @@
 using System.Numerics;
+using Aibou.Core.Time;
 
 namespace Aibou.Animation.Curves;
 
@@ -10,6 +11,22 @@ public sealed class TimelinePlayer
 {
     private bool _hasFiredStartCues;
     private int _pingPongDirection = 1;
+    private FrameWaitQueue? _waits;
+    /// <summary>Gets the current playback take, incremented on every reset or seek.</summary>
+    public ulong Generation { get; private set; }
+
+    /// <summary>Resumes on the next matching crossing in either direction, or cancels when this take retires.</summary>
+    public ValueTask WaitForCueAsync(string cueName, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(cueName);
+        return (_waits ??= new()).Add(FrameWaitQueue.Phase.Cue, Generation, ct, cue: cueName);
+    }
+
+    private void Retire()
+    {
+        ulong old = Generation++;
+        _waits?.Drain(FrameWaitQueue.Phase.Cue, old, retire: true);
+    }
 
     /// <summary>Gets the <see cref="AnimationTimeline"/> driven by this player.</summary>
     public AnimationTimeline Timeline { get; }
@@ -51,6 +68,7 @@ public sealed class TimelinePlayer
     /// <summary>Resets playback time to <c>0</c>, clears <see cref="IsFinished"/>, and keeps playback active.</summary>
     public void Reset()
     {
+        Retire();
         CurrentTime = 0f;
         IsFinished = false;
         IsPlaying = true;
@@ -62,6 +80,7 @@ public sealed class TimelinePlayer
     /// <param name="time">Target playback time in seconds.</param>
     public void Seek(float time)
     {
+        Retire();
         float duration = Timeline.Duration;
         if (duration <= 1e-6f)
         {
@@ -93,6 +112,7 @@ public sealed class TimelinePlayer
     /// <param name="onCueFired">Optional callback invoked for each crossed cue in playback order.</param>
     public void Advance(float deltaTime, Action<AnimationCue>? onCueFired = null)
     {
+        _waits?.Drain(FrameWaitQueue.Phase.Cue, Generation);
         if (!IsPlaying || IsFinished || deltaTime <= 0f || Speed == 0f)
         {
             return;
@@ -363,7 +383,7 @@ public sealed class TimelinePlayer
 
     private void FireCuesForward(float from, float to, bool inclusiveFrom, Action<AnimationCue>? onCueFired)
     {
-        if (onCueFired is null)
+        if (onCueFired is null && _waits is null)
         {
             return;
         }
@@ -379,14 +399,15 @@ public sealed class TimelinePlayer
 
             if (inclusiveFrom ? t >= from : t > from)
             {
-                onCueFired(cues[i]);
+                _waits?.Drain(FrameWaitQueue.Phase.Cue, Generation, cues[i].Name);
+                onCueFired?.Invoke(cues[i]);
             }
         }
     }
 
     private void FireCuesBackward(float from, float to, bool inclusiveFrom, Action<AnimationCue>? onCueFired)
     {
-        if (onCueFired is null)
+        if (onCueFired is null && _waits is null)
         {
             return;
         }
@@ -402,7 +423,8 @@ public sealed class TimelinePlayer
 
             if (inclusiveFrom ? t <= from : t < from)
             {
-                onCueFired(cues[i]);
+                _waits?.Drain(FrameWaitQueue.Phase.Cue, Generation, cues[i].Name);
+                onCueFired?.Invoke(cues[i]);
             }
         }
     }

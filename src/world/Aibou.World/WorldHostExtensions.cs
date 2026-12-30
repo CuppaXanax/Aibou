@@ -9,6 +9,7 @@ public static class WorldHostExtensions
     public static AibouHostBuilder AddWorld(this AibouHostBuilder builder, int maxEntities = 131072, WorldSpace space = WorldSpace.Space3D)
     {
         builder.AddSubsystem(_ => new EntityWorld(maxEntities, space));
+        builder.AddSingleton(services => services.GetRequiredService<EntityWorld>().Frames);
         return builder;
     }
 

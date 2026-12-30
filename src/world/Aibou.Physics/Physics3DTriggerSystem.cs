@@ -20,7 +20,7 @@ public sealed class Physics3DTriggerSystem(IPhysicsWorld3D physics) : IWorldSyst
     /// <inheritdoc />
     public TickPhase Phase => TickPhase.PostPhysics;
     /// <inheritdoc />
-    public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Read<RigidBody3DData>();
+    public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor().Read<RigidBody3DData>().Write<IPhysicsWorld3D>();
 
     /// <summary>Runs this system for its scheduled world phase.</summary>
     public void Execute(EntityWorld world, float deltaTime)

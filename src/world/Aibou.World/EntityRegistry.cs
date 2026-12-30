@@ -11,6 +11,9 @@ public sealed class EntityRegistry
 
     private readonly byte[] _flags;
     private readonly byte[] _generations;
+    private readonly ulong[] _serials;
+    private ulong _serial;
+    internal EntityWorld? World { get; init; }
     private readonly int[] _freeList;
 
     private int _freeCount;
@@ -28,6 +31,7 @@ public sealed class EntityRegistry
     {
         _flags = new byte[capacity];
         _generations = new byte[capacity];
+        _serials = new ulong[capacity];
         _freeList = new int[capacity];
 
         for (int i = 0; i < capacity; i++)
@@ -42,6 +46,7 @@ public sealed class EntityRegistry
     /// <summary>Allocates a generational entity identifier; throws <see cref="InvalidOperationException"/> when the registry reaches capacity.</summary>
     public EntityId Allocate()
     {
+        using var lane = World?.EnterMutation();
         if (_freeCount == 0)
         {
             throw new InvalidOperationException($"EntityRegistry capacity ({_flags.Length}) exhausted.");
@@ -50,6 +55,7 @@ public sealed class EntityRegistry
         int slot = _freeList[--_freeCount];
         byte gen = _generations[slot];
         _flags[slot] = FlagActive;
+        _serials[slot] = checked(++_serial);
 
         if (slot + 1 > _highWaterSlot)
         {
@@ -63,6 +69,15 @@ public sealed class EntityRegistry
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool IsValid(EntityId id) =>
         id.IsValid && id.SlotIndex < _flags.Length && _generations[id.SlotIndex] == id.Generation && (_flags[id.SlotIndex] & FlagActive) != 0;
+
+    /// <summary>Captures the lifetime of a currently live entity for use across suspension.</summary>
+    public EntityLifetime GetLifetime(EntityId id) => IsValid(id)
+        ? new(id, _serials[id.SlotIndex])
+        : throw new InvalidOperationException("Cannot capture a retired entity.");
+
+    /// <summary>Checks both the compact identifier and its allocation serial.</summary>
+    public bool IsAlive(EntityLifetime lifetime) =>
+        IsValid(lifetime.Id) && _serials[lifetime.Id.SlotIndex] == lifetime.Serial;
 
     /// <summary>Determines whether this instance is slot active.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -85,6 +100,7 @@ public sealed class EntityRegistry
     /// <summary>Releases the live entity slot and advances its generation so stale identifiers no longer resolve.</summary>
     public void Free(EntityId id)
     {
+        using var lane = World?.EnterMutation();
         if (!IsValid(id))
         {
             return;
@@ -107,6 +123,7 @@ public sealed class EntityRegistry
     /// </summary>
     public void FreeAll()
     {
+        using var lane = World?.EnterMutation();
         int cap = _flags.Length;
         for (int i = 0; i < _highWaterSlot; i++)
         {

@@ -231,6 +231,31 @@ Aibou.Core.Jobs.JobScheduler.DispatchParallelFor(int totalItems, int batchSize, 
 Aibou.Core.Jobs.JobScheduler.Dispose() -> void
 Aibou.Core.Jobs.JobScheduler.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Aibou.Core.Jobs.JobScheduler.Execute(Aibou.Core.Jobs.JobGraph! graph) -> Aibou.Core.Jobs.JobHandle
+Aibou.Core.Jobs.JobPriority
+Aibou.Core.Time.FrameScheduler
+Aibou.Core.Time.FrameScheduler.FrameScheduler(System.TimeProvider? timeProvider = null) -> void
+Aibou.Core.Time.FrameScheduler.FixedStep.get -> ulong
+Aibou.Core.Time.FrameScheduler.Scripts.get -> Aibou.Core.Time.FrameScriptScope!
+Aibou.Core.Time.FrameScheduler.NextAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Aibou.Core.Time.FrameScheduler.NextFixedUpdateAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Aibou.Core.Time.FrameScheduler.EndOfFrameAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Aibou.Core.Time.FrameScheduler.DelayGameAsync(System.TimeSpan delay, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Aibou.Core.Time.FrameScheduler.DelayRealAsync(System.TimeSpan delay, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Aibou.Core.Time.FrameScheduler.JoinAtFixedStepAsync(Aibou.Core.Jobs.JobHandle job, ulong step, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Aibou.Core.Time.FrameScheduler.PumpReal() -> void
+Aibou.Core.Time.FrameScheduler.BeginFrame() -> void
+Aibou.Core.Time.FrameScheduler.StepFixed() -> void
+Aibou.Core.Time.FrameScheduler.EndFrame() -> void
+Aibou.Core.Time.FrameScheduler.Dispose() -> void
+Aibou.Core.Time.FrameScriptScope
+Aibou.Core.Time.FrameScriptScope.Token.get -> System.Threading.CancellationToken
+Aibou.Core.Time.FrameScriptScope.Start(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! script) -> System.Threading.Tasks.Task!
+Aibou.Core.Time.FrameScriptScope.Observe() -> void
+Aibou.Core.Time.FrameScriptScope.Dispose() -> void
+Aibou.Core.Jobs.JobPriority.Frame = 0 -> Aibou.Core.Jobs.JobPriority
+Aibou.Core.Jobs.JobPriority.Background = 1 -> Aibou.Core.Jobs.JobPriority
+Aibou.Core.Jobs.JobScheduler.Execute(Aibou.Core.Jobs.JobGraph! graph, Aibou.Core.Jobs.JobPriority priority) -> Aibou.Core.Jobs.JobHandle
+Aibou.Core.Jobs.JobScheduler.PumpBackground(System.TimeSpan budget) -> int
 Aibou.Core.Jobs.JobScheduler.IsCompleted(Aibou.Core.Jobs.JobHandle handle) -> bool
 Aibou.Core.Jobs.JobScheduler.IsExecutingOnCurrentThread.get -> bool
 Aibou.Core.Jobs.JobScheduler.JobScheduler(int? workerCount = null) -> void

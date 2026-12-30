@@ -35,6 +35,11 @@ public sealed class SignalBus
     /// </summary>
     public void Emit(in Signal signal)
     {
+        if (SystemOutput.Current is { } output && ReferenceEquals(output.World.Signals, this))
+        {
+            output.Add(signal);
+            return;
+        }
         int slot = Interlocked.Increment(ref _pendingCount) - 1;
         if ((uint)slot >= PendingCapacity)
         {

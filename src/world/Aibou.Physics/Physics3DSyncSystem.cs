@@ -14,6 +14,7 @@ public sealed class Physics3DSyncSystem(IPhysicsWorld3D physics) : IWorldSystem
     public TickPhase Phase => TickPhase.FixedPhysics;
     /// <inheritdoc />
     public SystemAccessDescriptor Access { get; } = new SystemAccessDescriptor()
+        .Write<IPhysicsWorld3D>()
         .Write<RigidBody3DData>()
         .Write<Transform3DAccess>();
     /// <summary>Gets or sets the last synced body count.</summary>

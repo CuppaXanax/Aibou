@@ -10,6 +10,86 @@ namespace Aibou.UnitTests;
 public sealed class JobSchedulerTests
 {
     [Fact]
+    public void JoinSkipsUnrelatedReadyGraphsWhenEveryWorkerIsBusy()
+    {
+        using var jobs = new JobScheduler(1);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var blocker = new JobGraphBuilder();
+        blocker.Add(() =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(5));
+        });
+        var busy = jobs.Execute(blocker.Compile());
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+            int caller = Environment.CurrentManagedThreadId;
+            int unrelated = 0;
+            var other = new JobGraphBuilder();
+            other.Add(() => unrelated++);
+            var handle = jobs.Execute(other.Compile());
+            var target = new JobGraphBuilder();
+            target.Add(() => Assert.Equal(caller, Environment.CurrentManagedThreadId));
+            jobs.Complete(jobs.Execute(target.Compile()));
+            Assert.Equal(0, unrelated);
+            jobs.Cancel(handle);
+        }
+        finally
+        {
+            release.Set();
+        }
+        jobs.Complete(busy);
+    }
+
+    [Fact]
+    public void CooperativeFrameJoinDoesNotDrainBackgroundQueue()
+    {
+        using var jobs = new JobScheduler(0);
+        int count = 0;
+        var background = new JobGraphBuilder();
+        background.Add(() => count++);
+        var handle = jobs.Execute(background.Compile(), JobPriority.Background);
+        var frame = new JobGraphBuilder();
+        frame.Add(() => Assert.Equal(0, count));
+        jobs.Complete(jobs.Execute(frame.Compile()));
+        Assert.Equal(0, jobs.PumpBackground(TimeSpan.Zero));
+        Assert.Equal(1, jobs.PumpBackground(TimeSpan.FromSeconds(1)));
+        jobs.Complete(handle);
+        Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public void JoiningCallerRunsTargetNodeAndRangeUsesFreeWorkers()
+    {
+        using var jobs = new JobScheduler(3);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var parallel = new Barrier(2);
+        var blocker = new JobGraphBuilder();
+        blocker.Add(() =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+        });
+        var bg = jobs.Execute(blocker.Compile(), JobPriority.Background);
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+            var target = new JobGraphBuilder();
+            target.Add(() => jobs.DispatchParallelFor(2, 1, (_, _, _) =>
+                Assert.True(parallel.SignalAndWait(TimeSpan.FromSeconds(5))), adaptiveInlineThreshold: 0));
+            jobs.Complete(jobs.Execute(target.Compile()));
+        }
+        finally
+        {
+            release.Set();
+        }
+        jobs.Complete(bg);
+    }
+
+    [Fact]
     public void JobScheduler_ExecutesAllItemsExactlyOnceWithZeroProcessWideAllocations()
     {
         using var scheduler = new JobScheduler();

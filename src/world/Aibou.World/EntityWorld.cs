@@ -34,6 +34,25 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Borrowed from host IAibouServiceProvider; the host owns JobScheduler lifetime.")]
     private JobScheduler? _jobScheduler;
     private SimulationClock _clock = new();
+    private readonly Dictionary<EntityLifetime, FrameScriptScope> _scripts = new();
+    /// <summary>Gets the explicit frame boundaries and session script scope for this world.</summary>
+    public FrameScheduler Frames { get; }
+
+    /// <summary>Gets a scope cancelled before this exact entity lifetime is retired.</summary>
+    public FrameScriptScope ScriptsFor(EntityLifetime lifetime)
+    {
+        using var lane = EnterMutation();
+        if (!Registry.IsAlive(lifetime))
+        {
+            throw new InvalidOperationException("The script owner has retired.");
+        }
+        if (!_scripts.TryGetValue(lifetime, out var scope))
+        {
+            scope = new(lifetime.Serial);
+            _scripts.Add(lifetime, scope);
+        }
+        return scope;
+    }
 
     private readonly List<Actor> _actors = [];
     private readonly Dictionary<int, Actor> _entityActors = new();
@@ -48,6 +67,57 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
 
     private bool _inTick;
     private bool _resetRequested;
+    private int _owner;
+
+    internal readonly struct Mutation(EntityWorld? world) : IDisposable
+    {
+        internal bool Acquired => world is not null;
+        public void Dispose()
+        {
+            if (world is not null)
+            {
+                Volatile.Write(ref world._owner, 0);
+            }
+        }
+    }
+
+    internal Mutation EnterMutation(bool phase = false)
+    {
+        int caller = Environment.CurrentManagedThreadId;
+        if (SystemOutput.Current?.Access is not null || JobScheduler.InRange ||
+            (!phase && JobScheduler.InJob && Volatile.Read(ref _owner) != caller))
+        {
+            throw new InvalidOperationException("Queue structural changes from declared systems and jobs.");
+        }
+        int owner = Interlocked.CompareExchange(ref _owner, caller, 0);
+        if (owner == 0)
+        {
+            return new(this);
+        }
+        if (owner != caller || (phase && _inTick))
+        {
+            throw new InvalidOperationException("The world mutation lane is already occupied.");
+        }
+        return default;
+    }
+
+    internal void CheckAccess(Type component, bool write)
+    {
+        var output = SystemOutput.Current;
+        if (output is not null && ReferenceEquals(output.World, this) && output.Access is { } access)
+        {
+            if (write ? !access.AllowsWrite(component) : !access.AllowsRead(component))
+            {
+                throw new InvalidOperationException($"System attempted an undeclared {(write ? "write" : "read")} of {component.Name}.");
+            }
+            return;
+        }
+        int owner = Volatile.Read(ref _owner);
+        if ((owner != 0 && owner != Environment.CurrentManagedThreadId) || (JobScheduler.InJob && output is null && owner == 0))
+        {
+            throw new InvalidOperationException("World data requires lane ownership or declared system access.");
+        }
+    }
 
     /// <summary>Gets the stable identifier used to register and diagnose this world subsystem.</summary>
     public string Name => "Aibou.World";
@@ -96,6 +166,11 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     public void EnqueueCommand(Action<EntityWorld> command, Action? onDiscarded = null)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (SystemOutput.Current is { } output && ReferenceEquals(output.World, this))
+        {
+            output.Add(execute: command, discard: onDiscarded);
+            return;
+        }
         lock (_commandSignalLock)
         {
             ObjectDisposedException.ThrowIf(_shutdown, this);
@@ -109,6 +184,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     [Aibou.Core.Diagnostics.WorldMutation, Aibou.Core.Diagnostics.FrameThreadOnly]
     public int CommitCommands()
     {
+        using var lane = EnterMutation();
         if (_inTick || Interlocked.CompareExchange(ref _committing, 1, 0) != 0)
         {
             throw new InvalidOperationException("World commands cannot be committed during a tick or another commit.");
@@ -147,6 +223,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <summary>Retires deferred entity destruction at a safe mutation boundary.</summary>
     public void RetireCommands()
     {
+        using var lane = EnterMutation();
         if (_inTick)
         {
             throw new InvalidOperationException("World commands cannot be retired while a world tick is executing.");
@@ -159,7 +236,13 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     public EntityWorld(int maxEntities = 131072, WorldSpace space = WorldSpace.Space3D)
     {
         Space = space;
-        Registry = new EntityRegistry(maxEntities);
+        Frames = new()
+        {
+            Clock = _clock,
+            AcquireLane = AcquireFrameLane,
+            ReleaseLane = ReleaseFrameLane
+        };
+        Registry = new EntityRegistry(maxEntities) { World = this };
 
         var stores = new List<ISpatialStorage>(2);
         if ((space & WorldSpace.Space3D) != 0)
@@ -177,6 +260,9 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         _diagnosticsWorldId = WorldDiagnostics.Register(this);
     }
 
+    private bool AcquireFrameLane() => EnterMutation().Acquired;
+    private void ReleaseFrameLane() => Volatile.Write(ref _owner, 0);
+
     /// <summary>Initializes world features and captures host services before the world begins ticking.</summary>
     public void Initialize(IAibouServiceProvider services)
     {
@@ -190,6 +276,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         if (sharedClock is not null)
         {
             _clock = sharedClock;
+            Frames.Clock = sharedClock;
         }
         _clock.TryClaimFixedStepDriver(this);
 
@@ -206,6 +293,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     [Aibou.Core.Diagnostics.WorldMutation]
     public Entity Spawn(string? name = null, Transform? initialTransform = null)
     {
+        using var lane = EnterMutation();
         EntityId id = Registry.Allocate();
         int slot = id.SlotIndex;
         for (int i = 0; i < _spatial.Length; i++)
@@ -230,6 +318,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     [Aibou.Core.Diagnostics.WorldMutation]
     public Entity Spawn(string? name, in Transform2D initialTransform)
     {
+        using var lane = EnterMutation();
         EntityId id = Registry.Allocate();
         int slot = id.SlotIndex;
         for (int i = 0; i < _spatial.Length; i++)
@@ -250,6 +339,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     [Aibou.Core.Diagnostics.WorldMutation]
     public TActor SpawnActor<TActor>(string? name = null, Transform? initialTransform = null) where TActor : Actor, new()
     {
+        using var lane = EnterMutation();
         Entity entity = Spawn(name ?? typeof(TActor).Name, initialTransform);
         var actor = new TActor { Entity = entity, Name = name ?? typeof(TActor).Name };
         _actors.Add(actor);
@@ -264,6 +354,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     [Aibou.Core.Diagnostics.WorldMutation]
     public TActor SpawnActor<TActor>(string? name, in Transform2D initialTransform) where TActor : Actor, new()
     {
+        using var lane = EnterMutation();
         Entity entity = Spawn(name ?? typeof(TActor).Name, initialTransform);
         var actor = new TActor { Entity = entity, Name = name ?? typeof(TActor).Name };
         _actors.Add(actor);
@@ -278,6 +369,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     [Aibou.Core.Diagnostics.WorldMutation]
     public Actor SpawnActor(string? name = null, Transform? initialTransform = null)
     {
+        using var lane = EnterMutation();
         Entity entity = Spawn(name ?? "Actor", initialTransform);
         var actor = new Actor { Entity = entity, Name = name ?? "Actor" };
         _actors.Add(actor);
@@ -292,6 +384,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     [Aibou.Core.Diagnostics.WorldMutation]
     public Actor SpawnActor(string? name, in Transform2D initialTransform)
     {
+        using var lane = EnterMutation();
         Entity entity = Spawn(name ?? "Actor", initialTransform);
         var actor = new Actor { Entity = entity, Name = name ?? "Actor" };
         _actors.Add(actor);
@@ -306,6 +399,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// </summary>
     public void SetParent(EntityId child, EntityId parent)
     {
+        using var lane = EnterMutation();
         if (_transforms3D is not null)
         {
             WorldAccessGuard.CheckWrite(this, typeof(Transform3DAccess));
@@ -436,6 +530,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <exception cref="InvalidOperationException">A world tick is in progress.</exception>
     public void AddSystem(IWorldSystem system)
     {
+        using var lane = EnterMutation();
         ArgumentNullException.ThrowIfNull(system);
         if (_inTick)
         {
@@ -472,6 +567,20 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     [Aibou.Core.Diagnostics.WorldMutation]
     public void Despawn(EntityId id)
     {
+        if (SystemOutput.Current is { } output && ReferenceEquals(output.World, this))
+        {
+            if (id.IsValid)
+            {
+                output.Add(despawn: id);
+            }
+            return;
+        }
+        using var lane = EnterMutation();
+        MergeDespawn(id);
+    }
+
+    internal void MergeDespawn(EntityId id)
+    {
         if (!IsAlive(id))
         {
             return;
@@ -501,11 +610,17 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// </summary>
     public void Reset()
     {
+        using var lane = EnterMutation();
         if (_inTick)
         {
             throw new InvalidOperationException("World.Reset() cannot be called while World.Tick() is executing. Use RequestReset() instead.");
         }
 
+        foreach (var scope in _scripts.Values)
+        {
+            scope.Dispose();
+        }
+        _scripts.Clear();
         for (int i = _actors.Count - 1; i >= 0; i--)
         {
             _actors[i].OnDestroy();
@@ -541,6 +656,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <param name="variableDt">The variable frame delta time in seconds.</param>
     public void BeginFrame(float variableDt)
     {
+        using var lane = EnterMutation(phase: true);
         CommitCommands();
         EnsurePlansBuilt();
 
@@ -548,6 +664,8 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         try
         {
             Signals.Pump(this, variableDt);
+            Frames.PumpReal();
+            Frames.BeginFrame();
             _prePhysicsPlan?.Run(_jobScheduler, variableDt);
             for (int i = 0; i < _actors.Count; i++)
             {
@@ -566,11 +684,13 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <param name="fixedDt">The fixed simulation step duration in seconds.</param>
     public void StepFixed(float fixedDt)
     {
+        using var lane = EnterMutation(phase: true);
         EnsurePlansBuilt();
 
         _inTick = true;
         try
         {
+            Frames.StepFixed();
             for (int i = 0; i < _actors.Count; i++)
             {
                 _actors[i].OnFixedTick(fixedDt);
@@ -589,6 +709,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <param name="variableDt">The variable frame delta time in seconds.</param>
     public void EndFrame(float variableDt)
     {
+        using var lane = EnterMutation(phase: true);
         EnsurePlansBuilt();
 
         _inTick = true;
@@ -597,6 +718,11 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
             _postPhysicsPlan?.Run(_jobScheduler, variableDt);
             PropagateSpatial();
             _renderSyncPlan?.Run(_jobScheduler, variableDt);
+            Frames.EndFrame();
+            foreach (var scope in _scripts.Values)
+            {
+                scope.Observe();
+            }
             FlushPendingDespawns();
         }
         finally
@@ -614,6 +740,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <summary>Advances this subsystem for the current frame.</summary>
     public void Tick(FrameContext context)
     {
+        using var lane = EnterMutation(phase: true);
         _clock.BeginFrame(context.DeltaTimeSeconds, context.FrameIndex);
         float dt = _clock.DeltaTime;
 
@@ -660,7 +787,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
 
     internal void ExecuteSystem(IWorldSystem system, float deltaTime)
     {
-        using var accessScope = WorldAccessGuard.Enter(this, system, RegisteredAccess(system));
+        RegisteredAccess(system);
         system.Execute(this, deltaTime);
     }
 
@@ -680,6 +807,10 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
             }
 
             int slot = id.SlotIndex;
+            if (_scripts.Remove(Registry.GetLifetime(id), out var scope))
+            {
+                scope.Dispose();
+            }
             if (_entityActors.Remove(slot, out var actor))
             {
                 actor.OnDestroy();
@@ -706,6 +837,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     /// <summary>Closes the command queue, cancels waiters and resets the world once. Use Reset for a reusable world.</summary>
     public void Shutdown()
     {
+        using var lane = EnterMutation();
         lock (_commandSignalLock)
         {
             if (_shutdown)
@@ -729,6 +861,7 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
         }
         finally
         {
+            Frames.Dispose();
             WorldDiagnostics.Unregister(_diagnosticsWorldId);
         }
     }

@@ -3,4 +3,8 @@
     <AssemblyName>Aibou.Core</AssemblyName>
     <RootNamespace>Aibou.Core</RootNamespace>
   </PropertyGroup>
+    <ItemGroup>
+      <InternalsVisibleTo Include="Aibou.World" />
+      <InternalsVisibleTo Include="Aibou.Animation" />
+    </ItemGroup>
 </Project>
